@@ -1,3 +1,4 @@
+import type { AsyncBucketWitHost } from "@hobo/runtime-core/bindle-bucket-host";
 import { createBoundaryDeferred, observeBoundary } from "./async-boundary.js";
 import type { BindleForAlchemy, PrimitiveDeclaration } from "./bindle.js";
 import {
@@ -14,6 +15,7 @@ import {
 	cloudflareR2Grant,
 	cloudflareR2Option,
 } from "./cloudflare-r2-protocol.js";
+import { createCloudflareR2WitHost } from "./cloudflare-r2-wit.js";
 import { compareCodeUnits } from "./code-unit-order.js";
 
 export type {
@@ -153,6 +155,7 @@ export interface CloudflareResources {
 	kv(name: string): CloudflareKvStore;
 
 	bucket(name: string): CloudflareR2Store;
+	bucketWit(name: string): AsyncBucketWitHost;
 }
 
 export interface CloudflareKvStore {
@@ -372,6 +375,12 @@ function resources(
 		bucket(name) {
 			const binding = find(name, "r2");
 			return createCloudflareR2Store(environment[binding.env], binding.allow);
+		},
+		bucketWit(name) {
+			const binding = find(name, "r2");
+			return createCloudflareR2WitHost(
+				createCloudflareR2Store(environment[binding.env], binding.allow),
+			);
 		},
 		service(name) {
 			const binding = find(name, "service");
