@@ -472,3 +472,9 @@ then inventories the shared pool once. The host must provision the dataset and
 ensure its pricing model covers the shared pool and its durable storage. The
 local Rivet engine test exercises the mapped entrypoint; it does not establish
 production availability or billing behavior.
+
+The finite `RivetDocumentBinding` model checks the abstract mapping, dispatch,
+commit, revocation and disclosure transitions. Its mutation checks demonstrate
+that removing the mapping, dispatch or disclosure guard breaks the corresponding
+invariant. The model assumes the host's attestations and does not verify Rivet's
+implementation or production behavior.
