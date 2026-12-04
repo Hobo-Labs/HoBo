@@ -192,15 +192,14 @@ function defineAwsApplicationSource<Requirements>(
 				)
 					throw new Error("AWS job definition is unavailable");
 			}
-			apply(arrayPush, result, [
-				freeze({
-					name: binding.name,
-					kind: binding.kind,
-					physicalName,
-					...(definitionArn === undefined ? {} : { definitionArn }),
-					allow: binding.allow,
-				}),
-			]);
+			const resolved: AwsHttpResolvedDependency & { definitionArn?: string } = {
+				name: binding.name,
+				kind: binding.kind,
+				physicalName,
+				allow: binding.allow,
+			};
+			if (definitionArn !== undefined) resolved.definitionArn = definitionArn;
+			apply(arrayPush, result, [freeze(resolved)]);
 		}
 		return freeze(result);
 	};
