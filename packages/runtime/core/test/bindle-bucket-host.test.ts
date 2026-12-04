@@ -101,7 +101,8 @@ it("scopes a native object host for verified component startup", async () => {
 	});
 	expect(host.delete).not.toHaveBeenCalled();
 	expect(host.read).toHaveBeenCalledWith("photo");
-	expect(host.write).toHaveBeenCalledWith({ ...value, size: BigInt(value.size) });
+	const expectedNativeObject = { ...value, size: BigInt(value.size) };
+	expect(host.write).toHaveBeenCalledWith(expectedNativeObject);
 	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
 	try {
 		const component = {
