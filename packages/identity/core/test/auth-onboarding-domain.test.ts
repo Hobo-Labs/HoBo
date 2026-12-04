@@ -170,7 +170,7 @@ function runBetterAuthIssuerPortConformance(
 	});
 }
 
-describe("@hobo/identity/domain AuthOnboarding Alchemy Domain model", () => {
+describe("@hobo/identity-core/domain AuthOnboarding Alchemy Domain model", () => {
 	it("passes Domain.verify static model verification", () => {
 		expect(Domain.verify(AuthOnboarding)).toEqual([]);
 	});

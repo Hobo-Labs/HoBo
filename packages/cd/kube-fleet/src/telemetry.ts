@@ -1,4 +1,8 @@
-import type { OtelAttributes, OtelMetricPoint, TelemetrySink } from "@hobo/cd";
+import type {
+	OtelAttributes,
+	OtelMetricPoint,
+	TelemetrySink,
+} from "@hobo/cd-core";
 
 export const KUBE_FLEET_METRICS = Object.freeze({
 	apiCalls: "hobo.cd.kube_fleet.api.calls",

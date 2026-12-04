@@ -12,7 +12,7 @@ import {
 	formatDecimal,
 	multiplyDecimal,
 	subtractDecimal,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import { decimalFromNumber } from "./billing-decimal.js";
 import {
 	isJsonNumber,

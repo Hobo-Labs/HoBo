@@ -62,7 +62,7 @@ describe("HoBo's own deliverables as Freight", () => {
 		]);
 	});
 
-	it("writes the same canonical hobo.freight-manifest/v1 bytes @hobo/cd writes", () => {
+	it("writes the same canonical hobo.freight-manifest/v1 bytes @hobo/cd-core writes", () => {
 		// The fixture is @hobo/cd's writeFreightManifest output for this input;
 		// @hobo/ci cannot import @hobo/cd (cd -> stations -> ci would cycle).
 		const bundle = new TextEncoder().encode("relay bundle bytes");

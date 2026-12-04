@@ -1,5 +1,5 @@
 {
-  "name": "@hobo/testing",
+  "name": "@hobo/testing-core",
   "version": "0.0.1",
   "license": "MIT",
   "description": "HoBo out-of-box application test harness: deploy a collected Bindle topology, assert against it, and destroy it, across an in-process whole-graph lane and a credential-gated ephemeral-Camp lane, with an ADR-0042 fidelity attestation on every handle.",
@@ -18,13 +18,13 @@
     "access": "public"
   },
   "dependencies": {
-    "@hobo/contract-harness": "workspace:*",
+    "@hobo/testing-contract-harness": "workspace:*",
     "@hobo/core": "workspace:*",
     "@hobo/data-core": "workspace:*",
     "@hobo/data-sqlite": "workspace:*",
-    "@hobo/identity": "workspace:*",
+    "@hobo/identity-core": "workspace:*",
     "@hobo/runtime-local": "workspace:*",
-    "@hobo/wit": "workspace:*"
+    "@hobo/runtime-wit": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.15.29",

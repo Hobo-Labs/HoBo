@@ -1,7 +1,10 @@
 import { create } from "@bufbuild/protobuf";
-import type { PublisherPort } from "@hobo/cd";
-import { ReconcileObservationRecordSchema, ReconcileStatus } from "@hobo/cd";
-import { CD_ENGINE_KIND } from "@hobo/cd/compose";
+import type { PublisherPort } from "@hobo/cd-core";
+import {
+	ReconcileObservationRecordSchema,
+	ReconcileStatus,
+} from "@hobo/cd-core";
+import { CD_ENGINE_KIND } from "@hobo/cd-core/compose";
 import { describe, expect, it } from "vitest";
 import {
 	cdEngineRegistrations,

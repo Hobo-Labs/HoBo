@@ -55,7 +55,7 @@ const DEFAULT_MARKS = decodeRoutingHysteresisMarks({
 	failoverAfterMs: MS(60_000),
 });
 
-describe("@hobo/backend-routing/domain BackendRouting (static invariants + BDD)", () => {
+describe("@hobo/economics-backend-routing/domain BackendRouting (static invariants + BDD)", () => {
 	it("passes Domain.verify static model verification", () => {
 		expect(Domain.verify(BackendRouting)).toEqual([]);
 	});

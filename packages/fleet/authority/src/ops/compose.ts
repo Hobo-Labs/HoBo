@@ -9,7 +9,7 @@ import {
 	type Outcome,
 	type TrustRecord,
 	TrustRecordSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { connectAuthorityBus, createJournalEventStore } from "@hobo/fleet-nats";
 import {
 	createRuntimeLocalEventStore,

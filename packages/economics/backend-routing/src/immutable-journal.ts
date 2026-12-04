@@ -11,7 +11,7 @@ import { ImmutableJournalError, type JsonValue } from "@hobo/core";
 
 export { ImmutableJournalError } from "@hobo/core";
 
-import { type AssignmentReplica, parseMemberName } from "@hobo/fleet";
+import { type AssignmentReplica, parseMemberName } from "@hobo/fleet-core";
 import {
 	assignmentKey,
 	completeAssignment,
@@ -20,7 +20,7 @@ import {
 	proposeAssignment,
 	readAssignmentReplies,
 	resolveAssignment,
-} from "@hobo/fleet/assignment";
+} from "@hobo/fleet-core/assignment";
 import { isJournalObject, isJournalString, parseJournalJson } from "./json.js";
 
 export type ImmutableJournalMember = Readonly<{

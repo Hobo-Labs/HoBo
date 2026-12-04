@@ -7,9 +7,9 @@ import {
 	createInProcessExecutor,
 	type IacProgram,
 	type IacProvider,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { ActorLease, ActorLeaseHost, FenceToken } from "@hobo/core";
-import { createFixtureHostAttestor } from "@hobo/identity";
+import { createFixtureHostAttestor } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { ReconcileStatus, SetOrigin } from "../../src/_generated/cd_pb.js";
 import {

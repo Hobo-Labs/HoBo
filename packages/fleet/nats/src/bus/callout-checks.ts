@@ -15,8 +15,8 @@ import {
 	SESSION_TICKET_CONTEXT,
 	type SessionTicket,
 	SessionTicketSchema,
-} from "@hobo/fleet";
-import { parsePublicJwk, verifyEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { parsePublicJwk, verifyEnvelope } from "@hobo/fleet-core/keys";
 import { decodeConnectToken } from "./connect-token.js";
 import { authoritySigned } from "./registry-view.js";
 import { type DeviceTemplate, templateFor } from "./templates.js";

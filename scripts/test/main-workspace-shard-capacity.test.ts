@@ -56,14 +56,14 @@ describe("main workspace shard capacity", () => {
 			mode: "scoped",
 			full: [
 				"packages/ci/core",
-				"packages/ci/gh-actions",
-				"packages/ci/vercel",
-				"apps/hobo",
+				"packages/providers/ci/gh-actions",
+				"packages/providers/ci/vercel",
+				"apps/cli",
 				"packages/data/postgres",
 			],
 			subsets: new Map([
 				["packages/ci/agent", ["test/daemon.test.ts"]],
-				["packages/ci/ado", ["test/ado.test.ts"]],
+				["packages/providers/ci/ado", ["test/ado.test.ts"]],
 			]),
 			skipped: [],
 		};

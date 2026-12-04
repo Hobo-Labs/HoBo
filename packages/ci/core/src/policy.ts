@@ -3,7 +3,6 @@ import {
 	fromJsonString,
 	type JsonObject,
 } from "@bufbuild/protobuf";
-import { budgetSignalThresholdUsd } from "@hobo/broker";
 import {
 	type BudgetPolicy,
 	budgetScopeIdentityKey,
@@ -12,6 +11,7 @@ import {
 	parseBudgetPolicy,
 	parseBudgetPolicyDocumentJson,
 } from "@hobo/core";
+import { budgetSignalThresholdUsd } from "@hobo/economics-broker";
 import type { Account, BudgetSignal } from "./_generated/ci_pb.js";
 import {
 	type CiPolicyProvider,

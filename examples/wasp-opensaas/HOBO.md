@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: "Wasp OpenSaaS on HoBo"
-description: "Real wasp-lang/open-saas via @hobo/wasp waspApp(root) + Bindle deps from Open SaaS docs."
+description: "Real wasp-lang/open-saas via @hobo/bindles-wasp waspApp(root) + Bindle deps from Open SaaS docs."
 tags: [hobo, examples, wasp, opensaas]
 ---
 
@@ -14,7 +14,7 @@ Real [Open SaaS](https://docs.opensaas.sh/) from
 
 ```ts
 import { bindle } from "@hobo/bindles";
-import { waspApp } from "@hobo/wasp";
+import { waspApp } from "@hobo/bindles-wasp";
 
 export default bindle((b) => {
   const db = b.container({
@@ -62,8 +62,8 @@ CF last resort is a Neon-backed Worker shim, not a full Express/Prisma Wasp proc
 
 Local yards still use the Postgres OCI image via compose/bridge.
 
-One-shot e2e: `node --import tsx site/scripts/retry-opensaas-e2e.mts`
-(validate: `site/scripts/validate-opensaas-temporary-e2e.mts`).
+One-shot e2e: `node --import tsx apps/site/scripts/retry-opensaas-e2e.mts`
+(validate: `apps/site/scripts/validate-opensaas-temporary-e2e.mts`).
 
 ## Local
 

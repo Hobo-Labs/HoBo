@@ -141,13 +141,13 @@ describe("release-hobo publish and attest, one image per job", () => {
 		const { readFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
 		const { mainTrainReleasePhase } = await import(
-			"../../packages/ci/gh-actions/src/admission-order.ts"
+			"../../packages/providers/ci/gh-actions/src/admission-order.ts"
 		);
 		const { storageClassForJob } = await import(
-			"../../packages/ci/gh-actions/src/isolated-worker/storage-job-classes.ts"
+			"../../packages/providers/ci/gh-actions/src/isolated-worker/storage-job-classes.ts"
 		);
 		const { workflowJobTimeoutMinutes } = await import(
-			"../../packages/ci/gh-actions/src/isolated-worker/workflow-job-timeout.ts"
+			"../../packages/providers/ci/gh-actions/src/isolated-worker/workflow-job-timeout.ts"
 		);
 		const workflow = readFileSync(
 			join(

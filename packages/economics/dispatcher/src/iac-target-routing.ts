@@ -7,7 +7,7 @@ import {
 	quoteTargetPricing,
 	type TargetPricingAvailability,
 	type TargetPricingInventory,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import {
 	type IacRouteAuthority,
 	type IacRouteController,

@@ -41,7 +41,7 @@ a listing serves (boundary fixtured in
   `.agents/skills` and `.claude/skills`; this check layers the per-skill
   contract on top.
 
-For portable installation outside this repository, [`plugins/hobo`](../../plugins/hobo)
+For portable installation outside this repository, [`apps/agent-plugin`](../../apps/agent-plugin)
 packages the HoBo MCP server plus the `hobo-setup` and `hobo-deploy` skills
 as an Agent Plugins 1.0.0 plugin (`pnpm run agent-plugin:build` produces its
 bundled server; `pnpm run agent-plugin:check` builds `@hobo/agent-skills`

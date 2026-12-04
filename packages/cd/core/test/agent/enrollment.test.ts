@@ -7,12 +7,12 @@ import {
 	LifecycleRequestSchema,
 	MemberState,
 	parseMemberId,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	createInMemoryKms,
 	JwtSvidIssuer,
 	verifyJwtWithJwks,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	CampConditionType,
@@ -501,7 +501,7 @@ describe("member SVIDs and DPoP through the fleet", () => {
 		const a = await accepted(s);
 		const memberId = parseMemberId(a.id);
 		const { create } = await import("@bufbuild/protobuf");
-		const { CredentialRequestSchema } = await import("@hobo/fleet");
+		const { CredentialRequestSchema } = await import("@hobo/fleet-core");
 		const refreshed = await s.enrollment.refresh(
 			{
 				memberId,
@@ -533,7 +533,7 @@ describe("member SVIDs and DPoP through the fleet", () => {
 		const s = await setup();
 		const e = await enrolled(s);
 		const { create } = await import("@bufbuild/protobuf");
-		const { CredentialRequestSchema } = await import("@hobo/fleet");
+		const { CredentialRequestSchema } = await import("@hobo/fleet-core");
 		expect(
 			code(
 				await s.enrollment.refresh(
@@ -605,7 +605,7 @@ async function refreshAccepted(
 	device: FleetDevice,
 ) {
 	const { create } = await import("@bufbuild/protobuf");
-	const { CredentialRequestSchema } = await import("@hobo/fleet");
+	const { CredentialRequestSchema } = await import("@hobo/fleet-core");
 	return s.enrollment.refresh(
 		{
 			memberId,
@@ -769,7 +769,7 @@ describe("CD-signed agent SVIDs", () => {
 			agentIssuer: cdIssuer("cd-svid-a"),
 		});
 		const { create } = await import("@bufbuild/protobuf");
-		const { CredentialRequestSchema } = await import("@hobo/fleet");
+		const { CredentialRequestSchema } = await import("@hobo/fleet-core");
 		expect(
 			code(
 				await broken.refresh(

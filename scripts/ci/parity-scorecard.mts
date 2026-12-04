@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
-export const FEATURES_DIR = "features/hobo-ci-parity";
+export const FEATURES_DIR = "test/features/ci-parity";
 export const CASES_FILE = `${FEATURES_DIR}/cases.json`;
 export const CUCUMBER_CONFIG = `${FEATURES_DIR}/cucumber.yaml`;
 export const SCORECARD_FILE = "docs/ci/parity-scorecard.md";
@@ -273,7 +273,7 @@ export function renderScorecard(
 		"---",
 		"type: CI Reference",
 		'title: "HoBo CI capability scorecard"',
-		'description: "Each HoBo CI capability with the bar it has to meet and its scenario state. Generated from the hobo-ci-parity features by scripts/ci/parity-scorecard.mts."',
+		'description: "Each HoBo CI capability with the bar it has to meet and its scenario state. Generated from the ci-parity features by scripts/ci/parity-scorecard.mts."',
 		"tags: [hobo, ci, relay, reference]",
 		"---",
 		"",
