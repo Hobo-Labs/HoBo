@@ -357,11 +357,11 @@ registration and the scheduler runtime port are not. The host owns delivery
 reconciliation, idempotency and the effects of repeated or missed events.
 The supplied pricing model must cover both Workers, scheduled invocations and
 their downstream effects. Deployment admission does not reserve a budget for
-each future invocation. The bounded `CloudflareScheduleBinding` model checks
-attestation and binding observations around verification; it assumes the host
-enforces the fence and does not prove Cloudflare delivery or timing. The workerd
-test injects a scheduled event and checks its actual target; it does not advance
-a production cron clock.
+each future invocation. The bounded `CloudflareScheduleBinding` model checks one
+schedule and boolean source, target and cron observations around verification;
+it assumes the host enforces the fence and does not prove Cloudflare delivery or
+timing. The workerd test injects a scheduled event and checks its actual target;
+it does not advance a production cron clock.
 
 For a bounded durable queue, select the separate D1-backed mapper explicitly:
 
