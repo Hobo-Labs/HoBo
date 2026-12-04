@@ -168,6 +168,34 @@ describe("AWS application graph capture", () => {
 });
 
 describe("AWS HTTP source", () => {
+	it("exposes the async bucket host with request-scoped grants", async () => {
+		let held:
+			| ReturnType<ReturnType<typeof awsHttpBindings>["bucketWit"]>
+			| undefined;
+		const f = fixture((context) => async () => {
+			held = awsHttpBindings(context).bucketWit("assets");
+			const result = await held.read("logo");
+			const deleted = await held.delete("logo");
+			return Response.json({
+				read: result.tag,
+				body: result.tag === "ok" ? [...(result.val?.body ?? [])] : [],
+				deleted,
+			});
+		});
+		const response = await f.app.fetch(new Request("https://app.test/"));
+		expect(await response.json()).toEqual({
+			read: "ok",
+			body: [4, 5],
+			deleted: { tag: "denied", val: "forbidden" },
+		});
+		expect(f.calls()).toBe(1);
+		if (!held) throw new Error("missing WIT host");
+		expect(await held.read("logo")).toEqual({
+			tag: "denied",
+			val: "forbidden",
+		});
+		expect(f.calls()).toBe(1);
+	});
 	it.each([
 		"arn:aws:dynamodb:us-east-1:111111111111:table/sessions",
 		"arn:aws:dynamodb:us-west-2:000000000000:table/sessions",
