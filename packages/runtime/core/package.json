@@ -63,6 +63,10 @@
 		"./bindle-kv-host": {
 			"types": "./dist/bindle-kv-host.d.ts",
 			"default": "./dist/bindle-kv-host.js"
+		},
+		"./bindle-bucket-grants": {
+			"types": "./dist/bindle-bucket-grants.d.ts",
+			"default": "./dist/bindle-bucket-grants.js"
 		}
 	},
 	"publishConfig": {
