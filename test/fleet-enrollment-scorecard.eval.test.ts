@@ -1,9 +1,12 @@
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
 import { assessScorecard } from "../scripts/checks/fleet-enrollment-readiness.mts";
+import { testRunner } from "../scripts/test/support/test-runner.ts";
+
+const { describe, it } = await testRunner();
 
 const scorecardPath = join(
 	import.meta.dirname,
@@ -54,9 +57,11 @@ describe("fleet enrollment scorecard", () => {
 			);
 		const current = run(scorecardPath);
 		const assessment = assessScorecard(readFileSync(scorecardPath, "utf8"));
-		expect(current.status).toBe(assessment.ready ? 0 : 1);
-		expect(assessment.ready ? current.stdout : current.stderr).toContain(
-			assessment.message,
+		assert.equal(current.status, assessment.ready ? 0 : 1);
+		assert.ok(
+			(assessment.ready ? current.stdout : current.stderr).includes(
+				assessment.message,
+			),
 		);
 		const dir = mkdtempSync(join(tmpdir(), "fleet-scorecard-"));
 		try {
@@ -65,7 +70,7 @@ describe("fleet enrollment scorecard", () => {
 				path,
 				"| Section | Requirement | Status | Evidence |\n| --- | --- | --- | --- |\n| 1 | example | pass |\n",
 			);
-			expect(run(path).status).toBe(1);
+			assert.equal(run(path).status, 1);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -74,13 +79,14 @@ describe("fleet enrollment scorecard", () => {
 			{ section: "1", item: "example", status: "pass" as const, evidence },
 		];
 		const complete = `| Section | Requirement | Status | Evidence |\n| --- | --- | --- | --- |\n| 1 | example | pass | ${evidence} |\n`;
-		expect(assessScorecard(complete, expected).ready).toBe(true);
-		expect(
+		assert.equal(assessScorecard(complete, expected).ready, true);
+		assert.equal(
 			assessScorecard(complete.replace(evidence, "a design document"), expected)
 				.ready,
-		).toBe(false);
-		expect(assessScorecard("", expected).ready).toBe(false);
-		expect(assessScorecard(complete, []).ready).toBe(false);
+			false,
+		);
+		assert.equal(assessScorecard("", expected).ready, false);
+		assert.equal(assessScorecard(complete, []).ready, false);
 	});
 
 	it("reports scoped evidence and keeps unverified release requirements visible", () => {
@@ -107,8 +113,8 @@ describe("fleet enrollment scorecard", () => {
 			if (bad.has(row.status)) invalidStatus.push(row.line);
 			else if (!allowed.has(row.status)) unknownStatus.push(row.line);
 		}
-		expect(invalidStatus).toEqual([]);
-		expect(unknownStatus).toEqual([]);
+		assert.deepEqual(invalidStatus, []);
+		assert.deepEqual(unknownStatus, []);
 
 		const passRows = rows.filter((row) => row.status === "pass");
 		const blockedRows = rows.filter(
@@ -120,16 +126,19 @@ describe("fleet enrollment scorecard", () => {
 		const notVerifiedRows = rows.filter((row) => row.status === "not-verified");
 
 		for (const row of passRows) {
-			expect(row.evidence).toMatch(/verified at [a-f0-9]{40}/);
+			assert.match(row.evidence, /verified at [a-f0-9]{40}/);
 			const testCase = row.evidence.match(/case "([^"]+)"/)?.[1];
 			const testPath = row.evidence.match(
 				/(?:packages|test|scripts\/test)\/[^ ,]+\.test\.ts/,
 			)?.[0];
 			if (testCase && testPath)
-				expect(
-					readFileSync(join(import.meta.dirname, "..", testPath), "utf8"),
-				).toContain(testCase);
-			else expect(row.evidence).toMatch(/artifact:\s*https:\/\/\S+/);
+				assert.ok(
+					readFileSync(
+						join(import.meta.dirname, "..", testPath),
+						"utf8",
+					).includes(testCase),
+				);
+			else assert.match(row.evidence, /artifact:\s*https:\/\/\S+/);
 		}
 		const crashRows = rows.filter((row) =>
 			row.requirement.startsWith("Crash cut "),
@@ -143,14 +152,14 @@ describe("fleet enrollment scorecard", () => {
 		const liveRows = rows.filter((row) =>
 			row.requirement.startsWith("G9 live:"),
 		);
-		expect(crashRows).toHaveLength(15);
-		expect(guardrailRows).toHaveLength(20);
-		expect(gateRows).toHaveLength(11);
-		expect(liveRows).toHaveLength(10);
+		assert.equal(crashRows.length, 15);
+		assert.equal(guardrailRows.length, 20);
+		assert.equal(gateRows.length, 11);
+		assert.equal(liveRows.length, 10);
 		for (const row of [...gateRows, ...liveRows].filter(
 			(row) => row.status === "pass",
 		))
-			expect(row.evidence).toMatch(/artifact:\s*https:\/\/\S+/);
+			assert.match(row.evidence, /artifact:\s*https:\/\/\S+/);
 
 		const g9Blocked = blockedRows.filter(
 			(row) =>
@@ -161,19 +170,19 @@ describe("fleet enrollment scorecard", () => {
 				row.requirement === "G10 production gate" ||
 				row.requirement === "Final handoff vertical slice",
 		);
-		expect(g9Blocked.length).toBe(blockedRows.length);
+		assert.equal(g9Blocked.length, blockedRows.length);
 
 		for (const row of blockedRows) {
-			expect(row.evidence).toMatch(/GitHub App/i);
-			expect(row.evidence).toMatch(/Installation ID/i);
-			expect(row.evidence).toMatch(/Postgres/i);
-			expect(row.evidence).toMatch(/Kubernetes|Station/i);
-			expect(row.evidence).toMatch(/Dagger/i);
+			assert.match(row.evidence, /GitHub App/i);
+			assert.match(row.evidence, /Installation ID/i);
+			assert.match(row.evidence, /Postgres/i);
+			assert.match(row.evidence, /Kubernetes|Station/i);
+			assert.match(row.evidence, /Dagger/i);
 		}
 
 		const totalMatch = markdown.match(/Total rows:\s*(\d+)/);
-		expect(totalMatch).not.toBeNull();
-		expect(Number(totalMatch?.[1])).toBe(rows.length);
+		assert.notEqual(totalMatch, null);
+		assert.equal(Number(totalMatch?.[1]), rows.length);
 
 		const passMatch = markdown.match(/Pass:\s*(\d+)/);
 		const blockedMatch = markdown.match(
@@ -181,19 +190,20 @@ describe("fleet enrollment scorecard", () => {
 		);
 		const notImplementedMatch = markdown.match(/Not implemented:\s*(\d+)/);
 		const notVerifiedMatch = markdown.match(/Not verified:\s*(\d+)/);
-		expect(passMatch).not.toBeNull();
-		expect(blockedMatch).not.toBeNull();
-		expect(notImplementedMatch).not.toBeNull();
-		expect(notVerifiedMatch).not.toBeNull();
-		expect(Number(passMatch?.[1])).toBe(passRows.length);
-		expect(Number(blockedMatch?.[1])).toBe(blockedRows.length);
-		expect(Number(notImplementedMatch?.[1])).toBe(notImplementedRows.length);
-		expect(Number(notVerifiedMatch?.[1])).toBe(notVerifiedRows.length);
-		expect(
+		assert.notEqual(passMatch, null);
+		assert.notEqual(blockedMatch, null);
+		assert.notEqual(notImplementedMatch, null);
+		assert.notEqual(notVerifiedMatch, null);
+		assert.equal(Number(passMatch?.[1]), passRows.length);
+		assert.equal(Number(blockedMatch?.[1]), blockedRows.length);
+		assert.equal(Number(notImplementedMatch?.[1]), notImplementedRows.length);
+		assert.equal(Number(notVerifiedMatch?.[1]), notVerifiedRows.length);
+		assert.equal(
 			passRows.length +
 				blockedRows.length +
 				notImplementedRows.length +
 				notVerifiedRows.length,
-		).toBe(rows.length);
+			rows.length,
+		);
 	});
 });
