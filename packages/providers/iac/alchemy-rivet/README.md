@@ -381,3 +381,41 @@ This composition maps one queue and one HTTP application to a shared
 `Rivet.DurableObject`. The target's supplied pricing model must cover that
 resource's storage and requests for budget-aware deployment routing. Individual
 queue calls do not perform budget admission.
+
+## Rivet document actor
+
+`createRivetDocumentMapper` maps an explicitly supplied document actor to an
+Alchemy `Rivet.DurableObject`. Its capability report supports reads and atomic
+writes; query, administration and application dependency bindings remain
+unsupported. The host retains dataset initialization and supplies an attested,
+exclusive pool, source fence, storage quota and per-operation authority.
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { createRivetDocumentActor } from "@hobo/runtime-rivet";
+import { createRivetDocumentMapper } from "@hobo/iac-alchemy-rivet/document-mapper";
+import { setup } from "rivetkit";
+
+const orders = createRivetDocumentActor({
+  actorName: "orders",
+  semanticDigest: host.documentImplementationDigest,
+  maxInFlight: 16,
+  timeoutMs: 10_000,
+  authorize: (claim) => host.authorizeDocumentActor(claim),
+});
+const registry = setup({ use: { orders: orders.actor } });
+const source = host.documentSource({ binding: orders, registry });
+const app = bindle("shop", (b) => ({ orders: b.data().allow("read", "write") }));
+const mappers = { data: createRivetDocumentMapper(source) };
+```
+
+Pass `app` and `mappers` to `mapBindleToAlchemy`. The source fence's
+`environmentDigest` must equal `orders.semanticDigest`; the host independently
+attests the actor, registry and executable closure. The resulting inventory
+contains the actor once. Supply a pricing model covering that resource to use
+budget ranking and admission, or explicitly authorize unpriced routing. A
+partial model cannot take the unpriced path. Runtime calls are not independently
+budget-routed. Construct `createRivetDocumentClient` around the verified actor
+transport, then use `createAtomicDocumentEngine` and
+`createBindleDocumentRecordScope` to hand applications only their record grants.
+The standalone mapper does not attach that scope to an application automatically.
