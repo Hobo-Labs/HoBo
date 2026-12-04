@@ -45,7 +45,7 @@ const expectedCatalog = [
 	{ factory: "api", portRef: ["wasi:http", "hobo:http"], verbs: [] },
 	{
 		factory: "kv",
-		portRef: ["wasi:keyvalue"],
+		portRef: ["hobo:keyvalue"],
 		verbs: ["get", "set", "delete"],
 	},
 	{
