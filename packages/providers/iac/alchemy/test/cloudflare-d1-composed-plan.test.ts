@@ -27,7 +27,10 @@ import { mapBindleToAlchemy } from "../src/bindle.js";
 import { cloudflareD1DocumentMapper } from "../src/cloudflare-d1-document-mapper.js";
 import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
 import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
-import { cloudflareBindleMappers } from "../src/cloudflare.js";
+import {
+	cloudflareBindleMappers,
+	describeCloudflarePrimitiveSupport,
+} from "../src/cloudflare.js";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
@@ -43,6 +46,38 @@ function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
 		delete: () => Effect.void,
 	});
 }
+
+it("reports the selected D1 operations and their host and budget limits", () => {
+	const report = describeCloudflarePrimitiveSupport(
+		[
+			{ factory: "queue", allowVerbs: ["enqueue", "dequeue"] },
+			{ factory: "topic", allowVerbs: ["publish", "subscribe"] },
+			{ factory: "data", allowVerbs: ["read", "write", "query", "admin"] },
+		],
+		{
+			queue: cloudflareD1DurableQueueMapper(),
+			topic: cloudflareD1TopicBusMapper(["dead", "orders"]),
+			data: cloudflareD1DocumentMapper(),
+		},
+	);
+	for (const row of report) {
+		expect(row).toMatchObject({
+			status: "partial",
+			resourceTypes: ["Cloudflare.D1Database"],
+		});
+		expect(row.reason).toContain("host");
+		expect(row.reason).toContain("budget admission");
+	}
+	expect(
+		report.find((row) => row.kind === "data")?.unsupportedOperations,
+	).toEqual(["query", "admin"]);
+	expect(
+		report.find((row) => row.kind === "topic")?.supportedOperations,
+	).toEqual(["publish", "subscribe"]);
+	expect(
+		report.find((row) => row.kind === "queue")?.supportedOperations,
+	).toEqual(["enqueue", "dequeue"]);
+});
 
 it("requires pricing for every physical resource in a composed Worker", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-composed-plan-"));
