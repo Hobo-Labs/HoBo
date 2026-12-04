@@ -1207,6 +1207,25 @@ represents its policy; it does not prove provider or application code. A complet
 pricing model must cover each mapped table. Otherwise, only explicitly
 authorized unpriced routing may proceed, with unbounded exposure recorded.
 
+### AWS document tables
+
+Use `withAwsDynamoDocumentTable` and `awsDynamoDocumentTableMappers` from
+`@hobo/iac-alchemy/aws/document-mapper` to select a strongly consistent
+DynamoDB table for a HoBo data resource. The corresponding
+`createAwsDynamoDocumentExecutor` from `@hobo/iac-alchemy/aws/document-executor`
+supplies the transactional keyspace for `createAtomicDocumentEngine` from
+`@hobo/data-core`. HTTP applications access explicitly declared read and write
+operations with `awsHttpBindings(context).data(name)`. The host verifies the
+mapped table and each request's dataset and tenant. Query, administration,
+change capture and migrations remain unsupported by this mapping.
+
+A complete supplied pricing model must cover the table before budget routing
+can admit it. Authorized unpriced use bypasses budget evaluation and records
+unbounded exposure. An uncertain write may have committed and requires
+reconciliation. The bounded models check atomicity, grant and response behavior
+under their stated executor and host-verifier assumptions; they do not prove
+the implementation or AWS behavior.
+
 ### AWS Fargate containers
 
 The opt-in container mapper creates an Alchemy ECS cluster, task definition,
