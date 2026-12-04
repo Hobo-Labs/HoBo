@@ -107,6 +107,11 @@ const program = mapBindleToAlchemy(bindRivetBindleKvEntrypoint(shop, app), mappe
 });
 ```
 
+The application factory also receives the scoped `hobo:keyvalue/store@0.1.0`
+async WIT host as its second argument. The shared messaging composition exposes
+the same interface as `kv.wit("settings")`. A component runtime must connect
+that host through an async-capable execution path.
+
 The supplied `host` owns source, transport, storage, pool and authorization
 attestations. The scoped store enforces the declared operations and reports
 unknown mutations; reconcile those before retrying. The host must bound actor
@@ -115,7 +120,8 @@ store and does not implement the synchronous WASI key-value interface. The
 capability report marks this limitation and any undeclared operations. The
 single physical pool still needs a complete supplied price model for bounded
 budget routing, or an explicit unpriced policy. The live test uses a real
-local Rivet engine; its source and pool attestations are test stubs.
+local Rivet engine and runs a compiled component through the scoped async WIT
+host against the actor; its source and pool attestations are test stubs.
 The finite `RivetKvBinding` model checks one pool, grant, operation and
 revocation under host-attestation assumptions; it does not prove the code,
 Rivet, or the supplied authorities.
