@@ -583,10 +583,11 @@ with a corrected callback to restore the quarantined capacity.
 `createRivetDocumentRecordBinding` also composes with
 `createRivetBindleMessagingApplication`. Supply the same Bindle graph and the
 host-verified document transport, then pass the binding in `documents`. The
-application receives named, grant-scoped topic, queue, document and key-value ports:
+application receives named, grant-scoped topic, queue, document, key-value and
+bucket ports:
 
 ```ts
-import { createRivetDocumentRecordBinding, createRivetKvRecordBinding } from "@hobo/iac-alchemy-rivet";
+import { createRivetDocumentRecordBinding, createRivetKvRecordBinding, createRivetBucketRecordBinding } from "@hobo/iac-alchemy-rivet";
 import { createRivetBindleMessagingApplication } from "@hobo/iac-alchemy-rivet/bindle-messaging";
 
 const documentBinding = createRivetDocumentRecordBinding({
@@ -608,23 +609,36 @@ const kvBinding = createRivetKvRecordBinding({
   verifyScope: (claim) => host.verifyKvScope(claim),
   verifyKv: (claim) => host.authorizeKv(claim),
 });
+const bucketBinding = createRivetBucketRecordBinding({
+  actorName: "web",
+  resourceName: "assets",
+  graph: host.bindleDocumentGraph("shop", "web"),
+  storage: host.assetsActor,
+  transport: host.assetsTransport,
+  maxInFlight: 8,
+  timeoutMs: 5000,
+  verifyScope: (claim) => host.verifyBucketScope(claim),
+  verifyBucket: (claim) => host.authorizeBucket(claim),
+});
 const composition = createRivetBindleMessagingApplication({
   ...host.topicAndQueueOptions,
   documents: [documentBinding],
   kv: [kvBinding],
-  application: (topics, queues, documents, kv) => async () => {
+  buckets: [bucketBinding],
+  application: (topics, queues, documents, kv, buckets) => async () => {
     const record = await documents.document("orders").read({
       dataset: "orders", tenant: "tenant-a", key: host.encodedOrderKey("order-1"),
     });
     const settings = await kv.store("settings").get("greeting");
-    return Response.json({ record, settings });
+    const asset = await buckets.bucket("assets").read("logo");
+    return Response.json({ record, settings, asset });
   },
 });
 ```
 
 The shared mapper validates each captured grant and the exact registry, then
 emits one `Rivet.DurableObject` for the pool. Its `verifyPool` claim includes
-`documentBindings` and `kvBindings`, so the host can attest each actor and its
+`documentBindings`, `kvBindings` and `bucketBindings`, so the host can attest each actor and its
 semantic digest as well as the topic bus. The source fence must cover the entire
 executable closure, and the pricing model must cover the shared pool and all of
 its storage and requests. The bounded `BindleComposedMapping` model checks
