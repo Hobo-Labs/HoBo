@@ -189,6 +189,28 @@ frozen `RoutingPlan` with branded plan/backend/Station identifiers, while
 generated protobuf record/JSON enums with that frozen domain view; protobuf's
 absent scalar/list defaults normalize optional `degraded`/`notes` to `false`/`[]`.
 
+## Where a user's HoBo state lives (`@hobo/core/hobo-home`)
+
+`resolveHoboHome(env)` is the one rule for the user-level state directory
+(keys, stations, journals, downloaded tools): `HOBO_HOME` when it is set and
+not blank, else `.hobo` under the user's home. A set `HOBO_HOME` is trimmed, a
+leading `~` or `~/` stands for the user's home, and what is left must be an
+absolute path: a relative one is refused with `HoboHomeUnavailable`
+(`code: "HOBO_HOME_UNAVAILABLE"`) instead of putting state wherever a command
+happens to run. The user's home is the variable `os.homedir()` reads (`HOME`,
+or `USERPROFILE` on Windows) taken from the given environment, else
+`os.homedir()`. There is no temp-directory fallback: `/tmp` is world-writable,
+so another local user could create the directory first and receive what HoBo
+writes there. When neither the environment nor the account names a home (a uid
+with no passwd entry), it throws `HoboHomeUnavailable` saying to set
+`HOBO_HOME` or `HOME`. It is a Node-only subpath and touches no file.
+
+`ensureHoboHome(home)` is the one way a HoBo home is created: owner-only (mode
+0700) when it is missing, left as it is when it exists, and
+`HoboHomeUnavailable` naming the path when it cannot be made.
+`prepareHoboHome(env)` resolves and creates it; an entry point calls it before
+its first write.
+
 ## Position in the event architecture
 
 `@hobo/core` defines the vocabulary of the event architecture — envelopes, principal
