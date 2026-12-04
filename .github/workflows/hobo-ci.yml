@@ -2016,11 +2016,20 @@ jobs:
         with:
           disambiguator: ${{ matrix.shard }}
 
-  main_build_cache:
-    name: Main build cache
+  relay-main_build_cache:
     needs: [route]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
+  main_build_cache:
+    name: Main build cache
+    needs: [relay-main_build_cache, route]
+    if: ${{ !cancelled() && needs.relay-main_build_cache.result != 'skipped' }}
+    runs-on: ${{ needs.relay-main_build_cache.result == 'success' && needs.relay-main_build_cache.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -2224,11 +2233,20 @@ jobs:
           path: ${{ runner.temp }}/hobo-freight
           if-no-files-found: error
 
-  artifact-trust:
-    name: artifact signing and install verification
+  relay-artifact-trust:
     needs: route
     if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"artifact-trust"')) }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
+  artifact-trust:
+    name: artifact signing and install verification
+    needs: [relay-artifact-trust, route]
+    if: ${{ !cancelled() && needs.relay-artifact-trust.result != 'skipped' }}
+    runs-on: ${{ needs.relay-artifact-trust.result == 'success' && needs.relay-artifact-trust.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -2263,11 +2281,20 @@ jobs:
           node --import tsx tools/stage-gate/scripts/check-sign-verify.mts
           node --import tsx tools/stage-gate/scripts/check-tamper-refuse.mts
 
-  dev-cold-loop-gate:
-    name: hobo dev cold loop (offline <=60s)
+  relay-dev-cold-loop-gate:
     needs: [route, ci-runner-image]
     if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
+  dev-cold-loop-gate:
+    name: hobo dev cold loop (offline <=60s)
+    needs: [relay-dev-cold-loop-gate, route, ci-runner-image]
+    if: ${{ !cancelled() && needs.relay-dev-cold-loop-gate.result != 'skipped' }}
+    runs-on: ${{ needs.relay-dev-cold-loop-gate.result == 'success' && needs.relay-dev-cold-loop-gate.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 35
     permissions:
       contents: read
@@ -2460,12 +2487,21 @@ jobs:
         if: always()
         uses: $/.github/actions/ci-trace
 
+  relay-ci-guard:
+    needs: route
+    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"ci-guard"')) }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
   ci-guard:
     name: CI fabric contract guard
-    needs: route
+    needs: [relay-ci-guard, route]
     # On other events, these steps run inside Main full gate or PR impact gate.
-    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"ci-guard"')) }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.relay-ci-guard.result != 'skipped' }}
+    runs-on: ${{ needs.relay-ci-guard.result == 'success' && needs.relay-ci-guard.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -2483,13 +2519,22 @@ jobs:
       - name: Assert CI fabric contract
         run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
 
+  relay-secret-scan:
+    needs: route
+    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"secret-scan"')) }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
   secret-scan:
     name: Secret scan
-    needs: route
+    needs: [relay-secret-scan, route]
     # Skipped (which satisfies the required check) on merge_group and trunk events; trunk runs
     # scan the full history inside Main full gate in parallel with its checks.
-    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"secret-scan"')) }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.relay-secret-scan.result != 'skipped' }}
+    runs-on: ${{ needs.relay-secret-scan.result == 'success' && needs.relay-secret-scan.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read

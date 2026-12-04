@@ -27,7 +27,29 @@ This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files pro
 | [`maintenance/fleet/`](./maintenance/fleet/index.md) | Fleet operator procedures and outage runbooks. |
 | [`maintenance/ci-performance.md`](./maintenance/ci-performance.md) | Operating the self-hosted CI box. |
 
-## Maintenance checklist
+## Writing and maintaining docs
+
+The README is the front door for a new reader. Lead with what HoBo does, who it
+helps, its current maturity, and a path to one observable result. State
+prerequisites and side effects before commands; test copyable examples against
+the implementation and show what success looks like. Separate local, simulated,
+credential-gated, and production behavior. Avoid volatile counts or promises
+that will drift; link to the owning reference, limitation, or package document.
+
+Use short sections and task-oriented links so readers can find setup, examples,
+troubleshooting, contribution, support, security, and license information.
+Focused documents own details; update the closest owner when behavior changes.
+Give images useful alt text and provide commands and results as text. A demo or
+animation should show an actual workflow, be labeled if condensed, and have a
+static or text equivalent; regenerate it when the workflow changes. Do not rely
+on an image alone to convey instructions.
+
+These practices draw on [GitHub's README guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes),
+[GitHub's accessibility and image guidance](https://docs.github.com/en/contributing/style-guide-and-content-model/style-guide#images),
+and patterns in the [Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter),
+[Superpowers](https://github.com/obra/superpowers), and
+[CLI-Anything](https://github.com/HKUDS/CLI-Anything) project READMEs. These are
+examples, not a requirement to imitate every layout or add motion.
 
 When docs change, verify:
 

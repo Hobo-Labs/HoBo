@@ -33,12 +33,19 @@ Cloud/Vercel deploy defaults ship as package fixtures under `apps/cli/fixtures/d
 ## Run
 
 This example **does** `hobo up` / `hobo dev` on the local lane. `pnpm hobo`
-(the root script) builds `@hobo/cli` + `@hobo/bindles-hono` on first use, so
-from a fresh clone this is the whole flow:
+(the root script) builds `@hobo/cli` + `@hobo/bindles-hono` on first use.
+After installing dependencies as described in the [root quickstart](../../README.md#quickstart), run:
 
 ```bash
-pnpm hobo up --cwd examples/hello-bindle
-pnpm hobo dev --cwd examples/hello-bindle
+pnpm hobo dev --cwd examples/hello-bindle --serve
+```
+
+Open the printed local URL (normally `http://127.0.0.1:4000/?name=HoBo`)
+to see `howdy, HoBo`. Press Ctrl-C to stop the server. `--serve` also keeps
+the server running in a non-interactive terminal; without it, a non-interactive
+invocation probes once and exits. In another terminal, run the example tests:
+
+```bash
 pnpm --filter @hobo/example-hello-bindle test
 ```
 

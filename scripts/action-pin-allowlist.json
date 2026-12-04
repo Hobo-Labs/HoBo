@@ -15,5 +15,6 @@
 	"jdx/mise-action": ["8008c3f4db491fde6fd6d72dc97fbdb752dac949"],
 	"peaceiris/actions-gh-pages": [
 		"4f9cc6602d3f66b9c108549d475ec49e8ef4d45e"
-	]
+	],
+	"relayrunner/actions": ["705d718b517db4734bc71c91dfde2d52f55d6a52"]
 }
