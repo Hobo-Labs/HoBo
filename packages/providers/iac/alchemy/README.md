@@ -381,7 +381,8 @@ batch rollback, lost responses and initialization authorization. The bounded
 `CloudflareD1DocumentBatch` model checks a two-write batch, denial and a lost
 reply. `CloudflareD1DocumentInit` checks initialization, authorization,
 timeout and a late commit. These models assume D1 batch atomicity and do not
-prove Cloudflare's service.
+prove Cloudflare's service. The provider-neutral `BindleDocumentGrants` and
+`DocumentRecordScope` models separately check scoped dispatch and disclosure.
 
 For a shared durable topic bus, `withCloudflareD1TopicBus` and
 `cloudflareD1TopicBusMapper` from `@hobo/iac-alchemy/cloudflare/d1-topic-bus`
