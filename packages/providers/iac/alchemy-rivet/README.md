@@ -126,6 +126,28 @@ The finite `RivetKvBinding` model checks one pool, grant, operation and
 revocation under host-attestation assumptions; it does not prove the code,
 Rivet, or the supplied authorities.
 
+## HTTP application with a bounded bucket
+
+The standalone bucket mapper binds one named `b.bucket()` dependency to the
+same Alchemy `Rivet.DurableObject` pool as an HTTP application. Create a
+`createRivetBindleBucketApplication` using the same actor, transport, graph,
+scope and pool authorities as the key-value example, with `resourceName` set
+to the bucket name and `verifyBucket` authorizing the exact object operation,
+storage key and isolated namespace. Its application factory receives a store
+with asynchronous `read`, `write` and `delete` methods. A write supplies the
+object name, content type, byte body, byte size and SHA-256 digest. Use
+`bindRivetBindleBucketEntrypoint` and `createRivetBindleBucketMappers` to map
+the Bindle; these exports are available from the `bindle-bucket` and
+`bindle-bucket-mapper` package subpaths.
+
+This mapping limits a body to 20,480 bytes and requires the host to attest
+exclusive access to the bucket's byte-store namespace and tenant isolation.
+Rivet's actor storage bounds and the shared pool must be included in any
+supplied pricing model. Unknown writes and deletes require reconciliation.
+The mapper reports that blob events, presigned URLs, streaming and synchronous
+WASI blobstore access are unsupported. The live test uses a local Rivet engine;
+its source, pool and transport attestations are test stubs.
+
 Define the actor and its registry in a module that is safe for the IaC planner
 to import:
 
