@@ -14,6 +14,7 @@ import type {
 	CloudflareD1QueueDatabase,
 	createCloudflareD1QueueScope,
 } from "./cloudflare-d1-queue.js";
+import type { createCloudflareD1TopicBusScope } from "./cloudflare-d1-topic-bus-runtime.js";
 import {
 	quarantineCloudflareNative,
 	releaseCloudflareNative,
@@ -133,6 +134,7 @@ export type CloudflareBindingDescriptor = {
 } & (
 	| { readonly kind: "service" }
 	| { readonly kind: "d1-queue" }
+	| { readonly kind: "d1-topic"; readonly topics: readonly string[] }
 	| {
 			readonly kind: "kv";
 			readonly mode: CloudflareKvMode;
@@ -167,6 +169,9 @@ export interface CloudflareService {
 export interface CloudflareResources {
 	service(name: string): CloudflareService;
 	queue(name: string): ReturnType<typeof createCloudflareD1QueueScope>["queue"];
+	topic(
+		name: string,
+	): ReturnType<ReturnType<typeof createCloudflareD1TopicBusScope>["topic"]>;
 
 	kv(name: string): CloudflareKvStore;
 	kvWit(name: string): AsyncKvWitHost;
@@ -214,9 +219,25 @@ export interface CloudflareWorkerQueueHost {
 	}) => ReturnType<typeof createCloudflareD1QueueScope>;
 }
 
+export interface CloudflareWorkerTopicHost {
+	readonly createTopicScope: (input: {
+		readonly database: CloudflareD1QueueDatabase;
+		readonly bindleName: string;
+		readonly applicationName: string;
+		readonly bindings: readonly {
+			readonly name: string;
+			readonly allow: readonly string[];
+		}[];
+	}) => ReturnType<typeof createCloudflareD1TopicBusScope>;
+}
+
+export type CloudflareWorkerHost = Partial<
+	CloudflareWorkerQueueHost & CloudflareWorkerTopicHost
+>;
+
 function revokeQueueRequest(scope: {
 	active: boolean;
-	readonly scopes: ReturnType<typeof createCloudflareD1QueueScope>[];
+	readonly scopes: { revoke(): void }[];
 }) {
 	scope.active = false;
 	let failed = false;
@@ -419,10 +440,10 @@ function resources(
 	environment: CloudflareEnvironment,
 	bindleName: string,
 	applicationName: string,
-	queueHost: CloudflareWorkerQueueHost | undefined,
+	queueHost: CloudflareWorkerHost | undefined,
 	request: {
 		active: boolean;
-		readonly scopes: ReturnType<typeof createCloudflareD1QueueScope>[];
+		readonly scopes: { revoke(): void }[];
 	},
 ): CloudflareResources {
 	const find = (name: string, kind: CloudflareBindingDescriptor["kind"]) => {
@@ -441,9 +462,41 @@ function resources(
 		string,
 		ReturnType<typeof createCloudflareD1QueueScope>["queue"]
 	>();
+	const topicCache = new Map<
+		string,
+		ReturnType<typeof createCloudflareD1TopicBusScope>
+	>();
 	const result: CloudflareResources = {
+		topic(name) {
+			if (!request.active || queueHost?.createTopicScope === undefined)
+				throw new Error("topic request scope is unavailable");
+			const binding = find(name, "d1-topic");
+			if (binding.kind !== "d1-topic")
+				throw new Error("topic binding is invalid");
+			const group = binding.topics.map((member) => find(member, "d1-topic"));
+			const database = environment[binding.env];
+			if (
+				typeof database !== "object" ||
+				database === null ||
+				group.some((item) => environment[item.env] !== database)
+			)
+				throw new Error("topic bus database is unavailable or inconsistent");
+			const key = JSON.stringify(binding.topics);
+			let scope = topicCache.get(key);
+			if (scope === undefined) {
+				scope = queueHost.createTopicScope({
+					database: database as CloudflareD1QueueDatabase,
+					bindleName,
+					applicationName,
+					bindings: group.map(({ name, allow }) => ({ name, allow })),
+				});
+				request.scopes.push(scope);
+				topicCache.set(key, scope);
+			}
+			return scope.topic(name);
+		},
 		queue(name) {
-			if (!request.active || queueHost === undefined)
+			if (!request.active || queueHost?.createQueueScope === undefined)
 				throw new Error("queue request scope is unavailable");
 			const binding = find(name, "d1-queue");
 			const database = environment[binding.env];
@@ -837,6 +890,48 @@ function allowFor(declaration: PrimitiveDeclaration) {
 				);
 			return { kind: "d1-queue", verbs: ["enqueue", "dequeue"] } as const;
 		}
+		case "topic": {
+			const annotation = declaration.annotations[0];
+			const fields =
+				annotation && Object.getOwnPropertyDescriptors(annotation.config);
+			const topics = fields?.topics?.value;
+			if (
+				declaration.annotations.length !== 1 ||
+				annotation?.provider !== "cloudflare" ||
+				annotation.option !== "d1-durable-topic-bus" ||
+				!fields ||
+				Object.keys(fields).length !== 3 ||
+				fields.consistency?.value !== "primary" ||
+				fields.maxSnapshotBytes?.value !== 262_144 ||
+				!Array.isArray(topics) ||
+				topics.length < 2 ||
+				topics.length > 256 ||
+				Reflect.ownKeys(topics).length !== topics.length + 1
+			)
+				throw new Error("topic operation requires an explicit D1 topic bus");
+			const captured: string[] = [];
+			for (let index = 0; index < topics.length; index++) {
+				const item = Object.getOwnPropertyDescriptor(topics, String(index));
+				if (
+					!item ||
+					!("value" in item) ||
+					!item.enumerable ||
+					typeof item.value !== "string" ||
+					!name(item.value) ||
+					(index > 0 &&
+						compareCodeUnits(captured[index - 1] ?? "", item.value) >= 0)
+				)
+					throw new Error("topic bus membership is invalid");
+				captured.push(item.value);
+			}
+			if (!captured.includes(declaration.name))
+				throw new Error("topic bus membership is invalid");
+			return {
+				kind: "d1-topic",
+				verbs: ["publish", "subscribe"],
+				topics: Object.freeze(captured),
+			} as const;
+		}
 		case "api":
 		case "service":
 		case "ui":
@@ -855,8 +950,8 @@ export function cloudflareDependencyBindings(
 	const names = Object.keys(declarations).sort();
 	if (names.length > 256)
 		throw new Error("HTTP dependencies exceed the resource limit");
-	return Object.freeze(
-		names.map((resourceName, index): CloudflareBindingDescriptor => {
+	const bindings = names.map(
+		(resourceName, index): CloudflareBindingDescriptor => {
 			const dependency = Object.hasOwn(declarations, resourceName)
 				? declarations[resourceName]
 				: undefined;
@@ -878,36 +973,59 @@ export function cloudflareDependencyBindings(
 			)
 				throw new Error(`${dependency.kind} operation is unsupported`);
 			const base = { name: resourceName, env: `HOBO_RESOURCE_${index}` };
-			return support.kind === "d1-queue"
+			return support.kind === "d1-topic"
 				? Object.freeze({
 						...base,
-						kind: "d1-queue",
+						env: `HOBO_RESOURCE_${names.indexOf(support.topics[0] ?? "")}`,
+						kind: "d1-topic",
+						topics: support.topics,
 						allow: Object.freeze([...dependency.declaredAllow]),
 					})
-				: support.kind === "r2"
+				: support.kind === "d1-queue"
 					? Object.freeze({
 							...base,
-							kind: "r2",
-							allow: support.verbs,
-							grantEpoch: support.grantEpoch,
-							bucketEpoch: support.bucketEpoch,
+							kind: "d1-queue",
+							allow: Object.freeze([...dependency.declaredAllow]),
 						})
-					: support.kind === "kv"
+					: support.kind === "r2"
 						? Object.freeze({
 								...base,
-								kind: "kv",
+								kind: "r2",
 								allow: support.verbs,
-								mode: support.mode,
 								grantEpoch: support.grantEpoch,
-								namespaceEpoch: support.namespaceEpoch,
+								bucketEpoch: support.bucketEpoch,
 							})
-						: Object.freeze({
-								...base,
-								kind: "service",
-								allow: Object.freeze(["fetch"]),
-							});
-		}),
+						: support.kind === "kv"
+							? Object.freeze({
+									...base,
+									kind: "kv",
+									allow: support.verbs,
+									mode: support.mode,
+									grantEpoch: support.grantEpoch,
+									namespaceEpoch: support.namespaceEpoch,
+								})
+							: Object.freeze({
+									...base,
+									kind: "service",
+									allow: Object.freeze(["fetch"]),
+								});
+		},
 	);
+	for (const binding of bindings) {
+		if (binding.kind !== "d1-topic") continue;
+		for (const member of binding.topics) {
+			const matched = bindings.find((candidate) => candidate.name === member);
+			if (
+				!matched ||
+				matched.kind !== "d1-topic" ||
+				JSON.stringify(matched.topics) !== JSON.stringify(binding.topics)
+			)
+				throw new Error(
+					"all topic bus members must be declared as dependencies",
+				);
+		}
+	}
+	return Object.freeze(bindings);
 }
 
 export function validateCloudflareHttpAnnotations(
@@ -932,7 +1050,7 @@ export function validateCloudflareHttpAnnotations(
 export function bindleCloudflareWorker<Requirements>(
 	bindle: BindleForAlchemy<CloudflareBindleEntrypoint, Requirements>,
 	resourceName: string,
-	queueHost?: CloudflareWorkerQueueHost,
+	queueHost?: CloudflareWorkerHost,
 ): CloudflareWorker {
 	const declaration = Object.hasOwn(bindle.resources, resourceName)
 		? bindle.resources[resourceName]
@@ -979,6 +1097,12 @@ export function bindleCloudflareWorker<Requirements>(
 			typeof queueHost.createQueueScope !== "function")
 	)
 		throw new Error("D1 queue dependencies require an explicit queue host");
+	if (
+		bindings.some((binding) => binding.kind === "d1-topic") &&
+		(queueHost === undefined ||
+			typeof queueHost.createTopicScope !== "function")
+	)
+		throw new Error("D1 topic dependencies require an explicit topic host");
 	const kinds = edges.map((edge) => bindle.resources[edge.to]?.kind).sort();
 	const declared = [...declaration.dependsOn].sort();
 	if (
@@ -996,7 +1120,7 @@ export function bindleCloudflareWorker<Requirements>(
 		async fetch(request, environment) {
 			const scope = {
 				active: true,
-				scopes: [] as ReturnType<typeof createCloudflareD1QueueScope>[],
+				scopes: [] as { revoke(): void }[],
 			};
 			try {
 				const context: CloudflareBindleContext = Object.freeze({
