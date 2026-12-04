@@ -1,6 +1,7 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */
 import { types } from "node:util";
 import type { AwsHttpEntrypoint } from "./aws-http-runtime.js";
+import { captureAwsTopicBusNames } from "./aws-topic-bus-choice.js";
 import {
 	type BindleForAlchemy,
 	type PrimitiveDeclaration,
@@ -18,6 +19,7 @@ export interface AwsHttpDependency {
 		| "notify"
 		| "crypto";
 	readonly environment: string;
+	readonly busTopics?: readonly string[];
 	readonly allow: readonly string[];
 }
 export interface AwsHttpGraph {
@@ -103,6 +105,25 @@ function marker(
 		fields.versionIdentity?.value === "persisted-uuid"
 	)
 		return "secret";
+	if (
+		keys(fields).length === 4 &&
+		declaration.kind === "topic" &&
+		annotation.provider === "aws" &&
+		annotation.option === "dynamodb-durable-topic-bus" &&
+		fields.runtime?.value === "node-js" &&
+		fields.consistency?.value === "strong" &&
+		fields.maxSnapshotBytes?.value === 262_144
+	) {
+		const names = captureAwsTopicBusNames(
+			fields.topics?.value as readonly string[],
+		);
+		if (
+			JSON.stringify(names) !== JSON.stringify(fields.topics?.value) ||
+			!names.includes(declaration.name)
+		)
+			throw new Error("AWS topic bus membership is invalid");
+		return "topic";
+	}
 	if (
 		keys(fields).length === 3 &&
 		declaration.kind === "topic" &&
@@ -297,6 +318,31 @@ export function captureAwsHttpGraph<Requirements>(
 				if (dependency.declaredAllow[left] === dependency.declaredAllow[right])
 					throw new Error("AWS application dependency is invalid");
 		const kind = marker(dependency);
+		let busTopics: readonly string[] | undefined;
+		const annotation = dependency.annotations[0];
+		if (
+			kind === "topic" &&
+			annotation?.option === "dynamodb-durable-topic-bus"
+		) {
+			busTopics = captureAwsTopicBusNames(
+				Object.getOwnPropertyDescriptor(annotation.config, "topics")
+					?.value as readonly string[],
+			);
+			for (const member of busTopics) {
+				const field = descriptor(resources, member);
+				const row =
+					field && own(field, "value") && field.enumerable
+						? field.value
+						: undefined;
+				if (
+					row?.kind !== "topic" ||
+					row.name !== member ||
+					row.annotations.length !== 1 ||
+					JSON.stringify(row.annotations[0]) !== JSON.stringify(annotation)
+				)
+					throw new Error("AWS topic bus membership is incomplete");
+			}
+		}
 		const allowed =
 			kind === "kv"
 				? ["get", "set", "delete"]
@@ -305,7 +351,9 @@ export function captureAwsHttpGraph<Requirements>(
 					: kind === "queue"
 						? ["enqueue", "dequeue"]
 						: kind === "topic"
-							? ["publish"]
+							? busTopics === undefined
+								? ["publish"]
+								: ["publish", "subscribe"]
 							: kind === "notify"
 								? ["send"]
 								: kind === "crypto"
@@ -329,6 +377,7 @@ export function captureAwsHttpGraph<Requirements>(
 				name: resourceName,
 				kind,
 				environment: `HOBO_RESOURCE_${index}`,
+				...(busTopics === undefined ? {} : { busTopics }),
 				allow: freeze(allow),
 			}),
 		]);

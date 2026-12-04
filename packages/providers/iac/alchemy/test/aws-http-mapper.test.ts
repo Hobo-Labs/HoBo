@@ -35,6 +35,10 @@ import {
 	withAwsVersionedSecret,
 } from "../src/aws-secret-mapper.js";
 import {
+	awsDynamoDurableTopicBusMappers,
+	withAwsDynamoDurableTopicBus,
+} from "../src/aws-topic-bus-mapper.js";
+import {
 	awsDynamoDurableTopicMappers,
 	withAwsDynamoDurableTopic,
 } from "../src/aws-topic-mapper.js";
@@ -347,6 +351,86 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			Object.keys(Output.resolveUpstream(web.Props.env.HOBO_RESOURCE_0)),
 		).toEqual(["events"]);
 	});
+	it("connects shared topic publishers and subscribers to one mapped WebFunction table", async () => {
+		const definition = bindle("bus-app", (b) => {
+			const orders = b.topic().allow("publish", "subscribe");
+			const dead = b.topic().allow("publish");
+			return {
+				orders,
+				dead,
+				web: b
+					.web(() => () => new Response("ok"))
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(orders, dead),
+			};
+		});
+		const selected = withAwsDynamoDurableTopicBus(definition, [
+			"orders",
+			"dead",
+		]);
+		const source = defineAwsHttpSource({
+			bindle: selected,
+			applicationName: "web",
+			environment: {},
+			resolveStores: () => ({}),
+			verifyBinding: () => true,
+		});
+		const mappers = awsHttpBindleMappers(
+			{
+				source,
+				main: fileURLToPath(import.meta.url),
+				authType: "IamAuth",
+				maxEnvironments: 2,
+				rateLimit: 100,
+				sourceFence: {
+					sourceDigest: `sha256:${"a".repeat(64)}`,
+					environmentDigest: `sha256:${"b".repeat(64)}`,
+					proofRef: "host:test",
+					verify: () => true,
+				},
+				verifySource: () => true,
+			},
+			awsDynamoDurableTopicBusMappers(["orders", "dead"]),
+		);
+		expect(
+			describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappers).find(
+				(entry) => entry.kind === "topic",
+			),
+		).toMatchObject({
+			supportedOperations: ["publish", "subscribe"],
+			unsupportedOperations: [],
+		});
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(selected, mappers, {
+				assessRequirements: () => ({ status: "supported" as const }),
+			}).pipe(
+				Effect.provideService(StackContext, {
+					name: "Shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+				Effect.provideService(Stage, "test"),
+				Effect.provideService(AlchemyContext, {
+					dotAlchemy: "/tmp",
+					dev: false,
+					adopt: false,
+				}),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		);
+		expect(mapped.primary.orders).toBe(mapped.primary.dead);
+		expect(mapped.resources).toHaveLength(2);
+		const web = mapped.primary.web;
+		if (!web) throw Error("missing web function");
+		expect(
+			Object.keys(Output.resolveUpstream(web.Props.env.HOBO_RESOURCE_0)),
+		).toEqual(["dead"]);
+		expect(
+			Object.keys(Output.resolveUpstream(web.Props.env.HOBO_RESOURCE_1)),
+		).toEqual(["dead"]);
+	});
+
 	it("connects a mapped cryptography key to its consuming WebFunction", async () => {
 		const definition = bindle("crypto-app", (b) => {
 			const key = b.crypto().allow("encrypt", "decrypt");

@@ -86,6 +86,10 @@ import {
 	withAwsVersionedSecret,
 } from "../src/aws-secret-mapper.js";
 import {
+	awsDynamoDurableTopicBusMappers,
+	withAwsDynamoDurableTopicBus,
+} from "../src/aws-topic-bus-mapper.js";
+import {
 	awsDynamoDurableTopicMappers,
 	withAwsDynamoDurableTopic,
 } from "../src/aws-topic-mapper.js";
@@ -1407,6 +1411,297 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect((await source.fetch(new Request("https://app.test"))).status).toBe(
 				503,
 			);
+		},
+	);
+
+	official(
+		"routes shared topic subscriptions and dead letters through the mapped AWS journal",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const infrastructure = bindle("topic-bus", (b) => ({
+				events: b.topic(),
+				dead: b.topic(),
+			}));
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(
+					withAwsDynamoDurableTopicBus(infrastructure, ["events", "dead"]),
+					awsDynamoDurableTopicBusMappers(["events", "dead"]),
+					{ assessRequirements: () => ({ status: "supported" as const }) },
+				).pipe(
+					Effect.provideService(StackContext, {
+						name: "topic-bus",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			);
+			expect(mapped.resources).toHaveLength(1);
+			expect(mapped.primary.events).toBe(mapped.primary.dead);
+			const table = mapped.primary.dead;
+			if (!table || table.Type !== Table.Type)
+				throw Error("topic table mapping missing");
+			const target = await reconcileTable(table, layer);
+			const atomic = createAwsTopicAtomicStore({
+				grant: {
+					tableName: target.tableName,
+					accountId: "000000000000",
+					partition: "aws",
+					region: "us-east-1",
+					resourceEpoch: `sha256:${"a".repeat(64)}`,
+					grantEpoch: `sha256:${"b".repeat(64)}`,
+					allow: ["get", "set"],
+				},
+				verify: () => true,
+				layer,
+			});
+			const freshOp = () =>
+				durableMessagingOperation(10_000, randomUUID().replaceAll("-", ""));
+			const message = {
+				id: "initial",
+				subject: "created",
+				payload: new Uint8Array([0, 255]),
+				attributes: [],
+			};
+			const makeMember = (topic: string, extra: string) =>
+				createAtomicTopicPort({
+					store: atomic,
+					scope: { tenant: "tenant", instance: "app" },
+					topic,
+					additionalTopics: [extra],
+					semanticDigest: `sha256:${"d".repeat(64)}`,
+					now: () => 1_000,
+					authorize: () => true,
+				});
+			const eventsPort = makeMember("events", "dead");
+			const deadPort = makeMember("dead", "events");
+			const ackOperation = freshOp();
+			let ackChecks = 0;
+			const sharedDefinition = bindle("topic-app", (b) => {
+				const events = b.topic().allow("publish", "subscribe");
+				const dead = b.topic().allow("publish", "subscribe");
+				return {
+					events,
+					dead,
+					web: b
+						.web((context) => async () => {
+							const binding = awsHttpBindings(context);
+							const first = await binding.topic("events").publish({
+								operation: freshOp(),
+								message: { ...message, id: "event-1" },
+							});
+							const second = await binding.topic("dead").publish({
+								operation: freshOp(),
+								message: { ...message, id: "dead-1" },
+							});
+							const subscribed = await binding
+								.topic("events")
+								.ensureSubscription({
+									operation: freshOp(),
+									subscription: {
+										consumerGroup: "workers",
+										deadLetterTopic: "dead",
+										maxDeliveryAttempts: 1,
+										startAt: "earliest",
+									},
+								});
+							const denied = await binding.topic("events").consume({
+								operation: freshOp(),
+								consumerGroup: "other",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100,
+							});
+							const consumed = await binding.topic("events").consume({
+								operation: freshOp(),
+								consumerGroup: "workers",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100,
+							});
+							const delivery =
+								consumed.status === "committed" ? consumed.value[0] : undefined;
+							const acknowledgement =
+								delivery === undefined
+									? undefined
+									: {
+											operation: ackOperation,
+											consumerGroup: "workers",
+											messageId: delivery.message.id,
+											sequence: delivery.sequence,
+											leaseId: delivery.leaseId,
+										};
+							const beforeAck = await atomic.load();
+							const uncertainAck =
+								acknowledgement === undefined
+									? undefined
+									: await binding.topic("events").ack(acknowledgement);
+							const afterUnknown = await atomic.load();
+							const acknowledged =
+								acknowledgement === undefined
+									? undefined
+									: await binding.topic("events").ack(acknowledgement);
+							const afterRetry = await atomic.load();
+							const ackPersistedAndReplayed =
+								beforeAck.status === "available" &&
+								afterUnknown.status === "available" &&
+								afterRetry.status === "available" &&
+								afterUnknown.revision === beforeAck.revision + 1 &&
+								afterRetry.revision === afterUnknown.revision + 1 &&
+								!Buffer.from(beforeAck.bytes).equals(afterUnknown.bytes) &&
+								Buffer.from(afterUnknown.bytes).equals(afterRetry.bytes);
+							const review = await binding.topic("dead").ensureSubscription({
+								operation: freshOp(),
+								subscription: {
+									consumerGroup: "review",
+									deadLetterTopic: "events",
+									maxDeliveryAttempts: 1,
+									startAt: "latest",
+								},
+							});
+							const publishedAgain = await binding.topic("events").publish({
+								operation: freshOp(),
+								message: { ...message, id: "event-2" },
+							});
+							const retry = await binding.topic("events").consume({
+								operation: freshOp(),
+								consumerGroup: "workers",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100,
+							});
+							const retryItem =
+								retry.status === "committed" ? retry.value[0] : undefined;
+							const rejected =
+								retryItem === undefined
+									? undefined
+									: await binding.topic("events").nack({
+											operation: freshOp(),
+											consumerGroup: "workers",
+											messageId: retryItem.message.id,
+											sequence: retryItem.sequence,
+											leaseId: retryItem.leaseId,
+											reason: "failed",
+										});
+							const deadDelivery = await binding.topic("dead").consume({
+								operation: freshOp(),
+								consumerGroup: "review",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100,
+							});
+							return Response.json({
+								first,
+								second,
+								subscribed,
+								denied,
+								consumed,
+								uncertainAck,
+								acknowledged,
+								ackPersistedAndReplayed,
+								review,
+								publishedAgain,
+								rejected,
+								deadDelivery,
+							});
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(events, dead),
+				};
+			});
+			const shared = withAwsDynamoDurableTopicBus(sharedDefinition, [
+				"events",
+				"dead",
+			]);
+			const sharedSource = defineAwsHttpSource({
+				bindle: shared,
+				applicationName: "web",
+				environment: {
+					HOBO_RESOURCE_0: String(target.tableArn),
+					HOBO_RESOURCE_1: String(target.tableArn),
+				},
+				resolveStores: () => ({ events: eventsPort, dead: deadPort }),
+				verifyBinding: (claim) => {
+					if (
+						claim.kind !== "topic" ||
+						claim.grant.tableName !== target.tableName
+					)
+						return false;
+					if (claim.request === undefined) return true;
+					if (claim.request.kind === "ack" && ++ackChecks === 2) return false;
+					const expectedGroup = claim.topic === "events" ? "workers" : "review";
+					const expectedDead = claim.topic === "events" ? "dead" : "events";
+					return claim.request.kind === "ensure-subscription"
+						? claim.request.input.subscription.consumerGroup ===
+								expectedGroup &&
+								claim.request.input.subscription.deadLetterTopic ===
+									expectedDead
+						: claim.request.input.consumerGroup === expectedGroup;
+				},
+			});
+			const sharedResponse = await sharedSource.fetch(
+				new Request("https://app.test"),
+			);
+			expect(sharedResponse.status).toBe(200);
+			expect(await sharedResponse.json()).toMatchObject({
+				first: {
+					status: "committed",
+					value: { messageId: "event-1", sequence: 1 },
+				},
+				second: {
+					status: "committed",
+					value: { messageId: "dead-1", sequence: 1 },
+				},
+				subscribed: {
+					status: "committed",
+					value: {
+						subscription: {
+							topic: "events",
+							consumerGroup: "workers",
+							deadLetterTopic: "dead",
+						},
+					},
+				},
+				denied: { status: "unknown" },
+				consumed: {
+					status: "committed",
+					value: [{ message: { id: "event-1" }, sequence: 1 }],
+				},
+				uncertainAck: { status: "unknown", operation: ackOperation },
+				ackPersistedAndReplayed: true,
+				acknowledged: {
+					status: "committed",
+					value: { messageId: "event-1", sequence: 1 },
+				},
+				review: { status: "committed" },
+				publishedAgain: { status: "committed" },
+				rejected: {
+					status: "committed",
+					value: { messageId: "event-2", disposition: "dead-lettered" },
+				},
+				deadDelivery: {
+					status: "committed",
+					value: [
+						{
+							deadLetter: {
+								sourceTopic: "events",
+								originalMessageId: "event-2",
+							},
+						},
+					],
+				},
+			});
+			expect(ackChecks).toBe(4);
 		},
 	);
 
