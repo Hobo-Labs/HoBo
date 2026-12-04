@@ -111,7 +111,10 @@ the gate issue. It then requires the verified
 certificate's `buildSignerURI` to identify that workflow at `refs/heads/main`,
 its `buildSignerDigest` to equal the checked commit, and its `runInvocationURI`
 extension (the field `gh attestation verify --format json` emits) to match
-`GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`; tests pin a captured verify result.
+`GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`. Older `gh` versions nest those
+three fields under `certificate.extensions`; newer ones (such as 2.89) put them
+directly on `certificate`. Both shapes are read, and the same three values must
+match. Tests pin a captured verify result of each shape.
 Missing, forged, stale, wrong-workflow, wrong-ref, wrong-commit, and
 wrong-attempt attestations fail closed. A legacy `.bundle-attestation.json` is
 rejected rather than treated as provenance, required on `main` through

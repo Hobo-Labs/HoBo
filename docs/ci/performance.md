@@ -313,7 +313,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   its `merge-queue-green` output is `true`: **Main full gate** is skipped and the plan emits no shards.
   **Main workspace plan** carries what main still owes on every push: the deps layer check that was the
   `CI deps layer (pnpm)` job (now pull requests only; promotion happens on the box alone), the secret scan
-  that was in finish, and the plan. **Main full gate (finish)** is GitHub-hosted and only adds up results.
+  that was in finish, and the plan. A full-history secret scan first refetches every blob with
+  `--prune` and the checkout's head and tag refspecs. A branch deleted upstream after the checkout
+  would otherwise leave a stale ref whose blobs were never fetched, and the scan would fail on it. **Main full gate (finish)** is GitHub-hosted and only adds up results.
   The plan and the gate follow the route job and the shards follow the plan's second ask (#1965), so a
   run goes to GitHub-hosted runners when the fleet is not taking jobs; the plan's deps layer steps run
   only on the box worker. Set committed `runnerRouting.mainGate.reuseMergeQueue` to `false` in

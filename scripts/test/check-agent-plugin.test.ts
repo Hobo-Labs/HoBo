@@ -1364,6 +1364,75 @@ describe("checkAgentPlugin (integration)", () => {
 		).resolves.toBeUndefined();
 	});
 
+	it("accepts a gh attestation verify result whose certificate extensions are flattened", async () => {
+		stubCiOff();
+		vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+		vi.stubEnv("GITHUB_REPOSITORY", "Hobo-Labs/HoBo");
+		const fixture = readFileSync(
+			path.join(
+				repoRoot,
+				"scripts/test/fixtures/gh-attestation-verify-flat.json",
+			),
+			"utf8",
+		);
+		const certificate =
+			JSON.parse(fixture)[0].verificationResult.signature.certificate;
+		expect(certificate).not.toHaveProperty("extensions");
+		expect(certificate).toHaveProperty("runInvocationURI");
+		const expected = {
+			bundlePath: "/tmp/hobo-mcp.mjs",
+			runId: "47038479889",
+			runAttempt: "1",
+			commitSha: certificate.buildSignerDigest,
+		};
+		await expect(
+			verifyAgentPluginAttestation(expected, () => ({
+				status: 0,
+				stdout: fixture,
+			})),
+		).resolves.toBeUndefined();
+		await expect(
+			verifyAgentPluginAttestation({ ...expected, runAttempt: "2" }, () => ({
+				status: 0,
+				stdout: fixture,
+			})),
+		).rejects.toThrow("not from this workflow run attempt");
+		await expect(
+			verifyAgentPluginAttestation(
+				{ ...expected, commitSha: "attacker-controlled-commit" },
+				() => ({ status: 0, stdout: fixture }),
+			),
+		).rejects.toThrow("not from hobo-ci.yml on refs/heads/main");
+	});
+
+	it("rejects a certificate whose extensions field is not an object", async () => {
+		stubCiOff();
+		vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+		vi.stubEnv("GITHUB_REPOSITORY", "Hobo-Labs/HoBo");
+		const fixture = JSON.parse(
+			readFileSync(
+				path.join(
+					repoRoot,
+					"scripts/test/fixtures/gh-attestation-verify-flat.json",
+				),
+				"utf8",
+			),
+		);
+		const certificate = fixture[0].verificationResult.signature.certificate;
+		certificate.extensions = "not-an-object";
+		await expect(
+			verifyAgentPluginAttestation(
+				{
+					bundlePath: "/tmp/hobo-mcp.mjs",
+					runId: "47038479889",
+					runAttempt: "1",
+					commitSha: certificate.buildSignerDigest,
+				},
+				() => ({ status: 0, stdout: JSON.stringify(fixture) }),
+			),
+		).rejects.toThrow();
+	});
+
 	it("rejects a bundle in CI that is not running on GitHub Actions", async () => {
 		vi.stubEnv("CI", "1");
 		vi.stubEnv("GITHUB_ACTIONS", undefined);

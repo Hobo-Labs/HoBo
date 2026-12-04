@@ -151,7 +151,15 @@ export function betterleaksArgs(plan: BetterleaksScanPlan): readonly string[] {
 export const SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES = 1024 * 1024 * 1024;
 
 export function gitFetchBlobArgs(): readonly string[] {
-	return ["fetch", "--refetch", "--no-filter"];
+	return [
+		"fetch",
+		"--refetch",
+		"--no-filter",
+		"--prune",
+		"origin",
+		"+refs/heads/*:refs/remotes/origin/*",
+		"+refs/tags/*:refs/tags/*",
+	];
 }
 
 /** Fetch both sides of every change, including files deleted within the range. */

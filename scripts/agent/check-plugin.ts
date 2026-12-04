@@ -122,17 +122,30 @@ type VerifyAgentPluginAttestation = (
 	expected: AgentPluginAttestationExpectation,
 ) => Promise<void>;
 
+const AttestationCertificateExtensions = z.object({
+	buildSignerDigest: z.string().optional(),
+	buildSignerURI: z.string().optional(),
+	runInvocationURI: z.string().optional(),
+});
+
+const AttestationCertificate = z.union([
+	z
+		.object({ extensions: AttestationCertificateExtensions })
+		.transform((certificate) => certificate.extensions),
+	AttestationCertificateExtensions.extend({
+		extensions: z.never().optional(),
+	}).transform(({ buildSignerDigest, buildSignerURI, runInvocationURI }) => ({
+		buildSignerDigest,
+		buildSignerURI,
+		runInvocationURI,
+	})),
+]);
+
 const VerifiedArtifactAttestations = z.array(
 	z.object({
 		verificationResult: z.object({
 			signature: z.object({
-				certificate: z.object({
-					extensions: z.object({
-						buildSignerDigest: z.string().optional(),
-						buildSignerURI: z.string().optional(),
-						runInvocationURI: z.string().optional(),
-					}),
-				}),
+				certificate: AttestationCertificate,
 			}),
 		}),
 	}),
@@ -222,14 +235,12 @@ export async function verifyAgentPluginAttestation(
 	const fromCurrentRun = (
 		attestation: z.infer<typeof VerifiedArtifactAttestations>[number],
 	) => {
-		const extensions =
-			attestation.verificationResult.signature.certificate.extensions;
+		const extensions = attestation.verificationResult.signature.certificate;
 		return extensions.runInvocationURI === invocationId;
 	};
 	if (
 		!attestations.some((attestation) => {
-			const extensions =
-				attestation.verificationResult.signature.certificate.extensions;
+			const extensions = attestation.verificationResult.signature.certificate;
 			return (
 				fromCurrentRun(attestation) &&
 				extensions.buildSignerURI === signerUri &&
