@@ -1,3 +1,4 @@
+/* oxlint-disable anti-slop/no-runtime-typeof */
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";

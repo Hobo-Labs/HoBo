@@ -193,7 +193,8 @@ it("binds multiple exact job sources and rejects missing or duplicate sources", 
 	expect(secondClaim.verify(secondClaim.claim)).toBe(false);
 	secondTrusted = true;
 	expect(() => awsBoundBatchJobsMappers([first, first])).toThrow("unique");
-	const sparse = new Array(1) as (typeof first)[];
+	const sparse: (typeof first)[] = [];
+	sparse.length = 1;
 	expect(() => awsBoundBatchJobsMappers(sparse)).toThrow("own data");
 	expect(() =>
 		mapBindleToAlchemy(
@@ -281,7 +282,7 @@ it("maps a job dependency into the attested Batch definition", async () => {
 	const sessions = mapped.primary.sessions;
 	if (!jobDefinition || !sessions) throw new Error("mapped resources missing");
 	const environment = (
-		jobDefinition.Props as { environment: Record<string, unknown> }
+		jobDefinition.Props as { environment: { HOBO_RESOURCE_0: unknown } }
 	).environment;
 	expect(Output.resolveUpstream(environment.HOBO_RESOURCE_0)).toEqual({
 		sessions,

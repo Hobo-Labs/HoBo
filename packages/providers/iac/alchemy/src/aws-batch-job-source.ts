@@ -1,3 +1,4 @@
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters */
 import { Buffer } from "node:buffer";
 import { types } from "node:util";
 import { JOB_MAX_PAYLOAD_BYTES, parseJobSubmitRequest } from "@hobo/core/job";

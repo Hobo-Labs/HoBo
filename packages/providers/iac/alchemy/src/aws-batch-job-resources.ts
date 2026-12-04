@@ -29,17 +29,21 @@ export function buildAwsBatchJobResources(
 		const primary = yield* JobQueue(jobName, {
 			computeEnvironments: [compute.computeEnvironmentArn],
 		});
-		const definition = yield* JobDefinition(`${jobName}-definition`, {
+		const properties: Parameters<typeof JobDefinition>[1] = {
 			image,
 			executionRoleArn,
-			...(jobRoleArn === undefined ? {} : { jobRoleArn }),
 			platformCapabilities: ["FARGATE"],
 			vcpus: 0.25,
 			memory: 512,
 			retryAttempts: 1,
 			timeout: "1 hour",
-			...(environment === undefined ? {} : { environment }),
-		});
+		};
+		if (jobRoleArn !== undefined) properties.jobRoleArn = jobRoleArn;
+		if (environment !== undefined) properties.environment = environment;
+		const definition = yield* JobDefinition(
+			`${jobName}-definition`,
+			properties,
+		);
 		return {
 			primary,
 			resources: [compute, primary, definition],
