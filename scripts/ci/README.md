@@ -57,6 +57,38 @@ executed route job or `pr-fabric-tested` artifact as non-reuseable evidence.
 Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 `scripts/test/pr-fabric-reuse.test.ts`, `scripts/test/merge-group-gate.test.ts`.
 
+## Merge-group fast path (Dec 2026)
+
+`merge-group-classifier.mts` decides, with no network and no clock, whether a
+merge group whose tree differs from the tree its pull request run proved needs
+the full fabric or only the **Merge group smoke** job (`turbo run build
+typecheck` over the packages `affected-lanes.mts` selects from the group diff).
+`pr-fabric-reuse.mts` (`decideMergeGroupPath`) feeds it the compare-API diffs
+for `base...head` and `tested...base`, the root config files at both commits,
+and the workspace dependency graph from the trusted checkout; it logs one
+`hobo-merge-group-path` notice per merge group and writes the route action's
+`merge-group-smoke` output. `merge-queue-reuse.mts` refuses to reuse a
+merge-group run whose smoke job succeeded, so the push to `main` runs the full
+gate. The rules are listed in
+[CI performance](../../docs/ci/performance.md). Tests:
+`scripts/test/merge-group-classifier.test.ts` (fixture diffs over a fixture
+workspace), `scripts/test/pr-fabric-reuse.test.ts`,
+`scripts/test/merge-group-gate.test.ts`, `scripts/test/merge-queue-reuse.test.ts`.
+
+## Workflow lint (actionlint)
+
+`actionlint.mts` downloads actionlint 1.7.12 from its GitHub release, checks
+the archive against the SHA-256 pinned per platform, caches the binary under
+`${XDG_CACHE_HOME:-~/.cache}/hobo-actionlint/<sha256>/`, and runs it with
+`-oneline -shellcheck= -pyflakes=` over `.github/workflows`. The
+**CI fabric contract guard** job runs it on pull requests. `.github/actionlint.yaml`
+declares the fleet's self-hosted labels and ignores two findings: the
+repository's `$/.github/actions/...` local-action syntax, which actionlint does
+not know, and the `paths` filter `release-hobo.yml` sets on its `merge_group`
+trigger, which GitHub ignores for that event. Run it locally with
+`node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts`.
+Tests: `scripts/test/actionlint.test.ts`.
+
 ## Routing
 
 `route-runner.mts` is the route job of the six routed workflows. It runs on a
