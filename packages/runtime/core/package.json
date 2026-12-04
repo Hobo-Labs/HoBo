@@ -64,6 +64,10 @@
 			"types": "./dist/bindle-bucket-grants.d.ts",
 			"default": "./dist/bindle-bucket-grants.js"
 		},
+		"./bindle-queue-component": {
+			"types": "./dist/bindle-queue-component.d.ts",
+			"default": "./dist/bindle-queue-component.js"
+		},
 		"./bindle-storage-component": {
 			"types": "./dist/bindle-storage-component.d.ts",
 			"default": "./dist/bindle-storage-component.js"
