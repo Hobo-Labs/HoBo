@@ -1,11 +1,12 @@
 import type { Providers } from "@alchemy.run/aws";
 import * as Effect from "effect/Effect";
 import { awsDynamoDurableTopicMappers } from "./aws-topic-mapper.js";
-import { captureTopicBusNames } from "./topic-bus-names.js";
+import { captureTopicBusGroups } from "./topic-bus-names.js";
 
 export {
 	awsDynamoDurableTopicBus,
 	withAwsDynamoDurableTopicBus,
+	withAwsDynamoDurableTopicBuses,
 } from "./aws-topic-bus-choice.js";
 
 import type { AlchemyPrimitiveMapper } from "./bindle.js";
@@ -15,23 +16,28 @@ export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 	resourceNames: readonly string[],
 	base = awsDynamoDurableTopicMappers<Entrypoint, Requirements>(),
 ) {
-	const names = captureTopicBusNames(resourceNames);
-	const owner = names[0];
-	if (owner === undefined)
-		throw new AlchemyIacError(
-			"BINDLE_GRAPH_UNSUPPORTED",
-			"Missing topic bus owner",
-		);
+	return awsDynamoDurableTopicBusesMappers([resourceNames], base);
+}
+
+export function awsDynamoDurableTopicBusesMappers<Entrypoint, Requirements>(
+	resourceGroups: readonly (readonly string[])[],
+	base = awsDynamoDurableTopicMappers<Entrypoint, Requirements>(),
+) {
+	const groups = captureTopicBusGroups(resourceGroups);
+	const allNames = groups.flat().sort();
+	const groupFor = (name: string) =>
+		groups.find((group) => group.includes(name));
 	const topic: AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> = {
 		...base.topic,
 		operations: ["publish", "subscribe"],
 		annotations: ["aws:dynamodb-durable-topic-bus"],
 		limitations: [
-			"All selected topics share one bounded DynamoDB journal; subscription grants are checked for each operation.",
+			"Each selected topic group shares a bounded DynamoDB journal; subscription grants are checked for each operation.",
 			"The host must fence the shared table, authorize the complete bus and reconcile unknown operations.",
 			"Supplied pricing must cover the shared table and requests; individual topic calls do not perform budget admission.",
 		],
 		validate(input) {
+			const names = groupFor(input.declaration.name);
 			if (Object.keys(input.dependencyDeclarations).length !== 0)
 				throw new AlchemyIacError(
 					"BINDLE_GRAPH_UNSUPPORTED",
@@ -44,6 +50,7 @@ export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 					? {}
 					: Object.getOwnPropertyDescriptors(annotation.config);
 			if (
+				names === undefined ||
 				annotations.length !== 1 ||
 				annotation?.provider !== "aws" ||
 				annotation.option !== "dynamodb-durable-topic-bus" ||
@@ -65,8 +72,8 @@ export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 				.map(([name]) => name)
 				.sort();
 			if (
-				declared.length !== names.length ||
-				declared.some((name, index) => name !== names[index])
+				declared.length !== allNames.length ||
+				declared.some((name, index) => name !== allNames[index])
 			)
 				throw new AlchemyIacError(
 					"BINDLE_GRAPH_UNSUPPORTED",
@@ -74,6 +81,12 @@ export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 				);
 		},
 		build(input) {
+			const owner = groupFor(input.declaration.name)?.[0];
+			if (owner === undefined)
+				throw new AlchemyIacError(
+					"BINDLE_GRAPH_UNSUPPORTED",
+					"Topic bus owner is missing",
+				);
 			if (input.declaration.name === owner) return base.topic.build(input);
 			const prior = input.priorPrimitives?.[owner];
 			if (prior?.Type !== "AWS.DynamoDB.Table")
