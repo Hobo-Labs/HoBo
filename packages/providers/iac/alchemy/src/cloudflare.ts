@@ -455,7 +455,7 @@ export function cloudflareBindleMappers<Requirements>(
 					? {
 							main: sourcePath,
 							env: bindings,
-							compatibility: { flags: ["nodejs_compat"] },
+							compatibility: { date: "2026-01-01", flags: ["nodejs_compat"] },
 						}
 					: { main: sourcePath, env: bindings };
 				const primary = yield* Worker(input.declaration.name, workerOptions);
