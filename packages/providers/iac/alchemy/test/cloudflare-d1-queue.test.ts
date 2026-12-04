@@ -217,6 +217,143 @@ it("scopes each declared queue independently in a multi-queue Bindle", async () 
 	}
 });
 
+it("routes each queue to its mapped D1 database and rejects a swapped binding", async () => {
+	const app = bindle("shop", (b) => ({
+		orders: b.queue().allow("enqueue", "dequeue"),
+		emails: b.queue().allow("enqueue", "dequeue"),
+	}));
+	const mapping = mapBindleToAlchemy(
+		withCloudflareD1DurableQueue(app, { orders: true, emails: true }),
+		{ queue: cloudflareD1DurableQueueMapper() },
+		{ assessRequirements: () => ({ status: "supported" as const }) },
+	);
+	const mapped = await Effect.runPromise(
+		Effect.provideService(mapping, StackContext, {
+			name: "shop",
+			stage: "test",
+			resources: {},
+			bindings: {},
+			actions: {},
+		}) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+	);
+	const ordersResource = mapped.primary.orders;
+	const emailsResource = mapped.primary.emails;
+	expect(ordersResource).toMatchObject({
+		Type: "Cloudflare.D1Database",
+		Props: { readReplication: { mode: "disabled" } },
+	});
+	expect(emailsResource).toMatchObject({
+		Type: "Cloudflare.D1Database",
+		Props: { readReplication: { mode: "disabled" } },
+	});
+	if (!ordersResource?.FQN || !emailsResource?.FQN)
+		throw new Error("mapped databases missing");
+	expect(ordersResource.FQN).not.toBe(emailsResource.FQN);
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { ORDERS: ordersResource.FQN, EMAILS: emailsResource.FQN },
+	});
+	try {
+		const ordersDb = await simulator.getD1Database("ORDERS");
+		const emailsDb = await simulator.getD1Database("EMAILS");
+		const graph = {
+			bindleName: "shop",
+			applicationName: "web",
+			resources: {
+				web: {
+					name: "web",
+					kind: "application",
+					declaredAllow: [],
+					dependsOn: ["queue", "queue"],
+				},
+				orders: {
+					name: "orders",
+					kind: "queue",
+					declaredAllow: ["enqueue", "dequeue"],
+					dependsOn: [],
+				},
+				emails: {
+					name: "emails",
+					kind: "queue",
+					declaredAllow: ["enqueue", "dequeue"],
+					dependsOn: [],
+				},
+			},
+			edges: [
+				{ from: "web", to: "orders" },
+				{ from: "web", to: "emails" },
+			],
+		};
+		const make = (
+			resourceName: "orders" | "emails",
+			database: typeof ordersDb,
+		) =>
+			createCloudflareD1QueueScope({
+				graph,
+				resourceName,
+				database,
+				queueKey: "shared-key",
+				limits: DURABLE_QUEUE_MAX_LIMITS,
+				maxInFlight: 2,
+				timeoutMs: 5000,
+				now: () => 1000,
+				verify: (claim) =>
+					claim.database ===
+						(resourceName === "orders" ? ordersDb : emailsDb) &&
+					claim.queueKey === "shared-key" &&
+					claim.grant.resourceName === resourceName,
+			});
+		const orders = make("orders", ordersDb);
+		const emails = make("emails", emailsDb);
+		const swapped = make("orders", emailsDb);
+		const message = {
+			idempotencyKey: "order",
+			body: new Uint8Array([1, 2]),
+			attributes: [],
+		};
+		expect(
+			(
+				await swapped.queue.enqueue({
+					operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
+					message,
+				})
+			).tag,
+		).toBe("unknown");
+		expect(
+			(
+				await orders.queue.enqueue({
+					operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
+					message,
+				})
+			).tag,
+		).toBe("committed");
+		expect(
+			await emails.queue.dequeue({
+				operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
+				maxMessages: 1,
+				visibilityTimeoutMs: 10n,
+			}),
+		).toMatchObject({ tag: "committed", val: [] });
+		expect(
+			await orders.queue.dequeue({
+				operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
+				maxMessages: 1,
+				visibilityTimeoutMs: 10n,
+			}),
+		).toMatchObject({
+			tag: "committed",
+			val: [{ body: new Uint8Array([1, 2]) }],
+		});
+		orders.revoke();
+		emails.revoke();
+		swapped.revoke();
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
 it("runs the durable queue in workerd against its D1 binding across requests", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-d1-queue-worker-"));
 	let simulator: Miniflare | undefined;
