@@ -37,7 +37,9 @@ export type RunnerRoutingPin = (typeof RUNNER_ROUTING_PINS)[number];
 export const RunnerRoutingSchema = z
 	.object({
 		pin: z.enum(RUNNER_ROUTING_PINS),
-		queue: z.object({ maxWaitSeconds: whole(1, 3600), maxQueued: whole(1, 1000) }).strict(),
+		queue: z
+			.object({ maxWaitSeconds: whole(1, 3600), maxQueued: whole(1, 1000) })
+			.strict(),
 		labels: z
 			.object({
 				fleet: RunnerRoutingLabelSchema,

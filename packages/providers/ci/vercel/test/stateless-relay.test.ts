@@ -372,7 +372,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 
 describe("the stateless relay's configuration is read-only", () => {
 	it.each([
-		["PUT", "/ci/accounts/self/account"],
 		["PUT", "/ci/accounts/self/policy"],
 		["PUT", "/ci/accounts/self/providers"],
 		["POST", "/ci/accounts/self/budget-signals"],

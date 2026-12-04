@@ -356,8 +356,7 @@ export type RemediationHint = {
  * `test/definition.test.ts` pins the assignability.
  */
 // public-contract: the schema tag `@hobo/cloud` dispatches on when it reads a definition.
-export const RESOURCE_DEFINITION_SCHEMA =
-	"hobo.resource-definition" as const;
+export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
 export type TtlShResourceSemantics = {
 	readonly schemaVersion: typeof RESOURCE_DEFINITION_SCHEMA;

@@ -1,7 +1,6 @@
 // One service actor owns routing. Persist the in-flight intent before external
 // effects; replay consumes snapshots/facts and does not repeat provider writes.
 import { create } from "@bufbuild/protobuf";
-import { scopedBudgetSignalUpdate } from "@hobo/economics-broker";
 import type {
 	ApplyResult,
 	BudgetScopeIdentity,
@@ -12,6 +11,7 @@ import type {
 	TrafficRoutingPort,
 } from "@hobo/core";
 import { parseRoutingPlan, parseRoutingPlanId } from "@hobo/core";
+import { scopedBudgetSignalUpdate } from "@hobo/economics-broker";
 import {
 	type RoutingControlStateRecord,
 	RoutingControlStateRecordSchema,

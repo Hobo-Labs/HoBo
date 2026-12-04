@@ -18,8 +18,7 @@ import type {
 	SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
-export const RESOURCE_DEFINITION_SCHEMA =
-	"hobo.resource-definition" as const;
+export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
 export type PlacementConstraint = {
 	readonly key: string;

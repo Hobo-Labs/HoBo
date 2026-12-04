@@ -258,8 +258,7 @@ export type RemediationHint = {
  * assignability.
  */
 // public-contract: resource-definition schema version shared with @hobo/cloud.
-export const RESOURCE_DEFINITION_SCHEMA =
-	"hobo.resource-definition" as const;
+export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
 export type UpstashResourceSemantics = {
 	readonly schemaVersion: typeof RESOURCE_DEFINITION_SCHEMA;

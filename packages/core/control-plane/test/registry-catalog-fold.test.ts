@@ -147,10 +147,14 @@ describe("definitionsFor", () => {
 
 	test("requires a decimal string before a catalog fact can establish free pricing", () => {
 		const invalid = provider({
-			costFacts: [{ port: "database", marginalPrice: 0, pricingStatus: "verified-zero" }],
+			costFacts: [
+				{ port: "database", marginalPrice: 0, pricingStatus: "verified-zero" },
+			],
 		});
 		const live = definitionsFor(invalid);
-		const replayed = parseRegisteredDefinitions(registerProviderFact(invalid).data);
+		const replayed = parseRegisteredDefinitions(
+			registerProviderFact(invalid).data,
+		);
 		expect(live[0]?.cost.marginalPrice).toBe("");
 		expect(replayed[0]?.cost).toEqual(live[0]?.cost);
 	});

@@ -57,6 +57,7 @@ describe("Camp placement declarations", () => {
 				schemaVersion: SCHEMA,
 				requestId: "declared-camp",
 				bindleName: "shop",
+				spendEstimateUsd: 0,
 				yard: {},
 				camp: { layout: { envType } },
 			}),

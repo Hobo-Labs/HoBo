@@ -266,7 +266,11 @@ describe("the declared settings and the deployed code agree", () => {
 	});
 
 	it("declares none of the retired keys", () => {
-		for (const name of ["HOBO_CI_FLEET_REPORTERS_JSON", "HOBO_CI_FLEET_VERDICT_SERVING", "HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES"])
+		for (const name of [
+			"HOBO_CI_FLEET_REPORTERS_JSON",
+			"HOBO_CI_FLEET_VERDICT_SERVING",
+			"HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES",
+		])
 			expect(Object.keys(relayConfig.fields)).not.toContain(name);
 	});
 

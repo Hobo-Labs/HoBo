@@ -7,7 +7,6 @@ import { fromJsonString } from "@bufbuild/protobuf";
 import {
 	BudgetSignalSchema,
 	ciBudgetPolicyJson,
-	createCiBudgetRoutingBridge,
 	createHostedCiBudgetRoutingBridge,
 	effectiveCiAccount,
 	parseCiPolicy,

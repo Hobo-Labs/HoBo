@@ -63,7 +63,9 @@ export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
 							manifestHostingPolicy(bindle).required ||
 							history.some((event) => event.type === "hosting.BudgetReserved")
 							? undefined
-							: runtime.deployment.kind === "cd" ? runtime.deployment : undefined,
+							: runtime.deployment.kind === "cd"
+								? runtime.deployment
+								: undefined,
 					);
 				} catch (error) {
 					return {

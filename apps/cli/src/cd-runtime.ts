@@ -11,7 +11,6 @@
  */
 
 import { create } from "@bufbuild/protobuf";
-import type { YardDeployment } from "@hobo/commands";
 import { canonicalManifestHash } from "@hobo/bindles";
 import type { CdIssuerSigningKey } from "@hobo/cd";
 import {
@@ -85,6 +84,7 @@ import {
 } from "@hobo/ci-gh-actions/runner-host";
 import { GithubPagesRefusal } from "@hobo/cloud-github";
 import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
+import type { YardDeployment } from "@hobo/commands";
 import type { PolicyPack } from "@hobo/contracts";
 import {
 	createRegistryFromProviders,

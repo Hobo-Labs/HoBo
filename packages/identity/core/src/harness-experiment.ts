@@ -239,8 +239,8 @@ export class OpenExperimentEngine implements ExperimentPort {
 			...(existing === undefined
 				? {
 						defaultVariant: def.variants[0] ?? "control",
-							percentage: 100,
-							state: "ENABLED" as const,
+						percentage: 100,
+						state: "ENABLED" as const,
 						killSwitch: false,
 						autoAbortOnDualFailure: false,
 					}

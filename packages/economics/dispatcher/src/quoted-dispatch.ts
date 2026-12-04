@@ -110,6 +110,7 @@ function reject(
 
 export function decideQuotedDispatch(
 	request: QuotedDispatchRequest,
+	quoteEngine: Pick<typeof QuoteEngine, "quote"> = QuoteEngine,
 ): QuotedDispatchDecision {
 	if (
 		request.objective !== undefined &&
@@ -189,7 +190,7 @@ export function decideQuotedDispatch(
 				continue;
 			}
 			scenario = candidate.scenario;
-			result = QuoteEngine.quote(scenario);
+			result = quoteEngine.quote(scenario);
 		} else {
 			rejectedCandidates.push(
 				reject(

@@ -19,8 +19,7 @@ import type {
 } from "@hobo/manifest-profiles";
 
 // public-contract: schema identity shared with Resource Definition consumers.
-export const RESOURCE_DEFINITION_SCHEMA =
-	"hobo.resource-definition" as const;
+export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
 export type PlacementConstraint = {
 	readonly key: string;

@@ -1142,6 +1142,14 @@ Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-yard.ts`
 Messages:
 
 ```text
+The Bindle declares an invalid config schema.
+```
+
+```text
+The Yard projects a nonpublic Bindle field into the deployment plan.
+```
+
+```text
 Refused --set number {position}: {reason}. Nothing was sent.
 ```
 

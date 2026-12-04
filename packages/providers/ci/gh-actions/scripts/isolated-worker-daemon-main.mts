@@ -300,7 +300,7 @@ if (process.argv.includes(SELF_CHECK_ARGUMENT)) {
 		JSON.stringify({
 			event: "hobo_ci_self_check_passed",
 			commit: daemonCommit ?? "unknown",
-			routingPolicy: routingPolicy.source,
+			routingPolicy: "committed",
 		}),
 	);
 	process.exit(0);

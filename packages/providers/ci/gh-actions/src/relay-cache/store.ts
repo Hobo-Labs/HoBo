@@ -1730,7 +1730,13 @@ export class RelayCacheStore {
 			const offer = snapshot.state.configuration?.accounts
 				.find((account) => account.id === lease.accountId)
 				?.offers.find((candidate) => candidate.id === lease.offerId);
-			if (!shouldAbortIsolatedLease(lease.provider, offer ? { backend: offer.backend, runsOn: offer.runsOn } : undefined)) continue;
+			if (
+				!shouldAbortIsolatedLease(
+					lease.provider,
+					offer ? { backend: offer.backend, runsOn: offer.runsOn } : undefined,
+				)
+			)
+				continue;
 			if (
 				await this.cancelMatching(
 					lease.id,
@@ -1765,15 +1771,20 @@ export class RelayCacheStore {
 		at: string,
 	): Promise<void> {
 		const abortable = (lease: Lease) =>
-			ACTIVE_STATES.has(lease.state) &&
-			isOriginalCiWorkflowDemand(lease, job);
+			ACTIVE_STATES.has(lease.state) && isOriginalCiWorkflowDemand(lease, job);
 		const lease = await this.get(id);
 		if (!lease || !abortable(lease)) return;
 		const snapshot = await this.snapshot();
 		const offer = snapshot.state.configuration?.accounts
 			.find((account) => account.id === lease.accountId)
 			?.offers.find((candidate) => candidate.id === lease.offerId);
-		if (!shouldAbortIsolatedLease(lease.provider, offer ? { backend: offer.backend, runsOn: offer.runsOn } : undefined)) return;
+		if (
+			!shouldAbortIsolatedLease(
+				lease.provider,
+				offer ? { backend: offer.backend, runsOn: offer.runsOn } : undefined,
+			)
+		)
+			return;
 		const cancelled = await this.cancelMatching(
 			id,
 			abortable,

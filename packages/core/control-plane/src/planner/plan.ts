@@ -183,11 +183,17 @@ export function plan(
 		authored.budgetPolicy?.objective ??
 		pinnedPolicy?.objective ??
 		"min-cost";
-	const unsupported = placementObjectiveProblem(objective, config.hostingBudget !== undefined);
-	if (unsupported) return {
-		ok: false, deploymentId: config.deploymentId,
-		reason: unsupported.remediation, remediations: [unsupported],
-	};
+	const unsupported = placementObjectiveProblem(
+		objective,
+		config.hostingBudget !== undefined,
+	);
+	if (unsupported)
+		return {
+			ok: false,
+			deploymentId: config.deploymentId,
+			reason: unsupported.remediation,
+			remediations: [unsupported],
+		};
 	const lowerOptions: LowerOptions = { objective };
 	if (config.region !== undefined) lowerOptions.region = config.region;
 	const intents = lowerManifest(bindle, lowerOptions);

@@ -139,9 +139,18 @@ export interface FlagDefinitionInput {
 }
 
 const definitionFields = {
- key: true, percentage: true, suspendedPercentage: true, state: true,
- variants: true, defaultVariant: true, targeting: true, experimentAllocation: true,
- killSwitch: true, migrationId: true, autoAbortOnDualFailure: true, metadata: true,
+	key: true,
+	percentage: true,
+	suspendedPercentage: true,
+	state: true,
+	variants: true,
+	defaultVariant: true,
+	targeting: true,
+	experimentAllocation: true,
+	killSwitch: true,
+	migrationId: true,
+	autoAbortOnDualFailure: true,
+	metadata: true,
 } satisfies Record<keyof FlagDefinitionInput, true>;
 
 /** The shared flag boundary used by local services and replacement adapters. */
@@ -226,16 +235,20 @@ export class FeatureFlagStore implements FeatureFlagPort {
 	define(input: FlagDefinitionInput): FlagDefinition {
 		const existing = this.flags.get(input.key);
 		for (const field of Object.keys(input)) {
-			if (!Object.hasOwn(definitionFields, field)) throw new TypeError(`Unknown flag definition field: ${field}`);
+			if (!Object.hasOwn(definitionFields, field))
+				throw new TypeError(`Unknown flag definition field: ${field}`);
 		}
-		if (input.state !== undefined && input.state !== "ENABLED" && input.state !== "DISABLED")
+		if (
+			input.state !== undefined &&
+			input.state !== "ENABLED" &&
+			input.state !== "DISABLED"
+		)
 			throw new TypeError("Flag state must be ENABLED or DISABLED");
 		const state = input.state ?? existing?.state ?? "ENABLED";
-		const variants = input.variants ?? existing?.variants ?? { control: false, treatment: true };
+		const variants = input.variants ??
+			existing?.variants ?? { control: false, treatment: true };
 		const defaultVariant =
-			input.defaultVariant ??
-			existing?.defaultVariant ??
-			"control";
+			input.defaultVariant ?? existing?.defaultVariant ?? "control";
 		const allocation =
 			input.experimentAllocation === undefined
 				? existing?.experimentAllocation
@@ -373,10 +386,16 @@ export class FeatureFlagStore implements FeatureFlagPort {
 	loadDefinitions(
 		defs: readonly FlagDefinitionInput[],
 	): readonly FlagDefinition[] {
-		return Object.freeze(defs.map((d) => {
-			const { seq: _seq, updatedAt: _updatedAt, ...input } = d as FlagDefinition;
-			return this.define(input);
-		}));
+		return Object.freeze(
+			defs.map((d) => {
+				const {
+					seq: _seq,
+					updatedAt: _updatedAt,
+					...input
+				} = d as FlagDefinition;
+				return this.define(input);
+			}),
+		);
 	}
 
 	/**
@@ -492,9 +511,23 @@ export class FeatureFlagStore implements FeatureFlagPort {
 		if (def.experimentAllocation !== undefined) {
 			const allocation = def.experimentAllocation;
 			const subject = experimentSubjectKey(def, context);
-			const gateKey = allocation.strategy === "fractional" ? subject : stickyKeyFromContext(context, def.targeting?.stickyKey ? [def.targeting.stickyKey] : ["targetingKey"], def.targeting?.stickyKey);
-			const gate = allocation.strategy === "fractional" ? experimentRampBucket(allocation, gateKey) : bucket(gateKey);
-			return gate < def.percentage ? resolve(pickExperimentVariant(allocation, subject), "split") : resolve(def.defaultVariant, "default");
+			const gateKey =
+				allocation.strategy === "fractional"
+					? subject
+					: stickyKeyFromContext(
+							context,
+							def.targeting?.stickyKey
+								? [def.targeting.stickyKey]
+								: ["targetingKey"],
+							def.targeting?.stickyKey,
+						);
+			const gate =
+				allocation.strategy === "fractional"
+					? experimentRampBucket(allocation, gateKey)
+					: bucket(gateKey);
+			return gate < def.percentage
+				? resolve(pickExperimentVariant(allocation, subject), "split")
+				: resolve(def.defaultVariant, "default");
 		}
 
 		if (def.targeting?.fractional) {

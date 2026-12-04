@@ -260,7 +260,9 @@ export function createComposedHoboCli(
 				deployEnv.VERCEL_TOKEN,
 		);
 	const deployRuntime =
-		explicitFixture || cloudConfigured || runtime.deployment.kind === "cd" ? runtime : undefined;
+		explicitFixture || cloudConfigured || runtime.deployment.kind === "cd"
+			? runtime
+			: undefined;
 	// `sandbox` and its `test` alias share one command; each run() boots its OWN
 	// fresh runtime-local Camp (isolation), so no shared runtime is threaded here.
 	const sandbox = createSandboxCommand();
@@ -303,7 +305,9 @@ export function createComposedHoboCli(
 		run: async () => cdUnavailableResult(action),
 	});
 	const cdDownFallback =
-		!deployRuntime || deployRuntime.deployment.kind === "cd" || deployRuntime.hostingExecution
+		!deployRuntime ||
+		deployRuntime.deployment.kind === "cd" ||
+		deployRuntime.hostingExecution
 			? cdUnavailable("down")
 			: createDownCommand({
 					runtime: {
@@ -311,7 +315,10 @@ export function createComposedHoboCli(
 						executor: retainPreparedOnDown(deployRuntime.executor),
 					},
 				});
-	const cdDown = createLocalDeploymentDownCommand(runtime.store, cdDownFallback);
+	const cdDown = createLocalDeploymentDownCommand(
+		runtime.store,
+		cdDownFallback,
+	);
 	// `plan` (and every `--what-if`) never opens a page, but a rejection for a
 	// missing provider says which `hobo add` would satisfy each resource.
 	const plan = createProviderCeremonyUp(createPlanCommand({ runtime }), {
@@ -445,7 +452,10 @@ export function createComposedHoboCli(
 				// resolved from the owner's secret store for this run only.
 				// hobo cd up also provisions the CD journal's fleet.
 				prepare: (input) => {
-					if (!input.whatIf && (runtime.deployment.kind === "cd" || runtime.hostingExecution))
+					if (
+						!input.whatIf &&
+						(runtime.deployment.kind === "cd" || runtime.hostingExecution)
+					)
 						return Promise.resolve({
 							kind: "refused" as const,
 							result: cdUnavailableResult("up"),

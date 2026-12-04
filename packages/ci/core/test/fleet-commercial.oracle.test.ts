@@ -9,8 +9,8 @@ import * as fc from "fast-check";
 import { AccountSchema } from "../src/_generated/ci_pb.js";
 import {
 	balanceRunnerProviders,
-	runnerBudgetPolicy,
 	modelledOfferTerms,
+	runnerBudgetPolicy,
 	runnerFinancialModel,
 } from "../src/runner-routing/index.js";
 

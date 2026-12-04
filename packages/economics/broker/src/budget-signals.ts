@@ -67,7 +67,6 @@ export interface BudgetSignal {
 	data: BudgetSignalData;
 }
 
-
 interface FactLike {
 	type: string;
 	data?: unknown;

@@ -5,7 +5,7 @@ import {
 	enrichEvaluationContext,
 	type FeatureFlagPort,
 } from "@hobo/identity-core";
-import { isJsonString, type JsonObject } from "./json.js";
+import { isJsonString } from "./json.js";
 
 export interface FeatureCommandDeps {
 	readonly store?: FeatureFlagPort;

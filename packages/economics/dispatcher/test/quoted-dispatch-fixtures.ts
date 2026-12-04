@@ -154,9 +154,12 @@ export function staleDispatchQuoteScenario(
 	return rehash(scenario);
 }
 
-export function partialDispatchQuoteScenario(agreementRef: string): QuoteScenario {
+export function partialDispatchQuoteScenario(
+	agreementRef: string,
+): QuoteScenario {
 	const scenario = dispatchQuoteScenario(agreementRef, "0");
-	if (!scenario.state || !scenario.options) throw new Error("missing state fixture");
+	if (!scenario.state || !scenario.options)
+		throw new Error("missing state fixture");
 	scenario.state.completeness = "partial";
 	scenario.options.allowPartialFinancialState = true;
 	return rehash(scenario);
@@ -180,7 +183,8 @@ export function zeroCostCommitmentDispatchScenario(
 		throw new Error("missing state fixture");
 	}
 	state.tenantId = tenantId;
-	if (!Array.isArray(state.agreements) || !isJsonObject(state.agreements[0])) throw new Error("missing agreement fixture");
+	if (!Array.isArray(state.agreements) || !isJsonObject(state.agreements[0]))
+		throw new Error("missing agreement fixture");
 	state.agreements[0].tenantId = tenantId;
 	state.commitments = [
 		{

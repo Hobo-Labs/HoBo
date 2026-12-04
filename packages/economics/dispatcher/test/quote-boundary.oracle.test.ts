@@ -1,26 +1,5 @@
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { vi } from "vitest";
-
-vi.mock("@hobo/economics-pricing", async (loadOriginal) => {
-	const actual = await loadOriginal<typeof import("@hobo/economics-pricing")>();
-	return {
-		...actual,
-		QuoteEngine: {
-			quote: (scenario: import("@hobo/economics-pricing").QuoteScenario) => {
-				const result = actual.QuoteEngine.quote(scenario);
-				if (
-					scenario.candidate[0]?.attributes.oracleBoundary !== "corrupt" ||
-					!actual.isQuoteVector(result)
-				)
-					return result;
-				const altered = structuredClone(result);
-				if (altered.eligibility) altered.eligibility.eligible = false;
-				return altered;
-			},
-		},
-	};
-});
-
+import { isQuoteVector, QuoteEngine } from "@hobo/economics-pricing";
 import { decideQuotedDispatch } from "../src/quoted-dispatch.js";
 import { dispatchQuoteScenario } from "./quoted-dispatch-fixtures.js";
 
@@ -55,6 +34,14 @@ oracleProperty({
 				dispatchId: "boundary",
 				category: "runner",
 				candidates: [{ providerId: "a", scenario }],
+			}, {
+				quote(input) {
+					const result = QuoteEngine.quote(input);
+					if (!corrupt || !isQuoteVector(result)) return result;
+					const altered = structuredClone(result);
+					if (altered.eligibility) altered.eligibility.eligible = false;
+					return altered;
+				},
 			});
 			observe("decision", {
 				selected: decision.ok ? decision.selectedProvider : null,

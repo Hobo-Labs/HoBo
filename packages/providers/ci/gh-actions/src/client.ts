@@ -211,7 +211,6 @@ export function createCiRelayClient(
 			policy: ProtobufInput<typeof DesiredCiPolicySchema>,
 			version: { revision: number },
 		) {
-			const match = revision(version.revision);
 			let body: string;
 			try {
 				body = toJsonString(

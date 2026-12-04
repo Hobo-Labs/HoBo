@@ -110,7 +110,7 @@ describe("kill-switch restoration", () => {
 		for (const percentage of [0, 25, 100]) {
 			if (percentage !== 0) delivery.step(rollout.id);
 			expect(store.get("flag")).toMatchObject({
-					state: "DISABLED",
+				state: "DISABLED",
 				percentage,
 			});
 			expect(store.evaluate("flag", { targetingKey: "subject" }).reason).toBe(

@@ -27,8 +27,8 @@ export {
 	type ContainerBuildFn,
 	validateContainerArchive,
 } from "./build/container-build.js";
-export { hasHostingCustody } from "./cloud/hosting-custody.js";
 export { externalBoundaryRefusal } from "./cloud/boundaries.js";
+export { hasHostingCustody } from "./cloud/hosting-custody.js";
 export {
 	BINDLE_SOURCE_CANDIDATES,
 	type BindleLoaderOptions,

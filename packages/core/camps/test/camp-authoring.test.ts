@@ -305,8 +305,12 @@ describe("attachCampToYard", () => {
 			yardId: "y1",
 			providerId: "aws",
 		});
-		expect(attachCampToYard(attached, { yardId: "y2", providerId: "gcp" })).toMatchObject({
-			id: "y2/prod", logicalId: attached.logicalId, derivedProviderId: "gcp",
+		expect(
+			attachCampToYard(attached, { yardId: "y2", providerId: "gcp" }),
+		).toMatchObject({
+			id: "y2/prod",
+			logicalId: attached.logicalId,
+			derivedProviderId: "gcp",
 		});
 	});
 

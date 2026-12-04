@@ -5,7 +5,12 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
-import { type CommandModule, deploymentIdFor, hasHostingCustody, type YardRuntime } from "@hobo/commands";
+import {
+	type CommandModule,
+	deploymentIdFor,
+	hasHostingCustody,
+	type YardRuntime,
+} from "@hobo/commands";
 import { collectStream } from "@hobo/control-plane";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import {
@@ -338,7 +343,9 @@ export function createLocalDeploymentDownCommand(
 			const projectDir = input.context.projectDir ?? input.context.cwd;
 			const receipt = await readLocalDeployment(projectDir);
 			const deploymentId = deploymentIdFor(projectDir);
-			const recorded = hasHostingCustody(await collectStream(store, `deployment:${deploymentId}`));
+			const recorded = hasHostingCustody(
+				await collectStream(store, `deployment:${deploymentId}`),
+			);
 			if (recorded) {
 				if (yardDown && !receipt) {
 					const result = await yardDown.run(input);
@@ -351,8 +358,14 @@ export function createLocalDeploymentDownCommand(
 					message: receipt
 						? "The Yard has a budgeted deployment and this project also records a local process."
 						: "This deployment has recorded hosting custody and requires its owning supervisor.",
-					remediation: ["Reconnect the hosting supervisor with the original project manifest and verify the recorded resources before teardown."],
-					data: { command: "down", deploymentId, localLeaseId: receipt?.leaseId },
+					remediation: [
+						"Reconnect the hosting supervisor with the original project manifest and verify the recorded resources before teardown.",
+					],
+					data: {
+						command: "down",
+						deploymentId,
+						localLeaseId: receipt?.leaseId,
+					},
 				};
 			}
 			if (!receipt)

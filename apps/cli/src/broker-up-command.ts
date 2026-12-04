@@ -26,8 +26,8 @@ import {
 	type CommandModule,
 	createUpCommand,
 	deploymentIdFor,
-	hasHostingCustody,
 	externalBoundaryRefusal,
+	hasHostingCustody,
 	loadBindleDefinition,
 	loadProjectManifest,
 	type YardRuntime,
@@ -175,12 +175,17 @@ export function createBrokerAwareUpCommand(
 				const boundary = await externalBoundaryRefusal(projectDir, "up");
 				if (boundary !== undefined) return boundary;
 				const financialManifest = await loadProjectManifest(projectDir);
-				const recorded = deps.runtime && hasHostingCustody(
-					await collectStream(deps.runtime.store, `deployment:${deploymentIdFor(projectDir)}`),
-				);
+				const recorded =
+					deps.runtime &&
+					hasHostingCustody(
+						await collectStream(
+							deps.runtime.store,
+							`deployment:${deploymentIdFor(projectDir)}`,
+						),
+					);
 				const financialRequired = Boolean(
 					recorded ||
-					deps.runtime?.hostingBudgetRequired ||
+						deps.runtime?.hostingBudgetRequired ||
 						flags.budgetId ||
 						deps.runtime?.defaultHostingBudgetId ||
 						(financialManifest &&
@@ -193,7 +198,10 @@ export function createBrokerAwareUpCommand(
 							deps.runtime?.defaultHostingBudgetId ||
 							flags.budgetId,
 					);
-				if (budgetRequiredNow() && (target.kind !== "local" || !yardUp || !financialManifest))
+				if (
+					budgetRequiredNow() &&
+					(target.kind !== "local" || !yardUp || !financialManifest)
+				)
 					return refuseBudgetFallback();
 				const localInputsCurrent = async () => {
 					if (!localInputsHash) return false;

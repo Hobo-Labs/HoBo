@@ -101,14 +101,26 @@ export async function startRelayFromEnvironment(
 	const authenticate = createControlAuthenticator(
 		readFileSync(required(env, "HOBO_CI_CONTROL_TOKENS_FILE"), "utf8"),
 	);
-	for (const name of ["HOBO_CI_WEBHOOK_SECRET", "HOBO_CI_INGRESS_FORWARD_SECRET"]) {
-		if (env[name] !== undefined) throw new Error(`Set ${name}_FILE to a mounted secret file`);
+	for (const name of [
+		"HOBO_CI_WEBHOOK_SECRET",
+		"HOBO_CI_INGRESS_FORWARD_SECRET",
+	]) {
+		if (env[name] !== undefined)
+			throw new Error(`Set ${name}_FILE to a mounted secret file`);
 	}
-	const webhookSecret = ports.secrets?.webhookSecret ?? secretFile(env, "HOBO_CI_WEBHOOK_SECRET_FILE");
-	const ingressForwardSecret = ports.secrets?.ingressForwardSecret ??
-		(env.HOBO_CI_INGRESS_FORWARD_SECRET_FILE === undefined ? undefined : secretFile(env, "HOBO_CI_INGRESS_FORWARD_SECRET_FILE"));
-	if (Buffer.byteLength(webhookSecret, "utf8") < 32 ||
-		(ingressForwardSecret !== undefined && Buffer.byteLength(ingressForwardSecret, "utf8") < 32))
+	const webhookSecret =
+		ports.secrets?.webhookSecret ??
+		secretFile(env, "HOBO_CI_WEBHOOK_SECRET_FILE");
+	const ingressForwardSecret =
+		ports.secrets?.ingressForwardSecret ??
+		(env.HOBO_CI_INGRESS_FORWARD_SECRET_FILE === undefined
+			? undefined
+			: secretFile(env, "HOBO_CI_INGRESS_FORWARD_SECRET_FILE"));
+	if (
+		Buffer.byteLength(webhookSecret, "utf8") < 32 ||
+		(ingressForwardSecret !== undefined &&
+			Buffer.byteLength(ingressForwardSecret, "utf8") < 32)
+	)
 		throw new Error("relay secrets must contain at least 32 bytes");
 	const assets = relayInstallAssets();
 	const database = required(env, "HOBO_CI_DB");

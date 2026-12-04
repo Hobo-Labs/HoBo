@@ -44,9 +44,11 @@ const inputs = new Set([
 	"@hobo/control-plane",
 	"@hobo/runtime-componentize",
 	"@hobo/data-cqrs",
+	"@hobo/economics-pricing",
 	"@hobo/manifest-capability",
 	"@hobo/manifest-declaration",
 	"@hobo/manifest-plan",
+	"@hobo/manifest-request",
 	"@hobo/patterns",
 ]);
 const expectedDependencies = {

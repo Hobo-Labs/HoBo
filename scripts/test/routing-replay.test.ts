@@ -179,7 +179,10 @@ describe("replaying the 2026-12-01 hobo-arc incident from recorded GitHub histor
 		import.meta.dirname,
 		"fixtures/routing-replay/2026-12-01-hobo-arc.json.gz",
 	);
-	const recording = readRecording(fixture);
+	const original = readRecording(fixture);
+	const projectedConfig = JSON.parse(original.config);
+	delete projectedConfig.runnerRouting.retiredVariables;
+	const recording = { ...original, config: JSON.stringify(projectedConfig) };
 	const measured = () => replay(recording, { candidate: selfHostedLadder });
 
 	it("records both on-demand pools as never picking a job up in the window", async () => {

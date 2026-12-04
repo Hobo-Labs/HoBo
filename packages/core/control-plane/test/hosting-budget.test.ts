@@ -133,7 +133,13 @@ function run(
 
 describe("budget-aware cloud hosting planning", () => {
 	it("rejects unsupported objectives and refuses credit routing without ledger evidence", () => {
-		for (const objective of ["maximize-credits", "carbon", "latency", "cost", "typo"]) {
+		for (const objective of [
+			"maximize-credits",
+			"carbon",
+			"latency",
+			"cost",
+			"typo",
+		]) {
 			const result = plan(
 				manifest(),
 				{ deploymentId: "x", objective },

@@ -92,7 +92,10 @@ afterEach(() => {
 	openStores = [];
 });
 
-async function recordPlanWithoutManifestBinding(runtime: YardRuntime, cwd: string) {
+async function recordPlanWithoutManifestBinding(
+	runtime: YardRuntime,
+	cwd: string,
+) {
 	const deploymentId = deploymentIdFor(cwd);
 	const stream = `deployment:${deploymentId}`;
 	const snapshot = await deploymentViewProjection.rebuildFromZero(

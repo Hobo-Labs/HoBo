@@ -18,8 +18,14 @@ export default defineConfig({
 				find: /^@hobo\/bindles$/,
 				replacement: fromCli.resolve("@hobo/bindles"),
 			},
-			{ find: /^@hobo\/control-plane$/, replacement: fromCli.resolve("@hobo/control-plane") },
-			{ find: /^@hobo\/economics-broker$/, replacement: fromCli.resolve("@hobo/economics-broker") },
+			{
+				find: /^@hobo\/control-plane$/,
+				replacement: fromCli.resolve("@hobo/control-plane"),
+			},
+			{
+				find: /^@hobo\/economics-broker$/,
+				replacement: fromCli.resolve("@hobo/economics-broker"),
+			},
 			{ find: /^@hobo\/core$/, replacement: fromCli.resolve("@hobo/core") },
 		],
 	},

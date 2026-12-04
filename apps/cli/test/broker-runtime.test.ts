@@ -9,8 +9,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { ensureEmbeddedBroker, resolveBindlePlacement } from "../src/index.js";
-import { temporaryHelloBindle } from "./helpers/temporary-hello-bindle.js";
 import { RUNTIME_PROVIDER_IDS } from "../src/runtime-catalog.js";
+import { temporaryHelloBindle } from "./helpers/temporary-hello-bindle.js";
 
 const helloBindleDir = fileURLToPath(
 	new URL("../../../examples/hello-bindle", import.meta.url),

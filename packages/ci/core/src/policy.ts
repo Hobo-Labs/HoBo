@@ -14,7 +14,9 @@ import {
 	parseBudgetPolicyDocumentJson,
 } from "@hobo/core";
 import { scopedBudgetSignalUpdate } from "@hobo/economics-broker";
+
 export { scopedBudgetSignalUpdate } from "@hobo/economics-broker";
+
 import type { Account, BudgetSignal, Lease } from "./_generated/ci_pb.js";
 import {
 	type CiPolicyProvider,

@@ -89,10 +89,17 @@ async function prepare(
 	if (phase === "ordinary request" || phase === "unrelated event") {
 		await append(
 			phase === "ordinary request"
-				? { type: "deployment.Requested", data: { config: {} } }
+				? {
+						type: "deployment.Requested",
+						data: { deploymentId: "project", config: {} },
+					}
 				: {
 						type: "resource.Planning",
-						data: { config: { budgetId: "hosting" } },
+						data: {
+							deploymentId: "project",
+							resourceId: "other",
+							config: { budgetId: "hosting" },
+						},
 					},
 		);
 		return;

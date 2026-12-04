@@ -796,7 +796,7 @@ function storeContract(
 			] as const) {
 				await expect(
 					store.settle(second.id, 0, 1, reported, undefined, completed),
-				).rejects.toThrow("invalid settlement time");
+				).rejects.toThrow(/invalid settlement (?:completion )?time/u);
 			}
 			expect((await store.get(second.id))?.state).toBe("reserved");
 			const settled = await store.settle(second.id, 0, 3, LATER, job(1));

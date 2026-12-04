@@ -34,11 +34,14 @@ describe("camp() — provider-neutral, no bindle ownership", () => {
 			"prod\nother",
 			"x".repeat(513),
 		]) {
-			expect(() => camp("prod", { envType: "production", logicalId })).toThrow(/logicalId/);
+			expect(() => camp("prod", { envType: "production", logicalId })).toThrow(
+				/logicalId/,
+			);
 		}
-		expect(camp("prod", { envType: "production", logicalId: "checkout/production" }).logicalId).toBe(
-			"checkout/production",
-		);
+		expect(
+			camp("prod", { envType: "production", logicalId: "checkout/production" })
+				.logicalId,
+		).toBe("checkout/production");
 	});
 
 	it("rejects bindle ownership on camp", () => {

@@ -12,7 +12,6 @@ import {
 } from "@hobo/bindles";
 import type { HoboRuntimeHost } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
-import { ensureIsolatedWasmToolchain } from "@hobo/runtime-wasm";
 import {
 	type BrokerCatalog,
 	type BrokerCatalogDefinition,
@@ -27,6 +26,7 @@ import {
 	resolveBindleDeployment,
 	type YardPlacementReceipt,
 } from "@hobo/economics-broker";
+import { ensureIsolatedWasmToolchain } from "@hobo/runtime-wasm";
 import {
 	initStation,
 	listStationIds,
@@ -641,9 +641,7 @@ export async function resolveBindlePlacement(options: {
 				input.placements.some(
 					(placement) =>
 						placement.providerId !== LOCAL_HOST_PROVIDER_ID ||
-						!placement.definitionId.startsWith(
-							`${LOCAL_HOST_PROVIDER_ID}:`,
-						) ||
+						!placement.definitionId.startsWith(`${LOCAL_HOST_PROVIDER_ID}:`) ||
 						placement.region !== LOCAL_HOST_REGION ||
 						placement.unit !== "hour" ||
 						placement.marginalPrice !== "0.00",

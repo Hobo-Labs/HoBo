@@ -26,7 +26,10 @@ import {
 	type JsonValue,
 } from "../json.js";
 import type { ResourceDefinition } from "../registry/catalog.js";
-import { hostingChargeProblem, namedFinancialField } from "./hosting-charges.js";
+import {
+	hostingChargeProblem,
+	namedFinancialField,
+} from "./hosting-charges.js";
 
 export type HostingBudgetSnapshot = Readonly<Omit<BudgetWire, "$typeName">>;
 export type HostingChargeComponent = Readonly<Omit<ComponentWire, "$typeName">>;

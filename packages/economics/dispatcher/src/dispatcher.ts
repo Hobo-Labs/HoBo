@@ -1445,7 +1445,8 @@ function rankCreditCandidate({
 			: capacityExceeded
 				? "capacity-exceeded"
 				: undefined;
-	const effectiveMarginalCost = roundCost(totalCost / units);
+	const rankedMarginalCost = totalCost / units;
+	const effectiveMarginalCost = roundCost(rankedMarginalCost);
 	const freeButNotDepletable =
 		credit.valid && credit.freeHeadroom > 0 && freeUnits === 0;
 	const nextCreditExpiresAt = credit.valid
@@ -1472,8 +1473,8 @@ function rankCreditCandidate({
 	const paidOnly = freeUnits === 0 ? 1 : 0;
 	const byObjective =
 		objective === "maximize-credits"
-			? [paidOnly, effectiveMarginalCost]
-			: [effectiveMarginalCost, paidOnly];
+			? [paidOnly, rankedMarginalCost]
+			: [rankedMarginalCost, paidOnly];
 	const decisionVector = [
 		eligible ? 0 : 1,
 		...byObjective,

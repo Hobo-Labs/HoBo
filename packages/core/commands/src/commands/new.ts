@@ -237,7 +237,8 @@ export async function validateScaffoldProject(projectDir: string) {
 			return [];
 		}),
 	);
-	const storeFactory = `create${template.charAt(0).toUpperCase()}${template.slice(1)}Store`;
+	const starterName = template.split(".").at(-1) ?? "";
+	const storeFactory = `create${starterName.charAt(0).toUpperCase()}${starterName.slice(1)}Store`;
 	for (const name of ["createHobo", "createTestRuntime", storeFactory]) {
 		if (!generatedExports.has(name)) {
 			violations.push(`generated bindings must export ${name}`);

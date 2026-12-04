@@ -140,8 +140,9 @@ function withdrawalHost(h: Withdrawal) {
 	return host("first", {
 		accountId: h === "Kubernetes missing account" ? "other" : "example",
 		offerId: h === "Kubernetes missing offer" ? "other" : "github",
-		provider: h.startsWith("Kubernetes") ? "kubernetes" :
-			h === "ordinary host"
+		provider: h.startsWith("Kubernetes")
+			? "kubernetes"
+			: h === "ordinary host"
 				? "github"
 				: h === "Sandbox"
 					? "vercel"
@@ -168,7 +169,12 @@ oracleProperty({
 	histories: withdrawalCases,
 	label: (h) => h,
 	model(h) {
-		const cancel = ["unassigned box", "same actual job", "Sandbox", "Kubernetes isolated"].includes(h);
+		const cancel = [
+			"unassigned box",
+			"same actual job",
+			"Sandbox",
+			"Kubernetes isolated",
+		].includes(h);
 		const conflict =
 			h === "stale configuration" || h === "absent configuration";
 		const outcome = conflict
@@ -205,7 +211,11 @@ oracleProperty({
 					return store.withdrawQueuedJob(
 						demand,
 						at,
-						h === "Kubernetes missing configuration" ? undefined : h === "stale configuration" ? 2 : 1,
+						h === "Kubernetes missing configuration"
+							? undefined
+							: h === "stale configuration"
+								? 2
+								: 1,
 						h === "retained" ? "first" : "other",
 					);
 				} catch (e) {
@@ -655,7 +665,8 @@ oracleProperty({
 	model({ operation, scenario }) {
 		const allowed =
 			operation === "cancel"
-				? scenario.startsWith("Kubernetes") || [
+				? scenario.startsWith("Kubernetes") ||
+					[
 						"exact",
 						"case-folded repository",
 						"workflow bridge",
@@ -687,10 +698,12 @@ oracleProperty({
 	},
 	driver({ operation, scenario }, observe) {
 		const original = host("first", {
-			accountId: scenario === "Kubernetes missing account" ? "other" : "example",
+			accountId:
+				scenario === "Kubernetes missing account" ? "other" : "example",
 			offerId: scenario === "Kubernetes missing offer" ? "other" : "github",
-			provider: scenario.startsWith("Kubernetes") ? "kubernetes" :
-				scenario === "workflow bridge"
+			provider: scenario.startsWith("Kubernetes")
+				? "kubernetes"
+				: scenario === "workflow bridge"
 					? "github"
 					: scenario === "Sandbox"
 						? "vercel"
@@ -735,7 +748,11 @@ oracleProperty({
 				requested.repository = requested.repository.toUpperCase();
 				break;
 		}
-		const store = recovered([original], scenario !== "Kubernetes missing configuration", scenario.startsWith("Kubernetes"));
+		const store = recovered(
+			[original],
+			scenario !== "Kubernetes missing configuration",
+			scenario.startsWith("Kubernetes"),
+		);
 		try {
 			const initial = store.events().length;
 			const release = () => {

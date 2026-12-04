@@ -421,10 +421,7 @@ const wireCases = [
 const wireLaw = "wire signal admission";
 oracleProperty({
 	id: "budget-signal-wire-admission",
-	owns: [
-		"src/policy.ts#signalScope",
-		"src/policy.ts#ciBudgetSignalUpdate",
-	],
+	owns: ["src/policy.ts#signalScope", "src/policy.ts#ciBudgetSignalUpdate"],
 	law: {
 		statement:
 			"Only valid scoped, numerically consistent Broker signals can update a threshold. Cycle zero initializes, and every accepted cycle has a representable positive uint32 watermark.",

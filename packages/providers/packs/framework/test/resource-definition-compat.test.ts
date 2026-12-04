@@ -13,8 +13,8 @@ import assert from "node:assert/strict";
 import {
 	parseProfileDefinition,
 	RESOURCE_DEFINITION_SCHEMA,
-	type ResourceDefinitionSemantics,
 	type ResourceDefinition,
+	type ResourceDefinitionSemantics,
 	toSelectionCandidate,
 } from "@hobo/control-plane";
 import { describe, it } from "vitest";

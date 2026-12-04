@@ -216,20 +216,17 @@ describe("the scripts lane is a pull-request gate", () => {
 		}
 	});
 
-	it("runs the queue lanes on a focused Boat dispatch", () => {
-		const probe = /inputs\.route == 'boat' && inputs\.boat_queue_probe/u;
-		assert.match(job("pr_gate_plan").if, probe);
-		assert.match(scripts.if, probe);
+	it("does not enable a retired route dispatch", () => {
+		const probe = /inputs\.route == 'boat'|inputs\.boat_queue_probe/u;
+		assert.doesNotMatch(job("pr_gate_plan").if, probe);
+		assert.doesNotMatch(scripts.if, probe);
 		for (const id of [
 			"ci-runner-image",
 			"data-live",
 			"main-gate-plan",
 			"main_gate_finish",
 		]) {
-			assert.match(
-				job(id).if,
-				/!\(inputs\.route == 'boat' && inputs\.boat_queue_probe\)/u,
-			);
+			assert.doesNotMatch(job(id).if, probe);
 		}
 	});
 

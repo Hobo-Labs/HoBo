@@ -21,8 +21,8 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOCAL_HOST_PROVIDER_ID } from "@hobo/economics-broker";
 import { first } from "@hobo/core/total-access";
+import { LOCAL_HOST_PROVIDER_ID } from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createYardBrokerCatalog,

@@ -11,7 +11,6 @@ import { CD_EVENTS } from "../../src/events.js";
 import {
 	createDesiredState,
 	diffResolvedSets,
-	parseSet,
 	SET_EVENT_CONTRACTS,
 	setsCorpusBaseline,
 	toCorpusBody,

@@ -4,7 +4,10 @@
  * contract. Report that error before returning an execution decision.
  */
 import { create } from "@bufbuild/protobuf";
-import { createDispatcherRegistry, decideDispatch } from "@hobo/economics-dispatcher";
+import {
+	createDispatcherRegistry,
+	decideDispatch,
+} from "@hobo/economics-dispatcher";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import {

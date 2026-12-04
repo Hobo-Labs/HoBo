@@ -30,6 +30,7 @@ import {
 } from "@hobo/core";
 import {
 	assertFactFields,
+	journalFactVersion,
 	migrationFactSchema,
 	unsupportedMigrationEvidence,
 } from "./fact-contract.js";
@@ -140,6 +141,37 @@ function assertMigrationFact(migrationId: string, fact: MigrationFact): void {
 		)
 			throw unsupportedMigrationEvidence();
 	}
+}
+
+const ROUTE_STREAM = /^trails-route:[a-f0-9]{64}$/u;
+const ROUTE_FACTS = new Set([
+	"trails.RouteInitialized",
+	"trails.RouteGeneration",
+	"trails.RouteFlipped",
+]);
+
+function assertJournalFact(id: string, fact: MigrationFact): void {
+	if (!ROUTE_STREAM.test(id)) {
+		assertMigrationFact(id, fact);
+		return;
+	}
+	if (
+		!isJsonObject(fact) ||
+		!isJsonString(fact.type) ||
+		!ROUTE_FACTS.has(fact.type)
+	)
+		throw unsupportedMigrationEvidence();
+	assertFactFields(fact.type, fact.data);
+}
+
+function assertJournalFacts(id: string, facts: readonly MigrationFact[]): void {
+	if (!ROUTE_STREAM.test(id)) {
+		assertMigrationFacts(id, facts);
+		return;
+	}
+	if (facts.length && facts[0]?.type !== "trails.RouteInitialized")
+		throw unsupportedMigrationEvidence();
+	for (const fact of facts) assertJournalFact(id, fact);
 }
 
 /** Validate loaded evidence before a driver can append or perform a provider effect. */
@@ -368,7 +400,7 @@ export function createMemoryMigrationJournal(): MigrationJournal {
 	return Object.freeze({
 		load(migrationId: string): readonly MigrationFact[] {
 			const facts = streams.get(migrationId) ?? [];
-			assertMigrationFacts(migrationId, facts);
+			assertJournalFacts(migrationId, facts);
 			return Object.freeze(structuredClone(facts));
 		},
 		append(
@@ -380,7 +412,7 @@ export function createMemoryMigrationJournal(): MigrationJournal {
 			if (existing.length !== expectedCount) {
 				throw new JournalConflictError(migrationId, expectedCount);
 			}
-			assertMigrationFact(migrationId, fact);
+			assertJournalFact(migrationId, fact);
 			existing.push(structuredClone(fact));
 			streams.set(migrationId, existing);
 		},
@@ -408,13 +440,13 @@ export function createEventStoreMigrationJournal(
 					event.streamId !== streamId(migrationId) ||
 					event.seq !== facts.length + 1 ||
 					event.tenant !== context.tenant ||
-					event.v !== migrationFactVersion(event.type) ||
+					event.v !== journalFactVersion(event.type) ||
 					!isJsonObject(event.data)
 				)
 					throw unsupportedMigrationEvidence();
 				facts.push(Object.freeze({ type: event.type, data: event.data }));
 			}
-			assertMigrationFacts(migrationId, facts);
+			assertJournalFacts(migrationId, facts);
 			return Object.freeze(facts);
 		},
 		async append(
@@ -423,13 +455,13 @@ export function createEventStoreMigrationJournal(
 			expectedCount: number,
 		): Promise<void> {
 			try {
-				assertMigrationFact(migrationId, fact);
+				assertJournalFact(migrationId, fact);
 				await store.append(
 					streamId(migrationId),
 					[
 						{
 							type: fact.type,
-							v: migrationFactVersion(fact.type),
+							v: journalFactVersion(fact.type),
 							data: fact.data,
 						},
 					],

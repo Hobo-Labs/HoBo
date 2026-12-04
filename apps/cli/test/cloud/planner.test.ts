@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromBinary, fromJsonString, toBinary } from "@bufbuild/protobuf";
-import { MatchDecidedSchema } from "../../../../packages/core/control-plane/src/_generated/cloud_pb.js";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import {
 	createCloudflareProvider,
@@ -13,13 +12,14 @@ import {
 import {
 	canonicalPlanJson,
 	createRegistryFromProviders,
-	deploymentPlanned,
 	type DeploymentPlan,
+	deploymentPlanned,
 	hashDeploymentPlan,
 	matchDecided,
 	plan,
 } from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
+import { MatchDecidedSchema } from "../../../../packages/core/control-plane/src/_generated/cloud_pb.js";
 import { type JsonValue, parseJsonValue } from "../../src/json.js";
 
 const HELLO_BINDLE_PLAN_HASH =
@@ -179,7 +179,12 @@ describe("Planner: hello-bindle golden DeploymentPlan DAG", () => {
 						"vet",
 						"-d",
 						"#MatchDecided",
-						fileURLToPath(new URL("../../../../packages/core/control-plane/data-models/cloud.cue", import.meta.url)),
+						fileURLToPath(
+							new URL(
+								"../../../../packages/core/control-plane/data-models/cloud.cue",
+								import.meta.url,
+							),
+						),
 						fact,
 					],
 					{ encoding: "utf8" },

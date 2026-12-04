@@ -9,18 +9,19 @@ import {
 	type JsonValue,
 } from "./json.js";
 
-type FieldType = "u32" | "bool" | "strings" | "json" | "string";
-type Field = readonly [
+type FieldType = "u32" | "uint" | "bool" | "strings" | "json" | "string";
+type Field<K extends FieldType = FieldType> = readonly [
 	name: string,
 	tag: number,
-	kind: FieldType,
+	kind: K,
 	optional?: true,
 ];
 
-interface MigrationFactSchema {
+interface FactSchema<K extends FieldType = FieldType> {
 	readonly version: number;
-	readonly fields: readonly Field[];
+	readonly fields: readonly Field<K>[];
 }
+type MigrationFactSchema = FactSchema<Exclude<FieldType, "uint">>;
 
 const schemas: ReadonlyMap<string, MigrationFactSchema> = new Map<
 	string,
@@ -247,7 +248,44 @@ const schemas: ReadonlyMap<string, MigrationFactSchema> = new Map<
 	],
 ]);
 
-for (const schema of schemas.values()) {
+const routeSchemas: ReadonlyMap<string, FactSchema> = new Map([
+	[
+		"trails.RouteInitialized",
+		{
+			version: 1,
+			fields: [
+				["scope", 1, "json"],
+				["source", 2, "json"],
+			],
+		},
+	],
+	[
+		"trails.RouteGeneration",
+		{
+			version: 1,
+			fields: [
+				["generation", 1, "uint"],
+				["migrationId", 2, "string"],
+				["source", 3, "json"],
+				["target", 4, "json"],
+			],
+		},
+	],
+	[
+		"trails.RouteFlipped",
+		{
+			version: 1,
+			fields: [
+				["generation", 1, "uint"],
+				["migrationId", 2, "string"],
+				["head", 3, "uint"],
+				["direction", 4, "string"],
+			],
+		},
+	],
+]);
+
+for (const schema of [...schemas.values(), ...routeSchemas.values()]) {
 	for (const field of schema.fields) Object.freeze(field);
 	Object.freeze(schema.fields);
 	Object.freeze(schema);
@@ -275,6 +313,8 @@ function matches(kind: FieldType, value: JsonValue): boolean {
 				value >= 0 &&
 				value <= 0xffffffff
 			);
+		case "uint":
+			return isJsonNumber(value) && Number.isSafeInteger(value) && value >= 0;
 		case "bool":
 			return isJsonBoolean(value);
 		case "strings":
@@ -295,8 +335,12 @@ function containsFenceToken(value: JsonValue): boolean {
 	);
 }
 
+export function journalFactVersion(type: string): number {
+	return (routeSchemas.get(type) ?? migrationFactSchema(type)).version;
+}
+
 export function assertFactFields(type: string, data: JsonValue): void {
-	const { fields } = migrationFactSchema(type);
+	const { fields } = routeSchemas.get(type) ?? migrationFactSchema(type);
 	if (
 		!isJsonObject(data) ||
 		containsFenceToken(data) ||

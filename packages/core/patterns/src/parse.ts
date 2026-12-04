@@ -225,12 +225,15 @@ function parseProvenance(raw: JsonValue): PatternProvenance {
 	});
 }
 
-const manifestFields = new Set(PatternManifestSchema.fields.map((field) => field.jsonName));
+const manifestFields = new Set(
+	PatternManifestSchema.fields.map((field) => field.jsonName),
+);
 
 export function parsePatternManifest(input: PatternInput): PatternManifest {
 	const rec = record(input, "manifest must be an object");
 	for (const field of Object.keys(rec)) {
-		if (!manifestFields.has(field)) throw new PatternParseError(`unknown manifest field: ${field}`);
+		if (!manifestFields.has(field))
+			throw new PatternParseError(`unknown manifest field: ${field}`);
 	}
 	const id = str(rec.id, "id");
 	const version = num(rec.version, "version");

@@ -24,11 +24,13 @@ describe("yard-first placement", () => {
 			schemaVersion: BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
 			requestId: "place-canary",
 			bindleName: "shop",
+			spendEstimateUsd: 0,
 			yard: { selectionMode: "compatible" },
 			camp: { layout: { env: "prod", envType: "canary" } },
 		});
 		const result = await resolveBindleDeployment(request, {
 			brokerId: "broker:test",
+			authorizeLocalHosting: approveLocalHosting,
 			catalog: createLocalHostCatalog(),
 		});
 		expect(result.outcome).toBe("resolved");

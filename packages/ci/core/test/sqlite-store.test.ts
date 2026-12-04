@@ -53,6 +53,7 @@ function configuration(extra: { box?: boolean } = {}): Configuration {
 					create(OfferSchema, {
 						id: "hosted",
 						provider: "blacksmith",
+						backend: "gh-actions",
 						providerAccountId: "owned-blacksmith-account",
 						enabled: true,
 						runsOn: "blacksmith-2vcpu-ubuntu-2404",

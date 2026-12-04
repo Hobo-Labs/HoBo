@@ -101,7 +101,7 @@ describe("hobo new scaffold", () => {
 			const { projectDir } = await scaffoldHoboProject({
 				cwd,
 				name: parseProjectName("missing-bindings"),
-				template: parseTemplateId("api"),
+				template: parseTemplateId("starter.cli.api"),
 			});
 			await writeFile(
 				path.join(projectDir, "src/_generated/index.ts"),
@@ -125,7 +125,7 @@ describe("hobo new scaffold", () => {
 			const { projectDir } = await scaffoldHoboProject({
 				cwd,
 				name: parseProjectName("arrow-bindings"),
-				template: parseTemplateId("api"),
+				template: parseTemplateId("starter.cli.api"),
 			});
 			const generatedPath = path.join(projectDir, "src/_generated/index.ts");
 			const generated = await readFile(generatedPath, "utf8");

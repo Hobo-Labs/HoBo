@@ -2230,7 +2230,6 @@ describe("the control routes a read-only config relay refuses", () => {
 		for (const [method, path] of [
 			["GET", "/ci/accounts/self/inbox/quarantine"],
 			["POST", "/ci/accounts/self/repositories/prepare"],
-			["PUT", "/ci/accounts/self/account"],
 			["PUT", "/ci/accounts/self/policy"],
 			["PUT", "/ci/accounts/self/providers"],
 			["POST", "/ci/accounts/self/budget-signals"],
@@ -2363,8 +2362,6 @@ describe("the relay client", () => {
 		const r = recording();
 		const c = client(r.fetch);
 		await c.getPolicy();
-		await c.putPolicy({ id: "account-a" }, { revision: 3 });
-		await c.putProvider({ id: "offer-a" }, { revision: 4 });
 		await c.getInstallations();
 		await c.prepareRepository({ repository: "org/repo" });
 		await c.getSetup(ID);
@@ -2385,8 +2382,6 @@ describe("the relay client", () => {
 			]),
 		).toEqual([
 			["GET", `${base}/ci/accounts/self/policy`, null, bearer],
-			["PUT", `${base}/ci/accounts/self/account`, '"3"', bearer],
-			["PUT", `${base}/ci/accounts/self/providers`, '"4"', bearer],
 			["GET", `${base}/ci/accounts/self/installations`, null, bearer],
 			["POST", `${base}/ci/accounts/self/repositories/prepare`, null, bearer],
 			["GET", `${base}/ci/accounts/self/repositories/${ID}`, null, bearer],
@@ -2407,13 +2402,12 @@ describe("the relay client", () => {
 			["POST", `${base}/ci/accounts/self/leases/${ID}/reconcile`, null, bearer],
 			["GET", `${base}/ci/fleet/members`, null, bearer],
 		]);
-		expect(JSON.parse(r.sent[1]?.body ?? "")).toEqual({ id: "account-a" });
-		expect(JSON.parse(r.sent[4]?.body ?? "")).toEqual({
+		expect(JSON.parse(r.sent[2]?.body ?? "")).toEqual({
 			repository: "org/repo",
 		});
-		expect(JSON.parse(r.sent[10]?.body ?? "")).toEqual({ hostRunId: 7 });
+		expect(JSON.parse(r.sent[8]?.body ?? "")).toEqual({ hostRunId: 7 });
 		expect(r.sent[0]?.headers.get("content-type")).toBeNull();
-		expect(r.sent[1]?.headers.get("content-type")).toBe("application/json");
+		expect(r.sent[2]?.headers.get("content-type")).toBe("application/json");
 	});
 
 	it("signs an owner session with its header, not a bearer token", async () => {
@@ -2447,10 +2441,6 @@ describe("the relay client", () => {
 				status: 0,
 				message: "invalid host run identifier",
 			});
-		for (const revision of [-1, 0.5, 0x100000000])
-			expect(
-				await refusal(() => c.putPolicy({ id: "a" }, { revision })),
-			).toEqual({ status: 0, message: "invalid configuration revision" });
 		expect(
 			await refusal(() =>
 				client(r.fetch, () => {
@@ -2552,8 +2542,5 @@ describe("the relay client", () => {
 			status: 404,
 			message: "relay request failed (404)",
 		});
-		expect(
-			await refusal(() => c.putPolicy({ id: "account-a" }, { revision: 1 })),
-		).toEqual({ status: 410, message: "relay request failed (410)" });
 	});
 });

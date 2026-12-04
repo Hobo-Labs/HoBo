@@ -110,7 +110,9 @@ export function camp(name: string, config: CampConfig): Camp {
 		contract: TOPOLOGY_CONTRACT_VERSION,
 		id: env,
 		name: env,
-		...(typeof config.logicalId === "string" ? { logicalId: config.logicalId } : {}),
+		...(typeof config.logicalId === "string"
+			? { logicalId: config.logicalId }
+			: {}),
 		env,
 		envType,
 		...(tier !== undefined ? { tier } : {}),

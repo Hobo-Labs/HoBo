@@ -148,10 +148,12 @@ describe("parseRelayRuntimeConfig", () => {
 	});
 
 	it("rejects unknown fleet verdict settings instead of ignoring them", () => {
-		const error = errorOf(() => parseRelayRuntimeConfig({
-			...entries,
-			HOBO_CI_FLEET_VERDICT_SERVING: "on",
-		}));
+		const error = errorOf(() =>
+			parseRelayRuntimeConfig({
+				...entries,
+				HOBO_CI_FLEET_VERDICT_SERVING: "on",
+			}),
+		);
 		expect(error.keys).toEqual(["HOBO_CI_FLEET_VERDICT_SERVING"]);
 	});
 

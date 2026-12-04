@@ -1,4 +1,3 @@
-export { scopedBudgetSignalUpdate } from "./budget-signal-admission.js";
 export {
 	type BrokerDecisionRow,
 	type BrokerPricingAuthority,
@@ -13,6 +12,7 @@ export {
 	restoreBrokerDecisions,
 	snapshotBrokerDecisions,
 } from "./broker.js";
+export { scopedBudgetSignalUpdate } from "./budget-signal-admission.js";
 export {
 	BUDGET_EVENTS,
 	type BudgetSignal,

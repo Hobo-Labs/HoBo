@@ -459,14 +459,21 @@ describe("camp() — resource mappings", () => {
 
 describe("attachCampToYard", () => {
 	it("preserves logical identity when moving a current placement", () => {
-		const original = attachCampToYard(camp("prod", { envType: "production" }), { yardId: "eu", providerId: "aws" });
-		const moved = attachCampToYard(original, { yardId: "west", providerId: "gcp" });
+		const original = attachCampToYard(camp("prod", { envType: "production" }), {
+			yardId: "eu",
+			providerId: "aws",
+		});
+		const moved = attachCampToYard(original, {
+			yardId: "west",
+			providerId: "gcp",
+		});
 		expect(moved.id).toBe("west/prod");
 		expect(moved.logicalId).toBe(original.logicalId);
 		expect(moved.derivedProviderId).toBe("gcp");
 		const { placementDeclaration: _removed, ...invalid } = original;
-		expect(() => attachCampToYard(invalid, { yardId: "eu", providerId: "aws" }))
-			.toThrow(/provider-neutral declaration/);
+		expect(() =>
+			attachCampToYard(invalid, { yardId: "eu", providerId: "aws" }),
+		).toThrow(/provider-neutral declaration/);
 	});
 
 	it("namespaces identity under the Yard and derives the provider", () => {

@@ -58,7 +58,9 @@ describe("the catalog as a whole", () => {
 		const ids = FIRST_PARTY_CANDIDATES.filter(
 			(row) => row.providerId === "vercel",
 		).map((row) => row.definitionId);
-		expect(ids).toEqual(VERCEL_SPONSORED_DEFINITIONS.map((row) => row.id).sort());
+		expect(ids).toEqual(
+			VERCEL_SPONSORED_DEFINITIONS.map((row) => row.id).sort(),
+		);
 	});
 
 	it("registers at least one semantics-only product", () => {

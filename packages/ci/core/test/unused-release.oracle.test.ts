@@ -5,7 +5,10 @@
  */
 import { join } from "node:path";
 import { clone, create } from "@bufbuild/protobuf";
-import { type BudgetReservation, BudgetReservationSchema } from "@hobo/economics-broker";
+import {
+	type BudgetReservation,
+	BudgetReservationSchema,
+} from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import { JobSchema, type Lease } from "../src/_generated/ci_pb.js";

@@ -231,7 +231,7 @@ describe("HoBo CLI shell", () => {
 			const quiet = await runHobo(["plan", "-q"], { cwd });
 			expect(quiet.exitCode).toBe(1);
 			expect(quiet.stdout).toBe("");
-			expect(quiet.stderr).toContain("composed @hobo/hobo binary");
+			expect(quiet.stderr).toContain("composed @hobo/cli binary");
 		});
 	});
 

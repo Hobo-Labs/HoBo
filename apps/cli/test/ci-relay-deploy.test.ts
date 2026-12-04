@@ -1,11 +1,11 @@
 import {
+	cpSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
-	writeFileSync,
-	cpSync,
 	symlinkSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

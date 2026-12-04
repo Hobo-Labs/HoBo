@@ -28,8 +28,8 @@ import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/cloud-ttl-sh";
 import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/cloud-vercel";
 import type {
 	CapabilityVerdict,
-	ResourceDefinitionSemantics,
 	ResourceDefinition,
+	ResourceDefinitionSemantics,
 } from "@hobo/control-plane";
 import { PRISMA_RESOURCE_DEFINITION } from "@hobo/data-prisma-postgres";
 import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/data-upstash";

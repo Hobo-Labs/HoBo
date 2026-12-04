@@ -1,14 +1,14 @@
-import {
-	ensureIsolatedWasmToolchain,
-	PINNED_WASMTIME_VERSION,
-	resolvePrivateWasmGuest,
-} from "@hobo/runtime-wasm";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { first, must } from "@hobo/core/total-access";
+import {
+	ensureIsolatedWasmToolchain,
+	PINNED_WASMTIME_VERSION,
+	resolvePrivateWasmGuest,
+} from "@hobo/runtime-wasm";
 import { afterEach, describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 import {

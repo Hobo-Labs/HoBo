@@ -9,7 +9,7 @@
   },
   "localRunner": false,
   "boxRunner": false,
-  "mainWorkspaceParallelCap": 8,
+  "mainWorkspaceParallelCap": 4,
   "mainGate": {
     "reuseMergeQueue": true
   },

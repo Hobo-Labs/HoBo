@@ -182,7 +182,9 @@ function arrayValues(
 						ts.factory.createObjectLiteralExpression([
 							ts.factory.createPropertyAssignment(
 								"envType",
-								ts.factory.createStringLiteral(value.arguments[1].properties[0]!.initializer.text),
+								ts.factory.createStringLiteral(
+									value.arguments[1].properties[0]!.initializer.text,
+								),
 							),
 						]),
 					],
@@ -342,7 +344,11 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 			const printer = ts.createPrinter();
 			for (const [key, value] of values) {
 				const prior = present.get(key);
-				if (prior && printer.printNode(ts.EmitHint.Expression, prior, target.file) !== printer.printNode(ts.EmitHint.Expression, value, addition.file))
+				if (
+					prior &&
+					printer.printNode(ts.EmitHint.Expression, prior, target.file) !==
+						printer.printNode(ts.EmitHint.Expression, value, addition.file)
+				)
 					throw new PatternParseError(`yard camp ${key} conflicts`);
 			}
 		}

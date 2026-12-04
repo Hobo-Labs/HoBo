@@ -16,26 +16,49 @@ oracleProperty({
 	id: "ci-pool-funding-admission",
 	owns: ["src/pool-authorization.ts#authorizeObservedPools"],
 	law: {
-		statement: "A pool can retain paid or unknown-price capacity only when a funding authority confirms a claim for that pool's exact runner. Missing, unrelated, or failed authorization contributes no capacity; verified free capacity remains available.",
-		authority: "PR routing requires an independently verified capacity and Broker claim; scripts/ci/route-runner.mts, PrBatchCapacityVerifier",
-		limits: "One observed pool and one independently supplied claim; queue health and claim issuance have separate checks.",
+		statement:
+			"A pool can retain paid or unknown-price capacity only when a funding authority confirms a claim for that pool's exact runner. Missing, unrelated, or failed authorization contributes no capacity; verified free capacity remains available.",
+		authority:
+			"PR routing requires an independently verified capacity and Broker claim; scripts/ci/route-runner.mts, PrBatchCapacityVerifier",
+		limits:
+			"One observed pool and one independently supplied claim; queue health and claim issuance have separate checks.",
 	},
 	histories,
 	label: (h) => `${h.offer}: ${h.claim}`,
-	model: (h) => ({ slots: h.eligible ? 2 : 0, health: h.eligible ? "healthy" : "down" }),
+	model: (h) => ({
+		slots: h.eligible ? 2 : 0,
+		health: h.eligible ? "healthy" : "down",
+	}),
 	async driver(h, observe) {
 		const pool = {
-			id: "pool", label: "runner-a", tier: h.offer === "free" ? "fleet" : "agent37",
-			health: "healthy", freeSlots: 2, reason: "observed",
-			...(h.offer === "unclassified" ? {} : { priceClass: h.offer === "free" || h.offer === "mislabelled-paid" ? "free" as const : "prepaid" as const }),
+			id: "pool",
+			label: "runner-a",
+			tier: h.offer === "free" ? "fleet" : "agent37",
+			health: "healthy",
+			freeSlots: 2,
+			reason: "observed",
+			priceClass:
+				h.offer === "unclassified"
+					? undefined
+					: h.offer === "free" || h.offer === "mislabelled-paid"
+						? ("free" as const)
+						: ("prepaid" as const),
 		};
-		const authorize = h.claim === "absent" ? undefined : async (runner: string) => {
-			if (h.claim === "failed") throw new Error("authority unavailable");
-			return runner === (h.claim === "matching" ? "runner-a" : "runner-b");
-		};
+		const authorize =
+			h.claim === "absent"
+				? undefined
+				: async (runner: string) => {
+						if (h.claim === "failed") throw new Error("authority unavailable");
+						return (
+							runner === (h.claim === "matching" ? "runner-a" : "runner-b")
+						);
+					};
 		try {
 			const [result] = await authorizeObservedPools([pool], authorize);
-			observe("admission", { slots: result?.freeSlots, health: result?.health });
+			observe("admission", {
+				slots: result?.freeSlots,
+				health: result?.health,
+			});
 		} catch {
 			observe("admission", { outcome: "error" });
 		}

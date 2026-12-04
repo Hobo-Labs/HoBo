@@ -30,6 +30,8 @@ describe("CI routing budget properties", () => {
 					const offer = create(OfferSchema, {
 						id: "offer",
 						provider: "blacksmith",
+						backend: "gh-actions",
+						runsOn: "ubuntu-24.04",
 						providerAccountId: "provider-account",
 						enabled: true,
 						bridgeAcknowledged: true,
@@ -50,7 +52,7 @@ describe("CI routing budget properties", () => {
 					});
 					const lease = create(LeaseSchema, {
 						accountId: "account",
-						provider: "other-provider",
+						provider: "github",
 						providerAccountId: "other-account",
 						state,
 						reservedPaidMicros: exposure,
@@ -80,7 +82,7 @@ describe("CI routing budget properties", () => {
 	});
 });
 
-it("uses the highest exposure for every offer sharing a provider account", () => {
+it("refuses duplicate offers sharing a provider account regardless of order", () => {
 	fc.assert(
 		fc.property(
 			fc.integer({ min: 0, max: 1000 }),
@@ -135,9 +137,9 @@ it("uses the highest exposure for every offer sharing a provider account", () =>
 							},
 						],
 					};
-				expect(route(a, [], NOW) !== undefined).toBe(allow);
+				expect(route(a, [], NOW)).toBeUndefined();
 				a.offers.reverse();
-				expect(route(a, [], NOW) !== undefined).toBe(allow);
+				expect(route(a, [], NOW)).toBeUndefined();
 			},
 		),
 		{ seed: 614451, numRuns: 400 },
@@ -193,7 +195,7 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 						validUntil: "2026-11-01T00:00:00.000Z",
 					}),
 				);
-				expect(route(account, [], NOW)?.offer.id).toBe("other-provider");
+				expect(route(account, [], NOW)).toBeUndefined();
 			},
 		),
 		{ seed: 614452, numRuns: 100 },

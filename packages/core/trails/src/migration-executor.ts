@@ -1,7 +1,7 @@
 import {
-	MIGRATION_EVENTS as migrationEvents,
 	type MigrationJournal as EngineMigrationJournal,
 	type SchemaApplyPort as EngineSchemaApplyPort,
+	MIGRATION_EVENTS as migrationEvents,
 	runInPlaceEvolve,
 } from "@hobo/data-core";
 import type { JsonObject } from "./json.js";

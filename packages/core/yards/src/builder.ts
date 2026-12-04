@@ -231,7 +231,9 @@ class CampDraft implements CampBuilder {
 			.map(([slot, resolverId]) => ({ slot, resolverId }));
 		return camp(name, {
 			envType: this.#envType,
-			...(this.#logicalId !== undefined ? { logicalId: this.#logicalId } : undefined),
+			...(this.#logicalId !== undefined
+				? { logicalId: this.#logicalId }
+				: undefined),
 			...(this.#tier !== undefined ? { tier: this.#tier } : undefined),
 			require: [...this.#require],
 			prefer: [...this.#prefer],

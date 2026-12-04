@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { it } from "vitest";
+import { packageDirForName } from "../lib/workspace-packages.mts";
 import {
 	bundleCliSdk,
 	prepareCliSdkManifest,
 } from "../release/bundle-cli-sdk.mts";
-import { packageDirForName } from "../lib/workspace-packages.mts";
 
 const root = join(import.meta.dirname, "../..");
 const run = promisify(execFile);
@@ -97,11 +97,13 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			"commands",
 			"control-plane",
 			"data-cqrs",
+			"economics-pricing",
 			"manifest-bindings",
 			"manifest-capability",
 			"manifest-declaration",
 			"manifest-plan",
 			"manifest-profiles",
+			"manifest-request",
 			"patterns",
 			"runtime-componentize",
 		]) {

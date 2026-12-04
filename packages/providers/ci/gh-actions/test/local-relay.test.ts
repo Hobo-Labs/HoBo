@@ -110,7 +110,7 @@ describe("local relay endpoint", () => {
 			try {
 				await running.service.checkReadiness();
 				const ping = "{}";
-				const forwarded = await fetch(`${origin}/github/webhooks`, {
+				const forwarded = await fetch(`${origin}/ci/github/webhooks`, {
 					method: "POST",
 					headers: {
 						"x-github-event": "ping",

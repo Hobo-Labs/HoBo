@@ -18,8 +18,8 @@ import {
 } from "@hobo/stations";
 import { test } from "vitest";
 import { observation } from "../../../core/stations/test/fixtures/cutover-health.js";
-import { routingBudget } from "./fixtures/routing-budget.js";
 import { decideCandidateDispatch } from "../src/dispatcher.js";
+import { routingBudget } from "./fixtures/routing-budget.js";
 
 const tenantId = parseTenantId("tenant-hardening");
 const budget = routingBudget(tenantId);

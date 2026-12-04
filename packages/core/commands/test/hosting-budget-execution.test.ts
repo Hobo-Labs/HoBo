@@ -21,9 +21,9 @@ import {
 } from "./cd-delivery-fakes.js";
 import {
 	hostingFixture,
-	unreachedAuthorityFields,
 	manifest,
 	session,
+	unreachedAuthorityFields,
 } from "./support/hosting-fixture.js";
 
 const dispose: (() => void)[] = [];
@@ -128,7 +128,9 @@ describe("production CLI budget execution", () => {
 			commands: { up: createUpCommand({ runtime, session }) },
 		});
 		const preview = await cli.run(["up", "--what-if", "--json"], { cwd });
-		expect(JSON.parse(preview.stdout), preview.stdout).toMatchObject({ ok: true });
+		expect(JSON.parse(preview.stdout), preview.stdout).toMatchObject({
+			ok: true,
+		});
 		expect(seen[0]).toEqual(session);
 		await persistSession(cwd, session);
 		await cli.run(["up", "--what-if", "--anonymous", "--json"], { cwd });
@@ -350,7 +352,10 @@ describe("production CLI budget execution", () => {
 			teardowns: 0,
 		});
 	});
-	it.each(["cloud", "cd"] as const)("supervises budgeted deployments under the %s authority", async (kind) => {
+	it.each([
+		"cloud",
+		"cd",
+	] as const)("supervises budgeted deployments under the %s authority", async (kind) => {
 		const fx = fixture();
 		const fake = createFakeDelivery({
 			store: fx.runtime.store,
@@ -408,9 +413,13 @@ describe("production CLI budget execution", () => {
 	});
 	it("plans against trusted evidence without consuming a reservation", async () => {
 		const fx = fixture();
-		const result = await createYardClient(fx.runtime).planAuthoritatively(manifest, {
-			deploymentId: "one", session,
-		});
+		const result = await createYardClient(fx.runtime).planAuthoritatively(
+			manifest,
+			{
+				deploymentId: "one",
+				session,
+			},
+		);
 		expect(result.ok, JSON.stringify(result)).toBe(true);
 		expect(fx.counts().reservations).toBe(0);
 	});

@@ -1,4 +1,3 @@
-import { campIdOf } from "../src/cloud/yard-client.js";
 // In-process fakes of the frozen @hobo/cd ports `hobo up`/`down`/`build`
 // consume (code against frozen ports, write your own fakes).
 //
@@ -72,6 +71,7 @@ import {
 } from "@hobo/control-plane";
 import type { EventEnvelope, EventStore, PrincipalRef } from "@hobo/core";
 import { stableStringify } from "../src/build/events.js";
+import { campIdOf } from "../src/cloud/yard-client.js";
 import type { JsonValue } from "../src/json.js";
 
 export type DeliverySlice = Pick<

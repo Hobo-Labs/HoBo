@@ -1,4 +1,3 @@
-
 import type { ResourcePlan } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import { hostingerYardSpec } from "../src/default-yard.js";
