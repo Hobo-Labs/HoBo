@@ -6,7 +6,6 @@ import {
 	type DurableQueueOperation,
 	type DurableQueueOutcome,
 	type DurableQueueRejectionCode,
-	parseDurableQueueLimits,
 	parseDurableQueueOperation,
 } from "@hobo/core";
 
@@ -325,9 +324,8 @@ const rejectionCodes: readonly DurableQueueRejectionCode[] = [
 function providerOperation(
 	value: unknown,
 	expected: DurableQueueOperation,
-	encoding: QueueTimeEncoding,
 ): DurableQueueOperation {
-	const actual = operation(value, encoding);
+	const actual = parseDurableQueueOperation(value);
 	if (actual.id !== expected.id || actual.expiresAtMs !== expected.expiresAtMs)
 		return invalid();
 	return expected;
@@ -336,7 +334,6 @@ function providerOperation(
 function delivery(
 	value: unknown,
 	limits: DurableQueueLimits,
-	encoding: QueueTimeEncoding,
 ): DurableQueueDelivery {
 	const item = record(value, [
 		"messageId",
@@ -364,12 +361,7 @@ function delivery(
 		idempotencyKey: text(item.idempotencyKey, limits.nameBytes),
 		body: bytes(item.body, limits.payloadBytes),
 		attributes,
-		leaseExpiresAtMs: time(
-			item.leaseExpiresAtMs,
-			Number.MAX_SAFE_INTEGER,
-			0,
-			encoding,
-		),
+		leaseExpiresAtMs: integer(item.leaseExpiresAtMs, Number.MAX_SAFE_INTEGER),
 		deliveryAttempt: integer(item.deliveryAttempt, limits.deliveryAttempts, 1),
 	};
 }
@@ -385,14 +377,13 @@ export function parseQueueProviderOutcome(
 		readonly idempotencyKey?: string;
 		readonly maxMessages?: number;
 	},
-	encoding: QueueTimeEncoding = "port",
 ): DurableQueueOutcome<QueueResultValue> {
 	const outer = record(value, ["status"], ["value", "code", "operation"]);
 	if (outer.status === "unknown" || outer.status === "expired") {
 		const result = record(value, ["status", "operation"]);
 		return {
 			status: outer.status,
-			operation: providerOperation(result.operation, expected, encoding),
+			operation: providerOperation(result.operation, expected),
 		};
 	}
 	if (outer.status === "rejected") {
@@ -418,7 +409,7 @@ export function parseQueueProviderOutcome(
 		const source = array(result.value, request.maxMessages);
 		const items: DurableQueueDelivery[] = [];
 		for (let index = 0; index < source.length; index++) {
-			const item = delivery(source[index], limits, encoding);
+			const item = delivery(source[index], limits);
 			for (let previous = 0; previous < items.length; previous++) {
 				if (items[previous]?.messageId === item.messageId) return invalid();
 			}
@@ -427,7 +418,7 @@ export function parseQueueProviderOutcome(
 		return { status: "committed", value: items };
 	}
 	if (request.kind === "extension") {
-		const item = delivery(result.value, limits, encoding);
+		const item = delivery(result.value, limits);
 		if (
 			item.messageId !== request.messageId ||
 			item.leaseId !== request.leaseId
@@ -441,62 +432,5 @@ export function parseQueueProviderOutcome(
 	if (messageId !== request.messageId || leaseId !== request.leaseId)
 		return invalid();
 	return { status: "committed", value: { messageId, leaseId } };
-}
-export function parseRemoteQueueOutcome(
-	value: unknown,
-	expected: DurableQueueOperation,
-	limits: DurableQueueLimits,
-	request: Parameters<typeof parseQueueProviderOutcome>[3],
-): DurableQueueOutcome<QueueResultValue> {
-	const result = record(value, ["tag", "val"]);
-	if (result.tag === "unknown" || result.tag === "expired")
-		return parseQueueProviderOutcome(
-			{ status: result.tag, operation: result.val },
-			expected,
-			limits,
-			request,
-			"component",
-		);
-	if (result.tag === "rejected")
-		return parseQueueProviderOutcome(
-			{ status: "rejected", code: result.val },
-			expected,
-			limits,
-			request,
-			"component",
-		);
-	if (result.tag === "committed")
-		return parseQueueProviderOutcome(
-			{ status: "committed", value: result.val },
-			expected,
-			limits,
-			request,
-			"component",
-		);
-	return invalid();
-}
-
-export function parseRemoteQueueLimits(value: unknown): DurableQueueLimits {
-	const outer = record(value, ["tag", "val"]);
-	if (outer.tag !== "available") return invalid();
-	const fields = record(outer.val, [
-		"nameBytes",
-		"payloadBytes",
-		"attributeCount",
-		"attributeBytes",
-		"batchSize",
-		"delayMs",
-		"leaseMs",
-		"operationWindowMs",
-		"deliveryAttempts",
-		"retainedMessages",
-		"retainedReceipts",
-	]);
-	return parseDurableQueueLimits({
-		...fields,
-		delayMs: u64(fields.delayMs, Number.MAX_SAFE_INTEGER),
-		leaseMs: u64(fields.leaseMs, Number.MAX_SAFE_INTEGER),
-		operationWindowMs: u64(fields.operationWindowMs, Number.MAX_SAFE_INTEGER),
-	});
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, anti-slop/no-unsafe-dictionary-type */

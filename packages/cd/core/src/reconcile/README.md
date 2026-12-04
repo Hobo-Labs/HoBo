@@ -1,4 +1,4 @@
-# `@hobo/cd/reconcile` — fenced pull reconcilers (WP7)
+# `@hobo/cd-core/reconcile` — fenced pull reconcilers (WP7)
 
 Decisions D5, D6, D22, D25; invariants I2–I5. Every delivery change
 reaches a target only through a Camp reconciler: it reads the Camp's desired
@@ -174,4 +174,4 @@ fail a pass.
 | Many `attribute-truncated` / `attribute-dropped` | as named | The bound posture packs request too much; narrow `observe_fields`. |
 | `departure-keep-violated` | `departure-keep-violated` | A realizer deleted a kept resource. Restore it from backup and fix the realizer to honour `keep`. |
 | Camp shows `OBSERVED`, never converges | `observe-only` | The Camp is `OBSERVE_ONLY`. Promote it with `camp.manage` when adoption is complete. |
-| `store-unavailable` / `lease-unsupported` | as named | The journal is down, or the store has no subscription leases. Run on `@hobo/storage-sqlite` / `@hobo/storage-postgres`. |
+| `store-unavailable` / `lease-unsupported` | as named | The journal is down, or the store has no subscription leases. Run on `@hobo/data-eventstore-sqlite` / `@hobo/data-eventstore-postgres`. |

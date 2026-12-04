@@ -12,11 +12,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-	loadReleaseHoboPullRequestPathFilters,
-	loadReleasePagesPathFilters,
-	parseReleasePagesPathFilters,
-} from "../lib/release-hobo-path-filters.mts";
-import {
 	COMPARE_FILE_LIMIT,
 	decidePagesDeploy,
 	formatGithubApiFailure,
@@ -33,6 +28,11 @@ import {
 	sanitizeGithubErrorSnippet,
 	shouldRetryGithubResponse,
 } from "../lib/release-pages-stale.mts";
+import {
+	loadReleaseHoboPullRequestPathFilters,
+	loadReleasePagesPathFilters,
+	parseReleasePagesPathFilters,
+} from "../lib/release-path-filters.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const filters = loadReleasePagesPathFilters(root);
@@ -58,7 +58,7 @@ describe("parseDeployedSha", () => {
 		expect(parseDeployedSha(`deploy: ${deployed}`)).toBe(deployed);
 	});
 
-	it("reads the short commit scripts/deploy-site.mts names", () => {
+	it("reads the short commit scripts/release/deploy-site.mts names", () => {
 		expect(parseDeployedSha("deploy: site + media @ 1a2b3c4d5\n\nbody")).toBe(
 			"1a2b3c4d5",
 		);
@@ -114,7 +114,7 @@ describe("decidePagesDeploy", () => {
 			source: source(
 				`deploy: ${deployed}`,
 				ahead([
-					"site/src/pages/index.astro",
+					"apps/site/src/pages/index.astro",
 					"packages/ci/core/src/journal.ts",
 				]),
 			),
@@ -138,9 +138,9 @@ describe("decidePagesDeploy", () => {
 	it.each([
 		"media/src/pages/index.astro",
 		"docs/ci/performance.md",
-		"packages/foundation/core/src/index.ts",
+		"packages/core/kernel/src/index.ts",
 		"examples/browser-runtime/wit/world.wit",
-		"site/src/pages/index.astro",
+		"apps/site/src/pages/index.astro",
 		"version.json",
 	])("publishes changes in the Pages build inputs: %s", async (path) => {
 		const decision = await decidePagesDeploy({
@@ -480,7 +480,10 @@ describe("githubPagesSource", () => {
 						status: "ahead",
 						ahead_by: 2,
 						files: [
-							{ filename: "docs/new.md", previous_filename: "site/old.md" },
+							{
+								filename: "docs/new.md",
+								previous_filename: "apps/site/old.md",
+							},
 						],
 					},
 				},
@@ -490,7 +493,7 @@ describe("githubPagesSource", () => {
 		const pages = githubPagesSource({ repository, token: "t", request });
 		expect(await pages.compare(deployed, head)).toEqual({
 			status: "ahead",
-			files: ["docs/new.md", "site/old.md"],
+			files: ["docs/new.md", "apps/site/old.md"],
 			truncated: false,
 		});
 		expect(await pages.compare(deployed, head)).toMatchObject({
@@ -784,7 +787,7 @@ describe("githubPagesSource", () => {
 });
 
 describe("check-release-pages-stale CLI", () => {
-	const cli = join(root, "scripts/ci/check-release-pages-stale.mts");
+	const cli = join(root, "scripts/release/check-release-pages-stale.mts");
 
 	it("rejects a head that is not a full commit sha", () => {
 		const result = spawnSync(
@@ -854,7 +857,7 @@ describe("release-hobo pages jobs", () => {
 
 	it("decides the deploy from what is published, apart from the release train", () => {
 		const gate = job("release-pages-gate");
-		expect(gate).toContain("scripts/ci/check-release-pages-stale.mts");
+		expect(gate).toContain("scripts/release/check-release-pages-stale.mts");
 		expect(gate).toContain("    needs: [route]\n");
 		expect(gate).not.toContain("release-main-train-gate");
 		const pages = job("release-pages");
@@ -872,9 +875,9 @@ describe("release-hobo pages jobs", () => {
 		for (const path of [
 			".github/workflows/release-hobo.yml",
 			".github/actions/ci-runner-preflight/hosted-toolchain.sh",
-			"scripts/ci/check-release-pages-stale.mts",
+			"scripts/release/check-release-pages-stale.mts",
 			"scripts/lib/release-pages-stale.mts",
-			"scripts/lib/release-hobo-path-filters.mts",
+			"scripts/lib/release-path-filters.mts",
 		]) {
 			expect(gate, path).toContain(`            ${path}\n`);
 		}
@@ -897,7 +900,7 @@ describe("release-hobo pages jobs", () => {
 			}
 			const run = spawnSync(
 				process.execPath,
-				["--no-warnings", "scripts/ci/check-release-pages-stale.mts"],
+				["--no-warnings", "scripts/release/check-release-pages-stale.mts"],
 				{ cwd: copy, encoding: "utf8" },
 			);
 			expect(run.stderr).not.toMatch(/ERR_MODULE_NOT_FOUND|Cannot find/);
@@ -912,8 +915,10 @@ describe("release-hobo pages jobs", () => {
 		expect(pages).toMatch(
 			/concurrency:\n {6}group: hobo-release-pages\n {6}cancel-in-progress: false/,
 		);
-		const recheck = pages.indexOf("scripts/ci/check-release-pages-stale.mts");
-		const build = pages.indexOf("pnpm --filter hobo-site run build");
+		const recheck = pages.indexOf(
+			"scripts/release/check-release-pages-stale.mts",
+		);
+		const build = pages.indexOf("pnpm --filter @hobo/site run build");
 		expect(recheck).toBeGreaterThan(-1);
 		expect(recheck).toBeLessThan(build);
 	});
@@ -941,9 +946,9 @@ describe("release-hobo pages jobs", () => {
 			return pages.slice(from, to < 0 ? pages.length : to);
 		};
 		for (const marker of [
-			"pnpm --filter hobo-site run build",
-			"cp -a media/dist/. site/dist/media/",
-			"deploy-site.mts --release-freight site/dist",
+			"pnpm --filter @hobo/site run build",
+			"cp -a media/dist/. apps/site/dist/media/",
+			"deploy-site.mts --release-freight apps/site/dist",
 		])
 			expect(
 				step(marker),
@@ -998,18 +1003,20 @@ describe("release-hobo pages jobs", () => {
 			"HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}",
 		);
 		expect(
-			readFileSync(join(root, "scripts/deploy-site.mts"), "utf8"),
+			readFileSync(join(root, "scripts/release/deploy-site.mts"), "utf8"),
 		).toContain(
 			'"hobo.cd/github.commit-message": `deploy: ${releaseSource(env).commit}`',
 		);
 	});
 
-	it("publishes the art catalogue with the site, as scripts/deploy-site.mts does", () => {
+	it("publishes the art catalogue with the site, as scripts/release/deploy-site.mts does", () => {
 		const pages = job("release-pages");
-		const site = pages.indexOf("pnpm --filter hobo-site run build");
+		const site = pages.indexOf("pnpm --filter @hobo/site run build");
 		const media = pages.indexOf("pnpm --filter hobo-media run build");
-		const nest = pages.indexOf("cp -a media/dist/. site/dist/media/");
-		const deploy = pages.indexOf("deploy-site.mts --release-freight site/dist");
+		const nest = pages.indexOf("cp -a media/dist/. apps/site/dist/media/");
+		const deploy = pages.indexOf(
+			"deploy-site.mts --release-freight apps/site/dist",
+		);
 		expect(site).toBeGreaterThan(-1);
 		expect(media).toBeGreaterThan(site);
 		expect(nest).toBeGreaterThan(media);

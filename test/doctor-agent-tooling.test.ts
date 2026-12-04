@@ -26,7 +26,7 @@ describe("doctor agent-tooling (AX)", () => {
 	}, () => {
 		const r = spawnSync(
 			"node",
-			["--experimental-strip-types", "scripts/dx-preflight.mts", "doctor"],
+			["--experimental-strip-types", "scripts/dev/preflight.mts", "doctor"],
 			{
 				cwd: root,
 				encoding: "utf8",
@@ -38,13 +38,13 @@ describe("doctor agent-tooling (AX)", () => {
 		expect(r.status, out).toBe(0);
 		expect(out).toMatch(/AUTH\.md present/);
 		expect(out).toMatch(/WorkOS auth\.md|auth\.md protocol/i);
-		expect(out).toMatch(/setup-agent-tools\.sh --help/);
-		expect(out).toMatch(/agent-mcp-serena\.sh present/);
-		expect(out).toMatch(/agent-mcp-headroom\.sh present/);
-		expect(out).toMatch(/agent-mcp-gbrain\.sh present/);
+		expect(out).toMatch(/setup-tools\.sh --help/);
+		expect(out).toMatch(/agent\/mcp-serena\.sh present/);
+		expect(out).toMatch(/agent\/mcp-headroom\.sh present/);
+		expect(out).toMatch(/agent\/mcp-gbrain\.sh present/);
 		// Zero-key path: missing gbrain must still print a copy-pasteable next step
 		if (/gbrain not on PATH/.test(out)) {
-			expect(out).toMatch(/setup-agent-tools\.sh --common-only --no-gbrain/);
+			expect(out).toMatch(/setup-tools\.sh --common-only --no-gbrain/);
 			expect(out).toMatch(/AUTH\.md/);
 		}
 	});
@@ -66,12 +66,12 @@ describe("doctor agent-tooling (AX)", () => {
 		expect(cursor.mcpServers.hobo.command).toBe("bash");
 		expect(cursor.mcpServers.hobo.args[0]).toBe("-c");
 		const launch = cursor.mcpServers.hobo.args[1];
-		expect(launch).toContain("apps/hobo/src/bin/hobo-mcp.ts");
+		expect(launch).toContain("apps/cli/src/bin/hobo-mcp.ts");
 		const claude = schema.parse(
 			JSON.parse(readFileSync(path.join(root, ".mcp.json"), "utf8")),
 		);
 		const claudeLaunch =
-			'root=$(git rev-parse --show-toplevel) || exit 1; cd "$root" || exit 1; exec node --import tsx apps/hobo/src/bin/hobo-mcp.ts';
+			'root=$(git rev-parse --show-toplevel) || exit 1; cd "$root" || exit 1; exec node --import tsx apps/cli/src/bin/hobo-mcp.ts';
 		expect(claude.mcpServers.hobo).toEqual({
 			command: "bash",
 			args: ["-c", claudeLaunch],
@@ -132,7 +132,7 @@ describe("doctor agent-tooling (AX)", () => {
 				directory,
 				"--import",
 				"tsx",
-				"apps/hobo/src/bin/hobo-mcp.ts",
+				"apps/cli/src/bin/hobo-mcp.ts",
 			]);
 			const inner = path.join(nested, "independent");
 			mkdirSync(inner);

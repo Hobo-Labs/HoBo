@@ -5,7 +5,10 @@
  * (docs/design/ai-native-agent-auth.md §6.1); this module only maps the
  * manifest's structured variants onto them.
  */
-import { authMdDocumentUrl, protectedResourceMetadataUrl } from "@hobo/auth-md";
+import {
+	authMdDocumentUrl,
+	protectedResourceMetadataUrl,
+} from "@hobo/identity-auth-md";
 import type {
 	AuthFlow,
 	AuthMdFlow,

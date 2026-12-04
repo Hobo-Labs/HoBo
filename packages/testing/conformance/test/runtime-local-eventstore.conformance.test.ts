@@ -18,7 +18,7 @@ const crasherScript = join(
 	"../../../runtime/local/test/fixtures/append-crasher.mts",
 );
 
-describe("@hobo/conformance EventStore suite", () => {
+describe("@hobo/testing-conformance EventStore suite", () => {
 	it("reports pass for every runtime-local assertion", async () => {
 		const report = await runEventStoreConformance(
 			(options) =>

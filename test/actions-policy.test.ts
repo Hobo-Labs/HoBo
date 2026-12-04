@@ -11,11 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
-import { lintActionsRepository } from "../scripts/lint-actions.ts";
+import { lintActionsRepository } from "../scripts/checks/lint-actions.ts";
 
 const template = await readFile(
 	new URL(
-		"../packages/ci/gh-actions/templates/hobo-ci-smoke.yml",
+		"../packages/providers/ci/gh-actions/templates/hobo-ci-smoke.yml",
 		import.meta.url,
 	),
 	"utf8",
@@ -97,6 +97,13 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 	// route job verified as covering this job by id.
 	assert.ok(
 		jobText("ci-guard")
+			.split("\n")
+			.includes(
+				"    if: ${{ !cancelled() && needs.relay-ci-guard.result != 'skipped' }}",
+			),
+	);
+	assert.ok(
+		jobText("relay-ci-guard")
 			.split("\n")
 			.includes(
 				"    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"ci-guard\"')) }}",
@@ -504,7 +511,7 @@ ${routeWithDraftGate}  ci-deps-image:
         run: ${command}
 `;
 	const build =
-		"bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
+		"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
 	// The fallback may validate a candidate, but never promotes it.
 	const boxed = await lint(
 		await fixture({ "hobo-ci.yml": workflow(depsImageRunsOn, build) }),
@@ -555,7 +562,7 @@ ${routeWithDraftGate}  ci-deps-image:
 		await fixture({
 			"hobo-ci.yml": workflow("hobo", "true").replace(
 				"    steps:",
-				"    # see packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh\n    steps:",
+				"    # see packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh\n    steps:",
 			),
 		}),
 	);
@@ -629,8 +636,33 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			const block = lines
 				.slice(start, starts[position + 1] ?? lines.length)
 				.join("\n");
+			if ((lines[start] ?? "").startsWith("  relay-")) {
+				assert.match(
+					block,
+					/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/m,
+					`${file}:${lines[start]}`,
+				);
+				assert.match(
+					block,
+					/^ {4}permissions: \{\}$/m,
+					`${file}:${lines[start]}`,
+				);
+				continue;
+			}
 			const runsOn = block.match(/^ {4}runs-on: (.*)$/m)?.[1];
 			assert.ok(runsOn, `${file}:${lines[start]} has no runs-on`);
+			const relay = `relay-${(lines[start] ?? "").trim().slice(0, -1)}`;
+			if (
+				runsOn ===
+				`\${{ needs.${relay}.result == 'success' && needs.${relay}.outputs.runner || 'ubuntu-24.04' }}`
+			) {
+				assert.match(
+					block,
+					new RegExp(`^ {4}needs: (?:${relay}|\\[${relay}[,\\]])`, "m"),
+					`${file}:${lines[start]} must need its relay`,
+				);
+				continue;
+			}
 			if (
 				(file === "release-hobo.yml" &&
 					lines[start] === "  release-hobo-integration:") ||

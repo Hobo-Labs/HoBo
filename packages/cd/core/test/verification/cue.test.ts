@@ -84,7 +84,7 @@ const specJson = (spec: ReturnType<typeof thresholdSpec>): JsonValue =>
 	toJson(VerificationSpecRecordSchema, spec);
 
 describe.skipIf(cue === undefined)(
-	"verification.cue agrees with the parse boundary (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"verification.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it("vets every spec the parser accepts", () => {
 			const accepted = [

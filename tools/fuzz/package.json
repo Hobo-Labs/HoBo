@@ -27,9 +27,9 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
-		"pretest:property": "node --experimental-strip-types ../../scripts/ensure-built.mts",
+		"pretest:property": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test:property": "vitest run test/property",
 		"test:fuzz": "vitest run test/harness test/api",
 		"test:fuzz:nightly": "node --import tsx src/nightly-cli.ts"

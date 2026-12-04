@@ -25,11 +25,11 @@ function run(script: string, args: string[], env: NodeJS.ProcessEnv = process.en
 }
 
 export function agentSetupHelp(): CommandResult {
-  return run("scripts/setup-agent-tools.sh", ["--help"]);
+  return run("scripts/agent/setup-tools.sh", ["--help"]);
 }
 
 export function agentSetupMissingName(): CommandResult {
-  return run("scripts/setup-agent-tools.sh", ["--agent"]);
+  return run("scripts/agent/setup-tools.sh", ["--agent"]);
 }
 
 function commandPath(name: string): string {
@@ -49,7 +49,7 @@ export function gbrainWithoutProvider(): CommandResult {
     writeFileSync(path.join(bin, "gbrain"), '#!/bin/sh\n: > "$TASK_GBRAIN_MARKER"\n', { mode: 0o755 });
     const env: NodeJS.ProcessEnv = { ...process.env, PATH: bin, GBRAIN_HOME: directory, TASK_GBRAIN_MARKER: marker };
     for (const name of ["OPENAI_API_KEY", "ZEROENTROPY_API_KEY", "VOYAGE_API_KEY"]) delete env[name];
-    const result = run("scripts/agent-mcp-gbrain.sh", [], env);
+    const result = run("scripts/agent/mcp-gbrain.sh", [], env);
     return { ...result, serverStarted: existsSync(marker) };
   } finally {
     rmSync(directory, { recursive: true, force: true });

@@ -1,6 +1,6 @@
-# @hobo/cd
+# @hobo/cd-core
 
-HoBo.CD: the delivery sibling of `@hobo/ci`. It discovers or accepts immutable
+HoBo.CD: the delivery sibling of `@hobo/ci-core`. It discovers or accepts immutable
 **Freight** from any registry, Git host or CI, moves it through a pipeline graph
 of Camps under policy, makes each Camp converge by **pull** through fenced
 reconcilers on every platform, exposes it progressively, verifies it
@@ -10,7 +10,7 @@ failed over only as a governed saga. Rails are delivered like software (INFORM,
 then ENFORCE) and observed continuously as posture.
 
 - Runbooks: [`docs/runbooks/cd/`](../../../docs/runbooks/cd/index.md)
-- Operator surface (`hobo deploy`, `hobo serve cd`, `hobo incident`): `apps/hobo/CD.md`
+- Operator surface (`hobo deploy`, `hobo serve cd`, `hobo incident`): `apps/cli/CD.md`
 
 ## Layout
 
@@ -19,31 +19,33 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 
 | Subpath | Module | Owns |
 |---|---|---|
-| `@hobo/cd/freight` | `src/freight/` | Freight ledger, aliases, qualification, approval, retention (D2, D18) |
-| `@hobo/cd/ingest` | `src/ingest/` | OIDC trusted publishing and attestation ingest (D3) |
-| `@hobo/cd/sources` | `src/sources/` | Pull discovery: OCI, Git smart-HTTP, packages, HTTP index, HoBo CI, HoBo Rail (D3, I15) |
-| `@hobo/cd/artifacts` | `src/artifacts/` | Content-addressed artifact store and blob retention (D18) |
-| `@hobo/cd/provenance` | `src/provenance/` | in-toto/SLSA via `@hobo/registry`, Sigstore bundles (D3) |
-| `@hobo/cd/sets` | `src/sets/` | Deployment Sets, Deltas, desired-state fold (D2, D5) |
-| `@hobo/cd/pipelines` | `src/pipelines/` | Pipeline graph, availability, lineage (D4, I16) |
-| `@hobo/cd/windows` | `src/windows/` | Change windows and overrides (D10, I17) |
-| `@hobo/cd/promotion` | `src/promotion/` | Promotion saga, gate, previews, Trails sequencing, rollback (D4, D11, D12) |
-| `@hobo/cd/reconcile` | `src/reconcile/` | Reconcilers, realizers, drift, retained fields (D5, D6, D22, I2–I5). `RESOLVER_*` and `realize-failed` observations export generic operator text only; release Freight blocked verdicts add stable codes plus structured credential-scope fields authored by the release script. |
-| `@hobo/cd/verification` | `src/verification/` | Verification engine and health sources (D9, I5) |
-| `@hobo/cd/rollout` | `src/rollout/` | Capability lowering and the rollout orchestrator (D7, D8) |
-| `@hobo/cd/feed` | `src/feed/` | Delivery feed for agents (D5) |
-| `@hobo/cd/agent` | `src/agent/` | Reconciler enrollment over `@hobo/fleet` (a fleet DEVICE with role RECONCILER), double opt-in, agent transport (D5, D19, I24, L19) |
-| `@hobo/cd/service` | `src/service/` | Service host, tick loop and `/v1/cd/` read API |
-| `@hobo/cd/boundary` | `src/boundary/` | CDEvents, CloudEvents webhooks, the neutral-core scan (D17, I11) |
-| `@hobo/cd/telemetry` | `src/telemetry/` | OTel CI/CD semantic conventions, DORA, alert rules (D17) |
-| `@hobo/cd/authz` | `src/authz/` | `CdAction` authorization (D15, I10) |
-| `@hobo/cd/inventory` | `src/inventory/` | Camp status, conditions, claims, taints, Camp sets (D19) |
-| `@hobo/cd/placement` | `src/placement/` | Deterministic Placement and score snapshots (D20, I18, I19) |
-| `@hobo/cd/fanout` | `src/fanout/` | Fan-out controller (D21, I20) |
-| `@hobo/cd/failover` | `src/failover/` | Failover and rebalance sagas (D23, I21) |
-| `@hobo/cd/posture` | `src/posture/` | Policy bindings, shadow decisions, posture service (D24, D25, I22, I23) |
-| `@hobo/cd/compose` | `src/compose/` | Composition used by `@hobo/hobo` |
-| `@hobo/cd/testing` | `src/testing/` | Reusable in-process doubles for CD boundaries |
+| `@hobo/cd-core/freight` | `src/freight/` | Freight ledger, aliases, qualification, approval, retention (D2, D18) |
+| `@hobo/cd-core/ingest` | `src/ingest/` | OIDC trusted publishing and attestation ingest (D3) |
+| `@hobo/cd-core/sources` | `src/sources/` | Pull discovery: OCI, Git smart-HTTP, packages, HTTP index, HoBo CI, HoBo Rail (D3, I15) |
+| `@hobo/cd-core/artifacts` | `src/artifacts/` | Content-addressed artifact store and blob retention (D18) |
+| `@hobo/cd-core/provenance` | `src/provenance/` | in-toto/SLSA via `@hobo/registry`, Sigstore bundles (D3) |
+| `@hobo/cd-core/sets` | `src/sets/` | Deployment Sets, Deltas, desired-state fold (D2, D5) |
+| `@hobo/cd-core/pipelines` | `src/pipelines/` | Pipeline graph, availability, lineage (D4, I16) |
+| `@hobo/cd-core/windows` | `src/windows/` | Change windows and overrides (D10, I17) |
+| `@hobo/cd-core/promotion` | `src/promotion/` | Promotion saga, gate, previews, Trails sequencing, rollback (D4, D11, D12) |
+| `@hobo/cd-core/reconcile` | `src/reconcile/` | Reconcilers, realizers, drift, retained fields (D5, D6, D22, I2–I5). `RESOLVER_*` and `realize-failed` observations export generic operator text only; release Freight blocked verdicts add stable codes plus structured credential-scope fields authored by the release script. |
+| `@hobo/cd-core/verification` | `src/verification/` | Verification engine and health sources (D9, I5) |
+| `@hobo/cd-core/rollout` | `src/rollout/` | Capability lowering and the rollout orchestrator (D7, D8) |
+| `@hobo/cd-core/feed` | `src/feed/` | Delivery feed for agents (D5) |
+| `@hobo/cd-core/agent` | `src/agent/` | Reconciler enrollment over `@hobo/fleet-core` (a fleet DEVICE with role RECONCILER), double opt-in, agent transport (D5, D19, I24, L19) |
+| `@hobo/cd-core/service` | `src/service/` | Service host, tick loop and `/v1/cd/` read API |
+| `@hobo/cd-core/boundary` | `src/boundary/` | CDEvents, CloudEvents webhooks, the neutral-core scan (D17, I11) |
+| `@hobo/cd-core/telemetry` | `src/telemetry/` | OTel CI/CD semantic conventions, DORA, alert rules (D17) |
+| `@hobo/cd-core/authz` | `src/authz/` | `CdAction` authorization (D15, I10) |
+| `@hobo/cd-core/inventory` | `src/inventory/` | Camp status, conditions, claims, taints, Camp sets (D19) |
+| `@hobo/cd-core/placement` | `src/placement/` | Deterministic Placement and score snapshots (D20, I18, I19) |
+| `@hobo/cd-core/fanout` | `src/fanout/` | Fan-out controller (D21, I20) |
+| `@hobo/cd-core/failover` | `src/failover/` | Failover and rebalance sagas (D23, I21) |
+| `@hobo/cd-core/posture` | `src/posture/` | Policy bindings, shadow decisions, posture service (D24, D25, I22, I23) |
+| `@hobo/cd-core/compose` | `src/compose/` | Composition used by `@hobo/cli` |
+| `@hobo/cd-core/testing` | `src/testing/` | Reusable in-process doubles for CD boundaries |
+| `@hobo/cd-core/domain` | `src/domain/` | `@alchemy.run/domain` `CdRelease` command/event aggregates, fail-closed promotion saga, materialized views and projections, snapshots, and read store API (`CdReleaseApi`) |
+| `@hobo/cd-core/host` | `src/host/` | Portable runtime hosting for `CdRelease` over `Domain.InMemory`, `@hobo/data-eventstore-sqlite` event store, `@alchemy.run/domain/Rivet` Durable Objects, and RivetKit SQLite promotion gate actors |
 
 `src/adapters/` is a flat folder of single-file adapters onto other HoBo
 packages, each owned with the module that uses it: `planning`, `gatekeeper`,
@@ -63,8 +65,8 @@ Use the recording CDEvents sink with the real notification port to exercise
 CD's event construction without a webhook or external service:
 
 ```ts
-import { createNotificationPort } from "@hobo/cd/boundary";
-import { createRecordingCdEventSink } from "@hobo/cd/testing";
+import { createNotificationPort } from "@hobo/cd-core/boundary";
+import { createRecordingCdEventSink } from "@hobo/cd-core/testing";
 
 const sink = createRecordingCdEventSink();
 const notifications = createNotificationPort({ channels: { ops: sink }, source: "/test" });
@@ -83,14 +85,14 @@ provider.
 
 ## Boundaries
 
-`@hobo/cd` is a layer-3 package. It composes `@hobo/cloud`, `@hobo/contracts`,
-`@hobo/identity`, `@hobo/registry`, `@hobo/stations`, `@hobo/policy`,
-`@hobo/dispatcher`, `@hobo/events`, `@hobo/fleet`, `@hobo/trust` and `@hobo/core`, and imports
+`@hobo/cd-core` is a layer-3 package. It composes `@hobo/control-plane`, `@hobo/contracts`,
+`@hobo/identity-core`, `@hobo/registry`, `@hobo/stations`, `@hobo/policy`,
+`@hobo/economics-dispatcher`, `@hobo/data-events`, `@hobo/fleet-core`, `@hobo/manifest-trust` and `@hobo/core`, and imports
 no `provider-*`, `iac-*`, `runtime-*`, `ci*`, `broker`, `cli`, `hobo` or
 `resolver-components` package (I11). Adapter packages around it:
 `@hobo/cd-gitops` (publisher), `@hobo/cd-kube-fleet` (Kubernetes fleet
-transport and inventory), `@hobo/resolver-components` (WASM resolver host) and
-`@hobo/storage-postgres` (multi-node journal).
+transport and inventory), `@hobo/cd-resolver-components` (WASM resolver host) and
+`@hobo/data-eventstore-postgres` (multi-node journal).
 
 ## Runbook
 

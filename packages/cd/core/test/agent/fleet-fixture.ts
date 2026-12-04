@@ -19,9 +19,13 @@ import {
 	parseFleetId,
 	Role,
 	type VerifiedToken,
-} from "@hobo/fleet";
-import { memberIdFromJwk, mintDpopProof, signEnvelope } from "@hobo/fleet/keys";
-import { createTestAuthority } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import {
+	memberIdFromJwk,
+	mintDpopProof,
+	signEnvelope,
+} from "@hobo/fleet-core/keys";
+import { createTestAuthority } from "@hobo/fleet-core/testing";
 import {
 	type AgentKey,
 	agentKeyFromJwk,

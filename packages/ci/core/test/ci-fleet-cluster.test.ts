@@ -8,13 +8,13 @@ import {
 	StationFleetCoordinator,
 	StationFleetCoordinatorLive,
 } from "../src/cluster/index.js";
-import { PositiveMinutes } from "../src/cluster/ids.js";
+import { PositiveMinutes } from "../src/domain/index.js";
 
 const clusterTestLayer = StationFleetCoordinatorLive.pipe(
 	Layer.provideMerge(TestRunner.layer),
 );
 
-describe("@hobo/ci/cluster StationFleetCoordinator (Effect Cluster)", () => {
+describe("@hobo/ci-core/cluster StationFleetCoordinator (Effect Cluster)", () => {
 	it("balances jobs across local, hostinger, agent37, boat, and hosted tiers without double allocation under concurrency", async () => {
 		const outcome = await Effect.runPromise(
 			Effect.gen(function* () {

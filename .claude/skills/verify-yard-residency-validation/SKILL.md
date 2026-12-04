@@ -13,12 +13,12 @@ description: Verify residency tags before Yard matching, request admission and d
 
 - `packages/economics/broker/src/yard-placement/residency.ts` parses tags and validates a layout's residency list. `matching.ts` uses the parser before accepting an exact Yard attestation; otherwise it checks the Yard's declared regions through the core residency evaluator. `deploy.ts` uses it when capturing the request, before quote preparation or funded generation. `generation.ts` checks residency in the planner and again at the start of the saga, before consulting an attempt or connector.
 - `packages/economics/broker/test/yard-residency-validation.test.ts` exercises invalid jurisdictions and classifications that are repeated by the Yard, a valid explicit attestation, rejection before a quote, and the real placement path with no host authorization on invalid evidence. It generates 100 unknown jurisdiction names with seed 614583. `yard-event-store-folds.test.ts` supplies an old quote and a real SQLite budget authority and checks that invalid residency creates neither a hold nor a provider effect. `yard-generation-residency.test.ts` checks direct planning, a self-consistent invalid plan, an invalid retry, a valid provider call, and 100 generated invalid jurisdictions with seed 614584. Existing Yard placement and matcher tests run alongside them.
-- `packages/foundation/core/src/ports/jurisdiction.ts` defines recognized classifications and jurisdictions and the region evaluator; the finite model treats their result as an input rather than proving the dictionary or evaluator.
+- `packages/core/kernel/src/ports/jurisdiction.ts` defines recognized classifications and jurisdictions and the region evaluator; the finite model treats their result as an input rather than proving the dictionary or evaluator.
 
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-yard-residency-validation
+bash scripts/checks/state-machine.sh .agents/skills/verify-yard-residency-validation
 ```
 
 The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let the runner obtain it. Java 11+, Node, pnpm, Vitest, fast-check and workspace dependencies are required. The real-code check builds `@hobo/core` first so it exercises the current jurisdiction parser. Use `/statechart` on the model and view to inspect transitions and counterexamples.

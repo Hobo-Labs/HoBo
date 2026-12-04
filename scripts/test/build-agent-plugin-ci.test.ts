@@ -9,7 +9,7 @@ import { z } from "zod";
 import {
 	agentPluginBuildAttestationIssue,
 	agentPluginBuildIsNonPublishing,
-} from "../build-agent-plugin.mts";
+} from "../agent/build-plugin.mts";
 
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -34,7 +34,7 @@ describe("build-agent-plugin CI posture", { timeout: 300_000 }, () => {
 	it("refuses a bundle when CI is active without GITHUB_ACTIONS", () => {
 		const build = spawnSync(
 			process.execPath,
-			["--import", "tsx", "scripts/build-agent-plugin.mts"],
+			["--import", "tsx", "scripts/agent/build-plugin.mts"],
 			{
 				cwd: repoRoot,
 				encoding: "utf8",
@@ -232,7 +232,7 @@ describe("build-agent-plugin CI posture", { timeout: 300_000 }, () => {
 
 	it("does not request or persist an OIDC bearer token", () => {
 		const source = readFileSync(
-			path.join(repoRoot, "scripts/build-agent-plugin.mts"),
+			path.join(repoRoot, "scripts/agent/build-plugin.mts"),
 			"utf8",
 		);
 		expect(source).not.toContain("oidcToken");

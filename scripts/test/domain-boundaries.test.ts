@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import {
 	checkDomainBoundaries,
 	isDomainPureImport,
-} from "../check-domain-boundaries.mts";
+} from "../checks/domain-boundaries.mts";
 
 const repoRoot = join(import.meta.dirname, "../..");
 
@@ -28,22 +28,18 @@ describe("checkDomainBoundaries", () => {
 		assert.equal(isDomainPureImport("pg"), false);
 	});
 
-	it("passes on the real repository and covers the relocated Alchemy Domain models", () => {
+	it("passes on the real repository and covers all four Alchemy Domain models", () => {
 		const report = checkDomainBoundaries(repoRoot);
 		assert.deepEqual(report.violations, []);
 		assert.ok(
 			report.checkedFiles.some((file) =>
-				file.startsWith("packages/iac/alchemy/src/host/ci/"),
+				file.startsWith("packages/ci/core/src/host/"),
 			),
 		);
-		assert.ok(report.checkedModels.includes("packages/iac/alchemy"));
-		for (const model of ["ci", "cd", "broker", "stations"]) {
-			assert.ok(
-				report.checkedFiles.some((file) =>
-					file.startsWith(`packages/iac/alchemy/src/domain/${model}/`),
-				),
-			);
-		}
+		assert.ok(report.checkedModels.includes("packages/ci/core"));
+		assert.ok(report.checkedModels.includes("packages/cd/core"));
+		assert.ok(report.checkedModels.includes("packages/economics/broker"));
+		assert.ok(report.checkedModels.includes("packages/core/stations"));
 	});
 
 	it("fails closed when a domain module imports raw I/O packages", () => {

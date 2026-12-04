@@ -11,7 +11,7 @@ import type {
 	SignedEnvelope,
 	Subscription,
 	TrustRecord,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { fromSeed } from "@nats-io/jwt";
 import { credsAuthenticator } from "@nats-io/transport-node";
 import { answerCallout } from "./callout.js";

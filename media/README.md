@@ -17,11 +17,11 @@ pnpm --filter hobo-media run build    # dist/
 
 | | Source of truth | Here |
 |---|---|---|
-| `bo-walk`, `bo-walk-left`, `bo-idle`, `bo-stand` | `site/public/parallax/` | reference copies |
-| scenery plates | `site/public/parallax/plates/` | reference copies |
+| `bo-walk`, `bo-walk-left`, `bo-idle`, `bo-stand` | `apps/site/public/parallax/` | reference copies |
+| scenery plates | `apps/site/public/parallax/plates/` | reference copies |
 | turnaround, expressions, poses, props, `bo.glb` | **here** | originals |
 
-The shipped sprite sheets and plates stay owned by `site/`, because that is what
+The shipped sprite sheets and plates stay owned by `apps/site/`, because that is what
 the live site loads and a second copy in the load path is a second thing to keep
 in sync. This package owns the *reference* art — the material you draw or
 generate **from**, which the site never serves.
@@ -57,7 +57,7 @@ along the diagonal fur edges and reads as noise instead of a contour. The
 sheet's grounds strip shows the same sprite on paper, slate and night.
 
 No generation model is involved. The bodies are a deterministic
-downscale-and-quantize of the shipped sheets in `site/public/parallax/`, and
+downscale-and-quantize of the shipped sheets in `apps/site/public/parallax/`, and
 every pose beyond the turnaround is deterministic pixel surgery on those
 bases — the eye region repainted with the pupil placed per expression, legs
 erased and re-posed, posture squashed or stretched at source resolution, the
@@ -133,7 +133,7 @@ against the mesh.
 ## Generating more
 
 The recipe, learned the expensive way — see the closeout notes in
-`site/public/parallax/README.md` for the sprite-format half:
+`apps/site/public/parallax/README.md` for the sprite-format half:
 
 - **Do not pass reference images for new poses, expressions or compositions.**
   With `medias` attached, `nano_banana_2` reproduces the reference and ignores
@@ -151,4 +151,4 @@ The catalogue ships with the main site, not separately:
 `/HoBo/media/`. Nested rather than merged, because each Astro build has its own
 hashed `_astro/` bundle and a flattened root would let the two fight over that
 directory. One deploy commit therefore describes the whole published tree, and
-the script refuses to run if either `site/` or `media/` has uncommitted changes.
+the script refuses to run if either `apps/site/` or `media/` has uncommitted changes.

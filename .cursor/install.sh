@@ -2,7 +2,7 @@
 # Idempotent Cursor Cloud Agent bootstrap (see .cursor/environment.json). No secrets; no daemons.
 set -euo pipefail
 
-if ! bash scripts/bootstrap-dev.sh --skip-dotfiles; then
+if ! bash scripts/dev/bootstrap.sh --skip-dotfiles; then
 	printf '%s\n' "bootstrap-dev failed; fix mise/network then rerun"
 fi
 

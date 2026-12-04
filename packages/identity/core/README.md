@@ -1,4 +1,4 @@
-# @hobo/identity
+# @hobo/identity-core
 
 Production identity service for HoBo: SPIFFE JWT-SVID issuance from workload
 attestation, OIDC discovery/JWKS verification, scope-narrowing rotation, an
@@ -16,7 +16,7 @@ append-only credential-audit event stream, and a per-deploy token broker.
   / `token.Revoked`.
 - **Residual secrets backends** — secretless-first
   ladder is bound-resource → provider-federation → camp-value → static-escape.
-  Built-in residual adapters in `@hobo/identity` (never primary identity):
+  Built-in residual adapters in `@hobo/identity-core` (never primary identity):
   - **`createMemorySecretsPort`** — default in-memory residual (local Station / fixtures)
   - `createVaultJwtSecretsPort` — Vault via short-lived SVID JWT (no static Vault token)
   - `createAwsSecretsManagerPort` / `createAzureKeyVaultPort` — brokered live + offline
@@ -24,9 +24,9 @@ append-only credential-audit event stream, and a per-deploy token broker.
   - **`createLocalStationSecretsPort`** — local Station residual; **defaults to memory**
     (`HOBO_LOCAL_SECRETS_BACKEND=memory|vault-jwt`). Wasm guests never see material.
   - `asHoboSecretsStore` — WIT-shaped residual view over any port
-  - **Optional OpenBao:** install **`@hobo/adapter-openbao`** (not a default dependency)
+  - **Optional OpenBao:** install **`@hobo/secrets-openbao`** (not a default dependency)
     for residual OpenBao JWT + KV v2. Not included in default installs.
-  - **Optional Infisical:** **`@hobo/adapter-infisical`** implements the
+  - **Optional Infisical:** **`@hobo/secrets-infisical`** implements the
     `infisical` port kind (workload OIDC sign-in, no secret zero); the hosted CI
     relay's config service (ADR-0179). Not a default dependency.
 - Every identity and token event carries the never-compact
@@ -60,7 +60,7 @@ import {
   createContractAssertedHarnessFixtures,
   enrichEvaluationContext,
   gateFlagMutation,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { features, rollout, declareExperiment } from "@hobo/bindles";
 
 // Bindle IfC (schema is truth; runtime values live in the store)
@@ -105,7 +105,7 @@ Argo. External backends rank behind `hobo:feature-flag` / `hobo:delivery` /
 `FeatureFlagPort` describes the local store boundary used by the OpenFeature
 client, progressive engines, and HoBo's feature command. `FeatureFlagStore`
 implements it; tests can inject another implementation or use an isolated
-`flag` resource from `@hobo/testing`. This TypeScript port does not claim to
+`flag` resource from `@hobo/testing-core`. This TypeScript port does not claim to
 implement the complete WIT provider contract.
 `DeliveryPort` and `ExperimentPort` describe the rollout and experiment
 boundaries. `createHarness` accepts implementations as `delivery` and
@@ -188,7 +188,7 @@ import {
   createContractAssertedDualFixtures,
   IdentityMigrationService,
   evaluateCanMigrate,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 
 // Matching decides — no Bindle dual-adapter block required.
 const decision = decideIdentityMigration({
@@ -303,21 +303,21 @@ stateDiagram-v2
 TLC explores one connection and one subject; six same-label steps are hidden.
 The model does not prove provider revocation or credential-vault behavior.
 
-## AuthOnboarding Alchemy Domain & Portable Host (`@hobo/iac-alchemy/domain/identity`, `@hobo/iac-alchemy/host/identity`)
+## AuthOnboarding Alchemy Domain & Portable Host (`@hobo/identity-core/domain`, `@hobo/identity-core/host`)
 
-`@hobo/iac-alchemy/domain/identity` models HoBo auth onboarding, owner-vault signing-key verification (`OwnerVaultPort`), Better Auth issuer bootstrap (`BetterAuthIssuerPort`), and reusable cross-restart / cross-box sessions as an `@alchemy.run/domain` `Model` (`AuthOnboarding`) and authenticated `Api` (`AuthOnboardingApi`):
+`@hobo/identity-core/domain` models HoBo auth onboarding, owner-vault signing-key verification (`OwnerVaultPort`), Better Auth issuer bootstrap (`BetterAuthIssuerPort`), and reusable cross-restart / cross-box sessions as an `@alchemy.run/domain` `Model` (`AuthOnboarding`) and authenticated `Api` (`AuthOnboardingApi`):
 
 - Aggregates: `AuthWorkspace` (`Uninitialized` → `VaultConfigured` → `ProvisioningIssuer` → `Ready` | `Suspended`) and `AuthSession` (`Empty` → `Active` → `Revoked`, enforcing deterministic clock expiry, signing-key fingerprint matching, and workspace-authorized cross-box reuse).
 - Saga & Policies: `BootstrapAuthWorkspace` verifies `owner://` signing-key locators and Better Auth migrations, failing closed with vault-cache invalidation compensation on failure; `StartBootstrapPolicy` and `SessionRevocationPolicy` react to issuer configuration, signing-key rotation, and session revocation.
 - Security boundaries: `CurrentAuthActor` (`Domain.RequestContext`), `AuthSessionMiddleware` (`RpcMiddleware.Service`), `WorkspaceOnboardingView`, and `ActiveSessionView` enforce owner isolation without storing raw secrets in domain state or events.
 
-`@hobo/iac-alchemy/host/identity` runs the exact same model on `Domain.InMemory` (`createAuthOnboardingInMemoryLayer`), `@hobo/storage-sqlite` (`createAuthOnboardingSqliteLayer`), or `@alchemy.run/domain/Rivet` (`createAuthOnboardingRivetLayer`), plus a RivetKit SQLite cross-box session coordinator actor (`createAuthSessionCoordinatorRegistry`, comparing signing-key fingerprints in constant time and returning `session: null` on rejected resumes) and TTL-bounded, domain-separated HMAC request-context middleware (`createSignedAuthSessionMiddlewareLayer`, refusing `System` actor elevation over HTTP).
+`@hobo/identity-core/host` runs the exact same model on `Domain.InMemory` (`createAuthOnboardingInMemoryLayer`), `@hobo/data-eventstore-sqlite` (`createAuthOnboardingSqliteLayer`), or `@alchemy.run/domain/Rivet` (`createAuthOnboardingRivetLayer`), plus a RivetKit SQLite cross-box session coordinator actor (`createAuthSessionCoordinatorRegistry`, comparing signing-key fingerprints in constant time and returning `session: null` on rejected resumes) and TTL-bounded, domain-separated HMAC request-context middleware (`createSignedAuthSessionMiddlewareLayer`, refusing `System` actor elevation over HTTP).
 
 ## Verification
 
 ```sh
-pnpm --filter @hobo/identity build
-pnpm --filter @hobo/identity typecheck
-pnpm --filter @hobo/identity test
-pnpm --filter @hobo/identity test:contract:consumer
+pnpm --filter @hobo/identity-core build
+pnpm --filter @hobo/identity-core typecheck
+pnpm --filter @hobo/identity-core test
+pnpm --filter @hobo/identity-core test:contract:consumer
 ```

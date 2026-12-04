@@ -27,7 +27,7 @@ type WindowInit = Parameters<typeof create<typeof ChangeWindowRecordSchema>>[1];
 const window = (fields: WindowInit) => create(ChangeWindowRecordSchema, fields);
 
 describe.skipIf(cue === undefined)(
-	"windows.cue agrees with the parse boundary (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"windows.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it("vets what the service records: window.Defined and window.Overridden bodies", async () => {
 			const c = clock(Date.parse("2026-11-12T12:00:00Z"));

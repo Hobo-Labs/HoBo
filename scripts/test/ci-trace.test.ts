@@ -51,7 +51,7 @@ describe("ci-trace", () => {
 						},
 						tasks: [
 							{
-								taskId: "@hobo/ci#test",
+								taskId: "@hobo/ci-core#test",
 								execution: { startTime: 1100, endTime: 4000, exitCode: 0 },
 							},
 							{ taskId: "@hobo/x#test" },

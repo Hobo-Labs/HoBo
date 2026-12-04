@@ -8,7 +8,7 @@ HoBo is currently a design and executable-proof repository, not a production ser
 - Reference docs: [`docs/reference/`](./docs/reference/glossary.md)
 - Contribution workflow: [`CONTRIBUTING.md`](./CONTRIBUTING.md)
 - Security reporting: [`SECURITY.md`](./SECURITY.md)
-- Agent setup: [`docs/agent-tooling.md`](./docs/agent-tooling.md)
+- Agent setup: [`docs/development/agent-tooling.md`](./docs/development/agent-tooling.md)
 
 ## Getting help
 

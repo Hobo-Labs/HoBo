@@ -6,7 +6,7 @@ import {
 	type Decimal,
 	parseDecimal,
 	subtractDecimal,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 

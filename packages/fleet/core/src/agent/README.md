@@ -1,4 +1,4 @@
-# `@hobo/fleet/agent`
+# `@hobo/fleet-core/agent`
 
 The device agent core (enrollment, NATS topology, observations, capacity and reliability, many-active fleets, transport; failures F1, F4, F7,
 F16, F18, F19). `hobo fleet run` and the box worker compose it with a key

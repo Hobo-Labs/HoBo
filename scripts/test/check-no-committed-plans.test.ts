@@ -3,7 +3,7 @@ import {
 	committedPlans,
 	frontmatterType,
 	planReason,
-} from "../check-no-committed-plans.mts";
+} from "../checks/no-committed-plans.mts";
 
 const doc = (type: string) => `---\ntype: ${type}\ntitle: "x"\n---\n\n# x\n`;
 

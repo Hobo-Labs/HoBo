@@ -48,6 +48,155 @@ const rejectionCodes: readonly DurableMessagingRejectionCode[] = [
 /* oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- SAFETY: heterogeneous SQLite rows are validated before use. */
 type Row = Record<string, unknown>;
 type Scope = { readonly tenant: string; readonly instance: string };
+export interface DurableTopicJournalTransaction {
+	semanticPins(): Promise<readonly { readonly digest?: unknown }[]>;
+	occupied(): Promise<readonly { readonly present?: unknown }[]>;
+	insertSemanticPin(digest: string): Promise<void>;
+	clocks(): Promise<readonly { readonly nowMs?: unknown }[]>;
+	setClock(timestamp: number): Promise<void>;
+	receipts(operationId: string): Promise<
+		readonly {
+			readonly fingerprint?: unknown;
+			readonly expiry?: unknown;
+			readonly status?: unknown;
+			readonly value?: unknown;
+		}[]
+	>;
+	expiredReceipts(
+		timestamp: number,
+		limit: number,
+	): Promise<
+		readonly { readonly operationId?: unknown; readonly expiry?: unknown }[]
+	>;
+	deleteExpiredReceipts(timestamp: number): Promise<void>;
+	receiptCounts(): Promise<readonly { readonly count?: unknown }[]>;
+	states(): Promise<readonly { readonly value?: unknown }[]>;
+	setState(value: string): Promise<void>;
+	insertReceipt(
+		operationId: string,
+		expiry: number,
+		fingerprint: string,
+		status: string,
+		value: string,
+	): Promise<void>;
+}
+export interface DurableTopicJournalStore {
+	transaction<T>(
+		scope: Scope,
+		run: (tx: DurableTopicJournalTransaction) => Promise<T>,
+	): Promise<T>;
+}
+export function createSqliteDurableTopicJournalStore(
+	database: DurableTopicSqlDatabase,
+): DurableTopicJournalStore {
+	return {
+		transaction: (scope, run) =>
+			database.transaction(async (sql) => {
+				const { tenant, instance } = scope;
+				return run({
+					semanticPins: () =>
+						sql.execute<Row>(
+							"SELECT CASE WHEN length(CAST(digest AS BLOB))=71 THEN digest ELSE NULL END AS digest FROM hobo_dm_semantics WHERE tenant=? AND instance=?",
+							tenant,
+							instance,
+						),
+					occupied: () =>
+						sql.execute<Row>(
+							"SELECT (EXISTS(SELECT 1 FROM hobo_dm_receipt_clock WHERE tenant=? AND instance=?) OR EXISTS(SELECT 1 FROM hobo_dm_topic_state WHERE tenant=? AND instance=?) OR EXISTS(SELECT 1 FROM hobo_dm_receipts WHERE tenant=? AND instance=?)) AS present",
+							tenant,
+							instance,
+							tenant,
+							instance,
+							tenant,
+							instance,
+						),
+					insertSemanticPin: async (digest) => {
+						await sql.execute(
+							"INSERT INTO hobo_dm_semantics(tenant,instance,digest) VALUES(?,?,?)",
+							tenant,
+							instance,
+							digest,
+						);
+					},
+					clocks: () =>
+						sql.execute<Row>(
+							"SELECT CASE WHEN typeof(now_ms)='integer' AND now_ms>=0 AND now_ms<=9007199254740991 THEN now_ms ELSE NULL END AS nowMs FROM hobo_dm_receipt_clock WHERE tenant=? AND instance=?",
+							tenant,
+							instance,
+						),
+					setClock: async (timestamp) => {
+						await sql.execute(
+							"INSERT INTO hobo_dm_receipt_clock(tenant,instance,now_ms) VALUES(?,?,?) ON CONFLICT(tenant,instance) DO UPDATE SET now_ms=excluded.now_ms",
+							tenant,
+							instance,
+							timestamp,
+						);
+					},
+					receipts: (operationId) =>
+						sql.execute<Row>(
+							"SELECT CASE WHEN length(CAST(fingerprint AS BLOB))<=64 THEN fingerprint ELSE NULL END AS fingerprint, CASE WHEN length(CAST(status AS BLOB))<=16 THEN status ELSE NULL END AS status, CASE WHEN length(CAST(value AS BLOB))<=262144 THEN value ELSE NULL END AS value, CASE WHEN typeof(expiry)='integer' AND expiry>=0 AND expiry<=9007199254740991 THEN expiry ELSE NULL END AS expiry FROM hobo_dm_receipts WHERE tenant=? AND instance=? AND operation_id=?",
+							tenant,
+							instance,
+							operationId,
+						),
+					expiredReceipts: (timestamp, limit) =>
+						sql.execute<Row>(
+							"SELECT CASE WHEN length(CAST(operation_id AS BLOB))<=84 THEN operation_id ELSE NULL END AS operationId, CASE WHEN typeof(expiry)='integer' AND expiry>=0 AND expiry<=9007199254740991 THEN expiry ELSE NULL END AS expiry FROM hobo_dm_receipts WHERE tenant=? AND instance=? AND expiry<=? LIMIT ?",
+							tenant,
+							instance,
+							timestamp,
+							limit,
+						),
+					deleteExpiredReceipts: async (timestamp) => {
+						await sql.execute(
+							"DELETE FROM hobo_dm_receipts WHERE tenant=? AND instance=? AND expiry<=?",
+							tenant,
+							instance,
+							timestamp,
+						);
+					},
+					receiptCounts: () =>
+						sql.execute<Row>(
+							"SELECT count(*) AS count FROM hobo_dm_receipts WHERE tenant=? AND instance=?",
+							tenant,
+							instance,
+						),
+					states: () =>
+						sql.execute<Row>(
+							"SELECT CASE WHEN length(CAST(value AS BLOB))<=4194304 THEN value ELSE NULL END AS value FROM hobo_dm_topic_state WHERE tenant=? AND instance=?",
+							tenant,
+							instance,
+						),
+					setState: async (value) => {
+						await sql.execute(
+							"INSERT INTO hobo_dm_topic_state(tenant,instance,value) VALUES(?,?,?) ON CONFLICT(tenant,instance) DO UPDATE SET value=excluded.value",
+							tenant,
+							instance,
+							value,
+						);
+					},
+					insertReceipt: async (
+						operationId,
+						expiry,
+						fingerprint,
+						status,
+						value,
+					) => {
+						await sql.execute(
+							"INSERT INTO hobo_dm_receipts(tenant,instance,operation_id,expiry,fingerprint,status,value) VALUES(?,?,?,?,?,?,?)",
+							tenant,
+							instance,
+							operationId,
+							expiry,
+							fingerprint,
+							status,
+							value,
+						);
+					},
+				});
+			}),
+	};
+}
 type AuthorityClaim = Readonly<
 	Scope & {
 		readonly semanticDigest: string;
@@ -150,6 +299,26 @@ function parsedDecision(status: unknown, value: unknown): Decision | undefined {
 /* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: persisted SQLite rows and reducer outputs are validated before use. */
 export async function runDurableTopicJournal(
 	database: DurableTopicSqlDatabase,
+	input: JournalInput,
+	now: () => number,
+	authorized: (claim: AuthorityClaim) => boolean,
+	execute: (
+		state: string | undefined,
+		timestamp: number,
+		requestBase64: string,
+	) => Reduction,
+): Promise<DurableMessagingOutcome<string>> {
+	return runDurableTopicJournalWithStore(
+		createSqliteDurableTopicJournalStore(database),
+		input,
+		now,
+		authorized,
+		execute,
+	);
+}
+
+export async function runDurableTopicJournalWithStore(
+	journal: DurableTopicJournalStore,
 	input: JournalInput,
 	now: () => number,
 	authorized: (claim: AuthorityClaim) => boolean,
@@ -274,63 +443,32 @@ export async function runDurableTopicJournal(
 	} catch {
 		return uncertain();
 	}
-	const { tenant, instance } = scope;
 	try {
-		const outcome = await database.transaction<DurableMessagingOutcome<string>>(
+		const outcome = await journal.transaction<DurableMessagingOutcome<string>>(
+			scope,
 			async (tx) => {
-				const pins = await tx.execute<Row>(
-					"SELECT CASE WHEN length(CAST(digest AS BLOB))=71 THEN digest ELSE NULL END AS digest FROM hobo_dm_semantics WHERE tenant=? AND instance=?",
-					tenant,
-					instance,
-				);
+				const pins = await tx.semanticPins();
 				if (pins.length > 1) throw new Error("duplicate semantic pin");
 				if (pins.length === 0) {
-					const occupied = await tx.execute<Row>(
-						"SELECT (EXISTS(SELECT 1 FROM hobo_dm_receipt_clock WHERE tenant=? AND instance=?) OR EXISTS(SELECT 1 FROM hobo_dm_topic_state WHERE tenant=? AND instance=?) OR EXISTS(SELECT 1 FROM hobo_dm_receipts WHERE tenant=? AND instance=?)) AS present",
-						tenant,
-						instance,
-						tenant,
-						instance,
-						tenant,
-						instance,
-					);
+					const occupied = await tx.occupied();
 					if (occupied.length !== 1 || occupied[0]?.present !== 0)
 						throw new Error("unowned prior state");
-					await tx.execute(
-						"INSERT INTO hobo_dm_semantics(tenant,instance,digest) VALUES(?,?,?)",
-						tenant,
-						instance,
-						pinnedSemanticDigest,
-					);
+					await tx.insertSemanticPin(pinnedSemanticDigest);
 				} else if (pins[0]?.digest !== pinnedSemanticDigest)
 					throw new Error("semantic pin mismatch");
 				const timestamp = synchronousResult(now());
 				if (!safeInteger(timestamp)) throw new Error("invalid clock");
-				const clocks = await tx.execute<Row>(
-					"SELECT CASE WHEN typeof(now_ms)='integer' AND now_ms>=0 AND now_ms<=9007199254740991 THEN now_ms ELSE NULL END AS now_ms FROM hobo_dm_receipt_clock WHERE tenant=? AND instance=?",
-					tenant,
-					instance,
-				);
+				const clocks = await tx.clocks();
 				if (
 					clocks.length > 1 ||
 					(clocks[0] !== undefined &&
-						(!safeInteger(clocks[0].now_ms) || clocks[0].now_ms > timestamp))
+						(!safeInteger(clocks[0].nowMs) || clocks[0].nowMs > timestamp))
 				)
 					throw new Error("clock regressed");
-				await tx.execute(
-					"INSERT INTO hobo_dm_receipt_clock(tenant,instance,now_ms) VALUES(?,?,?) ON CONFLICT(tenant,instance) DO UPDATE SET now_ms=excluded.now_ms",
-					tenant,
-					instance,
-					timestamp,
-				);
+				await tx.setClock(timestamp);
 				if (timestamp >= operation.expiresAtMs)
 					return { status: "expired", operation };
-				const rows = await tx.execute<Row>(
-					"SELECT CASE WHEN length(CAST(fingerprint AS BLOB))<=64 THEN fingerprint ELSE NULL END AS fingerprint, CASE WHEN length(CAST(status AS BLOB))<=16 THEN status ELSE NULL END AS status, CASE WHEN length(CAST(value AS BLOB))<=262144 THEN value ELSE NULL END AS value, CASE WHEN typeof(expiry)='integer' AND expiry>=0 AND expiry<=9007199254740991 THEN expiry ELSE NULL END AS expiry FROM hobo_dm_receipts WHERE tenant=? AND instance=? AND operation_id=?",
-					tenant,
-					instance,
-					operation.id,
-				);
+				const rows = await tx.receipts(operation.id);
 				if (rows.length > 1) throw new Error("duplicate receipt");
 				const prior = rows[0];
 				if (prior !== undefined) {
@@ -353,10 +491,7 @@ export async function runDurableTopicJournal(
 					DURABLE_MESSAGING_LIMITS.operationWindowMs
 				)
 					return uncertain();
-				const expired = await tx.execute<Row>(
-					"SELECT CASE WHEN length(CAST(operation_id AS BLOB))<=84 THEN operation_id ELSE NULL END AS operation_id, CASE WHEN typeof(expiry)='integer' AND expiry>=0 AND expiry<=9007199254740991 THEN expiry ELSE NULL END AS expiry FROM hobo_dm_receipts WHERE tenant=? AND instance=? AND expiry<=? LIMIT ?",
-					tenant,
-					instance,
+				const expired = await tx.expiredReceipts(
 					timestamp,
 					DURABLE_MESSAGING_LIMITS.retainedReceipts + 1,
 				);
@@ -364,36 +499,23 @@ export async function runDurableTopicJournal(
 					throw new Error("invalid receipt count");
 				for (const row of expired) {
 					if (
-						typeof row.operation_id !== "string" ||
-						row.operation_id.length > 84 ||
+						typeof row.operationId !== "string" ||
+						row.operationId.length > 84 ||
 						!safeInteger(row.expiry)
 					)
 						throw new Error("invalid expiry metadata");
 					parseDurableMessagingOperation({
-						id: row.operation_id,
+						id: row.operationId,
 						expiresAtMs: row.expiry,
 					});
 				}
-				await tx.execute(
-					"DELETE FROM hobo_dm_receipts WHERE tenant=? AND instance=? AND expiry<=?",
-					tenant,
-					instance,
-					timestamp,
-				);
-				const counts = await tx.execute<Row>(
-					"SELECT count(*) AS count FROM hobo_dm_receipts WHERE tenant=? AND instance=?",
-					tenant,
-					instance,
-				);
+				await tx.deleteExpiredReceipts(timestamp);
+				const counts = await tx.receiptCounts();
 				if (counts.length !== 1 || !safeInteger(counts[0]?.count))
 					throw new Error("invalid receipt count");
 				if (counts[0].count >= DURABLE_MESSAGING_LIMITS.retainedReceipts)
 					return uncertain();
-				const stateRows = await tx.execute<Row>(
-					"SELECT CASE WHEN length(CAST(value AS BLOB))<=4194304 THEN value ELSE NULL END AS value FROM hobo_dm_topic_state WHERE tenant=? AND instance=?",
-					tenant,
-					instance,
-				);
+				const stateRows = await tx.states();
 				if (stateRows.length > 1) throw new Error("duplicate state");
 				let priorState: string | undefined;
 				if (stateRows.length > 0) {
@@ -459,18 +581,9 @@ export async function runDurableTopicJournal(
 						encoder.encode(nextState).length > MAX_STATE_BYTES
 					)
 						parsed = { status: "rejected", code: "capacity-exceeded" };
-					else
-						await tx.execute(
-							"INSERT INTO hobo_dm_topic_state(tenant,instance,value) VALUES(?,?,?) ON CONFLICT(tenant,instance) DO UPDATE SET value=excluded.value",
-							tenant,
-							instance,
-							nextState,
-						);
+					else await tx.setState(nextState);
 				}
-				await tx.execute(
-					"INSERT INTO hobo_dm_receipts(tenant,instance,operation_id,expiry,fingerprint,status,value) VALUES(?,?,?,?,?,?,?)",
-					tenant,
-					instance,
+				await tx.insertReceipt(
 					operation.id,
 					operation.expiresAtMs,
 					fingerprint,

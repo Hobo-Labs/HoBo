@@ -15,7 +15,7 @@ import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
 	COMPOSITE_STEP_UNSUPPORTED_KEYS,
 	lintCompositeStepFields,
-} from "../lint-actions.ts";
+} from "../checks/lint-actions.ts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -27,7 +27,9 @@ const ci = (...parts: string[]): string => ["HOBO", "CI", ...parts].join("_");
 // or a script's) must act on its own repository, never the one being committed.
 for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
 
-const lint = fileURLToPath(new URL("../lint-actions.ts", import.meta.url));
+const lint = fileURLToPath(
+	new URL("../checks/lint-actions.ts", import.meta.url),
+);
 const trunk =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
@@ -119,6 +121,26 @@ function lintRunner(
 	}
 }
 
+function relayFixture({
+	relay = "relay-build",
+	permissions = "    permissions: {}\n",
+	github = "      github: ubuntu-24.04\n",
+	uses = "relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52",
+	relayNeeds = "route",
+	runsOn = "${{ needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
+	condition = "    if: ${{ !cancelled() && needs.relay-build.result != 'skipped' }}\n",
+}: {
+	relay?: string;
+	permissions?: string;
+	github?: string;
+	uses?: string;
+	relayNeeds?: string;
+	runsOn?: string;
+	condition?: string;
+}): string {
+	return `${routeJob}  ${relay}:\n    needs: ${relayNeeds}\n${permissions}    uses: ${uses}\n    with:\n      os: linux\n${github}  build:\n    needs: [relay-build, route]\n${condition}    runs-on: ${runsOn}\n    steps:\n      - run: echo ok\n`;
+}
+
 describe("Actions runner policy", () => {
 	it("rejects a shard route selected by the proposed change", () => {
 		const workflow = (jobId: string, needs: string) =>
@@ -133,7 +155,7 @@ describe("Actions runner policy", () => {
 	});
 	it("allows the deps-image fallback only for PR validation without promotion", () => {
 		const deps =
-			"bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
+			"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
 		const job = (
 			name: string,
 			runner: string,
@@ -264,6 +286,27 @@ describe("Actions runner policy", () => {
 				),
 				0,
 				needs,
+			);
+	});
+
+	it("allows a job routed through its RelayRunner relay with a GitHub-hosted fallback", () => {
+		assert.equal(lintJobs(relayFixture({})), 0);
+	});
+
+	it("rejects a relay that differs from the job it routes or can leave it without a runner", () => {
+		for (const broken of [
+			{ permissions: "" },
+			{ github: "" },
+			{ uses: "relayrunner/actions/.github/workflows/relay.yml@v1" },
+			{ relayNeeds: "[route, other]" },
+			{ runsOn: "${{ needs.relay-build.outputs.runner }}" },
+			{ condition: "" },
+			{ relay: "relay-other" },
+		])
+			assert.notEqual(
+				lintJobs(relayFixture(broken)),
+				0,
+				JSON.stringify(broken),
 			);
 	});
 
@@ -416,7 +459,14 @@ describe("Actions runner policy", () => {
 		const lintTemplate = (text: string) => {
 			const root = mkdtempSync(join(tmpdir(), "hobo-actions-lint-"));
 			try {
-				const dir = join(root, "packages", "ci", "gh-actions", "templates");
+				const dir = join(
+					root,
+					"packages",
+					"providers",
+					"ci",
+					"gh-actions",
+					"templates",
+				);
 				mkdirSync(dir, { recursive: true });
 				writeFileSync(join(dir, "fixture.yml"), text);
 				return spawnSync(

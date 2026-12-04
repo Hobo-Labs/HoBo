@@ -21,190 +21,190 @@ message is composed when the command runs shows no message here; read the comman
 
 Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, mirrored in
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
-for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/public/ci/setup.md).
+for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).
 
 172 codes.
 
 | Code | Returned from |
 | --- | --- |
-| [`HOBO_CI_ACCOUNT_CREDENTIAL_UNAVAILABLE`](#hobo_ci_account_credential_unavailable) | `apps/hobo/src/ci-command.ts` |
-| [`HOBO_CI_ACCOUNT_MISMATCH`](#hobo_ci_account_mismatch) | `apps/hobo/src/ci-command.ts` |
-| [`HOBO_CI_ADOPTED`](#hobo_ci_adopted) | `apps/hobo/src/ci-relay-adopt.ts` |
-| [`HOBO_CI_ADOPT_AUTH_REQUIRED`](#hobo_ci_adopt_auth_required) | `apps/hobo/src/ci-relay-adopt.ts` |
-| [`HOBO_CI_ADOPT_BUDGET_EXHAUSTED`](#hobo_ci_adopt_budget_exhausted) | `apps/hobo/src/ci-relay-adopt.ts` |
-| [`HOBO_CI_ADOPT_LOOKUP_FAILED`](#hobo_ci_adopt_lookup_failed) | `apps/hobo/src/ci-relay-adopt.ts` |
-| [`HOBO_CI_ADOPT_NOT_ADOPTED`](#hobo_ci_adopt_not_adopted) | `apps/hobo/src/ci-relay-adopt.ts` |
-| [`HOBO_CI_ADOPT_NOT_FOUND`](#hobo_ci_adopt_not_found) | `apps/hobo/src/ci-relay-adopt.ts` |
-| [`HOBO_CI_ADOPT_NOT_READY_IN_BUDGET`](#hobo_ci_adopt_not_ready_in_budget) | `apps/hobo/src/ci-relay-adopt.ts` |
-| [`HOBO_CI_ADOPT_ORIGIN_UNSET`](#hobo_ci_adopt_origin_unset) | `apps/hobo/src/ci-relay-adopt.ts` |
-| [`HOBO_CI_APP_CODE_INVALID`](#hobo_ci_app_code_invalid) | `apps/hobo/src/ci-app-create.ts` |
-| [`HOBO_CI_APP_CONVERSION_UNCERTAIN`](#hobo_ci_app_conversion_uncertain) | `apps/hobo/src/ci-app-create.ts` |
-| [`HOBO_CI_APP_DEPOSIT_FAILED`](#hobo_ci_app_deposit_failed) | `apps/hobo/src/ci-app-create.ts` |
-| [`HOBO_CI_APP_EXISTS`](#hobo_ci_app_exists) | `apps/hobo/src/ci-app-create.ts` |
-| [`HOBO_CI_APP_FAILED`](#hobo_ci_app_failed) | `packages/ci/project/src/remote-app.ts` |
-| [`HOBO_CI_APP_HANDOFF_FAILED`](#hobo_ci_app_handoff_failed) | `apps/hobo/src/ci-app-create.ts` |
-| [`HOBO_CI_APP_HOST_UNSUPPORTED_OWNER`](#hobo_ci_app_host_unsupported_owner) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_APP_INCOMPLETE`](#hobo_ci_app_incomplete) | `apps/hobo/src/ci-app-create.ts` |
-| [`HOBO_CI_APP_NEEDS_OWNER`](#hobo_ci_app_needs_owner) | `packages/ci/project/src/prepare.ts`, `packages/ci/project/src/remote-app.ts` |
-| [`HOBO_CI_APP_NOT_CREATED`](#hobo_ci_app_not_created) | `packages/ci/project/src/remote-app.ts` |
-| [`HOBO_CI_APP_TIMEOUT`](#hobo_ci_app_timeout) | `apps/hobo/src/ci-app-create.ts` |
-| [`HOBO_CI_APP_UNVERIFIED`](#hobo_ci_app_unverified) | `apps/hobo/src/ci-app-create.ts` |
-| [`HOBO_CI_AUTH_REQUIRED`](#hobo_ci_auth_required) | `apps/hobo/src/ci-activity.ts`, `apps/hobo/src/ci-runners.ts` |
-| [`HOBO_CI_CONFIG_INVALID`](#hobo_ci_config_invalid) | `apps/hobo/src/ci-connect.ts` |
-| [`HOBO_CI_CONFIG_SERVICE_ERROR`](#hobo_ci_config_service_error) | `apps/hobo/src/ci-app-create.ts` |
-| [`HOBO_CI_CONFIG_SERVICE_UNCONFIGURED`](#hobo_ci_config_service_unconfigured) | `apps/hobo/src/ci-app-create.ts` |
-| [`HOBO_CI_CONNECTION_MODE`](#hobo_ci_connection_mode) | `apps/hobo/src/ci-command.ts` |
-| [`HOBO_CI_CONNECTION_NEEDS_OWNER`](#hobo_ci_connection_needs_owner) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_CONNECTION_UNCONFIRMED`](#hobo_ci_connection_unconfirmed) | `apps/hobo/src/ci-command.ts` |
-| [`HOBO_CI_CONNECT_CEREMONY`](#hobo_ci_connect_ceremony) | `apps/hobo/src/ci-connect.ts` |
-| [`HOBO_CI_DEPLOYED`](#hobo_ci_deployed) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_AUTH_REQUIRED`](#hobo_ci_deploy_auth_required) | `apps/hobo/src/ci-relay-deploy-credential.ts`, `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_DEPLOY_BINDING_CONFLICT`](#hobo_ci_deploy_binding_conflict) | `apps/hobo/src/ci-relay-yard.ts` |
-| [`HOBO_CI_DEPLOY_BINDING_MALFORMED`](#hobo_ci_deploy_binding_malformed) | `apps/hobo/src/ci-relay-yard.ts` |
-| [`HOBO_CI_DEPLOY_BINDING_UNAVAILABLE`](#hobo_ci_deploy_binding_unavailable) | `apps/hobo/src/ci-relay-yard.ts` |
-| [`HOBO_CI_DEPLOY_BINDLE_PROVIDER`](#hobo_ci_deploy_bindle_provider) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_BUDGET_EXHAUSTED`](#hobo_ci_deploy_budget_exhausted) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_BUILD_FAILED`](#hobo_ci_deploy_build_failed) | `apps/hobo/src/vercel-prebuilt.ts` |
-| [`HOBO_CI_DEPLOY_CHECKOUT_MISMATCH`](#hobo_ci_deploy_checkout_mismatch) | `apps/hobo/src/ci-relay-deploy.ts`, `apps/hobo/src/vercel-prebuilt.ts` |
-| [`HOBO_CI_DEPLOY_COMMIT_MISMATCH`](#hobo_ci_deploy_commit_mismatch) | `apps/hobo/src/ci-relay-verify.ts` |
-| [`HOBO_CI_DEPLOY_DELIVERY_INVALID`](#hobo_ci_deploy_delivery_invalid) | `apps/hobo/src/ci-relay-adopt.ts`, `apps/hobo/src/ci-relay-delivery.ts`, `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_DELIVERY_UNAVAILABLE`](#hobo_ci_deploy_delivery_unavailable) | `apps/hobo/src/ci-relay-delivery.ts` |
-| [`HOBO_CI_DEPLOY_FAILED`](#hobo_ci_deploy_failed) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_FREIGHT_REFUSED`](#hobo_ci_deploy_freight_refused) | `apps/hobo/src/ci-relay-delivery.ts` |
-| [`HOBO_CI_DEPLOY_INCOMPLETE`](#hobo_ci_deploy_incomplete) | `apps/hobo/src/ci-relay-delivery.ts` |
-| [`HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED`](#hobo_ci_deploy_live_verification_failed) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_NOT_QUALIFIED`](#hobo_ci_deploy_not_qualified) | `apps/hobo/src/ci-relay-delivery.ts` |
-| [`HOBO_CI_DEPLOY_NOT_READY`](#hobo_ci_deploy_not_ready) | `apps/hobo/src/ci-relay-delivery.ts`, `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_NOT_STAGED`](#hobo_ci_deploy_not_staged) | `apps/hobo/src/ci-relay-deploy.ts`, `apps/hobo/src/vercel-prebuilt.ts` |
-| [`HOBO_CI_DEPLOY_NO_ANSWER`](#hobo_ci_deploy_no_answer) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_NO_CAMP`](#hobo_ci_deploy_no_camp) | `apps/hobo/src/ci-relay-yard.ts` |
-| [`HOBO_CI_DEPLOY_NO_HTTP_ENTRY`](#hobo_ci_deploy_no_http_entry) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_PLANNED`](#hobo_ci_deploy_planned) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED`](#hobo_ci_deploy_preview_commit_unverified) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_PROMOTE_FAILED`](#hobo_ci_deploy_promote_failed) | `apps/hobo/src/vercel-prebuilt.ts` |
-| [`HOBO_CI_DEPLOY_PROMOTION_REFUSED`](#hobo_ci_deploy_promotion_refused) | `apps/hobo/src/ci-relay-delivery.ts`, `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_RELAY_NOT_CONFIGURED`](#hobo_ci_deploy_relay_not_configured) | `apps/hobo/src/ci-relay-verify.ts` |
-| [`HOBO_CI_DEPLOY_RELAY_NOT_READY`](#hobo_ci_deploy_relay_not_ready) | `apps/hobo/src/ci-relay-verify.ts` |
-| [`HOBO_CI_DEPLOY_ROLLBACK_FAILED`](#hobo_ci_deploy_rollback_failed) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_ROLLBACK_TARGET_UNKNOWN`](#hobo_ci_deploy_rollback_target_unknown) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_ROLLED_BACK`](#hobo_ci_deploy_rolled_back) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_SETTING_REFUSED`](#hobo_ci_deploy_setting_refused) | `apps/hobo/src/ci-relay-deploy.ts`, `apps/hobo/src/ci-relay-yard.ts` |
-| [`HOBO_CI_DEPLOY_SOURCE_UNPINNED`](#hobo_ci_deploy_source_unpinned) | `apps/hobo/src/ci-relay-delivery.ts`, `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_STAGED_NOT_READY`](#hobo_ci_deploy_staged_not_ready) | `apps/hobo/src/vercel-prebuilt.ts` |
-| [`HOBO_CI_DEPLOY_STAGE_FAILED`](#hobo_ci_deploy_stage_failed) | `apps/hobo/src/vercel-prebuilt.ts` |
-| [`HOBO_CI_DEPLOY_TEAM_MISMATCH`](#hobo_ci_deploy_team_mismatch) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_DEPLOY_VERCEL_REFUSED`](#hobo_ci_deploy_vercel_refused) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_VERIFICATION_FAILED`](#hobo_ci_deploy_verification_failed) | `apps/hobo/src/ci-relay-delivery.ts` |
-| [`HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET`](#hobo_ci_deploy_verify_origin_unset) | `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_YARD_PROVIDER`](#hobo_ci_deploy_yard_provider) | `apps/hobo/src/ci-relay-adopt.ts`, `apps/hobo/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_YARD_UNREADABLE`](#hobo_ci_deploy_yard_unreadable) | `apps/hobo/src/ci-relay-yard.ts` |
-| [`HOBO_CI_FLEET_CACHES_FAILED`](#hobo_ci_fleet_caches_failed) | `apps/hobo/src/ci-fleet-caches.ts` |
-| [`HOBO_CI_FLEET_CACHES_NO_CLUSTER`](#hobo_ci_fleet_caches_no_cluster) | `apps/hobo/src/ci-fleet-caches.ts` |
-| [`HOBO_CI_FLEET_CACHES_UNEXPECTED_OBJECT`](#hobo_ci_fleet_caches_unexpected_object) | `apps/hobo/src/ci-fleet-caches.ts` |
-| [`HOBO_CI_FLEET_CREDENTIAL_UNAVAILABLE`](#hobo_ci_fleet_credential_unavailable) | `apps/hobo/src/ci-fleet-caches.ts`, `apps/hobo/src/ci-fleet.ts` |
-| [`HOBO_CI_FLEET_FAILED`](#hobo_ci_fleet_failed) | `apps/hobo/src/ci-fleet.ts` |
-| [`HOBO_CI_FLEET_KUBECONFIG_UNSUPPORTED`](#hobo_ci_fleet_kubeconfig_unsupported) | `apps/hobo/src/ci-fleet-caches.ts` |
-| [`HOBO_CI_FLEET_SCALE_SET_NOT_FOUND`](#hobo_ci_fleet_scale_set_not_found) | `apps/hobo/src/ci-fleet-caches.ts` |
-| [`HOBO_CI_GITHUB_APP_NEEDED`](#hobo_ci_github_app_needed) | `apps/hobo/src/ci-github-app.ts` |
-| [`HOBO_CI_GITHUB_AUTH`](#hobo_ci_github_auth) | `apps/hobo/src/ci-github-connect.ts` |
-| [`HOBO_CI_GITHUB_DEVICE`](#hobo_ci_github_device) | `apps/hobo/src/ci-github-connect.ts` |
-| [`HOBO_CI_GITHUB_FAILED`](#hobo_ci_github_failed) | `apps/hobo/src/ci-insights.ts`, `apps/hobo/src/ci-runs.ts`, `apps/hobo/src/ci-usage.ts` |
-| [`HOBO_CI_GITHUB_KEY_ERROR`](#hobo_ci_github_key_error) | `apps/hobo/src/ci-command.ts` |
-| [`HOBO_CI_GITHUB_NOT_CONNECTED`](#hobo_ci_github_not_connected) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_GITHUB_NOT_READY`](#hobo_ci_github_not_ready) | `apps/hobo/src/ci-github-connect.ts` |
-| [`HOBO_CI_GITHUB_OWNER_INVALID`](#hobo_ci_github_owner_invalid) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_GITHUB_OWNER_UNKNOWN`](#hobo_ci_github_owner_unknown) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_GITHUB_SETUP`](#hobo_ci_github_setup) | `apps/hobo/src/ci-github-connect.ts` |
-| [`HOBO_CI_HANDOFF_SILENT`](#hobo_ci_handoff_silent) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_INFISICAL_SIGN_IN`](#hobo_ci_infisical_sign_in) | `apps/hobo/src/cli.ts` |
-| [`HOBO_CI_INIT_NOTHING_APPLIED`](#hobo_ci_init_nothing_applied) | `apps/hobo/src/ci-init.ts` |
-| [`HOBO_CI_INIT_PARTIAL`](#hobo_ci_init_partial) | `apps/hobo/src/ci-init.ts` |
-| [`HOBO_CI_INSTALLATION_MISMATCH`](#hobo_ci_installation_mismatch) | `apps/hobo/src/ci-command.ts` |
-| [`HOBO_CI_INSTALL_REQUIRED`](#hobo_ci_install_required) | `apps/hobo/src/ci-command.ts`, `apps/hobo/src/ci-github-connect.ts` |
-| [`HOBO_CI_JOB_LIMIT`](#hobo_ci_job_limit) | `apps/hobo/src/ci-insights.ts` |
-| [`HOBO_CI_LINK_SAVE_FAILED`](#hobo_ci_link_save_failed) | `apps/hobo/src/ci-command.ts` |
-| [`HOBO_CI_LOGS_UNAVAILABLE`](#hobo_ci_logs_unavailable) | `apps/hobo/src/ci-runs.ts` |
-| [`HOBO_CI_MACHINE_NOT_FOUND`](#hobo_ci_machine_not_found) | `apps/hobo/src/ci-machine.ts` |
-| [`HOBO_CI_MACHINE_REFUSED`](#hobo_ci_machine_refused) | `apps/hobo/src/ci-machine-connect.ts` |
-| [`HOBO_CI_MACHINE_SIGN_IN`](#hobo_ci_machine_sign_in) | `apps/hobo/src/ci-machine-connect.ts` |
-| [`HOBO_CI_MACHINE_UNSUPPORTED`](#hobo_ci_machine_unsupported) | `apps/hobo/src/ci-machine-connect.ts` |
-| [`HOBO_CI_MACHINE_USAGE`](#hobo_ci_machine_usage) | `apps/hobo/src/ci-machine-connect.ts`, `apps/hobo/src/ci-machine.ts` |
-| [`HOBO_CI_MANAGED_BUDGET`](#hobo_ci_managed_budget) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_CONCURRENT_RELEASE`](#hobo_ci_managed_concurrent_release) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_CONFIG_INVALID`](#hobo_ci_managed_config_invalid) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_DEPLOYED`](#hobo_ci_managed_deployed) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_DEPLOY_FAILED`](#hobo_ci_managed_deploy_failed) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_FAILED`](#hobo_ci_managed_failed) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_JOURNAL_REQUIRED`](#hobo_ci_managed_journal_required) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_JOURNAL_UNAVAILABLE`](#hobo_ci_managed_journal_unavailable) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_PIN_MISMATCH`](#hobo_ci_managed_pin_mismatch) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_PLACEMENT_INVALID`](#hobo_ci_managed_placement_invalid) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_PLANNED`](#hobo_ci_managed_planned) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_PREVIEW`](#hobo_ci_managed_preview) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_PROJECT_UNAVAILABLE`](#hobo_ci_managed_project_unavailable) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_RECOVERY_FAILED`](#hobo_ci_managed_recovery_failed) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_RELEASE_UNCONFIRMED`](#hobo_ci_managed_release_unconfirmed) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_SETTINGS_MISSING`](#hobo_ci_managed_settings_missing) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_SOURCE_INVALID`](#hobo_ci_managed_source_invalid) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_SOURCE_UNAVAILABLE`](#hobo_ci_managed_source_unavailable) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MANAGED_TARGET_INVALID`](#hobo_ci_managed_target_invalid) | `apps/hobo/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MCP_AUTH_REQUIRED`](#hobo_ci_mcp_auth_required) | `packages/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_BUSY`](#hobo_ci_mcp_busy) | `packages/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_FAILED`](#hobo_ci_mcp_failed) | `packages/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_INVALID_CURSOR`](#hobo_ci_mcp_invalid_cursor) | `packages/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_NOT_STORED`](#hobo_ci_mcp_not_stored) | `packages/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_REPOSITORY_NOT_CONNECTED`](#hobo_ci_mcp_repository_not_connected) | `packages/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_RUN_NOT_FOUND`](#hobo_ci_mcp_run_not_found) | `packages/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_SCOPE_REQUIRED`](#hobo_ci_mcp_scope_required) | `packages/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_NOT_STORED_HERE`](#hobo_ci_not_stored_here) | `apps/hobo/src/ci-activity.ts`, `apps/hobo/src/ci-usage.ts` |
-| [`HOBO_CI_NO_RUNNER`](#hobo_ci_no_runner) | `apps/hobo/src/ci-route.ts` |
-| [`HOBO_CI_NO_WORKFLOWS`](#hobo_ci_no_workflows) | `apps/hobo/src/ci-init.ts` |
-| [`HOBO_CI_OPERATION_TIMEOUT`](#hobo_ci_operation_timeout) | `apps/hobo/src/ci-insights.ts`, `apps/hobo/src/ci-runs.ts`, `apps/hobo/src/ci-usage.ts` |
-| [`HOBO_CI_OWNER_CHOICE_CHANGED`](#hobo_ci_owner_choice_changed) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_RELAY_ERROR`](#hobo_ci_relay_error) | `apps/hobo/src/ci-activity.ts`, `apps/hobo/src/ci-command.ts`, `apps/hobo/src/ci-runners.ts` |
-| [`HOBO_CI_RERUN_AMBIGUOUS`](#hobo_ci_rerun_ambiguous) | `apps/hobo/src/ci-runs.ts` |
-| [`HOBO_CI_RUNNER_ORDER_INVALID`](#hobo_ci_runner_order_invalid) | `apps/hobo/src/ci-route.ts` |
-| [`HOBO_CI_RUN_FAILED`](#hobo_ci_run_failed) | `apps/hobo/src/ci-runs.ts` |
-| [`HOBO_CI_RUN_NOT_FOUND`](#hobo_ci_run_not_found) | `apps/hobo/src/ci-runs.ts` |
-| [`HOBO_CI_SECRET_STORE_AMBIGUOUS`](#hobo_ci_secret_store_ambiguous) | `apps/hobo/src/ci-secret-store-resolve.ts` |
-| [`HOBO_CI_SECRET_STORE_API`](#hobo_ci_secret_store_api) | `apps/hobo/src/ci-secret-store-connect.ts`, `apps/hobo/src/ci-secret-store-resolve.ts` |
-| [`HOBO_CI_SECRET_STORE_BINDING_EXISTS`](#hobo_ci_secret_store_binding_exists) | `apps/hobo/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SECRET_STORE_BINDING_INVALID`](#hobo_ci_secret_store_binding_invalid) | `apps/hobo/src/ci-secret-store-connect.ts`, `apps/hobo/src/ci-secret-store.ts` |
-| [`HOBO_CI_SECRET_STORE_CLAIM_EXISTS`](#hobo_ci_secret_store_claim_exists) | `apps/hobo/src/ci-secret-store.ts` |
-| [`HOBO_CI_SECRET_STORE_CONNECTED`](#hobo_ci_secret_store_connected) | `apps/hobo/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD`](#hobo_ci_secret_store_connect_in_dashboard) | `apps/hobo/src/ci-secret-store.ts` |
-| [`HOBO_CI_SECRET_STORE_INVALID`](#hobo_ci_secret_store_invalid) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_SECRET_STORE_LAYOUT_MISSING`](#hobo_ci_secret_store_layout_missing) | `apps/hobo/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SECRET_STORE_NOT_CONNECTED`](#hobo_ci_secret_store_not_connected) | `apps/hobo/src/ci-app-create.ts`, `apps/hobo/src/ci-relay-deploy.ts`, `apps/hobo/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SECRET_STORE_OIDC_SUBJECT_UNRESOLVED`](#hobo_ci_secret_store_oidc_subject_unresolved) | `apps/hobo/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SECRET_STORE_PLANNED`](#hobo_ci_secret_store_planned) | `apps/hobo/src/ci-secret-store.ts` |
-| [`HOBO_CI_SECRET_STORE_PROVISIONED`](#hobo_ci_secret_store_provisioned) | `apps/hobo/src/ci-secret-store.ts` |
-| [`HOBO_CI_SECRET_STORE_RUNTIME_UNBUILT`](#hobo_ci_secret_store_runtime_unbuilt) | `apps/hobo/src/ci-secret-store.ts` |
-| [`HOBO_CI_SECRET_STORE_SESSION_REQUIRED`](#hobo_ci_secret_store_session_required) | `apps/hobo/src/ci-relay-deploy-credential.ts` |
-| [`HOBO_CI_SECRET_STORE_SIGN_IN`](#hobo_ci_secret_store_sign_in) | `apps/hobo/src/ci-secret-store-resolve.ts` |
-| [`HOBO_CI_SECRET_STORE_UNAVAILABLE`](#hobo_ci_secret_store_unavailable) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_SECRET_STORE_UNREACHABLE`](#hobo_ci_secret_store_unreachable) | `apps/hobo/src/ci-secret-store-resolve.ts` |
-| [`HOBO_CI_SECRET_STORE_USAGE`](#hobo_ci_secret_store_usage) | `apps/hobo/src/ci-secret-store-connect.ts`, `apps/hobo/src/ci-secret-store.ts` |
-| [`HOBO_CI_SECRET_STORE_VERIFIED`](#hobo_ci_secret_store_verified) | `apps/hobo/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SECRET_STORE_VERIFY_FAILED`](#hobo_ci_secret_store_verify_failed) | `apps/hobo/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SETTINGS_NEEDED`](#hobo_ci_settings_needed) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_SETUP_ERROR`](#hobo_ci_setup_error) | `apps/hobo/src/ci-command.ts` |
-| [`HOBO_CI_STORE_CHOICE`](#hobo_ci_store_choice) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_STORE_NEEDS_SIGN_IN`](#hobo_ci_store_needs_sign_in) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_STORE_UNAVAILABLE`](#hobo_ci_store_unavailable) | `packages/ci/project/src/prepare.ts` |
-| [`HOBO_CI_TOOL_REQUIRED`](#hobo_ci_tool_required) | `apps/hobo/src/ci-runs.ts` |
-| [`HOBO_CI_UP_NO_BRANCH`](#hobo_ci_up_no_branch) | `apps/hobo/src/ci-up-relay.ts` |
-| [`HOBO_CI_UP_PLATFORM_DRIFT`](#hobo_ci_up_platform_drift) | `apps/hobo/src/ci-up-relay.ts` |
-| [`HOBO_CI_UP_SOURCE_UNAVAILABLE`](#hobo_ci_up_source_unavailable) | `apps/hobo/src/ci-up-relay.ts` |
-| [`HOBO_CI_UP_VERCEL_NOT_CONNECTED`](#hobo_ci_up_vercel_not_connected) | `apps/hobo/src/ci-up-relay.ts` |
-| [`HOBO_CI_WAIT_TIMEOUT`](#hobo_ci_wait_timeout) | `apps/hobo/src/ci-runs.ts` |
-| [`HOBO_CI_WORKFLOWS_UNREADABLE`](#hobo_ci_workflows_unreadable) | `apps/hobo/src/ci-init.ts` |
+| [`HOBO_CI_ACCOUNT_CREDENTIAL_UNAVAILABLE`](#hobo_ci_account_credential_unavailable) | `apps/cli/src/ci-command.ts` |
+| [`HOBO_CI_ACCOUNT_MISMATCH`](#hobo_ci_account_mismatch) | `apps/cli/src/ci-command.ts` |
+| [`HOBO_CI_ADOPTED`](#hobo_ci_adopted) | `apps/cli/src/ci-relay-adopt.ts` |
+| [`HOBO_CI_ADOPT_AUTH_REQUIRED`](#hobo_ci_adopt_auth_required) | `apps/cli/src/ci-relay-adopt.ts` |
+| [`HOBO_CI_ADOPT_BUDGET_EXHAUSTED`](#hobo_ci_adopt_budget_exhausted) | `apps/cli/src/ci-relay-adopt.ts` |
+| [`HOBO_CI_ADOPT_LOOKUP_FAILED`](#hobo_ci_adopt_lookup_failed) | `apps/cli/src/ci-relay-adopt.ts` |
+| [`HOBO_CI_ADOPT_NOT_ADOPTED`](#hobo_ci_adopt_not_adopted) | `apps/cli/src/ci-relay-adopt.ts` |
+| [`HOBO_CI_ADOPT_NOT_FOUND`](#hobo_ci_adopt_not_found) | `apps/cli/src/ci-relay-adopt.ts` |
+| [`HOBO_CI_ADOPT_NOT_READY_IN_BUDGET`](#hobo_ci_adopt_not_ready_in_budget) | `apps/cli/src/ci-relay-adopt.ts` |
+| [`HOBO_CI_ADOPT_ORIGIN_UNSET`](#hobo_ci_adopt_origin_unset) | `apps/cli/src/ci-relay-adopt.ts` |
+| [`HOBO_CI_APP_CODE_INVALID`](#hobo_ci_app_code_invalid) | `apps/cli/src/ci-app-create.ts` |
+| [`HOBO_CI_APP_CONVERSION_UNCERTAIN`](#hobo_ci_app_conversion_uncertain) | `apps/cli/src/ci-app-create.ts` |
+| [`HOBO_CI_APP_DEPOSIT_FAILED`](#hobo_ci_app_deposit_failed) | `apps/cli/src/ci-app-create.ts` |
+| [`HOBO_CI_APP_EXISTS`](#hobo_ci_app_exists) | `apps/cli/src/ci-app-create.ts` |
+| [`HOBO_CI_APP_FAILED`](#hobo_ci_app_failed) | `apps/ci/src/remote-app.ts` |
+| [`HOBO_CI_APP_HANDOFF_FAILED`](#hobo_ci_app_handoff_failed) | `apps/cli/src/ci-app-create.ts` |
+| [`HOBO_CI_APP_HOST_UNSUPPORTED_OWNER`](#hobo_ci_app_host_unsupported_owner) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_APP_INCOMPLETE`](#hobo_ci_app_incomplete) | `apps/cli/src/ci-app-create.ts` |
+| [`HOBO_CI_APP_NEEDS_OWNER`](#hobo_ci_app_needs_owner) | `apps/ci/src/prepare.ts`, `apps/ci/src/remote-app.ts` |
+| [`HOBO_CI_APP_NOT_CREATED`](#hobo_ci_app_not_created) | `apps/ci/src/remote-app.ts` |
+| [`HOBO_CI_APP_TIMEOUT`](#hobo_ci_app_timeout) | `apps/cli/src/ci-app-create.ts` |
+| [`HOBO_CI_APP_UNVERIFIED`](#hobo_ci_app_unverified) | `apps/cli/src/ci-app-create.ts` |
+| [`HOBO_CI_AUTH_REQUIRED`](#hobo_ci_auth_required) | `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-runners.ts` |
+| [`HOBO_CI_CONFIG_INVALID`](#hobo_ci_config_invalid) | `apps/cli/src/ci-connect.ts` |
+| [`HOBO_CI_CONFIG_SERVICE_ERROR`](#hobo_ci_config_service_error) | `apps/cli/src/ci-app-create.ts` |
+| [`HOBO_CI_CONFIG_SERVICE_UNCONFIGURED`](#hobo_ci_config_service_unconfigured) | `apps/cli/src/ci-app-create.ts` |
+| [`HOBO_CI_CONNECTION_MODE`](#hobo_ci_connection_mode) | `apps/cli/src/ci-command.ts` |
+| [`HOBO_CI_CONNECTION_NEEDS_OWNER`](#hobo_ci_connection_needs_owner) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_CONNECTION_UNCONFIRMED`](#hobo_ci_connection_unconfirmed) | `apps/cli/src/ci-command.ts` |
+| [`HOBO_CI_CONNECT_CEREMONY`](#hobo_ci_connect_ceremony) | `apps/cli/src/ci-connect.ts` |
+| [`HOBO_CI_DEPLOYED`](#hobo_ci_deployed) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_AUTH_REQUIRED`](#hobo_ci_deploy_auth_required) | `apps/cli/src/ci-relay-deploy-credential.ts`, `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_DEPLOY_BINDING_CONFLICT`](#hobo_ci_deploy_binding_conflict) | `apps/cli/src/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_BINDING_MALFORMED`](#hobo_ci_deploy_binding_malformed) | `apps/cli/src/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_BINDING_UNAVAILABLE`](#hobo_ci_deploy_binding_unavailable) | `apps/cli/src/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_BINDLE_PROVIDER`](#hobo_ci_deploy_bindle_provider) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_BUDGET_EXHAUSTED`](#hobo_ci_deploy_budget_exhausted) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_BUILD_FAILED`](#hobo_ci_deploy_build_failed) | `apps/cli/src/vercel-prebuilt.ts` |
+| [`HOBO_CI_DEPLOY_CHECKOUT_MISMATCH`](#hobo_ci_deploy_checkout_mismatch) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/vercel-prebuilt.ts` |
+| [`HOBO_CI_DEPLOY_COMMIT_MISMATCH`](#hobo_ci_deploy_commit_mismatch) | `apps/cli/src/ci-relay-verify.ts` |
+| [`HOBO_CI_DEPLOY_DELIVERY_INVALID`](#hobo_ci_deploy_delivery_invalid) | `apps/cli/src/ci-relay-adopt.ts`, `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_DELIVERY_UNAVAILABLE`](#hobo_ci_deploy_delivery_unavailable) | `apps/cli/src/ci-relay-delivery.ts` |
+| [`HOBO_CI_DEPLOY_FAILED`](#hobo_ci_deploy_failed) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_FREIGHT_REFUSED`](#hobo_ci_deploy_freight_refused) | `apps/cli/src/ci-relay-delivery.ts` |
+| [`HOBO_CI_DEPLOY_INCOMPLETE`](#hobo_ci_deploy_incomplete) | `apps/cli/src/ci-relay-delivery.ts` |
+| [`HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED`](#hobo_ci_deploy_live_verification_failed) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_NOT_QUALIFIED`](#hobo_ci_deploy_not_qualified) | `apps/cli/src/ci-relay-delivery.ts` |
+| [`HOBO_CI_DEPLOY_NOT_READY`](#hobo_ci_deploy_not_ready) | `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_NOT_STAGED`](#hobo_ci_deploy_not_staged) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/vercel-prebuilt.ts` |
+| [`HOBO_CI_DEPLOY_NO_ANSWER`](#hobo_ci_deploy_no_answer) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_NO_CAMP`](#hobo_ci_deploy_no_camp) | `apps/cli/src/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_NO_HTTP_ENTRY`](#hobo_ci_deploy_no_http_entry) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_PLANNED`](#hobo_ci_deploy_planned) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED`](#hobo_ci_deploy_preview_commit_unverified) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_PROMOTE_FAILED`](#hobo_ci_deploy_promote_failed) | `apps/cli/src/vercel-prebuilt.ts` |
+| [`HOBO_CI_DEPLOY_PROMOTION_REFUSED`](#hobo_ci_deploy_promotion_refused) | `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_RELAY_NOT_CONFIGURED`](#hobo_ci_deploy_relay_not_configured) | `apps/cli/src/ci-relay-verify.ts` |
+| [`HOBO_CI_DEPLOY_RELAY_NOT_READY`](#hobo_ci_deploy_relay_not_ready) | `apps/cli/src/ci-relay-verify.ts` |
+| [`HOBO_CI_DEPLOY_ROLLBACK_FAILED`](#hobo_ci_deploy_rollback_failed) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_ROLLBACK_TARGET_UNKNOWN`](#hobo_ci_deploy_rollback_target_unknown) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_ROLLED_BACK`](#hobo_ci_deploy_rolled_back) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_SETTING_REFUSED`](#hobo_ci_deploy_setting_refused) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_SOURCE_UNPINNED`](#hobo_ci_deploy_source_unpinned) | `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_STAGED_NOT_READY`](#hobo_ci_deploy_staged_not_ready) | `apps/cli/src/vercel-prebuilt.ts` |
+| [`HOBO_CI_DEPLOY_STAGE_FAILED`](#hobo_ci_deploy_stage_failed) | `apps/cli/src/vercel-prebuilt.ts` |
+| [`HOBO_CI_DEPLOY_TEAM_MISMATCH`](#hobo_ci_deploy_team_mismatch) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_DEPLOY_VERCEL_REFUSED`](#hobo_ci_deploy_vercel_refused) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_VERIFICATION_FAILED`](#hobo_ci_deploy_verification_failed) | `apps/cli/src/ci-relay-delivery.ts` |
+| [`HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET`](#hobo_ci_deploy_verify_origin_unset) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_YARD_PROVIDER`](#hobo_ci_deploy_yard_provider) | `apps/cli/src/ci-relay-adopt.ts`, `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOY_YARD_UNREADABLE`](#hobo_ci_deploy_yard_unreadable) | `apps/cli/src/ci-relay-yard.ts` |
+| [`HOBO_CI_FLEET_CACHES_FAILED`](#hobo_ci_fleet_caches_failed) | `apps/cli/src/ci-fleet-caches.ts` |
+| [`HOBO_CI_FLEET_CACHES_NO_CLUSTER`](#hobo_ci_fleet_caches_no_cluster) | `apps/cli/src/ci-fleet-caches.ts` |
+| [`HOBO_CI_FLEET_CACHES_UNEXPECTED_OBJECT`](#hobo_ci_fleet_caches_unexpected_object) | `apps/cli/src/ci-fleet-caches.ts` |
+| [`HOBO_CI_FLEET_CREDENTIAL_UNAVAILABLE`](#hobo_ci_fleet_credential_unavailable) | `apps/cli/src/ci-fleet-caches.ts`, `apps/cli/src/ci-fleet.ts` |
+| [`HOBO_CI_FLEET_FAILED`](#hobo_ci_fleet_failed) | `apps/cli/src/ci-fleet.ts` |
+| [`HOBO_CI_FLEET_KUBECONFIG_UNSUPPORTED`](#hobo_ci_fleet_kubeconfig_unsupported) | `apps/cli/src/ci-fleet-caches.ts` |
+| [`HOBO_CI_FLEET_SCALE_SET_NOT_FOUND`](#hobo_ci_fleet_scale_set_not_found) | `apps/cli/src/ci-fleet-caches.ts` |
+| [`HOBO_CI_GITHUB_APP_NEEDED`](#hobo_ci_github_app_needed) | `apps/cli/src/ci-github-app.ts` |
+| [`HOBO_CI_GITHUB_AUTH`](#hobo_ci_github_auth) | `apps/cli/src/ci-github-connect.ts` |
+| [`HOBO_CI_GITHUB_DEVICE`](#hobo_ci_github_device) | `apps/cli/src/ci-github-connect.ts` |
+| [`HOBO_CI_GITHUB_FAILED`](#hobo_ci_github_failed) | `apps/cli/src/ci-insights.ts`, `apps/cli/src/ci-runs.ts`, `apps/cli/src/ci-usage.ts` |
+| [`HOBO_CI_GITHUB_KEY_ERROR`](#hobo_ci_github_key_error) | `apps/cli/src/ci-command.ts` |
+| [`HOBO_CI_GITHUB_NOT_CONNECTED`](#hobo_ci_github_not_connected) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_GITHUB_NOT_READY`](#hobo_ci_github_not_ready) | `apps/cli/src/ci-github-connect.ts` |
+| [`HOBO_CI_GITHUB_OWNER_INVALID`](#hobo_ci_github_owner_invalid) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_GITHUB_OWNER_UNKNOWN`](#hobo_ci_github_owner_unknown) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_GITHUB_SETUP`](#hobo_ci_github_setup) | `apps/cli/src/ci-github-connect.ts` |
+| [`HOBO_CI_HANDOFF_SILENT`](#hobo_ci_handoff_silent) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_INFISICAL_SIGN_IN`](#hobo_ci_infisical_sign_in) | `apps/cli/src/cli.ts` |
+| [`HOBO_CI_INIT_NOTHING_APPLIED`](#hobo_ci_init_nothing_applied) | `apps/cli/src/ci-init.ts` |
+| [`HOBO_CI_INIT_PARTIAL`](#hobo_ci_init_partial) | `apps/cli/src/ci-init.ts` |
+| [`HOBO_CI_INSTALLATION_MISMATCH`](#hobo_ci_installation_mismatch) | `apps/cli/src/ci-command.ts` |
+| [`HOBO_CI_INSTALL_REQUIRED`](#hobo_ci_install_required) | `apps/cli/src/ci-command.ts`, `apps/cli/src/ci-github-connect.ts` |
+| [`HOBO_CI_JOB_LIMIT`](#hobo_ci_job_limit) | `apps/cli/src/ci-insights.ts` |
+| [`HOBO_CI_LINK_SAVE_FAILED`](#hobo_ci_link_save_failed) | `apps/cli/src/ci-command.ts` |
+| [`HOBO_CI_LOGS_UNAVAILABLE`](#hobo_ci_logs_unavailable) | `apps/cli/src/ci-runs.ts` |
+| [`HOBO_CI_MACHINE_NOT_FOUND`](#hobo_ci_machine_not_found) | `apps/cli/src/ci-machine.ts` |
+| [`HOBO_CI_MACHINE_REFUSED`](#hobo_ci_machine_refused) | `apps/cli/src/ci-machine-connect.ts` |
+| [`HOBO_CI_MACHINE_SIGN_IN`](#hobo_ci_machine_sign_in) | `apps/cli/src/ci-machine-connect.ts` |
+| [`HOBO_CI_MACHINE_UNSUPPORTED`](#hobo_ci_machine_unsupported) | `apps/cli/src/ci-machine-connect.ts` |
+| [`HOBO_CI_MACHINE_USAGE`](#hobo_ci_machine_usage) | `apps/cli/src/ci-machine-connect.ts`, `apps/cli/src/ci-machine.ts` |
+| [`HOBO_CI_MANAGED_BUDGET`](#hobo_ci_managed_budget) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_CONCURRENT_RELEASE`](#hobo_ci_managed_concurrent_release) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_CONFIG_INVALID`](#hobo_ci_managed_config_invalid) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_DEPLOYED`](#hobo_ci_managed_deployed) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_DEPLOY_FAILED`](#hobo_ci_managed_deploy_failed) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_FAILED`](#hobo_ci_managed_failed) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_JOURNAL_REQUIRED`](#hobo_ci_managed_journal_required) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_JOURNAL_UNAVAILABLE`](#hobo_ci_managed_journal_unavailable) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_PIN_MISMATCH`](#hobo_ci_managed_pin_mismatch) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_PLACEMENT_INVALID`](#hobo_ci_managed_placement_invalid) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_PLANNED`](#hobo_ci_managed_planned) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_PREVIEW`](#hobo_ci_managed_preview) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_PROJECT_UNAVAILABLE`](#hobo_ci_managed_project_unavailable) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_RECOVERY_FAILED`](#hobo_ci_managed_recovery_failed) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_RELEASE_UNCONFIRMED`](#hobo_ci_managed_release_unconfirmed) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_SETTINGS_MISSING`](#hobo_ci_managed_settings_missing) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_SOURCE_INVALID`](#hobo_ci_managed_source_invalid) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_SOURCE_UNAVAILABLE`](#hobo_ci_managed_source_unavailable) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MANAGED_TARGET_INVALID`](#hobo_ci_managed_target_invalid) | `apps/cli/src/ci-relay-managed.ts` |
+| [`HOBO_CI_MCP_AUTH_REQUIRED`](#hobo_ci_mcp_auth_required) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_BUSY`](#hobo_ci_mcp_busy) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_FAILED`](#hobo_ci_mcp_failed) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_INVALID_CURSOR`](#hobo_ci_mcp_invalid_cursor) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_NOT_STORED`](#hobo_ci_mcp_not_stored) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_REPOSITORY_NOT_CONNECTED`](#hobo_ci_mcp_repository_not_connected) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_RUN_NOT_FOUND`](#hobo_ci_mcp_run_not_found) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_SCOPE_REQUIRED`](#hobo_ci_mcp_scope_required) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_NOT_STORED_HERE`](#hobo_ci_not_stored_here) | `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-usage.ts` |
+| [`HOBO_CI_NO_RUNNER`](#hobo_ci_no_runner) | `apps/cli/src/ci-route.ts` |
+| [`HOBO_CI_NO_WORKFLOWS`](#hobo_ci_no_workflows) | `apps/cli/src/ci-init.ts` |
+| [`HOBO_CI_OPERATION_TIMEOUT`](#hobo_ci_operation_timeout) | `apps/cli/src/ci-insights.ts`, `apps/cli/src/ci-runs.ts`, `apps/cli/src/ci-usage.ts` |
+| [`HOBO_CI_OWNER_CHOICE_CHANGED`](#hobo_ci_owner_choice_changed) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_RELAY_ERROR`](#hobo_ci_relay_error) | `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-command.ts`, `apps/cli/src/ci-runners.ts` |
+| [`HOBO_CI_RERUN_AMBIGUOUS`](#hobo_ci_rerun_ambiguous) | `apps/cli/src/ci-runs.ts` |
+| [`HOBO_CI_RUNNER_ORDER_INVALID`](#hobo_ci_runner_order_invalid) | `apps/cli/src/ci-route.ts` |
+| [`HOBO_CI_RUN_FAILED`](#hobo_ci_run_failed) | `apps/cli/src/ci-runs.ts` |
+| [`HOBO_CI_RUN_NOT_FOUND`](#hobo_ci_run_not_found) | `apps/cli/src/ci-runs.ts` |
+| [`HOBO_CI_SECRET_STORE_AMBIGUOUS`](#hobo_ci_secret_store_ambiguous) | `apps/cli/src/ci-secret-store-resolve.ts` |
+| [`HOBO_CI_SECRET_STORE_API`](#hobo_ci_secret_store_api) | `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store-resolve.ts` |
+| [`HOBO_CI_SECRET_STORE_BINDING_EXISTS`](#hobo_ci_secret_store_binding_exists) | `apps/cli/src/ci-secret-store-connect.ts` |
+| [`HOBO_CI_SECRET_STORE_BINDING_INVALID`](#hobo_ci_secret_store_binding_invalid) | `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts` |
+| [`HOBO_CI_SECRET_STORE_CLAIM_EXISTS`](#hobo_ci_secret_store_claim_exists) | `apps/cli/src/ci-secret-store.ts` |
+| [`HOBO_CI_SECRET_STORE_CONNECTED`](#hobo_ci_secret_store_connected) | `apps/cli/src/ci-secret-store-connect.ts` |
+| [`HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD`](#hobo_ci_secret_store_connect_in_dashboard) | `apps/cli/src/ci-secret-store.ts` |
+| [`HOBO_CI_SECRET_STORE_INVALID`](#hobo_ci_secret_store_invalid) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_SECRET_STORE_LAYOUT_MISSING`](#hobo_ci_secret_store_layout_missing) | `apps/cli/src/ci-secret-store-connect.ts` |
+| [`HOBO_CI_SECRET_STORE_NOT_CONNECTED`](#hobo_ci_secret_store_not_connected) | `apps/cli/src/ci-app-create.ts`, `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-secret-store-connect.ts` |
+| [`HOBO_CI_SECRET_STORE_OIDC_SUBJECT_UNRESOLVED`](#hobo_ci_secret_store_oidc_subject_unresolved) | `apps/cli/src/ci-secret-store-connect.ts` |
+| [`HOBO_CI_SECRET_STORE_PLANNED`](#hobo_ci_secret_store_planned) | `apps/cli/src/ci-secret-store.ts` |
+| [`HOBO_CI_SECRET_STORE_PROVISIONED`](#hobo_ci_secret_store_provisioned) | `apps/cli/src/ci-secret-store.ts` |
+| [`HOBO_CI_SECRET_STORE_RUNTIME_UNBUILT`](#hobo_ci_secret_store_runtime_unbuilt) | `apps/cli/src/ci-secret-store.ts` |
+| [`HOBO_CI_SECRET_STORE_SESSION_REQUIRED`](#hobo_ci_secret_store_session_required) | `apps/cli/src/ci-relay-deploy-credential.ts` |
+| [`HOBO_CI_SECRET_STORE_SIGN_IN`](#hobo_ci_secret_store_sign_in) | `apps/cli/src/ci-secret-store-resolve.ts` |
+| [`HOBO_CI_SECRET_STORE_UNAVAILABLE`](#hobo_ci_secret_store_unavailable) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_SECRET_STORE_UNREACHABLE`](#hobo_ci_secret_store_unreachable) | `apps/cli/src/ci-secret-store-resolve.ts` |
+| [`HOBO_CI_SECRET_STORE_USAGE`](#hobo_ci_secret_store_usage) | `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts` |
+| [`HOBO_CI_SECRET_STORE_VERIFIED`](#hobo_ci_secret_store_verified) | `apps/cli/src/ci-secret-store-connect.ts` |
+| [`HOBO_CI_SECRET_STORE_VERIFY_FAILED`](#hobo_ci_secret_store_verify_failed) | `apps/cli/src/ci-secret-store-connect.ts` |
+| [`HOBO_CI_SETTINGS_NEEDED`](#hobo_ci_settings_needed) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_SETUP_ERROR`](#hobo_ci_setup_error) | `apps/cli/src/ci-command.ts` |
+| [`HOBO_CI_STORE_CHOICE`](#hobo_ci_store_choice) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_STORE_NEEDS_SIGN_IN`](#hobo_ci_store_needs_sign_in) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_STORE_UNAVAILABLE`](#hobo_ci_store_unavailable) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_TOOL_REQUIRED`](#hobo_ci_tool_required) | `apps/cli/src/ci-runs.ts` |
+| [`HOBO_CI_UP_NO_BRANCH`](#hobo_ci_up_no_branch) | `apps/cli/src/ci-up-relay.ts` |
+| [`HOBO_CI_UP_PLATFORM_DRIFT`](#hobo_ci_up_platform_drift) | `apps/cli/src/ci-up-relay.ts` |
+| [`HOBO_CI_UP_SOURCE_UNAVAILABLE`](#hobo_ci_up_source_unavailable) | `apps/cli/src/ci-up-relay.ts` |
+| [`HOBO_CI_UP_VERCEL_NOT_CONNECTED`](#hobo_ci_up_vercel_not_connected) | `apps/cli/src/ci-up-relay.ts` |
+| [`HOBO_CI_WAIT_TIMEOUT`](#hobo_ci_wait_timeout) | `apps/cli/src/ci-runs.ts` |
+| [`HOBO_CI_WORKFLOWS_UNREADABLE`](#hobo_ci_workflows_unreadable) | `apps/cli/src/ci-init.ts` |
 
 ## Codes
 
 ### HOBO_CI_ACCOUNT_CREDENTIAL_UNAVAILABLE
 
-Returned from `apps/hobo/src/ci-command.ts`.
+Returned from `apps/cli/src/ci-command.ts`.
 
 Message:
 
@@ -219,7 +219,7 @@ What to do:
 
 ### HOBO_CI_ACCOUNT_MISMATCH
 
-Returned from `apps/hobo/src/ci-command.ts`.
+Returned from `apps/cli/src/ci-command.ts`.
 
 Messages:
 
@@ -235,7 +235,7 @@ What to do: follow the message.
 
 ### HOBO_CI_ADOPTED
 
-Returned from `apps/hobo/src/ci-relay-adopt.ts`.
+Returned from `apps/cli/src/ci-relay-adopt.ts`.
 
 Message:
 
@@ -249,7 +249,7 @@ What to do: follow the message.
 
 ### HOBO_CI_ADOPT_AUTH_REQUIRED
 
-Returned from `apps/hobo/src/ci-relay-adopt.ts`.
+Returned from `apps/cli/src/ci-relay-adopt.ts`.
 
 Message:
 
@@ -261,7 +261,7 @@ What to do: follow the message.
 
 ### HOBO_CI_ADOPT_BUDGET_EXHAUSTED
 
-Returned from `apps/hobo/src/ci-relay-adopt.ts`.
+Returned from `apps/cli/src/ci-relay-adopt.ts`.
 
 Messages:
 
@@ -278,7 +278,7 @@ What to do: follow the message.
 
 ### HOBO_CI_ADOPT_LOOKUP_FAILED
 
-Returned from `apps/hobo/src/ci-relay-adopt.ts`.
+Returned from `apps/cli/src/ci-relay-adopt.ts`.
 
 Message:
 
@@ -290,7 +290,7 @@ What to do: follow the message.
 
 ### HOBO_CI_ADOPT_NOT_ADOPTED
 
-Returned from `apps/hobo/src/ci-relay-adopt.ts`.
+Returned from `apps/cli/src/ci-relay-adopt.ts`.
 
 Message:
 
@@ -302,7 +302,7 @@ What to do: follow the message.
 
 ### HOBO_CI_ADOPT_NOT_FOUND
 
-Returned from `apps/hobo/src/ci-relay-adopt.ts`.
+Returned from `apps/cli/src/ci-relay-adopt.ts`.
 
 Message:
 
@@ -314,7 +314,7 @@ What to do: follow the message.
 
 ### HOBO_CI_ADOPT_NOT_READY_IN_BUDGET
 
-Returned from `apps/hobo/src/ci-relay-adopt.ts`.
+Returned from `apps/cli/src/ci-relay-adopt.ts`.
 
 Message:
 
@@ -327,7 +327,7 @@ What to do: follow the message.
 
 ### HOBO_CI_ADOPT_ORIGIN_UNSET
 
-Returned from `apps/hobo/src/ci-relay-adopt.ts`.
+Returned from `apps/cli/src/ci-relay-adopt.ts`.
 
 Message:
 
@@ -339,7 +339,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_CODE_INVALID
 
-Returned from `apps/hobo/src/ci-app-create.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`.
 
 Message:
 
@@ -351,7 +351,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_CONVERSION_UNCERTAIN
 
-Returned from `apps/hobo/src/ci-app-create.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`.
 
 Message:
 
@@ -363,7 +363,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_DEPOSIT_FAILED
 
-Returned from `apps/hobo/src/ci-app-create.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`.
 
 Message:
 
@@ -375,7 +375,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_EXISTS
 
-Returned from `apps/hobo/src/ci-app-create.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`.
 
 Message:
 
@@ -387,7 +387,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_FAILED
 
-Returned from `packages/ci/project/src/remote-app.ts`.
+Returned from `apps/ci/src/remote-app.ts`.
 
 Message: composed when the command runs.
 
@@ -397,7 +397,7 @@ What to do:
 
 ### HOBO_CI_APP_HANDOFF_FAILED
 
-Returned from `apps/hobo/src/ci-app-create.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`.
 
 Message:
 
@@ -409,7 +409,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_HOST_UNSUPPORTED_OWNER
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message:
 
@@ -423,7 +423,7 @@ What to do:
 
 ### HOBO_CI_APP_INCOMPLETE
 
-Returned from `apps/hobo/src/ci-app-create.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`.
 
 Message:
 
@@ -435,7 +435,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_NEEDS_OWNER
 
-Returned from `packages/ci/project/src/prepare.ts`, `packages/ci/project/src/remote-app.ts`.
+Returned from `apps/ci/src/prepare.ts`, `apps/ci/src/remote-app.ts`.
 
 Message:
 
@@ -453,7 +453,7 @@ What to do:
 
 ### HOBO_CI_APP_NOT_CREATED
 
-Returned from `packages/ci/project/src/remote-app.ts`.
+Returned from `apps/ci/src/remote-app.ts`.
 
 Message: composed when the command runs.
 
@@ -463,7 +463,7 @@ What to do:
 
 ### HOBO_CI_APP_TIMEOUT
 
-Returned from `apps/hobo/src/ci-app-create.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`.
 
 Messages:
 
@@ -479,7 +479,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_UNVERIFIED
 
-Returned from `apps/hobo/src/ci-app-create.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`.
 
 Messages:
 
@@ -495,7 +495,7 @@ What to do: follow the message.
 
 ### HOBO_CI_AUTH_REQUIRED
 
-Returned from `apps/hobo/src/ci-activity.ts`, `apps/hobo/src/ci-runners.ts`.
+Returned from `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-runners.ts`.
 
 Messages:
 
@@ -526,7 +526,7 @@ What to do:
 
 ### HOBO_CI_CONFIG_INVALID
 
-Returned from `apps/hobo/src/ci-connect.ts`.
+Returned from `apps/cli/src/ci-connect.ts`.
 
 Message:
 
@@ -538,7 +538,7 @@ What to do: follow the message.
 
 ### HOBO_CI_CONFIG_SERVICE_ERROR
 
-Returned from `apps/hobo/src/ci-app-create.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`.
 
 Message:
 
@@ -550,7 +550,7 @@ What to do: follow the message.
 
 ### HOBO_CI_CONFIG_SERVICE_UNCONFIGURED
 
-Returned from `apps/hobo/src/ci-app-create.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`.
 
 Message: composed when the command runs.
 
@@ -558,7 +558,7 @@ What to do: follow the message.
 
 ### HOBO_CI_CONNECTION_MODE
 
-Returned from `apps/hobo/src/ci-command.ts`.
+Returned from `apps/cli/src/ci-command.ts`.
 
 Message:
 
@@ -570,7 +570,7 @@ What to do: follow the message.
 
 ### HOBO_CI_CONNECTION_NEEDS_OWNER
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message:
 
@@ -586,7 +586,7 @@ What to do:
 
 ### HOBO_CI_CONNECTION_UNCONFIRMED
 
-Returned from `apps/hobo/src/ci-command.ts`.
+Returned from `apps/cli/src/ci-command.ts`.
 
 Messages:
 
@@ -602,7 +602,7 @@ What to do: follow the message.
 
 ### HOBO_CI_CONNECT_CEREMONY
 
-Returned from `apps/hobo/src/ci-connect.ts`.
+Returned from `apps/cli/src/ci-connect.ts`.
 
 Message:
 
@@ -614,7 +614,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOYED
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message:
 
@@ -628,7 +628,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_AUTH_REQUIRED
 
-Returned from `apps/hobo/src/ci-relay-deploy-credential.ts`, `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-deploy-credential.ts`, `apps/cli/src/ci-relay-managed.ts`.
 
 Messages:
 
@@ -648,7 +648,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_BINDING_CONFLICT
 
-Returned from `apps/hobo/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/ci-relay-yard.ts`.
 
 Messages:
 
@@ -664,7 +664,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_BINDING_MALFORMED
 
-Returned from `apps/hobo/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/ci-relay-yard.ts`.
 
 Messages:
 
@@ -688,7 +688,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_BINDING_UNAVAILABLE
 
-Returned from `apps/hobo/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/ci-relay-yard.ts`.
 
 Message:
 
@@ -700,7 +700,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_BINDLE_PROVIDER
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message:
 
@@ -712,7 +712,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_BUDGET_EXHAUSTED
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Messages:
 
@@ -728,7 +728,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_BUILD_FAILED
 
-Returned from `apps/hobo/src/vercel-prebuilt.ts`.
+Returned from `apps/cli/src/vercel-prebuilt.ts`.
 
 Message:
 
@@ -741,7 +741,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_CHECKOUT_MISMATCH
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`, `apps/hobo/src/vercel-prebuilt.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/vercel-prebuilt.ts`.
 
 Messages:
 
@@ -757,7 +757,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_COMMIT_MISMATCH
 
-Returned from `apps/hobo/src/ci-relay-verify.ts`.
+Returned from `apps/cli/src/ci-relay-verify.ts`.
 
 Messages:
 
@@ -775,7 +775,7 @@ What to do:
 
 ### HOBO_CI_DEPLOY_DELIVERY_INVALID
 
-Returned from `apps/hobo/src/ci-relay-adopt.ts`, `apps/hobo/src/ci-relay-delivery.ts`, `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-adopt.ts`, `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy.ts`.
 
 Messages:
 
@@ -799,7 +799,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_DELIVERY_UNAVAILABLE
 
-Returned from `apps/hobo/src/ci-relay-delivery.ts`.
+Returned from `apps/cli/src/ci-relay-delivery.ts`.
 
 Messages:
 
@@ -826,7 +826,7 @@ What to do:
 
 ### HOBO_CI_DEPLOY_FAILED
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message:
 
@@ -838,7 +838,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_FREIGHT_REFUSED
 
-Returned from `apps/hobo/src/ci-relay-delivery.ts`.
+Returned from `apps/cli/src/ci-relay-delivery.ts`.
 
 Message:
 
@@ -850,7 +850,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_INCOMPLETE
 
-Returned from `apps/hobo/src/ci-relay-delivery.ts`.
+Returned from `apps/cli/src/ci-relay-delivery.ts`.
 
 Messages:
 
@@ -866,7 +866,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message:
 
@@ -878,7 +878,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_NOT_QUALIFIED
 
-Returned from `apps/hobo/src/ci-relay-delivery.ts`.
+Returned from `apps/cli/src/ci-relay-delivery.ts`.
 
 Messages:
 
@@ -894,7 +894,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_NOT_READY
 
-Returned from `apps/hobo/src/ci-relay-delivery.ts`, `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy.ts`.
 
 Messages:
 
@@ -912,7 +912,7 @@ What to do:
 
 ### HOBO_CI_DEPLOY_NOT_STAGED
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`, `apps/hobo/src/vercel-prebuilt.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/vercel-prebuilt.ts`.
 
 Messages:
 
@@ -932,7 +932,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_NO_ANSWER
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message: composed when the command runs.
 
@@ -940,7 +940,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_NO_CAMP
 
-Returned from `apps/hobo/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/ci-relay-yard.ts`.
 
 Messages:
 
@@ -960,7 +960,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_NO_HTTP_ENTRY
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message:
 
@@ -972,7 +972,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_PLANNED
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message:
 
@@ -986,7 +986,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Messages:
 
@@ -1002,7 +1002,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_PROMOTE_FAILED
 
-Returned from `apps/hobo/src/vercel-prebuilt.ts`.
+Returned from `apps/cli/src/vercel-prebuilt.ts`.
 
 Message:
 
@@ -1014,7 +1014,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_PROMOTION_REFUSED
 
-Returned from `apps/hobo/src/ci-relay-delivery.ts`, `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy.ts`.
 
 Messages:
 
@@ -1060,7 +1060,7 @@ What to do:
 
 ### HOBO_CI_DEPLOY_RELAY_NOT_CONFIGURED
 
-Returned from `apps/hobo/src/ci-relay-verify.ts`.
+Returned from `apps/cli/src/ci-relay-verify.ts`.
 
 Message:
 
@@ -1070,11 +1070,11 @@ Message:
 
 What to do:
 
-- Put the relay's configuration in the relay folder of the owner's own secret store (packages/ci/vercel/CONFIG-SERVICE.md): the GitHub App's credentials go in with hobo ci app create --via-workflow, the owner's entries as its section What the folder holds lists. Re-run this workflow once they are there.
+- Put the relay's configuration in the relay folder of the owner's own secret store (packages/providers/ci/vercel/CONFIG-SERVICE.md): the GitHub App's credentials go in with hobo ci app create --via-workflow, the owner's entries as its section What the folder holds lists. Re-run this workflow once they are there.
 
 ### HOBO_CI_DEPLOY_RELAY_NOT_READY
 
-Returned from `apps/hobo/src/ci-relay-verify.ts`.
+Returned from `apps/cli/src/ci-relay-verify.ts`.
 
 Messages:
 
@@ -1100,16 +1100,16 @@ Messages:
 
 What to do:
 
-- The relay identity the owner's store binding names must trust this project's Vercel production OIDC tokens (OIDC Auth; packages/ci/vercel/CONFIG-SERVICE.md). hobo ci secret-store verify checks the deploy identity by name.
+- The relay identity the owner's store binding names must trust this project's Vercel production OIDC tokens (OIDC Auth; packages/providers/ci/vercel/CONFIG-SERVICE.md). hobo ci secret-store verify checks the deploy identity by name.
 - Check the store's status; the relay retries on every request, so re-run this workflow once it answers.
 - Read the deployment's runtime log (hobo_ci_relay_init_failed names the stage).
-- cache: the cache binding (deploy/yard.ts) is not reachable; executionHost: the Sandbox execution host is not configured; configService: the store stopped answering. packages/ci/vercel/README.md lists each.
+- cache: the cache binding (deploy/yard.ts) is not reachable; executionHost: the Sandbox execution host is not configured; configService: the store stopped answering. packages/providers/ci/vercel/README.md lists each.
 - The production domain is behind protection: under Standard Deployment Protection it is public, so the origin named is not this project's production domain, or the project protects all deployments. Name the production domain, or set the project's protection to Standard.
 - The production domain does not serve the relay; check the project's domains on Vercel.
 
 ### HOBO_CI_DEPLOY_ROLLBACK_FAILED
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message: composed when the command runs.
 
@@ -1117,7 +1117,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_ROLLBACK_TARGET_UNKNOWN
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message:
 
@@ -1129,7 +1129,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_ROLLED_BACK
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message: composed when the command runs.
 
@@ -1137,7 +1137,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_SETTING_REFUSED
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`, `apps/hobo/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-yard.ts`.
 
 Messages:
 
@@ -1161,7 +1161,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_SOURCE_UNPINNED
 
-Returned from `apps/hobo/src/ci-relay-delivery.ts`, `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy.ts`.
 
 Messages:
 
@@ -1177,7 +1177,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_STAGED_NOT_READY
 
-Returned from `apps/hobo/src/vercel-prebuilt.ts`.
+Returned from `apps/cli/src/vercel-prebuilt.ts`.
 
 Message:
 
@@ -1189,7 +1189,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_STAGE_FAILED
 
-Returned from `apps/hobo/src/vercel-prebuilt.ts`.
+Returned from `apps/cli/src/vercel-prebuilt.ts`.
 
 Messages:
 
@@ -1210,7 +1210,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_TEAM_MISMATCH
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1222,7 +1222,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_VERCEL_REFUSED
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message: composed when the command runs.
 
@@ -1230,7 +1230,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_VERIFICATION_FAILED
 
-Returned from `apps/hobo/src/ci-relay-delivery.ts`.
+Returned from `apps/cli/src/ci-relay-delivery.ts`.
 
 Messages:
 
@@ -1248,19 +1248,19 @@ What to do:
 
 ### HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET
 
-Returned from `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
 
 Message:
 
 ```text
---wait verifies {target} with probes of {…} at {origin}, which is not set to an https origin. Set it (packages/ci/vercel/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).
+--wait verifies {target} with probes of {…} at {origin}, which is not set to an https origin. Set it (packages/providers/ci/vercel/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).
 ```
 
 What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_YARD_PROVIDER
 
-Returned from `apps/hobo/src/ci-relay-adopt.ts`, `apps/hobo/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-adopt.ts`, `apps/cli/src/ci-relay-deploy.ts`.
 
 Messages:
 
@@ -1276,7 +1276,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_YARD_UNREADABLE
 
-Returned from `apps/hobo/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/ci-relay-yard.ts`.
 
 Messages:
 
@@ -1292,7 +1292,7 @@ What to do: follow the message.
 
 ### HOBO_CI_FLEET_CACHES_FAILED
 
-Returned from `apps/hobo/src/ci-fleet-caches.ts`.
+Returned from `apps/cli/src/ci-fleet-caches.ts`.
 
 Message: composed when the command runs.
 
@@ -1300,7 +1300,7 @@ What to do: follow the message.
 
 ### HOBO_CI_FLEET_CACHES_NO_CLUSTER
 
-Returned from `apps/hobo/src/ci-fleet-caches.ts`.
+Returned from `apps/cli/src/ci-fleet-caches.ts`.
 
 Messages:
 
@@ -1316,7 +1316,7 @@ What to do: follow the message.
 
 ### HOBO_CI_FLEET_CACHES_UNEXPECTED_OBJECT
 
-Returned from `apps/hobo/src/ci-fleet-caches.ts`.
+Returned from `apps/cli/src/ci-fleet-caches.ts`.
 
 Message:
 
@@ -1328,7 +1328,7 @@ What to do: follow the message.
 
 ### HOBO_CI_FLEET_CREDENTIAL_UNAVAILABLE
 
-Returned from `apps/hobo/src/ci-fleet-caches.ts`, `apps/hobo/src/ci-fleet.ts`.
+Returned from `apps/cli/src/ci-fleet-caches.ts`, `apps/cli/src/ci-fleet.ts`.
 
 Messages:
 
@@ -1348,7 +1348,7 @@ What to do:
 
 ### HOBO_CI_FLEET_FAILED
 
-Returned from `apps/hobo/src/ci-fleet.ts`.
+Returned from `apps/cli/src/ci-fleet.ts`.
 
 Message: composed when the command runs.
 
@@ -1356,7 +1356,7 @@ What to do: follow the message.
 
 ### HOBO_CI_FLEET_KUBECONFIG_UNSUPPORTED
 
-Returned from `apps/hobo/src/ci-fleet-caches.ts`.
+Returned from `apps/cli/src/ci-fleet-caches.ts`.
 
 Message: composed when the command runs.
 
@@ -1364,7 +1364,7 @@ What to do: follow the message.
 
 ### HOBO_CI_FLEET_SCALE_SET_NOT_FOUND
 
-Returned from `apps/hobo/src/ci-fleet-caches.ts`.
+Returned from `apps/cli/src/ci-fleet-caches.ts`.
 
 Messages:
 
@@ -1380,7 +1380,7 @@ What to do: follow the message.
 
 ### HOBO_CI_GITHUB_APP_NEEDED
 
-Returned from `apps/hobo/src/ci-github-app.ts`.
+Returned from `apps/cli/src/ci-github-app.ts`.
 
 Message:
 
@@ -1395,7 +1395,7 @@ What to do:
 
 ### HOBO_CI_GITHUB_AUTH
 
-Returned from `apps/hobo/src/ci-github-connect.ts`.
+Returned from `apps/cli/src/ci-github-connect.ts`.
 
 Messages:
 
@@ -1411,7 +1411,7 @@ What to do: follow the message.
 
 ### HOBO_CI_GITHUB_DEVICE
 
-Returned from `apps/hobo/src/ci-github-connect.ts`.
+Returned from `apps/cli/src/ci-github-connect.ts`.
 
 Messages:
 
@@ -1435,7 +1435,7 @@ What to do: follow the message.
 
 ### HOBO_CI_GITHUB_FAILED
 
-Returned from `apps/hobo/src/ci-insights.ts`, `apps/hobo/src/ci-runs.ts`, `apps/hobo/src/ci-usage.ts`.
+Returned from `apps/cli/src/ci-insights.ts`, `apps/cli/src/ci-runs.ts`, `apps/cli/src/ci-usage.ts`.
 
 Messages:
 
@@ -1469,7 +1469,7 @@ What to do:
 
 ### HOBO_CI_GITHUB_KEY_ERROR
 
-Returned from `apps/hobo/src/ci-command.ts`.
+Returned from `apps/cli/src/ci-command.ts`.
 
 Message:
 
@@ -1481,7 +1481,7 @@ What to do: follow the message.
 
 ### HOBO_CI_GITHUB_NOT_CONNECTED
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message: composed when the command runs.
 
@@ -1489,7 +1489,7 @@ What to do: follow the message.
 
 ### HOBO_CI_GITHUB_NOT_READY
 
-Returned from `apps/hobo/src/ci-github-connect.ts`.
+Returned from `apps/cli/src/ci-github-connect.ts`.
 
 Messages:
 
@@ -1505,7 +1505,7 @@ What to do: follow the message.
 
 ### HOBO_CI_GITHUB_OWNER_INVALID
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message:
 
@@ -1519,7 +1519,7 @@ What to do:
 
 ### HOBO_CI_GITHUB_OWNER_UNKNOWN
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message:
 
@@ -1533,7 +1533,7 @@ What to do:
 
 ### HOBO_CI_GITHUB_SETUP
 
-Returned from `apps/hobo/src/ci-github-connect.ts`.
+Returned from `apps/cli/src/ci-github-connect.ts`.
 
 Message:
 
@@ -1545,7 +1545,7 @@ What to do: follow the message.
 
 ### HOBO_CI_HANDOFF_SILENT
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message:
 
@@ -1559,7 +1559,7 @@ What to do:
 
 ### HOBO_CI_INFISICAL_SIGN_IN
 
-Returned from `apps/hobo/src/cli.ts`.
+Returned from `apps/cli/src/cli.ts`.
 
 Message:
 
@@ -1571,7 +1571,7 @@ What to do: follow the message.
 
 ### HOBO_CI_INIT_NOTHING_APPLIED
 
-Returned from `apps/hobo/src/ci-init.ts`.
+Returned from `apps/cli/src/ci-init.ts`.
 
 Message: composed when the command runs.
 
@@ -1579,7 +1579,7 @@ What to do: follow the message.
 
 ### HOBO_CI_INIT_PARTIAL
 
-Returned from `apps/hobo/src/ci-init.ts`.
+Returned from `apps/cli/src/ci-init.ts`.
 
 Message: composed when the command runs.
 
@@ -1587,7 +1587,7 @@ What to do: follow the message.
 
 ### HOBO_CI_INSTALLATION_MISMATCH
 
-Returned from `apps/hobo/src/ci-command.ts`.
+Returned from `apps/cli/src/ci-command.ts`.
 
 Message:
 
@@ -1599,7 +1599,7 @@ What to do: follow the message.
 
 ### HOBO_CI_INSTALL_REQUIRED
 
-Returned from `apps/hobo/src/ci-command.ts`, `apps/hobo/src/ci-github-connect.ts`.
+Returned from `apps/cli/src/ci-command.ts`, `apps/cli/src/ci-github-connect.ts`.
 
 Messages:
 
@@ -1615,7 +1615,7 @@ What to do: follow the message.
 
 ### HOBO_CI_JOB_LIMIT
 
-Returned from `apps/hobo/src/ci-insights.ts`.
+Returned from `apps/cli/src/ci-insights.ts`.
 
 Message: composed when the command runs.
 
@@ -1623,7 +1623,7 @@ What to do: follow the message.
 
 ### HOBO_CI_LINK_SAVE_FAILED
 
-Returned from `apps/hobo/src/ci-command.ts`.
+Returned from `apps/cli/src/ci-command.ts`.
 
 Message:
 
@@ -1635,7 +1635,7 @@ What to do: follow the message.
 
 ### HOBO_CI_LOGS_UNAVAILABLE
 
-Returned from `apps/hobo/src/ci-runs.ts`.
+Returned from `apps/cli/src/ci-runs.ts`.
 
 Message:
 
@@ -1647,7 +1647,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MACHINE_NOT_FOUND
 
-Returned from `apps/hobo/src/ci-machine.ts`.
+Returned from `apps/cli/src/ci-machine.ts`.
 
 Message:
 
@@ -1661,7 +1661,7 @@ What to do:
 
 ### HOBO_CI_MACHINE_REFUSED
 
-Returned from `apps/hobo/src/ci-machine-connect.ts`.
+Returned from `apps/cli/src/ci-machine-connect.ts`.
 
 Message: composed when the command runs.
 
@@ -1671,7 +1671,7 @@ What to do:
 
 ### HOBO_CI_MACHINE_SIGN_IN
 
-Returned from `apps/hobo/src/ci-machine-connect.ts`.
+Returned from `apps/cli/src/ci-machine-connect.ts`.
 
 Messages:
 
@@ -1689,7 +1689,7 @@ What to do:
 
 ### HOBO_CI_MACHINE_UNSUPPORTED
 
-Returned from `apps/hobo/src/ci-machine-connect.ts`.
+Returned from `apps/cli/src/ci-machine-connect.ts`.
 
 Message: composed when the command runs.
 
@@ -1699,7 +1699,7 @@ What to do:
 
 ### HOBO_CI_MACHINE_USAGE
 
-Returned from `apps/hobo/src/ci-machine-connect.ts`, `apps/hobo/src/ci-machine.ts`.
+Returned from `apps/cli/src/ci-machine-connect.ts`, `apps/cli/src/ci-machine.ts`.
 
 Message:
 
@@ -1712,7 +1712,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_BUDGET
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1724,7 +1724,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_CONCURRENT_RELEASE
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1736,7 +1736,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_CONFIG_INVALID
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1748,7 +1748,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_DEPLOYED
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1760,7 +1760,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_DEPLOY_FAILED
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1772,7 +1772,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_FAILED
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1784,7 +1784,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_JOURNAL_REQUIRED
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1796,7 +1796,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_JOURNAL_UNAVAILABLE
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1808,7 +1808,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_PIN_MISMATCH
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1820,7 +1820,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_PLACEMENT_INVALID
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1832,7 +1832,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_PLANNED
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1844,7 +1844,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_PREVIEW
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1856,7 +1856,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_PROJECT_UNAVAILABLE
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1868,7 +1868,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_RECOVERY_FAILED
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Messages:
 
@@ -1884,7 +1884,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_RELEASE_UNCONFIRMED
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1896,7 +1896,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_SETTINGS_MISSING
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1908,7 +1908,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_SOURCE_INVALID
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1920,7 +1920,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_SOURCE_UNAVAILABLE
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1932,7 +1932,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MANAGED_TARGET_INVALID
 
-Returned from `apps/hobo/src/ci-relay-managed.ts`.
+Returned from `apps/cli/src/ci-relay-managed.ts`.
 
 Message:
 
@@ -1944,7 +1944,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MCP_AUTH_REQUIRED
 
-Returned from `packages/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -1958,7 +1958,7 @@ What to do:
 
 ### HOBO_CI_MCP_BUSY
 
-Returned from `packages/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -1972,7 +1972,7 @@ What to do:
 
 ### HOBO_CI_MCP_FAILED
 
-Returned from `packages/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -1986,7 +1986,7 @@ What to do:
 
 ### HOBO_CI_MCP_INVALID_CURSOR
 
-Returned from `packages/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2000,7 +2000,7 @@ What to do:
 
 ### HOBO_CI_MCP_NOT_STORED
 
-Returned from `packages/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2014,7 +2014,7 @@ What to do:
 
 ### HOBO_CI_MCP_REPOSITORY_NOT_CONNECTED
 
-Returned from `packages/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2028,7 +2028,7 @@ What to do:
 
 ### HOBO_CI_MCP_RUN_NOT_FOUND
 
-Returned from `packages/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2042,7 +2042,7 @@ What to do:
 
 ### HOBO_CI_MCP_SCOPE_REQUIRED
 
-Returned from `packages/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2056,7 +2056,7 @@ What to do:
 
 ### HOBO_CI_NOT_STORED_HERE
 
-Returned from `apps/hobo/src/ci-activity.ts`, `apps/hobo/src/ci-usage.ts`.
+Returned from `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-usage.ts`.
 
 Messages:
 
@@ -2076,7 +2076,7 @@ What to do:
 
 ### HOBO_CI_NO_RUNNER
 
-Returned from `apps/hobo/src/ci-route.ts`.
+Returned from `apps/cli/src/ci-route.ts`.
 
 Message: composed when the command runs.
 
@@ -2086,7 +2086,7 @@ What to do:
 
 ### HOBO_CI_NO_WORKFLOWS
 
-Returned from `apps/hobo/src/ci-init.ts`.
+Returned from `apps/cli/src/ci-init.ts`.
 
 Message:
 
@@ -2098,7 +2098,7 @@ What to do: follow the message.
 
 ### HOBO_CI_OPERATION_TIMEOUT
 
-Returned from `apps/hobo/src/ci-insights.ts`, `apps/hobo/src/ci-runs.ts`, `apps/hobo/src/ci-usage.ts`.
+Returned from `apps/cli/src/ci-insights.ts`, `apps/cli/src/ci-runs.ts`, `apps/cli/src/ci-usage.ts`.
 
 Messages:
 
@@ -2114,7 +2114,7 @@ What to do: follow the message.
 
 ### HOBO_CI_OWNER_CHOICE_CHANGED
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message:
 
@@ -2128,7 +2128,7 @@ What to do:
 
 ### HOBO_CI_RELAY_ERROR
 
-Returned from `apps/hobo/src/ci-activity.ts`, `apps/hobo/src/ci-command.ts`, `apps/hobo/src/ci-runners.ts`.
+Returned from `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-command.ts`, `apps/cli/src/ci-runners.ts`.
 
 Messages:
 
@@ -2152,7 +2152,7 @@ What to do: follow the message.
 
 ### HOBO_CI_RERUN_AMBIGUOUS
 
-Returned from `apps/hobo/src/ci-runs.ts`.
+Returned from `apps/cli/src/ci-runs.ts`.
 
 Message:
 
@@ -2164,7 +2164,7 @@ What to do: follow the message.
 
 ### HOBO_CI_RUNNER_ORDER_INVALID
 
-Returned from `apps/hobo/src/ci-route.ts`.
+Returned from `apps/cli/src/ci-route.ts`.
 
 Messages:
 
@@ -2183,7 +2183,7 @@ What to do:
 
 ### HOBO_CI_RUN_FAILED
 
-Returned from `apps/hobo/src/ci-runs.ts`.
+Returned from `apps/cli/src/ci-runs.ts`.
 
 Message: composed when the command runs.
 
@@ -2191,7 +2191,7 @@ What to do: follow the message.
 
 ### HOBO_CI_RUN_NOT_FOUND
 
-Returned from `apps/hobo/src/ci-runs.ts`.
+Returned from `apps/cli/src/ci-runs.ts`.
 
 Messages:
 
@@ -2209,7 +2209,7 @@ What to do:
 
 ### HOBO_CI_SECRET_STORE_AMBIGUOUS
 
-Returned from `apps/hobo/src/ci-secret-store-resolve.ts`.
+Returned from `apps/cli/src/ci-secret-store-resolve.ts`.
 
 Message:
 
@@ -2221,7 +2221,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_API
 
-Returned from `apps/hobo/src/ci-secret-store-connect.ts`, `apps/hobo/src/ci-secret-store-resolve.ts`.
+Returned from `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store-resolve.ts`.
 
 Messages:
 
@@ -2241,7 +2241,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_BINDING_EXISTS
 
-Returned from `apps/hobo/src/ci-secret-store-connect.ts`.
+Returned from `apps/cli/src/ci-secret-store-connect.ts`.
 
 Message:
 
@@ -2253,7 +2253,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_BINDING_INVALID
 
-Returned from `apps/hobo/src/ci-secret-store-connect.ts`, `apps/hobo/src/ci-secret-store.ts`.
+Returned from `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts`.
 
 Messages:
 
@@ -2273,7 +2273,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_CLAIM_EXISTS
 
-Returned from `apps/hobo/src/ci-secret-store.ts`.
+Returned from `apps/cli/src/ci-secret-store.ts`.
 
 Message:
 
@@ -2285,7 +2285,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_CONNECTED
 
-Returned from `apps/hobo/src/ci-secret-store-connect.ts`.
+Returned from `apps/cli/src/ci-secret-store-connect.ts`.
 
 Message:
 
@@ -2297,7 +2297,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD
 
-Returned from `apps/hobo/src/ci-secret-store.ts`.
+Returned from `apps/cli/src/ci-secret-store.ts`.
 
 Message:
 
@@ -2310,7 +2310,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_INVALID
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message: composed when the command runs.
 
@@ -2320,7 +2320,7 @@ What to do:
 
 ### HOBO_CI_SECRET_STORE_LAYOUT_MISSING
 
-Returned from `apps/hobo/src/ci-secret-store-connect.ts`.
+Returned from `apps/cli/src/ci-secret-store-connect.ts`.
 
 Message:
 
@@ -2332,7 +2332,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_NOT_CONNECTED
 
-Returned from `apps/hobo/src/ci-app-create.ts`, `apps/hobo/src/ci-relay-deploy.ts`, `apps/hobo/src/ci-secret-store-connect.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`, `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-secret-store-connect.ts`.
 
 Messages:
 
@@ -2352,7 +2352,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_OIDC_SUBJECT_UNRESOLVED
 
-Returned from `apps/hobo/src/ci-secret-store-connect.ts`.
+Returned from `apps/cli/src/ci-secret-store-connect.ts`.
 
 Message: composed when the command runs.
 
@@ -2360,7 +2360,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_PLANNED
 
-Returned from `apps/hobo/src/ci-secret-store.ts`.
+Returned from `apps/cli/src/ci-secret-store.ts`.
 
 Message: composed when the command runs.
 
@@ -2368,7 +2368,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_PROVISIONED
 
-Returned from `apps/hobo/src/ci-secret-store.ts`.
+Returned from `apps/cli/src/ci-secret-store.ts`.
 
 Message:
 
@@ -2383,7 +2383,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_RUNTIME_UNBUILT
 
-Returned from `apps/hobo/src/ci-secret-store.ts`.
+Returned from `apps/cli/src/ci-secret-store.ts`.
 
 Message:
 
@@ -2395,7 +2395,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_SESSION_REQUIRED
 
-Returned from `apps/hobo/src/ci-relay-deploy-credential.ts`.
+Returned from `apps/cli/src/ci-relay-deploy-credential.ts`.
 
 Message:
 
@@ -2407,7 +2407,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_SIGN_IN
 
-Returned from `apps/hobo/src/ci-secret-store-resolve.ts`.
+Returned from `apps/cli/src/ci-secret-store-resolve.ts`.
 
 Messages:
 
@@ -2423,7 +2423,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_UNAVAILABLE
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message:
 
@@ -2437,7 +2437,7 @@ What to do:
 
 ### HOBO_CI_SECRET_STORE_UNREACHABLE
 
-Returned from `apps/hobo/src/ci-secret-store-resolve.ts`.
+Returned from `apps/cli/src/ci-secret-store-resolve.ts`.
 
 Message:
 
@@ -2449,7 +2449,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_USAGE
 
-Returned from `apps/hobo/src/ci-secret-store-connect.ts`, `apps/hobo/src/ci-secret-store.ts`.
+Returned from `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts`.
 
 Messages:
 
@@ -2469,7 +2469,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_VERIFIED
 
-Returned from `apps/hobo/src/ci-secret-store-connect.ts`.
+Returned from `apps/cli/src/ci-secret-store-connect.ts`.
 
 Message: composed when the command runs.
 
@@ -2477,7 +2477,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_VERIFY_FAILED
 
-Returned from `apps/hobo/src/ci-secret-store-connect.ts`.
+Returned from `apps/cli/src/ci-secret-store-connect.ts`.
 
 Message: composed when the command runs.
 
@@ -2485,7 +2485,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SETTINGS_NEEDED
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Messages:
 
@@ -2504,7 +2504,7 @@ What to do:
 
 ### HOBO_CI_SETUP_ERROR
 
-Returned from `apps/hobo/src/ci-command.ts`.
+Returned from `apps/cli/src/ci-command.ts`.
 
 Message:
 
@@ -2516,7 +2516,7 @@ What to do: follow the message.
 
 ### HOBO_CI_STORE_CHOICE
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message:
 
@@ -2528,7 +2528,7 @@ What to do: follow the message.
 
 ### HOBO_CI_STORE_NEEDS_SIGN_IN
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message:
 
@@ -2542,7 +2542,7 @@ What to do:
 
 ### HOBO_CI_STORE_UNAVAILABLE
 
-Returned from `packages/ci/project/src/prepare.ts`.
+Returned from `apps/ci/src/prepare.ts`.
 
 Message: composed when the command runs.
 
@@ -2550,7 +2550,7 @@ What to do: follow the message.
 
 ### HOBO_CI_TOOL_REQUIRED
 
-Returned from `apps/hobo/src/ci-runs.ts`.
+Returned from `apps/cli/src/ci-runs.ts`.
 
 Message:
 
@@ -2562,7 +2562,7 @@ What to do: follow the message.
 
 ### HOBO_CI_UP_NO_BRANCH
 
-Returned from `apps/hobo/src/ci-up-relay.ts`.
+Returned from `apps/cli/src/ci-up-relay.ts`.
 
 Message:
 
@@ -2576,7 +2576,7 @@ What to do:
 
 ### HOBO_CI_UP_PLATFORM_DRIFT
 
-Returned from `apps/hobo/src/ci-up-relay.ts`.
+Returned from `apps/cli/src/ci-up-relay.ts`.
 
 Message:
 
@@ -2590,7 +2590,7 @@ What to do:
 
 ### HOBO_CI_UP_SOURCE_UNAVAILABLE
 
-Returned from `apps/hobo/src/ci-up-relay.ts`.
+Returned from `apps/cli/src/ci-up-relay.ts`.
 
 Message:
 
@@ -2604,7 +2604,7 @@ What to do:
 
 ### HOBO_CI_UP_VERCEL_NOT_CONNECTED
 
-Returned from `apps/hobo/src/ci-up-relay.ts`.
+Returned from `apps/cli/src/ci-up-relay.ts`.
 
 Message:
 
@@ -2618,7 +2618,7 @@ What to do:
 
 ### HOBO_CI_WAIT_TIMEOUT
 
-Returned from `apps/hobo/src/ci-runs.ts`.
+Returned from `apps/cli/src/ci-runs.ts`.
 
 Message:
 
@@ -2630,7 +2630,7 @@ What to do: follow the message.
 
 ### HOBO_CI_WORKFLOWS_UNREADABLE
 
-Returned from `apps/hobo/src/ci-init.ts`.
+Returned from `apps/cli/src/ci-init.ts`.
 
 Message:
 

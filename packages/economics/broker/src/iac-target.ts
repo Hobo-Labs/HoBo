@@ -17,7 +17,7 @@ import {
 	TargetPricingAvailabilitySchema,
 	type TargetPricingInventory,
 	TargetPricingInventorySchema,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import {
 	type EntitlementClaim,
 	IacPricingPinSchema,

@@ -35,7 +35,7 @@
 		"test:deep": "vitest run --config vitest.deep.config.ts"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"
 	}

@@ -1,5 +1,5 @@
 import { bindle } from "@hobo/bindles";
-import { waspApp } from "@hobo/wasp";
+import { waspApp } from "@hobo/bindles-wasp";
 
 export default bindle((b) => {
 	const db = b.container({

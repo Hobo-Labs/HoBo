@@ -11,7 +11,7 @@ description: Verify credit and hard-budget dispatch selection and reservation ac
 
 ## Static & Alchemy Domain invariant reduction
 
-`@hobo/iac-alchemy/domain/dispatcher` (`DispatchRouting`, implemented with EffectTS schemas and `@alchemy.run/domain`) eliminates five previously modeled failure classes by construction, removing their redundant TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`):
+`@hobo/economics-dispatcher/domain` (`DispatchRouting`, implemented with EffectTS schemas and `@alchemy.run/domain`) eliminates five previously modeled failure classes by construction, removing their redundant TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`):
 
 - **Category scope (`ScopedAccountId`):** Nominal category brands (`RunnerAccountId`, `BuildMachineAccountId`, `TrafficBackendAccountId`) and per-category-account `DispatchAccount` aggregate streams prevent cross-category holds at compile time.
 - **Single-release & bounded holds (`ReservationEntry` + `ActiveReservationHold`):** Discriminated tagged-union reservation states (`Pending`, `Running`, `Confirmed`, `Released`, `Expired`) omit the `hold` field from terminal states, and `ActiveReservationHold` enforces `freeUnits + paidUnits === units` and `concurrencySlots <= units` at parse time.
@@ -21,7 +21,7 @@ description: Verify credit and hard-budget dispatch selection and reservation ac
 ## Covered code
 
 - `packages/economics/dispatcher/src/domain/`: `DispatchRouting` Alchemy Domain model (`ids.ts`, `selection.ts`, `DispatchAccount.aggregate.ts`, `model.ts`).
-- `packages/iac/alchemy/test/dispatch-routing-domain.test.ts`: `Domain.verify(DispatchRouting)`, compile-time `@ts-expect-error` negative proofs, schema boundary checks, deterministic selection checks, and executable `Story.make` BDD scenarios.
+- `packages/economics/dispatcher/test/dispatch-routing-domain.test.ts`: `Domain.verify(DispatchRouting)`, compile-time `@ts-expect-error` negative proofs, schema boundary checks, deterministic selection checks, and executable `Story.make` BDD scenarios.
 - `packages/economics/dispatcher/src/dispatcher.ts`, `src/quoted-dispatch.ts`, `src/money.ts`, `src/order.ts`: legacy wire-compatible dispatcher and decimal conversion layer.
 - `packages/economics/dispatcher/data-models/dispatch.cue` and `dispatch.proto`: wire numeric domain.
 - `packages/economics/dispatcher/test/budget-routing.property.test.ts`, `budget-safety.test.ts`, `money-overflow.test.ts`, `ledger-sequence-safety.test.ts`, `ledger-consumption-safety.test.ts`, `budget-category-scope.test.ts`, `budget-estimate-routing.test.ts`, `dispatcher-locale.test.ts`, `dispatcher-byte-identical.test.ts`: legacy compatibility and overflow regression suites.
@@ -31,7 +31,7 @@ description: Verify credit and hard-budget dispatch selection and reservation ac
 From the repository root after installing workspace dependencies:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-budget-policy-routing
+bash scripts/checks/state-machine.sh .agents/skills/verify-budget-policy-routing
 ```
 
 The command runs the Alchemy Domain BDD + property suites, the core Z3 4.15.4 `budget_induction.py` exact-arithmetic proof, TLC 1.7.4 on `BudgetRouting.tla` (plus its three weakened-model mutation checks), and CUE wire fixtures. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation and `TLA2TOOLS` to the pinned TLC 1.7.4 jar for offline runs.

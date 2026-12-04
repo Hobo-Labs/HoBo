@@ -9,12 +9,12 @@ import {
 	auditHandOff,
 	DEFAULT_HAND_OFF_AUDIT_OPTIONS,
 	parseClaudeTranscript,
-} from "../../packages/ci/project/src/hand-off-audit.ts";
+} from "../../apps/ci/src/hand-off-audit.ts";
 
 const scriptPath = join(
 	dirname(fileURLToPath(import.meta.url)),
 	"..",
-	"evals",
+	"agent",
 	"audit-hand-off-transcript.mts",
 );
 const tsx = import.meta.resolve("tsx");

@@ -7,11 +7,13 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const guard = fileURLToPath(
-	new URL("../no-hand-edited-generated-files.mts", import.meta.url),
+	new URL("../checks/generated-files.mts", import.meta.url),
 );
 const tsx = import.meta.resolve("tsx");
-const relaySource = "packages/ci/gh-actions/templates/hobo-ci-host.yml";
-const relayOutput = "packages/ci/vercel/src/_generated-assets/relay-assets.ts";
+const relaySource =
+	"packages/providers/ci/gh-actions/templates/hobo-ci-host.yml";
+const relayOutput =
+	"packages/providers/ci/vercel/src/_generated-assets/relay-assets.ts";
 
 function runGuard(paths: readonly string[]): number | null {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-relay-generated-guard-"));
