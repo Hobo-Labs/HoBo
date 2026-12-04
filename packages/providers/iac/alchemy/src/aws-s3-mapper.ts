@@ -1,8 +1,8 @@
 import type { Providers } from "@alchemy.run/aws";
 import { awsBindleMappers } from "./aws.js";
-import { withAwsTargetSelection } from "./aws-target-selection.js";
 import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
+import { withAlchemyTargetSelection } from "./target-selection.js";
 
 export function awsBoundedS3() {
 	return Object.freeze({
@@ -19,7 +19,7 @@ export function withAwsS3<Entrypoint, Requirements>(
 	bindle: BindleForAlchemy<Entrypoint, Requirements>,
 	choices: Readonly<Record<string, true>>,
 ): BindleForAlchemy<Entrypoint, Requirements> {
-	return withAwsTargetSelection(
+	return withAlchemyTargetSelection(
 		bindle,
 		choices,
 		"bucket",
