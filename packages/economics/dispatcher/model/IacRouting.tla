@@ -155,6 +155,7 @@ TypeOK ==
 
 OneLiveEffect == Cardinality(live) <= 1
 NoMixedExposure == ~(pricedHold /\ unpricedHold)
+UnpricedRequiresPolicy == candidate = "unpriced" => routeKind = "explicit" /\ allowUnpriced
 UnpricedIsDisclosed == unpricedHold => disclosure = "bypassed" /\ routeKind = "explicit" /\ allowUnpriced
 RankedIsPriced == routeKind = "ranked" => candidate \in PricedTargets \cup {None}
 IncompleteNeverSelected == candidate # "incomplete" /\ "incomplete" \notin live
