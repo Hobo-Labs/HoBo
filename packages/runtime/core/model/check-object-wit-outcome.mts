@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
 	assertTlcExited,
 	runBoundedTlc,
-} from "../../../../../scripts/lib/bounded-tlc.ts";
+} from "../../../../scripts/lib/bounded-tlc.ts";
 
 const configured = process.env.HOBO_TLA_TOOLS;
 if (!configured) throw new Error("Set HOBO_TLA_TOOLS to tla2tools 1.7.4");
@@ -17,9 +17,9 @@ if (
 )
 	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = dirname(fileURLToPath(import.meta.url));
-const model = readFileSync(join(root, "AwsS3WitOutcome.tla"), "utf8");
-const config = readFileSync(join(root, "AwsS3WitOutcome.cfg"), "utf8");
-const scratch = mkdtempSync(join(tmpdir(), "hobo-aws-s3-wit-model-"));
+const model = readFileSync(join(root, "ObjectWitOutcome.tla"), "utf8");
+const config = readFileSync(join(root, "ObjectWitOutcome.cfg"), "utf8");
+const scratch = mkdtempSync(join(tmpdir(), "hobo-object-wit-model-"));
 
 function mutate(before: string, after: string): string {
 	if (model.split(before).length !== 2)
@@ -29,7 +29,7 @@ function mutate(before: string, after: string): string {
 
 function check(name: string, source: string, cfg: string, invariant?: string) {
 	const path = join(scratch, name);
-	writeFileSync(`${path}.tla`, source.replaceAll("AwsS3WitOutcome", name));
+	writeFileSync(`${path}.tla`, source.replaceAll("ObjectWitOutcome", name));
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
 		jar,
@@ -63,9 +63,9 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 }
 
 try {
-	check("AwsS3WitOutcome", model, config);
+	check("ObjectWitOutcome", model, config);
 	check(
-		"AwsS3WitFalseDenialMutation",
+		"ObjectWitFalseDenialMutation",
 		mutate(
 			'IF op = "read" THEN "unavailable" ELSE "unknown"',
 			'IF op = "read" THEN "unavailable" ELSE "denied"',
@@ -74,13 +74,13 @@ try {
 		"DenialBeforeDispatch",
 	);
 	check(
-		"AwsS3WitWitnessCommit",
+		"ObjectWitWitnessCommit",
 		model,
 		`${config}\nINVARIANT WitnessUnknownCommitted\n`,
 		"WitnessUnknownCommitted",
 	);
 	check(
-		"AwsS3WitWitnessRead",
+		"ObjectWitWitnessRead",
 		model,
 		`${config}\nINVARIANT WitnessReadUnavailable\n`,
 		"WitnessReadUnavailable",

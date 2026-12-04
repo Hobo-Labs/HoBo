@@ -1,4 +1,4 @@
--------------------------- MODULE AwsS3WitOutcome --------------------------
+-------------------------- MODULE ObjectWitOutcome --------------------------
 EXTENDS Naturals
 Ops == {"read", "write", "delete"}
 VARIABLES op, state, dispatched, committed, result
