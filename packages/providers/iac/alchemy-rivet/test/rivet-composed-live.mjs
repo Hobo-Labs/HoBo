@@ -42,7 +42,7 @@ const [enginePort, peerPort, metricsPort] = ports.map(([port]) => port);
 for (const [, server] of ports)
 	await new Promise((resolve) => server.close(resolve));
 
-process.env.HOBO_TEST_TOPIC_EXPIRY = String(Date.now() + 120_000);
+process.env.HOBO_TEST_TOPIC_EXPIRY = String(Date.now() + 240_000);
 const {
 	application,
 	composition,
