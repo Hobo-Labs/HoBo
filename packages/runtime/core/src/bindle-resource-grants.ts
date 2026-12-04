@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { types } from "node:util";
 
 export type BindleQueueOperation = "enqueue" | "dequeue";
