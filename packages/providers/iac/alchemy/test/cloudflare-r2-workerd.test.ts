@@ -21,6 +21,7 @@ it("runs the actual bounded object client and proxy over workerd R2 and service 
 		"cloudflare-native-await",
 		"cloudflare-byte-stream",
 		"cloudflare-web-options",
+		"cloudflare-wit-bytes",
 	].map((name) => ({
 		type: "ESModule" as const,
 		path: `${name}.js`,

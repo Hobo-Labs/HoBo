@@ -808,6 +808,36 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 		expect(native.calls).toEqual([]);
 	});
 
+	it("routes the async WIT host through the scoped KV proxy", async () => {
+		const native = nativeNamespace();
+		const app = appFor("write-only", ["set"], (context) => async () => {
+			const kv = cloudflareBindings(context).kvWit("cache");
+			expect(await kv.set("ok", new Uint8Array([4]))).toEqual({ tag: "ok" });
+			expect(await kv.get("ok")).toEqual({ tag: "denied", val: "forbidden" });
+			expect(await kv.delete("ok")).toEqual({
+				tag: "denied",
+				val: "forbidden",
+			});
+			expect(await kv.set("", new Uint8Array())).toEqual({
+				tag: "denied",
+				val: "invalid-argument",
+			});
+			return new Response("ok");
+		});
+		await bindleCloudflareWorker(app, "web").fetch(
+			new Request("https://app.test"),
+			{
+				HOBO_RESOURCE_0: service({
+					HOBO_KV_MODE: "write-only",
+					HOBO_KV_ALLOW: "set",
+					HOBO_KV_NAMESPACE: native.binding,
+				}),
+			},
+		);
+		expect(native.values.get("ok")).toEqual(new Uint8Array([4]));
+		expect(native.calls).toEqual(["put:ok"]);
+	});
+
 	it("maps and applies real Alchemy Namespace and private proxy Worker resources", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-cf-kv-"));
 		const before = process.env.ALCHEMY_HOME;
