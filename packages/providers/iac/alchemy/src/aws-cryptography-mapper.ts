@@ -6,9 +6,9 @@ import {
 	AWS_KMS_MAX_CIPHERTEXT_BYTES,
 	AWS_KMS_MAX_PLAINTEXT_BYTES,
 } from "./aws-cryptography.js";
-import { withAwsTargetSelection } from "./aws-target-selection.js";
 import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
+import { withAlchemyTargetSelection } from "./target-selection.js";
 
 const keys = Object.keys;
 const descriptors = Object.getOwnPropertyDescriptors;
@@ -30,7 +30,7 @@ export function withAwsKmsCryptography<Entrypoint, Requirements>(
 	bindle: BindleForAlchemy<Entrypoint, Requirements>,
 	choices: Readonly<Record<string, true>>,
 ): BindleForAlchemy<Entrypoint, Requirements> {
-	return withAwsTargetSelection(
+	return withAlchemyTargetSelection(
 		bindle,
 		choices,
 		"crypto",

@@ -2,7 +2,7 @@ import { types } from "node:util";
 import type { BindleForAlchemy, PrimitiveDeclaration } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
 
-export function withAwsTargetSelection<Entrypoint, Requirements>(
+export function withAlchemyTargetSelection<Entrypoint, Requirements>(
 	bindle: BindleForAlchemy<Entrypoint, Requirements>,
 	choices: Readonly<Record<string, true>>,
 	kind: string,
