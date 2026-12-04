@@ -13,6 +13,10 @@ import {
 	parseDurableMessagingOperation,
 } from "@hobo/core";
 import type * as Wit from "@hobo/runtime-wit/durable-messaging";
+import {
+	type AsyncComponentLifecycle,
+	registerAsyncComponentHost,
+} from "./bindle-async-component.js";
 import { synchronousResult } from "./synchronous-result.js";
 
 const intrinsicApply = Reflect.apply;
@@ -1679,6 +1683,32 @@ export function createDurableMessagingWitHost(
 		},
 	});
 	writePrivate(hostLifecycles, host, lifecycle);
+	const componentLifecycle: AsyncComponentLifecycle = {
+		available: () => !lifecycle.unresolved,
+		occupied: () => lifecycle.active !== 0,
+		fail: () => {
+			lifecycle.unresolved = true;
+		},
+		get starting() {
+			return lifecycle.startPending;
+		},
+		set starting(value) {
+			lifecycle.startPending = value;
+		},
+		get deadline() {
+			return lifecycle.startDeadline;
+		},
+		set deadline(value) {
+			lifecycle.startDeadline = value;
+		},
+		get unresolved() {
+			return lifecycle.unresolved;
+		},
+		set unresolved(value) {
+			lifecycle.unresolved = value;
+		},
+	};
+	registerAsyncComponentHost(host, componentLifecycle);
 	return host;
 }
 
@@ -2360,7 +2390,7 @@ export async function instantiateDurableMessagingAsync<T>(
 	});
 	let verified = false;
 	try {
-		verified = settings.verify(captured, host) === true;
+		verified = synchronousResult(settings.verify(captured, host)) === true;
 	} catch {}
 	if (!verified)
 		throw new Error("durable_messaging.async_component_unverified");
