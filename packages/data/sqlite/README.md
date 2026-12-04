@@ -299,3 +299,11 @@ The finite `SqliteDocumentExecutor` model checks concurrent capacity, dispatch
 and disclosure authorization, lost replies and late commits. It assumes the
 host's transaction and authorization implementations behave as specified; it
 does not prove the implementation, SQLite or a provider.
+
+The executor reserves capacity before calling its synchronous authority. A
+promise returned in error is denied and retains its slot until it settles; an
+unrecognized object is denied and quarantines the slot. Reentrant authority
+calls therefore cannot exceed the configured capacity. The finite
+`SqliteAuthorityCapacity` model checks slot accounting for callbacks, provider
+work and pending asynchronous decisions; it assumes the synchronous callback
+returns control to the event loop.
