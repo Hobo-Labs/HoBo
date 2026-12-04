@@ -215,6 +215,22 @@ export default {
 				error instanceof TypeError &&
 				error.message === "cloudflare_d1_topic.scope_topic_mismatch";
 		}
+		let invalidVerifierRejected = false;
+		try {
+			createCloudflareD1TopicBusScope({
+				bus,
+				graph,
+				host: {
+					lifecycle: createDurableMessagingLifecycle(),
+					limitsGrant: createDurableMessagingLimitsGrant(),
+					verify: new Proxy(() => true, {}),
+				},
+			});
+		} catch (error) {
+			invalidVerifierRejected =
+				error instanceof TypeError &&
+				error.message === "cloudflare_d1_topic.invalid_verifier";
+		}
 		app.revoke();
 		const revoked = await app.topic("orders").publish(input);
 		return Response.json({
@@ -232,6 +248,7 @@ export default {
 				afterDenied.status === "available" &&
 				beforeDenied.revision === afterDenied.revision,
 			mismatchedTopicRejected,
+			invalidVerifierRejected,
 			revoked: revoked.tag,
 			payload:
 				received.status === "committed" && received.value[0]
