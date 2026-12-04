@@ -19,6 +19,7 @@ on:
       - "pnpm-workspace.yaml"
       - "packages/core/kernel/**"
       - "packages/data/core/**"
+      - "packages/data/sqlite/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
@@ -59,6 +60,7 @@ on:
       - "pnpm-workspace.yaml"
       - "packages/core/kernel/**"
       - "packages/data/core/**"
+      - "packages/data/sqlite/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
@@ -304,6 +306,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
           node --experimental-strip-types packages/core/kernel/model/check-job-submission.mts
           node --experimental-strip-types packages/data/core/model/check-atomic-document-engine.mts
+          node --experimental-strip-types packages/data/sqlite/model/check-sqlite-document-executor.mts
           node --experimental-strip-types packages/data/core/model/check-document-record-scope.mts
           node --experimental-strip-types packages/data/core/model/check-bindle-document-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
