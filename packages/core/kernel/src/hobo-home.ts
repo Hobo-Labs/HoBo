@@ -28,40 +28,60 @@ export function resolveHoboHome(
 	account: AccountHome = homedir,
 ): string {
 	const explicit = env.HOBO_HOME?.trim();
-	if (explicit !== undefined && explicit.length > 0)
-		return absoluteHoboHome(explicit, env, account);
-	return join(userHome(env, account), HOBO_HOME_DIRNAME);
-}
-
-function absoluteHoboHome(
-	value: string,
-	env: HoboHomeEnv,
-	account: AccountHome,
-): string {
+	if (explicit === undefined || explicit.length === 0)
+		return join(userHome(env, account, undefined), HOBO_HOME_DIRNAME);
 	const tilde =
-		value === "~" || value.startsWith("~/") || value.startsWith(`~${sep}`);
-	const expanded = tilde ? join(userHome(env, account), value.slice(1)) : value;
-	if (!isAbsolute(expanded))
+		explicit === "~" ||
+		explicit.startsWith("~/") ||
+		explicit.startsWith(`~${sep}`);
+	if (tilde) return join(userHome(env, account, explicit), explicit.slice(1));
+	if (!isAbsolute(explicit))
 		throw new HoboHomeUnavailable(
-			`HOBO_HOME must be an absolute path (got ${JSON.stringify(value)})`,
+			`HOBO_HOME must be an absolute path (got ${JSON.stringify(explicit)})`,
 			{ remedy: "set HOBO_HOME to an absolute path, or unset it" },
 		);
-	return expanded;
+	return explicit;
 }
 
-function userHome(env: HoboHomeEnv, account: AccountHome): string {
-	const named = (
-		process.platform === "win32" ? env.USERPROFILE : env.HOME
-	)?.trim();
-	if (named !== undefined && named.length > 0) return named;
+function userHome(
+	env: HoboHomeEnv,
+	account: AccountHome,
+	tilde: string | undefined,
+): string {
+	const variable = process.platform === "win32" ? "USERPROFILE" : "HOME";
+	const named = env[variable]?.trim();
+	if (named !== undefined && named.length > 0)
+		return absoluteUserHome(named, variable, variable);
+	let home: string;
 	try {
-		return account();
+		home = account();
 	} catch (error) {
+		if (tilde === undefined)
+			throw new HoboHomeUnavailable(
+				"HOBO_HOME and HOME are unset and this account has no home directory",
+				{ cause: error },
+			);
 		throw new HoboHomeUnavailable(
-			"HOBO_HOME and HOME are unset and this account has no home directory",
-			{ cause: error },
+			`HOBO_HOME is ${JSON.stringify(tilde)}, but ${variable} is unset and this account has no home directory for ~ to stand for`,
+			{
+				cause: error,
+				remedy: `set HOBO_HOME to an absolute path, or set ${variable}`,
+			},
 		);
 	}
+	return absoluteUserHome(home, "the account's home directory", variable);
+}
+
+function absoluteUserHome(
+	value: string,
+	source: string,
+	variable: string,
+): string {
+	if (isAbsolute(value)) return value;
+	throw new HoboHomeUnavailable(
+		`${source} must be an absolute path (got ${JSON.stringify(value)})`,
+		{ remedy: `set HOBO_HOME to an absolute path, or set ${variable} to one` },
+	);
 }
 
 export function ensureHoboHome(home: string): string {

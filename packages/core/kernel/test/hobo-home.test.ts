@@ -76,6 +76,34 @@ describe.skipIf(process.platform === "win32")("resolveHoboHome", () => {
 		});
 	});
 
+	it.each([
+		[{ HOME: "relhome" }, "HOME", "relhome"],
+		[{ HOME: "." }, "HOME", "."],
+		[{ HOBO_HOME: " \t", HOME: "." }, "HOME", "."],
+		[{ HOBO_HOME: "~/x", HOME: "relhome" }, "HOME", "relhome"],
+	])("refuses a relative user home in %j rather than answering a relative HoBo home", (env, name, value) => {
+		const thrown = refusal(env);
+		expect(thrown).toBeInstanceOf(HoboHomeUnavailable);
+		expect(thrown).toMatchObject({
+			message: `cannot use a HoBo home: ${name} must be an absolute path (got ${JSON.stringify(value)}); set HOBO_HOME to an absolute path, or set ${name} to one`,
+		});
+	});
+
+	it("refuses an account home that is not absolute", () => {
+		expect(refusal({}, () => "acct")).toMatchObject({
+			message:
+				'cannot use a HoBo home: the account\'s home directory must be an absolute path (got "acct"); set HOBO_HOME to an absolute path, or set HOME to one',
+		});
+	});
+
+	it("says that ~ has nothing to stand for when HOBO_HOME uses it and no home is known", () => {
+		for (const value of ["~", "~/state"])
+			expect(refusal({ HOBO_HOME: value })).toMatchObject({
+				code: "HOBO_HOME_UNAVAILABLE",
+				message: `cannot use a HoBo home: HOBO_HOME is ${JSON.stringify(value)}, but HOME is unset and this account has no home directory for ~ to stand for; set HOBO_HOME to an absolute path, or set HOME`,
+			});
+	});
+
 	it("uses HOME from the environment it is given, not the process's", () => {
 		expect(resolveHoboHome({ HOME: "/home/a" }, noAccountHome)).toBe(
 			"/home/a/.hobo",
