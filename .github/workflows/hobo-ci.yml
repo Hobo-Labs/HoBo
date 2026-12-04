@@ -1207,7 +1207,13 @@ jobs:
         env:
           SHARD: ${{ strategy.job-index }}
           SHARD_TOTAL: ${{ strategy.job-total }}
-        run: env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"
+        run: |
+          if command -v mise >/dev/null 2>&1; then
+            python_bin="$(mise which python3)"
+            test -x "$python_bin"
+            export PATH="$(dirname "$python_bin"):$PATH"
+          fi
+          env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"
       - name: Prune Turbo cache
         id: turbo-prune
         if: always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && env.TURBO_TOKEN == ''

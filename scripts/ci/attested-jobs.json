@@ -723,7 +723,7 @@
 				{
 					"name": "Scripts tests",
 					"if": "steps.scope.outputs.run == 'true'",
-					"run": "env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard=\"$SHARD/$SHARD_TOTAL\"",
+					"run": "if command -v mise >/dev/null 2>&1; then\n  python_bin=\"$(mise which python3)\"\n  test -x \"$python_bin\"\n  export PATH=\"$(dirname \"$python_bin\"):$PATH\"\nfi\nenv -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard=\"$SHARD/$SHARD_TOTAL\"\n",
 					"env": {
 						"SHARD": "${{ strategy.job-index }}",
 						"SHARD_TOTAL": "${{ strategy.job-total }}"
