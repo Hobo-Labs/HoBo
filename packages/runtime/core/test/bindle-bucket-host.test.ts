@@ -69,6 +69,14 @@ describe("scoped bucket objects backed by an asynchronous byte store", () => {
 			status: "ok",
 			value: object("logo"),
 		});
+		expect(await images.wit.read("logo")).toEqual({
+			tag: "ok",
+			val: { ...object("logo"), size: 3n },
+		});
+		expect(await images.wit.read("missing")).toEqual({
+			tag: "ok",
+			val: undefined,
+		});
 		expect(await archive.store.read("logo")).toEqual({
 			status: "ok",
 			value: undefined,
@@ -128,6 +136,18 @@ describe("scoped bucket objects backed by an asynchronous byte store", () => {
 		expect(await scope.store.write(object("one"))).toEqual({
 			status: "unknown",
 			operation: { requestId: "r", fingerprint: "f" },
+		});
+		const value = object("one");
+		expect(
+			await scope.wit.write({ ...value, size: BigInt(value.size) }),
+		).toEqual({ tag: "unknown", val: { requestId: "r", fingerprint: "f" } });
+		expect(await scope.wit.write({ ...value, size: 20_481n })).toEqual({
+			tag: "denied",
+			val: "invalid-argument",
+		});
+		expect(await scope.wit.delete("one")).toEqual({
+			tag: "denied",
+			val: "forbidden",
 		});
 		expect(
 			await scope.store.write(object("large", new Uint8Array(20_481))),
