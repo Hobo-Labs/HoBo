@@ -153,7 +153,7 @@ export function awsBatchJobMappers<Entrypoint, Requirements>(
 					`${input.declaration.name}-compute`,
 					{ managementType: "MANAGED", type: "FARGATE", maxvCpus },
 				);
-				const primary = yield* JobQueue(`${input.declaration.name}-queue`, {
+				const primary = yield* JobQueue(input.declaration.name, {
 					computeEnvironments: [compute.computeEnvironmentArn],
 				});
 				const definition = yield* JobDefinition(
