@@ -1,12 +1,12 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */
 import { types } from "node:util";
 import type { AwsHttpEntrypoint } from "./aws-http-runtime.js";
-import { captureAwsTopicBusNames } from "./aws-topic-bus-choice.js";
 import {
 	type BindleForAlchemy,
 	type PrimitiveDeclaration,
 	snapshotData,
 } from "./bindle.js";
+import { captureTopicBusNames } from "./topic-bus-names.js";
 
 export interface AwsHttpDependency {
 	readonly name: string;
@@ -160,7 +160,7 @@ function marker(
 		fields.consistency?.value === "strong" &&
 		fields.maxSnapshotBytes?.value === 262_144
 	) {
-		const names = captureAwsTopicBusNames(
+		const names = captureTopicBusNames(
 			fields.topics?.value as readonly string[],
 		);
 		if (
@@ -376,7 +376,7 @@ export function captureAwsHttpGraph<Requirements>(
 			kind === "topic" &&
 			annotation?.option === "dynamodb-durable-topic-bus"
 		) {
-			busTopics = captureAwsTopicBusNames(
+			busTopics = captureTopicBusNames(
 				Object.getOwnPropertyDescriptor(annotation.config, "topics")
 					?.value as readonly string[],
 			);
