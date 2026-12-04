@@ -23,7 +23,7 @@ const json = (record: PipelineRecord) =>
 	toJson(PipelineRecordSchema, normalizePipeline(record, "user:ops@acme"));
 
 describe.skipIf(cue === undefined)(
-	"pipelines.cue agrees with the parse boundary (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"pipelines.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it("vets what the controller records: pipeline.Applied and pipeline.FreightAvailable bodies", async () => {
 			const h = harness();

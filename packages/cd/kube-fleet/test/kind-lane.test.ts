@@ -5,7 +5,7 @@
 //   HOBO_KIND_KARMADA_API, HOBO_KIND_KARMADA_TOKEN, HOBO_KIND_KARMADA_MEMBER
 // and NODE_EXTRA_CA_CERTS pointing at the kind clusters' CA bundle.
 
-import { type Realizer, ReconcileStatus } from "@hobo/cd";
+import { type Realizer, ReconcileStatus } from "@hobo/cd-core";
 import {
 	createBoundedFetchTransport,
 	guardTransport,

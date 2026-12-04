@@ -7,8 +7,8 @@ import {
 	KeyAlgorithm,
 	RECEIPT_CONTEXT,
 	SignedEnvelopeSchema,
-} from "@hobo/fleet";
-import { runKeyStoreConformance } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { runKeyStoreConformance } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { createFileKeyStore } from "../../src/keystore/index.js";
 

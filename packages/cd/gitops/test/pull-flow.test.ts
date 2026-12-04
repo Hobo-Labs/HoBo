@@ -1,5 +1,5 @@
 import { create, toJson } from "@bufbuild/protobuf";
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import {
 	CampTargetId,
 	CdCampRealizer,
@@ -18,11 +18,11 @@ import {
 	StageId,
 	UniqueStageList,
 	WarehouseId,
-} from "@hobo/iac-alchemy/domain/cd";
+} from "@hobo/cd-core/domain";
 import {
 	createCdDeliveryFlowRouterLayer,
 	createCdReleaseInMemoryLayer,
-} from "@hobo/iac-alchemy/host/cd";
+} from "@hobo/cd-core/host";
 import type {
 	HttpTransport,
 	JsonObject,

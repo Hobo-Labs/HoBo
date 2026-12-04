@@ -1,12 +1,12 @@
 # `@hobo/cd-gitops`
 
-A `PublisherPort` (frozen in `@hobo/cd`) for Camps in **publisher** reconciler
+A `PublisherPort` (frozen in `@hobo/cd-core`) for Camps in **publisher** reconciler
 mode (ADR-0182: D14). It renders a Set as an **Argo CD `Application`**
 or a **Flux `Kustomization`**, commits it through a Git host's HTTP API
 (**GitHub, GitLab, Gitea/Forgejo, Bitbucket Cloud**), and reports convergence
 only from the engine's own status API.
 
-Vendor vocabulary lives here, outside the neutral `@hobo/cd` core (I11). A
+Vendor vocabulary lives here, outside the neutral `@hobo/cd-core` core (I11). A
 broker policy's `argo-cd` publisher target resolves through a
 `PublisherRegistry` to this package's Argo CD publisher.
 
@@ -109,9 +109,9 @@ Argo CD namespace `argocd`, project `default`, destination
 
 ## Pull-based CD Delivery Flows (`CdDeliveryFlow`)
 
-In addition to the `PublisherPort`, `@hobo/cd-gitops` implements `@hobo/iac-alchemy/domain/cd`'s `CdDeliveryFlow` external system for EffectTS + Alchemy Domain + Rivet workflows:
+In addition to the `PublisherPort`, `@hobo/cd-gitops` implements `@hobo/cd-core/domain`'s `CdDeliveryFlow` external system for EffectTS + Alchemy Domain + Rivet workflows:
 
 - **Direct pull (`gitops-pull`)**: commits rendered documents and/or typed manifest updates (`applyJsonPathUpdate`, `applyYamlScalarUpdate`, `applyKustomizeImageUpdate`) to the stage branch and observes convergence via Argo CD (`observeEngine`, `observeArgoApplicationsBySelector`, optional `triggerArgoSync`) or Flux (`observeEngine`).
 - **PR-based pull (`gitops-pr-pull`)**: creates a deterministic promotion branch (`createBranch`), commits rendered documents/manifest updates, opens a Pull Request / Merge Request (`openPullRequest`) across GitHub, GitLab, Gitea/Forgejo, or Bitbucket Cloud, observes PR state (`getPullRequest` → `Open` / `Merged` / `Closed`), and observes Argo CD or Flux convergence on the merge commit SHA.
 - **Rollback**: restores the previous revision's files via a direct commit (`gitops-pull`) or rollback PR (`gitops-pr-pull`) when convergence reports `Degraded` or verification fails.
-- **Pluggable routing**: register `createArgoCdPullFlowAdapter` and `createFluxPullFlowAdapter` alongside other flow targets (such as HoBo Agent or Octopus Deploy) in `@hobo/iac-alchemy/host/cd`'s `createCdDeliveryFlowRouterLayer`.
+- **Pluggable routing**: register `createArgoCdPullFlowAdapter` and `createFluxPullFlowAdapter` alongside other flow targets (such as HoBo Agent or Octopus Deploy) in `@hobo/cd-core/host`'s `createCdDeliveryFlowRouterLayer`.

@@ -5,10 +5,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - "packages/ci/core/**"
-      - "packages/ci/gh-actions/**"
+      - "packages/providers/ci/gh-actions/**"
       - "docs/ci/fleet-enrollment*"
       - "test/fleet-enrollment-scorecard.eval.test.ts"
-      - "scripts/generate-fleet-enrollment-scorecard.mts"
+      - "scripts/ci/fleet-enrollment-scorecard.mts"
       - ".github/workflows/fleet-enrollment.yml"
   workflow_dispatch:
 
@@ -35,10 +35,10 @@ jobs:
           clean: false
       - uses: $/.github/actions/ci-runner-preflight
       - name: Check sibling pins (offline)
-        run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
       - name: Regenerate scorecard
-        run: node --import tsx scripts/generate-fleet-enrollment-scorecard.mts
+        run: node --import tsx scripts/ci/fleet-enrollment-scorecard.mts
       - name: Scorecard must be committed current
         run: git diff --exit-code -- docs/ci/fleet-enrollment-scorecard.md
       - name: Validate scorecard evidence and unresolved status
@@ -59,7 +59,7 @@ jobs:
           clean: false
       - uses: $/.github/actions/ci-runner-preflight
       - name: Check sibling pins (offline)
-        run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
       - name: Verify Docker for Postgres conformance
         run: |
@@ -67,7 +67,7 @@ jobs:
           docker info >/dev/null
       - name: Postgres store conformance (8 cases, Testcontainers)
         run: |
-          mise exec -- pnpm exec turbo run test --filter=@hobo/ci --continue --output-logs=new-only --concurrency=100% -- \
+          mise exec -- pnpm exec turbo run test --filter=@hobo/ci-core --continue --output-logs=new-only --concurrency=100% -- \
             test/fleet-store-conformance.test.ts --testTimeout=240000
       - name: Start fence + other fleet tests
         run: |

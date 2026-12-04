@@ -1,6 +1,6 @@
-# @hobo/dispatcher
+# @hobo/economics-dispatcher
 
-SDK releases stage this package as `@hobo-labs/dispatcher`.
+SDK releases stage this package as `@hobo-labs/economics-dispatcher`.
 
 The Dispatcher (ADR-0071): deterministic, credit/budget-aware selection across
 registered providers for placement (`match.Decided`), dispatch
@@ -22,10 +22,14 @@ stations routing control loop).
   `dispatch.Reservation*` facts.
 - `replayDispatchDecision` replays identical inputs to a byte-identical
   decision fact.
+- `decideCandidateDispatch` registers a request's `candidates` and decides over
+  them; Stations' `createRoutingControlLoop` takes it as its `dispatch` port.
+  The `station-traffic-routing-*` tests drive that loop, its cutover and
+  hardening paths through `@hobo/stations` with this dispatcher injected.
 - **`decideQuotedDispatch`** (schema `hobo.dispatcher.quoted/v1`) ranks registered providers
-  by minimum incremental **billed** amount from `@hobo/pricing` quotes;
+  by minimum incremental **billed** amount from `@hobo/economics-pricing` quotes;
   `decideDispatch` uses credit ranking.
-- **`@hobo/iac-alchemy/domain/dispatcher` (`DispatchRouting`)** provides the EffectTS +
+- **`@hobo/economics-dispatcher/domain` (`DispatchRouting`)** provides the EffectTS +
   `@alchemy.run/domain` routing engine (`DispatchAccount` aggregate,
   `DispatchAccountView`, `DispatchRoutingApi`, and `selectDispatchCandidate`)
   with nominal category-scoped account IDs (`RunnerAccountId`,
@@ -40,9 +44,9 @@ stations routing control loop).
 
 ## Quoted dispatch
 
-`decideQuotedDispatch` and `@hobo/dispatcher/quoted` use schema
+`decideQuotedDispatch` and `@hobo/economics-dispatcher/quoted` use schema
 `hobo.dispatcher.quoted/v1`. For each candidate's `QuoteScenario`, the adapter calls
-`@hobo/pricing` and ranks exact `incremental.billed` decimals under the
+`@hobo/economics-pricing` and ranks exact `incremental.billed` decimals under the
 `min-incremental-billed` objective. Provider ID breaks equal-cost ties.
 Rejected, stale, partial, unpriced, or cross-currency quotes fail closed and
 never fall back to list price. `DispatchCostQuote` omits the advisory
@@ -53,7 +57,7 @@ reservations or settlements that cannot be represented leave the ledger and
 existing holds unchanged.
 
 Candidates may instead supply `pricing: pricingUnavailable(reason)` or
-`pricing: developerPricing(scope, scenario)` from `@hobo/pricing`.
+`pricing: developerPricing(scope, scenario)` from `@hobo/economics-pricing`.
 Unavailable pricing is rejected with `PRICING_MODEL_UNAVAILABLE`; supplied
 terms are checked against the candidate provider, tenant, account and product,
 and their model ID and revision accompany the ranked quote and decision fact.
@@ -144,7 +148,7 @@ unknown consume acknowledgement cannot be retried.
 The host must authenticate the tenant, restrict access to authority mutation,
 and route *every* entry point for one request through the same durable CAS
 ledger. An independent ledger or an older database restore cannot enforce this
-invariant. `@hobo/dispatcher/sqlite` supplies a persistent, transactionally
+invariant. `@hobo/economics-dispatcher/sqlite` supplies a persistent, transactionally
 serialized implementation for processes sharing one local SQLite file. It
 rejects SQLite's in-memory URI modes because they cannot retain route claims.
 SQLite
@@ -158,7 +162,7 @@ authorities remain responsible for their own effects and financial holds. Reconc
 source cannot act again before authorizing a new request.
 
 Candidates may instead supply `pricing: pricingUnavailable(reason)` or
-`pricing: developerPricing(scope, scenario)` from `@hobo/pricing`.
+`pricing: developerPricing(scope, scenario)` from `@hobo/economics-pricing`.
 Unavailable pricing is rejected with `PRICING_MODEL_UNAVAILABLE`; supplied
 terms are checked against the candidate provider, tenant, account and product,
 and their model ID and revision accompany the ranked quote and decision fact.
@@ -246,7 +250,7 @@ unknown consume acknowledgement cannot be retried.
 The host must authenticate the tenant, restrict access to authority mutation,
 and route *every* entry point for one request through the same durable CAS
 ledger. An independent ledger or an older database restore cannot enforce this
-invariant. `@hobo/dispatcher/sqlite` supplies a persistent, transactionally
+invariant. `@hobo/economics-dispatcher/sqlite` supplies a persistent, transactionally
 serialized implementation for processes sharing one local SQLite file. It
 rejects SQLite's in-memory URI modes because they cannot retain route claims.
 SQLite
@@ -348,7 +352,7 @@ See [`contracts/`](./contracts) for the credit-ranked and quoted PACT boundaries
 
 The [budget-policy routing skill](../../../.agents/skills/verify-budget-policy-routing/SKILL.md) describes generated reservation histories, the bounded TLA+ model, and an exact-arithmetic proof of an abstract budget invariant. The legacy number contract is interpreted as decimal values; liabilities round upward and available balances downward when conversion back to numbers requires it. This protects the budget conservatively but can leave tiny residual holds or reject an edge-case request that is exactly affordable in decimal arithmetic. Provider overruns are recorded, and callers remain responsible for authoritative quotes and fencing.
 
-Run `bash scripts/verify-state-machine.sh .agents/skills/verify-budget-policy-routing` from the repository root. It runs `packages/iac/alchemy/test/dispatch-routing-domain.test.ts` (`Domain.verify(DispatchRouting)`, compile-time negative proofs, and `Story.make` BDD specs), the legacy hard-budget and overflow regression suites, `BudgetRouting.tla` (with weakened-model counterexample checks), and `budget_induction.py`. Category isolation, single-release reservation states, bounded hold restoration, atomic stream sequencing, and locale-independent micro-dollar tie-breaking are enforced statically by `@hobo/iac-alchemy/domain/dispatcher` (`DispatchRouting`), replacing the five retired TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`). The skill also documents a separate scratch-mutation command for the overflow and estimate guards.
+Run `bash scripts/checks/state-machine.sh .agents/skills/verify-budget-policy-routing` from the repository root. It runs `test/dispatch-routing-domain.test.ts` (`Domain.verify(DispatchRouting)`, compile-time negative proofs, and `Story.make` BDD specs), the legacy hard-budget and overflow regression suites, `BudgetRouting.tla` (with weakened-model counterexample checks), and `budget_induction.py`. Category isolation, single-release reservation states, bounded hold restoration, atomic stream sequencing, and locale-independent micro-dollar tie-breaking are enforced statically by `@hobo/economics-dispatcher/domain` (`DispatchRouting`), replacing the five retired TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`). The skill also documents a separate scratch-mutation command for the overflow and estimate guards.
 
 ### Recovering a blocked IaC route
 
@@ -411,8 +415,8 @@ the transaction; copying callback identity does not provide that guarantee.
 A host can assemble a recovery claim from authenticated evidence as follows:
 
 ```ts
-import { recoverIacRoute } from "@hobo/dispatcher";
-import { createSqliteIacRouteRecoveryStore } from "@hobo/dispatcher/recovery-sqlite";
+import { recoverIacRoute } from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteRecoveryStore } from "@hobo/economics-dispatcher/recovery-sqlite";
 
 const store = createSqliteIacRouteRecoveryStore({ path: routeDatabasePath });
 const snapshot = await store.inspect({ tenantId, requestId });

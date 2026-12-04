@@ -1,4 +1,4 @@
-# `@hobo/fleet/client`
+# `@hobo/fleet-core/client`
 
 The typed HTTP client of the authority's API (surfaces, [the ports](../ports.ts)).
 

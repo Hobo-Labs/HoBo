@@ -48,13 +48,11 @@ function definition(
 const catalog: BrokerCatalog = {
 	catalogHash: "sha256:catalog-abc",
 	definitions: () => [
-		definition("@hobo/provider-aws", "hobo:http-service", "0.12"),
-		definition("@hobo/provider-cloudflare", "hobo:http-service", "0.02"),
-		definition("@hobo/provider-azure", "hobo:http-service", "0.10"),
-		definition("@hobo/provider-aws", "hobo:object-store", "0.03"),
-		definition("@hobo/provider-azure", "hobo:object-store", "0.01", [
-			"eu-west-1",
-		]),
+		definition("@hobo/cloud-aws", "hobo:http-service", "0.12"),
+		definition("@hobo/cloud-cloudflare", "hobo:http-service", "0.02"),
+		definition("@hobo/cloud-azure", "hobo:http-service", "0.10"),
+		definition("@hobo/cloud-aws", "hobo:object-store", "0.03"),
+		definition("@hobo/cloud-azure", "hobo:object-store", "0.01", ["eu-west-1"]),
 	],
 };
 
@@ -109,8 +107,8 @@ describe("createBroker.resolve — brokering across providers", () => {
 		const byResource = new Map(
 			(result.receipt?.placements ?? []).map((p) => [p.resourceId, p]),
 		);
-		expect(byResource.get("api")?.providerId).toBe("@hobo/provider-cloudflare");
-		expect(byResource.get("media")?.providerId).toBe("@hobo/provider-azure");
+		expect(byResource.get("api")?.providerId).toBe("@hobo/cloud-cloudflare");
+		expect(byResource.get("media")?.providerId).toBe("@hobo/cloud-azure");
 		expect(result.receipt?.catalogHash).toBe("sha256:catalog-abc");
 		expect(result.receipt?.policyHash).toMatch(/^sha256:/);
 		expect(result.receipt?.placementPolicyId).toBe("pp-bindle");
@@ -130,7 +128,7 @@ describe("createBroker.resolve — brokering across providers", () => {
 						id: "pp-yard",
 						scopeKind: "yard",
 						objective: "min-cost",
-						deniedProviders: ["@hobo/provider-cloudflare"],
+						deniedProviders: ["@hobo/cloud-cloudflare"],
 					},
 				],
 			},
@@ -143,7 +141,7 @@ describe("createBroker.resolve — brokering across providers", () => {
 
 		expect(result.outcome).toBe("resolved");
 		const api = result.receipt?.placements.find((p) => p.resourceId === "api");
-		expect(api?.providerId).toBe("@hobo/provider-azure");
+		expect(api?.providerId).toBe("@hobo/cloud-azure");
 	});
 
 	it("pins placement to the pinned provider when the objective is pinned", async () => {
@@ -159,7 +157,7 @@ describe("createBroker.resolve — brokering across providers", () => {
 						id: "pp-pinned",
 						scopeKind: "bindle",
 						objective: "pinned",
-						pinnedProviderId: "@hobo/provider-aws",
+						pinnedProviderId: "@hobo/cloud-aws",
 					},
 				],
 			},
@@ -169,7 +167,7 @@ describe("createBroker.resolve — brokering across providers", () => {
 
 		expect(result.outcome).toBe("resolved");
 		for (const placement of result.receipt?.placements ?? []) {
-			expect(placement.providerId).toBe("@hobo/provider-aws");
+			expect(placement.providerId).toBe("@hobo/cloud-aws");
 		}
 	});
 
@@ -436,14 +434,14 @@ describe("effectivePlacementPolicy — scope merge semantics", () => {
 					id: "pp-junction",
 					scopeKind: "junction",
 					objective: "min-cost",
-					deniedProviders: ["@hobo/provider-aws"],
+					deniedProviders: ["@hobo/cloud-aws"],
 					requireExplicitCamps: true,
 				},
 				{
 					id: "pp-bindle",
 					scopeKind: "bindle",
 					objective: "pinned",
-					pinnedProviderId: "@hobo/provider-azure",
+					pinnedProviderId: "@hobo/cloud-azure",
 				},
 			],
 		});
@@ -452,8 +450,8 @@ describe("effectivePlacementPolicy — scope merge semantics", () => {
 			junctionId: "junction:global",
 		});
 		expect(effective?.objective).toBe("pinned");
-		expect(effective?.pinnedProviderId).toBe("@hobo/provider-azure");
-		expect(effective?.deniedProviders).toContain("@hobo/provider-aws");
+		expect(effective?.pinnedProviderId).toBe("@hobo/cloud-azure");
+		expect(effective?.deniedProviders).toContain("@hobo/cloud-aws");
 		expect(effective?.requireExplicitCamps).toBe(true);
 	});
 });

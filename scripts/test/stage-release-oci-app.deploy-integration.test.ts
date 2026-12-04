@@ -3,14 +3,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { slow } from "../../apps/hobo/test/support/slow.js";
+import { slow } from "../../apps/cli/test/support/slow.js";
 import {
 	installSdkTarballsIntoApp,
 	nodeModulesPathForPackageName,
 	releaseOciDeployArgs,
 	releasePnpmStore,
-} from "../ci/stage-release-oci-app.mts";
-import { stageSdkArtifactsDir } from "../ci/stage-sdk-artifacts.mts";
+} from "../release/stage-release-oci-app.mts";
+import { stageSdkArtifactsDir } from "../release/stage-sdk-artifacts.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 const timeout = slow(360_000);
@@ -39,20 +39,23 @@ describe("release OCI SDK deploy integration", () => {
 				runQuiet(
 					root,
 					"pnpm",
-					releaseOciDeployArgs("@hobo/hobo", appDir, releasePnpmStore(root)),
+					releaseOciDeployArgs("@hobo/cli", appDir, releasePnpmStore(root)),
 				);
 				stageSdkArtifactsDir(artifactsDir);
 				installSdkTarballsIntoApp(appDir, artifactsDir);
-				const cliPath = nodeModulesPathForPackageName(appDir, "@hobo-labs/cli");
+				const cliPath = nodeModulesPathForPackageName(
+					appDir,
+					"@hobo-labs/commands",
+				);
 				expect(readFileSync(join(cliPath, "package.json"), "utf8")).toMatch(
-					/"name"\s*:\s*"@hobo-labs\/cli"/,
+					/"name"\s*:\s*"@hobo-labs\/commands"/,
 				);
 				const probe = spawnSync(
 					"node",
 					[
 						"--input-type=module",
 						"-e",
-						"Promise.all(['@hobo-labs/core', '@hobo-labs/iac-alchemy/domain/identity', '@hobo-labs/iac-alchemy/host/identity/sqlite', '@hobo/iac-alchemy/domain/identity'].map((specifier) => import(specifier))).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })",
+						"Promise.all(['@hobo-labs/core', '@hobo-labs/identity-core/domain', '@hobo-labs/identity-core/host/sqlite', '@hobo/identity-core/domain'].map((specifier) => import(specifier))).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })",
 					],
 					{ cwd: appDir, encoding: "utf8" },
 				);

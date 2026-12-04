@@ -5,14 +5,14 @@ import { describe, expect, it } from "vitest";
 import {
 	ensureGitHubRelease,
 	type ReleaseApiRequest,
-} from "../ci/create-github-release.mts";
+} from "../release/create-github-release.mts";
 import {
 	ownerReleaseSigningKey,
 	RELEASE_TAGGER,
 	releaseSigningKey,
 	signedTagObject,
 	tagPayload,
-} from "../ci/push-release-git-tag.mts";
+} from "../release/push-release-git-tag.mts";
 import {
 	ed25519PublicLine,
 	parseOpenSshEd25519PrivateKey,
@@ -299,7 +299,7 @@ describe("as the release job runs them", () => {
 
 	it("loads push-release-git-tag with plain node", () => {
 		const run = plainNode([
-			"scripts/ci/push-release-git-tag.mts",
+			"scripts/release/push-release-git-tag.mts",
 			"--tag",
 			"v0.0.0-alpha.987654",
 			"--dry-run",
@@ -334,7 +334,7 @@ describe("as the release job runs them", () => {
 	});
 
 	it("loads create-github-release with plain node", () => {
-		const run = plainNode(["scripts/ci/create-github-release.mts"]);
+		const run = plainNode(["scripts/release/create-github-release.mts"]);
 		expect(run.stderr).toMatch(/usage: create-github-release\.mts/);
 		expect(run.status).toBe(2);
 	});

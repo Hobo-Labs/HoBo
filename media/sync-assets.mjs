@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SRC = join(HERE, "..", "site", "public", "parallax");
+const SRC = join(HERE, "..", "apps", "site", "public", "parallax");
 const DEST = join(HERE, "public");
 
 const jobs = [
@@ -37,4 +37,4 @@ for (const j of jobs) {
 		n++;
 	}
 }
-console.log(`synced ${n} shipped assets from site/public/parallax`);
+console.log(`synced ${n} shipped assets from apps/site/public/parallax`);

@@ -8,7 +8,7 @@ import {
 	MemberRecordSchema,
 	MemberState,
 	MembershipSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	CampConditionType,

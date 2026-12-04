@@ -15,12 +15,12 @@ description: Verify the general broker's quote-backed admission, current evidenc
 - `packages/economics/broker/src/pricing-authorization.ts` checks exact quote liability and policy bounds. `packages/economics/broker/src/metering.ts` supplies the default in-memory hold.
 - `packages/economics/broker/src/http.ts`, `types.ts`, and `data-models/broker.{proto,cue}` preserve pricing evidence and placements in the receipt. `packages/economics/broker/src/local-host.ts` attests the built-in local provider's zero service fee only.
 - `packages/economics/broker/test/quote-admission.test.ts` runs 350 generated admissions (seed 614516), signed receipt and tamper checks, zero-value protobuf and HTTP round trips, and adversarial callback, environment, catalog, quote freshness and hold cases. `local-host.test.ts` checks the local quote and an external-provider refusal.
-- `apps/hobo/src/broker-command.ts` composes local pricing or host-provided pricing; its tests cover explicit legacy compatibility and a registry refusal without an authority.
+- `apps/cli/src/broker-command.ts` composes local pricing or host-provided pricing; its tests cover explicit legacy compatibility and a registry refusal without an authority.
 
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-broker-quote-admission
+bash scripts/checks/state-machine.sh .agents/skills/verify-broker-quote-admission
 ```
 
 The runner checks checksum-pinned TLC 1.7.4. Set `TLA2TOOLS` to the jar and `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or allow the runner to obtain them. Java 11+, Python with pip, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` on the model and view to regenerate the user-flow projection.

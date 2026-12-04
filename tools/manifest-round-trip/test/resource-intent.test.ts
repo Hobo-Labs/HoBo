@@ -149,8 +149,10 @@ describe("the projection, performed rather than argued about", () => {
 });
 
 describe("the evaluator has no operand for a relational constraint", () => {
-	const SELECTION = read("packages/capability/profiles/src/selection.ts");
-	const PLACEMENT = read("packages/cloud/core/src/planner/placement.ts");
+	const SELECTION = read("packages/manifest/profiles/src/selection.ts");
+	const PLACEMENT = read(
+		"packages/core/control-plane/src/planner/placement.ts",
+	);
 
 	it("SelectionInput names a catalog and nothing about the rest of the graph", () => {
 		const body = /export type SelectionInput = \{([\s\S]*?)\n\};/u.exec(

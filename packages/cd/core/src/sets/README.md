@@ -1,4 +1,4 @@
-# `@hobo/cd/sets` — Sets, Deltas and desired state
+# `@hobo/cd-core/sets` — Sets, Deltas and desired state
 
 Work package WP4
 (C1, C8, B1–B4). `createDesiredState` implements the frozen

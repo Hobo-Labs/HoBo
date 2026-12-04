@@ -13,6 +13,13 @@ const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
 type LongJob = Readonly<{ minutes: number; why: string }>;
 const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
+		"pricing-ci.yml:pricing-gate",
+		{
+			minutes: 40,
+			why: "Routed Agent37 workers ran the broker and dispatcher property tests 8 to 14 times slower than GitHub-hosted runners and timed out twice at 20 minutes on 2026-12-03; the job sets HOBO_TEST_TIMEOUT=120000 and 40 minutes stays under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
 		"hobo-ci.yml:workspace_tests",
 		{
 			minutes: 40,

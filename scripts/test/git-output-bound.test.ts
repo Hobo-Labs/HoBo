@@ -134,26 +134,26 @@ describe("gates that capture a git file list", () => {
 	});
 
 	it("lint:docs --all lists every tracked file", () => {
-		const result = runScript(repo, "run-linters.ts", ["--all"]);
+		const result = runScript(repo, "checks/run-linters.ts", ["--all"]);
 		assert.equal(result.status, 0, result.stdout + result.stderr);
 		assert.match(result.stdout, /no changed markdown files/u);
 		assert.doesNotMatch(result.stderr, /could not list/u);
 	});
 
 	it("lint:docs:staged lists every staged file", () => {
-		const result = runScript(repo, "run-linters.ts", ["--staged"]);
+		const result = runScript(repo, "checks/run-linters.ts", ["--staged"]);
 		assert.equal(result.status, 0, result.stdout + result.stderr);
 		assert.match(result.stdout, /no changed markdown files/u);
 	});
 
 	it("docs:freshness:staged reads every staged file", () => {
-		const result = runScript(repo, "check-docs-freshness.ts", ["--staged"]);
+		const result = runScript(repo, "checks/docs-freshness.ts", ["--staged"]);
 		assert.equal(result.status, 0, result.stdout + result.stderr);
 		assert.match(result.stdout, /no code changes detected/u);
 	});
 
 	it("standards:check --staged reads every staged file", () => {
-		const result = runScript(repo, "check-technical-standards.ts", [
+		const result = runScript(repo, "checks/technical-standards.ts", [
 			"--staged",
 		]);
 		assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -161,7 +161,7 @@ describe("gates that capture a git file list", () => {
 	});
 
 	it("generated:guard reads every staged file", () => {
-		const result = runScript(repo, "no-hand-edited-generated-files.mts", []);
+		const result = runScript(repo, "checks/generated-files.mts", []);
 		assert.equal(result.status, 0, result.stdout + result.stderr);
 	});
 
@@ -169,7 +169,7 @@ describe("gates that capture a git file list", () => {
 		skip: process.platform === "win32",
 	}, () => {
 		const base = commitBulk(repo);
-		const result = runScript(repo, "run-changed-tests.mts", [], {
+		const result = runScript(repo, "dev/run-changed-tests.mts", [], {
 			HOBO_CHECK_BASE: base,
 			PATH: pnpmShimPath(),
 		});

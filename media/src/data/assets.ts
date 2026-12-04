@@ -191,7 +191,7 @@ export const CHARACTERS = [
 		key: "bo",
 		name: "Bo",
 		tagline: "The bindlebug. Long-bodied, and the one the site ships.",
-		note: "Every sprite sheet and scenery plate on hobo's site is Bo. His art is owned by site/public/parallax/.",
+		note: "Every sprite sheet and scenery plate on hobo's site is Bo. His art is owned by apps/site/public/parallax/.",
 	},
 	{
 		key: "bill",

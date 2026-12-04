@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BudgetPolicy, parseBudgetPolicy } from "@hobo/core";
-import { isQuoteVector, QuoteEngine } from "@hobo/pricing";
+import { isQuoteVector, QuoteEngine } from "@hobo/economics-pricing";
 import {
 	balanceRunnerProviders,
 	RUNNER_FINANCIAL_MODELS,
@@ -34,7 +34,7 @@ const BOX_SLOTS = 3;
 
 const PAGES = join(
 	dirname(fileURLToPath(import.meta.url)),
-	"../../../../site/src/pages",
+	"../../../../apps/site/src/pages",
 );
 
 function policy(limitMicros: number): BudgetPolicy {

@@ -7,7 +7,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const installer = join(root, "scripts/install-hooks.mts");
+const installer = join(root, "scripts/dev/install-hooks.mts");
 
 const scratch: string[] = [];
 after(() => {
@@ -58,7 +58,7 @@ function hooksPath(repo: string): string {
 	}).stdout.trim();
 }
 
-describe("scripts/install-hooks.mts opt-outs", () => {
+describe("scripts/dev/install-hooks.mts opt-outs", () => {
 	it("skips for HOBO_SKIP_HOOKS or CI set to 1, true, yes or on", () => {
 		for (const optOut of [
 			{ HOBO_SKIP_HOOKS: "1" },

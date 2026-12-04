@@ -44,7 +44,7 @@ def check(case):
             changed = changed.replace(site, 'this.#advanceClock();\n\t\tconst captured = captureVerbs(keep);\n\t\tconst allowed = new Set(cap.verbs);', 1)
         target.write_text(changed)
         env = {**os.environ, 'FUZZ_CAPABILITY_VERIFY_PACKAGE_ROOT': str(scratch)}
-        result = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
+        result = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
         output = result.stdout
         if (result.returncode == 0 or 'FAIL  test/property/model-replay.test.ts >' not in output
                 or 'AssertionError' not in output or 'Failed Suites' in output
@@ -56,7 +56,7 @@ with ThreadPoolExecutor(max_workers=int(os.environ.get('FUZZ_CAPABILITY_MUTATION
     for _ in pool.map(check, cases):
         pass
 
-restored = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, timeout=900)
+restored = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, timeout=900)
 if restored.returncode:
     raise SystemExit(f'restored skill failed: {restored.returncode}')
 print('Restored full skill passed', flush=True)

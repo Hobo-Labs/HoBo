@@ -13,7 +13,7 @@
 import { create } from "@bufbuild/protobuf";
 import type { PolicyPack } from "@hobo/contracts";
 import type { HttpTransport, JsonObject } from "@hobo/core";
-import type { JwtSvidIssuer } from "@hobo/identity";
+import type { JwtSvidIssuer } from "@hobo/identity-core";
 import {
 	ReconcilerMode,
 	type RetentionPolicyRecord,

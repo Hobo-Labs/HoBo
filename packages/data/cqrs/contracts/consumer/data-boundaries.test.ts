@@ -61,7 +61,7 @@ const orderView = defineProjection<{ orderId: string; totalCents: number }>({
 	},
 });
 
-describe("@hobo/data event-store append boundary consumer contract", () => {
+describe("@hobo/data-cqrs event-store append boundary consumer contract", () => {
 	it("appends the aggregate's fact at the recorded seq", async () => {
 		const store = freshStore();
 		try {
@@ -86,7 +86,7 @@ describe("@hobo/data event-store append boundary consumer contract", () => {
 	});
 });
 
-describe("@hobo/data projection-sink boundary consumer contract", () => {
+describe("@hobo/data-cqrs projection-sink boundary consumer contract", () => {
 	it("materializes the order row the sink boundary upserts", async () => {
 		const store = freshStore();
 		try {

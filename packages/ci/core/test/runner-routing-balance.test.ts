@@ -1,6 +1,6 @@
 import type { JsonObject } from "@bufbuild/protobuf";
 import { type BudgetPolicy, parseBudgetPolicy } from "@hobo/core";
-import { isQuoteVector, QuoteEngine } from "@hobo/pricing";
+import { isQuoteVector, QuoteEngine } from "@hobo/economics-pricing";
 import { describe, expect, it } from "vitest";
 import {
 	balanceRunnerProviders,
