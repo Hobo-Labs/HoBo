@@ -1171,7 +1171,7 @@ jobs:
           remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
       - name: Build the packages the scripts tests import
         if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 6
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           BASE="$(git rev-parse --verify HEAD^1 2>/dev/null || true)"

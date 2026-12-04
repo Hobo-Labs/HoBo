@@ -19,8 +19,8 @@ import {
 	readRunnerRouting,
 } from "./runner-routing.mts";
 
-export const STRANDED_AFTER_SECONDS = 10 * 60;
-export const BACKLOG_STRANDED_AFTER_SECONDS = 30 * 60;
+export const STRANDED_AFTER_SECONDS = 5 * 60;
+export const BACKLOG_STRANDED_AFTER_SECONDS = 10 * 60;
 export const MAX_REROUTES_PER_SWEEP = 10;
 export const MAX_REROUTE_ATTEMPT = 3;
 export const CANCEL_SETTLE_SECONDS = 120;
