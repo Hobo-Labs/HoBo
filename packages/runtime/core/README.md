@@ -770,6 +770,15 @@ denies later dispatch and disclosure, but cannot undo a dispatched operation.
 An unknown outcome must be reconciled using its original operation ID.
 Queue grant capture and lookup use bounded indexed traversal and captured
 intrinsics, so changes to array helpers cannot broaden a declared grant.
+`compileBindleKvGrants` in `@hobo/runtime-core/bindle-kv-grants` captures the
+named key-value dependencies and their declared get, set and delete operations
+using the same graph validation. It rejects missing or duplicate edges, empty
+or unsupported grants, and resource dependencies on a key-value declaration.
+It does not provide a key-value transport, enforce the grants at runtime, or
+implement the synchronous WASI key-value store.
+The bounded `BindleKvGrants` model checks two stores and all combinations of
+the three operations, with counterexamples for missing, broadened and extra
+grants. It models graph capture and does not prove the TypeScript implementation.
 `createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
 local queue ports. It checks the remote limits and verifies the actual transport
 as well as the named grant before dispatch, and validates remote responses.

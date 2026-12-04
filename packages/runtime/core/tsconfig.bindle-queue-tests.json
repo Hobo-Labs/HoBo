@@ -1,5 +1,5 @@
 {
 	"extends": "../../../tsconfig.base.json",
 	"compilerOptions": { "noEmit": true, "types": ["node"] },
-	"include": ["test/bindle-queue-host.test.ts"]
+	"include": ["test/bindle-queue-host.test.ts", "test/bindle-kv-grants.test.ts"]
 }

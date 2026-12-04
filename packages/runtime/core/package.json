@@ -55,6 +55,10 @@
 		"./bindle-queue-host": {
 			"types": "./dist/bindle-queue-host.d.ts",
 			"default": "./dist/bindle-queue-host.js"
+		},
+		"./bindle-kv-grants": {
+			"types": "./dist/bindle-kv-grants.d.ts",
+			"default": "./dist/bindle-kv-grants.js"
 		}
 	},
 	"publishConfig": {
