@@ -14,7 +14,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	awsEmulatorRunArgs,
+	awsEmulatorStreamRunArgs,
+	awsEmulatorStreamStartArgs,
 	prepareAwsEmulatorImage,
+	streamAwsEmulatorPackage,
 } from "./aws-emulator-container.mts";
 
 const version = "1.0.611";
@@ -26,9 +29,30 @@ const motoImage =
 	"motoserver/moto@sha256:0140f5b5ee7b7f1dd215c832736d284442c103a76df8741def7064e02d7d1c30";
 const officialOnly = process.argv.slice(2).includes("--official-only");
 const sharedFilesystem = process.argv.slice(2).includes("--shared-filesystem");
+const streamed = process.argv.slice(2).includes("--streamed");
+const selectedFiles = process.argv
+	.slice(2)
+	.filter((arg) => arg.startsWith("--test-file="));
+if (
+	selectedFiles.length > 1 ||
+	(selectedFiles[0] !== undefined &&
+		!/^--test-file=test\/[a-z0-9-]+\.test\.ts$/u.test(selectedFiles[0]))
+)
+	throw new Error("Select at most one emulator test file in test/");
+const selectedFile = selectedFiles[0]?.slice("--test-file=".length);
 const testArguments = process.argv
 	.slice(2)
-	.filter((arg) => arg !== "--official-only" && arg !== "--shared-filesystem");
+	.filter(
+		(arg) =>
+			arg !== "--official-only" &&
+			arg !== "--shared-filesystem" &&
+			arg !== "--streamed" &&
+			!arg.startsWith("--test-file="),
+	);
+if (streamed && sharedFilesystem)
+	throw new Error(
+		"Choose either streamed or shared-filesystem emulator staging",
+	);
 if (officialOnly)
 	process.stdout.write(
 		"Official AWS emulator only: Moto-backed scenarios are skipped.\n",
@@ -71,25 +95,33 @@ try {
 	for await (const chunk of createReadStream(archive)) hash.update(chunk);
 	if (hash.digest("hex") !== digest)
 		throw new Error("AWS emulator package digest mismatch");
-	const unpacked = join(scratch, "package");
-	command("dpkg-deb", ["--extract", archive, unpacked]);
-	rmSync(archive);
-	const executable = join(unpacked, "opt/aws-emulator/bin/aws-emulator");
-	if (!existsSync(executable))
-		throw new Error("AWS emulator executable is missing");
-	if (!sharedFilesystem) {
-		const context = prepareAwsEmulatorImage(scratch, executable, image);
-		imageAttempted = true;
-		command("docker", ["build", "--tag", name, context], 600_000);
+	if (streamed) {
+		attempted = true;
+		command("docker", awsEmulatorStreamRunArgs(name, image));
+		await streamAwsEmulatorPackage(archive, name);
+		rmSync(archive);
+		command("docker", awsEmulatorStreamStartArgs(name));
+	} else {
+		const unpacked = join(scratch, "package");
+		command("dpkg-deb", ["--extract", archive, unpacked]);
+		rmSync(archive);
+		const executable = join(unpacked, "opt/aws-emulator/bin/aws-emulator");
+		if (!existsSync(executable))
+			throw new Error("AWS emulator executable is missing");
+		if (!sharedFilesystem) {
+			const context = prepareAwsEmulatorImage(scratch, executable, image);
+			imageAttempted = true;
+			command("docker", ["build", "--tag", name, context], 600_000);
+		}
+		attempted = true;
+		command(
+			"docker",
+			awsEmulatorRunArgs(
+				name,
+				sharedFilesystem ? { executable, image } : undefined,
+			),
+		);
 	}
-	attempted = true;
-	command(
-		"docker",
-		awsEmulatorRunArgs(
-			name,
-			sharedFilesystem ? { executable, image } : undefined,
-		),
-	);
 	const endpoint = command("docker", ["port", name, "9297/tcp"]);
 	const port = /^127\.0\.0\.1:(\d+)$/u.exec(endpoint)?.[1];
 	if (!port)
@@ -157,48 +189,52 @@ try {
 		[
 			vitest,
 			"run",
-			"test/aws-container-mapper.test.ts",
-			"test/aws-container-plan.test.ts",
-			"test/aws-container-emulator.test.ts",
-			"test/aws-topic-plan.test.ts",
-			"test/aws-scoped-topic.test.ts",
-			"test/aws-topic-graph.test.ts",
-			"test/aws-topic-binding.test.ts",
-			"test/aws-topic-mapper.test.ts",
-			"test/aws-topic-bus-mapper.test.ts",
-			"test/aws-document-executor.test.ts",
-			"test/aws-batch-job-emulator.test.ts",
-			"test/aws-batch-reconcile-emulator.test.ts",
-			"test/aws-batch-job-source.test.ts",
-			"test/aws-batch-job-source-mapper.test.ts",
-			"test/aws-batch-job-plan.test.ts",
-			"test/aws-batch-job-mapper.test.ts",
-			"test/aws-batch-job.test.ts",
-			"test/aws-scoped-job.test.ts",
-			"test/aws-batch-job-binding.test.ts",
-			"test/aws-batch-job-http-mapper.test.ts",
-			"test/aws-mapping.test.ts",
-			"test/aws-queue-plan.test.ts",
-			"test/aws-queue-binding.test.ts",
-			"test/aws-scoped-queue.test.ts",
-			"test/aws-queue-atomic-store.test.ts",
-			"test/aws-notification.test.ts",
-			"test/aws-notification-binding.test.ts",
-			"test/aws-kv.test.ts",
-			"test/aws-s3.test.ts",
-			"test/aws-secret.test.ts",
-			"test/aws-http-secret.test.ts",
-			"test/aws-http-runtime.test.ts",
-			"test/aws-http-ingress.test.ts",
-			"test/aws-http-mapper.test.ts",
-			"test/aws-http-plan.test.ts",
-			"test/aws-emulator.test.ts",
-			"test/aws-schedule.test.ts",
-			"test/aws-schedule-plan.test.ts",
-			"test/aws-schedule-emulator.test.ts",
-			"test/aws-budget-emulator.test.ts",
-			"test/aws-vite.test.ts",
-			"test/aws-vite-plan.test.ts",
+			...(selectedFile
+				? [selectedFile]
+				: [
+						"test/aws-container-mapper.test.ts",
+						"test/aws-container-plan.test.ts",
+						"test/aws-container-emulator.test.ts",
+						"test/aws-topic-plan.test.ts",
+						"test/aws-scoped-topic.test.ts",
+						"test/aws-topic-graph.test.ts",
+						"test/aws-topic-binding.test.ts",
+						"test/aws-topic-mapper.test.ts",
+						"test/aws-topic-bus-mapper.test.ts",
+						"test/aws-document-executor.test.ts",
+						"test/aws-batch-job-emulator.test.ts",
+						"test/aws-batch-reconcile-emulator.test.ts",
+						"test/aws-batch-job-source.test.ts",
+						"test/aws-batch-job-source-mapper.test.ts",
+						"test/aws-batch-job-plan.test.ts",
+						"test/aws-batch-job-mapper.test.ts",
+						"test/aws-batch-job.test.ts",
+						"test/aws-scoped-job.test.ts",
+						"test/aws-batch-job-binding.test.ts",
+						"test/aws-batch-job-http-mapper.test.ts",
+						"test/aws-mapping.test.ts",
+						"test/aws-queue-plan.test.ts",
+						"test/aws-queue-binding.test.ts",
+						"test/aws-scoped-queue.test.ts",
+						"test/aws-queue-atomic-store.test.ts",
+						"test/aws-notification.test.ts",
+						"test/aws-notification-binding.test.ts",
+						"test/aws-kv.test.ts",
+						"test/aws-s3.test.ts",
+						"test/aws-secret.test.ts",
+						"test/aws-http-secret.test.ts",
+						"test/aws-http-runtime.test.ts",
+						"test/aws-http-ingress.test.ts",
+						"test/aws-http-mapper.test.ts",
+						"test/aws-http-plan.test.ts",
+						"test/aws-emulator.test.ts",
+						"test/aws-schedule.test.ts",
+						"test/aws-schedule-plan.test.ts",
+						"test/aws-schedule-emulator.test.ts",
+						"test/aws-budget-emulator.test.ts",
+						"test/aws-vite.test.ts",
+						"test/aws-vite-plan.test.ts",
+					]),
 			...testArguments,
 		],
 		{
