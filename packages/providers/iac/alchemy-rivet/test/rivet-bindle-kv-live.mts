@@ -457,20 +457,39 @@ try {
 	)
 		throw new Error("host journal did not retain the operation correlation");
 	/* oxlint-enable anti-slop/no-runtime-typeof */
-	process.stdout.write(
-		"rivet-bindle-kv-live-ok source-auth=stub pool-host=stub ingress=unverified receipt-auth=unverified host-journal=unverified",
-	);
 } catch (error) {
 	process.stderr.write(`Rivet engine log:\n${engineLog}\n`);
 	throw error;
 } finally {
-	for (const callback of callbacks) await callback(fixtureContext);
-	if (fixedClient) await fixedClient.dispose();
-	if (combinedRegistry) await combinedRegistry.shutdown();
-	await registry.shutdown();
-	if (engine.exitCode === null && engine.signalCode === null)
-		engine.kill("SIGTERM");
-	const timer = setTimeout(() => engine.kill("SIGKILL"), 5000);
-	await engineDone;
-	clearTimeout(timer);
+	try {
+		try {
+			for (const callback of callbacks) await callback(fixtureContext);
+		} finally {
+			try {
+				if (fixedClient) await fixedClient.dispose();
+			} finally {
+				try {
+					if (combinedRegistry) await combinedRegistry.shutdown();
+				} finally {
+					await registry.shutdown();
+				}
+			}
+		}
+	} finally {
+		if (engine.exitCode === null && engine.signalCode === null)
+			engine.kill("SIGTERM");
+		const timer = setTimeout(() => engine.kill("SIGKILL"), 5000);
+		try {
+			await engineDone;
+		} finally {
+			clearTimeout(timer);
+		}
+	}
 }
+await new Promise<void>((resolve, reject) =>
+	process.stdout.write(
+		"rivet-bindle-kv-live-ok source-auth=stub pool-host=stub ingress=unverified receipt-auth=unverified host-journal=unverified",
+		(error) => (error ? reject(error) : resolve()),
+	),
+);
+process.exit(0);
