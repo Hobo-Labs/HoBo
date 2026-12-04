@@ -5,6 +5,7 @@ import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queu
 import {
 	type BindleQueueClaim,
 	type BindleQueueGraph,
+	compileBindleQueueGrants,
 	createBindleQueueWitHost,
 } from "@hobo/runtime-core/bindle-queue-host";
 import { createSqliteAtomicQueueStore } from "@hobo/runtime-core/sqlite-atomic-queue-store";
@@ -74,10 +75,36 @@ export function createCloudflareD1QueueScope(options: {
 		now,
 		verify,
 	} = options;
+	const grants = compileBindleQueueGrants(graph);
+	let grant: (typeof grants)[number] | undefined;
+	for (let index = 0; index < grants.length; index++) {
+		const candidate = grants[index];
+		if (candidate?.resourceName === resourceName) grant = candidate;
+	}
+	if (!grant) throw new TypeError("cloudflare_d1_queue.invalid_binding");
+	const scopedGraph: BindleQueueGraph = {
+		bindleName: graph.bindleName,
+		applicationName: graph.applicationName,
+		resources: {
+			[graph.applicationName]: {
+				name: graph.applicationName,
+				kind: "application",
+				declaredAllow: [],
+				dependsOn: ["queue"],
+			},
+			[resourceName]: {
+				name: resourceName,
+				kind: "queue",
+				declaredAllow: grant.allow,
+				dependsOn: [],
+			},
+		},
+		edges: [{ from: graph.applicationName, to: resourceName }],
+	};
 	const store = createCloudflareD1QueueStore({ database, queueKey });
 	const port = createAtomicDurableQueue({ store, limits, now });
 	const scope = createBindleQueueWitHost(
-		graph,
+		scopedGraph,
 		[{ resourceName, port, limits, maxInFlight, timeoutMs }],
 		{
 			now,
