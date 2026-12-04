@@ -5,7 +5,12 @@ EXTENDS Naturals, FiniteSets
 \* candidates. Host scope, fence and financial evidence are trusted only at
 \* the explicit VerifyNoEffect transition. Each target is tried at most once.
 \* No liveness is assumed when the host cannot provide verified evidence.
-Targets == {"priced", "unpriced"}
+\* A zero-priced target has a zero quote but still requires priced admission;
+\* the hold abstracts a certified liability and need not itself be zero.
+\* Target pricing classifications are inputs; quote construction and amount
+\* arithmetic are checked by separate pricing and budget models.
+PricedTargets == {"priced", "zero-priced"}
+Targets == PricedTargets \cup {"unpriced"}
 None == "none"
 
 VARIABLES phase, routeKind, allowUnpriced, candidate, tried, permit,
@@ -42,7 +47,7 @@ Select(target) ==
   /\ phase = "routing"
   /\ candidate = None
   /\ target \in Targets \ tried
-  /\ (target = "priced" \/ (routeKind = "explicit" /\ allowUnpriced))
+  /\ (target \in PricedTargets \/ (routeKind = "explicit" /\ allowUnpriced))
   /\ candidate' = target
   /\ permit' = "issued"
   /\ verified' = FALSE
@@ -52,7 +57,7 @@ Select(target) ==
 Reserve ==
   /\ phase = "routing" /\ candidate \in Targets /\ permit = "issued"
   /\ ~pricedHold /\ ~unpricedHold
-  /\ IF candidate = "priced"
+  /\ IF candidate \in PricedTargets
         THEN /\ pricedHold' = TRUE
              /\ unpricedHold' = FALSE
              /\ disclosure' = "evaluated"
@@ -148,6 +153,9 @@ OneLiveEffect == Cardinality(live) <= 1
 NoMixedExposure == ~(pricedHold /\ unpricedHold)
 UnpricedIsDisclosed == unpricedHold => disclosure = "bypassed" /\ routeKind = "explicit" /\ allowUnpriced
 RankedIsPriced == routeKind = "ranked" => candidate # "unpriced"
+ZeroPriceUsesBudget == candidate = "zero-priced" /\ (pricedHold \/ unpricedHold) =>
+  pricedHold /\ ~unpricedHold /\ disclosure = "evaluated"
+ZeroPriceReservationNotReached == ~(candidate = "zero-priced" /\ pricedHold /\ disclosure = "evaluated")
 NoUnfencedFallback == phase = "routing" /\ candidate # None => live = {} \/ live = {candidate}
 UncertainRetainsAuthority == phase = "uncertain" /\ ~verified => pricedHold \/ unpricedHold \/ permit = "consumed"
 LiveRequiresConsumedPermit == live # {} => permit = "consumed" /\ (pricedHold \/ unpricedHold)
