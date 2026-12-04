@@ -67,10 +67,14 @@ const program: IacProgram = {
 
 it.each([
 	"priced",
+	"zero",
+	"zero-liability",
 	"unpriced",
 	"missing",
 	"incomplete",
 ] as const)("routes a Rivet queue with %s pricing", async (mode) => {
+	const zeroQuote = mode === "zero" || mode === "zero-liability";
+	const completeModel = mode === "priced" || zeroQuote;
 	const directory = mkdtempSync(join(tmpdir(), "hobo-rivet-queue-budget-"));
 	const previousHome = process.env.ALCHEMY_HOME;
 	const previousTelemetry = process.env.ALCHEMY_TELEMETRY_DISABLED;
@@ -186,7 +190,7 @@ it.each([
 			).pipe(Effect.map(() => ({}))),
 		);
 		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "0.25")],
+			charges: [perUnitCharge("runtime", "minute", zeroQuote ? "0" : "0.25")],
 			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
 		});
 		const product = scenario.catalog?.products[0];
@@ -237,11 +241,14 @@ it.each([
 					inventoryHash: priced.inventoryHash,
 					modelHash: priced.modelHash,
 					quoteHash: priced.quote.quoteHash,
-					maximumMicrosExact: 1_500_000n,
+					maximumMicrosExact: mode === "zero-liability" ? 0n : 1_500_000n,
 					observedAt: "2026-01-01T00:00:00Z",
 					validUntil: END,
 					providerAccounts: [
-						{ providerAccountId: "account-a", liabilityMicros: 1_500_000 },
+						{
+							providerAccountId: "account-a",
+							liabilityMicros: mode === "zero-liability" ? 0 : 1_500_000,
+						},
 					],
 				}),
 			authorize: ({ requestDigest, quote, identity }) => ({
@@ -258,15 +265,17 @@ it.each([
 				}),
 			}),
 		};
-		if (mode === "unpriced" || mode === "incomplete")
+		if (mode === "unpriced" || mode === "incomplete" || zeroQuote)
 			options.unpriced = { authorize: authorizeUnpriced };
-		if (mode === "priced" || mode === "incomplete")
+		if (completeModel || mode === "incomplete")
 			options.pricing = {
 				modelId: "terms",
 				revision: "1",
 				scenario,
 				bindings:
-					mode === "priced" ? [{ resourceId: "jobs", candidateIndex: 0 }] : [],
+					mode === "incomplete"
+						? []
+						: [{ resourceId: "jobs", candidateIndex: 0 }],
 			};
 		const financial = createIacFinancialServices(options);
 		const route = createDirectRoutePort({
@@ -329,6 +338,25 @@ it.each([
 			financial,
 		});
 		const assessment = await provider.assessPricing(program);
+		expect(assessment.providerCoverage.providers).toMatchObject([
+			{
+				providerId: "rivet",
+				status:
+					mode === "incomplete"
+						? "incomplete"
+						: mode === "missing" || mode === "unpriced"
+							? "unavailable"
+							: "quoted",
+			},
+		]);
+		if (completeModel)
+			expect(assessment.providerCoverage.providers[0]).toMatchObject({
+				model: {
+					source: "developer-supplied",
+					modelId: "terms",
+					revision: "1",
+				},
+			});
 		const ranking = rankIacTargets({
 			tenantId: "tenant-a",
 			workloadRef: "workload:1",
@@ -343,7 +371,7 @@ it.each([
 				},
 			],
 		});
-		if (mode === "priced") {
+		if (completeModel) {
 			expect(ranking).toMatchObject({
 				coverage: "complete",
 				ranking: [{ targetId: "yard-a" }],
@@ -351,6 +379,7 @@ it.each([
 			});
 			const selected = ranking.ranking[0];
 			if (!selected) throw new Error("ranking missing");
+			if (zeroQuote) expect(selected.incrementalBilled.decimal).toBe("0");
 			const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 			const result = await provider.applyWithAdmission(program, "request-1", {
 				targetId,
@@ -362,8 +391,9 @@ it.each([
 				status: "admitted",
 				budget: { evaluation: "allowed", reservation: "held" },
 			});
+			// A zero forecast still reserves the host-attested maximum liability.
 			expect(exposureAtEffect).toEqual({
-				reservedMicros: 1_500_000,
+				reservedMicros: mode === "zero-liability" ? 0 : 1_500_000,
 				unbounded: 0,
 			});
 			expect(effects).toBe(1);
