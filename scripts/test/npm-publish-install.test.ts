@@ -15,8 +15,8 @@ import { it } from "vitest";
 import {
 	applyScopeToManifest,
 	loadNpmScopeMap,
-} from "../ci/npm-publish-scope.mts";
-import { installSdkTarballsIntoApp } from "../ci/stage-release-oci-app.mts";
+} from "../release/npm-publish-scope.mts";
+import { installSdkTarballsIntoApp } from "../release/stage-release-oci-app.mts";
 
 async function command(
 	cwd: string,

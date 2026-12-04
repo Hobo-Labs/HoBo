@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const HOOK = ".githooks/pre-commit";
-const LAUNCHER = "scripts/run-script.mts";
+const LAUNCHER = "scripts/dev/run-script.mts";
 
 const scratch: string[] = [];
 after(() => {

@@ -23,12 +23,12 @@ for name, sql, weaker_sql, args, weaker_args in cases:
             raise RuntimeError(f'{name}: mutation sites are not unique')
         target.write_text(original.replace(sql, weaker_sql, 1).replace(args, weaker_args, 1))
         env = {**os.environ, 'STORAGE_VERIFY_PACKAGE_ROOT': str(scratch), 'STORAGE_VERIFY_SOURCE_ROOT': str(scratch / 'src')}
-        result = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
+        result = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
         output = result.stdout
         if result.returncode == 0 or 'FAIL  test/' not in output or 'AssertionError' not in output or 'Failed Suites' in output:
             raise RuntimeError(f'{name}: expected a real-code assertion failure:\n{output[:8000]}\n...\n{output[-3000:]}')
         print(f'Expected full-skill real-code failure: {name}', flush=True)
-restored = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, timeout=900)
+restored = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, timeout=900)
 if restored.returncode:
     raise SystemExit(f'restored skill failed: {restored.returncode}')
 print('Restored full skill passed', flush=True)

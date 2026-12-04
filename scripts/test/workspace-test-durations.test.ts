@@ -131,10 +131,7 @@ describe("workspace test duration balancing", () => {
 	it("adds shards until scoped loads spread within the main cap", () => {
 		const durations = loadWorkspaceDurations();
 		const repo = readRepo();
-		const plan = planDependentTests(
-			["docs/maintenance/ci-performance.md"],
-			repo,
-		);
+		const plan = planDependentTests(["docs/ci/performance.md"], repo);
 		if (plan.mode !== "scoped") return;
 		const units = testWorkspaceUnits(plan, repo.workspaces);
 		if (units.length < 2) return;

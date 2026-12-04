@@ -6,7 +6,7 @@ executor and runs `hobo fleet run`; it takes the work its owner authored and
 runs each job in a single-use sandbox (sandbox tiers).
 
 - Quick start (enrolling a machine and `hobo fleet run`):
-  [docs/maintenance/fleet/quick-start.md](../../../../docs/maintenance/fleet/quick-start.md).
+  [docs/runbooks/fleet/quick-start.md](../../../../docs/runbooks/fleet/quick-start.md).
 - The standing description: HoBo Fleet, and its
   sandbox tiers.
 - The device agent's parts (sandbox drivers, egress proxy, key stores, service

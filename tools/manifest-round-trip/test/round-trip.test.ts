@@ -66,9 +66,9 @@ function pinnedDigests(source: string): ReadonlyMap<string, string> {
 }
 
 const PINNING_FILES = [
-	"packages/core/control-plane/test/planner.test.ts",
-	"packages/core/control-plane/test/gateway.test.ts",
-	"packages/core/control-plane/test/placement.test.ts",
+	"apps/cli/test/cloud/planner.test.ts",
+	"apps/cli/test/cloud/gateway.test.ts",
+	"apps/cli/test/cloud/placement.test.ts",
 	"packages/manifest/plan/test/round-trip.test.ts",
 ] as const;
 

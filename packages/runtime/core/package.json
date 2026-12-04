@@ -24,6 +24,14 @@
 			"types": "./dist/durable-topic-journal.d.ts",
 			"default": "./dist/durable-topic-journal.js"
 		},
+		"./atomic-topic-port": {
+			"types": "./dist/atomic-topic-port.d.ts",
+			"default": "./dist/atomic-topic-port.js"
+		},
+		"./atomic-topic-journal": {
+			"types": "./dist/atomic-topic-journal.d.ts",
+			"default": "./dist/atomic-topic-journal.js"
+		},
 		"./durable-topic-reducer": {
 			"types": "./dist/durable-topic-reducer.d.ts",
 			"default": "./dist/durable-topic-reducer.js"
@@ -59,7 +67,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "tsc --noEmit -p tsconfig.test.json && vitest run",
 		"test:contract:consumer": "vitest run contracts/consumer"
 	}

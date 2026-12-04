@@ -52,7 +52,7 @@ static site is the **read store**, rebuildable from zero. Types follow
 - **Render** (`src/render.ts`): pure HTML string renderer, HoBo Rubberhose
   chrome, strict inline CSP, and `escapeHtml` on every value. The implemented
   `src/tokens.ts` palette must match the independent reviewed
-  `scripts/visual-token-contract.json`; root `pnpm run design:lint` checks its
+  `scripts/checks/visual-token-contract.json`; root `pnpm run design:lint` checks its
   contrast, and `test/status-page-design-lint.test.ts` rejects rendered palette
   drift from that contract.
 - **Statuspage-v2 JSON** (`src/statuspage-json.ts`): emits the de-facto
@@ -71,8 +71,8 @@ static site is the **read store**, rebuildable from zero. Types follow
 
 ## Design requirements
 
-The replacement design authority is `scripts/visual-token-contract.json` and
-`scripts/check-visual-tokens.mts`, run by root `pnpm run design:lint`. The
+The replacement design authority is `scripts/checks/visual-token-contract.json` and
+`scripts/checks/visual-tokens.mts`, run by root `pnpm run design:lint`. The
 following rendered requirements live beside the implementation and have focused
 enforcement; no retired `DESIGN.md` is needed.
 

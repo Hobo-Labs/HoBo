@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadNpmScopeMap } from "../ci/npm-publish-scope.mts";
+import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
 	findPackageDir,
 	orderedSdkTarballPaths,
@@ -23,7 +23,7 @@ import {
 	sdkPackageWorkerLimit,
 	stageSdkArtifactsDir,
 	verifyStagedSdkArtifacts,
-} from "../ci/stage-sdk-artifacts.mts";
+} from "../release/stage-sdk-artifacts.mts";
 
 describe("stage-sdk-artifacts", () => {
 	it("packs starter gitignore templates", { timeout: 60_000 }, () => {
@@ -181,7 +181,7 @@ describe("stage-sdk-artifacts", () => {
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
-					join(import.meta.dirname, "../ci/stage-sdk-artifacts.mts"),
+					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
 					JSON.stringify(staged),
@@ -272,7 +272,7 @@ describe("stage-sdk-artifacts", () => {
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
-					join(import.meta.dirname, "../ci/stage-sdk-artifacts.mts"),
+					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
 					JSON.stringify(staged),
@@ -319,7 +319,7 @@ describe("stage-sdk-artifacts", () => {
 				[
 					"--experimental-strip-types",
 					"--no-warnings",
-					join(import.meta.dirname, "../ci/stage-sdk-artifacts.mts"),
+					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
 					JSON.stringify(staged),

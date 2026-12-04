@@ -9,8 +9,8 @@ import {
 	nodeModulesPathForPackageName,
 	releaseOciDeployArgs,
 	releasePnpmStore,
-} from "../ci/stage-release-oci-app.mts";
-import { stageSdkArtifactsDir } from "../ci/stage-sdk-artifacts.mts";
+} from "../release/stage-release-oci-app.mts";
+import { stageSdkArtifactsDir } from "../release/stage-sdk-artifacts.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 const timeout = slow(360_000);

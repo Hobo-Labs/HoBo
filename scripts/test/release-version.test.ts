@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyScopeToManifest } from "../ci/npm-publish-scope.mts";
+import { applyScopeToManifest } from "../release/npm-publish-scope.mts";
 import {
 	ghcrImageTags,
 	npmDistTagFromSemver,

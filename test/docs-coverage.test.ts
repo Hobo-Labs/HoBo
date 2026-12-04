@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 
-import { checkDocsCoverage } from "../scripts/check-docs-coverage.js";
+import { checkDocsCoverage } from "../scripts/checks/docs-coverage.js";
 
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),

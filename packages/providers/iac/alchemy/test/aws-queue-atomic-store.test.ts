@@ -6,7 +6,9 @@ import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
 import {
 	createAwsQueueAtomicStore,
+	createAwsTopicAtomicStore,
 	inspectAwsQueueAtomicStore,
+	inspectAwsTopicAtomicStore,
 } from "../src/aws-queue-atomic-store.js";
 
 const grant = {
@@ -21,6 +23,7 @@ const grant = {
 function fixture(
 	fetch: typeof globalThis.fetch,
 	verify: () => boolean = () => true,
+	kind: "queue" | "topic" = "queue",
 ) {
 	const layer = Layer.mergeAll(
 		Endpoint.of("http://localhost:4566"),
@@ -34,7 +37,9 @@ function fixture(
 		FetchHttpClient.layer,
 		Layer.succeed(FetchHttpClient.Fetch, fetch),
 	);
-	return createAwsQueueAtomicStore({ grant, verify, layer });
+	return kind === "queue"
+		? createAwsQueueAtomicStore({ grant, verify, layer })
+		: createAwsTopicAtomicStore({ grant, verify, layer });
 }
 
 describe("AWS queue atomic state", () => {
@@ -51,6 +56,28 @@ describe("AWS queue atomic state", () => {
 		});
 		expect(inspectAwsQueueAtomicStore(proxy)).toBeUndefined();
 		expect(traps).toBe(0);
+	});
+
+	it("keeps queue and topic identities and storage keys distinct", async () => {
+		let body = "";
+		const topic = fixture(
+			async (_url, init) => {
+				body = String(init?.body);
+				return Response.json({});
+			},
+			() => true,
+			"topic",
+		);
+		const queue = fixture(async () => Response.json({}));
+		expect(inspectAwsTopicAtomicStore(topic)).toEqual(grant);
+		expect(inspectAwsQueueAtomicStore(topic)).toBeUndefined();
+		expect(inspectAwsTopicAtomicStore(queue)).toBeUndefined();
+		expect(await topic.compareAndSwap(0, new Uint8Array([7]))).toEqual({
+			status: "committed",
+		});
+		expect(JSON.parse(body)).toMatchObject({
+			Item: { pk: { S: "topic-state" } },
+		});
 	});
 
 	it("uses a consistent read and copies returned state", async () => {

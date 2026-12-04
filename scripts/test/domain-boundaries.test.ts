@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import {
 	checkDomainBoundaries,
 	isDomainPureImport,
-} from "../check-domain-boundaries.mts";
+} from "../checks/domain-boundaries.mts";
 
 const repoRoot = join(import.meta.dirname, "../..");
 

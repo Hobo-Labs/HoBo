@@ -1553,7 +1553,7 @@ const HOSTED_TOOLCHAIN_DEPENDENCIES = [
 const SKIPPED_ACTION_DEPENDENCIES = {
 	"ci-runner-preflight": [
 		...HOSTED_TOOLCHAIN_DEPENDENCIES,
-		"scripts/ci-runner-preflight.mts",
+		"scripts/ci/runner-preflight.mts",
 		"scripts/lib/ci-runner-contract.mts",
 		"scripts/ci/memory-env.mts",
 		"scripts/ci/data-live-servers.mts",
