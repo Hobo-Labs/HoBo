@@ -15,6 +15,7 @@ import {
 } from "@hobo/runtime-core/bindle-kv-grants";
 import {
 	type AsyncKvPort,
+	type AsyncKvWitHost,
 	type BindleKvClaim,
 	createBindleKvScope,
 } from "@hobo/runtime-core/bindle-kv-host";
@@ -29,6 +30,7 @@ export interface RivetBindleKvApplicationOptions
 	readonly verifyKv: (claim: BindleKvClaim) => boolean;
 	readonly application: (
 		store: AsyncKvPort,
+		wit: AsyncKvWitHost,
 	) => (request: Request) => Response | Promise<Response>;
 }
 export interface RivetBindleKvApplication {
@@ -157,7 +159,7 @@ export function createRivetBindleKvApplication(
 				timeoutMs,
 				verify: verifyKv,
 			});
-			return application(scoped.store);
+			return application(scoped.store, scoped.wit);
 		},
 	});
 	const result = Object.freeze({ application: bound, grant });
