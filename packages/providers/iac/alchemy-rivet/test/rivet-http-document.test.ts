@@ -232,6 +232,30 @@ test("HTTP code receives a scoped document port and loses it when authority is r
 test("the mapper rejects changed grants, source scope, and missing dependency", () => {
 	const f = fixture();
 	const mappers = createRivetHttpDocumentMappers(f.mapperOptions);
+	const misleading = ["query", "admin"];
+	Object.defineProperty(misleading, "every", { value: () => true });
+	Object.defineProperty(misleading, "includes", { value: () => true });
+	const declaration = {
+		kind: "data",
+		name: "documents",
+		stableId: "data:documents",
+		declaredAllow: misleading,
+		dependsOn: [],
+		annotations: [],
+	};
+	const input = {
+		bindleName: "document-app",
+		declaration,
+		requirements: {},
+		entrypoint: undefined,
+		dependencyDeclarations: {},
+	};
+	expect(() => mappers.data.validate?.(input)).toThrow(
+		"BINDLE_GRAPH_UNSUPPORTED",
+	);
+	expect(() => mappers.data.build({ ...input, dependencies: {} })).toThrow(
+		"BINDLE_GRAPH_UNSUPPORTED",
+	);
 	const changed = bindle("document-app", (b) => {
 		const documents = b.data().allow("read");
 		return {
