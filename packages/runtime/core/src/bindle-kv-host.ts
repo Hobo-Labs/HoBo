@@ -48,7 +48,11 @@ const then = Promise.prototype.then;
 const setTimer = setTimeout;
 const clearTimer = clearTimeout;
 const getDescriptor = Object.getOwnPropertyDescriptor;
+const getPrototype = Object.getPrototypeOf;
 const hasOwn = Object.hasOwn;
+const NativePromise = Promise;
+const promisePrototype = Promise.prototype;
+const promiseSpecies = getDescriptor(NativePromise, Symbol.species)?.get;
 const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
 const byteLength = getDescriptor(typedArray, "byteLength")?.get;
 const buffer = getDescriptor(typedArray, "buffer")?.get;
@@ -72,6 +76,26 @@ function own(value: unknown, key: string): unknown {
 	return field && hasOwn(field, "value") && field.enumerable
 		? field.value
 		: undefined;
+}
+function observablePromise(value: unknown): value is Promise<unknown> {
+	if (!types.isPromise(value) || types.isProxy(value)) return false;
+	try {
+		const constructorField = getDescriptor(promisePrototype, "constructor");
+		const species = getDescriptor(NativePromise, Symbol.species);
+		return (
+			getPrototype(value) === promisePrototype &&
+			getDescriptor(value, "constructor") === undefined &&
+			constructorField !== undefined &&
+			hasOwn(constructorField, "value") &&
+			constructorField.value === NativePromise &&
+			species !== undefined &&
+			hasOwn(species, "get") &&
+			promiseSpecies !== undefined &&
+			species.get === promiseSpecies
+		);
+	} catch {
+		return false;
+	}
 }
 function copyBytes(value: unknown): Uint8Array | undefined {
 	try {
@@ -237,7 +261,7 @@ export function createBindleKvScope(
 				finish(failure());
 				return;
 			}
-			if (!types.isPromise(pending) || types.isProxy(pending)) {
+			if (!observablePromise(pending)) {
 				clearTimer(timer);
 				quarantined = true;
 				finish(failure());
