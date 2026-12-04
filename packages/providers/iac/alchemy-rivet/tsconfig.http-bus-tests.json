@@ -12,6 +12,8 @@
 		"test/rivet-bindle-messaging.test.ts",
 		"test/rivet-bindle-document-messaging.test.ts",
 		"test/rivet-bindle-kv.test.ts",
+		"test/rivet-bindle-bucket.test.ts",
+		"test/rivet-bindle-bucket-live.test.ts",
 		"test/rivet-bindle-kv-live.test.ts",
 		"test/rivet-kv-record.test.ts",
 		"test/rivet-composed-live.test.ts",
