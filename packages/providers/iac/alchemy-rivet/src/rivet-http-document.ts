@@ -32,7 +32,7 @@ export interface RivetHttpDocumentApplication {
 	readonly grant: RecordScope["grant"];
 	readonly records: RecordScope["records"];
 }
-export interface RivetHttpDocumentOptions {
+export interface RivetDocumentRecordOptions {
 	readonly actorName: string;
 	readonly document: RivetDocumentBinding;
 	readonly graph: BindleDocumentGraph;
@@ -45,6 +45,15 @@ export interface RivetHttpDocumentOptions {
 		}>,
 	) => boolean;
 	readonly authorizeRecord: (claim: BindleDocumentClaim) => boolean;
+}
+export interface RivetDocumentRecordBinding {
+	readonly actorName: string;
+	readonly document: RivetDocumentBinding;
+	readonly bindleName: string;
+	readonly grant: RecordScope["grant"];
+	readonly records: RecordScope["records"];
+}
+export interface RivetHttpDocumentOptions extends RivetDocumentRecordOptions {
 	readonly authorizeHttp: (
 		claim: RivetHttpRequestObservation,
 	) => boolean | Promise<boolean>;
@@ -52,6 +61,28 @@ export interface RivetHttpDocumentOptions {
 		records: RecordScope["records"],
 	) => (request: Request) => Response | Promise<Response>;
 }
+const recordBindings = new WeakMap<
+	RivetDocumentRecordBinding,
+	{ readonly verify: () => boolean }
+>();
+export function isRivetDocumentRecordBinding(
+	value: unknown,
+): value is RivetDocumentRecordBinding {
+	try {
+		if (typeof value !== "object" || value === null || types.isProxy(value))
+			return false;
+		const binding = value as RivetDocumentRecordBinding;
+		const captured = recordBindings.get(binding);
+		return (
+			captured !== undefined &&
+			isRivetDocumentBinding(binding.document) &&
+			captured.verify()
+		);
+	} catch {
+		return false;
+	}
+}
+
 const applications = new WeakMap<
 	RivetHttpDocumentApplication,
 	{
@@ -111,22 +142,11 @@ function boundedAuthority<Claim>(
 		}
 	};
 }
-export function createRivetHttpDocumentApplication(
-	options: RivetHttpDocumentOptions,
-): RivetHttpDocumentApplication {
-	const names = [
-		"actorName",
-		"document",
-		"graph",
-		"client",
-		"verifyScope",
-		"authorizeRecord",
-		"authorizeHttp",
-		"application",
-	];
+function ownOptions(
+	options: RivetDocumentRecordOptions | RivetHttpDocumentOptions,
+	names: readonly string[],
+): void {
 	if (
-		typeof options !== "object" ||
-		options === null ||
 		types.isProxy(options) ||
 		(Object.getPrototypeOf(options) !== Object.prototype &&
 			Object.getPrototypeOf(options) !== null) ||
@@ -144,6 +164,23 @@ export function createRivetHttpDocumentApplication(
 				"application options must be own data",
 			);
 	}
+}
+export function createRivetDocumentRecordBinding(
+	options: RivetDocumentRecordOptions,
+): RivetDocumentRecordBinding {
+	if (typeof options !== "object" || options === null)
+		throw new AlchemyIacError(
+			"RIVET_SOURCE_INVALID",
+			"application options must be own data",
+		);
+	ownOptions(options, [
+		"actorName",
+		"document",
+		"graph",
+		"client",
+		"verifyScope",
+		"authorizeRecord",
+	]);
 	const {
 		actorName,
 		document,
@@ -151,21 +188,19 @@ export function createRivetHttpDocumentApplication(
 		client: suppliedClient,
 		verifyScope,
 		authorizeRecord,
-		authorizeHttp,
-		application,
 	} = options;
 	if (
 		typeof actorName !== "string" ||
 		!/^[A-Za-z0-9._:-]{1,128}$/u.test(actorName) ||
 		!isRivetDocumentBinding(document) ||
 		document.actorName === actorName ||
-		[verifyScope, authorizeRecord, authorizeHttp, application].some(
+		[verifyScope, authorizeRecord].some(
 			(fn) => typeof fn !== "function" || types.isProxy(fn),
 		)
 	)
 		throw new AlchemyIacError(
 			"RIVET_SOURCE_INVALID",
-			"a document, application and host authorities are required",
+			"a document and host authorities are required",
 		);
 	const clientNames = [
 		"actorName",
@@ -291,13 +326,72 @@ export function createRivetHttpDocumentApplication(
 			"the graph does not match the application actor",
 		);
 	const bindleName = graph.bindleName;
+	const binding = Object.freeze({
+		actorName,
+		document,
+		bindleName,
+		grant: scope.grant,
+		records: scope.records,
+	});
+	recordBindings.set(binding, { verify });
+	return binding;
+}
+export function createRivetHttpDocumentApplication(
+	options: RivetHttpDocumentOptions,
+): RivetHttpDocumentApplication {
+	if (typeof options !== "object" || options === null)
+		throw new AlchemyIacError(
+			"RIVET_SOURCE_INVALID",
+			"application options must be own data",
+		);
+	ownOptions(options, [
+		"actorName",
+		"document",
+		"graph",
+		"client",
+		"verifyScope",
+		"authorizeRecord",
+		"authorizeHttp",
+		"application",
+	]);
+	const {
+		actorName,
+		document,
+		graph,
+		client,
+		verifyScope,
+		authorizeRecord,
+		authorizeHttp,
+		application,
+	} = options;
+	if (
+		typeof authorizeHttp !== "function" ||
+		types.isProxy(authorizeHttp) ||
+		typeof application !== "function" ||
+		types.isProxy(application)
+	)
+		throw new AlchemyIacError(
+			"RIVET_SOURCE_INVALID",
+			"an application and HTTP authority are required",
+		);
+	const binding = createRivetDocumentRecordBinding({
+		actorName,
+		document,
+		graph,
+		client,
+		verifyScope,
+		authorizeRecord,
+	});
+	const verify = () => isRivetDocumentRecordBinding(binding);
+	const bindleName = binding.bindleName;
+
 	const entrypoint: RivetDocumentHttpEntrypoint = () => {
 		if (!verify())
 			throw new AlchemyIacError(
 				"RIVET_SOURCE_UNVERIFIED",
 				"document transport scope is unavailable",
 			);
-		const handler = application(scope.records);
+		const handler = application(binding.records);
 		if (
 			isRivetAsyncResult(handler) ||
 			typeof handler !== "function" ||
@@ -317,8 +411,8 @@ export function createRivetHttpDocumentApplication(
 		http,
 		document,
 		bindleName,
-		grant: scope.grant,
-		records: scope.records,
+		grant: binding.grant,
+		records: binding.records,
 	});
 	applications.set(result, { ...result, verify });
 	return result;
