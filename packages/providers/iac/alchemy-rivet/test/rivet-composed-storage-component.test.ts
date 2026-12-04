@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 
-it("runs a composed storage component through Alchemy-selected Rivet actors", {
+it("runs a composed messaging and storage component through Alchemy-selected Rivet actors", {
 	timeout: 180_000,
 }, async () => {
 	const directory = await mkdtemp(
@@ -24,7 +24,12 @@ it("runs a composed storage component through Alchemy-selected Rivet actors", {
 		const { transpile, writeFiles } = await import(
 			pathToFileURL(fromWit.resolve("@bytecodealliance/jco-transpile")).href
 		);
-		for (const name of ["keyvalue", "blobstore"]) {
+		for (const name of [
+			"keyvalue",
+			"blobstore",
+			"queue",
+			"durable-messaging",
+		]) {
 			const dependency = join(directory, "deps", `hobo-${name}`);
 			await mkdir(dependency, { recursive: true });
 			await writeFile(
@@ -36,21 +41,30 @@ it("runs a composed storage component through Alchemy-selected Rivet actors", {
 		}
 		const kv = "hobo:keyvalue/store@0.1.0";
 		const bucket = "hobo:blobstore/store@0.1.0";
+		const queue = "hobo:queue/queue@0.1.0";
+		const topic = "hobo:durable-messaging/messaging@0.1.0";
 		await writeFile(
 			join(directory, "probe.wit"),
-			`package hobo:storage-test@0.1.0;\nworld bridge-test { import ${kv}; import ${bucket}; export run: async func() -> string; }\n`,
+			`package hobo:storage-test@0.1.0;\nworld bridge-test { import ${kv}; import ${bucket}; import ${queue}; import ${topic}; export run: async func() -> string; }\n`,
 		);
 		const digest = `sha256:${createHash("sha256")
 			.update(new Uint8Array([4, 5]))
 			.digest("hex")}`;
+		const expiry = Date.now() + 110_000;
 		const guest = `import { get, set } from '${kv}';
 import { read, write } from '${bucket}';
+import { limits, enqueue } from '${queue}';
+import { limits as topicLimits, publish } from '${topic}';
 export async function run() {
  const a = await set('component-key', new Uint8Array([7]));
  const b = await write({ name:'component-object', contentType:'application/octet-stream', digest:'${digest}', size:2n, body:new Uint8Array([4,5]) });
  const c = await get('component-key');
  const d = await read('component-object');
- return a.tag + ':' + b.tag + ':' + c.val[0] + ':' + d.val.body[0];
+ const e = await limits();
+ const f = await topicLimits();
+ const g = await enqueue({ operation:{ id:'v1.${expiry}.guestqueue1234567', expiresAtMs:${expiry}n }, message:{ idempotencyKey:'component-job', body:new Uint8Array([3]), attributes:[] } });
+ const h = await publish({ operation:{ id:'v1.${expiry}.guesttopic1234567', expiresAtMs:${expiry}n }, topic:'orders', message:{ id:'component-event', subject:'created', payload:new Uint8Array([6]), attributes:[] } });
+ return a.tag + ':' + b.tag + ':' + c.val[0] + ':' + d.val.body[0] + ':' + e.tag + ':' + f.tag + ':' + g.tag + ':' + h.tag;
 }`;
 		const built = await componentize({
 			witPath: directory,
@@ -68,7 +82,13 @@ export async function run() {
 			asyncMode: "jspi",
 			asyncImports: ["get", "set", "delete"]
 				.map((name) => `${kv}#${name}`)
-				.concat(["read", "write", "delete"].map((name) => `${bucket}#${name}`)),
+				.concat(["read", "write", "delete"].map((name) => `${bucket}#${name}`))
+				.concat([
+					`${queue}#limits`,
+					`${queue}#enqueue`,
+					`${topic}#limits`,
+					`${topic}#publish`,
+				]),
 			asyncExports: ["run"],
 			wasiShim: false,
 		});
