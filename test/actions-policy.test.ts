@@ -15,7 +15,7 @@ import { lintActionsRepository } from "../scripts/lint-actions.ts";
 
 const template = await readFile(
 	new URL(
-		"../packages/ci/gh-actions/templates/hobo-ci-smoke.yml",
+		"../packages/providers/ci/gh-actions/templates/hobo-ci-smoke.yml",
 		import.meta.url,
 	),
 	"utf8",
@@ -504,7 +504,7 @@ ${routeWithDraftGate}  ci-deps-image:
         run: ${command}
 `;
 	const build =
-		"bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
+		"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
 	// The fallback may validate a candidate, but never promotes it.
 	const boxed = await lint(
 		await fixture({ "hobo-ci.yml": workflow(depsImageRunsOn, build) }),
@@ -555,7 +555,7 @@ ${routeWithDraftGate}  ci-deps-image:
 		await fixture({
 			"hobo-ci.yml": workflow("hobo", "true").replace(
 				"    steps:",
-				"    # see packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh\n    steps:",
+				"    # see packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh\n    steps:",
 			),
 		}),
 	);

@@ -32,7 +32,7 @@ export type ReplayAutowireSnippet = Readonly<{
 export function webReplayAutowire(): ReplayAutowireSnippet {
 	const privacy = defaultPrivacyPolicy();
 	return Object.freeze({
-		importLine: `import { createDefaultLocalTracker, createMemoryDualFixtures } from "@hobo/replay";`,
+		importLine: `import { createDefaultLocalTracker, createMemoryDualFixtures } from "@hobo/observability-replay";`,
 		initSnippet: [
 			`// HoBo Session Replay — local default on; set ${REPLAY_ENV_KILL}=0 to disable`,
 			`const __hoboReplayStore = createMemoryDualFixtures();`,

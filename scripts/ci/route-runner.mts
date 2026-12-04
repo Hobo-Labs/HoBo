@@ -2044,6 +2044,22 @@ export async function divertSaturatedPrBatch(input: {
 			return undefined;
 		}
 	};
+	const pickupEvidence = async (label: string) => {
+		const nowMs = input.now();
+		const view = await observeQueue({
+			read: input.read,
+			repository: input.repository,
+			ownRunId: input.ownRunId,
+			labels: [label],
+			limits: input.limits,
+			nowMs,
+			slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
+		});
+		const load = labelLoad(view.jobs, label, nowMs, RECENT_PICKUP_SECONDS);
+		return takingJobs(load, input.limits)
+			? describeLoad(label, load, RECENT_PICKUP_SECONDS)
+			: undefined;
+	};
 	const fleetPools = async (): Promise<PoolObservation<RouteTier>[]> => {
 		const fleet = input.labels.fleet;
 		if (fleet === input.labels.trunk) return [];
@@ -2056,17 +2072,33 @@ export async function divertSaturatedPrBatch(input: {
 			const slotsOf = idleRunnerCount;
 			const fleetIdle = slotsOf(observation.poolRunners);
 			const fleetFree = observation.saturation.saturated ? 0 : fleetIdle;
+			const evidence =
+				observation.poolRunners === undefined &&
+				!observation.saturation.saturated
+					? await pickupEvidence(fleet).catch(() => undefined)
+					: undefined;
 			const overflowIdle = slotsOf(observation.overflowRunners);
-			const fleetPool: PoolObservation<RouteTier> = {
-				id: `fleet:${fleet}`,
-				label: fleet,
-				tier: "fleet",
-				priceClass: "free",
-				health: "unproven",
-				idleOnPage: fleetIdle,
-				freeSlots: fleetFree,
-				reason: `${fleet} has ${fleetFree} idle runner(s) (${observation.saturation.summary})`,
-			};
+			const fleetPool: PoolObservation<RouteTier> =
+				evidence === undefined
+					? {
+							id: `fleet:${fleet}`,
+							label: fleet,
+							tier: "fleet",
+							priceClass: "free",
+							health: "unproven",
+							idleOnPage: fleetIdle,
+							freeSlots: fleetFree,
+							reason: `${fleet} has ${fleetFree} idle runner(s) (${observation.saturation.summary})`,
+						}
+					: {
+							id: `fleet:${fleet}`,
+							label: fleet,
+							tier: "fleet",
+							priceClass: "free",
+							health: "healthy",
+							freeSlots: UNREADABLE_RUNNER_PAGE_SLOTS,
+							reason: `the runner list is unreadable to the workflow token, and ${evidence} (${observation.saturation.summary})`,
+						};
 			if (
 				(input.candidates ?? []).some(
 					(candidate) => candidate.label === AGENT37_OVERFLOW_RUNNER_LABEL,

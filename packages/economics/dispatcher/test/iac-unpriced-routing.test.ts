@@ -6,7 +6,7 @@ import {
 	createTargetPricingInventory,
 	hashTargetPricingInventory,
 	targetPricingUnavailable,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSqliteIacRouteAuthority } from "../src/iac-route-sqlite.js";
 import {

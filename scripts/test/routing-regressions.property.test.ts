@@ -412,7 +412,7 @@ describe("routing regressions, one property per fixed bug", () => {
 
 	it("R12 #1972: an expired routing slip never decides (the slip-expired fallback)", () => {
 		const text = readFileSync(
-			"packages/ci/gh-actions/data-models/fixtures/valid/routing-slip.json",
+			"packages/providers/ci/gh-actions/data-models/fixtures/valid/routing-slip.json",
 			"utf8",
 		);
 		const issued = Date.parse("2026-11-13T16:00:00.000Z");

@@ -4,7 +4,7 @@ import {
 	checkPactInventory,
 	loadPactDirectory,
 	verifyPact,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 
 import {

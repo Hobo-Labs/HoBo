@@ -26,6 +26,6 @@ publish-freight:
     HOBO_ID_TOKEN:
       aud: hobo.cd
   script:
-    - npm install --global @hobo/cli
+    - npm install --global @hobo/commands
     # Nudge: schedules a poll of the `billing` source; never creates Freight from this payload.
     - hobo deploy source poll billing --publisher-token-stdin <<<"$HOBO_ID_TOKEN"

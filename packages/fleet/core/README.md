@@ -1,4 +1,4 @@
-# `@hobo/fleet`
+# `@hobo/fleet-core`
 
 One package for every fleet. A **fleet** is a named set of members
 inside one tenant, with one policy and one coordination mode; a **member** is a
@@ -9,7 +9,7 @@ coordinating members: `MANY_ACTIVE` (work is offered, claimed, ordered and
 receipted) and `ONE_ACTIVE` (the assignment register decides which member is
 active). It has no I/O beyond `node:crypto`: the bus, the key stores, the
 sandboxes and the transports are ports, implemented in `@hobo/fleet-nats`,
-`@hobo/fleet-agent`, `@hobo/fleet-p2p` and `@hobo/connectivity`.
+`@hobo/fleet-agent`, `@hobo/fleet-p2p` and `@hobo/fleet-connectivity`.
 
 It is used in two modes with one code path. In **authority mode** members cross
 a trust boundary, records are signed and credentials issued. In **local mode**
@@ -27,18 +27,18 @@ in sync with that list so Fabric can install on pull requests.
 
 | Subpath | Holds |
 |---|---|
-| `@hobo/fleet` | Generated records, the ports of `src/ports.ts`, `FleetError` codes, the signing contexts, event and log-event names, branded ids and their `parse*` constructors |
-| `@hobo/fleet/keys` | JWKs and thumbprints, member ids, signed and witnessed envelopes, trust acceptance, DPoP, sealing, session keys, fingerprint words, the in-memory key store and credential issuer |
-| `@hobo/fleet/membership` | The enrollment authority, fleet commands, local mode, sign-in, the recorder and registry projection, governed decisions |
-| `@hobo/fleet/observation` | Observations, fit, eligibility for active, ranking and claim turns, fleet views and verdicts, the reliability ledger |
-| `@hobo/fleet/assignment` | The one-active assignment register (moved from `@hobo/backend-routing`, names kept), membership epochs, the cache-key replica, the one-active loop |
-| `@hobo/fleet/work` | Work digests, trust classes, sandbox tiers, order, claim and start-fence checks, the dispatcher and executor, the `oci-command` work kind |
-| `@hobo/fleet/transport` | Session authorisation, AEAD framing, transport selection, serving sessions, verified blob fetch |
-| `@hobo/fleet/audit` | The audit hash chain, its verification, the witness |
-| `@hobo/fleet/agent` | The device agent |
-| `@hobo/fleet/client` | The typed HTTP client of the authority |
-| `@hobo/fleet/verdict-wire` | `parseFleetVerdict`, a file with no imports for the route job |
-| `@hobo/fleet/testing` | The in-memory bus, event store and fake sandbox, `createTestAuthority`, and the conformance suites |
+| `@hobo/fleet-core` | Generated records, the ports of `src/ports.ts`, `FleetError` codes, the signing contexts, event and log-event names, branded ids and their `parse*` constructors |
+| `@hobo/fleet-core/keys` | JWKs and thumbprints, member ids, signed and witnessed envelopes, trust acceptance, DPoP, sealing, session keys, fingerprint words, the in-memory key store and credential issuer |
+| `@hobo/fleet-core/membership` | The enrollment authority, fleet commands, local mode, sign-in, the recorder and registry projection, governed decisions |
+| `@hobo/fleet-core/observation` | Observations, fit, eligibility for active, ranking and claim turns, fleet views and verdicts, the reliability ledger |
+| `@hobo/fleet-core/assignment` | The one-active assignment register (moved from `@hobo/economics-backend-routing`, names kept), membership epochs, the cache-key replica, the one-active loop |
+| `@hobo/fleet-core/work` | Work digests, trust classes, sandbox tiers, order, claim and start-fence checks, the dispatcher and executor, the `oci-command` work kind |
+| `@hobo/fleet-core/transport` | Session authorisation, AEAD framing, transport selection, serving sessions, verified blob fetch |
+| `@hobo/fleet-core/audit` | The audit hash chain, its verification, the witness |
+| `@hobo/fleet-core/agent` | The device agent |
+| `@hobo/fleet-core/client` | The typed HTTP client of the authority |
+| `@hobo/fleet-core/verdict-wire` | `parseFleetVerdict`, a file with no imports for the route job |
+| `@hobo/fleet-core/testing` | The in-memory bus, event store and fake sandbox, `createTestAuthority`, and the conformance suites |
 
 Each subpath is a barrel that only re-exports its directory under `src/`.
 
@@ -46,7 +46,7 @@ Each subpath is a barrel that only re-exports its directory under `src/`.
 
 Each part has its own README next to its code.
 
-- **Keys** (`@hobo/fleet/keys`) —
+- **Keys** (`@hobo/fleet-core/keys`) —
   [`src/keys/README.md`](src/keys/README.md). JWK parsing and RFC 7638
   thumbprints, member ids (`dev_` + 32 hex of SHA-256 of the thumbprint text;
   `bkd_`/`tgt_` from tenant, kind, fleet and name), signed and witnessed
@@ -55,20 +55,20 @@ Each part has its own README next to its code.
   parameters, BIP-39 fingerprint words, and the in-memory key store and
   credential issuer. `node:crypto` only. The memory key store also runs the
   shared `runKeyStoreConformance` suite.
-- **Assignment** (`@hobo/fleet/assignment`) —
+- **Assignment** (`@hobo/fleet-core/assignment`) —
   [`src/assignment/README.md`](src/assignment/README.md). The one-active
-  register moved from `@hobo/backend-routing` with its algorithm unchanged,
+  register moved from `@hobo/economics-backend-routing` with its algorithm unchanged,
   log formats 1 and 2, the cache-key replica (stored key
   `hobo:fleet:assignment`), membership epochs (off by default) and
   `createOneActiveFleet`. The loop uses `eligibleForActive` from
-  `@hobo/fleet/observation`.
-- **Conformance suites** (`@hobo/fleet/testing`) —
+  `@hobo/fleet-core/observation`.
+- **Conformance suites** (`@hobo/fleet-core/testing`) —
   [`src/testing/conformance/README.md`](src/testing/conformance/README.md).
   The seven suites (bus, transport, sandbox logic, sandbox isolation probe,
   key store, replica, journal) every adapter of a fleet port runs against
   itself, and what each `make` must return.
 
-- **Membership** (`@hobo/fleet/membership`) —
+- **Membership** (`@hobo/fleet-core/membership`) —
   [`src/membership/README.md`](src/membership/README.md). The enrollment
   authority: members and bootstrap tokens, approval (`SINGLE`, `DUAL`,
   `AUTO_OWNER`), sponsored members, credentials and session tickets,
@@ -76,44 +76,44 @@ Each part has its own README next to its code.
   implements the member and token methods of `FleetApi` and routes the rest to
   `AuthorityParts`; after each record change it also publishes the signed
   record to the registry straight away.
-- **Sign-in** (`@hobo/fleet/membership`) —
+- **Sign-in** (`@hobo/fleet-core/membership`) —
   [`src/signin/README.md`](src/signin/README.md). `createSignIn`: browser
   (PKCE, loopback redirect) and device-code flows that issue a 15-minute,
   DPoP-bound person token, refreshable for 12 hours.
-- **Observation** (`@hobo/fleet/observation`) —
+- **Observation** (`@hobo/fleet-core/observation`) —
   [`src/observation/README.md`](src/observation/README.md). Signed
   observations and `acceptObservation`, `fitWork`, `eligibleForActive`,
   ranking and claim turns, fleet views and verdicts, `parseFleetVerdict`, and
   the reliability ledger. Moved from `packages/ci/core/src/mesh/`.
-- **Transport** (`@hobo/fleet/transport`) —
+- **Transport** (`@hobo/fleet-core/transport`) —
   [`src/transport/README.md`](src/transport/README.md). Session
   authorisation, ChaCha20-Poly1305 framing, transport selection (`p2p`, then
   `overlay`, then `bus-relay`), the session server with its private session
   protocol (shell and forward are batched, not interactive), and verified blob
   fetch.
-- **Audit** (`@hobo/fleet/audit`) —
+- **Audit** (`@hobo/fleet-core/audit`) —
   [`src/audit/README.md`](src/audit/README.md). The authority's hash chain
   with checkpoints every 60 s or 1,000 entries, `verifyAuditChain`, and the
   witness that co-signs checkpoints and trust proposals. Only one replica may
   run the chain.
-- **Work** (`@hobo/fleet/work`) —
+- **Work** (`@hobo/fleet-core/work`) —
   [`src/work/README.md`](src/work/README.md). Work digests, trust classes,
   sandbox tiers, the dispatcher's claim rules (`discard`, `not-entitled`,
   `early`, `valid`), the dispatcher and executor loops, order acceptance with
   receipts, the start fence, and the `oci-command` work kind (its work key is
   the submission id).
-- **Recorder and registry projection** (`@hobo/fleet/membership`) — [`src/recorder/README.md`](src/recorder/README.md). The recorder
+- **Recorder and registry projection** (`@hobo/fleet-core/membership`) — [`src/recorder/README.md`](src/recorder/README.md). The recorder
   verifies and journals offers, claims, orders, receipts and session-close
   facts with per-stream resume points, and is the only emitter of the four
   fleet usage types; the projection re-signs member and fleet records (fleet
   records first) and publishes fleet views.
-- **Fleet commands** (`@hobo/fleet/membership`) —
+- **Fleet commands** (`@hobo/fleet-core/membership`) —
   [`src/fleets/README.md`](src/fleets/README.md). `listFleets`, `getFleet`,
   `defineFleet`, `fleetView`, `fleetVerdict`, `grantSession` and
   `submitWork`, journalled on `fleet-fleet-*`, `fleet-session-*` and
   `fleet-work-*`; a fleet's coordination mode is immutable and `submitWork`
   is idempotent while the earlier submission is unexpired.
-- **Agent** (`@hobo/fleet/agent`) —
+- **Agent** (`@hobo/fleet-core/agent`) —
   [`src/agent/README.md`](src/agent/README.md). `createFleetAgent`:
   enrollment (a 24-hour key bundle, retried once as 1 hour when policy
   refuses), credential refresh with a persisted nonce (F19), bundle renewal at
@@ -123,13 +123,13 @@ Each part has its own README next to its code.
   drains and restarts when memberships change), session serving, and control
   messages. It has no initiator API, and a newly joined fleet's offers are
   read from "new".
-- **Client** (`@hobo/fleet/client`) —
+- **Client** (`@hobo/fleet-core/client`) —
   [`src/client/README.md`](src/client/README.md). `createFleetClient`: one
   method per `FleetApi` route except the four browser-only ones, protobuf
   JSON bodies, `FleetFailure` answers (nothing throws), and DPoP per route.
   Its PACT is `contracts/fleet-authority.pact.json`; the in-process authority
   stand-in and memory bus connector are in `examples/`.
-- **Local mode** (`@hobo/fleet/membership`) —
+- **Local mode** (`@hobo/fleet-core/membership`) —
   [`src/local/README.md`](src/local/README.md). `createLocalFleet` composes
   the real enrollment state machine and fleet commands in one process with
   an in-memory event store and registry, nothing signed and no bus. It
@@ -158,7 +158,7 @@ Commands are the methods of `EnrollmentAuthority`. Each reads its stream, decide
 
 ## Gates
 
-- **TypeScript:** `pnpm --filter @hobo/fleet run build`.
+- **TypeScript:** `pnpm --filter @hobo/fleet-core run build`.
 - **Protobuf + CUE:** `data-models/fleet.proto` holds every record and
   `data-models/fleet.cue` constrains every message, with valid and invalid
   fixtures under `data-models/fixtures/`; `src/_generated/fleet_pb.ts` is
@@ -171,7 +171,7 @@ Commands are the methods of `EnrollmentAuthority`. Each reads its stream, decide
   is still to land.
 - **Contract snapshot:** `contracts/api.snapshot.d.ts`, checked by
   `node --import tsx scripts/emit-fleet-contracts.mts --check`.
-- **Tests:** `test/<area>/` per subpath; `pnpm exec turbo run test --filter @hobo/fleet`.
+- **Tests:** `test/<area>/` per subpath; `pnpm exec turbo run test --filter @hobo/fleet-core`.
 - **Integration lane:** `.github/workflows/fleet-integration.yml` runs
   `fleet:verify` and every fleet integration test on `hobo` (pull requests) or
   `hobo-trunk` (trunk events). No `vars.HOBO_CI_*` variable picks the runner:

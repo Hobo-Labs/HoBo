@@ -86,7 +86,7 @@ const FORBIDDEN_IN_UNRELATED_CI_PACKAGES = [
 ] as const;
 
 describe("GitHub isolation boundary for non-GitHub CI packages", () => {
-	it("keeps @hobo/ci domain, cluster, host, and app.ts completely free of GitHub Actions specifics", () => {
+	it("keeps @hobo/ci-core domain, cluster, host, and app.ts completely free of GitHub Actions specifics", () => {
 		const neutralCore = [
 			join(PACKAGES_DIR, "ci/core/src/app.ts"),
 			...collectTypeScriptFiles(join(PACKAGES_DIR, "ci/core/src/domain")),
@@ -144,10 +144,10 @@ describe("GitHub isolation boundary for non-GitHub CI packages", () => {
 		expect(hostLayerEscapeSpecifier("../domain/ids.js")).toBe(false);
 	});
 
-	it("keeps @hobo/ci neutral domain imports inside the declared workspace dependency closure", () => {
+	it("keeps @hobo/ci-core neutral domain imports inside the declared workspace dependency closure", () => {
 		const allowlist = buildCiNeutralImportAllowlist(REPO_ROOT);
 		expect(allowlist.has("@hobo/core")).toBe(true);
-		expect(allowlist.has("@hobo/broker")).toBe(true);
+		expect(allowlist.has("@hobo/economics-broker")).toBe(true);
 		expect(allowlist.has("@hobo/ci-gh-actions")).toBe(false);
 
 		const neutralCore = [
@@ -174,7 +174,11 @@ describe("GitHub isolation boundary for non-GitHub CI packages", () => {
 	});
 
 	it("keeps non-GitHub CI packages (ci-ado, ci-cf, ci-dagger) isolated from @hobo/ci-gh-actions and GitHub Actions runner logic", () => {
-		const packages = ["ci/ado", "ci/cf", "ci/dagger"] as const;
+		const packages = [
+			"providers/ci/ado",
+			"providers/ci/cf",
+			"providers/ci/dagger",
+		] as const;
 		const violations: string[] = [];
 
 		for (const pkg of packages) {

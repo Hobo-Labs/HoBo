@@ -5,8 +5,8 @@ import {
 	PipelineRecordSchema,
 	RolloutStrategy,
 	TrustedPublisherRecordSchema,
-} from "@hobo/cd";
-import { runDeliveryRecordsConformance } from "@hobo/conformance";
+} from "@hobo/cd-core";
+import { runDeliveryRecordsConformance } from "@hobo/testing-conformance";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { delivery, GITHUB_ISSUER, pipeline, publisher, RELEASE_WORKFLOW, source, weekendFreeze } from "../src/hobo.delivery.js";

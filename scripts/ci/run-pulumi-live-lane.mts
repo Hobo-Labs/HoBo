@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { withoutSecretEnv } from "../../packages/ci/project/src/secret-custody.js";
+import { withoutSecretEnv } from "../../apps/ci/src/secret-custody.js";
 import {
 	createPulumiAutomationAdapter,
 	createPulumiCliAutomationEngine,
-} from "../../packages/iac/pulumi/src/index.js";
+} from "../../packages/providers/iac/pulumi/src/index.js";
 import {
 	createHelloBindlePlan,
 	realizeHelloBindle,
-} from "../../packages/providers/cloudflare/src/index.js";
+} from "../../packages/providers/cloud/cloudflare/src/index.js";
 
 export const LIVE_LANE_TOKEN_REF = "owner://CLOUDFLARE_API_TOKEN";
 

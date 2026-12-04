@@ -165,7 +165,7 @@
 						},
 						"annotations": {
 							"hobo.dev/camp-id": "store-paris",
-							"hobo.dev/set-id": "set_e40220f01ebc",
+							"hobo.dev/set-id": "set_0519aa1ccdbb",
 							"hobo.dev/manifests-digest": "sha256:47099abe5d24e028e0cdbb50db9c1ba64e64ec9e4a77a55b433af95b581f5643",
 							"hobo.dev/fence": "7"
 						},
@@ -320,7 +320,7 @@
 						},
 						"annotations": {
 							"hobo.dev/camp-id": "store-paris",
-							"hobo.dev/set-id": "set_e40220f01ebc",
+							"hobo.dev/set-id": "set_0519aa1ccdbb",
 							"hobo.dev/manifests-digest": "sha256:47099abe5d24e028e0cdbb50db9c1ba64e64ec9e4a77a55b433af95b581f5643",
 							"hobo.dev/fence": "7"
 						},
@@ -542,7 +542,7 @@
 						},
 						"annotations": {
 							"hobo.dev/camp-id": "store-paris",
-							"hobo.dev/set-id": "set_e40220f01ebc",
+							"hobo.dev/set-id": "set_0519aa1ccdbb",
 							"hobo.dev/manifests-digest": "sha256:47099abe5d24e028e0cdbb50db9c1ba64e64ec9e4a77a55b433af95b581f5643",
 							"hobo.dev/fence": "7"
 						},

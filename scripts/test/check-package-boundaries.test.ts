@@ -41,11 +41,11 @@ describe("check-package-boundaries", () => {
 			);
 
 		assert.ok(
-			has("packages/secrets/openbao", "packages/identity/core"),
+			has("packages/providers/secrets/openbao", "packages/identity/core"),
 			"the real adapter-openbao -> identity edge went missing",
 		);
 		assert.ok(
-			!has("packages/identity/core", "packages/secrets/openbao"),
+			!has("packages/identity/core", "packages/providers/secrets/openbao"),
 			"a quoted import in a remediation message was counted as a dependency",
 		);
 		assert.deepEqual(report.violations, []);
@@ -55,9 +55,9 @@ describe("check-package-boundaries", () => {
 	it("still finds ordinary imports, so the fix did not blind the scan", () => {
 		const { report } = run();
 		for (const [from, to] of [
-			["packages/topology/yards", "packages/foundation/core"],
-			["packages/topology/camps", "packages/bindles/core"],
-			["packages/topology/cloud-providers", "packages/providers/azure"],
+			["packages/core/yards", "packages/core/kernel"],
+			["packages/core/camps", "packages/core/bindles"],
+			["packages/providers/cloud/defaults", "packages/providers/cloud/azure"],
 		] as const) {
 			assert.ok(
 				report.edges.some(
@@ -77,7 +77,7 @@ describe("dev-only contract-harness edge", () => {
 		assert.ok(
 			report.edges.some(
 				(edge) =>
-					edge.from_path === "packages/packs/framework" &&
+					edge.from_path === "packages/providers/packs/framework" &&
 					edge.to_path === "packages/testing/contract-harness",
 			),
 			"pack-framework -> contract-harness is missing from the graph, so a clean run proves nothing about the dev exemption",

@@ -1,4 +1,4 @@
-import { CD_DEFAULTS } from "@hobo/cd";
+import { CD_DEFAULTS } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import {
 	componentManifestDigest,

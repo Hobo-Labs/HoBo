@@ -5,7 +5,7 @@ import {
 	type DurableQueueOperation,
 	parseDurableQueueLimits,
 } from "@hobo/core";
-import type * as Wit from "@hobo/wit/queue";
+import type * as Wit from "@hobo/runtime-wit/queue";
 import {
 	parseQueueDequeue,
 	parseQueueEnqueue,

@@ -1,12 +1,12 @@
 # CD conformance kit
 
-This example shows how to prove an adapter against the `@hobo/cd`
-conformance suites in `@hobo/conformance`. It ships an
+This example shows how to prove an adapter against the `@hobo/cd-core`
+conformance suites in `@hobo/testing-conformance`. It ships an
 in-memory reference adapter for every suite. Each reference passes. Each one
 also has *mutants*, copies broken in exactly one way, and the suite catches
 every one of them.
 
-| Suite (`@hobo/conformance`) | Port or invariant | What it proves |
+| Suite (`@hobo/testing-conformance`) | Port or invariant | What it proves |
 |---|---|---|
 | `runRealizerConformance` | `Realizer` | Converges only by observation (I5), idempotent (I12), fenced, aborts cleanly, typed failures, secret-free (I9) |
 | `runTrafficShifterConformance` | `TrafficShifter` | Declared offerings, apply and status agree, honest when it has no traffic capability (I6, C5) |
@@ -32,7 +32,7 @@ every one of them.
 ## Use it for your adapter
 
 ```ts
-import { assertCdConformance, runRealizerConformance } from "@hobo/conformance";
+import { assertCdConformance, runRealizerConformance } from "@hobo/testing-conformance";
 
 const report = await runRealizerConformance({
   subject: "my-provider-realizer",
@@ -45,8 +45,8 @@ assertCdConformance(report); // throws CdConformanceError naming each failed ass
 
 The suites type against structural shapes (`RealizerLike`, `CampInventoryLike`
 and so on). Those shapes copy the frozen `packages/cd/core/src/ports.ts`, so any
-real `@hobo/cd` implementation fits them. `test/kit.test.ts` checks the
-mirrored enum values against the generated `@hobo/cd` enums.
+real `@hobo/cd-core` implementation fits them. `test/kit.test.ts` checks the
+mirrored enum values against the generated `@hobo/cd-core` enums.
 
 A harness that leaves out a probe a suite needs, such as
 `target.lieOnNextApply`, fails that assertion. It does not pass by default.
