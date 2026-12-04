@@ -12,7 +12,10 @@ import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
-import { createCloudflareD1QueueStore } from "../src/cloudflare-d1-queue.js";
+import {
+	createCloudflareD1QueueScope,
+	createCloudflareD1QueueStore,
+} from "../src/cloudflare-d1-queue.js";
 import {
 	cloudflareD1DurableQueueMapper,
 	withCloudflareD1DurableQueue,
@@ -114,6 +117,91 @@ it("does not treat a failed D1 response as an empty or committed result", async 
 	expect(await store.compareAndSwap(0, new Uint8Array([1]))).toEqual({
 		status: "unknown",
 	});
+});
+
+it("scopes each declared queue independently in a multi-queue Bindle", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "queues" },
+	});
+	try {
+		const database = await simulator.getD1Database("DB");
+		const graph = {
+			bindleName: "shop",
+			applicationName: "web",
+			resources: {
+				web: {
+					name: "web",
+					kind: "application",
+					declaredAllow: [],
+					dependsOn: ["queue", "queue"],
+				},
+				orders: {
+					name: "orders",
+					kind: "queue",
+					declaredAllow: ["enqueue"],
+					dependsOn: [],
+				},
+				emails: {
+					name: "emails",
+					kind: "queue",
+					declaredAllow: ["dequeue"],
+					dependsOn: [],
+				},
+			},
+			edges: [
+				{ from: "web", to: "orders" },
+				{ from: "web", to: "emails" },
+			],
+		};
+		const make = (resourceName: string) =>
+			createCloudflareD1QueueScope({
+				graph,
+				resourceName,
+				database,
+				queueKey: resourceName,
+				limits: DURABLE_QUEUE_MAX_LIMITS,
+				maxInFlight: 2,
+				timeoutMs: 5000,
+				now: () => 1000,
+				verify: (claim) =>
+					claim.database === database &&
+					claim.queueKey === resourceName &&
+					claim.grant.resourceName === resourceName,
+			});
+		const orders = make("orders");
+		const emails = make("emails");
+		expect((await orders.queue.limits()).tag).toBe("available");
+		expect((await emails.queue.limits()).tag).toBe("available");
+		expect(
+			(
+				await orders.queue.enqueue({
+					operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
+					message: {
+						idempotencyKey: "job",
+						body: new Uint8Array([1]),
+						attributes: [],
+					},
+				})
+			).tag,
+		).toBe("committed");
+		expect(
+			await emails.queue.dequeue({
+				operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
+				maxMessages: 1,
+				visibilityTimeoutMs: 10n,
+			}),
+		).toMatchObject({ tag: "committed", val: [] });
+		orders.revoke();
+		expect((await orders.queue.limits()).tag).toBe("unavailable");
+		expect((await emails.queue.limits()).tag).toBe("available");
+		emails.revoke();
+		expect(() => make("unknown")).toThrow("invalid_binding");
+	} finally {
+		await simulator.dispose();
+	}
 });
 
 it("runs the durable queue in workerd against its D1 binding across requests", async () => {
