@@ -245,7 +245,8 @@ export function awsHttpBindleMappers<Requirements>(
 					const expected =
 						binding.kind === "kv" ||
 						binding.kind === "queue" ||
-						binding.kind === "topic"
+						binding.kind === "topic" ||
+						binding.kind === "data"
 							? "AWS.DynamoDB.Table"
 							: binding.kind === "bucket"
 								? "AWS.S3.Bucket"
@@ -269,7 +270,8 @@ export function awsHttpBindleMappers<Requirements>(
 					env[binding.environment] =
 						binding.kind === "kv" ||
 						binding.kind === "queue" ||
-						binding.kind === "topic"
+						binding.kind === "topic" ||
+						binding.kind === "data"
 							? (dependency as Table).tableArn
 							: binding.kind === "bucket"
 								? (dependency as Bucket).bucketName
