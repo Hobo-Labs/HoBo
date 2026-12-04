@@ -82,6 +82,7 @@ export interface RivetBindleKvHost {
 }
 export interface RivetBindleBucketHost {
 	readonly bucket: (resourceName: string) => RivetBucketRecordBinding["store"];
+	readonly wit: (resourceName: string) => RivetBucketRecordBinding["wit"];
 }
 export interface RivetBindleMessagingApplication {
 	readonly application: RivetHttpTopicBusApplication;
@@ -440,6 +441,14 @@ export function createRivetBindleMessagingApplication(
 			);
 			if (!binding || !isRivetBucketRecordBinding(binding)) return invalid();
 			return binding.store;
+		},
+		wit(resourceName: string) {
+			const binding = findBounded(
+				capturedBuckets,
+				(item) => item.grant.resourceName === resourceName,
+			);
+			if (!binding || !isRivetBucketRecordBinding(binding)) return invalid();
+			return binding.wit;
 		},
 	});
 	const host = createBindleRemoteQueueWitHost(topicOptions.bindle, captured, {
