@@ -743,7 +743,8 @@ processing Bindle graphs and provider results. Later changes to
 
 `createDurableQueueWitHost` in `@hobo/runtime-core/durable-queue-host` exposes the
 asynchronous queue component interface around a `DurableQueue` provider. It
-checks and copies component requests and provider responses, authorizes dispatch
+checks and copies component requests and provider responses, returns an explicit
+`rejected(invalid-argument)` for invalid input before dispatch, authorizes dispatch
 and disclosure, and reports an uncertain outcome when a call times out, access
 is denied, or a response cannot be trusted. Work that outlives a timeout keeps
 its per-host capacity slot until it settles; a repeated in-flight operation is
@@ -756,7 +757,9 @@ the limits, supply a trusted clock and authorization callback, and bound the
 number of host instances. A synchronous blocked callback cannot be interrupted
 by the deadline. The bounded queue model describes a single-dispatch abstraction;
 it does not prove this host or the provider's replay and durability assumptions.
-The host does not itself implement or map a cloud queue.
+The finite `QueueInputOutcome` model checks input rejection before dispatch and
+unknown outcomes after an uncertain dispatch; it abstracts validation and provider
+behavior. The host does not itself implement or map a cloud queue.
 
 `createBindleQueueWitHost` in `@hobo/runtime-core/bindle-queue-host` binds the
 named queues used by one application in a captured Bindle graph. Each queue
