@@ -179,7 +179,11 @@ export function createCloudflareD1DocumentExecutor(options: {
 					}),
 				]);
 				if (!permitsInitialization("disclose"))
-					throw new CloudflareD1DocumentError("INITIALIZATION_DENIED");
+					throw new CloudflareD1DocumentError(
+						initializationQuarantined
+							? "INITIALIZATION_UNAVAILABLE"
+							: "INITIALIZATION_DENIED",
+					);
 				initialized = true;
 			} catch (cause) {
 				throw new AtomicDocumentOutcomeUnknown(cause);
