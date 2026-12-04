@@ -1100,6 +1100,11 @@ The runner includes the secret runtime and HTTP ingress, mapper, and financial
 preview specifications alongside the storage and emulator tests.
 The queue export scenario uses a fresh mapped queue identity for each run so
 previous simulator messages cannot satisfy or obscure its delivery check.
+Vercel's SQS emulator does not implement queue tags, so the queue ownership test
+adds a test-only tag adapter backed by the emulator's queue identities. It tests
+tag creation, updates, deletion and replacement; it does not establish AWS tag
+propagation or production behavior. The unmodified emulator's unsupported tag
+operation is tested separately.
 The pricing workflow uses HoBo's routed CI runner for the simulator job, with
 the same hosted fallback as the other pricing checks and a 40-minute job limit.
 The bounded-model job has a 60-minute overall limit; individual model-checking
