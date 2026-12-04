@@ -15,7 +15,6 @@ function denial(error: unknown): Denial | undefined {
 	return undefined;
 }
 
-/** Adapts scoped, eventually consistent Workers KV to HoBo's async WIT host. */
 export function createCloudflareKvWitHost(
 	store: CloudflareKvStore,
 ): AsyncKvWitHost {
