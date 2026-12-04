@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	BINDLE_BUCKET_WIT_INTERFACE,
 	createBindleBucketScope,
+	createBindleBucketScopeFromWit,
 	instantiateBindleBucketAsync,
 } from "../src/bindle-bucket-host.js";
 import type { AsyncKvPort } from "../src/bindle-kv-host.js";
@@ -58,6 +59,110 @@ const object = (name: string, body = new Uint8Array([1, 2, 3])) => ({
 	body,
 });
 const options = { maxInFlight: 2, timeoutMs: 100, verify: () => true };
+
+it("scopes a native object host for verified component startup", async () => {
+	const value = object("photo");
+	let saved:
+		| {
+				name: string;
+				contentType: string;
+				digest: string;
+				size: bigint;
+				body: Uint8Array;
+		  }
+		| undefined;
+	const host = {
+		read: vi.fn(async () => ({ tag: "ok" as const, val: saved })),
+		write: vi.fn(async (input: NonNullable<typeof saved>) => {
+			saved = input;
+			return { tag: "ok" as const };
+		}),
+		delete: vi.fn(async () => ({ tag: "ok" as const })),
+	};
+	const scope = createBindleBucketScopeFromWit(graph, "images", host, {
+		...options,
+		verify: (claim) => claim.port === host,
+	});
+	expect(await scope.wit.write({ ...value, size: BigInt(value.size) })).toEqual(
+		{ tag: "ok" },
+	);
+	expect(await scope.wit.read(value.name)).toEqual({
+		tag: "ok",
+		val: { ...value, size: BigInt(value.size) },
+	});
+	expect(await scope.wit.delete(value.name)).toEqual({
+		tag: "denied",
+		val: "forbidden",
+	});
+	expect(host.delete).not.toHaveBeenCalled();
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	try {
+		const component = {
+			digest: `sha256:${"a".repeat(64)}`,
+			imports: [BINDLE_BUCKET_WIT_INTERFACE],
+			instantiate: () => "ready",
+		};
+		await expect(
+			instantiateBindleBucketAsync(host, { component, verify: () => true }),
+		).rejects.toThrow("bindle_bucket.invalid_component");
+		expect(
+			await instantiateBindleBucketAsync(scope.wit, {
+				component,
+				verify: () => true,
+			}),
+		).toEqual({ status: "started", value: "ready" });
+	} finally {
+		vi.unstubAllGlobals();
+	}
+	scope.revoke();
+	expect(await scope.wit.read(value.name)).toEqual({
+		tag: "denied",
+		val: "forbidden",
+	});
+});
+
+it("preserves unknown native object mutations and quarantines unobservable calls", async () => {
+	const uncertain = createBindleBucketScopeFromWit(
+		graph,
+		"images",
+		{
+			read: async () => ({ tag: "ok", val: undefined }),
+			write: async () => ({
+				tag: "unknown",
+				val: { requestId: "request-1", fingerprint: "fingerprint-1" },
+			}),
+			delete: async () => ({ tag: "ok" }),
+		},
+		options,
+	);
+	const value = object("photo");
+	expect(
+		await uncertain.wit.write({ ...value, size: BigInt(value.size) }),
+	).toEqual({
+		tag: "unknown",
+		val: { requestId: "request-1", fingerprint: "fingerprint-1" },
+	});
+	const write = vi.fn((): Promise<never> => {
+		throw new Error("unknown dispatch");
+	});
+	const blocked = createBindleBucketScopeFromWit(
+		graph,
+		"images",
+		{
+			read: async () => ({ tag: "ok", val: undefined }),
+			write,
+			delete: async () => ({ tag: "ok" }),
+		},
+		{ ...options, maxInFlight: 1 },
+	);
+	expect(
+		await blocked.wit.write({ ...value, size: BigInt(value.size) }),
+	).toEqual({ tag: "unknown", val: undefined });
+	expect(
+		await blocked.wit.write({ ...value, size: BigInt(value.size) }),
+	).toEqual({ tag: "denied", val: "capacity-exhausted" });
+	expect(write).toHaveBeenCalledTimes(1);
+});
 describe("scoped bucket objects backed by an asynchronous byte store", () => {
 	it("verifies component identity and exact async blobstore import before starting", async () => {
 		const scope = createBindleBucketScope(
