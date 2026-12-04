@@ -1,4 +1,4 @@
-# HoBo <img src="apps/site/public/favicon.svg" width="44" alt="">
+# HoBo <a href="apps/site/public/favicon.svg#gh-light-mode-only"><img src="apps/site/public/favicon.svg" width="50" alt="HoBo site mark"></a>
 
 HoBo helps you choose where to run an app within your hosting budget. Describe the app once and name the providers it can use. When credits run out at one provider, the same app can move to another. Developers and coding agents can inspect the placement decision. HoBo is pre-release.
 
