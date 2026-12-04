@@ -149,7 +149,9 @@ this calendar month's (UTC) job minutes on each integration label that sets
 to the commit message at `refs/hobo/provider-ledger`. It reads the jobs only of
 runs whose workflow file uses `route-runner` or names a counted label, or whose
 workflow file it cannot find; other runs only move its cursor, so they spend
-none of the 400 runs one scan may read. Each GitHub read is
+none of the 3,000 runs one scan may read. It reads the jobs of up to eight runs
+at once and starts no new read once six minutes have passed, so one run catches
+a backlog of several hours up within the job's ten-minute limit. Each GitHub read is
 retried up to five times on a 429, a 5xx or a rate-limited 403, honouring
 `Retry-After` and otherwise backing off from one second to at most 30, and the
 refused response's body is released before each retry; a read
@@ -165,7 +167,14 @@ other workflow's. The route job reads that ref and allows a metered label only w
 `includedMinutesPerMonth` minus the counted minutes minus a reserve of
 `LEDGER_RESERVE_MINUTES_PER_SLOT` per concurrent slot leaves a minute, and the
 ledger is for this month and at most `LEDGER_MAX_AGE_MS` (75 minutes, one scan
-and a margin) old. `maxConcurrency` should be the provider plan's own limit on
+and a margin) old. A scan that stops before reaching the present (its run or
+time budget, the request reserve, or a failed read after the re-runs behind the
+cursor were read) still publishes its totals, observed as of its cursor's
+creation time instead of the scan's own time: everything created up to the
+cursor is counted, and every uncounted job belongs to a run created after it,
+so the totals bind exactly as a complete scan taken at that moment would. A scan
+that could not read those re-runs publishes `observedAtMs: 0`, which routing
+refuses. `maxConcurrency` should be the provider plan's own limit on
 jobs at once, which bounds what can run between scans. The scan lists runs in
 one-hour windows from its cursor, counts each run once when it finishes (runs
 still in progress are counted up to now and kept as open run ids), and treats a
