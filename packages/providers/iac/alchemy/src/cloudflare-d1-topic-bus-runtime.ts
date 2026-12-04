@@ -36,7 +36,7 @@ export function createCloudflareD1TopicBusScope(options: {
 	readonly graph: Parameters<typeof createBindleTopicWitHost>[1];
 	readonly host: Omit<
 		Parameters<typeof createBindleTopicWitHost>[2],
-		"verify"
+		"verify" | "portMetadataGrant"
 	> & {
 		readonly verify: (
 			claim: CloudflareD1TopicClaim,
