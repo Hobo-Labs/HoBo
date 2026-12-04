@@ -372,8 +372,10 @@ phases in the callback. The host must bind applications and reconcile unknown
 writes. Query and administration are unsupported. Include D1 storage and
 requests in supplied pricing; individual calls do not perform budget admission.
 Verifiers must return synchronous booleans. An unexpected asynchronous result
-quarantines initialization or the affected record scope; create a new executor
-or scope after resolving the verifier.
+quarantines initialization or the affected record scope, reported as
+`INITIALIZATION_UNAVAILABLE` or `RECORD_AUTHORIZER_UNAVAILABLE`; create a new
+executor or scope after resolving the verifier. A write whose disclosure fails
+after dispatch still reports an unknown outcome.
 `createCloudflareD1DocumentScope` compiles an application's Bindle grants,
 verifies each scoped record request against the physical database and provides
 revocation. The host keeps the returned dataset administration port and gives
