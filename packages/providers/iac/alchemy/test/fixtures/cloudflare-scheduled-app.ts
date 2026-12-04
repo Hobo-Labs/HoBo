@@ -15,4 +15,12 @@ export const application = bindle("shop", (b) => {
 		tick: b.schedule().dependsOn(web).with(cadence("*/15 * * * *")),
 	};
 });
+export const multipleApplication = bindle("shop", (b) => {
+	const web = b.web(entrypoint).with(sessionReplay({ enabled: false }));
+	return {
+		web,
+		tick: b.schedule().dependsOn(web).with(cadence("*/15 * * * *")),
+		daily: b.schedule().dependsOn(web).with(cadence("0 0 * * *")),
+	};
+});
 export default bindleCloudflareWorker(application, "web");
