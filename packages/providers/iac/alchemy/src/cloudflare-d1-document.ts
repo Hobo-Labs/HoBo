@@ -310,7 +310,6 @@ export function createCloudflareD1DocumentWorkerHost(options: {
 			readonly allow: string;
 			readonly executor: ReturnType<typeof createCloudflareD1DocumentExecutor>;
 			readonly engine: ReturnType<typeof createAtomicDocumentEngine>;
-			initialized: boolean;
 			recordsQuarantined: boolean;
 		}
 	>();
@@ -337,7 +336,6 @@ export function createCloudflareD1DocumentWorkerHost(options: {
 					allow: grant,
 					executor,
 					engine: createAtomicDocumentEngine(executor),
-					initialized: false,
 					recordsQuarantined: false,
 				};
 				shared.set(key, entry);
@@ -396,10 +394,7 @@ export function createCloudflareD1DocumentWorkerHost(options: {
 				records,
 				async initialize() {
 					if (!active) throw new DocumentRecordAccessDenied();
-					if (!current.initialized) {
-						await current.executor.initialize();
-						current.initialized = true;
-					}
+					await current.executor.initialize();
 					if (!active)
 						throw new AtomicDocumentOutcomeUnknown(
 							new DocumentRecordAccessDenied(),
