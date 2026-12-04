@@ -51,7 +51,7 @@ it("keeps Alchemy references and dependencies outside core and financial policy 
 	const references = neutral.flatMap((directory) => {
 		const inspected = [
 			join(directory, "package.json"),
-			...["src", "data-models", "contracts"].flatMap((part) => {
+			...["src", "data-models", "contracts", "wit"].flatMap((part) => {
 				const path = join(directory, part);
 				return existsSync(path) ? files(path) : [];
 			}),
