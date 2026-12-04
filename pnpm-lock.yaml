@@ -3609,6 +3609,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../../data/core
       '@types/node':
         specifier: ^24.13.2
         version: 24.13.2
