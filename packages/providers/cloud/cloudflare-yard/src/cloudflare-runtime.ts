@@ -5,11 +5,13 @@ import {
 	observeBoundary,
 } from "@hobo/iac-alchemy/worker-boundary";
 import type { AsyncBucketWitHost } from "@hobo/runtime-core/bindle-bucket-host";
+import type { AsyncKvWitHost } from "@hobo/runtime-core/bindle-kv-host";
 import {
 	quarantineCloudflareNative,
 	releaseCloudflareNative,
 	reserveCloudflareNative,
 } from "./cloudflare-capacity.js";
+import { createCloudflareKvWitHost } from "./cloudflare-kv-wit.js";
 import {
 	type CloudflareR2Store,
 	createCloudflareR2Store,
@@ -156,6 +158,7 @@ export interface CloudflareResources {
 	service(name: string): CloudflareService;
 
 	kv(name: string): CloudflareKvStore;
+	kvWit(name: string): AsyncKvWitHost;
 
 	bucket(name: string): CloudflareR2Store;
 	bucketWit(name: string): AsyncBucketWitHost;
@@ -374,7 +377,10 @@ function resources(
 		}
 		throw new Error(`resource is not bound: ${name}`);
 	};
-	return {
+	const result: CloudflareResources = {
+		kvWit(name) {
+			return createCloudflareKvWitHost(result.kv(name));
+		},
 		bucket(name) {
 			const binding = find(name, "r2");
 			return createCloudflareR2Store(environment[binding.env], binding.allow);
@@ -540,6 +546,7 @@ function resources(
 			});
 		},
 	};
+	return result;
 }
 
 export function cloudflareBindings(

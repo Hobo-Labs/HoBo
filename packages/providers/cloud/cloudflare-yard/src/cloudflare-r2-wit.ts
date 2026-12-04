@@ -5,39 +5,10 @@ import {
 	CLOUDFLARE_R2_MAX_OBJECT_BYTES,
 	CloudflareR2Error,
 } from "./cloudflare-r2-protocol.js";
+import { unsharedBytes } from "./cloudflare-wit-bytes.js";
 
 type WitObject = Parameters<AsyncBucketWitHost["write"]>[0];
 type Denial = "invalid-argument" | "forbidden" | "unavailable";
-const apply = Reflect.apply;
-const typedBuffer = Object.getOwnPropertyDescriptor(
-	Object.getPrototypeOf(Uint8Array.prototype),
-	"buffer",
-)?.get;
-const sharedLength =
-	typeof SharedArrayBuffer === "undefined"
-		? undefined
-		: Object.getOwnPropertyDescriptor(SharedArrayBuffer.prototype, "byteLength")
-				?.get;
-function unsharedBytes(value: unknown): value is Uint8Array {
-	if (
-		!ArrayBuffer.isView(value) ||
-		!(value instanceof Uint8Array) ||
-		!typedBuffer
-	)
-		return false;
-	try {
-		const buffer = apply(typedBuffer, value, []);
-		if (!sharedLength) return true;
-		try {
-			apply(sharedLength, buffer, []);
-			return false;
-		} catch {
-			return true;
-		}
-	} catch {
-		return false;
-	}
-}
 function field(value: unknown, key: string): unknown {
 	try {
 		if (typeof value !== "object" || value === null || Array.isArray(value))
