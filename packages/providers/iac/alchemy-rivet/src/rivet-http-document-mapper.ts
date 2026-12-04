@@ -19,6 +19,7 @@ import {
 } from "@hobo/iac-alchemy/rivet/multi";
 import type { RivetHttpEntrypoint } from "@hobo/iac-alchemy/rivet/runtime";
 import * as Effect from "effect/Effect";
+import { everyBounded, includesBounded } from "./rivet-bounded-array.js";
 import {
 	isRivetHttpDocumentApplication,
 	type RivetDocumentHttpEntrypoint,
@@ -148,8 +149,8 @@ export function createRivetHttpDocumentMappers<Requirements>(
 		);
 	const namesEqual = (left: readonly string[], right: readonly string[]) =>
 		left.length === right.length &&
-		left.every((item) => right.includes(item)) &&
-		right.every((item) => left.includes(item));
+		everyBounded(left, (item) => includesBounded(right, item)) &&
+		everyBounded(right, (item) => includesBounded(left, item));
 	const validateGraph = (graph: AlchemyPrimitiveGraph<Requirements>) => {
 		const app = graph.nodes[applicationName];
 		const document = graph.nodes[documentName];
@@ -173,7 +174,8 @@ export function createRivetHttpDocumentMappers<Requirements>(
 		for (const [name, row] of Object.entries(graph.nodes))
 			if (
 				(row.declaration.kind === "data" && name !== documentName) ||
-				(name !== applicationName && row.dependencies.includes(documentName))
+				(name !== applicationName &&
+					includesBounded(row.dependencies, documentName))
 			)
 				throw new AlchemyIacError(
 					"BINDLE_GRAPH_UNSUPPORTED",
