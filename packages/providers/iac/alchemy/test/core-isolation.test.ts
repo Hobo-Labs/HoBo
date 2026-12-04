@@ -99,7 +99,14 @@ function references(root: string, packages: readonly string[]): string[] {
 			continue;
 		}
 		inspect(join(path, "package.json"));
-		for (const part of ["src", "data-models", "contracts", "wit"]) {
+		for (const part of [
+			"src",
+			"data-models",
+			"contracts",
+			"wit",
+			"patterns",
+			"scripts",
+		]) {
 			const entry = readdirSync(path, { withFileTypes: true }).find(
 				(item) => item.name === part,
 			);
@@ -132,12 +139,15 @@ it("discovers new core packages and checks their WIT and source files", () => {
 		const first = join(root, "packages/core/new-service");
 		const second = join(root, "packages/fleet/core");
 		mkdirSync(join(first, "wit"), { recursive: true });
+		mkdirSync(join(first, "patterns"), { recursive: true });
 		mkdirSync(join(second, "src"), { recursive: true });
 		writeFileSync(join(first, "package.json"), "{}");
 		writeFileSync(join(second, "package.json"), "{}");
 		writeFileSync(join(first, "wit/provider.wit"), "package alchemy:api;");
+		writeFileSync(join(first, "patterns/template.ts"), 'import "alchemy";');
 		writeFileSync(join(second, "src/provider.ts"), 'import "alchemy";');
 		expect(references(root, sharedPackages(root))).toEqual([
+			"packages/core/new-service/patterns/template.ts",
 			"packages/core/new-service/wit/provider.wit",
 			"packages/fleet/core/src/provider.ts",
 		]);
