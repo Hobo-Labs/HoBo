@@ -150,7 +150,7 @@ jobs:
     name: "@hobo/economics-pricing affected gate"
     needs: route
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -172,6 +172,8 @@ jobs:
       - name: Fetch pinned ts-autocode
         run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/pnpm-store
+        with:
+          cold-self-hosted-cache: "true"
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
       - name: Check core provider boundary
         run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
