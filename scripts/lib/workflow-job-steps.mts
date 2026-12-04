@@ -19,7 +19,7 @@ import type { PlannedJob, PlannedStep } from "../ci/attested-jobs.mts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const yamlPath = createRequire(import.meta.url).resolve("yaml", {
-	paths: [join(repoRoot, "packages/ci/gh-actions")],
+	paths: [join(repoRoot, "packages/providers/ci/gh-actions")],
 });
 const { parse } = await import(yamlPath);
 

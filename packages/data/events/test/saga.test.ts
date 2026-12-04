@@ -4,7 +4,7 @@ import {
 	createInMemoryActorHost,
 	defineAggregate,
 	defineProjection,
-} from "@hobo/data";
+} from "@hobo/data-cqrs";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 

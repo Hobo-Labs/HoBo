@@ -22,7 +22,7 @@ export type Violation = Readonly<{
 }>;
 
 export const OWNER_STORE_PATH =
-	"Use HoBo's owner store session instead: the owner connects their own secret store through HoBo MCP's choose_secret_store or the HoBo CLI, and code reads each credential as owner://<NAME> through the session's CredentialResolver (apps/hobo/src/owner-store-session.ts). Agents never store secrets, and the rule in AGENTS.md admits no exceptions.";
+	"Use HoBo's owner store session instead: the owner connects their own secret store through HoBo MCP's choose_secret_store or the HoBo CLI, and code reads each credential as owner://<NAME> through the session's CredentialResolver (apps/cli/src/owner-store-session.ts). Agents never store secrets, and the rule in AGENTS.md admits no exceptions.";
 
 export const PER_JOB_TOKEN = "GITHUB_TOKEN";
 

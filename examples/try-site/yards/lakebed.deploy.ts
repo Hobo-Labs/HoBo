@@ -1,1 +1,1 @@
-export { lakebed as default } from "@hobo/provider-lakebed";
+export { lakebed as default } from "@hobo/cloud-lakebed";

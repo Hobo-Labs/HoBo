@@ -4,7 +4,7 @@
 	"license": "MIT",
 	"private": true,
 	"type": "module",
-	"description": "Run the @hobo/cd conformance suites, matrices, chaos lane and load lane against reference adapters, and watch each suite catch a broken one.",
+	"description": "Run the @hobo/cd-core conformance suites, matrices, chaos lane and load lane against reference adapters, and watch each suite catch a broken one.",
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/ensure-built.mts",
 		"test": "vitest run",
@@ -14,8 +14,8 @@
 		"lint": "biome check --no-errors-on-unmatched ."
 	},
 	"dependencies": {
-		"@hobo/cd": "workspace:*",
-		"@hobo/conformance": "workspace:*",
+		"@hobo/cd-core": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/core": "workspace:*"
 	}
 }

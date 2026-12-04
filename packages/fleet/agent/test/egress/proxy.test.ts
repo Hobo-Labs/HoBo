@@ -6,7 +6,7 @@ import {
 	type Server,
 	connect as tcpConnect,
 } from "node:net";
-import type { FleetLog } from "@hobo/fleet";
+import type { FleetLog } from "@hobo/fleet-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { normaliseHost, refusedAddress } from "../../src/egress/addresses.js";
 import { createEgressProxyFactory } from "../../src/egress/index.js";

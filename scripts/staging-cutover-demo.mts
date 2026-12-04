@@ -26,7 +26,12 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
-
+import {
+	createRoutingControlLoop,
+	type RoutingTopology,
+	synthesizeRoutingPlan,
+} from "../packages/core/stations/src/index.js";
+import { decideCandidateDispatch } from "../packages/economics/dispatcher/dist/dispatcher.js";
 import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,
@@ -39,12 +44,7 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
-} from "../packages/foundation/core/src/index.js";
-import {
-	createRoutingControlLoop,
-	type RoutingTopology,
-	synthesizeRoutingPlan,
-} from "../packages/cloud/stations/src/index.js";
+} from "../packages/core/kernel/src/index.js";
 
 interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";
@@ -384,6 +384,7 @@ async function main(): Promise<void> {
 
 	const facts: { type: string; data: unknown }[] = [];
 	const loop = createRoutingControlLoop({
+		dispatch: decideCandidateDispatch,
 		topology: binding.topology,
 		policyDecision: policyDecision(binding.topology.service),
 		costModel: [

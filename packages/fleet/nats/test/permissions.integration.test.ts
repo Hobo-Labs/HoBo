@@ -4,7 +4,7 @@ import {
 	OBSERVATION_CONTEXT,
 	Role,
 	SignedEnvelopeSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { connect } from "@nats-io/transport-node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { STREAMS } from "../src/bus/names.js";

@@ -6,9 +6,9 @@ import {
 	type SignedEnvelope,
 	type TrustRecord,
 	TrustRecordSchema,
-} from "@hobo/fleet";
-import { acceptTrust, signEnvelope } from "@hobo/fleet/keys";
-import { loadSecretStoreKms, type SecretsPort } from "@hobo/identity";
+} from "@hobo/fleet-core";
+import { acceptTrust, signEnvelope } from "@hobo/fleet-core/keys";
+import { loadSecretStoreKms, type SecretsPort } from "@hobo/identity-core";
 import { checkIncarnation } from "../../src/ops/incarnation.js";
 import type { RotatableKey } from "../../src/ops/index.js";
 import { decodeNkeySeed, signWithSeed, unbase32 } from "../../src/ops/nkeys.js";

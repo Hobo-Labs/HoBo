@@ -11,7 +11,7 @@ HoBo.CD realizes every platform through a `ResourceResolver`
 (ADR-0182 D6). Platforms with an
 in-tree resolver need nothing from you. For any other platform, write an
 out-of-tree **resolver component**: a WASM component exporting the
-`hobo:resolver@0.1.0` world, hosted by `@hobo/resolver-components` behind the
+`hobo:resolver@0.1.0` world, hosted by `@hobo/cd-resolver-components` behind the
 same `ResourceResolver` seam. The reconciler, the hosting-transition
 coordinator and the resolver registry cannot tell it from an in-tree resolver.
 
@@ -45,7 +45,7 @@ The package reference, including every host guarantee, is
 
 ## Steps
 
-1. **Implement the guest.** Use `@hobo/resolver-components/guest`
+1. **Implement the guest.** Use `@hobo/cd-resolver-components/guest`
    (`defineResolverGuest`) against the WIT world
    (`packages/cd/resolver-components/wit/resolver.wit`). Export `describe`,
    `reconcile`, `read`, `delete` and `instances`.
@@ -65,14 +65,14 @@ The package reference, including every host guarantee, is
    - limits, and the modes you support (`CONDUCTOR`, `AGENT`; only `AGENT` may
      list local addresses).
 3. **Build.** Use the componentize recipe in
-   `@hobo/resolver-components/build`, then `buildResolverComponent` to stamp
+   `@hobo/cd-resolver-components/build`, then `buildResolverComponent` to stamp
    the wasm digest and produce the registry manifest and digest to sign. The
    real componentize-js lane is opt-in and fails closed when its toolchain is
    absent; the default lane emits contract-shaped bytes (see
    [live-provider-matrix.md](./live-provider-matrix.md) for honest scope).
 4. **Sign** the registry digest with your identity issuer and ship
    `{ manifest, wasm, registry: { manifest, attestation } }`.
-5. **Pass the conformance kit** (`@hobo/resolver-components/conformance`,
+5. **Pass the conformance kit** (`@hobo/cd-resolver-components/conformance`,
    `runResolverComponentConformance`) against an upstream you supply. Its
    checks: `describe.matches-manifest`, `describe.deterministic`,
    `reconcile.converges`, `reconcile.idempotent`, `reconcile.updates`,

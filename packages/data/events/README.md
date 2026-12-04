@@ -1,4 +1,4 @@
-# @hobo/events
+# @hobo/data-events
 
 The reactive-streams + saga kernel for the HoBo data plane (S1-15b): a **Reactor** that folds materializations and
 pushes recomputed snapshots over the `Streamer` port with reads-your-writes via
@@ -6,11 +6,11 @@ pushes recomputed snapshots over the `Streamer` port with reads-your-writes via
 `emit` / `subscribe` over the event log live in `@hobo/core`.
 The CLI bundle imports them from `@hobo/core`, so it does not include this package.
 
-Builds on [`@hobo/data`](../cqrs) (aggregates/commands) and
-[`@hobo/core`](../../foundation/core) (EventEnvelope, EventStore, Streamer ports).
+Builds on [`@hobo/data-cqrs`](../cqrs) (aggregates/commands) and
+[`@hobo/core`](../../core/kernel) (EventEnvelope, EventStore, Streamer ports).
 
 ```ts
-import { createReactor, defineMaterialization, defineSaga } from "@hobo/events";
+import { createReactor, defineMaterialization, defineSaga } from "@hobo/data-events";
 
 const openOrders = defineMaterialization({
   name: "openOrders",

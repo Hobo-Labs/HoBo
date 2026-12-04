@@ -35,11 +35,11 @@ export type ExistingIntent = {
 	readonly value: ResourceIntent;
 };
 
-const CLOUD_PLACEMENT_TEST = "apps/hobo/test/cloud/placement.test.ts";
-const CLOUD_REGISTRY_TEST = "apps/hobo/test/cloud/registry.test.ts";
+const CLOUD_PLACEMENT_TEST = "apps/cli/test/cloud/placement.test.ts";
+const CLOUD_REGISTRY_TEST = "apps/cli/test/cloud/registry.test.ts";
 const CLOUD_BOUNDARY_CONTRACT =
-	"apps/hobo/test/cloud/control-plane-boundaries.test.ts";
-const CLOUD_INTENT_SRC = "packages/cloud/core/src/intent.ts";
+	"apps/cli/test/cloud/control-plane-boundaries.test.ts";
+const CLOUD_INTENT_SRC = "packages/core/control-plane/src/intent.ts";
 
 function kvIntent(overrides: Partial<ResourceIntent> = {}): ResourceIntent {
 	return {

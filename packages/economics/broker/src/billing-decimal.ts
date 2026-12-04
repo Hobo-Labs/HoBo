@@ -1,4 +1,8 @@
-import { compareDecimal, type Decimal, formatDecimal } from "@hobo/pricing";
+import {
+	compareDecimal,
+	type Decimal,
+	formatDecimal,
+} from "@hobo/economics-pricing";
 import type { BillingPolicy } from "./types.js";
 
 export function decimalFromNumber(value: number): Decimal | undefined {

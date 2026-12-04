@@ -1,0 +1,7 @@
+default:
+  paths:
+    - "test/features/ci-parity/*.feature"
+  import:
+    - "test/features/ci-parity/steps/**/*.ts"
+  tags: "not @pending and not @met-differently"
+  publishQuiet: true

@@ -5,7 +5,7 @@ import {
 	parseRoutingPlan,
 	type RoutingPlan,
 } from "@hobo/core";
-import { defineSaga } from "@hobo/events";
+import { defineSaga } from "@hobo/data-events";
 import {
 	type FailoverRecord,
 	FailoverRecordSchema,

@@ -27,23 +27,23 @@ const publicPackages = new Set([
 	"@hobo/policy",
 	"@hobo/bindles",
 	"@hobo/contracts",
-	"@hobo/contract-harness",
-	"@hobo/runtime",
+	"@hobo/testing-contract-harness",
+	"@hobo/runtime-core",
 	"@hobo/runtime-local",
-	"@hobo/storage-sqlite",
-	"@hobo/wit",
-	"@hobo/cli",
+	"@hobo/data-eventstore-sqlite",
+	"@hobo/runtime-wit",
+	"@hobo/commands",
 ]);
 const inputs = new Set([
 	"ts-autocode-grounding",
 	"ts-autocode-training",
-	"@hobo/bindings",
-	"@hobo/capability-profiles",
-	"@hobo/cd",
-	"@hobo/cli",
-	"@hobo/cloud",
-	"@hobo/componentize",
-	"@hobo/data",
+	"@hobo/manifest-bindings",
+	"@hobo/manifest-profiles",
+	"@hobo/cd-core",
+	"@hobo/commands",
+	"@hobo/control-plane",
+	"@hobo/runtime-componentize",
+	"@hobo/data-cqrs",
 	"@hobo/manifest-capability",
 	"@hobo/manifest-declaration",
 	"@hobo/manifest-plan",
@@ -52,9 +52,9 @@ const inputs = new Set([
 const expectedDependencies = {
 	"@bufbuild/protobuf": "2.12.1",
 	"@hobo/bindles": "workspace:*",
-	"@hobo/cd": "workspace:*",
-	"@hobo/cloud": "workspace:*",
-	"@hobo/componentize": "workspace:*",
+	"@hobo/cd-core": "workspace:*",
+	"@hobo/control-plane": "workspace:*",
+	"@hobo/runtime-componentize": "workspace:*",
 	"@hobo/core": "workspace:*",
 	"@hobo/patterns": "workspace:*",
 	esbuild: "^0.25.0",
@@ -69,16 +69,16 @@ const expectedExternal = new Set([
 	"@hobo/bindles",
 	"@hobo/contracts",
 	"@hobo/core",
-	"@hobo/storage-sqlite",
+	"@hobo/data-eventstore-sqlite",
 	"esbuild",
 	"typescript",
 	"typescript-patterns",
 	"zod",
 ]);
 const expectedComputedImports = [
-	"packages/surfaces/cli/dist/cloud/typescript-app-loader.js:import(pathToFileURL(file).href)",
-	"packages/surfaces/cli/dist/cloud/loader.js:import(pathToFileURL(absolute).href)",
-	"packages/wasm/componentize/dist/real-componentize.js:import(COMPONENTIZE_JS_SPECIFIER)",
+	"packages/core/commands/dist/cloud/typescript-app-loader.js:import(pathToFileURL(file).href)",
+	"packages/core/commands/dist/cloud/loader.js:import(pathToFileURL(absolute).href)",
+	"packages/runtime/componentize/dist/real-componentize.js:import(COMPONENTIZE_JS_SPECIFIER)",
 ];
 const licenseHash =
 	"0aab615b233f9f7dfdaa6b1202c1eb5e76246eb7af091dd2bce6530a2a8b2b74";
@@ -95,7 +95,7 @@ export function prepareCliSdkManifest(
 	manifest: Manifest,
 	root: string,
 ): Manifest {
-	if (manifest.name !== "@hobo/cli") return manifest;
+	if (manifest.name !== "@hobo/commands") return manifest;
 	const expectedExports = {
 		".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
 		"./argv": { types: "./dist/argv.d.ts", default: "./dist/argv.js" },
@@ -105,7 +105,7 @@ export function prepareCliSdkManifest(
 	if (!sameEntries(manifest.dependencies ?? {}, expectedDependencies))
 		throw new Error("CLI SDK bundle has unexpected direct dependencies");
 	const patterns = readManifest(
-		join(root, "packages/bindles/patterns/package.json"),
+		join(root, "packages/core/patterns/package.json"),
 	);
 	const training = readManifest(
 		join(root, "external/ts-autocode/packages/training/package.json"),
@@ -133,7 +133,7 @@ export function prepareCliSdkManifest(
 			"@hobo/bindles": "workspace:*",
 			"@hobo/contracts": "workspace:*",
 			"@hobo/core": "workspace:*",
-			"@hobo/storage-sqlite": "workspace:*",
+			"@hobo/data-eventstore-sqlite": "workspace:*",
 			"@types/node": "^22.15.29",
 			esbuild: "^0.25.0",
 			typescript: "^5.9.3",
@@ -205,7 +205,7 @@ export async function bundleCliSdk(
 	const trainingImporter = ts.createSourceFile(
 		"trainables.js",
 		readFileSync(
-			join(root, "packages/surfaces/cli/dist/codegen/trainables.js"),
+			join(root, "packages/core/commands/dist/codegen/trainables.js"),
 			"utf8",
 		),
 		ts.ScriptTarget.Latest,
@@ -243,8 +243,8 @@ export async function bundleCliSdk(
 	const result = await build({
 		absWorkingDir: root,
 		entryPoints: [
-			join(root, "packages/surfaces/cli/dist/index.js"),
-			join(root, "packages/surfaces/cli/dist/argv.js"),
+			join(root, "packages/core/commands/dist/index.js"),
+			join(root, "packages/core/commands/dist/argv.js"),
 		],
 		outdir: join(staging, "dist"),
 		bundle: true,
@@ -262,7 +262,7 @@ export async function bundleCliSdk(
 							return { path: args.path, external: true };
 						if (
 							args.path === "typescript" &&
-							args.importer.startsWith(join(root, "packages/bindles/patterns/"))
+							args.importer.startsWith(join(root, "packages/core/patterns/"))
 						) {
 							patternsTypeScriptImports++;
 							return { path: "typescript-patterns", external: true };
@@ -279,7 +279,7 @@ export async function bundleCliSdk(
 								args.importer !==
 									join(
 										root,
-										"packages/surfaces/cli/dist/codegen/trainables.js",
+										"packages/core/commands/dist/codegen/trainables.js",
 									) ||
 								args.kind !== "dynamic-import"
 							)
@@ -390,7 +390,7 @@ export async function bundleCliSdk(
 		visit(ast);
 		if (
 			portable(relative(root, file)) ===
-			"packages/wasm/componentize/dist/real-componentize.js"
+			"packages/runtime/componentize/dist/real-componentize.js"
 		) {
 			const specifiers: string[] = [];
 			const findSpecifier = (node: ts.Node) => {
@@ -415,9 +415,9 @@ export async function bundleCliSdk(
 		}
 	}
 	const expectedMetaUrls = [
-		"packages/bindles/patterns/dist/catalog.js:import.meta.url",
-		"packages/bindles/patterns/dist/catalog.js:import.meta.url",
-		"packages/bindles/patterns/dist/vocabulary.js:import.meta.url",
+		"packages/core/patterns/dist/catalog.js:import.meta.url",
+		"packages/core/patterns/dist/catalog.js:import.meta.url",
+		"packages/core/patterns/dist/vocabulary.js:import.meta.url",
 	];
 	if (
 		packages.size !== inputs.size ||
@@ -427,7 +427,7 @@ export async function bundleCliSdk(
 	)
 		throw new Error("CLI bundle source contract changed");
 	for (const name of ["patterns", "atoms", "vocabulary"])
-		cpSync(join(root, "packages/bindles/patterns", name), join(staging, name), {
+		cpSync(join(root, "packages/core/patterns", name), join(staging, name), {
 			recursive: true,
 		});
 	for (const template of ["agent", "api", "fullstack", "todo"]) {

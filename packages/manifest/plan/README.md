@@ -3,7 +3,7 @@
 The **plan manifest**: `ResourcePlan`, the resolved node of the deployment DAG,
 and `DeploymentPlan`, the content-addressed DAG that carries it.
 
-Decomposed out of `@hobo/cloud`'s `src/plan-types.ts` so the shape has one
+Decomposed out of `@hobo/control-plane`'s `src/plan-types.ts` so the shape has one
 owner. The schema is the contract: `data-models/resource_plan.proto` is the wire
 form, `data-models/resource_plan.cue` the constraint, and `src/index.ts` the
 parse-don't-validate parsed derived types that narrow both.
@@ -23,7 +23,7 @@ refuses), not `unknown`. Parsed `realizationParameters` are `JsonObject`
 `DeploymentPlan` or a `ResourcePlan`: both types are branded, so a raw record
 cannot be cast into one and no consumer downstream has to re-validate.
 `ResourcePlanAuthoring` and `DeploymentPlanAuthoring` are the unbranded planner
-construction shapes; `@hobo/cloud` re-exports them as its legacy public names.
+construction shapes; `@hobo/control-plane` re-exports them as its legacy public names.
 
 ## Where this sits in the event architecture
 
@@ -55,10 +55,10 @@ was traded away.
 
 ## Three places the inherited wire schema does not round-trip
 
-Each of these is a divergence from `packages/cloud/core/data-models/cloud.proto` and
+Each of these is a divergence from `packages/core/control-plane/data-models/cloud.proto` and
 `cloud.cue`, adopted deliberately here, with the measurement that forced it.
 They matter more than usual because a `DeploymentPlan` is content-addressed and
-`apps/hobo/test/cloud/planner.test.ts` pins `golden-plan.json`'s digest as a
+`apps/cli/test/cloud/planner.test.ts` pins `golden-plan.json`'s digest as a
 committed constant that three suites compare against.
 
 ### 1. Optional scalars have no field presence on the wire
@@ -71,12 +71,12 @@ value, and they do not hash the same. Materializing the absent optionals of
 the plan hash:
 
 ```
-sha256:6012432813829d6ffc013426b9792365f85ad2260c14c3f22276625a597f3421   before
-sha256:f6a09e775c201c927668009b57d278e859899c6f9eceac894d1a775a72f03029   after
+sha256:9d4f1e62b4c3820b75fbcc506e36aa6c0c88b1f4036cd1848bcb85edf7eabf54   before
+sha256:dd25be99d37bb375bfb030788fdd20c4fd47a4f7686987dffaf3145144cfd059   after
 ```
 
 **Field:** `ResourcePlan.strategy`, `.region`, `.deploymentId`, `.productId`.
-**Fixture:** `packages/cloud/core/test/fixtures/multi-cloud-shop-plan.json`, all five
+**Fixture:** `packages/core/control-plane/test/fixtures/multi-cloud-shop-plan.json`, all five
 nodes. **What is lost:** the distinction between "not decided here" and
 "decided to be empty" — which for `productId` is load-bearing, because absent
 means a driver must fail closed rather than infer a product from the port
@@ -92,7 +92,7 @@ in a `NonPortableRows` message, whose message-typed field does carry presence.
 
 The inherited domain type was `Readonly<Record<string, unknown>>`; this package
 narrows it to `JsonObject` (`PlanParameterValue` / `JsonValue` fields). Real
-values carry non-strings: `apps/hobo/test/cloud/plan-binding-authority.test.ts`
+values carry non-strings: `apps/cli/test/cloud/plan-binding-authority.test.ts`
 asserts the planner emits `{ ttlSeconds: 3600, tier: "standard" }`. `cloud.proto` declares
 `map<string, string>` and its comment names the intended encoding — "non-string
 JSON values are carried as canonical JSON text". That encoding is not
@@ -119,7 +119,7 @@ proves the number survives byte-identically.
 ### 3. `@hobo/core`'s `sortKeys` is not the plan canonicalization
 
 `@hobo/core` exports a `sortKeys` with the same name, signature and stated
-intent as the one `@hobo/cloud` keeps private. They are different functions.
+intent as the one `@hobo/control-plane` keeps private. They are different functions.
 Core sorts with `localeCompare` (ICU collation); the plan digest is defined over
 `Array.prototype.sort`'s default comparator (UTF-16 code unit order). They
 disagree whenever two keys differ only in case or in where an underscore falls:
@@ -143,7 +143,7 @@ array is fine — absent and empty hash differently); an unknown field; an
 optional field present holding `undefined` or `null`; a duplicate resource name;
 a `schema` other than `hobo.deployment-plan/v1`; a credential-shaped
 realization-parameter key, matching `CREDENTIAL_KEY_PATTERN` in
-`packages/topology/yards/src/canonical.ts` character for character; a non-finite number,
+`packages/core/yards/src/canonical.ts` character for character; a non-finite number,
 a function, a `Date` or any class instance inside `realizationParameters` —
 each of those canonicalizes to something other than itself, so admitting one
 would mean the parsed value and the hashed bytes disagree.
@@ -153,7 +153,7 @@ deliberately admits" block:
 
 - **A `dependencyOrder` that is not a topological order.** The producing planner
   appends the members of a dependency cycle alphabetically rather than rejecting
-  the plan (`packages/cloud/core/src/planner/plan.ts`, "A cycle would leave nodes
+  the plan (`packages/core/control-plane/src/planner/plan.ts`, "A cycle would leave nodes
   unordered; append any stragglers deterministically"). Refusing it here would
   reject plans the system emits today. A consumer that needs acyclicity must
   check for it.
@@ -168,9 +168,9 @@ deliberately admits" block:
 
 ## Testing
 
-`test/round-trip.test.ts` reads `@hobo/cloud`'s fixtures from their real
+`test/round-trip.test.ts` reads `@hobo/control-plane`'s fixtures from their real
 location rather than copying them, and asserts byte-identical canonical output
-plus the digest constant `@hobo/cloud` already pins.
+plus the digest constant `@hobo/control-plane` already pins.
 `test/conformance.test.ts` covers the refusals, each asserting the specific
 error class, code and field path. `test/canonical-form.test.ts` pins the
 comparator. `test/pact.test.ts` executes

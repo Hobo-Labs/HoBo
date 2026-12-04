@@ -11,8 +11,8 @@ import type {
 	FleetFailure,
 	IdentityAssertionVerifier,
 	Outcome,
-} from "@hobo/fleet";
-import { parsePublicJwk } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { parsePublicJwk } from "@hobo/fleet-core/keys";
 
 const SKEW_S = 60;
 const DEFAULT_CACHE_MS = 60 * 60_000;

@@ -1,4 +1,4 @@
-# @hobo/runtime
+# @hobo/runtime-core
 
 The **SDK runtime-primitives package**: app-facing authoring surfaces and the
 deterministic-replay library that backs them.
@@ -22,9 +22,9 @@ deterministic-replay library that backs them.
 
 These are different concerns that share a word:
 
-- **`packages/runtime/core` (`@hobo/runtime`, this package)** — the *SDK
+- **`packages/runtime/core` (`@hobo/runtime-core`, this package)** — the *SDK
   primitives* layer app code imports (`import { training } from
-  "@hobo/runtime"`); no I/O, no substrate.
+  "@hobo/runtime-core"`); no I/O, no substrate.
 - **The other `packages/runtime/*` members (e.g. `@hobo/runtime-local`)** — concrete *runtime
   backends* implementing the durable runtime ports (EventStore, Queue,
   Clock, component host) for a substrate. `runtime-local/src/replay.ts` is
@@ -38,7 +38,7 @@ manufacturing placeholder values.
 
 ## Durable messaging component hosts
 
-`@hobo/runtime/durable-messaging-host` adapts one host-authorized
+`@hobo/runtime-core/durable-messaging-host` adapts one host-authorized
 `DurableMessaging` port to the generated `hobo:durable-messaging` JavaScript
 interface. The caller binds the port to the authenticated tenant and durable
 instance; names and operation IDs supplied by a guest are not authorization.
@@ -95,7 +95,7 @@ import {
   compileBindleTopicGrants,
   createDurableMessagingWitImports,
   createDurableTopicPolicy,
-} from "@hobo/runtime/durable-messaging-host";
+} from "@hobo/runtime-core/durable-messaging-host";
 
 const shop = bindle("shop", (b) => {
   const orders = b.topic().allow("publish", "subscribe");
@@ -134,7 +134,7 @@ The returned immutable `bindings` identify the runtime topic for each declared
 resource, so a host can supply the mapping to the authenticated application.
 
 ```ts
-import { createBindleTopicWitHost } from "@hobo/runtime/durable-messaging-host";
+import { createBindleTopicWitHost } from "@hobo/runtime-core/durable-messaging-host";
 
 const topicHost = createBindleTopicWitHost(authorizedMessagingPort, {
   bindleName: shop.name,
@@ -180,7 +180,7 @@ import {
   createDurableMessagingLifecycle,
   createDurableMessagingLimitsGrant,
   createDurableMessagingWitImports,
-} from "@hobo/runtime/durable-messaging-host";
+} from "@hobo/runtime-core/durable-messaging-host";
 
 // Create these only after the host authenticates and authorizes the instance.
 const lifecycle = createDurableMessagingLifecycle({ maxInFlight: 128 });
@@ -258,7 +258,7 @@ verification capability:
 import {
   createDurableMessagingWitHost,
   instantiateDurableMessagingAsync,
-} from "@hobo/runtime/durable-messaging-host";
+} from "@hobo/runtime-core/durable-messaging-host";
 
 // Reuse the instance lifecycle and limits grant from the authorized binding.
 const messaging = createDurableMessagingWitHost(authorizedMessagingPort, {
@@ -741,7 +741,7 @@ The durable messaging boundary captures its array mapping intrinsic before
 processing Bindle graphs and provider results. Later changes to
 `Array.prototype.map` cannot change the grants or mapped message data.
 
-`createDurableQueueWitHost` in `@hobo/runtime/durable-queue-host` exposes the
+`createDurableQueueWitHost` in `@hobo/runtime-core/durable-queue-host` exposes the
 asynchronous queue component interface around a `DurableQueue` provider. It
 checks and copies component requests and provider responses, authorizes dispatch
 and disclosure, and reports an uncertain outcome when a call times out, access
@@ -764,7 +764,7 @@ delivery exhaustion outcomes. Exhausted messages remain retained until a trusted
 owner redrives them. There is no dead-letter operation, so a finite queue can
 require operator reconciliation.
 
-`createAtomicDurableQueue` from `@hobo/runtime/atomic-durable-queue` connects the
+`createAtomicDurableQueue` from `@hobo/runtime-core/atomic-durable-queue` connects the
 transition function to an injected atomic store. The store must provide durable,
 linearizable reads and compare-and-swap over one exclusively owned, epoch-fenced
 record. The provider reconstructs state from a versioned log, checks its revision
@@ -775,7 +775,7 @@ must use the same monotonic clock. The log allows at most 512 state-changing ope
 between checkpoints and 256 KiB for the entire record, including its checkpoint.
 New operations return unknown when either bound is reached.
 
-`createSqliteAtomicQueueStore` from `@hobo/runtime/sqlite-atomic-queue-store`
+`createSqliteAtomicQueueStore` from `@hobo/runtime-core/sqlite-atomic-queue-store`
 implements that record using SQLite statements and a host-supplied asynchronous
 SQL executor. Queue keys are limited to 128 ASCII letters, digits, dots, colons,
 underscores and hyphens; state is limited to 256 KiB. Each store admits at most
@@ -853,12 +853,12 @@ first; if the queue changed, inspect again and reconcile the sink before issuing
 a new operation. Completed-message reclamation is separate and waits for live
 receipts to expire.
 
-`@hobo/runtime/durable-topic-reducer` exposes the bounded topic state
+`@hobo/runtime-core/durable-topic-reducer` exposes the bounded topic state
 transitions independently of a hosting provider. It does not persist state,
 serialize concurrent transitions, issue operation receipts, authenticate a
 caller or provide a messaging transport; a host must supply those guarantees.
 
-`@hobo/runtime/durable-topic-journal` provides a SQLite receipt journal for
+`@hobo/runtime-core/durable-topic-journal` provides a SQLite receipt journal for
 the reducer. The supplied database must serialize isolated transactions and
 atomically commit state and receipts, and the host must enforce ownership,
 authorization, clock and semantic identity. An unknown outcome requires
