@@ -1,8 +1,10 @@
+import { types } from "node:util";
 import { Database } from "@alchemy.run/cloudflare/D1/Database";
 import type { Providers } from "@alchemy.run/cloudflare/Providers";
 import { ATOMIC_TOPIC_JOURNAL_MAX_BYTES } from "@hobo/runtime-core/atomic-topic-journal";
 import * as Effect from "effect/Effect";
 import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
+import { compareCodeUnits } from "./code-unit-order.js";
 import { AlchemyIacError } from "./plan.js";
 import { withAlchemyTargetSelection } from "./target-selection.js";
 import { captureTopicBusNames } from "./topic-bus-names.js";
@@ -17,6 +19,47 @@ function cloudflareD1TopicBus(names: readonly string[]) {
 			topics: names,
 		}),
 	});
+}
+
+function captureTopicBuses(input: readonly (readonly string[])[]) {
+	if (
+		types.isProxy(input) ||
+		!Array.isArray(input) ||
+		input.length < 1 ||
+		input.length > 128 ||
+		Reflect.ownKeys(input).length !== input.length + 1
+	)
+		throw new AlchemyIacError(
+			"BINDLE_GRAPH_UNSUPPORTED",
+			"Topic buses must be a bounded, nonempty list",
+		);
+	const groups: (readonly string[])[] = [];
+	const all = new Set<string>();
+	for (let index = 0; index < input.length; index++) {
+		const field = Object.getOwnPropertyDescriptor(input, String(index));
+		if (!field || !Object.hasOwn(field, "value") || !field.enumerable)
+			throw new AlchemyIacError(
+				"BINDLE_GRAPH_UNSUPPORTED",
+				"Topic bus entries must be own data",
+			);
+		const group = captureTopicBusNames(field.value);
+		for (const name of group) {
+			if (all.has(name))
+				throw new AlchemyIacError(
+					"BINDLE_GRAPH_UNSUPPORTED",
+					"Topic buses must not overlap",
+				);
+			all.add(name);
+			if (all.size > 256)
+				throw new AlchemyIacError(
+					"BINDLE_GRAPH_UNSUPPORTED",
+					"Topic buses exceed the resource limit",
+				);
+		}
+		groups.push(group);
+	}
+	groups.sort((a, b) => compareCodeUnits(a[0] ?? "", b[0] ?? ""));
+	return Object.freeze(groups);
 }
 
 export function withCloudflareD1TopicBus<Entrypoint, Requirements>(
@@ -35,30 +78,45 @@ export function withCloudflareD1TopicBus<Entrypoint, Requirements>(
 	);
 }
 
+export function withCloudflareD1TopicBuses<Entrypoint, Requirements>(
+	bindle: BindleForAlchemy<Entrypoint, Requirements>,
+	resourceGroups: readonly (readonly string[])[],
+): BindleForAlchemy<Entrypoint, Requirements> {
+	let selected = bindle;
+	for (const names of captureTopicBuses(resourceGroups))
+		selected = withCloudflareD1TopicBus(selected, names);
+	return selected;
+}
+
 export function cloudflareD1TopicBusMapper<Entrypoint, Requirements>(
 	resourceNames: readonly string[],
 ): AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> {
-	const names = captureTopicBusNames(resourceNames);
-	const owner = names[0];
-	if (owner === undefined)
-		throw new AlchemyIacError(
-			"BINDLE_GRAPH_UNSUPPORTED",
-			"Missing topic bus owner",
-		);
+	return cloudflareD1TopicBusesMapper([resourceNames]);
+}
+
+export function cloudflareD1TopicBusesMapper<Entrypoint, Requirements>(
+	resourceGroups: readonly (readonly string[])[],
+): AlchemyPrimitiveMapper<Entrypoint, Requirements, Providers> {
+	const groups = captureTopicBuses(resourceGroups);
+	const allNames = groups.flat().sort();
+	const groupFor = (name: string) =>
+		groups.find((group) => group.includes(name));
 	return {
 		resourceTypes: ["Cloudflare.D1Database"],
 		operations: ["publish", "subscribe"],
 		annotations: ["cloudflare:d1-durable-topic-bus"],
 		bindsEntrypoint: false,
 		limitations: [
-			"Selected topics share one bounded D1 journal. The host must bind the application, authorize each operation, fence the database and reconcile unknown outcomes.",
+			"Each selected topic group shares a bounded D1 journal. The host must bind the application, authorize each operation, fence the database and reconcile unknown outcomes.",
 			"Supplied pricing must cover D1 storage and requests; individual topic operations do not perform budget admission.",
 		],
 		validate(input) {
+			const names = groupFor(input.declaration.name);
 			const annotation = input.declaration.annotations[0];
 			const fields =
 				annotation && Object.getOwnPropertyDescriptors(annotation.config);
 			if (
+				names === undefined ||
 				Object.keys(input.dependencyDeclarations).length !== 0 ||
 				input.declaration.annotations.length !== 1 ||
 				annotation?.provider !== "cloudflare" ||
@@ -80,8 +138,8 @@ export function cloudflareD1TopicBusMapper<Entrypoint, Requirements>(
 				.map(([name]) => name)
 				.sort();
 			if (
-				declared.length !== names.length ||
-				declared.some((name, index) => name !== names[index])
+				declared.length !== allNames.length ||
+				declared.some((name, index) => name !== allNames[index])
 			)
 				throw new AlchemyIacError(
 					"BINDLE_GRAPH_UNSUPPORTED",
@@ -89,6 +147,12 @@ export function cloudflareD1TopicBusMapper<Entrypoint, Requirements>(
 				);
 		},
 		build(input) {
+			const owner = groupFor(input.declaration.name)?.[0];
+			if (owner === undefined)
+				throw new AlchemyIacError(
+					"BINDLE_GRAPH_UNSUPPORTED",
+					"Topic bus owner is missing",
+				);
 			if (input.declaration.name !== owner) {
 				const primary = input.priorPrimitives?.[owner];
 				if (primary?.Type !== "Cloudflare.D1Database")
