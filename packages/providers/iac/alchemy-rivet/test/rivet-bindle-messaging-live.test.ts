@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 it.each([
 	"web",
 	"ui",
-] as const)("runs the Alchemy-selected Rivet %s app with a topic and queue", {
+] as const)("runs the budget-admitted Rivet %s app with a topic and queue", {
 	timeout: 100_000,
 }, async (kind) => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
@@ -27,6 +27,7 @@ it.each([
 				cwd: directory,
 				env: {
 					PATH: process.env.PATH,
+					TMPDIR: process.env.TMPDIR,
 					NODE_ENV: "test",
 					HOBO_TEST_APP_KIND: kind,
 				},
@@ -63,7 +64,7 @@ it.each([
 		});
 		expect(result.timedOut, result.output).toBe(false);
 		expect(result.status, result.output).toBe(0);
-		expect(result.output).toContain("rivet-bindle-messaging-live-ok");
+		expect(result.output).toContain("rivet-bindle-messaging-budget-live-ok");
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
