@@ -81,6 +81,10 @@ scope's `wit` host to `instantiateBindleBucketAsync`. Supply bounded
 `maxInFlight`, `timeoutMs`, and an operation-claim `verify` callback; the
 caller must revoke the scope when access ends. This component scope limits
 object bodies to 20 KiB, in addition to the R2 limits below.
+The verifier receives `layout: "native-object-v1"`, an empty `namespace`,
+and the actual object name as `storageKey`. It must authorize the bound host
+and ensure distinct logical buckets do not unintentionally share a physical
+bucket.
 `read` returns `undefined` for a verified missing object or returns `{ name,
 contentType, digest, size, body }`. `body` is bytes, `size` is the byte length,
 and `digest` is the SHA-256 of the complete returned body, prefixed `sha256:`.
