@@ -76,6 +76,15 @@ try {
 		"FailureFencesAll",
 	);
 	check(
+		"BindleStorageStartupUnboundMutation",
+		mutate(
+			String.raw`/\ occupied = {} /\ requested = selected`,
+			String.raw`/\ occupied = {}`,
+		),
+		config,
+		"PublishedOnlyBound",
+	);
+	check(
 		"BindleStorageStartupWitnessStarted",
 		model,
 		`${config}\nINVARIANT WitnessStarted\n`,
