@@ -96,6 +96,40 @@ it("reports exactly the document operations supported by the selected mapper", (
 			),
 		).toThrow("PRIMITIVE_UNSUPPORTED");
 	}
+	const mapper = createRivetDocumentMapper(f.source);
+	const declaration = {
+		kind: "data",
+		name: "orders",
+		stableId: "data:orders",
+		declaredAllow: ["read"],
+		dependsOn: [],
+		annotations: [],
+	};
+	const input = {
+		bindleName: "shop",
+		declaration,
+		requirements: {},
+		entrypoint: undefined,
+		dependencyDeclarations: {},
+	};
+	const validate = mapper.validate;
+	if (!validate) throw new Error("mapper validation missing");
+	for (const declaredAllow of [["query"], ["read", "read"]]) {
+		const invalid = {
+			...input,
+			declaration: { ...declaration, declaredAllow },
+		};
+		expect(() => validate(invalid)).toThrow("PRIMITIVE_UNSUPPORTED");
+		expect(() => mapper.build({ ...invalid, dependencies: {} })).toThrow(
+			"PRIMITIVE_UNSUPPORTED",
+		);
+	}
+	expect(() =>
+		validate({
+			...input,
+			declaration: { ...declaration, stableId: "data:other" },
+		}),
+	).toThrow("PRIMITIVE_UNSUPPORTED");
 	expect(() =>
 		bindRivetDocumentSource({ ...f.source, binding: { ...f.binding } }),
 	).toThrow("RIVET_SOURCE_MISMATCH");
