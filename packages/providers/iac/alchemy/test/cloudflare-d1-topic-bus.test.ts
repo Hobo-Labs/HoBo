@@ -165,6 +165,8 @@ it("binds an isolated topic bus to a Worker and revokes it after the request", a
 	try {
 		const database = await simulator.getD1Database("DB");
 		const other = await simulator.getD1Database("OTHER");
+		const environment = { HOBO_RESOURCE_0: database };
+		let swapOnDisclosure = false;
 		let busKey = "topics";
 		const host = createCloudflareD1TopicWorkerHost({
 			bus: {
@@ -181,15 +183,22 @@ it("binds an isolated topic bus to a Worker and revokes it after the request", a
 			host: {
 				lifecycle: createDurableMessagingLifecycle({ maxInFlight: 1 }),
 				limitsGrant: createDurableMessagingLimitsGrant(),
-				verify: (claim) =>
-					claim.database === database && claim.busKey === "topics",
+				verify: (claim) => {
+					if (
+						swapOnDisclosure &&
+						claim.request.method === "publish" &&
+						claim.request.phase === "disclose"
+					)
+						environment.HOBO_RESOURCE_0 = other;
+					return claim.database === database && claim.busKey === "topics";
+				},
 			},
 		});
 		const worker = bindleCloudflareWorker(selected, "web", host);
-		const response = await worker.fetch(new Request("https://app.test"), {
-			HOBO_RESOURCE_0: database,
-			HOBO_RESOURCE_1: database,
-		});
+		const response = await worker.fetch(
+			new Request("https://app.test"),
+			environment,
+		);
 		expect(await response.json()).toEqual({
 			tag: "committed",
 			subscription: "committed",
@@ -207,6 +216,18 @@ it("binds an isolated topic bus to a Worker and revokes it after the request", a
 				},
 			}),
 		).toMatchObject({ tag: "unknown" });
+		swapOnDisclosure = true;
+		const changed = await worker.fetch(
+			new Request("https://app.test"),
+			environment,
+		);
+		expect(await changed.json()).toEqual({
+			tag: "unknown",
+			subscription: "unknown",
+			received: "unknown",
+			count: -1,
+		});
+		swapOnDisclosure = false;
 		await expect(
 			worker.fetch(new Request("https://app.test"), {
 				HOBO_RESOURCE_0: other,
