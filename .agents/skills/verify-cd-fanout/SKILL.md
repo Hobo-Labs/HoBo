@@ -50,7 +50,7 @@ The Z3 induction proves a count-based abstraction for any number of mandatory Ca
 
 Mutation evidence: The executable mutation harness checks five isolated implementation mutations: removing the halt guard, allowing starts after mandatory failure during catch-up, removing the normal mandatory-group scope, bypassing the catch-up mandatory gate, and ignoring missing slots during completion. Each generated property produces a counterexample, and the restored implementation passes. Five corresponding TLA+ mutations violate their independent invariants. Four weakened Z3 guards, including mandatory-failure fencing, produce counterexamples.
 
-A TLC pass checks this model, not the entire implementation. The tests exercise the stated real-code cases, not all possible implementations or production integrations. See `docs/state-machines.md` for the inventory and user-facing charts.
+A TLC pass checks this model, not the entire implementation. The tests exercise the stated real-code cases, not all possible implementations or production integrations. See `docs/reference/state-machines.md` for the inventory and user-facing charts.
 
 ## Keep in sync
 

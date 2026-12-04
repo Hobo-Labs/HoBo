@@ -1,6 +1,10 @@
-import type { EventEnvelope, EventStore, PrincipalRef } from "@hobo/core";
-import type { ActorHost } from "@hobo/data-cqrs";
-import { emit } from "@hobo/data-events";
+import type {
+	ActorLeaseHost,
+	EventEnvelope,
+	EventStore,
+	PrincipalRef,
+} from "@hobo/core";
+import { emit } from "@hobo/core";
 import {
 	CLOUD_EVENTS,
 	type DeploymentTransitionData,
@@ -50,7 +54,7 @@ import {
 
 export interface OrchestratorDeps {
 	store: EventStore;
-	actorHost: ActorHost;
+	actorHost: ActorLeaseHost;
 	executor: Executor;
 	broker: CredentialBroker;
 	verifyResume?: ResourceActorDeps["verifyResume"];

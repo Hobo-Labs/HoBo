@@ -94,7 +94,6 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			"commands",
 			"control-plane",
 			"data-cqrs",
-			"data-events",
 			"manifest-bindings",
 			"manifest-capability",
 			"manifest-declaration",

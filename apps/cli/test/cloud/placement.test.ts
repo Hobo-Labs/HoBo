@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
-import { describe, expect, it } from "vitest";
 import {
 	createRegistryFromProviders,
 	matchResource,
@@ -12,8 +11,9 @@ import {
 	plan,
 	type ResourceDefinition,
 	type ResourceIntent,
-} from "../src/index.js";
-import { type JsonValue, parseJsonValue } from "../src/json.js";
+} from "@hobo/control-plane";
+import { describe, expect, it } from "vitest";
+import { type JsonValue, parseJsonValue } from "../../src/json.js";
 
 const HELLO_BINDLE_PLAN_HASH =
 	"sha256:d2af77a231c89e6300f6895e0b1ea2a18f1119d63cc493e9b133870d72d35557";
@@ -417,7 +417,12 @@ describe("E19 placement: determinism + plan() integration", () => {
 	function fixture(name: string): JsonValue {
 		return parseJsonValue(
 			readFileSync(
-				fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)),
+				fileURLToPath(
+					new URL(
+						`../../../../packages/core/control-plane/test/fixtures/${name}`,
+						import.meta.url,
+					),
+				),
 				"utf8",
 			),
 		);

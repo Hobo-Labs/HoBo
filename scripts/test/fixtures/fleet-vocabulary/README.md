@@ -45,7 +45,7 @@ prints one line per gap when:
 
 - an event type in `packages/fleet/core/src/events.ts` is missing from the
   `## Events` section of `packages/fleet/core/README.md`;
-- a runbook file is missing under `docs/maintenance/fleet/`. The eleven names
+- a runbook file is missing under `docs/runbooks/fleet/`. The eleven names
   are `RUNBOOK_FILES` in the script (named so that rule 9 does not find
   the guard scripts themselves): `install-and-upgrade.md`,
   `enroll-suspend-unlock-revoke.md`, `rotate-keys.md`,
