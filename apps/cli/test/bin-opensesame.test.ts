@@ -109,6 +109,7 @@ function dirsFor({ onTestFinished }: TestContext): Dirs {
 		join(dirs.work, CREDENTIAL_BINDINGS_FILE),
 		JSON.stringify(BINDINGS),
 	);
+	mkdirSync(join(dirs.work, ".hobo"));
 	return dirs;
 }
 
