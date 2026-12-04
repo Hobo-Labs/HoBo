@@ -3,4 +3,4 @@ export {
 	type BindleKvOperation,
 	type BindleResourceGraph,
 	compileBindleKvGrants,
-} from "./bindle-queue-host.js";
+} from "./bindle-resource-grants.js";
