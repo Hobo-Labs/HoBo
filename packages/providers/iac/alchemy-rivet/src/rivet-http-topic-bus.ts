@@ -320,6 +320,12 @@ function matchesApplication(
 	}
 }
 
+export function isRivetHttpTopicBusApplication(
+	input: unknown,
+): input is RivetHttpTopicBusApplication {
+	return matchesApplication(input);
+}
+
 export function createRivetHttpTopicBusApplication(
 	input: RivetHttpTopicBusApplicationOptions,
 ): RivetHttpTopicBusApplication {

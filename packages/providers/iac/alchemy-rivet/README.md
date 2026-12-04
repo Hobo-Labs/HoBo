@@ -32,6 +32,26 @@ acknowledgements and dead letters are unsupported. This partial asynchronous
 profile does not implement the full HoBo Bindle topic or message bus contract;
 their capability reporting remains unsupported for the retained-log actor.
 
+`createRivetBindleMessagingApplication` in `@hobo/iac-alchemy-rivet/bindle-messaging`
+composes the topic host with named remote queue transports for one HTTP handler.
+The caller supplies and verifies each queue actor and transport, including limits;
+queue operations remain subject to their declared grants. Revocation prevents
+future queue operations, and an unknown result must be reconciled by operation ID.
+`createRivetBindleMessagingMappers` from `@hobo/iac-alchemy-rivet/bindle-messaging-mapper`
+maps the application and its captured topic and queue dependencies to one
+Alchemy `Rivet.DurableObject` pool. It checks the complete graph, actor registry
+and host-verified source and pool; the reporting lists the union of operations
+available across the captured resources, with each resource's grants enforced
+separately. The supplied transport must address the attested queue actor.
+The bounded `BindleMessagingMapping` model covers one application, one topic,
+one queue, grant matching, registry and graph checks, and single-resource
+accounting. It assumes that the host's attestations are truthful; it does not
+prove the mapper implementation or the provider's behavior.
+The local Rivet engine integration test previews the Alchemy-selected pool,
+starts the selected application source, and exercises topic publication and
+queue enqueue from both web and UI handlers. It checks repeated calls and rejects
+another tenant; the Alchemy provider itself is simulated in that test.
+
 Define the actor and its registry in a module that is safe for the IaC planner
 to import:
 
