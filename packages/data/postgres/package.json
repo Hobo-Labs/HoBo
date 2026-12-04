@@ -18,13 +18,13 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/backend-routing": "workspace:*",
-		"@hobo/capability-profiles": "workspace:*",
+		"@hobo/economics-backend-routing": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/data-core": "workspace:*",
-		"@hobo/fleet": "workspace:*"
+		"@hobo/fleet-core": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/data-sqlite": "workspace:*",
 		"@types/node": "^22.15.29",
 		"@types/pg": "8.15.5",

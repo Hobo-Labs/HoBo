@@ -4,9 +4,9 @@ The **request manifest**: one catalog offer, as capability selection sees it.
 
 `SelectionCandidate` is the minimal structural view the selector gates and
 ranks — a *projection* of a Resource Definition rather than the definition
-itself, so `@hobo/cloud` widens what it already has instead of maintaining a
+itself, so `@hobo/control-plane` widens what it already has instead of maintaining a
 second catalog. This package owns the schema for that shape; the selection
-algorithm stays in `@hobo/capability-profiles`, which re-exports these names so
+algorithm stays in `@hobo/manifest-profiles`, which re-exports these names so
 no consumer import changes.
 
 | Artifact | What it is |
@@ -56,9 +56,9 @@ candidate. Two claims for the same profile are refused instead.
 ## Round-trip results
 
 The corpus is repository data, read at test time rather than invented:
-36 candidates expanded from `packages/capability/profiles/test/selection.cases.jsonl`,
+36 candidates expanded from `packages/manifest/profiles/test/selection.cases.jsonl`,
 plus the multi-element binding-profile sets and the claim vocabulary committed
-in `packages/capability/recipes/test/golden/*.json`, plus the two real provider rows the
+in `packages/manifest/recipes/test/golden/*.json`, plus the two real provider rows the
 PACT carries (`neon.claimable-postgres/v1` and
 `cloudflare.temporary-hyperdrive/v1`, transcribed from their provider
 packages — the widest row in the repository and the one that implements no
@@ -74,13 +74,13 @@ profile at all).
   ```
 - Canonicalisation is **not the identity** on set-valued fields: a candidate
   authored as `["binding.postgresql/v1", "binding.neon-serverless/v1"]`
-  (`@hobo/provider-neon`) encodes sorted. That matches what the committed
+  (`@hobo/data-neon`) encodes sorted. That matches what the committed
   topology goldens already contain, so nothing downstream changes.
 
-### What does not round-trip — in `@hobo/cloud`, not here
+### What does not round-trip — in `@hobo/control-plane`, not here
 
 Two selection-relevant facts survive this package's encoding but are **lost by
-`semanticsDigestInput`** (`packages/cloud/core/src/registry/resource-definition-vnext.ts`),
+`semanticsDigestInput`** (`packages/core/control-plane/src/registry/resource-definition-vnext.ts`),
 the projection folded into `profileCatalogHash`. Its doc comment claims
 "Changing any of these changes the digest and therefore the signed resolution
 receipt, which is what makes a winner flip attributable to a catalog change."
@@ -101,7 +101,7 @@ Measured against the built package on 2026-08-19, that claim does not hold:
 
 This package refuses both losses: `secret_custody_available` is field 21 of the
 record, and reordering `implementsProfiles` changes the canonical bytes. Fixing
-`@hobo/cloud` is out of this package's ownership and is reported as a finding.
+`@hobo/control-plane` is out of this package's ownership and is reported as a finding.
 
 ## Where this sits in the control plane
 
@@ -122,7 +122,7 @@ parse boundary, and nothing else.
 ## Vocabularies restated, not imported
 
 `BINDLE_RUNTIMES` and `REALIZATION_KINDS` are declared here as well as in
-`@hobo/capability-profiles`. A manifest package's only workspace dependency is
+`@hobo/manifest-profiles`. A manifest package's only workspace dependency is
 `@hobo/core`, and `@hobo/core` does not carry them. `test/schema-parity.test.ts`
 reads the other package's source as text and fails when either list — or the
 `SelectionCandidate` field set, or the closed vocabularies, or the fixture

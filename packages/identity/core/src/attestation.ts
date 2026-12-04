@@ -5,8 +5,8 @@ import {
 	KeyPurpose,
 	type PublicKeyRef,
 	type SignedEnvelope,
-} from "@hobo/fleet";
-import { verifyEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { verifyEnvelope } from "@hobo/fleet-core/keys";
 import {
 	envelopeAlgorithmOf,
 	launchMeasurementBytes,

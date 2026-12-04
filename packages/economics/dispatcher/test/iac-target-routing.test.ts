@@ -3,7 +3,7 @@ import {
 	createTargetPricingInventory,
 	targetPricingModel,
 	targetPricingUnavailable,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import { describe, expect, it, vi } from "vitest";
 import {
 	makeScenario,

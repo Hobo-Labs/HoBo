@@ -10,7 +10,7 @@ Browser-hosted SQLite EventStore / runtime journal adapter.
   required; optional transient in-memory mode when the caller opts in.
 - Does **not** copy native `journal_mode=WAL` blindly; journal/locking follows
   the selected OPFS VFS constraints.
-- Shared schema/migration/commit semantics live in `@hobo/storage-sqlite`.
+- Shared schema/migration/commit semantics live in `@hobo/data-eventstore-sqlite`.
 
 ## Dependency
 

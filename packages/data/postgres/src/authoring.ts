@@ -12,7 +12,7 @@ import {
 	type CapabilityRequirementInput,
 	parseCapabilityRequirement,
 	type StructuredFeatureRequirementInput,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import {
 	POSTGRES_CONNECTIVITY_TRANSPORTS,

@@ -7,7 +7,7 @@ The boundary it names is the one the decomposition actually cut.
 `SelectionCandidate` and its wire codec moved into `@hobo/manifest-request`;
 every gate that reads a candidate — conformance, evidence freshness, trust
 policy, binding-profile consumability, and the lexicographic tiebreak — stayed
-in `@hobo/capability-profiles`. So the contract between them is not "the record
+in `@hobo/manifest-profiles`. So the contract between them is not "the record
 has these keys". A structural comparison passes that while a widened vocabulary,
 a normalised absent field, or a number decoded as a string silently changes a
 decision.

@@ -17,15 +17,15 @@ const readJson = async (path: string) =>
 it("packs CLI assets with npm-preserved starter dotfiles and verifiable provenance", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-cli-bundle-"));
 	try {
-		await cp(join(root, "packages/surfaces/cli/dist"), join(temp, "dist"), {
+		await cp(join(root, "packages/core/commands/dist"), join(temp, "dist"), {
 			recursive: true,
 		});
 		await cp(
-			join(root, "packages/surfaces/cli/LICENSE"),
+			join(root, "packages/core/commands/LICENSE"),
 			join(temp, "LICENSE"),
 		);
 		const manifest = prepareCliSdkManifest(
-			await readJson(join(root, "packages/surfaces/cli/package.json")),
+			await readJson(join(root, "packages/core/commands/package.json")),
 			root,
 		);
 		await writeFile(
@@ -69,7 +69,7 @@ it("packs CLI assets with npm-preserved starter dotfiles and verifiable provenan
 			assert(files.has(path), `${path} missing from npm pack`);
 			assert.equal(
 				await readFile(join(temp, path), "utf8"),
-				await readFile(join(root, "packages/bindles/patterns", path), "utf8"),
+				await readFile(join(root, "packages/core/patterns", path), "utf8"),
 			);
 		}
 	} finally {
@@ -90,18 +90,18 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			join(source, "pnpm-workspace.yaml"),
 		);
 		for (const name of [
-			"bindings",
-			"capability-profiles",
-			"cd",
-			"cli",
-			"cloud",
-			"componentize",
-			"data",
-			"events",
+			"cd-core",
+			"commands",
+			"control-plane",
+			"data-cqrs",
+			"data-events",
+			"manifest-bindings",
 			"manifest-capability",
 			"manifest-declaration",
 			"manifest-plan",
+			"manifest-profiles",
 			"patterns",
+			"runtime-componentize",
 		]) {
 			const dir = packageDirForName(`@hobo/${name}`, root)!;
 			const from = join(root, dir);
@@ -109,7 +109,7 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			await mkdir(to, { recursive: true });
 			await cp(join(from, "package.json"), join(to, "package.json"));
 			await cp(join(from, "dist"), join(to, "dist"), { recursive: true });
-			if (name !== "cloud")
+			if (name !== "control-plane")
 				await cp(join(from, "LICENSE"), join(to, "LICENSE"));
 		}
 		for (const name of ["grounding", "training"]) {
@@ -123,7 +123,7 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			join(root, "external/ts-autocode/LICENSE"),
 			join(source, "external/ts-autocode/LICENSE"),
 		);
-		const entry = join(source, "packages/surfaces/cli/dist/index.js");
+		const entry = join(source, "packages/core/commands/dist/index.js");
 		const entryOriginal = await readFile(entry, "utf8");
 		await writeFile(entry, `import "unreviewed-dependency";\n${entryOriginal}`);
 		await assert.rejects(
@@ -150,7 +150,7 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			/source contract changed/,
 		);
 		await writeFile(input, inputOriginal);
-		const loader = join(source, "packages/surfaces/cli/dist/cloud/loader.js");
+		const loader = join(source, "packages/core/commands/dist/cloud/loader.js");
 		const loaderOriginal = await readFile(loader, "utf8");
 		await writeFile(
 			loader,
@@ -163,7 +163,7 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 		await writeFile(loader, loaderOriginal);
 		const componentize = join(
 			source,
-			"packages/wasm/componentize/dist/real-componentize.js",
+			"packages/runtime/componentize/dist/real-componentize.js",
 		);
 		const componentizeOriginal = await readFile(componentize, "utf8");
 		await writeFile(

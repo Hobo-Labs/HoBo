@@ -1,4 +1,4 @@
-# @hobo/testing
+# @hobo/testing-core
 
 The out-of-box application test harness: deploy a collected Bindle topology,
 assert against it, tear it down. This is the package GAP-026 / HOBO-705
@@ -7,7 +7,7 @@ harness" — and ADR-0159 committed a contract for.
 
 ```ts
 import * as runnerModule from "vitest";
-import { bindHarnessLifecycle, createTestHarness, createVitestRunnerAdapter } from "@hobo/testing";
+import { bindHarnessLifecycle, createTestHarness, createVitestRunnerAdapter } from "@hobo/testing-core";
 import { app } from "./bindle.js";
 
 const runner = createVitestRunnerAdapter(runnerModule);
@@ -103,20 +103,20 @@ the single-argument one in §1.6 of the harness contract.
 
 | Question you are answering | Package |
 |---|---|
-| "Does my app's topology come up, answer, and tear down?" | **`@hobo/testing`** — whole-graph deploy → assert → destroy |
-| "Does my adapter honour the port it claims to implement?" | `@hobo/conformance` — port/adapter conformance suites, plus the provider scratch harness for create/update/replace/delete/adopt/crash-resume |
-| "Do the two sides of a service boundary still agree?" | `@hobo/contract-harness` — PACT consumer/provider verification |
+| "Does my app's topology come up, answer, and tear down?" | **`@hobo/testing-core`** — whole-graph deploy → assert → destroy |
+| "Does my adapter honour the port it claims to implement?" | `@hobo/testing-conformance` — port/adapter conformance suites, plus the provider scratch harness for create/update/replace/delete/adopt/crash-resume |
+| "Do the two sides of a service boundary still agree?" | `@hobo/testing-contract-harness` — PACT consumer/provider verification |
 
-They compose rather than compete: a provider passes `@hobo/conformance`, the
-boundary it exposes is pinned by `@hobo/contract-harness`, and an application
-built on both is exercised end to end by `@hobo/testing`.
+They compose rather than compete: a provider passes `@hobo/testing-conformance`, the
+boundary it exposes is pinned by `@hobo/testing-contract-harness`, and an application
+built on both is exercised end to end by `@hobo/testing-core`.
 
 ## Local services and swappable ports
 
 `graph.queue(alias)` returns the same `@hobo/core` `Queue` interface a
 service can receive in a deployed runtime; `graph.topic(alias)` returns the
 `Messaging` interface; `graph.secret(alias)` returns the existing
-`@hobo/identity` `SecretsPort`; `graph.data(alias)` returns the
+`@hobo/identity-core` `SecretsPort`; `graph.data(alias)` returns the
 `@hobo/data-core` engine SPI backed by an isolated in-memory SQLite engine.
 `graph.schedule(alias)` returns the existing `@hobo/core` `SchedulerPort`.
 `graph.kv(alias)` and `graph.bucket(alias)` expose the generated interfaces for
@@ -141,7 +141,7 @@ is treated as `mocked` unless its fidelity is explicitly supplied as
 `storeFidelity`. Create a fresh shared store for each deployment.
 Inject the appropriate port into the service under test and use
 the same object to arrange inputs and inspect results. The included CI relay
-test in [`apps/hobo/test/service-emulators.test.ts`](../../../apps/hobo/test/service-emulators.test.ts)
+test in [`apps/cli/test/service-emulators.test.ts`](../../../apps/cli/test/service-emulators.test.ts)
 passes a signed webhook through the real relay handler to a queue-backed test
 application, including a duplicate delivery. That application is in-memory:
 the test does not prove the relay's durable admission requirement.
@@ -229,9 +229,9 @@ otherwise duplicate code without testing a service contract.
 |---|---|---|
 | HoBo HTTP service | Run its Fetch handler in the harness; use a Pact-derived mock when the consumer needs isolation | Only handlers explicitly provided to a Bindle are served |
 | HoBo CI relay | `createRelayHandler` with an injected application, as in the service emulator test | A memory-backed application does not prove durable admission |
-| HoBo CI pipeline backend | `@hobo/ci/testing` `createScriptedPipelineBackend()` supplies the shared `PipelineBackend` interface | Mocked, scripted results; it executes no commands and does not verify provider behavior or billing finality |
-| HoBo control API | `createControlApiServer` with a temporary `hoboHome`; optional seeded `@hobo/yard-world` demo | Runs the actual local service and simulator, not a deployed Station |
-| HoBo CD notifications | `@hobo/cd/boundary` notification port with an `@hobo/cd/testing` recording CDEvents sink | Exercises CD's local event construction; no webhook or provider behavior |
+| HoBo CI pipeline backend | `@hobo/ci-core/testing` `createScriptedPipelineBackend()` supplies the shared `PipelineBackend` interface | Mocked, scripted results; it executes no commands and does not verify provider behavior or billing finality |
+| HoBo control API | `createControlApiServer` with a temporary `hoboHome`; optional seeded `@hobo/ui-yard-world` demo | Runs the actual local service and simulator, not a deployed Station |
+| HoBo CD notifications | `@hobo/cd-core/boundary` notification port with an `@hobo/cd-core/testing` recording CDEvents sink | Exercises CD's local event construction; no webhook or provider behavior |
 | Queue / topic | This harness's `Queue` / `Messaging` port implementations | In-memory, process-local, not a provider protocol or a durability proof |
 | Secrets | `graph.secret(alias)` and `createSecretEmulator()` wrap the identity package's in-memory `SecretsPort` | Test material lives in process memory; use fixture values, not real credentials |
 | Data engine | `graph.data(alias)` and `createDataEmulator()` use SQLite through the shared engine SPI; the emulator runs its conformance suite | Process-local SQLite, no raw SQL or remote database protocol; no schema migration port in memory |
@@ -239,13 +239,13 @@ otherwise duplicate code without testing a service contract.
 | Key-value / blob metadata | `graph.kv(alias)` and `graph.bucket(alias)` implement generated types from the pinned WASI subsets | Process-local; the pinned blob interface has no body-read operation and does not claim a complete WASI or cloud storage implementation |
 | Flags | `graph.flag(alias)` or `createFlagEmulator()` supplies an isolated `FeatureFlagPort` | In-process flag engine; not a remote provider or a complete WIT implementation |
 | Experiments / rollout | `graph.experiment(alias)` and `graph.rollout(alias)` expose identity ports linked to a declared flag dependency | In-process engines; application ports require explicit injection and no remote provider is emulated |
-| Loss-tolerant cache | `@hobo/kv-redis-compatible` `createMemoryEphemeralState`, with its manual clock | TTL-bound `EphemeralStatePort`, not a general `kv` resource; it is not automatically wired into this graph |
-| Durable event store | `@hobo/runtime-local` / `@hobo/storage-sqlite` | Requires the real SQLite runtime; not a fake of a remote database |
-| Vercel Blob | `@hobo/provider-vercel-blob` memory SDK and package-local HTTP emulator | Implements the documented subset used by that provider, not all of Vercel |
-| AWS resolvers | `@hobo/provider-aws` has an opt-in [AWS Emulator lane](../../providers/aws/README.md#aws-emulator-lane) | Requires the local emulator; supported APIs are limited and a pass does not verify live IAM |
-| Vercel project resolver | `@hobo/provider-vercel` uses [Vercel Labs' in-process emulator](../../providers/vercel/README.md#local-vercel-api-emulation) | Covers a project API subset, not deployed execution or all creation paths |
-| Azure ARM resolvers | `@hobo/provider-azure` tests inject a stateful fake `HttpTransport` | Models selected ARM interactions, not a complete Azure emulator or live provider |
-| External HTTP provider | `@hobo/contract-harness` `createMockProviderFromPact`; `@hobo/testing` `pactBackedTransport` for stateful sequences | Hand-authored or unverified Pact expectations are not evidence about the live provider |
+| Loss-tolerant cache | `@hobo/data-kv` `createMemoryEphemeralState`, with its manual clock | TTL-bound `EphemeralStatePort`, not a general `kv` resource; it is not automatically wired into this graph |
+| Durable event store | `@hobo/runtime-local` / `@hobo/data-eventstore-sqlite` | Requires the real SQLite runtime; not a fake of a remote database |
+| Vercel Blob | `@hobo/data-vercel-blob` memory SDK and package-local HTTP emulator | Implements the documented subset used by that provider, not all of Vercel |
+| AWS resolvers | `@hobo/cloud-aws` has an opt-in [AWS Emulator lane](../../providers/cloud/aws/README.md#aws-emulator-lane) | Requires the local emulator; supported APIs are limited and a pass does not verify live IAM |
+| Vercel project resolver | `@hobo/cloud-vercel` uses [Vercel Labs' in-process emulator](../../providers/cloud/vercel/README.md#local-vercel-api-emulation) | Covers a project API subset, not deployed execution or all creation paths |
+| Azure ARM resolvers | `@hobo/cloud-azure` tests inject a stateful fake `HttpTransport` | Models selected ARM interactions, not a complete Azure emulator or live provider |
+| External HTTP provider | `@hobo/testing-contract-harness` `createMockProviderFromPact`; `@hobo/testing-core` `pactBackedTransport` for stateful sequences | Hand-authored or unverified Pact expectations are not evidence about the live provider |
 | Other resource kinds | Provider-specific doubles and external emulators where available | The application harness currently exposes only placeholders for those kinds |
 
 ### Resource catalog coverage
@@ -393,7 +393,7 @@ partially-valid result and no boolean validator anywhere in the package.
 | `parseRunnerAdapter` | an author-supplied runner adapter | `RunnerAdapter` |
 | `createTestHarness` | lane and stage strings | `Lane`, stage slug |
 
-The harness accepts `bindle: unknown` deliberately: `@hobo/testing` is a
+The harness accepts `bindle: unknown` deliberately: `@hobo/testing-core` is a
 layer-3 package that reads the collected shape structurally rather than
 importing `@hobo/bindles`, so `parseTestTopology` is where the unknown becomes
 a checked, derived type and nothing downstream re-checks it. Unresolvable
@@ -431,7 +431,7 @@ outlives the run that earned it.
   delivery and wrong-kind refusal; verified by
   `test/service-emulators.pact.test.ts` against the harness. Existing
   queue/clock protobuf, CUE, and PACT contracts live with `@hobo/core` and
-  `@hobo/runtime-local`; `@hobo/conformance` provides the Messaging suite.
+  `@hobo/runtime-local`; `@hobo/testing-conformance` provides the Messaging suite.
   No new serialized port records or event families are introduced here. The
   harness refusal CUE is updated for the two new error codes and checked for
   vocabulary drift by `test/refusal-contract.test.ts`. TypeScript checks the

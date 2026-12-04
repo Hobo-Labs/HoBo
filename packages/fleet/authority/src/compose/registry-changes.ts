@@ -1,4 +1,4 @@
-import type { RegistryView, Subscription } from "@hobo/fleet";
+import type { RegistryView, Subscription } from "@hobo/fleet-core";
 
 export function pollRegistryChanges(
 	registry: RegistryView,

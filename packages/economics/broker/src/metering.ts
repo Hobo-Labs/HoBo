@@ -5,7 +5,7 @@ import {
 	type Decimal,
 	formatDecimal,
 	subtractDecimal,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import {
 	billingBounds,
 	decimalFromNumber,

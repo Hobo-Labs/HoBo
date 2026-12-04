@@ -5,11 +5,11 @@ import {
 	type AssignmentReply,
 	Health,
 	parseMemberName,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	parseAssignmentEntry,
 	resolveAssignment,
-} from "@hobo/fleet/assignment";
+} from "@hobo/fleet-core/assignment";
 import { describe, expect, it } from "vitest";
 import { MemoryReplica } from "./fleet-model.js";
 
