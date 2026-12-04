@@ -9,8 +9,10 @@ EXTENDS Naturals, FiniteSets
 \* the hold abstracts a certified liability and need not itself be zero.
 \* Target pricing classifications are inputs; quote construction and amount
 \* arithmetic are checked by separate pricing and budget models.
+\* "unpriced" means no model was supplied; "incomplete" means one was supplied
+\* but does not cover the target and must not use the unpriced policy.
 PricedTargets == {"priced", "zero-priced"}
-Targets == PricedTargets \cup {"unpriced"}
+Targets == PricedTargets \cup {"unpriced", "incomplete"}
 None == "none"
 
 VARIABLES phase, routeKind, allowUnpriced, candidate, tried, permit,
@@ -47,7 +49,7 @@ Select(target) ==
   /\ phase = "routing"
   /\ candidate = None
   /\ target \in Targets \ tried
-  /\ (target \in PricedTargets \/ (routeKind = "explicit" /\ allowUnpriced))
+  /\ (target \in PricedTargets \/ (target = "unpriced" /\ routeKind = "explicit" /\ allowUnpriced))
   /\ candidate' = target
   /\ permit' = "issued"
   /\ verified' = FALSE
@@ -152,10 +154,12 @@ TypeOK ==
 OneLiveEffect == Cardinality(live) <= 1
 NoMixedExposure == ~(pricedHold /\ unpricedHold)
 UnpricedIsDisclosed == unpricedHold => disclosure = "bypassed" /\ routeKind = "explicit" /\ allowUnpriced
-RankedIsPriced == routeKind = "ranked" => candidate # "unpriced"
+RankedIsPriced == routeKind = "ranked" => candidate \in PricedTargets \cup {None}
+IncompleteNeverSelected == candidate # "incomplete" /\ "incomplete" \notin live
 ZeroPriceUsesBudget == candidate = "zero-priced" /\ (pricedHold \/ unpricedHold) =>
   pricedHold /\ ~unpricedHold /\ disclosure = "evaluated"
 ZeroPriceReservationNotReached == ~(candidate = "zero-priced" /\ pricedHold /\ disclosure = "evaluated")
+UnpricedReservationNotReached == ~(candidate = "unpriced" /\ unpricedHold /\ disclosure = "bypassed")
 NoUnfencedFallback == phase = "routing" /\ candidate # None => live = {} \/ live = {candidate}
 UncertainRetainsAuthority == phase = "uncertain" /\ ~verified => pricedHold \/ unpricedHold \/ permit = "consumed"
 LiveRequiresConsumedPermit == live # {} => permit = "consumed" /\ (pricedHold \/ unpricedHold)

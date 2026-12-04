@@ -179,6 +179,59 @@ try {
 	)
 		throw new Error("IacRouting zero-price reservation was not reached");
 	process.stdout.write("IacRouting zero-price witness: reservation reached\n");
+	const unpricedSelection =
+		'target = "unpriced" /\\ routeKind = "explicit" /\\ allowUnpriced';
+	if (routeSource.split(unpricedSelection).length !== 2)
+		throw new Error("IacRouting incomplete-model mutation target changed");
+	const incompleteMutation = join(scratch, "incomplete-model-mutation");
+	mkdirSync(incompleteMutation);
+	writeFileSync(
+		join(incompleteMutation, "IacRouting.tla"),
+		routeSource.replace(
+			unpricedSelection,
+			'routeKind = "explicit" /\\ allowUnpriced',
+		),
+	);
+	writeFileSync(join(incompleteMutation, "IacRouting.cfg"), routeConfig);
+	const incompleteResult = check(
+		"IacRouting",
+		incompleteMutation,
+		join(incompleteMutation, "states"),
+	);
+	if (
+		incompleteResult.status === 0 ||
+		!/Invariant IncompleteNeverSelected is violated/u.test(
+			incompleteResult.stdout,
+		)
+	)
+		throw new Error(
+			"IacRouting incomplete-model mutation did not violate selection",
+		);
+	process.stdout.write(
+		"IacRouting incomplete-model mutation: counterexample found\n",
+	);
+	const unpricedWitness = join(scratch, "unpriced-witness");
+	mkdirSync(unpricedWitness);
+	writeFileSync(join(unpricedWitness, "IacRouting.tla"), routeSource);
+	writeFileSync(
+		join(unpricedWitness, "IacRouting.cfg"),
+		`${routeConfig}\nINVARIANT UnpricedReservationNotReached\n`,
+	);
+	const unpricedWitnessResult = check(
+		"IacRouting",
+		unpricedWitness,
+		join(unpricedWitness, "states"),
+	);
+	if (
+		unpricedWitnessResult.status === 0 ||
+		!/Invariant UnpricedReservationNotReached is violated/u.test(
+			unpricedWitnessResult.stdout,
+		)
+	)
+		throw new Error(
+			"IacRouting authorized unpriced reservation was not reached",
+		);
+	process.stdout.write("IacRouting unpriced witness: reservation reached\n");
 	for (const name of [
 		"IacAgreementStatus",
 		"IacSharedFixedQuantity",
