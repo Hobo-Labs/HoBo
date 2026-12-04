@@ -4,5 +4,11 @@
 		"noEmit": true,
 		"types": ["node"]
 	},
-	"include": ["test/cloudflare-native-kv.test.ts", "test/cloudflare-native-r2.test.ts"]
+	"include": [
+		"test/cloudflare-native-kv.test.ts",
+		"test/cloudflare-native-r2.test.ts",
+		"test/cloudflare-storage-component-workerd.test.ts",
+		"test/fixtures/cloudflare-kv-component-app.ts",
+		"test/fixtures/cloudflare-r2-component-app.ts"
+	]
 }
