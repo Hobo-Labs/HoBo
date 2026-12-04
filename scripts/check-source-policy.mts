@@ -63,7 +63,7 @@ const AST_GREP = join(
 	process.platform === "win32" ? "ast-grep.exe" : "ast-grep",
 );
 const GENERATED_OR_VENDOR =
-	/^(?:external\/|tools\/oxlint\/anti-slop\/|apps\/hobo\/wit\/wasi-http\/|packages\/runtime\/wasm\/wit\/wasi-http\/|packages\/wasm\/wit\/src\/generated\/.*\.d\.ts$)|(?:^|\/)(?:_generated|_generated-assets|dist|node_modules|vendor)\/|(?:^|\/)wit\/deps\//u;
+	/^(?:external\/|tools\/oxlint\/anti-slop\/|apps\/cli\/wit\/wasi-http\/|packages\/runtime\/wasm\/wit\/wasi-http\/|packages\/runtime\/wit\/src\/generated\/.*\.d\.ts$)|(?:^|\/)(?:_generated|_generated-assets|dist|node_modules|vendor)\/|(?:^|\/)wit\/deps\//u;
 const DIRECTIVE =
 	/^(?:\/\/go:[A-Za-z][A-Za-z0-9_]*\b|\/\/(?:line|export|extern)\s|\/\/ (?:#cgo|\+build)\s|(?:\/\/\/\s*|\/\/\s*|\/\*+!?\s*(?:\*\s*)?|#\s*|--\s*|<!--\s*)(?:@ts-(?:check|nocheck|ignore|expect-error)\b|@(?:jsx|jsxFrag|jsxImportSource|jsxRuntime|vitest-environment|generated)\b|(?:eslint|oxlint|biome|prettier|stylelint)-(?:disable|enable|ignore)\b|(?:istanbul|c8|v8)\s+ignore\b|(?:shellcheck|yamllint|yaml-language-server|actionlint|zizmor|renovate)\b|(?:pyright|ruff|fmt|type|pragma):|buf:(?:lint|breaking):|atlas:(?:nolint|lint|txmode|delimiter|assert)\b|cue:generate\b|noqa\b|[#@]__(?:PURE|NO_SIDE_EFFECTS)__|[#@]\s*sourceMappingURL=|<reference\b|@license\b|SPDX-License-Identifier:|copyright\b|domain-view:|parallel-type-allowed:))/iu;
 const VITE_DIRECTIVE = /^\/\*\s*@vite-ignore\s*\*\/$/u;
@@ -179,14 +179,18 @@ function relocationRelink(before: string, after: string): boolean {
 	return changed;
 }
 
-function removalOrRelocationRelink(args: string[], file: string): boolean {
+function removalOrRelocationRelink(
+	args: string[],
+	...files: string[]
+): boolean {
 	const patch = git([
 		...args,
+		"--find-renames",
 		"--no-color",
 		"--no-ext-diff",
 		"--unified=0",
 		"--",
-		file,
+		...files,
 	]);
 	const removed: string[] = [];
 	const added: string[] = [];
@@ -602,6 +606,15 @@ export function documentViolation(
 		: undefined;
 }
 
+function movedWithoutNewContent(
+	args: string[],
+	renamed: ReadonlyMap<string, string>,
+	file: string,
+): boolean {
+	const source = renamed.get(file);
+	return source !== undefined && removalOrRelocationRelink(args, source, file);
+}
+
 export function checkSourcePolicy(mode: Mode): Violation[] {
 	const args = diffArgs(mode);
 	const untracked = untrackedFiles(mode);
@@ -627,6 +640,7 @@ export function checkSourcePolicy(mode: Mode): Violation[] {
 					modified.has(file) &&
 					(deletionOnly || removalOrRelocationRelink(args, file))
 				) &&
+				!movedWithoutNewContent(args, renamed, file) &&
 				parents.every((parent) => parent.files.has(file))) ||
 			/(?:^|\/)\.impeccable\/(?:design\.json$|surfaces\/)/iu.test(sourceFile)
 		) {

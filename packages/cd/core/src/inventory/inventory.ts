@@ -15,7 +15,7 @@ import {
 	MemberKind,
 	MemberState,
 	parseFleetId,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	type CampClaimRecord,
 	CampClaimRecordSchema,

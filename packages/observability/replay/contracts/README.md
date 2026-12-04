@@ -1,4 +1,4 @@
-# @hobo/replay contracts
+# @hobo/observability-replay contracts
 
 Session Replay exposes **every** integration boundary — including internal
 module edges — as an HTTP-shaped surface (`createReplayHttpSurface`) so PACT
@@ -31,9 +31,9 @@ Wire schemas: `../data-models/replay.proto` + `replay.cue`.
 ## Verification
 
 ```bash
-pnpm --filter @hobo/replay test
+pnpm --filter @hobo/observability-replay test
 # includes test/pacts/provider-verify.pact.test.ts + consumer-boundaries.pact.test.ts
 ```
 
 Provider stubs are **not** mocks of external services — they invoke real
-`@hobo/replay` modules through the HTTP surface with dual fixtures.
+`@hobo/observability-replay` modules through the HTTP surface with dual fixtures.

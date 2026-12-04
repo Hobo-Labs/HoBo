@@ -4,7 +4,7 @@ import {
 	createTargetPricingInventory,
 	quoteTargetPricing,
 	targetPricingModel,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import {

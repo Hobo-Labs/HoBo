@@ -10,7 +10,7 @@ import {
 	OpenDeliveryEngine,
 	type RolloutPolicy,
 	type RolloutState,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import {
 	type ReasonRecord,
 	ReasonRecordSchema,

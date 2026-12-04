@@ -1,5 +1,5 @@
 # OptimizeXP CLI evidence
-command: bash -lc 'test -f site/package.json && head -30 site/package.json'
+command: bash -lc 'test -f apps/site/package.json && head -30 apps/site/package.json'
 cwd: /home/codex/.herdr/worktrees/hobo/hobo-devx
 exitCode: 0
 spawnStatus: 0

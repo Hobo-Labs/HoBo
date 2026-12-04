@@ -68,7 +68,7 @@ function projectDirs(parents: readonly string[]): string[] {
 function featureDirs(): string[] {
 	const roots = [
 		".optimizexp/features",
-		...projectDirs(["site", "examples"])
+		...projectDirs(["examples"])
 			.map((project) => path.join(project, ".optimizexp/features"))
 			.filter((rel) => existsSync(path.join(root, rel))),
 	];
@@ -127,7 +127,7 @@ function checkBus(): string[] {
 
 function projectOptimizexpRoots(): string[] {
 	const out: string[] = [];
-	for (const project of projectDirs(["site", "examples"])) {
+	for (const project of projectDirs(["examples"])) {
 		const abs = path.join(root, project);
 		const cfg = path.join(abs, ".optimizexp", "config.json");
 		if (existsSync(cfg)) out.push(path.join(abs, ".optimizexp"));

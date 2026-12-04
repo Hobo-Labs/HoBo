@@ -3,7 +3,7 @@ import {
 	createReferenceInContainerHost,
 	createReferenceRuntimeLocalHost,
 	runComponentHostConformance,
-} from "@hobo/conformance/component-host";
+} from "@hobo/testing-conformance/component-host";
 import { describe, expect, it } from "vitest";
 
 describe("@hobo/runtime-local component-host conformance gate", () => {

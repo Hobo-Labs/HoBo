@@ -23,7 +23,7 @@ import {
 } from "./ci/create-github-release.mts";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
-const SITE_DIR = join(REPO_ROOT, "site");
+const SITE_DIR = join(REPO_ROOT, "apps", "site");
 const DIST_DIR = join(SITE_DIR, "dist");
 const MEDIA_DIR = join(REPO_ROOT, "media");
 const MEDIA_DIST = join(MEDIA_DIR, "dist");
@@ -45,10 +45,10 @@ function git(args: readonly string[], cwd = REPO_ROOT): string {
 }
 
 function assertClean(): string {
-	const dirty = git(["status", "--porcelain", "--", "site", "media"]);
+	const dirty = git(["status", "--porcelain", "--", "apps/site", "media"]);
 	if (dirty.length > 0) {
 		throw new Error(
-			`site/ or media/ has uncommitted changes; publish only what is committed so the deploy commit's "@ <sha>" is true:\n${dirty}`,
+			`apps/site/ or media/ has uncommitted changes; publish only what is committed so the deploy commit's "@ <sha>" is true:\n${dirty}`,
 		);
 	}
 	return git(["rev-parse", "HEAD"]);
@@ -64,7 +64,7 @@ function build(): void {
 			"run",
 			"build",
 			"--filter",
-			"hobo-site^...",
+			"@hobo/site^...",
 			"--concurrency=100%",
 		],
 		{ cwd: REPO_ROOT, stdio: "inherit" },
@@ -247,10 +247,10 @@ async function publish(sha: string): Promise<void> {
 						"`examples/runtime/` WIT bundle (~25MB wasm) is omitted.",
 						"",
 						"Examples HTML + `index.json` still ship. Working Pages path:",
-						"`pnpm --filter hobo-site run examples:bridge` then open",
+						"`pnpm --filter @hobo/site run examples:bridge` then open",
 						"`/HoBo/examples/?bridge=http://127.0.0.1:8787` (OpenSaaS /",
 						"Swaghaus). Browser-WIT hello-world needs local",
-						"`pnpm --filter hobo-site run dev` (prebuild runs",
+						"`pnpm --filter @hobo/site run dev` (prebuild runs",
 						"`examples:runtime`).",
 						"",
 					].join("\n"),

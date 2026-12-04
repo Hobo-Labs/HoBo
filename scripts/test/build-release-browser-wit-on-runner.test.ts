@@ -69,7 +69,7 @@ describe("release browser-wit runner smoke", () => {
 			'main-build: "true"',
 		);
 		for (const required of [
-			"hobo-site...",
+			"@hobo/site...",
 			"hobo-design",
 			"ts-autocode-training...",
 			"@hobo/example-try-site...",

@@ -39,7 +39,7 @@ function brokenProvider(overrides: Partial<ScratchProvider>): ScratchProvider {
 	return { ...createReferenceScratchProvider(), ...overrides };
 }
 
-describe("@hobo/conformance provider lifecycle suite", () => {
+describe("@hobo/testing-conformance provider lifecycle suite", () => {
 	it("declares exactly the six named lifecycle cases", () => {
 		expect(PROVIDER_LIFECYCLE_SUITE.map((suiteCase) => suiteCase.name)).toEqual(
 			[

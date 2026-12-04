@@ -16,7 +16,7 @@
  *   `ROLLBACK` itself, which works through a transaction-mode pooler because a
  *   pooler pins a connection for exactly that span.
  */
-import { Health } from "@hobo/fleet";
+import { Health } from "@hobo/fleet-core";
 import { PostgresDataError } from "../errors.js";
 
 export type SqlParameter = string | number | boolean | null;

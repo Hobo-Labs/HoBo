@@ -42,7 +42,7 @@ function check(name: string, directory: string, stateDirectory: string) {
 }
 
 try {
-	const transitionDirectory = join(root, "packages/cloud/core/model");
+	const transitionDirectory = join(root, "packages/core/control-plane/model");
 	const transitionSource = readFileSync(
 		join(transitionDirectory, "IacTransitions.tla"),
 		"utf8",
@@ -471,7 +471,7 @@ try {
 			throw new Error(`${invariant} witness was not reached`);
 		process.stdout.write(`${invariant}: witness found\n`);
 	}
-	const grantDirectory = join(root, "packages/iac/alchemy/model");
+	const grantDirectory = join(root, "packages/providers/iac/alchemy/model");
 	const grantSource = readFileSync(
 		join(grantDirectory, "IacGrant.tla"),
 		"utf8",
@@ -660,7 +660,7 @@ try {
 		concurrencyWitness("NoPartialConcurrentDrain"),
 		"NoPartialConcurrentDrain",
 	);
-	const sharedDirectory = join(root, "packages/iac/alchemy/model");
+	const sharedDirectory = join(root, "packages/providers/iac/alchemy/model");
 	const sharedSource = readFileSync(
 		join(sharedDirectory, "SharedMapping.tla"),
 		"utf8",

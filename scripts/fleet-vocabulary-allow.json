@@ -31,22 +31,22 @@
 	},
 	{
 		"rule": 9,
-		"path": "packages/ci/gh-actions/src/jit-runner-fleet-recovery.ts",
+		"path": "packages/providers/ci/gh-actions/src/jit-runner-fleet-recovery.ts",
 		"reason": "decideFleetGhostRecovery and FleetGhostRecoveryDecision name the hobo fleet."
 	},
 	{
 		"rule": 9,
-		"path": "apps/hobo/src/ci-fleet-caches.ts",
+		"path": "apps/cli/src/ci-fleet-caches.ts",
 		"reason": "FleetCluster and loadFleetClusters name the clusters `hobo ci fleet caches` applies ARC node caches to."
 	},
 	{
 		"rule": 9,
-		"path": "packages/iac/alchemy/src/cluster/index.ts",
+		"path": "packages/providers/iac/alchemy/src/cluster/index.ts",
 		"reason": "FleetClusterPoolTarget, FleetClusterTopologyInput and FleetClusterTopology name the Effect cluster topology the hobo fleet runs on."
 	},
 	{
 		"rule": 9,
-		"path": "apps/hobo/src/fleet-command.ts",
+		"path": "apps/cli/src/fleet-command.ts",
 		"reason": "The hobo fleet command itself."
 	},
 	{
@@ -56,7 +56,7 @@
 	},
 	{
 		"rule": 6,
-		"path": "packages/ci/gh-actions/src/runner-routing.ts",
+		"path": "packages/providers/ci/gh-actions/src/runner-routing.ts",
 		"reason": "DEFAULT_RETIRED_ROUTING_VARIABLES names the retired variables so the route job can report any repository variable still set under one."
 	}
 ]

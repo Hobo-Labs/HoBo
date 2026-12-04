@@ -270,7 +270,7 @@ describe("status events", () => {
 	});
 });
 
-describe("status envelope contract with @hobo/cd/sets", () => {
+describe("status envelope contract with @hobo/cd-core/sets", () => {
 	it("the status bodies statusEventsFor writes fold to their observation in DesiredStateReader.status()", () => {
 		expect(RECONCILE_STATUS_SCHEMA).toBe(STATUS_ENVELOPE_SCHEMA);
 		const observation = obs({

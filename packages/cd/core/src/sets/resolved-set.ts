@@ -19,7 +19,7 @@ import {
 	RESOLVED_SET_SCHEMA,
 	type ResolvedDeploymentSet,
 	type ResourcePlan,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { JsonValue } from "@hobo/core";
 import {
 	ChangeKind,

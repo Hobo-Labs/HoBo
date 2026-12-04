@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/events",
+	"name": "@hobo/data-events",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -18,7 +18,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/data": "workspace:*"
+		"@hobo/data-cqrs": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/data-core": "workspace:*",

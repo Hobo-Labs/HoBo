@@ -5,7 +5,7 @@
 // the canonical digest the signed registry bundle binds.
 import { createHash } from "node:crypto";
 import { fromJson, toJson } from "@bufbuild/protobuf";
-import { CD_DEFAULTS } from "@hobo/cd";
+import { CD_DEFAULTS } from "@hobo/cd-core";
 import {
 	CAPABILITY_SLOTS,
 	type CapabilitySlot,

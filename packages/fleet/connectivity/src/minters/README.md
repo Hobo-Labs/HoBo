@@ -1,7 +1,7 @@
 # Overlay credential minters (L39)
 
 `createTailscaleCredentialMinter` and `createNetbirdCredentialMinter` implement
-the `OverlayCredentialMinter` port of `@hobo/fleet`. The fleet authority
+the `OverlayCredentialMinter` port of `@hobo/fleet-core`. The fleet authority
 composes them from configuration and enrollment calls them once per `ACTIVE`
 device, with a 10-minute `ttlMs` (D54). Each call mints one join credential
 through the provider's API with the `fetch` given in `OverlayMinterOptions` and

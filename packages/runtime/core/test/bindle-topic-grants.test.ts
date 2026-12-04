@@ -1,6 +1,6 @@
 import { DURABLE_MESSAGING_LIMITS, type DurableMessaging } from "@hobo/core";
 import { describe, expect, it, vi } from "vitest";
-import { bindle } from "../../../bindles/core/src/bindle.js";
+import { bindle } from "../../../core/bindles/src/bindle.js";
 import {
 	compileBindleTopicGrants,
 	createBindleTopicWitHost,

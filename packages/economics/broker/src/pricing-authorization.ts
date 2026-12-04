@@ -8,7 +8,7 @@ import {
 	QuoteVectorSchema,
 	quoteHashOf,
 	RATING_ALGORITHM_VERSION,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 
 import {
 	billingBounds,

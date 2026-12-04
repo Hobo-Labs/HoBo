@@ -10,8 +10,8 @@ import {
 	SessionPurpose,
 	type SignedEnvelope,
 	SignedEnvelopeSchema,
-} from "@hobo/fleet";
-import { runTransportConformance } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { runTransportConformance } from "@hobo/fleet-core/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connectAuthorityBus } from "../../src/bus/index.js";
 import { createBusRelayTransport } from "../../src/relay/index.js";

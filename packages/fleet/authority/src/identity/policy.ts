@@ -1,5 +1,5 @@
 import { allowDecision, denyDecision, type PolicyEngine } from "@hobo/core";
-import { Role } from "@hobo/fleet";
+import { Role } from "@hobo/fleet-core";
 
 // public-contract: the tag that may take every governed action (§6.13).
 export const ADMIN_TAG = "fleet-admin";

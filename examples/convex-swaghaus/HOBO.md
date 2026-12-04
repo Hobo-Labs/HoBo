@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: "Convex Swaghaus on HoBo"
-description: "Real JamesCowling/swaghaus via @hobo/convex + WorkOS; anon Temporary Convex self-host currently fail-closed under zero project API keys."
+description: "Real JamesCowling/swaghaus via @hobo/bindles-convex + WorkOS; anon Temporary Convex self-host currently fail-closed under zero project API keys."
 tags: [hobo, examples, convex, swaghaus, workos]
 ---
 
@@ -37,7 +37,7 @@ Escape hatches (not anon-zero-key): `HOBO_CONVEX_OCI_HOST=cloudflare`,
 
 ```ts
 import { bindle } from "@hobo/bindles";
-import { convexApp } from "@hobo/convex";
+import { convexApp } from "@hobo/bindles-convex";
 
 export default bindle((b) => {
   const backend = b.container({

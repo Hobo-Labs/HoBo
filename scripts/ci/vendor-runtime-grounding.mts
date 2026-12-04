@@ -63,8 +63,8 @@ export function prepareRuntimeGroundingManifest(
 	grounding: Manifest,
 ): Manifest {
 	if (
-		manifest.name !== "@hobo-labs/runtime" &&
-		manifest.name !== "@hobo/runtime"
+		manifest.name !== "@hobo-labs/runtime-core" &&
+		manifest.name !== "@hobo/runtime-core"
 	)
 		throw new Error("The grounding vendor target must be the runtime package");
 	if (manifest.dependencies?.["ts-autocode-grounding"] !== "workspace:*")

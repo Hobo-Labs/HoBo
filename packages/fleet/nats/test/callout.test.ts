@@ -1,5 +1,5 @@
 import { parseTenantId } from "@hobo/core";
-import { MemberState, Role } from "@hobo/fleet";
+import { MemberState, Role } from "@hobo/fleet-core";
 import {
 	Algorithms,
 	type ClaimsData,

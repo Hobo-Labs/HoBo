@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/status-page",
+	"name": "@hobo/observability-status-page",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo status pages: event-sourced availability projection, scope derivation (station capabilities, primitives, project, bindle), Statuspage-v2-compatible JSON, redaction-gated publishing, and a static HoBo Rubberhose HTML renderer.",
@@ -22,12 +22,12 @@
 	},
 	"dependencies": {
 		"@hobo/bindles": "workspace:*",
-		"@hobo/capability-profiles": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/data": "workspace:*"
+		"@hobo/data-cqrs": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"

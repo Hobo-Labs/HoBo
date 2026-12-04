@@ -1,4 +1,4 @@
-# @hobo/data — contract evidence
+# @hobo/data-cqrs — contract evidence
 
 Executable PACT boundaries for the CQRS fold kernel, lifted from the data-plane
 epic proof:

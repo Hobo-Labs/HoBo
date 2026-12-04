@@ -106,7 +106,7 @@ function cucumberJson(
 ): string {
 	return JSON.stringify([
 		{
-			uri: "features/hobo-ci-parity/routing.feature",
+			uri: "test/features/ci-parity/routing.feature",
 			elements: elements.map((element) => ({
 				type: "scenario",
 				tags: element.tags.map((name) => ({ name })),

@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/fleet/client"
+		"name": "@hobo/fleet-core/client"
 	},
 	"provider": {
 		"name": "@hobo/fleet-authority HTTP API"

@@ -1,4 +1,4 @@
-export const HOBO_CONFORMANCE_PACKAGE = "@hobo/conformance";
+export const HOBO_CONFORMANCE_PACKAGE = "@hobo/testing-conformance";
 
 export * from "./boundaries.js";
 export type {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import * as profiles from "@hobo/capability-profiles";
 import * as capability from "@hobo/manifest-capability";
+import * as profiles from "@hobo/manifest-profiles";
 import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -60,7 +60,7 @@ const RE_EXPORTED: readonly (readonly [string, unknown, unknown])[] = [
 	],
 ];
 
-describe("@hobo/capability-profiles re-exports rather than re-declares", () => {
+describe("@hobo/manifest-profiles re-exports rather than re-declares", () => {
 	it("finds every named binding on both sides, so the identity check below is not vacuous", () => {
 		for (const [name, reExported, original] of RE_EXPORTED) {
 			expect(reExported, `${name} missing from the re-export`).toBeDefined();
@@ -102,7 +102,7 @@ describe("@hobo/capability-profiles re-exports rather than re-declares", () => {
 });
 
 describe("the files that held the second copy are gone", () => {
-	const INDEX = read("packages/capability/profiles/src/index.ts");
+	const INDEX = read("packages/manifest/profiles/src/index.ts");
 
 	it("declares no shape of its own — every capability and request name is re-exported", () => {
 		expect(INDEX).not.toMatch(/^export (?:type \w|interface |class )/mu);
@@ -111,16 +111,16 @@ describe("the files that held the second copy are gone", () => {
 	});
 
 	it.each([
-		"packages/capability/profiles/src/ids.ts",
-		"packages/capability/profiles/src/descriptor.ts",
-		"packages/capability/profiles/src/requirement.ts",
-		"packages/capability/profiles/src/standard-profiles.ts",
+		"packages/manifest/profiles/src/ids.ts",
+		"packages/manifest/profiles/src/descriptor.ts",
+		"packages/manifest/profiles/src/requirement.ts",
+		"packages/manifest/profiles/src/standard-profiles.ts",
 	])("%s no longer exists", (relative) => {
 		expect(() => read(relative)).toThrow(/ENOENT/u);
 	});
 
 	it("selection.ts keeps the gates and no longer declares the candidate", () => {
-		const selection = read("packages/capability/profiles/src/selection.ts");
+		const selection = read("packages/manifest/profiles/src/selection.ts");
 		expect(selection).toContain(
 			"export function selectCapabilityImplementation",
 		);
