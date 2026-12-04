@@ -154,8 +154,7 @@ binding is described below. An AWS HTTP application can obtain a scoped
 the verifier must authenticate the component and its imports, and the runtime
 must provide asynchronous suspension. This component host bounds objects to
 20 KiB and names to 512 UTF-8 bytes. It is revoked when the request completes.
-The
-synchronous WASI blobstore, blob events, presigned URLs, version management and
+The synchronous WASI blobstore, blob events, presigned URLs, version management and
 digest authentication against a separate authority are not implemented.
 The bounded `ObjectWitOutcome` model checks that a denied mutation was not
 dispatched and that a lost response can represent a committed mutation. It
