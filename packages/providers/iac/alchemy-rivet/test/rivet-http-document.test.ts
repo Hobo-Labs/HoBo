@@ -28,7 +28,9 @@ import { expect, test } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
+	createRivetDocumentRecordBinding,
 	createRivetHttpDocumentApplication,
+	isRivetDocumentRecordBinding,
 	isRivetHttpDocumentApplication,
 } from "../src/rivet-http-document.js";
 import { createRivetHttpDocumentMappers } from "../src/rivet-http-document-mapper.js";
@@ -503,4 +505,26 @@ test("reentrant scope authority is bounded before the callback runs", () => {
 	recursive = true;
 	expect(isRivetHttpDocumentApplication(app)).toBe(false);
 	expect(calls).toBe(2);
+});
+
+test("document record binding can be composed without creating an HTTP actor", () => {
+	const f = fixture();
+	const { actorName, document, graph, client, verifyScope, authorizeRecord } =
+		f.options;
+	const binding = createRivetDocumentRecordBinding({
+		actorName,
+		document,
+		graph,
+		client,
+		verifyScope,
+		authorizeRecord,
+	});
+	expect(isRivetDocumentRecordBinding(binding)).toBe(true);
+	expect(isRivetDocumentRecordBinding({ ...binding })).toBe(false);
+	expect(binding.grant).toEqual({
+		resourceName: "documents",
+		allow: ["read", "write"],
+	});
+	f.revoke();
+	expect(isRivetDocumentRecordBinding(binding)).toBe(false);
 });
