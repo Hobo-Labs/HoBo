@@ -24,9 +24,9 @@ import {
 import { acceptSynchronousTrue } from "./synchronous-result.js";
 
 type MutableBatchResourceOptions = {
-	-readonly [K in keyof Parameters<typeof buildAwsBatchJobResources>[1]]: Parameters<
+	-readonly [K in keyof Parameters<
 		typeof buildAwsBatchJobResources
-	>[1][K];
+	>[1]]: Parameters<typeof buildAwsBatchJobResources>[1][K];
 };
 
 export function awsBatchJobSourceRequirement(
