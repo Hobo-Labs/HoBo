@@ -694,7 +694,7 @@ it("maps and runs a HoBo Worker with its Alchemy D1 queue binding in workerd", a
 			Type: "Cloudflare.Worker",
 			Props: {
 				env: { HOBO_RESOURCE_0: database },
-				compatibility: { flags: ["nodejs_compat"] },
+				compatibility: { date: "2026-01-01", flags: ["nodejs_compat"] },
 			},
 		});
 		if (!database?.FQN) throw new Error("mapped database missing");
