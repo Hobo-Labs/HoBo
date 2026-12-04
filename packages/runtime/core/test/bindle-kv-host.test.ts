@@ -4,6 +4,7 @@ import {
 	BINDLE_KV_WIT_INTERFACE,
 	type BindleKvAsyncImports,
 	createBindleKvScope,
+	createBindleKvScopeFromWit,
 	instantiateBindleKvAsync,
 	type KvOutcome,
 } from "../src/bindle-kv-host.js";
@@ -46,6 +47,81 @@ function fixture() {
 	return { data, port };
 }
 const options = { maxInFlight: 1, timeoutMs: 50, verify: () => true };
+
+it("scopes an existing asynchronous WIT host without hiding unknown mutations", async () => {
+	const host = {
+		get: vi.fn(async () => ({ tag: "ok" as const, val: new Uint8Array([7]) })),
+		set: vi.fn(async () => ({
+			tag: "unknown" as const,
+			val: { requestId: "request-1", fingerprint: "fingerprint-1" },
+		})),
+		delete: vi.fn(async () => ({ tag: "ok" as const })),
+	};
+	const scope = createBindleKvScopeFromWit(graph, "sessions", host, options);
+	expect(await scope.wit.get("key")).toEqual({
+		tag: "ok",
+		val: new Uint8Array([7]),
+	});
+	expect(await scope.wit.set("key", new Uint8Array([1]))).toEqual({
+		tag: "unknown",
+		val: { requestId: "request-1", fingerprint: "fingerprint-1" },
+	});
+	expect(await scope.wit.delete("key")).toEqual({
+		tag: "denied",
+		val: "forbidden",
+	});
+	expect(host.delete).not.toHaveBeenCalled();
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	try {
+		const component = {
+			digest: `sha256:${"a".repeat(64)}`,
+			imports: [BINDLE_KV_WIT_INTERFACE],
+			instantiate: () => "started",
+		};
+		await expect(
+			instantiateBindleKvAsync(host, { component, verify: () => true }),
+		).rejects.toThrow("bindle_kv.invalid_component");
+		expect(
+			await instantiateBindleKvAsync(scope.wit, {
+				component,
+				verify: () => true,
+			}),
+		).toEqual({ status: "started", value: "started" });
+	} finally {
+		vi.unstubAllGlobals();
+	}
+	scope.revoke();
+	expect(await scope.wit.get("key")).toEqual({
+		tag: "denied",
+		val: "forbidden",
+	});
+	expect(host.get).toHaveBeenCalledTimes(1);
+});
+
+it("quarantines an unobservable WIT mutation without invoking it twice", async () => {
+	const set = vi.fn((): Promise<never> => {
+		throw new Error("dispatch outcome is unknown");
+	});
+	const scope = createBindleKvScopeFromWit(
+		graph,
+		"sessions",
+		{
+			get: async () => ({ tag: "ok", val: undefined }),
+			set,
+			delete: async () => ({ tag: "ok" }),
+		},
+		options,
+	);
+	expect(await scope.wit.set("key", new Uint8Array([1]))).toEqual({
+		tag: "unknown",
+		val: undefined,
+	});
+	expect(await scope.wit.set("key", new Uint8Array([1]))).toEqual({
+		tag: "denied",
+		val: "capacity-exhausted",
+	});
+	expect(set).toHaveBeenCalledTimes(1);
+});
 
 describe("provider-neutral asynchronous Bindle key-value scope", () => {
 	it("verifies exact async imports and component identity before startup", async () => {
