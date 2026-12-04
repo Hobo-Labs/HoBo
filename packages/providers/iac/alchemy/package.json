@@ -154,6 +154,10 @@
 			"types": "./dist/aws-topic-atomic-store.d.ts",
 			"default": "./dist/aws-topic-atomic-store.js"
 		},
+		"./aws/topic-bus-mapper": {
+			"types": "./dist/aws-topic-bus-mapper.d.ts",
+			"default": "./dist/aws-topic-bus-mapper.js"
+		},
 		"./aws/topic-mapper": {
 			"types": "./dist/aws-topic-mapper.d.ts",
 			"default": "./dist/aws-topic-mapper.js"

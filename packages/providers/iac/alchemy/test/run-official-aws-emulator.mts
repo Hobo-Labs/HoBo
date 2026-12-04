@@ -144,6 +144,7 @@ try {
 			"test/aws-topic-graph.test.ts",
 			"test/aws-topic-binding.test.ts",
 			"test/aws-topic-mapper.test.ts",
+			"test/aws-topic-bus-mapper.test.ts",
 			"test/aws-mapping.test.ts",
 			"test/aws-queue-plan.test.ts",
 			"test/aws-queue-binding.test.ts",
