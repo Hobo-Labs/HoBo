@@ -73,12 +73,12 @@ pnpm hobo up --cwd examples/hello-bindle
 pnpm hobo dev --cwd examples/hello-bindle   # serves a live local URL
 ```
 
-`pnpm hobo` is the supported invocation — it builds `@hobo/hobo` and
-`@hobo/adapter-hono` on first use, so there is no separate build step to
-forget. (`pnpm --filter @hobo/hobo exec hobo …` does **not** work: pnpm never
+`pnpm hobo` is the supported invocation — it builds `@hobo/cli` and
+`@hobo/bindles-hono` on first use, so there is no separate build step to
+forget. (`pnpm --filter @hobo/cli exec hobo …` does **not** work: pnpm never
 links a package's own bin into its own `node_modules/.bin`.)
 
-Do **not** run `npx hobo`. Use the composed `@hobo/hobo` binary from this workspace via `pnpm hobo`. `hobo new` exists on that binary only; it is not a public npm scaffold.
+Do **not** run `npx hobo`. Use the composed `@hobo/cli` binary from this workspace via `pnpm hobo`. `hobo new` exists on that binary only; it is not a public npm scaffold.
 
 The same commands deploy the apps the [Examples console](/HoBo/examples/)
 shows — they share one catalog:
@@ -119,7 +119,7 @@ Three things to internalize — they're what make everything later cheap:
 - **`.dependsOn(...)` is the wiring.** It declares edges *and* injects typed bindings at runtime. Nothing reaches a backend it didn't declare — deny by default.
 - **`.allow(...)` is inline least privilege.** Verbs are scoped to the resource's kind — `"read"`/`"write"` on a data port, `"enqueue"` on a queue, `"get"`/`"set"` on a kv store. Permissions travel *in* the bindle, so they move when the app moves. That's the trick: a bindle carries everything needed to unpack it anywhere, which is exactly what makes migrating to a cheaper home a routine event instead of a rewrite.
 
-That's a complete description. Against a **built** `@hobo/hobo` binary, `hobo up --cwd examples/hello-bindle` converges on the default **local lane** (offline, durable SQLite journal, in-memory Pulumi stand-in — not live multi-cloud). If a committed `hobo.bindle.json` is present it wins; otherwise the manifest is compiled from `src/bindle.ts`.
+That's a complete description. Against a **built** `@hobo/cli` binary, `hobo up --cwd examples/hello-bindle` converges on the default **local lane** (offline, durable SQLite journal, in-memory Pulumi stand-in — not live multi-cloud). If a committed `hobo.bindle.json` is present it wins; otherwise the manifest is compiled from `src/bindle.ts`.
 
 > **Starting from nothing?** You don't need existing code to pack a bindle. Declare a `@component` class whose `@operation` methods carry an intent, a typed contract shape, and an optional rubric — a `stub()` body declares *code to be generated* — and hand it straight to `b.api(...)`. See [Greenfield: declare the bindle, generate the code](/HoBo/primitives/bindles/#greenfield-declare-the-bindle-generate-the-code).
 
@@ -167,7 +167,7 @@ Useful truths:
 - **Provider-native power stays in the Bindle** as additive annotations (not a rewrite):
 
 ```ts
-import { aws } from "@hobo/provider-aws";
+import { aws } from "@hobo/cloud-aws";
 
 const apiSvc = b
   .api(() => api.fetch)
@@ -393,7 +393,7 @@ Where is HoBo on the road? Here's the honest itinerary.
 | Area | State |
 |---|---|
 | **Product** | **Pre-release.** Not accepting tenants; `@hobo/*` packages are **not published to npm** yet. |
-| **Developer surface** | SDK primitives, the **canonical `hobo` verb set** (source: `packages/surfaces/cli/src/shell/verbs.ts`), and the MCP surface documented here are **contract-pinned**: specified, validated, and stable to learn against. Product binary: `@hobo/hobo`; shell/factories: `@hobo/cli`. |
+| **Developer surface** | SDK primitives, the **canonical `hobo` verb set** (source: `packages/core/commands/src/shell/verbs.ts`), and the MCP surface documented here are **contract-pinned**: specified, validated, and stable to learn against. Product binary: `@hobo/cli`; shell/factories: `@hobo/commands`. |
 | **Implementation** | Progressing through staged build gates (below). Default deploy is an **in-memory Pulumi stand-in**, not live multi-cloud apply. See "What runs today" and ship targets. |
 | **This site** | The canonical public developer documentation — for humans and agents. |
 
@@ -401,25 +401,25 @@ Ship targets stay **pre-release**: OSS public docs (this site), local-first deve
 
 ## What runs today
 
-- **The TypeScript bindle flow.** After a workspace build of `@hobo/hobo` and `@hobo/adapter-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). Default IaC is an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `@hobo/hobo` compose); a successful `up` does **not** imply real infrastructure was provisioned. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process; a committed `hobo.bindle.json` manifest artifact wins when present.
-- **Durable local EventStore.** The Camp EventStore defaults to a **single-owner SQLite partition** (`@hobo/storage-sqlite` + `@hobo/runtime-local`): stream-head CAS, actor fencing, positioned catch-up, durable subscription checkpoints, and atomic domain events with staged queue/timer/outbox effects. Browser hosts use `@hobo/runtime-browser` with OPFS when available (fail-closed when durable is required but OPFS is not).
-- **Contract effects + visible resiliency.** `@hobo/contracts` BoundaryContracts may declare **EffectSpec** and **ResilienceProfile**; can-deploy treats effect widening as breaking when declared; Gatekeeper surfaces effect summaries; `@hobo/contract-harness` isolates pure contracts and runs never-retry fault injection. No Effect-TS/Polly/XState public dependency.
-- **Station + pure Conductor.** `@hobo/stations` + `@hobo/broker` — control-plane isolation, Rails, receipts pin `stationId` + `railHash`.
-- **Trails + continuous identity.** `@hobo/trails` recipes and hands-off dual-path identity continuous (`@hobo/identity`); pure identity continuous needs zero Trail authoring. **`hobo login` defaults to fixture/local session material**, not production OIDC/SPIRE.
-- **Live migration & upgrade executors.** `@hobo/trails` ships upgrade preflight/compatibility evidence, a real expand→backfill→contract executor over SQLite (snapshot-before-mutation, compat-gated destructive contract), pooled→siloed zero-loss tenant moves (fence → drain → export/import → checksum-gated reap), and CDC data-dual ports. The `migration.*` event bodies are pinned in `@hobo/events`' append-only golden-replay corpus with an upcaster-totality gate.
-- **Budget-driven routing.** `@hobo/dispatcher` (deterministic credit/budget selection, `dispatch.Decided`), `@hobo/broker` budget threshold signals, and the `@hobo/stations` closed routing control loop + progressive health-gated cutover. `pnpm run staging:cutover` rehearses a zero-downtime backend swap on a loopback lane (archived evidence); Vercel/Cloudflare lanes are credential-gated and fail closed.
+- **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). Default IaC is an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `@hobo/cli` compose); a successful `up` does **not** imply real infrastructure was provisioned. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process; a committed `hobo.bindle.json` manifest artifact wins when present.
+- **Durable local EventStore.** The Camp EventStore defaults to a **single-owner SQLite partition** (`@hobo/data-eventstore-sqlite` + `@hobo/runtime-local`): stream-head CAS, actor fencing, positioned catch-up, durable subscription checkpoints, and atomic domain events with staged queue/timer/outbox effects. Browser hosts use `@hobo/runtime-browser` with OPFS when available (fail-closed when durable is required but OPFS is not).
+- **Contract effects + visible resiliency.** `@hobo/contracts` BoundaryContracts may declare **EffectSpec** and **ResilienceProfile**; can-deploy treats effect widening as breaking when declared; Gatekeeper surfaces effect summaries; `@hobo/testing-contract-harness` isolates pure contracts and runs never-retry fault injection. No Effect-TS/Polly/XState public dependency.
+- **Station + pure Conductor.** `@hobo/stations` + `@hobo/economics-broker` — control-plane isolation, Rails, receipts pin `stationId` + `railHash`.
+- **Trails + continuous identity.** `@hobo/trails` recipes and hands-off dual-path identity continuous (`@hobo/identity-core`); pure identity continuous needs zero Trail authoring. **`hobo login` defaults to fixture/local session material**, not production OIDC/SPIRE.
+- **Live migration & upgrade executors.** `@hobo/trails` ships upgrade preflight/compatibility evidence, a real expand→backfill→contract executor over SQLite (snapshot-before-mutation, compat-gated destructive contract), pooled→siloed zero-loss tenant moves (fence → drain → export/import → checksum-gated reap), and CDC data-dual ports. The `migration.*` event bodies are pinned in `@hobo/data-events`' append-only golden-replay corpus with an upcaster-totality gate.
+- **Budget-driven routing.** `@hobo/economics-dispatcher` (deterministic credit/budget selection, `dispatch.Decided`), `@hobo/economics-broker` budget threshold signals, and the `@hobo/stations` closed routing control loop + progressive health-gated cutover. `pnpm run staging:cutover` rehearses a zero-downtime backend swap on a loopback lane (archived evidence); Vercel/Cloudflare lanes are credential-gated and fail closed.
 - **Jurisdiction & residency.** Typed legal geography in `@hobo/core` (region→jurisdiction catalog, per-tenant residency constraints, fail-closed `evaluateResidency`) with a residency Gatekeeper gate, a residency policy pack, and OSCAL-aligned control→evidence packs in `@hobo/policy`.
-- **Thin SaaS providers.** `@hobo/provider-convex` — honestly-scoped capability classes, typed impedance limits, credential-gated Management API (fails closed without a broker-minted key).
-- **Harness progressive delivery.** OpenFeature-shaped flag evaluation, delivery, and experiments in `@hobo/identity`; CD apply plane in `@hobo/cloud`.
-- **Connectivity foundations.** `@hobo/connectivity` — hierarchical naming (never bare `.hobo`), overlay/DNS, secretless connectors, env isolation, PAM hooks.
+- **Thin SaaS providers.** `@hobo/data-convex` — honestly-scoped capability classes, typed impedance limits, credential-gated Management API (fails closed without a broker-minted key).
+- **Harness progressive delivery.** OpenFeature-shaped flag evaluation, delivery, and experiments in `@hobo/identity-core`; CD apply plane in `@hobo/control-plane`.
+- **Connectivity foundations.** `@hobo/fleet-connectivity` — hierarchical naming (never bare `.hobo`), overlay/DNS, secretless connectors, env isolation, PAM hooks.
 - **Messaging.** Unified `topic()` / messaging plane with Kafka and optional Dapr adapters; default remains the local in-process path.
 - **Component host scaffolds.** `@hobo/runtime-wasm` (Wasmtime), `@hobo/runtime-oci` (kubectl transport), `@hobo/runtime-cloud-native` (mock default + a **real credential-gated Cloudflare provider** proving the remote FetchHandler contract; aws/gcp/azure/vercel stay declared-unimplemented fail-closed). See [Component hosts](/HoBo/reference/component-hosts/).
-- **Componentize honesty.** `@hobo/componentize` has two lanes: the offline default emits **synthetic wasm contract bytes** (`buildWasmContractBytes`) for digest/boundary proofs, and `HOBO_COMPONENTIZE_REAL=1` drives the **real jco/`componentize-js` pipeline** (toolchain-gated, fail-closed — never a silent synthetic fallback) producing genuine component-model binaries.
-- **Session Replay on every App Kit.** `@hobo/replay` + default annotation on all App Kits (`api`, `web`, `service`, `ui`, `websocket`, `job`, `wasm-component`) — not only `web` (ADR-0137). Prefer **App Kit** over "membrane type" at Bindle authoring; WIT membrane stays ADR-0069. Local dual fixtures default-on; `hobo dev` wraps HTTP Kits with bootstrap + `/__hobo/replay/*`; production flag/sample gated; `hobo replay *`. See [Session Replay](/HoBo/reference/session-replay/) · [App Kits](/HoBo/primitives/app-kits/).
-- **The MCP control surface.** The `hobo-mcp` binary (`@hobo/hobo`) serves the **canonical verb set** as MCP tools over stdio, dispatching through the same command registry as the CLI, with verb/tool parity contract-tested, deny-by-default auth, and audited decisions. See [the MCP surface](/HoBo/agents/mcp/).
+- **Componentize honesty.** `@hobo/runtime-componentize` has two lanes: the offline default emits **synthetic wasm contract bytes** (`buildWasmContractBytes`) for digest/boundary proofs, and `HOBO_COMPONENTIZE_REAL=1` drives the **real jco/`componentize-js` pipeline** (toolchain-gated, fail-closed — never a silent synthetic fallback) producing genuine component-model binaries.
+- **Session Replay on every App Kit.** `@hobo/observability-replay` + default annotation on all App Kits (`api`, `web`, `service`, `ui`, `websocket`, `job`, `wasm-component`) — not only `web` (ADR-0137). Prefer **App Kit** over "membrane type" at Bindle authoring; WIT membrane stays ADR-0069. Local dual fixtures default-on; `hobo dev` wraps HTTP Kits with bootstrap + `/__hobo/replay/*`; production flag/sample gated; `hobo replay *`. See [Session Replay](/HoBo/reference/session-replay/) · [App Kits](/HoBo/primitives/app-kits/).
+- **The MCP control surface.** The `hobo-mcp` binary (`@hobo/cli`) serves the **canonical verb set** as MCP tools over stdio, dispatching through the same command registry as the CLI, with verb/tool parity contract-tested, deny-by-default auth, and audited decisions. See [the MCP surface](/HoBo/agents/mcp/).
 - **Login.** `hobo login` runs a real RFC 8628 device-code grant when an issuer is configured (`HOBO_OIDC_ISSUER` → OIDC discovery → device authorization → token polling → JWKS verification), fail-closed with typed remediation; the offline fixture session remains the no-issuer default. `hobo verify` runs the ADR-0146 residency dimension from environment-supplied tenant constraints (`HOBO_RESIDENCY_ALLOW` et al) through the policy layer.
 - **Credential-gated live lanes.** Cloudflare and Vercel deploys unlock via env tokens; the real pinned Pulumi engine unlocks via `HOBO_PULUMI_LIVE=1`. These are opt-in; they are not the default offline path.
-- **HoBo CI fleet balancing.** `@hobo/ci` holds dated financial models for twenty-three runner machine classes (the box, a remote ARC scale set, GitHub-hosted, Jog, Boat, Lizard, Depot, Blacksmith, and the sandbox providers Agent37, Modal, Daytona, E2B, Northflank, Freestyle, Blaxel, Cloudflare Sandbox and Runloop), with documented machine limits for the providers read on 2026-11-10, prices a job through `@hobo/pricing` and the Dispatcher, and admits each candidate through the shared budget policy; the box worker reports host health. Publishing the route table is **off by default, and no workflow reads it yet**; label-routed jobs are not counted against the budget; the sandbox providers are modelled **without a host driver**. See [HoBo CI](/HoBo/ci/).
+- **HoBo CI fleet balancing.** `@hobo/ci-core` holds dated financial models for twenty-three runner machine classes (the box, a remote ARC scale set, GitHub-hosted, Jog, Boat, Lizard, Depot, Blacksmith, and the sandbox providers Agent37, Modal, Daytona, E2B, Northflank, Freestyle, Blaxel, Cloudflare Sandbox and Runloop), with documented machine limits for the providers read on 2026-11-10, prices a job through `@hobo/economics-pricing` and the Dispatcher, and admits each candidate through the shared budget policy; the box worker reports host health. Publishing the route table is **off by default, and no workflow reads it yet**; label-routed jobs are not counted against the budget; the sandbox providers are modelled **without a host driver**. See [HoBo CI](/HoBo/ci/).
 - **Examples in the repo:** `hello-bindle` (`hobo up` after adapter build), `multi-cloud-shop` (local Yard kv+queue), `durable-agent` (**tests only**, no Bindle), `self-host-yard` (in-process Yard). Pages [Examples](/HoBo/examples/) ship local-bridge apps; browser-WIT hello-world needs local `astro dev`.
 - **Not yet shipped / design-stage:** npm registry publish, full certified multi-cloud provider adapters (fly/aws/azure/gcp production apply paths), Junction package maturity toward S4, production OIDC/SPIRE defaults, and alternate EventStore engines (`runtime-postgres` / Temporal / Restate / Cloudflare DO).
 
@@ -1419,7 +1419,7 @@ Jog, Boat and Lizard are the kinds `jog`, `boat` and `lizard`:
 <!-- Generated from the fleet code by packages/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
 
 - **HoBo box worker** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/core/RUNNER-QUEUE.md>. Operator-owned host; a job adds no marginal charge. Slots come from the committed `runnerRouting.box.slots` in `.hobo/ci.json`, not from this model.
-- **Box of the agent that opened the pull request** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/gh-actions/README.md>. The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.
+- **Box of the agent that opened the pull request** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/providers/ci/gh-actions/README.md>. The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.
 - **Remote actions-runner-controller scale set** — read 2026-11-09 from <https://docs.github.com/en/actions/tutorials/use-actions-runner-controller/deploy-runner-scale-sets>. Operator-owned cluster; a job adds no marginal charge. Concurrency is the scale set's maxRunners, authored in policy.
 - **Boat CI runner** — read 2026-11-09 from <https://docs.boat.dev/pricing.md>. Printed as $0.036 per hour for the default 4 vCPU / 8 GB size; 0.036 / 60 = 0.0006. $20/mo plan allows 100 sandboxes at once.
 - **Boat sandbox (API)** — read 2026-11-09 from <https://docs.boat.dev/pricing.md>. Same machine and rate as the CI runner, started through POST /api/v1/sandboxes. 12 starts a minute, 200 a day on the $20 plan.
@@ -1722,7 +1722,7 @@ Three families, all stable. The full list with retry guidance is in [Errors & co
 
 ## Call it yourself
 
-The balancer is a pure function in `@hobo/ci`: no I/O, no clock.
+The balancer is a pure function in `@hobo/ci-core`: no I/O, no clock.
 
 ```ts
 import {
@@ -1730,7 +1730,7 @@ import {
   runnerAccountExposure,
   runnerBudgetPolicy,
   runnerProvidersFromAccount,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 
 const decision = balanceRunnerProviders({
   members: runnerProvidersFromAccount(account, leases, {
@@ -2910,7 +2910,7 @@ Authors and proposes **platform** changes: resource definitions, packs, policy p
 
 # UX Designer (Crew)
 
-Generates and maintains application UI against implemented visual tokens — for this site the palette is `site/src/styles/global.css` (rubberhose / Steamboat Willie / Cuphead) — under the same guardrails and sandbox rules as other generators. The independent `scripts/visual-token-contract.json` is the reviewed palette authority. Root `pnpm run design:lint` executes the contrast gate, fails closed for missing or unreadable palettes, and works with the affected package's design-lint and rendered-surface tests to reject unauthorized changes.
+Generates and maintains application UI against implemented visual tokens — for this site the palette is `apps/site/src/styles/global.css` (rubberhose / Steamboat Willie / Cuphead) — under the same guardrails and sandbox rules as other generators. The independent `scripts/visual-token-contract.json` is the reviewed palette authority. Root `pnpm run design:lint` executes the contrast gate, fails closed for missing or unreadable palettes, and works with the affected package's design-lint and rendered-surface tests to reject unauthorized changes.
 
 ## Mission
 
@@ -4512,7 +4512,7 @@ The **golden suite** is a first-class Gatekeeper dimension: a signed, reproducib
 
 ## Behavior / Cucumber
 
-Executable Gherkin features live under `features/` for high-level evidence (durable journal scenarios, effects/resiliency scenarios). They complement package unit tests; they are not live multi-cloud E2E.
+Executable Gherkin features live under `test/features/` for high-level evidence (durable journal scenarios, effects/resiliency scenarios). They complement package unit tests; they are not live multi-cloud E2E.
 
 ## What “green” means
 
