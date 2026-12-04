@@ -11,6 +11,7 @@ export const SELF_UPDATE_PATHS: readonly string[] = Object.freeze([
 	"packages/core/contracts",
 	"packages/core/kernel",
 	"packages/data/core",
+	"packages/data/sqlite",
 	"packages/economics/dispatcher",
 	"packages/fleet/core",
 	"packages/fleet/agent",
