@@ -18,7 +18,7 @@ describe("inferCapabilityUsage", () => {
 			expect.objectContaining({
 				resource: "todos",
 				factory: "kv",
-				port: "wasi:keyvalue",
+				port: "hobo:keyvalue",
 				operations: ["get"],
 			}),
 		);

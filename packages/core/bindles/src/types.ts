@@ -5,7 +5,7 @@ export const CATALOG_ROWS = [
 	{ factory: "api", portRef: ["wasi:http", "hobo:http"], allowVerbs: [] },
 	{
 		factory: "kv",
-		portRef: ["wasi:keyvalue"],
+		portRef: ["hobo:keyvalue"],
 		allowVerbs: ["get", "set", "delete"],
 	},
 	{
