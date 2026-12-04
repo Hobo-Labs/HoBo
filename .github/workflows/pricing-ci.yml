@@ -275,6 +275,7 @@ jobs:
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
+          node --experimental-strip-types packages/core/kernel/model/check-job-submission.mts
           node --experimental-strip-types packages/data/core/model/check-atomic-document-engine.mts
           node --experimental-strip-types packages/data/core/model/check-document-record-scope.mts
           node --experimental-strip-types packages/data/core/model/check-bindle-document-grants.mts
@@ -286,6 +287,11 @@ jobs:
           node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-topic-subscription-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-job-dependency.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-batch-job-source.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-batch-job-sources.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-job-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-dependency-groups.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-document-retry.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-document-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts

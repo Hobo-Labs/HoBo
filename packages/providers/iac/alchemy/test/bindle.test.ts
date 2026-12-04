@@ -117,6 +117,112 @@ function mappers(observed: string[]) {
 }
 
 describe("explicit Alchemy primitive mapping", () => {
+	it("captures only resources checked during mapper validation", async () => {
+		const selected = mappers([]);
+		let iterations = 0;
+		let observed = false;
+		const program = mapBindleToAlchemy(
+			declaration,
+			{
+				...selected,
+				bucket: {
+					...selected.bucket,
+					build: (input) =>
+						Effect.gen(function* () {
+							const primary = yield* Store(input.declaration.name, {});
+							const resources = [primary];
+							Object.defineProperty(resources, Symbol.iterator, {
+								value: function* () {
+									iterations++;
+									yield primary;
+									if (iterations > 1) yield { FQN: "unchecked" };
+								},
+							});
+							return { primary, resources, boundDependencies: [] };
+						}),
+				},
+				web: {
+					...selected.web,
+					build: (input) => {
+						expect(
+							input.dependencyResources?.store?.map((item) => item.FQN),
+						).toEqual(["store"]);
+						observed = true;
+						return selected.web.build(input);
+					},
+				},
+			},
+			supportedRequirements,
+		);
+		await Effect.runPromise(
+			program.pipe(
+				Effect.provideService(StackContext, {
+					name: "Test",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			),
+		);
+		expect(observed).toBe(true);
+		expect(iterations).toBe(1);
+	});
+	it("passes the validated resource group only to declared dependents", async () => {
+		const selected = mappers([]);
+		let observed = false;
+		const program = mapBindleToAlchemy(
+			declaration,
+			{
+				...selected,
+				bucket: {
+					...selected.bucket,
+					resourceTypes: ["Spec.Store", "Spec.Queue"],
+					build: (input) =>
+						Effect.gen(function* () {
+							const primary = yield* Store(input.declaration.name, {});
+							const companion = yield* Queue("store-companion", {});
+							return {
+								primary,
+								resources: [primary, companion],
+								boundDependencies: [],
+							};
+						}),
+				},
+				web: {
+					...selected.web,
+					build: (input) => {
+						expect(Object.isFrozen(input.dependencyResources)).toBe(true);
+						expect(Object.isFrozen(input.dependencyResources?.store)).toBe(
+							true,
+						);
+						expect(
+							input.dependencyResources?.store?.map((item) => item.FQN),
+						).toEqual(["store", "store-companion"]);
+						expect(
+							input.dependencyResources?.queue?.map((item) => item.FQN),
+						).toEqual(["queue"]);
+						expect(input.dependencyResources?.missing).toBeUndefined();
+						observed = true;
+						return selected.web.build(input);
+					},
+				},
+			},
+			supportedRequirements,
+		);
+		await Effect.runPromise(
+			program.pipe(
+				Effect.provideService(StackContext, {
+					name: "Test",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			),
+		);
+		expect(observed).toBe(true);
+	});
 	it("validates a frozen whole graph before any mapper can register resources", () => {
 		const observed: string[] = [];
 		const selected = mappers(observed);
