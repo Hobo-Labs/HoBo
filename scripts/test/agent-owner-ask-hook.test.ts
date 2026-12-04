@@ -12,10 +12,10 @@ import {
 	decide,
 	OWNER_RETEST_PHRASES,
 	OWNER_RETEST_REFUSAL,
-} from "../agent-owner-ask-hook.mts";
+} from "../agent/owner-ask-hook.mts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const hook = join(root, "scripts/agent-owner-ask-hook.mts");
+const hook = join(root, "scripts/agent/owner-ask-hook.mts");
 
 const scratch: string[] = [];
 after(() => {
@@ -209,7 +209,7 @@ describe("the stop check against asking the owner to retest", () => {
 		])
 			assert.match(
 				readFileSync(join(root, file), "utf8"),
-				/scripts\/agent-owner-ask-hook\.mts/u,
+				/scripts\/agent\/owner-ask-hook\.mts/u,
 				file,
 			);
 	});

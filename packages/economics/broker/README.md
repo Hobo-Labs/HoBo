@@ -16,7 +16,7 @@ same invariants at limits of one and two. It does not
 model provider-account or entitlement limits, unresolved or recovery reserves,
 external commitments, the concrete journal or CAS implementation, or unreported
 charges before settlement. Run them with
-`HOBO_TLA_TOOLS=/path/to/tla2tools-1.7.4.jar node --experimental-strip-types scripts/check-iac-models.ts`
+`HOBO_TLA_TOOLS=/path/to/tla2tools-1.7.4.jar node --experimental-strip-types scripts/checks/iac-models.ts`
 from the repository root. The tool is the immutable
 [TLA+ 1.7.4 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4) `tla2tools.jar`;
 the durable-topic, messaging settlement and exhaustion, Rivet queue, KV, HTTP

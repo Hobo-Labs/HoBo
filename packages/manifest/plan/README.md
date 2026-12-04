@@ -58,7 +58,7 @@ was traded away.
 Each of these is a divergence from `packages/core/control-plane/data-models/cloud.proto` and
 `cloud.cue`, adopted deliberately here, with the measurement that forced it.
 They matter more than usual because a `DeploymentPlan` is content-addressed and
-`packages/core/control-plane/test/planner.test.ts` pins `golden-plan.json`'s digest as a
+`apps/cli/test/cloud/planner.test.ts` pins `golden-plan.json`'s digest as a
 committed constant that three suites compare against.
 
 ### 1. Optional scalars have no field presence on the wire
@@ -92,7 +92,7 @@ in a `NonPortableRows` message, whose message-typed field does carry presence.
 
 The inherited domain type was `Readonly<Record<string, unknown>>`; this package
 narrows it to `JsonObject` (`PlanParameterValue` / `JsonValue` fields). Real
-values carry non-strings: `packages/core/control-plane/test/plan-binding-authority.test.ts`
+values carry non-strings: `apps/cli/test/cloud/plan-binding-authority.test.ts`
 asserts the planner emits `{ ttlSeconds: 3600, tier: "standard" }`. `cloud.proto` declares
 `map<string, string>` and its comment names the intended encoding — "non-string
 JSON values are carried as canonical JSON text". That encoding is not

@@ -17,7 +17,7 @@ Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers
 ## Runtime test reaches
 
 Package tests that load another workspace package through a computed path must
-declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
+declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
 names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
@@ -110,10 +110,12 @@ plus the fleet probe's newest runs. When the newest fleet probe run is more
 than five minutes old it dispatches one on the default branch
 (`workflow_dispatch`, which the probe workflow's lint allows), so pool health
 evidence stays fresh at no more than one probe per five minutes and never one
-per pull request. A run is stranded when a job of it has
+per pull request. Its reads of the Actions API retry up to four attempts, waiting 1, 2 and
+4 seconds, on a 5xx or 429 answer or a dropped connection, so one 502 does not fail the job;
+any other 4xx answer fails at once, and writes are never retried. A run is stranded when a job of it has
 waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
-external candidate) for ten minutes while no job on that label started in the
-last ten minutes, or for thirty minutes on any swept label. The sweep cancels
+external candidate) for five minutes while no job on that label started in the
+last five minutes, or for ten minutes on any swept label. The sweep cancels
 it, waits for the cancel to settle, and re-runs the whole run, so its route job
 chooses again with the abandoned jobs on record, which takes that pool's
 traffic share to 0 until a runner there picks a job up on time. Merge-group
@@ -169,7 +171,7 @@ fails there:
 | External-pool batches sent to a dead pool | 9 of 9 | 8 of 9 (7 of 9 agree with production) | 3 of 9, all `hobo-agent37`, which had no probe; 0 of 9 with its probe modelled |
 | Batches sent to `hobo-arc` after its probe stuck | 3 | 1 | 0 |
 | Stranded runs the sweep detects (44 recorded triggers, longest gap 37 minutes) | none detected | n/a | 6 of 8 (the other 2 ended first), at most 17.6 minutes after queueing |
-| Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 106 with the sweep |
+| Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 102 with the sweep |
 | Runs the sweep would cancel on a live pool | n/a | n/a | 0 |
 
 ## Merge queue reaper
@@ -213,7 +215,7 @@ run unless `dry-run` is false.
 
 ## Release Freight realize
 
-[`create-github-release.mts`](create-github-release.mts) opens release CD with
+[`create-github-release.mts`](../release/create-github-release.mts) opens release CD with
 `releaseWorkflowCredentials`: camps that declare `github-app://<owner>/<repo>`
 locators authorize through the workflow job `GITHUB_TOKEN` only when
 `GITHUB_REPOSITORY` is set and matches the locator case-insensitively and the
@@ -252,6 +254,8 @@ still names its exact candidate source before promotion. A superseded or
 unverifiable source fails the job so it cannot report a stale promotion as passed.
 If dependency-layer materialization times out without a complete decision, the
 recovery action checks the pnpm store again and installs only when it is warm.
+A GHCR blob transfer that receives no bytes for 45 seconds (`BLOB_STALL_MS`) is aborted and retried, up to three attempts (`BLOB_ATTEMPTS`) inside the seven-minute budget, so one stalled redirect no longer spends the whole budget (Fabric 47142010641 timed out after 421 s at `registry-blob`).
+
 The composite materialize step wraps `materialize-ghcr-deps-layer.mts` in a shell
 `timeout` derived from `HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS` plus 90s headroom
 (capped at 1140s, below the 20-minute job limit). The script logs stage transitions
@@ -266,7 +270,7 @@ passes `RELEASE_PAGES_MATERIALIZE_PATHS` so blobless checkouts always run
 `sparse-checkout add` plus `git checkout HEAD --` for `examples/browser-runtime/wit`
 (even when a reused runner worktree already has the path), verify `station.wit` matches
 `HEAD` by blob id, log `ls -la` on the wit tree, and fail closed when the file is absent,
-empty, or stale. [`build-release-site-prebuild.mts`](build-release-site-prebuild.mts)
+empty, or stale. [`build-release-site-prebuild.mts`](../release/build-release-site-prebuild.mts)
 re-runs the same assertion against `HOBO_RELEASE_CHECKOUT_REF` immediately before turbo
 builds site `examples:runtime`. [`build-browser-wit-runtime.mts`](../../apps/site/scripts/build-browser-wit-runtime.mts) copies the wit tree
 into a workspace-local work root (`.cache/browser-wit-componentize/`, then `realpath`), not `os.tmpdir()`,
@@ -276,7 +280,7 @@ and container hints on the release path. Host `readFile` on sandbox `station.wit
 componentize fails indicates a **host vs WASI/preview2-shim view mismatch** (not only sparse checkout:
 #2995–#2997 still materialize and byte-compare before componentize). PR job
 `release-pages-browser-wit-smoke` on the **`hobo`** runner runs
-[`build-release-browser-wit-on-runner.mts`](build-release-browser-wit-on-runner.mts) — the same
+[`build-release-browser-wit-on-runner.mts`](../release/build-release-browser-wit-on-runner.mts) — the same
 prebuild + `examples:runtime` chain as Pages publish, without pushing gh-pages.
 The smoke purges `apps/site/public/examples/runtime`, sets `HOBO_BROWSER_WIT_FORCE_COMPONENTIZE=1`,
 and requires `.cache/browser-wit-componentize/componentize-proof.json` after build (cold
@@ -391,7 +395,7 @@ completed build of the current branch head.
 
 ## CLI SDK bundling
 
-The [`bundle-cli-sdk.mts`](bundle-cli-sdk.mts) prepares the CLI library
+The [`bundle-cli-sdk.mts`](../release/bundle-cli-sdk.mts) prepares the CLI library
 bundle with public SDK imports left external. It checks the pinned training source,
 workspace import graph, computed imports, asset paths, and bundled MIT licenses before
 recording source, output, and asset hashes in `BUNDLE-PROVENANCE.json`. Starter
@@ -448,7 +452,7 @@ its recorded output hashes before rewriting and records the new hashes afterward
 composite steps that set workflow-only fields such as `timeout-minutes` (use a
 shell `timeout` instead) or `continue-on-error: ${{ ... }}`. Job timeout and
 retry policy belong on the workflow job, not inside the composite. The composite
-field walk parses `yaml` AST nodes in `scripts/lint-actions.ts` via
+field walk parses `yaml` AST nodes in `scripts/checks/lint-actions.ts` via
 `lintCompositeStepFields` before matching unsupported step keys.
 
 

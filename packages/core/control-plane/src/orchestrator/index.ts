@@ -43,6 +43,7 @@ export {
 export {
 	destroyResource,
 	foldResourceActor,
+	hasUnresolvedReconciliation,
 	iacProgramFor,
 	isConverged,
 	RESOURCE_ACTOR_STATES,

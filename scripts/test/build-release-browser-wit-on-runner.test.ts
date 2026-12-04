@@ -8,7 +8,7 @@ describe("release browser-wit runner smoke", () => {
 			join(
 				import.meta.dirname,
 				"..",
-				"ci/build-release-browser-wit-on-runner.mts",
+				"release/build-release-browser-wit-on-runner.mts",
 			),
 			"utf8",
 		);
@@ -37,9 +37,9 @@ describe("release browser-wit runner smoke", () => {
 			workflow.indexOf("\n  # The offline proof of the release realizer path"),
 		);
 		expect(block).toContain(
-			"runs-on: ${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON",
+			"runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}",
 		);
-		expect(block).toContain("'hobo'");
+		expect(block).not.toContain("'agent37'");
 		expect(block.slice(0, block.indexOf("    env:"))).toContain(
 			"timeout-minutes: 45",
 		);

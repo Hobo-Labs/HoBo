@@ -14,7 +14,7 @@ Please report:
 - CI workflow changes that could exfiltrate secrets or run untrusted code unsafely.
 - Agent-tooling configuration that causes unexpected data egress or unsafe command execution.
 - Draft contract code that contradicts documented deny-by-default, secretless, tenant-isolation, provenance, or no-egress claims.
-- Dependency or script behavior that materially changes the trust boundary documented in `docs/agent-tooling.md`.
+- Dependency or script behavior that materially changes the trust boundary documented in `docs/development/agent-tooling.md`.
 
 ## How to report (public repository)
 

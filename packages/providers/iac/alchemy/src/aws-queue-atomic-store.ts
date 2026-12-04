@@ -27,7 +27,6 @@ const byteBuffer = Object.getOwnPropertyDescriptor(
 	"buffer",
 )?.get;
 const byteSet = Uint8Array.prototype.set;
-const key = "queue-state";
 const maxBytes = 256 * 1024;
 
 export interface AwsQueueAtomicStore {
@@ -37,7 +36,10 @@ export interface AwsQueueAtomicStore {
 		bytes: Uint8Array,
 	): Promise<AwsQueueAtomicWrite>;
 }
-const storeIdentities = new WeakMap<object, AwsKvGrant>();
+const storeIdentities = new WeakMap<
+	object,
+	{ grant: AwsKvGrant; kind: "queue" | "topic" }
+>();
 const identityGet = WeakMap.prototype.get;
 const identitySet = WeakMap.prototype.set;
 const identityProxy = types.isProxy;
@@ -47,7 +49,8 @@ export function inspectAwsQueueAtomicStore(
 ): AwsKvGrant | undefined {
 	if (typeof value !== "object" || value === null || identityProxy(value))
 		return undefined;
-	return apply(identityGet, storeIdentities, [value]);
+	const identity = apply(identityGet, storeIdentities, [value]);
+	return identity?.kind === "queue" ? identity.grant : undefined;
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
 
@@ -68,10 +71,31 @@ export type AwsQueueAtomicWrite =
 	| { readonly status: "committed" }
 	| { readonly status: "unknown" };
 
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
+export function inspectAwsTopicAtomicStore(
+	value: unknown,
+): AwsKvGrant | undefined {
+	if (typeof value !== "object" || value === null || identityProxy(value))
+		return undefined;
+	const identity = apply(identityGet, storeIdentities, [value]);
+	return identity?.kind === "topic" ? identity.grant : undefined;
+}
+
 export function createAwsQueueAtomicStore(
 	options: Parameters<typeof createAwsDynamoKvStore>[0],
 ): AwsQueueAtomicStore {
+	return createAwsAtomicStore(options, "queue");
+}
+export function createAwsTopicAtomicStore(
+	options: Parameters<typeof createAwsDynamoKvStore>[0],
+): AwsQueueAtomicStore {
+	return createAwsAtomicStore(options, "topic");
+}
+function createAwsAtomicStore(
+	options: Parameters<typeof createAwsDynamoKvStore>[0],
+	kind: "queue" | "topic",
+): AwsQueueAtomicStore {
+	const key = kind === "queue" ? "queue-state" : "topic-state";
 	const validated = createAwsDynamoKvStore(options);
 	const grant = inspectAwsDynamoKvStore(validated);
 	if (grant === undefined) throw new TypeError("aws_queue.invalid_grant");
@@ -202,7 +226,7 @@ export function createAwsQueueAtomicStore(
 			}
 		},
 	});
-	apply(identitySet, storeIdentities, [store, grant]);
+	apply(identitySet, storeIdentities, [store, { grant, kind }]);
 	return store;
 }
-/* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
+/* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */

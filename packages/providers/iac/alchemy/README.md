@@ -274,7 +274,7 @@ repository root, run the pinned model runner with `HOBO_TLA_TOOLS` set to the
 path of the `tla2tools-1.7.4.jar` file:
 
 ```sh
-node --experimental-strip-types scripts/check-iac-models.ts
+node --experimental-strip-types scripts/checks/iac-models.ts
 ```
 
 The Cloudflare worker runtime binds a module-exported HoBo HTTP entrypoint to
@@ -1164,6 +1164,86 @@ exposure; uncertain partial applies retain exposure for reconciliation. The
 mapping and budget outcomes are exercised against the Vercel Labs emulator and
 the opt-in official AWS Emulator; these tests do not establish production
 deployment or IAM behavior.
+
+### AWS durable topic journals
+
+Select a topic explicitly to map its journal to an Alchemy DynamoDB table:
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { awsDynamoDurableTopicMappers, withAwsDynamoDurableTopic } from "@hobo/iac-alchemy/aws/topic-mapper";
+
+const app = bindle("orders", (b) => ({ events: b.topic() }));
+const selected = withAwsDynamoDurableTopic(app, { events: true });
+const mappers = awsDynamoDurableTopicMappers();
+```
+
+The mapping provides a strongly consistent journal with a 256 KiB snapshot
+bound. The host must fence and authorize the table and reconcile uncertain
+results. An AWS HTTP application may bind a publisher via
+`awsHttpBindings(context).topic("events").publish(...)`. Its host must verify the
+exact table and topic identity in the binding claim. A retained binding returns
+`unknown` after the request ends or authorization is withdrawn. Subscription
+bindings require shared bus membership and are unsupported by this dedicated
+mapping. To bind subscribers and dead-letter destinations, select the complete
+shared bus explicitly:
+
+```ts
+import { awsDynamoDurableTopicBusMappers, withAwsDynamoDurableTopicBus } from "@hobo/iac-alchemy/aws/topic-bus-mapper";
+
+const bus = bindle("orders", (b) => ({
+  events: b.topic().allow("publish", "subscribe"),
+  dead: b.topic().allow("subscribe"),
+}));
+const selectedBus = withAwsDynamoDurableTopicBus(bus, ["events", "dead"]);
+const busMappers = awsDynamoDurableTopicBusMappers(["events", "dead"]);
+```
+
+The application must declare both topics and its permitted operations. The host
+verifies each subscription request, including its consumer group and dead-letter
+destination. All bus members use one table; pricing covers that table once.
+The bounded subscription model assumes the host's verification faithfully
+represents its policy; it does not prove provider or application code. A complete supplied
+pricing model must cover each mapped table. Otherwise, only explicitly
+authorized unpriced routing may proceed, with unbounded exposure recorded.
+
+### AWS Fargate containers
+
+The opt-in container mapper creates an Alchemy ECS cluster, task definition,
+and service for a digest-pinned container with one internal TCP endpoint. It
+uses an existing VPC, subnet, security group, and execution role supplied by
+the host. The service has one Fargate task and no public IP.
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { awsFargateContainerMappers } from "@hobo/iac-alchemy/aws/container";
+
+const app = bindle("worker", (b) => ({
+	worker: b.container({
+		image: `public.ecr.aws/example/worker@sha256:${"a".repeat(64)}`,
+		endpoints: { metrics: { port: 8080 } },
+		env: { MODE: "worker" },
+	}),
+}));
+const mappers = awsFargateContainerMappers({
+	executionRoleArn: "arn:aws:iam::123456789012:role/container-execution",
+	vpcId: "vpc-0123456789abcdef0",
+	subnets: ["subnet-0123456789abcdef0"],
+	securityGroups: ["sg-0123456789abcdef0"],
+});
+```
+
+Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, multiple
+ports, service discovery, and application bindings are rejected or unsupported;
+the port declaration does not create a reachable endpoint. The host must
+provide network access for image pulls and authenticate the existing network
+resources and role. A supplied pricing model must cover all three mapped
+resources and external Fargate, networking, and image retrieval charges.
+Without complete pricing, normal budget routing refuses the deployment;
+explicitly authorized unpriced routing records unbounded exposure.
+The official AWS emulator scenario checks the ECS configuration and confirms
+that an image that does not start does not produce a successful service
+reconciliation. It does not demonstrate a running container or network route.
 
 ### AWS static queue schedules
 

@@ -7,7 +7,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const runner = join(root, "scripts/run-relevant-checks.ts");
+const runner = join(root, "scripts/dev/run-relevant-checks.ts");
 const tsx = import.meta.resolve("tsx");
 
 const scratch: string[] = [];
