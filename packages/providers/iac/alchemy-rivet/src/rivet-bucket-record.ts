@@ -15,6 +15,7 @@ import {
 } from "@hobo/runtime-core/bindle-bucket-grants";
 import {
 	type AsyncBucketPort,
+	type AsyncBucketWitHost,
 	type BindleBucketClaim,
 	createBindleBucketScope,
 } from "@hobo/runtime-core/bindle-bucket-host";
@@ -43,6 +44,7 @@ export interface RivetBucketRecordBinding {
 	readonly storage: RivetAsyncKvBinding;
 	readonly grant: BindleBucketGrant;
 	readonly store: AsyncBucketPort;
+	readonly wit: AsyncBucketWitHost;
 }
 const bindings = new WeakMap<RivetBucketRecordBinding, () => boolean>();
 const apply = Reflect.apply;
@@ -216,6 +218,7 @@ export function createRivetBucketRecordBinding(
 		storage,
 		grant: scoped.grant,
 		store: scoped.store,
+		wit: scoped.wit,
 	});
 	apply(weakSet, bindings, [binding, verify]);
 	return binding;
