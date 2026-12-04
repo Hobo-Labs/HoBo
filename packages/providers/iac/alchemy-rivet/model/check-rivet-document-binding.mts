@@ -83,6 +83,11 @@ try {
 			String.raw`/\ result = "pending"`,
 			"DisclosureRequiresAuthority",
 		],
+		[
+			String.raw`/\ authoritySlots < 2`,
+			String.raw`/\ authoritySlots < 3`,
+			"TypeOK",
+		],
 	] as const;
 	for (const [index, [before, after, invariant]] of cases.entries())
 		check(
@@ -94,6 +99,7 @@ try {
 	for (const [index, invariant] of [
 		"WitnessSuccess",
 		"WitnessRevokedCommit",
+		"WitnessQuarantine",
 	].entries())
 		check(
 			`RivetDocumentWitness${index}`,
