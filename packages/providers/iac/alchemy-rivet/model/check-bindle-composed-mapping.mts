@@ -107,6 +107,7 @@ try {
 	for (const [index, invariant] of [
 		"WitnessData",
 		"WitnessWithoutData",
+		"WitnessWithoutQueue",
 	].entries())
 		check(
 			`BindleComposedWitness${index}`,

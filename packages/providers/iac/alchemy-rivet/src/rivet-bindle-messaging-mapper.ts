@@ -63,12 +63,12 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	options: RivetBindleMessagingMapperOptions,
 ): Readonly<
 	Record<
-		"api" | "web" | "service" | "ui" | "topic" | "queue",
+		"api" | "web" | "service" | "ui" | "topic",
 		AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 	> &
 		Partial<
 			Record<
-				"data",
+				"data" | "queue",
 				AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 			>
 		>
@@ -130,7 +130,6 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	if (
 		!owner ||
 		captured.topics.length === 0 ||
-		captured.queues.length === 0 ||
 		someBounded(
 			names,
 			(name, index) => index > 0 && name === names[index - 1],
@@ -423,9 +422,17 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		service: appMapper("service"),
 		ui: appMapper("ui"),
 		topic: dependencyMapper("topic"),
-		queue: dependencyMapper("queue"),
 	};
-	if (captured.documents.length === 0) return Object.freeze(mappers);
-	return Object.freeze({ ...mappers, data: dependencyMapper("data") });
+	if (captured.queues.length > 0 && captured.documents.length > 0)
+		return Object.freeze({
+			...mappers,
+			queue: dependencyMapper("queue"),
+			data: dependencyMapper("data"),
+		});
+	if (captured.queues.length > 0)
+		return Object.freeze({ ...mappers, queue: dependencyMapper("queue") });
+	if (captured.documents.length > 0)
+		return Object.freeze({ ...mappers, data: dependencyMapper("data") });
+	return Object.freeze(mappers);
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

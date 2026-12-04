@@ -277,8 +277,15 @@ try {
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,
 		poolHost,
-		verifyPool: () => true,
+		verifyPool: ({ documentBindings }) =>
+			documentBindings.length === 1 &&
+			documentBindings[0]?.document === document,
 	});
+	if (
+		!mappers.data ||
+		(mappers.queue !== undefined) !== (process.env.HOBO_TEST_QUEUE === "yes")
+	)
+		throw new Error("reported mappers do not match the captured dependencies");
 	const providers = Layer.effect(
 		Providers,
 		Provider.collection([DurableObjectResource]),
@@ -398,6 +405,7 @@ try {
 		RIVET_POOL: "default",
 		HOBO_TEST_TOPIC_EXPIRY: process.env.HOBO_TEST_TOPIC_EXPIRY,
 		HOBO_TEST_APP_KIND: process.env.HOBO_TEST_APP_KIND,
+		HOBO_TEST_QUEUE: process.env.HOBO_TEST_QUEUE,
 	};
 	await bundle(poolMain, "node.mjs");
 	runner = spawn(process.execPath, [join(bundleDirectory, "node.mjs")], {
@@ -467,7 +475,10 @@ try {
 		secondResponse.status !== 200 ||
 		denied.status !== 403 ||
 		first.tag !== "committed" ||
-		first.queueTag !== "committed" ||
+		first.queueTag !==
+			(process.env.HOBO_TEST_QUEUE === "yes"
+				? "committed"
+				: "not-configured") ||
 		first.record !== "order-1" ||
 		first.messageId !== "order-1" ||
 		JSON.stringify(second) !== JSON.stringify(first)

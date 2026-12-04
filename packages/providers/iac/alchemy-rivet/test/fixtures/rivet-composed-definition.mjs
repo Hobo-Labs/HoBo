@@ -45,6 +45,7 @@ export const bus = createRivetDurableTopicBusActor({
 	verifyIngress: () => true,
 });
 const applicationKind = process.env.HOBO_TEST_APP_KIND;
+const includeQueue = process.env.HOBO_TEST_QUEUE === "yes";
 if (applicationKind !== "web" && applicationKind !== "ui")
 	throw new Error("test application kind must be web or ui");
 export const queue = createRivetDurableQueueActor({
@@ -81,11 +82,13 @@ const shop = bindle("shop", (b) => {
 	const documents = b.data().allow("read", "write");
 	return {
 		orders,
-		jobs,
+		...(includeQueue ? { jobs } : {}),
 		documents,
 		web: b[applicationKind]()
 			.with(sessionReplay({ enabled: false }))
-			.dependsOn(orders, jobs, documents),
+			.dependsOn(
+				...(includeQueue ? [orders, jobs, documents] : [orders, documents]),
+			),
 	};
 });
 const binding = {
@@ -206,9 +209,17 @@ export const composition = createRivetBindleMessagingApplication({
 		};
 	},
 	documents: [documentBinding],
-	queues: [
-		{ resourceName: "jobs", queue, transport, maxInFlight: 2, timeoutMs: 5000 },
-	],
+	queues: includeQueue
+		? [
+				{
+					resourceName: "jobs",
+					queue,
+					transport,
+					maxInFlight: 2,
+					timeoutMs: 5000,
+				},
+			]
+		: [],
 	now: Date.now,
 	verifyQueue: ({ queue: actor, port }) =>
 		actor === queue && port === transport,
@@ -233,20 +244,24 @@ export const composition = createRivetBindleMessagingApplication({
 				attributes: [],
 			},
 		});
-		const enqueued = await queues.queue("jobs").enqueue({
-			operation: {
-				id: `v1.${expiry}.queuenonce123456`,
-				expiresAtMs: BigInt(expiry),
-			},
-			message: {
-				idempotencyKey: "order-job",
-				body: new Uint8Array([1, 255]),
-				attributes: [],
-			},
-		});
+		let queueTag = "not-configured";
+		if (includeQueue) {
+			const enqueued = await queues.queue("jobs").enqueue({
+				operation: {
+					id: `v1.${expiry}.queuenonce123456`,
+					expiresAtMs: BigInt(expiry),
+				},
+				message: {
+					idempotencyKey: "order-job",
+					body: new Uint8Array([1, 255]),
+					attributes: [],
+				},
+			});
+			queueTag = enqueued.tag;
+		}
 		return Response.json({
 			record: stored?.id,
-			queueTag: enqueued.tag,
+			queueTag,
 			tag: result.tag,
 			messageId: result.tag === "committed" ? result.val.messageId : null,
 		});
@@ -258,7 +273,7 @@ export const registry = setup({
 	use: {
 		web: application.http.actor,
 		events: bus.actor,
-		jobs: queue.actor,
+		...(includeQueue ? { jobs: queue.actor } : {}),
 		documents: document.actor,
 	},
 	noWelcome: true,
