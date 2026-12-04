@@ -15,6 +15,14 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./http-document": {
+			"types": "./dist/rivet-http-document.d.ts",
+			"default": "./dist/rivet-http-document.js"
+		},
+		"./http-document-mapper": {
+			"types": "./dist/rivet-http-document-mapper.d.ts",
+			"default": "./dist/rivet-http-document-mapper.js"
+		},
 		"./document-mapper": {
 			"types": "./dist/rivet-document-mapper.d.ts",
 			"default": "./dist/rivet-document-mapper.js"
@@ -42,6 +50,7 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
+		"@hobo/data-core": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
 		"@hobo/runtime-rivet": "workspace:*"
@@ -55,7 +64,6 @@
 	"devDependencies": {
 		"@alchemy.run/rivet": "2.0.0-beta.87",
 		"@hobo/core": "workspace:*",
-		"@hobo/data-core": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",
