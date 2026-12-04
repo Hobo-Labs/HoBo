@@ -36,6 +36,7 @@ it.each([
 					cwd: directory,
 					env: {
 						PATH: process.env.PATH,
+						TMPDIR: process.env.TMPDIR,
 						NODE_ENV: "test",
 						HOBO_TEST_APP_KIND: kind,
 						HOBO_TEST_QUEUE: queue,
