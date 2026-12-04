@@ -353,7 +353,9 @@ integration, an application with multiple queues can instead create one
 independently revocable scope per selected queue from the same Bindle graph.
 Queue, topic and document bindings recheck their native database around each
 operation. A change after dispatch can leave an operation committed with an
-unknown outcome; the host must fence in-flight effects when changing ownership.
+unknown outcome. These checks cannot detect a binding that changes and then
+returns to the same object between checks; the host must fence in-flight effects
+and prevent that reuse when changing ownership.
 The host must also reconcile unknown results and compact the bounded journal.
 This does not provision a Cloudflare Queues queue.
 Include D1 storage and requests in supplied pricing; individual queue calls do
