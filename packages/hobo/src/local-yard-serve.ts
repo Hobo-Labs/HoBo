@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { loadBindleDefinition } from "@hobo/cli";
+import { loadBindleDefinition, NoBindleError } from "@hobo/cli";
 import {
 	attachNamedEndpoints,
 	createInMemoryMeteringSink,
@@ -47,7 +47,7 @@ import { isJsonObject, isJsonString } from "./json.js";
 //   - services__* + bindle env injection
 //
 // Process-local mesh is intentional (not sealed isolation). For isolate-per-
-// component privacy with real Wasmtime sandboxes, use componentHost=isolated-wasm.
+// component privacy with real Wasmtime sandboxes, use componentHost=wasm.
 
 export type LocalYardServeResult = BareMetalServeResult & {
 	/** Camp component-host backend used for this serve. */
@@ -219,9 +219,7 @@ export async function serveBindleOnLocalYard(options: {
 	const definition = await loadBindleDefinition(options.projectDir);
 	if (definition === null) {
 		ownedYard?.close();
-		throw new Error(
-			`no loadable bindle in ${options.projectDir} (need src/bindle.ts or dist/bindle.js)`,
-		);
+		throw new NoBindleError(options.projectDir);
 	}
 
 	const topology = composeBareMetalTopology(definition, {
@@ -443,7 +441,3 @@ export async function serveBindleOnLocalYard(options: {
 		},
 	};
 }
-
-/** @deprecated alias — prefer serveBindleOnLocalYard */
-export const serveProjectOnLocalCamp = serveBindleOnLocalYard;
-export type LocalCampServeResult = LocalYardServeResult;

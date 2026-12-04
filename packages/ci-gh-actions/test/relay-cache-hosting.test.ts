@@ -197,7 +197,9 @@ describe("the rebuild pass", () => {
 		githubRelayDiscovery(transport, {
 			bridgeWorkflow: () => undefined,
 			sandbox: async (name) =>
-				name === `hobo-${lease}` ? { sessionId: "sbx_found" } : undefined,
+				name === `hobo-${lease}`
+					? { sessionId: "sbx_found", providerAccountId: "team" }
+					: undefined,
 		});
 
 	it("costs one read when no account lost its holds", async () => {
@@ -265,7 +267,6 @@ describe("the rebuild pass", () => {
 describe("configuration writes on a relay that reads its config service", () => {
 	it("names each write route, and leaves the reads alone", () => {
 		for (const [method, path] of [
-			["PUT", "/v1/accounts/self/policy"],
 			["PUT", "/v2/accounts/self/policy"],
 			["PUT", "/v2/accounts/self/providers"],
 			["POST", "/v2/accounts/self/signals"],

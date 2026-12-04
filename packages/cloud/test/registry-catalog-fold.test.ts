@@ -145,6 +145,16 @@ describe("definitionsFor", () => {
 		expect(withoutFact[0]?.cost.marginalPrice).toBe("0.10");
 	});
 
+	test("requires a decimal string before a catalog fact can establish free pricing", () => {
+		const invalid = provider({
+			costFacts: [{ port: "database", marginalPrice: 0, pricingStatus: "verified-zero" }],
+		});
+		const live = definitionsFor(invalid);
+		const replayed = parseRegisteredDefinitions(registerProviderFact(invalid).data);
+		expect(live[0]?.cost.marginalPrice).toBe("");
+		expect(replayed[0]?.cost).toEqual(live[0]?.cost);
+	});
+
 	test("a partial cost fact falls back per-field", () => {
 		// Publishing only a SKU must not blank out the unit and price.
 		const defs = definitionsFor(
@@ -392,7 +402,7 @@ describe("parseRegisteredDefinitions", () => {
 		expect(defs[0]?.cost).toEqual({
 			sku: "acme-database",
 			unit: "hour",
-			marginalPrice: "0",
+			marginalPrice: "",
 		});
 	});
 

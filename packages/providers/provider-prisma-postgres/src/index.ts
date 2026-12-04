@@ -136,7 +136,6 @@ export { createPrismaClaimableResolver } from "./resolver.js";
 export {
 	createPrismaClaimablePostgresSemantics,
 	createPrismaResourceDefinition,
-	type LegacyDefinitionFields,
 	type PlacementConstraint,
 	PRISMA_ASSOCIATED_RESOURCE_KIND,
 	PRISMA_BOOTSTRAP_STRATEGY_REF,
@@ -145,8 +144,6 @@ export {
 	PRISMA_COMPILER_REF,
 	PRISMA_EXECUTOR_REF,
 	PRISMA_GUEST_LEASE_TEMPLATE_REF,
-	PRISMA_LEGACY_FEATURES,
-	PRISMA_LEGACY_PORT,
 	PRISMA_PERMISSION_PROFILE_REF,
 	PRISMA_PLACEMENT_CONSTRAINTS,
 	PRISMA_REMEDIATION,
@@ -156,7 +153,7 @@ export {
 	type PrismaResourceDefinition,
 	type PrismaSemanticsOverrides,
 	type ProductSemantics,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
 	type RemediationHint,
 } from "./semantics.js";
 export {

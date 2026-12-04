@@ -52,7 +52,7 @@ test("missing dependency Provisioned event leaves downstream waiting without blo
     edges: [
       { from: "db", to: "api", reason: "binding-output" }
     ],
-    meta: { objective: "cost" }
+    meta: { objective: "min-cost" }
   };
 
   const result = createTestOrchestrator().runDeployment({
@@ -82,7 +82,7 @@ test("duplicate Provisioned events are idempotent and do not activate dependents
     edges: [
       { from: "db", to: "api", reason: "binding-output" }
     ],
-    meta: { objective: "cost" }
+    meta: { objective: "min-cost" }
   };
   const duplicateDbProvisioned = createControlPlaneEvent("resource.Provisioned", {
     resourceId: "db",
@@ -130,7 +130,7 @@ test("root actors self-activate immediately and diamond joins wait for every dep
       { from: "left", to: "join", reason: "binding-output" },
       { from: "right", to: "join", reason: "binding-output" }
     ],
-    meta: { objective: "cost" }
+    meta: { objective: "min-cost" }
   };
 
   const result = createTestOrchestrator().runDeployment({ plan, correlationId: CORRELATION_ID });
@@ -166,7 +166,7 @@ function threeNodeDeploymentPlan() {
     edges: [
       { from: "db", to: "api", reason: "binding-output" }
     ],
-    meta: { objective: "cost" }
+    meta: { objective: "min-cost" }
   };
 }
 

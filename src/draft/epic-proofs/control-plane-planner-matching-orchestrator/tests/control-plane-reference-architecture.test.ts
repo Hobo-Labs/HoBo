@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { readFile } from "node:fs/promises";
 
 import {
   CONTRACT_BOUNDARIES,
@@ -10,6 +11,7 @@ test("plans and matches a Bindle into a deterministic DeploymentPlan", async () 
   const result = await runControlPlaneReferenceSimulation();
 
   assert.equal(result.epic.slug, "control-plane-planner-matching-orchestrator");
+  assert.equal(result.objective.objective, "min-cost");
   assert.equal(result.plan.contentHash, "sha256:control-plane-reference-001");
   assert.deepEqual(result.plan.resources.map((resource) => resource.name), [
     "orders-db",
@@ -18,7 +20,16 @@ test("plans and matches a Bindle into a deterministic DeploymentPlan", async () 
     "receipt-worker"
   ]);
   assert.deepEqual(result.plan.dependencyOrder, ["orders-db", "checkout-api", "web-edge", "receipt-worker"]);
-  assert.equal(result.matching.decisions.every((decision) => decision.catalogHash === "sha256:catalog-control-plane-001"), true);
+  assert.equal(result.matching.decisions.every((decision) => decision.catalogContentHash === result.matching.catalogHash), true);
+  const pact = JSON.parse(await readFile(new URL("../contracts/pacts/resource-definition-catalog.pact.json", import.meta.url), "utf8"));
+  const checkout = result.matching.decisions.find((decision) => decision.resource === "checkout-api");
+  const { catalogContentHash, winner, rejectedCandidates } = checkout;
+  assert.deepEqual(pact.interactions[0].response.body, { catalogContentHash, winner, rejectedCandidates });
+  assert.deepEqual(rejectedCandidates, [
+    { definitionId: "vm", reason: "definition is less specific" },
+    { definitionId: "azure-container-other-region", reason: "required region is unavailable" }
+  ]);
+  assert.equal(result.matching.decisions.some((decision) => Object.hasOwn(decision, "catalogHash") || Object.hasOwn(decision, "rejected")), false);
   assert.equal(result.capabilityFeedback.rejections[0].code, "capability.required-not-satisfied");
   assert.equal(result.liveNetworkCalls.length, 0);
 });
@@ -54,7 +65,7 @@ test("bootstraps a self-host Yard with explicit identity handover", async () => 
   assert.equal(result.bootstrap.handoverPoint, "real_identity_broker_ready");
   assert.equal(result.bootstrap.replayImported, true);
   assert.equal(result.bootstrap.secondBootstrapBlocked, true);
-  assert.equal(result.adoptInPlace.legacyDb.lifecycle, "drift-detect-only");
+  assert.equal(result.adoptInPlace.adoptedDatabase.lifecycle, "drift-detect-only");
 });
 
 test("covers every declared boundary with a Pact decision", async () => {

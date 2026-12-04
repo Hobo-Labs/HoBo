@@ -15,8 +15,7 @@ import {
 	probeWasmHostInstall,
 	resolvePrivateWasmGuest,
 	serveBindleOnLocalYard,
-	serveProjectOnIsolatedWasm,
-	serveProjectOnLocalYard,
+	serveProjectOnHost,
 } from "../src/index.js";
 
 const helloBindleDir = fileURLToPath(
@@ -31,17 +30,20 @@ afterEach(async () => {
 });
 
 describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
-	it("probes component-host tiers on the local Yard", () => {
+	it("probes the four component hosts on the local Yard", () => {
 		const probe = probeWasmHostInstall();
 		expect(probe.engineKind).toBe("wasmtime");
 		expect(probe.componentHosts.local).toContain("Camp capability");
 		expect(probe.componentHosts.wasm).toContain("wasmtime OS-process");
 		expect(probe.componentHosts.oci).toContain("Kubernetes");
 		expect(probe.componentHosts["cloud-native"]).toContain("multi-cloud");
-		// Legacy alias key still present on probe.
-		expect(probe.componentHosts["isolated-wasm"]).toContain(
-			"wasmtime OS-process",
-		);
+		expect(Object.keys(probe.componentHosts).sort()).toEqual([
+			"cloud-native",
+			"local",
+			"oci",
+			"wasm",
+		]);
+		expect(probe).not.toHaveProperty("tiers");
 	});
 
 	it("hobo yard ensure installs host runtimes under HOBO_HOME", async () => {
@@ -73,12 +75,12 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		expect(wasmHost?.details?.wasmtimeVersion).toMatch(/^\d+\.\d+\.\d+$/);
 	}, 180_000);
 
-	it("hobo yard init --host wasm (and isolated-wasm alias) records config", async () => {
+	it("hobo yard init --host wasm records config", async () => {
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-iso-home-"));
 		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
 		const cli = createComposedHoboCli();
 		const init = await cli.run(
-			["yard", "init", "--home", hoboHome, "--host", "isolated-wasm", "--json"],
+			["yard", "init", "--home", hoboHome, "--host", "wasm", "--json"],
 			{ cwd: hoboHome },
 		);
 		// SAFETY: assertion required at this I/O or test boundary.
@@ -86,14 +88,13 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 			ok: boolean;
 			message: string;
 			data: {
-				config: { componentHost: string; host: string };
+				config: { componentHost: string };
 				hostEnsure?: { ready: boolean; details?: { wasmtimeVersion?: string } };
 			};
 		};
 		expect(envelope.ok).toBe(true);
-		// Alias isolated-wasm normalizes to wasm.
 		expect(envelope.data.config.componentHost).toBe("wasm");
-		expect(envelope.data.config.host).toBe("wasm");
+		expect(envelope.data.config).not.toHaveProperty("host");
 		expect(envelope.message).toContain("componentHost=wasm");
 		expect(envelope.data.hostEnsure?.ready).toBe(true);
 		expect(envelope.data.hostEnsure?.details?.wasmtimeVersion).toMatch(
@@ -141,7 +142,8 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		initBareMetalYard({ hoboHome, componentHost: "wasm" });
 
 		const port = 24000 + Math.floor(Math.random() * 500);
-		const serve = await serveProjectOnIsolatedWasm({
+		const serve = await serveProjectOnHost({
+			componentHost: "wasm",
 			projectDir: helloBindleDir,
 			hoboHome,
 			port,
@@ -149,15 +151,16 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		cleanups.push(() => serve.close());
 
 		expect(serve.componentHost).toBe("wasm");
-		expect(serve.isolation.isolateBoundary).toBe("wasmtime_process");
-		expect(serve.isolation.privateSandboxes).toBe(1);
-		expect(serve.isolation.wasmtimeVersion).toMatch(/^\d+\.\d+\.\d+$/);
-		expect(serve.isolation.wasmPaths?.length).toBe(1);
+		const isolation = must(serve.isolation, "wasm host isolation");
+		expect(isolation.isolateBoundary).toBe("wasmtime_process");
+		expect(isolation.privateSandboxes).toBe(1);
+		expect(isolation.wasmtimeVersion).toMatch(/^\d+\.\d+\.\d+$/);
+		expect(isolation.wasmPaths?.length).toBe(1);
 		expect(
 			existsSync(
 				first(
-					must(serve.isolation.wasmPaths, "serve.isolation.wasmPaths"),
-					"serve.isolation.wasmPaths",
+					must(isolation.wasmPaths, "isolation.wasmPaths"),
+					"isolation.wasmPaths",
 				),
 			),
 		).toBe(true);
@@ -173,19 +176,17 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		expect(html).toContain("howdy, Iso");
 	}, 180_000);
 
-	it("legacy host aliases normalize to local component host", async () => {
-		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-legacy-"));
+	it("refuses an unsupported --host without initializing a Yard", async () => {
+		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-invalid-host-"));
 		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-		initBareMetalYard({ hoboHome, componentHost: "local" });
-		const port = 25000 + Math.floor(Math.random() * 500);
-		const serve = await serveProjectOnLocalYard({
-			projectDir: helloBindleDir,
-			hoboHome,
-			port,
-			componentHost: "runtime-local",
+		const result = await createComposedHoboCli().run(
+			["yard", "init", "--home", hoboHome, "--host", "isolated-wasm", "--json"],
+			{ cwd: hoboHome },
+		);
+		expect(JSON.parse(result.stdout)).toMatchObject({
+			ok: false,
+			code: "HOBO_YARD_USAGE",
 		});
-		cleanups.push(() => serve.close());
-		expect(serve.componentHost).toBe("local");
 	});
 
 	it("pins wasmtime floor for sandboxes", () => {

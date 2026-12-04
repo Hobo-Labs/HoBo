@@ -18,7 +18,6 @@ import {
 	EventStoreError,
 	EventStoreParseError,
 	eventPositionToText,
-	FENCING_COMPAT,
 	fenceTokenToText,
 	isOptimisticConflict,
 	isStaleFence,
@@ -33,6 +32,7 @@ import {
 	SqliteBusyError,
 	StaleFenceError,
 	StorageWorkerTerminatedError,
+	UNCLAIMED_STREAM_EPOCH,
 	UnsupportedSchemaVersionError,
 } from "../src/ports/eventstore.js";
 
@@ -317,12 +317,6 @@ describe("isOptimisticConflict", () => {
 		).toBe(true);
 	});
 
-	it("recognises the legacy StaleSequenceError name", () => {
-		// Deliberate back-compatibility with the pre-rename error. Dropping it
-		// would make an older driver's conflicts look like hard failures.
-		expect(isOptimisticConflict({ name: "StaleSequenceError" })).toBe(true);
-	});
-
 	it("recognises a bare code, as arrives across a worker boundary", () => {
 		// `postMessage` strips the prototype, so a worker-sourced conflict is a
 		// plain object with a code and no usable name.
@@ -385,11 +379,7 @@ describe("constants", () => {
 		expect(EVENTSTORE_LIMITS.defaultBusyTimeoutMs).toBe(5_000);
 	});
 
-	it("FENCING_COMPAT pins the unfenced epoch as a bigint zero", () => {
-		// A `0` here instead of `0n` would compare false against every stored
-		// epoch and put every legacy stream into fenced mode on first read.
-		expect(FENCING_COMPAT.UNFENCED_EPOCH).toBe(0n);
-		expect(FENCING_COMPAT.UNFENCED_EPOCH).toBeTypeOf("bigint");
-		expect(Object.isFrozen(FENCING_COMPAT)).toBe(true);
+	it("represents an unclaimed stream with bigint zero", () => {
+		expect(UNCLAIMED_STREAM_EPOCH).toBe(0n);
 	});
 });

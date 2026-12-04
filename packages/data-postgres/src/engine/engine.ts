@@ -321,6 +321,7 @@ export function createPostgresEngine(
 			digest: (request) => store.digest(request.scope, request.buckets),
 		},
 		fence: {
+			heldToken: (scope) => store.heldFenceToken(scope),
 			async raise(request) {
 				return {
 					fenceToken: await store.raiseFence(request.scope, request.reason),

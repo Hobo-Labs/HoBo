@@ -28,7 +28,7 @@ desired-state lane every delivery path writes through.
 | `update(delta)` | `delta.Updated` |
 | `apply({deltaId, gateDecisionId, resolved, origin})` | `delta.Applied` + `set.Created` in one append; an empty Delta appends only `delta.Applied` |
 | `reject(deltaId, reasons)` | `delta.Rejected` |
-| `adoptLegacy()` | `set.Created` with `SET_ORIGIN_LEGACY_FOLD`; per Camp, the deployment whose last `deployment.Deployed` has the highest global event-store position wins, folded with the plan in effect at that Deployed |
+| `adoptDirectDeployments()` | `set.Created` with `SET_ORIGIN_DIRECT_DEPLOYMENT`; per Camp, the deployment whose last `deployment.Deployed` has the highest global event-store position wins, folded with the plan in effect at that Deployed |
 
 `apply` checks that the Delta's declared `changes` (resource + kind) equal
 `diffResolvedSets(base, resolved)`; an empty Delta is a no-op only when the
@@ -56,8 +56,8 @@ inventory stream `cd-camp-inventory-<id>` (WP22), defaulting to `MANAGED`.
   than one already seen, or whose fence is not a decimal FenceToken, are
   ignored (I4, fail-closed). Bodies are parsed by `parseStatusBody`: the
   `{ schema: "hobo.cd.reconcile-status/v1", observation }` envelope the
-  reconcile transport writes (`#ReconcileStatusEvent` in `reconcile.cue`), or
-  the legacy bare `ReconcileObservationRecord`. A body naming an unknown
+  reconcile transport writes (`#ReconcileStatusEvent` in `reconcile.cue`). A missing envelope is
+  `journal-invalid`. A body naming an unknown
   schema is skipped (it proves nothing); a known envelope whose observation
   does not decode is `journal-invalid`. Pinned by
   `test/sets/fixtures/golden-status.json`.
@@ -107,9 +107,18 @@ secrets).
 | `hobo.cd.sets.apply_conflicts` | counter | camp |
 | `hobo.cd.sets.resolved_set_bytes` | histogram (By) | camp, origin |
 | `hobo.cd.sets.resolved_set_verify_failures` | counter | camp, reason |
-| `hobo.cd.sets.legacy_adopted` / `hobo.cd.sets.legacy_skipped` | counter | camp, reason |
+| `hobo.cd.sets.direct_deployments_adopted` / `hobo.cd.sets.direct_deployments_skipped` | counter | camp, reason |
 
 A failing sink never fails a command.
+
+## Direct deployments
+
+The Cloud gateway records each match before its corresponding plan. The
+orchestrator records completion or rollback. Call `adoptDirectDeployments(ctx)`
+to initialize Camps from completed deployments. Provider selections come from
+the deployed plan, even if a later plan was drafted for the same resources.
+The service writes the Set and its artifact only for a Camp with an empty spec
+stream. It does not contact providers.
 
 ## Runbook
 
@@ -122,6 +131,24 @@ A failing sink never fails a command.
 | `secret-material` | A plaintext secret reached a resolved set. | Replace the value with a `secretRef:` locator at its source (declaration or Matching). Nothing was stored. |
 | `resolved-set-missing` | The blob a Set names is gone from the artifact store. | Restore the blob (the digest is in the message) from a replica or backup, or re-apply the Set with a new Delta. Retention (WP1) must never delete a referenced blob; check its referenced-set scan. |
 | `resolved-set-digest-mismatch` | The stored bytes no longer hash to the Set's digest (corruption at rest). | Promotion and reconciliation for the Camp stay blocked. Restore the blob from a replica; `hobo.cd.sets.resolved_set_verify_failures` shows the scope. |
-| `blob-digest-mismatch` | The artifact store returned a different digest or size for bytes it was given (apply and legacy adoption both check). | The store backend is faulty or misconfigured (wrong hashing or a proxy rewriting bodies). Fix the backend; nothing was appended. |
+| `blob-digest-mismatch` | The artifact store returned a different digest or size for bytes it was given (apply and direct deployment adoption both check). | The store backend is faulty or misconfigured (wrong hashing or a proxy rewriting bodies). Fix the backend; nothing was appended. |
 | `journal-invalid` | A Camp's spec stream is inconsistent (a write outside this module). | Stop writers for the Camp, export the stream, and repair it by an operator-reviewed append. Never edit events in place. |
-| Legacy estate shows no current Set | `adoptLegacy` has not run, the deployment was rolled back, or it was skipped. | Run adoption (composition does it at start); read `skipped` reasons and `hobo.cd.sets.legacy_skipped`. |
+| Direct deployment has no current Set | `adoptDirectDeployments` has not run, the deployment was rolled back, or it was skipped. | Call `adoptDirectDeployments(ctx)` on the desired-state service. Inspect `skipped` and `hobo.cd.sets.direct_deployments_skipped`. |
+
+### Replaying an offline copy
+
+Stop writers and retain a checksummed copy of the original journal, resolved
+artifacts, and any signed frames. For a Set created from a direct deployment,
+the protobuf origin has wire number 6. In a derived JSON journal, change only
+the historical symbolic name `SET_ORIGIN_LEGACY_FOLD` to
+`SET_ORIGIN_DIRECT_DEPLOYMENT`. Keep the Set ID, gate decision ID, referenced
+digest, artifact bytes, message metadata, and positions intact. If the status
+stream contains an unframed reconciliation observation, wrap that same record
+in `{"schema":"hobo.cd.reconcile-status/v1","observation":…}` on the derived
+copy. Keep the original for any signature over the original representation.
+
+Replay the copy offline. Verify every referenced artifact against its recorded
+size and digest and the Set’s content hash. Check the required attestations
+against the original material. Resume writes only after those checks pass. A
+missing artifact, unverifiable signature, or unknown status shape requires the
+original material or an authorized recovery decision.

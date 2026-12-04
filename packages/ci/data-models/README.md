@@ -9,12 +9,19 @@ position orders a catch-up read and is not part of the stored event. A page
 holds exactly the account's events; its `more` and `truncated` say when the
 page was full and the account has events after it, or older than it.
 
-Lease prices and free-allocation validity are pinned when capacity is reserved.
+Lease prices, runner labels and free-allocation validity are pinned when capacity
+is reserved. Recovery of an uncertain relay lease uses the runner label observed
+on its GitHub host job. When that evidence is unavailable the label stays unknown.
+Only settlement and reconciliation can post or amend a charge. Later progress
+events preserve the billed minutes, paid amount, consumed credits and timestamps
+that determine when to count the charge against provider observations.
 Settled free consumption is recorded separately from reserved free minutes so a
 host finishing beyond the evidence window cannot be accounted as free. Jobs carry
 the exact GitHub job name and their admitted memory class/request; leases persist
-that request so active and reserved memory survives worker restarts. A legacy lease
-without a request is accounted at the heavy class by the box worker.
+that request so active and reserved memory survives worker restarts. For a job
+without an explicit memory request, the worker applies its configured job-name
+classification and reservation limits. If an admitted lease lacks a valid memory
+reservation, the worker blocks new memory admission until the commitment is known.
 
 
 `policy.proto` defines SDK-authored desired policy separately from the runtime

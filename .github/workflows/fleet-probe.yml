@@ -1,22 +1,8 @@
 name: Fleet probe
 
-# One job per self-hosted label, each doing nothing (the local box's only when
-# .hobo/ci.json enrolls one). What it leaves behind is
-# how long a runner took to pick it up, which the route job of every workflow
-# reads before it sends work to that label (scripts/ci/route-runner.mts): a
-# label no runner has been seen on is not sent work.
-#
-# Started by each CI run, so the record is fresh whenever it is needed and
-# nothing runs while the repository is quiet.
-#
-# Each label has its own concurrency group and nothing is cancelled once it
-# is waiting for a runner. A label that is down therefore holds one job that
-# goes on waiting, which is what the route job needs to see, plus at most one
-# behind it; and a label that is down does not hold up the probe of another.
+# Manually check pickup times for the repository's enrolled runner labels.
+# These observations are available to operators investigating capacity.
 on:
-  workflow_run:
-    workflows: ["HoBo CI Fabric"]
-    types: [requested]
   workflow_dispatch:
 
 permissions: {}

@@ -7,7 +7,24 @@ import {
 } from "../src/inline-budget-authoring.ts";
 
 const SAMPLE_POLICY = {
-  budget: { softLimitUsd: 4000, hardLimitUsd: 5000, period: "monthly" },
+  budgetPolicy: {
+    "schemaVersion": "hobo.budget-policy/v1",
+    "tenantId": "acme",
+    "budgetId": "prod-hosting",
+    "periodId": "2026-06",
+    "revision": "r1",
+    "workloads": [
+      "hosting"
+    ],
+    "currency": "USD",
+    "limitMicros": 5000000000,
+    "objective": "min-cost",
+    "enforcement": "strict",
+    "periodKind": "fixed-window",
+    "periodStartsAtMs": 1780272000000,
+    "periodEndsAtMs": 1782864000000,
+    "constraints": []
+  },
   costAvailabilityProfile: {
     budgetUsd: 5000,
     availabilitySlo: 0.999,
@@ -23,8 +40,7 @@ const SAMPLE_POLICY = {
 test("normalizeCampPolicy accepts inline budget and costAvailabilityProfile declarations", () => {
   const normalized = normalizeCampPolicy(SAMPLE_POLICY);
 
-  assert.equal(normalized.budget.softLimitUsd, 4000);
-  assert.equal(normalized.budget.hardLimitUsd, 5000);
+  assert.deepEqual(normalized.budgetPolicy, SAMPLE_POLICY.budgetPolicy);
   assert.equal(normalized.costAvailabilityProfile.budgetUsd, 5000);
   assert.equal(normalized.costAvailabilityProfile.tiers[1].thresholdUsd, 4750);
   assert.deepEqual(normalized.costAvailabilityProfile.tiers[1].shed, ["batch", "analytics"]);
@@ -75,4 +91,30 @@ test("costAvailabilityProfile without hard budget fails closed at normalize", ()
       }),
     /budgetUsd is required/,
   );
+});
+
+test("the normalizer accepts only the scoped budget declaration", () => {
+  assert.throws(() => normalizeCampPolicy({ budget: { hardLimitUsd: 1 } }), /policy.budgetPolicy/);
+  assert.throws(() => normalizeCampPolicy({ ...SAMPLE_POLICY, budgetPolicy: { limitMicros: 1000 } }));
+});
+
+test("compares the authored microdollar cap before rounding the display", () => {
+  const policy = { budgetPolicy: { ...SAMPLE_POLICY.budgetPolicy, limitMicros: 1 } };
+  const plan = (projectedMonthlyUsd) => surfacePlanBudget({ campName: "prod", policy, projectedMonthlyUsd });
+  assert.equal(plan(0.000001).budget.gateAnnotations.length, 0);
+  assert.equal(plan(0.000002).budget.gateAnnotations[0].effect, "deny");
+});
+
+test("preserves a tighter subcent profile cap and tier fractions", () => {
+  const policy = {
+    ...SAMPLE_POLICY,
+    costAvailabilityProfile: {
+      budgetUsd: 0.016,
+      tiers: [{ name: "nominal", upToBudgetFrac: 0.125 }],
+    },
+  };
+  const plan = surfacePlanBudget({ campName: "prod", policy, projectedMonthlyUsd: 0.017 });
+  assert.equal(plan.budget.hardLimitUsd, 0.016);
+  assert.equal(plan.budget.softLimitUsd, 0.002);
+  assert.equal(plan.budget.gateAnnotations[0].effect, "deny");
 });

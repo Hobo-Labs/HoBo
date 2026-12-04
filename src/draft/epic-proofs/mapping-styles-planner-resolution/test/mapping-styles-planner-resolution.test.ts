@@ -24,6 +24,14 @@ import {
 
 const shop = createReferenceShopBindle();
 
+test("Camp placement records the current minimum-cost objective", () => {
+  const campObject = wholeAppCamp(shop, "aws");
+  const result = planCampDeployment({ campObject, objective: "min-cost" });
+  assert.equal(result.ok, true);
+  assert.equal(result.plan.objective, "min-cost");
+  assert.throws(() => planCampDeployment({ campObject, objective: "cost" }), /objective must be one of/);
+});
+
 test("same Bindle resolves to AWS or Azure by mapping edit only", () => {
   const awsCamp = wholeAppCamp(shop, "aws");
   const azureCamp = wholeAppCamp(shop, "azure");
@@ -43,6 +51,14 @@ test("same Bindle resolves to AWS or Azure by mapping edit only", () => {
     azurePlan.plan.resources.map((resource) => resource.provider),
     ["azure", "azure", "azure"]
   );
+  for (const plan of [awsPlan, azurePlan]) {
+    assert.equal(plan.matchEvents.length, plan.plan.resources.length);
+    for (const { data } of plan.matchEvents) {
+      assert.match(data.catalogContentHash, /^sha256:[0-9a-f]{64}$/);
+      assert.equal(Array.isArray(data.rejectedCandidates), true);
+      assert.equal(Object.hasOwn(data, "catalogHash") || Object.hasOwn(data, "rejected"), false);
+    }
+  }
   assert.equal(awsPlan.event.type, "deployment.Planned");
   assert.equal(azurePlan.event.type, "deployment.Planned");
   assert.equal(shop.name, "shop");

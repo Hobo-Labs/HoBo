@@ -641,14 +641,11 @@ export async function runLogPivot(
 					reason: `migration ${options.runtime.migrationId}`,
 				});
 			if (decided !== undefined) {
-				// Raising a raised fence answers its token, so a resumed run
-				// gets the token back from the store rather than from the
-				// journal. The journaled decision is what authorizes it.
-				const held = await raise();
+				const standing = await fence.heldToken(options.scope);
 				await options.flipAuthority({
 					migrationId: options.runtime.migrationId,
 					head: run.decisionHead(MIGRATION_EVENTS.CutOver),
-					fenceToken: decidedFenceToken(decided, held.fenceToken),
+					fenceToken: decidedFenceToken(decided, standing),
 				});
 				return decided;
 			}
@@ -724,9 +721,11 @@ export interface StreamHandoffOptions {
 	 * the runtime's to hand over; this executor only asks for it.
 	 *
 	 * Idempotent: quiescing a quiesced partition answers the same token. The
-	 * journal records only the token's digest, so a resumed run asks again.
+	 * journal records only the token's digest.
 	 */
 	readonly quiesce: () => Awaitable<{ readonly fenceToken: string }>;
+	/** Read the currently held writer grant without stopping or changing the writer. */
+	readonly heldWriterToken: () => Awaitable<string | undefined>;
 	readonly unquiesce: (fenceToken: string) => Awaitable<void>;
 	/**
 	 * Hand the partition's single writer to the target log. Idempotent at a
@@ -928,11 +927,11 @@ export async function runStreamHandoff(
 		await run.phase("fence-and-flip", async () => {
 			const decided = run.cutOverDecision();
 			if (decided !== undefined) {
-				const held = await options.quiesce();
+				const held = await options.heldWriterToken();
 				await options.flipWriter({
 					migrationId: options.runtime.migrationId,
 					head: run.decisionHead(MIGRATION_EVENTS.CutOver),
-					fenceToken: decidedFenceToken(decided, held.fenceToken),
+					fenceToken: decidedFenceToken(decided, held),
 				});
 				return decided;
 			}

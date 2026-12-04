@@ -22,11 +22,7 @@
 // family, so a durable journal (@hobo/storage-sqlite, @hobo/storage-postgres)
 // accepts it. `rollout.Started` and `rollout.ApprovalRequested` belong to the
 // OpenDelivery port (@hobo/identity) with other bodies, hence RampStarted and
-// StageApprovalRequested here. The ledger's first names (`cd.rollout.<Fact>`,
-// which no durable journal accepts) and the interim storage encoding a
-// consumer used to work around them (`cdrollout.<Fact>`) are upcast on read
-// by `ledgerType`; bodies did not change. The stream ids are local to this
-// module (the frozen CD_STREAMS has no rollout entry; see the WP10 report).
+// StageApprovalRequested here. An unsupported fact stops replay before effects.
 import {
 	create,
 	fromJson,
@@ -76,50 +72,37 @@ export const ROLLOUT_LEDGER = Object.freeze({
 	engineCommanded: "rollout.EngineCommanded",
 } as const);
 
-export type RolloutLedgerType = Exclude<
-	(typeof ROLLOUT_LEDGER)[keyof typeof ROLLOUT_LEDGER],
-	(rolloutId: string) => string
->;
+const {
+	stream: _stream,
+	engineCommanded: _command,
+	...ROLLOUT_FACTS
+} = ROLLOUT_LEDGER;
+const CURRENT_FACTS: ReadonlySet<string> = new Set(
+	Object.values(ROLLOUT_FACTS),
+);
 
-// Legacy fact names whose current name differs from the fact itself.
-const RENAMED: Readonly<Record<string, RolloutLedgerType>> = Object.freeze({
-	Started: ROLLOUT_LEDGER.started,
-	ApprovalRequested: ROLLOUT_LEDGER.approvalRequested,
-});
-
-const { stream: _stream, ...LEDGER_TYPES } = ROLLOUT_LEDGER;
-const CURRENT: ReadonlySet<string> = new Set(Object.values(LEDGER_TYPES));
-
-// The ledger's first spellings, read back and never written.
-const LEGACY_PREFIXES = ["cd.rollout.", "cdrollout."] as const;
-
-/**
- * The current ledger type for a recorded event type (the upcaster): a current
- * name is itself, a legacy `cd.rollout.<Fact>` or `cdrollout.<Fact>` is the
- * name that fact has now, anything else is undefined (not a ledger event).
- */
-export function ledgerType(type: string): RolloutLedgerType | undefined {
-	if (CURRENT.has(type))
-		// SAFETY: membership in CURRENT is membership in RolloutLedgerType.
-		return type as RolloutLedgerType;
-	for (const prefix of LEGACY_PREFIXES) {
-		if (!type.startsWith(prefix)) continue;
-		const fact = type.slice(prefix.length);
-		const renamed = RENAMED[fact];
-		if (renamed) return renamed;
-		const current = `rollout.${fact}`;
-		// SAFETY: membership in CURRENT is membership in RolloutLedgerType.
-		return CURRENT.has(current) ? (current as RolloutLedgerType) : undefined;
+/** The caller must inspect the recorded stream before issuing another rollout command. */
+export class UnsupportedRolloutEvent extends Error {
+	readonly code = "rollout-journal-unsupported";
+	constructor(
+		readonly streamId: string,
+		readonly seq: number,
+		readonly eventType: string,
+	) {
+		super(
+			`Unsupported rollout event ${eventType} at ${streamId} sequence ${seq}. Preserve the journal and inspect an offline copy before resuming.`,
+		);
+		this.name = "UnsupportedRolloutEvent";
 	}
-	return undefined;
 }
 
-/** Every recorded spelling of one ledger type, current first (for type-filtered scans). */
-export function ledgerSpellings(type: RolloutLedgerType): readonly string[] {
-	const fact =
-		Object.entries(RENAMED).find(([, current]) => current === type)?.[0] ??
-		type.slice("rollout.".length);
-	return [type, ...LEGACY_PREFIXES.map((prefix) => `${prefix}${fact}`)];
+export function rolloutEngineStream(rolloutId: string): string {
+	return `cd-rollout-engine-${rolloutId}`;
+}
+
+export function requireRolloutCommand(event: EventEnvelope): void {
+	if (event.type !== ROLLOUT_LEDGER.engineCommanded)
+		throw new UnsupportedRolloutEvent(event.streamId, event.seq, event.type);
 }
 
 export type ShiftPhase = "stage" | "rollback";
@@ -492,7 +475,7 @@ function step(
 	const campId = text(data.campId);
 	const stageIndex = num(data.stageIndex) ?? 0;
 	const next = ((): RolloutLedgerState => {
-		switch (ledgerType(event.type)) {
+		switch (event.type) {
 			case ROLLOUT_LEDGER.started:
 				return { ...state, startedAtMs: atMs };
 			case ROLLOUT_LEDGER.capacityReserved: {
@@ -636,6 +619,8 @@ export function foldRollout(
 			if (!state && data) state = decodeLowered(data, rolloutId, event.seq);
 			continue;
 		}
+		if (!CURRENT_FACTS.has(event.type))
+			throw new UnsupportedRolloutEvent(event.streamId, event.seq, event.type);
 		if (state) state = step(state, event);
 	}
 	return state;

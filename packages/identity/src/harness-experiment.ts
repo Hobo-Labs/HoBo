@@ -104,9 +104,7 @@ export class OpenExperimentEngine {
 			key: def.flag,
 			variants,
 			defaultVariant: def.variants[0] ?? "control",
-			defaultValue: false,
 			percentage: existing?.percentage ?? 100,
-			enabled: true,
 			state: "ENABLED",
 			metadata: { experiment: def.name },
 		});

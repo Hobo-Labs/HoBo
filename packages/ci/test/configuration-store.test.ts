@@ -165,6 +165,8 @@ describe("durable account policy and usage snapshots", () => {
 			const spent = create(LeaseSchema, {
 				accountId: account.id,
 				offerId: offer.id,
+				provider: offer.provider,
+				providerAccountId: offer.providerAccountId,
 				state: "completed",
 				paidMicros: account.budgetMicros,
 				usageCompletedAt: NOW,
@@ -381,13 +383,7 @@ describe("durable account policy and usage snapshots", () => {
 					steps: [{ id: "test", argv: ["true"] }],
 				}),
 			);
-			const lease = store.reservePipeline(
-				a,
-				pipeline,
-				"input-digest",
-				[o.id],
-				NOW,
-			);
+			const lease = store.reservePipeline(a, pipeline, [o.id], NOW);
 			if (!lease) throw new Error("fixture reservation");
 			store.settle(lease.id, 0, 1, "2026-10-27T12:02:00Z", undefined, NOW);
 			a.usageObservedAt = "2026-10-27T12:01:00Z";
@@ -507,7 +503,7 @@ describe("durable account policy and usage snapshots", () => {
 			const config = await configuration();
 			const account = config.accounts[0];
 			if (!account) throw new Error("fixture");
-			const key = "broker:example:1";
+			const key = 'broker:v2:["example","ci","manual-1","r1"]:1';
 			account.routingSignalCycles[key] = 1;
 			account.routingSignalCrossed[key] = true;
 			store.configure(config, 0, NOW);

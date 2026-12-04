@@ -42,14 +42,10 @@ describe("kind-specific CI policy provider shapes", () => {
 		"desired-policy-scale-set-wrong-kind",
 		"desired-policy-scale-set-and-engine",
 		"desired-policy-location-wrong-kind",
+		"desired-policy-vercel-missing-location",
 		"desired-policy-github-latest",
 	])("rejects %s", (name) => {
 		expect(() => parseCiPolicy(fixture("invalid", name))).toThrow();
-	});
-
-	it("keeps persisted vercel policies without a location readable", () => {
-		const policy = parseCiPolicy(fixture("valid", "desired-policy-sandbox"));
-		expect(policy.providers[0]?.location).toBe("");
 	});
 
 	it.each([

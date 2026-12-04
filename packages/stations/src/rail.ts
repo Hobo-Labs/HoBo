@@ -3,6 +3,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { parseDeliveryPolicy } from "@hobo/broker";
 import {
 	cloneAsJson,
 	isJsonNumber,
@@ -20,27 +21,9 @@ import {
 	type RailDeliveryPolicy,
 } from "./types.js";
 
-/** Pre-WP16 wire shape of the delivery policy. Deprecated; mapped on parse. */
-export type LegacyRailDeliveryPolicy = Readonly<{
-	engine: "argo" | "in-proc";
-	syncMode: "auto" | "manual";
-	prune: boolean;
-}>;
-
-// public-contract: the publisher a legacy `argo` delivery engine maps to (D14).
-export const LEGACY_ARGO_PUBLISHER = "argo-cd" as const;
-
 const RECONCILER_MODES = ["conductor", "agent", "publisher"] as const;
 
-/**
- * Parse a delivery policy into its neutral form (plan 0024, D14).
- *
- * - A neutral policy (`reconcilerMode`) is kept; `publisher` is required in
- *   `publisher` mode and refused elsewhere.
- * - A legacy policy (`engine`) is mapped: `argo` becomes the `argo-cd`
- *   GitOps publisher, `in-proc` the in-process conductor. Any legacy
- *   destination fields are never read.
- */
+/** Parse the reconciler mode and, for publisher delivery, its target. */
 export function neutralRailDeliveryPolicy<T>(value: T): RailDeliveryPolicy {
 	const json = cloneAsJson(value);
 	if (!isJsonObject(json)) {
@@ -48,22 +31,18 @@ export function neutralRailDeliveryPolicy<T>(value: T): RailDeliveryPolicy {
 			"rail-delivery-policy-invalid: deliveryPolicy must be an object",
 		);
 	}
+	if (
+		Object.keys(json).some(
+			(key) =>
+				!["reconcilerMode", "publisher", "syncMode", "prune"].includes(key),
+		)
+	) {
+		throw new TypeError(
+			"rail-delivery-policy-invalid: unsupported delivery policy field",
+		);
+	}
 	const syncMode = json.syncMode === "manual" ? "manual" : "auto";
 	const prune = json.prune === true;
-	if (json.reconcilerMode === undefined && json.engine !== undefined) {
-		return json.engine === "argo"
-			? Object.freeze({
-					reconcilerMode: "publisher" as const,
-					publisher: LEGACY_ARGO_PUBLISHER,
-					syncMode,
-					prune,
-				})
-			: Object.freeze({
-					reconcilerMode: "conductor" as const,
-					syncMode,
-					prune,
-				});
-	}
 	const mode = RECONCILER_MODES.find((m) => m === json.reconcilerMode);
 	if (mode === undefined) {
 		throw new TypeError(
@@ -186,6 +165,9 @@ export function parseRail<T>(value: T): Rail {
 		...(catalogSnapshotPin !== undefined ? { catalogSnapshotPin } : undefined),
 		...(activationStatus !== undefined ? { activationStatus } : undefined),
 		...(now !== undefined ? { now } : undefined),
+		...(json.deliveryPolicy !== undefined
+			? { deliveryPolicy: neutralRailDeliveryPolicy(json.deliveryPolicy) }
+			: undefined),
 		...(delivery !== undefined ? { delivery } : undefined),
 	});
 	const hash = json.contentHash;
@@ -214,7 +196,7 @@ export function createRail(input: {
 	readonly policyEngine?: Rail["policyEngine"];
 	readonly placementDefaults?: Rail["placementDefaults"];
 	readonly billingPolicy?: Rail["billingPolicy"];
-	readonly deliveryPolicy?: RailDeliveryPolicy | LegacyRailDeliveryPolicy;
+	readonly deliveryPolicy?: RailDeliveryPolicy;
 	/** Opaque delivery object (D20); hashed into the content digest. */
 	readonly delivery?: RailDeliveryObject;
 	readonly requiredConnectorKinds?: readonly string[];
@@ -328,7 +310,7 @@ export function createBootstrapRail(stationId: string, now?: string): Rail {
 	});
 }
 
-/** Import former hobo.broker.json policy document as a Rail body under a Station. */
+/** Import a hobo.broker.json policy document as a Rail body under a Station. */
 export function railFromBrokerConfig(
 	stationId: string,
 	brokerConfig: JsonObject,
@@ -343,8 +325,9 @@ export function railFromBrokerConfig(
 		: "imported";
 	// SAFETY: assertion required at this I/O or test boundary.
 	const billing = (brokerConfig.billing ?? {}) as JsonObject;
-	// SAFETY: assertion required at this I/O or test boundary.
-	const delivery = (brokerConfig.delivery ?? {}) as JsonObject;
+	const delivery = parseDeliveryPolicy(
+		brokerConfig.delivery ?? { reconcilerMode: "conductor" },
+	);
 	return createRail({
 		id: options?.id ?? `rail-from-broker-${brokerId}`,
 		name: options?.name ?? `imported-${brokerId}`,
@@ -368,13 +351,12 @@ export function railFromBrokerConfig(
 			budgetUsd: isJsonNumber(billing.budgetUsd) ? billing.budgetUsd : 0,
 			spendCapUsd: isJsonNumber(billing.spendCapUsd) ? billing.spendCapUsd : 0,
 		},
-		// Legacy `argo` maps to the argo-cd publisher; the destination
-		// namespace is deprecated and never read (D14).
-		deliveryPolicy: neutralRailDeliveryPolicy({
-			engine: delivery.engine === "argo" ? "argo" : "in-proc",
-			syncMode: delivery.syncMode === "manual" ? "manual" : "auto",
-			prune: delivery.prune === true,
-		}),
+		deliveryPolicy: {
+			reconcilerMode: delivery.reconcilerMode,
+			...(delivery.publisher && { publisher: delivery.publisher.target }),
+			syncMode: delivery.syncMode,
+			prune: delivery.prune,
+		},
 		metadata: Object.freeze({ importedFrom: "hobo.broker.json" }),
 		activationStatus: "approved",
 		...(options?.now !== undefined ? { now: options.now } : undefined),

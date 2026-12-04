@@ -87,11 +87,11 @@ Progressive exposure for one promotion, Camp by Camp and stage by stage
   `RollbackDeltaOpened`, `Finished`, and `rollout.EngineCommanded` on the
   engine stream. (`rollout.Started` / `rollout.ApprovalRequested` belong to
   the OpenDelivery port in `@hobo/identity` with other bodies, hence
-  `RampStarted` / `StageApprovalRequested`.) The ledger's first names
-  (`cd.rollout.<Fact>`, refused by every durable journal) and the interim
-  `cdrollout.<Fact>` storage encoding are upcast on read by `ledgerType`;
-  bodies are unchanged. `test/rollout/golden/rollout-journal.legacy-cd-rollout.json`
-  pins the legacy corpus, and `test/rollout/durable-journal.test.ts` runs
+  `RampStarted` / `StageApprovalRequested`.) A stream with an unsupported fact raises
+  `UnsupportedRolloutEvent` (`rollout-journal-unsupported`), identifying its
+  stream, sequence and event type. The orchestrator checks both ledgers before
+  dispatching work. The service discovers pending work from `rollout.Lowered`.
+  `test/rollout/durable-journal.test.ts` runs
   plan, run and rollback on a real SQLite journal with the real desired state
   and reconcile transport.
 - **PACT.** `test/rollout/pacts/analysis-webhook.pact.json` (verified by
@@ -112,6 +112,21 @@ Progressive exposure for one promotion, Camp by Camp and stage by stage
 | `hobo.cd.rollout.tick_errors` | counter | rollout |
 
 ## Runbook
+
+**`rollout-journal-unsupported`.** The error identifies the first event that the
+current rollout or engine ledger cannot interpret. Its position may represent a
+traffic shift, a reservation, or a rollback already in flight. A terminal
+failure would tell the promotion saga to compensate, so commands raise the
+error and leave the journal and effects at their recorded positions.
+
+For inspection, take a consistent offline copy of the journal, keep the
+original with its checksum, and retain the matching software revision. If
+continuation requires a derived copy, verify every changed event against its
+original stream, sequence, event ID, global position and payload. Retain both
+checksums and the event-name mapping. A journal export includes the event
+name, so the original remains the record for previously exported frames.
+Verify the plan, recorded effects and provider observations before choosing
+which copy to resume under a single writer.
 
 **A rollout is stuck in `running`.** Read the ledger
 (`cd-rollout-<id>`). The last event names the step:

@@ -4,7 +4,9 @@
   "description": "HoBo CI account-scoped allocation routing and durable lease contracts",
   "license": "MIT",
   "type": "module",
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "LICENSE",
     "dist"
@@ -45,20 +47,23 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "lint": "biome check .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:oracles": "node --experimental-strip-types ../../scripts/ci/check-oracles.mts --package . --source src/routing.ts,src/route-decision.ts,src/provider-account.ts,src/store.ts,src/usage-time.ts,src/isolated-retirement.ts,src/fleet/balance.ts,src/fleet/offers.ts,src/fleet/pricing.ts,src/policy.ts --pool forks --contexts 2 --config vitest.oracle.config.ts"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.12.1",
-    "@hobo/core": "workspace:*",
     "@hobo/broker": "workspace:*",
+    "@hobo/core": "workspace:*",
     "@hobo/dispatcher": "workspace:*",
     "@hobo/pricing": "workspace:*",
     "zod": "^4.1.13"
   },
   "devDependencies": {
+    "@tanstack/oracles": "^0.0.1",
     "@types/pg": "8.15.5",
+    "fast-check": "^4.9.0",
     "pg": "8.22.0",
     "testcontainers": "11.8.1"
   }

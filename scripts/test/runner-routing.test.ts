@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	DEFAULT_GITHUB_MACHINE_TYPE,
 	LOCAL_HOST_RUNNER_LABEL,
 } from "../../packages/ci/src/fleet-overflow.ts";
-import {
-	DEFAULT_CAPACITY_VOLATILITY_MB,
-	DEFAULT_FLEET_MIN_FREE_RUNNERS,
-	DEFAULT_ROUTING_STALL_MS,
-	DEFAULT_RUNNER_ROUTING,
-	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
-} from "../../packages/ci-gh-actions/src/isolated-worker/box-routing-policy.ts";
+import { readBoxRoutingPolicy } from "../../packages/ci-gh-actions/src/isolated-worker/box-routing-policy.ts";
 import {
 	FLEET_VERDICT_ENTER_MS,
 	FLEET_VERDICT_EXIT_MS,
@@ -22,20 +17,13 @@ import { parseCiRunnerRouting } from "../../packages/ci-gh-actions/src/relay-rou
 import { judgeRoutingSlip as judgeWithProtobuf } from "../../packages/ci-gh-actions/src/routing-slip.ts";
 import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/ci-gh-actions/src/runner-labels.ts";
 import { parseRunnerRouting as parseWithZod } from "../../packages/ci-gh-actions/src/runner-routing.ts";
+import { DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS } from "../../packages/ci-gh-actions/src/trunk-wait.ts";
 import { DEFAULT_REUSE_MERGE_QUEUE } from "../ci/merge-queue-reuse.mts";
 import {
 	DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP,
 	mainWorkspaceParallelCap,
 } from "../ci/plan-main-workspace-shards.mts";
-import {
-	DEFAULT_BOX_RUNNER,
-	DEFAULT_LOCAL_RUNNER,
-	DEFAULT_MAX_QUEUED,
-	DEFAULT_MAX_WAIT_SECONDS,
-	DEFAULT_RUNNER_LABELS,
-	fleetLabelFor,
-	parseRouteMode,
-} from "../ci/route-runner.mts";
+import { fleetLabelFor, parseRouteMode } from "../ci/route-runner.mts";
 import {
 	judgeRoutingSlip,
 	parseRunnerRouting,
@@ -108,8 +96,6 @@ describe("the dependency-free routing reader", () => {
 		const variants = [
 			{ ...base, extra: true },
 			{ ...base, localRunner: "false" },
-			{ ...base, queue: { ...base.queue, maxQueued: 0 } },
-			{ ...base, queue: { ...base.queue, maxWaitSeconds: 1.5 } },
 			{ ...base, labels: { ...base.labels, github: "Ubuntu-24.04" } },
 			{ ...base, box: { ...base.box, trunkLend: true } },
 			{ ...base, box: { ...base.box, jobAdmission: "poll" } },
@@ -189,7 +175,7 @@ describe("the routing slip, read without dependencies (M4)", () => {
 	});
 
 	it("is not used by another repository, or with a label the policy does not commit", () => {
-		const text = fixture("valid", "routing-slip-refused.json");
+		const text = fixture("valid", "routing-slip.json");
 		assert.equal(
 			judge(text, { ...context, repository: "hobo-labs/fork" }),
 			"wrong-repository",
@@ -197,7 +183,7 @@ describe("the routing slip, read without dependencies (M4)", () => {
 		assert.equal(
 			judge(text, {
 				...context,
-				labels: new Set(["hobo", "hobo-trunk", "ubuntu-24.04"]),
+				labels: new Set(["hobo"]),
 			}),
 			"label-not-allowed",
 		);
@@ -245,45 +231,30 @@ describe("the routing slip, read without dependencies (M4)", () => {
 	});
 });
 
-describe("committed runnerRouting equals the code's defaults (M8)", () => {
-	// The box daemon reads runnerRouting from its checkout (ADR-0181, decision 4)
-	// and falls back to DEFAULT_RUNNER_ROUTING when the block is absent.
+describe("committed runnerRouting across the box, relay and runner workflow", () => {
 	const daemon = repoFile(
 		"packages/ci-gh-actions/scripts/isolated-worker-daemon-main.mts",
 	);
 
-	it("box: the daemon reads it from its checkout, and its fallback equals it", () => {
+	it("box: the daemon reads the exact policy committed in its checkout", () => {
 		assert.ok(committed);
 		assert.match(daemon, /readBoxRoutingPolicy\(checkoutRoot\)/u);
-		assert.deepEqual(committed, DEFAULT_RUNNER_ROUTING);
+		assert.deepEqual(
+			committed,
+			readBoxRoutingPolicy(fileURLToPath(new URL("../..", import.meta.url)))
+				.policy,
+		);
 	});
 
-	it("route: no pin, the queue limits and the labels", () => {
+	it("uses the committed pin and class labels", () => {
 		assert.ok(committed);
 		assert.equal(committed.pin, parseRouteMode(undefined));
-		assert.deepEqual(committed.queue, {
-			maxWaitSeconds: DEFAULT_MAX_WAIT_SECONDS,
-			maxQueued: DEFAULT_MAX_QUEUED,
-		});
-		assert.deepEqual(committed.labels, {
-			fleet: fleetLabelFor("pull_request", undefined),
-			trunk: fleetLabelFor("push", undefined),
-			local: LOCAL_HOST_RUNNER_LABEL,
-			github: DEFAULT_GITHUB_MACHINE_TYPE,
-			box: BOX_ISOLATED_RUNNER_LABEL,
-		});
-		assert.equal(committed.labels.box, DEFAULT_RUNNER_LABELS.box);
-		// Pull requests' deps-image job keeps the fleet label, as the unset
-		// HOBO_CI_BOX_RUNNER variable left it.
-		assert.equal(committed.boxRunner, DEFAULT_BOX_RUNNER);
+		assert.equal(fleetLabelFor("pull_request", committed.labels), "hobo");
+		assert.equal(fleetLabelFor("push", committed.labels), "hobo-trunk");
+		assert.equal(committed.labels.github, DEFAULT_GITHUB_MACHINE_TYPE);
+		assert.equal(committed.labels.local, LOCAL_HOST_RUNNER_LABEL);
+		assert.equal(committed.labels.box, BOX_ISOLATED_RUNNER_LABEL);
 		assert.equal(committed.boxRunner, false);
-		// The route job enrolls a local box only when the policy says so.
-		assert.match(
-			repoFile("scripts/ci/route-runner.mts"),
-			/const localEnrolled = settings\.localRunner;/u,
-		);
-		assert.equal(committed.localRunner, DEFAULT_LOCAL_RUNNER);
-		assert.equal(committed.localRunner, false);
 	});
 
 	it("main gate: the plan's parallel cap and merge-queue reuse", () => {
@@ -307,14 +278,10 @@ describe("committed runnerRouting equals the code's defaults (M8)", () => {
 
 	it("verdict: the reporter's free-runner floor, hysteresis and pools", () => {
 		assert.ok(committed);
-		assert.equal(
-			committed.verdict.minFreeRunners,
-			DEFAULT_FLEET_MIN_FREE_RUNNERS,
-		);
+		assert.equal(committed.verdict.minFreeRunners, 1);
 		assert.equal(committed.verdict.enterMs, FLEET_VERDICT_ENTER_MS);
 		assert.equal(committed.verdict.exitMs, FLEET_VERDICT_EXIT_MS);
 		assert.deepEqual(committed.externalPools, []);
-		assert.equal(committed.verdict.stallMs, DEFAULT_ROUTING_STALL_MS);
 		// ADR-0181 sets the stall limit at ten minutes.
 		assert.equal(committed.verdict.stallMs, 10 * 60_000);
 	});
@@ -335,30 +302,11 @@ describe("committed runnerRouting equals the code's defaults (M8)", () => {
 			committed.box.jobAdmission,
 			resolveWorkerStorePlan({}, "/home/box").admission,
 		);
-		assert.equal(
-			committed.box.capacityVolatilityMb,
-			DEFAULT_CAPACITY_VOLATILITY_MB,
-		);
+		assert.equal(committed.box.capacityVolatilityMb, 1024);
 		assert.equal(committed.box.trunkLend, 0);
 		assert.equal(
 			committed.box.trunkHeadroomFleetDeferMs,
 			DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
 		);
-	});
-
-	it("retires the routing variables and the three the relay published", () => {
-		assert.ok(committed);
-		assert.deepEqual([...committed.retiredVariables].sort(), [
-			"HOBO_CI_BOX_RUNNER",
-			"HOBO_CI_FLEET_CAPACITY",
-			"HOBO_CI_FLEET_ROUTES",
-			"HOBO_CI_FLEET_STATE",
-			"HOBO_CI_LOCAL_RUNNER",
-			"HOBO_CI_MAIN_REUSE_MERGE_QUEUE",
-			"HOBO_CI_ROUTE",
-			"HOBO_CI_ROUTE_MAX_QUEUED",
-			"HOBO_CI_ROUTE_MAX_WAIT_SECONDS",
-			"HOBO_CI_TRUNK_RUNNER",
-		]);
 	});
 });

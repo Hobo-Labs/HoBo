@@ -1,3 +1,4 @@
+import { hashCatalog } from "../../../technical-proofs/matching-specificity-vectors/src/matching.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,6 +42,11 @@ export async function runControlPlaneReferenceSimulation(options = {}) {
     driver: resource.driver
   }));
 
+  const catalogHash = hashCatalog({
+    definitions: resources.map(({ provider, port }) => ({ provider, port })),
+    rejectedDefinitions: fixture.rejectedDefinitions
+  });
+
   return {
     epic: EPIC,
     personas: fixture.personas,
@@ -58,15 +64,17 @@ export async function runControlPlaneReferenceSimulation(options = {}) {
       ]
     },
     matching: {
-      catalogHash: "sha256:catalog-control-plane-001",
+      catalogHash,
       decisions: resources.map((resource, index) => ({
         resource: resource.name,
         winner: `${resource.provider}.${resource.port}`,
-        rejected: index === 1 ? ["legacy-vm-too-broad", "azure-container-missing-region"] : [],
+        rejectedCandidates: fixture.rejectedDefinitions
+          .filter((candidate) => candidate.resource === resource.name)
+          .map(({ definitionId, reason }) => ({ definitionId, reason })),
         specificity: 90 - index,
         priority: index === 0 ? 10 : 0,
-        catalogHash: "sha256:catalog-control-plane-001",
-        trueTie: resource.name === "web-edge"
+        catalogContentHash: catalogHash,
+        tie: resource.name === "web-edge"
       }))
     },
     capabilityFeedback: {
@@ -82,14 +90,14 @@ export async function runControlPlaneReferenceSimulation(options = {}) {
           resource: "checkout-api",
           code: "capability.required-not-satisfied",
           required: "containerService.http2",
-          provider: "legacy-vm",
+          provider: "vm",
           remediation: "select provider azure-container or lower requirement to prefer"
         }
       ]
     },
     objective: {
       pinnedLedgerSeq: 42,
-      objective: "min-cost-within-constraints",
+      objective: "min-cost",
       selectedRegion: "us-east-1",
       reasons: ["residency-match", "lowest-effective-marginal-cost", "no-carbon-override"]
     },
@@ -170,7 +178,7 @@ export async function runControlPlaneReferenceSimulation(options = {}) {
       events: ["identity.SeedTokenUsed", "yard.RealIdentityReady", "yard.SeedLogImported", "yard.SeedRetired"]
     },
     adoptInPlace: {
-      legacyDb: {
+      adoptedDatabase: {
         kind: "adopted",
         lifecycle: "drift-detect-only",
         destroyAllowed: false,

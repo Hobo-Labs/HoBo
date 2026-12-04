@@ -111,6 +111,7 @@ function makeRuntime(): YardRuntime {
 	});
 	stores.push(store);
 	return {
+		deployment: { kind: "cloud" },
 		store,
 		actorHost: createInMemoryActorHost(),
 		executor: createInProcessExecutor({ iac: inMemoryIac() }),
@@ -141,6 +142,19 @@ describe("CLI <-> Yard boundary pact", () => {
 	it("names the CLI consumer and the Yard provider", () => {
 		expect(pact.consumer.name).toBe("@hobo/cli");
 		expect(pact.provider.name).toBe("@hobo/cloud");
+	});
+
+	it.each([
+		undefined,
+		{},
+		{ kind: "unconfigured" },
+		{ kind: "cd" },
+	])("rejects an unconfigured deployment authority before a Yard can execute", (deployment) => {
+		const runtime = makeRuntime();
+		expect(() => {
+			// @ts-expect-error JavaScript consumers can omit or misspell an authority.
+			createYardClient({ ...runtime, deployment });
+		}).toThrow(/deployment (authority|requires)/);
 	});
 
 	it("hobo plan previews the DeploymentPlan without side-effect events", async () => {

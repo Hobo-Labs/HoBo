@@ -28,9 +28,16 @@ import {
 	isEventStoreOptimisticConflict,
 	type PrincipalRef,
 } from "@hobo/core";
+import {
+	assertFactFields,
+	migrationFactSchema,
+	unsupportedMigrationEvidence,
+} from "./fact-contract.js";
+
+export { migrationFactSchema } from "./fact-contract.js";
+
 import { DataCoreError, JournalConflictError } from "./errors.js";
 import {
-	isJsonArray,
 	isJsonObject,
 	isJsonString,
 	type JsonObject,
@@ -74,23 +81,19 @@ export interface MigrationFact {
 	readonly data: JsonObject;
 }
 
-/**
- * The version each fact body is at. A durable journal stamps it on the event,
- * so a reader lifting an old stream knows which upcasters to run. The pinned
- * contracts live in `@hobo/events` (`MIGRATION_EVENT_CONTRACTS`); a test there
- * holds this table and the bodies the executors emit to them.
- */
+/** The one accepted body version for each journal event. */
 export const MIGRATION_FACT_VERSIONS: Readonly<Record<string, number>> =
-	Object.freeze({
-		[MIGRATION_EVENTS.Planned]: 2,
-		[MIGRATION_EVENTS.PhaseApplied]: 2,
-		[MIGRATION_EVENTS.CutOver]: 2,
-		[MIGRATION_EVENTS.RolledBack]: 2,
-	});
+	Object.freeze(
+		Object.fromEntries(
+			Object.values(MIGRATION_EVENTS).map((type) => [
+				type,
+				migrationFactSchema(type).version,
+			]),
+		),
+	);
 
-/** The body version a fact of this type is appended at; 1 unless listed. */
 export function migrationFactVersion(type: string): number {
-	return MIGRATION_FACT_VERSIONS[type] ?? 1;
+	return migrationFactSchema(type).version;
 }
 
 /**
@@ -104,84 +107,96 @@ export function fenceTokenDigest(fenceToken: string): string {
 	return `sha256:${sha256Hex(fenceToken)}`;
 }
 
-/** The phase names an in-place migration plans; no other pattern uses them. */
-const IN_PLACE_PLAN_PHASES: readonly string[] = Object.freeze([
-	"expand",
-	"backfill",
-	"contract",
-]);
-
-/** A body with its fence token replaced by the token's digest. */
-function withoutFenceToken(body: JsonObject): JsonObject | undefined {
-	const { fenceToken, ...kept } = body;
-	if (!isJsonString(fenceToken)) return undefined;
-	// The token is what was written; a digest beside it is derived from it.
-	return { ...kept, fenceTokenDigest: fenceTokenDigest(fenceToken) };
-}
-
-/**
- * Lift one fact to the body its type is written at today. Journals outlive
- * the code that wrote them, so every run lifts what it loads before it folds:
- *
- * - `Planned` without a `pattern` whose phases are expand, backfill and
- *   contract was written by the in-place executor before it named its
- *   pattern; it is `in-place-evolve`. (A v1 body pinned `phases` as one
- *   comma-joined string; that is read as the list it stood for.)
- * - `CutOver` and `PhaseApplied`'s checkpoint once carried the fence token
- *   itself. The token is a credential: it is replaced by its digest, so it
- *   never reaches a fold, a result or a re-appended journal.
- *
- * Idempotent, and the identity for a body already at its current version. It
- * mirrors the upcasters pinned in `@hobo/events`; a test there holds the two
- * together over a recorded old journal.
- */
-export function liftMigrationFact(fact: MigrationFact): MigrationFact {
+function assertMigrationFact(migrationId: string, fact: MigrationFact): void {
+	if (!isJsonObject(fact) || !isJsonString(fact.type))
+		throw unsupportedMigrationEvidence();
 	const { type, data } = fact;
+	assertFactFields(type, data);
+	if (data.migrationId !== migrationId) throw unsupportedMigrationEvidence();
+	const checkpoint = data.checkpoint;
+	for (const body of [
+		data,
+		...(isJsonObject(checkpoint) ? [checkpoint] : []),
+	]) {
+		const digest = body.fenceTokenDigest;
+		if (
+			digest !== undefined &&
+			(!isJsonString(digest) || !/^sha256:[a-f0-9]{64}$/u.test(digest))
+		)
+			throw unsupportedMigrationEvidence();
+	}
 	if (type === MIGRATION_EVENTS.Planned) {
-		const phases = isJsonString(data.phases)
-			? data.phases.split(",")
-			: data.phases;
-		const inPlace =
-			data.pattern === undefined &&
-			isJsonArray(phases) &&
-			phases.length === IN_PLACE_PLAN_PHASES.length &&
-			phases.every((phase, index) => phase === IN_PLACE_PLAN_PHASES[index]);
-		if (!inPlace && phases === data.phases) return fact;
-		return Object.freeze({
-			type,
-			data: Object.freeze({
-				...data,
-				...(phases === undefined ? undefined : { phases }),
-				...(inPlace ? { pattern: "in-place-evolve" } : undefined),
-			}),
-		});
+		const { pattern, realization, profile } = data;
+		if (!isJsonString(pattern) || !isMigrationPatternId(pattern))
+			throw unsupportedMigrationEvidence();
+		if (
+			(pattern === "snapshot-and-tail" || pattern === "offline-copy") &&
+			!isRealization(realization)
+		)
+			throw unsupportedMigrationEvidence();
+		if (
+			(realization === "native") !==
+			(isJsonString(profile) && profile.length > 0)
+		)
+			throw unsupportedMigrationEvidence();
 	}
-	if (type === MIGRATION_EVENTS.CutOver) {
-		const lifted = withoutFenceToken(data);
-		return lifted === undefined
-			? fact
-			: Object.freeze({ type, data: Object.freeze(lifted) });
-	}
-	if (type === MIGRATION_EVENTS.PhaseApplied) {
-		const checkpoint = data.checkpoint;
-		const lifted = isJsonObject(checkpoint)
-			? withoutFenceToken(checkpoint)
-			: undefined;
-		return lifted === undefined
-			? fact
-			: Object.freeze({
-					type,
-					data: Object.freeze({ ...data, checkpoint: lifted }),
-				});
-	}
-	return fact;
 }
 
-/** `liftMigrationFact` over a loaded journal; one fact in, one fact out. */
-export function liftMigrationFacts(
+/** Validate loaded evidence before a driver can append or perform a provider effect. */
+export function assertMigrationFacts(
+	migrationId: string,
 	facts: readonly MigrationFact[],
-): readonly MigrationFact[] {
-	return Object.freeze(facts.map((fact) => liftMigrationFact(fact)));
+): void {
+	if (facts.length && facts[0]?.type !== MIGRATION_EVENTS.Planned)
+		throw unsupportedMigrationEvidence();
+	let pattern: JsonValue | undefined;
+	let terminal = false;
+	let firstFence: JsonValue | undefined;
+	let sourceDigest: JsonValue | undefined;
+	let cutoverDigest: JsonValue | undefined;
+	for (const fact of facts) {
+		assertMigrationFact(migrationId, fact);
+		if (terminal) continue;
+		const { type, data } = fact;
+		if (type === MIGRATION_EVENTS.Planned) {
+			if (pattern !== undefined) throw unsupportedMigrationEvidence();
+			pattern = data.pattern;
+		}
+		terminal =
+			type === MIGRATION_EVENTS.Completed ||
+			type === MIGRATION_EVENTS.RolledBack ||
+			(pattern === "in-place-evolve" && type === MIGRATION_EVENTS.CutOver);
+		if (pattern !== "snapshot-and-tail" && pattern !== "offline-copy") continue;
+		if (type === MIGRATION_EVENTS.FenceRequested && data.side === "source") {
+			firstFence ??= data.requestedAt;
+			sourceDigest = undefined;
+		}
+		if (type === MIGRATION_EVENTS.FenceRaised && data.side === "source") {
+			if (firstFence === undefined) throw unsupportedMigrationEvidence();
+			sourceDigest = data.fenceTokenDigest;
+		}
+		if (type === MIGRATION_EVENTS.CutOver) {
+			if (
+				sourceDigest === undefined ||
+				sourceDigest !== data.fenceTokenDigest ||
+				firstFence !== data.fencedFrom
+			)
+				throw unsupportedMigrationEvidence();
+			cutoverDigest = sourceDigest;
+		}
+		if (
+			type === MIGRATION_EVENTS.PhaseApplied &&
+			data.phase === "fence-and-flip"
+		) {
+			const checkpoint = data.checkpoint;
+			if (
+				cutoverDigest === undefined ||
+				!isJsonObject(checkpoint) ||
+				checkpoint.fenceTokenDigest !== cutoverDigest
+			)
+				throw unsupportedMigrationEvidence();
+		}
+	}
 }
 
 /** Which store a write fence is requested on. */
@@ -269,6 +284,7 @@ export function evolveMigration(
 	state: MigrationState,
 	fact: MigrationFact,
 ): MigrationState {
+	assertMigrationFact(state.migrationId, fact);
 	if (state.status === "completed" || state.status === "rolled-back") {
 		return state;
 	}
@@ -290,7 +306,7 @@ export function evolveMigration(
 		}
 		case MIGRATION_EVENTS.PhaseApplied: {
 			const phase = data.phase;
-			// Legacy expand/backfill/contract facts carry no uniform phase name.
+			// The in-place executor folds expand/backfill/contract in its own state machine.
 			if (!isPhase(phase)) return state;
 			const checkpoint = isJsonObject(data.checkpoint) ? data.checkpoint : {};
 			const { heldAt: _heldAt, heldReason: _heldReason, ...rest } = state;
@@ -342,6 +358,7 @@ export function foldMigration(
 	facts: readonly MigrationFact[],
 ): MigrationState {
 	let state = initialMigrationState(migrationId);
+	assertMigrationFacts(migrationId, facts);
 	for (const fact of facts) state = evolveMigration(state, fact);
 	return state;
 }
@@ -383,7 +400,9 @@ export function createMemoryMigrationJournal(): MigrationJournal {
 	const streams = new Map<string, MigrationFact[]>();
 	return Object.freeze({
 		load(migrationId: string): readonly MigrationFact[] {
-			return Object.freeze([...(streams.get(migrationId) ?? [])]);
+			const facts = streams.get(migrationId) ?? [];
+			assertMigrationFacts(migrationId, facts);
+			return Object.freeze(structuredClone(facts));
 		},
 		append(
 			migrationId: string,
@@ -394,7 +413,8 @@ export function createMemoryMigrationJournal(): MigrationJournal {
 			if (existing.length !== expectedCount) {
 				throw new JournalConflictError(migrationId, expectedCount);
 			}
-			existing.push(fact);
+			assertMigrationFact(migrationId, fact);
+			existing.push(structuredClone(fact));
 			streams.set(migrationId, existing);
 		},
 	});
@@ -424,17 +444,18 @@ export function createEventStoreMigrationJournal(
 		async load(migrationId: string): Promise<readonly MigrationFact[]> {
 			const facts: MigrationFact[] = [];
 			for await (const event of store.read(streamId(migrationId))) {
-				facts.push(
-					Object.freeze({
-						type: event.type,
-						// SAFETY: migration facts are appended by this journal as JSON objects.
-						data: (isJsonObject(event.data) ? event.data : {}) as JsonObject,
-					}),
-				);
+				if (
+					event.streamId !== streamId(migrationId) ||
+					event.seq !== facts.length + 1 ||
+					event.tenant !== context.tenant ||
+					event.v !== migrationFactVersion(event.type) ||
+					!isJsonObject(event.data)
+				)
+					throw unsupportedMigrationEvidence();
+				facts.push(Object.freeze({ type: event.type, data: event.data }));
 			}
-			// A stream written by an earlier release holds bodies of an earlier
-			// version: lifted here, before anything folds them.
-			return liftMigrationFacts(facts);
+			assertMigrationFacts(migrationId, facts);
+			return Object.freeze(facts);
 		},
 		async append(
 			migrationId: string,
@@ -447,6 +468,7 @@ export function createEventStoreMigrationJournal(
 			// is never read again here, because re-reading it is what let a
 			// stale driver's append succeed.
 			try {
+				assertMigrationFact(migrationId, fact);
 				await store.append(
 					streamId(migrationId),
 					[

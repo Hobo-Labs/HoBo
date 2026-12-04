@@ -42,8 +42,7 @@ message HostingPriceQuote {
   string entitlement_id = 14;
   double minimum_quantity = 15;
   bool round_up_quantity = 16;
-  double fixed_cost_micros = 17;
-  double transition_cost_micros = 18;
+  reserved 17, 18;
   // Additional all-in charges, each attributed to its actual billing account.
   repeated HostingChargeComponent components = 19;
 }

@@ -15,7 +15,7 @@ import {
 } from "./fixtures/fleet-reporter-keys.js";
 
 /**
- * The reporter on the box and the hosted relay agree on a report's signature
+ * The reporter request builder and the hosted relay agree on a report's signature
  * only through `fleetVerdictSigningInput`; these three vectors fix it. A
  * change that breaks one breaks every enrolled reporter: it needs a new
  * context string.

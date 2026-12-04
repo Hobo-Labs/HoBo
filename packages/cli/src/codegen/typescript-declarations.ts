@@ -7,8 +7,8 @@ import {
 	sep,
 } from "node:path";
 import { create } from "@bufbuild/protobuf";
+import { textDigest } from "ts-autocode-grounding";
 import ts from "typescript";
-import { digest } from "./text.js";
 import { type CodegenArtifact, CodegenArtifactSchema } from "./types.js";
 
 type HostFactory = (
@@ -36,7 +36,7 @@ function declarationPath(
 ): string {
 	const file = within(root, source.fileName)
 		? `project/${relative(root, source.fileName).split(sep).join("/")}`
-		: `dependencies/${digest(relative(root, dirname(source.fileName))).slice(7, 23)}/${basename(source.fileName)}`;
+		: `dependencies/${textDigest(relative(root, dirname(source.fileName))).slice(7, 23)}/${basename(source.fileName)}`;
 	const target = source.isDeclarationFile
 		? file
 		: file.endsWith(".json")
@@ -203,7 +203,7 @@ export function emitSourceDeclarationGraph(
 					ts.isModuleDeclaration(declaration) &&
 					!program.isSourceFileFromExternalLibrary(declaration.getSourceFile())
 				) {
-					const path = `${generatedRoot}/runtime/types/ambient/${digest(symbol?.name ?? literal.text).slice(7, 23)}.d.ts`;
+					const path = `${generatedRoot}/runtime/types/ambient/${textDigest(symbol?.name ?? literal.text).slice(7, 23)}.d.ts`;
 					const targets =
 						ambientTargets.get(resolve(source.fileName)) ??
 						new Map<string, string>();

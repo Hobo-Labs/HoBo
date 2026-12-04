@@ -63,9 +63,9 @@ it("documents customer billing tax and invoices out of scope", () => {
 	);
 });
 
-it("legacy CI translators remain separate from CreditAccount fields", () => {
+it("CI sandbox pricing remains independent of dispatcher credit accounts", () => {
 	const translator = readFileSync(
-		join(import.meta.dirname, "../src/legacy/sandbox-pricing.ts"),
+		join(import.meta.dirname, "../../ci/src/sandbox-pricing.ts"),
 		"utf8",
 	);
 	const dispatcher = readFileSync(

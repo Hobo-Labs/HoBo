@@ -22,7 +22,7 @@ import {
 
 // Mesh + exposure primitives for a **local Yard** placing Bindles into a **Camp**.
 // Glossary: Yard = control plane; Camp = placement target; Component host =
-// Camp capability that executes components (see local-yard-serve / isolated-wasm).
+// Camp capability that executes components (see local-yard-serve and multi-host-serve).
 //
 // Privacy model (wasm-cloud / Aspire external-endpoint posture):
 //   - Only components marked *external* open a public TCP listener.
@@ -63,7 +63,7 @@ export function isInternalMeshHostname(hostname: string): boolean {
 
 /**
  * HTTP header prefix HoBo mesh uses to inject bindle env into private hops
- * (including isolated-wasm sandboxes). Guests must read camp config from these
+ * (including Wasmtime sandboxes). Guests must read camp config from these
  * headers, not from host process.env.
  */
 // public-contract: wire prefix for per-key bindle env injected over mesh hops.
@@ -173,7 +173,7 @@ export function collectBindleEnvInjections(definition: BindleDefinition) {
  * Restores the previous fetch on dispose.
  *
  * When `bindleEnv` is provided, HoBo injects those values onto the mesh hop as
- * `x-hobo-env-*` / `x-hobo-bindle-env` headers so isolated-wasm sandboxes receive
+ * `x-hobo-env-*` / `x-hobo-bindle-env` headers so Wasmtime sandboxes receive
  * camp config through the Camp mesh (not baked into .wasm artifacts).
  */
 export function installInternalMesh(

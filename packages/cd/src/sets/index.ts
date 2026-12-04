@@ -13,8 +13,12 @@ export {
 	createDesiredState,
 	type DesiredState,
 	type DesiredStateDeps,
-	type LegacyAdoption,
+	type DirectDeploymentAdoption,
 } from "./desired-state.js";
+export {
+	type DirectDeployment,
+	foldDirectDeployment,
+} from "./direct-deployment.js";
 export {
 	DesiredStateError,
 	SETS_FAILURES,
@@ -35,11 +39,6 @@ export {
 	foldCampStatus,
 	foldManagement,
 } from "./fold.js";
-export {
-	foldLegacyDeployment,
-	LEGACY_EVENTS,
-	type LegacyDeployment,
-} from "./legacy.js";
 export {
 	type CanonicalResolvedSet,
 	canonicalJson,

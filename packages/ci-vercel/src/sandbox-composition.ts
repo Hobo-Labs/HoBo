@@ -163,6 +163,8 @@ export function createSandboxComposition(options: {
 				// Free units belong to the Vercel billing team, not an arbitrary
 				// customer-provided alias. Bind accounting to the actual runtime team.
 				offer.providerAccountId !== teamId ||
+				lease.provider !== offer.provider ||
+				lease.providerAccountId !== teamId ||
 				offer.backend !== "sandbox" ||
 				!offer.sandboxPricing ||
 				!offer.sandboxPricing.proxyVmRequired ||
@@ -343,7 +345,8 @@ export function createSandboxComposition(options: {
 	return {
 		host,
 		/** Find a guest Sandbox by name, for rebuild; undefined when there is none. */
-		findSandbox: (name: string) => findSandbox(drivers.driver, name),
+		findSandbox: (name: string) =>
+			findSandbox(drivers.driver, name, { teamId, projectId }),
 		allowedDomains: () => {
 			validateSandboxDomains(domains);
 			return [...domains];
@@ -361,9 +364,11 @@ export function createSandboxComposition(options: {
 async function findSandbox(
 	driver: IsolatedSandboxDriver,
 	name: string,
-): Promise<{ sessionId: string } | undefined> {
+	scope: { teamId: string; projectId: string },
+): Promise<{ sessionId: string; providerAccountId: string } | undefined> {
 	try {
-		return await driver.discover(name);
+		const session = await driver.discover(name, scope);
+		return { sessionId: session.sessionId, providerAccountId: scope.teamId };
 	} catch (error) {
 		if (error instanceof APIError && error.response.status === 404)
 			return undefined;

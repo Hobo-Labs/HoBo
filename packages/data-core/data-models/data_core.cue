@@ -384,14 +384,13 @@ import "list"
 	migrationId:     string & !=""
 	phases:          [...string] & list.MinItems(1)
 	plannedAt:       #Instant
-	pattern?:        #MigrationPatternId
+	pattern!:        #MigrationPatternId
 	decisionDigest?: #Sha256Ref
 	custodyDigest?:  #Sha256Ref
 	source?:         string
 	target?:         string
 	dataset?:        #Identifier
-	// A native realization names its profile; the hub — or a plan that
-	// predates the field — has none to name.
+	// A native realization names its profile.
 	*{realization?: "hub"} | {realization!: "native", profile!: #NativeProfileId}
 }
 

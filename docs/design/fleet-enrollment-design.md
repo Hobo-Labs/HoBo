@@ -125,7 +125,7 @@ State these limitations in operator documentation:
 - General nested/compound execution scheduling, such as automatically accounting for a GitHub job that invokes an arbitrary remote builder.
 - Multi-architecture support beyond explicitly shipped and tested Linux x64 classes.
 - Exactly-once external side effects or exactly-once user code.
-- Automatic provider agreement purchases, pricing redesign, or dispatcher v1 changes.
+- Automatic provider agreement purchases, or pricing redesign.
 
 ### 4.3 Subsequent adapter boundary
 
@@ -663,7 +663,7 @@ Add versioned strict-v2 contracts and implementation for:
 - Dagger pipeline integration through the existing scheduler actor.
 - Read models for status/explain; do not derive API responses directly from mutable worker DTOs.
 
-Do not modify dispatcher v1 hashes, sentinel behavior, persisted v1 lease meaning, or existing replay output.
+Replay must reproduce the decision from its pinned inputs.
 
 ### 14.2 `@hobo/ci-gh-actions`
 
@@ -676,7 +676,7 @@ Add:
 - Runner image packaging and preflight that proves the hook is present and immutable to the workspace.
 - Worker enrollment for trusted-local and isolated-container realization.
 - Guarantee classification for existing providers and ARC bindings.
-- Actual-assignment evidence mapped into strict ExecutionClaims without breaking legacy accounting.
+- Actual-assignment evidence mapped into strict ExecutionClaims with explicit payer and reservation identity.
 
 ### 14.3 Existing worker implementation
 
@@ -776,7 +776,7 @@ Frequent integration is required after each vertical slice: intake → reservati
 ### 16.1 Contract and replay
 
 - Protobuf/CUE generated artifacts are drift-free; valid/invalid fixtures pass.
-- v1 golden replay is byte-identical.
+- Replay reproduces the complete decision event.
 - v2 decisions pin policy, Offer, capacity, profile, and claim schema hashes.
 - Observation publishers cannot mutate desired policy or bindings.
 - No live provider, clock, environment, or unordered iteration affects pure decisions.
@@ -1058,7 +1058,7 @@ No open P0/P1 defect is permitted. P2 limitations must be documented with an own
 12. Do not place trusted-local and isolated-required Offers behind one assignment label.
 13. Do not mark ARC, BuildKit, Jenkins, or a hosted third-party runner strict without a real pre-start fence and conformance proof.
 14. Do not silently broaden OS/architecture support.
-15. Do not silently reinterpret v1 Lease records or change v1 replay/hashes.
+15. A lease identifies the payer, financial scope, and execution it authorizes.
 16. Do not install ARC/Dagger or request cluster-admin merely because a cluster joined.
 17. Do not claim nested builder/engine usage is reserved when HoBo cannot observe or fence it.
 18. Do not weaken, skip, or convert a failing adversarial test into a snapshot update without an integration-owned correctness review.

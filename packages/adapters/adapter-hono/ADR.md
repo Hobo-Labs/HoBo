@@ -7,7 +7,7 @@ Accepted
 ## Context
 
 Apps often use Hono for HTTP. HoBo core must stay framework-free so local and
-isolated-wasm hosts only see `(Request) => Response` and wasi:http guests.
+wasm hosts only see `(Request) => Response` and wasi:http guests.
 
 ## Decision
 
@@ -17,7 +17,7 @@ Ship Hono support as an **L2 adapter package** under `packages/adapters/`:
 - Depends on `@hobo/core` + `hono` only (adapter → core rule)
 - Exports `honoEntrypoint` / `toFetchHandler` for bindle local-host entrypoints
 - Does **not** live in `@hobo/hobo` or `@hobo/core`
-- Does **not** componentize Hono into wasm; isolated-wasm guests remain app-supplied
+- Does **not** componentize Hono into wasm; wasm guests remain app-supplied
 
 ## Consequences
 

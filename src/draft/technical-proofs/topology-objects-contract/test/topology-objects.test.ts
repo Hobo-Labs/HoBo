@@ -80,7 +80,8 @@ test("camp id normalizes to env-provider form and keeps environment type", () =>
     runtime: localRuntime,
     defaultProvider: awsDefault
   });
-  const inferredEnvType = camp("preview", {
+  const preview = camp("preview", {
+    envType: "canary",
     bindle: app,
     runtime: localRuntime,
     defaultProvider: awsDefault
@@ -89,9 +90,12 @@ test("camp id normalizes to env-provider form and keeps environment type", () =>
   assert.equal(explicitEnv.id, "staging-aws");
   assert.equal(explicitEnv.env, "staging");
   assert.equal(explicitEnv.envType, "staging");
-  assert.equal(inferredEnvType.id, "preview-aws");
-  assert.equal(inferredEnvType.env, "preview");
-  assert.equal(inferredEnvType.envType, "ephemeral");
+  assert.equal(preview.id, "preview-aws");
+  assert.equal(preview.env, "preview");
+  assert.equal(preview.envType, "canary");
+  const config = { bindle: app, runtime: localRuntime, defaultProvider: awsDefault };
+  assert.throws(() => camp("preview", config), /envType/);
+  assert.throws(() => camp("prod", { ...config, envType: " \t" }), /envType/);
 });
 
 test("resolution precedence records bindings before tiers before defaultProvider", () => {

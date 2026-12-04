@@ -15,8 +15,7 @@
  * - `readRunnerRouting` reads `runnerRouting` from `.hobo/ci.json`.
  * - `judgeRoutingSlip` decides whether a slip may be used: not expired by the
  *   reader's clock, naming the reader's repository, every runner one of the
- *   committed `runnerRouting.labels`. Anything else is no slip, and the queue
- *   rule decides as it does today (R3).
+ *   committed `runnerRouting.labels`. A missing or unusable slip refuses automatic dispatch.
  * - `readRoutingSlip` fetches the slip with the route job's token and
  *   `contents: read`: `GET /git/ref/hobo/routing-slip`, then
  *   `GET /git/commits/<sha>`, within three seconds together.
@@ -31,20 +30,25 @@ import { pathToFileURL } from "node:url";
 export const ROUTING_SLIP_REF = "refs/hobo/routing-slip";
 export const ROUTING_SLIP_VERSION = 1;
 export const ROUTING_SLIP_LIFETIME_MS = 10 * 60_000;
-/** Both GET calls together; past this the queue decides. */
+/** Both GET calls together; past this the read reports a timeout. */
 export const ROUTING_SLIP_READ_TIMEOUT_MS = 3_000;
 export const RUNNER_ROUTING_PATH = ".hobo/ci.json";
 
 export const ROUTING_SLIP_CLASSES = ["pr", "fork", "trunk"] as const;
 export type RoutingSlipClassName = (typeof ROUTING_SLIP_CLASSES)[number];
-export const ROUTING_SLIP_TIERS = ["fleet", "local", "github"] as const;
+export const ROUTING_SLIP_TIERS = [
+	"fleet",
+	"local",
+	"github",
+	"refused",
+] as const;
 export type RoutingSlipTier = (typeof ROUTING_SLIP_TIERS)[number];
 const OPEN_REASONS = ["fleet-open", "fleet-busy", "pinned"] as const;
 const REFUSED_REASONS = [
 	"no-node",
 	"no-capacity",
 	"stalled",
-	"pinned",
+	"local-pin-on-fork",
 ] as const;
 export type RoutingSlipReason =
 	| (typeof OPEN_REASONS)[number]
@@ -70,7 +74,6 @@ const REPOSITORY = /^[a-z0-9][a-z0-9_-]{0,38}\/[a-z0-9_.-]{1,100}$/u;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 const NODE_ID = /^[A-Za-z0-9_-]{1,64}$/u;
 const COMMIT = /^[0-9a-f]{7,40}$/u;
-const RETIRED_NAME = /^HOBO_CI_[A-Z0-9_]{1,60}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 
 /** What `JSON.parse` returns. */
@@ -175,7 +178,6 @@ export type RunnerRoutingPool = Readonly<{
 
 export type RunnerRouting = Readonly<{
 	pin: "auto" | "fleet" | "local" | "github";
-	queue: Readonly<{ maxWaitSeconds: number; maxQueued: number }>;
 	labels: Readonly<{
 		fleet: string;
 		trunk: string;
@@ -209,19 +211,7 @@ export type RunnerRouting = Readonly<{
 		jobAdmission: "pull" | "push";
 	}>;
 	externalPools: readonly RunnerRoutingPool[];
-	retiredVariables: readonly string[];
 }>;
-
-function parseQueue(
-	value: JsonValue | undefined,
-): RunnerRouting["queue"] | undefined {
-	const fields = exactly(value, ["maxWaitSeconds", "maxQueued"]);
-	const maxWaitSeconds = whole(fields?.maxWaitSeconds, 1, 3600);
-	const maxQueued = whole(fields?.maxQueued, 1, 100);
-	return maxWaitSeconds !== undefined && maxQueued !== undefined
-		? { maxWaitSeconds, maxQueued }
-		: undefined;
-}
 
 function parseLabels(
 	value: JsonValue | undefined,
@@ -334,18 +324,12 @@ function parsePool(entry: JsonValue): RunnerRoutingPool | undefined {
 		: undefined;
 }
 
-function retiredName(entry: JsonValue): string | undefined {
-	const name = asText(entry);
-	return name !== undefined && RETIRED_NAME.test(name) ? name : undefined;
-}
-
 /** The `runnerRouting` block, or nothing when it is not one. */
 export function parseRunnerRouting(
 	value: JsonValue | undefined,
 ): RunnerRouting | undefined {
 	const top = exactly(value, [
 		"pin",
-		"queue",
 		"labels",
 		"localRunner",
 		"boxRunner",
@@ -354,10 +338,8 @@ export function parseRunnerRouting(
 		"verdict",
 		"box",
 		"externalPools",
-		"retiredVariables",
 	]);
 	const pin = oneOf(top?.pin, ["auto", "fleet", "local", "github"] as const);
-	const queue = parseQueue(top?.queue);
 	const labels = parseLabels(top?.labels);
 	const localRunner = asBoolean(top?.localRunner);
 	const boxRunner = asBoolean(top?.boxRunner);
@@ -366,9 +348,7 @@ export function parseRunnerRouting(
 	const verdict = parseVerdict(top?.verdict);
 	const box = parseBox(top?.box);
 	const externalPools = listOf(top?.externalPools, 32, parsePool);
-	const retiredVariables = listOf(top?.retiredVariables, 32, retiredName);
 	return pin &&
-		queue &&
 		labels &&
 		localRunner !== undefined &&
 		boxRunner !== undefined &&
@@ -376,11 +356,9 @@ export function parseRunnerRouting(
 		mainGate &&
 		verdict &&
 		box &&
-		externalPools &&
-		retiredVariables
+		externalPools
 		? {
 				pin,
-				queue,
 				labels,
 				localRunner,
 				boxRunner,
@@ -389,7 +367,6 @@ export function parseRunnerRouting(
 				verdict,
 				box,
 				externalPools,
-				retiredVariables,
 			}
 		: undefined;
 }
@@ -513,9 +490,16 @@ function wireSlip(value: JsonValue | undefined): WireSlip | undefined {
 
 function routeOf(entry: WireRoute): RoutingSlipRoute | undefined {
 	const tier = oneOf(entry.tier, ROUTING_SLIP_TIERS);
-	const reason = tier
-		? oneOf(entry.reason, tier === "fleet" ? OPEN_REASONS : REFUSED_REASONS)
-		: undefined;
+	if (tier === "refused") {
+		const reason = oneOf(entry.reason, REFUSED_REASONS);
+		return entry.runner === "" && reason
+			? { runner: "", tier, reason }
+			: undefined;
+	}
+	const reason =
+		tier === "fleet"
+			? oneOf(entry.reason, OPEN_REASONS)
+			: oneOf(entry.reason, ["pinned"] as const);
 	return tier && reason && routingLabel(entry.runner) !== undefined
 		? { runner: entry.runner, tier, reason }
 		: undefined;
@@ -550,7 +534,11 @@ export function judgeRoutingSlip(
 		!trunk
 	)
 		return refused("malformed");
-	if ([pr, fork, trunk].some((entry) => !context.labels.has(entry.runner)))
+	if (
+		[pr, fork, trunk].some(
+			(entry) => entry.tier !== "refused" && !context.labels.has(entry.runner),
+		)
+	)
 		return refused("label-not-allowed");
 	const issuedAtMs = timeOf(wire.issuedAt);
 	const expiresAtMs = timeOf(wire.expiresAt);
@@ -564,7 +552,11 @@ export function judgeRoutingSlip(
 	if (!prRoute || !forkRoute || !trunkRoute) return refused("malformed");
 	if (!NODE_ID.test(wire.relay.nodeId) || !COMMIT.test(wire.relay.commit))
 		return refused("malformed");
-	if (expiresAtMs <= issuedAtMs || expiresAtMs <= context.nowMs)
+	if (
+		issuedAtMs > context.nowMs ||
+		expiresAtMs <= issuedAtMs ||
+		expiresAtMs <= context.nowMs
+	)
 		return refused("expired");
 	return {
 		ok: true,

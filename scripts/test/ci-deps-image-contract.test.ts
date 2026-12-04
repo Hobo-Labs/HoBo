@@ -423,7 +423,7 @@ describe("CI deps workflow contract", () => {
 	it("runs as its own job on pull requests only, and never promotes there", () => {
 		includes(
 			job,
-			"if: ${{ !cancelled() && github.event_name == 'pull_request' }}",
+			"if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}",
 		);
 		// Not routed: the box's own label on a pull request when committed
 		// runnerRouting.boxRunner makes the route job name it, else the trunk expression.

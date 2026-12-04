@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { type Configuration, ConfigurationSchema } from "@hobo/ci";
 import { SqliteCiStore } from "@hobo/ci/sqlite";
+import { LeaseStore } from "@hobo/ci/store";
 import { expect } from "vitest";
 import { z } from "zod";
 import { createControlAuthenticator } from "../../src/control-auth.js";
@@ -20,7 +21,6 @@ import {
 	type OnboardingGithubPort,
 	parseOnboardingPlan,
 } from "../../src/onboarding.js";
-import { LeaseStore } from "../../src/store.js";
 
 const Interaction = z.object({
 	description: z.string(),
@@ -210,20 +210,25 @@ export function credentials() {
 }
 export function initialConfiguration(): Configuration {
 	return create(ConfigurationSchema, {
-		accounts: [
-			{
-				id: "tenant",
-				budgetMicros: 1_000_000,
-				maxRuntimeMinutes: 9,
-				startupMinutes: 1,
-			},
-			{
-				id: "neighbor",
-				budgetMicros: 2_000_000,
-				maxRuntimeMinutes: 9,
-				startupMinutes: 1,
-			},
-		],
+		accounts: ["tenant", "neighbor"].map((id, index) => ({
+			id,
+			budgetMicros: (index + 1) * 1_000_000,
+			maxRuntimeMinutes: 9,
+			startupMinutes: 1,
+			offers: [
+				{
+					id: "github",
+					provider: "github",
+					backend: "gh-actions",
+					providerAccountId: id,
+					runsOn: "ubuntu-24.04",
+					concurrency: 1,
+					observedAt: NOW,
+					validUntil: "2026-11-01T00:00:00Z",
+					sourceUrl: "https://example.test/usage",
+				},
+			],
+		})),
 	});
 }
 /**
@@ -285,7 +290,6 @@ export async function controlHttp(
 		publicOrigin: source.metadata.consumerFixtures.options.relayUrl,
 		assets: source.metadata.consumerFixtures.options.assets,
 		// As the Node host composes it: its operator owns the provider inventory.
-		fullAccountUpdates: true,
 		fleetVerdicts: options.fleetVerdicts,
 	});
 	const refuse = async (): Promise<never> => {

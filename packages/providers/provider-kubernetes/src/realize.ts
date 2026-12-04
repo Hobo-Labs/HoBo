@@ -1,3 +1,4 @@
+import type { ResourcePlan } from "@hobo/core";
 import {
 	EQUIVALENCE_CLASSES,
 	type InitialCapabilityPort,
@@ -12,7 +13,6 @@ import {
 } from "./iac-program.js";
 import type { JsonObject } from "./json.js";
 import { PROVIDER_TARGET, type TypedOptionBlock } from "./options.js";
-import type { ResourcePlan } from "./types.js";
 
 // A container/CI image the build machine produces for a realized resource
 // (control-plane.md BuildSpec). Emitted alongside the IacProgram for ports
@@ -22,7 +22,7 @@ export interface BuildSpec {
 	artifacts: Array<{ id: string; source: string; target: string }>;
 }
 
-// Reverse of EQUIVALENCE_CLASSES: capability PortKind -> equivalence class key.
+// Reverse of EQUIVALENCE_CLASSES: capability CapabilityPortKind -> equivalence class key.
 const PORT_TO_CLASS = {
 	compute: "web/service",
 } as const satisfies Record<string, InitialCapabilityPort>;

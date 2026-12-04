@@ -245,6 +245,3 @@ export const ENV_NETWORK_ISOLATION_REGO_DOCUMENT: RegoLiteDocument = {
 		},
 	],
 };
-
-/** @deprecated use HOBO_DEFAULT_POLICY_DOCUMENT */
-export const DEFAULT_REGO_LITE_DOCUMENT = HOBO_DEFAULT_POLICY_DOCUMENT;

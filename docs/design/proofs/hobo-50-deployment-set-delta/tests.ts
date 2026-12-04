@@ -18,7 +18,7 @@ const baseResources: ResourceMap = {
     match: {
       decisionId: "match-api-v1",
       definitionId: "service-prod-aws",
-      catalogHash: "sha256:catalog-a",
+      catalogContentHash: "sha256:catalog-a",
     },
     replication: { topology: "pinned-single-camp", campId: "prod-aws" },
   },
@@ -29,7 +29,7 @@ const baseResources: ResourceMap = {
     match: {
       decisionId: "match-cache-v1",
       definitionId: "elasticache-prod",
-      catalogHash: "sha256:catalog-a",
+      catalogContentHash: "sha256:catalog-a",
     },
     replication: { topology: "single-writer-camp", ownerCampId: "prod-aws" },
   },
@@ -40,7 +40,7 @@ const baseResources: ResourceMap = {
     match: {
       decisionId: "match-db-v1",
       definitionId: "rds-prod-ha",
-      catalogHash: "sha256:catalog-a",
+      catalogContentHash: "sha256:catalog-a",
     },
     replication: { topology: "single-writer-camp", ownerCampId: "prod-aws" },
   },
@@ -60,7 +60,7 @@ const workerResource = {
   match: {
     decisionId: "match-worker-v1",
     definitionId: "worker-prod-aws",
-    catalogHash: "sha256:catalog-b",
+    catalogContentHash: "sha256:catalog-b",
   },
   replication: { topology: "pinned-single-camp", campId: "prod-aws" },
 };

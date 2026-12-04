@@ -10,7 +10,7 @@
  * already has the shape of.
  *
  * - **Containers** are the isolated worker's `DockerDriver` methods
- *   (`listWorkerContainers`, `inspectImage`, `create`, `start`, `stop`,
+ *   (`list`, `inspectImage`, `create`, `start`, `stop`,
  *   `remove`, `isRunning`) plus the deps-image `pull`. The controller
  *   container is named `hoboci-runner-controller-<sha256 hex>`, so the digest
  *   a host runs is read back from the host, never remembered.
@@ -171,7 +171,7 @@ export type RunnerControllerContainers = Pick<
 	DockerDriver,
 	"create" | "start" | "stop" | "remove" | "isRunning"
 > &
-	Required<Pick<DockerDriver, "inspectImage" | "listWorkerContainers">> &
+	Required<Pick<DockerDriver, "inspectImage" | "list">> &
 	Pick<DepsImageDockerPort, "pull">;
 
 /** The host's mesh advertisement; `controllerDigest` when the advert carries one. */
@@ -249,7 +249,7 @@ const CONTAINER_METHODS = [
 	"create",
 	"inspectImage",
 	"isRunning",
-	"listWorkerContainers",
+	"list",
 	"pull",
 	"remove",
 	"start",
@@ -535,10 +535,12 @@ async function listControllers(
 		);
 		return controller ? [controller] : [];
 	}
-	return (await port.containers.listWorkerContainers()).flatMap((container) => {
-		const controller = controllerOf(container);
-		return controller ? [controller] : [];
-	});
+	return (await port.containers.list("hobo.ci/isolated=1")).flatMap(
+		(container) => {
+			const controller = controllerOf(container);
+			return controller ? [controller] : [];
+		},
+	);
 }
 
 async function snapshot(host: WiredHost, requested = 0): Promise<HostSnapshot> {

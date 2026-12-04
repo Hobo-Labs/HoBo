@@ -58,8 +58,8 @@ Then(
 		]);
 		assert.equal(
 			result.matching.decisions.every(
-				(decision: { catalogHash: string }) =>
-					decision.catalogHash === "sha256:catalog-control-plane-001",
+				(decision: { catalogContentHash: string }) =>
+					decision.catalogContentHash === result.matching.catalogHash,
 			),
 			true,
 			"every match decision pins the catalog hash",

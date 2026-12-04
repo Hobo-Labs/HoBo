@@ -6,6 +6,8 @@ package hobo
 
 #CdTopologyName: string & =~"^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$"
 
+#CampEnvironmentType: string & =~#"[^[:space:]\p{Z}\x{FEFF}]"#
+
 #CampManagement: "CAMP_MANAGEMENT_UNSPECIFIED" | "CAMP_MANAGEMENT_MANAGED" | "CAMP_MANAGEMENT_OBSERVE_ONLY"
 
 #CdTopologyCamp: {
@@ -15,7 +17,7 @@ package hobo
 	stationId?: string
 	provider:   string & !=""
 	regions?: [...string & !=""]
-	envType: string & !=""
+	envType: #CampEnvironmentType
 	labels?: {[string]: string}
 	management?: #CampManagement
 }
@@ -23,7 +25,7 @@ package hobo
 #CdTopologyYardCamp: {
 	kind:    "camp"
 	id:      string & !=""
-	envType: string & !=""
+	envType: #CampEnvironmentType
 	labels?: {[string]: string}
 }
 

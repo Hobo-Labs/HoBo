@@ -42,10 +42,13 @@ import {
 	parseExpectedSeq,
 	parseStreamId,
 } from "./parse.js";
-import { defaultDbPath } from "./sqlite-store.js";
 import { createUlidGenerator } from "./ulid.js";
 
 export { OptimisticSequenceConflictError } from "@hobo/core";
+
+export function defaultDbPath(dataDir: string): string {
+	return join(dataDir, "eventstore.sqlite");
+}
 
 export interface ManualClock extends Clock {
 	advance(deltaMs: number): string;
@@ -114,7 +117,6 @@ export function createRuntimeLocalEventStore(
 			events: EventInput[],
 			appendOptions: AppendOptions,
 		): Promise<AppendResult> {
-			// Parse boundary for back-compat validation
 			parseAppendContext(streamId, appendOptions);
 			parseEventInputs(events);
 			return storage.append(streamId, events, appendOptions);

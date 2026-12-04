@@ -113,7 +113,7 @@ function options(
 		clock: () => NOW,
 		compatGate: () => ({
 			gateId: "g",
-			consumersOnLegacySchema: [],
+			consumersOnSourceSchema: [],
 			verifiedAt: NOW,
 		}),
 		replayErasures: () => 0,
@@ -233,7 +233,7 @@ describe("in-place-evolve resumes from its journal", () => {
 			options(store, journal, {
 				compatGate: () => ({
 					gateId: "g",
-					consumersOnLegacySchema: consumers,
+					consumersOnSourceSchema: consumers,
 					verifiedAt: NOW,
 				}),
 			});
@@ -282,7 +282,7 @@ describe("in-place-evolve resumes from its journal", () => {
 			options(store, journal, {
 				compatGate: async () => {
 					await overtake?.();
-					return { gateId: "g", consumersOnLegacySchema: [], verifiedAt: NOW };
+					return { gateId: "g", consumersOnSourceSchema: [], verifiedAt: NOW };
 				},
 			}),
 		);

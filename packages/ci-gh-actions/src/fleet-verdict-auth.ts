@@ -4,7 +4,7 @@
  * time and a sequence. No bearer or other secret travels (ADR-0027), and the
  * key can do nothing but sign reports.
  *
- * The signing input is defined once, here: the reporter on the box and the
+ * The signing input is defined once, here: the reporter request builder and the
  * hosted relay both import `fleetVerdictSigningInput`, and its three test
  * vectors (`test/fleet-verdict-auth.test.ts`) are the contract between them.
  */

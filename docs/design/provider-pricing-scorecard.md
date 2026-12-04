@@ -21,15 +21,15 @@ Each `pass` row is checked statically, without spawning another test runner. The
 | §1.6 | pass | packages/pricing/test/decimal-money.test.ts | parseDecimal rejects non-canonical wire decimals |
 | §1.7 | pass | packages/pricing/test/golden-replay.test.ts | replays every pinned scenario to its exact quote and hash |
 | §1.8 | pass | packages/pricing/test/section-13-invariants.test.ts | documents customer billing tax and invoices out of scope |
-| §14.1 | pass | packages/broker/test/pricing-authorization.test.ts | prefers quote incremental over legacy spend estimate |
-| §14.2 | pass | packages/pricing/test/section-13-invariants.test.ts | legacy CI translators remain separate from CreditAccount fields |
-| §14.3 | pass | packages/dispatcher/test/dispatcher-v2.test.ts | ranks exact incremental billed decimals and removes advisory allocation |
+| §14.1 | pass | packages/broker/test/pricing-authorization.test.ts | authorizes the exact incremental USD quote |
+| §14.2 | pass | packages/pricing/test/section-13-invariants.test.ts | CI sandbox pricing remains independent of dispatcher credit accounts |
+| §14.3 | pass | packages/dispatcher/test/quoted-dispatch.test.ts | ranks exact incremental billed decimals and removes advisory allocation |
 | §14.4 | pass | packages/pricing/test/section-13-invariants.test.ts | external persisted quotes never become executable rating |
-| §14.5 | pass | packages/dispatcher/test/dispatcher-v2.test.ts | fails closed instead of treating rejected pricing as zero |
+| §14.5 | pass | packages/dispatcher/test/quoted-dispatch.test.ts | fails closed instead of treating rejected pricing as zero |
 | §14.6 | pass | packages/pricing/test/adversarial-10.test.ts | 10.10 prices joint non-additive actions once instead of summing independent deltas |
 | §14.7 | pass | packages/pricing/test/section-13-invariants.test.ts | denies cancellation unless explicitly allowed |
-| §14.8 | pass | packages/dispatcher/test/dispatcher-v2.test.ts | ranks exact incremental billed decimals and removes advisory allocation |
-| §14.9 | pass | packages/dispatcher/test/dispatcher-v1-byte-identical.test.ts | keeps the complete fixed-fixture decision byte-identical |
+| §14.8 | pass | packages/dispatcher/test/quoted-dispatch.test.ts | ranks exact incremental billed decimals and removes advisory allocation |
+| §14.9 | pass | packages/dispatcher/test/dispatch-replay.test.ts | reproduces the complete decision event for the same ledger and objective |
 | §14.10 | pass | packages/pricing/contracts/consumer/quote-boundary.test.ts | meets the hand-authored QuoteVector expectation |
 | §13.decimal | pass | packages/pricing/test/decimal-money.test.ts | parseDecimal rejects non-canonical wire decimals |
 | §13.rounding | pass | packages/pricing/test/section-13-coverage.test.ts | §13 package rounding uses ceiling on package charges |
@@ -44,7 +44,7 @@ Each `pass` row is checked statically, without spawning another test runner. The
 | §13.freshness | pass | packages/pricing/test/adversarial-10.test.ts | 10.8 rejects observations that do not cover the quote horizon |
 | §13.currency | pass | packages/pricing/test/adversarial-10.test.ts | 10.9 refuses to rank or sum mixed currencies |
 | §13.reservations | pass | packages/dispatcher/test/reservation-ledger.test.ts | restores exactly the headroom the reservation consumed |
-| §13.replay | pass | packages/dispatcher/test/dispatcher-v1-byte-identical.test.ts | keeps the complete fixed-fixture decision byte-identical |
+| §13.replay | pass | packages/dispatcher/test/dispatch-replay.test.ts | reproduces the complete decision event for the same ledger and objective |
 | §13.governance | pass | packages/pricing/test/section-13-invariants.test.ts | denies new provider agreements unless explicitly allowed |
 | §13.tenancy | pass | packages/pricing/test/state-tenancy.test.ts | rejects agreements whose tenantId differs from financial state |
 | §13.security | pass | packages/broker/test/pricing-authorization.test.ts | rejects negative quote incremental decimal |
@@ -59,10 +59,10 @@ Each `pass` row is checked statically, without spawning another test runner. The
 | §10.8 | pass | packages/pricing/test/adversarial-10.test.ts | 10.8 rejects observations that do not cover the quote horizon |
 | §10.9 | pass | packages/pricing/test/adversarial-10.test.ts | 10.9 refuses to rank or sum mixed currencies |
 | §10.10 | pass | packages/pricing/test/adversarial-10.test.ts | 10.10 prices joint non-additive actions once instead of summing independent deltas |
-| §10.11 | pass | packages/dispatcher/test/dispatcher-v2-tiebreak.test.ts | 10.11 prefers sooner projected waste expiry among zero incremental ties |
+| §10.11 | pass | packages/dispatcher/test/quoted-dispatch-tiebreak.test.ts | 10.11 prefers sooner projected waste expiry among zero incremental ties |
 | §12.0 | pass | packages/pricing/test/section-13-invariants.test.ts | phase 0 ADR scope and offline provider-price rating boundary |
 | §12.1 | pass | packages/pricing/test/golden-replay.test.ts | replays every pinned scenario to its exact quote and hash |
 | §12.2 | pass | packages/pricing/contracts/consumer/quote-boundary.test.ts | meets the hand-authored QuoteVector expectation |
-| §12.3 | pass | packages/dispatcher/test/dispatcher-v1-byte-identical.test.ts | keeps the complete fixed-fixture decision byte-identical |
-| §12.4 | pass | packages/broker/test/pricing-authorization.test.ts | prefers quote incremental over legacy spend estimate |
+| §12.3 | pass | packages/dispatcher/test/dispatch-replay.test.ts | reproduces the complete decision event for the same ledger and objective |
+| §12.4 | pass | packages/broker/test/pricing-authorization.test.ts | authorizes the exact incremental USD quote |
 | §12.5 | pass | packages/pricing/test/billing-sync.test.ts | §12 Phase 5 live billing sync produces dated snapshot and variance against quote |

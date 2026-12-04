@@ -38,7 +38,6 @@ import {
 	authorizationHeaders,
 	createCredentialPresenter,
 	loadOrCreateDpopKeyPair,
-	mintMockDpopProof,
 	type PresentedCredential,
 	profileHasSession,
 } from "../src/credential-presenter.js";
@@ -496,17 +495,5 @@ describe("small helpers", () => {
 				},
 			}),
 		).toBe(true);
-	});
-
-	it("mintMockDpopProof still produces a proof for its deprecated callers", () => {
-		// Deprecated, not removed. A caller still on it should get a real proof
-		// rather than a silently invalid string.
-		const proof = mintMockDpopProof({
-			htm: "POST",
-			htu: AUDIENCE,
-			ath: "tok",
-			keyId: "kid-1",
-		});
-		expect(proof.split(".")).toHaveLength(3);
 	});
 });

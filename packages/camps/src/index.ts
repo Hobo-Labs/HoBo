@@ -1,14 +1,11 @@
-/* oxlint-disable anti-slop/no-shape-in-symbol-names -- SAFETY: CampShape and campToShape are established public compatibility names. */
 export {
 	attachCampToYard,
 	CAMP_BINDLE_OWNERSHIP_FORBIDDEN,
-	CAMP_MIGRATION_CODE,
+	CAMP_PROVIDER_SELECTION_FORBIDDEN,
 	camp,
-	campToShape,
-	parseLegacyCampMappings,
+	campToContract,
 	withResolvers,
 } from "./camp.js";
-export { providerSelection } from "./provider-selection.js";
 export {
 	type ResolvedEnv,
 	resolveLocalBindings,
@@ -18,11 +15,10 @@ export { standardCamps } from "./standard-camps.js";
 export {
 	type Camp,
 	type CampConfig,
-	type CampShape,
+	type CampContract,
 	EMPTY_RESOLVER_CONFIG,
 	type JsonValue,
 	type PrimitiveResolverConfig,
-	type ProviderSelection,
 	type ResolverPin,
 	type ResourceMappingRule,
 	type ResourceSelector,

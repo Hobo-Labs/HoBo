@@ -13,7 +13,7 @@ export const file_routing_slip: GenFile = /*@__PURE__*/
   fileDesc("ChJyb3V0aW5nX3NsaXAucHJvdG8SFWhvYm8uY2kuZ2hfYWN0aW9ucy52MSJAChBSb3V0aW5nU2xpcENsYXNzEg4KBnJ1bm5lchgBIAEoCRIMCgR0aWVyGAIgASgJEg4KBnJlYXNvbhgDIAEoCSIzChBSb3V0aW5nU2xpcFJlbGF5Eg8KB25vZGVfaWQYASABKAkSDgoGY29tbWl0GAIgASgJIqwCCgtSb3V0aW5nU2xpcBIPCgd2ZXJzaW9uGAEgASgNEhIKCnJlcG9zaXRvcnkYAiABKAkSEQoJaXNzdWVkX2F0GAMgASgJEhIKCmV4cGlyZXNfYXQYBCABKAkSQAoHY2xhc3NlcxgFIAMoCzIvLmhvYm8uY2kuZ2hfYWN0aW9ucy52MS5Sb3V0aW5nU2xpcC5DbGFzc2VzRW50cnkSNgoFcmVsYXkYBiABKAsyJy5ob2JvLmNpLmdoX2FjdGlvbnMudjEuUm91dGluZ1NsaXBSZWxheRpXCgxDbGFzc2VzRW50cnkSCwoDa2V5GAEgASgJEjYKBXZhbHVlGAIgASgLMicuaG9iby5jaS5naF9hY3Rpb25zLnYxLlJvdXRpbmdTbGlwQ2xhc3M6AjgBYgZwcm90bzM");
 
 /**
- * Where one class of run goes. `tier` is `fleet`, `local` or `github`.
+ * Where one class of run goes. A refused tier has an empty runner.
  * `reason` is one of:
  *   fleet-open   the fleet serves the class and has a free slot;
  *   fleet-busy   the fleet serves the class and every slot is taken by its
@@ -23,6 +23,7 @@ export const file_routing_slip: GenFile = /*@__PURE__*/
  *                and no external pool has a free runner;
  *   stalled      work was assigned to the label and nothing started for ten
  *                minutes;
+ *   local-pin-on-fork   a local runner cannot admit the fork.
  *   pinned       committed `runnerRouting.pin` decides.
  *
  * @generated from message hobo.ci.gh_actions.v1.RoutingSlipClass

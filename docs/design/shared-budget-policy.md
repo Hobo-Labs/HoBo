@@ -15,9 +15,8 @@ transactional financial authorities and concrete execution adapters.
 The common contract lives in `@hobo/core`, including generated protobuf, CUE,
 strict JSON parsing, canonicalization, scoped signal keys and pure evaluation.
 Hosting accepts it at `Manifest.policy.budgetPolicy`; CI accepts the same object
-at `DesiredCiPolicy.budgetPolicy`, including project-file authoring. Existing
-legacy ceilings intersect with the common ceiling; declaring a common policy
-cannot silently select a legacy execution path.
+at `DesiredCiPolicy.budgetPolicy`, including project-file authoring. Account and provider ceilings still apply alongside the common budget. Every
+candidate must satisfy all applicable limits before dispatch.
 
 ## Rubber-duck walkthrough
 
@@ -36,8 +35,10 @@ cannot authorize the old request.
 
 Suppose an operator renames an offer after consuming its allowance. Offer names
 are presentation identities, not credit buckets. Leases pin the actual payer;
-history follows the provider/account across aliases. Removing and reintroducing
-a bucket cannot restore an old observation. Retired budget periods and policy
+history follows the provider/account across aliases. Returning to an earlier
+provider or payer under the same offer name requires a fresh observation that
+covers its prior work. An unchanged binding continues to account for newer work
+against its published snapshot. Retired budget periods and policy
 revisions cannot reopen. Rollback uses a new revision and preserves liabilities.
 
 Suppose hosting and CI each see 100 microdollars available and each admit 60.
@@ -69,8 +70,8 @@ the financial claim; expiry retains the hold and grants no execution permission.
 Suppose a job times out or a reply is lost. Neither proves that native execution
 stopped. Native operation identity, observed stop and final usage stay separate
 from command success. Restart reconciliation observes the pinned operation and
-never reruns the command. Estimated legacy usage is labeled as estimated and
-cannot settle a shared financial hold as native final usage.
+never reruns the command. An estimate alone cannot settle a shared financial hold. Settlement requires
+final usage evidence from the provider.
 
 ## Authored language
 
@@ -104,7 +105,8 @@ foreign-exchange conversions refuse evaluation. Credit quantities and money are
 different dimensions.
 
 `periodId` and `revision` are opaque identities, not dates or incrementing
-numbers. Manual periods do not reset themselves. `fixed-window` instead requires
+numbers. All CI accounts sharing a tenant and budget in a single configuration publish the
+same active period, revision and canonical policy content. Manual periods do not reset themselves. `fixed-window` instead requires
 explicit `periodStartsAtMs` and `periodEndsAtMs`, using a half-open UTC instant
 interval. The full bounded work duration must fit the funded interval. Startup,
 proxy lifetime and cleanup liability cannot be hidden by a shorter command
@@ -133,6 +135,11 @@ treated as optional metadata.
 | `work.concurrent` | `count` | CI work held by the owning admission authority/partition, including uncertainty. |
 | `ci.attempts` | `count` | Run attempt of the original admission demand; independently submitted pipeline IDs are separate operations, not a global retry counter. |
 | `ci.queue.duration` | `ms` | Age in the owning durable CI admission queue. |
+
+CI identifies each payer as `<provider>:<native account ID>`. For example,
+`depot:build` and `blacksmith:build` name separate payers. Use the same ID
+for the constraint target, the parent ledger account, and the payer on the
+quote and settlement. `ciPayerId(offer)` and `ciPayerId(lease)` construct it.
 
 All applicable constraints are conjunctive. An account at its exact ceiling
 can leave another account eligible. An already recorded overrun of a required
@@ -215,8 +222,11 @@ need the existing isolated execution path and explicit repository-wide consent.
 ## Signals, observations and replay
 
 Broker v2 threshold facts bind tenant, budget, period and policy revision. Reset
-cycle zero does not consume crossing cycle one. Current and old scoped watermarks
-remain separate. A legacy recovery, foreign period, expired queue item or delayed
+cycle zero initializes each threshold. Each subsequent cycle flips its crossed
+state. Receivers reject contradictory cycles before recording the watermark.
+Broker signals express balances in billionths of a dollar. A positive threshold
+requires at least one such unit of spend. Current and old scoped watermarks
+remain separate. An unscoped recovery, foreign period, expired queue item or delayed
 reset cannot reopen current eligibility. Zero-budget signals are valid; they do
 not create free financial capacity.
 
@@ -226,10 +236,15 @@ remains necessary. A producer digest's syntax alone does not authenticate it.
 Station publishes scoped facts through v2 APIs instead of rewriting runtime
 provider enablement or trust.
 
+Configuration publication requires a valid timestamp at or after the account
+and provider observations it publishes.
+
 Usage with the same timestamp as a snapshot is conservatively counted: a timestamp
 alone cannot prove that a later local completion was included. A strictly newer
 trusted observation is needed for coverage. Same-period spend cannot be erased
-by presenting a newer timestamp with a smaller total. Explicit new periods still
+by presenting a newer timestamp with a smaller total. A given observation instant
+binds one set of usage facts, including when a logical account returns or a
+publisher spells the same UTC instant with a different offset. Explicit new periods still
 require all old liabilities resolved.
 
 Journal compaction must preserve or reconstruct retired periods, bound revisions,

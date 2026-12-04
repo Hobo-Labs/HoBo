@@ -1,7 +1,7 @@
 /**
- * The catalog record: a data-only Resource Definition vNext.
+ * The catalog record: a data-only Resource Definition.
  *
- * The `ResourceDefinitionSemantics` and `ResourceDefinitionVNext` shapes are
+ * The `ResourceDefinitionSemantics` and `ResourceDefinition` shapes are
  * **mirrored structurally** here rather than imported from `@hobo/cloud`. This
  * follows the direction `@hobo/cloud` itself already sets — it declares
  * `RegistrableProvider` locally "so `src/` never imports the provider adapter"
@@ -13,8 +13,8 @@
  * The mirror is not a hope. `test/semantics.test.ts` asserts field-for-field
  * that this block satisfies the exported `ResourceDefinitionSemantics` contract
  * as `@hobo/cloud` documents it, and the same test walks
- * `RESOURCE_DEFINITION_VNEXT_SCHEMA` and the parse rules
- * `parseResourceDefinitionVNext` enforces.
+ * `RESOURCE_DEFINITION_SCHEMA` and the parse rules
+ * `parseProfileDefinition` enforces.
  *
  * Everything below is data. No clock, no environment, no I/O — a definition is
  * something you can hash into a catalog digest.
@@ -43,10 +43,9 @@ import {
 	PRISMA_PROVIDER_ID,
 } from "./driver.js";
 
-/** Mirrors `@hobo/cloud`'s `RESOURCE_DEFINITION_VNEXT_SCHEMA`. */
+/** Mirrors `@hobo/cloud`'s `RESOURCE_DEFINITION_SCHEMA`. */
 // public-contract: schema identity shared with Resource Definition consumers.
-export const RESOURCE_DEFINITION_VNEXT_SCHEMA =
-	"hobo.resource-definition/vNext" as const;
+export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
 export type PlacementConstraint = {
 	readonly key: string;
@@ -61,7 +60,7 @@ export type RemediationHint = {
 
 /** Structural mirror of `@hobo/cloud`'s `ResourceDefinitionSemantics`. */
 export type ProductSemantics = {
-	readonly schemaVersion: typeof RESOURCE_DEFINITION_VNEXT_SCHEMA;
+	readonly schemaVersion: typeof RESOURCE_DEFINITION_SCHEMA;
 	readonly productId: string;
 	readonly displayName: string;
 	readonly implementsProfiles: readonly ProfileImplementation[];
@@ -192,7 +191,7 @@ export function createPrismaClaimablePostgresSemantics(
 ): ProductSemantics {
 	const candidate = createPrismaClaimablePostgresCandidate(overrides);
 	return {
-		schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
+		schemaVersion: RESOURCE_DEFINITION_SCHEMA,
 		productId: "prisma.claimable-postgres",
 		displayName: "Prisma Postgres (temporary, claimable)",
 		implementsProfiles: candidate.implementsProfiles,
@@ -234,8 +233,8 @@ export function createPrismaClaimablePostgresSemantics(
 export const PRISMA_CLAIMABLE_POSTGRES_SEMANTICS: ProductSemantics =
 	createPrismaClaimablePostgresSemantics();
 
-/** Structural mirror of the legacy half of `ResourceDefinition`. */
-export type LegacyDefinitionFields = {
+/** Product declaration for manifest placement and capability-profile selection. */
+export type PrismaResourceDefinition = {
 	readonly id: string;
 	readonly providerId: string;
 	readonly port: string;
@@ -248,9 +247,6 @@ export type LegacyDefinitionFields = {
 		readonly unit: string;
 		readonly marginalPrice: string;
 	};
-};
-
-export type PrismaResourceDefinition = LegacyDefinitionFields & {
 	readonly semantics: ProductSemantics;
 	satisfies(request: { port: string; features?: string[] }): {
 		readonly kind: "full" | "partial" | "none";
@@ -258,10 +254,8 @@ export type PrismaResourceDefinition = LegacyDefinitionFields & {
 	};
 };
 
-/** Legacy port/feature vocabulary, kept so an older catalog can still match. */
-// public-contract: legacy port retained for compatibility reporting.
-export const PRISMA_LEGACY_PORT = "data";
-export const PRISMA_LEGACY_FEATURES: readonly string[] = [
+const POSTGRES_PORT = "data";
+const POSTGRES_FEATURES: readonly string[] = [
 	"postgres",
 	"sql",
 	"transactions",
@@ -271,12 +265,7 @@ export const PRISMA_LEGACY_FEATURES: readonly string[] = [
 ];
 
 /**
- * The full catalog record.
- *
- * `satisfies` is the one function on it, and it is pure: a total comparison
- * over the declared feature set, with no clock and no I/O. The real decision
- * lives in profile matching over `semantics`; this exists so a definition
- * loaded by an older planner still resolves rather than disappearing.
+ * The provider's Postgres port contract and its selection evidence.
  */
 export function createPrismaResourceDefinition(
 	overrides: PrismaSemanticsOverrides = {},
@@ -285,8 +274,8 @@ export function createPrismaResourceDefinition(
 	return {
 		id: PRISMA_DEFINITION_ID,
 		providerId: PRISMA_PROVIDER_ID,
-		port: PRISMA_LEGACY_PORT,
-		features: PRISMA_LEGACY_FEATURES,
+		port: POSTGRES_PORT,
+		features: POSTGRES_FEATURES,
 		regions: PRISMA_PLACEMENT_CONSTRAINTS[0]?.values ?? [],
 		// Specific: one product, one capability, one tier.
 		specificity: 10,
@@ -301,9 +290,9 @@ export function createPrismaResourceDefinition(
 		},
 		semantics,
 		satisfies(request) {
-			if (request.port !== PRISMA_LEGACY_PORT) return { kind: "none" };
+			if (request.port !== POSTGRES_PORT) return { kind: "none" };
 			const missing = (request.features ?? []).filter(
-				(feature) => !PRISMA_LEGACY_FEATURES.includes(feature),
+				(feature) => !POSTGRES_FEATURES.includes(feature),
 			);
 			if (missing.length === 0) return { kind: "full" };
 			return { kind: "partial", missing };

@@ -1,5 +1,5 @@
 import { type JsonValue, type JsonObject } from "./json.js";
-export type PlannerObjective = "cost" | "latency" | "single-provider" | "carbon" | "maximize-credits";
+export type PlannerObjective = "min-cost" | "latency" | "single-provider" | "carbon" | "maximize-credits";
 
 export interface MatchContext {
   envType: string;

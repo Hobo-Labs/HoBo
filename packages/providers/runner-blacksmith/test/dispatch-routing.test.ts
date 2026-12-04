@@ -50,7 +50,7 @@ describe("Dispatcher routing across github + blacksmith (min-cost, ADR-0071)", (
 			{
 				category: "runner",
 				dispatchId: "d-price",
-				objective: "cost",
+				objective: "min-cost",
 				units: 10,
 				ledgerView: {
 					seq: 7,
@@ -67,7 +67,7 @@ describe("Dispatcher routing across github + blacksmith (min-cost, ADR-0071)", (
 		assert.equal(decision.selectedProvider, BLACKSMITH_PROVIDER_ID);
 		const rationale = decision.dispatchDecided.data;
 		assert.equal(rationale.selectedProvider, BLACKSMITH_PROVIDER_ID);
-		assert.equal(rationale.objective, "cost");
+		assert.equal(rationale.objective, "min-cost");
 		const costs = Object.fromEntries(
 			rationale.candidates.map((candidate) => [
 				candidate.provider,

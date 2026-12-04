@@ -27,11 +27,11 @@ const DEFAULT_SERVICES = Object.freeze([
     entrypoint: "services/hello-bindle/src/service.ts",
   }),
   Object.freeze({
-    name: "legacy-worker",
+    name: "python-worker",
     language: "python",
     runtime: "container",
-    sourceRoot: "services/legacy-worker",
-    entrypoint: "services/legacy-worker/src/app.py",
+    sourceRoot: "services/python-worker",
+    entrypoint: "services/python-worker/src/app.py",
   }),
 ]);
 
@@ -394,7 +394,7 @@ function renderFailure(request, error) {
 
 async function writeServiceFixture(projectRoot, service, options) {
   if (service.language === "python") {
-    await writeText(join(projectRoot, service.entrypoint), options.legacySource ?? "def handler(event):\n    return {'ok': True}\n");
+    await writeText(join(projectRoot, service.entrypoint), options.pythonSource ?? "def handler(event):\n    return {'ok': True}\n");
     return;
   }
 

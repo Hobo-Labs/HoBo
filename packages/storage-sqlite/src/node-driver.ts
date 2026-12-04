@@ -3,9 +3,20 @@
  * Production callers should use this only behind a serialized storage worker.
  */
 
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+	constants,
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
+import { inspectJournalSchema, JournalFormatError } from "./open.js";
 import type {
 	SqliteDriver,
 	SqliteRow,
@@ -40,10 +51,86 @@ export function createNodeSqliteDriver(
 	options: NodeSqliteDriverOptions,
 ): SqliteDriver {
 	mkdirSync(dirname(options.path), { recursive: true });
+	if (
+		options.path !== ":memory:" &&
+		!fileState(options.path) &&
+		["-wal", "-shm", "-journal"].some((suffix) =>
+			fileState(options.path + suffix),
+		)
+	)
+		throw new JournalFormatError("SQLite sidecars exist without a main file");
 	const openOptions: DatabaseSyncOpenOptions = { readBigInts: true };
 	const db = new DatabaseSync(options.path, openOptions);
 	disableExtensions(db, options.disableExtensions);
-	return wrapDatabaseSync(db, "node");
+	const driver = wrapDatabaseSync(db, "node");
+	if (options.path === ":memory:") return driver;
+	return {
+		...driver,
+		previewJournal: () => previewNativeJournal(realpathSync(options.path)),
+	};
+}
+
+function fileState(path: string): string {
+	const file = statSync(path, { bigint: true, throwIfNoEntry: false });
+	return file ? `${file.dev}-${file.ino}-${file.size}-${file.ctimeNs}` : "";
+}
+
+function inspectReadonly(path: string, immutable: boolean): void {
+	const url = pathToFileURL(path);
+	url.search = immutable ? "mode=ro&immutable=1" : "mode=ro";
+	const db = new DatabaseSync(url.href, { readOnly: true });
+	try {
+		inspectJournalSchema(wrapDatabaseSync(db, "node"));
+	} finally {
+		db.close();
+	}
+}
+
+/** Opening a WAL normally can create or change its shared-memory file, even for a read.
+ * Inspect rejected layouts without acquiring any SQLite handle on their sidecars. */
+function previewNativeJournal(path: string): void {
+	const wal = `${path}-wal`;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const before = fileState(path);
+		const walBefore = fileState(wal);
+		if (fileState(`${path}-journal`))
+			throw new JournalFormatError(
+				"a rollback journal requires an offline integrity check",
+			);
+		if (!walBefore && fileState(`${path}-shm`))
+			throw new JournalFormatError(
+				"a shared-memory sidecar exists without its WAL",
+			);
+		try {
+			if (walBefore) {
+				// An immutable handle ignores the WAL. Let SQLite replay a private, stable
+				// copy instead, including commits that exist only in a crash-closed WAL.
+				const directory = mkdtempSync(
+					join(tmpdir(), "hobo-schema-inspection-"),
+				);
+				try {
+					const preview = join(directory, "journal.sqlite");
+					copyFileSync(path, preview, constants.COPYFILE_FICLONE);
+					copyFileSync(wal, `${preview}-wal`, constants.COPYFILE_FICLONE);
+					inspectReadonly(preview, false);
+				} finally {
+					rmSync(directory, { recursive: true, force: true });
+				}
+			} else {
+				inspectReadonly(path, true);
+			}
+		} catch (error) {
+			if (before !== fileState(path) || walBefore !== fileState(wal)) continue;
+			if (error instanceof JournalFormatError) throw error;
+			throw new JournalFormatError(
+				`read-only schema inspection failed: ${String(error)}`,
+			);
+		}
+		if (before === fileState(path) && walBefore === fileState(wal)) return;
+	}
+	throw new JournalFormatError(
+		"database changed during schema inspection; retry after writers are idle",
+	);
 }
 
 export function createMemoryNodeSqliteDriver(

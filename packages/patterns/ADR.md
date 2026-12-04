@@ -24,8 +24,8 @@ single source of truth.
    chat is unchanged. Receipts record `llmCalls = 0`.
 4. `hobo new` and `hobo-code scaffold` are adapters. CLI starter file maps live
    in this package (`renderCliStarterFiles` walks catalog `project/` trees).
-   Exact `todo|api|agent|fullstack` queries select `starter.cli.*` via the
-   compatibility channel. The OpenUI starter moved to
+   Each starter has a canonical `starter.cli.*` ID. Catalog navigation and
+   `hobo new` resolve a short name only when a single manifest declares it. The OpenUI starter moved to
    `patterns/starter/code/openui-astryx-bindle/project/`. `hobo-code scaffold`
    copies that catalog tree only — no leftover `templates/<id>` project
    fallback.

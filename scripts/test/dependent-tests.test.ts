@@ -8,7 +8,7 @@ import {
 	planCommands,
 	planDependentTests,
 	planHasWorkspaceWork,
-	planShardCount,
+	planShardCountBalanced,
 	type Repo,
 	readRepo,
 	shardTestPlan,
@@ -260,61 +260,56 @@ describe("workspace test shards on this repository", () => {
 	});
 });
 
-describe("planShardCount", () => {
-	const of = (suites: number): TestPlan => ({
+describe("duration-based shard planning", () => {
+	const plan: TestPlan = {
 		mode: "scoped",
-		full: Array.from({ length: suites }, (_, index) => `packages/p${index}`),
-		subsets: new Map(),
+		full: ["packages/a", "packages/b", "packages/c"],
+		subsets: new Map([["packages/d", ["test/x.test.ts"]]]),
 		skipped: [],
+	};
+	const durations = (seconds: number) => ({
+		defaultSeconds: seconds,
+		seconds: new Map<string, number>(),
 	});
 
-	it("takes every shard for a repo-wide plan", () => {
-		assert.equal(planShardCount({ mode: "all", reason: "lockfile" }, 8), 8);
+	it("fits the same workspaces and subsets to the measured wall budget", () => {
+		assert.equal(planShardCountBalanced(plan, [], 8, 180, durations(10)), 1);
+		assert.equal(planShardCountBalanced(plan, [], 8, 180, durations(120)), 4);
+		assert.equal(planShardCountBalanced(plan, [], 2, 180, durations(120)), 2);
 	});
 
-	it("takes one shard per four suites or subsets, one at least and the cap at most", () => {
-		assert.equal(planShardCount(of(0), 8), 1);
-		assert.equal(planShardCount(of(4), 8), 1);
-		assert.equal(planShardCount(of(5), 8), 2);
-		assert.equal(planShardCount(of(32), 8), 8);
-		assert.equal(planShardCount(of(500), 8), 8);
-		assert.equal(
-			planShardCount(
-				{
-					mode: "scoped",
-					full: ["packages/a"],
-					subsets: new Map(
-						Array.from({ length: 4 }, (_, index) => [
-							`packages/s${index}`,
-							["test/x.test.ts"],
-						]),
-					),
-					skipped: ["packages/skipped"],
-				},
-				8,
-			),
-			2,
+	it("assigns each workspace once and bounds an indivisible slow suite to one runner", () => {
+		const count = planShardCountBalanced(plan, [], 8, 180, durations(120));
+		const units = Array.from({ length: count }, (_, index) =>
+			shardTestPlan(plan, [], index, count, durations(120)),
+		).flatMap((part) =>
+			part.mode === "scoped" ? [...part.full, ...part.subsets.keys()] : [],
 		);
+		assert.deepEqual(units.sort(), [
+			"packages/a",
+			"packages/b",
+			"packages/c",
+			"packages/d",
+		]);
+		const one: TestPlan = {
+			mode: "scoped",
+			full: ["packages/a"],
+			subsets: new Map(),
+			skipped: [],
+		};
+		assert.equal(planShardCountBalanced(one, [], 8, 180, durations(300)), 1);
 	});
 
-	it("covers the plan with the shards it asked for", () => {
-		const plan = of(13);
-		const count = planShardCount(plan, 8);
-		const full = Array.from({ length: count }, (_, index) =>
-			shardTestPlan(plan, [], index, count),
-		).flatMap((part) => (part.mode === "scoped" ? part.full : []));
-		assert.equal(count, 4);
-		assert.deepEqual(
-			[...full].sort(),
-			Array.from({ length: 13 }, (_, index) => `packages/p${index}`).sort(),
-		);
-	});
-
-	it("rejects a cap outside the shard range", () => {
-		for (const max of [0, 65, 1.5, Number.NaN])
+	it("rejects invalid shard caps and wall budgets", () => {
+		for (const cap of [0, 65, 1.5, Number.NaN])
 			assert.throws(
-				() => planShardCount(of(1), max),
+				() => planShardCountBalanced(plan, [], cap, 180),
 				/invalid workspace test shard/u,
+			);
+		for (const target of [0, -1, Number.NaN])
+			assert.throws(
+				() => planShardCountBalanced(plan, [], 8, target),
+				/invalid workspace shard target/u,
 			);
 	});
 });

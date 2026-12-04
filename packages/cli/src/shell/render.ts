@@ -1,4 +1,4 @@
-import { isJsonString, type JsonValue } from "../json.js";
+import { isJsonString } from "../json.js";
 import type {
 	CliContext,
 	CliEnvelope,

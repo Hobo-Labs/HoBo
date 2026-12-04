@@ -46,7 +46,7 @@ const decision = evaluateGatekeeper({
     context: { target: "prod" },
   },
   deployedState: { contracts: [prev] },
-  candidate: { plan: { objective: "cost", resources: [] }, contracts: [next] },
+  candidate: { plan: { objective: "min-cost", resources: [] }, contracts: [next] },
   costQuota: { quota: "deployments/day", used: 7, limit: 20 },
 });
 // decision.decision === "deny", decision.reasons[0].code === "required-field-removed"

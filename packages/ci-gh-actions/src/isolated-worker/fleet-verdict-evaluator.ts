@@ -169,12 +169,6 @@ function refusals(
 	return reasons;
 }
 
-/** The part of a runner name its siblings share: up to its last `-`. */
-export function fleetRunnerNamePrefix(runnerName: string): string {
-	const cut = runnerName.lastIndexOf("-");
-	return cut < 0 ? runnerName : runnerName.slice(0, cut + 1);
-}
-
 /**
  * The lease ids named by box runners (`hobo-<lease uuid>`) among these jobs:
  * the ids a caller looks up in its own journal to fill `ownLeaseIds`.

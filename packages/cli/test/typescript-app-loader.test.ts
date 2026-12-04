@@ -116,7 +116,7 @@ describe("TypeScript HTTP application deployment loader", () => {
 		const root = await mkdtemp(join(tmpdir(), "hobo-loader-build-"));
 		try {
 			// `hobo new` without -t scaffolds the api starter; starter-end-to-end builds the same one.
-			const project = await copyBuiltStarter("api", root);
+			const project = await copyBuiltStarter("starter.cli.api", root);
 			await rm(join(project, "src"), { recursive: true, force: true });
 			const bundle = join(project, ".hobo/build/node-app/app.mjs");
 			const original = await readFile(bundle, "utf8");

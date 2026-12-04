@@ -594,19 +594,13 @@ describe("recognising a runtime conflict without depending on the runtime", () =
 		expect(isOptimisticConflict(new AggregateConflictError("s", 1))).toBe(true);
 	});
 
-	test("the runtime EventStore's signals are recognised by name", () => {
-		// The inward-only dependency rule means this package cannot import the
-		// runtime's error class, so it matches on the shape instead. A rename on
-		// either side silently breaks retry, which is why both names are pinned.
-		for (const name of [
-			"OptimisticSequenceConflictError",
-			"StaleSequenceError",
-		]) {
-			expect(isOptimisticConflict({ name })).toBe(true);
-		}
+	test("the runtime event store's optimistic conflict is recognised across package copies", () => {
+		expect(
+			isOptimisticConflict({ name: "OptimisticSequenceConflictError" }),
+		).toBe(true);
 	});
 
-	test("the conflict code is recognised as well as the names", () => {
+	test("the conflict code is recognised across a worker boundary", () => {
 		expect(isOptimisticConflict({ code: "OPTIMISTIC_SEQUENCE_CONFLICT" })).toBe(
 			true,
 		);

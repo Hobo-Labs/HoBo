@@ -8,11 +8,8 @@ import { createPortDescriptor, type PortDescriptor } from "../ports.js";
 // here and provider packages re-export it. Wire form:
 // data-models/cloud_provider_port.proto (+ CUE constraints).
 //
-// Naming: the capability-port string is `CapabilityPortKind` — deliberately
-// NOT `PortKind`, which in core is the structural port classification
-// ("runtime" | "provider" | "port"). Provider packages may keep a local
-// `PortKind` alias for back-compat, but new code should say which kind it
-// means.
+// CapabilityPortKind identifies the capability a provider supplies. Core's
+// structural PortKind classifies a port descriptor as runtime, provider or port.
 
 // public-contract: extension-point id for provider plugins (extension-points.md).
 export const CLOUD_PROVIDER_EXTENSION_POINT = "hobo.cloud-provider/v1";

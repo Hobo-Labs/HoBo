@@ -7,7 +7,7 @@ import { isJsonString, isJsonObject } from "./json.js";
 
 export const CAPABILITY_NEGOTIATION_VERSION = "hobo.capability-negotiation/v1";
 
-const OBJECTIVES = new Set(["cost", "latency", "single-provider", "carbon", "maximize-credits"]);
+const OBJECTIVES = new Set(["min-cost", "latency", "single-provider", "carbon", "maximize-credits"]);
 const STRICTNESS = new Set(["require", "prefer"]);
 const DETAIL_ORDER = Object.freeze([
   "resourceId",
@@ -52,7 +52,7 @@ export function decideCapabilityNegotiatedDefinition({
   context,
   portRequests,
   capabilitiesByProvider,
-  objective = "cost"
+  objective = "min-cost"
 }) {
   assertContext(context);
   assertObjective(objective);

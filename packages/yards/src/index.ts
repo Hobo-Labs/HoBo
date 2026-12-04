@@ -45,7 +45,6 @@ export {
 	seedLocalhostYard,
 } from "./localhost-seed.js";
 export {
-	type CampContract,
 	TOPOLOGY_CONTRACT_VERSION,
 	type Yard,
 	type YardConfig,

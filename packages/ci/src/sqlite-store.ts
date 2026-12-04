@@ -20,7 +20,6 @@ import {
 	type ConfigurationState,
 	type ControlRecord,
 	type Job,
-	JobSchema,
 	type Lease,
 	LeaseSchema,
 	type Offer,
@@ -45,8 +44,8 @@ import { ACTIVE_STATES, route } from "./routing.js";
 import type { CiSharedBudgetHooks } from "./shared-budget.js";
 import {
 	ciLeasePolicyMeasurements,
+	ciQueueDeadlineOpen,
 	LeaseStore,
-	pinCiQueueDeadline,
 	type RateReattestation,
 } from "./store.js";
 import {
@@ -76,8 +75,7 @@ function isIsolatedCiOffer(offer: Offer | undefined): boolean {
 		((offer.provider === "vercel" &&
 			offer.backend === "sandbox" &&
 			offer.freeMinutes === 0) ||
-			((offer.provider === "kubernetes" ||
-				offer.provider === "hobo-box-worker") &&
+			(offer.provider === "hobo-box-worker" &&
 				offer.backend === "isolated-container" &&
 				offer.freeMinutes === 0 &&
 				offer.priceMicrosPerMinute === 0))
@@ -408,43 +406,6 @@ export class SqliteCiStore {
 			this.leases.observe(job, at);
 		});
 	}
-	/** Reconstruct the earliest queue receipt and pin its policy deadline across retries. */
-	private queueHistory(job: Job, at: string, account: Account) {
-		const prior = this.leases
-			.events()
-			.filter((event) => event.type === "ci.JobQueued")
-			.map((event) => ({
-				job: fromJsonString(JobSchema, event.detail),
-				at: event.at,
-			}))
-			.filter(
-				(entry) =>
-					entry.job.repositoryId === job.repositoryId &&
-					entry.job.id === job.id &&
-					entry.job.runAttempt === job.runAttempt,
-			);
-		const leases = this.leases
-			.all()
-			.filter(
-				(lease) =>
-					lease.repositoryId === job.repositoryId &&
-					lease.jobId === job.id &&
-					lease.runAttempt === job.runAttempt,
-			);
-		const earliest = [
-			at,
-			...prior.map((entry) => entry.at),
-			...leases.map((lease) => lease.createdAt),
-		].reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
-		return {
-			demand: pinCiQueueDeadline(job, earliest, account, [
-				...prior.map((entry) => entry.job.queueDeadlineAt),
-				...leases.map((lease) => lease.queueDeadlineAt),
-			]),
-			durationMs: Math.max(0, Date.parse(at) - Date.parse(earliest)),
-			leases,
-		};
-	}
 	/** Reserve through the common financial authority before any isolated or bridge effect. */
 	reserve(
 		account: Account,
@@ -474,11 +435,8 @@ export class SqliteCiStore {
 				: current;
 			if (ciBudgetPolicy(effective) && !this.options.sharedBudget)
 				return undefined;
-			const history = this.queueHistory(job, at, effective);
-			if (
-				history.demand.queueDeadlineAt &&
-				Date.parse(history.demand.queueDeadlineAt) <= Date.parse(at)
-			) {
+			const history = this.leases.queueHistory(job, at, effective);
+			if (!ciQueueDeadlineOpen(history.demand.queueDeadlineAt, at)) {
 				this.leases.expireQueued(history.demand, at);
 				return undefined;
 			}
@@ -488,7 +446,7 @@ export class SqliteCiStore {
 				this.exists("assigned_jobs", key)
 			)
 				return undefined;
-			const leases = this.leases.all();
+			const leases = history.allLeases;
 			const existing = history.leases.find(
 				(lease) =>
 					ACTIVE_STATES.has(lease.state) &&
@@ -523,7 +481,7 @@ export class SqliteCiStore {
 								!blocked.has(offer.id) &&
 								(requiresIsolation
 									? isIsolatedCiOffer(offer)
-									: !offer.backend || offer.backend === "gh-actions"),
+									: offer.backend === "gh-actions"),
 						})),
 					},
 					leases,
@@ -543,6 +501,7 @@ export class SqliteCiStore {
 					offerId: selected.offer.id,
 					provider: selected.offer.provider,
 					providerAccountId: selected.offer.providerAccountId,
+					runsOn: selected.offer.runsOn,
 					...ciBudgetIdentity(effective, at),
 					queueDeadlineAt: history.demand.queueDeadlineAt,
 					jobId: job.id,

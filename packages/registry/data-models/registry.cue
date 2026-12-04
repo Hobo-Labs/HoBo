@@ -33,8 +33,8 @@ package registry
 }
 
 #ProvenancePredicate: {
-	builder_id: string & !=""
-	build_type: string
+	builder_id: string & =~"\\S"
+	build_type: string & =~"\\S"
 }
 
 #ProvenanceStatement: {

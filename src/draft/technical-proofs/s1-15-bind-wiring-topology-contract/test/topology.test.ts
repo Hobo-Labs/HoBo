@@ -82,7 +82,8 @@ describe("topology objects", () => {
       runtime: localRuntime,
       defaultProvider: awsDefault,
     });
-    const inferredEnvType = camp("preview", {
+    const preview = camp("preview", {
+      envType: "canary",
       bindle: app,
       runtime: localRuntime,
       defaultProvider: awsDefault,
@@ -91,9 +92,13 @@ describe("topology objects", () => {
     assert.equal(explicitEnv.id, "staging-aws");
     assert.equal(explicitEnv.env, "staging");
     assert.equal(explicitEnv.envType, "staging");
-    assert.equal(inferredEnvType.id, "preview-aws");
-    assert.equal(inferredEnvType.env, "preview");
-    assert.equal(inferredEnvType.envType, "ephemeral");
+    assert.equal(preview.id, "preview-aws");
+    assert.equal(preview.env, "preview");
+    assert.equal(preview.envType, "canary");
+    const config = { bindle: app, runtime: localRuntime, defaultProvider: awsDefault };
+    // @ts-expect-error JavaScript callers can omit the required declaration.
+    assert.throws(() => camp("preview", config), /envType/);
+    assert.throws(() => camp("prod", { ...config, envType: " \t" }), /envType/);
   });
 
   it("resolution precedence records bindings before tiers before defaultProvider", () => {
@@ -182,6 +187,7 @@ describe("topology objects", () => {
       () =>
         // SAFETY: assertion to `camp("dev", {` is required at this boundary.
         camp("dev", {
+          envType: "development",
           bindle: app,
           defaultProvider: localDefault,
         } as never),
@@ -196,6 +202,7 @@ describe("topology objects", () => {
     assert.throws(
       () =>
         camp("dev", {
+          envType: "development",
           bindle: app,
           runtime: localRuntime,
           defaultProvider: providerSelection("local", "default"),

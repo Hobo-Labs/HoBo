@@ -16,6 +16,7 @@ import {
 } from "../json.js";
 import type { CapabilityVerdict } from "../plan-types.js";
 import { collectStream } from "../store/index.js";
+import type { ResourceDefinitionSemantics } from "./resource-definition.js";
 
 // The Registry is a Provider + Capability Manifest catalog (control-plane.md
 // "Registry"). Per Decision D2 (build plan) it is a *projection* over provider
@@ -73,6 +74,8 @@ void _coreCloudProviderIsRegistrable;
 // equivalence mappings are its default Resource Definitions, one per capability).
 export interface ResourceDefinition {
 	id: string;
+	/** Provider-owned evidence used for placement against capability profiles. */
+	readonly semantics?: ResourceDefinitionSemantics;
 	productId?: string;
 	providerId: string;
 	port: string;
@@ -177,6 +180,7 @@ export function definitionsFor(
 			? manifestEntry.regions.filter(isJsonString)
 			: [...provider.regions];
 
+		const marginalPrice = costFact?.marginalPrice ?? estimate.marginalPrice;
 		return {
 			id: `${provider.id}:${capability.port}`,
 			...(isJsonString(manifestEntry?.productId) &&
@@ -196,9 +200,7 @@ export function definitionsFor(
 				sku: (costFact?.sku as string) ?? estimate.sku,
 				// SAFETY: `unit: (costFact?.unit as string) ?? estimate.unit,` is required at this I/O or test boundary.
 				unit: (costFact?.unit as string) ?? estimate.unit,
-				marginalPrice:
-					// SAFETY: `(costFact?.marginalPrice as string) ?? estimate.marginalPrice,` is required at this I/O or test boundary.
-					(costFact?.marginalPrice as string) ?? estimate.marginalPrice,
+				marginalPrice: isJsonString(marginalPrice) ? marginalPrice : "",
 				pricingStatus: parsePricingStatus(
 					costFact?.pricingStatus ??
 						estimate.pricingStatus ??
@@ -315,7 +317,7 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 				unit: isJsonString(cost.unit) ? cost.unit : "hour",
 				marginalPrice: isJsonString(cost.marginalPrice)
 					? cost.marginalPrice
-					: "0",
+					: "",
 				pricingStatus: parsePricingStatus(cost.pricingStatus),
 			},
 			satisfies: negotiateFromEntry(rec.port, features),

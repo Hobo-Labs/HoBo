@@ -1,9 +1,3 @@
-/** Persistent evidence that independently scheduled work and the queue are running. */
-export interface WorkerHealth {
-	mark(component: "queue" | "schedule" | "repair", ok: boolean): Promise<void>;
-	ready(): Promise<boolean>;
-}
-
 type FailureStage =
 	| "tick"
 	| "repair"
@@ -52,75 +46,6 @@ export function reportWorkerFailure(
 	}
 }
 
-/** Preserve the original failure while recording only a fixed operation name. */
-export async function withRepairStage<T>(
-	stage: "repair-database" | "repair-claims",
-	operation: () => Promise<T>,
-): Promise<T> {
-	try {
-		return await operation();
-	} catch (error) {
-		reportWorkerFailure(stage, error instanceof Error ? error : undefined);
-		throw error;
-	}
-}
-
-/** Wakeups and scheduled repair share idempotent, durable application state. */
-export function createHostedWorker(options: {
-	tick(): Promise<void>;
-	repair(): Promise<{
-		truncated: boolean;
-		more: boolean;
-		skipped?: boolean;
-		failed?: boolean;
-	}>;
-	continueRepair(): Promise<void>;
-	health: WorkerHealth;
-}) {
-	async function run(message: QueueMessage): Promise<void> {
-		const repairMessage =
-			message !== null &&
-			"source" in message &&
-			(message.source === "static" || message.source === "hobo-ci") &&
-			"name" in message &&
-			message.name === "hobo-ci-repair";
-		const scheduled = repairMessage && message.source === "static";
-		let failed = false;
-		try {
-			await options.tick();
-			await options.health.mark("queue", true);
-		} catch (error) {
-			reportWorkerFailure("tick", error instanceof Error ? error : undefined);
-			failed = true;
-			await options.health.mark("queue", false);
-		}
-		if (repairMessage) {
-			try {
-				const result = await options.repair();
-				if (result.truncated) throw new Error("delivery history incomplete");
-				if (result.more) await options.continueRepair();
-				if (result.failed) throw new Error("delivery repair failed");
-				// Successful partial progress is neither a completed scan nor a
-				// failure. Preserve the last completed scan's health until the
-				// continuation finishes or that evidence expires.
-				if (!result.skipped && !result.more)
-					await options.health.mark("repair", true);
-			} catch (error) {
-				reportWorkerFailure(
-					"repair",
-					error instanceof Error ? error : undefined,
-				);
-				failed = true;
-				await options.health.mark("repair", false);
-			}
-			if (scheduled) await options.health.mark("schedule", !failed);
-		}
-		if (failed) throw new Error("hosted worker failed");
-	}
-	return { run, ready: () => options.health.ready() };
-}
-
-/** Do not run concurrently: each scanner holds one connection and uses another. */
 export async function runRepairs(
 	repairs: readonly (() => Promise<{
 		more: boolean;
@@ -163,28 +88,4 @@ export async function runRepairs(
 		}
 	}
 	return { failed, more, truncated };
-}
-
-import { z } from "zod";
-
-export const QueueMessageSchema = z.union([
-	z
-		.object({ deliveryId: z.string().min(1) })
-		.passthrough()
-		.refine((message) => !("source" in message) && !("name" in message)),
-	z
-		.object({
-			source: z.enum(["static", "hobo-ci"]),
-			name: z.literal("hobo-ci-repair"),
-		})
-		.passthrough()
-		.refine((message) => !("deliveryId" in message)),
-	z.null(),
-]);
-export type QueueMessage = z.infer<typeof QueueMessageSchema>;
-
-/** A run published by a Vercel Schedule carries the schedule's identity; the
- * relay's own repair and continuation messages do not. */
-export function isPlatformScheduleRun(message: QueueMessage): boolean {
-	return message !== null && "scheduleId" in message;
 }

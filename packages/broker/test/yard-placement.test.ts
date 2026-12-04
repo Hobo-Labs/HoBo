@@ -10,6 +10,7 @@ import {
 	LOCAL_HOST_PROVIDER_ID,
 	localYardInstance,
 	matchYard,
+	parseBindleDeploymentRequest,
 	planYardGeneration,
 	resolveBindleDeployment,
 	YARD_EVENTS,
@@ -18,6 +19,24 @@ import {
 import { createLocalHostCatalog } from "../src/local-host.js";
 
 describe("yard-first placement", () => {
+	it("uses the declared environment in a parsed deployment request", async () => {
+		const request = parseBindleDeploymentRequest({
+			schemaVersion: BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
+			requestId: "place-canary",
+			bindleName: "shop",
+			yard: { selectionMode: "compatible" },
+			camp: { layout: { env: "prod", envType: "canary" } },
+		});
+		const result = await resolveBindleDeployment(request, {
+			brokerId: "broker:test",
+			catalog: createLocalHostCatalog(),
+		});
+		expect(result.outcome).toBe("resolved");
+		expect(result.receipt?.selectedCampId).toBe(
+			`${result.receipt?.selectedYardId}/camp:canary`,
+		);
+	});
+
 	it("matches an existing ready yard before generating", async () => {
 		const catalog = createLocalHostCatalog();
 		const yard = localYardInstance({

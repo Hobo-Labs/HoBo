@@ -18,7 +18,7 @@
             "tenant": "acme",
             "workspace": "platform",
             "environment": "prod",
-            "routingObjective": "cost"
+            "routingObjective": "min-cost"
           }
         }
       },

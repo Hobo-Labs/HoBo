@@ -173,8 +173,8 @@ export function toCapabilitiesDocument(
 type MarginalPrice = { readonly unit: string; readonly marginalPrice: string };
 
 /**
- * The single list price the legacy `ResourceDefinition.cost` ranking reads:
- * the product's first plan, when that plan is exactly one unconditional
+ * The catalog reads a single list price from the product's first plan
+ * when that plan contains exactly one unconditional
  * metered charge at a flat per-unit rate. Anything richer is "unknown" — the
  * full model lives in the pricing catalog, and unknown ranks last, not free.
  */

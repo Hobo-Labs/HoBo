@@ -272,7 +272,7 @@ Usage:
 
 Start here:
   hobo doctor             Check local readiness and next steps
-  hobo new my-app -t api  Scaffold an offline app
+  hobo new my-app -t starter.cli.api  Scaffold an offline app
   cd my-app && hobo dev --once
 
 Global flags:
@@ -355,7 +355,7 @@ Connection options:
   -y, --yes                   Skip the connection confirmation
   --non-interactive           Never prompt (enable also requires --yes)
 
-Self-hosted App key import (hobo ci github import-key):
+Import a self-hosted App key with hobo ci github import-key:
   --app-id <id>               GitHub App ID
   --key-file <path>           Read the App private key from a file
   --webhook-secret-file <path> Read the webhook secret from a file
@@ -547,14 +547,16 @@ revoke refuses further agent token exchange and placement.
 		return `HoBo new
 
 Usage:
-  hobo new <name> [global flags] [-t todo|api|agent|fullstack] [--force]
+  hobo new <name> [global flags] [-t <starter-id>] [--force]
 
 Role: ${verb.role}
 ${statusLine}
 Scaffold an offline SDK program with checked-in generated bindings.
+Starters: starter.cli.api (default), starter.cli.todo, starter.cli.agent, starter.cli.fullstack.
+A unique short name from the catalog can also select a starter.
 
 Example:
-  hobo new my-app -t api
+  hobo new my-app -t starter.cli.api
 `;
 	}
 

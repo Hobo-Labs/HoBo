@@ -16,6 +16,10 @@
 			"types": "./dist/ports/aws-sigv4.d.ts",
 			"default": "./dist/ports/aws-sigv4.js"
 		},
+		"./config-sensitivity": {
+			"types": "./dist/config-sensitivity.d.ts",
+			"default": "./dist/config-sensitivity.js"
+		},
 		"./total-access": {
 			"types": "./dist/total-access.d.ts",
 			"default": "./dist/total-access.js"

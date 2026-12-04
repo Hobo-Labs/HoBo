@@ -32,8 +32,8 @@ import {
 	type FenceSide,
 	fenceTokenDigest,
 	foldMigration,
-	liftMigrationFacts,
 	MIGRATION_EVENTS,
+	type MigrationEventType,
 	type MigrationFact,
 	type MigrationJournal,
 	type MigrationRealization,
@@ -257,20 +257,22 @@ export interface DriveHooks {
 }
 
 /**
- * The token a resumed cutover acts with. `held` is what the store (or the
- * caller's quiesce) answered when asked again; it is accepted only when it is
+ * The token a resumed cutover acts with. The engine or writer owner reads its
+ * standing grant without changing it. That grant is accepted only when it is
  * the token the journaled decision's digest names. Anything else means the
  * fence was lifted and raised again behind the migration's back.
  */
-export function decidedFenceToken(decided: JsonObject, held: string): string {
-	// A journal written before tokens were kept out of it.
-	const legacy = decided.fenceToken;
-	if (isJsonString(legacy)) return legacy;
-	if (fenceTokenDigest(held) !== decided.fenceTokenDigest) {
-		throw new DataCoreError(
-			"FENCE_TOKEN_MISMATCH",
-			"the fence in place is not the one the cutover was decided under",
-			{ detail: { phase: "fence-and-flip" } },
+export function decidedFenceToken(
+	decided: JsonObject,
+	held: string | undefined,
+): string {
+	if (
+		held === undefined ||
+		fenceTokenDigest(held) !== decided.fenceTokenDigest
+	) {
+		throw new MigrationHold(
+			"verify",
+			"the source no longer holds the fence that authorized the cutover; the journaled decision cannot be retried",
 		);
 	}
 	return held;
@@ -317,12 +319,7 @@ export class MigrationRun {
 		pattern: MigrationPatternId,
 		details: PlannedDetails = {},
 	): Promise<MigrationRun> {
-		// Lifted before anything folds them: a journal written by an earlier
-		// release is read as the bodies written today, so its plan is checked
-		// against this run's pattern and its fence tokens never reach a fold.
-		const facts = liftMigrationFacts(
-			await runtime.journal.load(runtime.migrationId),
-		);
+		const facts = await runtime.journal.load(runtime.migrationId);
 		const run = new MigrationRun(runtime, pattern, facts);
 		run.reverseTail = details.reverseTail;
 		if (run.current.pattern !== undefined && run.current.pattern !== pattern) {
@@ -337,7 +334,7 @@ export class MigrationRun {
 			// never continued the other: that would be a downgrade (or an
 			// upgrade) nobody decided, with the first transport's objects
 			// still in place.
-			const planned = run.current.realization ?? "hub";
+			const planned = run.current.realization;
 			if (
 				planned !== details.realization ||
 				run.current.profile !== details.profile
@@ -349,7 +346,7 @@ export class MigrationRun {
 						detail: {
 							migrationId: runtime.migrationId,
 							pattern,
-							realization: planned,
+							...(planned === undefined ? undefined : { realization: planned }),
 						},
 					},
 				);
@@ -439,12 +436,7 @@ export class MigrationRun {
 			if (type === MIGRATION_EVENTS.FenceRequested && data.side === side) {
 				requested = true;
 				pending = true;
-			} else if (
-				(type === MIGRATION_EVENTS.FenceRaised && data.side === side) ||
-				// A journal from before raises were recorded: the cutover names
-				// the source fence it was decided under.
-				(type === MIGRATION_EVENTS.CutOver && side === "source")
-			) {
+			} else if (type === MIGRATION_EVENTS.FenceRaised && data.side === side) {
 				if (isJsonString(data.fenceTokenDigest)) {
 					requested = true;
 					pending = false;
@@ -578,7 +570,7 @@ export class MigrationRun {
 		return String(value);
 	}
 
-	async emit(type: string, data: JsonObject): Promise<void> {
+	async emit(type: MigrationEventType, data: JsonObject): Promise<void> {
 		const fact: MigrationFact = Object.freeze({
 			type,
 			data: Object.freeze({ ...data }),

@@ -340,12 +340,12 @@ describe("claims that reach no cell", () => {
 			expect(exclusion.definitionId.length).toBeGreaterThan(0);
 			expect(exclusion.detail.length).toBeGreaterThan(0);
 		}
-		// The legacy entry is the one case with an empty profile id, because it
+		// The port-only entry is the one case with an empty profile id, because it
 		// made no profile claim at all.
-		const legacy = matrix.excluded.find(
+		const portOnly = matrix.excluded.find(
 			(entry) => entry.code === "no-declared-semantics",
 		);
-		expect(legacy?.profileId).toBe("");
+		expect(portOnly?.profileId).toBe("");
 	});
 });
 
@@ -437,14 +437,14 @@ describe("candidate availability", () => {
 		// The definition is still in the catalog and still in the cell — only its
 		// availability changed. Removing it would hide that coverage was lost.
 		expect(cellOf(before, key)?.buckets.native.available).toContain(
-			"upstash.claimable-redis/v1",
+			"upstash.temporary-redis/v1",
 		);
 		expect(cellOf(after, key)?.buckets.native.unavailable).toContain(
-			"upstash.claimable-redis/v1",
+			"upstash.temporary-redis/v1",
 		);
 		expect(
 			cellOf(after, key)?.candidates.some(
-				(c) => c.definitionId === "upstash.claimable-redis/v1",
+				(c) => c.definitionId === "upstash.temporary-redis/v1",
 			),
 		).toBe(true);
 	});

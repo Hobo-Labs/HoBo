@@ -43,6 +43,11 @@ import (
 	env?:               [string]: string
 	annotations?:       {...}
 	bind?:              [...#ResourceId]
+	policy?: {
+		budget?:       _|_
+		budgetPolicy?: _|_
+		...
+	}
 
 	if type == "data.v1" {
 		port: string & !=""
@@ -57,6 +62,32 @@ import (
 	event?:           string
 }
 
+// @hobo/core validates the complete scoped policy before hosting admission.
+#ScopedBudgetPolicy: {
+	schemaVersion: "hobo.budget-policy/v1"
+	tenantId:      string & !=""
+	budgetId:      string & !=""
+	periodId:      string & !=""
+	revision:      string & !=""
+	workloads: [string & !="", ...string & !=""]
+	currency:    "USD"
+	limitMicros: int & >=0 & <=9007199254740991
+	objective:   "min-cost" | "maximize-credits"
+	enforcement: "strict" | "conservative"
+	periodKind:  "manual" | "fixed-window"
+	periodStartsAtMs?: int & >=0
+	periodEndsAtMs?: int & >=0
+	if periodKind == "fixed-window" {
+		periodStartsAtMs: int & >=0 & <=9007199254740991
+		periodEndsAtMs:   int & >periodStartsAtMs & <=9007199254740991
+	}
+	if periodKind == "manual" {
+		periodStartsAtMs?: _|_
+		periodEndsAtMs?:   _|_
+	}
+	constraints?: [...close({key: string & !="", workload: string & !="", unit: string & !="", maximum: int & >=0 & <=9007199254740991, target?: string})]
+}
+
 #Manifest: close({
 	schema:         "hobo.manifest/v1"
 	componentHost:  #ComponentHost
@@ -64,7 +95,11 @@ import (
 		[string & #ResourceId]: #Resource
 	} & struct.MinFields(1)
 	triggerEdges?: [...#TriggerEdge]
-	policy?: {...}
+	policy?: {
+		budget?: _|_
+		budgetPolicy?: #ScopedBudgetPolicy
+		...
+	}
 
 	for rid, resource in resources if resource.links != _|_ {
 		for i, link in resource.links {

@@ -319,7 +319,12 @@ function normalizeResource(resourceId, resource) {
       throw new Error(`resource ${resourceId} has invalid dependency`);
     }
   }
-  if (!resource.match?.decisionId || !resource.match?.definitionId || !resource.match?.catalogHash) {
+  if (
+    !resource.match?.decisionId ||
+    !resource.match.definitionId ||
+    !resource.match.catalogContentHash ||
+    Object.keys(resource.match).some((key) => !["decisionId", "definitionId", "catalogContentHash"].includes(key))
+  ) {
     throw new Error(`resource ${resourceId} requires match decision metadata`);
   }
   if (!resource.replication?.topology) {

@@ -36,7 +36,7 @@
         "entitlementClaims": []
       }
     ],
-    "commitmentHash": "sha256:15f76ed52b0c301b38caa0b72ec2ae0215f14a775825619d7d3bd82048c9c503",
+    "commitmentHash": "sha256:02264dfa14797a218527ab770b76ae240976181cac78ed72623f95c80e54e7b5",
     "evidence": {
       "budget": {
         "budgetId": "budget",
@@ -79,8 +79,6 @@
           "entitlementId": "",
           "minimumQuantity": 0,
           "roundUpQuantity": false,
-          "fixedCostMicros": 0,
-          "transitionCostMicros": 0,
           "components": []
         }
       ],

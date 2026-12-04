@@ -181,10 +181,10 @@ const trunkRunsOn =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 const boxOrTrunkRunsOn =
 	"${{ github.event_name == 'pull_request' && (needs.route.outputs.box_runner || 'hobo') || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo') }}";
-const routedRunsOn = "${{ needs.route.outputs.runner || 'ubuntu-24.04' }}";
+const routedRunsOn = "${{ needs.route.outputs.runner }}";
 /** The main gate's shards: the plan job's second ask, then the run's route, then GitHub-hosted. */
 const shardRunsOn =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}";
+	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
 
 test("repo-local composite actions require a prior pinned actions/checkout step", async () => {
 	const disabledBad = `name: x
@@ -325,7 +325,7 @@ jobs:
 	assert.equal(rejectedTrunkOnPr.status, 1);
 	assert.match(rejectedTrunkOnPr.stderr, /PR-only jobs must use plain hobo/);
 	for (const runsOn of [
-		"${{ needs.route.outputs.runner }}",
+		"${{ needs.route.outputs.runner || 'ubuntu-24.04' }}",
 		trunkRunsOn.replace("'hobo-trunk'", "'ubuntu-latest'"),
 		"ubuntu-latest",
 	]) {

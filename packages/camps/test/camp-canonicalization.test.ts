@@ -17,11 +17,9 @@ import { describe, expect, it } from "vitest";
 import {
 	attachCampToYard,
 	CAMP_BINDLE_OWNERSHIP_FORBIDDEN,
-	CAMP_MIGRATION_CODE,
+	CAMP_PROVIDER_SELECTION_FORBIDDEN,
 	camp,
-	campToShape,
-	parseLegacyCampMappings,
-	providerSelection,
+	campToContract,
 	withResolvers,
 } from "../src/camp.js";
 import { TOPOLOGY_CONTRACT_VERSION } from "../src/types.js";
@@ -39,7 +37,7 @@ function expectMigrationRefusal(run: () => unknown, match: RegExp): void {
 		// The code is what a codemod and the CLI's remediation hint key on. A
 		// bare TypeError would satisfy `toThrow()` and tell an author nothing
 		// about how to migrate.
-		expect(codeOf(error)).toBe(CAMP_MIGRATION_CODE);
+		expect(codeOf(error)).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
 		return;
 	}
 	expect.unreachable(`expected a refusal matching ${match}`);
@@ -47,7 +45,7 @@ function expectMigrationRefusal(run: () => unknown, match: RegExp): void {
 
 describe("camp() — identity and naming", () => {
 	it("builds a frozen Camp stamped with the topology contract version", () => {
-		const result = camp("prod");
+		const result = camp("prod", { envType: "production" });
 		expect(result.kind).toBe("camp");
 		// The contract version is how a reader of a stored topology knows which
 		// shape it is looking at; omitting it would make an old topology
@@ -60,9 +58,8 @@ describe("camp() — identity and naming", () => {
 
 	it("takes the last path segment of a slashed name as the env", () => {
 		// A Camp authored as `acme/prod` is the `prod` Camp; keeping the whole
-		// string as the env would make `envType` inference fail and produce a
-		// Camp whose id contains a separator that Yard attachment then adds again.
-		const result = camp("acme/prod");
+		// string would give the Camp an empty local name.
+		const result = camp("acme/prod", { envType: "production" });
 		expect(result.env).toBe("prod");
 		expect(result.id).toBe("prod");
 		expect(result.name).toBe("prod");
@@ -71,13 +68,16 @@ describe("camp() — identity and naming", () => {
 	it("keeps id and name identical", () => {
 		// They are the same string by construction. A consumer that displays one
 		// and keys on the other must not be able to see them diverge.
-		const result = camp("staging");
+		const result = camp("staging", { envType: "staging" });
 		expect(result.id).toBe(result.name);
 	});
 
 	it("rejects an empty or non-string name", () => {
 		for (const name of ["", undefined, null, 7]) {
-			expect(() => camp(name as never), String(name)).toThrowError(TypeError);
+			expect(
+				() => camp(name as never, { envType: "development" }),
+				String(name),
+			).toThrowError(TypeError);
 		}
 	});
 
@@ -92,74 +92,51 @@ describe("camp() — identity and naming", () => {
 		);
 	});
 
-	it("strips a legacy -<provider> display suffix from the id", () => {
-		// The suffix was a display convention, not identity. Leaving it in would
-		// make `prod-aws` and `prod-azure` two different Camps that are actually
-		// the same segment placed twice.
-		for (const provider of [
-			"local",
-			"aws",
-			"azure",
-			"gcp",
-			"cloudflare",
-			"oci",
-			"wasm-sandbox",
-		]) {
-			expect(camp(`prod-${provider}`).id, provider).toBe("prod");
-		}
-		expect(camp("prod-AWS").id).toBe("prod");
+	it("preserves the Camp's authored id, including provider names", () => {
+		expect(camp("prod-aws", { envType: "prod-aws" }).id).toBe("prod-aws");
+		expect(camp("prod-azure", { envType: "prod-azure" }).id).toBe("prod-azure");
 	});
 
 	it("keeps a name that is only a provider word", () => {
-		// `camp("local")` is a legitimate Camp named for a local environment.
+		// A Camp can be named for a local environment.
 		// Stripping it would leave an empty id, so the whole-match case is
 		// deliberately preserved.
-		expect(camp("local").id).toBe("local");
-		expect(camp("aws").id).toBe("aws");
+		expect(camp("local", { envType: "development" }).id).toBe("local");
+		expect(camp("aws", { envType: "aws" }).id).toBe("aws");
 	});
 
 	it("does not strip a provider word that is not a suffix", () => {
-		expect(camp("aws-prod").id).toBe("aws-prod");
-		expect(camp("production").id).toBe("production");
+		expect(camp("aws-prod", { envType: "aws-prod" }).id).toBe("aws-prod");
+		expect(camp("production", { envType: "production" }).id).toBe("production");
 	});
 });
 
-describe("camp() — envType", () => {
-	it("infers a canonical envType from the env name", () => {
-		const cases: Array<[string, string]> = [
-			["prod", "production"],
-			["production", "production"],
-			["PROD", "production"],
-			["staging", "staging"],
-			["preview", "ephemeral"],
-			["pr", "ephemeral"],
-			["ephemeral", "ephemeral"],
-			["dev", "development"],
-			["development", "development"],
-			["local", "development"],
-		];
-		for (const [env, expected] of cases) {
-			// Inference exists for backwards compatibility only. Getting it wrong
-			// would mislabel a production Camp as development, and envType is what
-			// policy packs gate on.
-			expect(camp(env).envType, env).toBe(expected);
-		}
+describe("camp() — explicit envType", () => {
+	it.each([
+		"prod",
+		"dev",
+		"pr-42",
+		"yard/custom",
+	])("requires an authored environment type for %s", (name) => {
+		// @ts-expect-error A JavaScript caller can omit the required options.
+		expect(() => camp(name)).toThrow(/envType/);
+		// @ts-expect-error A JavaScript caller can omit the required envType.
+		expect(() => camp(name, {})).toThrow(/envType/);
 	});
-
-	it("falls back to the env name for anything it does not recognize", () => {
-		// Not "unknown" and not "development": an unrecognized env keeps its own
-		// name so a policy pack can still match on it exactly.
-		expect(camp("canary").envType).toBe("canary");
+	it.each([
+		"",
+		" \t",
+		null,
+		7,
+	])("refuses an invalid environment type %j", (value) => {
+		// @ts-expect-error A JavaScript caller can pass a malformed envType.
+		expect(() => camp("prod", { envType: value })).toThrow(/envType/);
 	});
-
-	it("prefers an explicit non-empty envType over inference", () => {
-		expect(camp("canary", { envType: "production" }).envType).toBe(
-			"production",
+	it("keeps the declared type, including custom types and qualified Camp names", () => {
+		expect(camp("yard/prod", { envType: "ephemeral" }).envType).toBe(
+			"ephemeral",
 		);
-		// An empty string is not an override — it falls back to inference rather
-		// than producing a Camp with no envType at all.
-		expect(camp("prod", { envType: "" }).envType).toBe("production");
-		expect(camp("prod", { envType: 7 as never }).envType).toBe("production");
+		expect(camp("dev", { envType: "canary" }).envType).toBe("canary");
 	});
 });
 
@@ -168,7 +145,9 @@ describe("camp() — tier", () => {
 		// `CAMP_TIERS` is a frozen record, not an array — the values are the
 		// wire form and appear in Camp ids.
 		for (const tier of Object.values(CAMP_TIERS)) {
-			expect(camp("prod", { tier }).tier, tier).toBe(tier);
+			expect(camp("prod", { envType: "production", tier }).tier, tier).toBe(
+				tier,
+			);
 		}
 		expect(Object.values(CAMP_TIERS)).toEqual([
 			"edge",
@@ -179,16 +158,14 @@ describe("camp() — tier", () => {
 		]);
 		// Absent, not null: a Camp that segments on some other axis has no tier,
 		// and a null would read as a tier value to anything doing a key check.
-		expect(Object.hasOwn(camp("prod"), "tier")).toBe(false);
+		expect(Object.hasOwn(camp("prod", { envType: "production" }), "tier")).toBe(
+			false,
+		);
 	});
 
 	it("refuses an unknown tier rather than inferring one", () => {
-		// The module states this explicitly: envType is inferred from the name
-		// for compatibility, but repeating that trick for tier would make a Camp
-		// called "data-migration" silently a data-tier segment — and tier drives
-		// network segmentation.
 		try {
-			camp("prod", { tier: "database" as never });
+			camp("prod", { envType: "production", tier: "database" as never });
 			expect.unreachable("an unknown tier must be refused");
 		} catch (error) {
 			expect(codeOf(error)).toBe("CAMP_TIER_UNKNOWN");
@@ -202,7 +179,7 @@ describe("camp() — tier", () => {
 describe("camp() — provider neutrality", () => {
 	it("refuses to own a Bindle", () => {
 		try {
-			camp("prod", { bindle: {} } as never);
+			camp("prod", { envType: "production", bindle: {} } as never);
 			expect.unreachable("a Camp must not own a Bindle");
 		} catch (error) {
 			// Ownership belongs on the deployment request. A Camp that owned one
@@ -217,7 +194,7 @@ describe("camp() — provider neutrality", () => {
 	it("refuses each legacy provider-selection key", () => {
 		for (const key of ["defaultProvider", "tiers", "bindings"]) {
 			expectMigrationRefusal(
-				() => camp("prod", { [key]: {} } as never),
+				() => camp("prod", { envType: "production", [key]: {} } as never),
 				/must not select a cloud provider/u,
 			);
 		}
@@ -226,16 +203,20 @@ describe("camp() — provider neutrality", () => {
 	it("refuses a provider-specific label", () => {
 		for (const key of ["provider", "providerId", "resolverId", "ProviderId"]) {
 			expectMigrationRefusal(
-				() => camp("prod", { labels: { [key]: "aws" } } as never),
+				() =>
+					camp("prod", {
+						envType: "production",
+						labels: { [key]: "aws" },
+					} as never),
 				/provider-specific label forbidden/u,
 			);
 		}
 	});
 
 	it("refuses a non-string label value", () => {
-		expect(() => camp("prod", { labels: { team: 7 } } as never)).toThrowError(
-			/label team must be a string/u,
-		);
+		expect(() =>
+			camp("prod", { envType: "production", labels: { team: 7 } } as never),
+		).toThrowError(/label team must be a string/u);
 	});
 
 	it("refuses every provider account identifier as a property key", () => {
@@ -256,6 +237,7 @@ describe("camp() — provider neutrality", () => {
 			expectMigrationRefusal(
 				() =>
 					camp("prod", {
+						envType: "production",
 						resourceMappings: [
 							{ selector: { resourceName: "db" }, properties: { [key]: "x" } },
 						],
@@ -270,6 +252,7 @@ describe("camp() — provider neutrality", () => {
 		// property gets the field they meant rather than an error — and the
 		// property does not shadow it.
 		const result = camp("prod", {
+			envType: "production",
 			resourceMappings: [
 				{
 					selector: { resourceName: "db" },
@@ -287,6 +270,7 @@ describe("camp() — provider neutrality", () => {
 			expectMigrationRefusal(
 				() =>
 					camp("prod", {
+						envType: "production",
 						resourceMappings: [{ selector: {}, [key]: "aws" }],
 					} as never),
 				/must not include provider/u,
@@ -298,6 +282,7 @@ describe("camp() — provider neutrality", () => {
 describe("camp() — canonicalization", () => {
 	it("sorts, de-duplicates and drops empties from require and prefer", () => {
 		const result = camp("prod", {
+			envType: "production",
 			require: ["b", "a", "b", "", "c"],
 			prefer: ["z", "y", "y"],
 		} as never);
@@ -311,29 +296,39 @@ describe("camp() — canonicalization", () => {
 	it("ignores a non-array require or prefer rather than throwing", () => {
 		// Tolerated because these arrive from hand-written topology files; the
 		// canonical empty list is a safer read than a crash mid-parse.
-		const result = camp("prod", { require: "a", prefer: 7 } as never);
+		const result = camp("prod", {
+			envType: "production",
+			require: "a",
+			prefer: 7,
+		} as never);
 		expect(result.require).toEqual([]);
 		expect(result.prefer).toEqual([]);
 	});
 
 	it("drops non-string members from a capability list", () => {
-		expect(camp("prod", { require: ["a", 7, null] } as never).require).toEqual([
-			"a",
-		]);
+		expect(
+			camp("prod", { envType: "production", require: ["a", 7, null] } as never)
+				.require,
+		).toEqual(["a"]);
 	});
 
 	it("sorts label keys", () => {
-		const result = camp("prod", { labels: { zeta: "1", alpha: "2" } });
+		const result = camp("prod", {
+			envType: "production",
+			labels: { zeta: "1", alpha: "2" },
+		});
 		expect(Object.keys(result.labels)).toEqual(["alpha", "zeta"]);
 	});
 
 	it("produces an identical Camp regardless of authoring order", () => {
 		const a = camp("prod", {
+			envType: "production",
 			require: ["b", "a"],
 			labels: { z: "1", a: "2" },
 			prefer: ["q"],
 		});
 		const b = camp("prod", {
+			envType: "production",
 			prefer: ["q"],
 			labels: { a: "2", z: "1" },
 			require: ["a", "b"],
@@ -345,44 +340,23 @@ describe("camp() — canonicalization", () => {
 describe("camp() — runtime requirements", () => {
 	it("prefers an explicit runtimeRequirements list", () => {
 		expect(
-			camp("prod", { runtimeRequirements: ["wasm", "node"] } as never)
-				.runtimeRequirements,
+			camp("prod", {
+				envType: "production",
+				runtimeRequirements: ["wasm", "node"],
+			} as never).runtimeRequirements,
 		).toEqual(["node", "wasm"]);
 	});
 
-	it("accepts a runtime descriptor as a string or an object with an id", () => {
-		expect(
-			camp("prod", { runtime: "wasm" } as never).runtimeRequirements,
-		).toEqual(["wasm"]);
-		expect(
-			camp("prod", { runtime: { id: "node22" } } as never).runtimeRequirements,
-		).toEqual(["node22"]);
-	});
-
-	it("falls back to the literal 'runtime' for a descriptor it cannot read", () => {
-		// Pinning the fallback rather than assuming it throws. A descriptor with
-		// no `id` yields the placeholder `"runtime"`, which will not match any
-		// real runtime capability — so the Camp fails placement loudly rather
-		// than being placed on an arbitrary runtime.
-		expect(
-			camp("prod", { runtime: { name: "node" } } as never).runtimeRequirements,
-		).toEqual(["runtime"]);
-		expect(camp("prod", { runtime: 7 } as never).runtimeRequirements).toEqual([
-			"runtime",
-		]);
-	});
-
-	it("ignores a falsy runtime and yields an empty list", () => {
-		expect(camp("prod").runtimeRequirements).toEqual([]);
-		expect(camp("prod", { runtime: "" } as never).runtimeRequirements).toEqual(
-			[],
-		);
+	it("refuses the singular runtime option", () => {
+		expect(() =>
+			camp("prod", { envType: "production", runtime: "wasm" } as never),
+		).toThrow(/runtimeRequirements/);
 	});
 });
 
 describe("camp() — resolver config", () => {
 	it("defaults to the shared empty config", () => {
-		const result = camp("prod");
+		const result = camp("prod", { envType: "production" });
 		expect(result.resolverConfig.pins).toEqual([]);
 		expect(result.resolverConfig.require).toEqual([]);
 		expect(result.resolverConfig.properties).toEqual({});
@@ -390,6 +364,7 @@ describe("camp() — resolver config", () => {
 
 	it("parses pins and canonicalizes the rest", () => {
 		const result = camp("prod", {
+			envType: "production",
 			resolverConfig: {
 				pins: [{ slot: "kv", resolverId: "sqlite" }],
 				require: ["b", "a"],
@@ -409,7 +384,10 @@ describe("camp() — resolver config", () => {
 			// A pin with no resolverId pins nothing; a pin with no slot pins
 			// everything. Both are silently wrong at resolution time.
 			expect(() =>
-				camp("prod", { resolverConfig: { pins: [pin] } } as never),
+				camp("prod", {
+					envType: "production",
+					resolverConfig: { pins: [pin] },
+				} as never),
 			).toThrowError(/resolver pin requires slot and resolverId/u);
 		}
 	});
@@ -419,6 +397,7 @@ describe("camp() — resolver config", () => {
 		// is exactly what the rest of this module works to eliminate.
 		expect(() =>
 			camp("prod", {
+				envType: "production",
 				resolverConfig: {
 					pins: [
 						{ slot: "kv", resolverId: "sqlite" },
@@ -432,6 +411,7 @@ describe("camp() — resolver config", () => {
 	it("refuses a property value that is not JSON-safe", () => {
 		expect(() =>
 			camp("prod", {
+				envType: "production",
 				resolverConfig: { properties: { fn: () => 1 } },
 			} as never),
 		).toThrowError(/must be JSON-safe/u);
@@ -439,6 +419,7 @@ describe("camp() — resolver config", () => {
 
 	it("keeps nested JSON property values, canonicalizing objects at depth", () => {
 		const result = camp("prod", {
+			envType: "production",
 			resolverConfig: {
 				properties: {
 					nested: { z: 1, a: [true, null, "s"] },
@@ -454,6 +435,7 @@ describe("camp() — resolver config", () => {
 describe("camp() — resource mappings", () => {
 	it("canonicalizes each rule and freezes it", () => {
 		const result = camp("prod", {
+			envType: "production",
 			resourceMappings: [
 				{
 					selector: { resourceKind: "kv" },
@@ -474,6 +456,7 @@ describe("camp() — resource mappings", () => {
 
 	it("omits optional rule fields that were not supplied", () => {
 		const rule = camp("prod", {
+			envType: "production",
 			resourceMappings: [{ selector: {} }],
 		} as never).resourceMappings[0];
 		// Absent rather than undefined-valued, so a serialized topology does not
@@ -485,21 +468,25 @@ describe("camp() — resource mappings", () => {
 	it("refuses a rule with no selector object", () => {
 		for (const rule of [{}, { selector: "all" }, null, "rule"]) {
 			expect(() =>
-				camp("prod", { resourceMappings: [rule] } as never),
+				camp("prod", {
+					envType: "production",
+					resourceMappings: [rule],
+				} as never),
 			).toThrowError(/resource mapping requires selector object/u);
 		}
 	});
 
 	it("ignores a non-array resourceMappings", () => {
 		expect(
-			camp("prod", { resourceMappings: {} } as never).resourceMappings,
+			camp("prod", { envType: "production", resourceMappings: {} } as never)
+				.resourceMappings,
 		).toEqual([]);
 	});
 });
 
 describe("attachCampToYard", () => {
 	it("namespaces identity under the Yard and derives the provider", () => {
-		const attached = attachCampToYard(camp("prod"), {
+		const attached = attachCampToYard(camp("prod", { envType: "production" }), {
 			yardId: "eu",
 			providerId: "aws",
 		});
@@ -513,7 +500,7 @@ describe("attachCampToYard", () => {
 	});
 
 	it("is idempotent for the same provider", () => {
-		const once = attachCampToYard(camp("prod"), {
+		const once = attachCampToYard(camp("prod", { envType: "production" }), {
 			yardId: "eu",
 			providerId: "aws",
 		});
@@ -525,7 +512,7 @@ describe("attachCampToYard", () => {
 	});
 
 	it("refuses a provider that disagrees with one already derived", () => {
-		const attached = attachCampToYard(camp("prod"), {
+		const attached = attachCampToYard(camp("prod", { envType: "production" }), {
 			yardId: "eu",
 			providerId: "aws",
 		});
@@ -548,15 +535,22 @@ describe("attachCampToYard", () => {
 			attachCampToYard(undefined as never, { yardId: "eu", providerId: "aws" }),
 		).toThrowError(/expects a Camp object/u);
 		expect(() =>
-			attachCampToYard(camp("prod"), { yardId: "", providerId: "aws" }),
+			attachCampToYard(camp("prod", { envType: "production" }), {
+				yardId: "",
+				providerId: "aws",
+			}),
 		).toThrowError(/yard id must be a non-empty string/u);
 		expect(() =>
-			attachCampToYard(camp("prod"), { yardId: "eu", providerId: "" }),
+			attachCampToYard(camp("prod", { envType: "production" }), {
+				yardId: "eu",
+				providerId: "",
+			}),
 		).toThrowError(/provider id must be a non-empty string/u);
 	});
 
 	it("merges resolver config, with the Yard overlay winning per slot", () => {
 		const base = camp("prod", {
+			envType: "production",
 			resolverConfig: {
 				pins: [{ slot: "kv", resolverId: "sqlite" }],
 				require: ["a"],
@@ -593,6 +587,7 @@ describe("attachCampToYard", () => {
 
 	it("keeps the Camp's mappings when the Yard supplies none", () => {
 		const base = camp("prod", {
+			envType: "production",
 			resourceMappings: [{ selector: { resourceKind: "kv" } }],
 		} as never);
 		const attached = attachCampToYard(base, {
@@ -607,6 +602,7 @@ describe("attachCampToYard", () => {
 	it("replaces the Camp's mappings when the Yard supplies its own", () => {
 		const attached = attachCampToYard(
 			camp("prod", {
+				envType: "production",
 				resourceMappings: [{ selector: { resourceKind: "kv" } }],
 			} as never),
 			{
@@ -624,7 +620,7 @@ describe("attachCampToYard", () => {
 	it("applies the neutrality guards to Yard-supplied mappings too", () => {
 		expectMigrationRefusal(
 			() =>
-				attachCampToYard(camp("prod"), {
+				attachCampToYard(camp("prod", { envType: "production" }), {
 					yardId: "eu",
 					providerId: "aws",
 					resourceMappings: [{ selector: {}, providerId: "aws" }],
@@ -636,7 +632,10 @@ describe("attachCampToYard", () => {
 
 describe("withResolvers", () => {
 	it("appends pins to an existing config", () => {
-		const result = withResolvers(camp("prod"), { kv: "sqlite", blob: "fs" });
+		const result = withResolvers(camp("prod", { envType: "production" }), {
+			kv: "sqlite",
+			blob: "fs",
+		});
 		expect(result.resolverConfig.pins).toEqual([
 			{ slot: "kv", resolverId: "sqlite" },
 			{ slot: "blob", resolverId: "fs" },
@@ -646,6 +645,7 @@ describe("withResolvers", () => {
 
 	it("refuses a pin that collides with one already present", () => {
 		const base = camp("prod", {
+			envType: "production",
 			resolverConfig: { pins: [{ slot: "kv", resolverId: "sqlite" }] },
 		} as never);
 		// Same reason as the parse-time guard: silently overriding would make
@@ -662,7 +662,7 @@ describe("withResolvers", () => {
 	});
 
 	it("leaves the original Camp untouched", () => {
-		const base = camp("prod");
+		const base = camp("prod", { envType: "production" });
 		withResolvers(base, { kv: "sqlite" });
 		// The input is frozen, so a mutating implementation would throw in strict
 		// mode — but this pins the intent rather than relying on the freeze.
@@ -670,10 +670,14 @@ describe("withResolvers", () => {
 	});
 });
 
-describe("campToShape", () => {
+describe("campToContract", () => {
 	it("reduces a Camp to its portable shape", () => {
-		const shape = campToShape(
-			camp("prod", { require: ["a"], labels: { team: "core" } }),
+		const shape = campToContract(
+			camp("prod", {
+				envType: "production",
+				require: ["a"],
+				labels: { team: "core" },
+			}),
 		);
 		expect(shape).toEqual({
 			id: "prod",
@@ -692,151 +696,12 @@ describe("campToShape", () => {
 	});
 
 	it("uses the local id for an attached Camp", () => {
-		const attached = attachCampToYard(camp("prod"), {
+		const attached = attachCampToYard(camp("prod", { envType: "production" }), {
 			yardId: "eu",
 			providerId: "aws",
 		});
 		// `eu/prod` is an identity within one topology. Carrying it into a shape
 		// would make the shape unusable in a topology with a different Yard.
-		expect(campToShape(attached).id).toBe("prod");
-	});
-});
-
-describe("parseLegacyCampMappings", () => {
-	const sel = (selector?: string, options: Record<string, unknown> = {}) =>
-		providerSelection("aws", selector ?? "default", options);
-
-	it("converts bindings, tiers and a default into rules", () => {
-		const result = parseLegacyCampMappings(
-			{
-				bindings: { db: sel("rds") },
-				tiers: { kv: sel("elasticache") },
-				defaultProvider: sel("fallback"),
-			},
-			"aws",
-		);
-		const selectors = result.resourceMappings.map((rule) => rule.selector);
-		// Bindings key on resource *name*, tiers on resource *kind*, and the
-		// default on nothing at all — three different match scopes that would
-		// silently collapse if any were mapped onto the wrong selector field.
-		expect(selectors).toEqual([
-			{ resourceName: "db" },
-			{ resourceKind: "kv" },
-			{},
-		]);
-		expect(result.resourceMappings.map((rule) => rule.resolverId)).toEqual([
-			"rds",
-			"elasticache",
-			"fallback",
-		]);
-	});
-
-	it("strips the provider id, keeping only the selector as a resolver", () => {
-		const result = parseLegacyCampMappings(
-			{ bindings: { db: sel("rds") } },
-			"aws",
-		);
-		// The whole point of the compatibility path: accept the legacy shape and
-		// emit a canonical Camp that names no provider.
-		expect(JSON.stringify(result.resourceMappings)).not.toContain("aws");
-		expect(result.deprecation).toMatch(/stripped from canonical camp/u);
-	});
-
-	it("refuses a mapping whose provider disagrees with the Yard", () => {
-		for (const input of [
-			{ defaultProvider: providerSelection("gcp") },
-			{ tiers: { kv: providerSelection("gcp") } },
-			{ bindings: { db: providerSelection("gcp") } },
-		]) {
-			// Accepting it would let a legacy topology place one resource on a
-			// provider the Yard does not use — which is the state this migration
-			// exists to make unrepresentable.
-			expectMigrationRefusal(
-				() => parseLegacyCampMappings(input, "aws"),
-				/!= yard provider aws/u,
-			);
-		}
-	});
-
-	it("returns nothing for an empty input", () => {
-		expect(parseLegacyCampMappings({}, "aws").resourceMappings).toEqual([]);
-	});
-
-	it("omits a default rule when the default selection has no selector", () => {
-		// `providerSelection` defaults the selector to "default", so this is the
-		// shape a hand-written legacy object takes. Pinning that a falsy selector
-		// produces no catch-all rule rather than one with an empty resolverId.
-		const result = parseLegacyCampMappings(
-			{ defaultProvider: { providerId: "aws", selector: "" } as never },
-			"aws",
-		);
-		expect(result.resourceMappings).toEqual([]);
-	});
-
-	it("carries selection options through as JSON properties", () => {
-		const result = parseLegacyCampMappings(
-			{ bindings: { db: sel("rds", { size: "small", nested: { a: 1 } }) } },
-			"aws",
-		);
-		expect(result.resourceMappings[0]?.properties).toEqual({
-			nested: { a: 1 },
-			size: "small",
-		});
-	});
-
-	it("freezes the emitted rule list", () => {
-		expect(
-			Object.isFrozen(
-				parseLegacyCampMappings({ bindings: { db: sel() } }, "aws")
-					.resourceMappings,
-			),
-		).toBe(true);
-	});
-});
-
-describe("providerSelection", () => {
-	it("builds a deeply frozen, key-sorted selection", () => {
-		const selection = providerSelection("aws", "rds", {
-			z: 1,
-			a: { d: 1, c: 2 },
-		});
-		expect(selection.kind).toBe("provider-selection");
-		expect(Object.keys(selection.options)).toEqual(["a", "z"]);
-		expect(Object.keys(selection.options.a as Record<string, unknown>)).toEqual(
-			["c", "d"],
-		);
-		// Deep freeze so a selection handed to two Yards cannot be mutated by one
-		// of them after the fact.
-		expect(Object.isFrozen(selection)).toBe(true);
-		expect(Object.isFrozen(selection.options)).toBe(true);
-		expect(Object.isFrozen(selection.options.a)).toBe(true);
-	});
-
-	it("defaults the selector and options", () => {
-		const selection = providerSelection("aws");
-		expect(selection.selector).toBe("default");
-		expect(selection.options).toEqual({});
-	});
-
-	it("refuses an empty providerId or selector, and a non-object options", () => {
-		expect(() => providerSelection("")).toThrowError(
-			/providerId must be a non-empty string/u,
-		);
-		expect(() => providerSelection("aws", "")).toThrowError(
-			/selector must be a non-empty string/u,
-		);
-		// Arrays are objects to `typeof`; accepting one would produce a selection
-		// whose options serialize as a list and match nothing.
-		expect(() => providerSelection("aws", "rds", [] as never)).toThrowError(
-			/options must be an object/u,
-		);
-	});
-
-	it("preserves array option values in order", () => {
-		// Only object keys are sorted. Arrays carry meaning in their order, so
-		// sorting them would change what the option says.
-		expect(
-			providerSelection("aws", "rds", { zones: ["c", "a", "b"] }).options.zones,
-		).toEqual(["c", "a", "b"]);
+		expect(campToContract(attached).id).toBe("prod");
 	});
 });

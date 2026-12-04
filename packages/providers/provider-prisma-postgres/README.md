@@ -114,13 +114,13 @@ way to reach `complete`, and it refuses to run before the transfer is attested.
 
 Two data-only surfaces sit in front of the driver.
 
-`PRISMA_CLAIMABLE_POSTGRES_SEMANTICS` is a **Resource Definition vNext**
+`PRISMA_CLAIMABLE_POSTGRES_SEMANTICS` is a **Resource Definition**
 semantics block: `productId`, the profile implementations, runtime models,
 structured capabilities, placement constraints, `bootstrapStrategyRef:
 "bootstrap.prisma.create-db/v1"`, `claimStrategyRef: "claim.prisma.database/v1"`,
 compiler and executor refs, trust evidence, source evidence, remediation hints,
-and the continuity facts. `PRISMA_RESOURCE_DEFINITION` wraps it with the legacy
-port/feature half so an older planner still resolves the product.
+and the continuity facts. `PRISMA_RESOURCE_DEFINITION` adds the data port,
+features, placement constraints and cost used by the manifest planner.
 
 The `ResourceDefinitionSemantics` shape is **mirrored structurally** in
 `src/semantics.ts` rather than imported from `@hobo/cloud`. That keeps the
@@ -128,7 +128,7 @@ dependency arrow pointing one way — a provider is a leaf, the control plane
 consumes it — and follows the precedent `@hobo/cloud` sets by declaring
 `RegistrableProvider` locally so its own `src/` never imports a provider.
 `test/semantics.test.ts` walks the required field list and the rules
-`parseResourceDefinitionVNext` enforces, so the mirror cannot drift silently.
+`parseProfileDefinition` enforces, so the mirror cannot drift silently.
 
 `compilePrismaProvision(requirement, placement)` turns a capability requirement
 plus a chosen placement into a `PrismaProvisionOperation`. It is **pure**: no

@@ -56,9 +56,9 @@ with **no Authorization** — 72h TTL, claim later). Zero project API keys.
 | `HOBO_OPENSAAS_DB_MOCK=1` | CI mock DATABASE_URL |
 | `HOBO_OPENSAAS_SERVER_MOCK=1` | CI mock server URL |
 
-Per-host 429 writes a **6h cooldown** under `$TMPDIR/hobo-anon-host-cooldown/`
-(plus legacy `$TMPDIR/hobo-openpouch-cooldown.json`) so Examples never hammer free
-anon quota. Competitor matrix: [`docs/competitors/anon-container-hosts.md`](../../docs/competitors/anon-container-hosts.md).
+A 429 response pauses that host for **6 hours**. The cooldown file lives under
+`HOBO_ANON_HOST_COOLDOWN_DIR`, which defaults to `$TMPDIR/hobo-anon-host-cooldown/`.
+An explicit host selection reports its cooldown. Automatic selection tries the next host. Competitor matrix: [`docs/competitors/anon-container-hosts.md`](../../docs/competitors/anon-container-hosts.md).
 CF last resort is a Neon-backed Worker shim, not a full Express/Prisma Wasp process.
 
 Local yards still use the Postgres OCI image via compose/bridge.

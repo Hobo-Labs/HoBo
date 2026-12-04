@@ -21,8 +21,9 @@
  * same catalog produce different row orders on different machines, and a diff of
  * a generated yard spec would show churn nobody wrote.
  */
-import { describe, expect, it } from "vitest";
 
+import type { ResourcePlan } from "@hobo/core";
+import { describe, expect, it } from "vitest";
 import { hostingerYardSpec } from "../src/default-yard.js";
 import {
 	assertLocalIacProgram,
@@ -45,7 +46,6 @@ import {
 	hostingerApiUrl,
 	hostingerTransportPolicy,
 } from "../src/transport.js";
-import type { ResourcePlan } from "../src/types.js";
 
 const PLAN = {
 	name: "api",

@@ -28,7 +28,7 @@ randomness. Every effect is an injected port.
 - `verification.ts` — `verifyPackManifest`, the only producer of
   `VerifiedPackManifest`.
 - `semantics.ts` — `toPackResourceSemantics` / `toPackSelectionCandidate`: the
-  Resource Definition vNext projection, always with `realization: "pack"`.
+  Resource Definition projection, always with `realization: "pack"`.
 - `config.ts` — `parsePackConfiguration`, which refuses to produce a
   configuration for a persistent pack with no storage bound.
 - `custody.ts` — credentials are **minted inside custody**; this process only ever
@@ -86,7 +86,7 @@ migration as a no-op would be the more attractive lie.
 `@hobo/cloud` is a **dev** dependency: the projection is structural, so describing
 a pack does not pull the control plane in.
 `test/resource-definition-compat.test.ts` assigns the result to the real
-`ResourceDefinitionSemantics`, runs the real `parseResourceDefinitionVNext`, and
+`ResourceDefinitionSemantics`, runs the real `parseProfileDefinition`, and
 asserts the candidate matches what `toSelectionCandidate` derives. If either type
 drifts, that file stops compiling.
 

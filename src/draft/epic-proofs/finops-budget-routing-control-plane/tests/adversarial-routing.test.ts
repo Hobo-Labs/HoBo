@@ -45,6 +45,16 @@ async function fixture() {
 	};
 }
 
+test("an unsupported cost objective is refused before any budget or provider decision", async () => {
+	const input = await fixture();
+	input.intent.routing.objective = "cost";
+	const result = route(input);
+	assert.equal(result.status, "rejected");
+	assert.ok(result.parse.errors.some((error) => error.includes("unsupported routing objective")));
+	assert.equal("routingDecision" in result, false);
+	assert.equal("actionPlan" in result, false);
+});
+
 test("latency and availability requirements reject candidates before scoring", async () => {
 	const input = await fixture();
 	input.candidates = [
@@ -285,7 +295,7 @@ test("approved derived and user compositions actually compute their declared wei
 
 test("a challenger needs sustained margin evidence in addition to cooldown", async () => {
 	const input = await fixture();
-	input.intent.routing.objective = "cost";
+	input.intent.routing.objective = "min-cost";
 	const incumbent = {
 		...input.candidates[0],
 		id: "current",
@@ -399,7 +409,7 @@ test("opaque owner names are not interpreted as provider instructions", async ()
 
 test("cost-only routing retains exact monetary ordering below displayed score precision", async () => {
 	const input = await fixture();
-	input.intent.routing.objective = "cost";
+	input.intent.routing.objective = "min-cost";
 	const candidate = input.candidates[0];
 	input.candidates = [
 		{

@@ -11,7 +11,7 @@ package architecture_evidence
 	capability: #CapabilityClass
 	budget: #Budget
 	constraints: #Constraints
-	routing: {objective: "balanced" | "cost" | "reliability" | "performance" | "customBlend"}
+	routing: {objective: "balanced" | "min-cost" | "reliability" | "performance" | "customBlend"}
 }
 #OwnerRef: {tenant: #Nonempty, workspace: #Nonempty, environment: #Nonempty}
 #CapabilityClass: {
@@ -133,7 +133,7 @@ package architecture_evidence
 	durability: string
 	compliance: #Nonempty
 }
-#RoutingPreferences: {objective: "balanced" | "cost" | "reliability" | "performance" | "customBlend"}
+#RoutingPreferences: {objective: "balanced" | "min-cost" | "reliability" | "performance" | "customBlend"}
 #BudgetScope: #OwnerRef
 #ConstraintResult: {candidateId: #Nonempty, passed: bool, reasons: [...string]}
 #MetricVector: {

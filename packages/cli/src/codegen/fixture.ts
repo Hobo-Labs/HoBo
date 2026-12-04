@@ -1,7 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { JsonValue } from "../json.js";
-import { stableStringify } from "./text.js";
+import { stableStringify } from "ts-autocode-grounding";
 import { type CodegenLayout, defaultCodegenLayout } from "./types.js";
 
 // The canonical ticket/incident fixture project used by build/codegen tests

@@ -1,142 +1,37 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { clone, create } from "@bufbuild/protobuf";
 import {
-	BudgetLedgerSnapshotSchema,
-	createSqliteBudgetAdmissionAuthority,
 	HostingQuoteSchema,
 	ProviderAccountExposureSchema,
 } from "@hobo/broker";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-	AccountSchema,
 	ConfigurationSchema,
 	ConnectionSchema,
 	JobSchema,
 	type Lease,
 	OfferSchema,
 } from "../src/_generated/ci_pb.js";
-import { parsePipeline } from "../src/execution.js";
 import {
-	ciFinancialPlanHash,
-	ciRequestDigest,
 	ciReservationId,
 	createCiSharedBudgetHooks,
 } from "../src/shared-budget.js";
 import { SqliteCiStore } from "../src/sqlite-store.js";
 import { LeaseStore } from "../src/store.js";
+import {
+	createBudgetStoreFixture,
+	NOW,
+	quoteLease,
+	UNTIL,
+} from "./fixtures/shared-budget-store.js";
 
-const NOW = "2026-10-30T12:00:00Z";
-const UNTIL = "2026-10-31T00:00:00Z";
 const cleanup: (() => void)[] = [];
 afterEach(() => {
 	for (const close of cleanup.splice(0).reverse()) close();
 });
 function setup(enforcement: "strict" | "conservative" = "conservative") {
-	const directory = mkdtempSync(join(tmpdir(), "hobo-ci-store-parent-"));
-	cleanup.push(() => rmSync(directory, { recursive: true, force: true }));
-	const parent = createSqliteBudgetAdmissionAuthority({
-		path: join(directory, "parent.sqlite"),
-		now: () => NOW,
-		snapshot: create(BudgetLedgerSnapshotSchema, {
-			identity: {
-				tenantId: "tenant",
-				budgetId: "shared",
-				periodId: "p1",
-				policyRevision: "r1",
-			},
-			limitMicros: 300,
-			observedAt: NOW,
-			validUntil: UNTIL,
-			providerAccounts: [
-				{ providerAccountId: "owned", limitMicros: 300 },
-				{ providerAccountId: "owned-b", limitMicros: 300 },
-			],
-		}),
-	});
-	cleanup.push(() => parent.close());
-	const account = create(AccountSchema, {
-		id: "ci",
-		budgetMicros: 300,
-		maxRuntimeMinutes: 1,
-		startupMinutes: 1,
-		budgetPolicy: {
-			schemaVersion: "hobo.budget-policy/v1",
-			tenantId: "tenant",
-			budgetId: "shared",
-			periodId: "p1",
-			revision: "r1",
-			workloads: ["hosting", "ci"],
-			currency: "USD",
-			limitMicros: 300,
-			objective: "min-cost",
-			enforcement,
-			periodKind: "manual",
-			constraints: [
-				{ key: "work.concurrent", workload: "ci", unit: "count", maximum: 10 },
-				{ key: "ci.attempts", workload: "ci", unit: "count", maximum: 3 },
-				{
-					key: "ci.queue.duration",
-					workload: "ci",
-					unit: "ms",
-					maximum: 60000,
-				},
-				{ key: "work.duration", workload: "ci", unit: "ms", maximum: 120000 },
-			],
-		},
-		offers: [
-			create(OfferSchema, {
-				id: "native",
-				provider: "github",
-				providerAccountId: "owned",
-				budgetMicros: 300,
-				priceMicrosPerMinute: 100,
-				concurrency: 10,
-				enabled: true,
-				bridgeAcknowledged: true,
-				runsOn: "ubuntu-24.04",
-				observedAt: NOW,
-				validUntil: UNTIL,
-				sourceUrl: "https://example.test/usage",
-			}),
-		],
-	});
-	const config = create(ConfigurationSchema, { accounts: [account] });
-	const pipeline = parsePipeline(
-		JSON.stringify({
-			id: "build",
-			accountId: "ci",
-			timeoutSeconds: 30,
-			steps: [{ id: "test", argv: ["true"] }],
-		}),
-	);
-	return { directory, parent, account, config, pipeline };
-}
-function quoteLease(lease: Lease) {
-	return create(HostingQuoteSchema, {
-		quoteId: `quote:${ciReservationId(lease)}`,
-		yardId: `ci:${lease.accountId}`,
-		providerId: lease.provider,
-		ownerTenantId: lease.budgetTenantId,
-		currency: "USD",
-		totalMicros: lease.reservedPaidMicros,
-		liabilityBoundMicros: lease.reservedPaidMicros,
-		observedAt: NOW,
-		validUntil: UNTIL,
-		components: [
-			{ name: "full-native-exposure", costMicros: lease.reservedPaidMicros },
-		],
-		requestDigest: ciRequestDigest(lease),
-		financialPlanHash: ciFinancialPlanHash(lease),
-		providerAccounts: [
-			{
-				providerAccountId: lease.providerAccountId,
-				liabilityMicros: lease.reservedPaidMicros,
-			},
-		],
-	});
+	return createBudgetStoreFixture(cleanup, enforcement);
 }
 
 describe("real SQLite CI and parent authority composition", () => {
@@ -282,13 +177,7 @@ describe("real SQLite CI and parent authority composition", () => {
 		});
 		cleanup.push(() => store.close());
 		store.configure(h.config, 0, NOW);
-		const lease = store.reservePipeline(
-			h.account,
-			h.pipeline,
-			"digest",
-			["native"],
-			NOW,
-		);
+		const lease = store.reservePipeline(h.account, h.pipeline, ["native"], NOW);
 		if (!lease) throw new Error("missing lease");
 		store.transition(
 			lease.id,
@@ -335,7 +224,7 @@ describe("real SQLite CI and parent authority composition", () => {
 					key: "provider.cost",
 					workload: "ci",
 					unit: "USD.micros",
-					target: "owned-b",
+					target: "github:owned-b",
 					maximum: 50,
 				},
 			],
@@ -349,13 +238,7 @@ describe("real SQLite CI and parent authority composition", () => {
 		});
 		cleanup.push(() => store.close());
 		store.configure(h.config, 0, NOW);
-		const lease = store.reservePipeline(
-			h.account,
-			h.pipeline,
-			"digest",
-			["native"],
-			NOW,
-		);
+		const lease = store.reservePipeline(h.account, h.pipeline, ["native"], NOW);
 		if (spent > 50) {
 			expect(lease).toBeUndefined();
 			expect(h.parent.read(NOW).reservedMicros).toBe(0);
@@ -429,7 +312,7 @@ describe("real SQLite CI and parent authority composition", () => {
 				requestDigest: "hosting:request",
 				components: [{ name: "hosting-liability", costMicros: 200 }],
 				providerAccounts: [
-					{ providerAccountId: "owned", liabilityMicros: 200 },
+					{ providerAccountId: "github:owned", liabilityMicros: 200 },
 				],
 			}),
 		});
@@ -463,13 +346,7 @@ describe("real SQLite CI and parent authority composition", () => {
 		if (kind === "runner") store.queue(demand, NOW);
 		const reserve = () =>
 			kind === "pipeline"
-				? store.reservePipeline(
-						h.account,
-						h.pipeline,
-						"digest",
-						["native"],
-						NOW,
-					)
+				? store.reservePipeline(h.account, h.pipeline, ["native"], NOW)
 				: store.reserve(h.account, demand, NOW);
 		expect(reserve()).toBeUndefined();
 		expect(store.all()).toEqual([]);
@@ -516,7 +393,7 @@ describe("real SQLite CI and parent authority composition", () => {
 		cleanup.push(() => store.close());
 		store.configure(h.config, 0, NOW);
 		expect(
-			store.reservePipeline(h.account, h.pipeline, "digest", ["native"], NOW),
+			store.reservePipeline(h.account, h.pipeline, ["native"], NOW),
 		).toBeUndefined();
 		expect(store.all()).toEqual([]);
 		expect(h.parent.read(NOW).reservedMicros).toBe(0);
@@ -534,7 +411,7 @@ describe("real SQLite CI and parent authority composition", () => {
 		cleanup.push(() => store.close());
 		store.configure(h.config, 0, NOW);
 		expect(() =>
-			store.reservePipeline(h.account, h.pipeline, "digest", ["native"], NOW),
+			store.reservePipeline(h.account, h.pipeline, ["native"], NOW),
 		).toThrow("bound");
 		expect(store.all()).toEqual([]);
 		expect(h.parent.read(NOW).reservedMicros).toBe(0);
@@ -555,18 +432,12 @@ describe("real SQLite CI and parent authority composition", () => {
 			"CREATE TRIGGER reject_lease BEFORE INSERT ON leases BEGIN SELECT RAISE(FAIL, 'injected CI commit failure'); END",
 		);
 		expect(() =>
-			store.reservePipeline(h.account, h.pipeline, "digest", ["native"], NOW),
+			store.reservePipeline(h.account, h.pipeline, ["native"], NOW),
 		).toThrow("injected CI commit failure");
 		expect(store.all()).toEqual([]);
 		expect(h.parent.read(NOW).reservedMicros).toBe(200);
 		database.exec("DROP TRIGGER reject_lease");
-		const lease = store.reservePipeline(
-			h.account,
-			h.pipeline,
-			"digest",
-			["native"],
-			NOW,
-		);
+		const lease = store.reservePipeline(h.account, h.pipeline, ["native"], NOW);
 		expect(lease?.reservedPaidMicros).toBe(200);
 		expect(lease?.budgetAdmissionAttempt).toBe(1);
 		expect(h.parent.read(NOW).reservedMicros).toBe(200);
@@ -595,13 +466,7 @@ describe("real SQLite CI and parent authority composition", () => {
 		});
 		cleanup.push(() => store.close());
 		store.configure(h.config, 0, NOW);
-		const first = store.reservePipeline(
-			h.account,
-			h.pipeline,
-			"digest",
-			["native"],
-			NOW,
-		);
+		const first = store.reservePipeline(h.account, h.pipeline, ["native"], NOW);
 		if (!first) throw new Error("missing first admission");
 		store.transition(
 			first.id,
@@ -632,7 +497,6 @@ describe("real SQLite CI and parent authority composition", () => {
 		const second = store.reservePipeline(
 			h.account,
 			h.pipeline,
-			"digest",
 			["native-b"],
 			NOW,
 		);
@@ -670,7 +534,7 @@ describe("real SQLite CI and parent authority composition", () => {
 		cleanup.push(() => store.close());
 		store.configure(h.config, 0, NOW);
 		expect(
-			store.reservePipeline(h.account, h.pipeline, "digest", ["native"], NOW),
+			store.reservePipeline(h.account, h.pipeline, ["native"], NOW),
 		).toBeUndefined();
 		expect(store.all()).toEqual([]);
 		expect(h.parent.read(NOW).reservedMicros).toBe(0);
@@ -704,13 +568,7 @@ describe("real SQLite CI and parent authority composition", () => {
 		});
 		cleanup.push(() => store.close());
 		store.configure(h.config, 0, NOW);
-		const lease = store.reservePipeline(
-			h.account,
-			h.pipeline,
-			"digest",
-			["native"],
-			NOW,
-		);
+		const lease = store.reservePipeline(h.account, h.pipeline, ["native"], NOW);
 		if (!lease) throw new Error("missing lease");
 		const next = clone(ConfigurationSchema, h.config);
 		const policy = next.accounts[0]?.budgetPolicy;
@@ -799,13 +657,13 @@ describe("real SQLite CI and parent authority composition", () => {
 		cleanup.push(() => store.close());
 		store.configure(h.config, 0, NOW);
 		expect(() =>
-			store.reservePipeline(h.account, h.pipeline, "digest", ["native"], NOW),
+			store.reservePipeline(h.account, h.pipeline, ["native"], NOW),
 		).toThrow("unknown parent reservation acknowledgement");
 		expect(store.all()).toEqual([]);
 		expect(h.parent.read(NOW).reservedMicros).toBe(200);
 		loseAck = false;
 		expect(
-			store.reservePipeline(h.account, h.pipeline, "digest", ["native"], NOW),
+			store.reservePipeline(h.account, h.pipeline, ["native"], NOW),
 		).toMatchObject({ budgetAdmissionAttempt: 1, reservedPaidMicros: 200 });
 		expect(h.parent.read(NOW).reservedMicros).toBe(200);
 		expect(store.all()).toHaveLength(1);
@@ -832,7 +690,7 @@ describe("real SQLite CI and parent authority composition", () => {
 				evidence.usageEvidenceRef === "native:invoice:zero" &&
 				evidence.sourceStoppedEvidenceRef === "native:operation-terminal" &&
 				evidence.providerAccounts?.length === 1 &&
-				evidence.providerAccounts[0]?.providerAccountId === "owned" &&
+				evidence.providerAccounts[0]?.providerAccountId === "github:owned" &&
 				evidence.providerAccounts[0].liabilityMicros === 0,
 		});
 		const store = new LeaseStore(":memory:", undefined, {
@@ -840,13 +698,7 @@ describe("real SQLite CI and parent authority composition", () => {
 		});
 		cleanup.push(() => store.close());
 		store.configure(h.config, 0, NOW);
-		const lease = store.reservePipeline(
-			h.account,
-			h.pipeline,
-			"digest",
-			["native"],
-			NOW,
-		);
+		const lease = store.reservePipeline(h.account, h.pipeline, ["native"], NOW);
 		if (!lease) throw new Error("missing lease");
 		let effects = 0;
 		expect(() => {
@@ -871,7 +723,7 @@ describe("real SQLite CI and parent authority composition", () => {
 			sourceStoppedEvidenceRef: "native:operation-terminal",
 			providerAccounts: [
 				create(ProviderAccountExposureSchema, {
-					providerAccountId: "owned",
+					providerAccountId: "github:owned",
 					liabilityMicros: 0,
 				}),
 			],

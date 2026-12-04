@@ -7,7 +7,7 @@
  * a stage may carry ordered target `groups` executed with bounded `concurrency`,
  * a `maxFailures` halt threshold, `approval` barriers (stage- or group-scoped),
  * and deterministic resume-from-halt (`resumeFrom` on `RolloutState`).
- * Percent-only stages remain the degenerate case — existing records stay valid.
+ * Percent-only stages advance the flag and gateway weights directly.
  * Every transition is an event in the engine journal and state is computed by
  * the pure `applyRolloutEvent` reducer, so `replayRolloutJournal` reconstructs
  * identical state from the journal by construction.
@@ -69,7 +69,7 @@ export type RolloutStage = Readonly<{
 		golden?: boolean;
 		guardrailMetric?: string;
 	}>;
-	/** Ordered target groups; absent/empty = degenerate percent-only stage. */
+	/** Ordered target groups. An empty list defines a percent-only stage. */
 	groups?: readonly RolloutTargetGroup[];
 	/** Stage-default max parallel targets per group. */
 	concurrency?: number;
@@ -404,11 +404,10 @@ export class OpenDeliveryEngine {
 		const frozen = freezePolicy(policy);
 		const id = `rollout_${randomUUID().replace(/-/g, "").slice(0, 10)}`;
 		const stage0 = first(frozen.stages);
-		// Degenerate percent-ramp start keeps the pre-staged behavior byte-for-byte.
-		const legacyStart = !isGrouped(stage0) && stage0.approval !== true;
-		const startPercent = legacyStart ? clamp(stage0.percent) : 0;
+		const startImmediately = !isGrouped(stage0) && stage0.approval !== true;
+		const startPercent = startImmediately ? clamp(stage0.percent) : 0;
 		const startWeight =
-			legacyStart && frozen.traffic === "gateway-weighted"
+			startImmediately && frozen.traffic === "gateway-weighted"
 				? clamp(frozen.gatewayWeightPercent ?? stage0.percent)
 				: 0;
 		this.transition(ROLLOUT_EVENTS.Started, {
@@ -419,7 +418,7 @@ export class OpenDeliveryEngine {
 			gatewayWeightPercent: startWeight,
 			policy: frozen,
 		});
-		if (legacyStart) {
+		if (startImmediately) {
 			this.applyFlagPercent(frozen.flag, startPercent);
 			return this.require(id);
 		}
@@ -728,10 +727,8 @@ export class OpenDeliveryEngine {
 			key: flag,
 			// Kill-switch forces zero percent; otherwise apply the stage percent.
 			percentage: killSwitch ? 0 : percent,
-			enabled: true,
 			state: "ENABLED",
 			killSwitch,
-			defaultValue: existing?.defaultValue ?? false,
 			variants: existing?.variants,
 			defaultVariant: existing?.defaultVariant,
 			...(existing?.migrationId !== undefined

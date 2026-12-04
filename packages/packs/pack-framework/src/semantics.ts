@@ -2,7 +2,7 @@
  * Projecting a verified pack into the product catalog.
  *
  * A pack is selectable by exactly the same machinery as a managed product — it
- * produces a Resource Definition vNext semantics block and a
+ * produces a Resource Definition semantics block and a
  * {@link SelectionCandidate} — but three facts are not negotiable and are set
  * here rather than accepted from a caller:
  *
@@ -24,7 +24,7 @@ import type {
 	SelectionCandidate,
 } from "@hobo/capability-profiles";
 
-import { RESOURCE_DEFINITION_VNEXT_SCHEMA } from "./constants.js";
+import { RESOURCE_DEFINITION_SCHEMA } from "./constants.js";
 import type { VerifiedPackManifest } from "./verification.js";
 
 export type PackPlacementConstraint = {
@@ -117,7 +117,7 @@ function migrationProfilesOf(
  * The return type is inferred so this package never re-declares
  * `ResourceDefinitionSemantics`; `test/resource-definition-compat.test.ts`
  * asserts structural assignability against the real type in `@hobo/cloud` and
- * runs the real `parseResourceDefinitionVNext` over the result.
+ * runs the real `parseProfileDefinition` over the result.
  */
 export function toPackResourceSemantics(
 	manifest: VerifiedPackManifest,
@@ -125,7 +125,7 @@ export function toPackResourceSemantics(
 ) {
 	const persistent = manifest.persistence.requirement === "required";
 	return {
-		schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
+		schemaVersion: RESOURCE_DEFINITION_SCHEMA,
 		// SAFETY: `productId: manifest.packId as string,` is required at this I/O or test boundary.
 		productId: String(manifest.packId),
 		displayName: manifest.displayName,

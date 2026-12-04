@@ -196,15 +196,14 @@ describe("decidePlacement request parsing", () => {
 			candidates: [candidate("a")],
 			ledgerView: ledgerView([account("a")]),
 		});
-		expect(result.objective).toBe("maximize-credits");
+		expect(result.objective).toBe("min-cost");
 		expect(result.ok).toBe(true);
 	});
 
 	it("refuses an unsupported objective", () => {
-		// Only one objective exists today. Accepting an unknown one would rank by
-		// credits while telling the caller it optimised for something else.
+		// Unsupported objectives must be rejected before ranking.
 		expect(() => placement({ objective: "minimize-latency" })).toThrow(
-			/objective must be maximize-credits/u,
+			/objective must be min-cost or maximize-credits/u,
 		);
 	});
 

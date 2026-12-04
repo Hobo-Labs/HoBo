@@ -1,4 +1,5 @@
 import { featureSpecsToStoreInputs, features } from "@hobo/bindles";
+import { type CommandRunInput, parseArgv } from "@hobo/cli";
 import {
 	createHarness,
 	createLocalFeatureClient,
@@ -6,35 +7,56 @@ import {
 } from "@hobo/identity";
 import { describe, expect, it } from "vitest";
 import { createFeatureCommand } from "../src/feature-command.js";
-import { isJsonBoolean, isJsonObject, type JsonObject } from "../src/json.js";
+import { isJsonBoolean, isJsonObject } from "../src/json.js";
 
-function runInput(args: string[], flags: JsonObject = {}) {
+function runInput(args: string[]): CommandRunInput {
+	const parsed = parseArgv(["feature", ...args], { cwd: "/tmp" });
 	return {
-		args,
-		flags,
-		context: { cwd: "/tmp", projectDir: "/tmp" },
+		verb: "feature",
+		args: parsed.args,
+		flags: parsed.flags,
+		context: {
+			cwd: parsed.cwd,
+			projectDir: null,
+			identity: null,
+			clients: { readApi: "local", runtime: "local" },
+		},
 		emitProgress: () => {},
 	};
 }
 
 describe("hobo feature (OpenFeature observe)", () => {
+	it("honours the declared state and preserves it across a percent-only edit", async () => {
+		const store = new FeatureFlagStore();
+		const cmd = createFeatureCommand({ store });
+		await cmd.run(runInput(["set", "checkout", "--state", "DISABLED"]));
+		await cmd.run(runInput(["set", "checkout", "--percent", "60"]));
+		expect(store.get("checkout")).toMatchObject({
+			state: "DISABLED",
+			percentage: 60,
+		});
+		expect(() => runInput(["set", "checkout", "--enabled", "false"])).toThrow(
+			/Unknown option/u,
+		);
+		const invalid = await cmd.run(
+			runInput(["set", "checkout", "--state", "typo"]),
+		);
+		expect(invalid.ok).toBe(false);
+		expect(store.get("checkout")?.state).toBe("DISABLED");
+	});
+
 	it("list / set / eval / kill against an injected store", async () => {
 		const store = new FeatureFlagStore();
 		const cmd = createFeatureCommand({ store, env: {} });
 
-		const set = await cmd.run(
-			// SAFETY: assertion required at this I/O or test boundary.
-			runInput(["set", "checkout"], { percent: 40 }) as never,
-		);
+		const set = await cmd.run(runInput(["set", "checkout", "--percent", "40"]));
 		expect(set.ok).toBe(true);
 		expect(store.get("checkout")?.percentage).toBe(40);
 
-		// SAFETY: assertion required at this I/O or test boundary.
-		const list = await cmd.run(runInput(["list"]) as never);
+		const list = await cmd.run(runInput(["list"]));
 		expect(list.ok).toBe(true);
 		expect(list.data?.openFeatureOnly).toBe(true);
 		expect(
-			// SAFETY: assertion required at this I/O or test boundary.
 			Array.isArray(list.data?.flags) &&
 				list.data.flags.some(
 					(flag) => isJsonObject(flag) && flag.key === "checkout",
@@ -42,18 +64,20 @@ describe("hobo feature (OpenFeature observe)", () => {
 		).toBe(true);
 
 		const evald = await cmd.run(
-			// SAFETY: assertion required at this I/O or test boundary.
-			runInput(["eval", "checkout"], {
-				tenant: "acme",
-				subject: "user:alice",
-			}) as never,
+			runInput([
+				"eval",
+				"checkout",
+				"--tenant",
+				"acme",
+				"--subject",
+				"user:alice",
+			]),
 		);
 		expect(evald.ok).toBe(true);
 		expect(evald.data?.provider).toBe("hobo-feature-flag");
 		expect(isJsonBoolean(evald.data?.value)).toBe(true);
 
-		// SAFETY: assertion required at this I/O or test boundary.
-		const kill = await cmd.run(runInput(["kill", "checkout"]) as never);
+		const kill = await cmd.run(runInput(["kill", "checkout"]));
 		expect(kill.ok).toBe(true);
 		expect(store.get("checkout")?.killSwitch).toBe(true);
 	});
@@ -61,12 +85,10 @@ describe("hobo feature (OpenFeature observe)", () => {
 	it("canary and experiment status are native subcommands", async () => {
 		const store = new FeatureFlagStore();
 		const cmd = createFeatureCommand({ store, env: {} });
-		// SAFETY: assertion required at this I/O or test boundary.
-		const canary = await cmd.run(runInput(["canary"]) as never);
+		const canary = await cmd.run(runInput(["canary", "status"]));
 		expect(canary.ok).toBe(true);
 		expect(canary.code).toBe("HOBO_CANARY_STATUS");
-		// SAFETY: assertion required at this I/O or test boundary.
-		const exp = await cmd.run(runInput(["experiment"]) as never);
+		const exp = await cmd.run(runInput(["experiment", "status"]));
 		expect(exp.ok).toBe(true);
 		expect(exp.code).toBe("HOBO_EXPERIMENT_STATUS");
 	});

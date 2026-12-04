@@ -1,11 +1,9 @@
-import { clone, create, toJsonString } from "@bufbuild/protobuf";
-import { stableHash } from "@hobo/dispatcher";
+import { clone, create } from "@bufbuild/protobuf";
 import {
 	type Account,
 	type Lease,
 	type PipelineResult,
 	PipelineResultSchema,
-	PipelineSchema,
 } from "./_generated/ci_pb.js";
 import {
 	BackendUnavailableError,
@@ -16,7 +14,7 @@ import {
 	type PipelineUsageScope,
 	supportsPipeline,
 } from "./execution.js";
-import type { LeaseStore } from "./store.js";
+import { type LeaseStore, pipelineInputDigest } from "./store.js";
 
 /** Backend bindings are scoped to the authenticated account's real execution contexts. */
 export class PipelineScheduler {
@@ -70,9 +68,7 @@ export class PipelineScheduler {
 				id: pipeline.id,
 				status: "cancelled",
 			});
-		const digest = stableHash(
-			JSON.parse(toJsonString(PipelineSchema, pipeline)),
-		);
+		const digest = pipelineInputDigest(pipeline);
 		const previous = this.store
 			.all()
 			.filter(
@@ -96,7 +92,7 @@ export class PipelineScheduler {
 				const backend = this.bindings.get(offer.id);
 				return (
 					backend !== undefined &&
-					backend.kind === (offer.backend || "gh-actions") &&
+					backend.kind === offer.backend &&
 					supportsPipeline(backend, pipeline)
 				);
 			})
@@ -105,7 +101,6 @@ export class PipelineScheduler {
 			const lease = this.store.reservePipeline(
 				account,
 				pipeline,
-				digest,
 				eligible,
 				this.now(),
 			);

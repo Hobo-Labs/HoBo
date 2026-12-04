@@ -342,6 +342,7 @@ describe("event-log patterns on the real event store and real SQLite engines", (
 			source,
 			target,
 			batch: 5,
+			heldWriterToken: () => (quiesced ? "owner-epoch-2" : undefined),
 			quiesce: () => {
 				quiesced = true;
 				return { fenceToken: "owner-epoch-2" };

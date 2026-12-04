@@ -159,7 +159,7 @@ describe("createConnectorRegistry", () => {
 					budgetUsd: 100,
 					spendCapUsd: 50,
 				},
-				delivery: { engine: "in-proc", syncMode: "manual" },
+				delivery: { reconcilerMode: "conductor", syncMode: "manual" },
 				requiredConnectorKinds: ["cloudflare"],
 			},
 			catalog,

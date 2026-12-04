@@ -47,7 +47,7 @@ describe("bare-metal yard e2e", () => {
 		expect(envelope.data.config.kind).toBe("bare-metal");
 		expect(envelope.data.config.name).toBe("local");
 		expect(envelope.data.config.defaultPort).toBe(4100);
-		// Broker-runtime prefers wasm when tooling can be equipped.
+		// A new Yard starts with the local runtime installed.
 		expect(
 			// SAFETY: assertion required at this I/O or test boundary.
 			(envelope.data.config as { componentHost?: string }).componentHost,
@@ -111,7 +111,7 @@ describe("bare-metal yard e2e", () => {
 			`http://hello-bindle.${INTERNAL_MESH_HOST}/api`,
 		);
 
-		// Public TCP must not answer on basePort+1 (legacy dual-port posture).
+		// The private API must not bind a public TCP port.
 		await expect(
 			fetch(`http://127.0.0.1:${basePort + 1}/hello?name=Yard`, {
 				signal: AbortSignal.timeout(500),

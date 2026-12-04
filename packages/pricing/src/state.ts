@@ -11,7 +11,7 @@ import { stableHash } from "./json.js";
 import type { PricingRejectionCode } from "./types.js";
 
 const UTC_PATTERN =
-	/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$/;
+	/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3}0*)?Z$/;
 const DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
 
 export class PricingFault extends Error {
@@ -28,11 +28,14 @@ export function parseUtc(value: string, path: string): number {
 	if (!UTC_PATTERN.test(value)) {
 		throw new PricingFault(
 			"INVALID_PRICING_INPUT",
-			`${path} must be an explicit UTC timestamp`,
+			`${path} must be an explicit UTC timestamp representable in milliseconds`,
 		);
 	}
 	const parsed = Date.parse(value);
-	if (!Number.isFinite(parsed)) {
+	if (
+		!Number.isFinite(parsed) ||
+		new Date(parsed).toISOString().slice(0, 19) !== value.slice(0, 19)
+	) {
 		throw new PricingFault(
 			"INVALID_PRICING_INPUT",
 			`${path} is not a valid timestamp`,

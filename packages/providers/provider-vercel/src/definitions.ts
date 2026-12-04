@@ -20,7 +20,7 @@ import type {
 import {
 	type ProviderResourceDefinitionData,
 	type ProviderSourceRef,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
 	type ResourceDefinitionSemanticsData,
 	semanticsToSelectionCandidate,
 } from "./resource-definition.js";
@@ -135,7 +135,7 @@ function baseSemantics(
 	| "runtimeModels"
 > {
 	return {
-		schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
+		schemaVersion: RESOURCE_DEFINITION_SCHEMA,
 		placementConstraints: [],
 		producesBindingProfiles: ["binding.http/v1"],
 		migrationProfiles: [],
@@ -324,7 +324,7 @@ export function createVercelStaticDeployDefinition(
 		providerId: VERCEL_PROVIDER_ID,
 		port: "compute",
 		semantics: {
-			schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
+			schemaVersion: RESOURCE_DEFINITION_SCHEMA,
 			productId: "vercel.static-deploy/v1",
 			displayName: "Vercel immutable static deployment in an owned project",
 			implementsProfiles: [

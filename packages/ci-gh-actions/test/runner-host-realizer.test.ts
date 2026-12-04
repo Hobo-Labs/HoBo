@@ -147,7 +147,7 @@ class FakeHost {
 function portsOf(host: FakeHost): RunnerHostPorts {
 	return {
 		containers: {
-			async listWorkerContainers() {
+			async list() {
 				host.calls.push("list");
 				return [...host.containers.values()].map(
 					({ image: _image, startedAtMs: _started, ...container }) => container,

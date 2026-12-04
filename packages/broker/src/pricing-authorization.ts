@@ -1,69 +1,77 @@
-import { parseDecimal } from "@hobo/pricing";
+import {
+	compareDecimal,
+	type Decimal,
+	formatDecimal,
+	parseDecimal,
+} from "@hobo/pricing";
 
+import { isJsonString } from "./json.js";
 import type { BillingPolicy, RejectionReason } from "./types.js";
 
 export interface BillingAuthorizationInput {
-	readonly spendEstimateUsd?: number;
-	readonly quoteIncrementalUsd?: number;
-	readonly quoteIncrementalDecimal?: string;
+	readonly quoteIncrementalDecimal: string;
 	readonly billing: BillingPolicy;
 }
 
 export interface BillingAuthorizationResult {
 	readonly ok: boolean;
 	readonly reasons: RejectionReason[];
-	readonly authorizedUsd: number;
+	readonly authorizedUsd: string;
 }
 
-function resolveEstimateUsd(input: BillingAuthorizationInput): number {
-	if (input.quoteIncrementalDecimal !== undefined) {
-		const parsed = parseDecimal(input.quoteIncrementalDecimal);
-		if (parsed === undefined) return Number.NaN;
-		if (parsed.coefficient < 0n) return Number.NaN;
-		return Number(input.quoteIncrementalDecimal);
-	}
-	return input.quoteIncrementalUsd ?? input.spendEstimateUsd ?? Number.NaN;
+// BillingPolicy stores numeric USD caps. Expand their shortest decimal strings,
+// including exponent notation, before comparing a potentially more precise quote.
+function withinLimit(quote: Decimal, limit: number): boolean {
+	if (!Number.isFinite(limit) || limit < 0) return false;
+	const [mantissa = "", exponent = "0"] = String(limit).split("e");
+	const parsed = parseDecimal(mantissa);
+	if (!parsed) return false;
+	const scale = parsed.scale - Number(exponent);
+	const cap =
+		scale < 0
+			? { coefficient: parsed.coefficient * 10n ** BigInt(-scale), scale: 0 }
+			: { coefficient: parsed.coefficient, scale };
+	return compareDecimal(quote, cap) <= 0;
 }
 
-/**
- * Authorizes placement spend using a pricing quote when present, otherwise the
- * legacy spend estimate path.
- */
 export function authorizeBillingSpend(
 	input: BillingAuthorizationInput,
 ): BillingAuthorizationResult {
-	const estimate = resolveEstimateUsd(input);
-	if (!Number.isFinite(estimate) || estimate < 0) {
+	const quote = isJsonString(input.quoteIncrementalDecimal)
+		? parseDecimal(input.quoteIncrementalDecimal)
+		: undefined;
+	if (!quote || quote.coefficient < 0n) {
 		return {
 			ok: false,
 			reasons: [
 				{
 					plane: "billing",
 					code: "spend-estimate-invalid",
-					message: "estimated spend must be a non-negative finite number",
+					message: "quote must contain a non-negative incremental USD decimal",
 				},
 			],
-			authorizedUsd: 0,
+			authorizedUsd: "0",
 		};
 	}
 	const reasons: RejectionReason[] = [];
-	if (input.billing.spendCapUsd > 0 && estimate > input.billing.spendCapUsd) {
+	const { billing } = input;
+	if (!billing.spendCapUnlimited && !withinLimit(quote, billing.spendCapUsd)) {
 		reasons.push({
 			plane: "billing",
 			code: "spend-cap-exceeded",
-			message: `estimated spend ${estimate} USD exceeds per-resolution cap ${input.billing.spendCapUsd} USD`,
+			message: `quoted ${input.quoteIncrementalDecimal} USD exceeds per-resolution cap ${billing.spendCapUsd} USD`,
 		});
 	}
-	if (input.billing.budgetUsd > 0 && estimate > input.billing.budgetUsd) {
+	if (!billing.budgetUnlimited && !withinLimit(quote, billing.budgetUsd)) {
 		reasons.push({
 			plane: "billing",
 			code: "budget-exceeded",
-			message: `estimated spend ${estimate} USD exceeds remaining budget ${input.billing.budgetUsd} USD`,
+			message: `quoted ${input.quoteIncrementalDecimal} USD exceeds remaining budget ${billing.budgetUsd} USD`,
 		});
 	}
 	return {
 		ok: reasons.length === 0,
 		reasons,
-		authorizedUsd: estimate,
+		authorizedUsd: reasons.length === 0 ? formatDecimal(quote) : "0",
 	};
 }

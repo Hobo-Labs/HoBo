@@ -16,7 +16,7 @@ import type { JsonObject, JsonValue } from "./json.js";
 import { LAKEBED_PROVIDER_TARGET } from "./options.js";
 import type { ResourcePlan } from "./types.js";
 
-// Reverse of EQUIVALENCE_CLASSES: capability PortKind -> equivalence class key.
+// Reverse of EQUIVALENCE_CLASSES: capability CapabilityPortKind -> equivalence class key.
 const PORT_TO_CLASS = {
 	compute: "web/service",
 	kv: "kv",

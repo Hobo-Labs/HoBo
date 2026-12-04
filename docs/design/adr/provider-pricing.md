@@ -1,7 +1,7 @@
 ---
 type: Architecture Decision Record
 title: "Provider Pricing and Commercial Terms"
-description: "Deterministic provider-cost quotes use fail-closed decimal rating beside the unchanged dispatcher v1."
+description: "Deterministic provider-cost quotes use fail-closed decimal rating for commercial dispatch."
 tags: [hobo, design, adr, pricing, finops, dispatcher]
 ---
 
@@ -26,14 +26,13 @@ returns a structured rejection for stale, partial, ambiguous, unsupported, or
 cross-currency inputs. External provider quotes are persisted evidence, never an
 excuse for a live call during rating or replay.
 
-Batch 1 establishes the protobuf/CUE contracts, catalog/state rating kernel,
-golden replay corpus, and quote-boundary PACT. Dispatcher v1 remains untouched;
-a later dispatcher v2 adapter may consume `QuoteVector` without
-`allocatedEffective`.
+The protobuf and CUE contracts define the quote boundary. The dispatcher
+consumes `QuoteVector` through `decideQuotedDispatch` and omits the advisory
+`allocatedEffective` amount when ranking.
 
 ## Consequences
 
 - Quotes are deterministic and replayable from pinned catalog and state hashes.
 - Unsupported commercial terms reduce eligibility rather than silently rating as zero.
 - New provider agreements and cancellations remain default-deny.
-- Legacy CI translation, broker/cloud hooks, and dispatcher v2 are separate batches.
+- CI allocates runner minutes and sandbox usage against the account and charges its recorded payer at settlement.

@@ -208,7 +208,7 @@ describe("evidence and shape", () => {
 		);
 	});
 
-	it("matches the legacy bucket port and reports missing features honestly", () => {
+	it("matches the bucket port and reports missing features honestly", () => {
 		assert.equal(
 			TTL_SH_RESOURCE_DEFINITION.satisfies({
 				port: "bucket",
@@ -232,7 +232,7 @@ describe("evidence and shape", () => {
 		assert.ok(TTL_SH_RESOURCE_SEMANTICS.executorRef.length > 0);
 		assert.equal(
 			TTL_SH_RESOURCE_SEMANTICS.schemaVersion,
-			"hobo.resource-definition/vNext",
+			"hobo.resource-definition",
 		);
 	});
 

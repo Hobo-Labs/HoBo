@@ -60,15 +60,16 @@ describe("local runner presence for the runner-host agent", () => {
 			now: () => nowMs,
 		});
 		reporter.observer.waiting(work, { id: 42, name: RECORDED_RUNNER.name });
-		await reporter.refresh();
-		expect(asked.at(-1)).toBe(
+		await expect
+			.poll(() => jobs.runners())
+			.toEqual([
+				{
+					name: RECORDED_RUNNER.name,
+					presence: { status: "online", busy: false },
+				},
+			]);
+		expect(asked).toEqual([
 			"GET /repos/hobo-labs/private-app/actions/runners/42",
-		);
-		expect(await jobs.runners()).toEqual([
-			{
-				name: RECORDED_RUNNER.name,
-				presence: { status: "online", busy: false },
-			},
 		]);
 
 		// The machine sees a job start before GitHub says busy: busy anyway.
@@ -79,8 +80,7 @@ describe("local runner presence for the runner-host agent", () => {
 		expect((await jobs.runners())[0]?.presence.busy).toBe(true);
 
 		reporter.observer.ended("delivered");
-		await reporter.refresh();
-		expect(await jobs.runners()).toEqual([]);
+		await expect.poll(() => jobs.runners()).toEqual([]);
 		expect(
 			JSON.parse(readFileSync(files.runnerPresence, "utf8")).runners,
 		).toEqual([]);
@@ -98,9 +98,10 @@ describe("local runner presence for the runner-host agent", () => {
 			},
 		});
 		reporter.observer.waiting(join(state, "missing"), { id: 7, name: "r" });
-		expect(await reporter.presence()).toMatchObject({
-			runners: [{ name: "r", status: "offline", busy: false }],
-		});
+		const jobs = createWorkerHostJobs({ files, hostKind: "local-runner" });
+		await expect
+			.poll(() => jobs.runners())
+			.toEqual([{ name: "r", presence: { status: "offline", busy: false } }]);
 	});
 
 	it("asks GitHub about presence about once in 45 s while checking admission every 5 s", async () => {

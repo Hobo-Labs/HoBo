@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 /**
  * S1-22 stage gate: cold hobo dev on hello-bindle fixture serves HTTP 200 within 60s.
- * Draft POC uses @hobo-draft/hobo-612-dev-local-loop-poc until packages/cli lands.
+ * The shipped CLI starter provides the project measured by the dev-session proof.
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { writeFixtureProject } from "../../packages/cli/src/codegen/fixture.js";
+import { scaffoldHoboProject } from "../../packages/cli/src/commands/new.js";
+import { parseProjectName } from "../../packages/cli/src/types/scaffold.js";
 import {
 	defineDevResource,
 	startDevSession,
 } from "../../src/draft/technical-proofs/hobo-612-dev-local-loop-poc/src/dev-session.js";
 import { COLD_BOOT_BUDGET_MS } from "../../src/draft/technical-proofs/hobo-612-dev-local-loop-poc/src/types.js";
-import { scaffoldHoboProject } from "../../src/draft/technical-proofs/hobo-new-scaffold-contract/src/scaffold.js";
 
 const CREDENTIAL_ENV_VARS = [
 	"AWS_ACCESS_KEY_ID",
@@ -39,8 +40,8 @@ async function main(): Promise<void> {
 	try {
 		const { projectDir } = await scaffoldHoboProject({
 			cwd: root,
-			name: "hello-bindle",
-			template: "api",
+			name: parseProjectName("hello-bindle"),
+			template: "starter.cli.api",
 		});
 		await writeFixtureProject(projectDir);
 

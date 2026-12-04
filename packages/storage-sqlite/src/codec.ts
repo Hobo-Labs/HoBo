@@ -38,15 +38,6 @@ export function decodeJson(bytes: Uint8Array): JsonValue {
 	return parseJsonValue(text);
 }
 
-/** Legacy TEXT columns stored as UTF-8 JSON strings. */
-export function encodeLegacyJsonText<T>(value: T): string {
-	return JSON.stringify(value ?? null);
-}
-
-export function decodeLegacyJsonText(text: string): JsonValue {
-	return parseJsonValue(text);
-}
-
 export type DecodedPayload = JsonValue | Uint8Array;
 
 export function encodePayload<T>(codec: PayloadCodec, value: T): Uint8Array {

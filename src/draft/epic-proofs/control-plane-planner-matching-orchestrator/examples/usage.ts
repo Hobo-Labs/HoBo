@@ -23,8 +23,8 @@ assert.deepEqual(result.plan.dependencyOrder, [
 ]);
 assert.equal(
 	result.matching.decisions.every(
-		(decision: { catalogHash: string }) =>
-			decision.catalogHash === "sha256:catalog-control-plane-001",
+		(decision: { catalogContentHash: string }) =>
+			decision.catalogContentHash === result.matching.catalogHash,
 	),
 	true,
 );

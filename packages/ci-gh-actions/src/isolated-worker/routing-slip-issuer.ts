@@ -18,8 +18,7 @@
  *   leader (a box without a mesh is its own leader).
  *
  * A slip names no slot count and no memory figure; `reason` is a code.
- * Anything the issuer cannot do it logs and leaves: with no fresh slip the
- * route job falls back to the queue rule, as it did before slips (R3).
+ * The issuer logs publication failures. Automatic dispatch requires a fresh slip.
  */
 
 import { z } from "zod";
@@ -57,7 +56,7 @@ export type RoutingSlipClasses = Readonly<{
 }>;
 
 export type RoutingSlipDecisionInput = Readonly<{
-	policy: Pick<RunnerRouting, "pin" | "labels" | "localRunner">;
+	policy: Pick<RunnerRouting, "pin" | "labels">;
 	/** Labels at least one live node (this box or a mesh peer) serves. */
 	served: ReadonlySet<string>;
 	/** Labels the held evaluation refuses: nothing can take a job (no-capacity). */
@@ -76,9 +75,7 @@ export type RoutingSlipDecisionInput = Readonly<{
  *    (`no-node`), when work assigned to it has started nothing for the stall
  *    limit (`stalled`), or when the held evaluation refuses it
  *    (`no-capacity`).
- * 3. Refused, a class goes to the committed local box when one is enrolled,
- *    else GitHub-hosted. A fork never goes to the local box and never asks
- *    for the trunk label.
+ * 3. A refused class has no runner. A local pin cannot admit a fork.
  * 4. Otherwise the fleet label: `fleet-open`, or `fleet-busy` when every slot
  *    is taken. Busy is never refusal (R4).
  */
@@ -89,15 +86,13 @@ export function decideRoutingSlipClasses(
 	const route = (name: RoutingSlipClassName): RoutingSlipRoute => {
 		const label = name === "trunk" ? policy.labels.trunk : policy.labels.fleet;
 		if (policy.pin !== "auto") {
-			const pinned =
-				policy.pin === "fleet"
-					? label
-					: policy.pin === "local" && name === "fork"
-						? policy.labels.github
-						: policy.labels[policy.pin];
-			const tier =
-				policy.pin === "local" && name === "fork" ? "github" : policy.pin;
-			return { runner: pinned, tier, reason: "pinned" };
+			if (policy.pin === "local" && name === "fork")
+				return { runner: "", tier: "refused", reason: "local-pin-on-fork" };
+			return {
+				runner: policy.pin === "fleet" ? label : policy.labels[policy.pin],
+				tier: policy.pin,
+				reason: "pinned",
+			};
 		}
 		const refusedFor = !input.served.has(label)
 			? "no-node"
@@ -106,14 +101,7 @@ export function decideRoutingSlipClasses(
 				: input.refused.has(label)
 					? "no-capacity"
 					: undefined;
-		if (refusedFor) {
-			const local = policy.localRunner && name !== "fork";
-			return {
-				runner: local ? policy.labels.local : policy.labels.github,
-				tier: local ? "local" : "github",
-				reason: refusedFor,
-			};
-		}
+		if (refusedFor) return { runner: "", tier: "refused", reason: refusedFor };
 		return {
 			runner: label,
 			tier: "fleet",
@@ -381,8 +369,6 @@ export type RoutingSlipIssuerOptions = Readonly<{
 	refusedBackoffMs?: number | undefined;
 	/** Whether to write at all; a draining box stops writing. */
 	enabled?: (() => boolean) | undefined;
-	/** Called once, the first time this process finds it is the leader. */
-	onFirstLead?: (() => Promise<void> | void) | undefined;
 }>;
 
 const classesKey = (classes: RoutingSlipClasses) =>
@@ -409,7 +395,6 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 	const deferredLogged = new Set<string>();
 	let refusedUntilMs = 0;
 	let leading: boolean | undefined;
-	let firstLead = true;
 	let inFlight: Promise<void> | undefined;
 	let writes = 0;
 
@@ -503,14 +488,6 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 			});
 		}
 		if (!leads) return;
-		if (firstLead) {
-			firstLead = false;
-			try {
-				await options.onFirstLead?.();
-			} catch {
-				/* Its own logging says what failed; slips go on. */
-			}
-		}
 		const targets = await options.targets();
 		for (const target of targets) {
 			if (now() < refusedUntilMs) return;

@@ -33,6 +33,7 @@ import {
 } from "@hobo/broker";
 import type { HoboRuntimeHost } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
+import { ensureIsolatedWasmToolchain } from "@hobo/runtime-wasm";
 import {
 	initStation,
 	listStationIds,
@@ -54,22 +55,11 @@ import {
 	installedHostKinds,
 	isRuntimeInstalled,
 } from "./installed-runtimes.js";
-import { isJsonString } from "./json.js";
-import {
-	OCI_PROVIDER_ID,
-	providerIdToHost,
-	RUNTIME_PROVIDER_IDS,
-	WASM_SANDBOX_PROVIDER_ID as RUNTIME_WASM_SANDBOX_ID,
-} from "./runtime-catalog.js";
-import { ensureIsolatedWasmToolchain } from "./wasm-sandbox.js";
+import { isJsonObject, isJsonString, parseJsonValue } from "./json.js";
+import { providerIdToHost, RUNTIME_PROVIDER_IDS } from "./runtime-catalog.js";
 
 // public-contract: embedded broker-runtime document schema id.
 export const EMBEDDED_BROKER_SCHEMA = "hobo.broker-runtime/v1" as const;
-// public-contract: provider id the wasm-sandbox yard registers under.
-export const WASM_SANDBOX_PROVIDER_ID = RUNTIME_WASM_SANDBOX_ID;
-export const LOCAL_PROCESS_PROVIDER_ID = LOCAL_HOST_PROVIDER_ID;
-export { OCI_PROVIDER_ID };
-
 export interface EmbeddedBrokerState {
 	readonly schemaVersion: typeof EMBEDDED_BROKER_SCHEMA;
 	readonly brokerId: string;
@@ -86,8 +76,6 @@ export interface PlacementResult {
 	readonly componentHost: ComponentHostKind;
 	readonly providerId: string;
 	readonly resolution: BrokerResolution;
-	/** @deprecated Always empty — Bindle provider pins are forbidden. */
-	readonly explicitProviders: readonly string[];
 	readonly requiredRuntimes?: readonly RequiredRuntimeKind[];
 	readonly yardPlacement?: YardPlacementReceipt;
 	readonly message: string;
@@ -115,17 +103,6 @@ function portForResourceKind(kind: string): string {
  * Re-export bindles collector for broker + CLI.
  */
 export { collectRequiredRuntimes } from "@hobo/bindles";
-
-/**
- * @deprecated Bindle provider pins are forbidden. Asserts none exist and returns [].
- * Prefer assertNoBindleProviderSelection from @hobo/bindles.
- */
-export function collectExplicitProviderPins(
-	definition: BindleDefinition,
-): readonly string[] {
-	assertNoBindleProviderSelection(definition);
-	return Object.freeze([]);
-}
 
 function definitionEntry(options: {
 	readonly id: string;
@@ -162,20 +139,20 @@ export function createYardBrokerCatalog(options: {
 }): BrokerCatalog {
 	const definitions: BrokerCatalogDefinition[] = [
 		definitionEntry({
-			id: `${LOCAL_PROCESS_PROVIDER_ID}:http`,
-			providerId: LOCAL_PROCESS_PROVIDER_ID,
+			id: `${LOCAL_HOST_PROVIDER_ID}:http`,
+			providerId: LOCAL_HOST_PROVIDER_ID,
 			port: "hobo:http-service",
 			marginalPrice: "0.02",
 		}),
 		definitionEntry({
-			id: `${LOCAL_PROCESS_PROVIDER_ID}:web`,
-			providerId: LOCAL_PROCESS_PROVIDER_ID,
+			id: `${LOCAL_HOST_PROVIDER_ID}:web`,
+			providerId: LOCAL_HOST_PROVIDER_ID,
 			port: "hobo:web-app",
 			marginalPrice: "0.02",
 		}),
 		definitionEntry({
-			id: `${LOCAL_PROCESS_PROVIDER_ID}:*`,
-			providerId: LOCAL_PROCESS_PROVIDER_ID,
+			id: `${LOCAL_HOST_PROVIDER_ID}:*`,
+			providerId: LOCAL_HOST_PROVIDER_ID,
 			port: "*",
 			marginalPrice: "0.02",
 		}),
@@ -183,23 +160,16 @@ export function createYardBrokerCatalog(options: {
 	if (options.includeWasmSandbox) {
 		definitions.push(
 			definitionEntry({
-				id: `${WASM_SANDBOX_PROVIDER_ID}:http`,
-				providerId: WASM_SANDBOX_PROVIDER_ID,
+				id: `${RUNTIME_PROVIDER_IDS.wasm}:http`,
+				providerId: RUNTIME_PROVIDER_IDS.wasm,
 				port: "hobo:http-service",
 				features: ["wasm-sandbox"],
 				marginalPrice: "0.00",
 			}),
 			definitionEntry({
-				id: `${WASM_SANDBOX_PROVIDER_ID}:web`,
-				providerId: WASM_SANDBOX_PROVIDER_ID,
+				id: `${RUNTIME_PROVIDER_IDS.wasm}:web`,
+				providerId: RUNTIME_PROVIDER_IDS.wasm,
 				port: "hobo:web-app",
-				features: ["wasm-sandbox"],
-				marginalPrice: "0.00",
-			}),
-			definitionEntry({
-				id: `${WASM_SANDBOX_PROVIDER_ID}:*`,
-				providerId: WASM_SANDBOX_PROVIDER_ID,
-				port: "*",
 				features: ["wasm-sandbox"],
 				marginalPrice: "0.00",
 			}),
@@ -215,17 +185,10 @@ export function createYardBrokerCatalog(options: {
 	if (options.includeOci) {
 		definitions.push(
 			definitionEntry({
-				id: `${OCI_PROVIDER_ID}:http`,
-				providerId: OCI_PROVIDER_ID,
+				id: `${RUNTIME_PROVIDER_IDS.oci}:http`,
+				providerId: RUNTIME_PROVIDER_IDS.oci,
 				port: "hobo:http-service",
 				features: ["kubernetes-oci", "container"],
-				marginalPrice: "0.01",
-			}),
-			definitionEntry({
-				id: `${OCI_PROVIDER_ID}:*`,
-				providerId: OCI_PROVIDER_ID,
-				port: "*",
-				features: ["kubernetes-oci", "container", "component-host"],
 				marginalPrice: "0.01",
 			}),
 			definitionEntry({
@@ -263,7 +226,7 @@ export function defaultEmbeddedPolicySet(
 				allowedProviders: [],
 				deniedProviders: options.preferWasmSandbox
 					? []
-					: [WASM_SANDBOX_PROVIDER_ID],
+					: [RUNTIME_PROVIDER_IDS.wasm],
 				allowedRegions: [],
 				requireExplicitCamps: false,
 			},
@@ -275,7 +238,7 @@ export function defaultEmbeddedPolicySet(
 			budgetUsd: 0,
 			spendCapUsd: 0,
 		},
-		delivery: { engine: "in-proc", syncMode: "auto", prune: false },
+		delivery: { reconcilerMode: "conductor", syncMode: "auto", prune: false },
 		requiredConnectorKinds: [],
 	};
 }
@@ -285,14 +248,24 @@ export function loadEmbeddedBrokerState(
 ): EmbeddedBrokerState | null {
 	const path = brokerStatePath(hoboHome);
 	if (!existsSync(path)) return null;
-	try {
-		// SAFETY: assertion required at this I/O or test boundary.
-		const raw = JSON.parse(readFileSync(path, "utf8")) as EmbeddedBrokerState;
-		if (raw.schemaVersion !== EMBEDDED_BROKER_SCHEMA) return null;
-		return raw;
-	} catch {
-		return null;
-	}
+	const raw = parseJsonValue(readFileSync(path, "utf8"));
+	if (
+		!isJsonObject(raw) ||
+		raw.schemaVersion !== EMBEDDED_BROKER_SCHEMA ||
+		!isJsonString(raw.brokerId) ||
+		!isJsonString(raw.catalogHash) ||
+		!isJsonString(raw.updatedAt)
+	)
+		throw new TypeError("invalid embedded broker state");
+	return {
+		schemaVersion: EMBEDDED_BROKER_SCHEMA,
+		brokerId: raw.brokerId,
+		preferredComponentHost: normalizeComponentHostKind(
+			raw.preferredComponentHost,
+		),
+		catalogHash: raw.catalogHash,
+		updatedAt: raw.updatedAt,
+	};
 }
 
 export function saveEmbeddedBrokerState(
@@ -331,7 +304,7 @@ export async function ensureEmbeddedBroker(
 	const ociInstalled = installed.includes("oci");
 
 	let wasmAvailable = false;
-	if (wasmInstalled || options.preferWasmSandbox !== false) {
+	if (wasmInstalled) {
 		try {
 			await ensureIsolatedWasmToolchain({
 				hoboHome,
@@ -341,9 +314,7 @@ export async function ensureEmbeddedBroker(
 			wasmAvailable = true;
 		} catch {
 			wasmAvailable = false;
-			emit(
-				"hobo broker-runtime: local process yard is the default (isolated-wasm not equipped)",
-			);
+			emit("hobo broker-runtime: wasm component host is unavailable");
 		}
 	}
 
@@ -363,19 +334,8 @@ export async function ensureEmbeddedBroker(
 		}
 	}
 
-	// Only surface wasm/oci in the junction when installed AND ready.
-	const includeWasm = wasmInstalled && wasmAvailable;
 	const includeOci = ociInstalled && ociReady;
-	// Back-compat: if operator never ran `hobo add runtime-*` beyond bootstrap
-	// but wasm tools equip, still offer wasm (legacy yards).
-	const legacyWasm =
-		!wasmInstalled &&
-		wasmAvailable &&
-		options.preferWasmSandbox !== false &&
-		installed.length === 1 &&
-		installed[0] === "local";
-
-	const preferWasm = includeWasm || legacyWasm;
+	const preferWasm = wasmInstalled && wasmAvailable;
 	const existing = loadEmbeddedBrokerState(hoboHome);
 	const brokerId = existing?.brokerId ?? `broker:local/${hostname()}`;
 	const catalog = createYardBrokerCatalog({
@@ -450,13 +410,6 @@ export async function ensureEmbeddedBroker(
 	return { state, broker, catalog, wasmAvailable: preferWasm, pins };
 }
 
-function componentHostForProvider(
-	providerId: string,
-	fallback: ComponentHostKind,
-): ComponentHostKind {
-	return providerIdToHost(providerId) ?? fallback;
-}
-
 /**
  * Resolve deployment placement through the embedded broker (Yard-first).
  * Bindle is provider-agnostic; Yard selection owns provider context.
@@ -512,7 +465,6 @@ export async function resolveBindlePlacement(options: {
 				},
 				events: [],
 			},
-			explicitProviders: [],
 			message,
 			remediation: [
 				BINDLE_PROVIDER_SELECTION_REMEDIATION,
@@ -555,7 +507,6 @@ export async function resolveBindlePlacement(options: {
 				},
 				events: [],
 			},
-			explicitProviders: [],
 			requiredRuntimes,
 			message,
 			remediation: [
@@ -566,11 +517,12 @@ export async function resolveBindlePlacement(options: {
 		};
 	}
 
-	const { state, broker, catalog, pins } = await ensureEmbeddedBroker({
-		hoboHome,
-		emitProgress: emit,
-		runtimeHost: options.runtimeHost ?? getRuntimeHost,
-	});
+	const { state, broker, catalog, pins, wasmAvailable } =
+		await ensureEmbeddedBroker({
+			hoboHome,
+			emitProgress: emit,
+			runtimeHost: options.runtimeHost ?? getRuntimeHost,
+		});
 
 	const yardName = yardConfig?.name ?? "local";
 	const yardId = options.yardId ?? `yard:${yardName}`;
@@ -578,10 +530,10 @@ export async function resolveBindlePlacement(options: {
 	const preferredProvider =
 		options.providerId ??
 		(requiredRuntimes.includes("oci")
-			? OCI_PROVIDER_ID
-			: isRuntimeInstalled("wasm", hoboHome)
-				? WASM_SANDBOX_PROVIDER_ID
-				: LOCAL_PROCESS_PROVIDER_ID);
+			? RUNTIME_PROVIDER_IDS.oci
+			: wasmAvailable
+				? RUNTIME_PROVIDER_IDS.wasm
+				: LOCAL_HOST_PROVIDER_ID);
 
 	const resources = Object.values(options.definition.resources).map(
 		(resource) => ({
@@ -664,7 +616,6 @@ export async function resolveBindlePlacement(options: {
 				},
 				events: [],
 			},
-			explicitProviders: [],
 			requiredRuntimes,
 			message: `broker rejected placement: ${reasons}`,
 			remediation: [
@@ -678,10 +629,14 @@ export async function resolveBindlePlacement(options: {
 	const receipt = yardFirst.receipt;
 	const campId = options.campId ?? receipt.selectedCampId;
 	const providerId = receipt.selectedProviderId;
-	let componentHost = componentHostForProvider(
-		providerId,
-		state.preferredComponentHost,
-	);
+	let componentHost: ComponentHostKind | undefined =
+		providerId === LOCAL_HOST_PROVIDER_ID || providerId === "local"
+			? "local"
+			: providerIdToHost(providerId);
+	if (componentHost === undefined)
+		throw new TypeError(
+			`no installed component host for provider ${providerId}`,
+		);
 	if (requiredRuntimes.includes("oci")) componentHost = "oci";
 	else if (requiredRuntimes.includes("wasm")) componentHost = "wasm";
 
@@ -711,7 +666,6 @@ export async function resolveBindlePlacement(options: {
 		componentHost,
 		providerId,
 		resolution,
-		explicitProviders: [],
 		requiredRuntimes,
 		yardPlacement: receipt,
 		message: `broker placed ${options.definition.name} on yard ${receipt.selectedYardId} provider ${providerId} (componentHost=${componentHost}, camp=${campId})`,
@@ -730,13 +684,8 @@ export function describeBrokerRuntime(hoboHome: string = defaultHoboHome()) {
 export function defaultComponentHostFromBroker(
 	hoboHome: string = defaultHoboHome(),
 ): ComponentHostKind {
-	const raw =
+	return (
 		loadEmbeddedBrokerState(hoboHome)?.preferredComponentHost ??
-		DEFAULT_COMPONENT_HOST;
-	// Normalize legacy preferredComponentHost values (isolated-wasm → wasm).
-	try {
-		return normalizeComponentHostKind(raw);
-	} catch {
-		return DEFAULT_COMPONENT_HOST;
-	}
+		DEFAULT_COMPONENT_HOST
+	);
 }

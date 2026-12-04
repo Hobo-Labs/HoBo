@@ -305,7 +305,7 @@ describe("the migration executor over a real SQLite store", () => {
 	};
 	const gate = () => ({
 		gateId: "g",
-		consumersOnLegacySchema: [],
+		consumersOnSourceSchema: [],
 		verifiedAt: NOW,
 	});
 

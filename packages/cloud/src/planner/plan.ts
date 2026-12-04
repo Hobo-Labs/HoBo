@@ -22,8 +22,10 @@ import {
 	type ResourceIntent,
 	type ResourcePlan,
 } from "../plan-types.js";
-import type { PlannerRegistry } from "../registry/catalog.js";
-import type { ResourceDefinitionVNext } from "../registry/resource-definition-vnext.js";
+import type {
+	PlannerRegistry,
+	ResourceDefinition,
+} from "../registry/catalog.js";
 import {
 	createHostingPlanningPass,
 	type HostingPlanCommitment,
@@ -31,7 +33,7 @@ import {
 	type HostingPlanningInput,
 	manifestHostingPolicy,
 } from "./hosting-budget.js";
-import { matchResource } from "./matching.js";
+import { matchResource, placementObjectiveProblem } from "./matching.js";
 import { emptyPlacementContext } from "./placement.js";
 import {
 	matchCapabilityRequirement,
@@ -46,25 +48,18 @@ import {
 /**
  * Yard binding authority for a planning pass (ADR-0157).
  *
- * Supplying this promotes planning from the legacy port-only path onto the
- * ADR-0151 capability-profile pipeline for the resources it covers: the Yard's
- * rows hard-filter which offering may satisfy each profile, and the winning
- * product plus its Yard-scoped realization parameters land on the plan so a
- * deployment driver can act on them. Without it the planner behaves exactly as
- * before and plan nodes carry no `productId` — which a driver must read as
- * "not decided here", never "any product will do".
- *
- * This is opt-in on purpose. Turning it on changes which offering a resource
- * resolves to, so it is a decision an operator makes rather than a default
- * that shifts under them.
+ * The operator supplies the accepted profiles, policy and Yard rows for each
+ * governed resource. The selected product and its realization parameters are
+ * recorded on the plan. Other resources use their approved provider manifest,
+ * which may specify an exact product for the driver.
  */
 export interface PlanBindingAuthority {
 	/** The Yard whose rows constrain this pass, and the rows themselves. */
 	readonly yard: YardBindingContext;
 	/** The capability-profile registry the required profiles resolve against. */
 	readonly profiles: CapabilityProfileRegistry;
-	/** Profile-bearing definitions; legacy port-only definitions are ignored. */
-	readonly definitions: readonly ResourceDefinitionVNext[];
+	/** Product declarations for profile selection. */
+	readonly definitions: readonly ResourceDefinition[];
 	readonly policy: TrustPolicy;
 	/**
 	 * Canonical evaluation instant. Planning never reads a clock itself, so the
@@ -72,9 +67,8 @@ export interface PlanBindingAuthority {
 	 */
 	readonly nowMs: number;
 	/**
-	 * Per-resource capability requirements, keyed by resource name. A resource
-	 * with no entry keeps the legacy port-only decision — absent means "this
-	 * pass says nothing about that resource", not "it has no requirements".
+	 * Per-resource capability requirements, keyed by resource name.
+	 * Resources outside this binding use provider manifest placement.
 	 */
 	readonly requirements: Readonly<Record<string, CapabilityRequirement>>;
 	readonly consumableBindingProfiles?: readonly string[];
@@ -95,10 +89,7 @@ export interface PlanConfig {
 	// E19: per-resource placement-constraint criteria, keyed by resource name.
 	// Attached to the lowered intents so the bindle manifest stays untouched.
 	placement?: Record<string, PlacementCriteria>;
-	/**
-	 * Optional Yard binding authority. See `PlanBindingAuthority` — absent keeps
-	 * the pre-existing port-only behaviour byte-for-byte.
-	 */
+	/** Operator-approved profile and product bindings for this planning pass. */
 	binding?: PlanBindingAuthority;
 	/** Trusted, pinned financial evidence. Planning allocates it read-only. */
 	hostingBudget?: HostingPlanningInput;
@@ -190,6 +181,11 @@ export function plan(
 		authored.budgetPolicy?.objective ??
 		pinnedPolicy?.objective ??
 		"min-cost";
+	const unsupported = placementObjectiveProblem(objective, config.hostingBudget !== undefined);
+	if (unsupported) return {
+		ok: false, deploymentId: config.deploymentId,
+		reason: unsupported.remediation, remediations: [unsupported],
+	};
 	const lowerOptions: LowerOptions = { objective };
 	if (config.region !== undefined) lowerOptions.region = config.region;
 	const intents = lowerManifest(bindle, lowerOptions);
@@ -225,10 +221,7 @@ export function plan(
 					"trusted financial evidence does not pin the authored shared budget policy",
 				);
 			const policy = authored.budgetPolicy ?? pinnedPolicy;
-			if (
-				policy &&
-				(objective === "cost" ? "min-cost" : objective) !== policy.objective
-			)
+			if (policy && objective !== policy.objective)
 				throw new HostingPlanningError(
 					"requested objective conflicts with the shared budget policy",
 				);
@@ -239,13 +232,6 @@ export function plan(
 			)
 				throw new HostingPlanningError(
 					"resolved budget widens the authored hard ceiling",
-				);
-			if (
-				authored.period !== undefined &&
-				config.hostingBudget.budget.periodKind !== authored.period
-			)
-				throw new HostingPlanningError(
-					"resolved budget does not attest the authored accounting period",
 				);
 			hosting = createHostingPlanningPass(config.hostingBudget);
 		}

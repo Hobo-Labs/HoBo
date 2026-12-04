@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
+import { textDigest } from "ts-autocode-grounding";
 import ts from "typescript";
-import { digest } from "./text.js";
 
 /**
  * Parsed declarations shared by every program codegen builds, so the lib
@@ -55,7 +55,7 @@ export function createDeclarationCache(
 				file,
 				options,
 				ts.ScriptSnapshot.fromString(text),
-				digest(text),
+				textDigest(text),
 				ts.ScriptKind.TS,
 				languageVersion,
 			);

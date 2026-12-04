@@ -173,9 +173,9 @@ describe("claims that reach no cell", () => {
 		).toBe(true);
 	});
 
-	it("records a legacy definition as contributing nothing", () => {
+	it("records a port-only definition as contributing nothing", () => {
 		const exclusion = matrix.excluded.find(
-			(entry) => entry.definitionId === "legacy.port-matched/v1",
+			(entry) => entry.definitionId === "ports.database",
 		);
 		expect(exclusion?.code).toBe("no-declared-semantics");
 		expect(exclusion?.profileId).toBe("");

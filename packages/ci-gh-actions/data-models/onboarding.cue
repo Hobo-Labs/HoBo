@@ -147,10 +147,8 @@ import "list"
 }
 #MeshCapacitySummary: {nodes?: int & >=0, healthy?: int & >=0, available?: int & >=0, totalSlots?: int & >=0, freeSlots?: int & >=0, freeMemoryMb?: int & >=0, largestFreeMemoryMb?: int & >=0, freeDiskMb?: int & >=0}
 #MeshNodeReports: {mesh: "configured" | "not-configured" | "unreachable", nodes?: [...#MeshNodeReport], capacity?: #MeshCapacitySummary, readAt?: string, requireTrusted?: bool, truncated?: bool}
-#MeshFleetLabelState: {nodes?: int & >=0, trustedNodes?: int & >=0, freeSlots?: int & >=0}
-#MeshFleetState: {publishedAt: string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$", labels: {[=~"^[A-Za-z0-9_.-]{1,80}$"]: #MeshFleetLabelState}}
-// The fleet verdict runner routing asks a relay for: the labels new work
-// should stay off, each with one of two reasons. The relay stamps the times.
+// The hosted relay publishes the labels its enrolled reporters agree are
+// blocked. It stamps the times and applies each label's allowance.
 #FleetVerdictReason: "no-node" | "no-capacity"
 #FleetVerdictBlock: {reason: #FleetVerdictReason}
 #FleetVerdictBlocked: {[=~"^[a-z0-9][a-z0-9_.-]{0,79}$"]: #FleetVerdictBlock}
@@ -180,7 +178,7 @@ import "list"
 // A runner label routing may name. GitHub's generic self-hosted labels match
 // any self-hosted runner, so no policy or slip may name one.
 #RunnerRoutingLabel: string & =~"^[a-z0-9][a-z0-9_.-]{0,79}$" & !="self-hosted" & !="linux" & !="x64" & !="arm64" & !="windows" & !="macos"
-#RoutingSlipClass: {runner: #RunnerRoutingLabel, tier: "fleet", reason: "fleet-open" | "fleet-busy" | "pinned"} | {runner: #RunnerRoutingLabel, tier: "local" | "github", reason: "no-node" | "no-capacity" | "stalled" | "pinned"}
+#RoutingSlipClass: {runner: #RunnerRoutingLabel, tier: "fleet", reason: "fleet-open" | "fleet-busy" | "pinned"} | {runner: #RunnerRoutingLabel, tier: "local" | "github", reason: "pinned"} | {runner: "", tier: "refused", reason: "no-node" | "no-capacity" | "stalled" | "local-pin-on-fork"}
 #RoutingSlipRelay: {nodeId: #MeshNodeId, commit: string & =~"^[0-9a-f]{7,40}$"}
 #RoutingSlip: {
 	version:    1
@@ -195,7 +193,6 @@ import "list"
 #RunnerRoutingPool: {labels: [#RunnerRoutingLabel, ...#RunnerRoutingLabel] & list.MaxItems(16), runnerNamePrefix: string & =~"^.{1,128}$", maxRunners: int & >=0 & <=10000}
 #RunnerRouting: {
 	pin: "auto" | "fleet" | "local" | "github"
-	queue: {maxWaitSeconds: int & >=1 & <=3600, maxQueued: int & >=1 & <=100}
 	labels: {fleet: #RunnerRoutingLabel, trunk: #RunnerRoutingLabel, local: #RunnerRoutingLabel, github: #RunnerRoutingLabel, box: #RunnerRoutingLabel}
 	localRunner:              bool
 	boxRunner:                bool
@@ -212,8 +209,7 @@ import "list"
 		trunkHeadroomFleetDeferMs: int & >=1000 & <=3600000
 		jobAdmission:              "pull" | "push"
 	}
-	externalPools:    [...#RunnerRoutingPool] & list.MaxItems(32)
-	retiredVariables: [...(string & =~"^HOBO_CI_[A-Z0-9_]{1,60}$")] & list.MaxItems(32)
+	externalPools: [...#RunnerRoutingPool] & list.MaxItems(32)
 }
 #RelayCacheJobKey: string & =~"^[0-9]{1,16}:[0-9]{1,16}:[0-9]{1,10}$"
 #RelayCacheLeaseId: string & =~"^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
@@ -231,7 +227,7 @@ import "list"
 	assigned?: #RelayCacheAssignment
 	terminalReason?: "completed" | "expired"
 }
-#RelayCacheInflightEntry: {leaseId: #RelayCacheLeaseId, jobKey: string & !="", offerId: string & !="", provider: string & !="", providerAccountId?: string, reservedPaidMicros?: number & >=0, reservedFreeMinutes?: number & >=0, reservedMinutes?: number & >=0, sandboxReservedAllowanceJson?: string, createdAt: string & !=""}
+#RelayCacheInflightEntry: {runsOn?: string & =~"^[A-Za-z0-9_.-]{1,100}$", leaseId: #RelayCacheLeaseId, jobKey: string & !="", offerId: string & !="", provider: string & !="", providerAccountId?: string, reservedPaidMicros?: number & >=0, reservedFreeMinutes?: number & >=0, reservedMinutes?: number & >=0, sandboxReservedAllowanceJson?: string, createdAt: string & !=""}
 #RelayCacheInflight: {accountId: string & =~"^[A-Za-z0-9_-]{1,80}$", entries?: [...#RelayCacheInflightEntry] & list.MaxItems(1000), recentTerminal?: [...#RelayCacheLeaseId] & list.MaxItems(50), holdsKnown?: bool, rebuiltAt?: string}
 #RelayCachePending: {jobKeys?: [...#RelayCacheJobKey] & list.MaxItems(2000)}
 #RelayCacheDelivery: {fingerprint: string & =~"^[a-f0-9]{64}$", receivedAt: string & !="", ignored?: bool}
@@ -249,4 +245,4 @@ import "list"
 #RelayCacheAppState:{purpose: "register" | "install", accountId: #RelayCacheAccountId, subject: string & !="", expiresAtMs: number & >0}
 #RelayCacheVerifiedInstallations: {accountId: #RelayCacheAccountId, appId: number & >0, verifiedIds?: [...(number & >0)] & list.MaxItems(100)}
 #RelayCacheProxyMeter: {leaseId: #RelayCacheLeaseId, proxySessionId: string & =~"^sbx_[A-Za-z0-9_-]+$", bytes?: number & >=0, calls?: number & >=0, readAt: string & !=""}
-#Onboarding: #JitBootstrapResponse | #OnboardingPrincipal | #OnboardingFile | #OnboardingPlan | #OnboardingApplyResult | #OnboardingOperation | #GithubAppHookAttributes | #GithubAppManifest | #RunnerIntegration | #RelayMcpLease | #RelayMcpJob | #RelayMcpEvent | #RelayMcpLeaseDetail | #RelayMcpEvents | #RelayMcpStatus | #RelayMcpQuarantinedDelivery | #RelayMcpRetry | #MeshAdvert | #MeshTrustConfig | #MeshReliabilityRecord | #MeshNodeReports | #MeshFleetState | #FleetVerdict | #FleetVerdictReport | #FleetReporterEnrollments | #FleetReporterState | #FleetVerdictAllowance | #FleetReporterStatusList | #RoutingSlip | #RunnerRouting | #RelayCacheLease | #RelayCacheJob | #RelayCacheInflight | #RelayCachePending | #RelayCacheDelivery | #RelayCacheSandboxEgress | #RelayCacheWebhookScan | #RelayCacheQueuedScan | #RelayCacheSealed | #RelayCacheAppState | #RelayCacheVerifiedInstallations | #RelayCacheProxyMeter
+#Onboarding: #JitBootstrapResponse | #OnboardingPrincipal | #OnboardingFile | #OnboardingPlan | #OnboardingApplyResult | #OnboardingOperation | #GithubAppHookAttributes | #GithubAppManifest | #RunnerIntegration | #RelayMcpLease | #RelayMcpJob | #RelayMcpEvent | #RelayMcpLeaseDetail | #RelayMcpEvents | #RelayMcpStatus | #RelayMcpQuarantinedDelivery | #RelayMcpRetry | #MeshAdvert | #MeshTrustConfig | #MeshReliabilityRecord | #MeshNodeReports | #FleetVerdict | #FleetVerdictReport | #FleetReporterEnrollments | #FleetReporterState | #FleetVerdictAllowance | #FleetReporterStatusList | #RoutingSlip | #RunnerRouting | #RelayCacheLease | #RelayCacheJob | #RelayCacheInflight | #RelayCachePending | #RelayCacheDelivery | #RelayCacheSandboxEgress | #RelayCacheWebhookScan | #RelayCacheQueuedScan | #RelayCacheSealed | #RelayCacheAppState | #RelayCacheVerifiedInstallations | #RelayCacheProxyMeter

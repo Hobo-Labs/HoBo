@@ -1,10 +1,4 @@
-// The canonical CloudProvider contract lives in @hobo/core (ADR-0156,
-// packages/core/src/ports/cloud-provider.ts); this module re-exports it so
-// existing `@hobo/provider-convex` imports keep working. Package-local
-// narrowings (DriverProgram, PublishedManifestDocuments) stay in their own
-// modules.
 import type {
-	CapabilityPortKind,
 	CloudProvider as CoreCloudProvider,
 	ResourcePlan,
 } from "@hobo/core";
@@ -13,6 +7,7 @@ import type { DriverProgram } from "./driver-program.js";
 export type {
 	Capability,
 	CapabilityManifest,
+	CapabilityPortKind,
 	CostSignal,
 	Match,
 	Outputs,
@@ -20,10 +15,6 @@ export type {
 	ProviderClient,
 	ResourcePlan,
 } from "@hobo/core";
-
-// Back-compat alias: the canonical name is @hobo/core's `CapabilityPortKind`
-// (core's own `PortKind` is the structural port classification).
-export type PortKind = CapabilityPortKind;
 
 /**
  * Driver-program variant of core's CloudProvider port: identical contract

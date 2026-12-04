@@ -9,6 +9,7 @@
 //   carries only the digest and size, and every read verifies them (B4).
 import { create } from "@bufbuild/protobuf";
 import {
+	CLOUD_EVENTS,
 	createResolvedDeploymentSet,
 	type ResolvedDeploymentSet,
 } from "@hobo/cloud";
@@ -66,6 +67,10 @@ import {
 	encodeSet,
 	type ParsedSet,
 } from "./codec.js";
+import {
+	type DirectDeployment,
+	foldDirectDeployment,
+} from "./direct-deployment.js";
 import { DesiredStateError, reason, refusalFrom, refuse } from "./errors.js";
 import {
 	applyCampSpecEvent,
@@ -76,11 +81,6 @@ import {
 	foldManagement,
 } from "./fold.js";
 import { member, textMember } from "./json.js";
-import {
-	foldLegacyDeployment,
-	LEGACY_EVENTS,
-	type LegacyDeployment,
-} from "./legacy.js";
 import {
 	type CanonicalResolvedSet,
 	canonicalJson,
@@ -101,9 +101,9 @@ export type DesiredStateDeps = CdBase & {
 	readonly pollIntervalMs?: number;
 };
 
-export type LegacyAdoption = Readonly<{
+export type DirectDeploymentAdoption = Readonly<{
 	adopted: readonly SetRecord[];
-	/** Legacy deployments that could not be folded, with the reason. */
+	/** Deployments skipped during adoption, with the reason. */
 	skipped: readonly ReasonRecord[];
 }>;
 
@@ -117,10 +117,10 @@ export type DesiredState = DesiredStateReader &
 	DeltaLedger &
 	Readonly<{
 		/**
-		 * Fold legacy `deployment.*` estates into a current Set (SET_ORIGIN_LEGACY_FOLD)
-		 * for every Camp that has no desired state yet. Idempotent.
+		 * Initialize each Camp that has no desired state from its most recent direct
+		 * deployment. Repeated calls leave existing Camps alone.
 		 */
-		adoptLegacy(ctx: CdContext): Promise<LegacyAdoption>;
+		adoptDirectDeployments(ctx: CdContext): Promise<DirectDeploymentAdoption>;
 		/** The folded spec projection of one Camp (operator and test surface). */
 		spec(campId: CampId): Promise<CampSpecState>;
 	}>;
@@ -516,7 +516,7 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 		const origin = input.origin;
 		if (
 			origin === SetOrigin.UNSPECIFIED ||
-			origin === SetOrigin.LEGACY_FOLD ||
+			origin === SetOrigin.DIRECT_DEPLOYMENT ||
 			SetOrigin[origin] === undefined
 		) {
 			return refuse(
@@ -882,32 +882,33 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 	}
 
 	async function adoptOne(
-		legacy: LegacyDeployment,
+		deployment: DirectDeployment,
 		ctx: CdContext,
 	): Promise<SetRecord | undefined> {
-		const campId = asCampId(legacy.campId);
+		const campId = asCampId(deployment.campId);
 		const state = await spec(campId);
 		if (state.seq > 0) return undefined;
-		const gateDecisionId = `legacy:${legacy.streamId}@${legacy.planSeq}`;
+		// These recorded identifiers participate in the Set ID and blob digest.
+		const gateDecisionId = `direct-deployment:${deployment.streamId}@${deployment.planSeq}`;
 		const blob = encodeResolvedSetBlob(
 			createResolvedDeploymentSet({
 				tenant: d.tenant,
-				environment: legacy.environment,
+				environment: deployment.environment,
 				campId,
-				plan: legacy.plan,
-				matches: legacy.matches,
+				plan: deployment.plan,
+				matches: deployment.matches,
 				gatekeeper: {
 					decision: "allow",
 					gatekeeperDecisionId: gateDecisionId,
-					obligations: ["legacy-fold"],
-					decidedAt: legacy.plannedAt,
+					obligations: ["direct-deployment"],
+					decidedAt: deployment.plannedAt,
 				},
 			}),
 		);
 		const ref = await d.artifacts.put(
 			blob.bytes,
 			{
-				name: `resolved-set/${campId}/legacy`,
+				name: `resolved-set/${campId}/direct-deployment`,
 				kind: ArtifactKind.PACKAGE,
 				mediaType: RESOLVED_SET_MEDIA_TYPE,
 			},
@@ -930,12 +931,12 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 					blob.resolved.contentHash,
 				]),
 				tenant: d.tenant,
-				environment: legacy.environment,
+				environment: deployment.environment,
 				campId,
 				planHash: blob.resolved.planHash,
 				contentHash: blob.resolved.contentHash,
 				gateDecisionId,
-				origin: SetOrigin.LEGACY_FOLD,
+				origin: SetOrigin.DIRECT_DEPLOYMENT,
 				resolvedSetDigest: blob.digest,
 				resolvedSetBytes: BigInt(blob.size),
 				createdAt: isoAt(ctx.now()),
@@ -963,12 +964,14 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 		return set;
 	}
 
-	async function adoptLegacy(ctx: CdContext): Promise<LegacyAdoption> {
+	async function adoptDirectDeployments(
+		ctx: CdContext,
+	): Promise<DirectDeploymentAdoption> {
 		// Per-stream seqs are not comparable across `deployment:<id>` streams,
 		// so recency is the global position of each stream's last Deployed.
 		const deployedAt = new Map<string, bigint>();
 		for await (const { event, position } of store.readAll({
-			filter: { type: LEGACY_EVENTS.deployed },
+			filter: { type: CLOUD_EVENTS.DeploymentDeployed },
 		})) {
 			if (event.tenant !== d.tenant) continue;
 			const prior = deployedAt.get(event.streamId);
@@ -977,46 +980,50 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 		}
 		const latest = new Map<
 			string,
-			{ legacy: LegacyDeployment; position: bigint }
+			{ deployment: DirectDeployment; position: bigint }
 		>();
 		const skipped: ReasonRecord[] = [];
 		for (const [streamId, position] of deployedAt) {
-			const legacy = foldLegacyDeployment(await readStream(streamId));
+			const deployment = foldDirectDeployment(await readStream(streamId));
 			if (
-				legacy === undefined ||
-				legacy.state !== "deployed" ||
-				legacy.tenant !== d.tenant
+				deployment === undefined ||
+				deployment.state !== "deployed" ||
+				deployment.tenant !== d.tenant
 			)
 				continue;
-			const prior = latest.get(legacy.campId);
+			const prior = latest.get(deployment.campId);
 			if (!prior || prior.position < position)
-				latest.set(legacy.campId, { legacy, position });
+				latest.set(deployment.campId, { deployment, position });
 		}
 		const adopted: SetRecord[] = [];
-		for (const { legacy } of [...latest.values()].sort((a, b) =>
-			a.legacy.campId.localeCompare(b.legacy.campId),
+		for (const { deployment } of [...latest.values()].sort((a, b) =>
+			a.deployment.campId.localeCompare(b.deployment.campId),
 		)) {
 			try {
-				const set = await adoptOne(legacy, ctx);
+				const set = await adoptOne(deployment, ctx);
 				if (set) adopted.push(set);
 			} catch (error) {
 				if (!(error instanceof DesiredStateError)) throw error;
 				skipped.push(
 					reason(
 						error.code,
-						`${legacy.streamId}: ${error.message}`,
-						legacy.campId,
+						`${deployment.streamId}: ${error.message}`,
+						deployment.campId,
 						error.remediation,
 					),
 				);
-				await metric("hobo.cd.sets.legacy_skipped", 1, {
-					"hobo.cd.camp": legacy.campId,
+				await metric("hobo.cd.sets.direct_deployments_skipped", 1, {
+					"hobo.cd.camp": deployment.campId,
 					"hobo.cd.reason": error.code,
 				});
 			}
 		}
 		if (adopted.length > 0)
-			await metric("hobo.cd.sets.legacy_adopted", adopted.length, {});
+			await metric(
+				"hobo.cd.sets.direct_deployments_adopted",
+				adopted.length,
+				{},
+			);
 		return Object.freeze({
 			adopted: Object.freeze(adopted),
 			skipped: Object.freeze(skipped),
@@ -1043,7 +1050,7 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 		update,
 		apply,
 		reject,
-		adoptLegacy,
+		adoptDirectDeployments,
 		spec,
 	});
 }

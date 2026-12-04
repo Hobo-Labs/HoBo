@@ -8,6 +8,8 @@ stations routing control loop).
 - Ranks candidates by effective marginal cost against a pinned
   `CreditLedgerView@seq` (free tiers, rate/concurrency headroom, budget caps,
   switching cost, soonest-expiring credits).
+- With the default `min-cost` objective, the lower paid cost wins. With `maximize-credits`, a
+  candidate using available credit wins before paid cost breaks the tie.
 - Hard budgets and declared rate/concurrency limits remove candidates from
   eligibility. When every candidate is ineligible, no decision fact is emitted.
   Invalid facts cannot erase an explicit hard budget.
@@ -20,29 +22,24 @@ stations routing control loop).
   `dispatch.Reservation*` facts.
 - `replayDispatchDecision` replays identical inputs to a byte-identical
   decision fact.
-- **`decideDispatchV2`** (schema `hobo.dispatcher/v2`) ranks registered providers
-  by minimum incremental **billed** amount from `@hobo/pricing` quotes; v1
-  `decideDispatch` is unchanged for credit ranking.
+- `decideQuotedDispatch` ranks commercial scenarios by minimum incremental billed amount.
 
-## Dispatcher v2
+## Quote-based dispatch
 
-`decideDispatchV2` and `@hobo/dispatcher/v2` use schema
-`hobo.dispatcher/v2`. For each candidate's `QuoteScenario`, the adapter calls
-`@hobo/pricing` and ranks exact `incremental.billed` decimals under the
-`min-incremental-billed` objective. Provider ID breaks equal-cost ties.
-Rejected, stale, partial, unpriced, or cross-currency quotes fail closed and
-never fall back to list price. `DispatchCostQuote` omits the advisory
-`allocatedEffective` field. V1 source and replay behavior remain untouched; a
-fixed-fixture SHA-256 golden pins the complete v1 decision.
+`decideQuotedDispatch`, also exported from `@hobo/dispatcher/quote`, emits
+`hobo.dispatcher/quote` decisions. It rates each `QuoteScenario` with
+`@hobo/pricing` and compares exact incremental billed amounts. Stale, partial,
+unpriced and cross-currency quotes are ineligible. Replay uses pinned inputs.
+`decideDispatch` ranks offers against the current credit ledger and emits
+`hobo.dispatcher/credit` decisions.
 
 `CreditAccount.reservedCost` holds pending monetary exposure in the account's
 declared currency, using the existing `budgetCap`/`listUnitCost` number units.
 `reserve({ expectedSeq, reservationId, providerId, dimension, units, unitCost?,
 switchingCost?, estimatedCost?, expiresAt? })` checks budget and capacity in the
 same CAS operation. `estimatedCost` may raise the reservation to a quoted
-all-in total; it cannot lower the modelled exposure. A caller must supply the
-appropriate account and authoritative quote: missing accounts retain the
-legacy unconstrained selection behavior and do not establish a budget guarantee.
+all-in total; it cannot lower the modelled exposure. A reservation requires a matching provider and billing dimension in the ledger.
+Dispatch-and-reserve compares only candidates with a matching account.
 
 Pending reservations debit free allowance and rate headroom, occupy one
 concurrency slot, and hold paid exposure. `release` restores those quantities
@@ -80,4 +77,4 @@ reservation: execution owners must stop or fence work before returning its
 remaining financial exposure to the pool.
 
 See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for evidence and
-[`contracts/`](./contracts) for the v1 and v2 PACT boundaries.
+[`contracts/`](./contracts) for the credit-ledger and quoted-dispatch PACT boundaries.

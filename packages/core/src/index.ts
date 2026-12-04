@@ -24,6 +24,12 @@ export {
 	inferCapabilityUsage,
 	parseCapabilityGrant,
 } from "./capability/index.js";
+export {
+	CONFIG_SENSITIVITY,
+	type ConfigSensitivity,
+	sensitivityForField,
+	validateConfigFields,
+} from "./config-sensitivity.js";
 export type { Container } from "./container.js";
 export { createContainer } from "./container.js";
 export type {
@@ -172,6 +178,7 @@ export {
 	type BudgetScopeIdentity,
 	budgetScopeIdentityKey,
 	budgetThresholdSignalKey,
+	budgetThresholdUsd,
 	canonicalBudgetPolicyJson,
 	evaluateBudgetPolicy,
 	parseBudgetPolicy,
@@ -339,7 +346,6 @@ export type {
 export {
 	DATA_STORE_ENGINES,
 	DATA_STORE_OFFERING_IDS,
-	DATA_STORE_PROVIDER_FAMILIES,
 	DATA_STORE_PROVIDERS,
 	DATA_STORE_RESOURCE_CLASS,
 	DataStoreOfferingParseError,
@@ -441,7 +447,6 @@ export {
 	EventStoreError,
 	EventStoreParseError,
 	eventPositionToText,
-	FENCING_COMPAT,
 	fenceTokenToText,
 	isOptimisticConflict as isEventStoreOptimisticConflict,
 	isStaleFence,
@@ -456,6 +461,7 @@ export {
 	SqliteBusyError,
 	StaleFenceError,
 	StorageWorkerTerminatedError,
+	UNCLAIMED_STREAM_EPOCH,
 	UnsupportedSchemaVersionError,
 } from "./ports/eventstore.js";
 export { createBoundedFetchTransport } from "./ports/fetch-http-transport.js";

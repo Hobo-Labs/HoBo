@@ -67,7 +67,7 @@ function runningLease(overrides: {
 	return create(LeaseSchema, {
 		id: overrides.id ?? "00000000-0000-4000-8000-000000000001",
 		accountId: "account-a",
-		provider: "kubernetes",
+		provider: "hobo-box-worker",
 		repository: "org/repo",
 		repositoryId: 101,
 		installationId: 10,
@@ -668,7 +668,7 @@ describe("isolated container controller reconcile", () => {
 		const stuck = create(LeaseSchema, {
 			id: "00000000-0000-4000-8000-000000000001",
 			accountId: "account-a",
-			provider: "kubernetes",
+			provider: "hobo-box-worker",
 			repository: "org/repo",
 			repositoryId: 101,
 			installationId: 10,

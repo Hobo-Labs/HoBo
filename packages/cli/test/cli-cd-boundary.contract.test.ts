@@ -125,7 +125,8 @@ function seam(): Seam {
 		fake,
 		client: createYardClient({
 			...base,
-			delivery: {
+			deployment: {
+				kind: "cd",
 				cd: fake.cd,
 				freightManifest: fakeFreightManifestCodec,
 				now: () => 1_700_000_000_000,

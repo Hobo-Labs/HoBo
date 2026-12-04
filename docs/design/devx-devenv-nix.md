@@ -88,15 +88,10 @@ Cloud apply still goes through **Yard → Planner → `IacProvider.preview|apply
 | `@hobo/iac-nix` (optional, later) | Optional adapter for Nix-centric / NixOS operators; never core default |
 | Optional Build / Station Nix adapters | Hermetic images + NixOS Station system config under existing ports |
 
-## Design ↔ code residual (`@hobo/camps`)
+## Camp placement
 
-Production `camp()` **rejects** Camp-owned cloud selection at parse:
-
-- `defaultProvider` / `tiers` / `bindings` → error: *Provider selection belongs on a Yard* (`packages/camps/src/camp.ts`).
-- `providerSelection(...)` remains exported as a **descriptor helper** for within-provider mapping / legacy tests; it is **not** a Yard substitute.
-- Type fields marked `@deprecated` on Camp config document the migration surface only.
-
-**Decision:** no Camp API rewrite in this goal beyond docs — reject path already enforces yard-first. Track any remaining sugar-compiler proofs that still name `defaultProvider` as historical under Yard-owned defaults.
+The Yard owns the provider. A Camp's `resourceMappings` can name a class,
+resolver or properties within that provider.
 
 ## Permanent non-goals
 

@@ -8,6 +8,8 @@
  * @hobo/stations control loop + progressive cutover, @hobo/connectivity
  * simple adapter — with no live cloud providers (loopback servers only).
  */
+import { foldBudgetSignals } from "../../../../../../packages/broker/src/budget-signals.js";
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -32,6 +34,7 @@ import {
 } from "../../../../../../packages/stations/src/index.js";
 
 const tenantId = parseTenantId("tenant-a");
+const budgetScope = { tenantId, budgetId: "hosting", periodId: "manual-1", policyRevision: "r1" };
 
 function policyDecision(): PolicyDecision {
 	return allowDecision("behavior-policy", {
@@ -244,6 +247,7 @@ When("a budget threshold crossing reaches the routing control loop", async () =>
 	const unhealthyAt = world.unhealthyAtPercent;
 	let persistedStateVersion = 0;
 	world.loop = createRoutingControlLoop({
+ budgetScope,
 		topology: topology(),
 		policyDecision: policyDecision(),
 		costModel: COST_MODEL,
@@ -275,33 +279,43 @@ When("a budget threshold crossing reaches the routing control loop", async () =>
 		units: 100,
 		cutover: {
 			precondition: { validation: { status: "validated" }, mechanism: "weighted", incumbentPlanId: world.incumbentPlan.planId, incumbentPlan: world.incumbentPlan },
-			restorationHealthGate: async () => {
+			restorationHealthGate: async ({ backendId, plan }) => {
 				assert.ok(world.traffic, "traffic stream not started");
 				await world.traffic.waitForAdditional(5);
 				assert.ok(world.backendAUrl);
 				const probe = await fetch(world.backendAUrl);
-				return probe.status === 200 && await probe.text() === "A";
+				return {
+					healthy: probe.status === 200 && (await probe.text()) === "A",
+					backendId, planId: plan.planId,
+					observationId: randomUUID(), observedAt: new Date().toISOString(),
+				};
 			},
 			rampSteps: [10, 50, 100],
-			healthGate: async ({ percent }) => {
+			healthGate: async ({ percent, backendId, plan }) => {
 				// Each applied ramp stays active until actual requests observe it.
 				// Elapsed sleeps do not prove a busy concurrent runner sent traffic.
 				assert.ok(world.traffic, "traffic stream not started");
 				await world.traffic.waitForAdditional(5);
-				if (unhealthyAt !== undefined) return percent < unhealthyAt;
+
 				// SAFETY: assertion to `d.backendBUrl as string); ` is required at this boundary.
 				const probe = await fetch(world.backendBUrl as string);
-				return probe.status === 200;
+				return {
+					healthy: probe.status === 200 && (unhealthyAt === undefined || percent < unhealthyAt),
+					backendId, planId: plan.planId,
+					observationId: randomUUID(), observedAt: new Date().toISOString(),
+				};
 			},
 		},
 		onFact: (fact) => world.facts.push(fact.type),
 	});
+	const [, crossing] = foldBudgetSignals(
+		[{ type: "meter.UsageRecorded", data: { ...budgetScope, costUsd: 80 } }],
+		{ budgetUsd: 100, thresholds: [0.8], identity: budgetScope },
+	).signals;
+	if (!crossing) throw new Error("expected a budget crossing");
 	world.outcome = await world.loop.handleSignal({
 		kind: "budget",
-		fact: {
-			type: "budget.ThresholdCrossed",
-			data: { tenantId: "tenant-a", thresholdFraction: 0.8, cycle: 1 },
-		},
+		fact: crossing,
 	});
 	assert.ok(world.traffic, "traffic stream not started");
 	await world.traffic.waitForAdditional(5);

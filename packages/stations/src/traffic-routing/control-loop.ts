@@ -1,8 +1,10 @@
 // One service actor owns routing. Persist the in-flight intent before external
 // effects; replay consumes snapshots/facts and does not repeat provider writes.
-import { create } from "@bufbuild/protobuf";
+import { create, fromJsonString } from "@bufbuild/protobuf";
+import { BudgetSignalSchema, scopedBudgetSignalUpdate } from "@hobo/ci";
 import type {
 	ApplyResult,
+	BudgetScopeIdentity,
 	MinAvailabilitySpec,
 	PolicyDecision,
 	ResiliencySpec,
@@ -20,7 +22,7 @@ import {
 	type RoutingControlStateRecord,
 	RoutingControlStateRecordSchema,
 } from "../_generated/routing_control_pb.js";
-import { isJsonObject, parseJsonValue } from "../json.js";
+import { parseJsonValue } from "../json.js";
 import {
 	type CutoverHealthGate,
 	type CutoverPrecondition,
@@ -97,6 +99,8 @@ export type RoutingControlOutcome =
 	  }>;
 export interface RoutingControlLoopOptions {
 	topology: RoutingTopology;
+	/** Financial identity whose transitions may trigger this loop. */
+	budgetScope?: BudgetScopeIdentity;
 	availability?: MinAvailabilitySpec;
 	resiliency?: ResiliencySpec;
 	policyDecision: PolicyDecision;
@@ -284,23 +288,34 @@ export function createRoutingControlLoop(
 				facts,
 				"an earlier provider effect must be reconciled before new routing",
 			);
-		if (
-			signal.kind === "budget" &&
-			((signal.fact.type !== "budget.ThresholdCrossed" &&
-				signal.fact.type !== "budget.Recovered") ||
-				!isJsonObject(signal.fact.data) ||
-				signal.fact.data.tenantId !== state.tenantId)
-		)
-			return {
-				action: "denied",
-				reasons: [
-					{
-						code: "budget-signal-scope-mismatch",
-						message: "budget signal does not belong to this routing tenant",
-					},
-				],
-				facts,
-			};
+		if (signal.kind === "budget") {
+			try {
+				const scope = options.budgetScope;
+				if (
+					!scope ||
+					scope.tenantId !== state.tenantId ||
+					signal.fact.type === "budget.StateReset"
+				)
+					throw new Error("expected an active routing budget transition");
+				const fact = fromJsonString(
+					BudgetSignalSchema,
+					JSON.stringify(signal.fact),
+				);
+				scopedBudgetSignalUpdate(fact, scope);
+			} catch {
+				return {
+					action: "denied",
+					reasons: [
+						{
+							code: "budget-signal-scope-mismatch",
+							message:
+								"routing requires a valid transition from the active budget scope",
+						},
+					],
+					facts,
+				};
+			}
+		}
 		const now = clock();
 		const nowMs = Date.parse(now);
 		if (!Number.isFinite(nowMs))

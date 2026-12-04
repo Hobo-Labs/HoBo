@@ -1,45 +1,6 @@
-/**
- * Whether a cost decision is worth claiming.
- *
- * ADR-0071 makes placement cost-aware and Plan 5 estimates at plan time. Both
- * rest on accurate multi-provider price data, and the design treated that data
- * as free. It is not: Infracost built a business on a Cloud Pricing API, and
- * Vantage publishes prices as a distribution strategy precisely because
- * assembling them is expensive.
- *
- * Resourcing that data — building, licensing, or consuming someone else's — is
- * a commercial decision. Scoping the *claim* to what HoBo can actually price is
- * an engineering one, and this module is that scoping expressed as something
- * that fails rather than as a paragraph in a design doc.
- *
- * ## The fault it addresses
- *
- * The catalog cannot currently distinguish an unpriced offering from a free
- * one, and that is not a cosmetic problem:
- *
- *   - `ResourceDefinition.cost.marginalPrice` is a bare decimal string. The
- *     `currency` that `CostSignal` carried is dropped on the way in, and no
- *     source or staleness travels with it.
- *   - Every default in the repo — `@hobo/sdk`, the local provider, the
- *     event-rehydration path — is `marginalPrice: "0"`.
- *   - The planner ranks by `Number.parseFloat(marginalPrice)`. So under
- *     `min-cost`, a provider that declared *nothing* scores zero and beats
- *     every provider that declared a real price. Silence wins the auction.
- *   - An unparseable price becomes `+Infinity` and quietly loses, so a typo in
- *     a manifest is indistinguishable from an expensive offering.
- *
- * ## The decision
- *
- * A price says what it is worth: `priced`, `unpriced`, or `unparseable`. A
- * cost-objective decision made over candidates that are not all priced is
- * **not claimable as cost-optimal** — the ranking still happens, because a
- * planner that refuses to place anything is worse than one that places without
- * boasting, but the claim is withheld and the unpriced candidates are named.
- *
- * A real zero stays expressible through `priceDeclared`, because a free tier
- * has to be modellable. The difference between a claim and a default is that
- * someone said it.
- */
+/** Catalog ranking and cost-optimality claims follow ADR-0167. A price
+ * declaration and its quality travel through the same comparison. */
+import { compareDecimal, parseDecimal, type Decimal } from "@hobo/pricing";
 import type { ResourceDefinition } from "../registry/catalog.js";
 
 /**
@@ -55,12 +16,6 @@ export interface DeclaredCost {
 	readonly unit: string;
 	readonly marginalPrice: string;
 	readonly pricingStatus?: "unknown" | "estimate" | "verified-zero";
-	/**
-	 * Set when a provider means the stated price literally, including zero.
-	 * Without it a `"0"` is read as the repo-wide default, which is what it
-	 * almost always is.
-	 */
-	readonly priceDeclared?: boolean;
 }
 
 export interface PricedCandidate {
@@ -69,6 +24,7 @@ export interface PricedCandidate {
 }
 
 export type CostClaimReason =
+	| "unsupported-objective"
 	| "no-candidates"
 	| "unpriced-candidates"
 	| "unparseable-prices";
@@ -91,33 +47,46 @@ export interface CostObjectiveVerdict {
 	readonly coverage: number;
 }
 
-/** Objectives whose ranking rests on price. Spelled as the planner spells them. */
-const COST_OBJECTIVES: ReadonlySet<string> = new Set(["cost", "min-cost"]);
+const NON_COST_OBJECTIVES: ReadonlySet<string> = new Set([
+	"latency",
+	"carbon",
+	"single-provider",
+	"maximize-credits",
+]);
+
+type CatalogPrice =
+	| { quality: "priced"; amount: Decimal }
+	| { quality: "unpriced" | "unparseable" };
+
+function catalogPrice(cost: DeclaredCost): CatalogPrice {
+	if (cost.pricingStatus === "unknown" || cost.marginalPrice.trim() === "")
+		return { quality: "unpriced" };
+	const amount = parseDecimal(cost.marginalPrice);
+	if (amount === undefined || amount.coefficient < 0n)
+		return { quality: "unparseable" };
+	if (amount.coefficient === 0n) {
+		return cost.pricingStatus === "verified-zero"
+			? { quality: "priced", amount }
+			: { quality: "unpriced" };
+	}
+	return cost.pricingStatus === "verified-zero"
+		? { quality: "unparseable" }
+		: { quality: "priced", amount };
+}
 
 export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
-	if (cost.pricingStatus === "unknown") return "unpriced";
-	const raw = cost.marginalPrice.trim();
-	if (raw.length === 0) return "unpriced";
+	return catalogPrice(cost).quality;
+}
 
-	if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(raw))
-		return "unparseable";
-	const value = Number(raw);
-	// Not a number at all, or a number that cannot be a price. Either way a
-	// human wrote something wrong, and folding it into "unpriced" would hide
-	// the typo for as long as the manifest lives.
-	if (!Number.isFinite(value) || value < 0) return "unparseable";
-	if (cost.pricingStatus === "verified-zero" && value !== 0)
-		return "unparseable";
-
-	// The load-bearing line: a bare "0" is the repo-wide default, not an offer
-	// of free compute — unless someone said they meant it.
-	if (
-		value === 0 &&
-		cost.priceDeclared !== true &&
-		cost.pricingStatus !== "verified-zero"
-	)
-		return "unpriced";
-	return "priced";
+export function compareCatalogPrices(
+	left: DeclaredCost,
+	right: DeclaredCost,
+): number {
+	const a = catalogPrice(left);
+	const b = catalogPrice(right);
+	if (a.quality === "priced" && b.quality === "priced")
+		return compareDecimal(a.amount, b.amount);
+	return Number(b.quality === "priced") - Number(a.quality === "priced");
 }
 
 /** Read the quality of a catalog definition's price. */
@@ -149,20 +118,22 @@ export function assessCostObjective(
 
 	// Ranking by latency does not rest on price, so an unpriced candidate is
 	// not this verdict's business.
-	if (!COST_OBJECTIVES.has(input.objective))
+	if (NON_COST_OBJECTIVES.has(input.objective))
 		return { claimable: true, unpriced, unparseable, coverage };
 
 	// A malformed price is reported ahead of a missing one: one is a typo
 	// somebody can fix today, the other is a data-coverage problem somebody has
 	// to resource.
 	const reason: CostClaimReason | undefined =
-		input.candidates.length === 0
-			? "no-candidates"
-			: unparseable.length > 0
-				? "unparseable-prices"
-				: unpriced.length > 0
-					? "unpriced-candidates"
-					: undefined;
+		input.objective !== "min-cost"
+			? "unsupported-objective"
+			: input.candidates.length === 0
+				? "no-candidates"
+				: unparseable.length > 0
+					? "unparseable-prices"
+					: unpriced.length > 0
+						? "unpriced-candidates"
+						: undefined;
 
 	return {
 		claimable: reason === undefined,

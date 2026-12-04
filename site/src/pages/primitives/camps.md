@@ -68,7 +68,7 @@ hobo up --camp prod     # converge
 
 - **One home at a time.** Mixing providers in one camp is invalid — that's what [Yards](/HoBo/primitives/yards/) (one provider) and [Junctions](/HoBo/primitives/junctions/) (many providers) are for.
 - **Runtime is a requirement, not a vendor SDK.** Camps declare substrate needs (`runtimeRequirements`); engines that satisfy them plug in behind Camp ports (EventStore, Queue, ActorHost, Clock). The **local runtime** ships today; alternate engines (Postgres-backed, Temporal, Restate, …) are on the roadmap.
-- **Environment comes from the name.** `prod`, `staging`, `preview`/`pr-*`, and `dev` get sensible `envType` inference; override when your naming is more creative.
+- **Declare the environment type.** Placement and policy use `envType`. A Camp named `prod-eu` can declare `envType: "production"`, and a preview Camp can declare `envType: "ephemeral"`.
 - **Rejected at parse:** `bindle`, `defaultProvider`, `tiers`, and `bindings` on `camp(...)` — those belonged to an older model. Prefer Yard provider + Bindle deploy.
 
 ## Writing a camp is optional

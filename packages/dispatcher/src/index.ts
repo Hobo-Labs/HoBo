@@ -27,16 +27,15 @@ export {
 	stableHash,
 } from "./dispatcher.js";
 export type {
-	DispatchCandidateV2,
-	DispatchCategoryV2,
 	DispatchCostQuote,
-	DispatchDecisionV2,
-	DispatchRankingV2,
-	DispatchRejectionV2,
-	DispatchRequestV2,
-} from "./dispatcher-v2.js";
+	QuotedDispatchCandidate,
+	QuotedDispatchDecision,
+	QuotedDispatchRanking,
+	QuotedDispatchRejection,
+	QuotedDispatchRequest,
+} from "./quoted-dispatch.js";
 export {
-	DISPATCHER_V2_OBJECTIVE,
-	DISPATCHER_V2_SCHEMA_VERSION,
-	decideDispatchV2,
-} from "./dispatcher-v2.js";
+	decideQuotedDispatch,
+	QUOTED_DISPATCH_OBJECTIVE,
+	QUOTED_DISPATCH_SCHEMA,
+} from "./quoted-dispatch.js";

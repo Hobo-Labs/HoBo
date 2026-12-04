@@ -1,28 +1,15 @@
 # @hobo/camps
 
-Production home of `camp()`, `providerSelection()`, resolution-precedence
-descriptors (`resolutionPrecedenceFor`), and offline `resolveLocalBindings` for
-local Camp development. A Camp is **provider-neutral until attached to a Yard**;
-the **Yard owns provider selection**, and the Camp **infers** provider from that
-Yard (or from Yard placement policy). Camps do not own Bindles and do not select
-cloud providers. Camps can move between Yards via Trails. See [`ADR.md`](./ADR.md)
-and the [yard-first-placement ADR](../../docs/design/adr/yard-first-placement.md).
+`camp(name, { envType })` declares a provider-neutral environment. Set
+`envType` explicitly for placement and policy, for example
+`camp("prod-eu", { envType: "production" })`. The Yard supplies its cloud
+provider when it attaches a Camp. Set `runtimeRequirements` to name the
+runtimes a Camp needs. Use `resourceMappings` to select a class or resolver
+within the Yard provider. Bindles reach Camps through deployment requests.
 
-**API residual:** `defaultProvider` / `tiers` / `bindings` on `camp()` are
-**rejected at parse** (`Camp must not select a cloud provider`).
-`providerSelection(...)` is a descriptor helper for within-provider mapping /
-tests — not a Yard substitute. Deprecated type fields document migration only
-([design residual note](../../docs/design/devx-devenv-nix.md#design--code-residual-hobocamps)).
-
-## Honest scope
-
-Implemented: parsing/normalizing camp configs into frozen `Camp` and
-`ProviderSelection` values, precedence tables (`ResolutionPrecedenceRecord`),
-canonical manifest hashing (`canonicalManifestHash`, sorted-key sha256), and
-`resolveLocalBindings`, which substitutes lazy `${resource.property}` tokens in
-a `WiringManifest`'s env through a caller-supplied `BindingResolverPort` — and
-refuses any camp whose **derived/inferred** provider is not `local`. Not here: no
-deployment, no cloud provider calls, no binding resolver implementation of its own.
+`resolveLocalBindings` resolves resource references in a local Camp's
+`WiringManifest` using the supplied `BindingResolverPort`. See the
+[architecture notes](./ADR.md) and the [yard-first placement ADR](../../docs/design/adr/yard-first-placement.md).
 
 ## Commands
 
@@ -35,13 +22,11 @@ pnpm --filter @hobo/camps run test
 
 ## Parse, don't validate
 
-Untrusted provider-mapping input crosses the `providerSelection(...)` and
-`camp(...)` parser boundaries and becomes deep-frozen derived types
-(`ProviderSelection`, `Camp`, `ResolutionPrecedenceRecord`); ids and env names
-are normalized once at construction, resolution failures throw
-`BindingResolutionError`, and downstream functions accept parsed `Camp` values,
-never raw DTOs — parse, don't validate. Wire forms live in
-`data-models/topology_camp.proto` with CUE constraints alongside.
+Camp construction validates the configuration and freezes its resource mappings
+and placement requirements. The Camp keeps its authored local id. Yard
+attachment qualifies that id with the Yard's id. `campToContract(camp)` returns
+the local id, declared environment, labels and requirements used by selection. The protobuf wire format
+and CUE constraints live in `data-models/`.
 
 ## Position in the event architecture
 

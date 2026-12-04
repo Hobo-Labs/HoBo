@@ -92,23 +92,13 @@ describe("shared CI scoped budget signals", () => {
 			ciBudgetSignalUpdate(reset, policy({ limitMicros: 0 })),
 		).toThrow();
 	});
-	it("retains explicit legacy compatibility without accepting scoped signals as legacy", () => {
-		const legacy = foldBudgetSignals(
-			[
-				{
-					type: "meter.UsageRecorded",
-					data: { tenantId: "acme", costUsd: 100 },
-				},
-			],
-			{ tenantId: "acme", budgetUsd: 100 },
-		).signals[0];
-		if (!legacy) throw new Error("fixture");
-		const wire = fromJsonString(BudgetSignalSchema, JSON.stringify(legacy));
-		expect(ciBudgetSignalUpdate(wire, { tenantId: "acme" })).toEqual({
-			key: "broker:acme:1",
-			watermark: 1,
-			crossed: true,
-		});
-		expect(() => ciBudgetSignalUpdate(wire, policy())).toThrow();
+	it("requires both a scoped budget policy and a matching scoped signal", () => {
+		const crossing = signals()[1];
+		if (!crossing?.data) throw new Error("fixture");
+		expect(() =>
+			ciBudgetSignalUpdate(crossing, { tenantId: "acme" }),
+		).toThrow();
+		delete crossing.data.identity;
+		expect(() => ciBudgetSignalUpdate(crossing, policy())).toThrow();
 	});
 });

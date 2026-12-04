@@ -11,10 +11,14 @@ import { CD_EVENTS } from "../../src/events.js";
 import {
 	createDesiredState,
 	diffResolvedSets,
+	parseSet,
 	SET_EVENT_CONTRACTS,
 	setsCorpusBaseline,
 	toCorpusBody,
 } from "../../src/sets/index.js";
+import recordedSetAdoption from "../../src/sets/recorded-set-adoption.json" with {
+	type: "json",
+};
 import {
 	createFakeArtifactStore,
 	createFakeEventStore,
@@ -43,6 +47,19 @@ const OWNED = [
 ];
 
 describe("upcaster corpus for set.Created and delta.*", () => {
+	it("rejects the archived symbolic origin at the current Set boundary", () => {
+		expect(() => parseSet(recordedSetAdoption)).toThrow();
+		const recorded = parseSet({
+			...recordedSetAdoption,
+			origin: "SET_ORIGIN_DIRECT_DEPLOYMENT",
+		});
+		expect(recorded.origin).toBe(SetOrigin.DIRECT_DEPLOYMENT);
+		expect(recorded.setId).toBe(recordedSetAdoption.setId);
+		expect(recorded.gateDecisionId).toBe(recordedSetAdoption.gateDecisionId);
+		expect(recorded.resolvedSetDigest).toBe(
+			recordedSetAdoption.resolvedSetDigest,
+		);
+	});
 	it("has one evolution contract per owned event type", () => {
 		expect(SET_EVENT_CONTRACTS.map((c) => c.type).sort()).toEqual(
 			[...OWNED].sort(),

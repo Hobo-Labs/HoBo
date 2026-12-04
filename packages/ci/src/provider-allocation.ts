@@ -1,4 +1,4 @@
-import { divideDecimalAtMost } from "./accounting.js";
+import { divideDecimalAtMost } from "@hobo/pricing/allocation";
 
 /**
  * Convert a remaining shared 2-vCPU Linux minute balance to minutes usable by

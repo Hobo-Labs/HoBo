@@ -34,9 +34,10 @@
 import { requiredCustodyRoles } from "../custody.js";
 import { DataCoreError, isSupersededError } from "../errors.js";
 import {
+	assertMigrationFacts,
 	createMemoryMigrationJournal,
-	liftMigrationFacts,
 	MIGRATION_EVENTS,
+	type MigrationEventType,
 	type MigrationFact,
 	type MigrationJournal,
 } from "../facts.js";
@@ -65,7 +66,7 @@ export const IN_PLACE_EVOLVE_CONTRACT = "hobo.in-place-evolve/v1";
  */
 export interface CompatGateEvidence {
 	readonly gateId: string;
-	readonly consumersOnLegacySchema: readonly string[];
+	readonly consumersOnSourceSchema: readonly string[];
 	readonly verifiedAt: string;
 }
 
@@ -322,7 +323,6 @@ export const PHASE_OUTCOME_UNKNOWN = "PHASE_OUTCOME_UNKNOWN";
 // public-contract: hold code for a re-applied phase that failed; never answered by a restore.
 export const PHASE_REAPPLY_FAILED = "PHASE_REAPPLY_FAILED";
 
-/** What a lifted in-place plan names as its pattern; see `liftMigrationFact`. */
 const IN_PLACE_PATTERN = "in-place-evolve";
 
 export async function runInPlaceEvolve(
@@ -331,10 +331,8 @@ export async function runInPlaceEvolve(
 	const clock = options.clock ?? (() => new Date().toISOString());
 	const { plan, port } = options;
 	const journal = options.journal ?? createMemoryMigrationJournal();
-	// Lifted before they are folded: see `liftMigrationFact`.
-	const facts: MigrationFact[] = [
-		...liftMigrationFacts(await journal.load(plan.migrationId)),
-	];
+	const facts: MigrationFact[] = [...(await journal.load(plan.migrationId))];
+	assertMigrationFacts(plan.migrationId, facts);
 	const progress = progressOf(facts);
 	const { applied, verified, unanswered } = progress;
 	if (progress.pattern !== undefined && progress.pattern !== IN_PLACE_PATTERN) {
@@ -345,7 +343,10 @@ export async function runInPlaceEvolve(
 		);
 	}
 
-	const emit = async (type: string, data: JsonObject): Promise<void> => {
+	const emit = async (
+		type: MigrationEventType,
+		data: JsonObject,
+	): Promise<void> => {
 		const fact = Object.freeze({ type, data: Object.freeze({ ...data }) });
 		// A compare-and-set on the head this run read: a second driver of the
 		// same migration loses the append and stops.
@@ -638,6 +639,7 @@ export async function runInPlaceEvolve(
 		await emit(MIGRATION_EVENTS.Planned, {
 			migrationId: plan.migrationId,
 			phases: [...SCHEMA_PHASES],
+			pattern: IN_PLACE_PATTERN,
 			plannedAt: clock(),
 		});
 	}
@@ -723,12 +725,12 @@ export async function runInPlaceEvolve(
 		// shape BLOCK the drop. Blocked is not failure — the dual window stays
 		// open (expand + backfill retained) until consumers move.
 		const gate = await options.compatGate();
-		if (gate.consumersOnLegacySchema.length > 0) {
+		if (gate.consumersOnSourceSchema.length > 0) {
 			return finish({
 				status: "contract-blocked",
 				dualWindowOpen: true,
 				blockedReasons: [
-					`compat gate ${gate.gateId}: ${gate.consumersOnLegacySchema.join(", ")} still read the old shape`,
+					`compat gate ${gate.gateId}: ${gate.consumersOnSourceSchema.join(", ")} still read the old shape`,
 				],
 			});
 		}

@@ -323,6 +323,12 @@ describe.skipIf(!binary)("the relay mesh's nodes, on every surface", () => {
 		});
 
 		// The relay, started from its environment exactly as `hobo ci serve` does.
+		const webhookFile = join(relayHome, "webhook-secret");
+		writeFileSync(
+			webhookFile,
+			"mesh-status-webhook-secret-at-least-32-characters",
+			{ mode: 0o600 },
+		);
 		const appKey = join(relayHome, "app-key.pem");
 		writeFileSync(
 			appKey,
@@ -359,8 +365,7 @@ describe.skipIf(!binary)("the relay mesh's nodes, on every surface", () => {
 				HOBO_CI_GITHUB_APP_ID: "123",
 				HOBO_CI_GITHUB_APP_KEY_FILE: appKey,
 				HOBO_CI_CONTROL_TOKENS_FILE: tokens,
-				HOBO_CI_WEBHOOK_SECRET:
-					"mesh-status-webhook-secret-at-least-32-characters",
+				HOBO_CI_WEBHOOK_SECRET_FILE: webhookFile,
 				HOBO_CI_DB: join(relayHome, "relay.sqlite"),
 				HOBO_CI_CONFIG: new URL(
 					"../../ci/data-models/fixtures/valid/configuration.json",

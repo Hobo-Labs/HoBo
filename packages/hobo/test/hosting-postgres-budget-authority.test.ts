@@ -8,6 +8,7 @@ import {
 } from "@hobo/broker";
 import {
 	ciFinancialPlanHash,
+	ciPayerId,
 	ciRequestDigest,
 	ciReservationId,
 	createCiAsyncSharedBudgetHooks,
@@ -68,7 +69,7 @@ async function fixture() {
 		observedAt: NOW,
 		validUntil: UNTIL,
 		providerAccounts: [
-			{ providerAccountId: "native:account", limitMicros: 100 },
+			{ providerAccountId: "github:native:account", limitMicros: 100 },
 		],
 	});
 	const hostPool = new Pool({
@@ -143,7 +144,7 @@ async function fixture() {
 					resourceName: "app",
 					definitionId: "host",
 					providerId: "host",
-					providerAccountId: "native:account",
+					providerAccountId: "github:native:account",
 					currency: "USD",
 					rateMicros: 60,
 					billingUnit: "request",
@@ -155,8 +156,6 @@ async function fixture() {
 					entitlementId: "",
 					minimumQuantity: 0,
 					roundUpQuantity: false,
-					fixedCostMicros: 0,
-					transitionCostMicros: 0,
 				},
 			],
 		};
@@ -180,7 +179,7 @@ async function fixture() {
 				sourceStoppedEvidenceRef: request.sourceStoppedEvidenceRef,
 				providerAccounts: [
 					create(ProviderAccountExposureSchema, {
-						providerAccountId: "native:account",
+						providerAccountId: "github:native:account",
 						liabilityMicros: hostActualMicros,
 					}),
 				],
@@ -191,6 +190,7 @@ async function fixture() {
 		id: "ci-execution",
 		accountId: "ci-account",
 		offerId: "runner",
+		runsOn: "ubuntu-24.04",
 		provider: "github",
 		providerAccountId: "native:account",
 		jobId: 1,
@@ -235,14 +235,14 @@ async function fixture() {
 				financialPlanHash: ciFinancialPlanHash(row),
 				providerAccounts: [
 					{
-						providerAccountId: row.providerAccountId,
+						providerAccountId: ciPayerId(row),
 						liabilityMicros: row.reservedPaidMicros,
 					},
 				],
 			}),
 		verifyProviderLiabilityBound: (row, quote, at) =>
 			row.providerAccountId === "native:account" &&
-			quote.providerAccounts[0]?.providerAccountId === row.providerAccountId &&
+			quote.providerAccounts[0]?.providerAccountId === ciPayerId(row) &&
 			quote.liabilityBoundMicros === 60 &&
 			at === NOW,
 		verifyFinalUsage: (_, refs) =>
@@ -437,7 +437,7 @@ describe.skipIf(!connectionString)(
 					sourceStoppedEvidenceRef: "native:ci-stopped",
 					providerAccounts: [
 						create(ProviderAccountExposureSchema, {
-							providerAccountId: "native:account",
+							providerAccountId: "github:native:account",
 							liabilityMicros: 40,
 						}),
 					],
@@ -480,7 +480,7 @@ describe.skipIf(!connectionString)(
 					sourceStoppedEvidenceRef: "native:ci-stopped",
 					providerAccounts: [
 						create(ProviderAccountExposureSchema, {
-							providerAccountId: "native:account",
+							providerAccountId: "github:native:account",
 							liabilityMicros: 30,
 						}),
 					],

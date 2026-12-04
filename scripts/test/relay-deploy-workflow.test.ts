@@ -180,27 +180,22 @@ describe("the relay deploy workflow", () => {
 	});
 
 	it("reads no repository variable or secret for the relay's configuration", () => {
-		// Runner routing reads its own variables; nothing about the relay does.
-		for (const line of workflow.split("\n"))
-			if (line.includes("vars."))
-				assert.match(
-					line,
-					/vars\.HOBO_CI_(ROUTE|LOCAL_RUNNER|ROUTE_MAX_WAIT_SECONDS|ROUTE_MAX_QUEUED|TRUNK_RUNNER)\b/u,
-					line,
-				);
+		assert.doesNotMatch(workflow, /\bvars\./u);
 		assert.doesNotMatch(
 			workflow,
 			/INFISICAL_|VERCEL_TEAM_ID|HOBO_CI_RELAY_URL/u,
 		);
 	});
 
-	it("routes the deploy like hobo-ci.yml, so a busy fleet does not hold it", () => {
+	it("runs both relay jobs on the runner selected by the routing slip", () => {
 		assert.match(workflow, /^ {2}route:\n/mu);
 		assert.match(workflow, /uses: \.\/\.github\/actions\/route-runner/u);
 		assert.match(workflow, / {4}needs: route\n/u);
-		assert.match(
-			workflow,
-			/runs-on: \$\{\{ needs\.route\.outputs\.runner \|\| /u,
+		assert.equal(
+			workflow.match(
+				/^ {4}runs-on: \$\{\{ needs\.route\.outputs\.runner \}\}$/gmu,
+			)?.length,
+			2,
 		);
 	});
 

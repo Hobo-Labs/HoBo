@@ -69,7 +69,7 @@ export function plan(manifest, config = {}, registry = {}) {
     resources: [],
     edges: [],
     meta: {
-      objective: config.objective ?? "cost",
+      objective: config.objective ?? "min-cost",
       provenance: {
         sourceManifestHash,
         catalogContentHash,

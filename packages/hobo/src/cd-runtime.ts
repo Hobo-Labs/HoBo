@@ -11,6 +11,7 @@
  */
 
 import { create } from "@bufbuild/protobuf";
+import type { YardDeployment } from "@hobo/cli";
 import { canonicalManifestHash } from "@hobo/bindles";
 import {
 	ArtifactKind,
@@ -1136,16 +1137,18 @@ export function agentReconciler(
 /**
  * The `hobo up` delivery seam (D13): the slice of the composed facade that
  * `hobo up`/`down`/`build` drive, with the Freight manifest codec. It is
- * structurally the `YardDelivery` of `@hobo/cli` (WP15); `attachCdDelivery`
- * puts it on a YardRuntime so `up` records LOCAL_BUILD Freight, promotes it
+ * installed as the Yard deployment authority so `up` records LOCAL_BUILD Freight, promotes it
  * into the deployment Camp and an in-process conductor converges it.
  */
-export async function cdYardDelivery(runtime: CdRuntime) {
+export async function cdYardDeployment(
+	runtime: CdRuntime,
+): Promise<Extract<YardDeployment, { kind: "cd" }>> {
 	// binds at merge (plan 0024): the manifest codec is WP1.
 	const { parseFreightManifest, writeFreightManifest } = await import(
 		"@hobo/cd/freight"
 	);
 	return Object.freeze({
+		kind: "cd",
 		cd: {
 			freight: runtime.cd.freight,
 			artifacts: runtime.cd.artifacts,
@@ -1160,15 +1163,6 @@ export async function cdYardDelivery(runtime: CdRuntime) {
 		telemetry: runtime.cd.sink,
 		now: runtime.ctx.now,
 	});
-}
-
-/** Attach CD delivery to a Yard runtime (D13). The Yard and CD share one journal. */
-export function attachCdDelivery<R extends object, D>(
-	yardRuntime: R,
-	delivery: D,
-): R & Readonly<{ delivery: D }> {
-	// binds at merge (plan 0024): YardRuntime.delivery is WP15's field.
-	return Object.freeze({ ...yardRuntime, delivery });
 }
 
 // public-contract: env var naming the @hobo/cd-kube-fleet config file (D26).

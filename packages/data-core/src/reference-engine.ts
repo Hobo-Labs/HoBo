@@ -768,6 +768,9 @@ export function createReferenceEngine(
 		...(ports.includes("fence")
 			? {
 					fence: {
+						heldToken(scope) {
+							return dataset(scope.dataset).fences.get(scope.tenant);
+						},
 						raise(request) {
 							const stored = dataset(request.scope.dataset);
 							const existing = stored.fences.get(request.scope.tenant);

@@ -54,7 +54,7 @@ const PLAN = {
 function gate(consumers: readonly string[]): () => CompatGateEvidence {
 	return () => ({
 		gateId: "compat:checkout-readers",
-		consumersOnLegacySchema: consumers,
+		consumersOnSourceSchema: consumers,
 		verifiedAt: "2026-08-03T00:00:00.000Z",
 	});
 }

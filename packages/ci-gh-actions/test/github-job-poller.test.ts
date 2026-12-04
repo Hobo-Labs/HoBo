@@ -839,7 +839,7 @@ describe("pull-mode box worker over SQLite", () => {
 						offers: [
 							create(OfferSchema, {
 								id: "box-isolated",
-								provider: "kubernetes",
+								provider: "hobo-box-worker",
 								providerAccountId: "box",
 								enabled: true,
 								runsOn: "hobo-isolated-worker",
@@ -1328,7 +1328,7 @@ describe("pull-mode box worker over SQLite", () => {
 		await runtime.tick({ maxDeliveries: 10 });
 		const [lease] = await store.activeLeases();
 		expect(lease).toMatchObject({
-			provider: "kubernetes",
+			provider: "hobo-box-worker",
 			jobId: 1,
 			state: "reserved",
 		});

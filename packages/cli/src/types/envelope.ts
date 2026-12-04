@@ -1,4 +1,3 @@
-import type { JsonObject } from "../json.js";
 // domain-view: parsed CLI-facing type (string unions, branded ids, literal fields); the package's data-models/*.proto is its wire contract (technical-standards.md).
 export interface CliClients {
 	readonly readApi: string;

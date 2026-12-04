@@ -90,7 +90,6 @@ jobs:
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
             scripts/ci/merge-queue-reuse.mts
-            packages/ci/src/fleet-overflow.ts
       - id: route
         uses: ./.github/actions/route-runner
         with:
@@ -116,14 +115,13 @@ jobs:
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/lib/ci-runner-contract.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/ci-runner-preflight.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/test/ci-runner-image-contract.test.ts'))
-    # The route job picks the label: the routing slip's answer for the run's class, else the
-    # queue rule (the fleet while it takes jobs, else an enrolled local box, else GitHub-hosted).
+    # Automatic routing uses the current relay slip for this class. An explicit pin chooses its label.
     # On the fleet, trunk runs ask for their own label (runnerRouting.labels.trunk). GitHub
     # hands a runner to the oldest queued job its labels match, so under the shared `hobo` label
     # the runner the box launched for a main job went to an older PR job instead. A route job
     # that itself failed leaves GitHub-hosted. scripts/lint-actions.ts allows this expression,
     # the trunk expression and `hobo`.
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -209,7 +207,7 @@ jobs:
     needs: [route]
     # Pull requests only. On main this was a fourth trunk pickup for a check that
     # takes seconds, so Main workspace plan now runs it as steps (finding 154).
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
     # Always the fleet, never routed: this job checks and builds the deps image in the box's
     # own Docker context. On a GitHub-hosted machine there is no such context and no worker
     # image, so a routed run failed here before it reached the build. The required PR
@@ -343,8 +341,8 @@ jobs:
     # required PR impact gate below combines this result with merge-group tests.
     needs: [route, ci-runner-image]
     # Skipped when the route job verified a signed local run of this job for this tree.
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_validation"')) }}
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_validation"')) }}
+    runs-on: ${{ needs.route.outputs.runner }}
     # Large affected sets can need a cold-cache run; retain the workflow-wide cap.
     timeout-minutes: 20
     permissions:
@@ -492,10 +490,8 @@ jobs:
             echo "scope=${scope}"
             echo "tests=${tests}"
           } >> "$GITHUB_OUTPUT"
-      # One shard per four planned suites, eight at most (finding 82). The fixed
-      # matrix started eight runners for every change; 13 of the last 20 merges
-      # planned four suites or fewer. Any doubt keeps all eight: a repo-wide
-      # scope, a missing base, a planner failure, an odd answer.
+      # Size the planned matrix from measured test times and the wall-time budget.
+      # A missing base or failed plan keeps the eight available slots.
       - name: Plan workspace test shards
         id: shard-plan
         env:
@@ -568,7 +564,7 @@ jobs:
     name: Workspace test shard ${{ matrix.shard }}
     # The required gate accepts validation only when every shard succeeds.
     needs: [route, pr_gate_validation]
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.pr_gate_validation.result == 'success' && !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"workspace_tests"')) }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.pr_gate_validation.result == 'success' && !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"workspace_tests"')) }}
     # The shard list is the planner's; each job splits by its own position in
     # that list (strategy.job-index of strategy.job-total), so whatever list
     # arrives, every planned suite lands in exactly one job.
@@ -576,7 +572,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.pr_gate_validation.outputs.shards || '[0, 1, 2, 3, 4, 5, 6, 7]') }}
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -674,8 +670,8 @@ jobs:
   pr_affected:
     name: PR affected package lanes
     needs: [route, pr_gate_validation]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.pr_gate_validation.result == 'success' && !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_affected"')) }}
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' && needs.pr_gate_validation.result == 'success' && !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_affected"')) }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -765,8 +761,8 @@ jobs:
     # passes at once. Waits for the image job as PR impact validation does, so a
     # pull request that changes the image's inputs tests on the image it built.
     needs: [route, ci-runner-image]
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+    runs-on: ${{ needs.route.outputs.runner }}
     # Build (6) and lane (12) step limits plus checkout and install fit the
     # 20-minute job limit (scripts/test/workflow-job-timeouts.test.ts).
     timeout-minutes: 20
@@ -943,7 +939,7 @@ jobs:
     name: PR off-path checks (ts-autocode surface, production packages)
     needs: route
     if: ${{ github.event_name == 'pull_request' && !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr-offpath"')) }}
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -1016,16 +1012,16 @@ jobs:
     # (`reroute`), so they follow what the fleet can take now, not a minute ago.
     needs: [route, ci-runner-image]
     if: >-
-      !cancelled() && (
+      !cancelled() && needs.route.result == 'success' && (
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch')
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     # Seconds on a push. A whole-workspace plan has taken almost seven minutes, and
     # a scan with no usable baseline covers the whole history (up to twelve).
     timeout-minutes: 20
     # actions: read lists completed runs to find the last green main commit, and
-    # serves the second ask, which reads the run queue.
+    # contents: read lets the second routing step read the relay slip.
     permissions:
       actions: read
       contents: read
@@ -1054,12 +1050,10 @@ jobs:
           clean: false
           fetch-depth: 0
       # After the full checkout: the route script, scripts/ci/runner-routing.mts,
-      # packages/ci/src/fleet-overflow.ts and .hobo/ci.json are not in the bootstrap checkout.
+      # and .hobo/ci.json are not in the bootstrap checkout.
       # Only a run the route job kept on the fleet asks again; one already sent away is not
-      # brought back to a fleet whose deps job was skipped. The routing slip is read again (it
-      # may have changed); without one, this run's own jobs count (include-own-run): a plan job
-      # that itself waited past the limit sends the shards elsewhere (finding 142). Without a
-      # decision the step outputs nothing and the run's route stands.
+      # brought back to a fleet whose deps job was skipped. A fresh relay slip is required
+      # before an automatic route can publish new shard labels.
       - name: Ask again before the shards
         id: reroute
         if: needs.route.outputs.tier == 'fleet'
@@ -1068,7 +1062,6 @@ jobs:
           token: ${{ github.token }}
           route: ${{ inputs.route || 'auto' }}
           attest: "false"
-          include-own-run: "true"
       - uses: ./.github/actions/ci-runner-preflight
         with:
           install-toolchain: false
@@ -1220,11 +1213,11 @@ jobs:
     # workflow_dispatch always run it. runnerRouting.mainGate.reuseMergeQueue false turns the skip off.
     needs: [route, ci-runner-image]
     if: >-
-      !cancelled() && needs.route.outputs.merge-queue-green != 'true' && (
+      !cancelled() && needs.route.result == 'success' && needs.route.outputs.merge-queue-green != 'true' && (
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch')
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     # A main run past 20 minutes is a failure; the step timeouts below fail a hang sooner.
     # The daily schedule is the one whole-workspace sweep and gets an hour.
     timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
@@ -1444,7 +1437,7 @@ jobs:
     name: Main workspace test shard ${{ matrix.shard }}
     needs: [route, ci-runner-image, main-gate-plan]
     if: >-
-      !cancelled() && needs.main-gate-plan.result == 'success' &&
+      !cancelled() && needs.route.result == 'success' && needs.main-gate-plan.result == 'success' &&
       needs.main-gate-plan.outputs.shards != '[]' &&
       needs.main-gate-plan.outputs.shards != '' && (
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
@@ -1454,10 +1447,8 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.main-gate-plan.outputs.shards || '[0]') }}
-    # The plan job's second ask, else the run's route, else GitHub-hosted, so a failed
-    # or skipped plan job never leaves runs-on empty. Off the box a shard installs
-    # for itself.
-    runs-on: ${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}
+    # Use the plan job’s second decision when available, otherwise the initial approved route.
+    runs-on: ${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -1599,7 +1590,7 @@ jobs:
     # stays GitHub-hosted arithmetic with no repository code (finding 154).
     needs: [route, main_gate_finish]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.main_gate_finish.result == 'success' }}
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -1665,7 +1656,7 @@ jobs:
     name: artifact signing and install verification
     needs: route
     if: ${{ github.event_name == 'pull_request' && !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"artifact-trust"')) }}
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -1701,7 +1692,7 @@ jobs:
     name: hobo dev cold loop (offline <=60s)
     needs: route
     if: github.event_name == 'pull_request'
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     # The 60 s budget is the cold loop's own; an ARC pod first pulls the worker image,
     # or builds it (build.sh has a 600 s budget) when GHCR has none for this key.
     timeout-minutes: 20
@@ -1739,7 +1730,6 @@ jobs:
           --filter .
           --filter "./packages/cli..."
           --filter "./src/draft/technical-proofs/hobo-612-dev-local-loop-poc..."
-          --filter "./src/draft/technical-proofs/hobo-new-scaffold-contract..."
           --filter "ts-autocode-*..."
       - name: Cold hobo dev gate (network disabled)
         if: steps.scope.outputs.run == 'true'
@@ -1778,7 +1768,7 @@ jobs:
           work="$(mktemp -d)"
           cd "$work"
           tar -x
-          pnpm --filter "ts-autocode-*" run build
+          pnpm --filter "ts-autocode-*" --filter "@hobo/patterns..." run build
           node --import tsx scripts/ci/dev-cold-loop-timing.mts'
               exit 0
             fi
@@ -1795,7 +1785,7 @@ jobs:
           sudo --preserve-env unshare --net -- bash -c \
             'ip link set lo up && cd "$1" && exec sudo --preserve-env -u "#$2" env "PATH=$3" bash -c "$4"' \
             cold "$work" "$(id -u)" "$PATH" \
-            'set -euo pipefail; pnpm --filter "ts-autocode-*" run build; node --import tsx scripts/ci/dev-cold-loop-timing.mts'
+            'set -euo pipefail; pnpm --filter "ts-autocode-*" --filter "@hobo/patterns..." run build; node --import tsx scripts/ci/dev-cold-loop-timing.mts'
 
   data-live:
     # The data engines against real servers: the conformance kit, change
@@ -1809,7 +1799,7 @@ jobs:
     name: Live data engines (PostgreSQL 16, MongoDB 8)
     needs: route
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -1919,7 +1909,7 @@ jobs:
     needs: route
     # On other events, these steps run inside Main full gate or PR impact gate.
     if: ${{ github.event_name == 'pull_request' && !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"ci-guard"')) }}
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -1941,7 +1931,7 @@ jobs:
     # Skipped (which satisfies the required check) on merge_group and trunk events; trunk runs
     # scan the full history inside Main full gate in parallel with its checks.
     if: ${{ github.event_name == 'pull_request' && !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"secret-scan"')) }}
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 10
     permissions:
       contents: read

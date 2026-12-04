@@ -31,7 +31,7 @@ export interface EnvGroup {
 export interface ResourceMatch {
   decisionId: string;
   definitionId: string;
-  catalogHash: string;
+  catalogContentHash: string;
 }
 
 export interface ResourceReplication {
@@ -422,7 +422,12 @@ function validateResource(resourceId: string, resource: DeploymentResource): Dep
   if (!resource.type || !resource.port) {
     throw new Error(`resource ${resourceId} requires type and port`);
   }
-  if (!resource.match?.decisionId || !resource.match?.definitionId || !resource.match?.catalogHash) {
+  if (
+    !resource.match?.decisionId ||
+    !resource.match.definitionId ||
+    !resource.match.catalogContentHash ||
+    Object.keys(resource.match).some((key) => !["decisionId", "definitionId", "catalogContentHash"].includes(key))
+  ) {
     throw new Error(`resource ${resourceId} requires resolved match decision metadata`);
   }
   if (!resource.replication || !REPLICATION_TOPOLOGIES.has(resource.replication.topology)) {

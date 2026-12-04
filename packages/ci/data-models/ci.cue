@@ -1,5 +1,7 @@
 package ci
 
+import "list"
+
 #SandboxAllowance: {
  cpuVcpuMs: int & >=0
  memoryMbMs: int & >=0
@@ -57,13 +59,13 @@ package ci
  validUntil: string & !=""
  sourceUrl: string & =~"^https://"
  bridgeAcknowledged: bool
- backend?: "" | "gh-actions" | "dagger" | "cf" | "sandbox" | "ado" | "isolated-container"
+ backend: "gh-actions" | "dagger" | "cf" | "sandbox" | "ado" | "isolated-container"
  if provider == "azure-devops" {backend: "ado"}
  if backend != _|_ {
   if backend == "ado" {provider: "azure-devops"}
   if backend == "sandbox" {provider: "vercel"}
   if backend == "isolated-container" {
-   provider: "hobo-box-worker" | "kubernetes"
+   provider: "hobo-box-worker"
    freeMinutes: 0
    priceMicrosPerMinute: 0
    runsOn: "hobo-isolated-worker"
@@ -89,7 +91,7 @@ package ci
  usageObservedAt?: string
  routingSignalCycles?: [string]: int & >0 & <=4294967295
  routingSignalCrossed?: [string]: bool
- routingStrategy?: "" | "min-cost" | "lowest-total-incremental-cost" | "maximize-credits"
+ routingStrategy?: "" | "min-cost" | "maximize-credits"
  budgetPolicy?: #CommonBudgetPolicyJson
 }
 #Connection: {
@@ -190,6 +192,7 @@ package ci
  jobName?: string
  dispatchingAt?: string
  providerAccountId?: string
+ runsOn?: string & =~"^[A-Za-z0-9_.-]{1,100}$"
  budgetTenantId?: string
  budgetId?: string
  budgetPeriodId?: string
@@ -208,6 +211,7 @@ package ci
    budgetPolicyRevision: string & !=""
    budgetPolicyDigest: string & !=""
    providerAccountId: string & !=""
+   runsOn: string & !=""
    budgetAdmissionAttempt: int & >=1 & <=4294967295
   }
  }
@@ -218,7 +222,7 @@ package ci
 #SequencedCiEvent: {seq: int & >0, event: #CiEvent}
 #CiEventPage: {events?: [...#SequencedCiEvent], cursor?: int & >=0, more?: bool, truncated?: bool}
 
-#Ci: #FleetRoutes | #SandboxMeasuredUsage | #SandboxAllowance | #SandboxPricing | #DesiredCiPolicy | #BudgetSignal | #BudgetRoutingPolicy | #Offer | #Account | #Connection | #Configuration | #ConfigurationState | #ControlRecord | #AccountState | #RepositorySetupRequest | #ReconcileRequest | #ControlCredential | #ControlCredentials | #Job | #Lease | #CiEvent | #Snapshot | #SequencedCiEvent | #CiEventPage | #PipelineStep | #Pipeline | #PipelineStepResult | #PipelineArtifact | #PipelineResult
+#Ci: #FleetRoutes | #SandboxMeasuredUsage | #SandboxAllowance | #SandboxPricing | #DesiredCiPolicy | #BudgetSignal | #Offer | #Account | #Connection | #Configuration | #ConfigurationState | #ControlRecord | #AccountState | #RepositorySetupRequest | #ReconcileRequest | #ControlCredential | #ControlCredentials | #Job | #Lease | #CiEvent | #Snapshot | #SequencedCiEvent | #CiEventPage | #PipelineStep | #Pipeline | #PipelineStepResult | #PipelineArtifact | #PipelineResult
 
 #PipelineStep: {id: string & !="", argv: [string & !="", ...string], cwd: string, env: [string & !="__proto__"]: string}
 #Pipeline: {
@@ -243,20 +247,19 @@ package ci
  thresholdUsd: number & >=0
  budgetUsd: number & >=0
  netSpentUsd: number
- cycle: int & >=0 & <=4294967295
- signalKey: string & =~"^budget:"
- identity?: #CiBudgetIdentity
- policyDigest?: string
- crossed?: bool
- if identity == _|_ { budgetUsd: >0, cycle: >0 }
+ cycle: int & >=0 & <4294967295
+ signalKey: string & =~"^budget:v2:"
+ identity: #CiBudgetIdentity
+ policyDigest: string & =~"^[a-f0-9]{64}$"
+ crossed: bool
 }
 #CiBudgetIdentity: {tenantId: string & !="", budgetId: string & !="", periodId: string & !="", policyRevision: string & !=""}
 #BudgetSignal: {
  type: "budget.ThresholdCrossed"
- data: #BudgetSignalData & {cycle: >0, thresholdUsd: number, netSpentUsd: >=thresholdUsd, crossed?: true}
+ data: #BudgetSignalData & {cycle: >0, thresholdUsd: number, netSpentUsd: >=thresholdUsd, crossed: true}
 } | {
  type: "budget.Recovered"
- data: #BudgetSignalData & {cycle: >0, thresholdUsd: number, netSpentUsd: <thresholdUsd, crossed?: false}
+ data: #BudgetSignalData & {cycle: >0, thresholdUsd: number, netSpentUsd: <thresholdUsd, crossed: false}
 } | {
  type: "budget.StateReset"
  data: #BudgetSignalData & {
@@ -269,29 +272,22 @@ package ci
   if budgetUsd > 0 {crossed: false}
  }
 }
-#BudgetRoutingRule: {thresholdFraction: number & >0 & <=1, offerIds: [...(string & !="")]}
-#BudgetRoutingPolicy: {
- accountId: string & !="", tenantId: string & !=""
- normalOfferIds: [...(string & !="")]
- thresholds: [#BudgetRoutingRule, ...#BudgetRoutingRule]
- budgetPolicy?: #CommonBudgetPolicyJson
-}
-
 // Desired policy does not contain runtime-owned balances, observations or leases.
 #CiPolicyProvider: {
  id: string & =~"^[A-Za-z0-9_-]{1,80}$"
  kind: "github" | "blacksmith" | "depot" | "warpbuild" | "kubernetes" | "hobo-box-worker" | "local" | "vercel" | "azure-devops" | "dagger" | "cloudflare"
- connectionRef: string & !=""
- runsOn: string & =~"^[A-Za-z0-9_.-]{1,100}$"
+ connectionRef: string & =~"^[A-Za-z0-9_.:/-]{1,200}$"
+ runsOn: string & =~"^[A-Za-z0-9_.-]{1,100}$" & !~"(?i)^hobo$"
  enabled?: bool
  scaleSet?: #CiPolicyKubernetesScaleSet
  engine?: #CiPolicyDaggerEngine
  location?: "vercel" | "local" | "remote"
  if kind == "local" {runsOn: "hobo-local-host"}
  // Mirror packages/ci/src/fleet-overflow.ts isGithubLatestLabel — never ubuntu-latest for github.
- if kind == "github" {runsOn: != "ubuntu-latest"}
+ if kind == "github" {runsOn: !~"(?i)^ubuntu-latest$"}
  if scaleSet != _|_ {kind: "kubernetes", engine?: _|_}
  if engine != _|_ {kind: "kubernetes"}
+ if kind == "vercel" {location!: "vercel" | "local" | "remote"}
  if kind != "vercel" {location?: _|_}
 }
 #CiPolicyKubernetesScaleSet: {
@@ -304,17 +300,29 @@ package ci
 #CiPolicyDaggerEngine: {name: string & =~"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"}
 #CiPolicyPool: {label: "hobo", os: "linux", architecture: "x64"}
 #CiPolicyBudget: {scope: "ci-account", currency: "USD", limitMicros?: int & >=0 & <=9007199254740991, period: "manual", timeZone: "UTC"}
-#CiPolicyThreshold: {fraction: number & >0 & <=1, allow?: [...(string & =~"^[A-Za-z0-9_-]{1,80}$")]}
-#CiPolicyRouting: {strategy: "lowest-total-incremental-cost" | "min-cost" | "maximize-credits", noEligibleProvider: "queue", unknownAllocation: "zero"}
+#CiPolicyThreshold: {fraction: number & >0 & <=1, allow?: [...(string & =~"^[A-Za-z0-9_-]{1,80}$")] & list.UniqueItems()}
+#CiPolicyRouting: {strategy: "min-cost" | "maximize-credits", noEligibleProvider: "queue", unknownAllocation: "zero"}
 #DesiredCiPolicy: {
  accountId: string & =~"^[A-Za-z0-9_-]{1,80}$"
  tenantId: string & =~"^[A-Za-z0-9_-]{1,80}$"
  pool: #CiPolicyPool
- providers: [#CiPolicyProvider, ...#CiPolicyProvider]
+ providers: [#CiPolicyProvider, ...#CiPolicyProvider] & list.MaxItems(100)
+ _providerIds: [for provider in providers {provider.id}] & list.UniqueItems()
  budget: #CiPolicyBudget
  routing: #CiPolicyRouting
- thresholds?: [...#CiPolicyThreshold]
- budgetPolicy?: #CommonBudgetPolicyJson
+ thresholds?: [...(#CiPolicyThreshold & {allow?: [...or(_providerIds)]})] & list.MaxItems(100)
+ if thresholds != _|_ {
+  _fractions: [for t in thresholds {t.fraction}] & list.UniqueItems()
+  if len(thresholds) > 0 { budgetPolicy: #CommonBudgetPolicyJson }
+ }
+ let tenant = tenantId
+ let routingObjective = routing.strategy
+ budgetPolicy?: #CommonBudgetPolicyJson & {
+  tenantId: tenant
+  objective: routingObjective
+  workloads: [...string]
+  _includesCi: true & list.Contains(workloads, "ci")
+ }
 }
 
 // Struct's JSON shape; the canonical @hobo/core parser owns complete shared
@@ -338,9 +346,8 @@ package ci
  constraints?: [...{key: string & !="", workload: string & !="", unit: string & !="", maximum: int & >=0 & <=9007199254740991, target?: string}]
 }
 
-// The HOBO_CI_FLEET_ROUTES repository variable: job class to runs-on label.
-// The three classes the relay publishes are always present; a workflow indexes
-// the value directly, so it is a flat object and not a wrapped message.
+// The fleet planner maps each job class to its runs-on label.
+// A complete table includes all three workflow classes.
 #FleetRouteLabel: string & =~"^[A-Za-z0-9_.-]{1,100}$" & !~"^(?i)ubuntu-latest$"
 #FleetRoutes: {
  pr: #FleetRouteLabel

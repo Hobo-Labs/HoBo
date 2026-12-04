@@ -1,3 +1,15 @@
+export type {
+	Capability,
+	CapabilityManifest,
+	CapabilityPortKind,
+	CloudProvider,
+	CostSignal,
+	Match,
+	Outputs,
+	PortRequest,
+	ProviderClient,
+	ResourcePlan,
+} from "@hobo/core";
 export {
 	GCP_DEFAULT_BINDINGS,
 	type GcpSlotCatalog,
@@ -130,18 +142,6 @@ export {
 	gcpTransportPolicy,
 	guardedGcpTransport,
 } from "./transport.js";
-export type {
-	Capability,
-	CapabilityManifest,
-	CloudProvider,
-	CostSignal,
-	Match,
-	Outputs,
-	PortKind,
-	PortRequest,
-	ProviderClient,
-	ResourcePlan,
-} from "./types.js";
 export {
 	GCP_YARD_GENERATOR_CONNECTOR_ID,
 	GCP_YARD_RUNTIME_ID,

@@ -207,7 +207,7 @@ describe("TypeScript app codegen executes the compiler-inferred app contract: so
 		} finally {
 			await rm(root, { recursive: true, force: true });
 		}
-	}, 30_000);
+	});
 	it("preserves true CommonJS export-assignment callables, constructors and namespace properties", async () => {
 		const root = await mkdtemp(
 			join(tmpdir(), "hobo-ts-imprint-export-equals-"),
@@ -216,7 +216,7 @@ describe("TypeScript app codegen executes the compiler-inferred app contract: so
 			await write(root, "package.json", JSON.stringify({ type: "module" }));
 			await write(
 				root,
-				"legacy.cts",
+				"calculator.cts",
 				`function calculate(value: number): number {return value * 3;} namespace calculate {export const version = "v1";} export = calculate;`,
 			);
 			await write(
@@ -235,16 +235,16 @@ describe("TypeScript app codegen executes the compiler-inferred app contract: so
 			await write(
 				root,
 				"out/verify.mjs",
-				`import {app} from "./src/_generated/app-imprint/app.js"; const counter = new app["counter.cts"](); process.stdout.write(JSON.stringify({value: app["legacy.cts"](4), version: app["legacy.cts"].version, first: counter.add(2), next: counter.add(5), quote: app["object.cts"].quote(7,3)}));`,
+				`import {app} from "./src/_generated/app-imprint/app.js"; const counter = new app["counter.cts"](); process.stdout.write(JSON.stringify({value: app["calculator.cts"](4), version: app["calculator.cts"].version, first: counter.add(2), next: counter.add(5), quote: app["object.cts"].quote(7,3)}));`,
 			);
-			await rm(join(root, "legacy.cts"));
+			await rm(join(root, "calculator.cts"));
 			await rm(join(root, "counter.cts"));
 			await rm(join(root, "object.cts"));
 			await rm(join(root, "src"), { recursive: true, force: true });
 			await compilePackagedConsumer(
 				root,
-				`import {app} from "./src/_generated/app-imprint/app.js"; const count: number = new app["counter.cts"]().add(3); const value: number = app["legacy.cts"](4); const version: "v1" = app["legacy.cts"].version; const quote: number = app["object.cts"].quote(2,5); void count; void value; void version; void quote; // @ts-expect-error preserved parameter type
-app["legacy.cts"]("wrong");`,
+				`import {app} from "./src/_generated/app-imprint/app.js"; const count: number = new app["counter.cts"]().add(3); const value: number = app["calculator.cts"](4); const version: "v1" = app["calculator.cts"].version; const quote: number = app["object.cts"].quote(2,5); void count; void value; void version; void quote; // @ts-expect-error preserved parameter type
+app["calculator.cts"]("wrong");`,
 			);
 
 			const native = await promisify(execFile)(

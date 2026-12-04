@@ -24,6 +24,7 @@ import {
 	SandboxAllowanceSchema,
 	SandboxPricingSchema,
 } from "./_generated/ci_pb.js";
+import { ciPayerId } from "./provider-account.js";
 
 /** Ports only: financial records remain the Broker's generated, shared ledger records. */
 export interface CiSharedBudgetHooks {
@@ -135,6 +136,7 @@ export function ciFinancialPlanHash(lease: Lease): string {
 		required(lease.provider),
 		required(lease.providerAccountId),
 		required(lease.offerId),
+		required(lease.runsOn),
 		required(lease.budgetPeriodId),
 		required(lease.budgetPolicyRevision),
 		lease.budgetPolicyDigest,
@@ -211,7 +213,7 @@ function checkedQuote(
 		quote.financialPlanHash !== ciFinancialPlanHash(lease) ||
 		quote.totalMicros !== lease.reservedPaidMicros ||
 		quote.providerAccounts.length !== 1 ||
-		quote.providerAccounts[0]?.providerAccountId !== lease.providerAccountId ||
+		quote.providerAccounts[0]?.providerAccountId !== ciPayerId(lease) ||
 		quote.providerAccounts[0]?.liabilityMicros !== quote.liabilityBoundMicros ||
 		(lease.reservedFreeMinutes > 0 && quote.entitlementClaims.length === 0)
 	)

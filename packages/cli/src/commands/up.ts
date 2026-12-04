@@ -26,14 +26,12 @@ export interface UpCommandDeps {
 	readonly session?: YardSession;
 }
 
-// `hobo up` — declare desired state (plan 0024 D13). With `runtime.delivery`
-// wired it records LOCAL_BUILD Freight (the `.hobo/freight.json` that `hobo
-// build` wrote, else the declaration alone), promotes it into the deployment
+// Under CD, `hobo up` records LOCAL_BUILD Freight from the build manifest or
+// the declaration alone, promotes it into the deployment
 // Camp and converges it with an in-process conductor, streaming progress.
 // `--to <freight|alias>` re-promotes recorded Freight, `--rollback` re-applies
 // the predecessor Set, `--anonymous`/`--temporary` deploy as the anonymous
-// principal for a later claim. Without delivery wired it keeps the direct
-// gateway + orchestrator lane (legacy, until the composition root binds CD).
+// principal for a later claim. Cloud deployments use the gateway and orchestrator.
 
 function progressLine(step: ProgressEvent): string {
 	return step.resourceId
@@ -85,10 +83,10 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 			} = {};
 			if (flags.budgetId) config.budgetId = flags.budgetId;
 			if (flags.region) config.region = flags.region;
-			const streamed = runtime.delivery !== undefined;
-			const freightManifest = streamed
-				? await readFreightFile(projectDir)
-				: undefined;
+			const freightManifest =
+				runtime.deployment.kind === "cd"
+					? await readFreightFile(projectDir)
+					: undefined;
 			const options: DeliverOptions = {
 				deploymentId,
 				session,
@@ -120,9 +118,9 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 				};
 			}
 
-			// The CD lane streamed progress while it converged; the legacy lane
+			// CD streams progress during convergence. Direct deployment
 			// reports it once the orchestrator returns.
-			if (!streamed)
+			if (!receipt)
 				for (const step of result.progress) emitProgress(progressLine(step));
 
 			const deployed = result.status === "deployed";

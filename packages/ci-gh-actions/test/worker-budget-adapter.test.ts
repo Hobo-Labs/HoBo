@@ -18,6 +18,7 @@ import {
 } from "@hobo/broker";
 import {
 	ciFinancialPlanHash,
+	ciPayerId,
 	ciRequestDigest,
 	ciReservationId,
 	type Lease,
@@ -74,6 +75,7 @@ function lease(enforcement: "strict" | "conservative") {
 		accountId: "ci",
 		offerId: "offer",
 		provider: "github",
+		runsOn: "ubuntu-24.04",
 		providerAccountId: "owned",
 		jobId: 1,
 		originalRunId: 10,
@@ -110,7 +112,7 @@ function quoteLease(row: Lease) {
 		financialPlanHash: ciFinancialPlanHash(row),
 		providerAccounts: [
 			{
-				providerAccountId: row.providerAccountId,
+				providerAccountId: ciPayerId(row),
 				liabilityMicros: row.reservedPaidMicros,
 			},
 		],
@@ -309,7 +311,9 @@ export function createCiWorkerBudgetAdapter() {
 				limitMicros: 100,
 				observedAt: now,
 				validUntil: until,
-				providerAccounts: [{ providerAccountId: "owned", limitMicros: 100 }],
+				providerAccounts: [
+					{ providerAccountId: "github:owned", limitMicros: 100 },
+				],
 			}),
 		});
 		let closed = 0;

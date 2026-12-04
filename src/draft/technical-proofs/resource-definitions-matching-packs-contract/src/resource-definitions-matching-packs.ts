@@ -180,7 +180,7 @@ export function yardToMatchingCatalog(yard, { providerFilter = null } = {}) {
   return catalog;
 }
 
-export function matchResourceWithEvidence({ catalog, context, objective = "cost" }) {
+export function matchResourceWithEvidence({ catalog, context, objective = "min-cost" }) {
   const decision = decideResourceDefinition({ catalog, context, objective });
   if (!decision.ok) {
     return { ok: false, decision, event: null };
@@ -206,7 +206,7 @@ export function planMultiCloudShop({
   yard,
   camps,
   manifest = defaultShopManifest(),
-  objective = "cost",
+  objective = "min-cost",
 }) {
   const plans = camps.map((camp) => {
     const catalog = yardToMatchingCatalog(yard, { providerFilter: camp.provider });

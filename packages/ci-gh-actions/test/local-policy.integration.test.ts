@@ -10,6 +10,7 @@ import {
 	OfferSchema,
 	SandboxPricingSchema,
 } from "@hobo/ci";
+import { LeaseStore } from "@hobo/ci/store";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { createCiRelayClient } from "../src/client.js";
@@ -19,7 +20,6 @@ import {
 	ciEnvironmentPolicySha256,
 	parseCiProjectConfig,
 } from "../src/project-config.js";
-import { LeaseStore } from "../src/store.js";
 import {
 	controlHttp,
 	initialConfiguration,
@@ -64,7 +64,7 @@ function desired(enabled: boolean, limitMicros: number) {
 			timeZone: "UTC",
 		},
 		routing: {
-			strategy: "lowest-total-incremental-cost",
+			strategy: "min-cost",
 			noEligibleProvider: "queue",
 			unknownAllocation: "zero",
 		},
@@ -77,6 +77,8 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 	const token = "synthetic-local-account-token-".repeat(2);
 	const appKey = join(directory, "app-key.pem");
 	const tokenFile = join(directory, "tokens.json");
+	const webhookFile = join(directory, "webhook-secret");
+	writeFileSync(webhookFile, SECRET, { mode: 0o600 });
 	const initialFile = join(directory, "initial.json");
 	const repoFile = join(directory, "ci.json");
 	const db = join(directory, "relay.sqlite");
@@ -119,7 +121,7 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 		HOBO_CI_GITHUB_APP_ID: "123",
 		HOBO_CI_GITHUB_APP_KEY_FILE: appKey,
 		HOBO_CI_CONTROL_TOKENS_FILE: tokenFile,
-		HOBO_CI_WEBHOOK_SECRET: SECRET,
+		HOBO_CI_WEBHOOK_SECRET_FILE: webhookFile,
 		HOBO_CI_DB: db,
 		HOBO_CI_CONFIG: initialFile,
 	};
@@ -248,7 +250,7 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 			},
 			body: toJsonString(AccountSchema, staleAccount),
 		});
-		expect(oldV1.status).toBe(410);
+		expect(oldV1.status).toBe(404);
 		await apply(false, 50000);
 		// The relay's own tick drains the outbox under the policy now in force.
 		await running.runtime.tick();
@@ -305,7 +307,7 @@ it("rejects an unsupported Sandbox provider before saving a local desired policy
 	const configuration = initialConfiguration();
 	const account = configuration.accounts.find((entry) => entry.id === "tenant");
 	if (!account) throw new Error("missing fixture account");
-	account.offers.push(
+	account.offers = [
 		create(OfferSchema, {
 			id: "sandbox",
 			provider: "vercel",
@@ -333,7 +335,7 @@ it("rejects an unsupported Sandbox provider before saving a local desired policy
 				networkHeadroomBytes: 1000,
 			}),
 		}),
-	);
+	];
 	const h = await controlHttp({ configuration });
 	try {
 		const p = desired(true, 50000);
@@ -343,6 +345,7 @@ it("rejects an unsupported Sandbox provider before saving a local desired policy
 			{
 				id: "sandbox",
 				kind: "vercel",
+				location: "vercel",
 				connectionRef: "team",
 				runsOn: "sandbox",
 				enabled: true,

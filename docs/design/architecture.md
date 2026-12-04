@@ -161,7 +161,7 @@ packages/
   events/          @hobo/events       emit/subscribe/saga messaging and choreography helpers + upcaster registry & golden-replay corpus gate
   contracts/       @hobo/contracts    Contract IR + can-deploy + Gatekeeper; optional EffectSpec + ResilienceProfile (ADR-0136)
   contract-harness/@hobo/contract-harness  PACT harness + effect-aware isolation/mocks/fault injection (ADR-0136)
-  storage-sqlite/  @hobo/storage-sqlite  SQLite schema/migrations/journal semantics behind ports (ADR-0135; not the public boundary)
+  storage-sqlite/  @hobo/storage-sqlite  SQLite schema initialization and journal semantics behind ports (ADR-0135; not the public boundary)
   stations/        @hobo/stations     Station occupancy + Rails + local client + PAM hooks (ADR-0131) + traffic-routing control loop, progressive cutover saga, offering registry (ADR-0143)
   trails/          @hobo/trails       continuous migration recipes + can-trail (ADR-0134) + live migration executor, tenant-move/schema-apply/data-dual ports, upgrade preflight evidence
   connectivity/    @hobo/connectivity naming consumers, overlay, DNS, secretless connectors, env isolation, metering sinks (ADR-0130+) + TrafficRouting adapters (cloudflare · vercel · lakebed · funnel · simple, ADR-0143)

@@ -11,10 +11,8 @@
  * install at a different durable log than the one holding the user's
  * deployments — data loss that reads as "my deployments disappeared".
  *
- * **`defaultPort` and `componentHost` do default**, because both are
- * recoverable: a wrong port fails visibly at bind time, and an unrecognised
- * host is refused by `normalizeComponentHostKind` anyway. The legacy `host`
- * field is still read, so a config written by an older build keeps working.
+ * Freshly scaffolded yards can default to the local runtime. Every saved
+ * document must name its componentHost explicitly.
  *
  * **`init` refuses to overwrite without `--force`.** An existing `yard.json`
  * means first-run already happened, and re-scaffolding would point the machine
@@ -30,7 +28,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-
 import {
 	BARE_METAL_YARD_KIND,
 	BARE_METAL_YARD_SCHEMA,
@@ -48,6 +45,7 @@ import {
 	scaffoldBareMetalYardConfig,
 	yardConfigPath,
 } from "../src/bare-metal-yard.js";
+import { type JsonValue, parseJsonValue } from "../src/json.js";
 
 const dirs: string[] = [];
 const closers: Array<() => void> = [];
@@ -65,17 +63,19 @@ function home(): string {
 }
 
 /** A config document that parses, for tests that vary one field at a time. */
-function doc(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-	return {
-		schemaVersion: BARE_METAL_YARD_SCHEMA,
-		kind: BARE_METAL_YARD_KIND,
-		name: "local",
-		dataDir: "/tmp/yards/local",
-		providerId: "local",
-		defaultPort: 4000,
-		componentHost: "local",
-		...overrides,
-	};
+function doc(overrides: Record<string, JsonValue | undefined> = {}) {
+	return parseJsonValue(
+		JSON.stringify({
+			schemaVersion: BARE_METAL_YARD_SCHEMA,
+			kind: BARE_METAL_YARD_KIND,
+			name: "local",
+			dataDir: "/tmp/yards/local",
+			providerId: "local",
+			defaultPort: 4000,
+			componentHost: "local",
+			...overrides,
+		}),
+	);
 }
 
 describe("normalizeComponentHostKind", () => {
@@ -85,18 +85,15 @@ describe("normalizeComponentHostKind", () => {
 		}
 	});
 
-	it("maps the legacy spellings onto their current kinds", () => {
-		// Configs written by older builds are still on disk. Refusing them would
-		// break machines that have simply not re-run `yard init`.
-		expect(normalizeComponentHostKind("isolated-wasm")).toBe("wasm");
-		expect(normalizeComponentHostKind("bare-metal")).toBe("local");
-		expect(normalizeComponentHostKind("runtime-local")).toBe("local");
-	});
-
-	it("defaults an absent value rather than throwing", () => {
-		// A config that predates the field is not a broken config.
-		expect(normalizeComponentHostKind(undefined)).toBe(DEFAULT_COMPONENT_HOST);
-		expect(normalizeComponentHostKind(null)).toBe(DEFAULT_COMPONENT_HOST);
+	it.each([
+		"isolated-wasm",
+		"bare-metal",
+		"runtime-local",
+		undefined,
+		null,
+		["local"],
+	])("rejects unsupported component hosts (%j)", (value) => {
+		expect(() => normalizeComponentHostKind(value)).toThrow(/componentHost/);
 	});
 
 	it("refuses a host it does not recognise", () => {
@@ -184,30 +181,25 @@ describe("parseBareMetalYardConfig", () => {
 		).toBe(8080);
 	});
 
-	it("reads the legacy host field when componentHost is absent", () => {
-		// Older configs carry `host`. Dropping it would silently move every
-		// deploy on that machine to the default host.
-		const parsed = parseBareMetalYardConfig(
-			doc({ componentHost: undefined, host: "isolated-wasm" }),
-		);
-		expect(parsed.componentHost).toBe("wasm");
+	it("requires componentHost on disk", () => {
+		expect(() =>
+			parseBareMetalYardConfig(doc({ componentHost: undefined })),
+		).toThrow(/componentHost/);
+		expect(() =>
+			parseBareMetalYardConfig(doc({ componentHost: undefined, host: "wasm" })),
+		).toThrow(/host/);
 	});
 
-	it("prefers componentHost when both fields are present", () => {
-		// `componentHost` is the current spelling; a stale `host` left behind by
-		// a partial edit must not win over the field the user just wrote.
-		expect(
-			parseBareMetalYardConfig(doc({ componentHost: "oci", host: "local" }))
-				.componentHost,
-		).toBe("oci");
+	it("refuses conflicting host fields", () => {
+		expect(() =>
+			parseBareMetalYardConfig(doc({ componentHost: "local", host: "wasm" })),
+		).toThrow(/host/);
 	});
 
-	it("writes both spellings back so an older reader still works", () => {
-		// A machine that alternates between builds must not lose its host on
-		// every round trip.
-		const parsed = parseBareMetalYardConfig(doc({ componentHost: "wasm" }));
-		expect(parsed.componentHost).toBe("wasm");
-		expect(parsed.host).toBe("wasm");
+	it("serializes only the canonical host field", () => {
+		const config = parseBareMetalYardConfig(doc({ componentHost: "oci" }));
+		expect(config.componentHost).toBe("oci");
+		expect(config).not.toHaveProperty("host");
 	});
 });
 
@@ -235,18 +227,9 @@ describe("scaffoldBareMetalYardConfig", () => {
 		).toBe("/elsewhere");
 	});
 
-	it("accepts the host under either spelling, preferring componentHost", () => {
-		expect(
-			scaffoldBareMetalYardConfig({ hoboHome: "/h", host: "oci" })
-				.componentHost,
-		).toBe("oci");
-		expect(
-			scaffoldBareMetalYardConfig({
-				hoboHome: "/h",
-				componentHost: "wasm",
-				host: "oci",
-			}).componentHost,
-		).toBe("wasm");
+	it("refuses a host option outside the scaffold contract", () => {
+		const options = { hoboHome: "/h", host: "wasm" };
+		expect(() => scaffoldBareMetalYardConfig(options)).toThrow(/host/);
 	});
 
 	it("produces a document its own parser accepts", () => {
@@ -293,11 +276,10 @@ describe("initBareMetalYard", () => {
 		expect(loadBareMetalYardConfig(dir)?.defaultPort).toBe(5000);
 	});
 
-	it("carries the legacy host option through to the written config", () => {
-		const dir = home();
-		expect(
-			initBareMetalYard({ hoboHome: dir, host: "wasm" }).config.componentHost,
-		).toBe("wasm");
+	it("refuses a host option before writing the Yard", () => {
+		const options = { hoboHome: home(), host: "wasm" };
+		expect(() => initBareMetalYard(options)).toThrow(/host/);
+		expect(loadBareMetalYardConfig(options.hoboHome)).toBeNull();
 	});
 
 	it("round-trips through load", () => {

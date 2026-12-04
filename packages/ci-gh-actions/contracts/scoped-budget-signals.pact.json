@@ -261,7 +261,7 @@
       }
     },
     {
-      "description": "legacy recovery cannot unpause scoped budget",
+      "description": "unscoped recovery cannot unpause scoped budget",
       "providerStates": [
         {
           "name": "matching scoped budget and desired CI policy are configured"

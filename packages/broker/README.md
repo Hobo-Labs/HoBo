@@ -61,22 +61,20 @@ evidence, not provider-verified billing evidence. Regression tests exercise the
 real SQLite adapter, competing connections, crash/reopen, policy changes,
 protected reserves, free-allocation exhaustion and quote selection.
 
-## Budget signal migration and metered preflight
+## Budget signals and metered preflight
 
-Versioned signal policies supply `identity: {tenantId,budgetId,periodId,policyRevision}`.
+Signal policies require `identity: {tenantId,budgetId,periodId,policyRevision}`.
 Usage and credit facts must name the matching `budgetId` and `periodId`.
 `budget.StateReset` explicitly initializes each new identity; threshold cycle
 keys include the whole identity. Replays emit no duplicate resets or crossings.
-Changing a cap or threshold set requires a new revision. Unscoped legacy policies
-retain tenant/lifetime semantics for existing consumers and have no period rollover
-guarantee; new hosting controls use versioned identities.
+Changing a cap or threshold set requires a new revision.
 
 Zero USD budget or per-resolution cap means zero, never unlimited. Unlimited
 preflight behavior requires `budgetUnlimited` or `spendCapUnlimited` explicitly.
 `createMeteredBillingPlane` rereads a live event reader on each authorization and
 holds outstanding request identities atomically within that one plane. Consumable
 snapshot iterators are rejected. A finalized usage fact may retire a hold only by
-naming its reservation ID. This legacy preflight is single-writer and is not the
+naming its reservation ID. This preflight is single-writer and is not the
 durable financial authority for funded cloud hosting.
 
 The **HoBo Broker**: the policy-governed authority that actually brokers
@@ -198,11 +196,7 @@ namespace:
 |---|---|
 | `reconciler_mode` | `conductor` (in-process), `agent` (pull agent) or `publisher` (a `@hobo/cd-gitops` publisher). |
 | `publisher` | `{ target: argo-cd \| flux, repository? }`, exactly in `publisher` mode. |
-| `sync_mode`, `prune` | Unchanged. |
-| `engine`, `gitops_repo`, `destination_namespace` | Deprecated wire fields. `engine: argo` maps to the `argo-cd` publisher (its `gitops_repo` becomes `publisher.repository`); `engine: in-proc` maps to `conductor`. `destination_namespace` is never read. |
-
-`DeliveryPolicy.engine` / `DeliveryTicket.engine` survive only as a display
-label (`in-proc`, `agent`, `publisher:<target>`) for existing readers.
+| `sync_mode`, `prune` | Select manual or automatic synchronization and whether to prune removed resources. |
 
 ## Runbook
 
@@ -212,4 +206,3 @@ label (`in-proc`, `agent`, `publisher:<target>`) for existing readers.
 | `delivery-refused` | CD refused the promotion (window, lineage, gate, policy). | Read the reasons and remediation on the error; fix the cause and deliver again (idempotent per receipt). |
 | `delivery-transport-failed` | The CD control plane was unreachable. | Check CD service health; nothing was applied. Retry. |
 | `delivery-fact-unknown` on replay | A persisted `broker.DeliverySubmitted` body has a shape the upcaster does not know. | Add the shape and a golden corpus entry before replaying. |
-| A legacy policy still says `engine: argo` | Pre-D14 configuration. | It keeps working through the `argo-cd` publisher; migrate to `reconciler_mode: publisher` + `publisher.target: argo-cd`. |

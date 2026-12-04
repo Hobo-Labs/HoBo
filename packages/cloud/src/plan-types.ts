@@ -82,8 +82,7 @@ export interface RejectedCandidate {
 
 // Canonical shape per control-plane-event-schema-contract (ADR-0033/ADR-0088):
 // full ranking, structured rejections with reasons, an explicit tie flag, and
-// the catalog content-hash. `rejected`/`catalogHash` remain populated as
-// deprecated aliases for one release.
+// the catalog content hash.
 // domain-view: match.Decided body; wire form is MatchDecided in data-models/cloud.proto.
 export interface MatchDecided {
 	deploymentId: string;
@@ -92,8 +91,6 @@ export interface MatchDecided {
 	providerId: string;
 	port: string;
 	specificity: number;
-	/** @deprecated flat ids; read `rejectedCandidates` (reasons included). */
-	rejected: string[];
 	rejectedCandidates: RejectedCandidate[];
 	/** Full ranking, winner first (ADR-0088 attribution). */
 	ranking: RankedCandidate[];
@@ -102,12 +99,10 @@ export interface MatchDecided {
 	objective: string;
 	region?: string;
 	rationale: string;
-	/** @deprecated alias of `catalogContentHash`. */
-	catalogHash: string;
 	catalogContentHash: string;
 	/**
-	 * The provider offering the winner realizes, when Yard binding authority
-	 * constrained the decision (ADR-0157). Recorded on the decision so the
+	 * The native product selected by the provider manifest or Yard binding
+	 * authority (ADR-0157). Recorded on the decision so the
 	 * audit trail names *what was chosen to be built*, not only which
 	 * definition won — a definition id is not a product.
 	 */
@@ -129,6 +124,11 @@ export interface PlanRemediation {
 	missing: string[];
 	suggestedProvider?: string;
 	remediation: string;
+}
+
+/** Objectives a current Cloud plan or matching decision can record after successful placement. */
+export function isCloudPlanObjective(objective: string): boolean {
+	return objective === "min-cost" || objective === "maximize-credits";
 }
 
 export type PlanHash = `sha256:${string}`;

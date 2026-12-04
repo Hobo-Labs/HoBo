@@ -18,7 +18,7 @@ const bin = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
 // packages/cli/test/starter-end-to-end.test.ts. What this file adds, the
 // packaged `up` → HTTP → `down`, does not depend on the template.
 describe("canonical starter through real self-hosted deployment", () => {
-	it.for(["fullstack"])(
+	it.for(["starter.cli.fullstack"])(
 		"new → codegen → build → packaged up → HTTP → down for %s",
 		{ timeout: 300_000 },
 		async (template, { expect }) => {

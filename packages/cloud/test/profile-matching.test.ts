@@ -10,15 +10,14 @@ import { describe, expect, it } from "vitest";
 import {
 	capabilityRequirementFromBindleRequirements,
 	matchCapabilityRequirement,
-	parseResourceDefinitionVNext,
+	parseProfileDefinition,
 	profileCatalogHash,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
-	type ResourceDefinitionSemantics,
-	type ResourceDefinitionVNext,
 	type YardBindingContext,
 	type YardBindingRow,
 } from "../src/index.js";
 import { isJsonString, type JsonObject } from "../src/json.js";
+
+import { definition, NOW, semantics } from "./support/profile-definition.js";
 
 const profiles = createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES);
 
@@ -34,70 +33,6 @@ const policy: TrustPolicy = {
 	maximumEvidenceAgeMs: 30 * 24 * 60 * 60 * 1000,
 	maximumSponsorExposureMinorUnits: 10_000,
 };
-
-const NOW = Date.UTC(2026, 7, 8);
-
-function semantics(
-	overrides: Partial<ResourceDefinitionSemantics> & {
-		productId: string;
-		implementsProfiles: ResourceDefinitionSemantics["implementsProfiles"];
-	},
-): ResourceDefinitionSemantics {
-	return {
-		schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
-		displayName: overrides.productId,
-		runtimeModels: ["paas"],
-		structuredCapabilities: {},
-		placementConstraints: [],
-		producesBindingProfiles: ["binding.postgresql/v1"],
-		migrationProfiles: ["migration.postgres.pg-dump/v1"],
-		bootstrapStrategyRef: "bootstrap.anonymous-claimable/v1",
-		claimStrategyRef: "claim.resource/v1",
-		compilerRef: "compile.test/v1",
-		executorRef: "execute.test/v1",
-		permissionProfileRef: "permissions.test/v1",
-		trustEvidenceRef: "evidence.test/v1",
-		sourceEvidenceRefs: [],
-		remediation: [],
-		providerClass: "established",
-		evidenceExpiresAtMs: NOW + 86_400_000,
-		evidenceSignatureValid: true,
-		creatorAuthorityAfterClaim: "rotatable",
-		claimAtomicity: "single-resource",
-		claimActionCount: 1,
-		continuity: {
-			endpoint: "preserved",
-			data: "preserved",
-			credentials: "rotated",
-		},
-		supportsExport: true,
-		supportsRotation: true,
-		supportsRevocation: true,
-		sponsorExposureMinorUnits: 0,
-		secretCustodyAvailable: true,
-		...overrides,
-	};
-}
-
-function definition(
-	id: string,
-	providerId: string,
-	sem: ResourceDefinitionSemantics,
-): ResourceDefinitionVNext {
-	return parseResourceDefinitionVNext({
-		id,
-		providerId,
-		port: "data",
-		features: [],
-		regions: [],
-		specificity: 1,
-		priority: 1,
-		cost: { sku: id, unit: "hour", marginalPrice: "0" },
-		// SAFETY: `satisfies: () => ({ ok: true, missing: [] }) as never,` is required at this I/O or test boundary.
-		satisfies: () => ({ ok: true, missing: [] }) as never,
-		semantics: sem,
-	});
-}
 
 const neon = definition(
 	"neon.claimable-postgres/v1",
@@ -245,7 +180,7 @@ describeConcern("profile-aware matching", {
 		) =>
 			profileCatalogHash(a.map(resolve), profiles) !==
 			profileCatalogHash(b.map(resolve), profiles),
-		/** A bare port name belongs to the legacy matcher, not to a guess. */
+		/** A bare port name declares a port requirement. */
 		bindleRequirement: (input: JsonObject) =>
 			// SAFETY: `capabilityRequirementFromBindleRequirements(input as never) ?? null,` is required at this I/O or test boundary.
 			capabilityRequirementFromBindleRequirements(input as never) ?? null,
@@ -303,6 +238,60 @@ function yardContext(
 }
 
 const CATALOG = [d1, neon, neonSqlite, neonStale, pooled];
+
+it("requires a provider-owned semantics block when admitting a profile definition", () => {
+	const { semantics: _semantics, ...portsOnly } = neon;
+	expect(() => parseProfileDefinition(portsOnly)).toThrowError(
+		expect.objectContaining({
+			code: "INVALID_RESOURCE_DEFINITION",
+			definitionId: neon.id,
+		}),
+	);
+});
+
+it("binds custody loss and native versus pack eligibility to distinct receipts", () => {
+	const native = POSTGRES_CLAIM[0];
+	if (!native) throw new Error("expected the PostgreSQL claim");
+	const pack = {
+		...native,
+		profileId: "data.relational/v1",
+		realization: "pack",
+	} as const;
+	const route = (
+		claims: readonly (typeof native | typeof pack)[],
+		custody: boolean,
+	) =>
+		matchCapabilityRequirement({
+			resourceName: "db",
+			requirement: parseCapabilityRequirement({
+				requiredProfiles: [{ profileId: "data.relational/v1" }],
+			}),
+			profiles,
+			definitions: [
+				definition(
+					"db.product/v1",
+					"db",
+					semantics({
+						productId: "db.product",
+						implementsProfiles: claims,
+						secretCustodyAvailable: custody,
+					}),
+				),
+			],
+			policy: { ...policy, allowPack: false },
+			nowMs: NOW,
+		});
+	const authorized = route([native, pack], true);
+	expect(authorized.ok).toBe(true);
+	for (const [refused, reason] of [
+		[route([native, pack], false), "SECRET_CUSTODY_UNAVAILABLE"],
+		[route([pack, native], true), "REALIZATION_DENIED"],
+	] as const) {
+		expect(refused.ok).toBe(false);
+		expect(refused.rejections.map((item) => item.code)).toContain(reason);
+		expect(refused.catalogHash).not.toBe(authorized.catalogHash);
+	}
+});
 
 describe("yard binding rows in profile matching", () => {
 	it("narrows the catalog to the products the rows name", () => {

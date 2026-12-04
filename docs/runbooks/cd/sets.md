@@ -24,4 +24,22 @@ symptom index is [index.md](./index.md); the design is
 | `resolved-set-digest-mismatch` | The stored bytes no longer hash to the Set's digest (corruption at rest). | Promotion and reconciliation for the Camp stay blocked. Restore the blob from a replica; `hobo.cd.sets.resolved_set_verify_failures` shows the scope. |
 | `blob-digest-mismatch` | The artifact store returned a different digest for bytes it was given. | The store backend is faulty or misconfigured (wrong hashing or a proxy rewriting bodies). Fix the backend; nothing was appended. |
 | `journal-invalid` | A Camp's spec stream is inconsistent (a write outside this module). | Stop writers for the Camp, export the stream, and repair it by an operator-reviewed append. Never edit events in place. |
-| Legacy estate shows no current Set | `adoptLegacy` has not run, the deployment was rolled back, or it was skipped. | Run adoption (composition does it at start); read `skipped` reasons and `hobo.cd.sets.legacy_skipped`. |
+| Direct deployment has no current Set | `adoptDirectDeployments` has not run, the deployment was rolled back, or it was skipped. | Call `adoptDirectDeployments(ctx)` on the desired-state service. Inspect `skipped` and `hobo.cd.sets.direct_deployments_skipped`. |
+
+### Replaying an offline copy
+
+Stop writers and retain a checksummed copy of the original journal, resolved
+artifacts, and any signed frames. For a Set created from a direct deployment,
+the protobuf origin has wire number 6. In a derived JSON journal, change only
+the historical symbolic name `SET_ORIGIN_LEGACY_FOLD` to
+`SET_ORIGIN_DIRECT_DEPLOYMENT`. Keep the Set ID, gate decision ID, referenced
+digest, artifact bytes, message metadata, and positions intact. If the status
+stream contains an unframed reconciliation observation, wrap that same record
+in `{"schema":"hobo.cd.reconcile-status/v1","observation":…}` on the derived
+copy. Keep the original for any signature over the original representation.
+
+Replay the copy offline. Verify every referenced artifact against its recorded
+size and digest and the Set’s content hash. Check the required attestations
+against the original material. Resume writes only after those checks pass. A
+missing artifact, unverifiable signature, or unknown status shape requires the
+original material or an authorized recovery decision.

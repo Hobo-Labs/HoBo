@@ -28,40 +28,41 @@ const SPECIFICITY_GROUPS = Object.freeze([
   ["resourceClass", "resourceId"]
 ]);
 
-const MINIMIZE_OBJECTIVES = new Set(["cost", "latency", "carbon"]);
+const OBJECTIVES = new Set(["min-cost", "latency", "carbon", "single-provider", "maximize-credits"]);
 
-export function decideMatch({ catalog, context, objective = "cost" }) {
+export function decideMatch({ catalog, context, objective = "min-cost" }) {
   assertContext(context);
+  if (!OBJECTIVES.has(objective)) throw new Error(`unknown objective ${objective}`);
   const definitions = catalog?.definitions ?? [];
   if (!Array.isArray(definitions)) {
     throw new Error("catalog.definitions must be an array");
   }
 
-  const catalogHash = hashCatalog(catalog);
-  const rejected = [];
+  const catalogContentHash = hashCatalog(catalog);
+  const rejectedCandidates = [];
   const candidates = [];
 
   for (const definition of definitions) {
     const validationErrors = validateDefinition(definition);
     if (validationErrors.length > 0) {
-      rejected.push({
-        id: definition?.id ?? "<unknown>",
-        reasons: validationErrors
+      rejectedCandidates.push({
+        definitionId: definition?.id ?? "<unknown>",
+        reason: validationErrors.join("; ")
       });
       continue;
     }
 
     if (definition.type !== context.resourceType) {
-      rejected.push({
-        id: definition.id,
-        reasons: [`type ${definition.type} does not match ${context.resourceType}`]
+      rejectedCandidates.push({
+        definitionId: definition.id,
+        reason: `type ${definition.type} does not match ${context.resourceType}`
       });
       continue;
     }
 
     const mismatch = criterionMismatch(definition.criteria ?? {}, context);
     if (mismatch.length > 0) {
-      rejected.push({ id: definition.id, reasons: mismatch });
+      rejectedCandidates.push({ definitionId: definition.id, reason: mismatch.join("; ") });
       continue;
     }
 
@@ -79,7 +80,7 @@ export function decideMatch({ catalog, context, objective = "cost" }) {
   return {
     schema: MATCHING_DECISION_VERSION,
     objective,
-    catalogHash,
+    catalogContentHash,
     winnerId: winner?.id ?? null,
     tie: tiedIds.length > 1,
     tiedIds,
@@ -87,7 +88,7 @@ export function decideMatch({ catalog, context, objective = "cost" }) {
       ? [`true tie between ${tiedIds.join(", ")}; add priority to disambiguate`]
       : [],
     ranking: ranking.map(publicRank),
-    rejected
+    rejectedCandidates
   };
 }
 
@@ -155,10 +156,7 @@ function objectiveRank(value, objective) {
   if (objective === "maximize-credits") {
     return Number.isFinite(value) ? -value : Number.POSITIVE_INFINITY;
   }
-  if (MINIMIZE_OBJECTIVES.has(objective)) {
-    return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
-  }
-  throw new Error(`unknown objective ${objective}`);
+  return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
 }
 
 function validateDefinition(definition) {

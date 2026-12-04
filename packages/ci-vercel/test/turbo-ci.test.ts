@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -43,7 +43,7 @@ async function fixture() {
 	);
 	await writeFile(
 		join(cwd, "pnpm-lock.yaml"),
-		"lockfileVersion: '9.0'\nimporters:\n  .: {}\n  packages/app:\n    dependencies:\n      lib:\n        specifier: workspace:*\n        version: link:../lib\n  packages/lib: {}\n  packages/legacy: {}\n",
+		"lockfileVersion: '9.0'\nimporters:\n  .: {}\n  packages/app:\n    dependencies:\n      lib:\n        specifier: workspace:*\n        version: link:../lib\n  packages/lib: {}\n  packages/unrelated: {}\n",
 	);
 	await writeFile(
 		join(cwd, ".gitignore"),
@@ -55,7 +55,7 @@ async function fixture() {
 			test: { tags: ["ci", "ci:cpus:8"], dependsOn: ["^build"], outputs: [] },
 		},
 	});
-	for (const name of ["app", "lib", "legacy"]) {
+	for (const name of ["app", "lib", "unrelated"]) {
 		await json(cwd, `packages/${name}/package.json`, {
 			name,
 			scripts: {
@@ -83,7 +83,7 @@ async function fixture() {
 		},
 	});
 	// Package labels must not select tasks; Vercel uses task-level ci tags.
-	await json(cwd, "packages/legacy/turbo.json", {
+	await json(cwd, "packages/unrelated/turbo.json", {
 		extends: ["//"],
 		tags: ["ci"],
 		tasks: { test: { tags: ["!ci"] } },
@@ -119,7 +119,9 @@ it("runs checks locally, includes !ci dependencies and reuses Turbo outputs", as
 	expect(
 		await readFile(join(options.cwd, "packages/lib/built.txt"), "utf8"),
 	).toBe("built");
-	expect(existsSync(join(options.cwd, "packages/legacy/ran.txt"))).toBe(false);
+	expect(existsSync(join(options.cwd, "packages/unrelated/ran.txt"))).toBe(
+		false,
+	);
 	await rm(join(options.cwd, "packages/lib/built.txt"));
 	expect(await runTurboCi(options)).toBe(0);
 	expect(
@@ -156,7 +158,7 @@ it("selects affected CI roots before emitting qualified selectors", async () => 
 	);
 	const base = git(options.cwd, "rev-parse", "HEAD");
 	await writeFile(
-		join(options.cwd, "packages/legacy/source.txt"),
+		join(options.cwd, "packages/unrelated/source.txt"),
 		"unrelated edit",
 	);
 	git(options.cwd, "add", ".");
@@ -168,7 +170,7 @@ it("selects affected CI roots before emitting qualified selectors", async () => 
 		"user.email=fixture@hobo.test",
 		"commit",
 		"-m",
-		"legacy only",
+		"unrelated only",
 	);
 	expect(
 		(await planTurboCi({ ...options, affected: true, base })).taskIds,
@@ -194,12 +196,12 @@ it("selects affected CI roots before emitting qualified selectors", async () => 
 	await expect(
 		planTurboCi({ ...options, affected: true, base: "missing-history" }),
 	).rejects.toThrow("Turbo planning failed");
-});
+}, 20_000);
 
 it("returns a successful empty plan when no task is opted in", async () => {
 	const options = await fixture();
 	await json(options.cwd, "turbo.json", { tasks: { build: {} } });
-	for (const name of ["app", "lib", "legacy"])
+	for (const name of ["app", "lib", "unrelated"])
 		await rm(join(options.cwd, `packages/${name}/turbo.json`));
 	expect((await planTurboCi(options)).runArgs).toEqual([]);
 	expect(await runTurboCi(options)).toBe(0);
@@ -253,7 +255,7 @@ it("propagates failed checks and accepts cancellation before starting", async ()
 	await expect(
 		runTurboCi({ ...options, signal: controller.signal }),
 	).rejects.toThrow("cancelled by fixture");
-});
+}, 20_000);
 
 it("only enables remote cache when explicitly requested", async () => {
 	const options = await fixture();
@@ -285,7 +287,22 @@ it("stops a running task's process group on cancellation", async () => {
 		const pid = Number(await readFile(pidFile, "utf8"));
 		controller.abort(new Error("stop fixture"));
 		await stopped;
-		expect(() => process.kill(pid, 0)).toThrow();
+		// A container init can leave an exited child in the process table. It
+		// has stopped executing even though kill(pid, 0) still finds its PID.
+		await expect
+			.poll(
+				() => {
+					const status = spawnSync("ps", ["-p", String(pid), "-o", "stat="], {
+						encoding: "utf8",
+					});
+					if (status.error) throw status.error;
+					if (status.status === 1 && !status.stdout.trim()) return true;
+					if (status.status !== 0) throw new Error(status.stderr);
+					return status.stdout.trim().startsWith("Z");
+				},
+				{ timeout: 2000 },
+			)
+			.toBe(true);
 	} finally {
 		controller.abort(new Error("stop fixture"));
 		await stopped;

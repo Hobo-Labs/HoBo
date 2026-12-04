@@ -71,8 +71,6 @@ function quote(
 		entitlementId: "",
 		minimumQuantity: 0,
 		roundUpQuantity: false,
-		fixedCostMicros: 0,
-		transitionCostMicros: 0,
 		...changes,
 	};
 }
@@ -135,7 +133,7 @@ function run(
 
 describe("budget-aware cloud hosting planning", () => {
 	it("rejects unsupported objectives and refuses credit routing without ledger evidence", () => {
-		for (const objective of ["maximize-credits", "carbon", "latency", "typo"]) {
+		for (const objective of ["maximize-credits", "carbon", "latency", "cost", "typo"]) {
 			const result = plan(
 				manifest(),
 				{ deploymentId: "x", objective },
@@ -240,7 +238,6 @@ describe("budget-aware cloud hosting planning", () => {
 		const transition = (cost: number) =>
 			quote("a", {
 				rateMicros: 300,
-				transitionCostMicros: cost,
 				components: [
 					{
 						id: "egress",
@@ -444,8 +441,15 @@ describe("budget-aware cloud hosting planning", () => {
 		input.quotes = [
 			quote("a", {
 				entitlementId: "promo",
-				fixedCostMicros: 30,
 				components: [
+					{
+						id: "fixed",
+						costClass: "fixed",
+						providerAccountId: "account:a",
+						expectedMicros: 30,
+						boundedMicros: 30,
+						entitlementId: "",
+					},
 					{
 						id: "egress",
 						providerAccountId: "account:a",
@@ -507,7 +511,8 @@ describe("budget-aware cloud hosting planning", () => {
 	});
 	it("requires complete owned transition bounds and period-scoped credits", () => {
 		const input = evidence();
-		input.quotes = [quote("a", { transitionCostMicros: 1 })];
+		const lumpSumQuote = { ...quote("a"), transitionCostMicros: 1 };
+		input.quotes = [lumpSumQuote];
 		expect(run(input, [definition("a")]).ok).toBe(false);
 		input.providerBudgets = [
 			{ ...input.budget, providerAccountId: "account:a" },

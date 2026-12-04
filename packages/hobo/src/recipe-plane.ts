@@ -20,7 +20,7 @@ import {
 import type { YardRuntime } from "@hobo/cli";
 import {
 	profileCatalogHash,
-	type ResourceDefinitionVNext,
+	type ResourceDefinition,
 	toSelectionCandidate,
 } from "@hobo/cloud";
 import {
@@ -81,12 +81,11 @@ export interface RecipeCatalogSnapshot {
 /**
  * Project the live registry into selection shape.
  *
- * A definition without a `semantics` block is not promoted: a legacy product
- * keeps matching through its original port path and never silently becomes
- * claimable or profile-conformant.
+ * Recipe selection requires a provider's product semantics. Port manifest
+ * entries remain available to the deployment planner.
  */
 export function projectCatalog(
-	definitions: readonly ResourceDefinitionVNext[],
+	definitions: readonly ResourceDefinition[],
 	profiles: ReturnType<typeof createCapabilityProfileRegistry>,
 ): RecipeCatalogSnapshot {
 	const candidates: SelectionCandidate[] = [];
@@ -183,7 +182,7 @@ export interface RecipeContext {
 }
 
 export interface BuildRecipeContextInput {
-	readonly definitions: readonly ResourceDefinitionVNext[];
+	readonly definitions: readonly ResourceDefinition[];
 	readonly evidenceDirectory: string;
 	/** Station home holding `trust-roots/`. */
 	readonly home: string;
@@ -215,11 +214,9 @@ export async function buildRecipeContext(
  */
 export function definitionsOf(
 	runtime: YardRuntime,
-): readonly ResourceDefinitionVNext[] {
-	const registered =
-		// SAFETY: assertion required at this I/O or test boundary.
-		runtime.registry.definitions() as readonly ResourceDefinitionVNext[];
-	const byId = new Map<string, ResourceDefinitionVNext>();
+): readonly ResourceDefinition[] {
+	const registered = runtime.registry.definitions();
+	const byId = new Map<string, ResourceDefinition>();
 	for (const definition of FIRST_PARTY_DEFINITIONS)
 		byId.set(definition.id, definition);
 	for (const definition of registered) byId.set(definition.id, definition);

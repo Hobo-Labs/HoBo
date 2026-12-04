@@ -106,7 +106,7 @@ See [README.md](./README.md) for selection and lifecycle details.
 | mesh env | `x-hobo-env-*` when camp injects config | Camp mesh |
 
 Host runtimes are **separate packages** under `packages/runtimes/*`. The composition
-root dispatches via `serveProjectOnHost` / `getRuntimeHost`. Alias: `isolated-wasm` → `wasm`.
+root dispatches via `serveProjectOnHost` / `getRuntimeHost`.
 
 ### External dependencies (Aspire-style)
 

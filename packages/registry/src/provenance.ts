@@ -66,8 +66,7 @@ export type ProvenanceParseResult =
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 // Parse an untrusted in-toto/SLSA provenance document (parse, don't validate):
-// unsupported envelope or predicate types, malformed subjects, and builder-less
-// predicates all reject — nothing partial survives.
+// require named sha256 subjects, a SLSA v1 builder ID and a build type.
 export function parseProvenanceStatement(
 	raw: JsonValue,
 ): ProvenanceParseResult {
@@ -129,19 +128,29 @@ export function parseProvenanceStatement(
 		}
 	}
 
-	// SAFETY: `const predicate = record.predicate as {` is required at this I/O or test boundary.
-	const predicate = record.predicate as {
-		builder?: { id?: unknown };
-		buildType?: JsonValue;
-	} | null;
-	const builderId = predicate?.builder?.id;
-	if (!isJsonString(builderId) || builderId.length === 0) {
+	const predicate: JsonObject = isJsonObject(record.predicate)
+		? record.predicate
+		: {};
+	const definition = predicate.buildDefinition;
+	const run = predicate.runDetails;
+	const builder = isJsonObject(run) ? run.builder : undefined;
+	const builderId = isJsonObject(builder) ? builder.id : undefined;
+	const buildType = isJsonObject(definition) ? definition.buildType : undefined;
+	if (
+		!isJsonString(builderId) ||
+		builderId.trim().length === 0 ||
+		!isJsonString(buildType) ||
+		buildType.trim().length === 0 ||
+		Object.hasOwn(predicate, "builder") ||
+		Object.hasOwn(predicate, "buildType")
+	) {
 		errors.push({
 			code: "invalid-predicate",
-			message: "predicate.builder.id must be a non-empty string",
+			message:
+				"SLSA v1 requires non-empty predicate.runDetails.builder.id and predicate.buildDefinition.buildType, with no top-level builder or buildType",
 		});
+		return { ok: false, errors };
 	}
-
 	if (errors.length > 0) return { ok: false, errors };
 	return {
 		ok: true,
@@ -149,13 +158,7 @@ export function parseProvenanceStatement(
 			statementType: PROVENANCE_STATEMENT_TYPE,
 			subject: subjects,
 			predicateType: SLSA_PROVENANCE_PREDICATE_TYPE,
-			predicate: {
-				// SAFETY: `builderId: builderId as string,` is required at this I/O or test boundary.
-				builderId: builderId as string,
-				buildType: isJsonString(predicate?.buildType)
-					? predicate.buildType
-					: "",
-			},
+			predicate: { builderId, buildType },
 		},
 	};
 }

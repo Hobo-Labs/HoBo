@@ -14,7 +14,7 @@ export const CURRENT_SCHEMA_VERSION = 1;
 export const CONTROL_PLANE_EVENT_TYPES = Object.freeze([...GENERATED_CONTROL_PLANE_EVENT_TYPES]);
 
 const CONTROL_PLANE_TYPE_SET = new Set(CONTROL_PLANE_EVENT_TYPES);
-const OBJECTIVES = new Set(["cost", "latency", "single-provider", "carbon", "maximize-credits"]);
+const OBJECTIVES = new Set(["min-cost", "latency", "single-provider", "carbon", "maximize-credits"]);
 const SHA256_REF = /^sha256:[a-f0-9]{64}$/;
 
 export const REQUIRED_EVENT_BODY_FIELDS = Object.freeze({ ...GENERATED_REQUIRED_EVENT_BODY_FIELDS });
@@ -189,11 +189,11 @@ export function planContentAddress(plan) {
 }
 
 export function serializeEvent(event) {
-  return canonicalJson(event);
+  return canonicalJson(parseControlPlaneEventWithZod(event));
 }
 
 export function deserializeEvent(serialized) {
-  return JSON.parse(serialized);
+  return parseControlPlaneEventWithZod(JSON.parse(serialized));
 }
 
 export function roundTripEvent(event) {
@@ -234,7 +234,7 @@ export async function roundTripEventThroughProtobuf(event, protoPath) {
     longs: Number
   });
 
-  return {
+  return parseControlPlaneEventWithZod({
     id: decoded.id,
     type: decoded.type,
     schemaVersion: decoded.schemaVersion,
@@ -245,7 +245,7 @@ export async function roundTripEventThroughProtobuf(event, protoPath) {
     correlationId: decoded.correlationId,
     causationId: decoded.causationId,
     data: JSON.parse(Buffer.from(decoded.dataJson).toString("utf8"))
-  };
+  });
 }
 
 export function createPlannedEvent(plan, overrides = {}) {
@@ -255,24 +255,9 @@ export function createPlannedEvent(plan, overrides = {}) {
   }, overrides);
 }
 
-export function createMatchDecidedEvent({
-  resourceId,
-  winner,
-  ranking,
-  rejectedCandidates,
-  objective,
-  catalogContentHash,
-  tie = false
-}, overrides = {}) {
-  return createEvent("match.Decided", {
-    resourceId,
-    winner,
-    ranking,
-    rejectedCandidates,
-    objective,
-    tie,
-    catalogContentHash
-  }, overrides);
+export function createMatchDecidedEvent(body, overrides = {}) {
+  const data = CONTROL_PLANE_BODY_ZOD_SCHEMAS["match.Decided"].parse(body);
+  return createEvent("match.Decided", data, overrides);
 }
 
 export function createDispatchDecidedEvent({
@@ -380,8 +365,8 @@ export function createFixtureEventForType(type, overrides = {}) {
       finalStateHash: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
     },
     "resource.Adopted": {
-      resourceId: "legacy-db",
-      externalId: "arn:aws:rds:us-east-1:111111111111:db:legacy"
+      resourceId: "adopted-db",
+      externalId: "arn:aws:rds:us-east-1:111111111111:db:adopted-db"
     },
     "exec.Started": {
       execId: "exec-assets-apply",
@@ -502,25 +487,6 @@ export function createGoldenDeploySequence() {
   return sequence;
 }
 
-export function upcastEvent(event) {
-  if (event.schemaVersion === CURRENT_SCHEMA_VERSION) {
-    return clone(event);
-  }
-
-  if (event.type === "match.Decided" && event.schemaVersion === 0) {
-    return {
-      ...clone(event),
-      schemaVersion: CURRENT_SCHEMA_VERSION,
-      data: {
-        ...clone(event.data),
-        tie: false
-      }
-    };
-  }
-
-  return clone(event);
-}
-
 export function validateControlPlaneEvent(event) {
   const errors = [];
 
@@ -591,7 +557,7 @@ function fixturePlan() {
       { name: "api", port: "hobo:runtime/workflow", provider: "aws", deps: ["assets"] }
     ],
     meta: {
-      objective: "cost",
+      objective: "min-cost",
       matchDecisionIds: ["match-assets"]
     }
   };
@@ -601,7 +567,7 @@ function fixtureMatchBody() {
   return {
     resourceId: "assets",
     winner: "aws-s3-standard",
-    objective: "cost",
+    objective: "min-cost",
     catalogContentHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     ranking: [
       {
@@ -611,7 +577,7 @@ function fixtureMatchBody() {
         priority: 10,
         objectiveScore: 0.13,
         rank: 1,
-        rationale: "objective=cost; region=us-east-1; provider=aws"
+        rationale: "objective=min-cost; region=us-east-1; provider=aws"
       },
       { definitionId: "azure-blob-standard", specificity: 2, priority: 10, objectiveScore: 0.17, rank: 2 }
     ],

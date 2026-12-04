@@ -155,7 +155,7 @@ Matching uses **Resource Definitions** + **specificity-scored Matching** and the
 2. **The pipeline is gather → filter → rank → record:**
    - **Filter** to candidates whose criteria match the context **and** whose provider satisfies the resource's hard **`require`** capabilities (`Capability.satisfies` = `full` → accept; `prefer` may degrade with a `PlanWarning`; `require` miss → reject). If none satisfy `require` → **`deployment.PlanRejected`** with a precise, agent-correctable reason.
    - **Rank lexicographically:** (a) **specificity score** ([Plan 25](../platform-engineering.md#plan-25)) → (b) **explicit platform priority** (a new optional `priority` field on a definition, for deliberate override) → (c) the **default objective** (soft) → (d) a **stable deterministic tiebreak** (definition id, lexicographic).
-3. **The default objective is configurable, defaulting to min-cost within constraints.** The objective is a Yard/Camp setting — `cost` | `latency` | `single-provider` | `carbon` | **`maximize-credits`** (credit/budget-aware cost, [ADR-0071](#adr-0071)) — defaulting to **lowest cost subject to satisfying `require`/`prefer`/region/colocation**. The region/colocation step ([Plan 4](../control-plane.md#plan-04) §4) already minimizes cross-provider egress, so cost is the natural remaining optimizer; the chosen objective is recorded in `match.Decided`/`deployment.Planned`.
+3. **The default objective is configurable, defaulting to min-cost within constraints.** The objective is a Yard/Camp setting — `min-cost` | `latency` | `single-provider` | `carbon` | **`maximize-credits`** (credit/budget-aware cost, [ADR-0071](#adr-0071)) — defaulting to **lowest cost subject to satisfying `require`/`prefer`/region/colocation**. The region/colocation step ([Plan 4](../control-plane.md#plan-04) §4) already minimizes cross-provider egress, so cost is the natural remaining optimizer; the chosen objective is recorded in `match.Decided`/`deployment.Planned`.
 4. **A true tie gets a stable tiebreak + a warning, never a block.** When candidates are equal on specificity, priority, and objective, break by the stable key (definition id) so the result is always deterministic + replay-stable, **and** emit a `PlanWarning` + flag the tie in `match.Decided` so a platform engineer can add an explicit `priority` to disambiguate.
 5. **Enrich `match.Decided`; add no new event types.** Its payload carries the winner, the full ranking, the rejected candidates (with reasons), the objective used, and the tie flag.
 6. **Static provider-capability feedback with remediation, at author time.** Registered providers/deps **advertise the capabilities they support** (the same `Capability` model the filter uses, sourced from the Capability Manifest, [ADR-0009](02-identity-security.md#adr-0009)). The SDK + Matching evaluate this **statically (compile-time)**: when a configuration uses a capability the selected provider does **not** support, surface **compile-time feedback** at the authoring site — and **suggest a remediation** (e.g. "provider X doesn't support containers — host them on registered provider Y that does"). This is **in addition to** the deploy-time `can-deploy`/`require`-miss rejection in (2): the same capability check runs early, against the catalog snapshot, so unsupported configurations are caught at author time with an actionable suggestion rather than only failing at deploy. Static feedback flows through the codegen surface ([ADR-0037](#adr-0037)) and `hobo doctor`; it is advisory at author time and remains backed by the hard `PlanRejected` gate on the deploy path. The check is **stability-aware** ([ADR-0075](07-portability-extensibility.md#adr-0075)): it reads the provider's Capability Spec (`interface@version@stability`), so a capability available only via a **`preview`/`experimental`** interface (e.g. `wasi:websocket`) surfaces a "pinned, may change" warning, and an unavailable one an error + remediation — both before deploy.
@@ -189,7 +189,7 @@ enough for providers, generated packs, and tests to reproduce.
    the full specificity comparison. A low-specificity catch-all with priority `1000` cannot beat a
    more-specific environment/resource rule; priority is for deliberate overrides inside the same
    specificity boundary.
-4. **Objective is a soft tiebreak after priority.** The selected objective (`cost`, `latency`,
+4. **Objective is a soft tiebreak after priority.** The selected objective (`min-cost`, `latency`,
    `single-provider`, `carbon`, or the Dispatcher-owned `maximize-credits`) is compared only after
    specificity and priority. Objective inputs used on-path must be recorded inputs; live solvers,
    current clocks, RNG, network reads, and LLMs remain off-path.
@@ -785,18 +785,18 @@ The counter-risk is well known: a system that continuously re-optimizes and cann
 ### Context
 ADR-0071 makes placement cost-aware and Plan 5 estimates at plan time. Both rest on accurate multi-provider price data, and the design treated that data as free. It is not: Infracost built a business around a Cloud Pricing API, and Vantage publishes prices as a distribution strategy precisely because assembling them is expensive. Treating the dependency as costless is a planning error.
 
-The error is not only in the plan. It is in the catalog, where it has a concrete and currently active failure mode:
+The original catalog and planner exhibited four related failures.
 
 - `ResourceDefinition.cost.marginalPrice` is a bare decimal string. The `currency` that `CostSignal` carries is dropped by `definitionsFor`, and no source or staleness travels with the number.
-- Every default in the repo — `@hobo/sdk`, the local provider, the event-rehydration path — is `marginalPrice: "0"`.
-- The planner ranks with `Number.parseFloat(def.cost.marginalPrice)`. Under `min-cost`, a provider that declared **nothing** therefore scores zero and outranks every provider that declared a real price. Silence wins the auction.
-- An unparseable price becomes `+Infinity` and quietly loses, so a typo in a manifest is indistinguishable from an expensive offering.
+- The SDK, the local provider, and the event-rehydration path all defaulted to `marginalPrice: "0"`.
+- The planner ranked with `Number.parseFloat(def.cost.marginalPrice)`. Under `min-cost`, a provider that declared no price could outrank a provider with a real price.
+- An unparseable price became `+Infinity` in ranking. A manifest typo could look like an expensive offering.
 
-So HoBo does not merely lack good price data; it cannot currently tell the absence of a price from a price of zero, which is the specific way a cost claim becomes false rather than imprecise.
+A credible cheapest-placement claim requires price evidence for every eligible candidate.
 
 ### Decision
 1. **A price states what it is worth.** `classifyPriceQuality` yields `priced`, `unpriced`, or `unparseable`. A bare `"0"` is `unpriced` — it is the repo-wide default, not an offer of free compute. `unparseable` stays distinct from `unpriced` because a malformed price is a fixable defect while a missing one is a data-coverage problem someone has to resource; collapsing them hides the typo for as long as the manifest lives.
-2. **A genuinely free offering stays expressible** via `priceDeclared`, so free tiers remain modellable. The difference between a claim and a default is that someone said it.
+2. **A genuinely free offering stays expressible** through a stated zero amount and `pricingStatus: "verified-zero"`, so free tiers remain modellable. The difference between a claim and a default is that someone said it.
 3. **A cost-optimality claim is withheld, not faked.** `assessCostObjective` reports whether a cost-objective decision may be described as the cheapest option, and names the candidates that prevented it. Ranking still happens — a planner that refuses to place anything is worse than one that places without boasting — but the *claim* is separated from the *placement*, and only the claim depends on complete price data.
 4. **Non-cost objectives are unaffected.** Latency ranking does not rest on price, so unpriced candidates are not that verdict's business.
 5. **Estimation stays credential-free.** Infracost's constraint — price without touching the customer's cloud account — removes the largest adoption objection for a cost tool, and applies unchanged to HoBo's estimation path. Nothing in this ADR introduces a credential dependency on the estimation side.
@@ -807,10 +807,10 @@ So HoBo does not merely lack good price data; it cannot currently tell the absen
 - Not a currency model. `marginalPrice` still carries no currency; that gap is recorded, not closed.
 
 ### Consequences
-- **(+)** The active fault — unpriced outranking priced under `min-cost` — becomes detectable, and the surface that would have claimed "cheapest" can now decline to.
+- **(+)** Among candidates with equal specificity and provider priority, `min-cost` puts quoted prices first and compares their exact decimal values. Definition ID breaks equal-price ties and orders candidates whose prices are unknown or malformed.
 - **(+)** The commercial question gets a measurable form: `coverage` says what fraction of a candidate set could be priced at all, which is the number that argues for or against buying a feed.
 - **(−)** Once callers adopt this, most cost-objective decisions will report `claimable: false`, because the catalog genuinely has almost no prices. That is the honest state being made visible, and it will read as a regression to anyone who believed the previous silence.
-- **(−)** The seam exists but the planner does not yet consult it: `rankByObjective` still parses `marginalPrice` directly. Wiring it in is follow-up work, and until then this is a capability rather than an enforcement.
+- **(+)** Registry replay preserves an absent price. The planner uses the same classification for ranking, tie explanations and cheapest-placement claims.
 
 ## ADR-0168
 **Price data is resourced by consuming published, unauthenticated feeds: no purchase, no vendor contract, and a credential-free core that cannot fetch.**
@@ -1010,7 +1010,7 @@ This section records every decision in one place.
 11. **D11 Data migrations sequenced with Trails.** `expand` → PREPARE/SHIFT/VERIFY → SETTLE → soak → `contract`. Rollback past a completed `contract` is refused, naming the compensating `expand`.
 12. **D12 Rollback** is zero exposure, then a Delta to the predecessor Set through the same gate.
 13. **D13 `hobo up` declares desired state.** It records `LOCAL_BUILD` Freight, promotes it into the deployment Camp, and an in-process conductor converges it. `UpResult`/`DownResult` are unchanged; `down` is a teardown Delta.
-14. **D14 The broker delivers through CD.** `DeliveryPolicy` is neutral (`reconciler_mode`, optional `publisher`). `destination_namespace` and the `argo` engine are deprecated on the wire, never read, and mapped to a `cd-gitops` publisher on parse.
+14. **D14 The broker delivers through CD.** `DeliveryPolicy` is neutral (`reconciler_mode`, optional `publisher`). Publisher mode requires a named `cd-gitops` publisher target. Camp topology owns the destination namespace.
 15. **D15 Authorization.** Every mutating `CdAction` is authorized against a policy pack. Agent principals are proposal-only unless granted ([ADR-0094](./02-identity-security.md#adr-0094)). Enrollment grants, window overrides, Camp sets, Placements, score reports, taints, fan-out halt/resume/rollback, failover approval, rebalance, posture enforcement and Rail promotion are governed actions ([ADR-0074](./02-identity-security.md#adr-0074)).
 16. **D16 Durability.** `@hobo/storage-postgres` (PostgreSQL ≥ 16) passes the EventStore conformance suite. SQLite stays the default and suffices for one node ([ADR-0135](./03-data-plane-sqlite-default.md)).
 17. **D17 Boundaries are standards.** Outbound: CDEvents (`dev.cdevents.*`, HoBo facts as `dev.cdeventsx.hobo.*`), OTel CI/CD semantic-convention spans and metrics, CloudEvents webhooks. Inbound: CDEvents (nudge only), OIDC trusted publishing, in-toto/SLSA, Sigstore. OpenFeature stays the flag API.

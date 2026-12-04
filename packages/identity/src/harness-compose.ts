@@ -121,9 +121,7 @@ export class Harness {
 			this.flags.define({
 				key: input.rollout.flag,
 				percentage: 0,
-				enabled: true,
 				state: "ENABLED",
-				defaultValue: false,
 			});
 		}
 		if (input.experiment) {

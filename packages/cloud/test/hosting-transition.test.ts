@@ -350,8 +350,6 @@ function setup(
 				entitlementId: "",
 				minimumQuantity: 0,
 				roundUpQuantity: false,
-				fixedCostMicros: 0,
-				transitionCostMicros: 0,
 				components:
 					changes.sourceChargeMicros === undefined
 						? []

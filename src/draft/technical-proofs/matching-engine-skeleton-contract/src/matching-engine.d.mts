@@ -1,5 +1,5 @@
 import { type JsonObject } from "./json.js";
-export type MatchObjective = "cost" | "latency" | "single-provider" | "carbon" | "maximize-credits";
+export type MatchObjective = "min-cost" | "latency" | "single-provider" | "carbon" | "maximize-credits";
 
 export type DriverId = "terraform" | "template" | "echo" | "container" | "custom-webhook";
 

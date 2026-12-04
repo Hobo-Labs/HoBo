@@ -177,6 +177,16 @@ describe("authored CI policy", () => {
 		if (kind === "unsafe-budget") policy.budget.limitMicros = 9007199254740992;
 		expect(() => defineCiPolicy(policy)).toThrow();
 	});
+	it("requires a financial scope for every threshold profile", () => {
+		const authored = input();
+		delete authored.budgetPolicy;
+		expect(() => defineCiPolicy(authored)).toThrow(
+			/thresholds require a scoped budget policy/,
+		);
+		authored.thresholds = [];
+		expect(defineCiPolicy(authored).thresholds).toEqual([]);
+	});
+
 	it("accepts explicit empty threshold profiles as a pause", () => {
 		const policy = defineCiPolicy(input());
 		expect(policy.thresholds[0]?.allow).toEqual([]);
@@ -186,6 +196,7 @@ describe("authored CI policy", () => {
 		policy.providers.push({
 			id: "isolated",
 			kind: "vercel",
+			location: "vercel",
 			connectionRef: "vercel-team",
 			runsOn: "sandbox",
 			enabled: true,

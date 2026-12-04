@@ -7,6 +7,7 @@
  * Install `@hobo/adapter-openbao` when residual OpenBao is required.
  */
 
+import { validateConfigFields } from "@hobo/core";
 import type { ConfigSchema, SecretSourceRank } from "./config-types.js";
 import { cloneAsJson, type JsonBag, type JsonObject } from "./json.js";
 import {
@@ -67,6 +68,7 @@ export async function createContractAssertedConfigFixtures(
 		stationId?: string;
 	},
 ): Promise<DevConfigFixture> {
+	validateConfigFields(schema.fields);
 	const residual = options?.residualBackend ?? "memory";
 	const stationId = options?.stationId ?? "local";
 	const secretsPort: SecretsPort =
@@ -93,12 +95,12 @@ export async function createContractAssertedConfigFixtures(
 	const staticMaterials: Record<string, string> = {};
 
 	for (const [name, field] of Object.entries(schema.fields)) {
-		if (!field.sensitive && campValues[name] === undefined) {
+		if (field.sensitivity === "public" && campValues[name] === undefined) {
 			if (field.defaultValue !== undefined) {
 				campValues[name] = cloneAsJson(field.defaultValue);
 			}
 		}
-		if (field.source === "bound-resource" && field.sensitive) {
+		if (field.source === "bound-resource" && field.sensitivity !== "public") {
 			boundTokens[name] = async () =>
 				`dev-bound-token:${name}:${schema.schemaHash.slice(7, 15)}`;
 		}

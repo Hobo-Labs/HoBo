@@ -11,6 +11,10 @@ Commercial provider pricing catalogs use `pricingCatalogHashFromCommercialRefs` 
 `src/commercial-pricing.ts` (sorted product-ref digest) without altering resource
 definition `catalogHashOf`.
 
+Each `match.Decided` records the winning definition, ordered ranking, and the inputs
+to its audit trail. `catalogContentHash` and `rejectedCandidates` identify the catalog
+snapshot and give each excluded definition's ID and reason.
+
 ## Budget-aware hosting placement
 
 `plan(bindle, { deploymentId, objective: "maximize-credits", hostingBudget }, registry)`
@@ -22,21 +26,32 @@ charges, consumes available allowance. One planning pass accounts for shared cre
 and provider-account ceilings across every selected resource. Planning never reserves
 money or calls a hosting provider.
 
-Every additional transition charge names its actual billing account and cost class.
+A `provider.cost` constraint requires a financial snapshot for its named payer.
+The planner adds that account's settled spend, commitments, unresolved exposure
+and recovery reserve to the bounded charges for all selected resources. The
+payer's funded period must cover its complete quoted liability. The issued
+commitment expires with the earliest applicable quote, credit or ledger window.
+Returned quotes and commitments are snapshots that can be retained across placements.
+
+Every fixed or transition charge names its actual billing account and cost class.
 Source egress, destination overlap, cleanup and retention can therefore consume
 separate account ceilings. Credits apply only to their account, financial period
 and eligible classes; an empty class list covers primary usage only. Itemized
-component credits require explicit class eligibility. Legacy fixed charges remain
-payable even when usage is promotional. The planning corpus under
+component credits require explicit class eligibility. A component without a credit
+remains payable even when usage is promotional. The planning corpus under
 `contracts/hosting-budget-fixtures` is executed through both the generated runtime
 parser and real CUE (`hosting-budget-schema.test.ts`).
 
 Quotes require source, currency, account identity, freshness, and a liability end
 inside the funded period. Calendar-month rates require their exact billing duration.
-Unknown prices cannot stand in for verified free allocation. Cost objectives with
+Catalog ranking compares exact, nonnegative plain decimal amounts. An explicitly
+verified zero ranks as free. Missing or invalid prices rank behind every known price
+at equal specificity and priority, and prevent a cheapest-placement claim. Cost objectives with
 incomparable raw units require normalized evidence; unsupported objectives fail with
-structured remediation. Legacy port-only planning remains available without financial
-claims; a declared budget/spend cap cannot silently fall back to that lane.
+structured remediation. An approved capability manifest supplies port and feature placement. A resource
+with a Yard profile requirement also needs a provider-declared product, an admitted Yard
+binding, and matching trust evidence. Declared financial policy requires pinned funding
+evidence for either form of placement.
 
 Effectful `deploy()` accepts `config.budgetId` and requires an injected
 `SharedHostingBudgetAuthority` with `persistence: "durable-cas"`. The authority resolves
@@ -51,7 +66,7 @@ The shared `hobo.budget-policy/v1` language is authored at
 `Manifest.policy.budgetPolicy`, the same policy record used by CI. The trusted
 `HostingPlanningInput.budgetPolicy` must pin its complete canonical content.
 Tenant, budget, period, revision, funding window, objective and the lower of
-legacy/common ceilings are checked before placement. The policy remains in the
+the scoped budget and cost-availability profile ceilings are checked before placement. The policy remains in the
 commitment evidence and digest. Hosting supplies `work.cost` in `USD.micros`,
 `work.duration` in `ms` through the latest quoted liability, and `provider.cost`
 in `USD.micros` targeted by the actual billing account, including source egress.

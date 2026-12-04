@@ -1,7 +1,8 @@
-import type {
-	MatchDecided,
-	PlanRemediation,
-	ResourceIntent,
+import {
+	isCloudPlanObjective,
+	type MatchDecided,
+	type PlanRemediation,
+	type ResourceIntent,
 } from "../plan-types.js";
 import type {
 	PlannerRegistry,
@@ -15,7 +16,7 @@ import {
 	placementRejection,
 	spreadSurvivors,
 } from "./placement.js";
-import { assessCostObjective, classifyPriceQuality } from "./price-quality.js";
+import { assessCostObjective, compareCatalogPrices } from "./price-quality.js";
 
 // Matching (control-plane.md steps 2-5): resolve a Resource Definition per
 // resource via context-matching, negotiate the provider Capability.satisfies,
@@ -37,30 +38,12 @@ export interface MatchRejected {
 
 export type MatchOutcome = MatchAccepted | MatchRejected;
 
-function marginal(def: ResourceDefinition): number {
-	if (def.cost.pricingStatus === "unknown") return Number.POSITIVE_INFINITY;
-	if (classifyPriceQuality(def.cost) === "unparseable")
-		return Number.POSITIVE_INFINITY;
-	const value = Number(def.cost.marginalPrice);
-	return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
-}
-
 // Objective ranking: default is min-cost within constraints, then a stable
 // tiebreak on definition id (control-plane.md step 5).
-function rankByObjective(
-	a: ResourceDefinition,
-	b: ResourceDefinition,
-	objective: string,
-): number {
+function rankByCost(a: ResourceDefinition, b: ResourceDefinition): number {
 	if (a.specificity !== b.specificity) return b.specificity - a.specificity;
 	if (a.priority !== b.priority) return b.priority - a.priority;
-	if (objective === "min-cost" || objective === "cost") {
-		const left = marginal(a),
-			right = marginal(b);
-		if (left < right) return -1;
-		if (left > right) return 1;
-	}
-	return a.id.localeCompare(b.id);
+	return compareCatalogPrices(a.cost, b.cost) || a.id.localeCompare(b.id);
 }
 
 function pickRegion(intent: ResourceIntent, def: ResourceDefinition): string {
@@ -71,28 +54,38 @@ function pickRegion(intent: ResourceIntent, def: ResourceDefinition): string {
 	return regions[0] ?? "";
 }
 
+export function placementObjectiveProblem(
+	objective: string,
+	hosting: boolean,
+	intent?: ResourceIntent,
+): PlanRemediation | undefined {
+	if (
+		isCloudPlanObjective(objective) &&
+		(objective !== "maximize-credits" || hosting)
+	)
+		return undefined;
+	return {
+		resource: intent?.name ?? "*",
+		code: "placement.unsupported-objective",
+		requiredPort: intent?.port ?? "",
+		requiredFeatures: intent?.require ?? [],
+		missing: [],
+		remediation: `objective ${objective} requires an implemented ranking contract; maximize-credits requires fresh scoped hosting budget evidence`,
+	};
+}
+
 export function matchResource(
 	intent: ResourceIntent,
 	registry: PlannerRegistry,
 	placementContext?: PlacementContext,
 	hosting?: HostingPlanningPass,
 ): MatchOutcome {
-	const supported =
-		intent.objective === "min-cost" ||
-		intent.objective === "cost" ||
-		(intent.objective === "maximize-credits" && hosting !== undefined);
-	if (!supported)
-		return {
-			ok: false,
-			remediation: {
-				resource: intent.name,
-				code: "placement.unsupported-objective",
-				requiredPort: intent.port,
-				requiredFeatures: intent.require,
-				missing: [],
-				remediation: `objective ${intent.objective} requires an implemented ranking contract; maximize-credits requires fresh scoped hosting budget evidence`,
-			},
-		};
+	const problem = placementObjectiveProblem(
+		intent.objective,
+		hosting !== undefined,
+		intent,
+	);
+	if (problem) return { ok: false, remediation: problem };
 	const context = placementContext ?? emptyPlacementContext();
 	const defs = registry.definitions();
 	// Context-matching by capability class (the resource's `type` -> port).
@@ -100,7 +93,7 @@ export function matchResource(
 
 	const accepted: ResourceDefinition[] = [];
 	const rejectedCandidates: { definitionId: string; reason: string }[] = [];
-	let lastMissing: string[] = [];
+	let lastMissing: string[] | undefined;
 
 	for (const candidate of candidates) {
 		const verdict = candidate.satisfies({
@@ -150,29 +143,19 @@ export function matchResource(
 				},
 			};
 		}
-		// Otherwise prefer naming a registered provider that *does* advertise the port.
-		const suggestion = defs.find(
-			(def) =>
-				def.port === intent.port &&
-				def.satisfies({ port: intent.port, features: intent.require }).kind !==
-					"none",
-		);
-		const suggestedProvider = suggestion?.providerId;
+		const hasPort = candidates.length > 0;
 		const remediation: PlanRemediation = {
 			resource: intent.name,
-			code:
-				candidates.length === 0
-					? "capability.port-unavailable"
-					: "capability.required-not-satisfied",
+			code: hasPort
+				? "capability.required-not-satisfied"
+				: "capability.port-unavailable",
 			requiredPort: intent.port,
 			requiredFeatures: intent.require,
-			missing: lastMissing,
-			remediation: suggestedProvider
-				? `lower requirement to prefer, or select provider ${suggestedProvider} which advertises port ${intent.port}`
+			missing: lastMissing ?? [],
+			remediation: hasPort
+				? `register a provider that satisfies the required features on port ${intent.port}${lastMissing === undefined ? "" : ", or lower requirement to prefer"}`
 				: `no registered provider advertises port ${intent.port} for resource ${intent.name}; register a provider that satisfies it or change the resource capability`,
 		};
-		if (suggestedProvider !== undefined)
-			remediation.suggestedProvider = suggestedProvider;
 		return { ok: false, remediation };
 	}
 
@@ -265,7 +248,7 @@ export function matchResource(
 		};
 	}
 	const ranked = [...survivors].sort((a, b) => {
-		if (!hosting) return rankByObjective(a, b, intent.objective);
+		if (!hosting) return rankByCost(a, b);
 		if (a.specificity !== b.specificity) return b.specificity - a.specificity;
 		if (a.priority !== b.priority) return b.priority - a.priority;
 		return (
@@ -299,15 +282,13 @@ export function matchResource(
 	// every objective dimension and are separated only by the definition-id
 	// tiebreak — recorded so a winner flip is attributable to a catalog change.
 	const runnerUp = ranked[1];
-	const costObjective =
-		intent.objective === "min-cost" || intent.objective === "cost";
 	const tie =
 		runnerUp !== undefined &&
 		winner.specificity === runnerUp.specificity &&
 		winner.priority === runnerUp.priority &&
 		(hosting
 			? normalizedCosts.get(winner.id) === normalizedCosts.get(runnerUp.id)
-			: !costObjective || marginal(winner) === marginal(runnerUp));
+			: compareCatalogPrices(winner.cost, runnerUp.cost) === 0);
 	const allRejected = [...rejectedCandidates, ...losers];
 	const priceQuality = assessCostObjective({
 		objective: intent.objective,
@@ -321,7 +302,6 @@ export function matchResource(
 		providerId: winner.providerId,
 		port: winner.port,
 		specificity: winner.specificity,
-		rejected: allRejected.map((entry) => entry.definitionId),
 		rejectedCandidates: allRejected,
 		ranking: ranked.map((d) => ({
 			definitionId: d.id,
@@ -335,10 +315,7 @@ export function matchResource(
 			? "expected incremental cost after shared entitlements; bounded exposure within budget; stable tiebreak=definition-id"
 			: !priceQuality.claimable
 				? `cost optimum unclaimed: ${priceQuality.reason}; stable tiebreak=definition-id`
-				: intent.objective === "min-cost" || intent.objective === "cost"
-					? "min-cost within constraints; stable tiebreak=definition-id"
-					: `objective=${intent.objective}; stable tiebreak=definition-id`,
-		catalogHash: registry.catalogHash,
+				: "min-cost within constraints; stable tiebreak=definition-id",
 		catalogContentHash: registry.catalogHash,
 	};
 	if (region) decision.region = region;

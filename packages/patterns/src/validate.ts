@@ -41,7 +41,7 @@ export function validatePatternCatalog(input: {
 			issues.push(`${pattern.id}: provenance`);
 		const defaults = pattern.renderings.filter((item) => item.isDefault);
 		if (defaults.length !== 1) issues.push(`${pattern.id}: default rendering`);
-		for (const alias of [...pattern.aliases, ...pattern.legacyAliases]) {
+		for (const alias of pattern.aliases) {
 			const key = alias.trim().toLowerCase();
 			if (!key) continue;
 			const prior = exactAliases.get(key);

@@ -11,7 +11,7 @@ HOBO-640 draft epic proof. Parse-don't-validate at camp mapping compile and capa
 
 ## Events
 
-- Successful multi-resource plan → `deployment.Planned` with `plan.rationale` and per-resource `match.Decided` evidence.
+- Successful multi-resource plan → `deployment.Planned` with `plan.rationale` and per-resource `match.Decided` evidence. Each decision pins `catalogContentHash` and records `rejectedCandidates` with a definition ID and reason.
 - Hard `require` miss → `deployment.PlanRejected` with `capability.require.unsatisfied` reason (fixture-stable).
 
 ## Guardrail evidence

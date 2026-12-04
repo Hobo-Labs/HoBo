@@ -5,7 +5,10 @@ import {
 	BudgetSignalSchema,
 	ciBudgetSignalUpdate,
 } from "@hobo/ci";
-import type { CiBudgetRoutingOutcome } from "./ci-routing.js";
+export interface CiBudgetRoutingOutcome {
+	changed: boolean;
+	revision: number;
+}
 
 /** Account-scoped v2 relay port. The credential needs observations:write. */
 export interface HostedCiBudgetRoutingClient {
@@ -39,13 +42,10 @@ export function createHostedCiBudgetRoutingBridge(options: {
 				const current = await options.client.getSignalState();
 				if (current.account?.id !== options.accountId)
 					throw new Error("CI routing account does not match relay policy");
-				if (
-					!ciBudgetSignalUpdate(signal, {
-						tenantId: options.tenantId,
-						budgetPolicy: current.account.budgetPolicy,
-					})
-				)
-					throw new Error("invalid or foreign CI budget signal");
+				ciBudgetSignalUpdate(signal, {
+					tenantId: options.tenantId,
+					budgetPolicy: current.account.budgetPolicy,
+				});
 				try {
 					const saved = await options.client.publishBudgetSignal(signal, {
 						revision: current.revision,

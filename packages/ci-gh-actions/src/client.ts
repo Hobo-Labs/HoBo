@@ -2,10 +2,10 @@ import {
 	create,
 	type DescMessage,
 	fromJsonString,
+	isMessage,
 	toJsonString,
 } from "@bufbuild/protobuf";
 import {
-	AccountSchema,
 	AccountStateSchema,
 	BudgetSignalSchema,
 	ConnectionSchema,
@@ -245,35 +245,25 @@ export function createCiRelayClient(
 		getPolicy() {
 			return request("policy", "GET", AccountStateSchema);
 		},
-		putPolicy(
-			account: ProtobufInput<typeof AccountSchema>,
-			version: { revision: number },
-		) {
-			const match = revision(version.revision);
-			const body = encode(AccountSchema, account);
-			return request("policy", "PUT", AccountStateSchema, body, match);
-		},
 		putDesiredPolicy(
 			policy: ProtobufInput<typeof DesiredCiPolicySchema>,
 			version: { revision: number },
 		) {
+			const match = revision(version.revision);
 			let body: string;
 			try {
 				body = toJsonString(
 					DesiredCiPolicySchema,
-					parseCiPolicy(JSON.stringify(policy)),
+					parseCiPolicy(
+						isMessage(policy, DesiredCiPolicySchema)
+							? toJsonString(DesiredCiPolicySchema, policy)
+							: JSON.stringify(policy),
+					),
 				);
 			} catch {
 				return invalid("invalid desired CI policy");
 			}
-			return request(
-				"policy",
-				"PUT",
-				AccountStateSchema,
-				body,
-				revision(version.revision),
-				"v2",
-			);
+			return request("policy", "PUT", AccountStateSchema, body, match, "v2");
 		},
 		putProvider(
 			offer: ProtobufInput<typeof OfferSchema>,
@@ -400,9 +390,8 @@ export function createCiRelayClient(
 			);
 		},
 		/**
-		 * The fleet verdict a relay keeps for one repository (ADR-0180): the
-		 * labels new work should stay off right now. Nothing blocked is the
-		 * answer when it keeps none.
+		 * Read the labels the hosted relay's enrolled reporters agree are
+		 * blocked, subject to their daily allowance. An empty map is valid.
 		 */
 		getFleetVerdict(repository: string) {
 			return request(

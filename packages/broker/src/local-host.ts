@@ -109,7 +109,6 @@ export function defaultLocalPolicySet(
 			reconcilerMode: "conductor",
 			syncMode: "auto",
 			prune: false,
-			engine: "in-proc",
 		},
 		requiredConnectorKinds: [],
 	};

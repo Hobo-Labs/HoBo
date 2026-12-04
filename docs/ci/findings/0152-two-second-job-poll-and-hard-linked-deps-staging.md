@@ -28,13 +28,13 @@ Measured baseline (user report): main fabric **3m25s–3m31s** with about **90s*
 | runner_image | 4 GiB | 16 GiB | 40k | 220k |
 | release_trunk | 18 GiB | 14 GiB | 220k | 200k |
 
-**A full box hands work to the fleet.** A main trunk job the box cannot start is deferred to the fleet mesh ([finding 111](./0111-trunk-headroom-fleet-defer.md), [finding 119](./0119-main-trunk-fleet-pickup-and-admission.md)), and with `HOBO_CI_FLEET_ROUTES=1` the relay marks a pressured box's offers unhealthy so new jobs ask another provider for a runner.
+**A full box hands work to the fleet.** A main trunk job the box cannot start is deferred to the fleet mesh ([finding 111](./0111-trunk-headroom-fleet-defer.md), [finding 119](./0119-main-trunk-fleet-pickup-and-admission.md)).
 
 **A poll that accepts jobs runs a tick.** The daemon dispatches as soon as a poll takes a job in, without waiting for the next reconcile tick ([finding 99](./0099-main-gate-job-pickup-latency.md)).
 
 Three parts of the branch are therefore not in this change:
 
-- **Relay storage-overflow spill.** The branch reserved a refused job on an ARC or GitHub-hosted offer from inside the relay's reserve loop. `fleet-storage-spill.ts` keeps the pure selection functions and their tests; nothing calls them.
+- **Relay storage-overflow spill.** The branch reserved a refused job on an ARC or GitHub-hosted offer from inside the relay's reserve loop. The active relay handles storage refusal through the fleet mesh.
 - **Imminent-pressure preemption.** The branch stopped the lowest-ranked running job when free inodes or bytes fell under a floor. No job is preempted for storage.
 - **A poll on every reconcile tick.** With main's poll-then-tick, a tick that also polled would loop poll → tick → poll for as long as each poll accepts a job.
 
@@ -56,7 +56,6 @@ Upper bound on pickup savings: a queued job waits at most 2 s for the next poll 
 
 - `packages/ci-gh-actions/test/worker-store.test.ts`: the 2 s default and minimum.
 - `scripts/test/ci-deps-image-contract.test.ts`: the `cp -al` install stage.
-- `packages/ci-gh-actions/test/fleet-storage-spill.test.ts`: the unwired selection functions.
 
 ## Box rollout
 

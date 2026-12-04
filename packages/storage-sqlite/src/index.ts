@@ -3,11 +3,9 @@ export {
 	DEFAULT_PAYLOAD_CODEC,
 	DEFAULT_STATE_CODEC,
 	decodeJson,
-	decodeLegacyJsonText,
 	decodeMetadata,
 	decodePayload,
 	encodeJson,
-	encodeLegacyJsonText,
 	encodeMetadata,
 	encodePayload,
 	type PayloadCodec,
@@ -31,24 +29,16 @@ export {
 	SqliteJournal,
 	type StreamHead,
 } from "./journal.js";
-export {
-	assertIntegrity,
-	installLegacyV1Fixture,
-	MigrationFailureError,
-	type MigrationReport,
-	migrateToCurrent,
-	StreamIntegrityError,
-} from "./migrate.js";
+export { assertIntegrity } from "./integrity.js";
+export { JournalFormatError } from "./open.js";
 export {
 	createMemoryNodeSqliteDriver,
 	createNodeSqliteDriver,
 	type NodeSqliteDriverOptions,
 } from "./node-driver.js";
 export {
-	LEGACY_SCHEMA_VERSION,
-	LEGACY_V1_SCHEMA_SQL,
 	NATIVE_PRAGMAS,
-	SCHEMA_V2_SQL,
+	JOURNAL_SCHEMA_SQL,
 	SCHEMA_VERSION,
 } from "./schema.js";
 

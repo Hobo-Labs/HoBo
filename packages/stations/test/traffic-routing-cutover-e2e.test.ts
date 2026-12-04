@@ -3,6 +3,7 @@
 // failed requests — the end user never notices the cutover. Second test:
 // a health-gate failure mid-ramp rolls back automatically, still zero failed
 // requests.
+
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -15,7 +16,6 @@ import {
 	type RoutingPlanId,
 } from "@hobo/core";
 import { afterAll, beforeAll, test } from "vitest";
-
 import {
 	createRoutingControlLoop,
 	ROUTING_LOOP_EVENTS,
@@ -25,8 +25,12 @@ import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
 } from "../src/traffic-routing/synthesize.js";
+import { observation } from "./fixtures/cutover-health.js";
+
+import { routingBudget } from "./fixtures/routing-budget.js";
 
 const tenantId = parseTenantId("tenant-a");
+const budget = routingBudget(tenantId);
 
 function policyDecision(): PolicyDecision {
 	return allowDecision("test-policy", {
@@ -151,13 +155,7 @@ const COST_MODEL = [
 	{ backendId: "backend:b", listUnitCost: 0.01 },
 ];
 
-const BUDGET_SIGNAL = {
-	kind: "budget" as const,
-	fact: {
-		type: "budget.ThresholdCrossed",
-		data: { tenantId: "tenant-a", thresholdFraction: 0.8, cycle: 1 },
-	},
-};
+const BUDGET_SIGNAL = budget.transition();
 
 interface TrafficLog {
 	total: number;
@@ -219,6 +217,7 @@ test("milestone: budget-pressured swap from A to B with zero failed requests acr
 
 	const facts: string[] = [];
 	const loop = createRoutingControlLoop({
+		budgetScope: budget.identity,
 		ledgerView: () => ({ view: "CreditLedgerView", seq: 0, accounts: [] }),
 		persistState: async () => {},
 		beforeApply: async () => {},
@@ -230,8 +229,8 @@ test("milestone: budget-pressured swap from A to B with zero failed requests acr
 		incumbentBackendId: "backend:a",
 		units: 100,
 		cutover: {
-			restorationHealthGate: async () =>
-				(await fetch(backendAUrl)).status === 200,
+			restorationHealthGate: async (input) =>
+				observation(input, (await fetch(backendAUrl)).status === 200),
 			precondition: {
 				validation: { status: "validated" },
 				mechanism: "weighted",
@@ -241,10 +240,10 @@ test("milestone: budget-pressured swap from A to B with zero failed requests acr
 			rampSteps: [10, 50, 100],
 			// Health gate: probe the target backend between ramp steps; the
 			// pause lets live traffic interleave with every ramp stage.
-			healthGate: async () => {
+			healthGate: async (input) => {
 				await sleep(40);
 				const probe = await fetch(backendBUrl);
-				return probe.status === 200;
+				return observation(input, probe.status === 200);
 			},
 		},
 		onFact: (fact) => facts.push(fact.type),
@@ -311,6 +310,7 @@ test("milestone: health-gate failure at 50% rolls back automatically with zero f
 
 	const facts: string[] = [];
 	const loop = createRoutingControlLoop({
+		budgetScope: budget.identity,
 		ledgerView: () => ({ view: "CreditLedgerView", seq: 0, accounts: [] }),
 		persistState: async () => {},
 		beforeApply: async () => {},
@@ -322,8 +322,8 @@ test("milestone: health-gate failure at 50% rolls back automatically with zero f
 		incumbentBackendId: "backend:a",
 		units: 100,
 		cutover: {
-			restorationHealthGate: async () =>
-				(await fetch(backendAUrl)).status === 200,
+			restorationHealthGate: async (input) =>
+				observation(input, (await fetch(backendAUrl)).status === 200),
 			precondition: {
 				validation: { status: "validated" },
 				mechanism: "weighted",
@@ -331,9 +331,9 @@ test("milestone: health-gate failure at 50% rolls back automatically with zero f
 				incumbentPlan,
 			},
 			rampSteps: [10, 50, 100],
-			healthGate: async ({ percent }) => {
+			healthGate: async (input) => {
 				await sleep(40);
-				return percent < 50; // target turns unhealthy mid-ramp
+				return observation(input, input.percent < 50); // target turns unhealthy mid-ramp
 			},
 		},
 		onFact: (fact) => facts.push(fact.type),

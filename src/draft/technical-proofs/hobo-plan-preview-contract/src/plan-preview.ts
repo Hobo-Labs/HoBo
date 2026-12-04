@@ -381,7 +381,7 @@ function buildDeploymentPlan({ app, tenant, campName, camp, decisions }) {
       resource.deps.map((dep) => ({ from: dep, to: resource.id, reason: "binding-output" }))
     ),
     meta: {
-      objective: "cost",
+      objective: "min-cost",
       provenance: {
         sourceManifestHash: `sha256:${"1".repeat(64)}`,
         catalogContentHash: `sha256:${"2".repeat(64)}`,

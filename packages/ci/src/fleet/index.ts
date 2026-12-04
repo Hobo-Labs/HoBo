@@ -16,7 +16,6 @@ export {
 export {
 	FLEET_PROVIDER_KINDS,
 	type FleetBinding,
-	type FleetRole,
 	type PublicRepositorySupport,
 	RUNNER_FINANCIAL_MODELS,
 	type RunnerArchitecture,
@@ -32,7 +31,6 @@ export {
 	fleetAccountExposure,
 	fleetBudgetPolicy,
 	fleetMembersFromAccount,
-	fleetRoleOfOffer,
 	modelledOfferTerms,
 	runnerModelForOffer,
 } from "./offers.js";
@@ -42,9 +40,7 @@ export {
 	runnerQuoteScenario,
 } from "./pricing.js";
 export {
-	FLEET_ROUTES_VARIABLE,
 	type FleetRouteClass,
 	type FleetRouteTable,
-	fleetRoutesVariableValue,
 	fleetRouteTable,
 } from "./route-table.js";

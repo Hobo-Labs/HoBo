@@ -8,7 +8,6 @@
  */
 
 import type { CommandModule } from "@hobo/cli";
-import type { ConnectionService } from "@hobo/identity";
 import {
 	connectionAuthorize,
 	connectionCreate,
@@ -25,8 +24,6 @@ import { isJsonString, type JsonObject } from "./json.js";
 export interface ConnectionCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly hoboHome?: string;
-	/** Injectable service for tests — when set, management path is bypassed. */
-	readonly service?: ConnectionService;
 }
 
 const SUBCOMMANDS = [
@@ -88,18 +85,6 @@ export function createConnectionCommand(
 						"  hobo connection list --provider asana",
 					],
 					data: { command: "connection", subcommands: SUBCOMMANDS },
-				};
-			}
-
-			// Injectable service path for unit tests that mock ConnectionService.
-			if (deps.service) {
-				return {
-					ok: false,
-					status: "usage",
-					code: "HOBO_CONNECTION_INJECT_UNSUPPORTED",
-					message:
-						"connection command injectable service is reserved for legacy tests; use @hobo/management fixtures",
-					data: { command: "connection", subcommand: sub },
 				};
 			}
 

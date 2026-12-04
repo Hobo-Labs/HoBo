@@ -42,6 +42,7 @@ function account() {
 				provider: "github",
 				providerAccountId: "owned-native-account",
 				enabled: true,
+				backend: "gh-actions",
 				bridgeAcknowledged: true,
 				concurrency: 1,
 				budgetMicros: 10000,

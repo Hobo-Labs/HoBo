@@ -130,12 +130,12 @@ describe("HoBo CLI shell contract", () => {
     await withBindle(async (cwd) => {
       const result = await runHobo(["plan", "--json"], { cwd });
 
-      assert.equal(result.exitCode, 0);
+      assert.equal(result.exitCode, 1);
       assert.equal(result.stderr, "");
       assert.doesNotMatch(result.stdout, /not yet implemented\nUsage:/);
 
       const envelope = JSON.parse(result.stdout);
-      assert.equal(envelope.ok, true);
+      assert.equal(envelope.ok, false);
       assert.equal(envelope.verb, "plan");
       assert.equal(envelope.status, "not_implemented");
       assert.equal(envelope.code, "HOBO_CLI_STUB");
@@ -154,8 +154,9 @@ describe("HoBo CLI shell contract", () => {
         const result = await runHobo([verb, "--json"], { cwd });
         const envelope = JSON.parse(result.stdout);
 
-        assert.equal(result.exitCode, 0);
+        assert.equal(result.exitCode, 1);
         assert.equal(result.stderr, "");
+        assert.equal(envelope.ok, false);
         assert.equal(envelope.verb, verb);
         assert.equal(envelope.status, "not_implemented");
         assert.equal(envelope.code, "HOBO_CLI_STUB");
@@ -185,9 +186,9 @@ describe("HoBo CLI shell contract", () => {
               injectedContext = context;
               return {
                 ok: true,
-                status: "not_implemented",
-                code: "HOBO_CLI_STUB",
-                message: "plan is not yet implemented",
+                status: "ok",
+                code: "HOBO_OK",
+                message: "Resolved the plan context",
                 data: { contextBuildId: context.buildId }
               };
             }
@@ -229,7 +230,7 @@ describe("HoBo CLI shell contract", () => {
       assert.doesNotMatch(json.stdout, /^Command\s+Status/m);
 
       const human = await runHobo(["plan"], { cwd });
-      assert.equal(human.exitCode, 0);
+      assert.equal(human.exitCode, 1);
       assert.equal(human.stderr, "");
       assert.match(human.stdout, /^Command\s+Status/m);
       assert.throws(() => JSON.parse(human.stdout), SyntaxError);

@@ -377,7 +377,7 @@ export function planOf(resources: readonly ResourceSpec[]): DeploymentPlan {
 				: { ...node, realizationParameters: { image: resource.image } };
 		}),
 		dependencyOrder: resources.map((resource) => resource.name),
-		objective: "cost",
+		objective: "min-cost",
 	};
 }
 

@@ -221,7 +221,6 @@ export function isConfigWriteRoute(method: string, path: string): boolean {
 	if (path.startsWith("/v1/accounts/self/repositories/")) return true;
 	if (method === "PUT")
 		return (
-			path === "/v1/accounts/self/policy" ||
 			path === "/v2/accounts/self/policy" ||
 			path === "/v2/accounts/self/providers"
 		);
@@ -272,11 +271,9 @@ function fleetRefusal(status: number, reason: FleetVerdictRefusal): Response {
 
 /**
  * The fleet verdict routes (ADR-0180), or `undefined` for any other path.
- * A verdict is read without a credential: runner routing asks from a job
- * that has none to give, and the answer names labels and nothing else. A
- * report is signed by an enrolled reporter's key and checked in the order
- * of the ADR's table; the status route answers a workflow of the repository
- * itself.
+ * Operators and the deployment probe can read agreed labels publicly. An
+ * enrolled reporter signs each submission. The status route authenticates a
+ * workflow of the repository before returning reporter and allowance data.
  */
 async function fleetVerdictRoute(
 	request: Request,
@@ -419,13 +416,6 @@ export function createHostedControlPlane(options: {
 	authenticate: ControlAuthenticator;
 	publicOrigin: string;
 	assets: { workflow: string; bootstrap: string };
-	/**
-	 * Let an account replace its whole policy, offers included, through
-	 * `PUT /v1/accounts/self/policy`. For a relay whose operator owns the
-	 * provider inventory. Off, that route answers 410 and an account can only
-	 * change its v2 desired policy.
-	 */
-	fullAccountUpdates?: boolean;
 	runtimeDiagnostic?: () => {
 		sandboxEnabled: boolean;
 		allowedDomains: readonly string[];
@@ -615,47 +605,6 @@ export function createHostedControlPlane(options: {
 					current.revision,
 				);
 			}
-			if (path === "/v1/accounts/self/policy" && request.method === "PUT") {
-				if (!options.fullAccountUpdates)
-					throw new ControlError(
-						410,
-						"use v2 desired policy; full account updates are disabled",
-					);
-				const expected = revision(request);
-				const account = fromJsonString(AccountSchema, await readBody(request));
-				if (account.id !== principal.accountId)
-					throw new ControlError(
-						403,
-						"account policy belongs to another account",
-					);
-				const latest = (await state()).configuration;
-				if (
-					(await store.controlRecord(`ci-policy:${principal.accountId}`)) ||
-					latest?.accounts.find((entry) => entry.id === principal.accountId)
-						?.budgetPolicy
-				)
-					throw new ControlError(410, "use v2 desired policy for this account");
-				const next = create(ConfigurationSchema, {
-					accounts: [
-						...(latest?.accounts ?? []).filter(
-							(entry) => entry.id !== principal.accountId,
-						),
-						account,
-					],
-					connections: latest?.connections ?? [],
-				});
-				try {
-					parseConfiguration(toJsonString(ConfigurationSchema, next));
-				} catch {
-					throw new ControlError(400, "invalid account policy");
-				}
-				const saved = await store.configure(next, expected, relay.now());
-				return response(
-					200,
-					policyState(saved, principal.accountId),
-					saved.revision,
-				);
-			}
 			if (path === "/v2/accounts/self/policy" && request.method === "PUT") {
 				const expected = revision(request);
 				const input = await readBody(request);
@@ -696,7 +645,7 @@ export function createHostedControlPlane(options: {
 						offer.runsOn !== provider.runsOn ||
 						(provider.kind === "vercel"
 							? offer.backend !== "sandbox"
-							: !!offer.backend && offer.backend !== "gh-actions")
+							: offer.backend !== "gh-actions")
 					)
 						throw new ControlError(
 							409,

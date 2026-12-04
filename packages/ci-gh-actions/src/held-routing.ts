@@ -4,6 +4,7 @@ import {
 	ciQueueBudgetMs,
 	type Lease,
 } from "@hobo/ci";
+import { leaseRunAttempt } from "@hobo/ci/store";
 
 /** Repricing is feasibility only. The durable store must still claim the exact
  * financial reservation, including strict native proof, before any provider effect. */
@@ -15,7 +16,7 @@ export function heldRoutingOptions(
 	const queueBound = ciQueueBudgetMs(account);
 	return {
 		phase: "plan",
-		attempt: lease.runAttempt + (lease.budgetAdmissionAttempt || 1) - 1,
+		attempt: leaseRunAttempt(lease),
 		// A pinned earlier deadline is conservatively older than the policy horizon.
 		queueDurationMs: Math.max(
 			0,

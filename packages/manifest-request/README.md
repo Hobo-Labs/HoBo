@@ -77,31 +77,14 @@ profile at all).
   (`@hobo/provider-neon`) encodes sorted. That matches what the committed
   topology goldens already contain, so nothing downstream changes.
 
-### What does not round-trip — in `@hobo/cloud`, not here
+### Profile routing receipts
 
-Two selection-relevant facts survive this package's encoding but are **lost by
-`semanticsDigestInput`** (`packages/cloud/src/registry/resource-definition-vnext.ts`),
-the projection folded into `profileCatalogHash`. Its doc comment claims
-"Changing any of these changes the digest and therefore the signed resolution
-receipt, which is what makes a winner flip attributable to a catalog change."
-Measured against the built package on 2026-08-19, that claim does not hold:
-
-1. **`secretCustodyAvailable` is not in the digest input.** It is a hard gate —
-   `SECRET_CUSTODY_UNAVAILABLE`, evaluated second, before every profile check —
-   so flipping it turns a winner into a rejection while the catalog digest, and
-   therefore the signed receipt, is unchanged. (`supportsRotation` and
-   `supportsRevocation` are also absent, but no gate or ranking key reads them,
-   so their absence is consistent.)
-2. **`implementsProfiles` is sorted by profile id in the digest input, and
-   selection reads it by position.** With a `data.relational/v1` requirement and
-   pack realization denied, a candidate claiming
-   `[data.postgres/v1 native, data.relational/v1 pack]` wins, and the same two
-   claims in the other order are `REALIZATION_DENIED` — from a byte-identical
-   digest input.
-
-This package refuses both losses: `secret_custody_available` is field 21 of the
-record, and reordering `implementsProfiles` changes the canonical bytes. Fixing
-`@hobo/cloud` is out of this package's ownership and is reported as a finding.
+Cloud hashes the canonical selection record alongside the product's provider,
+permission and execution references. The receipt preserves the order of profile
+claims because selection uses the first matching claim. It also includes
+`secret_custody_available`, which can determine whether a provider is eligible.
+Registering the same products in a different order preserves the catalog hash.
+Two products claiming the same definition ID cannot receive a routing receipt.
 
 ## Where this sits in the control plane
 

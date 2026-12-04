@@ -32,12 +32,6 @@ export {
 	type StationYardCatalogInput,
 } from "./capability-coverage.js";
 export {
-	type CiBudgetRoutingBridge,
-	type CiBudgetRoutingClient,
-	type CiBudgetRoutingOutcome,
-	createCiBudgetRoutingBridge,
-} from "./ci-routing.js";
-export {
 	createStationBindleRuntimeContext,
 	type StationConnectionResolver,
 } from "./connector-context.js";
@@ -50,6 +44,7 @@ export {
 	stationEvent,
 } from "./events.js";
 export {
+	type CiBudgetRoutingOutcome,
 	createHostedCiBudgetRoutingBridge,
 	type HostedCiBudgetRoutingClient,
 } from "./hosted-ci-routing.js";
@@ -71,7 +66,6 @@ export {
 	PAM_GATEWAY_SCHEMA,
 	PAM_RAIL_CAPABILITY,
 	type PamAuditEvent,
-	type PamIsolationClass,
 	type PamKind,
 	type PrivilegedAccessGateway,
 	type PrivilegedAccessGatewayHandle,

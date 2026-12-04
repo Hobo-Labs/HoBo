@@ -36,13 +36,6 @@ function asNumber(value: SqliteValue | undefined): number {
 	return 0;
 }
 
-function asBigInt(value: SqliteValue | undefined): bigint {
-	if (isJsonBigInt(value)) return value;
-	if (isJsonNumber(value) && Number.isSafeInteger(value)) return BigInt(value);
-	if (isJsonString(value) && /^-?\d+$/.test(value)) return BigInt(value);
-	return 0n;
-}
-
 function parseInboxStatus(value: SqliteValue | undefined): RivetInboxStatus {
 	if (
 		value === "persisted" ||
@@ -170,8 +163,38 @@ export function createActorLocalJournal(path = ":memory:"): ActorLocalJournal {
 	);
 	const insertHead = db.prepare(
 		`INSERT OR IGNORE INTO hobo_actor_head(stream_id, revision, owner_epoch)
-     VALUES (?, 0, 0)`,
+     SELECT ?, 0, 0 WHERE NOT EXISTS (SELECT 1 FROM hobo_events WHERE stream_id = ?)`,
 	);
+	// Native SQLite INTEGER values may use the full signed 64-bit range.
+	getHead.setReadBigInts(true);
+	function streamHead(streamId: string) {
+		insertHead.run(streamId, streamId);
+		const row = getHead.get(streamId);
+		if (!row)
+			throw new RivetJournalError(
+				"PARSE",
+				"actor stream has events without an ownership head",
+			);
+		const revision = row.revision;
+		const ownerEpoch = row.owner_epoch;
+		if (
+			!isJsonBigInt(revision) ||
+			revision < 0n ||
+			revision > BigInt(Number.MAX_SAFE_INTEGER)
+		) {
+			throw new RivetJournalError(
+				"PARSE",
+				"invalid stored actor stream revision",
+			);
+		}
+		if (!isJsonBigInt(ownerEpoch) || ownerEpoch < 0n) {
+			throw new RivetJournalError(
+				"PARSE",
+				"invalid stored actor stream owner epoch",
+			);
+		}
+		return { revision: Number(revision), ownerEpoch };
+	}
 	const casHead = db.prepare(
 		`UPDATE hobo_actor_head SET revision = ?
      WHERE stream_id = ? AND revision = ?`,
@@ -255,21 +278,10 @@ export function createActorLocalJournal(path = ":memory:"): ActorLocalJournal {
 				throw error;
 			}
 		},
-		head(streamId) {
-			insertHead.run(streamId);
-			// SAFETY: node:sqlite returns a row bag at this driver boundary.
-			const row = getHead.get(streamId) as SqliteRow | undefined;
-			return {
-				revision: asNumber(row?.revision),
-				ownerEpoch: asBigInt(row?.owner_epoch),
-			};
-		},
+		head: streamHead,
 		append(streamId, expectedRevision, facts) {
 			return this.transaction(() => {
-				insertHead.run(streamId);
-				// SAFETY: node:sqlite returns a row bag at this driver boundary.
-				const headRow = getHead.get(streamId) as SqliteRow | undefined;
-				const current = asNumber(headRow?.revision);
+				const current = streamHead(streamId).revision;
 				if (current !== expectedRevision) {
 					throw new RivetJournalError(
 						"STALE_REVISION",
@@ -374,10 +386,7 @@ export function createActorLocalJournal(path = ":memory:"): ActorLocalJournal {
 		},
 		commitCommand(input) {
 			return this.transaction(() => {
-				insertHead.run(input.streamId);
-				// SAFETY: node:sqlite returns a row bag at this driver boundary.
-				const commitHead = getHead.get(input.streamId) as SqliteRow | undefined;
-				const current = asNumber(commitHead?.revision);
+				const current = streamHead(input.streamId).revision;
 				if (current !== input.expectedRevision) {
 					throw new RivetJournalError(
 						"STALE_REVISION",

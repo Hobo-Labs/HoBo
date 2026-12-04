@@ -384,12 +384,18 @@ export async function openStatelessRelay(
 	const quotaTokens: string[] = [];
 	/** What each proxy VM counted itself, by name: its meter (ADR-0179 §10). */
 	const proxyMeters = new Map<string, { bytes: number; calls: number }>();
+	const discoveredScopes: {
+		name: string;
+		teamId: string;
+		projectId: string;
+	}[] = [];
 	const sandbox = {
 		creates: 0,
 		stops: 0,
 		quotaTokens,
 		proxyMeters,
 		meterReads: 0,
+		discoveredScopes,
 		/** False: the proxy VM does not answer its meter (it is already gone). */
 		proxyMeterAnswers: true,
 	};
@@ -415,7 +421,8 @@ export async function openStatelessRelay(
 				expiresAt: nowMs + config.timeoutMs,
 			};
 		},
-		async discover(name: string) {
+		async discover(name, scope) {
+			if (scope) sandbox.discoveredScopes.push({ name, ...scope });
 			const vm = vms.get(name);
 			if (!vm) throw notFound();
 			return { sessionId: vm.sessionId };

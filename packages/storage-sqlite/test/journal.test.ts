@@ -3,14 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	assertIntegrity,
 	createMemoryNodeSqliteDriver,
 	createNodeSqliteDriver,
-	installLegacyV1Fixture,
-	migrateToCurrent,
-	SCHEMA_VERSION,
 	SqliteJournal,
-	StreamIntegrityError,
 } from "../src/index.js";
 
 const clock = { now: () => "2026-07-27T12:00:00.000Z" };
@@ -192,6 +187,119 @@ describe("SqliteJournal", () => {
 		j.close();
 	});
 
+	it("preserves orphaned evidence and refuses to create an unfenced head for it", async () => {
+		const db = createMemoryNodeSqliteDriver();
+		const store = new SqliteJournal(db, { clock, nativePragmas: false });
+		const options = { actor, tenant: "t" };
+		try {
+			await store.append("orphan", [{ type: "actor.Opened" }], {
+				...options,
+				expectedSeq: 0,
+				fenceToken: 5n,
+			});
+			db.exec("PRAGMA foreign_keys=OFF");
+			db.prepare("DELETE FROM streams WHERE stream_id=?").run("orphan");
+			await expect(
+				store.append("orphan", [{ type: "actor.Changed" }], {
+					...options,
+					expectedSeq: 0,
+				}),
+			).rejects.toThrow("ownership head");
+			await expect(store.snapshot("orphan", { bad: true }, 0)).rejects.toThrow(
+				"ownership head",
+			);
+			expect(store.getStreamHead("orphan")).toBeUndefined();
+			expect(
+				db
+					.prepare("SELECT count(*) AS n FROM events WHERE stream_id=?")
+					.get("orphan")?.n,
+			).toBe(1n);
+		} finally {
+			store.close();
+		}
+	});
+
+	it("refuses a corrupt stored owner epoch without appending or claiming the stream", async () => {
+		const db = createMemoryNodeSqliteDriver();
+		const store = new SqliteJournal(db, { clock, nativePragmas: false });
+		try {
+			const options = { actor, tenant: "t" };
+			await store.append("corrupt", [{ type: "actor.Opened" }], {
+				...options,
+				expectedSeq: 0,
+				fenceToken: 5n,
+			});
+			db.exec("PRAGMA ignore_check_constraints=ON");
+			db.prepare("UPDATE streams SET owner_epoch=-1 WHERE stream_id=?").run(
+				"corrupt",
+			);
+			await expect(
+				store.append("corrupt", [{ type: "actor.Changed" }], {
+					...options,
+					expectedSeq: 1,
+				}),
+			).rejects.toThrow();
+			expect(() => store.getStreamHead("corrupt")).toThrow();
+			expect(
+				db
+					.prepare("SELECT count(*) AS n FROM events WHERE stream_id=?")
+					.get("corrupt")?.n,
+			).toBe(1n);
+		} finally {
+			store.close();
+		}
+	});
+
+	it("claims a current unfenced stream only on a successful compare-and-append", async () => {
+		const store = journal();
+		const options = { actor, tenant: "t" };
+		const event = [{ type: "actor.Changed", data: {} }];
+		try {
+			await store.append("claim", event, { ...options, expectedSeq: 0 });
+			expect(store.getStreamHead("claim")).toMatchObject({
+				revision: 1,
+				ownerEpoch: 0n,
+			});
+			await expect(
+				store.append("claim", event, {
+					...options,
+					expectedSeq: 0,
+					fenceToken: 7n,
+				}),
+			).rejects.toMatchObject({ code: "OPTIMISTIC_SEQUENCE_CONFLICT" });
+			expect(store.getStreamHead("claim")).toMatchObject({
+				revision: 1,
+				ownerEpoch: 0n,
+			});
+			await store.append("claim", event, {
+				...options,
+				expectedSeq: 1,
+				fenceToken: 5n,
+			});
+			await expect(
+				store.append("claim", event, { ...options, expectedSeq: 2 }),
+			).rejects.toMatchObject({ code: "MISSING_FENCE" });
+			await expect(
+				store.append("claim", event, {
+					...options,
+					expectedSeq: 2,
+					fenceToken: 4n,
+				}),
+			).rejects.toMatchObject({ code: "STALE_FENCE" });
+			await store.append("claim", event, {
+				...options,
+				expectedSeq: 2,
+				fenceToken: 5n,
+			});
+			expect(store.getStreamHead("claim")).toMatchObject({
+				revision: 3,
+				ownerEpoch: 5n,
+			});
+		} finally {
+			store.close();
+		}
+	});
+
 	it("preserves bigint fence tokens beyond MAX_SAFE_INTEGER", async () => {
 		const j = journal();
 		const big = 9_007_199_254_740_993n; // > MAX_SAFE_INTEGER
@@ -214,96 +322,7 @@ describe("SqliteJournal", () => {
 	});
 });
 
-describe("migration v1 → v2", () => {
-	it("migrates events, stream heads, snapshots, and is idempotent", () => {
-		const db = createMemoryNodeSqliteDriver();
-		installLegacyV1Fixture(db, {
-			events: [
-				{
-					stream_id: "order:1",
-					seq: 1,
-					id: "01HTESTEVENT00000000000001",
-					type: "order.Created",
-					ts: "2026-01-01T00:00:00.000Z",
-					actor: { kind: "user", id: "u1" },
-					tenant: "t1",
-					project: "p1",
-					lane: null,
-					data: { total: 10 },
-					meta: { idempotencyKey: "create-1" },
-					idempotency_key: "create-1",
-				},
-				{
-					stream_id: "order:1",
-					seq: 2,
-					id: "01HTESTEVENT00000000000002",
-					type: "order.Paid",
-					ts: "2026-01-01T00:01:00.000Z",
-					actor: { kind: "user", id: "u1" },
-					tenant: "t1",
-					data: { amount: 10 },
-					meta: {},
-				},
-			],
-			snapshots: [
-				{
-					stream_id: "order:1",
-					seq: 1,
-					state: { status: "created" },
-					saved_at: "2026-01-01T00:00:30.000Z",
-				},
-			],
-		});
-
-		const report = migrateToCurrent(db, { now: clock.now() });
-		expect(report.toVersion).toBe(SCHEMA_VERSION);
-		expect(report.eventsMigrated).toBe(2);
-		expect(report.streamsMigrated).toBe(1);
-		expect(report.snapshotsMigrated).toBe(1);
-
-		const again = migrateToCurrent(db, { now: clock.now() });
-		expect(again.alreadyCurrent).toBe(true);
-
-		assertIntegrity(db);
-
-		const journal = new SqliteJournal(db, { clock, nativePragmas: false });
-		expect(journal.getStreamHead("order:1")).toEqual({
-			streamId: "order:1",
-			revision: 2,
-			ownerEpoch: 0n,
-		});
-		journal.close();
-	});
-
-	it("fails on noncontiguous legacy stream", () => {
-		const db = createMemoryNodeSqliteDriver();
-		installLegacyV1Fixture(db, {
-			events: [
-				{
-					stream_id: "bad",
-					seq: 1,
-					id: "01HTESTEVENT00000000000011",
-					type: "a.A",
-					ts: "2026-01-01T00:00:00.000Z",
-					actor: { kind: "system", id: "s" },
-					tenant: "t",
-					data: {},
-				},
-				{
-					stream_id: "bad",
-					seq: 3,
-					id: "01HTESTEVENT00000000000012",
-					type: "a.C",
-					ts: "2026-01-01T00:00:01.000Z",
-					actor: { kind: "system", id: "s" },
-					tenant: "t",
-					data: {},
-				},
-			],
-		});
-		expect(() => migrateToCurrent(db)).toThrow(StreamIntegrityError);
-	});
-
+describe("durable journal reopen", () => {
 	it("persists on disk reopen", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-sqlite-"));
 		const path = join(dir, "store.sqlite");

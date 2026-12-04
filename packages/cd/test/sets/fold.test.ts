@@ -209,11 +209,21 @@ describe("sets status fold (golden status stream)", () => {
 		expect(status?.observedAt).toBe(goldenStatus.expected.observedAt);
 	});
 
-	it("still reads the legacy bare observation body", () => {
-		const legacy = goldenStatus.events.slice(0, 1);
-		const status = foldCampStatus(envelopes(goldenStatus.campId, legacy));
-		expect(status?.setId).toBe("set_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-		expect(status?.status).toBe(ReconcileStatus.CONVERGED);
+	it("refuses an observation without its schema envelope", () => {
+		expect(() =>
+			foldCampStatus(
+				envelopes(goldenStatus.campId, [
+					{
+						type: CD_EVENTS.StatusObserved,
+						data: {
+							campId: goldenStatus.campId,
+							fenceToken: "1",
+							status: "RECONCILE_STATUS_CONVERGED",
+						},
+					},
+				]),
+			),
+		).toThrow("missing its schema envelope");
 	});
 
 	it("ignores an envelope whose schema it does not know (fail-closed)", () => {

@@ -19,9 +19,12 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 	if (!value) throw new Error(`missing configuration: ${name}`);
 	return value;
 }
-function secret(env: NodeJS.ProcessEnv, name: string): string {
-	const file = env[`${name}_FILE`];
-	return file ? readFileSync(file, "utf8").trimEnd() : required(env, name);
+function secretFile(env: NodeJS.ProcessEnv, name: string): string {
+	const value = readFileSync(required(env, name), "utf8").trimEnd();
+	if (Buffer.byteLength(value, "utf8") < 32) {
+		throw new Error(`${name} must contain a secret of at least 32 bytes`);
+	}
+	return value;
 }
 
 /**
@@ -80,10 +83,19 @@ export async function startRelayFromEnvironment(
 	const authenticate = createControlAuthenticator(
 		readFileSync(required(env, "HOBO_CI_CONTROL_TOKENS_FILE"), "utf8"),
 	);
-	const webhookSecret = secret(env, "HOBO_CI_WEBHOOK_SECRET");
-	const ingressForwardSecret = env.HOBO_CI_INGRESS_FORWARD_SECRET
-		? secret(env, "HOBO_CI_INGRESS_FORWARD_SECRET")
-		: undefined;
+	for (const name of [
+		"HOBO_CI_WEBHOOK_SECRET",
+		"HOBO_CI_INGRESS_FORWARD_SECRET",
+	]) {
+		if (env[name] !== undefined) {
+			throw new Error(`Set ${name}_FILE to a mounted secret file`);
+		}
+	}
+	const webhookSecret = secretFile(env, "HOBO_CI_WEBHOOK_SECRET_FILE");
+	const ingressForwardSecret =
+		env.HOBO_CI_INGRESS_FORWARD_SECRET_FILE === undefined
+			? undefined
+			: secretFile(env, "HOBO_CI_INGRESS_FORWARD_SECRET_FILE");
 	const assets = relayInstallAssets();
 	const database = required(env, "HOBO_CI_DB");
 	const lock = await acquirePartitionLock(database);

@@ -1,14 +1,14 @@
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { renderCliStarterFiles } from "@hobo/patterns";
 import { UsageError } from "../shell/errors.js";
 import type { CommandModule } from "../shell/registry.js";
-import { assertCatalogStarter, buildProjectFiles } from "../templates/index.js";
 import {
 	type ProjectName,
 	parseProjectName,
+	parseStarterSelector,
 	parseTemplateId,
 	type ScaffoldResult,
-	VALID_TEMPLATES,
 } from "../types/scaffold.js";
 
 export class DestinationExistsError extends UsageError {
@@ -26,7 +26,7 @@ export function createNewCommand(): CommandModule {
 			if (rawName === undefined) {
 				throw new UsageError(
 					"Invalid project name: provide a directory name for hobo new.",
-					["Run `hobo new <name> [-t todo|api|agent|fullstack]`."],
+					["Run `hobo new <name> [-t <starter-id>]`."],
 				);
 			}
 			if (args.length > 1) {
@@ -37,8 +37,9 @@ export function createNewCommand(): CommandModule {
 			}
 
 			const name = parseProjectName(rawName);
-			const template = parseTemplateId(flags.template ?? "api");
-			assertCatalogStarter(template);
+			const template = parseStarterSelector(
+				flags.template ?? "starter.cli.api",
+			);
 			const result = await scaffoldHoboProject({
 				cwd: context.cwd,
 				name,
@@ -85,7 +86,7 @@ export async function scaffoldHoboProject(input: {
 		);
 	}
 
-	const files = buildProjectFiles({
+	const files = renderCliStarterFiles({
 		name: input.name,
 		template: input.template,
 	});
@@ -129,7 +130,7 @@ export async function validateScaffoldProject(projectDir: string) {
 			tests: { status: "fail", reason: "missing scaffold files" },
 		};
 	}
-	const expected = buildProjectFiles({
+	const expected = renderCliStarterFiles({
 		name: parseProjectName("validate"),
 		template,
 	});
@@ -183,9 +184,6 @@ export async function validateScaffoldProject(projectDir: string) {
 	}
 	if (packageJson.scripts?.typecheck !== "tsc --noEmit") {
 		violations.push("package.json must expose tsc --noEmit");
-	}
-	if (!VALID_TEMPLATES.includes(template)) {
-		violations.push("bindle template must be one of the valid templates");
 	}
 	if (!app.includes(`template: "${bindle.template}"`)) {
 		violations.push("app.ts must pin the selected template");

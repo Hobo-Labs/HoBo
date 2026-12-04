@@ -37,18 +37,18 @@ describe("residual secrets isolation", () => {
 
 	it("agent/events never receive residual material", async () => {
 		const port = createMemorySecretsPort();
-		await port.put("LEGACY", "residual-material-should-not-leak");
+		await port.put("SERVICE_TOKEN", "residual-material-should-not-leak");
 		const schema = {
 			kind: "config-schema" as const,
 			schemaVersion: "hobo.config-schema/v1" as const,
 			schemaHash: "sha256:iso" as const,
 			fields: {
-				LEGACY: {
+				SERVICE_TOKEN: {
 					kind: "config-field" as const,
-					name: "LEGACY",
+					name: "SERVICE_TOKEN",
 					type: "string" as const,
 					required: true,
-					sensitive: true,
+					sensitivity: "sensitive" as const,
 					source: "provider-federation" as const,
 				},
 			},
@@ -59,7 +59,7 @@ describe("residual secrets isolation", () => {
 			secretsPort: port,
 			forbidStaticEscape: true,
 		});
-		expect(resolved.agentView.LEGACY).toMatch(/REDACTED/);
+		expect(resolved.agentView.SERVICE_TOKEN).toMatch(/REDACTED/);
 		const blob = JSON.stringify({
 			agentView: resolved.agentView,
 			events: resolved.events,

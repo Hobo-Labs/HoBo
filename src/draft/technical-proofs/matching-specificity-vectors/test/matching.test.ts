@@ -17,6 +17,10 @@ const context = Object.freeze({
   resourceId: "orders-db"
 });
 
+test("rejects an unsupported objective even when no candidate can be ranked", () => {
+  assert.throws(() => decideMatch({ catalog: { definitions: [] }, context, objective: "cost" }), /unknown objective/);
+});
+
 test("specificity uses grouped 0..3 score plus deterministic detail", () => {
   assert.deepEqual(specificity({}), {
     score: 0,
@@ -110,7 +114,7 @@ test("true ties choose stable id, set tie flag, and include catalog hash", () =>
   assert.equal(decision.winnerId, "alpha");
   assert.equal(decision.tie, true);
   assert.deepEqual(decision.tiedIds, ["alpha", "beta"]);
-  assert.equal(decision.catalogHash, hashCatalog(catalog));
+  assert.equal(decision.catalogContentHash, hashCatalog(catalog));
   assert.match(decision.planWarnings[0], /true tie/);
 });
 
@@ -133,26 +137,26 @@ test("catalog additions can change a tied winner only with a different catalog h
 
   assert.equal(beforeDecision.winnerId, "beta");
   assert.equal(afterDecision.winnerId, "alpha");
-  assert.notEqual(beforeDecision.catalogHash, afterDecision.catalogHash);
+  assert.notEqual(beforeDecision.catalogContentHash, afterDecision.catalogContentHash);
   assert.equal(afterDecision.tie, true);
 });
 
 test("tenant-specific rule outranks app-wide rule before objective", () => {
   const decision = decideMatch({
     context,
-    objective: "cost",
+    objective: "min-cost",
     catalog: {
       definitions: [
         definition("app-wide-cheaper", {
           envType: "production",
           app: "orders",
           resourceClass: "ha"
-        }, { objectives: { cost: 1 } }),
+        }, { objectives: { "min-cost": 1 } }),
         definition("tenant-specific", {
           envType: "production",
           tenant: "acme",
           resourceClass: "ha"
-        }, { objectives: { cost: 100 } })
+        }, { objectives: { "min-cost": 100 } })
       ]
     }
   });
@@ -175,11 +179,11 @@ test("invalid and nonmatching candidates are rejected with reasons", () => {
 
   assert.equal(decision.winnerId, "valid");
   assert.match(
-    decision.rejected.flatMap((entry) => entry.reasons).join("\n"),
+    decision.rejectedCandidates.map((entry) => entry.reason).join("\n"),
     /unknown criteria fields: region/
   );
   assert.match(
-    decision.rejected.find((entry) => entry.id === "wrong-env").reasons.join("\n"),
+    decision.rejectedCandidates.find((entry) => entry.definitionId === "wrong-env").reason,
     /envType=ephemeral does not match production/
   );
 });
@@ -187,7 +191,7 @@ test("invalid and nonmatching candidates are rejected with reasons", () => {
 function definition(id, criteria, {
   type = "database",
   priority = 0,
-  objectives = { cost: 10, latency: 10, carbon: 10 }
+  objectives = { "min-cost": 10, latency: 10, carbon: 10 }
 } = {}) {
   return { id, type, criteria, priority, objectives };
 }

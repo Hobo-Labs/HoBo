@@ -64,7 +64,7 @@ function project(providers: readonly ProviderInput[]) {
 						timeZone: "UTC",
 					},
 					routing: {
-						strategy: "lowest-total-incremental-cost",
+						strategy: "min-cost",
 						noEligibleProvider: "queue",
 						unknownAllocation: "zero",
 					},

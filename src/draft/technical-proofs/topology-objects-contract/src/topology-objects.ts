@@ -63,6 +63,10 @@ export function camp(name, config) {
     throw new TypeError("camp requires a runtime backend descriptor");
   }
 
+  if (!isString(config.envType) || config.envType.trim().length === 0) {
+    throw new TypeError("camp requires an explicit, non-blank envType");
+  }
+
   const defaultProvider = config.defaultProvider ? normalizeProviderSelection(config.defaultProvider) : null;
   const tiers = normalizeSelectorMap(config.tiers ?? {}, "tiers");
   const bindings = normalizeSelectorMap(config.bindings ?? {}, "bindings");
@@ -80,7 +84,7 @@ export function camp(name, config) {
     id,
     name: id,
     env,
-    envType: config.envType ?? inferEnvType(env),
+    envType: config.envType,
     providerId,
     runtime: config.runtime,
     bindle: config.bindle,
@@ -268,14 +272,6 @@ function normalizeCampId(name, providerId) {
     return { id: name, env };
   }
   return { id: `${name}-${providerId}`, env: name };
-}
-
-function inferEnvType(env) {
-  if (/^(prod|production)$/i.test(env)) return "production";
-  if (/^staging$/i.test(env)) return "staging";
-  if (/^(preview|pr|ephemeral)$/i.test(env)) return "ephemeral";
-  if (/^(dev|development|local)$/i.test(env)) return "development";
-  return env;
 }
 
 function summarizeResolution(source, key, selector) {

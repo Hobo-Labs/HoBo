@@ -38,3 +38,7 @@ The accepted bridge record is the read model behind this event flow:
 
 No runtime Planner, FinOps router, or event store is implemented here; this is a design-time
 contract naming the command, event, actor, projection, snapshot, and read-store boundaries.
+
+## Placement objective
+
+An omitted routing objective lowers to `min-cost`. The bridge accepts the objective values in `#RoutingObjective` and refuses an unsupported value before emitting any resource intents.

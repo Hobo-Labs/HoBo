@@ -171,7 +171,7 @@ function createCommandRegistry(overrides) {
   for (const verb of CANONICAL_VERBS) {
     registry.set(verb.name, {
       run: async () => ({
-        ok: true,
+        ok: false,
         status: "not_implemented",
         code: "HOBO_CLI_STUB",
         message: `${verb.name} is not yet implemented`,

@@ -30,6 +30,7 @@
  * silently on a rollout.
  */
 import { Buffer } from "node:buffer";
+import { TEMPORARY_STATION_TTL_MS } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import type { JsonObject, JsonValue } from "../src/json.js";
 import type { TemporaryEnvironmentStationInput } from "../src/temporary-station.js";
@@ -39,7 +40,6 @@ import {
 	CLOUDFLARE_TEMPORARY_PROVIDER_ID,
 	createCloudflareTemporaryAccountTransport,
 	provisionTemporaryEnvironmentStation,
-	TEMPORARY_STATION_TTL_MS,
 	type TemporaryAccountTransport,
 } from "../src/temporary-station.js";
 

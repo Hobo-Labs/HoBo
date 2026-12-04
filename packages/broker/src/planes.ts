@@ -13,14 +13,11 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
-import { normalizeDeliveryPolicy } from "./policies.js";
 
 import type {
 	BillingPolicy,
 	BrokerRequest,
 	DeliveryPolicy,
-	DeliveryRouteLabel,
-	NeutralDeliveryPolicy,
 	ReconcilerModeName,
 	RejectionReason,
 	ResolutionReceipt,
@@ -74,8 +71,6 @@ export interface BillingPlane {
 // cluster or namespace, and never applies anything itself. A ticket records
 // how the receipt was routed and, through CD, which promotion carries it.
 export interface DeliveryTicket {
-	/** @deprecated display label (DeliveryRouteLabel); never read for routing. */
-	engine: DeliveryRouteLabel;
 	reconcilerMode: ReconcilerModeName;
 	/** The cd-gitops publisher target, in publisher mode. */
 	publisher?: string;
@@ -223,8 +218,7 @@ export class DeliverySubmissionError extends Error {
  */
 export function createDeliveryPlane(): DeliveryPlane {
 	return {
-		submit(receipt, held) {
-			const policy = normalizeDeliveryPolicy(held);
+		submit(receipt, policy) {
 			if (policy.reconcilerMode !== "conductor") {
 				throw new DeliverySubmissionError(
 					"delivery-plane-unwired",
@@ -233,7 +227,6 @@ export function createDeliveryPlane(): DeliveryPlane {
 			}
 			const document = cloneAsJson(receipt);
 			return {
-				engine: "in-proc",
 				reconcilerMode: "conductor",
 				target: receipt.brokerId,
 				document: { receipt: document },
@@ -245,7 +238,7 @@ export function createDeliveryPlane(): DeliveryPlane {
 /** What the broker asks CD to do with one accepted receipt. */
 export type DeliveryPromotionRequest = Readonly<{
 	receipt: ResolutionReceipt;
-	delivery: NeutralDeliveryPolicy;
+	delivery: DeliveryPolicy;
 }>;
 
 export type DeliveryPromotionReason = Readonly<{
@@ -279,8 +272,7 @@ export function createReconcilerDeliveryPlane(
 	options: ReconcilerDeliveryPlaneOptions,
 ): DeliveryPlane {
 	return {
-		async submit(receipt, held) {
-			const policy = normalizeDeliveryPolicy(held);
+		async submit(receipt, policy) {
 			let result: DeliveryPromotionResult;
 			try {
 				result = await options.requestPromotion({ receipt, delivery: policy });
@@ -303,7 +295,6 @@ export function createReconcilerDeliveryPlane(
 					? policy.publisher?.target
 					: undefined;
 			return {
-				engine: policy.engine,
 				reconcilerMode: policy.reconcilerMode,
 				...(publisher !== undefined ? { publisher } : undefined),
 				promotionId: result.promotionId,

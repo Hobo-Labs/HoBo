@@ -18,7 +18,7 @@ Suppose the cheapest candidate has an unknown price represented by zero. Choosin
 would reward missing information. Catalog costs preserve `unknown`, `estimate`, and
 `verified-zero`. Units, regions, product identity and price provenance participate in
 catalog identity. Strict admission requires dated, account-scoped quotes; unpriced
-legacy discovery cannot claim a cost optimum. The planner remains deterministic and
+provider discovery cannot claim a cost optimum. The planner remains deterministic and
 greedy, so it can refuse a combination that a global optimizer might fund.
 
 Suppose a migration settles successfully, then its destination runs for another month.

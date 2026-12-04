@@ -307,6 +307,11 @@ export const BROKEN_VARIANTS: readonly BrokenVariant[] = [
 					watermark: (request) => apply.watermark(request),
 				},
 				fence: {
+					async heldToken(scope) {
+						return (await fence.heldToken(scope)) === undefined
+							? undefined
+							: publicToken(scope);
+					},
 					async raise(request) {
 						const grant = await fence.raise(request);
 						real.set(publicToken(request.scope), grant.fenceToken);

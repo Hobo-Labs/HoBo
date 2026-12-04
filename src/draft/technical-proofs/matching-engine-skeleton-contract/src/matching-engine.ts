@@ -5,7 +5,7 @@ import { isJsonString, isJsonObject } from "./json.js";
 
 export const MATCHING_ENGINE_VERSION = "hobo.matching-engine/v1";
 
-const OBJECTIVES = new Set(["cost", "latency", "single-provider", "carbon", "maximize-credits"]);
+const OBJECTIVES = new Set(["min-cost", "latency", "single-provider", "carbon", "maximize-credits"]);
 
 const DETAIL_ORDER = Object.freeze([
   "resourceId",
@@ -16,7 +16,7 @@ const DETAIL_ORDER = Object.freeze([
   "envType"
 ]);
 
-export function decideResourceDefinition({ catalog, context, objective = "cost" }) {
+export function decideResourceDefinition({ catalog, context, objective = "min-cost" }) {
   assertContext(context);
   assertObjective(objective);
   const snapshot = catalogSnapshot(catalog);

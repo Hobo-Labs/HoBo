@@ -21,7 +21,7 @@ import "google/protobuf/struct.proto";
 // gates and ranks. It is a *projection* of a Resource Definition, not the
 // definition itself — `@hobo/cloud` widens its Resource Definition to satisfy
 // this shape rather than owning a second catalog
-// (`toSelectionCandidate` in packages/cloud/src/registry/resource-definition-vnext.ts).
+// (`toSelectionCandidate` in packages/cloud/src/registry/resource-definition.ts).
 //
 // Two encoding decisions are load-bearing and are asserted by this package's
 // tests rather than left to prose:

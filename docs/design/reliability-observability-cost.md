@@ -175,7 +175,7 @@ Cost rides the same machinery again: it is metered as an event-sourced projectio
 #### Cost is a first-class input, not a report
 HoBo treats cost as a signal that flows through planning, deployment, runtime, and governance:
 - **Plan-time estimate** — `hobo plan` returns a projected cost for the DeploymentPlan before anything is provisioned (the agent/dev sees the bill first).
-- **Provider selection** — when multiple providers fully satisfy a port, the Planner optimizes per a configurable objective (`cost`|`latency`|`single-provider`|`carbon`|`maximize-credits`, [ADR-0033](./adr/01-architecture-core.md#adr-0033)/[ADR-0071](./adr/01-architecture-core.md#adr-0071)) per a tenant setting ([Plan 4](./control-plane.md#plan-04)).
+- **Provider selection** — when multiple providers fully satisfy a port, the Planner optimizes per a configurable objective (`min-cost`|`latency`|`single-provider`|`carbon`|`maximize-credits`, [ADR-0033](./adr/01-architecture-core.md#adr-0033)/[ADR-0071](./adr/01-architecture-core.md#adr-0071)) per a tenant setting ([Plan 4](./control-plane.md#plan-04)).
 - **Runtime observability** — live cost/egress annotations on the topology graph and run inspector (the observability views above): budget breaches raise alerts/policy gates.
 - **Governance** — budgets + spend caps as policy gates, including for agents ([Plan 6](./ai-native-agent-auth.md#plan-06)).
 
@@ -199,7 +199,7 @@ These are estimates (real bills vary); HoBo reconciles estimates against actual 
 
 #### The Planner cost model
 - For a candidate plan, sum each resource's projected cost from `cost.json` × an expected-usage profile (defaults per port, overridable in the Bindle), plus **egress** across each `bind` edge given its connectivity tier ([Plan 12](./security-networking.md#plan-12)).
-- Objective is configurable per Yard/Camp: `cost` | `latency` | `single-provider` | `carbon`, **default = min-cost within constraints** ([ADR-0033](./adr/01-architecture-core.md#adr-0033)). It is the **soft tiebreak** in the deterministic Matching rank (specificity → explicit `priority` → objective → stable tiebreak, [Plan 25](./platform-engineering.md#plan-25)) — applied lexicographically, not as an on-path solver. The chosen rationale is recorded in `match.Decided` + on `deployment.Planned` (auditable "why this provider").
+- Objective is configurable per Yard/Camp: `min-cost` | `latency` | `single-provider` | `carbon`, **default = min-cost within constraints** ([ADR-0033](./adr/01-architecture-core.md#adr-0033)). It is the **soft tiebreak** in the deterministic Matching rank (specificity → explicit `priority` → objective → stable tiebreak, [Plan 25](./platform-engineering.md#plan-25)) — applied lexicographically, not as an on-path solver. The chosen rationale is recorded in `match.Decided` + on `deployment.Planned` (auditable "why this provider").
 - Cross-cloud hops are penalized by their egress cost so the Planner naturally colocates bound resources unless explicitly told otherwise.
 
 #### The Dispatcher: credit/budget-aware cost routing ([ADR-0071](./adr/01-architecture-core.md#adr-0071))

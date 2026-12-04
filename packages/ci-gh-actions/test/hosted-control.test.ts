@@ -12,6 +12,7 @@ import {
 	SandboxAllowanceSchema,
 	SandboxPricingSchema,
 } from "@hobo/ci";
+import type { LeaseStore } from "@hobo/ci/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { foldBudgetSignals } from "../../broker/src/budget-signals.js";
@@ -25,7 +26,6 @@ import {
 	OnboardingPlanSchema,
 	parseOnboardingPlan,
 } from "../src/onboarding.js";
-import type { LeaseStore } from "../src/store.js";
 import { commonBudget, commonCiIntent } from "./fixtures/common-budget.js";
 import { harness, job, NOW } from "./fixtures.js";
 
@@ -241,7 +241,7 @@ function desired() {
 			timeZone: "UTC",
 		},
 		routing: {
-			strategy: "lowest-total-incremental-cost",
+			strategy: "min-cost",
 			noEligibleProvider: "queue",
 			unknownAllocation: "zero",
 		},
@@ -841,7 +841,7 @@ describe("hosted asynchronous account control", () => {
 			expect(actual.status).toBe(interaction.response.status);
 		}
 	});
-	it("authenticates and rejects unsafe legacy writes before mutating account", async () => {
+	it("refuses writes to the policy read endpoint and enforces tenant scope", async () => {
 		const t = setup();
 		expect(
 			(
@@ -849,7 +849,7 @@ describe("hosted asynchronous account control", () => {
 					id: "account-a",
 				})
 			).status,
-		).toBe(410);
+		).toBe(404);
 		expect(
 			(
 				await t.request(
@@ -954,6 +954,7 @@ describe("hosted asynchronous account control", () => {
 		policy.providers.push({
 			id: "sandbox-a",
 			kind: "vercel",
+			location: "vercel",
 			connectionRef: "vercel-account-a",
 			runsOn: "sandbox-2",
 			enabled: true,
@@ -1044,7 +1045,6 @@ describe("hosted asynchronous account control", () => {
 		const lease = t.h.store.reservePipeline(
 			account,
 			pipeline,
-			"provider-policy-input",
 			["sandbox-a"],
 			NOW,
 		);
@@ -1456,7 +1456,14 @@ describe("hosted asynchronous account control", () => {
 	});
 	it("applies actual ordered Broker signals without changing operator intent or balances", async () => {
 		const t = setup();
-		const policy = { ...desired(), thresholds: [{ fraction: 1, allow: [] }] };
+		const policy = {
+			...desired(),
+			budgetPolicy: {
+				...commonBudget("period-a", 100_000_000),
+				tenantId: "account-a",
+			},
+			thresholds: [{ fraction: 1, allow: [] }],
+		};
 		const configuredProvider = policy.providers[0];
 		if (!configuredProvider) throw new Error("missing provider fixture");
 		configuredProvider.enabled = true;
@@ -1468,15 +1475,34 @@ describe("hosted asynchronous account control", () => {
 			[
 				{
 					type: "meter.UsageRecorded",
-					data: { tenantId: "account-a", costUsd: 100 },
+					data: {
+						budgetId: "shared-budget",
+						periodId: "period-a",
+						tenantId: "account-a",
+						costUsd: 100,
+					},
 				},
 				{
 					type: "budget.CreditApplied",
-					data: { tenantId: "account-a", amountUsd: 25 },
+					data: {
+						budgetId: "shared-budget",
+						periodId: "period-a",
+						tenantId: "account-a",
+						amountUsd: 25,
+					},
 				},
 			],
-			{ budgetUsd: 100, tenantId: "account-a", thresholds: [1] },
-		).signals;
+			{
+				budgetUsd: 100,
+				identity: {
+					tenantId: "account-a",
+					budgetId: "shared-budget",
+					periodId: "period-a",
+					policyRevision: "revision-a",
+				},
+				thresholds: [1],
+			},
+		).signals.slice(1);
 		expect(signals).toHaveLength(2);
 		expect(
 			(
@@ -1608,7 +1634,14 @@ describe("hosted asynchronous account control", () => {
 			accountToken: () => "observer",
 			fetch: transport,
 		});
-		const policy = { ...desired(), thresholds: [{ fraction: 1, allow: [] }] };
+		const policy = {
+			...desired(),
+			budgetPolicy: {
+				...commonBudget("period-a", 100_000_000),
+				tenantId: "account-a",
+			},
+			thresholds: [{ fraction: 1, allow: [] }],
+		};
 		const configuredProvider = policy.providers[0];
 		if (!configuredProvider) throw new Error("missing provider fixture");
 		configuredProvider.enabled = true;
@@ -1622,15 +1655,34 @@ describe("hosted asynchronous account control", () => {
 			[
 				{
 					type: "meter.UsageRecorded",
-					data: { tenantId: "account-a", costUsd: 100 },
+					data: {
+						budgetId: "shared-budget",
+						periodId: "period-a",
+						tenantId: "account-a",
+						costUsd: 100,
+					},
 				},
 				{
 					type: "budget.CreditApplied",
-					data: { tenantId: "account-a", amountUsd: 25 },
+					data: {
+						budgetId: "shared-budget",
+						periodId: "period-a",
+						tenantId: "account-a",
+						amountUsd: 25,
+					},
 				},
 			],
-			{ budgetUsd: 100, tenantId: "account-a", thresholds: [1] },
-		).signals;
+			{
+				budgetUsd: 100,
+				identity: {
+					tenantId: "account-a",
+					budgetId: "shared-budget",
+					periodId: "period-a",
+					policyRevision: "revision-a",
+				},
+				thresholds: [1],
+			},
+		).signals.slice(1);
 		const crossed = signals[0];
 		const recovered = signals[1];
 		if (!crossed || !recovered) throw new Error("missing Broker signal");
@@ -1813,7 +1865,7 @@ it("accepts real scoped Broker reset and crossing and never replays reset over t
 	expect(t.h.store.configuration()?.revision).toBe(4);
 });
 
-it("rejects old-period observations and legacy recovery after an explicit scoped rollover", async () => {
+it("rejects old-period observations and unscoped recovery after an explicit scoped rollover", async () => {
 	const t = setup();
 	const account = t.h.configuration.accounts[0];
 	if (!account) throw new Error("fixture account missing");
@@ -1843,19 +1895,18 @@ it("rejects old-period observations and legacy recovery after an explicit scoped
 			)
 		).status,
 	).toBe(400);
-	const recovery = foldBudgetSignals(
-		[
-			{
-				type: "meter.UsageRecorded",
-				data: { tenantId: "tenant-a", costUsd: 2 },
-			},
-			{
-				type: "budget.CreditApplied",
-				data: { tenantId: "tenant-a", amountUsd: 2 },
-			},
-		],
-		{ tenantId: "tenant-a", budgetUsd: 1 },
-	).signals[1];
+	const recovery = {
+		type: "budget.Recovered",
+		data: {
+			tenantId: "tenant-a",
+			budgetUsd: 1,
+			thresholdFraction: 1,
+			thresholdUsd: 1,
+			netSpentUsd: 0,
+			cycle: 2,
+			signalKey: "budget:tenant-a:1:recovered:2",
+		},
+	};
 	expect(
 		(
 			await t.request(

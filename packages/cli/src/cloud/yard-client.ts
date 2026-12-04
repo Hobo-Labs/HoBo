@@ -39,6 +39,7 @@ import {
 	type DeployResult,
 	type DeployResultPlanned,
 	deploy,
+	deploymentViewProjection,
 	type GatewayContext,
 	type GatewayDeps,
 	manifestHostingPolicy,
@@ -52,7 +53,8 @@ import {
 	runOrchestrator,
 	type SharedHostingBudgetAuthority,
 } from "@hobo/cloud";
-import type { PrincipalRef } from "@hobo/core";
+import type { EventEnvelope, PrincipalRef } from "@hobo/core";
+import { hasHostingCustody } from "./hosting-custody.js";
 
 // The Yard-client seam (S2-08): the single in-process call path the four cloud
 // verbs (login/plan/up/down) share. The CLI dispatch layer is the source of
@@ -81,12 +83,12 @@ export interface YardRuntime {
 	readonly executor: OrchestratorDeps["executor"];
 	readonly broker: OrchestratorDeps["broker"];
 	readonly registry: PlannerRegistry;
+	/** Deployment authority for work outside the supervised hosting budget. */
+	readonly deployment: YardDeployment;
 	/** Authoritative financial evidence and admission; never supplied by a CLI flag. */
 	readonly hostingBudgetAuthority?: SharedHostingBudgetAuthority;
 	readonly defaultHostingBudgetId?: string;
 	readonly hostingBudgetRequired?: boolean;
-	/** @hobo/cd desired-state delivery (D13). Composed by WP18; absent = legacy direct path. */
-	readonly delivery?: YardDelivery;
 	/** The production hosting supervisor owns provider effects and observed teardown. */
 	readonly hostingExecution?: {
 		up(request: {
@@ -155,12 +157,13 @@ export interface DownResult {
 	readonly status: "destroyed" | "needs-human";
 	readonly deploymentId: string;
 	readonly destroyed: string[];
+	/** Journaled resources whose teardown CD could not establish. */
+	readonly unverifiedResources?: readonly string[];
 	readonly progress: ProgressEvent[];
 }
 
 // ── Desired-state delivery (plan 0024 D13) ──────────────────────────────────
-// With `runtime.delivery` wired, `hobo up` declares desired state instead of
-// driving the orchestrator imperatively: it records LOCAL_BUILD Freight,
+// Under the CD deployment authority, `hobo up` records LOCAL_BUILD Freight,
 // promotes it into the deployment Camp, and an in-process conductor converges
 // it with bounded `reconcileOnce` passes. `down` is a teardown Delta through
 // the same gate. UpResult/DownResult are unchanged; CD detail travels in the
@@ -215,6 +218,7 @@ export const DELIVERY_REFUSAL = Object.freeze({
 	promotionRefused: "HOBO_PROMOTION_REFUSED",
 	promotionHeld: "HOBO_PROMOTION_HELD",
 	deliveryUnavailable: "HOBO_DELIVERY_UNAVAILABLE",
+	teardownUnverified: "HOBO_TEARDOWN_UNVERIFIED",
 } as const);
 export type DeliveryRefusalCode =
 	(typeof DELIVERY_REFUSAL)[keyof typeof DELIVERY_REFUSAL];
@@ -248,6 +252,10 @@ export interface YardDelivery {
 	readonly now?: () => number;
 	readonly maxPasses?: number;
 }
+
+export type YardDeployment =
+	| { readonly kind: "cloud" }
+	| ({ readonly kind: "cd" } & YardDelivery);
 
 export type DeliveryMode = "up" | "to" | "rollback" | "anonymous" | "down";
 
@@ -391,9 +399,20 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 		);
 	}
 
-	const driver = runtime.delivery
-		? createDesiredStateDriver(runtime.delivery)
-		: undefined;
+	const deployment = runtime.deployment;
+	if (deployment?.kind !== "cloud" && deployment?.kind !== "cd")
+		throw new TypeError("Choose a Yard deployment authority: cloud or cd.");
+	if (
+		deployment.kind === "cd" &&
+		(!deployment.cd || !deployment.freightManifest)
+	)
+		throw new TypeError(
+			"CD deployment requires a CD facade and a Freight manifest codec.",
+		);
+	const driver =
+		deployment.kind === "cd"
+			? createDesiredStateDriver(deployment, runtime.store)
+			: undefined;
 
 	const client: YardClient = {
 		async planAuthoritatively(bindle, { deploymentId, session, config }) {
@@ -472,7 +491,12 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 		async deliver(bindle, options) {
 			const { deploymentId, session, config } = options;
 			const budgetId = config?.budgetId ?? runtime.defaultHostingBudgetId;
+			const history = await collectStream(
+				runtime.store,
+				`deployment:${deploymentId}`,
+			);
 			const requiresHosting =
+				hasHostingCustody(history) ||
 				runtime.hostingBudgetRequired === true ||
 				budgetId !== undefined ||
 				manifestHostingPolicy(bindle).required;
@@ -483,10 +507,16 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 						deploymentId,
 						reason:
 							"budgeted hosting requires a configured production supervisor and budget ID",
-						remediations: [],
+						remediations: [
+							remediationOf(
+								deploymentId,
+								"budget.authority-required",
+								"Reconnect this deployment's hosting supervisor and retry with its original budget ID.",
+							),
+						],
 					},
 				};
-			// D13: without budgeted hosting, `up` declares desired state.
+			// The hosting supervisor owns budgeted effects under either deployment authority.
 			if (!requiresHosting && driver) return driver.up(bindle, options);
 			// Revision selection exists only on desired state; never ignore it.
 			if (options.to !== undefined || options.rollback) {
@@ -495,7 +525,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					`--to and --rollback select desired state, which this ${requiresHosting ? "budgeted hosting" : "Yard"} lane does not record`,
 					requiresHosting
 						? "Deploy the revision you want with `hobo up` (budgeted hosting has no revision selector)."
-						: "Run against a Yard composed with @hobo/cd delivery (`hobo serve cd` or the default local runtime), or deploy the revision you want with `hobo up`.",
+						: "Use a Yard configured for CD fulfillment, or deploy the revision you want with `hobo up`.",
 				);
 				return {
 					result: refusedResult(deploymentId, refused),
@@ -580,8 +610,8 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 				`deployment:${deploymentId}`,
 			);
 			if (
+				hasHostingCustody(history) ||
 				runtime.hostingBudgetRequired ||
-				history.some((event) => event.type === "hosting.BudgetReserved") ||
 				manifestHostingPolicy(bindle).required
 			) {
 				if (!runtime.hostingExecution)
@@ -602,7 +632,11 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 				};
 			}
 			// D13: `down` is a teardown Delta through the same gate.
-			if (driver) return driver.down(options);
+			if (driver)
+				return driver.down(
+					options,
+					activeResourceIds(history, deploymentId, session.tenant),
+				);
 			const planResult = pureplan(bindle, deploymentId);
 			if (!planResult.ok) {
 				return {
@@ -661,6 +695,7 @@ interface DesiredStateDriver {
 			session: YardSession;
 			onProgress?: (event: ProgressEvent) => void;
 		}>,
+		activeResources: readonly string[],
 	): Promise<DriverDown>;
 }
 
@@ -759,7 +794,27 @@ function isDigest(value: string): value is Digest {
 	return /^sha256:[0-9a-f]{64}$/.test(value);
 }
 
-function createDesiredStateDriver(delivery: YardDelivery): DesiredStateDriver {
+function activeResourceIds(
+	history: readonly EventEnvelope[],
+	deploymentId: string,
+	tenant: string,
+): string[] {
+	const recorded = deploymentViewProjection.get(
+		deploymentViewProjection.fold(
+			history.filter((event) => event.tenant === tenant),
+		),
+		deploymentId,
+	);
+	return Object.entries(recorded?.resources ?? {})
+		.filter(([, state]) => state === "provisioned" || state === "destroying")
+		.map(([name]) => name)
+		.sort();
+}
+
+function createDesiredStateDriver(
+	delivery: YardDelivery,
+	store: YardRuntime["store"],
+): DesiredStateDriver {
 	const { cd } = delivery;
 	const now = delivery.now ?? (() => Date.now());
 	const maxPasses = Math.max(1, delivery.maxPasses ?? DELIVERY_MAX_PASSES);
@@ -1216,7 +1271,7 @@ function createDesiredStateDriver(delivery: YardDelivery): DesiredStateDriver {
 			);
 		},
 
-		async down({ deploymentId, session, onProgress }) {
+		async down({ deploymentId, session, onProgress }, activeResources) {
 			const startedMs = now();
 			const campId = campIdOf(campFor(deploymentId));
 			const ctx = contextFor(session);
@@ -1246,13 +1301,53 @@ function createDesiredStateDriver(delivery: YardDelivery): DesiredStateDriver {
 				destroyed: [],
 				progress,
 			});
-			if (!before) return finish(nothing(), { passes: 0 });
-			const tornDown = before.origin === SetOrigin.TEARDOWN;
-			if (
+			const blocked = (
+				names: readonly string[],
+				detail: string,
+				receipt: Omit<DeliveryReceipt, "campId" | "mode">,
+			) => {
+				for (const name of names)
+					emit({
+						type: "deployment.TeardownBlocked",
+						resourceId: name,
+						detail,
+					});
+				return finish(
+					{
+						status: "needs-human",
+						deploymentId,
+						destroyed: [],
+						unverifiedResources: names,
+						progress,
+					},
+					{ ...receipt, refusal: DELIVERY_REFUSAL.teardownUnverified },
+				);
+			};
+			const tornDown = before?.origin === SetOrigin.TEARDOWN;
+			const alreadyDestroyed =
 				tornDown &&
 				status?.setId === before.setId &&
-				status.status === ReconcileStatus.CONVERGED
-			)
+				status.status === ReconcileStatus.CONVERGED;
+			// The orchestrator realizer identifies the physical resource by the
+			// deployment that provisioned it. Another Set can use the same logical name.
+			const inventory = new Set(
+				status?.resources
+					.filter(
+						(item) => item.physicalId === `${deploymentId}/${item.resource}`,
+					)
+					.map((item) => item.resource),
+			);
+			const unmanaged = activeResources.filter(
+				(name) => !before || alreadyDestroyed || !inventory.has(name),
+			);
+			if (unmanaged.length > 0)
+				return blocked(
+					unmanaged,
+					`Deployment ${deploymentId} records this resource as active. Camp ${campId} has no teardown inventory for that physical resource.`,
+					{ passes: 0, setId: before?.setId },
+				);
+			if (!before) return finish(nothing(), { passes: 0 });
+			if (alreadyDestroyed)
 				return finish(nothing(), { passes: 0, setId: before.setId });
 
 			const baseline = resourceNames(status);
@@ -1301,6 +1396,19 @@ function createDesiredStateDriver(delivery: YardDelivery): DesiredStateDriver {
 				outcome.set.origin === SetOrigin.TEARDOWN &&
 				outcome.observation?.setId === outcome.set.setId &&
 				outcome.observation.status === ReconcileStatus.CONVERGED;
+			if (converged) {
+				const outstanding = activeResourceIds(
+					await collectStream(store, `deployment:${deploymentId}`),
+					deploymentId,
+					session.tenant,
+				);
+				if (outstanding.length > 0)
+					return blocked(
+						outstanding,
+						`Camp ${campId} reports teardown convergence, but deployment ${deploymentId} still records this resource as active.`,
+						{ passes: outcome.passes, promotionId, setId: outcome.set?.setId },
+					);
+			}
 			const remaining = new Set(resourceNames(outcome.observation));
 			const gone = new Set(
 				converged ? baseline.filter((name) => !remaining.has(name)) : [],

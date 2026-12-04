@@ -58,6 +58,8 @@ surrogate for it may reach. It is a `CredentialBindings` document
 - `connection` is the OpenSesame connection; its last segment names the provider.
   The token is the sealed entry `connections/acme/vercel`, put there by a person with
   `opensesame pass insert connections/acme/vercel` (HoBo never writes it).
+- OpenSesame names its header-token projection `legacy-token`. HoBo passes that
+  wire value through to OpenSesame's environment schema. [OpenSesame resolver](https://github.com/Tyler-R-Kendrick/OpenSesame/blob/6018a852b991922614636205863e49482a33bcad/crates/env-spec/src/lib.rs#L231-L264)
 - `paths` and `methods` are required and non-empty: an unbounded scope cannot be written. Bounded is not narrow: a
   one-segment prefix such as `/v9` with all five methods is bounded by path alone, and that is the operator's choice;
   nothing here narrows it.

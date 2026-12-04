@@ -7,14 +7,9 @@
  * that honours it — which makes the *adaptation* the thing to test: providers
  * declare in two different shapes and the catalog has to render both into one.
  *
- * **A legacy declaration brings its own port/feature half; a semantics-only one
- * does not.** For the second, the legacy half is derived rather than invented —
- * `features` comes from the boolean structured capabilities the product
- * actually claims. That is what keeps the two matching paths from disagreeing
- * about the same product: `satisfies` answers the legacy port/feature question
- * using the same facts profile matching reads. A derived feature list that
- * drifted from the semantics would let a product pass one path and fail the
- * other.
+ * Explicit placement declarations carry their own negotiation and cost.
+ * Products declaring only semantics advertise the boolean capabilities in
+ * that declaration as port features.
  *
  * **Order is load-bearing.** The catalog is sorted by id so its digest — and
  * every signed resolution receipt that pins it — is independent of import
@@ -34,7 +29,7 @@ import { NETLIFY_DEFINITIONS } from "@hobo/provider-netlify";
 import { PRISMA_RESOURCE_DEFINITION } from "@hobo/provider-prisma-postgres";
 import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/provider-ttl-sh";
 import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/provider-upstash";
-import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/provider-vercel";
+import { VERCEL_DEFINITIONS } from "@hobo/provider-vercel";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -51,7 +46,7 @@ import {
  * from the rendered result would make these tests circular -- "entries with
  * specificity 10 have specificity 10". Asking the source declarations instead
  * keeps the assertions independent of the code under test, and means a provider
- * that later adds its legacy half moves to the other set automatically rather
+ * that later starts declaring its own placement moves to the other set automatically rather
  * than silently failing an assertion that no longer applies to it.
  */
 const SEMANTICS_ONLY_IDS = new Set(
@@ -60,7 +55,7 @@ const SEMANTICS_ONLY_IDS = new Set(
 		PRISMA_RESOURCE_DEFINITION,
 		TTL_SH_RESOURCE_DEFINITION,
 		...NETLIFY_DEFINITIONS,
-		...VERCEL_SPONSORED_DEFINITIONS,
+		...VERCEL_DEFINITIONS,
 	]
 		.filter((declared) => !("features" in declared))
 		.map((declared) => declared.id),
@@ -71,6 +66,13 @@ const semanticsOnly = FIRST_PARTY_DEFINITIONS.filter((definition) =>
 );
 
 describe("the catalog as a whole", () => {
+	it("exposes every provider-declared Vercel product to governed selection", () => {
+		const ids = FIRST_PARTY_CANDIDATES.filter(
+			(row) => row.providerId === "vercel",
+		).map((row) => row.definitionId);
+		expect(ids).toEqual(VERCEL_DEFINITIONS.map((row) => row.id).sort());
+	});
+
 	it("registers at least one semantics-only product", () => {
 		expect(semanticsOnly.length).toBeGreaterThan(0);
 	});
@@ -188,7 +190,7 @@ describe("matching a request against a product", () => {
 	});
 });
 
-describe("the legacy half derived from semantics", () => {
+describe("port placement derived from product semantics", () => {
 	it("derives features from the capabilities the product claims", () => {
 		// Only the ones set to `true`, so a structured capability declared false
 		// is not advertised as a feature. Deriving from key presence instead
@@ -212,8 +214,8 @@ describe("the legacy half derived from semantics", () => {
 		}
 	});
 
-	it("ranks above a generic legacy entry but below a self-pinned one", () => {
-		// specificity 10, priority 0: more specific than an unranked legacy port
+	it("ranks above an unranked port entry but below a self-pinned one", () => {
+		// specificity 10, priority 0: more specific than an unranked port
 		// entry, never outranking a product that stated its own numbers.
 		for (const definition of semanticsOnly) {
 			expect(definition.specificity).toBe(10);

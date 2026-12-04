@@ -8,7 +8,6 @@
 
 import { isJsonString, type JsonObject } from "./json.js";
 import type { DeliveryTicket } from "./planes.js";
-import { LEGACY_ARGO_PUBLISHER } from "./types.js";
 
 // public-contract: current broker.DeliverySubmitted body schema.
 export const DELIVERY_SUBMITTED_SCHEMA =
@@ -70,7 +69,7 @@ export function upcastDeliverySubmitted(body: JsonObject): JsonObject {
 		return {
 			...base,
 			reconcilerMode: "publisher",
-			publisher: LEGACY_ARGO_PUBLISHER,
+			publisher: "argo-cd",
 			target,
 		};
 	}

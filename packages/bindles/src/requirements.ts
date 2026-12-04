@@ -118,17 +118,6 @@ export function assertNoBindleProviderSelection(
 	}
 }
 
-/**
- * @deprecated Use assertNoBindleProviderSelection. Provider pins on Bindles
- * are forbidden; this always returns [] after asserting none exist, or throws.
- */
-export function collectExplicitProviderPins(
-	definition: BindleDefinition,
-): readonly string[] {
-	assertNoBindleProviderSelection(definition);
-	return Object.freeze([]);
-}
-
 export function isPlatformAnnotation(annotation: ProviderAnnotation): boolean {
 	if (PLATFORM_OPTIONS.has(annotation.option)) {
 		return PLATFORM_PROVIDERS.has(annotation.provider);

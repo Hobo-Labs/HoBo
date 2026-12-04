@@ -37,3 +37,5 @@ The package's accepted record is the read model behind a small event flow:
 No runtime engine, projector, or event store is implemented here; this is a
 design-time contract that names the command, event, actor, and projection
 boundaries so later implementation inherits a consistent vocabulary.
+
+The matching receipt requires an explicit tie flag, the catalog content hash, and a structured list of rejected definitions and their reasons. Receipt construction and decoding use the same strict event body. An unsupported envelope version fails validation.

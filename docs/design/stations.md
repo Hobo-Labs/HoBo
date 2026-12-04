@@ -100,10 +100,7 @@ and `@hobo/cd` parses it as `RailDeliveryRecord`:
 | `enrollment` | `separate_approvers` (the two enrollment grants come from different principals) and `auto_accept_scopes`. |
 | `posture` | Posture packs with their remediation mode and evaluation intervals. |
 
-Rails published before the field existed have no `delivery` and keep their
-behavior. The neutral `deliveryPolicy` now names a reconciler mode
-(`conductor`, `agent`, `publisher`) instead of an engine
-([delivery-policy-upgrade.md](./delivery-policy-upgrade.md)). Rail versions
+Rail delivery policies name a reconciler mode (`conductor`, `agent`, or `publisher`). Rail versions
 themselves are delivered as Freight ([continuous-delivery.md](./continuous-delivery.md)).
 
 ## 6. Open items

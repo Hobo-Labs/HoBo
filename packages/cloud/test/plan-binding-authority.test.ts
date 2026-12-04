@@ -7,7 +7,7 @@
  * deployment driver could never act on a Yard's declared configuration. These
  * assert that the product and parameters now reach both the decision (the audit
  * trail) and the plan node (what gets built), and — just as important — that
- * omitting the authority leaves the legacy path byte-for-byte unchanged.
+ * a manifest with only a port leaves the native product undecided.
  */
 import { type ManifestV1, parseManifest } from "@hobo/bindles";
 import {
@@ -23,11 +23,11 @@ import {
 	canonicalPlanJson,
 	createRegistryFromProviders,
 	type PlanBindingAuthority,
-	parseResourceDefinitionVNext,
+	parseProfileDefinition,
 	plan,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
+	type ResourceDefinition,
 	type ResourceDefinitionSemantics,
-	type ResourceDefinitionVNext,
 	type YardBindingContext,
 } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
@@ -56,7 +56,7 @@ function semantics(
 	},
 ): ResourceDefinitionSemantics {
 	return {
-		schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
+		schemaVersion: RESOURCE_DEFINITION_SCHEMA,
 		displayName: overrides.productId,
 		runtimeModels: ["paas"],
 		structuredCapabilities: {},
@@ -96,8 +96,8 @@ function definition(
 	providerId: string,
 	productId: string,
 	profileId: string,
-): ResourceDefinitionVNext {
-	return parseResourceDefinitionVNext({
+): ResourceDefinition {
+	return parseProfileDefinition({
 		id,
 		providerId,
 		port: "kv",
@@ -287,7 +287,7 @@ describe("plan() with Yard binding authority", () => {
 });
 
 describe("plan() without binding authority", () => {
-	it("leaves the legacy path untouched — no productId, no parameters", () => {
+	it("leaves product and realization parameters absent for a port-only entry", () => {
 		const result = plan(helloBindle(), { deploymentId: "d-6" }, registry());
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
@@ -298,7 +298,7 @@ describe("plan() without binding authority", () => {
 		expect(node?.realizationParameters).toBeUndefined();
 	});
 
-	it("a resource with no requirement entry keeps its legacy decision", () => {
+	it("uses manifest placement for a resource outside the Yard requirements", () => {
 		// The authority covers `sessions` only; a manifest resource outside
 		// `requirements` must not be refused for lacking an entry.
 		const manifest = parseManifest({

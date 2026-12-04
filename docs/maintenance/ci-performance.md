@@ -137,8 +137,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   now delegate workspace tests to bounded shards; the PR's build, lint, schema, and contract lanes
   get a separate job. `dependent-tests.mts` assigns each whole suite or dependent subset to exactly one
   shard and verifies that a repo-wide run discovers every Turbo test workspace. The validation job
-  plans the matrix (`--plan-shards=8`): one shard per four planned suites, eight for a repo-wide plan or
-  whenever the plan is missing. Each shard splits by its position in the matrix GitHub built, so the
+  plans up to eight shards from measured workspace durations and a 180-second target. A selected subset
+  uses its share of the workspace estimate. A missing plan uses all eight slots. Each shard splits by its position in the matrix GitHub built, so the
   list cannot drop a suite
   ([finding 82](../ci/findings/0082-eight-test-shards-started-for-plans-of-zero-to-four-suites.md)). Shards prefer the
   validation job's same-run Turbo cache but run their complete selected plan on a cache miss. The required

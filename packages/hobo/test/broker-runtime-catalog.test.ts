@@ -16,30 +16,26 @@
  * catalog offers, so the prices *are* the preference order: wasm free, oci a
  * cent, local process two. A pricing change is a placement change.
  *
- * **Persisted state that cannot be trusted reads as absent.** A
- * `broker-runtime.json` from an older schema, or a truncated one, must not be
- * partially believed — the next `ensureEmbeddedBroker` rebuilds it, and that
- * is strictly better than placing against a half-understood document.
+ * A missing state file permits bootstrap. A malformed file or an unsupported
+ * saved host must be reported before a deployment can use that preference.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LOCAL_HOST_PROVIDER_ID } from "@hobo/broker";
+import { first } from "@hobo/core/total-access";
 import { afterEach, describe, expect, it } from "vitest";
-
 import {
-	collectExplicitProviderPins,
 	createYardBrokerCatalog,
 	defaultComponentHostFromBroker,
 	defaultEmbeddedPolicySet,
 	describeBrokerRuntime,
 	EMBEDDED_BROKER_SCHEMA,
 	type EmbeddedBrokerState,
-	LOCAL_PROCESS_PROVIDER_ID,
 	loadEmbeddedBrokerState,
-	OCI_PROVIDER_ID,
 	saveEmbeddedBrokerState,
-	WASM_SANDBOX_PROVIDER_ID,
 } from "../src/broker-runtime.js";
+import { RUNTIME_PROVIDER_IDS } from "../src/runtime-catalog.js";
 
 const dirs: string[] = [];
 
@@ -54,7 +50,9 @@ function home(): string {
 	return dir;
 }
 
-function state(overrides: Partial<EmbeddedBrokerState> = {}) {
+function state(
+	overrides: Partial<EmbeddedBrokerState> = {},
+): EmbeddedBrokerState {
 	return {
 		schemaVersion: EMBEDDED_BROKER_SCHEMA,
 		brokerId: "broker:local/test",
@@ -62,7 +60,7 @@ function state(overrides: Partial<EmbeddedBrokerState> = {}) {
 		catalogHash: "sha256:test",
 		updatedAt: "2026-01-01T00:00:00.000Z",
 		...overrides,
-	} as EmbeddedBrokerState;
+	};
 }
 
 /** Provider ids present in the catalog, deduplicated. */
@@ -78,7 +76,7 @@ describe("createYardBrokerCatalog", () => {
 		const catalog = createYardBrokerCatalog({ includeWasmSandbox: false });
 		const ports = catalog
 			.definitions()
-			.filter((d) => d.providerId === LOCAL_PROCESS_PROVIDER_ID)
+			.filter((d) => d.providerId === LOCAL_HOST_PROVIDER_ID)
 			.map((d) => d.port);
 		expect(ports).toEqual(
 			expect.arrayContaining(["hobo:http-service", "hobo:web-app", "*"]),
@@ -89,12 +87,12 @@ describe("createYardBrokerCatalog", () => {
 		// An entry for an absent toolchain would win on price and fail at serve
 		// time — after the user was told placement succeeded.
 		const catalog = createYardBrokerCatalog({ includeWasmSandbox: false });
-		expect(providers(catalog)).toEqual(new Set([LOCAL_PROCESS_PROVIDER_ID]));
+		expect(providers(catalog)).toEqual(new Set([LOCAL_HOST_PROVIDER_ID]));
 	});
 
-	it("adds the wasm sandbox and its component host when wasm is installed", () => {
+	it("adds the Wasm component host when wasm is installed", () => {
 		const catalog = createYardBrokerCatalog({ includeWasmSandbox: true });
-		expect(providers(catalog).has(WASM_SANDBOX_PROVIDER_ID)).toBe(true);
+		expect(providers(catalog).has(RUNTIME_PROVIDER_IDS.wasm)).toBe(true);
 		const componentHosts = catalog
 			.definitions()
 			.filter((d) => d.features.includes("component-host"));
@@ -108,7 +106,7 @@ describe("createYardBrokerCatalog", () => {
 					includeWasmSandbox: false,
 					includeOci: true,
 				}),
-			).has(OCI_PROVIDER_ID),
+			).has(RUNTIME_PROVIDER_IDS.oci),
 		).toBe(true);
 		expect(
 			providers(
@@ -116,7 +114,7 @@ describe("createYardBrokerCatalog", () => {
 					includeWasmSandbox: false,
 					includeOci: false,
 				}),
-			).has(OCI_PROVIDER_ID),
+			).has(RUNTIME_PROVIDER_IDS.oci),
 		).toBe(false);
 	});
 
@@ -132,11 +130,11 @@ describe("createYardBrokerCatalog", () => {
 				catalog.definitions().find((d) => d.providerId === providerId)?.cost
 					.marginalPrice,
 			);
-		expect(priceOf(WASM_SANDBOX_PROVIDER_ID)).toBeLessThan(
-			priceOf(OCI_PROVIDER_ID),
+		expect(priceOf(RUNTIME_PROVIDER_IDS.wasm)).toBeLessThan(
+			priceOf(RUNTIME_PROVIDER_IDS.oci),
 		);
-		expect(priceOf(OCI_PROVIDER_ID)).toBeLessThan(
-			priceOf(LOCAL_PROCESS_PROVIDER_ID),
+		expect(priceOf(RUNTIME_PROVIDER_IDS.oci)).toBeLessThan(
+			priceOf(LOCAL_HOST_PROVIDER_ID),
 		);
 	});
 
@@ -146,10 +144,10 @@ describe("createYardBrokerCatalog", () => {
 		const definition = createYardBrokerCatalog({ includeWasmSandbox: false })
 			.definitions()
 			.find((d) => d.port === "hobo:http-service");
-		expect(
-			definition?.satisfies({ port: "hobo:http-service" } as never),
-		).toEqual({ kind: "full" });
-		expect(definition?.satisfies({ port: "hobo:web-app" } as never)).toEqual({
+		expect(definition?.satisfies({ port: "hobo:http-service" })).toEqual({
+			kind: "full",
+		});
+		expect(definition?.satisfies({ port: "hobo:web-app" })).toEqual({
 			kind: "none",
 		});
 	});
@@ -158,7 +156,7 @@ describe("createYardBrokerCatalog", () => {
 		const wildcard = createYardBrokerCatalog({ includeWasmSandbox: false })
 			.definitions()
 			.find((d) => d.port === "*");
-		expect(wildcard?.satisfies({ port: "anything:at-all" } as never)).toEqual({
+		expect(wildcard?.satisfies({ port: "anything:at-all" })).toEqual({
 			kind: "full",
 		});
 	});
@@ -182,8 +180,7 @@ describe("createYardBrokerCatalog", () => {
 		// The definitions are read by the broker on every placement. A caller
 		// that edited one in place would change where every later deploy lands.
 		const catalog = createYardBrokerCatalog({ includeWasmSandbox: true });
-		const first = catalog.definitions();
-		(first[0] as { providerId: string }).providerId = "tampered";
+		first(catalog.definitions(), "catalog definitions").providerId = "tampered";
 		expect(catalog.definitions().some((d) => d.providerId === "tampered")).toBe(
 			false,
 		);
@@ -192,22 +189,17 @@ describe("createYardBrokerCatalog", () => {
 
 describe("defaultEmbeddedPolicySet", () => {
 	it("denies the wasm sandbox exactly when it is not preferred", () => {
-		// The catalog may still carry wasm entries from a legacy install. The
-		// deny list is the second gate that keeps a deploy off a host the
-		// operator has turned away from.
 		expect(
 			defaultEmbeddedPolicySet("b", { preferWasmSandbox: false })
 				.placementPolicies[0]?.deniedProviders,
-		).toEqual([WASM_SANDBOX_PROVIDER_ID]);
+		).toEqual([RUNTIME_PROVIDER_IDS.wasm]);
 		expect(
 			defaultEmbeddedPolicySet("b", { preferWasmSandbox: true })
 				.placementPolicies[0]?.deniedProviders,
 		).toEqual([]);
 	});
 
-	it("prefers the wasm sandbox by default", () => {
-		// The zero-argument form is what the embedded path uses on a fresh
-		// machine, and the sandboxed host is the safer default to land on.
+	it("permits an offered wasm runtime by default", () => {
 		expect(
 			defaultEmbeddedPolicySet("b").placementPolicies[0]?.deniedProviders,
 		).toEqual([]);
@@ -233,7 +225,7 @@ describe("defaultEmbeddedPolicySet", () => {
 		// against. Either setting flipped would make a local deploy wait on
 		// machinery that is not running.
 		const policies = defaultEmbeddedPolicySet("b");
-		expect(policies.delivery.engine).toBe("in-proc");
+		expect(policies.delivery.reconcilerMode).toBe("conductor");
 		expect(policies.delivery.prune).toBe(false);
 		expect(policies.requiredConnectorKinds).toEqual([]);
 	});
@@ -262,25 +254,21 @@ describe("persisted broker state", () => {
 		expect(loadEmbeddedBrokerState(dir)?.brokerId).toBe("broker:local/test");
 	});
 
-	it("reports no state for a document from another schema version", () => {
-		// Reading an unknown version with today's shape would place against
-		// fields that may mean something different. Rebuilding is safe; guessing
-		// is not.
+	it("rejects an unsupported broker document", () => {
 		const dir = home();
-		saveEmbeddedBrokerState(
-			state({ schemaVersion: "hobo.broker-runtime/v0" as never }),
-			dir,
+		const saved = saveEmbeddedBrokerState(state(), dir);
+		writeFileSync(
+			saved,
+			JSON.stringify({ ...state(), schemaVersion: "unknown" }),
 		);
-		expect(loadEmbeddedBrokerState(dir)).toBeNull();
+		expect(() => loadEmbeddedBrokerState(dir)).toThrow();
 	});
 
-	it("reports no state for a truncated file", () => {
-		// An interrupted write leaves exactly this, and the recovery is the same
-		// as for no file at all.
+	it("rejects a truncated broker document", () => {
 		const dir = home();
-		const path = saveEmbeddedBrokerState(state(), dir);
-		writeFileSync(path, "{ broken", "utf8");
-		expect(loadEmbeddedBrokerState(dir)).toBeNull();
+		const saved = saveEmbeddedBrokerState(state(), dir);
+		writeFileSync(saved, "{");
+		expect(() => loadEmbeddedBrokerState(dir)).toThrow();
 	});
 });
 
@@ -314,49 +302,23 @@ describe("defaultComponentHostFromBroker", () => {
 		expect(defaultComponentHostFromBroker(dir)).toBe("wasm");
 	});
 
-	it("normalizes a legacy preference rather than failing on it", () => {
-		// `isolated-wasm` is what older states hold. Refusing it would break
-		// every command on a machine that has simply not re-run `yard init`.
+	it.each([
+		"isolated-wasm",
+		"frobnicate",
+		null,
+	])("refuses invalid saved host %s", (preferredComponentHost) => {
 		const dir = home();
-		saveEmbeddedBrokerState(
-			state({ preferredComponentHost: "isolated-wasm" as never }),
-			dir,
+		const saved = saveEmbeddedBrokerState(state(), dir);
+		writeFileSync(
+			saved,
+			JSON.stringify({ ...state(), preferredComponentHost }),
 		);
-		expect(defaultComponentHostFromBroker(dir)).toBe("wasm");
-	});
-
-	it("falls back to the default host for an unrecognisable preference", () => {
-		// A hand-edited or corrupted value must not propagate into placement.
-		// The default is always serviceable, which an invented host is not.
-		const dir = home();
-		saveEmbeddedBrokerState(
-			state({ preferredComponentHost: "frobnicate" as never }),
-			dir,
-		);
-		expect(["local", "wasm", "oci", "cloud-native"]).toContain(
-			defaultComponentHostFromBroker(dir),
-		);
+		expect(() => defaultComponentHostFromBroker(dir)).toThrow(/componentHost/);
 	});
 
 	it("falls back to the default host when no state exists at all", () => {
 		expect(["local", "wasm", "oci", "cloud-native"]).toContain(
 			defaultComponentHostFromBroker(home()),
 		);
-	});
-});
-
-describe("collectExplicitProviderPins", () => {
-	it("returns nothing for a Bindle that names no provider", () => {
-		// Bindles are provider-agnostic by construction (ADR-0144); Yard
-		// selection owns provider context. The deprecated helper survives only
-		// to assert that, so an empty result is the whole contract.
-		const pins = collectExplicitProviderPins({
-			name: "app",
-			resources: {},
-			edges: [],
-			requirements: { require: [], prefer: [], runtimes: [], labels: {} },
-		} as never);
-		expect(pins).toEqual([]);
-		expect(Object.isFrozen(pins)).toBe(true);
 	});
 });

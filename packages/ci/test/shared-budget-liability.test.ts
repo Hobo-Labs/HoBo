@@ -20,6 +20,7 @@ import {
 	OfferSchema,
 } from "../src/_generated/ci_pb.js";
 import { parsePipeline } from "../src/execution.js";
+import { ciPayerId } from "../src/provider-account.js";
 import {
 	ciFinancialPlanHash,
 	ciRequestDigest,
@@ -54,7 +55,7 @@ describe("native liability and local CI reservation agree", () => {
 					observedAt: NOW,
 					validUntil: UNTIL,
 					providerAccounts: [
-						{ providerAccountId: "native-account", limitMicros: 1000 },
+						{ providerAccountId: "github:native-account", limitMicros: 1000 },
 					],
 				}),
 			});
@@ -65,6 +66,7 @@ describe("native liability and local CI reservation agree", () => {
 					offerId: "native",
 					provider: "github",
 					providerAccountId: "native-account",
+					runsOn: "ubuntu-24.04",
 					pipelineId: "build",
 					pipelineDigest: "immutable-plan",
 					runAttempt: 1,
@@ -113,7 +115,7 @@ describe("native liability and local CI reservation agree", () => {
 							financialPlanHash: ciFinancialPlanHash(row),
 							providerAccounts: [
 								{
-									providerAccountId: row.providerAccountId,
+									providerAccountId: ciPayerId(row),
 									liabilityMicros: 60,
 								},
 							],
@@ -150,7 +152,7 @@ describe("native liability and local CI reservation agree", () => {
 				observedAt: NOW,
 				validUntil: UNTIL,
 				providerAccounts: [
-					{ providerAccountId: "native-account", limitMicros: 1000 },
+					{ providerAccountId: "github:native-account", limitMicros: 1000 },
 				],
 			}),
 		});
@@ -180,7 +182,7 @@ describe("native liability and local CI reservation agree", () => {
 					requestDigest: ciRequestDigest(lease),
 					financialPlanHash: ciFinancialPlanHash(lease),
 					providerAccounts: [
-						{ providerAccountId: lease.providerAccountId, liabilityMicros: 60 },
+						{ providerAccountId: ciPayerId(lease), liabilityMicros: 60 },
 					],
 				});
 			},
@@ -223,6 +225,7 @@ describe("native liability and local CI reservation agree", () => {
 								observedAt: NOW,
 								validUntil: UNTIL,
 								sourceUrl: "https://rates.example.test/current",
+								backend: "gh-actions",
 								bridgeAcknowledged: true,
 							}),
 						],
@@ -241,22 +244,10 @@ describe("native liability and local CI reservation agree", () => {
 			);
 			store.configure(config, 0, NOW);
 			expect(
-				store.reservePipeline(
-					account,
-					pipeline,
-					"build-digest",
-					["native"],
-					NOW,
-				),
+				store.reservePipeline(account, pipeline, ["native"], NOW),
 			).toBeUndefined();
 			expect(
-				store.reservePipeline(
-					account,
-					pipeline,
-					"build-digest",
-					["native"],
-					NOW,
-				),
+				store.reservePipeline(account, pipeline, ["native"], NOW),
 			).toBeUndefined();
 			expect(quotedLocalReservations).toEqual([40, 40]);
 			expect(parent.read(NOW)).toMatchObject({ seq: 0, reservedMicros: 0 });
@@ -274,7 +265,6 @@ describe("native liability and local CI reservation agree", () => {
 			const admitted = store.reservePipeline(
 				updated,
 				pipeline,
-				"build-digest",
 				["native"],
 				now,
 			);
@@ -292,7 +282,7 @@ describe("native liability and local CI reservation agree", () => {
 				}),
 			);
 			expect(
-				store.reservePipeline(updated, later, "later-digest", ["native"], now),
+				store.reservePipeline(updated, later, ["native"], now),
 			).toBeUndefined();
 			expect(parent.read(NOW).reservedMicros).toBe(60);
 			expect(store.all()).toHaveLength(1);

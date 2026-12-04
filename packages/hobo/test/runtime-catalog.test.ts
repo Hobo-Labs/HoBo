@@ -15,11 +15,7 @@
  * adding a fifth runtime without extending both tables fails here rather than
  * at whatever point a Camp tries to serve on it.
  *
- * **`providerIdToHost` is a many-to-one map, deliberately.** Three spellings
- * mean `local` and two mean each of `wasm` and `oci`, because the legacy
- * sandbox/provider ids are still written into existing Yard configs and
- * broker state. Dropping one would make an installed runtime invisible on a
- * yard that had been working.
+ * Each installable runtime registers one provider ID for its component host.
  *
  * **The factory's fallback is total, and that is a hazard.** Anything it does
  * not recognise becomes cloud-native rather than an error, so the tests state
@@ -30,18 +26,14 @@ import { describe, expect, it } from "vitest";
 import {
 	createCloudNativeRuntimeCatalogEntry,
 	createLocalRuntimeCatalogEntry,
-	createOciProviderCatalogEntry,
 	createOciRuntimeCatalogEntry,
 	createRuntimeInstallableFactory,
 	createWasmRuntimeCatalogEntry,
-	createWasmSandboxCatalogEntry,
 	hostToRuntimeInstallId,
-	OCI_PROVIDER_ID,
 	providerIdToHost,
 	RUNTIME_INSTALL_IDS,
 	RUNTIME_PROVIDER_IDS,
 	runtimeInstallIdToHost,
-	WASM_SANDBOX_PROVIDER_ID,
 } from "../src/runtime-catalog.js";
 
 /** The ports a catalog entry advertises, in declaration order. */
@@ -82,15 +74,11 @@ describe("install ids and component hosts", () => {
 		}
 	});
 
-	it("falls through to cloud-native for an unrecognised host", () => {
-		// Stated rather than left to be discovered: the last arm is a bare
-		// return, not a fourth comparison, so any host beyond the three named
-		// ones is reported as cloud-native.
-		// SAFETY: deliberately outside ComponentHostKind; only a value that
-		// bypassed the type reaches the last arm, and this pins what it does.
-		expect(hostToRuntimeInstallId("something-else" as never)).toBe(
-			"runtime-cloud-native",
-		);
+	it("refuses an unsupported input to hostToRuntimeInstallId", () => {
+		expect(() => {
+			// @ts-expect-error exercise invalid input from an untyped caller
+			hostToRuntimeInstallId("something-else");
+		}).toThrow(TypeError);
 	});
 });
 
@@ -104,17 +92,13 @@ describe("provider ids and component hosts", () => {
 		);
 	});
 
-	it("accepts the legacy wasm sandbox and oci provider ids", () => {
-		// Still written into existing Yard configs and broker state. Dropping
-		// them would make an installed runtime invisible on a yard that had been
-		// working, which reads as the runtime having vanished.
-		expect(providerIdToHost(WASM_SANDBOX_PROVIDER_ID)).toBe("wasm");
-		expect(providerIdToHost(OCI_PROVIDER_ID)).toBe("oci");
-	});
-
-	it("accepts the bare and legacy spellings of local", () => {
-		expect(providerIdToHost("local")).toBe("local");
-		expect(providerIdToHost("@hobo/provider-local-host")).toBe("local");
+	it.each([
+		"@hobo/provider-wasm-sandbox",
+		"@hobo/provider-oci",
+		"local",
+		"@hobo/provider-local-host",
+	])("ignores identities outside the runtime catalog (%s)", (provider) => {
+		expect(providerIdToHost(provider)).toBeUndefined();
 	});
 
 	it("answers undefined for a provider that is not a runtime host", () => {
@@ -141,20 +125,13 @@ describe("the catalog entries themselves", () => {
 		);
 	});
 
-	it("registers the legacy aliases under their own ids", () => {
-		expect(createWasmSandboxCatalogEntry().id).toBe(WASM_SANDBOX_PROVIDER_ID);
-		expect(createOciProviderCatalogEntry().id).toBe(OCI_PROVIDER_ID);
-	});
-
 	it("round-trips every entry id back to a host", () => {
 		// Ties the two halves of this module together: an entry the catalog can
 		// produce must be one providerIdToHost can place.
 		for (const entry of [
 			createLocalRuntimeCatalogEntry(),
 			createWasmRuntimeCatalogEntry(),
-			createWasmSandboxCatalogEntry(),
 			createOciRuntimeCatalogEntry(),
-			createOciProviderCatalogEntry(),
 			createCloudNativeRuntimeCatalogEntry(),
 		]) {
 			expect(providerIdToHost(entry.id)).toBeDefined();
@@ -192,14 +169,6 @@ describe("the catalog entries themselves", () => {
 		]);
 	});
 
-	it("gives the sandbox alias the same ports as the wasm runtime", () => {
-		// They are the same host under two names; differing ports would make the
-		// placement depend on which name a yard happened to record.
-		expect(portsOf(createWasmSandboxCatalogEntry())).toEqual(
-			portsOf(createWasmRuntimeCatalogEntry()),
-		);
-	});
-
 	it("builds a fresh entry each call", () => {
 		// Callers register these into a mutable catalog; a shared instance would
 		// let one registration's mutations follow into the next.
@@ -231,16 +200,10 @@ describe("selecting a factory by install id", () => {
 		}
 	});
 
-	it("silently yields cloud-native for an id it does not recognise", () => {
-		// The fallback is total -- a bare return rather than a fourth comparison
-		// -- so an unknown id does not fail here, it installs the cloud-native
-		// runtime. Recorded rather than changed: the parameter is typed
-		// RuntimeInstallId, so reaching this arm means a caller already bypassed
-		// the type, and the callers that parse operator input use
-		// runtimeInstallIdToHost, which does refuse.
-		// SAFETY: deliberately outside RuntimeInstallId, for the reason above.
-		expect(
-			createRuntimeInstallableFactory("runtime-nonesuch" as never)().id,
-		).toBe(RUNTIME_PROVIDER_IDS["cloud-native"]);
+	it("refuses an unsupported input to createRuntimeInstallableFactory", () => {
+		expect(() => {
+			// @ts-expect-error exercise invalid input from an untyped caller
+			createRuntimeInstallableFactory("runtime-nonesuch");
+		}).toThrow(TypeError);
 	});
 });

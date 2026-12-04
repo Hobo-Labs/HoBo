@@ -1,15 +1,13 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { create, toJsonString } from "@bufbuild/protobuf";
-import { stableHash } from "@hobo/dispatcher";
+import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	type Account,
 	AccountSchema,
 	JobSchema,
 	OfferSchema,
-	PipelineSchema,
 	PipelineStepResultSchema,
 } from "../src/_generated/ci_pb.js";
 import {
@@ -245,13 +243,7 @@ describe("persistent interchangeable pipeline scheduler", () => {
 		const p = pipeline();
 		const calls: string[] = [];
 		try {
-			const lease = store.reservePipeline(
-				a,
-				p,
-				stableHash(JSON.parse(toJsonString(PipelineSchema, p))),
-				["dag"],
-				NOW,
-			);
+			const lease = store.reservePipeline(a, p, ["dag"], NOW);
 			if (!lease) throw new Error("fixture reservation");
 			if (state === "running")
 				store.transition(

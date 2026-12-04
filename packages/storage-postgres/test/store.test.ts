@@ -67,6 +67,81 @@ describeLive(
 			expect(await collect(store.readAll())).toHaveLength(1);
 		});
 
+		it("claims a current unfenced stream only on a successful compare-and-append", async () => {
+			const store = liveStore();
+			const options = OPTS;
+			const event = [{ type: "actor.Changed", data: {} }];
+
+			await store.append("claim", event, { ...options, expectedSeq: 0 });
+			expect(await store.loadStreamHead("claim")).toMatchObject({
+				revision: 1,
+				ownerEpoch: 0n,
+			});
+			await expect(
+				store.append("claim", event, {
+					...options,
+					expectedSeq: 0,
+					fenceToken: 7n,
+				}),
+			).rejects.toMatchObject({ code: "OPTIMISTIC_SEQUENCE_CONFLICT" });
+			expect(await store.loadStreamHead("claim")).toMatchObject({
+				revision: 1,
+				ownerEpoch: 0n,
+			});
+			await store.append("claim", event, {
+				...options,
+				expectedSeq: 1,
+				fenceToken: 5n,
+			});
+			await expect(
+				store.append("claim", event, { ...options, expectedSeq: 2 }),
+			).rejects.toMatchObject({ code: "MISSING_FENCE" });
+			await expect(
+				store.append("claim", event, {
+					...options,
+					expectedSeq: 2,
+					fenceToken: 4n,
+				}),
+			).rejects.toMatchObject({ code: "STALE_FENCE" });
+			await store.append("claim", event, {
+				...options,
+				expectedSeq: 2,
+				fenceToken: 5n,
+			});
+			expect(await store.loadStreamHead("claim")).toMatchObject({
+				revision: 3,
+				ownerEpoch: 5n,
+			});
+		});
+
+		it("refuses to take ownership of orphaned events", async () => {
+			const store = liveStore();
+			await store.append("orphan", [{ type: "actor.Opened" }], {
+				...OPTS,
+				expectedSeq: 0,
+				fenceToken: 5n,
+			});
+			// This schema belongs exclusively to this test. Remove the FK to model a damaged restore.
+			await adminQuery(
+				`ALTER TABLE "${store.schema}".events DROP CONSTRAINT events_stream_id_fkey`,
+			);
+			await adminQuery(
+				`DELETE FROM "${store.schema}".streams WHERE stream_id=$1`,
+				["orphan"],
+			);
+			await expect(
+				store.append("orphan", [{ type: "actor.Changed" }], {
+					...OPTS,
+					expectedSeq: 0,
+				}),
+			).rejects.toMatchObject({ code: "INTEGRITY_FAILURE" });
+			await expect(
+				store.snapshot("orphan", { bad: true }, 0),
+			).rejects.toMatchObject({ code: "INTEGRITY_FAILURE" });
+			expect(await store.loadStreamHead("orphan")).toBeUndefined();
+			expect(await collect(store.read("orphan"))).toHaveLength(1);
+		});
+
 		it("enters fenced mode on the first fenced append and refuses stale and missing fences", async () => {
 			const store = liveStore();
 			await store.append("actor:a", [{ type: "actor.Opened", data: {} }], {

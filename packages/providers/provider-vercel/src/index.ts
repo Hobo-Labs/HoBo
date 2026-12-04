@@ -152,7 +152,7 @@ export {
 	type PlacementConstraint,
 	type ProviderResourceDefinitionData,
 	type ProviderSourceRef,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
 	type RemediationHint,
 	type ResourceDefinitionSemanticsData,
 	semanticsToSelectionCandidate,

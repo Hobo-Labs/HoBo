@@ -1,38 +1,100 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { runAnonHostChain } from "./anon-container-hosts/chain.mts";
 import {
-	isOpenpouchRateLimitMessage,
-	readOpenpouchCooldown,
-	writeOpenpouchCooldown,
-} from "./anon-server-host-chain.mts";
+	readHostCooldown,
+	writeHostCooldown,
+} from "./anon-container-hosts/cooldown.mts";
+import { provisionAnonOpenSaasServer } from "./anon-server-host-chain.mts";
+type HostProvisioners = NonNullable<
+	Parameters<typeof provisionAnonOpenSaasServer>[1]
+>;
+function testHosts() {
+	return {
+		openpouch: vi.fn<HostProvisioners["openpouch"]>(),
+		clawdship: vi.fn<HostProvisioners["clawdship"]>(),
+		cloudflare: vi.fn<HostProvisioners["cloudflare"]>(),
+	};
+}
 
-const dirs: string[] = [];
+const input = {
+	waspAbsRoot: "/test/wasp",
+	databaseUrl: "postgresql://local.test/example",
+	webClientUrl: "https://example.test",
+};
+let dir: string;
 
+beforeEach(async () => {
+	dir = await mkdtemp(path.join(tmpdir(), "hobo-anon-host-test-"));
+	vi.stubEnv("HOBO_ANON_HOST_COOLDOWN_DIR", dir);
+});
 afterEach(async () => {
-	await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
-	dirs.length = 0;
+	vi.unstubAllEnvs();
+	vi.unstubAllGlobals();
+	await rm(dir, { recursive: true, force: true });
 });
 
-describe("anon-server-host-chain cooldown", () => {
-	it("detects OpenPouch rate-limit messages", () => {
-		expect(isOpenpouchRateLimitMessage("429 Too Many Requests")).toBe(true);
-		expect(isOpenpouchRateLimitMessage("rate limit exceeded")).toBe(true);
-		expect(isOpenpouchRateLimitMessage("quota exhausted")).toBe(true);
-		expect(isOpenpouchRateLimitMessage("ECONNRESET")).toBe(false);
+it("provisions simulated anonymous hosts without an outbound request", async () => {
+	const request = vi.fn().mockRejectedValue(new Error("unexpected network request"));
+	vi.stubGlobal("fetch", request);
+	expect(await provisionAnonOpenSaasServer({ ...input, mock: true })).toMatchObject({
+		mode: "openpouch-anon",
+		mocked: true,
+	});
+	expect(await runAnonHostChain({
+		workDir: dir,
+		chainKind: "node-dynamic",
+		mock: true,
+	})).toMatchObject({ host: "openpouch-http", mocked: true });
+	expect(request).not.toHaveBeenCalled();
+});
+
+describe("OpenSaaS host cooldowns", () => {
+	it("shares OpenPouch rate limits with the next placement and honors an explicit pin", async () => {
+		const hosts = testHosts();
+		hosts.openpouch.mockRejectedValueOnce(
+			new Error("HTTP 429 Too Many Requests"),
+		);
+		await expect(
+			provisionAnonOpenSaasServer({ ...input, prefer: "openpouch" }, hosts),
+		).rejects.toThrow("429");
+		expect(await readHostCooldown("openpouch-http")).toMatchObject({
+			reason: "HTTP 429 Too Many Requests",
+		});
+		expect(await readHostCooldown("clawdship")).toBeNull();
+
+		await expect(
+			provisionAnonOpenSaasServer({ ...input, prefer: "openpouch" }, hosts),
+		).rejects.toThrow(/OpenPouch is in cooldown until/);
+		expect(hosts.openpouch).toHaveBeenCalledTimes(1);
+		expect(hosts.cloudflare).not.toHaveBeenCalled();
 	});
 
-	it("persists and reads active cooldown", async () => {
-		const dir = await mkdtemp(path.join(tmpdir(), "hobo-op-cd-"));
-		dirs.push(dir);
-		const file = path.join(dir, "cooldown.json");
-		await writeOpenpouchCooldown("429 rate limit", 60_000, file);
-		// SAFETY: assertion required at this I/O boundary.
-		const raw = JSON.parse(await readFile(file, "utf8")) as { until: number };
-		expect(raw.until).toBeGreaterThan(Date.now());
-		const active = await readOpenpouchCooldown(file);
-		expect(active?.reason).toContain("429");
+	it("honors a Clawdship pin and continues to the next available host in automatic mode", async () => {
+		const hosts = testHosts();
+		await writeHostCooldown("openpouch-http", "429");
+		await writeHostCooldown("clawdship", "quota exhausted");
+		await expect(
+			provisionAnonOpenSaasServer({ ...input, prefer: "clawdship" }, hosts),
+		).rejects.toThrow(/Clawdship is in cooldown until/);
+		expect(hosts.cloudflare).not.toHaveBeenCalled();
+		hosts.cloudflare.mockResolvedValueOnce({
+			ok: true,
+			serverUrl: "https://temporary.example.test",
+			authenticated: false,
+			ownership: "anonymous",
+			mode: "cloudflare-temp-neon",
+			mocked: true,
+			realizes: "neon-http-shim",
+		});
+		expect(
+			await provisionAnonOpenSaasServer({ ...input, prefer: "auto" }, hosts),
+		).toMatchObject({ mode: "cloudflare-temp-neon" });
+		expect(hosts.openpouch).not.toHaveBeenCalled();
+		expect(hosts.clawdship).not.toHaveBeenCalled();
+		expect(hosts.cloudflare).toHaveBeenCalledTimes(1);
 	});
 });

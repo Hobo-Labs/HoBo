@@ -17,7 +17,7 @@ const deployContext: DeployContext = {
   tenant: "acme",
   workspace: "platform",
   environment: "prod",
-  routingObjective: "cost",
+  routingObjective: "min-cost",
   budget: {
     amount: 2500,
     currency: "USD",
@@ -37,6 +37,17 @@ test("lowers each manifest resource to a provider-neutral ResourceIntent", async
     intents.map((intent) => intent.resourceName).sort(),
     ["api", "db"],
   );
+});
+
+test("uses the current minimum-cost objective and rejects an unsupported spelling", () => {
+  const manifest = { schema: "hobo.manifest/v1", resources: { db: { type: "data.v1" } } };
+  const { routingObjective, ...context } = deployContext;
+  assert.equal(lowerManifestToResourceIntents(manifest, context)[0]?.routingObjective, routingObjective);
+  assert.throws(() => lowerManifestToResourceIntents(manifest, {
+    ...context,
+    // @ts-expect-error Exercise the untyped manifest authoring boundary.
+    routingObjective: "cost",
+  }), /unsupported routing objective/);
 });
 
 test("maps manifest port and verbs into capability requirements", async () => {

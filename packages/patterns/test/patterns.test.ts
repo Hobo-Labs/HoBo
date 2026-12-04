@@ -27,6 +27,8 @@ import {
 	rejectModel2Vec,
 	renderCliStarterFiles,
 	renderPattern,
+	resolveCliStarterId,
+	SearchDecision,
 	searchPatterns,
 	validatePatternCatalog,
 } from "../src/index.js";
@@ -148,6 +150,26 @@ describe("@hobo/patterns", () => {
 		).toThrow(PatternParseError);
 	});
 
+	it.each([
+		["yard.shared-network", "web"],
+		["yard.azure", "prod"],
+		["camp.colocate", "api"],
+	])("requires a declared environment when rendering %s", (id, campName) => {
+		const pattern = catalog.patterns.find((item) => item.id === id);
+		assert(pattern, `catalog is missing ${id}`);
+		expect(() => renderPattern({ catalog, pattern })).toThrow(
+			/missing envType/,
+		);
+		const rendered = renderPattern({
+			catalog,
+			pattern,
+			params: { envType: "canary" },
+		});
+		expect(rendered.files[0]?.contents).toContain(
+			`camp("${campName}", { envType: "canary" })`,
+		);
+	});
+
 	it("composes web+api+kv+queue without concatenating blindly", () => {
 		const receipt = composePatterns({
 			catalog,
@@ -255,14 +277,17 @@ describe("@hobo/patterns", () => {
 	});
 
 	it("renders CLI starter files from the catalog", () => {
-		const files = renderCliStarterFiles({ name: "shop", template: "todo" });
-		expect(files.get("app.ts")).toContain('template: "todo"');
+		const files = renderCliStarterFiles({
+			name: "shop",
+			template: "starter.cli.todo",
+		});
+		expect(files.get("app.ts")).toContain('template: "starter.cli.todo"');
 	});
 	it.each([
-		"todo",
-		"api",
-		"agent",
-		"fullstack",
+		"starter.cli.todo",
+		"starter.cli.api",
+		"starter.cli.agent",
+		"starter.cli.fullstack",
 	] as const)("ignores codegen/build recovery state in the %s starter", (template) => {
 		const files = renderCliStarterFiles({ name: "shop", template });
 		expect(files.get(".gitignore")).toContain(
@@ -288,21 +313,29 @@ describe("@hobo/patterns", () => {
 		expect(parsed.patternId).toBe("bindle.named");
 	});
 
-	it("resolves hobo new compatibility aliases before concept aliases", () => {
+	it("navigates by canonical ID or a unique declared alias and leaves collisions unselected", () => {
+		const starter = catalog.patterns.find(
+			(pattern) => pattern.id === "starter.cli.api",
+		);
+		const concept = catalog.patterns.find(
+			(pattern) => pattern.id === "bindle.resource.api",
+		);
+		assert.ok(starter && concept);
+		const collision = {
+			...catalog,
+			patterns: [starter, { ...concept, aliases: ["api"] }],
+		};
+		const search = (source: typeof catalog, name: string) =>
+			searchPatterns({ catalog: source, vocabulary, query: { exactId: name } });
+
+		expect(search(catalog, "api").selectedId).toBe(starter.id);
 		expect(
-			searchPatterns({
-				catalog,
-				vocabulary,
-				query: "api",
-			}).selectedId,
-		).toBe("starter.cli.api");
-		expect(
-			searchPatterns({
-				catalog,
-				vocabulary,
-				query: "agent",
-			}).selectedId,
-		).toBe("starter.cli.agent");
+			searchPatterns({ catalog, vocabulary, query: "api" }).selectedId,
+		).toBe(starter.id);
+		expect(search(collision, "api").decision).toBe(SearchDecision.CANDIDATES);
+		expect(resolveCliStarterId("api", collision)).toBeUndefined();
+		expect(search(collision, starter.id).selectedId).toBe(starter.id);
+		expect(search(collision, concept.id).selectedId).toBe(concept.id);
 	});
 
 	it("hard filters cannot be overridden by similarity", () => {

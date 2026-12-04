@@ -37,3 +37,7 @@ The package's accepted record is the read model behind a small event flow:
 No runtime engine, projector, or event store is implemented here; this is a
 design-time contract that names the command, event, actor, and projection
 boundaries so later implementation inherits a consistent vocabulary.
+
+## Placement objective
+
+The plan records the requested objective in `meta.objective`. Cheapest placement uses `min-cost`. The validator checks this field before a plan is accepted, and the content address includes its exact spelling.

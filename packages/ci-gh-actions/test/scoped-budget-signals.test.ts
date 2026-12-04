@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fromJsonString } from "@bufbuild/protobuf";
 import {
+	BudgetSignalSchema,
 	ciBudgetPolicyJson,
 	effectiveCiAccount,
 	parseCiPolicy,
@@ -12,7 +14,7 @@ import { LeaseStore } from "@hobo/ci/store";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
 import { foldBudgetSignals } from "../../broker/src/budget-signals.js";
-import { createCiBudgetRoutingBridge } from "../../stations/src/ci-routing.js";
+import { createHostedCiBudgetRoutingBridge } from "../../stations/src/hosted-ci-routing.js";
 import { createCiRelayClient } from "../src/client.js";
 import {
 	applyCiEnvironmentPolicy,
@@ -97,14 +99,9 @@ async function setup(budget = commonBudget()) {
 		accountToken: () => token,
 		expectedPolicySha256: await ciEnvironmentPolicySha256(sdk, "local"),
 	});
-	const bridge = createCiBudgetRoutingBridge({
-		policy: {
-			accountId: account.id,
-			tenantId: budget.tenantId,
-			budgetPolicy: budget,
-			normalOfferIds: [account.offers[0]?.id ?? ""],
-			thresholds: [{ thresholdFraction: 1, offerIds: [] }],
-		},
+	const bridge = createHostedCiBudgetRoutingBridge({
+		accountId: account.id,
+		tenantId: budget.tenantId,
 		client,
 	});
 	const signals = (periodId = budget.periodId) =>
@@ -159,6 +156,22 @@ it("publishes real scoped Broker reset, crossing and recovery through local HTTP
 	if (!reset || !crossing || !recovery)
 		throw new Error("missing scoped signals");
 	await t.bridge.accept(JSON.stringify(reset));
+	const before = await t.client.getSignalState();
+	const earlyRecovery = fromJsonString(
+		BudgetSignalSchema,
+		JSON.stringify({
+			...recovery,
+			data: {
+				...recovery.data,
+				cycle: crossing.data.cycle,
+				signalKey: crossing.data.signalKey.replace(":crossed:", ":recovered:"),
+			},
+		}),
+	);
+	await expect(
+		t.client.publishBudgetSignal(earlyRecovery, { revision: before.revision }),
+	).rejects.toMatchObject({ status: 400 });
+	expect(await t.client.getSignalState()).toEqual(before);
 	await t.bridge.accept(JSON.stringify(crossing));
 	let current = await t.client.getSignalState();
 	if (!current.account) throw new Error("account missing");
@@ -180,26 +193,19 @@ it("publishes real scoped Broker reset, crossing and recovery through local HTTP
 	expect(Object.values(current.account.routingSignalCycles)).toEqual([3]);
 });
 
-it("refuses legacy recovery and foreign period signals while preserving scoped pause and watermarks", async () => {
+it("refuses unscoped recovery and foreign period signals while preserving scoped pause and watermarks", async () => {
 	const t = await setup();
 	const crossing = t.signals()[1];
 	if (!crossing) throw new Error("missing crossing");
 	await t.bridge.accept(JSON.stringify(crossing));
 	const before = await t.client.getSignalState();
-	const legacy = foldBudgetSignals(
-		[
-			{
-				type: "meter.UsageRecorded",
-				data: { tenantId: "tenant-a", costUsd: 2 },
-			},
-			{
-				type: "budget.CreditApplied",
-				data: { tenantId: "tenant-a", amountUsd: 2 },
-			},
-		],
-		{ tenantId: "tenant-a", budgetUsd: 1 },
-	).signals[1];
-	await expect(t.bridge.accept(JSON.stringify(legacy))).rejects.toThrow();
+	const recovery = t.signals()[2];
+	if (!recovery) throw new Error("missing recovery");
+	const unscoped = {
+		...recovery,
+		data: { ...recovery.data, identity: undefined },
+	};
+	await expect(t.bridge.accept(JSON.stringify(unscoped))).rejects.toThrow();
 	await expect(
 		t.bridge.accept(JSON.stringify(t.signals("foreign-period")[0])),
 	).rejects.toThrow();
@@ -221,18 +227,16 @@ it("initializes a zero budget as crossed through an explicit reset", async () =>
 	).toBe(false);
 });
 
-it("preserves common policy in local PUT and refuses removal or legacy replacement", async () => {
+it("preserves common policy in local PUT and refuses removal or unscoped replacement", async () => {
 	const t = await setup();
 	const current = await t.client.getPolicy();
 	expect(current.account?.budgetPolicy).toEqual(t.budget);
-	const { budgetPolicy: _policy, ...legacy } = t.intent;
-	await expect(
-		t.client.putDesiredPolicy(legacy, { revision: current.revision }),
-	).rejects.toThrow();
+	const { budgetPolicy: _policy, ...unscoped } = t.intent;
+	expect(() =>
+		t.client.putDesiredPolicy(unscoped, { revision: current.revision }),
+	).toThrow();
 	if (!current.account) throw new Error("account missing");
-	await expect(
-		t.client.putPolicy(current.account, { revision: current.revision }),
-	).rejects.toThrow();
+
 	expect((await t.client.getPolicy()).account?.budgetPolicy).toEqual(t.budget);
 	t.h.store.rebuild();
 	const replayed = await t.client.getPolicy();

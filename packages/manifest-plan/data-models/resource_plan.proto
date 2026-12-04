@@ -60,11 +60,8 @@ message ResourcePlan {
   optional string region = 6;
   optional string deployment_id = 7;
 
-  // The provider offering this node resolves to (ADR-0157). A deployment
-  // driver keys its resolver lookup on this. Absent on the legacy port-only
-  // planning path; absent means "not decided here", so a driver that cannot
-  // find a product must fail closed rather than infer one from the port
-  // (ADR-0144 forbids naming-convention inference).
+  // Native product selected by the approved provider manifest or Yard binding.
+  // An exact-product driver refuses a node without this ID (ADR-0144).
   optional string product_id = 8;
 
   // Yard-scoped, provider-native realization parameters merged from the

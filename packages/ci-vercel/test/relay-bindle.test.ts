@@ -263,12 +263,12 @@ describe("the declared settings and the deployed code agree", () => {
 	it("marks every credential a secret, and gives none a value", () => {
 		const fields = Object.entries(relayConfig.fields);
 		const secrets = fields
-			.filter(([, field]) => field.sensitive)
+			.filter(([, field]) => field.sensitivity === "sensitive")
 			.map(([name]) => name);
 		// A name that says what it holds is a secret here too.
 		for (const [name, field] of fields) {
 			if (/TOKEN|SECRET|KEY|PASSWORD|DATABASE_URL/u.test(name))
-				expect(field.sensitive, name).toBe(true);
+				expect(field.sensitivity, name).toBe("sensitive");
 			expect(field.defaultValue, name).toBeUndefined();
 		}
 		expect(secrets).toEqual(
@@ -280,6 +280,8 @@ describe("the declared settings and the deployed code agree", () => {
 		);
 		// A secret is never a value set at deploy time.
 		for (const [name, field] of fields)
-			expect(field.source === "camp-value", name).toBe(!field.sensitive);
+			expect(field.source === "camp-value", name).toBe(
+				field.sensitivity === "public",
+			);
 	});
 });

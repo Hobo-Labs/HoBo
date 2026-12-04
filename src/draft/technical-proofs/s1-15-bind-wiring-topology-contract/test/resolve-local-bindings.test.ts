@@ -31,6 +31,7 @@ describe("resolveLocalBindings", () => {
       });
     });
     const devCamp = camp("dev", {
+      envType: "development",
       bindle: appBindle,
       runtime: localRuntime,
       defaultProvider: providerSelection("local"),
@@ -55,6 +56,7 @@ describe("resolveLocalBindings", () => {
       });
     });
     const awsCamp = camp("prod", {
+      envType: "production",
       bindle: appBindle,
       runtime: localRuntime,
       defaultProvider: providerSelection("aws"),
@@ -80,6 +82,7 @@ describe("resolveLocalBindings", () => {
       });
     });
     const devCamp = camp("dev", {
+      envType: "development",
       bindle: appBindle,
       runtime: localRuntime,
       defaultProvider: providerSelection("local"),
@@ -114,11 +117,13 @@ describe("resolveLocalBindings", () => {
     });
 
     const localCamp = camp("dev", {
+      envType: "development",
       bindle: appBindle,
       runtime: localRuntime,
       defaultProvider: providerSelection("local"),
     });
     const awsCamp = camp("dev", {
+      envType: "development",
       bindle: appBindle,
       runtime: localRuntime,
       defaultProvider: providerSelection("aws"),

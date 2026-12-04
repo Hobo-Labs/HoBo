@@ -37,3 +37,9 @@ The package's accepted record is the read model behind a small event flow:
 No runtime engine, projector, or event store is implemented here; this is a
 design-time contract that names the command, event, actor, and projection
 boundaries so later implementation inherits a consistent vocabulary.
+
+## Placement objective
+
+The matcher accepts `min-cost` as the objective for minimizing cost. It rejects an unsupported objective before inspecting candidates, including when the catalog is empty. Scores keyed by objective use that same spelling.
+
+The specificity decision pins `catalogContentHash`. Every entry in `rejectedCandidates` exposes the definition ID and its reason, including all failed criteria for that definition.

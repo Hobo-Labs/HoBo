@@ -12,9 +12,9 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
-		"./v2": {
-			"types": "./dist/dispatcher-v2.d.ts",
-			"default": "./dist/dispatcher-v2.js"
+		"./quote": {
+			"types": "./dist/quoted-dispatch.d.ts",
+			"default": "./dist/quoted-dispatch.js"
 		}
 	},
 	"publishConfig": {
@@ -24,15 +24,18 @@
 		"@hobo/pricing": "workspace:*"
 	},
 	"devDependencies": {
+		"@tanstack/oracles": "^0.0.1",
 		"@types/node": "^22.15.29",
+		"fast-check": "^4.9.0",
 		"vitest": "^4.1.9"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"typecheck": "tsc --noEmit -p tsconfig.check.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../scripts/ensure-built.mts",
 		"test": "vitest run",
+		"test:oracles": "node --experimental-strip-types ../../scripts/ci/check-oracles.mts --package . --source src/quoted-dispatch.ts,src/quote-evidence.ts --pool forks --contexts 2 --config vitest.oracle.config.ts",
 		"test:contract:consumer": "vitest run contracts/consumer"
 	}
 }

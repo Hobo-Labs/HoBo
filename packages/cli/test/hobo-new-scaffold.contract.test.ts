@@ -31,7 +31,7 @@ describe("hobo new scaffold pact", () => {
 				cwd,
 				// SAFETY: `name: "snapshop" as never,` is required at this I/O or test boundary.
 				name: "snapshop" as never,
-				template: "api",
+				template: "starter.cli.api",
 			});
 
 			expect(result.offline).toBe(pact.interactions[0]?.response.body.offline);

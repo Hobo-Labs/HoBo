@@ -1,15 +1,12 @@
 /**
- * The fleet verdict at its boundaries (`data-models/fleet_verdict.proto`):
- * what a relay tells runner routing about one repository before a run's jobs
- * are queued. It names the fleet labels new work should stay off right now,
- * and nothing else: no capacity figure leaves the relay. A label it does not
- * name is not vouched for, so routing decides it from GitHub's queue.
+ * The hosted relay publishes agreement among enrolled reporters for
+ * operators and the relay deployment probe. The health monitor reads
+ * reporter freshness and the blocked-time allowance from its status route.
+ * The box supplies runner selection through the repository's routing slip.
  *
- * The box relay decides; the hosted relay keeps, agrees and serves
- * (ADR-0180). It keeps each enrolled reporter's last signed report until it
- * expires, serves a label blocked only while every reporter enrolled for it
- * blocks it in `report` mode, and stops serving a block once the label has
- * been blocked for its daily allowance.
+ * The relay keeps each signed report until it expires. A label appears
+ * blocked while every enrolled reporter for it agrees in `report` mode and
+ * its daily allowance still has time left.
  *
  * Parse, don't validate: a report or a stored record crosses one parser
  * here and comes out as a parsed type the rest of the relay uses without
@@ -38,7 +35,7 @@ import {
 	FLEET_REPORTER_PUBLIC_KEY,
 } from "./fleet-verdict-auth.js";
 
-// public-contract: the relay route runner routing asks for a repository's fleet verdict.
+// public-contract: signed reporter submissions and the public agreement read.
 export const FLEET_VERDICTS_PATH = "/v1/fleet/verdicts/";
 // public-contract: the relay route a repository's workflows read its reporters' status from.
 export const FLEET_REPORTERS_PATH = "/v1/fleet/reporters/";
@@ -69,9 +66,7 @@ export const FLEET_REPORTERS_PER_ACCOUNT = 8;
 const ATTEMPTS = 8;
 
 // GitHub's own limits: an owner of at most 39 characters (a managed user's
-// login may carry an underscore) and a name of at most 100. Kept in step
-// with the route job's pattern in `scripts/ci/route-runner.mts`, and short
-// enough for a cache key.
+// login may carry an underscore) and a name of at most 100.
 const OWNER_AND_NAME =
 	"([A-Za-z0-9][A-Za-z0-9_-]{0,38})\\/([A-Za-z0-9_.-]{1,100})";
 const VERDICT_PATH = new RegExp(
@@ -168,8 +163,7 @@ function parseBlocked(
 /**
  * A report as a reporter sent it. A field the record does not have, a reason
  * or mode it does not know, or a lifetime out of range refuses the whole
- * report: a verdict moves runs between runners, so a half-understood one is
- * not acted on.
+ * report before it can affect agreement or consume a label's allowance.
  */
 export function parseFleetVerdictReport(
 	text: string,

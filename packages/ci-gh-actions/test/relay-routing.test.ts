@@ -41,7 +41,7 @@ const basePolicy = () =>
 					limitMicros: 1_000_000,
 				},
 				routing: {
-					strategy: "lowest-total-incremental-cost",
+					strategy: "min-cost",
 					noEligibleProvider: "queue",
 					unknownAllocation: "zero",
 				},

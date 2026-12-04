@@ -1,41 +1,39 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { defaultCatalogRoot, loadPatternCatalog } from "./catalog.js";
+import {
+	defaultCatalogRoot,
+	exactPatternMatches,
+	loadPatternCatalog,
+	type PatternCatalog,
+} from "./catalog.js";
 import { PatternParseError } from "./parse.js";
 import { fillTemplate } from "./render.js";
 
-export const CLI_STARTER_ALIASES = [
-	"todo",
-	"api",
-	"agent",
-	"fullstack",
+export const CLI_STARTER_IDS = [
+	"starter.cli.todo",
+	"starter.cli.api",
+	"starter.cli.agent",
+	"starter.cli.fullstack",
 ] as const;
-export type CliStarterAlias = (typeof CLI_STARTER_ALIASES)[number];
+export type CliStarterId = (typeof CLI_STARTER_IDS)[number];
 
-export function catalogStarterId(template: CliStarterAlias): string {
-	return `starter.cli.${template}`;
+export function isCliStarterId(value: string): value is CliStarterId {
+	return CLI_STARTER_IDS.some((id) => id === value);
 }
 
-export function isCliStarterAlias(value: string): value is CliStarterAlias {
-	return (CLI_STARTER_ALIASES as readonly string[]).includes(value);
+export function resolveCliStarterId(
+	name: string,
+	catalog: PatternCatalog = loadPatternCatalog(),
+): CliStarterId | undefined {
+	const matches = exactPatternMatches(catalog.patterns, name);
+	const id = matches.length === 1 ? matches[0]?.id : undefined;
+	return id !== undefined && isCliStarterId(id) ? id : undefined;
 }
 
-export function catalogStarterProjectRoot(template: CliStarterAlias): string {
-	return join(defaultCatalogRoot(), "starter", "cli", template, "project");
-}
-
-export function assertCatalogStarter(template: CliStarterAlias): void {
-	const catalog = loadPatternCatalog();
-	const id = catalogStarterId(template);
-	if (!catalog.patterns.some((item) => item.id === id)) {
-		throw new PatternParseError(`catalog missing ${id}`);
-	}
-}
-
-function details(template: CliStarterAlias): Record<string, string> {
+function details(template: CliStarterId) {
 	switch (template) {
-		case "todo":
+		case "starter.cli.todo":
 			return {
 				runtimeName: "Todo",
 				resourceName: "todoStore",
@@ -43,7 +41,7 @@ function details(template: CliStarterAlias): Record<string, string> {
 				seedKey: "first-task",
 				message: "Track a first HoBo task",
 			};
-		case "api":
+		case "starter.cli.api":
 			return {
 				runtimeName: "Api",
 				resourceName: "apiStore",
@@ -51,7 +49,7 @@ function details(template: CliStarterAlias): Record<string, string> {
 				seedKey: "hello",
 				message: "Hello from HoBo",
 			};
-		case "agent":
+		case "starter.cli.agent":
 			return {
 				runtimeName: "Agent",
 				resourceName: "agentStore",
@@ -59,7 +57,7 @@ function details(template: CliStarterAlias): Record<string, string> {
 				seedKey: "first-run",
 				message: "Agent handler ready",
 			};
-		case "fullstack":
+		case "starter.cli.fullstack":
 			return {
 				runtimeName: "Fullstack",
 				resourceName: "fullstackStore",
@@ -86,14 +84,14 @@ function walkFiles(dir: string, base = dir): string[] {
 
 export function renderCliStarterFiles(input: {
 	readonly name: string;
-	readonly template: CliStarterAlias;
+	readonly template: CliStarterId;
 }): Map<string, string> {
-	assertCatalogStarter(input.template);
+	if (!isCliStarterId(input.template)) {
+		throw new PatternParseError(`unknown starter id ${input.template}`);
+	}
 	const root = join(
 		defaultCatalogRoot(),
-		"starter",
-		"cli",
-		input.template,
+		...input.template.split("."),
 		"project",
 	);
 	if (!existsSync(root)) {

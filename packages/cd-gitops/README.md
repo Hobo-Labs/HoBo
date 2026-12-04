@@ -7,8 +7,7 @@ or a **Flux `Kustomization`**, commits it through a Git host's HTTP API
 only from the engine's own status API.
 
 Vendor vocabulary lives here, outside the neutral `@hobo/cd` core (I11). The
-broker's deprecated `engine: argo` maps to the `argo-cd` publisher target,
-which a `PublisherRegistry` resolves to this package's Argo CD publisher.
+Broker names a publisher target. A `PublisherRegistry` resolves that name to the configured publisher.
 
 ## Layout written to Git
 
@@ -86,7 +85,7 @@ Argo CD namespace `argocd`, project `default`, destination
 
 - Unit: `test/render.test.ts` (byte-stable goldens), `test/publisher.test.ts`
   (idempotency, conflict retry, typed refusals, convergence only on
-  observation, legacy `argo` → `argo-cd` registry, config parsing).
+  observation, named publisher registry, config parsing).
 - PACT (`contracts/pacts/cd_gitops_*.pact.json`, consumer
   `HoboCdGitopsPublisher`): GitHub, GitLab, Gitea/Forgejo, Bitbucket first
   publish; Argo CD and Flux converged / converging / blocked / missing.
@@ -106,4 +105,3 @@ Argo CD namespace `argocd`, project `default`, destination
 | Camp stuck CONVERGING with `gitops-engine-unobservable` | — | Check `endpoint.api_base_url`, the engine token (`get` on applications or kustomizations) and network reach. |
 | Camp BLOCKED with `gitops-engine-degraded` | — | Read the engine's conditions; roll back through HoBo (`hobo deploy rollback`), never by editing Git by hand. |
 | `gitops-set-too-large` | — | Resolved set > 900 KiB: split the Bindle or use an agent reconciler for that Camp. |
-| Broker policy still says `engine: argo` | — | Works through the `argo-cd` publisher; configure a publisher named `argo-cd`. |

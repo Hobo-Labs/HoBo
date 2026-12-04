@@ -1,4 +1,4 @@
-import { normalizeText } from "../codegen/text.js";
+import { normalizeText } from "ts-autocode-grounding";
 import { CANONICAL_VERBS, GLOBAL_FLAGS, type Verb } from "../shell/verbs.js";
 
 // S3-05 — the agent-docs surface (ai-native-agent-auth.md §6.4 +

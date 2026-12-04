@@ -4,8 +4,8 @@
  * This is the same Matching step the Planner already runs, widened from
  * port/feature comparison to semantic capability profiles with hard gates and
  * a lexicographic order. It composes with {@link matchResource}: a resource
- * that declares a capability requirement resolves here, and everything else
- * keeps the legacy path untouched.
+ * that declares a capability profile resolves here. The port matcher handles
+ * manifest port and feature requirements.
  *
  * Yard binding rows (ADR-0157) enter as an *additional hard gate* in front of
  * the ADR-0151 gate sequence. They filter definitions and never reorder them:
@@ -29,7 +29,7 @@
  * connectivity is actually resolved. `binding.Unavailable` has no such
  * dependency and is always emitted on a Yard-scoped refusal.
  */
-import { createHash } from "node:crypto";
+
 import {
 	BINDING_UNAVAILABLE_REMEDIATION,
 	type BindingResolvedEvent,
@@ -53,11 +53,9 @@ import {
 } from "@hobo/capability-profiles";
 import type { JsonBag, JsonObject, JsonValue } from "../json.js";
 import type { PlanRemediation } from "../plan-types.js";
-import {
-	type ResourceDefinitionVNext,
-	semanticsDigestInput,
-	toSelectionCandidate,
-} from "../registry/resource-definition-vnext.js";
+import type { ResourceDefinition } from "../registry/catalog.js";
+import { profileCatalogHash } from "../registry/profile-receipt.js";
+import { toSelectionCandidate } from "../registry/resource-definition.js";
 
 /**
  * Two Yard binding rows set the same realization parameter to different values.
@@ -87,7 +85,7 @@ export class YardBindingParameterConflictError extends Error {
  *
  * Bindle authors write profile ids in `require`/`prefer`; anything that is not
  * a well-formed profile id (a plain port name like `data`) is left to the
- * legacy port matcher rather than guessed at. Returning `undefined` is how a
+ * port matcher. Returning `undefined` is how a
  * resource says "I have no profile intent" — it is not an error.
  */
 export function capabilityRequirementFromBindleRequirements(
@@ -158,7 +156,7 @@ export type ProfileMatchInput = {
 	readonly resourceName: string;
 	readonly requirement: CapabilityRequirement;
 	readonly profiles: CapabilityProfileRegistry;
-	readonly definitions: readonly ResourceDefinitionVNext[];
+	readonly definitions: readonly ResourceDefinition[];
 	readonly policy: TrustPolicy;
 	/** Canonical evaluation instant. Matching never reads a clock itself. */
 	readonly nowMs: number;
@@ -169,7 +167,7 @@ export type ProfileMatchInput = {
 
 export type ProfileMatchAccepted = {
 	readonly ok: true;
-	readonly definition: ResourceDefinitionVNext;
+	readonly definition: ResourceDefinition;
 	readonly ranking: readonly string[];
 	readonly rejections: readonly ProfileMatchRejectionRecord[];
 	readonly catalogHash: string;
@@ -215,25 +213,6 @@ export type ProfileMatchRejected = {
 
 export type ProfileMatchOutcome = ProfileMatchAccepted | ProfileMatchRejected;
 
-/**
- * Digest over every selection-relevant catalog fact, including the profile
- * graph. A conformance result flipping changes this, so the receipt changes.
- */
-export function profileCatalogHash(
-	definitions: readonly ResourceDefinitionVNext[],
-	profiles: CapabilityProfileRegistry,
-): string {
-	const entries = definitions
-		.map(semanticsDigestInput)
-		.filter((entry): entry is JsonObject => entry !== undefined)
-		.sort((a, b) => String(a.id).localeCompare(String(b.id)));
-	const payload = JSON.stringify({
-		profiles: profiles.digest,
-		definitions: entries,
-	});
-	return `sha256:${createHash("sha256").update(payload).digest("hex")}`;
-}
-
 type AttributedRejection = {
 	readonly rejection: YardBindingRejection;
 	readonly profile: string;
@@ -260,7 +239,7 @@ type YardBindingGate = {
 function resolveYardBindingGate(
 	yard: YardBindingContext,
 	requiredProfileIds: readonly string[],
-	definitions: readonly ResourceDefinitionVNext[],
+	definitions: readonly ResourceDefinition[],
 ): YardBindingGate {
 	const wanted = new Set(requiredProfileIds);
 	// Codepoint ordering, matching `@hobo/bindings`' canonical row-key order:
@@ -271,7 +250,7 @@ function resolveYardBindingGate(
 		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 		.map(([, row]) => row);
 
-	const byProduct = new Map<string, ResourceDefinitionVNext[]>();
+	const byProduct = new Map<string, ResourceDefinition[]>();
 	for (const definition of definitions) {
 		const productId = definition.semantics?.productId;
 		if (productId === undefined) continue;
@@ -398,7 +377,7 @@ function pinnedConnectivity(
 }
 
 function realizationFor(
-	definition: ResourceDefinitionVNext,
+	definition: ResourceDefinition,
 	requiredProfileIds: readonly string[],
 	registry: CapabilityProfileRegistry,
 ): "native" | "pack" | "bridge" {
@@ -474,12 +453,11 @@ export function matchCapabilityRequirement(
 	input: ProfileMatchInput,
 ): ProfileMatchOutcome {
 	const catalogHash = profileCatalogHash(input.definitions, input.profiles);
-	const byId = new Map<string, ResourceDefinitionVNext>();
+	const byId = new Map<string, ResourceDefinition>();
 	const candidates: SelectionCandidate[] = [];
 	for (const definition of input.definitions) {
 		const candidate = toSelectionCandidate(definition);
-		// A legacy definition without semantics is not promoted into profile
-		// matching; it remains matchable only through its original port path.
+		// A manifest port entry supplies no evidence for a capability profile.
 		if (candidate === undefined) continue;
 		byId.set(definition.id, definition);
 		candidates.push(candidate);
@@ -625,9 +603,7 @@ export function matchCapabilityRequirement(
 	}
 
 	// SAFETY: `const winner = byId.get(` is required at this I/O or test boundary.
-	const winner = byId.get(
-		result.winner.definitionId,
-	) as ResourceDefinitionVNext;
+	const winner = byId.get(result.winner.definitionId) as ResourceDefinition;
 	const runnerUp = result.ranked[1];
 	// A tie means only the stable id tiebreak separated them, which is worth
 	// recording: it is the case where a catalog addition can flip the winner.

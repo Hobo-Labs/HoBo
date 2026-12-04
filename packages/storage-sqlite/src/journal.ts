@@ -23,7 +23,6 @@ import type {
 import {
 	CheckpointRegressionError,
 	EVENTSTORE_LIMITS,
-	FENCING_COMPAT,
 	MissingFenceError,
 	OptimisticSequenceConflictError,
 	parseEventEnvelope,
@@ -33,6 +32,7 @@ import {
 	parseSubscriptionId,
 	SnapshotAheadError,
 	StaleFenceError,
+	UNCLAIMED_STREAM_EPOCH,
 } from "@hobo/core";
 import {
 	DEFAULT_METADATA_CODEC,
@@ -64,15 +64,13 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
-import { migrateToCurrent } from "./migrate.js";
-import { NATIVE_PRAGMAS } from "./schema.js";
+import { openJournal } from "./open.js";
 
 export interface JournalOpenOptions {
 	readonly clock?: Clock;
 	readonly partitionId?: string;
 	/** Apply native WAL/FULL pragmas (default true for node drivers). */
 	readonly nativePragmas?: boolean;
-	readonly now?: string;
 }
 
 export interface ParsedEventInput {
@@ -129,21 +127,7 @@ export class SqliteJournal {
 		this.partitionId = options.partitionId ?? "default";
 		this.clock = options.clock ?? { now: () => new Date().toISOString() };
 
-		if (options.nativePragmas !== false && db.kind === "node") {
-			this.db.exec(`PRAGMA journal_mode = ${NATIVE_PRAGMAS.journal_mode}`);
-			this.db.exec(`PRAGMA synchronous = ${NATIVE_PRAGMAS.synchronous}`);
-			this.db.exec(`PRAGMA foreign_keys = ${NATIVE_PRAGMAS.foreign_keys}`);
-			this.db.exec(`PRAGMA busy_timeout = ${NATIVE_PRAGMAS.busy_timeout}`);
-		} else {
-			// Browser / memory: foreign keys + busy timeout only
-			try {
-				this.db.exec("PRAGMA foreign_keys = ON");
-			} catch {
-				// some WASM builds may not support
-			}
-		}
-
-		migrateToCurrent(this.db, { now: options.now ?? this.clock.now() });
+		openJournal(this.db, options.nativePragmas !== false);
 		// A deterministic clock can restart at the same instant after reopen.
 		// Seed from durable state, then check under the append transaction so
 		// independent handles and clock rewinds cannot reuse an existing ID.
@@ -250,24 +234,10 @@ export class SqliteJournal {
 
 		this.db.beginImmediate();
 		try {
-			// Ensure stream head
-			this.db
-				.prepare(
-					`INSERT OR IGNORE INTO streams (stream_id, revision, owner_epoch, created_at, updated_at)
-           VALUES (?, 0, 0, ?, ?)`,
-				)
-				.run(streamId, now, now);
-
-			const headRow = this.db
-				.prepare(
-					`SELECT revision, owner_epoch FROM streams WHERE stream_id = ?`,
-				)
-				.get(streamId);
-			if (!headRow) {
-				throw new Error(`stream head missing for ${streamId}`);
-			}
-			const revision = asNumber(headRow.revision, "revision");
-			const ownerEpoch = asBigInt(headRow.owner_epoch, "owner_epoch");
+			const { revision, ownerEpoch } = this.readOrCreateStreamHead(
+				streamId,
+				now,
+			);
 
 			// Re-resolve idempotency inside txn
 			const toWrite: ParsedEventInput[] = [];
@@ -289,7 +259,7 @@ export class SqliteJournal {
 			// Fencing
 			const fence = opts.fenceToken;
 			let nextOwnerEpoch = ownerEpoch;
-			if (ownerEpoch > FENCING_COMPAT.UNFENCED_EPOCH) {
+			if (ownerEpoch > UNCLAIMED_STREAM_EPOCH) {
 				if (fence === undefined) {
 					throw new MissingFenceError(streamId, ownerEpoch);
 				}
@@ -545,16 +515,7 @@ export class SqliteJournal {
 		if (snapshotSeq > headSeq) {
 			throw new SnapshotAheadError(id, snapshotSeq, headSeq);
 		}
-		// Ensure stream row exists for FK
-		if (!head) {
-			const now = this.clock.now();
-			this.db
-				.prepare(
-					`INSERT OR IGNORE INTO streams (stream_id, revision, owner_epoch, created_at, updated_at)
-           VALUES (?, 0, 0, ?, ?)`,
-				)
-				.run(id, now, now);
-		}
+		if (!head) this.readOrCreateStreamHead(id, this.clock.now());
 		const savedAt = this.clock.now();
 		const stateBytes = encodePayload(DEFAULT_STATE_CODEC, state);
 		this.db
@@ -600,6 +561,19 @@ export class SqliteJournal {
 		});
 	}
 
+	private readOrCreateStreamHead(streamId: string, now: string): StreamHead {
+		// Only a truly empty current stream gets an unclaimed epoch.
+		this.db
+			.prepare(`INSERT OR IGNORE INTO streams (stream_id, revision, owner_epoch, created_at, updated_at)
+			SELECT ?, 0, 0, ?, ?
+			WHERE NOT EXISTS (SELECT 1 FROM events WHERE stream_id=?)
+			AND NOT EXISTS (SELECT 1 FROM snapshots WHERE stream_id=?)`)
+			.run(streamId, now, now, streamId, streamId);
+		const head = this.getStreamHead(streamId);
+		if (!head) throw new Error("existing stream has no ownership head");
+		return head;
+	}
+
 	getStreamHead(streamId: string): StreamHead | undefined {
 		const row = this.db
 			.prepare(
@@ -610,7 +584,10 @@ export class SqliteJournal {
 		return {
 			streamId: asText(row.stream_id, "stream_id"),
 			revision: asNumber(row.revision, "revision"),
-			ownerEpoch: asBigInt(row.owner_epoch, "owner_epoch"),
+			ownerEpoch: parseFenceToken(
+				asBigInt(row.owner_epoch, "owner_epoch"),
+				"owner_epoch",
+			),
 		};
 	}
 

@@ -17,6 +17,7 @@
 // promotion gate decides (I7). No default ever passes on absent evidence.
 import { createHash } from "node:crypto";
 import { create, type JsonValue, toJson } from "@bufbuild/protobuf";
+import type { EventPosition, ReadAllOptions } from "@hobo/core";
 import {
 	DeltaRecordSchema,
 	type ObligationRef,
@@ -68,11 +69,13 @@ import {
 	bodies,
 	type CampStageState,
 	foldRollout,
-	ledgerSpellings,
 	loweredBody,
 	ROLLOUT_LEDGER,
 	type RolloutLedgerState,
+	requireRolloutCommand,
+	rolloutEngineStream,
 	stageKey,
+	UnsupportedRolloutEvent,
 } from "./journal.js";
 import { canonicalJson, isJsonObject, jsonOf } from "./json.js";
 import {
@@ -210,13 +213,25 @@ export function createRolloutOrchestrator(
 			.catch(() => undefined);
 	};
 
+	const checkedEngineSeq = new Map<RolloutId, number>();
+
 	async function load(
 		rolloutId: RolloutId,
 	): Promise<RolloutLedgerState | undefined> {
 		const events = [];
 		for await (const event of d.store.read(ROLLOUT_LEDGER.stream(rolloutId)))
 			events.push(event);
-		return foldRollout(rolloutId, events);
+		const state = foldRollout(rolloutId, events);
+		// The paired engine ledger must also be readable before rollback, capacity or traffic effects.
+		const checked = checkedEngineSeq.get(rolloutId) ?? 0;
+		for await (const event of d.store.read(
+			rolloutEngineStream(rolloutId),
+			checked,
+		)) {
+			requireRolloutCommand(event);
+			checkedEngineSeq.set(rolloutId, event.seq);
+		}
+		return state;
 	}
 
 	async function append(
@@ -1470,25 +1485,36 @@ export function createRolloutOrchestrator(
 		async tick(ctx) {
 			const ids = new Set<RolloutId>();
 			const prefix = ROLLOUT_LEDGER.stream("");
-			// Legacy spellings too, so a rollout started before the rename still ticks.
-			for (const type of ledgerSpellings(ROLLOUT_LEDGER.started))
-				for await (const entry of d.store.readAll({
-					tenant: d.tenant,
-					filter: { type },
-				}))
+			// Lowered identifies every recorded plan, including work whose next step cannot be read.
+			const filter = { type: CD_EVENTS.RolloutLowered };
+			let after: EventPosition | undefined;
+			for (;;) {
+				const previous = after;
+				const page: ReadAllOptions =
+					after === undefined
+						? { tenant: d.tenant, filter }
+						: { tenant: d.tenant, filter, after };
+				for await (const entry of d.store.readAll(page)) {
+					after = entry.position;
 					if (entry.event.streamId.startsWith(prefix))
-						// SAFETY: the stream id is `cd-rollout-<rolloutId>` by construction.
+						// SAFETY: this stream is the plan for the rollout identified by its suffix.
 						ids.add(entry.event.streamId.slice(prefix.length) as RolloutId);
+				}
+				if (after === previous) break;
+			}
+			let unsupported: UnsupportedRolloutEvent | undefined;
 			for (const rolloutId of [...ids].sort()) {
 				if (terminal.has(rolloutId)) continue;
 				try {
 					await drive(rolloutId, ctx);
-				} catch {
+				} catch (error) {
+					if (error instanceof UnsupportedRolloutEvent) unsupported ??= error;
 					metric("hobo.cd.rollout.tick_errors", "counter", 1, "{error}", {
 						"hobo.rollout.id": rolloutId,
 					});
 				}
 			}
+			if (unsupported) throw unsupported;
 		},
 	};
 }

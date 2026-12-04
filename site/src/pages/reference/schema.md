@@ -13,7 +13,6 @@ Default durable journal schema lives in **SQLite storage engine**. Engines may d
 | Constant | Meaning |
 |---|---|
 | `SCHEMA_VERSION` | Current (v2) |
-| `LEGACY_SCHEMA_VERSION` | Prior on-disk (v1) |
 
 `PRAGMA user_version` must match code. Opening a **newer** DB with older code → `UNSUPPORTED_SCHEMA_VERSION` (fail closed).
 

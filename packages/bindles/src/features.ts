@@ -6,7 +6,6 @@
 import { createHash } from "node:crypto";
 import {
 	cloneAsJson,
-	isJsonBoolean,
 	isJsonObject,
 	type JsonObject,
 	type JsonValue,
@@ -184,7 +183,6 @@ export function featureSpecsToStoreInputs(decl: FeaturesDeclaration): readonly {
 	readonly key: string;
 	readonly state?: FeatureState;
 	readonly percentage?: number;
-	readonly defaultValue?: boolean;
 	readonly variants?: Readonly<Record<string, boolean | string | number>>;
 	readonly defaultVariant?: string;
 	readonly killSwitch?: boolean;
@@ -198,15 +196,10 @@ export function featureSpecsToStoreInputs(decl: FeaturesDeclaration): readonly {
 				control: false,
 				treatment: true,
 			};
-			const defaultVariantValue = variants[defaultVariant];
-			const defaultValue = isJsonBoolean(defaultVariantValue)
-				? defaultVariantValue
-				: false;
 			return Object.freeze({
 				key,
 				state: spec.state ?? "ENABLED",
 				percentage: spec.percentage ?? 100,
-				defaultValue,
 				variants,
 				defaultVariant,
 				killSwitch: spec.killSwitch === true,
@@ -221,7 +214,28 @@ export function featureSpecsToStoreInputs(decl: FeaturesDeclaration): readonly {
 	);
 }
 
+const featureFields = {
+	state: true,
+	variants: true,
+	defaultVariant: true,
+	targeting: true,
+	percentage: true,
+	killSwitch: true,
+	metadata: true,
+} satisfies Record<keyof FeatureFlagSpec, true>;
+
 function parseFeatureSpec(spec: FeatureFlagSpec): FeatureFlagSpec {
+	for (const field of Object.keys(spec)) {
+		if (!Object.hasOwn(featureFields, field))
+			throw new TypeError(`Unknown feature field: ${field}`);
+	}
+	if (
+		spec.state !== undefined &&
+		spec.state !== "ENABLED" &&
+		spec.state !== "DISABLED"
+	) {
+		throw new TypeError("Feature state must be ENABLED or DISABLED");
+	}
 	return {
 		state: spec.state ?? "ENABLED",
 		...(spec.variants !== undefined

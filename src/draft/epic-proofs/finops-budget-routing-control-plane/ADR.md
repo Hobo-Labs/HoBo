@@ -78,3 +78,7 @@ The loopback acceptance proof measures completed requests at every applied ramp
 and restoration. Each phase observes five requests and the total must reach at
 least twenty with zero failures. Elapsed sleeps alone were insufficient evidence
 under concurrent validation load because request throughput varies with load.
+
+## Placement objective
+
+The `min-cost` preference selects the cheapest feasible candidate after the budget and eligibility checks. The price metric remains `cost`. An unsupported preference is refused when parsing the intent, before any candidate decision.

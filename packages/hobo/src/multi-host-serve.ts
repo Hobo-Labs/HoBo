@@ -5,7 +5,7 @@
 
 import { createServer, type Server } from "node:http";
 import { discoveryEnvForDependency, readDependencyConfig } from "@hobo/bindles";
-import { loadBindleDefinition } from "@hobo/cli";
+import { loadBindleDefinition, NoBindleError } from "@hobo/cli";
 import {
 	attachNamedEndpoints,
 	createInMemoryMeteringSink,
@@ -222,9 +222,7 @@ export async function serveProjectOnHost(options: {
 	const definition = await loadBindleDefinition(options.projectDir);
 	if (definition === null) {
 		ownedYard?.close();
-		throw new Error(
-			`no loadable bindle in ${options.projectDir} (need src/bindle.ts or dist/bindle.js)`,
-		);
+		throw new NoBindleError(options.projectDir);
 	}
 
 	const topology = composeBareMetalTopology(definition, {

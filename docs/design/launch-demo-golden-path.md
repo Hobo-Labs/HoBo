@@ -54,7 +54,7 @@ with branch evidence summarized in
 
 | Step | Command | Screen | Proof mode | Claim boundary |
 |---|---|---|---|---|
-| Scaffold | `npx hobo new snapshop -t fullstack` | Terminal scaffold transcript | Reference fixture | Proves command path shape, not a shipped scaffold implementation. |
+| Scaffold | `npx hobo new snapshop -t starter.cli.fullstack` | Terminal scaffold transcript | Reference fixture | Proves command path shape, not a shipped scaffold implementation. |
 | Local run | `hobo dev` | Local runtime activity screen | Simulated reference | Shows reference local-runtime behavior until live CLI evidence exists. |
 | Inspect | `hobo inspect run <run-id>` | Run inspector timeline | Reference fixture | Pins expected workflow, step, and event evidence without implementing the inspector. |
 | Plan | `hobo plan --camp preview` | Plan diff and proof-mode labels | Simulated reference | Shows expected planning evidence and unsupported-state labels without provisioning. |

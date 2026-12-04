@@ -6,7 +6,6 @@ import { test } from "vitest";
 import {
 	DATA_STORE_ENGINES,
 	DATA_STORE_OFFERING_IDS,
-	DATA_STORE_PROVIDER_FAMILIES,
 	DATA_STORE_PROVIDERS,
 	type DataStoreProviderProfile,
 	dataStoreOffering,
@@ -119,26 +118,13 @@ test("an engine is a different fact from a product (ADR-0177)", () => {
 	assert.equal(engineOfDataStoreProvider("azure-sql"), "sqlserver");
 });
 
-test("a product that hosts several engines does not get one guessed for it", () => {
-	assert.equal(engineOfDataStoreProvider("aws-rds"), "other");
-	assert.equal(engineOfDataStoreProvider("gcp-cloudsql"), "other");
-	assert.equal(engineOfDataStoreProvider("other"), "other");
-});
-
-test("every product-level PostgreSQL id is the postgres engine; a family id stays undetermined", () => {
-	for (const provider of DATA_STORE_PROVIDERS) {
-		const family = provider === "aws-rds" || provider === "gcp-cloudsql";
-		const product =
-			provider.includes("postgres") ||
-			provider === "pgedge-cloud" ||
-			provider === "azure-horizondb" ||
-			provider === "gcp-alloydb";
-		if (family) assert.equal(engineOfDataStoreProvider(provider), "other");
-		if (product) assert.equal(engineOfDataStoreProvider(provider), "postgres");
+test("only a specific product selects its data-store engine", () => {
+	for (const family of ["aws-rds", "gcp-cloudsql"]) {
+		assert.throws(() => parseDataStoreProvider(family), /provider/u);
 	}
-	// A product refines its family; the engine is known for the product only.
 	assert.equal(engineOfDataStoreProvider("aws-rds-postgres"), "postgres");
-	assert.equal(engineOfDataStoreProvider("aws-rds"), "other");
+	assert.equal(engineOfDataStoreProvider("gcp-cloudsql-postgres"), "postgres");
+	assert.equal(engineOfDataStoreProvider("other"), "other");
 });
 
 test("the engine vocabulary is closed", () => {
@@ -147,50 +133,6 @@ test("the engine vocabulary is closed", () => {
 		["sqlite", "postgres", "sqlserver", "mysql", "mongodb", "other"],
 	);
 });
-// --- vocabulary extension: product-level PostgreSQL ids + connection facts ---
-
-const ORIGINAL_PROVIDERS = [
-	"sqlite-local",
-	"cloudflare-d1",
-	"supabase-postgres",
-	"aws-rds",
-	"gcp-cloudsql",
-	"azure-sql",
-	"other",
-] as const;
-
-const ORIGINAL_OFFERINGS = [
-	"sql.relational",
-	"sql.transactions",
-	"kv.point",
-	"blob.object",
-	"journal.event-stream",
-	"cdc.stream",
-	"replica.read",
-	"backup.pitr",
-	"migrate.dual-write",
-	"observe.lag",
-] as const;
-
-test("every original provider and offering id still parses unchanged", () => {
-	for (const id of ORIGINAL_PROVIDERS) {
-		assert.equal(parseDataStoreProvider(id), id);
-	}
-	for (const id of ORIGINAL_OFFERINGS) {
-		assert.equal(parseDataStoreOfferingId(id), id);
-	}
-	// The original ids keep their position: a consumer that indexed the
-	// vocabulary by order sees the same prefix it always did.
-	assert.deepEqual(
-		DATA_STORE_OFFERING_IDS.slice(0, ORIGINAL_OFFERINGS.length),
-		ORIGINAL_OFFERINGS,
-	);
-	assert.deepEqual(
-		DATA_STORE_PROVIDERS.slice(0, ORIGINAL_PROVIDERS.length - 1),
-		ORIGINAL_PROVIDERS.slice(0, -1),
-	);
-});
-
 test("every exported provider and offering id round-trips through its parser", () => {
 	for (const id of DATA_STORE_PROVIDERS) {
 		assert.equal(parseDataStoreProvider(JSON.parse(JSON.stringify(id))), id);
@@ -205,20 +147,7 @@ test("every exported provider and offering id round-trips through its parser", (
 	);
 });
 
-test("product ids are distinct from the family ids they refine", () => {
-	assert.throws(() => parseDataStoreProvider("aws"), /provider/u);
-	assert.throws(() => parseDataStoreProvider("aws-aurora-dsql"), /provider/u);
-	for (const [product, family] of Object.entries(
-		DATA_STORE_PROVIDER_FAMILIES,
-	)) {
-		assert.notEqual(product, family);
-		assert.equal(parseDataStoreProvider(product), product);
-		assert.equal(parseDataStoreProvider(family), family);
-		assert.ok(product.startsWith(`${family}-`));
-	}
-});
-
-test("a profile written with the new ids survives a JSON round trip", () => {
+test("a product profile survives a JSON round trip", () => {
 	const profile = parseDataStoreProviderProfile({
 		provider: "aws-aurora-postgres",
 		offerings: [
@@ -235,17 +164,17 @@ test("a profile written with the new ids survives a JSON round trip", () => {
 	assert.deepEqual(profile.offerings[1]?.features, ["iam"]);
 });
 
-test("a legacy family profile matches exactly as before the extension", () => {
-	const legacy = parseDataStoreProviderProfile({
-		provider: "aws-rds",
+test("a product profile requires evidence for each requested feature", () => {
+	const profile = parseDataStoreProviderProfile({
+		provider: "aws-rds-postgres",
 		offerings: [{ id: "sql.relational" }, { id: "replica.read" }],
 	});
-	assert.deepEqual(legacy.fallbacks, [
+	assert.deepEqual(profile.fallbacks, [
 		"journal.event-stream",
 		"cdc.stream",
 		"migrate.dual-write",
 	]);
-	const match = matchDataStoreOfferings(legacy, {
+	const match = matchDataStoreOfferings(profile, {
 		features: ["sql.relational", "auth.identity-token"],
 		negotiation: "require",
 	});

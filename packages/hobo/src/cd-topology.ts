@@ -241,7 +241,9 @@ function parseYard(item: unknown, at: string): CdTopologyYard {
 		parsed.contract !== TOPOLOGY_CONTRACT_VERSION ||
 		parsed.name === "" ||
 		parsed.providerId === "" ||
-		parsed.camps.some((c) => c.kind !== "camp" || c.id === "")
+		parsed.camps.some(
+			(c) => c.kind !== "camp" || c.id === "" || c.envType.trim() === "",
+		)
 	)
 		throw new TopologyParseError(
 			"cd-topology-invalid",
@@ -264,7 +266,7 @@ function parseCamp(item: unknown, at: string, stationId: string): CampTopology {
 		!parsed.campId.startsWith(`${parsed.yardId}/`) ||
 		local === "" ||
 		parsed.provider === "" ||
-		parsed.envType === ""
+		parsed.envType.trim() === ""
 	)
 		throw new TopologyParseError(
 			"cd-topology-invalid",

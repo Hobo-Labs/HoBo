@@ -4,7 +4,7 @@ import { isJsonString, isJsonObject } from "./json.js";
 
 const MANIFEST_SCHEMA = "hobo.execution-host-capability-manifest/v1";
 const COST_SCHEMA = "hobo.cost/v1";
-const OBJECTIVES = new Set(["cost", "latency", "single-provider", "carbon", "maximize-credits"]);
+const OBJECTIVES = new Set(["min-cost", "latency", "single-provider", "carbon", "maximize-credits"]);
 const CATEGORIES = new Set(["runner", "build-machine"]);
 const CATEGORY_PORTS = {
   runner: "hobo:runner",

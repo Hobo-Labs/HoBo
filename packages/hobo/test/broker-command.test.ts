@@ -36,7 +36,7 @@ const policies = {
 		budgetUsd: 100,
 		spendCapUsd: 50,
 	},
-	delivery: { engine: "in-proc", syncMode: "manual" },
+	delivery: { reconcilerMode: "conductor", syncMode: "manual" },
 };
 
 let dir: string;
@@ -145,7 +145,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 			"@hobo/provider-local-host",
 		);
 		expect(data.receipt.placements[0]?.marginalPrice).toBe("0.00");
-		expect(data.ticket.engine).toBe("in-proc");
+		expect(data.ticket.reconcilerMode).toBe("conductor");
 		const types = data.events.map((event) => event.type);
 		expect(types).toContain("broker.Resolved");
 		expect(types).toContain("broker.ScaleRequested");
@@ -205,6 +205,13 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		} as never);
 		expect(init.ok).toBe(true);
 		expect(init.code).toBe("HOBO_BROKER_CONFIG_INIT");
+		expect(
+			initStation({
+				hoboHome: project,
+				name: "local",
+				importRailDocPath: join(project, "hobo.broker.json"),
+			}).activatedRailHash,
+		).toBeTruthy();
 
 		// SAFETY: assertion required at this I/O or test boundary.
 		const summary = await command.run({

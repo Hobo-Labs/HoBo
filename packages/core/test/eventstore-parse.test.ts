@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
 	eventPositionToText,
-	FENCING_COMPAT,
 	fenceTokenToText,
 	OptimisticSequenceConflictError,
 	parseEventPosition,
 	parseFenceToken,
 	StaleFenceError,
+	UNCLAIMED_STREAM_EPOCH,
 } from "../src/index.js";
 
 describe("eventstore position/fence parse", () => {
@@ -30,6 +30,6 @@ describe("eventstore position/fence parse", () => {
 		const conflict = new OptimisticSequenceConflictError("s", 0, 1);
 		expect(fence.code).toBe("STALE_FENCE");
 		expect(conflict.code).toBe("OPTIMISTIC_SEQUENCE_CONFLICT");
-		expect(FENCING_COMPAT.UNFENCED_EPOCH).toBe(0n);
+		expect(UNCLAIMED_STREAM_EPOCH).toBe(0n);
 	});
 });

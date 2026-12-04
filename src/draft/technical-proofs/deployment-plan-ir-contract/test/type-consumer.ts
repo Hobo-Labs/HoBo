@@ -46,7 +46,7 @@ export const plan: DeploymentPlan = {
   resources: [resource],
   edges: [],
   meta: {
-    objective: "cost",
+    objective: "min-cost",
     provenance: {
       sourceManifestHash: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       catalogContentHash: "sha256:2222222222222222222222222222222222222222222222222222222222222222",

@@ -48,7 +48,6 @@ jobs:
             scripts/ci/route-runner.mts
             scripts/ci/runner-routing.mts
             .hobo/ci.json
-            packages/ci/src/fleet-overflow.ts
       - id: route
         uses: ./.github/actions/route-runner
         with:
@@ -57,7 +56,7 @@ jobs:
   ts-autocode-release-contract:
     name: ts-autocode pin cone + npm dry-run
     needs: route
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683

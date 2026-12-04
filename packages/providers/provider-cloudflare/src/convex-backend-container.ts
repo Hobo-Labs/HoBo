@@ -78,17 +78,6 @@ export class ConvexCloudflareContainersError extends Error {
 	}
 }
 
-/**
- * @deprecated Temporary is the intended path — kept as no-op so callers that
- * previously refused Temporary stop blocking anon Containers attempts.
- */
-export function assertCloudflareContainersSupportedForConvex(_input: {
-	readonly temporaryAccount?: boolean;
-}): void {
-	// Anon Temporary Accounts is the ship path. Containers API may still 403;
-	// provisionConvexBackendOnCloudflare surfaces that with claimUrl evidence.
-}
-
 export function parseWorkersDevUrl(
 	stdout: string,
 	stderr: string,

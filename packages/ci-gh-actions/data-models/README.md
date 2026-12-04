@@ -28,14 +28,12 @@ summary). `onboarding.cue` constrains them. The `mesh-*` fixtures pin that an
 older node's advertisement (none of the new fields) is valid, that an
 advertisement cannot state its own trust level or carry a private key, and
 that a report's trust level is one of three. `src/mesh-records.ts` is the only
-place these are parsed and written. The routing snapshot the mesh used to
-publish to a repository variable (`MeshFleetState`) is retired: runner routing
-asks the relay for a fleet verdict instead (ADR-0180).
+place these are parsed and written. Runner selection uses the box relay's routing slip at
+`refs/hobo/routing-slip`.
 
-`fleet_verdict.proto` owns the fleet verdict runner routing asks a relay for
-(ADR-0180): `FleetVerdict`, the labels new work should stay off with one of
-two reasons each, and `FleetVerdictReport`, what a relay with a view of the
-fleet sends to set it, signed with the reporter's Ed25519 key and carrying
+`fleet_verdict.proto` defines the hosted operational reporting contract
+(ADR-0180). `FleetVerdict` lists the blocked labels and their reasons.
+`FleetVerdictReport` is a submission signed with an enrolled reporter's Ed25519 key and carrying
 its `mode` (`shadow` or `report`). The same file owns what the hosted relay
 keeps and shows about reporters: `FleetReporterEnrollments` (who may report,
 public keys only, from `HOBO_CI_FLEET_REPORTERS_JSON`), `FleetReporterState`
@@ -48,7 +46,7 @@ verdict may block nothing, that a report cannot stand longer than 180
 seconds and must name its mode, that a reason outside the two is refused,
 that a capacity figure in a verdict is invalid (none leaves the relay), that
 an enrollment holds no private key, and that a status carries no key at all.
-ADR-0181 supersedes the verdict's transport with the routing slip below.
+The scheduled CI health monitor consumes the reporter status and allowance.
 
 `routing_slip.proto` owns the routing slip (ADR-0181): the box relay's
 current routing answer for one repository, one route per class (`pr`, `fork`,

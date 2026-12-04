@@ -1,23 +1,20 @@
 ---
 type: Architecture Decision Record
 title: "Runner Routing Asks the Relay for a Fleet Verdict"
-description: "Whether the fleet can take a run is decided by the relay and asked for over HTTP at decision time. No capacity figure leaves the relay, and nothing about the fleet reaches the route job through a repository variable or an environment variable."
+description: "The hosted relay accepts signed fleet reports, publishes agreement, and supplies per-reporter freshness and per-label allowances to CI health. ADR-0181 supersedes this record for runner selection."
 tags: [hobo, design, adr, ci, relay, routing, fleet]
 ---
 
 # ADR-0180 — Runner Routing Asks the Relay for a Fleet Verdict {#adr-0180}
 
-**Status:** Superseded for transport by
-[ADR-0181](routing-slips.md#adr-0181) (2026-11-13): the route job reads the
-box relay's routing slip instead of asking the hosted relay. The rule stands:
-the relay decides and no capacity figure leaves it. Accepted, amended
-2026-11-12 ("Signed reports, agreement and allowance" and "Routing rules,
-workflows, monitor and retirement" below).
-Built: the record, the relay routes and stores, signed reports, agreement
-among enrolled reporters, the allowance, the reporter status route, the
-route job's client, the box's reporter, the main gate's re-ask, the monitor
-and the retirement. Its operating record is
-[finding 145](../../ci/findings/0145-fleet-verdict-channel-operating-record.md).
+**Status:** Accepted 2026-11-12. The signed reporting, agreement,
+allowance and repository-authenticated status contracts below support
+operational inspection, the post-deploy check and the CI health monitor.
+ADR-0181 superseded this record's route-job HTTP client and box sender.
+Current box workers publish routing decisions to Git. The routing rules,
+rollout, and implementation descriptions below record the original decision.
+[Routing slips](routing-slips.md#adr-0181) · [CI health monitor](../../ci/health-monitor.md) · [Operating record](../../ci/findings/0145-fleet-verdict-channel-operating-record.md)
+
 **Date:** 2026-11-12
 **Amends:** [CI Relay Mesh](../ci-relay-mesh.md), "Routing reads the mesh when
 it can" and "No hosted database in the job path";

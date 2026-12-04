@@ -1,3 +1,4 @@
+import type { CapabilityPortKind } from "@hobo/core";
 import {
 	EQUIVALENCE_CLASSES,
 	INITIAL_CAPABILITY_PORTS,
@@ -18,7 +19,6 @@ import type {
 	CostSignal,
 	Match,
 	Outputs,
-	PortKind,
 	PortRequest,
 	ProviderClient,
 	ResourcePlan,
@@ -120,7 +120,7 @@ export function createLakebedProvider(
 				),
 			};
 		},
-		client(port: PortKind, outputs: Outputs): ProviderClient {
+		client(port: CapabilityPortKind, outputs: Outputs): ProviderClient {
 			const classKey = classForPort(port);
 			if (classKey === undefined) {
 				throw new Error(`lakebed provider has no client for port ${port}`);

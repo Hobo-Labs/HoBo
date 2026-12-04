@@ -92,8 +92,6 @@ import {
 	resolveWorkerMemoryConfig,
 	resolveWorkerSlotConfig,
 	resolveWorkerStorePlan,
-	retireRepositoryVariables,
-	routingEnvironmentNamesSet,
 	runnerRoutingLabels,
 	runningAsControllerRelease,
 	singleFlight,
@@ -312,9 +310,9 @@ const publicOrigin =
 		: required("HOBO_CI_PUBLIC_URL");
 // The secret only authenticates pushed webhooks; pull mode never verifies one.
 const webhookSecret =
-	plan.admission === "pull" && !process.env.HOBO_CI_WEBHOOK_SECRET
+	plan.admission === "pull"
 		? randomBytes(32).toString("hex")
-		: required("HOBO_CI_WEBHOOK_SECRET");
+		: readFileSync(required("HOBO_CI_WEBHOOK_SECRET_FILE"), "utf8").trimEnd();
 // Slots bound container count only. Memory admission also requires active + reserved
 // requests (including a warm container) to fit the host/cgroup budget, and reserves
 // the heavy class for trunk. While a trunk lease is active, prCapWithTrunk limits
@@ -618,10 +616,7 @@ try {
 				return false;
 			}
 		},
-		builderCacheCap:
-			process.env.HOBO_CI_WORKER_BUILDER_CACHE_CAP ??
-			process.env.HOBO_CI_WORKER_BUILDER_KEEP_STORAGE ??
-			"4GB",
+		builderCacheCap: process.env.HOBO_CI_WORKER_BUILDER_CACHE_CAP ?? "4GB",
 		jobInodes: {
 			workRoot: inodeReserve("HOBO_CI_WORKER_WORKDIR_INODES", 200_000),
 			dockerDataRoot: inodeReserve("HOBO_CI_WORKER_CONTAINER_INODES", 170_000),
@@ -635,7 +630,6 @@ try {
 			storageReserveForJob(jobName),
 		);
 	const listWorkerContainers = () => {
-		if (docker.listWorkerContainers) return docker.listWorkerContainers();
 		if (!docker.list) throw new Error("docker driver missing list");
 		return docker.list("hobo.ci/isolated=1");
 	};
@@ -1406,7 +1400,7 @@ try {
 
 	log("hobo_ci_isolated_worker_started", {
 		commit: daemonCommit ?? "unknown",
-		routingPolicy: routingPolicy.source,
+		routingPolicy: routingPolicy.path,
 		store: plan.store.kind,
 		admission: plan.admission,
 		publicOrigin,
@@ -1433,15 +1427,6 @@ try {
 		drainTimeoutMs,
 		stopMode,
 	});
-	// Routing comes from committed policy (ADR-0181, decision 4): name, once, any
-	// routing variable still set on the box, so an override that stopped
-	// applying is visible. Never its value.
-	const ignoredRoutingNames = routingEnvironmentNamesSet(process.env);
-	if (ignoredRoutingNames.length > 0)
-		log("hobo_ci_routing_environment_ignored", {
-			names: ignoredRoutingNames.join(","),
-			policy: routingPolicy.source,
-		});
 
 	gcTimer = setInterval(runGc, gcIntervalMs);
 	pollTimer = setInterval(() => {
@@ -1700,17 +1685,6 @@ try {
 				decide: decideSlip,
 				enabled: () => !draining,
 				log,
-				// Once per start, on the leader: delete the retired variables
-				// (ADR-0181, decision 6). A 403 is logged once and never retried here.
-				onFirstLead: async () => {
-					for (const target of await connectedTargets())
-						await retireRepositoryVariables(github, {
-							installationId: target.installationId,
-							repository: target.repository,
-							names: routing.retiredVariables,
-							log,
-						});
-				},
 			})
 		: undefined;
 	if (!slipIssuer)

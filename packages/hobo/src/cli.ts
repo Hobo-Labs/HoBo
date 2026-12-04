@@ -26,6 +26,7 @@ import { createAccessCommand } from "./access-command.js";
 import { createAddCommand, registerInstallable } from "./add-command.js";
 import { createAttestCommand } from "./attest-command.js";
 import { createAuthMdIdentityCommand } from "./auth-md-command.js";
+import { normalizeComponentHostKind } from "./bare-metal-yard.js";
 import { createBrokerCommand } from "./broker-command.js";
 import { createBrokerAwareUpCommand } from "./broker-up-command.js";
 import { createCanDeployCommand } from "./can-deploy-command.js";
@@ -186,7 +187,7 @@ export function createComposedHoboCli(
 				process.env.VERCEL_TOKEN,
 		);
 	const deployRuntime =
-		explicitFixture || cloudConfigured ? runtime : undefined;
+		explicitFixture || cloudConfigured || runtime.deployment.kind === "cd" ? runtime : undefined;
 	// `sandbox` and its `test` alias share one command; each run() boots its OWN
 	// fresh runtime-local Camp (isolation), so no shared runtime is threaded here.
 	const sandbox = createSandboxCommand();
@@ -211,14 +212,8 @@ export function createComposedHoboCli(
 									...(isJsonString(hoboHome) && hoboHome.length > 0
 										? { hoboHome }
 										: undefined),
-									...(hostEnv === "local" ||
-									hostEnv === "wasm" ||
-									hostEnv === "oci" ||
-									hostEnv === "cloud-native" ||
-									hostEnv === "isolated-wasm" ||
-									hostEnv === "bare-metal" ||
-									hostEnv === "runtime-local"
-										? { componentHost: hostEnv }
+									...(hostEnv !== undefined
+										? { componentHost: normalizeComponentHostKind(hostEnv) }
 										: undefined),
 									emitProgress,
 								});
@@ -256,7 +251,8 @@ export function createComposedHoboCli(
 			// Remote --broker / --anonymous paths use discovery + credential presenter.
 			// The cloud mock `createUpCommand` remains for tests that wire it directly.
 			up: createBrokerAwareUpCommand({
-				...(deployRuntime ? { runtime: deployRuntime } : undefined),
+				runtime,
+				localYardReady: deployRuntime !== undefined,
 				persistentLocal: !explicitFixture,
 				authMdFetch: options.authMdFetch ?? fetch,
 			}),
@@ -283,6 +279,7 @@ export function createComposedHoboCli(
 			// CD failure disposition (A2H default / sandboxed self-heal).
 			incident: createIncidentCommand(),
 			down: createLocalDeploymentDownCommand(
+				runtime.store,
 				deployRuntime
 					? createDownCommand({ runtime: deployRuntime })
 					: undefined,

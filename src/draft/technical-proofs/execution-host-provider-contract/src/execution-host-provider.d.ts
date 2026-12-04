@@ -1,7 +1,7 @@
 import { type JsonValue } from "./json.js";
 export type ExecutionHostCategory = "runner" | "build-machine";
 export type ExecutionHostObjective =
-  | "cost"
+  | "min-cost"
   | "latency"
   | "single-provider"
   | "carbon"

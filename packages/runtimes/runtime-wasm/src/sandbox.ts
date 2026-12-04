@@ -7,7 +7,7 @@
  *   - Optional override: prebuilt `dist/wasm/<name>.wasm` or `src/wasm/<name>-guest.mjs`
  *   - HTTP frameworks live in `packages/adapters/*` (e.g. `@hobo/adapter-hono`), never core
  *
- * Driven through HoBo CLI (Yard component host = wasm | isolated-wasm):
+ * Driven through HoBo CLI (Yard component host = wasm):
  *   - `hobo yard ensure` / `init --host wasm` / `doctor` → toolchain under HOBO_HOME
  *   - Camp mesh injects bindle env on every hop (`x-hobo-env-*` / `x-hobo-bindle-env`)
  */
@@ -33,7 +33,7 @@ import { isJsonString } from "./json.js";
 /** Fetch handler shape shared with Camp mesh. */
 export type FetchHandler = (input: Request) => Response | Promise<Response>;
 
-// public-contract: the wasmtime version the isolated-wasm toolchain pins to.
+// public-contract: the wasmtime version the wasm toolchain pins to.
 export const PINNED_WASMTIME_VERSION = "46.0.1";
 
 // public-contract: wire prefix for per-key bindle env injected over mesh hops.
@@ -218,7 +218,7 @@ export async function ensureWasmtimeBinary(
 
 	if (!download) {
 		throw new Error(
-			`wasmtime >= ${PINNED_WASMTIME_VERSION} not found; run \`hobo yard ensure\` (or \`hobo yard init --host isolated-wasm\`)`,
+			`wasmtime >= ${PINNED_WASMTIME_VERSION} not found; run \`hobo yard ensure\` (or \`hobo yard init --host wasm\`)`,
 		);
 	}
 
@@ -363,7 +363,7 @@ function resolveJcoTool(): JcoTool {
 }
 
 /**
- * Ensure the isolated-wasm Camp component host can run: wasmtime + jco.
+ * Ensure the wasm Camp component host can run: wasmtime + jco.
  * Called from `hobo yard ensure|init|doctor` and automatically from `hobo dev`.
  */
 export async function ensureIsolatedWasmToolchain(
@@ -392,7 +392,7 @@ export async function ensureIsolatedWasmToolchain(
 	const jco = resolveJcoTool();
 	notes.push(`jco ${jco.version} at ${jco.binPath}`);
 	emit(
-		`hobo: isolated-wasm toolchain ready (wasmtime ${wasmtime.version}, jco ${jco.version})`,
+		`hobo: wasm toolchain ready (wasmtime ${wasmtime.version}, jco ${jco.version})`,
 	);
 
 	return {
@@ -446,7 +446,7 @@ export function resolvePrivateWasmGuest(options: {
 			: join(projectDir, options.modulePath);
 		if (!existsSync(absolute)) {
 			throw new Error(
-				`isolated-wasm: modulePath not found for resource '${name}': ${absolute}`,
+				`wasm: modulePath not found for resource '${name}': ${absolute}`,
 			);
 		}
 		return {
@@ -724,7 +724,7 @@ export async function componentizePrivateGuest(options: {
 }
 
 /**
- * Resolve + componentize **any** private bindle resource for isolated-wasm.
+ * Resolve + componentize **any** private bindle resource for wasm.
  *
  * Default: bundle `src/<resourceName>.ts` (export app|default|handler|fetch).
  * Optional: `modulePath`, prebuilt `.wasm`, or explicit `-guest.mjs`.
@@ -784,7 +784,7 @@ export async function preparePrivateWasmComponent(options: {
 			writeFileSync(bundledGuest, readFileSync(resolved.guestSourcePath));
 		} else {
 			throw new Error(
-				`isolated-wasm: no source for private resource '${options.resourceName}' in ${options.projectDir}. ` +
+				`wasm: no source for private resource '${options.resourceName}' in ${options.projectDir}. ` +
 					`Add src/${options.resourceName}.ts exporting app|default|handler|fetch ` +
 					`(function or { fetch }), or dist/wasm/${options.resourceName}.wasm.`,
 			);

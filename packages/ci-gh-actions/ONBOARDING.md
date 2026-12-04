@@ -66,7 +66,7 @@ same browser and origin can create the SDK client with
 the owner session delegates `getPolicy`, `getInstallations`, `putDesiredPolicy`,
 `putProvider`, and `connectIsolatedRepository`, without exposing the account
 token to the browser. Other SDK methods require their normal account credentials;
-the hosted control plane disables the legacy `putPolicy` method.
+the control plane accepts desired policy and validates it against provisioned offers.
 To update an existing provider, copy its offer from `getPolicy()` and call
 `putProvider(offer, { revision })` with that response's revision. The operation
 can change the provider budget and concurrency and conservatively increase the

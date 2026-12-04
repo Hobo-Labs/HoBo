@@ -52,6 +52,7 @@ function offer(id: string, free = 0, price = 1000) {
 		observedAt: "2026-10-26T00:00:00Z",
 		validUntil: "2026-11-01T00:00:00Z",
 		sourceUrl: "https://example.test/usage",
+		backend: "gh-actions",
 		bridgeAcknowledged: true,
 	});
 }
@@ -71,6 +72,8 @@ function account() {
 function lease(offerId: string, free: number, paid = 0) {
 	return create(LeaseSchema, {
 		accountId: "a",
+		provider: offerId === "gh" ? "github" : "blacksmith",
+		providerAccountId: offerId,
 		offerId,
 		state: "running",
 		reservedMinutes: 10,
@@ -80,24 +83,20 @@ function lease(offerId: string, free: number, paid = 0) {
 }
 
 describe("account allocation routing", () => {
-	it("preserves legacy fleet overflow while honoring an authored budget objective", () => {
+	it.each([
+		false,
+		true,
+	])("ranks all funded offers by cost (shared policy %s)", (shared) => {
 		const a = account();
 		const arc = offer("arc", 0, 100);
 		arc.provider = "kubernetes";
 		arc.backend = "gh-actions";
-		arc.runsOn = "arc-test";
 		const github = offer("gh", 0, 1);
 		a.offers = [arc, github];
-
-		// Legacy fleet routing keeps ARC even when GitHub overflow is cheaper.
+		if (shared) a.budgetPolicy = common();
+		expect(route(a, [], now)?.offer.id).toBe("gh");
+		github.budgetMicros = 9;
 		expect(route(a, [], now)?.offer.id).toBe("arc");
-		// Shared policy explicitly requests the lowest paid cost across offers.
-		a.budgetPolicy = common({ objective: "min-cost" });
-		expect(route(a, [], now)?.offer.id).toBe("gh");
-		// Admission constraints apply before legacy fleet preference too.
-		a.budgetPolicy = undefined;
-		arc.budgetMicros = 999;
-		expect(route(a, [], now)?.offer.id).toBe("gh");
 	});
 	it("keeps settled old-period money separate after explicit funded rollover", () => {
 		const a = account();
@@ -239,12 +238,48 @@ describe("account allocation routing", () => {
 					workload: "ci",
 					unit: "USD.micros",
 					maximum: 100,
-					target: "gh",
+					target: "github:gh",
 				},
 			],
 		});
 		expect(route(a, [], now)?.offer.id).toBe("blacksmith");
 		present(a.offers[0]).spentMicros = 101;
+		expect(route(a, [], now)).toBeUndefined();
+	});
+	it("refuses a charged lease with an unidentified payer", () => {
+		const incomplete = lease("gh", 0);
+		incomplete.providerAccountId = "";
+		const refusals: string[] = [];
+		expect(
+			route(account(), [incomplete], now, {
+				onRefusal: (reason) => refusals.push(reason.code),
+			}),
+		).toBeUndefined();
+		expect(refusals).toEqual(["budget.payer-unidentified"]);
+	});
+	it("isolates a payer cap when providers use the same native account ID", () => {
+		const a = account();
+		const depot = offer("depot", 0, 1);
+		depot.provider = "depot";
+		depot.providerAccountId = "payer";
+		const other = offer("blacksmith");
+		other.providerAccountId = "payer";
+		other.enabled = false;
+		other.spentMicros = 1;
+		a.offers = [depot, other];
+		a.budgetPolicy = common({
+			constraints: [
+				{
+					key: "provider.cost",
+					workload: "ci",
+					unit: "USD.micros",
+					target: "depot:payer",
+					maximum: 10,
+				},
+			],
+		});
+		expect(route(a, [], now)?.offer.id).toBe("depot");
+		depot.spentMicros = 1;
 		expect(route(a, [], now)).toBeUndefined();
 	});
 	it("cannot mint free headroom by renaming a logical account or offer", () => {
@@ -418,6 +453,7 @@ describe("account allocation routing", () => {
 		const a = account();
 		const foreign = lease("blacksmith", 10);
 		foreign.accountId = "other";
+		foreign.providerAccountId = "other-payer";
 		expect(route(a, [foreign], now)?.offer.id).toBe("blacksmith");
 	});
 	it("counts settled usage, and resets free balances only on new measured evidence", () => {
@@ -492,6 +528,20 @@ describe("configuration boundary", () => {
 				.accounts[0]?.id,
 		).toBe("a");
 	});
+	it.each([
+		"",
+		"unknown",
+	])("refuses an undeclared execution backend %j on import and routing", (backend) => {
+		const c = config();
+		const a = present(c.accounts[0]);
+		const o = present(a.offers[0]);
+		a.offers = [o];
+		o.backend = backend;
+		expect(() =>
+			parseConfiguration(toJsonString(ConfigurationSchema, c)),
+		).toThrow("unsupported execution backend");
+		expect(route(a, [], now)).toBeUndefined();
+	});
 	it("rejects duplicated provider-account allowances even inside an account", () => {
 		const c = config();
 		present(c.accounts[0]).offers.push({
@@ -501,6 +551,18 @@ describe("configuration boundary", () => {
 		expect(() =>
 			parseConfiguration(toJsonString(ConfigurationSchema, c)),
 		).toThrow(/one owner/);
+	});
+	it.each([
+		"",
+		"  ",
+	])("rejects a blank offer payer %j on import and direct routing", (native) => {
+		const c = config();
+		const a = present(c.accounts[0]);
+		present(a.offers[0]).providerAccountId = native;
+		expect(route(a, [], now)).toBeUndefined();
+		expect(() =>
+			parseConfiguration(toJsonString(ConfigurationSchema, c)),
+		).toThrow(/entitlement/);
 	});
 	it("rejects unknown provider and unpinned bridge refs", () => {
 		const c = config();

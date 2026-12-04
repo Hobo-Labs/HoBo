@@ -97,9 +97,9 @@ describe("engine conformance kit", () => {
 		}
 		// One pair for the load case, one per phase boundary for the resume
 		// case, and one per crash window (a crash-free run, then a crash before
-		// and after each of eight side effects) — and every transfer was closed
+		// and after each of seven side effects) — and every transfer was closed
 		// by the run that opened it.
-		assert.equal(links.length, 1 + 8 + 17);
+		assert.equal(links.length, 1 + 8 + 15);
 		for (const link of links) assert.deepEqual(link.open(), []);
 	});
 

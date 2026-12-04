@@ -195,7 +195,7 @@ export interface DatabasePort {
 // retrieval surface is a first-class `search` port ([Plan 32](./data-plane.md#plan-32)/[ADR-0034](./adr/03-data-plane.md#adr-0034)), not just a database flag.
 
 export interface Capability {
-  port: PortKind;                       // "database" | "compute" | "objectStore" | ...
+  port: CapabilityPortKind;                       // "database" | "compute" | "objectStore" | ...
   satisfies(req: PortRequest): Match;   // full | partial(missing[]) | none — capability negotiation
   estimateCost(req: PortRequest): CostSignal;
 }
@@ -206,7 +206,7 @@ export interface CloudProvider {
   capabilities: Capability[];
   realize(plan: ResourcePlan): { iac: IacProgram; build?: BuildSpec };
   capabilityManifest(): CapabilityManifest;     // machine-readable signs (Plan 6)
-  client(port: PortKind, outputs: Outputs): unknown; // the runtime client for ctx.bindings
+  client(port: CapabilityPortKind, outputs: Outputs): unknown; // the runtime client for ctx.bindings
 }
 
 export interface IacProvider {
@@ -235,7 +235,7 @@ The Planner is a pure function (easy to test, replayable): `plan(bindle, config,
    - `none` → reject.
    - If no definition can satisfy a `require`, emit `deployment.PlanRejected` with a precise reason (good for agents to self-correct).
 4. **Region & colocation** — honor explicit regions; otherwise pick a region satisfying all colocated resources' constraints (latency edges from `bind`), minimizing cross-provider/cross-region egress.
-5. **Objective ranking** ([Plan 25](./platform-engineering.md#plan-25)/[ADR-0033](./adr/01-architecture-core.md#adr-0033)) — when multiple candidates satisfy `full` and tie on specificity + explicit `priority`, rank by the **configurable objective** (`cost`|`latency`|`single-provider`|`carbon`, **default = min-cost within constraints**), then a **stable tiebreak** (definition id). Deterministic, not a solver/LLM; rationale recorded in `match.Decided` + as `meta` on `deployment.Planned`.
+5. **Objective ranking** ([Plan 25](./platform-engineering.md#plan-25)/[ADR-0033](./adr/01-architecture-core.md#adr-0033)) — when multiple candidates satisfy `full` and tie on specificity + explicit `priority`, rank by the **configurable objective** (`min-cost`|`latency`|`single-provider`|`carbon`, **default = min-cost within constraints**), then a **stable tiebreak** (definition id). Deterministic, not a solver/LLM; rationale recorded in `match.Decided` + as `meta` on `deployment.Planned`.
 6. **Emit `DeploymentPlan`** — DAG of `ResourcePlan{ name, port, provider, options, deps, strategy }`, each tagged with its resolved provider + merged `.with(...)` options (only the resolved provider's block survives).
 
 The plan is content-addressed and stored via `deployment.Planned`, so the exact decisions are auditable and re-runnable.

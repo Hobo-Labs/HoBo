@@ -1,5 +1,5 @@
 // public-contract: version tag for the topology object model shared across bindle/camp/yard parsing.
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-shape-in-symbol-names, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: these are the established legacy provider-selection and public CampShape compatibility contracts. */
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: Camp configuration accepts structured labels and resource properties. */
 export const TOPOLOGY_CONTRACT_VERSION = "hobo.topology-objects/v1" as const;
 
 /** Provider-neutral JSON value for resolver/resource config (no secrets). */
@@ -10,20 +10,6 @@ export type JsonValue =
 	| string
 	| readonly JsonValue[]
 	| Readonly<{ readonly [key: string]: JsonValue }>;
-
-/**
- * @deprecated Legacy provider selection used only by compatibility parsers.
- * Provider ownership lives on Yard; camps no longer author provider IDs.
- */
-// Deliberately richer than the wire form: retained so legacy camp files stay
-// parseable; generated topology_camp_pb.ts ProviderSelection is the wire type.
-// domain-view: legacy compatibility-parser view; permanent by design.
-export interface ProviderSelection {
-	readonly kind: "provider-selection";
-	readonly providerId: string;
-	readonly selector: string;
-	readonly options: Readonly<Record<string, unknown>>;
-}
 
 export interface ResolverPin {
 	readonly slot: string;
@@ -74,7 +60,7 @@ export interface Camp {
 	readonly envType: string;
 	/**
 	 * Which segment of the workload this Camp is, when it is one of the named
-	 * tiers. Optional because a Camp predates the vocabulary and because a
+	 * tiers. Optional because a
 	 * workload may segment on an axis the standard tiers do not name; absent
 	 * means "untiered", never "app".
 	 */
@@ -95,7 +81,8 @@ export interface Camp {
 }
 
 export interface CampConfig {
-	readonly envType?: string;
+	/** Declared environment class for policy and placement, independent of the Camp name. */
+	readonly envType: string;
 	/** One of `CAMP_TIERS`; stated, never inferred from the Camp's name. */
 	readonly tier?: string;
 	readonly require?: readonly string[];
@@ -104,27 +91,13 @@ export interface CampConfig {
 	readonly resolverConfig?: Partial<PrimitiveResolverConfig>;
 	readonly resourceMappings?: readonly ResourceMappingRule[];
 	readonly runtimeRequirements?: readonly string[];
-	/**
-	 * @deprecated Camps no longer own Bindles. Rejected at parse with migration error.
-	 */
-	readonly bindle?: unknown;
-	/**
-	 * @deprecated Provider selection belongs on Yard. Rejected unless used via
-	 * legacy attach helper with an enclosing Yard.
-	 */
-	readonly defaultProvider?: ProviderSelection;
-	/** @deprecated */
-	readonly tiers?: Readonly<Record<string, ProviderSelection>>;
-	/** @deprecated */
-	readonly bindings?: Readonly<Record<string, ProviderSelection>>;
-	/** @deprecated runtime backends are Camp substrate requirements, not owned providers */
-	readonly runtime?: unknown;
 }
 
-export interface CampShape {
-	readonly id?: string;
-	readonly env?: string;
-	readonly envType?: string;
+/** Provider-neutral Camp fields used by placement policy. */
+export interface CampContract {
+	readonly id: string;
+	readonly env: string;
+	readonly envType: string;
 	readonly require: readonly string[];
 	readonly prefer: readonly string[];
 	readonly labels: Readonly<Record<string, string>>;

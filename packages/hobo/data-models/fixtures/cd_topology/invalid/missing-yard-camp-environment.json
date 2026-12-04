@@ -1,0 +1,7 @@
+{
+	"kind": "yard",
+	"contract": "hobo.topology-objects/v1",
+	"name": "relay",
+	"providerId": "local",
+	"camps": [{ "kind": "camp", "id": "prod" }]
+}

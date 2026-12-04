@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "vitest";
+import { z } from "zod";
 import { fileURLToPath } from "node:url";
 
 import {
   CONTROL_PLANE_EVENT_TYPES,
+  CONTROL_PLANE_BODY_ZOD_SCHEMAS,
   CORE_EVENT_ENVELOPE_COMPATIBILITY,
   createDispatchDecidedEvent,
   createFixtureEventForType,
@@ -20,7 +22,6 @@ import {
   roundTripEventThroughProtobuf,
   serializeEvent,
   stableDigest,
-  upcastEvent,
   validateControlPlaneEvent
 } from "../src/control-plane-events.js";
 import { isJsonString } from "../src/json.js";
@@ -41,6 +42,10 @@ test("schemas publish every control-plane event type and round-trip through the 
 
   assert.deepEqual(schema.properties.type.enum, CONTROL_PLANE_EVENT_TYPES);
   assert.equal(schema.properties.schemaVersion.const, 1);
+  const { $schema, ...decisionBody } = z.toJSONSchema(CONTROL_PLANE_BODY_ZOD_SCHEMAS["match.Decided"]);
+  assert.equal($schema, "https://json-schema.org/draft/2020-12/schema");
+  assert.equal(schema.allOf[0].if.properties.type.const, "match.Decided");
+  assert.deepEqual(schema.allOf[0].then.properties.data, decisionBody);
   assert.deepEqual(schema.required, CORE_EVENT_ENVELOPE_COMPATIBILITY.requiredFields);
   assert.deepEqual(schema["x-hobo-requiredBodyFields"], REQUIRED_EVENT_BODY_FIELDS);
   assert.match(protoText, /message ControlPlaneEvent/);
@@ -91,7 +96,7 @@ test("deployment.Planned content-addresses the deterministic DeploymentPlan payl
       { name: "api", port: "hobo:runtime/workflow", provider: "aws", deps: ["assets"] }
     ],
     meta: {
-      objective: "cost",
+      objective: "min-cost",
       matchDecisionIds: ["match-assets"]
     }
   };
@@ -106,7 +111,7 @@ test("match.Decided carries ADR-0033 ranking, rejected candidates, objective, ti
   const decided = createMatchDecidedEvent({
     resourceId: "assets",
     winner: "aws-s3-standard",
-    objective: "cost",
+    objective: "min-cost",
     catalogContentHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     ranking: [
       {
@@ -116,7 +121,7 @@ test("match.Decided carries ADR-0033 ranking, rejected candidates, objective, ti
         priority: 10,
         objectiveScore: 0.13,
         rank: 1,
-        rationale: "objective=cost; region=us-east-1; provider=aws"
+        rationale: "objective=min-cost; region=us-east-1; provider=aws"
       },
       { definitionId: "azure-blob-standard", specificity: 2, priority: 10, objectiveScore: 0.17, rank: 2 }
     ],
@@ -140,7 +145,7 @@ test("match.Decided carries ADR-0033 ranking, rejected candidates, objective, ti
   ]);
   assert.equal(decided.data.tie, false);
   assert.equal(decided.data.ranking[0].region, "us-east-1");
-  assert.match(decided.data.ranking[0].rationale, /objective=cost/);
+  assert.match(decided.data.ranking[0].rationale, /objective=min-cost/);
 });
 
 test("dispatch.Decided pins the CreditLedgerView seq and reservation input used by maximize-credits", () => {
@@ -176,7 +181,7 @@ test("adversarial validation rejects missing envelope linkage and absent current
   const missingTie = createMatchDecidedEvent({
     resourceId: "assets",
     winner: "aws-s3-standard",
-    objective: "cost",
+    objective: "min-cost",
     catalogContentHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     ranking: [{ definitionId: "aws-s3-standard", specificity: 1, priority: 0, objectiveScore: 1, rank: 1 }],
     rejectedCandidates: [],
@@ -188,27 +193,22 @@ test("adversarial validation rejects missing envelope linkage and absent current
   assert.match(validateControlPlaneEvent(missingTie).errors.join("\n"), /match.Decided tie must be a boolean/);
 });
 
-test("legacy match.Decided bodies upcast tie=false but broken event bodies fail with precise reasons", () => {
-  const oldEvent = {
-    ...createMatchDecidedEvent({
-      resourceId: "assets",
-      winner: "aws-s3-standard",
-      objective: "cost",
-      catalogContentHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      ranking: [{ definitionId: "aws-s3-standard", specificity: 1, priority: 0, objectiveScore: 1, rank: 1 }],
-      rejectedCandidates: []
-    }),
-    schemaVersion: 0
-  };
-  delete oldEvent.data.tie;
-
-  const upcasted = upcastEvent(oldEvent);
-
-  assert.equal(upcasted.schemaVersion, 1);
-  assert.equal(upcasted.data.tie, false);
-  assert.equal(validateControlPlaneEvent(upcasted).ok, true);
+test("matching rejects invented catalog evidence, unknown fields, and unsupported event versions", async () => {
+  const event = createFixtureEventForType("match.Decided");
+  const { tie, ...missingTie } = event.data;
+  assert.equal(tie, false);
+  assert.throws(() => createMatchDecidedEvent(missingTie));
+  for (const fields of [{ rejected: [] }, { catalogHash: event.data.catalogContentHash }]) {
+    assert.throws(() => createMatchDecidedEvent({ ...event.data, ...fields }));
+    const malformed = { ...event, data: { ...event.data, ...fields } };
+    assert.equal(validateControlPlaneEvent(malformed).ok, false);
+    assert.throws(() => serializeEvent(malformed));
+    assert.throws(() => deserializeEvent(JSON.stringify(malformed)));
+    await assert.rejects(roundTripEventThroughProtobuf(malformed, path.join(packageRoot, "proto", "control_plane_events.proto")));
+  }
+  assert.equal(validateControlPlaneEvent({ ...event, schemaVersion: 0 }).ok, false);
   assert.match(
-    validateControlPlaneEvent({ ...upcasted, data: { ...upcasted.data, catalogContentHash: "latest" } }).errors.join("\n"),
+    validateControlPlaneEvent({ ...event, data: { ...event.data, catalogContentHash: "latest" } }).errors.join("\n"),
     /catalogContentHash must be sha256/
   );
 });

@@ -11,7 +11,7 @@ export const topology = yard("{{name}}-yard", {
 	],
 	camps: [
 /* @hobo.slot camps strategy=append */
-		camp("{{peerCamp}}"),
+		camp("{{peerCamp}}", { envType: "{{envType}}" }),
 /* @hobo.end */
 	],
 });

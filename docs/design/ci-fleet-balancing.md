@@ -7,13 +7,9 @@ tags: [hobo, ci, finops, fleet, design]
 
 # CI fleet balancing
 
-HoBo CI started with one host, the box. When more work arrives than the box has
-slots, jobs wait on the `hobo` label, and a job that waits long enough is
-cancelled by whatever is watching the queue. The relay could already spill to an
-ARC scale set and then to GitHub-hosted runners, in that fixed order, when an
-operator enabled them. This document describes the general form: any number of
-providers, compared on what a job would really cost there, admitted by the same
-[shared budget policy](./shared-budget-policy.md) that governs CI admission.
+HoBo CI ranks eligible runners by the job’s incremental cost and its use of
+included minutes under the account’s [shared budget policy](./shared-budget-policy.md).
+When no provider can take the job, it waits on the queue.
 
 The code is the `fleet` module of `@hobo/ci`
 ([`packages/ci/src/fleet/`](../../packages/ci/src/fleet/)) and the routing
@@ -29,7 +25,7 @@ queued. That splits every provider into one of two kinds.
 
 | Binding | How the job gets a runner | Providers |
 | --- | --- | --- |
-| **Inject** | The job stays on `hobo`. The relay starts a one-shot runner with that label on compute it controls. | Box worker, Vercel Sandbox, Kubernetes isolated pods; the sandbox providers (Boat, Daytona, E2B, Lizard, Northflank, Freestyle, Blaxel, Cloudflare Sandbox, Runloop, Agent37 and Modal) once they have a host driver |
+| **Inject** | The job stays on `hobo`. The relay starts a one-shot runner with that label on compute it controls. | Box worker and Vercel Sandbox. Direct Kubernetes pods and the sandbox providers (Boat, Daytona, E2B, Lizard, Northflank, Freestyle, Blaxel, Cloudflare Sandbox, Runloop, Agent37 and Modal) once they have a host driver |
 | **Label** | The provider's GitHub App brings the runner. The job must ask for the provider's label before it is queued. | GitHub-hosted, Blacksmith, Depot, Jog, Boat CI, Lizard runners, a remote ARC scale set, the trusted runner on an agent's own box |
 
 Injected capacity is the only kind that can rescue a job that is already
@@ -97,7 +93,7 @@ out of that without special cases:
   them costs the overage rate;
 - a plan fee already being paid is not the job's cost, and a plan the job would
   have to open is, in full;
-- a provider with no current evidence has no price and is not chosen.
+- pricing evidence must cover the entire job reservation.
 
 ## Balancing
 
@@ -112,7 +108,7 @@ in order and never merges them.
    queued on can still reach it. A refusal here carries a
    code such as `fleet.capacity`, `fleet.visibility`, `fleet.machine` or
    `fleet.runtime`.
-2. **What does the job cost there?** Dispatcher v2 rates every remaining member
+2. **What does the job cost there?** The dispatcher rates every remaining member
    through the pricing engine and ranks them by incremental billed amount. A
    pricing rejection carries the engine's code behind a `pricing.` prefix.
 3. **Does the budget policy allow that cost?** Every ranked member goes through
@@ -122,7 +118,7 @@ in order and never merges them.
    carries the policy's own code, such as `budget.policy.exhausted`.
 
 Two ceilings that admission applies outside the policy are applied here too: the
-operator's own ceiling on each payer, and the account's legacy ceiling, which
+operator's own ceiling on each payer, and the account's spending ceiling, which
 intersects an authored policy's limit. As in admission, a payer or account
 already past its ceiling takes no more work, free or not.
 
@@ -131,40 +127,28 @@ request must run on a machine nothing else shares, so a shared ARC cluster or an
 agent's workstation is refused for them with `fleet.isolation`, however cheap it
 is.
 
-Roles order the result. `primary` is capacity that is already paid for,
-`overflow` is rented capacity ranked by price, and `last-resort` is considered
-only when nothing else is admitted. GitHub-hosted runners are `last-resort` by
-default, even on a public repository where they are free; policy can promote a
-member out of its default tier. Under the `maximize-credits` objective included
-minutes are spent before money. Members that cost the same keep the order the
-operator authored them in.
+The authored budget objective ranks every admitted provider. `min-cost`
+selects the smallest complete projected charge and prefers usable allowances
+when charges tie. `maximize-credits` prefers usable allowances first, then the
+smallest charge. Equally ranked members keep the order the operator authored.
 
-An account without an authored budget policy still goes through the same
-evaluator, under a policy that says exactly what its legacy ceiling said: one
-budget and no other constraint.
+An account with its own ceiling and routing strategy goes through the same
+evaluator using that ceiling and objective.
 
-## The routing slip (the route table's successor)
 
-The relay used to write a route table to the repository variable
-`HOBO_CI_FLEET_ROUTES` after each dispatch pass. That publisher is deleted
-([ADR-0181](./adr/routing-slips.md#adr-0181-routing-list), decision 6): no environment or
-repository variable carries routing (R2), and nothing ever read the table. At
-each start the mesh leader deletes `HOBO_CI_FLEET_ROUTES`, `_STATE`,
-`_CAPACITY` and the five human-set route variables; a 403 (the App's manifest
-does not request repository variables) is logged once and changes nothing,
-since no workflow reads them.
+## The routing slip
 
-The relay's answer now travels as a **routing slip**
+The relay's answer travels as a **routing slip**
 ([ADR-0181](./adr/routing-slips.md#adr-0181)): the message of a parentless
 commit at `refs/hobo/routing-slip`, written by the box relay that leads the
 mesh and read by the **Route runners** job with its own token. Per class
-(`pr`, `fork`, `trunk`, the classes `#FleetRoutes` named) it gives a `runner`,
+(`pr`, `fork`, `trunk`, the planner classes) it gives a `runner`,
 a `tier` and a `reason` code, never a figure:
 
 ```json
 {"pr":{"runner":"hobo","tier":"fleet","reason":"fleet-busy"},
  "fork":{"runner":"hobo","tier":"fleet","reason":"fleet-busy"},
- "trunk":{"runner":"ubuntu-24.04","tier":"github","reason":"no-capacity"}}
+ "trunk":{"runner":"","tier":"refused","reason":"no-capacity"}}
 ```
 
 The fleet is refused for a class only when no live node serves its label
@@ -174,21 +158,16 @@ running jobs and no counted external pool has a free runner (`no-capacity`).
 A busy box is `fleet-busy`, never refused (R4). A pool that cannot be counted
 is unknown and refuses nothing (R3). The slip is written on a change and as a
 three-minute heartbeat, capped at 20 writes a minute and 300 an hour, and
-expires ten minutes after it is issued; with no fresh slip the route job falls
-back to the queue rule. The box's slot split, pools and holds are committed in
+expires ten minutes after it is issued. An automatic route requires a fresh slip. The box's slot split, pools and holds are committed in
 `runnerRouting` (`.hobo/ci.json`), not set on the box.
 
-The slip does not yet carry the balanced choice between paid label providers
-that the route table computed: its classes say fleet, local box or
-GitHub-hosted. `fleetRouteTable` and `#FleetRoutes` remain in `@hobo/ci` for
-that.
+A usable automatic slip selects the class's fleet label for priced relay admission or refuses that class. A capacity refusal stops the workflow before it publishes a runner label. An explicit pin can select a direct provider, subject to the fork restriction. The planner's `fleetRouteTable` reports ranked members for each class.
 
 The rate, included minutes and ceiling of each member come from the connected
 offer, which is what the operator observed for this account. Usage that the
 offer's observation already covers is not counted again, exactly as in
-admission. The provider's
-model supplies what does not vary by account: rounding, plan fee, eligibility
-and tier. `modelledOfferTerms` reads a model as the rate observation an operator
+admission. The catalog matches a label-bound offer by both provider and runner label. It supplies the machine size, rounding, plan fee and eligibility. Offers for an unknown machine label stay out of this planner. Callers with complete custom terms may supply their own runner financial model to `balanceFleet`.
+`modelledOfferTerms` reads a model as the rate observation an operator
 would post for a new offer.
 
 ## What is not built

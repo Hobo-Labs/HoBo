@@ -105,6 +105,8 @@ packages/core/.stryker-tmp/
 reports/mutation/
 # Root mutation lane (stryker.scripts.conf.json) sandboxes here.
 .stryker-tmp/
+# TanStack Oracles builds temporary copies of source during gap checks.
+.oracle-gaps-*/
 
 # vitest coverage lane output (pnpm run test:coverage)
 .coverage/

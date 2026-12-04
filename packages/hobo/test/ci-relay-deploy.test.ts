@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import type { VercelCliRunner } from "../src/ci-relay-provision.js";
 import { RELAY_VERIFY_REFUSAL } from "../src/ci-relay-verify.js";
+import { loadRelayYard } from "../src/ci-relay-yard.js";
 import { isJsonObject, type JsonObject, parseJsonObject } from "../src/json.js";
 import type { VercelFetch } from "../src/vercel-client.js";
 
@@ -466,6 +473,64 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 		);
 		expect(ran.stdout).toContain(`3. POST /v13/deployments?teamId=${TEAM}`);
 		expect(`${ran.stdout}${ran.stderr}`).not.toContain(TOKEN);
+	});
+
+	it.each([
+		{ sensitivity: "internal" },
+		{ sensitivity: "sensitive" },
+		{ sensitivity: "public", sensitive: true },
+		{ sensitive: false },
+		{ sensitivity: "unknown" },
+	])("refuses a Yard input with a nonpublic or invalid Bindle classification", async (classification) => {
+		const project = freshHome();
+		mkdirSync(join(project, "src"));
+		mkdirSync(join(project, "deploy"));
+		const yard = await loadRelayYard(RELAY_DIR);
+		expect(yard).toBeDefined();
+		writeFileSync(
+			join(project, "deploy", "yard.mjs"),
+			`export default ${JSON.stringify(yard)};`,
+		);
+		const bindle = new URL(
+			"./fixtures/relay-yards/no-yard/src/bindle.ts",
+			import.meta.url,
+		);
+		writeFileSync(
+			join(project, "src", "bindle.mjs"),
+			[
+				`export { default } from ${JSON.stringify(bindle.href)};`,
+				`export const schema = ${JSON.stringify({
+					kind: "config-schema",
+					fields: {
+						INFISICAL_PROJECT_ID: {
+							kind: "config-field",
+							required: true,
+							type: "string",
+							source: "camp-value",
+							...classification,
+						},
+					},
+				})};`,
+			].join("\n"),
+		);
+		const { fetch, sent } = unreachable();
+		const ran = await deploy(
+			[
+				...RELAY,
+				"--target",
+				"production",
+				"--set",
+				"INFISICAL_PROJECT_ID=private-canary",
+				"--dry-run",
+			],
+			{ cwd: project, fetch },
+		);
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_DEPLOY_SETTING_REFUSED",
+		});
+		expect(ran.stdout + ran.stderr).not.toContain("private-canary");
+		expect(sent).toEqual([]);
 	});
 
 	it.each([

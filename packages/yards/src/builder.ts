@@ -52,12 +52,7 @@
  * boundaries the builder compiles into. `@hobo/cloud-providers` re-exports them
  * as `station` / `yard` / `camp`, which is the one-import authoring surface.
  */
-import {
-	type Camp,
-	camp,
-	type ProviderSelection,
-	standardCamps,
-} from "@hobo/camps";
+import { type Camp, camp, standardCamps } from "@hobo/camps";
 import {
 	CAPABILITY_SLOTS,
 	type CampTier,
@@ -74,11 +69,12 @@ import {
 	defineYard,
 	type StationManifest,
 } from "./define.js";
-import { isJsonString, type JsonValue, type StringBag } from "./json.js";
+import { isJsonString, type StringBag } from "./json.js";
 import type { Yard } from "./yard.js";
 
 export type BuilderErrorCode =
 	| "CAMP_TIER_UNKNOWN"
+	| "ENV_TYPE_REQUIRED"
 	| "ENV_TYPE_UNKNOWN"
 	| "PROVIDER_REF_UNRESOLVED"
 	| "SLOT_CALL_EMPTY";
@@ -148,7 +144,7 @@ export interface YardBuilder extends YardSlotMethods {
 	/** Slot-name-as-data form of the generated slot methods. */
 	slot(slot: CapabilitySlot, ...bindings: SlotBinding[]): YardBuilder;
 	/** Declares a Camp inside this Yard; yardId and providerId are derived. */
-	camp(name: string, build?: (builder: CampBuilder) => void): YardBuilder;
+	camp(name: string, build: (builder: CampBuilder) => void): YardBuilder;
 	camp(existing: Camp): YardBuilder;
 	/**
 	 * Declares the standard segmentation for one environment — `edge`, `app`,
@@ -176,17 +172,6 @@ export interface CampBuilder {
 	label(key: string, value: string): CampBuilder;
 	runtime(...requirements: string[]): CampBuilder;
 	pin(slot: CapabilitySlot, resolverId: string): CampBuilder;
-	/**
-	 * Refused by `camp()` with `camp-provider-selection-forbidden`. It exists so
-	 * the mistake it names gets the existing remediation instead of an
-	 * "unknown method" — provider belongs on the enclosing Yard's `on()`.
-	 */
-	provider(selection: JsonValue): CampBuilder;
-	/**
-	 * Refused by `camp()` with `camp-bindle-ownership-forbidden`. Camps do not
-	 * own Bindles; a Bindle reaches a Camp through a deployment request.
-	 */
-	bindle(owned: JsonValue): CampBuilder;
 }
 
 export interface StationBuilder {
@@ -210,7 +195,7 @@ export interface StationBuilder {
 /** Authors an unattached Camp. Attachment happens via `y.camp(…)`. */
 export function buildCamp(
 	name: string,
-	build?: (builder: CampBuilder) => void,
+	build: (builder: CampBuilder) => void,
 ): Camp {
 	const draft = new CampDraft();
 	build?.(draft);
@@ -261,10 +246,6 @@ class CampDraft implements CampBuilder {
 	readonly #labels = new Map<string, string>();
 	readonly #runtime: string[] = [];
 	readonly #pins = new Map<string, string>();
-	#provider: unknown;
-	#bindle: unknown;
-	#providerAuthored = false;
-	#bindleAuthored = false;
 
 	envType(envType: EnvType): CampBuilder {
 		// Typed at the signature, checked at runtime too: a JS caller, a JSON
@@ -334,40 +315,27 @@ class CampDraft implements CampBuilder {
 		return this;
 	}
 
-	provider(selection: JsonValue): CampBuilder {
-		this.#provider = selection;
-		this.#providerAuthored = true;
-		return this;
-	}
-
-	bindle(owned: JsonValue): CampBuilder {
-		this.#bindle = owned;
-		this.#bindleAuthored = true;
-		return this;
-	}
-
 	compile(name: string): Camp {
+		if (this.#envType === undefined)
+			throw new BuilderError(
+				"ENV_TYPE_REQUIRED",
+				`Camp ${name} needs an explicit envType`,
+				"Call production(), staging(), preview(), development(), or envType() on the Camp builder.",
+			);
+
 		// Pins are sorted so the pin list cannot record call order; every other
 		// list is canonicalized by camp() itself.
 		const pins = [...this.#pins.entries()]
 			.sort(([a], [b]) => (a === b ? 0 : a < b ? -1 : 1))
 			.map(([slot, resolverId]) => ({ slot, resolverId }));
-		// SAFETY: the authored provider value is held unparsed and forwarded
-		// untouched so camp() issues its own camp-provider-selection-forbidden
-		// refusal; #providerAuthored gates whether the property appears at all.
-		const authoredProvider = this.#providerAuthored
-			? { defaultProvider: this.#provider as ProviderSelection }
-			: undefined;
 		return camp(name, {
-			...(this.#envType !== undefined ? { envType: this.#envType } : undefined),
+			envType: this.#envType,
 			...(this.#tier !== undefined ? { tier: this.#tier } : undefined),
 			require: [...this.#require],
 			prefer: [...this.#prefer],
 			labels: sortedRecord(this.#labels),
 			runtimeRequirements: [...this.#runtime],
 			...(pins.length > 0 ? { resolverConfig: { pins } } : undefined),
-			...authoredProvider,
-			...(this.#bindleAuthored ? { bindle: this.#bindle } : undefined),
 		});
 	}
 }
@@ -493,7 +461,9 @@ class YardDraft implements YardBuilder {
 		build?: (builder: CampBuilder) => void,
 	): this {
 		this.#camps.push(
-			isJsonString(nameOrCamp) ? buildCamp(nameOrCamp, build) : nameOrCamp,
+			isJsonString(nameOrCamp)
+				? buildCamp(nameOrCamp, (builder) => build?.(builder))
+				: nameOrCamp,
 		);
 		return this;
 	}

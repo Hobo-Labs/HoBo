@@ -1,15 +1,61 @@
 import { fromJsonString } from "@bufbuild/protobuf";
-import { type Configuration, ConfigurationSchema } from "./_generated/ci_pb.js";
+import { canonicalBudgetPolicyJson } from "@hobo/core";
+import {
+	type Configuration,
+	ConfigurationSchema,
+	type Offer,
+} from "./_generated/ci_pb.js";
 import { ciBudgetPolicy, ciRoutingObjective } from "./policy.js";
+import { hasUniqueCiOfferPayers, isCiProvider } from "./provider-account.js";
 import {
 	validateSandboxAllowance,
 	validateSandboxPricing,
 } from "./sandbox-pricing.js";
 
+const offerBackends = new Set([
+	"gh-actions",
+	"dagger",
+	"cf",
+	"sandbox",
+	"ado",
+	"isolated-container",
+]);
+
+export function isCiOfferBackend(backend: string): boolean {
+	return offerBackends.has(backend);
+}
+
+export function hasMatchingCiBackend(
+	offer: Pick<Offer, "provider" | "backend" | "runsOn">,
+): boolean {
+	switch (offer.provider) {
+		case "azure-devops":
+			return offer.backend === "ado";
+		case "vercel":
+			return offer.backend === "sandbox";
+		case "hobo-box-worker":
+			return (
+				offer.backend === "isolated-container" &&
+				offer.runsOn === "hobo-isolated-worker"
+			);
+		case "kubernetes":
+			return (
+				offer.backend === "gh-actions" &&
+				offer.runsOn !== "hobo-isolated-worker"
+			);
+		case "dagger":
+			return offer.backend === "dagger";
+		case "cloudflare":
+			return offer.backend === "cf";
+		default:
+			return offer.backend === "gh-actions";
+	}
+}
+
 export function parseConfiguration(json: string): Configuration {
 	const config = fromJsonString(ConfigurationSchema, json);
 	const accountIds = new Set<string>();
-	const entitlements = new Set<string>();
+	const sharedPolicies = new Map<string, string>();
 	const repositories = new Set<number>();
 	for (const account of config.accounts) {
 		if (!/^[a-zA-Z0-9_-]{1,80}$/.test(account.id) || accountIds.has(account.id))
@@ -24,13 +70,23 @@ export function parseConfiguration(json: string): Configuration {
 				(account.routingStrategy && objective !== common.objective))
 		)
 			throw new Error("common budget policy does not match CI routing");
+		if (common) {
+			const key = JSON.stringify([common.tenantId, common.budgetId]);
+			const policy = canonicalBudgetPolicyJson(common);
+			const active = sharedPolicies.get(key);
+			if (active !== undefined && active !== policy)
+				throw new Error(
+					"accounts sharing a budget must use one active budget policy",
+				);
+			sharedPolicies.set(key, policy);
+		}
 		const signalKeys = Object.keys(account.routingSignalCycles);
 		if (
 			signalKeys.length !== Object.keys(account.routingSignalCrossed).length ||
 			signalKeys.some(
 				(key) =>
-					!key.startsWith("broker:") ||
-					key.length > (key.startsWith("broker:v2:") ? 12000 : 300) ||
+					!key.startsWith("broker:v2:") ||
+					key.length > 12000 ||
 					!Object.hasOwn(account.routingSignalCrossed, key) ||
 					(account.routingSignalCycles[key] ?? 0) < 1,
 			)
@@ -54,53 +110,13 @@ export function parseConfiguration(json: string): Configuration {
 			if (!/^[a-zA-Z0-9_-]{1,80}$/.test(offer.id) || ids.has(offer.id))
 				throw new Error("invalid or duplicate offer");
 			ids.add(offer.id);
-			if (
-				![
-					"",
-					"gh-actions",
-					"dagger",
-					"cf",
-					"sandbox",
-					"ado",
-					"isolated-container",
-				].includes(offer.backend)
-			)
+			if (!isCiOfferBackend(offer.backend))
 				throw new Error("unsupported execution backend");
-			if (
-				(offer.provider === "azure-devops" && offer.backend !== "ado") ||
-				(offer.backend === "ado" && offer.provider !== "azure-devops") ||
-				(offer.provider === "dagger" && offer.backend !== "dagger") ||
-				(offer.provider === "cloudflare" && offer.backend !== "cf") ||
-				(offer.provider === "vercel" && offer.backend !== "sandbox") ||
-				(offer.backend === "sandbox" && offer.provider !== "vercel") ||
-				(offer.provider === "hobo-box-worker" &&
-					offer.backend !== "isolated-container") ||
-				(offer.provider === "kubernetes" &&
-					offer.backend !== "isolated-container" &&
-					(offer.backend !== "gh-actions" ||
-						offer.runsOn === "hobo-isolated-worker")) ||
-				(offer.backend === "isolated-container" &&
-					offer.provider !== "kubernetes" &&
-					offer.provider !== "hobo-box-worker")
-			)
+			if (!hasMatchingCiBackend(offer))
 				throw new Error(
 					"native provider requires its matching execution backend",
 				);
-			if (
-				![
-					"github",
-					"blacksmith",
-					"depot",
-					"warpbuild",
-					"kubernetes",
-					"hobo-box-worker",
-					"local",
-					"dagger",
-					"cloudflare",
-					"vercel",
-					"azure-devops",
-				].includes(offer.provider)
-			)
+			if (!isCiProvider(offer.provider))
 				throw new Error("unsupported provider");
 			if (
 				offer.provider === "local" &&
@@ -115,9 +131,6 @@ export function parseConfiguration(json: string): Configuration {
 				);
 			if (offer.backend === "isolated-container") {
 				if (
-					(offer.provider !== "kubernetes" &&
-						offer.provider !== "hobo-box-worker") ||
-					offer.runsOn !== "hobo-isolated-worker" ||
 					offer.freeMinutes !== 0 ||
 					offer.priceMicrosPerMinute !== 0 ||
 					offer.budgetMicros !== 0 ||
@@ -125,7 +138,7 @@ export function parseConfiguration(json: string): Configuration {
 					offer.sandboxAllowance
 				)
 					throw new Error(
-						"isolated-container requires a zero-price hobo-box-worker or kubernetes offer without sandbox pricing",
+						"isolated-container requires a zero-price hobo-box-worker offer without sandbox pricing",
 					);
 			}
 			if (offer.backend === "sandbox") {
@@ -147,12 +160,6 @@ export function parseConfiguration(json: string): Configuration {
 				throw new Error("sandbox pricing requires sandbox backend");
 			}
 			micros(offer.priceMicrosPerMinute, offer.budgetMicros, offer.spentMicros);
-			const key = `${offer.provider}:${offer.providerAccountId}`;
-			if (!offer.providerAccountId || entitlements.has(key))
-				throw new Error(
-					"provider account entitlement must have one owner and one offer",
-				);
-			entitlements.add(key);
 			nonnegative(
 				offer.freeMinutes,
 				offer.priceMicrosPerMinute,
@@ -176,6 +183,14 @@ export function parseConfiguration(json: string): Configuration {
 				throw new Error("offer evidence source must use HTTPS");
 		}
 	}
+	if (
+		!hasUniqueCiOfferPayers(
+			config.accounts.flatMap((account) => account.offers),
+		)
+	)
+		throw new Error(
+			"provider account entitlement must have one owner and one offer",
+		);
 	for (const connection of config.connections) {
 		if (!connection.trustedRepositoryAcknowledged)
 			throw new Error(

@@ -182,14 +182,6 @@ export class ConvexAnonBackendError extends Error {
 	}
 }
 
-/** @deprecated Alias — Instanode path removed after vendor confirmed no anon containers. */
-export class ConvexInstanodeAnonError extends ConvexAnonBackendError {
-	constructor(message: string) {
-		super(message);
-		this.name = "ConvexInstanodeAnonError";
-	}
-}
-
 export function formatAnonConvexBackendUnavailableMessage(): string {
 	const lines = ANON_CONVEX_BACKEND_REJECTIONS.map(
 		(r) => `- ${r.host}: ${r.reason}`,

@@ -53,6 +53,7 @@ import {
 	type ContentHash,
 	contentHashOf,
 	emptyYardLayout,
+	parseCampLayout,
 	parseYardLayout,
 	YARD_PLACEMENT_RECEIPT_SCHEMA,
 	type YardGenerationPolicy,
@@ -846,6 +847,15 @@ export function parseBindleDeploymentRequest(
 			})
 		: [];
 
+	const campLayout = isJsonObject(raw.camp) ? raw.camp.layout : undefined;
+	if (
+		isJsonObject(campLayout) &&
+		campLayout.envType !== undefined &&
+		(!isJsonString(campLayout.envType) ||
+			campLayout.envType.trim().length === 0)
+	) {
+		throw new TypeError("camp layout envType must be a non-blank string");
+	}
 	return Object.freeze({
 		schemaVersion: BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
 		requestId: raw.requestId,
@@ -867,28 +877,7 @@ export function parseBindleDeploymentRequest(
 						...(isJsonString(raw.camp.campId)
 							? { campId: raw.camp.campId }
 							: undefined),
-						layout: Object.freeze({
-							require: list(
-								isJsonObject(raw.camp.layout)
-									? raw.camp.layout.require
-									: undefined,
-							),
-							prefer: list(
-								isJsonObject(raw.camp.layout)
-									? raw.camp.layout.prefer
-									: undefined,
-							),
-							labels: stringMap(
-								isJsonObject(raw.camp.layout)
-									? raw.camp.layout.labels
-									: undefined,
-							),
-							runtimeRequirements: list(
-								isJsonObject(raw.camp.layout)
-									? raw.camp.layout.runtimeRequirements
-									: undefined,
-							),
-						}),
+						layout: parseCampLayout(campLayout),
 					}),
 				}
 			: undefined),

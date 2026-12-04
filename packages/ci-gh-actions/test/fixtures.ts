@@ -12,10 +12,10 @@ import {
 	OfferSchema,
 } from "@hobo/ci";
 import { SqliteCiStore } from "@hobo/ci/sqlite";
+import { LeaseStore } from "@hobo/ci/store";
 import type { GithubAppTransport } from "../src/github.js";
 import { HostedRelay } from "../src/hosted-relay.js";
 import type { GithubClaims, IdentityVerifier } from "../src/oidc.js";
-import { LeaseStore } from "../src/store.js";
 
 export const NOW = "2026-10-26T12:00:00Z";
 export const SHA = "a".repeat(40);
@@ -42,6 +42,7 @@ export function config() {
 						observedAt: "2026-10-26T00:00:00Z",
 						validUntil: "2026-10-27T00:00:00Z",
 						sourceUrl: "https://example.test/usage",
+						backend: "gh-actions",
 						bridgeAcknowledged: true,
 					}),
 				],

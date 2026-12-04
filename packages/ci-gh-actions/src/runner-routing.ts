@@ -53,9 +53,6 @@ export type RunnerRoutingPin = (typeof RUNNER_ROUTING_PINS)[number];
 export const RunnerRoutingSchema = z
 	.object({
 		pin: z.enum(RUNNER_ROUTING_PINS),
-		queue: z
-			.object({ maxWaitSeconds: whole(1, 3600), maxQueued: whole(1, 100) })
-			.strict(),
 		labels: z
 			.object({
 				fleet: RunnerRoutingLabelSchema,
@@ -100,9 +97,6 @@ export const RunnerRoutingSchema = z
 				message: "trunkSlots must leave at least one shared slot",
 			}),
 		externalPools: z.array(RunnerRoutingPoolSchema).max(32),
-		retiredVariables: z
-			.array(z.string().regex(/^HOBO_CI_[A-Z0-9_]{1,60}$/u))
-			.max(32),
 	})
 	.strict()
 	.meta({ id: "RunnerRouting" });

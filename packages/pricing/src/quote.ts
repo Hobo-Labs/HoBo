@@ -244,7 +244,7 @@ export function quoteScenario(scenario: QuoteScenario): QuoteResult {
 			remainingHeadroom: [...candidate.remainingHeadroom],
 			projectedWaste: [...candidate.projectedWaste],
 			assumptions: [
-				"allocatedEffective is advisory and is not a dispatcher v1 input",
+				"allocatedEffective is advisory for workload reporting",
 				"external provider quotes are evidence only; no live provider call was made",
 			],
 			unpriced: [],

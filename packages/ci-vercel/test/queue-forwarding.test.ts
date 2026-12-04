@@ -1,14 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-	createQueueWakeupHandler,
-	forwardQueueWakeup,
-	normalizeQueueWakeup,
+	createQueueHandoffHandler,
+	forwardQueueHandoff,
 	QueueHandoffError,
 	queueRedeliveryDelaySeconds,
 	redeliverRefusedWakeup,
 } from "../src/queue-forwarding.js";
+import { parseRelayQueueMessage } from "../src/relay-queue.js";
 import { StoreUnavailable } from "../src/store-unavailable.js";
 
+const wire = (deliveryId: string) => ({
+	kind: "delivery",
+	event: "workflow_job",
+	installationId: 10,
+	repositoryId: 101,
+	receivedAt: "2026-11-11T12:00:00Z",
+	rawBody: "e30=",
+	deliveryId,
+});
+const codec = {
+	parse: parseRelayQueueMessage,
+	isRepairTick: (message: ReturnType<typeof parseRelayQueueMessage>) =>
+		message.kind === "repair",
+	maxBodyBytes: 4096,
+};
 const origin = "https://hobo.example";
 const secret = "x".repeat(43);
 const delivery = (deliveryCount: number) => ({
@@ -26,14 +41,14 @@ async function refused(
 	now?: () => number,
 ): Promise<{ error: QueueHandoffError; requests: number }> {
 	const send = vi.fn(async () => response());
-	const options: Parameters<typeof forwardQueueWakeup>[0] = {
+	const options: Parameters<typeof forwardQueueHandoff>[0] = {
 		origin,
 		secret,
-		message: { deliveryId: "one" },
+		body: wire("one"),
 		fetch: send,
 	};
 	if (now) options.now = now;
-	const error = await forwardQueueWakeup(options).then(
+	const error = await forwardQueueHandoff(options).then(
 		() => undefined,
 		(thrown: Error) => thrown,
 	);
@@ -51,22 +66,22 @@ const wakeup = (body: string, authorization = `Bearer ${secret}`) =>
 describe("deployment queue handoff", () => {
 	it("acknowledges a handoff only after the current worker succeeds", async () => {
 		const run = vi.fn(async () => {});
-		const handle = createQueueWakeupHandler({ origin, secret, run });
+		const handle = createQueueHandoffHandler({ origin, secret, run, codec });
 		const send: typeof fetch = async (input, init) =>
 			handle(new Request(input, init));
-		await forwardQueueWakeup({
+		await forwardQueueHandoff({
 			origin,
 			secret,
-			message: { deliveryId: "one" },
+			body: wire("one"),
 			fetch: send,
 		});
-		expect(run).toHaveBeenCalledWith({ deliveryId: "one" });
+		expect(run).toHaveBeenCalledWith(parseRelayQueueMessage(wire("one")));
 		run.mockRejectedValueOnce(new Error("worker failed"));
 		await expect(
-			forwardQueueWakeup({
+			forwardQueueHandoff({
 				origin,
 				secret,
-				message: { deliveryId: "two" },
+				body: wire("two"),
 				fetch: send,
 			}),
 		).rejects.toThrow("queue handoff failed");
@@ -76,10 +91,10 @@ describe("deployment queue handoff", () => {
 			async (_url: string | URL | Request, _init?: RequestInit) =>
 				new Response(null, { status: 204 }),
 		);
-		await forwardQueueWakeup({
+		await forwardQueueHandoff({
 			origin,
 			secret,
-			message: { deliveryId: "delivery-1", extra: "discard" },
+			body: wire("delivery-1"),
 			fetch: send,
 		});
 		expect(send).toHaveBeenCalledOnce();
@@ -88,55 +103,39 @@ describe("deployment queue handoff", () => {
 		expect(init).toMatchObject({
 			method: "POST",
 			redirect: "error",
-			body: '{"deliveryId":"delivery-1"}',
+			body: JSON.stringify(wire("delivery-1")),
 		});
-		expect(
-			normalizeQueueWakeup({
-				source: "static",
-				name: "hobo-ci-repair",
-				payload: { ignored: true },
-			}),
-		).toEqual({ source: "static", name: "hobo-ci-repair" });
-		expect(normalizeQueueWakeup(null)).toBeNull();
-		expect(() => normalizeQueueWakeup({ deliveryId: "../bad" })).toThrow();
-		expect(() =>
-			normalizeQueueWakeup({
-				deliveryId: "a",
-				source: "static",
-				name: "hobo-ci-repair",
-			}),
-		).toThrow();
 	});
 	it("fails rather than acknowledging on rejection, network error or invalid origin", async () => {
 		await expect(
-			forwardQueueWakeup({
+			forwardQueueHandoff({
 				origin,
 				secret,
-				message: null,
+				body: null,
 				fetch: async () => new Response(null, { status: 503 }),
 			}),
 		).rejects.toThrow("queue handoff failed");
 		await expect(
-			forwardQueueWakeup({
+			forwardQueueHandoff({
 				origin,
 				secret,
-				message: null,
+				body: null,
 				fetch: async () => {
 					throw new Error("private-token");
 				},
 			}),
 		).rejects.toThrow("queue handoff unavailable");
 		await expect(
-			forwardQueueWakeup({
+			forwardQueueHandoff({
 				origin: "https://user:pass@hobo.example",
 				secret,
-				message: null,
+				body: null,
 			}),
 		).rejects.toThrow("invalid queue handoff origin");
 	});
 	it("authenticates before reading and executes only strict messages", async () => {
 		const run = vi.fn(async () => {});
-		const handle = createQueueWakeupHandler({ origin, secret, run });
+		const handle = createQueueHandoffHandler({ origin, secret, run, codec });
 		let pulls = 0;
 		const stream = new ReadableStream(
 			{
@@ -168,20 +167,21 @@ describe("deployment queue handoff", () => {
 		).toBe(204);
 		expect(run).toHaveBeenCalledOnce();
 		expect(run).toHaveBeenCalledWith({
+			kind: "repair",
 			source: "static",
-			name: "hobo-ci-repair",
+			platformSchedule: false,
 		});
 	});
 	it("bounds input and returns failure when the active worker fails", async () => {
 		const run = vi.fn(async () => {
 			throw new Error("private-worker-secret");
 		});
-		const handle = createQueueWakeupHandler({ origin, secret, run });
+		const handle = createQueueHandoffHandler({ origin, secret, run, codec });
 		expect(
 			(await handle(wakeup(JSON.stringify({ deliveryId: "x".repeat(5000) }))))
 				.status,
 		).toBe(413);
-		const response = await handle(wakeup('{"deliveryId":"one"}'));
+		const response = await handle(wakeup(JSON.stringify(wire("one"))));
 		expect(response.status).toBe(503);
 		expect(await response.text()).not.toContain("private-worker-secret");
 	});
@@ -189,7 +189,7 @@ describe("deployment queue handoff", () => {
 		vi.useFakeTimers();
 		try {
 			const run = vi.fn(async () => {});
-			const handle = createQueueWakeupHandler({ origin, secret, run });
+			const handle = createQueueHandoffHandler({ origin, secret, run, codec });
 			const stream = new ReadableStream(
 				{ pull: () => new Promise(() => {}) },
 				{ highWaterMark: 0 },
@@ -281,7 +281,7 @@ describe("refused queue handoff", () => {
 
 	it("drops a failed repair tick, but holds a delivery", async () => {
 		const run = vi.fn(async () => {});
-		const handle = createQueueWakeupHandler({ origin, secret, run });
+		const handle = createQueueHandoffHandler({ origin, secret, run, codec });
 		for (const source of ["static", "hobo-ci"]) {
 			run.mockRejectedValueOnce(new StoreUnavailable(34_001));
 			const tick = await handle(
@@ -298,14 +298,16 @@ describe("refused queue handoff", () => {
 		);
 		expect(failed.status).toBe(204);
 		run.mockRejectedValueOnce(new StoreUnavailable(34_001));
-		expect((await handle(wakeup('{"deliveryId":"one"}'))).status).toBe(503);
+		expect((await handle(wakeup(JSON.stringify(wire("one"))))).status).toBe(
+			503,
+		);
 	});
 
 	it("tells the caller when the store will be tried again, and only then", async () => {
 		const run = vi.fn(async () => {});
-		const handle = createQueueWakeupHandler({ origin, secret, run });
+		const handle = createQueueHandoffHandler({ origin, secret, run, codec });
 		run.mockRejectedValueOnce(new StoreUnavailable(34_001));
-		const backingOff = await handle(wakeup('{"deliveryId":"one"}'));
+		const backingOff = await handle(wakeup(JSON.stringify(wire("one"))));
 		expect(backingOff.status).toBe(503);
 		expect(backingOff.headers.get("retry-after")).toBe("35");
 		expect(backingOff.headers.get("cache-control")).toBe("no-store");
@@ -313,15 +315,19 @@ describe("refused queue handoff", () => {
 
 		run.mockRejectedValueOnce(new StoreUnavailable(3_600_000));
 		expect(
-			(await handle(wakeup('{"deliveryId":"one"}'))).headers.get("retry-after"),
+			(await handle(wakeup(JSON.stringify(wire("one"))))).headers.get(
+				"retry-after",
+			),
 		).toBe("300");
 		run.mockRejectedValueOnce(new StoreUnavailable(0));
 		expect(
-			(await handle(wakeup('{"deliveryId":"one"}'))).headers.get("retry-after"),
+			(await handle(wakeup(JSON.stringify(wire("one"))))).headers.get(
+				"retry-after",
+			),
 		).toBe("1");
 
 		run.mockRejectedValueOnce(new Error("worker failed"));
-		const failed = await handle(wakeup('{"deliveryId":"one"}'));
+		const failed = await handle(wakeup(JSON.stringify(wire("one"))));
 		expect(failed.status).toBe(503);
 		expect(failed.headers.has("retry-after")).toBe(false);
 
@@ -330,10 +336,10 @@ describe("refused queue handoff", () => {
 		const send: typeof fetch = async (input, init) =>
 			handle(new Request(input, init));
 		await expect(
-			forwardQueueWakeup({
+			forwardQueueHandoff({
 				origin,
 				secret,
-				message: { deliveryId: "two" },
+				body: wire("two"),
 				fetch: send,
 			}),
 		).rejects.toThrow("queue handoff failed: status 503, retry-after 20s");

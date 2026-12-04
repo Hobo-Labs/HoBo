@@ -547,7 +547,7 @@ export function fixtureDeploymentPlan(overrides = {}) {
       { from: "network", to: "database", reason: "binding-output" },
       { from: "database", to: "api", reason: "binding-output" }
     ],
-    meta: { objective: "cost", ...overrides.meta }
+    meta: { objective: "min-cost", ...overrides.meta }
   };
 }
 

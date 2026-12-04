@@ -31,23 +31,6 @@ export const UPSTASH_PROVIDER_ID = "upstash" as const;
 // public-contract: product id selection and receipts resolve.
 export const UPSTASH_DEFINITION_ID = "upstash.temporary-redis/v1" as const;
 
-/**
- * Stable alias.
- *
- * `temporary` describes what it is before a claim; `claimable` describes what
- * can be done about that. Catalogs written against either name resolve to the
- * same product, and {@link UPSTASH_DEFINITION_IDS} is what a registry should
- * index so neither spelling becomes a second product by accident.
- */
-// public-contract: stable alias id resolving to the same product.
-export const UPSTASH_ALIAS_DEFINITION_ID =
-	"upstash.claimable-redis/v1" as const;
-
-export const UPSTASH_DEFINITION_IDS = [
-	UPSTASH_DEFINITION_ID,
-	UPSTASH_ALIAS_DEFINITION_ID,
-] as const;
-
 /** Date a human read the official sources listed in the README. */
 // public-contract: evidence date a trust policy ages against.
 export const UPSTASH_EVIDENCE_CHECKED_AT = "2026-08-08";
@@ -171,8 +154,6 @@ export type UpstashCandidateOverrides = {
 	readonly secretCustodyAvailable?: boolean;
 	readonly hasRegisteredDriver?: boolean;
 	readonly conformance?: ProfileImplementation["conformance"];
-	/** Use the alias id, for a catalog that indexes products by that name. */
-	readonly definitionId?: (typeof UPSTASH_DEFINITION_IDS)[number];
 };
 
 /**
@@ -213,7 +194,7 @@ export function createUpstashTemporaryRedisCandidate(
 ): SelectionCandidate {
 	const conformance = overrides.conformance ?? "pass";
 	return {
-		definitionId: overrides.definitionId ?? UPSTASH_DEFINITION_ID,
+		definitionId: UPSTASH_DEFINITION_ID,
 		providerId: UPSTASH_PROVIDER_ID,
 		implementsProfiles: UPSTASH_PROFILE_IMPLEMENTATIONS.map(
 			(implementation) => ({
@@ -265,7 +246,7 @@ export type RemediationHint = {
 };
 
 /**
- * The semantics block of a `hobo.resource-definition/vNext`.
+ * The semantics block of a `hobo.resource-definition`.
  *
  * Structurally the `ResourceDefinitionSemantics` exported by `@hobo/cloud`.
  * It is restated here rather than imported because `@hobo/cloud` already
@@ -276,11 +257,11 @@ export type RemediationHint = {
  * assignability.
  */
 // public-contract: resource-definition schema version shared with @hobo/cloud.
-export const RESOURCE_DEFINITION_VNEXT_SCHEMA =
-	"hobo.resource-definition/vNext" as const;
+export const RESOURCE_DEFINITION_SCHEMA =
+	"hobo.resource-definition" as const;
 
 export type UpstashResourceSemantics = {
-	readonly schemaVersion: typeof RESOURCE_DEFINITION_VNEXT_SCHEMA;
+	readonly schemaVersion: typeof RESOURCE_DEFINITION_SCHEMA;
 	readonly productId: string;
 	readonly displayName: string;
 	readonly implementsProfiles: readonly ProfileImplementation[];
@@ -355,7 +336,7 @@ export function createUpstashResourceSemantics(
 ): UpstashResourceSemantics {
 	const candidate = createUpstashTemporaryRedisCandidate(overrides);
 	return {
-		schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
+		schemaVersion: RESOURCE_DEFINITION_SCHEMA,
 		productId: UPSTASH_DEFINITION_ID,
 		displayName: "Upstash temporary Redis (no signup)",
 		implementsProfiles: candidate.implementsProfiles,
@@ -415,7 +396,7 @@ export const UPSTASH_RESOURCE_SEMANTICS: UpstashResourceSemantics =
 	createUpstashResourceSemantics();
 
 /**
- * The legacy half of a `ResourceDefinitionVNext`.
+ * The manifest port and feature declaration used for product placement.
  *
  * `satisfies` is a pure function of the declared feature list — no clock, no
  * network, no ambient state — so the definition as a whole stays data.
@@ -440,8 +421,8 @@ export type UpstashResourceDefinition = {
 	readonly semantics: UpstashResourceSemantics;
 };
 
-const LEGACY_PORT = "kv";
-const LEGACY_FEATURES: readonly string[] = [
+const MANIFEST_PORT = "kv";
+const MANIFEST_FEATURES: readonly string[] = [
 	"ttl",
 	"atomicIncrement",
 	"sortedSets",
@@ -452,10 +433,10 @@ export function createUpstashResourceDefinition(
 	overrides: UpstashCandidateOverrides = {},
 ): UpstashResourceDefinition {
 	return {
-		id: overrides.definitionId ?? UPSTASH_DEFINITION_ID,
+		id: UPSTASH_DEFINITION_ID,
 		providerId: UPSTASH_PROVIDER_ID,
-		port: LEGACY_PORT,
-		features: LEGACY_FEATURES,
+		port: MANIFEST_PORT,
+		features: MANIFEST_FEATURES,
 		// The no-signup surface does not let the caller pick, and it does not
 		// report one back. Claiming a region we cannot observe would be a
 		// residency fact invented out of nothing.
@@ -465,9 +446,9 @@ export function createUpstashResourceDefinition(
 		// Free on the provider's allowance until it expires or is claimed.
 		cost: { sku: "upstash-temporary-redis", unit: "hour", marginalPrice: "0" },
 		satisfies(req) {
-			if (req.port !== LEGACY_PORT) return { kind: "none" };
+			if (req.port !== MANIFEST_PORT) return { kind: "none" };
 			const missing = (req.features ?? []).filter(
-				(feature) => !LEGACY_FEATURES.includes(feature),
+				(feature) => !MANIFEST_FEATURES.includes(feature),
 			);
 			return missing.length === 0
 				? { kind: "full" }

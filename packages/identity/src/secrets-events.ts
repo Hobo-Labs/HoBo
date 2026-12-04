@@ -3,6 +3,7 @@
  * Values are always redacted — only refs, sources, and version-ids.
  */
 
+import { type ConfigSensitivity, sensitivityForField } from "@hobo/core";
 import { CREDENTIAL_AUDIT_RETENTION } from "./events.js";
 import type { JsonObject } from "./json.js";
 
@@ -34,12 +35,13 @@ export function createConfigResolvedEvent(input: {
 	source: SecretSourceRank;
 	valueRef?: string;
 	/** ADR-0142 classification — never a plaintext value. */
-	sensitivity?: "public" | "internal" | "sensitive";
+	sensitivity: ConfigSensitivity;
 	tenant: string;
 	subject?: string;
 	seq?: number;
 	time?: string;
 }): ConfigSecretEvent {
+	const sensitivity = sensitivityForField(input);
 	return Object.freeze({
 		id: `evt-config-resolved-${input.name}-${input.seq ?? 0}`,
 		type: "config.Resolved",
@@ -58,9 +60,7 @@ export function createConfigResolvedEvent(input: {
 			...(input.valueRef !== undefined
 				? { valueRef: input.valueRef }
 				: undefined),
-			...(input.sensitivity !== undefined
-				? { sensitivity: input.sensitivity }
-				: undefined),
+			sensitivity,
 			...(input.subject !== undefined ? { subject: input.subject } : undefined),
 			redacted: true,
 		}),

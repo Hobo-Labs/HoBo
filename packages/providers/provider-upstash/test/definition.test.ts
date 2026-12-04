@@ -24,8 +24,8 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
+	createUpstashResourceDefinition,
 	createUpstashTemporaryRedisCandidate,
-	UPSTASH_ALIAS_DEFINITION_ID,
 	UPSTASH_BINDING_PROFILE_REFS,
 	UPSTASH_CLAIM_ACTION_COUNT,
 	UPSTASH_CLAIM_STRATEGY_REF,
@@ -132,15 +132,17 @@ describe("the declared product", () => {
 		}
 	});
 
-	it("resolves the alias to the same product rather than a second one", () => {
-		const alias = createUpstashTemporaryRedisCandidate({
-			definitionId: UPSTASH_ALIAS_DEFINITION_ID,
-		});
-		expect(alias.definitionId).toBe(UPSTASH_ALIAS_DEFINITION_ID);
-		const { definitionId: _aliasId, ...aliasRest } = alias;
-		const { definitionId: _canonicalId, ...canonicalRest } =
-			UPSTASH_TEMPORARY_REDIS_CANDIDATE;
-		expect(aliasRest).toEqual(canonicalRest);
+	it("keeps the driver product ID when a caller supplies another identifier", () => {
+		const input = {
+			conformance: "pass" as const,
+			definitionId: "another-product",
+		};
+		expect(createUpstashTemporaryRedisCandidate(input).definitionId).toBe(
+			UPSTASH_DEFINITION_ID,
+		);
+		expect(createUpstashResourceDefinition(input).id).toBe(
+			UPSTASH_DEFINITION_ID,
+		);
 	});
 });
 
@@ -267,7 +269,7 @@ describe("trust gating", () => {
 	});
 });
 
-describe("the legacy resource definition half", () => {
+describe("manifest placement declaration", () => {
 	it("matches a kv port request for the features it declares", () => {
 		expect(UPSTASH_RESOURCE_DEFINITION.satisfies({ port: "kv" })).toEqual({
 			kind: "full",

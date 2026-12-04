@@ -8,10 +8,7 @@
  * Never loops/retries free anon hosts (avoids DDoS).
  * Instanode blacklisted (dead 404 API) — never probed here.
  */
-import { type JsonObject } from "../src/lib/json-inspect.js";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { rm } from "node:fs/promises";
 
 import {
 	isRateLimitMessage,
@@ -50,89 +47,6 @@ export type AnonServerHostResult =
 			readonly fallbackFrom?: string;
 	  }
 	| (CloudflareTempNeonServerResult & { readonly fallbackFrom?: string });
-
-/** @deprecated use per-host cooldown under HOBO_ANON_HOST_COOLDOWN_DIR */
-export const OPENPOUCH_COOLDOWN_MS = 6 * 60 * 60 * 1000;
-
-export function openpouchCooldownPath(): string {
-	return (
-		process.env.HOBO_OPENPOUCH_COOLDOWN_FILE?.trim() ||
-		path.join(tmpdir(), "hobo-openpouch-cooldown.json")
-	);
-}
-
-export type OpenpouchCooldown = {
-	readonly until: number;
-	readonly reason: string;
-	readonly at: string;
-};
-
-export function isOpenpouchRateLimitMessage(message: string): boolean {
-	return isRateLimitMessage(message);
-}
-
-export async function readOpenpouchCooldown(
-	filePath = openpouchCooldownPath(),
-): Promise<OpenpouchCooldown | null> {
-	try {
-		const raw = await readFile(filePath, "utf8");
-		// SAFETY: assertion required at this I/O boundary.
-		const parsed = JSON.parse(raw) as Partial<OpenpouchCooldown>;
-		if (Object.prototype.toString.call(parsed.until) !== "[object Number]" || parsed.until <= Date.now()) {
-			return null;
-		}
-		return {
-			until: parsed.until,
-			reason: Object.prototype.toString.call(parsed.reason) === "[object String]" ? parsed.reason : "cooldown",
-			at: Object.prototype.toString.call(parsed.at) === "[object String]" ? parsed.at : new Date().toISOString(),
-		};
-	} catch {
-		return null;
-	}
-}
-
-export async function writeOpenpouchCooldown(
-	reason: string,
-	ms = OPENPOUCH_COOLDOWN_MS,
-	filePath = openpouchCooldownPath(),
-): Promise<OpenpouchCooldown> {
-	const payload: OpenpouchCooldown = {
-		until: Date.now() + ms,
-		reason: reason.slice(0, 400),
-		at: new Date().toISOString(),
-	};
-	await mkdir(path.dirname(filePath), { recursive: true });
-	await writeFile(filePath, `${JSON.stringify(payload, null, 2)}\n`);
-	// Keep new per-host cooldown in sync for chain adapters.
-	await writeHostCooldown("openpouch-http", reason, ms);
-	return payload;
-}
-
-function debugLog(
-	hypothesisId: string,
-	location: string,
-	message: string,
-	data: JsonObject,
-): void {
-	// #region agent log
-	fetch("http://127.0.0.1:7655/ingest/eac23247-0462-43c4-8e6e-14b2a6cecba6", {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			"X-Debug-Session-Id": "2dc295",
-		},
-		body: JSON.stringify({
-			sessionId: "2dc295",
-			runId: process.env.HOBO_DEBUG_RUN_ID ?? "pre-fix",
-			hypothesisId,
-			location,
-			message,
-			data,
-			timestamp: Date.now(),
-		}),
-	}).catch(() => {});
-	// #endregion
-}
 
 export type ProvisionAnonOpenSaasServerInput = {
 	readonly waspAbsRoot: string;
@@ -205,98 +119,65 @@ async function provisionClawdshipAnonServer(input: {
 	}
 }
 
+const defaultHosts = {
+	openpouch: provisionOpenpouchAnonServer,
+	clawdship: provisionClawdshipAnonServer,
+	cloudflare: provisionCloudflareTempNeonServer,
+};
+
 /**
  * Prefer OpenPouch → Clawdship competitor → CF Temporary Neon shim.
  */
 export async function provisionAnonOpenSaasServer(
 	input: ProvisionAnonOpenSaasServerInput,
+	hosts = defaultHosts,
 ): Promise<AnonServerHostResult> {
 	const prefer = input.prefer ?? parseServerHostPrefer(process.env.HOBO_OPENSAAS_SERVER_HOST);
 
 	if (input.mock) {
-		const server = await provisionOpenpouchAnonServer({
+		return hosts.openpouch({
 			waspAbsRoot: input.waspAbsRoot,
 			databaseUrl: input.databaseUrl,
 			webClientUrl: input.webClientUrl,
 			mock: true,
 		});
-		debugLog("D", "anon-server-host-chain.mts:mock", "mock openpouch server", {
-			mode: server.mode,
-		});
-		return server;
 	}
 
 	const forceCf = prefer === "cloudflare";
 	const forceOpenpouch = prefer === "openpouch";
 	const forceClawdship = prefer === "clawdship";
-	const legacyCooldown = forceCf ? null : await readOpenpouchCooldown();
-	const openpouchHostCooldown = forceCf
-		? null
-		: await readHostCooldown("openpouch-http");
+	const openpouchCooldown =
+		forceCf || forceClawdship ? null : await readHostCooldown("openpouch-http");
 	const clawdshipCooldown =
 		forceCf || forceOpenpouch
 			? null
 			: await readHostCooldown("clawdship");
 
-	debugLog("A", "anon-server-host-chain.mts:entry", "host chain start", {
-		prefer,
-		forceCf,
-		forceOpenpouch,
-		forceClawdship,
-		openpouchCooldown: Boolean(legacyCooldown || openpouchHostCooldown),
-		clawdshipCooldown: Boolean(clawdshipCooldown),
-	});
+	if (forceOpenpouch && openpouchCooldown) {
+		throw new OpenpouchAnonServerError(
+			`OpenPouch is in cooldown until ${new Date(openpouchCooldown.until).toISOString()}`,
+		);
+	}
+	if (forceClawdship && clawdshipCooldown) {
+		throw new Error(
+			`Clawdship is in cooldown until ${new Date(clawdshipCooldown.until).toISOString()}`,
+		);
+	}
 
-	const skipOpenpouch =
-		forceCf ||
-		forceClawdship ||
-		Boolean(legacyCooldown || openpouchHostCooldown);
+	const skipOpenpouch = forceCf || forceClawdship || Boolean(openpouchCooldown);
 
 	if (!skipOpenpouch) {
 		try {
-			debugLog(
-				"B",
-				"anon-server-host-chain.mts:openpouch",
-				"one-shot OpenPouch attempt",
-				{ prefer },
-			);
-			const server = await provisionOpenpouchAnonServer({
+			return await hosts.openpouch({
 				waspAbsRoot: input.waspAbsRoot,
 				databaseUrl: input.databaseUrl,
 				webClientUrl: input.webClientUrl,
 				mock: false,
 			});
-			debugLog(
-				"B",
-				"anon-server-host-chain.mts:openpouch-ok",
-				"OpenPouch succeeded",
-				{
-					mode: server.mode,
-					host: new URL(server.serverUrl).hostname,
-				},
-			);
-			return server;
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
-			const rateLimited = isOpenpouchRateLimitMessage(message);
-			if (rateLimited) {
-				const written = await writeOpenpouchCooldown(message);
-				debugLog(
-					"A",
-					"anon-server-host-chain.mts:cooldown",
-					"OpenPouch rate limit → cooldown",
-					{
-						until: written.until,
-						reason: written.reason.slice(0, 120),
-					},
-				);
-			} else {
-				debugLog(
-					"B",
-					"anon-server-host-chain.mts:openpouch-fail",
-					"OpenPouch failed (non-429)",
-					{ message: message.slice(0, 200) },
-				);
+			if (isRateLimitMessage(message)) {
+				await writeHostCooldown("openpouch-http", message);
 			}
 			if (forceOpenpouch) {
 				throw error instanceof OpenpouchAnonServerError
@@ -305,41 +186,17 @@ export async function provisionAnonOpenSaasServer(
 			}
 			// fall through to Clawdship / CF
 		}
-	} else if (legacyCooldown || openpouchHostCooldown) {
-		debugLog(
-			"A",
-			"anon-server-host-chain.mts:skip-openpouch",
-			"skip OpenPouch (cooldown)",
-			{
-				until: (legacyCooldown ?? openpouchHostCooldown)?.until ?? null,
-			},
-		);
 	}
 
 	const skipClawdship = forceCf || forceOpenpouch || Boolean(clawdshipCooldown);
 	if (!skipClawdship) {
 		try {
-			debugLog(
-				"H2",
-				"anon-server-host-chain.mts:clawdship",
-				"one-shot Clawdship competitor attempt",
-				{ prefer },
-			);
-			const server = await provisionClawdshipAnonServer({
+			const server = await hosts.clawdship({
 				waspAbsRoot: input.waspAbsRoot,
 				databaseUrl: input.databaseUrl,
 				webClientUrl: input.webClientUrl,
 				mock: false,
 			});
-			debugLog(
-				"H2",
-				"anon-server-host-chain.mts:clawdship-ok",
-				"Clawdship succeeded",
-				{
-					mode: server.mode,
-					host: new URL(server.serverUrl).hostname,
-				},
-			);
 			return {
 				...server,
 				fallbackFrom: skipOpenpouch ? "openpouch-skip" : "openpouch-error",
@@ -349,36 +206,14 @@ export async function provisionAnonOpenSaasServer(
 			if (isRateLimitMessage(message)) {
 				await writeHostCooldown("clawdship", message);
 			}
-			debugLog(
-				"H4",
-				"anon-server-host-chain.mts:clawdship-fail",
-				"Clawdship failed (continue)",
-				{ message: message.slice(0, 200) },
-			);
 			if (forceClawdship) {
 				throw new Error(`Clawdship anon server failed: ${message}`);
 			}
 		}
-	} else if (clawdshipCooldown) {
-		debugLog(
-			"H3",
-			"anon-server-host-chain.mts:skip-clawdship",
-			"skip Clawdship (cooldown)",
-			{ until: clawdshipCooldown.until },
-		);
 	}
 
-	const cf = await provisionCloudflareTempNeonServer({
+	const cf = await hosts.cloudflare({
 		databaseUrl: input.databaseUrl,
-	});
-	debugLog("C", "anon-server-host-chain.mts:cf", "CF Neon server selected", {
-		mode: cf.mode,
-		host: new URL(cf.serverUrl).hostname,
-		from: forceCf
-			? "prefer-cloudflare"
-			: skipOpenpouch
-				? "openpouch-cooldown-or-skip"
-				: "competitors-failed",
 	});
 	return {
 		...cf,

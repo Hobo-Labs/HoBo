@@ -186,6 +186,7 @@ it("discovers page-two host completion after disk reopen and preserves settlemen
 	const h = setup(database);
 	h.api.host.display_title = `HoBo lease ${lease.id}`;
 	h.api.host.status = "completed";
+	h.clock.now = h.api.host.updated_at;
 	h.api.jobStatus = "completed";
 	const paths: string[] = [];
 	const send = h.api.request.bind(h.api);

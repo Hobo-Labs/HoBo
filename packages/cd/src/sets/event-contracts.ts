@@ -27,6 +27,9 @@ import {
 	isText,
 	toJsonValue,
 } from "./json.js";
+import recordedSetAdoption from "./recorded-set-adoption.json" with {
+	type: "json",
+};
 
 const OPTIONAL = { required: false } as const;
 
@@ -133,16 +136,18 @@ export const SET_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				resolvedSetBytes: "2048",
 				createdAt: "2026-11-12T00:00:00.000Z",
 			},
+			// The append-only corpus pins this previously recorded body's bytes.
+			recordedSetAdoption,
 			{
 				schemaVersion: "hobo.cd.set/v1",
-				setId: "set_fedcba9876543210fedcba9876543210",
+				setId: "set_3280f9c93280f9c93280f9c93280f9c9",
 				tenant: "acme",
 				environment: "default",
 				campId: "shop",
 				planHash: DIGEST_A,
 				contentHash: DIGEST_B,
-				gateDecisionId: "legacy:deployment:shop@5",
-				origin: "SET_ORIGIN_LEGACY_FOLD",
+				gateDecisionId: "direct-deployment:deployment:shop@5",
+				origin: "SET_ORIGIN_DIRECT_DEPLOYMENT",
 				resolvedSetDigest: DIGEST_C,
 				resolvedSetBytes: "1024",
 				createdAt: "2026-11-12T00:00:00.000Z",

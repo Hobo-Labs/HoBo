@@ -7,14 +7,12 @@
  *      forks, health, free slots, and whether the job's label can still reach
  *      it. These are facts about the provider, not about money.
  *   2. What does the job cost there? The pricing engine answers, through
- *      dispatcher v2, as the incremental billed amount for this account in
+ *      quote-based dispatch, as the incremental billed amount for this account in
  *      this month. No rate is multiplied here.
  *   3. Does the budget policy allow that cost? `evaluateBudgetPolicy` answers
  *      for every candidate, with the same measurements CI admission supplies.
  *
- * Roles order the tiers: capacity already paid for, then rented capacity by
- * price, then the last resort. A cheaper member in a later tier never jumps
- * the queue, and a member the policy refuses is skipped, not retried.
+ * The budget objective ranks all admitted members.
  *
  * No I/O, no clock. Callers pass resolved member state and the current time.
  */
@@ -24,14 +22,12 @@ import {
 	type BudgetPolicyEvaluationContext,
 	evaluateBudgetPolicy,
 } from "@hobo/core";
-import { decideDispatchV2 } from "@hobo/dispatcher";
-import type {
-	FleetBinding,
-	FleetRole,
-	RunnerFinancialModel,
-} from "./models.js";
+import { decideQuotedDispatch } from "@hobo/dispatcher";
+import type { CiPayerId } from "../provider-account.js";
+import type { FleetBinding, RunnerFinancialModel } from "./models.js";
 import {
 	type RunnerCommercialState,
+	runnerEvidenceCovers,
 	runnerQuoteScenario,
 	usdToMicrosCeil,
 } from "./pricing.js";
@@ -39,8 +35,6 @@ import {
 export type FleetMemberState = Readonly<{
 	model: RunnerFinancialModel;
 	enabled: boolean;
-	/** Authored override of the model's tier. */
-	role?: FleetRole;
 	/** Authored ceiling on jobs at once; intersects the provider's own. */
 	concurrency?: number;
 	/** Jobs this member is running or holding a reservation for. */
@@ -51,7 +45,7 @@ export type FleetMemberState = Readonly<{
 	/** The owner turned on public repositories at an opt-in provider. */
 	publicRepositoriesEnabled?: boolean;
 	/** Exact payer the budget policy's `provider.cost` constraint names. */
-	payer: string;
+	payer: CiPayerId;
 	/** That payer's spend and held commitments this budget period. */
 	payerExposureMicros: number;
 	/** The operator's own ceiling on that payer. Absent means none. */
@@ -100,7 +94,7 @@ export type FleetBalanceInput = Readonly<{
 	/** CI work already held by the admitting authority. */
 	activeWork: number;
 	/**
-	 * The account's legacy ceiling. Admission intersects it with an authored
+	 * The account's ceiling. Admission intersects it with an authored
 	 * policy's limit, so the lower of the two applies here too.
 	 */
 	ceilingMicros?: number;
@@ -114,7 +108,6 @@ export type FleetChoice = Readonly<{
 	memberId: string;
 	provider: string;
 	binding: FleetBinding;
-	role: FleetRole;
 	runsOn: string;
 	/** Conservative whole microdollars the job adds to this month's bill. */
 	incrementalBilledMicros: number;
@@ -171,6 +164,10 @@ export const FLEET_REFUSAL_CODES = {
 			"The job needs more CPU or memory than this provider's machine class has",
 		retry: "No: a fact about the machine class",
 	},
+	"fleet.evidence": {
+		meaning: "The price observation must cover the complete job reservation",
+		retry: "Yes, after a fresh price observation",
+	},
 	"fleet.runtime": {
 		meaning:
 			"The job's reserved minutes exceed the longest the provider lets one machine run",
@@ -210,11 +207,6 @@ export type FleetBalance = Readonly<{
 	ranking: readonly FleetChoice[];
 	refusals: readonly FleetRefusal[];
 }>;
-
-const ROLE_ORDER: readonly FleetRole[] = ["primary", "overflow", "last-resort"];
-function roleOf(member: FleetMemberState): FleetRole {
-	return member.role ?? member.model.role;
-}
 
 function ceilingOf(member: FleetMemberState): number | undefined {
 	const authored = member.concurrency;
@@ -299,6 +291,11 @@ function ineligible(
 		return refuse(
 			"fleet.runtime",
 			`job reserves ${demand.minutes} minutes; one machine runs at most ${longest}`,
+		);
+	if (!runnerEvidenceCovers(model, input.now, demand.minutes))
+		return refuse(
+			"fleet.evidence",
+			"price observation does not cover the complete job reservation",
 		);
 	const ceiling = ceilingOf(member);
 	if (ceiling !== undefined && member.activeJobs >= ceiling)
@@ -385,115 +382,107 @@ export function balanceFleet(input: FleetBalanceInput): FleetBalance {
 				member.payerExposureMicros,
 			),
 		);
-	const authoredOrder = new Map(ids.map((id, index) => [id, index]));
+	if (eligible.length === 0)
+		return { selected: undefined, ranking: [], refusals };
+	const decision = decideQuotedDispatch({
+		dispatchId: input.demand.id,
+		category: "runner",
+		candidates: eligible.map((member) => ({
+			providerId: member.model.id,
+			scenario: runnerQuoteScenario({
+				model: member.model,
+				state: member.commercial,
+				tenantId: input.policy.tenantId,
+				minutes: input.demand.minutes,
+				at: input.now,
+			}),
+		})),
+	});
+	for (const rejected of decision.rejectedCandidates)
+		refusals.push({
+			memberId: rejected.providerId,
+			code: `pricing.${rejected.code}`,
+			reason: rejected.reason,
+		});
 	const ranking: FleetChoice[] = [];
-
-	for (const role of ROLE_ORDER) {
-		const tier = eligible.filter((member) => roleOf(member) === role);
-		if (tier.length === 0) continue;
-		const decision = decideDispatchV2({
-			dispatchId: input.demand.id,
-			category: "runner",
-			candidates: tier.map((member) => ({
-				providerId: member.model.id,
-				scenario: runnerQuoteScenario({
-					model: member.model,
-					state: member.commercial,
-					tenantId: input.policy.tenantId,
-					minutes: input.demand.minutes,
-					at: input.now,
-				}),
-			})),
-		});
-		for (const rejected of decision.rejectedCandidates)
+	const quotes = new Map(
+		decision.ranking.map((entry) => [entry.providerId, entry]),
+	);
+	// Preserve authored offer order for equal scores in the stable sort.
+	for (const member of eligible) {
+		const entry = quotes.get(member.model.id);
+		if (!entry) continue;
+		const micros = usdToMicrosCeil(entry.incrementalBilled.decimal);
+		if (micros === undefined) {
 			refusals.push({
-				memberId: rejected.providerId,
-				code: `pricing.${rejected.code}`,
-				reason: rejected.reason,
-			});
-		const admitted: FleetChoice[] = [];
-		for (const entry of decision.ranking) {
-			const member = tier.find(
-				(candidate) => candidate.model.id === entry.providerId,
-			);
-			if (!member) throw new Error("dispatcher ranked an unknown member");
-			const micros = usdToMicrosCeil(entry.incrementalBilled.decimal);
-			if (micros === undefined) {
-				refusals.push({
-					memberId: member.model.id,
-					code: "pricing.INVALID_AMOUNT",
-					reason: "quote is not a nonnegative bounded amount",
-				});
-				continue;
-			}
-			const payerSpent = payerExposure.get(member.payer) ?? 0;
-			// As in admission: a payer or account already past its ceiling takes
-			// no more work, free or not.
-			if (
-				member.payerBudgetMicros !== undefined &&
-				payerSpent + micros > member.payerBudgetMicros
-			) {
-				refusals.push({
-					memberId: member.model.id,
-					code: "fleet.payer-budget" satisfies FleetRefusalCode,
-					reason: "job would exceed the operator's ceiling for this payer",
-				});
-				continue;
-			}
-			if (
-				input.ceilingMicros !== undefined &&
-				input.exposureMicros + micros > input.ceilingMicros
-			) {
-				refusals.push({
-					memberId: member.model.id,
-					code: "fleet.account-budget" satisfies FleetRefusalCode,
-					reason: "job would exceed the account's legacy ceiling",
-				});
-				continue;
-			}
-			const verdict = evaluateBudgetPolicy(
-				input.policy,
-				policyContext(member, input, micros, payerExposure),
-			);
-			if (!verdict.ok) {
-				refusals.push({
-					memberId: member.model.id,
-					code: verdict.code,
-					reason: verdict.reason,
-				});
-				continue;
-			}
-			admitted.push({
 				memberId: member.model.id,
-				provider: member.model.provider,
-				binding: member.model.binding,
-				role,
-				runsOn: member.model.runsOn,
-				incrementalBilledMicros: micros,
-				usesAllowance: entry.quote.consumption.some(
-					(consumed) => consumed.kind === "allowance",
-				),
-				quoteHash: entry.quote.quoteHash,
+				code: "pricing.INVALID_AMOUNT",
+				reason: "quote is not a nonnegative bounded amount",
 			});
+			continue;
 		}
-		// The dispatcher orders by billed amount. Under `maximize-credits`,
-		// included minutes are spent before money; equal choices keep the order
-		// the operator authored the members in.
-		admitted.sort((left, right) => {
-			if (
-				input.policy.objective === "maximize-credits" &&
-				left.usesAllowance !== right.usesAllowance
-			)
-				return left.usesAllowance ? -1 : 1;
-			if (left.incrementalBilledMicros !== right.incrementalBilledMicros)
-				return left.incrementalBilledMicros - right.incrementalBilledMicros;
-			return (
-				(authoredOrder.get(left.memberId) ?? 0) -
-				(authoredOrder.get(right.memberId) ?? 0)
-			);
+		const payerSpent = payerExposure.get(member.payer) ?? 0;
+		// As in admission: a payer or account already past its ceiling takes
+		// no more work, free or not.
+		if (
+			member.payerBudgetMicros !== undefined &&
+			payerSpent + micros > member.payerBudgetMicros
+		) {
+			refusals.push({
+				memberId: member.model.id,
+				code: "fleet.payer-budget" satisfies FleetRefusalCode,
+				reason: "job would exceed the operator's ceiling for this payer",
+			});
+			continue;
+		}
+		if (
+			input.ceilingMicros !== undefined &&
+			input.exposureMicros + micros > input.ceilingMicros
+		) {
+			refusals.push({
+				memberId: member.model.id,
+				code: "fleet.account-budget" satisfies FleetRefusalCode,
+				reason: "job would exceed the account's ceiling",
+			});
+			continue;
+		}
+		const verdict = evaluateBudgetPolicy(
+			input.policy,
+			policyContext(member, input, micros, payerExposure),
+		);
+		if (!verdict.ok) {
+			refusals.push({
+				memberId: member.model.id,
+				code: verdict.code,
+				reason: verdict.reason,
+			});
+			continue;
+		}
+		ranking.push({
+			memberId: member.model.id,
+			provider: member.model.provider,
+			binding: member.model.binding,
+			runsOn: member.model.runsOn,
+			incrementalBilledMicros: micros,
+			usesAllowance: entry.quote.consumption.some(
+				(consumed) => consumed.kind === "allowance",
+			),
+			quoteHash: entry.quote.quoteHash,
 		});
-		ranking.push(...admitted);
 	}
+	// The dispatcher orders by billed amount. Under `maximize-credits`,
+	// included minutes are spent before money; equal choices keep the order
+	// the operator authored the members in.
+	ranking.sort((left, right) => {
+		if (
+			input.policy.objective === "maximize-credits" &&
+			left.usesAllowance !== right.usesAllowance
+		)
+			return left.usesAllowance ? -1 : 1;
+		if (left.incrementalBilledMicros !== right.incrementalBilledMicros)
+			return left.incrementalBilledMicros - right.incrementalBilledMicros;
+		return Number(right.usesAllowance) - Number(left.usesAllowance);
+	});
 
 	return { selected: ranking[0], ranking, refusals };
 }

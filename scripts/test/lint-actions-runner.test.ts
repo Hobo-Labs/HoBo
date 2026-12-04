@@ -22,7 +22,7 @@ const lint = fileURLToPath(new URL("../lint-actions.ts", import.meta.url));
 const trunk =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
-const routed = "${{ needs.route.outputs.runner || 'ubuntu-24.04' }}";
+const routed = "${{ needs.route.outputs.runner }}";
 
 function lintJobs(jobs: string): number | null {
 	const root = mkdtempSync(join(tmpdir(), "hobo-actions-lint-"));
@@ -44,7 +44,7 @@ function lintJobs(jobs: string): number | null {
 
 /** What the main gate's shards ask for: the plan job's second ask, then the run's route. */
 const shardRunner =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}";
+	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
 
 /** Lints a repository holding one composite action and no workflow. */
 function lintAction(text: string): number | null {

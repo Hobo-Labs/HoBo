@@ -2,7 +2,7 @@ package architecture_evidence
 
 #ManifestSchema: "hobo.manifest/v1"
 
-#RoutingObjective: "cost" | "latency" | "single-provider" | "carbon" | "maximize-credits"
+#RoutingObjective: "min-cost" | "latency" | "single-provider" | "carbon" | "maximize-credits"
 
 #ManifestResourceNode: {
 	type: string & !=""

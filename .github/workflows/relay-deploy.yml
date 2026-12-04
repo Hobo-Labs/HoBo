@@ -75,7 +75,6 @@ jobs:
             scripts/ci/route-runner.mts
             scripts/ci/runner-routing.mts
             .hobo/ci.json
-            packages/ci/src/fleet-overflow.ts
       - id: route
         uses: ./.github/actions/route-runner
         with:
@@ -86,7 +85,7 @@ jobs:
     needs: route
     if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main' && github.event.inputs.manifest_code == ''
     # The route job picks the label; scripts/lint-actions.ts allows this expression.
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     # RELAY_DEPLOY_JOB_TIMEOUT_MINUTES in scripts/ci/relay-deploy-gate.mts. The
     # gate hands the adopt step a deadline 3 minutes short of it, so the
     # command ends with a typed reason before the job is killed.
@@ -177,13 +176,9 @@ jobs:
           status=$?
           node -e 'const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); console.log(`${r.code ?? "HOBO_OK"}: ${r.message ?? ""}`);' "$RUNNER_TEMP/relay-adopt.json" | tee -a "$GITHUB_STEP_SUMMARY" || true
           exit "$status"
-      # The hosted relay's fleet verdict (ADR-0180) at its public origin. Route
-      # jobs no longer ask it: they read the box relay's routing slip (ADR-0181),
-      # which retires this route with the verdict store. Vercel has
-      # already promoted the deploy, so this reports rather than gates: a red
-      # check is the signal to roll back in the order of "Roll back" under
-      # "Fleet verdict operations" in packages/ci-vercel/README.md. A relay
-      # that does not answer never stops a run; route jobs never ask it.
+      # Check the public reporting contract after Vercel promotes the deploy.
+      # Route jobs select runners from the Git routing slip (ADR-0181).
+      # For a failed probe, follow "Fleet verdict operations" in packages/ci-vercel/README.md.
       - name: Probe the fleet verdict at the public origin
         if: steps.gate.outputs.run == 'true'
         run: |
@@ -230,7 +225,7 @@ jobs:
     needs: route
     if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.event.inputs.manifest_code != ''
     # The route job picks the label; scripts/lint-actions.ts allows this expression.
-    runs-on: ${{ needs.route.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 15
     permissions:
       contents: read

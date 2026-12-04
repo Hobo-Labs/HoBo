@@ -2,18 +2,12 @@
 // a late authority move, a rollback under a negative verdict, a rollback with
 // the target gone, fences nobody proved they own, the erasure that lands
 // between the ledger read and the flip back, a native transfer that kept
-// copying while held, and a journal written by an earlier release.
+// copying while held.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, test } from "vitest";
 import {
 	type AuthorityFlip,
-	createMemoryMigrationJournal,
-	createReferenceEngine,
-	DataCoreError,
 	type EngineBinding,
-	encodeRecordKey,
 	FENCE_NOT_OWNED,
 	fenceTokenDigest,
 	foldMigration,
@@ -21,24 +15,18 @@ import {
 	JournalConflictError,
 	MIGRATION_EVENTS,
 	type MigrationFact,
-	type MigrationJournal,
 	type MigrationRunResult,
 	type NativeTransferPort,
 	nativeTransferName,
 	type PolicyVerdict,
-	parseCanonicalRecord,
-	parseDatasetSchema,
 	REFERENCE_NATIVE_PROFILE,
 	type RecordMutation,
 	ROLLBACK_TARGET_UNREACHABLE,
 	requirePort,
-	runInPlaceEvolve,
-	runOfflineCopy,
 	runSnapshotAndTail,
 	type SoakDecision,
 	StaleAuthorityMoveError,
 	scopeOf,
-	upsertMutation,
 } from "../src/index.js";
 import {
 	ALLOW,
@@ -47,7 +35,6 @@ import {
 	count,
 	erase,
 	fenced,
-	NOW,
 	order,
 	REALIZATIONS,
 	type Stage,
@@ -231,6 +218,7 @@ describe("an authority move that lands late is refused by the router", () => {
 		const slow: EngineBinding = {
 			...staged.source,
 			fence: {
+				heldToken: (scope) => fence.heldToken(scope),
 				raise: (request) => fence.raise(request),
 				status: (scope) => fence.status(scope),
 				release: async (request) => {
@@ -413,6 +401,8 @@ function mortal(target: EngineBinding) {
 			? undefined
 			: {
 					fence: {
+						heldToken: (scope) =>
+							state.down ? refuse() : fence.heldToken(scope),
 						raise: (request) => (state.down ? refuse() : fence.raise(request)),
 						status: (scope) => (state.down ? refuse() : fence.status(scope)),
 						release: (request) =>
@@ -875,202 +865,5 @@ describe("a held native run stops its transfer", () => {
 		staged.link.stall(false);
 		const done = await runSnapshotAndTail(copyOptions(staged));
 		assert.equal(done.status, "completed", done.reason);
-	});
-});
-
-// ── a journal written by an earlier release ─────────────────────────────────
-
-interface RecordedJournals {
-	readonly snapshotAndTail: { readonly facts: readonly MigrationFact[] };
-	readonly inPlaceEvolve: { readonly facts: readonly MigrationFact[] };
-}
-
-// SAFETY: the committed fixture has this layout; it is what the 65a46a72 executors appended.
-const RECORDED = JSON.parse(
-	readFileSync(
-		path.join(import.meta.dirname, "fixtures", "journal-65a46a72.json"),
-		"utf8",
-	),
-) as RecordedJournals;
-
-const OLD_ORDERS = parseDatasetSchema({
-	name: "orders",
-	keyFields: ["id"],
-	fields: [
-		{ name: "id", type: "string" },
-		{ name: "qty", type: "int64" },
-	],
-});
-
-async function journalOf(
-	id: string,
-	facts: readonly MigrationFact[],
-): Promise<MigrationJournal> {
-	const journal = createMemoryMigrationJournal();
-	for (const [index, fact] of facts.entries()) {
-		await journal.append(id, fact, index);
-	}
-	return journal;
-}
-
-/** The two stores as the recorded run left them: cut over, in the soak window. */
-async function recordedStores() {
-	const source = createReferenceEngine({ engine: "src" });
-	const target = createReferenceEngine({ engine: "tgt" });
-	const rows = [
-		["a", 1],
-		["b", 2],
-		["c", 3],
-	].map(([id, qty]) => {
-		const record = parseCanonicalRecord(OLD_ORDERS, { id, qty });
-		return upsertMutation("", encodeRecordKey(OLD_ORDERS, record), record);
-	});
-	for (const binding of [source, target]) {
-		await binding.datasets.ensureDataset(OLD_ORDERS);
-		await binding.records.write({ dataset: "orders", mutations: rows });
-	}
-	const grant = await requirePort(source, "fence").raise({
-		scope: scopeOf("orders"),
-		reason: "migration m",
-	});
-	return { source, target, fenceToken: grant.fenceToken };
-}
-
-describe("a journal recorded from the 65a46a72 executors is lifted before it is folded", () => {
-	const runtime = (journal: MigrationJournal, migrationId: string) => ({
-		migrationId,
-		journal,
-		clock: () => NOW,
-		policy: () => ALLOW,
-	});
-
-	test("the recorded copy run resumes to completion, and no fence token reaches a result", async () => {
-		const { source, target, fenceToken } = await recordedStores();
-		const recorded = RECORDED.snapshotAndTail.facts;
-		// The fixture really is the old form: the token itself, twice.
-		assert.equal(
-			recorded.find((fact) => fact.type === MIGRATION_EVENTS.CutOver)?.data
-				.fenceToken,
-			fenceToken,
-		);
-		const journal = await journalOf("m", recorded);
-		const router = new Authority();
-		const done = await runSnapshotAndTail({
-			runtime: runtime(journal, "m"),
-			source,
-			target,
-			schema: OLD_ORDERS,
-			scope: scopeOf("orders"),
-			flipAuthority: router.flip,
-		});
-		assert.equal(done.status, "completed", done.reason);
-		assert.ok(!JSON.stringify(done.facts).includes(fenceToken));
-		assert.equal(done.state.pattern, "snapshot-and-tail");
-		const digest = (binding: EngineBinding) =>
-			requirePort(binding, "verify").digest({
-				scope: scopeOf("orders"),
-				buckets: 4,
-			});
-		assert.equal((await digest(source)).count, 0);
-		assert.equal((await digest(target)).count, 3);
-	});
-
-	test("a recorded journal is checked against its pattern: a copy plan is not resumed as another pattern, and an in-place plan — which named none — is not resumed as a copy", async () => {
-		const { source, target } = await recordedStores();
-		const copy = await journalOf("m", RECORDED.snapshotAndTail.facts);
-		const base = {
-			source,
-			target,
-			schema: OLD_ORDERS,
-			scope: scopeOf("orders"),
-			flipAuthority: () => {},
-		};
-		const refused = (planned: string) => (cause: Error) =>
-			cause instanceof DataCoreError &&
-			cause.code === "INVALID_MIGRATION_PLAN" &&
-			cause.message.includes(`was planned as ${planned}`);
-		await assert.rejects(
-			runOfflineCopy({ ...base, runtime: runtime(copy, "m") }),
-			refused("snapshot-and-tail"),
-		);
-		// The in-place executor of that release wrote no pattern at all.
-		const [planned] = RECORDED.inPlaceEvolve.facts;
-		assert.equal(planned?.data.pattern, undefined);
-		const inPlace = await journalOf("evolve", RECORDED.inPlaceEvolve.facts);
-		await assert.rejects(
-			runSnapshotAndTail({ ...base, runtime: runtime(inPlace, "evolve") }),
-			refused("in-place-evolve"),
-		);
-		// And the other way about.
-		const port = {
-			snapshot: () => ({ ref: "snap", takenAt: NOW }),
-			applyPhase: () => {
-				throw new Error("a copy migration's journal ran an in-place phase");
-			},
-			verify: () => [],
-			restore: () => {},
-		};
-		await assert.rejects(
-			runInPlaceEvolve({
-				port,
-				plan: {
-					migrationId: "m",
-					expand: ["x"],
-					backfill: ["y"],
-					contract: ["z"],
-					verify: { afterBackfill: "q" },
-				},
-				journal: copy,
-				clock: () => NOW,
-				compatGate: () => ({
-					gateId: "g",
-					consumersOnLegacySchema: [],
-					verifiedAt: NOW,
-				}),
-			}),
-			refused("snapshot-and-tail"),
-		);
-		// Nothing was appended to either journal by a refused run.
-		assert.equal(
-			(await copy.load("m")).length,
-			RECORDED.snapshotAndTail.facts.length,
-		);
-		assert.equal(
-			(await inPlace.load("evolve")).length,
-			RECORDED.inPlaceEvolve.facts.length,
-		);
-	});
-
-	test("the recorded in-place run resumes where it stopped, as the in-place migration it was", async () => {
-		const journal = await journalOf("evolve", RECORDED.inPlaceEvolve.facts);
-		const calls: string[] = [];
-		const done = await runInPlaceEvolve({
-			port: {
-				snapshot: () => ({ ref: "snap-2", takenAt: NOW }),
-				applyPhase: (phase, statements) => {
-					calls.push(phase);
-					return { phase, statements: statements.length, changes: 0 };
-				},
-				verify: () => [],
-				restore: () => {},
-			},
-			plan: {
-				migrationId: "evolve",
-				expand: ["ADD email_new"],
-				backfill: ["FILL email_new"],
-				contract: ["DROP email"],
-				verify: { afterBackfill: "SELECT 1" },
-			},
-			journal,
-			clock: () => NOW,
-			compatGate: () => ({
-				gateId: "g",
-				consumersOnLegacySchema: [],
-				verifiedAt: NOW,
-			}),
-		});
-		assert.equal(done.status, "completed");
-		assert.deepEqual(calls, ["contract"]);
-		assert.equal(done.snapshot?.ref, "snap-1");
 	});
 });

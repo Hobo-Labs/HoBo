@@ -3,12 +3,38 @@
 
 package architecture_evidence
 
-#ControlPlaneEvent: {...}
+#ControlPlaneEvent: {
+	type: string
+	if type == "match.Decided" {
+		schemaVersion: 1
+		data:          #MatchDecided
+	}
+	...
+}
 #ActorRef: {...}
 #DeploymentPlanned: {...}
-#MatchDecided: {...}
-#RankedDefinition: {...}
-#RejectedCandidate: {...}
+#MatchDecided: {
+	resourceId: string & !=""
+	winner:     string & !=""
+	ranking: [#RankedDefinition, ...#RankedDefinition]
+	rejectedCandidates: [...#RejectedCandidate]
+	objective:          "min-cost" | "latency" | "single-provider" | "carbon" | "maximize-credits"
+	tie:                bool
+	catalogContentHash: =~"^sha256:[a-f0-9]{64}$"
+}
+#RankedDefinition: {
+	definitionId:   string & !=""
+	region?:        string & !=""
+	specificity:    number
+	priority:       number
+	objectiveScore: number
+	rank:           number
+	rationale?:     string & !=""
+}
+#RejectedCandidate: {
+	definitionId: string & !=""
+	reason:       string & !=""
+}
 #DispatchDecided: {...}
 #LedgerInput: {...}
 #DispatchCandidate: {...}

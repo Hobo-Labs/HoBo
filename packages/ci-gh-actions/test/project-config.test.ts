@@ -28,6 +28,11 @@ function profile(relayOrigin: string, accountId: string, limitMicros: number) {
 			...structuredClone(policy),
 			accountId,
 			tenantId: accountId,
+			budgetPolicy: {
+				...policy.budgetPolicy,
+				tenantId: accountId,
+				limitMicros,
+			},
 			budget: { ...policy.budget, limitMicros },
 		},
 	};

@@ -175,7 +175,7 @@ export function resolveWorkerMemoryConfig(
 			3_072,
 		),
 		heavy: integer(
-			env.HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB ?? env.HOBO_CI_WORKER_MEMORY_MB,
+			env.HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB,
 			6_144,
 			"HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB",
 			3_072,
@@ -221,7 +221,7 @@ export function resolveWorkerMemoryConfig(
 		budgetMb < classes.heavy
 	)
 		throw new Error(
-			`worker memory budget ${budgetMb} MiB cannot admit every class on an idle host: budget - trunk reservation = ${budgetMb - trunkReservationMb} MiB, largest class = ${largestClassMb} MiB, heavy trunk class = ${classes.heavy} MiB; adjust HOBO_CI_WORKER_MEMORY_BUDGET_MB, HOBO_CI_WORKER_MEMORY_RESERVE_MB, HOBO_CI_WORKER_MEMORY_CLASS_LIGHT_MB, HOBO_CI_WORKER_MEMORY_CLASS_STANDARD_MB, HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB, HOBO_CI_WORKER_MEMORY_MB, or HOBO_CI_WORKER_TRUNK_SLOTS`,
+			`worker memory budget ${budgetMb} MiB cannot admit every class on an idle host: budget - trunk reservation = ${budgetMb - trunkReservationMb} MiB, largest class = ${largestClassMb} MiB, heavy trunk class = ${classes.heavy} MiB; adjust HOBO_CI_WORKER_MEMORY_BUDGET_MB, HOBO_CI_WORKER_MEMORY_RESERVE_MB, HOBO_CI_WORKER_MEMORY_CLASS_LIGHT_MB, HOBO_CI_WORKER_MEMORY_CLASS_STANDARD_MB, HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB, or HOBO_CI_WORKER_TRUNK_SLOTS`,
 		);
 	const config: Omit<WorkerMemoryConfig, "memoryPeaks"> & {
 		memoryPeaks?: MemoryPeakHistories;

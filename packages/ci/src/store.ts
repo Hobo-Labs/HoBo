@@ -3,7 +3,9 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import {
 	clone,
 	create,
+	equals,
 	fromJsonString,
+	toJson,
 	toJsonString,
 } from "@bufbuild/protobuf";
 import {
@@ -12,8 +14,9 @@ import {
 	type BudgetSettlementEvidence,
 } from "@hobo/broker";
 import type { BudgetPolicyEvaluationContext } from "@hobo/core";
+import { stableHash } from "@hobo/dispatcher";
+import { allocationQuote } from "@hobo/pricing/allocation";
 import { z } from "zod";
-import { allocationQuote } from "./accounting.js";
 import {
 	accountEventPage,
 	type EventCursor,
@@ -40,6 +43,8 @@ import {
 	LeaseSchema,
 	type Pipeline,
 	type PipelineResult,
+	PipelineResultSchema,
+	PipelineSchema,
 	parseCiPolicy,
 	parseConfiguration,
 	route,
@@ -49,13 +54,14 @@ import {
 	type SequencedCiEvent,
 	SequencedCiEventSchema,
 } from "./index.js";
-import { isIsolatedRetirementTransition } from "./isolated-retirement.js";
+import { validateIsolatedRetirementTransition } from "./isolated-retirement.js";
 import {
 	ciBudgetIdentity,
 	ciBudgetPolicy,
 	ciBudgetPolicyJson,
 	ciQueueBudgetMs,
 } from "./policy.js";
+import { ciPayerId } from "./provider-account.js";
 import {
 	type CiSharedBudgetHooks,
 	ciExecutionDigest,
@@ -64,15 +70,69 @@ import {
 	ciReservationId,
 } from "./shared-budget.js";
 
+import {
+	ciUsageAtOrBefore,
+	compareCiUsageInstants,
+	shiftCiUsageInstant,
+	validCiUsageWindow,
+} from "./usage-time.js";
+
+export { ciUsageAtOrBefore, compareCiUsageInstants, validCiUsageWindow };
+
 /** A conservative bootstrap increase is operator policy, not a new usage observation. */
-function observedSandboxPricing(pricing: SandboxPricing | undefined): string {
-	if (!pricing) return "";
-	const observed = clone(SandboxPricingSchema, pricing);
-	observed.bootstrapFixedMicros = 0;
-	return toJsonString(SandboxPricingSchema, observed);
+function preservesObservedSandboxPricing(
+	previous: SandboxPricing | undefined,
+	next: SandboxPricing | undefined,
+): boolean {
+	if (!previous || !next) return previous === next;
+	return (
+		next.bootstrapFixedMicros >= previous.bootstrapFixedMicros &&
+		equals(
+			SandboxPricingSchema,
+			{ ...previous, bootstrapFixedMicros: next.bootstrapFixedMicros },
+			next,
+		)
+	);
 }
 
-/** Fields that identify the original payer and approved reservation never follow mutable aliases. */
+/** A GitHub assignment can arrive before the host's dispatch state catches up. */
+export function isUnassignedCiReservation(lease: Lease): boolean {
+	return lease.state === "reserved" && lease.actualJobId === 0;
+}
+
+/** Requeue callbacks can restore only the workflow demand that funded this host. */
+export function isOriginalCiWorkflowDemand(lease: Lease, job: Job): boolean {
+	return (
+		!lease.pipelineId &&
+		lease.jobId === job.id &&
+		lease.runAttempt === job.runAttempt &&
+		lease.originalRunId === job.runId &&
+		lease.repositoryId === job.repositoryId &&
+		lease.installationId === job.installationId &&
+		lease.repository.toLowerCase() === job.repository.toLowerCase()
+	);
+}
+
+/** One complete input identity for reservation, start authorization and result replay. */
+export function pipelineInputDigest(pipeline: Pipeline): string {
+	return stableHash(toJson(PipelineSchema, pipeline));
+}
+
+/** A command can resolve uncertainty, but publishing or charging cannot replace its final result. */
+function nativeCommandResult(
+	lease: Lease,
+	result: PipelineResult,
+): PipelineResult {
+	if (!lease.pipelineId || result.id !== lease.pipelineId)
+		throw new Error("pipeline result does not match active durable execution");
+	if (lease.result) {
+		if (equals(PipelineResultSchema, lease.result, result)) return lease.result;
+		if (lease.result.status !== "uncertain")
+			throw new Error("native pipeline result is immutable");
+	}
+	return result;
+}
+/** Progress callbacks cannot revise the original reservation or post and amend usage. */
 export function leaseFinancialIdentity(lease: Lease): string {
 	return JSON.stringify([
 		lease.id,
@@ -89,10 +149,22 @@ export function leaseFinancialIdentity(lease: Lease): string {
 		lease.budgetReleaseEvidenceRef,
 		lease.usageProvenance,
 		lease.usageEvidenceRef,
+		lease.paidMicros,
+		lease.billedMinutes,
+		lease.billedFreeMinutes,
+		lease.sandboxUsedAllowance
+			? toJsonString(SandboxAllowanceSchema, lease.sandboxUsedAllowance)
+			: "",
+		lease.settledAt,
+		// Isolated retirement can record the provider stop before financial settlement.
+		// Once posted, both the period attribution and the charged state stay fixed.
+		lease.settledAt && lease.usageCompletedAt,
+		lease.settledAt && lease.state,
 		lease.accountId,
 		lease.offerId,
 		lease.provider,
 		lease.providerAccountId,
+		lease.runsOn,
 		lease.budgetTenantId,
 		lease.budgetId,
 		lease.budgetPeriodId,
@@ -119,20 +191,38 @@ export function ciParentReleaseEvidenceRef(
 	receipt: BudgetReservation,
 	evidenceRef: string,
 ): string {
+	const [payer, ...otherPayers] = receipt.providerAccounts;
+	const unused =
+		receipt.status === "released" &&
+		!receipt.executionDigest &&
+		receipt.actualMicros === 0;
+	const exactReservation =
+		receipt.reservationId === ciReservationId(lease) &&
+		receipt.requestDigest === ciRequestDigest(lease) &&
+		receipt.financialPlanHash === ciFinancialPlanHash(lease);
+	const exactFunding =
+		receipt.reservedMicros === lease.reservedPaidMicros &&
+		otherPayers.length === 0 &&
+		payer?.providerAccountId === ciPayerId(lease) &&
+		payer.liabilityMicros === lease.reservedPaidMicros;
+	const exactBudget =
+		receipt.identity?.tenantId === lease.budgetTenantId &&
+		receipt.identity.budgetId === lease.budgetId &&
+		receipt.identity.periodId === lease.budgetPeriodId &&
+		receipt.identity.policyRevision === lease.budgetPolicyRevision;
+	const recorded =
+		Number.isSafeInteger(receipt.ledgerSeq) && receipt.ledgerSeq > 0;
+	const verified =
+		evidenceRef.trim() !== "" &&
+		receipt.usageEvidenceRef === evidenceRef &&
+		receipt.sourceStoppedEvidenceRef === evidenceRef;
 	if (
-		receipt.status !== "released" ||
-		receipt.reservationId !== ciReservationId(lease) ||
-		receipt.requestDigest !== ciRequestDigest(lease) ||
-		receipt.financialPlanHash !== ciFinancialPlanHash(lease) ||
-		receipt.executionDigest ||
-		!Number.isSafeInteger(receipt.ledgerSeq) ||
-		receipt.ledgerSeq <= 0 ||
-		receipt.identity?.tenantId !== lease.budgetTenantId ||
-		receipt.identity.budgetId !== lease.budgetId ||
-		receipt.identity.periodId !== lease.budgetPeriodId ||
-		receipt.identity.policyRevision !== lease.budgetPolicyRevision ||
-		receipt.usageEvidenceRef !== evidenceRef ||
-		receipt.sourceStoppedEvidenceRef !== evidenceRef
+		!unused ||
+		!exactReservation ||
+		!exactFunding ||
+		!exactBudget ||
+		!recorded ||
+		!verified
 	)
 		throw new Error("positive exact parent release receipt required");
 	return `ci-parent-release:${receipt.reservationId}:${receipt.ledgerSeq}`;
@@ -162,6 +252,18 @@ export function assertCiParentSettlement(
 		throw new Error("positive exact parent settlement receipt required");
 }
 
+function readConfigurationState(
+	detail: string,
+): ConfigurationState & { configuration: Configuration } {
+	const { configuration, ...envelope } = fromJsonString(
+		ConfigurationStateSchema,
+		detail,
+	);
+	if (!configuration)
+		throw new Error("missing configuration in CI financial history");
+	return { ...envelope, configuration };
+}
+
 function historicalBudgetIdentity(account: Account) {
 	const common = ciBudgetPolicy(account);
 	return common
@@ -172,13 +274,31 @@ function historicalBudgetIdentity(account: Account) {
 				budgetPolicyRevision: String(common.revision),
 				budgetPolicyDigest: ciBudgetPolicyJson(account.budgetPolicy),
 			}
-		: {
-				budgetTenantId: "",
-				budgetId: "",
-				budgetPeriodId: "",
-				budgetPolicyRevision: "",
-				budgetPolicyDigest: "",
-			};
+		: { budgetId: "" };
+}
+
+/** An invalid receipt cannot participate in queue-time ordering. */
+function earlierQueueInstant(left: string, right: string): boolean | undefined {
+	const order = compareCiUsageInstants(left, right);
+	return order === undefined ? undefined : order < 0;
+}
+
+function earliestCiReceipt(
+	observedAt: string,
+	receipts: readonly string[],
+): string {
+	let earliest = observedAt;
+	for (const receipt of receipts) {
+		const earlier = earlierQueueInstant(receipt, earliest);
+		if (earlier === undefined) throw new Error("invalid queue receipt time");
+		if (earlier) earliest = receipt;
+	}
+	return earliest;
+}
+
+/** Queue funding covers the half-open interval ending at the pinned instant. */
+export function ciQueueDeadlineOpen(deadline: string, at: string): boolean {
+	return !deadline || earlierQueueInstant(at, deadline) === true;
 }
 
 export function pinCiQueueDeadline(
@@ -196,26 +316,32 @@ export function pinCiQueueDeadline(
 }
 
 function ciQueueDeadlineAt(
-	firstSeenAt: string,
+	first: string,
 	account: Account | undefined,
 	deadlines: readonly string[],
 ): string {
-	const first = Date.parse(firstSeenAt);
-	if (!Number.isFinite(first)) throw new Error("invalid queue receipt time");
-	const candidates = deadlines.filter(Boolean).map((deadline) => {
-		const value = Date.parse(deadline);
-		if (!Number.isFinite(value)) throw new Error("invalid queue deadline");
-		return value;
-	});
 	const bound = account && ciQueueBudgetMs(account);
+	if (compareCiUsageInstants(first, first) === undefined)
+		throw new Error("invalid queue receipt time");
+	let earliest = "";
 	if (bound !== undefined) {
-		if (!Number.isSafeInteger(first + bound))
-			throw new Error("unsafe queue deadline");
-		candidates.push(first + bound);
+		const policyEnd = shiftCiUsageInstant(first, bound);
+		if (!policyEnd) throw new Error("unsafe queue deadline");
+		earliest = policyEnd;
 	}
-	return candidates.length
-		? new Date(Math.min(...candidates)).toISOString()
-		: "";
+	for (const deadline of deadlines) {
+		if (!deadline) continue;
+		const cutoff = shiftCiUsageInstant(deadline, 0);
+		if (!cutoff) throw new Error("invalid queue deadline");
+		if (!earliest || ciUsageAtOrBefore(cutoff, earliest)) earliest = cutoff;
+	}
+	return earliest;
+}
+
+export function leaseRunAttempt(lease: Lease): number {
+	return lease.pipelineId
+		? lease.budgetAdmissionAttempt
+		: lease.runAttempt + lease.budgetAdmissionAttempt - 1;
 }
 
 /** Measured CI-local context; financial bounds are independently supplied by the parent hook. */
@@ -249,9 +375,7 @@ export function ciLeasePolicyMeasurements(
 		{
 			key: "ci.attempts",
 			unit: "count",
-			value: lease.pipelineId
-				? lease.budgetAdmissionAttempt
-				: lease.runAttempt + lease.budgetAdmissionAttempt - 1,
+			value: leaseRunAttempt(lease),
 		},
 	];
 }
@@ -273,11 +397,23 @@ function sequenced(row: Record<string, SQLOutputValue>): SequencedCiEvent {
 	});
 }
 
+/** Reserved routing policy keys, publishers and desired policy bodies name one account. */
+function validatePolicyControlRecord(
+	key: string,
+	accountId: string,
+	bodyJson: string,
+): void {
+	if (
+		key !== `ci-policy:${accountId}` ||
+		parseCiPolicy(bodyJson).accountId !== accountId
+	)
+		throw new Error("control record belongs to another account");
+}
+
 /**
  * One account's events, through the index on the account each event names.
- * An event that names no account (a partition event, or a job event
- * journalled before its owner was recorded) has no key there and is in no
- * account's range.
+ * Partition events and jobs without a connected repository and installation
+ * name no account, so they fall outside every account's range.
  */
 const ACCOUNT_EVENTS =
 	"SELECT seq, body FROM events INDEXED BY events_account_seq WHERE json_extract(body,'$.accountId')=?";
@@ -298,23 +434,10 @@ export class LeaseStore {
    CREATE INDEX IF NOT EXISTS events_account_seq ON events(json_extract(body,'$.accountId'), seq);
    CREATE TABLE IF NOT EXISTS leases (id TEXT PRIMARY KEY, job_key TEXT NOT NULL, body TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS terminal_jobs (job_key TEXT PRIMARY KEY);
-   CREATE TABLE IF NOT EXISTS assigned_jobs (job_key TEXT PRIMARY KEY, lease_id TEXT NOT NULL, version TEXT NOT NULL DEFAULT '');
+   CREATE TABLE IF NOT EXISTS assigned_jobs (job_key TEXT PRIMARY KEY, lease_id TEXT NOT NULL, version TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS pending_jobs (job_key TEXT PRIMARY KEY, body TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS configuration_state (id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS control_records (key TEXT PRIMARY KEY, body TEXT NOT NULL);`);
-		const assignmentColumns = this.db
-			.prepare("PRAGMA table_info(assigned_jobs)")
-			.all();
-		if (!assignmentColumns.some((column) => column.name === "version"))
-			this.db.exec(
-				"ALTER TABLE assigned_jobs ADD COLUMN version TEXT NOT NULL DEFAULT ''",
-			);
-		for (const row of this.db
-			.prepare("SELECT job_key FROM assigned_jobs WHERE version='' ")
-			.all())
-			this.db
-				.prepare("UPDATE assigned_jobs SET version=? WHERE job_key=?")
-				.run(randomUUID(), z.string().parse(row.job_key));
 	}
 	close(): void {
 		this.db.close();
@@ -387,42 +510,36 @@ export class LeaseStore {
 	}
 	/** The journal's newest position; zero while it is empty. */
 	journalHead(): number {
-		return z
-			.number()
-			.int()
-			.parse(
-				this.db.prepare("SELECT coalesce(max(seq),0) AS head FROM events").get()
-					?.head,
-			);
+		const row = this.db
+			.prepare("SELECT coalesce(max(seq),0) AS head FROM events")
+			.get();
+		return z.object({ head: z.number().int() }).parse(row).head;
 	}
 	/** The account whose connection holds this job's repository right now. */
 	private jobOwner(job: Job): string {
 		return jobAccountId(
-			this.configuration()?.configuration?.connections ?? [],
+			this.configuration()?.configuration.connections ?? [],
 			job,
 		);
 	}
-	configuration(): ConfigurationState | undefined {
+	configuration():
+		| (ConfigurationState & { configuration: Configuration })
+		| undefined {
 		const row = this.db
 			.prepare("SELECT body FROM configuration_state WHERE id=1")
 			.get();
-		return row
-			? fromJsonString(ConfigurationStateSchema, z.string().parse(row.body))
-			: undefined;
+		return row ? readConfigurationState(z.string().parse(row.body)) : undefined;
 	}
-	private validateFinancialHistory(
-		configuration: Configuration,
-		previous: ConfigurationState | undefined,
-	): void {
+	private validateFinancialHistory(configuration: Configuration): void {
 		const history = this.events()
 			.filter((event) => event.type === "ci.ConfigurationChanged")
-			.map((event) => fromJsonString(ConfigurationStateSchema, event.detail));
-		if (previous) history.push(previous);
+			.map((event) => readConfigurationState(event.detail).configuration);
+		const previousAccounts = history.at(-1)?.accounts ?? [];
 		const leases = this.all();
 		for (const account of configuration.accounts) {
 			const identity = historicalBudgetIdentity(account);
 			const budgetHistory = history.flatMap((state) =>
-				(state.configuration?.accounts ?? [])
+				state.accounts
 					.map((old) => historicalBudgetIdentity(old))
 					.filter(
 						(old) =>
@@ -454,7 +571,7 @@ export class LeaseStore {
 					throw new Error("retired budget policy revision cannot reactivate");
 			}
 			for (const state of history)
-				for (const old of state.configuration?.accounts ?? []) {
+				for (const old of state.accounts) {
 					const oldIdentity = historicalBudgetIdentity(old);
 					const sameBudget =
 						identity.budgetId !== "" &&
@@ -500,12 +617,21 @@ export class LeaseStore {
 							);
 						if (
 							old.usageObservedAt &&
-							(!account.usageObservedAt ||
-								Date.parse(account.usageObservedAt) <
-									Date.parse(old.usageObservedAt))
+							!ciUsageAtOrBefore(old.usageObservedAt, account.usageObservedAt)
 						)
 							throw new Error(
 								"historical account usage watermark cannot move backwards",
+							);
+						if (
+							old.usageObservedAt &&
+							compareCiUsageInstants(
+								account.usageObservedAt,
+								old.usageObservedAt,
+							) === 0 &&
+							account.spentMicros !== old.spentMicros
+						)
+							throw new Error(
+								"account usage facts require a newer observation",
 							);
 					}
 					for (const offer of account.offers)
@@ -520,10 +646,7 @@ export class LeaseStore {
 							const nativeLeases = leases.filter(
 								(lease) =>
 									lease.provider === offer.provider &&
-									(lease.providerAccountId
-										? lease.providerAccountId === offer.providerAccountId
-										: lease.accountId === old.id &&
-											lease.offerId === oldOffer.id),
+									lease.providerAccountId === offer.providerAccountId,
 							);
 							if (
 								sameNativePeriod &&
@@ -534,40 +657,26 @@ export class LeaseStore {
 								throw new Error(
 									"provider spending watermark cannot decrease within a budget period",
 								);
-							if (
-								Date.parse(offer.observedAt) < Date.parse(oldOffer.observedAt)
-							)
-								throw new Error(
-									"historical provider usage watermark cannot move backwards",
-								);
-							const previousOffer = previous?.configuration?.accounts
+							const previousOffer = previousAccounts
 								.find((entry) => entry.id === account.id)
 								?.offers.find((entry) => entry.id === offer.id);
 							if (
-								account.id !== old.id ||
-								offer.id !== oldOffer.id ||
-								!previousOffer
+								previousOffer?.provider !== offer.provider ||
+								previousOffer.providerAccountId !== offer.providerAccountId
 							) {
-								const lastUsage = nativeLeases.reduce(
-									(latest, lease) =>
-										Math.max(
-											latest,
-											Date.parse(
+								if (
+									(compareCiUsageInstants(
+										offer.observedAt,
+										oldOffer.observedAt,
+									) ?? 0) <= 0 ||
+									nativeLeases.some(
+										(lease) =>
+											!ciUsageAtOrBefore(
 												lease.usageCompletedAt ||
 													lease.settledAt ||
 													lease.createdAt,
+												offer.observedAt,
 											),
-										),
-									Date.parse(oldOffer.observedAt),
-								);
-								if (
-									Date.parse(offer.observedAt) <=
-										Date.parse(oldOffer.observedAt) ||
-									Date.parse(offer.observedAt) < lastUsage ||
-									nativeLeases.some(
-										(lease) =>
-											!lease.providerAccountId &&
-											ACTIVE_STATES.has(lease.state),
 									)
 								)
 									throw new Error(
@@ -588,69 +697,59 @@ export class LeaseStore {
 			const previous = this.configuration();
 			if ((previous?.revision ?? 0) !== expectedRevision)
 				throw new Error("configuration revision conflict");
-			if (
-				!Number.isSafeInteger(expectedRevision) ||
-				expectedRevision < 0 ||
-				expectedRevision >= 4294967295
-			)
+			// CAS matched a stored uint32 (or the initial zero). Its successor must fit too.
+			if (expectedRevision === 0xffff_ffff)
 				throw new Error("invalid configuration revision");
+			if (!ciUsageAtOrBefore(at, at))
+				throw new Error("invalid configuration timestamp");
 			const parsed = parseConfiguration(
 				toJsonString(ConfigurationSchema, configuration),
 			);
-			this.validateFinancialHistory(parsed, previous);
-			for (const old of previous?.configuration?.accounts ?? []) {
+			this.validateFinancialHistory(parsed);
+			for (const old of previous?.configuration.accounts ?? []) {
 				const next = parsed.accounts.find((account) => account.id === old.id);
 				for (const [key, cycle] of Object.entries(old.routingSignalCycles)) {
 					const nextCycle = next?.routingSignalCycles[key] ?? 0;
+					const nextCrossed = next?.routingSignalCrossed[key];
 					if (nextCycle < cycle)
 						throw new Error("routing signal watermark cannot move backwards");
-					if (
-						nextCycle === cycle &&
-						next?.routingSignalCrossed[key] !== old.routingSignalCrossed[key]
-					)
-						throw new Error("routing signal state requires a newer cycle");
+					// The Broker increments this scoped cycle once per crossing or recovery.
+					// Delayed publications may skip edges, but their parity still determines the state.
+					const oddEdges = (nextCycle - cycle) % 2 === 1;
+					const changed = nextCrossed !== old.routingSignalCrossed[key];
+					if (oddEdges !== changed)
+						throw new Error(
+							"routing signal state change requires a newer cycle with an odd number of edges",
+						);
 				}
 			}
 			for (const account of parsed.accounts) {
 				if (
 					account.usageObservedAt &&
-					Date.parse(account.usageObservedAt) > Date.parse(at)
+					!ciUsageAtOrBefore(account.usageObservedAt, at)
 				)
 					throw new Error("future account usage snapshot");
-				const old = previous?.configuration?.accounts.find(
+				const old = previous?.configuration.accounts.find(
 					(entry) => entry.id === account.id,
 				);
-				if (
-					old?.usageObservedAt &&
-					(!account.usageObservedAt ||
-						Date.parse(account.usageObservedAt) <
-							Date.parse(old.usageObservedAt))
-				)
-					throw new Error("account usage snapshot cannot move backwards");
-				if (
-					old?.usageObservedAt &&
-					account.usageObservedAt === old.usageObservedAt &&
-					account.spentMicros !== old.spentMicros
-				)
-					throw new Error("account usage facts require a newer observation");
 				for (const offer of account.offers) {
 					const oldOffer = old?.offers.find((entry) => entry.id === offer.id);
-					if (Date.parse(offer.observedAt) > Date.parse(at))
+					if (!ciUsageAtOrBefore(offer.observedAt, at))
 						throw new Error("future provider usage snapshot");
 					if (
 						oldOffer &&
-						offer.observedAt === oldOffer.observedAt &&
+						compareCiUsageInstants(offer.observedAt, oldOffer.observedAt) ===
+							0 &&
 						(offer.freeMinutes !== oldOffer.freeMinutes ||
 							offer.priceMicrosPerMinute !== oldOffer.priceMicrosPerMinute ||
 							offer.spentMicros !== oldOffer.spentMicros ||
-							offer.validUntil !== oldOffer.validUntil ||
+							compareCiUsageInstants(offer.validUntil, oldOffer.validUntil) !==
+								0 ||
 							offer.sourceUrl !== oldOffer.sourceUrl ||
-							observedSandboxPricing(oldOffer.sandboxPricing) !==
-								observedSandboxPricing(offer.sandboxPricing) ||
-							(oldOffer.sandboxPricing &&
-								offer.sandboxPricing &&
-								offer.sandboxPricing.bootstrapFixedMicros <
-									oldOffer.sandboxPricing.bootstrapFixedMicros) ||
+							!preservesObservedSandboxPricing(
+								oldOffer.sandboxPricing,
+								offer.sandboxPricing,
+							) ||
 							(oldOffer.sandboxAllowance
 								? toJsonString(
 										SandboxAllowanceSchema,
@@ -664,7 +763,7 @@ export class LeaseStore {
 						throw new Error("provider usage facts require a newer observation");
 					if (
 						oldOffer &&
-						Date.parse(offer.observedAt) < Date.parse(oldOffer.observedAt)
+						!ciUsageAtOrBefore(oldOffer.observedAt, offer.observedAt)
 					)
 						throw new Error("provider usage snapshot cannot move backwards");
 				}
@@ -672,30 +771,21 @@ export class LeaseStore {
 			for (const lease of this.all().filter((entry) =>
 				ACTIVE_STATES.has(entry.state),
 			)) {
-				const oldAccount = previous?.configuration?.accounts.find(
-					(entry) => entry.id === lease.accountId,
-				);
 				const nextAccount = parsed.accounts.find(
 					(entry) => entry.id === lease.accountId,
-				);
-				const oldOffer = oldAccount?.offers.find(
-					(entry) => entry.id === lease.offerId,
 				);
 				const nextOffer = nextAccount?.offers.find(
 					(entry) => entry.id === lease.offerId,
 				);
 				if (
-					!nextAccount ||
 					!nextOffer ||
 					nextOffer.provider !== lease.provider ||
-					(oldOffer &&
-						(oldOffer.providerAccountId !== nextOffer.providerAccountId ||
-							oldOffer.runsOn !== nextOffer.runsOn ||
-							oldOffer.backend !== nextOffer.backend))
+					nextOffer.providerAccountId !== lease.providerAccountId ||
+					nextOffer.runsOn !== lease.runsOn
 				)
 					throw new Error("active lease prevents provider identity change");
 				if (!lease.pipelineId) {
-					const old = previous?.configuration?.connections.find(
+					const old = previous?.configuration.connections.find(
 						(entry) => entry.repositoryId === lease.repositoryId,
 					);
 					const next = parsed.connections.find(
@@ -704,13 +794,10 @@ export class LeaseStore {
 					if (
 						!next ||
 						next.accountId !== lease.accountId ||
-						next.repository !== lease.repository ||
+						next.repository.toLowerCase() !== lease.repository.toLowerCase() ||
 						next.installationId !== lease.installationId ||
 						(old &&
-							(old.isolatedOnly !== next.isolatedOnly ||
-								old.acceptAllMatchingRepositoryJobs !==
-									next.acceptAllMatchingRepositoryJobs ||
-								old.bridgeWorkflow !== next.bridgeWorkflow ||
+							(old.bridgeWorkflow !== next.bridgeWorkflow ||
 								old.bridgeSha !== next.bridgeSha ||
 								old.bridgeRef !== next.bridgeRef ||
 								old.runnerGroupId !== next.runnerGroupId ||
@@ -775,24 +862,18 @@ export class LeaseStore {
 			const previous = this.configuration();
 			if ((previous?.revision ?? 0) !== expectedRevision)
 				throw new Error("configuration revision conflict");
-			if (
-				!Number.isSafeInteger(expectedRevision) ||
-				expectedRevision < 1 ||
-				expectedRevision >= 4294967295 ||
-				!previous?.configuration
-			)
+			// CAS has matched a uint32. Renewal requires a published revision and a successor.
+			if (!previous?.revision || expectedRevision === 0xffff_ffff)
 				throw new Error("invalid configuration revision");
-			const now = Date.parse(at);
-			const checked = Date.parse(input.checkedAt);
-			const until = Date.parse(input.validUntil);
 			if (
-				!Number.isFinite(now) ||
-				!Number.isFinite(checked) ||
-				!Number.isFinite(until) ||
-				checked > now ||
-				checked < now - 5 * 60_000 ||
-				until <= now ||
-				until > checked + 24 * 60 * 60_000
+				!ciUsageAtOrBefore(input.checkedAt, at) ||
+				!ciUsageAtOrBefore(at, input.checkedAt, -5 * 60_000) ||
+				!ciUsageAtOrBefore(
+					input.validUntil,
+					input.checkedAt,
+					-24 * 60 * 60_000,
+				) ||
+				ciUsageAtOrBefore(input.validUntil, at)
 			)
 				throw new Error("invalid rate attestation time");
 			const config = clone(ConfigurationSchema, previous.configuration);
@@ -800,15 +881,12 @@ export class LeaseStore {
 				(entry) => entry.id === input.accountId,
 			);
 			const offer = account?.offers.find((entry) => entry.id === input.offerId);
+			// Configuration validation pins Vercel to a complete Sandbox card with zero free minutes.
 			if (
 				offer?.provider !== "vercel" ||
-				offer.backend !== "sandbox" ||
-				!offer.sandboxPricing ||
-				offer.freeMinutes !== 0 ||
 				offer.sandboxAllowance !== undefined ||
-				!offer.sourceUrl ||
 				offer.sourceUrl !== input.sourceUrl ||
-				until <= Date.parse(offer.validUntil)
+				ciUsageAtOrBefore(input.validUntil, offer.validUntil)
 			)
 				throw new Error("invalid rate attestation offer");
 			const oldValidUntil = offer.validUntil;
@@ -861,9 +939,16 @@ export class LeaseStore {
 		const row = this.db
 			.prepare("SELECT body FROM control_records WHERE key=?")
 			.get(key);
-		return row
-			? fromJsonString(ControlRecordSchema, z.string().parse(row.body))
-			: undefined;
+		if (!row) return undefined;
+		const record = fromJsonString(
+			ControlRecordSchema,
+			z.string().parse(row.body),
+		);
+		if (key.startsWith("ci-policy:")) {
+			if (record.key !== key) throw new Error("control record key mismatch");
+			validatePolicyControlRecord(key, record.accountId, record.bodyJson);
+		}
+		return record;
 	}
 	putControlRecord(
 		key: string,
@@ -877,7 +962,11 @@ export class LeaseStore {
 			Buffer.byteLength(bodyJson) > 1024 * 1024
 		)
 			throw new Error("invalid control record");
-		z.record(z.string(), z.json()).parse(JSON.parse(bodyJson));
+		if (key.startsWith("ci-policy:")) {
+			validatePolicyControlRecord(key, accountId, bodyJson);
+		} else {
+			z.record(z.string(), z.json()).parse(JSON.parse(bodyJson));
+		}
 		this.transaction(() => {
 			const old = this.controlRecord(key);
 			if (old && old.accountId !== accountId)
@@ -917,7 +1006,6 @@ export class LeaseStore {
 	reservePipeline(
 		account: Account,
 		pipeline: Pipeline,
-		digest: string,
 		offerIds: readonly string[],
 		at: string,
 	): Lease | undefined {
@@ -931,14 +1019,17 @@ export class LeaseStore {
 			const effective = desired
 				? effectiveCiAccount(current, parseCiPolicy(desired.bodyJson))
 				: current;
-			if (ciBudgetPolicy(effective) && !this.options.sharedBudget)
-				return undefined;
+			const authority = ciBudgetPolicy(effective)
+				? this.options.sharedBudget
+				: null;
+			if (authority === undefined) return undefined;
 			if (
 				pipeline.accountId !== effective.id ||
 				pipeline.timeoutSeconds > effective.maxRuntimeMinutes * 60
 			)
 				throw new Error("pipeline scope or timeout exceeds account policy");
 			const leases = this.all();
+			const digest = pipelineInputDigest(pipeline);
 			const previous = leases.filter(
 				(lease) =>
 					lease.accountId === account.id && lease.pipelineId === pipeline.id,
@@ -950,23 +1041,18 @@ export class LeaseStore {
 					ACTIVE_STATES.has(lease.state) || lease.state === "completed",
 			);
 			if (existing) return existing;
-			const firstReceipt = [
+			const observedAt = Date.parse(at);
+			const firstReceipt = earliestCiReceipt(
 				at,
-				...previous.map((lease) => lease.createdAt),
-			].reduce((first, value) =>
-				Date.parse(value) < Date.parse(first) ? value : first,
+				previous.map((lease) => lease.createdAt),
 			);
-			const queueDurationMs = Math.max(
-				0,
-				Date.parse(at) - Date.parse(firstReceipt),
-			);
+			const queueDurationMs = observedAt - Date.parse(firstReceipt);
 			const queueDeadlineAt = ciQueueDeadlineAt(
 				firstReceipt,
 				effective,
 				previous.map((lease) => lease.queueDeadlineAt),
 			);
-			if (queueDeadlineAt && Date.parse(queueDeadlineAt) <= Date.parse(at))
-				return undefined;
+			if (!ciQueueDeadlineOpen(queueDeadlineAt, at)) return undefined;
 			const blockedOfferIds = new Set<string>();
 			while (blockedOfferIds.size < effective.offers.length) {
 				const selected = route(
@@ -984,7 +1070,7 @@ export class LeaseStore {
 					leases,
 					at,
 					{
-						phase: this.options.sharedBudget ? "plan" : "admit",
+						phase: authority ? "plan" : "admit",
 						attempt: previous.length + 1,
 						queueDurationMs,
 					},
@@ -1001,6 +1087,7 @@ export class LeaseStore {
 					offerId: selected.offer.id,
 					provider: selected.offer.provider,
 					providerAccountId: selected.offer.providerAccountId,
+					runsOn: selected.offer.runsOn,
 					...ciBudgetIdentity(effective, at),
 					state: "reserved",
 					reservedMinutes: selected.minutes,
@@ -1010,9 +1097,9 @@ export class LeaseStore {
 					freeValidUntil: selected.offer.validUntil,
 					createdAt: at,
 				});
-				if (lease.budgetId)
+				if (authority)
 					try {
-						this.options.sharedBudget?.reserve(
+						authority.reserve(
 							lease,
 							ciLeasePolicyMeasurements(lease, leases, queueDurationMs),
 						);
@@ -1039,7 +1126,12 @@ export class LeaseStore {
 	): boolean {
 		return this.transaction(() => {
 			const lease = this.get(id);
-			if (!lease || !["reserved", "running"].includes(lease.state))
+			if (
+				!lease ||
+				!["reserved", "running"].includes(lease.state) ||
+				lease.accountId !== account.id ||
+				lease.pipelineDigest !== pipelineInputDigest(pipeline)
+			)
 				return false;
 			const configuration = this.configuration()?.configuration;
 			const current = configuration
@@ -1054,9 +1146,7 @@ export class LeaseStore {
 			const identity = effective && ciBudgetIdentity(effective, at);
 			const selected =
 				effective &&
-				(!lease.queueDeadlineAt ||
-					(Number.isFinite(Date.parse(lease.queueDeadlineAt)) &&
-						Date.parse(lease.queueDeadlineAt) > Date.parse(at))) &&
+				ciQueueDeadlineOpen(lease.queueDeadlineAt, at) &&
 				pipeline.accountId === effective.id &&
 				pipeline.timeoutSeconds <= effective.maxRuntimeMinutes * 60
 					? route(
@@ -1069,16 +1159,15 @@ export class LeaseStore {
 										offer.enabled &&
 										offer.id === lease.offerId &&
 										offer.provider === lease.provider &&
-										offer.providerAccountId === lease.providerAccountId,
+										offer.providerAccountId === lease.providerAccountId &&
+										offer.runsOn === lease.runsOn,
 								})),
 							},
 							this.all().filter((entry) => entry.id !== lease.id),
 							at,
 							{
 								phase: this.options.sharedBudget ? "plan" : "admit",
-								attempt: lease.pipelineId
-									? lease.budgetAdmissionAttempt || 1
-									: lease.runAttempt + (lease.budgetAdmissionAttempt || 1) - 1,
+								attempt: leaseRunAttempt(lease),
 								queueDurationMs: this.pipelineQueueDurationMs(lease, at),
 							},
 						)
@@ -1094,7 +1183,10 @@ export class LeaseStore {
 				selected.paidMicros <= lease.reservedPaidMicros &&
 				selected.freeMinutes >= lease.reservedFreeMinutes &&
 				selected.offer.priceMicrosPerMinute === lease.priceMicrosPerMinute &&
-				selected.offer.validUntil === lease.freeValidUntil
+				compareCiUsageInstants(
+					selected.offer.validUntil,
+					lease.freeValidUntil,
+				) === 0
 			) {
 				if (lease.budgetId) {
 					if (!this.options.sharedBudget) return false;
@@ -1144,34 +1236,40 @@ export class LeaseStore {
 		if (job.isolatedRequired) return undefined;
 		return this.transaction(() => {
 			const configuration = this.configuration()?.configuration;
-			const binding = configuration?.connections.find(
-				(entry) => entry.repositoryId === job.repositoryId,
-			);
-			if (
-				configuration &&
-				(!binding ||
+			let current = account;
+			if (configuration) {
+				const binding = configuration.connections.find(
+					(entry) => entry.repositoryId === job.repositoryId,
+				);
+				if (
+					!binding ||
+					binding.isolatedOnly ||
 					binding.installationId !== job.installationId ||
-					binding.repository.toLowerCase() !== job.repository.toLowerCase() ||
-					binding.accountId !== account.id)
-			)
-				return undefined;
-			if (binding?.isolatedOnly) return undefined;
-			const current = configuration
-				? configuration.accounts.find((entry) => entry.id === account.id)
-				: account;
-			if (!current || (binding && binding.accountId !== current.id))
-				return undefined;
+					binding.repository.toLowerCase() !== job.repository.toLowerCase()
+				)
+					return undefined;
+				const owner = configuration.accounts.find(
+					(entry) => entry.id === account.id,
+				);
+				if (!owner || owner.id !== binding.accountId) return undefined;
+				current = owner;
+			}
 			const desired = this.controlRecord(`ci-policy:${current.id}`);
 			const effective = desired
 				? effectiveCiAccount(current, parseCiPolicy(desired.bodyJson))
 				: current;
-			if (ciBudgetPolicy(effective) && !this.options.sharedBudget)
-				return undefined;
-			const demand = this.pinnedQueuedJob(job, at, effective);
-			if (
-				demand.queueDeadlineAt &&
-				Date.parse(demand.queueDeadlineAt) <= Date.parse(at)
-			) {
+			// Local funding needs no parent. A shared policy requires its authority.
+			const authority = ciBudgetPolicy(effective)
+				? this.options.sharedBudget
+				: null;
+			if (authority === undefined) return undefined;
+			const {
+				demand,
+				allLeases: leases,
+				leases: previous,
+				durationMs: queueDurationMs,
+			} = this.queueHistory(job, at, effective);
+			if (!ciQueueDeadlineOpen(demand.queueDeadlineAt, at)) {
 				this.expireQueued(demand, at);
 				return undefined;
 			}
@@ -1183,19 +1281,12 @@ export class LeaseStore {
 				this.db.prepare("SELECT 1 FROM assigned_jobs WHERE job_key=?").get(key)
 			)
 				return undefined;
-			const leases = this.all();
-			const existing = leases.find(
+			const existing = previous.find(
 				(lease) =>
-					lease.repositoryId === job.repositoryId &&
-					lease.jobId === job.id &&
-					lease.runAttempt === job.runAttempt &&
 					ACTIVE_STATES.has(lease.state) &&
 					(lease.actualJobId === 0 || lease.actualJobId === job.id),
 			);
-			if (existing) {
-				this.db.prepare("DELETE FROM pending_jobs WHERE job_key=?").run(key);
-				return existing;
-			}
+			if (existing) return existing;
 			const blockedOfferIds = new Set<string>();
 			while (blockedOfferIds.size < effective.offers.length) {
 				const selected = route(
@@ -1206,39 +1297,27 @@ export class LeaseStore {
 							enabled:
 								offer.enabled &&
 								!blockedOfferIds.has(offer.id) &&
-								(!offer.backend || offer.backend === "gh-actions"),
+								offer.backend === "gh-actions",
 						})),
 					},
 					leases,
 					at,
 					{
-						phase: this.options.sharedBudget ? "plan" : "admit",
-						attempt:
-							job.runAttempt +
-							leases.filter(
-								(lease) =>
-									lease.repositoryId === job.repositoryId &&
-									lease.jobId === job.id &&
-									lease.runAttempt === job.runAttempt,
-							).length,
-						queueDurationMs: this.queueDurationMs(job, at),
+						phase: authority ? "plan" : "admit",
+						attempt: job.runAttempt + previous.length,
+						queueDurationMs,
 					},
 				);
 				if (!selected) return undefined;
 				const id = randomUUID();
 				const lease = create(LeaseSchema, {
 					id,
-					budgetAdmissionAttempt:
-						leases.filter(
-							(entry) =>
-								entry.repositoryId === job.repositoryId &&
-								entry.jobId === job.id &&
-								entry.runAttempt === job.runAttempt,
-						).length + 1,
+					budgetAdmissionAttempt: previous.length + 1,
 					accountId: account.id,
 					offerId: selected.offer.id,
 					provider: selected.offer.provider,
 					providerAccountId: selected.offer.providerAccountId,
+					runsOn: selected.offer.runsOn,
 					...ciBudgetIdentity(effective, at),
 					queueDeadlineAt: demand.queueDeadlineAt,
 					jobId: job.id,
@@ -1259,15 +1338,11 @@ export class LeaseStore {
 					runnerName: `hobo-${id}`,
 					createdAt: at,
 				});
-				if (lease.budgetId)
+				if (authority)
 					try {
-						this.options.sharedBudget?.reserve(
+						authority.reserve(
 							lease,
-							ciLeasePolicyMeasurements(
-								lease,
-								leases,
-								this.queueDurationMs(job, at),
-							),
+							ciLeasePolicyMeasurements(lease, leases, queueDurationMs),
 						);
 					} catch (error) {
 						if (error instanceof BudgetAdmissionDeniedError) {
@@ -1296,11 +1371,17 @@ export class LeaseStore {
 			const before = clone(LeaseSchema, lease);
 			const identity = leaseFinancialIdentity(lease);
 			update(lease);
+			if (before.pipelineId && before.result) {
+				if (!lease.result)
+					throw new Error("native pipeline result is immutable");
+				lease.result = nativeCommandResult(before, lease.result);
+			}
+
 			if (lease.state === "dispatching" && !lease.dispatchingAt)
 				lease.dispatchingAt = at;
 			if (leaseFinancialIdentity(lease) !== identity)
 				throw new Error("lease financial identity is immutable");
-			const retirement = isIsolatedRetirementTransition(
+			const retirement = validateIsolatedRetirementTransition(
 				before,
 				lease,
 				type,
@@ -1310,27 +1391,23 @@ export class LeaseStore {
 				!retirement &&
 				["dispatching", "claiming", "running"].includes(lease.state)
 			) {
-				if (!this.authorizeHeldEffect(lease, at))
-					throw new Error("durable policy revoked lease execution");
+				const queueDurationMs = lease.pipelineId
+					? this.pipelineQueueDurationMs(lease, at)
+					: this.queueHistory(
+							create(JobSchema, {
+								id: lease.jobId,
+								repositoryId: lease.repositoryId,
+								runAttempt: lease.runAttempt,
+							}),
+							at,
+						).durationMs;
+				this.authorizeHeldEffect(lease, at, queueDurationMs);
 				if (lease.budgetId) {
 					if (!this.options.sharedBudget)
 						throw new Error("shared CI budget authority unavailable");
 					this.options.sharedBudget.claim(
 						lease,
-						ciLeasePolicyMeasurements(
-							lease,
-							this.all(),
-							lease.pipelineId
-								? this.pipelineQueueDurationMs(lease, at)
-								: this.queueDurationMs(
-										create(JobSchema, {
-											id: lease.jobId,
-											repositoryId: lease.repositoryId,
-											runAttempt: lease.runAttempt,
-										}),
-										at,
-									),
-						),
+						ciLeasePolicyMeasurements(lease, this.all(), queueDurationMs),
 					);
 				}
 			} else if (!retirement && lease.state === "uncertain" && lease.budgetId)
@@ -1339,18 +1416,30 @@ export class LeaseStore {
 			return lease;
 		});
 	}
-	private authorizeHeldEffect(lease: Lease, at: string): boolean {
-		if (
-			lease.queueDeadlineAt &&
-			Date.parse(lease.queueDeadlineAt) <= Date.parse(at)
-		)
-			return false;
+	private authorizeHeldEffect(
+		lease: Lease,
+		at: string,
+		queueDurationMs: number,
+	): void {
+		if (!ciQueueDeadlineOpen(lease.queueDeadlineAt, at))
+			throw new Error(
+				"durable policy revoked lease execution: queue deadline expired",
+			);
 		const config = this.configuration()?.configuration;
-		if (!config) return !lease.budgetId;
+		if (!config) {
+			if (lease.budgetId)
+				throw new Error(
+					"durable policy revoked lease execution: shared lease requires a stored configuration",
+				);
+			return;
+		}
 		const account = config.accounts.find(
 			(entry) => entry.id === lease.accountId,
 		);
-		if (!account) return false;
+		if (!account)
+			throw new Error(
+				"durable policy revoked lease execution: account is missing",
+			);
 		if (
 			!lease.pipelineId &&
 			!config.connections.some(
@@ -1361,7 +1450,9 @@ export class LeaseStore {
 					entry.repository.toLowerCase() === lease.repository.toLowerCase(),
 			)
 		)
-			return false;
+			throw new Error(
+				"durable policy revoked lease execution: repository binding changed",
+			);
 		const desired = this.controlRecord(`ci-policy:${account.id}`);
 		const effective = desired
 			? effectiveCiAccount(account, parseCiPolicy(desired.bodyJson))
@@ -1377,7 +1468,9 @@ export class LeaseStore {
 				effective.maxRuntimeMinutes + effective.startupMinutes ||
 			lease.reservedMinutes < effective.startupMinutes
 		)
-			return false;
+			throw new Error(
+				"durable policy revoked lease execution: budget scope or runtime changed",
+			);
 		const selected = route(
 			{
 				...effective,
@@ -1388,42 +1481,37 @@ export class LeaseStore {
 						offer.enabled &&
 						offer.id === lease.offerId &&
 						offer.provider === lease.provider &&
-						(lease.providerAccountId
-							? offer.providerAccountId === lease.providerAccountId
-							: !lease.budgetId),
+						offer.providerAccountId === lease.providerAccountId &&
+						offer.runsOn === lease.runsOn,
 				})),
 			},
 			this.all().filter((entry) => entry.id !== lease.id),
 			at,
 			{
 				phase: this.options.sharedBudget ? "plan" : "admit",
-				attempt: lease.pipelineId
-					? lease.budgetAdmissionAttempt || 1
-					: lease.runAttempt + (lease.budgetAdmissionAttempt || 1) - 1,
-				queueDurationMs: lease.pipelineId
-					? this.pipelineQueueDurationMs(lease, at)
-					: this.queueDurationMs(
-							create(JobSchema, {
-								id: lease.jobId,
-								repositoryId: lease.repositoryId,
-								runAttempt: lease.runAttempt,
-							}),
-							at,
-						),
+				attempt: leaseRunAttempt(lease),
+				queueDurationMs,
 			},
 		);
-		return (
-			!!selected &&
-			selected.paidMicros <= lease.reservedPaidMicros &&
-			selected.freeMinutes >= lease.reservedFreeMinutes &&
-			selected.offer.priceMicrosPerMinute === lease.priceMicrosPerMinute &&
-			selected.offer.validUntil === lease.freeValidUntil
-		);
+		if (
+			!selected ||
+			selected.paidMicros > lease.reservedPaidMicros ||
+			selected.freeMinutes < lease.reservedFreeMinutes ||
+			selected.offer.priceMicrosPerMinute !== lease.priceMicrosPerMinute ||
+			compareCiUsageInstants(
+				selected.offer.validUntil,
+				lease.freeValidUntil,
+			) !== 0
+		)
+			throw new Error(
+				"durable policy revoked lease execution: held offer funding changed",
+			);
 	}
 	queue(job: Job, at: string): void {
 		this.transaction(() => this.queueInside(job, at));
 	}
-	private pinnedQueuedJob(job: Job, at: string, account?: Account): Job {
+	/** The earliest queue or reservation for this job attempt bounds every later admission. */
+	queueHistory(job: Job, at: string, account?: Account) {
 		const prior = this.events()
 			.filter((event) => event.type === "ci.JobQueued")
 			.map((event) => ({
@@ -1436,61 +1524,40 @@ export class LeaseStore {
 					entry.job.id === job.id &&
 					entry.job.runAttempt === job.runAttempt,
 			);
-		const leases = this.all().filter(
+		const allLeases = this.all();
+		const leases = allLeases.filter(
 			(lease) =>
 				lease.repositoryId === job.repositoryId &&
 				lease.jobId === job.id &&
 				lease.runAttempt === job.runAttempt,
 		);
-		const first = [
-			at,
+		const observedAt = Date.parse(at);
+		const firstSeen = earliestCiReceipt(at, [
 			...prior.map((entry) => entry.at),
 			...leases.map((lease) => lease.createdAt),
-		].reduce((earliest, value) =>
-			Date.parse(value) < Date.parse(earliest) ? value : earliest,
-		);
-		return pinCiQueueDeadline(job, first, account, [
-			...prior.map((entry) => entry.job.queueDeadlineAt),
-			...leases.map((lease) => lease.queueDeadlineAt),
 		]);
-	}
-	private queueDurationMs(job: Job, at: string): number {
-		const prior = this.events()
-			.filter((event) => event.type === "ci.JobQueued")
-			.filter((event) => {
-				const queued = fromJsonString(JobSchema, event.detail);
-				return (
-					queued.repositoryId === job.repositoryId &&
-					queued.id === job.id &&
-					queued.runAttempt === job.runAttempt
-				);
-			})
-			.map((event) => Date.parse(event.at));
-		const leases = this.all()
-			.filter(
-				(lease) =>
-					lease.repositoryId === job.repositoryId &&
-					lease.jobId === job.id &&
-					lease.runAttempt === job.runAttempt,
-			)
-			.map((lease) => Date.parse(lease.createdAt));
-		return Math.max(
-			0,
-			Date.parse(at) - Math.min(Date.parse(at), ...prior, ...leases),
-		);
+		return {
+			allLeases,
+			leases,
+			durationMs: observedAt - Date.parse(firstSeen),
+			demand: pinCiQueueDeadline(job, firstSeen, account, [
+				...prior.map((entry) => entry.job.queueDeadlineAt),
+				...leases.map((lease) => lease.queueDeadlineAt),
+			]),
+		};
 	}
 	private pipelineQueueDurationMs(lease: Lease, at: string): number {
+		const observedAt = Date.parse(at);
 		const receipts = this.all()
 			.filter(
 				(entry) =>
 					entry.accountId === lease.accountId &&
 					entry.pipelineId === lease.pipelineId,
 			)
-			.map((entry) => Date.parse(entry.createdAt));
-		return Math.max(
-			0,
-			Date.parse(at) -
-				Math.min(Date.parse(at), Date.parse(lease.createdAt), ...receipts),
+			.map((entry) => entry.createdAt);
+		return (
+			observedAt -
+			Date.parse(earliestCiReceipt(at, [lease.createdAt, ...receipts]))
 		);
 	}
 	/** Expire only untouched demand. Once provider work may exist, keep its hold. */
@@ -1508,21 +1575,20 @@ export class LeaseStore {
 			const pending = row
 				? fromJsonString(JobSchema, z.string().parse(row.body))
 				: job;
-			if (
-				!pending.queueDeadlineAt ||
-				!Number.isFinite(Date.parse(pending.queueDeadlineAt)) ||
-				!Number.isFinite(Date.parse(at)) ||
-				Date.parse(pending.queueDeadlineAt) > Date.parse(at)
-			)
-				return false;
+			if (!ciUsageAtOrBefore(pending.queueDeadlineAt, at)) return false;
 			const leases = this.all().filter(
 				(lease) =>
 					lease.repositoryId === job.repositoryId &&
 					lease.jobId === job.id &&
 					lease.runAttempt === job.runAttempt &&
+					(lease.actualJobId === 0 || lease.actualJobId === job.id) &&
 					ACTIVE_STATES.has(lease.state),
 			);
-			if (leases.some((lease) => lease.state !== "reserved")) return false;
+			if (
+				this.assignedJob(pending) ||
+				leases.some((lease) => !isUnassignedCiReservation(lease))
+			)
+				return false;
 			for (const lease of leases) {
 				lease.state = "cancelled";
 				this.append(lease, "ci.LeaseExpired", at);
@@ -1581,11 +1647,8 @@ export class LeaseStore {
 			(desired
 				? effectiveCiAccount(account, parseCiPolicy(desired.bodyJson))
 				: account);
-		const pinned = this.pinnedQueuedJob(job, at, effective);
-		if (
-			pinned.queueDeadlineAt &&
-			Date.parse(pinned.queueDeadlineAt) <= Date.parse(at)
-		) {
+		const { demand: pinned } = this.queueHistory(job, at, effective);
+		if (!ciQueueDeadlineOpen(pinned.queueDeadlineAt, at)) {
 			this.expireQueued(pinned, at);
 			return;
 		}
@@ -1748,7 +1811,7 @@ export class LeaseStore {
 								duplicate.repositoryId === job.repositoryId &&
 								duplicate.jobId === job.id &&
 								duplicate.runAttempt === job.runAttempt &&
-								duplicate.state === "reserved"
+								isUnassignedCiReservation(duplicate)
 							) {
 								duplicate.state = "cancelled";
 								this.append(duplicate, "ci.LeaseCancelled", at);
@@ -1784,11 +1847,13 @@ export class LeaseStore {
 				billedMinutes > Number.MAX_SAFE_INTEGER
 			)
 				throw new Error("invalid settlement");
+			if (!validCiUsageWindow(lease.createdAt, completedAt, at))
+				throw new Error("invalid settlement time");
 			lease.hostRunId = hostRunId;
 			lease.state = "completed";
 			lease.billedMinutes = billedMinutes;
 			const quote = allocationQuote(
-				Date.parse(completedAt) <= Date.parse(lease.freeValidUntil)
+				ciUsageAtOrBefore(completedAt, lease.freeValidUntil)
 					? lease.reservedFreeMinutes
 					: 0,
 				[],
@@ -1803,7 +1868,10 @@ export class LeaseStore {
 			lease.usageCompletedAt = completedAt;
 			lease.usageProvenance = evidence ? "provider-final" : "estimated";
 			lease.usageEvidenceRef = evidence?.usageEvidenceRef ?? "";
-			if (result) lease.result = result;
+			if (result)
+				lease.result = lease.pipelineId
+					? nativeCommandResult(lease, result)
+					: result;
 			if (lease.budgetId) {
 				if (!this.options.sharedBudget)
 					throw new Error("shared CI budget authority unavailable");
@@ -1838,14 +1906,13 @@ export class LeaseStore {
 			throw new Error("invalid native pipeline execution identity");
 		this.transaction(() => {
 			const lease = this.get(id);
-			if (!lease?.pipelineId || !["running", "uncertain"].includes(lease.state))
+			if (!lease?.pipelineId)
 				throw new Error("pipeline is not awaiting native execution identity");
-			if (
-				lease.externalOperationId &&
-				lease.externalOperationId !== externalOperationId
-			)
+			if (lease.externalOperationId === externalOperationId) return;
+			if (lease.externalOperationId)
 				throw new Error("native pipeline execution identity is immutable");
-			if (lease.externalOperationId) return;
+			if (!["running", "uncertain"].includes(lease.state))
+				throw new Error("pipeline is not awaiting native execution identity");
 			lease.externalOperationId = externalOperationId;
 			this.append(lease, "ci.NativeExecutionBound", at);
 		});
@@ -1853,15 +1920,17 @@ export class LeaseStore {
 	recordPipelineResult(id: string, result: PipelineResult, at: string): void {
 		this.transaction(() => {
 			const lease = this.get(id);
-			if (
-				!lease?.pipelineId ||
-				!ACTIVE_STATES.has(lease.state) ||
-				result.id !== lease.pipelineId
-			)
+			if (!lease)
 				throw new Error(
 					"pipeline result does not match active durable execution",
 				);
-			lease.result = result;
+			const next = nativeCommandResult(lease, result);
+			if (next === lease.result) return;
+			if (!["running", "uncertain"].includes(lease.state))
+				throw new Error(
+					"pipeline result does not match active durable execution",
+				);
+			lease.result = next;
 			this.append(lease, "ci.PipelineResultObserved", at);
 		});
 	}
@@ -1882,6 +1951,7 @@ export class LeaseStore {
 					))
 			)
 				return undefined;
+			if (result) lease.result = nativeCommandResult(lease, result);
 			if (
 				!lease.externalOperationId ||
 				observation.leaseId !== lease.id ||
@@ -1892,11 +1962,9 @@ export class LeaseStore {
 				observation.externalOperationId !== lease.externalOperationId ||
 				!observation.usageFinal ||
 				!observation.stopped ||
-				!observation.usageEvidenceRef ||
-				!observation.sourceStoppedEvidenceRef ||
-				!Number.isFinite(Date.parse(observation.completedAt)) ||
-				Date.parse(observation.completedAt) < Date.parse(lease.createdAt) ||
-				Date.parse(observation.completedAt) > Date.parse(at) ||
+				!observation.usageEvidenceRef?.trim() ||
+				!observation.sourceStoppedEvidenceRef?.trim() ||
+				!validCiUsageWindow(lease.createdAt, observation.completedAt, at) ||
 				![
 					observation.billedMinutes,
 					observation.billedFreeMinutes,
@@ -1916,7 +1984,7 @@ export class LeaseStore {
 			lease.usageCompletedAt = observation.completedAt;
 			lease.usageProvenance = "provider-final";
 			lease.usageEvidenceRef = observation.usageEvidenceRef;
-			if (result) lease.result = result;
+
 			if (lease.budgetId) {
 				if (!this.options.sharedBudget)
 					throw new Error("shared CI budget authority unavailable");
@@ -1954,26 +2022,38 @@ export class LeaseStore {
 					"shared CI usage is not awaiting financial reconciliation",
 				);
 			if (
+				!validCiUsageWindow(
+					lease.createdAt,
+					lease.usageCompletedAt || lease.createdAt,
+					at,
+				) ||
+				(lease.settledAt && !ciUsageAtOrBefore(lease.settledAt, at))
+			)
+				throw new Error("invalid CI reconciliation time");
+			const finalized =
 				lease.state === "completed" &&
-				lease.usageProvenance === "provider-final"
-			) {
+				lease.usageProvenance === "provider-final";
+			if (finalized) {
 				if (
 					lease.paidMicros !== paidMicros ||
 					lease.usageEvidenceRef !== evidence.usageEvidenceRef
 				)
 					throw new Error("final CI financial usage is immutable");
-				return lease;
+			} else {
+				lease.paidMicros = paidMicros;
+				lease.usageProvenance = "provider-final";
+				lease.usageEvidenceRef = evidence.usageEvidenceRef;
+				lease.state = "completed";
+				lease.settledAt = at;
 			}
-			lease.paidMicros = paidMicros;
-			lease.usageProvenance = "provider-final";
-			lease.usageEvidenceRef = evidence.usageEvidenceRef;
-			lease.state = "completed";
-			lease.settledAt = at;
+			// The parent owns the original provider allocation and retirement proof.
+			// Its idempotent settlement verifies both on a repeated invoice.
 			assertCiParentSettlement(
 				lease,
 				this.options.sharedBudget.settle(lease, evidence),
 				evidence,
 			);
+			if (finalized) return lease;
 			this.append(lease, "ci.HostSettled", at);
 			if (paidMicros > lease.reservedPaidMicros)
 				this.append(lease, "ci.BudgetOverrun", at);
@@ -1997,18 +2077,27 @@ export class LeaseStore {
 				lease,
 				evidenceRef,
 			);
-			lease.budgetReleaseEvidenceRef = ciParentReleaseEvidenceRef(
+			const releaseRef = ciParentReleaseEvidenceRef(
 				lease,
 				receipt,
 				evidenceRef,
 			);
+			if (lease.budgetReleaseEvidenceRef === releaseRef) return;
+			if (lease.budgetReleaseEvidenceRef)
+				throw new Error("parent release receipt replay differs");
+			lease.budgetReleaseEvidenceRef = releaseRef;
 			this.append(lease, "ci.ParentBudgetReleased", at);
 		});
 	}
 	cancelAndRequeue(id: string, job: Job, at: string): void {
 		this.transaction(() => {
 			const lease = this.get(id);
-			if (lease?.state !== "reserved") return;
+			if (
+				!lease ||
+				!isUnassignedCiReservation(lease) ||
+				!isOriginalCiWorkflowDemand(lease, job)
+			)
+				return;
 			lease.state = "cancelled";
 			this.append(lease, "ci.LeaseCancelled", at);
 			this.queueInside(job, at);
@@ -2027,7 +2116,7 @@ export class LeaseStore {
 				this.configuration()?.revision !== expectedRevision
 			)
 				throw new Error("configuration revision conflict");
-			const configuration = this.configuration()?.configuration;
+
 			const key = `${job.repositoryId}:${job.id}:${job.runAttempt}`;
 			let changed = false;
 			for (const lease of this.all()) {
@@ -2035,56 +2124,45 @@ export class LeaseStore {
 					lease.repositoryId !== job.repositoryId ||
 					lease.jobId !== job.id ||
 					lease.runAttempt !== job.runAttempt ||
+					(lease.actualJobId !== 0 && lease.actualJobId !== job.id) ||
 					!ACTIVE_STATES.has(lease.state)
 				)
 					continue;
 				if (exceptLeaseId && lease.id === exceptLeaseId) continue;
-				const offer = configuration?.accounts
-					.find((account) => account.id === lease.accountId)
-					?.offers.find((candidate) => candidate.id === lease.offerId);
-				if (
-					!shouldAbortIsolatedFleetLease(
-						lease.provider,
-						offer
-							? { backend: offer.backend, runsOn: offer.runsOn }
-							: undefined,
-					)
-				)
-					continue;
+
+				if (!shouldAbortIsolatedFleetLease(lease.provider)) continue;
 				lease.state = "cancelled";
 				this.append(lease, "ci.LeaseCancelled", at);
 				changed = true;
 			}
 			if (
-				this.db.prepare("SELECT 1 FROM pending_jobs WHERE job_key=?").get(key)
+				this.db.prepare("DELETE FROM pending_jobs WHERE job_key=?").run(key)
+					.changes
 			) {
-				this.db.prepare("DELETE FROM pending_jobs WHERE job_key=?").run(key);
+				this.db.prepare("INSERT INTO events(body) VALUES(?)").run(
+					toJsonString(
+						CiEventSchema,
+						create(CiEventSchema, {
+							type: "ci.JobWithdrawn",
+							at,
+							accountId: this.jobOwner(job),
+							detail: toJsonString(JobSchema, job),
+						}),
+					),
+				);
 				changed = true;
 			}
 			return changed;
 		});
 	}
 	abortIsolatedAndRequeue(id: string, job: Job, at: string): void {
-		const recoverable = new Set([
-			"reserved",
-			"dispatching",
-			"claiming",
-			"dispatched",
-			"running",
-			"uncertain",
-		]);
 		this.transaction(() => {
 			const lease = this.get(id);
-			if (!lease || !recoverable.has(lease.state)) return;
-			const configuration = this.configuration()?.configuration;
-			const offer = configuration?.accounts
-				.find((account) => account.id === lease.accountId)
-				?.offers.find((candidate) => candidate.id === lease.offerId);
 			if (
-				!shouldAbortIsolatedFleetLease(
-					lease.provider,
-					offer ? { backend: offer.backend, runsOn: offer.runsOn } : undefined,
-				)
+				!lease ||
+				!ACTIVE_STATES.has(lease.state) ||
+				!shouldAbortIsolatedFleetLease(lease.provider) ||
+				!isOriginalCiWorkflowDemand(lease, job)
 			)
 				return;
 			lease.state = "cancelled";
@@ -2130,7 +2208,7 @@ export class LeaseStore {
 			for (const event of this.events()) {
 				if (event.type === "ci.RateReattested") continue;
 				if (event.type === "ci.ConfigurationChanged") {
-					fromJsonString(ConfigurationStateSchema, event.detail);
+					readConfigurationState(event.detail);
 					this.db
 						.prepare(
 							"INSERT INTO configuration_state(id,body) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
@@ -2140,6 +2218,17 @@ export class LeaseStore {
 				}
 				if (event.type === "ci.ControlRecordUpdated") {
 					const record = fromJsonString(ControlRecordSchema, event.detail);
+					if (record.key.startsWith("ci-policy:")) {
+						if (record.accountId !== event.accountId)
+							throw new Error(
+								"control record event belongs to another account",
+							);
+						validatePolicyControlRecord(
+							record.key,
+							record.accountId,
+							record.bodyJson,
+						);
+					}
 					this.db
 						.prepare(
 							"INSERT INTO control_records(key,body) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET body=excluded.body",
@@ -2150,33 +2239,41 @@ export class LeaseStore {
 				if (
 					["ci.JobAssigned", "ci.JobAssignmentCleared"].includes(event.type)
 				) {
-					const wrapped = z
-						.object({ job: z.json(), version: z.string() })
-						.safeParse(JSON.parse(event.detail));
-					const job = fromJsonString(
-						JobSchema,
-						wrapped.success ? JSON.stringify(wrapped.data.job) : event.detail,
-					);
-					const key = `${job.repositoryId}:${job.id}:${job.runAttempt}`;
-					if (event.type === "ci.JobAssigned")
+					if (event.type === "ci.JobAssigned") {
+						const { job: body, version } = z
+							.object({ job: z.json(), version: z.string().min(1) })
+							.parse(JSON.parse(event.detail));
+						const job = fromJsonString(JobSchema, JSON.stringify(body));
+						const key = `${job.repositoryId}:${job.id}:${job.runAttempt}`;
 						this.db
 							.prepare(
 								"INSERT INTO assigned_jobs(job_key,lease_id,version) VALUES (?,?,?) ON CONFLICT(job_key) DO UPDATE SET lease_id=excluded.lease_id,version=excluded.version",
 							)
-							.run(
-								key,
-								event.leaseId,
-								wrapped.success ? wrapped.data.version : randomUUID(),
-							);
-					else
+							.run(key, event.leaseId, version);
+						this.db
+							.prepare("DELETE FROM pending_jobs WHERE job_key=?")
+							.run(key);
+					} else {
+						const job = fromJsonString(JobSchema, event.detail);
 						this.db
 							.prepare(
 								"DELETE FROM assigned_jobs WHERE job_key=? AND lease_id=?",
 							)
-							.run(key, event.leaseId);
+							.run(
+								`${job.repositoryId}:${job.id}:${job.runAttempt}`,
+								event.leaseId,
+							);
+					}
 					continue;
 				}
 
+				if (event.type === "ci.JobWithdrawn") {
+					const job = fromJsonString(JobSchema, event.detail);
+					this.db
+						.prepare("DELETE FROM pending_jobs WHERE job_key=?")
+						.run(`${job.repositoryId}:${job.id}:${job.runAttempt}`);
+					continue;
+				}
 				if (
 					["ci.JobQueued", "ci.JobCompleted", "ci.JobExpired"].includes(
 						event.type,
@@ -2196,11 +2293,7 @@ export class LeaseStore {
 						this.db
 							.prepare("DELETE FROM pending_jobs WHERE job_key=?")
 							.run(key);
-					} else if (
-						!this.db
-							.prepare("SELECT 1 FROM terminal_jobs WHERE job_key=?")
-							.get(key)
-					) {
+					} else {
 						this.db
 							.prepare(
 								"INSERT OR IGNORE INTO pending_jobs(job_key,body) VALUES (?,?)",
@@ -2210,7 +2303,7 @@ export class LeaseStore {
 					continue;
 				}
 				const lease = fromJsonString(LeaseSchema, event.detail);
-				if (event.type !== "ci.LateJobObserved")
+				if (event.type === "ci.LeaseReserved")
 					this.db
 						.prepare("DELETE FROM pending_jobs WHERE job_key=?")
 						.run(this.leaseKey(lease));

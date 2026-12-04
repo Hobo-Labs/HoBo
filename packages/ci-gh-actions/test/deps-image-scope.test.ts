@@ -23,7 +23,7 @@ describe("CI deps image push scope", () => {
 		// Finding 154: on main the check takes seconds, and as a job it cost a
 		// fourth trunk pickup. Still no commit file-list filtering.
 		expect(depsJob.if).toBe(
-			"${{ !cancelled() && github.event_name == 'pull_request' }}",
+			"${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}",
 		);
 		expect(mainPlan.if).toContain(
 			"(github.event_name == 'push' && github.ref == 'refs/heads/main') ||",
@@ -129,9 +129,7 @@ describe("CI deps image push scope", () => {
 		);
 		expect(depsJob["runs-on"]).not.toContain("needs.route.outputs.runner");
 		expect(job["runs-on"]).not.toContain("needs.route.outputs.runner");
-		expect(mainPlan["runs-on"]).toBe(
-			"${{ needs.route.outputs.runner || 'ubuntu-24.04' }}",
-		);
+		expect(mainPlan["runs-on"]).toBe("${{ needs.route.outputs.runner }}");
 		expect(JSON.stringify(mainPlan.steps)).toContain(
 			'\\"${HOBO_CI_PNPM_STORE_MOUNTED:-}\\" != \\"1\\"',
 		);

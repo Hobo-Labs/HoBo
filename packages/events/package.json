@@ -18,10 +18,10 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/data": "workspace:*"
+		"@hobo/data": "workspace:*",
+		"@hobo/data-core": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/data-core": "workspace:*",
 		"@hobo/runtime-local": "workspace:*"
 	},
 	"scripts": {

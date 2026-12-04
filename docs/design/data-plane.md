@@ -28,7 +28,7 @@ The cost is discipline (CQRS, projections, versioning) and that read-after-write
 
 **Default durable engine.** SQLite is the default embedded EventStore / runtime
 journal behind HoBo ports (`@hobo/core` `EventStore` / `DurableEventStore`,
-`@hobo/storage-sqlite` schema + migrations, Node `@hobo/runtime-local`, browser
+`@hobo/storage-sqlite` schema initialization, Node `@hobo/runtime-local`, browser
 `@hobo/runtime-browser`, WIT `hobo:storage@0.1.0`). SQLite is **not** the public
 portability boundary: one partition, one active writer; scale by partitions;
 managed stores remain adapters. Stream revision is a dedicated head row (not

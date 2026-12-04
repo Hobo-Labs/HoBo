@@ -68,11 +68,8 @@ export {
 	DEFAULT_BARE_METAL_YARD_NAME,
 	DEFAULT_COMPONENT_HOST,
 	DEFAULT_DEV_PORT,
-	DEFAULT_LOCAL_HOST,
 	defaultHoboHome,
 	initBareMetalYard,
-	LOCAL_HOST_KINDS,
-	type LocalHostKind,
 	loadBareMetalYardConfig,
 	normalizeComponentHostKind,
 	openBareMetalYard,
@@ -104,7 +101,6 @@ export {
 	type RemotePlaceResult,
 } from "./broker-remote-client.js";
 export {
-	collectExplicitProviderPins,
 	collectRequiredRuntimes,
 	createYardBrokerCatalog,
 	defaultComponentHostFromBroker,
@@ -113,12 +109,10 @@ export {
 	EMBEDDED_BROKER_SCHEMA,
 	type EmbeddedBrokerState,
 	ensureEmbeddedBroker,
-	LOCAL_PROCESS_PROVIDER_ID,
 	loadEmbeddedBrokerState,
 	type PlacementResult,
 	resolveBindlePlacement,
 	saveEmbeddedBrokerState,
-	WASM_SANDBOX_PROVIDER_ID,
 } from "./broker-runtime.js";
 export {
 	type BrokerDeployMode,
@@ -223,7 +217,6 @@ export {
 	type CredentialPresenter,
 	type CredentialScheme,
 	createCredentialPresenter,
-	mintMockDpopProof,
 	type PresentedCredential,
 } from "./credential-presenter.js";
 export {
@@ -335,10 +328,6 @@ export {
 	loadInstalledRuntimes,
 } from "./installed-runtimes.js";
 export {
-	type IsolatedWasmServeResult,
-	serveProjectOnIsolatedWasm,
-} from "./isolated-wasm-runtime.js";
-export {
 	BARE_METAL_PROVIDER_ID,
 	createBareMetalProvider,
 	createLocalProvider,
@@ -367,10 +356,8 @@ export {
 	registerLocalSubstrateYards,
 } from "./local-substrates.js";
 export {
-	type LocalCampServeResult,
 	type LocalYardServeResult,
 	serveBindleOnLocalYard,
-	serveProjectOnLocalCamp,
 } from "./local-yard-serve.js";
 export {
 	type BrokerAwareLoginCommandDeps,
@@ -514,7 +501,6 @@ export {
 	createOciRuntimeCatalogEntry,
 	createWasmRuntimeCatalogEntry,
 	hostToRuntimeInstallId,
-	OCI_PROVIDER_ID,
 	RUNTIME_INSTALL_IDS,
 	RUNTIME_PROVIDER_IDS,
 	type RuntimeInstallId,
@@ -572,22 +558,6 @@ export {
 export {
 	probeWasmHostInstall,
 	serveProjectOnLocalYard,
-	serveProjectOnWasmHost,
 	type WasmHostProbe,
 } from "./wasm-host.js";
-export {
-	bootWasmtimeSandbox,
-	type ComponentizeResult,
-	componentizePrivateGuest,
-	ensureIsolatedWasmToolchain,
-	ensureWasmtimeBinary,
-	type IsolatedWasmToolchain,
-	type JcoTool,
-	PINNED_WASMTIME_VERSION,
-	preparePrivateWasmComponent,
-	type ResolvedPrivateGuest,
-	resolvePrivateWasmGuest,
-	type WasmtimeBinary,
-	type WasmtimeSandbox,
-} from "./wasm-sandbox.js";
 export { createYardCommand } from "./yard-command.js";

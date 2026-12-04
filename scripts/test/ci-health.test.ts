@@ -24,14 +24,10 @@ import {
 	type RunPages,
 	readJsonFromZip,
 	routeEvidence,
-	SLIP_FALLBACK_PREFIX,
 	type StatusReading,
 	type WindowData,
 } from "../ci/ci-health.mts";
-import {
-	ABSENT_SLIP_WHYS as ROUTE_ABSENT_SLIP_WHYS,
-	SLIP_FALLBACK_PREFIX as ROUTE_SLIP_FALLBACK_PREFIX,
-} from "../ci/route-runner.mts";
+import { ABSENT_SLIP_WHYS as ROUTE_ABSENT_SLIP_WHYS } from "../ci/route-runner.mts";
 
 /**
  * A recorded window, hand-copied from the GitHub REST shapes: the run list
@@ -122,7 +118,7 @@ describe("ci-health signals from recorded pages", () => {
 		assert.equal(clearReport.signals.H2.state, "clear");
 		assert.equal(
 			clearReport.signals.H2.summary,
-			"0 of 4 routing slips unusable",
+			"0 of 3 routing slips unusable",
 		);
 	});
 	it("H2 breaches when every one of at least 5 slip reads could not be used, and leaves an absent slip to H3", () => {
@@ -188,13 +184,13 @@ describe("ci-health signals from recorded pages", () => {
 	it("H8 is clear under the paid-minutes limit, leaving out the route job and the gates", () => {
 		assert.equal(clearReport.signals.H8.state, "clear");
 		assert.equal(clearReport.paidMinutes.total, 38);
-		// The relay's slip sent that run to GitHub-hosted.
-		assert.equal(clearReport.paidMinutes.byRefusal.slip, 38);
+		// The explicit pin sent this run to GitHub-hosted.
+		assert.equal(clearReport.paidMinutes.byRefusal.pin, 38);
 	});
 	it("H8 breaches over the limit, split by what refused the fleet", () => {
 		assert.equal(breachReport.signals.H8.state, "breach");
 		assert.equal(breachReport.paidMinutes.total, 159);
-		assert.equal(breachReport.paidMinutes.byRefusal.queue, 159);
+		assert.equal(breachReport.paidMinutes.byRefusal.unrouted, 159);
 	});
 
 	it("H10 is clear while no label's allowance is spent", () => {
@@ -238,12 +234,15 @@ describe("ci-health readers", () => {
 	it("reads a route notice and ignores anything else", () => {
 		assert.deepEqual(
 			parseRouteNotice(
-				'{"v":2,"workflow":"hobo-ci.yml","tier":"fleet","runner":"hobo","slip":"fallback","why":"no routing slip","refusedBy":"none"}',
+				'{"v":2,"workflow":"hobo-ci.yml","slip":"refused","why":"no routing slip","refusedBy":"slip"}',
 			),
-			{ slip: "fallback", why: "no routing slip", refusedBy: "none" },
+			{ slip: "refused", why: "no routing slip", refusedBy: "slip" },
 		);
 		assert.equal(parseRouteNotice("not json"), undefined);
-		// The hosted relay's verdict notice (v1) is no longer read.
+		assert.equal(
+			parseRouteNotice('{"v":2,"slip":"unknown","refusedBy":"none"}'),
+			undefined,
+		);
 		assert.equal(
 			parseRouteNotice(
 				'{"v":1,"workflow":"hobo-ci.yml","tier":"fleet","runner":"hobo","relay":"verdict","why":"","refusedBy":"none"}',
@@ -252,46 +251,45 @@ describe("ci-health readers", () => {
 		);
 		assert.equal(parseRouteNotice('{"v":2,"relay":"verdict"}'), undefined);
 	});
-	it("holds the route script's slip fallback and absent-slip reasons", () => {
-		assert.equal(SLIP_FALLBACK_PREFIX, ROUTE_SLIP_FALLBACK_PREFIX);
+	it("uses the route script's reasons for an absent slip", () => {
 		assert.deepEqual([...ABSENT_SLIP_WHYS], [...ROUTE_ABSENT_SLIP_WHYS]);
 	});
-	it("counts a route that did not run under H1, and a slip fallback not", () => {
-		const fallback = (message: string) => ({
-			path: ".github",
-			start_line: 1,
-			end_line: 1,
-			annotation_level: "warning",
-			title: "hobo-ci-route-fallback",
-			message,
-			raw_details: "",
-		});
+	it("distinguishes an explicit slip refusal from the route script failing", () => {
 		const [run] = parseRuns({ workflow_runs: [breach.runs[0] ?? null] });
 		assert.ok(run);
 		const jobs = parseJobs({ jobs: breach.jobs[String(run.id)] ?? [] });
 		const routeJob = jobs.find((job) => job.name === "Route runners");
 		assert.ok(routeJob);
-		const evidence = routeEvidence({
-			run,
-			jobs,
-			annotations: new Map([
-				[
-					routeJob.id,
-					parseAnnotations([
-						fallback(
-							"routing slip not used (no routing slip); the queue rule decides",
-						),
-						fallback(
-							"runner routing did not run (the routing script failed); using GitHub-hosted runners",
-						),
-					]),
-				],
-			]),
-		});
-		assert.deepEqual(evidence.fallbacks, [
-			"runner routing did not run (the routing script failed); using GitHub-hosted runners",
-		]);
+		const fault = {
+			path: ".github",
+			start_line: 1,
+			end_line: 1,
+			annotation_level: "warning",
+			title: "hobo-ci-route-fallback",
+			message: "runner routing failed; refusing dispatch",
+			raw_details: "",
+		};
+		const refused = {
+			...fault,
+			annotation_level: "notice",
+			title: "hobo-ci-route",
+			message: JSON.stringify({
+				v: 2,
+				slip: "refused",
+				why: "no routing slip",
+				refusedBy: "slip",
+			}),
+		};
+		const evidence = (events: (typeof fault)[]) =>
+			routeEvidence({
+				run,
+				jobs,
+				annotations: new Map([[routeJob.id, parseAnnotations(events)]]),
+			});
+		assert.deepEqual(evidence([fault]).fallbacks, [fault.message]);
+		assert.deepEqual(evidence([refused, fault]).fallbacks, []);
 	});
+
 	it("reads the relay origin from .hobo/ci.json, https only", () => {
 		assert.equal(
 			parseRelayOrigin(

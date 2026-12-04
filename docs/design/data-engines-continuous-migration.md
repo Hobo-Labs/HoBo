@@ -133,13 +133,7 @@ migration id and the same journal, and the executor continues from what the jour
   effect, and is answered by the restore (or a hold recording `failedPhase`) — unless a probe says the
   phase *is* in effect, in which case the answer was lost, not the phase. Tests:
   `packages/data-core/test/in-place-resume.test.ts`.
-- **A journal written by an earlier release is lifted before it is folded.** `MigrationRun.open`,
-  `runInPlaceEvolve`, and the event-store journal's `load` pass what they read through
-  `liftMigrationFacts`: a v1 plan keeps its pattern (an in-place plan, which named none, is read as
-  `in-place-evolve`), so a resume under another pattern is refused, and a fence token in a v1
-  `migration.CutOver` or checkpoint is replaced by its digest before anything folds it
-  (`packages/data-core/test/second-review.test.ts`, over a journal recorded from the `65a46a72`
-  executors). The stored events are not rewritten.
+- **Recovery requires current evidence.** Executors check the migration identity and declared pattern before acting. Copy cutover must present the recorded fence grant digest and its write-ahead request's timestamp. The journal refuses unsupported wire versions, malformed facts and credential-bearing checkpoints with `UNSUPPORTED_MIGRATION_EVIDENCE`.
 
 ## 4. The engine contract
 
@@ -505,8 +499,7 @@ finished migration run again is a no-op, not a second cutover.
 
 ### The migration is an aggregate
 
-An executor emits `migration.*` facts; the state is `foldMigration` over them, after
-`liftMigrationFacts` has brought what was loaded to today's bodies. `MIGRATION_FACT_VERSIONS` is the
+An executor emits `migration.*` facts. The state is `foldMigration` over the verified facts. `MIGRATION_FACT_VERSIONS` is the
 version each fact body is journaled at, the bodies are pinned in `@hobo/events`
 (`packages/events/src/upcaster-corpus.ts`), and
 `packages/events/test/migration-fact-contracts.test.ts` runs every executor and validates each fact
@@ -514,18 +507,18 @@ it emits against the current pinned version.
 
 | Fact | Version | Body, and what changed |
 |---|---|---|
-| `migration.Planned` | 2 | v1 is pinned to what the v1 executors wrote: `phases` as a list, plus optional `pattern`, `decisionDigest`, `custodyDigest`, `source`, `target`, `dataset`. v2 adds `realization` and `profile`. The upcaster carries everything a v1 plan said — the pattern above all, which a resume is checked against — and names an in-place plan `in-place-evolve` |
+| `migration.Planned` | 2 | The explicit pattern and its phases. A copy plan records its realization and native profile where applicable. Optional decision and custody digests bind the plan. |
 | `migration.SnapshotTaken` | 1 | unchanged |
 | `migration.PhaseIntended` | 1 | **new.** `migrationId`, `phase` (`expand`, `backfill`, or `contract`), `statements`, `intendedAt`; optional `retry` |
-| `migration.PhaseApplied` | 2 | v1 is pinned to what was written: `statements` optional, `checkpoint` optional — and a v1 `fence-and-flip` checkpoint carried the fence token. v2 withdraws that token: the upcaster replaces it with `fenceTokenDigest`. Optional `recovered` marks an in-place phase the probe found already in effect |
+| `migration.PhaseApplied` | 2 | The applied phase, its statement count or checkpoint, and an optional recovery flag when an independent probe confirmed its effect. |
 | `migration.Verified` | 1 | optional additions: `count`, `digest`, `compared` |
 | `migration.FenceRequested` | 1 | `migrationId`, `side` (`source` or `target`), `phase`, `requestedAt` |
 | `migration.FenceRaised` | 1 | **new.** `migrationId`, `side`, `phase`, `fenceTokenDigest`, `raisedAt` — written after a raise, by the copy executors |
-| `migration.CutOver` | 2 | `fenceToken` withdrawn, `fenceTokenDigest` and `fencedFrom` added; `count`, `digest`, `reverseTail`, `reversePosition`, `authority`, `logPosition` modelled. Upcaster digests a v1 token and drops it |
+| `migration.CutOver` | 2 | The decision time and pattern-specific evidence. A copy records its fence digest, fence window, data digest, count, and reverse-tail position where applicable. |
 | `migration.Held` | 1 | optional additions: `compensated`, `before`, and `failedPhase` (the in-place phase whose statements the port reported as failed) |
 | `migration.Resumed` | 1 | unchanged |
 | `migration.RollbackDecided` | 1 | `migrationId`, `lossless`, `decidedAt`; optional `erasuresFrom`, `count`, `digest`, and now `targetFenced` and `policyFindings` |
-| `migration.RolledBack` | 2 | `snapshotRef` is no longer required (a copy pattern rolls back to the old store, not to a snapshot); `lossless`, `erasuresReplayed` added |
+| `migration.RolledBack` | 2 | The rollback decision and time. Snapshot restoration records its reference. A copy can record lossless rollback or replayed erasures. |
 | `migration.Completed` | 1 | unchanged |
 | `migration.Failed` | 1 | unchanged body; `reason` is a class name plus a stable code (below) |
 

@@ -38,7 +38,7 @@ const HELLO_BINDLE_SOURCE = fileURLToPath(
 
 const projectRoot = await mkdtemp(join(tmpdir(), "hobo-build-usage-"));
 try {
-	// 1) Materialize the fixture project: hello-bindle (ts/wasm) + legacy-worker (python/container).
+	// 1) Materialize the fixture project: hello-bindle (ts/wasm) + python-worker (python/container).
 	await writeBuildFixtureProject(projectRoot);
 	await executeCodegenRequest({
 		projectRoot,
@@ -49,7 +49,7 @@ try {
 	const target = join(projectRoot, "services/hello-bindle/src/service.ts");
 	await mkdir(dirname(target), { recursive: true });
 	await writeFile(target, await readFile(HELLO_BINDLE_SOURCE, "utf8"));
-	console.log("fixture project ready: services=hello-bindle(ts/wasm),legacy-worker(python/container)");
+	console.log("fixture project ready: services=hello-bindle(ts/wasm),python-worker(python/container)");
 
 	// 2) runBuild produces one artifact per service, deterministically.
 	const result = await runBuild({

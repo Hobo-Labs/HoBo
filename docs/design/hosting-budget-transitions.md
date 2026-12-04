@@ -104,7 +104,9 @@ Each non-usage charge identifies its payer account, cost class, expected amount 
 bound. For example, provider A's egress remains a charge to A when the destination is
 provider B. B's credits cannot offset it. Monetary credits require explicit cost-class
 eligibility; usage allowances do not offset fixed, overlap, egress or cleanup charges.
-The reservation debits all affected provider ceilings and entitlement buckets together.
+A usage credit must cover the usage horizon. A credit on a separate charge must cover
+the quote’s liability through its end date. The reservation debits all affected provider
+ceilings and entitlement buckets together.
 
 Cancellation, a local timeout, lease expiry, and zero traffic do not release a provider
 liability. Ambiguous work retains its hold until authoritative observation and settlement.

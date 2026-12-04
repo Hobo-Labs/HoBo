@@ -2,7 +2,7 @@ import type { DeploymentPlan } from "../../deployment-plan-ir-contract/src/deplo
 import { type JsonObject } from "./json.js";
 
 
-export type PlannerObjective = "cost" | "latency" | "single-provider" | "carbon" | "maximize-credits";
+export type PlannerObjective = "min-cost" | "latency" | "single-provider" | "carbon" | "maximize-credits";
 
 export interface PlannerContext {
   envType: string;

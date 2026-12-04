@@ -75,7 +75,7 @@ Usage:
 
 Start here:
   hobo doctor             Check local readiness and next steps
-  hobo new my-app -t api  Scaffold an offline app
+  hobo new my-app -t starter.cli.api  Scaffold an offline app
   cd my-app && hobo dev --once
 
 Global flags:
@@ -219,19 +219,16 @@ describe("HoBo CLI shell", () => {
 		});
 	});
 
-	it("keeps the legacy ok stub envelope behind HOBO_STUB_OK=1", async () => {
+	it("reports the missing plan runtime in human and quiet output", async () => {
 		await withBindle(async (cwd) => {
-			process.env.HOBO_STUB_OK = "1";
-			try {
-				const result = await runHobo(["plan", "--json"], { cwd });
-				expect(result.exitCode).toBe(0);
-				// SAFETY: `const envelope = JSON.parse(result.stdout) as JsonObject;` is required at this I/O or test boundary.
-				const envelope = JSON.parse(result.stdout) as JsonObject;
-				expect(envelope.ok).toBe(true);
-				expect(envelope.code).toBe("HOBO_CLI_STUB");
-			} finally {
-				delete process.env.HOBO_STUB_OK;
-			}
+			const human = await runHobo(["plan"], { cwd });
+			expect(human.exitCode).toBe(1);
+			expect(human.stdout).toContain("not_implemented");
+
+			const quiet = await runHobo(["plan", "-q"], { cwd });
+			expect(quiet.exitCode).toBe(1);
+			expect(quiet.stdout).toBe("");
+			expect(quiet.stderr).toContain("composed @hobo/hobo binary");
 		});
 	});
 
@@ -412,9 +409,9 @@ describe("HoBo CLI shell", () => {
 							injectedContext = context as { buildId: string };
 							return {
 								ok: true,
-								status: "not_implemented",
-								code: "HOBO_CLI_STUB",
-								message: "plan is not yet implemented",
+								status: "ok",
+								code: "HOBO_OK",
+								message: "Resolved the plan context",
 								data: {
 									// SAFETY: `contextBuildId: (context as { buildId: string }).buildId,` is required at this I/O or test boundary.
 									contextBuildId: (context as { buildId: string }).buildId,

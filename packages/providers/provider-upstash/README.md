@@ -409,7 +409,7 @@ Nothing in `src/` reaches for a global.
 
 ```ts
 // Product declaration (data only)
-UPSTASH_DEFINITION_ID · UPSTASH_ALIAS_DEFINITION_ID · UPSTASH_DEFINITION_IDS
+UPSTASH_DEFINITION_ID
 UPSTASH_TEMPORARY_REDIS_CANDIDATE · createUpstashTemporaryRedisCandidate()
 UPSTASH_RESOURCE_SEMANTICS · createUpstashResourceSemantics()
 UPSTASH_RESOURCE_DEFINITION · createUpstashResourceDefinition()

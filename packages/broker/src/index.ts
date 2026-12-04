@@ -116,10 +116,8 @@ export {
 } from "./planes.js";
 export {
 	BrokerParseError,
-	deliveryRouteLabel,
 	type EffectivePlacementPolicy,
 	effectivePlacementPolicy,
-	normalizeDeliveryPolicy,
 	parseBillingPolicy,
 	parseBrokerPolicySet,
 	parseBrokerRequest,
@@ -162,12 +160,6 @@ export {
 	type ConnectorKind,
 	type DeliveryPolicy,
 	type DeliveryPublisher,
-	type DeliveryRouteLabel,
-	LEGACY_ARGO_PUBLISHER,
-	LEGACY_DELIVERY_ENGINES,
-	type LegacyDeliveryEngine,
-	type LegacyDeliveryPolicy,
-	type NeutralDeliveryPolicy,
 	PLACEMENT_OBJECTIVES,
 	type PlacementDecision,
 	type PlacementObjective,

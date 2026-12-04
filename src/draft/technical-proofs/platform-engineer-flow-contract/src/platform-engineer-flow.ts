@@ -51,7 +51,7 @@ export function createSnapshopManifest(overrides = {}) {
   };
 }
 
-export function hoboPlanPlatform({ platform, manifest, campId, inferredCamp, objective = "cost" }) {
+export function hoboPlanPlatform({ platform, manifest, campId, inferredCamp, objective = "min-cost" }) {
   const errors = [];
   const resolvedManifest = normalizeManifest(manifest, errors);
   const camp = resolveCamp(platform, campId, inferredCamp, errors);

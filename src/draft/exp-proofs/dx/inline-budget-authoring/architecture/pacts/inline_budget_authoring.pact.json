@@ -11,7 +11,24 @@
           "camp": "prod",
           "projectedMonthlyUsd": 63.5,
           "policy": {
-            "budget": { "softLimitUsd": 4000, "hardLimitUsd": 5000, "period": "monthly" }
+            "budgetPolicy": {
+              "schemaVersion": "hobo.budget-policy/v1",
+              "tenantId": "acme",
+              "budgetId": "prod-hosting",
+              "periodId": "2026-06",
+              "revision": "r1",
+              "workloads": [
+                "hosting"
+              ],
+              "currency": "USD",
+              "limitMicros": 5000000000,
+              "objective": "min-cost",
+              "enforcement": "strict",
+              "periodKind": "fixed-window",
+              "periodStartsAtMs": 1780272000000,
+              "periodEndsAtMs": 1782864000000,
+              "constraints": []
+            }
           }
         }
       },

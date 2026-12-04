@@ -4,6 +4,8 @@
   "title": "Control Plane Reference Architecture",
   "references": {
     "technicalProofs": [
+      "src/draft/technical-proofs/control-plane-event-schema-contract",
+      "src/draft/technical-proofs/matching-specificity-vectors",
       "src/draft/technical-proofs/delta-set-apply-reconcile-contract",
       "src/draft/technical-proofs/deployment-view-saga-graph-contract",
       "src/draft/technical-proofs/region-objective-ranking-contract"

@@ -35,7 +35,7 @@ const sandboxPricing = () =>
 	});
 
 describe("isolated-container budget fallback", () => {
-	it("selects zero-price kubernetes worker when vercel sandbox budget is exhausted", () => {
+	it("selects zero-price box worker when vercel sandbox budget is exhausted", () => {
 		const config = create(ConfigurationSchema, {
 			accounts: [
 				{
@@ -65,7 +65,7 @@ describe("isolated-container budget fallback", () => {
 						}),
 						create(OfferSchema, {
 							id: "free-worker",
-							provider: "kubernetes",
+							provider: "hobo-box-worker",
 							providerAccountId: "oracle-free-vm",
 							enabled: true,
 							runsOn: "hobo-isolated-worker",
@@ -90,12 +90,16 @@ describe("isolated-container budget fallback", () => {
 		const isolatedOffers = account.offers.filter(
 			(offer) =>
 				(offer.provider === "vercel" && offer.backend === "sandbox") ||
-				(offer.provider === "kubernetes" &&
+				(offer.provider === "hobo-box-worker" &&
 					offer.backend === "isolated-container"),
 		);
 		const choice = route({ ...account, offers: isolatedOffers }, [], now);
 		expect(choice?.offer.id).toBe("free-worker");
 		expect(choice?.paidMicros).toBe(0);
+		const box = isolatedOffers.find((offer) => offer.id === "free-worker");
+		if (!box) throw new Error("missing box offer");
+		const wrongHost = create(OfferSchema, { ...box, provider: "kubernetes" });
+		expect(route({ ...account, offers: [wrongHost] }, [], now)).toBeUndefined();
 	});
 
 	it("accepts hobo-box-worker as the isolated-container provider id", () => {
@@ -131,6 +135,9 @@ describe("isolated-container budget fallback", () => {
 			parseConfiguration(worker("hobo-box-worker")).accounts[0]?.offers[0]
 				?.provider,
 		).toBe("hobo-box-worker");
+		expect(() => parseConfiguration(worker("kubernetes"))).toThrow(
+			"native provider requires its matching execution backend",
+		);
 		expect(() => parseConfiguration(worker("github"))).toThrow(
 			"native provider requires its matching execution backend",
 		);

@@ -19,7 +19,7 @@ export const DISPATCH_DECIDED = "dispatch.Decided";
 
 // The routing objectives the Dispatcher accepts (default maximize-credits).
 export const OBJECTIVES = [
-	"cost",
+	"min-cost",
 	"latency",
 	"single-provider",
 	"carbon",

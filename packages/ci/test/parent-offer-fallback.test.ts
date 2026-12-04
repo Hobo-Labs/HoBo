@@ -21,6 +21,7 @@ import {
 	OfferSchema,
 } from "../src/_generated/ci_pb.js";
 import { parsePipeline } from "../src/execution.js";
+import { ciPayerId } from "../src/provider-account.js";
 import {
 	type CiSharedBudgetOptions,
 	ciFinancialPlanHash,
@@ -60,8 +61,8 @@ function fixture(remainingUnits: number) {
 		observedAt: NOW,
 		validUntil: UNTIL,
 		providerAccounts: [
-			{ providerAccountId: "owned-a", limitMicros: 300 },
-			{ providerAccountId: "owned-b", limitMicros: 300 },
+			{ providerAccountId: "github:owned-a", limitMicros: 300 },
+			{ providerAccountId: "github:owned-b", limitMicros: 300 },
 		],
 		entitlements: [
 			{
@@ -83,6 +84,7 @@ function fixture(remainingUnits: number) {
 		priceMicrosPerMinute: 100,
 		concurrency: 10,
 		enabled: true,
+		backend: "gh-actions",
 		bridgeAcknowledged: true,
 		runsOn: "ubuntu-24.04",
 		observedAt: NOW,
@@ -110,7 +112,7 @@ function fixture(remainingUnits: number) {
 				{
 					key: "provider.cost",
 					workload: "ci",
-					target: "owned-a",
+					target: "github:owned-a",
 					unit: "USD.micros",
 					maximum: 300,
 				},
@@ -185,7 +187,7 @@ function quoteLease(lease: Lease) {
 		],
 		providerAccounts: [
 			{
-				providerAccountId: lease.providerAccountId,
+				providerAccountId: ciPayerId(lease),
 				liabilityMicros: lease.reservedPaidMicros,
 			},
 		],
@@ -240,7 +242,7 @@ function parentControls(authority: BudgetAdmissionAuthority) {
 					requestDigest: "hosting:request",
 					components: [{ name: "hosting-native-liability", costMicros: 250 }],
 					providerAccounts: [
-						{ providerAccountId: "owned-b", liabilityMicros: 250 },
+						{ providerAccountId: "github:owned-b", liabilityMicros: 250 },
 					],
 				}),
 			});
@@ -293,7 +295,6 @@ async function sqliteScenario(
 				? store.reservePipeline(
 						f.account,
 						f.pipeline,
-						"digest",
 						["free-a", "paid-b"],
 						NOW,
 					)
@@ -333,7 +334,7 @@ function acceptance(
 			expect(
 				(await s.lookupParent(ciReservationId(lease)))?.providerAccounts[0]
 					?.providerAccountId,
-			).toBe("owned-b");
+			).toBe("github:owned-b");
 		});
 		it("queues after each eligible offer has a definitive denial without creating a lease or incrementing admission generation", async () => {
 			const s = await setup(0, false);

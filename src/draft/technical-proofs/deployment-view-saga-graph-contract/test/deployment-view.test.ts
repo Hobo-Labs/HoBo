@@ -231,7 +231,7 @@ function matchEvent(seq, resourceId, winner, rationale) {
   return event(seq, "match.Decided", {
     resourceId,
     winner,
-    objective: "cost",
+    objective: "min-cost",
     ranking: [
       {
         definitionId: winner,

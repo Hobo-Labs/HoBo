@@ -18,6 +18,7 @@ import {
 import { PINNED_WASMTIME_VERSION } from "@hobo/runtime-wasm";
 import type { BareMetalServeResult } from "./bare-metal-host.js";
 import {
+	assertComponentHostField,
 	type BareMetalYard,
 	type ComponentHostKind,
 	normalizeComponentHostKind,
@@ -37,11 +38,7 @@ export interface WasmHostProbe {
 		readonly wasm: string;
 		readonly oci: string;
 		readonly "cloud-native": string;
-		/** @deprecated alias of wasm */
-		readonly "isolated-wasm": string;
 	};
-	/** @deprecated use componentHosts */
-	readonly tiers: WasmHostProbe["componentHosts"];
 }
 
 export function probeWasmHostInstall(
@@ -62,8 +59,6 @@ export function probeWasmHostInstall(
 		oci: "WASM-on-OCI scheduled on Kubernetes" as const,
 		"cloud-native":
 			"multi-cloud host registry (aws/gcp/azure/vercel/cloudflare)" as const,
-		"isolated-wasm":
-			"wasmtime OS-process sandboxes for private components" as const,
 	};
 
 	let lastError = "wasmtime not found";
@@ -87,7 +82,6 @@ export function probeWasmHostInstall(
 				wasmtimeCliAvailable: true,
 				notes,
 				componentHosts,
-				tiers: componentHosts,
 			};
 		} catch (error) {
 			lastError = error instanceof Error ? error.message : String(error);
@@ -109,16 +103,7 @@ export function probeWasmHostInstall(
 		wasmtimeCliAvailable: false,
 		notes,
 		componentHosts,
-		tiers: componentHosts,
 	};
-}
-
-/** @deprecated use serveBindleOnLocalYard */
-export async function serveProjectOnWasmHost(
-	options: Parameters<typeof serveBindleOnLocalYard>[0],
-): Promise<BareMetalServeResult & { readonly componentHost: string }> {
-	const result = await serveBindleOnLocalYard(options);
-	return { ...result, componentHost: "local" };
 }
 
 /** Place a Bindle on the local Yard using the configured Camp component host. */
@@ -128,19 +113,7 @@ export async function serveProjectOnLocalYard(options: {
 	readonly port?: number;
 	readonly hoboHome?: string;
 	readonly emitProgress?: (message: string) => void;
-	readonly componentHost?:
-		| ComponentHostKind
-		| "bare-metal"
-		| "runtime-local"
-		| "isolated-wasm"
-		| string;
-	/** @deprecated use componentHost */
-	readonly host?:
-		| ComponentHostKind
-		| "bare-metal"
-		| "runtime-local"
-		| "isolated-wasm"
-		| string;
+	readonly componentHost?: ComponentHostKind;
 }): Promise<
 	BareMetalServeResult & {
 		readonly componentHost: string;
@@ -155,6 +128,11 @@ export async function serveProjectOnLocalYard(options: {
 		};
 	}
 > {
+	assertComponentHostField(options);
+	const requestedHost =
+		options.componentHost === undefined
+			? undefined
+			: normalizeComponentHostKind(options.componentHost);
 	const owned =
 		options.yard === undefined
 			? (await import("./bare-metal-yard.js")).openBareMetalYard({
@@ -164,12 +142,7 @@ export async function serveProjectOnLocalYard(options: {
 				})
 			: null;
 	const yard = options.yard ?? must(owned);
-	const componentHost = normalizeComponentHostKind(
-		options.componentHost ??
-			options.host ??
-			yard.config.componentHost ??
-			yard.config.host,
-	);
+	const componentHost = requestedHost ?? yard.config.componentHost;
 
 	const wrapClose = <T extends { close: () => Promise<void> }>(
 		result: T,
@@ -185,8 +158,7 @@ export async function serveProjectOnLocalYard(options: {
 		};
 	};
 
-	// local keeps the dedicated path (runtime-local component host lifecycle
-	// for both public and private) for back-compat with existing tests.
+	// The local runtime owns the lifecycle of both public and private components.
 	if (componentHost === "local") {
 		const result = await serveBindleOnLocalYard({
 			...options,

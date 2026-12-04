@@ -48,12 +48,6 @@ export {
 	setRelayFailureEvents,
 } from "./failure-log.js";
 export {
-	retireRepositoryVariables,
-	type VariableRetireEvent,
-	type VariableRetireLog,
-	type VariableRetireOutcome,
-} from "./fleet-routes.js";
-export {
 	agreedFleetBlocks,
 	countFleetVerdictAllowance,
 	createFleetVerdictStore,
@@ -158,15 +152,7 @@ export {
 } from "./isolated-backend.js";
 export {
 	type BoxRoutingPolicy,
-	DEFAULT_CAPACITY_VOLATILITY_MB,
-	DEFAULT_FLEET_MIN_FREE_RUNNERS,
-	DEFAULT_ROUTING_STALL_MS,
-	DEFAULT_RUNNER_ROUTING,
-	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
-	ROUTING_ENVIRONMENT_NAMES,
-	ROUTING_ENVIRONMENT_PREFIXES,
 	readBoxRoutingPolicy,
-	routingEnvironmentNamesSet,
 } from "./isolated-worker/box-routing-policy.js";
 export { createCliDockerDriver } from "./isolated-worker/cli-docker-driver.js";
 export { createCompositeIsolatedHost } from "./isolated-worker/composite-host.js";
@@ -225,27 +211,12 @@ export {
 	type FleetRunnersView,
 	type FleetVerdictEvaluation,
 	type FleetVerdictEvaluatorInput,
-	fleetRunnerNamePrefix,
 } from "./isolated-worker/fleet-verdict-evaluator.js";
-export {
-	createFleetVerdictReporter,
-	FLEET_VERDICT_SEND_TIMEOUT_MS,
-	type FleetVerdictReporter,
-	type FleetVerdictReporterEvent,
-	type FleetVerdictReporterLog,
-	type FleetVerdictReporterOptions,
-	type FleetVerdictSequenceSource,
-} from "./isolated-worker/fleet-verdict-reporter.js";
 export {
 	createFleetPickupMemory,
 	createFleetVerdictHolds,
-	createFleetVerdictSchedule,
-	createFleetVerdictSequence,
 	FLEET_VERDICT_ENTER_MS,
 	FLEET_VERDICT_EXIT_MS,
-	FLEET_VERDICT_RESEND_MS,
-	FLEET_VERDICT_SAMPLE_MS,
-	FLEET_VERDICT_TTL_SECONDS,
 } from "./isolated-worker/fleet-verdict-state.js";
 export {
 	type BoxGitMirror,
@@ -699,7 +670,6 @@ export {
 	type StatelessAppOnboardingOptions,
 	type StatelessOwnerInvitation,
 } from "./stateless-app-onboarding.js";
-export { LeaseStore } from "./store.js";
 export {
 	type CiProjectContentFetcher,
 	createGithubCiProjectFetcher,

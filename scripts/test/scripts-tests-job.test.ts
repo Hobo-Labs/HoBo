@@ -72,7 +72,7 @@ function step(entry: Job, name: string): Step {
 }
 
 /** The routed `runs-on` expression, as the route job's other consumers use it. */
-const ROUTED = "${{ needs.route.outputs.runner || 'ubuntu-24.04' }}";
+const ROUTED = "${{ needs.route.outputs.runner }}";
 
 const scripts = job("scripts-tests");
 const gate = job("pr-gate");

@@ -1,7 +1,6 @@
+import { parseBudgetPolicy } from "@hobo/core";
 import { isJsonString, isJsonObject } from "./json.js";
 export const INLINE_BUDGET_SCHEMA = "hobo.inline-budget/v1";
-
-const BUDGET_PERIODS = new Set(["monthly", "weekly", "daily"]);
 
 function roundUsd(value) {
   return Number(Number(value).toFixed(2));
@@ -18,11 +17,10 @@ function optionalNumber(value, path) {
   if (value === undefined || value === null) {
     return null;
   }
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric) || numeric < 0) {
+  if (!Number.isFinite(value) || value < 0) {
     throw new RangeError(`${path} must be a non-negative number`);
   }
-  return roundUsd(numeric);
+  return value;
 }
 
 function requireString(value, path) {
@@ -32,32 +30,12 @@ function requireString(value, path) {
   return value;
 }
 
-function parseBudget(input, path) {
-  if (input === undefined || input === null) {
-    return null;
-  }
-  const budget = requireObject(input, path);
-  const softLimitUsd = optionalNumber(budget.softLimitUsd, `${path}.softLimitUsd`);
-  const hardLimitUsd = optionalNumber(budget.hardLimitUsd, `${path}.hardLimitUsd`);
-  const period = budget.period === undefined ? "monthly" : requireString(budget.period, `${path}.period`);
-  if (!BUDGET_PERIODS.has(period)) {
-    throw new TypeError(`${path}.period must be one of ${[...BUDGET_PERIODS].join(", ")}`);
-  }
-  if (softLimitUsd === null && hardLimitUsd === null) {
-    throw new TypeError(`${path} must define softLimitUsd and/or hardLimitUsd`);
-  }
-  if (softLimitUsd !== null && hardLimitUsd !== null && softLimitUsd >= hardLimitUsd) {
-    throw new RangeError(`${path}.softLimitUsd must be less than hardLimitUsd`);
-  }
-  return { softLimitUsd, hardLimitUsd, period };
-}
-
 function parseTier(input, path, budgetUsd) {
   const tier = requireObject(input, path);
   const upToBudgetFrac = optionalNumber(tier.upToBudgetFrac, `${path}.upToBudgetFrac`);
   const thresholdUsd =
     optionalNumber(tier.thresholdUsd, `${path}.thresholdUsd`) ??
-    (upToBudgetFrac === null ? null : roundUsd(budgetUsd * upToBudgetFrac));
+    (upToBudgetFrac === null ? null : budgetUsd * upToBudgetFrac);
   if (thresholdUsd === null) {
     throw new TypeError(`${path} must define thresholdUsd or upToBudgetFrac`);
   }
@@ -77,7 +55,7 @@ function parseCostAvailabilityProfile(input, path, fallbackBudgetUsd) {
   const profile = requireObject(input, path);
   const budgetUsd = optionalNumber(profile.budgetUsd, `${path}.budgetUsd`) ?? fallbackBudgetUsd;
   if (budgetUsd === null) {
-    throw new TypeError(`${path}.budgetUsd is required when budget.hardLimitUsd is absent`);
+    throw new TypeError(`${path}.budgetUsd is required when the policy has no scoped budget`);
   }
   if (!Array.isArray(profile.tiers) || profile.tiers.length === 0) {
     throw new TypeError(`${path}.tiers must be a non-empty array`);
@@ -92,15 +70,16 @@ function parseCostAvailabilityProfile(input, path, fallbackBudgetUsd) {
 
 export function normalizeCampPolicy(input) {
   const policy = requireObject(input, "policy");
-  const budget = parseBudget(policy.budget, "policy.budget");
+  if (Object.hasOwn(policy, "budget")) throw new TypeError("declare the scoped budget at policy.budgetPolicy");
+  const budgetPolicy = policy.budgetPolicy === undefined ? null : parseBudgetPolicy(policy.budgetPolicy);
   const costAvailabilityProfile = parseCostAvailabilityProfile(
     policy.costAvailabilityProfile,
     "policy.costAvailabilityProfile",
-    budget?.hardLimitUsd ?? null,
+    budgetPolicy === null ? null : budgetPolicy.limitMicros / 1_000_000,
   );
   return {
     schema: INLINE_BUDGET_SCHEMA,
-    budget,
+    budgetPolicy,
     costAvailabilityProfile,
   };
 }
@@ -128,9 +107,13 @@ function resolveActiveTier(profile, projectedPeriodSpendUsd) {
 
 export function surfacePlanBudget({ campName, period = "monthly", projectedMonthlyUsd, policy, metering = null }) {
   const normalized = normalizeCampPolicy(policy);
-  const projected = roundUsd(projectedMonthlyUsd);
-  const hardLimitUsd = normalized.budget?.hardLimitUsd ?? normalized.costAvailabilityProfile?.budgetUsd ?? null;
-  const softLimitUsd = normalized.budget?.softLimitUsd ?? null;
+  if (!Number.isFinite(projectedMonthlyUsd) || projectedMonthlyUsd < 0) throw new RangeError("projectedMonthlyUsd must be a nonnegative number");
+  const projected = projectedMonthlyUsd;
+  const profile = normalized.costAvailabilityProfile;
+  const scopedUsd = normalized.budgetPolicy === null ? null : normalized.budgetPolicy.limitMicros / 1_000_000;
+  const hardLimitUsd = scopedUsd === null ? profile?.budgetUsd ?? null : Math.min(scopedUsd, profile?.budgetUsd ?? scopedUsd);
+  const advisoryTier = profile?.tiers[0]?.thresholdUsd;
+  const softLimitUsd = advisoryTier !== undefined && hardLimitUsd !== null && advisoryTier < hardLimitUsd ? advisoryTier : null;
   const headroomUsd = hardLimitUsd === null ? null : roundUsd(Math.max(0, hardLimitUsd - projected));
   const warnings = [];
   const gateAnnotations = [];
@@ -152,9 +135,8 @@ export function surfacePlanBudget({ campName, period = "monthly", projectedMonth
   let tierPreview = null;
   if (normalized.costAvailabilityProfile && metering) {
     const hoursRemaining = hoursBetween(metering.evaluationAt, metering.periodEnd);
-    const projectedPeriodSpendUsd = roundUsd(
-      metering.currentSpendUsd + projected + metering.spendVelocityUsdPerHour * hoursRemaining,
-    );
+    const projectedPeriodSpendUsd =
+      metering.currentSpendUsd + projected + metering.spendVelocityUsdPerHour * hoursRemaining;
     const activeTier = resolveActiveTier(normalized.costAvailabilityProfile, projectedPeriodSpendUsd);
     if (activeTier) {
       tierPreview = {

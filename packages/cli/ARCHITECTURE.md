@@ -16,7 +16,7 @@
 ## Parse, don't validate
 
 Untrusted argv, project names, and template ids cross one parser boundary into derived
-parsed types (`CliRequest`, `ProjectName`, `TemplateId`). Downstream command handlers
+parsed types (`CliRequest`, `ProjectName`, `CliStarterId`). Downstream command handlers
 accept parsed types instead of re-checking raw strings.
 
 Parsers live in `src/shell/parse.ts` and `src/types/scaffold.ts`.

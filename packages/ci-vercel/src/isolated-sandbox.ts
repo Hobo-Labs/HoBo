@@ -1,3 +1,4 @@
+import { getVercelOidcToken } from "@vercel/oidc";
 import { Sandbox, type Session } from "@vercel/sandbox";
 import { validateSandboxDomains } from "./sandbox-domains.js";
 import {
@@ -248,9 +249,24 @@ export async function stopIsolatedSandbox(name: string, sessionId: string) {
 	};
 }
 
-/** Recover an ambiguous create by deterministic name without ever resuming it. */
-export async function discoverIsolatedSandbox(name: string) {
-	const box = await Sandbox.get({ name, resume: false });
+export type SandboxDiscoveryScope = Readonly<{
+	teamId: string;
+	projectId: string;
+}>;
+
+/** Billing recovery queries the named resource under the intended team and project. */
+export async function discoverIsolatedSandbox(
+	name: string,
+	scope?: SandboxDiscoveryScope,
+) {
+	const credentials = scope && {
+		...scope,
+		token: await getVercelOidcToken({
+			team: scope.teamId,
+			project: scope.projectId,
+		}),
+	};
+	const box = await Sandbox.get({ name, resume: false, ...credentials });
 	if (box.name !== name || box.persistent)
 		throw new Error("sandbox identity or persistence mismatch");
 	const page = await box.listSessions({ limit: 3 });

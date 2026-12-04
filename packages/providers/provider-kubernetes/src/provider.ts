@@ -1,3 +1,15 @@
+import type {
+	Capability,
+	CapabilityManifest,
+	CapabilityPortKind,
+	CloudProvider,
+	CostSignal,
+	Match,
+	Outputs,
+	PortRequest,
+	ProviderClient,
+	ResourcePlan,
+} from "@hobo/core";
 import {
 	EQUIVALENCE_CLASSES,
 	INITIAL_CAPABILITY_PORTS,
@@ -11,18 +23,6 @@ import {
 } from "./manifest.js";
 import { PROVIDER_TARGET } from "./options.js";
 import { realizeResourcePlan } from "./realize.js";
-import type {
-	Capability,
-	CapabilityManifest,
-	CloudProvider,
-	CostSignal,
-	Match,
-	Outputs,
-	PortKind,
-	PortRequest,
-	ProviderClient,
-	ResourcePlan,
-} from "./types.js";
 
 function makeCapability(classKey: InitialCapabilityPort): Capability {
 	const mapping = EQUIVALENCE_CLASSES[classKey];
@@ -115,7 +115,7 @@ export function createKubernetesProvider(
 				),
 			};
 		},
-		client(port: PortKind, outputs: Outputs): ProviderClient {
+		client(port: CapabilityPortKind, outputs: Outputs): ProviderClient {
 			const classKey = PORT_TO_CLASS[port];
 			if (!classKey) {
 				throw new Error(

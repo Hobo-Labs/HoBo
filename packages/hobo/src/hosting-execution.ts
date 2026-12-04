@@ -29,7 +29,7 @@ export interface ProductionHostingExecutionOptions
 }
 
 /** Production application composition over the durable coordinator. The same
- * worker serves up/down and operator resume; no legacy apply can bypass a hold. */
+ * worker checks the hold for up, down and operator resume. */
 export function createProductionHostingExecution(
 	options: ProductionHostingExecutionOptions,
 ) {

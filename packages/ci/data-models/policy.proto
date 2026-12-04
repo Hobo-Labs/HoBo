@@ -26,7 +26,7 @@ message CiPolicyProvider {
     CiPolicyDaggerEngine engine = 7;
   }
   // Vercel only: "vercel", "local" or "remote".
-  string location = 8;
+  optional string location = 8;
 }
 message CiPolicyPool {
   string label = 1;

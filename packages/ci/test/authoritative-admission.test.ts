@@ -107,7 +107,7 @@ describe("authoritative durable CI admission", () => {
 		current.budgetMicros = 0;
 		s.configure(revoked, 1, NOW);
 		expect(
-			s.reservePipeline(account, pipeline(), "digest", [offer.id], NOW),
+			s.reservePipeline(account, pipeline(), [offer.id], NOW),
 		).toBeUndefined();
 		current.budgetMicros = 1000;
 		const disabled = current.offers[0];
@@ -115,7 +115,7 @@ describe("authoritative durable CI admission", () => {
 		disabled.enabled = false;
 		s.configure(revoked, 2, NOW);
 		expect(
-			s.reservePipeline(account, pipeline(), "digest", [offer.id], NOW),
+			s.reservePipeline(account, pipeline(), [offer.id], NOW),
 		).toBeUndefined();
 		expect(s.all()).toEqual([]);
 	});
@@ -132,7 +132,7 @@ describe("authoritative durable CI admission", () => {
 		current.budgetMicros = 0;
 		b.configure(changed, 1, NOW);
 		expect(
-			a.reservePipeline(account, pipeline(), "digest", [offer.id], NOW),
+			a.reservePipeline(account, pipeline(), [offer.id], NOW),
 		).toBeUndefined();
 	});
 	it("checks policy again in the open microtask after reservation", async () => {

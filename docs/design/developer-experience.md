@@ -103,7 +103,7 @@ hobo verify [--target <env>]                             composite Gatekeeper: c
 
 Auxiliary subcommands (not lifecycle verbs):
 ```
-hobo new <name> [--template todo|api|agent|fullstack]   scaffold an SDK program
+hobo new <name> [--template <starter-id>]   scaffold an SDK program
 hobo build                                               compile services to wasm components -> OCI (container fallback)
 hobo collect [--camp prod]                               run resource-collection (IfC) -> print manifest IR
 hobo stub <resource|service>                             run with a stub behind a WIT port (Plan 23)
@@ -137,9 +137,9 @@ const app = bindle("my app", (b) => {
   const api = b.api(() => appHost.run());
   return { api };
 });
-const c1 = camp("c1"); c1.import(app);
+const c1 = camp("c1", { envType: "development" }); c1.import(app);
 const azureYard = yard("y-azure", azure); azureYard.setup(c1);
-const awsYard = yard("y-aws", aws); awsYard.setup(camp("c2").import(app));
+const awsYard = yard("y-aws", aws); awsYard.setup(camp("c2", { envType: "development" }).import(app));
 const j = junction("j1"); j.add(azureYard, awsYard);
 ```
 - **Bindle** — provider-agnostic app: resources + bindings + runtime primitives. Names no provider; reviewing it is reviewing the app.
@@ -211,7 +211,7 @@ Only the TS lane is proof-backed; the others are design-pinned pending their own
 
 #### Onboarding paths
 - **Anonymous `npx` deploy (zero setup):** `npx hobo up` deploys from any directory with **no account and no setup** — an instant, unclaimed deployment that returns a live URL (the Lakebed-style instant feel, now for *deploys*). The deployment is owned by nobody yet; `hobo claim` later binds it to an account, preserving its state and URL. This is the first-class try-it-now path: see a real URL before you ever sign up.
-- **Human:** `npx hobo new my-app -t fullstack && cd my-app && hobo dev` → edit → `hobo login` → `hobo up`.
+- **Human:** `npx hobo new my-app -t starter.cli.fullstack && cd my-app && hobo dev` → edit → `hobo login` → `hobo up`.
 - **Agent:** an MCP client calls `list templates → new → plan → up`, obtaining tokens via the broker; never touches a key. The agent can `inspect_run`/`tail_logs` to verify and self-correct.
 - **Brownfield (existing estate):** `hobo import terraform ./infra` adopts the current resources in place (no re-provision) → `hobo plan` shows a no-op diff → bring services under IfC one at a time, binding to still-`external` resources until they're adopted too — the strangler-fig path ([ADR-0041](./adr/07-portability-extensibility.md#adr-0041)) — locally, `hobo dev` stubs still-`external` resources from their recorded contracts or connects via `--connect` ([ADR-0042](./adr/07-portability-extensibility.md#adr-0042)).
 

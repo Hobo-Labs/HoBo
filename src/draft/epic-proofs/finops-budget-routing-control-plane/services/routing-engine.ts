@@ -291,7 +291,7 @@ export function parseResourceIntent(raw: unknown) {
 		);
 	if (
 		!intent.routing ||
-		!["balanced", "cost", "reliability", "performance", "customBlend"].includes(
+		!["balanced", "min-cost", "reliability", "performance", "customBlend"].includes(
 			intent.routing.objective,
 		)
 	)
@@ -1012,7 +1012,7 @@ function selectFromPareto(
 		onFrontier: pareto.candidateIds.includes(vector.candidateId),
 	}));
 	scored.sort((left, right) => {
-		if (objective === "cost") {
+		if (objective === "min-cost") {
 			const leftVector = required(
 				pareto.vectors.find(
 					(vector) => vector.candidateId === left.candidateId,
@@ -1194,7 +1194,7 @@ function event<T>(
 
 function defaultPreference(objective: string): PreferenceModel {
 	const weights: readonly [number, number, number, number] =
-		objective === "cost"
+		objective === "min-cost"
 			? [1, 0, 0, 0]
 			: objective === "reliability"
 				? [0, 1, 0, 0]

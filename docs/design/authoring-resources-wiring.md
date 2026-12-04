@@ -189,7 +189,7 @@ FinOps budget controls are **scope declarations**, not catalog resources — the
 
 | Declaration | SDK helper | Typical scope | Policy-plane effect |
 |---|---|---|---|
-| **Budget** | `budget({ softLimitUsd, hardLimitUsd, period })` | camp · tenant · bindle | soft crossing → warn obligation; hard crossing → deny at gate |
+| **Budget** | `policy.budgetPolicy` | camp · tenant · bindle | scoped period ceiling in USD micros → deny unfunded work |
 | **Spend cap** | `.policy({ spendCapUsd })` on `agent()` / `connector()` | agent · connector | approve/deny gate for autonomous spend ([Plan 6](./ai-native-agent-auth.md#plan-06)) |
 | **Cost-availability profile** | `costAvailabilityProfile({ budgetUsd, availabilitySlo, tiers, strategy })` | camp · bindle | spend-velocity → `allow-degraded` + durable tier obligation before hard-stop |
 
@@ -198,10 +198,16 @@ import { camp } from "@hobo/camps";
 import { budget, costAvailabilityProfile } from "@hobo/bindles";
 import app from "./src/app";
 
-const prod = camp("prod");
+const prod = camp("prod", { envType: "production" });
 prod.import(app);
 prod.policy({
-  budget: budget({ softLimitUsd: 4000, hardLimitUsd: 5000, period: "monthly" }),
+  budgetPolicy: {
+    schemaVersion: "hobo.budget-policy/v1", tenantId: "acme", budgetId: "prod-hosting",
+    periodId: "2026-06", revision: "r1", workloads: ["hosting"], currency: "USD",
+    limitMicros: 5_000_000_000, objective: "min-cost", enforcement: "strict",
+    periodKind: "fixed-window", periodStartsAtMs: 1780272000000, periodEndsAtMs: 1782864000000,
+    constraints: [],
+  },
   costAvailabilityProfile: costAvailabilityProfile({
     budgetUsd: 5000,
     availabilitySlo: 0.999,
@@ -215,7 +221,7 @@ prod.policy({
 });
 ```
 
-Resources and handlers may carry a **`priority`** label (`critical` \| `standard` \| `low`) so degradation tiers shed lowest-priority load first. The profile's `budgetUsd` may be omitted when a sibling `budget.hardLimitUsd` is present — the policy normalizer treats them as the same period cap.
+Resources and handlers may carry a **`priority`** label (`critical` \| `standard` \| `low`) so degradation tiers shed lowest-priority load first. The profile's `budgetUsd` may be omitted when the scoped policy supplies the period ceiling. Its `limitMicros` converts to USD for the tier preview.
 
 **`hobo plan` surfacing.** Plan preview is read-only and surfaces FinOps declarations alongside per-resource cost estimates ([Plan 7](./developer-experience.md#plan-07), [HOBO-125 proof](./proofs/hobo-125-plan-preview/index.md)). After the resource table, `hobo plan` emits a **Cost & budget** block:
 
@@ -227,7 +233,7 @@ Cost & budget (camp prod, monthly)
 ```
 
 - **Projected monthly cost** — sum of matched resource list estimates for the selected Camp.
-- **Budget headroom** — declared `softLimitUsd` / `hardLimitUsd` (or profile `budgetUsd`) vs projected spend; crossing soft adds a **warning**; crossing hard adds a **would-deny** gate annotation (plan stays read-only).
+- **Budget headroom** — the scoped period ceiling and the profile budget relative to projected spend. Crossing an advisory tier produces a warning. Crossing the effective ceiling produces a would-deny annotation.
 - **Degradation preview** — when MeteringView spend velocity would cross a `costAvailabilityProfile` tier before period end, the plan names the tier and shed targets as a **warn-only** line (runtime enforcement remains policy-plane `allow-degraded` + `spend.DegradationRequired`, not a plan block).
 
 The machine envelope (`hobo plan --json`) carries the same facts under `cost` (estimate) and `budget` (declared limits, headroom, tier preview, gate annotations) so CI and MCP clients can post approvable diffs without parsing human text.
@@ -236,7 +242,13 @@ Manifest IR sketch (folded beside resources):
 
 ```jsonc
 "policy": {
-  "budget": { "softLimitUsd": 4000, "hardLimitUsd": 5000, "period": "monthly" },
+  "budgetPolicy": {
+    "schemaVersion": "hobo.budget-policy/v1", "tenantId": "acme", "budgetId": "prod-hosting",
+    "periodId": "2026-06", "revision": "r1", "workloads": ["hosting"], "currency": "USD",
+    "limitMicros": 5000000000, "objective": "min-cost", "enforcement": "strict",
+    "periodKind": "fixed-window", "periodStartsAtMs": 1780272000000, "periodEndsAtMs": 1782864000000,
+    "constraints": []
+  },
   "costAvailabilityProfile": {
     "budgetUsd": 5000,
     "availabilitySlo": 0.999,
@@ -351,8 +363,8 @@ export const appConfig = config({
   FEATURE_X: env.boolean().default(false),
   MAX_CONCURRENCY: env.int().min(1).max(1000).default(32),
   DB_URL: secret.string().required().source("bound-resource"), // prefers identity
-  API_KEY: secret.string().sensitive().source("provider-federation"),
-  LEGACY_PASSWORD: secret.string().sensitive()
+  API_KEY: secret.string().source("provider-federation"),
+  STATIC_PASSWORD: secret.string()
     .source("static-escape").ttl("7d").rotation("required"),
   // Alternatives still supported:
   DB: fromBinding("db"),                   // secretless: brokered token via the bind
@@ -399,7 +411,7 @@ flowchart TD
 **Per-Camp binding under a Yard (where values actually come from).** The Bindle declares *needs*; after a Camp **attaches to (or is inferred under) a Yard**, resolution uses that **Yard's provider** adapters for *where* sources live, e.g.:
 ```ts
 // Camp is provider-neutral; Yard owns cloud. Config sources resolve via Yard provider adapters.
-const prod = camp("prod").config({
+const prod = camp("prod", { envType: "production" }).config({
   STRIPE: fromSecretStore("secretsmanager", "prod/stripe"),   // store kind; cloud from Yard
   LOG_LEVEL: "warn",
 });

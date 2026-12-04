@@ -83,21 +83,21 @@ test("promoting a delta yields the expected immutable Set with incremental recon
       type: "api",
       port: "service.http",
       workload: { image: "registry.example/shop-api:v1" },
-      match: { decisionId: "match-api-v1", definitionId: "aws.shop.api", catalogHash: "sha256:catalog-a" },
+      match: { decisionId: "match-api-v1", definitionId: "aws.shop.api", catalogContentHash: "sha256:catalog-a" },
       replication,
     },
     "shop.db": {
       id: "shop.db",
       type: "database",
       port: "wasi:sql/postgres",
-      match: { decisionId: "match-db-v1", definitionId: "aws.shop.database", catalogHash: "sha256:catalog-a" },
+      match: { decisionId: "match-db-v1", definitionId: "aws.shop.database", catalogContentHash: "sha256:catalog-a" },
       replication: { topology: "single-writer-camp", ownerCampId: "prod-aws" },
     },
     "shop.cache": {
       id: "shop.cache",
       type: "kv",
       port: "wasi:keyvalue/store",
-      match: { decisionId: "match-cache-v1", definitionId: "aws.default.kv", catalogHash: "sha256:catalog-a" },
+      match: { decisionId: "match-cache-v1", definitionId: "aws.default.kv", catalogContentHash: "sha256:catalog-a" },
       replication,
     },
   };
@@ -111,7 +111,7 @@ test("promoting a delta yields the expected immutable Set with incremental recon
     type: "service",
     port: "hobo:runtime/workflow",
     workload: { image: "registry.example/shop-worker:v1" },
-    match: { decisionId: "match-worker-v1", definitionId: "aws.shop.worker", catalogHash: "sha256:catalog-b" },
+    match: { decisionId: "match-worker-v1", definitionId: "aws.shop.worker", catalogContentHash: "sha256:catalog-b" },
     replication,
   };
 

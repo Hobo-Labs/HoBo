@@ -1,25 +1,11 @@
 name: Route runners
 description: >-
-  Chooses the runner label this run's jobs ask for: the hobo fleet while it is
-  taking jobs, an enrolled local box when it is not, GitHub-hosted when neither
-  is. Never fails: when the queue cannot be read, or the script cannot run,
-  GitHub-hosted is chosen (this step is running there, so it is the one tier
-  known to be up) and a warning says why. Pinned to the fleet, it stays there.
-  What the fleet can take is not passed in: the script reads the routing slip
-  the box relay writes to refs/hobo/routing-slip (ADR-0181) and the routing
-  policy committed in .hobo/ci.json (runnerRouting), so the workflow must check
-  out that file and scripts/ci/runner-routing.mts. With no usable slip the
-  queue rule decides at once, as before slips.
-  First it checks for a signed local run of this tree (verify-attestation.mts,
-  when the workflow checked that script out): the jobs such a run covers are
-  skipped, and what is left goes to GitHub-hosted without reading the queue.
-  Each decision is one `hobo-ci-route` notice; a fallback (the script did not
-  run, or no slip could be used) is a `hobo-ci-route-fallback` warning, so a
-  monitor can count both. What this run chooses reaches the script as
-  arguments, never as environment variables.
+  Selects the committed runner label for an explicit pin or a valid relay slip.
+  In auto mode the route job fails when it cannot obtain a current slip for
+  this repository. Signed local test results can skip the jobs they cover.
 inputs:
   token:
-    description: A token that can read this repository's Actions runs and jobs.
+    description: A token that can read the repository's routing slip.
     required: true
   route:
     description: auto (default) follows runnerRouting.pin; fleet, local or github pins this run.
@@ -29,13 +15,6 @@ inputs:
     description: "`false` skips the check for a signed local run (a second ask within a run)."
     required: false
     default: "true"
-  include-own-run:
-    description: >-
-      `true` for a second ask later in a run: the queue reading keeps this
-      run's own jobs, and when the script cannot decide no runner is output,
-      so the run's first decision stands.
-    required: false
-    default: "false"
 outputs:
   runner:
     description: The runs-on label for this run's jobs.
@@ -113,26 +92,9 @@ runs:
         # What this run chose, as arguments. Each expression can only yield one of a fixed set
         # of literals, so nothing a caller passes reaches the shell as code.
         route='${{ contains(fromJSON('["auto","fleet","local","github"]'), inputs.route) && inputs.route || 'auto' }}'
-        include_own_run='${{ inputs.include-own-run == 'true' && 'true' || 'false' }}'
-        attested='${{ steps.attest.outputs.attested == 'true' && 'true' || 'false' }}'
-        fleet=hobo
-        case " push workflow_dispatch merge_group workflow_run " in
-          *" ${GITHUB_EVENT_NAME} "*) fleet=hobo-trunk ;;
-        esac
-        # Without a decision, the one tier known to be up is the one this step is
-        # running on. A run pinned to the fleet stays on the fleet. A second ask
-        # within a run outputs nothing, so the run's first decision stands.
-        # The titled warning is what a monitor counts (hobo-ci-route-fallback).
         without_a_decision() {
-          if [ "${include_own_run}" = "true" ]; then
-            echo "::warning title=hobo-ci-route-fallback::runner routing did not run ($1); keeping the run's route"
-          elif [ "${route}" = "fleet" ]; then
-            echo "::warning title=hobo-ci-route-fallback::runner routing did not run ($1); pinned to the fleet"
-            { echo "runner=${fleet}"; echo "tier=fleet"; echo "shard_runner=${fleet}"; } >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning title=hobo-ci-route-fallback::runner routing did not run ($1); using GitHub-hosted runners"
-            { echo "runner=ubuntu-24.04"; echo "tier=github"; echo "shard_runner=ubuntu-24.04"; } >> "$GITHUB_OUTPUT"
-          fi
+          echo "::warning title=hobo-ci-route-fallback::runner routing did not run ($1); refusing dispatch"
+          exit 1
         }
         # The script is TypeScript run as written, which needs Node 22.18 or later.
         cache="${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}"
@@ -147,16 +109,15 @@ runs:
         done
         if [ -z "${node_bin}" ]; then
           without_a_decision "no Node 22.18 or later on this machine"
-          exit 0
         fi
         "${node_bin}" --no-warnings scripts/ci/route-runner.mts \
-          --route "${route}" --include-own-run "${include_own_run}" --attested "${attested}" \
+          --route "${route}" \
           || without_a_decision "the routing script failed"
     # Never fails and never blocks: anything short of a verified green
     # merge-queue run of this tree is reuse=false, and main runs its full gate.
     - id: reuse
       # A second ask later in a run only re-reads the fleet; the reuse answer is the first one.
-      if: inputs.include-own-run != 'true'
+      if: inputs.attest != 'false'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.token }}

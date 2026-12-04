@@ -34,9 +34,9 @@ import { composePatterns } from "../src/compose.js";
 import { PatternParseError } from "../src/parse.js";
 import { fillTemplate, parseParams } from "../src/render.js";
 import {
-	CLI_STARTER_ALIASES,
-	catalogStarterId,
-	isCliStarterAlias,
+	CLI_STARTER_IDS,
+	isCliStarterId,
+	resolveCliStarterId,
 } from "../src/starters.js";
 import {
 	cosineSimilarity,
@@ -489,37 +489,24 @@ describe("vector codec", () => {
 	});
 });
 
-describe("CLI starter aliases", () => {
-	it("recognises exactly the declared aliases", () => {
-		// The guard is what stops an arbitrary string reaching
-		// `catalogStarterProjectRoot`, where it would become a path segment.
-		for (const alias of CLI_STARTER_ALIASES) {
-			expect(isCliStarterAlias(alias)).toBe(true);
+describe("catalog starter IDs", () => {
+	it("resolves each canonical ID and its declared short name to the same starter", () => {
+		for (const id of CLI_STARTER_IDS) {
+			expect(isCliStarterId(id)).toBe(true);
+			expect(resolveCliStarterId(id)).toBe(id);
+			expect(resolveCliStarterId(id.split(".").at(-1) ?? "")).toBe(id);
 		}
-		for (const value of [
+	});
+	it("refuses unknown names, non-starter patterns and path traversal", () => {
+		for (const name of [
 			"",
 			"TODO",
 			"todos",
 			"../escape",
-			"starter.cli.todo",
+			"bindle.resource.api",
 		]) {
-			expect(isCliStarterAlias(value)).toBe(false);
+			expect(resolveCliStarterId(name)).toBeUndefined();
 		}
-	});
-
-	it("maps each alias to its catalog id", () => {
-		for (const alias of CLI_STARTER_ALIASES) {
-			expect(catalogStarterId(alias)).toBe(`starter.cli.${alias}`);
-		}
-	});
-
-	it("declares the four documented starters", () => {
-		expect([...CLI_STARTER_ALIASES]).toEqual([
-			"todo",
-			"api",
-			"agent",
-			"fullstack",
-		]);
 	});
 });
 

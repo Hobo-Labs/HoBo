@@ -27,6 +27,10 @@
       "verticalSlice": "self-host-bootstrap"
     }
   ],
+  "rejectedDefinitions": [
+    { "resource": "checkout-api", "definitionId": "vm", "reason": "definition is less specific" },
+    { "resource": "checkout-api", "definitionId": "azure-container-other-region", "reason": "required region is unavailable" }
+  ],
   "resources": [
     {
       "name": "orders-db",

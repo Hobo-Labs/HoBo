@@ -31,6 +31,7 @@ const EVENT_PAGE_LIMIT = 500;
 /** Events recorded for a job before, or apart from, any lease. Their detail is the job. */
 const JOB_EVENT_TYPES: ReadonlySet<string> = new Set([
 	"ci.JobQueued",
+	"ci.JobWithdrawn",
 	"ci.JobExpired",
 	"ci.JobCompleted",
 	"ci.JobAssignmentCleared",

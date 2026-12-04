@@ -430,9 +430,8 @@ export async function composeStatelessRelay(
 		publicOrigin: origin,
 		resolve: onboarding.trustedBootstrapControl,
 	});
-	// Fleet verdicts for runner routing (ADR-0180): kept, agreed and served
-	// here, decided on the box. The enrollment follows the config service and
-	// is parsed once per loaded copy.
+	// Signed fleet reports back the public agreement read and the health
+	// monitor's repository-scoped status. Cache enrollment per configuration.
 	let fleetSettingsFrom: RelayRuntimeConfig | undefined;
 	let fleetSettings: FleetVerdictSettings | undefined;
 	const fleetVerdicts: FleetVerdictService = {
@@ -727,10 +726,6 @@ export async function composeStatelessRelay(
 					return;
 				case "manual":
 					await repair();
-					return;
-				case "wakeup":
-					// A pre-4b relay's inbox wakeup: this relay has no inbox.
-					log({ event: "hobo_ci_legacy_wakeup_acknowledged" });
 					return;
 			}
 		} finally {

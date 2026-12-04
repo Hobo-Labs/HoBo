@@ -23,7 +23,6 @@ import {
 	type FleetBalanceInput,
 	type FleetDemand,
 	type FleetMemberState,
-	fleetRoutesVariableValue,
 	fleetRouteTable,
 	RUNNER_FINANCIAL_MODELS,
 	type RunnerFinancialModel,
@@ -81,7 +80,7 @@ function fleet(
 			activeJobs: 0,
 			healthy: true,
 			commercial: { subscribed: true },
-			payer: model.provider,
+			payer: `${model.provider}:acme`,
 			payerExposureMicros: 0,
 			servesLabels: isBox ? ["hobo-trunk"] : [],
 		};
@@ -144,11 +143,10 @@ function decision(result: FleetBalance): string {
 		result.ranking.length === 0
 			? "No member is admitted. The job waits on the label it has."
 			: table(
-					["Rank", "Member", "Tier", "Job asks for", "Adds to the bill"],
+					["Rank", "Member", "Job asks for", "Adds to the bill"],
 					result.ranking.map((choice, index) => [
 						String(index + 1),
 						NAMES.get(choice.memberId) ?? choice.memberId,
-						choice.role,
 						`\`${choice.runsOn}\``,
 						choice.usesAllowance
 							? `${usd(choice.incrementalBilledMicros)} (included minutes)`
@@ -360,7 +358,7 @@ function routes(members: readonly FleetMemberState[]): string {
 		now: AT,
 		allowNewProviderAgreements: false,
 	});
-	return `\`\`\`json\n${fleetRoutesVariableValue(routed)}\n\`\`\``;
+	return `\`\`\`json\n${JSON.stringify(routed.routes, Object.keys(routed.routes).sort())}\n\`\`\``;
 }
 
 /** Fragment id to markdown, grouped by the page that holds it. */

@@ -45,8 +45,6 @@ const MATURITY: Record<string, PatternMaturity> = {
 	stable: PatternMaturity.STABLE,
 	partial: PatternMaturity.PARTIAL,
 	experimental: PatternMaturity.EXPERIMENTAL,
-	legacy: PatternMaturity.LEGACY,
-	deprecated: PatternMaturity.DEPRECATED,
 };
 
 const RENDER: Record<string, RenderingKind> = {
@@ -210,11 +208,19 @@ function parseProvenance(raw: unknown): PatternProvenance {
 	});
 }
 
+const manifestFields = new Set(
+	PatternManifestSchema.fields.map((field) => field.jsonName),
+);
+
 export function parsePatternManifest(input: unknown): PatternManifest {
 	if (typeof input !== "object" || input === null) {
 		throw new PatternParseError("manifest must be an object");
 	}
 	const rec = input as Record<string, unknown>;
+	for (const field of Object.keys(rec)) {
+		if (!manifestFields.has(field))
+			throw new PatternParseError(`unknown manifest field: ${field}`);
+	}
 	const id = str(rec.id, "id");
 	const version = num(rec.version, "version");
 	const renderings = Array.isArray(rec.renderings)
@@ -267,8 +273,6 @@ export function parsePatternManifest(input: unknown): PatternManifest {
 		provenance,
 		limitations: strings(rec.limitations),
 		validations: [],
-		replacementId: optStr(rec.replacementId),
-		legacyAliases: strings(rec.legacyAliases),
 		contentDigest: "",
 	});
 }
@@ -278,6 +282,7 @@ export function parsePatternQuery(input: unknown): PatternSearchRequest {
 		return create(PatternSearchRequestSchema, {
 			query: input,
 			maxResults: 8,
+			autoSelect: true,
 		});
 	}
 	if (typeof input !== "object" || input === null) {

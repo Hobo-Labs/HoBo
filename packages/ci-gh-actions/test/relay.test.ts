@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone } from "@bufbuild/protobuf";
 import { OfferSchema } from "@hobo/ci";
+import { LeaseStore } from "@hobo/ci/store";
 import { afterEach, describe, expect, it } from "vitest";
-import { LeaseStore } from "../src/store.js";
 import {
 	harness,
 	job,
@@ -52,6 +52,7 @@ it("discovers and settles an uncertain host when its completion webhook was lost
 	h.api.uncertain = true;
 	await h.relay.dispatchPending();
 	h.api.host.status = "completed";
+	h.clock.now = h.api.host.updated_at;
 	await h.relay.discover(lease.id);
 	expect(h.store.get(lease.id)).toMatchObject({
 		state: "completed",
@@ -97,6 +98,7 @@ it("requeues displaced original demand after a host executed a different queued 
 	const request = signed(finished);
 	await h.relay.webhook(request.body, request.signature, "workflow_job");
 	h.api.host.status = "completed";
+	h.clock.now = h.api.host.updated_at;
 	await h.relay.reconcile(lease.id, 22);
 	expect(h.store.pendingJobs().map((job) => job.id)).toEqual([2]);
 	h.store.rebuild();
@@ -480,6 +482,7 @@ describe("host billing and journal replay", () => {
 		await expect(h.relay.reconcile(lease.id, 22)).rejects.toThrow(/completion/);
 		h.api.host.status = "completed";
 		h.api.host.updated_at = "2026-10-26T12:12:01Z";
+		h.clock.now = h.api.host.updated_at;
 		await h.relay.reconcile(lease.id, 22);
 		await h.relay.reconcile(lease.id, 22);
 		expect(h.store.get(lease.id)).toMatchObject({

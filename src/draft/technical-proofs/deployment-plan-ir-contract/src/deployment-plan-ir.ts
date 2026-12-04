@@ -4,6 +4,8 @@ import { isJsonString, isJsonObject } from "./json.js";
 
 export const DEPLOYMENT_PLAN_IR_VERSION = "hobo.deployment-plan/v1";
 
+const PLANNER_OBJECTIVES = new Set(["min-cost", "latency", "single-provider", "carbon", "maximize-credits"]);
+
 const RESOURCE_PLACEHOLDER_RE =
   /^\$\{resources\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)#([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\}$/;
 const CONTEXT_PLACEHOLDER_RE = /^\$\{context\.([A-Za-z0-9_.-]+)\}$/;
@@ -135,7 +137,7 @@ export function createFixtureDeploymentPlan() {
       { from: "assets-read-policy", to: "api", reason: "runtime-policy" }
     ],
     meta: {
-      objective: "cost",
+      objective: "min-cost",
       provenance: {
         sourceManifestHash: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
         catalogContentHash: "sha256:2222222222222222222222222222222222222222222222222222222222222222",
@@ -181,6 +183,7 @@ export function validateDeploymentPlan(plan) {
   if (plan?.apiVersion !== DEPLOYMENT_PLAN_IR_VERSION) {
     errors.push(`expected apiVersion ${DEPLOYMENT_PLAN_IR_VERSION}`);
   }
+  if (!PLANNER_OBJECTIVES.has(plan?.meta?.objective)) errors.push("unsupported DeploymentPlan objective");
   if (!Array.isArray(plan?.resources) || plan.resources.length === 0) {
     errors.push("DeploymentPlan resources must be a non-empty array");
     return result(errors);

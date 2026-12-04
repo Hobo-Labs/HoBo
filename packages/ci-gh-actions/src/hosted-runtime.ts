@@ -100,9 +100,7 @@ function wantsDispatch(outcome: string): boolean {
 /** A lease run by an isolated host (Vercel Sandbox or a box worker) under a sandbox name. */
 function isolatedSandboxLease(lease: Lease): boolean {
 	return (
-		(lease.provider === "vercel" ||
-			lease.provider === "kubernetes" ||
-			lease.provider === "hobo-box-worker") &&
+		(lease.provider === "vercel" || lease.provider === "hobo-box-worker") &&
 		!!lease.sandboxName
 	);
 }
@@ -379,9 +377,7 @@ export function createHostedRelayRuntime(options: {
 		)
 			return false;
 		if (
-			(lease.provider === "vercel" ||
-				lease.provider === "kubernetes" ||
-				lease.provider === "hobo-box-worker") &&
+			(lease.provider === "vercel" || lease.provider === "hobo-box-worker") &&
 			lease.sandboxName
 		) {
 			const host = options.isolatedHost ?? options.isolatedRecoveryHost;
@@ -405,9 +401,7 @@ export function createHostedRelayRuntime(options: {
 					lease.state !== "uncertain" &&
 					lease.runnerName
 				) {
-					const boxWorker =
-						lease.provider === "kubernetes" ||
-						lease.provider === "hobo-box-worker";
+					const boxWorker = lease.provider === "hobo-box-worker";
 					if (boxWorker) {
 						const at = options.now?.() ?? new Date().toISOString();
 						const custody = await adoptRunnerAssignment(

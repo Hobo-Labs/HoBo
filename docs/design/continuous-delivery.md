@@ -34,7 +34,7 @@ Now every lane delivers through `@hobo/cd`:
 |---|---|
 | `hobo up` / `down` | `LOCAL_BUILD` Freight promoted into the deployment Camp; an in-process conductor converges it. `down` is a teardown Delta. `UpResult`/`DownResult` are unchanged. |
 | `hobo deploy *` | The CD command surface (`packages/hobo/CD.md`). |
-| Broker `deliver` | A neutral `DeliveryPolicy` (`reconciler_mode`, optional `publisher`); the deprecated `argo` engine maps to a `@hobo/cd-gitops` publisher ([upgrade notes](./delivery-policy-upgrade.md)). |
+| Broker `deliver` | Routes receipts using a [delivery policy](./delivery-policy.md). GitOps delivery selects a `@hobo/cd-gitops` publisher. |
 | Pipelines, MCP, agents | The same modules; MCP tools are derived from the CLI verbs. |
 
 ## Concepts
@@ -316,7 +316,7 @@ lane. Commands and runbooks: [`packages/hobo/CD.md`](../../packages/hobo/CD.md).
   `release-realize` job proves that path on every pull request and merge
   group.
 
-`@hobo/cd/compose` still exports `hoboCiDogfoodSources` for a Station that
+`@hobo/cd/compose` exports `hoboSelfDeliverySources` for a Station that
 wants the relay and fleet sources in its own delivery module.
 
 What only a live run can confirm, and what waits on the owner: a published

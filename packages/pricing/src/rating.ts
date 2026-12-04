@@ -34,6 +34,10 @@ import {
 	selectChargeComponents,
 } from "./catalog.js";
 import {
+	type AgreementCalendar,
+	commitmentBucket,
+} from "./commitment-bucket.js";
+import {
 	addDecimal,
 	compareDecimal,
 	DECIMAL_ZERO,
@@ -515,22 +519,9 @@ function applyCommitments(
 				continue;
 			}
 			if (
-				commitment.bucketGranularity === "hour" &&
-				Math.floor(Date.parse(scenario.at) / 3_600_000) !==
-					Math.floor(Date.parse(scenario.horizon) / 3_600_000)
-			) {
-				throw new PricingFault(
-					"PRICING_MODEL_UNSUPPORTED",
-					`commitment ${commitment.id} hour bucket does not cover the scenario horizon`,
-				);
-			}
-			if (
 				commitment.kind !== "spend" ||
 				commitment.amortization !== "provider-actual" ||
 				commitment.payment !== "upfront" ||
-				!new Set(["billing-period", "hour"]).has(
-					commitment.bucketGranularity,
-				) ||
 				scenario.options?.amortization !== "provider-actual"
 			) {
 				throw new PricingFault(
@@ -759,6 +750,7 @@ export function rateSnapshot(
 	const consumption: Consumption[] = [];
 	let nominal = DECIMAL_ZERO;
 	let currency = "";
+	const calendars: AgreementCalendar[] = [];
 	const agreementIds = new Set([
 		...state.agreements
 			.filter((agreement) => agreement.status === "active")
@@ -774,6 +766,11 @@ export function rateSnapshot(
 			scenario.at,
 			scenario.horizon,
 		);
+		calendars.push({
+			productId: agreement.productId,
+			card: rateCard,
+			period: agreement.billingPeriod,
+		});
 		if (currency === "") currency = rateCard.currency;
 		if (currency !== rateCard.currency)
 			throw new PricingFault(
@@ -937,14 +934,34 @@ export function rateSnapshot(
 			}),
 		),
 	].sort((left, right) => left.sourceId.localeCompare(right.sourceId));
-	const projectedWaste: ProjectedWaste[] = state.commitments.map((commitment) =>
-		create(ProjectedWasteSchema, {
-			commitmentId: commitment.commitment?.id ?? "",
-			bucketStart: scenario.at,
-			bucketEnd: scenario.horizon,
-			amount: commitment.remaining,
-		}),
-	);
+	const projectedWaste: ProjectedWaste[] = [];
+	for (const { commitment, remaining } of state.commitments) {
+		if (!commitment)
+			throw new PricingFault(
+				"INCOMPLETE_FINANCIAL_STATE",
+				"commitment is missing",
+			);
+		const bucket = commitmentBucket(
+			commitment,
+			calendars,
+			scenario,
+			state.asOf,
+		);
+		if (!bucket) continue;
+		requireCurrency(
+			commitmentMoney(remaining, "commitment remaining"),
+			currency,
+			"commitment remaining",
+		);
+		projectedWaste.push(
+			create(ProjectedWasteSchema, {
+				commitmentId: commitment.id,
+				bucketStart: new Date(bucket.start).toISOString(),
+				bucketEnd: new Date(bucket.end).toISOString(),
+				amount: remaining,
+			}),
+		);
+	}
 	return {
 		currency,
 		billed: moneyOf(

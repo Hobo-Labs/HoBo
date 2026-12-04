@@ -378,7 +378,7 @@ message MigrationPlannedEventData {
   string migration_id = 1;
   repeated string phases = 2;
   string planned_at = 3;
-  optional MigrationPatternId pattern = 4;
+  MigrationPatternId pattern = 4;
   optional string decision_digest = 5;
   optional string custody_digest = 6;
   optional string source = 7;

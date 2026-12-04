@@ -76,7 +76,7 @@ describe("a fleet verdict report", () => {
 		).toBe("shadow");
 	});
 
-	it("keeps labels in lower case, the spelling routing asks in", () => {
+	it("returns reported labels in lower case", () => {
 		const report = parseFleetVerdictReport(
 			'{"blocked":{"HoBo-Trunk":{"reason":"no-node"}},"ttlSeconds":60,"mode":"report"}',
 		);

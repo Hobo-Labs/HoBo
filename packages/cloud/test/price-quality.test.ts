@@ -1,25 +1,7 @@
 /**
- * What a price is worth knowing about itself.
- *
- * Written before the implementation. N5's question is whether HoBo resources
- * multi-provider price data or scopes its cost claims to what it can actually
- * price. Resourcing the data is a commercial decision; scoping the claim is an
- * engineering one, and it needs teeth, because today the catalog cannot tell
- * the two apart:
- *
- *   - `marginalPrice` is a bare decimal string with no currency, no source and
- *     no staleness. `ResourceDefinition` drops the `currency` that `CostSignal`
- *     carried.
- *   - Every default in the repo is `marginalPrice: "0"`. Under `min-cost`,
- *     `Number.parseFloat("0")` ranks a provider that declared *nothing* ahead
- *     of every provider that declared a real price. Silence wins the auction.
- *   - An unparseable price becomes `+Infinity` and quietly loses instead of
- *     being reported as broken.
- *
- * So "unpriced" and "free" are the same fact to the planner. These tests make
- * them different facts, and make a cost-optimality claim refuse to be made on
- * inputs that cannot support it. That is the scoping decision, expressed as
- * something that fails rather than as a paragraph.
+ * ADR-0167 requires usable marginal-price evidence from every eligible candidate
+ * before a placement may claim to be cheapest. This suite verifies how missing,
+ * malformed, positive, and explicitly verified zero prices contribute to that claim.
  */
 import { describe, expect, it } from "vitest";
 
@@ -84,7 +66,7 @@ describe("classifyPriceQuality", () => {
 				sku: "s",
 				unit: "hour",
 				marginalPrice: "0",
-				priceDeclared: true,
+				pricingStatus: "verified-zero",
 			}),
 		).toBe("priced");
 	});
@@ -155,15 +137,13 @@ describe("assessCostObjective", () => {
 		expect(verdict.reason).toBeUndefined();
 	});
 
-	it('treats "cost" and "min-cost" alike, as the planner does', () => {
-		for (const objective of ["cost", "min-cost"]) {
-			expect(
-				assessCostObjective({
-					objective,
-					candidates: [candidate("a", "0")],
-				}).claimable,
-			).toBe(false);
-		}
+	it("refuses a cheapest-placement claim for an unsupported objective", () => {
+		expect(
+			assessCostObjective({
+				objective: "cost",
+				candidates: [candidate("a", "1")],
+			}),
+		).toMatchObject({ claimable: false, reason: "unsupported-objective" });
 	});
 
 	it("is not claimable with no candidates at all", () => {

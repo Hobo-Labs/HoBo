@@ -80,7 +80,7 @@ tags: [hobo, design]
 
 ### 1. Scaffold & build locally (no cloud)
 ```bash
-npx hobo new snapshop -t fullstack && cd snapshop && hobo dev
+npx hobo new snapshop -t starter.cli.fullstack && cd snapshop && hobo dev
 ```
 `bindle.ts` — the *what* (agnostic):
 ```ts
@@ -132,11 +132,11 @@ import { camp } from "@hobo/camps";
 import { yard } from "@hobo/yards";
 import { azure } from "@hobo/provider-azure";
 import { pulumi } from "@hobo/iac-pulumi";
-import { postgresRuntime } from "@hobo/runtime-postgres";
 import shop from "./bindle";   // the provider-agnostic Bindle above
 
 export const prod = camp("prod", {
-  runtime: postgresRuntime({ url: process.env.DATABASE_URL }),
+  envType: "production",
+  runtimeRequirements: ["postgres"],
 });
 export const azureYard = yard("azure", {
   provider: azure({ region: "eastus" }),   // Yard owns cloud selection
@@ -160,7 +160,8 @@ Under the hood ([Plan 4](./control-plane.md#plan-04), [Plan 11](./data-plane.md#
 Marketing wants the storefront on the edge and the team has a Cosmos commitment. Change **only** mapping overrides under the Yard provider (not Camp-owned cloud pins):
 ```ts
 export const prod = camp("prod", {
-  runtime: postgresRuntime({ url: process.env.DATABASE_URL }),
+  envType: "production",
+  runtimeRequirements: ["postgres"],
   // resourceMappings / defineResource overrides under the Azure Yard —
   // e.g. pin snapshop.db → azure.cosmos; edge tier → cloudflare.workers
 });

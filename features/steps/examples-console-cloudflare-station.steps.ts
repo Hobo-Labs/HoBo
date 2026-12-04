@@ -4,7 +4,7 @@
  * The runner needs `astro dev` serving EXAMPLES_BASE_URL; these steps boot it
  * themselves (and tear it down) when nothing is already listening, so a cold
  * checkout does not need a manually started dev server. The feature stamps a
- * live Cloudflare station, so it runs only under cucumber.yaml's `live`
+ * live Cloudflare station, so it runs only under cucumber.yaml's `live-cloudflare`
  * profile, never in the offline `test:behavior` lane.
  */
 import { type ChildProcess, execFile, spawn } from "node:child_process";

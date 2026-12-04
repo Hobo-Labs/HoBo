@@ -61,7 +61,7 @@ describe("determinism", () => {
 		expect(markdown).toContain("- native: neon.claimable-postgres/v1");
 		expect(markdown).toContain("- bridge: hyperdrive.postgres-bridge/v1");
 		expect(markdown).toContain(
-			"held back: upstash.claimable-redis/v1 (native)",
+			"held back: upstash.temporary-redis/v1 (native)",
 		);
 	});
 

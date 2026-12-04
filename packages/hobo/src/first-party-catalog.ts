@@ -22,7 +22,7 @@ import type { SelectionCandidate } from "@hobo/capability-profiles";
 import type {
 	CapabilityVerdict,
 	ResourceDefinitionSemantics,
-	ResourceDefinitionVNext,
+	ResourceDefinition,
 } from "@hobo/cloud";
 import {
 	NETLIFY_DEFINITIONS,
@@ -31,7 +31,7 @@ import {
 import { PRISMA_RESOURCE_DEFINITION } from "@hobo/provider-prisma-postgres";
 import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/provider-ttl-sh";
 import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/provider-upstash";
-import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/provider-vercel";
+import { VERCEL_DEFINITIONS } from "@hobo/provider-vercel";
 
 /**
  * A product whose driver has landed but whose catalog declaration has not.
@@ -58,7 +58,7 @@ export const CATALOG_GAPS: readonly CatalogGap[] = Object.freeze([
 ]);
 
 /**
- * The legacy half of a definition, as the provider packages declare it.
+ * A provider declaration with explicit port negotiation, placement and cost.
  *
  * Structural rather than nominal: `@hobo/cloud`'s `ResourceDefinition` uses
  * mutable arrays and each provider declares readonly ones, and neither side
@@ -84,7 +84,7 @@ type ProviderDeclaredDefinition = {
 	readonly semantics: ResourceDefinitionSemantics;
 };
 
-/** A semantics-only declaration, with no legacy port/feature half. */
+/** A provider declaration with profiles and product evidence. */
 type ProviderDeclaredSemantics = {
 	readonly id: string;
 	readonly providerId: string;
@@ -95,19 +95,16 @@ type ProviderDeclaredSemantics = {
 /**
  * Adapt a provider's declaration to the catalog's `ResourceDefinition`.
  *
- * Where the provider declared a legacy half we use it verbatim. Where it
- * declared semantics only, the legacy half is derived from the semantics —
- * never invented. In particular `features` comes from the boolean structured
- * capabilities the product actually claims, so `satisfies` answers the legacy
- * port/feature path with the same facts profile matching would use, and the
- * two paths cannot disagree about the same product.
+ * A provider may supply its own port negotiation, placement and cost. Other
+ * products derive their advertised features from the boolean capabilities in
+ * their profile declaration.
  */
 function toResourceDefinition(
 	declared: ProviderDeclaredDefinition | ProviderDeclaredSemantics,
-): ResourceDefinitionVNext {
-	const legacy = "features" in declared ? declared : undefined;
+): ResourceDefinition {
+	const placement = "features" in declared ? declared : undefined;
 	const features =
-		legacy?.features ??
+		placement?.features ??
 		Object.entries(declared.semantics.structuredCapabilities)
 			.filter(([, value]) => value === true)
 			.map(([key]) => key)
@@ -117,8 +114,8 @@ function toResourceDefinition(
 		features?: string[];
 	}): CapabilityVerdict => {
 		const verdict =
-			legacy !== undefined
-				? legacy.satisfies(req)
+			placement !== undefined
+				? placement.satisfies(req)
 				: req.port !== declared.port
 					? ({ kind: "none" } as const)
 					: partialOrFull(
@@ -136,12 +133,12 @@ function toResourceDefinition(
 		providerId: declared.providerId,
 		port: declared.port,
 		features: [...features],
-		regions: [...(legacy?.regions ?? [])],
-		// A semantics-only product is more specific than a generic legacy port
+		regions: [...(placement?.regions ?? [])],
+		// A semantics-only product is more specific than a generic port
 		// entry but should never outrank a product that pinned its own numbers.
-		specificity: legacy?.specificity ?? 10,
-		priority: legacy?.priority ?? 0,
-		cost: legacy?.cost ?? {
+		specificity: placement?.specificity ?? 10,
+		priority: placement?.priority ?? 0,
+		cost: placement?.cost ?? {
 			sku: declared.semantics.productId,
 			unit: "deployment",
 			// Anonymous placements run on the provider's own free allowance or,
@@ -167,14 +164,14 @@ function partialOrFull(missing: readonly string[]): CapabilityVerdict {
  * Sorted by id so the catalog digest — and therefore every signed resolution
  * receipt that pins it — is independent of import order.
  */
-export const FIRST_PARTY_DEFINITIONS: readonly ResourceDefinitionVNext[] =
+export const FIRST_PARTY_DEFINITIONS: readonly ResourceDefinition[] =
 	Object.freeze(
 		[
 			toResourceDefinition(UPSTASH_RESOURCE_DEFINITION),
 			toResourceDefinition(PRISMA_RESOURCE_DEFINITION),
 			toResourceDefinition(TTL_SH_RESOURCE_DEFINITION),
 			...NETLIFY_DEFINITIONS.map(toResourceDefinition),
-			...VERCEL_SPONSORED_DEFINITIONS.map(toResourceDefinition),
+			...VERCEL_DEFINITIONS.map(toResourceDefinition),
 		].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
 	);
 

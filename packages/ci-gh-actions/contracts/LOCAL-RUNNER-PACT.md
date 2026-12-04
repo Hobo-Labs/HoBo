@@ -52,7 +52,7 @@ verification is honored; the validation lane never fabricates it.
 | JIT success/refusal/422/503/missing credential/malformed response | Same | Exact API version, method, path, JSON body and parser behavior |
 | Cleanup 204/404/403/503 | Same | Confirmed removal, idempotency and retained failure semantics |
 | Missing auth/trust, idempotent starts, stop, damaged state, cancellation, pending/uncertain registration and cleanup retry | Native lifecycle prerequisites | Existing real subprocess/socket/process-group tests must pass before publication |
-| Matrix/needs/outputs/artifacts/continued failures and provider swapping | Actual act corpus prerequisite | All 11 corpus scenarios execute; expected budget refusal launches no jobs |
+| Matrix/needs/outputs/artifacts/continued failures and provider swapping | Actual act corpus prerequisite | All 12 corpus scenarios run, including both routing objectives and a budget refusal that launches no jobs |
 | Two local jobs, capacity withdrawal, zero settlement and durable restart/replay | Connected acceptance prerequisite | Shipped relay/outbox/OIDC/JIT/host path with strict local remote fixtures |
 | Missing JIT, wrong provider and skipped original job | Acceptance fault prerequisites | All three executions must fail |
 | Missing/failed verification, version skew and changed contract under the same version | Real broker matrix and publication client | Missing/failed/skewed pairs block; immutable-version replacement is refused |

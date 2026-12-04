@@ -2,6 +2,7 @@
 // routing port: fail-closed preconditions refuse before any traffic moves,
 // TTL/RTO evidence rides the event ladder, and rollback hysteresis absorbs
 // single-sample health flaps.
+
 import assert from "node:assert/strict";
 import { createSimpleTrafficRouting } from "@hobo/connectivity";
 import {
@@ -11,7 +12,6 @@ import {
 	type RoutingPlanId,
 } from "@hobo/core";
 import { test } from "vitest";
-
 import { isJsonObject } from "../src/json.js";
 import {
 	CUTOVER_EVENTS,
@@ -23,6 +23,7 @@ import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
 } from "../src/traffic-routing/synthesize.js";
+import { observation } from "./fixtures/cutover-health.js";
 
 const tenantId = parseTenantId("tenant-a");
 
@@ -88,8 +89,8 @@ function cutoverOptions(
 		policyDecision: policyDecision(),
 		port: seededSimplePort(),
 		precondition: validPrecondition(),
-		healthGate: () => true,
-		restorationHealthGate: () => true,
+		healthGate: (input) => observation(input, true),
+		restorationHealthGate: (input) => observation(input, true),
 		beforeApply: async () => {},
 		fromBackendId: "backend:a",
 		toBackendId: "backend:b",
@@ -243,10 +244,11 @@ test("hysteresis: one health flap below the threshold holds and re-probes instea
 	const result = await executeRoutingCutover(
 		cutoverOptions({
 			consecutiveFailuresToRollback: 2,
-			healthGate: ({ percent }) => {
+			healthGate: (input) => {
+				const { percent } = input;
 				probes += 1;
 				// Single flap at 50%; healthy on the re-probe.
-				return !(percent === 50 && probes === 2);
+				return observation(input, !(percent === 50 && probes === 2));
 			},
 		}),
 	);
@@ -263,7 +265,7 @@ test("hysteresis: consecutive failures at the threshold roll back with the strea
 	const result = await executeRoutingCutover(
 		cutoverOptions({
 			consecutiveFailuresToRollback: 2,
-			healthGate: ({ percent }) => percent < 50,
+			healthGate: (input) => observation(input, input.percent < 50),
 		}),
 	);
 	assert.equal(result.rolledBack, true);

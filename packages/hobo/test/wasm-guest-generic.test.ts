@@ -2,12 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { must } from "@hobo/core/total-access";
-import { afterEach, describe, expect, it } from "vitest";
 import {
 	bundleAppModuleAsWasiHttpGuest,
 	preparePrivateWasmComponent,
 	resolvePrivateWasmGuest,
-} from "../src/wasm-sandbox.js";
+} from "@hobo/runtime-wasm";
+import { afterEach, describe, expect, it } from "vitest";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -137,8 +137,8 @@ export const app = {
 		});
 		expect(prepared.wasmPath.endsWith(".wasm")).toBe(true);
 
-		const { bootWasmtimeSandbox } = await import("../src/wasm-sandbox.js");
-		const { ensureWasmtimeBinary } = await import("../src/wasm-sandbox.js");
+		const { bootWasmtimeSandbox } = await import("@hobo/runtime-wasm");
+		const { ensureWasmtimeBinary } = await import("@hobo/runtime-wasm");
 		const wt = await ensureWasmtimeBinary({ hoboHome });
 		const sandbox = await bootWasmtimeSandbox({
 			resourceName: "orders",

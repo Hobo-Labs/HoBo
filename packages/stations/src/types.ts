@@ -35,8 +35,7 @@ export type RailReconcilerMode = "conductor" | "agent" | "publisher";
 /**
  * Neutral delivery policy. `publisher` names a `@hobo/cd-gitops` publisher
  * target (for example `argo-cd` or `flux`) and is present only in
- * `publisher` mode. The legacy `engine` field is deprecated on the wire, never
- * read, and mapped by `neutralRailDeliveryPolicy`.
+ * `publisher` mode.
  */
 export type RailDeliveryPolicy = Readonly<{
 	reconcilerMode: RailReconcilerMode;

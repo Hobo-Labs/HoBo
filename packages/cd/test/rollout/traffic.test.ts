@@ -1,5 +1,6 @@
 // adapters/traffic.ts: TrafficShifter over the real Station cutover
 // (executeRoutingCutover), against an in-memory TrafficRoutingPort.
+
 import {
 	type ApplyResult,
 	allowDecision,
@@ -11,6 +12,7 @@ import {
 } from "@hobo/core";
 import { type RoutingTopology, synthesizeRoutingPlan } from "@hobo/stations";
 import { describe, expect, it } from "vitest";
+import { observation } from "../../../stations/test/fixtures/cutover-health.js";
 import { RolloutStrategy } from "../../src/_generated/cd_pb.js";
 import { createHarnessRolloutEngine } from "../../src/adapters/harness.js";
 import {
@@ -131,8 +133,10 @@ async function setup(overrides: Partial<CampRoutingContext> = {}) {
 		candidateBackendId: "green",
 		precondition: { validation: { status: "validated", changeId: "chg-1" } },
 		incumbentPlan: live.plan,
-		healthGate: () => true,
-		restorationHealthGate: () => true,
+		healthGate: (input) =>
+			observation(input, true, new Date(time.now()).toISOString()),
+		restorationHealthGate: (input) =>
+			observation(input, true, new Date(time.now()).toISOString()),
 		beforeApply: async (plan, phase, percent) => {
 			checkpoints.push(`${phase}:${percent}:${plan.planId}`);
 		},
@@ -246,7 +250,10 @@ describe("createCutoverTrafficShifter", () => {
 	});
 
 	it("a failing destination health gate restores the exact last-known-good plan", async () => {
-		const { port, shifter, cdctx } = await setup({ healthGate: () => false });
+		const { port, shifter, cdctx } = await setup({
+			healthGate: (input) =>
+				observation(input, false, new Date(T0).toISOString()),
+		});
 		const result = await shifter.shift(
 			{ campId: camp("prod-a"), plan: stage(5), signal },
 			cdctx,
@@ -283,7 +290,8 @@ describe("createCutoverTrafficShifter", () => {
 
 	it("financial checkpoints run before every provider write, including restoration", async () => {
 		const { shifter, checkpoints, cdctx } = await setup({
-			healthGate: () => false,
+			healthGate: (input) =>
+				observation(input, false, new Date(T0).toISOString()),
 		});
 		await shifter.shift(
 			{ campId: camp("prod-a"), plan: stage(5), signal },
@@ -416,7 +424,8 @@ describe("promoted: domain-cutover-saga-contract", () => {
 		const answers = [false, true];
 		const { shifter, port, cdctx } = await setup({
 			consecutiveFailuresToRollback: 2,
-			healthGate: () => answers.shift() ?? true,
+			healthGate: (input) =>
+				observation(input, answers.shift() ?? true, new Date(T0).toISOString()),
 		});
 		const result = await shifter.shift(
 			{ campId: camp("prod-a"), plan: stage(10), signal },

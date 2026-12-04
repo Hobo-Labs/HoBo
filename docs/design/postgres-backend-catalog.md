@@ -28,7 +28,7 @@ budget-policy mechanism has a vocabulary to negotiate in.
 
 | Piece | Package | Exports |
 |---|---|---|
-| Offering and provider vocabulary | `@hobo/core` (`ports/data-store-offerings.ts`) | `DataStoreOfferingId`, `DataStoreProvider`, `DATA_STORE_OFFERING_IDS`, `DATA_STORE_PROVIDERS`, `DATA_STORE_PROVIDER_FAMILIES` |
+| Offering and provider vocabulary | `@hobo/core` (`ports/data-store-offerings.ts`) | `DataStoreOfferingId`, `DataStoreProvider`, `DATA_STORE_OFFERING_IDS`, `DATA_STORE_PROVIDERS` |
 | Catalog record, parser, profile derivation | `@hobo/core` (`ports/data-store-catalog.ts`) | `parseDataStoreCatalogEntry`, `dataStoreProfileOf`, `operatorOwnedOfferings`, `dataStoreCatalogEvidence` |
 | Self-host matcher (pure) | `@hobo/core` (`ports/self-hosted-data-store.ts`) | `assessSelfHostedDataStore`, `parseRegisteredHostForm`, `SELF_HOST_FACETS`, `SELF_HOST_FEATURE_TOKENS` |
 | Cited host forms per provider | `@hobo/provider-{aws,azure,gcp,digitalocean,kubernetes,railway}` (`host-forms.ts`) | `AWS_HOST_FORMS`, `AZURE_HOST_FORMS`, `GCP_HOST_FORMS`, `DIGITALOCEAN_HOST_FORMS`, `KUBERNETES_HOST_FORMS`, `RAILWAY_HOST_FORMS` |
@@ -134,20 +134,12 @@ request stays as a realistic example of what the catalog resolves.
 
 ## Naming decision
 
-Provider ids come in two grains, and both stay valid:
+A provider ID names a product. RDS for PostgreSQL and Aurora PostgreSQL
+have distinct IDs because their replica, multi-region and endpoint capabilities
+differ. Azure SQL uses SQL Server. Azure Database for PostgreSQL has its own
+product ID and uses the PostgreSQL engine.
 
-- **Family ids** — `aws-rds`, `gcp-cloudsql`, `azure-sql` — are the original
-  engine-agnostic ids. They parse exactly as before and are not removed.
-- **Product ids** — `<vendor>-<product>`, one PostgreSQL product each. They are
-  added *alongside* the family ids rather than replacing them, because the
-  facts a connection port needs differ per product inside one family: RDS for
-  PostgreSQL and Aurora PostgreSQL are both "AWS" and differ on replicas,
-  multi-region and endpoints; `azure-sql` is SQL Server and says nothing about
-  Azure Database for PostgreSQL. `DATA_STORE_PROVIDER_FAMILIES` maps a product
-  id to the family it refines (`aws-rds-postgres` → `aws-rds`,
-  `gcp-cloudsql-postgres` → `gcp-cloudsql`).
-
-`supabase-postgres` already had the product shape and is kept. New offering ids
+Offering IDsNew offering ids
 follow the existing `<area>.<specific>` shape: `replica.multi-region`,
 `write.multi-writer`, `ha.failover`, `replicate.logical-publish`,
 `replicate.logical-subscribe`, `pool.transaction`, `auth.password`,

@@ -12,7 +12,7 @@
  *
  * **Camp config reaches a guest over the mesh, not through the process.** A
  * private hop carries the bindle's env as `x-hobo-env-*` headers, because an
- * isolated-wasm sandbox cannot see the host's `process.env` — and baking config
+ * isolated Wasm sandbox cannot see the host's `process.env` — and baking config
  * into a `.wasm` artifact would make the artifact environment-specific, which is
  * the whole thing the Camp model avoids.
  *
@@ -360,7 +360,7 @@ describe("installInternalMesh", () => {
 	});
 
 	it("injects bindle env onto the private hop", async () => {
-		// The property the mesh exists to provide. An isolated-wasm sandbox
+		// The property the mesh exists to provide. An isolated Wasm sandbox
 		// cannot read the host's process.env, and baking config into the .wasm
 		// would make the artifact environment-specific.
 		const api = echo();

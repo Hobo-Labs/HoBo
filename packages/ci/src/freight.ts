@@ -79,7 +79,7 @@ export type HoboDeliverable = Readonly<{
 
 /**
  * What HoBo CI delivers of HoBo itself. The relay and runner-fleet entries are
- * the Bindles and output paths `hoboCiDogfoodSources` in @hobo/cd subscribes
+ * the Bindles and output paths `hoboSelfDeliverySources` in @hobo/cd subscribes
  * to (HOBO_CI_COMPONENTS). The runner image's output is its OCI image
  * manifest, whose sha256 is the image digest.
  */

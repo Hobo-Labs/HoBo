@@ -1,7 +1,7 @@
 import {
-	TEMPORARY_STATION_TTL_MS as CORE_TEMPORARY_STATION_TTL_MS,
 	createBoundedFetchTransport,
 	type TemporaryEnvironmentStationResult as SharedTemporaryEnvironmentStationResult,
+	TEMPORARY_STATION_TTL_MS,
 	type TransportMethod,
 	type TransportResponse,
 	temporaryStationExpiresAt,
@@ -21,9 +21,6 @@ import { guardedCloudflareTransport } from "./transport.js";
 export const CF_API_BASE = "https://api.cloudflare.com/client/v4"; // public-contract: Cloudflare API v4 base used by Temporary Accounts
 export const CF_TERMS_URL = "https://www.cloudflare.com/terms/"; // public-contract: Temporary Accounts terms URL
 export const CF_PRIVACY_URL = "https://www.cloudflare.com/privacypolicy/"; // public-contract: Temporary Accounts privacy URL
-/** @deprecated Prefer TEMPORARY_STATION_TTL_MS from @hobo/core — re-export for CF callers. */
-export const TEMPORARY_STATION_TTL_MS = CORE_TEMPORARY_STATION_TTL_MS;
-
 export const CLOUDFLARE_TEMPORARY_PROVIDER_ID = "cloudflare" as const; // public-contract: stable temporary provider identifier
 
 export type TemporaryEnvironmentStationInput = {

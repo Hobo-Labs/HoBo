@@ -95,7 +95,7 @@ export interface StreamHead {
 	readonly streamId: string;
 	/** Current revision (== seq of the last appended event). */
 	readonly revision: number;
-	/** Current fencing owner epoch; 0 = unfenced. */
+	/** Current fencing owner epoch. Zero means no writer has claimed the stream. */
 	readonly ownerEpoch: bigint;
 }
 
@@ -567,7 +567,6 @@ export function isOptimisticConflict(error: Error): boolean {
 	const code = (error as { code?: unknown })?.code;
 	return (
 		name === "OptimisticSequenceConflictError" ||
-		name === "StaleSequenceError" ||
 		code === "OPTIMISTIC_SEQUENCE_CONFLICT"
 	);
 }
@@ -590,15 +589,6 @@ export const EVENTSTORE_LIMITS = Object.freeze({
 	defaultBusyTimeoutMs: 5_000,
 });
 
-/**
- * Legacy/unfenced stream compatibility:
- * - owner_epoch = 0 means unfenced (legacy streams after migration).
- * - Unfenced appends (no fenceToken) are allowed only while owner_epoch === 0.
- * - First append with fenceToken > 0 sets owner_epoch and requires fencing thereafter.
- * - Unfenced writes to owner_epoch > 0 fail with MissingFenceError.
- */
-export const FENCING_COMPAT = Object.freeze({
-	UNFENCED_EPOCH: 0n,
-	description:
-		"Legacy streams start with owner_epoch=0; first fenced append enters fenced mode permanently for that stream.",
-});
+/** A new stream has no owner until a successful write claims a positive epoch.
+ * Once claimed, every write must supply that epoch or a higher one. */
+export const UNCLAIMED_STREAM_EPOCH = 0n;

@@ -77,6 +77,21 @@ function records(h: PostureHarness, type: string) {
 }
 
 describe("evaluation and compliance records", () => {
+	it("requires a versioned observation before recording compliance", async () => {
+		const h = postureHarness();
+		h.inventory.add(PROD);
+		bindEnforced(h, RemediationMode.INFORM);
+		await h.store.put(CD_STREAMS.campStatus(PROD), CD_EVENTS.StatusObserved, {
+			campId: PROD,
+			setId: "set_base",
+			fenceToken: "1",
+			status: "RECONCILE_STATUS_CONVERGED",
+		});
+		await expect(h.service.tick(h.ctx())).rejects.toThrow(
+			"missing its schema envelope",
+		);
+		expect(await h.service.compliance(PROD)).toEqual([]);
+	});
 	it("evaluates due Camps from the latest status observation and records the position it used", async () => {
 		const h = postureHarness();
 		h.inventory.add(PROD);

@@ -136,7 +136,6 @@ export function createRelayHost(options: {
 				publicOrigin: options.publicOrigin,
 				assets: options.assets,
 				// This host's operator owns its provider inventory.
-				fullAccountUpdates: true,
 				meshNodes: options.meshNodes,
 				fleetVerdicts,
 			})(request),

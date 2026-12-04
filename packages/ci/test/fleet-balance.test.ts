@@ -8,7 +8,6 @@ import {
 	type FleetBalanceInput,
 	type FleetDemand,
 	type FleetMemberState,
-	fleetRoutesVariableValue,
 	fleetRouteTable,
 	RUNNER_FINANCIAL_MODELS,
 	type RunnerModelId,
@@ -51,7 +50,7 @@ function member(
 		activeJobs: 0,
 		healthy: true,
 		commercial: { subscribed: true },
-		payer: model.provider,
+		payer: `${model.provider}:acme`,
 		payerExposureMicros: 0,
 		...overrides,
 	};
@@ -473,8 +472,8 @@ describe("fleet balancing", () => {
 		member("github-hosted-public"),
 	];
 
-	it("uses capacity that is already paid for first", () => {
-		expect(balance(fleet(0)).selected?.memberId).toBe("hobo-box");
+	it("prefers usable credits when a paid-up box and an allowance have the same cost", () => {
+		expect(balance(fleet(0)).selected?.memberId).toBe("blacksmith-4vcpu");
 	});
 
 	it("spills to the cheapest rented member when the box is full", () => {
@@ -482,41 +481,64 @@ describe("fleet balancing", () => {
 		// Blacksmith is inside its included minutes, so it bills nothing.
 		expect(result.ranking.map((choice) => choice.memberId)).toEqual([
 			"blacksmith-4vcpu",
+			"github-hosted-public",
 			"agent37-vm-4vcpu",
 			"boat-sandbox",
 			"modal-sandbox-4vcpu",
-			"github-hosted-public",
 		]);
 		expect(result.selected?.incrementalBilledMicros).toBe(0);
 		expect(result.selected?.usesAllowance).toBe(true);
 	});
 
-	it("keeps GitHub-hosted as the last resort even though it is free", () => {
+	it("ranks free GitHub-hosted capacity ahead of paid members", () => {
 		const result = balance(fleet(3));
-		expect(result.ranking.at(-1)?.memberId).toBe("github-hosted-public");
+		expect(
+			result.ranking.findIndex((c) => c.memberId === "github-hosted-public"),
+		).toBeLessThan(
+			result.ranking.findIndex((c) => c.memberId === "agent37-vm-4vcpu"),
+		);
 		const alone = balance([
 			member("hobo-box", { concurrency: 3, activeJobs: 3 }),
 			member("github-hosted-public"),
 		]);
 		expect(alone.selected?.memberId).toBe("github-hosted-public");
-		expect(alone.selected?.role).toBe("last-resort");
 	});
 
-	it("lets policy promote a member out of its default tier", () => {
+	it("selects free GitHub-hosted over an available paid member", () => {
 		const result = balance([
 			member("hobo-box", { concurrency: 3, activeJobs: 3 }),
 			member("agent37-vm-4vcpu"),
-			member("github-hosted-public", { role: "overflow" }),
+			member("github-hosted-public"),
 		]);
 		expect(result.selected?.memberId).toBe("github-hosted-public");
 	});
 
 	it("breaks equal prices by the order the members were authored in", () => {
 		const result = balance([
-			member("github-hosted-public", { role: "primary" }),
+			member("github-hosted-public"),
 			member("hobo-box", { concurrency: 3 }),
 		]);
 		expect(result.selected?.memberId).toBe("github-hosted-public");
+	});
+
+	it("requires pricing evidence through the full reservation including the end instant", () => {
+		const candidate = member("github-hosted-public");
+		const end = Date.parse(NOW) + PUBLIC_ORG_PR.minutes * 60_000;
+		const quote = (validUntil: number) =>
+			balance([
+				{
+					...candidate,
+					model: {
+						...candidate.model,
+						evidence: {
+							...candidate.model.evidence,
+							validUntil: new Date(validUntil).toISOString(),
+						},
+					},
+				},
+			]);
+		expect(quote(end - 1).selected).toBeUndefined();
+		expect(quote(end).selected?.memberId).toBe("github-hosted-public");
 	});
 
 	it("rounds a fractional microdollar up, never down", () => {
@@ -545,7 +567,7 @@ describe("fleet budget policy", () => {
 				},
 			]),
 		});
-		expect(result.selected?.memberId).toBe("agent37-vm-4vcpu");
+		expect(result.selected?.memberId).toBe("github-hosted-public");
 		expect(
 			result.refusals.find((entry) => entry.memberId === "modal-sandbox-4vcpu")
 				?.code,
@@ -579,7 +601,7 @@ describe("fleet budget policy", () => {
 						key: "provider.cost",
 						workload: "ci",
 						unit: "USD.micros",
-						target: "agent37",
+						target: "agent37:acme",
 						maximum: 1_000_000,
 					},
 				]),
@@ -588,7 +610,7 @@ describe("fleet budget policy", () => {
 		expect(result.selected?.memberId).toBe("modal-sandbox-4vcpu");
 	});
 
-	it("holds a payer to the operator's own ceiling and the account to its legacy one", () => {
+	it("holds each payer and the whole account to their respective ceilings", () => {
 		const capped = balance([
 			member("modal-sandbox-4vcpu", {
 				payerExposureMicros: 950_000,
@@ -607,15 +629,17 @@ describe("fleet budget policy", () => {
 		]);
 		expect(overrun.selected).toBeUndefined();
 		expect(overrun.refusals[0]?.code).toBe("fleet.payer-budget");
-		const legacy = balance(rented, {
+		const accountLimited = balance(rented, {
 			exposureMicros: 4_999_000,
 			ceilingMicros: 5_000_000,
 		});
-		expect(legacy.ranking.map((choice) => choice.memberId)).toEqual([
+		expect(accountLimited.ranking.map((choice) => choice.memberId)).toEqual([
 			"github-hosted-public",
 		]);
 		expect(
-			legacy.refusals.filter((entry) => entry.code === "fleet.account-budget"),
+			accountLimited.refusals.filter(
+				(entry) => entry.code === "fleet.account-budget",
+			),
 		).toHaveLength(2);
 	});
 
@@ -642,7 +666,7 @@ describe("fleet budget policy", () => {
 				activeWork: 0,
 				demand: { ...PUBLIC_ORG_PR, queueDurationMs: 60_000 },
 			}).selected?.memberId,
-		).toBe("agent37-vm-4vcpu");
+		).toBe("github-hosted-public");
 	});
 
 	it("spends included minutes before money under maximize-credits", () => {
@@ -726,9 +750,6 @@ describe("fleet route table", () => {
 			pr: "blacksmith-4vcpu-ubuntu-2404",
 			trunk: "blacksmith-4vcpu-ubuntu-2404",
 		});
-		expect(fleetRoutesVariableValue(routed)).toBe(
-			'{"pr":"blacksmith-4vcpu-ubuntu-2404","trunk":"blacksmith-4vcpu-ubuntu-2404"}',
-		);
 	});
 
 	it("stays on the hobo label when the best member is injected or none is admitted", () => {
@@ -736,7 +757,6 @@ describe("fleet route table", () => {
 			table([
 				member("hobo-box", { concurrency: 3, activeJobs: 3 }),
 				member("agent37-vm-4vcpu"),
-				member("github-hosted-public"),
 			]).routes.pr,
 		).toBe("hobo");
 		expect(

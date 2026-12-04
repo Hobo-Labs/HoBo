@@ -30,9 +30,9 @@ test("hobo build emits wasm and OCI fallback artifacts with JSON digests", async
     const artifacts = byService(envelope.artifacts);
     assert.equal(artifacts.get("hello-bindle").kind, "wasm-component");
     assert.match(artifacts.get("hello-bindle").digest, /^sha256:[a-f0-9]{64}$/);
-    assert.equal(artifacts.get("legacy-worker").kind, "oci-container");
-    assert.equal(artifacts.get("legacy-worker").fallbackReason, "unsupported-language: python");
-    assert.match(artifacts.get("legacy-worker").digest, /^sha256:[a-f0-9]{64}$/);
+    assert.equal(artifacts.get("python-worker").kind, "oci-container");
+    assert.equal(artifacts.get("python-worker").fallbackReason, "unsupported-language: python");
+    assert.match(artifacts.get("python-worker").digest, /^sha256:[a-f0-9]{64}$/);
 
     const manifest = JSON.parse(await readFile(join(projectRoot, BUILD_MANIFEST_PATH), "utf8"));
     assert.deepEqual(manifest.artifacts, envelope.artifacts);
@@ -83,11 +83,11 @@ test("componentize failure names service and cause without writing a manifest", 
     await writeBuildFixtureProject(projectRoot, {
       services: [
         {
-          name: "aaa-legacy-worker",
+          name: "aaa-python-worker",
           language: "python",
           runtime: "container",
-          sourceRoot: "services/legacy-worker",
-          entrypoint: "services/legacy-worker/src/app.py",
+          sourceRoot: "services/python-worker",
+          entrypoint: "services/python-worker/src/app.py",
         },
         {
           name: "hello-bindle",
@@ -108,7 +108,7 @@ test("componentize failure names service and cause without writing a manifest", 
     assert.equal(envelope.code, "HOBO_BUILD_COMPONENTIZE_FAILED");
     assert.equal(envelope.detail.service, "hello-bindle");
     assert.match(envelope.detail.cause, /componentize\.nondeterministic_source/);
-    await assertMissing(join(projectRoot, ".hobo/build/artifacts/aaa-legacy-worker.oci.json"));
+    await assertMissing(join(projectRoot, ".hobo/build/artifacts/aaa-python-worker.oci.json"));
     await assertMissing(join(projectRoot, BUILD_MANIFEST_PATH));
   });
 });
@@ -124,8 +124,8 @@ test("HOBO_RUNTIME container forces declared wasm services through OCI fallback 
     const artifacts = byService(JSON.parse(result.stdout).artifacts);
     assert.equal(artifacts.get("hello-bindle").kind, "oci-container");
     assert.equal(artifacts.get("hello-bindle").fallbackReason, "target-runtime: container");
-    assert.equal(artifacts.get("legacy-worker").kind, "oci-container");
-    assert.equal(artifacts.get("legacy-worker").fallbackReason, "unsupported-language: python");
+    assert.equal(artifacts.get("python-worker").kind, "oci-container");
+    assert.equal(artifacts.get("python-worker").fallbackReason, "unsupported-language: python");
   });
 });
 

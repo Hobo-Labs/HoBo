@@ -56,6 +56,13 @@ promotes the near-production draft proof
 
 ## The Harness (feature flags · progressive delivery · experiments)
 
+Application flags and migration cohorts use `state`, `percentage`, and named
+variants. `defaultVariant` selects the value served by a kill switch. The built-in
+boolean ramp uses `control: false` and `treatment: true`. A partial update
+preserves the other settings. For example, `hobo feature set checkout --state DISABLED`
+pauses evaluation, and `hobo feature set checkout --percent 30` changes the ramp
+without re-enabling it.
+
 ```ts
 import {
   FeatureFlagStore,
@@ -125,8 +132,8 @@ import {
 // Matching decides — no Bindle dual-adapter block required.
 const decision = decideIdentityMigration({
   tenant: "acme",
-  sourceAdapter: "oidc-legacy",
-  targetAdapter: "oidc-modern",
+  sourceAdapter: "oidc-source",
+  targetAdapter: "oidc-target",
 });
 
 const dual = createContractAssertedDualFixtures({ tenant: "acme" });

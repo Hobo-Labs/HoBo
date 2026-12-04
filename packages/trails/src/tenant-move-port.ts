@@ -13,6 +13,7 @@
  * zero-loss conformance is `source quiescent seq == silo head`. Reap deletes
  * the pooled copy only after fence + zero lag + checksum equality.
  */
+import type { MigrationEventType } from "@hobo/data-core";
 import type { LiveDataDualPort } from "./data-dual-port.js";
 import type { JsonObject } from "./json.js";
 import { MIGRATION_EVENTS, type MigrationFact } from "./migration-executor.js";
@@ -73,7 +74,7 @@ export function createTenantMovePorts(
 	const { dual, tenant } = options;
 	const clock = options.clock ?? (() => new Date().toISOString());
 	const facts: MigrationFact[] = [];
-	const emit = (type: string, data: JsonObject) => {
+	const emit = (type: MigrationEventType, data: JsonObject) => {
 		const fact = Object.freeze({ type, data: Object.freeze({ ...data }) });
 		facts.push(fact);
 		options.onFact?.(fact);

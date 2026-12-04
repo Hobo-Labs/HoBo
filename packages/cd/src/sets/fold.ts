@@ -214,7 +214,7 @@ function fenceOf(observation: ReconcileObservationRecord): bigint | undefined {
  * An observation whose fence is not a decimal FenceToken is ignored too
  * (fail-closed): it cannot prove it holds the lease. Bodies are read through
  * parseStatusBody: the reconcile transport's `{ schema, observation }`
- * envelope, or the legacy bare record; an unknown schema is skipped.
+ * envelope is required. An unknown schema is skipped.
  */
 export function foldCampStatus(
 	events: Iterable<EventEnvelope>,

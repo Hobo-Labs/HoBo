@@ -62,6 +62,123 @@
     "causationId": { "type": "string" },
     "data": { "type": "object" }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "match.Decided"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "resourceId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "winner": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ranking": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "definitionId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "region": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "specificity": {
+                      "type": "number"
+                    },
+                    "priority": {
+                      "type": "number"
+                    },
+                    "objectiveScore": {
+                      "type": "number"
+                    },
+                    "rank": {
+                      "type": "number"
+                    },
+                    "rationale": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "definitionId",
+                    "specificity",
+                    "priority",
+                    "objectiveScore",
+                    "rank"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "rejectedCandidates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "definitionId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "definitionId",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "objective": {
+                "type": "string",
+                "enum": [
+                  "min-cost",
+                  "latency",
+                  "single-provider",
+                  "carbon",
+                  "maximize-credits"
+                ]
+              },
+              "tie": {
+                "type": "boolean"
+              },
+              "catalogContentHash": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "resourceId",
+              "winner",
+              "ranking",
+              "rejectedCandidates",
+              "objective",
+              "tie",
+              "catalogContentHash"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ],
   "x-hobo-requiredBodyFields": {
     "deployment.Planned": ["plan", "planHash"],
     "deployment.PlanRejected": ["deploymentId", "reason"],

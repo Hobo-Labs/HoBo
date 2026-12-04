@@ -1,5 +1,20 @@
 # Agent tooling for this repo
 
+HoBo is pre-release. When an internal API changes, update its producers,
+consumers, fixtures, and documentation together. Remove the superseded input,
+export, or routing path. The current contract is the source of truth.
+
+For routing and budget changes, update the applicable `*.oracle.test.ts` law
+alongside its producers. Base the expected decision on the documented
+financial contract, exercise the public entry point, and inspect admission,
+spend and held funds after retries. From the repository root,
+`pnpm test:oracles --sample 5 --seed 4728` replays a small fixed sample.
+`pnpm test:oracles` checks every mutation in the configured sources and
+requires an owning law for each one. Run `pnpm lint:oracles` after editing an
+oracle or the production code it covers. Read the installed
+`@tanstack/oracles/skills/oracles-design/SKILL.md` when adding or changing a
+law. Keep a reproducible case for every defect the oracle exposes.
+
 This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub Copilot CLI** for Superpowers) with the installable agent tools listed in the [`docs/agent-tooling.md`](docs/agent-tooling.md) table plus repo-local `repo`, `draft`, `sdlc`, and `optimizexp` skills. Full reference + risks: [`docs/agent-tooling.md`](docs/agent-tooling.md). Auth/keys summary: [`AUTH.md`](AUTH.md). One-time binary install: [`scripts/setup-agent-tools.sh`](scripts/setup-agent-tools.sh). `pnpm run doctor` also checks agent-tooling (AUTH, MCP configs, setup `--help`, fail-closed launchers, optional PATH tools). In devcontainers, start with the common layer before agent-specific shims.
 
 | Tool | Type | What it does | Invoke |
@@ -100,7 +115,7 @@ Prefer changes inside one package, app, feature folder, or test folder.
 ### Portable SQLite EventStore / durable actor journal (ADR-0135)
 
 - SQLite is the **default durable engine** behind HoBo-owned ports — **not** the public portability boundary. Managed stores remain adapters.
-- Package map: `@hobo/core` (`EventStore` / `DurableEventStore`, positions, fences, errors) · `@hobo/storage-sqlite` (schema v2, migrations, `SqliteJournal`, codecs) · `@hobo/runtime-local` (Node `node:sqlite` + storage worker) · `@hobo/runtime-browser` (WASM/OPFS policy; fail-closed without real OPFS) · WIT `hobo:storage@0.1.0`.
+- Package map: `@hobo/core` (`EventStore` / `DurableEventStore`, positions, fences, errors) · `@hobo/storage-sqlite` (current schema initialization, `SqliteJournal`, codecs) · `@hobo/runtime-local` (Node `node:sqlite` + storage worker) · `@hobo/runtime-browser` (WASM/OPFS policy; fail-closed without real OPFS) · WIT `hobo:storage@0.1.0`.
 - **One SQLite partition, one active writer.** Scale by partitions; never multi-writer WAL over shared NFS/SMB.
 - Stream revision via **stream-head row** (not `COUNT(*)`); append CAS + `fenceToken`/`owner_epoch` inside one write transaction; database-local `global_position` for catch-up (not domain envelope identity).
 - Durable commit can stage queue / actor-signal / timer / cron / outbox effects atomically with domain events; network I/O stays **outside** the SQLite transaction.
@@ -220,7 +235,7 @@ If there are conflicts, resolve them before finalizing.
 These rules are harness-neutral and apply to Claude Code, Cursor, Codex, Copilot CLI, and any other agent editing this repo:
 
 - Prefer compile-time feedback over runtime error discovery. Treat typecheck, generated-contract, CUE, conformance, and PACT failures as design feedback, not cleanup.
-- Use the latest stable TypeScript toolchain for new JavaScript-family implementation, executable contract, and proof code. Do not add new vanilla JavaScript modules when TypeScript can provide static feedback; migrate touched legacy JS opportunistically.
+- Use the latest stable TypeScript toolchain for new JavaScript-family implementation, executable contract, and proof code. Do not add new vanilla JavaScript modules when TypeScript can provide static feedback; convert existing JavaScript to TypeScript as you touch it when practical.
 - Use Protobuf for data contracts at integration and persistence boundaries. Keep WIT, Protobuf, TypeScript, runtime guard, and documentation views generated from one source family or explicitly reconciled in proof fixtures.
 - Use CUE for invariants and dependent constraints: ranges, formats, cross-field relationships, state transitions, capability predicates, policy obligations, and compatibility rules.
 - Implement "Parse, don't validate": untrusted input crosses one parser boundary and becomes a refined/derivative object definition. Core functions should accept parsed/refined domain types, not raw DTOs plus repeated boolean checks.
@@ -291,9 +306,9 @@ them.
 
 `pnpm run build` covers `./packages/**` — every nested package, not just direct
 children of `packages/`. `pnpm run test` / `test:unit` is one turbo graph over
-exactly the legacy root `test/` and `src/draft/**` Vitest set: four root shards
+the root `test/` and `src/draft/**` Vitest suites, using four root shards
 and nine draft shards hashed by proof package directory, with a shared turbo
-dependency on the builds the legacy pretest supplied. Production `packages/**` suites stay in Workspace
+dependency on the packages those suites use. Production `packages/**` suites stay in Workspace
 tests, and `scripts/test/` stays in `test:scripts`. An unchanged unit run pays
 only turbo's hashing and log replay.
 
@@ -706,11 +721,11 @@ Non-negotiables for either lane:
 
 `pnpm run test:all` runs every package suite the way its own package intends —
 with that package's environment, setup files and process isolation. `pnpm run
-test:unit` is the S0 lane for exactly the legacy root/draft Vitest set; it does
+test:unit` is the S0 lane for the root and draft Vitest suites; it does
 not run production package suites or `scripts/test/`. Per-package `test:unit`
 scripts remain the narrower affected-PR lane where they exist.
 `scripts/test/unit-test-coverage.test.ts` requires exact equality between the
-legacy selection and the root/draft shard union, rejecting extras as well as
+root Vitest selection and the root/draft shard union, rejecting extras as well as
 missing files.
 
 `test:smoke` and `test:file` share one command (`vitest run --no-isolate`) and

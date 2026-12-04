@@ -134,7 +134,7 @@ No account, no cloud, no config — a real (ephemeral) URL. Install the toolchai
 
 ```bash
 curl -fsSL https://get.hobo.dev | sh     # hobo + @hobo/{sdk,runtime,cli}
-hobo new snapshop -t api && cd snapshop
+hobo new snapshop -t starter.cli.api && cd snapshop
 hobo dev                                 # localhost:4000, hot-reload, replay, local inspector
 ```
 
@@ -336,7 +336,6 @@ import { yard } from "@hobo/yards";
 import { azure } from "@hobo/provider-azure";
 import { cloudflare } from "@hobo/provider-cloudflare";
 import { pulumi } from "@hobo/iac-pulumi";
-import { postgresRuntime } from "@hobo/runtime-postgres";
 
 export default yard("acme", {
   identity:  { trustDomain: "acme.yard" },       // issues every SVID (workloads, agents, CI)
@@ -355,8 +354,8 @@ export default yard("acme", {
     allowWithoutHuman: { envType: { not: "production" } }
   }))
   .setup(                                   // OPTIONAL explicit Camps — pins/overrides, not required
-    camp("prod",    { runtime: postgresRuntime() }),  // provider inferred from Yard
-    camp("staging", { runtime: postgresRuntime() }),
+    camp("prod",    { envType: "production", runtimeRequirements: ["postgres"] }),  // provider inferred from Yard
+    camp("staging", { envType: "staging", runtimeRequirements: ["postgres"] }),
   );
 ```
 
@@ -384,9 +383,8 @@ import { camp } from "@hobo/camps";
 import { yard } from "@hobo/yards";
 import { azure } from "@hobo/provider-azure";
 import { pulumi } from "@hobo/iac-pulumi";
-import { postgresRuntime } from "@hobo/runtime-postgres";
 
-export const prod = camp("prod", { runtime: postgresRuntime() }); // provider-neutral
+export const prod = camp("prod", { envType: "production", runtimeRequirements: ["postgres"] }); // provider-neutral
 export const azureYard = yard("azure", { provider: azure(), iac: pulumi(), camps: [prod] });
 ```
 
@@ -461,7 +459,8 @@ defineResource({ type: "database", engine: "postgres", class: "ha",
 // Per-Camp overrides under a Yard — provider-neutral resourceMappings (no cloud pin on camp()).
 // Provider + IaC stay on the Yard. Prefer defineResource for classed golden paths (above).
 camp("prod", {
-  runtime: postgresRuntime(),
+  envType: "production",
+  runtimeRequirements: ["postgres"],
   resourceMappings: [
     { selector: { resourceName: "catalog" }, definitionId: "azure.cosmos", properties: { consistency: "session" }, require: [], prefer: [] },
   ],

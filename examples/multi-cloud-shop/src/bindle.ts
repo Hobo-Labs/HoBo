@@ -14,9 +14,7 @@ import { storefront } from "./webapp.js";
  *
  * The bindle is provider-agnostic and STAYS provider-agnostic: provider
  * selection is forbidden on a Bindle (`bindle-provider-selection-forbidden`)
- * and belongs on a Yard — attach this same definition to a provider-specific
- * Camp/Yard (e.g. `camp("prod", { defaultProvider: providerSelection("aws") })`)
- * per target cloud without changing a single bindle byte.
+ * and belongs on a Yard. Attach the same Camp to a Yard for each target cloud.
  */
 export default bindle("multi-cloud-shop", (b) => {
 	const products = b.kv().allow("get", "set");

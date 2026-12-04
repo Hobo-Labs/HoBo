@@ -74,17 +74,6 @@ export {
 	type YardDeploySource,
 } from "./yard-deploy-source-contract.js";
 
-interface TargetPack {
-	readonly label: string;
-	readonly resourceClass: StationTarget["resourceClass"];
-	readonly canHostNow: boolean;
-	readonly unavailableReason?: string;
-	readonly native: readonly string[];
-	/** Matching prefer-degrades (missing ports) — formerly ad-hoc lowers. */
-	readonly lowers: Readonly<Record<string, string>>;
-	readonly environment: string;
-}
-
 interface StationHostRuntime {
 	readonly url: string;
 	revoke(): void;
@@ -176,27 +165,7 @@ export function preferShipExampleId(
 	return catalog[0]?.id;
 }
 
-function toTargetPack(pack: TargetCapabilityPack): TargetPack {
-	const mapped: TargetPack = {
-		label: pack.label,
-		resourceClass: pack.resourceClass,
-		canHostNow: pack.canHostNow,
-		native: pack.native,
-		lowers: pack.preferDegrades,
-		environment: pack.environment,
-	};
-	if (pack.unavailableReason) {
-		return { ...mapped, unavailableReason: pack.unavailableReason };
-	}
-	return mapped;
-}
-
-const TARGET_PACKS: Readonly<Record<string, TargetPack>> = Object.fromEntries(
-	Object.entries(TARGET_CAPABILITY_PACKS).map(([id, pack]) => [
-		id,
-		toTargetPack(pack),
-	]),
-);
+const packsByTarget: Readonly<Record<string, TargetCapabilityPack>> = TARGET_CAPABILITY_PACKS;
 
 let bridgeOnline = false;
 let witRuntimeReady: boolean | null = null;
@@ -1171,23 +1140,6 @@ export function resolveExampleStationPlan(
 	return resolveDeployPlan(candidates, policy, [...deployableYards]);
 }
 
-/** @deprecated Prefer resolveExampleStationPlan — kept for catalog policy fixtures. */
-export function resolveExampleDeployPlan(
-	example: ExampleCatalogEntry,
-	selected: ReadonlySet<string> = defaultSelectedTargetIds(example),
-) {
-	const deployableYards = deployableYardIds(example);
-	return resolveDeployPlan(
-		example.topology.yards
-			.filter(
-				(yard) => selected.has(yard.targetId) && deployableYards.has(yard.id),
-			)
-			.map(targetForYard),
-		mergeBudgetPolicy(example.appPolicy, example.deploymentPolicy),
-		[...deployableYards],
-	);
-}
-
 function targetForYard(yard: ExampleYard): StationTarget {
 	const pack = packFor(yard.targetId);
 	return {
@@ -1201,8 +1153,8 @@ function targetForYard(yard: ExampleYard): StationTarget {
 	};
 }
 
-function packFor(id: string): TargetPack {
-	const pack = TARGET_PACKS[id];
+function packFor(id: string): TargetCapabilityPack {
+	const pack = packsByTarget[id];
 	if (!pack) throw new Error(`Unknown Environment Station target: ${id}`);
 	return pack;
 }
@@ -1311,15 +1263,6 @@ export function yardSelectionSummary(
 			: `${labels.join(", ")} · ${selected.size} stations`;
 	}
 	return `${selected.size} stations · ${labels.slice(0, 2).join(", ")}…`;
-}
-
-export function defaultSelectedTargetIds(example: ExampleCatalogEntry): Set<string> {
-	const allowed = deployableYardIds(example);
-	return new Set(
-		example.topology.yards
-			.filter((yard) => allowed.has(yard.id))
-			.map((yard) => yard.targetId),
-	);
 }
 
 export function defaultSelectedStationIds(

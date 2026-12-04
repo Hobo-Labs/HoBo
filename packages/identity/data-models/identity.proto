@@ -205,6 +205,7 @@ message ConfigResolvedEventData {
   string value_ref = 3;
   string subject = 4;
   bool redacted = 5;
+  string sensitivity = 6; // public | internal | sensitive
 }
 
 message SecretAccessedEventData {
@@ -223,7 +224,8 @@ message ConfigFieldRecord {
   string name = 1;
   string type = 2; // string | boolean | int | json
   bool required = 3;
-  bool sensitive = 4;
+  reserved 4;
+  string sensitivity = 8; // public | internal | sensitive
   string source = 5;
   string ttl = 6;
   string rotation = 7;
@@ -330,9 +332,7 @@ message CanMigrateResult {
 
 message FlagDefinitionRecord {
   string key = 1;
-  bool default_value = 2;
   uint32 percentage = 3;
-  bool enabled = 4;
   string state = 5;            // ENABLED | DISABLED
   string default_variant = 6;
   bool kill_switch = 7;

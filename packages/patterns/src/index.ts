@@ -59,13 +59,11 @@ export {
 	type PatternIndexBuildReceipt,
 } from "./sqlite-index.js";
 export {
-	assertCatalogStarter,
-	CLI_STARTER_ALIASES,
-	type CliStarterAlias,
-	catalogStarterId,
-	catalogStarterProjectRoot,
-	isCliStarterAlias,
+	CLI_STARTER_IDS,
+	type CliStarterId,
+	isCliStarterId,
 	renderCliStarterFiles,
+	resolveCliStarterId,
 } from "./starters.js";
 export {
 	applyPatternPlan,

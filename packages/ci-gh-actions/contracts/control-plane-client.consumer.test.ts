@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
-import { AccountSchema, LeaseSchema, ReconcileRequestSchema } from "@hobo/ci";
+import {
+	DesiredCiPolicySchema,
+	LeaseSchema,
+	ReconcileRequestSchema,
+} from "@hobo/ci";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { OnboardingOperationSchema } from "../src/_generated/onboarding_pb.js";
@@ -33,8 +37,8 @@ type Client = ReturnType<typeof createCiRelayClient>;
 function invoke(client: Client, interaction: z.infer<typeof Interaction>) {
 	const { path, method, body, headers } = interaction.request;
 	if (method === "PUT")
-		return client.putPolicy(
-			fromJsonString(AccountSchema, JSON.stringify(body)),
+		return client.putDesiredPolicy(
+			fromJsonString(DesiredCiPolicySchema, JSON.stringify(body)),
 			{ revision: Number(headers["If-Match"]?.replaceAll('"', "")) },
 		);
 	if (method === "POST")
@@ -342,7 +346,7 @@ describe("typed account control-plane client consumer", () => {
 			2 ** 32,
 		]) {
 			expect(() =>
-				client.putPolicy({ id: "tenant" }, { revision: value }),
+				client.putDesiredPolicy({ accountId: "tenant" }, { revision: value }),
 			).toThrow(/revision/);
 			expect(() => client.connectSetup(ID, { revision: value })).toThrow(
 				/revision/,

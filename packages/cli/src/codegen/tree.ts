@@ -15,8 +15,12 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { create } from "@bufbuild/protobuf";
+import {
+	normalizePath,
+	normalizeText,
+	textDigest,
+} from "ts-autocode-grounding";
 import { isJsonString } from "../json.js";
-import { digest, normalizePath, normalizeText } from "./text.js";
 import {
 	type CodegenArtifact,
 	CodegenError,
@@ -449,7 +453,7 @@ export async function compareGeneratedTree(
 					create(DriftEntrySchema, {
 						path,
 						status: "extra",
-						actualDigest: text ? digest(decoded) : byteDigest(actualBytes),
+						actualDigest: text ? textDigest(decoded) : byteDigest(actualBytes),
 					}),
 				);
 				continue;
@@ -458,7 +462,9 @@ export async function compareGeneratedTree(
 			const expectedText =
 				binary === undefined ? normalizeText(artifact.content) : undefined;
 			const expectedDigest =
-				binary === undefined ? digest(expectedText ?? "") : byteDigest(binary);
+				binary === undefined
+					? textDigest(expectedText ?? "")
+					: byteDigest(binary);
 			if (actualBytes === undefined) {
 				drift.push(
 					create(DriftEntrySchema, { path, status: "missing", expectedDigest }),
@@ -481,7 +487,7 @@ export async function compareGeneratedTree(
 						expectedDigest,
 						actualDigest:
 							binary === undefined
-								? digest(actualText ?? "")
+								? textDigest(actualText ?? "")
 								: byteDigest(actualBytes),
 					}),
 				);

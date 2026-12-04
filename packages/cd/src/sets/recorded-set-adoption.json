@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "hobo.cd.set/v1",
+  "setId": "set_fedcba9876543210fedcba9876543210",
+  "tenant": "acme",
+  "environment": "default",
+  "campId": "shop",
+  "planHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "contentHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "gateDecisionId": "legacy:deployment:shop@5",
+  "origin": "SET_ORIGIN_LEGACY_FOLD",
+  "resolvedSetDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "resolvedSetBytes": "1024",
+  "createdAt": "2026-11-12T00:00:00.000Z"
+}

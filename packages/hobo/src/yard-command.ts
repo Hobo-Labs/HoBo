@@ -16,7 +16,6 @@ import { probeWasmHostInstall } from "./wasm-host.js";
 // `hobo yard` — install/inspect a **Yard** (glossary: provider-specific control
 // plane). Camps are placement targets the Yard creates when serving Bindles.
 //   hobo yard init [--force] [--port <n>] [--host local|wasm|oci|cloud-native]
-//     aliases: isolated-wasm→wasm, bare-metal|runtime-local→local
 //   hobo yard ensure  — ensure all registered host runtimes
 //   hobo yard status | doctor
 
@@ -25,7 +24,7 @@ function parseComponentHostFlag(
 ): ComponentHostKind | undefined {
 	if (raw === undefined || raw === null) return undefined;
 	try {
-		return normalizeComponentHostKind(String(raw));
+		return normalizeComponentHostKind(raw);
 	} catch {
 		return undefined;
 	}
@@ -72,7 +71,7 @@ export function createYardCommand(): CommandModule {
 						ok: false,
 						status: "invalid_host",
 						code: "HOBO_YARD_USAGE",
-						message: `hobo yard init: --host (Camp component host) must be one of ${COMPONENT_HOST_KINDS.join("|")} (aliases: isolated-wasm→wasm)`,
+						message: `hobo yard init: --host (Camp component host) must be one of ${COMPONENT_HOST_KINDS.join("|")}`,
 						remediation: [
 							"Example: hobo yard init --host local",
 							"Example: hobo yard init --host wasm",

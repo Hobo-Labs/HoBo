@@ -11,7 +11,7 @@
 //
 // Every path authorizes `freight.record` for the effective principal before
 // the ledger records anything.
-import { clone, create, type JsonObject } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import type { PrincipalRef } from "@hobo/core";
 import { parseProvenanceStatement } from "@hobo/registry";
 import {
@@ -74,27 +74,6 @@ function refuse(
 
 function unique(values: readonly string[]): string[] {
 	return [...new Set(values.filter((value) => value !== ""))].sort();
-}
-
-/**
- * SLSA v1 puts the builder at `predicate.runDetails.builder`; the
- * @hobo/registry parser reads `predicate.builder`. Present the v1 location to
- * the parser without changing the bytes that are verified.
- */
-function forRegistryParser(raw: JsonObject): JsonObject {
-	const predicate = objectAt(raw, "predicate");
-	const runBuilder = objectAt(objectAt(predicate, "runDetails"), "builder");
-	if (!predicate || predicate.builder !== undefined || !runBuilder) return raw;
-	const withBuilder = { ...predicate, builder: runBuilder };
-	const buildType = stringAt(
-		objectAt(predicate, "buildDefinition"),
-		"buildType",
-	);
-	return {
-		...raw,
-		predicate:
-			buildType === undefined ? withBuilder : { ...withBuilder, buildType },
-	};
 }
 
 type AttestationInput = Readonly<{
@@ -207,7 +186,7 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 				"send the in-toto Statement v1 bytes",
 				input.bindle,
 			);
-		const parsed = parseProvenanceStatement(forRegistryParser(raw));
+		const parsed = parseProvenanceStatement(raw);
 		if (!parsed.ok) {
 			return {
 				ok: false,

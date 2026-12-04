@@ -46,10 +46,12 @@ function stubStore(
 
 describe("Sandbox billing team binding", () => {
 	it.each([
-		{ offerTeam: "team_other", accepted: false },
-		{ offerTeam: "team_real", accepted: true },
-	])("checks the offer's billing team before creating a VM: $offerTeam", async ({
+		{ offerTeam: "team_other", leaseTeam: "team_other", accepted: false },
+		{ offerTeam: "team_real", leaseTeam: "team_other", accepted: false },
+		{ offerTeam: "team_real", leaseTeam: "team_real", accepted: true },
+	])("checks the billed offer $offerTeam and reserved payer $leaseTeam before creating a VM", async ({
 		offerTeam,
+		leaseTeam,
 		accepted,
 	}) => {
 		const now = Date.now();
@@ -116,6 +118,7 @@ describe("Sandbox billing team binding", () => {
 			accountId: "account",
 			offerId: "vercel",
 			provider: "vercel",
+			providerAccountId: leaseTeam,
 			repository: "owner/repo",
 			repositoryId: 1,
 			installationId: 2,

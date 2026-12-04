@@ -273,11 +273,6 @@ export function shardTestPlan(
 }
 
 /**
- * Suites one scoped shard carries when no duration table is used (legacy cap).
- */
-const SUITES_PER_SHARD = 4;
-
-/**
  * How many shards a plan needs so no shard exceeds `targetSeconds` wall budget.
  */
 export function planShardCountBalanced(
@@ -313,41 +308,12 @@ export function planShardCountBalanced(
 			return false;
 		return true;
 	};
-	while (count < max) {
+	const available = Math.min(max, units.length);
+	while (count < available) {
 		if (fits(count)) return count;
 		count += 1;
 	}
-	return max;
-}
-
-/**
- * How many shards a plan is worth, `max` at most. With `targetSeconds`, uses the
- * duration table; otherwise scoped plans use `SUITES_PER_SHARD`.
- */
-export function planShardCount(
-	plan: TestPlan,
-	max: number,
-	options?: Readonly<{
-		targetSeconds?: number;
-		workspaces?: readonly Workspace[];
-		durations?: WorkspaceDurationTable;
-	}>,
-): number {
-	if (!Number.isSafeInteger(max) || max < 1 || max > 64)
-		throw new Error("invalid workspace test shard");
-	const target = options?.targetSeconds;
-	if (target !== undefined) {
-		return planShardCountBalanced(
-			plan,
-			options?.workspaces ?? readWorkspaces(),
-			max,
-			target,
-			options?.durations,
-		);
-	}
-	if (plan.mode === "all") return max;
-	const units = plan.full.length + plan.subsets.size;
-	return Math.min(max, Math.max(1, Math.ceil(units / SUITES_PER_SHARD)));
+	return available;
 }
 
 /** Slowest-shard wall budget the main train targets when slots are available. */
@@ -1328,9 +1294,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	const targetSecondsArg = args.find((arg) =>
 		arg.startsWith("--target-seconds="),
 	);
-	const targetSeconds = Number(
-		/^--target-seconds=(\d+(?:\.\d+)?)$/u.exec(targetSecondsArg ?? "")?.[1],
-	);
+	const targetSeconds =
+		targetSecondsArg === undefined
+			? MAIN_WORKSPACE_SHARD_TARGET_SECONDS
+			: Number(
+					/^--target-seconds=(\d+(?:\.\d+)?)$/u.exec(targetSecondsArg)?.[1],
+				);
 	const shardCap = Number(/^--plan-shards=(\d+)$/u.exec(planShards ?? "")?.[1]);
 	if (planShards !== undefined && !(shardCap >= 1 && shardCap <= 64)) {
 		console.error(
@@ -1356,19 +1325,23 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	);
 	plan = alignPlanWithTurboAffectedFromEnv(plan, repo.workspaces);
 	if (planShards !== undefined) {
-		const count = planShardCount(
+		const durations = loadWorkspaceDurations();
+		const count = planShardCountBalanced(
 			plan,
+			repo.workspaces,
 			shardCap,
-			targetSecondsArg
-				? { targetSeconds, workspaces: repo.workspaces }
-				: undefined,
+			targetSeconds,
+			durations,
+			turboTestGraph,
+			repo,
 		);
 		if (targetSecondsArg) {
-			const units =
-				plan.mode === "all"
-					? testWorkspaceUnits(plan, repo.workspaces)
-					: planUnits(plan, repo.workspaces);
-			const peak = maxShardLoadSeconds(units, loadWorkspaceDurations(), count);
+			const peak = maxShardLoadSeconds(
+				testWorkspaceUnits(plan, repo.workspaces),
+				durations,
+				count,
+				(unit) => planUnitLoadSeconds(plan, unit, repo, durations),
+			);
 			console.error(
 				`dependent-tests: balanced ${count} shard(s), peak ${peak.toFixed(1)}s (target ${targetSeconds}s)`,
 			);

@@ -22,15 +22,6 @@ export type FleetBinding =
 	/** The provider brings the runner; the job must ask for the provider's label. */
 	| "label";
 
-/** Where a member sits before price is compared. */
-export type FleetRole =
-	/** Capacity already paid for. Used first. */
-	| "primary"
-	/** Rented capacity. Ranked by incremental billed cost. */
-	| "overflow"
-	/** Considered only when no primary or overflow member is admitted. */
-	| "last-resort";
-
 export type RunnerBilling =
 	/** Each job is rounded up to a whole minute. */
 	| "per-minute-ceil"
@@ -90,7 +81,6 @@ export type RunnerFinancialModel = Readonly<{
 	provider: string;
 	displayName: string;
 	binding: FleetBinding;
-	role: FleetRole;
 	/** Label the job asks for (label) or the runner registers with (inject). */
 	runsOn: string;
 	machine: Readonly<{ vcpus: number; memoryGb: number }>;
@@ -175,7 +165,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "hobo-box-worker",
 		displayName: "HoBo box worker",
 		binding: "inject",
-		role: "primary",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 16 },
 		usdPerMinute: "0",
@@ -198,7 +187,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "local",
 		displayName: "Box of the agent that opened the pull request",
 		binding: "label",
-		role: "primary",
 		runsOn: "hobo-local-host",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0",
@@ -224,8 +212,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "kubernetes",
 		displayName: "Remote actions-runner-controller scale set",
 		binding: "label",
-		// Owned, but kept behind the box: it is the first place work spills to.
-		role: "overflow",
 		runsOn: "hobo-arc",
 		machine: { vcpus: 4, memoryGb: 16 },
 		usdPerMinute: "0",
@@ -248,7 +234,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "boat",
 		displayName: "Boat CI runner",
 		binding: "label",
-		role: "overflow",
 		runsOn: "boat",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.0006",
@@ -272,7 +257,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "boat",
 		displayName: "Boat sandbox (API)",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.0006",
@@ -296,7 +280,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "agent37",
 		displayName: "Agent37 VM instance",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.000522",
@@ -319,7 +302,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "jog",
 		displayName: "Jog runner",
 		binding: "label",
-		role: "overflow",
 		runsOn: "jog-4vcpu",
 		machine: { vcpus: 4, memoryGb: 16 },
 		usdPerMinute: "0.0024",
@@ -342,7 +324,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "modal",
 		displayName: "Modal Sandbox",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.007932",
@@ -365,7 +346,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "daytona",
 		displayName: "Daytona sandbox (Linux VM)",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.00552",
@@ -399,7 +379,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "daytona",
 		displayName: "Daytona sandbox (container)",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.00552",
@@ -436,7 +415,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "e2b",
 		displayName: "E2B sandbox (Hobby)",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.00552",
@@ -471,7 +449,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "e2b",
 		displayName: "E2B sandbox (Pro)",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.00552",
@@ -507,7 +484,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "lizard",
 		displayName: "Lizard sandbox (API)",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.00054",
@@ -546,7 +522,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "northflank",
 		displayName: "Northflank sandbox",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.002222",
@@ -582,7 +557,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "freestyle",
 		displayName: "Freestyle VM",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.004408",
@@ -616,7 +590,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "blaxel",
 		displayName: "Blaxel sandbox",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.00552",
@@ -648,7 +621,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "runloop",
 		displayName: "Runloop Devbox",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.01056",
@@ -680,7 +652,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "blacksmith",
 		displayName: "Blacksmith runner",
 		binding: "label",
-		role: "overflow",
 		runsOn: "blacksmith-4vcpu-ubuntu-2404",
 		machine: { vcpus: 4, memoryGb: 16 },
 		usdPerMinute: "0.008",
@@ -703,7 +674,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "depot",
 		displayName: "Depot runner",
 		binding: "label",
-		role: "overflow",
 		runsOn: "depot-ubuntu-24.04-4",
 		machine: { vcpus: 4, memoryGb: 16 },
 		usdPerMinute: "0.012",
@@ -726,7 +696,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "lizard",
 		displayName: "Lizard runner",
 		binding: "label",
-		role: "overflow",
 		runsOn: "lizard-medium-ubuntu-2404",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.00054",
@@ -762,7 +731,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "cloudflare-sandbox",
 		displayName: "Cloudflare Sandbox",
 		binding: "inject",
-		role: "overflow",
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 12 },
 		usdPerMinute: "0.0066",
@@ -799,7 +767,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "github",
 		displayName: "GitHub-hosted runner (public repository)",
 		binding: "label",
-		role: "last-resort",
 		runsOn: "ubuntu-24.04",
 		machine: { vcpus: 4, memoryGb: 16 },
 		usdPerMinute: "0",
@@ -823,7 +790,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 		provider: "github",
 		displayName: "GitHub-hosted runner (private repository)",
 		binding: "label",
-		role: "last-resort",
 		runsOn: "ubuntu-24.04",
 		machine: { vcpus: 2, memoryGb: 8 },
 		usdPerMinute: "0.006",

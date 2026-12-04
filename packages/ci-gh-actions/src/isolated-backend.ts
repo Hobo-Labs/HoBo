@@ -9,37 +9,15 @@ export function isSandboxOffer(
 
 /** Operator-owned ephemeral container JIT isolation (budget-free). */
 export function isIsolatedContainerOffer(
-	offer: Pick<Offer, "provider" | "backend">,
+	offer: Pick<Offer, "provider" | "backend" | "runsOn">,
 ): boolean {
-	return (
-		(offer.provider === "hobo-box-worker" || offer.provider === "kubernetes") &&
-		offer.backend === "isolated-container"
-	);
+	return isIsolatedFleetProvider(offer.provider, offer.backend, offer.runsOn);
 }
 
 export function isIsolatedHostOffer(
-	offer: Pick<Offer, "provider" | "backend">,
+	offer: Pick<Offer, "provider" | "backend" | "runsOn">,
 ): boolean {
 	return isSandboxOffer(offer) || isIsolatedContainerOffer(offer);
-}
-
-export function isIsolatedHostLease(
-	lease: Pick<Lease, "provider"> & {
-		backend?: string;
-		runsOn?: string;
-	},
-): boolean {
-	if (lease.provider === "vercel" || lease.provider === "hobo-box-worker")
-		return true;
-	// Kubernetes is isolated only when the offer proves isolated-container.
-	// Missing backend must not match ARC (gh-actions) leases.
-	if (lease.provider !== "kubernetes" || lease.backend === undefined)
-		return false;
-	return isIsolatedFleetProvider(
-		lease.provider,
-		lease.backend,
-		lease.runsOn ?? "",
-	);
 }
 
 export function isolatedJobRequiresHost(

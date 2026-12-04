@@ -42,6 +42,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases: active,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			});
 			if (decision.admitted) {
 				active.push(lease(String(jobId), 8_192));
@@ -61,6 +62,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases: active,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(true);
 	});
@@ -79,6 +81,7 @@ describe("worker memory admission", () => {
 			rank: 1,
 			activeLeases,
 			generalLeaseIds,
+			trunkLeaseIds: new Set<string>(),
 		} as const;
 		expect(admission.admit(heavy)).toMatchObject({
 			admitted: false,
@@ -92,6 +95,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(true);
 		now = 60_001;
@@ -113,6 +117,7 @@ describe("worker memory admission", () => {
 				rank: 0,
 				activeLeases: [lease("running", 5_000, "standard")],
 				generalLeaseIds: new Set(["running"]),
+				trunkLeaseIds: new Set<string>(),
 			}),
 		).toMatchObject({ admitted: false, blockRank: true });
 	});
@@ -129,6 +134,7 @@ describe("worker memory admission", () => {
 			rank: 0,
 			activeLeases: [],
 			generalLeaseIds: new Set<string>(),
+			trunkLeaseIds: new Set<string>(),
 		} as const;
 		expect(admission.admit(impossible)).toMatchObject({
 			admitted: false,
@@ -155,6 +161,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(true);
 		activeLeases.push(lease("1", 6_144));
@@ -167,6 +174,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(false);
 		expect(
@@ -177,6 +185,7 @@ describe("worker memory admission", () => {
 				rank: 0,
 				activeLeases,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(true);
 	});
@@ -200,6 +209,7 @@ describe("worker memory admission", () => {
 					rank: 1,
 					activeLeases,
 					generalLeaseIds,
+					trunkLeaseIds: new Set<string>(),
 				}).admitted,
 			).toBe(true);
 			activeLeases.push(
@@ -224,6 +234,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(true);
 		activeLeases.push(lease("1", 4_096, "standard"));
@@ -236,6 +247,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(false);
 		expect(
@@ -246,6 +258,7 @@ describe("worker memory admission", () => {
 				rank: 0,
 				activeLeases,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(true);
 	});
@@ -270,35 +283,62 @@ describe("worker memory admission", () => {
 		).toBe(false);
 	});
 
-	it("counts a warm reservation and legacy leases without a stored request", () => {
+	it.each([
+		0,
+		-1,
+		511,
+		512.5,
+		Number.NaN,
+	])("defers jobs and prewarming when a live lease has an invalid %s MiB reservation", (invalid) => {
 		const admission = createWorkerMemoryAdmission(config(14_336));
-		const activeLeases = [lease("legacy", 0, "heavy")];
-		const generalLeaseIds = new Set(["legacy"]);
+		const current = lease("held", invalid);
+		const request = {
+			jobId: 1,
+			memoryClass: "standard" as const,
+			memoryMb: 4_096,
+			rank: 1,
+			activeLeases: [current],
+			generalLeaseIds: new Set(["held"]),
+			trunkLeaseIds: new Set<string>(),
+		};
+		expect(admission.admit(request)).toMatchObject({
+			admitted: false,
+			reason: "memory-budget",
+		});
 		expect(
-			admission.admit({
-				jobId: 1,
-				memoryClass: "standard",
-				memoryMb: 4_096,
-				rank: 1,
-				activeLeases,
-				generalLeaseIds,
-			}).admitted,
-		).toBe(true);
-		expect(admission.reserveWarm(activeLeases, 4_096, generalLeaseIds)).toBe(
-			true,
-		);
-		expect(
-			admission.admit({
-				jobId: 2,
-				memoryClass: "heavy",
-				memoryMb: 6_144,
-				rank: 1,
-				activeLeases,
-				generalLeaseIds,
-			}).admitted,
+			admission.reserveWarm([current], 4_096, request.generalLeaseIds),
 		).toBe(false);
+		const completed = { ...current, state: "completed" };
+		expect(
+			admission.admit({ ...request, activeLeases: [completed] }).admitted,
+		).toBe(true);
+		expect(
+			admission.reserveWarm([completed], 4_096, request.generalLeaseIds),
+		).toBe(true);
 	});
 
+	it("rejects invalid requests before they can mint memory headroom", () => {
+		const admission = createWorkerMemoryAdmission(config(14_336));
+		const request = {
+			jobId: 1,
+			memoryClass: "standard" as const,
+			memoryMb: -512,
+			rank: 1,
+			activeLeases: [],
+			generalLeaseIds: new Set<string>(),
+			trunkLeaseIds: new Set<string>(),
+		};
+		expect(admission.admit(request)).toMatchObject({
+			admitted: false,
+			blockRank: false,
+		});
+		expect(admission.reserveWarm([], -512, request.generalLeaseIds)).toBe(
+			false,
+		);
+		expect(() => admission.releaseWarm(-512)).toThrow(
+			"warm memory accounting mismatch",
+		);
+	});
 	it("caps PR leases only while a trunk lease is active", () => {
 		const log = vi.fn();
 		const admission = createWorkerMemoryAdmission(config(14_336), { log });
@@ -312,6 +352,7 @@ describe("worker memory admission", () => {
 				rank,
 				activeLeases,
 				generalLeaseIds,
+				trunkLeaseIds: new Set(["trunk"]),
 			}) as const;
 		expect(admission.admit(request(1)).admitted).toBe(true);
 		activeLeases.push(lease("pr-1", 3_072, "light"));
@@ -367,6 +408,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases: [lease("trunk", 3_072, "light")],
 				generalLeaseIds: new Set<string>(),
+				trunkLeaseIds: new Set(["trunk"]),
 			}).admitted,
 		).toBe(false);
 	});
@@ -384,6 +426,7 @@ describe("worker memory admission", () => {
 			rank: 1,
 			activeLeases: [],
 			generalLeaseIds: new Set<string>(),
+			trunkLeaseIds: new Set<string>(),
 		} as const;
 		admission.admit(request);
 		admission.admit(request);
@@ -437,6 +480,7 @@ describe("worker memory admission", () => {
 					rank: 1,
 					activeLeases,
 					generalLeaseIds,
+					trunkLeaseIds: new Set<string>(),
 				}).admitted,
 			).toBe(true);
 			activeLeases.push(lease(String(index + 1), request.memoryMb));
@@ -475,6 +519,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(true);
 		activeLeases.push(lease("1", request.memoryMb));
@@ -486,6 +531,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(false);
 		expect(log).toHaveBeenLastCalledWith(
@@ -511,6 +557,7 @@ describe("worker memory admission", () => {
 			rank: 1,
 			activeLeases: [],
 			generalLeaseIds: new Set<string>(),
+			trunkLeaseIds: new Set<string>(),
 		} as const;
 		expect(resolved.trunkReservationMb).toBe(1_536);
 		expect(admission.admit(request).admitted).toBe(true);
@@ -535,6 +582,7 @@ describe("worker memory admission", () => {
 			rank: 1,
 			activeLeases: [],
 			generalLeaseIds: new Set<string>(),
+			trunkLeaseIds: new Set<string>(),
 		} as const;
 
 		expect(admission.admit(request).admitted).toBe(false);
@@ -573,6 +621,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases: active,
 				generalLeaseIds: new Set(["gate", "shard0"]),
+				trunkLeaseIds: new Set<string>(),
 			}),
 		).toMatchObject({ admitted: false, reason: "cpu-contention" });
 		expect(log).toHaveBeenCalledWith(
@@ -611,6 +660,7 @@ describe("worker memory admission", () => {
 					rank: 0,
 					activeLeases: active,
 					generalLeaseIds,
+					trunkLeaseIds: new Set<string>(),
 				}),
 			).toMatchObject({ admitted: true });
 		}
@@ -638,6 +688,7 @@ describe("worker memory admission", () => {
 				rank: 0,
 				activeLeases: active,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}),
 		).toMatchObject({ admitted: true });
 	});
@@ -666,6 +717,7 @@ describe("worker memory admission", () => {
 				rank: 0,
 				activeLeases: active,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}),
 		).toMatchObject({ admitted: true });
 	});
@@ -694,6 +746,7 @@ describe("worker memory admission", () => {
 				rank: 0,
 				activeLeases: active,
 				generalLeaseIds,
+				trunkLeaseIds: new Set<string>(),
 			}),
 		).toMatchObject({ admitted: false, reason: "cpu-contention" });
 		expect(log).toHaveBeenCalledWith(
@@ -725,6 +778,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases: [],
 				generalLeaseIds: new Set<string>(),
+				trunkLeaseIds: new Set<string>(),
 			}),
 		).toMatchObject({ admitted: false, reason: "host-pressure" });
 	});
@@ -744,6 +798,7 @@ describe("worker memory admission", () => {
 			rank: 1,
 			activeLeases: [],
 			generalLeaseIds: new Set<string>(),
+			trunkLeaseIds: new Set<string>(),
 		} as const;
 
 		expect(admission.admit(request).admitted).toBe(false);
@@ -772,6 +827,7 @@ describe("worker memory admission", () => {
 			rank: 0,
 			activeLeases: [],
 			generalLeaseIds: new Set<string>(),
+			trunkLeaseIds: new Set<string>(),
 		});
 		expect(decision).toMatchObject({
 			admitted: false,
@@ -799,6 +855,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases: [],
 				generalLeaseIds: new Set<string>(),
+				trunkLeaseIds: new Set<string>(),
 			}).admitted,
 		).toBe(true);
 	});
@@ -827,6 +884,7 @@ describe("worker memory admission", () => {
 				rank: 1,
 				activeLeases: [reserved],
 				generalLeaseIds: new Set(["reserved"]),
+				trunkLeaseIds: new Set<string>(),
 			}),
 		).toMatchObject({ admitted: false, reason: "memory-budget" });
 	});
@@ -844,6 +902,7 @@ describe("worker memory admission", () => {
 				rank: 0,
 				activeLeases: leases,
 				generalLeaseIds: new Set<string>(),
+				trunkLeaseIds: new Set<string>(),
 			};
 		}
 

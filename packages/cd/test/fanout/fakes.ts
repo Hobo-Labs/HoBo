@@ -809,7 +809,7 @@ export function resolvedSet(
 			schema: DEPLOYMENT_PLAN_SCHEMA,
 			resources: resources.map((r) => ({ ...r, provider: "aws", deps: [] })),
 			dependencyOrder: resources.map((r) => r.name),
-			objective: "cost",
+			objective: "min-cost",
 		},
 		matches: [],
 		gatekeeper: {

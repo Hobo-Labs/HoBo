@@ -6,6 +6,7 @@
 import {
 	type FeatureFlagStore,
 	type FlagDefinition,
+	type FlagState,
 	migrationCohortFlagKey,
 } from "./feature-flag-store.js";
 import type { IdentityMigrationService } from "./migration-aggregate.js";
@@ -28,7 +29,7 @@ export type MigrationCohortFlag = Readonly<{
 	tenant: string;
 	/** 0–100 ramp percent. */
 	percentage: number;
-	enabled: boolean;
+	state: FlagState;
 	/** Harness auto-abort when dual oracle fails. */
 	autoAbortOnDualFailure: true;
 	/** Bound OpenFeature store definition (when store provided). */
@@ -39,17 +40,18 @@ export function createMigrationCohortFlag(input: {
 	readonly migrationId: string;
 	readonly tenant: string;
 	readonly percentage?: number;
+	readonly state?: FlagState;
 	readonly store?: FeatureFlagStore;
 }): MigrationCohortFlag {
 	const flagKey = migrationCohortFlagKey(input.migrationId);
-	const percentage = input.percentage ?? 0;
+	const state = input.state ?? "ENABLED";
+	const percentage = state === "DISABLED" ? 0 : (input.percentage ?? 0);
 	let definition: FlagDefinition | undefined;
 	if (input.store) {
 		definition = input.store.define({
 			key: flagKey,
-			defaultValue: false,
 			percentage,
-			enabled: true,
+			state,
 			migrationId: input.migrationId,
 			autoAbortOnDualFailure: true,
 		});
@@ -61,7 +63,7 @@ export function createMigrationCohortFlag(input: {
 		migrationId: input.migrationId,
 		tenant: input.tenant,
 		percentage,
-		enabled: true,
+		state,
 		autoAbortOnDualFailure: true as const,
 		...(definition !== undefined ? { definition } : undefined),
 	});
@@ -95,20 +97,11 @@ export function advanceMigrationRamp(input: {
 		const flag = createMigrationCohortFlag({
 			migrationId: snap.id,
 			tenant: snap.tenant,
-			percentage: 0,
+			state: "DISABLED",
 			...(input.store !== undefined ? { store: input.store } : undefined),
 		});
-		if (input.store) {
-			input.store.define({
-				key: migrationCohortFlagKey(snap.id),
-				percentage: 0,
-				enabled: false,
-				migrationId: snap.id,
-				autoAbortOnDualFailure: true,
-			});
-		}
 		return {
-			flag: Object.freeze({ ...flag, enabled: false, percentage: 0 }),
+			flag,
 			aborted: true,
 			record: input.service.snapshot(),
 		};

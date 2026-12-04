@@ -6,7 +6,7 @@ policy engine, MeteringView projection, or runtime degradation levers.
 
 ## Contract surface
 
-- `normalizeCampPolicy(input)` — parse-don't-validate for inline `budget` and
+- `normalizeCampPolicy(input)` — parse-don't-validate for scoped `budgetPolicy` and
   `costAvailabilityProfile` declarations authored on a Camp policy block.
 - `surfacePlanBudget({ campName, period, projectedMonthlyUsd, policy, metering })`
   — builds the human **Cost & budget** block and the machine `budget` envelope
@@ -16,7 +16,7 @@ policy engine, MeteringView projection, or runtime degradation levers.
 
 Included:
 
-- Budget soft/hard headroom and warn vs would-deny annotations at plan time.
+- Scoped budget headroom and advisory thresholds from the cost-availability profile.
 - Cost-availability tier preview when spend velocity would cross a tier before
   period end (warn-only; mirrors policy-plane `allow-degraded` semantics).
 - JSON envelope carries `cost` estimate plus structured `budget` facts.

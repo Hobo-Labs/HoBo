@@ -5,7 +5,7 @@ HOBO-198 is proven by the focused POC at
 
 ## Acceptance Evidence
 
-- The CI scenario test proves `hobo new snapshop -t api` -> edited `app.ts` -> `hobo dev` ->
+- The CI scenario test proves `hobo new snapshop -t starter.cli.api` -> edited `app.ts` -> `hobo dev` ->
   `hobo inspect run --last` -> `hobo up` and asserts the live URL plus manifest permissions.
 - The restart test proves killing and restarting `hobo dev` replays to the same state.
 - The anonymous preview test proves `npx hobo up` returns an ephemeral zero-account URL.

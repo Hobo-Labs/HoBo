@@ -10,7 +10,6 @@ import {
 	fleetAccountExposure,
 	fleetBudgetPolicy,
 	fleetMembersFromAccount,
-	fleetRoleOfOffer,
 	modelledOfferTerms,
 	RUNNER_FINANCIAL_MODELS,
 	runnerFinancialModel,
@@ -36,6 +35,7 @@ function offer(
 		observedAt: "2026-11-09T00:00:00Z",
 		validUntil: "2026-12-09T00:00:00Z",
 		sourceUrl: "https://example.test/rates",
+		backend: "gh-actions",
 		bridgeAcknowledged: true,
 		...fields,
 	});
@@ -69,7 +69,10 @@ function lease(
 	state: string,
 	fields: Partial<Parameters<typeof create<typeof LeaseSchema>>[1]> = {},
 ) {
+	const source = account().offers.find((item) => item.id === offerId);
 	return create(LeaseSchema, {
+		provider: source?.provider ?? "",
+		providerAccountId: source?.providerAccountId ?? "",
 		accountId: "hobo-labs",
 		offerId,
 		state,
@@ -78,16 +81,24 @@ function lease(
 }
 
 describe("fleet offers", () => {
-	it("reads an offer's tier from its provider's model", () => {
-		const [box, arc, blacksmith, github, sandbox] = account().offers;
-		if (!box || !arc || !blacksmith || !github || !sandbox)
-			throw new Error("fixture");
-		expect(fleetRoleOfOffer(box)).toBe("primary");
-		expect(fleetRoleOfOffer(arc)).toBe("overflow");
-		expect(fleetRoleOfOffer(blacksmith)).toBe("overflow");
-		expect(fleetRoleOfOffer(github)).toBe("last-resort");
-		// No model prices a Sandbox as a runner host.
-		expect(fleetRoleOfOffer(sandbox)).toBeUndefined();
+	it.each([
+		"",
+		"  ",
+		"depot-account",
+	])("refuses an unidentifiable or duplicated payer %j", (native) => {
+		const a = account();
+		a.offers = [
+			offer("first", "depot", "depot-ubuntu-24.04-4"),
+			offer("second", "depot", "depot-ubuntu-24.04-4", {
+				providerAccountId: native,
+			}),
+		];
+		expect(fleetMembersFromAccount(a, [], { poolLabel: "hobo" })).toEqual([]);
+	});
+	it("maps runner hosts to financial models", () => {
+		const [, , blacksmith, , sandbox] = account().offers;
+		if (!blacksmith || !sandbox) throw new Error("fixture");
+		expect(runnerModelForOffer(sandbox)).toBeUndefined();
 		expect(runnerModelForOffer(blacksmith)?.id).toBe("blacksmith-4vcpu");
 	});
 
@@ -143,7 +154,7 @@ describe("fleet offers", () => {
 		});
 		expect(blacksmith).toMatchObject({
 			activeJobs: 1,
-			payer: "blacksmith-account",
+			payer: "blacksmith:blacksmith-account",
 			payerExposureMicros: 40_000,
 			commercial: { subscribed: true, allowanceRemainingMinutes: "1400" },
 			model: {
@@ -155,9 +166,9 @@ describe("fleet offers", () => {
 		});
 	});
 
-	it("gives an account without an authored policy its legacy ceiling as the policy", () => {
-		const legacy = fleetBudgetPolicy(account("maximize-credits"));
-		expect(legacy).toMatchObject({
+	it("gives an account without an authored policy its own ceiling as the policy", () => {
+		const derived = fleetBudgetPolicy(account("maximize-credits"));
+		expect(derived).toMatchObject({
 			tenantId: "hobo-labs",
 			limitMicros: 5_000_000,
 			objective: "maximize-credits",
@@ -187,7 +198,7 @@ describe("fleet offers", () => {
 		});
 	});
 
-	it("balances the account's real offers: box, then ARC, then rented, then GitHub", () => {
+	it("ranks the account's eligible offers by their complete projected cost", () => {
 		const spill = (
 			boxJobs: number,
 			arcJobs: number,
@@ -216,11 +227,27 @@ describe("fleet offers", () => {
 				allowNewProviderAgreements: false,
 			}).ranking.map((choice) => choice.memberId);
 		};
-		expect(spill(0, 0)).toEqual(["box", "arc", "blacksmith", "github"]);
-		expect(spill(3, 0)).toEqual(["arc", "blacksmith", "github"]);
+		expect(spill(0, 0)).toEqual(["blacksmith", "box", "arc", "github"]);
+		expect(spill(3, 0)).toEqual(["blacksmith", "arc", "github"]);
 		expect(spill(3, 3)).toEqual(["blacksmith", "github"]);
 		// A job that needs its own machine never lands on the shared cluster.
 		expect(spill(3, 0, true)).toEqual(["blacksmith", "github"]);
+	});
+
+	it("excludes enabled offers whose bridge is unacknowledged from placement", () => {
+		const current = account();
+		const unacknowledged = create(AccountSchema, {
+			...current,
+			offers: current.offers.map((offer) => ({
+				...offer,
+				bridgeAcknowledged: false,
+			})),
+		});
+		const members = fleetMembersFromAccount(unacknowledged, [], {
+			poolLabel: "hobo",
+		});
+		expect(members.length).toBeGreaterThan(0);
+		expect(members.every((member) => !member.enabled)).toBe(true);
 	});
 
 	it("does not count usage the offer's observation already covers", () => {
@@ -250,13 +277,29 @@ describe("fleet offers", () => {
 		expect(fleetAccountExposure(observed, leases).exposureMicros).toBe(40_000);
 	});
 
-	it("sums one provider account's spend across every offer it backs", () => {
+	it("keeps free credits and occupied slots on the original payer after an offer rename", () => {
+		const current = account();
+		const blacksmith = current.offers.find((item) => item.id === "blacksmith");
+		if (!blacksmith) throw new Error("missing offer");
+		const running = lease("blacksmith", "running", {
+			reservedFreeMinutes: 100,
+		});
+		blacksmith.id = "renamed";
+		const member = fleetMembersFromAccount(current, [running], {
+			poolLabel: "hobo",
+		}).find((item) => item.model.id === "renamed");
+		expect(member?.commercial.allowanceRemainingMinutes).toBe("1400");
+		expect(member?.activeJobs).toBe(1);
+		running.providerAccountId = "";
+		expect(
+			fleetMembersFromAccount(current, [running], { poolLabel: "hobo" }),
+		).toEqual([]);
+	});
+
+	it("counts leases booked under previous offer names against the current payer", () => {
 		const shared = create(AccountSchema, {
 			...account(),
-			offers: [
-				offer("depot-small", "depot", "depot-ubuntu-24.04"),
-				offer("depot-large", "depot", "depot-ubuntu-24.04-4"),
-			],
+			offers: [offer("depot-current", "depot", "depot-ubuntu-24.04-4")],
 		});
 		const held = (offerId: string) =>
 			lease(offerId, "running", {
@@ -270,10 +313,9 @@ describe("fleet offers", () => {
 			{ poolLabel: "hobo" },
 		);
 		expect(members.map((member) => member.payerExposureMicros)).toEqual([
-			1_200_000, 1_200_000,
+			1_200_000,
 		]);
-		// Both offers answer to the one account's ceiling, as in admission.
-		expect(members.map((member) => member.activeJobs)).toEqual([2, 2]);
+		expect(members.map((member) => member.activeJobs)).toEqual([2]);
 	});
 
 	it("takes the ceiling the operator set, not the catalog's, and carries the offer's budget", () => {

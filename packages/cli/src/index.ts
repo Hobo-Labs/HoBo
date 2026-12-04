@@ -27,6 +27,7 @@ export {
 	type ContainerBuildFn,
 	validateContainerArchive,
 } from "./build/container-build.js";
+export { hasHostingCustody } from "./cloud/hosting-custody.js";
 export {
 	BINDLE_SOURCE_CANDIDATES,
 	compileProjectManifest,
@@ -54,6 +55,8 @@ export {
 	type PlanRendered,
 	type UpResult,
 	type YardClient,
+	type YardDelivery,
+	type YardDeployment,
 	type YardRuntime,
 	type YardSession,
 } from "./cloud/yard-client.js";

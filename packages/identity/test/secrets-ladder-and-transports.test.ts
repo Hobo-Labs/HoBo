@@ -66,7 +66,7 @@ function ladder(
 ): ResolutionLadderInput {
 	return {
 		name: "DATABASE_URL",
-		sensitive: true,
+		sensitivity: "sensitive" as const,
 		preferredSource: "bound-resource",
 		allowedSources: ALL_RANKS,
 		...overrides,
@@ -189,7 +189,7 @@ describe("the ladder's secrecy rules", () => {
 		// is skipped rather than used.
 		const result = await resolveConfigEntry(
 			ladder({
-				sensitive: true,
+				sensitivity: "sensitive" as const,
 				preferredSource: "camp-value",
 				campValue: "plaintext-secret",
 			}),
@@ -200,7 +200,7 @@ describe("the ladder's secrecy rules", () => {
 	test("a non-sensitive value resolves from camp-value with its real value", async () => {
 		const result = await resolveConfigEntry(
 			ladder({
-				sensitive: false,
+				sensitivity: "public" as const,
 				preferredSource: "camp-value",
 				campValue: "us-east-1",
 			}),
@@ -221,7 +221,7 @@ describe("the ladder's secrecy rules", () => {
 		// every unset field to nothing and call it success.
 		const result = await resolveConfigEntry(
 			ladder({
-				sensitive: false,
+				sensitivity: "public" as const,
 				preferredSource: "camp-value",
 				allowedSources: ["camp-value"],
 			}),
@@ -235,7 +235,7 @@ describe("the ladder's secrecy rules", () => {
 		for (const value of [0, "", false]) {
 			const result = await resolveConfigEntry(
 				ladder({
-					sensitive: false,
+					sensitivity: "public" as const,
 					preferredSource: "camp-value",
 					allowedSources: ["camp-value"],
 					campValue: value,
@@ -272,12 +272,14 @@ describe("the ladder's secrecy rules", () => {
 		const result = await resolveConfigEntry(
 			ladder({
 				name: "API_KEY",
-				sensitive: false,
+				sensitivity: "public" as const,
 				preferredSource: "provider-federation",
 				secretsPort: port,
 			}),
 		);
-		expect(result.status === "resolved" && result.entry.sensitive).toBe(true);
+		expect(result.status === "resolved" && result.entry.sensitivity).toBe(
+			"sensitive",
+		);
 		expect(result.status === "resolved" && result.entry.sensitivity).toBe(
 			"sensitive",
 		);
@@ -289,7 +291,7 @@ describe("the ladder's secrecy rules", () => {
 		const port = createMemorySecretsPort();
 		const result = await resolveConfigEntry(
 			ladder({
-				sensitive: false,
+				sensitivity: "public" as const,
 				preferredSource: "provider-federation",
 				secretsPort: port,
 				campValue: "fallback-value",
@@ -302,7 +304,10 @@ describe("the ladder's secrecy rules", () => {
 
 	test("a sensitive bound resource is redacted but a public one is not", async () => {
 		const redacted = await resolveConfigEntry(
-			ladder({ sensitive: true, boundToken: async () => "bound-token-value" }),
+			ladder({
+				sensitivity: "sensitive" as const,
+				boundToken: async () => "bound-token-value",
+			}),
 		);
 		expect(redacted.status === "resolved" && redacted.entry.placeholder).toBe(
 			"[REDACTED:bound-resource:DATABASE_URL]",
@@ -312,7 +317,10 @@ describe("the ladder's secrecy rules", () => {
 		).toBeUndefined();
 
 		const plain = await resolveConfigEntry(
-			ladder({ sensitive: false, boundToken: async () => "bound-token-value" }),
+			ladder({
+				sensitivity: "public" as const,
+				boundToken: async () => "bound-token-value",
+			}),
 		);
 		expect(plain.status === "resolved" && plain.entry.value).toBe(
 			"bound-token-value",
@@ -324,7 +332,7 @@ describe("the ladder's secrecy rules", () => {
 		// would hand the workload a blank credential and a confusing failure.
 		const result = await resolveConfigEntry(
 			ladder({
-				sensitive: false,
+				sensitivity: "public" as const,
 				boundToken: async () => "",
 				campValue: "fallback",
 			}),

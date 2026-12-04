@@ -1233,21 +1233,3 @@ window.__TEST__ = {
 		console.error(err);
 	}
 })();
-
-// legacy alias
-window.__HOBO_YARD__ = {
-	get state() {
-		return state;
-	},
-	get snap() {
-		return snap;
-	},
-	get visual() {
-		return visual;
-	},
-	refreshSnapshot,
-	runAction,
-	closeSheet,
-	API,
-	TEST_MODE,
-};

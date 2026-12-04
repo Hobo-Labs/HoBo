@@ -30,6 +30,8 @@ export interface SqliteStatement {
 
 export interface SqliteDriver {
 	readonly kind: "node" | "browser" | "memory" | "test";
+	/** Native file drivers inspect an isolated read view before touching SQLite sidecars. */
+	previewJournal?(): void;
 	exec(sql: string): void;
 	prepare(sql: string): SqliteStatement;
 	/**

@@ -32,7 +32,7 @@ describe("resolveLocalBindings", () => {
 	});
 
 	it("rejects non-local derived provider", async () => {
-		const prod = attachCampToYard(camp("prod"), {
+		const prod = attachCampToYard(camp("prod", { envType: "production" }), {
 			yardId: "aws-prod",
 			providerId: "aws",
 		});

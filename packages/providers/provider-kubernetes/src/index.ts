@@ -1,3 +1,15 @@
+export type {
+	Capability,
+	CapabilityManifest,
+	CapabilityPortKind,
+	CloudProvider,
+	CostSignal,
+	Match,
+	Outputs,
+	PortRequest,
+	ProviderClient,
+	ResourcePlan,
+} from "@hobo/core";
 export {
 	type ApiStatus,
 	type DeploymentRecord,
@@ -182,18 +194,6 @@ export {
 	type TransportRequest,
 	type TransportResponse,
 } from "./transport.js";
-export type {
-	Capability,
-	CapabilityManifest,
-	CloudProvider,
-	CostSignal,
-	Match,
-	Outputs,
-	PortKind,
-	PortRequest,
-	ProviderClient,
-	ResourcePlan,
-} from "./types.js";
 export {
 	KUBERNETES_YARD_GENERATOR_CONNECTOR_ID,
 	KUBERNETES_YARD_RUNTIME_ID,

@@ -4,7 +4,7 @@
  * Two jobs here. First, hold the structural mirror of
  * `ResourceDefinitionSemantics` honest — `src/semantics.ts` re-declares that
  * shape locally so a provider stays a leaf, and a re-declaration that drifts is
- * worse than an import. Second, pin the parse rules `parseResourceDefinitionVNext`
+ * worse than an import. Second, pin the parse rules `parseProfileDefinition`
  * enforces, so a definition that would be rejected at catalog load is rejected
  * here instead, where the message is about this package.
  */
@@ -22,12 +22,12 @@ import {
 	PRISMA_PLACEMENT_CONSTRAINTS,
 	PRISMA_REMEDIATION,
 	PRISMA_RESOURCE_DEFINITION,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
 } from "../src/semantics.js";
 
 /**
  * The field list `@hobo/cloud` requires, transcribed from
- * `packages/cloud/src/registry/resource-definition-vnext.ts`. If that type
+ * `packages/cloud/src/registry/resource-definition.ts`. If that type
  * grows a required field, this list is where the mirror gets updated.
  */
 const REQUIRED_SEMANTICS_FIELDS = [
@@ -72,11 +72,11 @@ describe("semantics block", () => {
 	});
 
 	it("uses the schema version the catalog parser checks for", () => {
-		expect(semantics.schemaVersion).toBe(RESOURCE_DEFINITION_VNEXT_SCHEMA);
-		expect(semantics.schemaVersion).toBe("hobo.resource-definition/vNext");
+		expect(semantics.schemaVersion).toBe(RESOURCE_DEFINITION_SCHEMA);
+		expect(semantics.schemaVersion).toBe("hobo.resource-definition");
 	});
 
-	it("passes the rules parseResourceDefinitionVNext enforces", () => {
+	it("passes the rules parseProfileDefinition enforces", () => {
 		expect(semantics.implementsProfiles.length).toBeGreaterThan(0);
 		expect(Number.isInteger(semantics.claimActionCount)).toBe(true);
 		expect(semantics.claimActionCount).toBeGreaterThanOrEqual(0);
@@ -212,7 +212,7 @@ describe("semantics block", () => {
 	});
 });
 
-describe("legacy definition half", () => {
+describe("manifest placement declaration", () => {
 	it("still matches through the port/feature path", () => {
 		const definition = createPrismaResourceDefinition();
 		expect(definition.satisfies({ port: "data" })).toEqual({ kind: "full" });

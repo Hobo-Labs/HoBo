@@ -73,8 +73,8 @@ export const appConfig = config({
   FEATURE_X: env.boolean().default(false),
   MAX_CONCURRENCY: env.int().min(1).max(1000).default(32),
   DB_URL: secret.string().required().source("bound-resource"),
-  API_KEY: secret.string().sensitive().source("provider-federation"),
-  LEGACY_PASSWORD: secret.string().sensitive()
+  API_KEY: secret.string().source("provider-federation"),
+  STATIC_PASSWORD: secret.string()
     .source("static-escape").ttl("7d").rotation("required"),
 });
 ```

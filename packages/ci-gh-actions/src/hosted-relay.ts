@@ -14,6 +14,7 @@ import {
 	queuedDemandLabels,
 	route,
 } from "@hobo/ci";
+import { ciQueueDeadlineOpen, compareCiUsageInstants } from "@hobo/ci/store";
 import { z } from "zod";
 import {
 	type JitBootstrapResponse,
@@ -1125,7 +1126,7 @@ export class HostedRelay {
 			name: lease.jobName,
 			memoryClass: lease.memoryClass,
 			memoryMb: lease.memoryMb,
-			labels: queuedDemandLabels(lease.provider, offer.backend, offer.runsOn, [
+			labels: queuedDemandLabels(lease.provider, offer.backend, lease.runsOn, [
 				"hobo",
 			]),
 			action: "queued",
@@ -1137,19 +1138,17 @@ export class HostedRelay {
 		const account = this.account(lease);
 		const offer = providerOffer(account, lease);
 		const now = this.now();
-		const bound = Date.parse(now) + lease.reservedMinutes * 60000;
 		if (
-			this.queueExpired(lease.queueDeadlineAt) ||
+			!ciQueueDeadlineOpen(lease.queueDeadlineAt, now) ||
 			!offer.enabled ||
-			(offer.backend !== "" && offer.backend !== "gh-actions") ||
+			offer.backend !== "gh-actions" ||
 			!offer.bridgeAcknowledged ||
 			offer.provider !== lease.provider ||
+			offer.runsOn !== lease.runsOn ||
 			offer.priceMicrosPerMinute !== lease.priceMicrosPerMinute ||
 			account.maxRuntimeMinutes + account.startupMinutes !==
 				lease.reservedMinutes ||
-			(lease.reservedFreeMinutes > 0 &&
-				(!Number.isFinite(Date.parse(lease.freeValidUntil)) ||
-					Date.parse(lease.freeValidUntil) < bound))
+			compareCiUsageInstants(offer.validUntil, lease.freeValidUntil) !== 0
 		)
 			return false;
 		// Reprice this exact host against fresh evidence, excluding its own reservation.
@@ -1174,11 +1173,7 @@ export class HostedRelay {
 		);
 	}
 	private queueExpired(deadline: string): boolean {
-		return (
-			deadline !== "" &&
-			(!Number.isFinite(Date.parse(deadline)) ||
-				Date.parse(deadline) <= Date.parse(this.now()))
-		);
+		return !ciQueueDeadlineOpen(deadline, this.now());
 	}
 	/** A reserved host has no external side effect yet, so a preferred host can
 	 * replace it. Already dispatched and uncertain hosts must never be moved. */
@@ -1211,7 +1206,7 @@ export class HostedRelay {
 						entry.enabled &&
 						(isIsolatedHostOffer(offer)
 							? isIsolatedHostOffer(entry)
-							: !entry.backend || entry.backend === "gh-actions"),
+							: entry.backend === "gh-actions"),
 				})),
 			},
 			others,
@@ -1986,7 +1981,7 @@ export class HostedRelay {
 							ref: connection.bridgeRef,
 							inputs: {
 								lease_id: lease.id,
-								runs_on: offer.runsOn,
+								runs_on: candidate.runsOn,
 								timeout_minutes: String(lease.reservedMinutes),
 							},
 						}),
@@ -2087,8 +2082,7 @@ export class HostedRelay {
 		if (
 			host.status !== "in_progress" ||
 			host.labels.length !== 1 ||
-			host.labels[0]?.toLowerCase() !==
-				providerOffer(this.account(lease), lease).runsOn.toLowerCase()
+			host.labels[0]?.toLowerCase() !== lease.runsOn.toLowerCase()
 		)
 			throw new Error("unexpected provider host");
 		if (!(await this.launchEligible(lease)) || lease.hostRunId !== 0)
@@ -2240,13 +2234,14 @@ export class HostedRelay {
 			lease.repository,
 			hostRunId,
 		);
-		const offer = providerOffer(this.account(lease), lease);
+		// Verify that the configured account still owns the payer before accepting usage.
+		providerOffer(this.account(lease), lease);
 		if (
 			host.status !== "completed" ||
 			!host.started_at ||
 			!host.completed_at ||
 			host.labels.length !== 1 ||
-			host.labels[0]?.toLowerCase() !== offer.runsOn.toLowerCase()
+			host.labels[0]?.toLowerCase() !== lease.runsOn.toLowerCase()
 		)
 			throw new Error("host shutdown not established");
 		if (lease.runnerId !== 0) {

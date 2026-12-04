@@ -158,6 +158,10 @@ export function camp(name: string, config: CampConfig): Camp {
     throw new TypeError("camp requires a runtime backend descriptor");
   }
 
+  if (!isJsonString(config.envType) || config.envType.trim().length === 0) {
+    throw new TypeError("camp requires an explicit, non-blank envType");
+  }
+
   const defaultProvider = config.defaultProvider
     ? normalizeProviderSelection(config.defaultProvider)
     : null;
@@ -177,7 +181,7 @@ export function camp(name: string, config: CampConfig): Camp {
     id,
     name: id,
     env,
-    envType: config.envType ?? inferEnvType(env),
+    envType: config.envType,
     providerId,
     runtime: config.runtime,
     bindle: config.bindle,
@@ -190,7 +194,7 @@ export function camp(name: string, config: CampConfig): Camp {
 export interface CampConfig {
   readonly bindle: Bindle;
   readonly runtime: JsonValue;
-  readonly envType?: string;
+  readonly envType: string;
   readonly defaultProvider?: ProviderSelection;
   readonly tiers?: Readonly<Record<string, ProviderSelection>>;
   readonly bindings?: Readonly<Record<string, ProviderSelection>>;
@@ -393,14 +397,6 @@ function normalizeCampId(name: string, providerId: string): CampId {
     return { id: name, env };
   }
   return { id: `${name}-${providerId}`, env: name };
-}
-
-function inferEnvType(env: string): string {
-  if (/^(prod|production)$/i.test(env)) return "production";
-  if (/^staging$/i.test(env)) return "staging";
-  if (/^(preview|pr|ephemeral)$/i.test(env)) return "ephemeral";
-  if (/^(dev|development|local)$/i.test(env)) return "development";
-  return env;
 }
 
 function summarizeResolution(

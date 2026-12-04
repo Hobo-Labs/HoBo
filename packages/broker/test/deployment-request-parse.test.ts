@@ -74,6 +74,25 @@ const build = (
 		...overrides,
 	} as never);
 
+describe("Camp placement declarations", () => {
+	it.each([
+		"",
+		" \t",
+		null,
+		4,
+	])("refuses an explicitly invalid envType %j", (envType) => {
+		expect(() =>
+			parseBindleDeploymentRequest({
+				schemaVersion: SCHEMA,
+				requestId: "declared-camp",
+				bindleName: "shop",
+				yard: {},
+				camp: { layout: { envType } },
+			}),
+		).toThrow(/envType/);
+	});
+});
+
 describe("the provider-selection refusal", () => {
 	it("refuses a bindle-level provider", () => {
 		// Provider selection belongs to Yard placement. A Bindle that could name

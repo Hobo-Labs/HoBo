@@ -1,7 +1,6 @@
 # @hobo/camps — Architecture Evidence
 
-Production home of `camp()`, provider selection descriptors, resolution precedence,
-and offline `resolveLocalBindings` for local Camp dev. Camps are **provider-neutral
+Production home of `camp()`, runtime requirements, resource mappings, and offline `resolveLocalBindings` for local Camp dev. Camps are **provider-neutral
 until Yard-attached**; the Yard owns cloud provider selection ([yard-first-placement](../../docs/design/adr/yard-first-placement.md)).
 
 ## Schema and constraints
@@ -13,10 +12,9 @@ until Yard-attached**; the Yard owns cloud provider selection ([yard-first-place
 
 ## Parse, don't validate
 
-Untrusted provider mapping input crosses parser boundaries in `providerSelection(...)` and
-`camp(...)` and becomes deep-frozen derived types (`ProviderSelection`, `Camp`). Camp ids,
-env names, and resolution precedence tables are normalized once at construction; downstream
-functions accept parsed `Camp` values, not raw DTOs with repeated boolean checks.
+The `camp(...)` parser freezes each Camp and its provider-neutral resource
+mappings. Policy and placement use the declared `envType`. Yard attachment adds the enclosing Yard and its provider. Downstream
+functions consume the resulting `Camp`.
 
 ## Event architecture
 

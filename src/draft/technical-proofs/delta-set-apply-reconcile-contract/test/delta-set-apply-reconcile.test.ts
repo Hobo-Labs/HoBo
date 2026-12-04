@@ -26,6 +26,14 @@ const baseSet = createDeploymentSet({
   resources: baseResources,
 });
 
+test("a Set refuses a resource with an undeclared match receipt field", () => {
+  const api = baseResources["shop.api"];
+  assert.throws(() => createDeploymentSet({
+    ...baseSet,
+    resources: { ...baseResources, "shop.api": { ...api, match: { ...api.match, catalogHash: "stale" } } }
+  }), /requires match decision metadata/);
+});
+
 test("applying a Delta produces a content-addressed Set and reconciles only changed nodes", () => {
   const result = applyDeltaToSet({
     baseSet,
@@ -229,7 +237,7 @@ function resource(id, type, overrides = {}) {
     match: {
       decisionId: `match-${id}`,
       definitionId: `${type}-definition`,
-      catalogHash: "sha256:catalog",
+      catalogContentHash: "sha256:catalog",
     },
     replication: { topology: "single-writer-camp", ownerCampId: "prod-aws" },
     ...overrides,

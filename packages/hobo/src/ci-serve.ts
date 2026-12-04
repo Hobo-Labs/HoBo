@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { createHash, generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import { access, mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -518,7 +518,7 @@ async function ensureCredentials(
 ): Promise<{
 	keyPath: string;
 	tokenPath: string;
-	webhookSecret: string;
+	webhookSecretFile: string;
 	appId: string;
 }> {
 	await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -550,9 +550,9 @@ async function ensureCredentials(
 			"remote bind requires GitHub App credentials (HOBO_CI_GITHUB_APP_KEY_FILE and related secrets)",
 		);
 	if (hasKeyFile) {
-		const webhookSecret = await readSecret(env, "HOBO_CI_WEBHOOK_SECRET");
-		if (webhookSecret.length < 32)
-			throw new Error("HOBO_CI_WEBHOOK_SECRET must be at least 32 characters");
+		const webhookSecretFile = env.HOBO_CI_WEBHOOK_SECRET_FILE;
+		if (!webhookSecretFile)
+			throw new Error("missing HOBO_CI_WEBHOOK_SECRET_FILE");
 		let controlPath = env.HOBO_CI_CONTROL_TOKENS_FILE ?? tokenPath;
 		if (!env.HOBO_CI_CONTROL_TOKENS_FILE) {
 			const token = (
@@ -587,7 +587,7 @@ async function ensureCredentials(
 		return {
 			keyPath: configuredKeyPath,
 			tokenPath: controlPath,
-			webhookSecret,
+			webhookSecretFile,
 			appId: await readSecret(env, "HOBO_CI_GITHUB_APP_ID"),
 		};
 	}
@@ -597,7 +597,10 @@ async function ensureCredentials(
 		publicKeyEncoding: { type: "spki", format: "pem" },
 	});
 	await writeFile(keyPath, pair.privateKey, { mode: 0o600 });
-	const webhookSecret = `synthetic-webhook-secret-${createHash("sha256").update(directory).digest("hex")}`;
+	const webhookSecretFile = join(directory, "webhook-secret");
+	await writeFile(webhookSecretFile, randomBytes(32).toString("hex"), {
+		mode: 0o600,
+	});
 	const token = `synthetic-local-token-${createHash("sha256").update(directory).digest("hex")}`;
 	await writeFile(
 		tokenPath,
@@ -621,7 +624,7 @@ async function ensureCredentials(
 	return {
 		keyPath,
 		tokenPath,
-		webhookSecret,
+		webhookSecretFile,
 		appId: env.HOBO_CI_GITHUB_APP_ID ?? "123456",
 	};
 }
@@ -675,22 +678,7 @@ export async function startCiServe(input: {
 	relayEnv.HOBO_CI_GITHUB_APP_ID = credentials.appId;
 	relayEnv.HOBO_CI_GITHUB_APP_KEY_FILE = credentials.keyPath;
 	relayEnv.HOBO_CI_CONTROL_TOKENS_FILE = credentials.tokenPath;
-	if (configuredEnv.HOBO_CI_WEBHOOK_SECRET_FILE) {
-		delete relayEnv.HOBO_CI_WEBHOOK_SECRET;
-	} else {
-		relayEnv.HOBO_CI_WEBHOOK_SECRET = credentials.webhookSecret;
-	}
-	const ingressForward = await readOptionalSecret(
-		input.env,
-		"HOBO_CI_INGRESS_FORWARD_SECRET",
-	);
-	if (ingressForward !== undefined) {
-		if (Buffer.byteLength(ingressForward, "utf8") < 32)
-			throw new Error(
-				"HOBO_CI_INGRESS_FORWARD_SECRET must be at least 32 bytes",
-			);
-		relayEnv.HOBO_CI_INGRESS_FORWARD_SECRET = ingressForward;
-	}
+	relayEnv.HOBO_CI_WEBHOOK_SECRET_FILE = credentials.webhookSecretFile;
 	if (plan.trustProxy) relayEnv.HOBO_CI_TRUST_PROXY = "1";
 	relayEnv.HOBO_CI_DB = dbPath;
 	relayEnv.HOBO_CI_CONFIG = seedConfig;

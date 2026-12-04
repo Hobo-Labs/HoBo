@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindle, collectRequiredRuntimes } from "@hobo/bindles";
@@ -6,7 +6,12 @@ import type { HoboRuntimeHost } from "@hobo/core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { initBareMetalYard, resolveBindlePlacement } from "../src/index.js";
-import { installRuntime } from "../src/installed-runtimes.js";
+import {
+	INSTALLED_RUNTIMES_SCHEMA,
+	installedRuntimesPath,
+	installRuntime,
+	loadInstalledRuntimes,
+} from "../src/installed-runtimes.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -14,6 +19,24 @@ afterEach(async () => {
 });
 
 describe("required runtimes + broker hard-fail", () => {
+	it("refuses an unsupported installed runtime registry", async () => {
+		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-runtime-registry-"));
+		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
+		const state = {
+			schemaVersion: INSTALLED_RUNTIMES_SCHEMA,
+			updatedAt: new Date(0).toISOString(),
+			runtimes: ["runtime-local"],
+		};
+		for (const invalid of [
+			{ ...state, schemaVersion: "other" },
+			{ ...state, runtimes: ["runtime-local", "isolated-wasm"] },
+			{ ...state, runtimes: [] },
+		]) {
+			await writeFile(installedRuntimesPath(hoboHome), JSON.stringify(invalid));
+			expect(() => loadInstalledRuntimes(hoboHome)).toThrow();
+		}
+	});
+
 	it("collectRequiredRuntimes from container + wasm deps", () => {
 		const definition = bindle("needs-both", (b) => {
 			const redis = b.container({ image: "redis:7" });
@@ -76,7 +99,7 @@ describe("required runtimes + broker hard-fail", () => {
 		});
 		// Past the runtime check, whatever placement then decides. Today a fresh
 		// HOBO_HOME seeds only a local-provider yard, so an oci bindle (which asks
-		// for @hobo/provider-oci) is refused for the yard inventory; that is
+		// for @hobo/runtime-oci) is refused for the yard inventory; that is
 		// placement's to change, and this case does not pin it.
 		expect(placement.message).not.toMatch(/not installed/i);
 		expect(placement.requiredRuntimes).toEqual(["oci"]);

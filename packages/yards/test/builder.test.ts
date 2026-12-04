@@ -438,33 +438,6 @@ describe("every existing refusal still fires through the builder", () => {
 		}
 	});
 
-	it("camp-provider-selection-forbidden", () => {
-		try {
-			buildYard("azure", "prod-eu", (y) => {
-				y.web(containerApps);
-				y.camp("api", (c) => c.provider("aws"));
-			});
-			expect.unreachable("expected a refusal");
-		} catch (error) {
-			// SAFETY: `expect((error as { code?: string }).code).toBe(` is required at this I/O or test boundary.
-			expect((error as { code?: string }).code).toBe(
-				"camp-provider-selection-forbidden",
-			);
-		}
-	});
-
-	it("camp-bindle-ownership-forbidden", () => {
-		try {
-			buildCamp("api", (c) => c.bindle({ name: "acme-app" }));
-			expect.unreachable("expected a refusal");
-		} catch (error) {
-			// SAFETY: `expect((error as { code?: string }).code).toBe(` is required at this I/O or test boundary.
-			expect((error as { code?: string }).code).toBe(
-				"camp-bindle-ownership-forbidden",
-			);
-		}
-	});
-
 	it("refuses an unusable provider before the callback body runs", () => {
 		// Under the old `y.on(provider)` shape a Yard could be half-authored
 		// against no provider at all, and the refusal arrived from yard() after
@@ -516,8 +489,26 @@ describe("camp builder", () => {
 		);
 	});
 
-	it("infers envType from the name when none is stated, exactly as camp() does", () => {
-		expect(buildCamp("prod").envType).toBe(camp("prod").envType);
-		expect(buildCamp("staging").envType).toBe("staging");
+	it("rejects an external Camp with no environment type on attachment", () => {
+		const { envType, ...missingType } = buildCamp("prod", (c) => c.preview());
+		expect(envType).toBe("ephemeral");
+		// @ts-expect-error An untyped caller can supply an incomplete Camp record.
+		expect(() => buildYard("aws", "shop", (y) => y.camp(missingType))).toThrow(
+			/envType/,
+		);
+	});
+
+	it("requires an environment declaration on named and nested Camps", () => {
+		// @ts-expect-error A JavaScript caller can omit the declaration callback.
+		expect(() => buildCamp("prod")).toThrow(/envType/);
+		expect(() => buildCamp("prod", (c) => c.label("owner", "shop"))).toThrow(
+			/envType/,
+		);
+		expect(() =>
+			buildYard("aws", "public", (y) =>
+				y.camp("prod", (c) => c.require("gpu")),
+			),
+		).toThrow(/envType/);
+		expect(buildCamp("prod", (c) => c.preview()).envType).toBe("ephemeral");
 	});
 });

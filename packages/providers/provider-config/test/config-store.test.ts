@@ -36,6 +36,49 @@ describe("@hobo/provider-config wasi:config/store", () => {
 		expect(store.materialize("secref://DB_PASSWORD/v1")).toBeUndefined();
 	});
 
+	it("returns internal values only through host materialization and clears reclassified bindings", () => {
+		const store = createMemoryConfigStore();
+		store.put("ZONE", {
+			sensitivity: "internal",
+			valueRef: "region",
+			value: "private-zone",
+		});
+		expect(store.get("ZONE")).toEqual({
+			key: "ZONE",
+			"value-ref": "region",
+			sensitivity: "internal",
+		});
+		expect(store.materialize("region")).toBe("private-zone");
+		store.put("ACCESS", { sensitivity: "sensitive", valueRef: "region" });
+		expect(store.materialize("region")).toBeUndefined();
+		store.put("ZONE", { sensitivity: "sensitive", valueRef: "secref://zone" });
+		store.put("ACCESS", {
+			sensitivity: "sensitive",
+			valueRef: "secref://access",
+		});
+		expect(store.materialize("region")).toBeUndefined();
+	});
+
+	it.each([
+		{},
+		{ sensitive: true },
+		{ sensitivity: "private" },
+		{ sensitive: false, sensitivity: "public" },
+	])("rejects invalid host writes before reading or changing any value", (classification) => {
+		const store = createMemoryConfigStore();
+		store.put("ZONE", { sensitivity: "public", value: "west" });
+		const invalid = {
+			sensitivity: "public" as const,
+			get value(): string {
+				throw new Error("value read");
+			},
+		};
+		Reflect.deleteProperty(invalid, "sensitivity");
+		Object.assign(invalid, classification);
+		expect(() => store.put("ZONE", invalid)).toThrow(/classification/);
+		expect(store.materialize("camp://ZONE")).toBe("west");
+	});
+
 	it("is import-optional — no store when config not imported", () => {
 		expect(
 			linkConfigStoreIfImported({

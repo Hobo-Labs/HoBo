@@ -27,11 +27,9 @@ import {
 	DEFAULT_PAYLOAD_CODEC,
 	DEFAULT_STATE_CODEC,
 	decodeJson,
-	decodeLegacyJsonText,
 	decodeMetadata,
 	decodePayload,
 	encodeJson,
-	encodeLegacyJsonText,
 	encodeMetadata,
 	encodePayload,
 	type PayloadCodec,
@@ -228,19 +226,12 @@ describe("payload codecs", () => {
 		// unguarded would write a zero-byte BLOB that reads back as a decode
 		// failure rather than as an absent value.
 		expect(decodeJson(encodeJson(undefined))).toBeNull();
-		expect(encodeLegacyJsonText(undefined)).toBe("null");
 	});
 
 	it("decodes an empty byte string as null", () => {
 		// A zero-length BLOB is what a legacy row with no payload looks like;
 		// `JSON.parse("")` would throw and make the row unreadable.
 		expect(decodeJson(new Uint8Array())).toBeNull();
-	});
-
-	it("round-trips legacy TEXT columns", () => {
-		expect(decodeLegacyJsonText(encodeLegacyJsonText({ a: 1 }))).toEqual({
-			a: 1,
-		});
 	});
 
 	it("passes protobuf-v1 payloads through untouched", () => {

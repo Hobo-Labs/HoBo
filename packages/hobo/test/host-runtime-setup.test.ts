@@ -34,16 +34,15 @@ afterEach(async () => {
 });
 
 describe("host runtime packages setup", () => {
-	it("normalizes legacy aliases", () => {
-		expect(normalizeComponentHostKind("isolated-wasm")).toBe("wasm");
-		expect(normalizeComponentHostKind("bare-metal")).toBe("local");
-		expect(normalizeComponentHostKind("runtime-local")).toBe("local");
+	it("recognizes the four configured component hosts", () => {
 		expect(COMPONENT_HOST_KINDS).toEqual([
 			"local",
 			"wasm",
 			"oci",
 			"cloud-native",
 		]);
+		for (const host of COMPONENT_HOST_KINDS)
+			expect(normalizeComponentHostKind(host)).toBe(host);
 	});
 
 	it("ensureAllRuntimeHosts marks each kind ready", async () => {

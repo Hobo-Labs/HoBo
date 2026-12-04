@@ -30,7 +30,7 @@ import { NETLIFY_CLI_PACKAGE_SPEC } from "./process-runner.js";
 import {
 	type ProviderResourceDefinitionData,
 	type ProviderSourceRef,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
 	type ResourceDefinitionSemanticsData,
 	semanticsToSelectionCandidate,
 } from "./resource-definition.js";
@@ -107,7 +107,7 @@ function baseSemantics(
 	| "secretCustodyAvailable"
 > {
 	return {
-		schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
+		schemaVersion: RESOURCE_DEFINITION_SCHEMA,
 		placementConstraints: [],
 		migrationProfiles: [],
 		// Netlify is a long-established provider; this is a maturity class, not

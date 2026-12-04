@@ -1,6 +1,9 @@
 import { isJsonObject, type JsonObject } from "./json.js";
 export const MANIFEST_SCHEMA = "hobo.manifest/v1";
 
+const ROUTING_OBJECTIVES = ["min-cost", "latency", "single-provider", "carbon", "maximize-credits"] as const;
+type RoutingObjective = typeof ROUTING_OBJECTIVES[number];
+
 const FORBIDDEN_INTENT_KEYS = new Set([
   "provider",
   "providerId",
@@ -32,7 +35,7 @@ export type DeployContext = {
   tenant: string;
   workspace: string;
   environment: string;
-  routingObjective?: string;
+  routingObjective?: RoutingObjective;
   budget?: {
     amount: number;
     currency: string;
@@ -65,7 +68,7 @@ export type ResourceIntent = {
     colocateWith: string[];
     maxCost?: number;
   };
-  routingObjective: string;
+  routingObjective: RoutingObjective;
 };
 
 export function lowerManifestToResourceIntents(
@@ -73,6 +76,9 @@ export function lowerManifestToResourceIntents(
   deployContext: DeployContext,
 ): ResourceIntent[] {
   assertValidManifest(manifest);
+  if (deployContext.routingObjective !== undefined && !ROUTING_OBJECTIVES.includes(deployContext.routingObjective)) {
+    throw new Error(`unsupported routing objective: ${deployContext.routingObjective}`);
+  }
   return Object.entries(manifest.resources).map(([resourceName, resource]) =>
     lowerResourceNode(resourceName, resource, manifest, deployContext),
   );
@@ -115,7 +121,7 @@ function lowerResourceNode(
     constraints: {
       colocateWith: collectColocationDeps(resourceName, resource, manifest),
     },
-    routingObjective: deployContext.routingObjective ?? "cost",
+    routingObjective: deployContext.routingObjective ?? "min-cost",
   };
 
   assertProviderNeutral(intent, resource);

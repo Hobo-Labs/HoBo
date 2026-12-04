@@ -64,7 +64,7 @@ export interface MatchDecidedBody {
     rationale?: string;
   }>;
   rejectedCandidates: Array<{ definitionId: string; reason: string }>;
-  objective: "cost" | "latency" | "single-provider" | "carbon" | "maximize-credits";
+  objective: "min-cost" | "latency" | "single-provider" | "carbon" | "maximize-credits";
   tie: boolean;
   catalogContentHash: string;
 }
@@ -73,7 +73,7 @@ export interface DispatchDecidedBody {
   dispatchId: string;
   category: "runner" | "build-machine" | string;
   selectedProvider: string;
-  objective: "cost" | "latency" | "single-provider" | "carbon" | "maximize-credits";
+  objective: "min-cost" | "latency" | "single-provider" | "carbon" | "maximize-credits";
   ledgerInput: {
     view: "CreditLedgerView";
     seq: number;

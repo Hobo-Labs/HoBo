@@ -1861,7 +1861,15 @@ const CASES: readonly ConformanceCase[] = Object.freeze([
 			await binding.datasets.ensureDataset(schema);
 			const fence = requirePort(binding, "fence");
 			const scope = scopeOf(schema.name, "tenant-a");
+			expect(
+				(await fence.heldToken(scope)) === undefined,
+				"looking up an unfenced scope leaves it writable",
+			);
 			const grant = await fence.raise({ scope, reason: "conformance" });
+			expect(
+				(await fence.heldToken(scope)) === grant.fenceToken,
+				"recovers the standing token without raising",
+			);
 			const again = await fence.raise({ scope, reason: "conformance" });
 			expect(
 				grant.fenceToken === again.fenceToken,
@@ -1886,6 +1894,10 @@ const CASES: readonly ConformanceCase[] = Object.freeze([
 			);
 			expect(wrong !== undefined, "only the token holder may release a fence");
 			await fence.release({ scope, fenceToken: grant.fenceToken });
+			expect(
+				(await fence.heldToken(scope)) === undefined,
+				"a released grant cannot be recovered",
+			);
 			expect(!(await fence.status(scope)).fenced, "a released fence is gone");
 			await write(binding, [upsert(schema, "tenant-a", "order-4")]);
 		},
@@ -4057,7 +4069,7 @@ const CASES: readonly ConformanceCase[] = Object.freeze([
 				clock: () => context.input.now,
 				compatGate: () => ({
 					gateId: "conformance",
-					consumersOnLegacySchema: ["legacy-consumer"],
+					consumersOnSourceSchema: ["source-reader"],
 					verifiedAt: context.input.now,
 				}),
 			});
@@ -4089,7 +4101,7 @@ const CASES: readonly ConformanceCase[] = Object.freeze([
 				clock: () => context.input.now,
 				compatGate: () => ({
 					gateId: "conformance",
-					consumersOnLegacySchema: [],
+					consumersOnSourceSchema: [],
 					verifiedAt: context.input.now,
 				}),
 				replayErasures: () => {
@@ -4111,7 +4123,7 @@ const CASES: readonly ConformanceCase[] = Object.freeze([
 				clock: () => context.input.now,
 				compatGate: () => ({
 					gateId: "conformance",
-					consumersOnLegacySchema: [],
+					consumersOnSourceSchema: [],
 					verifiedAt: context.input.now,
 				}),
 			});

@@ -595,6 +595,7 @@ function createYardRuntimeOverStore(
 			) ||
 			Boolean(environment.VERCEL_TOKEN));
 	return {
+		deployment: { kind: "cloud" },
 		hostingBudgetRequired,
 		store,
 		actorHost: createInMemoryActorHost(),

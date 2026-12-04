@@ -1,7 +1,6 @@
 # @hobo/runtime-wasm — Architecture Evidence
 
-Camp component host for **wasm** (Wasmtime OS-process sandboxes). Extracted from
-the composed `isolated-wasm` path so host backends are separate CLI packages.
+The **wasm** Camp component host runs private components in Wasmtime OS-process sandboxes.
 
 ## Schema and constraints
 

@@ -170,20 +170,12 @@ function lintHealthWorkflow(errors: string[], text: string): void {
 const TRUNK_RUNS_ON =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
-/**
- * What a routed job asks for: the label the `route` job chose (the routing
- * slip's answer, else the queue rule's), and GitHub-hosted when that job did
- * not run, the one tier known to be up.
- */
-const ROUTED_RUNS_ON = "${{ needs.route.outputs.runner || 'ubuntu-24.04' }}";
+/** Routed jobs run on the label selected by their route job. */
+const ROUTED_RUNS_ON = "${{ needs.route.outputs.runner }}";
 
-/**
- * What the main gate's shards and finish job ask for: the plan job's second
- * ask (`shard_runner`), then the run's route, then GitHub-hosted, so a failed
- * or skipped plan job never leaves `runs-on` empty.
- */
+/** Main shards use the plan's second decision or the run's authorized shard runner. */
 const SHARD_RUNS_ON =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}";
+	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
 
 /**
  * No repository variable reaches a workflow, an action or a template as

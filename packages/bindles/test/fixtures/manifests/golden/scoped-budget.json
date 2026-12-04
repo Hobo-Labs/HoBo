@@ -1,0 +1,35 @@
+{
+  "schema": "hobo.manifest/v1",
+  "componentHost": {
+    "kind": "wasm",
+    "version": "1"
+  },
+  "resources": {
+    "app": {
+      "type": "component.v1",
+      "image": "oci://example/app",
+      "runtime": "wasm",
+      "policy": { "spendCapUsd": 0.01 }
+    }
+  },
+  "policy": {
+    "budgetPolicy": {
+      "schemaVersion": "hobo.budget-policy/v1",
+      "tenantId": "acme",
+      "budgetId": "prod-hosting",
+      "periodId": "2026-06",
+      "revision": "r1",
+      "workloads": [
+        "hosting"
+      ],
+      "currency": "USD",
+      "limitMicros": 5000000000,
+      "objective": "min-cost",
+      "enforcement": "strict",
+      "periodKind": "fixed-window",
+      "periodStartsAtMs": 1780272000000,
+      "periodEndsAtMs": 1782864000000,
+      "constraints": []
+    }
+  }
+}

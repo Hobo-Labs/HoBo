@@ -1,20 +1,20 @@
-/* oxlint-disable anti-slop/no-shape-in-symbol-names, anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-conditional-empty-object-spread, anti-slop/no-known-value-widening, anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type -- SAFETY: this compatibility parser preserves legacy Camp JSON at the package boundary; its runtime checks and assertions are the existing contract. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-conditional-empty-object-spread, anti-slop/no-known-value-widening, anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type -- SAFETY: Camp authoring accepts untyped input at the package boundary. */
 import { type CampTier, isCampTier } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
 import {
 	type Camp,
 	type CampConfig,
-	type CampShape,
+	type CampContract,
 	EMPTY_RESOLVER_CONFIG,
 	type JsonValue,
 	type PrimitiveResolverConfig,
-	type ProviderSelection,
 	type ResolverPin,
 	type ResourceMappingRule,
 	TOPOLOGY_CONTRACT_VERSION,
 } from "./types.js";
 
-export const CAMP_MIGRATION_CODE = "camp-provider-selection-forbidden" as const;
+export const CAMP_PROVIDER_SELECTION_FORBIDDEN =
+	"camp-provider-selection-forbidden" as const;
 export const CAMP_BINDLE_OWNERSHIP_FORBIDDEN =
 	"camp-bindle-ownership-forbidden" as const;
 
@@ -22,10 +22,12 @@ export const CAMP_BINDLE_OWNERSHIP_FORBIDDEN =
  * Author a provider-neutral Camp. Camps do not own Bindles and do not select
  * cloud providers — those belong on Yard attachment / Bindle deployment requests.
  */
-export function camp(name: string, config: CampConfig = {}): Camp {
+export function camp(name: string, config: CampConfig): Camp {
 	requireName("camp name", name);
 	if (!isPlainObject(config)) {
-		throw new TypeError("camp config must be an object");
+		throw new TypeError(
+			"camp config must be an object with an explicit envType",
+		);
 	}
 
 	if (config.bindle !== undefined) {
@@ -51,7 +53,7 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 				"Camp must not select a cloud provider. Provider selection belongs on a Yard.",
 			),
 			{
-				code: CAMP_MIGRATION_CODE,
+				code: CAMP_PROVIDER_SELECTION_FORBIDDEN,
 				remediation:
 					"Declare yard(name, { provider, camps: [camp(...)] }) and map resources within that provider.",
 			},
@@ -61,14 +63,9 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 	const env = name.includes("/")
 		? must(name.split("/").pop(), "name.split('/').pop()")
 		: name;
-	const id = sanitizeCampId(env);
-	const envType: string =
-		typeof config.envType === "string" && config.envType.length > 0
-			? config.envType
-			: inferEnvType(env);
-	// Stated, never inferred. envType is inferred from the Camp's name for
-	// backwards compatibility, but repeating that trick for tier would make a
-	// Camp called "data-migration" silently a data-tier segment.
+	requireName("camp env", env);
+	const envType = requireCampEnvironmentType(config.envType);
+	// A Camp names its tier explicitly.
 	if (config.tier !== undefined && !isCampTier(config.tier as string)) {
 		throw Object.assign(
 			new Error(`camp tier ${JSON.stringify(config.tier)} is not a named tier`),
@@ -96,19 +93,21 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 	const resourceMappings = parseResourceMappings(
 		Array.isArray(config.resourceMappings) ? config.resourceMappings : [],
 	);
-	const runtimeRequirements = canonicalizeStringList(
-		Array.isArray(config.runtimeRequirements)
-			? config.runtimeRequirements
-			: config.runtime
-				? [runtimeRequirementFromDescriptor(config.runtime)]
-				: [],
-	);
+	if ("runtime" in config) {
+		throw new TypeError(
+			"Camp runtime requirements belong in runtimeRequirements",
+		);
+	}
+	const runtimeRequirements = config.runtimeRequirements ?? [];
+	if (!Array.isArray(runtimeRequirements)) {
+		throw new TypeError("Camp runtimeRequirements must be a list");
+	}
 
 	const result: Camp = {
 		kind: "camp",
 		contract: TOPOLOGY_CONTRACT_VERSION,
-		id,
-		name: id,
+		id: env,
+		name: env,
 		env,
 		envType,
 		...(tier !== undefined ? { tier } : {}),
@@ -117,7 +116,7 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 		labels,
 		resolverConfig,
 		resourceMappings,
-		runtimeRequirements,
+		runtimeRequirements: canonicalizeStringList(runtimeRequirements),
 	};
 	return deepFreeze(result);
 }
@@ -138,6 +137,7 @@ export function attachCampToYard(
 	if (campObject?.kind !== "camp") {
 		throw new TypeError("attachCampToYard expects a Camp object");
 	}
+	requireCampEnvironmentType(campObject.envType);
 	requireName("yard id", options.yardId);
 	requireName("provider id", options.providerId);
 	if (
@@ -148,7 +148,7 @@ export function attachCampToYard(
 			new Error(
 				`Camp provider ${campObject.derivedProviderId} disagrees with Yard provider ${options.providerId}`,
 			),
-			{ code: CAMP_MIGRATION_CODE },
+			{ code: CAMP_PROVIDER_SELECTION_FORBIDDEN },
 		);
 	}
 	const mergedResolvers = mergeResolverConfig(
@@ -171,86 +171,19 @@ export function attachCampToYard(
 	});
 }
 
-/**
- * Compatibility: accept legacy provider-bearing mappings only when every
- * provider ID equals the enclosing Yard provider; strip provider IDs.
- */
-export function parseLegacyCampMappings(
-	input: {
-		readonly defaultProvider?: ProviderSelection;
-		readonly tiers?: Readonly<Record<string, ProviderSelection>>;
-		readonly bindings?: Readonly<Record<string, ProviderSelection>>;
-	},
-	yardProviderId: string,
-): {
-	readonly resourceMappings: readonly ResourceMappingRule[];
-	readonly deprecation: string;
-} {
-	const selections: ProviderSelection[] = [];
-	if (input.defaultProvider) selections.push(input.defaultProvider);
-	for (const s of Object.values(input.tiers ?? {})) selections.push(s);
-	for (const s of Object.values(input.bindings ?? {})) selections.push(s);
-	for (const s of selections) {
-		if (s.providerId !== yardProviderId) {
-			throw Object.assign(
-				new Error(
-					`legacy camp mapping provider ${s.providerId} != yard provider ${yardProviderId}`,
-				),
-				{ code: CAMP_MIGRATION_CODE },
-			);
-		}
-	}
-	const resourceMappings: ResourceMappingRule[] = [];
-	for (const [key, sel] of Object.entries(input.bindings ?? {})) {
-		const rule: ResourceMappingRule = {
-			selector: { resourceName: key },
-			require: [],
-			prefer: [],
-			properties: asJsonProperties(sel.options),
-			...(sel.selector ? { resolverId: sel.selector } : {}),
-		};
-		resourceMappings.push(rule);
-	}
-	for (const [key, sel] of Object.entries(input.tiers ?? {})) {
-		const rule: ResourceMappingRule = {
-			selector: { resourceKind: key },
-			require: [],
-			prefer: [],
-			properties: asJsonProperties(sel.options),
-			...(sel.selector ? { resolverId: sel.selector } : {}),
-		};
-		resourceMappings.push(rule);
-	}
-	if (input.defaultProvider?.selector) {
-		resourceMappings.push({
-			selector: {},
-			resolverId: input.defaultProvider.selector,
-			require: [],
-			prefer: [],
-			properties: asJsonProperties(input.defaultProvider.options),
-		});
-	}
-	return {
-		resourceMappings: Object.freeze(resourceMappings),
-		deprecation:
-			"legacy camp provider mappings accepted only when equal to yard provider; stripped from canonical camp",
-	};
-}
-
-export function campToShape(campObject: Camp): CampShape {
+export function campToContract(campObject: Camp): CampContract {
 	const localId = campObject.id.includes("/")
 		? must(campObject.id.split("/").pop(), "campObject.id.split('/').pop()")
 		: campObject.id;
-	const shape: CampShape = {
+	return deepFreeze({
 		id: localId,
 		env: campObject.env,
-		envType: campObject.envType,
+		envType: requireCampEnvironmentType(campObject.envType),
 		require: campObject.require,
 		prefer: campObject.prefer,
 		labels: campObject.labels,
 		runtimeRequirements: campObject.runtimeRequirements,
-	};
-	return deepFreeze(shape);
+	});
 }
 
 export function withResolvers(
@@ -319,13 +252,12 @@ function parseResourceMappings(
 			if (!isPlainObject(rule) || !isPlainObject(rule.selector)) {
 				throw new TypeError("resource mapping requires selector object");
 			}
-			// Reject provider field if present on legacy payloads.
 			if ("provider" in rule || "providerId" in rule) {
 				throw Object.assign(
 					new Error(
 						"ResourceMappingRule must not include provider; Yard fixes provider",
 					),
-					{ code: CAMP_MIGRATION_CODE },
+					{ code: CAMP_PROVIDER_SELECTION_FORBIDDEN },
 				);
 			}
 			return Object.freeze({
@@ -366,24 +298,6 @@ function mergeResolverConfig(
 		}),
 		labels: canonicalizeLabels({ ...base.labels, ...overlay.labels }),
 	});
-}
-
-function runtimeRequirementFromDescriptor(runtime: unknown): string {
-	if (typeof runtime === "string") return runtime;
-	if (isPlainObject(runtime) && typeof runtime.id === "string") {
-		return runtime.id;
-	}
-	return "runtime";
-}
-
-function asJsonProperties(
-	options: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, JsonValue>> {
-	const out: Record<string, JsonValue> = {};
-	for (const [k, v] of Object.entries(options ?? {})) {
-		out[k] = toJsonValue(v);
-	}
-	return Object.freeze(out);
 }
 
 function toJsonValue(value: unknown): JsonValue {
@@ -432,7 +346,7 @@ function canonicalizeProperties(
 		) {
 			throw Object.assign(
 				new Error(`provider-specific property key forbidden: ${key}`),
-				{ code: CAMP_MIGRATION_CODE },
+				{ code: CAMP_PROVIDER_SELECTION_FORBIDDEN },
 			);
 		}
 		out[key] = toJsonValue(input[key]);
@@ -462,7 +376,7 @@ function canonicalizeLabels(
 		if (/^(provider|providerId|resolverId)$/i.test(key)) {
 			throw Object.assign(
 				new Error(`provider-specific label forbidden: ${key}`),
-				{ code: CAMP_MIGRATION_CODE },
+				{ code: CAMP_PROVIDER_SELECTION_FORBIDDEN },
 			);
 		}
 		out[key] = value;
@@ -470,29 +384,12 @@ function canonicalizeLabels(
 	return Object.freeze(out);
 }
 
-function sanitizeCampId(env: string): string {
-	requireName("camp env", env);
-	// Strip legacy -<provider> suffix display convention when present.
-	return (
-		env
-			.replace(
-				/-(local|aws|azure|gcp|cloudflare|oci|wasm-sandbox)$/i,
-				(match, _provider) => {
-					// Keep as-is if the whole name is just the provider (unlikely).
-					if (match.length === env.length) return env;
-					return "";
-				},
-			)
-			.replace(/-+$/g, "") || env
-	);
-}
-
-function inferEnvType(env: string): string {
-	if (/^(prod|production)$/i.test(env)) return "production";
-	if (/^staging$/i.test(env)) return "staging";
-	if (/^(preview|pr|ephemeral)$/i.test(env)) return "ephemeral";
-	if (/^(dev|development|local)$/i.test(env)) return "development";
-	return env;
+export function requireCampEnvironmentType(value: unknown): string {
+	if (typeof value !== "string" || value.trim().length === 0)
+		throw new TypeError(
+			"Camp envType must be an explicit, nonblank environment type",
+		);
+	return value;
 }
 
 function requireName(label: string, value: string): void {
@@ -514,5 +411,3 @@ function deepFreeze<T>(value: T): T {
 	}
 	return Object.freeze(value);
 }
-
-export { providerSelection } from "./provider-selection.js";

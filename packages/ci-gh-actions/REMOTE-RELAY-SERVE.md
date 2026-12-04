@@ -30,9 +30,9 @@ hobo ci serve \
 | --- | --- |
 | `HOBO_CI_GITHUB_APP_ID` | GitHub App id |
 | `HOBO_CI_GITHUB_APP_KEY_FILE` | App private key PEM |
-| `HOBO_CI_WEBHOOK_SECRET` / `_FILE` | GitHub webhook HMAC |
+| `HOBO_CI_WEBHOOK_SECRET_FILE` | GitHub webhook HMAC |
 | `HOBO_CI_CONTROL_TOKENS_FILE` | Account bearer token digests |
-| `HOBO_CI_INGRESS_FORWARD_SECRET` / `_FILE` | HMAC for ingress → relay forwards |
+| `HOBO_CI_INGRESS_FORWARD_SECRET_FILE` | HMAC for ingress → relay forwards |
 
 Remote binds require real App credentials; loopback dev may synthesize keys when
 files are absent.
@@ -51,7 +51,7 @@ tick reserves and dispatches it; GitHub's `X-GitHub-Delivery` header is required
 relays. It verifies the GitHub signature, loads `.hobo/ci.json` at the event
 commit, selects the environment, and POSTs to the relay with
 `X-Hobo-Ingress-Forward: sha256=…` over the raw body. The relay verifies that
-HMAC with `HOBO_CI_INGRESS_FORWARD_SECRET` and skips the GitHub signature on
+HMAC with the key in `HOBO_CI_INGRESS_FORWARD_SECRET_FILE` and skips the GitHub signature on
 that path.
 
 Set **`--trust-proxy`** (or `HOBO_CI_TRUST_PROXY=1`) when the relay sits behind
@@ -78,4 +78,4 @@ stderr; see the [failure log](../ci-vercel/README.md#failure-log).
 Build and run as documented in [`deploy/README.md`](deploy/README.md). Set
 `HOBO_CI_PUBLIC_URL` to the same origin as `--origin`, mount secrets read-only,
 and route your ingress or Caddy/nginx reverse proxy to the container’s listen
-port. Add `HOBO_CI_INGRESS_FORWARD_SECRET` when using a shared webhook ingress.
+port. Set `HOBO_CI_INGRESS_FORWARD_SECRET_FILE` when using a shared webhook ingress.

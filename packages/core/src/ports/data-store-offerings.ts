@@ -46,24 +46,11 @@ export type DataStoreOfferingId =
 	| "auth.identity-token"
 	| "tls.public-ca";
 
-/**
- * Data-store provider ids.
- *
- * Two grains coexist on purpose. `aws-rds`, `gcp-cloudsql` and `azure-sql` are
- * the original engine-agnostic *family* ids and keep parsing unchanged. The
- * `<vendor>-<product>` ids name one PostgreSQL product each, because the facts
- * a connection port needs (auth mode, pooler endpoint, CA, replication
- * direction) differ per product inside one family: RDS for PostgreSQL and
- * Aurora PostgreSQL are both "AWS" and are not interchangeable.
- * {@link DATA_STORE_PROVIDER_FAMILIES} records which product refines which
- * family.
- */
+/** Provider product IDs used to resolve engine and connection requirements. */
 export type DataStoreProvider =
 	| "sqlite-local"
 	| "cloudflare-d1"
 	| "supabase-postgres"
-	| "aws-rds"
-	| "gcp-cloudsql"
 	| "azure-sql"
 	| "neon-postgres"
 	| "prisma-postgres"
@@ -105,10 +92,6 @@ const PROVIDER_ENGINES: Readonly<Record<DataStoreProvider, DataStoreEngine>> =
 		// D1 speaks the SQLite dialect; it is not a Postgres and never satisfies one.
 		"cloudflare-d1": "sqlite",
 		"supabase-postgres": "postgres",
-		// These two family ids name a managed *service* that hosts more than one
-		// engine, so the id alone does not determine the engine.
-		"aws-rds": "other",
-		"gcp-cloudsql": "other",
 		"azure-sql": "sqlserver",
 		// Each product-level id names one PostgreSQL product (see
 		// `DataStoreProvider`), including the PostgreSQL-compatible services.
@@ -198,8 +181,6 @@ const PROVIDERS = new Set<DataStoreProvider>([
 	"sqlite-local",
 	"cloudflare-d1",
 	"supabase-postgres",
-	"aws-rds",
-	"gcp-cloudsql",
 	"azure-sql",
 	"neon-postgres",
 	"prisma-postgres",
@@ -223,18 +204,6 @@ export const DATA_STORE_OFFERING_IDS: readonly DataStoreOfferingId[] =
 export const DATA_STORE_PROVIDERS: readonly DataStoreProvider[] = Object.freeze(
 	[...PROVIDERS],
 );
-
-/**
- * Product id to the engine-agnostic family id it refines. A consumer that
- * still keys on a family id can map a product id back without string surgery;
- * ids absent here (Aurora, AlloyDB, every non-hyperscaler product) refine no
- * family that existed before them.
- */
-// public-contract: backward-compatibility map from product ids to the original family ids.
-export const DATA_STORE_PROVIDER_FAMILIES = Object.freeze({
-	"aws-rds-postgres": "aws-rds",
-	"gcp-cloudsql-postgres": "gcp-cloudsql",
-} as const satisfies Partial<Record<DataStoreProvider, DataStoreProvider>>);
 
 const STABILITIES = new Set<OfferingStability>([
 	"stable",

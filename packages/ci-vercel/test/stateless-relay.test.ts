@@ -248,6 +248,15 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		expect(rebuilt?.state).toBe("uncertain");
 		expect(rebuilt?.sandboxName).toBe(`hobo-${lease.id}`);
 		expect(rebuilt?.actualJobId).toBe(JOB);
+		expect(rebuilt?.providerAccountId).toBe(lease.providerAccountId);
+		expect(h.sandbox.discoveredScopes).toContainEqual({
+			name: lease.sandboxName,
+			teamId: lease.providerAccountId,
+			projectId: h.entries.HOBO_CI_SANDBOX_PROJECT_ID,
+		});
+		expect(rebuilt?.reservedPaidMicros).toBeGreaterThanOrEqual(
+			lease.reservedPaidMicros,
+		);
 		expect(h.lines).toContainEqual(
 			expect.objectContaining({
 				event: "hobo_ci_lease_rebuild",
@@ -370,7 +379,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 
 describe("the stateless relay's configuration is read-only", () => {
 	it.each([
-		["PUT", "/v1/accounts/self/policy"],
 		["PUT", "/v2/accounts/self/policy"],
 		["PUT", "/v2/accounts/self/providers"],
 		["POST", "/v2/accounts/self/signals"],

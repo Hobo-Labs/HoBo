@@ -37,3 +37,7 @@ The package's accepted record is the read model behind a small event flow:
 No runtime engine, projector, or event store is implemented here; this is a
 design-time contract that names the command, event, actor, and projection
 boundaries so later implementation inherits a consistent vocabulary.
+
+## Placement objective
+
+The `min-cost` objective ranks by the sum of the region’s `cost` and its egress charge. Changing to `latency` can select a different region. Match evidence and plan metadata record the requested objective, and objective spelling participates in the plan digest.

@@ -14,7 +14,6 @@ import {
 	type EventInput,
 	type EventPosition,
 	EventStoreError,
-	FENCING_COMPAT,
 	type FoldHandlers,
 	type FoldResult,
 	type JsonValue,
@@ -23,6 +22,7 @@ import {
 	type PositionedEvent,
 	parseEventEnvelope,
 	parseEventPosition,
+	parseFenceToken,
 	type ReadAllOptions,
 	type ResetCheckpointOptions,
 	SnapshotAheadError,
@@ -33,6 +33,7 @@ import {
 	type Subscription,
 	type SubscriptionCheckpoint,
 	type SubscriptionLease,
+	UNCLAIMED_STREAM_EPOCH,
 } from "@hobo/core";
 import {
 	type PostgresStoreConfig,
@@ -581,7 +582,7 @@ export function createPostgresEventStore(
 			return Object.freeze({
 				streamId: id,
 				revision: int4(row, "revision"),
-				ownerEpoch: int8(row, "owner_epoch"),
+				ownerEpoch: parseFenceToken(int8(row, "owner_epoch"), "owner_epoch"),
 			});
 		});
 	}
@@ -593,7 +594,7 @@ export function createPostgresEventStore(
 		stored: bigint,
 		fence: bigint | undefined,
 	): bigint {
-		if (stored > FENCING_COMPAT.UNFENCED_EPOCH) {
+		if (stored > UNCLAIMED_STREAM_EPOCH) {
 			if (fence === undefined) throw new MissingFenceError(streamId, stored);
 			if (fence < stored) throw new StaleFenceError(streamId, fence, stored);
 			return fence;
@@ -635,6 +636,21 @@ export function createPostgresEventStore(
 		});
 	}
 
+	async function createEmptyStreamHead(
+		client: PgClientLike,
+		streamId: string,
+		at: string,
+	): Promise<void> {
+		await client.query(
+			`INSERT INTO ${s}.streams (stream_id, revision, owner_epoch, created_at, updated_at)
+			 SELECT $1, 0, 0, $2, $2
+			 WHERE NOT EXISTS (SELECT 1 FROM ${s}.events WHERE stream_id = $1)
+			 AND NOT EXISTS (SELECT 1 FROM ${s}.snapshots WHERE stream_id = $1)
+			 ON CONFLICT (stream_id) DO NOTHING`,
+			[streamId, at],
+		);
+	}
+
 	async function commitIn(
 		client: PgClientLike,
 		streamId: string,
@@ -643,11 +659,7 @@ export function createPostgresEventStore(
 		effects: DurableCommitRequest["effects"],
 	): Promise<DurableCommitResult & { lastPositionRaw: bigint | undefined }> {
 		const now = clock.now();
-		await client.query(
-			`INSERT INTO ${s}.streams (stream_id, revision, owner_epoch, created_at, updated_at)
-       VALUES ($1, 0, 0, $2, $2) ON CONFLICT (stream_id) DO NOTHING`,
-			[streamId, now],
-		);
+		await createEmptyStreamHead(client, streamId, now);
 		const head = await client.query(
 			`SELECT revision, owner_epoch FROM ${s}.streams WHERE stream_id = $1 FOR UPDATE`,
 			[streamId],
@@ -660,7 +672,10 @@ export function createPostgresEventStore(
 			);
 		}
 		const revision = int4(headRow, "revision");
-		const ownerEpoch = int8(headRow, "owner_epoch");
+		const ownerEpoch = parseFenceToken(
+			int8(headRow, "owner_epoch"),
+			"owner_epoch",
+		);
 
 		const keys = inputs.flatMap((input) =>
 			input.idempotencyKey === undefined ? [] : [input.idempotencyKey],
@@ -962,17 +977,18 @@ export function createPostgresEventStore(
 		const savedAt = clock.now();
 		const encoded = stateText;
 		await tx(async (client) => {
-			await client.query(
-				`INSERT INTO ${s}.streams (stream_id, revision, owner_epoch, created_at, updated_at)
-         VALUES ($1, 0, 0, $2, $2) ON CONFLICT (stream_id) DO NOTHING`,
-				[id, savedAt],
-			);
+			await createEmptyStreamHead(client, id, savedAt);
 			const head = await client.query(
 				`SELECT revision FROM ${s}.streams WHERE stream_id = $1 FOR SHARE`,
 				[id],
 			);
-			const headSeq =
-				head.rows[0] === undefined ? 0 : int4(head.rows[0], "revision");
+			const row = head.rows[0];
+			if (!row)
+				throw new EventStoreError(
+					"INTEGRITY_FAILURE",
+					"existing stream has no ownership head",
+				);
+			const headSeq = int4(row, "revision");
 			if (snapshotSeq > headSeq)
 				throw new SnapshotAheadError(id, snapshotSeq, headSeq);
 			await client.query(

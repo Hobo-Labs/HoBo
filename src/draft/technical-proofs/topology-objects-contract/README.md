@@ -3,7 +3,7 @@
 Independent POC for HOBO-62. It pins the first-class topology object surface:
 
 - `bindle(name, builder)` collects provider-agnostic resource declarations in code;
-- `camp(name, ...)` maps one Bindle to one provider-specific target and records runtime, environment type, and mapping overrides;
+- `camp(name, ...)` maps one Bindle to one provider-specific target and requires an explicit `envType` and records runtime and mapping overrides;
 - `yard(name, ...)` composes Camps for exactly one provider;
 - `junction(name, ...)` composes one or more provider-specific Yards;
 - per-port resolution precedence is recorded as `bindings -> tiers -> defaultProvider`.

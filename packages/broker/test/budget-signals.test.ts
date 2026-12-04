@@ -15,18 +15,33 @@ import { METER_USAGE_RECORDED_EVENT } from "../src/metering.js";
 function usage(costUsd: number, tenantId = "tenant-a") {
 	return {
 		type: METER_USAGE_RECORDED_EVENT,
-		data: { tenantId, costUsd, resource: "traffic" },
+		data: {
+			budgetId: "ci",
+			periodId: "manual-1",
+			tenantId,
+			costUsd,
+			resource: "traffic",
+		},
 	};
 }
 
 function credit(amountUsd: number, tenantId = "tenant-a") {
 	return {
 		type: BUDGET_EVENTS.CreditApplied,
-		data: { tenantId, amountUsd },
+		data: { budgetId: "ci", periodId: "manual-1", tenantId, amountUsd },
 	};
 }
 
-const POLICY = { budgetUsd: 100, thresholds: [0.8, 1], tenantId: "tenant-a" };
+const POLICY = {
+	budgetUsd: 100,
+	thresholds: [0.8, 1],
+	identity: {
+		tenantId: "tenant-a",
+		budgetId: "ci",
+		periodId: "manual-1",
+		policyRevision: "r1",
+	},
+};
 
 test("crossing a threshold emits budget.ThresholdCrossed exactly once while spend stays above it", () => {
 	const { state, signals } = foldBudgetSignals(
@@ -35,10 +50,10 @@ test("crossing a threshold emits budget.ThresholdCrossed exactly once while spen
 	);
 
 	assert.equal(state.netSpentUsd, 95);
-	assert.equal(signals.length, 1);
-	assert.equal(signals[0].type, BUDGET_EVENTS.ThresholdCrossed);
-	assert.equal(signals[0].data.thresholdFraction, 0.8);
-	assert.equal(signals[0].data.cycle, 1);
+	assert.equal(signals.length, 3);
+	assert.equal(signals[2].type, BUDGET_EVENTS.ThresholdCrossed);
+	assert.equal(signals[2].data.thresholdFraction, 0.8);
+	assert.equal(signals[2].data.cycle, 1);
 });
 
 test("credit below the threshold emits budget.Recovered; re-crossing starts a new cycle", () => {
@@ -54,6 +69,8 @@ test("credit below the threshold emits budget.Recovered; re-crossing starts a ne
 			signal.data.cycle,
 		]),
 		[
+			[BUDGET_EVENTS.StateReset, 0.8, 0],
+			[BUDGET_EVENTS.StateReset, 1, 0],
 			[BUDGET_EVENTS.ThresholdCrossed, 0.8, 1],
 			[BUDGET_EVENTS.Recovered, 0.8, 2],
 			[BUDGET_EVENTS.ThresholdCrossed, 0.8, 3],
@@ -66,9 +83,9 @@ test("hard-budget crossing fires both threshold fractions with distinct keys", (
 
 	assert.deepEqual(
 		signals.map((signal) => signal.data.thresholdFraction),
-		[0.8, 1],
+		[0.8, 1, 0.8, 1],
 	);
-	assert.equal(new Set(signals.map((signal) => signal.data.signalKey)).size, 2);
+	assert.equal(new Set(signals.map((signal) => signal.data.signalKey)).size, 4);
 });
 
 test("facts for other tenants are not folded into a scoped policy", () => {
@@ -78,7 +95,10 @@ test("facts for other tenants are not folded into a scoped policy", () => {
 	);
 
 	assert.equal(state.netSpentUsd, 10);
-	assert.equal(signals.length, 0);
+	assert.deepEqual(
+		signals.map((s) => s.type),
+		[BUDGET_EVENTS.StateReset, BUDGET_EVENTS.StateReset],
+	);
 });
 
 test("versioned budget identity separates budgets, periods and cap revisions with explicit reset facts", () => {
@@ -156,7 +176,8 @@ test("zero is an explicitly exhausted versioned budget and duplicate thresholds 
 	assert.equal(zero.state.crossed["1"], true);
 	assert.equal(zero.signals[0]?.data.crossed, true);
 	assert.throws(
-		() => foldBudgetSignals([], { budgetUsd: 100, thresholds: [1, 1] }),
+		() =>
+			foldBudgetSignals([], { budgetUsd: 100, thresholds: [1, 1], identity }),
 		/thresholds/,
 	);
 });
@@ -207,13 +228,15 @@ test("milestone: replaying the journal twice emits each threshold signal exactly
 			signal.data.cycle,
 		]),
 		[
+			[BUDGET_EVENTS.StateReset, 0.8, 0],
+			[BUDGET_EVENTS.StateReset, 1, 0],
 			[BUDGET_EVENTS.ThresholdCrossed, 0.8, 1],
 			[BUDGET_EVENTS.Recovered, 0.8, 2],
 			[BUDGET_EVENTS.ThresholdCrossed, 0.8, 3],
 			[BUDGET_EVENTS.ThresholdCrossed, 1, 1],
 		],
 	);
-	assert.equal(first.appended, 4);
+	assert.equal(first.appended, 6);
 
 	// Second replay of the same journal: recorded signals are seen, nothing
 	// new is emitted or appended.
@@ -241,7 +264,7 @@ test("milestone: replaying the journal twice emits each threshold signal exactly
 		{ expectedSeq: revision, actor, tenant: "tenant-a" },
 	);
 	assert.equal(blind.appended.length, 0);
-	assert.equal(blind.deduped.length, 4);
+	assert.equal(blind.deduped.length, 6);
 
 	journal.close();
 });

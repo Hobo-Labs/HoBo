@@ -1,4 +1,9 @@
 export {
+	CONFIG_SENSITIVITY,
+	type ConfigSensitivity,
+	sensitivityForField,
+} from "@hobo/core/config-sensitivity";
+export {
 	APP_KIT_KINDS,
 	type AppKitKind,
 	appKitLabel,
@@ -89,11 +94,6 @@ export {
 	sourceRankIndex,
 } from "./config-schema.js";
 export {
-	CONFIG_SENSITIVITY,
-	type ConfigSensitivity,
-	sensitivityForField,
-} from "./config-sensitivity.js";
-export {
 	type ConnectionClient,
 	type ConnectionRequirement,
 	connectionRef,
@@ -134,7 +134,6 @@ export {
 	BINDLE_PROVIDER_SELECTION_FORBIDDEN,
 	BINDLE_PROVIDER_SELECTION_REMEDIATION,
 	type BindleRequirementsHash,
-	collectExplicitProviderPins,
 	emptyBindleRequirements,
 	hashBindleRequirements,
 	isPlatformAnnotation,

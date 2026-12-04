@@ -35,21 +35,21 @@ test("two full tied candidates resolve by configured objective and emit rational
     })
   ]);
 
-  const byCost = decideRegionObjectivePlacement({ catalog, context, objective: "cost" });
+  const byCost = decideRegionObjectivePlacement({ catalog, context, objective: "min-cost" });
   const byLatency = decideRegionObjectivePlacement({ catalog, context, objective: "latency" });
 
   assert.equal(byCost.ok, true);
   assert.equal(byCost.winner.definitionId, "aws-cheapest");
   assert.equal(byCost.winner.region, "us-east-1");
   assert.equal(byCost.matchEvent.type, "match.Decided");
-  assert.equal(byCost.matchEvent.data.objective, "cost");
+  assert.equal(byCost.matchEvent.data.objective, "min-cost");
   assert.equal(byCost.matchEvent.data.ranking[0].objectiveScore, 8);
   assert.equal(byCost.matchEvent.data.ranking[0].region, "us-east-1");
-  assert.match(byCost.matchEvent.data.ranking[0].rationale, /objective=cost/);
+  assert.match(byCost.matchEvent.data.ranking[0].rationale, /objective=min-cost/);
   assert.equal(validateControlPlaneEvent(byCost.matchEvent).ok, true);
   assert.equal(byCost.plannedEvent.type, "deployment.Planned");
   assert.equal(validateControlPlaneEvent(byCost.plannedEvent).ok, true);
-  assert.equal(byCost.deploymentPlan.meta.objective, "cost");
+  assert.equal(byCost.deploymentPlan.meta.objective, "min-cost");
   assert.equal(byCost.deploymentPlan.meta.rankingRationale[0].definitionId, "aws-cheapest");
   assert.equal(byCost.deploymentPlan.meta.rankingRationale[0].region, "us-east-1");
 
@@ -105,7 +105,7 @@ test("colocated resources land in a shared region or fail with a precise rejecti
   const decision = decideRegionObjectivePlacement({
     catalog,
     context: onlyEastContext,
-    objective: "cost"
+    objective: "min-cost"
   });
 
   assert.equal(decision.ok, true);
@@ -117,7 +117,7 @@ test("colocated resources land in a shared region or fail with a precise rejecti
       ...onlyEastContext,
       allowedRegions: ["us-west-2"]
     },
-    objective: "cost"
+    objective: "min-cost"
   });
 
   assert.equal(conflict.ok, false);
@@ -127,7 +127,7 @@ test("colocated resources land in a shared region or fail with a precise rejecti
 test("missing cost signal degrades to the next deterministic objective signal", () => {
   const decision = decideRegionObjectivePlacement({
     context,
-    objective: "cost",
+    objective: "min-cost",
     catalog: catalogWith([
       definition("missing-cost-slow", "aws", {
         regions: [region("us-east-1", { latency: 80, carbon: 5 })]
@@ -153,8 +153,8 @@ test("true objective ties fall through to stable id and replay to identical even
     })
   ]);
 
-  const first = decideRegionObjectivePlacement({ catalog, context, objective: "cost" });
-  const replay = decideRegionObjectivePlacement({ catalog, context, objective: "cost" });
+  const first = decideRegionObjectivePlacement({ catalog, context, objective: "min-cost" });
+  const replay = decideRegionObjectivePlacement({ catalog, context, objective: "min-cost" });
 
   assert.equal(first.ok, true);
   assert.equal(first.winner.definitionId, "alpha");
@@ -189,7 +189,7 @@ test("cross-provider colocated edges are penalized and recorded in rationale", (
 test("cost objective ranks by effective cost including egress", () => {
   const decision = decideRegionObjectivePlacement({
     context,
-    objective: "cost",
+    objective: "min-cost",
     catalog: catalogWith([
       definition("base-cheap-egress-expensive", "azure", {
         regions: [region("eastus", { cost: 1, egressCost: 100, latency: 5, carbon: 1 })]
@@ -207,7 +207,7 @@ test("cost objective ranks by effective cost including egress", () => {
 test("malformed match criteria reject one candidate without poisoning the decision", () => {
   const decision = decideRegionObjectivePlacement({
     context,
-    objective: "cost",
+    objective: "min-cost",
     catalog: catalogWith([
       definition("invalid-region-criterion", "aws", {
         match: { region: "us-east-1" },

@@ -53,40 +53,26 @@ describe("Rail delivery object (D20)", () => {
 		expect(parsed.contentHash).toBe(rail.contentHash);
 	});
 
-	it("legacy Rails parse unchanged (no delivery key, same digest)", () => {
-		// A Rail persisted before WP16: no `delivery`, legacy delivery engine.
-		const legacy = {
-			schemaVersion: "hobo.rail/v1",
-			id: "rail-legacy",
-			name: "legacy",
-			version: "1.0.0",
-			contentHash:
-				"sha256:1111111111111111111111111111111111111111111111111111111111111111",
-			stationId: "station-a",
-			activationStatus: "active",
-			isBootstrap: false,
-			policyPacks: ["pack-a"],
-			policyEngine: { kind: "ts" },
-			deliveryPolicy: { engine: "in-proc", syncMode: "auto", prune: false },
-			requiredConnectorKinds: [],
-			approvedProviders: ["local"],
-			obligationDefaults: [],
-			guardrailEnvelope: {},
-			metadata: {},
-			publishedAt: "2026-01-01T00:00:00.000Z",
-		};
-		const parsed = parseRail(legacy);
-		expect("delivery" in parsed).toBe(false);
-		expect(parsed.contentHash).toBe(legacy.contentHash);
-		expect(parsed.id).toBe("rail-legacy");
-		expect(parsed.policyPacks).toEqual(["pack-a"]);
-		expect(parsed.activationStatus).toBe("active");
-		expect(parsed.publishedAt).toBe(legacy.publishedAt);
+	it("preserves the explicitly selected delivery policy when a Rail is parsed", () => {
+		const rail = createRail({
+			...base,
+			deliveryPolicy: {
+				reconcilerMode: "publisher",
+				publisher: "flux",
+				syncMode: "manual",
+				prune: true,
+			},
+		});
+		expect(parseRail(JSON.parse(JSON.stringify(rail))).deliveryPolicy).toEqual(
+			rail.deliveryPolicy,
+		);
+		expect(() =>
+			parseRail({ ...rail, deliveryPolicy: { engine: "argo" } }),
+		).toThrow(/delivery-policy-invalid/);
 	});
 
-	it("a Rail created without delivery keeps the pre-WP16 canonical body (no delivery key)", () => {
-		const rail = createRail(base);
-		expect("delivery" in rail).toBe(false);
+	it("omits the delivery object on a Rail that has none", () => {
+		expect("delivery" in createRail(base)).toBe(false);
 	});
 
 	it("refuses a non-object delivery", () => {
@@ -107,26 +93,16 @@ describe("neutral delivery policy (D14)", () => {
 		expect(JSON.stringify(rail.deliveryPolicy)).not.toMatch(/argo|in-proc/);
 	});
 
-	it("maps a legacy argo engine to the argo-cd GitOps publisher", () => {
-		expect(
+	it("requires a single explicit reconciler mode", () => {
+		expect(() => neutralRailDeliveryPolicy({ engine: "argo" })).toThrow(
+			/delivery-policy-invalid/,
+		);
+		expect(() =>
 			neutralRailDeliveryPolicy({
+				reconcilerMode: "conductor",
 				engine: "argo",
-				syncMode: "manual",
-				prune: true,
 			}),
-		).toEqual({
-			reconcilerMode: "publisher",
-			publisher: "argo-cd",
-			syncMode: "manual",
-			prune: true,
-		});
-		expect(
-			neutralRailDeliveryPolicy({
-				engine: "in-proc",
-				syncMode: "auto",
-				prune: false,
-			}),
-		).toEqual({ reconcilerMode: "conductor", syncMode: "auto", prune: false });
+		).toThrow(/delivery-policy-invalid/);
 	});
 
 	it("keeps a neutral policy as-is and refuses an unknown mode", () => {
@@ -151,15 +127,25 @@ describe("neutral delivery policy (D14)", () => {
 		).toThrow(/publisher/);
 	});
 
-	it("imports a broker document's argo engine as a publisher", () => {
+	it("imports Broker wire spellings with manual synchronization by default", () => {
+		const rail = railFromBrokerConfig("station-a", {
+			delivery: { reconciler_mode: "agent" },
+		});
+		expect(rail.deliveryPolicy).toEqual({
+			reconcilerMode: "agent",
+			syncMode: "manual",
+			prune: false,
+		});
+	});
+
+	it("imports the configured publisher target from a Broker document", () => {
 		const rail = railFromBrokerConfig("station-a", {
 			brokerId: "acme",
 			delivery: {
-				engine: "argo",
+				reconcilerMode: "publisher",
+				publisher: { target: "argo-cd", repository: "https://git.example/r" },
 				syncMode: "manual",
 				prune: true,
-				gitopsRepo: "https://git.example/r",
-				destinationNamespace: "ns",
 			},
 		});
 		expect(rail.deliveryPolicy).toEqual({
@@ -168,7 +154,5 @@ describe("neutral delivery policy (D14)", () => {
 			syncMode: "manual",
 			prune: true,
 		});
-		// destination_namespace is deprecated and never read.
-		expect(JSON.stringify(rail)).not.toContain('"ns"');
 	});
 });

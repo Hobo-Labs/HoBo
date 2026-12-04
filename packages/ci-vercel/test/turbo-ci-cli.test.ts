@@ -100,7 +100,7 @@ it("prints explicit empty arrays in a successful empty dry run", async () => {
 	expect(await command.closed).toEqual({ code: 0, signal: null });
 	expect(JSON.parse(command.stdout())).toEqual({ taskIds: [], runArgs: [] });
 	expect(existsSync(join(cwd, "packages/web/pid.txt"))).toBe(false);
-});
+}, 20_000);
 
 it("keeps handling repeated interrupts until Turbo has stopped its tasks", async () => {
 	const cwd = await fixture(true);

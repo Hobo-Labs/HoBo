@@ -57,8 +57,7 @@ multi-writer topologies (shared NFS/SMB + WAL).
    deployments are at least `(partitionId, position)`.
 9. **Stream heads + fencing:** revision and `owner_epoch` live on a dedicated
    stream-head row (not `COUNT(*)`). Append CAS and fence checks run inside the
-   same write transaction. Legacy streams migrate with `owner_epoch=0`
-   (unfenced); first fenced append enters fenced mode permanently for that stream.
+   same write transaction. A new stream starts with `owner_epoch=0`. Its first successful positive-epoch write claims it, and subsequent writes require that epoch or a higher one.
 10. **Transactional durable commit:** domain events and staged effects
     (queue, actor signal, timer, cron, outbox) commit atomically. Network I/O
     (outbox dispatch, queue handlers) runs **outside** the SQLite transaction.

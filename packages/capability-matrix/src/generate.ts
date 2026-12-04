@@ -19,7 +19,7 @@ import {
 	REALIZATION_KINDS,
 	type RealizationKind,
 } from "@hobo/capability-profiles";
-import type { ResourceDefinitionVNext } from "@hobo/cloud";
+import type { ResourceDefinition } from "@hobo/cloud";
 import {
 	DEFAULT_TRUST_REQUIREMENT,
 	type EvidenceVerifier,
@@ -57,18 +57,18 @@ import {
 /**
  * The registry view the matrix reads: identity plus declared semantics.
  *
- * Derived from `@hobo/cloud`'s `ResourceDefinitionVNext` with `Pick` rather
+ * Derived from `@hobo/cloud`'s `ResourceDefinition` with `Pick` rather
  * than restated, so a change to the catalog's semantics block is a compile
  * error here instead of a silently divergent second definition of the same
- * facts. Any `ResourceDefinitionVNext` is a `RegisteredDefinition`.
+ * facts. Any `ResourceDefinition` is a `RegisteredDefinition`.
  */
 export type RegisteredDefinition = Pick<
-	ResourceDefinitionVNext,
+	ResourceDefinition,
 	"id" | "providerId" | "semantics"
 >;
 
 export type CapabilityMatrixInput = {
-	/** Registered Resource Definitions. Legacy entries contribute nothing. */
+	/** Registered definitions. A profile entry requires declared product semantics. */
 	readonly definitions: readonly RegisteredDefinition[];
 	readonly profileRegistry: CapabilityProfileRegistry;
 	/** Trust evidence keyed by the `trustEvidenceRef` definitions point at. */
@@ -281,8 +281,7 @@ export function generateCapabilityMatrix(
 	for (const definition of definitions) {
 		const semantics = definition.semantics;
 		if (semantics === undefined) {
-			// A legacy definition makes no capability claim, so it is reported as
-			// contributing nothing rather than quietly skipped.
+			// Expose the reason a port-only definition supplies no capability claim.
 			exclude(
 				definition.id,
 				"",

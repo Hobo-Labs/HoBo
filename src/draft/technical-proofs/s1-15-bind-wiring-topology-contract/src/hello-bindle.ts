@@ -43,6 +43,7 @@ export function buildHelloBindleTopology(): HelloBindleTopology {
   });
 
   const devCamp = camp("dev", {
+    envType: "development",
     runtime: LOCAL_RUNTIME,
     defaultProvider: providerSelection("local"),
     bindle: appBindle,

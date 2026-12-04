@@ -117,7 +117,7 @@ This is the canonical glossary for HoBo design terms. `docs:design-lint` treats 
 | Operator Agents | Built-in autonomous Yard services such as SRE, Endpoint Monitor, GitOps, Platform Engineer, UX Designer, SWE, and FinOps. |
 | Pareto frontier | Non-dominated candidate set (`ParetoFrontier`) built across metric dimensions; preference weights select only within it — the router never uses one global weighted score, and a stability controller may still override the preferred candidate. |
 | Planner | Pure function that turns a Bindle plus mapping into a DeploymentPlan DAG. |
-| Planner objective | Soft ranking tiebreak such as `cost`, `latency`, `single-provider`, `carbon`, or `maximize-credits`. |
+| Planner objective | Soft ranking tiebreak such as `min-cost`, `latency`, `single-provider`, `carbon`, or `maximize-credits`. |
 | Port | Contract boundary; may mean runtime substrate port, infra port, or capability WIT port depending on tier. |
 | Pre-approved catalog | Trust-tiered listing set a Yard vouches for and production policy may require. |
 | Project | Ownership and rollup axis spanning many Bindles, Camps, and Yards; not an infra containment noun. |

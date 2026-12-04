@@ -5,11 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { GithubTransport } from "../src/github.js";
-import {
-	DEFAULT_RUNNER_ROUTING,
-	readBoxRoutingPolicy,
-	routingEnvironmentNamesSet,
-} from "../src/isolated-worker/box-routing-policy.js";
+import { readBoxRoutingPolicy } from "../src/isolated-worker/box-routing-policy.js";
 import {
 	createRoutingSlipBudget,
 	createRoutingSlipIssuer,
@@ -23,7 +19,8 @@ import { judgeRoutingSlip } from "../src/routing-slip.js";
 import { runnerRoutingLabels } from "../src/runner-routing.js";
 
 const REPOSITORY = "Hobo-Labs/HoBo";
-const POLICY = DEFAULT_RUNNER_ROUTING;
+const root = fileURLToPath(new URL("../../..", import.meta.url));
+const POLICY = readBoxRoutingPolicy(root).policy;
 const LABELS = runnerRoutingLabels(POLICY);
 const NOW = Date.parse("2026-11-13T16:00:00.000Z");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -110,38 +107,29 @@ describe("the routing slip decision (ADR-0181, decision 5)", () => {
 
 	it("refuses a label no live node serves, one that stalled and one with no capacity", () => {
 		expect(decide({ served: new Set(["hobo"]) }).trunk).toEqual({
-			runner: "ubuntu-24.04",
-			tier: "github",
+			runner: "",
+			tier: "refused",
 			reason: "no-node",
 		});
 		expect(decide({ stalled: new Set(["hobo-trunk"]) }).trunk.reason).toBe(
 			"stalled",
 		);
 		expect(decide({ refused: new Set(["hobo"]) }).pr).toEqual({
-			runner: "ubuntu-24.04",
-			tier: "github",
+			runner: "",
+			tier: "refused",
 			reason: "no-capacity",
 		});
 	});
 
-	it("sends a refused class to the enrolled local box, never a fork", () => {
-		const classes = decideRoutingSlipClasses({
-			policy: { ...POLICY, localRunner: true },
-			served: both,
-			refused: both,
-			stalled: none,
-			full: none,
-		});
+	it("refuses each class independently and publishes no alternate runner", () => {
+		const classes = decide({ refused: new Set(["hobo"]) });
 		expect(classes.pr).toEqual({
-			runner: "hobo-local-host",
-			tier: "local",
+			runner: "",
+			tier: "refused",
 			reason: "no-capacity",
 		});
-		expect(classes.fork).toEqual({
-			runner: "ubuntu-24.04",
-			tier: "github",
-			reason: "no-capacity",
-		});
+		expect(classes.fork).toEqual(classes.pr);
+		expect(classes.trunk.runner).toBe("hobo-trunk");
 	});
 
 	it("a fork never asks for the trunk label", () => {
@@ -179,7 +167,11 @@ describe("the routing slip decision (ADR-0181, decision 5)", () => {
 			reason: "pinned",
 		});
 		expect(pinned("local").pr.runner).toBe("hobo-local-host");
-		expect(pinned("local").fork.tier).toBe("github");
+		expect(pinned("local").fork).toEqual({
+			runner: "",
+			tier: "refused",
+			reason: "local-pin-on-fork",
+		});
 	});
 });
 
@@ -406,24 +398,6 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 		}
 	});
 
-	it("runs the first-lead step once, and only on the leader", async () => {
-		const api = gitApi();
-		let leads = false;
-		let ran = 0;
-		const slips = issuer(api, {
-			leader: async () => leads,
-			onFirstLead: () => {
-				ran += 1;
-			},
-		});
-		await slips.tick();
-		expect(ran).toBe(0);
-		leads = true;
-		await slips.tick();
-		await slips.tick();
-		expect(ran).toBe(1);
-	});
-
 	it("writes nothing while disabled or with no leader to be found", async () => {
 		const api = gitApi();
 		await issuer(api, { enabled: () => false }).tick();
@@ -452,42 +426,20 @@ describe("the budget", () => {
 });
 
 describe("the box's committed routing policy (ADR-0181, decision 4)", () => {
-	const root = fileURLToPath(new URL("../../..", import.meta.url));
-
-	it("reads runnerRouting from the checkout, and it equals the code's defaults", () => {
-		const read = readBoxRoutingPolicy(root);
-		expect(read.source).toBe("committed");
-		expect(read.policy).toEqual(DEFAULT_RUNNER_ROUTING);
-	});
-
-	it("a checkout without the block runs on the defaults; a bad block refuses to start", () => {
+	it("refuses to start without a readable, valid committed policy", () => {
 		const empty = mkdtempSync(join(tmpdir(), "hobo-routing-"));
-		expect(readBoxRoutingPolicy(empty).source).toBe("default");
+		expect(() => readBoxRoutingPolicy(empty)).toThrow(
+			/missing box routing policy/u,
+		);
 		const dir = mkdtempSync(join(tmpdir(), "hobo-routing-"));
 		const hobo = join(dir, ".hobo");
 		mkdirSync(hobo);
 		writeFileSync(join(hobo, "ci.json"), JSON.stringify({}));
-		expect(readBoxRoutingPolicy(dir).source).toBe("default");
+		expect(() => readBoxRoutingPolicy(dir)).toThrow(/missing runnerRouting/u);
 		writeFileSync(
 			join(hobo, "ci.json"),
 			JSON.stringify({ runnerRouting: { pin: "sometimes" } }),
 		);
 		expect(() => readBoxRoutingPolicy(dir)).toThrow(/invalid runnerRouting/u);
-	});
-
-	it("names the routing variables still set, never their values", () => {
-		expect(
-			routingEnvironmentNamesSet({
-				HOBO_CI_WORKER_SLOTS: "4",
-				HOBO_CI_FLEET_VERDICT_MODE: "report",
-				HOBO_CI_JOB_ADMISSION: "",
-				HOBO_CI_NATS_URL: "nats://mesh:4222",
-				MAIN_WORKSPACE_PARALLEL_CAP: "2",
-			}),
-		).toEqual([
-			"HOBO_CI_FLEET_VERDICT_MODE",
-			"HOBO_CI_WORKER_SLOTS",
-			"MAIN_WORKSPACE_PARALLEL_CAP",
-		]);
 	});
 });

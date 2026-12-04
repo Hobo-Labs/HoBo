@@ -1,3 +1,4 @@
+import type { CapabilityPortKind } from "@hobo/core";
 import {
 	EQUIVALENCE_CLASSES,
 	INITIAL_CAPABILITY_PORTS,
@@ -17,7 +18,6 @@ import type {
 	CostSignal,
 	Match,
 	Outputs,
-	PortKind,
 	PortRequest,
 	ProviderClient,
 	ResourcePlan,
@@ -112,7 +112,7 @@ export function createRailwayProvider(): CloudProvider {
 				cost: { facts: [] },
 			};
 		},
-		client(port: PortKind, outputs: Outputs): ProviderClient {
+		client(port: CapabilityPortKind, outputs: Outputs): ProviderClient {
 			const parsedPort = parseRailwayPort(port);
 			const mapping = equivalenceFor(parsedPort);
 			return {

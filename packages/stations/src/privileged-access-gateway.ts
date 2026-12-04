@@ -23,6 +23,3 @@ export {
 	type SessionTarget,
 	type StationContext,
 } from "@hobo/connectivity";
-
-/** @deprecated use PamKind from connectivity */
-export type PamIsolationClass = import("@hobo/connectivity").IsolationClass;

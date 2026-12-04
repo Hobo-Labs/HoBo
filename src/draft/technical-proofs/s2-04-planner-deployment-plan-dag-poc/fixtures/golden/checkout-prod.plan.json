@@ -1,5 +1,5 @@
 {
-  "planHash": "sha256:39033673949cb7cdfddec5be465fc6e25d8bf53ee61d24db84a969075c8c0513",
+  "planHash": "sha256:fe768886e39535d7744c65aacce286f875379f2f8d43e4d00d12dc32618976f8",
   "deploymentPlan": {
     "apiVersion": "hobo.deployment-plan/v1",
     "deploymentId": "deploy-checkout-prod",
@@ -153,7 +153,7 @@
       }
     ],
     "meta": {
-      "objective": "cost",
+      "objective": "min-cost",
       "provenance": {
         "sourceManifestHash": "sha256:5b29c4dd2e6ad2262d0bea2f3da852dffb76e670d473b291772355b7b97575fd",
         "catalogContentHash": "sha256:1e7f9213a161a19e83777426b80669f022e06091ec9ac06037e8340cd28cecc9",
@@ -169,7 +169,7 @@
           "resourceId": "orders-db",
           "winner": "aws-rds-postgres",
           "provider": "aws-rds",
-          "objective": "cost",
+          "objective": "min-cost",
           "ranking": [
             {
               "definitionId": "aws-rds-postgres",
@@ -185,7 +185,7 @@
           "resourceId": "checkout-api",
           "winner": "azure-container-http",
           "provider": "azure-container",
-          "objective": "cost",
+          "objective": "min-cost",
           "ranking": [
             {
               "definitionId": "azure-container-http",
@@ -201,7 +201,7 @@
           "resourceId": "web-edge",
           "winner": "cloudflare-workers-edge",
           "provider": "cloudflare-workers",
-          "objective": "cost",
+          "objective": "min-cost",
           "ranking": [
             {
               "definitionId": "cloudflare-workers-edge",
@@ -217,7 +217,7 @@
           "resourceId": "receipt-worker",
           "winner": "local-container-worker",
           "provider": "local-container",
-          "objective": "cost",
+          "objective": "min-cost",
           "ranking": [
             {
               "definitionId": "local-container-worker",

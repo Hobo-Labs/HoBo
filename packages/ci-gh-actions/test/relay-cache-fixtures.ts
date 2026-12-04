@@ -44,7 +44,7 @@ export function configuration(): Configuration {
 				offers: [
 					create(OfferSchema, {
 						id: "box-isolated",
-						provider: "kubernetes",
+						provider: "hobo-box-worker",
 						providerAccountId: "box",
 						enabled: true,
 						runsOn: "hobo-isolated-worker",

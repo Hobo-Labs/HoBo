@@ -65,18 +65,19 @@ The `local` provider dispatches the existing bridge to `hobo-local-host`; origin
 jobs retain `runs-on: hobo`, lease accounting and JIT authorization. Offline act
 also runs the local zero-budget scenario without GitHub credentials.
 
-Stations exports `createCiBudgetRoutingBridge` over the typed relay client.
+Stations exports `createHostedCiBudgetRoutingBridge` over the typed relay client.
 Subscribe it to the existing Broker `budget.ThresholdCrossed` and
-`budget.Recovered` facts for the account's tenant. A profile chooses the eligible
+`budget.Recovered` facts for the active tenant, budget, period and policy revision. A profile chooses the eligible
 provider offers; CI minimizes the complete incremental cost by default.
 The explicit `maximize-credits` objective prioritizes usable free allocation.
 The highest active configured threshold wins. Recovery restores the lower or
 normal profile, and an empty offer list pauses new admissions.
 
 [The Station example](../stations/README.md#ci-budget-routing) shows the wiring.
-Signal cycles and crossed state persist with account policy; delayed facts and
-replay cannot undo a newer transition. CAS conflicts are retried by the journal
-consumer, and `reconcile()` applies rule changes to existing signal state.
+Signal cycles and crossed state persist with account policy. Each crossing or
+recovery advances its scoped cycle once, so a later publication that skips an
+even number of edges preserves the state. Delayed facts and replay cannot undo
+a newer transition. The subscriber rereads policy on revision conflicts, and the relay applies the operator's threshold profile to persisted signal state.
 Already running jobs retain their reservation and finish on their chosen host.
 
 ## One relay, thin hosts
@@ -142,10 +143,9 @@ What a host can turn on, and who does:
 
 | Option | Node service | Vercel |
 | --- | --- | --- |
-| `ingressForwardSecret` (`X-Hobo-Ingress-Forward` intake) | `HOBO_CI_INGRESS_FORWARD_SECRET` | not configured |
+| `ingressForwardSecret` (`X-Hobo-Ingress-Forward` intake) | `HOBO_CI_INGRESS_FORWARD_SECRET_FILE` | not configured |
 | `trustProxy` (refuse a plain-HTTP forward) | `HOBO_CI_TRUST_PROXY=1` | not configured |
 | `stubEngines` (health of engines it does not serve) | `HOBO_CI_STUB_ENGINES` | none |
-| `fullAccountUpdates` (`PUT /v1/accounts/self/policy`) | on | off (410) |
 | `isolatedHost` (Sandbox runner; also lets a desired policy name a Sandbox provider) | none | Vercel Sandbox |
 | `denyUnisolated` (no workflow bridge) | off | on |
 | MCP `sessions` (see [MCP server](#mcp-server)) | `memory`: sessions, streams and resource subscriptions | `none`: every request stands alone |
@@ -168,7 +168,7 @@ Every host of the relay serves the same Fetch handler, `createRelayHandler`
 | `/engines/gh-actions/…` | The same routes as the root |
 | `POST /github/webhooks` | Signed delivery intake; the delivery is committed before it is acknowledged |
 | `POST /v1/leases/{id}/jit` | Runner claim with a GitHub OIDC bearer |
-| `GET`, `PUT /v1/fleet/verdicts/{owner}/{repo}` | The fleet verdict runner routing asks for ([ADR-0180](../../docs/design/adr/fleet-verdict.md#adr-0180)): read by anyone (no query string; the agreed verdict of every reporter enrolled for the repository's account, less any label whose daily allowance is spent), reported by an enrolled reporter's Ed25519 signature (`X-HoBo-Reporter`, `X-HoBo-Sequence`, `X-HoBo-Issued-At`, `X-HoBo-Signature`; no bearer). A refusal names its `reason`: `bad-request`, `unknown-reporter`, `bad-signature`, `clock-skew`, `replayed`, `not-found` or `invalid-report`. Handed to the host's control plane |
+| `GET`, `PUT /v1/fleet/verdicts/{owner}/{repo}` | Operators and the deployment probe read the labels every enrolled reporter for the repository's account agrees are blocked, up to each label's daily allowance. The read is public and takes no query string. An enrolled reporter submits updates with an Ed25519 signature (`X-HoBo-Reporter`, `X-HoBo-Sequence`, `X-HoBo-Issued-At`, `X-HoBo-Signature`; no bearer). A refusal names its `reason`: `bad-request`, `unknown-reporter`, `bad-signature`, `clock-skew`, `replayed`, `not-found` or `invalid-report`. Handed to the host's control plane |
 | `GET /v1/fleet/reporters/{owner}/{repo}` | Each enrolled reporter's state and liveness and each label's allowance (`FleetReporterStatusList`), for a GitHub Actions OIDC token from a workflow of that repository (audience: the relay's origin; any event). Handed to the host's control plane |
 | `/v1/accounts/self/…`, `/v2/accounts/self/…`, `/v1/app-registration/…` | Handed to the host's control plane |
 | `/mcp` | The relay's [MCP server](#mcp-server) (Streamable HTTP), when the host mounts one |
@@ -501,7 +501,7 @@ files or secret manager:
 | `HOBO_CI_DB` | Persistent database path, including its adjacent lock file |
 | `HOBO_CI_GITHUB_APP_ID` | Shared HoBo GitHub App ID |
 | `HOBO_CI_GITHUB_APP_KEY_FILE` | RSA App private key file |
-| `HOBO_CI_WEBHOOK_SECRET_FILE` | GitHub webhook secret file; legacy secret env binding also supported |
+| `HOBO_CI_WEBHOOK_SECRET_FILE` | File containing the GitHub webhook secret |
 | `HOBO_CI_CONTROL_TOKENS_FILE` | Account/installation authority and bearer-token hashes |
 | `HOBO_CI_CONFIG` | Optional initial policy seed; persisted configuration wins after first start |
 | `HOBO_CI_HOST`, `HOBO_CI_PORT` | Listen address; defaults to `127.0.0.1:8787` |
@@ -578,13 +578,12 @@ sibling [provider schema](schema/ci-project-providers.schema.json) (exported as
 `@hobo/ci-gh-actions/schema/ci-project-providers.schema.json`). The project
 schema's `Provider` is a relative `$ref` to that file, which is a `oneOf` with
 `additionalProperties: false` on every branch. Every kind carries the base
-fields `id`, `kind`, `connectionRef`, `runsOn` and optional `enabled`; existing
-five-field providers of every kind except `vercel` stay valid unchanged.
+fields `id`, `kind`, `connectionRef`, `runsOn` and optional `enabled`.
 
 | Kind | Extra fields |
 |---|---|
 | `local`, `github`, `blacksmith`, `depot`, `warpbuild`, `hobo-box-worker` | none; `scaleSet`, `engine` and `location` are rejected |
-| `kubernetes` | optional `scaleSet` **or** optional `engine` (never both); neither keeps the existing disposable-pod path |
+| `kubernetes` | optional `scaleSet` or `engine`. With both omitted, the relay can target a separately provisioned runner via its GitHub Actions label. |
 | `vercel` | required `location`: `vercel`, `local` or `remote`; `scaleSet` and `engine` are rejected |
 
 `scaleSet` names an [ARC](https://github.com/actions/actions-runner-controller)
@@ -730,9 +729,7 @@ The same operations are available from `@hobo/ci-gh-actions/project-config`:
 An organization can supply its own config with `--organization-config PATH`.
 Repository profiles replace entire same-named organization profiles; they are
 not merged field by field. Each input document resolves its own typed references;
-repository references cannot reach organization definitions. Existing `templates`
-and `extends` inputs remain supported for compatibility; use typed definitions
-and references for reusable configuration components.
+repository references cannot reach organization definitions. Use typed definitions and references to reuse configuration components.
 The selected environment's trusted target and policy
 digest must still come from a source independent of both files. Distinct
 profiles require distinct `(origin, accountId)` pairs; separate origins can
@@ -821,12 +818,7 @@ On Vercel, the runtime endpoint returns the Sandbox enablement flag, loaded
 allowed-domain patterns, and deployment ID for the process serving the request.
 It does not report credentials, URLs, or settings of an individual runner.
 
-`putPolicy(account, {revision})` (`PUT /v1/accounts/self/policy`) replaces the
-whole account, offers included, so it is served only where the operator owns
-the provider inventory: the Node service enables it (`fullAccountUpdates`), for
-accounts that have no v2 desired policy; the Vercel host answers 410 and takes
-`putDesiredPolicy` only. It changes budgets and publishes fresh allocation
-facts without restarting the relay. Configuration and its audit event commit
+Use `putDesiredPolicy` to change account policy and `putProvider` to update a provisioned offer. Publish observed usage through the observation API. Configuration and its audit event commit
 atomically in the lease journal. Read models, setup records and policy can be rebuilt.
 Changing/removing an active provider identity or repository bridge pin is refused;
 drain the existing hosts before rotating those identities. A connection revoked
@@ -876,6 +868,12 @@ usage completion separately from late reconciliation, preventing double charging
 when a refreshed snapshot already includes that work. Snapshots cannot move
 backward or place account usage in the future. Expired price/allocation evidence
 refuses admission until refreshed; unknown balances are never assumed free.
+
+A configuration update may raise `bootstrapFixedMicros` at the existing
+provider observation. Lowering that estimate or changing a native rate,
+allowance, spend, source or expiry requires a newer provider observation.
+The relay compares observation and coverage timestamps at their supplied
+precision, including fractional seconds.
 
 For a Vercel Sandbox offer with `freeMinutes` zero and no `sandboxAllowance`,
 an account token with `observations:write` may call `reattestRate` to extend
@@ -986,6 +984,9 @@ to tell who cancelled a run.
 
 ## Supported runner hosts
 
+The isolated box daemon requires a valid `runnerRouting` block in the checkout’s
+`.hobo/ci.json`. Startup fails when the file or the block is missing.
+
 | Provider | Host selected by the relay |
 | --- | --- |
 | GitHub | Configured GitHub-hosted Linux x64 label |
@@ -1032,6 +1033,10 @@ check.
 
 OIDC audience, repository, run attempt, workflow path/SHA, App bot actor, provider
 label and lease title are verified before JIT registration. JIT is single use.
+Before dispatch the relay checks that the selected offer still has the expiry
+instant recorded on the lease. A newly published expiry cancels the unused hold
+and requeues the job for current pricing. Equivalent timezone or fractional-second
+spellings keep the original hold.
 Bootstrap checks the official runner archive checksum, filters inherited credentials
 and context, and waits for all executable descendants to stop after cancellation.
 Settlement waits for verified outer-host completion and runner cleanup and includes
@@ -1065,7 +1070,7 @@ through a controller port and a job port the host wires.
 
 | Port | Methods | Where they come from |
 |---|---|---|
-| `containers` (a controller container) | `listWorkerContainers`, `inspectImage`, `create`, `start`, `stop`, `remove`, `isRunning`, `pull` | the isolated worker's `DockerDriver` plus the deps-image `pull` |
+| `containers` (a controller container) | `list`, `inspectImage`, `create`, `start`, `stop`, `remove`, `isRunning`, `pull` | the isolated worker's `DockerDriver` plus the deps-image `pull` |
 | `process` (a controller process, in place of `containers`) | `stage`, `status`, `run` | the worker daemon's supervisor through its control files, `createControllerProcessPort` (below) |
 | `jobs` | `leases`, `runners`, `meshAdvert`, `pauseAdmission`, `resumeAdmission` | the worker's lease store (`ACTIVE_STATES`, `runnerCustody`), GitHub runner presence, the host's mesh advert, the worker's admission gate; across the process boundary, `createWorkerHostJobs` (below) |
 
@@ -1373,12 +1378,15 @@ from the in-flight indexes plus the spend a `ProviderUsagePort` reports
 exposure is configured spend plus holds); finished leases count nothing.
 An index the cache lost comes back with `holdsKnown: false`, and priced offers
 (a per-minute price, or any Sandbox offer) stay paused until the rebuild pass
-calls `markHoldsKnown`; free capacity keeps admitting. Broker budget-policy
-accounts are refused, as they always were on Vercel. Concurrency is checked
-across every account's index and committed by compare-and-set on the
-reserving account's own: two accounts that share one provider account can
-each pass the check in the same instant, so a cross-account shared offer can
-briefly exceed its concurrency by the number of racing accounts.
+calls `markHoldsKnown`. Each provider entitlement belongs to one configured
+account and offer. The relay counts native payer holds across the in-flight
+indexes and uses compare-and-set on the owning account's index to reserve.
+GitHub runner names and bridge titles identify a job but supply no native payer
+evidence. A reconstructed lease from either source stays uncertain and blocks
+that account's admission while the liability is unresolved. Sandbox discovery
+identifies the Vercel billing team. Recovery reserves the full Sandbox charge
+when the matching rate card covers the job, including its proxy VM.
+Broker budget-policy accounts require the shared financial authority.
 
 **Sandbox proxy token.** Derived, not stored: 16 bytes of lease id then the
 first 16 bytes of HMAC-SHA256 of the lease id under `proxyTokenKey`

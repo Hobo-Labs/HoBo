@@ -8,8 +8,7 @@
  * as a `ParsedRoutingSlip` the caller uses without checking again, or as the
  * reason it is no slip. A slip is used only while it has not expired, names
  * the reader's repository, and every runner it names is a committed
- * `runnerRouting.labels` value. Anything else changes nothing: the queue rule
- * decides, as it does with no slip (ADR-0181, R3).
+ * `runnerRouting.labels` value. Automatic dispatch requires a usable slip (ADR-0181, R3).
  *
  * `scripts/ci/runner-routing.mts` holds the same rules without dependencies,
  * for the route job's sparse checkout; the two agree on every fixture.
@@ -33,14 +32,20 @@ export const ROUTING_SLIP_HEARTBEAT_MS = 3 * 60_000;
 /** The classes of `#FleetRoutes`; shards use `trunk` or `pr`. */
 export const ROUTING_SLIP_CLASSES = ["pr", "fork", "trunk"] as const;
 export type RoutingSlipClassName = (typeof ROUTING_SLIP_CLASSES)[number];
-export const ROUTING_SLIP_TIERS = ["fleet", "local", "github"] as const;
+export const ROUTING_SLIP_TIERS = [
+	"fleet",
+	"local",
+	"github",
+	"refused",
+] as const;
 export type RoutingSlipTier = (typeof ROUTING_SLIP_TIERS)[number];
-/** Open reasons send a class to the fleet; refused ones elsewhere; `pinned` either. */
+/** A refusal names no runner. Direct local and GitHub labels require a pin. */
 export const ROUTING_SLIP_OPEN_REASONS = ["fleet-open", "fleet-busy"] as const;
 export const ROUTING_SLIP_REFUSED_REASONS = [
 	"no-node",
 	"no-capacity",
 	"stalled",
+	"local-pin-on-fork",
 ] as const;
 export type RoutingSlipReason =
 	| (typeof ROUTING_SLIP_OPEN_REASONS)[number]
@@ -101,10 +106,12 @@ function reasonFor(
 	tier: RoutingSlipTier,
 	value: string,
 ): RoutingSlipReason | undefined {
+	if (tier === "refused")
+		return ROUTING_SLIP_REFUSED_REASONS.find((reason) => reason === value);
 	if (value === "pinned") return value;
 	return tier === "fleet"
 		? ROUTING_SLIP_OPEN_REASONS.find((reason) => reason === value)
-		: ROUTING_SLIP_REFUSED_REASONS.find((reason) => reason === value);
+		: undefined;
 }
 
 /**
@@ -163,7 +170,12 @@ export function judgeRoutingSlip(
 	const entries = ROUTING_SLIP_CLASSES.map(
 		(name) => [name, message.classes[name]] as const,
 	);
-	if (entries.some(([, entry]) => !context.labels.has(entry?.runner ?? "")))
+	if (
+		entries.some(
+			([, entry]) =>
+				entry?.tier !== "refused" && !context.labels.has(entry?.runner ?? ""),
+		)
+	)
 		return refused("label-not-allowed");
 	const issuedAtMs = timeOf(message.issuedAt);
 	const expiresAtMs = timeOf(message.expiresAt);
@@ -179,8 +191,9 @@ export function judgeRoutingSlip(
 		if (
 			!tier ||
 			!reason ||
-			!LABEL.test(runner) ||
-			GENERIC_RUNNER_LABELS.has(runner)
+			(tier === "refused"
+				? runner !== ""
+				: !LABEL.test(runner) || GENERIC_RUNNER_LABELS.has(runner))
 		)
 			return refused("malformed");
 		classes.set(name, Object.freeze({ runner, tier, reason }));
@@ -188,7 +201,11 @@ export function judgeRoutingSlip(
 	const relay = message.relay;
 	if (!relay || !NODE_ID.test(relay.nodeId) || !COMMIT.test(relay.commit))
 		return refused("malformed");
-	if (expiresAtMs <= issuedAtMs || expiresAtMs <= context.nowMs)
+	if (
+		issuedAtMs > context.nowMs ||
+		expiresAtMs <= issuedAtMs ||
+		expiresAtMs <= context.nowMs
+	)
 		return refused("expired");
 	const route = (name: RoutingSlipClassName): RoutingSlipRoute => {
 		const entry = classes.get(name);

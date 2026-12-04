@@ -10,12 +10,6 @@ import { isJsonObject, isJsonString, type JsonValue } from "../json.js";
 export const ACTOR_HOST_RUNTIME_PORT_VERSION =
 	"hobo.actor-host-runtime-port/v1";
 
-// The port implemented here is the canonical `@hobo/core` actor-host port
-// (ADR-0156); the historical exported names stay as aliases.
-export type ActorHostLease = ActorLease;
-export type ActorHostState<S = unknown> = ActorStateHandle<S>;
-export type ActorHostPort = ActorHost;
-
 export class LeaseConflictError extends Error {
 	constructor(message: string) {
 		super(message);
@@ -74,10 +68,10 @@ export function createInMemoryActorHost(
 		"options.leaseTtlMs",
 	);
 	const leases = new Map<string, LeaseRecord>();
-	const leaseRecords = new WeakMap<ActorHostLease, LeaseRecord>();
+	const leaseRecords = new WeakMap<ActorLease, LeaseRecord>();
 	const streams = new Map<string, ActorStream>();
 
-	const port: ActorHostPort = Object.freeze({
+	const port: ActorHost = Object.freeze({
 		acquire(key: string, request: { holderId: string }) {
 			const actorKey = requireNonEmptyString(key, "key");
 			const holderId = requireNonEmptyString(
@@ -160,13 +154,13 @@ type ActorStream = {
 	snapshot: { seq: number; state: JsonValue; savedAt: string } | null;
 };
 
-class DurableActorState<S> implements ActorHostState<S> {
+class DurableActorState<S> implements ActorStateHandle<S> {
 	readonly key: string;
 	readonly #fold: (state: S, event: FoldEvent) => S;
 	readonly #initialState: S;
 	readonly #stream: ActorStream;
 	readonly #clock: ManualClock;
-	readonly #validateLease: (lease: ActorHostLease) => LeaseRecord;
+	readonly #validateLease: (lease: ActorLease) => LeaseRecord;
 
 	constructor(options: {
 		key: string;
@@ -174,7 +168,7 @@ class DurableActorState<S> implements ActorHostState<S> {
 		initialState: S;
 		stream: ActorStream;
 		clock: ManualClock;
-		validateLease: (lease: ActorHostLease) => LeaseRecord;
+		validateLease: (lease: ActorLease) => LeaseRecord;
 	}) {
 		this.key = options.key;
 		this.#fold = options.fold;
@@ -184,7 +178,7 @@ class DurableActorState<S> implements ActorHostState<S> {
 		this.#validateLease = options.validateLease;
 	}
 
-	append(lease: ActorHostLease, event: FoldEvent) {
+	append(lease: ActorLease, event: FoldEvent) {
 		const leaseRecord = this.#validateLease(lease);
 		const body = normalizeEvent(event);
 		const seq = this.#stream.events.length + 1;
@@ -231,10 +225,10 @@ function createLeaseFacade(
 		clock: ManualClock;
 		leaseTtlMs: number;
 		leases: Map<string, LeaseRecord>;
-		leaseRecords: WeakMap<ActorHostLease, LeaseRecord>;
+		leaseRecords: WeakMap<ActorLease, LeaseRecord>;
 	},
-): ActorHostLease {
-	const lease: ActorHostLease = Object.freeze({
+): ActorLease {
+	const lease: ActorLease = Object.freeze({
 		key: record.key,
 		holderId: record.holderId,
 		fenceToken: record.fenceToken,
@@ -269,10 +263,10 @@ function createLeaseFacade(
 
 function validateLeaseForAppend(
 	leases: Map<string, LeaseRecord>,
-	leaseRecords: WeakMap<ActorHostLease, LeaseRecord>,
+	leaseRecords: WeakMap<ActorLease, LeaseRecord>,
 	clock: ManualClock,
 	key: string,
-	lease: ActorHostLease,
+	lease: ActorLease,
 ) {
 	const leaseRecord = leaseRecords.get(lease);
 	if (!leaseRecord || leaseRecord.key !== key) {

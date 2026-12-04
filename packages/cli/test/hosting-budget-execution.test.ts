@@ -1,209 +1,73 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { parseManifest } from "@hobo/bindles";
-import {
-	createInProcessCredentialBroker,
-	createInProcessExecutor,
-	type SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
-import { createInMemoryActorHost } from "@hobo/data";
-import {
-	createManualClock,
-	createRuntimeLocalEventStore,
-} from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createYardClient,
 	type YardRuntime,
-	type YardSession,
 } from "../src/cloud/yard-client.js";
 import { parseArgv } from "../src/shell/parse.js";
+import {
+	createFakeDelivery,
+	fakeFreightManifestCodec,
+} from "./cd-delivery-fakes.js";
+import {
+	hostingFixture,
+	manifest,
+	session,
+} from "./support/hosting-fixture.js";
 
 const dispose: (() => void)[] = [];
 afterEach(() => {
 	while (dispose.length) dispose.pop()?.();
 });
-const manifest = parseManifest({
-	schema: "hobo.manifest/v1",
-	componentHost: { kind: "wasm", version: "1" },
-	resources: {
-		app: {
-			type: "component.v1",
-			image: "oci://example/app",
-			runtime: "wasm",
-			exports: ["wasi:http/incoming-handler"],
-		},
-	},
-});
-const session: YardSession = {
-	tenant: "tenant",
-	principal: { kind: "user", id: "operator" },
-	token: "fixture",
-	issuedAt: new Date(1000).toISOString(),
-};
 function fixture() {
-	const dataDir = mkdtempSync(join(tmpdir(), "cli-hosting-budget-"));
-	const store = createRuntimeLocalEventStore({
-		dataDir,
-		clock: createManualClock(),
-	});
-	dispose.push(() => {
-		store.close();
-		rmSync(dataDir, { recursive: true, force: true });
-	});
-	let legacyWrites = 0,
-		reservations = 0,
-		supervised = 0,
-		teardowns = 0;
-	const authority: SharedHostingBudgetAuthority = {
-		persistence: "durable-cas",
-		resolve: async () => ({
-			nowMs: 1000,
-			horizonEndMs: 2000,
-			maxObservationAgeMs: 1000,
-			budget: {
-				tenantId: "tenant",
-				budgetId: "hosting",
-				scopeId: "camp",
-				periodId: "period",
-				policyRevision: "r1",
-				ledgerSeq: 0,
-				currency: "USD",
-				periodStartMs: 0,
-				periodEndMs: 3000,
-				capMicros: 100,
-				settledMicros: 0,
-				committedMicros: 0,
-				unresolvedMicros: 0,
-				recoveryReserveMicros: 0,
-				observedAtMs: 1000,
-				validUntilMs: 3000,
-				providerAccountId: "",
-			},
-			quotes: [
-				{
-					id: "quote",
-					resourceName: "app",
-					definitionId: "host",
-					providerId: "host",
-					providerAccountId: "account",
-					currency: "USD",
-					rateMicros: 10,
-					billingUnit: "request",
-					billingPeriodMs: 0,
-					source: "https://example.test/quote",
-					observedAtMs: 1000,
-					validUntilMs: 3000,
-					liabilityEndsAtMs: 2000,
-					entitlementId: "",
-					minimumQuantity: 0,
-					roundUpQuantity: false,
-					fixedCostMicros: 0,
-					transitionCostMicros: 0,
-				},
-			],
-			usages: [
-				{
-					resourceName: "app",
-					unit: "request",
-					expectedQuantity: 1,
-					boundedQuantity: 1,
-				},
-			],
-			entitlements: [],
-			providerBudgets: [],
-		}),
-		reserve: async (request) => {
-			reservations++;
-			return { ok: true, reservationId: request.reservationId };
-		},
-		lookup: async () => ({ status: "held", reservedMicros: 10 }),
-		claimExecution: async () => ({ ok: true }),
-		uncertain: async () => {},
-		settle: async () => ({ ok: true }),
-	};
-	const runtime: YardRuntime = {
-		store,
-		actorHost: createInMemoryActorHost(),
-		broker: createInProcessCredentialBroker(),
-		executor: createInProcessExecutor({
-			iac: {
-				id: "legacy",
-				preview: async () => ({ changes: 1, summary: "legacy" }),
-				apply: async () => {
-					legacyWrites++;
-					return {};
-				},
-				destroy: async () => {
-					legacyWrites++;
-				},
-				refresh: async () => ({ drift: false, observed: {} }),
-			},
-		}),
-		registry: {
-			catalogHash: "sha256:fixture",
-			providers: () => ["host"],
-			definitions: () => [
-				{
-					id: "host",
-					providerId: "host",
-					port: "compute",
-					features: ["http"],
-					regions: ["us"],
-					specificity: 1,
-					priority: 0,
-					cost: { sku: "host", unit: "request", marginalPrice: "0.00001" },
-					satisfies: () => ({ kind: "full" }),
-				},
-			],
-		},
-		hostingBudgetAuthority: authority,
-		defaultHostingBudgetId: "hosting",
-		hostingBudgetRequired: true,
-		hostingExecution: {
-			up: async ({ admission }) => {
-				supervised++;
-				return {
-					status: "waiting",
-					deploymentId: admission.deploymentId,
-					planHash: admission.planHash,
-					plan: admission.plan,
-					provisioned: [],
-					progress: [],
-				};
-			},
-			down: async ({ deploymentId }) => {
-				teardowns++;
-				return {
-					status: "needs-human",
-					deploymentId,
-					destroyed: [],
-					progress: [],
-				};
-			},
-		},
-	};
-	return {
-		runtime,
-		counts: () => ({ legacyWrites, reservations, supervised, teardowns }),
-	};
+	const fx = hostingFixture();
+	dispose.push(fx.close);
+	return fx;
 }
+
 describe("production CLI budget execution", () => {
-	it("forwards authoritative admission to the supervisor without legacy provider effects", async () => {
+	it.each([
+		"cloud",
+		"cd",
+	] as const)("supervises budgeted deployments under the %s authority", async (kind) => {
 		const fx = fixture();
-		expect(
-			(
-				await createYardClient(fx.runtime).up(manifest, {
-					deploymentId: "one",
-					session,
-				})
-			).status,
-		).toBe("waiting");
+		const fake = createFakeDelivery({
+			store: fx.runtime.store,
+			registry: fx.runtime.registry,
+			orchestrator: fx.runtime,
+			tenant: session.tenant,
+		});
+		const deployment: YardRuntime["deployment"] =
+			kind === "cloud"
+				? { kind }
+				: { kind, cd: fake.cd, freightManifest: fakeFreightManifestCodec };
+		const options = { deploymentId: "one", session };
+		const original = await createYardClient(fx.runtime).up(manifest, options);
+		expect(original.status).toBe("waiting");
+		const held = fx.ledger.lookup("hosting:tenant:one");
+		expect(held).toMatchObject({ status: "held", reservedMicros: 10 });
+		const { hostingExecution: supervisor, ...runtime } = fx.runtime;
+		const refused = await createYardClient({ ...runtime, deployment }).up(
+			manifest,
+			options,
+		);
+		expect(refused).toMatchObject({
+			status: "rejected",
+			remediations: [{ code: "budget.authority-required" }],
+		});
+		if (!supervisor) throw new Error("fixture supervisor missing");
+		const resumed = await createYardClient({
+			...runtime,
+			deployment,
+			hostingExecution: supervisor,
+		}).up(manifest, options);
+		expect(resumed).toEqual(original);
+		expect(fx.ledger.lookup("hosting:tenant:one")).toEqual(held);
+		expect(fake.calls).toEqual([]);
 		expect(fx.counts()).toEqual({
-			legacyWrites: 0,
+			directWrites: 0,
 			reservations: 1,
-			supervised: 1,
+			supervised: 2,
 			teardowns: 0,
 		});
 	});
@@ -219,7 +83,7 @@ describe("production CLI budget execution", () => {
 			).status,
 		).toBe("rejected");
 		expect(fx.counts().reservations).toBe(0);
-		expect(fx.counts().legacyWrites).toBe(0);
+		expect(fx.counts().directWrites).toBe(0);
 	});
 	it("plans against trusted evidence without consuming a reservation", async () => {
 		const fx = fixture();
@@ -275,7 +139,7 @@ describe("production CLI budget execution", () => {
 		expect(objectives).toEqual(["maximize-credits"]);
 		expect(fx.counts().reservations).toBe(0);
 	});
-	it("uses durable admission history for teardown after the manifest financial policy is removed", async () => {
+	it("honors a recorded hosting reservation when the Yard switches to CD without a configured budget", async () => {
 		const fx = fixture(),
 			client = createYardClient(fx.runtime);
 		await client.up(manifest, { deploymentId: "one", session });
@@ -284,12 +148,29 @@ describe("production CLI budget execution", () => {
 			defaultHostingBudgetId: _default,
 			...runtime
 		} = fx.runtime;
-		await createYardClient(runtime).down(manifest, {
-			deploymentId: "one",
-			session,
+		const fake = createFakeDelivery({
+			store: runtime.store,
+			registry: runtime.registry,
+			orchestrator: runtime,
+			tenant: session.tenant,
 		});
+		const cdClient = createYardClient({
+			...runtime,
+			deployment: {
+				kind: "cd",
+				cd: fake.cd,
+				freightManifest: fakeFreightManifestCodec,
+			},
+		});
+		const options = { deploymentId: "one", session };
+		expect(await cdClient.up(manifest, options)).toMatchObject({
+			status: "rejected",
+			reason: expect.stringContaining("budget ID"),
+		});
+		await cdClient.down(manifest, options);
+		expect(fake.calls).toEqual([]);
 		expect(fx.counts().teardowns).toBe(1);
-		expect(fx.counts().legacyWrites).toBe(0);
+		expect(fx.counts().directWrites).toBe(0);
 	});
 	it("parses budget identity only on hosting verbs and rejects a missing value", () => {
 		expect(parseArgv(["up", "--budget", "hosting"]).flags.budgetId).toBe(

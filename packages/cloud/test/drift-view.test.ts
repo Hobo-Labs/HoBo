@@ -45,7 +45,7 @@ function plan(...names: string[]) {
 	return {
 		schema: DEPLOYMENT_PLAN_SCHEMA,
 		dependencyOrder: names,
-		objective: "cost",
+		objective: "min-cost",
 		resources: names.map((name) => ({
 			name,
 			port: "http",

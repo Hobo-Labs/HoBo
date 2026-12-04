@@ -175,6 +175,10 @@ export function crashingBinding(
 			? undefined
 			: {
 					fence: {
+						heldToken: (scope) =>
+							injector.read(at("fence.heldToken"), () =>
+								fence.heldToken(scope),
+							),
 						raise: (request) =>
 							injector.effect(at("fence.raise"), () => fence.raise(request)),
 						release: (request) =>

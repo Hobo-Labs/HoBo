@@ -142,8 +142,7 @@ session discovery may use a separate HTTPS host, but placement credentials and
 claim tokens cannot be forwarded there. Session, placement, and claim POSTs
 refuse redirects. `test/broker-remote-*.test.ts` pins this HTTP boundary.
 Cloudflare/Vercel credentials select exact-resource resolvers unless an explicit
-Pulumi adapter or live Pulumi setting takes precedence. `HOBO_DEPLOY_RESOLVERS`
-is retained as a compatibility spelling and no longer selects fixture uploads.
+Pulumi adapter or live Pulumi setting takes precedence.
 
 `identity agent discover|register|status|claim|poll|token|rotate|revoke` exposes
 `@hobo/auth-md` in the composed CLI. An explicitly selected broker can advertise
@@ -702,7 +701,7 @@ refused rather than shadowed.
   here rather than re-redacted.
 - **Preflight reports the resolver lane separately from the backend.**
   `describeDeployTarget` returns `lane: "resolver"` for credentialed
-  Cloudflare/Vercel regardless of the deprecated `HOBO_DEPLOY_RESOLVERS` flag. It does not model explicit
+  Cloudflare or Vercel deployments. It does not model explicit
   Pulumi adapter overrides or `HOBO_PULUMI_LIVE=1`; use `selectIacProvider`
   precedence above to determine those paths. Credential presence and a
   preflight `live` flag do not establish provider authorization or readiness.

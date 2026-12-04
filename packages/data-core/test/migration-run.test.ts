@@ -8,6 +8,7 @@ import {
 	createEventStoreMigrationJournal,
 	createMemoryMigrationJournal,
 	createReferenceEngine,
+	DataCoreError,
 	type DatasetSchema,
 	type EngineBinding,
 	encodeRecordKey,
@@ -327,7 +328,13 @@ describe("migration journal", () => {
 			"mixed",
 			{
 				type: MIGRATION_EVENTS.Planned,
-				data: { migrationId: "mixed", pattern: "offline-copy" },
+				data: {
+					migrationId: "mixed",
+					pattern: "offline-copy",
+					realization: "hub",
+					plannedAt: NOW,
+					phases: ["plan"],
+				},
 			},
 			0,
 		);
@@ -347,6 +354,58 @@ describe("migration journal", () => {
 			}),
 			/planned as offline-copy/u,
 		);
+	});
+
+	test("durable replay refuses unsupported envelopes before exposing their evidence", async () => {
+		for (const [version, data] of [
+			[
+				1,
+				{
+					migrationId: "proof",
+					pattern: "in-place-evolve",
+					phases: ["expand", "backfill", "contract"],
+					plannedAt: NOW,
+				},
+			],
+			[
+				2,
+				{
+					migrationId: "proof",
+					phases: "expand,backfill,contract",
+					plannedAt: NOW,
+				},
+			],
+			[
+				2,
+				{
+					migrationId: "proof",
+					pattern: "in-place-evolve",
+					phases: ["expand"],
+					plannedAt: NOW,
+					fenceToken: "synthetic-refusal-marker",
+				},
+			],
+		] as const) {
+			const store = createMemoryEventStore(() => NOW);
+			const journal = createEventStoreMigrationJournal(store, {
+				tenant: "acme",
+				actor: ACTOR,
+			});
+			const streamId = "migration:proof";
+			await store.append(
+				streamId,
+				[{ type: MIGRATION_EVENTS.Planned, v: version, data }],
+				{ expectedSeq: 0, tenant: "acme", actor: ACTOR },
+			);
+			await assert.rejects(
+				async () => journal.load("proof"),
+				(error) =>
+					error instanceof DataCoreError &&
+					error.code === "UNSUPPORTED_MIGRATION_EVIDENCE" &&
+					!error.message.includes("synthetic-refusal-marker"),
+			);
+			assert.equal(store.getStreamHead(streamId)?.revision, 1);
+		}
 	});
 
 	test("the event-store journal persists facts as a stream and replays them", async () => {
@@ -428,7 +487,7 @@ describe("in-place-evolve policy and erasure", () => {
 	};
 	const gate = () => ({
 		gateId: "g",
-		consumersOnLegacySchema: [],
+		consumersOnSourceSchema: [],
 		verifiedAt: NOW,
 	});
 
@@ -470,7 +529,7 @@ describe("in-place-evolve policy and erasure", () => {
 		assert.equal(rolled?.data.erasuresReplayed, 3);
 	});
 
-	test("without the new hooks the fact sequence is the original executor's", async () => {
+	test("an in-place run journals its pattern, verification and cutover", async () => {
 		const result = await runInPlaceEvolve({
 			port: fakePort(),
 			plan,
@@ -494,6 +553,7 @@ describe("in-place-evolve policy and erasure", () => {
 		);
 		assert.deepEqual(result.facts[0]?.data, {
 			migrationId: "evolve",
+			pattern: "in-place-evolve",
 			phases: ["expand", "backfill", "contract"],
 			plannedAt: NOW,
 		});

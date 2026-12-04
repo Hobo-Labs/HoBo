@@ -131,6 +131,23 @@ describe("topology files (parse once with the generated schemas)", () => {
 		expect(box?.management).toBe(CampManagement.MANAGED);
 	});
 
+	it.each([
+		undefined,
+		" \t",
+	])("refuses an undeclared environment on a Camp and on a nested Yard Camp (%j)", (envType) => {
+		const options = { stationId: "local", source: "topology.ts" };
+		const camps = [{ ...fixture("runner-camp.json"), envType }];
+		const yard = { ...RELAY, camps: [{ kind: "camp", id: "prod", envType }] };
+		expect(parseTopologyExports({ camps }, options)).toMatchObject({
+			ok: false,
+			code: "cd-topology-invalid",
+		});
+		expect(parseTopologyExports({ default: yard }, options)).toMatchObject({
+			ok: false,
+			code: "cd-topology-invalid",
+		});
+	});
+
 	it("refuses a malformed Camp record", () => {
 		const parsed = parseTopologyExports(
 			{ camps: [{ campId: "x/y", yardId: "x", envTyp: "ci" }] },

@@ -12,7 +12,8 @@ export type JsonValue =
 	| JsonObject;
 
 export function isJsonString<T>(value: T): value is T & string {
-	return tagOf.call(value) === "[object String]";
+	// oxlint-disable-next-line anti-slop/no-runtime-typeof -- JSON string fields must be primitive; boxed values and custom toStringTag objects are not journal evidence.
+	return typeof value === "string";
 }
 
 export function isJsonNumber<T>(value: T): value is T & number {

@@ -16,7 +16,7 @@ import {
 
 const productionContext = {
   deploymentId: "deploy-checkout-prod",
-  objective: "cost",
+  objective: "min-cost",
   context: {
     envType: "production",
     app: "checkout",
@@ -27,7 +27,7 @@ const productionContext = {
 
 const helloBindleContext = {
   deploymentId: "deploy-hello-bindle-preview",
-  objective: "cost",
+  objective: "min-cost",
   context: {
     envType: "ephemeral",
     app: "hello-bindle",

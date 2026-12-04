@@ -37,3 +37,5 @@ The package's accepted record is the read model behind a small event flow:
 No runtime engine, projector, or event store is implemented here; this is a
 design-time contract that names the command, event, actor, and projection
 boundaries so later implementation inherits a consistent vocabulary.
+
+Each resolved resource pins its decision ID, definition ID and `catalogContentHash` in its Set. Resource admission checks this receipt before calculating the Set content address.

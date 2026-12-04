@@ -1,7 +1,6 @@
 export * from "./_generated/ci_pb.js";
 export * from "./_generated/policy_pb.js";
-export { allocationQuote } from "./accounting.js";
-export { parseConfiguration, positiveId } from "./config.js";
+export { isCiOfferBackend, parseConfiguration, positiveId } from "./config.js";
 export {
 	accountEventPage,
 	accountOwnsJob,
@@ -35,14 +34,10 @@ export {
 export * from "./fleet/index.js";
 export {
 	DEFAULT_GITHUB_MACHINE_TYPE,
-	type FleetBackend,
-	type FleetMember,
-	type FleetSelection,
 	isGithubLatestLabel,
 	isIsolatedFleetProvider,
 	isOverflowRunnerLabel,
 	queuedDemandLabels,
-	selectFleetBackend,
 	shouldAbortIsolatedFleetLease,
 } from "./fleet-overflow.js";
 export * from "./fleet-v2/index.js";
@@ -77,7 +72,10 @@ export {
 	SLSA_PROVENANCE_PREDICATE,
 	writeCiFreightManifest,
 } from "./freight.js";
-export { isIsolatedRetirementTransition } from "./isolated-retirement.js";
+export {
+	isIsolatedRetirementTransition,
+	validateIsolatedRetirementTransition,
+} from "./isolated-retirement.js";
 export type { CiObserver, QuarantinedWebhook } from "./observer.js";
 export {
 	ciBudgetIdentity,
@@ -91,7 +89,9 @@ export {
 	effectiveCiAccount,
 	type ParsedCiPolicy,
 	parseCiPolicy,
+	scopedBudgetSignalUpdate,
 } from "./policy.js";
+export { type CiPayerId, ciPayerId } from "./provider-account.js";
 export { providerFreeRunnerMinutes } from "./provider-allocation.js";
 export {
 	ACTIVE_STATES,

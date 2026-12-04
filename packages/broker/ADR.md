@@ -52,8 +52,7 @@ policies, wraps policy enforcement (OPA-shaped), contract enforcement
    (`reconciler_mode`, optional `publisher`) and every accepted receipt is
    handed to `@hobo/cd` as a promotion request
    (`createReconcilerDeliveryPlane`). Argo CD / Flux rendering lives in
-   `@hobo/cd-gitops`; the legacy `argo` engine maps to its `argo-cd`
-   publisher.
+   `@hobo/cd-gitops`, which resolves the configured publisher target.
 6. **Connector registry stores configuration, never credentials.**
    Well-known kinds (`github-app`, `pulumi`, `azure`, `vercel`, `cloudflare`)
    have required-setting parsers; `credentialRef` points into the token broker

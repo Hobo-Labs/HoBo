@@ -19,9 +19,11 @@ Promotes:
 - `src/draft/technical-proofs/hobo-cli-shell-contract/` (CLI shell, parser, registry, renderer, dispatch seam)
 - `src/draft/technical-proofs/hobo-new-scaffold-contract/` (`hobo new` offline scaffolds)
 
-`hobo new -t todo|api|agent|fullstack` is a compatibility adapter. File bodies
-come from `@hobo/patterns` `starter.cli.*` catalog trees (ADR-0153). Aliases
-stay the public contract; do not fork starter text back into this package.
+`hobo new my-app --template starter.cli.api` scaffolds the API starter from
+the `@hobo/patterns` catalog. The other IDs are `starter.cli.todo`,
+`starter.cli.agent` and `starter.cli.fullstack`. An omitted selector uses
+`starter.cli.api`. A short name such as `api` resolves only when one catalog
+manifest declares it. Scaffold metadata and receipts always record the full ID.
 - `src/draft/technical-proofs/hobo-build-cli-contract/` (`hobo build` orchestration, HOBO-613 / S1-23)
 - `src/draft/epic-proofs/cli-mcp-developer-experience/` (CLI↔MCP parity boundary)
 
@@ -32,6 +34,18 @@ builds require the real componentizer toolchain. Product container builds use a
 service Dockerfile through Docker Buildx or self-hosted BuildKit
 (`HOBO_CONTAINER_BUILDER=buildctl`). Library fixture callers retain the
 componentizer seam and contract artifact lane for digest-parity tests.
+
+## Yard deployment
+
+A `YardRuntime` passed to `createYardClient`, `createUpCommand` or `createDownCommand`
+selects its deployment authority explicitly. Use `deployment: { kind: "cloud" }`
+for the gateway and orchestrator, or `deployment: { kind: "cd", cd, freightManifest }`
+to promote Freight and reconcile a Camp. CD teardown checks for outstanding resources
+in the original deployment journal before reporting success.
+
+A budgeted hosting request stays with its hosting supervisor across retries and
+teardown, including a restart between taking a financial hold and recording its
+reservation. Reconnect that supervisor and use the original budget ID to retry.
 
 ## Surface
 
@@ -45,6 +59,9 @@ Canonical verbs: **43**, defined in `src/shell/verbs.ts` — including lifecycle
 `trails`, `new`), plus `recipes`, `offer`, `messaging`, and `serve`.
 
 Global flags: `--json`, `--camp <camp>`, `--cwd <path>`, `--verbose`, `-q`, `--help`.
+
+An unwired command exits with status 1. Its `--json` response contains
+`ok: false`, `status: "not_implemented"`, and `code: "HOBO_CLI_STUB"`.
 
 Subcommand flags: `deploy`, `incident` and `serve` subcommands declare their
 own flags in `src/shell/subcommands.ts` (`DEPLOY_SUBCOMMANDS`,
@@ -74,6 +91,16 @@ protobuf/CUE contracts continue to describe the command output.
 This package exposes `dispatchCommand` for MCP parity; the composed MCP binary
 ships from `@hobo/hobo` (`hobo-mcp`).
 
+When a Yard uses continuous delivery, `hobo down` checks the deployment journal
+against the Camp's physical resource inventory. An active resource recorded by a
+direct deployment can share its name with a resource created by a different
+Set. If the Camp lacks the original resource's physical ID, teardown exits with
+`HOBO_TEARDOWN_UNVERIFIED` and lists the affected names in
+`data.unverifiedResources`. The same result applies if the deployment journal
+still records active resources after the Camp reports convergence. The owning
+Yard can complete teardown and record each destruction. A repeated `down` on
+an empty estate succeeds.
+
 ## Usage
 
 Library consumers import from `@hobo/cli`. A caller that only needs the verb
@@ -87,7 +114,7 @@ until runtimes are injected):
 ```bash
 pnpm exec turbo run build --filter @hobo/cli
 node packages/cli/dist/bin/hobo.js --help
-node packages/cli/dist/bin/hobo.js new my-app -t api
+node packages/cli/dist/bin/hobo.js new my-app -t starter.cli.api
 ```
 
 Product composition (recommended for end-to-end local lane):

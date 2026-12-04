@@ -141,20 +141,10 @@ describe("validatePatternCatalog", () => {
 		expect(report.ok).toBe(false);
 	});
 
-	it("also collides legacy aliases against current ones", () => {
-		const report = validatePatternCatalog({
-			catalog: catalog(
-				pattern({ aliases: ["rest"] }),
-				pattern({ id: "bindle.web", legacyAliases: ["rest"] }),
-			),
-		});
-		expect(report.ok).toBe(false);
-	});
-
 	it("allows one pattern to repeat its own alias", () => {
 		// Same id claiming the same alias twice is redundant, not ambiguous.
 		const report = validatePatternCatalog({
-			catalog: catalog(pattern({ aliases: ["rest"], legacyAliases: ["rest"] })),
+			catalog: catalog(pattern({ aliases: ["rest", "rest"] })),
 		});
 		expect(report.ok).toBe(true);
 	});

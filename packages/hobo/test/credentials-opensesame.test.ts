@@ -425,29 +425,26 @@ describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
 
 	it("refuses a placeholder token before any request", () => {
 		for (const VERCEL_TOKEN of [placeholder, plainToken, "", undefined]) {
-			for (const resolvers of [undefined, "1"]) {
-				const { fetch, calls } = countingFetch();
-				let refusal: unknown;
-				try {
-					selectIacProvider({
-						...selectionDeps,
-						env: {
-							HOBO_CREDENTIALS: "opensesame",
-							VERCEL_TOKEN,
-							HOBO_DEPLOY_RESOLVERS: resolvers,
-						},
-						vercelFetch: fetch,
-					});
-				} catch (error) {
-					refusal = error;
-				}
-				expect(refusal).toBeInstanceOf(OpenSesameCredentialsError);
-				if (refusal instanceof OpenSesameCredentialsError) {
-					expect(refusal.code).toBe("OPENSESAME_PLACEHOLDERS_ONLY");
-					if (VERCEL_TOKEN) expect(refusal.message).not.toContain(VERCEL_TOKEN);
-				}
-				expect(calls()).toBe(0);
+			const { fetch, calls } = countingFetch();
+			let refusal: unknown;
+			try {
+				selectIacProvider({
+					...selectionDeps,
+					env: {
+						HOBO_CREDENTIALS: "opensesame",
+						VERCEL_TOKEN,
+					},
+					vercelFetch: fetch,
+				});
+			} catch (error) {
+				refusal = error;
 			}
+			expect(refusal).toBeInstanceOf(OpenSesameCredentialsError);
+			if (refusal instanceof OpenSesameCredentialsError) {
+				expect(refusal.code).toBe("OPENSESAME_PLACEHOLDERS_ONLY");
+				if (VERCEL_TOKEN) expect(refusal.message).not.toContain(VERCEL_TOKEN);
+			}
+			expect(calls()).toBe(0);
 		}
 	});
 

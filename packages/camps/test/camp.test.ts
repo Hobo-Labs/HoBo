@@ -4,9 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
 	attachCampToYard,
 	CAMP_BINDLE_OWNERSHIP_FORBIDDEN,
-	CAMP_MIGRATION_CODE,
+	CAMP_PROVIDER_SELECTION_FORBIDDEN,
 	camp,
-	providerSelection,
 	withResolvers,
 } from "../src/index.js";
 
@@ -30,11 +29,15 @@ describe("camp() — provider-neutral, no bindle ownership", () => {
 	it("rejects bindle ownership on camp", () => {
 		expect(() =>
 			camp("dev", {
+				envType: "development",
 				bindle: { kind: "bindle" },
-			}),
+			} as never),
 		).toThrow(/must not own a Bindle/);
 		try {
-			camp("dev", { bindle: { kind: "bindle" } });
+			camp("dev", {
+				envType: "development",
+				bindle: { kind: "bindle" },
+			} as never);
 		} catch (error) {
 			expect((error as { code?: string }).code).toBe(
 				CAMP_BINDLE_OWNERSHIP_FORBIDDEN,
@@ -45,13 +48,19 @@ describe("camp() — provider-neutral, no bindle ownership", () => {
 	it("rejects provider selection on camp authoring", () => {
 		expect(() =>
 			camp("dev", {
-				defaultProvider: providerSelection("aws"),
-			}),
+				envType: "development",
+				defaultProvider: { providerId: "aws" },
+			} as never),
 		).toThrow(/must not select a cloud provider/);
 		try {
-			camp("dev", { defaultProvider: providerSelection("local") });
+			camp("dev", {
+				envType: "development",
+				defaultProvider: { providerId: "local" },
+			} as never);
 		} catch (error) {
-			expect((error as { code?: string }).code).toBe(CAMP_MIGRATION_CODE);
+			expect((error as { code?: string }).code).toBe(
+				CAMP_PROVIDER_SELECTION_FORBIDDEN,
+			);
 		}
 	});
 

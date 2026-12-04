@@ -364,6 +364,7 @@ export function createSqliteEngine(options: SqliteEngineOptions): SqliteEngine {
 			},
 		},
 		fence: {
+			heldToken: (scope) => store.heldFenceToken(scope),
 			raise(request) {
 				return { fenceToken: store.raiseFence(request.scope) };
 			},

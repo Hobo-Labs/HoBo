@@ -55,24 +55,7 @@ describe("describeDeployTarget", () => {
 });
 
 describe("resolver lane", () => {
-	it.each([
-		"0",
-		"false",
-		"true",
-		"",
-		" 1",
-	])("does not opt into resolvers for %j", (value) => {
-		const target = describeDeployTarget({
-			VERCEL_TOKEN: "t",
-			HOBO_DEPLOY_RESOLVERS: value,
-		});
-		expect(target.lane).toBe("resolver");
-	});
-	// The lane is reported separately from the cloud because the two converge
-	// differently: a resolver re-run adopts an existing resource, where the
-	// bespoke clients re-upload. An operator reading only "cloudflare" would
-	// not know which behaviour they are about to get.
-	it("reports the bespoke client when the opt-in is absent", () => {
+	it("reports Cloudflare’s funding requirements", () => {
 		const target = describeDeployTarget({
 			CLOUDFLARE_API_TOKEN: "t",
 			CLOUDFLARE_ACCOUNT_ID: "a",
@@ -80,30 +63,15 @@ describe("resolver lane", () => {
 		expect(target.backend).toBe("cloudflare");
 		expect(target.lane).toBe("resolver");
 		expect(target.summary).toContain("authoritative hosting budget");
-	});
-
-	it("reports the resolver plane when opted in", () => {
-		const target = describeDeployTarget({
-			CLOUDFLARE_API_TOKEN: "t",
-			CLOUDFLARE_ACCOUNT_ID: "a",
-			HOBO_DEPLOY_RESOLVERS: "1",
-		});
-		expect(target.lane).toBe("resolver");
 		expect(target.summary).toContain("native liability evidence");
 	});
 
-	it("switches Vercel onto the resolver plane too", () => {
-		expect(
-			describeDeployTarget({ VERCEL_TOKEN: "t", HOBO_DEPLOY_RESOLVERS: "1" })
-				.lane,
-		).toBe("resolver");
+	it("selects the Vercel resolver when a token is present", () => {
+		expect(describeDeployTarget({ VERCEL_TOKEN: "t" }).lane).toBe("resolver");
 	});
 
-	it("never engages the resolver lane without a credential", () => {
-		// The opt-in alone must not turn the credential-free default into a
-		// live deploy — it can only change WHICH driver a credentialed deploy
-		// uses, never whether one happens.
-		const target = describeDeployTarget({ HOBO_DEPLOY_RESOLVERS: "1" });
+	it("reports in-memory execution without credentials", () => {
+		const target = describeDeployTarget({});
 		expect(target.backend).toBe("in-memory");
 		expect(target.lane).toBe("in-memory");
 		expect(target.live).toBe(false);

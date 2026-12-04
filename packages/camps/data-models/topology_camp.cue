@@ -1,17 +1,13 @@
 package data_models
 
-#ResolutionOrder: ["bindings", "tiers", "defaultProvider"]
-
-#ProviderSelection: {
-	kind:        "provider-selection"
-	provider_id: string & !=""
-	selector:    string & !=""
-}
-
 #CampTopology: {
-	id:               string & !=""
-	env:              string & !=""
-	env_type:         string & !=""
-	provider_id:      string & !=""
-	resolution_order: #ResolutionOrder
+	id:                    string & !=""
+	env:                   string & !=""
+	env_type:              string & =~#"[^[:space:]\p{Z}\x{FEFF}]"#
+	derived_provider_id?:  string & !=""
+	enclosing_yard_id?:    string & !=""
+	require?:              [...string]
+	prefer?:               [...string]
+	labels?:               [string]: string
+	runtime_requirements?: [...string]
 }

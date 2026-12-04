@@ -1,11 +1,9 @@
 syntax = "proto3";
 package hobo.ci.gh_actions.v1;
 
-// The fleet verdict: what a relay tells runner routing about one repository
-// before a run's jobs are queued. It names only the fleet labels new work
-// should stay off right now. A label it does not name is not vouched for:
-// routing decides that label from GitHub's queue, as it does when there is no
-// verdict at all. Nothing in it is secret, and it carries no capacity figure.
+// The hosted reporting API publishes the labels a repository's enrolled
+// reporters agree are blocked, subject to each label's daily allowance.
+// Runner selection is carried separately in routing_slip.proto.
 
 // Why a label is blocked. `reason` is one of:
 //   no-node      no live, healthy node serves the label;

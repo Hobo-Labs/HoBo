@@ -80,15 +80,8 @@ export const HOSTED_LABEL = "ubuntu-24.04";
 export const NOTICE_TITLE = "hobo-ci-route";
 export const FALLBACK_TITLE = "hobo-ci-route-fallback";
 /**
- * How the route script's own fallback warning starts (`SLIP_FALLBACK_PREFIX`
- * in `route-runner.mts`): no slip could be used and the queue decided. The
- * notice carries why, so H1 counts only the warnings that say the route did
- * not run at all.
- */
-export const SLIP_FALLBACK_PREFIX = "routing slip not used";
-/**
- * The fallbacks that mean the relay has no current slip (`ABSENT_SLIP_WHYS`
- * in `route-runner.mts`): H3. Any other fallback is a slip that was there
+ * The refusal reasons that mean the relay has no current slip (`ABSENT_SLIP_WHYS`
+ * in `route-runner.mts`): H3. Other unusable slips trigger H2 when the slip was there
  * and could not be used, or could not be read: H2.
  */
 export const ABSENT_SLIP_WHYS: ReadonlySet<string> = new Set([
@@ -314,20 +307,19 @@ export type SignalResult = Readonly<{
 	evidence: readonly string[];
 }>;
 
-/** A route notice (v2): what became of the slip (`used`, `fallback`, `unasked`) and why. */
+/** A route notice (v2): what became of the slip (`used`, `refused`, `unasked`) and why. */
 export type RouteNotice = Readonly<{
-	slip: string;
+	slip: "used" | "refused" | "unasked";
 	why: string;
-	refusedBy: string;
+	refusedBy: "slip" | "none";
 }>;
 
 /** What took a run off the fleet, for the paid-minutes split. */
-export type Refusal = "slip" | "queue" | "none" | "fallback" | "unrouted";
+export type Refusal = "pin" | "fleet" | "fallback" | "unrouted";
 
 export type RefusalMinutes = {
-	slip: number;
-	queue: number;
-	none: number;
+	pin: number;
+	fleet: number;
 	fallback: number;
 	unrouted: number;
 };
@@ -394,11 +386,17 @@ function plural(count: number, word: string): string {
 export function parseRouteNotice(message: string): RouteNotice | undefined {
 	const record = asObject(parseJson(message));
 	const slip = asText(record?.slip);
-	if (asNumber(record?.v) !== 2 || !slip) return undefined;
+	const refusedBy = asText(record?.refusedBy);
+	if (
+		asNumber(record?.v) !== 2 ||
+		(slip !== "used" && slip !== "refused" && slip !== "unasked") ||
+		(refusedBy !== "slip" && refusedBy !== "none")
+	)
+		return undefined;
 	return {
 		slip,
 		why: asText(record?.why) ?? "",
-		refusedBy: asText(record?.refusedBy) ?? "",
+		refusedBy,
 	};
 }
 
@@ -427,18 +425,21 @@ export function routeEvidence(pages: RunPages): RouteEvidence {
 	const checks = [...routeCheckRuns(pages.jobs)].sort(
 		(a, b) => Number(b.name === ROUTE_JOB) - Number(a.name === ROUTE_JOB),
 	);
-	for (const job of checks)
-		for (const annotation of pages.annotations.get(job.id) ?? []) {
-			// A slip fallback is not the route failing: its notice says why.
-			if (
-				annotation.title === FALLBACK_TITLE &&
-				!annotation.message.startsWith(SLIP_FALLBACK_PREFIX)
-			)
-				fallbacks.push(annotation.message);
-			if (annotation.title !== NOTICE_TITLE) continue;
+	for (const job of checks) {
+		const annotations = pages.annotations.get(job.id) ?? [];
+		const decisions = annotations.flatMap((annotation) => {
+			if (annotation.title !== NOTICE_TITLE) return [];
 			const notice = parseRouteNotice(annotation.message);
-			if (notice) notices.push(notice);
-		}
+			return notice ? [notice] : [];
+		});
+		notices.push(...decisions);
+		if (!decisions.some((notice) => notice.refusedBy === "slip"))
+			fallbacks.push(
+				...annotations
+					.filter((annotation) => annotation.title === FALLBACK_TITLE)
+					.map((annotation) => annotation.message),
+			);
+	}
 	return { run: pages.run, notices, fallbacks };
 }
 
@@ -479,7 +480,7 @@ export function signalH2(
 	for (const entry of evidence)
 		for (const notice of entry.notices) {
 			if (notice.slip === "used") read += 1;
-			if (notice.slip !== "fallback" || ABSENT_SLIP_WHYS.has(notice.why))
+			if (notice.slip !== "refused" || ABSENT_SLIP_WHYS.has(notice.why))
 				continue;
 			read += 1;
 			lines.push(`${entry.run.htmlUrl}: ${notice.why}`);
@@ -498,12 +499,11 @@ export function signalH2(
 	};
 }
 
-/** Runs the queue routed because the relay has no current slip: none written, or expired. */
+/** Automatic routes refused because the relay has no current slip: none written, or expired. */
 export function signalH3(evidence: readonly RouteEvidence[]): SignalResult {
 	const hits = evidence.filter((entry) =>
 		entry.notices.some(
-			(notice) =>
-				notice.slip === "fallback" && ABSENT_SLIP_WHYS.has(notice.why),
+			(notice) => notice.slip === "refused" && ABSENT_SLIP_WHYS.has(notice.why),
 		),
 	);
 	if (hits.length === 0)
@@ -594,10 +594,8 @@ export function signalH6(
 export function runRefusal(entry: RouteEvidence): Refusal {
 	if (entry.fallbacks.length > 0) return "fallback";
 	const last = entry.notices.at(-1);
-	if (!last) return "unrouted";
-	if (last.refusedBy === "slip") return "slip";
-	if (last.refusedBy === "queue") return "queue";
-	return "none";
+	if (!last || last.refusedBy === "slip") return "unrouted";
+	return last.slip === "unasked" ? "pin" : "fleet";
 }
 
 /** Billed minutes of one GitHub-hosted job: rounded up per job, as GitHub bills. */
@@ -621,9 +619,8 @@ export function signalH8(
 	limit: number,
 ): PaidMinutesResult {
 	const byRefusal: RefusalMinutes = {
-		slip: 0,
-		queue: 0,
-		none: 0,
+		pin: 0,
+		fleet: 0,
 		fallback: 0,
 		unrouted: 0,
 	};
@@ -1240,7 +1237,7 @@ export async function main(
 			},
 			paidMinutes: {
 				total: 0,
-				byRefusal: { slip: 0, queue: 0, none: 0, fallback: 0, unrouted: 0 },
+				byRefusal: { pin: 0, fleet: 0, fallback: 0, unrouted: 0 },
 			},
 		};
 	}

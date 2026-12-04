@@ -26,7 +26,7 @@ The central abstraction is not `subscription | metered | flat | credits`. Those 
 
 The dispatcher should rank candidate quotes; it should not reimplement pricing. CI, placement, traffic routing, and migration should all call the same quote engine.
 
-Preserve the existing dispatcher v1 and `CreditLedgerView` replay path. Add the richer model beside it and migrate callers incrementally. Never rewrite a persisted price, grant, agreement, quote, or actual-cost fact; append a new version or correction.
+Credit-ledger decisions replay against the balance used for dispatch. Commercial decisions replay against a pinned pricing catalog and financial state. Never rewrite a persisted price, grant, agreement, quote, or actual-cost fact; append a new version or correction.
 
 ### Normative decisions
 
@@ -47,15 +47,15 @@ The design extends working mechanisms rather than replacing them.
 | --- | --- | --- |
 | `packages/dispatcher/src/dispatcher.ts` | Pure, deterministic ranking over registry + `CreditLedgerView@seq`; supports free headroom, credits, budgets, rate/concurrency headroom, switching cost, expiry, hysteresis, and reservation CAS. | Keep snapshot pinning, deterministic tie-breaks, hysteresis, and reservations. Replace only the financial-input/rating seam over time. |
 | Same file | `CreditAccount` carries one `dimension`, one `listUnitCost`, aggregate free headroom, and simple grants. `effectiveMarginalCost` is `(paidUnits * listUnitCost + switchingCost) / units`. | Cannot faithfully represent subscriptions, multidimensional usage, period tiers, commitments, or paid-credit basis. Do not keep adding fields to this scalar formula. |
-| Same file | Decisions pin ledger sequence and balance hash; `replayDispatchDecision` reproduces v1 decisions. | v1 code, hashes, corpus, and replay behavior must remain intact. Introduce a versioned quote-based path. |
+| Same file | Decisions pin ledger sequence and balance hash; `replayDispatchDecision` reproduces the decision event. | Commercial decisions additionally pin their quote evidence. |
 | `packages/ci/data-models/ci.proto` | `Offer` mixes provider binding with observed free minutes, unit price, spend, budget, validity, source URL, and optional sandbox price/allowance records. | Financial observations already have the right provenance/freshness instinct. Map them into a financial snapshot; do not move them into desired policy. |
 | `packages/ci/src/routing.ts` | Computes a full reservation quote, including held/spent budgets and sandbox dimensions, then calls the dispatcher for final ranking. | CI already proves that candidate rating belongs before final dispatch. Generalize this into the shared engine and leave dispatcher with ranking only. |
 | `packages/ci/src/accounting.ts` | Uses decimal decomposition and `BigInt` to avoid over-reserving free allocations and over/undercharging at serialization boundaries. | Reuse its conservative arithmetic lessons. Do not build the new engine on binary floating-point money. |
 | `packages/ci/src/policy.ts` + `packages/ci/data-models/policy.proto` | Authored `DesiredCiPolicy` contains provider intent, account budget, routing strategy, and thresholds; financial observations and leases live elsewhere. | Preserve the intent/observation split and the guard that observations cannot alter policy or bindings. |
 | `packages/broker/src/types.ts` and `data-models/broker.proto` | `BillingPolicy` is quota + `budgetUsd` + `spendCapUsd`; `BrokerCatalogDefinition.cost` is `sku/unit/marginalPrice`. | Keep `BillingPlane` as authorization. Add quote evidence to v2 placement receipts rather than turning it into a customer billing engine. |
-| `packages/broker/src/planes.ts` and `metering.ts` | `BillingPlane.authorize` checks estimated spend against caps and metered remaining budget. | Let it authorize a selected quote's policy-chosen cost basis. Preserve the legacy `spendEstimateUsd` adapter. |
+| `packages/broker/src/planes.ts` and `metering.ts` | `BillingPlane.authorize` checks estimated spend against caps and metered remaining budget. | Quote authorization compares the selected incremental USD decimal with the spending limits. |
 | `packages/broker/src/budget-signals.ts` | Deterministically folds usage/credit facts into replay-safe threshold signals. | Reuse signal machinery; do not conflate a budget with a wallet or a credit balance. |
-| `packages/cloud/src/registry/catalog.ts` | Provider manifests lower to `ResourceDefinition.cost={sku,unit,marginalPrice}` and a content-hashed catalog. | Add commercial references alongside legacy cost. Pin a separate complete pricing-catalog hash; do not silently change the legacy catalog-hash algorithm. |
+| `packages/cloud/src/registry/catalog.ts` | Provider manifests lower to `ResourceDefinition.cost={sku,unit,marginalPrice}` and a content-hashed catalog. | Commercial references bind resource capabilities to pricing. Pin resource and pricing catalog hashes. |
 | `docs/design/usage-metering.md` | Usage facts and showback are explicitly not a billing engine, entitlement service, provider billing sync, or customer bill. | Reuse usage facts and attribution. Keep rating/reconciliation as a separate, explicit layer. |
 | `docs/design/billing-launch-policy.md` and `tax-currency-receipt-obligations.md` | Hosted-business plans, payments, invoices, tax, and receipts are separate launch concerns. | Do not import those concerns into provider routing. Provider charges here are HoBo's COGS, not customer revenue. |
 | `docs/design/reliability-observability-cost.md` | Cost signals are estimates, actual bills require reconciliation, and commitment optimization is advisory. | Preserve estimate/actual distinction and propose-only commitment purchases. |
@@ -198,8 +198,8 @@ Rules:
 - Currency amounts remain in original currency on quote lines. Conversion requires an explicit pinned FX record; v1 rejects cross-currency ranking instead.
 - Dimensions are not bare display labels. A meter declares its canonical unit and exact allowed conversions (`60 s = 1 min`, `1 GiB = 2^30 bytes`). `GB` versus `GiB` must never be inferred.
 - `validUntil` applies to the whole action horizon, not just quote creation. An allowance expiring halfway through a reserved job cannot cover the whole job.
-- New Protobuf money and quantity fields use strings, never `double`. v2 comparison uses exact scaled integers/canonical decimals only; decimal strings must never enter v1's number/string-mixed rank vector or interact with `LARGE_SCORE`.
-- Legacy conversion happens once in an adapter: floor available headroom and ceil charges, matching CI's conservative accounting. Legacy JS-number behavior remains unchanged inside v1. v2 does not reuse v1 numeric sentinels.
+- Protobuf money and quantity fields use decimal strings. Quote comparisons use scaled integers.
+- CI rounds available headroom down and rounds payable charges up when converting to whole microdollars.
 
 ### 6.2 Provider product and immutable rate card
 
@@ -445,7 +445,7 @@ interface ActualCharge {
 }
 ```
 
-`FinancialStateView` is the rich successor input for new callers; it is not a breaking rename of `CreditLedgerView`. A legacy adapter derives old free headroom/list price only when doing so is semantically lossless.
+`FinancialStateView` supplies the assets, liabilities and observations for commercial quotes. `CreditLedgerView` supplies allowance, rate, capacity and reservation balances for credit-based dispatch.
 
 An observation with `completeness: "partial"` may support informational showback, but not automatic financial selection unless policy explicitly narrows and names the missing scope. Missing price, grant, or actual data is not zero. Every v2 automatic candidate requires persisted, unexpired, content-hashed evidence for its rate and provider-agreement terms, plus current financial observations for every consumed asset. Never fall back to a candidate-declared `listUnitCost`, and never treat missing budget information as unbounded headroom. Rejection includes a structured `rejectedCandidates` reason.
 
@@ -615,12 +615,12 @@ Keep routing lexicographic and deterministic; do not collapse every financial fa
 
 ```ts
 type FinancialObjective =
-  | "maximize-credits"              // legacy compatibility profile
+  | "maximize-credits"              // consume available credit
   | "min-incremental-billed"       // short-horizon / CI default
   | "min-incremental-effective";   // long-horizon economic comparison
 ```
 
-- `maximize-credits` retains the v1 ordering through a legacy adapter.
+- The CI `maximize-credits` objective prefers the candidate with more usable free allowance.
 - `min-incremental-billed` ranks hard eligibility first, then incremental billed cost, expiry-sensitive asset use, capacity, switching cost, and stable IDs.
 - `min-incremental-effective` uses recognized effective delta instead, while still exposing immediate cash and obligations to policy gates. `allocatedEffective` is structurally excluded from ranking.
 - Among equal incremental costs, prefer the candidate that consumes the soonest-expiring committed/allowance headroom and reduces `projectedWaste`; then apply capacity and stable-ID tie-breaks. This avoids stranding expiring commitments through zero-cost ties.
@@ -803,7 +803,7 @@ packages/pricing/
     rating.ts
     quote.ts
     external-quote.ts
-    legacy.ts
+    allocation.ts
     json.ts
   contracts/
     consumer/
@@ -817,14 +817,14 @@ Responsibilities:
 - Exact decimal/unit arithmetic.
 - Immutable catalog and versioned financial-state folds.
 - Pure rating and quote vectors.
-- Legacy CI/dispatcher adapters that are explicitly lossless.
+- CI runner-minute allocation with conservative whole-microdollar rounding.
 - No imports from CI, dispatcher, broker, cloud, or provider adapters.
 
 Update `docs/design/package-namespaces.md` so ownership and dependency direction are explicit.
 
-### 11.2 Dispatcher: add quote-based v2 beside v1
+### 11.2 Quote-based and credit-ledger dispatch
 
-Keep `CreditLedgerView`, `DISPATCHER_SCHEMA_VERSION = "hobo.dispatcher/v1"`, and `replayDispatchDecision` behavior unchanged.
+Credit-ledger dispatch emits `hobo.dispatcher/credit` decisions. Commercial dispatch emits `hobo.dispatcher/quote` decisions.
 
 Add a separate quote-based input/path with structural candidate fields similar to:
 
@@ -852,33 +852,28 @@ interface DispatchQuoteCandidate {
 }
 ```
 
-The dispatcher may define a minimal structural quote interface to avoid a package cycle. It ranks returned vectors and never recomputes charge lines. v2 decisions pin quote/catalog/state hashes and rating version. Reservation code remains shared only where semantics are identical; grant consumption is persisted in the financial-state reservation record rather than squeezed into legacy `ReservedConsumption`.
+The dispatcher may define a minimal structural quote interface to avoid a package cycle. It ranks returned vectors and never recomputes charge lines. Commercial decisions pin the quote, catalog and state hashes and the rating version. Persist the grant consumption used to calculate a reservation.
 
-### 11.3 CI: replace parallel commercial logic incrementally
+### 11.3 CI pricing and settlement
 
-- Add a legacy translator from `Offer` + `Account` + leases into catalog/state/scenario inputs.
-- Simple `freeMinutes + priceMicrosPerMinute` becomes a per-unit usage charge plus allowance grant.
-- `SandboxPricing` becomes fixed/usage charge components; `SandboxAllowance` becomes dimension-scoped grants. The existing protobuf name remains for legacy compatibility, but `@hobo/pricing` becomes the only generic rating owner.
-- Move the existing allocation and sandbox rating implementations behind the new package and have CI import/re-export the legacy lane; do not write a second version from scratch. Preserve conservative ceiling/floor behavior, plan/region validation, and fail-closed candidate exclusion. CI retains budget/capacity policy gates but v2 stops computing `paid` locally.
-- Keep desired `CiPolicyProvider` free of prices, balances, agreements, and credits.
-- Keep existing provider inventory, observation freshness, and binding guards.
-- Preserve legacy `routing.unknownAllocation: "zero"` only in v1. A v2 policy must use an explicit unavailable/fail-closed value; never reinterpret an old policy or silently carry `zero` into quote-based routing.
-- Route v2 by obtaining candidate `QuoteVector`s and passing the restricted `DispatchCostQuote` projection to the dispatcher.
-- Dual-write new commercial references while continuing to populate legacy Offer/lease price and allowance fields until every reader and in-flight lease has drained. Never require a new ref to interpret an old lease.
-- Retain `allocationQuote` and legacy lease fields for v1 replay and in-flight lease settlement until a versioned migration drains them. Do not change persisted lease semantics mid-lease.
+- `@hobo/pricing/allocation` prices runner minutes from the measured free balance and the per-minute rate. It floors free units and rounds paid charges up to a whole microdollar.
+- `@hobo/ci` owns sandbox pricing and allowance records. Its reservation and settlement logic prices the bounded resources, including proxy VM and network usage, from the same CI protobuf schema.
+- Keep desired `CiPolicyProvider` free of prices, balances, agreements, and credits. CI gates execution on provider inventory, observation freshness, account binding, capacity and budget.
+- Fleet ranking uses commercial `QuoteVector` results. The restricted `DispatchCostQuote` projection carries the selected cost basis to the dispatcher.
+- Persist the payer, reserved allocation, and paid amount on the lease so settlement uses the same financial commitment as admission.
 
 ### 11.4 Cloud catalog and provider adapters
 
-- Add optional `commercialProductRefs` to v2 resource definitions/offers. Keep legacy `cost` for old consumers.
+- Use `commercialProductRefs` to associate resource definitions and offers with their commercial catalog entries.
 - A definition may reference multiple commercial products when realization creates several chargeable services.
 - Do not infer a provider or product from ID naming conventions.
 - Provider adapters translate provider price/plan observations into approved rate cards and financial observations.
-- Add a separate complete `pricingCatalogHash` and a v2 `capabilityCatalogHash` to decisions. The latter covers the full v2 resource definitions, including commercial references, so the capability-to-price binding is pinned. Do not silently alter the existing `catalogHashOf` output used by v1 receipts; introduce a separately versioned hash function.
+- Add a separate complete `pricingCatalogHash` and a v2 `capabilityCatalogHash` to decisions. The latter covers the full v2 resource definitions, including commercial references, so the capability-to-price binding is pinned.
 
 ### 11.5 Broker and budget signals
 
-- Preserve `BillingPlane.authorize({spendEstimateUsd, billing})` for legacy callers.
-- Add a v2 authorization input containing the selected quote and policy basis. Keep v2 amounts as exact decimal/scaled integers at this boundary; do not propagate CI's integer micros or broker's legacy whole-USD `number` as a universal wire type. Legacy whole-USD/micro conversions remain isolated to their adapters.
+- The billing plane reserves the requested expenditure against quota and spending limits.
+- Commercial quote authorization takes the exact incremental USD decimal and the billing policy. Zero is a hard limit unless the policy explicitly grants unlimited spending.
 - Hard budgets use positive incremental exposure, not negative deltas or workload-allocated cost.
 - New-agreement and cancellation obligations require explicit policy permission independent of budget amount.
 - Reuse `budget.ThresholdCrossed`/`Recovered`; extend actual adjustment handling deliberately rather than treating credits and invoices as the same fact.
@@ -920,21 +915,21 @@ Add all synthetic fixtures in Section 10. Do not migrate callers in this phase.
 
 **Exit:** deterministic golden quotes, exact boundary arithmetic, unsupported-input failures, and package contract tests pass.
 
-### Phase 2 — Financial state and legacy adapters
+### Phase 2 — Financial state and runner-minute allocation
 
 - Implement `FinancialStateView` folds and provenance/freshness checks.
-- Implement lossless legacy Offer/dispatcher translators. The legacy adapter floors headroom and ceils charges, emits the old JS-number shape exactly once, and never changes legacy grant array order.
+- Round headroom down and payable charges up at the whole-microdollar allocation boundary.
 - Add reservation consumption planning and CAS conformance tests. The new path consumes its deterministic priority/expiry/ID plan and restores that exact plan rather than relying on array order.
 
-**Exit:** equivalent simple per-unit/free-allowance quotes and adapter-produced legacy views match current CI/dispatcher fixtures; richer models cannot silently lower to legacy fields.
+**Exit:** per-unit and free-allowance quotes match independently computed CI and dispatcher expectations.
 
-### Phase 3 — Dispatcher v2 and CI migration
+### Phase 3 — Quote-based dispatch and CI settlement
 
-- Add quote-based ranking while freezing v1 behavior and golden replay.
-- Migrate new CI routes to the shared engine; keep legacy settlement for in-flight leases.
+- Rank commercial quotes and replay credit-ledger decisions from pinned inputs.
+- Settle each CI lease against its recorded payer and reservation.
 - Add PACT boundaries for quote-based dispatch and policy observations.
 
-**Exit:** old replay is byte-identical; new CI decisions contain complete quote evidence; no duplicate rating formula remains in the v2 path.
+**Exit:** replay reproduces the decision; CI decisions contain complete quote evidence and reuse the shared pricing formulas.
 
 ### Phase 4 — Cloud/broker integration
 
@@ -966,7 +961,7 @@ Add all synthetic fixtures in Section 10. Do not migrate callers in this phase.
 | Freshness | Future, stale, conflicting, and partial observations follow explicit eligibility rules. |
 | Currency | Mixed currencies rejected without pinned FX. |
 | Reservations | Concurrent holds cannot double-spend; confirm/release/expire restores exact consumption once. |
-| Replay | Same inputs produce byte-identical quote and decision; no network/clock dependence; v1 golden replay unchanged. |
+| Replay | Same inputs produce byte-identical quote and decision; no network/clock dependence; replay reproduces the complete event. |
 | Governance | Observation publishers cannot change provider binding, desired policy, price authority, or budget; new agreements/cancellations default-deny. |
 | Tenancy | Foreign-tenant agreements, grants, actuals, and observations are rejected. |
 | Security | No credentials in commercial records; parser bounds and no executable pricing expressions. |
@@ -984,7 +979,7 @@ Use unit, type, schema, consumer/provider PACT, property, and golden-replay lane
 6. Do not sum independent quotes for joint actions.
 7. Do not auto-purchase or cancel commitments to improve a score.
 8. Do not mix billed, effective-delta, and workload-allocated costs in one ranking field.
-9. Do not change v1 hashes, persisted event bodies, or old replay output while introducing v2.
+9. Pin the catalog and financial inputs needed to reproduce each decision.
 10. Do not claim live provider-price accuracy from hand-authored fixtures or PACTs.
 
 ## 15. Final recommendation

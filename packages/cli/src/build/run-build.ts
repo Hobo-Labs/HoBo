@@ -67,11 +67,11 @@ const DEFAULT_SERVICES: readonly ServiceDeclaration[] = Object.freeze([
 		entrypoint: "services/hello-bindle/src/service.ts",
 	}),
 	Object.freeze({
-		name: "legacy-worker",
+		name: "python-worker",
 		language: "python",
 		runtime: "container" as const,
-		sourceRoot: "services/legacy-worker",
-		entrypoint: "services/legacy-worker/src/app.py",
+		sourceRoot: "services/python-worker",
+		entrypoint: "services/python-worker/src/app.py",
 	}),
 ]);
 
@@ -199,7 +199,7 @@ export async function writeBuildFixtureProject(
 		readonly services?: readonly ServiceDeclaration[];
 		readonly codegen?: CodegenFixtureOptions;
 		readonly helloSource?: string;
-		readonly legacySource?: string;
+		readonly pythonSource?: string;
 	} = {},
 ): Promise<void> {
 	await writeCodegenFixtureProject(projectRoot, options.codegen ?? {});
@@ -446,13 +446,13 @@ async function writeServiceFixture(
 	service: ServiceDeclaration,
 	options: {
 		readonly helloSource?: string;
-		readonly legacySource?: string;
+		readonly pythonSource?: string;
 	},
 ): Promise<void> {
 	if (service.language === "python") {
 		await writeText(
 			join(projectRoot, service.entrypoint),
-			options.legacySource ?? "def handler(event):\n    return {'ok': True}\n",
+			options.pythonSource ?? "def handler(event):\n    return {'ok': True}\n",
 		);
 		return;
 	}

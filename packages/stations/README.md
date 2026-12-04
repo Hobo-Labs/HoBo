@@ -197,65 +197,10 @@ already applied fact is idempotent. Policy thresholds and enabled providers
 remain operator-owned; the signal publisher cannot change provider balances or
 operator intent. The subscriber must retain and retry failed facts.
 
-For the legacy self-hosted v1 relay, `createCiBudgetRoutingBridge()` turns tenant-scoped Broker
-`budget.ThresholdCrossed` and `budget.Recovered` facts into eligibility changes
-on a HoBo CI account. The relay selects the eligible offer with the lowest
-projected cost after applicable free allocation, within account and provider budgets.
-Offer IDs below refer to offers already configured on that account.
-
-```ts
-import type { BudgetSignal } from "@hobo/broker";
-import { createCiRelayClient } from "@hobo/ci-gh-actions/client";
-import { createCiBudgetRoutingBridge } from "@hobo/stations";
-
-export function ciBudgetSubscriber(accountToken: () => Promise<string>) {
-  const bridge = createCiBudgetRoutingBridge({
-    client: createCiRelayClient({
-      origin: "https://ci.example.com",
-      accountToken,
-    }),
-    policy: {
-      accountId: "acme",
-      tenantId: "acme",
-      normalOfferIds: ["github", "blacksmith", "depot", "k8"],
-      thresholds: [
-        { thresholdFraction: 0.8, offerIds: ["depot", "k8"] },
-        { thresholdFraction: 1, offerIds: ["k8"] },
-      ],
-    },
-  });
-  return {
-    deliver: (signal: BudgetSignal) =>
-      bridge.accept(JSON.stringify({ type: signal.type, data: signal.data })),
-    reconcile: () => bridge.reconcile(),
-  };
-}
-```
-
-Attach `deliver` to the existing Broker budget-fact subscription, passing only
-its `{type, data}` projection. The host supplies the account-token callback from
-its secret binding. A revision conflict propagates to the subscriber; retry the
-same journal fact after rereading policy. Do not acknowledge a failed delivery.
-
-The bridge rejects malformed and foreign-tenant facts before calling the relay.
-It persists each threshold's cycle and crossed state in the account's revisioned
-policy, so restart and duplicate delivery preserve ordering. The highest active
-configured threshold selects the profile, including when different thresholds
-arrive out of order. Recovery restores the next active profile or
-`normalOfferIds`. An empty offer list explicitly pauses admission. Unknown offer
-IDs fail without a policy write.
-
-Call `reconcile()` after changing the configured profiles to apply them to the
-persisted crossing state without inventing another Broker event. Changes affect
-future execution eligibility; they do not migrate a running job. The bridge
-preserves monetary snapshots and lease accounting. Its runtime dependencies are
-the shared CI protobuf contracts and a structural policy-client port; it does
-not import the Broker or GitHub Actions runtime.
-
-Tests feed real `foldBudgetSignals()` output into the bridge and durable relay
-policy, then exercise CI routing, recovery, replay and conflict handling. The
-Station Pact artifact pins the policy read/write boundary. These tests require
-no live provider account.
+A signal must identify the account's tenant, budget, period and policy revision.
+The relay stores a watermark for each scoped threshold. Duplicate deliveries and
+older transitions preserve the latest observation. The highest crossed threshold in
+the desired policy selects the offer profile, and an empty profile pauses admission.
 
 ## Honesty
 
@@ -281,7 +226,7 @@ pnpm --filter @hobo/stations build
 `createRoutingControlLoop` executes routing decisions under an explicitly declared
 `topology.costRouting` (`stateless`, `active-active-eventual`, or
 `pinned-with-replica`). A single-writer or undeclared topology cannot move on a
-price signal. Budget signals are tenant-bound triggers; the fresh ledger and
+price signal. A budget trigger must match the tenant, budget, period and revision bound in `budgetScope`; the fresh ledger and
 financial supervisor authorize the actual transition.
 
 A routing change requires `ledgerView`, `persistState`, and `beforeApply`.
@@ -325,8 +270,8 @@ accepting an interrupted operation, then retains that baseline across health pro
 Structured observations expire after `maxObservationAgeSeconds` (default 30 seconds),
 including during restart reconciliation. Provider acknowledgements and statuses must
 identify the exact requested plan; acknowledgements also identify the adapter.
-A boolean gate is an explicitly supplied trusted observation callback and cannot
-satisfy a declared timed observation window.
+Each health gate supplies a fresh observation ID, backend ID, plan ID, measurement
+time and health result for the requested step.
 
 Effects use the existing `@hobo/contracts` models: routing mutations are
 `noRollback` and attempted once, while read-only status observations have bounded

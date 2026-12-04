@@ -156,7 +156,7 @@ export function planManifest(manifest: JsonObject, config: JsonObject = {}, regi
   const catalog = (registry.catalog as { snapshot?: () => JsonValue | void }) ?? registry;
   const capabilitiesByProvider = registry.capabilitiesByProvider ?? {};
   // SAFETY: assertion at this parse/brand/host boundary after the surrounding checks.
-  const objective = (config.objective as string | undefined) ?? "cost";
+  const objective = (config.objective as string | undefined) ?? "min-cost";
   const deploymentPlan = skeleton.deploymentPlan;
   const matchEvents: ReturnType<typeof capabilityDecisionToMatchEvent>[] = [];
   const rationale: Array<JsonObject> = [];

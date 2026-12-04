@@ -5,7 +5,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
-import type { CommandModule } from "@hobo/cli";
+import { type CommandModule, deploymentIdFor, hasHostingCustody, type YardRuntime } from "@hobo/cli";
 import { collectStream } from "@hobo/cloud";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import {
@@ -300,16 +300,35 @@ export async function startLocalDeployment(
 }
 
 export function createLocalDeploymentDownCommand(
-	fallback?: CommandModule,
+	store: YardRuntime["store"],
+	yardDown?: CommandModule,
 ): CommandModule {
 	return {
 		implemented: true,
 		async run(input) {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
 			const receipt = await readLocalDeployment(projectDir);
+			const deploymentId = deploymentIdFor(projectDir);
+			const recorded = hasHostingCustody(await collectStream(store, `deployment:${deploymentId}`));
+			if (recorded) {
+				if (yardDown && !receipt) {
+					const result = await yardDown.run(input);
+					if (result.code !== "HOBO_CLI_STUB") return result;
+				}
+				return {
+					ok: false,
+					status: "needs-human",
+					code: "HOBO_HOSTING_AUTHORITY_REQUIRED",
+					message: receipt
+						? "The Yard has a budgeted deployment and this project also records a local process."
+						: "This deployment has recorded hosting custody and requires its owning supervisor.",
+					remediation: ["Reconnect the hosting supervisor with the original project manifest and verify the recorded resources before teardown."],
+					data: { command: "down", deploymentId, localLeaseId: receipt?.leaseId },
+				};
+			}
 			if (!receipt)
-				return fallback
-					? fallback.run(input)
+				return yardDown
+					? yardDown.run(input)
 					: {
 							ok: true,
 							status: "not_deployed",

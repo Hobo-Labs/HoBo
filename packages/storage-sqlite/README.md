@@ -1,12 +1,12 @@
 # `@hobo/storage-sqlite`
 
-Driver-neutral SQLite schema, migrations, codecs, and commit semantics for HoBo’s
+Driver-neutral SQLite schema initialization, codecs, and commit semantics for HoBo’s
 default durable EventStore / runtime journal.
 
 SQLite is the **default engine**, not the public architecture boundary. Callers
 depend on `@hobo/core` ports; native (`node:sqlite`) and browser (SQLite WASM +
 OPFS) adapters implement a thin `SqliteDriver` and share this package’s SQL +
-migration logic.
+journal initialization and storage logic.
 
 ## Ownership model
 
@@ -15,7 +15,9 @@ time. Scale by partitions, not multi-writer WAL over shared network filesystems.
 
 ## Schema version
 
-`PRAGMA user_version` tracks schema revisions. Current: **2**.
+The current on-disk schema has `PRAGMA user_version = 2`. Opening a journal checks its tables, indexes and constraints before selecting its journal mode. A database with no journal objects and a zero version can be initialized atomically alongside independent application tables. A conflicting table, an incomplete schema or an unsupported version raises `JournalFormatError`. Use a new database path or prepare a separate verified current-format copy. The input file stays available for inspection.
+
+Native opens inspect pending WAL contents in a temporary directory before accessing the file's sidecars. The filesystem needs temporary space for its database and WAL when a WAL is present. Open a partition through its active storage owner.
 
 ## Engine profiles
 

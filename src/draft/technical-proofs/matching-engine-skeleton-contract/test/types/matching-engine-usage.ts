@@ -9,7 +9,7 @@ import {
 import { type JsonObject } from "../../src/json.js";
 
 
-const objective: MatchObjective = "cost";
+const objective: MatchObjective = "min-cost";
 const decision: MatchingDecision = decideResourceDefinition({
   catalog: {
     snapshot: () => ({

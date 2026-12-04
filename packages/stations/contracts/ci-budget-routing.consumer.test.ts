@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { foldBudgetSignals } from "../../broker/src/budget-signals.js";
 import { createCiRelayClient } from "../../ci-gh-actions/src/client.js";
-import { createCiBudgetRoutingBridge } from "../src/ci-routing.js";
+import { createHostedCiBudgetRoutingBridge } from "../src/hosted-ci-routing.js";
 
 it("executes both CI policy Pact interactions through the shipped client and Station budget bridge", async () => {
 	// SAFETY: the hand-authored Pact is a test-only I/O boundary; wire account
@@ -17,7 +17,7 @@ it("executes both CI policy Pact interactions through the shipped client and Sta
 		provider: { name: string };
 		interactions: {
 			request: {
-				method: "GET" | "PUT";
+				method: "GET" | "POST";
 				path: string;
 				headers: Record<string, string>;
 				body?: object;
@@ -52,23 +52,33 @@ it("executes both CI policy Pact interactions through the shipped client and Sta
 			});
 		},
 	});
-	const bridge = createCiBudgetRoutingBridge({
-		policy: {
-			accountId: "account-a",
-			tenantId: "tenant-a",
-			normalOfferIds: ["github"],
-			thresholds: [{ thresholdFraction: 0.8, offerIds: ["depot"] }],
-		},
+	const bridge = createHostedCiBudgetRoutingBridge({
+		accountId: "account-a",
+		tenantId: "tenant-a",
 		client,
 	});
-	const [signal] = foldBudgetSignals(
+	const [, signal] = foldBudgetSignals(
 		[
 			{
 				type: "meter.UsageRecorded",
-				data: { tenantId: "tenant-a", costUsd: 80 },
+				data: {
+					tenantId: "tenant-a",
+					budgetId: "ci",
+					periodId: "manual-1",
+					costUsd: 80,
+				},
 			},
 		],
-		{ budgetUsd: 100, thresholds: [0.8], tenantId: "tenant-a" },
+		{
+			budgetUsd: 100,
+			thresholds: [0.8],
+			identity: {
+				tenantId: "tenant-a",
+				budgetId: "ci",
+				periodId: "manual-1",
+				policyRevision: "r1",
+			},
+		},
 	).signals;
 	expect(signal).toBeDefined();
 	expect(await bridge.accept(JSON.stringify(signal))).toEqual({

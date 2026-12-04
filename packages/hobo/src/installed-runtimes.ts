@@ -4,9 +4,9 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-
 import type { ComponentHostKind } from "./bare-metal-yard.js";
 import { defaultHoboHome } from "./bare-metal-yard.js";
+import { isJsonObject, isJsonString, parseJsonValue } from "./json.js";
 import {
 	hostToRuntimeInstallId,
 	RUNTIME_INSTALL_IDS,
@@ -38,37 +38,29 @@ export function loadInstalledRuntimes(
 			updatedAt: new Date(0).toISOString(),
 		};
 	}
-	try {
-		// SAFETY: assertion required at this I/O or test boundary.
-		const raw = JSON.parse(
-			readFileSync(path, "utf8"),
-		) as InstalledRuntimesState;
-		if (raw.schemaVersion !== INSTALLED_RUNTIMES_SCHEMA) {
-			return {
-				schemaVersion: INSTALLED_RUNTIMES_SCHEMA,
-				runtimes: ["runtime-local"],
-				updatedAt: new Date(0).toISOString(),
-			};
-		}
-		const runtimes = raw.runtimes.filter((id): id is RuntimeInstallId =>
-			// SAFETY: assertion required at this I/O or test boundary.
-			(RUNTIME_INSTALL_IDS as readonly string[]).includes(id),
+	const raw = parseJsonValue(readFileSync(path, "utf8"));
+	if (
+		!isJsonObject(raw) ||
+		raw.schemaVersion !== INSTALLED_RUNTIMES_SCHEMA ||
+		!Array.isArray(raw.runtimes) ||
+		!isJsonString(raw.updatedAt)
+	)
+		throw new TypeError("invalid installed runtime registry");
+	const runtimes = raw.runtimes.map((id) => {
+		const runtime = RUNTIME_INSTALL_IDS.find((installId) => installId === id);
+		if (runtime === undefined)
+			throw new TypeError(`unknown installed runtime: ${String(id)}`);
+		return runtime;
+	});
+	if (!runtimes.includes("runtime-local"))
+		throw new TypeError(
+			"installed runtime registry must include runtime-local",
 		);
-		if (!runtimes.includes("runtime-local")) {
-			runtimes.unshift("runtime-local");
-		}
-		return {
-			schemaVersion: INSTALLED_RUNTIMES_SCHEMA,
-			runtimes: Object.freeze([...new Set(runtimes)]),
-			updatedAt: raw.updatedAt,
-		};
-	} catch {
-		return {
-			schemaVersion: INSTALLED_RUNTIMES_SCHEMA,
-			runtimes: ["runtime-local"],
-			updatedAt: new Date(0).toISOString(),
-		};
-	}
+	return {
+		schemaVersion: INSTALLED_RUNTIMES_SCHEMA,
+		runtimes: Object.freeze([...new Set(runtimes)]),
+		updatedAt: raw.updatedAt,
+	};
 }
 
 export function saveInstalledRuntimes(
@@ -85,6 +77,8 @@ export function installRuntime(
 	id: RuntimeInstallId,
 	hoboHome: string = defaultHoboHome(),
 ): InstalledRuntimesState {
+	if (!RUNTIME_INSTALL_IDS.includes(id))
+		throw new TypeError(`unknown runtime install id: ${String(id)}`);
 	const current = loadInstalledRuntimes(hoboHome);
 	const runtimes = [...new Set([...current.runtimes, id, "runtime-local"])];
 	const next: InstalledRuntimesState = {

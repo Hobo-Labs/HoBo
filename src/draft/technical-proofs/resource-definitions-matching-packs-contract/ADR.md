@@ -32,3 +32,5 @@ Set/Delta promotion and matching evidence map to the platform event flow:
 
 No runtime engine is implemented here; this names command/event/actor/projection
 boundaries for S4-05 production promotion.
+
+Pack promotion records the matched decision ID, definition ID, and `catalogContentHash` on each resource passed to the Set projection.

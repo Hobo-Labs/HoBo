@@ -22,25 +22,30 @@
 		"@hobo/bindles": "workspace:*",
 		"@hobo/capability-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
-		"@hobo/core": "workspace:*",
 		"@hobo/contracts": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/data": "workspace:*",
 		"@hobo/events": "workspace:*",
 		"@hobo/identity": "workspace:*",
 		"@hobo/manifest-declaration": "workspace:*",
-		"@hobo/manifest-plan": "workspace:*"
+		"@hobo/manifest-plan": "workspace:*",
+		"@hobo/manifest-request": "workspace:*",
+		"@hobo/pricing": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/contract-harness": "workspace:*",
 		"@hobo/provider-cloudflare": "workspace:*",
-		"@hobo/runtime-local": "workspace:*"
+		"@hobo/runtime-local": "workspace:*",
+		"@tanstack/oracles": "^0.0.1",
+		"fast-check": "^4.9.0"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"typecheck": "tsc --noEmit -p tsconfig.check.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../scripts/ensure-built.mts",
 		"test": "vitest run",
+		"test:oracles": "node --experimental-strip-types ../../scripts/ci/check-oracles.mts --package . --source src/planner/hosting-charges.ts,src/planner/hosting-budget.ts,src/planner/price-quality.ts,src/registry/profile-receipt.ts --pool forks --contexts 2 --config vitest.oracle.config.ts",
 		"test:contract:consumer": "vitest run contracts/consumer"
 	}
 }

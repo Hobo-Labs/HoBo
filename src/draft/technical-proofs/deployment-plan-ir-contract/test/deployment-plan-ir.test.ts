@@ -18,14 +18,14 @@ test("fixture DeploymentPlan validates and content-addresses deterministically",
   assert.equal(canonicalJson(plan), canonicalJson(createFixtureDeploymentPlan()));
   assert.equal(
     planContentAddress(plan),
-    "sha256:d161b41cb1099d122c86a1ea7678725752b0a36312901acc6df698180c9badb4"
+    "sha256:08913f2bc93af589a7be2d07bb16d2d1477b853ea5e003d1aa940fe8588dd297"
   );
   assert.deepEqual(
     plan.resources.map((resource) => resource.id),
     ["assets", "assets-read-policy", "api"]
   );
   assert.equal(plan.resources.find((resource) => resource.id === "assets-read-policy").coProvisionedFor, "assets");
-  assert.equal(plan.meta.objective, "cost");
+  assert.equal(plan.meta.objective, "min-cost");
   assert.deepEqual(plan.resources[0].context, {
     envType: "ephemeral",
     app: "gallery",
@@ -35,6 +35,12 @@ test("fixture DeploymentPlan validates and content-addresses deterministically",
     resourceClass: "standard",
     resourceId: "assets"
   });
+});
+
+test("refuses a plan that names an unsupported objective", () => {
+  const plan = createFixtureDeploymentPlan();
+  plan.meta.objective = "cost";
+  assert.deepEqual(validateDeploymentPlan(plan).errors, ["unsupported DeploymentPlan objective"]);
 });
 
 test("placeholder parser accepts resource output and context grammar", () => {

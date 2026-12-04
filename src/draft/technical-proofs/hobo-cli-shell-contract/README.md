@@ -8,7 +8,7 @@ HOBO-115 proof for the `@hobo/cli` shell boundary.
 
 - `hobo --help` is pinned to the canonical HOBO-8 verb table and global flags.
 - `hobo <verb> --help` routes through the same registry metadata as normal dispatch.
-- `hobo plan --json` emits one machine-readable stub envelope on stdout.
+- `hobo plan --json` exits with status 1 and emits a single `ok: false`, `HOBO_CLI_STUB` envelope on stdout.
 - Human output and JSON output are mutually exclusive on stdout.
 - Unknown verbs suggest the nearest canonical verb without guessing silently.
 - Unknown flags and conflicting lifecycle flags fail during parse with actionable messages.

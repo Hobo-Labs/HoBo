@@ -71,7 +71,7 @@ describe("Gatekeeper -> Contract Engine consumer contract", () => {
 			target: "prod",
 			deployedState: { contracts: [deployedContract] },
 			candidate: {
-				plan: { objective: "cost", resources: [] },
+				plan: { objective: "min-cost", resources: [] },
 				contracts: [compatibleCandidate],
 			},
 		});
@@ -141,7 +141,7 @@ describe("Gatekeeper -> Obligation Engine + Cost/Quota consumer contracts", () =
 			request,
 			deployedState: { contracts: [deployedContract] },
 			candidate: {
-				plan: { objective: "cost", resources: [] },
+				plan: { objective: "min-cost", resources: [] },
 				contracts: [compatibleCandidate],
 			},
 			obligations: [

@@ -4,7 +4,6 @@ import {
 	evaluateFleetVerdict,
 	FLEET_VERDICT_POOL_FRESH_MS,
 	type FleetVerdictEvaluatorInput,
-	fleetRunnerNamePrefix,
 } from "../src/isolated-worker/fleet-verdict-evaluator.js";
 import {
 	type HostResourcePressureSample,
@@ -311,13 +310,6 @@ describe("the fleet verdict evaluator", () => {
 				{ label: "hobo", runnerName: "hobo-runner-a", startedAtMs: NOW },
 			]),
 		).toEqual([OWN_LEASE]);
-	});
-
-	it("names a runner by the prefix its siblings share", () => {
-		expect(fleetRunnerNamePrefix("hobo-runner-set-x7k2p-runner-9q4z")).toBe(
-			"hobo-runner-set-x7k2p-runner-",
-		);
-		expect(fleetRunnerNamePrefix("builder")).toBe("builder");
 	});
 
 	it("never reports no-node", () => {

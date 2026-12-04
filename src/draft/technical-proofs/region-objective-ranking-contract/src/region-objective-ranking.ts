@@ -8,7 +8,7 @@ import { specificity } from "../../matching-specificity-vectors/src/matching.js"
 
 export const REGION_OBJECTIVE_RANKING_VERSION = "hobo.region-objective-ranking/v1";
 
-const OBJECTIVES = new Set(["cost", "latency", "single-provider", "carbon"]);
+const OBJECTIVES = new Set(["min-cost", "latency", "single-provider", "carbon"]);
 const DETAIL_ORDER = Object.freeze([
   "resourceId",
   "resourceClass",
@@ -19,7 +19,7 @@ const DETAIL_ORDER = Object.freeze([
 ]);
 const LARGE_SCORE = Number.MAX_SAFE_INTEGER;
 
-export function decideRegionObjectivePlacement({ catalog, context, objective = "cost" }) {
+export function decideRegionObjectivePlacement({ catalog, context, objective = "min-cost" }) {
   assertContext(context);
   assertObjective(objective);
 
@@ -190,7 +190,7 @@ function compareVector({ definition, region, context, objective }) {
     "single-provider": [singleProviderPenalty, 0]
   };
 
-  if (objective === "cost") return [...metrics.cost, ...metrics.latency, singleProviderPenalty, ...metrics.carbon];
+  if (objective === "min-cost") return [...metrics.cost, ...metrics.latency, singleProviderPenalty, ...metrics.carbon];
   if (objective === "latency") return [...metrics.latency, ...metrics.cost, singleProviderPenalty, ...metrics.carbon];
   if (objective === "carbon") return [...metrics.carbon, ...metrics.cost, ...metrics.latency, singleProviderPenalty];
   return [...metrics["single-provider"], ...metrics.cost, ...metrics.latency, ...metrics.carbon];
@@ -270,7 +270,7 @@ function objectiveScoreFor({ definition, region, context, objective }) {
   const egress = Number.isFinite(region.egressCost) ? region.egressCost : 0;
 
   if (objective === "single-provider") return singleProviderPenalty;
-  if (objective === "cost" && Number.isFinite(region.cost)) return region.cost + egress;
+  if (objective === "min-cost" && Number.isFinite(region.cost)) return region.cost + egress;
   if (objective === "latency" && Number.isFinite(region.latency)) return region.latency;
   if (objective === "carbon" && Number.isFinite(region.carbon)) return region.carbon;
 

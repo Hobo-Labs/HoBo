@@ -2,7 +2,7 @@
 	"name": "@hobo/pack-framework",
 	"version": "0.0.1",
 	"license": "MIT",
-	"description": "HoBo implementation-pack mechanics: signed, digest-pinned pack manifests, verification-before-execution, the Resource Definition vNext projection with realization \"pack\", pack configuration parsing with mandatory persistence, secret custody that mints credentials instead of receiving them, and a declarative conformance harness behind an injected runner.",
+	"description": "HoBo implementation-pack mechanics: signed, digest-pinned pack manifests, verification-before-execution, the Resource Definition projection with realization \"pack\", pack configuration parsing with mandatory persistence, secret custody that mints credentials instead of receiving them, and a declarative conformance harness behind an injected runner.",
 	"type": "module",
 	"files": [
 		"LICENSE",

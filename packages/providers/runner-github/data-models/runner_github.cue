@@ -54,10 +54,10 @@ package hobo
 	dispatchId:       string & !=""
 	category:         "runner" | "build-machine"
 	selectedProvider: string & !=""
-	objective:        "cost" | "latency" | "single-provider" | "carbon" | "maximize-credits"
+	objective:        "min-cost" | "latency" | "single-provider" | "carbon" | "maximize-credits"
 	ledgerSeq:        uint
 	balanceHash:      string & !=""
-	candidates: [...#DispatchCandidateRecord] & !=[]
+	candidates: [#DispatchCandidateRecord, ...#DispatchCandidateRecord]
 }
 
 #ImageRefRecord: {

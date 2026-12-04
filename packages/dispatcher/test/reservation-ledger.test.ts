@@ -253,19 +253,6 @@ describe("reserve", () => {
 		expect(result.reservation?.reservedCost).toBe(0.08);
 	});
 
-	it("reserves against an account that does not exist in the ledger", () => {
-		// Deliberate: the reservation is still recorded so the CAS chain and the
-		// event log stay intact. A silent refusal here would leave a dispatch
-		// believing it held a reservation nobody could find.
-		const ledger = createReservationLedger(ledgerView([]));
-		const result = reserveOn(ledger);
-		expect(result.ok).toBe(true);
-		expect(result.reservation?.consumption).toEqual({
-			freeHeadroom: 0,
-			credits: [],
-		});
-	});
-
 	it("defaults units to 1", () => {
 		const ledger = createReservationLedger(ledgerView([account()]));
 		const result = ledger.reserve({
@@ -536,13 +523,12 @@ describe("release", () => {
 		).toBe("job cancelled");
 	});
 
-	it("releases cleanly when the account has since vanished from the ledger", () => {
-		// The `if (account)` guard. An account that disappeared between reserve
-		// and release must not make the release throw — the reservation still
-		// has to reach a terminal state or it would block the id forever.
-		const ledger = createReservationLedger(ledgerView([]));
+	it("rejects a restored ledger with an outstanding reservation whose account disappeared", () => {
+		const ledger = createReservationLedger(ledgerView([account()]));
 		reserveOn(ledger);
-		expect(ledger.release({ reservationId: "r-1" }).ok).toBe(true);
+		expect(() =>
+			createReservationLedger({ ...ledger.snapshot(), accounts: [] }),
+		).toThrow("outstanding reservation has no matching provider account");
 	});
 
 	it("marks the reservation released rather than expired", () => {
