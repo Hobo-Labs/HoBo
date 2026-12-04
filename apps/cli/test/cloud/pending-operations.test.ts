@@ -2,11 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EventInput } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data-cqrs";
-import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
-import { iacExecutionId } from "../src/executor/executor.js";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -15,12 +10,17 @@ import {
 	desiredSpecHash,
 	destroyResource,
 	type IacProvider,
+	iacExecutionId,
+	iacProgramFor,
 	reconcileResource,
 	resourceProvisioned,
 	runCompensation,
 	runOrchestrator,
-} from "../src/index.js";
-import { iacProgramFor } from "../src/orchestrator/resource-actor.js";
+} from "@hobo/control-plane";
+import type { EventInput } from "@hobo/core";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import { afterEach, describe, expect, it } from "vitest";
 
 const deploymentId = "pending-deployment";
 const actor = { kind: "service", id: "station" } as const;
