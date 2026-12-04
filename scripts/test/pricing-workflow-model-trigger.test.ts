@@ -145,9 +145,17 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/core/kernel/model/MessagingSettlement.tla",
 			"packages/core/kernel/model/MessagingSettlement.cfg",
 			"packages/core/kernel/model/check-messaging-settlement.mts",
+			"packages/runtime/core/model/BindleQueueHost.tla",
+			"packages/runtime/core/model/BindleQueueHost.cfg",
+			"packages/runtime/core/model/check-bindle-queue-host.mts",
+			"packages/runtime/core/model/QueueGrantMapping.tla",
+			"packages/runtime/core/model/QueueGrantMapping.cfg",
+			"packages/runtime/core/model/check-queue-grant-mapping.mts",
 			"packages/core/kernel/model/DurableQueue.tla",
 			"packages/core/kernel/model/DurableQueue.cfg",
-			"packages/core/kernel/model/check-durable-queue.mts",
+			"packages/runtime/core/model/check-bindle-queue-host.mts",
+		"packages/runtime/core/model/check-queue-grant-mapping.mts",
+		"packages/core/kernel/model/check-durable-queue.mts",
 			"packages/core/kernel/model/AtomicQueueCas.tla",
 			"packages/core/kernel/model/AtomicQueueCas.cfg",
 			"packages/core/kernel/model/check-atomic-queue-cas.mts",
@@ -330,4 +338,44 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			),
 			checker,
 		);
+});
+
+it("runs the core provider-boundary check when source or workspace dependencies change", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
+	);
+	const events = asObject(workflow.on);
+	for (const event of [
+		asObject(events?.pull_request),
+		asObject(events?.push),
+	]) {
+		const patterns = asList(event?.paths)?.map(asText);
+		assert.ok(patterns?.every((pattern) => pattern !== undefined));
+		for (const path of [
+			"packages/testing/core/src/json.ts",
+			"packages/manifest/trust/package.json",
+			"packages/economics/broker/src/iac-target.ts",
+			"apps/cli/package.json",
+			"tools/schema-tools/package.json",
+			"examples/durable-agent/package.json",
+			"apps/site/package.json",
+			"media/package.json",
+			"external/ts-autocode",
+			"pnpm-workspace.yaml",
+			"test/iac-alchemy-core-boundary.test.ts",
+		])
+			assert.ok(
+				patterns.some((pattern) => matchesGlob(path, pattern)),
+				path,
+			);
+	}
+	const jobs = asObject(workflow.jobs);
+	const steps = asList(asObject(jobs?.["pricing-gate"])?.steps);
+	assert.ok(
+		steps?.some((step) =>
+			asText(asObject(step)?.run)?.includes(
+				"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
+			),
+		),
+	);
 });
