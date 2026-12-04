@@ -12,7 +12,10 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import {
 	awsEmulatorRunArgs,
+	awsEmulatorStreamRunArgs,
+	awsEmulatorStreamStartArgs,
 	prepareAwsEmulatorImage,
+	streamAwsEmulatorPackage,
 } from "./aws-emulator-container.mts";
 
 it("stages the verified emulator for a Docker daemon without the runner's filesystem", () => {
@@ -58,6 +61,60 @@ it("stages the verified emulator for a Docker daemon without the runner's filesy
 	}
 });
 
+it("streams a verified package into a temporary container without building an image", async () => {
+	const directory = mkdtempSync(join(tmpdir(), "hobo-aws-stream-test-"));
+	const previousPath = process.env.PATH;
+	const previousOutput = process.env.HOBO_TEST_STREAM_OUTPUT;
+	try {
+		const output = join(directory, "stream");
+		writeFileSync(
+			join(directory, "dpkg-deb"),
+			"#!/bin/sh\nprintf 'package bytes'\n",
+			{ mode: 0o700 },
+		);
+		writeFileSync(
+			join(directory, "docker"),
+			'#!/bin/sh\ncat > "$HOBO_TEST_STREAM_OUTPUT"\n',
+			{ mode: 0o700 },
+		);
+		process.env.PATH = [directory, previousPath ?? ""].join(delimiter);
+		process.env.HOBO_TEST_STREAM_OUTPUT = output;
+		await streamAwsEmulatorPackage(join(directory, "verified.deb"), "fixture");
+		expect(readFileSync(output, "utf8")).toBe("package bytes");
+		const args = awsEmulatorStreamRunArgs("fixture", "base@sha256:abc");
+		expect(args).toContain("/emulator:rw,exec,nosuid,size=2048m");
+		expect(args).toContain("127.0.0.1::9297");
+		expect(args).not.toContain("--mount");
+		expect(awsEmulatorStreamStartArgs("fixture")).toContain(
+			"/emulator/opt/aws-emulator/bin/aws-emulator",
+		);
+		writeFileSync(join(directory, "docker"), "#!/bin/sh\nexit 1\n", {
+			mode: 0o700,
+		});
+		await expect(
+			streamAwsEmulatorPackage(join(directory, "verified.deb"), "fixture"),
+		).rejects.toThrow();
+		writeFileSync(join(directory, "dpkg-deb"), "#!/bin/sh\nexec sleep 10\n", {
+			mode: 0o700,
+		});
+		writeFileSync(
+			join(directory, "docker"),
+			'#!/bin/sh\ncat > "$HOBO_TEST_STREAM_OUTPUT"\n',
+			{ mode: 0o700 },
+		);
+		await expect(
+			streamAwsEmulatorPackage(join(directory, "verified.deb"), "fixture", 50),
+		).rejects.toThrow("AWS emulator stream timed out");
+	} finally {
+		if (previousPath === undefined) delete process.env.PATH;
+		else process.env.PATH = previousPath;
+		if (previousOutput === undefined)
+			delete process.env.HOBO_TEST_STREAM_OUTPUT;
+		else process.env.HOBO_TEST_STREAM_OUTPUT = previousOutput;
+		rmSync(directory, { recursive: true, force: true });
+	}
+});
+
 it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
 	"rejects an unverified emulator package before invoking Docker",
 	() => {
@@ -78,6 +135,7 @@ it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
 					fileURLToPath(
 						new URL("./run-official-aws-emulator.mts", import.meta.url),
 					),
+					"--streamed",
 				],
 				{
 					encoding: "utf8",
@@ -93,6 +151,21 @@ it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
 			expect(result.status).not.toBe(0);
 			expect(result.stderr).toContain("AWS emulator package digest mismatch");
 			expect(existsSync(marker)).toBe(false);
+			const invalidSelection = spawnSync(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					fileURLToPath(
+						new URL("./run-official-aws-emulator.mts", import.meta.url),
+					),
+					"--test-file=../outside.test.ts",
+				],
+				{ encoding: "utf8" },
+			);
+			expect(invalidSelection.status).not.toBe(0);
+			expect(invalidSelection.stderr).toContain(
+				"Select at most one emulator test file",
+			);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}
