@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -6,6 +7,10 @@ import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRivetAsyncKvActor } from "@hobo/iac-alchemy/rivet/kv";
+import {
+	type BindleKvAsyncImports,
+	instantiateBindleKvAsync,
+} from "@hobo/runtime-core/bindle-kv-host";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { createClient } from "rivetkit/client";
@@ -108,7 +113,7 @@ for (const stream of [engine.stdout, engine.stderr]) {
 }
 const engineDone = once(engine, "exit");
 const callbacks: Array<Parameters<TestContext["onTestFinished"]>[0]> = [];
-async function shutdownWithin(name: string, action: () => Promise<unknown>) {
+async function shutdownWithin(name: string, action: () => Promise<void>) {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		await Promise.race([
@@ -313,12 +318,30 @@ try {
 				const { instantiate } = await import(
 					pathToFileURL(join(directory, "probe.js")).href
 				);
-				const component = await instantiate(
-					async (name: string) =>
-						WebAssembly.compile(await readFile(join(directory, name))),
-					{ "hobo:keyvalue/store@0.1.0": wit, "hobo:keyvalue/store": wit },
-				);
-				return Response.json({ component: await component.run() });
+				const factory = (imports: BindleKvAsyncImports) =>
+					instantiate(
+						async (name: string) =>
+							WebAssembly.compile(await readFile(join(directory, name))),
+						imports,
+					);
+				const digest = `sha256:${createHash("sha256")
+					.update(await readFile(join(directory, "..", "probe.wasm")))
+					.digest("hex")}`;
+				const component = {
+					digest,
+					imports: ["hobo:keyvalue/store@0.1.0"],
+					instantiate: factory,
+				};
+				const started = await instantiateBindleKvAsync(wit, {
+					component,
+					verify: (candidate, host) =>
+						candidate.digest === digest &&
+						candidate.instantiate === factory &&
+						host === wit,
+				});
+				if (started.status !== "started")
+					throw new Error(`component startup ${started.status}`);
+				return Response.json({ component: await started.value.run() });
 			}
 			if (path === "/write")
 				return Response.json(
@@ -506,9 +529,9 @@ try {
 	try {
 		try {
 			for (const callback of callbacks)
-				await shutdownWithin("test context", async () =>
-					callback(fixtureContext),
-				);
+				await shutdownWithin("test context", async () => {
+					await callback(fixtureContext);
+				});
 		} finally {
 			try {
 				if (fixedClient)
