@@ -100,38 +100,73 @@ export function createSqliteDocumentExecutor(options: {
 		keys: readonly string[],
 		run: () => Promise<T>,
 	): Promise<T> {
+		if (active >= maxInFlight)
+			throw new SqliteDocumentExecutorError("capacity");
+		active++;
 		const capturedKeys = Object.freeze([...keys]);
+		let returned = false;
+		let pending = 0;
+		let released = false;
+		let quarantined = false;
+		let started = false;
+		const release = () => {
+			if (returned && pending === 0 && !released && !quarantined) {
+				released = true;
+				active--;
+			}
+		};
 		const permitted = (phase: "dispatch" | "disclose") => {
 			try {
 				const decision: unknown = authorize(
 					Object.freeze({ operation, phase, keys: capturedKeys }),
 				);
-				if (types.isPromise(decision)) {
-					void Promise.prototype.then.call(
-						decision,
-						() => {},
-						() => {},
-					);
-					return false;
-				}
-				return decision === true;
+				if (typeof decision === "boolean") return decision;
+				if (
+					types.isPromise(decision) &&
+					Object.getPrototypeOf(decision) === Promise.prototype &&
+					Object.getOwnPropertyDescriptor(decision, "constructor") === undefined
+				) {
+					pending++;
+					try {
+						void Promise.prototype.then.call(
+							decision,
+							() => {
+								pending--;
+								release();
+							},
+							() => {
+								pending--;
+								release();
+							},
+						);
+					} catch {
+						pending--;
+						quarantined = true;
+					}
+				} else if (
+					(typeof decision === "object" && decision !== null) ||
+					typeof decision === "function"
+				)
+					quarantined = true;
+				return false;
 			} catch {
 				return false;
 			}
 		};
-		if (!permitted("dispatch")) throw new SqliteDocumentExecutorError("denied");
-		if (active >= maxInFlight)
-			throw new SqliteDocumentExecutorError("capacity");
-		active++;
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		const pending = Promise.resolve()
-			.then(run)
-			.finally(() => {
-				active--;
-			});
 		try {
+			if (!permitted("dispatch"))
+				throw new SqliteDocumentExecutorError("denied");
+			started = true;
+			pending++;
+			const work = Promise.resolve()
+				.then(run)
+				.finally(() => {
+					pending--;
+					release();
+				});
 			const value = await Promise.race([
-				pending,
+				work,
 				new Promise<never>((_, reject) => {
 					timer = setTimeout(
 						() => reject(new SqliteDocumentExecutorError("unavailable")),
@@ -143,11 +178,14 @@ export function createSqliteDocumentExecutor(options: {
 				throw new SqliteDocumentExecutorError("denied");
 			return value;
 		} catch (cause) {
-			if (operation !== "get") throw new AtomicDocumentOutcomeUnknown(cause);
+			if (operation !== "get" && started)
+				throw new AtomicDocumentOutcomeUnknown(cause);
 			if (cause instanceof SqliteDocumentExecutorError) throw cause;
 			throw new SqliteDocumentExecutorError("unavailable");
 		} finally {
 			if (timer !== undefined) clearTimeout(timer);
+			returned = true;
+			release();
 		}
 	}
 	return Object.freeze({
