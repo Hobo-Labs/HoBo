@@ -568,6 +568,25 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 				Object.defineProperty(Array.prototype, "includes", includesDescriptor);
 		}
 		expect(rejected).toBe(true);
+		let accessed = false;
+		const forgedDependencies = ["events", "jobs", "documents"];
+		Object.defineProperty(forgedDependencies, "0", {
+			enumerable: true,
+			get() {
+				accessed = true;
+				return "events";
+			},
+		});
+		expect(() =>
+			validateGraph({
+				...mappingGraph,
+				nodes: {
+					...mappingGraph.nodes,
+					web: { ...mappingGraph.nodes.web, dependencies: forgedDependencies },
+				},
+			}),
+		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
+		expect(accessed).toBe(false);
 		const providers = Layer.effect(
 			Providers,
 			Provider.collection([DurableObjectResource]),
