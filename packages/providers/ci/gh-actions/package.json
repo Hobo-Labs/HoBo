@@ -120,6 +120,7 @@
     "@hobo/bindles": "workspace:*",
     "@hobo/economics-broker": "workspace:*",
     "@hobo/ci-core": "workspace:*",
+    "@hobo/iac-alchemy": "workspace:*",
     "@hobo/core": "workspace:*",
     "@hobo/fleet-core": "workspace:*",
     "@hobo/fleet-agent": "workspace:*",

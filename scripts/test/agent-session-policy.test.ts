@@ -312,14 +312,14 @@ describe("refusing broad full-repo test sweeps by default", () => {
 	it("allows impacted, package-scoped, file-scoped, and explicitly opted-in test commands", () => {
 		for (const command of [
 			"pnpm --filter @hobo/ci-core test",
-			"pnpm --filter @hobo/ci-core exec vitest run test/ci-fleet-domain.test.ts",
+			"pnpm --filter @hobo/iac-alchemy exec vitest run test/ci-fleet-domain.test.ts",
 			"pnpm --prefix packages/ci/core test",
 			"pnpm -C packages/ci/core test",
 			"pnpm exec turbo run test --filter=./packages/ci/core",
 			"pnpm exec turbo run test --affected",
 			"pnpm run test:changed",
 			"pnpm run test:affected",
-			"pnpm run test:file packages/ci/core/test/ci-fleet-domain.test.ts",
+			"pnpm run test:file packages/providers/iac/alchemy/test/ci-fleet-domain.test.ts",
 			"pnpm run test:name 'fleet'",
 			"pnpm run agent:check -- --staged",
 			"pnpm exec vitest run test/relevant-check-policy.test.ts",

@@ -86,7 +86,7 @@ import {
 	UnknownOriginSlot,
 	WarehouseId,
 	YankFreight,
-} from "../src/domain/index.js";
+} from "../src/domain/cd/index.js";
 
 const story = Story.make(CdRelease, {
 	layer: CdReleaseHandlers,
@@ -146,7 +146,7 @@ function runDeliveryFlowConformance(
 	});
 }
 
-describe("@hobo/cd-core/domain Kargo-parity and pull-based CD release model", () => {
+describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release model", () => {
 	it("passes Domain.verify static model verification with Freight, Stage, and DeliveryRun", () => {
 		expect(Domain.verify(CdRelease)).toEqual([]);
 	});
