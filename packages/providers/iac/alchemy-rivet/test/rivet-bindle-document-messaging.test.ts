@@ -496,6 +496,21 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 				dependencyDeclarations: {},
 			}),
 		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
+		const dataMapper = mappers.data;
+		const dataDeclaration = deployed.resources.documents;
+		const jobsDeclaration = definition.resources.jobs;
+		if (!dataMapper || !dataDeclaration || !jobsDeclaration)
+			throw new Error("document declaration missing");
+		expect(() =>
+			dataMapper.build({
+				bindleName: "shop",
+				declaration: dataDeclaration,
+				entrypoint: undefined,
+				requirements: definition.requirements,
+				dependencyDeclarations: { jobs: jobsDeclaration },
+				dependencies: {},
+			}),
+		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(deployed, mappers, {
 				assessRequirements: () => ({ status: "supported" }),
