@@ -15,6 +15,7 @@ import {
 } from "@hobo/runtime-core/bindle-kv-grants";
 import {
 	type AsyncKvPort,
+	type AsyncKvWitHost,
 	type BindleKvClaim,
 	createBindleKvScope,
 } from "@hobo/runtime-core/bindle-kv-host";
@@ -43,6 +44,7 @@ export interface RivetKvRecordBinding {
 	readonly storage: RivetAsyncKvBinding;
 	readonly grant: BindleKvGrant;
 	readonly store: AsyncKvPort;
+	readonly wit: AsyncKvWitHost;
 }
 const bindings = new WeakMap<RivetKvRecordBinding, () => boolean>();
 const apply = Reflect.apply;
@@ -216,6 +218,7 @@ export function createRivetKvRecordBinding(
 		storage,
 		grant: scoped.grant,
 		store: scoped.store,
+		wit: scoped.wit,
 	});
 	apply(weakSet, bindings, [binding, verify]);
 	return binding;
