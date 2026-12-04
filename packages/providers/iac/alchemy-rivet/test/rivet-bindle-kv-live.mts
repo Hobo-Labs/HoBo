@@ -108,6 +108,22 @@ for (const stream of [engine.stdout, engine.stderr]) {
 }
 const engineDone = once(engine, "exit");
 const callbacks: Array<Parameters<TestContext["onTestFinished"]>[0]> = [];
+async function shutdownWithin(name: string, action: () => Promise<unknown>) {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await Promise.race([
+			action(),
+			new Promise<never>((_resolve, reject) => {
+				timer = setTimeout(
+					() => reject(new Error(`${name} shutdown timed out`)),
+					5000,
+				);
+			}),
+		]);
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+	}
+}
 // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 const fixtureContext = {
 	onTestFinished(callback: Parameters<TestContext["onTestFinished"]>[0]) {
@@ -489,15 +505,22 @@ try {
 } finally {
 	try {
 		try {
-			for (const callback of callbacks) await callback(fixtureContext);
+			for (const callback of callbacks)
+				await shutdownWithin("test context", async () =>
+					callback(fixtureContext),
+				);
 		} finally {
 			try {
-				if (fixedClient) await fixedClient.dispose();
+				if (fixedClient)
+					await shutdownWithin("client", () => fixedClient.dispose());
 			} finally {
 				try {
-					if (combinedRegistry) await combinedRegistry.shutdown();
+					if (combinedRegistry)
+						await shutdownWithin("combined registry", () =>
+							combinedRegistry.shutdown(),
+						);
 				} finally {
-					await registry.shutdown();
+					await shutdownWithin("registry", () => registry.shutdown());
 				}
 			}
 		}
