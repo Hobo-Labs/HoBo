@@ -1540,19 +1540,24 @@ configuration are correct.
 
 `withAwsRolloutStrategies` and `awsRolloutStrategyMappers` from
 `@hobo/iac-alchemy/aws/rollout-strategy` map selected rollout declarations to
-Alchemy `AWS.AppConfig.DeploymentStrategy` resources:
+Alchemy `AWS.AppConfig.DeploymentStrategy` resources. The host supplies the
+requirement assessment:
 
 ```ts
+import { bindle } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { awsRolloutStrategyMappers, withAwsRolloutStrategies } from "@hobo/iac-alchemy/aws/rollout-strategy";
 
+const app = bindle("shop", (b) => ({ release: b.rollout() }));
 const selected = withAwsRolloutStrategies(app, { release: true });
 const mappers = awsRolloutStrategyMappers({
   durationMinutes: 20,
   growthPercent: 25,
   bakeMinutes: 5,
 });
-const plan = mapBindleToAlchemy(selected, mappers, host.requirements);
+const plan = mapBindleToAlchemy(selected, mappers, {
+  assessRequirements: (requirements) => host.assessRequirements(requirements),
+});
 ```
 
 This maps a linear strategy only. The host owns the AppConfig application,
