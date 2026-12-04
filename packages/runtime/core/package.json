@@ -56,6 +56,10 @@
 			"types": "./dist/bindle-queue-host.d.ts",
 			"default": "./dist/bindle-queue-host.js"
 		},
+		"./bindle-kv-grants": {
+			"types": "./dist/bindle-kv-grants.d.ts",
+			"default": "./dist/bindle-kv-grants.js"
+		},
 		"./remote-durable-queue-host": {
 			"types": "./dist/remote-durable-queue-host.d.ts",
 			"default": "./dist/remote-durable-queue-host.js"
