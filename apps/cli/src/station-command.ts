@@ -30,12 +30,7 @@ function flagString(flags: JsonObject, ...names: string[]): string | undefined {
 }
 
 function resolveHome(deps: StationCommandDeps): string {
-	return (
-		deps.hoboHome ??
-		deps.env?.HOBO_HOME ??
-		process.env.HOBO_HOME ??
-		defaultHoboHome()
-	);
+	return deps.hoboHome ?? defaultHoboHome(deps.env ?? process.env);
 }
 
 function resolveStationId(

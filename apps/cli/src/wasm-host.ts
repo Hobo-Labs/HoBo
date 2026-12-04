@@ -1,4 +1,6 @@
+import { join } from "node:path";
 import type { BindleDefinition } from "@hobo/bindles";
+import { HoboHomeUnavailable, resolveHoboHome } from "@hobo/core/hobo-home";
 import { must } from "@hobo/core/total-access";
 import {
 	createInProcessWasmtimeEngine,
@@ -29,14 +31,24 @@ export interface WasmHostProbe {
 	};
 }
 
+function hoboToolsDir(env: NodeJS.ProcessEnv): string | undefined {
+	try {
+		return join(resolveHoboHome(env), "tools");
+	} catch (error) {
+		if (error instanceof HoboHomeUnavailable) return undefined;
+		throw error;
+	}
+}
+
 export function probeWasmHostInstall(
 	options: { readonly binPath?: string; readonly env?: NodeJS.ProcessEnv } = {},
 ): WasmHostProbe {
 	const env = options.env ?? process.env;
+	const toolsDir = hoboToolsDir(env);
 	const candidates = [
 		options.binPath,
 		env.HOBO_WASMTIME_BIN,
-		env.HOME ? `${env.HOME}/.hobo/tools/wasmtime` : undefined,
+		toolsDir === undefined ? undefined : join(toolsDir, "wasmtime"),
 		"wasmtime",
 	].filter((value): value is string => isJsonString(value) && value.length > 0);
 
@@ -78,7 +90,7 @@ export function probeWasmHostInstall(
 
 	notes.push(`wasmtime CLI unavailable: ${lastError}`);
 	notes.push(
-		`wasm will auto-download wasmtime ${PINNED_WASMTIME_VERSION} into ~/.hobo/tools on first serve`,
+		`wasm will auto-download wasmtime ${PINNED_WASMTIME_VERSION} into ${toolsDir ?? "$HOBO_HOME/tools"} on first serve`,
 	);
 	notes.push(
 		"local component host still runs (in-process engine; no .wasm bytes)",

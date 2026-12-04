@@ -120,6 +120,29 @@ describe("resolution order", () => {
 		expect(result.source).toBe("tools");
 	});
 
+	it("looks under the environment's HoBo home when none is passed, never a temp directory", async () => {
+		const home = hoboHomeWith("1.31.0");
+		const result = await ensureKubectlBinary({
+			hoboHome: "",
+			env: { HOBO_HOME: home },
+			download: false,
+		});
+		expect(result).toMatchObject({
+			binPath: kubectlToolsPath(home),
+			source: "tools",
+		});
+		const user = tempDir();
+		writeKubectl(kubectlToolsPath(join(user, ".hobo")), {
+			json: clientJson("1.31.0"),
+		});
+		const fromUserHome = await ensureKubectlBinary({
+			hoboHome: "",
+			env: { HOME: user, USERPROFILE: user },
+			download: false,
+		});
+		expect(fromUserHome.binPath).toBe(kubectlToolsPath(join(user, ".hobo")));
+	});
+
 	it("ignores an empty HOBO_KUBECTL_BIN", async () => {
 		const result = await ensureKubectlBinary({
 			hoboHome: hoboHomeWith("1.31.0"),

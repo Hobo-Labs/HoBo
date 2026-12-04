@@ -1,4 +1,3 @@
-import { homedir } from "node:os";
 import { join } from "node:path";
 import type { CommandModule } from "@hobo/commands";
 import { must } from "@hobo/core/total-access";
@@ -7,6 +6,7 @@ import {
 	createReplayService,
 	type ReplayService,
 } from "@hobo/observability-replay";
+import { defaultHoboHome } from "./hobo-home.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonString, type JsonObject } from "./json.js";
 
@@ -25,13 +25,6 @@ const SUBCOMMANDS = [
 	"doctor",
 ] as const;
 type Subcommand = (typeof SUBCOMMANDS)[number];
-
-function defaultHoboHome(env: NodeJS.ProcessEnv = process.env): string {
-	if (isJsonString(env.HOBO_HOME) && env.HOBO_HOME.length > 0) {
-		return env.HOBO_HOME;
-	}
-	return join(homedir(), ".hobo");
-}
 
 function resolveHome(deps: ReplayCommandDeps): string {
 	const env = deps.env ?? process.env;

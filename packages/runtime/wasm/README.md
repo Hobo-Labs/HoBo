@@ -27,7 +27,8 @@ application fetch handler runs.
 `ensureWasmtimeBinary` resolves in order: explicit `binPath`, `HOBO_WASMTIME_BIN`,
 `$HOBO_HOME/tools/wasmtime`, `PATH`, then downloads the pinned release into
 `$HOBO_HOME/tools` (atomic temp-file + rename, so concurrent ensures never see a
-partial binary). Tests share one warm cache: `test/wasmtime-global-setup.ts`
+partial binary). `defaultHoboHome(env)` is `resolveHoboHome` from `@hobo/core/hobo-home`.
+Tests share one warm cache: `test/wasmtime-global-setup.ts`
 (vitest `globalSetup` in the root `vitest.config.ts`) pre-installs wasmtime once
 into the default HOBO_HOME and exports `HOBO_WASMTIME_BIN`, so tests using
 throwaway HOBO_HOME dirs don't re-download per test under parallel sweeps.

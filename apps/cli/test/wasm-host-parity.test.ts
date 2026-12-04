@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +37,20 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		expect(probe.componentHosts.wasm).toContain("wasmtime OS-process");
 		expect(probe.componentHosts.oci).toContain("Kubernetes");
 		expect(probe.componentHosts["cloud-native"]).toContain("multi-cloud");
+	});
+
+	it("probes for wasmtime under HOBO_HOME/tools, where ensure installs it", async () => {
+		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-probe-"));
+		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
+		const env = { HOBO_HOME: hoboHome, HOME: join(hoboHome, "user") };
+		const bin = join(hoboHome, "tools", "wasmtime");
+		await mkdir(join(hoboHome, "tools"));
+		await writeFile(bin, "#!/bin/sh\necho 'wasmtime 99.0.0 (stand-in)'\n", {
+			mode: 0o755,
+		});
+		const found = probeWasmHostInstall({ env });
+		expect(found.wasmtimeCliAvailable).toBe(true);
+		expect(found.notes[0]).toContain(`at ${bin}`);
 	});
 
 	it("hobo yard ensure installs host runtimes under HOBO_HOME", async () => {

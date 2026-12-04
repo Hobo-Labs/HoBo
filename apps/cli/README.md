@@ -30,7 +30,12 @@ Composed binaries: `dist/bin/hobo.js` (product `hobo`) and `dist/bin/hobo-mcp.js
 `hobo-yard-*` directory under `TMPDIR` that the process owns and removes when it exits,
 an uncaught error included (`src/owned-temp-dir.ts`). The `hobo` binary instead passes a
 persistent data directory under `HOBO_HOME`; `hobo-mcp` and `createComposedHoboCli()`
-use the temporary default. A `dataDir` you pass is yours and is never removed. As entry
+use the temporary default. Every command names the HoBo home by one rule,
+`resolveHoboHome` from `@hobo/core/hobo-home` (`defaultHoboHome` here delegates to it):
+`HOBO_HOME` when it is set and not blank, trimmed and with a leading `~` expanded, else
+`.hobo` under the user's home. A relative `HOBO_HOME` is refused, and a blank one counts
+as unset, so `HOBO_HOME= hobo station init` uses `~/.hobo`. `hobo yard` probes for
+wasmtime under that home's `tools/`, where `hobo yard ensure` installs it. A `dataDir` you pass is yours and is never removed. As entry
 points, the binaries also remove owned temporary directories (and the live Pulumi lane's
 workspace) on SIGTERM, SIGHUP, SIGINT or SIGQUIT (`removeOwnedDirsOnSignals`). A host
 that composes this CLI in its own process can opt in to the same removal through that
