@@ -3,6 +3,7 @@ name: Fleet probe
 on:
   schedule:
     - cron: "*/5 * * * *"
+    - cron: "7 */6 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -43,6 +44,28 @@ jobs:
     runs-on: hobo-agent37
     concurrency:
       group: fleet-probe-hobo-agent37
+      cancel-in-progress: false
+    timeout-minutes: 2
+    steps:
+      - run: "true"
+
+  blacksmith-fleet:
+    name: blacksmith-2vcpu-ubuntu-2404 picks a job up
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '7 */6 * * *'
+    concurrency:
+      group: fleet-probe-blacksmith-2vcpu-ubuntu-2404
+      cancel-in-progress: false
+    timeout-minutes: 2
+    steps:
+      - run: "true"
+
+  depot-fleet:
+    name: depot-ubuntu-24.04 picks a job up
+    runs-on: depot-ubuntu-24.04
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '7 */6 * * *'
+    concurrency:
+      group: fleet-probe-depot-ubuntu-24.04
       cancel-in-progress: false
     timeout-minutes: 2
     steps:
