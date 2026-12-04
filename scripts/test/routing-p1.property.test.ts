@@ -136,7 +136,7 @@ describe("route=boat and read-failure properties", () => {
 		);
 	});
 
-	it("an unreadable jobs page for any run never aborts routing and never invents a Boat tier", async () => {
+	it("an unreadable historical jobs page does not abort routing or invent a Boat tier", async () => {
 		await fc.assert(
 			fc.asyncProperty(
 				fc.nat(1000),
