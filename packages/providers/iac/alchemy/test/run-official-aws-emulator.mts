@@ -147,6 +147,7 @@ try {
 			"test/aws-topic-bus-mapper.test.ts",
 			"test/aws-document-executor.test.ts",
 			"test/aws-batch-job-emulator.test.ts",
+			"test/aws-batch-reconcile-emulator.test.ts",
 			"test/aws-batch-job-source.test.ts",
 			"test/aws-batch-job-source-mapper.test.ts",
 			"test/aws-batch-job-plan.test.ts",

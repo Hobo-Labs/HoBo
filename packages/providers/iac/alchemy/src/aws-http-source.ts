@@ -87,7 +87,7 @@ const unavailable = () => {
 	}
 };
 
-export function defineAwsHttpSource<Requirements>(options: {
+export interface AwsHttpSourceOptions<Requirements> {
 	readonly bindle: BindleForAlchemy<AwsHttpEntrypoint, Requirements>;
 	readonly applicationName: string;
 	readonly environment: Readonly<Record<string, string | undefined>>;
@@ -108,7 +108,21 @@ export function defineAwsHttpSource<Requirements>(options: {
 		>
 	>;
 	readonly verifyBinding: (claim: AwsHttpBindingClaim) => boolean;
-}): AwsHttpSource {
+}
+export function defineAwsHttpSource<Requirements>(
+	options: AwsHttpSourceOptions<Requirements>,
+): AwsHttpSource {
+	return defineAwsApplicationSource(options, "http");
+}
+export function defineAwsJobRuntimeSource<Requirements>(
+	options: AwsHttpSourceOptions<Requirements>,
+): AwsHttpSource {
+	return defineAwsApplicationSource(options, "job");
+}
+function defineAwsApplicationSource<Requirements>(
+	options: AwsHttpSourceOptions<Requirements>,
+	rootKind: "http" | "job",
+): AwsHttpSource {
 	if (
 		!options ||
 		typeof options !== "object" ||
@@ -142,7 +156,7 @@ export function defineAwsHttpSource<Requirements>(options: {
 		throw new Error("invalid AWS HTTP source options");
 	const { bindle, applicationName, environment, resolveStores, verifyBinding } =
 		options;
-	const graph = captureAwsHttpGraph(bindle, applicationName);
+	const graph = captureAwsHttpGraph(bindle, applicationName, rootKind);
 	let application: AwsBindleApplication | undefined;
 	let resolved: readonly AwsHttpResolvedDependency[] | undefined;
 	const readNames = (): readonly AwsHttpResolvedDependency[] => {
@@ -298,22 +312,25 @@ export function defineAwsHttpSource<Requirements>(options: {
 						)
 							return unavailable();
 					}
-					const candidate = createAwsBindleApplication({
-						bindle: graph.bindle,
-						applicationName,
-						stores,
-						verifyBinding: (claim) => {
-							try {
-								return (
-									namesUnchanged(current) &&
-									acceptSynchronousTrue(verifyBinding(claim)) &&
-									namesUnchanged(current)
-								);
-							} catch {
-								return false;
-							}
+					const candidate = createAwsBindleApplication(
+						{
+							bindle: graph.bindle,
+							applicationName,
+							stores,
+							verifyBinding: (claim) => {
+								try {
+									return (
+										namesUnchanged(current) &&
+										acceptSynchronousTrue(verifyBinding(claim)) &&
+										namesUnchanged(current)
+									);
+								} catch {
+									return false;
+								}
+							},
 						},
-					});
+						rootKind,
+					);
 					const after = readNames();
 					for (let i = 0; i < current.length; i++)
 						if (

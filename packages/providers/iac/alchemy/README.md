@@ -1234,15 +1234,17 @@ job queue and job definition. The host supplies an immutable image and verifies
 its source and runtime environment. An HTTP application can submit through
 `awsHttpBindings(context).job(name)`. The submitter carries the attempt ID and
 payload to the mapped definition; a caller must reconcile an unknown outcome
-before retrying. The current entrypoint mapper rejects job dependencies.
+before retrying. The job entrypoint may bind selected dependencies; the host supplies and verifies
+a same-account job role and the exact resource identities.
 
-Financial assessment includes all three mapped resources. Complete supplied
+Financial assessment includes all three Batch resources and every mapped dependency. Complete supplied
 pricing is evaluated for budget admission; missing pricing requires explicit
 unpriced authorization and records unbounded exposure. Incomplete supplied
-pricing is rejected. The official AWS emulator test submits to simulator
-resources created from the mapped properties, then invokes the source with the
-returned environment; it does not establish that a real container starts or
-that IAM and network configuration are correct.
+pricing is rejected. The official AWS emulator tests reconcile Alchemy Batch resources and their
+DynamoDB dependency, verify their linked identities, and submit a job. A separate
+test invokes the source with the simulator’s returned environment; these tests
+do not establish that a real container starts or that IAM and network
+configuration are correct.
 
 ### AWS Fargate containers
 
