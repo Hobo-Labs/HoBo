@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { collectBindleManifest, parseManifest } from "@hobo/bindles";
-import { targetFromBindleDefinition } from "@hobo/cli";
+import { targetFromBindleDefinition } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 
 import { parseIncidentReport, statusApi } from "../src/api.js";
@@ -87,9 +87,6 @@ describe("self-host-yard bindle", () => {
 		expect(second.manifestHash).toBe(first.manifestHash);
 		expect(second.manifest).toEqual(first.manifest);
 
-		// The committed hobo.bindle.json (what `hobo plan`/`up`/`down` read from
-		// this project dir) is exactly the source compile — one manifest, two
-		// representations, and it still parses through the manifest boundary.
 		// SAFETY: assertion to `ON.parse( await readFile(new URL("../hobo.bindle.json", import.meta.url), "utf8"), ) as unknown; ` is required at this boundary.
 		const artifact = JSON.parse(
 			await readFile(new URL("../hobo.bindle.json", import.meta.url), "utf8"),

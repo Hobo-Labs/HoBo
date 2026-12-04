@@ -4,7 +4,8 @@
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { releaseOciInputSparseCones } from "../ci/release-oci-affected.mts";
+import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
+import { depsContextPaths } from "./deps-key.mts";
 import { loadReleaseOciManifest } from "./release-oci-contract.mts";
 
 /** Repo-root files listed explicitly in sparse cones (not directory cones). */
@@ -26,7 +27,7 @@ export const PINS_REQUIRED_FILES = ["tools/pins/siblings.json"] as const;
 /** Paths `pnpm run pins:fetch` reads before submodule checkout. */
 export const PINS_FETCH_REQUIRED_FILES = [
 	...PINS_REQUIRED_FILES,
-	"scripts/bootstrap-siblings.mts",
+	"scripts/dev/bootstrap-siblings.mts",
 ] as const;
 
 /** Parse root vitest.config.ts globalSetup + setupFiles (release jobs use root vitest). */
@@ -95,9 +96,9 @@ const HOBO_RELEASE_DIR_CONES = [
 	".github",
 	"scripts",
 	"packages",
-	"release",
+	"apps",
+	"tools",
 	"deploy",
-	"site",
 	"external",
 ] as const;
 
@@ -115,15 +116,24 @@ export function hoboReleaseSparseCones(repoRoot: string): readonly string[] {
 	]);
 }
 
+export const HOBO_RELEASE_PAGES_MATERIALIZE_PATHS = [
+	"examples/browser-runtime/wit",
+] as const;
+
+export function hoboReleasePagesMaterializePaths(): readonly string[] {
+	return Object.freeze([...HOBO_RELEASE_PAGES_MATERIALIZE_PATHS]);
+}
+
 /** gh-pages release job (no root vitest). */
 export function hoboReleasePagesSparseCones(): readonly string[] {
 	return Object.freeze([
 		".github",
 		"scripts",
-		"site",
 		"packages",
+		"apps",
+		"tools",
 		"docs",
-		"release",
+		"deploy",
 		"external",
 		"examples",
 		"media",
@@ -139,6 +149,8 @@ export function tsAutocodeReleaseSparseCones(): readonly string[] {
 		".github",
 		"scripts",
 		"packages",
+		"apps",
+		"tools",
 		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
 		"external",
@@ -152,7 +164,7 @@ export function tsAutocodeReleaseSparseCones(): readonly string[] {
 
 /** Workspace paths root `pnpm install` needs so `ensure-ts-autocode-links` passes after pins:fetch. */
 export const TS_AUTOCODE_PNPM_PREPARE_REQUIRED = [
-	"packages/runtime/package.json",
+	"packages/runtime/core/package.json",
 	"external/ts-autocode/packages/grounding/package.json",
 	"external/ts-autocode/packages/training/package.json",
 	"external/ts-autocode/packages/rewrite/package.json",
@@ -172,9 +184,9 @@ export const RELEASE_CONTRACT_VITEST_FILES = [
 export function filePathsRequiredByReleaseOciContractTests(
 	repoRoot: string,
 ): readonly string[] {
-	const paths = new Set<string>(["release/npm-scope-map.json"]);
+	const paths = new Set<string>(["deploy/release/npm-scope-map.json"]);
 	const manifest = loadReleaseOciManifest(repoRoot);
-	paths.add(join("release", "oci-images.json").replace(/\\/g, "/"));
+	paths.add(join("deploy", "release", "oci-images.json").replace(/\\/g, "/"));
 	for (const image of manifest.images) {
 		paths.add(image.dockerfile.replace(/\\/g, "/"));
 	}
@@ -182,7 +194,7 @@ export function filePathsRequiredByReleaseOciContractTests(
 		...RELEASE_CONTRACT_VITEST_FILES.filter(
 			(f) => f !== "scripts/test/release-sparse-cone.test.ts",
 		),
-		"release/npm-scope-map.json",
+		"deploy/release/npm-scope-map.json",
 	]) {
 		const src = readFileSync(join(repoRoot, rel), "utf8");
 		for (const match of src.matchAll(
@@ -196,6 +208,17 @@ export function filePathsRequiredByReleaseOciContractTests(
 
 export function formatSparseCheckoutBlock(cones: readonly string[]): string {
 	return `${cones.join("\n")}\n`;
+}
+
+export function sparsePathLooksLikeNestedFile(
+	repoRelativePath: string,
+): boolean {
+	const normalized = repoRelativePath.trim().replace(/^\.\//, "");
+	if (!normalized.includes("/")) {
+		return false;
+	}
+	const base = normalized.slice(normalized.lastIndexOf("/") + 1);
+	return base.includes(".");
 }
 
 /** Git cone mode treats each pattern as a directory; root manifests are checked out separately. */
@@ -212,7 +235,10 @@ export function splitSparseCheckoutPaths(
 	for (const path of all) {
 		const normalized = path.trim();
 		if (!normalized) continue;
-		if (rootFileSet.has(normalized)) {
+		if (
+			rootFileSet.has(normalized) ||
+			sparsePathLooksLikeNestedFile(normalized)
+		) {
 			rootFiles.push(normalized);
 			continue;
 		}
@@ -242,13 +268,16 @@ export function requiredPathsForTsAutocodeReleaseContract(): readonly string[] {
 	]);
 }
 
-export function requiredPathsForHoboReleasePages(): readonly string[] {
+export function requiredPathsForHoboReleasePages(
+	repoRoot: string,
+): readonly string[] {
 	return Object.freeze([
 		...PINS_FETCH_REQUIRED_FILES,
-		"site/package.json",
-		"site/scripts/build-browser-wit-runtime.mts",
+		...depsContextPaths(repoRoot),
+		"apps/site/package.json",
+		"apps/site/scripts/build-browser-wit-runtime.mts",
 		"examples/try-site/yards.json",
 		"examples/browser-runtime/wit/station.wit",
-		"packages/runtimes/runtime-wasm/package.json",
+		"packages/runtime/wasm/package.json",
 	]);
 }

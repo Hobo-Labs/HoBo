@@ -5,7 +5,7 @@
 """Build Bo's pixel reference sheet — a model sheet, not an animation export.
 
 No generation model is involved. The bodies come from the approved art in
-`site/public/parallax/` (deterministic downscale-and-quantize, so the identity
+`apps/site/public/parallax/` (deterministic downscale-and-quantize, so the identity
 — bindle arm, eye spacing, fur silhouette — is inherited rather than re-drawn),
 and every pose beyond the turnaround is deterministic pixel surgery on those
 bases: the eye region is repainted with the pupil placed per expression, legs
@@ -16,7 +16,7 @@ cell.
 
 The rear view is the front stand mirrored with its enclosed whites inked out;
 front-to-back mirroring keeps the bindle on the same anatomical shoulder,
-unlike the forbidden east-west mirror (see `site/public/parallax/README.md`).
+unlike the forbidden east-west mirror (see `apps/site/public/parallax/README.md`).
 
 Outputs (both committed, both reproducible from this script alone):
   media/public/reference/bo-pixel-reference.png  - labeled model sheet, 4x
@@ -33,10 +33,10 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
-PARALLAX = ROOT / "site" / "public" / "parallax"
+PARALLAX = ROOT / "apps" / "site" / "public" / "parallax"
 OUT_DIR = ROOT / "media" / "public" / "reference"
 FONT_PATH = (
-    ROOT / "packages" / "pixel-village" / "assets" / "fonts" / "kenney" / "KenneyPixel.ttf"
+    ROOT / "media" / "assets" / "fonts" / "kenney" / "KenneyPixel.ttf"
 )
 
 # Pixel grid: sprites are 48px tall, flat black/white/transparent, plus a 1px rim.
@@ -51,7 +51,7 @@ WHITE_COV_THR = 0.35  # fraction of the cell that must be light to quantize whit
 BLACK = (0, 0, 0, 255)
 WHITE = (255, 255, 255, 255)
 
-# HoBo Pixel palette (packages/pixel-village/DESIGN.md) for the sheet chrome only;
+# HoBo Pixel palette for the sheet chrome only;
 # the sprites themselves stay flat black and white, per the character lock.
 PAPER = (244, 241, 232)
 OUTLINE = (63, 38, 49)
@@ -637,7 +637,7 @@ def write_presentation_sheet(sections, scale_sprite: np.ndarray) -> None:
     draw.text(
         (pad, pad + 44),
         f"{TARGET_H}px grid + 1px rim - flat black + white on transparency - "
-        "bodies from site/public/parallax, poses by pixel surgery (identity: HoBo Rubberhose lock)",
+        "bodies from apps/site/public/parallax, poses by pixel surgery (identity: HoBo Rubberhose lock)",
         font=small,
         fill=MUTE,
     )

@@ -3,6 +3,8 @@ name: Fleet probe
 # Manually check pickup times for the repository's enrolled runner labels.
 # These observations are available to operators investigating capacity.
 on:
+  schedule:
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -28,9 +30,26 @@ jobs:
     steps:
       - run: "true"
 
-  # Whether a local box is enrolled is committed configuration
-  # (runnerRouting.localRunner in .hobo/ci.json), read with the route job's own
-  # dependency-free reader. GitHub-hosted, so it never waits on a label it probes.
+  arc-fleet:
+    name: hobo-arc picks a job up
+    runs-on: hobo-arc
+    concurrency:
+      group: fleet-probe-hobo-arc
+      cancel-in-progress: false
+    timeout-minutes: 2
+    steps:
+      - run: "true"
+
+  agent37-fleet:
+    name: hobo-agent37 picks a job up
+    runs-on: hobo-agent37
+    concurrency:
+      group: fleet-probe-hobo-agent37
+      cancel-in-progress: false
+    timeout-minutes: 2
+    steps:
+      - run: "true"
+
   local-box-enrolled:
     name: local box enrolled
     runs-on: ubuntu-24.04
@@ -40,15 +59,16 @@ jobs:
     outputs:
       enrolled: ${{ steps.policy.outputs.enrolled }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             scripts/ci/runner-routing.mts
             .hobo/ci.json
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
       - id: policy

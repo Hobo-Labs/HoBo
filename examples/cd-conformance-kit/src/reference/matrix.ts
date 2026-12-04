@@ -14,7 +14,7 @@ import {
 	type PlatformDelivery,
 	type PlatformMatrixHarness,
 	type ToolsetMatrixHarness,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import type { HttpTransport } from "@hobo/core";
 import { ok, refuse, sha256 } from "./common.js";
 

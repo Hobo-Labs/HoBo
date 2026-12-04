@@ -1,16 +1,15 @@
 ---
 type: Runbook
 title: "HoBo.CD runbook: Sets and Deltas"
-description: "Desired state and Delta application. Assembled from the Runbook section of packages/cd/src/sets/README.md."
+description: "Desired state and Delta application. Assembled from the Runbook section of packages/cd/core/src/sets/README.md."
 tags: [hobo, cd, runbook, sets]
 ---
 
 # HoBo.CD runbook: Sets and Deltas
 
-Desired state and Delta application. This page is assembled from the **Runbook** section of `packages/cd/src/sets/README.md`,
+Desired state and Delta application. This page is assembled from the **Runbook** section of `packages/cd/core/src/sets/README.md`,
 which stays the source of truth; update that section and re-assemble. The
-symptom index is [index.md](./index.md); the design is
-[continuous-delivery.md](../../design/continuous-delivery.md).
+symptom index is [index.md](./index.md).
 
 ## Procedures
 

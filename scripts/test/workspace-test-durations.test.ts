@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	expandShardUnits,
+	MAIN_WORKSPACE_SHARD_MAX_SPREAD_SECONDS,
 	maxShardLoadSeconds,
 	partitionUnitsByWeight,
 	planDependentTests,
 	planShardCountBalanced,
 	planUnitLoadSeconds,
-	MAIN_WORKSPACE_SHARD_MAX_SPREAD_SECONDS,
 	readRepo,
 	shardLoadSpreadSeconds,
+	shardUnitSeconds,
 	type TestPlan,
 	testWorkspaceUnits,
 } from "../ci/dependent-tests.mts";
@@ -18,13 +20,13 @@ describe("workspace test duration balancing", () => {
 	it("weights subset packages by selected test files", () => {
 		const repo = readRepo();
 		const plan = planDependentTests(
-			["packages/redaction-test-harness/test/linear-time.test.ts"],
+			["tools/redaction-test-harness/test/linear-time.test.ts"],
 			repo,
 		);
 		assert.equal(plan.mode, "scoped");
 		if (plan.mode !== "scoped") return;
 		const durations = loadWorkspaceDurations();
-		const subsetDir = "packages/hobo";
+		const subsetDir = "apps/cli";
 		assert.ok(plan.subsets.has(subsetDir));
 		const whole = planUnitLoadSeconds(
 			{
@@ -44,19 +46,37 @@ describe("workspace test duration balancing", () => {
 	it("keeps the slowest shard under the target for a scoped plan", () => {
 		const plan: TestPlan = {
 			mode: "scoped",
-			full: ["packages/hobo", "packages/core", "packages/ci"],
-			subsets: new Map([["packages/code", ["test/x.test.ts"]]]),
+			full: ["apps/cli", "packages/core/kernel", "packages/ci/core"],
+			subsets: new Map([
+				["packages/providers/ci/gh-actions", ["test/x.test.ts"]],
+			]),
 			skipped: [],
 		};
 		const durations = loadWorkspaceDurations();
-		const count = planShardCountBalanced(plan, [], 8, 120, durations);
-		const units = [
-			"packages/hobo",
-			"packages/core",
-			"packages/ci",
-			"packages/code",
-		];
-		const peak = maxShardLoadSeconds(units, durations, count);
+		const repo = readRepo();
+		const count = planShardCountBalanced(
+			plan,
+			[],
+			8,
+			120,
+			durations,
+			undefined,
+			repo,
+		);
+		const units = expandShardUnits(
+			plan,
+			[
+				"apps/cli",
+				"packages/core/kernel",
+				"packages/ci/core",
+				"packages/providers/ci/gh-actions",
+			],
+			durations,
+			repo,
+		);
+		const peak = maxShardLoadSeconds(units, durations, count, (unit) =>
+			shardUnitSeconds(plan, unit, repo, durations),
+		);
 		assert.ok(
 			peak <= 120,
 			`peak load ${peak}s exceeds 120s cap with ${count} shards`,
@@ -66,13 +86,11 @@ describe("workspace test duration balancing", () => {
 	it("isolates the heaviest workspace on its own shard when needed", () => {
 		const durations = loadWorkspaceDurations();
 		const parts = partitionUnitsByWeight(
-			["packages/hobo", "packages/core", "packages/ci"],
+			["apps/cli", "packages/core/kernel", "packages/ci/core"],
 			durations,
 			2,
 		);
-		const hoboShard = parts.findIndex((shard) =>
-			shard.includes("packages/hobo"),
-		);
+		const hoboShard = parts.findIndex((shard) => shard.includes("apps/cli"));
 		assert.equal(parts[hoboShard]?.length, 1);
 	});
 
@@ -82,7 +100,11 @@ describe("workspace test duration balancing", () => {
 		const plan = planDependentTests([], repo);
 		const units = testWorkspaceUnits(plan, repo.workspaces);
 		const parts = partitionUnitsByWeight(units, durations, 4);
-		const heavy = ["packages/cli", "packages/hobo", "packages/ci-gh-actions"];
+		const heavy = [
+			"packages/core/commands",
+			"apps/cli",
+			"packages/providers/ci/gh-actions",
+		];
 		for (const dir of heavy) {
 			const shard = parts.findIndex((part) => part.includes(dir));
 			assert.ok(shard >= 0, `${dir} missing from repo-wide partition`);
@@ -109,10 +131,7 @@ describe("workspace test duration balancing", () => {
 	it("adds shards until scoped loads spread within the main cap", () => {
 		const durations = loadWorkspaceDurations();
 		const repo = readRepo();
-		const plan = planDependentTests(
-			["docs/maintenance/ci-performance.md"],
-			repo,
-		);
+		const plan = planDependentTests(["docs/ci/performance.md"], repo);
 		if (plan.mode !== "scoped") return;
 		const units = testWorkspaceUnits(plan, repo.workspaces);
 		if (units.length < 2) return;

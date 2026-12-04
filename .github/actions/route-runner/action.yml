@@ -15,12 +15,16 @@ inputs:
     description: "`false` skips the check for a signed local run (a second ask within a run)."
     required: false
     default: "true"
+  include-own-run:
+    description: "Recheck the current run's jobs on a later routing decision."
+    required: false
+    default: "false"
 outputs:
   runner:
     description: The runs-on label for this run's jobs.
     value: ${{ steps.route.outputs.runner }}
   tier:
-    description: fleet, local or github.
+    description: fleet, local, github, agent37, boat or external.
     value: ${{ steps.route.outputs.tier }}
   shard_runner:
     description: The runs-on label for the main gate's shards (the run's class).
@@ -43,6 +47,40 @@ outputs:
       that script out), else `false`. Committed
       runnerRouting.mainGate.reuseMergeQueue `false` turns reuse off.
     value: ${{ steps.reuse.outputs.reuse || 'false' }}
+  pr-fabric-green:
+    description: >-
+      `true` on a merge group whose tree a green same-repo pull_request run of
+      this workflow already tested at the queue entry's base tip, or whose
+      pull request a green run tested on a base that main has since moved
+      past only in ways the merge-group classifier
+      (merge-group-classifier.mts) shows cannot reach what the group changes
+      (pr-fabric-reuse.mts, run from the trusted base checkout), else `false`.
+      Committed runnerRouting.mergeGroup.reusePrFabric `false` turns reuse off.
+    value: ${{ steps.pr-fabric.outputs.reuse || 'false' }}
+  merge-group-smoke:
+    description: >-
+      `true` when pr-fabric-green came from the classifier rather than an
+      exact tree match, so the merge group still installs and builds and
+      typechecks the packages it changes before the gate passes; `false` for
+      an exact tree match or when nothing is reused.
+    value: ${{ steps.pr-fabric.outputs.smoke || 'true' }}
+  proven-base:
+    description: >-
+      On a merge group, the GitHub PR merge commit a green same-repo
+      pull_request run of this workflow recorded as the tree it tested, for the
+      entry's pull request at its current head (pr-fabric-reuse.mts). The
+      merge group's gate then tests only what changed since that commit.
+      Empty whenever it cannot be shown or the whole tree is reused.
+    value: ${{ steps.pr-fabric.outputs.proven-base || '' }}
+  proven-tree:
+    description: The tree of proven-base, or empty.
+    value: ${{ steps.pr-fabric.outputs.proven-tree || '' }}
+  proven-run:
+    description: The pull_request run that tested proven-base, or empty.
+    value: ${{ steps.pr-fabric.outputs.proven-run || '' }}
+  proven-pr:
+    description: The pull request number of proven-base, or empty.
+    value: ${{ steps.pr-fabric.outputs.proven-pr || '' }}
 runs:
   using: composite
   steps:
@@ -59,7 +97,15 @@ runs:
           echo "not attested: $1"
           { echo "attested=false"; echo "attested-jobs=[]"; } >> "$GITHUB_OUTPUT"
         }
-        if [ ! -f scripts/ci/verify-attestation.mts ]; then
+        verifier="scripts/ci/verify-attestation.mts"
+        if [ -n "${GITHUB_ACTION_PATH:-}" ]; then
+          action_root="$(cd "${GITHUB_ACTION_PATH}/../../.." && pwd -P)" || {
+            not_attested "the route action directory cannot be resolved"
+            exit 0
+          }
+          verifier="${action_root}/scripts/ci/verify-attestation.mts"
+        fi
+        if [ ! -f "${verifier}" ]; then
           not_attested "this workflow does not check for a signed local run"
           exit 0
         fi
@@ -79,9 +125,56 @@ runs:
         fi
         # The script writes both outputs itself; if it dies first, say no here.
         outputs_before="$(wc -c < "$GITHUB_OUTPUT")"
-        if ! "${node_bin}" --no-warnings scripts/ci/verify-attestation.mts \
+        if ! "${node_bin}" --no-warnings "${verifier}" \
           || [ "$(wc -c < "$GITHUB_OUTPUT")" = "${outputs_before}" ]; then
           not_attested "the verification script failed"
+        fi
+    - id: pr-fabric
+      # A second ask later in a run only re-reads the fleet; the reuse answer is the first one.
+      if: inputs.include-own-run != 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        HEAD_SHA: ${{ github.sha }}
+        BASE_SHA: ${{ github.event.merge_group.base_sha }}
+      run: |
+        set -uo pipefail
+        no_reuse() {
+          echo "pr-fabric reuse: no: $1"
+          { echo "reuse=false"; echo "smoke=false"; } >> "$GITHUB_OUTPUT"
+        }
+        if [ "${GITHUB_EVENT_NAME}" != "merge_group" ]; then
+          no_reuse "not a merge group"
+          exit 0
+        fi
+        if [ -z "${GITHUB_ACTION_PATH:-}" ] || ! action_root="$(cd "${GITHUB_ACTION_PATH}/../../.." && pwd -P)"; then
+          no_reuse "the route action directory cannot be resolved"
+          exit 0
+        fi
+        reuse_script="${action_root}/scripts/ci/pr-fabric-reuse.mts"
+        if [ ! -f "${reuse_script}" ]; then
+          no_reuse "this workflow does not reuse pull-request Fabric runs"
+          exit 0
+        fi
+        cache="${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}"
+        node_bin=""
+        for candidate in "$(command -v node || true)" \
+          "${cache}"/node/24.*/*/bin/node "${cache}"/node/22.*/*/bin/node; do
+          [ -x "${candidate}" ] || continue
+          if "${candidate}" -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 18) ? 0 : 1)'; then
+            node_bin="${candidate}"
+            break
+          fi
+        done
+        if [ -z "${node_bin}" ]; then
+          no_reuse "no Node 22.18 or later on this machine"
+          exit 0
+        fi
+        # The script writes the output itself; if it dies first, say no here.
+        outputs_before="$(wc -c < "$GITHUB_OUTPUT")"
+        if ! "${node_bin}" --no-warnings "${reuse_script}" \
+          || [ "$(wc -c < "$GITHUB_OUTPUT")" = "${outputs_before}" ]; then
+          no_reuse "the reuse check failed"
         fi
     - id: route
       shell: bash
@@ -91,9 +184,11 @@ runs:
         set -uo pipefail
         # What this run chose, as arguments. Each expression can only yield one of a fixed set
         # of literals, so nothing a caller passes reaches the shell as code.
-        route='${{ contains(fromJSON('["auto","fleet","local","github"]'), inputs.route) && inputs.route || 'auto' }}'
+        route='${{ contains(fromJSON('["auto","fleet","local","github"]'), inputs.route) && inputs.route || 'INVALID' }}'
+        include_own_run='${{ inputs.include-own-run == 'true' && 'true' || 'false' }}'
+        attested='${{ steps.attest.outputs.attested == 'true' && 'true' || 'false' }}'
         without_a_decision() {
-          echo "::warning title=hobo-ci-route-fallback::runner routing did not run ($1); refusing dispatch"
+          echo "::error title=hobo-ci-route-fallback::runner routing did not run ($1); refusing dispatch"
           exit 1
         }
         # The script is TypeScript run as written, which needs Node 22.18 or later.
@@ -110,8 +205,11 @@ runs:
         if [ -z "${node_bin}" ]; then
           without_a_decision "no Node 22.18 or later on this machine"
         fi
-        "${node_bin}" --no-warnings scripts/ci/route-runner.mts \
-          --route "${route}" \
+        if [ -z "${GITHUB_ACTION_PATH:-}" ] || ! action_root="$(cd "${GITHUB_ACTION_PATH}/../../.." && pwd -P)"; then
+          without_a_decision "the route action directory cannot be resolved"
+        fi
+        "${node_bin}" --no-warnings "${action_root}/scripts/ci/route-runner.mts" \
+          --route "${route}" --include-own-run "${include_own_run}" --attested "${attested}" \
           || without_a_decision "the routing script failed"
     # Never fails and never blocks: anything short of a verified green
     # merge-queue run of this tree is reuse=false, and main runs its full gate.

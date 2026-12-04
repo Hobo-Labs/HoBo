@@ -3,7 +3,7 @@ import {
 	committedPlans,
 	frontmatterType,
 	planReason,
-} from "../check-no-committed-plans.mts";
+} from "../checks/no-committed-plans.mts";
 
 const doc = (type: string) => `---\ntype: ${type}\ntitle: "x"\n---\n\n# x\n`;
 
@@ -51,8 +51,7 @@ describe("plans:guard", () => {
 		const read = () => {
 			throw new Error("read");
 		};
-		expect(planReason("packages/ci/src/policy.ts", read)).toBeUndefined();
-		// A package may have its own folder called plans; only the two above are refused.
+		expect(planReason("packages/ci/core/src/policy.ts", read)).toBeUndefined();
 		expect(planReason("packages/x/plans/a.ts", read)).toBeUndefined();
 	});
 

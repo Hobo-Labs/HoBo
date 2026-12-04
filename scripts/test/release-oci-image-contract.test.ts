@@ -2,11 +2,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { releaseImageCandidateRef } from "../release/build-release-oci-image.mts";
 import {
 	assertNpmScopeMapAllowlist,
 	loadNpmScopeMap,
 	mapPackageName,
-} from "../ci/npm-publish-scope.mts";
+} from "../release/npm-publish-scope.mts";
 import {
 	type DockerInspectConfig,
 	evaluateImageConfig,
@@ -33,8 +34,10 @@ describe("release npm scope map", () => {
 		).toThrow(/invalid workspace key/);
 	});
 
-	it("lists every mapped package under release/", () => {
-		expect(existsSync(join(root, "release/npm-scope-map.json"))).toBe(true);
+	it("lists every mapped package under deploy/release/", () => {
+		expect(existsSync(join(root, "deploy/release/npm-scope-map.json"))).toBe(
+			true,
+		);
 	});
 });
 
@@ -99,7 +102,6 @@ function dockerInspectConfig(tag: string): DockerInspectConfig {
 		throw new Error(result.stderr || "docker inspect failed");
 	}
 	const raw: unknown = JSON.parse(result.stdout);
-	// SAFETY: docker emits the `.Config` object shape documented for `docker inspect`.
 	return raw as DockerInspectConfig;
 }
 
@@ -142,7 +144,7 @@ describe("release OCI image contract (live docker)", () => {
 				revision,
 				liveLabelVersion(),
 			);
-			const config = dockerInspectConfig(`${image.name}:candidate`);
+			const config = dockerInspectConfig(releaseImageCandidateRef(image.id));
 			const checks = evaluateImageConfig(expected, config);
 			const failed = checks.filter((check) => !check.ok);
 			expect(
@@ -154,7 +156,7 @@ describe("release OCI image contract (live docker)", () => {
 		it.runIf(selected)(`${image.id} runs its version probe as non-root`, () => {
 			if (!image.versionProbe?.length) return;
 			const run = dockerRunVersion(
-				`${image.name}:candidate`,
+				releaseImageCandidateRef(image.id),
 				image.versionProbe,
 			);
 			expect(run.ok, run.out).toBe(true);

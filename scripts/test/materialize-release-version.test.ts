@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
 	releaseMaterializedEnvLines,
 	shouldTrustGateReleaseVersion,
-} from "../ci/materialize-release-version.mts";
+} from "../release/materialize-release-version.mts";
 import { parseReleaseRef } from "../lib/release-version.mts";
 
 describe("shouldTrustGateReleaseVersion", () => {
@@ -56,6 +56,19 @@ describe("releaseMaterializedEnvLines", () => {
 	});
 });
 
+describe("release metadata materialization", () => {
+	it("preserves npm and Git versions while exporting an OCI-compatible tag", () => {
+		const parsed = parseReleaseRef("v1.2.3-rc.1+build.9");
+		expect(releaseMaterializedEnvLines(parsed)).toEqual([
+			"HOBO_RELEASE_VERSION=v1.2.3-rc.1+build.9",
+			"HOBO_RELEASE_SEMVER=1.2.3-rc.1+build.9",
+			"HOBO_RELEASE_NPM_DIST_TAG=rc",
+			"HOBO_RELEASE_GHCR_TAG=v1.2.3-rc.1_build.9",
+			"HOBO_RELEASE_TRAIN=full",
+		]);
+	});
+});
+
 describe("materialize-release-version (gate trust integration)", () => {
 	it("writes HOBO_RELEASE_* from gate ref without spawning compute-release-version", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-materialize-"));
@@ -65,7 +78,7 @@ describe("materialize-release-version (gate trust integration)", () => {
 			const { spawnSync } = await import("node:child_process");
 			const result = spawnSync(
 				"node",
-				["--no-warnings", "scripts/ci/materialize-release-version.mts"],
+				["--no-warnings", "scripts/release/materialize-release-version.mts"],
 				{
 					cwd: join(import.meta.dirname, "..", ".."),
 					env: {

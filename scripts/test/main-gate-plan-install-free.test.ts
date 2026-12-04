@@ -63,26 +63,25 @@ function plan(env: Record<string, string>) {
 
 describe("main-gate-plan install-free", () => {
 	it("sizes shards from committed routing policy, never from a reading of the fleet or the environment", () => {
-		assert.equal(DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP, 4);
-		assert.equal(mainWorkspaceParallelCap(undefined), 4);
+		assert.equal(DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP, 8);
+		assert.equal(mainWorkspaceParallelCap(undefined), 8);
 		const project = JSON.parse(
 			readFileSync(join(REPO_ROOT, ".hobo/ci.json"), "utf8"),
 		);
 		const committed = readRunnerRouting(JSON.stringify(project));
 		assert.ok(committed);
 		assert.deepEqual(readCommittedRunnerRouting(REPO_ROOT), committed);
-		assert.equal(mainWorkspaceParallelCap(committed), 4);
+		assert.equal(mainWorkspaceParallelCap(committed), 8);
 		project.runnerRouting.mainWorkspaceParallelCap = 2;
 		assert.equal(
 			mainWorkspaceParallelCap(readRunnerRouting(JSON.stringify(project))),
 			2,
 		);
-		// A cap the policy does not allow makes the whole policy invalid: the default.
-		for (const value of [0, 9, 2.5, "two"]) {
+		for (const value of [0, 33, 2.5, "two"]) {
 			project.runnerRouting.mainWorkspaceParallelCap = value;
 			assert.equal(
 				mainWorkspaceParallelCap(readRunnerRouting(JSON.stringify(project))),
-				4,
+				8,
 				String(value),
 			);
 		}
@@ -98,7 +97,7 @@ describe("main-gate-plan install-free", () => {
 		const modules = collectRelativeCiModules(entry);
 		for (const path of modules) {
 			const source = readFileSync(path, "utf8");
-			assert.doesNotMatch(source, /HOBO_CI_FLEET_CAPACITY/u, path);
+			assert.doesNotMatch(source, /HOBO_CI_FLEET_|free_?slots/iu, path);
 			for (const match of source.matchAll(IMPORT_PATTERN)) {
 				const specifier = match[1];
 				if (specifier === undefined) continue;
@@ -111,19 +110,28 @@ describe("main-gate-plan install-free", () => {
 	});
 
 	it("runs plan-main-workspace-shards without resolving workspace node_modules", () => {
-		// The retired variable no longer reaches it (ADR-0181, R2).
 		const capped = plan({ MAIN_WORKSPACE_PARALLEL_CAP: "2" });
 		assert.equal(capped.status, 0, `${capped.stdout}\n${capped.stderr}`);
-		assert.match(capped.stderr, /parallelCap=4/u);
-		const unset = plan({
-			HOBO_CI_FLEET_CAPACITY_JSON: JSON.stringify({
-				version: 1,
-				admittedParallel: 2,
-				hobo: { freeSlots: 2 },
-				arc: { freeSlots: 0 },
-			}),
+		assert.match(capped.stderr, /parallelCap=8/u);
+		const committed = readCommittedRunnerRouting(REPO_ROOT);
+		assert.ok(committed);
+		const retired = committed.retiredVariables;
+		assert.ok(retired.length > 0);
+		const capacity = JSON.stringify({
+			version: 1,
+			admittedParallel: 2,
+			hobo: { freeSlots: 2 },
+			arc: { freeSlots: 0 },
 		});
+		const unset = plan(
+			Object.fromEntries(
+				retired.flatMap((name) => [
+					[name, capacity],
+					[`${name}_JSON`, capacity],
+				]),
+			),
+		);
 		assert.equal(unset.status, 0, `${unset.stdout}\n${unset.stderr}`);
-		assert.match(unset.stderr, /parallelCap=4/u);
+		assert.match(unset.stderr, /parallelCap=8/u);
 	});
 });

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import {
 	access,
 	lstat,
@@ -14,6 +14,11 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+	isWorkspaceContainer,
+	packageDirsByName,
+	readWorkspaceGlobs,
+} from "../lib/workspace-packages.mts";
 
 const command = process.argv[2];
 const payload = process.env.HOBO_CI_DEPS_PAYLOAD ?? "/opt/hobo-deps";
@@ -79,6 +84,17 @@ async function resolveLayerKey(): Promise<string | undefined> {
 	return payloadLayerKey();
 }
 
+const PACKAGE_ROOTS = ["packages", "apps", "tools"] as const;
+
+function packageContainers(): readonly string[] {
+	const globs = readWorkspaceGlobs(root);
+	return PACKAGE_ROOTS.filter(
+		(container) =>
+			isWorkspaceContainer(container, globs) &&
+			existsSync(join(root, container)),
+	);
+}
+
 async function collapsePackageNodeModules(): Promise<number> {
 	let collapsed = 0;
 	const visit = async (directory: string): Promise<void> => {
@@ -103,7 +119,8 @@ async function collapsePackageNodeModules(): Promise<number> {
 			await visit(path);
 		}
 	};
-	await visit(join(root, "packages"));
+	for (const container of packageContainers())
+		await visit(join(root, container));
 	return collapsed;
 }
 
@@ -119,10 +136,6 @@ async function linkPayload(): Promise<void> {
 	}
 	for (const source of await payloadNodeModules()) {
 		const destination = join(root, relative(payload, source));
-		// A package the layer has and this checkout does not was dropped from
-		// the tree after the layer was built. Its directory is not brought
-		// back: one holding only `node_modules` is a package directory with
-		// none of a package's files, and the layout check fails on it.
 		if (!(await exists(dirname(destination)))) continue;
 		await rm(destination, { recursive: true, force: true });
 		await symlink(source, destination, "dir");
@@ -146,7 +159,6 @@ function miss(reason: string): Match {
 	return { match: false, reason };
 }
 
-// pnpm writes .modules.yaml as pretty-printed JSON.
 const PNPM_VIRTUAL_STORE = /"virtualStoreDir"\s*:\s*"\.pnpm"/;
 
 async function matches(expected: string): Promise<Match> {
@@ -187,29 +199,30 @@ async function matches(expected: string): Promise<Match> {
 	);
 	if (!store.ok) return miss(store.reason);
 	if (!store.value) return miss("virtual-store");
-	// The root manifest declares no workspace dependency; packages do.
+	const workspaceDirs = packageDirsByName(root);
+	const actionsDir = workspaceDirs.get("@hobo/ci-gh-actions");
+	const ciDir = workspaceDirs.get("@hobo/ci-core");
+	if (actionsDir === undefined || ciDir === undefined)
+		return miss("workspace-link");
 	const workspaceLink = await step(
 		"workspace-link",
 		async () =>
 			(await realpath(
 				join(
 					root,
-					"packages",
-					"ci-gh-actions",
+					actionsDir,
 					"node_modules",
 					"@hobo",
-					"ci",
+					"ci-core",
 					"package.json",
 				),
-			)) === join(root, "packages", "ci", "package.json"),
+			)) === join(root, ciDir, "package.json"),
 	);
 	if (!workspaceLink.ok) return miss(workspaceLink.reason);
 	if (!workspaceLink.value) return miss("workspace-link");
 	const tsx = await step("tsx-unresolved", () => {
 		createRequire(join(root, "package.json")).resolve("tsx");
-		createRequire(
-			join(root, "packages", "ci-gh-actions", "package.json"),
-		).resolve("tsx");
+		createRequire(join(root, actionsDir, "package.json")).resolve("tsx");
 	});
 	if (!tsx.ok) return miss(tsx.reason);
 	const executable = spawnSync("pnpm", ["exec", "tsx", "--version"], {
@@ -234,8 +247,6 @@ if (command === "link") {
 	try {
 		expected = await expectedKey();
 	} catch (error) {
-		// A missing importer (sparse S0 used to omit media/package.json) is an
-		// ordinary install fallback. Name the path so the next miss is diagnosable.
 		const detail = error instanceof Error ? error.message : String(error);
 		console.error(`deps layer checkout-key unavailable: ${detail}`);
 	}

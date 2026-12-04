@@ -1,34 +1,12 @@
-/**
- * Decide which turbo lanes the PR impact gate runs for a set of changed paths.
- *
- * Package lanes run for changed packages and examples, including packages one
- * level down in a pnpm-workspace group (`packages/providers/<name>`). Root build inputs that
- * every turbo task hashes (workspace, tsconfig and biome config, toolchain pins,
- * vendored sources) and any deleted package run the whole workspace. Root
- * package.json and turbo.json edits are compared with their base: scripts-only
- * manifest edits and root `//#` task edits do not change workspace package
- * tasks. globalDependencies edits, every other edit to those files, or a missing
- * or unparsable base/head run the whole workspace.
- * `mise.toml` and `mise.lock` are compared with their base too: a pin of a tool
- * no workspace task runs (the secret scanner, the shell linter, the SBOM tool)
- * changes the runner image, not a package's build or test. Any other edit to
- * them, or a missing base, runs the whole workspace.
- * `pnpm-lock.yaml` alone runs the whole workspace too; with changed
- * package paths it only filters those packages (Turbo still hashes the lockfile).
- * Everything outside packages/ and examples/ (workflows, root
- * scripts, root tests, draft proofs, docs) is not a package-lane input: the
- * same gate covers it with test:root, the contract guard and agent:check, and
- * the main full gate runs the whole workspace after merge. Dependents are not
- * added, matching the previous rg-based filter.
- *
- * CLI: `git diff --name-only BASE...HEAD | node --import tsx scripts/ci/affected-lanes.mts --base=BASE`
- * prints one turbo argument per line (empty output = skip, `--filter=*` = run
- * all). With `--main-gate` it prints `repo-wide` or `affected` instead (see
- * mainGateScope). Omitting `--base` retains fail-closed path-only behavior.
- */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
+import {
+	isWorkspaceContainer,
+	matchesWorkspaceGlob,
+	packageDirsByName,
+	readWorkspaceGlobs,
+} from "../lib/workspace-packages.mts";
 
 export type AffectedLanes =
 	| { readonly mode: "skip"; readonly reason: string }
@@ -96,32 +74,53 @@ function jsonEqual(
 	);
 }
 
-function rootConfigIsPackageLaneInput(
-	path: RootConfigPath,
-	readRootFile: ReadRootFile | undefined,
-): boolean {
+function rootManifestWidens(readRootFile: ReadRootFile | undefined): boolean {
 	if (!readRootFile) return true;
-	const base = parseRootObject(readRootFile(path, "base"));
-	const head = parseRootObject(readRootFile(path, "head"));
+	const base = parseRootObject(readRootFile("package.json", "base"));
+	const head = parseRootObject(readRootFile("package.json", "head"));
 	if (!base || !head) return true;
 	const keys = new Set([...Object.keys(base), ...Object.keys(head)]);
-	const differing = [...keys].filter((key) => !jsonEqual(base[key], head[key]));
-	if (path === "package.json")
-		return differing.some((key) => key !== "scripts");
-	return differing.some((key) => {
-		if (key !== "tasks") return true;
-		const baseTasks = base.tasks;
-		const headTasks = head.tasks;
-		if (!isJsonObject(baseTasks) || !isJsonObject(headTasks)) return true;
-		const taskKeys = new Set([
-			...Object.keys(baseTasks),
-			...Object.keys(headTasks),
-		]);
-		return [...taskKeys].some(
-			(task) =>
-				!task.startsWith("//#") && !jsonEqual(baseTasks[task], headTasks[task]),
-		);
-	});
+	return [...keys].some(
+		(key) => key !== "scripts" && !jsonEqual(base[key], head[key]),
+	);
+}
+
+function turboPackageNames(
+	readRootFile: ReadRootFile | undefined,
+): readonly string[] | undefined {
+	if (!readRootFile) return undefined;
+	const base = parseRootObject(readRootFile("turbo.json", "base"));
+	const head = parseRootObject(readRootFile("turbo.json", "head"));
+	if (!base || !head) return undefined;
+	const keys = new Set([...Object.keys(base), ...Object.keys(head)]);
+	for (const key of keys) {
+		if (key === "tasks") continue;
+		if (!jsonEqual(base[key], head[key])) return undefined;
+	}
+	const baseTasks = base.tasks;
+	const headTasks = head.tasks;
+	if (jsonEqual(baseTasks, headTasks)) return [];
+	if (!isJsonObject(baseTasks) || !isJsonObject(headTasks)) return undefined;
+	const packages = new Set<string>();
+	const taskKeys = new Set([
+		...Object.keys(baseTasks),
+		...Object.keys(headTasks),
+	]);
+	for (const task of taskKeys) {
+		if (jsonEqual(baseTasks[task], headTasks[task])) continue;
+		if (task.startsWith("//#")) continue;
+		const hash = task.indexOf("#");
+		if (hash <= 0) return undefined;
+		packages.add(task.slice(0, hash));
+	}
+	return [...packages];
+}
+
+let cachedPackageDirs: ReadonlyMap<string, string | undefined> | undefined;
+
+function workspacePackageDir(name: string): string | undefined {
+	cachedPackageDirs ??= packageDirsByName();
+	return cachedPackageDirs.get(name);
 }
 
 /**
@@ -131,7 +130,7 @@ function rootConfigIsPackageLaneInput(
  * conservative until someone decides otherwise.
  */
 const CI_ONLY_TOOLS: ReadonlySet<string> = new Set([
-	"gitleaks",
+	"betterleaks",
 	"shellcheck",
 	"syft",
 ]);
@@ -208,31 +207,61 @@ const GLOBAL_INPUTS = [
 ];
 /** Lockfile edits invalidate Turbo hashes but must not force a full-workspace PR test sweep when package-scoped paths are also present. */
 const LOCKFILE_ONLY_GLOBAL = /^pnpm-lock\.yaml$/;
-const WORKSPACE = /^(packages|examples)\/([^/]+)\//;
-const GROUP_GLOB =
-	/^\s*-\s*["']?((?:packages|examples)\/[^/"'*]+)\/\*["']?\s*$/;
+const PACKAGE_LANE_ROOTS: ReadonlySet<string> = new Set([
+	"packages",
+	"examples",
+	"apps",
+	"tools",
+]);
 
-/**
- * Directories whose children are workspace packages (`packages/providers/*`),
- * read from pnpm-workspace.yaml's `packages/<group>/*` entries.
- */
-export function workspaceGroups(workspaceYaml: string): ReadonlySet<string> {
-	const groups = new Set<string>();
-	for (const line of workspaceYaml.split("\n")) {
-		const match = GROUP_GLOB.exec(line);
-		if (match?.[1]) groups.add(match[1]);
-	}
-	return groups;
+export function packageLaneGlobs(
+	globs: readonly string[] = readWorkspaceGlobs(),
+): readonly string[] {
+	return globs.filter((glob) =>
+		PACKAGE_LANE_ROOTS.has(glob.split("/")[0] ?? ""),
+	);
 }
 
-const WORKSPACE_GROUPS = workspaceGroups(
-	readFileSync(new URL("../../pnpm-workspace.yaml", import.meta.url), "utf8"),
-);
+const PACKAGE_LANE_GLOBS = packageLaneGlobs();
+
+const NON_PACKAGE_DIRS: ReadonlySet<string> = new Set([
+	"tools/agent-plugins",
+	"tools/oxlint",
+	"tools/pins",
+]);
+
+type PackageLane =
+	| { readonly kind: "package"; readonly dir: string }
+	| { readonly kind: "outside" }
+	| { readonly kind: "widen"; readonly reason: string };
+
+function packageLaneOf(
+	path: string,
+	exists: (path: string) => boolean,
+	globs: readonly string[],
+): PackageLane {
+	const segments = path.split("/").slice(0, -1);
+	let crossedContainer = false;
+	for (let length = segments.length; length > 0; length--) {
+		const dir = segments.slice(0, length).join("/");
+		if (isWorkspaceContainer(dir, globs)) {
+			crossedContainer ||= length > 1 || matchesWorkspaceGlob(dir, globs);
+			continue;
+		}
+		if (!matchesWorkspaceGlob(dir, globs)) continue;
+		if (exists(`${dir}/package.json`)) return { kind: "package", dir };
+		if (NON_PACKAGE_DIRS.has(dir)) return { kind: "outside" };
+		return { kind: "widen", reason: `${dir} removed or not a package` };
+	}
+	return crossedContainer
+		? { kind: "widen", reason: `${path} is not inside a package` }
+		: { kind: "outside" };
+}
 
 export function affectedLanes(
 	paths: readonly string[],
 	exists: (dir: string) => boolean = existsSync,
-	groups: ReadonlySet<string> = WORKSPACE_GROUPS,
+	globs: readonly string[] = PACKAGE_LANE_GLOBS,
 	readRootFile?: ReadRootFile,
 ): AffectedLanes {
 	const changed = paths
@@ -241,29 +270,26 @@ export function affectedLanes(
 	if (changed.length === 0)
 		return { mode: "all", reason: "empty diff (base unresolved?)" };
 	const dirs = new Set<string>();
+	const turboPackages = new Set<string>();
 	let lockfileChanged = false;
 	for (const path of changed) {
 		if (path.split("/").some((part) => part === ".." || part === "."))
 			return { mode: "all", reason: `unnormalised path: ${path}` };
-		const match = WORKSPACE.exec(path);
-		if (match) {
-			let dir = `${match[1]}/${match[2]}`;
-			if (groups.has(dir)) {
-				const child = path.slice(dir.length + 1).split("/");
-				if (child.length < 2)
-					return { mode: "all", reason: `${path} is not inside a package` };
-				dir = `${dir}/${child[0]}`;
-			}
-			if (!exists(`${dir}/package.json`))
-				return { mode: "all", reason: `${dir} removed or not a package` };
-			dirs.add(dir);
+		const lane = packageLaneOf(path, exists, globs);
+		if (lane.kind === "widen") return { mode: "all", reason: lane.reason };
+		if (lane.kind === "package") {
+			dirs.add(lane.dir);
 			continue;
 		}
-		if (
-			(path === "package.json" || path === "turbo.json") &&
-			rootConfigIsPackageLaneInput(path, readRootFile)
-		)
+		if (path === "package.json" && rootManifestWidens(readRootFile))
 			return { mode: "all", reason: `workspace-wide input changed: ${path}` };
+		if (path === "turbo.json") {
+			const names = turboPackageNames(readRootFile);
+			if (names === undefined)
+				return { mode: "all", reason: `workspace-wide input changed: ${path}` };
+			for (const name of names) turboPackages.add(name);
+			continue;
+		}
 		if (
 			path === "mise.toml" &&
 			!toolchainIsPackageLaneInput(path, readRootFile)
@@ -275,6 +301,17 @@ export function affectedLanes(
 			lockfileChanged = true;
 			continue;
 		}
+	}
+	for (const name of [...turboPackages].sort()) {
+		const dir = workspacePackageDir(name);
+		if (dir === undefined)
+			return {
+				mode: "all",
+				reason: `turbo.json task names a package outside the workspace: ${name}`,
+			};
+		if (!exists(`${dir}/package.json`))
+			return { mode: "all", reason: `${dir} removed or not a package` };
+		dirs.add(dir);
 	}
 	if (dirs.size === 0) {
 		if (lockfileChanged)
@@ -316,7 +353,7 @@ export function mainGateScope(
 				toolchainIsPackageLaneInput("mise.lock", readRootFile),
 		);
 	if (ci) return { mode: "repo-wide", reason: `CI input changed: ${ci}` };
-	const lanes = affectedLanes(paths, exists, WORKSPACE_GROUPS, readRootFile);
+	const lanes = affectedLanes(paths, exists, PACKAGE_LANE_GLOBS, readRootFile);
 	return lanes.mode === "all"
 		? { mode: "repo-wide", reason: lanes.reason }
 		: { mode: "affected" };
@@ -381,7 +418,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	const lanes = affectedLanes(
 		input.split("\n"),
 		existsSync,
-		WORKSPACE_GROUPS,
+		PACKAGE_LANE_GLOBS,
 		readRootFile,
 	);
 	if (lanes.mode === "filtered") {

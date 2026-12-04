@@ -1,18 +1,35 @@
 packages:
-  - "site"
   - "media"
-  - "packages/*"
-  - "packages/adapters/*"
-  - "packages/connectors/*"
-  - "packages/runtimes/*"
-  - "packages/providers/*"
-  - "packages/packs/*"
-  - "packages/iac/*"
+  - "packages/cd/*"
+  - "packages/ci/*"
+  - "packages/core/*"
+  - "packages/data/*"
+  - "packages/economics/*"
+  - "packages/fleet/*"
+  - "packages/identity/*"
+  - "packages/manifest/*"
+  - "packages/observability/*"
+  - "packages/runtime/*"
+  - "packages/testing/*"
+  - "packages/training/*"
+  - "packages/ui/*"
+  - "packages/providers/agents/*"
+  - "packages/providers/bindles/*"
+  - "packages/providers/cd/*"
+  - "packages/providers/ci/*"
+  - "packages/providers/cloud/*"
+  - "packages/providers/data/*"
+  - "packages/providers/iac/*"
+  - "packages/providers/identity/*"
+  - "packages/providers/packs/*"
+  - "packages/providers/policy/*"
+  - "packages/providers/runners/*"
+  - "packages/providers/runtime/*"
+  - "packages/providers/secrets/*"
+  - "packages/providers/training/*"
+  - "apps/*"
+  - "tools/*"
   - "examples/*"
-  - "src/draft/technical-proofs/*"
-  - "src/draft/exp-proofs/*/*"
-  - "src/draft/epic-proofs/*"
-  - "src/draft/projects/*"
   - "external/ts-autocode/packages/grounding"
   - "external/ts-autocode/packages/training"
   - "external/ts-autocode/packages/rewrite"
@@ -37,3 +54,11 @@ allowBuilds:
   "@bufbuild/buf": true
   esbuild: true
   protobufjs: true
+
+packageExtensions:
+  "@bytecodealliance/componentize-js@0.19.3":
+    dependencies:
+      "@bytecodealliance/preview2-shim": "^0.17.4"
+  "@bytecodealliance/componentize-js@0.21.0":
+    dependencies:
+      "@bytecodealliance/preview2-shim": "^0.17.4"

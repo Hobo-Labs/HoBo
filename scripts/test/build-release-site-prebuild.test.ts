@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	RELEASE_SITE_PREBUILD_FILTER,
 	releaseSitePrebuildTurboArgs,
-} from "../ci/build-release-site-prebuild.mts";
+} from "../release/build-release-site-prebuild.mts";
 
 describe("release site prebuild turbo args", () => {
 	it("builds the whole hobo-site workspace closure", () => {
@@ -17,11 +17,26 @@ describe("release site prebuild turbo args", () => {
 		]);
 	});
 
-	// Finding 125: the affected form failed with "no merge base found" once
-	// main had moved past the commit under release.
+	it("preflights browser-runtime wit before turbo (before examples:runtime)", () => {
+		const source = readFileSync(
+			join(
+				import.meta.dirname,
+				"..",
+				"release/build-release-site-prebuild.mts",
+			),
+			"utf8",
+		);
+		expect(source).toMatch(/assertReleasePagesBrowserRuntimeWit/);
+		expect(source).toMatch(/HOBO_RELEASE_CHECKOUT_REF/);
+	});
+
 	it("never narrows the build to what changed since a base", () => {
 		const source = readFileSync(
-			join(import.meta.dirname, "..", "ci/build-release-site-prebuild.mts"),
+			join(
+				import.meta.dirname,
+				"..",
+				"release/build-release-site-prebuild.mts",
+			),
 			"utf8",
 		);
 		expect(source).not.toMatch(/HOBO_RELEASE_TURBO_BASE|\.\.\.HEAD\]/u);

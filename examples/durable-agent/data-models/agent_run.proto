@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.examples.durable_agent.v1;
+package hobo.examples.durable_agent;
 
 // Command/receipt contract for the ops agent in src/agent.ts.
 

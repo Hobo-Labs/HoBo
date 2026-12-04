@@ -1,9 +1,7 @@
 # durable-agent
 
 A HoBo example of a **durable, tool-invoking agent** authored on
-`@hobo/runtime`'s real authoring surface (`agent()` + `createWorkflowEngine()`),
-promoted from the draft proof
-`src/draft/technical-proofs/durable-agent-primitive-contract/examples/durable-agent/`.
+`@hobo/runtime-core`'s real authoring surface (`agent()` + `createWorkflowEngine()`).
 
 ## The pieces
 
@@ -36,8 +34,9 @@ Everything the tests assert runs on production packages, offline:
   `mint-broker-token` step are journaled as `run.StepScheduled` /
   `run.StepCompleted` events; after a simulated host crash a fresh engine over
   the same store resumes the run and completed steps are read back from the
-  journal, never re-run.
-- **Replay == live** — the journal replays through `@hobo/runtime/replay`'s
+  journal, never re-run. The host supplies the run ID at start and retains it
+  so it can identify the journal after a crash.
+- **Replay == live** — the journal replays through `@hobo/runtime-core/replay`'s
   `replayRun` and reproduces the live result exactly.
 - **Deny-by-default capabilities** — an agent that never declared
   `token:acme-cloud` is refused with a typed `CapabilityDeniedError`; declared
@@ -46,18 +45,14 @@ Everything the tests assert runs on production packages, offline:
   `TokenBroker` port; the agent→broker exchange is pinned by the PACT in
   `contracts/pacts/agent-to-token-broker.pact.json`.
 
-## Honest narrowing (vs. the draft proof)
+## Honest narrowing
 
-The draft proof additionally modeled **signed `auth.json` manifests**, an
-identity registry, SVID-scoped delegation, and a `token.Granted`/`token.Used`/
-`token.Denied` audit log via draft-local modules (`createAgentRuntime`, the
-`hobo-auth-json-contract` proof). Those runtime pieces do not exist in
+Signed `auth.json` manifests, an identity registry, SVID-scoped delegation and
+a `token.Granted`/`token.Used`/`token.Denied` audit log do not exist in
 production packages yet, so this example scopes down to what genuinely runs:
 the production `TokenBroker` here is the engine's default **stub** (it returns
 `stub://<provider>/<scope>` refs and emits no token audit events), and no
-identity envelope is verified. When the identity/broker slices land in
-`@hobo/runtime` / `@hobo/identity`, this example should widen back to the draft
-proof's full flow.
+identity envelope is verified.
 
 ## Run it
 

@@ -1,5 +1,3 @@
-// The nine @hobo/cd port suites (plan 0024 WP20): each passes its reference
-// adapter, and each mutant is caught by the assertion that names its breach.
 import {
 	ARTIFACT_STORE_ASSERTIONS,
 	ARTIFACT_VERIFIER_ASSERTIONS,
@@ -19,7 +17,7 @@ import {
 	runTrafficShifterConformance,
 	SUBSCRIPTION_DRIVER_ASSERTIONS,
 	TRAFFIC_SHIFTER_ASSERTIONS,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import {
 	type ArtifactVerifierMutant,

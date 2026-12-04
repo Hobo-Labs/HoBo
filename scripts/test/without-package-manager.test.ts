@@ -18,7 +18,7 @@ import { withoutPackageManager } from "../lib/env.ts";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const root = "/repo";
-const launcher = join(root, "scripts", "run-script.mts");
+const launcher = join(root, "scripts", "dev", "run-script.mts");
 const scripts = {
 	build: "tsc",
 	pretest: "build",
@@ -39,11 +39,8 @@ after(() => {
 	for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
 });
 
-// The relevant-check policy names its gates as `pnpm run …` / `pnpm exec …`.
-// The pre-commit hook runs them on machines with no usable pnpm, so the
-// runner rewrites them to what Node and the checkout already provide.
 describe("running a pnpm-shaped check without pnpm", () => {
-	it("runs a script through scripts/run-script.mts, arguments after --", () => {
+	it("runs a script through scripts/dev/run-script.mts, arguments after --", () => {
 		assert.deepEqual(posix("pnpm", ["run", "lint", "--", "--staged"]), {
 			command: process.execPath,
 			args: ["--experimental-strip-types", launcher, "lint", "--", "--staged"],
@@ -62,13 +59,12 @@ describe("running a pnpm-shaped check without pnpm", () => {
 	});
 
 	it("hands a script an argument holding ' and ; as itself", () => {
-		// `node --run lint -- "--base=main';touch PWNED;#"` ran `touch PWNED`.
 		const dir = mkdtempSync(join(tmpdir(), "hobo-without-pm-"));
 		scratch.push(dir);
-		mkdirSync(join(dir, "scripts"));
+		mkdirSync(join(dir, "scripts", "dev"), { recursive: true });
 		copyFileSync(
-			join(repo, "scripts", "run-script.mts"),
-			join(dir, "scripts", "run-script.mts"),
+			join(repo, "scripts", "dev", "run-script.mts"),
+			join(dir, "scripts", "dev", "run-script.mts"),
 		);
 		writeFileSync(
 			join(dir, "record.mjs"),
@@ -110,8 +106,6 @@ describe("running a pnpm-shaped check without pnpm", () => {
 	});
 
 	it("refuses an exec it would have to guess at", () => {
-		// pnpm reads these as options, a path or a PATH lookup; joining them onto
-		// node_modules/.bin would run something else, or nothing.
 		for (const [args, says] of [
 			[
 				["exec", "--filter", "./pkg", "turbo", "run", "test"],

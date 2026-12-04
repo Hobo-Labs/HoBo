@@ -1,9 +1,6 @@
-/**
- * Pick the git base Main full gate uses for affected workspace tests: last green
- * main push on HoBo CI Fabric when reachable, else the push parent, else HEAD~1.
- */
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { asObject, asText, parseJson } from "./runner-routing.mts";
 
 export function commitExists(rev: string): boolean {
 	return (
@@ -51,11 +48,7 @@ export async function fetchLastGreenMainSha(
 ): Promise<string | undefined> {
 	const [owner, repo] = options.repository.split("/");
 	if (!owner || !repo) return undefined;
-	// Runs of this one workflow: the repository-wide list mixes in every other
-	// workflow's push runs, which could crowd the last green one out of the page.
 	const url = `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(options.workflowBasename)}/runs?branch=main&event=push&status=completed&per_page=30`;
-	// Every caller falls back without a last green commit (push parent, the push's
-	// own range), so a slow, refused or unreadable answer is "none", never a throw.
 	try {
 		const response = await options.fetch(url, {
 			signal: AbortSignal.timeout(15_000),
@@ -66,14 +59,15 @@ export async function fetchLastGreenMainSha(
 			},
 		});
 		if (!response.ok) return undefined;
-		// SAFETY: GitHub REST `workflow_runs` entries expose the fields `WorkflowRunRow` uses; extras are ignored.
-		const body = (await response.json()) as {
-			workflow_runs?: WorkflowRunRow[];
-		};
-		for (const run of body.workflow_runs ?? []) {
-			if (run.conclusion !== "success") continue;
-			if (!run.path.endsWith(`/${options.workflowBasename}`)) continue;
-			const sha = run.head_sha.trim();
+		const runs = asObject(parseJson(await response.text()))?.workflow_runs;
+		for (const value of Array.isArray(runs) ? runs : []) {
+			const run = asObject(value);
+			if (asText(run?.conclusion) !== "success") continue;
+			const path = asText(run?.path);
+			const headSha = asText(run?.head_sha);
+			if (path === undefined || headSha === undefined) continue;
+			if (!path.endsWith(`/${options.workflowBasename}`)) continue;
+			const sha = headSha.trim();
 			if (!/^[0-9a-f]{40}$/iu.test(sha)) continue;
 			if (sha === options.head) continue;
 			if (!commitExists(sha)) continue;

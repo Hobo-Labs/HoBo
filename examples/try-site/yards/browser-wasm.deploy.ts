@@ -1,1 +1,1 @@
-export { browserWasm as default } from "@hobo/provider-browser-wasm";
+export { browserWasm as default } from "@hobo/cloud-browser-wasm";

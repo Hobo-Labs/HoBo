@@ -29,14 +29,14 @@ export default bindle("multi-cloud-shop", (b) => {
 
 The bindle is provider-agnostic by rule: `assertNoBindleProviderSelection`
 (`@hobo/bindles`) throws `bindle-provider-selection-forbidden` on any cloud
-provider pin. Provider selection belongs on a **Yard** — place the same
-Bindle into a Camp on a Yard configured for each target cloud. `targetFromBindleDefinition`
-(from `@hobo/cli`) plus `collectBindleManifest` (from `@hobo/bindles`) compile
+provider pin. Provider selection belongs on a **Yard** — attach this same
+definition to a provider-specific Camp/Yard (for example
+`yard("prod", { provider: "aws", camps: [camp("prod")] })`, see
+`examples/self-host-yard`) per target cloud. `targetFromBindleDefinition`
+(from `@hobo/commands`) plus `collectBindleManifest` (from `@hobo/bindles`) compile
 it to the same manifest IR with the same canonical hash on every run — the
 test asserts this — so deploying to a second provider changes zero bindle
-bytes. The cost-gated CI lanes in
-`.github/workflows/fixtures.yml` point at this package via
-`HOBO_E2E_FIXTURE=examples/multi-cloud-shop` with `HOBO_E2E_PROVIDERS=aws,azure`.
+bytes.
 
 ## Run it
 
@@ -46,12 +46,12 @@ pnpm hobo up --cwd examples/multi-cloud-shop
 pnpm --filter @hobo/example-multi-cloud-shop test
 ```
 
-(`pnpm hobo` builds `@hobo/hobo` on first use; `pnpm --filter @hobo/hobo exec
+(`pnpm hobo` builds `@hobo/cli` on first use; `pnpm --filter @hobo/cli exec
 hobo …` does not work because pnpm never self-links a package's own bin.)
 
 If `hobo plan` still exits `HOBO_PLAN_REJECTED`, the printed remediations name
 the unsatisfied port. The local Yard must advertise `kv` and `queue` (see
-`createBareMetalProvider` in `@hobo/hobo`). Do not invent a cloud provider pin
+`createBareMetalProvider` in `@hobo/cli`). Do not invent a cloud provider pin
 on the Bindle — attach a provider-specific Yard instead.
 
 ## How this maps to HoBo's architecture

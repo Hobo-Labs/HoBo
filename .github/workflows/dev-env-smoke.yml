@@ -2,12 +2,12 @@ name: Dev environment smoke
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - mise.toml
       - mise.lock
-      - scripts/bootstrap-dev.sh
+      - scripts/dev/bootstrap.sh
       - scripts/lib/mise-path.sh
-      - contrib/hobo-dotfiles-seed/**
       - .devcontainer/**
       - .cursor/Dockerfile
       - .cursor/install.sh
@@ -17,13 +17,20 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dev-env-smoke-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   mise-bootstrap:
     name: mise install + build smoke
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
     timeout-minutes: 15
+    env:
+      MISE_IGNORED_CONFIG_PATHS: /etc/mise/config.toml
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           submodules: recursive
           clean: false
@@ -32,19 +39,23 @@ jobs:
           install: true
           cache: true
       - name: Bootstrap (project tools only)
-        run: bash scripts/bootstrap-dev.sh --project-only
+        run: bash scripts/dev/bootstrap.sh --project-only
       - run: pnpm run install:check
       - run: pnpm exec turbo run build --filter=@hobo/core --concurrency=100%
 
   docker-bootstrap:
     name: Clean container bootstrap
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           submodules: recursive
           clean: false
+      - uses: $/.github/actions/ci-runner-preflight
+        with:
+          install-toolchain: "false"
       - name: Docker smoke (bootstrap-dev + install + core build)
         run: |
           set -euo pipefail
@@ -59,7 +70,7 @@ jobs:
               cd /workspace
               tar -x
               # node:24-bookworm already ships git, curl and ca-certificates.
-              bash scripts/bootstrap-dev.sh --project-only
+              bash scripts/dev/bootstrap.sh --project-only
               export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
               pnpm run install:check
               pnpm exec turbo run build --filter=@hobo/core --concurrency=100%

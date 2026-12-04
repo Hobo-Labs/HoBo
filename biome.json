@@ -3,15 +3,21 @@
 	"files": {
 		"includes": [
 			"packages/**",
+			"apps/**",
+			"tools/**",
+			"!tools/oxlint/**",
 			"scripts/**",
 			"test/**",
 			"!test/output/**",
+			"!test/features/**",
+			"!apps/site/**",
 			"!**/dist/**",
 			"!**/node_modules/**",
 			"!**/generated/**",
 			"!**/_generated/**",
 			"!**/.hobo/**",
 			"!**/*.snap",
+			"!**/contracts/api.snapshot.d.ts",
 			"!**/*.json"
 		]
 	},
@@ -23,7 +29,15 @@
 	},
 	"overrides": [
 		{
-			"includes": ["packages/**", "!packages/**/dist/**"],
+			"includes": [
+				"packages/**",
+				"!packages/**/dist/**",
+				"apps/**",
+				"!apps/**/dist/**",
+				"tools/**",
+				"!tools/**/dist/**",
+				"!tools/oxlint/**"
+			],
 			"linter": {
 				"enabled": true,
 				"rules": {

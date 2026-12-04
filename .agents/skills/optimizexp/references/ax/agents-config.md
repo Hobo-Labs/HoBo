@@ -25,10 +25,10 @@ MCP detail: [mcp.md](mcp.md).
 
 | Agent | Role |
 |---|---|
-| `implementer` | One issue, worktree, TDD, incremental commits, `.sdlc/report.json` |
-| `reviewer` | Read-only re-run gates + acceptance checklist |
+| `implementer` | Implement assigned behavior, update dependencies, and verify the result |
+| `reviewer` | Review the implementation and independently verify relevant checks |
 
-Same one-shot issue contract for cloud coding agents (handback `sdlc-report` fence).
+Report changes and evidence in the response or pull request; do not create planning or status files.
 
 ## CLI ergonomics to score
 
@@ -47,7 +47,7 @@ Same one-shot issue contract for cloud coding agents (handback `sdlc-report` fen
 
 ## Optimization moves
 
-1. Shared setup: `scripts/setup-agent-tools.sh --agent <name> --no-gbrain`  
+1. Shared setup: `scripts/agent/setup-tools.sh --agent <name> --no-gbrain`  
 2. Shared MCP launchers referenced from every host config  
 3. Document resume/reconcile (sdlc dispatch)  
 4. Superpowers: note skills load at **session start**  

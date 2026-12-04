@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { releaseSemverFromEnv } from "./release-version.mts";
 
-export const OCI_IMAGES_MANIFEST = "release/oci-images.json";
+export const OCI_IMAGES_MANIFEST = "deploy/release/oci-images.json";
 
 export type ReleaseOciImage = {
 	id: string;
@@ -34,7 +34,6 @@ export function loadReleaseOciManifest(root: string): ReleaseOciManifest {
 	const raw: unknown = JSON.parse(
 		readFileSync(join(root, OCI_IMAGES_MANIFEST), "utf8"),
 	);
-	// SAFETY: `release/oci-images.json` is repo-owned; vitest manifest contract rejects drift.
 	return raw as ReleaseOciManifest;
 }
 
@@ -55,7 +54,6 @@ export type ImageConfigExpectation = {
 	labels: string[];
 };
 
-/** Semver for `org.opencontainers.image.version` (matches `build-release-oci-image.mts`). */
 export function releaseOciLabelVersion(
 	env: NodeJS.ProcessEnv = process.env,
 ): string {
@@ -69,7 +67,6 @@ export function expectedConfig(
 	manifest: ReleaseOciManifest,
 	image: ReleaseOciImage,
 	revision: string,
-	/** Semver label value — use `releaseOciLabelVersion()`, not raw `HOBO_RELEASE_VERSION`. */
 	version: string,
 ): ImageConfigExpectation {
 	const repo = ghcrRepository(manifest, image);

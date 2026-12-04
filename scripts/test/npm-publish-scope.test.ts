@@ -6,21 +6,24 @@ import {
 	assertNpmScopeMapAllowlist,
 	loadNpmScopeMap,
 	mapPackageName,
-} from "../ci/npm-publish-scope.mts";
+} from "../release/npm-publish-scope.mts";
 
 describe("npm-publish-scope", () => {
-	it("maps @hobo/pricing to @hobo-labs/pricing for publish staging", () => {
+	it("maps @hobo/economics-pricing to @hobo-labs/economics-pricing for publish staging", () => {
 		const map = loadNpmScopeMap();
 		assert.equal(map.publicScope, "@hobo-labs");
-		assert.equal(mapPackageName("@hobo/pricing", map), "@hobo-labs/pricing");
+		assert.equal(
+			mapPackageName("@hobo/economics-pricing", map),
+			"@hobo-labs/economics-pricing",
+		);
 		const staged = applyScopeToManifest(
 			{
-				name: "@hobo/pricing",
+				name: "@hobo/economics-pricing",
 				dependencies: {},
 			},
 			map,
 		);
-		assert.equal(staged.name, "@hobo-labs/pricing");
+		assert.equal(staged.name, "@hobo-labs/economics-pricing");
 	});
 
 	it("names the source repository npm checks a provenance bundle against", () => {
@@ -40,20 +43,47 @@ describe("npm-publish-scope", () => {
 		);
 	});
 
-	it("pins mapped workspace deps to the release semver for npm pack", () => {
+	it("preserves workspace import names using npm aliases", () => {
 		const map = loadNpmScopeMap();
 		const staged = applyScopeToManifest(
 			{
-				name: "@hobo/cli",
-				dependencies: {
-					"@hobo/core": "workspace:*",
-					"@hobo/cloud": "workspace:*",
-				},
+				name: "@hobo/commands",
+				dependencies: { "@hobo/core": "workspace:*", lodash: "^4.0.0" },
+				peerDependencies: { "@hobo/policy": "workspace:*" },
 			},
 			map,
 			{ version: "0.0.0-alpha.1" },
 		);
-		assert.equal(staged.dependencies?.["@hobo-labs/core"], "0.0.0-alpha.1");
-		assert.equal(staged.dependencies?.["@hobo/cloud"], undefined);
+		assert.equal(
+			staged.dependencies?.["@hobo/core"],
+			"npm:@hobo-labs/core@0.0.0-alpha.1",
+		);
+		assert.equal(staged.dependencies?.lodash, "^4.0.0");
+		assert.equal(
+			staged.peerDependencies?.["@hobo/policy"],
+			"npm:@hobo-labs/policy@0.0.0-alpha.1",
+		);
+	});
+
+	it("rejects unmapped workspace runtime dependencies", () => {
+		const map = loadNpmScopeMap();
+		for (const section of [
+			"dependencies",
+			"peerDependencies",
+			"optionalDependencies",
+		] as const) {
+			assert.throws(
+				() =>
+					applyScopeToManifest(
+						{
+							name: "@hobo/commands",
+							[section]: { "@hobo/camps": "workspace:*" },
+						},
+						map,
+						{ version: "0.0.0-alpha.1" },
+					),
+				/runtime workspace dependency @hobo\/camps has no public package mapping/,
+			);
+		}
 	});
 });

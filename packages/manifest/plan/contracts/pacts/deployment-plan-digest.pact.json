@@ -1,0 +1,299 @@
+{
+	"consumer": {
+		"name": "hobo-deployment-driver"
+	},
+	"provider": {
+		"name": "hobo-planner"
+	},
+	"interactions": [
+		{
+			"description": "the committed golden plan re-hashes to the digest @hobo/control-plane pins",
+			"request": {
+				"type": "message",
+				"body": {
+					"plan": {
+						"schema": "hobo.deployment-plan/v1",
+						"objective": "min-cost",
+						"dependencyOrder": [
+							"assets",
+							"sessions",
+							"service"
+						],
+						"resources": [
+							{
+								"name": "assets",
+								"port": "objectStore",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [],
+								"strategy": "rolling-update",
+								"region": "ENAM"
+							},
+							{
+								"name": "service",
+								"port": "compute",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [
+									"assets",
+									"sessions"
+								],
+								"strategy": "rolling-update",
+								"region": "ENAM"
+							},
+							{
+								"name": "sessions",
+								"port": "kv",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [],
+								"strategy": "rolling-update",
+								"region": "ENAM"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"body": {
+					"planHash": "sha256:887ab0e8950f671e94d3b1fd6f2caaef1f1976199e4e6904b7528538388f5780"
+				}
+			}
+		},
+		{
+			"description": "the current golden plan includes the selected product in its digest",
+			"request": {
+				"type": "message",
+				"body": {
+					"plan": {
+						"schema": "hobo.deployment-plan/v1",
+						"objective": "min-cost",
+						"dependencyOrder": [
+							"assets",
+							"sessions",
+							"service"
+						],
+						"resources": [
+							{
+								"name": "assets",
+								"port": "objectStore",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [],
+								"strategy": "rolling-update",
+								"region": "ENAM"
+							},
+							{
+								"name": "service",
+								"port": "compute",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [
+									"assets",
+									"sessions"
+								],
+								"strategy": "rolling-update",
+								"region": "ENAM",
+								"productId": "cloudflare.workers/v1"
+							},
+							{
+								"name": "sessions",
+								"port": "kv",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [],
+								"strategy": "rolling-update",
+								"region": "ENAM"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"body": {
+					"planHash": "sha256:d2af77a231c89e6300f6895e0b1ea2a18f1119d63cc493e9b133870d72d35557"
+				}
+			}
+		},
+		{
+			"description": "a plan whose optional node fields are all absent",
+			"request": {
+				"type": "message",
+				"body": {
+					"plan": {
+						"schema": "hobo.deployment-plan/v1",
+						"objective": "min-cost",
+						"dependencyOrder": [
+							"network",
+							"database",
+							"cache",
+							"api",
+							"web"
+						],
+						"resources": [
+							{
+								"name": "network",
+								"port": "network",
+								"provider": "@hobo/cloud-local",
+								"deps": []
+							},
+							{
+								"name": "database",
+								"port": "database",
+								"provider": "@hobo/cloud-local",
+								"deps": [
+									"network"
+								]
+							},
+							{
+								"name": "cache",
+								"port": "cache",
+								"provider": "@hobo/cloud-local",
+								"deps": [
+									"network"
+								]
+							},
+							{
+								"name": "api",
+								"port": "compute",
+								"provider": "@hobo/cloud-local",
+								"deps": [
+									"database",
+									"cache"
+								]
+							},
+							{
+								"name": "web",
+								"port": "compute",
+								"provider": "@hobo/cloud-local",
+								"deps": [
+									"api"
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"body": {
+					"planHash": "sha256:9d4f1e62b4c3820b75fbcc506e36aa6c0c88b1f4036cd1848bcb85edf7eabf54"
+				}
+			}
+		},
+		{
+			"description": "a Yard-bound node carries non-string realization parameters into the digest",
+			"request": {
+				"type": "message",
+				"body": {
+					"plan": {
+						"schema": "hobo.deployment-plan/v1",
+						"objective": "min-cost",
+						"dependencyOrder": [
+							"assets",
+							"sessions",
+							"service"
+						],
+						"resources": [
+							{
+								"name": "assets",
+								"port": "objectStore",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [],
+								"strategy": "rolling-update",
+								"region": "ENAM"
+							},
+							{
+								"name": "service",
+								"port": "compute",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [
+									"assets",
+									"sessions"
+								],
+								"strategy": "rolling-update",
+								"region": "ENAM"
+							},
+							{
+								"name": "sessions",
+								"port": "kv",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [],
+								"strategy": "rolling-update",
+								"region": "ENAM",
+								"deploymentId": "d-2",
+								"productId": "cloudflare.kv/v1",
+								"realizationParameters": {
+									"ttlSeconds": 3600,
+									"tier": "standard"
+								},
+								"nonPortableRows": [
+									"kv/cloudflare.kv/v1"
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"body": {
+					"planHash": "sha256:bb480de84f0b160c8c8bd2f0ff166b724aea03937b61b40148654091d17c994e"
+				}
+			}
+		},
+		{
+			"description": "a realization parameter whose key reads as a credential is refused, not hashed",
+			"request": {
+				"type": "message",
+				"body": {
+					"plan": {
+						"schema": "hobo.deployment-plan/v1",
+						"objective": "min-cost",
+						"dependencyOrder": [
+							"assets",
+							"sessions",
+							"service"
+						],
+						"resources": [
+							{
+								"name": "assets",
+								"port": "objectStore",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [],
+								"strategy": "rolling-update",
+								"region": "ENAM"
+							},
+							{
+								"name": "service",
+								"port": "compute",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [
+									"assets",
+									"sessions"
+								],
+								"strategy": "rolling-update",
+								"region": "ENAM"
+							},
+							{
+								"name": "sessions",
+								"port": "kv",
+								"provider": "@hobo/cloud-cloudflare",
+								"deps": [],
+								"strategy": "rolling-update",
+								"region": "ENAM",
+								"realizationParameters": {
+									"apiToken": "locator"
+								}
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"body": {
+					"error": "INVALID_RESOURCE_PLAN",
+					"path": "plan.resources[2].realizationParameters.apiToken"
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"boundaryId": "deployment-plan-digest"
+	}
+}

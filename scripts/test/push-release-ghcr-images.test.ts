@@ -5,7 +5,7 @@ describe("push-release-ghcr-images wiring", () => {
 		const { readFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
 		const source = readFileSync(
-			join(import.meta.dirname, "..", "ci/push-release-ghcr-images.mts"),
+			join(import.meta.dirname, "..", "release/push-release-ghcr-images.mts"),
 			"utf8",
 		);
 		expect(source).not.toMatch(/runDockerPushWithRetry/u);
@@ -20,7 +20,7 @@ describe("push-release-ghcr-images wiring", () => {
 describe("releaseImagesToPublish", () => {
 	it("publishes one named image of the main train", async () => {
 		const { releaseImagesToPublish } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(releaseImagesToPublish("v0.0.0-alpha.149", "hobo-cli")).toEqual([
 			"hobo-cli",
@@ -30,7 +30,7 @@ describe("releaseImagesToPublish", () => {
 
 	it("publishes nothing for an image the train does not ship", async () => {
 		const { releaseImagesToPublish } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(releaseImagesToPublish("sdk-v1.2.3", "hobo-cli")).toEqual([]);
 		expect(releaseImagesToPublish("sdk-v1.2.3", "hobo-sdk")).toEqual([
@@ -40,7 +40,7 @@ describe("releaseImagesToPublish", () => {
 
 	it("refuses an image id it does not know", async () => {
 		const { releaseImagesToPublish } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(() => releaseImagesToPublish("v0.0.0-alpha.149", "hobo-cl")).toThrow(
 			/unknown release image id: hobo-cl/u,
@@ -68,10 +68,57 @@ describe("release-hobo publish and attest, one image per job", () => {
 			);
 		const publish = job("release-publish", "release-attest");
 		const attest = job("release-attest", "release-npm");
+		const resolver = job("release-toolchain-image", "release-oci-build-tag");
+		const build = job("release-oci-build-tag", "release-images");
+		expect(resolver).toContain(
+			"name: Resolve the release toolchain image once",
+		);
+		expect(resolver).toContain(
+			"image_ref: ${{ steps.resolve.outputs.image_ref }}",
+		);
+		expect(resolver).toContain(
+			"node --no-warnings scripts/ci/ensure-ci-worker-image.mts --resolve-digest",
+		);
+		expect(resolver).toMatch(/timeout-minutes: 15/u);
+		expect(resolver).toMatch(
+			/permissions:\n\s+contents: read\n\s+packages: read/u,
+		);
+		for (const block of [build, publish]) {
+			expect(block).toContain(
+				"needs.release-toolchain-image.result == 'success'",
+			);
+			expect(block).toMatch(
+				/needs: \[[^\]]*\brelease-toolchain-image\b[^\]]*\]/u,
+			);
+			expect(block).toContain(
+				"HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}",
+			);
+			expect(block).toContain('HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"');
+			expect(block).toMatch(
+				/name: Ensure digest-pinned content-keyed toolchain image\n\s+timeout-minutes: 13/u,
+			);
+		}
 		const fromTrain =
 			"image_id: ${{ fromJSON(needs.release-images.outputs.images) }}";
+		expect(build).toMatch(/max-parallel: 6/u);
+		expect(build).toContain(
+			"HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image_id }}",
+		);
+		for (const block of [build, publish]) {
+			expect(block).not.toContain("Fetch previous release for affected builds");
+			expect(block).not.toContain(
+				"needs.release-main-train-gate.outputs.turbo_base",
+			);
+		}
 		expect(publish).toContain(fromTrain);
-		expect(publish).toMatch(/max-parallel: 1/u);
+		expect(publish).toMatch(/max-parallel: 6/u);
+		expect(publish).toContain(
+			"HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image_id }}",
+		);
+		expect(publish).toContain(
+			"HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-${{ matrix.image_id }}-${{ github.run_attempt }}",
+		);
+		expect(attest).toMatch(/max-parallel: 6/u);
 		// 20 for the build and bounded push, plus the hobo CLI build that records
 		// the leg's image as release Freight.
 		expect(publish).toContain("timeout-minutes: 20");
@@ -88,6 +135,99 @@ describe("release-hobo publish and attest, one image per job", () => {
 		expect(attest).toContain("digest artifact empty");
 		expect(attest).toContain("if: steps.digest.outputs.present == 'true'");
 		expect(workflow).not.toContain("name: hobo-release-digests\n");
+	});
+
+	it("loads the sdk and cli layouts instead of rebuilding them for later images", async () => {
+		const { readFileSync } = await import("node:fs");
+		const { join } = await import("node:path");
+		const { mainTrainReleasePhase } = await import(
+			"../../packages/providers/ci/gh-actions/src/admission-order.ts"
+		);
+		const { storageClassForJob } = await import(
+			"../../packages/providers/ci/gh-actions/src/isolated-worker/storage-job-classes.ts"
+		);
+		const { workflowJobTimeoutMinutes } = await import(
+			"../../packages/providers/ci/gh-actions/src/isolated-worker/workflow-job-timeout.ts"
+		);
+		const workflow = readFileSync(
+			join(
+				import.meta.dirname,
+				"..",
+				"..",
+				".github/workflows/release-hobo.yml",
+			),
+			"utf8",
+		);
+		const job = (id: string, next: string) =>
+			workflow.slice(
+				workflow.indexOf(`\n  ${id}:\n`),
+				workflow.indexOf(`\n  ${next}:\n`),
+			);
+		const matrix = job("release-oci-build-tag", "release-oci-build-cli");
+		expect(matrix).toContain(
+			"image_id: [hobo-sdk, hobo-codegen, hobo-ci-serve, hobo-site]",
+		);
+		expect(matrix).not.toContain("build-release-oci-image.mts hobo-sdk");
+		expect(matrix).not.toContain("build-release-oci-image.mts hobo-cli");
+		const cli = job("release-oci-build-cli", "release-oci-build-mcp");
+		expect(cli).toContain(
+			"name: Build all OCI images on tag (gate publish) (hobo-cli)",
+		);
+		expect(cli).toContain(
+			"HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-hobo-cli",
+		);
+		expect(cli).toContain(
+			'load-release-oci-layout.mts hobo-sdk "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-sdk"',
+		);
+		expect(cli).toContain(
+			"build-release-oci-image.mts hobo-cli --keep-candidate",
+		);
+		expect(cli).not.toContain("build-release-oci-image.mts hobo-sdk");
+		const mcp = job("release-oci-build-mcp", "release-images");
+		for (const [name, block] of [
+			["base images", matrix],
+			["CLI", cli],
+			["MCP", mcp],
+		]) {
+			expect(
+				block,
+				`${name} must retain the worker pull recovery budget`,
+			).toMatch(
+				/- name: Ensure digest-pinned content-keyed toolchain image\n\s+timeout-minutes: 13\n/u,
+			);
+		}
+		expect(mcp).toContain(
+			"name: Build all OCI images on tag (gate publish) (hobo-mcp)",
+		);
+		expect(mcp).toContain(
+			"HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-hobo-mcp",
+		);
+		expect(mcp).toContain(
+			'load-release-oci-layout.mts hobo-sdk "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-sdk"',
+		);
+		expect(mcp).toContain(
+			'load-release-oci-layout.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-cli"',
+		);
+		expect(mcp).toContain(
+			"build-release-oci-image.mts hobo-mcp --keep-candidate",
+		);
+		expect(mcp).not.toContain("build-release-oci-image.mts hobo-sdk");
+		expect(mcp).not.toContain("build-release-oci-image.mts hobo-cli");
+		expect(workflow).not.toContain("build-release-oci-image.mts hobo-sdk");
+		for (const name of [
+			"Build all OCI images on tag (gate publish) (hobo-cli)",
+			"Build all OCI images on tag (gate publish) (hobo-mcp)",
+		]) {
+			expect(mainTrainReleasePhase(name)).toBe(2);
+			expect(storageClassForJob(name)).toBe("runner_image");
+			expect(workflowJobTimeoutMinutes(name)).toBe(20);
+		}
+		expect(mainTrainReleasePhase("Publish GitHub Pages (site/) (stable)")).toBe(
+			3,
+		);
+		expect(storageClassForJob("Publish GitHub Pages (site/) (stable)")).toBe(
+			"release_trunk",
+		);
 	});
 });
 
@@ -129,7 +269,7 @@ describe("ociReleaseArtifacts", () => {
 
 	it("names each pushed GHCR image by digest for registry-verified Freight", async () => {
 		const { ociReleaseArtifacts } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(
 			ociReleaseArtifacts([`ghcr.io/hobo-labs/hobo/hobo-sdk@${digest}`]),
@@ -148,7 +288,7 @@ describe("ociReleaseArtifacts", () => {
 
 	it("refuses a digest line that is not <repo>@sha256:<hex>", async () => {
 		const { ociReleaseArtifacts } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(() =>
 			ociReleaseArtifacts(["ghcr.io/hobo-labs/hobo/hobo-sdk:v1"]),
@@ -159,7 +299,7 @@ describe("ociReleaseArtifacts", () => {
 describe("releaseTagsOf (the tag the oci-candidate realizer owns)", () => {
 	it("is the release ref's one GHCR tag, the tag docker push wrote, for the recorded digest", async () => {
 		const { releaseTagsOf } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		const digest = `sha256:${"b".repeat(64)}`;
 		expect(
@@ -180,6 +320,7 @@ async function layoutFixture(options: {
 	present?: readonly string[];
 	attestation?: boolean;
 	index?: boolean;
+	labels?: Record<string, string>;
 }) {
 	const { createHash } = await import("node:crypto");
 	const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
@@ -196,7 +337,13 @@ async function layoutFixture(options: {
 	const children = platforms.map((arch) => {
 		const present = (options.present ?? platforms).includes(arch);
 		const config = put(
-			Buffer.from(JSON.stringify({ architecture: arch, os: "linux" })),
+			Buffer.from(
+				JSON.stringify({
+					architecture: arch,
+					os: "linux",
+					config: { Labels: options.labels },
+				}),
+			),
 			present,
 		);
 		const layer = put(
@@ -272,9 +419,119 @@ async function layoutFixture(options: {
 	return { dir, root, children };
 }
 
+describe("verified OCI handoff", () => {
+	const expected = {
+		imageId: "hobo-sdk",
+		revision: "a".repeat(40),
+		version: "1.2.3",
+	};
+	const labels = {
+		"io.hobo.release.image": expected.imageId,
+		"org.opencontainers.image.revision": expected.revision,
+		"org.opencontainers.image.version": expected.version,
+	};
+	it("verifies each platform and requires labels", async () => {
+		const { verifyReleaseOciHandoff } = await import(
+			"../release/release-oci-handoff.mts"
+		);
+		const { rmSync } = await import("node:fs");
+		const multi = await layoutFixture({
+			platforms: ["amd64", "arm64"],
+			labels,
+		});
+		const missing = await layoutFixture({});
+		try {
+			if (!multi.root) throw new Error("fixture has no root");
+			expect(verifyReleaseOciHandoff(multi.dir, expected).digest).toBe(
+				multi.root.digest,
+			);
+			expect(() => verifyReleaseOciHandoff(missing.dir, expected)).toThrow();
+		} finally {
+			rmSync(multi.dir, { recursive: true, force: true });
+			rmSync(missing.dir, { recursive: true, force: true });
+		}
+	});
+	it("rejects a reused registry tag whose digest differs from the verified image", async () => {
+		const { buildReleaseGhcrImages } = await import(
+			"../release/push-release-ghcr-images.mts"
+		);
+		const { rmSync } = await import("node:fs");
+		const fixture = await layoutFixture({ labels });
+		const oldDir = process.env.HOBO_RELEASE_OCI_LAYOUT_DIR;
+		const oldRevision = process.env.HOBO_RELEASE_REVISION;
+		process.env.HOBO_RELEASE_OCI_LAYOUT_DIR = fixture.dir;
+		process.env.HOBO_RELEASE_REVISION = expected.revision;
+		const repository = "ghcr.io/hobo-labs/hobo/hobo-sdk";
+		try {
+			const options = {
+				releaseRef: "sdk-v1.2.3",
+				repository: "hobo-labs/hobo",
+				imageId: expected.imageId,
+			};
+			expect(() =>
+				buildReleaseGhcrImages({
+					...options,
+					reusePublishedTag: () => `${repository}@sha256:${"f".repeat(64)}`,
+				}),
+			).toThrow(
+				/existing registry digest does not match verified OCI handoff/u,
+			);
+			if (!fixture.root?.digest) throw new Error("fixture has no root digest");
+			const digest = fixture.root.digest;
+			expect(
+				buildReleaseGhcrImages({
+					...options,
+					reusePublishedTag: () => `${repository}@${digest}`,
+				}),
+			).toEqual([{ id: expected.imageId, line: `${repository}@${digest}` }]);
+		} finally {
+			if (oldDir === undefined) delete process.env.HOBO_RELEASE_OCI_LAYOUT_DIR;
+			else process.env.HOBO_RELEASE_OCI_LAYOUT_DIR = oldDir;
+			if (oldRevision === undefined) delete process.env.HOBO_RELEASE_REVISION;
+			else process.env.HOBO_RELEASE_REVISION = oldRevision;
+			rmSync(fixture.dir, { recursive: true, force: true });
+		}
+	});
+	it("accepts the verified gate image and rejects altered inputs", async () => {
+		const { verifyReleaseOciHandoff } = await import(
+			"../release/release-oci-handoff.mts"
+		);
+		const fixture = await layoutFixture({ labels });
+		try {
+			const result = verifyReleaseOciHandoff(fixture.dir, expected);
+			expect(result.digest).toMatch(/^sha256:[0-9a-f]{64}$/u);
+			expect(() =>
+				verifyReleaseOciHandoff(fixture.dir, {
+					...expected,
+					imageId: "hobo-cli",
+				}),
+			).toThrow();
+			expect(() =>
+				verifyReleaseOciHandoff(fixture.dir, {
+					...expected,
+					revision: "b".repeat(40),
+				}),
+			).toThrow();
+			expect(() =>
+				verifyReleaseOciHandoff(fixture.dir, { ...expected, version: "1.2.4" }),
+			).toThrow();
+			const { writeFileSync } = await import("node:fs");
+			const last = result.blobs.at(-1);
+			if (!last) throw new Error("fixture has no blobs");
+			writeFileSync(last.path, "corrupted");
+			expect(() => verifyReleaseOciHandoff(fixture.dir, expected)).toThrow();
+		} finally {
+			const { rmSync } = await import("node:fs");
+			rmSync(fixture.dir, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("readOciLayout (the image the oci-candidate realizer pushes)", () => {
 	it("reads a single-platform image: root manifest first, then config and layers, each re-hashed", async () => {
-		const { readOciLayout } = await import("../ci/build-release-oci-image.mts");
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
 		const { root, dir } = await layoutFixture({});
 		const layout = readOciLayout(dir);
 		expect(layout.digest).toBe(root?.digest);
@@ -285,7 +542,9 @@ describe("readOciLayout (the image the oci-candidate realizer pushes)", () => {
 	});
 
 	it("publishes a complete index as the index", async () => {
-		const { readOciLayout } = await import("../ci/build-release-oci-image.mts");
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
 		const { root, dir } = await layoutFixture({
 			platforms: ["amd64", "arm64"],
 			index: true,
@@ -297,7 +556,9 @@ describe("readOciLayout (the image the oci-candidate realizer pushes)", () => {
 	});
 
 	it("publishes the one complete platform of an index saved from one platform, never the attestation", async () => {
-		const { readOciLayout } = await import("../ci/build-release-oci-image.mts");
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
 		const { children, dir } = await layoutFixture({
 			platforms: ["amd64", "arm64"],
 			present: ["amd64"],
@@ -308,7 +569,9 @@ describe("readOciLayout (the image the oci-candidate realizer pushes)", () => {
 	});
 
 	it("refuses a missing layer or a blob that does not hash to its name (nothing substituted)", async () => {
-		const { readOciLayout } = await import("../ci/build-release-oci-image.mts");
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
 		const { rmSync, writeFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
 		const missing = await layoutFixture({});
@@ -326,7 +589,7 @@ describe("readOciLayout (the image the oci-candidate realizer pushes)", () => {
 describe("dockerOciSaveSupport (the host docker save must run on)", () => {
 	it("refuses a daemon older than Docker 25, whose save is not an OCI layout", async () => {
 		const { dockerOciSaveSupport } = await import(
-			"../ci/build-release-oci-image.mts"
+			"../release/build-release-oci-image.mts"
 		);
 		expect(() => dockerOciSaveSupport("24.0.9", "[]")).toThrow(
 			/Docker 25 or later.*24\.0\.9/u,
@@ -336,7 +599,7 @@ describe("dockerOciSaveSupport (the host docker save must run on)", () => {
 
 	it("reports whether the containerd image store compresses the saved layers", async () => {
 		const { dockerOciSaveSupport } = await import(
-			"../ci/build-release-oci-image.mts"
+			"../release/build-release-oci-image.mts"
 		);
 		expect(
 			dockerOciSaveSupport(
@@ -354,9 +617,11 @@ describe("dockerOciSaveSupport (the host docker save must run on)", () => {
 
 describe("publishReleaseGhcrImages (release Freight for hobo deploy)", () => {
 	it("records a built image from the artifact store at its GHCR coordinate, with every blob, the release tag and the mount source", async () => {
-		const { readOciLayout } = await import("../ci/build-release-oci-image.mts");
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
 		const { publishReleaseGhcrImages, releaseMountFrom } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		const { dir } = await layoutFixture({});
 		const layout = readOciLayout(dir);
@@ -409,7 +674,7 @@ describe("publishReleaseGhcrImages (release Freight for hobo deploy)", () => {
 
 	it("refuses a digest line that does not name the layout root", async () => {
 		const { storedOciReleaseArtifact } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(() =>
 			storedOciReleaseArtifact(

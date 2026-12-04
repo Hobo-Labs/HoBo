@@ -16,7 +16,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const LAUNCHER = "scripts/run-script.mts";
+const LAUNCHER = "scripts/dev/run-script.mts";
 
 const scratch: string[] = [];
 after(() => {
@@ -27,11 +27,10 @@ const RECORD = `import { appendFileSync } from "node:fs";
 appendFileSync("args.jsonl", JSON.stringify(process.argv.slice(2)) + "\\n");
 `;
 
-/** A package with the launcher and the scripts a test asks for. */
 function checkout(scripts: Record<string, string>): string {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-run-script-"));
 	scratch.push(dir);
-	mkdirSync(join(dir, "scripts"));
+	mkdirSync(join(dir, "scripts", "dev"), { recursive: true });
 	copyFileSync(join(root, LAUNCHER), join(dir, LAUNCHER));
 	writeFileSync(join(dir, "record.mjs"), RECORD);
 	writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts }));
@@ -55,11 +54,7 @@ function received(dir: string): string[][] {
 		.map((line): string[] => JSON.parse(line));
 }
 
-// `node --run <script> -- <args>` splices the arguments into the shell
-// command and escapes `'` as `\'` inside single quotes, which sh does not
-// honour: `--base=main';touch PWNED;#` ran `touch PWNED`. The launcher hands
-// them to the script as positional parameters instead.
-describe("scripts/run-script.mts", () => {
+describe("scripts/dev/run-script.mts", () => {
 	it("passes every argument through as itself", () => {
 		const dir = checkout({ show: "node record.mjs" });
 		const args = [

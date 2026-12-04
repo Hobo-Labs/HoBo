@@ -1,6 +1,3 @@
-// Fleet and policy suites (plan 0024 WP20 "Fleet and policy"): PlacementEngine
-// permutation determinism, FanoutController, PostureEvaluator, CampInventory.
-// Also pins the §10 fleet rows these suites prove.
 import {
 	CAMP_INVENTORY_ASSERTIONS,
 	FANOUT_CONTROLLER_ASSERTIONS,
@@ -10,7 +7,7 @@ import {
 	runFanoutControllerConformance,
 	runPlacementEngineConformance,
 	runPostureEvaluatorConformance,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import {
 	type FanoutMutant,

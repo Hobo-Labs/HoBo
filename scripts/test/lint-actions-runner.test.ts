@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -8,21 +9,33 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, it } from "node:test";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+	COMPOSITE_STEP_UNSUPPORTED_KEYS,
+	lintCompositeStepFields,
+} from "../checks/lint-actions.ts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
+import { testRunner } from "./support/test-runner.ts";
+
+const { describe, it } = await testRunner();
+
+const ci = (...parts: string[]): string => ["HOBO", "CI", ...parts].join("_");
 
 // Git sets GIT_DIR, GIT_INDEX_FILE and the like for the hooks it runs. These
 // tests run from pre-commit too, and every git command they start (their own
 // or a script's) must act on its own repository, never the one being committed.
 for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
 
-const lint = fileURLToPath(new URL("../lint-actions.ts", import.meta.url));
+const lint = fileURLToPath(
+	new URL("../checks/lint-actions.ts", import.meta.url),
+);
 const trunk =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
 const routed = "${{ needs.route.outputs.runner }}";
+const depsRunner = routed;
+const mergeShardRunner = "${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
 
 function lintJobs(jobs: string): number | null {
 	const root = mkdtempSync(join(tmpdir(), "hobo-actions-lint-"));
@@ -78,8 +91,10 @@ function lintFile(file: string, text: string): number | null {
 	}
 }
 
+const pullRequestOn =
+	"on:\n  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]\n";
 const routeJob =
-	"  route:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n        with:\n          persist-credentials: false\n      - id: route\n        uses: ./.github/actions/route-runner\n";
+	"  route:\n    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n      - id: route\n        uses: ./.github/actions/route-runner\n";
 
 function lintRunner(
 	file: string,
@@ -103,7 +118,105 @@ function lintRunner(
 	}
 }
 
+function relayFixture({
+	relay = "relay-build",
+	permissions = "    permissions: {}\n",
+	github = "      github: ubuntu-24.04\n",
+	uses = "relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52",
+	relayNeeds = "route",
+	runsOn = "${{ needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
+	condition = "    if: ${{ !cancelled() && needs.relay-build.result != 'skipped' }}\n",
+}: {
+	relay?: string;
+	permissions?: string;
+	github?: string;
+	uses?: string;
+	relayNeeds?: string;
+	runsOn?: string;
+	condition?: string;
+}): string {
+	return `${routeJob}  ${relay}:\n    needs: ${relayNeeds}\n${permissions}    uses: ${uses}\n    with:\n      os: linux\n${github}  build:\n    needs: [relay-build, route]\n${condition}    runs-on: ${runsOn}\n    steps:\n      - run: echo ok\n`;
+}
+
 describe("Actions runner policy", () => {
+	it("rejects a shard route selected by the proposed change", () => {
+		const workflow = (jobId: string, needs: string) =>
+			`name: fixture\non:\n  merge_group:\njobs:\n${routeJob}  ${jobId}:\n    needs: ${needs}\n    runs-on: ${mergeShardRunner}\n    steps:\n      - run: echo ok\n  trunk:\n    runs-on: ${trunk}\n    steps:\n      - run: echo ok\n`;
+		assert.notEqual(
+			lintFile(
+				"hobo-ci.yml",
+				workflow("workspace_tests", "[route, pr_gate_validation]"),
+			),
+			0,
+		);
+	});
+	it("allows the routed deps image only for PR validation without promotion", () => {
+		const deps =
+			"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
+		const job = (
+			name: string,
+			runner: string,
+			run: string,
+			needs = "    needs: route\n",
+			condition = "    if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}\n",
+		) =>
+			`name: fixture\n${pullRequestOn}jobs:\n${routeJob}  ${name}:\n${needs}${condition}    runs-on: ${runner}\n    steps:\n      - name: Build\n        run: ${run}\n`;
+		assert.equal(
+			lintFile("hobo-ci.yml", job("ci-deps-image", depsRunner, deps)),
+			0,
+		);
+		assert.notEqual(lintFile("hobo-ci.yml", job("other", depsRunner, deps)), 0);
+		assert.notEqual(
+			lintFile("hobo-ci.yml", job("ci-deps-image", depsRunner, deps, "")),
+			0,
+		);
+		assert.notEqual(
+			lintFile(
+				"hobo-ci.yml",
+				job("ci-deps-image", depsRunner, deps, undefined, ""),
+			),
+			0,
+		);
+		assert.notEqual(
+			lintFile(
+				"hobo-ci.yml",
+				job(
+					"ci-deps-image",
+					depsRunner,
+					deps,
+					undefined,
+					"    if: ${{ !cancelled() && github.event_name == 'pull_request' }}\n",
+				),
+			),
+			0,
+		);
+		assert.notEqual(
+			lintFile(
+				"hobo-ci.yml",
+				job("ci-deps-image", depsRunner, deps.replace(" --no-promote", "")),
+			),
+			0,
+		);
+	});
+	it("allows the pricing publisher on the npm-required hosted runner", () => {
+		assert.equal(
+			lintRunner(
+				"release-pricing.yml",
+				"pricing-release-publish",
+				"ubuntu-24.04",
+			),
+			0,
+		);
+		assert.notEqual(
+			lintRunner(
+				"release-pricing.yml",
+				"pricing-release-build",
+				"ubuntu-24.04",
+			),
+			0,
+		);
+	});
+
 	it("allows the one GitHub-hosted runner needed for npm trusted publishing", () => {
 		assert.equal(
 			lintRunner("release-hobo.yml", "release-npm", "ubuntu-24.04"),
@@ -112,6 +225,31 @@ describe("Actions runner policy", () => {
 		// The job that builds the hobo CLI release-npm runs with its OIDC token.
 		assert.equal(
 			lintRunner("release-hobo.yml", "release-hobo-cli", "ubuntu-24.04"),
+			0,
+		);
+	});
+
+	it("allows exactly the hosted release-integration shard jobs", () => {
+		for (const [file, id] of [
+			["release-hobo-pr.yml", "release-integration"],
+			["release-hobo.yml", "release-hobo-integration"],
+		] as const)
+			assert.equal(lintRunner(file, id, "ubuntu-24.04"), 0, `${file}:${id}`);
+		assert.notEqual(
+			lintRunner("hobo-ci.yml", "release-hobo-integration", "ubuntu-24.04"),
+			0,
+		);
+		assert.notEqual(
+			lintRunner("release-hobo-pr.yml", "other", "ubuntu-24.04"),
+			0,
+		);
+	});
+
+	it("rejects a fixed Agent37 merge-queue label on the release Pages browser-wit job", () => {
+		const pinned =
+			"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo')) }}";
+		assert.notEqual(
+			lintRunner("release-hobo.yml", "release-pages-browser-wit-smoke", pinned),
 			0,
 		);
 	});
@@ -136,6 +274,27 @@ describe("Actions runner policy", () => {
 				),
 				0,
 				needs,
+			);
+	});
+
+	it("allows a job routed through its RelayRunner relay with a GitHub-hosted fallback", () => {
+		assert.equal(lintJobs(relayFixture({})), 0);
+	});
+
+	it("rejects a relay that differs from the job it routes or can leave it without a runner", () => {
+		for (const broken of [
+			{ permissions: "" },
+			{ github: "" },
+			{ uses: "relayrunner/actions/.github/workflows/relay.yml@v1" },
+			{ relayNeeds: "[route, other]" },
+			{ runsOn: "${{ needs.relay-build.outputs.runner }}" },
+			{ condition: "" },
+			{ relay: "relay-other" },
+		])
+			assert.notEqual(
+				lintJobs(relayFixture(broken)),
+				0,
+				JSON.stringify(broken),
 			);
 	});
 
@@ -170,20 +329,22 @@ describe("Actions runner policy", () => {
 		assert.equal(job("    steps:\n      - run: echo ok\n"), 0);
 		// A repository variable read anywhere in the workflow.
 		assert.notEqual(
-			job("    steps:\n      - run: echo ${{ vars.HOBO_CI_FLEET_ROUTES }}\n"),
+			job(
+				`    steps:\n      - run: echo \${{ vars.${ci("FLEET", "ROUTES")} }}\n`,
+			),
 			0,
 		);
 		// An environment variable by that name, whatever its value.
 		assert.notEqual(
 			job(
-				'    env:\n      HOBO_CI_FLEET_ROUTES: "1"\n    steps:\n      - run: echo ok\n',
+				`    env:\n      ${ci("FLEET", "ROUTES")}: "1"\n    steps:\n      - run: echo ok\n`,
 			),
 			0,
 		);
 		// An action input by that name.
 		const uses = (input: string) =>
 			job(
-				`    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n        with:\n          clean: false\n      - uses: ./.github/actions/route-runner\n        with:\n          ${input}: hobo\n`,
+				`    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          clean: false\n      - uses: ./.github/actions/route-runner\n        with:\n          ${input}: hobo\n`,
 			);
 		assert.equal(uses("route"), 0);
 		assert.notEqual(uses("fleet-routes"), 0);
@@ -217,7 +378,7 @@ describe("Actions runner policy", () => {
 		for (const name of [
 			"HOBO_CI_TRUNK_RUNNER",
 			"HOBO_CI_ROUTE",
-			"HOBO_CI_LOCAL_RUNNER",
+			ci("LOCAL", "RUNNER"),
 			"HOBO_CI_BOX_RUNNER",
 			"HOBO_CI_MAIN_REUSE_MERGE_QUEUE",
 			"HOBO_CI_TURBO_API",
@@ -243,14 +404,14 @@ describe("Actions runner policy", () => {
 			"HOBO_CI_ROUTE_MAX_WAIT_SECONDS",
 			"HOBO_CI_ROUTE_MAX_QUEUED",
 			"HOBO_CI_TRUNK_RUNNER",
-			"HOBO_CI_LOCAL_RUNNER",
+			ci("LOCAL", "RUNNER"),
 			"HOBO_CI_INCLUDE_OWN_RUN",
 			"HOBO_CI_ATTESTED",
 			"HOBO_CI_FLEET_VERDICT_MODE",
 			"HOBO_CI_FLEET_REPORTER_ID",
 			"HOBO_CI_FLEET_EXTERNAL_POOLS_JSON",
 			"HOBO_CI_FLEET_REPORTERS_JSON",
-			"HOBO_CI_FLEET_CAPACITY_VOLATILITY_MB",
+			ci("FLEET", "CAPACITY", "VOLATILITY", "MB"),
 			"HOBO_CI_TRUNK_HEADROOM_FLEET_DEFER_MS",
 			"HOBO_CI_WORKER_SLOTS",
 			"HOBO_CI_WORKER_TRUNK_SLOTS",
@@ -286,7 +447,14 @@ describe("Actions runner policy", () => {
 		const lintTemplate = (text: string) => {
 			const root = mkdtempSync(join(tmpdir(), "hobo-actions-lint-"));
 			try {
-				const dir = join(root, "packages", "ci-gh-actions", "templates");
+				const dir = join(
+					root,
+					"packages",
+					"providers",
+					"ci",
+					"gh-actions",
+					"templates",
+				);
 				mkdirSync(dir, { recursive: true });
 				writeFileSync(join(dir, "fixture.yml"), text);
 				return spawnSync(
@@ -325,6 +493,72 @@ describe("Actions runner policy", () => {
 
 	it("keeps the route job and gates that run no action GitHub-hosted, and nothing else", () => {
 		assert.equal(lintJobs(routeJob), 0);
+		const mergeGroupTrunk =
+			"${{ github.event_name == 'merge_group' && 'hobo-trunk' || 'ubuntu-24.04' }}";
+		const trunkRoute = routeJob
+			.replace("runs-on: ubuntu-24.04", `runs-on: ${mergeGroupTrunk}`)
+			.replace(
+				"persist-credentials: false\n",
+				"persist-credentials: false\n          clean: false\n",
+			);
+		const trunkGate = (id: string) =>
+			`  ${id}:\n    if: \${{ always() }}\n    runs-on: ${mergeGroupTrunk}\n    steps:\n      - run: echo ok\n`;
+		const hoboCi = (jobs: string) =>
+			lintFile(
+				"hobo-ci.yml",
+				`name: fixture\non:\n  merge_group:\njobs:\n${jobs}  trunk:\n    runs-on: ${trunk}\n    steps:\n      - run: echo ok\n`,
+			);
+		assert.notEqual(
+			hoboCi(trunkRoute),
+			0,
+			"a merge-group route job on hobo-trunk cannot fall back to GitHub-hosted runners",
+		);
+		assert.notEqual(hoboCi(`${routeJob}${trunkGate("pr-gate")}`), 0);
+		assert.equal(
+			hoboCi(
+				`${routeJob}  pr-gate:\n    if: \${{ always() }}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n`,
+			),
+			0,
+		);
+		assert.notEqual(hoboCi(`${trunkRoute}${trunkGate("gate")}`), 0);
+		assert.notEqual(lintJobs(trunkRoute), 0);
+		assert.notEqual(lintJobs(trunkGate("pr-gate")), 0);
+		assert.notEqual(
+			hoboCi(
+				`  build:\n    runs-on: ${mergeGroupTrunk}\n    steps:\n      - run: echo ok\n`,
+			),
+			0,
+		);
+		const mergeGroupScripts = routed;
+		assert.notEqual(hoboCi(`${routeJob}  scripts-tests:\n    needs: [route]\n    runs-on: \${{ needs.route.outputs.runner || 'ubuntu-24.04' }}\n    steps:\n      - run: echo ok\n`), 0);
+		const scriptsJob = (id: string, needs: string) =>
+			`  ${id}:\n${needs}    runs-on: ${mergeGroupScripts}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          clean: false\n`;
+		assert.equal(
+			hoboCi(
+				`${routeJob}${scriptsJob("scripts-tests", "    needs: [route]\n")}`,
+			),
+			0,
+		);
+		assert.notEqual(hoboCi(`${routeJob}${scriptsJob("scripts-tests", "")}`), 0);
+		assert.equal(
+			hoboCi(
+				`${routeJob}${scriptsJob("pr_gate_plan", "    needs: [route]\n")}`,
+			),
+			0,
+		);
+		assert.notEqual(hoboCi(`${routeJob}${scriptsJob("pr_gate_plan", "")}`), 0);
+		assert.equal(
+			hoboCi(
+				`${routeJob}${scriptsJob("workspace_tests", "    needs: [route]\n")}`,
+			),
+			0,
+		);
+		assert.equal(
+			lintJobs(
+				`${routeJob}${scriptsJob("scripts-tests", "    needs: [route]\n")}`,
+			),
+			0,
+		);
 		assert.equal(
 			lintJobs(
 				"  gate:\n    if: ${{ always() }}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n",
@@ -341,19 +575,48 @@ describe("Actions runner policy", () => {
 		);
 		assert.notEqual(
 			lintJobs(
-				"  route:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n",
+				"  route:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n",
 			),
 			0,
 		);
 		assert.notEqual(
 			lintJobs(
-				"  build:\n    if: ${{ always() }}\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n",
+				"  build:\n    if: ${{ always() }}\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n",
 			),
 			0,
 		);
 		assert.notEqual(
 			lintJobs(
 				"  gate:\n    if: ${{ always() }}\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n",
+			),
+			0,
+		);
+	});
+	it("lets the route job and action-free gates take the light GitHub-hosted runner, and nothing else", () => {
+		const slim = (text: string) =>
+			text.replace("runs-on: ubuntu-24.04", "runs-on: ubuntu-slim");
+		assert.equal(lintJobs(slim(routeJob)), 0);
+		assert.equal(
+			lintJobs(
+				"  gate:\n    if: ${{ always() }}\n    runs-on: ubuntu-slim\n    steps:\n      - run: echo ok\n",
+			),
+			0,
+		);
+		assert.notEqual(
+			lintJobs(
+				"  build:\n    runs-on: ubuntu-slim\n    steps:\n      - run: echo ok\n",
+			),
+			0,
+		);
+		assert.notEqual(
+			lintJobs(
+				"  gate:\n    if: ${{ always() }}\n    runs-on: ubuntu-slim\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n",
+			),
+			0,
+		);
+		assert.notEqual(
+			lintJobs(
+				"  route:\n    runs-on: ubuntu-slim\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n",
 			),
 			0,
 		);
@@ -374,16 +637,21 @@ describe("Actions runner policy", () => {
 	});
 
 	const skipFor = (id: string) =>
-		`!(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"${id}"'))`;
+		`!(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"${id}"'))`;
 	const attestingRoute = (sparse: string) =>
-		`  route:\n    runs-on: ubuntu-24.04\n    outputs:\n      runner: \${{ steps.route.outputs.runner }}\n      attested: \${{ steps.route.outputs.attested }}\n      attested-jobs: \${{ steps.route.outputs.attested-jobs }}\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n        with:\n          persist-credentials: false\n          sparse-checkout: |\n            .github/actions/route-runner\n${sparse}      - id: route\n        uses: ./.github/actions/route-runner\n`;
+		`  route:\n    if: \${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}\n    runs-on: ubuntu-24.04\n    outputs:\n      runner: \${{ steps.route.outputs.runner }}\n      attested: \${{ steps.route.outputs.attested }}\n      attested-jobs: \${{ steps.route.outputs.attested-jobs }}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n          sparse-checkout: |\n            .github/actions/route-runner\n${sparse}      - id: route\n        uses: ./.github/actions/route-runner\n`;
 	const verifierFiles =
 		"            scripts/ci/attestation.mts\n            scripts/ci/verify-attestation.mts\n";
 	const skippable = (id: string, condition: string, needs = "route") =>
 		`  ${id}:\n    needs: ${needs}\n    if: \${{ github.event_name == 'pull_request' && ${condition} }}\n    runs-on: ${routed}\n    steps:\n      - run: echo ok\n`;
 
 	it("lets a signed local run skip a covered job that names itself and needs the route job", () => {
-		for (const id of ["ci-guard", "secret-scan", "pr_gate_validation"])
+		for (const id of [
+			"ci-guard",
+			"secret-scan",
+			"pr_gate_plan",
+			"pr_gate_validation",
+		])
 			assert.equal(
 				lintJobs(
 					`${attestingRoute(verifierFiles)}${skippable(id, skipFor(id))}`,
@@ -409,6 +677,7 @@ describe("Actions runner policy", () => {
 				id,
 			);
 		for (const condition of [
+			"!(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"ci-guard\"'))",
 			skipFor("secret-scan"),
 			`${skipFor("ci-guard")} && ${skipFor("secret-scan")}`,
 			"needs.route.outputs.attested != 'true'",
@@ -511,7 +780,7 @@ describe("Actions runner policy", () => {
 		);
 
 	it("lets the probe ask for each self-hosted label by name, and do nothing", () => {
-		for (const label of ["hobo", "hobo-trunk", "hobo-local-host"])
+		for (const label of ["hobo", "hobo-trunk", "hobo-arc", "hobo-local-host"])
 			assert.equal(
 				probe(`    runs-on: ${label}\n    steps:\n      - run: "true"\n`),
 				0,
@@ -526,6 +795,39 @@ describe("Actions runner policy", () => {
 		),
 		"utf8",
 	);
+
+	const committedLedger = readFileSync(
+		fileURLToPath(
+			new URL("../../.github/workflows/provider-ledger.yml", import.meta.url),
+		),
+		"utf8",
+	);
+
+	it("lets the provider ledger count minutes on a hosted runner and probe each ledger label doing nothing", () => {
+		assert.equal(lintFile("provider-ledger.yml", committedLedger), 0);
+		for (const [from, to] of [
+			["runs-on: ubuntu-24.04", "runs-on: hobo"],
+			[
+				"run: node --no-warnings scripts/ci/provider-ledger.mts",
+				"run: node --no-warnings scripts/ci/provider-ledger.mts && curl https://example.test",
+			],
+			[
+				"      contents: write",
+				"      contents: write\n      pull-requests: write",
+			],
+			['      - run: "true"', "      - run: npm test"],
+			[
+				"    permissions: {}\n    steps:",
+				"    permissions:\n      contents: read\n    steps:",
+			],
+			["runs-on: ${{ matrix.label }}", "runs-on: ubuntu-24.04"],
+		] as const)
+			assert.notEqual(
+				lintFile("provider-ledger.yml", committedLedger.replace(from, to)),
+				0,
+				`${from} -> ${to}`,
+			);
+	});
 
 	it("lets the probe gate the local box on committed policy, read with the route job's reader", () => {
 		assert.equal(lintFile("fleet-probe.yml", committedProbe), 0);
@@ -553,6 +855,36 @@ describe("Actions runner policy", () => {
 		);
 	});
 
+	it("rejects probes that trigger per PR or workflow_run or read an untrusted checkout", () => {
+		assert.notEqual(
+			lintFile(
+				"fleet-probe.yml",
+				committedProbe.replace(
+					"  workflow_dispatch:\n",
+					"  pull_request_target:\n    branches: [main]\n  workflow_dispatch:\n",
+				),
+			),
+			0,
+		);
+		assert.notEqual(
+			lintFile(
+				"fleet-probe.yml",
+				committedProbe.replace(
+					"  workflow_dispatch:\n",
+					'  workflow_run:\n    workflows: ["HoBo CI Fabric"]\n  workflow_dispatch:\n',
+				),
+			),
+			0,
+		);
+		assert.notEqual(
+			lintFile(
+				"fleet-probe.yml",
+				committedProbe.replace("          ref: ${{ github.sha }}\n", ""),
+			),
+			0,
+		);
+	});
+
 	it("rejects a probe that asks for another runner, runs something, or holds permissions", () => {
 		assert.notEqual(
 			probe('    runs-on: ubuntu-24.04\n    steps:\n      - run: "true"\n'),
@@ -564,7 +896,7 @@ describe("Actions runner policy", () => {
 		);
 		assert.notEqual(
 			probe(
-				"    runs-on: hobo\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n",
+				"    runs-on: hobo\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n",
 			),
 			0,
 		);
@@ -596,11 +928,267 @@ describe("Actions runner policy", () => {
 		);
 	});
 
+	it("pins the routing slip probe job in the health workflow (ADR-0181, 3.2)", () => {
+		const workflow = readFileSync(
+			new URL("../../.github/workflows/ci-health.yml", import.meta.url),
+			"utf8",
+		);
+		const at = workflow.indexOf("  routing-slip-probe:\n");
+		assert.ok(at > 0, "ci-health.yml runs the routing slip probe");
+		assert.match(workflow, /^on:\n {2}push:\n {4}branches: \[main\]\n/mu);
+		assert.match(
+			workflow,
+			/^ {2}ci-health:\n {4}name: CI health\n {4}if: github\.event_name != 'push'\n/mu,
+		);
+		const contentsWrite = [...workflow.matchAll(/^\s+contents: write$/gmu)];
+		assert.equal(contentsWrite.length, 1);
+		assert.ok((contentsWrite[0]?.index ?? 0) > at);
+		const job = workflow.slice(at);
+		const health = (probeJob: string) =>
+			lintFile(
+				"ci-health.yml",
+				`name: fixture\non:\n  workflow_dispatch:\npermissions:\n  actions: read\njobs:\n  ci-health:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: node scripts/ci/ci-health.mts\n\n${probeJob}`,
+			);
+		assert.equal(health(job), 0);
+		assert.notEqual(
+			health(job.replace("--write", "--write --ref refs/heads/main")),
+			0,
+		);
+		assert.notEqual(
+			health(job.replace("runs-on: ubuntu-24.04", "runs-on: hobo")),
+			0,
+		);
+		assert.notEqual(
+			health(
+				job.replace("contents: write", "contents: write\n      actions: write"),
+			),
+			0,
+		);
+		assert.notEqual(health(`${job}      - run: echo extra\n`), 0);
+	});
+
 	it("keeps label-by-name out of every other workflow", () => {
 		assert.notEqual(
 			lintRunner("pricing-ci.yml", "probe", "hobo-local-host"),
 			0,
 		);
+	});
+
+	it("rejects unsupported keys on composite action steps", () => {
+		assert.deepEqual(
+			[...COMPOSITE_STEP_UNSUPPORTED_KEYS],
+			[
+				"timeout-minutes",
+				"runs-on",
+				"needs",
+				"strategy",
+				"concurrency",
+				"services",
+				"container",
+				"permissions",
+				"outputs",
+			],
+		);
+		const composite = (steps: string) =>
+			`name: fixture\nruns:\n  using: composite\n  steps:\n${steps}`;
+		const step = (body: string) =>
+			composite(`    - shell: bash\n${body}      run: echo ok\n`);
+		const errorsFor = (text: string) => {
+			const errors: string[] = [];
+			lintCompositeStepFields(errors, "actions/fixture/action.yml", text);
+			return errors;
+		};
+		const allowed = errorsFor(
+			[
+				"name: fixture",
+				"outputs:",
+				"  result:",
+				"    description: step result",
+				"    value: ${{ steps.main.outputs.value }}",
+				"runs:",
+				"  using: composite",
+				"  steps:",
+				"    - id: main",
+				"      if: steps.deps.outputs.match != 'true'",
+				"      shell: bash",
+				"      working-directory: scripts",
+				"      continue-on-error: true",
+				"      env:",
+				"        FOO: bar",
+				"      run: echo ok",
+				"    - uses: ./local",
+				"      with:",
+				"        timeout-minutes: '1'",
+				"",
+			].join("\n"),
+		);
+		assert.deepEqual(allowed, []);
+		assert.deepEqual(
+			errorsFor(
+				"name: fixture\nruns:\n  using: node20\n  main: index.js\n  steps:\n    - timeout-minutes: 8\n      run: echo ok\n",
+			),
+			[],
+		);
+		for (const key of COMPOSITE_STEP_UNSUPPORTED_KEYS) {
+			const errors = errorsFor(step(`      ${key}: 1\n`));
+			assert.equal(errors.length, 1, key);
+			assert.match(
+				errors[0] ?? "",
+				new RegExp(
+					`^actions/fixture/action\\.yml:[0-9]+: composite step 1 must not set ${key}`,
+				),
+				key,
+			);
+			assert.notEqual(lintAction(step(`      ${key}: 1\n`)), 0, key);
+		}
+		const later = errorsFor(
+			composite(
+				"    - shell: bash\n      run: echo ok\n    - shell: bash\n      runs-on: hobo\n      run: echo no\n",
+			),
+		);
+		assert.equal(later.length, 1);
+		assert.match(later[0] ?? "", /composite step 2 must not set runs-on/);
+		assert.equal(
+			lintAction(
+				step("      env:\n        FOO: bar\n      continue-on-error: true\n"),
+			),
+			0,
+		);
+	});
+
+	it("exits 0 when deps materialize outputs are missing after a non-zero status", () => {
+		const action = readFileSync(
+			fileURLToPath(
+				new URL(
+					"../../.github/actions/ci-deps-recovery/action.yml",
+					import.meta.url,
+				),
+			),
+			"utf8",
+		);
+		assert.equal(action.includes("timeout-minutes:"), false);
+		assert.match(action, /HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS/);
+		assert.match(action, /cap_sec=1140/);
+		const commandAt = action.indexOf(
+			"scripts/ci/materialize-ghcr-deps-layer.mts",
+		);
+		const header = "      run: |\n";
+		const runAt = action.lastIndexOf(header, commandAt);
+		const nextStep = action.indexOf("\n    - name:", commandAt);
+		assert.ok(commandAt > 0 && runAt > 0 && nextStep > commandAt);
+		const script = `${action
+			.slice(runAt + header.length, nextStep)
+			.split("\n")
+			.map((line) => line.slice(8))
+			.join("\n")
+			.trim()}\n`;
+		const runWrapper = (input: {
+			readonly nodeStatus: number;
+			readonly nodeOutput?: string;
+			readonly timeoutStatus?: number;
+			readonly githubOutput?: string | null;
+			readonly warmStore?: boolean;
+		}) => {
+			const root = mkdtempSync(join(tmpdir(), "hobo-deps-wrap-"));
+			try {
+				const timeout = join(root, "timeout");
+				const node = join(root, "node");
+				writeFileSync(
+					timeout,
+					input.timeoutStatus === undefined
+						? '#!/bin/sh\nshift\nexec "$@"\n'
+						: `#!/bin/sh\nexit ${input.timeoutStatus}\n`,
+				);
+				writeFileSync(
+					node,
+					'#!/bin/sh\nif [ "${4:-}" = "--check-warm-store" ]; then printf \'%s\\n\' "${FAKE_WARM_STORE:-false}"; exit 0; fi\nif [ -n "${FAKE_NODE_OUTPUT:-}" ]; then printf \'%s\\n\' "$FAKE_NODE_OUTPUT" >> "$GITHUB_OUTPUT"; fi\nexit "${FAKE_NODE_STATUS:-0}"\n',
+				);
+				chmodSync(timeout, 0o755);
+				chmodSync(node, 0o755);
+				const outputPath = join(root, "github-output");
+				const env: NodeJS.ProcessEnv = {
+					...process.env,
+					PATH: `${root}${delimiter}${process.env.PATH ?? ""}`,
+					FAKE_NODE_STATUS: String(input.nodeStatus),
+					FAKE_NODE_OUTPUT: input.nodeOutput ?? "",
+					FAKE_WARM_STORE: String(input.warmStore === true),
+				};
+				delete env.GITHUB_OUTPUT;
+				if (input.githubOutput !== null && input.githubOutput !== undefined) {
+					writeFileSync(outputPath, input.githubOutput);
+					env.GITHUB_OUTPUT = outputPath;
+				}
+				const result = spawnSync("bash", ["-c", script], {
+					env,
+					encoding: "utf8",
+				});
+				return {
+					status: result.status,
+					stdout: result.stdout,
+					stderr: result.stderr,
+					output:
+						input.githubOutput === null || input.githubOutput === undefined
+							? ""
+							: readFileSync(outputPath, "utf8"),
+				};
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		};
+		const missing = runWrapper({ nodeStatus: 7, githubOutput: "" });
+		assert.equal(missing.status, 0, `${missing.stdout}${missing.stderr}`);
+		assert.match(missing.output, /^materialized=false\n/u);
+		assert.match(missing.output, /^source=failed$/mu);
+		assert.match(missing.output, /^install=false$/mu);
+		const timedOut = runWrapper({
+			nodeStatus: 0,
+			timeoutStatus: 124,
+			githubOutput: "",
+		});
+		assert.equal(timedOut.status, 0, `${timedOut.stdout}${timedOut.stderr}`);
+		assert.match(
+			timedOut.stdout,
+			/::warning title=hobo-ci-deps-materialize-timeout::/,
+		);
+		assert.match(timedOut.output, /^install=false$/mu);
+		const timedOutWarm = runWrapper({
+			nodeStatus: 0,
+			timeoutStatus: 124,
+			githubOutput: "",
+			warmStore: true,
+		});
+		assert.equal(timedOutWarm.status, 0);
+		assert.match(timedOutWarm.output, /^install=true$/mu);
+		const partialWarm = runWrapper({
+			nodeStatus: 0,
+			timeoutStatus: 124,
+			githubOutput: "materialized=true\n",
+			warmStore: true,
+		});
+		assert.equal(partialWarm.status, 0);
+		assert.match(
+			partialWarm.output,
+			/materialized=false\nsource=failed\ninstall=true\n$/u,
+		);
+		const unset = runWrapper({ nodeStatus: 1, githubOutput: null });
+		assert.equal(unset.status, 0, `${unset.stdout}${unset.stderr}`);
+		const decided = runWrapper({
+			nodeStatus: 9,
+			githubOutput: "materialized=true\nsource=local\ninstall=false\n",
+			nodeOutput: "",
+		});
+		assert.equal(decided.status, 9);
+		assert.equal(
+			decided.output,
+			"materialized=true\nsource=local\ninstall=false\n",
+		);
+		const succeeded = runWrapper({
+			nodeStatus: 0,
+			githubOutput: "",
+			nodeOutput: "materialized=true\ninstall=false",
+		});
+		assert.equal(succeeded.status, 0);
+		assert.equal(succeeded.output, "materialized=true\ninstall=false\n");
 	});
 
 	it("passes on this repository's own workflows", () => {

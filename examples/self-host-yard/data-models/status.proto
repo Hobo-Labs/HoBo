@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.examples.self_host_yard.v1;
+package hobo.examples.self_host_yard;
 
 // Request/response contracts for the status-page API in src/api.ts — the small
 // service this example deploys through a SELF-HOSTED Yard (the HoBo control

@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { agent, tokenCapability } from "@hobo/runtime";
+import { agent, tokenCapability } from "@hobo/runtime-core";
 
 import {
 	type OrderCommand,

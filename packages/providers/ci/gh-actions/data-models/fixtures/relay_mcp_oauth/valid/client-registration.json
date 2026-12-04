@@ -1,0 +1,1 @@
+{"redirect_uris": ["http://127.0.0.1:33418/callback", "https://vscode.dev/redirect", "cursor://anysphere.cursor-mcp/oauth/callback"], "client_name": "Claude Code", "token_endpoint_auth_method": "none", "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"]}

@@ -1,194 +1,231 @@
 ---
 name: hobo-deploy
-description: Use when running a HoBo deployment that needs a secrets manager — deploying the hosted CI relay to its Vercel project `hobo-ci` (Vercel's Git integration, the relay deploy workflow), or any `hobo deploy` whose Yard binds `secrets.config-service/v1`. Secretless first, so the owner handles no secret value on the default path: the deploy needs no token, keys are derived, GitHub's App credentials go straight into the store, workloads sign in with OIDC. Defaults to Infisical Cloud with OIDC Auth (nothing to install, no terminal sign-in); offers 1Password or Bitwarden only when the owner asks, with the official install path; walks the owner through OIDC trust one step at a time, verifies each identity by name, and captures any optional leftover secret with the HoBo MCP App so the value never enters your context.
+description: Use HoBo's owner hand-off and secret-store session when deploying a HoBo service, including the hosted CI relay managed by HoBo CD.
+license: MIT
+compatibility: Agent Skills-compatible hosts (Claude Code, Cursor, Codex, and other skill hosts); the MCP server needs Node.js 22+ and a built plugin bundle (pnpm run agent-plugin:build in the HoBo checkout).
+metadata:
+  source: https://github.com/Hobo-Labs/HoBo
+  plugin: hobo
 ---
 
-# HoBo deployment: secretless first, a secrets manager for the rest
+# Deploying with HoBo
 
-The rule is ADR-0179's amendment "Secretless first"
-(`docs/design/adr/hosted-relay-stateless.md#amendment-secretless-first`). In
-one line: **the relay deploys where it always has (Vercel project `hobo-ci`,
-through Vercel's Git integration); nothing it needs is a token a person
-handles; the few secrets that exist live in a secrets manager the relay
-signs in to with OIDC.**
+Use the [HoBo setup skill](../hobo-setup/SKILL.md) for the initial MCP connection
+and owner-store session before starting a deployment-specific ceremony.
 
-## Fixed facts (do not ask the owner for these)
+Use the HoBo CLI and its owner hand-off for provider connections. The owner
+chooses an existing secret store; the run opens it through HoBo's common store
+interface. Do not select a provider because a token happens to be available,
+and do not create another store merely because this host cannot open the
+owner's existing one.
 
-| What | Value |
-|---|---|
-| Deploy target | Vercel project `hobo-ci` (`prj_J5YGgyIQm09MKI0uqyi0hl9cYrBO`), team `tyler-r-kendricks-projects` (`team_BRBUnG6uGhSsVV3EG5GFV3FM`), Yard `hobo-ci-relay`; deployed by Vercel's Git integration on a push to `main` |
-| Repository | `Hobo-Labs/HoBo`; `.github/workflows/relay-deploy.yml` verifies, finds the deployment, smoke-checks |
-| Relay runtime store | a secrets manager the relay signs in to with its Vercel OIDC token: today only **Infisical** can (OIDC Auth); folder `/hobo-ci-relay` of project `hobo-ci`, environment `prod` |
-| Identities | `hobo-ci-relay` (OIDC, Vercel, Viewer/read), `hobo-ci-writer` (OIDC, GitHub Actions on `main`, write-capable: Advanced+ custom create/edit-only, Free **Member**) |
-| Binding | `packages/ci-vercel/deploy/secret-store.binding.json` (ids only) |
-| Secrets a person handles on the default path | **none** |
+Store coordinates, project and vault identifiers, connection references, and
+secrets are private to the owner. Never request them in conversation, echo them
+in a result, put them in a command, or add them to the repository. The owner
+supplies any necessary information directly to a verified secure HoBo owner
+form that keeps it in the temporary owner session. Existing owner settings may be
+read from outside the repository without returning their contents to the agent.
+Never inspect or quote a store reference. If this host cannot render the
+secure HoBo owner hand-off, report that capability gap; do not ask the owner
+to paste identifiers or values as a workaround.
 
-What no longer exists, so never ask for it: a Vercel deploy token, the
-session key, the Sandbox proxy key, `CRON_SECRET` (derived from the App
-key), the GitHub App's key, webhook secret and client secret (GitHub hands
-them to the store), Upstash or Blob tokens (Blob signs in with OIDC). The
-Cloudflare temporary-account Worker store is an experiment, not the relay's
-store.
+Before any MCP call, verify from host capability alone that the host exposes
+HoBo MCP and can render a private owner ceremony (secure elicitation or
+equivalent) for this step. Do not call any tool that can render an owner form
+before that check. `choose_secret_store` must be the first MCP call in every
+store workflow; do not treat a later status as retroactive proof. Call it before
+capture, lifecycle, or any form-rendering tool, and proceed only when the
+result documents a private owner ceremony the host can render and store choice
+is supported. Treat
+`status: secure-form-unavailable`, `reason: owner-setup-unavailable`, unknown
+status, tool errors, and a missing tool as stop conditions — report the missing
+secure hand-off and do not collect store identifiers in chat. After the owner
+ceremony, verify the selection itself before any lifecycle or capture step:
+proceed only when a privacy-verified HoBo result for the same `cwd` explicitly
+confirms that the owner's selected store is active in the temporary owner
+session. An absent, ambiguous, stale, unknown, or otherwise unverifiable
+selection is a stop condition. Never infer a selection from a completed form,
+a successful tool call, an available token, or later lifecycle output. For
+lifecycle and capture steps, verify without owner data that the connected
+implementation keeps selections in the temporary owner session and excludes
+private coordinates, identifiers, and references from agent-visible tool calls,
+results, traces, and diagnostics. If that cannot be established, report the
+missing secure hand-off.
 
-## Never
+For the hosted relay, HoBo CD delivers the selected Git commit to Vercel;
+the Vercel project does not need a connected Git repository. Production of the
+relay (`hobo ci deploy --target production --build prebuilt`) and HoBo.CD
+(`hobo cd up`) are prebuilt builds: HoBo bundles their store coordinates into
+the build from the owner's store session and removes them afterwards. Never set
+a coordinate as a Vercel variable, and never deploy relay production with
+`--build git` (`HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT`). A managed deploy
+uses the owner's existing CD connection. A headless runner must have an
+authorized owner-store session or workload identity and owner-selected store
+settings outside the repository. Report a missing session accurately.
 
-- Never ask for a secret in the chat, and never put one in a command line,
-  a file, `vercel env`, `gh secret set` or `gh variable set`. If the owner
-  pastes one into the chat anyway: say it is now exposed, do not repeat or
-  store it, and have them rotate it.
-- Never read a secret's value with a tool that would print it to you
-  (`op read`, `bws secret get`, `infisical secrets get`, an MCP tool that
-  returns values). Names and references only.
-- Never open, fetch or submit a HoBo capture page yourself.
-- Never deploy the relay anywhere but Vercel project `hobo-ci`.
-- Never dump a checklist. One action per message; wait for "done" (or the
-  id you asked for) before the next.
+## Set up missing identities through HoBo
 
-## The loop
+Before treating a missing or unverified identity, store connection, or workload
+session as a deployment blocker, run the relevant HoBo setup ceremony. Use
+`hobo ci up --hand-off` for CI and `hobo cd up --hand-off` for CD; when a
+deployment needs both, run both. Let the ceremony reuse existing connections,
+set up or verify the identities it needs, and continue it through the owner
+hand-off. A successful store-connection check alone does not establish that the
+other family's identity or session is ready.
 
-### 1. Which secrets manager?
+Do not replace the ceremony with instructions to create identities, tokens, or
+stores by hand. If the ceremony needs the owner and this host cannot provide the
+required secure hand-off, report that specific capability gap rather than
+asking for identifiers or values. Do not claim setup completed until HoBo
+reports completion. If the owner explicitly denies a provider approval, wait
+for a new owner request before retrying that approval.
 
-**The default is Infisical Cloud with OIDC Auth.** Nothing has to be
-installed and nobody signs in from a terminal: the owner works only in
-Infisical's web app, the deploy workflow signs in with its GitHub OIDC token
-and the relay with its Vercel OIDC token. Run
-`hobo ci secret-store verify --cwd packages/ci-vercel --json`: a binding
-means go to **4**; `HOBO_CI_SECRET_STORE_NOT_CONNECTED` means go to **2**.
+## Running `hobo ci up` / `hobo cd up` for the owner
 
-Offer another manager only if the owner asks, or names one they already
-use. First see what the agent has (`command -v infisical op bws`; an
-Infisical MCP server, the 1Password plugin's MCP server or a Bitwarden MCP
-server among your tools), then say once, plainly:
+You are usually in a box the owner cannot reach (a remote managed session).
+If the project HoBo MCP server is missing, check the project MCP registration
+and its startup prerequisites before reporting it unavailable. In a fresh
+checkout, install the workspace dependencies; the source server builds the
+workspace packages it imports before it lists its tools (a cold build takes
+about two minutes, inside the `MCP_TIMEOUT` the project settings give Claude
+Code). Then use the host's supported MCP discovery or reload mechanism. A successful build or a listed
+server does not establish that a private owner form is available or safe.
+Never give the owner a `127.0.0.1`/`localhost` link, a port to forward, or a
+tunnel to set up: they cannot complete those. A handed-off run serves
+nothing in the box and nothing calls back into it. A privacy-verified hand-off
+must route each owner step through a private form and let the run pick up the
+owner's response. Do not relay private fields from a raw progress line.
 
-> The relay itself needs a store it can read with no stored token; only
-> Infisical (OIDC Auth) does that today. **1Password** and **Bitwarden
-> Secrets Manager** need a token for any workload (1Password: a
-> service-account token, its GitHub federation still needs an integration
-> key and does not cover Vercel; Bitwarden: a machine-account access token,
-> and `bw` needs a typed master password), so they can be your own vault
-> and serve this agent, not the relay at runtime.
+**When the host can render the required secure form, every owner-facing line
+gets a structured ask, never a question in prose.** A choice goes to a picker
+the host renders, a value the run waits for to HoBo's secret capture. If an ask
+does not complete (interrupted, the session restarted, the form closed),
+issue it again as the first thing you do, before any other reply. Ending a
+turn with a choice or credential still unasked is a failure when that form is
+available; `pnpm run eval:hand-off-transcript <transcript>` (repo-only: it
+runs from the HoBo checkout) checks it. If the
+form is unavailable or fails the privacy check below, report that capability
+gap; do not repeat an impossible ask or collect its fields in conversation.
+Say "This host cannot provide a secure HoBo owner hand-off." when host
+capability discovery confirms no private owner form.
+`pnpm run eval:hand-off-transcript <transcript>` enforces structured asks with
+default strict options; it accepts no operator flags that weaken that audit.
+Verify the private owner channel as described above; a displayed form alone does not establish privacy.
 
-If they want one installed for their own use, give only that one's official
-path: Infisical CLI `brew install infisical/get-cli/infisical` or
-`npm install -g @infisical/cli` (MCP server `@infisical/mcp`); 1Password CLI
-`op` and the Claude Code plugin
-(`/plugin marketplace add 1Password/1password-claude-plugin`, then
-`/plugin install 1password@1password`; its MCP server returns names, never
-values); Bitwarden Secrets Manager CLI `bws` (releases of
-`bitwarden/sdk-sm`). Self-hosted Infisical (`--fleet-host`) and the
-Cloudflare Worker are not the default; do not propose them unprompted.
+1. Run `hobo <ci|cd> up --hand-off` through the **HoBo MCP server** (its
+   `ci` or `cd` tool with `args: ["up", "--hand-off"]`) only when its
+   owner channel has passed the privacy check above. Pass the target project
+   directory as `cwd` to both the lifecycle tool and `choose_secret_store`;
+   use the same `cwd` on every retry so the owner session stays scoped to that
+   project. Run it again the same way after each owner step. If that
+   channel is absent or unverified, stop at an owner step and report the
+   missing secure hand-off. Do not run the lifecycle through a fallback
+   channel or read its captured stdout/stderr.
+2. On `HOBO_*_STORE_CHOICE` (the owner has not chosen a store): use the
+   HoBo MCP server's **`choose_secret_store`** (`mcp__hobo__choose_secret_store`,
+   `family` ci or cd, the same `cwd`, no store settings in its arguments)
+   only when the connected implementation keeps the choice
+   in the temporary owner session and excludes store coordinates from every
+   agent-visible response. HoBo's implementation saves the owner's answer in
+   their own HoBo settings, establishes the owner store session, and returns
+   only a status and the store's name. On `secure-form-unavailable`, or if
+   that privacy cannot be established, report the missing secure hand-off and
+   do not collect the choice's fields. A supported
+   host shows the owner a picker of **Infisical**,
+   **1Password** and **Bitwarden** and a secure owner form for its settings.
+   The owner supplies the information directly to HoBo, never to the agent.
+   If the host cannot render that form, or the HoBo server is not connected,
+   report the missing secure hand-off instead of collecting identifiers in
+   chat or command arguments. A host picker (`AskUserQuestion`) may ask for
+   the store **alone**, one question; it cannot replace the secure form.
+   After the form completes, run again. HoBo installs the store's CLI if
+   needed and uses the owner's existing session or its secure sign-in flow.
+   Never relay instructions to create identities or tokens by hand. The
+   choice is always the owner's: never pick a store for them because its
+   token is present. Never ask the owner to set environment variables, never
+   send them to a terminal, and never ask them to create identities or
+   tokens by hand. Ask nothing about the other stores.
+3. On `HOBO_*_STORE_NEEDS_SIGN_IN` or `HOBO_*_BITWARDEN_NEEDS_API_KEY`
+   naming the HoBo MCP route: the owner's store opens only with a sign-in the
+   owner hands to the run (an Infisical access token, a 1Password Connect
+   token, or a Bitwarden personal API key). A shell run has no owner channel
+   to take it, so run the same lifecycle through the HoBo MCP server's `ci` or
+   `cd` tool (step 4): HoBo's secret form takes the value straight to the
+   waiting run, which holds it in memory only and never writes it to a file,
+   the session's environment or a store of the agent's own. Never use
+   `request_credential` or any other agent credential store for it: the
+   repository's agent hooks deny it and `eval:hand-off-transcript` flags it.
+   If no privacy-verified HoBo MCP form is available, report the missing
+   secure hand-off. Do not relay a guide or raw steps from a refusal into chat.
+4. **Through a privacy-verified HoBo MCP server, the run asks the owner itself.**
+   A compatible `cd` (or `ci`) call must show every step as a
+   form in the owner's host, its link inside it: Infisical's sign-in link
+   with the paste field, then Vercel's approval link and code with a
+   **Done** button. You call the lifecycle and wait; you never relay a
+   link, a code or a step in chat, and you never call `capture_secret` for
+   a value the run is waiting on. If the call ends with
+   `HOBO_OWNER_SIGN_IN` or `HOBO_CD_VERCEL_AWAITING_APPROVAL` (the owner
+   closed a form), run the lifecycle again: the same form comes back.
+   A form unanswered for 10 minutes (`HOBO_OWNER_FORM_WAIT_MS`) is
+   withdrawn and the call ends the same way, so it never hangs. If the owner
+   cannot see a privacy-verified form, report that capability gap; do not
+   relay a dynamic link or value through chat. Never ask for a value in chat,
+   and never use `request_credential`: it stores a key in the cloud
+   environment, outside HoBo, and the repository's agent hooks deny it.
+   On `HOBO_OWNER_CAPTURE`, when the lifecycle has returned and calls for a
+   separate capture, use `capture_secret` once per requested name through a
+   privacy-verified form. Its guide is shown directly to the owner; do not
+   relay it through the agent. Run again when the captures are complete.
+   A compatible `capture_secret` shows a privacy-verified form the host renders: HoBo's MCP
+   App, or, where the host has none, the host's own elicitation form (its
+   result's `hostSupport` says which). Tell the owner to use the form only
+   when the result shows one (`channel` `mcp-app`, or `status: stored` from
+   the elicitation form). On `SECRET_CAPTURE_NO_OWNER_FORM` (a remote box
+   whose host shows neither), report that this host cannot collect the value;
+   never send the owner to a page, a preview or the chat.
+5. On `HOBO_OWNER_BITWARDEN_APPROVE` or `HOBO_*_BITWARDEN_ORGANIZATION`,
+   the approval or organization choice must appear directly in a verified
+   secure owner form. Never relay a private host, organization, or fingerprint
+   phrase through chat. If the host cannot show the form, report the missing capability.
+6. On `HOBO_OWNER_DEVICE` (cd), a verified secure owner form must present the approval
+   link and code so the owner can approve from any device. The run completes
+   the grant itself. If the host cannot show that form, report the missing
+   secure hand-off instead of relaying dynamic fields.
+7. When the run ends, report completion or its refusal code and applicable
+   remediation, excluding any private coordinates or references. Never repeat
+   private information from a diagnostic.
 
-### 2. Connect the relay's store with OIDC (once)
+**Creating the GitHub App for the owner.** Continue `hobo ci up --hand-off`
+through a privacy-verified HoBo MCP owner hand-off so the owner can approve the App and supply
+any one-time code directly to the run. The standalone app-creation command is
+not a substitute unless it supports this private owner channel. Never ask the
+owner to send a code or an identifier to the agent, and never transfer one
+through chat, command arguments, stdin, or a file. If the host cannot render
+the secure hand-off, report that capability gap. Never point the owner at the
+relay or any shared service for the App's code.
 
-Infisical Cloud has no agent signup, so the owner does these in the
-dashboard. **One step per message**, every value filled in; collect the ids
-they paste (identifiers, not secrets).
+For a new GitHub App, the run may report `HOBO_CI_APP_NEEDS_OWNER` and
+`HOBO_OWNER_SIGN_IN` with a `GITHUB_APP_CODE` capture. The one-time code must
+stay in the privacy-verified owner channel. If the implementation cannot do
+that, report the missing secure hand-off. Never route the code through a relay
+or any shared service.
 
-1. "Sign in at https://app.infisical.com (or create an account). Tell me when
-   you are on the organization's home page."
-2. "Create a project: **Secret Management**, name `hobo-ci`. In environment
-   **Production** (`prod`), add a folder `hobo-ci-relay`. Paste the
-   **Project ID** (Project Settings)."
-3. "Organization → Access Control → Identities → **Create Identity**
-   `hobo-ci-relay`, organization role **No Access**. Under Authentication,
-   remove Universal Auth and add **OIDC Auth**:
-   - OIDC Discovery URL: `https://oidc.vercel.com/tyler-r-kendricks-projects`
-   - Issuer: `https://oidc.vercel.com/tyler-r-kendricks-projects`
-   - Subject: `owner:tyler-r-kendricks-projects:project:hobo-ci:environment:production`
-   - Audiences: `https://vercel.com/tyler-r-kendricks-projects`
-   - Claims: `project_id` = `prj_J5YGgyIQm09MKI0uqyi0hl9cYrBO`, `owner_id` = `team_BRBUnG6uGhSsVV3EG5GFV3FM`
-   - Access Token TTL `3600`, Max TTL `3600`
+**At the owner's own terminal** (no `--hand-off`), the run opens its local
+setup page (`HOBO_OWNER_PAGE`) in their browser. That page is for their own
+machine only, never a remote box.
 
-   Add it to project `hobo-ci` with role **Viewer**. Paste its **ID**."
-   (Vercel project `hobo-ci` → Settings → Security → OIDC Federation must be
-   on, issuer mode **Team**; you may check read-only with the Vercel MCP.)
-4. In project `hobo-ci`, create identity `hobo-ci-writer` (organization role
-   **No Access**) with **OIDC Auth**:
-   - OIDC Discovery URL and Issuer: `https://token.actions.githubusercontent.com`
-   - Subject: `repo:Hobo-Labs@344805935/HoBo@1274791462:ref:refs/heads/main`
-     (GitHub's immutable subject for this repository: owner and repository
-     suffixed with their ids. Do not use the legacy
-     `repo:Hobo-Labs/HoBo:ref:refs/heads/main` (Infisical answers 403) or a
-     glob like `repo:Hobo-Labs@*/HoBo@*` (it matches a recycled name). For
-     another repository, take the value `connect` prints in step 5.)
-   - Audiences: `https://github.com/Hobo-Labs`
-   - Claims: `repository_id` = `1274791462`, `repository_owner_id` = `344805935`
-   - Access Token TTL `600`, Max TTL `600`
-
-   **Role:** **Advanced+** — add custom role `hobo-ci-writer` (create/edit
-   only on `prod` + `/hobo-ci-relay`) and assign it. **Free plan** — assign
-   built-in project **Member** (see `packages/ci-vercel/CONFIG-SERVICE.md` §
-   *Least privilege on Infisical Cloud Free (attach)*). Paste its **ID**."
-5. You run:
-
-   ```sh
-   GH_TOKEN=$(gh auth token) hobo ci secret-store connect --cwd packages/ci-vercel \
-     --repo Hobo-Labs/HoBo --project-id <hobo-ci id> \
-     --relay-identity-id <hobo-ci-relay id> \
-     --deploy-identity-id <hobo-ci-writer id> --team team_BRBUnG6uGhSsVV3EG5GFV3FM
-   ```
-
-   It reads from GitHub the OIDC subject the repository's tokens carry (fails
-   closed with the `gh api` check if GitHub does not say), prints the exact
-   subject and claims for `hobo-ci-writer`, and writes the binding (ids and
-   that subject only). If they differ from step 4, fix the dashboard to match.
-   Commit it in a PR and merge it.
-
-   **Repair** (verify says the token's subject differs from the trust): re-run
-   `connect` with `--repo` (no ids needed once the binding exists). With
-   `INFISICAL_TOKEN` from the owner's own `infisical login` for that one run,
-   it updates `hobo-ci-writer`'s OIDC trust in place; otherwise walk the owner
-   through setting the printed subject and claims.
-
-### 3. Fill the store, with no secret passing through anyone
-
-1. **The GitHub App** (only if the relay has none). Run
-   `hobo ci app create --relay <relay origin> --owner-id <owner's numeric
-   GitHub id> --via-workflow`. The owner clicks **Create GitHub App** on
-   GitHub's page (the one click that stays); HoBo hands GitHub's one-time
-   code to the deploy workflow, whose `app-credentials` job writes the key,
-   webhook secret, client id and client secret straight into the store as
-   `hobo-ci-writer`. Watch it with `gh run watch`; report the job's line.
-2. **The cache.** Ask the owner to connect a **Blob** store to `hobo-ci`
-   (Vercel → Storage → Create → Blob → connect to `hobo-ci`, Production).
-   The relay signs in to it with OIDC (`BLOB_STORE_ID` only); if Vercel also
-   added `BLOB_READ_WRITE_TOKEN`, it may be removed.
-3. **Anything optional and third-party** (a Valkey URL, a Turso token the
-   Marketplace does not manage) is the only thing ever captured, and only
-   if the owner wants that cache member. Then:
-   1. Once: "Create Identity `hobo-secret-writer` (organization role **No
-      Access**) with **Universal Auth**, Access Token TTL `600`, and add it to
-      `hobo-ci` with the `hobo-ci-writer` role. Paste its **Client ID**."
-      Each time: "→ Universal Auth → Client Secrets → **Create**, TTL `900`,
-      Max Number of Uses `1`. Keep it on screen."
-   2. Call `capture_secret` with `name: "INFISICAL_WRITER_CLIENT_SECRET"`
-      and `writerClientId`; the owner types the secret into the HoBo form.
-   3. Call `capture_secret` with `name: "VALKEY_URL"` (or
-      `TURSO_AUTH_TOKEN`). If the host shows the form: "Type it into the
-      form above." If the result has a `url`: "Open this page in your own
-      browser on this machine." If the host asks to open a page (`-32042`):
-      the host shows it; wait.
-   4. `secret_capture_status` → `stored` and an `infisical://` reference;
-      then `end_secret_capture`.
-
-### 4. Verify by name, then let Vercel deploy
-
-1. A push to `main` (the binding PR, or any relay change) makes Vercel's Git
-   integration build and promote `hobo-ci`. The workflow runs alongside;
-   `gh run watch` it.
-2. Report **Verify the secret store connection**:
-   `hobo-ci-writer (GitHub Actions OIDC): pass|fail — <detail>`
-   (`login-denied`: the subject, audience or issuer of step 2.4 does not
-   match).
-3. Report **Find Vercel's Git deployment of this commit** (the URL) and the
-   smoke check. `hobo-ci-relay (Vercel OIDC)` passes when `/readyz` answers
-   `ready`; a 503 with `started: false` means the relay could not sign in or
-   a value is missing; its runtime log names which (Vercel MCP
-   `get_runtime_logs`, read-only).
+Never fetch or submit a page, approve a code, or read a secret yourself.
+Secret variables in the agent's environment are ignored on purpose. Agents never
+store secrets: no environment variables holding credentials or store settings,
+no `.env` or local secret files, no GitHub Actions secrets or variables
+(`gh secret set`, `gh variable set`), no `vercel env add`, and no credential
+store of their own. Every credential is an `owner://<NAME>` entry in the
+owner's store session; `env://<NAME>` locators are refused. This is the
+repository rule (AGENTS.md, "Repository rules for every agent"), with no
+exceptions.
 
 ## Reporting
 
-End with: the secrets manager and why; the binding PR; each identity by
-name with pass, fail or not-run; the App credentials job; any captured
-secret by name and reference; the Vercel deployment of `hobo-ci`. Never a
-value, a token or a capture page's address after it is closed.
+Report the deployment outcome and verified checks. State any missing secure
+owner hand-off or workload session. Never report store coordinates, project
+or vault identifiers, connection references, tokens, or captured values.

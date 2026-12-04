@@ -1,29 +1,6 @@
 #!/usr/bin/env node
-/**
- * Committed routing policy and the routing slip, read without dependencies
- * (ADR-0181).
- *
- * The route job runs from a sparse checkout with nothing installed, so this
- * file uses Node's built-ins only, in the style of
- * `packages/ci/src/fleet-overflow.ts` and `route-runner.mts`. It holds the
- * same rules as the package's parsers
- * (`packages/ci-gh-actions/src/runner-routing.ts`, zod;
- * `packages/ci-gh-actions/src/routing-slip.ts`, protobuf) and
- * `#RunnerRouting` / `#RoutingSlip` in `data-models/onboarding.cue`; a test
- * holds the three to the same answer on every fixture.
- *
- * - `readRunnerRouting` reads `runnerRouting` from `.hobo/ci.json`.
- * - `judgeRoutingSlip` decides whether a slip may be used: not expired by the
- *   reader's clock, naming the reader's repository, every runner one of the
- *   committed `runnerRouting.labels`. A missing or unusable slip refuses automatic dispatch.
- * - `readRoutingSlip` fetches the slip with the route job's token and
- *   `contents: read`: `GET /git/ref/hobo/routing-slip`, then
- *   `GET /git/commits/<sha>`, within three seconds together.
- *
- * Run directly, it prints the committed policy as JSON (or one field of it
- * with `--get <field>`), or exits 1 when the file has none.
- */
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 // public-contract: the git ref the box relay writes the routing slip to.
@@ -32,6 +9,11 @@ export const ROUTING_SLIP_VERSION = 1;
 export const ROUTING_SLIP_LIFETIME_MS = 10 * 60_000;
 /** Both GET calls together; past this the read reports a timeout. */
 export const ROUTING_SLIP_READ_TIMEOUT_MS = 3_000;
+export const ROUTING_SLIP_READ_ATTEMPTS = 3;
+export const ROUTING_SLIP_RETRY_BASE_MS = 250;
+const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([
+	429, 500, 502, 503, 504,
+]);
 export const RUNNER_ROUTING_PATH = ".hobo/ci.json";
 
 export const ROUTING_SLIP_CLASSES = ["pr", "fork", "trunk"] as const;
@@ -102,7 +84,7 @@ export function asText(value: JsonValue | undefined): string | undefined {
 		? (value as string)
 		: undefined;
 }
-function asNumber(value: JsonValue | undefined): number | undefined {
+export function asNumber(value: JsonValue | undefined): number | undefined {
 	// SAFETY: the tag check proves a number primitive.
 	return tagOf.call(value) === "[object Number]"
 		? (value as number)
@@ -117,10 +99,20 @@ function exactly(
 	value: JsonValue | undefined,
 	keys: readonly string[],
 ): JsonObject | undefined {
+	return withKeys(value, keys, []);
+}
+
+function withKeys(
+	value: JsonValue | undefined,
+	required: readonly string[],
+	optional: readonly string[],
+): JsonObject | undefined {
 	const object = asObject(value);
 	if (!object) return undefined;
 	const own = Object.keys(object);
-	return own.length === keys.length && keys.every((key) => own.includes(key))
+	return own.length <= required.length + optional.length &&
+		required.every((key) => own.includes(key)) &&
+		own.every((key) => required.includes(key) || optional.includes(key))
 		? object
 		: undefined;
 }
@@ -178,6 +170,7 @@ export type RunnerRoutingPool = Readonly<{
 
 export type RunnerRouting = Readonly<{
 	pin: "auto" | "fleet" | "local" | "github";
+	queue: Readonly<{ maxWaitSeconds: number; maxQueued: number }>;
 	labels: Readonly<{
 		fleet: string;
 		trunk: string;
@@ -193,6 +186,9 @@ export type RunnerRouting = Readonly<{
 	mainGate: Readonly<{
 		/** `false` makes a push to main run its full gate even when the merge queue passed its tree. */
 		reuseMergeQueue: boolean;
+	}>;
+	mergeGroup: Readonly<{
+		reusePrFabric: boolean;
 	}>;
 	verdict: Readonly<{
 		minFreeRunners: number;
@@ -211,6 +207,7 @@ export type RunnerRouting = Readonly<{
 		jobAdmission: "pull" | "push";
 	}>;
 	externalPools: readonly RunnerRoutingPool[];
+	selfUpdate: Readonly<{ enabled: boolean; intervalHours: number }>;
 }>;
 
 function parseLabels(
@@ -330,40 +327,59 @@ export function parseRunnerRouting(
 ): RunnerRouting | undefined {
 	const top = exactly(value, [
 		"pin",
+		"queue",
 		"labels",
 		"localRunner",
 		"boxRunner",
 		"mainWorkspaceParallelCap",
 		"mainGate",
+		"mergeGroup",
+		"selfUpdate",
 		"verdict",
 		"box",
 		"externalPools",
 	]);
 	const pin = oneOf(top?.pin, ["auto", "fleet", "local", "github"] as const);
+	const queueFields = exactly(top?.queue, ["maxWaitSeconds", "maxQueued"]);
+	const maxWaitSeconds = whole(queueFields?.maxWaitSeconds, 1, 3600);
+	const maxQueued = whole(queueFields?.maxQueued, 1, 1000);
 	const labels = parseLabels(top?.labels);
 	const localRunner = asBoolean(top?.localRunner);
 	const boxRunner = asBoolean(top?.boxRunner);
 	const mainWorkspaceParallelCap = whole(top?.mainWorkspaceParallelCap, 1, 8);
 	const mainGate = parseMainGate(top?.mainGate);
+	const mergeFields = exactly(top?.mergeGroup, ["reusePrFabric"]);
+	const reusePrFabric = asBoolean(mergeFields?.reusePrFabric);
+	const updateFields = exactly(top?.selfUpdate, ["enabled", "intervalHours"]);
+	const updateEnabled = asBoolean(updateFields?.enabled);
+	const intervalHours = whole(updateFields?.intervalHours, 1, 168);
 	const verdict = parseVerdict(top?.verdict);
 	const box = parseBox(top?.box);
 	const externalPools = listOf(top?.externalPools, 32, parsePool);
 	return pin &&
+		maxWaitSeconds !== undefined &&
+		maxQueued !== undefined &&
 		labels &&
 		localRunner !== undefined &&
 		boxRunner !== undefined &&
 		mainWorkspaceParallelCap !== undefined &&
 		mainGate &&
+		reusePrFabric !== undefined &&
+		updateEnabled !== undefined &&
+		intervalHours !== undefined &&
 		verdict &&
 		box &&
 		externalPools
 		? {
 				pin,
+				queue: { maxWaitSeconds, maxQueued },
 				labels,
 				localRunner,
 				boxRunner,
 				mainWorkspaceParallelCap,
 				mainGate,
+				mergeGroup: { reusePrFabric },
+				selfUpdate: { enabled: updateEnabled, intervalHours },
 				verdict,
 				box,
 				externalPools,
@@ -575,6 +591,14 @@ export type RoutingSlipRead =
 	| Readonly<{ kind: "found"; sha: string; text: string }>
 	| Readonly<{ kind: "none"; why: string }>;
 
+function retryDelayMs(response: Response, attempt: number): number {
+	const header = response.headers.get("retry-after")?.trim() ?? "";
+	const seconds = /^\d+$/u.test(header) ? Number(header) : undefined;
+	return seconds === undefined
+		? ROUTING_SLIP_RETRY_BASE_MS * 2 ** (attempt - 1)
+		: seconds * 1000;
+}
+
 /** The GitHub REST headers a token-bearing read or write sends. */
 export function githubHeaders(token: string): Headers {
 	const headers = new Headers({
@@ -612,13 +636,43 @@ export async function readRoutingSlip(input: {
 	ref?: string;
 }): Promise<RoutingSlipRead> {
 	const get = input.fetch ?? fetch;
-	const signal = AbortSignal.timeout(
-		input.timeoutMs ?? ROUTING_SLIP_READ_TIMEOUT_MS,
-	);
+	const timeoutMs = input.timeoutMs ?? ROUTING_SLIP_READ_TIMEOUT_MS;
+	const deadlineMs = performance.now() + timeoutMs;
+	const signal = AbortSignal.timeout(timeoutMs);
 	const base = `${input.apiUrl.replace(/\/$/u, "")}/repos/${input.repository}/git`;
 	const ref = (input.ref ?? ROUTING_SLIP_REF).replace(/^refs\//u, "");
-	const read = async (path: string): Promise<Response> =>
-		get(`${base}${path}`, { headers: githubHeaders(input.token), signal });
+	const read = async (path: string): Promise<Response> => {
+		for (let attempt = 1; ; attempt += 1) {
+			let answer: Response | Error;
+			try {
+				answer = await get(`${base}${path}`, {
+					headers: githubHeaders(input.token),
+					signal,
+				});
+			} catch (error) {
+				answer =
+					error instanceof Error ? error : new Error("the request failed");
+			}
+			const transient =
+				answer instanceof Response
+					? TRANSIENT_STATUSES.has(answer.status)
+					: !signal.aborted;
+			const waitMs =
+				answer instanceof Response
+					? retryDelayMs(answer, attempt)
+					: ROUTING_SLIP_RETRY_BASE_MS * 2 ** (attempt - 1);
+			if (
+				!transient ||
+				attempt >= ROUTING_SLIP_READ_ATTEMPTS ||
+				performance.now() + waitMs >= deadlineMs
+			) {
+				if (answer instanceof Response) return answer;
+				throw answer;
+			}
+			if (answer instanceof Response) await answer.body?.cancel();
+			await delay(waitMs, undefined, { signal });
+		}
+	};
 	const unreadable = (status: number): RoutingSlipRead => ({
 		kind: "none",
 		why: `the routing slip could not be read (HTTP ${status})`,
@@ -641,7 +695,8 @@ export async function readRoutingSlip(input: {
 		return {
 			kind: "none",
 			why:
-				error instanceof Error && error.name === "TimeoutError"
+				signal.aborted ||
+				(error instanceof Error && error.name === "TimeoutError")
 					? "the routing slip was not read in time"
 					: "the routing slip could not be read",
 		};

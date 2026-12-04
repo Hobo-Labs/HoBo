@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { describe, it } from "node:test";
 import {
 	jobScope,
 	reach,
 	readWorkspaces,
 	type Tree,
 } from "../ci/job-scope.mts";
+import { testRunner } from "./support/test-runner.ts";
+
+const { describe, it } = await testRunner();
 
 function memoryTree(files: Record<string, string>): Tree {
 	const contents = new Map(Object.entries(files));
@@ -15,10 +17,10 @@ function memoryTree(files: Record<string, string>): Tree {
 		read: (path) => contents.get(path),
 		isFile: (path) => contents.has(path),
 		workspaces: [
-			{ dir: "packages/core", name: "@hobo/core", dependencies: [] },
+			{ dir: "packages/core/kernel", name: "@hobo/core", dependencies: [] },
 			{
-				dir: "packages/cli",
-				name: "@hobo/cli",
+				dir: "packages/core/commands",
+				name: "@hobo/commands",
 				dependencies: ["@hobo/core", "zod"],
 			},
 			{ dir: "packages/other", name: "@hobo/other", dependencies: [] },
@@ -28,7 +30,7 @@ function memoryTree(files: Record<string, string>): Tree {
 				dependencies: [],
 			},
 			{
-				dir: "src/draft/technical-proofs/p",
+				dir: "tools/p",
 				name: "@hobo/p",
 				dependencies: [],
 			},
@@ -39,19 +41,19 @@ function memoryTree(files: Record<string, string>): Tree {
 const tree = memoryTree({
 	"scripts/ci/entry.mts": [
 		'import { a } from "./helper.ts";',
-		'import { run } from "../../packages/cli/src/run.js";',
+		'import { run } from "../../packages/core/commands/src/run.js";',
 		'export * from "@hobo/p/sub";',
 		'const lazy = await import("node:fs");',
 	].join("\n"),
 	"scripts/ci/helper.ts":
 		'export type { X } from "./types.js";\nexport const a = 1;',
 	"scripts/ci/types.ts": "export type X = string;",
-	"packages/cli/package.json": "{}",
-	"packages/cli/src/run.ts":
+	"packages/core/commands/package.json": "{}",
+	"packages/core/commands/src/run.ts":
 		'import "@hobo/core";\nconst t = `import x from "./_generated/index.js"`;',
-	"packages/core/package.json": "{}",
+	"packages/core/kernel/package.json": "{}",
 	"packages/other/package.json": "{}",
-	"src/draft/technical-proofs/p/package.json": "{}",
+	"tools/p/package.json": "{}",
 });
 const entry = ["scripts/ci/entry.mts"];
 
@@ -65,9 +67,9 @@ describe("job-scope", () => {
 			"scripts/ci/types.ts",
 		]);
 		assert.deepEqual([...reached.dirs].sort(), [
-			"packages/cli",
-			"packages/core",
-			"src/draft/technical-proofs/p",
+			"packages/core/commands",
+			"packages/core/kernel",
+			"tools/p",
 		]);
 	});
 
@@ -75,9 +77,9 @@ describe("job-scope", () => {
 		for (const path of [
 			"scripts/ci/entry.mts",
 			"scripts/ci/types.ts",
-			"packages/cli/README.md",
-			"packages/core/src/index.ts",
-			"src/draft/technical-proofs/p/src/sub.ts",
+			"packages/core/commands/README.md",
+			"packages/core/kernel/src/index.ts",
+			"tools/p/src/sub.ts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);
 	});
@@ -88,7 +90,7 @@ describe("job-scope", () => {
 				"docs/a.md",
 				"packages/other/src/x.ts",
 				"packages/providers/provider-x/src/x.ts",
-				"scripts/run-tests.ts",
+				"scripts/dev/run-tests.ts",
 			],
 			entry,
 			tree,
@@ -110,13 +112,13 @@ describe("job-scope", () => {
 			"scripts/ci/job-scope.mts",
 			"scripts/ci/affected-lanes.mts",
 			"scripts/lib/read-stdin.mts",
-			"packages/ci-gh-actions/deploy/ci-runner/Dockerfile.base",
-			"scripts/ci-runner-preflight.mts",
+			"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile.base",
+			"scripts/ci/runner-preflight.mts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);
 		assert.equal(jobScope([], entry, tree).run, true, "empty diff");
 		assert.equal(
-			jobScope(["packages/gone/src/a.ts"], entry, tree).run,
+			jobScope(["packages/ci/gone/src/a.ts"], entry, tree).run,
 			true,
 			"removed package",
 		);
@@ -175,32 +177,30 @@ describe("job-scope", () => {
 		);
 		assert.deepEqual(jobs, [
 			[
-				"vitest.config.ts",
-				"src/draft/technical-proofs/componentize-artifact-trust-contract/test/publish-verify.test.ts",
+				"tools/stage-gate/scripts/check-sign-verify.mts",
+				"tools/stage-gate/scripts/check-tamper-refuse.mts",
 			],
-			["scripts/ci/dev-cold-loop-timing.mts"],
 			[
 				"scripts/ci/data-live-servers.mts",
-				"scripts/ensure-built.mts",
+				"scripts/dev/ensure-built.mts",
 				"vitest.config.ts",
-				"packages/data-core/test/conformance.test.ts",
-				"packages/data-sqlite/test/conformance.test.ts",
-				"packages/data-postgres/test/engine-live.test.ts",
-				"packages/data-postgres/test/engine-hardening-live.test.ts",
-				"packages/data-postgres/test/native-live.test.ts",
-				"packages/data-postgres/test/cross-engine-live.test.ts",
-				"packages/data-mongodb/test/live.test.ts",
-				"packages/data-mongodb/test/cross-engine-live.test.ts",
-				"packages/trails/test/data-patterns-e2e.test.ts",
+				"packages/data/core/test/conformance.test.ts",
+				"packages/data/sqlite/test/conformance.test.ts",
+				"packages/data/postgres/test/engine-live.test.ts",
+				"packages/data/postgres/test/engine-hardening-live.test.ts",
+				"packages/data/postgres/test/native-live.test.ts",
+				"packages/data/postgres/test/cross-engine-live.test.ts",
+				"packages/economics/broker/test/budget-fleet-postgres.test.ts",
+				"packages/data/mongodb/test/live.test.ts",
+				"packages/data/mongodb/test/cross-engine-live.test.ts",
+				"packages/core/trails/test/data-patterns-e2e.test.ts",
 			],
 		]);
 		const own = [
-			"src/draft/technical-proofs/componentize-artifact-trust-contract/src/index.ts",
-			"packages/cli/src/index.ts",
-			"packages/data-mongodb/src/index.ts",
+			"tools/stage-gate/scripts/signed-artifact/publish-install-contract.ts",
+			"packages/data/mongodb/src/index.ts",
 		];
-		// The jobs that run vitest from the root config load its setup files.
-		const vitestJobs = [0, 2];
+		const vitestJobs = [1];
 		for (const [index, entries] of jobs.entries()) {
 			const skip = jobScope(["docs/a.md"], entries, fs);
 			assert.equal(skip.run, false, skip.reason);
@@ -242,7 +242,7 @@ describe("job-scope", () => {
 				"--experimental-strip-types",
 				"--no-warnings",
 				"scripts/ci/job-scope.mts",
-				"scripts/ci/dev-cold-loop-timing.mts",
+				"scripts/ci/data-live-servers.mts",
 			],
 			{
 				input: "docs/a.md\n",

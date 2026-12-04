@@ -5,7 +5,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"pretest": "node --experimental-strip-types ../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check --no-errors-on-unmatched ."
@@ -14,8 +14,8 @@
 		"@bufbuild/protobuf": "^2.12.1",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/camps": "workspace:*",
+		"@hobo/commands": "workspace:*",
 		"@hobo/cli": "workspace:*",
-		"@hobo/hobo": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/yards": "workspace:*"
 	},

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package hobo.examples.multi_cloud_shop.v1;
+package hobo.examples.multi_cloud_shop;
 
 // Request/response contracts for the shop API in src/api.ts.
 

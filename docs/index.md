@@ -1,41 +1,48 @@
 # HoBo documentation hub
 
-This directory is the OKF bundle root for HoBo documentation. It contains the current documentation set for HoBo. The root [`README.md`](../README.md) explains the project at a high level; this hub helps contributors find the right maintenance target.
+This directory is the OKF bundle root for HoBo documentation. It holds user and operator documentation for behavior that exists in `packages/`. The root [`README.md`](../README.md) explains the project at a high level; this hub helps contributors find the right maintenance target.
 
 ## OKF bundle layout
 
-This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files provide directory listings, concept documents carry YAML frontmatter with a non-empty `type`, and repo knowledge that used to live in root-level reference folders now lives under this `docs/` tree. Run `npm run docs:okf` to validate those structural rules.
+This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files provide directory listings, concept documents carry YAML frontmatter with a non-empty `type`, and repo knowledge lives under this `docs/` tree. Run `npm run docs:okf` to validate those structural rules.
 
-## Canonical docs
+## Layout
 
-| Area | Start here | Purpose |
+| Folder | Holds | Start here |
 |---|---|---|
-| Design suite | [`design/index.md`](./design/index.md) | Canonical product/platform design, ADRs through **ADR-0148** (index: [`design/adr/index.md`](./design/adr/index.md); recent: **ADR-0144** external-spec posture, **ADR-0145** Traits, **ADR-0146** jurisdiction/residency), glossary, event families, traceability, CLI and SDK contracts. |
-| Lineage & credits | [`design/lineage.md`](./design/lineage.md) | The aggregate portrait: every influence with posture, what's borrowed, divergence, and capture link. |
-| Agent tooling | [`agent-tooling.md`](./agent-tooling.md) | Local agent-tooling setup, trust boundaries, data-egress notes, and maintenance expectations. |
-| CI performance | [`ci/performance.md`](./ci/performance.md) | Where HoBo CI Fabric wall time goes on the self-hosted box, the fixes landed, and what is left for a five-minute run. |
-| Fleet enrollment | [`design/fleet-enrollment-design.md`](./design/fleet-enrollment-design.md) | Enrolled execution fleet, strict v2 at-most-once claims, scorecard, and [`fleet-enrollment.yml`](../.github/workflows/fleet-enrollment.yml) CI lane on `hobo` runners (package-relative vitest paths under `@hobo/ci`). |
-| Automations | [`automations/hobo-issue-worker.md`](./automations/hobo-issue-worker.md) | How issue-worker automation should interpret design docs and report changes. |
+| [`reference/`](./reference/glossary.md) | Glossary, [SDK contracts](./reference/sdk-contracts.md), [package namespaces](./reference/package-namespaces.md), [live provider matrix](./reference/live-provider-matrix.md), [resolver-component authoring](./reference/resolver-component-authoring.md), [CLI verbs](./reference/cli-verbs.md), [state machines](./reference/state-machines.md) and the [provider pricing scorecard](./reference/provider-pricing-scorecard.md). | [`reference/glossary.md`](./reference/glossary.md) |
+| [`development/`](./development/agent-tooling.md) | Contributor setup: [agent tooling](./development/agent-tooling.md) with its trust boundaries and data-egress notes, and the [mise toolchain](./development/mise.md). | [`development/agent-tooling.md`](./development/agent-tooling.md) |
+| [`ci/`](./ci/setup-guide.md) | HoBo CI: connecting a repository, runner order, health monitoring, enrollment, errors, [root test shards](./ci/unit-test-shards.md) and [CI performance](./ci/performance.md). | [`ci/setup-guide.md`](./ci/setup-guide.md) |
+| [`release/`](./release/pipelines.md) | Release pipelines, including the [`@hobo/economics-pricing` pipeline](./release/pipelines-pricing.md). | [`release/pipelines.md`](./release/pipelines.md) |
+| [`runbooks/`](./runbooks/cd/index.md) | Operator runbooks: [HoBo.CD](./runbooks/cd/index.md), assembled from each `@hobo/cd-core` module's Runbook section, and [Fleet](./runbooks/fleet/index.md) procedures and outages. | [`runbooks/cd/index.md`](./runbooks/cd/index.md) |
 
-## Reference directories outside `docs/`
+## Writing and maintaining docs
 
-| Directory | Purpose |
-|---|---|
-| [`../src/draft/`](../src/draft/README.md) | Executable proof/contract packages that make selected design claims testable. |
-| [`competitors/`](./competitors/index.md) | Product and platform positioning references. |
-| [`patterns/`](./patterns/index.md) | Architecture/operations patterns used by HoBo decisions. |
-| `plans/` | Audit/review logs and improvement plans produced by the `/improve` tooling. |
-| [`runbooks/cd/`](./runbooks/cd/index.md) | HoBo.CD operator runbooks, assembled from each `@hobo/cd` module's Runbook section ([design](./design/continuous-delivery.md)). |
-| [`standards/`](./standards/index.md) | External standards referenced by design decisions. |
-| [`technologies/`](./technologies/index.md) | Technology notes for adapters, engines, and possible implementation choices. |
-| [`archive/`](./archive/) | Deferred or superseded planning artifacts. |
-| [`../workflows/`](../workflows/) | Loop-me workflow specs for recurring agent/human maintenance loops (`NOTES.md` holds shared vocabulary). |
+The README is the front door for a new reader. Lead with what HoBo does, who it
+helps, its current maturity, and a path to one observable result. State
+prerequisites and side effects before commands; test copyable examples against
+the implementation and show what success looks like. Separate local, simulated,
+credential-gated, and production behavior. Avoid volatile counts or promises
+that will drift; link to the owning reference, limitation, or package document.
 
-## Maintenance checklist
+Use short sections and task-oriented links so readers can find setup, examples,
+troubleshooting, contribution, support, security, and license information.
+Focused documents own details; update the closest owner when behavior changes.
+Give images useful alt text and provide commands and results as text. A demo or
+animation should show an actual workflow, be labeled if condensed, and have a
+static or text equivalent; regenerate it when the workflow changes. Do not rely
+on an image alone to convey instructions.
+
+These practices draw on [GitHub's README guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes),
+[GitHub's accessibility and image guidance](https://docs.github.com/en/contributing/style-guide-and-content-model/style-guide#images),
+and patterns in the [Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter),
+[Superpowers](https://github.com/obra/superpowers), and
+[CLI-Anything](https://github.com/HKUDS/CLI-Anything) project READMEs. These are
+examples, not a requirement to imitate every layout or add motion.
 
 When docs change, verify:
 
-- Relative links and anchors pass `npm run docs:design-lint`.
+- Relative links and anchors pass `npm run docs:links`.
 - CLI examples use canonical verbs and pass `npm run docs:cli-lint`.
 - OKF structure passes `npm run docs:okf`.
 - Required community and maintenance docs pass `npm run docs:coverage`.

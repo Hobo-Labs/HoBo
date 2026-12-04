@@ -27,7 +27,13 @@ import {
 	ciRunnerImageVersion,
 	evaluateCiRunnerContract,
 	IMAGE_CONTRACT_COMMANDS,
+	JOB_SCOPED_MISE_TOOLS,
+	JOB_TOOLS_ENV,
+	jobMiseTools,
+	lockedMiseToolVersion,
 	MISE_LOCK,
+	MISE_PYTHON_TOOL,
+	MISE_PYTHON_VERSION,
 	MISE_TOML,
 	parseDockerHubDigestRef,
 	parseMiseToolNames,
@@ -36,10 +42,12 @@ import {
 	REQUIRED_COMMANDS,
 	spawnCommand,
 	syncMissingMiseTools,
+	unknownJobTools,
 	verifyBaseImageDigestResolves,
 } from "../lib/ci-runner-contract.mts";
 
 const root = join(import.meta.dirname, "..", "..");
+delete process.env[JOB_TOOLS_ENV];
 
 // Check names do not depend on what the host has installed, so these cases
 // skip the dozen sequential tool spawns a stalled runner box can stretch past
@@ -209,6 +217,30 @@ describe("ci-runner mise tool sync", () => {
 		]);
 	});
 
+	it("retries a locked install that fails on the lockfile URL probe", () => {
+		const installs: string[][] = [];
+		const result = syncMissingMiseTools(root, {
+			run: (cmd, args) => {
+				if (cmd === "mise" && args.includes("ls")) {
+					return { ok: true, out: "nats-server 2.15.3 (missing)\n" };
+				}
+				if (cmd === "mise" && args.includes("install")) {
+					installs.push(args);
+					return installs.length < 2
+						? { ok: false, out: "", failure: "lockfile entry locks url" }
+						: { ok: true, out: "" };
+				}
+				if (cmd === "sh") return { ok: true, out: "/usr/bin/fake" };
+				return { ok: true, out: "" };
+			},
+			env: { PATH: "/usr/bin" },
+			appendFile: () => {},
+		});
+		expect(result.ok).toBe(true);
+		expect(result.installed).toEqual(["nats-server"]);
+		expect(installs).toHaveLength(2);
+	});
+
 	it("install failures do not duplicate command text from spawnCommand failures", () => {
 		const installCommand = `mise --cd ${root} install --locked cue`;
 		const failure = `${installCommand}: exited 1; stderr tail: checksum mismatch`;
@@ -365,8 +397,9 @@ describe("ci-runner image contract (repo manifests)", () => {
 		const toml = readFileSync(join(root, MISE_TOML), "utf8");
 		expect(toml).toContain("[oci]");
 		expect(toml).toContain('user = "1000:1000"');
-		expect(toml).toContain("gitleaks");
+		expect(toml).toContain("betterleaks");
 		expect(toml).toContain("shellcheck");
+		expect(toml).toContain('python = "3.12"');
 		expect(toml).toContain("127.0.0.1:5000");
 	});
 
@@ -378,14 +411,21 @@ describe("ci-runner image contract (repo manifests)", () => {
 			(match) => match[1],
 		);
 		expect(tools).toEqual([
+			"betterleaks",
 			"cue",
-			"gitleaks",
+			"nats-server",
 			"node",
 			"pnpm",
+			"python",
 			"shellcheck",
 			"syft",
 			"turbo",
 		]);
+		expect(
+			lockedMiseToolVersion(lock, MISE_PYTHON_TOOL)?.startsWith(
+				`${MISE_PYTHON_VERSION}.`,
+			),
+		).toBe(true);
 		const platforms = [
 			...new Set(
 				[...lock.matchAll(/^\[tools\.[\w-]+\."platforms\.([^"]+)"\]$/gm)].map(
@@ -451,12 +491,12 @@ describe("ci-runner image contract (repo manifests)", () => {
 		);
 		expect(ignore).toBeGreaterThan(-1);
 		expect(ignore).toBeLessThan(build.indexOf("mise trust ./mise.toml"));
-		expect(build).toContain("scripts/ci-runner-preflight.mts");
+		expect(build).toContain("scripts/ci/runner-preflight.mts");
 		expect(build).toContain("HOBO_CI_RUNNER_CONTRACT=live");
 		const fallback = readFileSync(
 			join(
 				root,
-				"packages/ci-gh-actions/deploy/ci-runner/Dockerfile.monolithic",
+				"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile.monolithic",
 			),
 			"utf8",
 		);
@@ -468,12 +508,63 @@ describe("ci-runner image contract (repo manifests)", () => {
 		expect(lockedTools).toContain("shellcheck");
 		for (const tool of lockedTools) {
 			const versionArgs =
-				tool === "cue" || tool === "gitleaks" || tool === "syft"
+				tool === "cue" || tool === "betterleaks" || tool === "syft"
 					? "version"
 					: "--version";
 			expect(fallback, `${tool} in monolithic image`).toContain(
 				`mise exec -- ${tool} ${versionArgs}`,
 			);
+		}
+	});
+
+	it("uses mise-pinned Python in state-machine verification", () => {
+		const workflow = readFileSync(
+			join(root, ".github/workflows/hobo-ci.yml"),
+			"utf8",
+		);
+		expect(workflow).not.toContain("actions/setup-python@");
+		const start = workflow.indexOf("  state-machine-verification:\n");
+		const end = workflow.indexOf("\n  pr-gate:", start);
+		expect(start).toBeGreaterThan(-1);
+		expect(end).toBeGreaterThan(start);
+		const job = workflow.slice(start, end);
+		expect(job).toContain("name: Use locked Python from mise");
+		expect(job).toContain(`mise which ${MISE_PYTHON_TOOL}`);
+		expect(job).toContain("python3 --version");
+	});
+
+	it("asserts the locked Python image contract in preflight", () => {
+		const pythonVersion: CommandRunner = (cmd, args) => {
+			if (cmd === "mise" && args.includes("which"))
+				return { ok: true, out: "/usr/bin/stub" };
+			if (cmd === "mise" && args[0] === "exec" && args[2] === MISE_PYTHON_TOOL)
+				return { ok: true, out: `Python ${MISE_PYTHON_VERSION}.16` };
+			return { ok: true, out: "stub 0.14.0" };
+		};
+		const checks = evaluateCiRunnerContract(root, { run: pythonVersion });
+		expect(checks.find((c) => c.name === "python-version")).toMatchObject({
+			ok: true,
+		});
+		expect(
+			checks.find((c) => c.name === `mise.lock:${MISE_PYTHON_TOOL}`),
+		).toBeUndefined();
+
+		const dir = mkdtempSync(join(tmpdir(), "ci-runner-python-lock-"));
+		try {
+			const lock = readFileSync(join(root, MISE_LOCK), "utf8");
+			const version = lockedMiseToolVersion(lock, MISE_PYTHON_TOOL);
+			expect(version).toBeDefined();
+			writeFileSync(join(dir, MISE_TOML), readFileSync(join(root, MISE_TOML)));
+			writeFileSync(
+				join(dir, MISE_LOCK),
+				lock.replace(`version = "${version}"`, 'version = "3.11.9"'),
+			);
+			const drifted = evaluateCiRunnerContract(dir, { run: present });
+			expect(
+				drifted.find((c) => c.name === `mise.lock:${MISE_PYTHON_TOOL}`),
+			).toMatchObject({ ok: false });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 
@@ -508,10 +599,12 @@ describe("ci-runner image contract (repo manifests)", () => {
 		};
 		evaluateCiRunnerContract(root, { run });
 		const tools = [
+			"betterleaks",
 			"cue",
-			"gitleaks",
+			"nats-server",
 			"node",
 			"pnpm",
+			"python",
 			"shellcheck",
 			"syft",
 			"turbo",
@@ -524,19 +617,26 @@ describe("ci-runner image contract (repo manifests)", () => {
 			expect(call.args).toEqual(["--cd", root, "which", call.args[3]!]);
 		}
 		expect(
-			calls.find((call) => call.cmd === "mise" && call.args[0] === "exec"),
-		).toEqual({
-			cmd: "mise",
-			args: ["exec", "--", "cue", "version"],
-			cwd: root,
-		});
+			calls.filter((call) => call.cmd === "mise" && call.args[0] === "exec"),
+		).toEqual([
+			{
+				cmd: "mise",
+				args: ["exec", "--", "python", "--version"],
+				cwd: root,
+			},
+			{
+				cmd: "mise",
+				args: ["exec", "--", "cue", "version"],
+				cwd: root,
+			},
+		]);
 		expect(calls.some((call) => tools.includes(call.cmd))).toBe(false);
 	});
 
 	it("verifies shellcheck through mise exec before building the OCI image", () => {
 		const build = readFileSync(join(root, CI_RUNNER_BUILD_SCRIPT), "utf8");
 		expect(build).toContain(
-			"mise install --locked\nmise exec -- shellcheck --version\n",
+			"mise install --locked\nmise exec -- python --version\nmise exec -- shellcheck --version\n",
 		);
 	});
 
@@ -644,11 +744,33 @@ describe("ci-runner image contract (repo manifests)", () => {
 		expect(end).toBeGreaterThan(start);
 		const ghcr = script.slice(start, end);
 		expect(ghcr).toContain(
-			'if printf \'%s\' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR:-github-actions}" --password-stdin; then\n    if docker pull "${published}"; then',
+			'if printf \'%s\' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR:-github-actions}" --password-stdin; then\n    ghcr_ready=1\n    if docker pull "${published}"; then',
 		);
 		expect(ghcr).toContain('echo "GHCR login failed; building natively" >&2');
 		expect(ghcr).toContain(
 			'echo "GHCR_TOKEN is unavailable; skipping published runner image pull"',
+		);
+	});
+
+	it("reuses base layers from main's registry cache and writes it from main only", () => {
+		const script = readFileSync(join(root, CI_RUNNER_BUILD_SCRIPT), "utf8");
+		expect(script).toContain(
+			'base_cache="ghcr.io/${repository}/${base_image}:buildcache"',
+		);
+		const build = script.slice(
+			script.indexOf("cache_args=()"),
+			script.indexOf("start_registry() {"),
+		);
+		expect(build).toContain(
+			'if [[ "${ghcr_ready}" = 1 ]]; then\n  cache_args=(--cache-from "${base_cache}")\nfi',
+		);
+		expect(build).toContain("--build-arg BUILDKIT_INLINE_CACHE=1");
+		expect(build).toContain(
+			'if [[ "${ghcr_ready}" = 1 && "${GITHUB_EVENT_NAME:-}" = push && "${GITHUB_REF:-}" = refs/heads/main ]]; then',
+		);
+		expect(build).toContain('docker push "${base_cache}" ||');
+		expect(script.indexOf("ghcr_ready=1")).toBeLessThan(
+			script.indexOf("cache_args=()"),
 		);
 	});
 
@@ -722,7 +844,7 @@ describe("ci-runner image contract (host smoke)", () => {
 		expect(action).toMatch(/if: inputs\.install-toolchain == 'true'/);
 		expect(action).not.toContain("HOBO_CI_PREFLIGHT_SKIP_MISE_INSTALL");
 		expect(action).toContain(
-			"node --no-warnings scripts/ci-runner-preflight.mts",
+			"node --no-warnings scripts/ci/runner-preflight.mts",
 		);
 		expect(action).toContain(
 			"node --experimental-strip-types scripts/ci/memory-env.mts",
@@ -749,7 +871,7 @@ describe("ci-runner image contract (host smoke)", () => {
 	it("image version script runs without tsx", () => {
 		const result = spawnSync(
 			process.execPath,
-			["--no-warnings", "scripts/ci-runner-image-version.mts"],
+			["--no-warnings", "scripts/ci/runner-image-version.mts"],
 			{
 				cwd: root,
 				env: {
@@ -823,5 +945,110 @@ describe("ci-runner base digest check (registry API)", () => {
 		);
 		expect(missing.ok).toBe(false);
 		expect(missing.detail).toContain("404");
+	});
+});
+
+describe("ci-runner job-scoped mise tools", () => {
+	const configured = parseMiseToolNames(
+		readFileSync(join(root, MISE_TOML), "utf8"),
+	);
+	const core = configured.filter(
+		(tool) => !JOB_SCOPED_MISE_TOOLS.includes(tool),
+	);
+
+	it("keeps every tool when the job names none or asks for all", () => {
+		expect(jobMiseTools(configured, {})).toEqual(configured);
+		expect(jobMiseTools(configured, { [JOB_TOOLS_ENV]: "all" })).toEqual(
+			configured,
+		);
+	});
+
+	it("drops the job-scoped tools a job does not name", () => {
+		expect(jobMiseTools(configured, { [JOB_TOOLS_ENV]: "" })).toEqual(core);
+		expect(
+			jobMiseTools(configured, { [JOB_TOOLS_ENV]: "python" }).filter((tool) =>
+				JOB_SCOPED_MISE_TOOLS.includes(tool),
+			),
+		).toEqual([MISE_PYTHON_TOOL]);
+		expect(
+			jobMiseTools(configured, { [JOB_TOOLS_ENV]: "betterleaks, syft" }),
+		).toEqual(configured.filter((tool) => tool !== MISE_PYTHON_TOOL));
+	});
+
+	it("names requested tools that are not job-scoped", () => {
+		expect(unknownJobTools({ [JOB_TOOLS_ENV]: "python node bogus" })).toEqual([
+			"node",
+			"bogus",
+		]);
+		expect(unknownJobTools({ [JOB_TOOLS_ENV]: "all" })).toEqual([]);
+		expect(unknownJobTools({})).toEqual([]);
+	});
+
+	it("installs and exports only the job's tools", () => {
+		const calls: string[][] = [];
+		const result = syncMissingMiseTools(root, {
+			run: (cmd, args) => {
+				calls.push([cmd, ...args]);
+				if (cmd === "mise" && args.includes("ls")) {
+					return {
+						ok: true,
+						out: "python 3.12.16 (missing)\nsyft 1.56.0 (missing)\ncue 0.14.0 (missing)\n",
+					};
+				}
+				if (cmd === "mise" && args.includes("which")) {
+					return { ok: true, out: `/opt/mise/${args.at(-1)}/bin/x` };
+				}
+				return { ok: true, out: "" };
+			},
+			env: { PATH: "/usr/bin", [JOB_TOOLS_ENV]: "" },
+			appendFile: () => {},
+		});
+		expect(result.ok).toBe(true);
+		expect(result.installed).toEqual(["cue"]);
+		expect(calls.filter((call) => call.includes("install"))).toEqual([
+			["mise", "--cd", root, "install", "--locked", "cue"],
+		]);
+		expect(
+			calls.filter((call) => call.includes("which")).map((call) => call.at(-1)),
+		).toEqual(core);
+	});
+
+	it("probes only the job's tools and skips the Python runtime unless named", () => {
+		const probed = (env: NodeJS.ProcessEnv) => {
+			const calls: string[][] = [];
+			const checks = evaluateCiRunnerContract(root, {
+				env,
+				run: (cmd, args) => {
+					calls.push([cmd, ...args]);
+					if (
+						cmd === "mise" &&
+						args[0] === "exec" &&
+						args[2] === MISE_PYTHON_TOOL
+					)
+						return { ok: true, out: `Python ${MISE_PYTHON_VERSION}.16` };
+					return present(cmd, args);
+				},
+			});
+			return { checks, calls };
+		};
+		const scoped = probed({ [JOB_TOOLS_ENV]: "" });
+		const toolChecks = scoped.checks
+			.filter((check) => check.name.startsWith("mise-tool:"))
+			.map((check) => check.name.slice("mise-tool:".length));
+		expect(toolChecks).toEqual(core);
+		expect(
+			scoped.checks.find((check) => check.name === "python-version"),
+		).toMatchObject({
+			ok: true,
+			detail: expect.stringContaining(JOB_TOOLS_ENV),
+		});
+		expect(scoped.calls.some((call) => call.includes(MISE_PYTHON_TOOL))).toBe(
+			false,
+		);
+
+		const python = probed({ [JOB_TOOLS_ENV]: "python" });
+		expect(
+			python.checks.find((check) => check.name === "python-version"),
+		).toMatchObject({ ok: true, detail: `Python ${MISE_PYTHON_VERSION}.16` });
 	});
 });

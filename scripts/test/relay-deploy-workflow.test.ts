@@ -1,38 +1,20 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import {
-	existsSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	adoptDeadline,
-	decide,
-	RELAY_DEPLOY_JOB_MARGIN_MINUTES,
-	RELAY_DEPLOY_JOB_TIMEOUT_MINUTES,
-	RELAY_EXTRA_INPUTS,
-	RELAY_SECRET_STORE_BINDING,
-	relayInputDirs,
-	storeBindingState,
-	touchesRelay,
-} from "../ci/relay-deploy-gate.mts";
-import { lintActionsRepository } from "../lint-actions.ts";
-
-// The relay deploy workflow (.github/workflows/relay-deploy.yml) and its gate
-// (scripts/ci/relay-deploy-gate.mts), ADR-0179 phase 6. Nothing here reaches
-// GitHub, Infisical or Vercel.
+import { verifyEnvironmentProtection } from "../ci/relay-deploy-environment.mts";
+import { relayInputDirs, touchesRelay } from "../ci/relay-inputs.mts";
+import { lintActionsRepository } from "../checks/lint-actions.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const workflowPath = join(root, ".github", "workflows", "relay-deploy.yml");
 const workflow = readFileSync(workflowPath, "utf8");
+const appCredentialsWorkflow = readFileSync(
+	join(root, ".github", "workflows", "app-credentials.yml"),
+	"utf8",
+);
 const lockfile = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
 const inputDirs = relayInputDirs(lockfile);
-const configured = "bound" as const;
 
 /** The block of one step, from its `- name:` line to the next step. */
 function step(name: string): string {
@@ -45,119 +27,198 @@ function step(name: string): string {
 	return lines.slice(start, end === -1 ? undefined : end).join("\n");
 }
 
-describe("the relay deploy gate", () => {
+function stepBefore(first: string, second: string): void {
+	const firstIndex = workflow.indexOf(`- name: ${first}`);
+	const secondIndex = workflow.indexOf(`- name: ${second}`);
+	assert.ok(firstIndex >= 0, `no step named ${first}`);
+	assert.ok(secondIndex >= 0, `no step named ${second}`);
+	assert.ok(firstIndex < secondIndex, `${first} must run before ${second}`);
+}
+
+describe("the relay's inputs", () => {
+	it("probes no fleet verdict route: route jobs read the box relay's routing slip (ADR-0181)", () => {
+		assert.doesNotMatch(workflow, /\/v1\/fleet\//u);
+		assert.doesNotMatch(workflow, /Probe the fleet verdict/u);
+	});
+
 	it("takes the relay and every workspace package it is built from as its inputs", () => {
 		for (const dir of [
-			"packages/ci-vercel",
-			"packages/ci",
-			"packages/ci-gh-actions",
-			"packages/core",
-			"packages/adapters/adapter-infisical",
-			"packages/yards",
-			"packages/camps",
+			"packages/providers/ci/vercel",
+			"packages/ci/core",
+			"packages/providers/ci/gh-actions",
+			"packages/core/kernel",
+			"packages/providers/secrets/infisical",
+			"packages/core/yards",
+			"packages/core/camps",
 		])
 			assert.ok(inputDirs.includes(dir), `${dir} is not a relay input`);
 		assert.ok(!inputDirs.includes("site"));
-		for (const file of RELAY_EXTRA_INPUTS)
-			assert.ok(existsSync(join(root, file)), `${file} does not exist`);
 	});
 
-	it("deploys a push that changes the relay or a package it uses, and only that", () => {
+	it("recognises a change to the relay or a package it uses, and only that", () => {
 		assert.equal(
-			touchesRelay(["packages/ci-vercel/deploy/yard.ts"], inputDirs),
+			touchesRelay(["packages/providers/ci/vercel/deploy/yard.ts"], inputDirs),
 			true,
 		);
-		assert.equal(touchesRelay(["packages/core/src/index.ts"], inputDirs), true);
+		assert.equal(
+			touchesRelay(["packages/core/kernel/src/index.ts"], inputDirs),
+			true,
+		);
 		assert.equal(
 			touchesRelay([".github/workflows/relay-deploy.yml"], inputDirs),
-			true,
-		);
-		assert.equal(
-			touchesRelay(["docs/design/index.md", "site/src/x.ts"], inputDirs),
 			false,
 		);
-		// A sibling directory sharing a prefix is not an input.
+		assert.equal(
+			touchesRelay(["docs/design/index.md", "apps/site/src/x.ts"], inputDirs),
+			false,
+		);
 		assert.equal(
 			touchesRelay(["packages/ci-vercel-other/x.ts"], inputDirs),
 			false,
 		);
 	});
 
-	it("ends with a notice and no deploy until a secret store is bound, and names how one is", () => {
-		const decision = decide({
-			event: "push",
-			store: "absent",
-			changed: ["packages/ci-vercel/src/entry.ts"],
-			inputDirs,
-		});
-		assert.equal(decision.run, false);
-		assert.ok(decision.reason.includes(RELAY_SECRET_STORE_BINDING));
-		assert.match(decision.reason, /hobo ci secret-store provision/u);
-		const broken = decide({
-			event: "workflow_dispatch",
-			store: "unreadable",
-			inputDirs,
-		});
-		assert.equal(broken.run, false);
-	});
-
-	it("reads the binding's shape only, and only an HTTPS endpoint counts", () => {
-		assert.equal(storeBindingState(undefined), "absent");
-		assert.equal(storeBindingState("not json"), "unreadable");
+	it("commits no store binding", () => {
 		assert.equal(
-			storeBindingState(
-				JSON.stringify({ kind: "infisical-self-hosted", endpoint: "http://x" }),
+			existsSync(
+				join(
+					root,
+					"packages",
+					"providers",
+					"ci",
+					"vercel",
+					"deploy",
+					"secret-store.binding.json",
+				),
 			),
-			"unreadable",
-		);
-		assert.equal(
-			storeBindingState(
-				JSON.stringify({
-					kind: "infisical-self-hosted",
-					endpoint: "https://secrets.example",
-				}),
-			),
-			"bound",
-		);
-	});
-
-	it("deploys a manual run, and a push whose range it cannot read", () => {
-		assert.equal(
-			decide({ event: "workflow_dispatch", store: configured, inputDirs }).run,
-			true,
-		);
-		assert.equal(
-			decide({ event: "push", store: configured, inputDirs }).run,
-			true,
-		);
-		assert.equal(
-			decide({
-				event: "push",
-				store: configured,
-				changed: ["README.md"],
-				inputDirs,
-			}).run,
 			false,
 		);
+	});
+});
+
+describe("relay GitHub environment protection", () => {
+	const protectedEnvironment = {
+		deployment_branch_policy: {
+			protected_branches: false,
+			custom_branch_policies: true,
+		},
+	};
+	const mainOnly = { branch_policies: [{ name: "main", type: "branch" }] };
+	type EnvironmentFixture = {
+		deployment_branch_policy: {
+			protected_branches: boolean;
+			custom_branch_policies: boolean;
+		} | null;
+	};
+	type BranchFixture = {
+		branch_policies: { name: string; type: string }[];
+	};
+
+	function github(
+		environment: EnvironmentFixture | null = protectedEnvironment,
+		branches: BranchFixture = mainOnly,
+	) {
+		const paths: string[] = [];
+		const authorizations: (string | null)[] = [];
+		const send: typeof fetch = async (request, init) => {
+			const url = new URL(String(request));
+			paths.push(url.pathname);
+			authorizations.push(new Headers(init?.headers).get("authorization"));
+			if (environment === null) return Response.json({}, { status: 404 });
+			return Response.json(
+				url.pathname.endsWith("/deployment-branch-policies")
+					? branches
+					: environment,
+			);
+		};
+		return { send, paths, authorizations };
+	}
+
+	it("requires an exact main-only deployment branch policy", async () => {
+		const fake = github();
+		const result = await verifyEnvironmentProtection(
+			"hobo-ci-deploy",
+			fake.send,
+		);
+		assert.equal(result.ok, true, result.detail);
+		assert.deepEqual(fake.paths, [
+			"/repos/Hobo-Labs/HoBo/environments/hobo-ci-deploy",
+			"/repos/Hobo-Labs/HoBo/environments/hobo-ci-deploy/deployment-branch-policies",
+		]);
+		assert.deepEqual(fake.authorizations, [null, null]);
+	});
+
+	it("uses a scoped GitHub token for both reads when supplied", async () => {
+		const fake = github();
+		const result = await verifyEnvironmentProtection(
+			"hobo-ci-app-credentials",
+			fake.send,
+			"scoped-token",
+		);
+		assert.equal(result.ok, true, result.detail);
+		assert.deepEqual(fake.authorizations, [
+			"Bearer scoped-token",
+			"Bearer scoped-token",
+		]);
+	});
+
+	it("fails closed on absent, unprotected, malformed, and unreachable environments", async () => {
+		for (const fake of [
+			github(null),
+			github({ ...protectedEnvironment, deployment_branch_policy: null }),
+			github(protectedEnvironment, {
+				branch_policies: [{ name: "release", type: "branch" }],
+			}),
+			github(protectedEnvironment, {
+				branch_policies: [
+					{ name: "main", type: "branch" },
+					{ name: "release", type: "branch" },
+				],
+			}),
+			github(protectedEnvironment, {
+				branch_policies: [{ name: "main", type: "tag" }],
+			}),
+			github(protectedEnvironment, { branch_policies: [] }),
+		]) {
+			const result = await verifyEnvironmentProtection(
+				"hobo-ci-app-credentials",
+				fake.send,
+			);
+			assert.equal(result.ok, false, result.detail);
+		}
+		const unavailable = await verifyEnvironmentProtection(
+			"hobo-ci-deploy",
+			async () => {
+				throw new Error("offline");
+			},
+		);
+		assert.equal(unavailable.ok, false);
 		assert.equal(
-			decide({ event: "pull_request", store: configured, inputDirs }).run,
+			(await verifyEnvironmentProtection("other", github(null).send)).ok,
 			false,
 		);
 	});
 });
 
 describe("the relay deploy workflow", () => {
-	it("runs on a push to main and by hand, and nowhere else", () => {
+	it("never deploys the relay: no push or manual trigger, only the reusable app-credentials call", () => {
+		assert.match(workflow, /^on:\n {2}workflow_call:\n {4}inputs:\n/mu);
+		assert.doesNotMatch(workflow, /^ {2}(push|workflow_dispatch|schedule):/mu);
+		const inputs = [
+			...workflow.matchAll(/^ {6}([a-z_]+):\n {8}description:/gmu),
+		].map((match) => match[1]);
+		assert.deepEqual(inputs, ["relay", "owner_id"]);
 		assert.match(
 			workflow,
-			/^on:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n {4}inputs:\n/mu,
+			/ {4}secrets:\n {6}manifest_code:\n {8}required: true/u,
 		);
-		// The only dispatch inputs: the App's one-time code and two ids.
-		assert.deepEqual(
-			[...workflow.matchAll(/^ {6}([a-z_]+):\n {8}description:/gmu)].map(
-				(match) => match[1],
-			),
-			["manifest_code", "relay", "owner_id"],
+		const jobs = [...workflow.matchAll(/^ {2}([a-z-]+):\n {4}name:/gmu)].map(
+			(match) => match[1],
+		);
+		assert.deepEqual(jobs, ["route", "app-credentials"]);
+		assert.doesNotMatch(
+			workflow,
+			/hobo\.js ci deploy|ci secret-store verify[^\n]*--identity reader|environment: hobo-ci-deploy\n|relay-deploy-gate|relay-deploy-verify/u,
 		);
 		assert.match(
 			workflow,
@@ -166,262 +227,141 @@ describe("the relay deploy workflow", () => {
 		assert.match(workflow, /cancel-in-progress: false/u);
 	});
 
-	it("may read the repository and its deployments and mint an OIDC token, and nothing more", () => {
+	it("may read the repository, mint the writer's OIDC token, and authenticate only the environment read", () => {
 		assert.match(workflow, /^permissions:\n {2}contents: read\n/mu);
-		assert.match(
-			workflow,
-			/ {4}permissions:\n {6}contents: read\n {6}deployments: read\n {6}id-token: write\n/u,
-		);
 		assert.match(
 			workflow,
 			/ {4}permissions:\n {6}contents: read\n {6}id-token: write\n/u,
 		);
-		assert.doesNotMatch(workflow, /write-all|secrets\.|\$\{\{\s*secrets/u);
+		assert.doesNotMatch(workflow, /deployments:/u);
+		assert.match(
+			step("Verify the protected writer environment"),
+			/GITHUB_TOKEN: \$\{\{ github\.token \}\}/u,
+		);
+		assert.equal(workflow.match(/GITHUB_TOKEN:/gu)?.length, 1);
+		assert.deepEqual(workflow.match(/\$\{\{ secrets\.[a-z_]+ \}\}/gu), [
+			"${{ secrets.manifest_code }}",
+			"${{ secrets.manifest_code }}",
+		]);
+		assert.doesNotMatch(workflow, /write-all|VERCEL_TOKEN|HOBO_VERCEL_CLI/u);
 	});
 
 	it("reads no repository variable or secret for the relay's configuration", () => {
-		assert.doesNotMatch(workflow, /\bvars\./u);
-		assert.doesNotMatch(
-			workflow,
-			/INFISICAL_|VERCEL_TEAM_ID|HOBO_CI_RELAY_URL/u,
-		);
+		for (const line of workflow.split("\n"))
+			if (line.includes("vars."))
+				assert.match(
+					line,
+					/vars\.HOBO_CI_(ROUTE|LOCAL_RUNNER|ROUTE_MAX_WAIT_SECONDS|ROUTE_MAX_QUEUED|TRUNK_RUNNER)\b/u,
+					line,
+				);
+		assert.doesNotMatch(workflow, /INFISICAL_|VERCEL_TEAM_ID/u);
 	});
 
-	it("runs both relay jobs on the runner selected by the routing slip", () => {
+	it("routes the app-credentials job like hobo-ci.yml, so a busy fleet does not hold it", () => {
 		assert.match(workflow, /^ {2}route:\n/mu);
-		assert.match(workflow, /uses: \.\/\.github\/actions\/route-runner/u);
+		assert.match(workflow, /uses: \$\/\.github\/actions\/route-runner/u);
 		assert.match(workflow, / {4}needs: route\n/u);
-		assert.equal(
-			workflow.match(
-				/^ {4}runs-on: \$\{\{ needs\.route\.outputs\.runner \}\}$/gmu,
-			)?.length,
-			2,
+		assert.match(
+			workflow,
+			/runs-on: \$\{\{ needs\.route\.outputs\.runner \}\}/u,
 		);
 	});
 
-	it("holds no Vercel token and makes no Vercel API write: Vercel's Git integration deploys", () => {
+	it("verifies actual protection and the writer's identity scope before the deposit", () => {
+		assert.match(
+			workflow,
+			/\n  app-credentials:\n(?:.*\n)*?    environment: hobo-ci-app-credentials\n/u,
+		);
+		const writerEnvironment = step("Verify the protected writer environment");
+		assert.match(writerEnvironment, /relay-deploy-environment\.mts/u);
+		assert.match(writerEnvironment, /--environment hobo-ci-app-credentials/u);
 		assert.doesNotMatch(
+			writerEnvironment,
+			/\|\| true|continue-on-error:\s*true/u,
+		);
+		const writer = step("Verify the writer connection");
+		assert.match(writer, /--identity writer/u);
+		stepBefore("Build the deposit tool", "Verify the writer connection");
+		stepBefore(
+			"Verify the writer connection",
+			"Convert the manifest code and store the credentials (GitHub OIDC)",
+		);
+	});
+
+	it("deposits the GitHub App's credentials from a required reusable-workflow secret, masked first", () => {
+		assert.match(
 			workflow,
-			/VERCEL_TOKEN|relay-deploy-credential|vercel@\d|vercel deploy|--token\b/u,
+			/ {2}app-credentials:\n[\s\S]*?if: [^\n]*github\.event_name == 'workflow_call'$/mu,
 		);
-		// The only `hobo ci deploy` is the observe-only adoption.
-		for (const match of workflow.matchAll(/ci deploy\b[^\n]*/gu))
-			assert.match(match[0], /^ci deploy --adopt\b/u, match[0]);
-		assert.ok(
-			!existsSync(join(root, "scripts/ci/relay-deploy-credential.mts")),
-		);
-	});
-
-	it("adopts Vercel's deployment of the pushed commit with hobo, reading it with the job's own token", () => {
-		const adopt = step("Adopt Vercel's Git deployment of this commit");
-		assert.match(adopt, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/u);
+		assert.match(appCredentialsWorkflow, /^on:\n {2}workflow_dispatch:/mu);
 		assert.match(
-			adopt,
-			/node packages\/hobo\/dist\/bin\/hobo\.js ci deploy --adopt/u,
+			appCredentialsWorkflow,
+			/uses: \.\/\.github\/workflows\/relay-deploy\.yml/u,
 		);
-		assert.match(adopt, /--cwd packages\/ci-vercel/u);
-		assert.match(adopt, /--sha "\$GITHUB_SHA"/u);
-		// The command's own exit status decides the step: no swallowed failure.
-		assert.match(adopt, /exit "\$status"/u);
-		assert.doesNotMatch(adopt, /--adopt[^\n]*\|\| true/u);
-		// The ad-hoc lookup and smoke check are gone: hobo does both, fail closed.
-		// (The fleet-verdict probe, a separate step, still reads one public URL.)
-		assert.doesNotMatch(workflow, /gh api/u);
-		assert.doesNotMatch(adopt, /curl /u);
-		assert.doesNotMatch(workflow, /curl [^\n]*\/(healthz|readyz)/u);
-	});
-
-	it("fits the deploy job in 20 minutes: the gate's deadline bounds the adoption, the step timeout only backs it up", () => {
-		const deploy = /^ {2}deploy:\n([\s\S]*?)\n {4}steps:/mu.exec(workflow)?.[1];
-		assert.ok(deploy, "no deploy job");
-		const jobTimeout = Number(
-			/^ {4}timeout-minutes: (\d+)$/mu.exec(deploy)?.[1],
+		const callerKeys = [
+			...(
+				/\n {2}app-credentials:\n((?: {4}.*\n|\n)*)/u.exec(
+					appCredentialsWorkflow,
+				)?.[1] ?? ""
+			).matchAll(/^ {4}([\w-]+):/gmu),
+		].map((match) => match[1]);
+		assert.deepEqual(
+			callerKeys.filter(
+				(key) =>
+					![
+						"name",
+						"uses",
+						"with",
+						"secrets",
+						"needs",
+						"if",
+						"permissions",
+						"strategy",
+						"concurrency",
+					].includes(key ?? ""),
+			),
+			[],
 		);
-		assert.equal(jobTimeout, RELAY_DEPLOY_JOB_TIMEOUT_MINUTES);
-		assert.ok(jobTimeout <= 20, "every job is capped at 20 minutes");
-		assert.ok(RELAY_DEPLOY_JOB_MARGIN_MINUTES >= 2);
-		// The deadline is counted from the gate's own run, the job's timeout
-		// less the margin.
-		assert.equal(
-			adoptDeadline(Date.UTC(2026, 10, 13, 12)),
-			"2026-11-13T12:17:00.000Z",
-		);
-		const gate = step("Decide whether to deploy");
-		assert.match(gate, /id: gate/u);
-		assert.match(gate, /relay-deploy-gate\.mts/u);
-		const adopt = step("Adopt Vercel's Git deployment of this commit");
+		for (const input of ["relay", "owner_id"])
+			assert.match(
+				appCredentialsWorkflow,
+				new RegExp(`${input}: \\$\\{\\{ inputs\\.${input} \\}\\}`, "u"),
+			);
 		assert.match(
-			adopt,
-			/ADOPT_DEADLINE: \$\{\{ steps\.gate\.outputs\.deadline \}\}/u,
+			appCredentialsWorkflow,
+			/ {4}secrets:\n {6}manifest_code: \$\{\{ secrets\.HOBO_APP_MANIFEST_CODE \}\}/u,
 		);
-		assert.match(adopt, /--deadline "\$ADOPT_DEADLINE"/u);
-		// The step timeout cannot end the command before its deadline, and no
-		// step may outlast the job.
-		const stepTimeout = Number(/timeout-minutes: (\d+)/u.exec(adopt)?.[1]);
-		assert.ok(
-			stepTimeout >= jobTimeout - RELAY_DEPLOY_JOB_MARGIN_MINUTES,
-			`adopt step timeout ${stepTimeout} would cut the command short of its deadline`,
-		);
-		const steps = workflow.slice(
-			workflow.indexOf("    steps:", workflow.indexOf("\n  deploy:")),
-			workflow.indexOf("\n  app-credentials:"),
-		);
-		for (const match of steps.matchAll(/timeout-minutes: (\d+)/gu))
-			assert.ok(Number(match[1]) <= jobTimeout, match[0]);
-		// The typed reasons a late build or a spent budget end with are named.
-		assert.match(workflow, /HOBO_CI_ADOPT_NOT_READY_IN_BUDGET/u);
-		assert.match(workflow, /HOBO_CI_ADOPT_BUDGET_EXHAUSTED/u);
-	});
-
-	it("verifies at the Yard's production domain, needing no Deployment Protection bypass", () => {
-		// The production origin comes from the committed Yard, not a variable,
-		// and is an https origin with no path.
-		const yardSource = readFileSync(
-			join(root, "packages", "ci-vercel", "deploy", "yard.ts"),
-			"utf8",
-		);
-		const origin = /productionOrigin: "(https:\/\/[^"/]+)"/u.exec(yardSource);
-		assert.ok(origin, "deploy/yard.ts declares no productionOrigin");
-		assert.match(
-			yardSource,
-			/productionOrigin: RELAY_PLACEMENT\.productionOrigin/u,
-		);
-		// Nothing in the workflow reaches past protection or names a probe URL.
+		assert.equal(appCredentialsWorkflow.match(/\$\{\{ secrets\./gu)?.length, 1);
 		assert.doesNotMatch(
-			workflow,
-			/protection-bypass|VERCEL_AUTOMATION_BYPASS_SECRET|x-vercel-set-bypass-cookie/iu,
-		);
-		const adopt = step("Adopt Vercel's Git deployment of this commit");
-		assert.doesNotMatch(adopt, /https?:\/\//u);
-		assert.match(workflow, /productionOrigin in deploy\/yard\.ts/u);
-	});
-
-	it("verifies the secret store's CI identity by name before adopting the deployment", () => {
-		const verify = step("Verify the secret store connection");
-		assert.match(
-			verify,
-			/node packages\/hobo\/dist\/bin\/hobo\.js ci secret-store verify/u,
-		);
-		assert.match(verify, /relay-deploy-secret-store-verify-report\.mts/u);
-		assert.doesNotMatch(verify, /\|\| true/u);
-		assert.ok(
-			workflow.indexOf("ci secret-store verify") <
-				workflow.indexOf("Adopt Vercel's Git deployment of this commit"),
-		);
-	});
-
-	it("deposits the GitHub App's credentials with OIDC only when handed a manifest code, masked first", () => {
-		assert.match(
-			workflow,
-			/ {2}app-credentials:\n[\s\S]*?if: [^\n]*github\.event\.inputs\.manifest_code != ''/u,
-		);
-		assert.match(
-			workflow,
-			/ {2}deploy:\n[\s\S]*?if: [^\n]*github\.event\.inputs\.manifest_code == ''/u,
+			`${workflow}\n${appCredentialsWorkflow}`,
+			/github\.event\.inputs\.manifest_code|inputs\.manifest_code/u,
 		);
 		const mask = step("Mask the one-time manifest code");
+		assert.match(
+			mask,
+			/HOBO_APP_MANIFEST_CODE: \$\{\{ secrets\.manifest_code \}\}/u,
+		);
+		assert.match(mask, /\[ -z "\$HOBO_APP_MANIFEST_CODE" \]/u);
+		assert.match(mask, /exit 1/u);
 		assert.match(mask, /::add-mask::\$HOBO_APP_MANIFEST_CODE/u);
 		const deposit = step(
 			"Convert the manifest code and store the credentials (GitHub OIDC)",
 		);
 		assert.match(deposit, /ci app deposit/u);
-		// The code reaches the command through the environment, never argv.
-		assert.doesNotMatch(
+		assert.match(
 			deposit,
-			/--code|\$\{\{ github\.event\.inputs\.manifest_code \}\}"/u,
+			/HOBO_APP_MANIFEST_CODE: \$\{\{ secrets\.manifest_code \}\}/u,
 		);
+		assert.doesNotMatch(deposit, /--code/u);
 		assert.ok(
 			workflow.indexOf("Mask the one-time manifest code") <
 				workflow.indexOf("ci app deposit"),
 		);
 	});
 
-	describe("probes the public origin", () => {
-		const name = "Probe the fleet verdict at the public origin";
-
-		/** The step's body check, run as the workflow runs it. */
-		function judge(body: string, repository = "Hobo-Labs/HoBo") {
-			const probe = step(name);
-			const match = /node -e '([^']+)' "\$RUNNER_TEMP\/verdict\.json"/u.exec(
-				probe,
-			);
-			assert.ok(match, "the step judges the answer with one node -e script");
-			const dir = mkdtempSync(join(tmpdir(), "relay-verdict-probe-"));
-			try {
-				const file = join(dir, "verdict.json");
-				writeFileSync(file, body);
-				return spawnSync(process.execPath, ["-e", match[1] ?? "", file], {
-					encoding: "utf8",
-					env: { ...process.env, GITHUB_REPOSITORY: repository },
-				});
-			} finally {
-				rmSync(dir, { recursive: true, force: true });
-			}
-		}
-
-		it("reads the relay's public origin from .hobo/ci.json, not the deployment URL", () => {
-			const probe = step(name);
-			assert.match(probe, /\.hobo\/ci\.json/u);
-			assert.match(probe, /defaultEnvironment/u);
-			assert.match(probe, /relayOrigin/u);
-			assert.match(probe, /https:/u);
-			assert.doesNotMatch(probe, /DEPLOYMENT_URL/u);
-			assert.match(probe, /\/v1\/fleet\/verdicts\/\$\{?repository/u);
-			assert.match(probe, /if: steps\.gate\.outputs\.run == 'true'/u);
-		});
-
-		it("runs after the existing checks, so it reports on what Vercel already deployed", () => {
-			assert.ok(
-				workflow.indexOf(`- name: ${name}`) >
-					workflow.indexOf(
-						"- name: Adopt Vercel's Git deployment of this commit",
-					),
-			);
-			assert.ok(
-				workflow.indexOf(`- name: ${name}`) <
-					workflow.indexOf("  app-credentials:"),
-			);
-		});
-
-		it("is red, naming the rollback order, unless the read answers 200", () => {
-			const probe = step(name);
-			assert.match(probe, /\[ "\$code" != "200" \]/u);
-			assert.match(probe, /::error title=Relay fleet verdict::/u);
-			assert.match(probe, /exit 1/u);
-			assert.match(probe, /6\.10|rollback/iu);
-		});
-
-		it("accepts a verdict for this repository with a blocked object", () => {
-			const open = judge(
-				JSON.stringify({ repository: "hobo-labs/hobo", blocked: {} }),
-			);
-			assert.equal(open.status, 0, open.stderr);
-			const blocked = judge(
-				JSON.stringify({
-					repository: "hobo-labs/hobo",
-					blocked: { hobo: { reason: "no-capacity" } },
-					observedAt: "2026-11-12T11:14:00.000Z",
-				}),
-			);
-			assert.equal(blocked.status, 0, blocked.stderr);
-		});
-
-		it("refuses an answer that is not a verdict for this repository", () => {
-			for (const body of [
-				"",
-				"not json",
-				"[]",
-				JSON.stringify({ blocked: {} }),
-				JSON.stringify({ repository: "other/repo", blocked: {} }),
-				JSON.stringify({ repository: "hobo-labs/hobo" }),
-				JSON.stringify({ repository: "hobo-labs/hobo", blocked: [] }),
-				JSON.stringify({ repository: "hobo-labs/hobo", blocked: null }),
-				JSON.stringify({ status: "config-unavailable" }),
-			]) {
-				const result = judge(body);
-				assert.notEqual(result.status, 0, `accepted ${body}`);
-			}
-		});
+	it("probes no hosted fleet verdict: the relay serves none", () => {
+		assert.doesNotMatch(workflow, /Probe the fleet verdict/u);
+		assert.doesNotMatch(workflow, /\/v1\/fleet\/verdicts\//u);
 	});
 
 	it("passes the repository's workflow lint, as an approved CI fabric workflow", async () => {

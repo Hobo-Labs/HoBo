@@ -5,22 +5,27 @@ import { fileURLToPath } from "node:url";
 import {
 	DEFAULT_GITHUB_MACHINE_TYPE,
 	LOCAL_HOST_RUNNER_LABEL,
-} from "../../packages/ci/src/fleet-overflow.ts";
-import { readBoxRoutingPolicy } from "../../packages/ci-gh-actions/src/isolated-worker/box-routing-policy.ts";
+} from "../../packages/ci/core/src/runner-routing/tiers.ts";
 import {
-	FLEET_VERDICT_ENTER_MS,
-	FLEET_VERDICT_EXIT_MS,
-} from "../../packages/ci-gh-actions/src/isolated-worker/fleet-verdict-state.ts";
-import { resolveWorkerSlotConfig } from "../../packages/ci-gh-actions/src/isolated-worker/worker-slots.ts";
-import { resolveWorkerStorePlan } from "../../packages/ci-gh-actions/src/isolated-worker/worker-store.ts";
-import { parseCiRunnerRouting } from "../../packages/ci-gh-actions/src/relay-routing.ts";
-import { judgeRoutingSlip as judgeWithProtobuf } from "../../packages/ci-gh-actions/src/routing-slip.ts";
-import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/ci-gh-actions/src/runner-labels.ts";
-import { parseRunnerRouting as parseWithZod } from "../../packages/ci-gh-actions/src/runner-routing.ts";
-import { DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS } from "../../packages/ci-gh-actions/src/trunk-wait.ts";
+	DEFAULT_CAPACITY_VOLATILITY_MB,
+	DEFAULT_FLEET_MIN_FREE_RUNNERS,
+	DEFAULT_ROUTING_STALL_MS,
+	DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
+	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
+} from "../../packages/providers/ci/gh-actions/src/isolated-worker/box-routing-policy.ts";
+import {
+	ROUTING_HOLD_ENTER_MS,
+	ROUTING_HOLD_EXIT_MS,
+} from "../../packages/providers/ci/gh-actions/src/isolated-worker/routing-slip-state.ts";
+import { resolveWorkerSlotConfig } from "../../packages/providers/ci/gh-actions/src/isolated-worker/worker-slots.ts";
+import { resolveWorkerStorePlan } from "../../packages/providers/ci/gh-actions/src/isolated-worker/worker-store.ts";
+import { parseCiRunnerRouting } from "../../packages/providers/ci/gh-actions/src/relay-routing.ts";
+import { judgeRoutingSlip as judgeWithProtobuf } from "../../packages/providers/ci/gh-actions/src/routing-slip.ts";
+import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/providers/ci/gh-actions/src/runner-labels.ts";
+import { parseRunnerRouting as parseWithZod } from "../../packages/providers/ci/gh-actions/src/runner-routing.ts";
+import { readBoxRoutingPolicy } from "../../packages/providers/ci/gh-actions/src/isolated-worker/box-routing-policy.ts";
 import { DEFAULT_REUSE_MERGE_QUEUE } from "../ci/merge-queue-reuse.mts";
 import {
-	DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP,
 	mainWorkspaceParallelCap,
 } from "../ci/plan-main-workspace-shards.mts";
 import { fleetLabelFor, parseRouteMode } from "../ci/route-runner.mts";
@@ -32,9 +37,10 @@ import {
 	routingLabels,
 } from "../ci/runner-routing.mts";
 
+
 const repoFile = (path: string) =>
 	readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-const FIXTURES = "packages/ci-gh-actions/data-models/fixtures";
+const FIXTURES = "packages/providers/ci/gh-actions/data-models/fixtures";
 const fixtureNames = (kind: "valid" | "invalid", prefix: string) =>
 	readdirSync(new URL(`../../${FIXTURES}/${kind}`, import.meta.url))
 		.filter((name) => name.startsWith(prefix))
@@ -96,10 +102,20 @@ describe("the dependency-free routing reader", () => {
 		const variants = [
 			{ ...base, extra: true },
 			{ ...base, localRunner: "false" },
+			{ ...base, queue: { ...base.queue, maxQueued: 0 } },
+			{ ...base, queue: { ...base.queue, maxQueued: 1001 } },
+			{ ...base, queue: { ...base.queue, maxWaitSeconds: 1.5 } },
 			{ ...base, labels: { ...base.labels, github: "Ubuntu-24.04" } },
 			{ ...base, box: { ...base.box, trunkLend: true } },
 			{ ...base, box: { ...base.box, jobAdmission: "poll" } },
-			{ ...base, mainWorkspaceParallelCap: 9 },
+			{ ...base, box: { ...base.box, slots: 65 } },
+			{ ...base, mainWorkspaceParallelCap: 33 },
+			{ ...base, mergeGroup: { reusePrFabric: "false" } },
+			{ ...base, mergeGroup: null },
+			{
+				...base,
+				mergeGroup: { reusePrFabric: true, extra: true },
+			},
 			{
 				...base,
 				externalPools: [{ labels: [], runnerNamePrefix: "a", maxRunners: 1 }],
@@ -116,6 +132,18 @@ describe("the dependency-free routing reader", () => {
 		assert.equal(readRunnerRouting("not json"), undefined);
 		assert.equal(readRunnerRouting(undefined), undefined);
 	});
+
+	it("requires complete routing policies in both parsers", () => {
+		for (const sample of [{}, { mergeGroup: {} }, { box: { slots: 1 } }, { queue: { maxQueued: 64 } }]) {
+			assert.equal(parseRunnerRouting(sample), undefined);
+			assert.equal(parseWithZod(sample), undefined);
+		}
+		const fixturePolicy = JSON.parse(fixture("valid", "runner-routing.json"));
+		const { mergeGroup: _omitted, ...absent } = fixturePolicy;
+		assert.equal(parseRunnerRouting(absent), undefined);
+		assert.deepEqual(parseRunnerRouting({ ...fixturePolicy, mergeGroup: { reusePrFabric: false } })?.mergeGroup, { reusePrFabric: false });
+	});
+
 });
 
 describe("the routing slip, read without dependencies (M4)", () => {
@@ -233,7 +261,7 @@ describe("the routing slip, read without dependencies (M4)", () => {
 
 describe("committed runnerRouting across the box, relay and runner workflow", () => {
 	const daemon = repoFile(
-		"packages/ci-gh-actions/scripts/isolated-worker-daemon-main.mts",
+		"packages/providers/ci/gh-actions/scripts/isolated-worker-daemon-main.mts",
 	);
 
 	it("box: the daemon reads the exact policy committed in its checkout", () => {
@@ -255,21 +283,13 @@ describe("committed runnerRouting across the box, relay and runner workflow", ()
 		assert.equal(committed.labels.local, LOCAL_HOST_RUNNER_LABEL);
 		assert.equal(committed.labels.box, BOX_ISOLATED_RUNNER_LABEL);
 		assert.equal(committed.boxRunner, false);
+		assert.deepEqual(committed.queue, { maxWaitSeconds: 120, maxQueued: 32 });
 	});
 
 	it("main gate: the plan's parallel cap and merge-queue reuse", () => {
 		assert.ok(committed);
-		// Reuse is on, as the unset HOBO_CI_MAIN_REUSE_MERGE_QUEUE variable left it.
 		assert.equal(committed.mainGate.reuseMergeQueue, DEFAULT_REUSE_MERGE_QUEUE);
-		assert.equal(
-			committed.mainWorkspaceParallelCap,
-			DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP,
-		);
-		assert.equal(
-			committed.mainWorkspaceParallelCap,
-			mainWorkspaceParallelCap(undefined),
-		);
-		// The plan reads the cap from the committed policy, not an environment variable.
+		assert.equal(committed.mainWorkspaceParallelCap, 4);
 		assert.equal(
 			mainWorkspaceParallelCap(committed),
 			committed.mainWorkspaceParallelCap,
@@ -278,11 +298,25 @@ describe("committed runnerRouting across the box, relay and runner workflow", ()
 
 	it("verdict: the reporter's free-runner floor, hysteresis and pools", () => {
 		assert.ok(committed);
-		assert.equal(committed.verdict.minFreeRunners, 1);
-		assert.equal(committed.verdict.enterMs, FLEET_VERDICT_ENTER_MS);
-		assert.equal(committed.verdict.exitMs, FLEET_VERDICT_EXIT_MS);
-		assert.deepEqual(committed.externalPools, []);
-		// ADR-0181 sets the stall limit at ten minutes.
+		assert.equal(
+			committed.verdict.minFreeRunners,
+			DEFAULT_FLEET_MIN_FREE_RUNNERS,
+		);
+		assert.equal(committed.verdict.enterMs, ROUTING_HOLD_ENTER_MS);
+		assert.equal(committed.verdict.exitMs, ROUTING_HOLD_EXIT_MS);
+		assert.deepEqual(committed.externalPools, [
+			{
+				labels: ["hobo-agent37"],
+				runnerNamePrefix: "hobo-a37-",
+				maxRunners: 8,
+			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
+				maxRunners: 4,
+			},
+		]);
+		assert.equal(committed.verdict.stallMs, DEFAULT_ROUTING_STALL_MS);
 		assert.equal(committed.verdict.stallMs, 10 * 60_000);
 	});
 
@@ -308,5 +342,14 @@ describe("committed runnerRouting across the box, relay and runner workflow", ()
 			committed.box.trunkHeadroomFleetDeferMs,
 			DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
 		);
+	});
+
+	it("self-update: on, every three hours (ADR-0181, 3.8)", () => {
+		assert.ok(committed);
+		assert.deepEqual(committed.selfUpdate, {
+			enabled: true,
+			intervalHours: DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
+		});
+		assert.equal(DEFAULT_SELF_UPDATE_INTERVAL_HOURS, 3);
 	});
 });

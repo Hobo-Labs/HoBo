@@ -4,8 +4,8 @@ import { pathToFileURL } from "node:url";
 import {
 	computeJobMemoryConfig,
 	type JobMemoryConfig,
-} from "../../packages/ci-gh-actions/src/isolated-worker/job-memory-config.ts";
-import type { MemoryPeakHistories } from "../../packages/ci-gh-actions/src/isolated-worker/memory-peaks.ts";
+} from "../../packages/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts";
+import type { MemoryPeakHistories } from "../../packages/providers/ci/gh-actions/src/isolated-worker/memory-peaks.ts";
 
 export type { JobMemoryConfig };
 export { computeJobMemoryConfig };
@@ -55,7 +55,6 @@ export function recentPeakMbForJob(
 ): number | undefined {
 	if (!peaksPath || jobName === "") return undefined;
 	try {
-		// SAFETY: worker-owned JSON; shape matches MemoryPeakHistories.
 		const parsed = JSON.parse(
 			readFileSync(peaksPath, "utf8"),
 		) as MemoryPeakHistories;

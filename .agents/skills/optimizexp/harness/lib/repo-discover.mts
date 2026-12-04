@@ -50,12 +50,11 @@ export type ProductDiscovery = {
 	selectedProjects: string[];
 	signals: {
 		hasSite: boolean;
-		hasDesignMd: boolean;
+		hasVisualTokens: boolean;
 		hasCli: boolean;
 		hasMcp: boolean;
 		hasAgentsMd: boolean;
 		hasPackageScripts: boolean;
-		hasDraftExpProofs: boolean;
 		scriptNames: string[];
 		sitePages: string[];
 		packages: string[];
@@ -182,30 +181,28 @@ export function discoverProduct(
 		(existsSync(path.join(root, "site")) ||
 			existsSync(path.join(root, "apps/web")) ||
 			existsSync(path.join(root, "web")));
-	const designMdCandidates = [
-		path.join(root, "site/DESIGN.md"),
-		path.join(root, "DESIGN.md"),
-		path.join(root, "docs/DESIGN.md"),
+	const visualTokenCandidates = [
+		path.join(root, "site/src/styles/global.css"),
+		path.join(root, "site/src/styles/tokens.css"),
+		path.join(root, "src/styles/tokens.css"),
 	];
-	const designMd = designMdCandidates.find((p) => existsSync(p));
-	const hasDesignMd = Boolean(designMd) && (includes("site") || includes("root"));
+	const visualTokens = visualTokenCandidates.find((p) => existsSync(p));
+	const hasVisualTokens = Boolean(visualTokens) && (includes("site") || includes("root"));
 	const hasCli =
 		includes("cli", "hobo", "root") &&
 		(packages.includes("cli") ||
 			packages.includes("hobo") ||
-			existsSync(path.join(root, "packages/cli")) ||
+			existsSync(path.join(root, "packages/core/commands")) ||
 			/\bcli\b/i.test(readme));
 	const hasMcp =
 		includes("mcp", "root") &&
 		(packages.includes("mcp") ||
 			existsSync(path.join(root, ".mcp.json")) ||
-			existsSync(path.join(root, "packages/mcp")));
+			existsSync(path.join(root, "packages/core/mcp")));
 	const hasAgentsMd =
 		includes("root") &&
 		(existsSync(path.join(root, "AGENTS.md")) ||
 			existsSync(path.join(root, "CLAUDE.md")));
-	const hasDraftExpProofs =
-		includes("root") && existsSync(path.join(root, "src/draft/exp-proofs"));
 
 	const siteRoot =
 		hasSite && existsSync(path.join(root, "site"))
@@ -229,14 +226,14 @@ export function discoverProduct(
 	const projectList = listProjects(root);
 
 	// --- Personas aligned to product ---
-	if (hasSite || hasDesignMd) {
+	if (hasSite || hasVisualTokens) {
 		personaPlans.push({
 			id: "product-end-user",
 			experiences: ["ux"],
 			interfaces: ["web", "docs"],
 			priority: 20,
 			seed: `End user evaluating or using ${productName} through the public website and docs. Scans quickly; abandons confusing paths. Product: ${productSummary.slice(0, 160)}`,
-			source: ["README.md", siteRoot ? "site/" : "", designMd || ""].filter(Boolean),
+			source: ["README.md", siteRoot ? "site/" : "", visualTokens || ""].filter(Boolean),
 			projects: hasSite ? ["site"] : ["root"],
 		});
 		personaPlans.push({
@@ -244,14 +241,14 @@ export function discoverProduct(
 			experiences: ["ux"],
 			interfaces: ["web", "docs"],
 			priority: 25,
-			seed: `Product/brand designer for ${productName}'s public UI. Needs a design contract agents follow${hasDesignMd ? " (DESIGN.md present)" : ""}, inclusive visuals, and lintable tokens.`,
-			source: [designMd || "site/", "README.md"].filter(Boolean),
+			seed: `Product/brand designer for ${productName}'s public UI. Needs consistent implemented tokens, inclusive visuals, and verifiable contrast.`,
+			source: [visualTokens || "site/", "README.md"].filter(Boolean),
 			projects: hasSite ? ["site"] : ["root"],
 		});
 	} else if (includes("site")) {
-		notes.push("site project selected but no site/DESIGN.md on disk — skipped UX personas.");
+		notes.push("No selected site or UI token source was found; skipped UX personas.");
 	} else {
-		notes.push("No site/DESIGN.md in selected projects — skipped default UX personas.");
+		notes.push("No selected site or UI token source was found; skipped default UX personas.");
 	}
 
 	if ((hasCli || scriptNames.length > 0 || packages.length > 0) && includes("root", "cli", "hobo")) {
@@ -264,7 +261,7 @@ export function discoverProduct(
 			interfaces: ["cli", "docs", "config", "mcp"],
 			priority: 10,
 			seed: `Application developer shipping on ${productName}. Uses TypeScript, package scripts, and ${hasCli ? "the product CLI" : "repo scripts"}. Wants narrow green checks and clear failures. Product: ${productSummary.slice(0, 120)}`,
-			source: ["package.json", hasCli ? "packages/cli" : "packages/", "README.md"],
+			source: ["package.json", hasCli ? "packages/core/commands" : "packages/", "README.md"],
 			projects: [...new Set(dxProjects)],
 		});
 		personaPlans.push({
@@ -287,7 +284,7 @@ export function discoverProduct(
 			interfaces: ["mcp", "config", "docs", "cli"],
 			priority: 12,
 			seed: `Operator configuring coding agents for ${productName}: MCP servers, skills, hooks, plugins, and secretless-first keys. Accountable for egress and setup friction.`,
-			source: ["AGENTS.md", "docs/agent-tooling.md", ".mcp.json"].filter((p) =>
+			source: ["AGENTS.md", "docs/development/agent-tooling.md", ".mcp.json"].filter((p) =>
 				existsSync(path.join(root, p)),
 			),
 			projects: hasMcp ? ["root", "mcp"] : ["root"],
@@ -343,19 +340,38 @@ export function discoverProduct(
 			projects: ["site"],
 		});
 	}
-	if (hasDesignMd) {
+	const designLint = scripts["design:lint"] ?? "";
+	const hasTrustedVisualCheck =
+		/(?:^|[\s"'])(?:\.\/)?scripts\/checks\/visual-tokens\.mts(?:$|[\s"'])/u.test(
+			designLint,
+		) && existsSync(path.join(root, "scripts/checks/visual-token-contract.json"));
+	if (hasVisualTokens && hasTrustedVisualCheck) {
 		featurePlans.push({
 			id: "design-system-contract",
 			title: "Design system contract is agent-followable",
-			seed: `A designer or agent edits UI using the DESIGN.md contract; design lint (or equivalent) fails closed on contrast/token breaks with file references.`,
+			seed: `A designer or agent edits implemented UI tokens; visual checks fail on contrast violations with file references.`,
 			experiences: ["ux", "dx"],
 			driver: "cli",
-			surfaces: scripts["design:lint"]
-				? ["pnpm run design:lint"]
-				: designMd
-					? [`file:${path.relative(root, designMd)}`]
-					: [],
-			source: [designMd || "DESIGN.md"],
+			surfaces: ["pnpm run design:lint"],
+			source: [visualTokens || "site/src/styles/global.css"],
+			personaExperiences: ["ux", "dx"],
+			projects: hasSite ? ["site", "root"] : ["root"],
+		});
+	} else if (hasSite || hasVisualTokens) {
+		const source = visualTokens
+			? path.relative(root, visualTokens)
+			: "site/src/styles/global.css";
+		notes.push(
+			`Unresolved visual check: ${source} has no executable design:lint contrast gate.`,
+		);
+		featurePlans.push({
+			id: "design-system-contract-unresolved",
+			title: "Unresolved: executable visual-token contrast gate",
+			seed: `The discovered palette is not an executed check. Add an executable design:lint contrast gate before claiming visual validation.`,
+			experiences: ["ux", "dx"],
+			driver: "cli",
+			surfaces: [],
+			source: [source],
 			personaExperiences: ["ux", "dx"],
 			projects: hasSite ? ["site", "root"] : ["root"],
 		});
@@ -413,7 +429,7 @@ export function discoverProduct(
 			surfaces: scripts["doctor"]
 				? ["pnpm run doctor"]
 				: ["pnpm exec hobo --help", "pnpm run doctor"].filter(Boolean),
-			source: ["packages/cli", "packages/hobo", "package.json"],
+			source: ["packages/core/commands", "apps/cli", "package.json"],
 			personaExperiences: ["dx", "ax"],
 			projects: ["cli", "hobo", "root"].filter(
 				(id) => selection.allProjects || selectedIds.has(id) || id === "root",
@@ -429,36 +445,14 @@ export function discoverProduct(
 			experiences: ["ax", "dx"],
 			driver: "cli",
 			surfaces: [
-				existsSync(path.join(root, "scripts/setup-agent-tools.sh"))
-					? "bash scripts/setup-agent-tools.sh --help"
-					: "file:docs/agent-tooling.md",
+				existsSync(path.join(root, "scripts/agent/setup-tools.sh"))
+					? "bash scripts/agent/setup-tools.sh --help"
+					: "file:docs/development/agent-tooling.md",
 			],
-			source: ["docs/agent-tooling.md", "AGENTS.md", ".mcp.json"],
+			source: ["docs/development/agent-tooling.md", "AGENTS.md", ".mcp.json"],
 			personaExperiences: ["ax"],
 			projects: hasMcp ? ["root", "mcp"] : ["root"],
 		});
-	}
-
-	if (hasDraftExpProofs) {
-		const expTypes = listDirs(path.join(root, "src/draft/exp-proofs")).filter(
-			(d) => ["ux", "dx", "cx", "ax", "api"].includes(d),
-		);
-		if (expTypes.length) {
-			notes.push(
-				`Draft exp-proofs present (${expTypes.join(", ")}) — product journeys may later promote from proofs.`,
-			);
-			featurePlans.push({
-				id: "draft-experience-proof-navigation",
-				title: "Draft experience proofs are navigable",
-				seed: `A platform engineer or agent locates experience proofs under src/draft/exp-proofs/ for ${productName} and understands classification (ux/dx/ax/…) without guessing.`,
-				experiences: ["dx", "ax"],
-				driver: "cli",
-				surfaces: ["file:src/draft/exp-proofs/_classification.md"],
-				source: ["src/draft/exp-proofs/"],
-				personaExperiences: ["dx", "ax"],
-				projects: ["root"],
-			});
-		}
 	}
 
 	// Example apps as light features when selected
@@ -536,12 +530,11 @@ export function discoverProduct(
 			: selection.projects.map((p) => p.id),
 		signals: {
 			hasSite,
-			hasDesignMd,
+			hasVisualTokens,
 			hasCli,
 			hasMcp,
 			hasAgentsMd,
 			hasPackageScripts: scriptNames.length > 0,
-			hasDraftExpProofs,
 			scriptNames: pickScripts(scripts, scriptNames).slice(0, 30),
 			sitePages: sitePages.slice(0, 40),
 			packages: packages.slice(0, 80),

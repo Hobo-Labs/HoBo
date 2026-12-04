@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import type { JsonValue } from "../lib/inspectable.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const SCRIPT = "scripts/ensure-hooks-path.sh";
+const SCRIPT = "scripts/dev/ensure-hooks-path.sh";
 const tag = Object.prototype.toString;
 
 function isRecord(
@@ -82,6 +82,18 @@ const AGENTS = [
 			configured(".cursor/hooks.json", ["hooks", "sessionStart", 0, "command"]),
 	},
 	{
+		agent: "Gemini",
+		command: () =>
+			configured(".gemini/settings.json", [
+				"hooks",
+				"SessionStart",
+				0,
+				"hooks",
+				0,
+				"command",
+			]),
+	},
+	{
 		agent: "Copilot",
 		command: () =>
 			configured(".github/hooks/git-hooks-path.json", [
@@ -133,7 +145,7 @@ function git(cwd: string, args: string[]) {
 /** Gives a checkout the two things the script looks for. */
 function furnish(dir: string): string {
 	mkdirSync(join(dir, ".githooks"), { recursive: true });
-	mkdirSync(join(dir, "scripts"), { recursive: true });
+	mkdirSync(join(dir, "scripts", "dev"), { recursive: true });
 	copyFileSync(join(root, SCRIPT), join(dir, SCRIPT));
 	return dir;
 }
@@ -194,7 +206,7 @@ const script = (dir: string, extra: Record<string, string> = {}) =>
 // worktree sharing another checkout's node_modules) never runs. Each agent's
 // session-start hook runs scripts/ensure-hooks-path.sh to close that, and it
 // must never get in a session's way doing it.
-describe("scripts/ensure-hooks-path.sh", () => {
+describe("scripts/dev/ensure-hooks-path.sh", () => {
 	it("points an unset core.hooksPath at .githooks, silently", () => {
 		const repo = checkout();
 		const result = script(repo);
@@ -227,7 +239,7 @@ describe("scripts/ensure-hooks-path.sh", () => {
 		assert.equal(hooksPath(repo), "my-hooks");
 	});
 
-	it("honours the opt-outs scripts/install-hooks.mts honours", () => {
+	it("honours the opt-outs scripts/dev/install-hooks.mts honours", () => {
 		for (const optOut of [
 			{ HOBO_SKIP_HOOKS: "1" },
 			{ HOBO_SKIP_HOOKS: "TRUE" },

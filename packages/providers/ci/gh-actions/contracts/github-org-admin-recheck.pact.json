@@ -1,0 +1,8 @@
+{
+  "consumer": { "name": "HoBoCiMcpOauthRefresh" },
+  "provider": { "name": "GitHubOrgMembershipApi" },
+  "interactions": [
+    { "description": "read a named member's organization membership with the installation token", "request": { "method": "GET", "path": "/orgs/test-org/memberships/test-owner" }, "response": { "status": 200, "body": { "role": "admin", "state": "active", "user": { "id": 7, "login": "test-owner" } } } }
+  ],
+  "metadata": { "pactSpecification": { "version": "3.0.0" } }
+}

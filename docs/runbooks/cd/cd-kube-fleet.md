@@ -1,16 +1,15 @@
 ---
 type: Runbook
 title: "HoBo.CD runbook: Kubernetes fleets"
-description: "ClusterProfile import and OCM/Karmada realizers. Assembled from the Runbook section of packages/cd-kube-fleet/README.md."
+description: "ClusterProfile import and OCM/Karmada realizers. Assembled from the Runbook section of packages/cd/kube-fleet/README.md."
 tags: [hobo, cd, runbook, cd-kube-fleet]
 ---
 
 # HoBo.CD runbook: Kubernetes fleets
 
-ClusterProfile import and OCM/Karmada realizers. This page is assembled from the **Runbook** section of `packages/cd-kube-fleet/README.md`,
+ClusterProfile import and OCM/Karmada realizers. This page is assembled from the **Runbook** section of `packages/cd/kube-fleet/README.md`,
 which stays the source of truth; update that section and re-assemble. The
-symptom index is [index.md](./index.md); the design is
-[continuous-delivery.md](../../design/continuous-delivery.md).
+symptom index is [index.md](./index.md).
 
 ## Procedures
 

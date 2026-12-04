@@ -13,7 +13,7 @@ import {
 	cliBundlePlan,
 	packCliBundle,
 	restoreCliBundle,
-} from "../ci/release-freight-cli.mts";
+} from "../release/release-freight-cli.mts";
 
 const REVISION = "0123456789abcdef0123456789abcdef01234567";
 const OTHER = "fedcba9876543210fedcba9876543210fedcba98";
@@ -38,8 +38,8 @@ const dryRun = (
 function workspace(): string {
 	const root = mkdtempSync(join(tmpdir(), "hobo-cli-bundle-"));
 	for (const [dir, file] of [
-		["packages/hobo", "index.js"],
-		["packages/cd", "provenance/index.js"],
+		["apps/cli", "index.js"],
+		["packages/cd/core", "provenance/index.js"],
 	] as const) {
 		mkdirSync(join(root, dir, "dist", file, ".."), { recursive: true });
 		writeFileSync(join(root, dir, "dist", file), `// ${dir}\n`);
@@ -50,32 +50,32 @@ function workspace(): string {
 
 const plan = cliBundlePlan(
 	dryRun([
-		{ package: "@hobo/hobo", directory: "packages/hobo" },
-		{ package: "@hobo/cd", directory: "packages/cd" },
+		{ package: "@hobo/cli", directory: "apps/cli" },
+		{ package: "@hobo/cd-core", directory: "packages/cd/core" },
 	]),
 );
 
 describe("cliBundlePlan", () => {
-	it("reads the @hobo/hobo build closure from turbo's dry run, sorted", () => {
+	it("reads the @hobo/cli build closure from turbo's dry run, sorted", () => {
 		expect(plan.map((entry) => entry.directory)).toEqual([
-			"packages/cd",
-			"packages/hobo",
+			"apps/cli",
+			"packages/cd/core",
 		]);
 	});
 
-	it("refuses a closure without @hobo/hobo", () => {
+	it("refuses a closure without @hobo/cli", () => {
 		expect(() =>
 			cliBundlePlan(
-				dryRun([{ package: "@hobo/cd", directory: "packages/cd" }]),
+				dryRun([{ package: "@hobo/cd-core", directory: "packages/cd/core" }]),
 			),
-		).toThrow(/@hobo\/hobo/u);
+		).toThrow(/@hobo\/cli/u);
 	});
 
 	it("refuses a task whose outputs are not dist/** (it would ship half a build)", () => {
 		expect(() =>
 			cliBundlePlan(
 				dryRun([
-					{ package: "@hobo/hobo", directory: "packages/hobo" },
+					{ package: "@hobo/cli", directory: "apps/cli" },
 					{
 						package: "@hobo/x",
 						directory: "packages/x",
@@ -91,7 +91,7 @@ describe("cliBundlePlan", () => {
 			expect(() =>
 				cliBundlePlan(
 					dryRun([
-						{ package: "@hobo/hobo", directory: "packages/hobo" },
+						{ package: "@hobo/cli", directory: "apps/cli" },
 						{ package: "@hobo/x", directory },
 					]),
 				),
@@ -106,12 +106,12 @@ describe("cliBundlePlan", () => {
 				schema: "hobo.release-cli-bundle/v1",
 				revision: REVISION,
 				packages: [
-					{ package: "@hobo/hobo", directory: "packages/hobo" },
-					{ package: "@hobo/cd", directory: "packages/cd" },
+					{ package: "@hobo/cli", directory: "apps/cli" },
+					{ package: "@hobo/cd-core", directory: "packages/cd/core" },
 				],
 			}),
 		);
-		spawnSync("ln", ["-s", "/etc", join(staged, "packages/hobo/dist/etc")]);
+		spawnSync("ln", ["-s", "/etc", join(staged, "apps/cli/dist/etc")]);
 		const linked = join(staged, "..", `${REVISION.slice(0, 8)}-link.tgz`);
 		spawnSync("tar", [
 			"-czf",
@@ -119,8 +119,8 @@ describe("cliBundlePlan", () => {
 			"-C",
 			staged,
 			"hobo-release-cli.json",
-			"packages/hobo/dist",
-			"packages/cd/dist",
+			"apps/cli/dist",
+			"packages/cd/core/dist",
 		]);
 		const digest = `sha256:${spawnSync("sha256sum", [linked], {
 			encoding: "utf8",
@@ -148,8 +148,8 @@ describe("packCliBundle + restoreCliBundle", () => {
 		});
 		expect(packed.digest).toMatch(/^sha256:[0-9a-f]{64}$/u);
 		const target = workspace();
-		spawnSync("rm", ["-rf", join(target, "packages/hobo/dist")]);
-		spawnSync("rm", ["-rf", join(target, "packages/cd/dist")]);
+		spawnSync("rm", ["-rf", join(target, "apps/cli/dist")]);
+		spawnSync("rm", ["-rf", join(target, "packages/cd/core/dist")]);
 		restoreCliBundle({
 			root: target,
 			bundle: out,
@@ -158,16 +158,16 @@ describe("packCliBundle + restoreCliBundle", () => {
 		});
 		expect(
 			readFileSync(
-				join(target, "packages/cd/dist/provenance/index.js"),
+				join(target, "packages/cd/core/dist/provenance/index.js"),
 				"utf8",
 			),
-		).toBe("// packages/cd\n");
-		expect(existsSync(join(target, "packages/hobo/dist/index.js"))).toBe(true);
+		).toBe("// packages/cd/core\n");
+		expect(existsSync(join(target, "apps/cli/dist/index.js"))).toBe(true);
 	});
 
 	it("refuses to pack a closure that was not built", () => {
 		const source = workspace();
-		spawnSync("rm", ["-rf", join(source, "packages/cd/dist")]);
+		spawnSync("rm", ["-rf", join(source, "packages/cd/core/dist")]);
 		expect(() =>
 			packCliBundle({
 				root: source,
@@ -175,7 +175,7 @@ describe("packCliBundle + restoreCliBundle", () => {
 				revision: REVISION,
 				out: join(source, "cli.tgz"),
 			}),
-		).toThrow(/packages\/cd\/dist/u);
+		).toThrow(/packages\/cd\/core\/dist/u);
 	});
 
 	it("refuses a bundle whose digest is not the build job's", () => {
@@ -221,11 +221,10 @@ describe("packCliBundle + restoreCliBundle", () => {
 			revision: REVISION,
 			out,
 		});
-		// A second archive with the same manifest plus one file outside dist/.
 		const staged = mkdtempSync(join(tmpdir(), "hobo-cli-evil-"));
 		spawnSync("tar", ["-xzf", out, "-C", staged]);
-		mkdirSync(join(staged, "packages/hobo/src"), { recursive: true });
-		writeFileSync(join(staged, "packages/hobo/src/evil.js"), "x");
+		mkdirSync(join(staged, "apps/cli/src"), { recursive: true });
+		writeFileSync(join(staged, "apps/cli/src/evil.js"), "x");
 		const evil = join(staged, "..", `${digest.slice(7, 15)}-evil.tgz`);
 		spawnSync("tar", [
 			"-czf",
@@ -256,12 +255,12 @@ describe("packCliBundle + restoreCliBundle", () => {
 				schema: "hobo.release-cli-bundle/v1",
 				revision: REVISION,
 				packages: [
-					{ package: "@hobo/hobo", directory: "packages/hobo" },
-					{ package: "@hobo/cd", directory: "packages/cd" },
+					{ package: "@hobo/cli", directory: "apps/cli" },
+					{ package: "@hobo/cd-core", directory: "packages/cd/core" },
 				],
 			}),
 		);
-		spawnSync("ln", ["-s", "/etc", join(staged, "packages/hobo/dist/etc")]);
+		spawnSync("ln", ["-s", "/etc", join(staged, "apps/cli/dist/etc")]);
 		const linked = join(staged, "..", `${REVISION.slice(0, 8)}-link.tgz`);
 		spawnSync("tar", [
 			"-czf",
@@ -269,8 +268,8 @@ describe("packCliBundle + restoreCliBundle", () => {
 			"-C",
 			staged,
 			"hobo-release-cli.json",
-			"packages/hobo/dist",
-			"packages/cd/dist",
+			"apps/cli/dist",
+			"packages/cd/core/dist",
 		]);
 		const digest = `sha256:${spawnSync("sha256sum", [linked], {
 			encoding: "utf8",

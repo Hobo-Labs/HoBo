@@ -13,8 +13,7 @@ timestamp: 2026-07-30T00:00:00Z
 ```text
 packages/<name>/{src,test,contracts,data-models}
 apps|site/
-src/draft/<kind>/…          # proofs, not production growth
-docs/design/                # design suite
+docs/reference/             # glossary and contract references
 scripts/                    # repo automation
 .agents/skills + .claude/skills  # mirrored agent skills
 ```
@@ -24,8 +23,6 @@ scripts/                    # repo automation
 - Parallel work: edit one package/feature folder
 - Avoid shared global files unless task requires
 - Production packages scaffolded (konsistent)
-- Draft taxonomy with gate-enforced artifacts
-- Promotion freezes draft after lift-and-leave
 
 ## Uncertainty smells
 
@@ -37,4 +34,4 @@ scripts/                    # repo automation
 
 - OKF `index.md` maps
 - `AGENTS.md` package map for EventStore / stations / etc.
-- `docs/design/index.md` design suite entry
+- `docs/index.md` documentation hub

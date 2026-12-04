@@ -13,7 +13,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const script = join(root, "scripts/check-docs-freshness.ts");
+const script = join(root, "scripts/checks/docs-freshness.ts");
 const tsx = import.meta.resolve("tsx");
 
 function write(path: string, contents: string): void {
@@ -63,10 +63,10 @@ describe("docs freshness dependency paths", () => {
 			git(repo, ["add", ".gitignore", "README.md", "src/a.ts"]);
 			git(repo, ["commit", "--quiet", "-m", "fixture"]);
 
-			mkdirSync(join(repo, "src/draft/x"), { recursive: true });
-			symlinkSync(dependencies, join(repo, "src/draft/x/node_modules"), "dir");
+			mkdirSync(join(repo, "packages/x"), { recursive: true });
+			symlinkSync(dependencies, join(repo, "packages/x/node_modules"), "dir");
 			write(
-				join(repo, "src/draft/y/node_modules/pkg/index.js"),
+				join(repo, "packages/y/node_modules/pkg/index.js"),
 				"module.exports = {};\n",
 			);
 

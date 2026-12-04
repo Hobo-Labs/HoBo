@@ -10,7 +10,6 @@
 				"yard:webernetes",
 				"yard:cloudflare",
 				"yard:netlify",
-				"yard:vercel",
 				"yard:lakebed"
 			]
 		},

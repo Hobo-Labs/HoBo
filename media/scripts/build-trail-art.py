@@ -8,15 +8,15 @@ Nothing here draws and nothing here generates. It takes art that has already
 been looked at and approved (the Reference tier, `media/public/reference/`)
 and normalizes it into what the site ships:
 
-  site/public/parallax/landmarks/<name>.png
+  apps/site/public/parallax/landmarks/<name>.png
       Everything that stands beside the trail: the five approved scene props
       and the props cut from the reviewed prop boards. Paper to alpha, one
       line weight across the set, the same grayscale + alpha the plates use.
-      Stood on the trail by site/src/lib/trail-props.ts.
+      Stood on the trail by apps/site/src/lib/trail-props.ts.
 
-  site/public/cast/<name>.png
+  apps/site/public/cast/<name>.png
       One sheet per hobit, cut from that character's reviewed pose board and
-      packed to the contract in site/public/cast/cast.json: a 6x2 grid of
+      packed to the contract in apps/site/public/cast/cast.json: a 6x2 grid of
       256px cells, the same pose in the same cell on every sheet, feet on one
       baseline and the body on one centre column.
 
@@ -27,7 +27,7 @@ a run to the Reference tier is a person looking at it. See AGENTS.md,
 "Generated-art rules".
 
 Three rules this follows, learned the hard way on Bo's own sheets
-(site/public/parallax/README.md):
+(apps/site/public/parallax/README.md):
 
   * Enclosure, not brightness, separates ink from paper. The paper is
     flood-filled from the border; anything the fill cannot reach is opaque
@@ -57,8 +57,8 @@ REFERENCE = ROOT / "media" / "public" / "reference"
 PROPS = REFERENCE / "scene-props"
 PROP_BOARDS = REFERENCE / "trail-props"
 CAST_BOARDS = REFERENCE / "cast"
-LANDMARKS_OUT = ROOT / "site" / "public" / "parallax" / "landmarks"
-CAST_OUT = ROOT / "site" / "public" / "cast"
+LANDMARKS_OUT = ROOT / "apps" / "site" / "public" / "parallax" / "landmarks"
+CAST_OUT = ROOT / "apps" / "site" / "public" / "cast"
 
 LEVELS = 8  # posterization steps for both channels, as the plates use
 

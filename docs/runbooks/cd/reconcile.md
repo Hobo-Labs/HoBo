@@ -1,16 +1,15 @@
 ---
 type: Runbook
 title: "HoBo.CD runbook: Reconcilers and drift"
-description: "Leases, convergence, realizers and drift. Assembled from the Runbook section of packages/cd/src/reconcile/README.md."
+description: "Leases, convergence, realizers and drift. Assembled from the Runbook section of packages/cd/core/src/reconcile/README.md."
 tags: [hobo, cd, runbook, reconcile]
 ---
 
 # HoBo.CD runbook: Reconcilers and drift
 
-Leases, convergence, realizers and drift. This page is assembled from the **Runbook** section of `packages/cd/src/reconcile/README.md`,
+Leases, convergence, realizers and drift. This page is assembled from the **Runbook** section of `packages/cd/core/src/reconcile/README.md`,
 which stays the source of truth; update that section and re-assemble. The
-symptom index is [index.md](./index.md); the design is
-[continuous-delivery.md](../../design/continuous-delivery.md).
+symptom index is [index.md](./index.md).
 
 ## Procedures
 
@@ -26,4 +25,4 @@ symptom index is [index.md](./index.md); the design is
 | Many `attribute-truncated` / `attribute-dropped` | as named | The bound posture packs request too much; narrow `observe_fields`. |
 | `departure-keep-violated` | `departure-keep-violated` | A realizer deleted a kept resource. Restore it from backup and fix the realizer to honour `keep`. |
 | Camp shows `OBSERVED`, never converges | `observe-only` | The Camp is `OBSERVE_ONLY`. Promote it with `camp.manage` when adoption is complete. |
-| `store-unavailable` / `lease-unsupported` | as named | The journal is down, or the store has no subscription leases. Run on `@hobo/storage-sqlite` / `@hobo/storage-postgres`. |
+| `store-unavailable` / `lease-unsupported` | as named | The journal is down, or the store has no subscription leases. Run on `@hobo/data-eventstore-sqlite` / `@hobo/data-eventstore-postgres`. |

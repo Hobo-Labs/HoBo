@@ -1,0 +1,37 @@
+{
+  "consumer": {
+    "name": "HoboHostedControlClient"
+  },
+  "provider": {
+    "name": "HoboHostedControl"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  },
+  "interactions": [
+    {
+      "description": "account snapshots cannot be written through the read endpoint",
+      "request": {
+        "method": "PUT",
+        "path": "/ci/accounts/self/account",
+        "body": {}
+      },
+      "response": {
+        "status": 404
+      }
+    },
+    {
+      "description": "policy-only principal cannot publish observed usage",
+      "request": {
+        "method": "POST",
+        "path": "/ci/accounts/self/observations",
+        "body": {}
+      },
+      "response": {
+        "status": 403
+      }
+    }
+  ]
+}

@@ -19,7 +19,7 @@ timestamp: 2026-07-30T00:00:00Z
 - ESLint / oxlint / biome / custom script linters
 - `tsc --noEmit` vs project build
 - Architecture guards (`architecture:guard`, `konsistent`)
-- Doc linters (`docs:design-lint`, `docs:cli-lint`)
+- Doc linters (`docs:links`, `docs:cli-lint`)
 
 ## HoBo anchors
 
@@ -44,7 +44,7 @@ timestamp: 2026-07-30T00:00:00Z
 
 ```gherkin
 Feature: Staged architecture guard
-  Scenario: Edit one draft package
+  Scenario: Edit one workspace package
     When I run architecture:guard:staged
-    Then only changed proof packages are scanned
+    Then only changed packages are scanned
 ```

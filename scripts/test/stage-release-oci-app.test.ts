@@ -5,8 +5,10 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +16,7 @@ import { basename, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+	deployedWorkspacePackageDirs,
 	moveExtractedPackageDir,
 	RELEASE_OCI_STAGE_SPECS,
 	releaseOciAffectedImageIds,
@@ -23,16 +26,15 @@ import {
 	releaseOciStagingLocation,
 	releaseOciTurboBuildArgs,
 	releasePnpmStore,
-	resolveReleaseTurboBase,
 	sdkOverlayExtractRoot,
 	stageReleaseOciApp,
-} from "../ci/stage-release-oci-app.mts";
-import { SDK_PACKAGES } from "../ci/stage-sdk-artifacts.mts";
+} from "../release/stage-release-oci-app.mts";
+import { SDK_PACKAGES } from "../release/stage-sdk-artifacts.mts";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
+import { listPackageDirs } from "../lib/workspace-packages.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
-/** Documents the deploy context leaves out by file name. */
 const NAMED_DOCUMENTS = new Set([
 	"README.md",
 	"readme.md",
@@ -46,140 +48,45 @@ const WorkspaceManifest = z.object({
 	files: z.array(z.string()).default([]),
 });
 
-// The three cases that take this do nothing but spawn git, some ten processes
-// each against a fresh repository, and on a loaded runner those spawns alone
-// have passed the 10 s default. No network is involved: the repositories have
-// no remote.
-const GIT_FIXTURE_TIMEOUT_MS = 30_000;
-
 describe("release OCI app staging", () => {
-	it("resolves the Turbo base on a sparse PR checkout", {
-		timeout: GIT_FIXTURE_TIMEOUT_MS,
-	}, () => {
-		const repo = mkdtempSync(join(tmpdir(), "hobo-release-turbo-base-"));
-		const git = (...args: string[]): void => {
-			const result = spawnSync("git", args, { cwd: repo, stdio: "ignore" });
-			expect(result.status).toBe(0);
-		};
+	it("honors the runner's memory-aware Turbo limit when building release images", () => {
+		const previous = process.env.HOBO_TURBO_CONCURRENCY;
 		try {
-			git("init", "--quiet");
-			for (const message of ["base", "merge"]) {
-				git(
-					"-c",
-					"user.name=Release Test",
-					"-c",
-					"user.email=release@example.com",
-					"-c",
-					"commit.gpgsign=false",
-					"commit",
-					"--allow-empty",
-					"-m",
-					message,
-				);
-			}
-			expect(resolveReleaseTurboBase(repo, "origin/main")).toBe("HEAD^1");
-			expect(resolveReleaseTurboBase(repo, "HEAD")).toBe("HEAD");
-			expect(() => resolveReleaseTurboBase(repo, "refs/heads/missing")).toThrow(
-				/HOBO_RELEASE_TURBO_BASE=refs\/heads\/missing does not resolve/,
-			);
-		} finally {
-			rmSync(repo, { recursive: true, force: true });
-		}
-	});
-
-	it("builds the full importer closure on tag release when origin/main is absent", {
-		timeout: GIT_FIXTURE_TIMEOUT_MS,
-	}, () => {
-		const repo = mkdtempSync(join(tmpdir(), "hobo-release-turbo-tag-"));
-		const previousRef = process.env.GITHUB_REF;
-		const previousEvent = process.env.GITHUB_EVENT_NAME;
-		const git = (...args: string[]): void => {
-			const result = spawnSync("git", args, { cwd: repo, stdio: "ignore" });
-			expect(result.status).toBe(0);
-		};
-		try {
-			git("init", "--quiet");
-			git(
-				"-c",
-				"user.name=Release Test",
-				"-c",
-				"user.email=release@example.com",
-				"-c",
-				"commit.gpgsign=false",
-				"commit",
-				"--allow-empty",
-				"-m",
-				"tag",
-			);
-			process.env.GITHUB_REF = "refs/tags/v0.0.0-alpha.0";
-			delete process.env.GITHUB_EVENT_NAME;
-			expect(resolveReleaseTurboBase(repo, "origin/main")).toBeUndefined();
-			process.env.GITHUB_EVENT_NAME = "workflow_dispatch";
-			expect(resolveReleaseTurboBase(repo, "origin/main")).toBeUndefined();
-		} finally {
-			if (previousRef === undefined) delete process.env.GITHUB_REF;
-			else process.env.GITHUB_REF = previousRef;
-			if (previousEvent === undefined) delete process.env.GITHUB_EVENT_NAME;
-			else process.env.GITHUB_EVENT_NAME = previousEvent;
-			rmSync(repo, { recursive: true, force: true });
-		}
-	});
-
-	it("combines SCM-affected and requested image filters", {
-		timeout: GIT_FIXTURE_TIMEOUT_MS,
-	}, () => {
-		const repo = mkdtempSync(join(tmpdir(), "hobo-release-turbo-filters-"));
-		const previousBase = process.env.HOBO_RELEASE_TURBO_BASE;
-		const git = (...args: string[]): void => {
-			const result = spawnSync("git", args, { cwd: repo, stdio: "ignore" });
-			expect(result.status).toBe(0);
-		};
-		try {
-			git("init", "--quiet");
-			for (const message of ["base", "head"]) {
-				git(
-					"-c",
-					"user.name=Release Test",
-					"-c",
-					"user.email=release@example.com",
-					"-c",
-					"commit.gpgsign=false",
-					"commit",
-					"--allow-empty",
-					"-m",
-					message,
-				);
-			}
-			process.env.HOBO_RELEASE_TURBO_BASE = "HEAD^1";
+			process.env.HOBO_TURBO_CONCURRENCY = "1";
 			expect(
-				releaseOciTurboBuildArgs(repo, [
-					"@hobo/hobo...",
-					"@hobo/ci-gh-actions...",
-				]),
+				releaseOciTurboBuildArgs("/no-checkout-needed", ["@hobo/core"]),
+			).toContain("--concurrency=1");
+		} finally {
+			if (previous === undefined) delete process.env.HOBO_TURBO_CONCURRENCY;
+			else process.env.HOBO_TURBO_CONCURRENCY = previous;
+		}
+	});
+
+	it("always builds only the requested deployable closure", () => {
+		const previousBase = process.env.HOBO_RELEASE_TURBO_BASE;
+		try {
+			process.env.HOBO_RELEASE_TURBO_BASE = "v0.0.0-alpha.2";
+			expect(
+				releaseOciTurboBuildArgs(
+					"/no-checkout-needed",
+					["@hobo/cli...", "@hobo/ci-gh-actions..."],
+					{},
+				),
 			).toEqual([
 				"exec",
 				"turbo",
 				"run",
 				"build",
-				"--filter=...[HEAD^1...HEAD]",
-				"--filter=@hobo/hobo...",
+				"--filter=@hobo/cli...",
 				"--filter=@hobo/ci-gh-actions...",
 			]);
-			delete process.env.HOBO_RELEASE_TURBO_BASE;
-			expect(releaseOciTurboBuildArgs(repo, ["hobo-site..."])).toEqual([
-				"exec",
-				"turbo",
-				"run",
-				"build",
-				"--filter=hobo-site...",
-			]);
+			expect(() => releaseOciTurboBuildArgs("/no-checkout-needed", [])).toThrow(
+				/requires at least one image filter/,
+			);
 		} finally {
-			if (previousBase === undefined) {
+			if (previousBase === undefined)
 				delete process.env.HOBO_RELEASE_TURBO_BASE;
-			} else {
-				process.env.HOBO_RELEASE_TURBO_BASE = previousBase;
-			}
-			rmSync(repo, { recursive: true, force: true });
+			else process.env.HOBO_RELEASE_TURBO_BASE = previousBase;
 		}
 	});
 
@@ -191,7 +98,7 @@ describe("release OCI app staging", () => {
 	});
 
 	it.each([
-		["hobo-cli", "@hobo/hobo", "@hobo/hobo..."],
+		["hobo-cli", "@hobo/cli", "@hobo/cli..."],
 		["hobo-codegen", "@hobo/schema-tools", "@hobo/schema-tools..."],
 		["hobo-ci-serve", "@hobo/ci-gh-actions", "@hobo/ci-gh-actions..."],
 	])("stages %s as a deployed app", (imageId, packageName, buildFilter) => {
@@ -256,18 +163,23 @@ describe("release OCI app staging", () => {
 		});
 		expect(releaseOciStagingLocation("hobo-cli", options)).toEqual(location);
 		expect(
-			releaseOciDeployArgs("@hobo/hobo", "app", storeDir, location.hardlink),
+			releaseOciDeployArgs("@hobo/cli", "app", storeDir, location.hardlink),
 		).toContain("--config.package-import-method=hardlink");
 	});
 
-	it("prefers npm_config_store_dir without shelling out to pnpm", () => {
+	it("uses the configured store when pnpm is unavailable", () => {
 		const storeDir = resolve("/pnpm-store");
-		expect(
-			releasePnpmStore(root, {
-				npm_config_store_dir: storeDir,
-				PATH: "/usr/bin",
-			}),
-		).toBe(storeDir);
+		const emptyPath = mkdtempSync(join(tmpdir(), "hobo-no-pnpm-"));
+		try {
+			expect(
+				releasePnpmStore(root, {
+					npm_config_store_dir: storeDir,
+					PATH: emptyPath,
+				}),
+			).toBe(storeDir);
+		} finally {
+			rmSync(emptyPath, { recursive: true, force: true });
+		}
 	});
 
 	it("pins the workspace store for a deployment on another filesystem", () => {
@@ -281,11 +193,11 @@ describe("release OCI app staging", () => {
 			});
 			expect(result.status, result.stderr).toBe(0);
 			expect(result.stdout.trim()).toBe(storeDir);
-			expect(releaseOciDeployArgs("@hobo/hobo", target, storeDir)).toContain(
+			expect(releaseOciDeployArgs("@hobo/cli", target, storeDir)).toContain(
 				storeDir,
 			);
 			expect(() =>
-				releaseOciDeployArgs("@hobo/hobo", target, "relative"),
+				releaseOciDeployArgs("@hobo/cli", target, "relative"),
 			).toThrow();
 		} finally {
 			rmSync(target, { recursive: true, force: true });
@@ -294,7 +206,7 @@ describe("release OCI app staging", () => {
 
 	it("keeps in-repo staging and default imports without a store", () => {
 		expect(releaseOciStagingLocation("hobo-cli", { root, env: {} })).toEqual({
-			stagingRoot: join(root, "deploy/release-images/.staging/hobo-cli"),
+			stagingRoot: join(root, "deploy/release/images/.staging/hobo-cli"),
 			hardlink: false,
 		});
 	});
@@ -309,7 +221,7 @@ describe("release OCI app staging", () => {
 				mkdir: () => undefined,
 			}),
 		).toEqual({
-			stagingRoot: join(root, "deploy/release-images/.staging/hobo-cli"),
+			stagingRoot: join(root, "deploy/release/images/.staging/hobo-cli"),
 			hardlink: false,
 		});
 	});
@@ -367,6 +279,16 @@ describe("release OCI app staging", () => {
 			expect(
 				readFileSync(join(fixtureRoot, "allowed/.hobo-cli-candidate"), "utf8"),
 			).toBe("hobo-cli:candidate\n");
+			stageReleaseOciApp("hobo-mcp", join(fixtureRoot, "namespaced"), {
+				root,
+				cliCandidateRef: "hobo-cli:candidate-hobo-mcp",
+			});
+			expect(
+				readFileSync(
+					join(fixtureRoot, "namespaced/.hobo-cli-candidate"),
+					"utf8",
+				),
+			).toBe("hobo-cli:candidate-hobo-mcp\n");
 		} finally {
 			rmSync(fixtureRoot, { recursive: true, force: true });
 		}
@@ -426,7 +348,6 @@ describe("release OCI app staging", () => {
 		expect(excluded("keep/a/b/file.js")).toBe(false);
 		expect(excluded("keep/a/b/run.log")).toBe(true);
 		expect(excluded("keep/run.log")).toBe(true);
-		// A later rule wins, and a rule on a directory covers what is in it.
 		expect(excluded("keep/x.log")).toBe(false);
 		expect(releaseOciDockerignoreExcludes("a/**/t/**\n", "a/b/t/c/d")).toBe(
 			true,
@@ -444,7 +365,7 @@ describe("release OCI app staging", () => {
 				"package.json",
 				"node_modules/zod/index.js",
 				".git/config",
-				"packages/hobo/src/index.ts",
+				"apps/cli/src/index.ts",
 				"app-old/dist/index.js",
 			])
 				expect(
@@ -461,7 +382,7 @@ describe("release OCI app staging", () => {
 		for (const [id, spec] of Object.entries(RELEASE_OCI_STAGE_SPECS)) {
 			const rules = releaseOciDockerignore(spec);
 			const dockerfile = readFileSync(
-				join(root, "deploy/release-images", id, "Dockerfile"),
+				join(root, "deploy/release/images", id, "Dockerfile"),
 				"utf8",
 			);
 			const sources = dockerfile
@@ -489,7 +410,7 @@ describe("release OCI app staging", () => {
 						"app/dist/bin/hobo.js",
 						"app/node_modules/zod/index.cjs",
 						"app/node_modules/.pnpm/pg@8.0.0/node_modules/pg/lib/native/index.js",
-						"app/node_modules/@hobo/wit/wit/world.wit",
+						"app/node_modules/@hobo/runtime-wit/wit/world.wit",
 						"app/node_modules/x/build/Release/addon.node",
 						"app/node_modules/x/dist/module.wasm",
 						...("wrappers" in spec ? spec.wrappers : []).flatMap((wrapper) => [
@@ -533,8 +454,6 @@ describe("release OCI app staging", () => {
 	});
 
 	it("keeps third-party licence texts in a deploy context", () => {
-		// Their licences ask for the text to travel with the code, and many
-		// packages keep it in a Markdown file.
 		const rules = releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-cli"]);
 		for (const text of [
 			"app/LICENSE",
@@ -548,16 +467,16 @@ describe("release OCI app staging", () => {
 	});
 
 	it("keeps every data file a workspace package ships in a deploy context", () => {
-		// `hobo` scaffolds from @hobo/patterns' starter trees at run time; a rule
-		// on `*.test.*` once dropped their `app.test.ts.tpl` from the image.
 		const rules = releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-cli"]);
 		const walk = (path: string): string[] =>
 			statSync(path).isDirectory()
 				? readdirSync(path).flatMap((name) => walk(join(path, name)))
 				: [path];
 		let checked = 0;
-		for (const directory of readdirSync(join(root, "packages"))) {
-			const packageRoot = join(root, "packages", directory);
+		for (const directory of listPackageDirs(root).filter((dir) =>
+			/^(?:packages|apps|tools)\//u.test(dir),
+		)) {
+			const packageRoot = join(root, directory);
 			const manifestPath = join(packageRoot, "package.json");
 			if (!existsSync(manifestPath)) continue;
 			const { name, files } = WorkspaceManifest.parse(
@@ -565,8 +484,6 @@ describe("release OCI app staging", () => {
 			);
 			if (!name) continue;
 			for (const entry of files) {
-				// Build output is covered above; a document the rules name by its
-				// file name is left out on purpose.
 				if (entry === "dist" || !existsSync(join(packageRoot, entry))) continue;
 				for (const file of walk(join(packageRoot, entry))) {
 					if (NAMED_DOCUMENTS.has(basename(file))) continue;
@@ -593,7 +510,7 @@ describe("release OCI app staging", () => {
 			existsSync(
 				join(
 					root,
-					"packages/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
+					"packages/core/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
 				),
 			),
 		).toBe(true);
@@ -618,12 +535,43 @@ describe("release OCI app staging", () => {
 			"@hobo/policy",
 			"@hobo/bindles",
 			"@hobo/contracts",
-			"@hobo/contract-harness",
-			"@hobo/runtime",
+			"@hobo/testing-contract-harness",
+			"@hobo/runtime-wit",
+			"@hobo/economics-pricing",
+			"@hobo/fleet-core",
+			"@hobo/economics-backend-routing",
+			"@hobo/data-core",
+			"@hobo/policy-cedar",
+			"@hobo/policy-opa",
+			"@hobo/economics-broker",
+			"@hobo/economics-dispatcher",
+			"@hobo/data-eventstore-sqlite",
+			"@hobo/runtime-core",
 			"@hobo/runtime-local",
-			"@hobo/storage-sqlite",
-			"@hobo/wit",
-			"@hobo/cli",
+			"@hobo/runtime-rivet",
+			"@hobo/iac-alchemy",
+			"@hobo/iac-alchemy-rivet",
+			"@hobo/manifest-bindings",
+			"@hobo/manifest-capability",
+			"@hobo/manifest-request",
+			"@hobo/manifest-profiles",
+			"@hobo/redaction",
+			"@hobo/claims",
+			"@hobo/data-cqrs",
+			"@hobo/data-events",
+			"@hobo/identity-core",
+			"@hobo/manifest-declaration",
+			"@hobo/manifest-plan",
+			"@hobo/control-plane",
+			"@hobo/registry",
+			"@hobo/ci-core",
+			"@hobo/fleet-connectivity",
+			"@hobo/stations",
+			"@hobo/manifest-trust",
+			"@hobo/cd-core",
+			"@hobo/runtime-componentize",
+			"@hobo/patterns",
+			"@hobo/commands",
 		]);
 	});
 
@@ -634,6 +582,36 @@ describe("release OCI app staging", () => {
 			const extractRoot = sdkOverlayExtractRoot(appDir);
 			expect(extractRoot.startsWith(appDir)).toBe(true);
 			expect(extractRoot).toContain(".sdk-overlay-");
+		} finally {
+			rmSync(appDir, { recursive: true, force: true });
+		}
+	});
+
+	it("finds every pnpm-deployed copy of a workspace package, direct copy first", () => {
+		const appDir = realpathSync(mkdtempSync(join(tmpdir(), "hobo-deployed-")));
+		try {
+			const store = join(appDir, "node_modules", ".pnpm");
+			const copy = (entry: string, name: string) => {
+				const dir = join(store, entry, "node_modules", ...name.split("/"));
+				mkdirSync(dir, { recursive: true });
+				return dir;
+			};
+			const peerVariant = copy(
+				"@hobo+identity-core@file+a_peer",
+				"@hobo/identity-core",
+			);
+			const direct = copy("@hobo+identity-core@file+b", "@hobo/identity-core");
+			copy("@hobo+identity-extra@file+c", "@hobo/identity-extra");
+			mkdirSync(join(appDir, "node_modules", "@hobo"), { recursive: true });
+			symlinkSync(
+				relative(join(appDir, "node_modules", "@hobo"), direct),
+				join(appDir, "node_modules", "@hobo", "identity-core"),
+				"dir",
+			);
+			expect(
+				deployedWorkspacePackageDirs(appDir, "@hobo/identity-core"),
+			).toEqual([direct, peerVariant]);
+			expect(deployedWorkspacePackageDirs(appDir, "@hobo/absent")).toEqual([]);
 		} finally {
 			rmSync(appDir, { recursive: true, force: true });
 		}

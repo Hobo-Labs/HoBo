@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: "Wasp OpenSaaS on HoBo"
-description: "Real wasp-lang/open-saas via @hobo/wasp waspApp(root) + Bindle deps from Open SaaS docs."
+description: "Real wasp-lang/open-saas via @hobo/bindles-wasp waspApp(root) + Bindle deps from Open SaaS docs."
 tags: [hobo, examples, wasp, opensaas]
 ---
 
@@ -14,7 +14,7 @@ Real [Open SaaS](https://docs.opensaas.sh/) from
 
 ```ts
 import { bindle } from "@hobo/bindles";
-import { waspApp } from "@hobo/wasp";
+import { waspApp } from "@hobo/bindles-wasp";
 
 export default bindle((b) => {
   const db = b.container({
@@ -56,15 +56,14 @@ with **no Authorization** — 72h TTL, claim later). Zero project API keys.
 | `HOBO_OPENSAAS_DB_MOCK=1` | CI mock DATABASE_URL |
 | `HOBO_OPENSAAS_SERVER_MOCK=1` | CI mock server URL |
 
-A 429 response pauses that host for **6 hours**. The cooldown file lives under
-`HOBO_ANON_HOST_COOLDOWN_DIR`, which defaults to `$TMPDIR/hobo-anon-host-cooldown/`.
-An explicit host selection reports its cooldown. Automatic selection tries the next host. Competitor matrix: [`docs/competitors/anon-container-hosts.md`](../../docs/competitors/anon-container-hosts.md).
+Per-host 429 writes a **6h cooldown** under `$TMPDIR/hobo-anon-host-cooldown/`
+so Examples never hammer free anon quota.
 CF last resort is a Neon-backed Worker shim, not a full Express/Prisma Wasp process.
 
 Local yards still use the Postgres OCI image via compose/bridge.
 
-One-shot e2e: `node --import tsx site/scripts/retry-opensaas-e2e.mts`
-(validate: `site/scripts/validate-opensaas-temporary-e2e.mts`).
+One-shot e2e: `node --import tsx apps/site/scripts/retry-opensaas-e2e.mts`
+(validate: `apps/site/scripts/validate-opensaas-temporary-e2e.mts`).
 
 ## Local
 

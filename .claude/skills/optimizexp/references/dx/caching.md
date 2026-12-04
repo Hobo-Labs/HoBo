@@ -29,7 +29,6 @@ timestamp: 2026-07-30T00:00:00Z
 
 - Turbo task caching when configured
 - Generated protobuf/WIT outputs checked in with drift gates
-- `promotions:check` digests for frozen proofs
 - pnpm store / frozen lockfile installs
 
 ## Friction smells

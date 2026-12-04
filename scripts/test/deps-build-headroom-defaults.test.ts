@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DepsBuildTelemetrySchema } from "../../packages/ci-gh-actions/src/isolated-worker/deps-build-budget.js";
-import { depsBuildDockerReserve } from "../../packages/ci-gh-actions/src/isolated-worker/deps-build-docker-reserve.js";
+import { DepsBuildTelemetrySchema } from "../../packages/providers/ci/gh-actions/src/isolated-worker/deps-build-budget.js";
+import { depsBuildDockerReserve } from "../../packages/providers/ci/gh-actions/src/isolated-worker/deps-build-docker-reserve.js";
 import { parseDepsBuildTelemetry } from "../lib/deps-build-headroom.mts";
 
 describe("deps build headroom defaults", () => {
@@ -36,8 +36,6 @@ describe("deps build headroom defaults", () => {
 		expect(Number(bytes)).toBe(reserve.dockerDataRootBytes);
 	});
 
-	// The pre-install reader cannot load the worker's zod schema, so it has its
-	// own; the two must decide the same way.
 	it("reads telemetry the way the worker's schema does", () => {
 		for (const text of [
 			"{}",

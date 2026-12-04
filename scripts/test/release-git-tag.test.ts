@@ -5,13 +5,14 @@ import { describe, expect, it } from "vitest";
 import {
 	ensureGitHubRelease,
 	type ReleaseApiRequest,
-} from "../ci/create-github-release.mts";
+} from "../release/create-github-release.mts";
 import {
+	ownerReleaseSigningKey,
 	RELEASE_TAGGER,
 	releaseSigningKey,
 	signedTagObject,
 	tagPayload,
-} from "../ci/push-release-git-tag.mts";
+} from "../release/push-release-git-tag.mts";
 import {
 	ed25519PublicLine,
 	parseOpenSshEd25519PrivateKey,
@@ -183,6 +184,33 @@ describe("release signing key", () => {
 		).toThrow(/not the public half/);
 	});
 
+	it("resolves the key from the owner's store and refuses without it", async () => {
+		const { pem, publicLine } = openSshKey();
+		const asked: string[] = [];
+		const store = (entries: Readonly<Record<string, string>>) => ({
+			async resolve(ref: string) {
+				asked.push(ref);
+				const token = entries[ref];
+				if (token === undefined) throw new Error(`${ref} is not stored`);
+				return { token };
+			},
+		});
+		const key = await ownerReleaseSigningKey(
+			store({
+				"owner://HOBO_RELEASE_TAG_SSH_PRIVATE_KEY": pem,
+				"owner://HOBO_RELEASE_TAG_SSH_SIGNING_KEY": publicLine,
+			}),
+		);
+		expect(ed25519PublicLine(key.publicKey)).toBe(publicLine);
+		expect(asked).toEqual([
+			"owner://HOBO_RELEASE_TAG_SSH_PRIVATE_KEY",
+			"owner://HOBO_RELEASE_TAG_SSH_SIGNING_KEY",
+		]);
+		await expect(ownerReleaseSigningKey(store({}))).rejects.toThrow(
+			/owner:\/\/HOBO_RELEASE_TAG_SSH_PRIVATE_KEY.*never read from the environment/,
+		);
+	});
+
 	it("names the missing secret, and refuses an encrypted key", () => {
 		expect(() => releaseSigningKey({})).toThrow(
 			/HOBO_RELEASE_TAG_SSH_PRIVATE_KEY is required/,
@@ -271,7 +299,7 @@ describe("as the release job runs them", () => {
 
 	it("loads push-release-git-tag with plain node", () => {
 		const run = plainNode([
-			"scripts/ci/push-release-git-tag.mts",
+			"scripts/release/push-release-git-tag.mts",
 			"--tag",
 			"v0.0.0-alpha.987654",
 			"--dry-run",
@@ -306,7 +334,7 @@ describe("as the release job runs them", () => {
 	});
 
 	it("loads create-github-release with plain node", () => {
-		const run = plainNode(["scripts/ci/create-github-release.mts"]);
+		const run = plainNode(["scripts/release/create-github-release.mts"]);
 		expect(run.stderr).toMatch(/usage: create-github-release\.mts/);
 		expect(run.status).toBe(2);
 	});

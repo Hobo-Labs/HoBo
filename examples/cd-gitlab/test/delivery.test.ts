@@ -1,6 +1,6 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
-import { AssemblyRule, ChangeWindowRecordSchema, FreightSourceRecordSchema, PipelineRecordSchema, SubscriptionKind, TrustedPublisherRecordSchema } from "@hobo/cd";
-import { runDeliveryRecordsConformance } from "@hobo/conformance";
+import { AssemblyRule, ChangeWindowRecordSchema, FreightSourceRecordSchema, PipelineRecordSchema, SubscriptionKind, TrustedPublisherRecordSchema } from "@hobo/cd-core";
+import { runDeliveryRecordsConformance } from "@hobo/testing-conformance";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { delivery, GITLAB_ISSUER, pipeline, publisher, quarterEnd, source } from "../src/hobo.delivery.js";

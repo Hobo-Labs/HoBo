@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-/**
- * Stage a verified headless-shell zip for docker build context (runner base).
- */
 import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -17,7 +14,7 @@ const hostCache =
 	join(process.env.HOME ?? "/tmp", ".cache", "hobo-ci", "playwright");
 const staging = join(
 	root,
-	"packages/ci-gh-actions/deploy/ci-runner/base/playwright-cache",
+	"packages/providers/ci/gh-actions/deploy/ci-runner/base/playwright-cache",
 );
 
 mkdirSync(staging, { recursive: true });

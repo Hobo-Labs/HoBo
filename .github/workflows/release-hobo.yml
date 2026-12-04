@@ -7,12 +7,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - "version.json"
-      - "deploy/release-images/**"
-      - "release/**"
-      - "release/mise.toml"
-      - "release/mise.lock"
+      - "deploy/release/images/**"
+      - "packages/providers/cloud/oci-registry/**"
+      - "deploy/release/**"
+      - "deploy/release/mise.toml"
+      - "deploy/release/mise.lock"
       - "scripts/lib/nbgv-toolchain.mts"
       - "scripts/test/nbgv-toolchain.test.ts"
       - "mise.toml"
@@ -22,53 +24,63 @@ on:
       - "pnpm-workspace.yaml"
       - "tsconfig.base.json"
       - "turbo.json"
-      - "site/**"
-      - "scripts/ci/*release*"
-      - "scripts/ci/npm-publish-scope.mts"
-      - "scripts/ci/stage-sdk-artifacts.mts"
-      - "scripts/ci/build-release-site-prebuild.mts"
-      - "scripts/ci/publish-npm-sdk.mts"
+      - "apps/site/**"
+      - "scripts/release/**"
+      - "scripts/test/verify-cli-sdk-artifacts.test.ts"
+      - "scripts/ci/vendor-runtime-grounding.mts"
+      - "scripts/test/bundle-cli-*.test.ts"
+      - "scripts/test/run-cli-sdk-bundle.test.ts"
       - "scripts/test/publish-npm-sdk.test.ts"
-      - "scripts/ci/resolve-release-version.mts"
-      - "scripts/ci/compute-release-version.mts"
-      - "scripts/ci/check-release-relevant-push.mts"
+      - "scripts/test/sdk-publication-guard.test.ts"
       - "scripts/test/release-relevant-push.test.ts"
-      - "scripts/ci/push-release-git-tag.mts"
-      - "scripts/ci/create-github-release.mts"
       - "scripts/lib/ssh-sig.mts"
       - "scripts/test/release-git-tag.test.ts"
       - "scripts/lib/nbgv-release-version.mts"
-      - "scripts/lib/release-hobo-path-filters.mts"
+      - "scripts/lib/release-path-filters.mts"
       - "scripts/lib/release-pages-stale.mts"
       - "scripts/test/release-pages-stale.test.ts"
       - "scripts/test/nbgv-release-version.test.ts"
-      - "scripts/ci/push-release-ghcr-images.mts"
       - "scripts/lib/release-ghcr-digest.mts"
       - "scripts/test/push-release-ghcr-images.test.ts"
       - "scripts/test/release-ghcr-digest.test.ts"
       - "scripts/ci/ensure-ci-worker-image.mts"
-      - "scripts/ci/extract-sdk-artifacts.mts"
+      - "scripts/test/ensure-ci-worker-image.test.ts"
       - "scripts/lib/release-sparse-cone.mts"
       - "scripts/lib/ci-runner-contract.mts"
-      - "scripts/ci-runner-preflight.mts"
+      - "scripts/ci/runner-preflight.mts"
       - ".github/actions/ci-runner-preflight/**"
       - "scripts/lib/release-version.mts"
       - "scripts/lib/release-oci-contract.mts"
+      - "scripts/lib/release-oci-disk-guard.mts"
+      - "scripts/test/build-release-oci-image-disk-guard.test.ts"
+      - "scripts/lib/runner-job-disk-prune.mts"
+      - "scripts/ci/runner-job-disk-prune.mts"
       - "scripts/test/release-oci-affected.test.ts"
       - "scripts/test/release-oci-attest-contract.test.ts"
       - "scripts/test/release-oci-image-contract.test.ts"
       - "scripts/test/release-sparse-cone.test.ts"
       - "scripts/test/release-version.test.ts"
       - "scripts/test/stage-release-oci-app.test.ts"
+      - "scripts/test/build-release-oci-image-bootstrap.test.ts"
       - "scripts/test/build-release-site-prebuild.test.ts"
+      - "scripts/test/build-release-browser-wit-on-runner.test.ts"
       - "scripts/test/release-freight.test.ts"
       - "scripts/test/release-freight-cli.test.ts"
       - "scripts/test/release-freight-realize.test.ts"
-      - "scripts/deploy-site.mts"
       - "scripts/test/deploy-site.test.ts"
+      - "scripts/test/load-release-oci-layout.test.ts"
       - ".github/actions/release-oci-attest/**"
       - ".github/actions/hobo-checkout/**"
       - ".github/workflows/release-hobo.yml"
+      - ".github/workflows/release-hobo-pr.yml"
+      - "scripts/ci/job-scope.mts"
+      - "scripts/test/release-integration-job.test.ts"
+      - "apps/cli/test/support/release-integration-test-files.ts"
+      - "apps/cli/vitest.release-integration.config.ts"
+      - "apps/cli/test/vercel-project.test.ts"
+      - "apps/cli/test/evals/ceremony-explorer.eval.test.ts"
+      - "apps/cli/test/cd-runner-fleet-delivery.test.ts"
+      - "apps/cli/test/cd-md-examples.test.ts"
   push:
     tags:
       - "sdk-v*"
@@ -77,10 +89,11 @@ on:
     branches: [main]
     types: [checks_requested]
     paths:
-      - "deploy/release-images/**"
-      - "release/**"
-      - "release/mise.toml"
-      - "release/mise.lock"
+      - "deploy/release/images/**"
+      - "packages/providers/cloud/oci-registry/**"
+      - "deploy/release/**"
+      - "deploy/release/mise.toml"
+      - "deploy/release/mise.lock"
       - "scripts/lib/nbgv-toolchain.mts"
       - "scripts/test/nbgv-toolchain.test.ts"
       - "mise.toml"
@@ -90,53 +103,63 @@ on:
       - "pnpm-workspace.yaml"
       - "tsconfig.base.json"
       - "turbo.json"
-      - "site/**"
-      - "scripts/ci/*release*"
-      - "scripts/ci/npm-publish-scope.mts"
-      - "scripts/ci/stage-sdk-artifacts.mts"
-      - "scripts/ci/build-release-site-prebuild.mts"
-      - "scripts/ci/publish-npm-sdk.mts"
+      - "apps/site/**"
+      - "scripts/release/**"
+      - "scripts/test/verify-cli-sdk-artifacts.test.ts"
+      - "scripts/ci/vendor-runtime-grounding.mts"
+      - "scripts/test/bundle-cli-*.test.ts"
+      - "scripts/test/run-cli-sdk-bundle.test.ts"
       - "scripts/test/publish-npm-sdk.test.ts"
-      - "scripts/ci/resolve-release-version.mts"
-      - "scripts/ci/compute-release-version.mts"
-      - "scripts/ci/check-release-relevant-push.mts"
+      - "scripts/test/sdk-publication-guard.test.ts"
       - "scripts/test/release-relevant-push.test.ts"
-      - "scripts/ci/push-release-git-tag.mts"
-      - "scripts/ci/create-github-release.mts"
       - "scripts/lib/ssh-sig.mts"
       - "scripts/test/release-git-tag.test.ts"
       - "scripts/lib/nbgv-release-version.mts"
-      - "scripts/lib/release-hobo-path-filters.mts"
+      - "scripts/lib/release-path-filters.mts"
       - "scripts/lib/release-pages-stale.mts"
       - "scripts/test/release-pages-stale.test.ts"
       - "scripts/test/nbgv-release-version.test.ts"
-      - "scripts/ci/push-release-ghcr-images.mts"
       - "scripts/lib/release-ghcr-digest.mts"
       - "scripts/test/push-release-ghcr-images.test.ts"
       - "scripts/test/release-ghcr-digest.test.ts"
       - "scripts/ci/ensure-ci-worker-image.mts"
-      - "scripts/ci/extract-sdk-artifacts.mts"
+      - "scripts/test/ensure-ci-worker-image.test.ts"
       - "scripts/lib/release-sparse-cone.mts"
       - "scripts/lib/ci-runner-contract.mts"
-      - "scripts/ci-runner-preflight.mts"
+      - "scripts/ci/runner-preflight.mts"
       - ".github/actions/ci-runner-preflight/**"
       - "scripts/lib/release-version.mts"
       - "scripts/lib/release-oci-contract.mts"
+      - "scripts/lib/release-oci-disk-guard.mts"
+      - "scripts/test/build-release-oci-image-disk-guard.test.ts"
+      - "scripts/lib/runner-job-disk-prune.mts"
+      - "scripts/ci/runner-job-disk-prune.mts"
       - "scripts/test/release-oci-affected.test.ts"
       - "scripts/test/release-oci-attest-contract.test.ts"
       - "scripts/test/release-oci-image-contract.test.ts"
       - "scripts/test/release-sparse-cone.test.ts"
       - "scripts/test/release-version.test.ts"
       - "scripts/test/stage-release-oci-app.test.ts"
+      - "scripts/test/build-release-oci-image-bootstrap.test.ts"
       - "scripts/test/build-release-site-prebuild.test.ts"
+      - "scripts/test/build-release-browser-wit-on-runner.test.ts"
       - "scripts/test/release-freight.test.ts"
       - "scripts/test/release-freight-cli.test.ts"
       - "scripts/test/release-freight-realize.test.ts"
-      - "scripts/deploy-site.mts"
       - "scripts/test/deploy-site.test.ts"
+      - "scripts/test/load-release-oci-layout.test.ts"
       - ".github/actions/release-oci-attest/**"
       - ".github/actions/hobo-checkout/**"
       - ".github/workflows/release-hobo.yml"
+      - ".github/workflows/release-hobo-pr.yml"
+      - "scripts/ci/job-scope.mts"
+      - "scripts/test/release-integration-job.test.ts"
+      - "apps/cli/test/support/release-integration-test-files.ts"
+      - "apps/cli/vitest.release-integration.config.ts"
+      - "apps/cli/test/vercel-project.test.ts"
+      - "apps/cli/test/evals/ceremony-explorer.eval.test.ts"
+      - "apps/cli/test/cd-runner-fleet-delivery.test.ts"
+      - "apps/cli/test/cd-md-examples.test.ts"
   workflow_dispatch:
     inputs:
       push_images:
@@ -148,7 +171,7 @@ on:
         type: string
         required: false
       publish_pages:
-        description: "Publish site/ to GitHub Pages from main now (run from main only; never puts an older commit back)"
+        description: "Publish apps/site/ to GitHub Pages from main now (run from main only; never puts an older commit back)"
         type: boolean
         default: false
 
@@ -163,8 +186,11 @@ permissions:
 # conclusion so a completion the gate skips (scheduled, dispatched, or a main push that was
 # dropped or failed) never displaces a release waiting on a green push.
 concurrency:
-  group: ${{ github.event_name == 'workflow_run' && format('hobo-release-train-{0}-{1}', github.event.workflow_run.event, github.event.workflow_run.conclusion) || format('hobo-release-{0}-{1}', github.workflow, github.ref) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: >-
+    ${{ github.event_name == 'merge_group' && format('{0}-merge-group-{1}', github.workflow, github.event.merge_group.head_ref) ||
+    (github.event_name == 'workflow_run' && format('hobo-release-train-{0}-{1}', github.event.workflow_run.event, github.event.workflow_run.conclusion)) ||
+    format('hobo-release-{0}-{1}', github.workflow, github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 env:
   RELEASE_SPARSE_PATHS: |
@@ -172,13 +198,12 @@ env:
     scripts
     test/setup
     packages
-    release
+    apps
+    tools
     deploy
-    site
     external
     media
     examples
-    src
     tools/pins
     .mise/locks
     mise.toml
@@ -192,10 +217,11 @@ env:
   RELEASE_PAGES_SPARSE_PATHS: |
     .github
     scripts
-    site
     packages
+    apps
+    tools
     docs
-    release
+    deploy
     external
     examples
     media
@@ -208,13 +234,13 @@ env:
     pnpm-workspace.yaml
     turbo.json
     tsconfig.base.json
+  RELEASE_PAGES_MATERIALIZE_PATHS: |
+    examples/browser-runtime/wit
 
 jobs:
   route:
     name: Route runners
-    # GitHub-hosted on purpose: the choice of runner must not wait on the fleet
-    # it is choosing against. The fleet while it takes jobs, an enrolled local
-    # box when it does not, GitHub-hosted when neither does (scripts/ci/route-runner.mts).
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -228,27 +254,65 @@ jobs:
       attested: ${{ steps.route.outputs.attested }}
       attested-jobs: ${{ steps.route.outputs.attested-jobs }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - id: routing-base
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base="$PR_BASE_SHA" ;;
+            merge_group) base="$MERGE_BASE_SHA" ;;
+            *) base="$GITHUB_SHA" ;;
+          esac
+          if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The trusted routing base is unavailable"
+            exit 1
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             .github/actions/route-runner
+            .github/workflows/release-hobo.yml
             scripts/ci/route-runner.mts
+            packages/ci/core/src/pool-authorization.ts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             .hobo/ci.json
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.routing-base.outputs.sha }}
+          path: .ci-trusted
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/actions/route-runner
+            .hobo/ci.json
+            scripts/ci/route-runner.mts
+            packages/ci/core/src/pool-authorization.ts
+            scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
+            scripts/ci/attestation.mts
+            scripts/ci/verify-attestation.mts
       - id: route
-        uses: ./.github/actions/route-runner
+        uses: ./.ci-trusted/.github/actions/route-runner
         with:
           token: ${{ github.token }}
+          route: auto
 
   release-main-train-gate:
     name: Main train release gate (nbgv)
     needs: route
-    if: github.repository == 'Hobo-Labs/HoBo'
+    if: >-
+      !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') &&
+      github.repository == 'Hobo-Labs/HoBo'
     runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 15
     outputs:
@@ -261,11 +325,12 @@ jobs:
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.event == 'push'
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
-      - uses: ./.github/actions/ci-runner-preflight
+          fetch-tags: true
+      - uses: $/.github/actions/ci-runner-preflight
         if: >-
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
@@ -276,7 +341,7 @@ jobs:
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.event == 'push'
-        run: node --no-warnings scripts/ci/ensure-nbgv-toolchain.mts
+        run: node --no-warnings scripts/release/ensure-nbgv-toolchain.mts
       # Measured from the last release tag, not from head^: a commit whose own CI
       # run was cancelled by the next push, or that landed behind another in one
       # merge-queue batch, still ships with the next green run on main.
@@ -289,7 +354,7 @@ jobs:
         run: |
           set -euo pipefail
           head_sha='${{ github.event.workflow_run.head_sha }}'
-          node --no-warnings scripts/ci/check-release-relevant-push.mts \
+          node --no-warnings scripts/release/check-release-relevant-push.mts \
             --since-last-release \
             --to "${head_sha}" \
             --github-output "$GITHUB_OUTPUT"
@@ -306,7 +371,7 @@ jobs:
           pnpm run pins:fetch ts-autocode
           pnpm install --frozen-lockfile --config.confirmModulesPurge=false
           pnpm exec vitest run scripts/test/nbgv-release-version.test.ts scripts/test/nbgv-toolchain.test.ts
-          node --no-warnings scripts/ci/compute-release-version.mts "$head_sha" --github-env --github-output "$GITHUB_OUTPUT"
+          node --no-warnings scripts/release/compute-release-version.mts "$head_sha" --github-env --github-output "$GITHUB_OUTPUT"
 
   # One job, not three: on the shared two-slot box every extra job pays its own
   # checkout and install (~2 min) and its own wait for a slot.
@@ -315,46 +380,55 @@ jobs:
     needs: route
     # Skipped when the route job verified a signed local run of this job for this
     # tree. A local run signs for this job only when no OCI image is affected.
-    if: ${{ !(needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"release-contract"')) }}
+    if: >-
+      !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') &&
+      !(
+      needs.route.result == 'success' &&
+      needs.route.outputs.attested == 'true' &&
+      contains(needs.route.outputs.attested-jobs, '"release-contract"'))
     runs-on: ${{ needs.route.outputs.runner }}
     # The realize proof (and its @hobo/hobo build) is release-realize's, so a
     # Turbo cache miss here costs only the affected images.
-    timeout-minutes: 20
+    timeout-minutes: 40
     # packages: read lets a runner without the worker image (an ARC pod) pull it.
     permissions:
       contents: read
       packages: read
     steps:
       - name: Bootstrap repo-local composite actions
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
           fetch-depth: 1
           filter: blob:none
           sparse-checkout: .github/actions
           sparse-checkout-cone-mode: true
-      - uses: ./.github/actions/hobo-checkout
+      - uses: $/.github/actions/hobo-checkout
         with:
           fetch-depth: 2
           sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
           submodules: "false"
-      - uses: ./.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/ci-runner-preflight
       - name: Fetch pinned ts-autocode
         run: pnpm run pins:fetch ts-autocode
-      - uses: ./.github/actions/pnpm-store
+      - uses: $/.github/actions/pnpm-store
       - name: Link deps layer or install
         run: |
           set -euo pipefail
-          if [ -n "${HOBO_CI_DEPS_LAYER:-}" ] \
-            && node --experimental-strip-types scripts/ci/deps-layer.mts link \
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
             && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
-            echo "reusing HOBO_CI_DEPS_LAYER=${HOBO_CI_DEPS_LAYER}; skip pnpm install"
+            echo "reusing the runner's deps layer; skip pnpm install"
           else
             pnpm install --frozen-lockfile --config.confirmModulesPurge=false
           fi
       - name: Shell syntax (changed scripts)
         if: github.event_name != 'push'
         run: pnpm run lint:shell:changed -- --base=HEAD^1
+      - name: Build release-contract script dependencies
+        run: >-
+          pnpm exec turbo run build
+          --filter=@hobo/redaction --filter=@hobo/cd-core
+          --output-logs=new-only --concurrency=${{ env.HOBO_TURBO_CONCURRENCY }}
       - name: npm scope map + OCI manifest contract
         id: release_contract_tests
         run: >-
@@ -372,29 +446,34 @@ jobs:
           scripts/test/release-version.test.ts
           scripts/test/stage-release-oci-app.test.ts
           scripts/test/stage-sdk-artifacts.test.ts
+          scripts/test/bundle-cli-preflight.test.ts
+          scripts/test/run-cli-sdk-bundle.test.ts
           scripts/test/build-release-site-prebuild.test.ts
+          scripts/test/build-release-browser-wit-on-runner.test.ts
           scripts/test/nbgv-release-version.test.ts
           scripts/test/release-freight.test.ts
           scripts/test/release-freight-cli.test.ts
           scripts/test/deploy-site.test.ts
+      - name: CLI declaration and SDK verification contracts
+        run: node --no-warnings --experimental-strip-types --test scripts/test/bundle-cli-declarations.test.ts scripts/test/verify-cli-sdk-artifacts.test.ts
       - name: Upload release contract vitest log
         if: failure() && steps.release_contract_tests.outcome == 'failure'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: vitest-release-contract-${{ github.run_id }}-${{ github.run_attempt }}
           path: /tmp/hobo-ci-job-logs/release-contract-vitest.log
           if-no-files-found: ignore
       - name: Turbo cache
-        uses: ./.github/actions/turbo-cache
+        uses: $/.github/actions/turbo-cache
         with:
-          turbo-token: ${{ github.event.pull_request.head.repo.fork && '' || secrets.TURBO_TOKEN }}
+          turbo-token: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && secrets.TURBO_TOKEN || '' }}
           turbo-team: ${{ vars.TURBO_TEAM }}
-          remote-mode: ${{ github.event.pull_request.head.repo.fork && 'remote:ro' || 'remote:rw' }}
+          remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
       - name: npm pack dry-run (allowlist staging)
         run: |
           set -euo pipefail
           mkdir -p /tmp/hobo-release-staging
-          node --no-warnings scripts/ci/npm-publish-scope.mts packages/core/package.json /tmp/hobo-release-staging/package.json
+          node --no-warnings scripts/release/npm-publish-scope.mts packages/core/kernel/package.json /tmp/hobo-release-staging/package.json
           grep -q '@hobo-labs/core' /tmp/hobo-release-staging/package.json
       # A pull_request checkout is the merge commit, so HEAD^1 is the base tip and
       # fetch-depth 2 is the whole history the diff needs.
@@ -408,9 +487,9 @@ jobs:
           # Editing this workflow edits how every image is built, so it builds them all.
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] \
             || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-hobo.yml; then
-            images="$(node --no-warnings scripts/ci/release-oci-affected.mts --all)"
+            images="$(node --no-warnings scripts/release/release-oci-affected.mts --all)"
           else
-            images="$(node --no-warnings scripts/ci/release-oci-affected.mts --explain)"
+            images="$(node --no-warnings scripts/release/release-oci-affected.mts --explain)"
           fi
           echo "affected: ${images}"
           echo "image_ids=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).join(" "))' "$images")" >> "$GITHUB_OUTPUT"
@@ -425,6 +504,7 @@ jobs:
       - name: Build affected images + live OCI config contract
         if: steps.affected.outputs.image_ids != ''
         env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
           IMAGE_IDS: ${{ steps.affected.outputs.image_ids }}
           HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS: ${{ steps.affected.outputs.image_ids }}
           HOBO_RELEASE_TURBO_BASE: HEAD^1
@@ -434,7 +514,7 @@ jobs:
           HOBO_TURBO_CONCURRENCY: "1"
         run: |
           set -uo pipefail
-          build() { node --no-warnings scripts/ci/build-release-oci-image.mts "$@"; }
+          build() { node --no-warnings scripts/release/build-release-oci-image.mts "$@"; }
           build_one() {
             local id="$1"
             echo "::group::${id}"
@@ -484,7 +564,7 @@ jobs:
           IMAGE_IDS: ${{ steps.affected.outputs.image_ids }}
         run: |
           for id in $IMAGE_IDS hobo-cli; do
-            node --no-warnings scripts/ci/build-release-oci-image.mts "$id" --cleanup-only || true
+            node --no-warnings scripts/release/build-release-oci-image.mts "$id" --cleanup-only || true
           done
       - name: Prune Turbo cache
         id: turbo-prune
@@ -493,9 +573,103 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/ci/turbo-cache-prune.mts
       - name: Save Turbo cache
         if: always() && steps.turbo-prune.outputs.save != 'false'
-        uses: ./.github/actions/turbo-cache
+        uses: $/.github/actions/turbo-cache
         with:
           mode: save
+
+  release-pages-browser-wit-smoke:
+    name: Pages browser-wit build (hobo runner)
+    needs: route
+    if: >-
+      !cancelled() && needs.route.result == 'success' &&
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    runs-on: ${{ needs.route.outputs.runner }}
+    timeout-minutes: 45
+    env:
+      HOBO_RELEASE_CHECKOUT_REF: ${{ github.sha }}
+      HOBO_RELEASE_TURBO_BASE: ""
+      HOBO_TURBO_CONCURRENCY: "1"
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Bootstrap repo-local composite actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+      - uses: $/.github/actions/hobo-checkout
+        with:
+          fetch-depth: 1
+          sparse-paths: ${{ env.RELEASE_PAGES_SPARSE_PATHS }}
+          materialize-paths: ${{ env.RELEASE_PAGES_MATERIALIZE_PATHS }}
+          submodules: "false"
+      - uses: $/.github/actions/ci-runner-preflight
+      - name: Fetch pinned ts-autocode
+        run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/ci-deps-recovery
+        continue-on-error: true
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          verify-sibling-links: "true"
+      - name: Link Pages deps layer
+        id: pages-deps-layer
+        run: |
+          set -euo pipefail
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
+            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
+            echo "match=true" >> "$GITHUB_OUTPUT"
+            echo "reusing the runner's deps layer; skip pnpm install"
+          else
+            echo "match=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Prepare cache decompression
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v zstd >/dev/null 2>&1 && command -v unzstd >/dev/null 2>&1; then
+            exit 0
+          fi
+          case "$(uname -m)" in
+            x86_64) zstd_arch=amd64; zstd_sha=3f6f833ae2fd533a0c9238310aef1148f51a64aa5d5f1278451ddc793d4d6d15 ;;
+            aarch64|arm64) zstd_arch=arm64; zstd_sha=97a58383b0ad55cc8183e59cbb112f2eb55c3dc1e90de816fa5cfb983d5c2ff0 ;;
+            *) echo "No pinned zstd package for this runner; using the available cache"; exit 0 ;;
+          esac
+          cache_dir="$(mktemp -d "${RUNNER_TEMP}/hobo-pages-cache.XXXXXXXXXX")"
+          archive="${cache_dir}/zstd.deb"
+          if curl -fsSL --retry 1 --connect-timeout 5 --max-time 30 \
+              "https://deb.debian.org/debian/pool/main/libz/libzstd/zstd_1.5.4+dfsg2-5_${zstd_arch}.deb" -o "$archive" \
+            && printf '%s  %s\n' "$zstd_sha" "$archive" | sha256sum -c - \
+            && dpkg-deb -x "$archive" "${cache_dir}/extracted" \
+            && "${cache_dir}/extracted/usr/bin/zstd" --quiet --version >/dev/null; then
+            echo "${cache_dir}/extracted/usr/bin" >> "$GITHUB_PATH"
+          else
+            echo "::warning::zstd cache restore unavailable; using the available cache"
+          fi
+      - name: Restore pnpm store when available
+        if: steps.pages-deps-layer.outputs.match != 'true'
+        uses: $/.github/actions/pnpm-store
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          cold-self-hosted-cache: "true"
+      - name: Install Pages dependencies
+        if: steps.pages-deps-layer.outputs.match != 'true'
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --config.confirmModulesPurge=false \
+            --filter '@hobo/site...' --filter hobo-design \
+            --filter 'ts-autocode-training...' --filter '@hobo/example-try-site...' \
+            --filter '@hobo/runtime-wasm...'
+      - name: Restore the main build cache
+        uses: $/.github/actions/turbo-cache
+        with:
+          main-build: "true"
+      - name: Componentize browser WIT runtime (Pages release path)
+        run: node --no-warnings scripts/release/build-release-browser-wit-on-runner.mts
 
   # The offline proof of the release realizer path: the built hobo CD
   # composition with release/hobo-release.delivery.ts as topology, against the
@@ -507,48 +681,49 @@ jobs:
   release-realize:
     name: Release Freight realize proof (offline)
     needs: route
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    if: >-
+      !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') &&
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group')
     runs-on: ${{ needs.route.outputs.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
       - name: Bootstrap repo-local composite actions
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
           fetch-depth: 1
           filter: blob:none
           sparse-checkout: .github/actions
           sparse-checkout-cone-mode: true
-      - uses: ./.github/actions/hobo-checkout
+      - uses: $/.github/actions/hobo-checkout
         with:
           fetch-depth: 1
           sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
           submodules: "false"
-      - uses: ./.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/ci-runner-preflight
       - name: Fetch pinned ts-autocode
         run: pnpm run pins:fetch ts-autocode
-      - uses: ./.github/actions/pnpm-store
+      - uses: $/.github/actions/pnpm-store
       - name: Link deps layer or install
         run: |
           set -euo pipefail
-          if [ -n "${HOBO_CI_DEPS_LAYER:-}" ] \
-            && node --experimental-strip-types scripts/ci/deps-layer.mts link \
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
             && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
-            echo "reusing HOBO_CI_DEPS_LAYER=${HOBO_CI_DEPS_LAYER}; skip pnpm install"
+            echo "reusing the runner's deps layer; skip pnpm install"
           else
             pnpm install --frozen-lockfile --config.confirmModulesPurge=false
           fi
       - name: Turbo cache
-        uses: ./.github/actions/turbo-cache
+        uses: $/.github/actions/turbo-cache
         with:
-          turbo-token: ${{ github.event.pull_request.head.repo.fork && '' || secrets.TURBO_TOKEN }}
+          turbo-token: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && secrets.TURBO_TOKEN || '' }}
           turbo-team: ${{ vars.TURBO_TEAM }}
-          remote-mode: ${{ github.event.pull_request.head.repo.fork && 'remote:ro' || 'remote:rw' }}
+          remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
       - name: Build the hobo CLI (release Freight realize proof)
         run: >-
-          pnpm exec turbo run build --filter=@hobo/hobo...
+          pnpm exec turbo run build --filter=@hobo/cli...
           --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
       - name: Release Freight realize (offline)
         id: release_realize_tests
@@ -560,7 +735,7 @@ jobs:
           pnpm exec vitest run scripts/test/release-freight-realize.test.ts
       - name: Upload release realize vitest log
         if: failure() && steps.release_realize_tests.outcome == 'failure'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: vitest-release-realize-${{ github.run_id }}-${{ github.run_attempt }}
           path: /tmp/hobo-ci-job-logs/release-realize-vitest.log
@@ -572,7 +747,133 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/ci/turbo-cache-prune.mts
       - name: Save Turbo cache
         if: always() && steps.turbo-prune.outputs.save != 'false'
-        uses: ./.github/actions/turbo-cache
+        uses: $/.github/actions/turbo-cache
+        with:
+          mode: save
+
+  # The slow smoke/integration suites the merge queue leaves out of
+  # packages/hobo's default suite (test/support/release-integration-test-files.ts):
+  # they run here and block publish, so the merge queue stops paying ~300 s of
+  # serial time for them while no release ships without them. A pull request
+  # pays for them only when its diff reaches the suites or the lane itself.
+  release-hobo-integration:
+    name: HoBo slow integration suites (release gate)
+    needs: [route, release-main-train-gate]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    if: >-
+      !cancelled() && github.event_name != 'merge_group' &&
+      (needs.route.result == 'success' || needs.route.result == 'failure') && (
+      needs.release-main-train-gate.outputs.run == 'true' ||
+      startsWith(github.ref, 'refs/tags/sdk-v') ||
+      startsWith(github.ref, 'refs/tags/cli-v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.push_images) ||
+      github.event_name == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Bootstrap repo-local composite actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+      - uses: $/.github/actions/hobo-checkout
+        with:
+          fetch-depth: 2
+          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
+          submodules: "false"
+      - uses: $/.github/actions/ci-runner-preflight
+      - name: Decide whether the diff reaches the slow integration suites
+        id: scope
+        env:
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then
+            if [ -z "${MERGE_GROUP_BASE_SHA:-}" ]; then
+              echo "Merge-group base is missing; running the lane"
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$MERGE_GROUP_BASE_SHA"
+              git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}"
+            fi
+            BASE="$MERGE_GROUP_BASE_SHA"
+          elif git rev-parse --verify --quiet HEAD^2 >/dev/null; then
+            BASE="$(git rev-parse HEAD^1)"
+          else
+            echo "No base to compare with; running the lane"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only "$BASE" HEAD \
+            | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
+              .github/workflows/release-hobo-pr.yml \
+              apps/cli/vitest.release-integration.config.ts \
+              apps/cli/test/support/release-integration-test-files.ts \
+              >> "$GITHUB_OUTPUT"
+      - name: Fetch pinned ts-autocode
+        if: steps.scope.outputs.run == 'true'
+        run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/pnpm-store
+        if: steps.scope.outputs.run == 'true'
+      - name: Link deps layer or install
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
+            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
+            echo "reusing the runner's deps layer; skip pnpm install"
+          else
+            pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+          fi
+      - name: Turbo cache
+        if: steps.scope.outputs.run == 'true'
+        uses: $/.github/actions/turbo-cache
+        with:
+          turbo-token: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && secrets.TURBO_TOKEN || '' }}
+          turbo-team: ${{ vars.TURBO_TEAM }}
+          remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
+      - name: Build HoBo integration dependencies
+        if: steps.scope.outputs.run == 'true'
+        timeout-minutes: 12
+        run: >-
+          pnpm exec turbo run build --filter=@hobo/cli...
+          --filter=@hobo/bindles-hono...
+          --filter=@hobo/training-agentv...
+          --filter=@hobo/training-ax...
+          --filter=@hobo/cloud-browser-wasm...
+          --filter=@hobo/cloud-config...
+          --filter=@hobo/data-convex...
+          --filter=@hobo/cloud-flux...
+          --filter=@hobo/data-turso...
+          --filter=@hobo/data-vercel-blob...
+          --filter=@hobo/cloud-webernetes...
+          --output-logs=new-only --concurrency=${HOBO_TURBO_CONCURRENCY:-100%}
+      - name: HoBo slow integration suites
+        if: steps.scope.outputs.run == 'true'
+        timeout-minutes: 6
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+        run: >-
+          pnpm --filter @hobo/cli run test:release-integration
+          --shard="$((SHARD_INDEX + 1))/4"
+      - name: Prune Turbo cache
+        id: turbo-prune
+        if: always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && env.TURBO_TOKEN == ''
+        continue-on-error: true
+        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-cache-prune.mts
+      - name: Save Turbo cache
+        if: always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && steps.turbo-prune.outputs.save != 'false'
+        uses: $/.github/actions/turbo-cache
         with:
           mode: save
 
@@ -591,6 +892,7 @@ jobs:
     # finish long before any consumer starts.
     if: >-
       !cancelled() &&
+      needs.route.result == 'success' &&
       github.repository == 'Hobo-Labs/HoBo' &&
       needs.release-main-train-gate.result == 'success' &&
       (
@@ -600,7 +902,7 @@ jobs:
         startsWith(github.ref, 'refs/tags/cli-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       )
-    needs: [release-main-train-gate, release-pages-gate]
+    needs: [route, release-main-train-gate, release-pages-gate]
     # GitHub-hosted, like release-npm: release-npm runs this CLI while it holds
     # the OIDC token whose npm provenance names a GitHub-hosted builder, so no
     # self-hosted runner produces code that runs inside that job.
@@ -618,14 +920,14 @@ jobs:
       contents: read
     steps:
       - name: Bootstrap repo-local composite actions
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
           fetch-depth: 1
           filter: blob:none
           sparse-checkout: .github/actions
           sparse-checkout-cone-mode: true
-      - uses: ./.github/actions/hobo-checkout
+      - uses: $/.github/actions/hobo-checkout
         with:
           fetch-depth: 1
           ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
@@ -633,17 +935,25 @@ jobs:
           submodules: "false"
       - uses: jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949
       - run: pnpm run pins:fetch ts-autocode
-      - uses: ./.github/actions/pnpm-store
-      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - uses: $/.github/actions/pnpm-store
+      - name: Link deps layer or install
+        run: |
+          set -euo pipefail
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
+            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
+            echo "reusing the runner's deps layer; skip pnpm install"
+          else
+            pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+          fi
       - name: Build the hobo CLI (release Freight through hobo deploy)
         run: >-
-          pnpm exec turbo run build --filter=@hobo/hobo...
+          pnpm exec turbo run build --filter=@hobo/cli...
           --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
       - name: Pack the built hobo CLI (digest + revision)
         id: pack
-        run: node --no-warnings scripts/ci/release-freight-cli.mts pack "${RUNNER_TEMP}/hobo-release-cli.tgz" --github-output "$GITHUB_OUTPUT"
+        run: node --no-warnings scripts/release/release-freight-cli.mts pack "${RUNNER_TEMP}/hobo-release-cli.tgz" --github-output "$GITHUB_OUTPUT"
       - name: Upload the built hobo CLI
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli.tgz
@@ -651,10 +961,11 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  release-oci-build-tag:
-    name: Build all OCI images on tag (gate publish)
+  release-toolchain-image:
+    name: Resolve the release toolchain image once
     if: >-
       !cancelled() &&
+      needs.route.result == 'success' &&
       needs.release-main-train-gate.result == 'success' &&
       (
         needs.release-main-train-gate.outputs.run == 'true' ||
@@ -666,72 +977,311 @@ jobs:
         needs.release-main-train-gate.outputs.run == 'true' ||
         needs.release-contract.result == 'success'
       )
-    needs: [release-main-train-gate, release-contract]
-    # packages: read lets a runner without the worker image (an ARC pod) pull it.
+    needs: [route, release-main-train-gate, release-contract]
+    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read
+    outputs:
+      image_ref: ${{ steps.resolve.outputs.image_ref }}
     env:
-      HOBO_RELEASE_TURBO_BASE: ""
-      HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
       HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
-    timeout-minutes: 20
-    # One at a time. Job containers on a box share its Docker daemon, and the
-    # legs share tags there: the hobo-cli and hobo-mcp legs build
-    # `hobo-sdk:candidate` (hobo-mcp also `hobo-cli:candidate`), and every leg
-    # ends by removing its own `<image>:candidate`
-    # (scripts/ci/build-release-oci-image.mts).
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        image_id: [hobo-sdk, hobo-codegen, hobo-cli, hobo-mcp, hobo-ci-serve, hobo-site]
     steps:
       - name: Bootstrap repo-local composite actions
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
           fetch-depth: 1
           filter: blob:none
           sparse-checkout: .github/actions
           sparse-checkout-cone-mode: true
-      - uses: ./.github/actions/hobo-checkout
+      - uses: $/.github/actions/hobo-checkout
         with:
           fetch-depth: 1
           ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+          sparse-paths: |
+            scripts/ci
+            scripts/lib
+            packages/providers/ci/gh-actions/deploy/ci-runner
+            mise.toml
+            mise.lock
+          submodules: "false"
+      - name: Resolve the immutable toolchain image digest
+        id: resolve
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts --resolve-digest
+
+  release-oci-build-tag:
+    name: Build all OCI images on tag (gate publish)
+    if: >-
+      !cancelled() &&
+      needs.route.result == 'success' &&
+      needs.release-main-train-gate.result == 'success' &&
+      needs.release-toolchain-image.result == 'success' &&
+      (
+        needs.release-main-train-gate.outputs.run == 'true' ||
+        startsWith(github.ref, 'refs/tags/sdk-v') ||
+        startsWith(github.ref, 'refs/tags/cli-v') ||
+        (github.event_name == 'workflow_dispatch' && inputs.push_images)
+      ) &&
+      (
+        needs.release-main-train-gate.outputs.run == 'true' ||
+        needs.release-contract.result == 'success'
+      )
+    needs: [route, release-main-train-gate, release-contract, release-toolchain-image]
+    # packages: read lets a runner without the worker image (an ARC pod) pull it.
+    permissions:
+      contents: read
+      packages: read
+    env:
+      HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
+      HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
+      HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image_id }}
+      HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-${{ matrix.image_id }}-${{ github.run_attempt }}
+      HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS: "900000"
+    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        image_id: [hobo-sdk, hobo-codegen, hobo-ci-serve, hobo-site]
+    steps:
+      - name: Bootstrap repo-local composite actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+      - uses: $/.github/actions/hobo-checkout
+        with:
+          fetch-depth: 0
+          ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
           sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
           submodules: "false"
-      - uses: ./.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/ci-runner-preflight
+      - run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/ci-deps-recovery
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Ensure digest-pinned content-keyed toolchain image
-        timeout-minutes: 5
+        timeout-minutes: 13
         # Without a token the GHCR pull is never tried, and a runner that does not
         # already hold the image refuses the release (run 43059319805).
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}
+          HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
         run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
-      - name: Build hobo-sdk before CLI/MCP
-        if: matrix.image_id == 'hobo-cli' || matrix.image_id == 'hobo-mcp'
-        env:
-          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
-          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
-        run: node --no-warnings scripts/ci/build-release-oci-image.mts hobo-sdk --keep-candidate
-      - name: Build hobo-cli before MCP
-        if: matrix.image_id == 'hobo-mcp'
-        env:
-          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
-          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
-        run: node --no-warnings scripts/ci/build-release-oci-image.mts hobo-cli --keep-candidate
       - name: Build and verify release image
         env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
           HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
           HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
         run: |
           set -euo pipefail
-          node --no-warnings scripts/ci/build-release-oci-image.mts ${{ matrix.image_id }} --keep-candidate
+          node --no-warnings scripts/release/build-release-oci-image.mts ${{ matrix.image_id }} --keep-candidate
           HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID=${{ matrix.image_id }} \
             pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts
-          node --no-warnings scripts/ci/build-release-oci-image.mts ${{ matrix.image_id }} --cleanup-only
+          node --no-warnings scripts/release/release-oci-handoff.mts ${{ matrix.image_id }} "${RUNNER_TEMP}/hobo-release-oci-layout"
+          node --no-warnings scripts/release/build-release-oci-image.mts ${{ matrix.image_id }} --cleanup-only
+      - name: Upload verified OCI layout
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hobo-release-oci-layout-${{ matrix.image_id }}
+          path: ${{ runner.temp }}/hobo-release-oci-layout
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  release-oci-build-cli:
+    name: Build all OCI images on tag (gate publish) (hobo-cli)
+    if: >-
+      !cancelled() &&
+      needs.route.result == 'success' &&
+      needs.release-main-train-gate.result == 'success' &&
+      needs.release-toolchain-image.result == 'success' &&
+      needs.release-oci-build-tag.result == 'success' &&
+      (
+        needs.release-main-train-gate.outputs.run == 'true' ||
+        startsWith(github.ref, 'refs/tags/sdk-v') ||
+        startsWith(github.ref, 'refs/tags/cli-v') ||
+        (github.event_name == 'workflow_dispatch' && inputs.push_images)
+      ) &&
+      (
+        needs.release-main-train-gate.outputs.run == 'true' ||
+        needs.release-contract.result == 'success'
+      )
+    needs: [route, release-main-train-gate, release-contract, release-toolchain-image, release-oci-build-tag]
+    permissions:
+      contents: read
+      packages: read
+    env:
+      HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
+      HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
+      HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-hobo-cli
+      HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-hobo-cli-${{ github.run_attempt }}
+    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    timeout-minutes: 30
+    steps:
+      - name: Bootstrap repo-local composite actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+      - uses: $/.github/actions/hobo-checkout
+        with:
+          fetch-depth: 0
+          ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
+          submodules: "false"
+      - uses: $/.github/actions/ci-runner-preflight
+      - run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/ci-deps-recovery
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Ensure digest-pinned content-keyed toolchain image
+        timeout-minutes: 13
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}
+          HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
+        run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
+      - name: Download verified hobo-sdk OCI layout
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hobo-release-oci-layout-hobo-sdk
+          path: ${{ runner.temp }}/hobo-release-oci-layout-hobo-sdk
+      - name: Load hobo-sdk candidate from the verified layout
+        env:
+          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
+          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+        run: node --no-warnings scripts/release/load-release-oci-layout.mts hobo-sdk "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-sdk"
+      - name: Build and verify release image
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
+          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+        run: |
+          set -euo pipefail
+          node --no-warnings scripts/release/build-release-oci-image.mts hobo-cli --keep-candidate
+          HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID=hobo-cli \
+            pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts
+          node --no-warnings scripts/release/release-oci-handoff.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout"
+          node --no-warnings scripts/release/build-release-oci-image.mts hobo-cli --cleanup-only
+      - name: Upload verified OCI layout
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hobo-release-oci-layout-hobo-cli
+          path: ${{ runner.temp }}/hobo-release-oci-layout
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  release-oci-build-mcp:
+    name: Build all OCI images on tag (gate publish) (hobo-mcp)
+    if: >-
+      !cancelled() &&
+      needs.route.result == 'success' &&
+      needs.release-main-train-gate.result == 'success' &&
+      needs.release-toolchain-image.result == 'success' &&
+      needs.release-oci-build-tag.result == 'success' &&
+      needs.release-oci-build-cli.result == 'success' &&
+      (
+        needs.release-main-train-gate.outputs.run == 'true' ||
+        startsWith(github.ref, 'refs/tags/sdk-v') ||
+        startsWith(github.ref, 'refs/tags/cli-v') ||
+        (github.event_name == 'workflow_dispatch' && inputs.push_images)
+      ) &&
+      (
+        needs.release-main-train-gate.outputs.run == 'true' ||
+        needs.release-contract.result == 'success'
+      )
+    needs: [route, release-main-train-gate, release-contract, release-toolchain-image, release-oci-build-tag, release-oci-build-cli]
+    permissions:
+      contents: read
+      packages: read
+    env:
+      HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
+      HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
+      HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-hobo-mcp
+      HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-hobo-mcp-${{ github.run_attempt }}
+    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    timeout-minutes: 20
+    steps:
+      - name: Bootstrap repo-local composite actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+      - uses: $/.github/actions/hobo-checkout
+        with:
+          fetch-depth: 0
+          ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
+          submodules: "false"
+      - uses: $/.github/actions/ci-runner-preflight
+      - run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/ci-deps-recovery
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Ensure digest-pinned content-keyed toolchain image
+        timeout-minutes: 13
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}
+          HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
+        run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
+      - name: Download verified hobo-sdk OCI layout
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hobo-release-oci-layout-hobo-sdk
+          path: ${{ runner.temp }}/hobo-release-oci-layout-hobo-sdk
+      - name: Load hobo-sdk candidate from the verified layout
+        env:
+          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
+          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+        run: node --no-warnings scripts/release/load-release-oci-layout.mts hobo-sdk "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-sdk"
+      - name: Download verified hobo-cli OCI layout
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hobo-release-oci-layout-hobo-cli
+          path: ${{ runner.temp }}/hobo-release-oci-layout-hobo-cli
+      - name: Load hobo-cli candidate from the verified layout
+        env:
+          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
+          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+        run: node --no-warnings scripts/release/load-release-oci-layout.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-cli"
+      - name: Build and verify release image
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
+          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+        run: |
+          set -euo pipefail
+          node --no-warnings scripts/release/build-release-oci-image.mts hobo-mcp --keep-candidate
+          HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID=hobo-mcp \
+            pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts
+          node --no-warnings scripts/release/release-oci-handoff.mts hobo-mcp "${RUNNER_TEMP}/hobo-release-oci-layout"
+          node --no-warnings scripts/release/build-release-oci-image.mts hobo-mcp --cleanup-only
+      - name: Upload verified OCI layout
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hobo-release-oci-layout-hobo-mcp
+          path: ${{ runner.temp }}/hobo-release-oci-layout
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
   release-images:
     name: Release train images
@@ -742,6 +1292,7 @@ jobs:
     # Hosted like the other gates: it runs no repository code, only a case on the ref.
     if: >-
       !cancelled() &&
+      needs.route.result == 'success' &&
       needs.release-main-train-gate.result == 'success' &&
       (
         needs.release-main-train-gate.outputs.run == 'true' ||
@@ -749,7 +1300,7 @@ jobs:
         startsWith(github.ref, 'refs/tags/cli-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       )
-    needs: [release-main-train-gate]
+    needs: [route, release-main-train-gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -774,9 +1325,14 @@ jobs:
     name: Publish GHCR images (tagged release)
     if: >-
       !cancelled() &&
+      needs.route.result == 'success' &&
       needs.release-main-train-gate.result == 'success' &&
+      needs.release-toolchain-image.result == 'success' &&
       needs.release-images.result == 'success' &&
       needs.release-oci-build-tag.result == 'success' &&
+      needs.release-oci-build-cli.result == 'success' &&
+      needs.release-oci-build-mcp.result == 'success' &&
+      needs.release-hobo-integration.result == 'success' &&
       (
         needs.release-main-train-gate.outputs.run == 'true' ||
         startsWith(github.ref, 'refs/tags/sdk-v') ||
@@ -788,17 +1344,13 @@ jobs:
         needs.release-contract.result == 'success'
       ) &&
       needs.release-hobo-cli.result == 'success'
-    needs: [release-main-train-gate, release-contract, release-oci-build-tag, release-images, release-hobo-cli]
+    needs: [route, release-main-train-gate, release-contract, release-toolchain-image, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-images, release-hobo-cli, release-hobo-integration]
     runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
     timeout-minutes: 20
     environment: release
-    # One image per job: all six built and pushed in one job ran past the
-    # 20-minute limit when one push stalled (run 43144784243). Only the train's
-    # images (release-images). One at a time, because legs on one box share the
-    # `*:candidate` tags.
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 6
       matrix:
         image_id: ${{ fromJSON(needs.release-images.outputs.images) }}
     permissions:
@@ -807,39 +1359,50 @@ jobs:
       id-token: write
       attestations: write
     env:
-      HOBO_RELEASE_TURBO_BASE: ""
       HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
       HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
       HOBO_RELEASE_REVISION: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
+      HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image_id }}
+      HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-${{ matrix.image_id }}-${{ github.run_attempt }}
     steps:
       - name: Bootstrap repo-local composite actions
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
           fetch-depth: 1
           filter: blob:none
           sparse-checkout: .github/actions
           sparse-checkout-cone-mode: true
-      - uses: ./.github/actions/hobo-checkout
+      - uses: $/.github/actions/hobo-checkout
         with:
-          fetch-depth: 1
+          fetch-depth: 0
           ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
           sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
           submodules: "false"
-      - uses: ./.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/ci-runner-preflight
       - run: pnpm run pins:fetch ts-autocode
-      - uses: ./.github/actions/pnpm-store
-      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - uses: $/.github/actions/pnpm-store
+      - name: Link deps layer or install
+        run: |
+          set -euo pipefail
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
+            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
+            echo "reusing the runner's deps layer; skip pnpm install"
+          else
+            pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+          fi
       - name: Resolve and validate release version
         env:
           HOBO_RELEASE_VERSION_MODE: ${{ needs.release-main-train-gate.outputs.run == 'true' && 'nbgv' || 'tag-ref' }}
-        run: node --no-warnings scripts/ci/materialize-release-version.mts
+        run: node --no-warnings scripts/release/materialize-release-version.mts
       - name: Ensure digest-pinned content-keyed toolchain image
-        timeout-minutes: 5
+        timeout-minutes: 13
         # Without a token the GHCR pull is never tried, and a runner that does not
         # already hold the image refuses the release (run 43059319805).
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}
+          HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
         run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -847,7 +1410,7 @@ jobs:
       # `hobo deploy` composition of @hobo/cd from the hobo package
       # release-hobo-cli built for this commit.
       - name: Download the built hobo CLI
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
@@ -855,29 +1418,37 @@ jobs:
       - name: Restore the hobo CLI (release Freight through hobo deploy)
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
-        run: node --no-warnings scripts/ci/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
-      # The image is built and exported as an OCI image layout; its blobs go
-      # into the HoBo artifact store and its root digest becomes release
-      # Freight, promoted into hobo-release/oci-candidate through hobo deploy.
-      # The realizer (@hobo/provider-oci-registry) uploads config and layers
-      # (mounting from the toolchain image's repository when it can), PUTs the
-      # manifest by digest, then the release tag, with GITHUB_TOKEN, and
-      # observes both. Nothing else pushes. Anything but qualified fails this
-      # leg, so attestation, the signed tag and the GitHub Release never run.
-      - name: Build release image, publish it through hobo deploy (release Freight)
+        run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
+      - name: Download verified OCI layout
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hobo-release-oci-layout-${{ matrix.image_id }}
+          path: ${{ runner.temp }}/hobo-release-oci-layout
+      - name: Publish verified image through hobo deploy (release Freight)
         # The token asks GHCR whether the tag is already published (finding 143).
         env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/oci
-        run: node --no-warnings scripts/ci/push-release-ghcr-images.mts --image ${{ matrix.image_id }} "${RUNNER_TEMP}/hobo-release-digest.txt"
+          HOBO_RELEASE_OCI_LAYOUT_DIR: ${{ runner.temp }}/hobo-release-oci-layout
+        run: node --no-warnings scripts/release/push-release-ghcr-images.mts --image ${{ matrix.image_id }} "${RUNNER_TEMP}/hobo-release-digest.txt"
+      - name: Verify anonymous GHCR pull by digest
+        run: |
+          set -euo pipefail
+          mapfile -t refs < "${RUNNER_TEMP}/hobo-release-digest.txt"
+          if [ "${#refs[@]}" -ne 1 ] || [ -z "${refs[0]}" ]; then
+            echo "::error::expected exactly one published image digest"
+            exit 1
+          fi
+          node --no-warnings scripts/release/verify-ghcr-public.mts "${refs[0]}"
       - name: Upload the release Freight journal (oci)
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: hobo-release-freight-oci-${{ matrix.image_id }}
           path: ${{ runner.temp }}/hobo-release-cd/oci
           include-hidden-files: true
       - name: Upload digest
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: hobo-release-digest-${{ matrix.image_id }}
           path: ${{ runner.temp }}/hobo-release-digest.txt
@@ -887,6 +1458,7 @@ jobs:
     name: Attest GHCR images
     if: >-
       !cancelled() &&
+      needs.route.result == 'success' &&
       needs.release-main-train-gate.result == 'success' &&
       needs.release-publish.result == 'success' &&
       (
@@ -895,7 +1467,7 @@ jobs:
         startsWith(github.ref, 'refs/tags/cli-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       )
-    needs: [release-main-train-gate, release-publish, release-images]
+    needs: [route, release-main-train-gate, release-publish, release-images]
     runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
     timeout-minutes: 20
     permissions:
@@ -905,14 +1477,14 @@ jobs:
       attestations: write
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 6
       matrix:
         image_id: ${{ fromJSON(needs.release-images.outputs.images) }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-digest-${{ matrix.image_id }}
           path: ${{ runner.temp }}/hobo-release-digest
@@ -931,7 +1503,7 @@ jobs:
             exit 1
           fi
           echo "present=true" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/release-oci-attest
+      - uses: $/.github/actions/release-oci-attest
         if: steps.digest.outputs.present == 'true'
         with:
           digest-list-path: ${{ runner.temp }}/hobo-release-digest/hobo-release-digest.txt
@@ -939,18 +1511,127 @@ jobs:
           ghcr-username: ${{ github.actor }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
 
-  release-npm:
-    name: npm publish train (SDK allowlist)
-    # The @hobo-labs packages have never been published: the first publish
-    # needs the one-time bootstrap in docs/release/pipelines.md (the hobodev
-    # NPM_TOKEN secret). Until the repository variable HOBO_NPM_PUBLISH is
-    # 'true' this job is skipped, not run to fail and take the tag and GitHub
-    # Release down with it.
+  release-service-images:
+    name: Fleet service images (build, provenance, bill of materials)
     if: >-
       !cancelled() &&
+      needs.release-main-train-gate.result == 'success' &&
+      needs.release-oci-build-tag.result == 'success' &&
+      needs.release-oci-build-cli.result == 'success' &&
+      needs.release-oci-build-mcp.result == 'success' &&
+      needs.release-hobo-cli.result == 'success' &&
+      !startsWith(github.ref, 'refs/tags/sdk-v') &&
+      !startsWith(github.ref, 'refs/tags/cli-v') &&
+      (
+        needs.release-main-train-gate.outputs.run == 'true' ||
+        (github.event_name == 'workflow_dispatch' && inputs.push_images)
+      )
+    needs: [release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli]
+    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    timeout-minutes: 20
+    environment: release
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        image_id: [hobo-fleet-authority, hobo-fleet-witness, hobo-fleet-relay]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      HOBO_RELEASE_TURBO_BASE: ""
+      HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
+      HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
+      HOBO_RELEASE_REVISION: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
+    steps:
+      - name: Bootstrap repo-local composite actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+      - uses: $/.github/actions/hobo-checkout
+        with:
+          fetch-depth: 1
+          ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
+          submodules: "false"
+      - uses: $/.github/actions/ci-runner-preflight
+      - run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/pnpm-store
+      - name: Link deps layer or install
+        run: |
+          set -euo pipefail
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
+            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
+            echo "reusing the runner's deps layer; skip pnpm install"
+          else
+            pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+          fi
+      - name: Resolve and validate release version
+        env:
+          HOBO_RELEASE_VERSION_MODE: ${{ needs.release-main-train-gate.outputs.run == 'true' && 'nbgv' || 'tag-ref' }}
+        run: node --no-warnings scripts/release/materialize-release-version.mts
+      - name: Ensure digest-pinned content-keyed toolchain image
+        timeout-minutes: 5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
+      - name: Download the built hobo CLI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hobo-release-cli
+          path: ${{ runner.temp }}/hobo-release-cli
+      - name: Restore the hobo CLI (release Freight through hobo deploy)
+        env:
+          HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
+        run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
+      - name: Build service image, publish it through hobo deploy (release Freight)
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/service
+        run: node --no-warnings scripts/release/push-release-service-image.mts ${{ matrix.image_id }} "${RUNNER_TEMP}/hobo-service-digest.txt"
+      - name: Upload the service image Freight journal
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hobo-service-freight-${{ matrix.image_id }}
+          path: ${{ runner.temp }}/hobo-release-cd/service
+          include-hidden-files: true
+      - name: Require a published digest
+        id: digest
+        env:
+          DIGEST_FILE: ${{ runner.temp }}/hobo-service-digest.txt
+        run: |
+          set -euo pipefail
+          if [ ! -s "${DIGEST_FILE}" ]; then
+            echo "::error::no digest recorded for ${{ matrix.image_id }}; publish must record a registry digest"
+            exit 1
+          fi
+          echo "present=true" >> "$GITHUB_OUTPUT"
+      - uses: $/.github/actions/release-oci-attest
+        if: steps.digest.outputs.present == 'true'
+        with:
+          digest-list-path: ${{ runner.temp }}/hobo-service-digest.txt
+          image-id: ${{ matrix.image_id }}
+          ghcr-username: ${{ github.actor }}
+          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+
+  release-npm:
+    name: npm publish train (SDK allowlist)
+    if: >-
+      !cancelled() &&
+      needs.route.result == 'success' &&
       vars.HOBO_NPM_PUBLISH == 'true' &&
       needs.release-main-train-gate.result == 'success' &&
       needs.release-oci-build-tag.result == 'success' &&
+      needs.release-oci-build-cli.result == 'success' &&
+      needs.release-oci-build-mcp.result == 'success' &&
+      needs.release-hobo-integration.result == 'success' &&
       (
         needs.release-main-train-gate.outputs.run == 'true' ||
         startsWith(github.ref, 'refs/tags/sdk-v') ||
@@ -961,7 +1642,7 @@ jobs:
         needs.release-contract.result == 'success'
       ) &&
       needs.release-hobo-cli.result == 'success'
-    needs: [release-main-train-gate, release-contract, release-oci-build-tag, release-hobo-cli]
+    needs: [route, release-main-train-gate, release-contract, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-hobo-integration]
     # Keyless provenance signing names a GitHub-hosted builder (npm verifies
     # it) — not self-hosted hobo. The tarballs it signs are built here
     # (stage-sdk-artifacts.mts); only the hobo CLI comes from release-hobo-cli,
@@ -978,14 +1659,14 @@ jobs:
       HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
     steps:
       - name: Bootstrap repo-local composite actions
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
           fetch-depth: 1
           filter: blob:none
           sparse-checkout: .github/actions
           sparse-checkout-cone-mode: true
-      - uses: ./.github/actions/hobo-checkout
+      - uses: $/.github/actions/hobo-checkout
         with:
           fetch-depth: 1
           ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
@@ -993,17 +1674,25 @@ jobs:
           submodules: "false"
       - uses: jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949
       - run: pnpm run pins:fetch ts-autocode
-      - uses: ./.github/actions/pnpm-store
-      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - uses: $/.github/actions/pnpm-store
+      - name: Link deps layer or install
+        run: |
+          set -euo pipefail
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
+            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
+            echo "reusing the runner's deps layer; skip pnpm install"
+          else
+            pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+          fi
       - name: Resolve and validate release version
         env:
           HOBO_RELEASE_VERSION_MODE: ${{ needs.release-main-train-gate.outputs.run == 'true' && 'nbgv' || 'tag-ref' }}
-        run: node --no-warnings scripts/ci/materialize-release-version.mts
+        run: node --no-warnings scripts/release/materialize-release-version.mts
       # HoBo releases itself through HoBo: the release Freight steps run the
       # `hobo deploy` composition of @hobo/cd from the hobo package
       # release-hobo-cli built for this commit.
       - name: Download the built hobo CLI
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
@@ -1011,25 +1700,38 @@ jobs:
       - name: Restore the hobo CLI (release Freight through hobo deploy)
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
-        run: node --no-warnings scripts/ci/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
-      # Each tarball's Sigstore provenance bundle is signed keyless with this
-      # job's OIDC identity (id-token: write); tarballs and bundles are
-      # recorded as release Freight and promoted into hobo-release/npm-candidate
-      # through hobo deploy. Its realizer (@hobo/provider-npm) publishes each
-      # version with its bundle, using the hobodev token through env://NPM_TOKEN,
-      # and observes it. Nothing else publishes; any other verdict fails here.
+        run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
       - name: Sign provenance, publish @hobo-labs through hobo deploy (release Freight)
         env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/npm
           HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
-        run: node --no-warnings scripts/ci/publish-npm-sdk.mts /tmp/hobo-npm-release
+        run: node --no-warnings scripts/release/publish-npm-sdk.mts /tmp/hobo-npm-release
       - name: Upload the release Freight journal (npm)
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: hobo-release-freight-npm
           path: ${{ runner.temp }}/hobo-release-cd/npm
           include-hidden-files: true
+
+  release-npm-required:
+    name: Required SDK publication must succeed
+    if: >-
+      !cancelled() &&
+      (
+        needs.release-main-train-gate.outputs.run == 'true' ||
+        startsWith(github.ref, 'refs/tags/sdk-v') ||
+        (github.event_name == 'workflow_dispatch' && inputs.push_images)
+      ) &&
+      needs.release-npm.result != 'success'
+    needs: [release-main-train-gate, release-npm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail when the required SDK publication did not succeed
+        run: |
+          echo "::error::Required SDK publication was skipped or failed"
+          exit 1
 
   # The site is published from what gh-pages holds, not from the push that
   # triggered this run: a deploy that failed, a run that was cancelled, or a
@@ -1037,6 +1739,7 @@ jobs:
   # by the next green run. Apart from the train gate on purpose: it is two API
   # calls, and the site must not wait on dotnet and vitest to learn whether it
   # is stale.
+
   release-pages-gate:
     name: Pages freshness gate
     if: >-
@@ -1058,7 +1761,7 @@ jobs:
     env:
       HOBO_RELEASE_CHECKOUT_REF: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
           persist-credentials: false
@@ -1068,9 +1771,9 @@ jobs:
           sparse-checkout: |
             .github/workflows/release-hobo.yml
             .github/actions/ci-runner-preflight/hosted-toolchain.sh
-            scripts/ci/check-release-pages-stale.mts
+            scripts/release/check-release-pages-stale.mts
             scripts/lib/release-pages-stale.mts
-            scripts/lib/release-hobo-path-filters.mts
+            scripts/lib/release-path-filters.mts
             scripts/lib/pins-json.ts
             scripts/lib/pins-error.ts
       - name: Node that runs TypeScript as written
@@ -1085,7 +1788,7 @@ jobs:
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086 # PAGES_FORCE is one flag or nothing
-          node --no-warnings scripts/ci/check-release-pages-stale.mts \
+          node --no-warnings scripts/release/check-release-pages-stale.mts \
             --head "$HOBO_RELEASE_CHECKOUT_REF" $PAGES_FORCE \
             --github-output "$GITHUB_OUTPUT"
 
@@ -1093,12 +1796,13 @@ jobs:
     name: Publish GitHub Pages (site/)
     if: >-
       !cancelled() &&
+      needs.route.result == 'success' &&
       needs.release-pages-gate.result == 'success' &&
       needs.release-pages-gate.outputs.deploy == 'true' &&
       needs.release-hobo-cli.result == 'success'
-    needs: [release-pages-gate, release-hobo-cli]
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
-    timeout-minutes: 20
+    needs: [route, release-pages-gate, release-hobo-cli]
+    runs-on: ${{ needs.route.outputs.runner }}
+    timeout-minutes: 30
     # One publish at a time. Two runs for different commits used to be free to
     # push gh-pages in either order.
     concurrency:
@@ -1112,22 +1816,25 @@ jobs:
       contents: write
       pages: write
       id-token: write
+    outputs:
+      promoted: ${{ steps.promote.outputs.promoted }}
     steps:
       - name: Bootstrap repo-local composite actions
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
           fetch-depth: 1
           filter: blob:none
           sparse-checkout: .github/actions
           sparse-checkout-cone-mode: true
-      - uses: ./.github/actions/hobo-checkout
+      - uses: $/.github/actions/hobo-checkout
         with:
           fetch-depth: 1
           ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
           sparse-paths: ${{ env.RELEASE_PAGES_SPARSE_PATHS }}
+          materialize-paths: ${{ env.RELEASE_PAGES_MATERIALIZE_PATHS }}
           submodules: "false"
-      - uses: ./.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/ci-runner-preflight
       # The gate answered before this job waited for a runner and for the
       # publish slot; another run may have published a newer commit since.
       - name: Is gh-pages still behind this commit?
@@ -1138,21 +1845,21 @@ jobs:
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086 # PAGES_FORCE is one flag or nothing
-          node --no-warnings scripts/ci/check-release-pages-stale.mts \
+          node --no-warnings scripts/release/check-release-pages-stale.mts \
             --head "$HOBO_RELEASE_CHECKOUT_REF" $PAGES_FORCE \
             --github-output "$GITHUB_OUTPUT"
       - if: steps.fresh.outputs.deploy == 'true'
         run: pnpm run pins:fetch ts-autocode
       - if: steps.fresh.outputs.deploy == 'true'
-        uses: ./.github/actions/pnpm-store
+        uses: $/.github/actions/pnpm-store
       - if: steps.fresh.outputs.deploy == 'true'
         run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
       - name: Build hobo-site workspace deps for prebuild
         if: steps.fresh.outputs.deploy == 'true'
-        run: node --no-warnings scripts/ci/build-release-site-prebuild.mts
+        run: node --no-warnings scripts/release/build-release-site-prebuild.mts
       - name: Build Astro site
         if: steps.fresh.outputs.deploy == 'true'
-        run: pnpm --filter hobo-site run build
+        run: pnpm --filter @hobo/site run build
       # The same tree scripts/deploy-site.mts publishes: the art catalogue is a
       # second Astro build (base /HoBo/media) nested under the site, so one
       # commit describes everything served. Without it a workflow deploy
@@ -1165,12 +1872,12 @@ jobs:
         run: |
           set -euo pipefail
           test -f media/dist/index.html
-          test -f site/dist/.nojekyll
-          mkdir -p site/dist/media
-          cp -a media/dist/. site/dist/media/
+          test -f apps/site/dist/.nojekyll
+          mkdir -p apps/site/dist/media
+          cp -a media/dist/. apps/site/dist/media/
       - name: Download the built hobo CLI
         if: steps.fresh.outputs.deploy == 'true'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
@@ -1179,7 +1886,7 @@ jobs:
         if: steps.fresh.outputs.deploy == 'true'
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
-        run: node --no-warnings scripts/ci/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
+        run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
       # The tree below is recorded as release Freight and promoted
       # hobo-release/pages-candidate -> pages-stable through hobo deploy; the
       # candidate Camp's realizer (@hobo/provider-github) publishes gh-pages with
@@ -1187,13 +1894,104 @@ jobs:
       # compare-and-swap. Its message is `deploy: <HOBO_RELEASE_REVISION>`, the
       # commit built here (not github.sha, which on a workflow_run event is the
       # tip of main), because the freshness gate reads it back.
-      - name: Record, promote and publish the Pages site (hobo deploy)
+      - name: Record and promote the Pages candidate (hobo deploy)
+        id: promote
         if: steps.fresh.outputs.deploy == 'true'
+        timeout-minutes: 19
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/pages
           HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
-        run: node --no-warnings scripts/deploy-site.mts --release-freight site/dist
+          HOBO_RELEASE_PAGES_WALL_BUDGET_MS: "1080000"
+        run: |
+          set -euo pipefail
+          node --no-warnings scripts/release/deploy-site.mts --release-freight apps/site/dist --candidate-only
+          echo "promoted=true" >> "$GITHUB_OUTPUT"
+      - name: Upload the Pages Freight journal
+        if: steps.promote.outputs.promoted == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hobo-release-freight-pages
+          path: ${{ runner.temp }}/hobo-release-cd/pages
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  release-pages-stable:
+    name: Publish GitHub Pages (site/) (stable)
+    if: >-
+      !cancelled() &&
+      needs.route.result == 'success' &&
+      needs.release-pages.result == 'success' &&
+      needs.release-pages.outputs.promoted == 'true' &&
+      needs.release-hobo-cli.result == 'success'
+    needs: [route, release-pages, release-hobo-cli]
+    runs-on: ${{ needs.route.outputs.runner }}
+    timeout-minutes: 20
+    concurrency:
+      group: hobo-release-pages
+      cancel-in-progress: false
+    env:
+      HOBO_RELEASE_CHECKOUT_REF: ${{ github.event.workflow_run.head_sha || github.sha }}
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    steps:
+      - name: Bootstrap repo-local composite actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+      - uses: $/.github/actions/hobo-checkout
+        with:
+          fetch-depth: 1
+          ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+          sparse-paths: ${{ env.RELEASE_PAGES_SPARSE_PATHS }}
+          submodules: "false"
+      - uses: $/.github/actions/ci-runner-preflight
+      - name: Verify the Pages candidate is still deployed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          node --no-warnings scripts/release/check-release-pages-stale.mts
+          --head "$HOBO_RELEASE_CHECKOUT_REF" --require-deployed-head
+      - run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/pnpm-store
+      - name: Link deps layer or install
+        run: |
+          set -euo pipefail
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
+            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
+            echo "reusing the runner's deps layer; skip pnpm install"
+          else
+            pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+          fi
+      - name: Download the built hobo CLI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hobo-release-cli
+          path: ${{ runner.temp }}/hobo-release-cli
+      - name: Restore the hobo CLI (release Freight through hobo deploy)
+        env:
+          HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
+        run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
+      - name: Download the Pages Freight journal
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hobo-release-freight-pages
+          path: ${{ runner.temp }}/hobo-release-cd/pages
+      - name: Promote the Pages stable channel (hobo deploy)
+        timeout-minutes: 19
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/pages
+          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
+          HOBO_RELEASE_PAGES_WALL_BUDGET_MS: "1080000"
+        run: node --no-warnings scripts/release/deploy-site.mts --stable-only
 
   release-tag:
     name: Signed git tag + GitHub Release (main train)
@@ -1203,35 +2001,45 @@ jobs:
     # queue. A failed publish, or a gate that failed to decide, still blocks it.
     if: >-
       !cancelled() &&
+      needs.route.result == 'success' &&
       needs.release-main-train-gate.outputs.run == 'true' &&
       needs.release-publish.result == 'success' &&
       contains(fromJSON('["success","skipped"]'), needs.release-npm.result) &&
-      (vars.HOBO_NPM_PUBLISH != 'true' || needs.release-npm.result == 'success') &&
+      needs.release-npm.result == 'success' &&
       needs.release-attest.result == 'success' &&
       contains(fromJSON('["success","skipped"]'), needs.release-pages-gate.result) &&
       contains(fromJSON('["success","skipped","cancelled"]'), needs.release-pages.result) &&
+      contains(fromJSON('["success","skipped","cancelled"]'), needs.release-pages-stable.result) &&
       needs.release-hobo-cli.result == 'success'
-    needs: [release-main-train-gate, release-publish, release-npm, release-attest, release-pages-gate, release-pages, release-hobo-cli]
+    needs: [route, release-main-train-gate, release-publish, release-npm, release-attest, release-pages-gate, release-pages, release-pages-stable, release-hobo-cli]
     runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
     environment: production
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
           ref: ${{ needs.release-main-train-gate.outputs.release_sha }}
           fetch-depth: 0
-      - uses: ./.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/ci-runner-preflight
       - run: pnpm run pins:fetch ts-autocode
-      - uses: ./.github/actions/pnpm-store
-      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - uses: $/.github/actions/pnpm-store
+      - name: Link deps layer or install
+        run: |
+          set -euo pipefail
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
+            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
+            echo "reusing the runner's deps layer; skip pnpm install"
+          else
+            pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+          fi
       # HoBo releases itself through HoBo: the release Freight steps run the
       # `hobo deploy` composition of @hobo/cd from the hobo package
       # release-hobo-cli built for this commit.
       - name: Download the built hobo CLI
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
@@ -1239,16 +2047,16 @@ jobs:
       - name: Restore the hobo CLI (release Freight through hobo deploy)
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
-        run: node --no-warnings scripts/ci/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
+        run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
       # One journal per published image (release-publish runs one image per leg).
       - name: Download the release Freight journals (oci)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: hobo-release-freight-oci-*
           path: ${{ runner.temp }}/hobo-release-cd/oci
       - name: Download the release Freight journal (npm)
         if: needs.release-npm.result == 'success'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-freight-npm
           path: ${{ runner.temp }}/hobo-release-cd/npm
@@ -1267,7 +2075,7 @@ jobs:
           for home in "$CD_ROOT"/oci/hobo-release-freight-oci-*/; do homes+=(--freight-home "${home%/}"); done
           if [ "${#homes[@]}" -eq 0 ]; then echo "::error::no release Freight journal (oci) was downloaded"; exit 1; fi
           if [ "$NPM_RESULT" = "success" ]; then homes+=(--freight-home "$CD_ROOT/npm"); fi
-          node --no-warnings scripts/ci/create-github-release.mts promote-stable "${homes[@]}"
+          node --no-warnings scripts/release/create-github-release.mts promote-stable "${homes[@]}"
       - name: Push signed release tag (idempotent)
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -1276,7 +2084,7 @@ jobs:
         run: |
           set -euo pipefail
           tag='${{ needs.release-main-train-gate.outputs.release_ref }}'
-          node --no-warnings scripts/ci/push-release-git-tag.mts --tag "$tag" --commit '${{ needs.release-main-train-gate.outputs.release_sha }}'
+          node --no-warnings scripts/release/push-release-git-tag.mts --tag "$tag" --commit '${{ needs.release-main-train-gate.outputs.release_sha }}'
       - name: Create GitHub Release (prerelease)
         # Through the REST API: the release runners have no gh CLI.
         env:
@@ -1284,37 +2092,46 @@ jobs:
         run: |
           set -euo pipefail
           tag='${{ needs.release-main-train-gate.outputs.release_ref }}'
-          node --no-warnings scripts/ci/create-github-release.mts --tag "$tag" --prerelease
+          node --no-warnings scripts/release/create-github-release.mts --tag "$tag" --prerelease
 
   release-github:
     name: GitHub Release (independent train tag)
     if: >-
       !cancelled() &&
+      needs.route.result == 'success' &&
       (startsWith(github.ref, 'refs/tags/sdk-v') || startsWith(github.ref, 'refs/tags/cli-v')) &&
       needs.release-publish.result == 'success' &&
       contains(fromJSON('["success","skipped"]'), needs.release-npm.result) &&
-      (vars.HOBO_NPM_PUBLISH != 'true' || startsWith(github.ref, 'refs/tags/cli-v') || needs.release-npm.result == 'success') &&
+      (startsWith(github.ref, 'refs/tags/cli-v') || needs.release-npm.result == 'success') &&
       needs.release-attest.result == 'success' &&
       needs.release-hobo-cli.result == 'success'
-    needs: [release-publish, release-npm, release-attest, release-hobo-cli]
+    needs: [route, release-publish, release-npm, release-attest, release-hobo-cli]
     runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           clean: false
           fetch-depth: 1
-      - uses: ./.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/ci-runner-preflight
       - run: pnpm run pins:fetch ts-autocode
-      - uses: ./.github/actions/pnpm-store
-      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - uses: $/.github/actions/pnpm-store
+      - name: Link deps layer or install
+        run: |
+          set -euo pipefail
+          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
+            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
+            echo "reusing the runner's deps layer; skip pnpm install"
+          else
+            pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+          fi
       # HoBo releases itself through HoBo: the release Freight steps run the
       # `hobo deploy` composition of @hobo/cd from the hobo package
       # release-hobo-cli built for this commit.
       - name: Download the built hobo CLI
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
@@ -1322,16 +2139,16 @@ jobs:
       - name: Restore the hobo CLI (release Freight through hobo deploy)
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
-        run: node --no-warnings scripts/ci/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
+        run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
       # One journal per published image (release-publish runs one image per leg).
       - name: Download the release Freight journals (oci)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: hobo-release-freight-oci-*
           path: ${{ runner.temp }}/hobo-release-cd/oci
       - name: Download the release Freight journal (npm)
         if: needs.release-npm.result == 'success'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-freight-npm
           path: ${{ runner.temp }}/hobo-release-cd/npm
@@ -1350,22 +2167,39 @@ jobs:
           for home in "$CD_ROOT"/oci/hobo-release-freight-oci-*/; do homes+=(--freight-home "${home%/}"); done
           if [ "${#homes[@]}" -eq 0 ]; then echo "::error::no release Freight journal (oci) was downloaded"; exit 1; fi
           if [ "$NPM_RESULT" = "success" ]; then homes+=(--freight-home "$CD_ROOT/npm"); fi
-          node --no-warnings scripts/ci/create-github-release.mts promote-stable "${homes[@]}"
+          node --no-warnings scripts/release/create-github-release.mts promote-stable "${homes[@]}"
       - name: Create or update GitHub Release
         # Through the REST API: the release runners have no gh CLI.
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          dist_tag="$(node --no-warnings scripts/ci/resolve-release-version.mts "${{ github.ref_name }}" | sed -n 's/^HOBO_RELEASE_NPM_DIST_TAG=//p')"
+          dist_tag="$(node --no-warnings scripts/release/resolve-release-version.mts "${{ github.ref_name }}" | sed -n 's/^HOBO_RELEASE_NPM_DIST_TAG=//p')"
           prerelease=()
           if [ "$dist_tag" != "latest" ]; then prerelease=(--prerelease); fi
-          node --no-warnings scripts/ci/create-github-release.mts --tag "${{ github.ref_name }}" "${prerelease[@]}"
+          node --no-warnings scripts/release/create-github-release.mts --tag "${{ github.ref_name }}" "${prerelease[@]}"
+
+  release-integration-measure-gate:
+    name: HoBo release integration PR gate
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    needs: [release-hobo-integration]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require successful release integration shards
+        env:
+          INTEGRATION_RESULT: ${{ needs.release-hobo-integration.result }}
+        run: |
+          set -euo pipefail
+          if [ "${INTEGRATION_RESULT:-}" != "success" ]; then
+            echo "::error::HoBo release integration shards must pass (result=${INTEGRATION_RESULT:-})"
+            exit 1
+          fi
 
   release-pr-gate:
     name: HoBo release PR gate (required)
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-    needs: [route, release-contract, release-realize]
+    if: always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))
+    needs: [route, release-contract, release-realize, release-pages-browser-wit-smoke]
     # GitHub-hosted: it runs no repository code, and on the fleet a superseded
     # run's gate held the next run until a runner was free.
     runs-on: ubuntu-24.04
@@ -1375,6 +2209,7 @@ jobs:
         env:
           CONTRACT_RESULT: ${{ needs.release-contract.result }}
           REALIZE_RESULT: ${{ needs.release-realize.result }}
+          BROWSER_WIT_SMOKE_RESULT: ${{ needs.release-pages-browser-wit-smoke.result }}
           ROUTE_RESULT: ${{ needs.route.result }}
           ATTESTED: ${{ needs.route.outputs.attested }}
           ATTESTED_JOBS: ${{ needs.route.outputs.attested-jobs }}
@@ -1398,6 +2233,10 @@ jobs:
           # The realize proof has no local attestation: it must pass here.
           if [ "${REALIZE_RESULT:-}" != "success" ]; then
             echo "::error::Release Freight realize proof must pass (result=${REALIZE_RESULT:-})"
+            exit 1
+          fi
+          if [ "${BROWSER_WIT_SMOKE_RESULT:-}" != "success" ]; then
+            echo "::error::Pages browser-wit build on hobo runner must pass (result=${BROWSER_WIT_SMOKE_RESULT:-})"
             exit 1
           fi
           case "${CONTRACT_RESULT:-}" in

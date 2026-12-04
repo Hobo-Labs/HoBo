@@ -14,7 +14,7 @@ exactly one property of the port so you can watch the suite catch it.
 | `common.ts` | Clock, context, typed refusals, sha256 |
 
 The references model each port at its boundary and nothing more. They are
-not `@hobo/cd`. The composed system (`composeContinuousDelivery`) binds the
+not `@hobo/cd-core`. The composed system (`composeContinuousDelivery`) binds the
 same harness interfaces.
 
 ## Runbook
@@ -22,6 +22,6 @@ same harness interfaces.
 - **Add a mutant** when you find a new way an adapter can break a port.
   Add a matching row to the `it.each` table in the test for that suite. If
   no assertion catches the new mutant, the suite has a gap. Close it in
-  `packages/conformance/src/suites/cd-*.ts`.
+  `packages/testing/conformance/src/suites/cd-*.ts`.
 - **Change a reference** only to follow a change in the frozen port. A
   reference that passes because the suite went soft proves nothing.

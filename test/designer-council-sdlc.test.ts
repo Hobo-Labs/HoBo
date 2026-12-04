@@ -36,27 +36,59 @@ function mergeInputWithoutConsensus() {
 	return input;
 }
 
-test("public product paths require designer consensus", () => {
+test("visual surfaces require designer consensus", () => {
 	for (const changedPath of [
 		"apps/web/src/onboarding.tsx",
-		"packages/cli/src/commands/deploy.ts",
-		"packages/sdk/src/public-api.ts",
+		"packages/core/commands/src/tui/app.tsx",
+	]) {
+		const result = evaluateDesignRelevance({
+			changedPaths: [changedPath],
+			exemption: {
+				code: "no-visual-design-change",
+				justification: "Claims no visual change, but the path renders UI.",
+			},
+		});
+
+		assert.equal(result.required, true, changedPath);
+		assert.equal(result.exemptionAccepted, false, changedPath);
+		assert.deepEqual(result.reasons, ["design-relevant-path"], changedPath);
+	}
+});
+
+test("nonvisual public paths need a justified no-visual-design-change exemption", () => {
+	for (const changedPath of [
+		"packages/core/commands/src/commands/deploy.ts",
+		"packages/core/sdk/src/public-api.ts",
 		"docs/tutorials/first-deploy.md",
 		"examples/hello-hobo/README.md",
 		".optimizexp/features/deploy-journey/feature.json",
 	]) {
-		const result = evaluateDesignRelevance({ changedPaths: [changedPath] });
+		const unclassified = evaluateDesignRelevance({
+			changedPaths: [changedPath],
+		});
+		assert.equal(unclassified.required, true, changedPath);
+		assert.equal(unclassified.exemptionAccepted, false, changedPath);
+		assert.deepEqual(unclassified.reasons, [], changedPath);
 
-		assert.equal(result.required, true, changedPath);
-		assert.equal(result.exemptionAccepted, false, changedPath);
-		assert.notEqual(result.reasons.length, 0, changedPath);
+		assert.deepEqual(
+			evaluateDesignRelevance({
+				changedPaths: [changedPath],
+				exemption: {
+					code: "no-visual-design-change",
+					justification:
+						"Command, contract, and prose changes only; no rendered surface changes.",
+				},
+			}),
+			{ required: false, reasons: [], exemptionAccepted: true },
+			changedPath,
+		);
 	}
 });
 
 test("only a justified internal-only diff is exempt", () => {
 	assert.deepEqual(
 		evaluateDesignRelevance({
-			changedPaths: ["packages/core/src/internal/cache.ts"],
+			changedPaths: ["packages/core/kernel/src/internal/cache.ts"],
 			exemption: {
 				code: "internal-no-public-behavior",
 				justification:
@@ -67,7 +99,7 @@ test("only a justified internal-only diff is exempt", () => {
 	);
 	assert.equal(
 		evaluateDesignRelevance({
-			changedPaths: ["packages/core/src/internal/cache.ts"],
+			changedPaths: ["packages/core/kernel/src/internal/cache.ts"],
 			exemption: {
 				code: "internal-no-public-behavior",
 				justification: "internal",
@@ -77,7 +109,7 @@ test("only a justified internal-only diff is exempt", () => {
 	);
 	assert.equal(
 		evaluateDesignRelevance({
-			changedPaths: ["packages/core/src/internal/cache.ts"],
+			changedPaths: ["packages/core/kernel/src/internal/cache.ts"],
 			priorCouncilCycle: true,
 			exemption: {
 				code: "internal-no-public-behavior",
@@ -149,7 +181,7 @@ test("a lower-layer merge that changes an upper effective diff invalidates appro
 		subject: { kind: "pull-request" as const, number: 123 },
 		baseSha: digest("1"),
 		headSha: digest("2"),
-		changedPaths: ["packages/cli/src/help.ts"],
+		changedPaths: ["packages/core/commands/src/help.ts"],
 		normalizedDiffHash: digest("3"),
 		acceptanceDigest: digest("4"),
 		evidenceDigest: digest("5"),

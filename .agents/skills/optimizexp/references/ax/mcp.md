@@ -25,9 +25,9 @@ timestamp: 2026-07-31T00:00:00Z
 
 | Launcher | Server | Keys |
 |---|---|---|
-| `scripts/agent-mcp-serena.sh` | Serena (semantic code) | none |
-| `scripts/agent-mcp-headroom.sh` | headroom (context compress) | none |
-| `scripts/agent-mcp-gbrain.sh` | gbrain (memory) | embedding key + init; egress |
+| `scripts/agent/mcp-serena.sh` | Serena (semantic code) | none |
+| `scripts/agent/mcp-headroom.sh` | headroom (context compress) | none |
+| `scripts/agent/mcp-gbrain.sh` | gbrain (memory) | embedding key + init; egress |
 
 Probe: `pnpm run doctor` lists launchers; missing optional bins are **warn**.
 
@@ -35,7 +35,7 @@ Probe: `pnpm run doctor` lists launchers; missing optional bins are **warn**.
 
 - Divergent MCP configs across the three hosts  
 - Bare `gbrain serve` / `headroom mcp serve` without fail-closed wrapper  
-- Tools require global installs not covered by `setup-agent-tools.sh`  
+- Tools require global installs not covered by `scripts/agent/setup-tools.sh`  
 - Tool schemas huge and always loaded  
 
 ## Uncertainty / harms smells
@@ -49,12 +49,11 @@ Probe: `pnpm run doctor` lists launchers; missing optional bins are **warn**.
 1. Single launchers; wire all hosts + setup `mcp add` to the same scripts.  
 2. Fail-closed: missing binary/key → exit 1 + setup/AUTH next steps.  
 3. Document decline path for optional gbrain MCP.  
-4. Exp proofs for MCP under `src/draft/exp-proofs/ax/` when shipping product MCP.  
-5. Keep MCP `$comment` / codex header notes in sync when launchers change.  
+4. Keep MCP `$comment` / codex header notes in sync when launchers change.  
 
 ## Evidence
 
-- `bash scripts/agent-mcp-gbrain.sh` without key → remediation  
+- `bash scripts/agent/mcp-gbrain.sh` without key → remediation  
 - Doctor lines for launchers  
 - Diffs of `.mcp.json` / `.cursor/mcp.json` / `.codex/config.toml` parity  
 

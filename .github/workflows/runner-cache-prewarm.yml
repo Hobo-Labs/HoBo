@@ -1,0 +1,32 @@
+name: Runner cache prewarm
+
+on:
+  push:
+    branches: [main]
+    paths: [pnpm-lock.yaml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pnpm-store:
+    name: Prewarm the runner's shared pnpm store
+    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    timeout-minutes: 15
+    concurrency:
+      group: runner-cache-prewarm-${{ github.repository }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          clean: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            pnpm-lock.yaml
+            scripts/ci/pnpm-install.mts
+            scripts/ci/prewarm-runner-store.mts
+      - name: Fetch the lockfile into the shared store
+        run: node --experimental-strip-types --no-warnings scripts/ci/prewarm-runner-store.mts
