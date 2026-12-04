@@ -46,6 +46,7 @@ export const bus = createRivetDurableTopicBusActor({
 });
 const applicationKind = process.env.HOBO_TEST_APP_KIND;
 const includeQueue = process.env.HOBO_TEST_QUEUE === "yes";
+const includeTopic = process.env.HOBO_TEST_TOPIC === "yes";
 if (applicationKind !== "web" && applicationKind !== "ui")
 	throw new Error("test application kind must be web or ui");
 export const queue = createRivetDurableQueueActor({
@@ -81,13 +82,15 @@ const shop = bindle("shop", (b) => {
 	const orders = b.topic().allow("publish");
 	const documents = b.data().allow("read", "write");
 	return {
-		orders,
+		...(includeTopic ? { orders } : {}),
 		...(includeQueue ? { jobs } : {}),
 		documents,
 		web: b[applicationKind]()
 			.with(sessionReplay({ enabled: false }))
 			.dependsOn(
-				...(includeQueue ? [orders, jobs, documents] : [orders, documents]),
+				...(includeTopic ? [orders] : []),
+				...(includeQueue ? [jobs] : []),
+				documents,
 			),
 	};
 });
@@ -179,14 +182,18 @@ export const composition = createRivetBindleMessagingApplication({
 		applicationName: "web",
 		resources: shop.resources,
 		edges: shop.edges,
-		bindings: [{ resourceName: "orders", topic: "orders", subscriptions: [] }],
+		bindings: includeTopic
+			? [{ resourceName: "orders", topic: "orders", subscriptions: [] }]
+			: [],
 	},
-	operations: [
-		{
-			topic: "orders",
-			operation: durableMessagingOperation(expiry, "topicorders12345"),
-		},
-	],
+	operations: includeTopic
+		? [
+				{
+					topic: "orders",
+					operation: durableMessagingOperation(expiry, "topicorders12345"),
+				},
+			]
+		: [],
 	hostOptions: (port) => {
 		const portMetadataGrant = createDurableMessagingPortMetadataGrant({
 			port,
@@ -231,19 +238,25 @@ export const composition = createRivetBindleMessagingApplication({
 		const stored = await documents
 			.document("documents")
 			.read({ dataset: "inventory", tenant: "tenant-a", key });
-		const operation = durableMessagingOperation(expiry, "publishnonce1234");
-		const result = await topics.topic("orders").publish({
-			operation: {
-				id: operation.id,
-				expiresAtMs: BigInt(operation.expiresAtMs),
-			},
-			message: {
-				id: "order-1",
-				subject: "created",
-				payload: new Uint8Array([7]),
-				attributes: [],
-			},
-		});
+		let topicTag = "not-configured";
+		let messageId = null;
+		if (includeTopic) {
+			const operation = durableMessagingOperation(expiry, "publishnonce1234");
+			const result = await topics.topic("orders").publish({
+				operation: {
+					id: operation.id,
+					expiresAtMs: BigInt(operation.expiresAtMs),
+				},
+				message: {
+					id: "order-1",
+					subject: "created",
+					payload: new Uint8Array([7]),
+					attributes: [],
+				},
+			});
+			topicTag = result.tag;
+			messageId = result.tag === "committed" ? result.val.messageId : null;
+		}
 		let queueTag = "not-configured";
 		if (includeQueue) {
 			const enqueued = await queues.queue("jobs").enqueue({
@@ -262,8 +275,8 @@ export const composition = createRivetBindleMessagingApplication({
 		return Response.json({
 			record: stored?.id,
 			queueTag,
-			tag: result.tag,
-			messageId: result.tag === "committed" ? result.val.messageId : null,
+			tag: topicTag,
+			messageId,
 		});
 	},
 });

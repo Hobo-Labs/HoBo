@@ -63,12 +63,12 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	options: RivetBindleMessagingMapperOptions,
 ): Readonly<
 	Record<
-		"api" | "web" | "service" | "ui" | "topic",
+		"api" | "web" | "service" | "ui",
 		AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 	> &
 		Partial<
 			Record<
-				"data" | "queue",
+				"data" | "queue" | "topic",
 				AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 			>
 		>
@@ -129,7 +129,6 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	const owner = names[0];
 	if (
 		!owner ||
-		captured.topics.length === 0 ||
 		someBounded(
 			names,
 			(name, index) => index > 0 && name === names[index - 1],
@@ -416,23 +415,24 @@ export function createRivetBindleMessagingMappers<Requirements>(
 					);
 			},
 		});
-	const mappers = {
+	const mappers: Record<
+		"api" | "web" | "service" | "ui",
+		AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
+	> &
+		Partial<
+			Record<
+				"topic" | "queue" | "data",
+				AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
+			>
+		> = {
 		api: appMapper("api"),
 		web: appMapper("web"),
 		service: appMapper("service"),
 		ui: appMapper("ui"),
-		topic: dependencyMapper("topic"),
 	};
-	if (captured.queues.length > 0 && captured.documents.length > 0)
-		return Object.freeze({
-			...mappers,
-			queue: dependencyMapper("queue"),
-			data: dependencyMapper("data"),
-		});
-	if (captured.queues.length > 0)
-		return Object.freeze({ ...mappers, queue: dependencyMapper("queue") });
-	if (captured.documents.length > 0)
-		return Object.freeze({ ...mappers, data: dependencyMapper("data") });
+	if (captured.topics.length > 0) mappers.topic = dependencyMapper("topic");
+	if (captured.queues.length > 0) mappers.queue = dependencyMapper("queue");
+	if (captured.documents.length > 0) mappers.data = dependencyMapper("data");
 	return Object.freeze(mappers);
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

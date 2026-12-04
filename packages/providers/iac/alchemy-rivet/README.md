@@ -525,5 +525,7 @@ it is an abstract model of those decisions, not a proof of the Rivet runtime.
 
 The `queues` list may be empty when the Bindle has no queue dependency. The
 mapper only exposes a queue mapper when a queue is captured, and only exposes a
-data mapper when a document binding is captured. A topic remains required by
-this topic-bus composition.
+data mapper when a document binding is captured. Topics are optional as well;
+the topic bus actor is still part of this composition and must be included in
+host attestation and pricing even when no topic is declared. Its scope and
+metadata authorities must remain valid for application startup.

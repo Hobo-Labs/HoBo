@@ -7,16 +7,20 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 it.each([
-	["web", "yes"],
-	["web", "no"],
-	["ui", "yes"],
-	["ui", "no"],
+	["web", "yes", "yes"],
+	["web", "no", "yes"],
+	["web", "yes", "no"],
+	["web", "no", "no"],
+	["ui", "yes", "yes"],
+	["ui", "no", "yes"],
+	["ui", "yes", "no"],
+	["ui", "no", "no"],
 ] as const)(
-	"runs the Alchemy-selected Rivet %s app with queue=%s",
+	"runs the Alchemy-selected Rivet %s app with queue=%s and topic=%s",
 	{
 		timeout: 100_000,
 	},
-	async (kind, queue) => {
+	async (kind, queue, topic) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
 		const loader = createRequire(import.meta.url).resolve("tsx");
 		const fixture = fileURLToPath(
@@ -35,6 +39,7 @@ it.each([
 						NODE_ENV: "test",
 						HOBO_TEST_APP_KIND: kind,
 						HOBO_TEST_QUEUE: queue,
+						HOBO_TEST_TOPIC: topic,
 					},
 					detached: process.platform !== "win32",
 				});

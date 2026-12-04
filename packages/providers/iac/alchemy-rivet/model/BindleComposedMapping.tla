@@ -3,7 +3,7 @@ EXTENDS Naturals, FiniteSets
 Resources == {"topic", "queue", "data"}
 VARIABLES declared, captured, registryMatches, graphMatches, mapped, physical, bound
 vars == <<declared, captured, registryMatches, graphMatches, mapped, physical, bound>>
-Init == /\ declared \in SUBSET Resources /\ {"topic"} \subseteq declared
+Init == /\ declared \in SUBSET Resources /\ declared # {}
         /\ captured \in SUBSET Resources /\ registryMatches \in BOOLEAN
         /\ graphMatches \in BOOLEAN /\ mapped = FALSE /\ physical = 0 /\ bound = {}
 Map == /\ ~mapped /\ declared = captured /\ registryMatches /\ graphMatches
@@ -20,6 +20,7 @@ GraphAgreement == mapped => graphMatches
 OnePhysicalResource == mapped => physical = 1
 CompleteBindings == mapped => bound = {"application"} \cup declared
 WitnessData == ~(mapped /\ "data" \in bound)
+WitnessWithoutTopic == ~(mapped /\ "topic" \notin bound)
 WitnessWithoutQueue == ~(mapped /\ "queue" \notin bound)
 WitnessWithoutData == ~(mapped /\ "data" \notin bound)
 =============================================================================
