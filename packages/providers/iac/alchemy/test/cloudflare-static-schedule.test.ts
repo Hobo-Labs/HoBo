@@ -337,3 +337,19 @@ it("rejects unverified targets and unsupported cadence or dependencies", async (
 		),
 	).rejects.toThrow("ENTRYPOINT_UNSUPPORTED");
 });
+
+it("rejects a target whose attestation is withdrawn while the module loads", async () => {
+	let calls = 0;
+	await expect(
+		Effect.runPromise(
+			mapBindleToAlchemy(
+				application,
+				mappers(() => ++calls === 1),
+				requirements,
+			).pipe(
+				Effect.provideService(StackContext, stack()),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		),
+	).rejects.toThrow("SOURCE_FENCE_UNVERIFIED");
+	expect(calls).toBe(2);
+});
