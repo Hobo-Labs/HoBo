@@ -61,6 +61,35 @@ label the chosen pool actually serves. When no fleet pool has capacity, the
 route uses GitHub-hosted `ubuntu-24.04` so jobs do not stall; that is "no
 fleet capacity," not a Boat-specific fallback.
 
+A slot is a coarse gate for one job, and a batch is many jobs. While
+GitHub-hosted is idle (free for this public repository), a merge-group batch
+is admitted only to a pool that can plausibly absorb it (`BatchDemand` in
+`selfHostedLadder`):
+
+- The batch's demand is the most jobs one of the workflow's last
+  `BATCH_DEMAND_RUNS` (5) merge-group runs asked a runner for, the route job
+  and skipped jobs left out (`readBatchDemand`).
+- Jobs already waiting on a pool's label have claimed its slots, so they come
+  off its free slots; an on-demand pool's open slots already leave them out.
+- Each batch deciding at the same time (`undecidedAhead`, the routed runs that
+  started in the 60 s before this one and have not chosen yet) saw the same
+  slots, so it counts as one more batch of the same demand.
+- A pool is admitted when its unclaimed slots finish that demand within
+  `BATCH_WAVE_LIMIT` (4) waves: `unclaimed × 4 ≥ demand × deciding batches`.
+  A pool that does not fit logs `<label> cannot absorb the batch` and drops
+  out of the draw; the others are drawn by their unclaimed slots.
+
+When no pool fits, the batch goes to the idle GitHub-hosted runners with
+`refusedBy: none` and no fallback warning: that is a capacity decision, not a
+fallback. The single slot an unreadable runner page assumes
+(`UNREADABLE_RUNNER_PAGE_SLOTS`) never fits a Fabric batch on its own. On
+2026-12-04 three concurrent merge-queue batches were each sent to `hobo` or
+`hobo-trunk` on that one assumed slot while GitHub-hosted was idle, and 14
+jobs of each were still waiting 15 minutes later (the recording in
+`scripts/test/fixtures/routing-replay/` replays it). When the demand cannot be
+read, or GitHub-hosted is saturated, no fit is required: any healthy slot
+beats a saturated queue, and no pool is disabled or pinned by the fit.
+
 The enabled external capacity
 (`runnerRouting.externalPools` and every `integrations` entry) is scored in
 that same draw:

@@ -174,6 +174,32 @@ fails there:
 | Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 102 with the sweep |
 | Runs the sweep would cancel on a live pool | n/a | n/a | 0 |
 
+`replay` also replays every merge-group decision with the merge-group inputs
+production used: `hobo-trunk` with `hobo` as a peer, GitHub-hosted idle
+measured from the projected queue, and the batch demand read from the
+projected workflow history. For each one it reports where production sent the
+batch, how many of its jobs waited past `maxWaitSeconds` there and for how
+long, and where the working tree would send it, next to what GitHub-hosted did
+in the same window (`mergeGroup`).
+
+The 2026-12-04 recording (`2026-12-04-merge-group-hobo.json.gz`, config at
+`8915053aa`) is the merge queue in which three `HoBo CI Fabric` batches and
+three release batches were sent to `hobo` and `hobo-trunk` on one assumed slot
+each while GitHub-hosted was idle:
+
+```sh
+node scripts/ci/routing-replay.mts replay --recording \
+  scripts/test/fixtures/routing-replay/2026-12-04-merge-group-hobo.json.gz \
+  --baseline-ref 8915053aa
+```
+
+| Measure | Production | Baseline replay (`8915053aa`) | This engine |
+| --- | --- | --- | --- |
+| Merge-group batches sent to a fleet label while GitHub-hosted was idle | 6 of 6 | 6 of 6 (5 of 6 agree with production) | 0 of 6 |
+| Their jobs that waited past 120 s for a runner | 45 | n/a | 0 on the fleet |
+| Job-minutes those batches waited | 680 | n/a | n/a |
+| GitHub-hosted pickups within 120 s in the window | 83 of 93 | n/a | n/a |
+
 ## Merge queue reaper
 
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub
