@@ -235,13 +235,15 @@ integration enabled.
 ## Nothing installed
 
 The script runs from a sparse checkout with Node only. It imports
-`scripts/ci/runner-routing.mts` and nothing else, and no package source, so a
+`scripts/ci/runner-routing.mts` and the pool-routing engine
+`scripts/ci/pool-routing.mts` and nothing else, and no package source, so a
 rename inside a package cannot stop it. Every routed workflow checks out:
 
 ```text
 .github/actions/route-runner
 scripts/ci/route-runner.mts
 scripts/ci/runner-routing.mts
+scripts/ci/pool-routing.mts
 .hobo/ci.json
 ```
 
@@ -263,3 +265,5 @@ and the NATS and mesh settings of the retired relay mesh. The retired names
 themselves are listed once, in `runnerRouting.retiredVariables` of
 `.hobo/ci.json`, which the relay deletes at cutover. The devcontainer passes
 none of them through.
+
+`route=boat` is not a pin: the action logs `hobo-ci-route-boat-ignored` and routes the run as `auto`, so no job condition keys on it and a failed route follows the normal `auto` fallback. A jobs page that cannot be read for one run is skipped as missing evidence rather than failing the whole queue read.
