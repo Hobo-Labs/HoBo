@@ -1,8 +1,15 @@
-import { access } from "node:fs/promises";
+import { access, realpath } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
+import {
+	type AccountHome,
+	HoboHomeUnavailable,
+	resolveHoboHome,
+} from "@hobo/core/hobo-home";
 
 import type { CliContext } from "../types/envelope.js";
 import { NoBindleError } from "./errors.js";
+import { type MarkerOwner, untrustedMarker } from "./marker-trust.js";
 import type { CliFlags } from "./parse.js";
 
 const markers = [
@@ -23,6 +30,8 @@ const markers = [
 	".hobo",
 ] as const;
 
+export const CEILING_DIRECTORIES_ENV = "HOBO_CEILING_DIRECTORIES";
+
 export interface ContextFactoryRequest {
 	readonly cwd: string;
 	readonly env: NodeJS.ProcessEnv;
@@ -30,6 +39,22 @@ export interface ContextFactoryRequest {
 	readonly verb: string;
 	readonly args: readonly string[];
 	readonly requiresProject: boolean;
+	readonly owner?: MarkerOwner;
+	readonly warn?: (message: string) => void;
+	readonly accountHome?: AccountHome;
+}
+
+interface DiscoveryOptions {
+	readonly env: NodeJS.ProcessEnv;
+	readonly typescriptAuthoring: boolean;
+	readonly owner: MarkerOwner | undefined;
+	readonly warn: (message: string) => void;
+	readonly accountHome: AccountHome;
+}
+
+function processOwner(): MarkerOwner | undefined {
+	const uid = process.getuid?.();
+	return uid === undefined ? undefined : { uid, gid: process.getgid?.() };
 }
 
 export type ContextFactory = (
@@ -39,10 +64,15 @@ export type ContextFactory = (
 export async function defaultContextFactory(
 	request: ContextFactoryRequest,
 ): Promise<CliContext> {
-	const projectDir = await findProjectDir(
-		request.cwd,
-		["codegen", "stub", "build"].includes(request.verb),
-	);
+	const projectDir = await findProjectDir(request.cwd, {
+		env: request.env,
+		typescriptAuthoring: ["codegen", "stub", "build"].includes(request.verb),
+		owner: request.owner ?? processOwner(),
+		warn:
+			request.warn ??
+			((message: string) => process.stderr.write(`${message}\n`)),
+		accountHome: request.accountHome ?? homedir,
+	});
 	if (request.requiresProject && !projectDir) {
 		throw new NoBindleError(request.cwd, {
 			monorepo: await looksLikeHoboMonorepo(request.cwd),
@@ -62,17 +92,29 @@ export async function defaultContextFactory(
 
 async function findProjectDir(
 	startDir: string,
-	typescriptAuthoring = false,
+	options: DiscoveryOptions,
 ): Promise<string | null> {
+	const ceilings = await ceilingDirectories(options.env);
+	const userHomes = await userHoboHomes(options.env, options.accountHome);
 	let current = path.resolve(startDir);
 	while (true) {
 		for (const marker of markers) {
-			if (await exists(path.join(current, marker))) {
-				return current;
-			}
+			const candidate = path.join(current, marker);
+			if (!(await exists(candidate))) continue;
+			if (marker === ".hobo" && userHomes.has(await canonical(candidate)))
+				continue;
+			const untrusted = await untrustedMarker(
+				current,
+				candidate,
+				options.owner,
+			);
+			if (untrusted === null) return current;
+			options.warn(
+				`hobo: ignoring ${candidate} as a project marker: ${untrusted}`,
+			);
 		}
 		if (
-			typescriptAuthoring &&
+			options.typescriptAuthoring &&
 			(await exists(path.join(current, "tsconfig.json")))
 		)
 			return current;
@@ -81,7 +123,50 @@ async function findProjectDir(
 		if (parent === current) {
 			return null;
 		}
+		if (ceilings.has(parent) || ceilings.has(await canonical(parent))) {
+			return null;
+		}
 		current = parent;
+	}
+}
+
+async function ceilingDirectories(
+	env: NodeJS.ProcessEnv,
+): Promise<ReadonlySet<string>> {
+	const ceilings = new Set<string>();
+	for (const entry of (env[CEILING_DIRECTORIES_ENV] ?? "").split(
+		path.delimiter,
+	)) {
+		if (entry.length === 0 || !path.isAbsolute(entry)) continue;
+		ceilings.add(path.resolve(entry));
+		ceilings.add(await canonical(entry));
+	}
+	return ceilings;
+}
+
+async function userHoboHomes(
+	env: NodeJS.ProcessEnv,
+	account: AccountHome,
+): Promise<ReadonlySet<string>> {
+	const homes = new Set<string>();
+	for (const home of [
+		() => resolveHoboHome(env, account),
+		() => resolveHoboHome({ ...env, HOBO_HOME: undefined }, account),
+	]) {
+		try {
+			homes.add(await canonical(home()));
+		} catch (error) {
+			if (!(error instanceof HoboHomeUnavailable)) throw error;
+		}
+	}
+	return homes;
+}
+
+async function canonical(dir: string): Promise<string> {
+	try {
+		return await realpath(dir);
+	} catch {
+		return path.resolve(dir);
 	}
 }
 
