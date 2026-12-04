@@ -1,4 +1,5 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof */
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { types } from "node:util";
 import type * as Wit from "@hobo/runtime-wit/blobstore";
