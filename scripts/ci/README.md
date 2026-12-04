@@ -17,7 +17,7 @@ Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers
 ## Runtime test reaches
 
 Package tests that load another workspace package through a computed path must
-declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
+declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
 names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
@@ -215,7 +215,7 @@ run unless `dry-run` is false.
 
 ## Release Freight realize
 
-[`create-github-release.mts`](create-github-release.mts) opens release CD with
+[`create-github-release.mts`](../release/create-github-release.mts) opens release CD with
 `releaseWorkflowCredentials`: camps that declare `github-app://<owner>/<repo>`
 locators authorize through the workflow job `GITHUB_TOKEN` only when
 `GITHUB_REPOSITORY` is set and matches the locator case-insensitively and the
@@ -268,7 +268,7 @@ passes `RELEASE_PAGES_MATERIALIZE_PATHS` so blobless checkouts always run
 `sparse-checkout add` plus `git checkout HEAD --` for `examples/browser-runtime/wit`
 (even when a reused runner worktree already has the path), verify `station.wit` matches
 `HEAD` by blob id, log `ls -la` on the wit tree, and fail closed when the file is absent,
-empty, or stale. [`build-release-site-prebuild.mts`](build-release-site-prebuild.mts)
+empty, or stale. [`build-release-site-prebuild.mts`](../release/build-release-site-prebuild.mts)
 re-runs the same assertion against `HOBO_RELEASE_CHECKOUT_REF` immediately before turbo
 builds site `examples:runtime`. [`build-browser-wit-runtime.mts`](../../apps/site/scripts/build-browser-wit-runtime.mts) copies the wit tree
 into a workspace-local work root (`.cache/browser-wit-componentize/`, then `realpath`), not `os.tmpdir()`,
@@ -278,7 +278,7 @@ and container hints on the release path. Host `readFile` on sandbox `station.wit
 componentize fails indicates a **host vs WASI/preview2-shim view mismatch** (not only sparse checkout:
 #2995–#2997 still materialize and byte-compare before componentize). PR job
 `release-pages-browser-wit-smoke` on the **`hobo`** runner runs
-[`build-release-browser-wit-on-runner.mts`](build-release-browser-wit-on-runner.mts) — the same
+[`build-release-browser-wit-on-runner.mts`](../release/build-release-browser-wit-on-runner.mts) — the same
 prebuild + `examples:runtime` chain as Pages publish, without pushing gh-pages.
 The smoke purges `apps/site/public/examples/runtime`, sets `HOBO_BROWSER_WIT_FORCE_COMPONENTIZE=1`,
 and requires `.cache/browser-wit-componentize/componentize-proof.json` after build (cold
@@ -388,7 +388,7 @@ completed build of the current branch head.
 
 ## CLI SDK bundling
 
-The [`bundle-cli-sdk.mts`](bundle-cli-sdk.mts) prepares the CLI library
+The [`bundle-cli-sdk.mts`](../release/bundle-cli-sdk.mts) prepares the CLI library
 bundle with public SDK imports left external. It checks the pinned training source,
 workspace import graph, computed imports, asset paths, and bundled MIT licenses before
 recording source, output, and asset hashes in `BUNDLE-PROVENANCE.json`. Starter
@@ -445,7 +445,7 @@ its recorded output hashes before rewriting and records the new hashes afterward
 composite steps that set workflow-only fields such as `timeout-minutes` (use a
 shell `timeout` instead) or `continue-on-error: ${{ ... }}`. Job timeout and
 retry policy belong on the workflow job, not inside the composite. The composite
-field walk parses `yaml` AST nodes in `scripts/lint-actions.ts` via
+field walk parses `yaml` AST nodes in `scripts/checks/lint-actions.ts` via
 `lintCompositeStepFields` before matching unsupported step keys.
 
 

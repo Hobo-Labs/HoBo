@@ -26,8 +26,8 @@ Deep host wiring: [agents-config.md](agents-config.md).
 
 | Command | Purpose | AX bar |
 |---|---|---|
-| `bash scripts/setup-agent-tools.sh --help` | Progressive install flags; zero-key path | exit 0; names AUTH + `--no-gbrain` |
-| `bash scripts/setup-agent-tools.sh --common-only --no-gbrain` | Default safe install | skip reinstall when tools present |
+| `bash scripts/agent/setup-tools.sh --help` | Progressive install flags; zero-key path | exit 0; names AUTH + `--no-gbrain` |
+| `bash scripts/agent/setup-tools.sh --common-only --no-gbrain` | Default safe install | skip reinstall when tools present |
 | `pnpm run doctor` | Node/pnpm **and** agent-tooling readiness | AUTH.md (WorkOS auth.md + residual keys)/MCP/setup/launchers; optional PATH warns |
 | `pnpm run agent:check -- --staged` | Narrow staged gates | clear success footer; no full-repo default |
 | `pnpm run skills:mirror-check` | Dual skill trees identical | exit 0 |

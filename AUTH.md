@@ -32,13 +32,13 @@ These need **no API keys** and stay local-first:
 Recommended first setup:
 
 ```bash
-bash scripts/setup-agent-tools.sh --help                 # usage (no install)
-bash scripts/setup-agent-tools.sh --common-only --no-gbrain
+bash scripts/agent/setup-tools.sh --help                 # usage (no install)
+bash scripts/agent/setup-tools.sh --common-only --no-gbrain
 pnpm run doctor                                          # includes agent-tooling checks
 ```
 
 `pnpm run doctor` treats missing **gbrain** as a **warn** (exit 0 for zero-key): it prints a copy-pasteable
-`bash scripts/setup-agent-tools.sh --common-only --no-gbrain` line plus this file. Decline the gbrain MCP
+`bash scripts/agent/setup-tools.sh --common-only --no-gbrain` line plus this file. Decline the gbrain MCP
 in your agent UI unless you intentionally opt in.
 
 ### Tools that need keys (opt-in)
@@ -52,11 +52,11 @@ key there or in a file; use each tool's zero-key mode.
 | **SkillOpt** live backends | Provider-specific (`ANTHROPIC_API_KEY`, Azure OpenAI, Qwen, MiniMax, …) | Prompts/code to chosen backend | Per-run |
 | Product cloud providers | Per-Camp / secretless federation (see design ADRs) | Per provider | Per provider |
 
-gbrain MCP is launched via [`scripts/agent-mcp-gbrain.sh`](scripts/agent-mcp-gbrain.sh), which **fails closed** when the binary or an initialized embedding provider is missing. Run `gbrain init --pglite` and choose local Ollama for zero-key, local embeddings, or configure one remote provider key. Remote providers receive embedding/query text; do not send them secrets or content you will not share with that third party.
+gbrain MCP is launched via [`scripts/agent/mcp-gbrain.sh`](scripts/agent/mcp-gbrain.sh), which **fails closed** when the binary or an initialized embedding provider is missing. Run `gbrain init --pglite` and choose local Ollama for zero-key, local embeddings, or configure one remote provider key. Remote providers receive embedding/query text; do not send them secrets or content you will not share with that third party.
 
 ### Agent rules (local residual)
 
-1. Never store secrets: no `.env` files, secret environment variables, Actions secrets or variables, key files, or credential stores of your own (`secrets:guard`, `scripts/agent-secret-policy.mts`).
+1. Never store secrets: no `.env` files, secret environment variables, Actions secrets or variables, key files, or credential stores of your own (`secrets:guard`, `scripts/agent/secret-policy.mts`).
 2. Never paste secret values into issues, bus entries, or skill files — reference `file:line` / env var **names** only.
 3. Prefer identity federation / bound resources over stored secrets in product code .
 4. Decline optional MCP servers (gbrain) when you do not want egress.

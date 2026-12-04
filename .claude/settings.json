@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PROJECT_DIR:-.}/scripts/ensure-hooks-path.sh\" >/dev/null 2>&1; exit 0",
+            "command": "sh \"${CLAUDE_PROJECT_DIR:-.}/scripts/dev/ensure-hooks-path.sh\" >/dev/null 2>&1; exit 0",
             "timeout": 10
           }
         ]
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent-secret-policy.mts\" --format=claude",
+            "command": "node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent/secret-policy.mts\" --format=claude",
             "timeout": 10
           }
         ]
@@ -48,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent-source-policy.mts\"",
+            "command": "node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent/source-policy.mts\"",
             "timeout": 60
           }
         ]
@@ -59,12 +59,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_completion_hook.py\"",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent/completion_hook.py\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "node --experimental-strip-types \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent-owner-ask-hook.mts\" --format=claude",
+            "command": "node --experimental-strip-types \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent/owner-ask-hook.mts\" --format=claude",
             "timeout": 10
           }
         ]
@@ -75,7 +75,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent_completion_hook.py\" prompt",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent/completion_hook.py\" prompt",
             "timeout": 10
           }
         ]

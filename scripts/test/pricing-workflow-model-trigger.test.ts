@@ -64,7 +64,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/BindleTopicClient.tla",
 			"packages/runtime/core/model/BindleTopicClient.cfg",
 			"packages/runtime/core/model/check-topic-policy.mts",
-			"scripts/check-durable-topic-model.ts",
+			"scripts/checks/durable-topic-model.ts",
 			"packages/testing/conformance/src/durable-messaging-conformance.ts",
 			"packages/testing/conformance/test/durable-messaging-conformance.test.ts",
 			"packages/runtime/wit/wit/deps/hobo-durable-messaging/hobo-durable-messaging.wit",
@@ -146,7 +146,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/dispatcher/model/IacRouting.tla",
 			"packages/economics/dispatcher/src/iac-target-routing.ts",
 			"packages/manifest/provider/src/billing.ts",
-			"scripts/check-iac-models.ts",
+			"scripts/checks/iac-models.ts",
 			"scripts/lib/bounded-tlc.ts",
 			"scripts/test/bounded-tlc.test.ts",
 			"scripts/test/pricing-workflow-model-trigger.test.ts",
@@ -255,8 +255,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	);
 	for (const checker of [
 		"scripts/test/bounded-tlc.test.ts",
-		"scripts/check-iac-models.ts",
-		"scripts/check-durable-topic-model.ts",
+		"scripts/checks/iac-models.ts",
+		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-topic-journal.mts",
 		"packages/runtime/core/model/check-atomic-topic-journal.mts",

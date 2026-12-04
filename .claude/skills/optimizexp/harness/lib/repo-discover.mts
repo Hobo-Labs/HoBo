@@ -342,9 +342,9 @@ export function discoverProduct(
 	}
 	const designLint = scripts["design:lint"] ?? "";
 	const hasTrustedVisualCheck =
-		/(?:^|[\s"'])(?:\.\/)?scripts\/check-visual-tokens\.mts(?:$|[\s"'])/u.test(
+		/(?:^|[\s"'])(?:\.\/)?scripts\/checks\/visual-tokens\.mts(?:$|[\s"'])/u.test(
 			designLint,
-		) && existsSync(path.join(root, "scripts/visual-token-contract.json"));
+		) && existsSync(path.join(root, "scripts/checks/visual-token-contract.json"));
 	if (hasVisualTokens && hasTrustedVisualCheck) {
 		featurePlans.push({
 			id: "design-system-contract",
@@ -445,8 +445,8 @@ export function discoverProduct(
 			experiences: ["ax", "dx"],
 			driver: "cli",
 			surfaces: [
-				existsSync(path.join(root, "scripts/setup-agent-tools.sh"))
-					? "bash scripts/setup-agent-tools.sh --help"
+				existsSync(path.join(root, "scripts/agent/setup-tools.sh"))
+					? "bash scripts/agent/setup-tools.sh --help"
 					: "file:docs/development/agent-tooling.md",
 			],
 			source: ["docs/development/agent-tooling.md", "AGENTS.md", ".mcp.json"],

@@ -11,7 +11,7 @@ import {
 	resolveExplicitPackagePaths,
 	selectEffectTsgoTargets,
 	workspaceDirForPath,
-} from "../check-effect-tsgo.mts";
+} from "../checks/effect-tsgo.mts";
 
 const FLAT_LAYOUT = 'packages:\n  - "packages/*"\n  - "packages/iac/*"\n';
 

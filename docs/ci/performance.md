@@ -99,7 +99,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   remains if the safe cleanup cannot recover enough space. An invalid
   `HOBO_CI_RUNNER_DISK_HEADROOM_GB` warns and skips the step. `df` (15s) and `docker` (120s)
   are time-bounded, and a stuck mount or daemon degrades to a warning.
-  Release OCI builds (`scripts/ci/build-release-oci-image.mts`) check the same 12 GiB headroom
+  Release OCI builds (`scripts/release/build-release-oci-image.mts`) check the same 12 GiB headroom
   again before `docker build` and `docker save`, but only on self-hosted runners
   (`RUNNER_ENVIRONMENT=self-hosted`). The steps that run the guard set
   `RUNNER_ENVIRONMENT: ${{ runner.environment }}` in step `env`, the same wiring
@@ -560,7 +560,7 @@ them, and each of the rest from the built `dist` where TypeScript loading is not
 - `login-device-grant` keeps the cases only the command shows; RFC 8628 protocol cases are in
   `oidc-device-grant.test.ts`.
 
-- The package's `pretest` builds it outside turbo (`scripts/ensure-built.mts`), so a local run does
+- The package's `pretest` builds it outside turbo (`scripts/dev/ensure-built.mts`), so a local run does
   not test a stale `dist`.
 
 Measured back to back on one CPU (`taskset -c 0`, `CI=1`, `HOBO_TEST_MAX_WORKERS=1`) on a shared host,
@@ -584,7 +584,7 @@ on a Node/platform where fd 0 stays blocking, since the quirk it pins is libuv's
 `scripts/lib/read-stdin.mts` is in the impact classifier's `SELF_PATHS`: changing the reader the
 classifier itself reads stdin through counts as a classifier self-change. Edits to the reader or its
 three callers also select `scripts/test/read-stdin.test.ts` + `job-scope.test.ts` in
-`scripts/relevant-check-policy.ts`, since the broad `test:scripts` lane is not part of the PR gate.
+`scripts/dev/relevant-check-policy.ts`, since the broad `test:scripts` lane is not part of the PR gate.
 
 ## Planner
 
@@ -615,7 +615,7 @@ runs whole, and that `packages/economics/broker`, `packages/core/contracts` and 
 file's root-config cases list by name the packages whose vitest config merges the root one
 (`packages/core/commands`, `apps/cli`); that list changes when such a package is added, and the failure
 says which list to edit. Nothing in CI runs this test file: `test:root` runs only `test/`, the unit
-lanes skip `node:test` files, `scripts/relevant-check-policy.ts` selects `read-stdin.test.ts` and
+lanes skip `node:test` files, `scripts/dev/relevant-check-policy.ts` selects `read-stdin.test.ts` and
 `job-scope.test.ts` for a planner change but not this file, and `test:scripts` is in no workflow. Run
 it by hand after changing the planner: `node --import tsx --test scripts/test/dependent-tests.test.ts`
 (or `pnpm run test:scripts` for the whole directory), with `turbo` on `PATH` for the two cases that
@@ -683,7 +683,7 @@ them alone (the Planner section above says what each asserts).
 
 ## Frozen proofs and live-repo tests
 
-`scripts/run-tests.ts` skips a frozen proof test that scans the live repo when its promoted package keeps
+`scripts/dev/run-tests.ts` skips a frozen proof test that scans the live repo when its promoted package keeps
 the maintained copy. The S0-04 codegen proof flagged ci-vercel's non-protobuf `src/_generated` files as
 drift; `tools/schema-tools` already handles them, and the frozen proof cannot be edited.
 The `unit` category runs `rootAndDraftUnitPatterns` from `scripts/lib/unit-test-selection.ts`: the
@@ -693,7 +693,7 @@ root `test/` files and the `src/draft` proof tests. The runner image contract na
 ## Runner image base digest
 
 `packages/providers/ci/gh-actions/deploy/ci-runner/build.sh` checks the pinned `debian:bookworm-slim` digest with
-`scripts/ci-runner-verify-base-digest.mts` (anonymous Docker Hub registry API, digest compared against the
+`scripts/ci/runner-verify-base-digest.mts` (anonymous Docker Hub registry API, digest compared against the
 `docker-content-digest` header). The digest lives in both `FROM` lines (`base/Dockerfile`, `Dockerfile.monolithic`)
 and in `CI_RUNNER_DEBIAN_BOOKWORM_SLIM` in `scripts/lib/ci-runner-contract.mts`; a Dependabot base-image bump that moves
 only the `FROM` lines fails the contract test until that constant moves with it. `docker manifest inspect` from the worker image's Debian `docker.io` CLI
@@ -770,7 +770,7 @@ job-mount contracts run on the fleet only. `build-deps.sh` is part of the
 deps layout recipe, so editing it moves `DEPS_LAYOUT.recipeSha256` in
 `scripts/lib/deps-key.mts`; a change to image contents or paths also bumps
 `DEPS_LAYOUT.version`. No gate waits for it.
-Release OCI image inputs (`scripts/ci/release-oci-affected.mts`) read
+Release OCI image inputs (`scripts/release/release-oci-affected.mts`) read
 `packages/`, `apps/` and `tools/`, so an image's workspace closure resolves
 packages from all three roots.
 
@@ -881,7 +881,7 @@ stopped inside `test:unit` when Vitest passed and a later command failed. Read t
 `gh api --allow-escape-sequences repos/Hobo-Labs/HoBo/actions/jobs/<job-id>/logs`. That is how the
 "unit test hang" on main turned out to be the live examples-console Cloudflare scenario failing in the
 offline `test:behavior` lane; it now runs only under cucumber's `live` profile. Main full gate has a
-20-minute job limit and step limits, `scripts/run-tests.ts` kills a Vitest run after
+20-minute job limit and step limits, `scripts/dev/run-tests.ts` kills a Vitest run after
 `HOBO_TEST_RUN_TIMEOUT_MS` (default 600000), and main's workspace tests are affected-only:
 `scripts/ci/dependent-tests.mts` runs changed packages whole and, in each dependent, only the test
 files whose import closure reaches a changed file. Its first output line is the plan; to see why a
@@ -889,7 +889,7 @@ dependent's file was picked, pipe the same diff into the script locally without 
 
 If Vitest's `Duration` is far below the wall time between its `Start at` and its summary line, the host
 paused: both of Vitest's numbers come from the monotonic clock, which a suspended box stops.
-`scripts/run-tests.ts` prints `the wall clock ran Ns ahead of the monotonic clock` when the gap passes
+`scripts/dev/run-tests.ts` prints `the wall clock ran Ns ahead of the monotonic clock` when the gap passes
 30 s. Check the box's power and sleep settings before you tune Vitest.
 
 Every `run-tests` lane also loads `scripts/lib/vitest-progress-reporter.ts` and Vitest's
@@ -939,7 +939,7 @@ Two script tests were wrong about the tree they guard:
 ## Running the scripts tests
 
 `pnpm run test:scripts` runs every `scripts/test/*.test.ts` file and exits 0 on a healthy tree. It
-is `scripts/run-tests.ts --category=scripts`: the Vitest-style files run in one Vitest process, then
+is `scripts/dev/run-tests.ts --category=scripts`: the Vitest-style files run in one Vitest process, then
 the `node:test`-style files run under `node --import tsx --test`, and a failure in the first no longer
 skips the second. A file is `node:test`-style when it imports `node:test` (`isNodeTestFile`), whatever
 else it imports. The script used to hand the whole directory to `node --test`, which cannot load a
@@ -948,7 +948,7 @@ use it as a gate.
 
 No workflow and no commit hook runs that lane. CI names single files instead: `hobo-ci.yml` runs a
 few `node:test` files with `node --import tsx --test`, `release-hobo.yml` runs its Vitest-style files
-with `pnpm exec vitest run`, and `scripts/relevant-check-policy.ts` selects four sets by changed path.
+with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects four sets by changed path.
 `scripts/test/script-test-runners.test.ts` holds each of those invocations to the runner
 `test:scripts` gives the same file.
 
@@ -1007,6 +1007,9 @@ checks failed on main before anyone saw them:
   An install flag is one of the things the rule names, so `DEPS_LAYOUT.version` is 2 and the digest
   is new: the deps key changes once and the image is rebuilt with the new recipe. The scripts lane
   only became a pull-request gate with #1962, which is how the stale digest was caught.
+  The scripts regroup moved the bucket script to `scripts/ci/deps-layer-buckets.mts` and changed
+  the script paths `build-deps.sh` stages. Those are payload paths, so `DEPS_LAYOUT.version` is 5
+  and the digest is new.
 - **Main shard planning vs Turbo affected.** The import-walk planner can list dependents Turbo
   would not schedule under `--affected`. `plan-main-workspace-shards.mts` and the shard CLI now
   intersect scoped plans with `turbo run test --affected --dry=json` at `TURBO_SCM_BASE` before
@@ -1087,3 +1090,5 @@ with `curl`. A single connection reset from the CDN used to fail the whole image
 the CI deps layer job (seen on 2026-11-11: `curl: (35) Recv failure: Connection reset by peer`).
 Both downloads now retry five times, on any error, three seconds apart; the pinned SHA-256 check
 after each download is unchanged, so a retry can only produce the same verified file.
+
+The optimizexp visual-discovery fixture now creates scripts/checks before writing the token contract, and the verify-dev-bootstrap mutation scratch creates scripts/dev before copying bootstrap.sh, so both harnesses run after the scripts move.

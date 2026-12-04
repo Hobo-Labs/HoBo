@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { buildAgentPlugin } from "../build-agent-plugin.mts";
+import { buildAgentPlugin } from "../agent/build-plugin.mts";
 import {
 	AGENT_TOOLING_HEADING,
 	agentToolingReferenceDriftIssues,
@@ -42,7 +42,7 @@ import {
 	scanTextForSecrets,
 	verifyAgentPluginAttestation,
 	versionPinCommitIsh,
-} from "../check-agent-plugin.ts";
+} from "../agent/check-plugin.ts";
 
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -2379,7 +2379,7 @@ describe("release-train pin scope", () => {
 			releaseTrainPinOutcome("0.0.0-alpha.400", "0.0.0-alpha.401", scope)
 				.issues[0]?.message,
 		).toBe(
-			"version 0.0.0-alpha.400 does not exactly match the release train 0.0.0-alpha.401 for the checked commit, which changes the plugin's inputs; update it (scripts/ci/compute-release-version.mts)",
+			"version 0.0.0-alpha.400 does not exactly match the release train 0.0.0-alpha.401 for the checked commit, which changes the plugin's inputs; update it (scripts/release/compute-release-version.mts)",
 		);
 		expect(
 			releaseTrainPinOutcome("0.0.0-alpha.401", "0.0.0-alpha.401", {
@@ -2472,8 +2472,8 @@ describe("release-train pin scope", () => {
 			".agents/skills/hobo-setup/SKILL.md",
 			".agents/skills/hobo-deploy/SKILL.md",
 			"version.json",
-			"scripts/build-agent-plugin.mts",
-			"scripts/check-agent-plugin.ts",
+			"scripts/agent/build-plugin.mts",
+			"scripts/agent/check-plugin.ts",
 			"scripts/lib/nbgv-release-version.mts",
 		]) {
 			expect(pluginVersionInputsChanged([file], unchangedSection)).toBe(true);

@@ -1431,7 +1431,7 @@ describe("release OCI disk guard", () => {
 
 	it("keeps candidate cleanup unchanged and calls the guard before build and save", () => {
 		const source = readFileSync(
-			join(root, "scripts/ci/build-release-oci-image.mts"),
+			join(root, "scripts/release/build-release-oci-image.mts"),
 			"utf8",
 		);
 		expect(source).toMatch(
@@ -1494,7 +1494,7 @@ describe("release OCI disk guard", () => {
 		expect(cleanupBranch).not.toContain("guardReleaseOciDisk");
 
 		const service = readFileSync(
-			join(root, "scripts/ci/push-release-service-image.mts"),
+			join(root, "scripts/release/push-release-service-image.mts"),
 			"utf8",
 		);
 		expect(service).toMatch(
@@ -1571,10 +1571,10 @@ describe("release OCI disk guard", () => {
 		const jobStart = /^  ([A-Za-z0-9_-]+):\s*$/u;
 		const stepStart = /^      - name:/u;
 		const scripts = [
-			"scripts/ci/build-release-oci-image.mts",
-			"scripts/ci/release-oci-handoff.mts",
-			"scripts/ci/push-release-ghcr-images.mts",
-			"scripts/ci/push-release-service-image.mts",
+			"scripts/release/build-release-oci-image.mts",
+			"scripts/release/release-oci-handoff.mts",
+			"scripts/release/push-release-ghcr-images.mts",
+			"scripts/release/push-release-service-image.mts",
 		];
 		let inJobs = false;
 		let currentJob = "";

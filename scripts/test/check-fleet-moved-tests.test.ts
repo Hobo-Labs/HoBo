@@ -10,7 +10,7 @@ import {
 	compareExact,
 	MOVED_TESTS,
 	RENAME_MAP,
-} from "../check-fleet-moved-tests.mts";
+} from "../checks/fleet-moved-tests.mts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const OLD_PACKAGE = `@hobo/backend-${"fleet"}`;
@@ -403,7 +403,7 @@ describe("the command", () => {
 			[
 				"--import",
 				"tsx",
-				join(repoRoot, "scripts/check-fleet-moved-tests.mts"),
+				join(repoRoot, "scripts/checks/fleet-moved-tests.mts"),
 				`--root=${cwd}`,
 				...args,
 			],

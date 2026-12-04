@@ -9,12 +9,12 @@ afterAll(() => {
 	vi.unstubAllEnvs();
 });
 
-import { findCaseCollisions } from "../scripts/check-case-collisions.js";
+import { findCaseCollisions } from "../scripts/checks/case-collisions.js";
 import {
 	type Check,
 	namesTsAutocode,
 	selectRelevantChecks,
-} from "../scripts/relevant-check-policy.js";
+} from "../scripts/dev/relevant-check-policy.js";
 
 function plan(files: string[], overrides = {}) {
 	return selectRelevantChecks({
@@ -252,7 +252,7 @@ test("root dependency and task-graph config changes do not select all-package Tu
 });
 
 test("worktree relevant checks pass standards base without staged mode", () => {
-	const { checks } = plan(["scripts/run-relevant-checks.ts"]);
+	const { checks } = plan(["scripts/dev/run-relevant-checks.ts"]);
 	const check = checks.find(standardsCheck);
 
 	assert.ok(check);
@@ -261,7 +261,9 @@ test("worktree relevant checks pass standards base without staged mode", () => {
 });
 
 test("staged relevant checks pass staged mode to standards", () => {
-	const { checks } = plan(["scripts/run-relevant-checks.ts"], { staged: true });
+	const { checks } = plan(["scripts/dev/run-relevant-checks.ts"], {
+		staged: true,
+	});
 	const check = checks.find(standardsCheck);
 
 	assert.ok(check);
@@ -297,7 +299,7 @@ test("source changes select the Biome formatting lane", () => {
 });
 
 test("automation changes select the Biome formatting lane", () => {
-	const { checks } = plan(["scripts/run-relevant-checks.ts"]);
+	const { checks } = plan(["scripts/dev/run-relevant-checks.ts"]);
 
 	assert.equal(checks.some(lintCodeCheck), true);
 });
@@ -318,7 +320,7 @@ test("source changes select the anti-slop changed-file lane", () => {
 });
 
 test("automation changes select the anti-slop changed-file lane", () => {
-	const { checks } = plan(["scripts/run-relevant-checks.ts"]);
+	const { checks } = plan(["scripts/dev/run-relevant-checks.ts"]);
 
 	assert.equal(checks.some(slopLintCheck), true);
 });
@@ -623,7 +625,7 @@ test("production package schema changes select workspace tests instead of root s
 });
 
 test("root script and test changes select the root typecheck lane", () => {
-	const { checks } = plan(["scripts/run-relevant-checks.ts"]);
+	const { checks } = plan(["scripts/dev/run-relevant-checks.ts"]);
 
 	assert.equal(
 		checks.some(
@@ -844,7 +846,7 @@ test("agent-plugin changes select the Agent Plugins 1.0.0 gate", () => {
 		"apps/agent-plugin/skills/hobo-setup/references/agent-tooling.md",
 		"tools/agent-plugins/schemas/1.0.0/plugin.schema.json",
 		"tools/agent-plugins/schemas/1.0.0/MANIFEST.sha256",
-		"scripts/check-agent-plugin.ts",
+		"scripts/agent/check-plugin.ts",
 		"scripts/lib/nbgv-release-version.mts",
 		"tools/agent-skills/src/index.ts",
 		"apps/ci/src/hand-off-audit.ts",
@@ -901,7 +903,7 @@ test("unrelated docs, config, or skill edits do not select the Agent Plugins gat
 test("bundle-input changes select the plugin bundle build and smoke test", () => {
 	for (const file of [
 		"apps/agent-plugin/src/bitwarden-sdk-napi.mts",
-		"scripts/build-agent-plugin.mts",
+		"scripts/agent/build-plugin.mts",
 	]) {
 		const { checks } = plan([file], { staged: true });
 		const buildLane = checks.find(
@@ -1053,7 +1055,7 @@ test("a state-machine relevance input selects the scope tests", () => {
 		"scripts/test/state-machine-scope.test.ts",
 		"scripts/ci/job-scope.mts",
 		"scripts/ci/affected-lanes.mts",
-		"scripts/verify-state-machine.sh",
+		"scripts/checks/state-machine.sh",
 		".agents/skills/verify-cd-fanout/SKILL.md",
 	])
 		assert.ok(plan([file]).checks.some(isStateMachineScopeTest), file);
@@ -1177,7 +1179,7 @@ test("by default the policy reads a changed package file for a ts-autocode impor
 });
 
 test("gate script changes select the optimizexp drift lane", () => {
-	const { checks } = plan(["scripts/check-optimizexp.mts"]);
+	const { checks } = plan(["scripts/checks/optimizexp.mts"]);
 	assert.ok(checks.some(isOptimizexpLane));
 });
 
@@ -1224,7 +1226,7 @@ test("a change to anything that guards signed local runs runs those guards", () 
 		"scripts/ci/attested-jobs.json",
 		"scripts/ci/attestation.mts",
 		"scripts/ci/verify-attestation.mts",
-		"scripts/lint-actions.ts",
+		"scripts/checks/lint-actions.ts",
 		".hobo/ci-attestors.json",
 		"scripts/ci/local-attest.mts",
 		"scripts/ci/github-target.mts",

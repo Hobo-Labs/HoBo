@@ -23,7 +23,7 @@ description: Check cd release fan-out state transitions when changing the listed
 From the repository root:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-cd-fanout
+bash scripts/checks/state-machine.sh .agents/skills/verify-cd-fanout
 ```
 
 The command runs the real-code examples, fast-check properties, a Z3 4.15.4 induction proof, and TLC 1.7.4 with the pinned checksum. It uses `TLA2TOOLS` if set; otherwise it downloads the jar into a temporary directory. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation or let the check install it temporarily. Java 11+, Python with pip, Node with the repo's `tsx`, Vitest and fast-check, `curl`, and `sha256sum` are required. A nonzero exit is a failure, including a currently recorded finding. Read each TLA+ result with `/statechart`; it can draw the model using the view in `models/`.

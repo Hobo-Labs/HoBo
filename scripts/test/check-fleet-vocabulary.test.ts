@@ -14,7 +14,7 @@ import {
 	matchesGlob,
 	scanVocabulary,
 	type VocabularyFinding,
-} from "../check-fleet-vocabulary.mts";
+} from "../checks/fleet-vocabulary.mts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const fixtures = join(import.meta.dirname, "fixtures", "fleet-vocabulary");
@@ -192,7 +192,7 @@ describe("fleet:vocabulary command", () => {
 			[
 				"--import",
 				"tsx",
-				join(repoRoot, "scripts/check-fleet-vocabulary.mts"),
+				join(repoRoot, "scripts/checks/fleet-vocabulary.mts"),
 				`--root=${join(fixtures, tree)}`,
 				"--json",
 			],
@@ -220,7 +220,7 @@ describe("fleet:vocabulary allowlist", () => {
 		const allow: Array<{ rule: number; path: string; reason: string }> =
 			JSON.parse(
 				readFileSync(
-					join(repoRoot, "scripts/fleet-vocabulary-allow.json"),
+					join(repoRoot, "scripts/checks/fleet-vocabulary-allow.json"),
 					"utf8",
 				),
 			);

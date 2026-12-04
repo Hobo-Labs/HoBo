@@ -360,7 +360,7 @@ describe("exact deps layer matches", () => {
 			);
 			expect(links.if).toBe("steps.deps-layer.outputs.match == 'true'");
 			expect(links.run).toBe(
-				"node --import tsx scripts/ensure-ts-autocode-links.mts",
+				"node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
 			);
 			expect(install.if).toContain("steps.deps-layer.outputs.match != 'true'");
 			expect(install.run).toBe(

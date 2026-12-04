@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { releaseOciInputSparseCones } from "../ci/release-oci-affected.mts";
+import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
 import { depsContextPaths } from "./deps-key.mts";
 import { loadReleaseOciManifest } from "./release-oci-contract.mts";
 
@@ -27,7 +27,7 @@ export const PINS_REQUIRED_FILES = ["tools/pins/siblings.json"] as const;
 /** Paths `pnpm run pins:fetch` reads before submodule checkout. */
 export const PINS_FETCH_REQUIRED_FILES = [
 	...PINS_REQUIRED_FILES,
-	"scripts/bootstrap-siblings.mts",
+	"scripts/dev/bootstrap-siblings.mts",
 ] as const;
 
 /** Parse root vitest.config.ts globalSetup + setupFiles (release jobs use root vitest). */

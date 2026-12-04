@@ -10,7 +10,7 @@ tags: [hobo, fleet, runbook, maintenance, release, supply-chain]
 Three images run the server side of a fleet: `hobo-fleet-authority`,
 `hobo-fleet-witness` and `hobo-fleet-relay`. Their Dockerfiles are under
 [`deploy/release/images/`](../../../deploy/release/images/); the publishing
-script is `scripts/ci/push-release-service-image.mts`
+script is `scripts/release/push-release-service-image.mts`
 ([`scripts/ci/README.md`](../../../scripts/ci/README.md), "Fleet service
 release images"). `scripts/test/fleet-release-workflow.test.ts` holds the
 workflow to this description.

@@ -7,11 +7,11 @@ tags: [hobo, dev-env, mise]
 
 # mise dev environment (HoBo)
 
-HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/bootstrap-dev.sh`](../../scripts/bootstrap-dev.sh), which installs mise, applies dotfiles, and runs `mise install`.
+HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh), which installs mise, applies dotfiles, and runs `mise install`.
 
 ## Why mise
 
-mise replaces ad hoc **Corepack-only** Node/pnpm setup, **cue-lang/setup-cue**, curl/brew/cargo installers in [`scripts/setup-agent-tools.sh`](../../scripts/setup-agent-tools.sh), and any parallel version managers (asdf, nvm, volta). One manifest drives local shells, editors, CI (via [jdx/mise-action](https://github.com/jdx/mise-action)), devcontainers, and Cursor Cloud images. **pnpm** remains the JavaScript dependency manager; mise only installs the `pnpm` CLI version pinned in `packageManager`.
+mise replaces ad hoc **Corepack-only** Node/pnpm setup, **cue-lang/setup-cue**, curl/brew/cargo installers in [`scripts/agent/setup-tools.sh`](../../scripts/agent/setup-tools.sh), and any parallel version managers (asdf, nvm, volta). One manifest drives local shells, editors, CI (via [jdx/mise-action](https://github.com/jdx/mise-action)), devcontainers, and Cursor Cloud images. **pnpm** remains the JavaScript dependency manager; mise only installs the `pnpm` CLI version pinned in `packageManager`.
 
 ## `mise.toml` in this repo
 
@@ -30,8 +30,8 @@ Commit **both** `mise.toml` and `mise.lock`. CI and agents run `mise install` (n
 
 - **Reproducibility** — same bytes on Linux/macOS/Windows CI and devcontainers.
 - **Reviewability** — version bumps show up as lockfile diffs alongside `mise.toml`.
-- **Flaky networks** — installing mise itself (`scripts/lib/mise-path.sh`, used by `bootstrap-dev.sh` and the hosted-runner preflight) retries the whole install up to `MISE_INSTALL_ATTEMPTS` times (default 4) with doubling back-off from `MISE_INSTALL_RETRY_DELAY` seconds (default 2). The mise installer downloads the release and its checksum without retries of its own, so one reset connection used to fail a CI job.
-- **Flaky lockfile probes** — `mise install` sends a HEAD request to each lockfile URL before downloading, and GitHub release hosts sometimes answer it with a non-2xx status while the download itself succeeds (failing `cue` or `nats-server`). `mise_install_tools_with_retry` in `scripts/lib/mise-path.sh`, used by `bootstrap-dev.sh` and the hosted-runner preflight, retries the tool install up to `MISE_TOOLS_INSTALL_ATTEMPTS` times (default 3) with doubling back-off from `MISE_TOOLS_INSTALL_RETRY_DELAY` seconds (default 5); tools that already installed are kept. Fleet and Agent37 runners install missing tools through `syncMissingMiseTools` in `scripts/lib/ci-runner-contract.mts`, which retries `mise install --locked` up to `MISE_TOOL_INSTALL_ATTEMPTS` (3) times.
+- **Flaky networks** — installing mise itself (`scripts/lib/mise-path.sh`, used by `scripts/dev/bootstrap.sh` and the hosted-runner preflight) retries the whole install up to `MISE_INSTALL_ATTEMPTS` times (default 4) with doubling back-off from `MISE_INSTALL_RETRY_DELAY` seconds (default 2). The mise installer downloads the release and its checksum without retries of its own, so one reset connection used to fail a CI job.
+- **Flaky lockfile probes** — `mise install` sends a HEAD request to each lockfile URL before downloading, and GitHub release hosts sometimes answer it with a non-2xx status while the download itself succeeds (failing `cue` or `nats-server`). `mise_install_tools_with_retry` in `scripts/lib/mise-path.sh`, used by `scripts/dev/bootstrap.sh` and the hosted-runner preflight, retries the tool install up to `MISE_TOOLS_INSTALL_ATTEMPTS` times (default 3) with doubling back-off from `MISE_TOOLS_INSTALL_RETRY_DELAY` seconds (default 5); tools that already installed are kept. Fleet and Agent37 runners install missing tools through `syncMissingMiseTools` in `scripts/lib/ci-runner-contract.mts`, which retries `mise install --locked` up to `MISE_TOOL_INSTALL_ATTEMPTS` (3) times.
 - **Offline / airgap** — after one online `mise install`, tools live under `~/.local/share/mise` (or `MISE_DATA_DIR`). With no network, mise uses the cache; pre-seed the cache or vendor tarballs for fully offline lanes. Lockfile URLs are still required for cold installs.
 - **Regenerate** — after editing `[tools]`, run `mise lock` and commit.
 - **Self-hosted job tools** — the self-hosted job-tool step in `.github/actions/ci-runner-preflight/action.yml` also retries `mise install --locked` three times and authenticates release downloads with the job's own token, because an unauthenticated release download can return a body whose checksum does not match the lockfile.
@@ -57,7 +57,7 @@ mise refuses to run untrusted config:
 - **`MISE_TRUSTED_CONFIG_PATHS`** — colon-separated allowlist (CI/devcontainer).
 - **`mise settings set trusted_config_paths`** — persistent trust.
 
-HoBo CI sets trust via mise-action (`install: true` trusts the checkout). The fleet image bakes `/etc/mise/config.toml` from whichever commit last built it, so `build.sh`, the `dev-env-smoke` mise job and every job that runs `ci-runner-preflight` (which exports it to the rest of the job) set `MISE_IGNORED_CONFIG_PATHS=/etc/mise/config.toml`, so the checkout's pins rule; otherwise a PR that swaps a tool fails `mise install --locked` with `<tool> is not in the lockfile`. Devcontainers run `mise trust -a` or trust the workspace file in `bootstrap-dev.sh`.
+HoBo CI sets trust via mise-action (`install: true` trusts the checkout). The fleet image bakes `/etc/mise/config.toml` from whichever commit last built it, so `build.sh`, the `dev-env-smoke` mise job and every job that runs `ci-runner-preflight` (which exports it to the rest of the job) set `MISE_IGNORED_CONFIG_PATHS=/etc/mise/config.toml`, so the checkout's pins rule; otherwise a PR that swaps a tool fails `mise install --locked` with `<tool> is not in the lockfile`. Devcontainers run `mise trust -a` or trust the workspace file in `scripts/dev/bootstrap.sh`.
 
 Nerdbank.GitVersioning's `dotnet` pin stays in [`deploy/release/mise.toml`](../../deploy/release/mise.toml). [`scripts/lib/nbgv-toolchain.mts`](../../scripts/lib/nbgv-toolchain.mts) installs that tool with `mise -C deploy/release install --locked dotnet` and sets `MISE_IGNORED_CONFIG_PATHS` to the absolute path of the repo-root `mise.toml`, appending any value already set (including preflight's `/etc/mise/config.toml`). `mise -C deploy/release` otherwise walks up to the root config, and `mise install` then pulls `betterleaks`, `python`, and `syft`. The versioning helper runs the installed `nerdbank-gitversioning` CLI with the parent job's Node executable by absolute path inside `mise exec`, so it continues to work when mise removes its Node directory from `PATH`.
 
@@ -94,15 +94,15 @@ Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions
 ## Devcontainer
 
 - **Image** — install mise via `https://mise.run` in [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile) (or the [devcontainers-extra mise feature](https://github.com/devcontainers-extra/features/tree/main/src/mise)).
-- **postCreate** — [`scripts/bootstrap-dev.sh`](../../scripts/bootstrap-dev.sh) then `pnpm install` and agent common layer.
-- **Dotfiles** — point `dotfiles.repository` at `Hobo-Labs/dotfiles` when published, or rely on `bootstrap-dev.sh` cloning the seed URL.
+- **postCreate** — [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) then `pnpm install` and agent common layer.
+- **Dotfiles** — point `dotfiles.repository` at `Hobo-Labs/dotfiles` when published, or rely on `scripts/dev/bootstrap.sh` cloning the seed URL.
 
 ## Cursor Cloud / Codex / Claude remote
 
 Agents without a custom Dockerfile run:
 
 ```bash
-bash scripts/bootstrap-dev.sh
+bash scripts/dev/bootstrap.sh
 pnpm run install:check
 ```
 
@@ -127,7 +127,7 @@ Self-hosted **`runs-on: hobo`** jobs use a container built from this repo’s **
 - **Tool layers** — `[oci]` in [`mise.toml`](../../mise.toml); build with **`MISE_EXPERIMENTAL=1`** and pinned mise ([`mise-version.txt`](../../packages/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt)) on **native Linux** (arm64 or x64, no cross-build).
 - **Operator command** — `bash packages/providers/ci/gh-actions/deploy/ci-runner/build.sh` (see [`packages/ci/core/RUNNER-QUEUE.md`](../../packages/ci/core/RUNNER-QUEUE.md)).
 
-Preflight: `node --no-warnings scripts/ci-runner-preflight.mts` (Node 24 native TS; no `pnpm install` / tsx required before CI steps). Runner contract probes invoke every tool with `mise exec -- <tool> …` from the repo root rather than executing mise shims directly; `build.sh` also verifies `mise exec -- shellcheck --version` before the OCI build. Release sparse checkouts include `.mise/locks` so backend sidecars such as turbo's aube lock remain available. After `mise.lock` changes, rebuild `hobo-ci-worker:local` on the box so the OCI layer ships new tools. Fallback monolithic Dockerfile: [`deploy/ci-runner/README.md`](../../packages/providers/ci/gh-actions/deploy/ci-runner/README.md).
+Preflight: `node --no-warnings scripts/ci/runner-preflight.mts` (Node 24 native TS; no `pnpm install` / tsx required before CI steps). Runner contract probes invoke every tool with `mise exec -- <tool> …` from the repo root rather than executing mise shims directly; `build.sh` also verifies `mise exec -- shellcheck --version` before the OCI build. Release sparse checkouts include `.mise/locks` so backend sidecars such as turbo's aube lock remain available. After `mise.lock` changes, rebuild `hobo-ci-worker:local` on the box so the OCI layer ships new tools. Fallback monolithic Dockerfile: [`deploy/ci-runner/README.md`](../../packages/providers/ci/gh-actions/deploy/ci-runner/README.md).
 
 ## Tasks vs package.json scripts
 
@@ -140,7 +140,7 @@ mise install          # install tools from mise.toml + lockfile
 mise doctor           # verify activate + data dir
 mise run build        # run a defined task
 mise exec node@24 -- node -v
-bash scripts/bootstrap-dev.sh
+bash scripts/dev/bootstrap.sh
 ```
 
 ## References

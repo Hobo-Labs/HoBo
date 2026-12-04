@@ -88,7 +88,7 @@ not a redefinition of the WorkOS protocol.
 ```bash
 test -f AUTH.md
 pnpm run doctor   # expects AUTH.md present; lists setup/MCP
-bash scripts/setup-agent-tools.sh --help   # points at AUTH for keys/egress residual
+bash scripts/agent/setup-tools.sh --help   # points at AUTH for keys/egress residual
 ```
 
 ## Metrics mapping

@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { it } from "vitest";
-import { bundleCliSdk, prepareCliSdkManifest } from "../ci/bundle-cli-sdk.mts";
+import {
+	bundleCliSdk,
+	prepareCliSdkManifest,
+} from "../release/bundle-cli-sdk.mts";
 import { packageDirForName } from "../lib/workspace-packages.mts";
 
 const root = join(import.meta.dirname, "../..");

@@ -34,7 +34,7 @@ def check(case):
             offset = original.index(before, offset) + len(before)
         target.write_text(original[:offset - len(before)] + after + original[offset:])
         env = {**os.environ, 'STATUS_MAINTENANCE_VERIFY_PACKAGE_ROOT': str(scratch)}
-        result = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
+        result = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
         output = result.stdout
         if (result.returncode == 0 or 'FAIL  test/maintenance-lifecycle.test.ts >' not in output
                 or 'AssertionError' not in output or 'Failed Suites' in output
@@ -46,7 +46,7 @@ with ThreadPoolExecutor(max_workers=int(os.environ.get('STATUS_MAINTENANCE_MUTAT
     for _ in pool.map(check, cases):
         pass
 
-restored = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, timeout=900)
+restored = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, timeout=900)
 if restored.returncode:
     raise SystemExit(f'restored skill failed: {restored.returncode}')
 print('Restored full skill passed', flush=True)

@@ -170,7 +170,7 @@ Commands are the methods of `EnrollmentAuthority`. Each reads its stream, decide
   written by `test/client/client.pact.test.ts`); the cache-key replica pact
   is still to land.
 - **Contract snapshot:** `contracts/api.snapshot.d.ts`, checked by
-  `node --import tsx scripts/emit-fleet-contracts.mts --check`.
+  `node --import tsx scripts/dev/emit-fleet-contracts.mts --check`.
 - **Tests:** `test/<area>/` per subpath; `pnpm exec turbo run test --filter @hobo/fleet-core`.
 - **Integration lane:** `.github/workflows/fleet-integration.yml` runs
   `fleet:verify` and every fleet integration test on `hobo` (pull requests) or

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkFleetDocs, RUNBOOK_FILES } from "../check-fleet-docs.mts";
+import { checkFleetDocs, RUNBOOK_FILES } from "../checks/fleet-docs.mts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 
@@ -103,7 +103,7 @@ describe("fleet:docs command", () => {
 			[
 				"--import",
 				"tsx",
-				join(repoRoot, "scripts/check-fleet-docs.mts"),
+				join(repoRoot, "scripts/checks/fleet-docs.mts"),
 				`--root=${root}`,
 			],
 			{ cwd: repoRoot, encoding: "utf8" },

@@ -254,7 +254,7 @@ does not imply a hosted HoBo broker or relay requirement.
 offers offline help. Command-specific tests exercise successful operations and
 refusals; help alone does not establish deployment readiness.
 
-`test/agent-plugin-bundle.test.ts` imports `scripts/check-agent-plugin.ts`, so
+`test/agent-plugin-bundle.test.ts` imports `scripts/agent/check-plugin.ts`, so
 this package keeps `@hobo/agent-skills` in `devDependencies` for Vitest module
 resolution when the agent-plugin scan helpers run from `@hobo/cli` tests.
 

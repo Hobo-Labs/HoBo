@@ -50,7 +50,7 @@ Multi-step / multi-phase work uses GitHub's official stacked PRs (`gh extension 
 Parent agent owns stack topology; subagents do incremental commits on their layer. Full protocol:
 `sdlc` skill and companion skill `gh-stack`.
 
-Local agent defaults (also applied by `scripts/install-hooks.mts` / `setup-agent-tools.sh`):
+Local agent defaults (also applied by `scripts/dev/install-hooks.mts` / `scripts/agent/setup-tools.sh`):
 
 ```bash
 git config --local rerere.enabled true
