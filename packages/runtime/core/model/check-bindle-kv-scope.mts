@@ -76,8 +76,8 @@ try {
 			"RetainsCapacity",
 		],
 		[
-			"<<grant, active, dispatched, occupied, settled, disclosed, quarantined>>",
-			"<<grant, active, dispatched, settled, disclosed, quarantined>>",
+			"<<grant, active, dispatched, occupied, settled, disclosed, quarantined, witUnknown>>",
+			"<<grant, active, dispatched, settled, disclosed, quarantined, witUnknown>>",
 			"RetainsCapacity",
 		],
 		[
@@ -116,7 +116,17 @@ try {
 			invariant,
 		);
 	}
+	check(
+		"BindleKvScopeWitUnknownMutation",
+		mutate(
+			"witUnknown' = TRUE /\\ outcome' = \"unknown\"",
+			"witUnknown' = TRUE /\\ outcome' = \"ok\"",
+		),
+		config,
+		"WitUnknownPreserved",
+	);
 	for (const witness of [
+		"WitnessWitUnknown",
 		"WitnessTimeout",
 		"WitnessDisclosure",
 		"WitnessQuarantine",
