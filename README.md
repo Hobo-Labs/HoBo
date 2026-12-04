@@ -1,46 +1,32 @@
-# HoBo <a href="apps/site/public/favicon.svg#gh-light-mode-only"><img src="apps/site/public/favicon.svg" width="50" alt="HoBo site mark"></a>
+<p align="center">
+  <img src="apps/site/public/worlds/scrapbook.webp" width="560" alt="Bo walking through paper-cut hills, carrying his bindle">
+</p>
 
-HoBo helps you choose where to run an app within your hosting budget. Describe the app once and name the providers it can use. When credits run out at one provider, the same app can move to another. Developers and coding agents can inspect the placement decision. HoBo is pre-release.
+# HoBo
 
-- **[HoBo](#quickstart)** resolves a deployment against your hosting budget.
-- **[HoBo CI](#hobo-ci)** runs builds on your own fleet and explains when a job needs a hosted runner.
-- **[HoBo CD](#hobo-cd)** promotes the same release artifact from candidate to stable and verifies its digest.
+Run the same app on more than one host and route requests to the deployment your budget allows. When a credit runs out, HoBo can switch the upstream behind the same URL. HoBo is pre-release.
 
-## Why HoBo exists
-
-Suppose checkout can run on Vercel or Cloudflare. Its application definition (a **Bindle**) can stay the same when you move it. Each **Yard** supplies infrastructure from one provider. In the Examples workspace, list the eligible Yards in an **Environment Station**. [Station helper](examples/try-site/station.ts)
-
-```ts
-import { station } from "./station.js";
-
-export default station({
-  yards: [
-    { providerId: "vercel" },
-    { providerId: "cloudflare" },
-  ],
-});
-```
-
-The example runs checkout in both Yards and sends `GET /checkout` to one gateway. Its monthly estimates are **$8 for Vercel** and **$3 for Cloudflare**. The resolver discards unhealthy offers, subtracts credits, and selects a Yard whose net estimate fits the cap. When credits run out, the app and request URL stay the same.
-
-<details>
-<summary>Watch the Station resolve all three requests</summary>
-
-![Terminal recording of a two-Yard Station routing checkout to Vercel, then Cloudflare, then refusing both under a lower cap](docs/assets/budget-routing.gif)
-
-</details>
-
-| Monthly cap | Vercel credits | Resolver decision | HTTP response |
-| --- | --- | --- | --- |
-| $5 | $8 | Vercel costs $0 net (`credits-preferred`) | `200 vercel` |
-| $5 | $0 | Cloudflare costs $3 (`lowest-cost-within-budget`) | `200 cloudflare` |
-| $2 | $0 | Both offers exceed the cap | `503 budget-exhausted` |
-
-The recording adds reading pauses. The prices and credits are fixtures. HoBo’s `selectDualCloudBudgetTarget` makes the decision. The example gateway forwards the request on localhost and returns 503 if the resolver refuses both offers. Live provisioning depends on the adapter and its credentials. [Budget resolver](packages/providers/iac/alchemy/src/vercel/dual-cloud.ts) · [Gateway source](examples/try-site/budget-route.ts) · [Full-size recording](docs/assets/budget-routing.gif) · [Live provider support](docs/reference/live-provider-matrix.md)
+- **[HoBo](#quickstart)** maps application primitives to the infrastructure your providers offer.
+- **[HoBo CI](#hobo-ci)** runs builds on your fleet and explains when a job needs a hosted runner.
+- **[HoBo CD](#hobo-cd)** promotes a release from candidate to stable and verifies the artifact’s digest.
 
 ## Quickstart
 
-Run the budget-routing example with Git, Node.js 24 and pnpm 10.33.4. Installation sets up repository Git hooks. The first run builds the workspace packages used by the resolver. [Toolchain setup](docs/development/mise.md)
+Checkout has one route, `/checkout`, and two eligible deployments. A **Yard** supplies the provider’s mappings from HoBo primitives to Alchemy resources. A **Station** takes the configured Yard objects. This is the complete [checkout Station](examples/try-site/checkout.station.ts).
+
+```ts
+import { defineStation } from "@hobo/stations/yard";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
+
+export default defineStation("checkout", {
+  yards: [awsCheckout, cloudflareCheckout],
+});
+```
+
+The [AWS configuration](examples/try-site/checkout/aws-yard.ts) imports `Yard` from `@hobo/yard-aws` and maps checkout’s HTTP primitive to Lambda. The [Cloudflare configuration](examples/try-site/checkout/cloudflare-yard.ts) uses `@hobo/yard-cloudflare` to map it to a Worker. Each supplies its Alchemy provider layer. After deployment, the Stack returns the resolved URL for each endpoint. HoBo routes to those URLs. [How Alchemy composes providers](https://alchemy.run/infrastructure-as-code/stack)
+
+Run the example from a checkout with Git, Node.js 24, pnpm 10.33.4, and Docker running. The first run builds the packages and downloads local emulator images. The example uses Alchemy’s local providers. Installation configures the repository’s Git hooks. [Toolchain setup](docs/development/mise.md) · [Alchemy local development](https://alchemy.run/environments/local-development)
 
 ```sh
 git clone --recurse-submodules https://github.com/Hobo-Labs/HoBo.git
@@ -49,7 +35,39 @@ pnpm install --frozen-lockfile
 pnpm --filter @hobo/example-try-site routing:demo
 ```
 
-To try a different policy, remove the Cloudflare entry from `checkout.station.ts` and run the last command again. With one permitted Yard, the first request still reaches Vercel. Once its credits run out, the $5 cap leaves checkout without an eligible host. [Edit the Station declaration](examples/try-site/checkout.station.ts)
+One gateway receives three `GET /checkout` requests. With a $5 monthly cap, AWS wins while $8 in credits cover its $8 estimate. When the credits expire, the same gateway forwards checkout to Cloudflare. With a $2 cap it returns 503. These prices and credits are example inputs.
+
+| Monthly cap | AWS credit | Routing decision | HTTP response |
+| --- | --- | --- | --- |
+| $5 | $8 | AWS costs $0 net (`credits-preferred`) | `200 Hello from AWS Lambda!` |
+| $5 | $0 | Cloudflare costs $3 (`lowest-cost-within-budget`) | `200 Hello from Cloudflare Workers!` |
+| $2 | $0 | Both offers exceed the cap | `503 budget-exhausted` |
+
+These are the upstream URLs and bodies from the recording. Hostnames and ports can change between runs.
+
+```text
+Upstream https://6ue7rrlf141nj7lw.001.lambda-web.us-east-1.localhost:4566/checkout
+GET /checkout -> 200 Hello from AWS Lambda!
+Upstream http://localhost:1337/checkout
+GET /checkout -> 200 Hello from Cloudflare Workers!
+```
+
+<details>
+<summary>Watch the same checkout URL route to both deployments</summary>
+
+![Terminal recording of the Station importing two Yards, showing both deployments’ URLs, both HTTP greetings and the budget refusal](docs/assets/budget-routing.gif)
+
+</details>
+
+Remove the Cloudflare Yard and rerun. AWS still serves the first request. After its credits expire, the $5 cap now returns 503.
+
+To add your own Yard, export its primitive mappings and provider layer, then import the resulting object into the Station. The [team Yard example](examples/try-site/test/fixtures/team-yard.ts) does this with a custom Alchemy resource. Its [routing test](examples/try-site/test/budget-route.test.ts) reads the URL from the applied Stack, verifies the service’s greeting, and checks that an over-budget request returns 503 without forwarding.
+
+[Budget selector](packages/economics/backend-routing/src/budget-target.ts) · [Gateway source](examples/try-site/budget-route.ts) · [Deployment instructions](examples/try-site/README.md#route-checkout-by-budget)
+
+## Why HoBo exists
+
+A free credit changes what it costs to serve the next month. Switching hosts by hand can also mean changing the application, its build and the URL clients use. In HoBo, the Bindle expresses what the app needs, a Yard maps those needs to a provider, and the Station sets the eligible pool. The budget policy can change the destination while clients keep calling the same route.
 
 ## HoBo CI
 

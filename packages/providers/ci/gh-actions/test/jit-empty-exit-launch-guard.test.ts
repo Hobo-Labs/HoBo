@@ -19,6 +19,7 @@ import {
 	jitEmptyExitKey,
 	recordJitEmptyExit,
 } from "../src/jit-empty-exit-backoff.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 
 function deniedGithub(): GithubTransport {
 	return {
@@ -42,7 +43,9 @@ describe("jit empty exit launch guard", () => {
 	it("skips launch while per-job backoff is active", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-jit-backoff-"));
 		roots.push(root);
-		const store = new SqliteCiStore(join(root, "worker.sqlite"));
+		const store = new SqliteCiStore(join(root, "worker.sqlite"), {
+			providers: githubCiProviders,
+		});
 		stores.push(store);
 		const configuration = create(ConfigurationSchema, {
 			accounts: [

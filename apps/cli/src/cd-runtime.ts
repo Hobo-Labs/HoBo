@@ -1,3 +1,4 @@
+import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: config files and CLI flags read here are untrusted JSON narrowed before use; @hobo/cd-kube-fleet parses each realizer record itself. */
 /**
  * The HoBo host's CD runtime (ADR-0182 C2): opens the journal, builds
@@ -46,6 +47,7 @@ import {
 } from "@hobo/cd-core";
 import { createCdBaselinePack } from "@hobo/cd-core/authz";
 import {
+	artifactStoreConfig,
 	type CdComposeConfig,
 	type CdHostInputs,
 	type ComposedContinuousDelivery,
@@ -67,13 +69,17 @@ import {
 	deltaIdFor,
 	diffResolvedSets,
 } from "@hobo/cd-core/promotion";
+import { createDriftPolicy } from "@hobo/cd-core/reconcile";
+import { definitionDigest } from "@hobo/cd-core/sources";
+import { registrySources } from "@hobo/cd-package-registries/sources";
 import {
-	createDriftPolicy,
 	ociStructuredScopePayload,
+	releaseDiagnostics,
 	releaseFreightRefusalOf,
 	releaseFreightStructuredFromFields,
-} from "@hobo/cd-core/reconcile";
-import { definitionDigest } from "@hobo/cd-core/sources";
+} from "@hobo/cd-release";
+import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
+import { readS3ArtifactSelection } from "@hobo/cd-s3";
 import {
 	RUNNER_FLEET_BINDLE,
 	RUNNER_HOST_PRODUCT_ID,
@@ -83,6 +89,7 @@ import {
 	runnerHostRealizationParameters,
 } from "@hobo/ci-gh-actions/runner-host";
 import { GithubPagesRefusal } from "@hobo/cloud-github";
+import { GITHUB_APP_CREDENTIAL_SCHEME } from "@hobo/secrets-locators/github-app";
 import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
 import type { PolicyPack } from "@hobo/contracts";
 import {
@@ -96,7 +103,6 @@ import {
 	type JsonObject as CdJsonObject,
 	createBoundedFetchTransport,
 	type DurableEventStore,
-	GITHUB_APP_CREDENTIAL_SCHEME,
 	type HttpTransport,
 	type PrincipalRef,
 	ResolverError,
@@ -315,6 +321,7 @@ export async function openCdRuntime(
 			"Configure the public HTTPS origin before opening the signing authority.",
 		);
 	const parsed = parseCdComposeConfig({
+		readArtifactBackend: readS3ArtifactSelection,
 		env: options.env,
 		home: options.home,
 		simulate: options.simulate,
@@ -601,6 +608,7 @@ async function openComposedCdRuntime(
 	const factories = withRunnerHostHealthIngest(
 		{
 			...defaultCdFactories,
+			...sourceAdapterFactories,
 			createPlacementEngine: (deps) =>
 				createPlacementEngine({
 					...deps,
@@ -635,7 +643,9 @@ async function openComposedCdRuntime(
 		base,
 		factories,
 		adapters: {
+			registrySources,
 			...adapters,
+			diagnostics: releaseDiagnostics,
 			// A runner-host row carries the controller its Freight pins.
 			resolver: (scope) =>
 				withRunnerHostRealization(adapters.resolver(scope), scope.desired),
@@ -657,20 +667,12 @@ async function openComposedCdRuntime(
 		verificationHttp: options.verificationHttp ?? http,
 		...(options.probeHttp ? { probeHttp: options.probeHttp } : undefined),
 		credentials,
-		artifactStore:
-			config.artifacts.backend === "memory"
-				? { backend: "memory" }
-				: config.artifacts.backend === "filesystem"
-					? { backend: "filesystem", root: config.artifacts.root }
-					: {
-							backend: "s3-compatible",
-							endpoint: config.artifacts.endpoint,
-							bucket: config.artifacts.bucket,
-							region: config.artifacts.region,
-							credentialRef: config.artifacts.credentialRef,
-							credentials,
-							http,
-						},
+		artifactRegistries: artifactRegistryVerifiers,
+		artifactStore: artifactStoreConfig(config.artifacts, {
+			credentials,
+			http,
+			now,
+		}),
 		trustPolicy: options.trustPolicy ?? {},
 		policyPack,
 		topology,
@@ -1401,6 +1403,7 @@ export function agentReconciler(
 		now: input.now,
 	});
 	return defaultCdFactories.createCampReconciler({
+		diagnostics: releaseDiagnostics,
 		store: input.store,
 		tenant: input.tenant,
 		now: input.now,

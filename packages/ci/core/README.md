@@ -221,7 +221,7 @@ runner consumes two base minutes for each runner minute. Convert a freshly
 measured balance before publishing the offer:
 
 ```ts
-import { providerFreeRunnerMinutes } from '@hobo/ci-core';
+import { providerFreeRunnerMinutes } from '@hobo/ci-runner-catalog';
 
 const freeMinutes = providerFreeRunnerMinutes({
   provider: 'blacksmith',
@@ -666,6 +666,8 @@ regressed watermarks and same-cycle state changes; replay preserves ordering.
 Inclusive monetary snapshots remain independent of routing signal state.
 
 
+The relay application exposes database and bucket cache Bindles in `@hobo/ci-core/app`. Call `ciDatabaseCacheBindle(name)` or `ciBucketCacheBindle(name)` with the deployment name you want to retain. The stock relay adapter exports its existing cache Bindles from `@hobo/ci-gh-actions`.
+
 ## Author CI policy
 
 `defineCiPolicy` constructs a frozen, generated desired-policy record without
@@ -679,6 +681,7 @@ Empty threshold `allow` arrays mean pause when the threshold is active.
 
 ```ts
 import { defineCiPolicy } from '@hobo/ci-core';
+import { githubCiProviders } from '@hobo/ci-runner-catalog/provider-contracts';
 
 const policy = defineCiPolicy({
   accountId: 'acme', tenantId: 'acme',
@@ -691,10 +694,12 @@ const policy = defineCiPolicy({
   budget: { scope: 'ci-account', currency: 'USD', limitMicros: 100_000_000, period: 'manual', timeZone: 'UTC' },
   routing: { strategy: 'lowest-total-incremental-cost', noEligibleProvider: 'queue', unknownAllocation: 'zero' },
   thresholds: [{ fraction: 1, allow: [] }],
-});
+}, githubCiProviders);
 ```
 
-Every provider in [`.hobo/ci.json`](../../../.hobo/ci.json) is `enabled: true`, in every environment, and `scripts/test/runner-integrations-enabled.test.ts` fails when one is not or when an enabled direct runner label has no route-job candidate. When the hobo fleet is full, overflow spills to Hostinger ARC (`hostinger-arc`, kubernetes scale set `hobo-arc` in `arc-runners`, `runsOn: hobo-arc`), then GitHub-hosted (`github-hosted`, `ubuntu-24.04`). The route job reaches ARC through a second `runnerRouting.externalPools` entry (`hobo-arc`, prefix `hobo-arc-` for the scale set's runner names, `maxRunners` 4, the scale set's own `maxRunners`). A pool whose label is a policy provider's kubernetes scale set routes as provider `arc` with spend basis `prepaid-host`: the VPS is paid up front, so it needs no wallet observer and never draws metered credit. It gets the same fail-closed slot rules as Agent37: waiting and running jobs both hold a slot, a job that waited past `queue.maxWaitSeconds` refuses the pool, and a recent pickup never admits beyond the free slots. Eligible pools rank by free slots, so work spreads across Agent37 and ARC as each fills. The fleet probe's `hobo-arc picks a job up` job gives route jobs and fleet signoff ARC pickup or refusal evidence. The default machine type is `ubuntu-24.04`. Policy and `#CiPolicyProvider` CUE both reject `ubuntu-latest` (invalid fixture `desired-policy-github-latest.json`). Bound overflow labels are not re-relayed to hobo, and ARC leases are not aborted as isolated hosts. See [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
+The second argument registers the adapters this Station accepts. To use your own runner, register its kind and its `CiProviderContract` in that map, then pass the same map to the configuration parser, router and lease store. An unregistered kind fails policy and configuration validation.
+
+Every provider in [`.hobo/ci.json`](../../../.hobo/ci.json) is `enabled: true`, in every environment, and `scripts/test/runner-integrations-enabled.test.ts` fails when one is not or when an enabled direct runner label has no route-job candidate. When the hobo fleet is full, overflow spills to Hostinger ARC (`hostinger-arc`, kubernetes scale set `hobo-arc` in `arc-runners`, `runsOn: hobo-arc`), then GitHub-hosted (`github-hosted`, `ubuntu-24.04`). The route job reaches ARC through a second `runnerRouting.externalPools` entry (`hobo-arc`, prefix `hobo-arc-` for the scale set's runner names, `maxRunners` 4, the scale set's own `maxRunners`). A pool whose label is a policy provider's kubernetes scale set routes as provider `arc` with spend basis `prepaid-host`: the VPS is paid up front, so it needs no wallet observer and never draws metered credit. It gets the same fail-closed slot rules as Agent37: waiting and running jobs both hold a slot, a job that waited past `queue.maxWaitSeconds` refuses the pool, and a recent pickup never admits beyond the free slots. Eligible pools rank by free slots, so work spreads across Agent37 and ARC as each fills. The fleet probe's `hobo-arc picks a job up` job gives route jobs and fleet signoff ARC pickup or refusal evidence. The default machine type is `ubuntu-24.04`. The imported adapter and its `#InstalledProvider` CUE contract both reject `ubuntu-latest` (invalid fixture `desired-policy-github-latest.json`). Bound overflow labels are not re-relayed to hobo, and ARC leases are not aborted as isolated hosts. See [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
 
 The `agent37-runners` provider is enabled with its own `runnerRouting.externalPools` entry (`hobo-agent37`, prefix `hobo-a37-`, `maxRunners` 8, the provider pool's own `maxBoxes`). A PR batch whose verified fleet claim fails spills to the Agent37 pool (the observer is asked about Agent37 pools only, never the ARC pool) before public hosted compute only when both head and base repositories match the caller and a host-installed observer (`observeAgent37Pool`) reports free capacity. Fork, missing, or malformed pull-request evidence never reaches the observer and uses the verified public fallback instead. The route job's own token cannot read the pool, so an absent or failing observer leaves the batch on that fallback and first emits a structured `hobo-ci-agent37-refusal` warning with the pool label, run ID, run attempt and refusal reason, without provider error text. Provider and external-pool declarations are unobservable to generic signoff selection, so an Actions queue pickup alone cannot stand in for the trusted pool observer. The pure `agent37Capacity` helper turns a committed pool plus an observation into that spill target and refuses off, saturated or malformed ones. The merge-group batch and every trunk event stay off agent37: the merge batch keeps its public-compute path, and trunk runs use the queue rule, which weighs only fleet, local and hosted members.
 
@@ -1022,7 +1027,7 @@ it cannot read, so a missing measurement never blocks a step.
   provider: settled leases first, at what the ledger charged; then each
   finished job no settled lease covers, at its label's list rate for the
   minutes it ran (`listPriceOfJob`). A label with no list rate adds nothing.
-- **List prices.** `HOSTED_LIST_PRICES` in `src/runner-routing/models.ts` gives every
+- **List prices.** `HOSTED_LIST_PRICES` in `@hobo/ci-runner-catalog/runner-financial-catalog` gives every
   routable hosted provider a per-minute rate for each size the runner-order
   catalog routes to, with the vendor page, the day it was read and how long it
   holds. RunsOn has none: it charges a yearly licence and AWS bills the

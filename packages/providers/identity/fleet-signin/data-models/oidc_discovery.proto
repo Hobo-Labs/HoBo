@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package hobo.fleet.signin.v1;
+
+message OidcDiscovery {
+  string issuer = 1;
+  string authorization_endpoint = 2 [json_name = "authorization_endpoint"];
+  string token_endpoint = 3 [json_name = "token_endpoint"];
+  string jwks_uri = 4 [json_name = "jwks_uri"];
+}

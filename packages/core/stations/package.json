@@ -15,6 +15,10 @@
 		"./domain": {
 			"types": "./dist/domain/index.d.ts",
 			"default": "./dist/domain/index.js"
+		},
+		"./yard": {
+			"types": "./dist/yard.d.ts",
+			"default": "./dist/yard.js"
 		}
 	},
 	"publishConfig": {
@@ -26,12 +30,15 @@
 		"@hobo/bindles": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/contracts": "workspace:*",
-		"effect": "4.1.4"
+		"effect": "4.1.4",
+		"@hobo/yards": "workspace:*"
 	},
 	"devDependencies": {
-		"@types/node": "^22.15.29",
+		"@types/node": "^24.13.2",
 		"typescript": "^6.0.3",
-		"vitest": "^4.1.9"
+		"vitest": "^4.1.9",
+		"alchemy": "2.0.0-beta.87",
+		"ws": "8.21.0"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
@@ -39,5 +46,13 @@
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run"
+	},
+	"peerDependencies": {
+		"alchemy": "2.0.0-beta.87"
+	},
+	"peerDependenciesMeta": {
+		"alchemy": {
+			"optional": true
+		}
 	}
 }

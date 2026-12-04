@@ -2328,7 +2328,7 @@ jobs:
           mkdir -p "$FREIGHT_IN/sdk" "$FREIGHT_IN/cli"
           pnpm --filter @hobo/sdk pack --pack-destination "$FREIGHT_IN/sdk"
           pnpm --filter @hobo/cli pack --pack-destination "$FREIGHT_IN/cli"
-          node --no-warnings packages/ci/core/dist/freight-cli.js \
+          HOBO_CI_OUTPUT="$GITHUB_OUTPUT" node --no-warnings packages/ci/core/dist/freight-cli.js \
             --out "$FREIGHT_OUT" \
             --repository "$REPOSITORY" --commit "$COMMIT" --ref "$REF" \
             --pipeline hobo-ci --run-id "$RUN_ID" --ci-system github-actions \

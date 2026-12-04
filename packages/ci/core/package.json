@@ -56,6 +56,10 @@
       "types": "./dist/insights/usage.d.ts",
       "default": "./dist/insights/usage.js"
     },
+    "./runner-routing/tiers": {
+      "types": "./dist/runner-routing/tiers.d.ts",
+      "default": "./dist/runner-routing/tiers.js"
+    },
     "./runner-order": {
       "types": "./dist/runner-order/index.d.ts",
       "default": "./dist/runner-order/index.js"
@@ -99,6 +103,10 @@
     "./mesh": {
       "types": "./dist/mesh/index.d.ts",
       "default": "./dist/mesh/index.js"
+    },
+    "./decimal-allocation": {
+      "types": "./dist/decimal-allocation.d.ts",
+      "default": "./dist/decimal-allocation.js"
     }
   },
   "scripts": {
@@ -112,11 +120,12 @@
     "@bufbuild/protobuf": "2.12.1",
     "@hobo/bindles": "workspace:*",
     "@hobo/core": "workspace:*",
-    "@hobo/fleet-core": "workspace:*",
+    "@hobo/data-eventstore-sqlite": "workspace:*",
     "@hobo/economics-broker": "workspace:*",
     "@hobo/economics-dispatcher": "workspace:*",
     "@hobo/economics-pricing": "workspace:*",
-    "@hobo/data-eventstore-sqlite": "workspace:*",
+    "@hobo/fleet-core": "workspace:*",
+    "@hobo/secrets-locators": "workspace:*",
     "effect": "4.1.4",
     "zod": "^4.1.13"
   },

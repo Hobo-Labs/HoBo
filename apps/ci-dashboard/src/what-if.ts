@@ -5,7 +5,6 @@ import type {
 } from "@hobo/ci-core";
 import {
 	decideRunnerRoute,
-	HOSTED_RUNNER_PROVIDERS,
 	machineCandidate,
 	NO_ROUTE_FACTS,
 	type ParsedRunnerOrder,
@@ -13,11 +12,15 @@ import {
 	providerHealthKey,
 	RelayRecordRejection,
 	type RouteFacts,
-	RUNNER_STEP_KEYS,
 	type RunnerStepKey,
-	relayRouteRequest,
+	runnerOrderCatalog,
 	stepKey,
 } from "@hobo/ci-core/runner-order";
+import {
+	HOSTED_RUNNER_PROVIDERS,
+	RUNNER_STEP_KEYS,
+	relayRouteRequest,
+} from "@hobo/ci-runner-catalog/runner-order";
 
 // public-contract: how long after its last advert a machine still counts as online (MACHINE_ADVERT_TTL_MS in @hobo/ci).
 export const MACHINE_ONLINE_WINDOW_MS = 90_000;
@@ -41,7 +44,7 @@ export function orderStepKeys(
 	order: ParsedRunnerOrder,
 ): readonly RunnerStepKey[] {
 	return order.steps.flatMap((step) => {
-		const key = stepKey(step);
+		const key = stepKey(runnerOrderCatalog(order), step);
 		return key === undefined ? [] : [key];
 	});
 }

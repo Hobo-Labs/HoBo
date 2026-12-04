@@ -797,7 +797,7 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 | local component host | bindle entrypoint as `(Request) => Response` | `@hobo/runtime-local` + `packages/providers/bindles/hono` |
 | wasm host | bundles `src/<name>.ts` to wasi:http in Wasmtime sandboxes | `@hobo/runtime-wasm` |
 | oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
-| cloud-native host | multi-cloud registry (mock plus aws/gcp/azure/vercel/cloudflare stubs) | `@hobo/runtime-cloud-native` |
+| cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
 
 Bindle dependencies declare the runtime they need:
@@ -1181,7 +1181,7 @@ and off. Built, not proven: no serve has claimed a check job from GitHub yet.
 
 `@hobo/cli` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/cli` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
 
-`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `readHoboBetterAuthConfig`), `@hobo/iac-alchemy/better-auth` (Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/identity-core/domain` + `@hobo/identity-core/host` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
+`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `readHoboBetterAuthConfig`), `@hobo/iac-alchemy/better-auth` (Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/identity-better-auth-onboarding/domain` + `@hobo/identity-better-auth-onboarding/host` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.

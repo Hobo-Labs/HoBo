@@ -55,7 +55,7 @@ describe("release OCI SDK deploy integration", () => {
 					[
 						"--input-type=module",
 						"-e",
-						"Promise.all(['@hobo-labs/core', '@hobo-labs/identity-core/domain', '@hobo-labs/identity-core/host/sqlite', '@hobo/identity-core/domain'].map((specifier) => import(specifier))).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })",
+						"Promise.all(['@hobo-labs/core', '@hobo-labs/identity-better-auth-onboarding/domain', '@hobo-labs/identity-better-auth-onboarding/host/sqlite', '@hobo/identity-better-auth-onboarding/domain'].map((specifier) => import(specifier))).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })",
 					],
 					{ cwd: appDir, encoding: "utf8" },
 				);

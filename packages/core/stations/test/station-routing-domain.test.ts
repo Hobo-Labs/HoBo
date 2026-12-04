@@ -47,14 +47,14 @@ const story = Story.make(StationRouting, {
 	stub: [TrafficRoutingBackend],
 });
 
-const VERCEL_TARGET: CloudBackendTarget = {
-	provider: "vercel",
-	backendId: CloudBackendId.make("vercel-iad1"),
+const INCUMBENT_TARGET: CloudBackendTarget = {
+	provider: "garage",
+	backendId: CloudBackendId.make("garage-west"),
 };
 
-const CLOUDFLARE_TARGET: CloudBackendTarget = {
-	provider: "cloudflare",
-	backendId: CloudBackendId.make("cloudflare-workers-edge"),
+const CHALLENGER_TARGET: CloudBackendTarget = {
+	provider: "@coop/edge",
+	backendId: CloudBackendId.make("cooperative-east"),
 };
 
 const TTL_300 = decodeTtlSeconds(300);
@@ -124,7 +124,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 		const rejectRawPrimitives = () => {
 			new RegisterTrafficIncumbent({
 				incumbent: {
-					provider: "vercel",
+					provider: "garage",
 					// @ts-expect-error TrafficRouteId is nominally distinct from CloudBackendId
 					backendId: TrafficRouteId.make("route-1"),
 				},
@@ -143,7 +143,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 		expect(rejectRawPrimitives).toBeDefined();
 	});
 
-	it("progressively migrates Vercel -> Cloudflare and enforces target distinction, cooldown, and flip limit", async () => {
+	it("progressively migrates between independently supplied providers and enforces target distinction, cooldown, and flip limit", async () => {
 		const routeId = TrafficRouteId.make("route-ci-relay");
 		const route = TrafficRoute.ref(routeId);
 		const policy = {
@@ -153,7 +153,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 			maxSwapsPerWindow: decodePositiveSwapLimit(1),
 		};
 		const budgetReason = NonEmptyReason.make(
-			"vercel-credits-exhausted-cloudflare-lower-cost",
+			"incumbent-credits-exhausted",
 		);
 		const healthy10 = NonEmptyReason.make("p99 18ms, 0% 5xx");
 		const healthy50 = NonEmptyReason.make("p99 20ms, 0% 5xx");
@@ -164,7 +164,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new RegisterTrafficIncumbent({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -172,7 +172,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new TrafficIncumbentRegistered({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -180,7 +180,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: VERCEL_TARGET,
+						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("noop-same-target"),
 						nowMs: decodeEpochMs(500),
 						preconditionsMet: true,
@@ -194,7 +194,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: budgetReason,
 						nowMs: decodeEpochMs(1_000),
 						preconditionsMet: true,
@@ -203,8 +203,8 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new BudgetMigrationProposed({
-						from: VERCEL_TARGET,
-						to: CLOUDFLARE_TARGET,
+						from: INCUMBENT_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: budgetReason,
 						proposedAtMs: decodeEpochMs(1_000),
 						previousTtlSeconds: TTL_300,
@@ -222,7 +222,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(route, new CutoverTtlLowered({ ttlSeconds: TTL_30 })),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -232,12 +232,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					route,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_10,
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -246,7 +246,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_50,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -256,12 +256,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					route,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_50,
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_50,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -270,7 +270,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_100,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -280,12 +280,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					route,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_100,
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_100,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -295,21 +295,21 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new CutoverCompleted({
-						incumbent: CLOUDFLARE_TARGET,
+						incumbent: CHALLENGER_TARGET,
 						completedAtMs: decodeEpochMs(5_000),
 						swapsInWindow: decodeNonNegativeCount(1),
 					}),
 				),
 				Story.view(TrafficRoutingView, route, {
 					_tag: "Steady",
-					incumbent: CLOUDFLARE_TARGET,
+					incumbent: CHALLENGER_TARGET,
 					ttlSeconds: TTL_30,
 					swapsCompleted: decodeNonNegativeCount(1),
 				}),
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: VERCEL_TARGET,
+						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("too-soon-flipback"),
 						nowMs: decodeEpochMs(10_000),
 						preconditionsMet: true,
@@ -324,7 +324,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: VERCEL_TARGET,
+						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("past-cooldown-but-at-flip-limit"),
 						nowMs: decodeEpochMs(70_000),
 						preconditionsMet: true,
@@ -356,7 +356,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 			"dns-provider-timeout-outcome-unknown",
 		);
 		const replenishReason = NonEmptyReason.make(
-			"vercel-credit-grant-replenished",
+			"incumbent-credits-replenished",
 		);
 		const shiftReason = NonEmptyReason.make("budget-shift");
 
@@ -365,7 +365,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					rollbackRoute,
 					new RegisterTrafficIncumbent({
-						incumbent: CLOUDFLARE_TARGET,
+						incumbent: CHALLENGER_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -373,7 +373,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					rollbackRoute,
 					new TrafficIncumbentRegistered({
-						incumbent: CLOUDFLARE_TARGET,
+						incumbent: CHALLENGER_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -381,7 +381,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					rollbackRoute,
 					new ProposeBudgetMigration({
-						to: VERCEL_TARGET,
+						to: INCUMBENT_TARGET,
 						reason: replenishReason,
 						nowMs: decodeEpochMs(1_000),
 						preconditionsMet: true,
@@ -390,8 +390,8 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					rollbackRoute,
 					new BudgetMigrationProposed({
-						from: CLOUDFLARE_TARGET,
-						to: VERCEL_TARGET,
+						from: CHALLENGER_TARGET,
+						to: INCUMBENT_TARGET,
 						reason: replenishReason,
 						proposedAtMs: decodeEpochMs(1_000),
 						previousTtlSeconds: TTL_300,
@@ -412,7 +412,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId: rollbackRouteId,
-					to: VERCEL_TARGET,
+					to: INCUMBENT_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -422,12 +422,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					rollbackRoute,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_10,
-						to: VERCEL_TARGET,
+						to: INCUMBENT_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId: rollbackRouteId,
-					to: VERCEL_TARGET,
+					to: INCUMBENT_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -451,7 +451,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					rollbackRoute,
 					new CutoverRolledBack({
-						restored: CLOUDFLARE_TARGET,
+						restored: CHALLENGER_TARGET,
 						reason: canaryFailure,
 						rolledBackAtMs: decodeEpochMs(5_000),
 						restoredTtlSeconds: TTL_300,
@@ -459,14 +459,14 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				),
 				Story.view(TrafficRoutingView, rollbackRoute, {
 					_tag: "RolledBack",
-					incumbent: CLOUDFLARE_TARGET,
+					incumbent: CHALLENGER_TARGET,
 					ttlSeconds: TTL_300,
 					reason: canaryFailure,
 				}),
 				Story.when(
 					reconcileRoute,
 					new RegisterTrafficIncumbent({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -474,7 +474,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					reconcileRoute,
 					new TrafficIncumbentRegistered({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -482,7 +482,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					reconcileRoute,
 					new ProposeBudgetMigration({
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						nowMs: decodeEpochMs(3_000),
 						preconditionsMet: true,
@@ -491,8 +491,8 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					reconcileRoute,
 					new BudgetMigrationProposed({
-						from: VERCEL_TARGET,
-						to: CLOUDFLARE_TARGET,
+						from: INCUMBENT_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						proposedAtMs: decodeEpochMs(3_000),
 						previousTtlSeconds: TTL_300,
@@ -522,7 +522,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					reconcileRoute,
 					new ProposeBudgetMigration({
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						nowMs: decodeEpochMs(5_000),
 						preconditionsMet: true,
@@ -536,7 +536,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					reconcileRoute,
 					new RegisterTrafficIncumbent({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -568,7 +568,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new RegisterTrafficIncumbent({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -576,7 +576,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new TrafficIncumbentRegistered({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -584,7 +584,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						nowMs: decodeEpochMs(1_000),
 						preconditionsMet: true,
@@ -593,8 +593,8 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new BudgetMigrationProposed({
-						from: VERCEL_TARGET,
-						to: CLOUDFLARE_TARGET,
+						from: INCUMBENT_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						proposedAtMs: decodeEpochMs(1_000),
 						previousTtlSeconds: TTL_300,
@@ -612,7 +612,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(route, new CutoverTtlLowered({ ttlSeconds: TTL_30 })),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -622,12 +622,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					route,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_10,
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -670,7 +670,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new RegisterTrafficIncumbent({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -678,7 +678,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new TrafficIncumbentRegistered({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -686,7 +686,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						nowMs: decodeEpochMs(1_000),
 						preconditionsMet: true,
@@ -695,8 +695,8 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new BudgetMigrationProposed({
-						from: VERCEL_TARGET,
-						to: CLOUDFLARE_TARGET,
+						from: INCUMBENT_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						proposedAtMs: decodeEpochMs(1_000),
 						previousTtlSeconds: TTL_300,
@@ -714,7 +714,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(route, new CutoverTtlLowered({ ttlSeconds: TTL_30 })),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -724,12 +724,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					route,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_10,
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -738,7 +738,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_50,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -748,12 +748,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					route,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_50,
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_50,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -762,7 +762,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_100,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -772,12 +772,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					route,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_100,
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_100,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -787,7 +787,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new CutoverCompleted({
-						incumbent: CLOUDFLARE_TARGET,
+						incumbent: CHALLENGER_TARGET,
 						completedAtMs: decodeEpochMs(5_000),
 						swapsInWindow: decodeNonNegativeCount(1),
 					}),
@@ -795,7 +795,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: VERCEL_TARGET,
+						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("inside-flip-window"),
 						nowMs: decodeEpochMs(5_500),
 						preconditionsMet: true,
@@ -810,7 +810,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: VERCEL_TARGET,
+						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("after-flip-window-decay"),
 						nowMs: decodeEpochMs(6_500),
 						preconditionsMet: true,
@@ -819,8 +819,8 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new BudgetMigrationProposed({
-						from: CLOUDFLARE_TARGET,
-						to: VERCEL_TARGET,
+						from: CHALLENGER_TARGET,
+						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("after-flip-window-decay"),
 						proposedAtMs: decodeEpochMs(6_500),
 						previousTtlSeconds: TTL_30,
@@ -845,7 +845,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new RegisterTrafficIncumbent({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -853,7 +853,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new TrafficIncumbentRegistered({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -861,7 +861,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("shift"),
 						nowMs: decodeEpochMs(1_000),
 						preconditionsMet: true,
@@ -870,8 +870,8 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new BudgetMigrationProposed({
-						from: VERCEL_TARGET,
-						to: CLOUDFLARE_TARGET,
+						from: INCUMBENT_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("shift"),
 						proposedAtMs: decodeEpochMs(1_000),
 						previousTtlSeconds: TTL_300,
@@ -887,7 +887,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new CutoverRolledBack({
-						restored: VERCEL_TARGET,
+						restored: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("canary-failed"),
 						rolledBackAtMs: decodeEpochMs(5_000),
 						restoredTtlSeconds: TTL_300,
@@ -896,7 +896,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("too-soon-after-rollback"),
 						nowMs: decodeEpochMs(10_000),
 						preconditionsMet: true,
@@ -958,7 +958,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new RegisterTrafficIncumbent({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -966,7 +966,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new TrafficIncumbentRegistered({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -974,7 +974,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("budget-shift"),
 						nowMs: decodeEpochMs(1_000),
 						preconditionsMet: true,
@@ -983,8 +983,8 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new BudgetMigrationProposed({
-						from: VERCEL_TARGET,
-						to: CLOUDFLARE_TARGET,
+						from: INCUMBENT_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("budget-shift"),
 						proposedAtMs: decodeEpochMs(1_000),
 						previousTtlSeconds: TTL_300,
@@ -1002,7 +1002,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(route, new CutoverTtlLowered({ ttlSeconds: TTL_30 })),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -1012,12 +1012,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					route,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_10,
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -1026,7 +1026,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_50,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -1036,12 +1036,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					route,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_50,
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_50,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -1050,7 +1050,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_100,
 				}),
 				Story.succeed(TrafficRoutingBackend.applyWeight, {
@@ -1060,12 +1060,12 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 					route,
 					new CutoverRampAdvanced({
 						targetWeightPercent: WEIGHT_100,
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 					}),
 				),
 				Story.call(TrafficRoutingBackend.observeHealth, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_100,
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
@@ -1075,7 +1075,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new CutoverCompleted({
-						incumbent: CLOUDFLARE_TARGET,
+						incumbent: CHALLENGER_TARGET,
 						completedAtMs: decodeEpochMs(5_000),
 						swapsInWindow: decodeNonNegativeCount(1),
 					}),
@@ -1097,7 +1097,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new CutoverReconciliationResolved({
-						incumbent: CLOUDFLARE_TARGET,
+						incumbent: CHALLENGER_TARGET,
 						ttlSeconds: TTL_30,
 						policy,
 						resolvedAtMs: decodeEpochMs(8_000),
@@ -1106,7 +1106,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: VERCEL_TARGET,
+						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("inside-flip-window-after-reconcile"),
 						nowMs: decodeEpochMs(9_000),
 						preconditionsMet: true,
@@ -1137,7 +1137,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new RegisterTrafficIncumbent({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -1145,7 +1145,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new TrafficIncumbentRegistered({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -1153,7 +1153,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new ProposeBudgetMigration({
-						to: CLOUDFLARE_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("budget-shift"),
 						nowMs: decodeEpochMs(1_000),
 						preconditionsMet: true,
@@ -1162,8 +1162,8 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new BudgetMigrationProposed({
-						from: VERCEL_TARGET,
-						to: CLOUDFLARE_TARGET,
+						from: INCUMBENT_TARGET,
+						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("budget-shift"),
 						proposedAtMs: decodeEpochMs(1_000),
 						previousTtlSeconds: TTL_300,
@@ -1181,7 +1181,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(route, new CutoverTtlLowered({ ttlSeconds: TTL_30 })),
 				Story.call(TrafficRoutingBackend.applyWeight, {
 					routeId,
-					to: CLOUDFLARE_TARGET,
+					to: CHALLENGER_TARGET,
 					weightPercent: WEIGHT_10,
 				}),
 				Story.die(
@@ -1218,7 +1218,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.when(
 					route,
 					new RegisterTrafficIncumbent({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -1226,7 +1226,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new TrafficIncumbentRegistered({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 					}),
@@ -1252,7 +1252,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				Story.then(
 					route,
 					new CutoverReconciliationResolved({
-						incumbent: VERCEL_TARGET,
+						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
 						resolvedAtMs: decodeEpochMs(8_000),
@@ -1260,7 +1260,7 @@ describe("@hobo/stations/domain StationRouting (static invariants + BDD)", () =>
 				),
 				Story.view(TrafficRoutingView, route, {
 					_tag: "Steady",
-					incumbent: VERCEL_TARGET,
+					incumbent: INCUMBENT_TARGET,
 					ttlSeconds: TTL_300,
 					swapsCompleted: decodeNonNegativeCount(0),
 				}),

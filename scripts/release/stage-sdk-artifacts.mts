@@ -95,6 +95,14 @@ export function prepareSdkPackageManifest(
 				),
 			),
 		);
+	} else if (manifest.name === "@hobo/stations") {
+		const { prepareStationYardSdkManifest } =
+			require("./bundle-station-yard-sdk.mts") as typeof import("./bundle-station-yard-sdk.mts");
+		prepared = prepareStationYardSdkManifest(manifest);
+	} else if (manifest.name === "@hobo/fleet-connectivity") {
+		const { prepareConnectivitySdkManifest } =
+			require("./bundle-connectivity-sdk.mts") as typeof import("./bundle-connectivity-sdk.mts");
+		prepared = prepareConnectivitySdkManifest(manifest);
 	} else if (manifest.name === "@hobo/commands") {
 		const { prepareCliSdkManifest } =
 			require("./bundle-cli-sdk.mts") as typeof import("./bundle-cli-sdk.mts");
@@ -186,6 +194,16 @@ function stageOnePackage(
 	cpSync(pkgDir, pkgStaging, { recursive: true });
 	if (workspaceName === "@hobo/commands") {
 		runCliSdkBundleSync(root, pkgStaging);
+	}
+	if (workspaceName === "@hobo/stations") {
+		const { bundleStationYardSdk } =
+			require("./bundle-station-yard-sdk.mts") as typeof import("./bundle-station-yard-sdk.mts");
+		bundleStationYardSdk(pkgStaging, pkgDir);
+	}
+	if (workspaceName === "@hobo/fleet-connectivity") {
+		const { bundleConnectivitySdk } =
+			require("./bundle-connectivity-sdk.mts") as typeof import("./bundle-connectivity-sdk.mts");
+		bundleConnectivitySdk(pkgStaging, findPackageDir);
 	}
 	if (workspaceName === "@hobo/data-eventstore-sqlite") {
 		bundleSqliteSdk(pkgStaging, pkgDir, root);

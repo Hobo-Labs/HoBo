@@ -154,6 +154,9 @@ importers:
       '@hobo/ci':
         specifier: workspace:*
         version: link:../ci
+      '@hobo/cloud-vercel':
+        specifier: workspace:*
+        version: link:../../packages/providers/cloud/vercel
       '@hobo/commands':
         specifier: workspace:*
         version: link:../../packages/core/commands
@@ -163,18 +166,30 @@ importers:
       '@hobo/data-postgres':
         specifier: workspace:*
         version: link:../../packages/data/postgres
+      '@hobo/iac-alchemy':
+        specifier: workspace:*
+        version: link:../../packages/providers/iac/alchemy
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../packages/core/junctions
+      '@hobo/secrets-claim-adapters':
+        specifier: workspace:*
+        version: link:../../packages/providers/secrets/claim-adapters
       '@hobo/secrets-infisical':
         specifier: workspace:*
         version: link:../../packages/providers/secrets/infisical
       '@hobo/ui-connect':
         specifier: workspace:*
         version: link:../../packages/ui/connect
+      '@hobo/yard-vercel':
+        specifier: workspace:*
+        version: link:../../packages/providers/cloud/vercel-yard
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../packages/core/yards
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
       zod:
         specifier: 4.3.6
         version: 4.3.6
@@ -221,6 +236,9 @@ importers:
       '@hobo/secrets-bitwarden':
         specifier: workspace:*
         version: link:../../packages/providers/secrets/bitwarden
+      '@hobo/secrets-claim-adapters':
+        specifier: workspace:*
+        version: link:../../packages/providers/secrets/claim-adapters
       '@hobo/secrets-infisical':
         specifier: workspace:*
         version: link:../../packages/providers/secrets/infisical
@@ -253,6 +271,9 @@ importers:
       '@hobo/ci-core':
         specifier: workspace:*
         version: link:../../packages/ci/core
+      '@hobo/ci-runner-catalog':
+        specifier: workspace:*
+        version: link:../../packages/providers/ci/runner-catalog
       zod:
         specifier: ^4.1.13
         version: 4.4.3
@@ -310,10 +331,22 @@ importers:
         version: link:../../packages/cd/core
       '@hobo/cd-kube-fleet':
         specifier: workspace:*
-        version: link:../../packages/cd/kube-fleet
+        version: link:../../packages/providers/cd/kube-fleet
+      '@hobo/cd-package-registries':
+        specifier: workspace:*
+        version: link:../../packages/providers/cd/package-registries
+      '@hobo/cd-release':
+        specifier: workspace:*
+        version: link:../../packages/providers/cd/release
       '@hobo/cd-resolver-components':
         specifier: workspace:*
         version: link:../../packages/cd/resolver-components
+      '@hobo/cd-s3':
+        specifier: workspace:*
+        version: link:../../packages/providers/cd/s3
+      '@hobo/cd-source-adapters':
+        specifier: workspace:*
+        version: link:../../packages/providers/cd/sources
       '@hobo/ci':
         specifier: workspace:*
         version: link:../ci
@@ -338,6 +371,9 @@ importers:
       '@hobo/cloud-cloudflare':
         specifier: workspace:*
         version: link:../../packages/providers/cloud/cloudflare
+      '@hobo/cloud-defaults':
+        specifier: workspace:*
+        version: link:../../packages/providers/cloud/defaults
       '@hobo/cloud-digitalocean':
         specifier: workspace:*
         version: link:../../packages/providers/cloud/digitalocean
@@ -395,6 +431,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/core/kernel
+      '@hobo/data-convex':
+        specifier: workspace:*
+        version: link:../../packages/providers/data/convex
       '@hobo/data-cqrs':
         specifier: workspace:*
         version: link:../../packages/data/cqrs
@@ -430,7 +469,7 @@ importers:
         version: link:../../packages/fleet/authority
       '@hobo/fleet-connectivity':
         specifier: workspace:*
-        version: link:../../packages/fleet/connectivity
+        version: link:../../packages/providers/runtime/connectivity
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../packages/fleet/core
@@ -449,12 +488,12 @@ importers:
       '@hobo/identity-auth-md':
         specifier: workspace:*
         version: link:../../packages/identity/auth-md
+      '@hobo/identity-better-auth-onboarding':
+        specifier: workspace:*
+        version: link:../../packages/providers/identity/better-auth-onboarding
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../packages/identity/core
-      '@hobo/identity-secret-store-claim':
-        specifier: workspace:*
-        version: link:../../packages/identity/secret-store-claim
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../packages/core/junctions
@@ -509,9 +548,15 @@ importers:
       '@hobo/runtime-wasm':
         specifier: workspace:*
         version: link:../../packages/runtime/wasm
+      '@hobo/secrets-claim-adapters':
+        specifier: workspace:*
+        version: link:../../packages/providers/secrets/claim-adapters
       '@hobo/secrets-infisical':
         specifier: workspace:*
         version: link:../../packages/providers/secrets/infisical
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../packages/providers/secrets/locators
       '@hobo/secrets-opensesame':
         specifier: workspace:*
         version: link:../../packages/providers/secrets/opensesame
@@ -530,6 +575,9 @@ importers:
       '@hobo/ui-control-api':
         specifier: workspace:*
         version: link:../../packages/ui/control-api
+      '@hobo/yard-vercel':
+        specifier: workspace:*
+        version: link:../../packages/providers/cloud/vercel-yard
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../packages/core/yards
@@ -572,7 +620,7 @@ importers:
         version: link:../../tools/agent-skills
       '@hobo/ci-agent':
         specifier: workspace:*
-        version: link:../../packages/ci/agent
+        version: link:../../packages/providers/ci/queue-agent
       '@hobo/ci-vercel':
         specifier: workspace:*
         version: link:../../packages/providers/ci/vercel
@@ -652,6 +700,9 @@ importers:
       '@hobo/bindles-wasp':
         specifier: workspace:*
         version: link:../../packages/providers/bindles/wasp
+      '@hobo/cloud-defaults':
+        specifier: workspace:*
+        version: link:../../packages/providers/cloud/defaults
       '@hobo/data-convex':
         specifier: workspace:*
         version: link:../../packages/providers/data/convex
@@ -661,6 +712,9 @@ importers:
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/runtime/core
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../packages/core/yards
       astro:
         specifier: ^5.17.0
         version: 5.18.2(@types/node@26.0.1)(@vercel/blob@2.8.2)(aws4fetch@1.0.20)(jiti@2.7.0)(lightningcss@1.32.0)(rollup@4.62.2)(terser@5.48.0)(tsx@4.22.4)(typescript@6.0.3)(yaml@2.9.1)
@@ -722,6 +776,9 @@ importers:
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/cd/core
+      '@hobo/cd-source-adapters':
+        specifier: workspace:*
+        version: link:../../packages/providers/cd/sources
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../packages/testing/conformance
@@ -932,6 +989,12 @@ importers:
 
   examples/try-site:
     dependencies:
+      '@alchemy.run/aws':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.1.7(effect@4.1.4))(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0))(effect@4.1.4)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
+      '@alchemy.run/cloudflare':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.1.7(effect@4.1.4))(@types/node@24.13.2)(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0))(effect@4.1.4)(pg@8.22.0)(typescript@6.0.3)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/core/bindles
@@ -941,6 +1004,9 @@ importers:
       '@hobo/bindles-wasp':
         specifier: workspace:*
         version: link:../../packages/providers/bindles/wasp
+      '@hobo/cloud-aws':
+        specifier: workspace:*
+        version: link:../../packages/providers/cloud/aws
       '@hobo/cloud-browser-wasm':
         specifier: workspace:*
         version: link:../../packages/providers/cloud/browser-wasm
@@ -956,16 +1022,40 @@ importers:
       '@hobo/cloud-webernetes':
         specifier: workspace:*
         version: link:../../packages/providers/cloud/webernetes
+      '@hobo/economics-backend-routing':
+        specifier: workspace:*
+        version: link:../../packages/economics/backend-routing
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../../packages/providers/iac/alchemy
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/runtime/core
+      '@hobo/stations':
+        specifier: workspace:*
+        version: link:../../packages/core/stations
+      '@hobo/yard-aws':
+        specifier: workspace:*
+        version: link:../../packages/providers/cloud/aws-yard
+      '@hobo/yard-cloudflare':
+        specifier: workspace:*
+        version: link:../../packages/providers/cloud/cloudflare-yard
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../packages/core/yards
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0)
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
     devDependencies:
       '@types/node':
         specifier: ^24.13.2
         version: 24.13.2
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
 
   external/ts-autocode/packages/grounding:
     dependencies:
@@ -1067,6 +1157,9 @@ importers:
       '@hobo/registry':
         specifier: workspace:*
         version: link:../../core/registry
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../core/stations
@@ -1095,40 +1188,6 @@ importers:
       rivetkit:
         specifier: 3.0.0
         version: 3.0.0(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.15.5)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.0)
-
-  packages/cd/gitops:
-    dependencies:
-      '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
-      '@hobo/cd-core':
-        specifier: workspace:*
-        version: link:../core
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../core/kernel
-      effect:
-        specifier: 4.1.4
-        version: 4.1.4
-    devDependencies:
-      '@alchemy.run/domain':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(fc2d40152429aef55e79d8425bb5825f)
-
-  packages/cd/kube-fleet:
-    dependencies:
-      '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
-      '@hobo/cd-core':
-        specifier: workspace:*
-        version: link:../core
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../core/kernel
-      '@hobo/fleet-core':
-        specifier: workspace:*
-        version: link:../../fleet/core
 
   packages/cd/resolver-components:
     dependencies:
@@ -1160,24 +1219,9 @@ importers:
 
   packages/ci/agent:
     dependencies:
-      '@ai-sdk/harness-codex':
-        specifier: ^1.0.182
-        version: 1.0.182(zod@4.4.3)
-      '@ai-sdk/harness-opencode':
-        specifier: ^1.0.183
-        version: 1.0.183(zod@4.4.3)
-      '@ai-sdk/harness-pi':
-        specifier: ^1.0.183
-        version: 1.0.183(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(@smithy/signature-v4@5.7.5)(ws@8.21.0)(zod@4.4.3)
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
-      '@hobo/ci-gh-actions':
-        specifier: workspace:*
-        version: link:../../providers/ci/gh-actions
-      ai:
-        specifier: 7.0.169
-        version: 7.0.169(zod@4.4.3)
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -1187,31 +1231,6 @@ importers:
       zod:
         specifier: ^4.1.13
         version: 4.4.3
-    devDependencies:
-      '@ai-sdk/anthropic':
-        specifier: 4.0.102
-        version: 4.0.102(zod@4.4.3)
-      '@ai-sdk/google':
-        specifier: 4.0.117
-        version: 4.0.117(zod@4.4.3)
-      '@ai-sdk/harness':
-        specifier: 1.0.180
-        version: 1.0.180(ws@8.21.0)(zod@4.4.3)
-      '@ai-sdk/harness-claude-code':
-        specifier: 1.0.184
-        version: 1.0.184(zod@4.4.3)
-      '@ai-sdk/openai':
-        specifier: 4.0.114
-        version: 4.0.114(zod@4.4.3)
-      '@ai-sdk/openai-compatible':
-        specifier: 3.0.90
-        version: 3.0.90(zod@4.4.3)
-      '@ai-sdk/sandbox-just-bash':
-        specifier: 1.0.180
-        version: 1.0.180(ws@8.21.0)(zod@4.4.3)
-      graphql:
-        specifier: 16.14.2
-        version: 16.14.2
 
   packages/ci/core:
     dependencies:
@@ -1242,6 +1261,9 @@ importers:
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../fleet/core
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -1276,6 +1298,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -1437,8 +1462,17 @@ importers:
         specifier: workspace:*
         version: link:../camps
       '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.0
+        specifier: ^24.13.2
+        version: 24.13.2
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0)
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
 
   packages/core/kernel:
     dependencies:
@@ -1535,6 +1569,9 @@ importers:
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../../manifest/profiles
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -1562,6 +1599,10 @@ importers:
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/core/redaction:
+    dependencies:
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -1633,7 +1674,7 @@ importers:
     dependencies:
       '@alchemy.run/domain':
         specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(69b4859d76d6d8906d88fc33823cfb20)
+        version: 2.0.0-beta.87(fbe6dc0a0bdaa474ca431b0f5a5881d4)
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
@@ -1646,19 +1687,28 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../yards
       effect:
         specifier: 4.1.4
         version: 4.1.4
     devDependencies:
       '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.0
+        specifier: ^24.13.2
+        version: 24.13.2
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0)
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
       vitest:
         specifier: ^4.1.9
-        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.13.2)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
 
   packages/core/trails:
     dependencies:
@@ -1693,16 +1743,25 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
     devDependencies:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../bindles
       '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.0
+        specifier: ^24.13.2
+        version: 24.13.2
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0)
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
 
   packages/data/core:
     dependencies:
@@ -1790,7 +1849,7 @@ importers:
     dependencies:
       '@alchemy.run/domain':
         specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(69b4859d76d6d8906d88fc33823cfb20)
+        version: 2.0.0-beta.87(3ac2b2d565855b2c7153f4edc808f5a6)
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -1864,19 +1923,6 @@ importers:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
 
-  packages/data/object-r2:
-    dependencies:
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../core/kernel
-    devDependencies:
-      '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.0
-      vitest:
-        specifier: ^4.1.9
-        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-
   packages/data/postgres:
     dependencies:
       '@hobo/data-core':
@@ -1928,7 +1974,7 @@ importers:
     dependencies:
       '@alchemy.run/domain':
         specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(69b4859d76d6d8906d88fc33823cfb20)
+        version: 2.0.0-beta.87(3ac2b2d565855b2c7153f4edc808f5a6)
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
@@ -1956,7 +2002,7 @@ importers:
     dependencies:
       '@alchemy.run/domain':
         specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(69b4859d76d6d8906d88fc33823cfb20)
+        version: 2.0.0-beta.87(3ac2b2d565855b2c7153f4edc808f5a6)
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
@@ -1981,6 +2027,9 @@ importers:
       '@hobo/policy-opa':
         specifier: workspace:*
         version: link:../../providers/policy/opa
+      '@hobo/stations':
+        specifier: workspace:*
+        version: link:../../core/stations
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -1991,6 +2040,9 @@ importers:
         specifier: ^4.1.13
         version: 4.4.3
     devDependencies:
+      '@hobo/cloud-defaults':
+        specifier: workspace:*
+        version: link:../../providers/cloud/defaults
       '@hobo/data-eventstore-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
@@ -2000,12 +2052,18 @@ importers:
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../fleet/core
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../core/yards
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
       '@types/pg':
         specifier: 8.15.5
         version: 8.15.5
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0)
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
@@ -2017,7 +2075,7 @@ importers:
     dependencies:
       '@alchemy.run/domain':
         specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(69b4859d76d6d8906d88fc33823cfb20)
+        version: 2.0.0-beta.87(3ac2b2d565855b2c7153f4edc808f5a6)
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../pricing
@@ -2030,7 +2088,7 @@ importers:
         version: link:../../core/kernel
       '@hobo/fleet-connectivity':
         specifier: workspace:*
-        version: link:../../fleet/connectivity
+        version: link:../../providers/runtime/connectivity
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../core/stations
@@ -2095,13 +2153,16 @@ importers:
         version: link:../../core/kernel
       '@hobo/fleet-connectivity':
         specifier: workspace:*
-        version: link:../connectivity
+        version: link:../../providers/runtime/connectivity
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../core
       '@hobo/fleet-nats':
         specifier: workspace:*
         version: link:../nats
+      '@hobo/fleet-signin':
+        specifier: workspace:*
+        version: link:../../providers/identity/fleet-signin
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../identity/core
@@ -2114,9 +2175,6 @@ importers:
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
-      '@hobo/secrets-infisical':
-        specifier: workspace:*
-        version: link:../../providers/secrets/infisical
       '@hobo/secrets-openbao':
         specifier: workspace:*
         version: link:../../providers/secrets/openbao
@@ -2130,28 +2188,6 @@ importers:
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
-      vitest:
-        specifier: ^4.1.9
-        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  packages/fleet/connectivity:
-    dependencies:
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../core/kernel
-      '@hobo/fleet-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@hobo/stations':
-        specifier: workspace:*
-        version: link:../../core/stations
-      '@hobo/testing-contract-harness':
-        specifier: workspace:*
-        version: link:../../testing/contract-harness
-      '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.0
       vitest:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
@@ -2212,6 +2248,22 @@ importers:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
 
+  packages/fleet/network:
+    dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
+      '@hobo/fleet-core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
   packages/fleet/p2p:
     dependencies:
       '@bufbuild/protobuf':
@@ -2235,13 +2287,6 @@ importers:
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/identity/auth-adapter-contract:
-    dependencies:
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../core/kernel
-      '@hobo/manifest-profiles':
-        specifier: workspace:*
-        version: link:../../manifest/profiles
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -2271,15 +2316,9 @@ importers:
 
   packages/identity/core:
     dependencies:
-      '@alchemy.run/domain':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(d1805192c86db90da7c18044f3d562a3)
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
-      '@hobo/data-eventstore-sqlite':
-        specifier: workspace:*
-        version: link:../../data/eventstore-sqlite
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../fleet/core
@@ -2287,18 +2326,9 @@ importers:
         specifier: 4.1.4
         version: 4.1.4
     devDependencies:
-      '@alchemy.run/rivet':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(330775195ee0cf4506dad3f7ec925f65)
-      '@effect/platform-node':
-        specifier: 4.1.4
-        version: 4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1))
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
-      rivetkit:
-        specifier: 3.0.0
-        version: 3.0.0(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.15.5)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.0)
 
   packages/identity/secret-store-claim:
     dependencies:
@@ -2308,19 +2338,7 @@ importers:
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../core/claims
-      '@hobo/cloud-cloudflare':
-        specifier: workspace:*
-        version: link:../../providers/cloud/cloudflare
-      '@hobo/identity-auth-md':
-        specifier: workspace:*
-        version: link:../auth-md
-      '@hobo/secrets-infisical':
-        specifier: workspace:*
-        version: link:../../providers/secrets/infisical
     devDependencies:
-      '@hobo/testing-contract-harness':
-        specifier: workspace:*
-        version: link:../../testing/contract-harness
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
@@ -2468,16 +2486,34 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../core/redaction
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../core/yards
     devDependencies:
+      '@hobo/cloud-cloudflare':
+        specifier: workspace:*
+        version: link:../../providers/cloud/cloudflare
+      '@hobo/cloud-defaults':
+        specifier: workspace:*
+        version: link:../../providers/cloud/defaults
+      '@hobo/data-convex':
+        specifier: workspace:*
+        version: link:../../providers/data/convex
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../tools/redaction-test-harness
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
+      '@hobo/yard-cloudflare':
+        specifier: workspace:*
+        version: link:../../providers/cloud/cloudflare-yard
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
       vitest:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
@@ -2512,6 +2548,10 @@ importers:
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/observability/replay:
+    dependencies:
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
     devDependencies:
       '@hobo/redaction':
         specifier: workspace:*
@@ -2546,6 +2586,9 @@ importers:
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../../manifest/profiles
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -2721,10 +2764,142 @@ importers:
         version: link:../../../cd/core
       '@hobo/cd-gitops':
         specifier: workspace:*
-        version: link:../../../cd/gitops
+        version: link:../gitops
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+
+  packages/providers/cd/gitops:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../../cd/core
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
+    devDependencies:
+      '@alchemy.run/domain':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(fc2d40152429aef55e79d8425bb5825f)
+
+  packages/providers/cd/kube-fleet:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../../cd/core
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+      '@hobo/fleet-core':
+        specifier: workspace:*
+        version: link:../../../fleet/core
+
+  packages/providers/cd/npm-signer:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      sigstore:
+        specifier: 5.0.1
+        version: 5.0.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/cd/package-registries:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../../cd/core
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/cd/release:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../../cd/core
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../../../core/redaction
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/cd/s3:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/aws-sigv4':
+        specifier: workspace:*
+        version: link:../../cloud/aws-sigv4
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../../cd/core
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/cd/sources:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../../cd/core
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/cd-package-registries':
+        specifier: workspace:*
+        version: link:../package-registries
 
   packages/providers/cd/vercel:
     dependencies:
@@ -2743,6 +2918,9 @@ importers:
       '@hobo/secrets-infisical':
         specifier: workspace:*
         version: link:../../secrets/infisical
+      '@hobo/yard-vercel':
+        specifier: workspace:*
+        version: link:../../cloud/vercel-yard
       '@vercel/oidc':
         specifier: 4.0.0
         version: 4.0.0
@@ -2845,6 +3023,9 @@ importers:
       '@hobo/ci-core':
         specifier: workspace:*
         version: link:../../../ci/core
+      '@hobo/ci-runner-catalog':
+        specifier: workspace:*
+        version: link:../runner-catalog
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -2866,6 +3047,9 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
       '@modelcontextprotocol/sdk':
         specifier: 1.30.0
         version: 1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3)
@@ -2928,6 +3112,74 @@ importers:
         specifier: 11.8.1
         version: 11.8.1
 
+  packages/providers/ci/queue-agent:
+    dependencies:
+      '@ai-sdk/harness-codex':
+        specifier: ^1.0.182
+        version: 1.0.182(zod@4.6.7)
+      '@ai-sdk/harness-opencode':
+        specifier: ^1.0.183
+        version: 1.0.183(zod@4.6.7)
+      '@ai-sdk/harness-pi':
+        specifier: ^1.0.183
+        version: 1.0.183(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(ws@8.21.0)(zod@4.6.7)
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/ci-agent-core':
+        specifier: workspace:*
+        version: link:../../../ci/agent
+      '@hobo/ci-gh-actions':
+        specifier: workspace:*
+        version: link:../gh-actions
+      ai:
+        specifier: 7.0.169
+        version: 7.0.169(zod@4.6.7)
+      zod:
+        specifier: ^4.1.13
+        version: 4.6.7
+    devDependencies:
+      '@ai-sdk/anthropic':
+        specifier: 4.0.102
+        version: 4.0.102(zod@4.6.7)
+      '@ai-sdk/google':
+        specifier: 4.0.117
+        version: 4.0.117(zod@4.6.7)
+      '@ai-sdk/harness':
+        specifier: 1.0.180
+        version: 1.0.180(ws@8.21.0)(zod@4.6.7)
+      '@ai-sdk/harness-claude-code':
+        specifier: 1.0.184
+        version: 1.0.184(zod@4.6.7)
+      '@ai-sdk/openai':
+        specifier: 4.0.114
+        version: 4.0.114(zod@4.6.7)
+      '@ai-sdk/openai-compatible':
+        specifier: 3.0.90
+        version: 3.0.90(zod@4.6.7)
+      '@ai-sdk/sandbox-just-bash':
+        specifier: 1.0.180
+        version: 1.0.180(ws@8.21.0)(zod@4.6.7)
+      graphql:
+        specifier: 16.14.2
+        version: 16.14.2
+
+  packages/providers/ci/runner-catalog:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/ci-core':
+        specifier: workspace:*
+        version: link:../../../ci/core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
   packages/providers/ci/vercel:
     dependencies:
       '@bufbuild/protobuf':
@@ -2966,6 +3218,9 @@ importers:
       '@hobo/secrets-infisical':
         specifier: workspace:*
         version: link:../../secrets/infisical
+      '@hobo/yard-vercel':
+        specifier: workspace:*
+        version: link:../../cloud/vercel-yard
       '@vercel/oidc':
         specifier: 4.0.0
         version: 4.0.0
@@ -2991,6 +3246,9 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../../../economics/pricing
+      '@hobo/iac-alchemy':
+        specifier: workspace:*
+        version: link:../../iac/alchemy
       '@hobo/manifest-provider':
         specifier: workspace:*
         version: link:../../../manifest/provider
@@ -3003,6 +3261,9 @@ importers:
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../../core/yards
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
       esbuild:
         specifier: 0.28.1
         version: 0.28.1
@@ -3015,6 +3276,12 @@ importers:
 
   packages/providers/cloud/aws:
     dependencies:
+      '@hobo/aws-sigv4':
+        specifier: workspace:*
+        version: link:../aws-sigv4
+      '@hobo/cloud-catalog':
+        specifier: workspace:*
+        version: link:../catalog
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3025,6 +3292,56 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
+
+  packages/providers/cloud/aws-sigv4:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/cloud/aws-yard:
+    dependencies:
+      '@alchemy.run/aws':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.1.7(effect@4.1.4))(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0))(effect@4.1.4)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/cloud-aws':
+        specifier: workspace:*
+        version: link:../aws
+      '@hobo/iac-alchemy':
+        specifier: workspace:*
+        version: link:../../iac/alchemy
+      '@hobo/stations':
+        specifier: workspace:*
+        version: link:../../../core/stations
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../../core/yards
+    devDependencies:
+      '@types/node':
+        specifier: ^24.13.2
+        version: 24.13.2
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0)
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.13.2)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
 
   packages/providers/cloud/azure:
     dependencies:
@@ -3048,6 +3365,25 @@ importers:
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
 
+  packages/providers/cloud/catalog:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+      '@hobo/manifest-bindings':
+        specifier: workspace:*
+        version: link:../../../manifest/bindings
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
   packages/providers/cloud/cloudflare:
     dependencies:
       '@bufbuild/protobuf':
@@ -3058,7 +3394,7 @@ importers:
         version: link:../../../core/kernel
       '@hobo/data-object-r2':
         specifier: workspace:*
-        version: link:../../../data/object-r2
+        version: link:../../data/object-r2
       '@hobo/economics-backend-routing':
         specifier: workspace:*
         version: link:../../../economics/backend-routing
@@ -3074,9 +3410,49 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
       zod:
         specifier: ^4.1.13
         version: 4.4.3
+
+  packages/providers/cloud/cloudflare-yard:
+    dependencies:
+      '@alchemy.run/cloudflare':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.1.7(effect@4.1.4))(@types/node@24.13.2)(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0))(effect@4.1.4)(pg@8.22.0)(typescript@6.0.3)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/cloud-cloudflare':
+        specifier: workspace:*
+        version: link:../cloudflare
+      '@hobo/iac-alchemy':
+        specifier: workspace:*
+        version: link:../../iac/alchemy
+      '@hobo/stations':
+        specifier: workspace:*
+        version: link:../../../core/stations
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../../core/yards
+    devDependencies:
+      '@types/node':
+        specifier: ^24.13.2
+        version: 24.13.2
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0)
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.13.2)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
 
   packages/providers/cloud/config:
     devDependencies:
@@ -3098,6 +3474,9 @@ importers:
       '@hobo/cloud-azure':
         specifier: workspace:*
         version: link:../azure
+      '@hobo/cloud-catalog':
+        specifier: workspace:*
+        version: link:../catalog
       '@hobo/cloud-cloudflare':
         specifier: workspace:*
         version: link:../cloudflare
@@ -3128,6 +3507,18 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+      '@hobo/manifest-bindings':
+        specifier: workspace:*
+        version: link:../../../manifest/bindings
+      '@hobo/yard-aws':
+        specifier: workspace:*
+        version: link:../aws-yard
+      '@hobo/yard-cloudflare':
+        specifier: workspace:*
+        version: link:../cloudflare-yard
+      '@hobo/yard-vercel':
+        specifier: workspace:*
+        version: link:../vercel-yard
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../../core/yards
@@ -3138,6 +3529,9 @@ importers:
 
   packages/providers/cloud/digitalocean:
     dependencies:
+      '@hobo/aws-sigv4':
+        specifier: workspace:*
+        version: link:../aws-sigv4
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3157,6 +3551,9 @@ importers:
 
   packages/providers/cloud/gcp:
     dependencies:
+      '@hobo/cloud-catalog':
+        specifier: workspace:*
+        version: link:../catalog
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3184,6 +3581,9 @@ importers:
 
   packages/providers/cloud/hetzner:
     dependencies:
+      '@hobo/aws-sigv4':
+        specifier: workspace:*
+        version: link:../aws-sigv4
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3271,6 +3671,9 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -3284,6 +3687,9 @@ importers:
 
   packages/providers/cloud/npm:
     dependencies:
+      '@hobo/cd-npm-signer':
+        specifier: workspace:*
+        version: link:../../cd/npm-signer
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3348,6 +3754,9 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
     devDependencies:
       '@emulators/core':
         specifier: 0.13.1
@@ -3364,6 +3773,40 @@ importers:
       vitest:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/cloud/vercel-yard:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/cloud-vercel':
+        specifier: workspace:*
+        version: link:../vercel
+      '@hobo/iac-alchemy':
+        specifier: workspace:*
+        version: link:../../iac/alchemy
+      '@hobo/stations':
+        specifier: workspace:*
+        version: link:../../../core/stations
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../../core/yards
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0)
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
+    devDependencies:
+      '@types/node':
+        specifier: ^24.13.2
+        version: 24.13.2
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.13.2)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
 
   packages/providers/cloud/webernetes:
     dependencies:
@@ -3414,6 +3857,9 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
       pg:
         specifier: 8.22.0
         version: 8.22.0
@@ -3427,6 +3873,22 @@ importers:
       '@types/pg':
         specifier: 8.15.5
         version: 8.15.5
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/data/object-r2:
+    dependencies:
+      '@hobo/aws-sigv4':
+        specifier: workspace:*
+        version: link:../../cloud/aws-sigv4
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
       vitest:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
@@ -3448,6 +3910,9 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -3486,6 +3951,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
+      '@hobo/aws-sigv4':
+        specifier: workspace:*
+        version: link:../../cloud/aws-sigv4
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3494,7 +3962,7 @@ importers:
         version: link:../../../data/kv
       '@hobo/data-object-r2':
         specifier: workspace:*
-        version: link:../../../data/object-r2
+        version: link:../object-r2
       '@hobo/economics-backend-routing':
         specifier: workspace:*
         version: link:../../../economics/backend-routing
@@ -3510,6 +3978,9 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
       zod:
         specifier: ^4.1.13
         version: 4.4.3
@@ -3730,6 +4201,81 @@ importers:
       '@hobo/identity-auth-adapter-contract':
         specifier: workspace:*
         version: link:../../../identity/auth-adapter-contract
+      '@hobo/identity-better-auth-contract':
+        specifier: workspace:*
+        version: link:../better-auth-contract
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/identity/better-auth-contract:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/identity-auth-adapter-contract':
+        specifier: workspace:*
+        version: link:../../../identity/auth-adapter-contract
+      '@hobo/manifest-profiles':
+        specifier: workspace:*
+        version: link:../../../manifest/profiles
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/identity/better-auth-onboarding:
+    dependencies:
+      '@alchemy.run/domain':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(e6e712d3b3a3dfe49ee6a02d0213fa76)
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+      '@hobo/data-eventstore-sqlite':
+        specifier: workspace:*
+        version: link:../../../data/eventstore-sqlite
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
+    devDependencies:
+      '@alchemy.run/rivet':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(b20c1588aed616815900dc250c07a73b)
+      '@effect/platform-node':
+        specifier: 4.1.4
+        version: 4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1))
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      rivetkit:
+        specifier: 3.0.0
+        version: 3.0.0(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.15.5)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.0)
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/identity/fleet-signin:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+      '@hobo/fleet-core':
+        specifier: workspace:*
+        version: link:../../../fleet/core
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -3746,12 +4292,18 @@ importers:
       '@hobo/identity-auth-adapter-contract':
         specifier: workspace:*
         version: link:../../../identity/auth-adapter-contract
+      '@hobo/identity-better-auth-contract':
+        specifier: workspace:*
+        version: link:../../identity/better-auth-contract
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../../../manifest/bindings
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
     devDependencies:
       '@hobo/manifest-profiles':
         specifier: workspace:*
@@ -3774,6 +4326,9 @@ importers:
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
     devDependencies:
       '@hobo/control-plane':
         specifier: workspace:*
@@ -3802,6 +4357,9 @@ importers:
       '@hobo/packs-framework':
         specifier: workspace:*
         version: link:../framework
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -3821,6 +4379,9 @@ importers:
       '@hobo/packs-framework':
         specifier: workspace:*
         version: link:../framework
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
@@ -3893,6 +4454,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../secrets/locators
 
   packages/providers/runtime/celld:
     dependencies:
@@ -3906,6 +4470,49 @@ importers:
       '@types/node':
         specifier: '>=24.0.0'
         version: 24.13.2
+
+  packages/providers/runtime/connectivity:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/cloud-aws':
+        specifier: workspace:*
+        version: link:../../cloud/aws
+      '@hobo/cloud-cloudflare':
+        specifier: workspace:*
+        version: link:../../cloud/cloudflare
+      '@hobo/cloud-lakebed':
+        specifier: workspace:*
+        version: link:../../cloud/lakebed
+      '@hobo/cloud-netlify':
+        specifier: workspace:*
+        version: link:../../cloud/netlify
+      '@hobo/cloud-vercel':
+        specifier: workspace:*
+        version: link:../../cloud/vercel
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+      '@hobo/fleet-core':
+        specifier: workspace:*
+        version: link:../../../fleet/core
+      '@hobo/fleet-network':
+        specifier: workspace:*
+        version: link:../../../fleet/network
+    devDependencies:
+      '@hobo/stations':
+        specifier: workspace:*
+        version: link:../../../core/stations
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/providers/runtime/dapr:
     dependencies:
@@ -3986,6 +4593,65 @@ importers:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
 
+  packages/providers/secrets/camp:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../../identity/core
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/secrets/claim-adapters:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/claims':
+        specifier: workspace:*
+        version: link:../../../core/claims
+      '@hobo/cloud-cloudflare':
+        specifier: workspace:*
+        version: link:../../cloud/cloudflare
+      '@hobo/identity-auth-md':
+        specifier: workspace:*
+        version: link:../../../identity/auth-md
+      '@hobo/identity-secret-store-claim':
+        specifier: workspace:*
+        version: link:../../../identity/secret-store-claim
+      '@hobo/secrets-infisical':
+        specifier: workspace:*
+        version: link:../infisical
+      '@hobo/ui-connect':
+        specifier: workspace:*
+        version: link:../../../ui/connect
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
   packages/providers/secrets/infisical:
     dependencies:
       '@bufbuild/protobuf':
@@ -3997,6 +4663,9 @@ importers:
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../../../manifest/bindings
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../locators
     devDependencies:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
@@ -4007,6 +4676,25 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/providers/secrets/locators:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/manifest-bindings':
+        specifier: workspace:*
+        version: link:../../../manifest/bindings
+    devDependencies:
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
+      '@types/node':
+        specifier: ^22.15.29
+        version: 22.20.0
       vitest:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
@@ -4038,6 +4726,9 @@ importers:
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../../../manifest/bindings
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../locators
     devDependencies:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
@@ -4268,6 +4959,9 @@ importers:
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../runtime/core
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
     devDependencies:
       '@hobo/cloud-kafka':
         specifier: workspace:*
@@ -4308,6 +5002,9 @@ importers:
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../identity/core
+      '@hobo/manifest-bindings':
+        specifier: workspace:*
+        version: link:../../manifest/bindings
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
@@ -4317,10 +5014,19 @@ importers:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../contract-harness
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../core/yards
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0)
+      effect:
+        specifier: 4.1.4
+        version: 4.1.4
       vitest:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
@@ -16938,9 +17644,6 @@ packages:
   typebox@1.3.27:
     resolution: {integrity: sha512-zu+jc1pcy4UiNThxikUr36f0Rybk9PEeCg/NE6adeWr/SKsdNO4EzZHYRDlv2YCVAfj3Odq3dESSo/jNyoBXzA==}
 
-  typebox@1.3.7:
-    resolution: {integrity: sha512-meKuifc33Pccx0O6PdIzYMq3Og8zvP4TIi/a+Bw3AEMZMxOD0+RHGQvpglEe6Zdy3wZ8nqn/j95h8LUZLk/6Hg==}
-
   typed-array-buffer@1.0.3:
     resolution: {integrity: sha512-nAYYwfY3qnzX30IkA6AQZjVbtK6duGontcQm1WSG1MD94YLqK0515GNApXkoxKOWMusVssAHWLh9SeaoefYFGw==}
     engines: {node: '>= 0.4'}
@@ -17937,65 +18640,65 @@ snapshots:
       - utf-8-validate
       - ws
 
-  '@ai-sdk/anthropic@4.0.102(zod@4.4.3)':
+  '@ai-sdk/anthropic@4.0.102(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
-      zod: 4.4.3
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
+      zod: 4.6.7
 
-  '@ai-sdk/gateway@4.0.142(zod@4.4.3)':
+  '@ai-sdk/gateway@4.0.142(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
       '@vercel/oidc': 3.2.0
-      zod: 4.4.3
+      zod: 4.6.7
 
-  '@ai-sdk/google@4.0.117(zod@4.4.3)':
+  '@ai-sdk/google@4.0.117(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
-      zod: 4.4.3
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
+      zod: 4.6.7
 
-  '@ai-sdk/harness-claude-code@1.0.184(zod@4.4.3)':
+  '@ai-sdk/harness-claude-code@1.0.184(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.4.3)
+      '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.6.7)
       '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
       ws: 8.21.0
-      zod: 4.4.3
+      zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@ai-sdk/harness-codex@1.0.182(zod@4.4.3)':
+  '@ai-sdk/harness-codex@1.0.182(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.4.3)
+      '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.6.7)
       '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
       ws: 8.21.0
-      zod: 4.4.3
+      zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@ai-sdk/harness-opencode@1.0.183(zod@4.4.3)':
+  '@ai-sdk/harness-opencode@1.0.183(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.4.3)
+      '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.6.7)
       '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
       ws: 8.21.0
-      zod: 4.4.3
+      zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@ai-sdk/harness-pi@1.0.183(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(@smithy/signature-v4@5.7.5)(ws@8.21.0)(zod@4.4.3)':
+  '@ai-sdk/harness-pi@1.0.183(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(ws@8.21.0)(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.4.3)
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
-      '@earendil-works/pi-coding-agent': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(@smithy/signature-v4@5.7.5)(ws@8.21.0)(zod@4.4.3)
-      typebox: 1.3.7
-      zod: 4.4.3
+      '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
+      '@earendil-works/pi-coding-agent': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(ws@8.21.0)(zod@4.6.7)
+      typebox: 1.3.27
+      zod: 4.6.7
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
       - '@modelcontextprotocol/sdk'
@@ -18007,44 +18710,44 @@ snapshots:
       - utf-8-validate
       - ws
 
-  '@ai-sdk/harness@1.0.180(ws@8.21.0)(zod@4.4.3)':
+  '@ai-sdk/harness@1.0.180(ws@8.21.0)(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
-      ai: 7.0.169(zod@4.4.3)
-      zod: 4.4.3
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
+      ai: 7.0.169(zod@4.6.7)
+      zod: 4.6.7
     optionalDependencies:
       ws: 8.21.0
 
-  '@ai-sdk/openai-compatible@3.0.90(zod@4.4.3)':
+  '@ai-sdk/openai-compatible@3.0.90(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
-      zod: 4.4.3
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
+      zod: 4.6.7
 
-  '@ai-sdk/openai@4.0.114(zod@4.4.3)':
+  '@ai-sdk/openai@4.0.114(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
-      zod: 4.4.3
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
+      zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.79(zod@4.4.3)':
+  '@ai-sdk/provider-utils@5.0.79(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.37
       '@standard-schema/spec': 1.1.0
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.0
       undici: 7.30.2
-      zod: 4.4.3
+      zod: 4.6.7
 
   '@ai-sdk/provider@4.0.37':
     dependencies:
       json-schema: 0.4.0
 
-  '@ai-sdk/sandbox-just-bash@1.0.180(ws@8.21.0)(zod@4.4.3)':
+  '@ai-sdk/sandbox-just-bash@1.0.180(ws@8.21.0)(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.4.3)
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
+      '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
       just-bash: 2.14.5
     transitivePeerDependencies:
       - supports-color
@@ -18567,7 +19270,7 @@ snapshots:
       '@distilled.cloud/cloudflare': 1.0.0-rc.20(effect@4.1.4)
       '@effect/sql-pg': 4.1.7(effect@4.1.4)
 
-  '@alchemy.run/domain@2.0.0-beta.87(69b4859d76d6d8906d88fc33823cfb20)':
+  '@alchemy.run/domain@2.0.0-beta.87(3ac2b2d565855b2c7153f4edc808f5a6)':
     dependencies:
       alchemy: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0)
       effect: 4.1.4
@@ -18586,6 +19289,28 @@ snapshots:
       '@alchemy.run/cloudflare': 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.1.7(effect@4.1.4))(@types/node@26.0.1)(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0))(effect@4.1.4)(pg@8.22.0)(typescript@6.0.3)(vite@8.1.2(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
       '@alchemy.run/effect-cluster': 2.0.0-beta.87(b7c791d071076f4927e9233a972a4798)
       '@alchemy.run/rivet': 2.0.0-beta.87(330775195ee0cf4506dad3f7ec925f65)
+      '@distilled.cloud/cloudflare': 1.0.0-rc.20(effect@4.1.4)
+      '@effect/sql-pg': 4.1.7(effect@4.1.4)
+
+  '@alchemy.run/domain@2.0.0-beta.87(e6e712d3b3a3dfe49ee6a02d0213fa76)':
+    dependencies:
+      alchemy: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0)
+      effect: 4.1.4
+    optionalDependencies:
+      '@alchemy.run/cloudflare': 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.1.7(effect@4.1.4))(@types/node@22.20.0)(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0))(effect@4.1.4)(pg@8.22.0)(typescript@6.0.3)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+      '@alchemy.run/effect-cluster': 2.0.0-beta.87(d6093fe4b63204bb58e0e3f6ff2ef0c9)
+      '@alchemy.run/rivet': 2.0.0-beta.87(b20c1588aed616815900dc250c07a73b)
+      '@distilled.cloud/cloudflare': 1.0.0-rc.20(effect@4.1.4)
+      '@effect/sql-pg': 4.1.7(effect@4.1.4)
+
+  '@alchemy.run/domain@2.0.0-beta.87(fbe6dc0a0bdaa474ca431b0f5a5881d4)':
+    dependencies:
+      alchemy: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0)
+      effect: 4.1.4
+    optionalDependencies:
+      '@alchemy.run/cloudflare': 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.1.7(effect@4.1.4))(@types/node@24.13.2)(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0))(effect@4.1.4)(pg@8.22.0)(typescript@6.0.3)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
+      '@alchemy.run/effect-cluster': 2.0.0-beta.87(9a0e9c9e2f32875adb8e3e51f1faf2d4)
+      '@alchemy.run/rivet': 2.0.0-beta.87(be666aee6c7096cdf8da5e55a2d46875)
       '@distilled.cloud/cloudflare': 1.0.0-rc.20(effect@4.1.4)
       '@effect/sql-pg': 4.1.7(effect@4.1.4)
 
@@ -18973,6 +19698,55 @@ snapshots:
       - utf-8-validate
       - ws
 
+  '@alchemy.run/rivet@2.0.0-beta.87(b20c1588aed616815900dc250c07a73b)':
+    dependencies:
+      '@distilled.cloud/core': 1.0.0-rc.20(effect@4.1.4)
+      '@distilled.cloud/rivet': 1.0.0-rc.20(effect@4.1.4)
+      '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1))
+      alchemy: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0)
+      effect: 4.1.4
+      rivetkit: 3.0.0(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.15.5)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.0)
+    optionalDependencies:
+      '@alchemy.run/aws': 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.1.7(effect@4.1.4))(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0))(effect@4.1.4)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
+      '@alchemy.run/docker': 2.0.0-beta.87(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0))(effect@4.1.4)
+      '@alchemy.run/kubernetes': 2.0.0-beta.87(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.23.0))(effect@4.1.4)
+    transitivePeerDependencies:
+      - '@aws-sdk/client-rds-data'
+      - '@cloudflare/workers-types'
+      - '@electric-sql/pglite'
+      - '@libsql/client'
+      - '@libsql/client-wasm'
+      - '@neondatabase/serverless'
+      - '@op-engineering/op-sqlite'
+      - '@planetscale/database'
+      - '@prisma/client'
+      - '@tidbcloud/serverless'
+      - '@types/better-sqlite3'
+      - '@types/pg'
+      - '@types/sql.js'
+      - '@upstash/redis'
+      - '@vercel/postgres'
+      - '@xata.io/client'
+      - better-sqlite3
+      - bufferutil
+      - bun-types
+      - drizzle-kit
+      - encoding
+      - eventsource
+      - expo-sqlite
+      - gel
+      - knex
+      - kysely
+      - mysql2
+      - pg
+      - postgres
+      - prisma
+      - redis
+      - sql.js
+      - sqlite3
+      - utf-8-validate
+      - ws
+
   '@alchemy.run/rivet@2.0.0-beta.87(be666aee6c7096cdf8da5e55a2d46875)':
     dependencies:
       '@distilled.cloud/core': 1.0.0-rc.20(effect@4.1.4)
@@ -19208,12 +19982,12 @@ snapshots:
   '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.5.0':
     optional: true
 
-  '@anthropic-ai/sdk@0.129.0(zod@4.4.3)':
+  '@anthropic-ai/sdk@0.129.0(zod@4.6.7)':
     dependencies:
       json-schema-to-ts: 3.1.1
       standardwebhooks: 1.1.1
     optionalDependencies:
-      zod: 4.4.3
+      zod: 4.6.7
 
   '@anthropic-ai/sdk@0.91.1(zod@3.25.76)':
     dependencies:
@@ -19391,7 +20165,7 @@ snapshots:
       '@aws-sdk/types': 3.975.1
       '@smithy/core': 3.40.0
       '@smithy/fetch-http-handler': 5.8.1
-      '@smithy/node-http-handler': 4.12.1
+      '@smithy/node-http-handler': 4.14.2
       '@smithy/types': 4.20.0
       tslib: 2.8.1
 
@@ -19421,8 +20195,8 @@ snapshots:
     dependencies:
       '@aws-sdk/core': 3.975.1
       '@aws-sdk/types': 3.974.0
-      '@smithy/core': 3.29.2
-      '@smithy/types': 4.16.0
+      '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-env@3.972.84':
@@ -19437,10 +20211,10 @@ snapshots:
     dependencies:
       '@aws-sdk/core': 3.975.1
       '@aws-sdk/types': 3.974.0
-      '@smithy/core': 3.29.2
+      '@smithy/core': 3.40.0
       '@smithy/fetch-http-handler': 5.6.4
-      '@smithy/node-http-handler': 4.9.4
-      '@smithy/types': 4.16.0
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-http@3.972.86':
@@ -19464,9 +20238,9 @@ snapshots:
       '@aws-sdk/credential-provider-web-identity': 3.972.63
       '@aws-sdk/nested-clients': 3.997.31
       '@aws-sdk/types': 3.974.0
-      '@smithy/core': 3.29.2
+      '@smithy/core': 3.40.0
       '@smithy/credential-provider-imds': 4.4.7
-      '@smithy/types': 4.16.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-ini@3.973.29':
@@ -19487,11 +20261,11 @@ snapshots:
 
   '@aws-sdk/credential-provider-login@3.972.63':
     dependencies:
-      '@aws-sdk/core': 3.975.1
+      '@aws-sdk/core': 3.981.0
       '@aws-sdk/nested-clients': 3.997.31
-      '@aws-sdk/types': 3.974.0
-      '@smithy/core': 3.29.2
-      '@smithy/types': 4.16.0
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-login@3.972.91':
@@ -19535,8 +20309,8 @@ snapshots:
     dependencies:
       '@aws-sdk/core': 3.975.1
       '@aws-sdk/types': 3.974.0
-      '@smithy/core': 3.29.2
-      '@smithy/types': 4.16.0
+      '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-process@3.972.84':
@@ -19553,8 +20327,8 @@ snapshots:
       '@aws-sdk/nested-clients': 3.997.31
       '@aws-sdk/token-providers': 3.1083.0
       '@aws-sdk/types': 3.974.0
-      '@smithy/core': 3.29.2
-      '@smithy/types': 4.16.0
+      '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-sso@3.973.28':
@@ -19572,8 +20346,8 @@ snapshots:
       '@aws-sdk/core': 3.975.1
       '@aws-sdk/nested-clients': 3.997.31
       '@aws-sdk/types': 3.974.0
-      '@smithy/core': 3.29.2
-      '@smithy/types': 4.16.0
+      '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-web-identity@3.972.90':
@@ -19638,10 +20412,10 @@ snapshots:
       '@aws-sdk/core': 3.975.1
       '@aws-sdk/signature-v4-multi-region': 3.996.39
       '@aws-sdk/types': 3.974.0
-      '@smithy/core': 3.29.2
+      '@smithy/core': 3.40.0
       '@smithy/fetch-http-handler': 5.6.4
-      '@smithy/node-http-handler': 4.9.4
-      '@smithy/types': 4.16.0
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/nested-clients@3.998.3':
@@ -19657,9 +20431,9 @@ snapshots:
 
   '@aws-sdk/signature-v4-multi-region@3.996.39':
     dependencies:
-      '@aws-sdk/types': 3.974.0
+      '@aws-sdk/types': 3.975.1
       '@smithy/signature-v4': 5.6.3
-      '@smithy/types': 4.16.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/signature-v4-multi-region@3.996.52':
@@ -19671,11 +20445,11 @@ snapshots:
 
   '@aws-sdk/token-providers@3.1083.0':
     dependencies:
-      '@aws-sdk/core': 3.975.1
+      '@aws-sdk/core': 3.981.0
       '@aws-sdk/nested-clients': 3.997.31
-      '@aws-sdk/types': 3.974.0
-      '@smithy/core': 3.29.2
-      '@smithy/types': 4.16.0
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/token-providers@3.1084.0':
@@ -19717,7 +20491,7 @@ snapshots:
 
   '@aws-sdk/xml-builder@3.972.34':
     dependencies:
-      '@smithy/types': 4.16.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/xml-builder@3.972.43':
@@ -20950,9 +21724,9 @@ snapshots:
   '@drizzle-team/brocli@0.10.2':
     optional: true
 
-  '@earendil-works/pi-agent-core@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.4.3)':
+  '@earendil-works/pi-agent-core@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)':
     dependencies:
-      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.4.3)
+      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)
       '@earendil-works/pi-schema': 1.5.2
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -20977,7 +21751,7 @@ snapshots:
       https-proxy-agent: 7.0.6
       openai: 6.26.0(ws@8.23.0)(zod@3.25.76)
       partial-json: 0.1.7
-      typebox: 1.3.7
+      typebox: 1.3.27
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@opentelemetry/api'
@@ -20997,7 +21771,7 @@ snapshots:
       https-proxy-agent: 7.0.6
       openai: 6.26.0(ws@8.23.0)(zod@3.25.76)
       partial-json: 0.1.7
-      typebox: 1.3.7
+      typebox: 1.3.27
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@opentelemetry/api'
@@ -21007,17 +21781,17 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-ai@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.4.3)':
+  '@earendil-works/pi-ai@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)':
     dependencies:
-      '@anthropic-ai/sdk': 0.129.0(zod@4.4.3)
+      '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
       '@aws-sdk/client-bedrock-runtime': 3.1127.0
       '@earendil-works/pi-schema': 1.5.2
       '@earendil-works/pi-telemetry': 1.5.2
-      '@google/genai': 2.21.0(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))
+      '@google/genai': 2.21.0(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))
       '@smithy/node-http-handler': 4.12.1
       http-proxy-agent: 9.1.0
       https-proxy-agent: 9.1.0
-      openai: 7.19.0(@aws-sdk/credential-provider-node@3.972.96)(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.4.3)
+      openai: 7.19.0(@aws-sdk/credential-provider-node@3.972.96)(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)
       partial-json: 0.1.7
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -21036,10 +21810,10 @@ snapshots:
     dependencies:
       quickjs-wasi: 3.6.2
 
-  '@earendil-works/pi-coding-agent@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(@smithy/signature-v4@5.7.5)(ws@8.21.0)(zod@4.4.3)':
+  '@earendil-works/pi-coding-agent@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(ws@8.21.0)(zod@4.6.7)':
     dependencies:
-      '@earendil-works/pi-agent-core': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.4.3)
-      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.4.3)
+      '@earendil-works/pi-agent-core': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)
+      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)
       '@earendil-works/pi-codemode': 1.5.2
       '@earendil-works/pi-mcp': 1.5.2
       '@earendil-works/pi-tui': 1.5.2
@@ -21678,7 +22452,7 @@ snapshots:
     dependencies:
       '@github/copilot': 1.0.70
       vscode-jsonrpc: 8.2.1
-      zod: 4.4.3
+      zod: 4.6.7
 
   '@github/copilot-win32-arm64@1.0.70':
     optional: true
@@ -21725,14 +22499,14 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@google/genai@2.21.0(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))':
+  '@google/genai@2.21.0(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))':
     dependencies:
       google-auth-library: 10.9.0
       p-retry: 4.6.2
       protobufjs: 7.6.4
       ws: 8.21.0
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.30.0(@cfworker/json-schema@4.1.1)(zod@4.4.3)
+      '@modelcontextprotocol/sdk': 1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7)
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -22538,7 +23312,7 @@ snapshots:
 
   '@modelcontextprotocol/core@2.4.0':
     dependencies:
-      zod: 4.4.3
+      zod: 4.6.7
 
   '@modelcontextprotocol/ext-apps@2.0.4(@modelcontextprotocol/client@2.4.0)(@modelcontextprotocol/core@2.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zod@4.4.3)':
     dependencies:
@@ -24446,8 +25220,8 @@ snapshots:
 
   '@smithy/credential-provider-imds@4.4.7':
     dependencies:
-      '@smithy/core': 3.29.2
-      '@smithy/types': 4.16.0
+      '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@smithy/credential-provider-imds@4.5.2':
@@ -24488,8 +25262,8 @@ snapshots:
 
   '@smithy/signature-v4@5.6.3':
     dependencies:
-      '@smithy/core': 3.29.2
-      '@smithy/types': 4.16.0
+      '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@smithy/signature-v4@5.7.5':
@@ -25501,7 +26275,7 @@ snapshots:
       tar-stream: 3.1.7
       undici: 7.29.0
       xdg-app-paths: 5.1.0
-      zod: 4.4.3
+      zod: 4.6.7
     transitivePeerDependencies:
       - bare-abort-controller
       - react-native-b4a
@@ -25879,12 +26653,12 @@ snapshots:
       clean-stack: 2.2.0
       indent-string: 4.0.0
 
-  ai@7.0.169(zod@4.4.3):
+  ai@7.0.169(zod@4.6.7):
     dependencies:
-      '@ai-sdk/gateway': 4.0.142(zod@4.4.3)
+      '@ai-sdk/gateway': 4.0.142(zod@4.6.7)
       '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.79(zod@4.4.3)
-      zod: 4.4.3
+      '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
+      zod: 4.6.7
 
   ajv-draft-04@1.0.0(ajv@8.20.0):
     optionalDependencies:
@@ -29655,7 +30429,7 @@ snapshots:
 
   mutation-server-protocol@0.4.1:
     dependencies:
-      zod: 4.4.3
+      zod: 4.6.7
 
   mutation-testing-elements@3.8.4: {}
 
@@ -29928,13 +30702,13 @@ snapshots:
       ws: 8.23.0
       zod: 3.25.76
 
-  openai@7.19.0(@aws-sdk/credential-provider-node@3.972.96)(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.4.3):
+  openai@7.19.0(@aws-sdk/credential-provider-node@3.972.96)(@smithy/signature-v4@5.7.5)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7):
     optionalDependencies:
       '@aws-sdk/credential-provider-node': 3.972.96
       '@smithy/signature-v4': 5.7.5
       undici: 8.12.3
       ws: 8.21.0
-      zod: 4.4.3
+      zod: 4.6.7
 
   openapi3-ts@4.6.1:
     dependencies:
@@ -31418,7 +32192,7 @@ snapshots:
       async-retry: 1.3.3
       debug: 4.4.3(supports-color@10.2.2)
       ws: 8.21.0
-      zod: 4.4.3
+      zod: 4.6.7
     transitivePeerDependencies:
       - bare-abort-controller
       - bufferutil
@@ -32385,8 +33159,6 @@ snapshots:
       mime-types: 3.0.2
 
   typebox@1.3.27: {}
-
-  typebox@1.3.7: {}
 
   typed-array-buffer@1.0.3:
     dependencies:

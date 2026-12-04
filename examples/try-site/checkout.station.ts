@@ -1,8 +1,7 @@
-import { station } from "./station.js";
+import { defineStation } from "@hobo/stations/yard";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
 
-export default station({
-	yards: [
-		{ providerId: "vercel" },
-		{ providerId: "cloudflare" },
-	],
+export default defineStation("checkout", {
+	yards: [awsCheckout, cloudflareCheckout],
 });

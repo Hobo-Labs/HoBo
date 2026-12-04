@@ -9,10 +9,10 @@
  */
 import {
 	type ParsedSecretRef,
-	parseSecretRef,
 	type SecretRef,
 	type SecretValue,
 } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import { NetlifyProviderError } from "./provider-errors.js";
 

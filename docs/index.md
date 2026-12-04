@@ -4,7 +4,7 @@ This directory is the OKF bundle root for HoBo documentation. It holds user and 
 
 ## OKF bundle layout
 
-This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files provide directory listings, concept documents carry YAML frontmatter with a non-empty `type`, and repo knowledge lives under this `docs/` tree. Run `npm run docs:okf` to validate those structural rules.
+This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files provide directory listings, concept documents carry YAML frontmatter with a non-empty `type`, and repo knowledge lives under this `docs/` tree. Run `pnpm run docs:okf` to validate those structural rules.
 
 ## Layout
 
@@ -21,10 +21,10 @@ This bundle follows Open Knowledge Format v0.1 conventions: `index.md` files pro
 Open the README with the infrastructure decision HoBo helps a reader make. Give
 HoBo, HoBo CI, and HoBo CD distinct entry points. For each, pair a decision with
 something a reader can inspect or run. For placement, show the Station’s Yards,
-the budget policy, and the request destination when an input changes. Name
+the budget policy, and the request destination when an input changes. Import configured Yard objects, show which primitive mapping the deployment uses, and send the request to the endpoint from its resolved outputs. Verify that a user-defined Yard follows the same path. Name
 fixture prices, local effects, and the credentials required for live operation.
 
-Use the site’s existing identity assets at their owning paths. A usage GIF
+Place the site’s existing Bo artwork above the README title, at its owning path. Keep the introduction about the problem HoBo solves. A usage GIF
 should record the shipped interface or executable example. Keep the inputs,
 outcome, and reproduction command available as text, and let the reader choose
 whether to play motion. Rerun the example when its behavior changes. State
@@ -42,8 +42,8 @@ each project to a result, and Pulumi puts working code beside its first claim.
 
 When docs change, verify:
 
-- Relative links and anchors pass `npm run docs:links`.
-- CLI examples use canonical verbs and pass `npm run docs:cli-lint`.
-- OKF structure passes `npm run docs:okf`.
-- Required community and maintenance docs pass `npm run docs:coverage`.
-- Code/tooling changes include a nearby docs change and pass `npm run docs:freshness`.
+- Relative links and anchors pass `pnpm run docs:links`.
+- CLI examples use canonical verbs and pass `pnpm run docs:cli-lint`.
+- OKF structure passes `pnpm run docs:okf`.
+- Required community and maintenance docs pass `pnpm run docs:coverage`.
+- Code/tooling changes include a nearby docs change and pass `pnpm run docs:freshness`.

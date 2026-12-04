@@ -83,6 +83,7 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 	// adapters depend on, like the vocabulary packages below; it lives outside
 	// `@hobo/core` so a change to it does not run every core dependent's suite.
 	"packages/core/redaction",
+	"packages/providers/secrets/locators",
 	"packages/runtime/wit",
 	"packages/manifest/profiles",
 	"packages/manifest/bindings",
@@ -92,7 +93,10 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 	"packages/economics/backend-routing",
 	"packages/data/postgres",
 	"packages/data/kv",
-	"packages/data/object-r2",
+	"packages/providers/data/object-r2",
+	"packages/providers/cloud/aws-sigv4",
+	"packages/providers/cd/npm-signer",
+	"packages/providers/cloud/catalog",
 	// The data engine family (ADR-0177). `data-core` is the engine-neutral
 	// contract and imports only `@hobo/core`; each `data-<engine>` package
 	// implements that contract for one storage engine and meets the other
@@ -138,14 +142,19 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 	"packages/manifest/declaration",
 	"packages/manifest/plan",
 	"packages/identity/auth-adapter-contract",
+	"packages/providers/identity/better-auth-contract",
 ]);
 
 const KNOWN_PACKAGE_PATHS = new Set([
+	"packages/providers/identity/better-auth-onboarding",
+	"packages/providers/secrets/camp",
 	// HoBo.CI application SDKs compose the existing Dispatcher at layer 3.
 	"packages/ci/core",
 	"packages/providers/ci/gh-actions",
+	"packages/providers/ci/runner-catalog",
 	// The optional relay agent composes the relay; nothing depends on it.
 	"packages/ci/agent",
+	"packages/providers/ci/queue-agent",
 	"apps/ci-dashboard",
 	"packages/providers/ci/ado",
 	"packages/providers/ci/dagger",
@@ -158,23 +167,17 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/ui/connect",
 	"apps/ci",
 	"apps/cd",
-	// HoBo.CD (ADR-0182) is the delivery sibling of HoBo.CI and
-	// sits at layer 3 beside it. `@hobo/cd` composes Matching, Gatekeeper,
-	// the Harness and SVIDs through their existing packages; the three
-	// adapters around it (`cd-gitops` publisher, `cd-kube-fleet` transport and
-	// inventory, `resolver-components` WASM host) depend on `@hobo/cd` and
-	// nothing depends on them from the core. Registered with the contract
-	// commit so the run that introduces each directory is also the run that
-	// enforces its edges.
 	"packages/cd/core",
-	"packages/cd/gitops",
-	"packages/providers/cd/argocd",
-	"packages/cd/kube-fleet",
 	"packages/cd/resolver-components",
-	// The secret store a deploy chooses and hands over by claim (ADR-0179
-	// amendment): a layer-3 package that composes the Infisical adapter, the
-	// Cloudflare provider and the auth.md and claim planes; `hobo` uses it.
+	"packages/providers/cd/argocd",
+	"packages/providers/cd/gitops",
+	"packages/providers/cd/kube-fleet",
+	"packages/providers/cd/package-registries",
+	"packages/providers/cd/release",
+	"packages/providers/cd/s3",
+	"packages/providers/cd/sources",
 	"packages/identity/secret-store-claim",
+	"packages/providers/secrets/claim-adapters",
 	"packages/core/kernel",
 	"packages/testing/contract-harness",
 	"packages/runtime/wit",
@@ -191,7 +194,9 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/economics/backend-routing",
 	"packages/data/postgres",
 	"packages/data/kv",
-	"packages/data/object-r2",
+	"packages/providers/data/object-r2",
+	"packages/providers/cloud/aws-sigv4",
+	"packages/providers/cd/npm-signer",
 	"packages/providers/packs/framework",
 	"packages/providers/packs/better-auth",
 	"packages/providers/packs/postgres-oci",
@@ -205,6 +210,9 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/core/camps",
 	"packages/core/yards",
 	"packages/providers/cloud/defaults",
+ "packages/providers/cloud/aws-yard",
+ "packages/providers/cloud/cloudflare-yard",
+ "packages/providers/cloud/vercel-yard",
 	"packages/core/junctions",
 	"packages/runtime/core",
 	"packages/runtime/componentize",
@@ -218,7 +226,8 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/data/events",
 	"packages/identity/core",
 	"packages/core/control-plane",
-	"packages/fleet/connectivity",
+	"packages/providers/runtime/connectivity",
+	"packages/fleet/network",
 	"packages/ui/connect",
 	"packages/core/contracts",
 	"packages/economics/broker",
@@ -630,6 +639,7 @@ function isDevOnlyToolingEdge(edge: WorkspaceEdge): boolean {
 
 function isAcceptedAdapterPackageEdge(from: string, to: string): boolean {
 	return (
+		(from.startsWith("packages/providers/") && to === "packages/core/yards") ||
 		ACCEPTED_ADAPTER_PACKAGE_EDGES.has(`${from}->${to}`) ||
 		isConnectorTierBaseEdge(from, to) ||
 		isPackTierBaseEdge(from, to)

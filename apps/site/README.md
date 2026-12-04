@@ -11,7 +11,7 @@ Most pages are prerendered HTML plus `src/styles/global.css`; the `/examples/`
 ship console is the deliberate exception, using a small TypeScript client and
 build-generated browser Component Model assets. The console is a three-board
 strip: **Pool** (dropdown multi-select yards — Local merges Browser WASM +
-Webernetes; All/None; Code shows `station({ yards })` provider imports for the
+Webernetes; All/None; Code shows the imported Yard modules in `defineStation` for the
 station provision plan), **Ship** (app Bindle
 source), **Live** (Preview ↔ Logs + claim URLs when anonymous deploys issue
 them — no Claim CTA). Temporary/agent station stamps (zero permanent API tokens) under `astro

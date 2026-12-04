@@ -1,3 +1,4 @@
+import { BROKER_CONNECTOR_DEFINITIONS } from "@hobo/cloud-defaults/broker-connectors";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { CommandModule } from "@hobo/commands";
@@ -140,7 +141,7 @@ async function assembleBroker(
 	const policies = parseBrokerPolicySet(policyDocument);
 
 	const registry = Array.isArray(connectors)
-		? createConnectorRegistry(connectors)
+		? createConnectorRegistry(connectors, BROKER_CONNECTOR_DEFINITIONS)
 		: undefined;
 
 	let gatePlane: GatePlane | undefined;

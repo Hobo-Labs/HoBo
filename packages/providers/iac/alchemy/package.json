@@ -233,6 +233,10 @@
 		"./better-auth": {
 			"types": "./dist/better-auth/index.d.ts",
 			"default": "./dist/better-auth/index.js"
+		},
+		"./existing-connection": {
+			"types": "./dist/existing-connection.d.ts",
+			"default": "./dist/existing-connection.js"
 		}
 	},
 	"dependencies": {

@@ -24,7 +24,10 @@
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
 		"@hobo/camps": "workspace:*",
-		"@types/node": "^22.15.29"
+		"@types/node": "^24.13.2",
+		"alchemy": "2.0.0-beta.87",
+		"effect": "4.1.4",
+		"ws": "8.21.0"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",

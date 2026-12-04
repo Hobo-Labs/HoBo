@@ -1,3 +1,5 @@
+import { useProviderRegions } from "../../../../../scripts/test/fixtures/provider-region-scope.js";
+useProviderRegions();
 import { create, toBinary } from "@bufbuild/protobuf";
 import type { ResidencyConstraint } from "@hobo/core";
 import { describe, expect, it } from "vitest";

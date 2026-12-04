@@ -15,6 +15,8 @@ import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
+import { listPackageDirs } from "../lib/workspace-packages.mts";
 import {
 	deployedWorkspacePackageDirs,
 	moveExtractedPackageDir,
@@ -30,8 +32,6 @@ import {
 	stageReleaseOciApp,
 } from "../release/stage-release-oci-app.mts";
 import { SDK_PACKAGES } from "../release/stage-sdk-artifacts.mts";
-import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
-import { listPackageDirs } from "../lib/workspace-packages.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -539,10 +539,13 @@ describe("release OCI app staging", () => {
 			"@hobo/runtime-wit",
 			"@hobo/economics-pricing",
 			"@hobo/fleet-core",
+			"@hobo/fleet-network",
+			"@hobo/aws-sigv4",
 			"@hobo/economics-backend-routing",
 			"@hobo/data-core",
 			"@hobo/policy-cedar",
 			"@hobo/policy-opa",
+			"@hobo/stations",
 			"@hobo/economics-broker",
 			"@hobo/economics-dispatcher",
 			"@hobo/data-eventstore-sqlite",
@@ -552,6 +555,8 @@ describe("release OCI app staging", () => {
 			"@hobo/iac-alchemy",
 			"@hobo/iac-alchemy-rivet",
 			"@hobo/manifest-bindings",
+			"@hobo/cloud-catalog",
+			"@hobo/secrets-locators",
 			"@hobo/manifest-capability",
 			"@hobo/manifest-request",
 			"@hobo/manifest-profiles",
@@ -560,15 +565,24 @@ describe("release OCI app staging", () => {
 			"@hobo/data-cqrs",
 			"@hobo/data-events",
 			"@hobo/identity-core",
+			"@hobo/identity-auth-adapter-contract",
+			"@hobo/identity-better-auth-contract",
+			"@hobo/identity-better-auth-onboarding",
+			"@hobo/secrets-camp",
 			"@hobo/manifest-declaration",
 			"@hobo/manifest-plan",
 			"@hobo/control-plane",
 			"@hobo/registry",
 			"@hobo/ci-core",
+			"@hobo/ci-runner-catalog",
 			"@hobo/fleet-connectivity",
-			"@hobo/stations",
 			"@hobo/manifest-trust",
 			"@hobo/cd-core",
+			"@hobo/cd-npm-signer",
+			"@hobo/cd-package-registries",
+			"@hobo/cd-release",
+			"@hobo/cd-s3",
+			"@hobo/cd-source-adapters",
 			"@hobo/runtime-componentize",
 			"@hobo/patterns",
 			"@hobo/commands",

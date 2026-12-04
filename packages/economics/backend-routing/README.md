@@ -1,5 +1,7 @@
 # `@hobo/economics-backend-routing`
 
+`selectBudgetTarget` selects a healthy offer from the Yards supplied by the Station and returns that same offer, including its target object and endpoint. It subtracts the remaining credits from the monthly estimate and compares the net cost with the cap, all in integer micros. Equal cost and credits follow the Station’s declared order. Pass an incumbent target object to retain it until the minimum savings threshold is met. When all healthy offers exceed the cap, selection raises `BudgetRouterError` with the reason `budget-exhausted`.
+
 Cost-based choosing for a one-active fleet: whether to keep the active member,
 hold, switch to another or fail over, and which eligible member to prefer, by
 what each member costs. Nothing here knows an engine.

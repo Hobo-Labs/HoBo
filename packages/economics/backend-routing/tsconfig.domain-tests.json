@@ -8,5 +8,5 @@
 		"noUncheckedIndexedAccess": true,
 		"exactOptionalPropertyTypes": true
 	},
-	"include": ["src/domain", "test/backend-routing-domain.test.ts"]
+	"include": ["src/domain", "test/backend-routing-domain.test.ts", "test/budget-target.test.ts"]
 }

@@ -1,3 +1,4 @@
+import { findStandardRecipe } from "./catalog.js";
 /**
  * The deep tier of this package's redaction tests (`pnpm run test:deep`): the
  * differential against what it replaced at full size, every pattern it adds
@@ -15,7 +16,6 @@ import {
 	buildDeploymentOffer,
 	compileRecipe,
 	type DeploymentOffer,
-	findStandardRecipe,
 } from "../src/index.js";
 import {
 	CATALOG_DIGEST,

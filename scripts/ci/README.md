@@ -296,7 +296,7 @@ and the stable job's `Promote the Pages stable channel` step, pass
 token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
 packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
 `scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts have `dist/` without pulling `@hobo/cd-core` source into the scripts lane.
+checkouts can load release diagnostics from the compiled `@hobo/cd-release` package.
 When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
 `attestation.mts` to the git blob id
 `scripts/test/attested-jobs.test.ts` asserts. When

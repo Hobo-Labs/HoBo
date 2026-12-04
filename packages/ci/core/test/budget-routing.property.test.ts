@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	LeaseSchema,
@@ -59,7 +60,9 @@ describe("CI routing budget properties", () => {
 						settledAt: NOW,
 					});
 					const counted = state === "released" ? 0 : exposure;
-					const decision = route(account, [lease], NOW);
+					const decision = route(account, [lease], NOW, {
+						providers: githubCiProviders,
+					});
 					expect(decision !== undefined).toBe(spent + counted + price <= cap);
 					if (decision) expect(decision.paidMicros).toBe(price);
 				},
@@ -135,9 +138,13 @@ it("uses the highest exposure for every offer sharing a provider account", () =>
 							},
 						],
 					};
-				expect(route(a, [], NOW) !== undefined).toBe(allow);
+				expect(
+					route(a, [], NOW, { providers: githubCiProviders }) !== undefined,
+				).toBe(allow);
 				a.offers.reverse();
-				expect(route(a, [], NOW) !== undefined).toBe(allow);
+				expect(
+					route(a, [], NOW, { providers: githubCiProviders }) !== undefined,
+				).toBe(allow);
 			},
 		),
 		{ seed: 614451, numRuns: 400 },
@@ -175,9 +182,13 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 					maxRuntimeMinutes: 1,
 					offers: [offer("reported-free", credit), offer("no-free", 0)],
 				});
-				expect(route(account, [], NOW)).toBeUndefined();
+				expect(
+					route(account, [], NOW, { providers: githubCiProviders }),
+				).toBeUndefined();
 				account.offers.reverse();
-				expect(route(account, [], NOW)).toBeUndefined();
+				expect(
+					route(account, [], NOW, { providers: githubCiProviders }),
+				).toBeUndefined();
 				account.budgetMicros = price;
 				account.offers.push(
 					create(OfferSchema, {
@@ -193,7 +204,9 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 						validUntil: "2026-11-01T00:00:00.000Z",
 					}),
 				);
-				expect(route(account, [], NOW)?.offer.id).toBe("other-provider");
+				expect(
+					route(account, [], NOW, { providers: githubCiProviders })?.offer.id,
+				).toBe("other-provider");
 			},
 		),
 		{ seed: 614452, numRuns: 100 },
@@ -218,5 +231,7 @@ it("counts repeated references as duplicate account reports", () => {
 		maxRuntimeMinutes: 1,
 	});
 	account.offers.push(shared, shared);
-	expect(route(account, [], NOW)).toBeUndefined();
+	expect(
+		route(account, [], NOW, { providers: githubCiProviders }),
+	).toBeUndefined();
 });
