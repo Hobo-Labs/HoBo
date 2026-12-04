@@ -1,7 +1,12 @@
+import { types } from "node:util";
 import {
 	type AtomicTopicPortOptions,
 	createAtomicTopicPort,
 } from "@hobo/runtime-core/atomic-topic-port";
+import {
+	type BindleTopicHostClaim,
+	createBindleTopicWitHost,
+} from "@hobo/runtime-core/durable-messaging-host";
 import {
 	type CloudflareD1QueueDatabase,
 	createCloudflareD1QueueStore,
@@ -19,4 +24,43 @@ export function createCloudflareD1TopicBusPort(
 		store,
 		port: createAtomicTopicPort({ ...config, store }),
 	});
+}
+
+export interface CloudflareD1TopicClaim extends BindleTopicHostClaim {
+	readonly database: CloudflareD1QueueDatabase;
+	readonly busKey: string;
+}
+
+export function createCloudflareD1TopicBusScope(options: {
+	readonly bus: Parameters<typeof createCloudflareD1TopicBusPort>[0];
+	readonly graph: Parameters<typeof createBindleTopicWitHost>[1];
+	readonly host: Omit<
+		Parameters<typeof createBindleTopicWitHost>[2],
+		"verify"
+	> & {
+		readonly verify: (
+			claim: CloudflareD1TopicClaim,
+		) => boolean | Promise<boolean>;
+	};
+}) {
+	const { database, busKey, topic } = options.bus;
+	const { verify, ...host } = options.host;
+	/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
+	if (typeof verify !== "function" || types.isProxy(verify))
+		throw new TypeError("cloudflare_d1_topic.invalid_verifier");
+	const { port } = createCloudflareD1TopicBusPort({
+		...options.bus,
+		database,
+		busKey,
+		topic,
+	});
+	const scope = createBindleTopicWitHost(port, options.graph, {
+		...host,
+		verify: (claim) => verify(Object.freeze({ ...claim, database, busKey })),
+	});
+	if (scope.bindings.some((grant) => grant.grant.topic !== topic)) {
+		scope.revoke();
+		throw new TypeError("cloudflare_d1_topic.scope_topic_mismatch");
+	}
+	return scope;
 }
