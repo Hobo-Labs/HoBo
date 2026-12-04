@@ -298,6 +298,7 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 					HttpClientRequest.post("/api/auth/sign-out").pipe(
 						HttpClientRequest.setHeader("origin", baseUrl),
 						HttpClientRequest.setHeader("cookie", signedInOnBoxA.cookie),
+						HttpClientRequest.bodyJsonUnsafe({}),
 					),
 				);
 				return res.status;
