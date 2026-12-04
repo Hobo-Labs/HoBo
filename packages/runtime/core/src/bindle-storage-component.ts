@@ -1,4 +1,5 @@
 import { types } from "node:util";
+/* oxlint-disable anti-slop/no-runtime-typeof */
 import {
 	DURABLE_MESSAGING_WIT_INTERFACE,
 	DURABLE_QUEUE_WIT_INTERFACE,
@@ -267,7 +268,7 @@ async function instantiateBindleAsyncSelection<T, H extends BindleAsyncHosts>(
 	] as const;
 	if (typeof hosts !== "object" || hosts === null || types.isProxy(hosts))
 		throw new TypeError(`${prefix}.invalid_component`);
-	const captured = Object.create(null) as Record<string, object>;
+	const captured = Object.create(null) as BindleAsyncHosts;
 	const bindings: { host: object; interfaceName: string; alias: string }[] = [];
 	for (const key of Reflect.ownKeys(hosts)) {
 		const definition = definitions.find((entry) => entry.key === key);
