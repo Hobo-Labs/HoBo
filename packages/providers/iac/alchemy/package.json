@@ -154,6 +154,22 @@
 			"types": "./dist/aws-topic-atomic-store.d.ts",
 			"default": "./dist/aws-topic-atomic-store.js"
 		},
+		"./aws/batch-job-source": {
+			"types": "./dist/aws-batch-job-source.d.ts",
+			"default": "./dist/aws-batch-job-source.js"
+		},
+		"./aws/batch-job-source-mapper": {
+			"types": "./dist/aws-batch-job-source-mapper.d.ts",
+			"default": "./dist/aws-batch-job-source-mapper.js"
+		},
+		"./aws/batch-job": {
+			"types": "./dist/aws-batch-job.d.ts",
+			"default": "./dist/aws-batch-job.js"
+		},
+		"./aws/batch-job-mapper": {
+			"types": "./dist/aws-batch-job-mapper.d.ts",
+			"default": "./dist/aws-batch-job-mapper.js"
+		},
 		"./aws/document-mapper": {
 			"types": "./dist/aws-document-mapper.d.ts",
 			"default": "./dist/aws-document-mapper.js"
