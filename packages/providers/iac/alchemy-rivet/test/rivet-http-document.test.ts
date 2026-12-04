@@ -443,3 +443,40 @@ test("client identity, own-data options, and document grants must match", () => 
 	).toThrow("RIVET_SOURCE_INVALID");
 	expect(accessed).toBe(false);
 });
+
+test("invalid asynchronous record decisions are denied and bounded", async () => {
+	const f = fixture();
+	let calls = 0;
+	const options = { ...f.options };
+	Object.defineProperty(options, "authorizeRecord", {
+		enumerable: true,
+		value: () => {
+			calls++;
+			return new Promise<boolean>(() => {});
+		},
+	});
+	const app = createRivetHttpDocumentApplication(options);
+	for (let i = 0; i < 5; i++)
+		await expect(
+			app.records.read({ dataset: "orders", tenant: "tenant-a", key: f.key }),
+		).rejects.toThrow();
+	expect(calls).toBe(2);
+});
+
+test("reentrant scope authority is bounded before the callback runs", () => {
+	const f = fixture();
+	let recursive = false;
+	let calls = 0;
+	let app: ReturnType<typeof createRivetHttpDocumentApplication>;
+	app = createRivetHttpDocumentApplication({
+		...f.options,
+		verifyScope: () => {
+			if (!recursive) return true;
+			calls++;
+			return isRivetHttpDocumentApplication(app);
+		},
+	});
+	recursive = true;
+	expect(isRivetHttpDocumentApplication(app)).toBe(false);
+	expect(calls).toBe(2);
+});
