@@ -132,10 +132,11 @@ it("binds a D1 document to a request-scoped Worker application", async () => {
 		});
 		await executor.initialize();
 		await createAtomicDocumentEngine(executor).datasets.ensureDataset(schema);
+		let storageAllowed = true;
 		const host = createCloudflareD1DocumentWorkerHost({
 			maxInFlight: 2,
 			timeoutMs: 5000,
-			verifyStorage: (claim) => claim.database === database,
+			verifyStorage: (claim) => storageAllowed && claim.database === database,
 			verifyRecords: (claim) =>
 				claim.database === database &&
 				claim.request.keys.every((item) => item.tenant === "tenant-a"),
@@ -151,6 +152,13 @@ it("binds a D1 document to a request-scoped Worker application", async () => {
 		await expect(retained?.initialize()).rejects.toBeInstanceOf(
 			DocumentRecordAccessDenied,
 		);
+		storageAllowed = false;
+		await expect(
+			worker.fetch(new Request("https://app.test"), {
+				HOBO_RESOURCE_0: database,
+			}),
+		).rejects.toMatchObject({ code: "INITIALIZATION_DENIED" });
+		storageAllowed = true;
 		await expect(
 			worker.fetch(new Request("https://app.test"), { HOBO_RESOURCE_0: other }),
 		).rejects.toThrow("binding_changed");
