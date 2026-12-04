@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
-	copyFileSync,
 	createReadStream,
 	existsSync,
 	mkdtempSync,
@@ -25,9 +24,10 @@ const image =
 const motoImage =
 	"motoserver/moto@sha256:0140f5b5ee7b7f1dd215c832736d284442c103a76df8741def7064e02d7d1c30";
 const officialOnly = process.argv.slice(2).includes("--official-only");
+const sharedFilesystem = process.argv.slice(2).includes("--shared-filesystem");
 const testArguments = process.argv
 	.slice(2)
-	.filter((arg) => arg !== "--official-only");
+	.filter((arg) => arg !== "--official-only" && arg !== "--shared-filesystem");
 if (officialOnly)
 	process.stdout.write(
 		"Official AWS emulator only: Moto-backed scenarios are skipped.\n",
@@ -50,9 +50,8 @@ let imageAttempted = false;
 let motoAttempted = false;
 try {
 	const cached = process.env.HOBO_AWS_EMULATOR_PACKAGE;
-	const archive = join(scratch, "aws-emulator.deb");
-	if (cached) copyFileSync(resolve(cached), archive);
-	else
+	const archive = cached ? resolve(cached) : join(scratch, "aws-emulator.deb");
+	if (!cached)
 		command("curl", [
 			"--fail",
 			"--location",
@@ -75,11 +74,19 @@ try {
 	const executable = join(unpacked, "opt/aws-emulator/bin/aws-emulator");
 	if (!existsSync(executable))
 		throw new Error("AWS emulator executable is missing");
-	const context = prepareAwsEmulatorImage(scratch, executable, image);
-	imageAttempted = true;
-	command("docker", ["build", "--tag", name, context], 600_000);
+	if (!sharedFilesystem) {
+		const context = prepareAwsEmulatorImage(scratch, executable, image);
+		imageAttempted = true;
+		command("docker", ["build", "--tag", name, context], 600_000);
+	}
 	attempted = true;
-	command("docker", awsEmulatorRunArgs(name));
+	command(
+		"docker",
+		awsEmulatorRunArgs(
+			name,
+			sharedFilesystem ? { executable, image } : undefined,
+		),
+	);
 	const endpoint = command("docker", ["port", name, "9297/tcp"]);
 	const port = /^127\.0\.0\.1:(\d+)$/u.exec(endpoint)?.[1];
 	if (!port)
