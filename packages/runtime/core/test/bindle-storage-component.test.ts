@@ -6,18 +6,20 @@ import {
 	type DurableMessaging,
 	type DurableQueue,
 } from "@hobo/core";
-import { expect, it, vi } from "vitest";
+import { expect, expectTypeOf, it, vi } from "vitest";
 import {
 	BINDLE_BUCKET_WIT_INTERFACE,
 	createBindleBucketScope,
 } from "../src/bindle-bucket-host.js";
 import {
 	type AsyncKvPort,
+	type AsyncKvWitHost,
 	BINDLE_KV_WIT_INTERFACE,
 	createBindleKvScope,
 	instantiateBindleKvAsync,
 } from "../src/bindle-kv-host.js";
 import {
+	type BindleAsyncImports,
 	type BindleStorageAsyncImports,
 	instantiateBindleAsync,
 	instantiateBindleMessagingStorageAsync,
@@ -28,9 +30,23 @@ import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
 	createDurableMessagingWitHost,
+	type DurableMessagingWitHost,
 	instantiateDurableMessagingAsync,
 } from "../src/durable-messaging-host.js";
 import { createDurableQueueWitHost } from "../src/durable-queue-host.js";
+
+it("exposes only selected host interfaces to the component type", () => {
+	type Selected = BindleAsyncImports<{
+		kv: AsyncKvWitHost;
+		topics: DurableMessagingWitHost;
+	}>;
+	expectTypeOf<keyof Selected>().toEqualTypeOf<
+		| typeof BINDLE_KV_WIT_INTERFACE
+		| "hobo:keyvalue/store"
+		| typeof DURABLE_MESSAGING_WIT_INTERFACE
+		| "hobo:durable-messaging/messaging"
+	>();
+});
 
 const graph = {
 	bindleName: "shop",
