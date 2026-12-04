@@ -25,7 +25,7 @@ Examples:
   bash scripts/setup-agent-tools.sh --agent codex --no-gbrain
 
 Keys / egress: AUTH.md
-Narrative:     docs/agent-tooling.md
+Narrative:     docs/development/agent-tooling.md
 At-a-glance:   AGENTS.md
 MCP launchers (fail-closed): scripts/agent-mcp-{serena,headroom,gbrain}.sh
 Verify:        pnpm run doctor  (includes agent-tooling checks)

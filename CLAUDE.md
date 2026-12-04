@@ -8,7 +8,7 @@ unfinished work in Linear before removing its marker or planning document.
 
 ## Agent tooling
 The repo-local **sdlc** skill coordinates implementation and review under the repository-wide rules; **`/sdlc --finish`** lands the session (commit, merge `origin/main` in, one PR per workstream, squash-merge all session work; see the skill's `--finish` section). Companion **gh-stack** skill covers non-interactive CLI.
-This repo is wired with the agent tools listed in the docs/agent-tooling.md table for Claude Code, Cursor, and Codex (Superpowers also targets GitHub Copilot CLI) — see **[`AGENTS.md`](AGENTS.md)** for the full table and **[`docs/agent-tooling.md`](docs/agent-tooling.md)** for setup/keys/risks. Quick map:
+This repo is wired with the agent tools listed in the docs/development/agent-tooling.md table for Claude Code, Cursor, and Codex (Superpowers also targets GitHub Copilot CLI) — see **[`AGENTS.md`](AGENTS.md)** for the full table and **[`docs/development/agent-tooling.md`](docs/development/agent-tooling.md)** for setup/keys/risks. Quick map:
 - **superpowers** (`obra/Superpowers`) — plugin: code-review, TDD, and debugging workflows; planning and design artifacts are prohibited; enabled repo-wide via `.claude/settings.json`; loads at session start.
 - **mattpocock/skills** — engineering disciplines incl. **`grill-with-docs`** (design interviews without creating ADRs), `domain-modeling`, `codebase-design`, `tdd`; one-time `/setup-matt-pocock-skills` to configure.
 - **caveman** — terse-output compression (active by default; `/caveman` to adjust).
@@ -21,7 +21,7 @@ This repo is wired with the agent tools listed in the docs/agent-tooling.md tabl
 
 Install the binaries once with [`scripts/setup-agent-tools.sh`](scripts/setup-agent-tools.sh). MCP servers are defined in `.mcp.json` (auto-discovered).
 
-**Dev environment:** provision pinned Node, pnpm, cue, and turbo with [`mise.toml`](mise.toml) (`bash scripts/bootstrap-dev.sh --project-only` or `mise install`). Cloud agents without a custom image should run `bash scripts/bootstrap-dev.sh` first so dotfiles + mise stay current; see [`docs/dev-env/mise.md`](docs/dev-env/mise.md).
+**Dev environment:** provision pinned Node, pnpm, cue, and turbo with [`mise.toml`](mise.toml) (`bash scripts/bootstrap-dev.sh --project-only` or `mise install`). Cloud agents without a custom image should run `bash scripts/bootstrap-dev.sh` first so dotfiles + mise stay current; see [`docs/development/mise.md`](docs/development/mise.md).
 
 ## Working norms
 - **Agents never store secrets.** No secret or store-configuration env vars, Actions secrets or variables, `.env` or key files, or own credential stores; credentials are `owner://<NAME>` entries in the owner's HoBo store session. See the rule at the start of `AGENTS.md`; `secrets:guard` and the pre-tool hooks enforce it.

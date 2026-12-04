@@ -42,7 +42,7 @@ offline probes (`pnpm run doctor`, setup `--help`, skill mirrors, local MCP laun
 | Concern | Where |
 |---|---|
 | Agent registration auth (WorkOS) | `AUTH.md` / auth.md protocol — https://workos.com/auth-md |
-| Local tooling keys residual | `AUTH.md` residual tables, `docs/agent-tooling.md` |
+| Local tooling keys residual | `AUTH.md` residual tables, `docs/development/agent-tooling.md` |
 | Agent table + rules | `AGENTS.md`, `CLAUDE.md` |
 | Setup | `scripts/setup-agent-tools.sh --help` |
 | Doctor (incl. agent-tooling) | `pnpm run doctor` |
@@ -64,5 +64,5 @@ offline probes (`pnpm run doctor`, setup `--help`, skill mirrors, local MCP laun
 ## Related
 
 - Parent skill progressive disclosure: `../index.md`, `SKILL.md` experience branches  
-- Product tooling narrative: `docs/agent-tooling.md`  
+- Product tooling narrative: `docs/development/agent-tooling.md`  
 - Repo performance ladder: `AGENTS.md` + `repo` skill  

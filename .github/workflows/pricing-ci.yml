@@ -27,7 +27,7 @@ on:
       - "scripts/lib/bounded-tlc.ts"
       - "scripts/test/bounded-tlc.test.ts"
       - "scripts/test/pricing-workflow-model-trigger.test.ts"
-      - "docs/pricing/provider-pricing-scorecard.md"
+      - "docs/reference/provider-pricing-scorecard.md"
       - ".github/workflows/pricing-ci.yml"
   push:
     branches: [main]
@@ -55,7 +55,7 @@ on:
       - "scripts/lib/bounded-tlc.ts"
       - "scripts/test/bounded-tlc.test.ts"
       - "scripts/test/pricing-workflow-model-trigger.test.ts"
-      - "docs/pricing/provider-pricing-scorecard.md"
+      - "docs/reference/provider-pricing-scorecard.md"
       - ".github/workflows/pricing-ci.yml"
   workflow_dispatch:
 
