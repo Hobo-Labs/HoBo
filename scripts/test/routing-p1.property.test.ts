@@ -69,11 +69,11 @@ const fleetFetch =
 		}
 		if (path.includes("/actions/runs"))
 			return Response.json({
-				workflow_runs: [40, 41, 42].map((id) => ({
+				workflow_runs: [40, 41, 42, 43, 44].map((id) => ({
 					id,
 					path: ".github/workflows/hobo-ci.yml",
-					status: "completed",
-					conclusion: "success",
+					status: id > 42 ? "in_progress" : "completed",
+					conclusion: id > 42 ? null : "success",
 					created_at: new Date(NOW - 180_000).toISOString(),
 					updated_at: new Date(NOW - 60_000).toISOString(),
 				})),
@@ -136,25 +136,41 @@ describe("route=boat and read-failure properties", () => {
 		);
 	});
 
-	it("an unreadable jobs page for any run never aborts routing and never invents a Boat tier", async () => {
-		await fc.assert(
-			fc.asyncProperty(
-				fc.nat(1000),
-				fc.integer({ min: 0, max: 3 }),
-				async (seed, runners) => {
-					const decision = await decideWith(
-						"auto",
-						fleetFetch(seed, true, runners),
-					);
-					assert.ok(
-						["fleet", "github", "agent37", "local", "external"].includes(
-							decision.tier,
-						),
-					);
-					assert.doesNotMatch(decision.reason, /queue could not be read/u);
-				},
+	it("an unreadable jobs page for any run, finished or unfinished, never aborts routing and is reported", async () => {
+		const logged: string[] = [];
+		const original = console.log;
+		console.log = (...parts: unknown[]) => {
+			logged.push(parts.join(" "));
+		};
+		try {
+			await fc.assert(
+				fc.asyncProperty(
+					fc.nat(1000),
+					fc.integer({ min: 0, max: 3 }),
+					async (seed, runners) => {
+						const decision = await decideWith(
+							"auto",
+							fleetFetch(seed, true, runners),
+						);
+						assert.ok(
+							["fleet", "github", "agent37", "local", "external"].includes(
+								decision.tier,
+							),
+						);
+						assert.doesNotMatch(decision.reason, /queue could not be read/u);
+					},
+				),
+				{ numRuns: ROUTED_RUNS },
+			);
+		} finally {
+			console.log = original;
+		}
+		assert.ok(
+			logged.some((line) =>
+				/::warning title=hobo-ci-route-degraded::jobs of run \d+ unreadable/u.test(
+					line,
+				),
 			),
-			{ numRuns: ROUTED_RUNS },
 		);
 	});
 

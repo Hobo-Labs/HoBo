@@ -799,6 +799,7 @@ export async function observeQueue(input: {
 	includeOwnRun?: boolean | undefined;
 	/** Read all bounded candidates even after current labels appear to refuse. */
 	exhaustLookups?: boolean | undefined;
+	strictReads?: boolean | undefined;
 }): Promise<QueueView> {
 	const limits = input.ignoreQueuedCount
 		? { ...input.limits, maxQueued: Number.MAX_SAFE_INTEGER }
@@ -810,6 +811,20 @@ export async function observeQueue(input: {
 		input.read(
 			`/repos/${input.repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100`,
 		);
+	const readJobs = async (runId: number): Promise<JsonValue> => {
+		try {
+			return await jobsOf(runId);
+		} catch (error) {
+			if (input.strictReads === true) throw error;
+			const status = /\b([1-5]\d\d)\b/u.exec(
+				error instanceof Error ? error.message : "",
+			)?.[1];
+			console.log(
+				`::warning title=hobo-ci-route-degraded::jobs of run ${runId} unreadable (${status ?? "unknown"}); routing on partial queue evidence`,
+			);
+			return null;
+		}
+	};
 	const probeWorkflowRuns = `/repos/${input.repository}/actions/workflows/${PROBE_WORKFLOW_PATH.split("/").at(-1)}/runs`;
 	const probeWorkflowRunsPage = await input
 		.read(`${probeWorkflowRuns}?per_page=${MAX_PROBE_LOOKUPS}`)
@@ -833,7 +848,7 @@ export async function observeQueue(input: {
 		...probeRuns,
 		...slowestFinishedRunIds(runsPage, input.ownRunId, input.nowMs),
 	])
-		seen.push(...seenJobs(await jobsOf(runId).catch(() => null)));
+		seen.push(...seenJobs(await readJobs(runId)));
 	const ahead = runsJustAhead(runsPage, input.ownRunId, input.nowMs);
 	const rest = lookupOrder(
 		unfinishedRunIds(runsPage, input.ownRunId).filter(
@@ -849,7 +864,7 @@ export async function observeQueue(input: {
 			),
 		);
 		if (allRefusing && input.exhaustLookups !== true) break;
-		const jobsPage = await jobsOf(runId);
+		const jobsPage = await readJobs(runId);
 		seen.push(...seenJobs(jobsPage));
 		if (ahead.includes(runId) && hasChosen(jobsPage)) undecidedAhead -= 1;
 	}
@@ -2005,6 +2020,22 @@ export async function divertSaturatedPrBatch(input: {
 			return undefined;
 		}
 	};
+	const pickupEvidence = async (label: string) => {
+		const nowMs = input.now();
+		const view = await observeQueue({
+			read: input.read,
+			repository: input.repository,
+			ownRunId: input.ownRunId,
+			labels: [label],
+			limits: input.limits,
+			nowMs,
+			slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
+		});
+		const load = labelLoad(view.jobs, label, nowMs, RECENT_PICKUP_SECONDS);
+		return takingJobs(load, input.limits)
+			? describeLoad(label, load, RECENT_PICKUP_SECONDS)
+			: undefined;
+	};
 	const tryPrBatchFleetDivert = async (): Promise<
 		RouteDecision | undefined
 	> => {
@@ -2024,6 +2055,16 @@ export async function divertSaturatedPrBatch(input: {
 						reason: `the same-repository PR batch diverts from saturated GitHub-hosted to ${fleet} (${observation.saturation.summary})`,
 						refusedBy: "none",
 					};
+				if (observation.poolRunners === undefined) {
+					const evidence = await pickupEvidence(fleet);
+					if (evidence !== undefined)
+						return {
+							tier: "fleet",
+							runner: fleet,
+							reason: `the same-repository PR batch diverts from saturated GitHub-hosted to ${fleet}: the runner list is unreadable to the workflow token, and ${evidence}`,
+							refusedBy: "none",
+						};
+				}
 				return undefined;
 			}
 			if (

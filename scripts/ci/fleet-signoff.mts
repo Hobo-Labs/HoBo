@@ -777,6 +777,7 @@ export async function observeRunnerVerification(input: {
 					: settings.limits,
 				nowMs,
 				exhaustLookups: true,
+				strictReads: true,
 			}),
 	});
 	if (choice.kind === "runner") return choice;

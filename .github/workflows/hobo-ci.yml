@@ -14,13 +14,13 @@ on:
   workflow_dispatch:
     inputs:
       route:
-        description: "Route for this run: auto follows the routing slip; fleet, local, github or boat pins it"
+        description: "Route for this run: auto follows the routing slip; fleet, local or github pins it; boat is routed as auto"
         type: choice
         options: [auto, fleet, local, github, boat]
         required: false
         default: auto
       boat_queue_probe:
-        description: "Also validate the merge queue planner and script shards on Boat"
+        description: "Also run the focused merge queue planner and script shard probe (routed as auto)"
         type: boolean
         default: false
 

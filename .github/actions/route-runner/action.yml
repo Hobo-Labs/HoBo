@@ -45,7 +45,7 @@ inputs:
     description: A token that can read this repository's Actions runs and jobs.
     required: true
   route:
-    description: auto (default) follows runnerRouting.pin; fleet, local, github or boat pins this run.
+    description: auto (default) follows runnerRouting.pin; fleet, local or github pins this run. boat is accepted and routed as auto.
     required: false
     default: "auto"
   attest:
