@@ -29,7 +29,7 @@ stations routing control loop).
 - **`decideQuotedDispatch`** (schema `hobo.dispatcher.quoted/v1`) ranks registered providers
   by minimum incremental **billed** amount from `@hobo/economics-pricing` quotes;
   `decideDispatch` uses credit ranking.
-- **`@hobo/economics-dispatcher/domain` (`DispatchRouting`)** provides the EffectTS +
+- **`@hobo/iac-alchemy/domain/dispatcher` (`DispatchRouting`)** provides the EffectTS +
   `@alchemy.run/domain` routing engine (`DispatchAccount` aggregate,
   `DispatchAccountView`, `DispatchRoutingApi`, and `selectDispatchCandidate`)
   with nominal category-scoped account IDs (`RunnerAccountId`,
@@ -352,7 +352,7 @@ See [`contracts/`](./contracts) for the credit-ranked and quoted PACT boundaries
 
 The [budget-policy routing skill](../../../.agents/skills/verify-budget-policy-routing/SKILL.md) describes generated reservation histories, the bounded TLA+ model, and an exact-arithmetic proof of an abstract budget invariant. The legacy number contract is interpreted as decimal values; liabilities round upward and available balances downward when conversion back to numbers requires it. This protects the budget conservatively but can leave tiny residual holds or reject an edge-case request that is exactly affordable in decimal arithmetic. Provider overruns are recorded, and callers remain responsible for authoritative quotes and fencing.
 
-Run `bash scripts/verify-state-machine.sh .agents/skills/verify-budget-policy-routing` from the repository root. It runs `test/dispatch-routing-domain.test.ts` (`Domain.verify(DispatchRouting)`, compile-time negative proofs, and `Story.make` BDD specs), the legacy hard-budget and overflow regression suites, `BudgetRouting.tla` (with weakened-model counterexample checks), and `budget_induction.py`. Category isolation, single-release reservation states, bounded hold restoration, atomic stream sequencing, and locale-independent micro-dollar tie-breaking are enforced statically by `@hobo/economics-dispatcher/domain` (`DispatchRouting`), replacing the five retired TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`). The skill also documents a separate scratch-mutation command for the overflow and estimate guards.
+Run `bash scripts/verify-state-machine.sh .agents/skills/verify-budget-policy-routing` from the repository root. It runs `packages/providers/iac/alchemy/test/dispatch-routing-domain.test.ts` (`Domain.verify(DispatchRouting)`, compile-time negative proofs, and `Story.make` BDD specs), the legacy hard-budget and overflow regression suites, `BudgetRouting.tla` (with weakened-model counterexample checks), and `budget_induction.py`. Category isolation, single-release reservation states, bounded hold restoration, atomic stream sequencing, and locale-independent micro-dollar tie-breaking are enforced statically by `@hobo/iac-alchemy/domain/dispatcher` (`DispatchRouting`), replacing the five retired TLA+ models and Z3 proofs (`DispatchScope`, `DispatchOrdering`, `LedgerSequence`, `ReservationConsumption`, and `EstimateRouting`). The skill also documents a separate scratch-mutation command for the overflow and estimate guards.
 
 ### Recovering a blocked IaC route
 

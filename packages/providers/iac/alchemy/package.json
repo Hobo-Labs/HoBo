@@ -158,6 +158,10 @@
 			"types": "./dist/domain/backend-routing/index.d.ts",
 			"default": "./dist/domain/backend-routing/index.js"
 		},
+		"./domain/dispatcher": {
+			"types": "./dist/domain/dispatcher/index.d.ts",
+			"default": "./dist/domain/dispatcher/index.js"
+		},
 		"./domain/broker": {
 			"types": "./dist/domain/broker/index.d.ts",
 			"default": "./dist/domain/broker/index.js"
