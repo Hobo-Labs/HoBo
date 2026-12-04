@@ -10,7 +10,7 @@ export const CATALOG_ROWS = [
 	},
 	{
 		factory: "bucket",
-		portRef: ["wasi:blobstore", "hobo:blob-events"],
+		portRef: ["hobo:blobstore", "hobo:blob-events"],
 		allowVerbs: ["read", "write", "delete"],
 	},
 	{
