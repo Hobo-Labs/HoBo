@@ -255,7 +255,7 @@ describe("the local station port", () => {
 			createLocalStationSecretsPort({
 				env: { HOBO_LOCAL_SECRETS_BACKEND: "openbao" },
 			}),
-		).toThrow(/@hobo\/adapter-openbao/u);
+		).toThrow(/@hobo\/secrets-openbao/u);
 	});
 
 	it("falls back to memory for an unrecognised backend", () => {

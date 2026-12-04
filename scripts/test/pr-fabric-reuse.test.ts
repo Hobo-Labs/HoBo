@@ -753,8 +753,8 @@ function okJsonWithUrls(
 }
 
 const testedBase = "c".repeat(40);
-const LIB = "packages/foundation/fixture-lib";
-const APP = "packages/surfaces/fixture-app";
+const LIB = "packages/core/fixture-lib";
+const APP = "packages/ui/fixture-app";
 const OTHER = "packages/data/fixture-other";
 
 const fixtureGraph = (): WorkspaceGraph => {

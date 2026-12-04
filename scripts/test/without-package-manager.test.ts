@@ -18,7 +18,7 @@ import { withoutPackageManager } from "../lib/env.ts";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const root = "/repo";
-const launcher = join(root, "scripts", "run-script.mts");
+const launcher = join(root, "scripts", "dev", "run-script.mts");
 const scripts = {
 	build: "tsc",
 	pretest: "build",
@@ -40,7 +40,7 @@ after(() => {
 });
 
 describe("running a pnpm-shaped check without pnpm", () => {
-	it("runs a script through scripts/run-script.mts, arguments after --", () => {
+	it("runs a script through scripts/dev/run-script.mts, arguments after --", () => {
 		assert.deepEqual(posix("pnpm", ["run", "lint", "--", "--staged"]), {
 			command: process.execPath,
 			args: ["--experimental-strip-types", launcher, "lint", "--", "--staged"],
@@ -61,10 +61,10 @@ describe("running a pnpm-shaped check without pnpm", () => {
 	it("hands a script an argument holding ' and ; as itself", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-without-pm-"));
 		scratch.push(dir);
-		mkdirSync(join(dir, "scripts"));
+		mkdirSync(join(dir, "scripts", "dev"), { recursive: true });
 		copyFileSync(
-			join(repo, "scripts", "run-script.mts"),
-			join(dir, "scripts", "run-script.mts"),
+			join(repo, "scripts", "dev", "run-script.mts"),
+			join(dir, "scripts", "dev", "run-script.mts"),
 		);
 		writeFileSync(
 			join(dir, "record.mjs"),

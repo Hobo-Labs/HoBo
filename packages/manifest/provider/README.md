@@ -1,4 +1,4 @@
-# @hobo/provider-manifest
+# @hobo/manifest-provider
 
 A provider's auth flows, capability mappings, and billing models, declared as
 **one YAML or JSON document** instead of a provider package. The manifest is
@@ -6,7 +6,7 @@ deserialized into types HoBo already runs on:
 
 | Section | Lowers to | Function |
 |---|---|---|
-| `billing` | `@hobo/pricing` `PricingCatalog` (products, meters, rate cards) | `toPricingCatalog` |
+| `billing` | `@hobo/economics-pricing` `PricingCatalog` (products, meters, rate cards) | `toPricingCatalog` |
 | `capabilities` | `@hobo/core` `capabilities.json` document | `toCapabilitiesDocument` |
 | `auth` | `@hobo/core` `auth.json` document, flows preference-ordered | `toAuthDocument`, `resolveAuthFlows` |
 | all three | `@hobo/core` `CapabilityManifest` (the four published documents) | `toCapabilityManifest` |
@@ -17,7 +17,7 @@ A complete worked example is
 [`examples/acme-cloud.provider.yaml`](./examples/acme-cloud.provider.yaml).
 
 ```bash
-pnpm --filter @hobo/provider-manifest run build
+pnpm --filter @hobo/manifest-provider run build
 node packages/manifest/provider/dist/cli.js check my-provider.yaml
 node packages/manifest/provider/dist/cli.js lower my-provider.yaml out/
 node packages/manifest/provider/dist/cli.js generate my-provider.yaml out/   # or a bare OpenAPI file
@@ -123,7 +123,7 @@ Each flow declares exactly one variant:
 | Variant | Published type | Notes |
 |---|---|---|
 | `oauth2` | by `grant`: `authorization-code` → `oauth2-authorization-code`, `device-code` → `device-code`, `token-exchange` → `oauth2-obo`, `jwt-bearer` → `oauth2-xaa`, `client-credentials` → `oauth2-client-credentials` | Endpoints spelled out or discovered via `metadataUrl`. Authorization code is always PKCE S256. |
-| `authMd` | `auth-md` | [auth.md](../../../AUTH.md) agent registration. Discovery URLs are derived from `resource` by `@hobo/auth-md`. |
+| `authMd` | `auth-md` | [auth.md](../../../AUTH.md) agent registration. Discovery URLs are derived from `resource` by `@hobo/identity-auth-md`. |
 | `oidcFederation` | `oidc-federation` | Keyless workload federation. |
 | `apiKey` | `api-key` | A static secret; ranked last. |
 | `extension` | the declared `x-…` type | Parsed and published, marked `supported: false`, never brokered. |
@@ -158,7 +158,7 @@ the manifest has no declared billing model; otherwise `rated` lists the
 product/plan pairs that lowered to rate cards, and `unrated` names unsupported
 plans and reasons. A rated plan still needs current account evidence, usage and
 complete target coverage before it can support a routing quote. Developer-owned
-terms can be supplied separately through `@hobo/pricing`'s `developerPricing`;
+terms can be supplied separately through `@hobo/economics-pricing`'s `developerPricing`;
 they do not turn an IaC provider into an authenticated price source.
 
 `describePricingSupport(manifest)` is the explicit discovery surface: it
@@ -186,20 +186,20 @@ Fail-closed rules worth knowing:
 ## Contracts and gates
 
 - **Protobuf** — `data-models/provider_manifest.proto` is the record source;
-  `src/_generated/` is generated (`pnpm --filter @hobo/provider-manifest run codegen`).
+  `src/_generated/` is generated (`pnpm --filter @hobo/manifest-provider run codegen`).
   The protobuf JSON form *is* the authoring format, and unknown fields are refused.
 - **CUE** — `data-models/provider_manifest.cue` pins vocabularies, formats, and
   one-of rules; `fixtures/{valid,invalid}` exercise it
-  (`pnpm --filter @hobo/provider-manifest run test:schema`). `test/parse.test.ts`
+  (`pnpm --filter @hobo/manifest-provider run test:schema`). `test/parse.test.ts`
   runs the same corpus through the runtime parser so the two cannot disagree.
 - **Generated code is executed in tests** — `test/generate.test.ts` runs the
   generated client against a local HTTP server and drives the generated MCP
   server over stdio, including the sandbox refusals.
 - **PACT** — `contracts/pacts/provider-manifest-lowering.pact.json` is the
   hand-authored registry-ingest consumer expectation
-  (`pnpm --filter @hobo/provider-manifest run test:contract:consumer`).
+  (`pnpm --filter @hobo/manifest-provider run test:contract:consumer`).
 - **TypeScript** — `test/billing.test.ts` rates every billing model through the
-  real `@hobo/pricing` kernel, not a stand-in.
+  real `@hobo/economics-pricing` kernel, not a stand-in.
 
 ## Architecture boundaries
 

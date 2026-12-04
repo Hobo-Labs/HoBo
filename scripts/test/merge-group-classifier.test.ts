@@ -20,12 +20,12 @@ import {
 
 for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
 
-const CORE = "packages/foundation/core";
-const BASE_LIB = "packages/foundation/fixture-base";
+const CORE = "packages/core/kernel";
+const BASE_LIB = "packages/core/fixture-base";
 const STORE = "packages/data/fixture-store";
-const APP = "packages/surfaces/fixture-app";
+const APP = "packages/ui/fixture-app";
 const EDGE = "packages/runtime/fixture-edge";
-const BOTH = "packages/surfaces/fixture-both";
+const BOTH = "packages/ui/fixture-both";
 const TOOL = "packages/ci/fixture-tool";
 
 type DependencyFixture = Readonly<Record<string, readonly string[]>>;
@@ -115,8 +115,8 @@ describe("the merge-group classifier's fast path", () => {
 	it("ignores documentation outside packages on both sides", () => {
 		assert.equal(
 			classify(
-				["docs/maintenance/ci-performance.md", `${TOOL}/README.md`],
-				["docs/maintenance/ci-performance.md", "README.md", "LICENSE"],
+				["docs/ci/performance.md", `${TOOL}/README.md`],
+				["docs/ci/performance.md", "README.md", "LICENSE"],
 			).path,
 			"fast",
 		);
@@ -356,7 +356,7 @@ describe("the merge-group classifier's full re-run", () => {
 
 	it("re-runs everything when the group's own change is workspace-wide", () => {
 		assertFull(
-			classify(["packages/foundation/fixture-gone/src/a.ts"], []),
+			classify(["packages/core/fixture-gone/src/a.ts"], []),
 			"workspace-wide-group",
 		);
 		assertFull(classify([], []), "workspace-wide-group");
@@ -372,7 +372,7 @@ describe("the workspace graph and the git entry point", () => {
 		};
 		write(
 			"pnpm-workspace.yaml",
-			'packages:\n  - "site"\n  - "packages/foundation/*"\n  - "packages/data/*"\n  - "packages/ci/*"\n',
+			'packages:\n  - "site"\n  - "packages/core/*"\n  - "packages/data/*"\n  - "packages/ci/*"\n',
 		);
 		write("package.json", '{"name":"root","private":true}\n');
 		write(

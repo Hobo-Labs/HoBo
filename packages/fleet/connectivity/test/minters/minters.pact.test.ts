@@ -1,9 +1,12 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadPactDirectory, type PactDocument } from "@hobo/contract-harness";
 import { parseTenantId } from "@hobo/core";
-import { parseMemberId } from "@hobo/fleet";
+import { parseMemberId } from "@hobo/fleet-core";
+import {
+	loadPactDirectory,
+	type PactDocument,
+} from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 import {
 	createPactFetch,

@@ -10,7 +10,8 @@ import {
 	TEMPORARY,
 } from "./test-import-specifiers.mts";
 
-export const RUNTIME_REACHES_FILE = "scripts/test-deps-runtime-reaches.json";
+export const RUNTIME_REACHES_FILE =
+	"scripts/checks/test-deps-runtime-reaches.json";
 
 export interface PackageDir {
 	readonly name: string;

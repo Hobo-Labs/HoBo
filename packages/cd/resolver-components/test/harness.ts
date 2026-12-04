@@ -5,7 +5,7 @@ import type {
 	CredentialResolver,
 	OtelMetricPoint,
 	TelemetrySink,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import type {
 	HttpTransport,
 	JsonObject,
@@ -17,7 +17,7 @@ import {
 	createInMemoryKms,
 	type JwtSvidClaims,
 	JwtSvidIssuer,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import type { SignatureVerifier } from "@hobo/registry";
 import { createRuntimeLocalComponentHost } from "@hobo/runtime-local";
 import {

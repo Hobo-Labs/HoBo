@@ -7,7 +7,7 @@ import {
 	Role,
 	SignedEnvelopeSchema,
 	type WorkDigest,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { headers } from "@nats-io/transport-node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { STREAMS } from "../src/bus/names.js";

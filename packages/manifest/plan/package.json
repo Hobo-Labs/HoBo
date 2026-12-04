@@ -2,7 +2,7 @@
 	"name": "@hobo/manifest-plan",
 	"version": "0.0.1",
 	"license": "MIT",
-	"description": "Plan manifest: the resource plan a declaration lowers to, decomposed out of @hobo/cloud.",
+	"description": "Plan manifest: the resource plan a declaration lowers to, decomposed out of @hobo/control-plane.",
 	"type": "module",
 	"files": [
 		"LICENSE",
@@ -26,7 +26,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run test/",
 		"test:unit": "vitest run test/"
 	}

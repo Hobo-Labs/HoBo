@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+	githubReader,
+	JOB_PAGE_SIZE,
 	jobMinutes,
 	ledgerLabels,
 	ledgerMessage,
 	ledgerState,
 	probeLabels,
+	RATE_RESERVE,
+	RateReserveReached,
+	READ_MAX_DELAY_MS,
+	retryDelayMs,
+	saveLedger,
 	scanProviderLedger,
+	unroutedWorkflows,
+	WORKFLOWS_DIR,
 } from "../ci/provider-ledger.mts";
 import {
 	type ExternalCandidate,
@@ -149,12 +158,34 @@ describe("every enabled provider is routable or refused for a stated reason", ()
 		provider.kind === "github" ||
 		provider.kind === "agent37" ||
 		(provider.kind === "kubernetes" && provider.scaleSet !== undefined);
-	const emptyQueue = async (path: string): Promise<JsonValue> =>
-		path.includes("/actions/runners")
-			? { total_count: 0, runners: [] }
-			: path.includes("/jobs")
-				? { total_count: 0, jobs: [] }
-				: { total_count: 0, workflow_runs: [] };
+	const healthyOnDemandQueue = (label: string) => {
+		const jobs: JsonValue[] = [1, 2].map((index) => ({
+			run_id: 40,
+			status: "completed",
+			conclusion: "success",
+			labels: [label],
+			runner_name: `${label}-runner-${index}`,
+			created_at: new Date(NOW - 180_000).toISOString(),
+			started_at: new Date(NOW - 175_000).toISOString(),
+			completed_at: new Date(NOW - 60_000).toISOString(),
+		}));
+		return async (path: string): Promise<JsonValue> =>
+			path.includes("/actions/runners")
+				? { total_count: 0, runners: [] }
+				: path.includes("/jobs")
+					? { jobs }
+					: {
+							workflow_runs: [
+								{
+									id: 40,
+									path: ".github/workflows/hobo-ci.yml",
+									status: "in_progress",
+									created_at: new Date(NOW - 180_000).toISOString(),
+									updated_at: new Date(NOW - 60_000).toISOString(),
+								},
+							],
+						};
+	};
 
 	it("keeps every policy provider enabled", () => {
 		assert.deepEqual(
@@ -187,7 +218,7 @@ describe("every enabled provider is routable or refused for a stated reason", ()
 				runners.add(
 					(
 						await selfHostedLadder({
-							read: emptyQueue,
+							read: healthyOnDemandQueue(candidate.label),
 							repository: "Hobo-Labs/HoBo",
 							ownRunId,
 							now: () => NOW,
@@ -482,10 +513,38 @@ describe("on-demand provider capacity", () => {
 	const runnersPage = { total_count: 0, runners: [] };
 	const runsPage = (runs: JsonValue[]) => ({ workflow_runs: runs });
 
-	const ladder = (observe: Parameters<typeof prepaidVerdict>[1]["observe"]) =>
+	const depotJobs: JsonValue[] = [1, 2].map((index) => ({
+		run_id: 40,
+		status: "completed",
+		conclusion: "success",
+		labels: [DEPOT],
+		runner_name: `depot-runner-${index}`,
+		created_at: new Date(NOW - 180_000).toISOString(),
+		started_at: new Date(NOW - 175_000).toISOString(),
+		completed_at: new Date(NOW - 60_000).toISOString(),
+	}));
+	const depotRuns = runsPage([
+		{
+			id: 40,
+			path: ".github/workflows/hobo-ci.yml",
+			status: "in_progress",
+			created_at: new Date(NOW - 180_000).toISOString(),
+			updated_at: new Date(NOW - 60_000).toISOString(),
+		},
+	]);
+	const ladder = (
+		observe: Parameters<typeof prepaidVerdict>[1]["observe"],
+		jobs: readonly JsonValue[] = [],
+	) =>
 		selfHostedLadder({
 			read: async (path) =>
-				path.includes("/runners") ? runnersPage : runsPage([]),
+				path.includes("/runners")
+					? runnersPage
+					: path.includes("/jobs")
+						? { jobs }
+						: jobs.length === 0
+							? runsPage([])
+							: depotRuns,
 			repository: "o/r",
 			ownRunId: 99,
 			now: () => NOW,
@@ -506,6 +565,7 @@ describe("on-demand provider capacity", () => {
 						[DEPOT]: { minutes: 10, lastPickupAtMs: NOW - 3_600_000 },
 					}),
 			}),
+			depotJobs,
 		);
 		assert.equal(decision?.runner, DEPOT);
 		assert.equal(decision?.tier, "external");
@@ -573,5 +633,427 @@ describe("on-demand provider capacity", () => {
 			undefined,
 		);
 		assert.equal(await ladder(undefined), undefined);
+	});
+});
+
+describe("GitHub reads for the provider ledger", () => {
+	const answer = (status: number, body = "{}", headers = {}) =>
+		new Response(status === 204 ? null : body, { status, headers });
+	const reader = (answers: (Response | Error)[]) => {
+		const waits: number[] = [];
+		const asked: string[] = [];
+		const read = githubReader({
+			apiUrl: "https://api.test",
+			headers: {},
+			fetch: (async (url: string) => {
+				asked.push(url);
+				const next = answers.shift();
+				if (next instanceof Error) throw next;
+				return next ?? answer(500);
+			}) as typeof fetch,
+			sleep: async (ms) => {
+				waits.push(ms);
+			},
+			now: () => NOW,
+		});
+		return { read, waits, asked };
+	};
+
+	it("stops before a read once fewer requests are left than the reserve kept for routing", async () => {
+		const { read, asked } = reader([
+			answer(200, '{"n":1}', { "x-ratelimit-remaining": "301" }),
+			answer(200, '{"n":2}', { "x-ratelimit-remaining": "299" }),
+			answer(200, '{"n":3}'),
+		]);
+		assert.deepEqual(await read("/a"), { n: 1 });
+		assert.deepEqual(await read("/b"), { n: 2 });
+		await assert.rejects(read("/c"), RateReserveReached);
+		assert.equal(asked.length, 2);
+		assert.equal(RATE_RESERVE, 300);
+	});
+
+	it("pauses the scan without failing it when the reserve is reached", async () => {
+		const scan = await scanProviderLedger({
+			read: async () => {
+				throw new RateReserveReached("299 left");
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: undefined,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, undefined);
+		assert.equal(scan.paused, "299 left");
+	});
+
+	it("retries 5xx, 429 and network failures with backoff, then answers", async () => {
+		const { read, waits, asked } = reader([
+			answer(502),
+			new TypeError("fetch failed"),
+			answer(429, "{}", { "retry-after": "7" }),
+			answer(503),
+			answer(200, '{"ok":true}'),
+		]);
+		assert.deepEqual(await read("/x"), { ok: true });
+		assert.equal(asked.length, 5);
+		assert.deepEqual(waits, [1000, 2000, 7000, 8000]);
+	});
+
+	it("releases the body of a refused response before retrying", async () => {
+		let cancelled = false;
+		const refused = new Response(
+			new ReadableStream({
+				cancel() {
+					cancelled = true;
+				},
+			}),
+			{ status: 502 },
+		);
+		const { read } = reader([refused, answer(200, '{"ok":true}')]);
+		assert.deepEqual(await read("/x"), { ok: true });
+		assert.equal(cancelled, true);
+	});
+
+	it("retries a 200 response whose body stream errors", async () => {
+		const { read, waits, asked } = reader([
+			new Response(
+				new ReadableStream({
+					start(c) {
+						c.error(new TypeError("body failed"));
+					},
+				}),
+				{ status: 200 },
+			),
+			answer(200, '{"ok":true}'),
+		]);
+		assert.deepEqual(await read("/x"), { ok: true });
+		assert.equal(asked.length, 2);
+		assert.deepEqual(waits, [1000]);
+	});
+
+	it("fails once the attempts run out, naming the last failure", async () => {
+		const { read, waits } = reader([]);
+		await assert.rejects(
+			read("/x"),
+			/GitHub answered 500 after 5 attempts on \/x/u,
+		);
+		assert.equal(waits.length, 4);
+	});
+
+	it("does not retry a client error", async () => {
+		const { read, asked } = reader([answer(404)]);
+		await assert.rejects(read("/x"), /^Error: GitHub answered 404$/u);
+		assert.equal(asked.length, 1);
+		const forbidden = reader([answer(403)]);
+		await assert.rejects(forbidden.read("/x"), /^Error: GitHub answered 403$/u);
+		assert.equal(forbidden.asked.length, 1);
+	});
+
+	it("retries a 403 that carries Retry-After", async () => {
+		const { read, waits } = reader([
+			answer(403, "{}", { "retry-after": "2" }),
+			answer(200, "[]"),
+		]);
+		assert.deepEqual(await read("/x"), []);
+		assert.deepEqual(waits, [2000]);
+	});
+
+	it("keeps the runs it settled when a later read fails", async () => {
+		const listed = [5, 6].map((id) => ({
+			id,
+			status: "completed",
+			created_at: `2026-12-15T11:0${id}:00Z`,
+		}));
+		const scan = await scanProviderLedger({
+			read: async (path) => {
+				if (path.includes("/runs/6/jobs"))
+					throw new Error("GitHub answered 403");
+				if (path.includes("/jobs"))
+					return {
+						jobs: [job(DEPOT, "2026-12-15T11:05:00Z", "2026-12-15T11:08:00Z")],
+					};
+				if (path.includes("created="))
+					return path.includes(
+						encodeURIComponent("2026-12-15T11:00:00.000Z.."),
+					) && path.endsWith("page=1")
+						? { total_count: 2, workflow_runs: listed }
+						: { total_count: 0, workflow_runs: [] };
+				return { workflow_runs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: undefined,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, "GitHub answered 403");
+		assert.equal(scan.state.cursorRunId, 5);
+		assert.deepEqual(scan.state.settled, { [DEPOT]: 3 });
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
+	});
+
+	it("keeps unreconciled open runs when reading one of them keeps failing", async () => {
+		const previous = JSON.stringify({
+			v: 1,
+			kind: PROVIDER_LEDGER_KIND,
+			month: "2026-12",
+			observedAtMs: NOW - 600_000,
+			labels: {},
+			cursor: {
+				createdAtMs: Date.parse("2026-12-15T09:00:00Z"),
+				runId: 9,
+				openRunIds: [7, 8],
+				settled: { [DEPOT]: 5 },
+				lastPickupAtMs: {},
+			},
+		});
+		const scan = await scanProviderLedger({
+			read: async (path) => {
+				if (path.endsWith("/runs/7")) throw new Error("GitHub answered 502");
+				return { total_count: 0, workflow_runs: [], jobs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, "GitHub answered 502");
+		assert.deepEqual(scan.state.openRunIds, [7, 8]);
+		assert.equal(scan.state.cursorRunId, 9);
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
+	});
+
+	it("keeps a newly discovered open run when settling it keeps failing", async () => {
+		const previous = JSON.stringify({
+			v: 1,
+			kind: PROVIDER_LEDGER_KIND,
+			month: "2026-12",
+			observedAtMs: NOW - 600_000,
+			labels: {},
+			cursor: {
+				createdAtMs: Date.parse("2026-12-15T09:00:00Z"),
+				runId: 9,
+				openRunIds: [],
+				settled: { [DEPOT]: 5 },
+				lastPickupAtMs: {},
+			},
+		});
+		const scan = await scanProviderLedger({
+			read: async (path) => {
+				if (path.includes("status=in_progress"))
+					return {
+						workflow_runs: [
+							{
+								id: 12,
+								status: "in_progress",
+								created_at: "2026-12-15T08:00:00Z",
+							},
+						],
+					};
+				if (path.includes("/runs/12/jobs"))
+					throw new Error("GitHub answered 502");
+				if (path.includes("created="))
+					return { total_count: 0, workflow_runs: [] };
+				return { workflow_runs: [], jobs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous,
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, "GitHub answered 502");
+		assert.deepEqual(scan.state.openRunIds, [12]);
+		assert.equal(scan.state.cursorRunId, 9);
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
+	});
+
+	it("honors Retry-After within the delay cap", () => {
+		assert.equal(retryDelayMs(1, "3", NOW), 3000);
+		assert.equal(retryDelayMs(3, "1", NOW), 4000);
+		assert.equal(retryDelayMs(1, "600", NOW), READ_MAX_DELAY_MS);
+		assert.equal(
+			retryDelayMs(1, new Date(NOW + 5000).toUTCString(), NOW),
+			5000,
+		);
+		assert.equal(retryDelayMs(1, "soon", NOW), 1000);
+		assert.equal(retryDelayMs(9, undefined, NOW), READ_MAX_DELAY_MS);
+	});
+
+	it("pages a run's jobs in smaller pages", async () => {
+		const asked: string[] = [];
+		const full = Array.from({ length: JOB_PAGE_SIZE }, () =>
+			job(DEPOT, "2026-12-15T11:00:00Z", "2026-12-15T11:01:00Z"),
+		);
+		await scanProviderLedger({
+			read: async (path) => {
+				asked.push(path);
+				if (path.includes("/jobs"))
+					return { jobs: path.endsWith("page=1") ? full : [] };
+				if (path.includes("created="))
+					return path.includes(
+						encodeURIComponent("2026-12-15T11:00:00.000Z.."),
+					) && path.endsWith("page=1")
+						? {
+								total_count: 1,
+								workflow_runs: [
+									{
+										id: 5,
+										status: "completed",
+										created_at: "2026-12-15T11:00:00Z",
+									},
+								],
+							}
+						: { total_count: 1, workflow_runs: [] };
+				return { workflow_runs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: undefined,
+			nowMs: NOW,
+		});
+		const jobPages = asked.filter((path) => path.includes("/jobs"));
+		assert.deepEqual(
+			jobPages.map((path) => /per_page=(\d+)&page=(\d+)/u.exec(path)?.slice(1)),
+			[
+				[String(JOB_PAGE_SIZE), "1"],
+				[String(JOB_PAGE_SIZE), "2"],
+			],
+		);
+	});
+});
+
+describe("which runs the provider ledger reads", () => {
+	const root = new URL("../../", import.meta.url);
+	const workflows = readdirSync(new URL(WORKFLOWS_DIR, root))
+		.filter((name) => /\.ya?ml$/u.test(name))
+		.map((name) => {
+			const path = `${WORKFLOWS_DIR}/${name}`;
+			return { path, text: readFileSync(new URL(path, root), "utf8") };
+		});
+	const unrouted = unroutedWorkflows(workflows, ledgerLabels(config));
+
+	it("reads every workflow that routes runners or names a metered label, and skips the rest", () => {
+		for (const path of [
+			".github/workflows/hobo-ci.yml",
+			".github/workflows/pricing-ci.yml",
+			".github/workflows/provider-ledger.yml",
+		])
+			assert.equal(unrouted.has(path), false, path);
+		assert.equal(unrouted.has(".github/workflows/actions-lock.yml"), true);
+		assert.ok(unrouted.size > 0);
+	});
+
+	it("checks the workflow files out for the scan", () => {
+		const workflow = readFileSync(
+			new URL(".github/workflows/provider-ledger.yml", root),
+			"utf8",
+		);
+		assert.match(workflow, /^\s+\.github\/workflows\/$/mu);
+	});
+
+	it("advances past skipped runs without reading their jobs or spending the run budget", async () => {
+		const listed = [
+			{ id: 5, path: ".github/workflows/lock.yml", minute: "01" },
+			{ id: 6, path: ".github/workflows/ci.yml", minute: "02" },
+			{ id: 7, path: ".github/workflows/lock.yml", minute: "03" },
+			{ id: 8, path: undefined, minute: "04" },
+			{ id: 9, path: ".github/workflows/lock.yml", minute: "05" },
+		].map(({ id, path, minute }) => ({
+			id,
+			status: "completed",
+			created_at: `2026-12-15T11:${minute}:00Z`,
+			path: path ?? null,
+		}));
+		const asked: string[] = [];
+		const read = async (path: string): Promise<JsonValue> => {
+			asked.push(path);
+			if (path.includes("/jobs"))
+				return {
+					jobs: [job(DEPOT, "2026-12-15T11:05:00Z", "2026-12-15T11:08:00Z")],
+				};
+			if (path.includes("created="))
+				return path.includes(encodeURIComponent("2026-12-15T11:00:00.000Z.."))
+					? { total_count: listed.length, workflow_runs: listed }
+					: { total_count: 0, workflow_runs: [] };
+			return {
+				workflow_runs: [
+					{
+						id: 4,
+						status: "in_progress",
+						created_at: "2026-12-15T10:00:00Z",
+						path: ".github/workflows/lock.yml",
+					},
+				],
+			};
+		};
+		const scan = await scanProviderLedger({
+			read,
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: undefined,
+			nowMs: NOW,
+			maxRuns: 2,
+			unrouted: new Set([".github/workflows/lock.yml"]),
+		});
+		assert.deepEqual(
+			asked
+				.filter((path) => path.includes("/jobs"))
+				.map((path) => /runs\/(\d+)\/jobs/u.exec(path)?.[1]),
+			["6", "8"],
+		);
+		assert.equal(scan.complete, true);
+		assert.equal(scan.state.cursorRunId, 9);
+		assert.deepEqual(scan.state.openRunIds, []);
+		assert.deepEqual(scan.state.settled, { [DEPOT]: 6 });
+	});
+});
+
+describe("saving the provider ledger", () => {
+	const save = async (
+		interrupted: string | undefined,
+		write: (message: string) => Promise<void>,
+	) => {
+		const lines: string[] = [];
+		const result = await saveLedger({
+			interrupted,
+			message: "ledger",
+			write,
+			log: (line) => lines.push(line),
+		});
+		return { ...result, lines };
+	};
+
+	it("says progress was not saved, and fails, when the write is refused", async () => {
+		const saved = await save("GitHub answered 403", async () => {
+			throw new Error("POST /git/trees answered 403");
+		});
+		assert.equal(saved.ok, false);
+		assert.equal(saved.written, false);
+		assert.deepEqual(saved.lines, [
+			"::warning title=Provider ledger::Progress was not saved: POST /git/trees answered 403; the scan had also stopped early: GitHub answered 403",
+		]);
+		assert.ok(saved.lines.every((line) => !line.includes("kept its progress")));
+	});
+
+	it("says it kept its progress, and fails, only after an interrupted scan was written", async () => {
+		const written: string[] = [];
+		const saved = await save("GitHub answered 502", async (message) => {
+			written.push(message);
+		});
+		assert.deepEqual(written, ["ledger"]);
+		assert.equal(saved.ok, false);
+		assert.equal(saved.written, true);
+		assert.deepEqual(saved.lines, [
+			"ledger",
+			"::warning title=Provider ledger::Scan stopped early and kept its progress: GitHub answered 502",
+		]);
+	});
+
+	it("succeeds quietly when a complete scan is written", async () => {
+		const saved = await save(undefined, async () => {});
+		assert.deepEqual(saved, { ok: true, written: true, lines: ["ledger"] });
 	});
 });

@@ -7,7 +7,7 @@ import { onTestFinished, test } from "vitest";
 import {
 	compareSkill,
 	discoverMirroredSkills,
-} from "../scripts/check-skill-mirrors.js";
+} from "../scripts/agent/check-skill-mirrors.js";
 
 test("skill-mirror gate: equal mirrors pass, drifted mirrors fail, absent-on-both passes", async () => {
 	const root = await mkdtemp(path.join(tmpdir(), "mirror-gate-"));

@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/identity",
+	"name": "@hobo/identity-core",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -31,8 +31,8 @@
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*",
-		"@hobo/storage-sqlite": "workspace:*",
+		"@hobo/fleet-core": "workspace:*",
+		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"effect": "4.1.4"
 	},
 	"peerDependencies": {
@@ -57,7 +57,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc -p test/tsconfig.types.json && tsc --noEmit -p tsconfig.domain-tests.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts && tsc -p test/tsconfig.types.json",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts && tsc -p test/tsconfig.types.json",
 		"test": "vitest run",
 		"test:contract:consumer": "vitest run contracts/consumer"
 	}

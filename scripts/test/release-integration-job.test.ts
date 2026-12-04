@@ -18,7 +18,7 @@ import {
 } from "../ci/attestation.mts";
 import { evaluateExpression } from "../ci/attested-jobs.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
-import { anyPathMatchesReleaseHoboFilters } from "../lib/release-hobo-path-filters.mts";
+import { anyPathMatchesReleaseHoboFilters } from "../lib/release-path-filters.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
@@ -110,7 +110,7 @@ const laneBuildDependencies = (
 		asObject(
 			asObject(
 				asObject(JSON.parse(readFileSync("turbo.json", "utf8")))?.tasks,
-			)?.["@hobo/hobo#test:release-integration"],
+			)?.["@hobo/cli#test:release-integration"],
 		)?.dependsOn,
 	) ?? []
 ).flatMap((entry) => {
@@ -153,16 +153,16 @@ function scopeRepository() {
 		"pnpm-workspace.yaml",
 		'packages:\n  - "packages/*/*"\n  - "apps/*"\n',
 	);
-	copy(root, "apps/hobo/package.json", '{"name":"@hobo/hobo"}\n');
+	copy(root, "apps/cli/package.json", '{"name":"@hobo/cli"}\n');
 	for (const path of [
 		".github/workflows/release-hobo-pr.yml",
 		"scripts/test/release-integration-job.test.ts",
-		"apps/hobo/vitest.release-integration.config.ts",
-		"apps/hobo/test/support/release-integration-test-files.ts",
-		"apps/hobo/test/vercel-project.test.ts",
-		"apps/hobo/test/evals/ceremony-explorer.eval.test.ts",
-		"apps/hobo/test/cd-runner-fleet-delivery.test.ts",
-		"apps/hobo/test/cd-md-examples.test.ts",
+		"apps/cli/vitest.release-integration.config.ts",
+		"apps/cli/test/support/release-integration-test-files.ts",
+		"apps/cli/test/vercel-project.test.ts",
+		"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
+		"apps/cli/test/cd-runner-fleet-delivery.test.ts",
+		"apps/cli/test/cd-md-examples.test.ts",
 	])
 		copy(root, path, "\n");
 	writeFileSync(join(root, "README.md"), "base\n");
@@ -226,7 +226,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 			const build = namedStep(entry, "Build HoBo integration dependencies");
 			assert.match(
 				build.run,
-				/turbo run build --filter=@hobo\/hobo\.\.\./u,
+				/turbo run build --filter=@hobo\/cli\.\.\./u,
 				label,
 			);
 			for (const dependency of laneBuildDependencies)
@@ -238,7 +238,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 			assert.ok(entry.steps.indexOf(build) < entry.steps.indexOf(lane), label);
 			assert.match(
 				lane.run,
-				/^pnpm --filter @hobo\/hobo run test:release-integration /u,
+				/^pnpm --filter @hobo\/cli run test:release-integration /u,
 				label,
 			);
 			assert.doesNotMatch(lane.run, /turbo/u, label);
@@ -297,12 +297,12 @@ describe("release integration pull-request and merge-queue lane", () => {
 			".github/workflows/release-hobo-pr.yml",
 			"scripts/ci/job-scope.mts",
 			"scripts/test/release-integration-job.test.ts",
-			"apps/hobo/vitest.release-integration.config.ts",
-			"apps/hobo/test/support/release-integration-test-files.ts",
-			"apps/hobo/test/vercel-project.test.ts",
-			"apps/hobo/test/evals/ceremony-explorer.eval.test.ts",
-			"apps/hobo/test/cd-runner-fleet-delivery.test.ts",
-			"apps/hobo/test/cd-md-examples.test.ts",
+			"apps/cli/vitest.release-integration.config.ts",
+			"apps/cli/test/support/release-integration-test-files.ts",
+			"apps/cli/test/vercel-project.test.ts",
+			"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
+			"apps/cli/test/cd-runner-fleet-delivery.test.ts",
+			"apps/cli/test/cd-md-examples.test.ts",
 		];
 		for (const event of ["pull_request", "merge_group"]) {
 			const paths = (asList(asObject(trigger(train, event))?.paths) ?? []).map(
@@ -322,8 +322,8 @@ describe("release integration pull-request and merge-queue lane", () => {
 				return path === undefined ? [] : [path];
 			});
 			for (const path of [
-				"packages/providers/oci-registry/src/resolver.ts",
-				"packages/providers/oci-registry/test/resolver.test.ts",
+				"packages/providers/cloud/oci-registry/src/resolver.ts",
+				"packages/providers/cloud/oci-registry/test/resolver.test.ts",
 			])
 				assert.ok(
 					anyPathMatchesReleaseHoboFilters([path], paths),

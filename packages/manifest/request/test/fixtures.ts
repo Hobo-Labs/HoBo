@@ -26,7 +26,7 @@ export const REPO_ROOT = join(import.meta.dirname, "..", "..", "..", "..");
 export const CAPABILITY_PROFILES_DIR = join(
 	REPO_ROOT,
 	"packages",
-	"capability",
+	"manifest",
 	"profiles",
 );
 export const SELECTION_CASES_PATH = join(

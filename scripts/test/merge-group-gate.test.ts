@@ -866,19 +866,19 @@ describe("merge-group required gate", () => {
 			};
 			const built = run(
 				base,
-				"--filter=./packages/foundation/a\\n--filter=./packages/data/b\\n",
+				"--filter=./packages/core/a\\n--filter=./packages/data/b\\n",
 			);
 			assert.equal(built.status, 0);
 			assert.match(
 				built.calls,
-				/^pnpm exec turbo run build typecheck --filter=\.\/packages\/foundation\/a --filter=\.\/packages\/data\/b --continue=never /mu,
+				/^pnpm exec turbo run build typecheck --filter=\.\/packages\/core\/a --filter=\.\/packages\/data\/b --continue=never /mu,
 			);
 			const inert = run(base, "");
 			assert.deepEqual(inert, { status: 0, calls: "" });
 			const widened = run(base, "--filter=*\\n");
 			assert.notEqual(widened.status, 0);
 			assert.equal(widened.calls, "");
-			const moved = run("c".repeat(40), "--filter=./packages/foundation/a\\n");
+			const moved = run("c".repeat(40), "--filter=./packages/core/a\\n");
 			assert.notEqual(moved.status, 0);
 			assert.equal(moved.calls, "");
 		} finally {
@@ -982,20 +982,20 @@ describe("merge-group required gate", () => {
 			const run = spawnSync(process.execPath, [
 				"--import",
 				"tsx",
-				"scripts/run-relevant-checks.ts",
+				"scripts/dev/run-relevant-checks.ts",
 				...args,
 			]);
 			assert.equal(run.status, 2);
 		}
 	});
 
-	it("builds @hobo/core and @hobo/data before the bindles schema lane", () => {
+	it("builds @hobo/core and @hobo/data-cqrs before the bindles schema lane", () => {
 		const pkg = readFileSync("package.json", "utf8");
 		const marker = pkg.indexOf('"test:schema":');
 		assert.ok(marker >= 0, "missing root test:schema script");
 		const script = pkg.slice(marker, pkg.indexOf("\n", marker));
 		const build = script.indexOf(
-			"turbo run build --filter=@hobo/core --filter=@hobo/data",
+			"turbo run build --filter=@hobo/core --filter=@hobo/data-cqrs",
 		);
 		const bindles = script.indexOf("--filter @hobo/bindles run test:schema");
 		assert.ok(build >= 0, "test:schema does not build core/data first");

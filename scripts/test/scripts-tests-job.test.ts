@@ -9,14 +9,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { evaluateExpression } from "../ci/attested-jobs.mts";
 import {
 	asList,
 	asObject,
 	asText,
 	type JsonValue,
 } from "../ci/attestation.mts";
-import { GIT_LOCATION_VARIABLES, localContext } from "../ci/local-attest.mts";
+import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
 import {
 	gitLsFiles,
@@ -147,14 +146,11 @@ function scope(
 }
 
 describe("the scripts lane is a pull-request gate", () => {
-	it("runs pnpm run test:scripts on the routed runner for pull requests and on the auxiliary runner or that same routed runner for merge groups", () => {
+	it("runs pnpm run test:scripts on the routed runner for pull requests and on the auxiliary runner or GitHub-hosted fallback for merge groups", () => {
 		assert.equal(scripts.name, "Scripts tests");
 		assert.ok(scripts.needs.includes("route"));
 		assert.ok(scripts.needs.includes("ci-runner-image"));
-		assert.equal(
-			scripts.runsOn,
-			`\${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner) || (${ROUTED.slice(4, -3)}) }}`,
-		);
+		assert.equal(scripts.runsOn, ROUTED);
 		assert.match(scripts.if, /!cancelled\(\)/u);
 		assert.match(scripts.if, /github\.event_name == 'pull_request'/u);
 		assert.match(scripts.if, /github\.event_name == 'merge_group'/u);
@@ -172,81 +168,6 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(preflight >= 0, "the job runs ci-runner-preflight");
 		assert.ok(preflight < names.indexOf(LANE));
 		assert.ok(names.indexOf(SCOPE) < names.indexOf(LANE));
-	});
-
-	it("uses the routed runner on a merge group when the Boat aux runner is empty", () => {
-		const sourceOf = (runsOn: string) => {
-			const source = /^\s*\$\{\{(.*)\}\}\s*$/su.exec(runsOn)?.[1]?.trim();
-			assert.ok(source);
-			assert.doesNotMatch(source, /'boat'/u);
-			return source;
-		};
-		const plan = sourceOf(job("pr_gate_plan").runsOn);
-		const lane = sourceOf(scripts.runsOn);
-		assert.equal(plan, lane);
-		const lookup =
-			(
-				runner: string,
-				aux: string,
-				result = "success",
-				event = "merge_group",
-			) =>
-			(path: string) => {
-				if (path === "github.event_name") return event;
-				if (path === "needs.route.outputs.merge-group-aux-runner") return aux;
-				if (path === "needs.route.result") return result;
-				if (path === "needs.route.outputs.runner") return runner;
-				throw new Error(path);
-			};
-		assert.equal(
-			evaluateExpression(plan, lookup("hobo-trunk", "")),
-			"hobo-trunk",
-		);
-		assert.equal(evaluateExpression(plan, lookup("hobo", "")), "hobo");
-		assert.equal(evaluateExpression(plan, lookup("", "")), "ubuntu-24.04");
-		assert.equal(
-			evaluateExpression(plan, lookup("hobo-trunk", "", "failure")),
-			"ubuntu-24.04",
-		);
-		assert.equal(
-			evaluateExpression(plan, lookup("hobo-trunk", "boat")),
-			"boat",
-		);
-		assert.notEqual(evaluateExpression(plan, lookup("hobo-trunk", "")), "boat");
-		assert.equal(
-			evaluateExpression(
-				plan,
-				lookup("hobo-trunk", "boat", "success", "pull_request"),
-			),
-			"hobo-trunk",
-		);
-		const target = {
-			mergeCommit: "c".repeat(40),
-			base: "b".repeat(40),
-			head: "d".repeat(40),
-			baseBranch: "main",
-		};
-		const routed = localContext({
-			event: "merge_group",
-			target,
-			steps: new Map(),
-			env: {},
-			shard: undefined,
-			jobResults: new Map([["route", "success"]]),
-			jobOutputs: new Map([["route", { runner: "hobo-trunk" }]]),
-		});
-		assert.equal(routed("needs.route.outputs.merge-group-aux-runner"), "");
-		assert.equal(evaluateExpression(plan, routed), "hobo-trunk");
-		const unrouted = localContext({
-			event: "merge_group",
-			target,
-			steps: new Map(),
-			env: {},
-			shard: undefined,
-			jobResults: new Map(),
-			jobOutputs: new Map(),
-		});
-		assert.equal(evaluateExpression(plan, unrouted), "ubuntu-24.04");
 	});
 
 	it("runs the queue lanes on a focused Boat dispatch", () => {
@@ -307,7 +228,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(!("scripts-tests-build" in (jobs ?? {})));
 		const build = step(scripts, BUILD);
 		assert.equal(build.if, "steps.scope.outputs.run == 'true'");
-		assert.equal(build.timeout, 6);
+		assert.equal(build.timeout, 15);
 		assert.match(build.run, /turbo run build\b/u);
 		assert.ok(
 			build.run.includes("--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"),
@@ -326,11 +247,11 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(build.run.includes('"${IMPORTED[@]}"'));
 		const imported = packagesScriptsTestsImport();
 		for (const name of [
-			"@hobo/hobo",
-			"@hobo/bindings",
-			"@hobo/provider-vercel",
-			"@hobo/adapter-infisical",
-			"@hobo/secret-store-claim",
+			"@hobo/cli",
+			"@hobo/manifest-bindings",
+			"@hobo/cloud-vercel",
+			"@hobo/secrets-infisical",
+			"@hobo/identity-secret-store-claim",
 		])
 			assert.ok(imported.includes(name), `the import graph misses ${name}`);
 		const derived = spawnSync(
@@ -564,5 +485,17 @@ describe("the scripts lane is a pull-request gate", () => {
 			assert.notEqual(run.status, 0);
 			assert.match(run.stderr, /Scripts tests did not succeed/u);
 		}
+	});
+
+	it("does not give merge-group jobs a second Boat route ask", () => {
+		const workflow = readFileSync(
+			new URL("../../.github/workflows/hobo-ci.yml", import.meta.url),
+			"utf8",
+		);
+		assert.equal(workflow.includes("id: merge-group-boat"), false);
+		assert.equal(workflow.includes("merge-group-aux-runner"), false);
+		assert.equal(/\n\s+route: boat\n/u.test(workflow), false);
+		assert.equal(job("pr_gate_plan").runsOn, ROUTED);
+		assert.equal(job("scripts-tests").runsOn, ROUTED);
 	});
 });

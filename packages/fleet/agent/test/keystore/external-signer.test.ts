@@ -3,7 +3,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runKeyStoreConformance } from "@hobo/fleet/testing";
+import { runKeyStoreConformance } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { createExternalSignerKeyStore } from "../../src/keystore/index.js";
 

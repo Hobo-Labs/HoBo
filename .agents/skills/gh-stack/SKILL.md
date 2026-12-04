@@ -1,6 +1,6 @@
 ---
 name: gh-stack
-description: "Manage stacked branches and pull requests with GitHub's official gh-stack CLI extension (github/gh-stack). Use for stacked diffs, dependent PRs, branch chains, cascading rebases, local stack sync. Prefer non-interactive flags only. In HoBo a stack lands as one unit: one PR for the top layer, merged with a merge commit (never squash or rebase-merge). For the full SDLC parent protocol (subagents, combined-diff review, closeout) also load the sdlc skill."
+description: "Manage stacked branches and pull requests with GitHub's official gh-stack CLI extension (github/gh-stack). Use for stacked diffs, dependent PRs, branch chains, cascading rebases, local stack sync. Prefer non-interactive flags only. In HoBo a stack lands as one unit: one PR for the top layer, squash-merged (never rebase-merged). For the full SDLC parent protocol (subagents, combined-diff review, closeout) also load the sdlc skill."
 metadata:
   author: github + hobo
   version: "0.1.0"
@@ -15,7 +15,7 @@ gh extension install github/gh-stack
 # or upgrade: gh extension upgrade stack
 ```
 
-Repo setup also installs it via `scripts/setup-agent-tools.sh` (common layer) and sets:
+Repo setup also installs it via `scripts/agent/setup-tools.sh` (common layer) and sets:
 
 ```bash
 git config --local rerere.enabled true
@@ -35,8 +35,9 @@ Bottom = closest to trunk. `up` moves away from trunk; `down` toward it.
 
 In HoBo, layers organize commits and checkins; the stack lands as **one unit**. Open one PR for
 the top layer against `main`, review and validate its combined diff locally while it is a draft,
-then mark it ready for GitHub Actions and land it with a merge commit only after checks pass. Lower layers are then merged automatically because their
-commits are in `main`. Do not open a PR per layer.
+then mark it ready for GitHub Actions and squash-merge it only after checks pass. Verify the
+combined changes on `main` before treating lower layers as delivered; a squash merge does not
+make their original commits ancestors of `main`. Do not open a PR per layer.
 
 ## Non-interactive rules (never hang)
 
@@ -47,7 +48,7 @@ commits are in `main`. Do not open a PR per layer.
 | `gh pr create --base main --head <top-branch>` | `gh stack submit` (opens a PR per layer) |
 | `gh stack view --json` | `view` / `view --short` |
 | `gh stack checkout <pr\|url\|branch\|stack#>` | bare `checkout` |
-| `gh pr merge <top-pr> --merge` | `--squash` / `--rebase` / merging layers one at a time |
+| `gh pr merge <top-pr> --squash` | `--merge` / `--rebase` / merging layers one at a time |
 | `git merge origin/main` on pushed layers | `gh stack rebase` / `gh stack sync` on pushed layers, force-push |
 
 If local vs remote stack compositions conflict on checkout: `gh stack unstack --local` then retry checkout.
@@ -65,7 +66,7 @@ gh stack rebase --upstack          # after mid-stack fix, unpushed layers only
 gh stack rebase --continue         # after resolving conflicts
 git merge origin/main              # update a pushed layer with trunk
 gh pr create --base main --head sdlc/feat-02-impl   # one PR: the top of the stack
-gh pr merge 42 --merge             # land the whole stack through top PR #42
+gh pr merge 42 --squash             # land the whole stack through top PR #42
 gh stack top | bottom | up | down | trunk
 ```
 
@@ -114,7 +115,7 @@ gh stack view --json | jq -r '.branches[] | "\(.name) \(.pr.number // "-") \(.pr
 
 In this repo, **parent agents** running the `sdlc` skill own stack topology, the one workstream
 PR, combined-diff rubber-duck/adversarial review, comment resolution, status-check repair, and
-the merge-commit landing of the top PR.
+the squash-merge landing of the top PR.
 **Subagents** only commit incrementally on their assigned layer branch. See:
 
 - `.agents/skills/sdlc/SKILL.md`

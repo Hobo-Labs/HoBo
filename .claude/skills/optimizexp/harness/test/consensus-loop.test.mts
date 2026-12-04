@@ -560,7 +560,7 @@ describe("designer consensus CLI", () => {
 	it("derives nonzero council relevance from a public boundary path", () => {
 		const root = seedRepo();
 		try {
-			const file = proposal(root, { changedPaths: ["packages/governance/contracts/data-models/boundary.proto"] });
+			const file = proposal(root, { changedPaths: ["packages/core/contracts/data-models/boundary.proto"] });
 			const state = init(root, file);
 			for (const persona of COUNCIL_PERSONAS) assert.ok(state.personas[persona].currentInvestment > 0, persona);
 		} finally { rmSync(root, { recursive: true, force: true }); }

@@ -8,8 +8,8 @@ import {
 	type Outcome,
 	type PublicKeyRef,
 	TrustRecordSchema,
-} from "@hobo/fleet";
-import type { SecretsPort } from "@hobo/identity";
+} from "@hobo/fleet-core";
+import type { SecretsPort } from "@hobo/identity-core";
 import type { RotatableKey } from "./index.js";
 import {
 	isJsonArray,

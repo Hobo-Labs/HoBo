@@ -9,7 +9,7 @@ import {
 	RATING_ALGORITHM_VERSION,
 	stateHashOf,
 	UnpricedItemSchema,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {

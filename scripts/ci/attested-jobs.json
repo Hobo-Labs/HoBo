@@ -11,7 +11,7 @@
 				"GIT_HTTP_LOW_SPEED_TIME": "30"
 			},
 			"env": {
-				"HOBO_CI_BOAT_DISPATCH": "${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner != '') || (github.event_name == 'workflow_dispatch' && needs.route.outputs.tier == 'boat') }}",
+				"HOBO_CI_BOAT_DISPATCH": "${{ needs.route.outputs.tier == 'boat' }}",
 				"GITHUB_EVENT_MERGE_GROUP_BASE_SHA": "${{ github.event.merge_group.base_sha }}",
 				"PROVEN_BASE": "${{ needs.route.outputs.proven-base }}",
 				"PROVEN_TREE": "${{ needs.route.outputs.proven-tree }}",
@@ -46,7 +46,7 @@
 				},
 				{
 					"name": "Check the sibling pins (gitlink against checkout, offline)",
-					"run": "node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline",
+					"run": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline",
 					"local": "run"
 				},
 				{
@@ -156,7 +156,7 @@
 				},
 				{
 					"name": "Check the sibling pins (gitlink against checkout, offline)",
-					"run": "node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline",
+					"run": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline",
 					"local": "run"
 				},
 				{
@@ -178,7 +178,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/ensure-ts-autocode-links.mts",
+					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -435,7 +435,7 @@
 				},
 				{
 					"name": "Check the sibling pins (gitlink against checkout, offline)",
-					"run": "node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline",
+					"run": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline",
 					"local": "run"
 				},
 				{
@@ -457,7 +457,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/ensure-ts-autocode-links.mts",
+					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -558,7 +558,7 @@
 				},
 				{
 					"name": "Check the sibling pins (gitlink against checkout, offline)",
-					"run": "node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline",
+					"run": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline",
 					"local": "run"
 				},
 				{
@@ -580,7 +580,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/ensure-ts-autocode-links.mts",
+					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -638,7 +638,7 @@
 				"GIT_HTTP_LOW_SPEED_TIME": "30"
 			},
 			"env": {
-				"HOBO_CI_BOAT_DISPATCH": "${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner != '') || (github.event_name == 'workflow_dispatch' && needs.route.outputs.tier == 'boat') }}"
+				"HOBO_CI_BOAT_DISPATCH": "${{ needs.route.outputs.tier == 'boat' }}"
 			},
 			"outputs": {},
 			"steps": [
@@ -694,7 +694,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "steps.scope.outputs.run == 'true' && steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/ensure-ts-autocode-links.mts",
+					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -780,7 +780,7 @@
 				{
 					"name": "Decide whether the diff reaches packages, pins or submodules",
 					"id": "scope",
-					"run": "set -euo pipefail\nif ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then\n  echo \"HEAD is not a PR merge commit; running every check\"\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\n  exit 0\nfi\n# Read root config at HEAD^1 too, so root-only edits stay off-path.\nCHANGED=\"$(git diff --name-only HEAD^1 HEAD)\"\nLANES=\"$(printf '%s\\n' \"$CHANGED\" | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=HEAD^1)\"\n# ts-autocode surface and package-boundary inputs that live outside packages/.\nPINS=\"$(printf '%s\\n' \"$CHANGED\" | grep -E '^(external/|tools/pins/|\\.gitmodules$|scripts/test/ts-autocode-|scripts/bootstrap-siblings\\.mts$|scripts/check-package-boundaries)' || true)\"\nif [ -z \"$LANES\" ] && [ -z \"$PINS\" ]; then\n  echo \"Only inert paths changed; skipping install, ts-autocode surface and production packages gate\"\n  echo \"run=false\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\nfi\n",
+					"run": "set -euo pipefail\nif ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then\n  echo \"HEAD is not a PR merge commit; running every check\"\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\n  exit 0\nfi\n# Read root config at HEAD^1 too, so root-only edits stay off-path.\nCHANGED=\"$(git diff --name-only HEAD^1 HEAD)\"\nLANES=\"$(printf '%s\\n' \"$CHANGED\" | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=HEAD^1)\"\n# ts-autocode surface and package-boundary inputs that live outside packages/.\nPINS=\"$(printf '%s\\n' \"$CHANGED\" | grep -E '^(external/|tools/pins/|\\.gitmodules$|scripts/test/ts-autocode-|scripts/dev/bootstrap-siblings\\.mts$|scripts/checks/package-boundaries)' || true)\"\nif [ -z \"$LANES\" ] && [ -z \"$PINS\" ]; then\n  echo \"Only inert paths changed; skipping install, ts-autocode surface and production packages gate\"\n  echo \"run=false\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\nfi\n",
 					"local": "run"
 				},
 				{
@@ -876,7 +876,7 @@
 				{
 					"name": "Verify signed hello-bindle and refuse stripped signatures",
 					"if": "steps.scope.outputs.run == 'true'",
-					"run": "set -euo pipefail\npnpm exec turbo run build --filter=@hobo/componentize --output-logs=errors-only\nnode --import tsx tools/stage-gate/scripts/check-sign-verify.mts\nnode --import tsx tools/stage-gate/scripts/check-tamper-refuse.mts\n",
+					"run": "set -euo pipefail\npnpm exec turbo run build --filter=@hobo/runtime-componentize --output-logs=errors-only\nnode --import tsx tools/stage-gate/scripts/check-sign-verify.mts\nnode --import tsx tools/stage-gate/scripts/check-tamper-refuse.mts\n",
 					"local": "run"
 				}
 			]
@@ -962,10 +962,10 @@
 			"workflow": ".github/workflows/release-hobo.yml",
 			"if": "!cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && !( needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"release-contract\"'))",
 			"workflowEnv": {
-				"RELEASE_SPARSE_PATHS": ".github\nscripts\ntest/setup\npackages\napps\ntools\nrelease\ndeploy\nsite\nexternal\nmedia\nexamples\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n",
+				"RELEASE_SPARSE_PATHS": ".github\nscripts\ntest/setup\npackages\napps\ntools\ndeploy\nexternal\nmedia\nexamples\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n",
 				"HOBO_RELEASE_TURBO_BASE": "origin/main",
 				"RELEASE_PAGES_MATERIALIZE_PATHS": "examples/browser-runtime/wit\n",
-				"RELEASE_PAGES_SPARSE_PATHS": ".github\nscripts\nsite\npackages\napps\ntools\ndocs\nrelease\nexternal\nexamples\nmedia\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n"
+				"RELEASE_PAGES_SPARSE_PATHS": ".github\nscripts\npackages\napps\ntools\ndocs\ndeploy\nexternal\nexamples\nmedia\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n"
 			},
 			"env": {},
 			"outputs": {},
@@ -1009,7 +1009,7 @@
 				},
 				{
 					"name": "Build release-contract script dependencies",
-					"run": "pnpm exec turbo run build --filter=@hobo/provider-redaction --filter=@hobo/cd --output-logs=new-only --concurrency=${{ env.HOBO_TURBO_CONCURRENCY }}",
+					"run": "pnpm exec turbo run build --filter=@hobo/redaction --filter=@hobo/cd-core --output-logs=new-only --concurrency=${{ env.HOBO_TURBO_CONCURRENCY }}",
 					"local": "run"
 				},
 				{
@@ -1038,14 +1038,14 @@
 				},
 				{
 					"name": "npm pack dry-run (allowlist staging)",
-					"run": "set -euo pipefail\nmkdir -p /tmp/hobo-release-staging\nnode --no-warnings scripts/ci/npm-publish-scope.mts packages/foundation/core/package.json /tmp/hobo-release-staging/package.json\ngrep -q '@hobo-labs/core' /tmp/hobo-release-staging/package.json\n",
+					"run": "set -euo pipefail\nmkdir -p /tmp/hobo-release-staging\nnode --no-warnings scripts/release/npm-publish-scope.mts packages/core/kernel/package.json /tmp/hobo-release-staging/package.json\ngrep -q '@hobo-labs/core' /tmp/hobo-release-staging/package.json\n",
 					"local": "run"
 				},
 				{
 					"name": "Detect affected images",
 					"id": "affected",
 					"if": "github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'",
-					"run": "set -euo pipefail\n# Editing this workflow edits how every image is built, so it builds them all.\nif [ \"${{ github.event_name }}\" = \"workflow_dispatch\" ] \\\n  || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-hobo.yml; then\n  images=\"$(node --no-warnings scripts/ci/release-oci-affected.mts --all)\"\nelse\n  images=\"$(node --no-warnings scripts/ci/release-oci-affected.mts --explain)\"\nfi\necho \"affected: ${images}\"\necho \"image_ids=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).join(\" \"))' \"$images\")\" >> \"$GITHUB_OUTPUT\"\n",
+					"run": "set -euo pipefail\n# Editing this workflow edits how every image is built, so it builds them all.\nif [ \"${{ github.event_name }}\" = \"workflow_dispatch\" ] \\\n  || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-hobo.yml; then\n  images=\"$(node --no-warnings scripts/release/release-oci-affected.mts --all)\"\nelse\n  images=\"$(node --no-warnings scripts/release/release-oci-affected.mts --explain)\"\nfi\necho \"affected: ${images}\"\necho \"image_ids=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).join(\" \"))' \"$images\")\" >> \"$GITHUB_OUTPUT\"\n",
 					"env": {
 						"HOBO_CHECK_BASE": "HEAD^1"
 					},
@@ -1064,7 +1064,7 @@
 				{
 					"name": "Build affected images + live OCI config contract",
 					"if": "steps.affected.outputs.image_ids != ''",
-					"run": "set -uo pipefail\nbuild() { node --no-warnings scripts/ci/build-release-oci-image.mts \"$@\"; }\nbuild_one() {\n  local id=\"$1\"\n  echo \"::group::${id}\"\n  local ok=1\n  if [ \"$id\" = \"hobo-cli\" ] || [ \"$id\" = \"hobo-mcp\" ]; then\n    # Prerequisite base image: allow staging it even when only the\n    # dependent image is affected (stage guard checks this list).\n    HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS=\"${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-sdk\" \\\n      build hobo-sdk --keep-candidate || ok=0\n  fi\n  if [ \"$id\" = \"hobo-mcp\" ] && ! docker image inspect hobo-cli:candidate >/dev/null 2>&1; then\n    HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS=\"${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-cli\" \\\n      build hobo-cli --keep-candidate || ok=0\n  fi\n  if [ \"$ok\" = 1 ]; then build \"$id\" --keep-candidate || ok=0; fi\n  if [ \"$ok\" = 1 ]; then\n    HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID=\"$id\" \\\n      pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts || ok=0\n  fi\n  if [ \"$id\" != \"hobo-cli\" ] || [[ \" $IMAGE_IDS \" != *\" hobo-mcp \"* ]]; then\n    build \"$id\" --cleanup-only\n  fi\n  echo \"::endgroup::\"\n  if [ \"$ok\" = 0 ]; then\n    echo \"::error::release image ${id} failed\"\n    return 1\n  fi\n}\nfailed=()\nfor id in $IMAGE_IDS; do\n  if [ \"$id\" = \"hobo-mcp\" ] || [ \"$id\" = \"hobo-cli\" ]; then continue; fi\n  if ! build_one \"$id\"; then failed+=(\"$id\"); fi\ndone\nif [[ \" $IMAGE_IDS \" == *\" hobo-cli \"* ]]; then\n  if ! build_one hobo-cli; then failed+=(\"hobo-cli\"); fi\nfi\nif [[ \" $IMAGE_IDS \" == *\" hobo-mcp \"* ]]; then\n  if ! build_one hobo-mcp; then failed+=(\"hobo-mcp\"); fi\nfi\nif [ \"${#failed[@]}\" -gt 0 ]; then\n  echo \"failed images: ${failed[*]}\"\n  exit 1\nfi\n",
+					"run": "set -uo pipefail\nbuild() { node --no-warnings scripts/release/build-release-oci-image.mts \"$@\"; }\nbuild_one() {\n  local id=\"$1\"\n  echo \"::group::${id}\"\n  local ok=1\n  if [ \"$id\" = \"hobo-cli\" ] || [ \"$id\" = \"hobo-mcp\" ]; then\n    # Prerequisite base image: allow staging it even when only the\n    # dependent image is affected (stage guard checks this list).\n    HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS=\"${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-sdk\" \\\n      build hobo-sdk --keep-candidate || ok=0\n  fi\n  if [ \"$id\" = \"hobo-mcp\" ] && ! docker image inspect hobo-cli:candidate >/dev/null 2>&1; then\n    HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS=\"${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-cli\" \\\n      build hobo-cli --keep-candidate || ok=0\n  fi\n  if [ \"$ok\" = 1 ]; then build \"$id\" --keep-candidate || ok=0; fi\n  if [ \"$ok\" = 1 ]; then\n    HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID=\"$id\" \\\n      pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts || ok=0\n  fi\n  if [ \"$id\" != \"hobo-cli\" ] || [[ \" $IMAGE_IDS \" != *\" hobo-mcp \"* ]]; then\n    build \"$id\" --cleanup-only\n  fi\n  echo \"::endgroup::\"\n  if [ \"$ok\" = 0 ]; then\n    echo \"::error::release image ${id} failed\"\n    return 1\n  fi\n}\nfailed=()\nfor id in $IMAGE_IDS; do\n  if [ \"$id\" = \"hobo-mcp\" ] || [ \"$id\" = \"hobo-cli\" ]; then continue; fi\n  if ! build_one \"$id\"; then failed+=(\"$id\"); fi\ndone\nif [[ \" $IMAGE_IDS \" == *\" hobo-cli \"* ]]; then\n  if ! build_one hobo-cli; then failed+=(\"hobo-cli\"); fi\nfi\nif [[ \" $IMAGE_IDS \" == *\" hobo-mcp \"* ]]; then\n  if ! build_one hobo-mcp; then failed+=(\"hobo-mcp\"); fi\nfi\nif [ \"${#failed[@]}\" -gt 0 ]; then\n  echo \"failed images: ${failed[*]}\"\n  exit 1\nfi\n",
 					"env": {
 						"RUNNER_ENVIRONMENT": "${{ runner.environment }}",
 						"IMAGE_IDS": "${{ steps.affected.outputs.image_ids }}",
@@ -1081,7 +1081,7 @@
 				{
 					"name": "Clean up OCI build artifacts",
 					"if": "always() && steps.affected.outputs.image_ids != ''",
-					"run": "for id in $IMAGE_IDS hobo-cli; do\n  node --no-warnings scripts/ci/build-release-oci-image.mts \"$id\" --cleanup-only || true\ndone\n",
+					"run": "for id in $IMAGE_IDS hobo-cli; do\n  node --no-warnings scripts/release/build-release-oci-image.mts \"$id\" --cleanup-only || true\ndone\n",
 					"env": {
 						"IMAGE_IDS": "${{ steps.affected.outputs.image_ids }}"
 					},

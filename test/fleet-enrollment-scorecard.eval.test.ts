@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assessScorecard } from "../scripts/check-fleet-enrollment-readiness.mts";
+import { assessScorecard } from "../scripts/checks/fleet-enrollment-readiness.mts";
 
 const scorecardPath = join(
 	import.meta.dirname,
@@ -44,7 +44,7 @@ describe("fleet enrollment scorecard", () => {
 		const script = join(
 			import.meta.dirname,
 			"..",
-			"scripts/check-fleet-enrollment-readiness.mts",
+			"scripts/checks/fleet-enrollment-readiness.mts",
 		);
 		const run = (path: string) =>
 			spawnSync(

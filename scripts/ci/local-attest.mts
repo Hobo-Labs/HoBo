@@ -1029,7 +1029,6 @@ export function localContext(state: {
 			return (
 				state.jobOutputs.get(needOutput[1] ?? "")?.[needOutput[2] ?? ""] ?? ""
 			);
-		if (path === "needs.route.outputs.runner") return "";
 		throw new ExpressionError(`${path} has no value in a local run`);
 	};
 }
@@ -1549,18 +1548,18 @@ const HOSTED_TOOLCHAIN_DEPENDENCIES = [
 	"scripts/lib/mise-path.sh",
 	"mise.toml",
 	"mise.lock",
-	"packages/ci/gh-actions/deploy/ci-runner",
+	"packages/providers/ci/gh-actions/deploy/ci-runner",
 ] as const;
 const SKIPPED_ACTION_DEPENDENCIES = {
 	"ci-runner-preflight": [
 		...HOSTED_TOOLCHAIN_DEPENDENCIES,
-		"scripts/ci-runner-preflight.mts",
+		"scripts/ci/runner-preflight.mts",
 		"scripts/lib/ci-runner-contract.mts",
 		"scripts/ci/memory-env.mts",
 		"scripts/ci/data-live-servers.mts",
 		"scripts/ci/runner-job-disk-prune.mts",
 		"scripts/lib/runner-job-disk-prune.mts",
-		"packages/ci/gh-actions/src/isolated-worker/job-memory-config.ts",
+		"packages/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts",
 		".mise/locks/turbo",
 	],
 	"hobo-checkout": [

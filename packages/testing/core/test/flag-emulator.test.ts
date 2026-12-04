@@ -1,4 +1,7 @@
-import { createLocalFeatureClient, type FeatureFlagPort } from "@hobo/identity";
+import {
+	createLocalFeatureClient,
+	type FeatureFlagPort,
+} from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { createFlagEmulator, createTestHarness } from "../src/index.js";
 import { fakeBindle } from "./fixtures.js";
