@@ -11,11 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
 	COMPOSITE_STEP_UNSUPPORTED_KEYS,
 	lintCompositeStepFields,
 } from "../checks/lint-actions.ts";
+import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();

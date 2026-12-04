@@ -13,12 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { gitEnvironment } from "../ci/local-attest.mts";
+import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { nodeTestArguments } from "../lib/node-test-arguments.ts";
 import {
 	isNodeTestFile,
 	isNodeTestSource,
 } from "../lib/unit-test-selection.ts";
-import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const scriptTests = globSync("scripts/test/*.test.ts", { cwd: root }).sort();

@@ -5,12 +5,12 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "vitest";
+import { packageDirForName } from "../lib/workspace-packages.mts";
 import {
 	resetCliSdkDist,
 	rewriteCliSdkOutputs,
 	runCliSdkBundle,
 } from "../release/run-cli-sdk-bundle.mts";
-import { packageDirForName } from "../lib/workspace-packages.mts";
 
 const root = join(import.meta.dirname, "../..");
 

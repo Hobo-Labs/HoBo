@@ -10,14 +10,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	anyPathMatchesReleaseHoboFilters,
+	parseReleaseHoboPullRequestPathFilters,
+} from "../lib/release-path-filters.mts";
+import {
 	lastReleaseTag,
 	releaseScopeBetween,
 	releaseScopeSinceLastRelease,
 } from "../release/check-release-relevant-push.mts";
-import {
-	anyPathMatchesReleaseHoboFilters,
-	parseReleaseHoboPullRequestPathFilters,
-} from "../lib/release-path-filters.mts";
 
 const repos: string[] = [];
 afterEach(() => {

@@ -20,9 +20,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ReleaseFreightBlockedError } from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
 import { slow } from "../../apps/cli/test/support/slow.js";
 import { camps } from "../../deploy/release/train.delivery.ts";
+import { ReleaseFreightBlockedError } from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
 import {
 	HOBO_CLI_DIST,
 	openReleaseCd,

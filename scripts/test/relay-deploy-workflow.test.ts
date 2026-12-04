@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { lintActionsRepository } from "../checks/lint-actions.ts";
 import { verifyEnvironmentProtection } from "../ci/relay-deploy-environment.mts";
 import { relayInputDirs, touchesRelay } from "../ci/relay-inputs.mts";
-import { lintActionsRepository } from "../checks/lint-actions.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const workflowPath = join(root, ".github", "workflows", "relay-deploy.yml");

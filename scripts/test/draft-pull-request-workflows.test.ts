@@ -10,7 +10,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { evaluateExpression } from "../ci/attested-jobs.mts";
 import {
 	ALLOWLISTED_EXTRA_PULL_REQUEST_TYPES,
 	CANONICAL_ENTRY_JOB_DRAFT_IF,
@@ -22,6 +21,7 @@ import {
 	REQUIRED_JOB_DRAFT_IF_MESSAGE,
 	REQUIRED_PULL_REQUEST_TYPES,
 } from "../checks/lint-actions.ts";
+import { evaluateExpression } from "../ci/attested-jobs.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();

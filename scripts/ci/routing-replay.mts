@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { strandedRuns, sweptLabels, sweptRuns } from "./reroute-stranded.mts";
 import {
+	type divertSaturatedPrBatch,
 	type ExternalCandidate,
 	externalCandidates,
 	labelLoad,
@@ -22,6 +23,7 @@ import {
 	observeQueue,
 	PROBE_WORKFLOW_PATH,
 	poolHealth,
+	prBatchHostedHasIdleCapacity,
 	ROUTED_WORKFLOW_PATHS,
 	readBatchDemand,
 	type SeenJob,
@@ -329,6 +331,7 @@ export function labelTruth(
 }
 
 type Ladder = typeof selfHostedLadder;
+type Divert = typeof divertSaturatedPrBatch;
 
 export type DecisionReplay = Readonly<{
 	runId: number;
@@ -568,6 +571,107 @@ export async function replayMergeGroupDecisions(
 	return replays;
 }
 
+export type PrBatchReplay = Readonly<{
+	runId: number;
+	decidedAt: string;
+	recorded: string;
+	recordedJobsPastLimit: number;
+	recordedWaitMinutes: number;
+	baseline: string | undefined;
+	candidate: string;
+}>;
+
+export async function replayPrBatchDivert(
+	recording: Recording,
+	engines: Readonly<{ divert: Divert; baselineDivert?: Divert | undefined }>,
+): Promise<PrBatchReplay[]> {
+	const candidates = externalCandidatesOf(recording);
+	const limits = limitsOf(recording);
+	const routing = readRunnerRouting(recording.config);
+	const labels = routing?.labels ?? {
+		fleet: "hobo",
+		trunk: "hobo-trunk",
+		local: "hobo-local-host",
+		github: "ubuntu-24.04",
+		box: "hobo-box",
+	};
+	const toMs = ms(recording.to);
+	const replays: PrBatchReplay[] = [];
+	for (const decision of recording.decisions.filter(
+		(entry) => entry.notice.why === "batch",
+	)) {
+		const atMs = ms(decision.decidedAt);
+		const read = projectedReader(recording, atMs);
+		const hosted = await observeQueue({
+			read,
+			repository: recording.repository,
+			ownRunId: decision.runId,
+			labels: [labels.github],
+			limits: MERGE_GROUP_HOSTED_LIMITS,
+			exhaustLookups: true,
+			nowMs: atMs,
+		});
+		if (
+			prBatchHostedHasIdleCapacity(labelLoad(hosted.jobs, labels.github, atMs))
+		)
+			continue;
+		const input = {
+			read,
+			repository: recording.repository,
+			ownRunId: decision.runId,
+			labels,
+			fleetLabel: labels.fleet,
+			localEnrolled: false,
+			trunkLend: routing?.box.trunkLend === 1,
+			limits,
+			now: () => atMs,
+			sleep: async () => {},
+			candidates,
+			observePrepaid: PRODUCTION_PREPAID,
+			publicRepository: true,
+			runId: String(decision.runId),
+		};
+		const candidate = await quietly(() => engines.divert(input));
+		const baseline = engines.baselineDivert
+			? (
+					await quietly(
+						() => engines.baselineDivert?.(input) ?? Promise.resolve(undefined),
+					)
+				).value
+			: undefined;
+		const routed = routedJobsOf(recording, decision);
+		const waits = routed.map(
+			(job) =>
+				(Math.min(
+					job.startedAt !== null && job.runnerName !== null
+						? ms(job.startedAt)
+						: job.completedAt === null
+							? toMs
+							: ms(job.completedAt),
+					toMs,
+				) -
+					ms(job.createdAt)) /
+				1000,
+		);
+		replays.push({
+			runId: decision.runId,
+			decidedAt: decision.decidedAt,
+			recorded: decision.notice.runner,
+			recordedJobsPastLimit: waits.filter(
+				(wait) => wait >= limits.maxWaitSeconds,
+			).length,
+			recordedWaitMinutes: Math.round(
+				waits.reduce((sum, wait) => sum + Math.max(0, wait), 0) / 60,
+			),
+			baseline: engines.baselineDivert
+				? (baseline?.runner ?? labels.github)
+				: undefined,
+			candidate: candidate.value?.runner ?? labels.github,
+		});
+	}
+	return replays;
+}
+
 export type SweepDetection = Readonly<{
 	runId: number;
 	label: string;
@@ -794,6 +898,15 @@ export type ReplayReport = Readonly<{
 		hostedTruth: LabelTruth;
 		replays: readonly MergeGroupReplay[];
 	}>;
+	prBatch: Readonly<{
+		saturatedDecisions: number;
+		recorded: Readonly<Record<string, number>>;
+		recordedJobsPastLimit: number;
+		recordedWaitMinutes: number;
+		baseline: Readonly<Record<string, number>> | undefined;
+		candidate: Readonly<Record<string, number>>;
+		replays: readonly PrBatchReplay[];
+	}>;
 	sweep: Readonly<{
 		triggers: number;
 		longestTriggerGapMinutes: number;
@@ -812,7 +925,12 @@ export type ReplayReport = Readonly<{
 
 export async function replay(
 	recording: Recording,
-	engines: Readonly<{ candidate: Ladder; baseline?: Ladder | undefined }>,
+	engines: Readonly<{
+		candidate: Ladder;
+		baseline?: Ladder | undefined;
+		divert?: Divert | undefined;
+		baselineDivert?: Divert | undefined;
+	}>,
 ): Promise<ReplayReport> {
 	const limits = limitsOf(recording);
 	const truth = externalCandidatesOf(recording).map((candidate) =>
@@ -851,6 +969,25 @@ export async function replay(
 					{ candidate: engines.candidate },
 				);
 	const mergeGroup = await replayMergeGroupDecisions(recording, engines);
+	const prBatch = engines.divert
+		? await replayPrBatchDivert(recording, {
+				divert: engines.divert,
+				baselineDivert: engines.baselineDivert,
+			})
+		: [];
+	const countBy = (pick: (entry: PrBatchReplay) => string | undefined) =>
+		Object.fromEntries(
+			[...new Set(prBatch.map(pick))].flatMap((runner) =>
+				runner === undefined
+					? []
+					: [
+							[
+								runner,
+								prBatch.filter((entry) => pick(entry) === runner).length,
+							],
+						],
+			),
+		);
 	const github =
 		readRunnerRouting(recording.config)?.labels.github ?? "ubuntu-24.04";
 	const detections = replaySweep(recording);
@@ -914,6 +1051,23 @@ export async function replay(
 			).length,
 			hostedTruth: labelTruth(recording, github, limits.maxWaitSeconds),
 			replays: mergeGroup,
+		},
+		prBatch: {
+			saturatedDecisions: prBatch.length,
+			recorded: countBy((entry) => entry.recorded),
+			recordedJobsPastLimit: prBatch.reduce(
+				(sum, entry) => sum + entry.recordedJobsPastLimit,
+				0,
+			),
+			recordedWaitMinutes: prBatch.reduce(
+				(sum, entry) => sum + entry.recordedWaitMinutes,
+				0,
+			),
+			baseline: engines.baselineDivert
+				? countBy((entry) => entry.baseline)
+				: undefined,
+			candidate: countBy((entry) => entry.candidate),
+			replays: prBatch,
 		},
 		sweep: {
 			triggers: sweepTicks(recording).length,
@@ -1256,6 +1410,12 @@ export function capture(input: {
 }
 
 export async function baselineLadder(ref: string): Promise<Ladder> {
+	return (await baselineEngines(ref)).selfHostedLadder;
+}
+
+export async function baselineEngines(
+	ref: string,
+): Promise<{ selfHostedLadder: Ladder; divertSaturatedPrBatch: Divert }> {
 	const dir = mkdtempSync(join(tmpdir(), "routing-baseline-"));
 	for (const file of ["route-runner.mts", "runner-routing.mts"])
 		writeFileSync(
@@ -1264,10 +1424,9 @@ export async function baselineLadder(ref: string): Promise<Ladder> {
 				encoding: "utf8",
 			}),
 		);
-	const module: { selfHostedLadder: Ladder } = await import(
-		pathToFileURL(join(dir, "route-runner.mts")).href
-	);
-	return module.selfHostedLadder;
+	const module: { selfHostedLadder: Ladder; divertSaturatedPrBatch: Divert } =
+		await import(pathToFileURL(join(dir, "route-runner.mts")).href);
+	return module;
 }
 
 function flag(argv: readonly string[], name: string): string | undefined {
@@ -1304,11 +1463,18 @@ export async function main(
 	}
 	if (command === "replay") {
 		const recording = readRecording(flag(argv, "recording") ?? "");
-		const { selfHostedLadder } = await import("./route-runner.mts");
+		const { selfHostedLadder, divertSaturatedPrBatch } = await import(
+			"./route-runner.mts"
+		);
 		const baselineRef = flag(argv, "baseline-ref");
+		const baseline = baselineRef
+			? await baselineEngines(baselineRef)
+			: undefined;
 		const report = await replay(recording, {
 			candidate: selfHostedLadder,
-			baseline: baselineRef ? await baselineLadder(baselineRef) : undefined,
+			baseline: baseline?.selfHostedLadder,
+			divert: divertSaturatedPrBatch,
+			baselineDivert: baseline?.divertSaturatedPrBatch,
 		});
 		const out = flag(argv, "out");
 		if (out) writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
@@ -1319,6 +1485,7 @@ export async function main(
 					decisions: { ...report.decisions, replays: undefined },
 					modeledProbes: { ...report.modeledProbes, replays: undefined },
 					mergeGroup: { ...report.mergeGroup, replays: undefined },
+					prBatch: { ...report.prBatch, replays: undefined },
 					sweep: { ...report.sweep, detections: undefined },
 				},
 				null,

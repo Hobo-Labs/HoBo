@@ -4183,23 +4183,16 @@ describe("hobo pool saturation overflow", () => {
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner],
-			["fleet", AGENT37_OVERFLOW_RUNNER_LABEL],
+			["agent37", AGENT37_OVERFLOW_RUNNER_LABEL],
 		);
 		assert.match(
 			decision.reason,
 			/GitHub-hosted runners have no idle capacity/u,
 		);
+		assert.match(decision.reason, /capacity chose hobo-agent37/u);
 		assert.match(
-			decision.reason,
-			/the hobo pool has no idle capacity \(5 of 5 online hobo runners busy\)/u,
-		);
-		assert.ok(
-			warningsIn(lines).some(
-				(line) =>
-					line.startsWith("::warning title=hobo-ci-route-fallback::") &&
-					line.includes("overflows to hobo-agent37"),
-			),
 			lines.join("\n"),
+			/the hobo pool has no idle capacity \(5 of 5 online hobo runners busy\); hobo is left out of the PR batch capacity draw/u,
 		);
 	});
 

@@ -9,12 +9,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { camps, pipelines } from "../../deploy/release/train.delivery.ts";
 import {
 	formatReleaseFreightBlockedReason,
 	parseReleaseFreightAuthorMessage,
 	releaseFreightStructuredFromFields,
 } from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
-import { camps, pipelines } from "../../deploy/release/train.delivery.ts";
+import { RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS } from "../lib/release-contract-script-build.mts";
 import {
 	announceVerdict,
 	awaitReleasePagesWall,
@@ -42,7 +43,6 @@ import {
 	siteTree,
 	startReleasePagesWall,
 } from "../release/create-github-release.mts";
-import { RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS } from "../lib/release-contract-script-build.mts";
 
 type TransportRequest = Parameters<ReleaseHttpTransport>[0];
 

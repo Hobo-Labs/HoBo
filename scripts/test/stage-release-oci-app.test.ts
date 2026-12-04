@@ -15,6 +15,8 @@ import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
+import { listPackageDirs } from "../lib/workspace-packages.mts";
 import {
 	deployedWorkspacePackageDirs,
 	moveExtractedPackageDir,
@@ -30,8 +32,6 @@ import {
 	stageReleaseOciApp,
 } from "../release/stage-release-oci-app.mts";
 import { SDK_PACKAGES } from "../release/stage-sdk-artifacts.mts";
-import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
-import { listPackageDirs } from "../lib/workspace-packages.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 

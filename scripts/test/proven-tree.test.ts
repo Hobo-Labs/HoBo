@@ -7,10 +7,10 @@ import { describe, it } from "node:test";
 import {
 	decideProvenTreeDelta,
 	type FetchJson,
-	main as prFabricMain,
 	PR_FABRIC_REUSE_SETTING,
 	type ProvenTreeReads,
 	type PullRequestRun,
+	main as prFabricMain,
 	prFabricTestedArtifactName,
 	provenTreeReads,
 	UNREAD_RUNS_REASON,

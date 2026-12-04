@@ -875,10 +875,7 @@ describe("PR batch routing", () => {
 			decision.reason,
 			/GitHub-hosted runners have no idle capacity/u,
 		);
-		assert.match(
-			decision.reason,
-			/the runner list is unreadable to the workflow token/u,
-		);
+		assert.match(decision.reason, /capacity chose hobo/u);
 	});
 
 	it("keeps a saturated PR batch off hobo when the unreadable pool has not been seen to pick a job up", async () => {

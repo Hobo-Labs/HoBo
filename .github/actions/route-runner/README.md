@@ -43,7 +43,16 @@ No pool is preferred, pinned, or tried first. A second route ask cannot
 override the first. Same-repository pull-request batches that find
 GitHub-hosted runners saturated still keep `hobo-trunk` off-limits unless
 `runnerRouting.box.trunkLend` is set, then score the remaining pools the same
-way.
+way: `hobo` (while it is not CPU-saturated and shows an idle runner or a recent
+pickup), Agent37, Hostinger ARC and every enabled integration enter one draw
+(`divertSaturatedPrBatch`); `hobo` is no longer tried first.
+
+Every draw ranks pools by unclaimed slots: free slots minus the jobs already
+waiting on the label (an on-demand pool's open slots already leave out its
+waiting and running jobs). Proven pools with unclaimed slots are drawn first,
+then sampled pools with unclaimed slots, and only then pools whose slots are
+all claimed by a backlog, so a pool with real free slots wins over one with a
+queue.
 
 A pool is eligible while it has at least one free slot and is `healthy`, or
 `unproven` with an idle registered runner on the runner page (the idle runner is
@@ -213,7 +222,12 @@ their slots are `maxConcurrency` (default 2) minus the jobs waiting for or
 running on the label, and one seen picking a job up counts as one verified idle
 runner, still capped by those slots. On top of that an integration is used only
 after a runner has been seen on it: a pickup in the queue or a pickup the ledger recorded
-within 26 hours. The same workflow sends one empty job to each ledger label
+within 26 hours. In the saturated pull-request divert only, a non-metered
+integration with no such pickup (Boat has no probe job and no ledger, so it
+could never earn its first pickup) is not refused: it is a sampled pool at its
+unproven 25% share, drawn only when no proven pool has unclaimed slots; its
+first pickups make it proven, and failed starts take it to `down`. Metered
+integrations keep the refusal and earn pickups from the ledger probe. The same workflow sends one empty job to each ledger label
 that still has minutes left once a day (05:41 UTC, or `probe: true` on a
 dispatch) to keep that record. Refusals are `hobo-ci-prepaid-refusal` warnings that name the
 provider and why (`unverified`, `exhausted`, `stale`, `observer-failed`,

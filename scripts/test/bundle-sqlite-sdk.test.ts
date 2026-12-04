@@ -14,8 +14,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { it } from "vitest";
-import * as originalRuntime from "../../packages/runtime/core/src/index.js";
 import * as originalSqlite from "../../packages/data/eventstore-sqlite/src/index.js";
+import * as originalRuntime from "../../packages/runtime/core/src/index.js";
+import {
+	prepareRuntimeGroundingManifest,
+	vendorRuntimeGrounding,
+} from "../ci/vendor-runtime-grounding.mts";
+import { packageDirForName } from "../lib/workspace-packages.mts";
 import {
 	bundleSqliteSdk,
 	prepareSqliteSdkManifest,
@@ -25,11 +30,6 @@ import {
 	applyScopeToManifest,
 	loadNpmScopeMap,
 } from "../release/npm-publish-scope.mts";
-import {
-	prepareRuntimeGroundingManifest,
-	vendorRuntimeGrounding,
-} from "../ci/vendor-runtime-grounding.mts";
-import { packageDirForName } from "../lib/workspace-packages.mts";
 
 const run = promisify(execFile);
 const root = join(import.meta.dirname, "../..");
