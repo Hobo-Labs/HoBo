@@ -1,3 +1,4 @@
+import { types } from "node:util";
 import {
 	DURABLE_MESSAGING_WIT_INTERFACE,
 	DURABLE_QUEUE_WIT_INTERFACE,
@@ -171,5 +172,167 @@ export function instantiateBindleMessagingStorageAsync<T>(
 			},
 		],
 		"bindle_messaging_storage",
+	);
+}
+
+export interface BindleAsyncHosts {
+	readonly kv?: AsyncKvWitHost;
+	readonly bucket?: AsyncBucketWitHost;
+	readonly queue?: DurableQueueWitHost;
+	readonly topics?: DurableMessagingWitHost;
+}
+
+export type BindleAsyncImports<H extends BindleAsyncHosts> = (H extends {
+	readonly kv: AsyncKvWitHost;
+}
+	? BindleKvAsyncImports
+	: unknown) &
+	(H extends { readonly bucket: AsyncBucketWitHost }
+		? BindleBucketAsyncImports
+		: unknown) &
+	(H extends { readonly queue: DurableQueueWitHost }
+		? BindleQueueAsyncImports
+		: unknown) &
+	(H extends { readonly topics: DurableMessagingWitHost }
+		? DurableMessagingAsyncImports
+		: unknown);
+
+export function instantiateBindleAsync<T, H extends BindleAsyncHosts>(
+	hosts: H,
+	options: {
+		readonly component: {
+			readonly digest: string;
+			readonly imports: readonly string[];
+			readonly instantiate: (imports: BindleAsyncImports<H>) => T | Promise<T>;
+		};
+		readonly verify: (
+			component: {
+				readonly digest: string;
+				readonly imports: readonly string[];
+				readonly instantiate: (
+					imports: BindleAsyncImports<H>,
+				) => T | Promise<T>;
+			},
+			hosts: Readonly<H>,
+		) => boolean;
+		readonly timeoutMs?: number;
+	},
+): Promise<AsyncComponentStart<T>> {
+	return instantiateBindleAsyncSelection(hosts, options);
+}
+
+async function instantiateBindleAsyncSelection<T, H extends BindleAsyncHosts>(
+	hosts: H,
+	options: {
+		readonly component: {
+			readonly digest: string;
+			readonly imports: readonly string[];
+			readonly instantiate: (imports: BindleAsyncImports<H>) => T | Promise<T>;
+		};
+		readonly verify: (
+			component: {
+				readonly digest: string;
+				readonly imports: readonly string[];
+				readonly instantiate: (
+					imports: BindleAsyncImports<H>,
+				) => T | Promise<T>;
+			},
+			hosts: Readonly<H>,
+		) => boolean;
+		readonly timeoutMs?: number;
+	},
+): Promise<AsyncComponentStart<T>> {
+	const prefix = "bindle_async";
+	const definitions = [
+		{
+			key: "kv",
+			interfaceName: BINDLE_KV_WIT_INTERFACE,
+			alias: "hobo:keyvalue/store",
+		},
+		{
+			key: "bucket",
+			interfaceName: BINDLE_BUCKET_WIT_INTERFACE,
+			alias: "hobo:blobstore/store",
+		},
+		{
+			key: "queue",
+			interfaceName: DURABLE_QUEUE_WIT_INTERFACE,
+			alias: "hobo:queue/queue",
+		},
+		{
+			key: "topics",
+			interfaceName: DURABLE_MESSAGING_WIT_INTERFACE,
+			alias: "hobo:durable-messaging/messaging",
+		},
+	] as const;
+	if (typeof hosts !== "object" || hosts === null || types.isProxy(hosts))
+		throw new TypeError(`${prefix}.invalid_component`);
+	const captured = Object.create(null) as Record<string, object>;
+	const bindings: { host: object; interfaceName: string; alias: string }[] = [];
+	for (const key of Reflect.ownKeys(hosts)) {
+		const definition = definitions.find((entry) => entry.key === key);
+		const field = Object.getOwnPropertyDescriptor(hosts, key);
+		if (
+			!definition ||
+			!field?.enumerable ||
+			!Object.hasOwn(field, "value") ||
+			typeof field.value !== "object" ||
+			field.value === null ||
+			types.isProxy(field.value)
+		)
+			throw new TypeError(`${prefix}.invalid_component`);
+		Object.defineProperty(captured, definition.key, {
+			value: field.value,
+			enumerable: true,
+		});
+		bindings.push({
+			host: field.value,
+			interfaceName: definition.interfaceName,
+			alias: definition.alias,
+		});
+	}
+	Object.freeze(captured);
+	const componentField =
+		typeof options === "object" && options !== null && !types.isProxy(options)
+			? Object.getOwnPropertyDescriptor(options, "component")
+			: undefined;
+	const component =
+		componentField && Object.hasOwn(componentField, "value")
+			? componentField.value
+			: undefined;
+	const importsField =
+		typeof component === "object" &&
+		component !== null &&
+		!types.isProxy(component)
+			? Object.getOwnPropertyDescriptor(component, "imports")
+			: undefined;
+	const imports =
+		importsField && Object.hasOwn(importsField, "value")
+			? importsField.value
+			: undefined;
+	if (Array.isArray(imports) && !types.isProxy(imports)) {
+		const length = Object.getOwnPropertyDescriptor(imports, "length")?.value;
+		if (Number.isSafeInteger(length) && length >= 0 && length <= 64) {
+			for (let index = 0; index < length; index++) {
+				const field = Object.getOwnPropertyDescriptor(imports, String(index));
+				const item =
+					field && Object.hasOwn(field, "value") ? field.value : undefined;
+				if (typeof item !== "string") continue;
+				for (const definition of definitions) {
+					if (
+						(item === definition.alias ||
+							item.startsWith(`${definition.alias}@`)) &&
+						!Object.hasOwn(captured, definition.key)
+					)
+						throw new Error(`${prefix}.async_interface_unverified`);
+				}
+			}
+		}
+	}
+	return startAsyncComponentSet(
+		captured as Readonly<H>,
+		options,
+		bindings,
+		prefix,
 	);
 }
