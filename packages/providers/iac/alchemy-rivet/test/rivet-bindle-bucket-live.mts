@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer, type Server } from "node:net";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { createRivetAsyncKvActor } from "@hobo/iac-alchemy/rivet/kv";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
@@ -309,9 +310,22 @@ try {
 		authorize: ({ actorKey, request }) =>
 			actorKey[0] === "tenant-a" &&
 			request.headers.get("authorization") === "http-test",
-		application: (bucket) => async (request) => {
+		application: (bucket, wit) => async (request) => {
 			const path = new URL(request.url).pathname;
 			if (path === "/ready") return new Response("ready");
+			if (path === "/wasm") {
+				const directory = process.env.HOBO_BUCKET_COMPONENT_DIR;
+				if (!directory) throw new Error("component directory missing");
+				const { instantiate } = await import(
+					pathToFileURL(join(directory, "probe.js")).href
+				);
+				const component = await instantiate(
+					async (name: string) =>
+						WebAssembly.compile(await readFile(join(directory, name))),
+					{ "hobo:blobstore/store@0.1.0": wit, "hobo:blobstore/store": wit },
+				);
+				return Response.json({ component: await component.run() });
+			}
 			if (path === "/write") {
 				const body = new TextEncoder().encode("hello");
 				return Response.json(
@@ -479,6 +493,18 @@ try {
 		dispatches !== 2
 	)
 		throw new Error("undeclared delete reached storage");
+	const wasm = await web.fetch("/wasm", {
+		method: "GET",
+		redirect: "error",
+		headers: { authorization: "http-test" },
+	});
+	const wasmResult = await wasm.json();
+	if (
+		wasm.status !== 200 ||
+		wasmResult.component !== "ok:ok:9:denied:forbidden" ||
+		Number(dispatches) !== 4
+	)
+		throw new Error(`component binding failed: ${JSON.stringify(wasmResult)}`);
 	revokeOnFetch = true;
 	const revoked = await web.fetch("/read", {
 		method: "GET",
@@ -489,15 +515,15 @@ try {
 	if (
 		revoked.status !== 503 ||
 		revokedBody.execution !== "possibly-completed" ||
-		Number(dispatches) !== 3
+		Number(dispatches) !== 5
 	)
 		throw new Error(
 			`revoked result was disclosed: ${JSON.stringify(revokedBody)}`,
 		);
 	/* oxlint-disable anti-slop/no-runtime-typeof */
 	if (
-		typeof journal[2]?.requestId !== "string" ||
-		typeof journal[2]?.fingerprint !== "string"
+		typeof journal[4]?.requestId !== "string" ||
+		typeof journal[4]?.fingerprint !== "string"
 	)
 		throw new Error("host journal did not retain the operation correlation");
 	/* oxlint-enable anti-slop/no-runtime-typeof */

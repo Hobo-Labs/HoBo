@@ -15,6 +15,7 @@ import {
 } from "@hobo/runtime-core/bindle-bucket-grants";
 import {
 	type AsyncBucketPort,
+	type AsyncBucketWitHost,
 	type BindleBucketClaim,
 	createBindleBucketScope,
 } from "@hobo/runtime-core/bindle-bucket-host";
@@ -29,6 +30,7 @@ export interface RivetBindleBucketApplicationOptions
 	readonly verifyBucket: (claim: BindleBucketClaim) => boolean;
 	readonly application: (
 		store: AsyncBucketPort,
+		wit: AsyncBucketWitHost,
 	) => (request: Request) => Response | Promise<Response>;
 }
 export interface RivetBindleBucketApplication {
@@ -157,7 +159,7 @@ export function createRivetBindleBucketApplication(
 				timeoutMs,
 				verify: verifyBucket,
 			});
-			return application(scoped.store);
+			return application(scoped.store, scoped.wit);
 		},
 	});
 	const result = Object.freeze({ application: bound, grant });

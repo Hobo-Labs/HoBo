@@ -368,19 +368,19 @@ export const composition = createRivetBindleMessagingApplication({
 		let kvValue = "not-configured";
 		let bucketValue = "not-configured";
 		if (includeBucket) {
-			const store = buckets.bucket("assets");
+			const store = buckets.wit("assets");
 			const body = new TextEncoder().encode("picture");
 			const written = await store.write({
 				name: "logo",
 				contentType: "text/plain",
-				size: body.length,
+				size: BigInt(body.length),
 				body,
 				digest: `sha256:${createHash("sha256").update(body).digest("hex")}`,
 			});
 			const read = await store.read("logo");
-			if (written.status !== "ok" || read.status !== "ok" || !read.value)
+			if (written.tag !== "ok" || read.tag !== "ok" || !read.val)
 				throw new Error("bucket operation failed");
-			bucketValue = new TextDecoder().decode(read.value.body);
+			bucketValue = new TextDecoder().decode(read.val.body);
 		}
 		if (includeKv) {
 			const store = kv.wit("settings");
