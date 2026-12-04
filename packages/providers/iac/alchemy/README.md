@@ -1096,6 +1096,13 @@ private image, and starts an isolated loopback-only container. The runner
 removes the container and image afterward.
 An existing copy of the same package may be supplied with
 `HOBO_AWS_EMULATOR_PACKAGE`; its digest is still checked.
+For workspaces with limited disk, append `--streamed` to the runner command.
+This streams the verified package into a temporary container filesystem instead
+of expanding it on the workspace and building an image; the Docker host needs
+up to 2 GiB of temporary memory for the emulator. `--streamed` and
+`--shared-filesystem` are mutually exclusive. Add
+`--test-file=test/aws-emulator.test.ts` to run one emulator test file instead
+of the full suite; other Vitest arguments can select individual scenarios.
 The runner includes the secret runtime and HTTP ingress, mapper, and financial
 preview specifications alongside the storage and emulator tests.
 The queue export scenario uses a fresh mapped queue identity for each run so
