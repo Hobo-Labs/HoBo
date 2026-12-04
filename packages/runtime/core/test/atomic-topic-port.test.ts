@@ -65,6 +65,31 @@ const op = (n: string) =>
 	durableMessagingOperation(10_000, n.padStart(16, "0"));
 
 describe("atomic topic port", () => {
+	it("captures all bus topics independently of caller array methods", async () => {
+		const { store } = fixture();
+		const original = Object.getOwnPropertyDescriptor(Array.prototype, "filter");
+		let bus: ReturnType<typeof createAtomicTopicBusPort>;
+		try {
+			Object.defineProperty(Array.prototype, "filter", {
+				value: () => [],
+				configurable: true,
+			});
+			bus = createAtomicTopicBusPort({
+				store,
+				scope: { tenant: "tenant", instance: "app" },
+				semanticDigest: `sha256:${"a".repeat(64)}`,
+				topic: "orders",
+				additionalTopics: ["dead"],
+				now: () => 1_000,
+				authorize: () => true,
+			});
+		} finally {
+			if (original) Object.defineProperty(Array.prototype, "filter", original);
+		}
+		expect(
+			await bus.publish({ operation: op("1"), topic: "dead", message }),
+		).toMatchObject({ status: "committed" });
+	});
 	it("routes declared topics through one journal and rejects an undeclared topic", async () => {
 		const { store } = fixture();
 		const bus = createAtomicTopicBusPort({
