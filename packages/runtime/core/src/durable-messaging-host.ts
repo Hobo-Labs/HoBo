@@ -71,8 +71,9 @@ export type DurableMessagingWitHost = Pick<
 >;
 
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type -- SAFETY: this host boundary validates each untrusted value before it can enter a port or component. */
+class InvalidBoundaryValue extends TypeError {}
 const invalid = (): never => {
-	throw new TypeError("durable_messaging.invalid_boundary_value");
+	throw new InvalidBoundaryValue("durable_messaging.invalid_boundary_value");
 };
 
 function record(
@@ -240,13 +241,15 @@ async function mutation<T>(
 	try {
 		op = requestOperation(value);
 	} catch {
-		return { tag: "rejected", val: "invalid-argument" };
+		return { tag: "invalid-request" };
 	}
 	try {
 		const result = await run(op);
-		if (!metadataCurrent()) return invalid();
+		if (!metadataCurrent()) return { tag: "unknown", val: witOperation(op) };
 		return result;
-	} catch {
+	} catch (error) {
+		if (error instanceof InvalidBoundaryValue)
+			return { tag: "invalid-request" };
 		return { tag: "unknown", val: witOperation(op) };
 	}
 }
@@ -432,6 +435,7 @@ function rejection(value: unknown): DurableMessagingRejectionCode {
 }
 
 type WitOutcome<T> =
+	| { tag: "invalid-request" }
 	| { tag: "committed"; val: T }
 	| { tag: "rejected"; val: Wit.RejectionCode }
 	| { tag: "unknown"; val: Wit.Operation }

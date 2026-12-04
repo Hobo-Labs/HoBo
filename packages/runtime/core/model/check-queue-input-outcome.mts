@@ -66,7 +66,7 @@ try {
 	check("QueueInputOutcome", model, config);
 	check(
 		"QueueInputFalseRejectionMutation",
-		mutate('result\' = "unknown"', 'result\' = "invalid-argument"'),
+		mutate('result\' = "unknown"', 'result\' = "invalid-request"'),
 		config,
 		"NoFalseInvalid",
 	);
@@ -81,6 +81,12 @@ try {
 		model,
 		`${config}\nINVARIANT WitnessUnknownCommitted\n`,
 		"WitnessUnknownCommitted",
+	);
+	check(
+		"QueueInputOutcomeWitnessPriorCommit",
+		model,
+		`${config}\nINVARIANT WitnessInvalidAfterPriorCommit\n`,
+		"WitnessInvalidAfterPriorCommit",
 	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });

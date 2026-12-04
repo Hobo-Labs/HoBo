@@ -69,7 +69,7 @@ try {
 	check("TopicInterfaceOutcome", model, config);
 	check(
 		"TopicInterfaceFalseRejectionMutation",
-		mutate('result\' = "unknown"', 'result\' = "invalid-argument"'),
+		mutate('result\' = "unknown"', 'result\' = "invalid-request"'),
 		config,
 		"NoFalseInvalid",
 	);
@@ -84,6 +84,12 @@ try {
 		model,
 		`${config}\nINVARIANT WitnessUnknownCommitted\n`,
 		"WitnessUnknownCommitted",
+	);
+	check(
+		"TopicInterfaceOutcomeWitnessPriorCommit",
+		model,
+		`${config}\nINVARIANT WitnessInvalidAfterPriorCommit\n`,
+		"WitnessInvalidAfterPriorCommit",
 	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
