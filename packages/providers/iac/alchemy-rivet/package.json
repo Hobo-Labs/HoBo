@@ -15,9 +15,25 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./http-wit-queue-mapper": {
+			"types": "./dist/rivet-http-wit-queue-mapper.d.ts",
+			"default": "./dist/rivet-http-wit-queue-mapper.js"
+		},
+		"./http-wit-queue": {
+			"types": "./dist/rivet-http-wit-queue.d.ts",
+			"default": "./dist/rivet-http-wit-queue.js"
+		},
 		"./http-topic-bus": {
 			"types": "./dist/rivet-http-topic-bus.d.ts",
 			"default": "./dist/rivet-http-topic-bus.js"
+		},
+		"./bindle-messaging": {
+			"types": "./dist/rivet-bindle-messaging.d.ts",
+			"default": "./dist/rivet-bindle-messaging.js"
+		},
+		"./bindle-messaging-mapper": {
+			"types": "./dist/rivet-bindle-messaging-mapper.d.ts",
+			"default": "./dist/rivet-bindle-messaging-mapper.js"
 		}
 	},
 	"dependencies": {
