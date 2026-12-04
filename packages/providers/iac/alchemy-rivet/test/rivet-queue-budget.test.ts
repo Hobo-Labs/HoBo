@@ -352,6 +352,25 @@ it.each([
 			financial,
 		});
 		const assessment = await provider.assessPricing(program);
+		expect(assessment.providerCoverage.providers).toMatchObject([
+			{
+				providerId: "rivet",
+				status:
+					mode === "incomplete"
+						? "incomplete"
+						: mode === "missing" || mode === "unpriced"
+							? "unavailable"
+							: "quoted",
+			},
+		]);
+		if (mode === "priced" || mode === "zero" || mode === "zero-liability")
+			expect(assessment.providerCoverage.providers[0]).toMatchObject({
+				model: {
+					source: "developer-supplied",
+					modelId: "terms",
+					revision: "1",
+				},
+			});
 		const ranking = rankIacTargets({
 			tenantId: "tenant-a",
 			workloadRef: "workload:1",
