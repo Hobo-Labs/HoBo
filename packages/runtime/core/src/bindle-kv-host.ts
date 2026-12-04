@@ -33,6 +33,26 @@ export interface AsyncKvPort {
 	readonly delete: (key: string) => Promise<KvOutcome<undefined>>;
 }
 export type AsyncKvWitHost = Pick<typeof Wit, "get" | "set" | "delete">;
+export const BINDLE_KV_WIT_INTERFACE = "hobo:keyvalue/store@0.1.0";
+const kvAlias = "hobo:keyvalue/store";
+export type BindleKvAsyncImports = Readonly<{
+	readonly [BINDLE_KV_WIT_INTERFACE]: AsyncKvWitHost;
+	readonly [kvAlias]: AsyncKvWitHost;
+}>;
+export interface BindleKvAsyncComponent<T> {
+	readonly digest: string;
+	readonly imports: readonly string[];
+	readonly instantiate: (imports: BindleKvAsyncImports) => T | Promise<T>;
+}
+interface KvLifecycle {
+	readonly available: () => boolean;
+	readonly occupied: () => boolean;
+	readonly fail: () => void;
+	starting: boolean;
+	unresolved: boolean;
+	deadline: number;
+}
+const kvLifecycles = new WeakMap<AsyncKvWitHost, KvLifecycle>();
 export interface BindleKvClaim {
 	readonly bindleName: string;
 	readonly applicationName: string;
@@ -183,6 +203,16 @@ export function createBindleKvScope(
 	const applicationName = graph.applicationName;
 	let active = true;
 	let inFlight = 0;
+	const lifecycle: KvLifecycle = {
+		available: () => active,
+		occupied: () => inFlight !== 0,
+		fail: () => {
+			active = false;
+		},
+		starting: false,
+		unresolved: false,
+		deadline: 0,
+	};
 	function run(
 		operation: BindleKvOperation,
 		key: string,
@@ -220,7 +250,12 @@ export function createBindleKvScope(
 					synchronousResult(result);
 					quarantined = true;
 				}
-				return result === true && active && monotonicNow() < deadline;
+				return (
+					result === true &&
+					active &&
+					monotonicNow() < deadline &&
+					(!lifecycle.starting || monotonicNow() < lifecycle.deadline)
+				);
 			} catch {
 				return false;
 			}
@@ -383,6 +418,7 @@ export function createBindleKvScope(
 			return mutation(await store.delete(key));
 		},
 	});
+	kvLifecycles.set(wit, lifecycle);
 	return Object.freeze({
 		grant: capturedGrant,
 		store,
@@ -391,5 +427,147 @@ export function createBindleKvScope(
 			active = false;
 		},
 	});
+}
+
+export async function instantiateBindleKvAsync<T>(
+	host: AsyncKvWitHost,
+	options: {
+		readonly component: BindleKvAsyncComponent<T>;
+		readonly verify: (
+			component: BindleKvAsyncComponent<T>,
+			host: AsyncKvWitHost,
+		) => boolean;
+		readonly timeoutMs?: number;
+	},
+): Promise<
+	| { readonly status: "started"; readonly value: T }
+	| { readonly status: "busy" | "unknown" }
+> {
+	const suspending =
+		typeof WebAssembly === "undefined" || types.isProxy(WebAssembly)
+			? undefined
+			: getDescriptor(WebAssembly, "Suspending");
+	const promising =
+		typeof WebAssembly === "undefined" || types.isProxy(WebAssembly)
+			? undefined
+			: getDescriptor(WebAssembly, "promising");
+	if (
+		!suspending ||
+		!hasOwn(suspending, "value") ||
+		typeof suspending.value !== "function" ||
+		types.isProxy(suspending.value) ||
+		!promising ||
+		!hasOwn(promising, "value") ||
+		typeof promising.value !== "function" ||
+		types.isProxy(promising.value)
+	)
+		throw new Error("bindle_kv.async_unavailable");
+	if (typeof host !== "object" || host === null || types.isProxy(host))
+		throw new TypeError("bindle_kv.invalid_component");
+	const lifecycle = kvLifecycles.get(host);
+	const component = own(options, "component");
+	const verify = own(options, "verify");
+	const timeout = own(options, "timeoutMs") ?? 30_000;
+	const digest = own(component, "digest");
+	const declared = own(component, "imports");
+	const instantiate = own(component, "instantiate");
+	if (
+		!lifecycle ||
+		typeof timeout !== "number" ||
+		!Number.isSafeInteger(timeout) ||
+		timeout < 1 ||
+		timeout > 300_000 ||
+		typeof digest !== "string" ||
+		!/^sha256:[a-f0-9]{64}$/u.test(digest) ||
+		typeof verify !== "function" ||
+		types.isProxy(verify) ||
+		typeof instantiate !== "function" ||
+		types.isProxy(instantiate) ||
+		types.isProxy(declared) ||
+		!Array.isArray(declared)
+	)
+		throw new TypeError("bindle_kv.invalid_component");
+	const length = getDescriptor(declared, "length")?.value;
+	if (
+		!Number.isSafeInteger(length) ||
+		length < 0 ||
+		length > 64 ||
+		Reflect.ownKeys(declared).length !== length + 1
+	)
+		throw new TypeError("bindle_kv.invalid_component");
+	const imports: string[] = [];
+	for (let index = 0; index < length; index++) {
+		const item = own(declared, String(index));
+		if (
+			typeof item !== "string" ||
+			item.length === 0 ||
+			item.length > 256 ||
+			imports.includes(item)
+		)
+			throw new TypeError("bindle_kv.invalid_component");
+		imports.push(item);
+	}
+	if (
+		imports.filter((entry) => entry.split("@")[0] === kvAlias).length !== 1 ||
+		!imports.includes(BINDLE_KV_WIT_INTERFACE)
+	)
+		throw new Error("bindle_kv.async_interface_unverified");
+	const captured = Object.freeze({
+		digest,
+		imports: Object.freeze(imports),
+		instantiate,
+	}) as BindleKvAsyncComponent<T>;
+	let verified = false;
+	try {
+		verified =
+			synchronousResult(apply(verify, undefined, [captured, host])) === true;
+	} catch {}
+	if (!verified) throw new Error("bindle_kv.async_component_unverified");
+	if (lifecycle.unresolved || !lifecycle.available())
+		return { status: "unknown" };
+	if (lifecycle.starting || lifecycle.occupied()) return { status: "busy" };
+	lifecycle.starting = true;
+	lifecycle.deadline = monotonicNow() + timeout;
+	const table = Object.freeze({
+		[BINDLE_KV_WIT_INTERFACE]: host,
+		[kvAlias]: host,
+	});
+	const fail = () => {
+		lifecycle.unresolved = true;
+		lifecycle.fail();
+	};
+	const work = Promise.resolve().then(async () => {
+		if (!lifecycle.available() || monotonicNow() >= lifecycle.deadline)
+			throw new Error("bindle_kv.start_timeout");
+		const value = await captured.instantiate(table);
+		if (
+			!lifecycle.available() ||
+			monotonicNow() >= lifecycle.deadline ||
+			lifecycle.occupied()
+		)
+			throw new Error("bindle_kv.start_unresolved");
+		return value;
+	});
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timedOut = new Promise<never>((_resolve, reject) => {
+		timer = setTimer(() => {
+			fail();
+			reject(new Error("bindle_kv.start_timeout"));
+		}, timeout);
+	});
+	try {
+		const value = await Promise.race([work, timedOut]);
+		if (!lifecycle.available() || monotonicNow() >= lifecycle.deadline) {
+			fail();
+			return { status: "unknown" };
+		}
+		return { status: "started", value };
+	} catch {
+		fail();
+		return { status: "unknown" };
+	} finally {
+		lifecycle.starting = false;
+		if (timer !== undefined) clearTimer(timer);
+	}
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof */
