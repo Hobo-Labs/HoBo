@@ -1,10 +1,10 @@
+import type { JsonValue } from "@hobo/core";
 import {
 	assertBetterAuthRuntimeAvailable,
 	BETTER_AUTH_DESCRIPTOR,
 	type BetterAuthConfig,
 	parseBetterAuthConfig,
-} from "@hobo/auth-adapter-contract";
-import type { JsonValue } from "@hobo/core";
+} from "@hobo/identity-auth-adapter-contract";
 
 import { BETTER_AUTH_PACK_ID } from "./catalog.js";
 import { BetterAuthBundlePlanError } from "./errors.js";

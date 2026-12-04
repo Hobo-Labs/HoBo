@@ -10,12 +10,12 @@
  * because entropy belongs next to the key material rather than in application
  * code.
  */
-import type { ParsedSecretRef } from "@hobo/bindings";
+import type { ParsedSecretRef } from "@hobo/manifest-bindings";
 import {
 	generateSecret,
 	type PackSecretCustodyPort,
 	type PackSecretPolicy,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import { POSTGRES_PACK_ID } from "./manifest.js";
 

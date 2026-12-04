@@ -5,12 +5,12 @@ import {
 	type Lease,
 	LeaseSchema,
 	SandboxPricingSchema,
-} from "@hobo/ci";
-import { createAgent37Client } from "@hobo/provider-agent37";
+} from "@hobo/ci-core";
+import { createAgent37Client } from "@hobo/runners-agent37";
 import {
 	createAgent37FakeServer,
 	generateAgent37TestApiKey,
-} from "@hobo/provider-agent37/fake";
+} from "@hobo/runners-agent37/fake";
 import { describe, expect, it, vi } from "vitest";
 import { createAgent37SandboxDriver } from "../src/agent37-sandbox.js";
 import {

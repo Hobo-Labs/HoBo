@@ -5,8 +5,8 @@ import {
 	createSign,
 	type KeyObject,
 } from "node:crypto";
-import { type CdIssuerSigningKey, createIssuerKms } from "@hobo/hobo-cd";
-import { JwtSvidIssuer, type KmsLike } from "@hobo/identity";
+import { type CdIssuerSigningKey, createIssuerKms } from "@hobo/cd";
+import { JwtSvidIssuer, type KmsLike } from "@hobo/identity-core";
 import type { CdSecretReader } from "./cd-store.js";
 
 // public-contract: the owner-store entry for the CD SVID signing key.

@@ -1,4 +1,4 @@
-# @hobo/adapter-better-auth
+# @hobo/identity-better-auth
 
 The default **self-hosted, full-featured** `hobo:auth` issuer adapter (ADR-0161).
 
@@ -98,7 +98,7 @@ import {
 	BETTER_AUTH_DESCRIPTOR,
 	mapClaimsToPrincipal,
 	parseBetterAuthConfig,
-} from "@hobo/adapter-better-auth";
+} from "@hobo/identity-better-auth";
 
 const config = parseBetterAuthConfig({
 	basePath: "/api/auth",
@@ -178,8 +178,8 @@ Read this before assuming what the package does.
   bodies are asserted by this package's unit tests against the same parse
   boundaries; `contracts/pact-inventory.md` records the status as `pact_only`
   rather than claiming provider verification.
-- **The registered secret-ref scheme list is mirrored from `@hobo/bindings`, not
+- **The registered secret-ref scheme list is mirrored from `@hobo/manifest-bindings`, not
   imported.** Adapters may not depend on layer-3 packages, so the vocabulary is
-  duplicated and pinned by a test. If `@hobo/bindings` adds a scheme, this list
+  duplicated and pinned by a test. If `@hobo/manifest-bindings` adds a scheme, this list
   must be updated by hand and the test will not catch the omission — only the
   drift within this package.

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
 	createCapabilityProfileRegistry,
 	STANDARD_CAPABILITY_PROFILES,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import { describe, expect, it } from "vitest";
 import {
 	planBetterAuthBundle,

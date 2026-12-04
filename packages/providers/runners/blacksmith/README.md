@@ -1,7 +1,7 @@
-# @hobo/runner-blacksmith
+# @hobo/runners-blacksmith
 
 The REAL Blacksmith.sh execution-host adapter (HOBO-719): the fast-runner
-sibling of `@hobo/runner-github`, implementing both execution-host ports by
+sibling of `@hobo/runners-github`, implementing both execution-host ports by
 substituting the `runs-on` substrate of the GitHub Actions job model.
 
 - **RunnerProvider** (`hobo:runner`) — the SAME job spec that runs on

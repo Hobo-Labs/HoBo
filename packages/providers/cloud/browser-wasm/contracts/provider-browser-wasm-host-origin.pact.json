@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/provider-browser-wasm"
+		"name": "@hobo/cloud-browser-wasm"
 	},
 	"provider": {
 		"name": "BrowserWasmHostAssetOrigin"

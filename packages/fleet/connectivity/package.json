@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/connectivity",
+	"name": "@hobo/fleet-connectivity",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo multi-tenant connectivity foundations: hierarchical naming helpers, overlay (Tailscale/Netbird), pluggable DNS, PolicyEngine, metering, and local named endpoints (portless optional).",
@@ -19,10 +19,10 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*"
+		"@hobo/fleet-core": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"

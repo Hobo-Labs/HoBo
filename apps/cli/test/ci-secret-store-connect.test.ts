@@ -8,8 +8,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { jwtOidcClaimHints } from "@hobo/adapter-infisical";
-import { readSecretStoreBinding } from "@hobo/secret-store-claim";
+import { readSecretStoreBinding } from "@hobo/identity-secret-store-claim";
+import { jwtOidcClaimHints } from "@hobo/secrets-infisical";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { runCiSecretStore } from "../src/ci-secret-store.js";

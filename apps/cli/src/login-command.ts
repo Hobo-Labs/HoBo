@@ -22,7 +22,7 @@ import {
 	createFixtureSession,
 	type LoginCommandDeps,
 	type YardSession,
-} from "@hobo/cli";
+} from "@hobo/commands";
 import type { PrincipalRef } from "@hobo/core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { resolveBrokerUriFromFlags } from "./broker-target.js";
@@ -42,7 +42,7 @@ function isPrincipalKind(
 	}
 }
 
-import { SettingParseError } from "@hobo/hobo-ci";
+import { SettingParseError } from "@hobo/ci";
 import {
 	HoboAlchemyAuthError,
 	type HoboAlchemySessionCustody,

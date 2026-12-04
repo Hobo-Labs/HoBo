@@ -19,13 +19,13 @@
  * `@hobo/cd` depends on no storage adapter; the host opens the store here.
  */
 
-import type { CdStoreSelection } from "@hobo/cd/compose";
+import type { CdStoreSelection } from "@hobo/cd-core/compose";
 import type { DurableEventStore } from "@hobo/core";
 import {
 	createMemoryNodeSqliteDriver,
 	createNodeSqliteDriver,
 	SqliteJournal,
-} from "@hobo/storage-sqlite";
+} from "@hobo/data-eventstore-sqlite";
 
 export type CdFleetStatus = Readonly<{
 	writer: string | undefined;
@@ -96,9 +96,9 @@ async function openFleet(
 		{ continuityFleetPlan, continuityShortfalls },
 		{ cdJournalContinuity, journalMemberModels },
 	] = await Promise.all([
-		import("@hobo/storage-postgres"),
-		import("@hobo/backend-routing"),
-		import("@hobo/hobo-cd"),
+		import("@hobo/data-eventstore-postgres"),
+		import("@hobo/economics-backend-routing"),
+		import("@hobo/cd"),
 	]);
 	const plan = continuityFleetPlan(cdJournalContinuity());
 	const store = createPostgresFleetEventStore({
@@ -181,7 +181,7 @@ export const openCdStore: CdStoreOpener = async (
 			return openFleet(selection, clock, readSecret);
 		case "postgres": {
 			const { createPostgresEventStore } = await import(
-				"@hobo/storage-postgres"
+				"@hobo/data-eventstore-postgres"
 			);
 			const store = createPostgresEventStore({
 				config: {

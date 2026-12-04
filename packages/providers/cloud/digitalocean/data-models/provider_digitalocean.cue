@@ -13,7 +13,7 @@ package hobo
 
 #CapabilityManifestIndex: {
 	schema:         "hobo.capability-manifest-index/v1"
-	providerId:     "@hobo/provider-digitalocean"
+	providerId:     "@hobo/cloud-digitalocean"
 	manifestSchema: "hobo.capability-manifest/v1"
 }
 

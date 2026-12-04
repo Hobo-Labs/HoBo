@@ -153,7 +153,7 @@ function stationIdOf(entry: PactMessage): string {
 
 describe("the pact file itself", () => {
 	it("names the seam it describes", () => {
-		expect(pact.consumer.name).toBe("@hobo/provider-webernetes");
+		expect(pact.consumer.name).toBe("@hobo/cloud-webernetes");
 		expect(pact.provider.name).toBe("WebernetesLocalStationHost");
 		expect(
 			pact.interactions.every((entry) => entry.request.type === "message"),

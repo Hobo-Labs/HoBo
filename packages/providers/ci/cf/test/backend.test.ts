@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CiContext, CiRunnerResult } from "@cloudflare/ci";
-import { executePipeline, parsePipeline } from "@hobo/ci/execution";
+import { executePipeline, parsePipeline } from "@hobo/ci-core/execution";
 import { afterEach, describe, expect, it } from "vitest";
 import { cloudflareCommand, createCloudflareBackend } from "../src/backend.js";
 import { NativeContext } from "./fixtures/native-context.js";

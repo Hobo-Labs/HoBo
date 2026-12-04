@@ -6,7 +6,7 @@ import {
 	RelayJobAnswerSchema,
 	type RelayJobMessage,
 	type RelayJobsConfig,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { z } from "zod";
 import type { GithubTransport } from "../github.js";
 import { parseJitConfig } from "../runner-protocol/jit-config.js";

@@ -9,8 +9,8 @@ import {
 	type Job,
 	type Lease,
 	OfferSchema,
-} from "@hobo/ci";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+} from "@hobo/ci-core";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ResourceUpdatedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";

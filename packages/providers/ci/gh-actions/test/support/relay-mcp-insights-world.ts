@@ -1,5 +1,5 @@
-import { answerRelayJob, NO_ROUTE_FACTS } from "@hobo/ci";
-import type { InsightRun } from "@hobo/ci/insights";
+import { answerRelayJob, NO_ROUTE_FACTS } from "@hobo/ci-core";
+import type { InsightRun } from "@hobo/ci-core/insights";
 import {
 	InMemoryInsightStore,
 	InMemoryMachineRegistry,
@@ -9,7 +9,7 @@ import {
 	InMemoryRunnerOrderSource,
 	testMachineAdvert,
 	testRelayJobMessage,
-} from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core/runner-order/testing";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";

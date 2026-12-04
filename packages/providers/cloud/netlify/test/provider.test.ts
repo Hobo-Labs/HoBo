@@ -9,7 +9,7 @@ import {
 	provisionTemporaryEnvironmentStation,
 } from "../src/temporary-station.js";
 
-describe("@hobo/provider-netlify", () => {
+describe("@hobo/cloud-netlify", () => {
 	it("exposes Matching-honest native ports", () => {
 		const provider = createNetlifyProvider();
 		expect(netlifyNativePorts().length).toBeGreaterThan(0);

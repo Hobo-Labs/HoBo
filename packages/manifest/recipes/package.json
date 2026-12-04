@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/recipes",
+	"name": "@hobo/manifest-recipes",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo deployment recipes: versioned data-driven solution recipes, a pure deterministic recipe compiler that resolves Junction/Yard/Camp/resource/binding topology under hard trust gates, and the canonical pre-provision DeploymentOffer whose acceptance binds to the offer, topology, and catalog digests.",
@@ -18,14 +18,14 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/bindings": "workspace:*",
-		"@hobo/capability-profiles": "workspace:*",
+		"@hobo/manifest-bindings": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*",
-		"@hobo/trust": "workspace:*"
+		"@hobo/redaction": "workspace:*",
+		"@hobo/manifest-trust": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"

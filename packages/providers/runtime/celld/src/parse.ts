@@ -3,7 +3,7 @@ import {
 	type LogicalActorIdentity,
 	parseLogicalActorIdentity,
 } from "@hobo/core";
-import { OVERLAY_PROVIDERS, type OverlayProvider } from "@hobo/fleet";
+import { OVERLAY_PROVIDERS, type OverlayProvider } from "@hobo/fleet-core";
 import {
 	cloneAsJson,
 	isJsonObject,

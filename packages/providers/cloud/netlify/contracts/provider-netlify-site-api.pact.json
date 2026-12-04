@@ -1,5 +1,5 @@
 {
-	"consumer": { "name": "@hobo/provider-netlify" },
+	"consumer": { "name": "@hobo/cloud-netlify" },
 	"provider": { "name": "NetlifySiteApi" },
 	"metadata": {
 		"pactSpecification": { "version": "3.0.0" },

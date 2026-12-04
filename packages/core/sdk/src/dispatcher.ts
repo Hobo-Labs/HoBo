@@ -2,7 +2,7 @@ import {
 	createDispatcherRegistry,
 	type DispatcherRegistry,
 	type DispatchProviderInput,
-} from "@hobo/dispatcher";
+} from "@hobo/economics-dispatcher";
 
 import {
 	deepFreeze,

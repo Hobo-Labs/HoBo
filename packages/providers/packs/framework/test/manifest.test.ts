@@ -1,4 +1,4 @@
-import { describeConcern } from "@hobo/contract-harness";
+import { describeConcern } from "@hobo/testing-contract-harness";
 import {
 	canonicalJson,
 	type PackManifestInput,

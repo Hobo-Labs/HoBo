@@ -13,12 +13,12 @@
     {
       "name": "hobo",
       "binPath": "apps/cli/dist/bin/hobo.js",
-      "packageName": "@hobo/hobo"
+      "packageName": "@hobo/cli"
     },
     {
       "name": "hobo-mcp",
       "binPath": "apps/cli/dist/bin/hobo-mcp.js",
-      "packageName": "@hobo/hobo"
+      "packageName": "@hobo/cli"
     }
   ],
   "binAssessments": [

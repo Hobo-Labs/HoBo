@@ -43,7 +43,7 @@ form of the `iac-opentofu` roadmap entry.
 ## Exports
 
 - `createTerraformAdapter` — the `IacProvider` adapter.
-- `runIacBackendConformance` — the `@hobo/conformance/iac-backend` suite
+- `runIacBackendConformance` — the `@hobo/testing-conformance/iac-backend` suite
   (`preview-diff / apply-outputs / binding-outputs / refresh-clean / destroy-clean`),
   identical assertion names to the Pulumi/Crossplane lanes.
 - `validateIacProgram`, `createTrivialIacProgram`, `createWorkspaceKey`,

@@ -1,4 +1,4 @@
-import type { Job, Lease } from "@hobo/ci";
+import type { Job, Lease } from "@hobo/ci-core";
 import {
 	type PeerCapacityWitness,
 	peersCanAbsorbUnlaunchedRelease,

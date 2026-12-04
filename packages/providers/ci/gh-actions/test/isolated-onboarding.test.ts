@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { RepositorySetupRequestSchema } from "@hobo/ci";
+import { RepositorySetupRequestSchema } from "@hobo/ci-core";
 import { describe, expect, it, vi } from "vitest";
 import { prepareIsolatedConnection } from "../src/isolated-onboarding.js";
 

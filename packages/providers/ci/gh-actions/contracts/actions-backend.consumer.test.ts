@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { executePipeline, parsePipeline } from "@hobo/ci";
+import { executePipeline, parsePipeline } from "@hobo/ci-core";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { createActionsBackend } from "../src/actions-backend.js";

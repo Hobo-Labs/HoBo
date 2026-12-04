@@ -10,8 +10,8 @@ import {
 	ConnectionSchema,
 	JobSchema,
 	OfferSchema,
-} from "@hobo/ci";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+} from "@hobo/ci-core";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import type { GithubAppTransport } from "../src/github.js";
 import { HostedRelay } from "../src/hosted-relay.js";
 import type { GithubClaims, IdentityVerifier } from "../src/oidc.js";

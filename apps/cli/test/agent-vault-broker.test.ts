@@ -1,15 +1,15 @@
 import {
-	type AgentVaultService,
-	type AgentVaultSessionService,
-	type InfisicalAgentVaultApi,
-	InfisicalError,
-} from "@hobo/adapter-infisical";
-import {
 	type AgentVaultProxyLaunch,
 	type AgentVaultProxyRoute,
 	AgentVaultProxyStartError,
 	type LaunchAgentVaultProxy,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
+import {
+	type AgentVaultService,
+	type AgentVaultSessionService,
+	type InfisicalAgentVaultApi,
+	InfisicalError,
+} from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
 
 import {

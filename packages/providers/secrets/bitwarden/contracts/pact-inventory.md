@@ -1,4 +1,4 @@
-# `@hobo/adapter-bitwarden` PACT inventory
+# `@hobo/secrets-bitwarden` PACT inventory
 
 The boundary is the official Bitwarden SDK's client, as the adapter calls it.
 The SDK is in-process, so the pact records each call as a pseudo-HTTP request

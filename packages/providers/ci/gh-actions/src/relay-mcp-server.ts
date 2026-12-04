@@ -10,12 +10,12 @@ import {
 	type CiObserver,
 	type Lease,
 	type SequencedCiEvent,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	FleetVerdictSchema,
 	FleetViewSchema,
 	MemberRecordSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	McpServer,
 	ResourceTemplate,

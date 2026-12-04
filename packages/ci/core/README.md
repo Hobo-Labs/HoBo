@@ -10,18 +10,18 @@ from changing that metadata.
 
 | SDK | State |
 | --- | --- |
-| `@hobo/ci` | Portable pipelines, allocation routing and durable budget reservations |
+| `@hobo/ci-core` | Portable pipelines, allocation routing and durable budget reservations |
 | [`@hobo/ci-gh-actions`](../../providers/ci/gh-actions/README.md) | The relay (one core, with its Node service host for `hobo ci serve` and the container image), tenant API, repository installer and JIT-runner host |
 | [`@hobo/ci-vercel`](../../providers/ci/vercel/README.md) | The Vercel host of that same relay, and local execution of Vercel CI-tagged Turbo checks |
 | [`@hobo/ci-dagger`](../../providers/ci/dagger/README.md) | Native Dagger CI checks on local/self-hosted engines and portable SDK adapter |
 | [`@hobo/ci-cf`](../../providers/ci/cf/README.md) | Implemented native Cloudflare CI adapter |
 | [`@hobo/ci-ado`](../../providers/ci/ado/README.md) | Local command checks and self-hosted Azure Pipelines configuration |
 
-`@hobo/ci/app` exports the provider-neutral SDK Bindles for the CI relay and its
+`@hobo/ci-core/app` exports the provider-neutral SDK Bindles for the CI relay and its
 cache, configuration and runner peers. GitHub App and GitHub Actions runner
 declarations (`ciGithubAppBindle`, Actions relay routing, and `runs-on` parsing)
-live in `@hobo/ci-gh-actions`; `@hobo/ci/domain`, `@hobo/ci/cluster`,
-`@hobo/ci/host`, `@hobo/ci/app`, and non-GitHub CI adapters (`@hobo/ci-ado`,
+live in `@hobo/ci-gh-actions`; `@hobo/ci-core/domain`, `@hobo/ci-core/cluster`,
+`@hobo/ci-core/host`, `@hobo/ci-core/app`, and non-GitHub CI adapters (`@hobo/ci-ado`,
 `@hobo/ci-cf`, `@hobo/ci-dagger`) remain provider-neutral (`RunnerLabel` and
 `"hosted"` tier) and are verified by `test/github-boundary.test.ts`. The relay
 declares a project, an object-store member, its API, queues and repair schedule
@@ -124,7 +124,7 @@ and a SQLite journal written before the index existed. The relay's MCP server is
 
 ## Lease stores
 
-`SqliteCiStore` (`@hobo/ci/sqlite`) is the durable lease store: one file, one
+`SqliteCiStore` (`@hobo/ci-core/sqlite`) is the durable lease store: one file, one
 writer, used by `hobo ci serve` and the box worker. The hosted relay keeps no
 durable state; its store is the [cache store](../../providers/ci/gh-actions/README.md#relay-cache-store) in
 `@hobo/ci-gh-actions`. The PostgreSQL store (`PostgresCiStore`), its schema and
@@ -192,7 +192,7 @@ Routing considers only enabled, acknowledged provider offers owned by this accou
 It reserves the complete host timeout, including startup, under a durable transaction.
 The default `min-cost` objective chooses the lowest complete projected paid cost.
 Explicit `maximize-credits` first prefers offers consuming usable measured free
-allocation, then minimizes their paid remainder. `@hobo/dispatcher` applies
+allocation, then minimizes their paid remainder. `@hobo/economics-dispatcher` applies
 deterministic tie-breaking. A partial free allowance can leave a paid remainder
 that costs more than a fully paid alternative.
 A job stays on its selected machine until it finishes.
@@ -221,7 +221,7 @@ runner consumes two base minutes for each runner minute. Convert a freshly
 measured balance before publishing the offer:
 
 ```ts
-import { providerFreeRunnerMinutes } from '@hobo/ci';
+import { providerFreeRunnerMinutes } from '@hobo/ci-core';
 
 const freeMinutes = providerFreeRunnerMinutes({
   provider: 'blacksmith',
@@ -263,7 +263,7 @@ The relay owns the `ci.*` command/event lifecycle and SQLite projection.
 
 ## Allocation and lease semantics
 
-`@hobo/ci` removes offers that fail budget, freshness, capability/readiness or
+`@hobo/ci-core` removes offers that fail budget, freshness, capability/readiness or
 concurrency eligibility, then calls the existing Dispatcher. A ranking score
 never authorizes spend. Routing has no network effects: the durable actor commits
 `ci.LeaseReserved` and its outbox projection in one SQLite transaction before any
@@ -324,7 +324,7 @@ SQLite actor and `SqliteCiStore`:
   plus holds of in-flight leases; the Station budget-signal bridge does not reach
   it, and Broker budget-policy accounts are unsupported there.
 
-Validation: `pnpm --filter @hobo/ci build`, `pnpm --filter @hobo/ci test`,
+Validation: `pnpm --filter @hobo/ci-core build`, `pnpm --filter @hobo/ci-core test`,
 `pnpm codegen --filter packages/ci/core`, and
 `pnpm codegen:check --filter packages/ci/core`.
 
@@ -391,7 +391,7 @@ binary file artifacts and acknowledged cancellation. The same fixture corpus
 executes real local commands through every shipped adapter.
 
 ```ts
-import { parsePipeline, executePipeline } from '@hobo/ci';
+import { parsePipeline, executePipeline } from '@hobo/ci-core';
 import { createActionsBackend } from '@hobo/ci-gh-actions';
 
 const boundBackend = createActionsBackend({workspace: process.cwd()});
@@ -412,7 +412,7 @@ a different source directory/revision while reusing an old ID does not request
 a new run. Relative workspace paths are portable; host absolute paths and
 provider-specific toolchain/environment defaults are not part of this contract.
 
-`@hobo/ci/testing` provides `createScriptedPipelineBackend` for tests of the
+`@hobo/ci-core/testing` provides `createScriptedPipelineBackend` for tests of the
 same `PipelineBackend` interface. Supply a backend kind and optional handlers
 for opening a session, running steps, producing artifact bytes, closing, and
 observing final usage. The returned `port` can be passed to `executePipeline`
@@ -430,9 +430,9 @@ durability or billing finality.
 
 ## Apply routing and budgets
 
-The Node coordinator `PipelineScheduler` from `@hobo/ci/scheduler` uses
-`LeaseStore` from `@hobo/ci/store`. The Actions relay uses the same ledger
-(its SQLite store, `SqliteCiStore` from `@hobo/ci/sqlite`, wraps `LeaseStore`),
+The Node coordinator `PipelineScheduler` from `@hobo/ci-core/scheduler` uses
+`LeaseStore` from `@hobo/ci-core/store`. The Actions relay uses the same ledger
+(its SQLite store, `SqliteCiStore` from `@hobo/ci-core/sqlite`, wraps `LeaseStore`),
 so its reservations and native
 pipelines cannot spend the same balance.
 Bind eligible account offer IDs to real, account-scoped backend contexts;
@@ -469,7 +469,7 @@ itself use that denial type only for definitive refusals before an admission
 write; an uncertain commit or transport failure must use a different error.
 
 The root entrypoint and scheduler target Node. Cloudflare Workers import the
-portable `@hobo/ci/execution` entrypoint, which has no Node ledger or Dispatcher
+portable `@hobo/ci-core/execution` entrypoint, which has no Node ledger or Dispatcher
 imports. Budget admission belongs to the authenticated control plane before
 the Worker pipeline starts. Native adapters execute inside their explicitly
 bound engine/workspace; the Node relay does not become a vendor runner.
@@ -488,7 +488,7 @@ in the SDK policy, then connect a scoped observation publisher to Broker:
 
 ```ts
 import { createCiRelayClient } from "@hobo/ci-gh-actions/client";
-import { createHostedCiBudgetRoutingBridge } from "@hobo/ci";
+import { createHostedCiBudgetRoutingBridge } from "@hobo/ci-core";
 
 const bridge = createHostedCiBudgetRoutingBridge({
   accountId: "acme",
@@ -514,9 +514,9 @@ projected cost after applicable free allocation, within account and provider bud
 Offer IDs below refer to offers already configured on that account.
 
 ```ts
-import type { BudgetSignal } from "@hobo/broker";
+import type { BudgetSignal } from "@hobo/economics-broker";
 import { createCiRelayClient } from "@hobo/ci-gh-actions/client";
-import { createCiBudgetRoutingBridge } from "@hobo/ci";
+import { createCiBudgetRoutingBridge } from "@hobo/ci-core";
 
 export function ciBudgetSubscriber(accountToken: () => Promise<string>) {
   const bridge = createCiBudgetRoutingBridge({
@@ -584,7 +584,7 @@ Allocation routing above ranks published offers by cost; a runner order is
 walked as written.
 
 ```ts
-import { decideRunnerRoute, parseRunnerOrder } from "@hobo/ci";
+import { decideRunnerRoute, parseRunnerOrder } from "@hobo/ci-core";
 
 const order = parseRunnerOrder(
   '{"steps":[{"key":"machine"},{"key":"github","minutesLimitPercent":80},{"key":"depot"}]}',
@@ -600,7 +600,7 @@ from the journal without re-walking anything.
 
 ## CI insights
 
-`@hobo/ci/insights` holds the reports that turn a repository's runs into
+`@hobo/ci-core/insights` holds the reports that turn a repository's runs into
 answers. They are pure functions over plain run, job and step values
 (`InsightRun`, `InsightJob`, `InsightStep`); whoever reads GitHub or a relay
 journal parses into those types first.
@@ -678,7 +678,7 @@ manual budget period; it rejects automatic rollover until that is implemented.
 Empty threshold `allow` arrays mean pause when the threshold is active.
 
 ```ts
-import { defineCiPolicy } from '@hobo/ci';
+import { defineCiPolicy } from '@hobo/ci-core';
 
 const policy = defineCiPolicy({
   accountId: 'acme', tenantId: 'acme',
@@ -724,10 +724,10 @@ The binding executes its host workspace directly and retains the scheduler's
 durable lease/result replay. It does not install agents or queue remote pipelines.
 Account prices and entitlements require authorized observations.
 
-The Node-only `@hobo/ci/workspace-backend` entrypoint owns shared POSIX process,
+The Node-only `@hobo/ci-core/workspace-backend` entrypoint owns shared POSIX process,
 path, cancellation and bounded-file artifact handling for Actions and ADO. It
 inherits only host plumbing and explicit step environments. The Worker-safe
-`@hobo/ci/execution` entrypoint remains free of Node process/filesystem imports.
+`@hobo/ci-core/execution` entrypoint remains free of Node process/filesystem imports.
 
 ## Runner routing
 
@@ -744,16 +744,16 @@ hobo fleet, ARC, a local box and GitHub-hosted. `memoryAdmitHeadroom` and
 memory fits a host now. The generated parts of the docs site's runner routing
 pages come from `scripts/runner-routing-docs.ts`.
 
-The compute mesh that used to live here (`@hobo/ci/mesh`: ranking, claiming,
+The compute mesh that used to live here (`@hobo/ci-core/mesh`: ranking, claiming,
 reliability, reports and the hand-edited trusted-key list) is gone. Ranking,
-claims, observation and member identity are `@hobo/fleet`'s; the hobo fleet's
+claims, observation and member identity are `@hobo/fleet-core`'s; the hobo fleet's
 verdict replaces the repository variables the relay used to publish.
 
 ## HoBo's own builds as Freight
 
 HoBo delivers itself through HoBo: when HoBo CI builds `main`, each
 deliverable leaves the run as Freight that a `HOBO_CI` Freight source in
-[`@hobo/cd`](../../cd/core/src/freight/README.md) reads (`src/freight.ts`).
+[`@hobo/cd-core`](../../cd/core/src/freight/README.md) reads (`src/freight.ts`).
 
 | Deliverable (`HOBO_DELIVERABLES`) | Bindle | CI output path | Kind |
 | --- | --- | --- | --- |
@@ -764,16 +764,16 @@ deliverable leaves the run as Freight that a `HOBO_CI` Freight source in
 | `site` | `hobo-site` | `site/bundle` | `STATIC_ASSETS` |
 
 The relay and runner-fleet rows are the Bindles and paths `hoboSelfDeliverySources`
-in `@hobo/cd` subscribes to. For each deliverable a build emits three CI
+in `@hobo/cd-core` subscribes to. For each deliverable a build emits three CI
 outputs (`ciFreightOutputs`):
 
 - its bytes at the output path;
 - `<path>.freight.json`, a `hobo.freight-manifest/v1` document. It is the same
-  canonical document `@hobo/cd`'s `writeFreightManifest` writes, byte for
+  canonical document `@hobo/cd-core`'s `writeFreightManifest` writes, byte for
   byte (`test/fixtures/relay-freight-manifest.json` was written by
-  `@hobo/cd`). `@hobo/ci` cannot import `@hobo/cd`: `@hobo/cd` depends on
-  `@hobo/stations`, which depends on `@hobo/ci`, so the schema is the contract
-  and not a shared module. `writeCiFreightManifest` refuses what the `@hobo/cd`
+  `@hobo/cd-core`). `@hobo/ci-core` cannot import `@hobo/cd-core`: `@hobo/cd-core` depends on
+  `@hobo/stations`, which depends on `@hobo/ci-core`, so the schema is the contract
+  and not a shared module. `writeCiFreightManifest` refuses what the `@hobo/cd-core`
   parse boundary refuses, with the same codes (`freight-manifest-invalid`,
   `freight-secret-in-record`), and never redacts;
 - `freight/provenance.intoto.json`, one in-toto Statement v1 with an SLSA
@@ -787,7 +787,7 @@ The declaration hash is sha256 over the deliverable's canonical declaration
 with the same bytes is new Freight. Every build is bound to one commit; a
 build without a 7-64 hex commit is refused.
 
-A `@hobo/ci` pipeline exposes the outputs with `ciFreightPipelineArtifacts`:
+A `@hobo/ci-core` pipeline exposes the outputs with `ciFreightPipelineArtifacts`:
 they become `PipelineArtifact`s of a passing result, which the store journals
 as `ci.PipelineResultObserved`, the event a `HOBO_CI` source's `CiEventReader`
 reads. An output over the one MiB artifact limit is refused, not truncated.
@@ -804,7 +804,7 @@ credential and records nothing in CD. Deliverables the workflow does not build
 (relay bundle, runner image, site bundle) are printed as
 `skipped <id>: not built by this run`; nothing is invented for them. Reading
 GitHub run artifacts as a `CiEventReader` is not built yet: today a `HOBO_CI`
-source reads the `@hobo/ci` store.
+source reads the `@hobo/ci-core` store.
 
 ## GitHub Actions fabric (Hobo-Labs/HoBo)
 
@@ -916,14 +916,14 @@ The records, frozen names and ports a relay job is answered through, and
 `answerRelayJob`, the one function a relay node calls
 are described in [RELAY-JOB.md](RELAY-JOB.md). In-memory fakes of
 every port and their conformance functions are exported as
-`@hobo/ci/runner-order/testing`.
+`@hobo/ci-core/runner-order/testing`.
 
 ## Route journal and activity
 
 The route journal keeps every relay job a node was asked and every answer it
 gave (`runner.route.Requested` and `runner.route.Decided`), so "where did this
 job run, and why" can be read after the run (ADR-0183).
-`SqliteRouteJournal`, exported as `@hobo/ci/runner-order/journal-sqlite`, is
+`SqliteRouteJournal`, exported as `@hobo/ci-core/runner-order/journal-sqlite`, is
 the `RouteJournal` port on SQLite (ADR-0135):
 
 - It takes the store's existing `DatabaseSync` handle as a constructor
@@ -936,12 +936,12 @@ the `RouteJournal` port on SQLite (ADR-0135):
 - It keeps entries for 90 days (`ROUTE_JOURNAL_RETENTION_MS`), measured
   against a clock passed in as `nowMs`. Older entries are hidden from reads at
   once and deleted on the next write or `prune()`.
-- It passes `routeJournalConformance` from `@hobo/ci/runner-order/testing`
+- It passes `routeJournalConformance` from `@hobo/ci-core/runner-order/testing`
   when given a clock near the conformance events, such as
   `{ nowMs: () => 10_000 }`; under the system clock those events are past
   retention and are dropped on record.
 
-`activityFeed(events, filter)`, exported from `@hobo/ci`, reads journal
+`activityFeed(events, filter)`, exported from `@hobo/ci-core`, reads journal
 entries back as one entry per relay job: where it went (`runner`, `step`,
 `machineId`), the outcome (`routed`, `waiting`, `none`, or `pending` when it
 was asked and has no answer yet), one sentence saying why, and every step the
@@ -963,11 +963,11 @@ it keeps a job's first answer when the answer is redelivered.
 ## Machine registry
 
 A connected machine is kept in a machine registry (ADR-0183). The rules are in
-`src/runner-order/machine-registry.ts`; `@hobo/ci/runner-order/machine-registry-sqlite`
+`src/runner-order/machine-registry.ts`; `@hobo/ci-core/runner-order/machine-registry-sqlite`
 keeps them in the host's SQLite file (ADR-0135).
 
 - A machine signs each advert with its machine identity key (Ed25519,
-  `generateMachineIdentity` and `machineIdentityFromPem` in `@hobo/ci`), and the advert names that key. The key is pinned
+  `generateMachineIdentity` and `machineIdentityFromPem` in `@hobo/ci-core`), and the advert names that key. The key is pinned
   on first use (TOFU); no trusted-key set vouches for it. An advert for the same id under
   another key, or from another account, is refused and gives a
   `machine.taken_over` event; it stays refused until the owner removes the
@@ -1028,7 +1028,7 @@ it cannot read, so a missing measurement never blocks a step.
   machines to the owner, which the entry records as its reason. These rates
   price spend only; they do not take part in runner balancing.
 - **Provider health.** `SqliteProviderHealthStore`
-  (`@hobo/ci/runner-order/provider-health-sqlite`) keeps one
+  (`@hobo/ci-core/runner-order/provider-health-sqlite`) keeps one
   `ProviderHealthRecord` per runner type in a SQLite file, so a tripped type
   stays tripped across a restart. `feedProviderHealth` records a start when a
   runner took a job, or a miss when the job sat queued past ten minutes, for
@@ -1072,26 +1072,26 @@ yet, and no relay writes the provider-health file today. The wiring, in
 - build `LedgerSpendReader` from the ledger's settled leases and the same
   finished job facts.
 
-## Alchemy Domain: `CiFleet` (`@hobo/ci/domain`)
+## Alchemy Domain: `CiFleet` (`@hobo/ci-core/domain`)
 
-`@hobo/ci/domain` models multi-tier CI runner balancing as an `@alchemy.run/domain` bounded context with branded Effect schemas (`StationId`, `RunnerPoolId`, `JobDispatchId`, `SlotId`, `NonNegativeMicros`, `PositiveConcurrency`, `PositiveMinutes`, `PositiveSeconds`, `PositiveAttempts`) and discriminated tagged-union states:
+`@hobo/ci-core/domain` models multi-tier CI runner balancing as an `@alchemy.run/domain` bounded context with branded Effect schemas (`StationId`, `RunnerPoolId`, `JobDispatchId`, `SlotId`, `NonNegativeMicros`, `PositiveConcurrency`, `PositiveMinutes`, `PositiveSeconds`, `PositiveAttempts`) and discriminated tagged-union states:
 
 - **Aggregates**: `StationFleet` balances traffic across `local`, `hostinger`, `agent37`, `boat`, and `github` runner tiers by role, lowest utilization ratio, lowest cost per minute, and deterministic tier priority while enforcing station and payer budget ceilings (`BudgetCeilingExceeded`, `BudgetCeilingBelowExposure`); `JobDispatch` enforces immutable start-binding (`StartBindingConflict`) and queue expiry through typed command/event transitions.
 - **Saga & External System**: `DispatchJob` executes multi-tier failover across tiers through the `RunnerBackend` `Domain.ExternalSystem` with compensation-safe slot release (`ReleaseBalancedSlot`) on provisioning or bind failures.
 - **Views & API**: `StationCapacityView`, discriminated `RoutingAuditView` (`Unobserved | Queued | Bound | Completed | Failed | Expired`), and `CiFleetApi` expose materialized views and projections, snapshots, and read store queries alongside in-process and HTTP command dispatch.
 - **Superseded persistence removed**: `PostgresStrictFleetStore` and its Testcontainers harness were removed from `fleet` in favor of the `CiFleet` domain model.
 
-## Portable & Rivet Hosting (`@hobo/ci/host`)
+## Portable & Rivet Hosting (`@hobo/ci-core/host`)
 
-`@hobo/ci/host` composes `CiFleet` onto portable runtime platforms outside `src/domain/`:
+`@hobo/ci-core/host` composes `CiFleet` onto portable runtime platforms outside `src/domain/`:
 
 - **Rivet Durable Objects**: `createCiFleetRivetLayer` hosts every `CiFleet` aggregate, view, policy, and saga instance on `@alchemy.run/domain/Rivet` (`DomainRivet.layerDurableObjects`) with per-actor SQLite event store and alarm scheduling.
 - **RivetKit Lease Actor**: `createCiStationLeaseRegistry` defines the `stationLease` RivetKit actor backed by embedded SQLite, live `leaseUpdated` event broadcasts, and scheduled lease expiry verified via `rivetkit/test` (`setupTest`).
-- **Portable Hosts**: `createCiFleetInMemoryLayer` (`Domain.InMemory`) and `createCiFleetSqliteLayer` (`@hobo/storage-sqlite` `createSqliteDomainPlatform`) run identical command/event, snapshot, and materialized view behavior locally and over HTTP (`Domain.protocolHttp`).
+- **Portable Hosts**: `createCiFleetInMemoryLayer` (`Domain.InMemory`) and `createCiFleetSqliteLayer` (`@hobo/data-eventstore-sqlite` `createSqliteDomainPlatform`) run identical command/event, snapshot, and materialized view behavior locally and over HTTP (`Domain.protocolHttp`).
 
-## Effect Cluster Fleet Coordination (`@hobo/ci/cluster`)
+## Effect Cluster Fleet Coordination (`@hobo/ci-core/cluster`)
 
-`@hobo/ci/cluster` coordinates multi-tier runner fleets using `effect/cluster`:
+`@hobo/ci-core/cluster` coordinates multi-tier runner fleets using `effect/cluster`:
 
 - **`StationFleetCoordinator` Entity**: serializes allocation per station shard (`concurrency: 1`) with `ClusterSchema.Persisted` RPCs (`ConfigureBudget`, `RegisterPool`, `DispatchJob` keyed by `jobId`, `CompleteJob`, `ReapExpiredLeases`) and `StationSnapshot`.
 - **`createFleetLeaseReaperSingleton` (`Singleton.make`)** and **`createFleetHealthSweepCron` (`ClusterCron.make`)**: run single-active lease reaping and non-overlapping scheduled fleet sweeps.

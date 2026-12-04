@@ -1,11 +1,11 @@
+import type { OpenedSecretStore } from "@hobo/ci";
 import {
 	collectStream,
 	type IacOutputs,
 	type IacProgram,
 	type IacProvider,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { EventStore } from "@hobo/core";
-import type { OpenedSecretStore } from "@hobo/hobo-ci";
 import { type JunctionDefinition, junction } from "@hobo/junctions";
 import { yard } from "@hobo/yards";
 
@@ -45,7 +45,7 @@ export class SecretRefExecutionError extends Error {
 /** A provider id as a Yard provider: `@hobo/provider-cloudflare` is `cloudflare`. */
 function yardProviderOf(providerId: string): string {
 	return providerId
-		.replace(/^@hobo\/provider-/u, "")
+		.replace(/^@hobo\/(?:cloud|data)-/u, "")
 		.replace(/^secret-store:/u, "");
 }
 

@@ -2,7 +2,7 @@
 
 Observe-phase posture rules, the pure posture evaluator and the OSCAL
 assessment-results export (ADR-0182: D25). Dependency-free, like the rest of
-`@hobo/policy`. `@hobo/cd`'s Station-side posture service is the only caller
+`@hobo/policy`. `@hobo/cd-core`'s Station-side posture service is the only caller
 that turns evaluations into journal records; agents never evaluate posture.
 
 | File | Holds |

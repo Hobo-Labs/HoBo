@@ -916,7 +916,7 @@ describe("release-hobo pages jobs", () => {
 			/concurrency:\n {6}group: hobo-release-pages\n {6}cancel-in-progress: false/,
 		);
 		const recheck = pages.indexOf("scripts/ci/check-release-pages-stale.mts");
-		const build = pages.indexOf("pnpm --filter hobo-site run build");
+		const build = pages.indexOf("pnpm --filter @hobo/site run build");
 		expect(recheck).toBeGreaterThan(-1);
 		expect(recheck).toBeLessThan(build);
 	});
@@ -944,7 +944,7 @@ describe("release-hobo pages jobs", () => {
 			return pages.slice(from, to < 0 ? pages.length : to);
 		};
 		for (const marker of [
-			"pnpm --filter hobo-site run build",
+			"pnpm --filter @hobo/site run build",
 			"cp -a media/dist/. apps/site/dist/media/",
 			"deploy-site.mts --release-freight apps/site/dist",
 		])
@@ -1009,7 +1009,7 @@ describe("release-hobo pages jobs", () => {
 
 	it("publishes the art catalogue with the site, as scripts/deploy-site.mts does", () => {
 		const pages = job("release-pages");
-		const site = pages.indexOf("pnpm --filter hobo-site run build");
+		const site = pages.indexOf("pnpm --filter @hobo/site run build");
 		const media = pages.indexOf("pnpm --filter hobo-media run build");
 		const nest = pages.indexOf("cp -a media/dist/. apps/site/dist/media/");
 		const deploy = pages.indexOf(

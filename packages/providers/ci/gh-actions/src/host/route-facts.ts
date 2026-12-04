@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { RunnerRouteRequestSchema } from "@hobo/ci";
+import { RunnerRouteRequestSchema } from "@hobo/ci-core";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import { GhRelayRouteFacts } from "../domain/index.js";

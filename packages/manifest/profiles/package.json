@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/capability-profiles",
+	"name": "@hobo/manifest-profiles",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo capability implementation profiles: the provider-neutral semantic layer between Bindle primitives and hosted products (open versioned profile IDs, acyclic refinement graph, requirement parsing, hard-gate compatibility).",
@@ -23,7 +23,7 @@
 		"@hobo/manifest-request": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"
 	},

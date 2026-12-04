@@ -2,7 +2,7 @@ import {
 	newProviderHealth,
 	providerHealthKey,
 	recordProviderOutcome,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	InMemoryMachineRegistry,
 	InMemoryMinutesReader,
@@ -12,7 +12,7 @@ import {
 	runnerOrderSourceConformance,
 	testMachineAdvert,
 	testRouteRequest,
-} from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
 	GithubCiFile,

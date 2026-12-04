@@ -6,8 +6,9 @@
  * error message, a connection string echoed from a provider body, a claim URL
  * that reached an event payload because it looked like ordinary metadata.
  */
-import { parseSecretRef, SecretValue } from "@hobo/bindings";
+
 import { attachBundle, initialState, reduce } from "@hobo/claims";
+import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
 import { describe, expect, it } from "vitest";
 
 import {

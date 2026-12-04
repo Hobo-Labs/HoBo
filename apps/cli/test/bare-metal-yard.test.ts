@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadBindleDefinition } from "@hobo/cli";
+import { loadBindleDefinition } from "@hobo/commands";
 import { must } from "@hobo/core/total-access";
 import { afterEach, describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";

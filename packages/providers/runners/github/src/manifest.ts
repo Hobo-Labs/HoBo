@@ -31,7 +31,7 @@ export const AUTH_SCHEMA = "hobo.provider-auth/v1";
 export const COST_SCHEMA = "hobo.cost/v1";
 
 // public-contract: the provider id every published document carries.
-export const GITHUB_RUNNER_PROVIDER_ID = "@hobo/runner-github";
+export const GITHUB_RUNNER_PROVIDER_ID = "@hobo/runners-github";
 
 export const DEFAULT_REGIONS = ["global"];
 

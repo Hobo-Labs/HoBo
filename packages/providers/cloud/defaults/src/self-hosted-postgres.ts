@@ -1,3 +1,26 @@
+import { EQUIVALENCE_CLASSES as AWS, AWS_HOST_FORMS } from "@hobo/cloud-aws";
+import {
+	EQUIVALENCE_CLASSES as AZURE,
+	AZURE_HOST_FORMS,
+} from "@hobo/cloud-azure";
+import { EQUIVALENCE_CLASSES as CLOUDFLARE } from "@hobo/cloud-cloudflare";
+import {
+	EQUIVALENCE_CLASSES as DIGITALOCEAN,
+	DIGITALOCEAN_HOST_FORMS,
+} from "@hobo/cloud-digitalocean";
+import { EQUIVALENCE_CLASSES as GCP, GCP_HOST_FORMS } from "@hobo/cloud-gcp";
+import { EQUIVALENCE_CLASSES as HETZNER } from "@hobo/cloud-hetzner";
+import { EQUIVALENCE_CLASSES as HOSTINGER } from "@hobo/cloud-hostinger";
+import {
+	EQUIVALENCE_CLASSES as KUBERNETES,
+	KUBERNETES_HOST_FORMS,
+} from "@hobo/cloud-kubernetes";
+import { EQUIVALENCE_CLASSES as NETLIFY } from "@hobo/cloud-netlify";
+import {
+	EQUIVALENCE_CLASSES as RAILWAY,
+	RAILWAY_HOST_FORMS,
+} from "@hobo/cloud-railway";
+import { EQUIVALENCE_CLASSES as VERCEL } from "@hobo/cloud-vercel";
 import {
 	assessSelfHostedDataStore,
 	type RegisteredCatalogRow,
@@ -6,29 +29,6 @@ import {
 	type RegisteredHostForm,
 	type SelfHostAssessment,
 } from "@hobo/core";
-import { EQUIVALENCE_CLASSES as AWS, AWS_HOST_FORMS } from "@hobo/provider-aws";
-import {
-	EQUIVALENCE_CLASSES as AZURE,
-	AZURE_HOST_FORMS,
-} from "@hobo/provider-azure";
-import { EQUIVALENCE_CLASSES as CLOUDFLARE } from "@hobo/provider-cloudflare";
-import {
-	EQUIVALENCE_CLASSES as DIGITALOCEAN,
-	DIGITALOCEAN_HOST_FORMS,
-} from "@hobo/provider-digitalocean";
-import { EQUIVALENCE_CLASSES as GCP, GCP_HOST_FORMS } from "@hobo/provider-gcp";
-import { EQUIVALENCE_CLASSES as HETZNER } from "@hobo/provider-hetzner";
-import { EQUIVALENCE_CLASSES as HOSTINGER } from "@hobo/provider-hostinger";
-import {
-	EQUIVALENCE_CLASSES as KUBERNETES,
-	KUBERNETES_HOST_FORMS,
-} from "@hobo/provider-kubernetes";
-import { EQUIVALENCE_CLASSES as NETLIFY } from "@hobo/provider-netlify";
-import {
-	EQUIVALENCE_CLASSES as RAILWAY,
-	RAILWAY_HOST_FORMS,
-} from "@hobo/provider-railway";
-import { EQUIVALENCE_CLASSES as VERCEL } from "@hobo/provider-vercel";
 
 import { PARITY_PROVIDERS, PARITY_SOURCES } from "./parity.js";
 

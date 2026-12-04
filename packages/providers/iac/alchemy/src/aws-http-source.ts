@@ -5,7 +5,7 @@ import type { NotificationPort } from "@hobo/core/notification";
 import {
 	type DurableQueue,
 	inspectAtomicDurableQueue,
-} from "@hobo/runtime/atomic-durable-queue";
+} from "@hobo/runtime-core/atomic-durable-queue";
 import { inspectAwsKmsCryptography } from "./aws-cryptography.js";
 import { type AwsHttpGraph, captureAwsHttpGraph } from "./aws-http-graph.js";
 import {

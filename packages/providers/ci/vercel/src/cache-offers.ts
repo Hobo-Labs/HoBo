@@ -6,7 +6,7 @@ import {
 	parseFleetFinancialModel,
 	parseFleetOffer,
 	parseFleetRoutingMarks,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import { z } from "zod";
 import { RELAY_CACHE_OFFER_DEFAULTS } from "./_generated-assets/relay-offers.js";
 import {

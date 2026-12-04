@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { MachineIsolation } from "@hobo/ci";
+import type { MachineIsolation } from "@hobo/ci-core";
 import {
 	RUNNER_VERSION,
 	runHostProcess,

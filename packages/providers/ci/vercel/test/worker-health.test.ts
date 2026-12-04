@@ -1,7 +1,7 @@
 import {
 	createMemoryRedisExecutor,
 	createRedisEphemeralState,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import { describe, expect, it } from "vitest";
 import { CacheWorkerHealth } from "../src/worker-health-cache.js";
 

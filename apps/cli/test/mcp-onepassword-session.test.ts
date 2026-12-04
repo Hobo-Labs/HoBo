@@ -3,7 +3,7 @@ import { PassThrough } from "node:stream";
 import {
 	type OnePasswordAccessOptions,
 	provisionOnePasswordAccess,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
 import { createHoboMcpServer } from "@hobo/mcp";
 import { describe, expect, it, vi } from "vitest";
 import { ONE_PASSWORD_TEST_TOKEN } from "../../ci/test/support/onepassword-service-account.js";

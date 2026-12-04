@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/r2-object",
+	"name": "@hobo/data-object-r2",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "Bounded, conditional R2 object operations shared by storage adapters.",

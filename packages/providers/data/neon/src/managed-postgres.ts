@@ -1,10 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { parseSecretRef } from "@hobo/bindings";
-import type {
-	ProfileImplementation,
-	SelectionCandidate,
-} from "@hobo/capability-profiles";
 import {
 	type ClaimableOperationKeyDeriver,
 	type ClaimableResolverScope,
@@ -21,6 +16,11 @@ import {
 	type ResourceResolver,
 	slotBinding,
 } from "@hobo/core";
+import { parseSecretRef } from "@hobo/manifest-bindings";
+import type {
+	ProfileImplementation,
+	SelectionCandidate,
+} from "@hobo/manifest-profiles";
 import pg from "pg";
 import {
 	isJsonArray,

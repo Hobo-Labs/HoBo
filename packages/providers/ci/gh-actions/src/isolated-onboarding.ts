@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { ConnectionSchema, type RepositorySetupRequest } from "@hobo/ci";
+import { ConnectionSchema, type RepositorySetupRequest } from "@hobo/ci-core";
 import { z } from "zod";
 import type { ControlPrincipal } from "./control-auth.js";
 import type { OnboardingGithubPort } from "./onboarding.js";

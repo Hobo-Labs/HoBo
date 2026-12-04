@@ -19,7 +19,7 @@ import {
 	PipelineSchema,
 	parsePipeline,
 	parseRelativePath,
-} from "@hobo/ci/execution";
+} from "@hobo/ci-core/execution";
 import {
 	type LocalPreparation,
 	LocalPreparationSchema,

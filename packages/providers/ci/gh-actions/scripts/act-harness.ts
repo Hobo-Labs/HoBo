@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { create } from "@bufbuild/protobuf";
-import { OfferSchema } from "@hobo/ci";
+import { OfferSchema } from "@hobo/ci-core";
 import { z } from "zod";
 import { createHostedRelayRuntime } from "../src/hosted-runtime.js";
 import { createRelayHandler } from "../src/http-handler.js";

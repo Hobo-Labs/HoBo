@@ -30,7 +30,7 @@ const LEDGER_BINDLE = {
 };
 
 describe("hobo add aws (composed catalog entry)", () => {
-	it("installs+approves aws, then plan matches database to @hobo/provider-aws", async () => {
+	it("installs+approves aws, then plan matches database to @hobo/cloud-aws", async () => {
 		const runtime = createDefaultYardRuntime();
 		openStores.push(runtime.store as RuntimeLocalEventStore);
 		const cli = createComposedHoboCli({ yardRuntime: runtime });
@@ -62,13 +62,13 @@ describe("hobo add aws (composed catalog entry)", () => {
 			const ledger = plan.data.resources.find(
 				(r: { name: string }) => r.name === "ledger",
 			);
-			expect(ledger.provider).toBe("@hobo/provider-aws");
+			expect(ledger.provider).toBe("@hobo/cloud-aws");
 
 			const registry = envelope(
 				(await cli.run(["registry", "--json"], { cwd: dir })).stdout,
 			);
 			const row = registry.data.providers.find(
-				(p: { providerId: string }) => p.providerId === "@hobo/provider-aws",
+				(p: { providerId: string }) => p.providerId === "@hobo/cloud-aws",
 			);
 			expect(row.source).toBe("installed");
 			expect(row.approved).toBe(true);

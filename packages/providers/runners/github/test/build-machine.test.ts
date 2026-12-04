@@ -115,7 +115,7 @@ describe("GitHub BuildMachineProvider (hobo:build-machine, replay lane)", () => 
 			provider.execute({ buildId: "big-build", estimatedUnits: 5 }),
 			(error: { code?: string; providerId?: string; buildId?: string }) =>
 				error.code === CREDIT_EXHAUSTED &&
-				error.providerId === "@hobo/runner-github" &&
+				error.providerId === "@hobo/runners-github" &&
 				error.buildId === "big-build",
 		);
 		assert.equal(urls.length, 0);

@@ -1,4 +1,4 @@
-import { type CanonicalValue, sha256Of } from "@hobo/trust";
+import { type CanonicalValue, sha256Of } from "@hobo/manifest-trust";
 
 import type { CapabilityMatrixCandidate } from "./candidate.js";
 import type {

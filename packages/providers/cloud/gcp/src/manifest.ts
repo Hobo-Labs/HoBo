@@ -20,7 +20,7 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-export const GCP_PROVIDER_ID = "@hobo/provider-gcp";
+export const GCP_PROVIDER_ID = "@hobo/cloud-gcp";
 
 export const DEFAULT_REGIONS = ["us-central1", "us-east1", "europe-west1"];
 

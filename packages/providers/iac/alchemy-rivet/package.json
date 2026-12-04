@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/alchemy-rivet",
+	"name": "@hobo/iac-alchemy-rivet",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -23,7 +23,7 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/iac-alchemy": "workspace:*",
-		"@hobo/runtime": "workspace:*",
+		"@hobo/runtime-core": "workspace:*",
 		"@hobo/runtime-rivet": "workspace:*"
 	},
 	"peerDependencies": {

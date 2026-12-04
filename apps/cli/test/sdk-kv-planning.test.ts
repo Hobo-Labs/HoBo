@@ -1,16 +1,16 @@
 import { bindle, collectBindleManifest } from "@hobo/bindles";
-import { targetFromBindleDefinition } from "@hobo/cli";
-import { createRegistryFromProviders, plan } from "@hobo/cloud";
-import { createAwsProvider } from "@hobo/provider-aws";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
-import { createGcpProvider } from "@hobo/provider-gcp";
+import { createAwsProvider } from "@hobo/cloud-aws";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
+import { createGcpProvider } from "@hobo/cloud-gcp";
+import { targetFromBindleDefinition } from "@hobo/commands";
+import { createRegistryFromProviders, plan } from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
 
 describe("SDK key-value planning", () => {
 	it.each([
-		["AWS", createAwsProvider(), "@hobo/provider-aws"],
-		["Cloudflare", createCloudflareProvider(), "@hobo/provider-cloudflare"],
-		["GCP", createGcpProvider(), "@hobo/provider-gcp"],
+		["AWS", createAwsProvider(), "@hobo/cloud-aws"],
+		["Cloudflare", createCloudflareProvider(), "@hobo/cloud-cloudflare"],
+		["GCP", createGcpProvider(), "@hobo/cloud-gcp"],
 	] as const)("plans an unconstrained key-value declaration using %s", (_name, provider, providerId) => {
 		const app = bindle("kv-test", (b) => ({
 			cache: b.kv().allow("get", "set"),

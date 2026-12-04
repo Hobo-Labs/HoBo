@@ -45,7 +45,7 @@ export type {
 	ResourcePlan,
 } from "./types.js";
 
-export const HOBO_PROVIDER_WEBERNETES_PACKAGE = "@hobo/provider-webernetes";
+export const HOBO_PROVIDER_WEBERNETES_PACKAGE = "@hobo/cloud-webernetes";
 export {
 	type AbsentTrafficOffering,
 	defineHostingCoverage,

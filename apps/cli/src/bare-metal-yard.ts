@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { BindleDefinition } from "@hobo/bindles";
 import { bindleScope, descriptorFromHandle } from "@hobo/bindles/topology";
 import { camp } from "@hobo/camps";
-import type { YardRuntime } from "@hobo/cli";
+import type { YardRuntime } from "@hobo/commands";
 import { type Yard, yard } from "@hobo/yards";
 import { createDefaultYardRuntime } from "./compose.js";
 import { defaultHoboHome } from "./hobo-home.js";

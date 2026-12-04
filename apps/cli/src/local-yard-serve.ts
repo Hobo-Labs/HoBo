@@ -1,16 +1,16 @@
 import { createServer, type Server } from "node:http";
-import { loadBindleDefinition } from "@hobo/cli";
-import {
-	attachNamedEndpoints,
-	createInMemoryMeteringSink,
-	createMeteringBus,
-} from "@hobo/connectivity";
+import { loadBindleDefinition } from "@hobo/commands";
 import type {
 	HttpRequest,
 	HttpResponse,
 	ParsedComponentDescriptor,
 } from "@hobo/core";
 import { first, must } from "@hobo/core/total-access";
+import {
+	attachNamedEndpoints,
+	createInMemoryMeteringSink,
+	createMeteringBus,
+} from "@hobo/fleet-connectivity";
 import {
 	createInProcessWasmtimeEngine,
 	createRuntimeLocalComponentHost,

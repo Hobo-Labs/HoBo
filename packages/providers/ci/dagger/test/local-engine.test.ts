@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { executePipeline, parsePipeline } from "@hobo/ci";
+import { executePipeline, parsePipeline } from "@hobo/ci-core";
 import { expect, it } from "vitest";
 import { createDaggerBackend } from "../src/backend.js";
 import { createLocalDaggerConnection } from "./fixtures/local-engine.js";

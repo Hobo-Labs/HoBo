@@ -358,7 +358,7 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 		"packages/providers/secrets/infisical",
 		"packages/providers/secrets/1password",
 		"packages/providers/secrets/bitwarden",
-	])("%s -> @hobo/identity is permitted", (from) => {
+	])("%s -> @hobo/identity-core is permitted", (from) => {
 		expect(
 			validateBoundaryImports([parseWorkspaceEdge({ from, to: IDENTITY })])
 				.errors,
@@ -767,7 +767,7 @@ describe("orchestrators import no database driver and no engine-specific storage
 			"node:sqlite3",
 			"node:fs",
 			"sqlite",
-			"@hobo/storage-sqlite",
+			"@hobo/data-eventstore-sqlite",
 			"@hobo/data-core",
 			"./pg",
 			"",

@@ -1,5 +1,5 @@
 /* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: this preflight checks untrusted source and provider response fields before constructing evidence. */
-import { parseSecretRef } from "@hobo/bindings";
+
 import {
 	canonicalJson,
 	guardTransport,
@@ -7,6 +7,7 @@ import {
 	ResolverError,
 	type TransportRequest,
 } from "@hobo/core";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	type VercelBillingPlan,
 	type VercelDeploymentComponent,

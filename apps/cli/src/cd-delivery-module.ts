@@ -23,7 +23,7 @@ import {
 	PlacementRecordSchema,
 	type TrustedPublisherRecord,
 	TrustedPublisherRecordSchema,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 
 export const DELIVERY_MODULE_EXPORTS = Object.freeze({
 	sources: FreightSourceRecordSchema,

@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EventEnvelope, EventInput, EventStore } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
-import { emit } from "@hobo/events";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { emit } from "@hobo/data-events";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

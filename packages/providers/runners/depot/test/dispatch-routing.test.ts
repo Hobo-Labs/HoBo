@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createBlacksmithRunnerProvider } from "@hobo/runner-blacksmith";
+import { createBlacksmithRunnerProvider } from "@hobo/runners-blacksmith";
 import {
 	CATEGORY_SKUS,
 	createExecutionHostRegistry,
@@ -8,7 +8,7 @@ import {
 	GITHUB_RUNNER_PROVIDER_ID,
 	type GithubFetch,
 	selectExecutionHost,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 import { describe, it } from "vitest";
 
 import {
@@ -47,7 +47,7 @@ function depotClient() {
 	});
 }
 
-const BLACKSMITH_PROVIDER_ID = "@hobo/runner-blacksmith";
+const BLACKSMITH_PROVIDER_ID = "@hobo/runners-blacksmith";
 
 function runnerRegistry() {
 	return createExecutionHostRegistry([

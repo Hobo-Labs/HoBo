@@ -31,7 +31,7 @@ run, status or upload.
 }
 ```
 
-Point `pipelinePath` at your portable `@hobo/ci` Pipeline JSON. Steps contain
+Point `pipelinePath` at your portable `@hobo/ci-core` Pipeline JSON. Steps contain
 literal `argv`, optional workspace-relative `cwd`, and explicit `env` values.
 They execute sequentially and stop at the first nonzero exit. Artifact paths
 name regular files inside the workspace; directories and globs are unsupported.
@@ -205,7 +205,7 @@ are outside this Services adapter.
 
 Protobuf/CUE contracts, valid/invalid fixtures, real subprocess tests and
 deterministic YAML fixtures cover local boundaries. PACT brokers external
-connections for the default acceptance lane through `@hobo/contract-harness`.
+connections for the default acceptance lane through `@hobo/testing-contract-harness`.
 The complete REST Pact declares pool discovery, revision lookup, compiled/shortcut
 previews, pinned queueing, polling, timeline, artifacts, cancellation, redirects
 and authorization failures. Tests exercise the shipped client through both an

@@ -6,7 +6,18 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, toJsonString } from "@bufbuild/protobuf";
-import { ConfigurationSchema } from "@hobo/ci";
+import {
+	CI_SETTINGS,
+	familySettings,
+	hasSecretStoreLocator,
+	loadGithubAppCredentials,
+	type OpenedSecretStore,
+	ownerStore,
+	resolveGithubAppExpectation,
+	withoutSecretEnv,
+	workloadOidcOf,
+} from "@hobo/ci";
+import { ConfigurationSchema } from "@hobo/ci-core";
 import { createDashboardRoute } from "@hobo/ci-dashboard";
 import {
 	type CiJobAdmission,
@@ -30,20 +41,9 @@ import {
 	workerSecretsPayload,
 } from "@hobo/ci-gh-actions/cli-serve";
 import { parseCiAgentBlock } from "@hobo/ci-gh-actions/project-config";
-import type { CommandResult } from "@hobo/cli";
-import { resolveSettings } from "@hobo/connect-ui";
+import type { CommandResult } from "@hobo/commands";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
-import {
-	CI_SETTINGS,
-	familySettings,
-	hasSecretStoreLocator,
-	loadGithubAppCredentials,
-	type OpenedSecretStore,
-	ownerStore,
-	resolveGithubAppExpectation,
-	withoutSecretEnv,
-	workloadOidcOf,
-} from "@hobo/hobo-ci";
+import { resolveSettings } from "@hobo/ui-connect";
 import { z } from "zod";
 import { githubKeyEnvironment } from "./ci-github-keys.js";
 import { ciRepositoryFromRemote } from "./ci-repository.js";

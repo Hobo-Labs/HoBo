@@ -11,7 +11,7 @@
  * advertising a migration path that fails at execution time is worse than
  * advertising one fewer.
  */
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 
 import type { ProcessRunner } from "./cli.js";
 import { parsePostgresConnectionUri } from "./connection-string.js";

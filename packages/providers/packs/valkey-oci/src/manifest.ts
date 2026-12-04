@@ -22,7 +22,7 @@ import {
 	type ParsedPackManifest,
 	packManifestPayloadDigest,
 	parsePackManifest,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import {
 	VALKEY_DATA_MOUNT_PATH,

@@ -1,4 +1,4 @@
-import type { RegistrableProvider } from "@hobo/cloud";
+import type { RegistrableProvider } from "@hobo/control-plane";
 
 // The owner's third-party secret stores as providers of the `secretRef` port:
 // `hobo add infisical`, `hobo add bitwarden`, `hobo add 1password`.

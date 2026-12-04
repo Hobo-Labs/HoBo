@@ -9,7 +9,7 @@ import {
 	type WorkflowJobPlan,
 	type WorkflowPlan,
 } from "@hobo/ci-gh-actions/cli-serve";
-import type { CommandResult } from "@hobo/cli";
+import type { CommandResult } from "@hobo/commands";
 
 export type CiInitOptions = Readonly<
 	Record<string, string | boolean | readonly string[] | undefined>

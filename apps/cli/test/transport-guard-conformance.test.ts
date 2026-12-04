@@ -28,27 +28,28 @@
  * real certificate — those remain the host's obligations. Passing here is not
  * evidence that a live call was made.
  */
+
+import { guardedAwsTransport } from "@hobo/cloud-aws";
+import { guardedAzureTransport } from "@hobo/cloud-azure";
+import { guardedCloudflareTransport } from "@hobo/cloud-cloudflare";
+import {
+	guardedDigitalOceanTransport,
+	guardedFunctionsTransport,
+	guardedSpacesTransport,
+} from "@hobo/cloud-digitalocean";
+import { guardedGcpTransport } from "@hobo/cloud-gcp";
+import {
+	guardedHetznerTransport,
+	guardedHetznerUnifiedApiTransport,
+	guardedObjectStorageTransport,
+} from "@hobo/cloud-hetzner";
+import { guardedHostingerTransport } from "@hobo/cloud-hostinger";
+import { guardedKubernetesTransport } from "@hobo/cloud-kubernetes";
 import type {
 	HttpTransport,
 	TransportGuardErrorCode,
 	TransportRequest,
 } from "@hobo/core";
-import { guardedAwsTransport } from "@hobo/provider-aws";
-import { guardedAzureTransport } from "@hobo/provider-azure";
-import { guardedCloudflareTransport } from "@hobo/provider-cloudflare";
-import {
-	guardedDigitalOceanTransport,
-	guardedFunctionsTransport,
-	guardedSpacesTransport,
-} from "@hobo/provider-digitalocean";
-import { guardedGcpTransport } from "@hobo/provider-gcp";
-import {
-	guardedHetznerTransport,
-	guardedHetznerUnifiedApiTransport,
-	guardedObjectStorageTransport,
-} from "@hobo/provider-hetzner";
-import { guardedHostingerTransport } from "@hobo/provider-hostinger";
-import { guardedKubernetesTransport } from "@hobo/provider-kubernetes";
 import { describe, expect, it } from "vitest";
 
 /** A transport that records whether it was ever reached. A refused request

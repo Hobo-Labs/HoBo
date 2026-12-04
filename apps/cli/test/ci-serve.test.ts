@@ -4,13 +4,14 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { create, toJsonString } from "@bufbuild/protobuf";
+import { type OpenedSecretStore, secretStoreLocatorPath } from "@hobo/ci";
 import {
 	ConfigurationSchema,
 	ConfigurationStateSchema,
 	ConnectionSchema,
 	DesiredCiPolicySchema,
 	defineCiPolicy,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	createAdmissionOrder,
 	createGithubAppManifest,
@@ -19,8 +20,7 @@ import {
 	type RelayWiring,
 } from "@hobo/ci-gh-actions";
 import { startRelayFromEnvironment } from "@hobo/ci-gh-actions/cli-serve";
-import { type OpenedSecretStore, secretStoreLocatorPath } from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { importGithubKey } from "../src/ci-github-keys.js";

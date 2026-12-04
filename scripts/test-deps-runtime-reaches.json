@@ -4,21 +4,21 @@
 			"from": "packages/runtime/core/test/durable-messaging-packaging.test.ts",
 			"needs": [
 				"@hobo/core#build",
-				"@hobo/wit#build"
+				"@hobo/runtime-wit#build"
 			],
 			"why": "packs the core and WIT packages from their workspace directories into a hoisted consumer"
 		},
 		{
 			"from": "packages/runtime/core/test/durable-queue-async-component.test.ts",
 			"needs": [
-				"@hobo/wit#build"
+				"@hobo/runtime-wit#build"
 			],
 			"why": "builds an asynchronous queue component using WIT tools and sources reached through a computed path"
 		},
 		{
 			"from": "packages/providers/runtime/rivet/test/durable-topic-async-live.test.ts",
 			"needs": [
-				"@hobo/wit#build"
+				"@hobo/runtime-wit#build"
 			],
 			"why": "loads WIT sources and component tools from the sibling workspace"
 		},
@@ -26,14 +26,14 @@
 			"from": "packages/providers/iac/alchemy/test/core-isolation.test.ts",
 			"needs": [
 				"@hobo/bindles#build",
-				"@hobo/cloud#build",
+				"@hobo/control-plane#build",
 				"@hobo/core#build",
-				"@hobo/dispatcher#build",
+				"@hobo/economics-dispatcher#build",
 				"@hobo/policy#build",
-				"@hobo/pricing#build",
-				"@hobo/provider-manifest#build",
-				"@hobo/runtime#build",
-				"@hobo/wit#build"
+				"@hobo/economics-pricing#build",
+				"@hobo/manifest-provider#build",
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-wit#build"
 			],
 			"why": "scans the shared core, bindles, cloud, policy, pricing, provider-manifest, runtime and WIT package sources on disk for Alchemy references, and dispatcher sources for the narrow @alchemy.run/domain allowance"
 		},
@@ -41,7 +41,7 @@
 			"from": "packages/runtime/core/test/durable-messaging-async-component.test.ts",
 			"needs": [
 				"@hobo/core#build",
-				"@hobo/wit#build"
+				"@hobo/runtime-wit#build"
 			],
 			"why": "builds a real component using the WIT package's tools and sources, then loads core's built messaging limits by a computed file URL"
 		},
@@ -49,7 +49,7 @@
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-topic-live.mjs",
 			"needs": [
 				"@hobo/iac-alchemy#build",
-				"@hobo/runtime#build",
+				"@hobo/runtime-core#build",
 				"@hobo/runtime-rivet#build"
 			],
 			"why": "runs a spawned bindle topic live fixture that loads the adapter and runtime through computed module paths"
@@ -58,7 +58,7 @@
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-topic-live.mjs",
 			"needs": [
 				"@hobo/iac-alchemy#build",
-				"@hobo/runtime#build",
+				"@hobo/runtime-core#build",
 				"@hobo/runtime-rivet#build"
 			],
 			"why": "runs a spawned fixture that loads the adapter and runtime through computed module paths"
@@ -66,15 +66,15 @@
 		{
 			"from": "packages/providers/ci/gh-actions/test/self-update.test.ts",
 			"needs": [
-				"@hobo/ci#build"
+				"@hobo/ci-core#build"
 			],
-			"why": "runs the box daemon's --self-check entry, which imports @hobo/ci and @hobo/ci-gh-actions from their dist; the string \"packages/ci/core\" it holds is one of the daemon's own paths a self-update diffs, not an import"
+			"why": "runs the box daemon's --self-check entry, which imports @hobo/ci-core and @hobo/ci-gh-actions from their dist; the string \"packages/ci/core\" it holds is one of the daemon's own paths a self-update diffs, not an import"
 		},
 		{
 			"from": "packages/core/commands/test/generated-runtime-execution.test.ts",
 			"needs": [
 				"@hobo/core#build",
-				"@hobo/runtime#build",
+				"@hobo/runtime-core#build",
 				"@hobo/runtime-local#build"
 			],
 			"why": "links packages/core/kernel, packages/runtime/core and packages/runtime/local into a generated app and runs its code, which imports them by name"
@@ -83,7 +83,7 @@
 			"from": "packages/core/commands/test/codegen-app-compilation.test.ts",
 			"needs": [
 				"@hobo/core#build",
-				"@hobo/runtime#build"
+				"@hobo/runtime-core#build"
 			],
 			"why": "links packages/core/kernel and packages/runtime/core into a generated project's node_modules/@hobo by a name it computes, and type-checks the generated declarations against their exports' types, dist/index.d.ts"
 		},
@@ -98,14 +98,14 @@
 			"from": "packages/core/commands/test/typescript-project-codegen-ambient-and-aliases.test.ts",
 			"needs": [
 				"@hobo/core#build",
-				"@hobo/runtime#build"
+				"@hobo/runtime-core#build"
 			],
 			"why": "links packages/runtime/core and packages/core/kernel by a name it computes into a generated project's node_modules/@hobo, compiles the generated code against their dist/ types and imports it, which imports them by name"
 		},
 		{
 			"from": "packages/core/patterns/test/trainable-greeting.test.ts",
 			"needs": [
-				"@hobo/runtime#build"
+				"@hobo/runtime-core#build"
 			],
 			"why": "links packages/runtime/core into a rendered project's node_modules/@hobo, type-checks the rendered source against its dist/ types and runs it, which imports it by name"
 		},
@@ -122,7 +122,7 @@
 			"needs": [
 				"@hobo/bindles#build"
 			],
-			"why": "loads ../../bindles/dist/index.js by URL"
+			"why": "loads ../../../packages/core/bindles/dist/index.js by URL"
 		},
 		{
 			"from": "apps/cli/test/ci-relay-deploy.test.ts",
@@ -143,7 +143,7 @@
 			"from": "apps/cli/test/ci-up-relay.test.ts",
 			"needs": [
 				"@hobo/ci-vercel#build",
-				"@hobo/hobo-ci#build"
+				"@hobo/ci#build"
 			],
 			"why": "joins apps/ci and packages/providers/ci/vercel from the repository root at run time and builds fixture repositories under the relay project"
 		},

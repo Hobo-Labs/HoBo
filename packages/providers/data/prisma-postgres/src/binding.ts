@@ -5,7 +5,7 @@ import {
 	type ParsedSecretRef,
 	parseCapabilityBinding,
 	parseSecretRef,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 
 import { PrismaProviderError } from "./errors.js";
 

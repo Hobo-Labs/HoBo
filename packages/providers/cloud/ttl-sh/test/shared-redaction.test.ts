@@ -11,7 +11,7 @@
  * growth measurements and the full-size differential (`pnpm run test:deep`).
  */
 
-import { JWT_DETECTOR, KEPT_LOCATOR } from "@hobo/provider-redaction";
+import { JWT_DETECTOR, KEPT_LOCATOR } from "@hobo/redaction";
 import {
 	assertFindsNoLess,
 	assertRevealsNoMore,

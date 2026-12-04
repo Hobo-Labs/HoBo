@@ -3,8 +3,8 @@ import {
 	createHarness,
 	createLocalFeatureClient,
 	FeatureFlagStore,
-} from "@hobo/identity";
-import { createFlagEmulator, createTestHarness } from "@hobo/testing";
+} from "@hobo/identity-core";
+import { createFlagEmulator, createTestHarness } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 import { createFeatureCommand } from "../src/feature-command.js";
 import { isJsonBoolean, isJsonObject, type JsonObject } from "../src/json.js";

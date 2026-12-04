@@ -357,4 +357,4 @@ export {
 } from "./registry/resource-definition-vnext.js";
 export { collectStream, currentFenceToken } from "./store/index.js";
 
-export const HOBO_CLOUD_PACKAGE = "@hobo/cloud";
+export const HOBO_CLOUD_PACKAGE = "@hobo/control-plane";

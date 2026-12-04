@@ -1,20 +1,19 @@
 import { generateKeyPairSync } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-
-import {
-	type InfisicalClient,
-	parseInfisicalBinding,
-} from "@hobo/adapter-infisical";
-import { createGithubAppManifest } from "@hobo/ci-gh-actions";
 import {
 	openTunnel,
 	type RedirectReceiver,
 	redirectReceiverFrom,
 	safePublicOrigin,
 	tunnelCommand,
-} from "@hobo/hobo-ci";
-import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity";
+} from "@hobo/ci";
+import { createGithubAppManifest } from "@hobo/ci-gh-actions";
+import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
+import {
+	type InfisicalClient,
+	parseInfisicalBinding,
+} from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
 
 import {

@@ -1,4 +1,4 @@
-import type { CommandModule } from "@hobo/cli";
+import type { CommandModule } from "@hobo/commands";
 import {
 	COMPONENT_HOST_KINDS,
 	type ComponentHostKind,

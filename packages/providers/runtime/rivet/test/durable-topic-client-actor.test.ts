@@ -2,7 +2,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { durableMessagingOperation } from "@hobo/core";
-import { migrateDurableTopicJournal } from "@hobo/runtime/durable-topic-journal";
+import { migrateDurableTopicJournal } from "@hobo/runtime-core/durable-topic-journal";
 import { ActorHandleRaw } from "rivetkit/client";
 import type { RawAccess } from "rivetkit/db";
 import { expect, it } from "vitest";

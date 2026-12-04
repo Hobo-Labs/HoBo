@@ -36,7 +36,7 @@ import {
 } from "@hobo/trails";
 
 // Hands-off continuous identity (Matching-driven; zero authoring)
-// Public surface is Trails-owned DTOs only — no @hobo/identity types leak.
+// Public surface is Trails-owned DTOs only — no @hobo/identity-core types leak.
 const id = createHandsOffIdentityTrail({ tenant: "acme" });
 activateIdentityContinuousFromMatching({ handle: id });
 
@@ -107,7 +107,7 @@ Trails composes data migrations; it does not implement a storage engine.
   `@hobo/data-<engine>` package can. The package-boundary gate
   (`pnpm run lint:boundaries`) refuses, anywhere under `src/`, an import of an
   engine package, of a database driver (`node:sqlite`, `pg`, `mongodb`, …), or
-  of `@hobo/storage-sqlite` — static, dynamic `import()`, or `require()`, and
+  of `@hobo/data-eventstore-sqlite` — static, dynamic `import()`, or `require()`, and
   whether or not the package is listed only under `devDependencies`. Tests may
   import any of them.
 - **One executor.** `executeDataMigration` is `@hobo/data-core`'s

@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-hetzner",
+	"name": "@hobo/cloud-hetzner",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -22,7 +22,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*"
+		"@hobo/redaction": "workspace:*"
 	},
 	"description": "HoBo Hetzner Cloud CloudProvider: Cloud Servers/Load Balancers/Object Storage behind the agnostic ports."
 }

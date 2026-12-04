@@ -2,13 +2,13 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { canonicalManifestHash, serializeManifest } from "@hobo/bindles";
-import type { CdContext } from "@hobo/cd";
+import type { CdContext } from "@hobo/cd-core";
 import {
 	ArtifactKind,
 	type ArtifactRef,
 	FREIGHT_MANIFEST_SCHEMA,
 	FreightManifestRecordSchema,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import { BuildError, remediationFor } from "../build/errors.js";
 import type {
 	ArtifactKind as BuildArtifactKind,

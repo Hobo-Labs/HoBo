@@ -1,4 +1,4 @@
-# @hobo/provider-neon
+# @hobo/data-neon
 
 Neon PostgreSQL as HoBo products: an anonymous claimable database and an
 account-owned project. Both expose the `data.postgres/v1` capability.
@@ -256,7 +256,7 @@ import {
   createNeonClaimableDatabaseDriver,
   createNeonClient,
   toProvisionReceipt,
-} from "@hobo/provider-neon";
+} from "@hobo/data-neon";
 
 const client = createNeonClient({
   transport: createFetchTransport({ fetchImpl: fetch }),
@@ -292,8 +292,8 @@ Fully offline; every fixture uses obviously fake values
 (`ep-fake-000000…aws.neon.tech`, password `REDACTED`).
 
 ```bash
-pnpm --filter @hobo/provider-neon run build
-pnpm --filter @hobo/provider-neon run test
+pnpm --filter @hobo/data-neon run build
+pnpm --filter @hobo/data-neon run test
 ```
 
 Run both commands after changing the generated boundary models or driver.

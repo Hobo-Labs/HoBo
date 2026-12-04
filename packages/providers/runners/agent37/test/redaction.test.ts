@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { generateAgent37TestApiKey } from "@hobo/provider-agent37/fake";
+import { generateAgent37TestApiKey } from "@hobo/runners-agent37/fake";
 import { describe, expect, it } from "vitest";
 import {
 	Agent37Error,

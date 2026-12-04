@@ -4,7 +4,7 @@
  * returns or throws besides the store id itself (an identifier, not a secret).
  */
 import { parseEphemeralKey, parseEphemeralTtlMs } from "@hobo/core";
-import { KvRedisCompatibleError } from "@hobo/kv-redis-compatible";
+import { KvRedisCompatibleError } from "@hobo/data-kv";
 import { describe, expect, it } from "vitest";
 
 import {

@@ -3,7 +3,7 @@
 		"name": "@hobo/trails"
 	},
 	"provider": {
-		"name": "@hobo/adapter-drizzle"
+		"name": "@hobo/data-drizzle"
 	},
 	"interactions": [
 		{

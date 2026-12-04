@@ -11,7 +11,7 @@
  *   or stdin, never argv. `--dbname=<uri>` would be the convenient call and it
  *   is the one that puts the password in `ps` output for every user on the box.
  */
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 
 import { parsePostgresConnectionUri } from "./connection-string.js";
 import { resolveSecret, type SecretResolverPort } from "./custody.js";

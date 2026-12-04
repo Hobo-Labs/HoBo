@@ -705,7 +705,7 @@ describe("provider surface", () => {
 	const provider = createBrowserWasmProvider();
 
 	it("names itself with the scoped package id", () => {
-		expect(provider.id).toBe("@hobo/provider-browser-wasm");
+		expect(provider.id).toBe("@hobo/cloud-browser-wasm");
 		expect(provider.capabilityManifest().providerId).toBe(provider.id);
 	});
 

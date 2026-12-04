@@ -1,17 +1,17 @@
-# `@hobo/provider-config`
+# `@hobo/cloud-config`
 
 Linked **`wasi:config/store`** provider for HoBo (ADR-0142).
 
 - **Import-optional** — only linked when a component imports config.
 - **Memory offline default** — not OpenBao/Vault.
 - **value-ref + sensitivity** — not ambient secret env.
-- **Not residual secrets** — use `@hobo/identity` SecretsPort / optional adapters.
+- **Not residual secrets** — use `@hobo/identity-core` SecretsPort / optional adapters.
 
 ```ts
 import {
   createMemoryConfigStore,
   linkConfigStoreIfImported,
-} from "@hobo/provider-config";
+} from "@hobo/cloud-config";
 
 const store = linkConfigStoreIfImported({
   imports: ["wasi:config/store@0.2.0"],

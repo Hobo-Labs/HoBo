@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseManifest } from "@hobo/bindles";
-import { type CampId, ReconcileStatus, SetOrigin } from "@hobo/cd";
+import { type CampId, ReconcileStatus, SetOrigin } from "@hobo/cd-core";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
 	createRegistryFromProviders,
 	type IacProvider,
-} from "@hobo/cloud";
-import { createInMemoryActorHost } from "@hobo/data";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+} from "@hobo/control-plane";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -167,9 +167,9 @@ function expectResponse(item: Interaction, actual: JsonObject): void {
 const session = createFixtureSession({ subject: "pact" });
 
 describe("CLI <-> CD boundary pact", () => {
-	it("names the CLI consumer and the @hobo/cd provider", () => {
-		expect(pact.consumer.name).toBe("@hobo/cli");
-		expect(pact.provider.name).toBe("@hobo/cd");
+	it("names the CLI consumer and the @hobo/cd-core provider", () => {
+		expect(pact.consumer.name).toBe("@hobo/commands");
+		expect(pact.provider.name).toBe("@hobo/cd-core");
 		expect(pact.interactions).toHaveLength(6);
 	});
 

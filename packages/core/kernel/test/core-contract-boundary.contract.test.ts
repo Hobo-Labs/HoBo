@@ -16,7 +16,7 @@ describe("CoreContractBoundary pact", () => {
 	it("loads consumer/provider names and envelope parse satisfies the boundary contract", () => {
 		const pact = JSON.parse(readFileSync(pactPath, "utf8"));
 
-		expect(pact.consumer.name).toBe("@hobo/runtime");
+		expect(pact.consumer.name).toBe("@hobo/runtime-core");
 		expect(pact.provider.name).toBe("CoreContractBoundary");
 		expect(pact.metadata.pactSpecification.version).toBe("3.0.0");
 		expect(pact.interactions[0]?.response.body.ok).toBe(true);

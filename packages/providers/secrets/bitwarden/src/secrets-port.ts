@@ -9,7 +9,7 @@
  * relay's runtime reads (ADR-0179 amendment "Secretless first").
  */
 
-import type { SecretsAccessResult, SecretsPort } from "@hobo/identity";
+import type { SecretsAccessResult, SecretsPort } from "@hobo/identity-core";
 import {
 	type ParsedBitwardenBinding,
 	parseBitwardenSecretName,

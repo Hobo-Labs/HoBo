@@ -1,9 +1,9 @@
-import type { CommandModule } from "@hobo/cli";
+import type { CommandModule } from "@hobo/commands";
 import {
 	createContractAssertedDualFixtures,
 	dualVerifyClaims,
 	evaluateCanMigrate,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { createStationClient, listStationIds } from "@hobo/stations";
 import {
 	createContractAssertedTrailFixtures,

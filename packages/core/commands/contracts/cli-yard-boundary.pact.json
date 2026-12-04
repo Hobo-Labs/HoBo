@@ -1,9 +1,9 @@
 {
 	"consumer": {
-		"name": "@hobo/cli"
+		"name": "@hobo/commands"
 	},
 	"provider": {
-		"name": "@hobo/cloud"
+		"name": "@hobo/control-plane"
 	},
 	"interactions": [
 		{

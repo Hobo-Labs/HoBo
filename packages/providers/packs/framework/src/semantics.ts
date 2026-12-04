@@ -22,7 +22,7 @@ import type {
 	ContinuityGrade,
 	ProviderClass,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import { RESOURCE_DEFINITION_VNEXT_SCHEMA } from "./constants.js";
 import type { VerifiedPackManifest } from "./verification.js";

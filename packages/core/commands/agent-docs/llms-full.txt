@@ -1,9 +1,9 @@
 # HoBo — full agent operations surface
 
-> Generated from @hobo/cli CANONICAL_VERBS + the derived MCP tool surface (single source of truth). Deterministic; do not edit by hand. Regenerate with @hobo/cli's generateAgentDocs; the drift gate fails CI if this file is stale.
+> Generated from @hobo/commands CANONICAL_VERBS + the derived MCP tool surface (single source of truth). Deterministic; do not edit by hand. Regenerate with @hobo/commands's generateAgentDocs; the drift gate fails CI if this file is stale.
 
 Schema: hobo.agent-docs/v1
-Generator: @hobo/cli/agent-docs
+Generator: @hobo/commands/agent-docs
 Product: hobo
 
 ## Global flags

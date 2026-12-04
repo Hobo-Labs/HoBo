@@ -1,4 +1,4 @@
-import { type Job, type Lease, memoryAdmitHeadroom } from "@hobo/ci";
+import { type Job, type Lease, memoryAdmitHeadroom } from "@hobo/ci-core";
 import type { GithubTransport } from "../github.js";
 import { getJob, rerunWorkflowRun } from "../github.js";
 import { servedRunnerLabel, TRUNK_RUNNER_LABEL } from "../runner-labels.js";

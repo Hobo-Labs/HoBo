@@ -148,7 +148,7 @@ function parseResources(
 		if (!isJsonString(port) || !isRealizablePort(port))
 			reject(
 				`Lakebed capsules cannot host port ${JSON.stringify(port)}`,
-				"bind that port to a provider that offers it (queue: @hobo/provider-kafka or @hobo/provider-upstash; container: a container host)",
+				"bind that port to a provider that offers it (queue: @hobo/cloud-kafka or @hobo/data-upstash; container: a container host)",
 			);
 		const parsedDeps =
 			deps === undefined

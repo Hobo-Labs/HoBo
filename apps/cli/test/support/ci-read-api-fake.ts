@@ -1,19 +1,19 @@
 import { toJson } from "@bufbuild/protobuf";
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import {
 	type InsightStore,
 	type MinutesReader,
 	type RouteJournal,
 	RunnerRouteEventSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	type InsightRun,
 	jobTimes,
 	runnerTimes,
 	workflowTimes,
-} from "@hobo/ci/insights";
-import { signalBreakdown } from "@hobo/ci/insights/breakdown";
-import { type MinuteRate, usageReport } from "@hobo/ci/insights/usage";
+} from "@hobo/ci-core/insights";
+import { signalBreakdown } from "@hobo/ci-core/insights/breakdown";
+import { type MinuteRate, usageReport } from "@hobo/ci-core/insights/usage";
 
 export const FAKE_RELAY_ORIGIN = "https://relay.example.test";
 export const FAKE_RELAY_TOKEN = "hobo_ci_test_token";

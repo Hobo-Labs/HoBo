@@ -278,7 +278,7 @@ describe("yard() — capability binding rows", () => {
 
 	it("accepts a provider package id as the Yard's provider", () => {
 		const y = yard("cf", {
-			provider: "@hobo/provider-cloudflare",
+			provider: "@hobo/cloud-cloudflare",
 			bindings: [{ profile: "data.sql/v1", productId: "cloudflare.d1/v1" }],
 		});
 		expect(y.bindings).toHaveLength(1);

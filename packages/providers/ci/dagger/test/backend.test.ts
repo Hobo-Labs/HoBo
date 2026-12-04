@@ -1,6 +1,6 @@
 import type { ContainerWithExecOpts } from "@dagger.io/dagger";
 import { ReturnType as DaggerReturnType, Directory } from "@dagger.io/dagger";
-import { executePipeline, parsePipeline } from "@hobo/ci";
+import { executePipeline, parsePipeline } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import pact from "../contracts/execution.pact.json" with { type: "json" };
 import {

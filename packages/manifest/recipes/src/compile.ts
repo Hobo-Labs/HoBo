@@ -1,20 +1,24 @@
-import type { ConnectivityRegistry } from "@hobo/bindings";
+import type { ClaimAtomicity, Instant } from "@hobo/claims";
+import type { ConnectivityRegistry } from "@hobo/manifest-bindings";
 import type {
 	CapabilityProfileRegistry,
 	ProfileImplementation,
 	RealizationKind,
 	RejectionCode,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
-import { selectCapabilityImplementation } from "@hobo/capability-profiles";
-import type { ClaimAtomicity, Instant } from "@hobo/claims";
+} from "@hobo/manifest-profiles";
+import { selectCapabilityImplementation } from "@hobo/manifest-profiles";
 import type {
 	CanonicalValue,
 	EvidenceVerifier,
 	TrustEvidence,
 	TrustRequirement,
-} from "@hobo/trust";
-import { DIGEST_PATTERN, evaluateTrustBundle, sha256Of } from "@hobo/trust";
+} from "@hobo/manifest-trust";
+import {
+	DIGEST_PATTERN,
+	evaluateTrustBundle,
+	sha256Of,
+} from "@hobo/manifest-trust";
 
 import type { RecipeId } from "./ids.js";
 import type { RecipePolicy } from "./policy.js";

@@ -14,7 +14,7 @@ const child = spawn(process.env.HOBO_BIN || "hobo", forwarded, {
 });
 child.on("error", () => {
 	process.stderr.write(
-		"hobo-cd: the hobo CLI is not on PATH (npm i -g @hobo/hobo, or set HOBO_BIN).\n",
+		"hobo-cd: the hobo CLI is not on PATH (npm i -g @hobo/cli, or set HOBO_BIN).\n",
 	);
 	process.exitCode = 127;
 });

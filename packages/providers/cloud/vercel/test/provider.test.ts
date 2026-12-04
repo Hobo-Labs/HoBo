@@ -13,7 +13,7 @@ import {
 	type VercelDropTransport,
 } from "../src/temporary-station.js";
 
-describe("@hobo/provider-vercel", () => {
+describe("@hobo/cloud-vercel", () => {
 	it("exposes Matching-honest native ports", () => {
 		const provider = createVercelProvider();
 		expect(vercelNativePorts().length).toBeGreaterThan(0);

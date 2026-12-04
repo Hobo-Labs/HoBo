@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { cdStoreCoordinatesText } from "@hobo/hobo-cd";
+import { cdStoreCoordinatesText } from "@hobo/cd";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {

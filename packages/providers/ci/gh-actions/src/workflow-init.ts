@@ -1,4 +1,4 @@
-import { runnerProviderOfLabel } from "@hobo/ci";
+import { runnerProviderOfLabel } from "@hobo/ci-core";
 import {
 	type Document,
 	isAlias,

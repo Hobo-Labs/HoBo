@@ -13,7 +13,7 @@ package hobo
 
 #CapabilityManifestIndex: {
 	schema:         "hobo.capability-manifest-index/v1"
-	providerId:     "@hobo/provider-hostinger"
+	providerId:     "@hobo/cloud-hostinger"
 	manifestSchema: "hobo.capability-manifest/v1"
 }
 

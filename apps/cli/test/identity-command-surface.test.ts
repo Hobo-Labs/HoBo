@@ -31,7 +31,7 @@ import {
 	IDENTITY_MIGRATION_SCHEMA,
 	type IdentityMigrationRecord,
 	type IdentityMigrationService,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { HOBO_PROFILE_SCHEMA, saveHoboProfile } from "../src/hobo-profile.js";
 import {

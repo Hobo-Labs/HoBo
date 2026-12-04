@@ -1,4 +1,4 @@
-# @hobo/hobo-cd contracts
+# @hobo/cd contracts
 
 `pacts/vercel-integration.pact.json` is the boundary between the CD project's
 Vercel connection (`createVercelConnectFlow`, the consumer) and Vercel's REST

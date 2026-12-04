@@ -1,15 +1,14 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-
-import { isLifecycleAction } from "@hobo/cli";
-import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	hasSecretStoreLocator,
 	type OpenedSecretStore,
 	type OwnerStoreDeps,
 	ownerStore,
 	ownerStoreSessionEnvironment,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
+import { isLifecycleAction } from "@hobo/commands";
+import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import { ownerStoreEnvironment } from "./owner-store-env.js";
 
 // Keys the composed `hobo` keeps for the owner across runs, held in the owner's

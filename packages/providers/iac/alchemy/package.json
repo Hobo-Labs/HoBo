@@ -198,7 +198,7 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
-		"@hobo/runtime": "workspace:*"
+		"@hobo/runtime-core": "workspace:*"
 	},
 	"peerDependencies": {
 		"@alchemy.run/aws": "2.0.0-beta.87",
@@ -289,8 +289,8 @@
 		}
 	},
 	"devDependencies": {
-		"@hobo/identity": "workspace:*",
-		"@hobo/pack-better-auth": "workspace:*",
+		"@hobo/identity-core": "workspace:*",
+		"@hobo/packs-better-auth": "workspace:*",
 		"@alchemy.run/aws": "2.0.0-beta.87",
 		"@alchemy.run/better-auth": "2.0.0-beta.87",
 		"@alchemy.run/boat": "2.0.0-beta.87",

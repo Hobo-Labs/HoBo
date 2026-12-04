@@ -11,7 +11,7 @@ import type {
 	CapabilityRequirement,
 	ProfileImplementation,
 	RejectionCode,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 import type { RecipeSemantics } from "./recipe.js";
 

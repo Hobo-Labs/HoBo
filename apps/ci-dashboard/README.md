@@ -29,7 +29,7 @@ requires pull requests makes that the only way.
 ## The what-if panel
 
 The Router view runs the walk in the browser: `decideRunnerRoute` from
-`@hobo/ci`, the same function the relay answers a relay job with. The
+`@hobo/ci-core`, the same function the relay answers a relay job with. The
 question crosses the same parser a relay job does (`parseRelayJobMessage`
 then `relayRouteRequest`). The labels and the person who started the run
 are seeded from the newest decision; the machines are the read API's, online
@@ -48,7 +48,7 @@ that is not a GitHub user id, which the field also asks for with
 ## Diagnosis
 
 A failed job in History is diagnosed with `diagnoseFailure` from
-`@hobo/ci/insights`, from its steps only: the read API carries no logs. The
+`@hobo/ci-core/insights`, from its steps only: the read API carries no logs. The
 view prints the sentence and the evidence it rests on, or says there is
 none and names `gh run view --log-failed`.
 
@@ -86,7 +86,7 @@ computed over stored runs. Each view is a materialized view of that read
 store, rendered at read time; a page load is a snapshot of it at that
 moment, kept nowhere.
 
-Types follow parse, don't validate. Stored records cross the `@hobo/ci`
+Types follow parse, don't validate. Stored records cross the `@hobo/ci-core`
 parsers (`parseRunnerRouteEvent`, `parseMachineAdvert`, `parseRunFact`,
 `parseRunnerOrder`) and arrive as checked, frozen derived types; reports
 cross the read API's report shapes. The two records the dashboard owns, the

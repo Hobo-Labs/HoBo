@@ -3,7 +3,7 @@ import {
 	type RelayJobAnswer,
 	RelayJobAnswerSchema,
 	type RelayJobMessage,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { getRun } from "../src/github.js";
 import {

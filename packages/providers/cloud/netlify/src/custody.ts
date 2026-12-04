@@ -12,7 +12,7 @@ import {
 	parseSecretRef,
 	type SecretRef,
 	type SecretValue,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 
 import { NetlifyProviderError } from "./provider-errors.js";
 

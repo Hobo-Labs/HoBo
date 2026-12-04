@@ -1,1 +1,1 @@
-export { LeaseStore } from "@hobo/ci/store";
+export { LeaseStore } from "@hobo/ci-core/store";

@@ -7,7 +7,7 @@ import {
 	sweTaskPolicy,
 } from "../src/swe-task.js";
 
-describe("@hobo/swe-shared", () => {
+describe("@hobo/agents-swe-shared", () => {
 	it("builds a deny-destroy guardrail policy", () => {
 		const policy = sweTaskPolicy("agent-1");
 		expect(policy.agentId).toBe("agent-1");

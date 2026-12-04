@@ -6,12 +6,12 @@ import {
 	ReasonRecordSchema,
 	SuiteCheckRecordSchema,
 	type VerifyPort,
-} from "@hobo/cd";
-import { HOBO_CI_COMPONENTS } from "@hobo/cd/compose";
-import { type CommandResult, compileProjectManifest } from "@hobo/cli";
+} from "@hobo/cd-core";
+import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
+import { lazyEgressFetch } from "@hobo/ci";
+import { type CommandResult, compileProjectManifest } from "@hobo/commands";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
-import { lazyEgressFetch } from "@hobo/hobo-ci";
-import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secret-store-claim";
+import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/identity-secret-store-claim";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
 import { relayAdoptDeadline } from "./ci-relay-adopt.js";
 import {

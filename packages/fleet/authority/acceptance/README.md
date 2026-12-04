@@ -24,7 +24,7 @@ trust class and tier are read off the device's own receipt. The world's clock
 is the wall clock plus an offset, so agent loops run on real timers while the
 audit checkpoint interval can be passed.
 
-The world imports the memory plumbing of `@hobo/fleet/testing` by path: that
+The world imports the memory plumbing of `@hobo/fleet-core/testing` by path: that
 barrel also loads the conformance suites, which import vitest, and cucumber
 cannot load vitest.
 

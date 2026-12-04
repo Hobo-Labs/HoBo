@@ -8,8 +8,8 @@
  * than one.
  */
 import { readFileSync } from "node:fs";
-import type { CapabilityRequirementInput } from "@hobo/capability-profiles";
-import { describeConcern } from "@hobo/contract-harness";
+import type { CapabilityRequirementInput } from "@hobo/manifest-profiles";
+import { describeConcern } from "@hobo/testing-contract-harness";
 import {
 	buildDeploymentOffer,
 	compileRecipe,

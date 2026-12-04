@@ -10,12 +10,12 @@ import {
 	FreightRecordSchema,
 	ReconcileStatus,
 	SetRecordSchema,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	formatReleaseFreightBlockedReason,
 	ReleaseFreightBlockedError,
 	validateReasonStructuredDetail,
-} from "@hobo/cd/reconcile";
+} from "@hobo/cd-core/reconcile";
 import { describe, expect, it } from "vitest";
 import { SITE_V1 } from "../../../packages/providers/cloud/github/test/support/world.js";
 import {
@@ -83,7 +83,7 @@ describe("release Freight structured detail through catalog resolvers", () => {
 		{
 			family: "oci" as const,
 			campId: "hobo-release/oci-candidate" as CampId,
-			provider: "@hobo/provider-oci-registry",
+			provider: "@hobo/cloud-oci-registry",
 			labels: {
 				[L.ociRegistry]: "ghcr.io",
 				[L.credentialRef]: "github-app://Hobo-Labs/HoBo",
@@ -101,7 +101,7 @@ describe("release Freight structured detail through catalog resolvers", () => {
 		{
 			family: "pages" as const,
 			campId: "hobo-release/pages-candidate" as CampId,
-			provider: "@hobo/provider-github",
+			provider: "@hobo/cloud-github",
 			labels: {
 				[L.githubRepository]: "Hobo-Labs/HoBo",
 				[L.githubPagesBranch]: "gh-pages",
@@ -120,7 +120,7 @@ describe("release Freight structured detail through catalog resolvers", () => {
 		{
 			family: "npm" as const,
 			campId: "hobo-release/npm-candidate" as CampId,
-			provider: "@hobo/provider-npm",
+			provider: "@hobo/cloud-npm",
 			labels: {
 				[L.npmRegistry]: "npmjs",
 				[L.npmAuth]: "token",

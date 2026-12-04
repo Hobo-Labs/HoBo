@@ -1,6 +1,28 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AWS_LAMBDA_PRODUCT_ID, awsResolverRegistry } from "@hobo/cloud-aws";
+import {
+	AZURE_CONTAINER_APPS_PRODUCT_ID,
+	azureResolverRegistry,
+} from "@hobo/cloud-azure";
+import {
+	DIGITALOCEAN_DROPLET_PRODUCT_ID,
+	digitaloceanResolverRegistry,
+} from "@hobo/cloud-digitalocean";
+import { GCP_CLOUD_RUN_PRODUCT_ID, gcpResolverRegistry } from "@hobo/cloud-gcp";
+import {
+	HETZNER_CLOUD_SERVER_PRODUCT_ID,
+	hetznerResolverRegistry,
+} from "@hobo/cloud-hetzner";
+import {
+	NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
+	netlifyResolverRegistry,
+} from "@hobo/cloud-netlify";
+import {
+	VERCEL_STATIC_DEPLOY_PRODUCT_ID,
+	vercelResolverRegistry,
+} from "@hobo/cloud-vercel";
 import {
 	createClaimableOperationKeyDeriver,
 	type HttpTransport,
@@ -10,52 +32,27 @@ import {
 	type ResourceResolver,
 	type TransportRequest,
 } from "@hobo/core";
-import { AWS_LAMBDA_PRODUCT_ID, awsResolverRegistry } from "@hobo/provider-aws";
-import {
-	AZURE_CONTAINER_APPS_PRODUCT_ID,
-	azureResolverRegistry,
-} from "@hobo/provider-azure";
-import {
-	DIGITALOCEAN_DROPLET_PRODUCT_ID,
-	digitaloceanResolverRegistry,
-} from "@hobo/provider-digitalocean";
-import {
-	GCP_CLOUD_RUN_PRODUCT_ID,
-	gcpResolverRegistry,
-} from "@hobo/provider-gcp";
-import {
-	HETZNER_CLOUD_SERVER_PRODUCT_ID,
-	hetznerResolverRegistry,
-} from "@hobo/provider-hetzner";
 import {
 	createNeonClaimableDatabaseDriver,
 	createNeonClaimableResolver,
 	createNeonClient,
 	NEON_DEFINITION_ID,
 	createInMemoryIdempotencyStore as neonStore,
-} from "@hobo/provider-neon";
-import {
-	NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
-	netlifyResolverRegistry,
-} from "@hobo/provider-netlify";
+} from "@hobo/data-neon";
 import {
 	createPrismaClaimableDatabaseDriver,
 	createPrismaClaimableResolver,
 	createPrismaClient,
 	PRISMA_DEFINITION_ID,
 	createInMemoryIdempotencyStore as prismaStore,
-} from "@hobo/provider-prisma-postgres";
+} from "@hobo/data-prisma-postgres";
 import {
 	createUpstashClient,
 	createUpstashTemporaryRedisDriver,
 	createUpstashTemporaryRedisResolver,
 	UPSTASH_DEFINITION_ID,
 	createInMemoryIdempotencyStore as upstashStore,
-} from "@hobo/provider-upstash";
-import {
-	VERCEL_STATIC_DEPLOY_PRODUCT_ID,
-	vercelResolverRegistry,
-} from "@hobo/provider-vercel";
+} from "@hobo/data-upstash";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

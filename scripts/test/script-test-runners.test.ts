@@ -309,8 +309,8 @@ test("fixture ${index}", async () => {
 			.filter((check) => check.args.includes("vitest"))
 			.map((check) => check.args.join(" "));
 		assert.deepEqual(direct, [
-			"--filter @hobo/hobo exec vitest run test/json.test.ts",
-			"--filter @hobo/hobo exec vitest run --config vitest.release-integration.config.ts test/evals/ceremony-explorer.eval.test.ts",
+			"--filter @hobo/cli exec vitest run test/json.test.ts",
+			"--filter @hobo/cli exec vitest run --config vitest.release-integration.config.ts test/evals/ceremony-explorer.eval.test.ts",
 		]);
 	});
 });

@@ -8,7 +8,7 @@ import {
 	type IacProgram,
 	type IacProvider,
 	type ResourcePlan,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	CAPABILITY_SLOTS,
 	type CapabilitySlot,

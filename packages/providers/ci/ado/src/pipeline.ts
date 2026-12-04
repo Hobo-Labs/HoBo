@@ -9,7 +9,7 @@ import {
 	PipelineSchema,
 	parsePipeline,
 	shellQuote,
-} from "@hobo/ci/execution";
+} from "@hobo/ci-core/execution";
 import { stringify } from "yaml";
 import { AdoProjectSchema } from "./_generated/project_pb.js";
 import { readBoundedFile } from "./artifacts.js";

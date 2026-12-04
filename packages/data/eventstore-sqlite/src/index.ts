@@ -59,4 +59,4 @@ export {
 	SCHEMA_VERSION,
 } from "./schema.js";
 
-export const HOBO_STORAGE_SQLITE_PACKAGE = "@hobo/storage-sqlite";
+export const HOBO_STORAGE_SQLITE_PACKAGE = "@hobo/data-eventstore-sqlite";

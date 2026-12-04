@@ -10,7 +10,7 @@
  * not match what was signed.
  */
 
-import { createProviderRedactor } from "@hobo/provider-redaction";
+import { createProviderRedactor } from "@hobo/redaction";
 
 export const PACK_ERROR_CODES = [
 	"PACK_MANIFEST_INVALID",

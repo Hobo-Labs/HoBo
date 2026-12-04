@@ -60,8 +60,11 @@ import {
 	sandboxUsageQuote,
 	shouldAbortIsolatedLease,
 	type WebhookInput,
-} from "@hobo/ci";
-import { leaseFinancialIdentity, pinCiQueueDeadline } from "@hobo/ci/store";
+} from "@hobo/ci-core";
+import {
+	leaseFinancialIdentity,
+	pinCiQueueDeadline,
+} from "@hobo/ci-core/store";
 import {
 	createEphemeralRing,
 	type EphemeralKey,

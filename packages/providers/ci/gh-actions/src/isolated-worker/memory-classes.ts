@@ -56,8 +56,8 @@ const JOB_CLASSES = {
 	"Release contract + affected OCI images": "heavy",
 	"Publish npm + GHCR (tagged release)": "heavy",
 	"Stage npm package + publish hobo-code GHCR image": "heavy",
-	"Build and test @hobo/pricing (release cone)": "heavy",
-	"@hobo/pricing affected gate": "heavy",
+	"Build and test @hobo/economics-pricing (release cone)": "heavy",
+	"@hobo/economics-pricing affected gate": "heavy",
 	"Clean container bootstrap": "heavy",
 	"dagger-native": "heavy",
 } satisfies Readonly<Record<string, WorkerMemoryClassName>>;

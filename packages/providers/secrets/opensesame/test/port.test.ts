@@ -4,7 +4,7 @@ import {
 	requireNoPlaintextConformance,
 	resolveConfigEntry,
 	type SecretsPort,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import { createOpenSesameCredentialResolver } from "../src/credential-resolver.js";

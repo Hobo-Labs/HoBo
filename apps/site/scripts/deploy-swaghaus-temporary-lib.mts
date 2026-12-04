@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolveConvexRoot } from "@hobo/convex";
+import { resolveConvexRoot } from "@hobo/bindles-convex";
 import {
 	applyDriverProgram,
 	assertConvexBackendReachableFromFrontend,
@@ -15,7 +15,7 @@ import {
 	provisionConvexBackendAnonymous,
 	requireWorkOsAuthKit,
 	type FrontendPlacement,
-} from "@hobo/provider-convex";
+} from "@hobo/data-convex";
 import { provisionConvexBackendViaClawdship } from "./anon-container-hosts/convex-clawdship.mts";
 import { provisionConvexBackendOnCloudflare } from "../../../packages/providers/cloud/cloudflare/src/convex-backend-container.ts";
 import { parseWranglerTemporaryOutput } from "../../../packages/providers/cloud/cloudflare/src/wrangler-temporary.ts";

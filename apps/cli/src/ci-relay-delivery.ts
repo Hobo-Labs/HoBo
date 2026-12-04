@@ -70,8 +70,8 @@ import {
 	type SetRecord,
 	type TelemetrySink,
 	type VerifyPort,
-} from "@hobo/cd";
-import { createCdBaselinePack } from "@hobo/cd/authz";
+} from "@hobo/cd-core";
+import { createCdBaselinePack } from "@hobo/cd-core/authz";
 import {
 	composeContinuousDelivery,
 	conductorFor,
@@ -82,23 +82,23 @@ import {
 	HOBO_CI_COMPONENTS,
 	parseCdComposeConfig,
 	unconfiguredSuites,
-} from "@hobo/cd/compose";
+} from "@hobo/cd-core/compose";
 import {
 	createHookRunner,
 	createPromotionService,
 	promotionIdFor,
-} from "@hobo/cd/promotion";
-import { createInProcessTransport } from "@hobo/cd/reconcile";
+} from "@hobo/cd-core/promotion";
+import { createInProcessTransport } from "@hobo/cd-core/reconcile";
+import { VERCEL_GIT_BLOCKED_STATES } from "@hobo/cloud-vercel";
 import {
 	createRegistryFromProviders,
 	type RegistrableProvider,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	capability,
 	createBoundedFetchTransport,
 	type HttpTransport,
 } from "@hobo/core";
-import { VERCEL_GIT_BLOCKED_STATES } from "@hobo/provider-vercel";
 import type { Yard } from "@hobo/yards";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
 import { cdPrincipal, envCredentials } from "./cd-runtime.js";

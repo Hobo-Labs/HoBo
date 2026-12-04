@@ -12,8 +12,8 @@ import type {
 	BindlePrimitive,
 	BindleRuntime,
 	RealizationKind,
-} from "@hobo/capability-profiles";
-import type { EvidenceFreshnessState } from "@hobo/trust";
+} from "@hobo/manifest-profiles";
+import type { EvidenceFreshnessState } from "@hobo/manifest-trust";
 
 export const CANDIDATE_BUCKETS = [
 	"native",

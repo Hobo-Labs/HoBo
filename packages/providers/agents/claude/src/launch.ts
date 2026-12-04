@@ -1,7 +1,4 @@
-import {
-	type AgentSandboxPosture,
-	scrubEnvironment,
-} from "@hobo/connector-acp";
+import { type AgentSandboxPosture, scrubEnvironment } from "@hobo/agents-acp";
 
 // Launch configuration for the Claude SWE agent over ACP. Claude's agent
 // runtime (the Claude Agent SDK) is bridged to ACP by the VENDOR'S OWN

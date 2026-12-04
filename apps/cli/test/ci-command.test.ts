@@ -2,15 +2,15 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import type { CredentialResolver } from "@hobo/cd";
-import { createHoboCli } from "@hobo/cli";
+import type { CredentialResolver } from "@hobo/cd-core";
+import { createHoboCli } from "@hobo/commands";
 import {
 	Availability,
 	FleetViewSchema,
 	Health,
 	MemberState,
 	SandboxTier,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { afterEach, describe, expect, it } from "vitest";
 import pact from "../contracts/ci-cli.pact.json";
 import {

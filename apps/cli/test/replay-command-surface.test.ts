@@ -26,7 +26,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ReplayService } from "@hobo/replay";
+import type { ReplayService } from "@hobo/observability-replay";
 import { afterEach, describe, expect, it } from "vitest";
 import { HOBO_PROFILE_SCHEMA, saveHoboProfile } from "../src/hobo-profile.js";
 import type { JsonObject } from "../src/json.js";
@@ -72,7 +72,7 @@ function fakeService(
 	return {
 		listArgs,
 		doctor: () => ({
-			package: "@hobo/replay",
+			package: "@hobo/observability-replay",
 			stationId: "station:test",
 			killEnv: "HOBO_REPLAY",
 		}),
@@ -263,7 +263,7 @@ describe("doctor", () => {
 			stationId: string;
 			killEnv: string;
 		};
-		expect(data.package).toBe("@hobo/replay");
+		expect(data.package).toBe("@hobo/observability-replay");
 		expect(data.stationId).toBe("station:test");
 		expect(result.message).toContain("kill=HOBO_REPLAY");
 	});

@@ -10,13 +10,13 @@ import {
 	receiveMachineAdvert,
 	registryMachineCandidates,
 	signMachineAdvert,
-} from "@hobo/ci";
-import { SqliteMachineRegistry } from "@hobo/ci/runner-order/machine-registry-sqlite";
+} from "@hobo/ci-core";
+import { SqliteMachineRegistry } from "@hobo/ci-core/runner-order/machine-registry-sqlite";
 import {
 	InMemoryMachineRegistry,
 	testMachineAdvert,
-} from "@hobo/ci/runner-order/testing";
-import { createHoboCli } from "@hobo/cli";
+} from "@hobo/ci-core/runner-order/testing";
+import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import type { CiCommandContext } from "../src/ci-commands.js";

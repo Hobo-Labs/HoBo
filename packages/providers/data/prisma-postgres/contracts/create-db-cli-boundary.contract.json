@@ -1,7 +1,7 @@
 {
 	"schemaVersion": "hobo.process-boundary-contract/v1",
 	"consumer": {
-		"name": "@hobo/provider-prisma-postgres"
+		"name": "@hobo/data-prisma-postgres"
 	},
 	"provider": {
 		"name": "create-db",

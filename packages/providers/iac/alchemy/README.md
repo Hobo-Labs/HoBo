@@ -440,7 +440,7 @@ The `host` values below are application-supplied configuration and verified
 authorities, not services created by the adapter:
 
 ```ts
-import { createIacFinancialServices } from "@hobo/broker";
+import { createIacFinancialServices } from "@hobo/economics-broker";
 import { alchemyTarget, createAlchemyIacProvider } from "@hobo/iac-alchemy";
 
 const target = alchemyTarget({
@@ -563,7 +563,7 @@ The scoped plan digest differs from pre-ownership adapter plans. Reconcile any
 unfinished earlier admission or provider operation before switching to this
 binding; the adapter does not silently reuse or migrate an older receipt.
 
-The host can construct that port with `@hobo/broker`'s
+The host can construct that port with `@hobo/economics-broker`'s
 `createIacFinancialServices`. Pricing is optional in its options. Without it,
 `assessPricing(program)` returns explicit unavailable pricing. The broker
 refuses apply by default; a trusted policy may instead explicitly authorize an
@@ -571,13 +571,13 @@ unbounded exposure, reported as a budget bypass with a durable hold. An
 unpriced target has no cost rank. To enable financial routing, pass
 `pricing: { modelId, revision, scenario, bindings }` when constructing the
 financial services. Pass the resulting port to the adapter as `financial`.
-`scenario` is an `@hobo/pricing` `QuoteScenario` with complete,
+`scenario` is an `@hobo/economics-pricing` `QuoteScenario` with complete,
 current financial state and explicit workload measurements; each binding is
 `{ resourceId, candidateIndex }`. All resources are rated jointly. The model
 is an estimate supplied by the developer, not proof of a maximum charge.
 
 `assessPricing` returns the plan-bound inventory, pricing state and quote for
-`@hobo/dispatcher`'s `rankIacTargets`. Ranking reports that it has not checked
+`@hobo/economics-dispatcher`'s `rankIacTargets`. Ranking reports that it has not checked
 a budget. `executeRankedIacTargets` can invoke each adapter's
 `applyWithAdmission(program, requestId, expected, permit)` in ranked order,
 sharing one durable admission request across the route. It advances only after a
@@ -659,7 +659,7 @@ const result = await executeRankedIacTargets({
 ```
 
 Omit `pricing` from the financial services to obtain an explicit unavailable
-assessment. `describePricingSupport` in `@hobo/provider-manifest` separately
+assessment. `describePricingSupport` in `@hobo/manifest-provider` separately
 reports which manifest plans the pricing kernel supports.
 In `providerCoverage`, `quoted` means the complete joint target model produced
 a quote; `unavailable` means no model was supplied, `incomplete` identifies
@@ -703,7 +703,7 @@ unpriced policy identities are likewise rejected before provider execution.
 
 All attempts use a shared durable route authority, including direct `apply` and
 `destroy` calls. Configure `route` using `createDirectRoutePort` from
-`@hobo/dispatcher`, the same route authority used by the ranked dispatcher, and
+`@hobo/economics-dispatcher`, the same route authority used by the ranked dispatcher, and
 a host-owned `hashInventory` that hashes the exact target inventory in the
 format used by financial admission. The dispatcher supplies an attempt permit;
 direct calls claim a route and attempt through the port. The adapter verifies
@@ -892,7 +892,7 @@ The bounded `model/RivetHttpQueue.tla` checks one HTTP request and one enqueue
 under its stated host authority, fencing and draining assumptions; it does not
 prove those assumptions, the implementation or the provider.
 
-The separate optional `@hobo/alchemy-rivet` composition package maps the
+The separate optional `@hobo/iac-alchemy-rivet` composition package maps the
 Rivet retained-log and asynchronous topic-bus actors to Alchemy
 `Rivet.DurableObject` resources. Its capability profiles distinguish the two.
 The scoped topic composition can bind one HTTP application and its named
@@ -956,7 +956,7 @@ first session).
 only). `test/better-auth-host-harness.test.ts` exercises a minimal Better Auth host
 fixture: construction-time `HOBO_AUTH_*` dotenv-shaped keys, in-memory Alchemy
 state, a file-backed `sqlite` path (the same session file, not an in-memory
-database), and `@hobo/pack-better-auth` bundle planning with camp `SecretsPort`
+database), and `@hobo/packs-better-auth` bundle planning with camp `SecretsPort`
 broker wire (synthetic signing material only; no live Worker/D1 deploy).
 On Linux x64 with Docker, `pnpm --filter @hobo/iac-alchemy run test:aws-emulator`
 runs the mapped AWS resources and budget-routing scenarios against both the
@@ -1253,7 +1253,7 @@ checks conditional writes, reopening, and concurrent writers against an
 Alchemy-created table.
 
 `@hobo/iac-alchemy/aws/queue-store` exports the DynamoDB atomic store for use
-with `@hobo/runtime/atomic-durable-queue` and its asynchronous component host.
+with `@hobo/runtime-core/atomic-durable-queue` and its asynchronous component host.
 The official AWS Emulator test runs a host through this store, including a lost
 write response, provider reopening, redelivery and stale-lease rejection. The
 store requires a dedicated table with a string `pk` partition key and exclusive,
@@ -1367,7 +1367,7 @@ admission predicates and does not prove the implementations or providers.
 - `Hobo.HostingerRunner` (`HostingerRunnerProvider`): enforces HoBo's fleet-only Hostinger API route guard (`GET /api/vps/v1/virtual-machines`, `POST /api/vps/v1/virtual-machines/<id>/(start|restart)`), resolves credentials exclusively through `owner://<NAME>` locators, and never persists secrets into Alchemy state.
 - `Hobo.Agent37Runner` (`Agent37RunnerProvider`): manages Agent37 sandbox creation and teardown through `owner://<NAME>` credentials with zero secret persistence.
 - `Hobo.LocalRunner` (`LocalRunnerProvider`): manages local machine runner slot registrations without network or secret requirements.
-- `createAlchemyRunnerBackend`: adapts `LocalRunner`, `HostingerRunner`, `Agent37Runner`, and GitHub-hosted runner dispatch into a unified multi-tier backend matching `@hobo/ci/domain`'s `RunnerBackend` contract.
+- `createAlchemyRunnerBackend`: adapts `LocalRunner`, `HostingerRunner`, `Agent37Runner`, and GitHub-hosted runner dispatch into a unified multi-tier backend matching `@hobo/ci-core/domain`'s `RunnerBackend` contract.
 
 ## Environments, Sandboxes & Test Harness
 

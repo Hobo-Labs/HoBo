@@ -3,7 +3,7 @@ import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import {
 	HostingDestinationLiabilitySchema,
 	type HostingOperationRequest,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	canonicalJson,
 	type DurableEventStore,

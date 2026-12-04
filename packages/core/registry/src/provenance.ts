@@ -1,4 +1,4 @@
-import { verifyJwtWithJwks } from "@hobo/identity";
+import { verifyJwtWithJwks } from "@hobo/identity-core";
 
 import { type BundleManifest, bundleManifestDigest } from "./ingest.js";
 import {

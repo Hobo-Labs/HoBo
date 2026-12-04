@@ -57,11 +57,11 @@ Each part has its own README next to its code.
 - **TypeScript:** `pnpm --filter @hobo/fleet-authority run build`.
 - **Protobuf + CUE:** `data-models/fleet_authority.proto` holds the service's
   deployment settings and `fleet_authority.cue` constrains them; requests and
-  responses are `@hobo/fleet` records. Parse, don't validate: every request body
+  responses are `@hobo/fleet-core` records. Parse, don't validate: every request body
   is parsed into its derived type (the generated record, constrained) before a command sees it.
 - **PACT:** the HTTP API's consumer pact is
   `packages/fleet/core/contracts/fleet-authority.pact.json`, written by
-  `@hobo/fleet/client`'s tests. This package replays it on
+  `@hobo/fleet-core/client`'s tests. This package replays it on
   the provider side in `test/contracts/fleet-authority.pact.provider.test.ts`:
   every interaction, none skipped, against the real service through
   `test/support/harness.ts` `send()`. A fresh service is brought to each
@@ -71,7 +71,7 @@ Each part has its own README next to its code.
   approval modes). The sent request must still match the pact (body by type,
   `DPoP` and `Authorization` by regex, no credential the pact lacks) and the
   answer its status, headers and body by PACT v3 type matching
-  (`test/contracts/pact.ts`; `@hobo/contract-harness`'s `verifyPact` compares
+  (`test/contracts/pact.ts`; `@hobo/testing-contract-harness`'s `verifyPact` compares
   values, not matching rules). The harness uses the memory credential
   issuer (ES256 JWKS, as the pact's example); the deployed `JwtSvidIssuer`
   serves RS256 keys, whose JWKS would not type-match the example's `x`/`y`.

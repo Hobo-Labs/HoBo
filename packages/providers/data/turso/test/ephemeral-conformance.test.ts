@@ -1,7 +1,7 @@
 import {
 	EPHEMERAL_STATE_CONFORMANCE_CASES,
 	runEphemeralStateConformance,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {

@@ -1,10 +1,10 @@
+import type { OpenedSecretStore } from "@hobo/ci";
+import { createTrustedVault } from "@hobo/core";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import type {
 	InfisicalAdmin,
 	InfisicalOidcTrust,
-} from "@hobo/adapter-infisical";
-import { createTrustedVault } from "@hobo/core";
-import type { OpenedSecretStore } from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
 
 import {

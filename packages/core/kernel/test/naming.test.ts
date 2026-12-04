@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describeConcern } from "@hobo/contract-harness";
+import { describeConcern } from "@hobo/testing-contract-harness";
 
 import * as naming from "../src/naming.js";
 

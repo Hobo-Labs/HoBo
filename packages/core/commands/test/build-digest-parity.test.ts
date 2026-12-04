@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { componentizeHelloBindle } from "@hobo/componentize";
+import { componentizeHelloBindle } from "@hobo/runtime-componentize";
 import { describe, expect, it } from "vitest";
 import { runCodegen } from "../src/codegen/run-codegen.js";
 import {
@@ -31,7 +31,7 @@ const HELLO_BINDLE_FIXTURE = fileURLToPath(
 );
 
 describe("build digest parity", () => {
-	it("matches @hobo/componentize direct path and golden S0-07 fixture", async () => {
+	it("matches @hobo/runtime-componentize direct path and golden S0-07 fixture", async () => {
 		const direct = await componentizeHelloBindle({
 			sourceRoot: HELLO_BINDLE_FIXTURE,
 			sourceDateEpoch: GOLDEN_DIGEST.sourceDateEpoch,

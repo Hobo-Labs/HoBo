@@ -4,7 +4,7 @@ import {
 	randomBytes,
 	sign,
 } from "node:crypto";
-import type { Clock, SignInProvider } from "@hobo/fleet";
+import type { Clock, SignInProvider } from "@hobo/fleet-core";
 import {
 	failed,
 	isRecord,

@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID, webcrypto } from "node:crypto";
 
-import { type HttpsOrigin, SettingParseError } from "@hobo/hobo-ci";
+import { type HttpsOrigin, SettingParseError } from "@hobo/ci";
 import { z } from "zod";
 
 import { STORE_OPTIONS } from "./mcp-store-choice.js";

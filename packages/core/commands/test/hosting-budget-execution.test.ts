@@ -7,8 +7,8 @@ import {
 	createInProcessExecutor,
 	type PlanBindingAuthority,
 	type SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
-import { createInMemoryActorHost } from "@hobo/data";
+} from "@hobo/control-plane";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

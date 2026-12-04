@@ -2,7 +2,7 @@ import {
 	asHoboSecretsStore,
 	requireNoPlaintextConformance,
 	resolveConfigEntry,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,7 +10,7 @@ import {
 	createOpenBaoSecretsPort,
 } from "../src/index.js";
 
-describe("@hobo/adapter-openbao residual SecretsPort", () => {
+describe("@hobo/secrets-openbao residual SecretsPort", () => {
 	it("offline adapter is deterministic and JWT-only", async () => {
 		const a = createOpenBaoSecretsPort({
 			openbaoAddr: "https://openbao.example:8200",

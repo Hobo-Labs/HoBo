@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { create, toJson } from "@bufbuild/protobuf";
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import {
 	type AutoscalingRunnerSet,
 	AutoscalingRunnerSetListSchema,
@@ -19,12 +19,6 @@ import {
 	parseCiProjectConfig,
 	selectCiEnvironment,
 } from "@hobo/ci-gh-actions/project-config";
-import type { CommandResult } from "@hobo/cli";
-import {
-	type HttpTransport,
-	type JsonValue,
-	TransportGuardError,
-} from "@hobo/core";
 import {
 	type ArcRunnerSetClient,
 	createArcRunnerSetClient,
@@ -33,7 +27,13 @@ import {
 	KubernetesProviderError,
 	type KubernetesTlsMaterial,
 	parseKubeconfig,
-} from "@hobo/provider-kubernetes";
+} from "@hobo/cloud-kubernetes";
+import type { CommandResult } from "@hobo/commands";
+import {
+	type HttpTransport,
+	type JsonValue,
+	TransportGuardError,
+} from "@hobo/core";
 import { ZodError, z } from "zod";
 
 import {

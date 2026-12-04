@@ -1,6 +1,6 @@
 {
-	"consumer": { "name": "@hobo/hobo first-party catalog" },
-	"provider": { "name": "@hobo/provider-local" },
+	"consumer": { "name": "@hobo/cli first-party catalog" },
+	"provider": { "name": "@hobo/cloud-local" },
 	"metadata": {
 		"note": "In-process boundary only: the paths below name catalog reads a composition performs against this package's exports, not HTTP endpoints. test/contract.test.ts replays every interaction against the real exports. Engine facts traced in @hobo/runtime-local at 2026-11-08; see LOCAL_SOURCE_EVIDENCE_REFS."
 	},

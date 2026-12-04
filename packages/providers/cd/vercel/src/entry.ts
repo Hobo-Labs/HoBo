@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import type { FeedRequest, FeedResponse } from "@hobo/cd";
-import { parseReadRequest } from "@hobo/cd/service";
-import type { CdHost, CdPassReport } from "@hobo/hobo/cd-platform";
+import type { FeedRequest, FeedResponse } from "@hobo/cd-core";
+import { parseReadRequest } from "@hobo/cd-core/service";
+import type { CdHost, CdPassReport } from "@hobo/cli/cd-platform";
 
 import {
 	composeVercelCdHost,

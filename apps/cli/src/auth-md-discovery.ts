@@ -6,7 +6,7 @@ import {
 	parseHttpsUrl,
 	protectedResourceMetadataUrl,
 	requestJson,
-} from "@hobo/auth-md";
+} from "@hobo/identity-auth-md";
 import { parseBrokerDiscoveryDocument } from "./broker-discovery.js";
 import { cloneAsJson, isJsonObject } from "./json.js";
 

@@ -1,4 +1,4 @@
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import { GITHUB_REST_ORIGIN } from "../../src/ci-github-app.js";
 
 export const FAKE_INSTALLATION_TOKEN = "ghs_fakeInstallationToken0000";

@@ -1,12 +1,11 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-
+import { must } from "@hobo/core/total-access";
 import {
 	createCapabilityProfileRegistry,
 	STANDARD_CAPABILITY_PROFILES,
-} from "@hobo/capability-profiles";
-import { must } from "@hobo/core/total-access";
+} from "@hobo/manifest-profiles";
 import { afterEach, describe, expect, it } from "vitest";
 import { createOfferCommand } from "../src/offer-command.js";
 import {

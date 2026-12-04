@@ -5,7 +5,7 @@ import {
 	type MachineAdvert,
 	MachineAdvertSchema,
 	type MachineSharing,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { z } from "zod";
 
 // public-contract: an adopted runner's label is this prefix and 8 lowercase hex digits.

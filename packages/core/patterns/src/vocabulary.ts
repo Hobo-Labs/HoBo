@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { CATALOG } from "@hobo/bindles";
-import { BINDLE_PRIMITIVES, BINDLE_RUNTIMES } from "@hobo/capability-profiles";
+import { BINDLE_PRIMITIVES, BINDLE_RUNTIMES } from "@hobo/manifest-profiles";
 
 export type HoboVocabulary = {
 	readonly encoderId: string;

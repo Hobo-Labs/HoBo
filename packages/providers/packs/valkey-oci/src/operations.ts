@@ -13,7 +13,7 @@
  * every process on the host; if the variable turns out to be unsupported, the fix
  * is a different environment variable, not a move to argv.
  */
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 import {
 	assertArgvSafe,
 	PackError,
@@ -21,7 +21,7 @@ import {
 	type ProcessResult,
 	type ProcessRunner,
 	resolveSecret,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import { VALKEY_PORT } from "./image.js";
 import { VALKEY_MIGRATION_PROFILE } from "./manifest.js";

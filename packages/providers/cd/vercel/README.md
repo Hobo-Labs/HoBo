@@ -9,8 +9,8 @@ is `deploy/yard.ts`; the Bindle it realizes is the CD project's
 |---|---|---|
 | `cd-api` | `api/cd.ts` | A Function: `/healthz`, `/readyz` and the `/v1/cd/` mount (read API, agent delivery feed) |
 | `cd-tick` | `api/tick.ts` | The `hobo-cd-tick` schedule (every five minutes), delivered to the `hobo-cd` queue topic: one bounded pass per delivery |
-| `cd-journal` | (`@hobo/hobo-cd` `placement.ts`) | The Neon journal fleet `hobo cd up` provisions; not a Vercel resource |
-| `cd-config` | (`@hobo/hobo-cd` `placement.ts`) | The owner's secret store; not a Vercel resource |
+| `cd-journal` | (`@hobo/cd` `placement.ts`) | The Neon journal fleet `hobo cd up` provisions; not a Vercel resource |
+| `cd-config` | (`@hobo/cd` `placement.ts`) | The owner's secret store; not a Vercel resource |
 
 The tick is a schedule on a private queue trigger, not a cron path. Nothing
 public needs a secret to call it.
@@ -28,7 +28,7 @@ Each instance composes CD once, on its first request or delivery
 2. It reads the journal fleet `hobo cd up` keeps in that store: the roster in
    `HOBO_CD_SETTINGS`, and a connection string per member.
 3. It opens the CD runtime on that fleet, then the CD host (`composeCdHost`
-   from `@hobo/hobo/cd-platform`, the same host `hobo serve cd` runs).
+   from `@hobo/cli/cd-platform`, the same host `hobo serve cd` runs).
 
 A function has no disk worth a journal. A store with no fleet is therefore
 refused (`cd-journal-not-provisioned`) rather than falling back to SQLite. A
@@ -72,7 +72,7 @@ commit to the `hobo-cd` project's **production** (`createCdVercelUpCommand`),
 because CD opens its journal only on a production deployment
 (`productionDeploymentRefusal`; a preview answers `/readyz` with
 `cd-non-production-deployment`). Before it deploys, it makes the CD workload
-identity (`@hobo/hobo-cd` `workload-identity.ts`): an Infisical identity that
+identity (`@hobo/cd` `workload-identity.ts`): an Infisical identity that
 trusts this project's production OIDC tokens
 (`owner:<team>:project:hobo-cd:environment:production`). It then builds the
 checkout of the current commit once (`vercel pull`, `vercel build --prod`,

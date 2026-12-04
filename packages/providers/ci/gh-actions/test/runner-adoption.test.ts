@@ -6,11 +6,11 @@ import {
 	machineCandidate,
 	NO_ROUTE_FACTS,
 	RunnerRouteRequestSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	InMemoryMachineRegistry,
 	testRouteRequest,
-} from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
 	ADOPTED_RUNNER_SIGNER,
@@ -473,7 +473,7 @@ describe("M10: an existing runner is adopted with no change on its machine", () 
 		);
 		expect(imported.sort()).toEqual([
 			"@bufbuild/protobuf",
-			"@hobo/ci",
+			"@hobo/ci-core",
 			"node:crypto",
 			"zod",
 		]);

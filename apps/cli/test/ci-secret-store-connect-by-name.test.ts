@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { readSecretStoreBinding } from "@hobo/secret-store-claim";
+import { readSecretStoreBinding } from "@hobo/identity-secret-store-claim";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
 import { runCiSecretStore } from "../src/ci-secret-store.js";

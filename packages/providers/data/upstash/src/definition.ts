@@ -14,6 +14,8 @@
  * `required` feature gate, which is the correct outcome for something nobody
  * has verified.
  */
+
+import { assertNoQueueTopicImplication } from "@hobo/data-kv";
 import type {
 	BindleRuntime,
 	ClaimAtomicity,
@@ -21,8 +23,7 @@ import type {
 	ProfileImplementation,
 	ProviderClass,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
-import { assertNoQueueTopicImplication } from "@hobo/kv-redis-compatible";
+} from "@hobo/manifest-profiles";
 
 // public-contract: provider id every catalog and receipt keys on.
 export const UPSTASH_PROVIDER_ID = "upstash" as const;

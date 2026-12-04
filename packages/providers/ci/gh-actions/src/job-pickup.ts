@@ -1,4 +1,4 @@
-import type { Job } from "@hobo/ci";
+import type { Job } from "@hobo/ci-core";
 
 export interface JobPickupMetadata {
 	readonly event?: string | undefined;

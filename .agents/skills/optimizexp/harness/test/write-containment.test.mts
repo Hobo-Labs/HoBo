@@ -85,7 +85,7 @@ describe("OptimizeXP write containment", () => {
 		fixture((root, outside) => {
 			const hobo = path.join(root, "apps/cli/.optimizexp");
 			mkdirSync(hobo, { recursive: true });
-			writeFileSync(path.join(root, "apps/cli/package.json"), JSON.stringify({ name: "@hobo/hobo" }));
+			writeFileSync(path.join(root, "apps/cli/package.json"), JSON.stringify({ name: "@hobo/cli" }));
 			writeFileSync(path.join(hobo, "surface-map.json"), "existing first project\n");
 			writeFileSync(path.join(outside, "surface-map.json"), "existing outside\n");
 			symlinkSync(outside, path.join(root, "site/.optimizexp"), "dir");
@@ -161,7 +161,7 @@ describe("OptimizeXP write containment", () => {
 			const other = path.join(root, "apps/cli");
 			const otherScope = path.join(other, ".optimizexp");
 			mkdirSync(otherScope, { recursive: true });
-			writeFileSync(path.join(other, "package.json"), JSON.stringify({ name: "@hobo/hobo" }));
+			writeFileSync(path.join(other, "package.json"), JSON.stringify({ name: "@hobo/cli" }));
 			writeFileSync(path.join(otherScope, "surface-map.json"), "keep other project\n");
 			symlinkSync(otherScope, path.join(root, "site/.optimizexp"), "dir");
 			let result = invoke(root, "explore-app", ["--project=site"]);

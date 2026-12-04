@@ -35,7 +35,7 @@ For a queued job whose only label is the relay label:
 2. When the node is given a turn (`turn` in its options), it takes the turn for
    the job id, so one node answers. `createRelayTurn` (`src/relay-turn.ts`) builds that turn from
    HoBo Fleet's ranking and claim turn (`rankMembers` and `claimTurn` in
-   `@hobo/fleet/observation`, over the `relay-job` work digest of the job id)
+   `@hobo/fleet-core/observation`, over the `relay-job` work digest of the job id)
    and a claims port: a healthy member with a free slot and the job's label is
    ranked, a member that is not first waits its turn and answers on a later
    poll if the job is still queued, a job another member holds is skipped as

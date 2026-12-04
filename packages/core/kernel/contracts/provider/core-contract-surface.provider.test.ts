@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadPactDirectory, verifyPact } from "@hobo/contract-harness";
+import { loadPactDirectory, verifyPact } from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 import { must } from "../../src/total-access.js";
 import { coreContractSurfaceStub } from "./fixtures/core-contract-surface.stub.js";

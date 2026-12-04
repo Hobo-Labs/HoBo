@@ -1,4 +1,4 @@
-import type { RegistrableProvider } from "@hobo/cloud";
+import type { RegistrableProvider } from "@hobo/control-plane";
 
 import type { ComponentHostKind } from "./bare-metal-yard.js";
 import { createProviderFromPorts } from "./local-provider.js";

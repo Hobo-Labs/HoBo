@@ -26,7 +26,7 @@
 import {
 	type KubernetesYardSpecOptions,
 	kubernetesYardSpec,
-} from "@hobo/provider-kubernetes";
+} from "@hobo/cloud-kubernetes";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
@@ -59,7 +59,7 @@ export {
 	service,
 	statefulSet,
 	statefulSetWorker,
-} from "@hobo/provider-kubernetes";
+} from "@hobo/cloud-kubernetes";
 
 // public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(kubernetes, …).
 export const PROVIDER_ID = "kubernetes";

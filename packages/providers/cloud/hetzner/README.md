@@ -1,11 +1,11 @@
-# @hobo/provider-hetzner
+# @hobo/cloud-hetzner
 
 The Hetzner `CloudProvider`: the Hetzner row of the cross-cloud equivalence
 table, a full allocatable Yard catalog, and bearer-token `ResourceResolver`s
 for the convergent part of it.
 
 ```sh
-pnpm --filter @hobo/provider-hetzner test
+pnpm --filter @hobo/cloud-hetzner test
 ```
 
 ## What this package ships

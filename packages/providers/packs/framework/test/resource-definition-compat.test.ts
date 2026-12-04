@@ -16,7 +16,7 @@ import {
 	type ResourceDefinitionSemantics,
 	type ResourceDefinitionVNext,
 	toSelectionCandidate,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { describe, it } from "vitest";
 
 import {

@@ -5,7 +5,7 @@ import {
 	type Lease,
 	LeaseSchema,
 	OfferSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { afterEach, expect, it, vi } from "vitest";
 import { HostedRelay, type HostedRelayStore } from "../src/hosted-relay.js";
 import {

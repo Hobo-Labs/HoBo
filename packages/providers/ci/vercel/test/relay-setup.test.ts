@@ -1,12 +1,12 @@
 import { generateKeyPairSync } from "node:crypto";
 import { createServer } from "node:http";
-import { parseInfisicalBinding } from "@hobo/adapter-infisical";
 import {
 	createRelaySetupMcp,
 	RELAY_SETUP_PROVIDE_TOOL,
 	RELAY_SETUP_STATUS_TOOL,
 	RelaySetupWriteError,
 } from "@hobo/ci-gh-actions";
+import { parseInfisicalBinding } from "@hobo/secrets-infisical";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {

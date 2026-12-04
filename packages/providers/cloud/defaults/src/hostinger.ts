@@ -18,7 +18,7 @@
 import {
 	type HostingerYardSpecOptions,
 	hostingerYardSpec,
-} from "@hobo/provider-hostinger";
+} from "@hobo/cloud-hostinger";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
@@ -39,7 +39,7 @@ export {
 	vpsWorker,
 	type WebHostingOptions,
 	webHosting,
-} from "@hobo/provider-hostinger";
+} from "@hobo/cloud-hostinger";
 
 // public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(hostinger, …).
 export const PROVIDER_ID = "hostinger";

@@ -1,11 +1,11 @@
 import { create } from "@bufbuild/protobuf";
-import { answerRelayJob, RelayJobAnswerSchema } from "@hobo/ci";
+import { answerRelayJob, RelayJobAnswerSchema } from "@hobo/ci-core";
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
 	InMemoryRunnerOrderSource,
 	testRelayJobMessage,
-} from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
 	InMemoryRunnerService,

@@ -1,4 +1,4 @@
-# @hobo/auth-md
+# @hobo/identity-auth-md
 
 The **auth.md agent-principal / delegated-authorization plane**: discovery of a
 protected resource's agent policy, anonymous agent registration, identity
@@ -123,7 +123,7 @@ anonymous registration changes nothing about what this package will do.
   `JSON.stringify` yields `"[redacted]"`. `formatRedacted` is the defence-in-depth
   formatter for everything else; `AuthMdError` scrubs its own message and details.
   `redactText` keeps line breaks and length; its private-key and JWT patterns are
-  the shared linear ones from `@hobo/provider-redaction`.
+  the shared linear ones from `@hobo/redaction`.
 - **Pre-claim authorization is bound to four things at once**: session, tenant/project,
   audience, and the exact service (`SessionBinding`, `assertBindingMatches`).
 - **Post-claim scopes never silently widen.** Anything above the pre-claim set
@@ -183,7 +183,7 @@ import {
   toAgentPrincipalClaimRef,
   parseScopes,
   parseSessionBinding,
-} from "@hobo/auth-md";
+} from "@hobo/identity-auth-md";
 
 const port = { fetchImpl: fetch };
 const discovery = await discoverAuthMd({ port, resource: "https://api.example.com" });
@@ -216,8 +216,8 @@ if (result.status === "claimed") {
 ## Testing
 
 ```bash
-pnpm --filter @hobo/auth-md run build
-pnpm --filter @hobo/auth-md run test
+pnpm --filter @hobo/identity-auth-md run build
+pnpm --filter @hobo/identity-auth-md run test
 ```
 
 Transport deadlines remain active while reading the response body. The stalled-body

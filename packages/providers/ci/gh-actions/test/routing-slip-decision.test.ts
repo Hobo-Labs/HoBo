@@ -8,7 +8,7 @@ import {
 	Refusal,
 	Role,
 	VerdictState,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	type HostResourcePressureSample,

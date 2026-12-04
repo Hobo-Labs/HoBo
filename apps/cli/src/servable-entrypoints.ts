@@ -3,7 +3,7 @@ import {
 	applySessionReplayToEntrypoints,
 	type BindleSessionReplayPlan,
 	type DualFixtureStore,
-} from "@hobo/replay";
+} from "@hobo/observability-replay";
 import { isJsonBoolean, type JsonObject, type JsonValue } from "./json.js";
 
 export type FetchHandler = (input: Request) => Response | Promise<Response>;

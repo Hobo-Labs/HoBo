@@ -5,7 +5,7 @@ Camps, policy, placement intent, and **capability binding rows** in the
 Bindle ⊂ Camp ⊂ **Yard** ⊂ Junction model.
 
 This package is **thin by design**: topology objects and shape export, not the
-full hosted control plane. Runtime composition lives in `@hobo/cloud` / `@hobo/hobo`
+full hosted control plane. Runtime composition lives in `@hobo/control-plane` / `@hobo/cli`
 and examples such as [`self-host-yard`](../../../examples/self-host-yard/README.md).
 
 ## API
@@ -74,7 +74,7 @@ Two properties are load-bearing:
   provider from its id prefix — that would make a naming convention
   load-bearing, which ADR-0144 forbids. Whether a named product actually belongs
   to this Yard's provider is a resolution-time gate run where the product
-  catalog exists (`@hobo/cloud`), not here.
+  catalog exists (`@hobo/control-plane`), not here.
 
 Refusal codes: `YARD_BINDING_PROFILE_INVALID`, `YARD_BINDING_EMPTY_CONSTRAINT`,
 `YARD_BINDING_DUPLICATE`, `YARD_BINDING_CREDENTIAL_PROPERTY`,
@@ -111,7 +111,7 @@ profile string is never typed by an operator:
 
 ```ts
 import { defineYard, slotOf } from "@hobo/yards";
-import { postgres, s3 } from "@hobo/provider-aws";
+import { postgres, s3 } from "@hobo/cloud-aws";
 
 const y = defineYard("aws-prod", {
 	provider: "aws",
@@ -197,7 +197,7 @@ in the control plane is what turns that command into the `yard.Registered`
 **actor** appends into the durable **event store**, where **projections**
 (materialized views) build the topology view the **read store** serves to the
 planner and the dashboard, with **snapshots** backing current Yard status.
-Downstream, `@hobo/bindings` emits the `binding.Resolved` / `binding.Projected`
+Downstream, `@hobo/manifest-bindings` emits the `binding.Resolved` / `binding.Projected`
 / `binding.Unavailable` family when these rows are actually applied at
 resolution time.
 
@@ -208,7 +208,7 @@ resolution time.
   `aws:rds-postgres` exists, whether it belongs to your provider, or whether any
   candidate survives the row — those are resolution-time gates
   (`YARD_BINDING_PRODUCT_UNKNOWN`, `YARD_BINDING_PROVIDER_MISMATCH`,
-  `YARD_BINDING_EXCLUDED_ALL`) owned by the selection path in `@hobo/cloud`.
+  `YARD_BINDING_EXCLUDED_ALL`) owned by the selection path in `@hobo/control-plane`.
 - **The localhost seed's fidelity labels are declared, not measured.** The seed
   performs no probing: it reports the fidelity the seed table asserts for each
   local stand-in (`local:in-memory-queue` is `simulated`, a local HTTP server is
@@ -239,9 +239,9 @@ resolution time.
 | Binding row parse + canonicalization | Implemented |
 | Slot authoring (`defineYard`, `slotOf`) | Implemented (compiles to rows; no new parse rules) |
 | Station registration manifest (`defineStation`) | Implemented (manifest only; no Station runtime) |
-| Binding resolution / provider coherence | **Not** this package — `@hobo/cloud`, `@hobo/bindings` |
+| Binding resolution / provider coherence | **Not** this package — `@hobo/control-plane`, `@hobo/manifest-bindings` |
 | Localhost seed | Implemented (pure; fidelity declared, not probed) |
-| Full YardRuntime / planner / live cloud | **Not** this package — see `@hobo/cloud`, `@hobo/hobo` compose |
+| Full YardRuntime / planner / live cloud | **Not** this package — see `@hobo/control-plane`, `@hobo/cli` compose |
 | Package maturity | Thin topology |
 
 ## Scripts
@@ -254,10 +254,10 @@ pnpm --filter @hobo/yards build
 ## Related
 
 - `@hobo/camps` — Camp topology objects
-- `@hobo/bindings` — capability bindings, connectivity, and the resolution event family
-- `@hobo/capability-profiles` — the profile ids binding rows name
+- `@hobo/manifest-bindings` — capability bindings, connectivity, and the resolution event family
+- `@hobo/manifest-profiles` — the profile ids binding rows name
 - `@hobo/junctions` — cross-Yard federation topology (thin)
-- `@hobo/cloud` — control-plane runtime (private)
+- `@hobo/control-plane` — control-plane runtime (private)
 - `examples/self-host-yard` — disk-backed Yard composition example
 
 ## Builder authoring (`buildStation` / `buildYard` / `buildCamp`)
@@ -269,7 +269,7 @@ already has. It is **additive**: `yard()`, `camp()`, `defineYard` and
 
 The three entry points are named `buildStation` / `buildYard` / `buildCamp`
 here because `yard` and `camp` in this workspace already name the parse
-boundaries the builders compile into. `@hobo/cloud-providers` re-exports them as
+boundaries the builders compile into. `@hobo/cloud-defaults` re-exports them as
 `station` / `yard` / `camp`, which is the intended authoring import — see that
 package's README for the full surface and its worked example.
 

@@ -25,7 +25,7 @@ billing:
   source:
     url: https://vercel.com/docs/vercel-blob/usage-and-pricing
     checkedAt: 2026-11-11
-    note: UNVERIFIED for this store; Pro rates via @hobo/provider-vercel-blob.
+    note: UNVERIFIED for this store; Pro rates via @hobo/data-vercel-blob.
   billables:
     - id: simple-operations
       category: service

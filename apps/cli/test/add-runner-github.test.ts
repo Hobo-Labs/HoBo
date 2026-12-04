@@ -31,7 +31,7 @@ describe("hobo add runner-github (execution-host catalog entry)", () => {
 		expect(result.data.approved).toBe(true);
 		expect(result.data.ports).toEqual(["hobo:build-machine", "hobo:runner"]);
 
-		expect(runtime.registry.providers()).toContain("@hobo/runner-github");
+		expect(runtime.registry.providers()).toContain("@hobo/runners-github");
 		expect(runtime.registry.held?.()).toEqual([]);
 
 		const again = envelope(

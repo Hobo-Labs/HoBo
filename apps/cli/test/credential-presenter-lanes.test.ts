@@ -33,9 +33,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { PersonCredentialSchema } from "@hobo/fleet";
-import { verifyDpopProof } from "@hobo/fleet/keys";
-import { verifyJwtWithJwks } from "@hobo/identity";
+import { PersonCredentialSchema } from "@hobo/fleet-core";
+import { verifyDpopProof } from "@hobo/fleet-core/keys";
+import { verifyJwtWithJwks } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	authorizationHeaders,

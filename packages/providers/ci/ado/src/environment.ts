@@ -1,4 +1,4 @@
-import type { ParsedPipeline, PipelineResult } from "@hobo/ci/execution";
+import type { ParsedPipeline, PipelineResult } from "@hobo/ci-core/execution";
 import { parseEnvironmentName } from "./project.js";
 
 export function resolveEnvironment(

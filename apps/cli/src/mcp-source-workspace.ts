@@ -12,7 +12,7 @@ export type WorkspaceBuild = (
 export const SOURCE_WORKSPACE_BUILD_ARGS = Object.freeze([
 	"run",
 	"build",
-	"--filter=@hobo/hobo^...",
+	"--filter=@hobo/cli^...",
 	"--output-logs=errors-only",
 ]);
 
@@ -61,6 +61,6 @@ export async function prepareSourceWorkspace(
 		);
 	if (code !== 0)
 		throw new Error(
-			`building the workspace packages @hobo/hobo imports failed (turbo exit ${code}); run pnpm install, then pnpm exec turbo ${SOURCE_WORKSPACE_BUILD_ARGS.join(" ")} in ${root}`,
+			`building the workspace packages @hobo/cli imports failed (turbo exit ${code}); run pnpm install, then pnpm exec turbo ${SOURCE_WORKSPACE_BUILD_ARGS.join(" ")} in ${root}`,
 		);
 }

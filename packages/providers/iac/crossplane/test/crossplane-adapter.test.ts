@@ -162,7 +162,7 @@ describe("createCrossplaneIacAdapter over the in-memory cluster", () => {
 		).toBe(true);
 	});
 
-	it("passes the shared @hobo/conformance/iac-backend smoke", async () => {
+	it("passes the shared @hobo/testing-conformance/iac-backend smoke", async () => {
 		const result = await runIacBackendConformance({
 			adapter: createCrossplaneIacAdapter(),
 			program: createFixtureIacProgram(),

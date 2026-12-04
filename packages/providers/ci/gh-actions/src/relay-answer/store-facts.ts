@@ -13,7 +13,7 @@ import {
 	type RunnerRouteRequest,
 	registryMachineCandidates,
 	type SpendReader,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 
 export type ActiveLeaseSource = Readonly<{
 	activeLeases(): Promise<readonly Readonly<{ accountId: string }>[]>;

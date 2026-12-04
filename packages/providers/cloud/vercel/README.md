@@ -1,4 +1,4 @@
-# @hobo/provider-vercel
+# @hobo/cloud-vercel
 
 Vercel CloudProvider for HoBo Examples OOB yards.
 
@@ -24,7 +24,7 @@ Vercel CloudProvider for HoBo Examples OOB yards.
   [Direct-HTTPS deployment path](#direct-https-deployment-path).
 
 ```sh
-pnpm --filter @hobo/provider-vercel test
+pnpm --filter @hobo/cloud-vercel test
 ```
 
 ### Local Vercel API emulation
@@ -39,7 +39,7 @@ network calls or Vercel account changes. The existing scripted tests still
 cover lost responses, malformed payloads and other failures.
 
 ```sh
-pnpm --filter @hobo/provider-vercel exec vitest run test/emulator.test.ts
+pnpm --filter @hobo/cloud-vercel exec vitest run test/emulator.test.ts
 ```
 
 For interactive API debugging, `npx emulate@0.13.1 --service vercel` starts
@@ -85,7 +85,7 @@ anonymous deployment.
 | `vercel` | `vercel.sponsored-project-transfer/v1` (application) | `web.static/v1`, `web.hosted/v1`, `api.http/v1` | sponsor-backed; HoBo-owned project in an isolated sponsor team | project transfer request; **1** human action; code valid **24 h**; atomicity `provider-bundled` | `binding.http/v1` |
 | `prisma` | `prisma.postgres/v1` (associated marketplace resource) | `data.postgres/v1` | Prisma-owned resource in its own Yard, connected to the Vercel Yard by a Junction | Vercel coordinates one ceremony; the Prisma resource is its **own** `ClaimItem` | `binding.postgresql/v1`, rotated after claim |
 | `vercel` | `vercel.drop-temporary-station/v1` | temporary Environment Station | `anonymous-claimable` | account required to retain — **not** direct anonymous deployment | n/a |
-| `vercel` | `netlify`-style authenticated path | n/a | see `@hobo/provider-netlify` | n/a | n/a |
+| `vercel` | `netlify`-style authenticated path | n/a | see `@hobo/cloud-netlify` | n/a | n/a |
 
 ### Two ownership facts, one provider ceremony
 
@@ -162,7 +162,7 @@ Typed `VercelProviderError` with stable codes: `PROVIDER_RATE_LIMITED`,
 `CLAIM_PARTIALLY_COMPLETED`, `BINDING_ROTATION_REQUIRED`,
 `SPONSOR_BUDGET_EXCEEDED`, `SECRET_CUSTODY_UNAVAILABLE`. `redactProviderText`
 strips credential shapes from anything that reaches a log or an error detail.
-It is the shared redactor (`@hobo/provider-redaction`) plus Vercel's claim
+It is the shared redactor (`@hobo/redaction`) plus Vercel's claim
 and transfer codes, and the shared one's tests hold the hostile-text cases.
 It searches the first `REDACTION_WINDOW` (8192) characters of a text, or four
 times its `maxLength` when that is more, and, when that cut falls inside a run of
@@ -577,7 +577,7 @@ product, a shipped resolver (`vercel.blob/v1`, `vercel.edge-config/v1`, `vercel.
 (`vercel.edge-function/v1`);
 `vercelProductRefusal(productId)` returns the `RESOLVER_PRODUCT_UNSUPPORTED`
 error. `VERCEL_TRAFFIC_ROUTING_PROFILE` is the audited profile, byte-equal to
-`@hobo/connectivity`'s: `edge.canary` (Rolling Releases), `edge.path`,
+`@hobo/fleet-connectivity`'s: `edge.canary` (Rolling Releases), `edge.path`,
 `edge.header`, with `inprocess.weighted` as the Station-side fallback; the
 other fourteen portable offerings are declared absent with a reason
 (`VERCEL_TRAFFIC_ROUTING_ABSENT`). `vercelResolverRegistry` takes optional
@@ -595,7 +595,7 @@ other fourteen portable offerings are declared absent with a reason
 
 ## Deployment test emulator
 
-`@hobo/provider-vercel/testing` exports `createVercelDeploymentEmulator` for
+`@hobo/cloud-vercel/testing` exports `createVercelDeploymentEmulator` for
 in-process tests. Give it a synthetic team and token and the Vercel Labs
 emulator's `app.fetch` as `projectFetch`, then seed the same project identity in
 both fixtures. It exposes both `fetch` and HoBo's `HttpTransport`, backed by the
@@ -646,7 +646,7 @@ dependencies:
 ```ts
 import { createServer } from "@emulators/core";
 import { getVercelStore, seedFromConfig, vercelPlugin } from "@emulators/vercel";
-import { createVercelDeploymentEmulator } from "@hobo/provider-vercel/testing";
+import { createVercelDeploymentEmulator } from "@hobo/cloud-vercel/testing";
 
 const api = "https://api.vercel.com";
 const token = "synthetic-token";

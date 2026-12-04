@@ -8,12 +8,16 @@
  * URL with a code — this module is the reason that guard never has to fire.
  */
 
-import { parseSecretRef, redactSecretRef, SecretValue } from "@hobo/bindings";
 import type {
 	Instant,
 	OneTimeActionRef,
 	OneTimeActionStore,
 } from "@hobo/claims";
+import {
+	parseSecretRef,
+	redactSecretRef,
+	SecretValue,
+} from "@hobo/manifest-bindings";
 
 import { VERCEL_CLAIM_DEPLOYMENT_URL } from "./management-api.js";
 import { VercelProviderError } from "./provider-errors.js";

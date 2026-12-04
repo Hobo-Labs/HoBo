@@ -7,7 +7,7 @@
   },
   "interactions": [
     {
-      "description": "Pulumi IaC backend satisfies the @hobo/conformance/iac-backend suite for a trivial program",
+      "description": "Pulumi IaC backend satisfies the @hobo/testing-conformance/iac-backend suite for a trivial program",
       "request": {
         "method": "POST",
         "path": "/iac-pulumi/conformance",
@@ -19,7 +19,7 @@
       "response": {
         "status": 200,
         "body": {
-          "suite": "@hobo/conformance/iac-backend",
+          "suite": "@hobo/testing-conformance/iac-backend",
           "provider": "pulumi",
           "passed": true,
           "assertions": [

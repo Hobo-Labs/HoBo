@@ -1,4 +1,4 @@
-import { collectStream, manifestHostingPolicy } from "@hobo/cloud";
+import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { createFixtureSession, loadSession } from "../cloud/session.js";
 import { stubResult } from "../cloud/stub.js";

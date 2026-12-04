@@ -10,7 +10,7 @@ import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
 	createDurableMessagingPortMetadataGrant,
-} from "@hobo/runtime/durable-messaging-host";
+} from "@hobo/runtime-core/durable-messaging-host";
 import {
 	createRivetDurableTopicBusActor,
 	createRivetDurableTopicMetadataGrant,

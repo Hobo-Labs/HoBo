@@ -104,4 +104,4 @@ export type {
 	ResourcePlan,
 } from "./types.js";
 
-export const HOBO_PROVIDER_LAKEBED_PACKAGE = "@hobo/provider-lakebed";
+export const HOBO_PROVIDER_LAKEBED_PACKAGE = "@hobo/cloud-lakebed";

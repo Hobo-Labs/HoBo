@@ -6,7 +6,7 @@ import {
 	generateMachineIdentity,
 	type MachineIdentity,
 	machineIdentityFromPem,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { z } from "zod";
 import type { MachineProfile } from "./advert.js";
 import { pause } from "./executor.js";

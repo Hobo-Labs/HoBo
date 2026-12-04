@@ -12,14 +12,15 @@
  * `nowMs` is an argument so a coverage claim can be re-derived years later and
  * come out byte-identical.
  */
+
+import type { ResourceDefinitionVNext } from "@hobo/control-plane";
 import {
 	type BindleRuntime,
 	type CapabilityProfileRegistry,
 	isBindleRuntime,
 	REALIZATION_KINDS,
 	type RealizationKind,
-} from "@hobo/capability-profiles";
-import type { ResourceDefinitionVNext } from "@hobo/cloud";
+} from "@hobo/manifest-profiles";
 import {
 	DEFAULT_TRUST_REQUIREMENT,
 	type EvidenceVerifier,
@@ -28,7 +29,7 @@ import {
 	type TrustBundleSubjectVerdict,
 	type TrustEvidence,
 	type TrustRequirement,
-} from "@hobo/trust";
+} from "@hobo/manifest-trust";
 
 import {
 	type CandidateUnavailability,

@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/swe-gemini",
+	"name": "@hobo/agents-gemini",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -21,9 +21,9 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@hobo/connector-acp": "workspace:*",
+		"@hobo/agents-acp": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/swe-shared": "workspace:*"
+		"@hobo/agents-swe-shared": "workspace:*"
 	},
 	"description": "HoBo SWE agent adapter for Gemini over stock ACP (no protocol shim): governed SWE-task sessions with brokered vendor auth, golden-transcript replay lane and cred-gated live lane (HOBO-723)."
 }

@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import type { EventEnvelope, EventStore, PrincipalRef } from "@hobo/core";
-import type { ActorHost } from "@hobo/data";
-import { emit } from "@hobo/events";
+import type { ActorHost } from "@hobo/data-cqrs";
+import { emit } from "@hobo/data-events";
 import {
 	CLOUD_EVENTS,
 	execDiff,

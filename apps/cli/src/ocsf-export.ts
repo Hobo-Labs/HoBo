@@ -1,8 +1,11 @@
 import { createHash, createPublicKey, createVerify } from "node:crypto";
-import type { CredentialAuditRow, CredentialGrantAudit } from "@hobo/cloud";
+import type {
+	CredentialAuditRow,
+	CredentialGrantAudit,
+} from "@hobo/control-plane";
 import type { EventEnvelope } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
-import { JWT_ALGORITHM, type JwtSvidIssuer } from "@hobo/identity";
+import { JWT_ALGORITHM, type JwtSvidIssuer } from "@hobo/identity-core";
 import {
 	cloneAsJson,
 	isJsonObject,

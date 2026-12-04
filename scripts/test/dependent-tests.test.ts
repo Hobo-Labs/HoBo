@@ -1439,7 +1439,7 @@ describe("planCommands", () => {
 		}
 	});
 
-	it("the build-once call carries @hobo/hobo#test's extra dependsOn from the real turbo graph", () => {
+	it("the build-once call carries @hobo/cli#test's extra dependsOn from the real turbo graph", () => {
 		const commands = planCommands(
 			{
 				mode: "scoped",
@@ -1452,24 +1452,24 @@ describe("planCommands", () => {
 			turboTestGraph,
 		);
 		const build = commands[0] ?? [];
-		assert.ok(build.includes("@hobo/adapter-hono#build"));
-		assert.ok(build.includes("@hobo/hobo#build"));
-		assert.ok(!build.includes("@hobo/hobo#test"));
+		assert.ok(build.includes("@hobo/bindles-hono#build"));
+		assert.ok(build.includes("@hobo/cli#build"));
+		assert.ok(!build.includes("@hobo/cli#test"));
 		assert.ok(!build.includes("--"));
 	});
 
 	it("builds the hello-bindle adapter in the HoBo build closure", () => {
 		const run = spawnSync(
 			"pnpm",
-			["exec", "turbo", "run", "build", "--filter=@hobo/hobo", "--dry=json"],
+			["exec", "turbo", "run", "build", "--filter=@hobo/cli", "--dry=json"],
 			{ encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
 		);
 		assert.equal(run.status, 0, run.stderr);
 		const tasks: unknown = JSON.parse(run.stdout).tasks;
 		assert.ok(Array.isArray(tasks));
-		const build = tasks.find((task) => task.taskId === "@hobo/hobo#build");
+		const build = tasks.find((task) => task.taskId === "@hobo/cli#build");
 		assert.ok(build && Array.isArray(build.dependencies));
-		assert.ok(build.dependencies.includes("@hobo/adapter-hono#build"));
+		assert.ok(build.dependencies.includes("@hobo/bindles-hono#build"));
 	});
 });
 

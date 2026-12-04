@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.12.1",
-    "@hobo/ci": "workspace:*",
+    "@hobo/ci-core": "workspace:*",
     "@cloudflare/ci": "0.2.0"
   },
   "devDependencies": {

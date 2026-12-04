@@ -1,5 +1,5 @@
 import { type BudgetPolicy, parseBudgetPolicy } from "@hobo/core";
-import type { FleetCapacity } from "@hobo/fleet";
+import type { FleetCapacity } from "@hobo/fleet-core";
 import type { Account, Lease } from "../_generated/ci_pb.js";
 import { ciBudgetPolicy, ciRoutingObjective } from "../policy.js";
 import { ACTIVE_STATES, shouldCountLocalUsage } from "../routing.js";

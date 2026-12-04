@@ -1,4 +1,4 @@
-# `@hobo/cd/posture` — policy delivery and posture
+# `@hobo/cd-core/posture` — policy delivery and posture
 
 Work package WP24
 (C21, C22, D24, D25, I22, I23). Policy is delivered like software: a Rail

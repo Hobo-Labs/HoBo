@@ -1,4 +1,4 @@
-import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity";
+import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 
 import type { McpPrincipal } from "./auth.js";
 

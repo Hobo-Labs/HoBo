@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { BindleRequirements } from "@hobo/bindles";
 import {
 	BINDING_UNAVAILABLE_REMEDIATION,
 	type BindingResolvedEvent,
@@ -7,8 +8,7 @@ import {
 	bindingResolved,
 	bindingUnavailable,
 	yardBindingRowKey,
-} from "@hobo/bindings";
-import type { BindleRequirements } from "@hobo/bindles";
+} from "@hobo/manifest-bindings";
 import {
 	type CapabilityProfileRegistry,
 	type CapabilityRequirement,
@@ -19,7 +19,7 @@ import {
 	selectCapabilityImplementation,
 	type TrustPolicy,
 	tryParseProfileId,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import type { JsonBag, JsonObject, JsonValue } from "../json.js";
 import type { PlanRemediation } from "../plan-types.js";
 import {

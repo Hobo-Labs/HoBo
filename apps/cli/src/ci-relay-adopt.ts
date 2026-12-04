@@ -18,18 +18,18 @@
 // HONEST SCOPE: exercised against recorded-shape GitHub answers, fake probes
 // and a temporary journal; no live Vercel or GitHub lane runs here.
 
-import { type CommandResult, compileProjectManifest } from "@hobo/cli";
-import {
-	createBoundedFetchTransport,
-	guardTransport,
-	type HttpTransport,
-} from "@hobo/core";
 import {
 	type VercelAdoptedDeployment,
 	vercelAdoptionVerdict,
 	vercelGitDeploymentRecords,
 	vercelGitDeploymentStatus,
-} from "@hobo/provider-vercel";
+} from "@hobo/cloud-vercel";
+import { type CommandResult, compileProjectManifest } from "@hobo/commands";
+import {
+	createBoundedFetchTransport,
+	guardTransport,
+	type HttpTransport,
+} from "@hobo/core";
 import type { DeliveryModule } from "./cd-delivery-module.js";
 import { loadDeliveryFile } from "./cd-delivery-module.js";
 import { envCredentials } from "./cd-runtime.js";

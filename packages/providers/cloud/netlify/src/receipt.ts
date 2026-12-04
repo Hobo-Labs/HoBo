@@ -7,8 +7,8 @@
  * what may not — a record gains fields over time, and a denylist silently starts
  * leaking the day someone adds one.
  */
-import { redactSecretRef } from "@hobo/bindings";
-import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/provider-redaction";
+import { redactSecretRef } from "@hobo/manifest-bindings";
+import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/redaction";
 
 import type {
 	AnonymousSiteRecord,

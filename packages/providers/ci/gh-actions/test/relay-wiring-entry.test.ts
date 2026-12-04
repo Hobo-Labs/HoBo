@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { toJsonString } from "@bufbuild/protobuf";
-import { ConfigurationSchema } from "@hobo/ci";
+import { ConfigurationSchema } from "@hobo/ci-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { GithubAppTransport } from "../src/github.js";

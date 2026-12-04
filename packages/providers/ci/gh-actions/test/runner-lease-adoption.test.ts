@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { type Lease, LeaseSchema } from "@hobo/ci";
+import { type Lease, LeaseSchema } from "@hobo/ci-core";
 import { describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import * as correlationModule from "../src/jit-runner-correlation.js";

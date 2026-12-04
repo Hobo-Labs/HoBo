@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EventInput } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import { iacExecutionId } from "../src/executor/executor.js";

@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { LeaseSchema } from "@hobo/ci";
+import { LeaseSchema } from "@hobo/ci-core";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as correlation from "../src/jit-runner-correlation.js";

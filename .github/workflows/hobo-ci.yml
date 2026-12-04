@@ -1266,9 +1266,9 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Build verification dependencies
         run: >-
-          pnpm exec turbo run build --filter=@hobo/hobo --filter=@hobo/dispatcher
-          --filter=@hobo/ci --filter=@hobo/cd --filter=@hobo/identity
-          --filter=@hobo/storage-sqlite --filter=@hobo/runtime
+          pnpm exec turbo run build --filter=@hobo/cli --filter=@hobo/economics-dispatcher
+          --filter=@hobo/ci-core --filter=@hobo/cd-core --filter=@hobo/identity-core
+          --filter=@hobo/data-eventstore-sqlite --filter=@hobo/runtime-core
           --concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%} --output-logs=new-only
       - name: Prefetch formal verification tools
         timeout-minutes: 10
@@ -2191,9 +2191,9 @@ jobs:
         timeout-minutes: 8
         run: >-
           pnpm exec turbo run build
-          --filter=@hobo/ci
+          --filter=@hobo/ci-core
           --filter=@hobo/sdk
-          --filter=@hobo/hobo
+          --filter=@hobo/cli
           --output-logs=new-only --concurrency=${HOBO_TURBO_CONCURRENCY:-100%}
       - name: Write HoBo's own Freight
         env:
@@ -2209,7 +2209,7 @@ jobs:
           rm -rf "$FREIGHT_IN" "$FREIGHT_OUT"
           mkdir -p "$FREIGHT_IN/sdk" "$FREIGHT_IN/cli"
           pnpm --filter @hobo/sdk pack --pack-destination "$FREIGHT_IN/sdk"
-          pnpm --filter @hobo/hobo pack --pack-destination "$FREIGHT_IN/cli"
+          pnpm --filter @hobo/cli pack --pack-destination "$FREIGHT_IN/cli"
           node --no-warnings packages/ci/core/dist/freight-cli.js \
             --out "$FREIGHT_OUT" \
             --repository "$REPOSITORY" --commit "$COMMIT" --ref "$REF" \
@@ -2259,7 +2259,7 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: |
           set -euo pipefail
-          pnpm exec turbo run build --filter=@hobo/componentize --output-logs=errors-only
+          pnpm exec turbo run build --filter=@hobo/runtime-componentize --output-logs=errors-only
           node --import tsx tools/stage-gate/scripts/check-sign-verify.mts
           node --import tsx tools/stage-gate/scripts/check-tamper-refuse.mts
 
@@ -2317,8 +2317,8 @@ jobs:
           cd "$work"
           tar -x
           pnpm --filter "ts-autocode-*" run build
-          pnpm exec turbo run build --filter=@hobo/cli^... --output-logs=errors-only
-          pnpm --filter @hobo/cli exec vitest run test/dev-verb.test.ts'
+          pnpm exec turbo run build --filter=@hobo/commands^... --output-logs=errors-only
+          pnpm --filter @hobo/commands exec vitest run test/dev-verb.test.ts'
               exit 0
             fi
           fi
@@ -2334,7 +2334,7 @@ jobs:
           sudo --preserve-env unshare --net -- bash -c \
             'ip link set lo up && cd "$1" && exec sudo --preserve-env -u "#$2" env "PATH=$3" bash -c "$4"' \
             cold "$work" "$(id -u)" "$PATH" \
-            'set -euo pipefail; pnpm --filter "ts-autocode-*" run build; pnpm exec turbo run build --filter=@hobo/cli^... --output-logs=errors-only; pnpm --filter @hobo/cli exec vitest run test/dev-verb.test.ts'
+            'set -euo pipefail; pnpm --filter "ts-autocode-*" run build; pnpm exec turbo run build --filter=@hobo/commands^... --output-logs=errors-only; pnpm --filter @hobo/commands exec vitest run test/dev-verb.test.ts'
 
   data-live:
     # The data engines against real servers: the conformance kit, change
@@ -2413,7 +2413,7 @@ jobs:
           --filter=@hobo/data-postgres...
           --filter=@hobo/data-mongodb...
           --filter=@hobo/trails...
-          --filter=@hobo/broker...
+          --filter=@hobo/economics-broker...
           --output-logs=new-only --concurrency=${HOBO_TURBO_CONCURRENCY:-100%}
       # Sibling containers on the host engine, reached at their bridge address
       # (scripts/ci/data-live-servers.mts). The script prints the two URLs the

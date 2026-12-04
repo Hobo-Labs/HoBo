@@ -30,7 +30,7 @@ const TOOLCHAIN_ABSENT_REMEDIATION =
 	"Install drizzle-kit in the deploying environment, then construct the engine with `createDrizzleDiffEngine({ toolchainPresent: true, emitSql })`. Until then, apply the migration plan through a schema-apply port that renders its own SQL.";
 
 const EMITTER_MISSING_REMEDIATION =
-	"`toolchainPresent: true` was declared but no `emitSql` emitter was wired. @hobo/adapter-drizzle does not bundle drizzle-kit, so the host must pass the emitter its drizzle-kit install provides.";
+	"`toolchainPresent: true` was declared but no `emitSql` emitter was wired. @hobo/data-drizzle does not bundle drizzle-kit, so the host must pass the emitter its drizzle-kit install provides.";
 
 export function createDrizzleDiffEngine(
 	options?: DrizzleDiffEngineOptions,

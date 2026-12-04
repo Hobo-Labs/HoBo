@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ResourceUpdatedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";

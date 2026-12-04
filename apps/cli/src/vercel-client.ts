@@ -58,11 +58,11 @@
 // gated and NOT exercised in this sandbox — only the request formation + response
 // parsing are tested (against a mocked fetch).
 
+import { redactProviderText } from "@hobo/cloud-vercel";
 // A single file in the deployment payload. `data` is the file content; when
 // `encoding` is "base64" the content is base64-encoded (Vercel's inline-files
 // contract). `file` is the POSIX path within the deployment.
 import { at } from "@hobo/core/total-access";
-import { redactProviderText } from "@hobo/provider-vercel";
 
 import {
 	isJsonArray,

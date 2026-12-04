@@ -513,7 +513,7 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 				return;
 			}
 			try {
-				const { waspRootFromAnnotations } = await import("@hobo/wasp");
+				const { waspRootFromAnnotations } = await import("@hobo/bindles-wasp");
 				type BindleWebModule = {
 					resources: {
 						web?: {
@@ -577,7 +577,7 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 				return;
 			}
 			try {
-				const { convexRootFromAnnotations } = await import("@hobo/convex");
+				const { convexRootFromAnnotations } = await import("@hobo/bindles-convex");
 				type BindleWebModule = {
 					resources: {
 						web?: {
@@ -808,7 +808,7 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 					remediation:
 						providerTemp.providerId === "netlify"
 							? "Netlify anonymous deploy failed. Set HOBO_NETLIFY_TEMP_MOCK=1 for replay, or install netlify-cli (`netlify deploy --allow-anonymous`). Never NETLIFY_AUTH_TOKEN on Examples path."
-							: `Temporary/agent provision failed for ${providerTemp.providerId}. Restart \`pnpm --filter hobo-site run dev\` with current tree. No permanent API tokens.`,
+							: `Temporary/agent provision failed for ${providerTemp.providerId}. Restart \`pnpm --filter @hobo/site run dev\` with current tree. No permanent API tokens.`,
 				});
 			}
 			return;

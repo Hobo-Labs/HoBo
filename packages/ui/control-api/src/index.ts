@@ -9,4 +9,4 @@ export {
 } from "./server.js";
 
 // public-contract: the package identity consumers and tests assert.
-export const HOBO_CONTROL_API_PACKAGE = "@hobo/control-api";
+export const HOBO_CONTROL_API_PACKAGE = "@hobo/ui-control-api";

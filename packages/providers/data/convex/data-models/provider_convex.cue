@@ -19,7 +19,7 @@ package provider_convex
 
 #ConvexAuthRecord: {
 	schema:         "hobo.provider-auth/v1"
-	provider_id:    "@hobo/provider-convex"
+	provider_id:    "@hobo/data-convex"
 	mode:           "deploy-key-brokered"
 	token_audience: "convex.management"
 	exchange:       "hobo:brokered-deploy-token"
@@ -30,7 +30,7 @@ package provider_convex
 #ConvexDriverResourceRecord: {
 	name:     string & !=""
 	type:     string & !=""
-	provider: "@hobo/provider-convex"
+	provider: "@hobo/data-convex"
 	outputs: [...string & !=""]
 }
 

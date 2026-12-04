@@ -6,7 +6,7 @@ import {
 	type CloudflareArtifacts,
 } from "@cloudflare/ci";
 import { type CiBindings, CiSandbox } from "@cloudflare/ci/worker";
-import { executePipeline, parsePipeline } from "@hobo/ci/execution";
+import { executePipeline, parsePipeline } from "@hobo/ci-core/execution";
 import { createCloudflareBackend } from "../../src/backend.js";
 
 export { CiSandbox };

@@ -18,7 +18,7 @@ import {
 	parseOutbox,
 	parseRunnerSlot,
 	SqliteStrictFleetStore,
-} from "@hobo/ci/fleet";
+} from "@hobo/ci-core/fleet";
 import {
 	afterAll,
 	afterEach,

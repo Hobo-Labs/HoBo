@@ -22,7 +22,7 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-export const DIGITALOCEAN_PROVIDER_ID = "@hobo/provider-digitalocean";
+export const DIGITALOCEAN_PROVIDER_ID = "@hobo/cloud-digitalocean";
 
 // DigitalOcean's datacenter slugs. Transcribed from the public regions list,
 // not discovered from the account — a region this list is missing is a gap in

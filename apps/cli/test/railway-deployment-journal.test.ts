@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import {
+	RAILWAY_SERVICE_PRODUCT_ID,
+	railwayResolverRegistry,
+} from "@hobo/cloud-railway";
+import {
 	createBoundedFetchTransport,
 	type DurableEventStore,
 	type HttpTransport,
@@ -12,10 +16,6 @@ import {
 	type ResourceMutationJournalEntry,
 	ResourceMutationJournalEntrySchema,
 } from "@hobo/core";
-import {
-	RAILWAY_SERVICE_PRODUCT_ID,
-	railwayResolverRegistry,
-} from "@hobo/provider-railway";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

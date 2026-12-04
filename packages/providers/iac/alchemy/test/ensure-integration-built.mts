@@ -8,9 +8,9 @@ if (!process.env.TURBO_HASH) {
 			"turbo",
 			"run",
 			"build",
-			"--filter=@hobo/broker",
-			"--filter=@hobo/dispatcher",
-			"--filter=@hobo/pricing",
+			"--filter=@hobo/economics-broker",
+			"--filter=@hobo/economics-dispatcher",
+			"--filter=@hobo/economics-pricing",
 		],
 		{ stdio: "inherit", shell: false },
 	);

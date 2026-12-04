@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
+import type { HttpTransport, TransportRequest } from "@hobo/core";
 import {
 	createImmutableJournal,
 	type ImmutableJournalMember,
 	type ImmutableJournalOptions,
-} from "@hobo/backend-routing";
-import type { HttpTransport, TransportRequest } from "@hobo/core";
+} from "@hobo/economics-backend-routing";
 import { describe, expect, it } from "vitest";
 import {
 	assertUpstashBlobImmutableJournalWiring,

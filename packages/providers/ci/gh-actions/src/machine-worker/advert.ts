@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import type { MachineIdentity } from "@hobo/ci";
+import type { MachineIdentity } from "@hobo/ci-core";
 import {
 	defineMachineAdvert,
 	MACHINE_ADVERT_TTL_MS,
@@ -15,7 +15,7 @@ import {
 	type SignedMachineAdvert,
 	setMachinePaused,
 	signMachineAdvert,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 
 export const MACHINE_ADVERT_EVERY_MS = 30_000;
 

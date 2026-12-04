@@ -90,18 +90,18 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			join(source, "pnpm-workspace.yaml"),
 		);
 		for (const name of [
-			"bindings",
-			"capability-profiles",
-			"cd",
-			"cli",
-			"cloud",
-			"componentize",
-			"data",
-			"events",
+			"cd-core",
+			"commands",
+			"control-plane",
+			"data-cqrs",
+			"data-events",
+			"manifest-bindings",
 			"manifest-capability",
 			"manifest-declaration",
 			"manifest-plan",
+			"manifest-profiles",
 			"patterns",
+			"runtime-componentize",
 		]) {
 			const dir = packageDirForName(`@hobo/${name}`, root)!;
 			const from = join(root, dir);
@@ -109,7 +109,7 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			await mkdir(to, { recursive: true });
 			await cp(join(from, "package.json"), join(to, "package.json"));
 			await cp(join(from, "dist"), join(to, "dist"), { recursive: true });
-			if (name !== "cloud")
+			if (name !== "control-plane")
 				await cp(join(from, "LICENSE"), join(to, "LICENSE"));
 		}
 		for (const name of ["grounding", "training"]) {

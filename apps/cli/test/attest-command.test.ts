@@ -1,11 +1,11 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { CliContext } from "@hobo/cli";
-import type { CredentialAuditRow } from "@hobo/cloud";
+import type { CliContext } from "@hobo/commands";
+import type { CredentialAuditRow } from "@hobo/control-plane";
 import type { EventEnvelope } from "@hobo/core";
 import { first, must, mustGet } from "@hobo/core/total-access";
-import { createInMemoryKms, JwtSvidIssuer } from "@hobo/identity";
+import { createInMemoryKms, JwtSvidIssuer } from "@hobo/identity-core";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import {

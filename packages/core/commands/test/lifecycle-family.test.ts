@@ -2,16 +2,16 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
 	createRegistryFromProviders,
 	type IacProgram,
 	type IacProvider,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { createTrustedVault } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

@@ -7,8 +7,8 @@ import {
 	MachineAdvertSchema,
 	machineOnline,
 	registryMachineCandidates,
-} from "@hobo/ci";
-import { InMemoryMachineRegistry } from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core";
+import { InMemoryMachineRegistry } from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
 	MACHINE_ADVERT_EVERY_MS,

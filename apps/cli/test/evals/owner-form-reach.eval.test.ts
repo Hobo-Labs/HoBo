@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
-import { HAND_OFF_SIGN_IN_CAPTURES } from "@hobo/hobo-ci";
+import { HAND_OFF_SIGN_IN_CAPTURES } from "@hobo/ci";
 import { createHoboMcpServer } from "@hobo/mcp";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";

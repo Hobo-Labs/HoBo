@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { bindle, cadence, collectBindleManifest } from "@hobo/bindles";
-import { targetFromBindleDefinition } from "@hobo/cli";
-import { createRegistryFromProviders, plan } from "@hobo/cloud";
-import { renderPulumiYamlProgram } from "@hobo/iac-pulumi";
 import {
 	createCloudflareProvider,
 	realizeResourcePlans,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
+import { targetFromBindleDefinition } from "@hobo/commands";
+import { createRegistryFromProviders, plan } from "@hobo/control-plane";
+import { renderPulumiYamlProgram } from "@hobo/iac-pulumi";
 import { describe, expect, it } from "vitest";
 
 import { relayPlatformDrift } from "../src/ci-up-relay.js";

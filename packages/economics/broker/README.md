@@ -1,6 +1,6 @@
-# @hobo/broker
+# @hobo/economics-broker
 
-SDK releases stage this package as `@hobo-labs/broker`.
+SDK releases stage this package as `@hobo-labs/economics-broker`.
 
 The finite TLA+ models in `model/IacBudget.tla`,
 `../dispatcher/model/IacRouting.tla`, and `../../core/control-plane/model/IacTransitions.tla`
@@ -1596,7 +1596,7 @@ be swapped without touching the brokering pipeline:
 | Policy | `GatePlane` (OPA-shaped request/decision documents) | `@hobo/contracts` policy pack (imported and **run**, not reinvented) | **Rego** via `createOpaGatePlane` — OPA Data API decision at `hobo/broker/decision`, fail-closed (`policy-engine-unavailable`), pinned by `broker_policy_opa.pact.json` |
 | Contracts | `GatePlane` (can-deploy compatibility) | `@hobo/contracts` Gatekeeper (PACT-style boundary semantics) | an external Pact broker verification feed (port-compatible) |
 | Billing | `BillingPlane` | in-process budget holds, spend-cap and quota checks | `createMeteredBillingPlane` — folds `meter.UsageRecorded` facts into observed spend and authorizes against the metered remaining budget; `authorizeBillingSpend` checks a complete eligible pricing quote and a host-attested liability bound |
-| Delivery | `DeliveryPlane` | `createDeliveryPlane` — in-process conductor only; agent/publisher policies fail closed with `delivery-plane-unwired` | `createReconcilerDeliveryPlane({ requestPromotion })` — every receipt is delivered through `@hobo/cd` (ADR-0182: D14), fail-closed, pinned by `broker_delivery_cd.pact.json`. GitOps rendering (Argo CD `Application`, Flux `Kustomization`) moved to `@hobo/cd-gitops` |
+| Delivery | `DeliveryPlane` | `createDeliveryPlane` — in-process conductor only; agent/publisher policies fail closed with `delivery-plane-unwired` | `createReconcilerDeliveryPlane({ requestPromotion })` — every receipt is delivered through `@hobo/cd-core` (ADR-0182: D14), fail-closed, pinned by `broker_delivery_cd.pact.json`. GitOps rendering (Argo CD `Application`, Flux `Kustomization`) moved to `@hobo/cd-gitops` |
 | Connectors | `ConnectorRegistry` | event-sourced registry of `github-app`, `pulumi`, `azure`, `vercel`, `cloudflare`, `agent37`, `custom` configs; Agent37 requires `workspaceId`, and its optional origins are fixed to `https://api.agent37.com` and `https://sandbox.agent37.app` | an external connector catalog |
 
 Beyond M0, this package also ships:
@@ -1631,7 +1631,7 @@ Branding note: product surfaces call this component **the Conductor**; code
 and technical docs keep **broker**.
 
 Placement itself consumes any `BrokerCatalog` — a structural mirror of
-`@hobo/cloud`'s `PlannerRegistry`, so the Yard's live provider catalog plugs
+`@hobo/control-plane`'s `PlannerRegistry`, so the Yard's live provider catalog plugs
 in directly.
 
 ## Command/event model
@@ -1686,8 +1686,8 @@ exercised by `contracts/consumer/broker-resolution-boundary.test.ts`.
 ## Verification
 
 ```sh
-pnpm --filter @hobo/broker test
-pnpm --filter @hobo/broker test:contract:consumer
+pnpm --filter @hobo/economics-broker test
+pnpm --filter @hobo/economics-broker test:contract:consumer
 ```
 
 ## Delivery policy (neutral, ADR-0182 D14)

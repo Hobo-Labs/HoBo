@@ -36,4 +36,4 @@ export {
 } from "./transcript-agent.js";
 
 // public-contract: the package id consumers assert against.
-export const HOBO_SWE_CLAUDE_PACKAGE = "@hobo/swe-claude";
+export const HOBO_SWE_CLAUDE_PACKAGE = "@hobo/agents-claude";

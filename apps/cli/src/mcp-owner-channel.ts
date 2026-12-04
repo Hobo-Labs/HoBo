@@ -1,7 +1,4 @@
 import { randomUUID } from "node:crypto";
-
-import type { SettingsStore } from "@hobo/connect-ui";
-import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	BITWARDEN_API_KEY_CAPTURES,
 	createOwnerJobs,
@@ -11,7 +8,8 @@ import {
 	ONE_PASSWORD_SERVICE_ACCOUNT_CAPTURE,
 	type OwnerChannel,
 	type OwnerJobs,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
+import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	createSecretCaptureApp,
 	linkField,
@@ -20,6 +18,7 @@ import {
 	type SecretStoreConnector,
 	secretCaptureSpec,
 } from "@hobo/mcp";
+import type { SettingsStore } from "@hobo/ui-connect";
 
 import { z } from "zod";
 

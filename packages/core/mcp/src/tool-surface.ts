@@ -1,4 +1,4 @@
-import { CANONICAL_VERBS } from "@hobo/cli";
+import { CANONICAL_VERBS } from "@hobo/commands";
 
 type CanonicalVerb = (typeof CANONICAL_VERBS)[number];
 

@@ -5,7 +5,7 @@ import {
 	CLOUDFLARE_TERMS_URL,
 	type TemporaryAccountHttpRequest,
 	type TemporaryAccountTransportPort,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
 import { describe, expect, it } from "vitest";
 import {
 	CLOUDFLARE_PROVIDER_ID,

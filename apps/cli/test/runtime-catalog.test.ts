@@ -78,7 +78,7 @@ describe("provider ids and component hosts", () => {
 	});
 
 	it("answers undefined for a provider that is not a runtime host", () => {
-		expect(providerIdToHost("@hobo/provider-aws")).toBeUndefined();
+		expect(providerIdToHost("@hobo/cloud-aws")).toBeUndefined();
 		expect(providerIdToHost("wasm")).toBeUndefined();
 		expect(providerIdToHost("")).toBeUndefined();
 	});

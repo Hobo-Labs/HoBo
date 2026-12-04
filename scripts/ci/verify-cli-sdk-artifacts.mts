@@ -535,9 +535,9 @@ export async function verifyCliSdkArtifacts(
 					`Duplicate SDK artifact: ${manifest.name}@${manifest.version}`,
 				);
 			addPackage(index, { manifest, archive: await readFile(file) });
-			if (pkg.workspace === "@hobo/cli") cliArchive = file;
-			if (pkg.workspace === "@hobo/pricing") pricingArchive = file;
-			if (pkg.workspace === "@hobo/broker") {
+			if (pkg.workspace === "@hobo/commands") cliArchive = file;
+			if (pkg.workspace === "@hobo/economics-pricing") pricingArchive = file;
+			if (pkg.workspace === "@hobo/economics-broker") {
 				brokerArchive = file;
 				protobufRange = manifest.dependencies?.["@bufbuild/protobuf"];
 			}
@@ -657,9 +657,9 @@ export async function verifyCliSdkArtifacts(
 			await writeFile(
 				join(consumer, "identity.ts"),
 				[
-					'import type { DevRuntime, DevBindlePlan } from "@hobo-labs/cli";',
-					'import { parseArgv as rootParse, CANONICAL_VERBS as rootVerbs } from "@hobo-labs/cli";',
-					'import { parseArgv as subParse, CANONICAL_VERBS as subVerbs } from "@hobo-labs/cli/argv";',
+					'import type { DevRuntime, DevBindlePlan } from "@hobo-labs/commands";',
+					'import { parseArgv as rootParse, CANONICAL_VERBS as rootVerbs } from "@hobo-labs/commands";',
+					'import { parseArgv as subParse, CANONICAL_VERBS as subVerbs } from "@hobo-labs/commands/argv";',
 					"const rootToSub: typeof subParse = rootParse; const subToRoot: typeof rootParse = subParse;",
 					"const rootVerbsToSub: typeof subVerbs = rootVerbs; const subVerbsToRoot: typeof rootVerbs = subVerbs;",
 					"void [rootToSub, subToRoot, rootVerbsToSub, subVerbsToRoot];",

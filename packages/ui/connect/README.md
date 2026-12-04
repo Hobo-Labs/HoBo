@@ -1,4 +1,4 @@
-# `@hobo/connect-ui`
+# `@hobo/ui-connect`
 
 The ceremony page a lifecycle opens when something must be connected or
 configured before it can converge: `hobo ci up` connects GitHub, `hobo cd up`

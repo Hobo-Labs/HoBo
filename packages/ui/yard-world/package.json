@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/yard-world",
+	"name": "@hobo/ui-yard-world",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -25,7 +25,7 @@
 		"test": "vitest run"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"
 	},

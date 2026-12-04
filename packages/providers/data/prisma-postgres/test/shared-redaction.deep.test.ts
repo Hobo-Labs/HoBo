@@ -10,7 +10,7 @@ import {
 	KEPT_LOCATOR,
 	redactionPattern,
 	redactMatches,
-} from "@hobo/provider-redaction";
+} from "@hobo/redaction";
 import {
 	asGlobal,
 	assertPatternSweepLinear,

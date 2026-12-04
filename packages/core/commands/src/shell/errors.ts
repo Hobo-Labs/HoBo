@@ -38,7 +38,7 @@ export class NoBindleError extends CliError {
 			"HOBO_NO_BINDLE",
 			monorepo
 				? [
-						"After `pnpm install` and `pnpm exec turbo run build --filter @hobo/adapter-hono --filter @hobo/hobo`, try `hobo doctor --cwd examples/hello-bindle`.",
+						"After `pnpm install` and `pnpm exec turbo run build --filter @hobo/bindles-hono --filter @hobo/cli`, try `hobo doctor --cwd examples/hello-bindle`.",
 						"Pass `--cwd <path>` to a directory with `src/bindle.ts` or `hobo.bindle.json`.",
 					]
 				: [
@@ -58,8 +58,8 @@ export class BindleImportError extends CliError {
 			1,
 			"HOBO_BINDLE_IMPORT",
 			[
-				"Build workspace deps the Bindle imports (hello-bindle needs `pnpm exec turbo run build --filter @hobo/adapter-hono`).",
-				"Use the composed `@hobo/hobo` binary after a workspace build, not a half-built zip.",
+				"Build workspace deps the Bindle imports (hello-bindle needs `pnpm exec turbo run build --filter @hobo/bindles-hono`).",
+				"Use the composed `@hobo/cli` binary after a workspace build, not a half-built zip.",
 			],
 		);
 		this.name = "BindleImportError";

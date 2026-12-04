@@ -3,7 +3,7 @@ import {
 	CiRelayClientError,
 	type createCiRelayClient,
 } from "@hobo/ci-gh-actions/client";
-import type { CommandResult } from "@hobo/cli";
+import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import { type JsonValue, parseJsonValue } from "./json.js";
 

@@ -1,4 +1,4 @@
-import { createReplayService } from "@hobo/replay";
+import { createReplayService } from "@hobo/observability-replay";
 import { describe, expect, it } from "vitest";
 import { isJsonObject, type JsonObject } from "../src/json.js";
 
@@ -22,7 +22,7 @@ describe("hobo replay", () => {
 		const cmd = createReplayCommand({ service, env: {} });
 		const result = await cmd.run(runInput(["doctor"]) as never);
 		expect(result.ok).toBe(true);
-		expect(result.data?.package).toBe("@hobo/replay");
+		expect(result.data?.package).toBe("@hobo/observability-replay");
 		expect(result.data?.defaultLocalOn).toBe(true);
 		expect(result.data?.killEnv).toBe("HOBO_REPLAY=0");
 	});

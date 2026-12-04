@@ -9,8 +9,8 @@ import {
 	type MachineRegistry,
 	type MachineSharing,
 	removeMachine,
-} from "@hobo/ci";
-import { SqliteMachineRegistry } from "@hobo/ci/runner-order/machine-registry-sqlite";
+} from "@hobo/ci-core";
+import { SqliteMachineRegistry } from "@hobo/ci-core/runner-order/machine-registry-sqlite";
 import {
 	type AdoptableRunner,
 	adoptRunner,
@@ -21,7 +21,7 @@ import {
 	releaseRunner,
 	runnerAdopter,
 } from "@hobo/ci-gh-actions/cli-serve";
-import type { CommandResult } from "@hobo/cli";
+import type { CommandResult } from "@hobo/commands";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import {
 	LOCAL_MACHINE_ACCOUNT,

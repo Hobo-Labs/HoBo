@@ -6,7 +6,7 @@ import {
 	parseConformanceCases,
 	type RecordedStepOutcome,
 	runPackConformance,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 import { describe, expect, it } from "vitest";
 
 import {

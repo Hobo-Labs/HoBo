@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
-import { JobSchema, type Lease, LeaseSchema } from "@hobo/ci";
-import type { SqliteCiStore } from "@hobo/ci/sqlite";
+import { JobSchema, type Lease, LeaseSchema } from "@hobo/ci-core";
+import type { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import * as githubModule from "../src/github.js";

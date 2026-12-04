@@ -1,4 +1,4 @@
-# @hobo/provider-convex
+# @hobo/data-convex
 
 Thin Convex deploy-target `CloudProvider` (ADR-0144 thin-adapter rule): the
 reactive TypeScript BaaS realized behind HoBo's agnostic ports with

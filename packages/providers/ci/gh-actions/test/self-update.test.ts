@@ -245,6 +245,7 @@ describe("self-update (ADR-0181, 3.8; M10)", () => {
 		for (const pattern of [
 			"packages/*/package.json",
 			"packages/*/*/package.json",
+			"packages/*/*/*/package.json",
 		])
 			for (const file of globSync(pattern, { cwd: root })) {
 				const manifest = Manifest.safeParse(

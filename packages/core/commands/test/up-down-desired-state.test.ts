@@ -2,16 +2,21 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fromJson, type JsonValue as ProtoJson } from "@bufbuild/protobuf";
-import { CD_EVENTS, FreightOrigin, SetOrigin, SetRecordSchema } from "@hobo/cd";
+import {
+	CD_EVENTS,
+	FreightOrigin,
+	SetOrigin,
+	SetRecordSchema,
+} from "@hobo/cd-core";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
 	createRegistryFromProviders,
 	type IacProgram,
 	type IacProvider,
-} from "@hobo/cloud";
-import { createInMemoryActorHost } from "@hobo/data";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+} from "@hobo/control-plane";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

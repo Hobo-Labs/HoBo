@@ -22,7 +22,7 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-export const AZURE_PROVIDER_ID = "@hobo/provider-azure";
+export const AZURE_PROVIDER_ID = "@hobo/cloud-azure";
 
 export const DEFAULT_REGIONS = ["eastus", "westus2", "westeurope"];
 

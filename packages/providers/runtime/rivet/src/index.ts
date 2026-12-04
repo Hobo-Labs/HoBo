@@ -1,7 +1,7 @@
 export {
 	DURABLE_TOPIC_REDUCER_CAPABILITIES as RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 	DURABLE_TOPIC_REDUCER_LIMITS as RIVET_DURABLE_TOPIC_BUS_LIMITS,
-} from "@hobo/runtime/durable-topic-reducer";
+} from "@hobo/runtime-core/durable-topic-reducer";
 export {
 	assertNoWaitTrue,
 	createRivetActorHost,

@@ -10,13 +10,13 @@ required for direct self-hosted execution.
 ## Shared engines
 
 - `dispatcher(options, runners)` lowers runner declarations onto the existing
-  `@hobo/dispatcher` registry. Feed the registry to `decideDispatch`, then pass
+  `@hobo/economics-dispatcher` registry. Feed the registry to `decideDispatch`, then pass
   the selected concrete runner port to `executeRemoteRunner`, or run a direct
   local job with `executeLocalRunner`.
 - `policyPack` / `rule` compile the existing `@hobo/contracts` policy evaluator's
   rules. Execution records the evaluator's actual `policy.Decided` data rather
   than inventing a second policy decision shape.
-- `defineResource` produces the existing `@hobo/cloud` ResourceDefinition that
+- `defineResource` produces the existing `@hobo/control-plane` ResourceDefinition that
   registry Matching consumes. `definePlugin` wraps the core plugin manifest;
   `assertPluginExports` checks the module actually implements its advertised
   extension exports.

@@ -15,33 +15,37 @@ import { testRunner } from "./support/test-runner.ts";
 const { describe, it } = await testRunner();
 
 const builtDirs = new Map([
-	["@hobo/hobo", "apps/cli"],
-	["@hobo/dispatcher", "packages/economics/dispatcher"],
-	["@hobo/ci", "packages/ci/core"],
-	["@hobo/cd", "packages/cd/core"],
-	["@hobo/identity", "packages/identity/core"],
-	["@hobo/storage-sqlite", "packages/data/eventstore-sqlite"],
-	["@hobo/runtime", "packages/runtime/core"],
+	["@hobo/cli", "apps/cli"],
+	["@hobo/economics-dispatcher", "packages/economics/dispatcher"],
+	["@hobo/ci-core", "packages/ci/core"],
+	["@hobo/cd-core", "packages/cd/core"],
+	["@hobo/identity-core", "packages/identity/core"],
+	["@hobo/data-eventstore-sqlite", "packages/data/eventstore-sqlite"],
+	["@hobo/runtime-core", "packages/runtime/core"],
 ]);
 
 const baseWorkspaces: readonly Workspace[] = [
 	...BUILT_PACKAGES.map((name) => ({
 		dir: builtDirs.get(name) ?? name,
 		name,
-		dependencies: name === "@hobo/cd" ? ["@hobo/events", "zod"] : [],
+		dependencies: name === "@hobo/cd-core" ? ["@hobo/data-events", "zod"] : [],
 	})),
 	{
 		dir: "packages/data/events",
-		name: "@hobo/events",
+		name: "@hobo/data-events",
 		dependencies: ["@hobo/wire"],
 	},
 	{ dir: "packages/wire", name: "@hobo/wire", dependencies: [] },
 	{
 		dir: "packages/economics/pricing",
-		name: "@hobo/pricing",
+		name: "@hobo/economics-pricing",
 		dependencies: [],
 	},
-	{ dir: "packages/economics/broker", name: "@hobo/broker", dependencies: [] },
+	{
+		dir: "packages/economics/broker",
+		name: "@hobo/economics-broker",
+		dependencies: [],
+	},
 	{ dir: "packages/core/kernel", name: "@hobo/core", dependencies: [] },
 	{ dir: "packages/site", name: "@hobo/site", dependencies: [] },
 	{
@@ -234,7 +238,7 @@ describe("state-machine-scope", () => {
 				["docs/a.md"],
 				memoryTree(
 					{},
-					baseWorkspaces.filter((ws) => ws.name !== "@hobo/runtime"),
+					baseWorkspaces.filter((ws) => ws.name !== "@hobo/runtime-core"),
 				),
 			).needed,
 			true,

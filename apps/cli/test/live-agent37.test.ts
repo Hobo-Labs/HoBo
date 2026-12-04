@@ -1,9 +1,9 @@
-import type { OwnerChannel } from "@hobo/hobo-ci";
-import { machineRunner, whichOnPath } from "@hobo/hobo-ci";
+import type { OwnerChannel } from "@hobo/ci";
+import { machineRunner, whichOnPath } from "@hobo/ci";
 import {
 	AGENT37_API_KEY_REF,
 	createAgent37ClientFromCredentials,
-} from "@hobo/provider-agent37";
+} from "@hobo/runners-agent37";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {

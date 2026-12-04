@@ -1,4 +1,4 @@
-# @hobo/provider-ax
+# @hobo/training-ax
 
 The built-in `hobo:training-engine` implementation (ADR-0025 "built-in-opto"),
 built on [ax (`@ax-llm/ax`)](https://github.com/ax-llm/ax) per ADR-0125.
@@ -21,10 +21,10 @@ own.
 ## Commands
 
 ```bash
-pnpm --filter @hobo/provider-ax run build
-pnpm --filter @hobo/provider-ax run typecheck
-pnpm --filter @hobo/provider-ax run lint
-pnpm --filter @hobo/provider-ax run test
+pnpm --filter @hobo/training-ax run build
+pnpm --filter @hobo/training-ax run typecheck
+pnpm --filter @hobo/training-ax run lint
+pnpm --filter @hobo/training-ax run test
 ```
 
 ## Parse, don't validate

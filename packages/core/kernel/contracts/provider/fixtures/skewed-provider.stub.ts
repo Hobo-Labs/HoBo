@@ -2,7 +2,7 @@ import type {
 	PactRequest,
 	PactResponse,
 	ProviderStub,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import { isJsonObject } from "../../../src/json.js";
 
 export const skewedProviderStub: ProviderStub = {

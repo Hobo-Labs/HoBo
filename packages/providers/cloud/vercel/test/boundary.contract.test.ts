@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseSecretRef, SecretValue } from "@hobo/bindings";
+import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -172,7 +172,7 @@ function credential(): SponsoringCredential {
 
 describe("VercelProjectTransferApi pact (consumer contract)", () => {
 	it("names the boundary and pins it to the official REST origin", () => {
-		expect(pact.consumer.name).toBe("@hobo/provider-vercel");
+		expect(pact.consumer.name).toBe("@hobo/cloud-vercel");
 		expect(pact.provider.name).toBe("VercelProjectTransferApi");
 		expect(pact.metadata.boundary.allowedHosts).toEqual(["api.vercel.com"]);
 	});

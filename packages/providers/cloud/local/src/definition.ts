@@ -43,12 +43,12 @@
  */
 
 import { create } from "@bufbuild/protobuf";
+import { capability } from "@hobo/core";
 import type {
 	BindleRuntime,
 	ProfileImplementation,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
-import { capability } from "@hobo/core";
+} from "@hobo/manifest-profiles";
 
 import {
 	type LocalEngineGapRecord,
@@ -138,13 +138,13 @@ export const LOCAL_ENGINE_GAPS: readonly LocalEngineGap[] = Object.freeze([
 		seedProductId: "local:in-memory-kv",
 		missingEngine: "an in-memory key-value store behind a kv port",
 		reason:
-			"no kv engine exists in @hobo/runtime-local: the in-memory Redis reference store in @hobo/kv-redis-compatible is a conformance fixture for testing adapters, not a station product, so kv.key-value/v1 is not claimed",
+			"no kv engine exists in @hobo/runtime-local: the in-memory Redis reference store in @hobo/data-kv is a conformance fixture for testing adapters, not a station product, so kv.key-value/v1 is not claimed",
 	}),
 	create(LocalEngineGapRecordSchema, {
 		seedProductId: "local:in-memory-secret-locator",
 		missingEngine: "a station secret-locator store resolving refs at use time",
 		reason:
-			"no secret-locator engine exists in @hobo/runtime-local: SecretRef parsing lives in @hobo/bindings and mints nothing, so secret-ref.locator/v1 stays unclaimed (refs only, never material)",
+			"no secret-locator engine exists in @hobo/runtime-local: SecretRef parsing lives in @hobo/manifest-bindings and mints nothing, so secret-ref.locator/v1 stays unclaimed (refs only, never material)",
 	}),
 	create(LocalEngineGapRecordSchema, {
 		seedProductId: "local:in-memory-topic",

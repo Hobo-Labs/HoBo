@@ -1,4 +1,4 @@
-# @hobo/trust
+# @hobo/manifest-trust
 
 Whether a provider adapter may be selected, decided from signed evidence and
 never from optimism.
@@ -66,7 +66,7 @@ and mutates nothing.
 
 What it produces are decision inputs for the surrounding event-driven control
 plane, and the digests that make those decisions auditable later. A
-`TrustBundleVerdict` gates the compile **command** in `@hobo/recipes`: an
+`TrustBundleVerdict` gates the compile **command** in `@hobo/manifest-recipes`: an
 unselectable product means no `DeploymentOffer` is ever built, so no acceptance
 is recorded and no provisioning command is issued. Once an offer is accepted,
 the trust evidence refs and the bundle digest travel in `BrokerRequest.guest`

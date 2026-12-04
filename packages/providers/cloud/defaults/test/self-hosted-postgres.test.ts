@@ -1,6 +1,6 @@
+import { EQUIVALENCE_CLASSES as HETZNER_CLASSES } from "@hobo/cloud-hetzner";
+import { EQUIVALENCE_CLASSES as VERCEL_CLASSES } from "@hobo/cloud-vercel";
 import { assessSelfHostedDataStore, SELF_HOST_FACETS } from "@hobo/core";
-import { EQUIVALENCE_CLASSES as HETZNER_CLASSES } from "@hobo/provider-hetzner";
-import { EQUIVALENCE_CLASSES as VERCEL_CLASSES } from "@hobo/provider-vercel";
 import { describe, expect, it } from "vitest";
 
 import {

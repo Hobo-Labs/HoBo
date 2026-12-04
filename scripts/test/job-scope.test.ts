@@ -20,7 +20,7 @@ function memoryTree(files: Record<string, string>): Tree {
 			{ dir: "packages/core/kernel", name: "@hobo/core", dependencies: [] },
 			{
 				dir: "packages/core/commands",
-				name: "@hobo/cli",
+				name: "@hobo/commands",
 				dependencies: ["@hobo/core", "zod"],
 			},
 			{ dir: "packages/other", name: "@hobo/other", dependencies: [] },

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { BlockList, isIP } from "node:net";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
-import { type Connection, ConnectionSchema } from "@hobo/ci";
+import { type Connection, ConnectionSchema } from "@hobo/ci-core";
 import { z } from "zod";
 import {
 	type GithubAppManifest,

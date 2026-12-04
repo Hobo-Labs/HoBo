@@ -15,7 +15,7 @@
  * (https://developers.cloudflare.com/workers/platform/claim-deployments/,
  * re-read 2026-08-08).
  */
-import type { SelectionCandidate } from "@hobo/capability-profiles";
+import type { SelectionCandidate } from "@hobo/manifest-profiles";
 
 import {
 	CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT,

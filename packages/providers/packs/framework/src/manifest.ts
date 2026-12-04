@@ -14,7 +14,7 @@
  * verification is a separate, injected step (`./verification.ts`) and the
  * execution surfaces only accept its output.
  */
-import type { BindleRuntime } from "@hobo/capability-profiles";
+import type { BindleRuntime } from "@hobo/manifest-profiles";
 
 import {
 	type PackArchitecture,

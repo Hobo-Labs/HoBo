@@ -200,9 +200,9 @@ describe("Examples Home Station", () => {
 		);
 		expect(byId.railway).toBeUndefined();
 		expect(byId.vercel).toBeUndefined();
-		expect(byId.netlify?.source).toContain("@hobo/provider-netlify");
+		expect(byId.netlify?.source).toContain("@hobo/cloud-netlify");
 		expect(byId.cloudflare?.source).not.toMatch(/\bcli\s*:/);
-		expect(byId.cloudflare?.source).toContain("@hobo/provider-cloudflare");
+		expect(byId.cloudflare?.source).toContain("@hobo/cloud-cloudflare");
 		expect(byId["browser-wasm"]?.source).toContain("browserWasm");
 	});
 
@@ -249,9 +249,9 @@ describe("Examples Home Station", () => {
 		]);
 		expect(composed.pathLabel).toBe("examples/try-site/station.deploy.ts");
 		expect(composed.source).toContain('import { station } from "@hobo/stations"');
-		expect(composed.source).toContain("@hobo/provider-browser-wasm");
-		expect(composed.source).toContain("@hobo/provider-webernetes");
-		expect(composed.source).toContain("@hobo/provider-cloudflare");
+		expect(composed.source).toContain("@hobo/cloud-browser-wasm");
+		expect(composed.source).toContain("@hobo/cloud-webernetes");
+		expect(composed.source).toContain("@hobo/cloud-cloudflare");
 		expect(composed.source).toContain("browserWasm");
 		expect(composed.source).toContain("webernetes");
 		expect(composed.source).toContain("cloudflare");

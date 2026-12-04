@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { createVercelDeploymentEmulator } from "@hobo/provider-vercel/testing";
+import { createVercelDeploymentEmulator } from "@hobo/cloud-vercel/testing";
 import { extract } from "tar-stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { archiveVercelSource } from "../src/vercel-source-archive.js";

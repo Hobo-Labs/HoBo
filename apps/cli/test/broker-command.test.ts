@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { BrokerCatalog } from "@hobo/broker";
+import type { BrokerCatalog } from "@hobo/economics-broker";
 import { initStation } from "@hobo/stations";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createBrokerCommand } from "../src/broker-command.js";

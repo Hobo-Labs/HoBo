@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { ACTIVE_STATES, JobSchema, type Lease } from "@hobo/ci";
+import { ACTIVE_STATES, JobSchema, type Lease } from "@hobo/ci-core";
 import type { GithubTransport } from "../github.js";
 import type { HostedRelayStore } from "../hosted-relay.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";

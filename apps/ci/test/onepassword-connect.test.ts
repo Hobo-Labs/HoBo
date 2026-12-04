@@ -1,7 +1,7 @@
 import {
 	createOnePasswordSecretsPort,
 	onePasswordBinding,
-} from "@hobo/adapter-1password";
+} from "@hobo/secrets-1password";
 import { describe, expect, it } from "vitest";
 
 import { parseHttpsOrigin } from "../src/index.js";

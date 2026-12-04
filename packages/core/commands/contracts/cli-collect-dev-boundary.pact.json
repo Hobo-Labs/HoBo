@@ -1,5 +1,5 @@
 {
-  "consumer": { "name": "@hobo/cli" },
+  "consumer": { "name": "@hobo/commands" },
   "provider": { "name": "@hobo/local-dev-loop" },
   "interactions": [
     {

@@ -68,7 +68,7 @@ describe("generated app declarations compile", () => {
 		await mkdir(join(projects, "node_modules/@hobo"), { recursive: true });
 		for (const [name, path] of [
 			["core", "packages/core/kernel"],
-			["runtime", "packages/runtime/core"],
+			["runtime-core", "packages/runtime/core"],
 		])
 			await symlink(
 				join(repo, path),
@@ -86,7 +86,7 @@ describe("generated app declarations compile", () => {
 			dependencies,
 			[
 				'import type * as core from "@hobo/core";',
-				'import type * as runtime from "@hobo/runtime";',
+				'import type * as runtime from "@hobo/runtime-core";',
 				"export type Dependencies = [typeof core, typeof runtime];",
 				"",
 			].join("\n"),

@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
-import type { SqliteDriver } from "@hobo/storage-sqlite";
+import type { SqliteDriver } from "@hobo/data-eventstore-sqlite";
 import {
 	createSqliteDomainPlatform,
 	type SqliteDomainPlatformOptions,
-} from "@hobo/storage-sqlite/domain-platform";
+} from "@hobo/data-eventstore-sqlite/domain-platform";
 import * as Layer from "effect/Layer";
 import { GhRelay, GhRelayHandlers } from "../domain/index.js";
 import type { GhLintSandboxService, GhRunnerProtocolService } from "./rivet.js";

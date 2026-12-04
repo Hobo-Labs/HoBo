@@ -36,11 +36,14 @@ import {
 	TaintRecordSchema,
 	type VerificationId,
 	WindowOverrideRecordSchema,
-} from "@hobo/cd";
-import { generateReconcilerKeys, reconcilerEnrollment } from "@hobo/cd/agent";
-import type { CommandResult } from "@hobo/cli";
+} from "@hobo/cd-core";
+import {
+	generateReconcilerKeys,
+	reconcilerEnrollment,
+} from "@hobo/cd-core/agent";
+import type { CommandResult } from "@hobo/commands";
 import { parseTenantId } from "@hobo/core";
-import { parseFleetId } from "@hobo/fleet";
+import { parseFleetId } from "@hobo/fleet-core";
 import {
 	type DeliveryModule,
 	deliveryRecordCount,
@@ -365,7 +368,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const { readFile } = await import("node:fs/promises");
 				const { resolve } = await import("node:path");
 				const { fromJson } = await import("@bufbuild/protobuf");
-				const { FreightManifestRecordSchema } = await import("@hobo/cd");
+				const { FreightManifestRecordSchema } = await import("@hobo/cd-core");
 				let manifest: ReturnType<
 					typeof create<typeof FreightManifestRecordSchema>
 				>;
@@ -379,7 +382,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 						code: "freight-manifest-invalid",
 						message: error instanceof Error ? error.message : String(error),
 						remediation:
-							"Write the manifest with writeFreightManifest (@hobo/cd/ingest) or any build that emits hobo.freight-manifest/v1.",
+							"Write the manifest with writeFreightManifest (@hobo/cd-core/ingest) or any build that emits hobo.freight-manifest/v1.",
 					});
 				}
 				const result = await host.cd.ingest.manifest({ manifest }, host.ctx);
@@ -1597,7 +1600,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const { readFile } = await import("node:fs/promises");
 				const { resolve } = await import("node:path");
 				const { fromJson } = await import("@bufbuild/protobuf");
-				const { ScoreSnapshotRecordSchema } = await import("@hobo/cd");
+				const { ScoreSnapshotRecordSchema } = await import("@hobo/cd-core");
 				let snapshot: ReturnType<
 					typeof create<typeof ScoreSnapshotRecordSchema>
 				>;

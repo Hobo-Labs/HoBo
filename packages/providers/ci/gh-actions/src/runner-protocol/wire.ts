@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { type RelayJobMessage, RelayJobMessageSchema } from "@hobo/ci";
+import { type RelayJobMessage, RelayJobMessageSchema } from "@hobo/ci-core";
 import { z } from "zod";
 
 export const SESSION = z.object({ sessionid: z.string().min(1) });

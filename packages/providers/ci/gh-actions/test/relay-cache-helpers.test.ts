@@ -10,13 +10,13 @@ import {
 	ConfigurationSchema,
 	ConfigurationStateSchema,
 	ConnectionSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import type { EphemeralStatePort } from "@hobo/core";
 import {
 	createMemoryRedisExecutor,
 	createRedisEphemeralState,
 	meterExecutor,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createControlAuthenticator } from "../src/control-auth.js";

@@ -5,7 +5,7 @@ import {
 	loadPactDirectory,
 	type PactDocument,
 	type PactRequest,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
 	githubDeployTrust,

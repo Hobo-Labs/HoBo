@@ -2,7 +2,7 @@ import {
 	createInMemoryKms,
 	type JwtSvidClaims,
 	JwtSvidIssuer,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import {

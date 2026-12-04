@@ -5,7 +5,7 @@
  * expired, stale, or `unknown`-checked evidence all produce the same answer —
  * not selectable. "We did not test it" is never "it works".
  */
-import { REJECTION_CODES, type RejectionCode } from "@hobo/capability-profiles";
+import { REJECTION_CODES, type RejectionCode } from "@hobo/manifest-profiles";
 
 import { sha256Of } from "./canonical.js";
 import {

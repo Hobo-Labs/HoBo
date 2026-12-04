@@ -41,7 +41,7 @@
 		"test:contract:provider": "vitest run contracts/provider"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@stryker-mutator/core": "^10.0.0",
 		"@stryker-mutator/vitest-runner": "^10.0.0",
 		"@types/node": "^22.15.3",

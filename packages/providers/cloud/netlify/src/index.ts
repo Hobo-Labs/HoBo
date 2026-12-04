@@ -196,4 +196,4 @@ export type {
 	ResourcePlan,
 } from "./types.js";
 
-export const HOBO_PROVIDER_NETLIFY_PACKAGE = "@hobo/provider-netlify";
+export const HOBO_PROVIDER_NETLIFY_PACKAGE = "@hobo/cloud-netlify";

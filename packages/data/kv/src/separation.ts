@@ -1,4 +1,4 @@
-import type { ProfileImplementation } from "@hobo/capability-profiles";
+import type { ProfileImplementation } from "@hobo/manifest-profiles";
 
 import { KvRedisCompatibleError } from "./errors.js";
 

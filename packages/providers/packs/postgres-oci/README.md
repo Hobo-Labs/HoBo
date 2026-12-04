@@ -1,4 +1,4 @@
-# @hobo/pack-postgres-oci
+# @hobo/packs-postgres-oci
 
 PostgreSQL as an **implementation pack**: upstream PostgreSQL, pinned by digest,
 running on compute the operator already owns, satisfying the same
@@ -140,7 +140,7 @@ downstream takes the derived type and re-checks nothing:
 | `{ host, port, database }` | `PostgresEndpoint` | a port outside 1–65535, a connection string in the host field |
 | manifest document | `ParsedPackManifest` → `VerifiedPackManifest` | deployment before signature and digest verification |
 | config record | `ParsedPackConfiguration` | a persistent pack with no volume, an undeclared key, a plaintext password |
-| locator `string` | `SecretRef` (from `@hobo/bindings`) | a connection string travelling as a "ref" |
+| locator `string` | `SecretRef` (from `@hobo/manifest-bindings`) | a connection string travelling as a "ref" |
 | builder options | `PostgresCommand` | a shell string, or a credential in argv |
 
 The proto messages in `data-models/` are the **wire form**; the branded types in

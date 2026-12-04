@@ -1,4 +1,4 @@
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import pact from "../contracts/ci-insights-github.pact.json";
 import { runCiInsights } from "../src/ci-insights.js";

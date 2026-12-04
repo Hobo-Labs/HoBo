@@ -20,7 +20,7 @@
  * https://github.com/tursodatabase/libsql-client-ts/blob/main/_autodocs/api-reference/client-web.md).
  */
 import type { EphemeralStatePort } from "@hobo/core";
-import { KvRedisCompatibleError } from "@hobo/kv-redis-compatible";
+import { KvRedisCompatibleError } from "@hobo/data-kv";
 import { type Config, createClient } from "@libsql/client/http";
 
 import {

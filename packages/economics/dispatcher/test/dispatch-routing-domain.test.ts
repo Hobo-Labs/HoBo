@@ -56,7 +56,7 @@ const POS_UNITS = (value: number) => decodePositiveUnits(value);
 const SLOTS = (value: number) => decodeNonNegativeSlots(value);
 const EPOCH = (value: number) => decodeEpochMs(value);
 
-describe("@hobo/dispatcher/domain DispatchRouting (static invariants + BDD)", () => {
+describe("@hobo/economics-dispatcher/domain DispatchRouting (static invariants + BDD)", () => {
 	it("passes Domain.verify static model verification", () => {
 		expect(Domain.verify(DispatchRouting)).toEqual([]);
 	});

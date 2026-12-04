@@ -13,7 +13,7 @@ export {
 } from "./parse.js";
 export { FLUX_PIN } from "./upstream-pin.js";
 
-export const HOBO_PROVIDER_FLUX_PACKAGE = "@hobo/provider-flux";
+export const HOBO_PROVIDER_FLUX_PACKAGE = "@hobo/cloud-flux";
 export const FLUX_PROVIDER_TARGET = "flux";
 export {
 	createFluxResolvers,

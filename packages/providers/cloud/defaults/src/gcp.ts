@@ -1,4 +1,4 @@
-import { type GcpYardSpecOptions, gcpYardSpec } from "@hobo/provider-gcp";
+import { type GcpYardSpecOptions, gcpYardSpec } from "@hobo/cloud-gcp";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
@@ -52,7 +52,7 @@ export {
 	type SecretManagerOptions,
 	type SecretManagerReplication,
 	secretManager,
-} from "@hobo/provider-gcp";
+} from "@hobo/cloud-gcp";
 
 // public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(gcp, …).
 export const PROVIDER_ID = "gcp";

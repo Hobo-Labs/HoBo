@@ -1,4 +1,4 @@
-# @hobo/pack-better-auth
+# @hobo/packs-better-auth
 
 Better Auth as a **HoBo implementation pack** (ADR-0161): the bundle that composes
 the self-hosted `hobo:auth` issuer over existing ports — relational storage,
@@ -6,7 +6,7 @@ brokered signing secret, and an HTTP route mount — instead of vendoring auth
 infrastructure inside the adapter.
 
 `pack.better-auth/v1` implements the `better-auth` issuer adapter selected via
-`@hobo/adapter-better-auth`.
+`@hobo/identity-better-auth`.
 
 ## What is in here
 
@@ -47,7 +47,7 @@ infrastructure inside the adapter.
 ## Parse, don't validate
 
 Untrusted JSON crosses one boundary: `parseBetterAuthConfig` in
-`@hobo/auth-adapter-contract` and `parseBetterAuthBundlePortRefs` in this
+`@hobo/identity-auth-adapter-contract` and `parseBetterAuthBundlePortRefs` in this
 package mint **parsed domain types** (`BetterAuthConfig`,
 `BetterAuthBundlePortRefs`, `BetterAuthBundlePlan`). Downstream code never
 re-checks primitive strings; an invalid locator or base path is unrepresentable
@@ -89,5 +89,5 @@ Pure planning today; the host still owns the CQRS loop that will surround execut
 
 ## Gates
 
-- `pnpm --filter @hobo/pack-better-auth run build`
-- `pnpm --filter @hobo/pack-better-auth run test`
+- `pnpm --filter @hobo/packs-better-auth run build`
+- `pnpm --filter @hobo/packs-better-auth run test`

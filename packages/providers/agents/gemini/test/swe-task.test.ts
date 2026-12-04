@@ -6,7 +6,7 @@ import {
 	ACP_PROTOCOL_VERSION,
 	type AgentPrincipal,
 	replaySessionFacts,
-} from "@hobo/connector-acp";
+} from "@hobo/agents-acp";
 import { describe, it } from "vitest";
 
 import {

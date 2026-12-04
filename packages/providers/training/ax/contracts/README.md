@@ -1,4 +1,4 @@
-# @hobo/provider-ax contracts
+# @hobo/training-ax contracts
 
 The boundary this package provides is the `hobo:training-engine` port
 (ADR-0025 / ADR-0125): `optimize(OptimizeRequest) -> TrainingCandidate` (generated proto types from `@hobo/core`).

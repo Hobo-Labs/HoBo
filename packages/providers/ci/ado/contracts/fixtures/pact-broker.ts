@@ -3,7 +3,7 @@ import {
 	isRecursiveSubset,
 	type PactRequest,
 	parsePactDocument,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import document from "../live.pact.json" with { type: "json" };
 import edgeDocument from "../live-edge.pact.json" with { type: "json" };
 

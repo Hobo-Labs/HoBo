@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonValue } from "@bufbuild/protobuf";
-import { loadPactDirectory, verifyPact } from "@hobo/contract-harness";
+import { loadPactDirectory, verifyPact } from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 import { createFakeInfisical } from "../../test/support/fake-infisical.js";
 

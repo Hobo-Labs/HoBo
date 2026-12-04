@@ -584,7 +584,7 @@ export async function openReleaseCd(options: {
 	])
 		if (!existsSync(dist))
 			throw new Error(
-				`release Freight needs the built hobo CLI (${dist}); run pnpm exec turbo run build --filter=@hobo/hobo...`,
+				`release Freight needs the built hobo CLI (${dist}); run pnpm exec turbo run build --filter=@hobo/cli...`,
 			);
 	const hobo = await import(pathToFileURL(HOBO_CLI_DIST).href);
 	const runtimeModule = await import(pathToFileURL(HOBO_CD_RUNTIME_DIST).href);

@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-redaction",
+	"name": "@hobo/redaction",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -25,7 +25,7 @@
 		"test:deep": "vitest run --config vitest.deep.config.ts"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.3.0",

@@ -70,7 +70,7 @@ read, a `plain` create for one environment, a value edit, and Create Deployment
 with a `gitSource` for preview (no `target`), for production pinned to a commit,
 in the token's own scope, and refused with "Project not found".
 `test/vercel-git-deploy.test.ts` replays it through `pactBackedTransport`
-(`@hobo/testing`) with a lifecycle over the three recorded listings (the setting
+(`@hobo/testing-core`) with a lifecycle over the three recorded listings (the setting
 absent, as asked, and under an older value), compares each request the client
 sent with the recorded one, and requires zero fidelity violations and zero
 unmatched calls. It is a hand-authored consumer expectation checked against

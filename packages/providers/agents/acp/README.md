@@ -1,4 +1,4 @@
-# @hobo/connector-acp
+# @hobo/agents-acp
 
 The production ACP protocol connector (HOBO-721): governed agent sessions
 with SVID-bound identity, fail-closed policy decisions, sandbox posture and

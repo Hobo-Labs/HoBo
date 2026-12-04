@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { JsonValue } from "@hobo/core";
-import { ReceiptStatus, type WorkRunner } from "@hobo/fleet";
+import { ReceiptStatus, type WorkRunner } from "@hobo/fleet-core";
 import { z } from "zod";
 import { RUNNER_VERSION } from "../bootstrap.js";
 import {

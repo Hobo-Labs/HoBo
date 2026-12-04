@@ -1,5 +1,5 @@
 {
-	"consumer": { "name": "@hobo/provider-vercel" },
+	"consumer": { "name": "@hobo/cloud-vercel" },
 	"provider": { "name": "VercelProjectTransferApi" },
 	"metadata": {
 		"pactSpecification": { "version": "3.0.0" },

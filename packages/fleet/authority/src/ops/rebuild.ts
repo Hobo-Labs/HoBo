@@ -10,8 +10,8 @@ import {
 	parseMemberId,
 	type RegistryPublisher,
 	type Signer,
-} from "@hobo/fleet";
-import { signEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { signEnvelope } from "@hobo/fleet-core/keys";
 import { isJsonObject } from "./json.js";
 
 export const RECORD_LIFETIME_MS = 30 * 60 * 1_000;

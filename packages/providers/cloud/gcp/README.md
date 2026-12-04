@@ -1,4 +1,4 @@
-# @hobo/provider-gcp
+# @hobo/cloud-gcp
 
 The GCP `CloudProvider` (HOBO-713): Cloud Run, Firestore, Cloud Storage,
 Cloud SQL PostgreSQL, Pub/Sub, and Memorystore behind HoBo's agnostic ports —
@@ -32,8 +32,8 @@ one negotiation shape.
 ## Verification
 
 ```sh
-pnpm --filter @hobo/provider-gcp build
-pnpm --filter @hobo/provider-gcp test
+pnpm --filter @hobo/cloud-gcp build
+pnpm --filter @hobo/cloud-gcp test
 ```
 
 ## Default Yard catalog (what GCP *can* allocate)

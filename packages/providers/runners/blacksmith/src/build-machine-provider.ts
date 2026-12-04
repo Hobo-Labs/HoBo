@@ -5,13 +5,13 @@ import type {
 	GithubActionsClient,
 	ImageRef,
 	RunTrackingOptions,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 import {
 	BUILD_MACHINE_CATEGORY,
 	CreditExhaustedError,
 	OCI_IMAGE_MANIFEST_MEDIA_TYPE,
 	trackDispatchedRun,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 
 import {
 	BLACKSMITH_PROVIDER_ID,

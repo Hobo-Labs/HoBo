@@ -1,4 +1,4 @@
-import { type AzureYardSpecOptions, azureYardSpec } from "@hobo/provider-azure";
+import { type AzureYardSpecOptions, azureYardSpec } from "@hobo/cloud-azure";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
@@ -63,7 +63,7 @@ export {
 	storageQueue,
 	type VirtualMachineOptions,
 	virtualMachine,
-} from "@hobo/provider-azure";
+} from "@hobo/cloud-azure";
 
 // public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(azure, …).
 export const PROVIDER_ID = "azure";

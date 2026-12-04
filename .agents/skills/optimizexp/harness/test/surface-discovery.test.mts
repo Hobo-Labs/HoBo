@@ -376,7 +376,7 @@ describe("persona experience selection", () => {
 			};
 			writeFileSync(
 				path.join(dir, "package.json"),
-				JSON.stringify({ name: "@hobo/hobo" }),
+				JSON.stringify({ name: "@hobo/cli" }),
 			);
 			const map = buildSurfaceMap({ project: hobo, root, skipProbes: true });
 			writeSurfaceMap(map, hobo, root);

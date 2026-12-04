@@ -1,4 +1,3 @@
-import { parseSecretRef, type SecretRef, SecretValue } from "@hobo/bindings";
 import {
 	claimableOperationKey,
 	createClaimableOperationKeyDeriver,
@@ -8,6 +7,11 @@ import {
 	type ResourceMutationJournal,
 	type ResourceRecordRepository,
 } from "@hobo/core";
+import {
+	parseSecretRef,
+	type SecretRef,
+	SecretValue,
+} from "@hobo/manifest-bindings";
 import { describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,

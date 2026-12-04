@@ -1,6 +1,6 @@
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
-import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
+import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";

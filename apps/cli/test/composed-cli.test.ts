@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createHoboCli } from "@hobo/cli";
+import { createHoboCli } from "@hobo/commands";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -164,7 +164,7 @@ describe("composed hobo CLI runs the default local/mocked runtime end to end", (
 		});
 	});
 
-	it("the bare @hobo/cli binary still stubs the deploy verbs (the gap this app closes)", async () => {
+	it("the bare @hobo/commands binary still stubs the deploy verbs (the gap this app closes)", async () => {
 		await withProject(async (cwd) => {
 			const bare = createHoboCli();
 			for (const verb of ["collect", "plan", "up", "down", "dev"]) {

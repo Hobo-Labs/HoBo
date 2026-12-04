@@ -1,6 +1,6 @@
-import type { CredentialResolver, Outcome } from "@hobo/cd";
-import type { CommandModule, CommandResult } from "@hobo/cli";
-import { HostingTransitionPhase } from "@hobo/cloud";
+import type { CredentialResolver, Outcome } from "@hobo/cd-core";
+import type { CommandModule, CommandResult } from "@hobo/commands";
+import { HostingTransitionPhase } from "@hobo/control-plane";
 import {
 	type CdDeployHost,
 	cdDeployUsage,

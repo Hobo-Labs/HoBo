@@ -5,7 +5,7 @@ export function providerManagedConnectivity(providerId: string): string {
 }
 
 export function providerKey(providerId: string): string {
-	return providerId.replace(/^@hobo\/provider-/u, "");
+	return providerId.replace(/^@hobo\/(?:cloud|data)-/u, "");
 }
 
 export function productVendor(productId: string): string {

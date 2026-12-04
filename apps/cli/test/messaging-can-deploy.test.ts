@@ -1,5 +1,5 @@
+import { KAFKA_MESSAGING_CAPABILITIES } from "@hobo/cloud-kafka";
 import { PORTABLE_MESSAGING_CAPABILITIES } from "@hobo/core";
-import { KAFKA_MESSAGING_CAPABILITIES } from "@hobo/provider-kafka";
 import { describe, expect, it } from "vitest";
 
 import { evaluateMessagingCanDeploy } from "../src/messaging-can-deploy.js";

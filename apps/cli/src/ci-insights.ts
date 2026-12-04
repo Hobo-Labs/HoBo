@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
-import type { CredentialResolver } from "@hobo/cd";
-import { isGithubHostedLabel } from "@hobo/ci";
+import type { CredentialResolver } from "@hobo/cd-core";
+import { isGithubHostedLabel } from "@hobo/ci-core";
 import {
 	type CiSignal,
 	ciSignals,
@@ -13,8 +13,8 @@ import {
 	type RunnerTimes,
 	runnerTimes,
 	summarizeDiagnosis,
-} from "@hobo/ci/insights";
-import type { CommandResult } from "@hobo/cli";
+} from "@hobo/ci-core/insights";
+import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import {
 	GITHUB_APP_NEEDED_REFUSAL,

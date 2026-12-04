@@ -202,7 +202,7 @@ package provider_kubernetes
 
 #CapabilityManifestIndex: {
 	schema:         "hobo.capability-manifest-index/v1"
-	providerId:     "@hobo/provider-kubernetes"
+	providerId:     "@hobo/cloud-kubernetes"
 	manifestSchema: "hobo.capability-manifest/v1"
 }
 

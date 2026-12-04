@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/cli",
+	"name": "@hobo/commands",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo CLI shell with canonical verbs (up, down, dev, new, plan, doctor, codegen, build, inspect, logs, verify, sandbox, test, and more) and offline project scaffolds.",
@@ -24,9 +24,9 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/bindles": "workspace:*",
-		"@hobo/cd": "workspace:*",
-		"@hobo/cloud": "workspace:*",
-		"@hobo/componentize": "workspace:*",
+		"@hobo/cd-core": "workspace:*",
+		"@hobo/control-plane": "workspace:*",
+		"@hobo/runtime-componentize": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/patterns": "workspace:*",
 		"esbuild": "^0.25.0",
@@ -35,10 +35,10 @@
 		"typescript": "^5.9.3"
 	},
 	"devDependencies": {
-		"@hobo/broker": "workspace:*",
-		"@hobo/data": "workspace:*",
-		"@hobo/provider-cloudflare": "workspace:*",
-		"@hobo/runtime": "workspace:*",
+		"@hobo/economics-broker": "workspace:*",
+		"@hobo/data-cqrs": "workspace:*",
+		"@hobo/cloud-cloudflare": "workspace:*",
+		"@hobo/runtime-core": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@types/node": "^22.15.29"
 	},

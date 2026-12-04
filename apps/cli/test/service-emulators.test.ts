@@ -1,9 +1,9 @@
 import { createHmac } from "node:crypto";
 import { bindle } from "@hobo/bindles";
 import { createRelayHandler } from "@hobo/ci-gh-actions";
-import { runMessagingConformance } from "@hobo/conformance";
 import { parseIdempotencyKey, parseQueueName, type Queue } from "@hobo/core";
-import { createTestHarness, createTopicEmulator } from "@hobo/testing";
+import { runMessagingConformance } from "@hobo/testing-conformance";
+import { createTestHarness, createTopicEmulator } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 
 describe("application service emulators", () => {

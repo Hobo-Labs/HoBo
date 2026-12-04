@@ -1,4 +1,4 @@
-# `@hobo/storage-sqlite`
+# `@hobo/data-eventstore-sqlite`
 
 Driver-neutral SQLite schema, migrations, codecs, and commit semantics for HoBo’s
 default durable EventStore / runtime journal.
@@ -109,7 +109,7 @@ these verify the fleet's provider enrollment, funding or health.
 
 ## Local-first `@alchemy.run/domain` host adapter
 
-`@hobo/storage-sqlite/domain-platform` exposes `createSqliteDomainPlatform` and
+`@hobo/data-eventstore-sqlite/domain-platform` exposes `createSqliteDomainPlatform` and
 `initSqliteDomainTables`, implementing `@alchemy.run/domain/Platform` on top of
 any `SqliteDriver`. Aggregates, ordered event logs, idempotent command receipts,
 materialized views, policy dedupe records, projection checkpoints, a

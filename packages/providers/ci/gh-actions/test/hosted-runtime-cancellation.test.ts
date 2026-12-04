@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { ConfigurationStateSchema, LeaseSchema } from "@hobo/ci";
+import { ConfigurationStateSchema, LeaseSchema } from "@hobo/ci-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import {

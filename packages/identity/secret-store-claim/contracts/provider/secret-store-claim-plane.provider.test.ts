@@ -7,7 +7,7 @@ import {
 	loadPactDirectory,
 	type PactResponse,
 	verifyPact,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	claimScopeFor,

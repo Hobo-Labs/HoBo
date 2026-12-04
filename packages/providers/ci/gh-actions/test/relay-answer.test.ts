@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { RelayJobAnswerSchema, type RelayJobMessage } from "@hobo/ci";
+import { RelayJobAnswerSchema, type RelayJobMessage } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import {

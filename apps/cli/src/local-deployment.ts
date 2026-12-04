@@ -5,8 +5,8 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
-import type { CommandModule } from "@hobo/cli";
-import { collectStream } from "@hobo/cloud";
+import type { CommandModule } from "@hobo/commands";
+import { collectStream } from "@hobo/control-plane";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import {
 	type LocalDeploymentLaunch,

@@ -1,4 +1,4 @@
-# @hobo/runner-github
+# @hobo/runners-github
 
 The REAL GitHub Actions execution-host adapter (HOBO-718): both
 execution-host ports from control-plane.md, driven against the real GitHub

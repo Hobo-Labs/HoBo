@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describeConcern } from "@hobo/contract-harness";
+import { describeConcern } from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 import { bundleManifestDigest, ingestBundleManifest } from "../src/index.js";
 import * as ingest from "../src/ingest.js";

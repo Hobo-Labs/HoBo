@@ -274,7 +274,7 @@ Three families, all stable. The full list with retry guidance is in [Errors & co
 
 ## Call it yourself
 
-The balancer is a pure function in `@hobo/ci`: no I/O, no clock.
+The balancer is a pure function in `@hobo/ci-core`: no I/O, no clock.
 
 ```ts
 import {
@@ -282,7 +282,7 @@ import {
   runnerAccountExposure,
   runnerBudgetPolicy,
   runnerProvidersFromAccount,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 
 const decision = balanceRunnerProviders({
   members: runnerProvidersFromAccount(account, leases, {

@@ -11,4 +11,4 @@ export {
 	type JsonValue,
 	parseJsonObject,
 	parseJsonValue,
-} from "@hobo/auth-adapter-contract/json";
+} from "@hobo/identity-auth-adapter-contract/json";

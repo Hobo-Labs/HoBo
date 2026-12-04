@@ -1,11 +1,11 @@
 # Agent37 CI runner provider
 
-`@hobo/provider-agent37` implements the Agent37 Sandbox API boundary used by CI runner controllers. It provides instance create/get/list/delete, synchronous and background exec, webhook registration/list/delete, and usage reads. It does not implement signup, wallet top-up, Git linking, or CD delivery.
+`@hobo/runners-agent37` implements the Agent37 Sandbox API boundary used by CI runner controllers. It provides instance create/get/list/delete, synchronous and background exec, webhook registration/list/delete, and usage reads. It does not implement signup, wallet top-up, Git linking, or CD delivery.
 
 ## Client and transport
 
 ```ts
-import { createAgent37Client } from "@hobo/provider-agent37";
+import { createAgent37Client } from "@hobo/runners-agent37";
 
 const client = createAgent37Client({
 	apiKey: process.env.AGENT37_API_KEY ?? "",
@@ -35,7 +35,7 @@ Webhook registration accepts public HTTPS URLs and loopback HTTP URLs for local 
 import {
 	createAgent37FakeServer,
 	generateAgent37TestApiKey,
-} from "@hobo/provider-agent37/fake";
+} from "@hobo/runners-agent37/fake";
 
 const fake = await createAgent37FakeServer({
 	apiKey: generateAgent37TestApiKey(),
@@ -65,7 +65,7 @@ State is in memory and disappears on close. Environment variables are write-only
 ## Testcontainers
 
 ```ts
-import { startFakeAgent37Server } from "@hobo/provider-agent37/fake/container";
+import { startFakeAgent37Server } from "@hobo/runners-agent37/fake/container";
 
 const started = await startFakeAgent37Server({ requireContainer: true });
 await started.close();
@@ -80,15 +80,15 @@ The wrapper starts the official `node:24-alpine` image pinned by manifest digest
 The client and fake are ephemeral HTTP adapters, not durable applications. They define no command or event family, actor, event store, materialized view or projection, snapshot, or read store. The fake discards its in-memory state when the server closes.
 
 ```sh
-pnpm --filter @hobo/provider-agent37 typecheck
-pnpm --filter @hobo/provider-agent37 test
-pnpm --filter @hobo/provider-agent37 build
+pnpm --filter @hobo/runners-agent37 typecheck
+pnpm --filter @hobo/runners-agent37 test
+pnpm --filter @hobo/runners-agent37 build
 ```
 
 ## Explicit live read-only smoke
 
-`createAgent37ClientFromCredentials({ credentials })` reads the API key as `owner://AGENT37_API_KEY` (`AGENT37_API_KEY_REF`) through a `CredentialResolver`, such as HoBo's owner store session; it never reads the process environment. `pnpm --filter @hobo/hobo test:live` runs `apps/cli/test/live-agent37.test.ts`, which establishes the owner store session and calls only `listInstances`. It is skipped, naming HoBo MCP's `choose_secret_store`, when no session is established. The default `@hobo/hobo` test configuration excludes `test/live-*.test.ts`, so normal and CI tests make no live Agent37 calls.
+`createAgent37ClientFromCredentials({ credentials })` reads the API key as `owner://AGENT37_API_KEY` (`AGENT37_API_KEY_REF`) through a `CredentialResolver`, such as HoBo's owner store session; it never reads the process environment. `pnpm --filter @hobo/cli test:live` runs `apps/cli/test/live-agent37.test.ts`, which establishes the owner store session and calls only `listInstances`. It is skipped, naming HoBo MCP's `choose_secret_store`, when no session is established. The default `@hobo/cli` test configuration excludes `test/live-*.test.ts`, so normal and CI tests make no live Agent37 calls.
 
 Reconcile `pnpm-lock.yaml` with `origin/main` before CI runs on the PR merge tree; HoBo CI Fabric installs with `--frozen-lockfile` against that merge ref.
 
-CD never delivers to Agent37: `PROVIDER_DELIVERY_COVERAGE` in `@hobo/hobo` lists it as a refused row, like the CI runner packages, because its sandboxes only supply overflow runner capacity.
+CD never delivers to Agent37: `PROVIDER_DELIVERY_COVERAGE` in `@hobo/cli` lists it as a refused row, like the CI runner packages, because its sandboxes only supply overflow runner capacity.

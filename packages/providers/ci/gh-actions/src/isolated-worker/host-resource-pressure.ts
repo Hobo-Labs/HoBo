@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
-import { memoryAdmitHeadroom } from "@hobo/ci";
+import { memoryAdmitHeadroom } from "@hobo/ci-core";
 import { parseAvailableMemoryMb } from "./memory-classes.js";
 
 export type PsiAverages = Readonly<{

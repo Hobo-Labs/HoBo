@@ -21,7 +21,7 @@ import {
 	oidcAuth,
 	type ParsedInfisicalBinding,
 	parseInfisicalBinding,
-} from "@hobo/adapter-infisical";
+} from "@hobo/secrets-infisical";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { z } from "zod";
 import {

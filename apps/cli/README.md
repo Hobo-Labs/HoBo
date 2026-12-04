@@ -1,4 +1,4 @@
-# @hobo/hobo
+# @hobo/cli
 
 For repository CI, run `hobo ci connect`; see [CI setup and command reference](CI.md)
 for Git remote detection, isolated runner consent, account credentials, run logs,
@@ -6,13 +6,13 @@ retries, staged relay production delivery from the owner's store session, and
 the documented Vercel CLI parity.
 
 **Product composition root** for the end-user `hobo` CLI (and `hobo-mcp`).
-This package is the composed product binary; **`@hobo/cli`** is the shell,
+This package is the composed product binary; **`@hobo/commands`** is the shell,
 parser, registry, and command factories. Un-injected factories fall back to
 intentional stubs; this package supplies the default runtimes so lifecycle verbs
 run end to end in-process.
 
 ```ts
-import { createComposedHoboCli } from "@hobo/hobo";
+import { createComposedHoboCli } from "@hobo/cli";
 
 const cli = createComposedHoboCli();
 await cli.run(["up", "--json"], { cwd: projectDir });
@@ -20,7 +20,7 @@ await cli.run(["up", "--json"], { cwd: projectDir });
 
 - `createComposedHoboCli(options?)` — the composed CLI (one shared YardRuntime
   across plan/up/down; login uses the broker-aware handler; new/build/codegen
-  use the `@hobo/cli` handlers).
+  use the `@hobo/commands` handlers).
 - `createDefaultYardRuntime(options?)` — the default cloud runtime.
 - `createDefaultDevRuntime(options?)` — the default offline dev runtime.
 - `createDefaultCollectionTarget(projectDir?)` — the default collect target.
@@ -42,7 +42,7 @@ exits 0), that handler decides how the process ends, and the directories are rem
 `exit`. The library itself installs no
 signal handler, so a host that embeds it keeps its own signal handling. SIGKILL and a
 crash are out of reach.
-Canonical verb list: **42** verbs in `@hobo/cli` (`packages/core/commands/src/shell/verbs.ts`).
+Canonical verb list: **42** verbs in `@hobo/commands` (`packages/core/commands/src/shell/verbs.ts`).
 
 ### Owner store session over MCP
 
@@ -50,9 +50,9 @@ Canonical verb list: **42** verbs in `@hobo/cli` (`packages/core/commands/src/sh
 connects (`src/mcp-store-choice.ts`, `src/owner-store-session.ts`). It asks the owner
 through MCP form elicitation or the `ui://hobo/store-choice` MCP App, never through tool
 arguments, writes the choice to the owner's locator for the project `cwd`
-(`ownerLocator` in `@hobo/hobo-ci`), and signs in with `signInOwnerStore` over the MCP
+(`ownerLocator` in `@hobo/ci`), and signs in with `signInOwnerStore` over the MCP
 owner channel. Opened stores stay in the server's memory, keyed by project and CI/CD
-family. Its `credentials(cwd)` is the `@hobo/cd` `CredentialResolver` that `hobo deploy` passes to
+family. Its `credentials(cwd)` is the `@hobo/cd-core` `CredentialResolver` that `hobo deploy` passes to
 the CD runtime: `owner://<NAME>` reads the store's CD entry and is the only locator it
 resolves; an `env://<NAME>` locator is refused with a pointer to `choose_secret_store`,
 because the process environment never holds credentials. Hostinger's resolvers receive
@@ -106,7 +106,7 @@ harnesses reach the general relay's MCP endpoint, `<relay.origin>/mcp`, as
 
 ### Budgeted cloud hosting
 
-`createHostingBudgetAuthorityBridge` connects `@hobo/cloud` planning and durable
+`createHostingBudgetAuthorityBridge` connects `@hobo/control-plane` planning and durable
 hosting transitions to the broker's shared SQLite budget authority. The host
 supplies tenant-scoped planning evidence, independent revalidation, a trusted
 clock, and final provider-account/entitlement settlement evidence. Paid charges
@@ -127,8 +127,8 @@ supply these trusted ports and the effects/resilience-aware execution adapter.
 `test/hosting-budget-authority.test.ts` composes the actual gateway, transition
 journal and two SQLite authority connections. It covers admission races, shared
 free allocation, tampering, restart, reservation adoption and final settlement.
-The wire contracts and CUE/PACT fixtures live with `@hobo/cloud` and
-`@hobo/broker`; these offline tests do not verify a live provider API. See the
+The wire contracts and CUE/PACT fixtures live with `@hobo/control-plane` and
+`@hobo/economics-broker`; these offline tests do not verify a live provider API. See the
 [hosting transition design](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/hosting-budget-transitions.md).
 
 `createProductionYardRuntime` is the async production composition. It requires a
@@ -256,7 +256,7 @@ refusals; help alone does not establish deployment readiness.
 
 `test/agent-plugin-bundle.test.ts` imports `scripts/check-agent-plugin.ts`, so
 this package keeps `@hobo/agent-skills` in `devDependencies` for Vitest module
-resolution when the agent-plugin scan helpers run from `@hobo/hobo` tests.
+resolution when the agent-plugin scan helpers run from `@hobo/cli` tests.
 
 Remote placement and claim endpoints must remain on the selected broker's
 origin and contain no URL credentials (`HOBO_BROKER_ENDPOINT_UNSAFE`). Anonymous
@@ -268,7 +268,7 @@ Pulumi adapter or live Pulumi setting takes precedence. `HOBO_DEPLOY_RESOLVERS`
 is retained as a compatibility spelling and no longer selects fixture uploads.
 
 `identity agent discover|register|status|claim|poll|token|rotate|revoke` exposes
-`@hobo/auth-md` in the composed CLI. An explicitly selected broker can advertise
+`@hobo/identity-auth-md` in the composed CLI. An explicitly selected broker can advertise
 its protected resource through `resourceMetadataUrl`; a matching registration
 then authenticates placement through a real `private_key_jwt` token exchange.
 Human login, agent-principal claim, and infrastructure claim remain independent.
@@ -483,7 +483,7 @@ id trimmed, and takes an empty or blank one as none: with none, the deploy and
 any create are in the token's own scope. The resolver plane's project lookups
 and creates carry that `teamId`. A run whose credentials
 come from OpenSesame (`HOBO_CREDENTIALS=opensesame`) keeps them too: the
-relaunched `hobo` starts from `@hobo/adapter-opensesame`'s allowlisted
+relaunched `hobo` starts from `@hobo/secrets-opensesame`'s allowlisted
 environment, and `VERCEL_TEAM_ID` and `VERCEL_ORG_ID`, team or account ids and
 not credentials, are on that allowlist. The helper's outputs say what happened:
 `projectCreated` is `"true"` when this deployment created the project and
@@ -553,14 +553,14 @@ Each request shape was checked against Vercel's REST reference (the pages are
 named in `src/vercel-client.ts`). `contracts/vercel-git-deploy.pact.json` is
 the hand-authored consumer pact for this boundary, and
 `test/vercel-git-deploy.test.ts` replays it through `pactBackedTransport`
-(`@hobo/testing`), which sequences the pact's own recorded listings so the
+(`@hobo/testing-core`), which sequences the pact's own recorded listings so the
 second-run claim is made against recorded states. **Status: exercised against
 a fake transport only. No live deployment has been made from this repository
 through this mode, and Vercel has not verified the pact.**
 
 **`hobo deploy`: continuous delivery from the binary.** [`CD.md`](CD.md) is
 the reference. Every `deploy`/`incident`/`serve cd` subcommand takes exactly
-the flags it declares (typed by `@hobo/cli`'s subcommand table; anything else
+the flags it declares (typed by `@hobo/commands`'s subcommand table; anything else
 is `Unknown option`) and runs without a Bindle in the working directory. Camps
 come from topology files: `--yard <file,...>` or `HOBO_CD_TOPOLOGY` name a
 Yard module (`packages/providers/ci/vercel/deploy/yard.ts`) or a delivery module
@@ -693,7 +693,7 @@ Requests to https://api.vercel.com:
 **Credentials from OpenSesame (`HOBO_CREDENTIALS=opensesame`, ADR-0170).**
 The composed `hobo` then relaunches itself once, before composing anything, as
 `opensesame dev --agent --schema <generated> run -- <this invocation>` (through
-[`@hobo/adapter-opensesame`](../../packages/providers/secrets/opensesame/README.md)), reading
+[`@hobo/secrets-opensesame`](../../packages/providers/secrets/opensesame/README.md)), reading
 `hobo.credentials.json` (references only) from the directory the verb works in
 (`--cwd`, else the working directory), and exits
 with the run's status: the command's own, 77 for a tripwire, 128+n for a signal,
@@ -736,27 +736,27 @@ Related execution paths:
   diff IDs verified. All output files and the manifest are replaced together
   after successful generation. Toolchain failures preserve the previous build.
 
-**Pre-release:** `@hobo/hobo` is **not published to npm** as a stable install story yet. Prefer the monorepo workspace binary until publish hygiene and CI-proven release land.
+**Pre-release:** `@hobo/cli` is **not published to npm** as a stable install story yet. Prefer the monorepo workspace binary until publish hygiene and CI-proven release land.
 
 ## Layering and runtime assembly
 
-`@hobo/hobo` sits in the apps layer and composes the packages below it:
+`@hobo/cli` sits in the apps layer and composes the packages below it:
 
 ```
-@hobo/hobo (apps, L3)
-  ├─ @hobo/cli        (L3)  command factories + createHoboCli
-  ├─ @hobo/cloud      (L3)  gateway, orchestrator, executor, registry
+@hobo/cli (apps, L3)
+  ├─ @hobo/commands        (L3)  command factories + createHoboCli
+  ├─ @hobo/control-plane      (L3)  gateway, orchestrator, executor, registry
   ├─ @hobo/bindles    (L3)  collection target types
-  ├─ @hobo/data       (L3)  in-memory actor host
+  ├─ @hobo/data-cqrs       (L3)  in-memory actor host
   ├─ @hobo/runtime-local        (adapter, L2)  event store, component host, streamer
-  ├─ @hobo/provider-cloudflare  (adapter, L2)  capability provider
+  ├─ @hobo/cloud-cloudflare  (adapter, L2)  capability provider
   └─ @hobo/core       (core, L0)  shared ports/types
 ```
 
-`@hobo/cli` imports no infrastructure adapter; it accepts injected runtimes, and
-this package supplies the concrete ones. `@hobo/hobo` and `@hobo/core` do not
+`@hobo/commands` imports no infrastructure adapter; it accepts injected runtimes, and
+this package supplies the concrete ones. `@hobo/cli` and `@hobo/core` do not
 depend on Hono or any other HTTP framework; framework adapters are shared
-packages such as `packages/providers/bindles/hono` (`pnpm add @hobo/adapter-hono`), and
+packages such as `packages/providers/bindles/hono` (`pnpm add @hobo/bindles-hono`), and
 examples only consume them.
 
 `createDefaultYardRuntime()` assembles the cloud `YardRuntime` from existing
@@ -764,15 +764,15 @@ constructors:
 
 - **Event store**: `@hobo/runtime-local`'s file-backed event store with a manual
   clock. All deploy verbs share one store, so `up` then `down` fold the same log.
-- **Actor host**: `@hobo/data`'s in-memory host; each resource is an actor whose
+- **Actor host**: `@hobo/data-cqrs`'s in-memory host; each resource is an actor whose
   state is folded from its event stream.
-- **Executor and IaC**: `@hobo/cloud`'s in-process executor over
+- **Executor and IaC**: `@hobo/control-plane`'s in-process executor over
   `selectIacProvider` (`src/compose.ts`). `createPulumiBackedIacProvider`
   resolves each resource's `ResourcePlan` from the durable `deployment.Planned`
   fact, lowers it with `provider.realize()` to a `hobo.iac-program/v1` program,
   and applies it through `@hobo/iac-pulumi`.
-- **Credential broker and registry**: `@hobo/cloud`'s in-process broker plus a
-  provider registry built from `@hobo/provider-cloudflare`.
+- **Credential broker and registry**: `@hobo/control-plane`'s in-process broker plus a
+  provider registry built from `@hobo/cloud-cloudflare`.
 
 `createDefaultDevRuntime()` and `createDefaultCollectionTarget()` assemble
 `hobo dev` (runtime-local component host and Streamer, offline) and
@@ -783,7 +783,7 @@ shared event store. Resource actors reconcile desired and observed state through
 the executor; the `DeploymentView` projection is rebuilt from those events, with
 snapshot folding, and answers the CLI's queries. `hobo down` replays the same log
 to tear resources down in reverse dependency order. Boundary payloads are parsed
-by the `@hobo/cli` yard client and the `@hobo/cloud` gateway; local launch,
+by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local launch,
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
 messages.
 
@@ -834,7 +834,7 @@ re-provisioning. Human and agent principals stay distinct: the credential
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
 
-Validate integration changes with `pnpm --filter @hobo/hobo run test`. Vitest loads workspace packages' built `dist` exports through Node rather than re-transforming that dependency graph through Vite; hobo's own source and tests still use the Vite loader. `@hobo/cli` stays on the Vite loader so dynamic bindle imports resolve `.js` specifiers in TypeScript sources.
+Validate integration changes with `pnpm --filter @hobo/cli run test`. Vitest loads workspace packages' built `dist` exports through Node rather than re-transforming that dependency graph through Vite; hobo's own source and tests still use the Vite loader. `@hobo/commands` stays on the Vite loader so dynamic bindle imports resolve `.js` specifiers in TypeScript sources.
 
 ## Local substrate auto-discovery (`src/local-substrates.ts`)
 
@@ -850,7 +850,7 @@ actually host.
 import {
   defaultLocalSubstrateProbes,
   registerLocalSubstrateYards,
-} from "@hobo/hobo";
+} from "@hobo/cli";
 
 const { report, yards } = registerLocalSubstrateYards({
   probes: defaultLocalSubstrateProbes(),
@@ -928,18 +928,18 @@ Discovery reports **evidence**, not working capability. Specifically:
 directly — no IaC engine, no state file. Until this module existed it stood
 *beside* the deploy path rather than behind it: `cloudflareResolverRegistry()`
 and `vercelResolverRegistry()` were reachable from a test and from nothing else.
-`createResolverBackedIacProvider()` puts the plane behind `@hobo/cloud`'s
+`createResolverBackedIacProvider()` puts the plane behind `@hobo/control-plane`'s
 `IacProvider` port, so `hobo up` / `down` / `drift` can drive it.
 
 ```ts
 import {
   createFetchHttpTransport,
   createResolverBackedIacProvider,
-} from "@hobo/hobo";
+} from "@hobo/cli";
 import {
   cloudflareResolverRegistry,
   guardedCloudflareTransport,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
 
 const iac = createResolverBackedIacProvider({
   store,                        // the durable store holding `deployment.Planned`
@@ -1179,9 +1179,9 @@ and off. Built, not proven: no serve has claimed a check job from GitHub yet.
 
 ## Alchemy Auth & Better Auth Onboarding (`hobo login --setup | --resume | --revoke`)
 
-`@hobo/hobo` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/hobo` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
+`@hobo/cli` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/cli` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
 
-`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `readHoboBetterAuthConfig`), `@hobo/iac-alchemy/better-auth` (Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/identity/domain` + `@hobo/identity/host` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
+`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `readHoboBetterAuthConfig`), `@hobo/iac-alchemy/better-auth` (Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/identity-core/domain` + `@hobo/identity-core/host` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.

@@ -1,4 +1,4 @@
-# @hobo/provider-lakebed
+# @hobo/cloud-lakebed
 
 The Lakebed deploy-target `CloudProvider` (HOBO-714,
 ADR-0127):
@@ -12,7 +12,7 @@ with the gaps stated honestly instead of papered over.
 | `kv` | Capsule KV | `lakebed:capsule-kv` | — |
 | `objectStore` | File Store | `lakebed:file-store` | not `s3-compatible` |
 | `database` | Reactive DB | `lakebed:reactive-db` | not `postgres` |
-| TrafficRouting (ADR-0143) | Deploy-time route binding | `lakebed:traffic-route` | no multi-LB API — in-process weighted selection lives in `@hobo/connectivity`; this resource binds capsule endpoints for `lakebed-deploy` |
+| TrafficRouting (ADR-0143) | Deploy-time route binding | `lakebed:traffic-route` | no multi-LB API — in-process weighted selection lives in `@hobo/fleet-connectivity`; this resource binds capsule endpoints for `lakebed-deploy` |
 
 No queue, no cache — a `require` the Capsule runtime can't satisfy surfaces
 as `partial(missing)`/rejection with remediation naming a provider that can
@@ -49,8 +49,8 @@ see `lakebedNativePorts()`. Queue/container are not native.
 ## Verification
 
 ```sh
-pnpm --filter @hobo/provider-lakebed build
-pnpm --filter @hobo/provider-lakebed test
+pnpm --filter @hobo/cloud-lakebed build
+pnpm --filter @hobo/cloud-lakebed test
 ```
 
 ## Hosting budget execution

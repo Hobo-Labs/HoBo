@@ -14,7 +14,7 @@ import {
 	BackendUnavailableError,
 	executePipeline,
 	parsePipeline,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createActionsBackend } from "../src/actions-backend.js";
 

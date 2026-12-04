@@ -1,6 +1,6 @@
 {
   "schemaVersion": "hobo.agent-docs/v1",
-  "generator": "@hobo/cli/agent-docs",
+  "generator": "@hobo/commands/agent-docs",
   "product": "hobo",
   "entries": [
     {

@@ -1,4 +1,4 @@
-# `@hobo/provider-ttl-sh`
+# `@hobo/cloud-ttl-sh`
 
 `ttl-sh.ephemeral-oci-artifact/v1` — an **artifact transport**, not a host.
 [ttl.sh](https://ttl.sh) is an anonymous, ephemeral OCI registry: you push an
@@ -80,7 +80,7 @@ same reason. The default implementation runs `crane push` through a
 `ProcessRunner`: every command is an argv array with no shell and no string
 interpolation, the binary and every flag come from an allowlist
 (`PUSH_TOOL_ALLOWLIST`, `PUSH_FLAG_ALLOWLIST`), and `assertArgvSafe` is the last
-check before a spawn — the same shape `@hobo/provider-neon` uses for `pg_dump`.
+check before a spawn — the same shape `@hobo/data-neon` uses for `pg_dump`.
 The child gets an explicit environment, never the ambient one, because an
 inherited `DOCKER_CONFIG` is exactly how a credential reaches a registry that
 should never see one.
@@ -272,7 +272,7 @@ import {
   pushArtifact,
   referenceForDigest,
   toProvisionReceipt,
-} from "@hobo/provider-ttl-sh";
+} from "@hobo/cloud-ttl-sh";
 
 const digest = parseArtifactDigest(builtImageDigest);
 const reference = referenceForDigest(digest, "1h");
@@ -322,7 +322,7 @@ inheriting the ambient environment.
 
 ## Tests
 
-`pnpm --filter @hobo/provider-ttl-sh test`. Eight vitest files cover reference
+`pnpm --filter @hobo/cloud-ttl-sh test`. Eight vitest files cover reference
 parsing (host, name shape, TTL grammar and ceiling), the transport guard
 (scheme, host, port, userinfo, path prefix, forbidden headers, redirects,
 challenges, size cap), argv safety, push idempotency and failure mapping, the

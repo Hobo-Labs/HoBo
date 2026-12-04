@@ -30,7 +30,7 @@ async function assertApis(page: Page) {
 	const health = await page.request.get(new URL("api/cf-temp/", BASE).toString());
 	if (!health.ok()) {
 		throw new Error(
-			`cf-temp API down (${health.status()}). Start: pnpm --filter hobo-site run dev`,
+			`cf-temp API down (${health.status()}). Start: pnpm --filter @hobo/site run dev`,
 		);
 	}
 	log("✓ same-origin Temporary Accounts API");

@@ -15,7 +15,7 @@ const REPO_ROOT = path.resolve(
 	"../../../../..",
 );
 
-describe("@hobo/convex", () => {
+describe("@hobo/bindles-convex", () => {
 	it("convexApp(root) is a thin marker; bindle attaches webapp annotation", () => {
 		const definition = bindle((b) => {
 			const backend = b.data();

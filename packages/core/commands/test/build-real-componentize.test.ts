@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { access, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RealComponentize } from "@hobo/componentize";
+import type { RealComponentize } from "@hobo/runtime-componentize";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { adaptRealComponentize } from "../src/build/componentize-adapter.js";

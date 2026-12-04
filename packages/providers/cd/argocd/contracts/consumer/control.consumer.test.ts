@@ -1,4 +1,4 @@
-import type { CdContext, CredentialResolver } from "@hobo/cd";
+import type { CdContext, CredentialResolver } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import { createArgoCdControlClient } from "../../src/client.js";
 import { loadPact, pactTransport } from "./pact-transport.js";

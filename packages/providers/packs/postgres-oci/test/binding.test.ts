@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { redactSecretRef } from "@hobo/bindings";
-import { PackError } from "@hobo/pack-framework";
+import { redactSecretRef } from "@hobo/manifest-bindings";
+import { PackError } from "@hobo/packs-framework";
 import { describe, it } from "vitest";
 
 import {

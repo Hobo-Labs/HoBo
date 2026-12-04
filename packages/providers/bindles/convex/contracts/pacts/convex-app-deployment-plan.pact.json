@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/convex"
+		"name": "@hobo/bindles-convex"
 	},
 	"provider": {
 		"name": "HoboDeploymentPlanner"

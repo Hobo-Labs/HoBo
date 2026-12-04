@@ -1,5 +1,6 @@
 import { create, fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
+import { type HttpsOrigin, parseHttpsOrigin } from "@hobo/ci";
 import {
 	RELAY_OWNER_CREDENTIALS_PATH,
 	RELAY_OWNER_DEVICE_PATH,
@@ -13,7 +14,6 @@ import {
 	RelayOwnerSessionSchema,
 	RelayOwnerTokenRequestSchema,
 } from "@hobo/ci-gh-actions/owner-login";
-import { type HttpsOrigin, parseHttpsOrigin } from "@hobo/hobo-ci";
 import { z } from "zod";
 
 import {

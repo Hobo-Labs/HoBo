@@ -103,7 +103,7 @@ export function createHelloBindlePlan(
 			app: "hello-bindle",
 			env: options.env ?? "preview",
 			envType: "ephemeral",
-			provider: "@hobo/provider-cloudflare",
+			provider: "@hobo/cloud-cloudflare",
 			colo,
 		},
 		resources: [

@@ -417,7 +417,7 @@ describe("bucketing the discovered dependencies", () => {
 		const deps = await depsFor(repo());
 		const data = deps.find((d) => d.kind === "data");
 		expect(data?.keys).toEqual(["VITE_CONVEX_URL"]);
-		expect(data?.via).toContain("provider-convex");
+		expect(data?.via).toContain("data-convex");
 	});
 
 	it("groups keys by kind rather than listing each separately", async () => {

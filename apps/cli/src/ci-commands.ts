@@ -1,5 +1,5 @@
-import type { CredentialResolver } from "@hobo/cd";
-import type { CommandResult, CommandRunInput } from "@hobo/cli";
+import type { CredentialResolver } from "@hobo/cd-core";
+import type { CommandResult, CommandRunInput } from "@hobo/commands";
 import { CI_ACTIVITY_COMMAND } from "./ci-activity.js";
 import { CI_MACHINE_CONNECT_COMMAND } from "./ci-machine-connect.js";
 import { CI_PERFORMANCE_COMMAND } from "./ci-performance.js";

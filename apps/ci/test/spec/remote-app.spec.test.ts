@@ -1,6 +1,6 @@
-import type { CommandRunInput, PrepareInput } from "@hobo/cli";
-import type { SavedSettings } from "@hobo/connect-ui";
-import { createMemorySecretsPort } from "@hobo/identity";
+import type { CommandRunInput, PrepareInput } from "@hobo/commands";
+import { createMemorySecretsPort } from "@hobo/identity-core";
+import type { SavedSettings } from "@hobo/ui-connect";
 import { describe, expect, it } from "vitest";
 
 import {

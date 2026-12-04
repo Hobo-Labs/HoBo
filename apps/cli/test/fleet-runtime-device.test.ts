@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
+import { createFileKeyStore } from "@hobo/fleet-agent";
 import {
 	CredentialResponseSchema,
 	DiscoverySchema,
@@ -19,10 +20,9 @@ import {
 	SignedEnvelopeSchema,
 	TrustRecordSchema,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { verifyEnvelope } from "@hobo/fleet/keys";
-import { createMemoryBus } from "@hobo/fleet/testing";
-import { createFileKeyStore } from "@hobo/fleet-agent";
+} from "@hobo/fleet-core";
+import { verifyEnvelope } from "@hobo/fleet-core/keys";
+import { createMemoryBus } from "@hobo/fleet-core/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SessionInitiator } from "../src/fleet-command.js";
 import { createFleetRuntime } from "../src/fleet-runtime.js";

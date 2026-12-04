@@ -1,6 +1,6 @@
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
+import { VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
 import type { TrustedVault } from "@hobo/core";
-import { VERCEL_DEPLOY_ENTRIES } from "@hobo/hobo-ci";
 
 import {
 	OWNER_CREDENTIAL_SCHEME,

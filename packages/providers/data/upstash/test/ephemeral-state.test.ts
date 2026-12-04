@@ -31,11 +31,8 @@ import {
 	meterExecutor,
 	type RedisCommand,
 	type RedisValue,
-} from "@hobo/kv-redis-compatible";
-import {
-	createRespExecutor,
-	type RespExecutor,
-} from "@hobo/kv-redis-compatible/resp";
+} from "@hobo/data-kv";
+import { createRespExecutor, type RespExecutor } from "@hobo/data-kv/resp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {

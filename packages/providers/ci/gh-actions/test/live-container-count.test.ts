@@ -1,4 +1,4 @@
-import type { Lease } from "@hobo/ci";
+import type { Lease } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import {
 	countLiveBoxContainers,

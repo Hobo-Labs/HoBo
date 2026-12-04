@@ -87,7 +87,7 @@ import {
 	createProviderRedactor,
 	LONG_TOKEN_RUN_PROFILE,
 	type ProviderRedactionProfile,
-} from "@hobo/provider-redaction";
+} from "@hobo/redaction";
 
 import {
 	isJsonBoolean,

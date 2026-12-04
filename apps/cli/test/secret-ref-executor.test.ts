@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
+import type { OpenedSecretStore } from "@hobo/ci";
 import {
 	DEPLOYMENT_PLAN_SCHEMA,
 	type DeploymentPlan,
@@ -10,9 +10,8 @@ import {
 	type IacProgram,
 	type IacProvider,
 	type ResourcePlan,
-} from "@hobo/cloud";
-import type { OpenedSecretStore } from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/control-plane";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -40,7 +39,7 @@ const nodes: ResourcePlan[] = [
 	{
 		name: "api",
 		port: "compute",
-		provider: "@hobo/provider-cloudflare",
+		provider: "@hobo/cloud-cloudflare",
 		deps: ["config"],
 		strategy: "rolling-update",
 	},
@@ -147,7 +146,7 @@ describe("secretRef execution", () => {
 			store: "bitwarden",
 			junctions: "app-config-cloudflare",
 		});
-		await iac.apply(program("api", "@hobo/provider-cloudflare"));
+		await iac.apply(program("api", "@hobo/cloud-cloudflare"));
 		// The store's entries are the owner's: destroy deletes nothing there.
 		await iac.destroy(program("config", "secret-store:bitwarden"));
 		expect(applied).toEqual(["api"]);

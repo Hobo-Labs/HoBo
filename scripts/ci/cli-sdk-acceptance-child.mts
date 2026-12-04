@@ -45,8 +45,10 @@ type CoreApi = {
 };
 
 const core: CoreApi = await import(["@hobo-labs", "core"].join("/"));
-const cli: CliApi = await import(["@hobo-labs", "cli"].join("/"));
-const argv: ArgvApi = await import(["@hobo-labs", "cli", "argv"].join("/"));
+const cli: CliApi = await import(["@hobo-labs", "commands"].join("/"));
+const argv: ArgvApi = await import(
+	["@hobo-labs", "commands", "argv"].join("/")
+);
 
 const workspace = process.argv[2];
 if (!workspace) throw new Error("Workspace path is required");

@@ -30,13 +30,13 @@ today, all pinned to `PINNED_PULUMI_AUTOMATION_VERSION` (`3.130.0`):
   directly; kept for the `HOBO_PULUMI_BIN` test seam and as an explicit opt-in.
   Invalid preview JSON fails dirty so apply cannot mistake it for a clean plan.
 
-The composed runtime's live lane (`HOBO_PULUMI_LIVE=1`, see `@hobo/hobo`
+The composed runtime's live lane (`HOBO_PULUMI_LIVE=1`, see `@hobo/cli`
 `compose.ts`) defaults to the Automation API engine; `HOBO_PULUMI_LIVE_ENGINE=cli`
 (or setting `HOBO_PULUMI_BIN`) selects the CLI engine instead.
 
 ### Translations
 
-`renderPulumiYamlProgram` turns the resource classes `@hobo/provider-cloudflare`
+`renderPulumiYamlProgram` turns the resource classes `@hobo/cloud-cloudflare`
 realizes into Pulumi Cloudflare v6 resources, and refuses any other class with
 `pulumi-unsupported-resource-type`:
 
@@ -53,7 +53,7 @@ target when it has no `cron` option, or when its one dependency is not a typed
 Workers script. The cadence comes from the Bindle's `cadence` trait: the
 planner puts it in the node's realization parameters, and the Cloudflare
 realizer turns it into the `cron` option. The realizer (`realizeResourcePlans`
-in `@hobo/provider-cloudflare`) records each binding's `resourceType` from its
+in `@hobo/cloud-cloudflare`) records each binding's `resourceType` from its
 sibling plans; an untyped binding, or one on a queue, is not a Worker. A
 schedule on a queue, like the CI relay's repair schedule, is a Vercel schedule
 (`vercel.json`), never a Cron Trigger.
@@ -74,7 +74,7 @@ random, kept in memory, and lost when the process ends.
 ## Exports
 
 - `createPulumiAutomationAdapter` — the `IacProvider` adapter.
-- `runIacBackendConformance` — the `@hobo/conformance/iac-backend` suite
+- `runIacBackendConformance` — the `@hobo/testing-conformance/iac-backend` suite
   (`preview-diff / apply-outputs / binding-outputs / refresh-clean / destroy-clean`).
 - `validateIacProgram`, `createTrivialIacProgram`, `createPerResourceStackKey`,
   `outputsToBindings`, `createInMemoryAutomationEngine`, `createInMemoryStateBackend`,

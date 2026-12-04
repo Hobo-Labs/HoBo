@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-gcp",
+	"name": "@hobo/cloud-gcp",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -22,7 +22,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*"
+		"@hobo/redaction": "workspace:*"
 	},
 	"description": "HoBo GCP CloudProvider: Cloud Run/Firestore/GCS/Cloud SQL/PubSub/Memorystore behind the agnostic ports (HOBO-713)."
 }

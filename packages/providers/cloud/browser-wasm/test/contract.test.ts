@@ -284,7 +284,7 @@ const HOST_IMPORTS = [
 
 describe("the pact file itself", () => {
 	it("names this package as the consumer and dates its source", () => {
-		expect(pact.consumer.name).toBe("@hobo/provider-browser-wasm");
+		expect(pact.consumer.name).toBe("@hobo/cloud-browser-wasm");
 		expect(pact.provider.name).toBe("BrowserWasmHostAssetOrigin");
 		expect(pact.metadata.source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
 	});

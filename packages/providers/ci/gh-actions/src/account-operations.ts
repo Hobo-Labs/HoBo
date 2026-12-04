@@ -1,4 +1,8 @@
-import type { ConfigurationState, Lease, QuarantinedWebhook } from "@hobo/ci";
+import type {
+	ConfigurationState,
+	Lease,
+	QuarantinedWebhook,
+} from "@hobo/ci-core";
 import type { HostedRelay, HostedRelayStore } from "./hosted-relay.js";
 
 export class ControlError extends Error {

@@ -7,7 +7,7 @@ import {
 	createGithubRunnerProvider,
 	type GithubFetch,
 	type RunnerJob,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 import { describe, it } from "vitest";
 
 import {

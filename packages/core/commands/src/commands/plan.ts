@@ -1,4 +1,7 @@
-import { manifestHostingPolicy, parseDeploymentMode } from "@hobo/cloud";
+import {
+	manifestHostingPolicy,
+	parseDeploymentMode,
+} from "@hobo/control-plane";
 import { externalBoundaryRefusal } from "../cloud/boundaries.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { createFixtureSession, loadSession } from "../cloud/session.js";

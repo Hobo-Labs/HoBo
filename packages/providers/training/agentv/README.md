@@ -1,4 +1,4 @@
-# @hobo/provider-agentv
+# @hobo/training-agentv
 
 The [agentV](https://agentv.dev/) live-eval grader (ADR-0025 optional provider;
 IMPL-003 live-eval slice). `createAgentVLiveEvalGrader` grades **stored** agent
@@ -21,10 +21,10 @@ state and schedules nothing.
 ## Commands
 
 ```bash
-pnpm --filter @hobo/provider-agentv run build
-pnpm --filter @hobo/provider-agentv run typecheck
-pnpm --filter @hobo/provider-agentv run lint
-pnpm --filter @hobo/provider-agentv run test
+pnpm --filter @hobo/training-agentv run build
+pnpm --filter @hobo/training-agentv run typecheck
+pnpm --filter @hobo/training-agentv run lint
+pnpm --filter @hobo/training-agentv run test
 ```
 
 ## Parse, don't validate

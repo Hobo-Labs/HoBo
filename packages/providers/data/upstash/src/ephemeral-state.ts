@@ -3,7 +3,7 @@ import {
 	createRedisEphemeralState,
 	KvRedisCompatibleError,
 	type KvRedisExecutor,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 
 import { createUpstashRestExecutor } from "./rest-executor.js";
 import {

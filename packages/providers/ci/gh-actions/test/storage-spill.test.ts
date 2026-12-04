@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { AccountSchema, JobSchema, OfferSchema } from "@hobo/ci";
+import { AccountSchema, JobSchema, OfferSchema } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import {
 	accountForStorageOverflowReserve,

@@ -6,21 +6,21 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, toJson } from "@bufbuild/protobuf";
+import { GCP_CLOUD_RUN_PRODUCT_ID } from "@hobo/cloud-gcp";
 import {
 	HostingTransitionAction as Action,
 	type DeploymentPlan,
 	type HostingOperationRequest,
 	HostingTransitionPlanSchema,
 	hashDeploymentPlan,
-} from "@hobo/cloud";
-import { createSimpleTrafficRouting } from "@hobo/connectivity";
+} from "@hobo/control-plane";
 import {
 	canonicalJson,
 	createBoundedFetchTransport,
 	type HttpTransport,
 	parseRoutingPlan,
 } from "@hobo/core";
-import { GCP_CLOUD_RUN_PRODUCT_ID } from "@hobo/provider-gcp";
+import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -61,7 +61,7 @@ afterEach(async () => {
 const digest = (value: string) =>
 	`sha256:${createHash("sha256").update(value).digest("hex")}`;
 async function fixture(
-	alias: "gcp" | "@hobo/provider-gcp",
+	alias: "gcp" | "@hobo/cloud-gcp",
 	foreignAccount = false,
 ) {
 	const dataDir = mkdtempSync(join(tmpdir(), "signed-hosting-alias-"));
@@ -558,7 +558,7 @@ async function fixture(
 describe("signed financial evidence across native and manifest provider aliases", () => {
 	it.each([
 		"gcp",
-		"@hobo/provider-gcp",
+		"@hobo/cloud-gcp",
 	] as const)("runs actual signedreader/catalog/GCP resolver and routes the observed native endpoint for %s", async (alias) => {
 		const f = await fixture(alias),
 			prepare = f.phase(Action.PREPARE);
@@ -599,7 +599,7 @@ describe("signed financial evidence across native and manifest provider aliases"
 		).toBe(true);
 	});
 	it("refuses a validly signed foreign billing account through the manifest alias before native effects", async () => {
-		const f = await fixture("@hobo/provider-gcp", true);
+		const f = await fixture("@hobo/cloud-gcp", true);
 		await expect(f.provider.execute(f.phase(Action.PREPARE))).rejects.toThrow(
 			/scope/,
 		);

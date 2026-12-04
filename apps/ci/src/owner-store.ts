@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-
+import type { TrustedVault } from "@hobo/core";
 import {
 	type CeremonySetting,
 	type ConfigField,
@@ -13,8 +13,7 @@ import {
 	resolveSettings,
 	type SecretHolder,
 	type SettingsStore,
-} from "@hobo/connect-ui";
-import type { TrustedVault } from "@hobo/core";
+} from "@hobo/ui-connect";
 import { z } from "zod";
 
 import {

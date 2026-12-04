@@ -1,4 +1,4 @@
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { afterEach, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import { createHostedRelayRuntime } from "../src/hosted-runtime.js";

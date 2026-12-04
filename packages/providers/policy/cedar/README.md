@@ -1,9 +1,9 @@
-# @hobo/provider-cedar
+# @hobo/policy-cedar
 
-SDK releases stage this package as `@hobo-labs/provider-cedar`.
+SDK releases stage this package as `@hobo-labs/policy-cedar`.
 
 The Cedar policy engine behind the broker's gate-plane port, extracted from
-`@hobo/broker`. The broker depends on this package and
+`@hobo/economics-broker`. The broker depends on this package and
 re-exports `createCedarGatePlane`, so existing imports keep working; the
 dependency points provider->contracts only (no cycle).
 

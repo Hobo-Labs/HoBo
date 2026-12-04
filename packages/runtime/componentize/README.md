@@ -1,4 +1,4 @@
-# @hobo/componentize
+# @hobo/runtime-componentize
 
 Deterministic **TypeScript → wasm component contract artifact → OCI descriptor**
 boundary consumed by `examples/hello-bindle`, `hobo build`, and stage-gate /
@@ -23,7 +23,7 @@ pipeline remains deferred (ship remediation residual **H-E3b**).
 
 The optional real path (`createRealComponentize`) runs `componentize-js` 0.21, whose splicer needs `@bytecodealliance/preview2-shim` 0.17. `pnpm-workspace.yaml` declares that dependency through `packageExtensions`, because the package does not, and a hoisted 0.31 shim cannot see the `wit` folder the run writes under the temporary directory.
 
-Do not market `@hobo/componentize` output as a portable production WASM membrane
+Do not market `@hobo/runtime-componentize` output as a portable production WASM membrane
 until a real componentize path lands.
 
 ## Parse, don't validate
@@ -47,14 +47,14 @@ valid timestamp.
 
 This package is a pure, deterministic build function: it hosts no actor, appends nothing to an
 event store, and maintains no projection or materialized view of its own. Its artifacts enter the
-control plane downstream — the build/deploy lanes that consume `@hobo/componentize` record
+control plane downstream — the build/deploy lanes that consume `@hobo/runtime-componentize` record
 component digests as events, and the artifact itself is a content-addressed snapshot (digest +
 contract metadata) that those read stores reference. Commands and events describing builds are
-owned by the consuming packages (`@hobo/cli`, `@hobo/stage-gate`, `@hobo/hobo`), not declared here.
+owned by the consuming packages (`@hobo/commands`, `@hobo/stage-gate`, `@hobo/cli`), not declared here.
 
 ## Pre-release
 
-`@hobo/componentize` is monorepo-internal at `0.0.1` and **not published to npm**
+`@hobo/runtime-componentize` is monorepo-internal at `0.0.1` and **not published to npm**
 as a supported external toolchain.
 
-The published SDK package is `@hobo-labs/componentize`.
+The published SDK package is `@hobo-labs/runtime-componentize`.

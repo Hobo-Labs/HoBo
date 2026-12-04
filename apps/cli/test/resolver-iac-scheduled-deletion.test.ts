@@ -2,19 +2,19 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+	AWS_SECRETS_MANAGER_PRODUCT_ID,
+	awsResolverRegistry,
+	guardedAwsTransport,
+} from "@hobo/cloud-aws";
+import {
 	DEPLOYMENT_PLAN_SCHEMA,
 	type DeploymentPlan,
 	deploymentPlanned,
 	hashDeploymentPlan,
 	type IacProgram,
 	type ResourcePlan,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { TransportRequest, TransportResponse } from "@hobo/core";
-import {
-	AWS_SECRETS_MANAGER_PRODUCT_ID,
-	awsResolverRegistry,
-	guardedAwsTransport,
-} from "@hobo/provider-aws";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

@@ -4,7 +4,7 @@ import {
 	checkPactInventory,
 	createMockProviderFromPact,
 	loadPactDirectory,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 import { must } from "../../src/total-access.js";
 import {

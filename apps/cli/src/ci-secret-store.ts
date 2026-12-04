@@ -16,17 +16,17 @@
 // HONEST SCOPE: exercised against local stand-ins only.
 
 import { create } from "@bufbuild/protobuf";
-import { parseSessionBinding } from "@hobo/auth-md";
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import type { ClaimBundle, ClaimItem } from "@hobo/claims";
 import { ClaimError } from "@hobo/claims";
-import type { CommandResult, YardRuntime } from "@hobo/cli";
-import { deploymentIdFor } from "@hobo/cli";
 import {
 	CLOUDFLARE_PRIVACY_URL,
 	CLOUDFLARE_TERMS_URL,
 	type TemporaryAccountTransportPort,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
+import type { CommandResult, YardRuntime } from "@hobo/commands";
+import { deploymentIdFor } from "@hobo/commands";
+import { parseSessionBinding } from "@hobo/identity-auth-md";
 import {
 	attachInfisicalCloud,
 	claimScopeFor,
@@ -48,7 +48,7 @@ import {
 	SecretStoreEvidenceSchema,
 	selectSecretStore,
 	verifySelfHostedInfisicalClaim,
-} from "@hobo/secret-store-claim";
+} from "@hobo/identity-secret-store-claim";
 
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadRelayYard } from "./ci-relay-yard.js";

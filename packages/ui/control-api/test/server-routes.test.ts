@@ -156,7 +156,7 @@ describe("the always-on routes", () => {
 		const server = await start();
 		const { status, body } = await call(server.url, "/health");
 		expect(status).toBe(200);
-		expect(body.service).toBe("@hobo/control-api");
+		expect(body.service).toBe("@hobo/ui-control-api");
 	});
 
 	it("describes its own surface", async () => {

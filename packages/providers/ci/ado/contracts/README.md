@@ -12,7 +12,7 @@ non-success lifecycle states, individual timeline failures, artifact mismatches
 and encoded names. The [edge-case matrix](../test/edges/README.md) identifies the
 tests and transport-framing faults that consume them.
 
-`fixtures/pact-broker.ts` parses the Pact with `@hobo/contract-harness` and serves
+`fixtures/pact-broker.ts` parses the Pact with `@hobo/testing-contract-harness` and serves
 responses through its shared mock provider. Scenarios select recorded interactions
 in order. The broker independently enforces method, complete query, authorization,
 content type and exact request body. An unconsumed interaction or mismatch fails

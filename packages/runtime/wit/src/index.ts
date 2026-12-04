@@ -20,7 +20,7 @@ const IMPORT_EXPORT_RE = /^\s*(import|export)\s+([^;]+)\s*;/gm;
 const FUNC_RE =
 	/^\s*([\w-]+):\s*(async\s+)?func\s*\(([^)]*)\)\s*(?:->\s*([^;]+))?;/gm;
 
-export const HOBO_WIT_PACKAGE = "@hobo/wit";
+export const HOBO_WIT_PACKAGE = "@hobo/runtime-wit";
 
 export type StabilityTier =
 	| "stable"

@@ -1,7 +1,4 @@
-import {
-	type AgentSandboxPosture,
-	scrubEnvironment,
-} from "@hobo/connector-acp";
+import { type AgentSandboxPosture, scrubEnvironment } from "@hobo/agents-acp";
 
 // Launch configuration for the Grok SWE agent over ACP. Grok's agent
 // runtime (the xAI Grok SDK) is bridged to ACP by the VENDOR'S OWN

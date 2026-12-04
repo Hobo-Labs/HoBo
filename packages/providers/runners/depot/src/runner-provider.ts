@@ -5,8 +5,8 @@ import type {
 	RunnerProvider,
 	RunnerResult,
 	RunTrackingOptions,
-} from "@hobo/runner-github";
-import { RUNNER_CATEGORY, trackDispatchedRun } from "@hobo/runner-github";
+} from "@hobo/runners-github";
+import { RUNNER_CATEGORY, trackDispatchedRun } from "@hobo/runners-github";
 
 import {
 	DEPOT_PROVIDER_ID,

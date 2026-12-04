@@ -1,14 +1,14 @@
 import type { HoboManifest } from "@hobo/bindles";
-import type {
-	CapabilityProfileRegistry,
-	CapabilityRequirement,
-	TrustPolicy,
-} from "@hobo/capability-profiles";
 import {
 	BudgetPolicyError,
 	canonicalBudgetPolicyJson,
 	parseBudgetPolicy,
 } from "@hobo/core";
+import type {
+	CapabilityProfileRegistry,
+	CapabilityRequirement,
+	TrustPolicy,
+} from "@hobo/manifest-profiles";
 import { type LowerOptions, lowerManifest } from "../intent.js";
 import type { JsonBag, JsonObject } from "../json.js";
 import {

@@ -16,7 +16,7 @@
  * pipeline, because a pipeline needs a shell and hides the exit status of its
  * first process.
  */
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 import {
 	assertArgvSafe,
 	PackError,
@@ -24,7 +24,7 @@ import {
 	type ProcessResult,
 	type ProcessRunner,
 	resolveSecret,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 declare const identifierBrand: unique symbol;
 declare const filePathBrand: unique symbol;

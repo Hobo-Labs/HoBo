@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/provider-turso ephemeral-state binding"
+		"name": "@hobo/data-turso ephemeral-state binding"
 	},
 	"provider": {
 		"name": "libSQL database through @libsql/client (Turso or sqld over HTTP; a local file: database)"

@@ -6,7 +6,7 @@ import {
 	type KeyObject,
 	randomUUID,
 } from "node:crypto";
-import type { RelayJobMessage } from "@hobo/ci";
+import type { RelayJobMessage } from "@hobo/ci-core";
 import { z } from "zod";
 import { readProtocolJson } from "./json.js";
 import { FORCE_TOKEN_REFRESH, RUNNER_JOB_REQUEST } from "./wire.js";

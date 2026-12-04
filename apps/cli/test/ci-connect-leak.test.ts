@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseCiRunnerIntegrations } from "@hobo/ci-gh-actions/project-config";
-import { createHoboCli } from "@hobo/cli";
+import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import { runCiConnect } from "../src/ci-connect.js";

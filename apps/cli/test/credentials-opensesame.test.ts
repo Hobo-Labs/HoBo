@@ -12,14 +12,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { SURROGATE_PATTERN } from "@hobo/adapter-opensesame";
-import { createHoboCli } from "@hobo/cli";
+import { createHoboCli } from "@hobo/commands";
 import {
 	type EventStore,
 	IAC_PROGRAM_API_VERSION,
 	IAC_PROGRAM_KIND,
 	type IacProgramDocument,
 } from "@hobo/core";
+import { SURROGATE_PATTERN } from "@hobo/secrets-opensesame";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	createDefaultYardRuntime,

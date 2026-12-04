@@ -1,5 +1,5 @@
 # Examples console — operator stamps a real Cloudflare temporary Environment Station.
-# Executable acceptance: `pnpm --filter hobo-site run examples:regression`
+# Executable acceptance: `pnpm --filter @hobo/site run examples:regression`
 # (Playwright drives /HoBo/examples/ — mocked station-broker; navigates to workers.dev.)
 Feature: Examples console Cloudflare temporary Environment Station
   As a visitor of the public HoBo Examples console

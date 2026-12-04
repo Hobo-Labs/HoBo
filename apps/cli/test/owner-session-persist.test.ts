@@ -14,8 +14,8 @@ import {
 	deriveOwnerSignInCacheKey,
 	type OwnerStore,
 	scopeForOwnerProject,
-} from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/ci";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { composeHoboMcp } from "../src/mcp-serve.js";

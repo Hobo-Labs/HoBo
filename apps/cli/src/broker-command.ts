@@ -1,5 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import type { CommandModule } from "@hobo/commands";
+import { loadProjectManifest } from "@hobo/commands";
+import { must } from "@hobo/core/total-access";
 import {
 	type BrokerCatalog,
 	BrokerParseError,
@@ -18,10 +21,7 @@ import {
 	parseBrokerPolicySet,
 	policyHashOf,
 	REJECTION_MATRIX,
-} from "@hobo/broker";
-import type { CommandModule } from "@hobo/cli";
-import { loadProjectManifest } from "@hobo/cli";
-import { must } from "@hobo/core/total-access";
+} from "@hobo/economics-broker";
 import { resolveStationContext } from "@hobo/stations";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";

@@ -6,7 +6,7 @@ import {
 	parseStartBindingInput,
 	type RunnerSlot,
 	type StrictFleetStore,
-} from "@hobo/ci/fleet";
+} from "@hobo/ci-core/fleet";
 import {
 	authorizeStartFence,
 	type GithubAssignmentLookup,

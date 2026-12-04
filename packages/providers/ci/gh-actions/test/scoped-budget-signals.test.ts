@@ -8,8 +8,8 @@ import {
 	createCiBudgetRoutingBridge,
 	effectiveCiAccount,
 	parseCiPolicy,
-} from "@hobo/ci";
-import { LeaseStore } from "@hobo/ci/store";
+} from "@hobo/ci-core";
+import { LeaseStore } from "@hobo/ci-core/store";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
 import { foldBudgetSignals } from "../../../../economics/broker/src/budget-signals.js";

@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { toJsonString } from "@bufbuild/protobuf";
 import type { CiParams, CloudflareArtifacts } from "@cloudflare/ci";
-import { type ParsedPipeline, PipelineSchema } from "@hobo/ci/execution";
+import { type ParsedPipeline, PipelineSchema } from "@hobo/ci-core/execution";
 import type { Unstable_RawConfig } from "wrangler";
 
 export function localWorkerName(preparationId: string): string {

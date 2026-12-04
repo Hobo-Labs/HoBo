@@ -1,4 +1,4 @@
-import type { MachineAdvert, RunFact, RunnerRouteEvent } from "@hobo/ci";
+import type { MachineAdvert, RunFact, RunnerRouteEvent } from "@hobo/ci-core";
 import {
 	DEFAULT_RUNNER_ORDER,
 	type ParsedRunnerOrder,
@@ -6,7 +6,7 @@ import {
 	parseRunFact,
 	parseRunnerOrder,
 	parseRunnerRouteEvent,
-} from "@hobo/ci/runner-order";
+} from "@hobo/ci-core/runner-order";
 import { z } from "zod/mini";
 
 type JsonValue = z.infer<ReturnType<typeof z.json>>;

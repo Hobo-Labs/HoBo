@@ -125,7 +125,7 @@ away:
 
 - Default deploy uses an **in-memory Pulumi stand-in** (`HONEST SCOPE` in
   `apps/cli/src/compose.ts`).
-- `@hobo/componentize` has **two lanes**: the offline default emits synthetic
+- `@hobo/runtime-componentize` has **two lanes**: the offline default emits synthetic
   wasm contract bytes (`buildWasmContractBytes`) for digest/boundary proofs, and
   `HOBO_COMPONENTIZE_REAL=1` drives the real jco/`componentize-js` pipeline
   (toolchain-gated, fail-closed — never a silent synthetic fallback). The

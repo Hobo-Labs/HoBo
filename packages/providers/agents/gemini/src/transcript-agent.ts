@@ -1,8 +1,5 @@
-import type {
-	AcpAgentConnection,
-	GovernedAcpClient,
-} from "@hobo/connector-acp";
-import { ACP_PROTOCOL_VERSION } from "@hobo/connector-acp";
+import type { AcpAgentConnection, GovernedAcpClient } from "@hobo/agents-acp";
+import { ACP_PROTOCOL_VERSION } from "@hobo/agents-acp";
 
 // The golden-transcript replay agent: a scripted stand-in that replays a
 // RECORDED Gemini ACP session (the exact update/permission sequence a real

@@ -106,7 +106,7 @@ describe("CI deps image mounted-job contract", () => {
 				"node --experimental-strip-types scripts/ci/deps-layer.mts check --require",
 				`git init ${workTarget}/HoBo/HoBo-check`,
 				"node -e 'require.resolve(\"tsx\")'",
-				"test -f packages/providers/ci/gh-actions/node_modules/@hobo/ci/package.json",
+				"test -f packages/providers/ci/gh-actions/node_modules/@hobo/ci-core/package.json",
 				"test -f packages/runtime/core/node_modules/ts-autocode-grounding/package.json",
 				"test -f external/ts-autocode/packages/training/node_modules/@agentv/core/package.json",
 				"cd packages/providers/ci/gh-actions",

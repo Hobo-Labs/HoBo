@@ -9,7 +9,7 @@
 import {
 	createConnectivityRegistry,
 	STANDARD_CONNECTIVITY,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 import {
 	type CapabilityRequirement,
 	type CapabilityRequirementInput,
@@ -17,7 +17,7 @@ import {
 	parseCapabilityRequirement,
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import {
 	computeEvidenceDigest,
 	type EvidenceVerifier,
@@ -26,7 +26,7 @@ import {
 	sha256Of,
 	type TrustEvidence,
 	type TrustRequirement,
-} from "@hobo/trust";
+} from "@hobo/manifest-trust";
 
 import {
 	type BindleCapabilityRequest,

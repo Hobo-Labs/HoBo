@@ -4,12 +4,12 @@
 // `repo:<owner>@<ownerId>/<repo>@<repoId>` subject to repositories that use
 // it, and a trust bound to the legacy one is refused with HTTP 403).
 
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import { githubAppInstallationRef } from "@hobo/core";
 import {
 	type GithubOidcSubject,
 	resolveGithubOidcSubject,
-} from "@hobo/secret-store-claim";
+} from "@hobo/identity-secret-store-claim";
 
 import { loadRelayYard } from "./ci-relay-yard.js";
 import {

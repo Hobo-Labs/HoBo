@@ -67,7 +67,7 @@ describe("check-effect-tsgo target selection", () => {
 			writeFileSync(
 				join(effectPkg, "package.json"),
 				JSON.stringify({
-					name: "@hobo/ci",
+					name: "@hobo/ci-core",
 					dependencies: { effect: "4.1.4", "@alchemy.run/domain": "2.0.0" },
 				}),
 			);
@@ -130,7 +130,7 @@ describe("check-effect-tsgo target selection", () => {
 			writeFileSync(
 				join(effectPkg, "package.json"),
 				JSON.stringify({
-					name: "@hobo/ci",
+					name: "@hobo/ci-core",
 					dependencies: { effect: "4.1.4" },
 				}),
 			);
@@ -154,7 +154,7 @@ describe("check-effect-tsgo target selection", () => {
 			const app = join(root, "apps", "cli");
 			for (const [dir, name] of [
 				[member, "@hobo/ci-vercel"],
-				[app, "@hobo/hobo"],
+				[app, "@hobo/cli"],
 			] as const) {
 				mkdirSync(dir, { recursive: true });
 				writeFileSync(
@@ -180,7 +180,7 @@ describe("check-effect-tsgo target selection", () => {
 				["apps/cli", "packages/providers/ci/vercel"],
 			);
 			assert.deepEqual(
-				resolveExplicitPackagePaths(root, ["ci-vercel", "vercel", "hobo"]),
+				resolveExplicitPackagePaths(root, ["ci-vercel", "vercel", "cli"]),
 				[
 					"packages/providers/ci/vercel",
 					"packages/providers/ci/vercel",

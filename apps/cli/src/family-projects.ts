@@ -1,11 +1,11 @@
+import { cdProjectDir } from "@hobo/cd";
+import { ciProjectDir } from "@hobo/ci";
 import {
 	type CommandRunInput,
 	type LifecycleFlags,
 	type ProjectResolution,
 	resolveFamilyProject,
-} from "@hobo/cli";
-import { cdProjectDir } from "@hobo/hobo-cd";
-import { ciProjectDir } from "@hobo/hobo-ci";
+} from "@hobo/commands";
 
 const BUNDLED_CI_PROJECT: string | undefined = ciProjectDir();
 const BUNDLED_CD_PROJECT: string | undefined = cdProjectDir();

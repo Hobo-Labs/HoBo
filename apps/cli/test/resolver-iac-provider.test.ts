@@ -2,13 +2,19 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+	CLOUDFLARE_KV_PRODUCT_ID,
+	cloudflareResolverRegistry,
+	guardedCloudflareTransport,
+} from "@hobo/cloud-cloudflare";
+import { VERCEL_PROJECT_PRODUCT_ID } from "@hobo/cloud-vercel";
+import {
 	DEPLOYMENT_PLAN_SCHEMA,
 	type DeploymentPlan,
 	deploymentPlanned,
 	hashDeploymentPlan,
 	type IacProgram,
 	type ResourcePlan,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	createResolverRegistry,
 	type HttpTransport,
@@ -19,12 +25,6 @@ import {
 	type ResourceResolver,
 	type TransportResponse,
 } from "@hobo/core";
-import {
-	CLOUDFLARE_KV_PRODUCT_ID,
-	cloudflareResolverRegistry,
-	guardedCloudflareTransport,
-} from "@hobo/provider-cloudflare";
-import { VERCEL_PROJECT_PRODUCT_ID } from "@hobo/provider-vercel";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

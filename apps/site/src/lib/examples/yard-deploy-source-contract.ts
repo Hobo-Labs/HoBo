@@ -11,39 +11,39 @@ export type ProviderImportSpec = {
 
 const PROVIDER_IMPORTS = {
 	"browser-wasm": {
-		packageName: "@hobo/provider-browser-wasm",
+		packageName: "@hobo/cloud-browser-wasm",
 		exportName: "browserWasm",
 	},
 	webernetes: {
-		packageName: "@hobo/provider-webernetes",
+		packageName: "@hobo/cloud-webernetes",
 		exportName: "webernetes",
 	},
 	cloudflare: {
-		packageName: "@hobo/provider-cloudflare",
+		packageName: "@hobo/cloud-cloudflare",
 		exportName: "cloudflare",
 	},
 	netlify: {
-		packageName: "@hobo/provider-netlify",
+		packageName: "@hobo/cloud-netlify",
 		exportName: "netlify",
 	},
 	lakebed: {
-		packageName: "@hobo/provider-lakebed",
+		packageName: "@hobo/cloud-lakebed",
 		exportName: "lakebed",
 	},
-	aws: { packageName: "@hobo/provider-aws", exportName: "aws" },
-	azure: { packageName: "@hobo/provider-azure", exportName: "azure" },
-	gcp: { packageName: "@hobo/provider-gcp", exportName: "gcp" },
+	aws: { packageName: "@hobo/cloud-aws", exportName: "aws" },
+	azure: { packageName: "@hobo/cloud-azure", exportName: "azure" },
+	gcp: { packageName: "@hobo/cloud-gcp", exportName: "gcp" },
 	digitalocean: {
-		packageName: "@hobo/provider-digitalocean",
+		packageName: "@hobo/cloud-digitalocean",
 		exportName: "digitalocean",
 	},
-	hetzner: { packageName: "@hobo/provider-hetzner", exportName: "hetzner" },
+	hetzner: { packageName: "@hobo/cloud-hetzner", exportName: "hetzner" },
 	hostinger: {
-		packageName: "@hobo/provider-hostinger",
+		packageName: "@hobo/cloud-hostinger",
 		exportName: "hostinger",
 	},
 	kubernetes: {
-		packageName: "@hobo/provider-kubernetes",
+		packageName: "@hobo/cloud-kubernetes",
 		exportName: "kubernetes",
 	},
 } as const satisfies Readonly<Record<string, ProviderImportSpec>>;
@@ -54,7 +54,7 @@ export function providerImportForTarget(targetId: string): ProviderImportSpec {
 	}
 	const exportName = targetId.replace(/-([a-z])/gu, (_, c: string) => c.toUpperCase());
 	return {
-		packageName: `@hobo/provider-${targetId}`,
+		packageName: `@hobo/cloud-${targetId}`,
 		exportName,
 	};
 }

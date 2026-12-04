@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/runner-blacksmith",
+	"name": "@hobo/runners-blacksmith",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -22,7 +22,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/runner-github": "workspace:*"
+		"@hobo/runners-github": "workspace:*"
 	},
 	"description": "HoBo Blacksmith.sh execution-host adapter: fast-runner RunnerProvider (hobo:runner) + cache-accelerated BuildMachineProvider (hobo:build-machine) substituting the runs-on substrate of the GitHub Actions job model (HOBO-719, ADR-0071)."
 }

@@ -1,18 +1,17 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-
+import {
+	type OpenedSecretStore,
+	type SecretStoreId,
+	type SecretStoreOpening,
+	withStoreWriteLock,
+} from "@hobo/ci";
 import {
 	type ConnectFlow,
 	type ConnectStep,
 	DEFAULT_SECRET_STORES,
 	type FlowTransition,
 	type SecretStoreOption,
-} from "@hobo/connect-ui";
-import {
-	type OpenedSecretStore,
-	type SecretStoreId,
-	type SecretStoreOpening,
-	withStoreWriteLock,
-} from "@hobo/hobo-ci";
+} from "@hobo/ui-connect";
 import { z } from "zod";
 
 // The Vercel provider connection `hobo cd up` makes before it converges:

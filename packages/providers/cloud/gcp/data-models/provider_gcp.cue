@@ -11,7 +11,7 @@ package hobo
 
 #CapabilityManifestIndex: {
 	schema:         "hobo.capability-manifest-index/v1"
-	providerId:     "@hobo/provider-gcp"
+	providerId:     "@hobo/cloud-gcp"
 	manifestSchema: "hobo.capability-manifest/v1"
 }
 

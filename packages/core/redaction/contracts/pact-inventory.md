@@ -1,6 +1,6 @@
 # PACT inventory
 
-`@hobo/provider-redaction` is an in-process library: every caller links it and
+`@hobo/redaction` is an in-process library: every caller links it and
 calls it in its own process, so it owns no service boundary. The one pact,
 `pacts/provider-redaction-boundary.pact.json`, records that.
 

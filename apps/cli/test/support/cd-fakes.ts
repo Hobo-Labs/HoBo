@@ -9,7 +9,7 @@ import {
 	PromotionRecordSchema,
 	PromotionState,
 	ReasonRecordSchema,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import type { CdDeployHost } from "../../src/cd-deploy.js";
 
 export type Call = Readonly<{

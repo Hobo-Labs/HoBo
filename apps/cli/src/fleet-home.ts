@@ -18,8 +18,8 @@ import {
 	type PublicJwk,
 	parseKeyId,
 	type Signer,
-} from "@hobo/fleet";
-import { jwkThumbprint, memberIdFromJwk } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { jwkThumbprint, memberIdFromJwk } from "@hobo/fleet-core/keys";
 import type { SignInKey } from "./fleet-command.js";
 import { isJsonObject, isJsonString, parseJsonObject } from "./json.js";
 

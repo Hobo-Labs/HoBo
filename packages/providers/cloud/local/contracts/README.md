@@ -3,13 +3,13 @@
 ## `provider-local-catalog.pact.json`
 
 The one boundary out of this package is in-process: a composition root
-(the first-party catalog in `@hobo/hobo`) reads the definitions this
+(the first-party catalog in `@hobo/cli`) reads the definitions this
 package publishes. The pact's paths name those catalog reads; they are not
 HTTP endpoints, and this package makes no network calls of its own.
 
-`@hobo/provider-local` is the provider. This pact is a **provider-side
+`@hobo/cloud-local` is the provider. This pact is a **provider-side
 shape pin**, not consumer-verified: there is no consumer-generated
-contract. Consumer verification is the `@hobo/hobo` first-party catalog test
+contract. Consumer verification is the `@hobo/cli` first-party catalog test
 (`apps/cli/test/first-party-catalog.test.ts`, "local yard definitions"),
 which reads the definitions through the real catalog and selection.
 `test/contract.test.ts` replays every interaction by computing

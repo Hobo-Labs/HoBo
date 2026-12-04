@@ -15,7 +15,7 @@ import type {
 	PactRequest,
 	PactResponse,
 	ProviderStub,
-} from "@hobo/contract-harness";
+} from "@hobo/testing-contract-harness";
 
 import type { ProxiedRunOutcome } from "../../src/_generated/adapter_opensesame_pb.js";
 import {

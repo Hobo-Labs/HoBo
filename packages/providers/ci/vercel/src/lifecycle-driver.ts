@@ -1,4 +1,4 @@
-import type { Lease } from "@hobo/ci";
+import type { Lease } from "@hobo/ci-core";
 import type { HostedLeaseStepKind } from "@hobo/ci-gh-actions";
 import type { RelayLeaseChange } from "@hobo/ci-gh-actions/relay-cache";
 import { RELAY_LIFECYCLE_OFFERS } from "./_generated-assets/relay-offers.js";

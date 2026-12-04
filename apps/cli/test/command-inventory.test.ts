@@ -1,4 +1,4 @@
-import { CANONICAL_VERBS } from "@hobo/cli";
+import { CANONICAL_VERBS } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { join } from "node:path";
-import { applyEgressToProcess } from "@hobo/hobo-ci";
+import { applyEgressToProcess } from "@hobo/ci";
 // Register TypeScript bindle sources before composing the CLI so `hobo dev`
 // runs the flagship src/bindle.ts authoring path without a separate build.
 import { register } from "tsx/esm/api";
@@ -8,8 +8,8 @@ import { defaultHoboHome } from "../bare-metal-yard.js";
 
 register();
 
-import { createHoboCli, type HoboCli, parseArgv } from "@hobo/cli";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
+import { createHoboCli, type HoboCli, parseArgv } from "@hobo/commands";
 import { createCiCommand } from "../ci-command.js";
 import { openBrowser } from "../ci-github-connect.js";
 import { createComposedHoboCli } from "../cli.js";

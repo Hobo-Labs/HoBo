@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
 import { canonicalManifestHash } from "@hobo/bindles";
-import type { CommandModule, YardRuntime } from "@hobo/cli";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
 import {
 	DEFAULT_TENANT,
 	deploymentIdFor,
 	loadProjectManifest,
-} from "@hobo/cli";
-import { deploymentImported, deploymentViewProjection } from "@hobo/cloud";
+} from "@hobo/commands";
+import {
+	deploymentImported,
+	deploymentViewProjection,
+} from "@hobo/control-plane";
 import type { EventInput, PrincipalRef } from "@hobo/core";
 import { PULUMI_STATE_PASSPHRASE_MISSING } from "@hobo/iac-pulumi";
 import {

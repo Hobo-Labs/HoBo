@@ -1,4 +1,4 @@
-import { type AwsYardSpecOptions, awsYardSpec } from "@hobo/provider-aws";
+import { type AwsYardSpecOptions, awsYardSpec } from "@hobo/cloud-aws";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
@@ -69,7 +69,7 @@ export {
 	sqs,
 	sqsFifo,
 	ssmParameterStore,
-} from "@hobo/provider-aws";
+} from "@hobo/cloud-aws";
 
 // public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(aws, …).
 export const PROVIDER_ID = "aws";

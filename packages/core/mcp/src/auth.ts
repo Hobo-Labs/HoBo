@@ -3,12 +3,12 @@ import type {
 	IdentityMigrationEvent,
 	IdentityService,
 	ScopeEntry,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import {
 	agentActionsForMigrationEvents,
 	CREDENTIAL_AUDIT_RETENTION,
 	isMigrationReactiveEvent,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 
 import { isJsonString, type JsonValue } from "./json.js";
 import {

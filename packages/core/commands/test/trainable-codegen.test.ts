@@ -9,7 +9,7 @@ import {
 	resetTrainables,
 	resolveTrainable,
 	type Trainable,
-} from "@hobo/runtime";
+} from "@hobo/runtime-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeFixtureProject } from "../src/codegen/fixture.js";
 import { runCodegen } from "../src/codegen/run-codegen.js";

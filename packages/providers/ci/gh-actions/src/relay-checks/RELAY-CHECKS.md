@@ -68,7 +68,7 @@ request on a run whose head is in a fork. For that run the open pull request
 is found from the run's head, with
 `GET /repos/{repo}/pulls?state=open&head={owner}:{branch}`, keeping the one
 whose head is the run's commit. It checks
-the title with `checkPullRequestTitle` from `@hobo/ci`. The allowed types are
+the title with `checkPullRequestTitle` from `@hobo/ci-core`. The allowed types are
 the step's `types`, else `checks.prTitle.types` in `.hobo/ci.json`, else the
 Conventional Commits defaults. A title that breaks the rule fails the job with
 an error annotation naming the rule broken and the types allowed.

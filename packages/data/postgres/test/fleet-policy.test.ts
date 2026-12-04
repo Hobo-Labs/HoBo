@@ -12,14 +12,14 @@ import {
 	type FleetFinancialModel,
 	parseFleetFinancialModel,
 	parseFleetPolicy,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import {
 	type AssignmentEntry,
 	Health,
 	type NamedObservation,
 	parseMemberName,
-} from "@hobo/fleet";
-import { parseAssignmentEntry } from "@hobo/fleet/assignment";
+} from "@hobo/fleet-core";
+import { parseAssignmentEntry } from "@hobo/fleet-core/assignment";
 import { describe, expect, it } from "vitest";
 import { postgresObservation } from "../src/fleet/records.js";
 import {

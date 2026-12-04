@@ -7,7 +7,7 @@ import {
 	type Configuration,
 	ConfigurationSchema,
 	OfferSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import {
 	applyCommittedBoxProviders,

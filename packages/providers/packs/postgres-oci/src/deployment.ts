@@ -13,14 +13,14 @@
  * visible in `docker inspect`, in a container-runtime API response, or in a crash
  * report the way an environment variable is.
  */
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 import {
 	PackError,
 	type PackProbes,
 	type PackVolumeBinding,
 	type ParsedPackConfiguration,
 	type VerifiedPackManifest,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import {
 	POSTGRES_DATA_MOUNT_PATH,

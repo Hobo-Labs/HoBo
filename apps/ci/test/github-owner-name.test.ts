@@ -1,5 +1,5 @@
-import type { CommandRunInput, PrepareInput } from "@hobo/cli";
-import { createMemorySecretsPort } from "@hobo/identity";
+import type { CommandRunInput, PrepareInput } from "@hobo/commands";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { createGithubConnectFlow } from "../src/github.js";
 import { prepareGithubConnection } from "../src/prepare.js";

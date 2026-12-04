@@ -18,7 +18,7 @@ import {
 	type PipelineStep,
 	PipelineStepResultSchema,
 	parseRelativePath,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 
 export interface DaggerContainerPort {
 	from(image: string): DaggerContainerPort;

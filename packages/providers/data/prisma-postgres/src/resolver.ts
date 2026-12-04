@@ -1,4 +1,3 @@
-import { parseSecretRef } from "@hobo/bindings";
 import {
 	type ClaimableOperationKeyDeriver,
 	claimableOperationKey,
@@ -9,6 +8,7 @@ import {
 	type ResolveOutcome,
 	type ResolveRequest,
 } from "@hobo/core";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import { CREATE_DB_TTL, PRISMA_REGIONS } from "./cli.js";
 import {
 	depositSecret,

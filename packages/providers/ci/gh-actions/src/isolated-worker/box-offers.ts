@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Configuration } from "@hobo/ci";
+import type { Configuration } from "@hobo/ci-core";
 import { z } from "zod";
 import { isIsolatedContainerOffer } from "../isolated-backend.js";
 import {

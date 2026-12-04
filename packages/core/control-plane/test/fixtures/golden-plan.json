@@ -6,7 +6,7 @@
 		{
 			"name": "assets",
 			"port": "objectStore",
-			"provider": "@hobo/provider-cloudflare",
+			"provider": "@hobo/cloud-cloudflare",
 			"deps": [],
 			"strategy": "rolling-update",
 			"region": "ENAM"
@@ -14,7 +14,7 @@
 		{
 			"name": "service",
 			"port": "compute",
-			"provider": "@hobo/provider-cloudflare",
+			"provider": "@hobo/cloud-cloudflare",
 			"productId": "cloudflare.workers/v1",
 			"deps": ["assets", "sessions"],
 			"strategy": "rolling-update",
@@ -23,7 +23,7 @@
 		{
 			"name": "sessions",
 			"port": "kv",
-			"provider": "@hobo/provider-cloudflare",
+			"provider": "@hobo/cloud-cloudflare",
 			"deps": [],
 			"strategy": "rolling-update",
 			"region": "ENAM"

@@ -1,28 +1,28 @@
 import { createHash, randomUUID } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
-	BudgetLedgerSnapshotSchema,
-	createPostgresBudgetAdmissionAuthority,
-	HostingQuoteSchema,
-	ProviderAccountExposureSchema,
-} from "@hobo/broker";
-import {
 	ciFinancialPlanHash,
 	ciRequestDigest,
 	ciReservationId,
 	createCiAsyncSharedBudgetHooks,
 	LeaseSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	createHostingPlanningPass,
 	type HostingPlanningInput,
 	type SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	canonicalBudgetPolicyJson,
 	type JsonObject,
 	parseBudgetPolicy,
 } from "@hobo/core";
+import {
+	BudgetLedgerSnapshotSchema,
+	createPostgresBudgetAdmissionAuthority,
+	HostingQuoteSchema,
+	ProviderAccountExposureSchema,
+} from "@hobo/economics-broker";
 import { Pool } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHostingBudgetAuthorityBridge } from "../src/hosting-budget-authority.js";

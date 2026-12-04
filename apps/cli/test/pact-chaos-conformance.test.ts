@@ -18,16 +18,16 @@
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseRoutingPlan, parseTenantId } from "@hobo/core";
 import {
 	createCloudflareDnsProvider,
 	createCloudflareTrafficRouting,
-} from "@hobo/connectivity";
-import type { PactDocument } from "@hobo/contract-harness";
+} from "@hobo/fleet-connectivity";
+import type { PactDocument } from "@hobo/testing-contract-harness";
 import {
 	createMockProviderFromPact,
 	loadPactDirectory,
-} from "@hobo/contract-harness";
-import { parseRoutingPlan, parseTenantId } from "@hobo/core";
+} from "@hobo/testing-contract-harness";
 import {
 	type PactChaosSubject,
 	type PactLifecycle,
@@ -38,7 +38,7 @@ import {
 	runPactChaosMatrix,
 	statelessPactAnswer,
 	WRITE_REACHING_FAULTS,
-} from "@hobo/testing";
+} from "@hobo/testing-core";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const CONTRACTS_DIR = path.join(

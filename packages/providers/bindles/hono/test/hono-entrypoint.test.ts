@@ -9,9 +9,9 @@ import {
 	toFetchHandler,
 } from "../src/index.js";
 
-describe("@hobo/adapter-hono", () => {
+describe("@hobo/bindles-hono", () => {
 	it("exposes package identity for boundary evidence", () => {
-		expect(HOBO_ADAPTER_HONO_PACKAGE).toBe("@hobo/adapter-hono");
+		expect(HOBO_ADAPTER_HONO_PACKAGE).toBe("@hobo/bindles-hono");
 		expect(HOBO_ADAPTER_HONO_FRAMEWORK).toBe("hono");
 	});
 

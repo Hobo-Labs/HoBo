@@ -6,7 +6,7 @@ import {
 	readDependencyConfig,
 	readStatusPageConfig,
 } from "@hobo/bindles";
-import { BINDLE_PRIMITIVES } from "@hobo/capability-profiles";
+import { BINDLE_PRIMITIVES } from "@hobo/manifest-profiles";
 import type { ComponentSpec, StatusScope } from "./types.js";
 import {
 	isStringValue,

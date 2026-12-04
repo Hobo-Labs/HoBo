@@ -1,4 +1,4 @@
-import type { Configuration } from "@hobo/ci";
+import type { Configuration } from "@hobo/ci-core";
 import { isIsolatedContainerOffer } from "../isolated-backend.js";
 
 export const IN_FLIGHT_WORKER_LEASE_STATES = new Set([

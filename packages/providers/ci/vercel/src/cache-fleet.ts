@@ -1,13 +1,5 @@
 import { create } from "@bufbuild/protobuf";
 import {
-	billingPeriod,
-	type FleetRoute,
-	type FleetUsageMeasurement,
-	type FleetUsageUnit,
-	parseFleetUsageUnit,
-	routeFleetByBudget,
-} from "@hobo/backend-routing";
-import {
 	EPHEMERAL_STATE_COMMAND_COST,
 	EPHEMERAL_STATE_MAX_TTL_MS,
 	type EphemeralKey,
@@ -16,6 +8,14 @@ import {
 	parseEphemeralTtlMs,
 	parseTenantId,
 } from "@hobo/core";
+import {
+	billingPeriod,
+	type FleetRoute,
+	type FleetUsageMeasurement,
+	type FleetUsageUnit,
+	parseFleetUsageUnit,
+	routeFleetByBudget,
+} from "@hobo/economics-backend-routing";
 import {
 	ApprovalMode,
 	type AssignmentEntry,
@@ -37,13 +37,13 @@ import {
 	parseMemberName,
 	type RegistryView,
 	UsageMeasurementSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	createOneActiveFleet,
 	ephemeralAssignmentRegister,
 	ephemeralAssignmentReplica,
-} from "@hobo/fleet/assignment";
-import { createLocalFleet } from "@hobo/fleet/membership";
+} from "@hobo/fleet-core/assignment";
+import { createLocalFleet } from "@hobo/fleet-core/membership";
 import type {
 	CacheBackendId,
 	CacheUsage,
@@ -159,8 +159,8 @@ export function tallyCost(
 
 async function loadCostTables(): Promise<CostTables> {
 	const [turso, blob] = await Promise.all([
-		import("@hobo/provider-turso"),
-		import("@hobo/provider-vercel-blob"),
+		import("@hobo/data-turso"),
+		import("@hobo/data-vercel-blob"),
 	]);
 	return {
 		libsql: turso.LIBSQL_EPHEMERAL_COST,

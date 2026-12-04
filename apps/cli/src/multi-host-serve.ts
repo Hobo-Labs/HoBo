@@ -5,12 +5,7 @@
 
 import { createServer, type Server } from "node:http";
 import { discoveryEnvForDependency, readDependencyConfig } from "@hobo/bindles";
-import { loadBindleDefinition } from "@hobo/cli";
-import {
-	attachNamedEndpoints,
-	createInMemoryMeteringSink,
-	createMeteringBus,
-} from "@hobo/connectivity";
+import { loadBindleDefinition } from "@hobo/commands";
 import type {
 	FetchHandler,
 	HttpRequest,
@@ -18,6 +13,11 @@ import type {
 	ParsedComponentDescriptor,
 } from "@hobo/core";
 import { first, must } from "@hobo/core/total-access";
+import {
+	attachNamedEndpoints,
+	createInMemoryMeteringSink,
+	createMeteringBus,
+} from "@hobo/fleet-connectivity";
 import {
 	createInProcessWasmtimeEngine,
 	createRuntimeLocalComponentHost,

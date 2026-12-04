@@ -4,7 +4,7 @@ import {
 	type OnePasswordItem,
 	type OnePasswordItemCreateParams,
 	type OnePasswordSdkClient,
-} from "@hobo/adapter-1password";
+} from "@hobo/secrets-1password";
 import { z } from "zod";
 
 import type { HttpsOrigin } from "./parsed-values.js";

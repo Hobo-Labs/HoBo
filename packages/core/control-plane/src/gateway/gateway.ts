@@ -6,13 +6,13 @@ import type {
 	EventStore,
 	PrincipalRef,
 } from "@hobo/core";
-import type { ActorHost, JsonObject } from "@hobo/data";
+import type { ActorHost, JsonObject } from "@hobo/data-cqrs";
 import {
 	type Aggregate,
 	AggregateInvariantError,
 	defineAggregate,
-} from "@hobo/data";
-import { emit } from "@hobo/events";
+} from "@hobo/data-cqrs";
+import { emit } from "@hobo/data-events";
 import {
 	deploymentPlanned,
 	deploymentPlanRejected,

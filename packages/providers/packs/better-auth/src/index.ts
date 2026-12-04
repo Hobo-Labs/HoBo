@@ -3,7 +3,7 @@ export {
 	BETTER_AUTH_RUNTIME_MODULE,
 	BetterAuthRuntimeUnavailableError,
 	parseBetterAuthConfig,
-} from "@hobo/auth-adapter-contract";
+} from "@hobo/identity-auth-adapter-contract";
 export {
 	BETTER_AUTH_AUTH_PORT,
 	BETTER_AUTH_IMPL_ADAPTER_ID,

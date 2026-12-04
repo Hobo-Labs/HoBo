@@ -2,18 +2,21 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
+import { withoutSecretEnv } from "@hobo/ci";
+import { vercelPlatformDrift } from "@hobo/cloud-vercel";
 import {
 	type CommandModule,
 	type CommandResult,
 	compileProjectManifest,
 	createPlanCommand,
 	type YardRuntime,
-} from "@hobo/cli";
-import { createRegistryFromProviders, lowerManifest } from "@hobo/cloud";
+} from "@hobo/commands";
+import {
+	createRegistryFromProviders,
+	lowerManifest,
+} from "@hobo/control-plane";
 import type { TrustedVault } from "@hobo/core";
-import { withoutSecretEnv } from "@hobo/hobo-ci";
-import { vercelPlatformDrift } from "@hobo/provider-vercel";
 
 import { relayYardRegistryProvider } from "./ci-relay-delivery.js";
 import { runCiRelayDeploy } from "./ci-relay-deploy.js";

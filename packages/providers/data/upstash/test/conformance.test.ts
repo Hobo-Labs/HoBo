@@ -24,7 +24,7 @@ import {
 	runKvRedisConformance,
 	toProfileImplementations,
 	toStructuredCapabilities,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import { describe, it } from "vitest";
 
 import {

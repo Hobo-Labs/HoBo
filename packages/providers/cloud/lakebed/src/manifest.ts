@@ -22,7 +22,7 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-export const LAKEBED_PROVIDER_ID = "@hobo/provider-lakebed";
+export const LAKEBED_PROVIDER_ID = "@hobo/cloud-lakebed";
 
 export const DEFAULT_REGIONS = ["global"];
 

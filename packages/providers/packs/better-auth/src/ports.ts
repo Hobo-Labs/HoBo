@@ -1,10 +1,10 @@
-import { parseBetterAuthSecretRef } from "@hobo/auth-adapter-contract";
+import { parseBetterAuthSecretRef } from "@hobo/identity-auth-adapter-contract";
 import {
 	isJsonObject,
 	isJsonString,
 	type JsonObject,
 	type JsonValue,
-} from "@hobo/auth-adapter-contract/json";
+} from "@hobo/identity-auth-adapter-contract/json";
 
 import { BetterAuthBundlePlanError } from "./errors.js";
 

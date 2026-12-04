@@ -14,7 +14,7 @@
 import {
 	type CloudflareYardOptions as CloudflareCatalogOptions,
 	cloudflareYardSpec,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
@@ -40,7 +40,7 @@ export {
 	r2,
 	type WorkersOptions,
 	workers,
-} from "@hobo/provider-cloudflare";
+} from "@hobo/cloud-cloudflare";
 
 // public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(cloudflare, …).
 export const PROVIDER_ID = "cloudflare";

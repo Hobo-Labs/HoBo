@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { defineCiPolicy } from "@hobo/ci";
+import { defineCiPolicy } from "@hobo/ci-core";
 import { describe, expect, it, vi } from "vitest";
 import {
 	applyCiEnvironmentPolicy,

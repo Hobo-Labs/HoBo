@@ -6,8 +6,8 @@ import {
 	Health,
 	MemberState,
 	SandboxTier,
-} from "@hobo/fleet";
-import { createMemoryBus } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { createMemoryBus } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { liveBus } from "../src/fleet-runtime.js";
 import { renderFleetStatus } from "../src/fleet-status.js";

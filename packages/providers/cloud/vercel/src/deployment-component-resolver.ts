@@ -1,6 +1,5 @@
 /* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: this resolver validates untrusted desired properties and provider response fields at their JSON boundary. */
 import { createHash } from "node:crypto";
-import { parseSecretRef } from "@hobo/bindings";
 import {
 	guardTransport,
 	type HttpTransport,
@@ -12,6 +11,7 @@ import {
 	type ResourceResolver,
 	type TransportResponse,
 } from "@hobo/core";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	type VercelBillingPlan,
 	type VercelDeploymentComponent,

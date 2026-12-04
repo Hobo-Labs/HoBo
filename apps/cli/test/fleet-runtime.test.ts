@@ -23,13 +23,13 @@ import {
 	SignedEnvelopeSchema,
 	TrustRecordSchema,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	createMemoryKeyStore,
 	parsePublicJwk,
 	verifyEnvelope,
-} from "@hobo/fleet/keys";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/fleet-core/keys";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	deleteEnrollment,

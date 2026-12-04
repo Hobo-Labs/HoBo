@@ -18,21 +18,22 @@
  *    freshness and conformance are evaluated downstream at a supplied instant;
  *    registration only makes a product visible to that judgement.
  */
-import type { SelectionCandidate } from "@hobo/capability-profiles";
+
+import { LOCAL_DEFINITIONS } from "@hobo/cloud-local";
+import {
+	NETLIFY_DEFINITIONS,
+	semanticsToSelectionCandidate,
+} from "@hobo/cloud-netlify";
+import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/cloud-ttl-sh";
+import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/cloud-vercel";
 import type {
 	CapabilityVerdict,
 	ResourceDefinitionSemantics,
 	ResourceDefinitionVNext,
-} from "@hobo/cloud";
-import { LOCAL_DEFINITIONS } from "@hobo/provider-local";
-import {
-	NETLIFY_DEFINITIONS,
-	semanticsToSelectionCandidate,
-} from "@hobo/provider-netlify";
-import { PRISMA_RESOURCE_DEFINITION } from "@hobo/provider-prisma-postgres";
-import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/provider-ttl-sh";
-import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/provider-upstash";
-import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/provider-vercel";
+} from "@hobo/control-plane";
+import { PRISMA_RESOURCE_DEFINITION } from "@hobo/data-prisma-postgres";
+import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/data-upstash";
+import type { SelectionCandidate } from "@hobo/manifest-profiles";
 
 export type CatalogGap = {
 	readonly providerId: string;

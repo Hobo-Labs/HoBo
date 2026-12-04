@@ -31,5 +31,5 @@ symptom index is [index.md](./index.md).
   private member `d` is refused.
 - **`cd-not-found`**: the named Freight, pipeline, Camp or decision does not
   exist; the remediation names the list command.
-- Any other code comes from the owning `@hobo/cd` module; its remediation is in
+- Any other code comes from the owning `@hobo/cd-core` module; its remediation is in
   the envelope and in that module's README.

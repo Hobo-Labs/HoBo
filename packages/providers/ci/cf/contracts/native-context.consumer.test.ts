@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { executePipeline, parsePipeline } from "@hobo/ci/execution";
+import { executePipeline, parsePipeline } from "@hobo/ci-core/execution";
 import { expect, it } from "vitest";
 import { createCloudflareBackend } from "../src/backend.js";
 import { NativeContext } from "../test/fixtures/native-context.js";

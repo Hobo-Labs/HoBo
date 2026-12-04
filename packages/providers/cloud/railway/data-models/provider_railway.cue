@@ -136,7 +136,7 @@ import "list"
 }
 
 #RailwayCapabilityManifest: {
-	provider_id: "@hobo/provider-railway"
+	provider_id: "@hobo/cloud-railway"
 	published: [string]: string
 	capabilities: #RailwayCapabilitySet
 	auth:         #RailwayManifestAuth
@@ -144,7 +144,7 @@ import "list"
 }
 
 #RailwayProviderDescriptor: {
-	id: "@hobo/provider-railway"
+	id: "@hobo/cloud-railway"
 
 	// Railway does expose regions; this package models none, so it claims the
 	// single placeholder rather than a region it cannot honour.

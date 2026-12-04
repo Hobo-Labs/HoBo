@@ -1,7 +1,7 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- SAFETY: CdHost stubs exercise only handle(); other fields are never read. */
 import { createServer, type Server } from "node:http";
-import type { CdHost } from "@hobo/hobo/cd-platform";
-import { createMemorySecretsPort } from "@hobo/identity";
+import type { CdHost } from "@hobo/cli/cd-platform";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { loadCdHost } from "../src/entry.js";

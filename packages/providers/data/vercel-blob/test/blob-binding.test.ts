@@ -3,10 +3,7 @@ import {
 	parseEphemeralTtlMs,
 	parseEphemeralVersion,
 } from "@hobo/core";
-import {
-	createManualClock,
-	KvRedisCompatibleError,
-} from "@hobo/kv-redis-compatible";
+import { createManualClock, KvRedisCompatibleError } from "@hobo/data-kv";
 import {
 	BlobAccessError,
 	BlobError,

@@ -24,8 +24,8 @@ import {
 	type SandboxDriver,
 	type WorkRunner,
 	type WorkSource,
-} from "@hobo/fleet";
-import { createFleetAgent } from "@hobo/fleet/agent";
+} from "@hobo/fleet-core";
+import { createFleetAgent } from "@hobo/fleet-core/agent";
 import { z } from "zod";
 import type { GithubTransport } from "./github.js";
 import { hostDockerAllowed } from "./isolated-worker/container-flags.js";

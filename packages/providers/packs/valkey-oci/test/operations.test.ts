@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { parseSecretRef, SecretValue } from "@hobo/bindings";
-import { PackError, type ProcessRunner } from "@hobo/pack-framework";
+import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
+import { PackError, type ProcessRunner } from "@hobo/packs-framework";
 import { describe, it } from "vitest";
 
 import {

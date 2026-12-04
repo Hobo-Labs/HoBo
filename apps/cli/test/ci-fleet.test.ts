@@ -1,7 +1,7 @@
-import { createHoboCli } from "@hobo/cli";
+import type { OwnerStore } from "@hobo/ci";
+import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport, TransportResponse } from "@hobo/core";
-import type { OwnerStore } from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import { createCiCommand } from "../src/ci-command.js";

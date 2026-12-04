@@ -1,4 +1,4 @@
-import { RELAY_MCP_TOOLS } from "@hobo/ci";
+import { RELAY_MCP_TOOLS } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {

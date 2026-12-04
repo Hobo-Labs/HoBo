@@ -11,7 +11,7 @@
  * (the restart case only *passes* in a mode that claims to survive one, which is
  * why the suite takes the mode as an input).
  */
-import type { PackConformanceCase } from "@hobo/pack-framework";
+import type { PackConformanceCase } from "@hobo/packs-framework";
 
 import { VALKEY_SERVER_VERSION } from "./image.js";
 import { VALKEY_DURABILITY, type ValkeyDurabilityMode } from "./semantics.js";

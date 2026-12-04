@@ -1,4 +1,4 @@
-import type { CdPassReport } from "@hobo/hobo/cd-platform";
+import type { CdPassReport } from "@hobo/cli/cd-platform";
 import { QueueClient } from "@vercel/queue";
 import { productionDeploymentRefusal } from "./compose.js";
 import { loadCdHost, runCdPass } from "./entry.js";

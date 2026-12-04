@@ -15,7 +15,7 @@ export const BROWSER_WASM_RESOLVED_PRODUCT_IDS: readonly string[] =
 	Object.freeze([BROWSER_WASM_GUEST_PRODUCT_ID]);
 
 const IN_BROWSER =
-	"publish it as a guest (port kv or queue in the guest manifest) through browser-wasm.guest/v1, or bind a hosted provider (for example @hobo/provider-upstash or @hobo/provider-kafka) for a delivered store";
+	"publish it as a guest (port kv or queue in the guest manifest) through browser-wasm.guest/v1, or bind a hosted provider (for example @hobo/data-upstash or @hobo/cloud-kafka) for a delivered store";
 
 export const BROWSER_WASM_UNRESOLVED_PRODUCTS: readonly UnresolvedHostingProduct[] =
 	Object.freeze([

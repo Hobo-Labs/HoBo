@@ -3,7 +3,7 @@ import {
 	type RelayJobAnswer,
 	type RelayJobMessage,
 	RelayJobMessageSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 
 export type JitRunnerSettings = Readonly<{
 	agentId: number;

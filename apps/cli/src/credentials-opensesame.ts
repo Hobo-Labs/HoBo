@@ -22,7 +22,8 @@
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-
+import { CANONICAL_VERBS, parseArgv } from "@hobo/commands/argv";
+import { AMBIENT_CREDENTIAL_KEYS } from "@hobo/control-plane";
 import {
 	CHILD_MARKER,
 	exitCodeOf,
@@ -32,9 +33,7 @@ import {
 	type RunInput,
 	runProxied,
 	SURROGATE_PATTERN,
-} from "@hobo/adapter-opensesame";
-import { CANONICAL_VERBS, parseArgv } from "@hobo/cli/argv";
-import { AMBIENT_CREDENTIAL_KEYS } from "@hobo/cloud";
+} from "@hobo/secrets-opensesame";
 
 import type { DefaultYardRuntimeOptions } from "./compose.js";
 import { parseJsonValue } from "./json.js";

@@ -8,14 +8,14 @@ import {
 	RunnerRouteEventSchema,
 	type RunnerRouteRequest,
 	RunnerRouteRequestSchema,
-} from "@hobo/ci";
-import type { InsightJob, InsightRun } from "@hobo/ci/insights";
-import { SqliteInsightStore } from "@hobo/ci/insights/history-sqlite";
+} from "@hobo/ci-core";
+import type { InsightJob, InsightRun } from "@hobo/ci-core/insights";
+import { SqliteInsightStore } from "@hobo/ci-core/insights/history-sqlite";
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
 	InMemoryRunnerOrderSource,
-} from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
 	type AutoRetryDeps,

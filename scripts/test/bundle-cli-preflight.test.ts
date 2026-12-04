@@ -21,7 +21,7 @@ it("rejects changed CLI dependencies and training contracts", async () => {
 			prepared.dependencies?.["typescript-patterns"],
 			"npm:typescript@6.0.3",
 		);
-		assert.equal(prepared.dependencies?.["@hobo/cd"], undefined);
+		assert.equal(prepared.dependencies?.["@hobo/cd-core"], undefined);
 		assert.throws(
 			() =>
 				prepareCliSdkManifest(

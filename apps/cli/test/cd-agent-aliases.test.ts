@@ -2,7 +2,7 @@
 import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EnrollmentRequest } from "@hobo/fleet";
+import type { EnrollmentRequest } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	CD_DEPLOY_SUBCOMMANDS,

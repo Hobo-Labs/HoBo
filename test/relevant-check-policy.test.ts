@@ -666,7 +666,7 @@ test("the behavior lane builds its dependencies first, serially", () => {
 	const build = checks.find(
 		(check) =>
 			check.args.join(" ").startsWith("exec turbo run build") &&
-			check.args.includes("--filter=@hobo/conformance^..."),
+			check.args.includes("--filter=@hobo/testing-conformance^..."),
 	);
 	assert.equal(build?.serial, true);
 });
@@ -679,9 +679,9 @@ test("the behavior lane also builds what the root step definitions import", () =
 	const build = checks.find(
 		(check) =>
 			check.args.join(" ").startsWith("exec turbo run build") &&
-			check.args.includes("--filter=@hobo/conformance^..."),
+			check.args.includes("--filter=@hobo/testing-conformance^..."),
 	);
-	assert.ok(build?.args.includes("--filter=@hobo/conformance^..."));
+	assert.ok(build?.args.includes("--filter=@hobo/testing-conformance^..."));
 	assert.ok(
 		build?.args.includes("--filter=@hobo/example-cd-conformance-kit^..."),
 	);
@@ -726,14 +726,14 @@ function behaviorBuild(checks: readonly Check[]) {
 	return checks.find(
 		(check) =>
 			check.args.join(" ").startsWith("exec turbo run build") &&
-			check.args.includes("--filter=@hobo/conformance^..."),
+			check.args.includes("--filter=@hobo/testing-conformance^..."),
 	);
 }
 
 test("the behavior lane builds what the parity gauntlet's steps import", () => {
 	const build = behaviorBuild(plan(["test/features/cucumber.yaml"]).checks);
 	for (const filter of [
-		"--filter=@hobo/hobo^...",
+		"--filter=@hobo/cli^...",
 		"--filter=@hobo/ci-gh-actions^...",
 		"--filter=@hobo/ci-dashboard^...",
 	])

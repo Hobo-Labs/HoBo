@@ -47,9 +47,9 @@
  * `test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle.
  */
 import { camp } from "@hobo/camps";
+import { project } from "@hobo/cloud-vercel";
 import { capability } from "@hobo/core";
 import { junction } from "@hobo/junctions";
-import { project } from "@hobo/provider-vercel";
 import { yard } from "@hobo/yards";
 
 /** The Vercel project the relay deploys to, and where Vercel builds it from. */

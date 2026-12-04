@@ -1,4 +1,7 @@
-import type { CapabilityVerdict, ResourceDefinition } from "@hobo/cloud";
+import type {
+	CapabilityVerdict,
+	ResourceDefinition,
+} from "@hobo/control-plane";
 import type { JsonValue } from "@hobo/core";
 
 import {

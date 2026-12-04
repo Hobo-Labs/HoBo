@@ -3,7 +3,7 @@ import {
 	BINDLE_RUNTIMES,
 	type BindlePrimitive,
 	type BindleRuntime,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 
 export type CapabilityMatrixCellKey = `${BindlePrimitive}/${BindleRuntime}`;
 

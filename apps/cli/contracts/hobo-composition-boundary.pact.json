@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "@hobo/hobo"
+    "name": "@hobo/cli"
   },
   "provider": {
     "name": "HoboComposedCliBoundary"

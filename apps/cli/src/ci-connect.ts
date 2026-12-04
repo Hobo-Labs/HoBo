@@ -15,7 +15,7 @@ import {
 	type RunnerProviderProfile,
 	redactSecrets,
 } from "@hobo/ci-gh-actions/runner-integrations";
-import type { CommandResult } from "@hobo/cli";
+import type { CommandResult } from "@hobo/commands";
 import {
 	cloneAsJson,
 	isJsonString,

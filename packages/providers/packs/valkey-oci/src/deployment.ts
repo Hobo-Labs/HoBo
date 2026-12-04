@@ -12,14 +12,14 @@
  * `/proc/<pid>/environ` and in `docker inspect`. The include is the only one of
  * the three that keeps it out of both.
  */
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 import {
 	PackError,
 	type PackProbes,
 	type PackVolumeBinding,
 	type ParsedPackConfiguration,
 	type VerifiedPackManifest,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import {
 	VALKEY_CONFIG_PATH,
@@ -128,7 +128,7 @@ function renderConfig(input: {
 	readonly databases: number;
 }): string {
 	const lines = [
-		"# Rendered by @hobo/pack-valkey-oci. Do not edit in place: the pack",
+		"# Rendered by @hobo/packs-valkey-oci. Do not edit in place: the pack",
 		"# regenerates this file from the deployment configuration, and a manual",
 		"# edit would be lost on the next apply and invisible in the receipt.",
 		`port ${VALKEY_PORT}`,

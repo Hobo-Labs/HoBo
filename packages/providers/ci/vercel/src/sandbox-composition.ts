@@ -7,7 +7,7 @@ import {
 	SandboxPricingSchema,
 	sandboxProxyOnlyUsageQuote,
 	sandboxUsageQuote,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import {
 	type GithubTransport,
 	getJob,

@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/pack-framework"
+		"name": "@hobo/packs-framework"
 	},
 	"provider": {
 		"name": "OciDistributionRegistry"

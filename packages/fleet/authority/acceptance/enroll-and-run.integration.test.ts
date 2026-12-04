@@ -1,3 +1,4 @@
+import { createEgressProxyFactory, sandboxDrivers } from "@hobo/fleet-agent";
 import {
 	DeviceClass,
 	type FleetLog,
@@ -5,8 +6,7 @@ import {
 	Role,
 	type SandboxDriver,
 	SandboxTier,
-} from "@hobo/fleet";
-import { createEgressProxyFactory, sandboxDrivers } from "@hobo/fleet-agent";
+} from "@hobo/fleet-core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	browserApproval,

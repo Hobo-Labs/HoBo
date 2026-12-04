@@ -1,4 +1,4 @@
-# `@hobo/provider-kafka`
+# `@hobo/cloud-kafka`
 
 First-class **Kafka** (and Kafka-compatible: Redpanda, MSK, Confluent, Azure Event Hubs Kafka protocol) capability provider for HoBo.
 
@@ -43,7 +43,7 @@ import {
   createKafkaMessaging,
   createInMemoryKafkaTransport,
   localRedpandaCluster,
-} from "@hobo/provider-kafka";
+} from "@hobo/cloud-kafka";
 
 const bus = createKafkaMessaging({
   cluster: localRedpandaCluster("acme"),

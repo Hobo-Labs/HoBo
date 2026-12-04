@@ -251,12 +251,12 @@ function isIrohSpecifier(specifier: string): boolean {
 function isRetiredSpecifier(specifier: string): boolean {
 	return [
 		/^@hobo\/backend-fleet(?:\/.*)?$/u,
-		/^@hobo\/ci\/mesh(?:\/.*)?$/u,
+		/^@hobo\/ci-core\/mesh(?:\/.*)?$/u,
 	].some((pattern) => pattern.test(specifier));
 }
 
 const RETIRED_TEXT =
-	/(?<![\w@/.-])@hobo\/(?:backend-fleet|ci\/mesh)(?![\w-])/gu;
+	/(?<![\w@/.-])@hobo\/(?:backend-fleet|ci-core\/mesh)(?![\w-])/gu;
 
 type DependencyMap = Readonly<Record<string, string>>;
 
@@ -467,7 +467,7 @@ export function scanVocabulary(
 						3,
 						node,
 						name,
-						`declares ${name}, which only @hobo/fleet may implement`,
+						`declares ${name}, which only @hobo/fleet-core may implement`,
 					);
 
 		if (scopes.has(4) && path.endsWith(".proto")) {

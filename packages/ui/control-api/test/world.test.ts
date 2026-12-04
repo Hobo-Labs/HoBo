@@ -91,7 +91,7 @@ type WorldEnvelope = {
 	seed: number | null;
 };
 
-describe("@hobo/control-api world read model", () => {
+describe("@hobo/ui-control-api world read model", () => {
 	it("returns an ok envelope for an empty world with demo off", async () => {
 		const server = await boot();
 		const snap = await json(server.url, "/v1/world/snapshot");

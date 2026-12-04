@@ -8,7 +8,13 @@ import { createDeployCommand } from "../src/deploy-command.js";
 import { runInput } from "./support/cd-fakes.js";
 
 function siblingModulesBuilt(): boolean {
-	const root = join(import.meta.dirname, "..", "node_modules", "@hobo", "cd");
+	const root = join(
+		import.meta.dirname,
+		"..",
+		"node_modules",
+		"@hobo",
+		"cd-core",
+	);
 	return ["freight", "promotion", "reconcile", "service", "posture"].every(
 		(m) => existsSync(join(root, "dist", m, "index.js")),
 	);
@@ -17,7 +23,7 @@ function siblingModulesBuilt(): boolean {
 const MERGED = siblingModulesBuilt();
 
 describe.skipIf(!MERGED)(
-	"composed @hobo/cd through the hobo host (runs once its built modules exist)",
+	"composed @hobo/cd-core through the hobo host (runs once its built modules exist)",
 	() => {
 		it("opens the runtime with --simulate and serves read subcommands", async () => {
 			const { openCdRuntime } = await import("../src/cd-runtime.js");

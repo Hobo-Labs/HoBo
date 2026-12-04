@@ -2,7 +2,7 @@ import { Buffer } from "node:buffer";
 import { createPublicKey, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
-import { RelayJobAnswerSchema } from "@hobo/ci";
+import { RelayJobAnswerSchema } from "@hobo/ci-core";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { GithubRunnerServiceClient } from "../src/runner-protocol/client.js";

@@ -64,7 +64,7 @@ export function createWebernetesProvider(): CloudProvider {
 		makeCapability(key),
 	);
 	return {
-		id: `@hobo/provider-${PROVIDER_TARGET}`,
+		id: `@hobo/cloud-${PROVIDER_TARGET}`,
 		regions: ["global"],
 		capabilities,
 		realize(plan: ResourcePlan) {
@@ -91,7 +91,7 @@ export function createWebernetesProvider(): CloudProvider {
 		},
 		capabilityManifest(): CapabilityManifest {
 			return {
-				providerId: `@hobo/provider-${PROVIDER_TARGET}`,
+				providerId: `@hobo/cloud-${PROVIDER_TARGET}`,
 				published: {},
 				capabilities: {
 					capabilities: capabilities.map((c) => ({ port: c.port })),

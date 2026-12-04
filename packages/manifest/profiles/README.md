@@ -1,4 +1,4 @@
-# @hobo/capability-profiles
+# @hobo/manifest-profiles
 
 The semantic layer between a Bindle primitive and a hosted product.
 
@@ -61,7 +61,7 @@ weighted scalar score in the production path.
 
 This package is deliberately effect-free, so it owns no aggregate. It supplies
 the decision inputs consumed by the surrounding event-driven control plane: the
-Planner turns a resolution into commands, the resource actors in `@hobo/cloud`
+Planner turns a resolution into commands, the resource actors in `@hobo/control-plane`
 emit events into the durable event store, projections build the materialized
 views the CLI and site read, and periodic snapshots back the read store that
 serves current status. The catalog digest exported here is folded into the

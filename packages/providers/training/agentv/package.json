@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-agentv",
+	"name": "@hobo/training-agentv",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",

@@ -330,8 +330,8 @@ describe("affected-lanes", () => {
 					tasks: {
 						build: { dependsOn: ["^build"] },
 						"//#test:unit:root:0": { inputs: ["new"] },
-						"@hobo/hobo#build": {
-							dependsOn: ["^build", "@hobo/adapter-hono#build"],
+						"@hobo/cli#build": {
+							dependsOn: ["^build", "@hobo/bindles-hono#build"],
 						},
 					},
 				}),
@@ -361,7 +361,7 @@ describe("affected-lanes", () => {
 				head: JSON.stringify({
 					tasks: {
 						test: { inputs: ["new"] },
-						"@hobo/hobo#build": { dependsOn: ["^build"] },
+						"@hobo/cli#build": { dependsOn: ["^build"] },
 					},
 				}),
 			},
@@ -725,6 +725,6 @@ describe("main-gate scope", () => {
 			(match) => match[1],
 		);
 		assert.ok(tasks.includes("@hobo/ci-dagger#test"));
-		assert.ok(!tasks.includes("@hobo/storage-sqlite#test"));
+		assert.ok(!tasks.includes("@hobo/data-eventstore-sqlite#test"));
 	});
 });

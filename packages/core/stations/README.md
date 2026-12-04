@@ -176,7 +176,7 @@ ADR-0143.
 ## Honesty
 
 - Control-plane isolation primitive; not a multi-tenant hosted product by itself.
-- Privileged access gateway helpers re-export from `@hobo/connectivity` where applicable.
+- Privileged access gateway helpers re-export from `@hobo/fleet-connectivity` where applicable.
 - Live multi-Station federation remains out of this package’s local client path.
 
 ## Scripts
@@ -188,8 +188,8 @@ pnpm --filter @hobo/stations build
 
 ## Related
 
-- `@hobo/broker` — pure Conductor (receipts pin `stationId` + `railHash`)
-- `@hobo/connectivity` — overlay / PAM / policy foundations
+- `@hobo/economics-broker` — pure Conductor (receipts pin `stationId` + `railHash`)
+- `@hobo/fleet-connectivity` — overlay / PAM / policy foundations
 - Design: ADR-0131, package map in `docs/reference/package-namespaces.md`
 
 ## Budget-driven routing transitions
@@ -202,7 +202,7 @@ financial supervisor authorize the actual transition.
 
 The loop ranks healthy, cost-modelled backends through its required `dispatch`
 port (`RoutingDispatch`), so Stations carries no dispatcher implementation. The
-host injects `decideCandidateDispatch` from `@hobo/dispatcher`, which registers
+host injects `decideCandidateDispatch` from `@hobo/economics-dispatcher`, which registers
 the request's candidates and applies credit ranking and hysteresis.
 
 A routing change requires `ledgerView`, `persistState`, and `beforeApply`.

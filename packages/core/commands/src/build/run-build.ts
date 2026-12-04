@@ -2,7 +2,7 @@ import type { Dirent } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { createRealComponentize } from "@hobo/componentize";
+import { createRealComponentize } from "@hobo/runtime-componentize";
 import { recordedAppInputsMatch } from "../cloud/typescript-app-loader.js";
 import type { CodegenFixtureOptions } from "../codegen/fixture.js";
 import { recoverGeneratedTree, writeGeneratedTree } from "../codegen/tree.js";

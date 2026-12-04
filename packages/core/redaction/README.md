@@ -1,4 +1,4 @@
-# @hobo/provider-redaction
+# @hobo/redaction
 
 The one redactor for provider text (an API error body, CLI output, an
 apiserver Status, a host fault). Every provider and pack that puts such text in an error message, a log
@@ -10,7 +10,7 @@ redaction shape runs the suites that redact, not every dependent of core.
 
 | Export | What |
 |---|---|
-| `@hobo/provider-redaction` | `redactProviderText`, `createProviderRedactor`, `redactMatches`, the shared shapes and detectors (`SHARED_PATTERNS`), `LONG_TOKEN_RUN_PROFILE` (the profile of every provider whose own rule was a long token run), and `KEPT_LOCATOR`, what it keeps on purpose |
+| `@hobo/redaction` | `redactProviderText`, `createProviderRedactor`, `redactMatches`, the shared shapes and detectors (`SHARED_PATTERNS`), `LONG_TOKEN_RUN_PROFILE` (the profile of every provider whose own rule was a long token run), and `KEPT_LOCATOR`, what it keeps on purpose |
 
 The harness that holds it linear and never weaker than the copies it replaced
 (`linear-time`, `linear-sweep`, `redaction-differential`) is test-only, in
@@ -18,7 +18,7 @@ The harness that holds it linear and never weaker than the copies it replaced
 
 ## Provider redaction
 
-`@hobo/provider-redaction` is the one redactor for provider text. `redactProviderText`
+`@hobo/redaction` is the one redactor for provider text. `redactProviderText`
 replaces the shared credential shapes (private key, JWT, bearer token —
 including a scheme glued into a longer word, `token%3DBearer …` —, an
 `Authorization` header in any scheme, `Basic` and `Token` credentials,
@@ -81,7 +81,7 @@ Some rules the shapes hold, each with a test:
 - A locator (`hobo-token://…`, `hobo-secret://…`, `secret://…`, `env://…`) is a
   reference, not a secret, and is kept, as a key's value too, only in the
   grammar the code that issues locators writes (`src/locator.ts`, after
-  `parseSecretRef` in `@hobo/bindings`): an authority and at least one path
+  `parseSecretRef` in `@hobo/manifest-bindings`): an authority and at least one path
   segment of unreserved URI characters, an optional `#field`, or `env://` and
   a variable's name. It ends at the end of its run, after closing quotes or
   brackets, or at an escaped `\n` or `\r`. Whatever is glued after it (a

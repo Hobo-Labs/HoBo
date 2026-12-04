@@ -1,8 +1,8 @@
-import { OnePasswordError } from "@hobo/adapter-1password";
-import { BitwardenError } from "@hobo/adapter-bitwarden";
-import { InfisicalError } from "@hobo/adapter-infisical";
 import { createTrustedVault } from "@hobo/core";
-import { createMemorySecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort } from "@hobo/identity-core";
+import { OnePasswordError } from "@hobo/secrets-1password";
+import { BitwardenError } from "@hobo/secrets-bitwarden";
+import { InfisicalError } from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
 
 import {

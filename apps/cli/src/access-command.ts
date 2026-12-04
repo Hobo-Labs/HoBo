@@ -6,7 +6,7 @@
  * Mutations that grant production access require dual control in the control plane.
  */
 
-import type { CommandModule } from "@hobo/cli";
+import type { CommandModule } from "@hobo/commands";
 import {
 	BreakGlassService,
 	CrossEnvGrantStore,
@@ -15,7 +15,7 @@ import {
 	type IsolationClass,
 	mintElevatedAccessCapability,
 	parseIsolationClass,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 import {
 	createLocalSvidIssuer,
 	LOCAL_SVID_ISSUER,

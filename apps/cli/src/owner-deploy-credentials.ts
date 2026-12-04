@@ -1,4 +1,3 @@
-import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	KEPT_STORE_SIGN_INS,
 	lazyEgressFetch,
@@ -8,7 +7,8 @@ import {
 	type OwnerStoreDeps,
 	ownerStore,
 	ownerStoreSessionEnvironment,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
+import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import { ownerStoreEnvironment } from "./owner-store-env.js";
 
 export async function loadOwnerDeployCredentials(input: {

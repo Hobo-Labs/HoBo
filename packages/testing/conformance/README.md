@@ -1,11 +1,11 @@
-# @hobo/conformance
+# @hobo/testing-conformance
 
 Production package for [HOBO-585](https://linear.app/quickdeploy-ai/issue/HOBO-585) /
 [S0-08](https://linear.app/quickdeploy-ai/issue/HOBO-585/s0-08-hoboconformance-port-suite-harness-core-with-golden-ir-capture).
 It promotes the [HOBO-5](https://linear.app/quickdeploy-ai/issue/HOBO-5) proof semantics into a
 typed, event-sourced port-suite harness under `packages/testing/conformance/`.
 
-Run the package lint with `pnpm --filter @hobo/conformance lint`.
+Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 
 ## Requirements Source
 
@@ -58,7 +58,7 @@ Run the package lint with `pnpm --filter @hobo/conformance lint`.
   the old execution, and establish durable outcomes before starting any
   replacement run.
 
-### `@hobo/conformance/anonymous` — the anonymous/claimable dimension
+### `@hobo/testing-conformance/anonymous` — the anonymous/claimable dimension
 
 - `BOOTSTRAP_CONFORMANCE_SUITE`, `CLAIM_CONFORMANCE_SUITE`,
   `BINDING_CONFORMANCE_SUITE`, `MIGRATION_CONFORMANCE_SUITE` — the four suite
@@ -75,7 +75,7 @@ Run the package lint with `pnpm --filter @hobo/conformance lint`.
   a false failure
 - `AnonymousConformanceError` — a parse refusal at the executor boundary
 
-### `@hobo/conformance/live` — the guarded live lane
+### `@hobo/testing-conformance/live` — the guarded live lane
 
 - `parseLiveRunGrant(input)` / `liveRunRefusalFor(input)` / `LiveRunRefusedError`
 - `LIVE_ENV_KEYS`, `CI_ENV_KEYS`, `LIVE_REFUSAL_CODES`
@@ -197,7 +197,7 @@ export HOBO_CONFORMANCE_LIVE_PROVIDER_DOCS_CHECKED_AT=2026-08-01
 export HOBO_CONFORMANCE_LIVE_MAX_RESOURCES=4          # optional, 1-16, default 4
 export HOBO_CONFORMANCE_LIVE_RUN_TAG=acme-audit-aug   # optional, else generated
 
-pnpm --filter @hobo/conformance run conformance:live -- \
+pnpm --filter @hobo/testing-conformance run conformance:live -- \
   --provider neon \
   --adapter ./adapters/neon-live-adapter.ts \
   --out evidence/neon-2026-08-01.json
@@ -238,7 +238,7 @@ adapter has a leak that quietly redacting one artifact would hide.
 ## Evidence lifecycle
 
 1. **Taken.** A live run emits a `TrustEvidence` body (signed via the injected
-   signer, digested by `@hobo/trust`) wrapped in an artifact whose provenance
+   signer, digested by `@hobo/manifest-trust`) wrapped in an artifact whose provenance
    carries the adapter version, the product-definition digest, the date a human
    checked the provider docs, the run tag, the signer id, and the suite ids.
 2. **Never improved.** `assertNoUpgradedUnknowns` re-derives the truth from the
@@ -260,9 +260,9 @@ adapter has a leak that quietly redacting one artifact would hide.
 ## Verification
 
 ```bash
-pnpm --filter @hobo/conformance typecheck
-pnpm --filter @hobo/conformance run build
-pnpm --filter @hobo/conformance run test
+pnpm --filter @hobo/testing-conformance typecheck
+pnpm --filter @hobo/testing-conformance run build
+pnpm --filter @hobo/testing-conformance run test
 pnpm exec turbo run test --filter ./packages/testing/conformance
 ```
 
@@ -307,7 +307,7 @@ The last three rules keep migration orchestration engine-neutral (ADR-0177):
 - **Orchestrators import no database driver and no engine-specific storage at
   runtime.** A driver is named by the specifier a source file writes
   (`node:sqlite`, `pg`, `mongodb`, …, and their subpaths), so a builtin is
-  caught although it is never a workspace edge. `@hobo/storage-sqlite` is one
+  caught although it is never a workspace edge. `@hobo/data-eventstore-sqlite` is one
   engine's storage and is refused the same way.
 - **Engines do not import each other at runtime.** They meet only through
   `@hobo/data-core`. Every engine sits on the same layer, so no layering rule
@@ -322,9 +322,9 @@ The last three rules keep migration orchestration engine-neutral (ADR-0177):
 
 The package is generic over WIT ports and adapters. It does not import runtime,
 provider, IaC, build, registry, signing, or `hobo verify` implementations — it
-consumes `@hobo/trust` for the evidence shape and digest, `@hobo/bindings` for
+consumes `@hobo/manifest-trust` for the evidence shape and digest, `@hobo/manifest-bindings` for
 secret-reference parsing and binding round-trips, `@hobo/claims` for the
-bootstrap-class and claim vocabulary, and `@hobo/capability-profiles` for the
+bootstrap-class and claim vocabulary, and `@hobo/manifest-profiles` for the
 selection types, and implements no cryptography of its own. It ships
 package-local Protobuf, CUE, and Pact evidence for the report envelope and for
 the anonymous dimension (`data-models/anonymous_conformance.proto` +

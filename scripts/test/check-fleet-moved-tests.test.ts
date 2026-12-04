@@ -37,7 +37,7 @@ describe("assignment register", () => {
 `;
 
 const MOVED = BASE.replaceAll("parseFleetAssignment", "parseAssignmentEntry")
-	.replaceAll(OLD_PACKAGE, "@hobo/backend-routing")
+	.replaceAll(OLD_PACKAGE, "@hobo/economics-backend-routing")
 	.replaceAll("FleetAssignment", "AssignmentEntry")
 	.replace('failure: "reachable"', "failure: Health.REACHABLE");
 
@@ -62,7 +62,7 @@ describe("exact mode", () => {
 	it("accepts an import edit", () => {
 		const next = BASE.replace(
 			`import { model } from "./fleet-model.js";`,
-			`import { model } from "../assignment/fleet-model.js";\nimport { other } from "@hobo/fleet";`,
+			`import { model } from "../assignment/fleet-model.js";\nimport { other } from "@hobo/fleet-core";`,
 		)
 			.replaceAll("parseFleetAssignment", "parseAssignmentEntry")
 			.replaceAll("FleetAssignment", "AssignmentEntry")
@@ -220,7 +220,7 @@ describe("decideFleet", () => {
 
 const ROUTING_MOVED = ROUTING_BASE.replaceAll(
 	OLD_PACKAGE,
-	"@hobo/backend-routing",
+	"@hobo/economics-backend-routing",
 )
 	.replaceAll("FleetRoutingObservation", "NamedObservation")
 	.replace(

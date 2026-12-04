@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/kv-redis-compatible ephemeral-state binding"
+		"name": "@hobo/data-kv ephemeral-state binding"
 	},
 	"provider": {
 		"name": "KvRedisExecutor (Redis-protocol store: Valkey/Redis over RESP, Upstash over REST)"

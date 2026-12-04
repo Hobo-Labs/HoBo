@@ -1,4 +1,4 @@
-# @hobo/adapter-opensesame PACT inventory
+# @hobo/secrets-opensesame PACT inventory
 
 The boundary is a process: `opensesame dev --agent --schema <file> run -- <cmd>`.
 The adapter hands it a reference-only `.env.schema` and a command, and reads
@@ -9,7 +9,7 @@ is what the adapter concluded.
 
 | Boundary | Consumer | Provider | Protocol | Pact file/test | Provider verification | Mock used | Status |
 |----------|----------|----------|----------|----------------|----------------------|-----------|--------|
-| Proxied run under OpenSesame (surrogate delivery, scope refusal, placeholders, tripwire, signal, pin mismatch, unreadable store) | HoboOpenSesameAdapter | OpenSesameProxiedRun | process, synthetic HTTP | `pacts/opensesame-proxied-run-boundary.pact.json` / `consumer/opensesame-proxied-run.consumer.contract.test.ts` | `provider/opensesame-proxied-run.provider.test.ts` (stand-in binary, always); `test/real/proxied-run.provider.real.test.ts` (the real binary, `pnpm --filter @hobo/adapter-opensesame run test:real`, which fails rather than skips without `HOBO_OPENSESAME_KIT`) | stand-in binary + pact mock | provider_verified |
+| Proxied run under OpenSesame (surrogate delivery, scope refusal, placeholders, tripwire, signal, pin mismatch, unreadable store) | HoboOpenSesameAdapter | OpenSesameProxiedRun | process, synthetic HTTP | `pacts/opensesame-proxied-run-boundary.pact.json` / `consumer/opensesame-proxied-run.consumer.contract.test.ts` | `provider/opensesame-proxied-run.provider.test.ts` (stand-in binary, always); `test/real/proxied-run.provider.real.test.ts` (the real binary, `pnpm --filter @hobo/secrets-opensesame run test:real`, which fails rather than skips without `HOBO_OPENSESAME_KIT`) | stand-in binary + pact mock | provider_verified |
 
 ## Status mapping
 
@@ -38,4 +38,4 @@ is what the adapter concluded.
   `424`, never `200`: against an emulator that accepts any token it is a false green.
 - `HoboOpenSesameAdapter` and `OpenSesameProxiedRun` are participant names the
   harness accepts (`^[A-Z][A-Za-z0-9]*$`); the package names are
-  `@hobo/adapter-opensesame` and the `opensesame` executable.
+  `@hobo/secrets-opensesame` and the `opensesame` executable.

@@ -1,9 +1,9 @@
-# `@hobo/control-api`
+# `@hobo/ui-control-api`
 
 Local-first control-plane HTTP + SSE adapter for the HoBo Yard game UI.
 
 ```ts
-import { createControlApiServer } from "@hobo/control-api";
+import { createControlApiServer } from "@hobo/ui-control-api";
 
 const server = await createControlApiServer({
   hoboHome: process.env.HOBO_HOME ?? `${process.env.HOME}/.hobo`,
@@ -22,8 +22,8 @@ PACT: `contracts/pacts/control-api.pact.json`
 Pass `cd` to mount HoBo CD's read API, SSE fact stream and agent delivery
 feed. The mount is typed structurally (`CdHttpMount`: `pathPrefix` plus
 `handle(request, signal)`, the delivery-feed shape), so this package has no
-build-time dependency on `@hobo/cd`; composition passes
-`createCdControlApi(...)` from `@hobo/cd/service`:
+build-time dependency on `@hobo/cd-core`; composition passes
+`createCdControlApi(...)` from `@hobo/cd-core/service`:
 
 ```ts
 const server = await createControlApiServer({

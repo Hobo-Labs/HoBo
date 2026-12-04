@@ -1,7 +1,4 @@
-import {
-	type AgentSandboxPosture,
-	scrubEnvironment,
-} from "@hobo/connector-acp";
+import { type AgentSandboxPosture, scrubEnvironment } from "@hobo/agents-acp";
 
 // Launch configuration for the Codex SWE agent over ACP. Codex's agent
 // runtime (the Codex SDK) is bridged to ACP by the VENDOR'S OWN

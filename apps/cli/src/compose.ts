@@ -1,4 +1,4 @@
-import { SURROGATE_PATTERN } from "@hobo/adapter-opensesame";
+import { SURROGATE_PATTERN } from "@hobo/secrets-opensesame";
 import {
 	isJsonObject,
 	isJsonString,
@@ -63,12 +63,24 @@ import type {
 	CollectionTarget,
 } from "@hobo/bindles";
 import {
+	type OpenedSecretStore,
+	ownerStore,
+	withoutSecretEnv,
+	workloadOidcOf,
+} from "@hobo/ci";
+import {
+	cloudflareResolverRegistry,
+	createCloudflareProvider,
+	guardedCloudflareTransport,
+} from "@hobo/cloud-cloudflare";
+import { vercelResolverRegistry } from "@hobo/cloud-vercel";
+import {
 	type DevRuntime,
 	loadBindleDefinition,
 	loadProjectCollectionTarget,
 	type YardRuntime,
-} from "@hobo/cli";
-import type { IacProvider } from "@hobo/cloud";
+} from "@hobo/commands";
+import type { IacProvider } from "@hobo/control-plane";
 import {
 	approveProviderFact,
 	collectStream,
@@ -81,7 +93,7 @@ import {
 	type RegistrableProvider,
 	registerProviderFact,
 	type SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	type CloudProvider,
 	type ComponentHostEvent,
@@ -93,24 +105,12 @@ import {
 	type ParsedComponentDescriptor,
 	type ProviderDescriptor,
 } from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data";
-import {
-	type OpenedSecretStore,
-	ownerStore,
-	withoutSecretEnv,
-	workloadOidcOf,
-} from "@hobo/hobo-ci";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createPulumiAutomationAdapter,
 	createPulumiAutomationApiEngine,
 	createPulumiCliAutomationEngine,
 } from "@hobo/iac-pulumi";
-import {
-	cloudflareResolverRegistry,
-	createCloudflareProvider,
-	guardedCloudflareTransport,
-} from "@hobo/provider-cloudflare";
-import { vercelResolverRegistry } from "@hobo/provider-vercel";
 import {
 	createLocalStreamer,
 	createManualClock,

@@ -1,4 +1,4 @@
-# @hobo/wasp
+# @hobo/bindles-wasp
 
 The Wasp webApp primitive for HoBo Bindles: `b.web(waspApp("path/to/app"))`.
 
@@ -89,7 +89,7 @@ collection engine in `@hobo/bindles` (`src/collect/`).
    byte-identical events — the determinism gate depends on this package being a
    pure function of the app tree, which is another reason no value is read.
 4. Those facts land in the durable **event store** — the SQLite-backed journal
-   behind the ports in `@hobo/storage-sqlite` (ADR-0135), one partition, one
+   behind the ports in `@hobo/data-eventstore-sqlite` (ADR-0135), one partition, one
    writer, appends fenced by stream head.
 5. `canonicalManifestHash(manifest)` over the folded `HoboManifest` is the
    **snapshot**: a content-addressed summary the next run compares against
@@ -106,7 +106,7 @@ what its environment is set to.
 
 ```ts
 import { bindle } from "@hobo/bindles";
-import { discoverWaspEnv, waspApp } from "@hobo/wasp";
+import { discoverWaspEnv, waspApp } from "@hobo/bindles-wasp";
 
 const definition = bindle((b) => {
   const db = b.container({ image: "postgres:16-alpine" });
@@ -126,7 +126,7 @@ Fully offline. `test/wasp-app.test.ts` reads the real
 the pact through a faked `WaspSourceReader`.
 
 ```sh
-pnpm --filter @hobo/wasp test
+pnpm --filter @hobo/bindles-wasp test
 ```
 
 Gates protecting this package: TypeScript (`strict`,

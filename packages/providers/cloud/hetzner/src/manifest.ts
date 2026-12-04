@@ -22,7 +22,7 @@ export {
 	MANIFEST_SCHEMA,
 } from "@hobo/core";
 
-export const HETZNER_PROVIDER_ID = "@hobo/provider-hetzner";
+export const HETZNER_PROVIDER_ID = "@hobo/cloud-hetzner";
 
 // Hetzner's location slugs (Falkenstein, Nuremberg, Helsinki, Ashburn,
 // Hillsboro, Singapore). Transcribed from the public locations list, not

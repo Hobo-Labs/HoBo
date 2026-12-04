@@ -1,10 +1,10 @@
-import { createMemorySecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	campSecretNameFromBetterAuthRef,
 	planBetterAuthBundle,
 	planBetterAuthRelationalMigrations,
 	wireBetterAuthSigningSecret,
-} from "@hobo/pack-better-auth";
+} from "@hobo/packs-better-auth";
 import { describe, expect, it } from "vitest";
 
 import {

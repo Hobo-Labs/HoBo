@@ -1,12 +1,12 @@
-# `@hobo/provider-turso`
+# `@hobo/data-turso`
 
 The libSQL binding of `EphemeralStatePort` (`@hobo/core`), so a Turso database
 — attached to the relay's Vercel project through the Marketplace — can back
 the hosted CI relay's cache. Semantics are the Redis binding's, checked by the
-same 24-case conformance suite from `@hobo/kv-redis-compatible`.
+same 24-case conformance suite from `@hobo/data-kv`.
 
 ```ts
-import { createTursoEphemeralState } from "@hobo/provider-turso";
+import { createTursoEphemeralState } from "@hobo/data-turso";
 
 const cache = createTursoEphemeralState({ env: process.env });
 // undefined when TURSO_DATABASE_URL / TURSO_AUTH_TOKEN are not set
@@ -16,10 +16,10 @@ await cache?.port.putIfAbsent(key, value, ttlMs);
 ## Why a provider package
 
 `packages/providers/provider-<vendor>` is where a hosted vendor's binding and
-its environment names live: `@hobo/provider-upstash` holds the Upstash REST
+its environment names live: `@hobo/data-upstash` holds the Upstash REST
 binding of the same port. The other SQLite packages are the wrong home.
 `@hobo/data-sqlite` is the `@hobo/data-core` engine over `node:sqlite` for user
-workloads, and `@hobo/storage-sqlite` is the durable event store of ADR-0135.
+workloads, and `@hobo/data-eventstore-sqlite` is the durable event store of ADR-0135.
 This store is the opposite of durable: every row has a TTL, and losing all of
 them costs a rebuild. Only libSQL speaks this wire (Turso, or a self-hosted
 `sqld`), so a separate engine-neutral package would hold one binding.
@@ -141,7 +141,7 @@ network, and the real rows Turso bills.
 
 ## Gates
 
-- **TypeScript:** `pnpm --filter @hobo/provider-turso run build`.
+- **TypeScript:** `pnpm --filter @hobo/data-turso run build`.
 - **Protobuf + CUE:** `data-models/libsql_ephemeral_state.proto` (the stored
   row, the per-operation cost, the usage snapshot, the environment-name
   record) with `libsql_ephemeral_state.cue` constraining every message;

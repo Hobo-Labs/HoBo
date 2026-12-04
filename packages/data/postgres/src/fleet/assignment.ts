@@ -4,12 +4,12 @@ import {
 	type AssignmentReplica,
 	type MemberName,
 	parseMemberName,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	assignmentKey,
 	parseAssignmentEntry,
 	parseAssignmentRegister,
-} from "@hobo/fleet/assignment";
+} from "@hobo/fleet-core/assignment";
 import { PostgresDataError } from "../errors.js";
 import { FLEET_LOCK_CLASS, type FleetLayout } from "./layout.js";
 import {

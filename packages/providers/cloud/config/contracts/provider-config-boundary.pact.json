@@ -1,6 +1,6 @@
 {
   "consumer": { "name": "@hobo/runtime-local" },
-  "provider": { "name": "@hobo/provider-config" },
+  "provider": { "name": "@hobo/cloud-config" },
   "interactions": [
     {
       "description": "get returns value-ref and sensitivity without ambient secret material",

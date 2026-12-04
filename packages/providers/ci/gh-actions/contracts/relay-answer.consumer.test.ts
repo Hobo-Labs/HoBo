@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
-import { RelayJobAnswerSchema } from "@hobo/ci";
-import { testRelayJobMessage } from "@hobo/ci/runner-order/testing";
+import { RelayJobAnswerSchema } from "@hobo/ci-core";
+import { testRelayJobMessage } from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import {

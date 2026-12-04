@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-kubernetes",
+	"name": "@hobo/cloud-kubernetes",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -23,7 +23,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*",
+		"@hobo/redaction": "workspace:*",
 		"yaml": "2.9.0"
 	},
 	"devDependencies": {

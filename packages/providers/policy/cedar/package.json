@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-cedar",
+	"name": "@hobo/policy-cedar",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -26,5 +26,5 @@
 	"dependencies": {
 		"@hobo/contracts": "workspace:*"
 	},
-	"description": "HoBo Cedar policy-engine gate-plane adapter extracted from @hobo/broker: Policy IR request onto cedar-agent is_authorized, fail-closed, governed-by-default policy.Decided facts."
+	"description": "HoBo Cedar policy-engine gate-plane adapter extracted from @hobo/economics-broker: Policy IR request onto cedar-agent is_authorized, fail-closed, governed-by-default policy.Decided facts."
 }

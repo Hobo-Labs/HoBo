@@ -5,15 +5,18 @@
  */
 import { createHash } from "node:crypto";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
+import { createBoundedFetchTransport, guardTransport } from "@hobo/core";
 import type {
 	ImmutableJournalMember,
 	ImmutableJournalReplica,
 	ImmutableJournalSeal,
 	SealableImmutableJournalReplica,
-} from "@hobo/backend-routing";
-import { createBoundedFetchTransport, guardTransport } from "@hobo/core";
-import { type AssignmentEntry, parseMemberName } from "@hobo/fleet";
-import { assignmentKey, parseAssignmentEntry } from "@hobo/fleet/assignment";
+} from "@hobo/economics-backend-routing";
+import { type AssignmentEntry, parseMemberName } from "@hobo/fleet-core";
+import {
+	assignmentKey,
+	parseAssignmentEntry,
+} from "@hobo/fleet-core/assignment";
 import { z } from "zod";
 import { D1JournalLogSchema } from "./_generated/hobo/provider/cloudflare/d1_journal/d1_immutable_journal_pb.js";
 

@@ -5,12 +5,12 @@
  * process never holds the password: there is no variable to leak and no error
  * message to redact it out of.
  */
-import type { ParsedSecretRef } from "@hobo/bindings";
+import type { ParsedSecretRef } from "@hobo/manifest-bindings";
 import {
 	generateSecret,
 	type PackSecretCustodyPort,
 	type PackSecretPolicy,
-} from "@hobo/pack-framework";
+} from "@hobo/packs-framework";
 
 import { VALKEY_PACK_ID } from "./manifest.js";
 

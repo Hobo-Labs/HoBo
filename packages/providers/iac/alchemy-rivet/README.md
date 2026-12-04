@@ -1,6 +1,6 @@
-# @hobo/alchemy-rivet
+# @hobo/iac-alchemy-rivet
 
-The SDK release stages this extension as `@hobo-labs/alchemy-rivet` and its
+The SDK release stages this extension as `@hobo-labs/iac-alchemy-rivet` and its
 runtime as `@hobo-labs/runtime-rivet`. Examples below use workspace imports;
 external consumers use the corresponding public names after a release is published.
 
@@ -23,7 +23,7 @@ The actor's durable storage and its recovery guarantees remain the host's
 responsibility, as described in the runtime guide below.
 
 
-`@hobo/alchemy-rivet` maps the opt-in
+`@hobo/iac-alchemy-rivet` maps the opt-in
 `@hobo/runtime-rivet` retained topic-log actor to an Alchemy
 `Rivet.DurableObject`. Its explicit
 `RIVET_DURABLE_TOPIC_LOG_CAPABILITIES` profile supports topic creation,
@@ -64,7 +64,7 @@ The IaC declaration imports the inert definition and specifies the absolute
 path to that exact entrypoint:
 
 ```ts
-import { rivetDurableTopicResource } from "@hobo/alchemy-rivet";
+import { rivetDurableTopicResource } from "@hobo/iac-alchemy-rivet";
 import { events, registry } from "./events.js";
 
 const topicLog = rivetDurableTopicResource({
@@ -115,14 +115,14 @@ Use `createRivetDurableTopicBusActor` with an independently verified `authorizeI
 
 ## HTTP application with a topic bus
 
-`@hobo/alchemy-rivet/http-topic-bus` composes one HTTP actor with a separately authorized durable bus actor in the same verified Rivet registry. The application factory receives the bound bus client:
+`@hobo/iac-alchemy-rivet/http-topic-bus` composes one HTTP actor with a separately authorized durable bus actor in the same verified Rivet registry. The application factory receives the bound bus client:
 
 ```ts
 import { setup } from "rivetkit";
 import {
   createRivetHttpTopicBusApplication,
   createRivetHttpTopicBusMappers,
-} from "@hobo/alchemy-rivet/http-topic-bus";
+} from "@hobo/iac-alchemy-rivet/http-topic-bus";
 
 // bus is a branded createRivetDurableTopicBusActor result.
 // host supplies authenticated clientOptions and verifies the exact binding.
@@ -159,7 +159,7 @@ import {
   bindRivetBindleTopicEntrypoint,
   createRivetBindleTopicBusApplication,
   createRivetBindleTopicBusMappers,
-} from "@hobo/alchemy-rivet/http-topic-bus";
+} from "@hobo/iac-alchemy-rivet/http-topic-bus";
 import { setup } from "rivetkit";
 
 const shop = bindle("shop", (b) => {

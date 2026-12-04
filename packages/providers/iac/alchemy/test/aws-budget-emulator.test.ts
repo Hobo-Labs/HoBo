@@ -15,7 +15,7 @@ import { create } from "@bufbuild/protobuf";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer } from "@emulators/core";
-import { createAtomicDurableQueue } from "@hobo/runtime/atomic-durable-queue";
+import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";

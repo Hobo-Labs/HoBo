@@ -1,22 +1,22 @@
 import {
+	LOCAL_DEFINITIONS,
+	LOCAL_ENGINE_GAPS,
+	localCandidates,
+} from "@hobo/cloud-local";
+import { NETLIFY_DEFINITIONS } from "@hobo/cloud-netlify";
+import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/cloud-ttl-sh";
+import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/cloud-vercel";
+import { capability } from "@hobo/core";
+import { PRISMA_RESOURCE_DEFINITION } from "@hobo/data-prisma-postgres";
+import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/data-upstash";
+import {
 	createCapabilityProfileRegistry,
 	DEFAULT_TRUST_POLICY,
 	parseCapabilityRequirement,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
 	type TrustPolicy,
-} from "@hobo/capability-profiles";
-import { capability } from "@hobo/core";
-import {
-	LOCAL_DEFINITIONS,
-	LOCAL_ENGINE_GAPS,
-	localCandidates,
-} from "@hobo/provider-local";
-import { NETLIFY_DEFINITIONS } from "@hobo/provider-netlify";
-import { PRISMA_RESOURCE_DEFINITION } from "@hobo/provider-prisma-postgres";
-import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/provider-ttl-sh";
-import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/provider-upstash";
-import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/provider-vercel";
+} from "@hobo/manifest-profiles";
 import { LOCALHOST_PROVIDER_ID, seedLocalhostYard } from "@hobo/yards";
 import { describe, expect, it } from "vitest";
 
@@ -242,7 +242,7 @@ describe("products whose declaration has not landed", () => {
 	});
 });
 
-describe("local yard definitions (consumer side of @hobo/provider-local)", () => {
+describe("local yard definitions (consumer side of @hobo/cloud-local)", () => {
 	const profiles = createCapabilityProfileRegistry(
 		STANDARD_CAPABILITY_PROFILES,
 	);

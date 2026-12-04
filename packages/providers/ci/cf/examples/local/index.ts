@@ -17,7 +17,7 @@ import {
 	executePipeline,
 	PipelineResultSchema,
 	parsePipeline,
-} from "@hobo/ci/execution";
+} from "@hobo/ci-core/execution";
 import {
 	LocalHealthSchema,
 	LocalNativeStatusSchema,

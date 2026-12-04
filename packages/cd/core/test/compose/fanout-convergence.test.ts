@@ -14,7 +14,7 @@ import {
 	createResolvedDeploymentSet,
 	DEPLOYMENT_PLAN_SCHEMA,
 	type ResolvedDeploymentSet,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { HttpTransport } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {

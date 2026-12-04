@@ -155,7 +155,7 @@ describe("CLI <-> local-dev-loop boundary pact", () => {
 	};
 
 	it("names the CLI consumer and the local-dev-loop provider", () => {
-		expect(pact.consumer.name).toBe("@hobo/cli");
+		expect(pact.consumer.name).toBe("@hobo/commands");
 		expect(pact.provider.name).toBe("@hobo/local-dev-loop");
 	});
 

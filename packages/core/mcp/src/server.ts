@@ -1,5 +1,5 @@
-import type { HoboCli } from "@hobo/cli";
-import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity";
+import type { HoboCli } from "@hobo/commands";
+import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 
 import {
 	type AuthContext,

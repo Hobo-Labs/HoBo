@@ -1,4 +1,4 @@
-import { ACTIVE_STATES, type Lease } from "@hobo/ci";
+import { ACTIVE_STATES, type Lease } from "@hobo/ci-core";
 import {
 	activeLeaseCoversJob,
 	leaseIdFromBoxRunnerName,

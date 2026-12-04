@@ -11,7 +11,7 @@ import {
 	JobSchema,
 	OfferSchema,
 	SnapshotSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createControlAuthenticator } from "../src/control-auth.js";
 import {

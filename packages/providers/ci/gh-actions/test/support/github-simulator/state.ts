@@ -4,7 +4,7 @@ import {
 	type RelayJobAnswer,
 	type RelayJobMessage,
 	RelayJobMessageSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import type { QueueJobInput } from "../github-simulator-port.js";
 import {
 	type AttemptState,

@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "@hobo/dispatcher"
+    "name": "@hobo/economics-dispatcher"
   },
   "provider": {
     "name": "RunnerDepotBoundary"

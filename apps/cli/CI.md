@@ -513,7 +513,7 @@ command rather than producing a partial diagnosis. If a log exceeds 16 MiB,
 the diagnosis says it may be incomplete and sets `logTruncated` on that
 job's JSON result. Human-readable reports remove terminal escape sequences,
 control characters, and bidirectional overrides from GitHub metadata, logs, and
-annotations. The rules are fixed pattern tables in `@hobo/ci/insights`; no log
+annotations. The rules are fixed pattern tables in `@hobo/ci-core/insights`; no log
 text leaves the machine.
 
 ## Route a job against the runner order
@@ -598,8 +598,8 @@ connection commits. Only GitHub App identity calls are emulated; this lane does
 not launch a provider runner. With Node 24, Git and OpenSSL:
 
 ```sh
-pnpm exec turbo run build --filter=@hobo/hobo
-pnpm --filter @hobo/hobo test:ci-e2e
+pnpm exec turbo run build --filter=@hobo/cli
+pnpm --filter @hobo/cli test:ci-e2e
 ```
 
 The store is a file in the test's temporary directory, removed afterward. The

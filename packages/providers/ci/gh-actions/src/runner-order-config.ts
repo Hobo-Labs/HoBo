@@ -5,7 +5,7 @@ import {
 	RUNNER_AUTO_SIZES,
 	RUNNER_RETRY_TARGETS,
 	RUNNER_STEP_KEYS,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { z } from "zod";
 
 const whole = (min: number, max: number) => z.number().int().min(min).max(max);

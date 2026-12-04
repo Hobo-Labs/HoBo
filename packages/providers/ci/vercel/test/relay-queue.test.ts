@@ -1,5 +1,5 @@
 import { create, type JsonValue } from "@bufbuild/protobuf";
-import { JobSchema, LeaseSchema } from "@hobo/ci";
+import { JobSchema, LeaseSchema } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { createQueueHandoffHandler } from "../src/queue-forwarding.js";
 import {

@@ -4,12 +4,17 @@ import https from "node:https";
 import net from "node:net";
 import tls from "node:tls";
 import { parseEphemeralKey, parseEphemeralTtlMs } from "@hobo/core";
-import { CoordinationMode, Health, MemberKind, MemberState } from "@hobo/fleet";
 import {
 	createMemoryRedisExecutor,
 	createRedisEphemeralState,
 	meterExecutor,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
+import {
+	CoordinationMode,
+	Health,
+	MemberKind,
+	MemberState,
+} from "@hobo/fleet-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
 	CacheBackendId,

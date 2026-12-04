@@ -1,6 +1,6 @@
 # Connected relay and runner acceptance
 
-Run from the monorepo root after building `@hobo/ci` and installing the pinned
+Run from the monorepo root after building `@hobo/ci-core` and installing the pinned
 act v0.2.89 with the package's `act:install` script:
 
 ```sh

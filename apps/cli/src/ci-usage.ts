@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
-import type { InsightRun } from "@hobo/ci/insights";
-import { type MinuteRate, usageReport } from "@hobo/ci/insights/usage";
+import type { InsightRun } from "@hobo/ci-core/insights";
+import { type MinuteRate, usageReport } from "@hobo/ci-core/insights/usage";
 import {
 	foldInsightWebhook,
 	GITHUB_INCLUDED_COMPUTE_OBSERVED_AT,
@@ -9,7 +9,7 @@ import {
 	GithubMinutesReader,
 	parseInsightWebhook,
 } from "@hobo/ci-gh-actions";
-import type { CommandResult } from "@hobo/cli";
+import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import {
 	CiCommandStop,

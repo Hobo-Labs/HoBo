@@ -4,11 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone, create, type JsonObject } from "@bufbuild/protobuf";
 import {
-	BudgetLedgerSnapshotSchema,
-	createSqliteBudgetAdmissionAuthority,
-	HostingQuoteSchema,
-} from "@hobo/broker";
-import {
 	AccountSchema,
 	type CiSharedBudgetHooks,
 	ConfigurationSchema,
@@ -20,8 +15,13 @@ import {
 	JobSchema,
 	type Lease,
 	OfferSchema,
-} from "@hobo/ci";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+} from "@hobo/ci-core";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
+import {
+	BudgetLedgerSnapshotSchema,
+	createSqliteBudgetAdmissionAuthority,
+	HostingQuoteSchema,
+} from "@hobo/economics-broker";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import { createIsolatedContainerController } from "../src/isolated-worker/container-controller.js";

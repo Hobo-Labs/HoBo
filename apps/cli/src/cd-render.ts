@@ -7,8 +7,8 @@ import {
 	type Message,
 	toJson,
 } from "@bufbuild/protobuf";
-import { file_cd, type ReasonRecord } from "@hobo/cd";
-import type { CommandResult } from "@hobo/cli";
+import { file_cd, type ReasonRecord } from "@hobo/cd-core";
+import type { CommandResult } from "@hobo/commands";
 import { isJsonString, type JsonObject, type JsonValue } from "./json.js";
 
 export type CdFormat = "json" | "text";

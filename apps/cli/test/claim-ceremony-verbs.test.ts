@@ -29,7 +29,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { ClaimBundle, ClaimItem } from "@hobo/claims";
-import { deploymentIdFor } from "@hobo/cli";
+import { deploymentIdFor } from "@hobo/commands";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 

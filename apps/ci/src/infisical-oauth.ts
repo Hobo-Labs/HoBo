@@ -1,9 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-
-import { parseInfisicalBinding } from "@hobo/adapter-infisical";
-import type { SecretsPort } from "@hobo/identity";
+import type { SecretsPort } from "@hobo/identity-core";
+import { parseInfisicalBinding } from "@hobo/secrets-infisical";
 import { z } from "zod";
 
 /**

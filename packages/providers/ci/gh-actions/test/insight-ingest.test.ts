@@ -1,12 +1,12 @@
-import type { InsightRun } from "@hobo/ci/insights";
-import { signalBreakdown } from "@hobo/ci/insights/breakdown";
-import { SqliteInsightStore } from "@hobo/ci/insights/history-sqlite";
-import { usageReport } from "@hobo/ci/insights/usage";
+import type { InsightRun } from "@hobo/ci-core/insights";
+import { signalBreakdown } from "@hobo/ci-core/insights/breakdown";
+import { SqliteInsightStore } from "@hobo/ci-core/insights/history-sqlite";
+import { usageReport } from "@hobo/ci-core/insights/usage";
 import {
 	InMemoryInsightStore,
 	InMemoryMinutesReader,
 	insightStoreConformance,
-} from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
 	foldInsightWebhook,

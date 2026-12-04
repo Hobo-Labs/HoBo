@@ -8,7 +8,7 @@ import {
 	CampManagement,
 	type CampTopology,
 	type TopologyReader,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import type { Yard } from "@hobo/yards";
 import {
 	type CdTopologyCamp,

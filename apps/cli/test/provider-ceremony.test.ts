@@ -1,5 +1,5 @@
-import type { CommandModule, CommandRunInput } from "@hobo/cli";
-import { type ConnectPage, startConnectPage } from "@hobo/connect-ui";
+import type { CommandModule, CommandRunInput } from "@hobo/commands";
+import { type ConnectPage, startConnectPage } from "@hobo/ui-connect";
 import { describe, expect, it } from "vitest";
 
 import { createProviderCeremonyUp } from "../src/provider-ceremony.js";

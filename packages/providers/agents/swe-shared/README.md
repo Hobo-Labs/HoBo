@@ -1,8 +1,8 @@
-# `@hobo/swe-shared`
+# `@hobo/agents-swe-shared`
 
 Shared **SWE-task** session shape, sandbox access reports, and default
-guardrails for vendor packages `@hobo/swe-claude`, `@hobo/swe-codex`,
-`@hobo/swe-copilot`, `@hobo/swe-cursor`, `@hobo/swe-gemini`, `@hobo/swe-grok`.
+guardrails for vendor packages `@hobo/agents-claude`, `@hobo/agents-codex`,
+`@hobo/agents-copilot`, `@hobo/agents-cursor`, `@hobo/agents-gemini`, `@hobo/agents-grok`.
 
 Vendor packages keep **launch** (bridge binary + credential env) and
 **golden transcripts** local; they re-export `runSweTask` with a fixed
@@ -11,7 +11,7 @@ Vendor packages keep **launch** (bridge binary + credential env) and
 ## Usage
 
 ```ts
-import { runSweTask, sweTaskPolicy } from "@hobo/swe-shared";
+import { runSweTask, sweTaskPolicy } from "@hobo/agents-swe-shared";
 
 await runSweTask({
   connector: "swe-claude",

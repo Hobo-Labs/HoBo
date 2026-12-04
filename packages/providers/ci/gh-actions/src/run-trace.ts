@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import type { RouteJournal, RunnerRouteEvent } from "@hobo/ci";
+import type { RouteJournal, RunnerRouteEvent } from "@hobo/ci-core";
 import type {
 	InsightConclusion,
 	InsightJob,
 	InsightRun,
 	InsightStep,
-} from "@hobo/ci/insights";
+} from "@hobo/ci-core/insights";
 import {
 	type InsightAttemptStore,
 	InsightIngest,

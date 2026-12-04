@@ -2,8 +2,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import type { DurableMessagingConformanceHarness } from "@hobo/conformance";
-import { migrateDurableTopicJournal } from "@hobo/runtime/durable-topic-journal";
+import { migrateDurableTopicJournal } from "@hobo/runtime-core/durable-topic-journal";
+import type { DurableMessagingConformanceHarness } from "@hobo/testing-conformance";
 import type { RawAccess } from "rivetkit/db";
 import { createRivetDurableTopicBusActor } from "../../src/durable-topic-actor.js";
 import { createRivetDurableTopicMetadataGrant } from "../../src/durable-topic-client.js";

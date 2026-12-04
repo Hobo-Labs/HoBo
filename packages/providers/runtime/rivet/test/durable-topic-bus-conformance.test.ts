@@ -1,5 +1,5 @@
-import { DURABLE_MESSAGING_CONFORMANCE_CASES } from "@hobo/conformance";
 import { durableMessagingOperation } from "@hobo/core";
+import { DURABLE_MESSAGING_CONFORMANCE_CASES } from "@hobo/testing-conformance";
 import { expect, it } from "vitest";
 import { createRivetDurableTopicClient } from "../src/durable-topic-client.js";
 import { createSqliteBusConformanceHost } from "./fixtures/durable-topic-bus-conformance.js";

@@ -32,7 +32,7 @@ describe("hobo add lakebed (held-by-default catalog posture)", () => {
 
 		expect(runtime.registry.held?.()).toEqual([
 			{
-				providerId: "@hobo/provider-lakebed",
+				providerId: "@hobo/cloud-lakebed",
 				ports: ["compute", "database", "kv", "objectStore"],
 			},
 		]);
@@ -42,6 +42,6 @@ describe("hobo add lakebed (held-by-default catalog posture)", () => {
 		);
 		expect(second.status).toBe("approved");
 		expect(runtime.registry.held?.()).toEqual([]);
-		expect(runtime.registry.providers()).toContain("@hobo/provider-lakebed");
+		expect(runtime.registry.providers()).toContain("@hobo/cloud-lakebed");
 	});
 });

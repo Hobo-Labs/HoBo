@@ -1,5 +1,5 @@
 import type { EventStore } from "@hobo/core";
-import type { SecretsPort } from "@hobo/identity";
+import type { SecretsPort } from "@hobo/identity-core";
 import {
 	createIssuerCandidatesFromSecrets,
 	createIssuerJournalFromEventStore,

@@ -1,3 +1,8 @@
+import type { OwnerChannel, OwnerStore } from "@hobo/ci";
+import {
+	HOSTINGER_WEB_HOSTING_PRODUCT_ID,
+	hostingerResolverRegistry,
+} from "@hobo/cloud-hostinger";
 import {
 	createTrustedVault,
 	parseResolveOutcome,
@@ -5,12 +10,7 @@ import {
 	type TransportRequest,
 	type TransportResponse,
 } from "@hobo/core";
-import type { OwnerChannel, OwnerStore } from "@hobo/hobo-ci";
-import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity";
-import {
-	HOSTINGER_WEB_HOSTING_PRODUCT_ID,
-	hostingerResolverRegistry,
-} from "@hobo/provider-hostinger";
+import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { describe, expect, it, vi } from "vitest";
 
 import { createDeployCommand } from "../src/deploy-command.js";

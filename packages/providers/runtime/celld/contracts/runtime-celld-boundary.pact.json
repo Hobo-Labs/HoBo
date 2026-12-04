@@ -1,5 +1,5 @@
 {
-	"consumer": { "name": "@hobo/runtime" },
+	"consumer": { "name": "@hobo/runtime-core" },
 	"provider": { "name": "RuntimeCelldBoundary" },
 	"metadata": { "pactSpecification": { "version": "3.0.0" } },
 	"interactions": [

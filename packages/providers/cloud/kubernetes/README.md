@@ -1,4 +1,4 @@
-# @hobo/provider-kubernetes
+# @hobo/cloud-kubernetes
 
 Kubernetes CloudProvider for HoBo, at the same structural parity as the
 hyperscaler providers: an equivalence map from the `compute` port onto a
@@ -8,7 +8,7 @@ a workload on a real cluster, and the temporary/agent Environment Station
 contract.
 
 ```sh
-pnpm --filter @hobo/provider-kubernetes test
+pnpm --filter @hobo/cloud-kubernetes test
 ```
 
 ## Two lanes to a cluster
@@ -248,7 +248,7 @@ one may retire a placement from the read model.
 
 A 5xx on a create is `PROVIDER_OPERATION_AMBIGUOUS`, never a retryable error: a
 timed-out POST never proves the apiserver did nothing. Every message and detail
-passes `redactClusterText` (the shared `@hobo/provider-redaction` redactor
+passes `redactClusterText` (the shared `@hobo/redaction` redactor
 plus kubeconfig blobs and dockerconfigjson), because a `Status` message quotes the object that
 caused it and those objects carry ServiceAccount tokens and imagePullSecrets.
 

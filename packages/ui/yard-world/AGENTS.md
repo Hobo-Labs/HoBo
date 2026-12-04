@@ -1,4 +1,4 @@
-# @hobo/yard-world — agent notes
+# @hobo/ui-yard-world — agent notes
 
 - **What it is:** the pure yard-world model (OTel signals → HoBo primitives as
   an animated tile world).
@@ -7,7 +7,7 @@
 - **No I/O in the core.** Everything exported from `src/index.ts` must stay
   pure (no `node:*` imports, no network, no wall clock beyond injectable
   `now`). The single node-only exception is `src/layout-store.ts`, exposed via
-  the `@hobo/yard-world/layout-store` subpath and never re-exported from the
+  the `@hobo/ui-yard-world/layout-store` subpath and never re-exported from the
   index.
 - **No server here.** HTTP/SSE serving belongs to the hosting service
   (control-api). The draft's `server.ts`/client were intentionally left behind.
@@ -18,5 +18,5 @@
 - **Determinism:** the simulator must stay seed-deterministic (mulberry32,
   tick clock, no `Date.now()` in the sim loop); `test/simulator.test.ts`
   enforces it.
-- Run `pnpm --filter @hobo/yard-world test` and repo-root
+- Run `pnpm --filter @hobo/ui-yard-world test` and repo-root
   `npm run architecture:guard` after changes.

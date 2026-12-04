@@ -17,9 +17,9 @@ import {
 	type RunnerRouteRequest,
 	RunnerRouteRequestSchema,
 	relayInputLabels,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { parseCiRunnerOrder } from "@hobo/ci-gh-actions/cli-serve";
-import type { CommandResult } from "@hobo/cli";
+import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 
 export type CiRouteOptions = Readonly<

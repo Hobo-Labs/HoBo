@@ -1,4 +1,4 @@
-import { OVERLAY_PROVIDERS } from "@hobo/fleet";
+import { OVERLAY_PROVIDERS } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 
 import {

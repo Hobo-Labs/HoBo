@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ContainerWithExecOpts } from "@dagger.io/dagger";
 import { Directory } from "@dagger.io/dagger";
-import { type PipelineStepResult, shellQuote } from "@hobo/ci";
+import { type PipelineStepResult, shellQuote } from "@hobo/ci-core";
 import type {
 	DaggerConnection,
 	DaggerContainerPort,

@@ -16,12 +16,13 @@
  *    `destroy` refuses rather than pretending, except where expiry has already
  *    done the job.
  */
-import type { CapabilityBinding, SecretRef } from "@hobo/bindings";
+
 import {
 	parseResourceLifecycleObservation,
 	type ResourceLifecycleContext,
 	type ResourceLifecycleObservation,
 } from "@hobo/core";
+import type { CapabilityBinding, SecretRef } from "@hobo/manifest-bindings";
 
 import type {
 	UpstashClaimAction as UpstashClaimActionWire,

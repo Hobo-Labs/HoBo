@@ -24,7 +24,7 @@ rather than ignoring it.
 
 `ResourceIntent` is the **authoring** shape: mutable, non-readonly, and
 field-for-field identical to the declaration in `packages/core/control-plane/src/plan-types.ts`.
-It is deliberately not branded and not readonly, because `@hobo/cloud` builds
+It is deliberately not branded and not readonly, because `@hobo/control-plane` builds
 these with object literals and assigns to `intent.region` after construction
 (`packages/core/control-plane/src/intent.ts`), and neither a brand nor a `readonly` admits
 that. Re-exporting this type from `plan-types.ts` is therefore a substitution,
@@ -127,7 +127,7 @@ through which a sibling node could be seen: `SelectionInput` in
 `packages/manifest/profiles/src/selection.ts` is exactly `requirement`,
 `registry`, `candidates`, `policy`, `nowMs`, `consumableBindingProfiles` —
 a catalog of candidates and nothing about the rest of the graph. `matchResource`
-in `@hobo/cloud` takes a third argument, `PlacementContext`, holding the
+in `@hobo/control-plane` takes a third argument, `PlacementContext`, holding the
 placements already decided. Projecting a relational constraint onto a
 per-capability requirement would mean inventing that channel, which is a change
 to the request manifest rather than a projection of the declaration.

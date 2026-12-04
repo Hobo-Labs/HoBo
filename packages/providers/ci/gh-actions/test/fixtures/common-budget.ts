@@ -1,4 +1,4 @@
-import type { Account } from "@hobo/ci";
+import type { Account } from "@hobo/ci-core";
 
 export function commonBudget(periodId = "period-a", limitMicros = 1_000_000) {
 	const constraints: {

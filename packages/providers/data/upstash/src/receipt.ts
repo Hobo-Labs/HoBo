@@ -8,7 +8,6 @@
  * cost of being wrong here is a bearer token in an append-only log.
  */
 
-import { parseSecretRef } from "@hobo/bindings";
 import {
 	type ClaimableOperationKeyDeriver,
 	type ClaimableResolverScope,
@@ -17,6 +16,7 @@ import {
 	claimableResourceRef,
 	type ResolveRequest,
 } from "@hobo/core";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import type {
 	UpstashClaimSummary as UpstashClaimSummaryWire,
 	UpstashNonSecretEndpoint as UpstashNonSecretEndpointWire,

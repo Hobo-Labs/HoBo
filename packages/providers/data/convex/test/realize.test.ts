@@ -12,7 +12,7 @@ describe("realize — convex-deploy driver programs", () => {
 		const { driver } = realizeResourcePlan({
 			name: "orders",
 			port: "database",
-			provider: "@hobo/provider-convex",
+			provider: "@hobo/data-convex",
 		});
 		assert.equal(driver.driver, CONVEX_DRIVER);
 		assert.deepEqual(
@@ -33,13 +33,13 @@ describe("realize — convex-deploy driver programs", () => {
 		const compute = realizeResourcePlan({
 			name: "site",
 			port: "compute",
-			provider: "@hobo/provider-convex",
+			provider: "@hobo/data-convex",
 		});
 		assert.equal(compute.driver.resources[1]?.type, "convex:function-host");
 		const storage = realizeResourcePlan({
 			name: "uploads",
 			port: "objectStore",
-			provider: "@hobo/provider-convex",
+			provider: "@hobo/data-convex",
 		});
 		assert.equal(storage.driver.resources[1]?.type, "convex:file-storage");
 	});
@@ -50,7 +50,7 @@ describe("realize — convex-deploy driver programs", () => {
 				realizeResourcePlan({
 					name: "jobs",
 					port: "queue",
-					provider: "@hobo/provider-convex",
+					provider: "@hobo/data-convex",
 				}),
 			/cannot realize port queue.*supported/u,
 		);

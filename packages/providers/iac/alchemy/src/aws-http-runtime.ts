@@ -6,7 +6,7 @@ import {
 	type DurableQueue,
 	type DurableQueueLimits,
 	inspectAtomicDurableQueue,
-} from "@hobo/runtime/atomic-durable-queue";
+} from "@hobo/runtime-core/atomic-durable-queue";
 import {
 	type BoundaryPending,
 	createBoundaryDeferred,

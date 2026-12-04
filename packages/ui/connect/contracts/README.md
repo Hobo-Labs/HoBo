@@ -1,4 +1,4 @@
-# @hobo/connect-ui contracts
+# @hobo/ui-connect contracts
 
 `pacts/connect-page.pact.json` is the boundary between the browser client
 (`src/client/main.tsx`, the consumer) and the loopback connect page server

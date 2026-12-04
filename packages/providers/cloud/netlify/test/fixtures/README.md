@@ -1,4 +1,4 @@
-# Offline fixtures — `@hobo/provider-netlify`
+# Offline fixtures — `@hobo/cloud-netlify`
 
 Sanitized captures of the shapes this package parses. Every test in this package
 runs offline against these files; nothing here reaches Netlify.

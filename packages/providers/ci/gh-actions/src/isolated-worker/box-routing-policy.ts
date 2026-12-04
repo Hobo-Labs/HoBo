@@ -15,7 +15,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_GITHUB_MACHINE_TYPE } from "@hobo/ci";
+import { DEFAULT_GITHUB_MACHINE_TYPE } from "@hobo/ci-core";
 import { z } from "zod";
 import { DEFAULT_CI_PROJECT_PATH } from "../relay-routing.js";
 import {

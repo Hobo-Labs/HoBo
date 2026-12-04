@@ -1,4 +1,4 @@
-import type { FleetCapacity } from "@hobo/fleet";
+import type { FleetCapacity } from "@hobo/fleet-core";
 
 export type PeerCapacityWitness = Readonly<{
 	hoboFreeSlots?: number;

@@ -28,8 +28,8 @@ import {
 	loadBindleDefinition,
 	loadProjectManifest,
 	type YardRuntime,
-} from "@hobo/cli";
-import { manifestHostingPolicy } from "@hobo/cloud";
+} from "@hobo/commands";
+import { manifestHostingPolicy } from "@hobo/control-plane";
 import {
 	defaultHoboHome,
 	initBareMetalYard,

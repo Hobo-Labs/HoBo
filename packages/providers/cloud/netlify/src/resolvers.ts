@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { parseSecretRef } from "@hobo/bindings";
 import {
 	createResolverRegistry,
 	guardTransport,
@@ -14,6 +13,7 @@ import {
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import { NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID } from "./definitions.js";
 import {
 	instrumentResolvers,

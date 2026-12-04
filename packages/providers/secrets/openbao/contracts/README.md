@@ -1,4 +1,4 @@
-# `@hobo/adapter-openbao` contracts
+# `@hobo/secrets-openbao` contracts
 
 Residual OpenBao `SecretsPort` boundary. Consumers are Camps / local Station
 hosts that opt into residual OpenBao; the provider is this adapter.

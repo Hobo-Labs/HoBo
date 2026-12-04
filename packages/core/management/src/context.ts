@@ -5,7 +5,7 @@ import {
 	type ConnectionEvent,
 	ConnectionService,
 	createInMemoryVault,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import {
 	createStationClient,
 	initStation,

@@ -16,9 +16,9 @@ import {
 	type SetRecord,
 	SetRecordSchema,
 	SubscriptionKind,
-} from "@hobo/cd";
-import { createPlanningResolver } from "@hobo/cd/promotion";
-import { definitionDigest } from "@hobo/cd/sources";
+} from "@hobo/cd-core";
+import { createPlanningResolver } from "@hobo/cd-core/promotion";
+import { definitionDigest } from "@hobo/cd-core/sources";
 import {
 	RUNNER_FLEET_BINDLE,
 	RUNNER_HOST_PRODUCT_ID,
@@ -27,7 +27,7 @@ import {
 import {
 	createRegistryFromProviders,
 	type ResolvedDeploymentSet,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
 import {
 	catalogPlannerProviders,
@@ -171,7 +171,7 @@ describe("the runner-host planner offering", () => {
 		const providers = runnerHostPlannerProviders([
 			camp(BOX, "self-hosted"),
 			camp("hobo-ci-runners/mesh-a", "self-hosted"),
-			camp(RELEASE, "@hobo/provider-oci-registry"),
+			camp(RELEASE, "@hobo/cloud-oci-registry"),
 		]);
 		expect(providers.map((provider) => provider.id)).toEqual(["self-hosted"]);
 		const [capability] = providers[0]?.capabilities ?? [];

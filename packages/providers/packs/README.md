@@ -82,8 +82,8 @@ packages feed:
 ## Tests
 
 ```bash
-pnpm --filter @hobo/pack-framework run test
-pnpm --filter @hobo/pack-postgres-oci run test
+pnpm --filter @hobo/packs-framework run test
+pnpm --filter @hobo/packs-postgres-oci run test
 ```
 
 Offline and deterministic. No registry is contacted, no container is started, and

@@ -24,6 +24,20 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
+	type AppHandOffMode,
+	type OpenTunnel,
+	type RedirectReceiver,
+	RedirectReceiverError,
+} from "@hobo/ci";
+import {
+	createGithubAppManifest,
+	githubAppManifestJson,
+	verifyConvertedGithubApp,
+	verifyStoredGithubApp,
+} from "@hobo/ci-gh-actions";
+import type { CommandResult } from "@hobo/commands";
+import type { SecretsPort } from "@hobo/identity-core";
+import {
 	createInfisicalClient,
 	createInfisicalSecretsPort,
 	githubActionsJwtSource,
@@ -34,21 +48,7 @@ import {
 	oidcAuth,
 	ownerAuthFromEnv,
 	parseInfisicalBinding,
-} from "@hobo/adapter-infisical";
-import {
-	createGithubAppManifest,
-	githubAppManifestJson,
-	verifyConvertedGithubApp,
-	verifyStoredGithubApp,
-} from "@hobo/ci-gh-actions";
-import type { CommandResult } from "@hobo/cli";
-import {
-	type AppHandOffMode,
-	type OpenTunnel,
-	type RedirectReceiver,
-	RedirectReceiverError,
-} from "@hobo/hobo-ci";
-import type { SecretsPort } from "@hobo/identity";
+} from "@hobo/secrets-infisical";
 import { z } from "zod";
 import { openBrowser } from "./ci-github-connect.js";
 import {

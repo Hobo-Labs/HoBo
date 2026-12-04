@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/provider-oci-registry"
+		"name": "@hobo/cloud-oci-registry"
 	},
 	"provider": {
 		"name": "OciDistributionRegistry"

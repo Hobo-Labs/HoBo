@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
 	type ContinuityFleetPlan,
 	continuityFleetPlan,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import pg from "pg";
 import { afterAll, expect, it } from "vitest";
 

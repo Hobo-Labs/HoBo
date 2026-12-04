@@ -1,6 +1,10 @@
 import { create } from "@bufbuild/protobuf";
-import { AccountSchema, ConfigurationSchema, ConnectionSchema } from "@hobo/ci";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+import {
+	AccountSchema,
+	ConfigurationSchema,
+	ConnectionSchema,
+} from "@hobo/ci-core";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import { HostedRelay } from "../src/hosted-relay.js";

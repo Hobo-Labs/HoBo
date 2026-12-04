@@ -1,8 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RELAY_CI_COMMANDS } from "@hobo/ci";
-import { createHoboCli } from "@hobo/cli";
+import { RELAY_CI_COMMANDS } from "@hobo/ci-core";
+import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import { BUILT_IN_CI_COMMANDS, createCiCommand } from "../src/ci-command.js";
 import {

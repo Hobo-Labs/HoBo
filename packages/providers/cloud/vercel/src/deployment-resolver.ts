@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { parseSecretRef } from "@hobo/bindings";
 import {
 	guardTransport,
 	type HttpTransport,
@@ -12,6 +11,7 @@ import {
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	isJsonArray,
 	isJsonNumber,

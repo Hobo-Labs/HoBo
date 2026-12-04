@@ -16,10 +16,10 @@
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.12.1",
-    "@hobo/adapter-infisical": "workspace:*",
-    "@hobo/cd": "workspace:*",
-    "@hobo/hobo": "workspace:*",
-    "@hobo/hobo-ci": "workspace:*",
+    "@hobo/secrets-infisical": "workspace:*",
+    "@hobo/cd-core": "workspace:*",
+    "@hobo/cli": "workspace:*",
+    "@hobo/ci": "workspace:*",
     "@vercel/oidc": "4.0.0",
     "@vercel/queue": "0.10.0",
     "zod": "^4.1.13"
@@ -27,10 +27,10 @@
   "devDependencies": {
     "@hobo/camps": "workspace:*",
     "@hobo/core": "workspace:*",
-    "@hobo/hobo-cd": "workspace:*",
-    "@hobo/identity": "workspace:*",
+    "@hobo/cd": "workspace:*",
+    "@hobo/identity-core": "workspace:*",
     "@hobo/junctions": "workspace:*",
-    "@hobo/provider-vercel": "workspace:*",
+    "@hobo/cloud-vercel": "workspace:*",
     "@hobo/yards": "workspace:*"
   },
   "scripts": {

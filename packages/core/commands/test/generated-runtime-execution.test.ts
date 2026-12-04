@@ -51,7 +51,7 @@ describe("generated executable API on the existing durable runtime", () => {
 			await mkdir(join(root, "node_modules/@hobo"), { recursive: true });
 			for (const [name, path] of [
 				["core", "packages/core/kernel"],
-				["runtime", "packages/runtime/core"],
+				["runtime-core", "packages/runtime/core"],
 				["runtime-local", "packages/runtime/local"],
 			]) {
 				await symlink(

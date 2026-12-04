@@ -46,7 +46,7 @@ function program(overrides: Partial<IacProgram> = {}): IacProgram {
 		programId: "deploy-1:api",
 		deploymentId: "deploy-1",
 		resourceId: "api",
-		provider: "@hobo/provider-local",
+		provider: "@hobo/cloud-local",
 		driver: "pulumi",
 		action: "apply",
 		stackName: "tenant-a/deploy-1/api",

@@ -1,4 +1,4 @@
-import type { InsightJob, InsightRun } from "@hobo/ci/insights";
+import type { InsightJob, InsightRun } from "@hobo/ci-core/insights";
 import {
 	type GithubAnswer,
 	type GithubRequest,

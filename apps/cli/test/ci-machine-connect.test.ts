@@ -1,15 +1,15 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { machineOnline } from "@hobo/ci";
-import { InMemoryMachineRegistry } from "@hobo/ci/runner-order/testing";
+import { machineOnline } from "@hobo/ci-core";
+import { InMemoryMachineRegistry } from "@hobo/ci-core/runner-order/testing";
 import {
 	type JobExecutor,
 	type MachineGithub,
 	type MachineSession,
 	parseWorkerEvent,
 } from "@hobo/ci-gh-actions/machine-worker";
-import { createHoboCli } from "@hobo/cli";
+import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import { CI_COMMANDS, findCiCommand } from "../src/ci-commands.js";

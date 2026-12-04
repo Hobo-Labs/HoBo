@@ -74,4 +74,4 @@ export {
 } from "./types.js";
 
 // public-contract: the package id consumers assert against.
-export const HOBO_CONNECTOR_ACP_PACKAGE = "@hobo/connector-acp";
+export const HOBO_CONNECTOR_ACP_PACKAGE = "@hobo/agents-acp";

@@ -1,12 +1,12 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { CommandModule } from "@hobo/cli";
+import type { CommandModule } from "@hobo/commands";
 import { must } from "@hobo/core/total-access";
 import {
 	createContractAssertedReplayFixtures,
 	createReplayService,
 	type ReplayService,
-} from "@hobo/replay";
+} from "@hobo/observability-replay";
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonString, type JsonObject } from "./json.js";
 

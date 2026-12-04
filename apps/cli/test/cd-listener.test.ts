@@ -11,7 +11,11 @@ import { request as httpsRequest } from "node:https";
 import { createServer as createTcpServer, Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CampManagement, type FeedRequest, type FeedResponse } from "@hobo/cd";
+import {
+	CampManagement,
+	type FeedRequest,
+	type FeedResponse,
+} from "@hobo/cd-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	type CdListenerAccess,

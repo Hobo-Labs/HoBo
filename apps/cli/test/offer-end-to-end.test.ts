@@ -8,7 +8,7 @@ import {
 	PRODUCT_DEFINITION_DIGEST,
 	REFERENCE_ANONYMOUS_PORTS,
 	runAnonymousConformance,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EVIDENCE_DIRECTORY, loadTrustEvidence } from "../src/recipe-plane.js";

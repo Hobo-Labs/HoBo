@@ -26,12 +26,12 @@ which a README explaining an absence can never satisfy.
 
 Two acceptances, transcribed from real definitions rather than invented:
 
-1. `neon.claimable-postgres/v1` (`@hobo/provider-neon`) — the widest row in the
+1. `neon.claimable-postgres/v1` (`@hobo/data-neon`) — the widest row in the
    repository: five runtime models, sixteen structured capabilities, two
    binding profiles and two migration profiles, all authored unsorted. It is
    the only interaction that exercises canonicalisation against a row a
    provider actually wrote, and the contract publishes the canonical bytes.
-2. `cloudflare.temporary-hyperdrive/v1` (`@hobo/provider-cloudflare`) — a
+2. `cloudflare.temporary-hyperdrive/v1` (`@hobo/cloud-cloudflare`) — a
    connectivity-only row that implements **no** capability profile. It is
    pinned because a schema that required at least one claim would look
    reasonable and would refuse a real, deliberate catalog row.
@@ -43,7 +43,7 @@ Four refusals, each pinning a decision the package README argues for:
    would let a producer choose which one the gate sees.
 4. A row carrying a field this schema does not model. Truncating it silently is
    how a selection-relevant fact stops being covered by any digest — the exact
-   failure this package documents in `@hobo/cloud`.
+   failure this package documents in `@hobo/control-plane`.
 5. Two claims for the same profile. Selection reads the list by position, so
    the choice between two claims for one profile would rest on list order with
    nothing to appeal to.

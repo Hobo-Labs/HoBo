@@ -1,4 +1,4 @@
-import type { ResourceDefinitionVNext } from "@hobo/cloud";
+import type { ResourceDefinitionVNext } from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -133,7 +133,7 @@ describe("the read boundary", () => {
 });
 
 describe("catalog compatibility", () => {
-	it("accepts a full ResourceDefinitionVNext from @hobo/cloud", () => {
+	it("accepts a full ResourceDefinitionVNext from @hobo/control-plane", () => {
 		const semantics = NEON.semantics;
 		expect(semantics).toBeDefined();
 		if (semantics === undefined) return;

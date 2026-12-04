@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { SECRET_STORE_BINDING_ENTRY } from "@hobo/secret-store-claim";
+import { SECRET_STORE_BINDING_ENTRY } from "@hobo/identity-secret-store-claim";
 
 import {
 	ownerSecretStoreBindingStore,

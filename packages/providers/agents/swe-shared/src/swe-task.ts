@@ -8,7 +8,7 @@ import {
 	openGovernedSession,
 	parseAgentGuardrailPolicy,
 	replaySessionFacts,
-} from "@hobo/connector-acp";
+} from "@hobo/agents-acp";
 
 import {
 	type SandboxAccessReport,

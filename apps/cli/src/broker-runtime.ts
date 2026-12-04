@@ -10,6 +10,8 @@ import {
 	collectRequiredRuntimes,
 	type RequiredRuntimeKind,
 } from "@hobo/bindles";
+import type { HoboRuntimeHost } from "@hobo/core";
+import { must } from "@hobo/core/total-access";
 import {
 	type BrokerCatalog,
 	type BrokerCatalogDefinition,
@@ -23,9 +25,7 @@ import {
 	LOCAL_HOST_REGION,
 	resolveBindleDeployment,
 	type YardPlacementReceipt,
-} from "@hobo/broker";
-import type { HoboRuntimeHost } from "@hobo/core";
-import { must } from "@hobo/core/total-access";
+} from "@hobo/economics-broker";
 import {
 	initStation,
 	listStationIds,

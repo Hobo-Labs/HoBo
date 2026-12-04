@@ -8,7 +8,7 @@ import {
 	OfferSchema,
 	route,
 	SandboxPricingSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createSandboxComposition,

@@ -12,7 +12,7 @@ import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createTrustedVault } from "@hobo/core";
-import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerStore } from "../src/owner-store.js";
 import { ownerWriteGuard } from "../src/owner-write-guard.js";

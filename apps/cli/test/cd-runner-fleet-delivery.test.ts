@@ -61,15 +61,15 @@ import {
 	RolloutStrategy,
 	SetOrigin,
 	TaintEffect,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	agentKeyFromJwk,
 	generateReconcilerKeys,
 	inProcessDeliveryFleet,
 	reconcilerEnrollment,
-} from "@hobo/cd/agent";
-import { diffResolvedSets } from "@hobo/cd/sets";
-import { definitionDigest, SOURCE_LABEL } from "@hobo/cd/sources";
+} from "@hobo/cd-core/agent";
+import { diffResolvedSets } from "@hobo/cd-core/sets";
+import { definitionDigest, SOURCE_LABEL } from "@hobo/cd-core/sources";
 import {
 	parseRunnerHosts,
 	RUNNER_IMAGE_SOURCE,
@@ -96,9 +96,9 @@ import {
 	FleetRecordSchema,
 	parseFleetId,
 	type VerifiedToken,
-} from "@hobo/fleet";
-import { mintDpopProof } from "@hobo/fleet/keys";
-import { createTestAuthority } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { mintDpopProof } from "@hobo/fleet-core/keys";
+import { createTestAuthority } from "@hobo/fleet-core/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { agentRealizer } from "../src/cd-agent.js";
 import {
@@ -411,7 +411,7 @@ it.runIf(Boolean(process.env.CI) && !existsSync(BIN))(
 	"the built binary the runner fleet's binary legs run is present in CI",
 	() => {
 		expect.fail(
-			`${BIN} is missing: build @hobo/hobo before this suite (pnpm --filter @hobo/hobo build)`,
+			`${BIN} is missing: build @hobo/cli before this suite (pnpm --filter @hobo/cli build)`,
 		);
 	},
 );

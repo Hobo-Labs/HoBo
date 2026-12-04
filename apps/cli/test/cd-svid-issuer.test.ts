@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { verifyJwtWithJwks } from "@hobo/identity";
+import { verifyJwtWithJwks } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	CD_SVID_SIGNING_KEY,

@@ -12,7 +12,7 @@
  *    stays open on a blocking owner rotation ceremony until someone attests
  *    that it happened.
  */
-import type { CapabilityBinding, SecretRef } from "@hobo/bindings";
+import type { CapabilityBinding, SecretRef } from "@hobo/manifest-bindings";
 
 import type {
 	NeonClaimAction as NeonClaimActionWire,

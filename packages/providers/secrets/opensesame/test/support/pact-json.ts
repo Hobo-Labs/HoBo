@@ -1,4 +1,4 @@
-import type { PactRequest, PactResponse } from "@hobo/contract-harness";
+import type { PactRequest, PactResponse } from "@hobo/testing-contract-harness";
 
 import { isJsonObject, type JsonValue } from "../../src/json.js";
 

@@ -9,7 +9,7 @@ export const AUTH_SCHEMA = "hobo.provider-auth/v1";
 // public-contract: cost document schema id.
 export const COST_SCHEMA = "hobo.cost/v1";
 // public-contract: the provider id every published document carries.
-export const KAFKA_PROVIDER_ID = "@hobo/provider-kafka";
+export const KAFKA_PROVIDER_ID = "@hobo/cloud-kafka";
 
 export interface PublishedManifestDocuments {
 	"/.well-known/capability-manifest/index.json": string;

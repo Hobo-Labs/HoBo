@@ -1,4 +1,4 @@
-import { BINDLE_PRIMITIVES, BINDLE_RUNTIMES } from "@hobo/capability-profiles";
+import { BINDLE_PRIMITIVES, BINDLE_RUNTIMES } from "@hobo/manifest-profiles";
 import { describe, expect, it } from "vitest";
 
 import {

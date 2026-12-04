@@ -11,7 +11,7 @@ import {
 	type ExecutionHostManifest,
 	type ProviderTerms,
 	RUNNER_CATEGORY,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 
 import { type JsonObject, parseJsonObject } from "./json.js";
 
@@ -23,7 +23,7 @@ export const CAPABILITIES_SCHEMA = "hobo.capabilities/v1";
 export const AUTH_SCHEMA = "hobo.provider-auth/v1";
 
 // public-contract: the provider id every published document carries.
-export const BLACKSMITH_PROVIDER_ID = "@hobo/runner-blacksmith";
+export const BLACKSMITH_PROVIDER_ID = "@hobo/runners-blacksmith";
 
 // public-contract: the Blacksmith runs-on label the fast-runner lane targets.
 export const BLACKSMITH_RUNS_ON_DEFAULT = "blacksmith-4vcpu-ubuntu-2204";

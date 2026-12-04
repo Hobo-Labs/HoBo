@@ -6,7 +6,6 @@ import {
 	fromJsonString,
 	toJsonString,
 } from "@bufbuild/protobuf";
-import { compareFinancialTime, validFinancialTime } from "@hobo/broker";
 import {
 	AccountSchema,
 	AccountStateSchema,
@@ -31,7 +30,11 @@ import {
 	SandboxAllowanceSchema,
 	SandboxPricingSchema,
 	SnapshotSchema,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
+import {
+	compareFinancialTime,
+	validFinancialTime,
+} from "@hobo/economics-broker";
 import {
 	FLEET_VIEW_CONTEXT,
 	type FleetClient,
@@ -45,7 +48,7 @@ import {
 	MemberListSchema,
 	type MemberRecord,
 	MemberRecordSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { z } from "zod";
 import {
 	accountLease,

@@ -1,4 +1,4 @@
-# @hobo/provider-webernetes
+# @hobo/cloud-webernetes
 
 Webernetes — the **local** yard — as a HoBo `CloudProvider`: an equivalence
 table, Matching answers over it, a driver program per plan, and a temporary
@@ -81,7 +81,7 @@ are declared.
 ## Event architecture
 
 This package is a strategy leaf: it owns no reducer, no stream, and no store.
-The durable machinery is the yard placement plane in `@hobo/broker`
+The durable machinery is the yard placement plane in `@hobo/economics-broker`
 (`src/yard-placement/`).
 
 1. The **command** side of the yard family is recorded as facts rather than a
@@ -97,7 +97,7 @@ The durable machinery is the yard placement plane in `@hobo/broker`
    field that failed, so the reason survives into the stream.
 3. `foldYardEventStore` is the **actor** over that stream: it consumes the
    family and rebuilds `YardEventStoreState` from the durable **event store**,
-   the SQLite-backed journal behind the ports in `@hobo/storage-sqlite`
+   the SQLite-backed journal behind the ports in `@hobo/data-eventstore-sqlite`
    (ADR-0135) — one partition, one writer, appends fenced by stream head.
 4. `snapshotYardEventStore` / `restoreYardEventStore` are the **snapshot** pair
    the next fold resumes from instead of replaying the whole journal.
@@ -120,7 +120,7 @@ expired rather than one nobody has re-checked.
 import {
   createWebernetesProvider,
   provisionTemporaryEnvironmentStation,
-} from "@hobo/provider-webernetes";
+} from "@hobo/cloud-webernetes";
 
 const provider = createWebernetesProvider();
 provider.realize({ name: "hello-world", port: "compute" });
@@ -144,7 +144,7 @@ await provisionTemporaryEnvironmentStation({
 Fully offline.
 
 ```sh
-pnpm --filter @hobo/provider-webernetes test
+pnpm --filter @hobo/cloud-webernetes test
 ```
 
 Gates protecting this package: TypeScript (`strict`,

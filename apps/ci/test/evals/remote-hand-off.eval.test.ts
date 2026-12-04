@@ -3,9 +3,13 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { createGithubAppManifest } from "@hobo/ci-gh-actions";
-import type { CommandRunInput, PrepareInput, PrepareOutcome } from "@hobo/cli";
+import type {
+	CommandRunInput,
+	PrepareInput,
+	PrepareOutcome,
+} from "@hobo/commands";
 import { createTrustedVault } from "@hobo/core";
-import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity";
+import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	type OpenedSecretStore,

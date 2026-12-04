@@ -1,4 +1,4 @@
-import type { RelayJobAnnotation } from "@hobo/ci";
+import type { RelayJobAnnotation } from "@hobo/ci-core";
 import {
 	GH_DEFAULT_LINT_TOOLS,
 	GH_LINT_TOOLS,

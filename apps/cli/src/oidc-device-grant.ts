@@ -13,7 +13,7 @@
  * remediation text — never a silent fixture fallback.
  */
 
-import { verifyJwtWithJwks } from "@hobo/identity";
+import { verifyJwtWithJwks } from "@hobo/identity-core";
 import {
 	cloneAsJson,
 	isJsonNumber,

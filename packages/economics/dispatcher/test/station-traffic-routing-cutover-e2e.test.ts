@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createSimpleTrafficRouting } from "@hobo/connectivity";
 import {
 	allowDecision,
 	type PolicyDecision,
@@ -9,6 +8,7 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 } from "@hobo/core";
+import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
 	CUTOVER_EVENTS,
 	createRoutingControlLoop,

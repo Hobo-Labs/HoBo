@@ -1,10 +1,10 @@
 import { readdir, readFile } from "node:fs/promises";
 import { fromJson } from "@bufbuild/protobuf";
-import { catalogHashOf, PricingCatalogSchema } from "@hobo/pricing";
+import { catalogHashOf, PricingCatalogSchema } from "@hobo/economics-pricing";
 import {
 	parseProviderManifest,
 	toPricingCatalog,
-} from "@hobo/provider-manifest";
+} from "@hobo/manifest-provider";
 import { describe, expect, it } from "vitest";
 import {
 	RELAY_CACHE_OFFER_DEFAULTS,

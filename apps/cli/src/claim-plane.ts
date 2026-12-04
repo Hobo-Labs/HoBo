@@ -11,9 +11,9 @@ import {
 	outstandingObligations,
 	reduce,
 } from "@hobo/claims";
-import type { YardRuntime } from "@hobo/cli";
-import { DEFAULT_TENANT } from "@hobo/cli";
-import { collectStream } from "@hobo/cloud";
+import type { YardRuntime } from "@hobo/commands";
+import { DEFAULT_TENANT } from "@hobo/commands";
+import { collectStream } from "@hobo/control-plane";
 import type { JsonObject } from "./json.js";
 
 // The durable side of the claim plane.

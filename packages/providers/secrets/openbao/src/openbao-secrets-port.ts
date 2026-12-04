@@ -8,7 +8,7 @@ import type {
 	FetchLike,
 	SecretsAccessResult,
 	SecretsPort,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import {
 	isJsonString,
 	type JsonBag,

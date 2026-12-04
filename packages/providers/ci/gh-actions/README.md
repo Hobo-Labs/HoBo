@@ -215,7 +215,7 @@ The `local` provider dispatches the existing bridge to `hobo-local-host`; origin
 jobs retain `runs-on: hobo`, lease accounting and JIT authorization. Offline act
 also runs the local zero-budget scenario without GitHub credentials.
 
-`@hobo/ci` exports `createCiBudgetRoutingBridge` over the typed relay client.
+`@hobo/ci-core` exports `createCiBudgetRoutingBridge` over the typed relay client.
 Subscribe it to the existing Broker `budget.ThresholdCrossed` and
 `budget.Recovered` facts for the account's tenant. A profile chooses the eligible
 provider offers; CI minimizes the complete incremental cost by default.
@@ -237,7 +237,7 @@ admission, reservation, dispatch, runner claim, reconciliation), driven by
 and the worker tick), with `createHostedControlPlane` (`src/hosted-control.ts`:
 the account API) and `createRelayHandler` (the HTTP surface, below). They are
 written against the `HostedInboxStore` port, which `SqliteCiStore` in
-[`@hobo/ci`](../../../ci/core/README.md) and the [relay cache store](#relay-cache-store)
+[`@hobo/ci-core`](../../../ci/core/README.md) and the [relay cache store](#relay-cache-store)
 both implement.
 
 A host supplies a store, something that calls `runtime.tick`, and runner
@@ -450,7 +450,7 @@ account API's `/ci/accounts/self/inbox/…` routes do.
 
 Results are protobuf JSON of the `RelayMcp*` messages in
 [`data-models/relay_mcp.proto`](data-models/relay_mcp.proto) (and, for the fleet
-reads, the records of `@hobo/fleet`), written with zero
+reads, the records of `@hobo/fleet-core`), written with zero
 and empty fields present. Each view is assembled field by field: a lease view
 carries no sandbox identity or budget digest, an event view carries the
 event's type, time, lease, repository and job and never its stored detail,
@@ -466,7 +466,7 @@ transaction that makes it (`ci.JobQueued`, `ci.LeaseReserved`,
 `ci.LeaseUncertain`, `ci.LeaseCancelled`, `ci.LeaseExpired`, `ci.JobExpired`,
 `ci.JobCompleted` and the rest). The MCP feed is a projection over that event
 store, read with the store's cursor (`eventsSince`, see
-[`@hobo/ci`](../../../ci/core/README.md#event-cursor)); it is not a second bus, and it
+[`@hobo/ci-core`](../../../ci/core/README.md#event-cursor)); it is not a second bus, and it
 replays from any cursor because the journal is the source.
 
 **`wait_for_events` on every host.** Call it with the `cursor` of your last
@@ -761,7 +761,7 @@ files or secret manager:
 | `HOBO_CI_CONFIG` | Optional initial policy seed; persisted configuration wins after first start |
 | `HOBO_CI_HOST`, `HOBO_CI_PORT` | Listen address; defaults to `127.0.0.1:8787` |
 
-The control-token file uses generated `@hobo/ci` protobuf JSON:
+The control-token file uses generated `@hobo/ci-core` protobuf JSON:
 
 ```json
 {
@@ -887,7 +887,7 @@ The TypeScript types (`CiProjectProvider`, `CiKubernetesProvider`,
 `src/project-providers.ts`; `pnpm --filter @hobo/ci-gh-actions schema:check`
 fails when either shipped file drifts. The protobuf `CiPolicyProvider` carries
 the shapes as a `capacity` oneof (`scale_set` | `engine` | `pool`) plus `location`, CUE
-constrains them in `@hobo/ci`'s `ci.cue`, and `parseCiPolicy` rejects a shape on
+constrains them in `@hobo/ci-core`'s `ci.cue`, and `parseCiPolicy` rejects a shape on
 the wrong kind. A relay keeps reading persisted vercel policies whose protobuf
 `location` is empty; only authored files require it.
 
@@ -964,7 +964,7 @@ mount secret files separately as described in the [deployment guide](deploy/READ
 Configure secret bindings from a trusted operator source, not from a pull request
 or the repository file. An external proxy can protect a credential only when its
 substitution rules cover the destination and request. The existing
-[`@hobo/adapter-opensesame`](../../secrets/opensesame/README.md) verifies
+[`@hobo/secrets-opensesame`](../../secrets/opensesame/README.md) verifies
 surrogate substitution for the Vercel API; it does not currently provide a
 verified substitution binding for the HoBo relay account token or GitHub App
 credentials.
@@ -1025,7 +1025,7 @@ job is answered against, with an included-minutes limit on `github`, a monthly
 spend limit on a hosted provider, a retry policy and the size `auto` means.
 Like `runnerRouting`, it is committed configuration, so no variable carries
 it. The record and its rules are `RunnerOrder` in
-[`@hobo/ci`](../../../ci/core/RUNNER-ORDER.md); `RunnerOrderDocumentSchema` describes the
+[`@hobo/ci-core`](../../../ci/core/RUNNER-ORDER.md); `RunnerOrderDocumentSchema` describes the
 block for the editor schema and fails the project parse on a broken order
 with the parser's own sentence. `parseCiRunnerOrder` applies that same schema,
 so null fields and zero limits or sizes cannot bypass the editor contract.
@@ -1181,7 +1181,7 @@ The isolated-worker daemon accepts `HOBO_CI_TRUSTED_BUDGET_ADAPTER` as an
 operator-controlled absolute path to a local `.js` or `.mjs` module. This is
 trusted host code, never a repository or job setting. Its exported
 `createCiWorkerBudgetAdapter({ kind })` returns `{ kind, options, close? }`,
-where `kind` is the daemon store (`sqlite`) and `options` is the `@hobo/ci`
+where `kind` is the daemon store (`sqlite`) and `options` is the `@hobo/ci-core`
 shared-budget options object. The options must provide the same durable Broker
 authority used by hosting, with synchronous hooks (an asynchronous authority is
 refused), and a trusted quote publisher that binds the full provider account,
@@ -1229,7 +1229,7 @@ Admission budgets do not migrate or terminate a running GitHub job mid-step.
 ## The relay's fleet
 
 The relay mesh is gone. Box workers are enrolled `DEVICE` members
-of the fleet `hobo` in [`@hobo/fleet`](../../../fleet/core/README.md): each composes the
+of the fleet `hobo` in [`@hobo/fleet-core`](../../../fleet/core/README.md): each composes the
 fleet agent (`@hobo/fleet-agent`) with roles `DISPATCHER` and `EXECUTOR`, its
 memory, storage and host-health admission are its `CapacitySource`, and the
 GitHub job poller is its `github-actions-job` `WorkSource`
@@ -1241,7 +1241,7 @@ enrolled `PERSONAL` executor running `hobo fleet run`; the local runner
 controller is deleted (see [`LOCAL-DEVELOPMENT.md`](LOCAL-DEVELOPMENT.md)).
 
 **See the fleet.** A relay composed with a fleet reads it through
-`@hobo/fleet/client`; it never writes it:
+`@hobo/fleet-core/client`; it never writes it:
 
 | Where | How |
 |---|---|
@@ -1356,7 +1356,7 @@ or exhausted discovery windows retain reservations for authenticated reconciliat
 
 HoBo's own runner hosts (box workers, enrolled fleet devices and developer devices on `hobo`,
 `hobo-trunk` and `hobo-local-host`) are Camps of the `hobo-ci-runners` Yard,
-and the worker image is Freight that `@hobo/cd` discovers by polling GHCR.
+and the worker image is Freight that `@hobo/cd-core` discovers by polling GHCR.
 `src/runner-fleet-delivery.ts` builds the records from the declared hosts:
 `parseRunnerHosts`, `runnerFleetTopology` (one Camp per host),
 `runnerFleetDelivery` (Camp set `hobo-ci-runner-fleet`, the OCI source, a
@@ -1600,8 +1600,8 @@ requested once; after that the agent's requests decide.
 
 `createActionsBackend({workspace})` executes the common parsed pipeline in a bound
 runner/act workspace; Dagger and Cloudflare implement the same portable command and
-artifact contract. `@hobo/ci/scheduler` supplies account-bound allocation admission
-for those contexts. Workers use `@hobo/ci/execution`; the Node journal stays outside
+artifact contract. `@hobo/ci-core/scheduler` supplies account-bound allocation admission
+for those contexts. Workers use `@hobo/ci-core/execution`; the Node journal stays outside
 the Worker bundle. See [shared CI SDK](../../../ci/core/README.md).
 
 Validation includes TypeScript, generated protobuf/CUE fixtures, HTTP/App/provider
@@ -1614,7 +1614,7 @@ The deps-image scope test also checks that pull-request jobs wait for successful
 runner routing; main's deps-image check remains part of the workspace plan.
 
 The bound Actions/act command adapter delegates to the shared Node workspace
-backend in `@hobo/ci/workspace-backend`. The Azure Pipelines sibling
+backend in `@hobo/ci-core/workspace-backend`. The Azure Pipelines sibling
 [`@hobo/ci-ado`](../ado/README.md) uses that same execution implementation;
 GitHub relay, runner authorization and account routing remain in this package.
 
@@ -1631,7 +1631,7 @@ composition builds it ([The stateless relay](../vercel/README.md#the-stateless-r
 `PostgresCiStore`, which it replaced, was removed in phase 7.
 
 ```ts
-import { createMemoryEphemeralState } from "@hobo/kv-redis-compatible";
+import { createMemoryEphemeralState } from "@hobo/data-kv";
 import { RelayCacheStore, staticRelayConfig } from "@hobo/ci-gh-actions/relay-cache";
 
 const store = new RelayCacheStore({
@@ -1846,7 +1846,7 @@ estimate of about 25 assumed one command per ring append and no routing reads.
 ## Relay job seams
 
 A [relay job](../../../ci/core/RELAY-JOB.md) is answered by `answerRelayJob` from
-`@hobo/ci`. This package holds the two seams on its GitHub side:
+`@hobo/ci-core`. This package holds the two seams on its GitHub side:
 
 - [`src/runner-protocol/port.ts`](src/runner-protocol/port.ts): the runner
   protocol a relay-mode node answers over. `RunnerServiceClient.open` signs in
@@ -2082,7 +2082,7 @@ its page and the day it was read.
   nothing.
 - `list_route_decisions` is the activity feed (`journalActivity`), newest
   first, paged with an opaque cursor. `get_signals`, `get_job_times` and
-  `get_usage` run the `@hobo/ci` insight reports over at most 1,000 stored
+  `get_usage` run the `@hobo/ci-core` insight reports over at most 1,000 stored
   run attempts of the last 30 days (90 at most). `get_run_failures`
   diagnoses at most five failed jobs of one run with fixed patterns and
   prints the evidence; no model is asked.
@@ -2095,7 +2095,7 @@ its page and the day it was read.
   `hobo_ci_mcp_insight_failed`; the error's text is never returned.
 
 The tools are tested against the in-memory fakes of
-`@hobo/ci/runner-order/testing` (`test/relay-mcp-insights.test.ts`, cases S04
+`@hobo/ci-core/runner-order/testing` (`test/relay-mcp-insights.test.ts`, cases S04
 and X04). [`contracts/mcp-insights.pact.json`](contracts/mcp-insights.pact.json)
 holds what an MCP agent relies on, one interaction per tool plus the three
 refusals; `contracts/mcp-insights.provider.test.ts` sends each request to the
@@ -2160,13 +2160,13 @@ with a failure:
 - `autoRetryRun(run, deps)` takes the attempt as the relay stores it, the
   route journal's decision for it, the machine events and the job's
   check-run annotations, and builds the failed job's facts for
-  `retryVerdict` in `@hobo/ci`. A job that never reached its own steps, ran
+  `retryVerdict` in `@hobo/ci-core`. A job that never reached its own steps, ran
   on a machine that disconnected meanwhile, or that GitHub says lost its
   runner is retried; a failing test is not, and a run where any routed job
   failed in its own steps is left alone. A run with more than one relay is
   left alone too.
 - The `job.retried` row is written to the retry ledger before GitHub is
-  asked. The row is the protobuf record `JobRetried` from `@hobo/ci`
+  asked. The row is the protobuf record `JobRetried` from `@hobo/ci-core`
   (`data-models/job_retried.proto`, constrained by `job_retried.cue`, with
   fixtures under `fixtures/job_retried/`); `parseJobRetried` and
   `defineJobRetried` return it checked and frozen, and the ledger stores its
@@ -2290,7 +2290,7 @@ network failures, and mismatched runner context.
 ## RelayRunner `runs-on` syntax, Alchemy Domain, and Rivet host
 
 GitHub Actions relay logic stays strictly isolated inside `@hobo/ci-gh-actions`
-(never exposed to neutral `@hobo/ci` or other CI provider packages):
+(never exposed to neutral `@hobo/ci-core` or other CI provider packages):
 
 - **Structured `runs-on` parser (`@hobo/ci-gh-actions/domain`)**:
   `parseGhRunsOn` and `formatGhRunsOn` support `hobo`, `hobo-relay`,

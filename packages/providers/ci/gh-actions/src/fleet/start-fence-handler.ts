@@ -3,7 +3,7 @@ import {
 	AssignmentRejection,
 	parseStartBindingInput,
 	type StrictFleetStore,
-} from "@hobo/ci/fleet";
+} from "@hobo/ci-core/fleet";
 import type { GithubTransport } from "../github.js";
 import { createGithubAssignmentLookup } from "./github-assignment.js";
 import { authorizeStartFence, parseStartFenceRequest } from "./start-fence.js";

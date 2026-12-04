@@ -3,12 +3,12 @@ import type {
 	CreditBudget,
 	ExecutionHostBuild,
 	ImageRef,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 import {
 	BUILD_MACHINE_CATEGORY,
 	CreditExhaustedError,
 	OCI_IMAGE_MANIFEST_MEDIA_TYPE,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 
 import type { DepotClient } from "./depot-client.js";
 import { DEPOT_PROVIDER_ID, executionHostManifest } from "./manifest.js";

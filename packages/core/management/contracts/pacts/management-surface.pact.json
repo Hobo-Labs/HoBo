@@ -1,5 +1,5 @@
 {
-	"consumer": { "name": "@hobo/control-api" },
+	"consumer": { "name": "@hobo/ui-control-api" },
 	"provider": { "name": "@hobo/management" },
 	"interactions": [
 		{

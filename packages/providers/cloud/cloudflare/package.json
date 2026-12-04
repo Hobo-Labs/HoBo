@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-cloudflare",
+	"name": "@hobo/cloud-cloudflare",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -22,13 +22,13 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/backend-routing": "workspace:*",
-		"@hobo/bindings": "workspace:*",
-		"@hobo/capability-profiles": "workspace:*",
+		"@hobo/economics-backend-routing": "workspace:*",
+		"@hobo/manifest-bindings": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*",
-		"@hobo/r2-object": "workspace:*",
+		"@hobo/fleet-core": "workspace:*",
+		"@hobo/redaction": "workspace:*",
+		"@hobo/data-object-r2": "workspace:*",
 		"zod": "^4.1.13"
 	}
 }

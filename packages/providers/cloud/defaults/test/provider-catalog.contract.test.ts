@@ -30,15 +30,15 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { awsYardSpec } from "@hobo/provider-aws";
-import { azureYardSpec } from "@hobo/provider-azure";
-import { cloudflareYardSpec } from "@hobo/provider-cloudflare";
-import { digitaloceanYardSpec } from "@hobo/provider-digitalocean";
-import { gcpYardSpec } from "@hobo/provider-gcp";
-import { hetznerYardSpec } from "@hobo/provider-hetzner";
-import { hostingerYardSpec } from "@hobo/provider-hostinger";
-import { kubernetesYardSpec } from "@hobo/provider-kubernetes";
-import { vercelYardSpec } from "@hobo/provider-vercel";
+import { awsYardSpec } from "@hobo/cloud-aws";
+import { azureYardSpec } from "@hobo/cloud-azure";
+import { cloudflareYardSpec } from "@hobo/cloud-cloudflare";
+import { digitaloceanYardSpec } from "@hobo/cloud-digitalocean";
+import { gcpYardSpec } from "@hobo/cloud-gcp";
+import { hetznerYardSpec } from "@hobo/cloud-hetzner";
+import { hostingerYardSpec } from "@hobo/cloud-hostinger";
+import { kubernetesYardSpec } from "@hobo/cloud-kubernetes";
+import { vercelYardSpec } from "@hobo/cloud-vercel";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -168,9 +168,9 @@ function contract(
 	});
 }
 
-describe("provider-catalog pact (consumer: @hobo/cloud-providers)", () => {
+describe("provider-catalog pact (consumer: @hobo/cloud-defaults)", () => {
 	it("is the pact this package publishes", () => {
-		expect(pact.consumer.name).toBe("@hobo/cloud-providers");
+		expect(pact.consumer.name).toBe("@hobo/cloud-defaults");
 		expect(pact.provider.name).toBe("@hobo/provider-*");
 	});
 

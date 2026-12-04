@@ -6,7 +6,7 @@ Two boundaries cross out of this package, and only one of them is HTTP.
 
 The consumer-driven contract for the `/_hobo/` routes the host page serves:
 the capability report for the browsing context, the guest manifest, and the
-component bundle itself. `@hobo/provider-browser-wasm` is the consumer; the
+component bundle itself. `@hobo/cloud-browser-wasm` is the consumer; the
 page's own origin is the provider.
 
 `test/contract.test.ts` replays every interaction through the real

@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { FleetCapacitySchema } from "@hobo/fleet";
+import { FleetCapacitySchema } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	peerAbsorbSlotsOf,

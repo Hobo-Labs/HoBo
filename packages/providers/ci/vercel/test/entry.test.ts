@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
-import { InfisicalError } from "@hobo/adapter-infisical";
+import { InfisicalError } from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 

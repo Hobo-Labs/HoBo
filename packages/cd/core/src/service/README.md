@@ -1,4 +1,4 @@
-# `@hobo/cd/service` — service host and read API (WP12: C13)
+# `@hobo/cd-core/service` — service host and read API (WP12: C13)
 
 Two pieces, both built only on the frozen ports in `../ports.ts`:
 
@@ -6,13 +6,13 @@ Two pieces, both built only on the frozen ports in `../ports.ts`:
   `drain`) plus `tick()` and `health()`. It is the long-running host behind
   `hobo serve cd` (composed by WP18), modelled on the CI relay host.
 - **`createCdControlApi`** is the `/v1/cd/` HTTP surface that
-  `@hobo/control-api` mounts (`createControlApiServer({ cd })`). It answers the
+  `@hobo/ui-control-api` mounts (`createControlApiServer({ cd })`). It answers the
   read routes and the SSE stream itself and hands every other `/v1/cd/` path
   (enrollment, leases, feed, blobs, observations, checkpoints) to the delivery
   feed (`../feed`) unchanged, so one mount serves operators and agents.
 
 ```ts
-import { createCdControlApi, createCdService } from "@hobo/cd/service";
+import { createCdControlApi, createCdService } from "@hobo/cd-core/service";
 
 const service = createCdService({ store, tenant, now, cd, reconcilers, retention,
   tickIntervalMs: CD_DEFAULTS.serviceTickMs, principal, telemetry });
@@ -133,7 +133,7 @@ the read routes show is also on the stream. A journal failure ends the stream
 with `event: error` (`store-unavailable`).
 
 **Contract.** `packages/ui/control-api/contracts/pacts/control-api-cd.pact.json`
-(consumer `@hobo/hobo`, provider `@hobo/control-api`), verified in
+(consumer `@hobo/cli`, provider `@hobo/ui-control-api`), verified in
 `test/service/pact.test.ts` against the real handler; every response is also
 validated against the schema the OpenAPI document declares for its path and
 status. Envelope and view shapes are constrained in

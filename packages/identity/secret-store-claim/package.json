@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/secret-store-claim",
+	"name": "@hobo/identity-secret-store-claim",
 	"version": "0.0.1",
 	"license": "MIT",
 	"private": true,
@@ -17,13 +17,13 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/adapter-infisical": "workspace:*",
-		"@hobo/auth-md": "workspace:*",
+		"@hobo/secrets-infisical": "workspace:*",
+		"@hobo/identity-auth-md": "workspace:*",
 		"@hobo/claims": "workspace:*",
-		"@hobo/provider-cloudflare": "workspace:*"
+		"@hobo/cloud-cloudflare": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"
 	},

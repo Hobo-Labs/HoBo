@@ -261,7 +261,7 @@ function imagePackages(id: string): readonly string[] {
 		case "sdk":
 			return SDK_PACKAGES;
 		case "site":
-			return ["hobo-site"];
+			return ["@hobo/site"];
 		case "mcp":
 			return [];
 	}

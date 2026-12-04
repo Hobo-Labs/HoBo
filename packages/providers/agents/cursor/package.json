@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/swe-cursor",
+	"name": "@hobo/agents-cursor",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -21,9 +21,9 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@hobo/connector-acp": "workspace:*",
+		"@hobo/agents-acp": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/swe-shared": "workspace:*"
+		"@hobo/agents-swe-shared": "workspace:*"
 	},
 	"description": "HoBo SWE agent adapter for Cursor over ACP via the vendor's cursor-agent-acp bridge (Cursor SDK / cursor-agent): governed SWE-task sessions with brokered vendor auth, sandbox access report, golden-transcript replay lane and cred-gated live lane (HOBO-726)."
 }

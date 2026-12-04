@@ -1,4 +1,4 @@
-import type { CeremonySetting } from "@hobo/connect-ui";
+import type { CeremonySetting } from "@hobo/ui-connect";
 import type { GithubAppOwner } from "./app-hosts.js";
 import type { GithubAppExpectation } from "./github.js";
 import {

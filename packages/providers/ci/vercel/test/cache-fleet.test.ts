@@ -3,7 +3,7 @@ import {
 	createMemoryRedisExecutor,
 	createRedisEphemeralState,
 	meterExecutor,
-} from "@hobo/kv-redis-compatible";
+} from "@hobo/data-kv";
 import { describe, expect, it } from "vitest";
 import type {
 	CacheBackendId,

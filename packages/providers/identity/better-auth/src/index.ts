@@ -24,7 +24,7 @@ export {
 	betterAuthSecretRefScheme,
 	parseBetterAuthConfig,
 	parseBetterAuthSecretRef,
-} from "@hobo/auth-adapter-contract";
+} from "@hobo/identity-auth-adapter-contract";
 export {
 	BETTER_AUTH_ACCEPTED_CLAIM_KEYS,
 	BETTER_AUTH_UNMAPPED_CLAIM_KEYS,

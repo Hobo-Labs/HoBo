@@ -3,7 +3,7 @@ import {
 	type CiRoutingOptions,
 	ciQueueBudgetMs,
 	type Lease,
-} from "@hobo/ci";
+} from "@hobo/ci-core";
 
 export function heldRoutingOptions(
 	account: Account,

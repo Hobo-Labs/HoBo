@@ -22,7 +22,7 @@ Prints `relayUrl` + `claimUrl`. Set Examples `PUBLIC_HOBO_STATION_BROKER_URL` /
 past ~60m (Cloudflare claim — not an API token in the repo).
 
 Agents/CLI alternative: `wrangler deploy --temporary` while **logged out**,
-using `CORS_RELAY_WORKER_MODULE` from `@hobo/provider-cloudflare`.
+using `CORS_RELAY_WORKER_MODULE` from `@hobo/cloud-cloudflare`.
 
 ## Endpoints
 

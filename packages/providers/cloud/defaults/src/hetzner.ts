@@ -18,7 +18,7 @@
 import {
 	type HetznerYardSpecOptions,
 	hetznerYardSpec,
-} from "@hobo/provider-hetzner";
+} from "@hobo/cloud-hetzner";
 import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
@@ -45,7 +45,7 @@ export {
 	storageBox,
 	type VolumeOptions,
 	volume,
-} from "@hobo/provider-hetzner";
+} from "@hobo/cloud-hetzner";
 
 // public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(hetzner, …).
 export const PROVIDER_ID = "hetzner";

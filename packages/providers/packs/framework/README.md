@@ -1,4 +1,4 @@
-# @hobo/pack-framework
+# @hobo/packs-framework
 
 Capability-agnostic mechanics for **implementation packs**: the way HoBo satisfies
 a capability profile on generic compute instead of buying it from a managed
@@ -83,7 +83,7 @@ Migrate-on-claim means the endpoint is rebound and the data is copied, so
 `{ endpoint: "rebound", data: "migrated", credentials: "rotated" }` — describing a
 migration as a no-op would be the more attractive lie.
 
-`@hobo/cloud` is a **dev** dependency: the projection is structural, so describing
+`@hobo/control-plane` is a **dev** dependency: the projection is structural, so describing
 a pack does not pull the control plane in.
 `test/resource-definition-compat.test.ts` assigns the result to the real
 `ResourceDefinitionSemantics`, runs the real `parseResourceDefinitionVNext`, and
@@ -139,7 +139,7 @@ Untrusted input crosses exactly one boundary and becomes a derived type:
 | manifest document | `ParsedPackManifest` | an unpinned image, a probe on an undeclared port, a default on a required field |
 | parsed manifest + verifier | `VerifiedPackManifest` | execution before signature verification |
 | `Record<string, string \| number \| boolean>` | `ParsedPackConfiguration` | an undeclared key, a plaintext password where a locator belongs, a persistent pack with no volume |
-| locator string | `SecretRef` (branded, from `@hobo/bindings`) | a connection string travelling as a "ref" |
+| locator string | `SecretRef` (branded, from `@hobo/manifest-bindings`) | a connection string travelling as a "ref" |
 | case list | parsed `PackConformanceCase[]` | a half-run suite failing on a malformed case |
 
 Downstream functions accept the derived type and therefore never re-check these

@@ -160,25 +160,25 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.ok(testStep);
 	const words = new Set(testStep.split(/\s+/u));
 	for (const name of [
-		"@hobo/pricing",
-		"@hobo/broker",
-		"@hobo/cloud",
+		"@hobo/economics-pricing",
+		"@hobo/economics-broker",
+		"@hobo/control-plane",
 		"@hobo/core",
-		"@hobo/runtime",
+		"@hobo/runtime-core",
 		"@hobo/runtime-rivet",
-		"@hobo/conformance",
-		"@hobo/wit",
+		"@hobo/testing-conformance",
+		"@hobo/runtime-wit",
 		"@hobo/iac-alchemy",
-		"@hobo/alchemy-rivet",
-		"@hobo/dispatcher",
-		"@hobo/events",
-		"@hobo/provider-manifest",
+		"@hobo/iac-alchemy-rivet",
+		"@hobo/economics-dispatcher",
+		"@hobo/data-events",
+		"@hobo/manifest-provider",
 	])
 		assert.ok(words.has(`--filter=${name}`), name);
 	assert.ok(
 		pricingSteps?.some((step) =>
 			asText(asObject(step)?.run)?.includes(
-				"pnpm --filter @hobo/wit run wit:check",
+				"pnpm --filter @hobo/runtime-wit run wit:check",
 			),
 		),
 	);

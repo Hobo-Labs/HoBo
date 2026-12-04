@@ -3,7 +3,7 @@ import {
 	PipelineResultSchema,
 	PipelineStepResultSchema,
 	parsePipeline,
-} from "@hobo/ci/execution";
+} from "@hobo/ci-core/execution";
 import { describe, expect, it } from "vitest";
 import { adoTarget } from "../../contracts/fixtures/pact-broker.js";
 import { redactResult, resolveEnvironment } from "../../src/environment.js";

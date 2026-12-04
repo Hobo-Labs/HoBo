@@ -16,8 +16,8 @@ import {
 	ReconcileRequestSchema,
 	RepositorySetupRequestSchema,
 	SnapshotSchema,
-} from "@hobo/ci";
-import { MemberListSchema } from "@hobo/fleet";
+} from "@hobo/ci-core";
+import { MemberListSchema } from "@hobo/fleet-core";
 import {
 	OnboardingOperationSchema,
 	OnboardingPrincipalSchema,

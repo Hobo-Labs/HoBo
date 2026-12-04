@@ -1,7 +1,7 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-const build=spawnSync('pnpm',['exec','turbo','run','build','--filter=@hobo/hobo','--concurrency=2'],{stdio:'inherit'});
+const build=spawnSync('pnpm',['exec','turbo','run','build','--filter=@hobo/cli','--concurrency=2'],{stdio:'inherit'});
 if(build.error) throw build.error;
 if(build.status !== 0) process.exit(build.status ?? 1);
 const scratchRoot=process.env.HOBO_LOCAL_WORK_VERIFY_PACKAGE_ROOT;

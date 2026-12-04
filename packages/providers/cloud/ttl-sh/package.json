@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/provider-ttl-sh",
+	"name": "@hobo/cloud-ttl-sh",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo ttl-sh.ephemeral-oci-artifact/v1 transport: an adjacent, anonymous OCI artifact transport with generated collision-resistant repository names, an explicit bounded TTL encoded in the tag, digest-pinned references, a none-expire lifecycle warning, and promotion into an owner-controlled registry. Hosts nothing, claims nothing, and refuses durable state by construction.",
@@ -18,10 +18,10 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/capability-profiles": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/provider-redaction": "workspace:*"
+		"@hobo/redaction": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/redaction-test-harness": "workspace:*",

@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { fileSettingsStore } from "@hobo/connect-ui";
 import {
 	captureAll,
 	OwnerStoreOperationUncertainError,
@@ -14,9 +13,10 @@ import {
 	ownerStoreSessionEnvironment,
 	secretStoreLocatorPath,
 	withStoreWriteLock,
-} from "@hobo/hobo-ci";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/ci";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { CapturedSecret } from "@hobo/mcp";
+import { fileSettingsStore } from "@hobo/ui-connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerForFamily } from "../src/cli.js";
 import { isJsonObject, isJsonString, type JsonObject } from "../src/json.js";

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { JsonValue } from "@hobo/provider-agent37/fake";
+import type { JsonValue } from "@hobo/runners-agent37/fake";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {

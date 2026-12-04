@@ -8,12 +8,12 @@ import {
 	runnerTimes,
 	type SignalThresholds,
 	workflowTimes,
-} from "@hobo/ci/insights";
+} from "@hobo/ci-core/insights";
 import {
 	SIGNAL_DIMENSIONS,
 	signalBreakdown,
-} from "@hobo/ci/insights/breakdown";
-import type { CommandResult } from "@hobo/cli";
+} from "@hobo/ci-core/insights/breakdown";
+import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import { noRelaySelected, selectRelay, stopping } from "./ci-activity.js";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";

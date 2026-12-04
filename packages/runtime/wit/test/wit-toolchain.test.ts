@@ -19,7 +19,7 @@ const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const LOCK_PATH = join(PACKAGE_ROOT, "wit-lock.json");
 const WIT_PATH = join(PACKAGE_ROOT, "wit", "hobo-sdk.wit");
 
-describe("@hobo/wit contract registry pact", () => {
+describe("@hobo/runtime-wit contract registry pact", () => {
 	it("documents consumer and provider names", () => {
 		expect(pact.consumer.name).toBe("WitBindingCodegenConsumer");
 		expect(pact.provider.name).toBe("WitContractRegistry");

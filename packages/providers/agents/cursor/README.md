@@ -1,7 +1,7 @@
-# @hobo/swe-cursor
+# @hobo/agents-cursor
 
 The Cursor SWE agent adapter (HOBO-726): the Cursor SDK / cursor-agent behind the
-`@hobo/connector-acp` session engine via the vendor's own `cursor-agent-acp`
+`@hobo/agents-acp` session engine via the vendor's own `cursor-agent-acp`
 ACP bridge — no HoBo-side protocol shim.
 
 - `sweCursorConnector()` — `connector("swe-cursor", { protocol: "acp" })`

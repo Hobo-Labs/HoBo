@@ -11,8 +11,8 @@ import {
 	loadBindleDefinition,
 	loadProjectManifest,
 	parseArgv,
-} from "@hobo/cli";
-import { manifestHostingPolicy } from "@hobo/cloud";
+} from "@hobo/commands";
+import { manifestHostingPolicy } from "@hobo/control-plane";
 import fc from "fast-check";
 import { expect, it } from "vitest";
 import { LocalDeploymentLaunchSchema } from "../src/_generated/composition_pb.js";

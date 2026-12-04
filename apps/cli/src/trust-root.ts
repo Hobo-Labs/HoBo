@@ -19,7 +19,7 @@ import { join } from "node:path";
 import type {
 	EvidenceVerificationRequest,
 	EvidenceVerifier,
-} from "@hobo/trust";
+} from "@hobo/manifest-trust";
 import { isJsonObject, isJsonString, type JsonValue } from "./json.js";
 
 /** Directory under `HOBO_HOME` holding published trust roots. */

@@ -1,4 +1,4 @@
-import type { BindlePrimitive, BindleRuntime } from "@hobo/capability-profiles";
+import type { BindlePrimitive, BindleRuntime } from "@hobo/manifest-profiles";
 
 import type {
 	CandidateBucket,

@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
+import type { HttpTransport } from "@hobo/core";
+import { createR2ObjectClient } from "@hobo/data-object-r2";
 import {
 	type AtomicJournalObject,
 	AtomicObjectJournalError,
 	createAtomicObjectJournalReplica,
 	type ImmutableJournalMember,
 	type SealableImmutableJournalReplica,
-} from "@hobo/backend-routing";
-import type { HttpTransport } from "@hobo/core";
-import { parseMemberName } from "@hobo/fleet";
-import { parseAssignmentEntry } from "@hobo/fleet/assignment";
-import { createR2ObjectClient } from "@hobo/r2-object";
+} from "@hobo/economics-backend-routing";
+import { parseMemberName } from "@hobo/fleet-core";
+import { parseAssignmentEntry } from "@hobo/fleet-core/assignment";
 import {
 	createUpstashBlobCredentials,
 	upstashBlobFailureDomains,

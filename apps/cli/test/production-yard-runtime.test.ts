@@ -6,7 +6,7 @@ import {
 	BudgetIdentitySchema,
 	BudgetLedgerSnapshotSchema,
 	createSqliteBudgetAdmissionAuthority,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createProductionYardRuntime,

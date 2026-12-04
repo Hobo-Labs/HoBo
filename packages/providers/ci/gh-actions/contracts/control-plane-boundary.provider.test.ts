@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
-import { ConfigurationSchema } from "@hobo/ci";
+import { ConfigurationSchema } from "@hobo/ci-core";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { OnboardingOperationSchema } from "../src/onboarding.js";

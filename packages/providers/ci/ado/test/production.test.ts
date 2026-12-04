@@ -17,9 +17,9 @@ import {
 	ConfigurationSchema,
 	OfferSchema,
 	parseConfiguration,
-} from "@hobo/ci";
-import { PipelineScheduler } from "@hobo/ci/scheduler";
-import { LeaseStore } from "@hobo/ci/store";
+} from "@hobo/ci-core";
+import { PipelineScheduler } from "@hobo/ci-core/scheduler";
+import { LeaseStore } from "@hobo/ci-core/store";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import artifactPact from "../contracts/pipeline.pact.json" with {
@@ -373,7 +373,9 @@ describe("deployable YAML", () => {
 		expect(yaml.jobs[0].steps[3].bash).toContain(
 			"'pnpm' 'exec' 'hobo-ci-ado' run",
 		);
-		expect(yaml.jobs[0].steps[3].bash).not.toContain("packages/providers/ci/ado");
+		expect(yaml.jobs[0].steps[3].bash).not.toContain(
+			"packages/providers/ci/ado",
+		);
 	});
 	it("hashes maps canonically rather than depending on JSON property insertion order", async () => {
 		const f = await fixture();

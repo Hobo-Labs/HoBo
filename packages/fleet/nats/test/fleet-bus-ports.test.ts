@@ -14,8 +14,8 @@ import {
 	TRUST_RECORD_CONTEXT,
 	type WitnessedEnvelope,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { signEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { signEnvelope } from "@hobo/fleet-core/keys";
 import { describe, expect, it } from "vitest";
 import { authorityBusOverWire, busOverWire } from "../src/bus/fleet-bus.js";
 import { AUDIT_SUBJECTS, BUCKETS, STREAMS } from "../src/bus/names.js";

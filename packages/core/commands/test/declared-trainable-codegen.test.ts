@@ -17,7 +17,7 @@ import {
 	resetTrainables,
 	scanDeclaredTrainables,
 	type Trainable,
-} from "@hobo/runtime";
+} from "@hobo/runtime-core";
 import { scanDeclaredTrainables as groundingScan } from "ts-autocode-grounding";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -276,7 +276,7 @@ describe("the marker prefilter", () => {
 	it("skips a file that only names a marker without decorating with it", () => {
 		for (const prefix of [
 			"const component = 1;",
-			"import { trainable } from '@hobo/runtime';",
+			"import { trainable } from '@hobo/runtime-core';",
 			"@trainables",
 			"@trainable_x",
 			"@\\u0074rainableX",
@@ -308,7 +308,7 @@ describe("ambient @trainable classes in hobo stub", () => {
 		await rm(projectRoot, { recursive: true, force: true });
 	});
 
-	it("writes defineGrounding registrations from @hobo/runtime and re-exports them", async () => {
+	it("writes defineGrounding registrations from @hobo/runtime-core and re-exports them", async () => {
 		await runCodegen({ projectRoot, check: false });
 
 		const declared = await readFile(
@@ -316,7 +316,7 @@ describe("ambient @trainable classes in hobo stub", () => {
 			"utf8",
 		);
 		expect(declared).toContain(
-			'import { defineGrounding } from "@hobo/runtime";',
+			'import { defineGrounding } from "@hobo/runtime-core";',
 		);
 		expect(declared).toContain("export const greet = defineGrounding(");
 		expect(declared).toContain('"ref": "decl://Greeter.greet"');
@@ -333,7 +333,7 @@ describe("ambient @trainable classes in hobo stub", () => {
 		).rejects.toThrow();
 	});
 
-	it("writes the module @hobo/runtime's generateDeclaredRegistrations writes for the class", async () => {
+	it("writes the module @hobo/runtime-core's generateDeclaredRegistrations writes for the class", async () => {
 		await runCodegen({ projectRoot, check: false });
 		const written = await readFile(
 			join(projectRoot, "src/_generated/declared/Greeter.ts"),

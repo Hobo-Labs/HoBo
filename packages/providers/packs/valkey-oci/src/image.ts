@@ -7,7 +7,7 @@
  * package can resolve it, because `parsePinnedImageRef` refuses a reference that
  * carries one.
  */
-import type { PackArchitecture } from "@hobo/pack-framework";
+import type { PackArchitecture } from "@hobo/packs-framework";
 
 // public-contract: canonical OCI repository for the pack image.
 export const VALKEY_IMAGE_REPOSITORY = "docker.io/valkey/valkey" as const;

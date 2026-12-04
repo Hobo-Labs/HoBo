@@ -1,4 +1,4 @@
-# @hobo/yard-world
+# @hobo/ui-yard-world
 
 The pure yard-world model for HoBo observability: OpenTelemetry spans, logs,
 and metrics mapped onto HoBo primitives rendered as an animated tile world.
@@ -34,7 +34,7 @@ the pure world model.
   `validateLayout` and BFS `findPath`. Pure.
 - [`src/layout-store.ts`](./src/layout-store.ts) — **node-only** JSON
   persistence for layouts (`YARD_WORLD_HOME`, default `~/.hobo-yard-world/`);
-  excluded from `src/index.ts`, import via `@hobo/yard-world/layout-store`.
+  excluded from `src/index.ts`, import via `@hobo/ui-yard-world/layout-store`.
 - [`src/cd-views.ts`](./src/cd-views.ts) — HoBo CD views:
   `parseCdSpans` (parse boundary for OTel CI/CD spans), `freightTimeline`,
   `pipelineGraph`, `renderPromotionTrace`, and the delivery views `deliveryCampsView`
@@ -46,7 +46,7 @@ the pure world model.
 
 ## HoBo CD
 
-`@hobo/cd` exports promotions as OTel CI/CD spans (`RUN <pipeline>` pipeline
+`@hobo/cd-core` exports promotions as OTel CI/CD spans (`RUN <pipeline>` pipeline
 runs, `promote <camp>` task runs) that carry topology as **span** attributes
 (`hobo.camp.id`, `hobo.station.id`, `hobo.yard.id`, `hobo.freight.id`,
 `hobo.cd.pipeline.node`, `deployment.environment.name`), because one CD
@@ -68,9 +68,9 @@ service delivers to many Camps.
   `data-models/yard_world.proto` with CUE constraints in
   `data-models/yard_world.cue`.
 
-The CD attribute keys are mirrored from `@hobo/cd/telemetry` (`semconv.ts`),
+The CD attribute keys are mirrored from `@hobo/cd-core/telemetry` (`semconv.ts`),
 not imported, because this package has no dependencies. Golden trace:
-`test/cd-promotion-trace.otlp.json`, produced by `@hobo/cd`'s span builder and
+`test/cd-promotion-trace.otlp.json`, produced by `@hobo/cd-core`'s span builder and
 OTLP encoder.
 
 ### Runbook
@@ -78,14 +78,14 @@ OTLP encoder.
 - **Delivery characters pile up in the `default` Camp.** The CD spans lack
   `hobo.camp.id` (multi-Camp pipeline-run spans legitimately stay with the
   CD service). Task spans always carry it; if they do not, check the
-  `@hobo/cd` version and its `CampLocator` composition.
+  `@hobo/cd-core` version and its `CampLocator` composition.
 - **A Camp shows in the wrong Station.** The span's `hobo.station.id` comes
   from the CD topology port; fix the Camp's declared Station there. Stations
   never mix (ADR-0131), so a wrong id creates a separate building.
 - **Heatmap cell stuck on an old value.** Cells keep the latest point per
   Rail × control × mode; a Rail no longer evaluated keeps its last cell until
   the hosting service restarts its read model.
-- **Golden trace drift.** If `@hobo/cd` span shapes change, regenerate
+- **Golden trace drift.** If `@hobo/cd-core` span shapes change, regenerate
   `test/cd-promotion-trace.otlp.json` from `promotionSpans` + `encodeTraces`
   and review the timeline/graph expectations in `test/cd-views.test.ts`.
 
@@ -114,13 +114,13 @@ snapshot store; renderers and inspect panels are the read store consumers.
 
 ## Boundary
 
-`@hobo/yard-world` has **zero runtime dependencies** and depends on no other
+`@hobo/ui-yard-world` has **zero runtime dependencies** and depends on no other
 `@hobo/*` package. PACT evidence in [`contracts/`](./contracts) pins the
 serving boundary the hosting service (control-api) must provide.
 
 ## Validation
 
 ```sh
-pnpm --filter @hobo/yard-world test        # vitest: reducer, mappers, index, simulator
-pnpm --filter @hobo/yard-world typecheck
+pnpm --filter @hobo/ui-yard-world test        # vitest: reducer, mappers, index, simulator
+pnpm --filter @hobo/ui-yard-world typecheck
 ```

@@ -2,14 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
+import { createUpstashBlobCredentials } from "@hobo/data-upstash";
 import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
 	createSqliteBudgetAdmissionAuthority,
 	HostingQuoteSchema,
 	ProviderAccountExposureSchema,
-} from "@hobo/broker";
-import { createUpstashBlobCredentials } from "@hobo/provider-upstash";
+} from "@hobo/economics-broker";
 import { describe, expect, it } from "vitest";
 
 const now = 1_800_000_000_000;

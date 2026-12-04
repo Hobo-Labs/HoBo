@@ -9,8 +9,8 @@ import {
 	ConnectionSchema,
 	JobSchema,
 	OfferSchema,
-} from "@hobo/ci";
-import { SqliteCiStore } from "@hobo/ci/sqlite";
+} from "@hobo/ci-core";
+import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { GithubTransport } from "../src/github.js";

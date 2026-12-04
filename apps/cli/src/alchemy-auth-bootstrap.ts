@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
+import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
 import {
 	createHoboBetterAuthLayer,
 	createNodeSqliteBetterAuthDatabaseLayer,
@@ -41,13 +42,12 @@ import {
 	VaultAccessDenied,
 	type VaultProviderKind,
 	WorkspaceAuthId,
-} from "@hobo/identity/domain";
+} from "@hobo/identity-core/domain";
 import {
 	createAuthOnboardingSqliteLayer,
 	createSignedAuthSessionMiddlewareLayer,
 	signAuthActorProof,
-} from "@hobo/identity/host/sqlite";
-import { createNodeSqliteDriver } from "@hobo/storage-sqlite";
+} from "@hobo/identity-core/host/sqlite";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";

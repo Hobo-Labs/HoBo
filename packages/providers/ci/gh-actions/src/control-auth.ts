@@ -1,6 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { fromJsonString } from "@bufbuild/protobuf";
-import { type ControlCredential, ControlCredentialsSchema } from "@hobo/ci";
+import {
+	type ControlCredential,
+	ControlCredentialsSchema,
+} from "@hobo/ci-core";
 
 /** Who an account API request acts as: one account, its installations and its scopes. */
 export type ControlPrincipal = Pick<

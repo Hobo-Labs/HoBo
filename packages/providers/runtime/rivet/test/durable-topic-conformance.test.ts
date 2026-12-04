@@ -1,5 +1,5 @@
-import type { DurableMessagingConformanceHarness } from "@hobo/conformance";
 import { DURABLE_MESSAGING_LIMITS } from "@hobo/core";
+import type { DurableMessagingConformanceHarness } from "@hobo/testing-conformance";
 import { expect, it, vi } from "vitest";
 import { createRivetDurableTopicActor } from "../src/durable-topic-actor.js";
 import {

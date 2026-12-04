@@ -1,8 +1,8 @@
-import { monthStartMs } from "@hobo/ci";
+import { monthStartMs } from "@hobo/ci-core";
 import {
 	InMemorySpendReader,
 	spendReaderConformance,
-} from "@hobo/ci/runner-order/testing";
+} from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
 	DepotUsageReader,

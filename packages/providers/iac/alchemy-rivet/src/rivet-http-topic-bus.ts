@@ -32,7 +32,7 @@ import {
 	createBindleTopicPreparation,
 	type createBindleTopicWitHost,
 	type prepareBindleTopicWitHost,
-} from "@hobo/runtime/durable-messaging-host";
+} from "@hobo/runtime-core/durable-messaging-host";
 import {
 	createRivetDurableTopicClient,
 	isRivetDurableTopicBusBinding,

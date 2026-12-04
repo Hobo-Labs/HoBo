@@ -1,15 +1,7 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
 
-import type { CredentialResolver } from "@hobo/cd";
-import { createGithubAppTransport } from "@hobo/ci-gh-actions";
-import {
-	createTrustedVault,
-	GITHUB_APP_CREDENTIAL_SCHEME,
-	type GithubAppRepository,
-	parseGithubAppInstallationRef,
-	type TrustedVault,
-} from "@hobo/core";
+import type { CredentialResolver } from "@hobo/cd-core";
 import {
 	KEPT_STORE_SIGN_INS,
 	type OpenedSecretStore,
@@ -20,7 +12,15 @@ import {
 	signInOwnerStore,
 	storeLabel,
 	withoutSecretEnv,
-} from "@hobo/hobo-ci";
+} from "@hobo/ci";
+import { createGithubAppTransport } from "@hobo/ci-gh-actions";
+import {
+	createTrustedVault,
+	GITHUB_APP_CREDENTIAL_SCHEME,
+	type GithubAppRepository,
+	parseGithubAppInstallationRef,
+	type TrustedVault,
+} from "@hobo/core";
 import { z } from "zod";
 
 import {

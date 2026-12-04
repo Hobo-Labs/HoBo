@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import {
+	DIGITALOCEAN_APP_JOB_PRODUCT_ID,
+	DIGITALOCEAN_APP_SERVICE_PRODUCT_ID,
+	DIGITALOCEAN_APP_STATIC_SITE_PRODUCT_ID,
+	DIGITALOCEAN_APP_WORKER_PRODUCT_ID,
+} from "@hobo/cloud-digitalocean";
+import { RAILWAY_SERVICE_PRODUCT_ID } from "@hobo/cloud-railway";
+import {
 	HostingTransitionAction as Action,
 	canonicalHostingEvidence,
 	type DeploymentPlan,
@@ -11,7 +18,7 @@ import {
 	hashDeploymentPlan,
 	hostingTransitionContracts,
 	hostingTransitionStream,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	CAPABILITY_SLOTS,
 	type CapabilitySlot,
@@ -32,13 +39,6 @@ import {
 	type RoutingPlan,
 	type TrafficRoutingPort,
 } from "@hobo/core";
-import {
-	DIGITALOCEAN_APP_JOB_PRODUCT_ID,
-	DIGITALOCEAN_APP_SERVICE_PRODUCT_ID,
-	DIGITALOCEAN_APP_STATIC_SITE_PRODUCT_ID,
-	DIGITALOCEAN_APP_WORKER_PRODUCT_ID,
-} from "@hobo/provider-digitalocean";
-import { RAILWAY_SERVICE_PRODUCT_ID } from "@hobo/provider-railway";
 import { aggregateHostingBillingObservations } from "./hosting-billing-observations.js";
 import { createDurableHostingMutationScope } from "./hosting-mutation-scope.js";
 import { assertHostingServingEndpoints } from "./hosting-serving-endpoint.js";

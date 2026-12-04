@@ -1,4 +1,4 @@
-import { storeIdOf, withoutSecretEnv } from "@hobo/hobo-ci";
+import { storeIdOf, withoutSecretEnv } from "@hobo/ci";
 
 export function ownerStoreEnvironment(
 	env: NodeJS.ProcessEnv,

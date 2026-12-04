@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/dispatcher",
+	"name": "@hobo/economics-dispatcher",
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -34,11 +34,11 @@
 	},
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.87",
-		"@hobo/pricing": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*",
 		"effect": "4.1.4"
 	},
 	"devDependencies": {
-		"@hobo/connectivity": "workspace:*",
+		"@hobo/fleet-connectivity": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@types/node": "^22.15.29",

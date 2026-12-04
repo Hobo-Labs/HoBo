@@ -3,7 +3,7 @@ import {
 	parseEphemeralKey,
 	parseEphemeralTtlMs,
 } from "@hobo/core";
-import { KvRedisCompatibleError } from "@hobo/kv-redis-compatible";
+import { KvRedisCompatibleError } from "@hobo/data-kv";
 import { type Client, createClient } from "@libsql/client";
 import { afterEach, describe, expect, it } from "vitest";
 

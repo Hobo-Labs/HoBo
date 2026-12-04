@@ -22,6 +22,12 @@
  * beats optimistic: an unset structured capability fails a `required` feature
  * gate, which is the correct outcome for something nobody has verified.
  */
+
+import type {
+	BootstrapClass,
+	GuestLeaseCleanupPolicy,
+	OwnershipTransitionMode,
+} from "@hobo/claims";
 import type {
 	BindleRuntime,
 	CapabilityProfileDescriptor,
@@ -30,12 +36,7 @@ import type {
 	ProfileImplementation,
 	ProviderClass,
 	SelectionCandidate,
-} from "@hobo/capability-profiles";
-import type {
-	BootstrapClass,
-	GuestLeaseCleanupPolicy,
-	OwnershipTransitionMode,
-} from "@hobo/claims";
+} from "@hobo/manifest-profiles";
 
 // public-contract: the provider id the catalog, receipts, and facts key on.
 export const TTL_SH_PROVIDER_ID = "ttl-sh" as const;

@@ -1,4 +1,4 @@
-import { captureAll } from "@hobo/hobo-ci";
+import { captureAll } from "@hobo/ci";
 import type { SecretStoreConnector } from "@hobo/mcp";
 import { describe, expect, it } from "vitest";
 import type { JsonValue } from "../src/json.js";

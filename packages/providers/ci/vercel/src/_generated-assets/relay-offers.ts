@@ -397,7 +397,7 @@ export const RELAY_CACHE_OFFER_DEFAULTS = [
 		],
 		evidence: {
 			source:
-				"https://turso.tech/pricing (offers/turso.provider.yaml; Free plan as recorded in the ADR-0179 amendment; rows per operation are upper bounds (@hobo/provider-turso).)",
+				"https://turso.tech/pricing (offers/turso.provider.yaml; Free plan as recorded in the ADR-0179 amendment; rows per operation are upper bounds (@hobo/data-turso).)",
 			observedAt: "2026-11-11",
 		},
 	},
@@ -424,7 +424,7 @@ export const RELAY_CACHE_OFFER_DEFAULTS = [
 		],
 		evidence: {
 			source:
-				"https://vercel.com/docs/vercel-blob/usage-and-pricing (offers/vercel-blob.provider.yaml; UNVERIFIED for this store; Pro rates via @hobo/provider-vercel-blob.)",
+				"https://vercel.com/docs/vercel-blob/usage-and-pricing (offers/vercel-blob.provider.yaml; UNVERIFIED for this store; Pro rates via @hobo/data-vercel-blob.)",
 			observedAt: "2026-11-11",
 		},
 	},

@@ -7,7 +7,7 @@ import {
 	GITHUB_RUNNER_PROVIDER_ID,
 	type GithubFetch,
 	selectExecutionHost,
-} from "@hobo/runner-github";
+} from "@hobo/runners-github";
 import { describe, it } from "vitest";
 
 import {

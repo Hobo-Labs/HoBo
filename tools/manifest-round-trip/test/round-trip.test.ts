@@ -25,15 +25,6 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-import {
-	createCapabilityProfileRegistry,
-	DEFAULT_TRUST_POLICY,
-	parseCapabilityRequirement,
-	type SelectionCandidate,
-	STANDARD_CAPABILITY_PROFILES,
-	selectCapabilityImplementation,
-} from "@hobo/capability-profiles";
 import { parseResourceIntent } from "@hobo/manifest-declaration";
 import {
 	canonicalPlanJson,
@@ -42,6 +33,14 @@ import {
 	type JsonValue,
 	parseDeploymentPlan,
 } from "@hobo/manifest-plan";
+import {
+	createCapabilityProfileRegistry,
+	DEFAULT_TRUST_POLICY,
+	parseCapabilityRequirement,
+	type SelectionCandidate,
+	STANDARD_CAPABILITY_PROFILES,
+	selectCapabilityImplementation,
+} from "@hobo/manifest-profiles";
 import {
 	fromSelectionCandidateRecord,
 	toSelectionCandidateRecord,
@@ -96,7 +95,7 @@ describe("the golden plan digest, against every file that pins it", () => {
 		expect(new Set(pins.map(([, digest]) => digest)).size).toBe(1);
 	});
 
-	it("and @hobo/manifest-plan reproduces it from @hobo/cloud's committed fixture", () => {
+	it("and @hobo/manifest-plan reproduces it from @hobo/control-plane's committed fixture", () => {
 		const raw = readJson(
 			"packages/core/control-plane/test/fixtures/golden-plan.json",
 		);

@@ -14,14 +14,14 @@ export default async function setup(project: TestProject) {
 		project.provide("postgresUrl", "");
 		project.provide("postgresLane", lane.reason);
 		process.stderr.write(
-			`[@hobo/storage-postgres] live PostgreSQL lane SKIPPED: ${lane.reason}\n`,
+			`[@hobo/data-eventstore-postgres] live PostgreSQL lane SKIPPED: ${lane.reason}\n`,
 		);
 		return async () => {};
 	}
 	project.provide("postgresUrl", lane.url);
 	project.provide("postgresLane", lane.description);
 	process.stderr.write(
-		`[@hobo/storage-postgres] live PostgreSQL lane: ${lane.description}\n`,
+		`[@hobo/data-eventstore-postgres] live PostgreSQL lane: ${lane.description}\n`,
 	);
 	return async () => {
 		await lane.stop();

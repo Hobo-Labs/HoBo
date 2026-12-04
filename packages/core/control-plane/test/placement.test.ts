@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
-import { createCloudflareProvider } from "@hobo/provider-cloudflare";
+import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import { describe, expect, it } from "vitest";
 import {
 	createRegistryFromProviders,
@@ -16,7 +16,7 @@ import {
 import { type JsonValue, parseJsonValue } from "../src/json.js";
 
 const HELLO_BINDLE_PLAN_HASH =
-	"sha256:0e1bbf78ae6b765d8a4cd5cb41c5b9c5eadc43e32ea4fedec97cf87a7deef915";
+	"sha256:d2af77a231c89e6300f6895e0b1ea2a18f1119d63cc493e9b133870d72d35557";
 
 function definition(overrides: {
 	providerId: string;

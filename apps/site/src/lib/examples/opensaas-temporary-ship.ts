@@ -67,7 +67,7 @@ export async function shipOpenSaasViaTemporaryAccounts(input: {
 		});
 	} catch (error) {
 		throw new Error(
-			`OpenSaaS Temporary Accounts ship unreachable at ${base}/opensaas (${error instanceof Error ? error.message : String(error)}). Run pnpm --filter hobo-site run dev.`,
+			`OpenSaaS Temporary Accounts ship unreachable at ${base}/opensaas (${error instanceof Error ? error.message : String(error)}). Run pnpm --filter @hobo/site run dev.`,
 		);
 	}
 	const body: JsonValue = await response.json();

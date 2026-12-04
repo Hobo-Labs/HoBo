@@ -416,8 +416,8 @@ describe("hobo claim ceremony verbs", () => {
 		const cwd = await tempDir("hobo-claim-open-");
 		const snapshot = await rebuildClaimState(
 			runtime,
-			(await import("@hobo/cli")).deploymentIdFor(cwd),
-			`${(await import("@hobo/cli")).deploymentIdFor(cwd)}:0`,
+			(await import("@hobo/commands")).deploymentIdFor(cwd),
+			`${(await import("@hobo/commands")).deploymentIdFor(cwd)}:0`,
 		);
 		await applyClaimCommand(runtime, snapshot, {
 			kind: "CompileDeploymentOffer",

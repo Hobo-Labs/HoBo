@@ -1,4 +1,4 @@
-# @hobo/secret-store-claim PACT inventory
+# @hobo/identity-secret-store-claim PACT inventory
 
 The package's own boundary is the hand-off to the HoBo claim plane: the
 claim bundle it produces, the one-time action `hobo claim open` redeems, and

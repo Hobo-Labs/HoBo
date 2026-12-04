@@ -18,7 +18,7 @@ import {
 	type RedactionPattern,
 	redactionPattern,
 	redactMatches,
-} from "@hobo/provider-redaction";
+} from "@hobo/redaction";
 
 // public-contract: callers and tests assert on this exact placeholder in serialized output.
 export const REDACTED = "[redacted]";

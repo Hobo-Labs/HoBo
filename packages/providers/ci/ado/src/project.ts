@@ -1,5 +1,5 @@
 import { fromJson } from "@bufbuild/protobuf";
-import { parseRelativePath } from "@hobo/ci/execution";
+import { parseRelativePath } from "@hobo/ci-core/execution";
 import { type AdoProject, AdoProjectSchema } from "./_generated/project_pb.js";
 
 declare const parsedProject: unique symbol;

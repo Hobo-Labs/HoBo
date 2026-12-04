@@ -1,11 +1,11 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { must } from "@hobo/core/total-access";
 import {
 	loadPactDirectory,
 	type ProviderStub,
 	verifyPact,
-} from "@hobo/contract-harness";
-import { must } from "@hobo/core/total-access";
+} from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 import { createProcessKubectlTransport } from "../../src/index.js";
 

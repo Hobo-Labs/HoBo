@@ -6,7 +6,7 @@
  * anonymous deploy itself never touches this client — it has no credential to
  * make an API call with, which is the whole point of that path.
  */
-import type { SecretRef } from "@hobo/bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 
 import { resolveSecret, type SecretResolverPort } from "./custody.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "./json.js";

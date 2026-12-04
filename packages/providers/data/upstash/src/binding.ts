@@ -12,7 +12,7 @@ import {
 	type ParsedSecretRef,
 	parseCapabilityBinding,
 	parseSecretRef,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 
 import { UPSTASH_PROVIDER_ID } from "./definition.js";
 import { UpstashProviderError } from "./errors.js";

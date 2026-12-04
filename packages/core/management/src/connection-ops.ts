@@ -1,4 +1,4 @@
-import type { ConnectionFlow } from "@hobo/identity";
+import type { ConnectionFlow } from "@hobo/identity-core";
 
 import type { ManagementContext } from "./context.js";
 import { resolveDefaultStationId } from "./context.js";

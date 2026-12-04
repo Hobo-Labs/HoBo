@@ -1,11 +1,11 @@
 import { tmpdir } from "node:os";
-import type { CredentialResolver } from "@hobo/cd";
-import type { MinutesUsage } from "@hobo/ci";
+import type { CredentialResolver } from "@hobo/cd-core";
+import type { MinutesUsage } from "@hobo/ci-core";
 import {
 	InMemoryInsightStore,
 	InMemoryMinutesReader,
-} from "@hobo/ci/runner-order/testing";
-import { createHoboCli } from "@hobo/cli";
+} from "@hobo/ci-core/runner-order/testing";
+import { createHoboCli } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import { CI_COMMANDS } from "../src/ci-commands.js";

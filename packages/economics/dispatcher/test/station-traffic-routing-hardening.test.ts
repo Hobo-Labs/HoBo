@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createSimpleTrafficRouting } from "@hobo/connectivity";
 import {
 	allowDecision,
 	parseMinAvailabilitySpec,
@@ -8,6 +7,7 @@ import {
 	type RoutingPlan,
 	type TrafficRoutingPort,
 } from "@hobo/core";
+import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
 	type CutoverHealthGate,
 	createRoutingControlLoop,

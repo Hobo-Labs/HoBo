@@ -1,5 +1,5 @@
 {
-	"name": "@hobo/pack-valkey-oci",
+	"name": "@hobo/packs-valkey-oci",
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "Valkey as a HoBo implementation pack: a digest-pinned upstream Valkey image that satisfies kv.redis-compatible/v1 and kv.valkey/v1 on generic compute, with persistence, eviction, and durability stated per deployment, a requirepass credential minted inside secret custody, and a binding.redis-protocol/v1 output. Claims no queue or topic profile.",
@@ -18,9 +18,9 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/bindings": "workspace:*",
-		"@hobo/capability-profiles": "workspace:*",
-		"@hobo/pack-framework": "workspace:*"
+		"@hobo/manifest-bindings": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/packs-framework": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",
