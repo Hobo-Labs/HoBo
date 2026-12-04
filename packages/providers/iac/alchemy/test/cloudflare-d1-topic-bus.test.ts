@@ -110,7 +110,12 @@ it("maps disjoint topic buses to separate D1 databases and isolates their journa
 	const selected = withCloudflareD1TopicBuses(app, groups);
 	const mapping = mapBindleToAlchemy(
 		selected,
-		{ topic: cloudflareD1TopicBusesMapper(groups) },
+		{
+			topic: cloudflareD1TopicBusesMapper([
+				["alerts", "discard"],
+				["dead", "orders"],
+			]),
+		},
 		options,
 	);
 	const mapped = await Effect.runPromise(
