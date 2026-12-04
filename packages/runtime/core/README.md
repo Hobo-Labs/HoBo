@@ -814,7 +814,7 @@ prove the implementation, object encoding, verifier or provider behavior.
 both scoped key-value and bucket imports. If either scope is unavailable,
 busy, or still has work in flight, startup does not publish an instance. A
 failed or timed-out startup revokes both scopes. The finite
-`BindleStorageStartup` model checks the two-scope lifecycle under abstract
+`BindleStorageStartup` model checks the three-scope lifecycle under abstract
 authority and provider assumptions; it does not prove the implementation.
 `createBindleKvScope` in `@hobo/runtime-core/bindle-kv-host` wraps one
 host-attested asynchronous byte store with the named grant. It checks authority
@@ -846,6 +846,10 @@ another component during startup. The bounded `BindleKvStartup` model describes
 startup fencing, not component identity, provider behavior or a proof of the
 implementation. For a component with both key-value and bucket imports, use
 `instantiateBindleStorageAsync` with both independently verified scopes.
+`instantiateBindleStorageQueueAsync` adds a scoped queue to the same verified
+startup and fences all three scopes if startup fails or times out.
+`instantiateBindleQueueAsync` starts a queue-only component under the same
+identity, import, deadline and outstanding-operation checks.
 `createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
 local queue ports. It checks the remote limits and verifies the actual transport
 as well as the named grant before dispatch, and validates remote responses.
