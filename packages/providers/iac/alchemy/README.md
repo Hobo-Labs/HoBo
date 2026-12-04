@@ -1165,6 +1165,26 @@ mapping and budget outcomes are exercised against the Vercel Labs emulator and
 the opt-in official AWS Emulator; these tests do not establish production
 deployment or IAM behavior.
 
+### AWS durable topic journals
+
+Select a topic explicitly to map its journal to an Alchemy DynamoDB table:
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { awsDynamoDurableTopicMappers, withAwsDynamoDurableTopic } from "@hobo/iac-alchemy/aws/topic-mapper";
+
+const app = bindle("orders", (b) => ({ events: b.topic() }));
+const selected = withAwsDynamoDurableTopic(app, { events: true });
+const mappers = awsDynamoDurableTopicMappers();
+```
+
+The mapping provides a strongly consistent journal with a 256 KiB snapshot
+bound. The host must fence and authorize the table and reconcile uncertain
+results. This mapping does not bind topic operations to an application; its
+support report lists publish and subscribe as unsupported. A complete supplied
+pricing model must cover each mapped table. Otherwise, only explicitly
+authorized unpriced routing may proceed, with unbounded exposure recorded.
+
 ### AWS Fargate containers
 
 The opt-in container mapper creates an Alchemy ECS cluster, task definition,
