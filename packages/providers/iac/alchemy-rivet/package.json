@@ -54,6 +54,10 @@
 		"./bindle-kv-mapper": {
 			"types": "./dist/rivet-bindle-kv-mapper.d.ts",
 			"default": "./dist/rivet-bindle-kv-mapper.js"
+		},
+		"./kv-record": {
+			"types": "./dist/rivet-kv-record.d.ts",
+			"default": "./dist/rivet-kv-record.js"
 		}
 	},
 	"dependencies": {

@@ -21,6 +21,7 @@ import {
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
 import { inspectRivetRegistry } from "@hobo/iac-alchemy/rivet/composition";
+import { createRivetAsyncKvActor } from "@hobo/iac-alchemy/rivet/kv";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
@@ -67,6 +68,7 @@ import {
 	isRivetDocumentRecordBinding,
 } from "../src/rivet-http-document.js";
 import { bindRivetBindleTopicEntrypoint } from "../src/rivet-http-topic-bus.js";
+import { createRivetKvRecordBinding } from "../src/rivet-kv-record.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 it("binds a queue, topic and scoped documents to the same Rivet application", async () => {
@@ -299,6 +301,63 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			authorizeRecord: ({ request }) =>
 				request.keys.every((item) => item.tenant === "tenant-a"),
 		});
+		const duplicateDefinition = bindle("shop", (b) => {
+			const events = b.topic().allow("publish");
+			const jobs = b.queue().allow("enqueue");
+			const documents = b.data().allow("read", "write");
+			const settings = b.kv().allow("get");
+			const other = b.kv().allow("get");
+			return {
+				events,
+				jobs,
+				documents,
+				settings,
+				other,
+				web: b
+					.web()
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(events, jobs, documents, settings, other),
+			};
+		});
+		const duplicateGraph = {
+			...options.bindle,
+			resources: duplicateDefinition.resources,
+			edges: duplicateDefinition.edges,
+		};
+		const makeKv = (actorName: string) => {
+			const storage = createRivetAsyncKvActor({
+				actorName,
+				semanticDigest: bus.semanticDigest,
+				verifyIngress: () => true,
+				authorize: () => true,
+			});
+			return createRivetKvRecordBinding({
+				actorName: "web",
+				resourceName: "settings",
+				graph: duplicateGraph,
+				storage,
+				transport: {
+					actorName,
+					actorId: `${actorName}-id`,
+					actorKey: ["tenant-a"],
+					semanticDigest: storage.semanticDigest,
+					fetch: async () => new Response(null, { status: 503 }),
+					verifyTransport: () => true,
+				},
+				maxInFlight: 2,
+				timeoutMs: 1000,
+				verifyScope: () => true,
+				verifyKv: () => true,
+			});
+		};
+		expect(() =>
+			createRivetBindleMessagingApplication({
+				...options,
+				bindle: duplicateGraph,
+				documents: [doc],
+				kv: [makeKv("kv-one"), makeKv("kv-two")],
+			}),
+		).toThrow("RIVET_SOURCE_INVALID");
 		expect(() =>
 			createRivetBindleMessagingApplication({ ...options, documents: [] }),
 		).toThrow();

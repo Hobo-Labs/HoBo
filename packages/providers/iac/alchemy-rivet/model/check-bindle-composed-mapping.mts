@@ -109,6 +109,8 @@ try {
 		"WitnessWithoutData",
 		"WitnessWithoutQueue",
 		"WitnessWithoutTopic",
+		"WitnessKv",
+		"WitnessWithoutKv",
 	].entries())
 		check(
 			`BindleComposedWitness${index}`,
