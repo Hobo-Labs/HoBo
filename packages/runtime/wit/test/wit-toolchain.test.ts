@@ -128,6 +128,27 @@ describe("toolchain lock verification", () => {
 });
 
 describe("forward/reverse surface parity", () => {
+	it("imports the native async blobstore interface in the SDK world", async () => {
+		const { readFile } = await import("node:fs/promises");
+		const wit = await readFile(WIT_PATH, "utf8");
+		expect(wit).toContain("import hobo:blobstore/store@0.1.0;");
+		const types = await readFile(
+			join(
+				PACKAGE_ROOT,
+				"src/generated/blobstore-guest/interfaces/hobo-blobstore-store.d.ts",
+			),
+			"utf8",
+		);
+		for (const method of ["read", "write", "delete"]) {
+			expect(types).toMatch(
+				new RegExp(
+					`(?:export function ${method}|function _${method})\\([^\\n]*\\): Promise<`,
+					"u",
+				),
+			);
+		}
+		expect(types).toContain("tag: 'unknown'");
+	});
 	it("imports the native async key-value interface in the SDK world", async () => {
 		const { readFile } = await import("node:fs/promises");
 		const wit = await readFile(WIT_PATH, "utf8");
@@ -259,6 +280,7 @@ describe("forward/reverse surface parity", () => {
 				"hobo:runtime/subscribe@0.1.0",
 				"hobo:queue/queue@0.1.0",
 				"hobo:keyvalue/store@0.1.0",
+				"hobo:blobstore/store@0.1.0",
 				"hobo:durable-messaging/messaging@0.1.0",
 				"hobo:scheduler/scheduler@0.1.0",
 				"hobo:blob-events/blob-events@0.1.0",
