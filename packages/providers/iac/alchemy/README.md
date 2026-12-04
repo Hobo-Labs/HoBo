@@ -341,6 +341,14 @@ not provision a Cloudflare Queues queue or automatically bind the application.
 Include D1 storage and requests in supplied pricing; individual queue calls do
 not perform budget admission. Workerd tests cover competing writes, a lost
 response, queue replay and delivery.
+The bounded `CloudflareD1Queue` model explores two clients attempting the same
+initial operation, a lost response and recovery. It assumes atomic conditional
+writes and primary reads; it checks that at most one write commits and that a
+recovery read observes the primary revision at the instant of the read. The
+model checker also demonstrates counterexamples when conditional writes or
+primary reads are replaced, and a reachable unknown response after a commit.
+It does not prove Cloudflare's consistency or model journal compaction and
+other queue operations. The workerd tests exercise the actual D1 emulator.
 It also rejects `continuity` annotations on these resources: provisioning the
 native component alone does not establish failover, backup or spending guarantees.
 `describeCloudflarePrimitiveSupport` reports partial or unsupported coverage
