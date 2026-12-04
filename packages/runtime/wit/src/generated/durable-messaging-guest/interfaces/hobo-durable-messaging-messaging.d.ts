@@ -1,5 +1,5 @@
 /** @module Interface hobo:durable-messaging/messaging@0.1.0 **/
-export function limits(): Promise<MessagingLimits>;
+export function limits(): Promise<LimitsOutcome>;
 export function ensureTopic(input: TopicRequest): Promise<TopicOutcome>;
 export function ensureSubscription(input: SubscriptionRequest): Promise<SubscriptionOutcome>;
 export function publish(input: PublishRequest): Promise<PublishOutcome>;
@@ -24,6 +24,14 @@ export interface MessagingLimits {
   topics: number,
   subscriptions: number,
   eventPageSize: number,
+}
+export type LimitsOutcome = LimitsOutcomeAvailable | LimitsOutcomeUnavailable;
+export interface LimitsOutcomeAvailable {
+  tag: 'available',
+  val: MessagingLimits,
+}
+export interface LimitsOutcomeUnavailable {
+  tag: 'unavailable',
 }
 export interface Operation {
   id: string,

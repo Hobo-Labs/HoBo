@@ -741,6 +741,13 @@ The durable messaging boundary captures its array mapping intrinsic before
 processing Bindle graphs and provider results. Later changes to
 `Array.prototype.map` cannot change the grants or mapped message data.
 
+The async topic WIT interface returns `available` or `unavailable` for limits.
+Malformed operation identities return `rejected(invalid-argument)` before
+provider dispatch; an uncertain dispatched mutation retains its operation
+identity. The finite `TopicInterfaceOutcome` model checks those distinctions
+under abstract validation, authorization and provider assumptions; it does not
+prove the implementation or provider.
+
 `createDurableQueueWitHost` in `@hobo/runtime-core/durable-queue-host` exposes the
 asynchronous queue component interface around a `DurableQueue` provider. It
 checks and copies component requests and provider responses, returns an explicit
