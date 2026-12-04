@@ -167,6 +167,8 @@ it("rolls back a failed D1 batch and reports a lost committed reply as unknown",
 			await simulator.getD1Database("DB");
 		let fail = false;
 		let lose = false;
+		let revokeAfterCommit = false;
+		let allowed = true;
 		const database: CloudflareD1DocumentDatabase = {
 			prepare: (query) => actual.prepare(query),
 			async batch(statements) {
@@ -176,10 +178,10 @@ it("rolls back a failed D1 batch and reports a lost committed reply as unknown",
 					);
 				const result = await actual.batch(statements);
 				if (lose) throw new Error("reply lost after commit");
+				if (revokeAfterCommit) allowed = false;
 				return result;
 			},
 		};
-		let allowed = true;
 		const executor = createCloudflareD1DocumentExecutor({
 			database,
 			maxInFlight: 2,
@@ -207,6 +209,13 @@ it("rolls back a failed D1 batch and reports a lost committed reply as unknown",
 		lose = false;
 		expect(await executor.get("new")).toBe("written");
 		expect(await executor.get("old")).toBeUndefined();
+		revokeAfterCommit = true;
+		await expect(
+			executor.transact([{ key: "new", value: "after-revocation" }]),
+		).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+		revokeAfterCommit = false;
+		allowed = true;
+		expect(await executor.get("new")).toBe("after-revocation");
 		allowed = false;
 		await expect(executor.get("new")).rejects.toMatchObject({ code: "denied" });
 	} finally {
