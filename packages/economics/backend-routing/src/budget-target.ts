@@ -1,6 +1,3 @@
-import * as Data from "effect/Data";
-import { isObject } from "effect/Predicate";
-
 export interface BudgetServiceOffer<Target extends object = object> {
 	readonly target: Target;
 	readonly endpointUrl: string;
@@ -21,10 +18,16 @@ export interface BudgetRoutingDecision<
 		| "incumbent-held-hysteresis";
 }
 
-export class BudgetRouterError extends Data.TaggedError("BudgetRouterError")<{
+export class BudgetRouterError extends Error {
+	readonly _tag = "BudgetRouterError";
 	readonly reason: "budget-exhausted" | "no-healthy-offers";
-	readonly message: string;
-}> {}
+
+	constructor(input: { reason: BudgetRouterError["reason"]; message: string }) {
+		super(input.message);
+		this.name = this._tag;
+		this.reason = input.reason;
+	}
+}
 
 export function selectBudgetTarget<Offer extends BudgetServiceOffer>(input: {
 	readonly offers: readonly Offer[];
@@ -36,7 +39,12 @@ export function selectBudgetTarget<Offer extends BudgetServiceOffer>(input: {
 	const minSavings = input.minSavingsToSwitchMicros ?? 0;
 	requireMicros(minSavings, "minSavingsToSwitchMicros");
 	for (const offer of input.offers) {
-		if (!isObject(offer.target))
+		if (
+			offer.target === null ||
+			// oxlint-disable-next-line anti-slop/no-runtime-typeof
+			typeof offer.target !== "object" ||
+			Array.isArray(offer.target)
+		)
 			throw new TypeError("budget offer requires its target object");
 		requireMicros(
 			offer.estimatedMonthlyCostMicros,

@@ -496,6 +496,9 @@ describe("stage-sdk-artifacts", () => {
 		);
 		const stagedCli = prepareSdkPackageManifest(cli, map, "0.0.0-proof.1");
 		expect(stagedCli.dependencies?.["@hobo-labs/core"]).toBe("0.0.0-proof.1");
+		expect(stagedCli.dependencies?.["@hobo-labs/secrets-locators"]).toBe(
+			"0.0.0-proof.1",
+		);
 		expect(stagedCli.dependencies?.["@hobo/core"]).toBeUndefined();
 		expect(stagedCli.dependencies?.["@hobo/cd-core"]).toBeUndefined();
 		expect(() =>

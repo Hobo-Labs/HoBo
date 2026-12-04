@@ -533,6 +533,8 @@ describe("release OCI app staging", () => {
 		expect(SDK_PACKAGES).toEqual([
 			"@hobo/core",
 			"@hobo/policy",
+			"@hobo/manifest-bindings",
+			"@hobo/secrets-locators",
 			"@hobo/bindles",
 			"@hobo/contracts",
 			"@hobo/testing-contract-harness",
@@ -554,9 +556,7 @@ describe("release OCI app staging", () => {
 			"@hobo/runtime-rivet",
 			"@hobo/iac-alchemy",
 			"@hobo/iac-alchemy-rivet",
-			"@hobo/manifest-bindings",
 			"@hobo/cloud-catalog",
-			"@hobo/secrets-locators",
 			"@hobo/manifest-capability",
 			"@hobo/manifest-request",
 			"@hobo/manifest-profiles",

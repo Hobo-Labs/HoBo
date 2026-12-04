@@ -37,6 +37,7 @@ const root = join(import.meta.dirname, "../..");
 it("packs SQLite and runtime SDKs with shared identity and usable declarations", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-sqlite-sdk-"));
 	const consumer = join(temp, "consumer");
+	const npmEnv = { ...process.env, npm_config_cache: join(temp, "npm-cache") };
 	const version = "0.0.0-proof.1";
 	const packages = [
 		"core",
@@ -193,6 +194,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			);
 			const result = await run("npm", ["pack", "--json", "--ignore-scripts"], {
 				cwd: dir,
+				env: npmEnv,
 			});
 			const file = join(dir, JSON.parse(result.stdout)[0].filename);
 			packed.set(manifest.name, { data: await readFile(file), manifest });
@@ -255,7 +257,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 					archive.get("@hobo-labs/runtime-core")!,
 					archive.get("@types/node")!,
 				],
-				{ cwd: consumer, timeout: 30_000 },
+				{ cwd: consumer, timeout: 30_000, env: npmEnv },
 			);
 			const installed = await run(
 				"node",
