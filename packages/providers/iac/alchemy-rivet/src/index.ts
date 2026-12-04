@@ -208,11 +208,15 @@ export {
 } from "./rivet-document-mapper.js";
 export type {
 	RivetDocumentHttpEntrypoint,
+	RivetDocumentRecordBinding,
+	RivetDocumentRecordOptions,
 	RivetHttpDocumentApplication,
 	RivetHttpDocumentOptions,
 } from "./rivet-http-document.js";
 export {
+	createRivetDocumentRecordBinding,
 	createRivetHttpDocumentApplication,
+	isRivetDocumentRecordBinding,
 	isRivetHttpDocumentApplication,
 } from "./rivet-http-document.js";
 export type { RivetHttpDocumentMapperOptions } from "./rivet-http-document-mapper.js";
