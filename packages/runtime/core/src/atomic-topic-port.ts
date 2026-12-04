@@ -58,6 +58,7 @@ export interface AtomicTopicPortIdentity {
 	readonly topics: readonly string[];
 }
 const identities = new WeakMap<object, AtomicTopicPortIdentity>();
+const busIdentities = new WeakMap<object, AtomicTopicPortIdentity>();
 const arrayIncludes = Array.prototype.includes;
 const apply = Reflect.apply;
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
@@ -539,6 +540,64 @@ export function createAtomicTopicPort(
 	return port;
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
+
+export function createAtomicTopicBusPort(
+	options: AtomicTopicPortOptions,
+): DurableMessaging {
+	const primary = createAtomicTopicPort(options);
+	const identity = inspectAtomicTopicPort(primary);
+	if (identity === undefined) throw new TypeError("atomic_topic.invalid_port");
+	const ports = new Map<string, DurableMessaging>([[identity.topic, primary]]);
+	for (const topic of identity.topics) {
+		if (topic === identity.topic) continue;
+		ports.set(
+			topic,
+			createAtomicTopicPort({
+				...options,
+				topic,
+				additionalTopics: identity.topics.filter((name) => name !== topic),
+			}),
+		);
+	}
+	const select = (
+		input: { readonly operation: DurableMessagingOperation },
+		subscription = false,
+	): DurableMessaging => {
+		try {
+			if (types.isProxy(input)) return primary;
+			const source = subscription
+				? Object.getOwnPropertyDescriptor(input, "subscription")?.value
+				: input;
+			if (types.isProxy(source)) return primary;
+			const topic = Object.getOwnPropertyDescriptor(source, "topic");
+			if (topic === undefined || !Object.hasOwn(topic, "value")) return primary;
+			return ports.get(topic.value) ?? primary;
+		} catch {
+			return primary;
+		}
+	};
+	const bus: DurableMessaging = {
+		limits: primary.limits,
+		ensureTopic: (input) => select(input).ensureTopic(input),
+		ensureSubscription: (input) =>
+			select(input, true).ensureSubscription(input),
+		publish: (input) => select(input).publish(input),
+		consume: (input) => select(input).consume(input),
+		ack: (input) => select(input).ack(input),
+		nack: (input) => select(input).nack(input),
+		compact: (input) => select(input).compact(input),
+		events: (input) => primary.events(input),
+	};
+	Object.freeze(bus);
+	busIdentities.set(bus, identity);
+	return bus;
+}
+
+export function inspectAtomicTopicBusPort(
+	value: DurableMessaging,
+): AtomicTopicPortIdentity | undefined {
+	return types.isProxy(value) ? undefined : busIdentities.get(value);
+}
 
 export type AtomicTopicPublishInput = Omit<
 	Parameters<DurableMessaging["publish"]>[0],
