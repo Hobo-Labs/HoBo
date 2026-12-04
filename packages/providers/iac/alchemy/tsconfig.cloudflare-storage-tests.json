@@ -6,6 +6,8 @@
 	},
 	"include": [
 		"test/cloudflare-d1-queue-plan.test.ts",
+		"test/cloudflare-d1-queue-component.test.ts",
+		"test/fixtures/cloudflare-d1-queue-component-app.ts",
 		"test/cloudflare-d1-queue.test.ts",
 		"test/fixtures/cloudflare-d1-queue-app.ts",
 		"test/cloudflare-native-kv.test.ts",

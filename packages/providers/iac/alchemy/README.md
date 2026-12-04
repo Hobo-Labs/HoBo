@@ -345,7 +345,9 @@ This does not provision a Cloudflare Queues queue or automatically bind the
 application.
 Include D1 storage and requests in supplied pricing; individual queue calls do
 not perform budget admission. Workerd tests cover competing writes, a lost
-response, queue replay and delivery.
+response, queue replay and delivery. A compiled asynchronous component also
+runs through the scoped host and mapped D1 binding in workerd; the test checks
+an allowed enqueue and a denied dequeue.
 The bounded `CloudflareD1Queue` model explores two clients attempting the same
 initial operation, a lost response and recovery. It assumes atomic conditional
 writes and primary reads; it checks that at most one write commits and that a
