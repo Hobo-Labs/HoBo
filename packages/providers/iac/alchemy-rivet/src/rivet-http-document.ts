@@ -7,10 +7,7 @@ import {
 	createBindleDocumentRecordScope,
 } from "@hobo/data-core";
 import { AlchemyIacError } from "@hobo/iac-alchemy";
-import {
-	isRivetAsyncResult,
-	isRivetSynchronousTrue,
-} from "@hobo/iac-alchemy/rivet/composition";
+import { isRivetAsyncResult } from "@hobo/iac-alchemy/rivet/composition";
 import {
 	createRivetHttpActor,
 	isRivetHttpBinding,
@@ -88,6 +85,31 @@ export function isRivetHttpDocumentApplication(
 	} catch {
 		return false;
 	}
+}
+function boundedAuthority<Claim>(
+	check: (claim: Claim) => boolean,
+	capacity: number,
+): (claim: Claim) => boolean {
+	let occupied = 0;
+	return (claim) => {
+		if (occupied >= capacity) return false;
+		occupied++;
+		try {
+			const decision: unknown = check(claim);
+			if (
+				(typeof decision === "object" && decision !== null) ||
+				typeof decision === "function"
+			) {
+				isRivetAsyncResult(decision);
+				return false;
+			}
+			occupied--;
+			return decision === true;
+		} catch {
+			occupied--;
+			return false;
+		}
+	};
 }
 export function createRivetHttpDocumentApplication(
 	options: RivetHttpDocumentOptions,
@@ -214,6 +236,20 @@ export function createRivetHttpDocumentApplication(
 			"RIVET_SOURCE_MISMATCH",
 			"the document client does not match the actor",
 		);
+	if (
+		!Number.isSafeInteger(client.maxInFlight) ||
+		client.maxInFlight < 1 ||
+		client.maxInFlight > 32
+	)
+		throw new AlchemyIacError(
+			"RIVET_SOURCE_INVALID",
+			"client authority capacity is invalid",
+		);
+	const verifyScopeBounded = boundedAuthority(verifyScope, client.maxInFlight);
+	const authorizeRecordBounded = boundedAuthority(
+		authorizeRecord,
+		client.maxInFlight,
+	);
 	const scopeClaim = Object.freeze({
 		httpActorName: actorName,
 		document,
@@ -223,7 +259,7 @@ export function createRivetHttpDocumentApplication(
 		try {
 			return (
 				isRivetDocumentBinding(document) &&
-				isRivetSynchronousTrue(verifyScope(scopeClaim)) &&
+				verifyScopeBounded(scopeClaim) &&
 				isRivetDocumentBinding(document)
 			);
 		} catch {
@@ -247,8 +283,7 @@ export function createRivetHttpDocumentApplication(
 		graph,
 		document.actorName,
 		createAtomicDocumentEngine(executor).records,
-		(claim) =>
-			verify() && isRivetSynchronousTrue(authorizeRecord(claim)) && verify(),
+		(claim) => verify() && authorizeRecordBounded(claim) && verify(),
 	);
 	if (graph.applicationName !== actorName)
 		throw new AlchemyIacError(
