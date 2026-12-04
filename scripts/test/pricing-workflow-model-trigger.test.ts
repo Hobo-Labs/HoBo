@@ -203,10 +203,14 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"Alchemy integration prerequisites must build before the test",
 	);
 	const simulatorJob = asObject(jobs?.["aws-emulator"]);
-	assert.equal(asText(simulatorJob?.needs), "route");
+	assert.deepEqual(asList(simulatorJob?.needs), [
+		"relay-aws-emulator",
+		"route",
+	]);
+	assert.equal(asText(asObject(jobs?.["relay-aws-emulator"])?.needs), "route");
 	assert.equal(
 		asText(simulatorJob?.["runs-on"]),
-		asText(asObject(jobs?.["pricing-gate"])?.["runs-on"]),
+		"${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}",
 	);
 	const simulatorSteps = asList(simulatorJob?.steps);
 	const checkout = simulatorSteps?.find((step) =>

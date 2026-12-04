@@ -121,6 +121,26 @@ function lintRunner(
 	}
 }
 
+function relayFixture({
+	relay = "relay-build",
+	permissions = "    permissions: {}\n",
+	github = "      github: ubuntu-24.04\n",
+	uses = "relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52",
+	relayNeeds = "route",
+	runsOn = "${{ needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
+	condition = "    if: ${{ !cancelled() && needs.relay-build.result != 'skipped' }}\n",
+}: {
+	relay?: string;
+	permissions?: string;
+	github?: string;
+	uses?: string;
+	relayNeeds?: string;
+	runsOn?: string;
+	condition?: string;
+}): string {
+	return `${routeJob}  ${relay}:\n    needs: ${relayNeeds}\n${permissions}    uses: ${uses}\n    with:\n      os: linux\n${github}  build:\n    needs: [relay-build, route]\n${condition}    runs-on: ${runsOn}\n    steps:\n      - run: echo ok\n`;
+}
+
 describe("Actions runner policy", () => {
 	it("rejects a shard route selected by the proposed change", () => {
 		const workflow = (jobId: string, needs: string) =>
@@ -266,6 +286,27 @@ describe("Actions runner policy", () => {
 				),
 				0,
 				needs,
+			);
+	});
+
+	it("allows a job routed through its RelayRunner relay with a GitHub-hosted fallback", () => {
+		assert.equal(lintJobs(relayFixture({})), 0);
+	});
+
+	it("rejects a relay that differs from the job it routes or can leave it without a runner", () => {
+		for (const broken of [
+			{ permissions: "" },
+			{ github: "" },
+			{ uses: "relayrunner/actions/.github/workflows/relay.yml@v1" },
+			{ relayNeeds: "[route, other]" },
+			{ runsOn: "${{ needs.relay-build.outputs.runner }}" },
+			{ condition: "" },
+			{ relay: "relay-other" },
+		])
+			assert.notEqual(
+				lintJobs(relayFixture(broken)),
+				0,
+				JSON.stringify(broken),
 			);
 	});
 
