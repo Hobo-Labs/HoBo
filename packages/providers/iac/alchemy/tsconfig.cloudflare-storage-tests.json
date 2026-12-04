@@ -14,6 +14,7 @@
 		"test/cloudflare-d1-topic-bus.test.ts",
 		"test/fixtures/cloudflare-d1-topic-bus-app.ts",
 		"test/cloudflare-d1-queue-plan.test.ts",
+		"test/cloudflare-d1-composed-plan.test.ts",
 		"test/cloudflare-d1-queue-component.test.ts",
 		"test/fixtures/cloudflare-d1-queue-component-app.ts",
 		"test/cloudflare-d1-queue.test.ts",
