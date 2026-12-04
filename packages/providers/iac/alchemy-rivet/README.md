@@ -522,3 +522,8 @@ executable closure, and the pricing model must cover the shared pool and all of
 its storage and requests. The bounded `BindleComposedMapping` model checks
 one-resource accounting and agreement of grants, registry, graph and bindings;
 it is an abstract model of those decisions, not a proof of the Rivet runtime.
+
+The `queues` list may be empty when the Bindle has no queue dependency. The
+mapper only exposes a queue mapper when a queue is captured, and only exposes a
+data mapper when a document binding is captured. A topic remains required by
+this topic-bus composition.
