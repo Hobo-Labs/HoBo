@@ -334,10 +334,13 @@ const mappers = {
 The mapper provisions a dedicated Alchemy D1 database with read replication
 disabled. `createCloudflareD1QueueStore` from
 `@hobo/iac-alchemy/cloudflare/d1-queue` supplies the atomic store for the
-provider-neutral durable queue and its asynchronous WIT host. The host must
-bind and authorize that database for the application, fence its physical
-identity, reconcile unknown results and compact the bounded journal. This does
-not provision a Cloudflare Queues queue or automatically bind the application.
+provider-neutral durable queue. `createCloudflareD1QueueScope` binds that
+queue to a Bindle graph and exposes a grant-scoped asynchronous WIT host. Its
+verification callback receives the actual database and queue key; the host
+must authenticate those identities and revoke the scope when the request ends.
+The host must also reconcile unknown results and compact the bounded journal.
+This does not provision a Cloudflare Queues queue or automatically bind the
+application.
 Include D1 storage and requests in supplied pricing; individual queue calls do
 not perform budget admission. Workerd tests cover competing writes, a lost
 response, queue replay and delivery.
