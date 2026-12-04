@@ -453,7 +453,7 @@ describe("registryInspectTag (finding 143)", () => {
 		const { readFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
 		const publish = readFileSync(
-			join(import.meta.dirname, "..", "ci/push-release-ghcr-images.mts"),
+			join(import.meta.dirname, "..", "release/push-release-ghcr-images.mts"),
 			"utf8",
 		);
 		expect(publish).toContain("registryInspectTag(options.tag)");

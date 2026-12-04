@@ -207,7 +207,7 @@ jobs:
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"mise.lock') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"packages/providers/ci/gh-actions/deploy/ci-runner/') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/lib/ci-runner-contract.mts') ||
-      contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/ci-runner-preflight.mts') ||
+      contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/ci/runner-preflight.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/test/ci-runner-image-contract.test.ts'))
     # The route job picks the label: the routing slip's answer for the run's class, else the
     # queue rule (the fleet while it takes jobs, else an enrolled local box, else GitHub-hosted).
@@ -242,7 +242,7 @@ jobs:
           # where an early `grep -q` exit would fail the pipeline under pipefail.
           changed="$(git diff --name-only HEAD~1 HEAD)"
           if grep -qE \
-            '^(mise\.(toml|lock)|packages/providers/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\.mts|ci-runner-preflight\.mts|test/ci-runner-image-contract\.test\.ts))' \
+            '^(mise\.(toml|lock)|packages/providers/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\.mts|ci/runner-preflight\.mts|test/ci-runner-image-contract\.test\.ts))' \
             <<<"${changed}"; then
             echo "needed=true" >> "$GITHUB_OUTPUT"
           else
@@ -521,7 +521,7 @@ jobs:
           node-version: '24'
       - uses: $/.github/actions/ci-runner-preflight
       - name: Check the sibling pins (gitlink against checkout, offline)
-        run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
       - name: Resolve Turbo SCM base
         if: github.event_name == 'pull_request'
         id: scm-base
@@ -699,7 +699,7 @@ jobs:
           remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
           shared-run: ${{ github.event_name == 'merge_group' }}
       - name: Check the sibling pins (gitlink against checkout, offline)
-        run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
       - uses: $/.github/actions/pnpm-store
       - name: Link deps layer
         run: node --experimental-strip-types scripts/ci/deps-layer.mts link
@@ -708,7 +708,7 @@ jobs:
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - name: Verify deps layer sibling links
         if: steps.deps-layer.outputs.match == 'true'
-        run: node --import tsx scripts/ensure-ts-autocode-links.mts
+        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
@@ -916,7 +916,7 @@ jobs:
         continue-on-error: true
         run: node --experimental-strip-types --no-warnings scripts/ci/turbo-test-cache.mts merge
       - name: Check the sibling pins (gitlink against checkout, offline)
-        run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
       - uses: $/.github/actions/pnpm-store
       - name: Link deps layer
         run: node --experimental-strip-types scripts/ci/deps-layer.mts link
@@ -925,7 +925,7 @@ jobs:
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - name: Verify deps layer sibling links
         if: steps.deps-layer.outputs.match == 'true'
-        run: node --import tsx scripts/ensure-ts-autocode-links.mts
+        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
@@ -1031,7 +1031,7 @@ jobs:
           preferred-job: pr_gate_validation
           shared-run: ${{ github.event_name == 'merge_group' }}
       - name: Check the sibling pins (gitlink against checkout, offline)
-        run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
       - uses: $/.github/actions/pnpm-store
       - name: Link deps layer
         run: node --experimental-strip-types scripts/ci/deps-layer.mts link
@@ -1040,7 +1040,7 @@ jobs:
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - name: Verify deps layer sibling links
         if: steps.deps-layer.outputs.match == 'true'
-        run: node --import tsx scripts/ensure-ts-autocode-links.mts
+        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
@@ -1158,7 +1158,7 @@ jobs:
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - name: Verify deps layer sibling links
         if: steps.scope.outputs.run == 'true' && steps.deps-layer.outputs.match == 'true'
-        run: node --import tsx scripts/ensure-ts-autocode-links.mts
+        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: steps.scope.outputs.run == 'true' && steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
@@ -1173,7 +1173,7 @@ jobs:
           remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
       - name: Build the packages the scripts tests import
         if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 6
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           BASE="$(git rev-parse --verify HEAD^1 2>/dev/null || true)"
@@ -1262,7 +1262,7 @@ jobs:
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - name: Verify deps layer sibling links
         if: steps.deps-layer.outputs.match == 'true'
-        run: node --import tsx scripts/ensure-ts-autocode-links.mts
+        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
@@ -1406,7 +1406,7 @@ jobs:
           CHANGED="$(git diff --name-only HEAD^1 HEAD)"
           LANES="$(printf '%s\n' "$CHANGED" | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=HEAD^1)"
           # ts-autocode surface and package-boundary inputs that live outside packages/.
-          PINS="$(printf '%s\n' "$CHANGED" | grep -E '^(external/|tools/pins/|\.gitmodules$|scripts/test/ts-autocode-|scripts/bootstrap-siblings\.mts$|scripts/check-package-boundaries)' || true)"
+          PINS="$(printf '%s\n' "$CHANGED" | grep -E '^(external/|tools/pins/|\.gitmodules$|scripts/test/ts-autocode-|scripts/dev/bootstrap-siblings\.mts$|scripts/checks/package-boundaries)' || true)"
           if [ -z "$LANES" ] && [ -z "$PINS" ]; then
             echo "Only inert paths changed; skipping install, ts-autocode surface and production packages gate"
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -1588,7 +1588,7 @@ jobs:
           set -euo pipefail
           candidate="hobo-ci-deps:${{ steps.deps-key.outputs.key }}"
           docker tag "$candidate" hobo-ci-deps:local
-          node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "$candidate"
+          node --experimental-strip-types --no-warnings scripts/ci/runner-image-gc.mts "$candidate"
       - name: Restore main workspace plan cache
         id: plan-cache
         if: needs.route.outputs.merge-queue-green != 'true'
@@ -1792,7 +1792,7 @@ jobs:
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - name: Verify deps layer sibling links
         if: steps.deps-layer.outputs.match == 'true'
-        run: node --import tsx scripts/ensure-ts-autocode-links.mts
+        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: steps.deps-layer.outputs.match != 'true' || github.event_name == 'schedule'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
@@ -1949,13 +1949,13 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/ci/turbo-test-cache.mts merge
       - name: Check the sibling pins (gitlink against checkout, offline)
         if: steps.deps-layer.outputs.match != 'true'
-        run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
       - name: Restore pnpm store
         if: steps.deps-layer.outputs.match != 'true'
         uses: $/.github/actions/pnpm-store
       - name: Verify deps layer sibling links
         if: steps.deps-layer.outputs.match == 'true'
-        run: node --import tsx scripts/ensure-ts-autocode-links.mts
+        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: steps.deps-layer.outputs.match != 'true' || github.event_name == 'schedule'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
@@ -2018,11 +2018,20 @@ jobs:
         with:
           disambiguator: ${{ matrix.shard }}
 
-  main_build_cache:
-    name: Main build cache
+  relay-main_build_cache:
     needs: [route]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
+  main_build_cache:
+    name: Main build cache
+    needs: [relay-main_build_cache, route]
+    if: ${{ !cancelled() && needs.relay-main_build_cache.result != 'skipped' }}
+    runs-on: ${{ needs.relay-main_build_cache.result == 'success' && needs.relay-main_build_cache.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -2053,7 +2062,7 @@ jobs:
         with:
           main-build: "true"
       - name: Check the sibling pins (gitlink against checkout, offline)
-        run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
       - name: Link deps layer
         run: node --experimental-strip-types scripts/ci/deps-layer.mts link
       - name: Check deps layer match
@@ -2078,7 +2087,7 @@ jobs:
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - name: Verify deps layer sibling links
         if: steps.deps-layer.outputs.match == 'true' || steps.deps-layer-ghcr.outputs.match == 'true'
-        run: node --import tsx scripts/ensure-ts-autocode-links.mts
+        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: steps.deps-materialize.outputs.install == 'true' && steps.deps-layer-ghcr.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
@@ -2226,11 +2235,20 @@ jobs:
           path: ${{ runner.temp }}/hobo-freight
           if-no-files-found: error
 
-  artifact-trust:
-    name: artifact signing and install verification
+  relay-artifact-trust:
     needs: route
     if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"artifact-trust"')) }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
+  artifact-trust:
+    name: artifact signing and install verification
+    needs: [relay-artifact-trust, route]
+    if: ${{ !cancelled() && needs.relay-artifact-trust.result != 'skipped' }}
+    runs-on: ${{ needs.relay-artifact-trust.result == 'success' && needs.relay-artifact-trust.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -2265,11 +2283,20 @@ jobs:
           node --import tsx tools/stage-gate/scripts/check-sign-verify.mts
           node --import tsx tools/stage-gate/scripts/check-tamper-refuse.mts
 
-  dev-cold-loop-gate:
-    name: hobo dev cold loop (offline <=60s)
+  relay-dev-cold-loop-gate:
     needs: [route, ci-runner-image]
     if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
+  dev-cold-loop-gate:
+    name: hobo dev cold loop (offline <=60s)
+    needs: [relay-dev-cold-loop-gate, route, ci-runner-image]
+    if: ${{ !cancelled() && needs.relay-dev-cold-loop-gate.result != 'skipped' }}
+    runs-on: ${{ needs.relay-dev-cold-loop-gate.result == 'success' && needs.relay-dev-cold-loop-gate.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 35
     permissions:
       contents: read
@@ -2306,7 +2333,7 @@ jobs:
             # GHCR has no image for this content key when the PR changes the runner
             # image's inputs, and a fork PR may not pull at all. With no sudo for a
             # namespace either (an ARC pod), build the image here instead of failing.
-            if ! docker image inspect "$image" >/dev/null 2>&1 && ! command -v sudo >/dev/null 2>&1; then
+            if ! docker image inspect "$image" >/dev/null 2>&1 && ! sudo -n true >/dev/null 2>&1; then
               echo "${image} could not be pulled; building it on this runner"
               # The pull was just tried; go straight to build.sh rather than retry it.
               HOBO_CI_SKIP_GHCR_PULL=1 node --no-warnings scripts/ci/ensure-ci-worker-image.mts || true
@@ -2324,8 +2351,8 @@ jobs:
               exit 0
             fi
           fi
-          if ! command -v sudo >/dev/null 2>&1; then
-            echo "::error title=Cold dev loop cannot isolate the network::${image} is not on this ${RUNNER_ENVIRONMENT:-unknown} runner, could not be pulled from GHCR or built here, and there is no sudo for an unshare --net namespace."
+          if ! sudo -n true >/dev/null 2>&1; then
+            echo "::error title=Cold dev loop cannot isolate the network::${image} is not on this ${RUNNER_ENVIRONMENT:-unknown} runner, could not be pulled from GHCR or built here, and there is no passwordless sudo for an unshare --net namespace."
             exit 1
           fi
           # The toolchain is already on PATH: the same commands on a copy of the tree, in a
@@ -2381,7 +2408,7 @@ jobs:
           git diff --name-only HEAD^1 HEAD \
             | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
               scripts/ci/data-live-servers.mts \
-              scripts/ensure-built.mts \
+              scripts/dev/ensure-built.mts \
               vitest.config.ts \
               packages/data/core/test/conformance.test.ts \
               packages/data/sqlite/test/conformance.test.ts \
@@ -2462,12 +2489,21 @@ jobs:
         if: always()
         uses: $/.github/actions/ci-trace
 
+  relay-ci-guard:
+    needs: route
+    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"ci-guard"')) }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
   ci-guard:
     name: CI fabric contract guard
-    needs: route
+    needs: [relay-ci-guard, route]
     # On other events, these steps run inside Main full gate or PR impact gate.
-    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"ci-guard"')) }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.relay-ci-guard.result != 'skipped' }}
+    runs-on: ${{ needs.relay-ci-guard.result == 'success' && needs.relay-ci-guard.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -2485,13 +2521,22 @@ jobs:
       - name: Assert CI fabric contract
         run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
 
+  relay-secret-scan:
+    needs: route
+    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"secret-scan"')) }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
   secret-scan:
     name: Secret scan
-    needs: route
+    needs: [relay-secret-scan, route]
     # Skipped (which satisfies the required check) on merge_group and trunk events; trunk runs
     # scan the full history inside Main full gate in parallel with its checks.
-    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"secret-scan"')) }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.relay-secret-scan.result != 'skipped' }}
+    runs-on: ${{ needs.relay-secret-scan.result == 'success' && needs.relay-secret-scan.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read

@@ -27,7 +27,7 @@ timestamp: 2026-07-30T00:00:00Z
 ## HoBo anchors
 
 - `pnpm exec turbo run test --filter ./path`
-- `scripts/relevant-check-policy.ts` — impact-scoped gates
+- `scripts/dev/relevant-check-policy.ts` — impact-scoped gates
 - `pnpm agent:check` — staged / latest commit / PR base modes
 - Performance-first ladder in `AGENTS.md`
 

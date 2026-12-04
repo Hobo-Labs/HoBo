@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const models = fileURLToPath(new URL('../models/', import.meta.url));
 const jar = process.env.TLA2TOOLS;
-if (!jar) throw new Error('TLA2TOOLS must name the TLC 1.7.4 jar (scripts/verify-state-machine.sh sets it)');
+if (!jar) throw new Error('TLA2TOOLS must name the TLC 1.7.4 jar (scripts/checks/state-machine.sh sets it)');
 
 const MUTATIONS: Record<string, Record<string, readonly string[]>> = {
   MeteredPools: {

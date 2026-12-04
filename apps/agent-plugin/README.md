@@ -15,8 +15,8 @@ rejects a version outside that train. The exact height is compared only when
 the checked change touches the plugin's version inputs: `apps/agent-plugin/**`, the
 synced `.agents/skills/hobo-setup/**` and `.agents/skills/hobo-deploy/**`
 sources, the `### hobo — HoBo's own MCP server (this repo)` section of
-`docs/agent-tooling.md`, `version.json`, `scripts/build-agent-plugin.mts`,
-`scripts/check-agent-plugin.ts`, and `scripts/lib/nbgv-release-version.mts`.
+`docs/development/agent-tooling.md`, `version.json`, `scripts/agent/build-plugin.mts`,
+`scripts/agent/check-plugin.ts`, and `scripts/lib/nbgv-release-version.mts`.
 A change that leaves those inputs alone inherits the pin that was gated when
 it last changed; the gate reports a note instead of failing on it, so
 unrelated pull requests and plain catch-up merges never re-pin the plugin.
@@ -111,7 +111,10 @@ the gate issue. It then requires the verified
 certificate's `buildSignerURI` to identify that workflow at `refs/heads/main`,
 its `buildSignerDigest` to equal the checked commit, and its `runInvocationURI`
 extension (the field `gh attestation verify --format json` emits) to match
-`GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`; tests pin a captured verify result.
+`GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`. Older `gh` versions nest those
+three fields under `certificate.extensions`; newer ones (such as 2.89) put them
+directly on `certificate`. Both shapes are read, and the same three values must
+match. Tests pin a captured verify result of each shape.
 Missing, forged, stale, wrong-workflow, wrong-ref, wrong-commit, and
 wrong-attempt attestations fail closed. A legacy `.bundle-attestation.json` is
 rejected rather than treated as provenance, required on `main` through
@@ -167,7 +170,7 @@ checkout. The hand-off eval calls `auditHandOff` with
 defaults; no CLI flags that could spoof those options).
 
 `skills/hobo-setup/references/agent-tooling.md` is an extract of the `hobo`
-MCP-server section in `docs/agent-tooling.md`. The same gate fails when that
+MCP-server section in `docs/development/agent-tooling.md`. The same gate fails when that
 section changes without re-extracting the reference: docs links into
 `.agents/skills/hobo-setup/` must be rewritten plugin-relative (for example
 `../SKILL.md`), and the intentional **repo-only** markers plus the leading

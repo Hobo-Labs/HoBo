@@ -178,7 +178,7 @@ describe("CI deps image build contract", () => {
 
 	it("falls back to the local worker toolchain and keys the candidate with it", () => {
 		const computed = build.indexOf(
-			'toolchain="$(node --no-warnings scripts/ci-runner-image-version.mts)"',
+			'toolchain="$(node --no-warnings scripts/ci/runner-image-version.mts)"',
 		);
 		const ensure = build.indexOf("scripts/ci/ensure-ci-worker-image.mts");
 		const fallback = build.indexOf(
@@ -195,7 +195,7 @@ describe("CI deps image build contract", () => {
 
 	it("uses the remote toolchain only when a local headroom helper exists", () => {
 		const start = build.indexOf(
-			'toolchain="$(node --no-warnings scripts/ci-runner-image-version.mts)"',
+			'toolchain="$(node --no-warnings scripts/ci/runner-image-version.mts)"',
 		);
 		const end = build.indexOf('if [[ "$base" != ghcr.io/* ]]', start);
 		assert.ok(start >= 0 && end > start);
@@ -219,7 +219,7 @@ describe("CI deps image build contract", () => {
 			[
 				"#!/bin/sh",
 				'case "$*" in',
-				"  *ci-runner-image-version.mts*) echo v123456789abc ;;",
+				"  *ci/runner-image-version.mts*) echo v123456789abc ;;",
 				`  *--published-digest*) echo ghcr.io/hobo-labs/hobo/hobo-ci-worker@sha256:${"a".repeat(64)} ;;`,
 				`  *ensure-ci-worker-image.mts*) echo ensure >> "${calls}" ;;`,
 				"  *) exit 1 ;;",
@@ -392,7 +392,7 @@ describe("CI deps image build contract", () => {
 		const call = build.lastIndexOf("ensure_deps_build_headroom");
 		const buildCommand = build.indexOf('"${build_command[@]}" \\');
 		const preBuildGc = build.indexOf(
-			'scripts/ci-runner-image-gc.mts "$candidate" || true',
+			'scripts/ci/runner-image-gc.mts "$candidate" || true',
 		);
 		assert.ok(guard > -1);
 		assert.ok(call > guard);
@@ -411,9 +411,9 @@ describe("CI deps image build contract", () => {
 	});
 
 	it("collects old keyed and fetch images through the tested selection helper", () => {
-		const gc = read("scripts/ci-runner-image-gc.mts");
+		const gc = read("scripts/ci/runner-image-gc.mts");
 		const command =
-			'node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "$candidate"';
+			'node --experimental-strip-types --no-warnings scripts/ci/runner-image-gc.mts "$candidate"';
 		assert.equal(build.split(command).length, 4);
 		includes(
 			gc,
@@ -557,7 +557,7 @@ describe("CI deps workflow contract", () => {
 		includes(plan, planVerifyCondition);
 		includes(
 			plan,
-			'node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "$candidate"',
+			'node --experimental-strip-types --no-warnings scripts/ci/runner-image-gc.mts "$candidate"',
 		);
 	});
 

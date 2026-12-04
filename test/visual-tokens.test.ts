@@ -15,9 +15,9 @@ import {
 	checkVisualTokens,
 	contrastRatio,
 	listWebUiProjects,
-} from "../scripts/check-visual-tokens.mts";
-import { selectRelevantChecks } from "../scripts/relevant-check-policy.js";
-import contract from "../scripts/visual-token-contract.json" with {
+} from "../scripts/checks/visual-tokens.mts";
+import { selectRelevantChecks } from "../scripts/dev/relevant-check-policy.js";
+import contract from "../scripts/checks/visual-token-contract.json" with {
 	type: "json",
 };
 
@@ -259,7 +259,7 @@ test("marked and framework-based UI projects require a reviewed contract", () =>
 				},
 			);
 			assert.deepEqual(checkRepositoryVisualTokens(root), [
-				"examples/unregistered: web UI project has no entry in scripts/visual-token-contract.json",
+				"examples/unregistered: web UI project has no entry in scripts/checks/visual-token-contract.json",
 			]);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
@@ -273,8 +273,8 @@ test("the relevant check selects source-based visual validation for UI changes",
 	const visualFiles = [
 		"apps/site/src/styles/global.css",
 		"apps/site/DESIGN.md",
-		"scripts/check-visual-tokens.mts",
-		"scripts/visual-token-contract.json",
+		"scripts/checks/visual-tokens.mts",
+		"scripts/checks/visual-token-contract.json",
 		"test/visual-tokens.test.ts",
 		"packages/ui/connect/src/client/styles.css",
 		"packages/ui/connect/test/connect-ui-design-lint.test.ts",

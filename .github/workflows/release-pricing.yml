@@ -7,8 +7,8 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "deploy/release/npm-scope-map.json"
-      - "scripts/ci/npm-publish-scope.mts"
-      - "scripts/ci/pricing-release.mts"
+      - "scripts/release/npm-publish-scope.mts"
+      - "scripts/release/pricing-release.mts"
       - "scripts/test/pricing-release.test.ts"
       - "scripts/test/npm-publish-scope.test.ts"
       - ".github/workflows/release-pricing.yml"
@@ -154,11 +154,11 @@ jobs:
           rm -rf "$staging" "$artifact"
           mkdir -p "$staging" "$artifact"
           cp -a packages/economics/pricing/. "$staging/"
-          node --no-warnings scripts/ci/pricing-release.mts stage "$RELEASE_REF" packages/economics/pricing/package.json "$staging/package.json"
+          node --no-warnings scripts/release/pricing-release.mts stage "$RELEASE_REF" packages/economics/pricing/package.json "$staging/package.json"
           npm pack "$staging" --ignore-scripts --pack-destination "$artifact"
           mv "$artifact"/*.tgz "$artifact/pricing.tgz"
           if [[ "$RELEASE_REF" == refs/tags/pricing-v* ]]; then
-            node --no-warnings scripts/ci/pricing-release.mts verify "$RELEASE_REF" "$artifact/pricing.tgz"
+            node --no-warnings scripts/release/pricing-release.mts verify "$RELEASE_REF" "$artifact/pricing.tgz"
           fi
           rm -rf "$RUNNER_TEMP/pricing-consumer"
           mkdir "$RUNNER_TEMP/pricing-consumer"
@@ -205,8 +205,8 @@ jobs:
           tarball="$RUNNER_TEMP/hobo-pricing-release/pricing.tgz"
           [[ "$PACKAGE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           printf '%s  %s\n' "$PACKAGE_SHA256" "$tarball" | sha256sum --check --status
-          node --no-warnings scripts/ci/pricing-release.mts verify "$RELEASE_REF" "$tarball"
-          dist_tag="$(node --no-warnings scripts/ci/pricing-release.mts dist-tag "$RELEASE_REF")"
+          node --no-warnings scripts/release/pricing-release.mts verify "$RELEASE_REF" "$tarball"
+          dist_tag="$(node --no-warnings scripts/release/pricing-release.mts dist-tag "$RELEASE_REF")"
           case "$dist_tag" in
             latest) tag_args=() ;;
             next) tag_args=(--tag next) ;;

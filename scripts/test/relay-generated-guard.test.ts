@@ -7,7 +7,7 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const guard = fileURLToPath(
-	new URL("../no-hand-edited-generated-files.mts", import.meta.url),
+	new URL("../checks/generated-files.mts", import.meta.url),
 );
 const tsx = import.meta.resolve("tsx");
 const relaySource =

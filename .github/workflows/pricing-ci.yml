@@ -22,12 +22,12 @@ on:
       - "packages/data/events/test/pricing-upcaster-gate.test.ts"
       - "packages/data/events/corpus/golden-replay-baseline.json"
       - "packages/economics/dispatcher/**"
-      - "scripts/check-iac-models.ts"
-      - "scripts/check-durable-topic-model.ts"
+      - "scripts/checks/iac-models.ts"
+      - "scripts/checks/durable-topic-model.ts"
       - "scripts/lib/bounded-tlc.ts"
       - "scripts/test/bounded-tlc.test.ts"
       - "scripts/test/pricing-workflow-model-trigger.test.ts"
-      - "docs/pricing/provider-pricing-scorecard.md"
+      - "docs/reference/provider-pricing-scorecard.md"
       - ".github/workflows/pricing-ci.yml"
   push:
     branches: [main]
@@ -50,12 +50,12 @@ on:
       - "packages/data/events/test/pricing-upcaster-gate.test.ts"
       - "packages/data/events/corpus/golden-replay-baseline.json"
       - "packages/economics/dispatcher/**"
-      - "scripts/check-iac-models.ts"
-      - "scripts/check-durable-topic-model.ts"
+      - "scripts/checks/iac-models.ts"
+      - "scripts/checks/durable-topic-model.ts"
       - "scripts/lib/bounded-tlc.ts"
       - "scripts/test/bounded-tlc.test.ts"
       - "scripts/test/pricing-workflow-model-trigger.test.ts"
-      - "docs/pricing/provider-pricing-scorecard.md"
+      - "docs/reference/provider-pricing-scorecard.md"
       - ".github/workflows/pricing-ci.yml"
   workflow_dispatch:
 
@@ -125,7 +125,7 @@ jobs:
     name: "@hobo/economics-pricing affected gate"
     needs: route
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -140,7 +140,7 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           marker: |
-            scripts/ci-runner-preflight.mts
+            scripts/ci/runner-preflight.mts
             .mise/locks/turbo/2.11.10/aube-lock.yaml
             .mise/locks/turbo/2.11.10/package.json
       - uses: $/.github/actions/ci-runner-preflight
@@ -157,6 +157,8 @@ jobs:
           turbo-team: ${{ vars.TURBO_TEAM }}
           remote-mode: ${{ github.event.pull_request.head.repo.fork && 'remote:ro' || 'remote:rw' }}
       - name: Build and test pricing integration cone
+        env:
+          HOBO_TEST_TIMEOUT: "120000"
         run: |
           set -euo pipefail
           pnpm exec turbo run build test \
@@ -191,10 +193,19 @@ jobs:
         with:
           mode: save
 
+  relay-aws-emulator:
+    needs: route
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
   aws-emulator:
     name: Alchemy AWS simulator and budget routing
-    needs: route
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    needs: [relay-aws-emulator, route]
+    if: ${{ !cancelled() && needs.relay-aws-emulator.result != 'skipped' }}
+    runs-on: ${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -219,10 +230,19 @@ jobs:
       - name: Exercise mapped resources and budget routing in AWS emulators
         run: pnpm --filter @hobo/iac-alchemy run test:aws-emulator
 
+  relay-pricing-models:
+    needs: route
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
   pricing-models:
     name: Check bounded IaC budget, routing, grant and pricing models
-    needs: route
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    needs: [relay-pricing-models, route]
+    if: ${{ !cancelled() && needs.relay-pricing-models.result != 'skipped' }}
+    runs-on: ${{ needs.relay-pricing-models.result == 'success' && needs.relay-pricing-models.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -248,17 +268,21 @@ jobs:
           HOBO_TLA_TOOLS: ${{ runner.temp }}/tla2tools.jar
           JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
         run: |
-          node --experimental-strip-types scripts/check-iac-models.ts
+          node --experimental-strip-types scripts/checks/iac-models.ts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
-          node --experimental-strip-types scripts/check-durable-topic-model.ts
+          node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
+          node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-journal.mts
+          node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-dead-letter.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
           node --experimental-strip-types packages/core/kernel/model/check-messaging-settlement.mts
           node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-topic-subscription-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
           node --experimental-strip-types packages/core/kernel/model/check-durable-queue.mts

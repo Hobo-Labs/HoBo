@@ -11,7 +11,7 @@ import {
 	resolveExplicitPackagePaths,
 	selectEffectTsgoTargets,
 	workspaceDirForPath,
-} from "../check-effect-tsgo.mts";
+} from "../checks/effect-tsgo.mts";
 
 const FLAT_LAYOUT = 'packages:\n  - "packages/*"\n  - "packages/iac/*"\n';
 
@@ -52,7 +52,10 @@ describe("check-effect-tsgo target selection", () => {
 			workspaceDirForPath("packages/providers/cloud/github/src/index.ts"),
 			"packages/providers/cloud/github",
 		);
-		assert.equal(workspaceDirForPath("docs/agent-tooling.md"), undefined);
+		assert.equal(
+			workspaceDirForPath("docs/development/agent-tooling.md"),
+			undefined,
+		);
 	});
 
 	it("selects only touched packages that declare Effect or Alchemy dependencies", () => {

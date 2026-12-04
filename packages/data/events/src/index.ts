@@ -1,4 +1,3 @@
-export { type EmitResult, emit, subscribe } from "./bus.js";
 export { SagaCompensationError } from "./errors.js";
 export {
 	createDataChangedEvent,

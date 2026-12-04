@@ -24,7 +24,7 @@ const DEFINITION = new Map<string, string>([
 ]);
 
 describe.skipIf(cue === undefined)(
-	"fanout.cue agrees with the fan-out controller (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"fanout.cue agrees with the fan-out controller (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it("vets every event body the scenario journals, one of each type at least", async () => {
 			const h = await fanoutScenario();

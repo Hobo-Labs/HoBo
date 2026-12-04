@@ -35,7 +35,7 @@
 		"build": "tsc -p tsconfig.json && node scripts/build-client.mjs",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run test/",
 		"test:unit": "vitest run test/"
 	}

@@ -146,8 +146,21 @@ reader (`PrepaidObserver`). `.github/workflows/provider-ledger.yml` runs
 `scripts/ci/provider-ledger.mts` every hour with the workflow token: it sums
 this calendar month's (UTC) job minutes on each integration label that sets
 `includedMinutesPerMonth`, from GitHub's own job history, and writes the totals
-to the commit message at `refs/hobo/provider-ledger`. No provider credential is
-read. Its actions are pinned in `.github/workflows/actions.lock` like every
+to the commit message at `refs/hobo/provider-ledger`. It reads the jobs only of
+runs whose workflow file uses `route-runner` or names a counted label, or whose
+workflow file it cannot find; other runs only move its cursor, so they spend
+none of the 400 runs one scan may read. Each GitHub read is
+retried up to five times on a 429, a 5xx or a rate-limited 403, honouring
+`Retry-After` and otherwise backing off from one second to at most 30, and the
+refused response's body is released before each retry; a read
+that still fails (including the re-read of runs left open, whose ids stay open for the next scan) stops the scan with a warning,
+keeps the progress already counted and fails the job once the ledger is written.
+If writing the ledger is refused, the job warns that progress was not saved,
+offers no label to probe and fails.
+The workflow token's hourly request budget is shared with routing, so the scan
+pauses, keeping its progress and without failing, once GitHub reports fewer
+than 300 requests left; the next run resumes it. Catch-up runs dispatched by
+hand should be at least an hour apart. No provider credential is read. Its actions are pinned in `.github/workflows/actions.lock` like every
 other workflow's. The route job reads that ref and allows a metered label only while
 `includedMinutesPerMonth` minus the counted minutes minus a reserve of
 `LEDGER_RESERVE_MINUTES_PER_SLOT` per concurrent slot leaves a minute, and the
@@ -206,7 +219,7 @@ files the script loads, and runs the script from a copy of only those files.
 
 ## Retired variables
 
-`scripts/lint-actions.ts` refuses, in every workflow, action and installable
+`scripts/checks/lint-actions.ts` refuses, in every workflow, action and installable
 template, any repository variable whose name starts with `HOBO_CI_`, and every name on
 ADR-0181's routing list as an input, output or environment variable. Whole
 families count as routing: every `HOBO_CI_FLEET_*` and `HOBO_CI_LOCAL_*` name,

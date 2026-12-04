@@ -24,4 +24,4 @@ Start every repo task by reading `AGENTS.md`, checking `git status --short`, and
 2. Read the task-specific docs or skill references.
 3. Search for existing commands before inventing new scripts.
 4. Install only when commands fail from missing dependencies or the task is setup-related.
-5. Record setup or tooling behavior in `docs/agent-tooling.md` or the nearest maintenance doc.
+5. Record setup or tooling behavior in `docs/development/agent-tooling.md` or the nearest maintenance doc.

@@ -3,7 +3,10 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "vitest";
-import { bundleCliSdk, prepareCliSdkManifest } from "../ci/bundle-cli-sdk.mts";
+import {
+	bundleCliSdk,
+	prepareCliSdkManifest,
+} from "../release/bundle-cli-sdk.mts";
 
 const root = join(import.meta.dirname, "../..");
 const readJson = async (path: string) =>

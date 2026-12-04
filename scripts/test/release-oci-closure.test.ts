@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
-import { releaseOciTurboBuildArgs } from "../ci/stage-release-oci-app.mts";
+import { releaseOciTurboBuildArgs } from "../release/stage-release-oci-app.mts";
 
 test("a deeply shallow release checkout never fetches or broadens the deployable build", () => {
 	const temp = mkdtempSync(join(tmpdir(), "hobo-release-closure-"));

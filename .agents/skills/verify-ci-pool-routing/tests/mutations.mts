@@ -9,7 +9,7 @@ const engine = await import(pathToFileURL(path.resolve(process.env.POOL_ROUTING_
 const models = fileURLToPath(new URL('../models/', import.meta.url));
 const fixturePath = path.resolve('scripts/test/fixtures/pool-routing-counterexamples.json');
 const jar = process.env.TLA2TOOLS;
-if (!jar) throw new Error('TLA2TOOLS must name the TLC 1.7.4 jar (scripts/verify-state-machine.sh sets it)');
+if (!jar) throw new Error('TLA2TOOLS must name the TLC 1.7.4 jar (scripts/checks/state-machine.sh sets it)');
 
 const MUTATIONS: Record<string, readonly string[]> = {
   'admit-down': ['NeverExcluded', 'DownGetsNothing', 'ProvenFirst', 'ProportionalShare', 'SelfHostedWhenCapacity', 'HostedOnlyWhenNoCapacity'],

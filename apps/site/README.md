@@ -62,8 +62,8 @@ pnpm --filter @hobo/site codegen    # regenerate protobuf TS and vet CUE
 The site uses the HoBo Rubberhose identity: thick ink, sticker shadows, title
 cards, and light/dark inversion. The implemented tokens are in
 `src/styles/global.css`; the independent reviewed authority is
-`scripts/visual-token-contract.json`. Run `pnpm run design:lint` from the
-repository root to execute `scripts/check-visual-tokens.mts`, which discovers
+`scripts/checks/visual-token-contract.json`. Run `pnpm run design:lint` from the
+repository root to execute `scripts/checks/visual-tokens.mts`, which discovers
 every web UI project, checks the site and connection UI contrast matrices and
 all registered palettes, and refuses a missing contract or a missing, empty, or
 unreadable palette. Run the affected package's design-lint and rendered-surface
@@ -226,7 +226,7 @@ page carries `data-travel="moving|still"`, and each check waits for "still" (and
 for the stop's sign to stand up) before it looks. Wheel gestures are dispatched
 inside the page, each burst in one task and bursts spaced by the page's own
 timer, so a loaded runner can only lengthen a gap, never squeeze two gestures
-into one. `scripts/deploy-site.mts` runs it with `examples:verify-dist` before publishing. The
+into one. `scripts/release/deploy-site.mts` runs it with `examples:verify-dist` before publishing. The
 decisions behind the trail (which stop a hash names, where a step lands, which keys
 are the page's) live in `src/lib/stage/trail-logic.ts`, unit-tested beside it.
 
@@ -329,7 +329,7 @@ which GitHub Pages serves ("Deploy from a branch"). Two things push it:
 Both paths deliver the site through HoBo CD: the exact tree is recorded as
 `hobo-release-pages` Freight (a `hobo.static-site-tree/v1` index plus its file
 blobs in the HoBo artifact store) and promoted `hobo-release/pages-candidate` ->
-`hobo-release/pages-stable` through `hobo deploy` (`node scripts/deploy-site.mts
+`hobo-release/pages-stable` through `hobo deploy` (`node scripts/release/deploy-site.mts
 --release-freight apps/site/dist` in the workflow). The candidate Camp's realizer,
 `@hobo/cloud-github`, publishes `gh-pages` itself: one commit `deploy: <sha>`
 on the observed head, moved by compare-and-swap with `GITHUB_TOKEN` (by hand too).
@@ -364,7 +364,7 @@ GITHUB_TOKEN=... pnpm run site:deploy  # build deps + site, verify dist, publish
 pnpm run site:deploy -- --dry-run      # same, but stop before publishing
 ```
 
-[`scripts/deploy-site.mts`](../../scripts/deploy-site.mts) automates the steps below and
+[`scripts/release/deploy-site.mts`](../../scripts/release/deploy-site.mts) automates the steps below and
 adds two guards the manual version lacked: it **refuses to publish when `apps/site/` has
 uncommitted changes** — otherwise the deploy commit's `deploy: <sha>` names a commit
 that does not describe what shipped — and it stages the build in a throwaway

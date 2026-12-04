@@ -43,12 +43,21 @@ jobs:
           MERGE_QUEUE_REAPER_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || 'false' }}
         run: node scripts/ci/merge-queue-reaper.mts
 
+  relay-reroute:
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
   reroute:
+    needs: relay-reroute
+    if: ${{ !cancelled() && needs.relay-reroute.result != 'skipped' }}
     name: Reroute runs stranded on a runner pool with no capacity
     concurrency:
       group: reroute-stranded
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ needs.relay-reroute.result == 'success' && needs.relay-reroute.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

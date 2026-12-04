@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import visualTokenContract from "../../../../scripts/visual-token-contract.json" with {
+import visualTokenContract from "../../../../scripts/checks/visual-token-contract.json" with {
 	type: "json",
 };
 import { escapeHtml, renderConnectPageShell } from "../src/server.js";

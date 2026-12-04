@@ -383,7 +383,7 @@ describe("trusted-main hosting evidence", () => {
 					".github/workflows/hosting-evidence.yml",
 					"scripts/ci/hosting-evidence.mts",
 					"scripts/test/hosting-evidence-workflow.test.ts",
-					"scripts/lint-actions.ts",
+					"scripts/checks/lint-actions.ts",
 					"docs/ci/hosting-evidence.md",
 				],
 				inputDirs,
@@ -399,7 +399,7 @@ describe("trusted-main hosting evidence", () => {
 			mkdirSync(dir, { recursive: true });
 			const file = join(dir, "hosting-evidence.yml");
 			const lint = fileURLToPath(
-				new URL("../lint-actions.ts", import.meta.url),
+				new URL("../checks/lint-actions.ts", import.meta.url),
 			);
 			const check = () =>
 				spawnSync(process.execPath, ["--experimental-strip-types", lint], {
