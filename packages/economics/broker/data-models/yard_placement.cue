@@ -117,8 +117,6 @@ import "list"
 	yard: requested_shape: properties_json!: string
 }
 
-// The receipt records a held, bounded hosting admission. Amounts use USD
-// integer microdollars; absent proto3 numeric defaults are zero.
 #YardMicros: int & >=0 & <=9007199254740991
 #YardBudgetIdentity: {
 	tenant_id:       string & !=""
