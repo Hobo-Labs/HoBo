@@ -3,6 +3,7 @@ import type { Providers } from "@alchemy.run/cloudflare/Providers";
 import { ATOMIC_TOPIC_JOURNAL_MAX_BYTES } from "@hobo/runtime-core/atomic-topic-journal";
 import * as Effect from "effect/Effect";
 import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
+import { CLOUDFLARE_SYNCHRONOUS_CLOCK_LIMITATION } from "./cloudflare-clock.js";
 import { AlchemyIacError } from "./plan.js";
 import { withAlchemyTargetSelection } from "./target-selection.js";
 import { captureTopicBusNames } from "./topic-bus-names.js";
@@ -53,6 +54,7 @@ export function cloudflareD1TopicBusMapper<Entrypoint, Requirements>(
 		limitations: [
 			"Selected topics share one bounded D1 journal. The host must bind the application, authorize each operation, fence the database and reconcile unknown outcomes.",
 			"Supplied pricing must cover D1 storage and requests; individual topic operations do not perform budget admission.",
+			CLOUDFLARE_SYNCHRONOUS_CLOCK_LIMITATION,
 		],
 		validate(input) {
 			const annotation = input.declaration.annotations[0];

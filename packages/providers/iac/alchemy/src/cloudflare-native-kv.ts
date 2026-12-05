@@ -13,6 +13,7 @@ import {
 	type CloudflareBindleMappingOptions,
 	cloudflareBindleMappers,
 } from "./cloudflare.js";
+import { CLOUDFLARE_SYNCHRONOUS_CLOCK_LIMITATION } from "./cloudflare-clock.js";
 import {
 	type CloudflareKvGrant,
 	cloudflareKvGrant,
@@ -260,6 +261,7 @@ export function cloudflareNativeKvBindleMappers<Requirements>(
 		limitations: [
 			"Eventual visibility and read-only or write-only grants; no read-your-writes. Async HoBo WIT requires a separately supplied component runtime.",
 			"The component scope requires explicit revocation.",
+			CLOUDFLARE_SYNCHRONOUS_CLOCK_LIMITATION,
 		],
 		validate(input) {
 			base.kv.validate?.(input);

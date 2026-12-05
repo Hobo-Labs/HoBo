@@ -133,6 +133,9 @@ describe("Cloudflare R2 Bindle mapping", () => {
 			supportedOperations: ["read", "write", "delete"],
 		});
 		expect(report[0]?.limitations.join(" ")).toMatch(/events.*presigned/u);
+		expect(report[0]?.limitations.join(" ")).toContain(
+			"freeze clocks during synchronous execution",
+		);
 		expect(() =>
 			withCloudflareR2(neutralApplication, { missing: grant }),
 		).toThrow("unknown resource");
