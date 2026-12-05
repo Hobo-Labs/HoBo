@@ -20,7 +20,8 @@
 	"dependencies": {
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
-		"@hobo/packs-framework": "workspace:*"
+		"@hobo/packs-framework": "workspace:*",
+		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

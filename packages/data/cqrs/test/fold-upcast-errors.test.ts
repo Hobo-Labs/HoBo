@@ -496,13 +496,13 @@ describe("recognising a runtime conflict without depending on the runtime", () =
 		expect(isOptimisticConflict(new AggregateConflictError("s", 1))).toBe(true);
 	});
 
-	test("the runtime EventStore's signal is recognised by name", () => {
+	test("the runtime event store's optimistic conflict is recognised across package copies", () => {
 		expect(
 			isOptimisticConflict({ name: "OptimisticSequenceConflictError" }),
 		).toBe(true);
 	});
 
-	test("the conflict code is recognised as well as the names", () => {
+	test("the conflict code is recognised across a worker boundary", () => {
 		expect(isOptimisticConflict({ code: "OPTIMISTIC_SEQUENCE_CONFLICT" })).toBe(
 			true,
 		);

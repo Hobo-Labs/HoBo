@@ -2,6 +2,13 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { create } from "@bufbuild/protobuf";
+import {
+	pascalCase,
+	stableStringify,
+	textDigest,
+	toStableValue,
+	union,
+} from "ts-autocode-grounding";
 import type { CodegenFieldSchema } from "../_generated/project_codegen_pb.js";
 import { isJsonObject, type JsonValue } from "../json.js";
 import { scanAmbientTrainableClasses } from "./ambient-trainables.js";
@@ -14,13 +21,6 @@ import {
 	schemaRuntimeSource,
 	serializedSchema,
 } from "./schema.js";
-import {
-	digest,
-	pascalCase,
-	stableStringify,
-	toStableValue,
-	union,
-} from "./text.js";
 import { buildTrainables, scanTrainableDirectives } from "./trainables.js";
 import {
 	type CodegenArtifact,
@@ -395,7 +395,7 @@ function digestSources(
 ): Record<string, string> {
 	return Object.fromEntries(
 		Object.entries(sources)
-			.map(([name, source]) => [name, digest(source)] as const)
+			.map(([name, source]) => [name, textDigest(source)] as const)
 			.sort(([left], [right]) => left.localeCompare(right)),
 	);
 }

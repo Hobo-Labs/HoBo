@@ -26,9 +26,9 @@ export {
 	collectStream,
 	createManualClock,
 	createRuntimeLocalEventStore,
+	defaultDbPath,
 	OptimisticSequenceConflictError,
 } from "./eventstore/eventstore.js";
-export { defaultDbPath } from "./eventstore/sqlite-store.js";
 export type { StorageWorkerClientOptions } from "./eventstore/worker-client.js";
 export { StorageWorkerClient } from "./eventstore/worker-client.js";
 export type {

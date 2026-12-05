@@ -1,9 +1,12 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof -- SAFETY: integration responses are untyped HTTP bodies read for one field. */
 import { existsSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { describe, expect, it } from "vitest";
+import { createComposedHoboCli } from "../src/cli.js";
+import { createDefaultYardRuntime } from "../src/compose.js";
 import { createDeployCommand } from "../src/deploy-command.js";
 import { runInput } from "./support/cd-fakes.js";
 
@@ -26,7 +29,9 @@ describe.skipIf(!MERGED)(
 	"composed @hobo/cd-core through the hobo host (runs once its built modules exist)",
 	() => {
 		it("opens the runtime with --simulate and serves read subcommands", async () => {
-			const { openCdRuntime } = await import("../src/cd-runtime.js");
+			const { cdYardDeployment, openCdRuntime } = await import(
+				"../src/cd-runtime.js"
+			);
 			const home = await mkdtemp(join(tmpdir(), "cd-int-"));
 			const opened = await openCdRuntime({
 				env: {},
@@ -37,6 +42,9 @@ describe.skipIf(!MERGED)(
 			});
 			expect(opened.ok).toBe(true);
 			if (!opened.ok) return;
+			const deployment = await cdYardDeployment(opened.value);
+			expect(deployment.kind).toBe("cd");
+			expect(await deployment.cd.freight.list({})).toEqual([]);
 			const { runCdDeploySubcommand } = await import("../src/cd-deploy.js");
 			for (const args of [
 				["freight", "list"],
@@ -55,6 +63,65 @@ describe.skipIf(!MERGED)(
 				expect(out.data?.simulated).toBe(true);
 			}
 			await opened.value.close();
+		});
+
+		it("honors an explicit CD authority without a cloud credential", async () => {
+			const { cdYardDeployment, openCdRuntime } = await import(
+				"../src/cd-runtime.js"
+			);
+			const home = await mkdtemp(join(tmpdir(), "cd-authority-"));
+			const base = createDefaultYardRuntime({
+				env: {},
+				dataDir: join(home, "yard"),
+			});
+
+			const store = base.store as RuntimeLocalEventStore;
+			try {
+				await mkdir(join(home, ".hobo"));
+				await writeFile(
+					join(home, "hobo.bindle.json"),
+					JSON.stringify({
+						schema: "hobo.manifest/v1",
+						componentHost: { kind: "wasm", version: "1" },
+						resources: {
+							app: {
+								type: "component.v1",
+								image: "oci://example/app",
+								runtime: "wasm",
+								exports: ["wasi:http/incoming-handler"],
+							},
+						},
+					}),
+				);
+				const opened = await openCdRuntime({
+					env: {},
+					home,
+					cwd: home,
+					simulate: true,
+					store,
+				});
+				if (!opened.ok) throw new Error("CD fixture failed to open");
+				try {
+					const deployment = await cdYardDeployment(opened.value);
+					const cli = createComposedHoboCli({
+						yardRuntime: { ...base, deployment },
+						requireRealExecution: true,
+					});
+					const result = await cli.run(["up", "--rollback", "--json"], {
+						cwd: home,
+						env: {},
+					});
+					expect(JSON.parse(result.stdout)).toMatchObject({
+						ok: false,
+						code: "HOBO_ROLLBACK_UNAVAILABLE",
+					});
+				} finally {
+					await opened.value.close();
+				}
+			} finally {
+				store.close();
+				await rm(home, { recursive: true, force: true });
+			}
 		});
 
 		it("opens the default SQLite runtime (no fixture without --simulate)", async () => {

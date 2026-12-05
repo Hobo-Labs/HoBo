@@ -4,8 +4,8 @@
   "kind": "starter",
   "maturity": "stable",
   "title": "API starter",
-  "intent": "hobo new -t api",
-  "description": "hobo new -t api",
+  "intent": "hobo new my-app -t starter.cli.api",
+  "description": "hobo new my-app -t starter.cli.api",
   "aliases": [
     "api"
   ],

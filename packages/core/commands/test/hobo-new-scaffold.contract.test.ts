@@ -29,7 +29,7 @@ describe("hobo new scaffold pact", () => {
 			const result = await scaffoldHoboProject({
 				cwd,
 				name: "snapshop" as never,
-				template: "api",
+				template: "starter.cli.api",
 			});
 
 			expect(result.offline).toBe(pact.interactions[0]?.response.body.offline);

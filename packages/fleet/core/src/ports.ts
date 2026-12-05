@@ -251,6 +251,20 @@ export interface AccountCredentialVerifier {
 		>
 	>;
 }
+export type SignInProviderFactory = (
+	options: Readonly<{
+		clientId: string;
+		issuer: string;
+		scopes?: readonly string[] | undefined;
+		principalClaim?: string | undefined;
+		apiBase?: string | undefined;
+		webBase?: string | undefined;
+		clientSecret?: (() => Promise<string>) | undefined;
+		fetch: typeof fetch;
+		now: Clock;
+	}>,
+) => SignInProvider;
+
 export interface SignInProvider {
 	readonly id: string;
 	begin(
@@ -300,7 +314,7 @@ export interface IdentityAssertionVerifier {
 	): Outcome<Readonly<{ digest: string }>>;
 }
 export interface OverlayCredentialMinter {
-	readonly provider: "tailscale" | "netbird";
+	readonly provider: string;
 	mint(
 		input: Readonly<{
 			tenant: TenantId;

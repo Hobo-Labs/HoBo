@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { digest, normalizeText } from "../codegen/text.js";
+import { normalizeText, textDigest } from "ts-autocode-grounding";
 import {
 	type AgentDocsArtifact,
 	type GenerateAgentDocsInput,
@@ -52,7 +52,7 @@ export async function compareAgentDocs(
 			drift.push({
 				path: artifact.path,
 				status: "missing",
-				expectedDigest: digest(expected),
+				expectedDigest: textDigest(expected),
 			});
 			continue;
 		}
@@ -60,8 +60,8 @@ export async function compareAgentDocs(
 			drift.push({
 				path: artifact.path,
 				status: "changed",
-				expectedDigest: digest(expected),
-				actualDigest: digest(actual),
+				expectedDigest: textDigest(expected),
+				actualDigest: textDigest(actual),
 			});
 		}
 	}

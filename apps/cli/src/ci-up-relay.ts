@@ -46,10 +46,7 @@ import type { OwnerStoreEntries } from "./owner-store-session.js";
 
 /** The relay project for a CI project: itself when it declares the relay Yard, else the bundled ci-vercel beside it. */
 export function relayProjectDirFor(projectDir: string): string | undefined {
-	for (const candidate of [
-		projectDir,
-		path.join(projectDir, "..", "..", "packages", "providers", "ci", "vercel"),
-	])
+	for (const candidate of [projectDir, path.join(projectDir, "..", "relay")])
 		if (existsSync(path.join(candidate, "deploy", "yard.ts")))
 			return path.resolve(candidate);
 	return undefined;

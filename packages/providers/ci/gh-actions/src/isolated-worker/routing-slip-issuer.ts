@@ -32,7 +32,8 @@ export type RoutingSlipClasses = Readonly<{
 }>;
 
 export type RoutingSlipDecisionInput = Readonly<{
-	policy: Pick<RunnerRouting, "pin" | "labels" | "localRunner">;
+	policy: Pick<RunnerRouting, "pin" | "labels">;
+
 	served: ReadonlySet<string>;
 	refused: ReadonlySet<string>;
 	stalled: ReadonlySet<string>;
@@ -46,15 +47,13 @@ export function decideRoutingSlipClasses(
 	const route = (name: RoutingSlipClassName): RoutingSlipRoute => {
 		const label = name === "trunk" ? policy.labels.trunk : policy.labels.fleet;
 		if (policy.pin !== "auto") {
-			const pinned =
-				policy.pin === "fleet"
-					? label
-					: policy.pin === "local" && name === "fork"
-						? policy.labels.github
-						: policy.labels[policy.pin];
-			const tier =
-				policy.pin === "local" && name === "fork" ? "github" : policy.pin;
-			return { runner: pinned, tier, reason: "pinned" };
+			if (policy.pin === "local" && name === "fork")
+				return { runner: "", tier: "refused", reason: "local-pin-on-fork" };
+			return {
+				runner: policy.pin === "fleet" ? label : policy.labels[policy.pin],
+				tier: policy.pin,
+				reason: "pinned",
+			};
 		}
 		const refusedFor = !input.served.has(label)
 			? "no-node"
@@ -63,14 +62,7 @@ export function decideRoutingSlipClasses(
 				: input.refused.has(label)
 					? "no-capacity"
 					: undefined;
-		if (refusedFor) {
-			const local = policy.localRunner && name !== "fork";
-			return {
-				runner: local ? policy.labels.local : policy.labels.github,
-				tier: local ? "local" : "github",
-				reason: refusedFor,
-			};
-		}
+		if (refusedFor) return { runner: "", tier: "refused", reason: refusedFor };
 		return {
 			runner: label,
 			tier: "fleet",
