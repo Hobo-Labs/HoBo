@@ -6,6 +6,7 @@ import type { JsonValue } from "@hobo/core";
 
 import {
 	deepFreeze,
+	isString,
 	requireNonEmptyString,
 	requireRecord,
 	SdkDeclarationError,
@@ -52,6 +53,21 @@ export interface SdkResourceDefinition extends ResourceDefinition {
 	readonly schema: string;
 	readonly match: Readonly<Record<string, string>>;
 	readonly properties: Readonly<Record<string, JsonValue>>;
+}
+
+function resourcePricingStatus(cost: NonNullable<ResourceRealization["cost"]>) {
+	if (
+		!isString(cost.marginalPrice) ||
+		cost.marginalPrice.trim() === "" ||
+		!isString(cost.unit) ||
+		cost.unit.trim() === "" ||
+		cost.unit === "unknown"
+	)
+		return "unknown" as const;
+	if (cost.pricingStatus !== undefined) return cost.pricingStatus;
+	return /^0(?:\.0+)?$/u.test(cost.marginalPrice)
+		? ("unknown" as const)
+		: ("estimate" as const);
 }
 
 function providerIdOf(realization: ResourceRealization): string {
@@ -110,12 +126,18 @@ export function defineResource(
 	// An authored definition outscores the provider's `{}` default by carrying
 	// every match selector and feature as specificity.
 	const specificity = Object.keys(match).length + features.length;
-	const cost = realization.cost ?? {
-		sku: id,
-		unit: "unknown",
-		marginalPrice: "",
-		pricingStatus: "unknown" as const,
-	};
+	const suppliedCost = realization.cost;
+	const cost = suppliedCost
+		? {
+				...suppliedCost,
+				pricingStatus: resourcePricingStatus(suppliedCost),
+			}
+		: {
+				sku: id,
+				unit: "unknown",
+				marginalPrice: "",
+				pricingStatus: "unknown" as const,
+			};
 	const featureSet = new Set(features);
 
 	return deepFreeze({
