@@ -1121,8 +1121,7 @@ Which host is a **standing decision**: the same idea as [continuous migration](/
 |---|---|
 | [Providers](/HoBo/ci/providers/) | What each provider costs, who it serves, how to connect it |
 | [Fleet balancing](/HoBo/ci/fleet-balancing/) | Eligibility → price → policy, on worked decisions |
-| [Route table](/HoBo/ci/route-table/) | The routing slip: how the box relay hands each run its label |
-| [Runner order](/HoBo/ci/runner-order/) | A committed list of runner types, walked first-fit when HoBo CI decides for a job |
+| [Route table](/HoBo/ci/route-table/) | Previewing the runner label for each job class |
 | [Host health](/HoBo/ci/host-health/) | The box watching its own CPU, memory and disk |
 | [Errors & codes](/HoBo/reference/errors/#ci-fleet) | Stable refusal codes (reference) |
 
@@ -1166,7 +1165,7 @@ Pre-release, like the rest of HoBo; the [Trail map](/HoBo/guide/status/) lists w
 |---|---|
 | Box admission on `hobo` and `hobo-trunk` | A workflow that reads the route table |
 | Provider models, pricing and fleet balancing | Counting label-routed jobs against the budget |
-| Route table publishing (off by default) | Host drivers for the eleven sandbox providers, from Agent37 to Runloop |
+| Routing slips for fleet, local and GitHub-hosted capacity | Host drivers for the eleven sandbox providers, from Agent37 to Runloop |
 | Box host health | Health for rented providers |
 
 ## Related
@@ -1452,17 +1451,19 @@ Runner routing chooses a runner *provider* for a job by tier and cost; it is rou
 
 The three are asked in order and never merged: a provider that cannot run the job is not priced, and a price is not an admission.
 
-## Tiers come before price
+## Ranking admitted providers
 
-A cheaper provider in a later tier never jumps the queue.
+`min-cost` selects the smallest projected charge across every provider that
+can take the job. A tie favors a provider with usable included minutes.
+`maximize-credits` prefers usable included minutes first, then the smallest
+charge. Providers tied on both keep their order in the fleet configuration,
+except that prepaid-only placement first prefers the lower fraction of occupied
+slots. A provider without a concurrency ceiling uses its active-job count.
 
-| Tier | Meaning | Default members |
-|---|---|---|
-| `primary` | Capacity you already pay for | The box, an agent's own box |
-| `overflow` | Rented capacity, ranked by price | A remote ARC scale set, Boat, Agent37, Jog, Modal, Blacksmith, Depot |
-| `last-resort` | Considered only when nothing else is admitted | GitHub-hosted runners |
-
-GitHub-hosted runners are last by default even on a public repository, where they are free. Policy can move a provider to another tier. Providers that cost the same keep the order they were listed in.
+Prepaid-only placement accepts a zero-charge quote. A paid quote requires a
+nonnegative whole-microdollar balance observed no later than the decision and
+no more than three hours before it. The balance must cover the entire quote.
+When a plan includes minutes, the remaining allocation must be known.
 
 ## Worked decisions
 
@@ -1470,27 +1471,27 @@ Each table is the balancer's **real output** for a 20-minute job: the whole cata
 
 ### A pull request while the box has room
 
-A pull request on a public, organization-owned repository. The box is first because it is already paid for; everything after it is what the job would fall to.
+For this public, organization-owned repository, the job fits inside Blacksmith’s included minutes. Several other providers also quote zero. Usable credits break the tie.
 
 <!-- generated:box-free:start -->
 <!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
-| Rank | Member | Tier | Job asks for | Adds to the bill |
-| --- | --- | --- | --- | --- |
-| 1 | HoBo box worker | primary | `hobo` | $0 |
-| 2 | Blacksmith runner | overflow | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
-| 3 | Lizard runner | overflow | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
-| 4 | Cloudflare Sandbox | overflow | `hobo` | $0 (included minutes) |
-| 5 | Agent37 VM instance | overflow | `hobo` | $0.01044 |
-| 6 | Boat sandbox (API) | overflow | `hobo` | $0.012 |
-| 7 | Freestyle VM | overflow | `hobo` | $0.08816 |
-| 8 | Daytona sandbox (Linux VM) | overflow | `hobo` | $0.1104 |
-| 9 | E2B sandbox (Hobby) | overflow | `hobo` | $0.1104 |
-| 10 | E2B sandbox (Pro) | overflow | `hobo` | $0.1104 |
-| 11 | Blaxel sandbox | overflow | `hobo` | $0.1104 |
-| 12 | Modal Sandbox | overflow | `hobo` | $0.15864 |
-| 13 | Runloop Devbox | overflow | `hobo` | $0.2112 |
-| 14 | GitHub-hosted runner (public repository) | last-resort | `ubuntu-24.04` | $0 |
+| Rank | Member | Job asks for | Adds to the bill |
+| --- | --- | --- | --- |
+| 1 | Blacksmith runner | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
+| 2 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
+| 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 4 | HoBo box worker | `hobo` | $0 |
+| 5 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
+| 6 | Agent37 VM instance | `hobo` | $0.01044 |
+| 7 | Boat sandbox (API) | `hobo` | $0.012 |
+| 8 | Freestyle VM | `hobo` | $0.08816 |
+| 9 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
+| 10 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
+| 11 | E2B sandbox (Pro) | `hobo` | $0.1104 |
+| 12 | Blaxel sandbox | `hobo` | $0.1104 |
+| 13 | Modal Sandbox | `hobo` | $0.15864 |
+| 14 | Runloop Devbox | `hobo` | $0.2112 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1513,21 +1514,21 @@ The box drops out with `fleet.capacity`. The cheapest rented provider that may s
 <!-- generated:box-full:start -->
 <!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
-| Rank | Member | Tier | Job asks for | Adds to the bill |
-| --- | --- | --- | --- | --- |
-| 1 | Blacksmith runner | overflow | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
-| 2 | Lizard runner | overflow | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
-| 3 | Cloudflare Sandbox | overflow | `hobo` | $0 (included minutes) |
-| 4 | Agent37 VM instance | overflow | `hobo` | $0.01044 |
-| 5 | Boat sandbox (API) | overflow | `hobo` | $0.012 |
-| 6 | Freestyle VM | overflow | `hobo` | $0.08816 |
-| 7 | Daytona sandbox (Linux VM) | overflow | `hobo` | $0.1104 |
-| 8 | E2B sandbox (Hobby) | overflow | `hobo` | $0.1104 |
-| 9 | E2B sandbox (Pro) | overflow | `hobo` | $0.1104 |
-| 10 | Blaxel sandbox | overflow | `hobo` | $0.1104 |
-| 11 | Modal Sandbox | overflow | `hobo` | $0.15864 |
-| 12 | Runloop Devbox | overflow | `hobo` | $0.2112 |
-| 13 | GitHub-hosted runner (public repository) | last-resort | `ubuntu-24.04` | $0 |
+| Rank | Member | Job asks for | Adds to the bill |
+| --- | --- | --- | --- |
+| 1 | Blacksmith runner | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
+| 2 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
+| 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 4 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
+| 5 | Agent37 VM instance | `hobo` | $0.01044 |
+| 6 | Boat sandbox (API) | `hobo` | $0.012 |
+| 7 | Freestyle VM | `hobo` | $0.08816 |
+| 8 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
+| 9 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
+| 10 | E2B sandbox (Pro) | `hobo` | $0.1104 |
+| 11 | Blaxel sandbox | `hobo` | $0.1104 |
+| 12 | Modal Sandbox | `hobo` | $0.15864 |
+| 13 | Runloop Devbox | `hobo` | $0.2112 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1546,31 +1547,31 @@ The box drops out with `fleet.capacity`. The cheapest rented provider that may s
 
 ### A push to main on a private repository, box full
 
-A private repository's trunk job does not need its own machine, so the shared ARC cluster is allowed, and wins: rented-tier capacity that adds nothing to the bill.
+This private trunk job can use a shared ARC cluster. Jog also qualifies and wins the zero-cost tie with its included minutes.
 
 <!-- generated:private-trunk:start -->
 <!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
-| Rank | Member | Tier | Job asks for | Adds to the bill |
-| --- | --- | --- | --- | --- |
-| 1 | Remote actions-runner-controller scale set | overflow | `hobo-arc` | $0 |
-| 2 | Jog runner | overflow | `jog-4vcpu` | $0 (included minutes) |
-| 3 | Blacksmith runner | overflow | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
-| 4 | Depot runner | overflow | `depot-ubuntu-24.04-4` | $0 (included minutes) |
-| 5 | Lizard runner | overflow | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
-| 6 | Cloudflare Sandbox | overflow | `hobo` | $0 (included minutes) |
-| 7 | Agent37 VM instance | overflow | `hobo` | $0.01044 |
-| 8 | Boat CI runner | overflow | `boat` | $0.012 |
-| 9 | Boat sandbox (API) | overflow | `hobo` | $0.012 |
-| 10 | Freestyle VM | overflow | `hobo` | $0.08816 |
-| 11 | Daytona sandbox (Linux VM) | overflow | `hobo` | $0.1104 |
-| 12 | Daytona sandbox (container) | overflow | `hobo` | $0.1104 |
-| 13 | E2B sandbox (Hobby) | overflow | `hobo` | $0.1104 |
-| 14 | E2B sandbox (Pro) | overflow | `hobo` | $0.1104 |
-| 15 | Blaxel sandbox | overflow | `hobo` | $0.1104 |
-| 16 | Modal Sandbox | overflow | `hobo` | $0.15864 |
-| 17 | Runloop Devbox | overflow | `hobo` | $0.2112 |
-| 18 | GitHub-hosted runner (private repository) | last-resort | `ubuntu-24.04` | $0.12 |
+| Rank | Member | Job asks for | Adds to the bill |
+| --- | --- | --- | --- |
+| 1 | Jog runner | `jog-4vcpu` | $0 (included minutes) |
+| 2 | Blacksmith runner | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
+| 3 | Depot runner | `depot-ubuntu-24.04-4` | $0 (included minutes) |
+| 4 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
+| 5 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 6 | Remote actions-runner-controller scale set | `hobo-arc` | $0 |
+| 7 | Agent37 VM instance | `hobo` | $0.01044 |
+| 8 | Boat CI runner | `boat` | $0.012 |
+| 9 | Boat sandbox (API) | `hobo` | $0.012 |
+| 10 | Freestyle VM | `hobo` | $0.08816 |
+| 11 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
+| 12 | Daytona sandbox (container) | `hobo` | $0.1104 |
+| 13 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
+| 14 | E2B sandbox (Pro) | `hobo` | $0.1104 |
+| 15 | Blaxel sandbox | `hobo` | $0.1104 |
+| 16 | GitHub-hosted runner (private repository) | `ubuntu-24.04` | $0.12 |
+| 17 | Modal Sandbox | `hobo` | $0.15864 |
+| 18 | Runloop Devbox | `hobo` | $0.2112 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1589,18 +1590,18 @@ The job is queued on the label `hobo`. A queued job cannot change its label, so 
 <!-- generated:queued:start -->
 <!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
-| Rank | Member | Tier | Job asks for | Adds to the bill |
-| --- | --- | --- | --- | --- |
-| 1 | Cloudflare Sandbox | overflow | `hobo` | $0 (included minutes) |
-| 2 | Agent37 VM instance | overflow | `hobo` | $0.01044 |
-| 3 | Boat sandbox (API) | overflow | `hobo` | $0.012 |
-| 4 | Freestyle VM | overflow | `hobo` | $0.08816 |
-| 5 | Daytona sandbox (Linux VM) | overflow | `hobo` | $0.1104 |
-| 6 | E2B sandbox (Hobby) | overflow | `hobo` | $0.1104 |
-| 7 | E2B sandbox (Pro) | overflow | `hobo` | $0.1104 |
-| 8 | Blaxel sandbox | overflow | `hobo` | $0.1104 |
-| 9 | Modal Sandbox | overflow | `hobo` | $0.15864 |
-| 10 | Runloop Devbox | overflow | `hobo` | $0.2112 |
+| Rank | Member | Job asks for | Adds to the bill |
+| --- | --- | --- | --- |
+| 1 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 2 | Agent37 VM instance | `hobo` | $0.01044 |
+| 3 | Boat sandbox (API) | `hobo` | $0.012 |
+| 4 | Freestyle VM | `hobo` | $0.08816 |
+| 5 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
+| 6 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
+| 7 | E2B sandbox (Pro) | `hobo` | $0.1104 |
+| 8 | Blaxel sandbox | `hobo` | $0.1104 |
+| 9 | Modal Sandbox | `hobo` | $0.15864 |
+| 10 | Runloop Devbox | `hobo` | $0.2112 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1627,12 +1628,12 @@ A $5 budget with $5 committed. Every provider that would add to the bill is refu
 <!-- generated:budget-spent:start -->
 <!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
-| Rank | Member | Tier | Job asks for | Adds to the bill |
-| --- | --- | --- | --- | --- |
-| 1 | Blacksmith runner | overflow | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
-| 2 | Lizard runner | overflow | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
-| 3 | Cloudflare Sandbox | overflow | `hobo` | $0 (included minutes) |
-| 4 | GitHub-hosted runner (public repository) | last-resort | `ubuntu-24.04` | $0 |
+| Rank | Member | Job asks for | Adds to the bill |
+| --- | --- | --- | --- |
+| 1 | Blacksmith runner | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
+| 2 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
+| 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 4 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1646,14 +1647,14 @@ A $5 budget with $5 committed. Every provider that would add to the bill is refu
 | Northflank sandbox | `fleet.docker` | member has no Docker daemon |
 | Depot runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | GitHub-hosted runner (private repository) | `fleet.visibility` | provider does not serve public repositories |
-| Agent37 VM instance | `budget.policy.exhausted` | projected commitments exceed the budget |
 | Boat sandbox (API) | `budget.policy.exhausted` | projected commitments exceed the budget |
-| Freestyle VM | `budget.policy.exhausted` | projected commitments exceed the budget |
-| Blaxel sandbox | `budget.policy.exhausted` | projected commitments exceed the budget |
+| Agent37 VM instance | `budget.policy.exhausted` | projected commitments exceed the budget |
+| Modal Sandbox | `budget.policy.exhausted` | projected commitments exceed the budget |
 | Daytona sandbox (Linux VM) | `budget.policy.exhausted` | projected commitments exceed the budget |
 | E2B sandbox (Hobby) | `budget.policy.exhausted` | projected commitments exceed the budget |
 | E2B sandbox (Pro) | `budget.policy.exhausted` | projected commitments exceed the budget |
-| Modal Sandbox | `budget.policy.exhausted` | projected commitments exceed the budget |
+| Freestyle VM | `budget.policy.exhausted` | projected commitments exceed the budget |
+| Blaxel sandbox | `budget.policy.exhausted` | projected commitments exceed the budget |
 | Runloop Devbox | `budget.policy.exhausted` | projected commitments exceed the budget |
 
 <!-- generated:budget-spent:end -->
@@ -1665,21 +1666,21 @@ The box has free slots, but its [host health](/HoBo/ci/host-health/) is critical
 <!-- generated:box-unhealthy:start -->
 <!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
-| Rank | Member | Tier | Job asks for | Adds to the bill |
-| --- | --- | --- | --- | --- |
-| 1 | Blacksmith runner | overflow | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
-| 2 | Lizard runner | overflow | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
-| 3 | Cloudflare Sandbox | overflow | `hobo` | $0 (included minutes) |
-| 4 | Agent37 VM instance | overflow | `hobo` | $0.01044 |
-| 5 | Boat sandbox (API) | overflow | `hobo` | $0.012 |
-| 6 | Freestyle VM | overflow | `hobo` | $0.08816 |
-| 7 | Daytona sandbox (Linux VM) | overflow | `hobo` | $0.1104 |
-| 8 | E2B sandbox (Hobby) | overflow | `hobo` | $0.1104 |
-| 9 | E2B sandbox (Pro) | overflow | `hobo` | $0.1104 |
-| 10 | Blaxel sandbox | overflow | `hobo` | $0.1104 |
-| 11 | Modal Sandbox | overflow | `hobo` | $0.15864 |
-| 12 | Runloop Devbox | overflow | `hobo` | $0.2112 |
-| 13 | GitHub-hosted runner (public repository) | last-resort | `ubuntu-24.04` | $0 |
+| Rank | Member | Job asks for | Adds to the bill |
+| --- | --- | --- | --- |
+| 1 | Blacksmith runner | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
+| 2 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
+| 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 4 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
+| 5 | Agent37 VM instance | `hobo` | $0.01044 |
+| 6 | Boat sandbox (API) | `hobo` | $0.012 |
+| 7 | Freestyle VM | `hobo` | $0.08816 |
+| 8 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
+| 9 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
+| 10 | E2B sandbox (Pro) | `hobo` | $0.1104 |
+| 11 | Blaxel sandbox | `hobo` | $0.1104 |
+| 12 | Modal Sandbox | `hobo` | $0.15864 |
+| 13 | Runloop Devbox | `hobo` | $0.2112 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1744,14 +1745,14 @@ decision.ranking; // every admitted provider, best first
 decision.refusals; // [{ memberId, code, reason }]
 ```
 
-`runnerProvidersFromAccount` builds the provider list from the offers an account really has. Given the hobo fleet's `FleetCapacity` from its fleet verdict, the hobo provider's health and active jobs are read from it rather than from the relay's own leases. The **offer** supplies what was observed for that account: rate, included minutes, ceiling. The **model** supplies what does not vary by account: rounding, plan fee, eligibility, tier.
+`runnerProvidersFromAccount` builds the fleet from the offers an account really has. The **offer** supplies what was observed for that account: rate, included minutes, ceiling. The **model** supplies what does not vary by account: rounding, plan fee, eligibility.
 
-## What balancing is not
+## Placement and execution
 
-- Not admission of a queued job: a job already waiting on `hobo` is still admitted in the existing box → ARC → GitHub order. The balancer decides ahead of the queue.
-- Not a launcher: Agent37, Modal and Boat sandboxes appear in these decisions because they are modelled, but no host driver starts a runner on them yet.
-- Not a health monitor for rented providers: only the hobo fleet reports its health, through its capacity.
-- Not a way to open paid plans: placing a job never subscribes to anything unless policy allows it.
+- Before a job is queued, the planner can compare labels. After GitHub binds the label, only runners serving it can claim the job. Admission checks the account’s objective, active leases and budget.
+- Agent37, Modal and Boat sandbox prices can inform a plan. Launching a runner on those sandboxes requires a host driver.
+- The box reports its own health.
+- A new paid plan requires explicit policy authorization.
 
 ## Related
 
@@ -1763,7 +1764,9 @@ decision.refusals; // [{ memberId, code, reason }]
 
 # CI runner routes
 
-A **label** provider can only take a job that asks for its label, and GitHub fixes the label when the job is queued. So the choice of label has to be made before that. [Runner routing](/HoBo/ci/fleet-balancing/) makes it: it balances a representative job of each class against the account's connected providers.
+GitHub fixes the runner label when a job joins the queue. The fleet planner evaluates a representative job for each class against the account's offers, prices and budget. Its route table shows which label the planner would request.
+
+## Job classes
 
 | Class | Stands for |
 |---|---|
@@ -1771,18 +1774,18 @@ A **label** provider can only take a job that asks for its label, and GitHub fix
 | `fork` | A pull request from a fork |
 | `trunk` | A push, a manual run or a merge-queue build |
 
-While the box has room, every class stays where it is today:
+With room on the box, the available included minutes put Blacksmith first for eligible pull requests and trunk jobs. Fork jobs keep the fleet label.
 
 <!-- generated:routes-box-free:start -->
 <!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 ```json
-{"fork":"hobo","pr":"hobo","trunk":"hobo-trunk"}
+{"fork":"hobo","pr":"blacksmith-4vcpu-ubuntu-2404","trunk":"blacksmith-4vcpu-ubuntu-2404"}
 ```
 
 <!-- generated:routes-box-free:end -->
 
-When the box is full, new jobs are pointed at the best provider that can take them:
+Filling the box leaves this example’s labels unchanged because the highest-ranked eligible choices still have capacity.
 
 <!-- generated:routes-box-full:start -->
 <!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
@@ -1793,34 +1796,11 @@ When the box is full, new jobs are pointed at the best provider that can take th
 
 <!-- generated:routes-box-full:end -->
 
-Both are runner routing's real output for the catalog in [Runner routing](/HoBo/ci/fleet-balancing/). A class keeps its own label when its best provider is injected, or when none is admitted: that is where a waiting job can still be rescued.
+The examples use the catalog from the fleet balancing guide. A class keeps its pool label when the selected provider injects a runner or when it must wait for capacity. [Fleet balancing](/HoBo/ci/fleet-balancing/)
 
-## How a workflow learns the route
+## Workflow routing
 
-The box relay writes its decision where the **Route runners** job reads it with its own token: a **routing slip**, the message of a commit at the git ref `refs/hobo/routing-slip`. No environment variable and no repository variable carries routing: the settings are committed in `.hobo/ci.json` under `runnerRouting` (the labels, the queue limits, the box's slot split, the hold times, the external pools and the self-update interval), and a repository test fails on any read of a routing name from the environment or from `vars.`.
-
-Each slip holds one route per class: a `runner` (one of `runnerRouting.labels`), a `tier` (`fleet`, `local` or `github`) and a reason code (`fleet-open`, `fleet-busy`, `no-node`, `no-capacity`, `stalled` or `pinned`), never a figure. A busy box is `fleet-busy`: still the fleet.
-
-| Behavior | Rule |
-|---|---|
-| Writer | The box that leads the fleet's slip election; a box outside a fleet leads itself |
-| Writing | When the decision changes, and every 3 minutes as a heartbeat; at most 20 writes a minute and 300 an hour; 10 minutes of back-off after a 403 or 429; a pass that has not finished in 60 seconds is abandoned and logged, so the next one runs |
-| Lifetime | 10 minutes from issue |
-| Reading | The route job: two GET calls, 3 seconds at most |
-| No usable slip | Missing, expired, for another repository or naming an unknown label: the route job reads GitHub's queue exactly as before, and says why in a `hobo-ci-route-fallback` warning |
-| Monitoring | CI health counts every fallback by reason, and proves the slip's write and read calls on every push to `main` and every two hours on a probe ref |
-| Staying current | The box relay updates itself from `main` every 3 hours when idle, so a committed change to `runnerRouting` reaches it without a manual restart |
-
-The slip does not carry the balanced table above: its classes say fleet, local box or GitHub-hosted, and a paid label provider is never named.
-
-## Status honesty
-
-Choosing a label provider ahead of the queue still needs two things before HoBo's own workflows rely on it:
-
-| Needed | Why |
-|---|---|
-| Jobs that run off the box | HoBo's jobs assume the box's toolchain image and mounts |
-| Counting label-routed jobs | A job that asks for a provider's label never passes relay admission, so it holds no lease: its cost does not reach the budget and its slot does not count. Until it does, a route to a paid provider is bounded only by that provider's own spend limit |
+The box relay writes the current routing slip to `refs/hobo/routing-slip`. The **Route runners** job reads the slip and committed `runnerRouting` settings. Automatic dispatch stops if the slip is missing or unusable. The slip directs work to the fleet, a local box or GitHub-hosted capacity. Paid provider labels in a planner table are projections. Those jobs would need lease accounting before a workflow could charge them to its CI budget.
 
 ## Related
 
@@ -2274,7 +2254,7 @@ hobo up --camp prod     # converge
 
 - **One home at a time.** Mixing providers in one camp is invalid — that's what [Yards](/HoBo/primitives/yards/) (one provider) and [Junctions](/HoBo/primitives/junctions/) (many providers) are for.
 - **Runtime is a requirement, not a vendor SDK.** Camps declare substrate needs (`runtimeRequirements`); engines that satisfy them plug in behind Camp ports (EventStore, Queue, ActorHost, Clock). The **local runtime** ships today; alternate engines (Postgres-backed, Temporal, Restate, …) are on the roadmap.
-- **Environment comes from the name.** `prod`, `staging`, `preview`/`pr-*`, and `dev` get sensible `envType` inference; override when your naming is more creative.
+- **Declare the environment type.** Placement and policy use `envType`. A Camp named `prod-eu` can declare `envType: "production"`, and a preview Camp can declare `envType: "ephemeral"`.
 - **Rejected at parse:** `bindle`, `defaultProvider`, `tiers`, and `bindings` on `camp(...)` — those belonged to an older model. Prefer Yard provider + Bindle deploy.
 
 ## Writing a camp is optional
@@ -4725,7 +4705,7 @@ Revision and `owner_epoch` live on a **streams** head row. Append algorithm:
 7. CAS-update head
 8. Commit → then live wake-ups
 
-New streams start with `owner_epoch = 0` (unfenced); first fenced append enters fenced mode permanently.
+A newly created stream starts at `owner_epoch = 0`. Its first successful write with a positive token claims the stream. Subsequent writes require the stored epoch or a higher one.
 
 ## Transactional effects
 
@@ -4760,7 +4740,7 @@ Default durable journal schema lives in **SQLite storage engine**. Engines may d
 
 | Constant | Meaning |
 |---|---|
-| `SCHEMA_VERSION` | Current schema revision (1) |
+| `SCHEMA_VERSION` | Current (v2) |
 
 `PRAGMA user_version` must match code. Opening a **newer** DB with older code → `UNSUPPORTED_SCHEMA_VERSION` (fail closed).
 
@@ -5559,6 +5539,7 @@ Why a runner provider was not chosen for a job. [Fleet balancing](/HoBo/ci/fleet
 | `fleet.fork` | The provider does not run jobs from forks | No: a fact about the provider |
 | `fleet.isolation` | The job needs its own machine and this provider is shared | No: a fact about the provider |
 | `fleet.machine` | The job needs more CPU or memory than this provider's machine class has | No: a fact about the machine class |
+| `fleet.evidence` | The price observation must cover the complete job reservation | Yes, after a fresh price observation |
 | `fleet.runtime` | The job's reserved minutes exceed the longest the provider lets one machine run | No: a fact about the provider |
 | `fleet.capacity` | Every slot is in use | Yes, when a slot frees |
 | `fleet.agreement.new-denied` | Placing the job would open a new paid plan | No: open the plan, or allow it |
@@ -6359,7 +6340,7 @@ A production-shaped config:
 			"scopeKind": "junction",
 			"objective": "min-cost",
 			"allowedRegions": ["eu-west-1", "eu-central-1"],
-			"deniedProviders": ["legacy-vendor"],
+			"deniedProviders": ["excluded-vendor"],
 			"requireExplicitCamps": true
 		}
 	],
