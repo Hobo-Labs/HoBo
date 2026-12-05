@@ -82,7 +82,6 @@ import {
 	workflowFile,
 } from "../ci/route-runner.mts";
 
-const AGENT37_OVERFLOW_RUNNER_LABEL = "hobo-agent37";
 import {
 	ROUTING_SLIP_READ_ATTEMPTS,
 	ROUTING_SLIP_READ_TIMEOUT_MS,
@@ -91,6 +90,7 @@ import {
 	readRunnerRouting,
 } from "../ci/runner-routing.mts";
 
+const AGENT37_OVERFLOW_RUNNER_LABEL = "hobo-agent37";
 const NOW = Date.parse("2026-11-10T18:00:00Z");
 const SAME_REPOSITORY_PULL: JsonValue = {
 	pull_request: {
@@ -4084,6 +4084,7 @@ describe("the workflows that route", () => {
 			"scripts/ci/runner-routing.mts",
 		]);
 		assert.deepEqual([...routed].sort(), [
+			".github/workflows/fleet-enrollment.yml",
 			".github/workflows/hobo-ci.yml",
 			".github/workflows/pricing-ci.yml",
 			".github/workflows/relay-deploy.yml",
