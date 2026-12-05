@@ -7,12 +7,13 @@
 
 package bindings
 
-#SecretRefScheme: "vault" | "azure-kv" | "aws-sm" | "gcp-sm" | "op" | "infisical" | "hobo-secret" | "hobo-token"
+#SecretRefScheme: "hobo-secret" | "hobo-token"
 
-// scheme://authority/path with no userinfo (no "@" before the first "/").
-#SecretRef: =~"^(vault|azure-kv|aws-sm|gcp-sm|op|infisical|hobo-secret|hobo-token)://[^@\\s]+$"
+#LocatorReference: =~"^[a-z][a-z0-9+.-]*://[A-Za-z0-9._~-]+/([A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+(#[A-Za-z0-9._-]+)?$" & !~"(^|/)[.]{1,2}(/|$|#)"
 
-#BindingProtocol: "postgresql" | "redis" | "https" | "wss" | "s3" | "amqp" | "nats" | "mqtt"
+#SecretRef: #LocatorReference & (=~"^hobo-secret://" | =~"^hobo-token://[^#]*$")
+
+#BindingProtocol: string & =~"^[a-z][a-z0-9+.-]*$"
 
 #BindingProfileId: =~"^binding\\.[a-z0-9-]+(\\.[a-z0-9-]+)*/v[0-9]+$"
 
@@ -31,7 +32,8 @@ package bindings
 	role?:       "primary" | "replica" | "pooler" | "admin"
 }
 
-#CapabilityBindingRecord: {
+#BindingWithLocatorPolicy: {
+	#AcceptedLocator: #LocatorReference
 	schema_version:         "hobo.capability-binding/v1"
 	id:                     string & !=""
 	resource_ref:           string & !=""
@@ -40,8 +42,8 @@ package bindings
 	type:                   string & !=""
 	provider?:              string
 	endpoints:              [...#BindingEndpointRecord]
-	credential_ref?:        #SecretRef
-	certificate_ref?:       #SecretRef
+	credential_ref?:        #AcceptedLocator
+	certificate_ref?:       #AcceptedLocator
 	metadata_refs?: [string]: string
 	expires_at?:            =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T"
 	renewable:              bool
@@ -52,6 +54,8 @@ package bindings
 	// workload at expiry, so the catalog refuses to describe one.
 	_expiryIsRecoverable: true & (expires_at == _|_ | renewable | rotation_supported)
 }
+
+#CapabilityBindingRecord: #BindingWithLocatorPolicy & {#AcceptedLocator: #SecretRef}
 
 #ConnectivityImplementationRecord: {
 	id:                  =~"^[a-z0-9-]+(\\.[a-z0-9-]+)*/v[0-9]+$"

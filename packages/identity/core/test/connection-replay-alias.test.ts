@@ -17,7 +17,7 @@ it("refuses replay that gives one alias to different connection identities", () 
 	};
 	const service = new ConnectionService(options);
 	service.create({
-		provider: "asana",
+		provider: "task-service",
 		alias: "work",
 		subject: actor,
 		createdBy: actor,
@@ -55,7 +55,7 @@ it("refuses replay that gives one alias to different connection identities", () 
 	const eventsBeforeCreate = [...service.events];
 	expect(() =>
 		service.create({
-			provider: "asana",
+			provider: "task-service",
 			alias: String(created.data.connectionId),
 			subject: actor,
 			createdBy: actor,
@@ -79,7 +79,7 @@ it("preserves unambiguous names across generated replayed creations", () => {
 			const service = new ConnectionService(options);
 			const alias = `work-${suffix}`;
 			service.create({
-				provider: "asana",
+				provider: "task-service",
 				alias,
 				subject: actor,
 				createdBy: actor,

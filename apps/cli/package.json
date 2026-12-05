@@ -41,6 +41,7 @@
 		"access": "public"
 	},
 	"dependencies": {
+		"@hobo/data-convex": "workspace:*",
 		"@alchemy.run/better-auth": "2.0.0-beta.87",
 		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@alchemy.run/doppler": "2.0.0-beta.87",
@@ -56,7 +57,10 @@
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/camps": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/cd-s3": "workspace:*",
 		"@hobo/cd-core": "workspace:*",
+		"@hobo/cd-package-registries": "workspace:*",
+		"@hobo/cd-release": "workspace:*",
 		"@hobo/cd-kube-fleet": "workspace:*",
 		"@hobo/ci-core": "workspace:*",
 		"@hobo/ci-dashboard": "workspace:*",
@@ -119,7 +123,7 @@
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/runtime-oci": "workspace:*",
 		"@hobo/runtime-wasm": "workspace:*",
-		"@hobo/identity-secret-store-claim": "workspace:*",
+		"@hobo/secrets-claim-adapters": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@hobo/data-eventstore-postgres": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",
@@ -135,7 +139,11 @@
 		"tsx": "4.22.4",
 		"typescript": "^5.9.3",
 		"typescript-patterns": "npm:typescript@6.0.3",
-		"zod": "^4.1.13"
+		"zod": "^4.1.13",
+		"@hobo/secrets-locators": "workspace:*",
+		"@hobo/cloud-defaults": "workspace:*",
+		"@hobo/cd-source-adapters": "workspace:*",
+		"@hobo/yard-vercel": "workspace:*"
 	},
 	"devDependencies": {
 		"@antithesishq/bombadil": "0.7.10",
