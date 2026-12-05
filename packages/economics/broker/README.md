@@ -1348,14 +1348,17 @@ the work, current pricing evidence and a conservative provider liability.
 Every catalog entry needs a provider and distinct definition ID. Price ordering
 without an independent quote also requires a SKU, unit and nonnegative decimal
 price; unknown prices and zeroes without `pricingStatus: "verified-zero"` are
-unavailable. Decimal strings are limited to 128 characters, and verified-zero
+unavailable. The unit `unknown` is reserved regardless of case or surrounding
+whitespace; units longer than 128 UTF-16 code units are invalid. Decimal
+strings are limited to 128 characters, and verified-zero
 on a nonzero price is invalid. A quote-backed search can include an unpriced
 candidate: the quote authority receives an explicit `pricingStatus: "unknown"`
 with no marginal price and must supply and attest a complete quote for that
 work. Receipts preserve the catalog status alongside the independent quote hash,
 binding digest and authorized liability. Missing, untrusted or over-budget quotes
 cannot create a hold. The bounded `CatalogPricing` model checks the catalog-only
-selection rule and assumes values stop changing after selection; it does not
+selection rule and the bounds and normalization of units sent for quotes. It
+assumes values stop changing after selection or quote admission; it does not
 prove the TypeScript implementation or provider evidence. The bounded
 `QuotedCatalog` model checks quote, attestation, binding and affordability guards
 and preserves unknown-price disclosure; it abstracts the host and implementation.

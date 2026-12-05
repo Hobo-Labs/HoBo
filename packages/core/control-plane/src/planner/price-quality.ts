@@ -1,3 +1,4 @@
+import { isUnavailablePricingUnit, MAX_PRICING_UNIT_LENGTH } from "@hobo/core";
 import type { ResourceDefinition } from "../registry/catalog.js";
 
 export type PriceQuality = "priced" | "unpriced" | "unparseable";
@@ -59,6 +60,7 @@ export function compareCatalogDecimals(
 }
 
 export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
+	if (cost.unit.length > MAX_PRICING_UNIT_LENGTH) return "unparseable";
 	if (cost.pricingStatus === "unknown") return "unpriced";
 	if (
 		cost.pricingStatus !== undefined &&
@@ -66,11 +68,7 @@ export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
 		cost.pricingStatus !== "verified-zero"
 	)
 		return "unparseable";
-	if (
-		cost.sku.trim().length === 0 ||
-		cost.unit.trim().length === 0 ||
-		cost.unit === "unknown"
-	)
+	if (cost.sku.trim().length === 0 || isUnavailablePricingUnit(cost.unit))
 		return "unpriced";
 	const raw = cost.marginalPrice;
 	if (raw.length === 0) return "unpriced";

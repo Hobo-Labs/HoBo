@@ -230,13 +230,41 @@ describe("broker catalog price ordering", () => {
 		).toBe("catalog-price-invalid");
 	});
 
-	it("refuses a price with an unknown unit", async () => {
-		const result = await brokerFor([
-			candidate("a", "a", "1", "unknown"),
-		]).resolve(request);
+	it.each([
+		"unknown",
+		" UNKNOWN ",
+		"\tUnKnOwN\n",
+	])("refuses a price with the unavailable unit %j", async (unit) => {
+		const result = await brokerFor([candidate("a", "a", "1", unit)]).resolve(
+			request,
+		);
 		expect(result.rejection?.reasons[0]?.code).toBe(
 			"catalog-price-unavailable",
 		);
+		const zero = candidate("a", "a", "0", unit);
+		zero.cost.pricingStatus = "verified-zero";
+		expect(
+			(await brokerFor([zero]).resolve(request)).rejection?.reasons[0]?.code,
+		).toBe("catalog-price-unavailable");
+	});
+
+	it("can route a price whose custom unit is at the length limit", async () => {
+		const result = await brokerFor([
+			candidate("a", "a", "1", "x".repeat(128)),
+		]).resolve(request);
+		expect(result.outcome).toBe("resolved");
+	});
+
+	it("rejects oversized units as invalid even when pricing is unknown", async () => {
+		for (const pricingStatus of ["estimate", "unknown"] as const) {
+			const oversized = candidate("a", "a", "1", "x".repeat(129));
+			oversized.cost.pricingStatus = pricingStatus;
+			const result = await brokerFor([oversized]).resolve(request);
+			expect(result.rejection?.reasons[0]).toMatchObject({
+				code: "catalog-price-invalid",
+				message: expect.stringContaining("128"),
+			});
+		}
 	});
 
 	it("rejects catalog price strings above the bounded decimal limit", async () => {

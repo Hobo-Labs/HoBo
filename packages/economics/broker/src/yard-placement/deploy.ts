@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { clone, toJsonString } from "@bufbuild/protobuf";
+import { isUnavailablePricingUnit } from "@hobo/core";
 import { first } from "@hobo/core/total-access";
 import { compareDecimal, type Decimal } from "@hobo/economics-pricing";
 import {
@@ -2947,7 +2948,11 @@ function placeResourcesUnderYard(
 			definitionId: winner.id,
 			region: winner.region,
 			sku: winner.sku,
-			unit: winner.price ? winner.unit : winner.unit || "unknown",
+			unit: winner.price
+				? winner.unit
+				: isUnavailablePricingUnit(winner.unit)
+					? "unknown"
+					: winner.unit,
 			marginalPrice: winner.price ? winner.priceText : "",
 			pricingStatus: winner.price
 				? winner.pricingStatus === "verified-zero"

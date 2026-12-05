@@ -22,7 +22,9 @@ required for direct self-hosted execution.
   extension exports.
 
 `defineResource` reports missing cost as `pricingStatus: "unknown"` with no
-numeric price. Supply cost terms for price-based placement; use
+numeric price. The unit `unknown` is reserved regardless of case or surrounding
+whitespace. Units longer than 128 UTF-16 code units are invalid. Supply
+cost terms for price-based placement; use
 `pricingStatus: "verified-zero"` only when a zero price is supported by the
 provider's evidence. Complete positive terms default to `"estimate"`; a zero
 without that explicit status and any incomplete terms report `"unknown"`.

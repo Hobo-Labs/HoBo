@@ -102,7 +102,9 @@ unpriced candidates are not ranked as free and the decision states that its cost
 optimum is unclaimed; this planning result does not reserve a budget. Catalog
 prices use canonical decimal strings of at most 128 characters and compare exactly.
 A published price fact is used as one set of terms; missing fields are not
-filled from a separate estimate and make its price unknown. A verified zero
+filled from a separate estimate and make its price unknown. The unit `unknown`
+is reserved regardless of case or surrounding whitespace; units longer than
+128 UTF-16 code units are invalid. A verified zero
 must be stated on the individual price source, not only at provider level. Multiple
 price facts for the same capability are rejected with an explicit error; select
 one complete fact before registering the provider. The bounded

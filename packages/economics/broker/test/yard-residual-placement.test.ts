@@ -195,6 +195,40 @@ describe("Yard residual placement evidence", () => {
 		}
 	});
 
+	it("canonicalizes unknown units and rejects oversized units before preparing quotes", () => {
+		const candidate = definition("candidate", "1");
+		candidate.cost.unit = " UNKNOWN ";
+		const request = buildDeploymentRequestFromParts({
+			bindleName: "shop",
+			ownerTenantId: "tenant",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+			resources: [{ resourceId: "api", port: "service", features: [] }],
+		});
+		const input = {
+			request,
+			brokerId: "broker:test",
+			ownerTenantId: "tenant",
+			yardId: "yard:a",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [candidate],
+			},
+		};
+		const result = prepareYardHostingWorkCandidates(input);
+		if ("error" in result) throw new Error(result.error);
+		expect(result.candidates[0]?.placements[0]).toMatchObject({
+			unit: "unknown",
+			pricingStatus: "unknown",
+			marginalPrice: "",
+		});
+		candidate.cost.unit = "x".repeat(129);
+		candidate.cost.pricingStatus = "unknown";
+		expect(prepareYardHostingWorkCandidates(input)).toMatchObject({
+			code: "catalog-price-invalid",
+		});
+	});
+
 	it("restricts prepared quote work to the Yard's declared regions", () => {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
@@ -347,9 +381,16 @@ describe("Yard residual placement evidence", () => {
 		expect((await resolve([zero])).outcome).toBe("rejected");
 	});
 
-	it("rejects a yard price whose unit is unknown", async () => {
+	it.each([
+		"unknown",
+		" UNKNOWN ",
+		"\tUnKnOwN\n",
+	])("rejects a yard price whose unit is %j", async (unit) => {
 		const candidate = definition("unknown-unit", "1");
-		candidate.cost.unit = "unknown";
+		candidate.cost.unit = unit;
+		expect((await resolve([candidate])).outcome).toBe("rejected");
+		candidate.cost.marginalPrice = "0";
+		candidate.cost.pricingStatus = "verified-zero";
 		expect((await resolve([candidate])).outcome).toBe("rejected");
 	});
 
@@ -357,6 +398,13 @@ describe("Yard residual placement evidence", () => {
 		expect(
 			(await resolve([definition("too-long", `0.${"1".repeat(127)}`)])).outcome,
 		).toBe("rejected");
+	});
+
+	it("rejects an oversized yard price unit as invalid", async () => {
+		const oversized = definition("oversized", "1");
+		oversized.cost.unit = "x".repeat(129);
+		oversized.cost.pricingStatus = "unknown";
+		expect(await resolve([oversized])).toMatchObject({ outcome: "rejected" });
 	});
 
 	it("rejects an unrecognized yard pricing status", async () => {

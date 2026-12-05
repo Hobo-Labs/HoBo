@@ -75,9 +75,29 @@ try {
 			"SelectedKnown",
 		],
 		[
-			String.raw`Usable(s, p, u) == /\ u = "known"`,
+			String.raw`Usable(s, p, u) == /\ UnitClass(u) = "known"`,
 			String.raw`Usable(s, p, u) == /\ u \in Units`,
 			"UnitKnown",
+		],
+		[
+			String.raw`Usable(s, p, u) == /\ UnitClass(u) = "known"`,
+			String.raw`Usable(s, p, u) == /\ u # "unknown"`,
+			"UnitKnown",
+		],
+		[
+			String.raw`Usable(s, p, u) == /\ UnitClass(u) = "known"`,
+			String.raw`Usable(s, p, u) == /\ (UnitClass(u) = "known" \/ u = "too-long")`,
+			"UnitKnown",
+		],
+		[
+			String.raw`/\ UnitClass(seenUnit) # "invalid" /\ phase' = "quoted"`,
+			String.raw`/\ phase' = "quoted"`,
+			"QuoteUnitBounded",
+		],
+		[
+			String.raw`QuoteUnit(u) == IF UnitClass(u) = "unknown" THEN "unknown" ELSE u`,
+			String.raw`QuoteUnit(u) == u`,
+			"QuoteUnitCanonical",
 		],
 	] as const;
 	for (const [index, [before, after, invariant]] of mutations.entries()) {
@@ -94,6 +114,9 @@ try {
 		"WitnessZero",
 		"WitnessPositive",
 		"WitnessUnknown",
+		"WitnessUnknownUnitVariant",
+		"WitnessOversizedUnit",
+		"WitnessUnknownQuote",
 	].entries())
 		check(
 			`CatalogPricingWitness${index}`,

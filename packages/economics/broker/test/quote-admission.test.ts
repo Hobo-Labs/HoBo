@@ -73,12 +73,43 @@ function quote(amount: string) {
 }
 
 describe("broker quote-backed admission", () => {
-	it("admits an unpriced catalog candidate only with a separately attested quote", async () => {
+	it("rejects an oversized unknown unit before asking for a quote", async () => {
+		const oversized: BrokerCatalogDefinition = {
+			...definition,
+			cost: {
+				sku: "",
+				unit: "x".repeat(129),
+				marginalPrice: "",
+				pricingStatus: "unknown",
+			},
+		};
+		const quoteRequest = vi.fn(async () => quote("2"));
+		const broker = createBroker({
+			...common,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [oversized],
+			},
+			pricingAuthority: {
+				quote: quoteRequest,
+				attest: () => ({ liabilityBoundUsd: "3" }),
+			},
+		});
+		const result = await broker.resolve(request);
+		expect(result.rejection?.reasons[0]?.code).toBe("catalog-price-invalid");
+		expect(quoteRequest).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		"unknown",
+		" UNKNOWN ",
+		"\tUnKnOwN\n",
+	])("admits an unpriced unit %j only with a separately attested quote", async (unit) => {
 		const unknown: BrokerCatalogDefinition = {
 			...definition,
 			cost: {
 				sku: "",
-				unit: "unknown",
+				unit,
 				marginalPrice: "",
 				pricingStatus: "unknown",
 			},

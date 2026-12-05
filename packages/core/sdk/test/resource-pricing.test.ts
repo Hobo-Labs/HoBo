@@ -14,6 +14,58 @@ it("represents absent provider pricing as unknown instead of a zero estimate", (
 	});
 });
 
+it.each([
+	"unknown",
+	" UNKNOWN ",
+	"\tUnKnOwN\n",
+])("treats the unavailable unit %j as unpriced", (unit) => {
+	for (const cost of [
+		{ sku: "rate", unit, marginalPrice: "1" },
+		{
+			sku: "rate",
+			unit,
+			marginalPrice: "0",
+			pricingStatus: "verified-zero" as const,
+		},
+	]) {
+		const resource = defineResource({
+			type: "kv",
+			with: { providerId: "example", cost },
+		});
+		expect(resource.cost.pricingStatus).toBe("unknown");
+	}
+});
+
+it("accepts a custom unit at the 128-code-unit limit", () => {
+	const resource = defineResource({
+		type: "kv",
+		with: {
+			providerId: "example",
+			cost: { sku: "rate", unit: "x".repeat(128), marginalPrice: "1" },
+		},
+	});
+	expect(resource.cost.pricingStatus).toBe("estimate");
+});
+
+it("rejects an oversized pricing unit, even when pricing is declared unknown", () => {
+	for (const pricingStatus of ["estimate", "unknown"] as const) {
+		expect(() =>
+			defineResource({
+				type: "kv",
+				with: {
+					providerId: "example",
+					cost: {
+						sku: "rate",
+						unit: "x".repeat(129),
+						marginalPrice: "1",
+						pricingStatus,
+					},
+				},
+			}),
+		).toThrow(/with\.cost\.unit/);
+	}
+});
+
 it("preserves an explicitly verified zero price", () => {
 	const resource = defineResource({
 		type: "kv",

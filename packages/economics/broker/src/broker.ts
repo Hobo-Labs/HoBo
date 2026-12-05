@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { clone } from "@bufbuild/protobuf";
+import { isUnavailablePricingUnit } from "@hobo/core";
 import {
 	compareDecimal,
 	type Decimal,
@@ -1393,7 +1394,11 @@ function placeRequirement(
 				definitionId: selected.id,
 				region,
 				sku: selected.sku,
-				unit: selected.price ? selected.unit : selected.unit || "unknown",
+				unit: selected.price
+					? selected.unit
+					: isUnavailablePricingUnit(selected.unit)
+						? "unknown"
+						: selected.unit,
 				marginalPrice: selected.price ? selected.priceText : "",
 				pricingStatus: selected.price
 					? selected.pricingStatus === "verified-zero"

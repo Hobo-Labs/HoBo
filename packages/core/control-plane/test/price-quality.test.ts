@@ -91,13 +91,25 @@ describe("classifyPriceQuality", () => {
 		).toBe("unparseable");
 	});
 
-	it("treats an unknown price unit as unavailable", () => {
+	it.each([
+		"unknown",
+		" UNKNOWN ",
+		"\tUnKnOwN\n",
+	])("treats the unavailable price unit %j as unpriced", (unit) => {
 		expect(
 			classifyPriceQuality({
 				sku: "s",
-				unit: "unknown",
+				unit,
 				marginalPrice: "1",
 				pricingStatus: "estimate",
+			}),
+		).toBe("unpriced");
+		expect(
+			classifyPriceQuality({
+				sku: "s",
+				unit,
+				marginalPrice: "0",
+				pricingStatus: "verified-zero",
 			}),
 		).toBe("unpriced");
 	});
@@ -111,6 +123,29 @@ describe("classifyPriceQuality", () => {
 				pricingStatus: "estimate",
 			}),
 		).toBe("unpriced");
+	});
+
+	it("accepts a custom unit at the 128-code-unit limit", () => {
+		expect(
+			classifyPriceQuality({
+				sku: "s",
+				unit: "x".repeat(128),
+				marginalPrice: "1",
+			}),
+		).toBe("priced");
+	});
+
+	it("classifies oversized units as invalid even for unknown prices", () => {
+		for (const pricingStatus of ["estimate", "unknown"] as const) {
+			expect(
+				classifyPriceQuality({
+					sku: "s",
+					unit: "x".repeat(129),
+					marginalPrice: "1",
+					pricingStatus,
+				}),
+			).toBe("unparseable");
+		}
 	});
 
 	it("bounds catalog decimal strings to 128 characters", () => {

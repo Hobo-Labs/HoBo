@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { EventStore } from "@hobo/core";
+import { type EventStore, isUnavailablePricingUnit } from "@hobo/core";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import {
 	CLOUD_EVENTS,
@@ -152,8 +152,7 @@ export function definitionsFor(
 			: "";
 		const complete =
 			sku.trim().length > 0 &&
-			unit.trim().length > 0 &&
-			unit !== "unknown" &&
+			!isUnavailablePricingUnit(unit) &&
 			marginalPrice.trim().length > 0;
 		const providerStatus = parsePricingStatus(manifest.cost.pricingStatus);
 		const status =
@@ -265,9 +264,7 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 		const hasPrice =
 			isJsonString(cost.marginalPrice) && cost.marginalPrice.trim().length > 0;
 		const hasUnit =
-			isJsonString(cost.unit) &&
-			cost.unit.trim().length > 0 &&
-			cost.unit !== "unknown";
+			isJsonString(cost.unit) && !isUnavailablePricingUnit(cost.unit);
 		const hasSku = isJsonString(cost.sku) && cost.sku.trim().length > 0;
 		const zeroPlaceholder =
 			isJsonString(cost.marginalPrice) &&
