@@ -1375,7 +1375,12 @@ reject until consent and claim evidence are integrated into admission.
 For Yard-first routing, `prepareYardHostingWorkCandidates` enumerates work-bound
 resource and region combinations for independent quotes. Supply one fresh quote
 per candidate; the complete search accepts at most 128 quotes across Yards and
-chooses the lowest affordable total. Affordability checks the shared budget,
+chooses the lowest affordable total for a `min-cost` objective. Among equal
+totals, Yard specificity and then stable Yard identity break ties. Exact Yard
+selection remains restricted to the requested Yard. Without quote evidence,
+matching uses specificity and stable identity without claiming a cost optimum.
+Other Yard objectives are rejected until their ranking evidence is supported.
+Affordability checks the shared budget,
 provider-account limits, entitlement balances, and active unbounded exposure;
 financial evidence accepts at most 256 account rows, entitlement rows, or
 quote components per record, as exported by `MAX_BUDGET_FINANCIAL_ROWS`. The

@@ -497,6 +497,14 @@ export async function resolveBindleDeployment(
 			error instanceof Error ? error.message : "invalid deployment request",
 		);
 	}
+	if (request.objective !== "min-cost")
+		return rejectResult(
+			foldState,
+			emitted,
+			"placement",
+			"unsupported-yard-objective",
+			`unsupported Yard objective: ${request.objective}`,
+		);
 	if (hasUnverifiedCampConstraints(request))
 		return rejectResult(
 			foldState,

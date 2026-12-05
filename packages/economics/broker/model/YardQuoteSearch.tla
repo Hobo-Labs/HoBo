@@ -1,44 +1,48 @@
 -------------------------- MODULE YardQuoteSearch --------------------------
 EXTENDS Naturals, FiniteSets
 CONSTANT Plans
-VARIABLES phase, eligible, price, liability, complete, fresh, unique, bound,
+VARIABLES phase, eligible, price, liability, specificity, complete, fresh, unique, bound,
           durable, policy, chosen
-vars == <<phase, eligible, price, liability, complete, fresh, unique, bound,
+vars == <<phase, eligible, price, liability, specificity, complete, fresh, unique, bound,
           durable, policy, chosen>>
 Init == /\ phase = "ready"
         /\ eligible \in [Plans -> BOOLEAN]
         /\ price \in [Plans -> 0..1]
         /\ liability \in [Plans -> 0..1]
+        /\ specificity \in [Plans -> 0..1]
         /\ complete \in BOOLEAN /\ fresh \in BOOLEAN /\ unique \in BOOLEAN
         /\ bound \in BOOLEAN /\ durable \in BOOLEAN /\ policy \in BOOLEAN
         /\ chosen = "none"
 Affordable == {p \in Plans : eligible[p] /\ liability[p] = 0}
 Minimum(p) == \A q \in Affordable: price[p] <= price[q]
-Stable(p) == p = "a" \/ "a" \notin Affordable \/ price["a"] > price[p]
+Preferred(p, q) == \/ specificity[p] > specificity[q]
+                   \/ /\ specificity[p] = specificity[q] /\ (p = "a" \/ q = "b")
+Stable(p) == \A q \in Affordable: price[q] # price[p] \/ Preferred(p, q)
 Choose == /\ phase = "ready"
           /\ complete /\ fresh /\ unique /\ bound
           /\ Affordable # {}
           /\ \E p \in Affordable: /\ Minimum(p) /\ Stable(p) /\ chosen' = p
           /\ phase' = "selected"
-          /\ UNCHANGED <<eligible, price, liability, complete, fresh, unique,
+          /\ UNCHANGED <<eligible, price, liability, specificity, complete, fresh, unique,
                          bound, durable, policy>>
 EvidenceDrift == /\ phase = "selected"
                  /\ complete' \in {complete, FALSE} /\ fresh' \in {fresh, FALSE}
                  /\ unique' \in {unique, FALSE} /\ bound' \in {bound, FALSE}
                  /\ durable' \in {durable, FALSE} /\ policy' \in {policy, FALSE}
-                 /\ UNCHANGED <<phase, eligible, price, liability, chosen>>
+                 /\ UNCHANGED <<phase, eligible, price, liability, specificity, chosen>>
 Reserve == /\ phase = "selected"
            /\ complete /\ fresh /\ unique /\ bound /\ durable /\ policy
            /\ phase' = "reserved"
-           /\ UNCHANGED <<eligible, price, liability, complete, fresh, unique,
+           /\ UNCHANGED <<eligible, price, liability, specificity, complete, fresh, unique,
                           bound, durable, policy, chosen>>
 Reject == /\ phase \in {"ready", "selected"} /\ phase' = "rejected"
-          /\ UNCHANGED <<eligible, price, liability, complete, fresh, unique,
+          /\ UNCHANGED <<eligible, price, liability, specificity, complete, fresh, unique,
                          bound, durable, policy, chosen>>
 Spec == Init /\ [][Choose \/ EvidenceDrift \/ Reserve \/ Reject]_vars
 TypeOK == /\ phase \in {"ready", "selected", "reserved", "rejected"}
           /\ eligible \in [Plans -> BOOLEAN] /\ price \in [Plans -> 0..1]
-          /\ liability \in [Plans -> 0..1] /\ chosen \in Plans \cup {"none"}
+          /\ liability \in [Plans -> 0..1] /\ specificity \in [Plans -> 0..1]
+          /\ chosen \in Plans \cup {"none"}
 SelectedCheapest == phase \in {"selected", "reserved"} =>
                     chosen \in Affordable /\ Minimum(chosen) /\ Stable(chosen)
 ReservedAuthorized == phase = "reserved" =>
@@ -46,4 +50,7 @@ ReservedAuthorized == phase = "reserved" =>
 WitnessReservation == ~(phase = "reserved")
 WitnessExpiredRejected == ~(phase = "rejected" /\ chosen # "none" /\ ~fresh)
 WitnessNoAffordable == ~(phase = "rejected" /\ Affordable = {})
+WitnessCheaperLessSpecific == ~(phase = "selected" /\ chosen = "b" /\
+    Affordable = Plans /\ price["a"] = 1 /\ price["b"] = 0 /\
+    specificity["a"] = 1 /\ specificity["b"] = 0)
 =============================================================================

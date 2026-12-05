@@ -58,7 +58,8 @@ async function evaluate(
 		| "reservation-scope"
 		| "expire-during-reservation"
 		| "reservation-mutated-later"
-		| "incomparable-units",
+		| "incomparable-units"
+		| "unsupported-objective",
 ) {
 	let now = "2026-10-29T12:00:00Z";
 	const dir = mkdtempSync(join(tmpdir(), "yard-competing-quotes-"));
@@ -110,7 +111,8 @@ async function evaluate(
 	try {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			yard: placementYard("template", LOCAL_HOST_PROVIDER_ID),
+			objective: mode === "unsupported-objective" ? "min-latency" : "min-cost",
+			yard: placementYard("a", LOCAL_HOST_PROVIDER_ID),
 			selectionMode: "compatible-or-generate",
 			ownerTenantId: "tenant",
 			resources: [
@@ -397,6 +399,19 @@ async function evaluate(
 		rmSync(dir, { recursive: true, force: true });
 	}
 }
+
+it("rejects unsupported objectives without reserving a budget", async () => {
+	const { result, reserved } = await evaluate("unsupported-objective");
+	expect(result.outcome).toBe("rejected");
+	expect(result.reasons).toEqual([
+		{
+			plane: "placement",
+			code: "unsupported-yard-objective",
+			message: "unsupported Yard objective: min-latency",
+		},
+	]);
+	expect(reserved).toBe(0);
+});
 
 it.each([
 	"complete",

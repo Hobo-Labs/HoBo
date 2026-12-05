@@ -28,6 +28,11 @@ export function matchYard(
 	},
 ): YardMatchDecision {
 	const layoutHash = contentHashOf(request.requestedLayout) as ContentHash;
+	if (options.objective !== undefined && options.objective !== "min-cost")
+		return decision(request, layoutHash, inventory, [], options, {
+			outcome: "rejected",
+			rationale: `unsupported Yard objective: ${options.objective}`,
+		});
 	if (hasUnverifiedYardCamps(request.requestedLayout))
 		return decision(request, layoutHash, inventory, [], options, {
 			outcome: "rejected",
@@ -41,22 +46,30 @@ export function matchYard(
 			});
 			if (!options.economicCosts) return candidate;
 			const cost = options.economicCosts.get(yard.yardId);
+			const validCost =
+				cost !== undefined && Number.isSafeInteger(cost) && cost >= 0;
 			const rankInputs: YardCandidateDecision["rankInputs"] = {
 				...candidate.rankInputs,
 			};
-			if (cost !== undefined)
-				Object.assign(rankInputs, { totalCostMicros: cost });
+			if (validCost) Object.assign(rankInputs, { totalCostMicros: cost });
 			return Object.freeze({
 				...candidate,
-				compatible: candidate.compatible && cost !== undefined,
+				compatible: candidate.compatible && validCost,
 				hardFailures: Object.freeze([
 					...candidate.hardFailures,
-					...(cost === undefined ? ["budget-quote-ineligible"] : []),
+					...(!validCost ? ["budget-quote-ineligible"] : []),
 				]),
 				rankInputs: Object.freeze(rankInputs),
 			});
 		})
-		.sort((a, b) => compareCandidates(a, b, options.objective ?? "min-cost"));
+		.sort((a, b) =>
+			compareCandidates(
+				a,
+				b,
+				options.objective ?? "min-cost",
+				options.economicCosts !== undefined,
+			),
+		);
 
 	const compatible = candidates.filter((c) => c.compatible);
 	const mode: YardSelectionMode = request.selectionMode;
@@ -279,8 +292,14 @@ function compareCandidates(
 	a: YardCandidateDecision,
 	b: YardCandidateDecision,
 	objective: string,
+	hasEconomicCosts: boolean,
 ): number {
 	if (a.compatible !== b.compatible) return a.compatible ? -1 : 1;
+	if (a.compatible && objective === "min-cost" && hasEconomicCosts) {
+		const ca = Number(a.rankInputs.totalCostMicros);
+		const cb = Number(b.rankInputs.totalCostMicros);
+		if (ca !== cb) return ca - cb;
+	}
 	const sa = a.specificity;
 	const sb = b.specificity;
 	const keys: (keyof YardMatchSpecificity)[] = [
@@ -293,11 +312,6 @@ function compareCandidates(
 	];
 	for (const key of keys) {
 		if (sa[key] !== sb[key]) return Number(sb[key]) - Number(sa[key]);
-	}
-	if (objective === "min-cost") {
-		const ca = Number(a.rankInputs.totalCostMicros ?? 0);
-		const cb = Number(b.rankInputs.totalCostMicros ?? 0);
-		if (ca !== cb) return ca - cb;
 	}
 	return a.yardId < b.yardId ? -1 : a.yardId > b.yardId ? 1 : 0;
 }

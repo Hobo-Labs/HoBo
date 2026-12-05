@@ -114,6 +114,7 @@ try {
 		"WitnessReservation",
 		"WitnessExpiredRejected",
 		"WitnessNoAffordable",
+		"WitnessCheaperLessSpecific",
 	].entries())
 		check(
 			`YardQuoteSearchWitness${index}`,
