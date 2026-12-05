@@ -18,6 +18,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./yard": {
+			"types": "./dist/yard.d.ts",
+			"default": "./dist/yard.js"
+		},
 		"./cloudflare": {
 			"types": "./dist/cloudflare.d.ts",
 			"default": "./dist/cloudflare.js"
@@ -266,6 +270,10 @@
 			"types": "./dist/better-auth/index.d.ts",
 			"default": "./dist/better-auth/index.js"
 		},
+		"./existing-connection": {
+			"types": "./dist/existing-connection.d.ts",
+			"default": "./dist/existing-connection.js"
+		},
 		"./host/sqlite": {
 			"types": "./dist/host/sqlite/domain-platform.d.ts",
 			"default": "./dist/host/sqlite/domain-platform.js"
@@ -303,7 +311,8 @@
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-core": "workspace:*",
-		"@hobo/runtime-core": "workspace:*"
+		"@hobo/runtime-core": "workspace:*",
+		"@hobo/yards": "workspace:*"
 	},
 	"peerDependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.87",
@@ -434,7 +443,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json && tsc -p tsconfig.domain-build.json",
-		"typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.domain-build.json && tsc --noEmit -p tsconfig.domain-tests.json",
+		"typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.domain-build.json && tsc --noEmit -p tsconfig.domain-tests.json && tsc --noEmit -p tsconfig.yard-tests.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.secret-tests.json && tsc --noEmit -p tsconfig.kv-actor-tests.json && tsc --noEmit -p tsconfig.kv-tests.json && tsc --noEmit -p tsconfig.http-kv-tests.json && tsc --noEmit -p tsconfig.http-queue-tests.json && tsc --noEmit -p tsconfig.capability-tests.json && tsc --noEmit -p tsconfig.aws-tests.json && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json && tsc --noEmit -p tsconfig.domain-tests.json",
 		"test": "vitest run",

@@ -2,12 +2,6 @@
  * Slot-keyed Yard authoring — the ergonomic surface that **compiles down to**
  * the binding rows `yard()` already parses (ADR-0157).
  *
- * Today an operator authors a Yard by typing raw rows:
- * `{ profile: "data.postgres/v1", productId: "aws.rds-postgres/v1", … }`.
- * Those rows are the planner's IR. They are the right thing to *store* and the
- * wrong thing to *type*: a magic string carries no autocomplete, no slot
- * vocabulary, and no check that the row you wrote belongs where you put it.
- *
  * This module makes the rows a compile target. Three properties are
  * load-bearing and easy to lose:
  *
@@ -47,7 +41,8 @@ import {
 } from "./binding.js";
 import { deepFreeze, isPlainObject, requireName } from "./canonical.js";
 import { isJsonString } from "./json.js";
-import { type Yard, yard } from "./yard.js";
+import { isProviderYard, type ProviderYard } from "./provider-yard.js";
+import { isYard, type Yard, yard } from "./yard.js";
 
 export const STATION_MANIFEST_CONTRACT = "hobo.station-manifest/v1";
 
@@ -115,17 +110,17 @@ export type DefineYardConfig = YardSlots & {
 	readonly camps?: readonly Camp[];
 };
 
-export interface DefineStationConfig {
+export interface DefineStationConfig<Y extends ProviderYard = ProviderYard> {
 	readonly isolation?: {
 		readonly tenant?: string;
 		readonly residency?: string;
 		readonly airgap?: boolean;
 		readonly trustDomain?: string;
 	};
-	readonly yards: readonly Yard[];
+	readonly yards: readonly Y[];
 }
 
-export interface StationManifest {
+export interface StationManifest<Y extends ProviderYard = ProviderYard> {
 	readonly contract: typeof STATION_MANIFEST_CONTRACT;
 	readonly name: string;
 	readonly isolation: Readonly<{
@@ -135,7 +130,7 @@ export interface StationManifest {
 		trustDomain: string;
 	}>;
 	readonly yardRefs: readonly string[];
-	readonly yards: readonly Yard[];
+	readonly yards: readonly Y[];
 }
 
 const SLOT_BY_PROFILE_FAMILY: ReadonlyMap<string, CapabilitySlot> = new Map<
@@ -209,10 +204,10 @@ export function slotOf(
  * hands the manifest to `station()`; this package stays free of a `@hobo/stations`
  * import so Stations stay free of Yard coupling.
  */
-export function defineStation(
+export function defineStation<const Y extends ProviderYard>(
 	name: string,
-	config: DefineStationConfig,
-): StationManifest {
+	config: DefineStationConfig<Y>,
+): StationManifest<Y> {
 	requireName("station name", name);
 	if (!isPlainObject(config)) {
 		throw new TypeError("defineStation config must be an object");
@@ -230,8 +225,10 @@ export function defineStation(
 
 	const names = new Set<string>();
 	for (const entry of yards) {
-		if (!isYard(entry)) {
-			throw new TypeError("defineStation yards must be parsed Yard objects");
+		if (!isProviderYard(entry)) {
+			throw new TypeError(
+				"defineStation yards must be configured provider Yards with executable primitive mappings",
+			);
 		}
 		if (names.has(entry.name)) {
 			throw new StationDefineError(
@@ -256,7 +253,7 @@ export function defineStation(
 			trustDomain: isolation.trustDomain ?? `${name}.hobo.local`,
 		},
 		yardRefs: [...names].sort(),
-		yards: [...yards].sort(compareYardNames),
+		yards: [...yards],
 	});
 }
 
@@ -311,10 +308,6 @@ function profileFamily(profile: string): string {
 	return cut === -1 ? profile : profile.slice(0, cut);
 }
 
-function isYard<T>(value: T): value is T & Yard {
-	return isPlainObject(value) && value.kind === "yard";
-}
-
 function isSlotBindingList(
 	value: SlotBinding | readonly SlotBinding[],
 ): value is readonly SlotBinding[] {
@@ -348,9 +341,4 @@ function resolveRegions(
 		);
 	}
 	return [region];
-}
-
-function compareYardNames(a: Yard, b: Yard): number {
-	if (a.name === b.name) return 0;
-	return a.name < b.name ? -1 : 1;
 }
