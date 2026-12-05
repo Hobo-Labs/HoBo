@@ -108,7 +108,7 @@ export type RunnerControllerContainers = Pick<
 	DockerDriver,
 	"create" | "start" | "stop" | "remove" | "isRunning"
 > &
-	Required<Pick<DockerDriver, "inspectImage" | "listWorkerContainers">> &
+	Required<Pick<DockerDriver, "inspectImage" | "list">> &
 	Pick<DepsImageDockerPort, "pull">;
 
 export const CONTROLLER_DIGEST_LABEL = "hobo.ci/controller-digest";
@@ -235,7 +235,7 @@ const CONTAINER_METHODS = [
 	"create",
 	"inspectImage",
 	"isRunning",
-	"listWorkerContainers",
+	"list",
 	"pull",
 	"remove",
 	"start",
@@ -520,10 +520,12 @@ async function listControllers(
 		);
 		return controller ? [controller] : [];
 	}
-	return (await port.containers.listWorkerContainers()).flatMap((container) => {
-		const controller = controllerOf(container);
-		return controller ? [controller] : [];
-	});
+	return (await port.containers.list("hobo.ci/isolated=1")).flatMap(
+		(container) => {
+			const controller = controllerOf(container);
+			return controller ? [controller] : [];
+		},
+	);
 }
 
 async function snapshot(host: WiredHost, requested = 0): Promise<HostSnapshot> {

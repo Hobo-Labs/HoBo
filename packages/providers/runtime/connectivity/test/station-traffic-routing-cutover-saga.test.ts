@@ -17,6 +17,8 @@ import {
 } from "@hobo/stations";
 import { test } from "vitest";
 
+import { observation } from "../../../core/stations/test/fixtures/cutover-health.js";
+
 const tenantId = parseTenantId("tenant-a");
 
 function policyDecision(): PolicyDecision {
@@ -81,8 +83,8 @@ function cutoverOptions(
 		policyDecision: policyDecision(),
 		port: seededSimplePort(),
 		precondition: validPrecondition(),
-		healthGate: () => true,
-		restorationHealthGate: () => true,
+		healthGate: (input) => observation(input, true),
+		restorationHealthGate: (input) => observation(input, true),
 		beforeApply: async () => {},
 		fromBackendId: "backend:a",
 		toBackendId: "backend:b",
@@ -233,9 +235,11 @@ test("hysteresis: one health flap below the threshold holds and re-probes instea
 	const result = await executeRoutingCutover(
 		cutoverOptions({
 			consecutiveFailuresToRollback: 2,
-			healthGate: ({ percent }) => {
+			healthGate: (input) => {
+				const { percent } = input;
 				probes += 1;
-				return !(percent === 50 && probes === 2);
+
+				return observation(input, !(percent === 50 && probes === 2));
 			},
 		}),
 	);
@@ -252,7 +256,7 @@ test("hysteresis: consecutive failures at the threshold roll back with the strea
 	const result = await executeRoutingCutover(
 		cutoverOptions({
 			consecutiveFailuresToRollback: 2,
-			healthGate: ({ percent }) => percent < 50,
+			healthGate: (input) => observation(input, input.percent < 50),
 		}),
 	);
 	assert.equal(result.rolledBack, true);

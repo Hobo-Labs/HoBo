@@ -23,6 +23,7 @@ it("#3488: a saturated PR batch does not claim a busy pool's already claimed slo
 		},
 	];
 	const decision = await divertSaturatedPrBatch({
+		authorizePrepaid: async () => true,
 		read: readQueue(
 			runnerPage({ label: "hobo", idle: 1 }, { label: "boat", idle: 1 }),
 			jobs,

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/site/public/favicon.svg" width="110" alt="HoBo">
+  <img src="apps/site/public/favicon.svg" width="110" alt="Bo, HoBo’s soot-sprite mascot carrying a bindle">
 </p>
 
 # HoBo

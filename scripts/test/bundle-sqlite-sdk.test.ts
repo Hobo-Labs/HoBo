@@ -17,6 +17,11 @@ import { it } from "vitest";
 import * as originalSqlite from "../../packages/data/eventstore-sqlite/src/index.js";
 import * as originalRuntime from "../../packages/runtime/core/src/index.js";
 import {
+	prepareRuntimeGroundingManifest,
+	vendorRuntimeGrounding,
+} from "../ci/vendor-runtime-grounding.mts";
+import { packageDirForName } from "../lib/workspace-packages.mts";
+import {
 	bundleSqliteSdk,
 	prepareSqliteSdkManifest,
 	SQLITE_SDK_BUNDLED_DIRS,
@@ -25,11 +30,6 @@ import {
 	applyScopeToManifest,
 	loadNpmScopeMap,
 } from "../release/npm-publish-scope.mts";
-import {
-	prepareRuntimeGroundingManifest,
-	vendorRuntimeGrounding,
-} from "../ci/vendor-runtime-grounding.mts";
-import { packageDirForName } from "../lib/workspace-packages.mts";
 
 const run = promisify(execFile);
 const root = join(import.meta.dirname, "../..");
@@ -269,7 +269,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 				import { ImmutableJournalError as CoreError, EventStoreError } from "@hobo/core";
 				import { ImmutableJournalError as RoutingError } from "@hobo/economics-backend-routing";
 				assert.equal(CoreError, RoutingError);
-				assert(new sqlite.MigrationFailureError("proof") instanceof EventStoreError);
+				assert(new sqlite.JournalFormatError("proof") instanceof EventStoreError);
 				const db = sqlite.createMemoryNodeSqliteDriver();
 				db.exec("create table t (v integer); insert into t values (42)");
 				assert.equal(db.prepare("select v from t").get().v, 42n);

@@ -4,6 +4,7 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
+import { type ConfigSensitivity, sensitivityForField } from "@hobo/core";
 import type { SecretSourceRank } from "./config-types.js";
 import type { JsonValue } from "./json.js";
 
@@ -220,7 +221,7 @@ export function asHoboSecretsStore(port: SecretsPort): HoboSecretsStore {
 	};
 }
 
-export type ConfigSensitivity = "public" | "internal" | "sensitive";
+export type { ConfigSensitivity } from "@hobo/core";
 
 export type ResolvedConfigEntry = Readonly<{
 	name: string;
@@ -229,20 +230,15 @@ export type ResolvedConfigEntry = Readonly<{
 	value?: unknown;
 	valueRef?: string;
 	versionId?: string;
-	sensitive: boolean;
 	/** ADR-0142 classification. */
 	sensitivity: ConfigSensitivity;
 	/** Agent-safe placeholder when sensitive. */
 	placeholder: string;
 }>;
 
-function sensitivityOf(sensitive: boolean): ConfigSensitivity {
-	return sensitive ? "sensitive" : "public";
-}
-
 export type ResolutionLadderInput = Readonly<{
 	name: string;
-	sensitive: boolean;
+	sensitivity: ConfigSensitivity;
 	preferredSource: SecretSourceRank;
 	/** Allowed ranks from policy (deny-ceiling). */
 	allowedSources: readonly SecretSourceRank[];
@@ -267,6 +263,7 @@ export async function resolveConfigEntry(
 	| Readonly<{ status: "resolved"; entry: ResolvedConfigEntry }>
 	| Readonly<{ status: "denied"; reason: string; code: string }>
 > {
+	const sensitivity = sensitivityForField(input);
 	const ranks: SecretSourceRank[] = [
 		"bound-resource",
 		"provider-federation",
@@ -289,13 +286,13 @@ export async function resolveConfigEntry(
 					entry: {
 						name: input.name,
 						source,
-						sensitive: input.sensitive,
-						sensitivity: sensitivityOf(input.sensitive),
+						sensitivity,
 						valueRef: `tokenref://bound/${input.name}`,
-						placeholder: input.sensitive
-							? `[REDACTED:bound-resource:${input.name}]`
-							: String(token),
-						...(input.sensitive ? undefined : { value: token }),
+						placeholder:
+							sensitivity !== "public"
+								? `[REDACTED:bound-resource:${input.name}]`
+								: String(token),
+						...(sensitivity === "public" ? { value: token } : undefined),
 					},
 				};
 			}
@@ -308,7 +305,6 @@ export async function resolveConfigEntry(
 					entry: {
 						name: input.name,
 						source,
-						sensitive: true,
 						sensitivity: "sensitive",
 						valueRef: accessed.valueRef,
 						versionId: accessed.versionId,
@@ -319,7 +315,7 @@ export async function resolveConfigEntry(
 			}
 		}
 		if (source === "camp-value" && input.campValue !== undefined) {
-			if (input.sensitive) {
+			if (sensitivity === "sensitive") {
 				// Sensitive must not come from camp-value.
 				continue;
 			}
@@ -328,11 +324,15 @@ export async function resolveConfigEntry(
 				entry: {
 					name: input.name,
 					source,
-					sensitive: false,
-					sensitivity: "public",
-					value: input.campValue,
+					sensitivity,
+					...(sensitivity === "public"
+						? { value: input.campValue }
+						: undefined),
 					valueRef: `camp://${input.name}`,
-					placeholder: String(input.campValue),
+					placeholder:
+						sensitivity === "public"
+							? String(input.campValue)
+							: `[REDACTED:camp-value:${input.name}]`,
 				},
 			};
 		}
@@ -347,7 +347,6 @@ export async function resolveConfigEntry(
 				entry: {
 					name: input.name,
 					source,
-					sensitive: true,
 					sensitivity: "sensitive",
 					valueRef: `staticref://${input.name}/${versionId}`,
 					versionId,

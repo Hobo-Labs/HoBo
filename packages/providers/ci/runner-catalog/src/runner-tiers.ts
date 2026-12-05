@@ -5,7 +5,6 @@ import {
 	selectRunnerTier as selectTier,
 	selectRunnerVerification as selectVerification,
 } from "@hobo/ci-core/runner-routing/tiers";
-import { OVERFLOW_BACKEND_ORDER } from "./runner-tier-order.js";
 
 export type {
 	RunnerTierState,
@@ -31,19 +30,18 @@ export function isOverflowRunnerLabel(labels: readonly string[]): boolean {
 export function selectRunnerTier(input: {
 	members: readonly RunnerTierState[];
 	currentLabels: readonly string[];
+	selectedMemberId?: string | undefined;
 }): RunnerTierSelection | undefined {
-	return selectTier({ ...input, overflowOrder: OVERFLOW_BACKEND_ORDER });
+	return selectTier(input);
 }
 
 export function selectRunnerVerification(input: {
 	members: readonly RunnerTierState[];
 	unknownMembers: readonly string[];
 	localSignoffEnabled: boolean;
+	selectedMemberId?: string | undefined;
 }): RunnerVerificationSelection {
-	return selectVerification({
-		...input,
-		overflowOrder: OVERFLOW_BACKEND_ORDER,
-	});
+	return selectVerification(input);
 }
 
 export type Agent37PoolPolicy = Readonly<{
@@ -94,7 +92,7 @@ export function queuedDemandLabels(
 ): string[] {
 	const hostedGithub =
 		leaseProvider === "github" &&
-		(offerBackend === "gh-actions" || offerBackend === "") &&
+		offerBackend === "gh-actions" &&
 		offerRunsOn.length > 0;
 	const arc =
 		offerBackend === "gh-actions" &&
@@ -122,10 +120,14 @@ export function isIsolatedProvider(
 	backend: string,
 	runsOn: string,
 ): boolean {
-	if (provider === "hobo-box-worker") return true;
+	if (provider === "hobo-box-worker")
+		return (
+			backend === "isolated-container" && runsOn === "hobo-isolated-worker"
+		);
 	return (
 		provider === "kubernetes" &&
 		backend === "isolated-container" &&
-		runsOn === "hobo-isolated-worker"
+		runsOn.length > 0 &&
+		runsOn !== "hobo-isolated-worker"
 	);
 }

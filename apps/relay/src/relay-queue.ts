@@ -52,7 +52,6 @@ export type RelayQueueMessage =
 			source: "static" | "hobo-ci";
 			platformSchedule: boolean;
 	  }>
-	| Readonly<{ kind: "wakeup"; deliveryId: string }>
 	| Readonly<{ kind: "manual" }>;
 
 const DELIVERY_ID = /^[A-Za-z0-9-]{1,100}$/u;
@@ -79,8 +78,8 @@ const Repair = z.object({
 	source: z.enum(["static", "hobo-ci"]),
 	name: z.literal("hobo-ci-repair"),
 });
+
 const Untagged = z.record(z.string(), z.json());
-const Wakeup = z.object({ deliveryId: z.string().regex(DELIVERY_ID) });
 
 function isStepKind(value: string): value is HostedLeaseStepKind {
 	return STEP_KINDS.has(value);
@@ -162,13 +161,8 @@ export function parseRelayQueueMessage(value: JsonValue): RelayQueueMessage {
 	const untagged = Untagged.safeParse(value);
 	if (!untagged.success) throw new RelayQueueMessageError("unknown");
 	const fields = untagged.data;
-	if ("deliveryId" in fields) {
-		if ("source" in fields || "name" in fields)
-			throw new RelayQueueMessageError("ambiguous");
-		const wakeup = Wakeup.safeParse(fields);
-		if (!wakeup.success) throw new RelayQueueMessageError("wakeup");
-		return { kind: "wakeup", deliveryId: wakeup.data.deliveryId };
-	}
+	if ("kind" in fields || "deliveryId" in fields)
+		throw new RelayQueueMessageError("unknown");
 	const repair = Repair.safeParse(fields);
 	if (!repair.success) throw new RelayQueueMessageError("unknown");
 	return {
@@ -211,8 +205,6 @@ export function encodeRelayQueueMessage(message: RelayQueueMessage): JsonValue {
 			);
 		case "repair":
 			return { source: message.source, name: "hobo-ci-repair" };
-		case "wakeup":
-			return { deliveryId: message.deliveryId };
 		case "manual":
 			return null;
 	}

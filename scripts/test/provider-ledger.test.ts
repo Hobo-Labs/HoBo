@@ -227,6 +227,7 @@ describe("every enabled provider is routable or refused for a stated reason", ()
 							limits: settings.limits,
 							publicRepository: true,
 							admitOnDemand: true,
+							authorizePrepaid: async (runner) => runner === candidate.label,
 						})
 					)?.runner,
 				);
@@ -572,6 +573,7 @@ describe("on-demand provider capacity", () => {
 			publicRepository: true,
 			observePrepaid: observe,
 			admitOnDemand: true,
+			authorizePrepaid: async (runner) => runner === DEPOT,
 		});
 
 	it("routes to an on-demand provider with included minutes and a recent pickup", async () => {

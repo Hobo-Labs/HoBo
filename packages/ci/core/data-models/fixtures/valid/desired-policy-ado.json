@@ -23,7 +23,7 @@
     "timeZone": "UTC"
   },
   "routing": {
-    "strategy": "lowest-total-incremental-cost",
+    "strategy": "min-cost",
     "noEligibleProvider": "queue",
     "unknownAllocation": "zero"
   },
@@ -32,5 +32,21 @@
       "fraction": 1,
       "allow": []
     }
-  ]
+  ],
+  "budgetPolicy": {
+    "schemaVersion": "hobo.budget-policy/v1",
+    "tenantId": "acme",
+    "budgetId": "ci",
+    "periodId": "manual-1",
+    "revision": "r1",
+    "workloads": [
+      "ci"
+    ],
+    "currency": "USD",
+    "limitMicros": 100000000,
+    "objective": "min-cost",
+    "enforcement": "conservative",
+    "periodKind": "manual",
+    "constraints": []
+  }
 }

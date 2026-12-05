@@ -15,7 +15,10 @@ import type {
 	IsolatedRunnerHost,
 } from "@hobo/ci-gh-actions";
 import { z } from "zod";
-import type { IsolatedSandboxConfiguration } from "./isolated-sandbox.js";
+import type {
+	IsolatedSandboxConfiguration,
+	SandboxDiscoveryScope,
+} from "./isolated-sandbox.js";
 import type { ProxySandboxCreate } from "./proxy-sandbox.js";
 import {
 	ProxyStartupError,
@@ -39,7 +42,10 @@ export interface IsolatedSandboxDriver {
 	create(
 		config: IsolatedSandboxConfiguration,
 	): Promise<{ name: string; sessionId: string; expiresAt?: number }>;
-	discover(name: string): Promise<{ sessionId: string }>;
+	discover(
+		name: string,
+		scope?: SandboxDiscoveryScope,
+	): Promise<{ sessionId: string }>;
 	prepare(name: string, sessionId: string): Promise<void>;
 	start(
 		name: string,

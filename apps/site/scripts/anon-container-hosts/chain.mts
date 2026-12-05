@@ -1,4 +1,4 @@
-import type { DebugFields } from "../../src/lib/json-inspect.js";
+
 import {
 	isRateLimitMessage,
 	readHostCooldown,
@@ -49,30 +49,6 @@ function defaultHosts(kind: AnonHostChainKind): readonly AnonContainerHostId[] {
 		default:
 			return NODE_DYNAMIC_DEFAULT;
 	}
-}
-
-function debugLog(
-	hypothesisId: string,
-	location: string,
-	message: string,
-	data: DebugFields,
-): void {
-	fetch("http://127.0.0.1:7655/ingest/eac23247-0462-43c4-8e6e-14b2a6cecba6", {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			"X-Debug-Session-Id": "2dc295",
-		},
-		body: JSON.stringify({
-			sessionId: "2dc295",
-			runId: process.env.HOBO_DEBUG_RUN_ID ?? "pre-fix",
-			hypothesisId,
-			location,
-			message,
-			data,
-			timestamp: Date.now(),
-		}),
-	}).catch(() => {});
 }
 
 async function tryHost(
@@ -143,13 +119,6 @@ export async function runAnonHostChain(
 	const hosts = input.hosts ?? defaultHosts(input.chainKind);
 	const attempts: AnonHostChainFailure[] = [];
 
-	debugLog("H1", "chain.mts:entry", "anon host chain start", {
-		chainKind: input.chainKind,
-		hosts: [...hosts],
-		mock: Boolean(input.mock),
-		hasSourceImage: Boolean(input.sourceImage),
-	});
-
 	for (const host of hosts) {
 		const cooldown = input.mock ? null : await readHostCooldown(host);
 		if (cooldown) {
@@ -158,27 +127,11 @@ export async function runAnonHostChain(
 				message: `cooldown until ${new Date(cooldown.until).toISOString()}: ${cooldown.reason}`,
 				skippedCooldown: true,
 			});
-			debugLog("H3", "chain.mts:skip-cooldown", "skip host (cooldown)", {
-				host,
-				until: cooldown.until,
-			});
 			continue;
 		}
 
 		try {
-			debugLog("H2", "chain.mts:try", "one-shot host attempt", { host });
 			const result = await tryHost(host, input);
-			debugLog("H2", "chain.mts:ok", "host succeeded", {
-				host,
-				urlHost: (() => {
-					try {
-						return new URL(result.url).hostname;
-					} catch {
-						return "(bad-url)";
-					}
-				})(),
-				mocked: Boolean(result.mocked),
-			});
 			return {
 				...result,
 				fallbackFrom:
@@ -198,20 +151,11 @@ export async function runAnonHostChain(
 				message: message.slice(0, 400),
 				cooledDown: rateLimited,
 			});
-			debugLog("H4", "chain.mts:fail", "host failed (continue)", {
-				host,
-				rateLimited,
-				message: message.slice(0, 200),
-			});
 		}
 	}
 
 	const error = `Anon host chain exhausted (${input.chainKind}): ${attempts
 		.map((a) => `${a.host}: ${a.message}`)
 		.join(" | ")}`;
-	debugLog("H5", "chain.mts:exhausted", "all hosts failed", {
-		chainKind: input.chainKind,
-		attemptCount: attempts.length,
-	});
 	return { ok: false, attempts, error };
 }

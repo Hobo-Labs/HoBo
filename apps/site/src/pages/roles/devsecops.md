@@ -54,7 +54,7 @@ A production-shaped config:
 			"scopeKind": "junction",
 			"objective": "min-cost",
 			"allowedRegions": ["eu-west-1", "eu-central-1"],
-			"deniedProviders": ["legacy-vendor"],
+			"deniedProviders": ["excluded-vendor"],
 			"requireExplicitCamps": true
 		}
 	],

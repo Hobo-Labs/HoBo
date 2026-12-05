@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-type Edit = { file: 'route-runner.mts' | 'runner-routing.mts' | 'pool-routing.mts' | 'pick-job.mts'; find: string; replace: string };
+type Edit = { file: 'route-runner.mts' | 'runner-routing.mts' | 'pool-routing.mts' | 'pick-job.mts' | 'pool-authorization.ts'; find: string; replace: string };
 type Regression = { name: string; fix: string; was?: string; bug: string; edits: Edit[] };
 
 const repo = path.resolve('.');
@@ -31,10 +31,12 @@ function copyTree(dir: string, edits: readonly Edit[]) {
   mkdirSync(path.join(dir, 'scripts', 'ci'), { recursive: true });
   mkdirSync(path.join(dir, 'scripts', 'test', 'support'), { recursive: true });
   for (const file of CI_FILES) cpSync(path.join(repo, 'scripts', 'ci', file), path.join(dir, 'scripts', 'ci', file));
+  mkdirSync(path.join(dir, 'packages', 'ci', 'core', 'src'), { recursive: true });
+  cpSync(path.join(repo, 'packages', 'ci', 'core', 'src', 'pool-authorization.ts'), path.join(dir, 'packages', 'ci', 'core', 'src', 'pool-authorization.ts'));
   for (const file of [SUPPORT, ...properties.map(propertyFile)])
     cpSync(path.join(testsDir, file), path.join(dir, 'scripts', 'test', file));
   for (const edit of edits) {
-    const target = path.join(dir, 'scripts', 'ci', edit.file);
+    const target = edit.file === 'pool-authorization.ts' ? path.join(dir, 'packages', 'ci', 'core', 'src', edit.file) : path.join(dir, 'scripts', 'ci', edit.file);
     const text = readFileSync(target, 'utf8');
     const at = text.indexOf(edit.find);
     if (at === -1 || text.indexOf(edit.find, at + 1) !== -1)

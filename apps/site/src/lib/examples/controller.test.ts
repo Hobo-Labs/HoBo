@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { type ExampleCatalogEntry, loadExamplesCatalog } from "./catalog.js";
+import type { ExampleYard } from "./catalog-contract.js";
+import { loadExamplesCatalog } from "./catalog.js";
 import {
 	allYardUiTargetIds,
 	buildYardUiOptions,
 	composePoolDeploySource,
 	defaultSelectedStationIds,
-	defaultSelectedTargetIds,
 	HOST_SANDBOX_TOKENS,
 	mapConcurrent,
 	normalizeBase,
@@ -28,20 +28,16 @@ import { resolveDemoPolicy } from "./demo-policies.js";
 import type { DeployedStation } from "./station-registry.js";
 import { loadYardDeploySources } from "./yard-deploy-source.js";
 
-function selectedTargetPlan(example: ExampleCatalogEntry) {
-	const selected = defaultSelectedTargetIds(example);
-	const stations: DeployedStation[] = example.topology.yards
-		.filter((yard) => selected.has(yard.targetId))
-		.map((yard) => ({
-			id: `station:test:${yard.targetId}`,
-			targetId: yard.targetId,
-			yardId: yard.id,
-			providerId: yard.providerId,
-			policy: resolveDemoPolicy("local-only"),
-			label: yard.targetId,
-			createdAt: "2026-08-05T00:00:00.000Z",
-		}));
-	return resolveExampleStationPlan(example, stations);
+function registeredStations(yards: readonly ExampleYard[]): DeployedStation[] {
+	return yards.map((yard) => ({
+		id: `station:${yard.targetId}`,
+		targetId: yard.targetId,
+		yardId: yard.id,
+		providerId: yard.providerId,
+		policy: resolveDemoPolicy("local-only"),
+		label: yard.targetId,
+		createdAt: "2026-08-05T00:00:00.000Z",
+	}));
 }
 
 describe("Examples Home Station", () => {
@@ -129,12 +125,12 @@ describe("Examples Home Station", () => {
 		expect(resolveExampleStationPlan(hello, []).provision).toEqual([]);
 	});
 
-	it("keeps repository policy fixtures for example→yard planning", async () => {
+	it("applies each catalog policy to its registered stations", async () => {
 		const catalog = await loadExamplesCatalog();
 		const plans = Object.fromEntries(
 			catalog.map((example) => [
 				example.id,
-				selectedTargetPlan(example).provision.map(({ target, role }) => [
+				resolveExampleStationPlan(example, registeredStations(example.topology.yards)).provision.map(({ target, role }) => [
 					target.id,
 					role,
 				]),
@@ -167,18 +163,15 @@ describe("Examples Home Station", () => {
 		const hello = catalog.find(({ id }) => id === "hello-world")!;
 		const saas = catalog.find(({ id }) => id === "opensaas")!;
 
-		expect([...defaultSelectedTargetIds(hello)].sort()).toEqual(
-			[
-				"browser-wasm",
-				"cloudflare",
-				"lakebed",
-				"netlify",
-				"webernetes",
-			].sort(),
-		);
-		const helloCf = selectedTargetPlan(hello).skipped.find(
-			({ target }) => target.id === "cloudflare",
-		);
+		const stations = registeredStations(hello.topology.yards);
+		const selected = defaultSelectedStationIds(hello, stations);
+		expect([...selected].sort()).toEqual([
+			"station:browser-wasm", "station:cloudflare", "station:lakebed",
+			"station:netlify", "station:webernetes",
+		]);
+		const plan = resolveExampleStationPlan(hello, stations, selected);
+		const helloCf = plan.skipped.find(({ target }) => target.id === "cloudflare");
+
 		if (helloCf) expect(helloCf.reason).not.toBe("cannot-host");
 		expect(saas.topology.allowedYardIds).toEqual([
 			"yard:webernetes",
@@ -186,11 +179,11 @@ describe("Examples Home Station", () => {
 			"yard:cloudflare",
 		]);
 		expect(targetPackCanHostNow("cloudflare")).toBe(true);
-		expect(
-			selectedTargetPlan(hello).skipped.filter(
-				({ reason }) => reason === "cannot-host",
-			),
-		).toEqual([]);
+		expect(() => targetPackCanHostNow("vercel")).toThrow(
+			"Unknown Environment Station target: vercel",
+		);
+		expect(selected.has("station:vercel")).toBe(false);
+		expect(plan.skipped.filter(({ reason }) => reason === "cannot-host")).toEqual([]);
 	});
 
 	it("loads yard deploy surfaces for Pool Code", async () => {

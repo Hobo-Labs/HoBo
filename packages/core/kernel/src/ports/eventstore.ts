@@ -554,4 +554,4 @@ export const EVENTSTORE_LIMITS = Object.freeze({
 	defaultBusyTimeoutMs: 5_000,
 });
 
-export const UNFENCED_EPOCH = 0n;
+export const UNCLAIMED_STREAM_EPOCH = 0n;

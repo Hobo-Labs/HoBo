@@ -1,6 +1,5 @@
 import type { HealthSource } from "@hobo/cd-core";
 
-import { HealthSourceKind } from "@hobo/cd-core";
 import {
 	byKey,
 	cohortSelector,
@@ -20,7 +19,7 @@ import { healthSourceIds } from "./health-ids.js";
 export function createDatadogSource(deps: SourceDeps): HealthSource {
 	return {
 		kind: healthSourceIds.DATADOG,
-		legacyKind: HealthSourceKind.EXTENSION_4,
+
 		async query(input) {
 			const { query } = input;
 			const endpoint = httpsEndpoint(query);

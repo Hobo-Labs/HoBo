@@ -1,6 +1,5 @@
 import type { HealthSource } from "@hobo/cd-core";
 
-import { HealthSourceKind } from "@hobo/cd-core";
 import {
 	cohortSelector,
 	credentialFor,
@@ -26,7 +25,7 @@ const TIME_KEYS = new Set(["beginTimeSeconds", "endTimeSeconds", "facet"]);
 export function createNewRelicSource(deps: SourceDeps): HealthSource {
 	return {
 		kind: healthSourceIds.NEW_RELIC,
-		legacyKind: HealthSourceKind.EXTENSION_5,
+
 		async query(input) {
 			const { query } = input;
 			const endpoint = httpsEndpoint(query);

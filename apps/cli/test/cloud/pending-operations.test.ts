@@ -54,7 +54,7 @@ afterEach(() => {
 		rmSync(path, { recursive: true, force: true });
 });
 
-function fixture(driver = "local", legacyDriver?: string) {
+function fixture(driver = "local") {
 	const path = mkdtempSync(join(tmpdir(), "hobo-pending-effects-"));
 	paths.push(path);
 	const store = createRuntimeLocalEventStore({ dataDir: path });
@@ -79,7 +79,6 @@ function fixture(driver = "local", legacyDriver?: string) {
 		actorHost: createInMemoryActorHost(),
 		executor: createInProcessExecutor({
 			iac: provider,
-			...(legacyDriver !== undefined ? { legacyDriver } : undefined),
 		}),
 		broker: createInProcessCredentialBroker(),
 	};
@@ -352,7 +351,7 @@ describe("orchestration with pending provider effects", () => {
 	});
 
 	it("uses the installed engine for a new deployment with the default strategy", async () => {
-		const f = fixture("custom-engine", "historical-engine");
+		const f = fixture("custom-engine");
 		try {
 			const result = await runOrchestrator(
 				f.deps,
@@ -367,38 +366,8 @@ describe("orchestration with pending provider effects", () => {
 		}
 	});
 
-	it.each([
-		"apply",
-		"destroy",
-	] as const)("resumes a verified historical %s with its exact original program", async (action) => {
-		const f = fixture("custom-engine", "historical-engine");
-		try {
-			await seedPending(f, action, "historical-engine");
-			const deps = { ...f.deps, verifyResume: () => true };
-			if (action === "apply") {
-				const result = await runOrchestrator(
-					deps,
-					plan,
-					deploymentId,
-					f.context,
-				);
-				expect(result.status).toBe("deployed");
-			} else {
-				const result = await destroyResource(
-					deps,
-					{ ...child, deploymentId },
-					{ ...f.context, deploymentId },
-				);
-				expect(result.kind).toBe("destroyed");
-			}
-			expect(f.drivers).toEqual(["historical-engine"]);
-		} finally {
-			f.store.close();
-		}
-	});
-
 	it("refuses a pending digest from an unconfigured engine before running it", async () => {
-		const f = fixture("custom-engine", "historical-engine");
+		const f = fixture("custom-engine");
 		try {
 			await seedPending(f, "apply", "unconfigured-engine");
 			const result = await runOrchestrator(

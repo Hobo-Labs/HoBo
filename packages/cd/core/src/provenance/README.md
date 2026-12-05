@@ -60,9 +60,8 @@ A release job can attach a signed statement to a tarball using the [npm provenan
    `sigstore.issuers` (`provenance-issuer-untrusted`); sigstore's identity
    policy is re-run for the matched pin.
 4. The statement parses through `@hobo/registry` `parseProvenanceStatement`
-   (`provenance-statement-invalid`). SLSA v1 puts the builder at
-   `predicate.runDetails.builder.id`; the adapter lifts it into the field the
-   registry parser reads and refuses a document that names two builders.
+   (`provenance-statement-invalid`). Registry reads the SLSA v1 builder ID and build type directly from
+   `predicate.runDetails.builder.id` and `predicate.buildDefinition.buildType`.
 5. The builder is pinned (`provenance-builder-untrusted`).
 6. Statement subject digests equal the artifact digests exactly
    (`provenance-subject-mismatch`).

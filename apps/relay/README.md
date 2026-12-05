@@ -754,8 +754,7 @@ means promoting an earlier deployment.
   production deployment's `POST /ci/internal/queue-wakeup` (authenticated with
   `CRON_SECRET`, from the config service), as since PR #1881: a repair tick that
   fails there is acknowledged and dropped, a delivery or lease step is answered
-  503 and held for redelivery. A pre-4b inbox wakeup (`{deliveryId}`) is
-  acknowledged and ignored: this relay has no inbox. Off production the message
+  503 and held for redelivery. Off production the message
   runs in the consumer itself.
 
 **Probes.** `/healthz` answers 200 always, before the relay is composed, with
@@ -789,7 +788,6 @@ but refused by their parser). Entries the relay does not use are never named.
 | `HOBO_CI_CACHE_OFFERS_JSON` | the config service or project env, optional | the declared offers, budget caps and switch marks ([below](#the-cache-fleet)) |
 | `HOBO_CI_CACHE_MONTHLY_COMMANDS` | project env, optional | Upstash's allowance in the default offers |
 | `HOBO_CI_EVENTS_URL`, `HOBO_CI_EVENTS_TENANT` | project env, optional | relay failures as CloudEvents |
-| `HOBO_CI_FLEET_REPORTERS_JSON`, `HOBO_CI_FLEET_VERDICT_SERVING`, `HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` | retired | read by nothing; a config service that still holds one is accepted and the key ignored ([Fleet verdicts (retired)](#fleet-verdicts-retired)) |
 | Every `RelayRuntimeConfig` key | the config service | [Config service](CONFIG-SERVICE.md#what-the-folder-holds); `HOBO_CI_SANDBOX_PROXY_TOKEN_KEY` (32 random bytes, base64url) is required with `HOBO_CI_SANDBOX_ENABLED` |
 
 No `DATABASE_URL*` or Neon variable is read.
@@ -948,11 +946,7 @@ table is in [`@hobo/ci-gh-actions`](../../packages/providers/ci/gh-actions/READM
   503.
 - **No fleet verdicts.** The relay keeps no verdict, reporter state or
   allowance: a runner's health is its own `Observation` as a member of fleet
-  `hobo`, read through `@hobo/fleet-core/client`. The keys
-  `HOBO_CI_FLEET_REPORTERS_JSON`, `HOBO_CI_FLEET_VERDICT_SERVING` and
-  `HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` are retired, not settings: the
-  loader drops them before it parses the configuration, so a config service
-  that still holds one starts the relay as if it did not.
+  `hobo`, read through `@hobo/fleet-core/client`.
 - **Sessions, OAuth `state`, App installation**: `createStatelessAppOnboarding`
   from `@hobo/ci-gh-actions`. Records are named by an HMAC under a key derived
   from `HOBO_CI_SESSION_KEY` and, where they hold a credential, sealed with
@@ -1385,8 +1379,3 @@ transport). Routing reads each runner's own `Observation` as a member of fleet `
 each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
 own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the
 [fleet runbooks](../../docs/runbooks/fleet/index.md).
-
-`HOBO_CI_FLEET_REPORTERS_JSON`, `HOBO_CI_FLEET_VERDICT_SERVING` and
-`HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` are retired keys: their `RelayRuntimeConfig` fields are
-reserved, and the loader drops them before it parses the configuration, so a config service that still
-holds one starts the relay as if it did not.

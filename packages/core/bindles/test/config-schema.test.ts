@@ -6,6 +6,7 @@ import {
 	evaluateSecretlessConfigGate,
 	fromBinding,
 	generateCtxConfigSource,
+	materializeAgentConfigView,
 	schemaOnlyView,
 	secret,
 	sourceRankIndex,
@@ -18,10 +19,9 @@ describe("secretless-first config schema (ADR-0027)", () => {
 			FEATURE_X: env.boolean().default(false),
 			MAX_CONCURRENCY: env.int().min(1).max(1000).default(32),
 			DB_URL: secret.string().required().source("bound-resource"),
-			API_KEY: secret.string().sensitive().source("provider-federation"),
-			LEGACY_PASSWORD: secret
+			API_KEY: secret.string().source("provider-federation"),
+			STATIC_PASSWORD: secret
 				.string()
-				.sensitive()
 				.source("static-escape")
 				.ttl("7d")
 				.rotation("required"),
@@ -29,8 +29,8 @@ describe("secretless-first config schema (ADR-0027)", () => {
 		expect(schema.kind).toBe("config-schema");
 		expect(schema.schemaHash.startsWith("sha256:")).toBe(true);
 		expect(schema.fields.DB_URL?.source).toBe("bound-resource");
-		expect(schema.fields.LEGACY_PASSWORD?.ttl).toBe("7d");
-		expect(schema.fields.LOG_LEVEL?.sensitive).toBe(false);
+		expect(schema.fields.STATIC_PASSWORD?.ttl).toBe("7d");
+		expect(schema.fields.LOG_LEVEL?.sensitivity).toBe("public");
 	});
 
 	it("rejects static-escape TTL > 7d", () => {
@@ -55,14 +55,78 @@ describe("secretless-first config schema (ADR-0027)", () => {
 			DB_URL: secret.string().required(),
 		});
 		const view = schemaOnlyView(schema);
-		expect(view.fields.DB_URL?.sensitive).toBe(true);
+		expect(view.fields.DB_URL?.sensitivity).toBe("sensitive");
 		expect(JSON.stringify(view)).not.toMatch(/super-secret|password/i);
 	});
 
 	it("fromBinding marks bound-resource sensitive", () => {
 		const field = fromBinding("db");
 		expect(field.source).toBe("bound-resource");
-		expect(field.sensitive).toBe(true);
+		expect(field.sensitivity).toBe("sensitive");
+	});
+
+	it("publishes only public config values to agents", () => {
+		const schema = config({
+			PUBLIC_ZONE: env.string(),
+			HOST_ZONE: env.string().sensitivity("internal"),
+			ACCESS: secret.string(),
+		});
+		const view = materializeAgentConfigView(schema, {
+			PUBLIC_ZONE: "west",
+			get HOST_ZONE() {
+				throw new Error("host-only value read");
+			},
+			get ACCESS() {
+				throw new Error("broker-only value read");
+			},
+		});
+		expect(view).toEqual({
+			PUBLIC_ZONE: "west",
+			HOST_ZONE: "[REDACTED:camp-value:HOST_ZONE]",
+			ACCESS: "[REDACTED:bound-resource:ACCESS]",
+		});
+		expect(() =>
+			config({
+				HOST_ZONE: env.string().sensitivity("internal").default("private"),
+			}),
+		).toThrow(/cannot have default values/);
+		const field = secret.string();
+		expect(() => field.sensitivity("public")).toThrow(/require sensitive/);
+		expect(config({ ACCESS: field }).fields.ACCESS?.sensitivity).toBe(
+			"sensitive",
+		);
+	});
+
+	it.each([
+		{},
+		{ sensitive: true },
+		{ sensitivity: "private" },
+		{ sensitivity: "public", sensitive: true },
+		{ sensitivity: "sensitive", sensitive: false },
+	])("rejects malformed classifications before reading any config value", (classification) => {
+		const schema = structuredClone(
+			config({ FIRST: env.string(), LAST: env.string() }),
+		);
+		const field = schema.fields.LAST;
+		expect(field).toBeDefined();
+		if (!field) throw new Error("fixture field missing");
+		Reflect.deleteProperty(field, "sensitivity");
+		Object.assign(field, classification);
+		const values = {
+			get FIRST(): string {
+				throw new Error("value read");
+			},
+		};
+		expect(() => config(schema.fields)).toThrow(/classification/);
+		expect(() => materializeAgentConfigView(schema, values)).toThrow(
+			/classification/,
+		);
+		expect(() => schemaOnlyView(schema)).toThrow(/classification/);
+		expect(() => generateCtxConfigSource(schema)).toThrow(/classification/);
+		expect(evaluateSecretlessConfigGate({ schema })).toMatchObject({
+			ok: false,
+			reasons: [{ code: "schema-malformed" }],
+		});
 	});
 
 	it("source ranking order", () => {
@@ -92,7 +156,7 @@ describe("secretless-first config schema (ADR-0027)", () => {
 
 	it("can-deploy dimension forbids static-escape in production", () => {
 		const schema = config({
-			LEGACY: secret
+			STATIC_AUTH: secret
 				.string()
 				.source("static-escape")
 				.ttl("7d")
