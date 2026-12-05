@@ -239,7 +239,7 @@ oracleProperty({
 				bound,
 				["monthly", december, "UTC"],
 				h.subscribed ? "1" : "0",
-				["none", "0", "USD"],
+				[false, "none", "0", "USD"],
 				evidence,
 			],
 			observation: [source, observed, h.until, note],
@@ -253,7 +253,7 @@ oracleProperty({
 				"minute",
 				at,
 			],
-			rating: ["provider-actual", "marginal-consume"],
+			rating: [false, false, "provider-actual", "marginal-consume"],
 		};
 	},
 	driver(h, observe) {
@@ -387,6 +387,7 @@ oracleProperty({
 					[period?.interval, period?.anchor, period?.timeZone],
 					account?.quantities.plan,
 					[
+						account?.cancellation?.allowed,
 						account?.cancellation?.refund,
 						account?.cancellation?.fee?.decimal,
 						account?.cancellation?.fee?.currency,
@@ -409,7 +410,12 @@ oracleProperty({
 					measurement?.quantity?.unit,
 					measurement?.observedAt,
 				],
-				rating: [s.options?.amortization, s.options?.allocationConvention],
+				rating: [
+					s.options?.allowNewProviderAgreement,
+					s.options?.allowCancellation,
+					s.options?.amortization,
+					s.options?.allocationConvention,
+				],
 			});
 		} catch (error) {
 			observe("quote", { error: String(error) });

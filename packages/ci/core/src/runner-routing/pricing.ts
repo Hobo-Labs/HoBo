@@ -150,10 +150,8 @@ export function runnerQuoteScenario(
 					: Date.parse(at) + request.minutes * 60_000,
 			).toISOString(),
 		),
-		pricingCatalogHash: "",
 		catalog: {
 			schema: "hobo.pricing.catalog/v1",
-			catalogHash: "",
 			products: [
 				{
 					id: model.id,
@@ -192,7 +190,6 @@ export function runnerQuoteScenario(
 						{
 							base: {
 								id: "usage",
-								selectors: {},
 								fallback: false,
 								invoiceBehavior: "itemized",
 							},
@@ -206,15 +203,12 @@ export function runnerQuoteScenario(
 				},
 			],
 			allowances: allowance === undefined ? [] : [allowance],
-			credits: [],
-			commitments: [],
 		},
 		state: {
 			schema: "hobo.pricing/v1",
 			view: "commercial-state",
 			tenantId: request.tenantId,
 			seq: "1",
-			stateHash: "",
 			asOf: at,
 			agreements: [
 				{
@@ -235,7 +229,6 @@ export function runnerQuoteScenario(
 						allowed: false,
 						refund: "none",
 						fee: { decimal: "0", currency: USD },
-						notice: "",
 					},
 					evidence,
 				},
@@ -256,9 +249,6 @@ export function runnerQuoteScenario(
 								used: { decimal: "0", unit: "minute" },
 							},
 						],
-			credits: [],
-			commitments: [],
-			periodActuals: [],
 			completeness: "complete",
 			observations: [
 				{
@@ -269,7 +259,6 @@ export function runnerQuoteScenario(
 				},
 			],
 		},
-		baseline: [],
 		candidate: [
 			{
 				productRef: model.id,
@@ -285,19 +274,15 @@ export function runnerQuoteScenario(
 						dimension: RUNNER_MINUTE,
 						quantity: { decimal: String(request.minutes), unit: "minute" },
 						observedAt: at,
-						uniqueValues: [],
 					},
 				],
-				attributes: {},
 			},
 		],
-		sourceProviderAgreementIds: [],
 		options: {
 			allowNewProviderAgreement: false,
 			allowCancellation: false,
 			amortization: "provider-actual",
 			allocationConvention: "marginal-consume",
-			allocationForecast: [],
 		},
 	});
 	if (
