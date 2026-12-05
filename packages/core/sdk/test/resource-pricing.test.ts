@@ -65,4 +65,12 @@ it("reports incomplete terms as unknown even when marked verified zero", () => {
 		},
 	});
 	expect(resource.cost.pricingStatus).toBe("unknown");
+	const missingSku = defineResource({
+		type: "kv",
+		with: {
+			providerId: "example",
+			cost: { sku: "", unit: "hour", marginalPrice: "1" },
+		},
+	});
+	expect(missingSku.cost.pricingStatus).toBe("unknown");
 });

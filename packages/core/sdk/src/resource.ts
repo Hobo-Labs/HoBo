@@ -57,6 +57,8 @@ export interface SdkResourceDefinition extends ResourceDefinition {
 
 function resourcePricingStatus(cost: NonNullable<ResourceRealization["cost"]>) {
 	if (
+		!isString(cost.sku) ||
+		cost.sku.trim() === "" ||
 		!isString(cost.marginalPrice) ||
 		cost.marginalPrice.trim() === "" ||
 		!isString(cost.unit) ||

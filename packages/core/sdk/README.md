@@ -24,8 +24,9 @@ required for direct self-hosted execution.
 `defineResource` reports missing cost as `pricingStatus: "unknown"` with no
 numeric price. Supply cost terms for price-based placement; use
 `pricingStatus: "verified-zero"` only when a zero price is supported by the
-provider's evidence. Unknown and unverified zero prices cannot be used as free
-offers by the broker.
+provider's evidence. Complete positive terms default to `"estimate"`; a zero
+without that explicit status and any incomplete terms report `"unknown"`.
+Unknown and unverified zero prices cannot be used as free offers by the broker.
 
 ## Waiver execution
 
