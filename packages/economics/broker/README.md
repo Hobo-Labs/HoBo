@@ -1355,7 +1355,10 @@ work. Receipts preserve the catalog status alongside the independent quote hash,
 binding digest and authorized liability. Missing, untrusted or over-budget quotes
 cannot create a hold. The bounded `CatalogPricing` model checks the catalog-only
 selection rule and assumes values stop changing after selection; it does not
-prove the TypeScript implementation or provider evidence. Different marginal
+prove the TypeScript implementation or provider evidence. The bounded
+`QuotedCatalog` model checks quote, attestation, binding and affordability guards
+and preserves unknown-price disclosure; it abstracts the host and implementation.
+Different marginal
 units are allowed when comparing complete USD quotes. `trustCallerEstimates:
 true` trusts the caller's estimate and marginal-price ordering, which requires
 matching units and cannot establish the cheapest complete plan. Guest requests
