@@ -813,6 +813,9 @@ provider behavior.
 The bounded `ObjectWitOutcome` model checks pre-dispatch denial and uncertain
 mutation results. It assumes each provider correctly distinguishes pre-dispatch
 errors from a lost response; it does not prove the adapter or provider behavior.
+The finite `BindleNativeBucket` model checks two physical buckets and two names
+for isolation and agreement between the claimed and dispatched bucket key. It
+assumes distinct physical placement and does not prove provider isolation.
 The scope also exposes a `hobo:blobstore/store@0.1.0` async WIT host. The host
 preserves unknown mutation identities, validates object size and digest, and
 returns an unavailable denial for an unreadable object.
