@@ -97,7 +97,8 @@ export function prepareSdkPackageManifest(
 		);
 	} else if (
 		manifest.name === "@hobo/stations" ||
-		manifest.name === "@hobo/iac-alchemy"
+		manifest.name === "@hobo/iac-alchemy" ||
+		manifest.name === "@hobo/economics-broker"
 	) {
 		const { prepareYardContractSdkManifest } =
 			require("./bundle-station-yard-sdk.mts") as typeof import("./bundle-station-yard-sdk.mts");
@@ -199,9 +200,13 @@ function stageOnePackage(
 		runCliSdkBundleSync(root, pkgStaging);
 	}
 	if (workspaceName === "@hobo/stations") {
-		const { bundleStationYardSdk } =
+		const { bundleStationYardSdk, bundleStationBrokerSdk } =
 			require("./bundle-station-yard-sdk.mts") as typeof import("./bundle-station-yard-sdk.mts");
 		bundleStationYardSdk(pkgStaging, pkgDir);
+		bundleStationBrokerSdk(
+			pkgStaging,
+			findPackageDir("@hobo/economics-broker"),
+		);
 	}
 	if (workspaceName === "@hobo/fleet-connectivity") {
 		const { bundleConnectivitySdk } =

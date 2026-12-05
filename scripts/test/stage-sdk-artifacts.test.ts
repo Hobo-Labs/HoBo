@@ -10,7 +10,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { bundleStationBrokerSdk } from "../release/bundle-station-yard-sdk.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
 	findPackageDir,
@@ -110,6 +112,17 @@ describe("stage-sdk-artifacts", () => {
 		);
 		expect(station.dependencies).not.toHaveProperty("@hobo/yards");
 		expect(station.dependencies).not.toHaveProperty("@hobo/camps");
+		expect(station.dependencies).not.toHaveProperty(
+			"@hobo-labs/economics-broker",
+		);
+		expect(station.dependencies).toHaveProperty(
+			["@hobo-labs/economics-pricing"],
+			"1.0.0",
+		);
+		expect(station).toHaveProperty(
+			["imports", "#station-broker"],
+			"./dist/station-broker.js",
+		);
 		expect(station.peerDependencies ?? {}).not.toHaveProperty("alchemy");
 		const adapter = stage("@hobo/iac-alchemy");
 		expect(adapter).toHaveProperty(["exports", "./yard"], {
@@ -139,6 +152,72 @@ describe("stage-sdk-artifacts", () => {
 		);
 	});
 
+	it("packages the station broker policies without a cyclic dependency", async () => {
+		const broker = findPackageDir("@hobo/economics-broker");
+		const dir = mkdtempSync(join(broker, ".sdk-station-"));
+		try {
+			mkdirSync(join(dir, "dist"));
+			writeFileSync(
+				join(dir, "package.json"),
+				JSON.stringify({
+					type: "module",
+					imports: { "#station-broker": "./dist/station-broker.js" },
+				}),
+			);
+			writeFileSync(
+				join(dir, "dist", "consumer.js"),
+				'export { parseDeliveryPolicy, scopedBudgetSignalUpdate } from "@hobo/economics-broker";',
+			);
+			bundleStationBrokerSdk(dir, broker);
+			expect(readFileSync(join(dir, "dist", "consumer.js"), "utf8")).toContain(
+				'"#station-broker"',
+			);
+			const staged = await import(
+				pathToFileURL(join(dir, "dist", "consumer.js")).href
+			);
+			const source = await import(
+				pathToFileURL(join(broker, "dist", "index.js")).href
+			);
+			for (const policy of [
+				{ reconcilerMode: "conductor" },
+				{ reconcilerMode: "agent", syncMode: "auto", prune: true },
+			])
+				expect(staged.parseDeliveryPolicy(policy)).toEqual(
+					source.parseDeliveryPolicy(policy),
+				);
+			const identity = {
+				tenantId: "tenant-a",
+				budgetId: "shared",
+				periodId: "2026-10",
+				policyRevision: "r1",
+			};
+			const facts = [
+				{
+					type: source.METER_USAGE_RECORDED_EVENT,
+					data: { ...identity, costUsd: 120 },
+				},
+				{
+					type: source.BUDGET_EVENTS.CreditApplied,
+					data: { ...identity, amountUsd: 80 },
+				},
+			];
+			const { signals } = source.foldBudgetSignals(facts, {
+				budgetUsd: 100,
+				identity,
+			});
+			expect(signals).toHaveLength(3);
+			for (const signal of signals)
+				expect(staged.scopedBudgetSignalUpdate(signal, identity)).toEqual(
+					source.scopedBudgetSignalUpdate(signal, identity),
+				);
+			expect(() => staged.scopedBudgetSignalUpdate({}, {})).toThrow(
+				"invalid budget signal",
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("stages the financial dependency graph in dependency order", () => {
 		const root = join(import.meta.dirname, "..", "..");
 		const map = loadNpmScopeMap();
@@ -166,12 +245,15 @@ describe("stage-sdk-artifacts", () => {
 			const staged = prepareSdkPackageManifest(manifest, map, "1.0.0");
 			for (const dependency of Object.keys(manifest.dependencies ?? {})) {
 				if (!dependency.startsWith("@hobo/")) continue;
-				expect(staged.dependencies?.[map.packages[dependency] ?? ""]).toBe(
-					"1.0.0",
-				);
+				const owner =
+					manifest.name === "@hobo/economics-broker" &&
+					dependency === "@hobo/yards"
+						? "@hobo/stations"
+						: dependency;
+				expect(staged.dependencies?.[map.packages[owner] ?? ""]).toBe("1.0.0");
 				expect(staged.dependencies?.[dependency]).toBeUndefined();
-				expect(names.indexOf(dependency)).toBeGreaterThanOrEqual(0);
-				expect(names.indexOf(dependency)).toBeLessThan(index);
+				expect(names.indexOf(owner)).toBeGreaterThanOrEqual(0);
+				expect(names.indexOf(owner)).toBeLessThan(index);
 			}
 		}
 	});

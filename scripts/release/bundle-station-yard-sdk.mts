@@ -2,8 +2,13 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { buildSync } from "esbuild";
+import { rewriteStagedSdkDirectory } from "./rewrite-sdk-specifiers.mts";
 
-type Manifest = { name: string; dependencies?: Record<string, string> };
+type Manifest = {
+	name: string;
+	dependencies?: Record<string, string>;
+	imports?: Record<string, string>;
+};
 
 export function prepareYardContractSdkManifest<T extends Manifest>(
 	manifest: T,
@@ -11,9 +16,26 @@ export function prepareYardContractSdkManifest<T extends Manifest>(
 	const dependencies = { ...manifest.dependencies };
 	if (dependencies["@hobo/yards"] !== "workspace:*")
 		throw new Error(`${manifest.name} requires the Yard contract`);
-	if (manifest.name === "@hobo/iac-alchemy")
+	if (
+		manifest.name === "@hobo/iac-alchemy" ||
+		manifest.name === "@hobo/economics-broker"
+	)
 		dependencies["@hobo/stations"] = dependencies["@hobo/yards"];
 	delete dependencies["@hobo/yards"];
+	if (manifest.name === "@hobo/stations") {
+		if (dependencies["@hobo/economics-broker"] !== "workspace:*")
+			throw new Error("Station requires the Broker policies");
+		delete dependencies["@hobo/economics-broker"];
+		dependencies["@hobo/economics-pricing"] = "workspace:*";
+		return {
+			...manifest,
+			dependencies,
+			imports: {
+				...manifest.imports,
+				"#station-broker": "./dist/station-broker.js",
+			},
+		};
+	}
 	return { ...manifest, dependencies };
 }
 
@@ -59,4 +81,24 @@ export function bundleStationYardSdk(staged: string, workspace: string): void {
 		],
 		{ cwd: workspace, stdio: "inherit" },
 	);
+}
+
+export function bundleStationBrokerSdk(staged: string, broker: string): void {
+	buildSync({
+		stdin: {
+			contents: `export { parseDeliveryPolicy } from "./dist/policies.js";\nexport { scopedBudgetSignalUpdate } from "./dist/budget-signal-admission.js";`,
+			resolveDir: broker,
+			loader: "js",
+		},
+		outfile: join(staged, "dist/station-broker.js"),
+		platform: "node",
+		format: "esm",
+		target: "node22",
+		bundle: true,
+		treeShaking: true,
+		external: ["@hobo/core", "@hobo/economics-pricing"],
+	});
+	rewriteStagedSdkDirectory(join(staged, "dist"), {
+		"@hobo/economics-broker": "#station-broker",
+	});
 }
