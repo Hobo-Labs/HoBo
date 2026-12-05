@@ -11,7 +11,7 @@ import {
 	PatternMaturity,
 	RenderingKind,
 } from "../src/_generated/patterns_pb.js";
-import type { PatternCatalog } from "../src/catalog.js";
+import { type PatternCatalog, readRenderingBody } from "../src/catalog.js";
 import { PatternParseError } from "../src/parse.js";
 import {
 	applyPatternPlan,
@@ -86,6 +86,41 @@ function apply(input: {
 		isolationRunId: "run-1",
 	});
 }
+
+describe("custom catalog sources", () => {
+	it("matches an explicit manifest version before an unversioned fallback", () => {
+		const catalog = catalogWith("unversioned");
+		const dir = join(catalog.root, "release");
+		mkdirSync(dir);
+		writeFileSync(
+			join(dir, "pattern.json"),
+			JSON.stringify({ id: "probe.p", version: 2 }),
+		);
+		writeFileSync(join(dir, "body.ts"), "release two");
+		const [pattern] = catalog.patterns;
+		if (!pattern) throw new Error("Missing test pattern");
+		expect(
+			readRenderingBody(catalog, { ...pattern, version: 2 }, "probe.ts"),
+		).toBe("release two");
+		expect(
+			readRenderingBody(catalog, { ...pattern, version: 3 }, "probe.ts"),
+		).toBe("unversioned");
+	});
+	it("keeps template reads inside the selected manifest directory", () => {
+		const catalog = catalogWith("inside");
+		const [pattern] = catalog.patterns;
+		const rendering = pattern?.renderings[0];
+		if (!pattern || !rendering) throw new Error("Missing test rendering");
+		writeFileSync(join(catalog.root, "sibling.ts"), "sibling");
+		const sibling = {
+			...pattern,
+			renderings: [{ ...rendering, sourcePath: "../sibling.ts" }],
+		};
+		expect(() => readRenderingBody(catalog, sibling, "probe.ts")).toThrow(
+			/escapes catalog directory/u,
+		);
+	});
+});
 
 describe("path containment", () => {
 	it("refuses an absolute target path", () => {
