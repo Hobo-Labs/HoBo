@@ -6,8 +6,8 @@ import {
 	parseExecutionKey as parseKey,
 	parseExecutionProfile as parseProfile,
 	parseRunnerSlot as parseSlot,
-	type RecordJsonCodec,
 	SqliteStrictFleetStore as SqliteStore,
+	type StrictJsonCodec,
 } from "@hobo/ci-core/fleet";
 import type { JsonObject, JsonValue } from "@hobo/core";
 
@@ -104,7 +104,7 @@ function wireJson(type: string, json: string, external: boolean): string {
 	return JSON.stringify({ ...value, [field]: keyField(key, external) });
 }
 
-export const actionsFleetWire: RecordJsonCodec = {
+export const actionsFleetWire: StrictJsonCodec = {
 	read(schema, json, options) {
 		return fromJsonString(
 			schema,
