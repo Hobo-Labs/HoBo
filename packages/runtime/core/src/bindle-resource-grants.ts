@@ -6,6 +6,11 @@ export interface BindleQueueGrant {
 	readonly resourceName: string;
 	readonly allow: readonly BindleQueueOperation[];
 }
+export type BindleJobOperation = "submit";
+export interface BindleJobGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleJobOperation[];
+}
 export type BindleKvOperation = "get" | "set" | "delete";
 export interface BindleKvGrant {
 	readonly resourceName: string;
@@ -127,6 +132,20 @@ export function compileBindleQueueGrants(
 		(operation): operation is BindleQueueOperation =>
 			operation === "enqueue" || operation === "dequeue",
 	);
+}
+
+export function compileBindleJobGrants(
+	graph: BindleResourceGraph,
+): readonly BindleJobGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"job",
+			(operation): operation is BindleJobOperation => operation === "submit",
+		);
+	} catch {
+		throw new TypeError("bindle_job.invalid_binding");
+	}
 }
 
 export function compileBindleKvGrants(
