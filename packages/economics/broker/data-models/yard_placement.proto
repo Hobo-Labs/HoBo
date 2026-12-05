@@ -131,6 +131,8 @@ message YardPlacementReceipt {
   BudgetReservation budget_reservation = 9;
   HostingQuote hosting_quote = 10;
   HostingPolicyProof hosting_policy_proof = 11;
+  // catalog | whole-quote: how the selected resource work was ranked.
+  string cost_routing = 12;
 }
 
 

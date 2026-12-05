@@ -340,6 +340,7 @@ export interface YardPlacementReceipt {
 	readonly selectedYardId: string;
 	readonly selectedProviderId: string;
 	readonly selectedCampId: string;
+	readonly costRouting: "catalog" | "whole-quote";
 	readonly generationAttemptId?: string;
 	readonly match: YardMatchDecision;
 	readonly executionUnits: readonly ExecutionUnit[];

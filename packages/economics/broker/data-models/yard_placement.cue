@@ -123,6 +123,7 @@ package broker
 	selected_yard_id:     string & !=""
 	selected_provider_id: string & !=""
 	selected_camp_id:     string & !=""
+	cost_routing: "catalog" | "whole-quote"
 	inventory_hash:       string & !=""
 	content_hash:         string & !=""
 }

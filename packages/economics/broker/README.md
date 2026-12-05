@@ -1364,17 +1364,23 @@ true` trusts the caller's estimate and marginal-price ordering, which requires
 matching units and cannot establish the cheapest complete plan. Guest requests
 reject until consent and claim evidence are integrated into admission.
 
-Yard-first quote preparation can describe an unpriced resource when exactly one
-eligible definition exists for that resource. The resulting work digest includes
-its unknown pricing status, and placement requires a matching whole-work quote,
-a policy authorization, and a durable budget reservation. Without that evidence,
-the unpriced placement is rejected. When multiple definitions compete and any
-price is unknown, Yard-first preparation rejects rather than claiming a cost
-ranking. `prepareYardHostingWorkCandidates` enumerates up to 128 distinct,
-work-bound resource and region combinations for independent quotes. The generic
-quote search above evaluates competing quotes. The bounded
-`YardUnpricedQuote` model checks this single-candidate rule and quote, binding,
-policy and durable-reservation guards; it abstracts the implementation and host.
+For Yard-first routing, `prepareYardHostingWorkCandidates` enumerates work-bound
+resource and region combinations for independent quotes. Supply one fresh quote
+per candidate; the complete search accepts at most 128 quotes across Yards and
+chooses the lowest affordable total. It runs automatically when competing
+candidates include unknown prices. Set `hostingBudget.quoteSelection` to
+`"complete"` to use whole-work quote selection even when every catalog price is
+known. The default `"catalog"` mode ranks known prices within each compatible
+Yard before comparing Yard quotes. In both modes the Yard is selected using its
+complete quoted total (or an explicit local proof); `costRouting` describes the
+resource-selection method within the selected Yard. Pass `yardRegions` when
+preparing quotes to restrict plans to the Yard’s regions; an empty or omitted
+list means no additional Yard region restriction. Every receipt states `costRouting` as
+`"whole-quote"` or `"catalog"`; its hosting quote, policy proof and reservation
+show how the selected work was funded. Missing, duplicate, stale or changed
+quotes fail before reservation. The bounded `YardUnpricedQuote` model covers
+the single-candidate path and its quote, binding, policy and durable-reservation
+guards; it abstracts the implementation and host.
 
 The CLI's built-in local-host authority attests the local provider's zero service
 fee only. It does not cover charges for the underlying machine or other services.

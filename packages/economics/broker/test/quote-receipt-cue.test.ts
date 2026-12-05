@@ -86,3 +86,49 @@ it("requires a complete independent quote for unknown catalog prices", () => {
 		rmSync(directory, { recursive: true, force: true });
 	}
 });
+
+it("requires an explicit Yard cost routing strategy", () => {
+	const root = fileURLToPath(new URL("../../../../", import.meta.url));
+	const schema = fileURLToPath(
+		new URL("../data-models/yard_placement.cue", import.meta.url),
+	);
+	const cue =
+		process.env.HOBO_CUE_BIN ||
+		join(
+			root,
+			".tools/cue/v0.14.0",
+			process.platform === "win32" ? "cue.exe" : "cue",
+		);
+	const directory = mkdtempSync(join(tmpdir(), "hobo-yard-routing-cue-"));
+	const receipt = {
+		schema_version: "yard",
+		request_id: "r",
+		broker_id: "b",
+		selected_yard_id: "y",
+		selected_provider_id: "p",
+		selected_camp_id: "c",
+		inventory_hash: "h",
+		content_hash: "h",
+		cost_routing: "whole-quote",
+	};
+	const vet = (value: JsonObject) => {
+		const file = join(directory, "receipt.json");
+		writeFileSync(file, JSON.stringify(value));
+		return spawnSync(
+			cue,
+			["vet", "-c", "-d", "#YardPlacementReceipt", schema, file],
+			{ encoding: "utf8", timeout: 15000 },
+		);
+	};
+	try {
+		const valid = vet(receipt);
+		expect(valid.status, valid.stderr || valid.error?.message).toBe(0);
+		expect(vet({ ...receipt, cost_routing: "unexplained" }).status).not.toBe(0);
+		const missing = Object.fromEntries(
+			Object.entries(receipt).filter(([key]) => key !== "cost_routing"),
+		);
+		expect(vet(missing).status).not.toBe(0);
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+});

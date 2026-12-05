@@ -127,6 +127,53 @@ describe("Yard residual placement evidence", () => {
 		}
 	});
 
+	it("restricts prepared quote work to the Yard's declared regions", () => {
+		const request = buildDeploymentRequestFromParts({
+			bindleName: "shop",
+			ownerTenantId: "tenant",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+			resources: [{ resourceId: "api", port: "service", features: [] }],
+		});
+		const candidate = {
+			...definition("choice", "1"),
+			regions: ["external", "local"],
+		};
+		const input = {
+			request,
+			brokerId: "broker:test",
+			ownerTenantId: "tenant",
+			yardId: "yard:a",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [candidate],
+			},
+		};
+		const restricted = prepareYardHostingWorkCandidates({
+			...input,
+			yardRegions: ["local"],
+		});
+		if ("error" in restricted) throw new Error(restricted.error);
+		expect(
+			restricted.candidates.map((item) => item.placements[0]?.region),
+		).toEqual(["local"]);
+		expect(
+			prepareYardHostingWorkCandidates({
+				...input,
+				yardRegions: ["elsewhere"],
+			}),
+		).toMatchObject({ code: "no-definition-in-yard-provider" });
+		expect(
+			prepareYardHostingWorkCandidates({ ...input, yardRegions: [""] }),
+		).toMatchObject({ code: "yard-regions-invalid" });
+		expect(
+			prepareYardHostingWorkCandidates({
+				...input,
+				yardRegions: Array.from({ length: 129 }, (_, index) => `r${index}`),
+			}),
+		).toMatchObject({ code: "yard-regions-invalid" });
+	});
+
 	it("bounds candidate and region combinations before preparing quote work", () => {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",

@@ -1,0 +1,378 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { expect, it } from "vitest";
+import { YardPlacementReceiptSchema } from "../src/_generated/yard_placement_pb.js";
+import {
+	BudgetLedgerSnapshotSchema,
+	buildDeploymentRequestFromParts,
+	contentHashOf,
+	createLocalHostCatalog,
+	createSqliteBudgetAdmissionAuthority,
+	HostingPolicyProofSchema,
+	HostingQuoteSchema,
+	LOCAL_HOST_PROVIDER_ID,
+	localYardInstance,
+	prepareYardHostingWorkCandidates,
+	resolveBindleDeployment,
+	YARD_EVENTS,
+	yardEvent,
+} from "../src/index.js";
+
+async function evaluate(
+	mode:
+		| "complete"
+		| "missing"
+		| "stale"
+		| "over"
+		| "duplicate"
+		| "reverse"
+		| "expire-during-policy"
+		| "incompatible-yard"
+		| "two-yards"
+		| "one-yard-over-budget"
+		| "duplicate-id"
+		| "tie"
+		| "tie-reverse"
+		| "all-priced"
+		| "all-priced-missing"
+		| "selection-mutated"
+		| "too-many-quotes"
+		| "outside-yard"
+		| "catalog-work-binding"
+		| "catalog-duplicate",
+) {
+	let now = "2026-10-29T12:00:00Z";
+	const dir = mkdtempSync(join(tmpdir(), "yard-competing-quotes-"));
+	const authority = createSqliteBudgetAdmissionAuthority({
+		path: join(dir, "budget.sqlite"),
+		now: () => now,
+		snapshot: create(BudgetLedgerSnapshotSchema, {
+			identity: {
+				tenantId: "tenant",
+				budgetId: "hosting",
+				periodId: "2026-10",
+				policyRevision: "r1",
+			},
+			limitMicros: 100,
+			observedAt: "2026-10-29T00:00:00Z",
+			validUntil: "2026-11-01T00:00:00Z",
+		}),
+	});
+	try {
+		const request = buildDeploymentRequestFromParts({
+			bindleName: "shop",
+			ownerTenantId: "tenant",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+			resources: [
+				{ resourceId: "api", port: "hobo:http-service", features: [] },
+			],
+		});
+		const yard = localYardInstance({
+			yardId: "yard:a",
+			ownerTenantId: "tenant",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+		});
+		const native = createLocalHostCatalog("test-machine");
+		const source = native
+			.definitions()
+			.find((definition) => definition.port === "hobo:http-service");
+		if (!source) throw new Error("test provider missing");
+		const definitions = [
+			{
+				...source,
+				id: "unknown",
+				cost:
+					mode.startsWith("all-priced") ||
+					mode.startsWith("catalog-") ||
+					mode === "selection-mutated"
+						? {
+								sku: "expensive",
+								unit: "hour",
+								marginalPrice: "9",
+								pricingStatus: "estimate" as const,
+							}
+						: {
+								sku: "",
+								unit: "unknown",
+								marginalPrice: "",
+								pricingStatus: "unknown" as const,
+							},
+			},
+			{
+				...source,
+				id: "priced",
+				cost: {
+					sku: "paid",
+					unit: "hour",
+					marginalPrice: "1",
+					pricingStatus: "estimate" as const,
+				},
+			},
+		];
+		if (mode === "outside-yard") {
+			for (const definition of definitions)
+				definition.regions = ["external", "local"];
+		}
+		const catalog = {
+			catalogHash: native.catalogHash,
+			definitions: () => definitions,
+		};
+		const secondYard = localYardInstance({
+			yardId: "yard:other",
+			ownerTenantId: "tenant",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+		});
+		const yards =
+			mode === "two-yards" ||
+			mode === "one-yard-over-budget" ||
+			mode === "catalog-work-binding"
+				? [yard, secondYard]
+				: [yard];
+		const quotes = yards.flatMap((candidateYard) => {
+			const plans = prepareYardHostingWorkCandidates({
+				request,
+				brokerId: "broker:test",
+				ownerTenantId: "tenant",
+				catalog,
+				yardId: candidateYard.yardId,
+				providerId: LOCAL_HOST_PROVIDER_ID,
+			});
+			if ("error" in plans) throw new Error(plans.error);
+			return plans.candidates.map((plan) => {
+				const id = plan.placements[0]?.definitionId;
+				const region = plan.placements[0]?.region;
+				const total =
+					mode === "catalog-work-binding"
+						? id === "unknown"
+							? 0
+							: candidateYard.yardId === "yard:a"
+								? 5
+								: 2
+						: mode === "outside-yard" && region === "external"
+							? 0
+							: mode === "tie" || mode === "tie-reverse"
+								? 1
+								: candidateYard.yardId === "yard:other"
+									? mode === "one-yard-over-budget"
+										? id === "unknown"
+											? 5
+											: 6
+										: id === "unknown"
+											? 0
+											: 3
+									: id === "unknown"
+										? 1
+										: 2;
+				return create(HostingQuoteSchema, {
+					quoteId:
+						mode === "duplicate-id"
+							? "same-id"
+							: `quote-${candidateYard.yardId}-${id}-${region}`,
+					yardId: candidateYard.yardId,
+					providerId: LOCAL_HOST_PROVIDER_ID,
+					ownerTenantId: "tenant",
+					currency: "USD",
+					totalMicros: total,
+					liabilityBoundMicros:
+						mode === "one-yard-over-budget" && candidateYard.yardId === "yard:a"
+							? 101
+							: candidateYard.yardId === "yard:other" && id === "unknown"
+								? 20
+								: id === "unknown"
+									? mode === "over"
+										? 101
+										: 50
+									: 30,
+					components: [{ name: "execution", costMicros: total }],
+					requestDigest: contentHashOf(request),
+					workDigest: plan.workDigest,
+					observedAt: "2026-10-29T00:00:00Z",
+					validUntil:
+						mode === "stale" && id === "unknown"
+							? "2026-10-29T01:00:00Z"
+							: mode === "expire-during-policy" && id === "priced"
+								? "2026-10-30T00:00:00Z"
+								: "2026-11-01T00:00:00Z",
+				});
+			});
+		});
+		if (mode === "catalog-work-binding") quotes.reverse();
+		if (mode === "catalog-duplicate") {
+			const selected = quotes.find((quote) =>
+				quote.quoteId.includes("-priced-"),
+			);
+			if (!selected) throw new Error("test quote missing");
+			quotes.push(selected);
+		}
+		if (mode === "missing" || mode === "all-priced-missing") quotes.pop();
+		if (mode === "duplicate") {
+			const first = quotes[0];
+			if (!first) throw new Error("test quote missing");
+			quotes.push(first);
+		}
+		if (mode === "reverse" || mode === "tie-reverse") quotes.reverse();
+		if (mode === "too-many-quotes") {
+			const first = quotes[0];
+			if (!first) throw new Error("test quote missing");
+			while (quotes.length <= 128) quotes.push(first);
+		}
+		const priorEvents = [
+			yardEvent(YARD_EVENTS.Registered, { yard }),
+			yardEvent(YARD_EVENTS.Ready, { yardId: yard.yardId }),
+		];
+		if (
+			mode === "two-yards" ||
+			mode === "one-yard-over-budget" ||
+			mode === "catalog-work-binding"
+		)
+			priorEvents.push(
+				yardEvent(YARD_EVENTS.Registered, { yard: secondYard }),
+				yardEvent(YARD_EVENTS.Ready, { yardId: secondYard.yardId }),
+			);
+		if (mode === "incompatible-yard") {
+			const other = localYardInstance({
+				yardId: "yard:other",
+				ownerTenantId: "other-tenant",
+				providerId: LOCAL_HOST_PROVIDER_ID,
+			});
+			priorEvents.push(
+				yardEvent(YARD_EVENTS.Registered, { yard: other }),
+				yardEvent(YARD_EVENTS.Ready, { yardId: other.yardId }),
+			);
+		}
+		const hostingBudget =
+			mode.startsWith("all-priced") || mode === "selection-mutated"
+				? {
+						authority,
+						quotes,
+						now: () => now,
+						quoteSelection: "complete" as const,
+					}
+				: { authority, quotes, now: () => now };
+		const result = await resolveBindleDeployment(request, {
+			brokerId: "broker:test",
+			ownerTenantId: "tenant",
+			catalog,
+			seedLocalYard: false,
+			priorEvents,
+			hostingBudget,
+			authorizeHosting(input) {
+				if (mode === "expire-during-policy") now = "2026-10-31T00:00:00Z";
+				if (mode === "selection-mutated")
+					Object.assign(hostingBudget, { quoteSelection: "catalog" });
+				return {
+					gate: { effect: "allow", reasons: [], events: [] },
+					proof: create(HostingPolicyProofSchema, {
+						requestDigest: input.requestDigest,
+						quoteId: input.quote.quoteId,
+						quoteDigest: input.quoteDigest,
+						identity: input.identity,
+						effect: "allow",
+						policyHash: "approved",
+						evidenceRef: "policy",
+						obligationsSatisfied: true,
+					}),
+				};
+			},
+		});
+		return { result, reserved: authority.read(now).reservedMicros };
+	} finally {
+		authority.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+it.each([
+	"complete",
+	"reverse",
+	"incompatible-yard",
+	"outside-yard",
+] as const)("selects the least complete quote regardless of input order: %s", async (mode) => {
+	const { result, reserved } = await evaluate(mode);
+	expect(result.outcome).toBe("resolved");
+	expect(result.receipt?.costRouting).toBe("whole-quote");
+	if (!result.receipt) throw new Error("receipt missing");
+	const wire = fromBinary(
+		YardPlacementReceiptSchema,
+		toBinary(
+			YardPlacementReceiptSchema,
+			create(YardPlacementReceiptSchema, result.receipt),
+		),
+	);
+	expect(wire.costRouting).toBe("whole-quote");
+	expect(result.placements[0]).toMatchObject({
+		definitionId: "unknown",
+		pricingStatus: "unknown",
+		marginalPrice: "",
+		region: "local",
+	});
+	expect(reserved).toBe(50);
+});
+it("uses whole-work quotes instead of marginal prices when explicitly requested", async () => {
+	const { result, reserved } = await evaluate("all-priced");
+	expect(result.outcome).toBe("resolved");
+	expect(result.placements[0]).toMatchObject({
+		definitionId: "unknown",
+		pricingStatus: "estimate",
+		marginalPrice: "9",
+	});
+	expect(reserved).toBe(50);
+});
+it("ranks compatible Yards by their least affordable complete quote", async () => {
+	const { result, reserved } = await evaluate("two-yards");
+	expect(result.outcome).toBe("resolved");
+	expect(result.receipt?.selectedYardId).toBe("yard:other");
+	expect(result.receipt?.costRouting).toBe("whole-quote");
+	expect(result.placements[0]?.definitionId).toBe("unknown");
+	expect(reserved).toBe(20);
+});
+it("compares Yards using quotes bound to the catalog-selected work", async () => {
+	const { result, reserved } = await evaluate("catalog-work-binding");
+	expect(result.outcome).toBe("resolved");
+	expect(result.receipt?.selectedYardId).toBe("yard:other");
+	expect(result.receipt?.costRouting).toBe("catalog");
+	expect(result.placements[0]?.definitionId).toBe("priced");
+	expect(reserved).toBe(30);
+});
+it("rejects duplicate quotes for catalog-selected work before reservation", async () => {
+	const { result, reserved } = await evaluate("catalog-duplicate");
+	expect(result.outcome).toBe("rejected");
+	expect(reserved).toBe(0);
+});
+it("skips an over-budget Yard and selects another compatible Yard", async () => {
+	const { result, reserved } = await evaluate("one-yard-over-budget");
+	expect(result.outcome).toBe("resolved");
+	expect(result.receipt?.selectedYardId).toBe("yard:other");
+	expect(reserved).toBe(20);
+});
+it("breaks equal quote totals independently of quote order", async () => {
+	const first = await evaluate("tie");
+	const second = await evaluate("tie-reverse");
+	expect(first.result.outcome).toBe("resolved");
+	expect(second.result.outcome).toBe("resolved");
+	expect(first.result.placements[0]?.definitionId).toBe(
+		second.result.placements[0]?.definitionId,
+	);
+});
+it("selects another quote when the cheapest liability exceeds the budget", async () => {
+	const { result, reserved } = await evaluate("over");
+	expect(result.outcome).toBe("resolved");
+	expect(result.placements[0]?.definitionId).toBe("priced");
+	expect(reserved).toBe(30);
+});
+it.each([
+	"missing",
+	"stale",
+	"duplicate",
+	"duplicate-id",
+	"expire-during-policy",
+	"all-priced-missing",
+	"selection-mutated",
+	"too-many-quotes",
+] as const)("rejects incomplete or ambiguous quote sets without a hold: %s", async (mode) => {
+	const { result, reserved } = await evaluate(mode);
+	expect(result.outcome).toBe("rejected");
+	expect(reserved).toBe(0);
+});
