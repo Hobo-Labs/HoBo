@@ -20,7 +20,9 @@ runners can reuse the image-baked browsers under `/opt/pw-browsers`.
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
+names `packages/providers/ci/vercel` at run time and starts `hobo-mcp` without the runner's
+`ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
+Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
 `packages/providers/ci/vercel` from the repository root, so it registers both.
@@ -110,6 +112,9 @@ simulator job retains its separate 40-minute limit.
 Alchemy's isolated adapter fixtures compile the same bounded adapter project
 as the package build; the separate domain project is not needed by those
 fixtures.
+The CLI owner-ceremony smoke fixture passes only its required process settings
+and uses a local Turbo cache, so inherited runner endpoints do not enter its
+synthetic network.
 
 ## Turbo cache prune
 
@@ -367,9 +372,14 @@ resolution contracts are exercised in
 [`scripts/test/ensure-ci-worker-image.test.ts`](../test/ensure-ci-worker-image.test.ts).
 Release `--resolve-digest` pins the worker only when `docker image inspect` lists
 exactly one matching `RepoDigests` entry for `ghcr.io/<repo>/hobo-ci-worker@sha256:<64 lowercase hex>`.
-The publisher gives a confirmed manifest up to nine minutes to pull. It rebuilds
-only when both the manifest inspection and pull explicitly report a missing image;
-timeouts and network errors stop the publisher without overwriting the tag.
+The publisher gives a confirmed manifest up to nine minutes to pull. If a tag
+pull is killed after layers have already been fetched, leftover extraction is
+resumed for 150s before the digest is pinned; a stall with no downloaded layers
+does not resume. When that confirmation starts at or past the deadline, the
+digest pull uses the same 150s extract budget rather than a one-second clamp.
+It rebuilds only when both the manifest inspection and pull explicitly report a
+missing image; timeouts and network errors stop the publisher without
+overwriting the tag.
 
 
 ## SDK release artifacts
