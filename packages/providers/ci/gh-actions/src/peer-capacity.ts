@@ -26,7 +26,14 @@ export function peerWitnessFields(
 	const hoboFreeSlots = witness?.hoboFreeSlots;
 	const own = hoboFreeSlots ?? 0;
 	const fleetFreeSlots = witness?.fleetFreeSlots ?? own;
-	const peerAbsorbSlots = Math.max(0, fleetFreeSlots - own);
+	const peerAbsorbSlots =
+		hoboFreeSlots !== undefined &&
+		Number.isSafeInteger(hoboFreeSlots) &&
+		hoboFreeSlots >= 0 &&
+		Number.isSafeInteger(fleetFreeSlots) &&
+		fleetFreeSlots >= 0
+			? Math.max(0, fleetFreeSlots - own)
+			: 0;
 	return hoboFreeSlots === undefined
 		? { fleetFreeSlots, peerAbsorbSlots }
 		: { hoboFreeSlots, fleetFreeSlots, peerAbsorbSlots };

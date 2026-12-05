@@ -239,21 +239,17 @@ export class OpenExperimentEngine implements ExperimentPort {
 			...(existing === undefined
 				? {
 						defaultVariant: def.variants[0] ?? "control",
-						defaultValue: false,
 						percentage: 100,
-						enabled: true,
 						state: "ENABLED" as const,
 						killSwitch: false,
 						autoAbortOnDualFailure: false,
 					}
 				: {
 						defaultVariant: existing.defaultVariant,
-						defaultValue: existing.defaultValue,
 						percentage: existing.percentage,
 						...(existing.suspendedPercentage === undefined
 							? undefined
 							: { suspendedPercentage: existing.suspendedPercentage }),
-						enabled: existing.enabled,
 						state: existing.state,
 						killSwitch: existing.killSwitch,
 						...(existing.targeting === undefined
@@ -576,12 +572,10 @@ function acceptsAppliedConfiguration(
 				configured.variants &&
 				sameExperimentAllocation(configured.experimentAllocation, allocation) &&
 				configured.key === requested.key &&
-				configured.enabled === requested.enabled &&
 				configured.state === requested.state &&
 				configured.killSwitch === requested.killSwitch &&
 				configured.percentage === requested.percentage &&
 				configured.suspendedPercentage === requested.suspendedPercentage &&
-				configured.defaultValue === requested.defaultValue &&
 				configured.defaultVariant === requested.defaultVariant &&
 				configured.migrationId === requested.migrationId &&
 				configured.autoAbortOnDualFailure ===

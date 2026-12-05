@@ -29,7 +29,7 @@ const lease = (id: string, state: string) =>
 	create(LeaseSchema, {
 		id,
 		accountId: "account-a",
-		provider: "kubernetes",
+		provider: "hobo-box-worker",
 		repository: "org/repo",
 		repositoryId: 101,
 		installationId: 10,

@@ -197,8 +197,12 @@ pnpm --filter @hobo/stations build
 `createRoutingControlLoop` executes routing decisions under an explicitly declared
 `topology.costRouting` (`stateless`, `active-active-eventual`, or
 `pinned-with-replica`). A single-writer or undeclared topology cannot move on a
-price signal. Budget signals are tenant-bound triggers; the fresh ledger and
-financial supervisor authorize the actual transition.
+price signal. A budget trigger must match the tenant, budget, period and revision
+bound in `budgetScope`. The host also supplies `admitBudgetSignal`, such as
+`scopedBudgetSignalUpdate` from `@hobo/economics-broker`, to verify that the
+signal is an admissible transition for that scope. Missing admission or an
+invalid signal denies the trigger. The fresh ledger and financial supervisor
+authorize the actual transition.
 
 The loop ranks healthy, cost-modelled backends through its required `dispatch`
 port (`RoutingDispatch`), so Stations carries no dispatcher implementation. The
@@ -246,8 +250,8 @@ accepting an interrupted operation, then retains that baseline across health pro
 Structured observations expire after `maxObservationAgeSeconds` (default 30 seconds),
 including during restart reconciliation. Provider acknowledgements and statuses must
 identify the exact requested plan; acknowledgements also identify the adapter.
-A boolean gate is an explicitly supplied trusted observation callback and cannot
-satisfy a declared timed observation window.
+Each health gate supplies a fresh observation ID, backend ID, plan ID, measurement
+time and health result for the requested step.
 
 Effects use the existing `@hobo/contracts` models: routing mutations are
 `noRollback` and attempted once, while read-only status observations have bounded
@@ -274,7 +278,7 @@ EffectTS schemas and `@alchemy.run/domain` (`TrafficRoute` aggregate,
   `ProgressiveRampPlan` (strictly ascending percentages ending at 100),
   `LoweredTtlEvidence` (`loweredTtlSeconds < previousTtlSeconds` and
   `waitedSeconds >= previousTtlSeconds`), and paired `CloudBackendTarget`
-  (`provider` + `backendId`).
+  (`provider` + `backendId`). The provider is the nonempty ID supplied by the registered adapter.
 - **Discriminated tagged-union state:** `TrafficRouteState` and
   `TrafficRoutingViewState` separate `Unregistered`, `Steady`, `TtlLowering`,
   `Ramping`, `RolledBack`, and `ReconciliationRequired`, making missing

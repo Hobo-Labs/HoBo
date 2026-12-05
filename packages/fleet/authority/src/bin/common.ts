@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { FleetLog, Outcome } from "@hobo/fleet-core";
 import type { SecretsPort } from "@hobo/identity-core";
-import { createOpenBaoSecretsPort } from "@hobo/secrets-openbao";
+import { openBaoFleetStore } from "@hobo/secrets-openbao";
 import {
 	type AuthorityConfig,
 	readAuthorityConfig,
@@ -20,16 +20,26 @@ export const stderrLog: FleetLog = (event, fields) => {
 	);
 };
 
+type FleetStoreFactory = (
+	config: NonNullable<AuthorityConfig["record"]["secretStore"]>,
+	identityToken: string,
+) => SecretsPort;
+const installedFleetStores: ReadonlyMap<string, FleetStoreFactory> = new Map([
+	[openBaoFleetStore.kind, openBaoFleetStore.open],
+]);
+
 export async function openSecrets(
 	config: AuthorityConfig,
+	stores = installedFleetStores,
 ): Promise<Outcome<SecretsPort>> {
 	const store = config.record.secretStore;
-	if (store === undefined || store.kind !== "openbao")
+	const open = store && stores.get(store.kind);
+	if (!store || !open)
 		return {
 			ok: false,
 			error: {
 				code: "invalid-request",
-				message: "secretStore must name an openbao store",
+				message: "secretStore must name an imported storage provider",
 			},
 		};
 	let token: string;
@@ -46,15 +56,7 @@ export async function openSecrets(
 	}
 	return {
 		ok: true,
-		value: createOpenBaoSecretsPort({
-			openbaoAddr: store.address,
-			role: store.role,
-			svidJwt: token,
-			mountPath: store.mountPath.length > 0 ? store.mountPath : "secret",
-			namespace: store.namespace,
-			fetch: (url, init) => fetch(url, init),
-			offline: false,
-		}),
+		value: open(store, token),
 	};
 }
 

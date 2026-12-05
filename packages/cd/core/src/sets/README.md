@@ -55,8 +55,9 @@ inventory stream `cd-camp-inventory-<id>` (WP22), defaulting to `MANAGED`.
   than one already seen, or whose fence is not a decimal FenceToken, are
   ignored (I4, fail-closed). Bodies are parsed by `parseStatusBody`: the
   `{ schema: "hobo.cd.reconcile-status/v1", observation }` envelope the
-  reconcile transport writes (`#ReconcileStatusEvent` in `reconcile.cue`). A
-  body without that schema is skipped (it proves nothing); an envelope whose observation
+  reconcile transport writes (`#ReconcileStatusEvent` in `reconcile.cue`). A missing envelope is
+  `journal-invalid`. A body naming an unknown
+  schema is skipped (it proves nothing); a known envelope whose observation
   does not decode is `journal-invalid`. Pinned by
   `test/sets/fixtures/golden-status.json`.
 - `changes()` — streams `DesiredStateChange` frames by event-store position
@@ -88,7 +89,7 @@ secrets).
   (frozen); CUE in `data-models/sets.cue`, vetted against real bodies by
   `cue-constraints.test.ts`.
 - Upcaster corpus: `SET_EVENT_CONTRACTS` pins `set.Created` and `delta.*`
-  v1 bodies; `test/sets/fixtures/sets-corpus-baseline.json` is append-only.
+  v1 wire bodies in `v1-corpus.ts`. These are the original protobuf bytes recorded before provider extraction. Their digests remain pinned in `test/sets/fixtures/sets-corpus-baseline.json`.
 - Promoted proofs: `delta-set-apply-reconcile-contract` (apply, empty Delta,
   missing dependency, rollback-as-Delta) and
   `hobo-50-deployment-set-delta` (fold, key-order-stable addresses, diff,
@@ -107,6 +108,15 @@ secrets).
 | `hobo.cd.sets.resolved_set_verify_failures` | counter | camp, reason |
 
 A failing sink never fails a command.
+
+## Direct deployments
+
+The Cloud gateway records each match before its corresponding plan. The
+orchestrator records completion or rollback. Call `adoptDirectDeployments(ctx)`
+to initialize Camps from completed deployments. Provider selections come from
+the deployed plan, even if a later plan was drafted for the same resources.
+The service writes the Set and its artifact only for a Camp with an empty spec
+stream. It does not contact providers.
 
 ## Runbook
 

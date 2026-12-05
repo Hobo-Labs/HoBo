@@ -17,8 +17,12 @@ import fc from "fast-check";
 import { expect, it } from "vitest";
 import { LocalDeploymentLaunchSchema } from "../src/_generated/composition_pb.js";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
-import { resolveBindlePlacement } from "../src/broker-runtime.js";
+import {
+	resolveBindlePlacement,
+	resolveEmbeddedBindlePlacement,
+} from "../src/broker-runtime.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
+import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
 import {
 	readLocalDeployment,
 	startLocalDeployment,
@@ -73,14 +77,14 @@ it("binds the supplied project digest into the placement request", async () => {
 		const result = await resolveBindlePlacement({
 			definition,
 			hoboHome,
-			providerId: "@hobo/provider-local-host",
+			yard: embeddedExecutionYard("local", "local"),
 			workloadDigest: digest,
 		});
 		expect(result.outcome).toBe("resolved");
 		expect(result.workloadDigest).toBe(digest);
 		expect(result.yardPlacement?.localHostingProof).toBeDefined();
 		await expect(
-			resolveBindlePlacement({
+			resolveEmbeddedBindlePlacement({
 				definition,
 				hoboHome,
 				workloadDigest: "sha256:bad",
@@ -98,7 +102,7 @@ it("refuses startup when a budget manifest appears after initial admission", asy
 		const manifest = {
 			schema: "hobo.manifest/v1",
 			componentHost: { kind: "wasm", version: "1" },
-			policy: { budget: { hardLimitUsd: 1 } },
+			policy: { spendCapUsd: 1 },
 			resources: {
 				app: {
 					type: "component.v1",

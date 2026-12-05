@@ -4,38 +4,57 @@ import { BUDGET_EVENTS, foldBudgetSignals } from "../src/budget-signals.js";
 
 const usage = (costUsd: number) => ({
 	type: "meter.UsageRecorded",
-	data: { tenantId: "tenant-a", costUsd },
+	data: { tenantId: "tenant-a", budgetId: "ci", periodId: "manual-1", costUsd },
 });
 const credit = (amountUsd: number) => ({
 	type: BUDGET_EVENTS.CreditApplied,
-	data: { tenantId: "tenant-a", amountUsd },
+	data: {
+		tenantId: "tenant-a",
+		budgetId: "ci",
+		periodId: "manual-1",
+		amountUsd,
+	},
 });
-const policy = { budgetUsd: 1, tenantId: "tenant-a" };
+const policy = {
+	budgetUsd: 1,
+	identity: {
+		tenantId: "tenant-a",
+		budgetId: "ci",
+		periodId: "manual-1",
+		policyRevision: "r1",
+	},
+};
 
 describe("budget signal decimal arithmetic", () => {
 	it("does not cross before spend reaches the exact threshold", () => {
 		const result = foldBudgetSignals([usage(0.9999999996)], policy);
 		expect(result.state.crossed["1"]).toBe(false);
-		expect(result.signals).toEqual([]);
+		expect(result.signals.map((signal) => signal.type)).toEqual([
+			BUDGET_EVENTS.StateReset,
+		]);
 	});
 
 	it("handles thresholds and charges below a nanodollar", () => {
-		const tiny = { budgetUsd: 0.0000000006, tenantId: "tenant-a" };
+		const tiny = { ...policy, budgetUsd: 0.0000000006 };
 		const below = foldBudgetSignals([usage(0.00000000055)], tiny);
-		expect(below.signals).toEqual([]);
+		expect(below.signals.map((signal) => signal.type)).toEqual([
+			BUDGET_EVENTS.StateReset,
+		]);
 		const exact = foldBudgetSignals(
 			[usage(0.00000000055), usage(0.00000000005)],
 			tiny,
 		);
 		expect(exact.signals.map((signal) => signal.type)).toEqual([
+			BUDGET_EVENTS.StateReset,
 			BUDGET_EVENTS.ThresholdCrossed,
 		]);
-		expect(exact.signals[0]?.data.thresholdUsd).toBe(0.0000000006);
+		expect(exact.signals[1]?.data.thresholdUsd).toBe(0.0000000006);
 	});
 
 	it("emits recovery when a small credit moves spend below the threshold", () => {
 		const result = foldBudgetSignals([usage(1), credit(0.0000000004)], policy);
 		expect(result.signals.map((signal) => signal.type)).toEqual([
+			BUDGET_EVENTS.StateReset,
 			BUDGET_EVENTS.ThresholdCrossed,
 			BUDGET_EVENTS.Recovered,
 		]);
@@ -74,7 +93,7 @@ describe("budget signal decimal arithmetic", () => {
 				(budgetUnits, entries) => {
 					let net = 0n;
 					let crossed = false;
-					const expected: string[] = [];
+					const expected: string[] = [BUDGET_EVENTS.StateReset];
 					for (const entry of entries) {
 						net += BigInt(entry.units) * (entry.credit ? -1n : 1n);
 						const next = net >= BigInt(budgetUnits);
@@ -91,7 +110,7 @@ describe("budget signal decimal arithmetic", () => {
 					);
 					const actual = foldBudgetSignals(facts, {
 						budgetUsd: budgetUnits / 1e10,
-						tenantId: "tenant-a",
+						identity: policy.identity,
 					});
 					expect(actual.signals.map((signal) => signal.type)).toEqual(expected);
 					expect(actual.state.crossed["1"]).toBe(crossed);

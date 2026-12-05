@@ -4,7 +4,7 @@ import type { BindleDefinition } from "@hobo/bindles";
 import { bindleScope, descriptorFromHandle } from "@hobo/bindles/topology";
 import { camp } from "@hobo/camps";
 import type { YardRuntime } from "@hobo/commands";
-import { type Yard, yard } from "@hobo/yards";
+import { type Yard, yard } from "@hobo/yards/catalog";
 import { createDefaultYardRuntime } from "./compose.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import {
@@ -37,17 +37,24 @@ export const COMPONENT_HOST_KINDS = [
 export type ComponentHostKind = (typeof COMPONENT_HOST_KINDS)[number];
 // public-contract: default component-host kind when `--host` is not given.
 export const DEFAULT_COMPONENT_HOST: ComponentHostKind = "local";
-
 export function normalizeComponentHostKind(
 	raw: JsonValue | undefined,
 ): ComponentHostKind {
-	if (raw === undefined || raw === null) return DEFAULT_COMPONENT_HOST;
-	if ((COMPONENT_HOST_KINDS as readonly string[]).includes(String(raw))) {
-		return raw as ComponentHostKind;
-	}
-	throw new TypeError(
-		`yard config componentHost must be one of ${COMPONENT_HOST_KINDS.join("|")} (got ${String(raw)})`,
-	);
+	const host = COMPONENT_HOST_KINDS.find((kind) => kind === raw);
+	if (host === undefined)
+		throw new TypeError(
+			`yard config componentHost must be one of ${COMPONENT_HOST_KINDS.join("|")} (got ${String(raw)})`,
+		);
+	return host;
+}
+
+export function assertComponentHostField(
+	options: JsonObject | { readonly componentHost?: ComponentHostKind },
+): void {
+	if ("host" in options)
+		throw new TypeError(
+			"unexpected host field; select the Camp runtime with componentHost",
+		);
 }
 
 export interface BareMetalYardConfig {
@@ -79,10 +86,10 @@ export function defaultYardDataDir(hoboHome: string, name: string): string {
 export function parseBareMetalYardConfig(
 	input: JsonValue | undefined,
 ): BareMetalYardConfig {
-	if (input === null || !isJsonObject(input) || Array.isArray(input)) {
+	if (!isJsonObject(input)) {
 		throw new TypeError("yard config must be an object");
 	}
-	const raw = input as JsonObject;
+	const raw = input;
 	if (raw.schemaVersion !== BARE_METAL_YARD_SCHEMA) {
 		throw new TypeError(
 			`yard config schemaVersion must be ${BARE_METAL_YARD_SCHEMA}`,
@@ -106,6 +113,7 @@ export function parseBareMetalYardConfig(
 		isJsonNumber(raw.defaultPort) && Number.isInteger(raw.defaultPort)
 			? raw.defaultPort
 			: DEFAULT_DEV_PORT;
+	assertComponentHostField(raw);
 	const componentHost = normalizeComponentHostKind(raw.componentHost);
 	return {
 		schemaVersion: BARE_METAL_YARD_SCHEMA,
@@ -129,8 +137,11 @@ export function scaffoldBareMetalYardConfig(
 ): BareMetalYardConfig {
 	const hoboHome = options.hoboHome ?? defaultHoboHome();
 	const name = options.name ?? DEFAULT_BARE_METAL_YARD_NAME;
+	assertComponentHostField(options);
 	const componentHost = normalizeComponentHostKind(
-		options.componentHost ?? DEFAULT_COMPONENT_HOST,
+		options.componentHost === undefined
+			? DEFAULT_COMPONENT_HOST
+			: options.componentHost,
 	);
 	return {
 		schemaVersion: BARE_METAL_YARD_SCHEMA,
@@ -160,19 +171,7 @@ export function initBareMetalYard(
 			`local Yard already configured at ${configPath} — first-run already happened. Run \`hobo yard status\` or pass --force to overwrite`,
 		);
 	}
-	const config = scaffoldBareMetalYardConfig({
-		hoboHome,
-		...(options.name !== undefined ? { name: options.name } : undefined),
-		...(options.dataDir !== undefined
-			? { dataDir: options.dataDir }
-			: undefined),
-		...(options.defaultPort !== undefined
-			? { defaultPort: options.defaultPort }
-			: undefined),
-		...(options.componentHost !== undefined
-			? { componentHost: options.componentHost }
-			: undefined),
-	});
+	const config = scaffoldBareMetalYardConfig(options);
 	mkdirSync(hoboHome, { recursive: true });
 	mkdirSync(config.dataDir, { recursive: true });
 	writeFileSync(configPath, `${JSON.stringify(config, null, "\t")}\n`, "utf8");

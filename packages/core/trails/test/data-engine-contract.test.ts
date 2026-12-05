@@ -164,8 +164,8 @@ describe("can-trail gates on a computed verdict", () => {
 		residency: { classifications: [], allowedJurisdictions: ["eu" as const] },
 	};
 	const ends = [
-		{ id: "source", role: "source", region: "eu-west-1", protections: FULL },
-		{ id: "target", role: "target", region: "eu-central-1", protections: FULL },
+		{ id: "source", role: "source", region: "eu", protections: FULL },
+		{ id: "target", role: "target", region: "eu", protections: FULL },
 	];
 
 	test("a relay in a denied region blocks the trail and names the custody point", () => {
@@ -176,7 +176,7 @@ describe("can-trail gates on a computed verdict", () => {
 					{
 						id: "runner",
 						role: "relay",
-						region: "us-east-1",
+						region: "us",
 						protections: FULL,
 						retainUntil: LATER,
 					},
@@ -206,7 +206,7 @@ describe("can-trail gates on a computed verdict", () => {
 					{
 						id: "snap",
 						role: "rollback-snapshot",
-						region: "eu-west-1",
+						region: "eu",
 						protections: [],
 						retainUntil: LATER,
 					},
@@ -298,7 +298,7 @@ describe("the migration executor over a real SQLite store", () => {
 	};
 	const gate = () => ({
 		gateId: "g",
-		consumersOnLegacySchema: [],
+		consumersOnSourceSchema: [],
 		verifiedAt: NOW,
 	});
 

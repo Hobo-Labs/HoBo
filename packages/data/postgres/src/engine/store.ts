@@ -627,9 +627,13 @@ export class DatasetStore {
 		}
 	}
 
-	async isFenced(scope: DatasetScope): Promise<boolean> {
+	async heldFenceToken(scope: DatasetScope): Promise<string | undefined> {
 		await this.dataset(scope.dataset);
-		return (await this.fenceToken(this.executor, scope)) !== undefined;
+		return this.fenceToken(this.executor, scope);
+	}
+
+	async isFenced(scope: DatasetScope): Promise<boolean> {
+		return (await this.heldFenceToken(scope)) !== undefined;
 	}
 
 	async retire(

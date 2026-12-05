@@ -263,7 +263,7 @@ describe("the OpenSesame SecretsPort", () => {
 	it("the ladder resolves a binding named by its locator and keeps the surrogate off the entry", async () => {
 		const resolved = await resolveConfigEntry({
 			name: LOCATOR,
-			sensitive: true,
+			sensitivity: "sensitive" as const,
 			preferredSource: "provider-federation",
 			allowedSources: ["provider-federation"],
 			secretsPort: portWith({ VERCEL_TOKEN: SURROGATE }),

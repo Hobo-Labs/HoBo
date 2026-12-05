@@ -443,7 +443,7 @@ describe("secrets:guard store coordinates", () => {
 		assert.match(
 			messages([
 				change(
-					"packages/providers/ci/vercel/deploy/secret-store.binding.json",
+					"apps/relay/deploy/secret-store.binding.json",
 					JSON.stringify({ projectId: syntheticUuid }),
 					true,
 				),
