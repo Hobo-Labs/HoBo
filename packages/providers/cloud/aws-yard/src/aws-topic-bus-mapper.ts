@@ -1,8 +1,5 @@
 import type { Providers } from "@alchemy.run/aws";
-import {
-	captureTopicBusGroups,
-	captureTopicBusNames,
-} from "@hobo/iac-alchemy/adapter-support";
+import { captureTopicBusGroups } from "@hobo/iac-alchemy/adapter-support";
 import * as Effect from "effect/Effect";
 import { awsDynamoDurableTopicMappers } from "./aws-topic-mapper.js";
 
