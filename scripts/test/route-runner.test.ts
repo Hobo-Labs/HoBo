@@ -2430,6 +2430,43 @@ describe("the script reading the slip", () => {
 		}
 	});
 
+	it("falls back to GitHub-hosted on the event's repository evidence when every read is rate limited", async () => {
+		const { decision } = await printedBy(() =>
+			main(
+				[],
+				{ ...prBatchCi, GITHUB_API_URL: "https://api.github.com" },
+				{
+					routingConfig: COMMITTED,
+					eventPayload: {
+						pull_request: {
+							base: { repo: { full_name: "Hobo-Labs/HoBo" } },
+							head: { repo: { full_name: "Hobo-Labs/HoBo" } },
+						},
+						repository: {
+							full_name: "Hobo-Labs/HoBo",
+							id: 1274791462,
+							owner: { id: 344805935 },
+							private: false,
+							visibility: "public",
+							disabled: false,
+							archived: false,
+						},
+					},
+					fetch: async () =>
+						new Response("API rate limit exceeded for installation", {
+							status: 403,
+						}),
+					now: () => SLIP_NOW,
+				},
+			),
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["github", "ubuntu-24.04", "queue"],
+		);
+		assert.match(decision.reason, /hosted-runner queue probe failed/u);
+	});
+
 	it("falls back to GitHub-hosted when the same-repository PR batch hosted probe answers 401", async () => {
 		const { decision, lines } = await printedBy(() =>
 			main(
