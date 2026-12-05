@@ -47,7 +47,6 @@ export function createNodeSqliteDriver(
 ): SqliteDriver {
 	mkdirSync(dirname(options.path), { recursive: true });
 	if (
-		options.path !== ":memory:" &&
 		!fileState(options.path) &&
 		["-wal", "-shm", "-journal"].some((suffix) =>
 			fileState(options.path + suffix),
@@ -56,13 +55,26 @@ export function createNodeSqliteDriver(
 		throw new JournalFormatError("SQLite sidecars exist without a main file");
 	const openOptions: DatabaseSyncOpenOptions = { readBigInts: true };
 	const db = new DatabaseSync(options.path, openOptions);
-	disableExtensions(db, options.disableExtensions);
-	const driver = wrapDatabaseSync(db, "node");
-	if (options.path === ":memory:") return driver;
-	return {
-		...driver,
-		previewJournal: () => previewNativeJournal(realpathSync(options.path)),
-	};
+	try {
+		const main = db
+			.prepare("PRAGMA database_list")
+			.all()
+			.find((entry) => entry.name === "main");
+		if (!isJsonString(main?.file) || main.file.length === 0)
+			throw new TypeError(
+				"native SQLite driver requires a persistent file; use the memory driver for ephemeral storage",
+			);
+		const path = realpathSync(main.file);
+		disableExtensions(db, options.disableExtensions);
+		const driver = wrapDatabaseSync(db, "node");
+		return {
+			...driver,
+			previewJournal: () => previewNativeJournal(path),
+		};
+	} catch (error) {
+		db.close();
+		throw error;
+	}
 }
 
 function fileState(path: string): string {
