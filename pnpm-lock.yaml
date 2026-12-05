@@ -2889,6 +2889,9 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
     devDependencies:
+      '@hobo/ci-runner-catalog':
+        specifier: workspace:*
+        version: link:../runner-catalog
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness

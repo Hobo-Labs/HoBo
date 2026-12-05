@@ -20,9 +20,9 @@ import {
 } from "@hobo/ci-core";
 import { PipelineScheduler } from "@hobo/ci-core/scheduler";
 import { LeaseStore } from "@hobo/ci-core/store";
+import { githubCiProviders } from "@hobo/ci-runner-catalog/provider-contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { githubCiProviders } from "../../gh-actions/src/provider-contracts.js";
 import artifactPact from "../contracts/pipeline.pact.json" with {
 	type: "json",
 };
