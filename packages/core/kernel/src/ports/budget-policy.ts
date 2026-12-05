@@ -306,6 +306,23 @@ export function budgetScopeIdentityKey(identity: BudgetScopeIdentity): string {
 	return JSON.stringify(values);
 }
 
+export function budgetThresholdUsd(
+	budgetUsd: number,
+	fraction: number,
+): number {
+	if (
+		!Number.isFinite(budgetUsd) ||
+		budgetUsd < 0 ||
+		!Number.isFinite(fraction) ||
+		fraction <= 0 ||
+		fraction > 1
+	)
+		invalid("invalid budget signal threshold amount");
+	return budgetUsd === 0
+		? 0
+		: Math.max(1e-9, Number((budgetUsd * fraction).toFixed(9)));
+}
+
 export function budgetThresholdSignalKey(
 	identity: BudgetScopeIdentity,
 	fraction: number,

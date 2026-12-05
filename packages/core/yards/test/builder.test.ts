@@ -6,68 +6,92 @@ import {
 	slotBinding,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-
 import {
 	BuilderError,
 	buildCamp,
 	buildStation,
-	buildYard,
 	defineStation,
-	defineYard,
-	providerIdOf,
 	StationDefineError,
 	YardBindingError,
 	YardDefineError,
 } from "../src/index.js";
+import { buildYard, defineYard, providerIdOf } from "../src/inventory.js";
 import type { JsonValue } from "../src/json.js";
+import { withEndpoint } from "./provider-fixture.js";
 
 const containerApps = slotBinding({
 	slot: "web",
 	profile: "web.hosted/v1",
-	productId: "azure.container-apps/v1",
+	productId: "birch.container-apps/v1",
 	properties: { ingress: "external" },
 });
 const appService = slotBinding({
 	slot: "web",
 	profile: "web.hosted/v1",
-	productId: "azure.app-service/v1",
+	productId: "birch.app-service/v1",
 	properties: { sku: "P1v3" },
 });
 const postgres = slotBinding({
 	slot: "data",
 	profile: "data.postgres/v1",
-	productId: "azure.postgres-flexible/v1",
+	productId: "birch.postgres-flexible/v1",
 	properties: { tier: "GeneralPurpose" },
 });
 const blob = slotBinding({
 	slot: "bucket",
 	profile: "bucket.object/v1",
-	productId: "azure.blob-storage/v1",
+	productId: "birch.blob-storage/v1",
 	properties: { accessTier: "hot" },
 });
 
 describe("provider references", () => {
 	it("reads a provider id from a namespace object, a string, or { id }", () => {
-		expect(providerIdOf({ PROVIDER_ID: "azure" })).toBe("azure");
-		expect(providerIdOf("azure")).toBe("azure");
-		expect(providerIdOf({ id: "azure" })).toBe("azure");
+		expect(providerIdOf({ PROVIDER_ID: "birch" })).toBe("birch");
+		expect(providerIdOf("birch")).toBe("birch");
+		expect(providerIdOf({ id: "birch" })).toBe("birch");
+	});
+
+	it.each([
+		"example",
+		{ id: "example" },
+		{ providerId: "example" },
+		{ PROVIDER_ID: "example" },
+	])("refuses ID-only provider references when registering a Yard in a Station", (bare) => {
+		expect(() =>
+			buildStation("checkout", (station) => {
+				// @ts-expect-error
+				station.yard(bare, "host", () => undefined);
+			}),
+		).toThrow(/configured provider Yard/u);
+	});
+
+	it("refuses a factory returning an unparsed Yard", () => {
+		expect(() =>
+			buildStation("checkout", (station) => {
+				const lookalike = { Yard: () => ({ kind: "yard" }) };
+				// @ts-expect-error
+				station.yard(lookalike, "host", () => undefined);
+			}),
+		).toThrow(/configured provider Yard/u);
 	});
 
 	it("refuses to infer a provider from anything else", () => {
 		expect(() => providerIdOf({} as never)).toThrowError(BuilderError);
 		try {
-			providerIdOf({ name: "azure" } as never);
+			providerIdOf({ name: "birch" } as never);
 			expect.unreachable("expected a refusal");
 		} catch (error) {
 			expect((error as BuilderError).code).toBe("PROVIDER_REF_UNRESOLVED");
-			expect((error as BuilderError).remediation).toContain("yard(azure");
+			expect((error as BuilderError).remediation).toContain(
+				"import a configured Yard",
+			);
 		}
 	});
 });
 
 describe("buildYard equivalence with defineYard", () => {
 	it("produces a Yard deep-equal to the defineYard authoring of the same thing", () => {
-		const built = buildYard({ PROVIDER_ID: "azure" }, "prod-eu", (y) => {
+		const built = buildYard({ PROVIDER_ID: "birch" }, "prod-eu", (y) => {
 			y.region("westeurope").residency("eu").label("tier", "public");
 			y.web(containerApps, appService);
 			y.data(postgres);
@@ -79,7 +103,7 @@ describe("buildYard equivalence with defineYard", () => {
 		});
 
 		const defined = defineYard("prod-eu", {
-			provider: "azure",
+			provider: "birch",
 			region: "westeurope",
 			residency: ["eu"],
 			labels: { tier: "public" },
@@ -101,7 +125,7 @@ describe("buildYard equivalence with defineYard", () => {
 
 	it("compiles slot methods for exactly the CAPABILITY_SLOTS vocabulary", () => {
 		const seen: string[] = [];
-		buildYard("azure", "vocab", (y) => {
+		buildYard("birch", "vocab", (y) => {
 			for (const slot of CAPABILITY_SLOTS) {
 				expect(y[slot]).toBeTypeOf("function");
 				seen.push(slot);
@@ -114,7 +138,7 @@ describe("buildYard equivalence with defineYard", () => {
 
 describe("nesting replaces attachment", () => {
 	it("derives yardId and providerId for a nested camp", () => {
-		const built = buildYard("azure", "prod-eu", (y) => {
+		const built = buildYard("birch", "prod-eu", (y) => {
 			y.region("westeurope");
 			y.web(containerApps);
 			y.camp("api", (c) => c.production());
@@ -124,7 +148,7 @@ describe("nesting replaces attachment", () => {
 		const nested = built.camps[0];
 		expect(nested?.id).toBe("prod-eu/api");
 		expect(nested?.name).toBe("prod-eu/api");
-		expect(nested?.derivedProviderId).toBe("azure");
+		expect(nested?.derivedProviderId).toBe("birch");
 		expect(nested?.enclosingYardId).toBe("prod-eu");
 	});
 
@@ -133,20 +157,20 @@ describe("nesting replaces attachment", () => {
 		expect(preview.id).toBe("preview");
 		expect(preview.derivedProviderId).toBeUndefined();
 
-		const built = buildYard("azure", "prod-eu", (y) => {
+		const built = buildYard("birch", "prod-eu", (y) => {
 			y.web(containerApps);
 			y.camp(preview);
 		});
 		expect(built.camps[0]?.id).toBe("prod-eu/preview");
-		expect(built.camps[0]?.derivedProviderId).toBe("azure");
+		expect(built.camps[0]?.derivedProviderId).toBe("birch");
 	});
 
 	it("preserves a named logical Camp through independently built Yard placements", () => {
-		const source = buildYard("azure", "east", (y) => {
+		const source = buildYard("birch", "east", (y) => {
 			y.web(containerApps);
 			y.camp("api", (c) => c.logicalId("shop/api").production());
 		});
-		const destination = buildYard("gcp", "west", (y) => {
+		const destination = buildYard("ridge", "west", (y) => {
 			y.camp("api", (c) => c.logicalId("shop/api").production());
 		});
 		expect(source.camps[0]).toMatchObject({
@@ -158,27 +182,27 @@ describe("nesting replaces attachment", () => {
 			id: "west/api",
 			logicalId: "shop/api",
 			enclosingYardId: "west",
-			derivedProviderId: "gcp",
+			derivedProviderId: "ridge",
 		});
 	});
 });
 
 describe("slot accumulation", () => {
 	it("accumulates repeated slot calls instead of replacing them", () => {
-		const built = buildYard("azure", "prod-eu", (y) => {
+		const built = buildYard("birch", "prod-eu", (y) => {
 			y.web(containerApps);
 			y.web(appService);
 		});
 
 		expect(built.bindings.map((row) => row.productId)).toEqual([
-			"azure.app-service/v1",
-			"azure.container-apps/v1",
+			"birch.app-service/v1",
+			"birch.container-apps/v1",
 		]);
 	});
 
 	it("refuses a slot call that declares no offerings", () => {
 		try {
-			buildYard("azure", "prod-eu", (y) => {
+			buildYard("birch", "prod-eu", (y) => {
 				y.web();
 			});
 			expect.unreachable("expected a refusal");
@@ -191,7 +215,7 @@ describe("slot accumulation", () => {
 
 describe("determinism", () => {
 	it("does not let declaration order reach the Yard record", () => {
-		const forward = buildYard("azure", "prod-eu", (y) => {
+		const forward = buildYard("birch", "prod-eu", (y) => {
 			y.region("westeurope").region("northeurope");
 			y.web(containerApps, appService);
 			y.data(postgres);
@@ -200,7 +224,7 @@ describe("determinism", () => {
 			y.camp("api", (c) => c.production());
 			y.camp("preview", (c) => c.preview());
 		});
-		const backward = buildYard("azure", "prod-eu", (y) => {
+		const backward = buildYard("birch", "prod-eu", (y) => {
 			y.camp("preview", (c) => c.preview());
 			y.camp("api", (c) => c.production());
 			y.label("owner", "platform").label("tier", "public");
@@ -215,13 +239,17 @@ describe("determinism", () => {
 		expect(JSON.stringify(backward)).toBe(JSON.stringify(forward));
 	});
 
-	it("does not let registration order reach the Station manifest", () => {
-		const yardA = buildYard("azure", "a", (y) => {
-			y.web(containerApps);
-		});
-		const yardB = buildYard("azure", "b", (y) => {
-			y.data(postgres);
-		});
+	it("preserves registration order while canonicalizing the wire references", () => {
+		const yardA = withEndpoint(
+			buildYard("birch", "a", (y) => {
+				y.web(containerApps);
+			}),
+		);
+		const yardB = withEndpoint(
+			buildYard("birch", "b", (y) => {
+				y.data(postgres);
+			}),
+		);
 
 		const forward = buildStation("acme", (s) => {
 			s.tenant("acme").residency("eu");
@@ -232,75 +260,33 @@ describe("determinism", () => {
 			s.residency("eu").tenant("acme");
 		});
 
-		expect(backward).toEqual(forward);
+		expect(backward.yardRefs).toEqual(forward.yardRefs);
+		expect(backward.yards).toEqual([yardB, yardA]);
 	});
 });
 
 describe("buildStation equivalence with defineStation", () => {
-	it("registers a built Yard and a prebuilt Yard through the same path", () => {
-		const prebuilt = defineYard("cloudflare", {
-			provider: "cloudflare",
-			web: slotBinding({
-				slot: "web",
-				profile: "web.hosted/v1",
-				productId: "cloudflare.workers/v1",
-			}),
+	it("registers independently configured Yards by reference", () => {
+		const coast = withEndpoint(defineYard("coast", { provider: "team" }));
+		const inland = withEndpoint(defineYard("inland", { provider: "team" }));
+		const built = buildStation("acme", (station) => {
+			station.tenant("acme").residency("eu").yard(inland).yard(coast);
 		});
-
-		const built = buildStation("acme", (s) => {
-			s.tenant("acme").residency("eu").trustDomain("acme.hobo.internal");
-			s.yard("azure", "prod-eu", (y) => {
-				y.region("westeurope").residency("eu");
-				y.web(containerApps, appService);
-				y.data(postgres);
-				y.bucket(blob);
-				y.camp("api", (c) => c.production().label("exposure", "public"));
-				y.camp("preview", (c) =>
-					c.preview().require("ephemeral").label("ttl", "72h"),
-				);
-			});
-			s.yard(prebuilt);
-		});
-
 		const defined = defineStation("acme", {
-			isolation: {
-				tenant: "acme",
-				residency: "eu",
-				trustDomain: "acme.hobo.internal",
-				airgap: false,
-			},
-			yards: [
-				defineYard("prod-eu", {
-					provider: "azure",
-					region: "westeurope",
-					residency: ["eu"],
-					web: [containerApps, appService],
-					data: postgres,
-					bucket: blob,
-					camps: [
-						camp("api", {
-							envType: "production",
-							labels: { exposure: "public" },
-						}),
-						camp("preview", {
-							envType: "ephemeral",
-							require: ["ephemeral"],
-							labels: { ttl: "72h" },
-						}),
-					],
-				}),
-				prebuilt,
-			],
+			isolation: { tenant: "acme", residency: "eu" },
+			yards: [inland, coast],
 		});
-
 		expect(built).toEqual(defined);
-		expect(built.yardRefs).toEqual(["cloudflare", "prod-eu"]);
+		expect(built.yards[0]).toBe(inland);
+		expect(built.yardRefs).toEqual(["coast", "inland"]);
 	});
 
 	it("defaults isolation exactly as defineStation does", () => {
-		const yardOnly = buildYard("azure", "a", (y) => {
-			y.web(containerApps);
-		});
+		const yardOnly = withEndpoint(
+			buildYard("birch", "a", (y) => {
+				y.web(containerApps);
+			}),
+		);
 		const built = buildStation("acme", (s) => {
 			s.yard(yardOnly);
 		});
@@ -313,9 +299,11 @@ describe("buildStation equivalence with defineStation", () => {
 	});
 
 	it("carries an airgap declaration through", () => {
-		const yardOnly = buildYard("azure", "a", (y) => {
-			y.web(containerApps);
-		});
+		const yardOnly = withEndpoint(
+			buildYard("birch", "a", (y) => {
+				y.web(containerApps);
+			}),
+		);
 		expect(
 			buildStation("acme", (s) => {
 				s.airgap();
@@ -328,7 +316,7 @@ describe("buildStation equivalence with defineStation", () => {
 describe("every existing refusal still fires through the builder", () => {
 	it("SLOT_KEY_MISMATCH", () => {
 		try {
-			buildYard("azure", "prod-eu", (y) => {
+			buildYard("birch", "prod-eu", (y) => {
 				y.bucket(postgres);
 			});
 			expect.unreachable("expected a refusal");
@@ -343,11 +331,11 @@ describe("every existing refusal still fires through the builder", () => {
 			contract: SLOT_BINDING_CONTRACT,
 			slot: "bucket",
 			profile: "data.postgres/v1",
-			productId: "azure.postgres-flexible/v1",
+			productId: "birch.postgres-flexible/v1",
 			properties: {},
 		};
 		try {
-			buildYard("azure", "prod-eu", (y) => {
+			buildYard("birch", "prod-eu", (y) => {
 				y.bucket(misfiled);
 			});
 			expect.unreachable("expected a refusal");
@@ -358,12 +346,12 @@ describe("every existing refusal still fires through the builder", () => {
 
 	it("SLOT_BINDING_CREDENTIAL_PROPERTY", () => {
 		try {
-			buildYard("azure", "prod-eu", (y) => {
+			buildYard("birch", "prod-eu", (y) => {
 				y.bucket(
 					slotBinding({
 						slot: "bucket",
 						profile: "bucket.object/v1",
-						productId: "azure.blob-storage/v1",
+						productId: "birch.blob-storage/v1",
 						properties: { accessKey: "hunter2", apiKey: "hunter2" },
 					}),
 				);
@@ -378,7 +366,7 @@ describe("every existing refusal still fires through the builder", () => {
 
 	it("YARD_BINDING_DUPLICATE", () => {
 		try {
-			buildYard("azure", "prod-eu", (y) => {
+			buildYard("birch", "prod-eu", (y) => {
 				y.web(containerApps);
 				y.web(containerApps);
 			});
@@ -397,7 +385,7 @@ describe("every existing refusal still fires through the builder", () => {
 			properties: {},
 		};
 		try {
-			buildYard("azure", "prod-eu", (y) => {
+			buildYard("birch", "prod-eu", (y) => {
 				y.bucket(unconstrained);
 			});
 			expect.unreachable("expected a refusal");
@@ -424,12 +412,8 @@ describe("every existing refusal still fires through the builder", () => {
 	it("STATION_DUPLICATE_YARD", () => {
 		try {
 			buildStation("acme", (s) => {
-				s.yard("azure", "prod-eu", (y) => {
-					y.web(containerApps);
-				});
-				s.yard("azure", "prod-eu", (y) => {
-					y.data(postgres);
-				});
+				s.yard(withEndpoint(defineYard("prod-eu", { provider: "team" })));
+				s.yard(withEndpoint(defineYard("prod-eu", { provider: "team" })));
 			});
 			expect.unreachable("expected a refusal");
 		} catch (error) {
@@ -466,7 +450,7 @@ describe("camp builder", () => {
 					.prefer("cheap")
 					.label("exposure", "public")
 					.runtime("node22")
-					.pin("data", "azure.postgres"),
+					.pin("data", "birch.postgres"),
 			),
 		).toEqual(
 			camp("api", {
@@ -476,14 +460,31 @@ describe("camp builder", () => {
 				labels: { exposure: "public" },
 				runtimeRequirements: ["node22"],
 				resolverConfig: {
-					pins: [{ slot: "data", resolverId: "azure.postgres" }],
+					pins: [{ slot: "data", resolverId: "birch.postgres" }],
 				},
 			}),
 		);
 	});
 
-	it("infers envType from the name when none is stated, exactly as camp() does", () => {
-		expect(buildCamp("prod").envType).toBe(camp("prod").envType);
-		expect(buildCamp("staging").envType).toBe("staging");
+	it("rejects an external Camp with no environment type on attachment", () => {
+		const { envType, ...missingType } = buildCamp("prod", (c) => c.preview());
+		expect(envType).toBe("ephemeral");
+
+		expect(() => buildYard("aws", "shop", (y) => y.camp(missingType))).toThrow(
+			/envType/,
+		);
+	});
+
+	it("requires an environment declaration on named and nested Camps", () => {
+		expect(() => buildCamp("prod")).toThrow(/envType/);
+		expect(() => buildCamp("prod", (c) => c.label("owner", "shop"))).toThrow(
+			/envType/,
+		);
+		expect(() =>
+			buildYard("aws", "public", (y) =>
+				y.camp("prod", (c) => c.require("gpu")),
+			),
+		).toThrow(/envType/);
+		expect(buildCamp("prod", (c) => c.preview()).envType).toBe("ephemeral");
 	});
 });

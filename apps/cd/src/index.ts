@@ -45,6 +45,7 @@ export {
 	CD_CONFIG_PRODUCT,
 	CD_JOURNAL_PRODUCT,
 	CD_PLACEMENT_YARDS,
+	CdPlacementConnections,
 	cdConfigYard,
 	cdJournalYard,
 } from "./placement.js";

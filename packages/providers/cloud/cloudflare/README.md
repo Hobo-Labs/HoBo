@@ -357,15 +357,13 @@ catalog cannot drift from the product ids the resolvers key on.
 the provider and regions:
 
 ```ts
-import { yard } from "@hobo/yards";
-import { cloudflareYard, cloudflareYardSpec } from "@hobo/cloud-cloudflare";
+import { Catalog } from "@hobo/yard-cloudflare";
 
-const catalog = cloudflareYard({ regions: ["weur"] });
-const edge = yard(catalog.name, cloudflareYardSpec({ regions: ["weur"] }));
+const inventory = Catalog({ regions: ["weur"] });
+console.log(inventory.bindings);
 ```
 
-This package is a layer-2 adapter, so it does **not** import `@hobo/yards`; it
-emits rows and lets layer 3 compose them.
+For executable deployment, import `Yard` from the same subpath. Its `primitives` configuration connects Bindle resource names with Worker modules, the source verifier and additional resources. The returned Yard carries the Cloudflare SDK provider Layer. [Configured checkout Worker](../../../../examples/try-site/checkout/cloudflare-yard.ts)
 
 ## Parse, don't validate
 

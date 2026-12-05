@@ -310,6 +310,8 @@ export interface WriteFencePort {
 	 * A fence that let a straggler land afterwards would not be a fence.
 	 */
 	raise(request: FenceRaiseRequest): Awaitable<FenceGrant>;
+
+	heldToken(scope: DatasetScope): Awaitable<string | undefined>;
 	/** Only the token holder may release. */
 	release(request: FenceReleaseRequest): Awaitable<void>;
 	status(scope: DatasetScope): Awaitable<FenceStatus>;

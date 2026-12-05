@@ -6,11 +6,13 @@ import { join } from "node:path";
 import { toJsonString } from "@bufbuild/protobuf";
 import { ConfigurationSchema } from "@hobo/ci-core";
 import { SqliteCiStore } from "@hobo/ci-core/sqlite";
+import { LeaseStore } from "@hobo/ci-core/store";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createCiRelayClient } from "../src/client.js";
+import { signIngressForward } from "../src/ingress-forward.js";
 import { startRelayFromEnvironment } from "../src/main.js";
-import { LeaseStore } from "../src/store.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { config, job, NOW, SECRET } from "./fixtures.js";
 
 async function freePort(): Promise<number> {
@@ -53,6 +55,11 @@ describe("local relay endpoint", () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-ci-local-relay-"));
 		const keyPath = join(directory, "app-key.pem");
 		const tokenPath = join(directory, "tokens.json");
+		const ingressSecret = "ingress-forward-key-for-real-relay-test";
+		const ingressFile = join(directory, "ingress-secret");
+		writeFileSync(ingressFile, ingressSecret, { mode: 0o600 });
+		const webhookFile = join(directory, "webhook-secret");
+		writeFileSync(webhookFile, SECRET, { mode: 0o600 });
 		const configPath = join(directory, "config.json");
 		const token = "synthetic-local-account-token-".repeat(2);
 		const pair = generateKeyPairSync("rsa", {
@@ -79,7 +86,7 @@ describe("local relay endpoint", () => {
 		const port = await freePort();
 		const origin = `http://127.0.0.1:${port}`;
 		try {
-			const running = await startRelayFromEnvironment({
+			const env = {
 				HOBO_CI_PUBLIC_URL: origin,
 				// `localhost` must be bound to numeric loopback, not resolved by DNS.
 				HOBO_CI_HOST: "localhost",
@@ -88,12 +95,34 @@ describe("local relay endpoint", () => {
 				HOBO_CI_GITHUB_APP_ID: "123",
 				HOBO_CI_GITHUB_APP_KEY_FILE: keyPath,
 				HOBO_CI_CONTROL_TOKENS_FILE: tokenPath,
-				HOBO_CI_WEBHOOK_SECRET: SECRET,
+				HOBO_CI_WEBHOOK_SECRET_FILE: webhookFile,
+				HOBO_CI_INGRESS_FORWARD_SECRET_FILE: ingressFile,
 				HOBO_CI_DB: join(directory, "relay.sqlite"),
 				HOBO_CI_CONFIG: configPath,
-			});
+			};
+			await expect(
+				startRelayFromEnvironment({
+					...env,
+					HOBO_CI_WEBHOOK_SECRET_FILE: undefined,
+					HOBO_CI_WEBHOOK_SECRET: SECRET,
+				}),
+			).rejects.toThrow("HOBO_CI_WEBHOOK_SECRET_FILE");
+			const running = await startRelayFromEnvironment(env);
 			try {
 				await running.service.checkReadiness();
+				const ping = "{}";
+				const forwarded = await fetch(`${origin}/ci/github/webhooks`, {
+					method: "POST",
+					headers: {
+						"x-github-event": "ping",
+						"x-hobo-ingress-forward": signIngressForward(
+							ingressSecret,
+							Buffer.from(ping),
+						),
+					},
+					body: ping,
+				});
+				expect(forwarded.status).toBe(202);
 				expect((await fetch(`${origin}/readyz`)).status).toBe(200);
 				expect((await fetch(`${origin}/ci/accounts/self/policy`)).status).toBe(
 					401,
@@ -119,7 +148,9 @@ describe("local relay endpoint", () => {
 		const path = join(directory, "relay.sqlite");
 		try {
 			// What the previous local relay kept on disk: the lease journal only.
-			const previous = new LeaseStore(path);
+			const previous = new LeaseStore(path, undefined, {
+				providers: githubCiProviders,
+			});
 			const configuration = config();
 			const account = configuration.accounts[0];
 			if (!account) throw new Error("fixture account missing");
@@ -131,7 +162,7 @@ describe("local relay endpoint", () => {
 			const events = previous.events().length;
 			previous.close();
 
-			const store = new SqliteCiStore(path);
+			const store = new SqliteCiStore(path, { providers: githubCiProviders });
 			try {
 				expect((await store.configuration())?.revision).toBe(1);
 				expect((await store.all()).map((entry) => entry.id)).toEqual([
@@ -164,7 +195,9 @@ describe("local relay endpoint", () => {
 				store.close();
 			}
 
-			const reopened = new LeaseStore(path);
+			const reopened = new LeaseStore(path, undefined, {
+				providers: githubCiProviders,
+			});
 			try {
 				expect(reopened.all().map((entry) => entry.id)).toEqual([lease.id]);
 				expect(reopened.pendingJobs()).toHaveLength(1);

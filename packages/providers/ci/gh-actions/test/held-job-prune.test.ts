@@ -14,6 +14,7 @@ import {
 	refreshHeldPruneWitnessFromStore,
 } from "../src/isolated-worker/held-job-prune.js";
 import { createPollIngestCoalesce } from "../src/isolated-worker/poll-ingest-coalesce.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { job, NOW } from "./fixtures.js";
 
 const stores: SqliteCiStore[] = [];
@@ -22,7 +23,7 @@ afterEach(() => {
 });
 
 async function boxStore() {
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	stores.push(store);
 	await store.configure(
 		create(ConfigurationSchema, {

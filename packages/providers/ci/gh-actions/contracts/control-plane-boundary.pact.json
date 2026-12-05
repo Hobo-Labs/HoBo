@@ -21,13 +21,39 @@
             "id": "tenant",
             "budgetMicros": 1000000,
             "maxRuntimeMinutes": 9,
-            "startupMinutes": 1
+            "startupMinutes": 1,
+            "offers": [
+              {
+                "id": "github",
+                "provider": "github",
+                "backend": "gh-actions",
+                "providerAccountId": "tenant",
+                "runsOn": "ubuntu-24.04",
+                "concurrency": 1,
+                "observedAt": "2026-10-27T00:00:00Z",
+                "validUntil": "2026-11-01T00:00:00Z",
+                "sourceUrl": "https://example.test/usage"
+              }
+            ]
           },
           {
             "id": "neighbor",
             "budgetMicros": 2000000,
             "maxRuntimeMinutes": 9,
-            "startupMinutes": 1
+            "startupMinutes": 1,
+            "offers": [
+              {
+                "id": "github",
+                "provider": "github",
+                "backend": "gh-actions",
+                "providerAccountId": "neighbor",
+                "runsOn": "ubuntu-24.04",
+                "concurrency": 1,
+                "observedAt": "2026-10-27T00:00:00Z",
+                "validUntil": "2026-11-01T00:00:00Z",
+                "sourceUrl": "https://example.test/usage"
+              }
+            ]
           }
         ]
       },
@@ -75,7 +101,20 @@
             "id": "tenant",
             "budgetMicros": 1000000,
             "maxRuntimeMinutes": 9,
-            "startupMinutes": 1
+            "startupMinutes": 1,
+            "offers": [
+              {
+                "id": "github",
+                "provider": "github",
+                "backend": "gh-actions",
+                "providerAccountId": "tenant",
+                "runsOn": "ubuntu-24.04",
+                "concurrency": 1,
+                "observedAt": "2026-10-27T00:00:00Z",
+                "validUntil": "2026-11-01T00:00:00Z",
+                "sourceUrl": "https://example.test/usage"
+              }
+            ]
           },
           "updatedAt": "2026-10-27T00:00:00Z"
         }
@@ -103,7 +142,20 @@
             "id": "tenant",
             "budgetMicros": 1000000,
             "maxRuntimeMinutes": 9,
-            "startupMinutes": 1
+            "startupMinutes": 1,
+            "offers": [
+              {
+                "id": "github",
+                "provider": "github",
+                "backend": "gh-actions",
+                "providerAccountId": "tenant",
+                "runsOn": "ubuntu-24.04",
+                "concurrency": 1,
+                "observedAt": "2026-10-27T00:00:00Z",
+                "validUntil": "2026-11-01T00:00:00Z",
+                "sourceUrl": "https://example.test/usage"
+              }
+            ]
           },
           "updatedAt": "2026-10-27T00:00:00Z"
         }
@@ -131,7 +183,20 @@
             "id": "neighbor",
             "budgetMicros": 2000000,
             "maxRuntimeMinutes": 9,
-            "startupMinutes": 1
+            "startupMinutes": 1,
+            "offers": [
+              {
+                "id": "github",
+                "provider": "github",
+                "backend": "gh-actions",
+                "providerAccountId": "neighbor",
+                "runsOn": "ubuntu-24.04",
+                "concurrency": 1,
+                "observedAt": "2026-10-27T00:00:00Z",
+                "validUntil": "2026-11-01T00:00:00Z",
+                "sourceUrl": "https://example.test/usage"
+              }
+            ]
           },
           "updatedAt": "2026-10-27T00:00:00Z"
         }
@@ -141,17 +206,40 @@
       "description": "refuse missing policy write scope",
       "request": {
         "method": "PUT",
-        "path": "/ci/accounts/self/account",
+        "path": "/ci/accounts/self/policy",
         "headers": {
           "Authorization": "Bearer control-readonly-token-with-at-least-32-characters",
           "Content-Type": "application/json",
           "If-Match": "\"1\""
         },
         "body": {
-          "id": "tenant",
-          "budgetMicros": 1000000,
-          "maxRuntimeMinutes": 9,
-          "startupMinutes": 1
+          "accountId": "tenant",
+          "tenantId": "tenant",
+          "pool": {
+            "label": "hobo",
+            "os": "linux",
+            "architecture": "x64"
+          },
+          "providers": [
+            {
+              "id": "github",
+              "kind": "github",
+              "connectionRef": "tenant",
+              "runsOn": "ubuntu-24.04"
+            }
+          ],
+          "budget": {
+            "scope": "ci-account",
+            "currency": "USD",
+            "limitMicros": 1000000,
+            "period": "manual",
+            "timeZone": "UTC"
+          },
+          "routing": {
+            "strategy": "min-cost",
+            "noEligibleProvider": "queue",
+            "unknownAllocation": "zero"
+          }
         }
       },
       "response": {
@@ -169,17 +257,40 @@
       "description": "refuse mutation of another tenant policy",
       "request": {
         "method": "PUT",
-        "path": "/ci/accounts/self/account",
+        "path": "/ci/accounts/self/policy",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json",
           "If-Match": "\"1\""
         },
         "body": {
-          "id": "neighbor",
-          "budgetMicros": 2000000,
-          "maxRuntimeMinutes": 9,
-          "startupMinutes": 1
+          "accountId": "neighbor",
+          "tenantId": "neighbor",
+          "pool": {
+            "label": "hobo",
+            "os": "linux",
+            "architecture": "x64"
+          },
+          "providers": [
+            {
+              "id": "github",
+              "kind": "github",
+              "connectionRef": "neighbor",
+              "runsOn": "ubuntu-24.04"
+            }
+          ],
+          "budget": {
+            "scope": "ci-account",
+            "currency": "USD",
+            "limitMicros": 2000000,
+            "period": "manual",
+            "timeZone": "UTC"
+          },
+          "routing": {
+            "strategy": "min-cost",
+            "noEligibleProvider": "queue",
+            "unknownAllocation": "zero"
+          }
         }
       },
       "response": {
@@ -197,16 +308,39 @@
       "description": "require policy compare and swap revision",
       "request": {
         "method": "PUT",
-        "path": "/ci/accounts/self/account",
+        "path": "/ci/accounts/self/policy",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json"
         },
         "body": {
-          "id": "tenant",
-          "budgetMicros": 1000000,
-          "maxRuntimeMinutes": 9,
-          "startupMinutes": 1
+          "accountId": "tenant",
+          "tenantId": "tenant",
+          "pool": {
+            "label": "hobo",
+            "os": "linux",
+            "architecture": "x64"
+          },
+          "providers": [
+            {
+              "id": "github",
+              "kind": "github",
+              "connectionRef": "tenant",
+              "runsOn": "ubuntu-24.04"
+            }
+          ],
+          "budget": {
+            "scope": "ci-account",
+            "currency": "USD",
+            "limitMicros": 1000000,
+            "period": "manual",
+            "timeZone": "UTC"
+          },
+          "routing": {
+            "strategy": "min-cost",
+            "noEligibleProvider": "queue",
+            "unknownAllocation": "zero"
+          }
         }
       },
       "response": {
@@ -224,17 +358,40 @@
       "description": "reject unknown protobuf JSON policy field",
       "request": {
         "method": "PUT",
-        "path": "/ci/accounts/self/account",
+        "path": "/ci/accounts/self/policy",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json",
           "If-Match": "\"1\""
         },
         "body": {
-          "id": "tenant",
-          "budgetMicros": 1000000,
-          "maxRuntimeMinutes": 9,
-          "startupMinutes": 1,
+          "accountId": "tenant",
+          "tenantId": "tenant",
+          "pool": {
+            "label": "hobo",
+            "os": "linux",
+            "architecture": "x64"
+          },
+          "providers": [
+            {
+              "id": "github",
+              "kind": "github",
+              "connectionRef": "tenant",
+              "runsOn": "ubuntu-24.04"
+            }
+          ],
+          "budget": {
+            "scope": "ci-account",
+            "currency": "USD",
+            "limitMicros": 1000000,
+            "period": "manual",
+            "timeZone": "UTC"
+          },
+          "routing": {
+            "strategy": "min-cost",
+            "noEligibleProvider": "queue",
+            "unknownAllocation": "zero"
+          },
           "clientSuppliedPlan": {}
         }
       },
@@ -245,7 +402,7 @@
           "Cache-Control": "no-store"
         },
         "body": {
-          "error": "invalid account request"
+          "error": "invalid desired CI policy"
         }
       }
     },
@@ -253,17 +410,40 @@
       "description": "commit own policy and expose new revision",
       "request": {
         "method": "PUT",
-        "path": "/ci/accounts/self/account",
+        "path": "/ci/accounts/self/policy",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json",
           "If-Match": "\"1\""
         },
         "body": {
-          "id": "tenant",
-          "budgetMicros": 1000100,
-          "maxRuntimeMinutes": 9,
-          "startupMinutes": 1
+          "accountId": "tenant",
+          "tenantId": "tenant",
+          "pool": {
+            "label": "hobo",
+            "os": "linux",
+            "architecture": "x64"
+          },
+          "providers": [
+            {
+              "id": "github",
+              "kind": "github",
+              "connectionRef": "tenant",
+              "runsOn": "ubuntu-24.04"
+            }
+          ],
+          "budget": {
+            "scope": "ci-account",
+            "currency": "USD",
+            "limitMicros": 1000100,
+            "period": "manual",
+            "timeZone": "UTC"
+          },
+          "routing": {
+            "strategy": "min-cost",
+            "noEligibleProvider": "queue",
+            "unknownAllocation": "zero"
+          }
         }
       },
       "response": {
@@ -279,7 +459,21 @@
             "id": "tenant",
             "budgetMicros": 1000100,
             "maxRuntimeMinutes": 9,
-            "startupMinutes": 1
+            "startupMinutes": 1,
+            "offers": [
+              {
+                "id": "github",
+                "provider": "github",
+                "backend": "gh-actions",
+                "providerAccountId": "tenant",
+                "runsOn": "ubuntu-24.04",
+                "concurrency": 1,
+                "observedAt": "2026-10-27T00:00:00Z",
+                "validUntil": "2026-11-01T00:00:00Z",
+                "sourceUrl": "https://example.test/usage"
+              }
+            ],
+            "routingStrategy": "min-cost"
           },
           "updatedAt": "2026-10-27T00:00:00Z"
         }
@@ -289,17 +483,40 @@
       "description": "reject stale policy revision without replay",
       "request": {
         "method": "PUT",
-        "path": "/ci/accounts/self/account",
+        "path": "/ci/accounts/self/policy",
         "headers": {
           "Authorization": "Bearer control-tenant-token-with-at-least-32-characters",
           "Content-Type": "application/json",
           "If-Match": "\"1\""
         },
         "body": {
-          "id": "tenant",
-          "budgetMicros": 1000000,
-          "maxRuntimeMinutes": 9,
-          "startupMinutes": 1
+          "accountId": "tenant",
+          "tenantId": "tenant",
+          "pool": {
+            "label": "hobo",
+            "os": "linux",
+            "architecture": "x64"
+          },
+          "providers": [
+            {
+              "id": "github",
+              "kind": "github",
+              "connectionRef": "tenant",
+              "runsOn": "ubuntu-24.04"
+            }
+          ],
+          "budget": {
+            "scope": "ci-account",
+            "currency": "USD",
+            "limitMicros": 1000000,
+            "period": "manual",
+            "timeZone": "UTC"
+          },
+          "routing": {
+            "strategy": "min-cost",
+            "noEligibleProvider": "queue",
+            "unknownAllocation": "zero"
+          }
         }
       },
       "response": {
@@ -309,7 +526,7 @@
           "Cache-Control": "no-store"
         },
         "body": {
-          "error": "configuration conflicts with current revision, active leases or usage evidence"
+          "error": "configuration revision conflict"
         }
       }
     },
@@ -335,14 +552,27 @@
             "id": "neighbor",
             "budgetMicros": 2000000,
             "maxRuntimeMinutes": 9,
-            "startupMinutes": 1
+            "startupMinutes": 1,
+            "offers": [
+              {
+                "id": "github",
+                "provider": "github",
+                "backend": "gh-actions",
+                "providerAccountId": "neighbor",
+                "runsOn": "ubuntu-24.04",
+                "concurrency": 1,
+                "observedAt": "2026-10-27T00:00:00Z",
+                "validUntil": "2026-11-01T00:00:00Z",
+                "sourceUrl": "https://example.test/usage"
+              }
+            ]
           },
           "updatedAt": "2026-10-27T00:00:00Z"
         }
       }
     },
     {
-      "description": "return only own empty execution snapshot",
+      "description": "return own policy audit event and empty lease list",
       "request": {
         "method": "GET",
         "path": "/ci/accounts/self/leases",
@@ -356,7 +586,16 @@
           "Content-Type": "application/json",
           "Cache-Control": "no-store"
         },
-        "body": {}
+        "body": {
+          "events": [
+            {
+              "type": "ci.ControlRecordUpdated",
+              "accountId": "tenant",
+              "at": "2026-10-27T00:00:00Z",
+              "detail": "{\"key\":\"ci-policy:tenant\",\"accountId\":\"tenant\",\"bodyJson\":\"{\\\"accountId\\\":\\\"tenant\\\",\\\"tenantId\\\":\\\"tenant\\\",\\\"pool\\\":{\\\"label\\\":\\\"hobo\\\",\\\"os\\\":\\\"linux\\\",\\\"architecture\\\":\\\"x64\\\"},\\\"providers\\\":[{\\\"id\\\":\\\"github\\\",\\\"kind\\\":\\\"github\\\",\\\"connectionRef\\\":\\\"tenant\\\",\\\"runsOn\\\":\\\"ubuntu-24.04\\\"}],\\\"budget\\\":{\\\"scope\\\":\\\"ci-account\\\",\\\"currency\\\":\\\"USD\\\",\\\"limitMicros\\\":1000100,\\\"period\\\":\\\"manual\\\",\\\"timeZone\\\":\\\"UTC\\\"},\\\"routing\\\":{\\\"strategy\\\":\\\"min-cost\\\",\\\"noEligibleProvider\\\":\\\"queue\\\",\\\"unknownAllocation\\\":\\\"zero\\\"}}\",\"updatedAt\":\"2026-10-27T00:00:00Z\"}"
+            }
+          ]
+        }
       }
     },
     {
