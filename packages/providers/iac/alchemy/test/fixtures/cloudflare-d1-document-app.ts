@@ -98,6 +98,64 @@ export default {
 		} catch (error) {
 			revoked = error instanceof DocumentRecordAccessDenied;
 		}
+		const attempted = new Set<string>();
+		const nested: Promise<void>[] = [];
+		const reentrant = createCloudflareD1DocumentExecutor({
+			database: env.DB,
+			maxInFlight: 1,
+			timeoutMs: 5000,
+			verify: ({ operation, phase }) => {
+				if (operation === "initialize" && !attempted.has(phase)) {
+					attempted.add(phase);
+					const call = reentrant.initialize();
+					void call.catch(() => {});
+					nested.push(call);
+				}
+				return true;
+			},
+		});
+		await reentrant.initialize();
+		const reentrantCodes = await Promise.all(
+			nested.map(async (call) => {
+				try {
+					await call;
+					return "unexpected-success";
+				} catch (error) {
+					return error instanceof Error && "code" in error
+						? error.code
+						: "error";
+				}
+			}),
+		);
+		let prepares = 0;
+		let elapsed = 0;
+		let checksum = 0;
+		const deadline = createCloudflareD1DocumentExecutor({
+			database: {
+				prepare(query) {
+					prepares++;
+					return env.DB.prepare(query);
+				},
+				batch: (statements) => env.DB.batch(statements),
+			},
+			maxInFlight: 1,
+			timeoutMs: 50,
+			verify: ({ operation, phase }) => {
+				if (operation === "initialize" && phase === "dispatch") {
+					const start = performance.now();
+					for (let i = 0; i < 100_000_000; i++) checksum += i % 7;
+					elapsed = performance.now() - start;
+				}
+				return true;
+			},
+		});
+		let deadlineCode: unknown;
+		try {
+			await deadline.initialize();
+		} catch (error) {
+			deadlineCode =
+				error instanceof Error && "code" in error ? error.code : "error";
+		}
 		return Response.json({
 			first,
 			second,
@@ -105,6 +163,11 @@ export default {
 			scoped,
 			outsideDenied,
 			revoked,
+			reentrantCodes,
+			deadlineCode,
+			deadlineElapsed: elapsed >= 50,
+			deadlinePrepares: prepares,
+			checksum,
 		});
 	},
 };

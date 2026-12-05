@@ -476,7 +476,8 @@ revocation. The host keeps the returned dataset administration port and gives
 the application only the scoped `records` port.
 
 Workerd tests run the canonical document conformance suite and exercise D1
-batch rollback, lost responses and initialization authorization. The bounded
+batch rollback, lost responses, initialization reentry and deadline handling
+inside a Worker. The bounded
 `CloudflareD1DocumentBatch` model checks a two-write batch, denial and a lost
 reply. `CloudflareD1DocumentInit` checks initialization, reentry, authorization,
 deadlines and a late commit. `CloudflareD1DocumentVerifier` checks that an
