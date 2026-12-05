@@ -1,6 +1,6 @@
 import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import {
-	type FleetJsonCodec,
+	type StrictJsonCodec,
 	PostgresStrictFleetStore as PostgresStore,
 	parseStartBindingInput as parseBinding,
 	parseCiDemand as parseDemand,
@@ -104,7 +104,7 @@ function wireJson(type: string, json: string, external: boolean): string {
 	return JSON.stringify({ ...value, [field]: keyField(key, external) });
 }
 
-export const actionsFleetWire: FleetJsonCodec = {
+export const actionsFleetWire: StrictJsonCodec = {
 	read(schema, json, options) {
 		return fromJsonString(
 			schema,
