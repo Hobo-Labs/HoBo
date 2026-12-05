@@ -179,11 +179,11 @@ function branded<T>(value: T): ParsedFleetRecord<T> {
 	return deepFreeze(value) as ParsedFleetRecord<T>;
 }
 
-export interface FleetJsonCodec {
+export interface JsonCodec {
 	read: typeof fromJsonString;
 	write: typeof toJsonString;
 }
-export const fleetJson: FleetJsonCodec = {
+export const jsonCodec: JsonCodec = {
 	read: fromJsonString,
 	write: toJsonString,
 };
@@ -191,7 +191,7 @@ export const fleetJson: FleetJsonCodec = {
 function message<T extends import("@bufbuild/protobuf").Message>(
 	schema: GenMessage<T>,
 	json: string,
-	codec: FleetJsonCodec = fleetJson,
+	codec: JsonCodec = jsonCodec,
 ): T {
 	try {
 		return codec.read(schema, json);
@@ -234,7 +234,7 @@ function validateExecutionKey(key: ExecutionKey | undefined): void {
 
 export function parseExecutionKey(
 	json: string,
-	codec: FleetJsonCodec = fleetJson,
+	codec: JsonCodec = jsonCodec,
 ): ParsedExecutionKey {
 	const key = message(ExecutionKeySchema, json, codec);
 	validateExecutionKey(key);
@@ -243,7 +243,7 @@ export function parseExecutionKey(
 
 export function executionKeyId(
 	key: ExecutionKey | undefined,
-	codec: FleetJsonCodec = fleetJson,
+	codec: JsonCodec = jsonCodec,
 ): string {
 	requireRecord(key, "execution key required");
 	validateExecutionKey(key);
@@ -260,7 +260,7 @@ export function executionAccountId(key: ExecutionKey | undefined): string {
 
 export function parseExecutionProfile(
 	json: string,
-	codec: FleetJsonCodec = fleetJson,
+	codec: JsonCodec = jsonCodec,
 ): ParsedExecutionProfile {
 	const profile = message(ExecutionProfileSchema, json, codec);
 	id(profile.id);
@@ -277,7 +277,7 @@ export function parseExecutionProfile(
 
 export function parseCiDemand(
 	json: string,
-	codec: FleetJsonCodec = fleetJson,
+	codec: JsonCodec = jsonCodec,
 ): ParsedCiDemand {
 	const demand = message(CiDemandSchema, json, codec);
 	validateExecutionKey(demand.key);
@@ -303,7 +303,7 @@ export function parseCiDemand(
 
 export function parseRunnerSlot(
 	json: string,
-	codec: FleetJsonCodec = fleetJson,
+	codec: JsonCodec = jsonCodec,
 ): ParsedRunnerSlot {
 	const slot = message(RunnerSlotSchema, json, codec);
 	id(slot.id);
@@ -329,7 +329,7 @@ export function parseRunnerSlot(
 
 export function parseExecutionClaim(
 	json: string,
-	codec: FleetJsonCodec = fleetJson,
+	codec: JsonCodec = jsonCodec,
 ): ParsedExecutionClaim {
 	const claim = message(ExecutionClaimSchema, json, codec);
 	id(claim.id);
@@ -443,7 +443,7 @@ export function parseOfferAdmission(json: string): ParsedOfferAdmission {
 
 export function parseFleetEvent(
 	json: string,
-	codec: FleetJsonCodec = fleetJson,
+	codec: JsonCodec = jsonCodec,
 ): ParsedFleetEvent {
 	const event = message(AssignmentEventSchema, json, codec);
 	id(event.id);
@@ -489,7 +489,7 @@ const startBindingSchema = z
 
 export function parseStartBindingInput(
 	input: unknown,
-	codec: FleetJsonCodec = fleetJson,
+	codec: JsonCodec = jsonCodec,
 ): ParsedStartBindingInput {
 	const parsed = startBindingSchema.parse(input);
 	const key = parseExecutionKey(JSON.stringify(parsed.key), codec);
