@@ -1,24 +1,21 @@
 # @hobo/camps
 
-Production home of `camp()` and offline `resolveLocalBindings` for
-local Camp development. A Camp is **provider-neutral until attached to a Yard**;
-the **Yard owns provider selection**, and the Camp **infers** provider from that
-Yard (or from Yard placement policy). Camps do not own Bindles and do not select
-cloud providers. Camps can move between Yards via Trails.
+`camp()` describes an environment independently of its host. When a configured Yard hosts the Camp, the placement records its provider. A Trail can move the Camp between Yards. `resolveLocalBindings` supports offline Camp development.
 
 Give a Camp a `logicalId` to identify it across independently declared Yard
 placements. Its `id` identifies the current placement, and the Yard determines
 its provider. Attaching an existing Camp to a new Yard retains its logical ID
-and its authored configuration while deriving the new Yard's provider:
+and its authored configuration. Here the imported Vercel factory configures two placements of the same production Camp. Both share its logical ID.
 
 ```ts
 import { camp } from "@hobo/camps";
-import { yard } from "@hobo/yards";
+import { defineStation } from "@hobo/stations/yard";
+import { Yard } from "@hobo/yard-vercel";
 
 const production = camp("production", { logicalId: "checkout/production" });
-const east = yard("east", { provider: "aws", camps: [production] });
-const west = yard("west", { provider: "gcp", camps: [production] });
-// Both placements have logicalId "checkout/production".
+const east = Yard({ name: "east", regions: ["iad1"], camps: [production] });
+const west = Yard({ name: "west", regions: ["sfo1"], camps: [production] });
+export default defineStation("checkout", { yards: [east, west] });
 ```
 
 Declare only the current placement in a CD topology. A live move additionally
