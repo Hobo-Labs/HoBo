@@ -368,10 +368,14 @@ disabled. `createCloudflareD1DocumentExecutor` from
 `@hobo/iac-alchemy/cloudflare/d1-document` supplies the atomic document
 executor. Call its `initialize()` method with host authorization before use;
 operations fail with `INITIALIZATION_REQUIRED` until it succeeds, and reads do
-not create tables. Initialization has one in-flight request per executor;
-additional attempts fail with `INITIALIZATION_PENDING`. A timeout or lost
-authorization after dispatch has an unknown outcome. Verify the physical
-database, operation, keys and both authorization
+not create tables. Initialization reserves one in-flight slot before authority
+checks and retains it through disclosure; additional attempts fail with
+`INITIALIZATION_PENDING`. The executor checks the runtime clock after authority
+and before D1 dispatch. In deployed Cloudflare Workers, the clock does not
+advance during synchronous execution, so the host must independently bound
+verifier work; this check cannot establish its wall-clock duration. A timeout
+or lost authorization after dispatch has an unknown outcome. Verify the
+physical database, operation, keys and both authorization
 phases in the callback. The host must bind applications and reconcile unknown
 writes. Query and administration are unsupported. Include D1 storage and
 requests in supplied pricing; individual calls do not perform budget admission.
@@ -386,12 +390,17 @@ revocation. The host keeps the returned dataset administration port and gives
 the application only the scoped `records` port.
 
 Workerd tests run the canonical document conformance suite and exercise D1
-batch rollback, lost responses and initialization authorization. The bounded
+batch rollback, lost responses, initialization reentry and deadline handling
+inside a local Worker. Local workerd clocks advance during synchronous work;
+these tests do not prove a wall-clock bound on deployed Workers. The same clock
+limitation applies to queue, topic, KV and bucket host verifiers; the host must
+independently bound their synchronous work. The bounded
 `CloudflareD1DocumentBatch` model checks a two-write batch, denial and a lost
-reply. `CloudflareD1DocumentInit` checks initialization, authorization,
-timeout and a late commit. `CloudflareD1DocumentVerifier` checks that an
-unexpected verifier result cannot be invoked repeatedly. These models assume
-D1 batch atomicity and do not prove Cloudflare's service. The provider-neutral
+reply. `CloudflareD1DocumentInit` checks initialization, reentry, authorization,
+deadlines and a late commit. It also exposes the late-dispatch scenario when a
+clock freezes during a synchronous verifier. `CloudflareD1DocumentVerifier`
+checks that an unexpected verifier result cannot be invoked repeatedly. These
+models assume D1 batch atomicity and do not prove Cloudflare's service. The provider-neutral
 `BindleDocumentGrants` and
 `DocumentRecordScope` models separately check scoped dispatch and disclosure.
 
@@ -447,6 +456,14 @@ unresolved references. Revocation after a provider effect retains the budget
 hold as uncertain.
 The root integration test builds its HoBo host dependencies before running, so
 it can exercise the adapter from a clean checkout.
+Tests that run the emitted Cloudflare and Rivet adapters in a fresh Node realm
+import this package's `dist/`, which the `test` task's `build` dependency (or
+the `pretest` build check) produces; they never recompile `src/` themselves. One
+`tsc -p tsconfig.json` of the whole package uses about 2.4 GB of heap (measured
+with `--extendedDiagnostics`), above the 2 GB cap of the 2-vCPU CI test shards,
+and five test files each ran one. Run
+`pnpm --filter @hobo/iac-alchemy build` before invoking these files directly with
+`vitest run`.
 It also checks that a cloud resource actor's durable apply and destroy
 generations reach the Rivet adapter's trusted route resolver unchanged. The
 fixture supplies a host classification and a priced settlement verifier that
@@ -983,6 +1000,24 @@ and provider state are sensitive; use a protected Alchemy state backend.
 `model/RivetNamespace.tla` checks a finite abstraction of these decisions and
 does not prove the TypeScript implementation or the Rivet provider.
 
+The namespace integration test runs Alchemy's actual `NamespaceProvider`
+against an isolated local Rivet control plane. It checks that denied admission
+creates nothing, creation follows an allowed test admission, a later preview is
+unchanged, and HoBo rejects a destroy plan while the namespace remains present.
+One namespace scenario uses routing and admission fixtures. The same local
+engine test also uses HoBo's SQLite route and budget authorities:
+missing pricing and an exhausted provider budget stop namespace creation, while
+supplied pricing reserves the bounded liability before the Rivet API receives
+the creation request. Ranking reports partial coverage for an unpriced target
+and states that budget admission has not yet run. A separately authorized
+unpriced namespace records unbounded exposure before its creation request and
+reports budget bypass.
+While that exposure is held, the test verifies that a later bounded deployment
+is denied before reaching Rivet; it also verifies that an authorized unpriced
+deployment is denied while a bounded reservation is held.
+Policy proofs and pricing terms are test fixtures; this does not establish
+production policy, pricing or Rivet Cloud behavior.
+
 `@hobo/iac-alchemy/rivet/queue` additionally provides an opt-in asynchronous
 JSON queue backed by a Rivet actor and an Alchemy `DurableObject`. Its runtime
 uses durable transactions, idempotent enqueue keys and fenced delivery leases.
@@ -1352,7 +1387,8 @@ const busMappers = awsDynamoDurableTopicBusMappers(["events", "dead"]);
 
 The application must declare both topics and its permitted operations. The host
 verifies each subscription request, including its consumer group and dead-letter
-destination. All bus members use one table; pricing covers that table once.
+destination. All bus members use one table, and the HTTP source refuses members whose
+environment names different tables; pricing covers that table once.
 The bounded subscription model assumes the host's verification faithfully
 represents its policy; it does not prove provider or application code. The
 bounded shared bus binding model checks that a publisher binds only when its

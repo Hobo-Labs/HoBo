@@ -147,48 +147,69 @@ export function createCloudflareD1DocumentExecutor(options: {
 				throw new CloudflareD1DocumentError("INITIALIZATION_UNAVAILABLE");
 			if (initializing)
 				throw new CloudflareD1DocumentError("INITIALIZATION_PENDING");
-			if (!permitsInitialization("dispatch"))
-				throw new CloudflareD1DocumentError(
-					initializationQuarantined
-						? "INITIALIZATION_UNAVAILABLE"
-						: "INITIALIZATION_DENIED",
-				);
 			initializing = true;
-			const pending = Promise.resolve().then(async () => {
-				const result = await database.prepare(schema).all();
-				if (!result.success)
-					throw new Error("cloudflare_d1_document.unavailable");
-			});
-			void pending.then(
-				() => {
-					initializing = false;
-				},
-				() => {
-					initializing = false;
-				},
-			);
+			const deadline = performance.now() + timeoutMs;
+			let returned = false;
+			let settled = true;
+			let started = false;
+			const release = () => {
+				if (returned && settled) initializing = false;
+			};
 			let timer: ReturnType<typeof setTimeout> | undefined;
 			try {
+				if (!permitsInitialization("dispatch") || performance.now() >= deadline)
+					throw new CloudflareD1DocumentError(
+						initializationQuarantined || performance.now() >= deadline
+							? "INITIALIZATION_UNAVAILABLE"
+							: "INITIALIZATION_DENIED",
+					);
+				settled = false;
+				const pending = Promise.resolve().then(async () => {
+					if (returned || performance.now() >= deadline)
+						throw new CloudflareD1DocumentError("INITIALIZATION_UNAVAILABLE");
+					started = true;
+					const result = await database.prepare(schema).all();
+					if (!result.success)
+						throw new Error("cloudflare_d1_document.unavailable");
+				});
+				void pending.then(
+					() => {
+						settled = true;
+						release();
+					},
+					() => {
+						settled = true;
+						release();
+					},
+				);
 				await Promise.race([
 					pending,
 					new Promise<never>((_, reject) => {
 						timer = setTimeout(
 							() => reject(new Error("cloudflare_d1_document.timeout")),
-							timeoutMs,
+							Math.max(0, deadline - performance.now()),
 						);
 					}),
 				]);
-				if (!permitsInitialization("disclose"))
+				if (
+					performance.now() >= deadline ||
+					!permitsInitialization("disclose") ||
+					performance.now() >= deadline
+				)
 					throw new CloudflareD1DocumentError(
-						initializationQuarantined
+						initializationQuarantined || performance.now() >= deadline
 							? "INITIALIZATION_UNAVAILABLE"
 							: "INITIALIZATION_DENIED",
 					);
 				initialized = true;
 			} catch (cause) {
-				throw new AtomicDocumentOutcomeUnknown(cause);
+				if (started) throw new AtomicDocumentOutcomeUnknown(cause);
+				if (cause instanceof CloudflareD1DocumentError) throw cause;
+				throw new CloudflareD1DocumentError("INITIALIZATION_UNAVAILABLE");
 			} finally {
 				if (timer !== undefined) clearTimeout(timer);
+				returned = true;
+				release();
 			}
 		},
 	});
