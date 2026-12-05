@@ -134,13 +134,9 @@ describe("in-process schedules", () => {
 			expect(driver.registerJob(id, originalSpec, oldHandler).deduped).toBe(
 				true,
 			);
-		const replacement = driver.registerJob(
-			id,
-			{ everyMs: 5000, startAtMs: start + 9000 },
-			() => {
-				handled.push("new");
-			},
-		);
+		const replacement = driver.registerJob(id, originalSpec, () => {
+			handled.push("new");
+		});
 		expect(replacement).toMatchObject({
 			scheduleId: id,
 			deduped: true,
@@ -165,7 +161,7 @@ describe("in-process schedules", () => {
 			if (fire.occurrence === 1) {
 				const replacement = driver.registerJob(
 					id,
-					{ everyMs: 5000 },
+					{ everyMs: 1000 },
 					(next) => {
 						handled.push(`new:${next.occurrence}`);
 					},
