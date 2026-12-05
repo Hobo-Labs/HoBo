@@ -1,0 +1,52 @@
+{
+	"consumer": {
+		"name": "HoBo Fleet"
+	},
+	"provider": {
+		"name": "HoBo managed DNS"
+	},
+	"interactions": [
+		{
+			"type": "Synchronous/Messages",
+			"description": "Reconcile a tenant gateway through the configured DNS provider",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"tenantId": "campus",
+						"zone": "campus.test",
+						"hostname": "api.campus.test",
+						"gatewayHostname": "entry.gateway.test",
+						"allowedGatewaySuffixes": [
+							".gateway.test"
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"applied": true,
+							"suggested": {
+								"name": "api.campus.test",
+								"type": "CNAME",
+								"content": "entry.gateway.test",
+								"ttl": 300,
+								"gatewayTarget": true
+							}
+						}
+					}
+				}
+			]
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "4.0"
+		}
+	}
+}
