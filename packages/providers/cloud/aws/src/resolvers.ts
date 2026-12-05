@@ -1,71 +1,8 @@
-/**
- * Direct AWS service-API resource resolvers — the default deployment path.
- *
- * Why this module exists: this package used to publish an allocatable AWS
- * catalog and ship no `ResourceResolver`, so a deploy against an AWS Yard
- * failed closed. These resolvers close that gap the same way the Cloudflare
- * and Vercel ones do: a `ResourceResolver` per product talks to the AWS
- * service API over an injected, guarded transport and reconciles one resource
- * at a time. There is no IaC engine, no state file, and no plan/apply round
- * trip between "what the Yard says can be allocated" and "what exists in the
- * account".
- *
- * The property that makes that safe is **convergence**. Every `reconcile()`
- * here is read-or-create: it asks AWS whether the deterministically-named
- * resource already exists — by a direct describe where the API offers one, by
- * a bounded paged list where it does not — *before* it creates anything, then
- * applies only the mutable deltas. Running it twice produces the same
- * `physicalId`, exactly one resource, and exactly one create call, which is
- * what makes a crashed half-apply safe to re-run instead of something an
- * operator reconciles by hand. `delete()` treats "already gone" as success for
- * the same reason. `"replace"` is never emitted: replacing a bucket or a table
- * destroys data, so drift on an immutable field is reported as a diagnostic
- * and left for a human.
- *
- * A product with no convergent path ships **no resolver** rather than a
- * plausible one — see {@link AWS_UNRESOLVED_PRODUCT_IDS}, which names each one
- * and why. A resolver that duplicates a resource on every retry is worse than
- * an absent one.
- *
- * AWS does not take a bearer token. Every request is signed with SigV4 by
- * `@hobo/core/aws-sigv4`, whose signer is pinned against the official
- * `aws-sig-v4-test-suite` vectors in `@hobo/core`'s tests — the only proof of
- * a signer available to a repo that cannot reach the live API. Credentials are
- * *locators*: a resolver is constructed with an injected
- * `resolveCredential(ref)`, `ResolveRequest.credentialRef` must match core's
- * `scheme://path` grammar, and material appears in exactly one place — the
- * `authorization` request header — never in an outcome, a diagnostic, or a
- * message. Provider error text is redacted before it reaches any of those,
- * because AWS echoes request context (including the access key id) in error
- * bodies.
- *
- * Three wire shapes, handled honestly rather than pretended into one:
- *   - **REST-XML** (S3): the operation is the HTTP method plus a subresource
- *     query; responses are XML.
- *   - **REST-JSON with a target header** (DynamoDB, Secrets Manager, SSM):
- *     `POST /` with `x-amz-target` naming the operation and a JSON body.
- *   - **Query protocol** (SQS, SNS): `POST /` with an `Action=…` form body and
- *     an XML response.
- *
- * Determinism: no clock and no randomness in request formation. SigV4 does
- * genuinely need a timestamp, so it is injected (`AwsResolverOptions.nowMs`)
- * and never read from `Date.now()` here, which is what makes a signed request
- * byte-stable in a test.
- *
- * HONEST SCOPE (also in the README):
- *   - These resolvers are exercised against an *injected fake* transport
- *     modelling an AWS account. Nothing in this package proves a live deploy:
- *     that additionally needs real credentials, real network egress, and a
- *     real AWS account, none of which a unit test supplies.
- *   - The `productId` strings are read off the `./slots.js` factories, so the
- *     resolver registry and the Yard catalog cannot drift apart. Whether a
- *     matching Resource Definition is registered in the catalog is still
- *     checked at resolution time (`YARD_BINDING_PRODUCT_UNKNOWN`), not here.
- *   - Coverage is a slice of each service's API — enough to allocate, observe,
- *     converge, and remove the resource — and explicitly not the whole
- *     surface. The exact endpoints are named in the README.
- */
-
+import {
+	type AwsCredentials,
+	sha256Hex,
+	signAwsRequest,
+} from "@hobo/aws-sigv4";
 import {
 	createResolverRegistry,
 	type HttpTransport,
@@ -80,11 +17,6 @@ import {
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
-import {
-	type AwsCredentials,
-	sha256Hex,
-	signAwsRequest,
-} from "@hobo/core/aws-sigv4";
 import {
 	createProviderRedactor,
 	type ProviderRedactionProfile,

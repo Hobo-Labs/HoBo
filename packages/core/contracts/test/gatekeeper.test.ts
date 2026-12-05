@@ -96,7 +96,7 @@ const REQUEST = {
 	context: { target: "prod" },
 };
 const PLAN = {
-	objective: "cost",
+	objective: "min-cost",
 	resources: [{ name: "checkout-api", port: "hobo:http/handler" }],
 };
 const GOOD_QUOTA = { quota: "deployments/day", used: 7, limit: 20 };

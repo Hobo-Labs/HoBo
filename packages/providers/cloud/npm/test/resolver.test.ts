@@ -74,7 +74,14 @@ function sigstoreBundle(
 		_type: "https://in-toto.io/Statement/v1",
 		subject: [{ name: purl, digest: { sha512: sha512Hex } }],
 		predicateType: "https://slsa.dev/provenance/v1",
-		predicate: {},
+		predicate: {
+			buildDefinition: {
+				buildType: "https://actions.github.io/buildtypes/workflow/v1",
+			},
+			runDetails: {
+				builder: { id: "https://github.com/actions/runner/github-hosted" },
+			},
+		},
 	};
 	return new TextEncoder().encode(
 		JSON.stringify({

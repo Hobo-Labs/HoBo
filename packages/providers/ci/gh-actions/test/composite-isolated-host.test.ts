@@ -32,6 +32,27 @@ const job = create(JobSchema, {
 });
 
 describe("composite isolated host", () => {
+	it("refuses a Kubernetes lease before it can start or stop a Docker worker", async () => {
+		const kubernetes = create(LeaseSchema, {
+			...lease,
+			provider: "kubernetes",
+		});
+		const worker: IsolatedRunnerHost = {
+			launch: vi.fn(async () => undefined),
+			reconcile: vi.fn(async () => undefined),
+		};
+		const host = createCompositeIsolatedHost({
+			store: { get: vi.fn(async () => kubernetes) },
+			worker,
+		});
+		await expect(host?.launch(kubernetes.id)).rejects.toThrow(
+			"unsupported isolated provider",
+		);
+		await host?.reconcile(kubernetes.id, true);
+		expect(worker.launch).not.toHaveBeenCalled();
+		expect(worker.reconcile).not.toHaveBeenCalled();
+	});
+
 	it("forwards isLaunchParked to the worker backend", async () => {
 		const worker: IsolatedRunnerHost = {
 			isLaunchParked: vi.fn(async () => true),

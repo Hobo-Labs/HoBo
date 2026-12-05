@@ -33,10 +33,10 @@ const lint = fileURLToPath(
 const trunk =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
-const routed =
-	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
-const depsRunner =
-	"${{ (needs.route.outputs.tier == 'fleet' && (needs.route.outputs.box_runner || needs.route.outputs.runner)) || (needs.route.outputs.tier == 'github' && needs.route.outputs.runner) || 'ubuntu-24.04' }}";
+const routed = "${{ needs.route.outputs.runner }}";
+const depsRunner = routed;
+const mergeShardRunner =
+	"${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
 
 function lintJobs(jobs: string): number | null {
 	const root = mkdtempSync(join(tmpdir(), "hobo-actions-lint-"));
@@ -58,9 +58,7 @@ function lintJobs(jobs: string): number | null {
 
 /** What the main gate's shards ask for: the plan job's second ask, then the run's route. */
 const shardRunner =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}";
-const mergeShardRunner =
-	"${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
+	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
 
 /** Lints a repository holding one composite action and no workflow. */
 function lintAction(text: string): number | null {
@@ -153,7 +151,7 @@ describe("Actions runner policy", () => {
 			0,
 		);
 	});
-	it("allows the deps-image fallback only for PR validation without promotion", () => {
+	it("allows the routed deps image only for PR validation without promotion", () => {
 		const deps =
 			"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
 		const job = (
@@ -198,10 +196,6 @@ describe("Actions runner policy", () => {
 				"hobo-ci.yml",
 				job("ci-deps-image", depsRunner, deps.replace(" --no-promote", "")),
 			),
-			0,
-		);
-		assert.notEqual(
-			lintFile("hobo-ci.yml", job("ci-deps-image", routed, deps)),
 			0,
 		);
 	});
@@ -536,8 +530,13 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
-		const mergeGroupScripts =
-			"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
+		const mergeGroupScripts = routed;
+		assert.notEqual(
+			hoboCi(
+				`${routeJob}  scripts-tests:\n    needs: [route]\n    runs-on: \${{ needs.route.outputs.runner || 'ubuntu-24.04' }}\n    steps:\n      - run: echo ok\n`,
+			),
+			0,
+		);
 		const scriptsJob = (id: string, needs: string) =>
 			`  ${id}:\n${needs}    runs-on: ${mergeGroupScripts}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          clean: false\n`;
 		assert.equal(

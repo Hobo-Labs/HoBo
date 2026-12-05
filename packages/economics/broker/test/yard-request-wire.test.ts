@@ -30,6 +30,7 @@ import {
 } from "../src/index.js";
 import { cloneAsJson } from "../src/json.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
+import { placementYard } from "./support/placement-yard.js";
 
 const YARD_LAYOUT_FIELD = "requestedShape";
 
@@ -110,8 +111,8 @@ it("preserves Yard placement inputs through a protobuf round trip", () => {
 
 const base = buildDeploymentRequestFromParts({
 	bindleName: "shop",
-	providerId: LOCAL_HOST_PROVIDER_ID,
-	yardId: "yard:local-main",
+
+	yard: placementYard("yard:local-main", LOCAL_HOST_PROVIDER_ID),
 	resources: [{ resourceId: "api", port: "hobo:http-service", features: [] }],
 });
 
@@ -535,14 +536,7 @@ function fromWire(bytes: Uint8Array) {
 
 describe("Yard request CUE contract", () => {
 	const packageRoot = fileURLToPath(new URL("../", import.meta.url));
-	const root = fileURLToPath(new URL("../../../../", import.meta.url));
-	const cue =
-		process.env.HOBO_CUE_BIN ||
-		join(
-			root,
-			".tools/cue/v0.14.0",
-			process.platform === "win32" ? "cue.exe" : "cue",
-		);
+	const cue = process.env.HOBO_CUE_BIN ?? "cue";
 	const schema = join(packageRoot, "data-models/yard_placement.cue");
 	const document = JSON.stringify(
 		toJson(

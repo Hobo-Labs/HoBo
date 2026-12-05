@@ -2,17 +2,48 @@
 	"id": "camp.colocate",
 	"tier": 2,
 	"kind": "camp",
-	"description": "Second Camp in the same Yard — same network, no new provider pin.",
-	"tags": ["camp", "yard", "network", "colocate"],
-	"queries": ["bundle apps in the same network", "colocate camps", "second camp"],
-	"requires": ["yard.topology"],
-	"provides": ["camp.colocate"],
+	"description": "Second Camp in the same Yard \u2014 same network, no new provider pin.",
+	"tags": [
+		"camp",
+		"yard",
+		"network",
+		"colocate"
+	],
+	"queries": [
+		"bundle apps in the same network",
+		"colocate camps",
+		"second camp"
+	],
+	"requires": [
+		"yard.topology"
+	],
+	"provides": [
+		"camp.colocate"
+	],
 	"params": {
-		"required": ["name"],
+		"required": [
+			"name",
+			"envType"
+		],
 		"properties": {
-			"name": { "type": "string", "minLength": 1 },
-			"peerCamp": { "type": "string", "default": "api" }
+			"name": {
+				"type": "string",
+				"minLength": 1
+			},
+			"peerCamp": {
+				"type": "string",
+				"default": "api"
+			},
+			"envType": {
+				"type": "string",
+				"minLength": 1
+			}
 		}
 	},
-	"files": [{ "path": "src/yard.ts", "from": "body/yard.ts.tpl" }]
+	"files": [
+		{
+			"path": "src/yard.ts",
+			"from": "body/yard.ts.tpl"
+		}
+	]
 }

@@ -8,6 +8,7 @@ import {
 	defaultContinuousMappingSpec,
 	dualVerifyClaims,
 	evaluateCanMigrate,
+	FeatureFlagStore,
 	IdentityMigrationService,
 	mintDualAudienceGrant,
 	principalInMigrationCohort,
@@ -20,15 +21,15 @@ describe("Continuous Identity Migration Plane", () => {
 	it("Matching decides continuous migration with zero Bindle config", () => {
 		const decision = decideIdentityMigration({
 			tenant: TENANT,
-			sourceAdapter: "oidc-legacy",
-			targetAdapter: "oidc-modern",
+			sourceAdapter: "oidc-source",
+			targetAdapter: "oidc-target",
 		});
 		expect(decision.shouldStartMigration).toBe(true);
 		expect(decision.continuousDefault).toBe(true);
 		expect(decision.reason).toBe("adapter-change");
 		expect(decision.mode).toBe("jit");
 		expect(decision.ranking).toContain("no-bindle-adapter-config");
-		expect(decision.mapping.sourceAdapter).toBe("oidc-legacy");
+		expect(decision.mapping.sourceAdapter).toBe("oidc-source");
 	});
 
 	it("does not require preferredAdapters for continuous path", () => {
@@ -206,14 +207,18 @@ describe("Continuous Identity Migration Plane", () => {
 			sourceClaims: dual.sourceClaims,
 			targetClaims: dual.targetClaims,
 		});
+		const store = new FeatureFlagStore();
 		const result = advanceMigrationRamp({
 			service: svc,
+			store,
 			targetPercent: 25,
 			dualConsistencyOk: false,
 		});
 		expect(result.aborted).toBe(true);
 		expect(result.record?.state).toBe("compensated");
-		expect(result.flag.enabled).toBe(false);
+		expect(result.flag.state).toBe("DISABLED");
+		expect(result.flag.definition).toBe(store.get(result.flag.flagKey));
+		expect(store.events.map((event) => event.data.state)).toEqual(["DISABLED"]);
 	});
 
 	it("agent rebind actions fire on identity.Migrated with zero config", () => {

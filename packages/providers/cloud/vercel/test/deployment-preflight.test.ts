@@ -13,7 +13,7 @@ const input: VercelDeploymentPreflightInput = {
 	organization: "Hobo-Labs",
 	repository: "HoBo",
 	revision: sha,
-	rootDirectory: "packages/providers/ci/vercel",
+	rootDirectory: "apps/relay",
 	buildCommand: "pnpm build",
 	environment: "production",
 	credentialRef: "hobo-secret://vercel/team",
@@ -125,9 +125,7 @@ function fixture(
 					id: "prj_123",
 					name: "hobo-ci",
 					accountId: "team_123",
-					rootDirectory: options.wrongSettings
-						? "wrong"
-						: "packages/providers/ci/vercel",
+					rootDirectory: options.wrongSettings ? "wrong" : "apps/relay",
 					buildCommand: "pnpm build",
 					link: options.malformedLink
 						? "not-a-link"

@@ -182,9 +182,33 @@ export const SERVE_SUBCOMMANDS: VerbSubcommandTable = table({
 	defaultSubcommand: "control",
 });
 
+const featureSubcommands = table({
+	strict: true,
+	options: [
+		value("state"),
+		value("percent"),
+		value("tenant"),
+		value("subject"),
+		value("env"),
+		value("actor"),
+	],
+	common: [],
+	subcommands: [
+		["list", []],
+		["status", []],
+		["set", ["state", "percent"]],
+		["eval", ["tenant", "subject", "env"]],
+		["kill", ["actor"]],
+		["canary status", []],
+		["experiment status", []],
+	],
+	defaultSubcommand: "list",
+});
+
 export const VERB_SUBCOMMANDS: ReadonlyMap<string, VerbSubcommandTable> =
 	new Map([
 		["deploy", DEPLOY_SUBCOMMANDS],
+		["feature", featureSubcommands],
 		["incident", INCIDENT_SUBCOMMANDS],
 		["serve", SERVE_SUBCOMMANDS],
 	]);
