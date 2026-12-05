@@ -65,10 +65,6 @@ import {
 } from "../../../../economics/pricing/test/fixtures.js";
 import { createDurableQueueWitHost } from "../../../../runtime/core/src/durable-queue-host.js";
 import { awsBindleMappers } from "../src/aws.js";
-import {
-	awsRolloutStrategyMappers,
-	withAwsRolloutStrategies,
-} from "../src/aws-rollout-strategy.js";
 import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
 import {
 	awsKmsCryptographyMappers,
@@ -91,6 +87,10 @@ import {
 	awsDynamoDurableQueueMappers,
 	withAwsDynamoDurableQueue,
 } from "../src/aws-queue-mapper.js";
+import {
+	awsRolloutStrategyMappers,
+	withAwsRolloutStrategies,
+} from "../src/aws-rollout-strategy.js";
 import {
 	awsDynamoDurableTopicBusMappers,
 	withAwsDynamoDurableTopicBus,
