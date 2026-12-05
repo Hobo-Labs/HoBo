@@ -4235,10 +4235,7 @@ describe("hobo pool saturation overflow", () => {
 			/GitHub-hosted runners have no idle capacity/u,
 		);
 		assert.match(decision.reason, /capacity chose hobo-agent37/u);
-		assert.ok(
-			!warningsIn(lines).some((line) => line.includes("overflows to")),
-			lines.join("\n"),
-		);
+		assert.ok(!warningsIn(lines).some((line) => line.includes("overflows to")));
 	});
 
 	it("keeps an unclaimed saturated PR batch hosted when the fleet ladder is unavailable despite idle hobo runners", async () => {
