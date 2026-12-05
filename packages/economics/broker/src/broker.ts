@@ -7,6 +7,7 @@ import {
 	type QuoteVector,
 	QuoteVectorSchema,
 } from "@hobo/economics-pricing";
+import { assessCatalogPrice } from "./catalog-price.js";
 import type { ConnectorRegistry } from "./connector-registry.js";
 import { deliverySubmittedBody } from "./delivery.js";
 import type { BrokerEnvironment } from "./environments.js";
@@ -1267,67 +1268,16 @@ function placeRequirement(
 			};
 		}
 		ids.add(id);
-		if (pricingStatus === "unknown") {
+		const priceResult = assessCatalogPrice(pricingStatus, priceText, unit);
+		if (!priceResult.ok)
 			return {
 				reason: {
 					plane: "placement",
-					code: "catalog-price-unavailable",
-					message: `catalog price for ${id} is unknown`,
+					code: priceResult.code,
+					message: `catalog ${id}: ${priceResult.message}`,
 				},
 			};
-		}
-		if (
-			pricingStatus !== undefined &&
-			pricingStatus !== "estimate" &&
-			pricingStatus !== "verified-zero"
-		) {
-			return {
-				reason: {
-					plane: "placement",
-					code: "catalog-price-invalid",
-					message: `catalog pricing status for ${id} is invalid`,
-				},
-			};
-		}
-		let price: Decimal | undefined;
-		try {
-			price = isJsonString(priceText) ? parseDecimal(priceText) : undefined;
-		} catch {
-			price = undefined;
-		}
-		if (
-			price === undefined ||
-			price.coefficient < 0n ||
-			(pricingStatus === "verified-zero" && price.coefficient !== 0n) ||
-			!isJsonString(unit) ||
-			unit.trim().length === 0
-		) {
-			return {
-				reason: {
-					plane: "placement",
-					code: "catalog-price-invalid",
-					message: `catalog price for ${id} must be a nonnegative decimal with a unit`,
-				},
-			};
-		}
-		if (price.coefficient === 0n && pricingStatus !== "verified-zero") {
-			return {
-				reason: {
-					plane: "placement",
-					code: "catalog-price-unavailable",
-					message: `zero catalog price for ${id} is not verified`,
-				},
-			};
-		}
-		if (unit === "unknown") {
-			return {
-				reason: {
-					plane: "placement",
-					code: "catalog-price-unavailable",
-					message: `catalog price unit for ${id} is unknown`,
-				},
-			};
-		}
+		const price = priceResult.price;
 		if (!quoteAll && comparisonUnit !== undefined && unit !== comparisonUnit) {
 			return {
 				reason: {
