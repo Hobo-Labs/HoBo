@@ -40,7 +40,7 @@ import (
 	name:          #SourceSlug
 	kind:          #SourceKind
 	locator:       #SourceLocator
-	ecosystem?:    "npm" | "pypi" | "maven" | "nuget" | "cargo" | "rubygems"
+	ecosystem?:    =~"^[a-z][a-z0-9.+-]{0,63}$"
 	selection:     #SourceSelection
 	semverRange?:  string & strings.MaxRunes(256)
 	allowPattern?: string & strings.MaxRunes(256)
@@ -121,7 +121,7 @@ import (
 	coordinate: string & !="" & #SourceText
 	sizeBytes?: #SourceUint64
 	mediaType?: #SourceText
-	ecosystem?: "oci" | "npm" | "nuget" | "pypi" | "maven" | "cargo" | "rubygems" | "git" | "http" | "store"
+	ecosystem?: =~"^[a-z][a-z0-9.+-]{0,63}$"
 }
 
 #SourceProvenanceRef: {

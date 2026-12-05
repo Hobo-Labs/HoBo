@@ -10,35 +10,29 @@ description: "Platform engineers write Camps, Yards, and Junctions — the typed
 
 ## Your artifacts
 
-```ts
-// Camps: environment shapes only — no bindle ownership, no provider pick
-import { camp } from "hobo/camps";
-
-export const prodEast = camp("prod-east", {
-  envType: "prod",
-  prefer: ["low-latency"],
-  runtimeRequirements: ["runtime-local"],
-  labels: { region: "us-east-1" },
-});
-
-export const staging = camp("staging", { envType: "staging" });
-```
+For a multi-cloud checkout, register both eligible hosts in a Station. Each imported module configures the checkout Bindle for its provider.
 
 ```ts
-// Yard: provider selection lives here
-import { yard } from "hobo/yards";
-import { prodEast, staging } from "./camps";
+import { defineStation } from "@hobo/stations/yard";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
 
-export const awsYard = yard("aws-east", {
-  provider: "aws",
-  regions: ["us-east-1"],
-  camps: [prodEast, staging],
+export default defineStation("checkout", {
+  yards: [awsCheckout, cloudflareCheckout],
 });
-
-// Junction: yards federated across clouds — peer to peer, no shared state
-import { junction } from "hobo/junctions";
-export default junction("acme", { yards: [awsYard, azureYard] });
 ```
+
+The same two Yard objects can participate in a Junction.
+
+```ts
+import { junction } from "@hobo/junctions";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
+
+export default junction("acme", { yards: [awsCheckout, cloudflareCheckout] });
+```
+
+[Checkout Station and provider modules](https://github.com/Hobo-Labs/HoBo/tree/main/examples/try-site)
 
 ## What you own
 

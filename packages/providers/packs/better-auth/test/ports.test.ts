@@ -1,7 +1,7 @@
 import {
 	BetterAuthConfigError,
 	parseBetterAuthSecretRef,
-} from "@hobo/identity-auth-adapter-contract";
+} from "@hobo/identity-better-auth-contract";
 import { describe, expect, it } from "vitest";
 import { BetterAuthBundlePlanError } from "../src/errors.js";
 import { parseBetterAuthBundlePortRefs } from "../src/ports.js";

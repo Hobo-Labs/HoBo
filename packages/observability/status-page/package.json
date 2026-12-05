@@ -21,6 +21,7 @@
 		"webUi": true
 	},
 	"dependencies": {
+		"@hobo/secrets-locators": "workspace:*",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/core": "workspace:*",
