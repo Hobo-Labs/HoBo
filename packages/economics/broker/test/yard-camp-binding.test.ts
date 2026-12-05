@@ -17,6 +17,7 @@ import {
 	contentHashOf,
 } from "../src/yard-placement/types.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
+import { placementYard } from "./support/placement-yard.js";
 
 const yardId = "yard:local-main";
 const camp = (
@@ -37,8 +38,8 @@ const request = (
 ): BindleDeploymentRequest => {
 	const base = buildDeploymentRequestFromParts({
 		bindleName: "shop",
-		providerId: LOCAL_HOST_PROVIDER_ID,
-		yardId,
+
+		yard: placementYard(yardId, LOCAL_HOST_PROVIDER_ID),
 		resources: [],
 	});
 	if (requestedCamp) return { ...base, camp: requestedCamp };

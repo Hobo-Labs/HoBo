@@ -316,7 +316,7 @@ export function createCloudflareD1DocumentWorkerHost(options: {
 	readonly verifyStorage: (claim: CloudflareD1DocumentClaim) => boolean;
 	readonly verifyRecords: (claim: CloudflareD1DocumentBindingClaim) => boolean;
 }): CloudflareWorkerDocumentHost {
-	/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: host verifier crosses the Worker configuration boundary. */
+	/* oxlint-disable anti-slop/no-runtime-typeof */
 	if (
 		typeof options.verifyRecords !== "function" ||
 		types.isProxy(options.verifyRecords)

@@ -177,7 +177,38 @@ function arrayValues(
 	return values;
 }
 
-function imports(file: ts.SourceFile): Map<string, Set<string>> {
+function isLegacyCatalogImport(
+	node: ts.Statement,
+): node is ts.ImportDeclaration {
+	if (
+		!ts.isImportDeclaration(node) ||
+		!ts.isStringLiteral(node.moduleSpecifier) ||
+		node.moduleSpecifier.text !== "@hobo/yards"
+	)
+		return false;
+	const clause = node.importClause;
+	const names = clause?.namedBindings;
+	if (
+		!clause ||
+		clause.name ||
+		clause.isTypeOnly ||
+		!names ||
+		!ts.isNamedImports(names) ||
+		names.elements.length !== 1
+	)
+		return false;
+	const imported = names.elements[0];
+	return (
+		imported?.name.text === "yard" &&
+		!imported.isTypeOnly &&
+		!imported.propertyName
+	);
+}
+
+function imports(
+	file: ts.SourceFile,
+	provider?: string,
+): Map<string, Set<string>> {
 	const found = new Map<string, Set<string>>();
 	for (const statement of file.statements) {
 		if (
@@ -185,10 +216,24 @@ function imports(file: ts.SourceFile): Map<string, Set<string>> {
 			!ts.isStringLiteral(statement.moduleSpecifier)
 		)
 			continue;
-		const moduleName = statement.moduleSpecifier.text;
-		if (moduleName !== "@hobo/yards" && moduleName !== "@hobo/camps") continue;
+		const importedModule = statement.moduleSpecifier.text;
+		const moduleName = isLegacyCatalogImport(statement)
+			? "@hobo/yards/catalog"
+			: importedModule;
+
 		const clause = statement.importClause;
 		const names = clause?.namedBindings;
+		if (
+			moduleName !== "@hobo/yards/catalog" &&
+			moduleName !== "@hobo/camps" &&
+			!(
+				provider &&
+				names &&
+				ts.isNamedImports(names) &&
+				names.elements.some((item) => item.name.text === provider)
+			)
+		)
+			continue;
 		if (
 			!clause ||
 			clause.isTypeOnly ||
@@ -215,17 +260,6 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 	if (addition.binding && target.binding !== addition.binding)
 		throw new PatternParseError("yard bindings differ");
 	if (
-		addition.file.statements.some(
-			(statement) =>
-				ts.isImportDeclaration(statement) &&
-				(!ts.isStringLiteral(statement.moduleSpecifier) ||
-					!["@hobo/yards", "@hobo/camps"].includes(
-						statement.moduleSpecifier.text,
-					)),
-		)
-	)
-		throw new PatternParseError("yard fragment contains an unrelated import");
-	if (
 		addition.binding &&
 		addition.file.statements.some(
 			(statement) =>
@@ -248,16 +282,49 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 		throw new PatternParseError("yard fragment contains unrelated statements");
 	const original = properties(target.options, true);
 	const fragment = properties(addition.options, false);
-	const targetImports = imports(target.file);
-	const fragmentImports = imports(addition.file);
+	const importedProviderName = (property?: ts.PropertyAssignment) =>
+		property && ts.isIdentifier(property.initializer)
+			? property.initializer.text
+			: undefined;
+	const targetImports = imports(
+		target.file,
+		importedProviderName(original.get("provider")),
+	);
+	const fragmentProvider = importedProviderName(fragment.get("provider"));
+	const fragmentImports = imports(addition.file, fragmentProvider);
+	for (const statement of addition.file.statements) {
+		if (
+			ts.isImportDeclaration(statement) &&
+			(!ts.isStringLiteral(statement.moduleSpecifier) ||
+				!fragmentImports.has(statement.moduleSpecifier.text))
+		) {
+			throw new PatternParseError("yard fragment contains an unrelated import");
+		}
+	}
 	if (
-		!targetImports.get("@hobo/yards")?.has("yard") ||
-		(addition.binding && !fragmentImports.get("@hobo/yards")?.has("yard"))
+		!targetImports.get("@hobo/yards/catalog")?.has("yard") ||
+		(addition.binding &&
+			!fragmentImports.get("@hobo/yards/catalog")?.has("yard"))
 	)
 		throw new PatternParseError("yard import is missing");
 	const targetProvider = original.get("provider");
-	if (targetProvider && !ts.isStringLiteral(targetProvider.initializer))
-		throw new PatternParseError("yard provider must be a literal string");
+	function providerOrigin(
+		property: ts.PropertyAssignment,
+		imported: Map<string, Set<string>>,
+	): string {
+		if (ts.isStringLiteral(property.initializer))
+			return `literal:${property.initializer.text}`;
+		if (ts.isIdentifier(property.initializer)) {
+			const id = property.initializer.text;
+			for (const [moduleName, names] of imported) {
+				if (names.has(id)) return `${moduleName}#${id}`;
+			}
+		}
+		throw new PatternParseError(
+			"yard provider must be a literal string or named import",
+		);
+	}
+	if (targetProvider) providerOrigin(targetProvider, targetImports);
 	for (const name of ["network", "camps"]) {
 		const targetProperty = original.get(name);
 		const fragmentProperty = fragment.get(name);
@@ -279,7 +346,12 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 	)
 		throw new PatternParseError("camp import is missing");
 	for (const [moduleName, names] of fragmentImports) {
-		const supported = moduleName === "@hobo/yards" ? "yard" : "camp";
+		const supported =
+			moduleName === "@hobo/yards/catalog"
+				? "yard"
+				: moduleName === "@hobo/camps"
+					? "camp"
+					: fragmentProvider;
 		if ([...names].some((name) => name !== supported))
 			throw new PatternParseError("yard fragment contains an unrelated import");
 	}
@@ -288,22 +360,18 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 	for (const [name, property] of fragment) {
 		const existing = original.get(name);
 		if (name === "provider") {
-			if (
-				!ts.isStringLiteral(property.initializer) ||
-				(existing && !ts.isStringLiteral(existing.initializer))
-			)
-				throw new PatternParseError("yard provider must be a literal string");
-			if (existing) {
-				if (
-					!ts.isStringLiteral(existing.initializer) ||
-					existing.initializer.text !== property.initializer.text
-				)
-					throw new PatternParseError("yard provider conflicts");
-			} else {
+			const provider = providerOrigin(property, fragmentImports);
+			if (existing && providerOrigin(existing, targetImports) !== provider)
+				throw new PatternParseError("yard provider conflicts");
+			if (!existing) {
 				merged.push(
 					ts.factory.createPropertyAssignment(
 						"provider",
-						ts.factory.createStringLiteral(property.initializer.text),
+						ts.isStringLiteral(property.initializer)
+							? ts.factory.createStringLiteral(property.initializer.text)
+							: ts.factory.createIdentifier(
+									property.initializer.getText(addition.file),
+								),
 					),
 				);
 				changed = true;
@@ -357,13 +425,18 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 				`yard import ${name} conflicts with an existing identifier`,
 			);
 	}
-	if (!changed && missingImports.length === 0) return previous;
+	const legacySource = target.file.statements.find(
+		isLegacyCatalogImport,
+	)?.moduleSpecifier;
+	if (!changed && missingImports.length === 0 && !legacySource) return previous;
 	const transformed = ts.transform(target.file, [
 		(context) => (source) => {
 			const visit: ts.Visitor = (node) =>
-				node === target.options
-					? ts.factory.updateObjectLiteralExpression(target.options, merged)
-					: ts.visitEachChild(node, visit, context);
+				node === legacySource
+					? ts.factory.createStringLiteral("@hobo/yards/catalog")
+					: node === target.options
+						? ts.factory.updateObjectLiteralExpression(target.options, merged)
+						: ts.visitEachChild(node, visit, context);
 			return ts.visitEachChild(source, visit, context);
 		},
 	]);

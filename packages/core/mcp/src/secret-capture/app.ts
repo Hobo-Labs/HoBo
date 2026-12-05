@@ -120,7 +120,6 @@ export type SecretStoreStatus =
 	| Readonly<{ connected: false; reason: string; nextStep: string }>
 	| Readonly<{
 			connected: true;
-			/** e.g. `infisical://proj/prod/hobo-ci-relay` */
 			storeRef: string;
 			writable: boolean;
 			/** The spec that authorizes writes, when they are not authorized yet. */
@@ -129,11 +128,6 @@ export type SecretStoreStatus =
 
 export interface SecretStoreConnector {
 	status(): Promise<SecretStoreStatus>;
-	/**
-	 * Use a writer credential once to authorize writes for this session (for
-	 * Infisical: a Universal Auth login with a one-use client secret). The
-	 * credential is not stored.
-	 */
 	authorizeWriter(input: {
 		readonly clientId: string;
 		readonly secret: CapturedSecret;

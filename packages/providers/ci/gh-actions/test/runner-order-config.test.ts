@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_RUNNER_ORDER } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { parseCiProjectConfig } from "../src/project-config.js";
 import { ciProjectJsonSchema } from "../src/project-schema.js";
+import { DEFAULT_RUNNER_ORDER } from "../src/runner-order-catalog.js";
 import {
 	parseCiRunnerOrder,
 	RunnerOrderDocumentSchema,
