@@ -143,7 +143,8 @@ const documentBinding = createRivetDocumentActor({
 	maxInFlight: 2,
 	timeoutMs: 5000,
 	authorize: ({ actorKey }) =>
-		actorKey[0] === "tenant" && actorKey[1] === "documents",
+		(actorKey[0] === "tenant" || actorKey[0] === "other-tenant") &&
+		actorKey[1] === "documents",
 });
 const documents = documentBinding.actor;
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -235,6 +236,18 @@ try {
 	const stored = await document.get("record");
 	if (!stored.found || stored.value !== "payload")
 		throw new Error("document transaction failed");
+	const otherDocument = client.documents.getOrCreate([
+		"other-tenant",
+		"documents",
+	]);
+	if ((await otherDocument.get("record")).found)
+		throw new Error("document instances shared storage");
+	if (!(await otherDocument.insert("record", "other payload")))
+		throw new Error("second document instance insert failed");
+	if ((await document.get("record")).value !== "payload")
+		throw new Error("document instance writes were not isolated");
+	if ((await otherDocument.get("record")).value !== "other payload")
+		throw new Error("second document instance lost its value");
 	const removed = await document.get("schema");
 	if (removed.found) throw new Error("document delete failed");
 	const transport = {
