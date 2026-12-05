@@ -83,6 +83,10 @@
 		"./bindle-bucket-host": {
 			"types": "./dist/bindle-bucket-host.d.ts",
 			"default": "./dist/bindle-bucket-host.js"
+		},
+		"./job-wit-host": {
+			"types": "./dist/job-wit-host.d.ts",
+			"default": "./dist/job-wit-host.js"
 		}
 	},
 	"publishConfig": {
