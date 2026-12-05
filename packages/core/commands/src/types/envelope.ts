@@ -1,4 +1,4 @@
-// domain-view: plain CLI context values, before protobuf serialization.
+// domain-view:
 export interface CliClients {
 	readonly readApi: string;
 	readonly runtime: string;
