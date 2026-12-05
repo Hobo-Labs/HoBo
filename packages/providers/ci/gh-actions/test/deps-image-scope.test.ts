@@ -165,6 +165,7 @@ describe("CI deps image push scope", () => {
 		expect(depsJob["runs-on"]).toContain("needs.route.outputs.runner");
 		expect(depsJob["runs-on"]).toContain("'ubuntu-24.04'");
 		expect(job["runs-on"]).not.toContain("needs.route.outputs.runner");
+		expect(job["runs-on"]).toBe("ubuntu-24.04");
 		expect(mainPlan["runs-on"]).toBe(
 			"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}",
 		);
@@ -227,7 +228,9 @@ describe("CI deps image push scope", () => {
 		);
 		expect(job.if).not.toContain('cancelled"');
 		expect(job.concurrency["cancel-in-progress"]).toBe(false);
-		expect(job["runs-on"]).toBe(publisher.jobs.publish["runs-on"]);
+		expect(job["runs-on"]).toBe(
+			"${{ contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}",
+		);
 		expect(job.permissions).toEqual({ contents: "read", packages: "write" });
 		expect(job.steps[0].with.ref).toContain(
 			"github.event.workflow_run.head_sha",
