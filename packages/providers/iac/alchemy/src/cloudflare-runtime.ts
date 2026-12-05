@@ -1097,8 +1097,7 @@ export function cloudflareDependencyBindings(
 		for (const member of binding.topics) {
 			const matched = bindings.find((candidate) => candidate.name === member);
 			if (
-				!matched ||
-				matched.kind !== "d1-topic" ||
+				matched?.kind !== "d1-topic" ||
 				JSON.stringify(matched.topics) !== JSON.stringify(binding.topics)
 			)
 				throw new Error(
