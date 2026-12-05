@@ -1,3 +1,7 @@
+import {
+	type AlchemyBindleMapping,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
@@ -7,10 +11,6 @@ import {
 	awsRolloutStrategyMappers,
 	withAwsRolloutStrategies,
 } from "../src/aws-rollout-strategy.js";
-import {
-	type AlchemyBindleMapping,
-	mapBindleToAlchemy,
-} from "../src/bindle.js";
 
 const options = { durationMinutes: 20, growthPercent: 25, bakeMinutes: 5 };
 const requirements = {
@@ -122,6 +122,52 @@ describe("AWS AppConfig rollout strategy mapping", () => {
 				bakeMinutes: 1440,
 			}),
 		).not.toThrow();
+	});
+	it("requires explicit selection and refuses unbound dependencies", () => {
+		const plain = bindle("shop", (b) => ({ release: b.rollout() }));
+		expect(() =>
+			mapBindleToAlchemy(
+				plain,
+				awsRolloutStrategyMappers(options),
+				requirements,
+			),
+		).toThrow();
+		const linked = bindle("shop", (b) => {
+			const queue = b.queue();
+			return { queue, release: b.rollout().dependsOn(queue) };
+		});
+		expect(() =>
+			mapBindleToAlchemy(
+				withAwsRolloutStrategies(linked, { release: true }),
+				awsRolloutStrategyMappers(options),
+				requirements,
+			),
+		).toThrow();
+		expect(() => withAwsRolloutStrategies(linked, { queue: true })).toThrow();
+	});
+	it("captures strategy settings without invoking accessors", async () => {
+		let reads = 0;
+		const getter = Object.defineProperty({ ...options }, "growthPercent", {
+			get() {
+				reads++;
+				return 25;
+			},
+			enumerable: true,
+		});
+		expect(() => awsRolloutStrategyMappers(getter)).toThrow();
+		expect(reads).toBe(0);
+		const settings = { ...options };
+		const mappers = awsRolloutStrategyMappers(settings);
+		settings.growthPercent = 100;
+		const app = bindle("shop", (b) => ({ release: b.rollout() }));
+		const mapped = await run(
+			mapBindleToAlchemy(
+				withAwsRolloutStrategies(app, { release: true }),
+				mappers,
+				requirements,
+			) as Effect.Effect<AlchemyBindleMapping, never, never>,
+		);
+		expect(mapped.primary.release?.Props).toMatchObject({ growthFactor: 25 });
 	});
 	it("rejects hidden or proxied selection configuration", () => {
 		const app = bindle("shop", (b) => ({ release: b.rollout() }));
