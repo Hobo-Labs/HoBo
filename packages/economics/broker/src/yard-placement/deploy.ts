@@ -1,11 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { clone, toJsonString } from "@bufbuild/protobuf";
 import { first } from "@hobo/core/total-access";
-import {
-	compareDecimal,
-	type Decimal,
-	parseDecimal,
-} from "@hobo/economics-pricing";
+import { compareDecimal, type Decimal } from "@hobo/economics-pricing";
 import {
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
@@ -20,6 +16,7 @@ import {
 	hostingQuoteDigest,
 	validateHostingQuote,
 } from "../budget-authority.js";
+import { assessCatalogPrice } from "../catalog-price.js";
 import {
 	cloneAsJson,
 	isJsonBoolean,
@@ -2364,45 +2361,17 @@ function placeResourcesUnderYard(
 						"eligible yard definition identities must be distinct",
 					);
 				ids.add(before.id);
-				if (before.pricingStatus === "unknown")
+				const priceResult = assessCatalogPrice(
+					before.pricingStatus,
+					before.priceText,
+					before.unit,
+				);
+				if (!priceResult.ok)
 					return invalid(
-						"catalog-price-unavailable",
-						"eligible yard price is unknown",
+						priceResult.code,
+						`eligible yard ${priceResult.message}`,
 					);
-				if (
-					before.pricingStatus !== undefined &&
-					before.pricingStatus !== "estimate" &&
-					before.pricingStatus !== "verified-zero"
-				)
-					return invalid(
-						"catalog-price-invalid",
-						"eligible yard pricing status is invalid",
-					);
-				const price = isJsonString(before.priceText)
-					? parseDecimal(before.priceText)
-					: undefined;
-				if (
-					!price ||
-					price.coefficient < 0n ||
-					(before.pricingStatus === "verified-zero" && price.coefficient !== 0n)
-				)
-					return invalid(
-						"catalog-price-invalid",
-						"eligible yard price must be a nonnegative decimal",
-					);
-				if (
-					price.coefficient === 0n &&
-					before.pricingStatus !== "verified-zero"
-				)
-					return invalid(
-						"catalog-price-unavailable",
-						"eligible zero yard price is not verified",
-					);
-				if (before.unit === "unknown")
-					return invalid(
-						"catalog-price-unavailable",
-						"eligible yard price unit is unknown",
-					);
+				const price = priceResult.price;
 				if (unit !== undefined && unit !== before.unit)
 					return invalid(
 						"catalog-price-incomparable",
