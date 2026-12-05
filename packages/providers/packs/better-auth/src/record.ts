@@ -2,7 +2,7 @@ import {
 	type AUTH_ADAPTER_CONTRACT,
 	BETTER_AUTH_ADAPTER_ID,
 	type BetterAuthConfig,
-} from "@hobo/identity-auth-adapter-contract";
+} from "@hobo/identity-better-auth-contract";
 
 import type { BetterAuthBundlePlan } from "./plan.js";
 
