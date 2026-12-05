@@ -74,10 +74,9 @@ label the chosen pool actually serves. When no fleet pool has capacity, the
 route uses GitHub-hosted `ubuntu-24.04` so jobs do not stall; that is "no
 fleet capacity," not a Boat-specific fallback.
 
-A slot is a coarse gate for one job, and a batch is many jobs. While
-GitHub-hosted is idle (free for this public repository), a merge-group batch
-is admitted only to a pool that can plausibly absorb it (`BatchDemand` in
-`selfHostedLadder`):
+A slot is a coarse gate for one job, and a batch is many jobs. A merge-group
+batch is admitted only to a pool that can plausibly absorb it (`BatchDemand`
+in `selfHostedLadder`), whether GitHub-hosted is idle or busy:
 
 - The batch's demand is the most jobs one of the workflow's last
   `BATCH_DEMAND_RUNS` (5) merge-group runs asked a runner for, the route job
@@ -88,20 +87,29 @@ is admitted only to a pool that can plausibly absorb it (`BatchDemand` in
   started in the 60 s before this one and have not chosen yet) saw the same
   slots, so it counts as one more batch of the same demand.
 - A pool is admitted when its unclaimed slots finish that demand within
-  `BATCH_WAVE_LIMIT` (4) waves: `unclaimed × 4 ≥ demand × deciding batches`.
+  `BATCH_WAVE_LIMIT` (2) waves: `unclaimed × 2 ≥ demand × deciding batches`.
+  A merge-group shard runs 10 to 15 minutes on a self-hosted pool and the
+  merge queue evicts a group whose checks wait past 16 minutes, so the second
+  wave starts inside that timeout and a third would not.
   A pool that does not fit logs `<label> cannot absorb the batch` and drops
   out of the draw; the others are drawn by their unclaimed slots.
 
-When no pool fits, the batch goes to the idle GitHub-hosted runners with
+When no pool fits, the batch goes to GitHub-hosted `ubuntu-24.04` with
 `refusedBy: none` and no fallback warning: that is a capacity decision, not a
-fallback. The single slot an unreadable runner page assumes
+fallback. A busy hosted queue still picks a batch up within minutes; a pool
+with one free slot runs a 14-job batch four at a time behind a 9 to 16 minute
+pickup. The single slot an unreadable runner page assumes
 (`UNREADABLE_RUNNER_PAGE_SLOTS`) never fits a Fabric batch on its own. On
 2026-12-04 three concurrent merge-queue batches were each sent to `hobo` or
 `hobo-trunk` on that one assumed slot while GitHub-hosted was idle, and 14
 jobs of each were still waiting 15 minutes later (the recording in
-`scripts/test/fixtures/routing-replay/` replays it). When the demand cannot be
-read, or GitHub-hosted is saturated, no fit is required: any healthy slot
-beats a saturated queue, and no pool is disabled or pinned by the fit.
+`scripts/test/fixtures/routing-replay/` replays it). On 2026-12-05 run
+47452986766 was sent to `hobo` on its one idle runner because the fit then
+applied only while GitHub-hosted was idle; its 14 jobs sat queued past the
+merge queue's check timeout. Only when the demand cannot be read is no fit
+required, and no pool is disabled or pinned by the fit. Properties R27 (hosted idle) and R31
+(hosted busy) in `scripts/test/routing-regressions.property.test.ts` hold the
+fit, and `verify-ci-pool-routing` checks that each fails with its fix reverted.
 
 The enabled external capacity
 (`runnerRouting.externalPools` and every `integrations` entry) is scored in

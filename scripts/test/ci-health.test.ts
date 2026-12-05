@@ -77,7 +77,7 @@ const relayStale: RelayFreshness = {
 	served: "fb885802b7".padEnd(40, "0"),
 	branch: "main",
 	behindBy: 40,
-	relayFiles: ["packages/providers/ci/vercel/src/entry.ts"],
+	relayFiles: ["apps/relay/src/entry.ts"],
 };
 
 function windowOf(recorded: Recorded, relay: RelayFreshness): WindowData {
@@ -326,9 +326,7 @@ describe("ci-health signals from recorded pages", () => {
 		assert.equal(result.state, "breach");
 		assert.match(result.summary, /^the relay serves fb885802b700, behind main/);
 		assert.match(result.summary, /hobo ci deploy/);
-		assert.deepEqual(result.evidence, [
-			"packages/providers/ci/vercel/src/entry.ts",
-		]);
+		assert.deepEqual(result.evidence, ["apps/relay/src/entry.ts"]);
 	});
 
 	it("the clear window breaches nothing; the breach window breaches every signal", () => {
@@ -574,7 +572,7 @@ async function runMain(
 				log: (line) => lines.push(line),
 				relayConfig: '{"defaultEnvironment":"ci","environments":{"ci":{}}}',
 				hoboConfig: '{"relay":{"origin":"https://hobo-ci.vercel.app"}}',
-				relayInputs: '["packages/providers/ci/vercel","packages/core/kernel"]',
+				relayInputs: '["apps/relay","packages/core/kernel"]',
 			},
 		);
 		return {

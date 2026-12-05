@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { lintActionsRepository } from "../checks/lint-actions.ts";
 import { verifyEnvironmentProtection } from "../ci/relay-deploy-environment.mts";
 import { relayInputDirs, touchesRelay } from "../ci/relay-inputs.mts";
-import { lintActionsRepository } from "../checks/lint-actions.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const workflowPath = join(root, ".github", "workflows", "relay-deploy.yml");
@@ -43,7 +43,7 @@ describe("the relay's inputs", () => {
 
 	it("takes the relay and every workspace package it is built from as its inputs", () => {
 		for (const dir of [
-			"packages/providers/ci/vercel",
+			"apps/relay",
 			"packages/ci/core",
 			"packages/providers/ci/gh-actions",
 			"packages/core/kernel",
@@ -56,10 +56,7 @@ describe("the relay's inputs", () => {
 	});
 
 	it("recognises a change to the relay or a package it uses, and only that", () => {
-		assert.equal(
-			touchesRelay(["packages/providers/ci/vercel/deploy/yard.ts"], inputDirs),
-			true,
-		);
+		assert.equal(touchesRelay(["apps/relay/deploy/yard.ts"], inputDirs), true);
 		assert.equal(
 			touchesRelay(["packages/core/kernel/src/index.ts"], inputDirs),
 			true,

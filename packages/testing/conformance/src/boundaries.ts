@@ -158,7 +158,7 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/providers/ci/ado",
 	"packages/providers/ci/dagger",
 	"packages/providers/ci/cf",
-	"packages/providers/ci/vercel",
+	"apps/relay",
 	// public-contract: HoBo.CD on Vercel composes the hobo CD runtime as functions.
 	"packages/providers/cd/vercel",
 	// `hobo ci up` / `hobo cd up` as HoBo projects: the CI and CD projects and
