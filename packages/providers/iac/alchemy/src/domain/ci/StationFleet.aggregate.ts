@@ -125,8 +125,7 @@ export class RegisterRunnerPool extends Domain.Command(
 		rejects: [],
 	},
 	{
-		description:
-			"Register a local, Hostinger, Agent37, Boat, or hosted runner pool on a CI station.",
+		description: "Register a runner pool on a CI station.",
 	},
 ) {}
 
@@ -170,7 +169,7 @@ export class ReserveBalancedSlot extends Domain.Command(
 	},
 	{
 		description:
-			"Atomically balance and reserve a runner slot across local, Hostinger, Agent37, Boat, and hosted pools within budget.",
+			"Atomically balance and reserve a runner slot across the station’s configured pools within budget.",
 	},
 ) {}
 
@@ -192,6 +191,7 @@ export class ReleaseBalancedSlot extends Domain.Command(
 ) {}
 
 const PoolEntry = Schema.Struct({
+	priority: Schema.optional(Schema.Int),
 	poolId: RunnerPoolId,
 	tier: RunnerTier,
 	role: PoolRole,
@@ -242,14 +242,6 @@ const ROLE_PRIORITY = {
 	overflow: 1,
 	"last-resort": 2,
 } as const satisfies Record<PoolRole, number>;
-
-const TIER_PRIORITY = {
-	local: 0,
-	hostinger: 1,
-	agent37: 2,
-	boat: 3,
-	hosted: 4,
-} as const satisfies Record<RunnerTier, number>;
 
 function toNonNegativeMicros(value: number): NonNegativeMicros {
 	return NonNegativeMicros.make(value <= 0 ? 0 : value);
@@ -314,8 +306,7 @@ function compareCandidates(
 	if (utilDiff !== 0) return utilDiff;
 	const costDiff = left.costMicros - right.costMicros;
 	if (costDiff !== 0) return costDiff;
-	const tierDiff =
-		TIER_PRIORITY[left.pool.tier] - TIER_PRIORITY[right.pool.tier];
+	const tierDiff = (left.pool.priority ?? 0) - (right.pool.priority ?? 0);
 	if (tierDiff !== 0) return tierDiff;
 	return left.pool.poolId.localeCompare(right.pool.poolId);
 }

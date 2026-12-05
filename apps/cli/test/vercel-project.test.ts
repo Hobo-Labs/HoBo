@@ -1,11 +1,5 @@
 import { inspect } from "node:util";
 import { REDACTION_WINDOW } from "@hobo/cloud-vercel";
-import type { IacProgram } from "@hobo/control-plane";
-import { at, first } from "@hobo/core/total-access";
-import { assertGrowsLinearlyAsync } from "@hobo/redaction-test-harness/linear-time";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { type JsonObject, parseJsonObject } from "../src/json.js";
 import {
 	createVercelClient,
 	VercelApiError,
@@ -14,7 +8,12 @@ import {
 	VercelProductionDeploymentMissingError,
 	VercelPromotionUnconfirmedError,
 	VercelTransportError,
-} from "../src/vercel-client.js";
+} from "@hobo/cloud-vercel/deployment-client";
+import type { IacProgram } from "@hobo/control-plane";
+import { at, first } from "@hobo/core/total-access";
+import { assertGrowsLinearlyAsync } from "@hobo/redaction-test-harness/linear-time";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type JsonObject, parseJsonObject } from "../src/json.js";
 import {
 	createVercelDeployProvider,
 	type VercelDeployProviderOptions,

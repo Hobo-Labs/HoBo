@@ -1,27 +1,12 @@
-// The provider-connection flow a lifecycle runs before it converges
-// (`hobo ci up` connects GitHub, `hobo cd up` connects Vercel). Each step is
-// data: the page renders exactly the component that step needs, and every
-// action the page can take is a transition the flow decides, never the page.
-//
-// Secretless by construction. The flow never shows, accepts or returns a
-// secret value: a credential the provider hands back (a GitHub App's private
-// key, a Vercel token) goes from the provider's response straight into the
-// chosen third-party secret store, and the page only ever sees the store's
-// reference to it (`infisical://…`, `op://…`).
-
 /** A third-party secret store the flow can deposit into. */
 export interface SecretStoreOption {
-	readonly id: "infisical" | "1password" | "bitwarden";
+	readonly id: string;
 	readonly label: string;
 	/** How a workload reads it back without a stored secret. */
 	readonly signIn: "oidc" | "service-account";
 	readonly recommended: boolean;
 }
 
-/**
- * The provider a ceremony connects: `github` and `vercel` for `hobo ci up` and
- * `hobo cd up`, or any provider id `hobo up` needs to satisfy a resource.
- */
 export type ConnectProvider = string;
 
 /** One setting a `configure` step asks for. */
@@ -46,7 +31,7 @@ export interface ConfigField {
 }
 
 // domain-view: parse-don't-validate parsed/derived step the flow returns; its wire form is ConnectViewRecord.step in data-models/connect_ui.proto.
-export type ConnectStep =
+export type ConnectStep = { readonly providerLabel?: string } & (
 	| {
 			/**
 			 * Collect what is missing to finish the flow: settings (kept in the
@@ -66,19 +51,13 @@ export type ConnectStep =
 			readonly stores: readonly SecretStoreOption[];
 	  }
 	| {
-			/** GitHub's App manifest flow: the browser posts the manifest. */
-			readonly kind: "create-github-app";
-			readonly provider: "github";
-			readonly appName: string;
-			readonly owner: string;
-			readonly store: SecretStoreOption["id"];
-	  }
-	| {
-			/** Vercel's OAuth / integration consent screen. */
-			readonly kind: "authorize-vercel";
-			readonly provider: "vercel";
-			readonly team: string | undefined;
-			readonly store: SecretStoreOption["id"];
+			readonly kind: "provider-consent";
+			readonly provider: ConnectProvider;
+			readonly title: string;
+			readonly description: string;
+			readonly explanation: readonly string[];
+			readonly actionLabel: string;
+			readonly confirm: string;
 	  }
 	| {
 			readonly kind: "depositing";
@@ -104,7 +83,8 @@ export type ConnectStep =
 			readonly provider: ConnectProvider;
 			readonly message: string;
 			readonly remediation: readonly string[];
-	  };
+	  }
+);
 
 /** True once the flow cannot take another action. */
 export function isTerminalStep(step: ConnectStep): boolean {
@@ -127,43 +107,6 @@ export function isConnectAction(name: string): name is ConnectActionName {
 	return CONNECT_ACTION_SET.has(name);
 }
 
-/** The stores HoBo offers by default: Infisical with OIDC first (no secret to hold). */
-export const DEFAULT_SECRET_STORES: readonly SecretStoreOption[] =
-	Object.freeze([
-		Object.freeze({
-			id: "infisical",
-			label: "Infisical Cloud",
-			signIn: "oidc",
-			recommended: true,
-		}),
-		Object.freeze({
-			id: "1password",
-			label: "1Password",
-			signIn: "service-account",
-			recommended: false,
-		}),
-		Object.freeze({
-			id: "bitwarden",
-			label: "Bitwarden Secrets Manager",
-			signIn: "service-account",
-			recommended: false,
-		}),
-	] as const satisfies readonly SecretStoreOption[]);
-
-const PROVIDER_LABEL: ReadonlyMap<string, string> = new Map([
-	["github", "GitHub"],
-	["vercel", "Vercel"],
-	["neon", "Neon"],
-	["supabase", "Supabase"],
-	["cloudflare", "Cloudflare"],
-	["infisical", "Infisical"],
-]);
-
 export function providerLabel(provider: ConnectProvider): string {
-	return (
-		PROVIDER_LABEL.get(provider) ??
-		provider
-			.replace(/^@hobo\/(?:cloud|data)-/u, "")
-			.replace(/^./u, (c) => c.toUpperCase())
-	);
+	return provider.replace(/^./u, (c) => c.toUpperCase());
 }
