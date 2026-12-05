@@ -31,14 +31,17 @@ export function createJobWitHost(
 		throw new RangeError("invalid job host limits");
 	let active = 0;
 	let revoked = false;
+	let quarantined = false;
 	const permitted = (id: string) => {
 		try {
-			return (
-				!revoked &&
-				port.submit === submit &&
-				synchronousResult(verify(id)) === true &&
-				port.submit === submit
-			);
+			if (revoked || quarantined || port.submit !== submit) return false;
+			const decision: unknown = synchronousResult(verify(id));
+			if (
+				(typeof decision === "object" && decision !== null) ||
+				typeof decision === "function"
+			)
+				quarantined = true;
+			return decision === true && port.submit === submit;
 		} catch {
 			return false;
 		}
