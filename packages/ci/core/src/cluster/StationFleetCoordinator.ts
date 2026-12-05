@@ -14,6 +14,7 @@ import {
 } from "./ids.js";
 
 export const ClusterRunnerPoolSpec = Schema.Struct({
+	priority: Schema.optional(Schema.Int),
 	poolId: Schema.String,
 	tier: RunnerTier,
 	role: PoolRole,
@@ -153,14 +154,6 @@ const ROLE_ORDER = {
 	overflow: 1,
 	"last-resort": 2,
 } as const satisfies Record<PoolRole, number>;
-
-const TIER_ORDER = {
-	local: 0,
-	hostinger: 1,
-	agent37: 2,
-	boat: 3,
-	hosted: 4,
-} as const satisfies Record<RunnerTier, number>;
 
 export const StationFleetCoordinatorLive = StationFleetCoordinator.toLayer(
 	Effect.gen(function* () {
@@ -318,8 +311,7 @@ export const StationFleetCoordinatorLive = StationFleetCoordinator.toLayer(
 							return left.costMicros - right.costMicros;
 						}
 						const tierDiff =
-							TIER_ORDER[left.pool.spec.tier] -
-							TIER_ORDER[right.pool.spec.tier];
+							(left.pool.spec.priority ?? 0) - (right.pool.spec.priority ?? 0);
 						if (tierDiff !== 0) return tierDiff;
 						return left.pool.spec.poolId.localeCompare(right.pool.spec.poolId);
 					});
