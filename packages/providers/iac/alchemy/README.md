@@ -331,10 +331,20 @@ with `--extendedDiagnostics`), above the 2 GB cap of the 2-vCPU CI test shards,
 and five test files each ran one. Run
 `pnpm --filter @hobo/iac-alchemy build` before invoking these files directly with
 `vitest run`.
-It also checks that a cloud resource actor's durable apply and destroy
-generations reach the Rivet adapter's trusted route resolver unchanged. The
-fixture supplies a host classification and a priced settlement verifier that
-refuses every claim, so its budget holds never settle.
+For the same reason the build and `typecheck` scripts compile three tsc projects
+rather than one: `tsconfig.aws-build.json` (the `src/aws*.ts` modules, which load
+the AWS SDK declarations, about 1.3 GB of heap), `tsconfig.build.json` (the
+other non-domain modules, about 1.3 GB) and `tsconfig.domain-build.json`
+(`src/domain` and `src/host`, about 0.6 GB). Before the AWS split the non-domain
+project needed about 2.15 GB. Together they emit the same `dist/` files. Keep
+each project under roughly 1.8 GB (`tsc --extendedDiagnostics` reports
+`Memory used`); split a project again before it approaches the 2.3 GB CI cap.
+The build-partition test checks that the three project file sets cover every
+adapter source in the full TypeScript project.
+The root integration test also checks that a cloud resource actor's durable
+apply and destroy generations reach the Rivet adapter's trusted route resolver
+unchanged. The fixture supplies a host classification and a priced settlement
+verifier that refuses every claim, so its budget holds never settle.
 Its stub RunnerPool provider does not read, build or upload `main`, so the
 fixture's empty source classification applies only to that stub. A production
 RunnerPool that builds source must list its complete source requirements and
