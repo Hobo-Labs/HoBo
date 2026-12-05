@@ -157,7 +157,7 @@ export function digestSource(source: string | Buffer): string {
 	return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 }
 
-async function stageHoboSdkWitRoot(): Promise<string> {
+export async function stageHoboSdkWitRoot(): Promise<string> {
 	const stagedRoot = await mkdtemp(join(tmpdir(), "hobo-wit-sdk-"));
 	const stagedDeps = join(stagedRoot, "deps");
 	await cp(join(WIT_ROOT, "hobo-sdk.wit"), join(stagedRoot, "hobo-sdk.wit"));
