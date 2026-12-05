@@ -1,5 +1,4 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +14,7 @@ import { expect, it } from "vitest";
 import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
 import { cloudflareNativeR2BindleMappers } from "../src/cloudflare-native-r2.js";
 import { application } from "./fixtures/cloudflare-r2-queue-app.js";
+import { workerModuleSource } from "./worker-module-source.js";
 
 it("routes one Worker to its mapped R2 proxy and D1 queue in workerd", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-r2-d1-worker-"));
@@ -93,6 +93,8 @@ it("routes one Worker to its mapped R2 proxy and D1 queue in workerd", async () 
 			"cloudflare-r2-proxy",
 			"cloudflare-r2-protocol",
 			"async-boundary",
+			"worker-boundary",
+			"code-unit-order",
 			"cloudflare-capacity",
 			"cloudflare-native-promise",
 			"cloudflare-native-await",
@@ -103,10 +105,7 @@ it("routes one Worker to its mapped R2 proxy and D1 queue in workerd", async () 
 			names.map(async (name) => ({
 				type: "ESModule" as const,
 				path: `${name}.js`,
-				contents: stripTypeScriptTypes(
-					await readFile(new URL(`../src/${name}.ts`, import.meta.url), "utf8"),
-					{ mode: "transform" },
-				),
+				contents: workerModuleSource(name),
 			})),
 		);
 		simulator = new Miniflare({
