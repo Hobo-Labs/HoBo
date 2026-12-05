@@ -64,7 +64,10 @@ function startServer(env: NodeJS.ProcessEnv) {
 		cwd: REPO,
 		env: {
 			...Object.fromEntries(
-				Object.entries(env).filter(([name]) => !name.startsWith("ACTIONS_")),
+				Object.entries(env).filter(
+					([name]) =>
+						!name.startsWith("ACTIONS_") && !name.startsWith("TURBO_"),
+				),
 			),
 			XDG_STATE_HOME: path.join(config, "state"),
 			CLAUDE_CODE_REMOTE: "",
