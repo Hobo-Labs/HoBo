@@ -398,6 +398,11 @@ it("runs the mapped document executor inside a D1-backed Worker", async () => {
 			scoped: { id: "one" },
 			outsideDenied: true,
 			revoked: true,
+			reentrantCodes: ["INITIALIZATION_PENDING", "INITIALIZATION_PENDING"],
+			deadlineCode: "INITIALIZATION_UNAVAILABLE",
+			deadlineElapsed: true,
+			deadlinePrepares: 0,
+			checksum: 299_999_995,
 		});
 	} finally {
 		await simulator?.dispose();
