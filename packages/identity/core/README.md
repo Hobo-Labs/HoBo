@@ -16,19 +16,7 @@ append-only credential-audit event stream, and a per-deploy token broker.
   / `token.Revoked`.
 - **Residual secrets backends** — secretless-first
   ladder is bound-resource → provider-federation → camp-value → static-escape.
-  Built-in residual adapters in `@hobo/identity-core` (never primary identity):
-  - **`createMemorySecretsPort`** — default in-memory residual (local Station / fixtures)
-  - `createVaultJwtSecretsPort` — Vault via short-lived SVID JWT (no static Vault token)
-  - `createAwsSecretsManagerPort` / `createAzureKeyVaultPort` — brokered live + offline
-  - `createCampSecretsPort({ backend: "memory" | "vault-jwt" | "aws-sm" | "azure-kv" })`
-  - **`createLocalStationSecretsPort`** — local Station residual; **defaults to memory**
-    (`HOBO_LOCAL_SECRETS_BACKEND=memory|vault-jwt`). Wasm guests never see material.
-  - `asHoboSecretsStore` — WIT-shaped residual view over any port
-  - **Optional OpenBao:** install **`@hobo/secrets-openbao`** (not a default dependency)
-    for residual OpenBao JWT + KV v2. Not included in default installs.
-  - **Optional Infisical:** **`@hobo/secrets-infisical`** implements the
-    `infisical` port kind (workload OIDC sign-in, no secret zero); the hosted CI
-    relay's config service (ADR-0179). Not a default dependency.
+  `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend.
 - Every identity and token event carries the never-compact
   `CREDENTIAL_AUDIT_RETENTION` descriptor.
 - **Continuous Identity Migration Plane**
@@ -303,15 +291,6 @@ stateDiagram-v2
 TLC explores one connection and one subject; six same-label steps are hidden.
 The model does not prove provider revocation or credential-vault behavior.
 
-## AuthOnboarding Alchemy Domain & Portable Host (`@hobo/iac-alchemy/domain/identity`, `@hobo/iac-alchemy/host/identity`)
-
-`@hobo/iac-alchemy/domain/identity` models HoBo auth onboarding, owner-vault signing-key verification (`OwnerVaultPort`), Better Auth issuer bootstrap (`BetterAuthIssuerPort`), and reusable cross-restart / cross-box sessions as an `@alchemy.run/domain` `Model` (`AuthOnboarding`) and authenticated `Api` (`AuthOnboardingApi`):
-
-- Aggregates: `AuthWorkspace` (`Uninitialized` → `VaultConfigured` → `ProvisioningIssuer` → `Ready` | `Suspended`) and `AuthSession` (`Empty` → `Active` → `Revoked`, enforcing deterministic clock expiry, signing-key fingerprint matching, and workspace-authorized cross-box reuse).
-- Saga & Policies: `BootstrapAuthWorkspace` verifies `owner://` signing-key locators and Better Auth migrations, failing closed with vault-cache invalidation compensation on failure; `StartBootstrapPolicy` and `SessionRevocationPolicy` react to issuer configuration, signing-key rotation, and session revocation.
-- Security boundaries: `CurrentAuthActor` (`Domain.RequestContext`), `AuthSessionMiddleware` (`RpcMiddleware.Service`), `WorkspaceOnboardingView`, and `ActiveSessionView` enforce owner isolation without storing raw secrets in domain state or events.
-
-`@hobo/iac-alchemy/host/identity` runs the exact same model on `Domain.InMemory` (`createAuthOnboardingInMemoryLayer`), `@hobo/data-eventstore-sqlite` (`createAuthOnboardingSqliteLayer`), or `@alchemy.run/domain/Rivet` (`createAuthOnboardingRivetLayer`), plus a RivetKit SQLite cross-box session coordinator actor (`createAuthSessionCoordinatorRegistry`, comparing signing-key fingerprints in constant time and returning `session: null` on rejected resumes) and TTL-bounded, domain-separated HMAC request-context middleware (`createSignedAuthSessionMiddlewareLayer`, refusing `System` actor elevation over HTTP).
 
 ## Verification
 

@@ -162,6 +162,7 @@ describe("createOrchestratorRealizer", () => {
 		expect(result.status).toBe(ReconcileStatus.CONVERGED);
 		expect(h.programs).toHaveLength(1);
 		expect(h.programs[0]?.resource?.deps).toEqual(["db"]);
+		expect(h.programs[0]?.driver).toBe(h.iac.id);
 	});
 
 	it("C4: a rollback Set re-applies the predecessor's changed nodes", async () => {

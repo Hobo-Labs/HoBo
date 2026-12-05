@@ -1,38 +1,14 @@
-type JsonObject = { readonly [key: string]: JsonValue };
-type JsonValue =
-	| string
-	| number
-	| boolean
-	| null
-	| JsonValue[]
-	| JsonObject;
+import { defineStation, type DefineStationConfig, type ProviderYard as Yard } from "@hobo/stations/yard";
 
-export type EnvironmentStationYard = {
-	readonly providerId?: string;
-	readonly with?: JsonValue;
-	readonly [key: string]: JsonValue | undefined;
-};
-
-export type EnvironmentStationConfig = {
-	readonly yards: readonly EnvironmentStationYard[];
-};
+export type EnvironmentStationYard = Yard;
+export type EnvironmentStationConfig = Pick<DefineStationConfig, "yards">;
 
 export type EnvironmentStation = {
 	readonly kind: "environment-station";
-	readonly yards: readonly EnvironmentStationYard[];
+	readonly yards: readonly Yard[];
 };
 
-export function environmentStation(
-	config: EnvironmentStationConfig,
-): EnvironmentStation {
-	if (!config || Object.prototype.toString.call(config) !== "[object Object]") {
-		throw new TypeError("environmentStation config must be an object");
-	}
-	if (!Array.isArray(config.yards)) {
-		throw new TypeError("environmentStation config.yards must be an array");
-	}
-	return Object.freeze({
-		kind: "environment-station" as const,
-		yards: Object.freeze([...config.yards]),
-	});
+export function environmentStation(config: EnvironmentStationConfig): EnvironmentStation {
+	const { yards } = defineStation("examples", config);
+	return Object.freeze({ kind: "environment-station", yards });
 }
