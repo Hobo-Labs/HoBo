@@ -76,6 +76,11 @@ try {
                  THEN (factProof \/ providerProof) /\ factFields = Fields`,
 			"ScopedZero",
 		],
+		[
+			String.raw`Select == /\ phase = "ready" /\ ~duplicate /\ phase' = "selected"`,
+			String.raw`Select == /\ phase = "ready" /\ phase' = "selected"`,
+			"NoAmbiguousSelection",
+		],
 	] as const;
 	for (const [index, [before, after, invariant]] of mutations.entries()) {
 		if (model.split(before).length !== 2)
@@ -92,6 +97,7 @@ try {
 		"WitnessPartialFact",
 		"WitnessEstimate",
 		"WitnessZero",
+		"WitnessAmbiguous",
 	].entries())
 		check(
 			`CatalogProvenanceWitness${index}`,

@@ -106,7 +106,7 @@ filled from a separate estimate and make its price unknown. A verified zero
 must be stated on the individual price source, not only at provider level. Multiple
 price facts for the same capability are rejected with an explicit error; select
 one complete fact before registering the provider. The bounded
-`CatalogProvenance` model checks source selection and scoped zero evidence, with
+`CatalogProvenance` model checks source selection, ambiguous facts and scoped zero evidence, with
 deliberately weakened versions of each rule; it models the rule rather than proving the implementation.
 Cost equality and membership compare decimal values, so `0.1` equals `0.10`;
 invalid selector operands reject the candidate, including for `ne` and `not-in`.
