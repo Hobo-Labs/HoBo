@@ -146,7 +146,7 @@ export async function run() {
 	if (value !== "ok:ok:4:denied:forbidden")
 		throw new Error(`unexpected component result: ${value}`);
 	const stored = await store.get("component-key");
-	if (!stored || stored.length !== 2 || stored[0] !== 4 || stored[1] !== 5)
+	if (stored?.length !== 2 || stored[0] !== 4 || stored[1] !== 5)
 		throw new Error("component write was not persisted");
 	const cleanup = createAwsDynamoKvStore({
 		grant: {
