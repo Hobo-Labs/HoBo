@@ -74,3 +74,37 @@ it("reports incomplete terms as unknown even when marked verified zero", () => {
 	});
 	expect(missingSku.cost.pricingStatus).toBe("unknown");
 });
+
+it.each([
+	"unknown",
+	" UNKNOWN ",
+	"\tUnKnOwN\n",
+])("reports unavailable pricing unit %j as unknown", (unit) => {
+	for (const marginalPrice of ["0", "1"]) {
+		const resource = defineResource({
+			type: "kv",
+			with: {
+				providerId: "example",
+				cost: { sku: "s", unit, marginalPrice, pricingStatus: "verified-zero" },
+			},
+		});
+		expect(resource.cost.pricingStatus).toBe("unknown");
+	}
+});
+
+it("rejects oversized units even for unknown prices", () => {
+	expect(() =>
+		defineResource({
+			type: "kv",
+			with: {
+				providerId: "example",
+				cost: {
+					sku: "s",
+					unit: "x".repeat(129),
+					marginalPrice: "",
+					pricingStatus: "unknown",
+				},
+			},
+		}),
+	).toThrow(/128/);
+});
