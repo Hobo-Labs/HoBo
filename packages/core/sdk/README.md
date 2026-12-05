@@ -26,6 +26,10 @@ numeric price. Supply cost terms for price-based placement; use
 `pricingStatus: "verified-zero"` only when a zero price is supported by the
 provider's evidence. Complete positive terms default to `"estimate"`; a zero
 without that explicit status and any incomplete terms report `"unknown"`.
+Unknown prices are emitted without a marginal price and with unavailable units
+normalized to `"unknown"`; an independent quote can price the declared work.
+Complete prices must be nonnegative canonical decimals of at most 128 characters;
+malformed prices and contradictory `verified-zero` declarations are rejected.
 Unknown and unverified zero prices cannot be used as free offers by the broker.
 Units are limited to 128 UTF-16 code units. Empty units and `unknown`, ignoring
 case and surrounding whitespace, make the price unknown.
