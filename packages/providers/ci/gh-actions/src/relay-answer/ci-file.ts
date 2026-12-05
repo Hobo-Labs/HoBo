@@ -1,10 +1,10 @@
 import {
 	DEFAULT_RELAY_JOBS,
-	DEFAULT_RUNNER_ORDER,
 	type RelayJobsConfig,
 	type RunnerOrderLookup,
 	type RunnerOrderSource,
 } from "@hobo/ci-core";
+import { DEFAULT_RUNNER_ORDER } from "@hobo/ci-runner-catalog/runner-order";
 import { z } from "zod";
 import type { GithubTransport } from "../github.js";
 import { parseCiRunnerOrder } from "../runner-order-config.js";

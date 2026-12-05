@@ -3,7 +3,7 @@ import type { AbsentTrafficOffering } from "./delivery-coverage.js";
 
 export const CONVEX_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	Object.freeze({
-		provider: "other",
+		provider: "convex",
 		offerings: Object.freeze([
 			offering("inprocess.weighted", {
 				features: ["fallback-floor", "client-selects-deployment-url"],
