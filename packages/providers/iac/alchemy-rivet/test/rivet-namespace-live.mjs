@@ -6,6 +6,11 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { Namespace, NamespaceProvider, Providers } from "@alchemy.run/rivet";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -14,11 +19,6 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
 import {
 	rivetNamespaceBindleMappers,
 	rivetNamespaceResourceId,
