@@ -1,8 +1,8 @@
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bounded, runTlc, tlcJobs } from '../support/tlc.mts';
 
 const models = fileURLToPath(new URL('../models/', import.meta.url));
 const jar = process.env.TLA2TOOLS;
@@ -35,19 +35,23 @@ const MUTATIONS: Record<string, Record<string, readonly string[]>> = {
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-model-mutants-'));
 let failed = false;
 try {
-  for (const [model, mutations] of Object.entries(MUTATIONS)) {
-    copyFileSync(path.join(models, `${model}.tla`), path.join(scratch, `${model}.tla`));
+  const cases = Object.entries(MUTATIONS).flatMap(([model, mutations]) => Object.entries(mutations).map(([mutation, expected]) => ({ model, mutation, expected })));
+  const logs = await bounded(cases, tlcJobs, ({ model, mutation }) => {
+    const dir = path.join(scratch, `${model}-${mutation}`);
+    mkdirSync(dir);
+    copyFileSync(path.join(models, `${model}.tla`), path.join(dir, `${model}.tla`));
     const base = readFileSync(path.join(models, `${model}.cfg`), 'utf8');
-    for (const [mutation, expected] of Object.entries(mutations)) {
-      writeFileSync(path.join(scratch, 'Mutant.cfg'), base.replace('Mutation = "none"', `Mutation = "${mutation}"`));
-      const run = spawnSync('java', ['-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1', '-fp', '0', '-config', 'Mutant.cfg', `${model}.tla`], { cwd: scratch, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-      const violated = `${run.stdout}\n${run.stderr}`.match(/(?:Invariant|Action property) (\w+) is violated/u)?.[1];
-      if (!violated || !expected.includes(violated)) {
-        failed = true;
-        console.log(`FAIL ${model} ${mutation}: expected a counterexample to ${expected.join(' or ')}, TLC said ${violated ?? 'no violation'}\n${`${run.stdout}\n${run.stderr}`.slice(-800)}`);
-      } else console.log(`PASS ${model} ${mutation}: TLC counterexample to ${violated}`);
-    }
-  }
+    writeFileSync(path.join(dir, 'Mutant.cfg'), base.replace('Mutation = "none"', `Mutation = "${mutation}"`));
+    return runTlc(jar, dir, path.join(dir, 'states'), 'Mutant.cfg', `${model}.tla`);
+  });
+  cases.forEach(({ model, mutation, expected }, index) => {
+    const log = logs[index];
+    const violated = log.match(/(?:Invariant|Action property) (\w+) is violated/u)?.[1];
+    if (!violated || !expected.includes(violated)) {
+      failed = true;
+      console.log(`FAIL ${model} ${mutation}: expected a counterexample to ${expected.join(' or ')}, TLC said ${violated ?? 'no violation'}\n${log.slice(-800)}`);
+    } else console.log(`PASS ${model} ${mutation}: TLC counterexample to ${violated}`);
+  });
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
