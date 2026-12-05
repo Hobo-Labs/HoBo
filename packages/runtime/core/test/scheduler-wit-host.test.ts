@@ -153,6 +153,10 @@ describe("scheduler component host", () => {
 			tag: "denied",
 			val: "unavailable",
 		});
+		expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
+			tag: "denied",
+			val: "unavailable",
+		});
 		expect(every).not.toHaveBeenCalled();
 	});
 	it("does not disclose a result after authorization is revoked", async () => {

@@ -49,6 +49,10 @@ export interface RivetBindleMessagingMapperOptions
 				readonly resourceName: string;
 				readonly job: import("@hobo/runtime-rivet").RivetJobBinding;
 			}[];
+			readonly scheduleBindings: readonly {
+				readonly resourceName: string;
+				readonly scheduler: import("@hobo/runtime-rivet").RivetSchedulerBinding;
+			}[];
 		},
 	) => boolean;
 }
@@ -101,7 +105,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	> &
 		Partial<
 			Record<
-				"data" | "queue" | "topic" | "kv" | "bucket" | "job",
+				"data" | "queue" | "topic" | "kv" | "bucket" | "job" | "schedule",
 				AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 			>
 		>
@@ -173,6 +177,11 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		if (!entry) return invalid();
 		appendBounded(unsortedNames, entry.resourceName);
 	}
+	for (let i = 0; i < captured.schedules.length; i++) {
+		const entry = captured.schedules[i];
+		if (!entry) return invalid();
+		appendBounded(unsortedNames, entry.resourceName);
+	}
 	const names = Object.freeze(sortedBounded(unsortedNames));
 	const owner = names[0];
 	if (
@@ -199,7 +208,8 @@ export function createRivetBindleMessagingMappers<Requirements>(
 						captured.documents.length +
 						captured.kv.length +
 						captured.buckets.length +
-						captured.jobs.length &&
+						captured.jobs.length +
+						captured.schedules.length &&
 				registry.actor(app.http.actorName) === app.http.actor &&
 				registry.actor(app.bus.actorName) === app.bus.actor &&
 				everyBounded(
@@ -225,6 +235,11 @@ export function createRivetBindleMessagingMappers<Requirements>(
 				everyBounded(
 					captured.jobs,
 					({ job }) => registry.actor(job.actorName) === job.actor,
+				) &&
+				everyBounded(
+					captured.schedules,
+					({ scheduler }) =>
+						registry.actor(scheduler.actorName) === scheduler.actor,
 				)
 			);
 		} catch {
@@ -252,6 +267,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 							kvBindings: captured.kv,
 							bucketBindings: captured.buckets,
 							jobBindings: captured.jobs,
+							scheduleBindings: captured.schedules,
 						}),
 					),
 				) && matches()
@@ -295,7 +311,12 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			captured.jobs,
 			(entry) => entry.resourceName === name,
 		);
-		return job ? { kind: "job", allow: ["submit"] } : undefined;
+		if (job) return { kind: "job", allow: ["submit"] };
+		const schedule = findBounded(
+			captured.schedules,
+			(entry) => entry.resourceName === name,
+		);
+		return schedule ? { kind: "schedule", allow: [] } : undefined;
 	};
 	const validDependency = (declaration: PrimitiveDeclaration) => {
 		const expected = expectedGrant(declaration.name);
@@ -343,7 +364,8 @@ export function createRivetBindleMessagingMappers<Requirements>(
 					row.declaration.kind === "data" ||
 					row.declaration.kind === "kv" ||
 					row.declaration.kind === "bucket" ||
-					row.declaration.kind === "job") &&
+					row.declaration.kind === "job" ||
+					row.declaration.kind === "schedule") &&
 					!includesBounded(names, name)) ||
 				(name !== captured.applicationName &&
 					someBounded(row.dependencies, (dependency) =>
@@ -413,7 +435,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			},
 		});
 	const dependencyMapper = (
-		kind: "topic" | "queue" | "data" | "kv" | "bucket" | "job",
+		kind: "topic" | "queue" | "data" | "kv" | "bucket" | "job" | "schedule",
 	): AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers> =>
 		Object.freeze({
 			resourceTypes: Object.freeze(["Rivet.DurableObject"]),
@@ -444,40 +466,49 @@ export function createRivetBindleMessagingMappers<Requirements>(
 											includesBounded(grant.allow, op),
 										),
 									)
-								: kind === "job"
-									? ["submit"]
-									: filterBounded(["read", "write", "delete"] as const, (op) =>
-											someBounded(captured.buckets, ({ grant }) =>
-												includesBounded(grant.allow, op),
+								: kind === "schedule"
+									? []
+									: kind === "job"
+										? ["submit"]
+										: filterBounded(
+												["read", "write", "delete"] as const,
+												(op) =>
+													someBounded(captured.buckets, ({ grant }) =>
+														includesBounded(grant.allow, op),
+													),
 											),
-										),
 			),
 			annotations: Object.freeze(kind === "job" ? ["hobo:session-replay"] : []),
 			bindsEntrypoint: false,
 			validateGraph,
 			limitations:
-				kind === "job"
+				kind === "schedule"
 					? Object.freeze([
-							"Job completion is not reported; verified delivery can recover a lost receipt.",
-							"Native delivery may retry; handlers must tolerate repeated execution.",
-							"Pricing must cover the shared pool and job activity; submissions do not perform budget admission.",
-							"Enabled session replay is unsupported.",
+							"Recurring schedules require at least five seconds and do not support explicit starts or jitter.",
+							"Pricing must cover scheduled activity; individual registrations do not perform budget admission.",
 						])
-					: kind === "kv"
+					: kind === "job"
 						? Object.freeze([
-								"The resource shares the verified application pool and its bounded application runtime.",
-								"Reported operations are the union of the captured resources; each resource is limited to its declared grants.",
-								"The synchronous WASI key-value store is not implemented.",
+								"Job completion is not reported; verified delivery can recover a lost receipt.",
+								"Native delivery may retry; handlers must tolerate repeated execution.",
+								"Pricing must cover the shared pool and job activity; submissions do not perform budget admission.",
+								"Enabled session replay is unsupported.",
 							])
-						: kind === "bucket"
+						: kind === "kv"
 							? Object.freeze([
-									"Bucket bodies are limited to 20,480 bytes; events, presigned URLs, streaming and synchronous WASI blobstore access are unsupported.",
-									"Each resource is limited to its declared grants and requires host-attested namespace isolation.",
-								])
-							: Object.freeze([
 									"The resource shares the verified application pool and its bounded application runtime.",
 									"Reported operations are the union of the captured resources; each resource is limited to its declared grants.",
-								]),
+									"The synchronous WASI key-value store is not implemented.",
+								])
+							: kind === "bucket"
+								? Object.freeze([
+										"Bucket bodies are limited to 20,480 bytes; events, presigned URLs, streaming and synchronous WASI blobstore access are unsupported.",
+										"Each resource is limited to its declared grants and requires host-attested namespace isolation.",
+									])
+								: Object.freeze([
+										"The resource shares the verified application pool and its bounded application runtime.",
+										"Reported operations are the union of the captured resources; each resource is limited to its declared grants.",
+									]),
 			validate: (
 				input: AlchemyPrimitiveInput<RivetHttpEntrypoint, Requirements>,
 			) => {
@@ -544,7 +575,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	> &
 		Partial<
 			Record<
-				"topic" | "queue" | "data" | "kv" | "bucket" | "job",
+				"topic" | "queue" | "data" | "kv" | "bucket" | "job" | "schedule",
 				AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 			>
 		> = {
@@ -559,6 +590,8 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	if (captured.kv.length > 0) mappers.kv = dependencyMapper("kv");
 	if (captured.buckets.length > 0) mappers.bucket = dependencyMapper("bucket");
 	if (captured.jobs.length > 0) mappers.job = dependencyMapper("job");
+	if (captured.schedules.length > 0)
+		mappers.schedule = dependencyMapper("schedule");
 	return Object.freeze(mappers);
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */
