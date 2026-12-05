@@ -31,6 +31,7 @@ import {
 	type RegistrableProvider,
 	registerProviderFact,
 } from "../src/index.js";
+import { classifyPriceQuality } from "../src/planner/price-quality.js";
 
 /** A minimal provider whose manifest and capabilities can be varied per test. */
 function provider(
@@ -145,14 +146,35 @@ describe("definitionsFor", () => {
 		expect(withoutFact[0]?.cost.marginalPrice).toBe("0.10");
 	});
 
-	test("a partial cost fact falls back per-field", () => {
-		// Publishing only a SKU must not blank out the unit and price.
-		const defs = definitionsFor(
-			provider({ costFacts: [{ port: "database", sku: "db-standard" }] }),
-		);
-		expect(defs[0]?.cost.sku).toBe("db-standard");
-		expect(defs[0]?.cost.unit).toBe("hour");
-		expect(defs[0]?.cost.marginalPrice).toBe("0.10");
+	test("a partial published price does not inherit unrelated estimate terms", () => {
+		for (const fact of [
+			{ port: "database", sku: "db-standard" },
+			{ port: "database", unit: "month", marginalPrice: "1" },
+			{
+				port: "database",
+				sku: "db-standard",
+				unit: "hour",
+				pricingStatus: "verified-zero",
+			},
+		]) {
+			const cost = definitionsFor(provider({ costFacts: [fact] }))[0]?.cost;
+			if (!cost) throw new Error("test cost missing");
+			expect(classifyPriceQuality(cost)).toBe("unpriced");
+			expect(cost.pricingStatus).toBe("unknown");
+			expect(cost?.sku).toBe(fact.sku ?? "");
+			expect(cost?.unit).toBe(fact.unit ?? "unknown");
+			expect(cost?.marginalPrice).toBe(fact.marginalPrice ?? "");
+		}
+	});
+
+	test("does not evaluate an estimate when a price fact is present", () => {
+		const declared = provider({ costFacts: [{ port: "database", sku: "db" }] });
+		const capability = declared.capabilities[0];
+		if (!capability) throw new Error("test capability missing");
+		capability.estimateCost = () => {
+			throw new Error("estimate must not run");
+		};
+		expect(definitionsFor(declared)[0]?.cost.pricingStatus).toBe("unknown");
 	});
 
 	test("a cost fact for another port is not applied", () => {

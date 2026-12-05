@@ -136,7 +136,22 @@ export function definitionsFor(
 			(entry) => entry.port === capability.port,
 		);
 		const costFact = costFacts.find((fact) => fact.port === capability.port);
-		const estimate = capability.estimateCost({ port: capability.port });
+		const source =
+			costFact ?? capability.estimateCost({ port: capability.port });
+		const sku = isJsonString(source.sku) ? source.sku : "";
+		const unit = isJsonString(source.unit) ? source.unit : "unknown";
+		const marginalPrice = isJsonString(source.marginalPrice)
+			? source.marginalPrice
+			: "";
+		const complete =
+			sku.trim().length > 0 &&
+			unit.trim().length > 0 &&
+			unit !== "unknown" &&
+			marginalPrice.trim().length > 0;
+		const status = parsePricingStatus(
+			source.pricingStatus ?? manifest.cost.pricingStatus,
+		);
+		const pricingStatus = complete ? status : ("unknown" as const);
 		const features = Array.isArray(manifestEntry?.features)
 			? manifestEntry.features.filter(isJsonString)
 			: [];
@@ -156,17 +171,7 @@ export function definitionsFor(
 			regions,
 			specificity: 10,
 			priority: 0,
-			cost: {
-				sku: (costFact?.sku as string) ?? estimate.sku,
-				unit: (costFact?.unit as string) ?? estimate.unit,
-				marginalPrice:
-					(costFact?.marginalPrice as string) ?? estimate.marginalPrice,
-				pricingStatus: parsePricingStatus(
-					costFact?.pricingStatus ??
-						estimate.pricingStatus ??
-						manifest.cost.pricingStatus,
-				),
-			},
+			cost: { sku, unit, marginalPrice, pricingStatus },
 			satisfies: (req) => normalizeVerdict(capability.satisfies(req)),
 		};
 	});

@@ -101,6 +101,8 @@ Cost selectors require a valid, available price. Without hosting budget evidence
 unpriced candidates are not ranked as free and the decision states that its cost
 optimum is unclaimed; this planning result does not reserve a budget. Catalog
 prices use canonical decimal strings of at most 128 characters and compare exactly.
+A published price fact is used as one set of terms; missing fields are not
+filled from a separate estimate and make its price unknown.
 Cost equality and membership compare decimal values, so `0.1` equals `0.10`;
 invalid selector operands reject the candidate, including for `ne` and `not-in`.
 
