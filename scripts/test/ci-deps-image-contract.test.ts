@@ -517,12 +517,7 @@ describe("CI deps workflow contract", () => {
 			job,
 			"if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}",
 		);
-		// Use an enrolled box when the fleet is selected. A GitHub-hosted fallback
-		// validates the candidate in its own Docker context without publishing it.
-		includes(
-			job,
-			"    runs-on: ${{ (needs.route.outputs.tier == 'fleet' && (needs.route.outputs.box_runner || needs.route.outputs.runner)) || (needs.route.outputs.tier == 'github' && needs.route.outputs.runner) || 'ubuntu-24.04' }}",
-		);
+		includes(job, "    runs-on: ${{ needs.route.outputs.runner }}");
 		includes(workflow, "box_runner: ${{ steps.route.outputs.box_runner }}");
 		includes(
 			job,

@@ -5,6 +5,7 @@ import {
 	type BudgetPolicyEvaluationContext,
 	budgetScopeIdentityKey,
 	budgetThresholdSignalKey,
+	budgetThresholdUsd,
 	canonicalBudgetPolicyJson,
 	evaluateBudgetPolicy,
 	parseBudgetPolicy,
@@ -49,6 +50,20 @@ function context(
 }
 
 describe("shared budget policy authored contract", () => {
+	it("represents positive Broker thresholds at signal precision", () => {
+		expect(budgetThresholdUsd(0, 0.1)).toBe(0);
+		expect(budgetThresholdUsd(0.000001, 0.000001)).toBe(0.000000001);
+		expect(budgetThresholdUsd(10, 0.3)).toBe(3);
+		for (const [cap, fraction] of [
+			[-1, 1],
+			[1, 0],
+			[1, 1.2],
+			[Infinity, 1],
+		] as const)
+			expect(() => budgetThresholdUsd(cap, fraction)).toThrow(
+				"invalid budget signal threshold amount",
+			);
+	});
 	it("round-trips a single immutable policy across hosting and CI", () => {
 		const input = authored();
 		const policy = parseBudgetPolicy(input);

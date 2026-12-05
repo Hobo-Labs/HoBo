@@ -1,5 +1,6 @@
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import { ConfigurationSchema, LeaseSchema } from "../src/_generated/ci_pb.js";
 import { DesiredCiPolicySchema } from "../src/_generated/policy_pb.js";
 import { parseConfiguration } from "../src/config.js";
@@ -38,6 +39,7 @@ function configuration() {
 function localAccount() {
 	const parsed = parseConfiguration(
 		toJsonString(ConfigurationSchema, configuration()),
+		githubCiProviders,
 	);
 	const account = parsed.accounts[0];
 	if (!account) throw new Error("missing local account");
@@ -46,7 +48,9 @@ function localAccount() {
 
 describe("local workstation offers", () => {
 	it("admits an explicitly observed workstation without paid budget or invented credits", () => {
-		const choice = route(localAccount(), [], now);
+		const choice = route(localAccount(), [], now, {
+			providers: githubCiProviders,
+		});
 		expect(choice).toMatchObject({
 			offer: { provider: "local", runsOn: "hobo-local-host" },
 			minutes: 10,
@@ -59,13 +63,20 @@ describe("local workstation offers", () => {
 		const lease = create(LeaseSchema, {
 			accountId: account.id,
 			offerId: "dev-machine",
+			provider: "local",
+			providerAccountId: "developer-workstation",
 			state: "uncertain",
 			reservedMinutes: 10,
 		});
-		expect(route(account, [lease], now)).toBeUndefined();
+		expect(
+			route(account, [lease], now, { providers: githubCiProviders }),
+		).toBeUndefined();
 		lease.state = "completed";
 		lease.settledAt = now;
-		expect(route(account, [lease], now)?.paidMicros).toBe(0);
+		expect(
+			route(account, [lease], now, { providers: githubCiProviders })
+				?.paidMicros,
+		).toBe(0);
 	});
 	it.each([
 		"disabled",
@@ -81,7 +92,9 @@ describe("local workstation offers", () => {
 		if (condition === "stale") offer.validUntil = now;
 		if (condition === "insufficient-window")
 			offer.validUntil = "2026-10-29T12:09:59Z";
-		expect(route(account, [], now)).toBeUndefined();
+		expect(
+			route(account, [], now, { providers: githubCiProviders }),
+		).toBeUndefined();
 	});
 	it.each([
 		{ backend: "dagger" },
@@ -99,46 +112,55 @@ describe("local workstation offers", () => {
 		if (!offer) throw new Error("missing offer");
 		Object.assign(offer, override);
 		expect(() =>
-			parseConfiguration(toJsonString(ConfigurationSchema, input)),
+			parseConfiguration(
+				toJsonString(ConfigurationSchema, input),
+				githubCiProviders,
+			),
 		).toThrow();
 	});
 	it("authors local policy for the existing Linux x64 bridge without balances", () => {
-		const policy = defineCiPolicy({
-			accountId: "dev",
-			tenantId: "dev",
-			pool: { label: "hobo", os: "linux", architecture: "x64" },
-			providers: [
-				{
-					id: "dev-machine",
-					kind: "local",
-					connectionRef: "developer-workstation",
-					runsOn: "hobo-local-host",
-					enabled: true,
+		const policy = defineCiPolicy(
+			{
+				accountId: "dev",
+				tenantId: "dev",
+				pool: { label: "hobo", os: "linux", architecture: "x64" },
+				providers: [
+					{
+						id: "dev-machine",
+						kind: "local",
+						connectionRef: "developer-workstation",
+						runsOn: "hobo-local-host",
+						enabled: true,
+					},
+				],
+				budget: {
+					scope: "ci-account",
+					currency: "USD",
+					limitMicros: 0,
+					period: "manual",
+					timeZone: "UTC",
 				},
-			],
-			budget: {
-				scope: "ci-account",
-				currency: "USD",
-				limitMicros: 0,
-				period: "manual",
-				timeZone: "UTC",
+				routing: {
+					strategy: "min-cost",
+					noEligibleProvider: "queue",
+					unknownAllocation: "zero",
+				},
 			},
-			routing: {
-				strategy: "lowest-total-incremental-cost",
-				noEligibleProvider: "queue",
-				unknownAllocation: "zero",
-			},
-		});
+			githubCiProviders,
+		);
 		expect(policy.providers[0]?.kind).toBe("local");
 		const authored = JSON.parse(toJsonString(DesiredCiPolicySchema, policy));
 		expect(() =>
-			defineCiPolicy({
-				...authored,
-				pool: { ...authored.pool, architecture: "arm64" },
-			}),
+			defineCiPolicy(
+				{
+					...authored,
+					pool: { ...authored.pool, architecture: "arm64" },
+				},
+				githubCiProviders,
+			),
 		).toThrow("unsupported CI runner pool");
 		authored.providers[0].runsOn = "ubuntu-24.04";
-		expect(() => defineCiPolicy(authored)).toThrow(
+		expect(() => defineCiPolicy(authored, githubCiProviders)).toThrow(
 			"invalid CI provider declaration",
 		);
 	});

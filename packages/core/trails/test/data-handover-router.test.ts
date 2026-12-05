@@ -1,10 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-	createEventStoreMigrationJournal,
-	fenceTokenDigest,
-} from "@hobo/data-core";
+import { createEventStoreMigrationJournal } from "@hobo/data-core";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -15,6 +12,7 @@ import {
 	createDurableHandoverRouter,
 } from "../src/data-handover-router.js";
 import type { DataMigrationJournal } from "../src/migration-executor.js";
+import { recordCutover } from "./support/handover-journal.js";
 
 const scope = {
 	tenant: "acme",
@@ -142,19 +140,12 @@ describe("Trails durable routing receiver", () => {
 					if (!authorized) throw new Error("authorization expired");
 				},
 			});
-			await f.journal.append(
-				"m1",
-				{
-					type: "migration.CutOver",
-					data: { migrationId: "m1", fenceTokenDigest: fenceTokenDigest("t") },
-				},
-				0,
-			);
+			await recordCutover(f.journal, "m1", "t");
 			authorized = false;
 			await expect(
 				flip({
 					migrationId: "m1",
-					head: 1,
+					head: 4,
 					direction: "to-target",
 					fenceToken: "t",
 				}),
@@ -172,7 +163,7 @@ describe("Trails durable routing receiver", () => {
 			await expect(
 				flip({
 					migrationId: "m1",
-					head: 1,
+					head: 4,
 					direction: "to-target",
 					fenceToken: "other",
 				}),
@@ -181,7 +172,7 @@ describe("Trails durable routing receiver", () => {
 			await expect(
 				flip({
 					migrationId: "m1",
-					head: 1,
+					head: 4,
 					direction: "to-target",
 					fenceToken: "t",
 				}),
@@ -190,28 +181,28 @@ describe("Trails durable routing receiver", () => {
 			nativeLive = true;
 			await flip({
 				migrationId: "m1",
-				head: 1,
+				head: 4,
 				direction: "to-target",
 				fenceToken: "t",
 			});
 			await expect(
 				flip({
 					migrationId: "m1",
-					head: 1,
+					head: 4,
 					direction: "to-target",
 					fenceToken: "other",
 				}),
 			).rejects.toThrow(/decision or fence token/u);
 			await flip({
 				migrationId: "m1",
-				head: 1,
+				head: 4,
 				direction: "to-target",
 				fenceToken: "t",
 			});
 			await expect(
 				flip({
 					migrationId: "m1",
-					head: 1,
+					head: 4,
 					direction: "to-source",
 					fenceToken: "t",
 				}),

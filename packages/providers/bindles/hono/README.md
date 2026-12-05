@@ -36,7 +36,7 @@ export default bindle("my-app", (b) => {
 `honoEntrypoint(app)` returns the bindle thunk
 `() => (Request) => Response` that local component hosts invoke.
 
-## Isolated-wasm
+## Wasm component host
 
 For `componentHost=wasm`, HoBo bundles the same app module
 (`src/api.ts` exporting `{ app }` with `.fetch`) into a wasi:http component.

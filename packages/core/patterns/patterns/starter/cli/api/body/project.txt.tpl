@@ -1,1 +1,1 @@
-export const template = 'api';
+export const template = 'starter.cli.api';

@@ -38,8 +38,10 @@ the manifest/provenance fetch boundary is fixtured in
 Untrusted manifests and provenance documents become parsed derived types at
 the boundary — `ingestBundleManifest` and `parseProvenanceStatement` follow
 parse, don't validate — unknown schemas, malformed capabilities, and
-builder-less predicates fail closed with typed errors. The command → event
-pipeline is shared with `@hobo/control-plane`: the `hobo registry` commands produce
+SLSA v1 predicates without a builder ID or build type fail closed with typed errors.
+The parser reads `predicate.runDetails.builder.id` and
+`predicate.buildDefinition.buildType` from the statement. The command → event
+pipeline is shared with `@hobo/cloud`: the `hobo registry` commands produce
 `provider.Registered` / `provider.Approved` / `registry.BundleImported`
 facts, the caller's actors append them to the event store, and the
 re-exported `registryCatalogProjection` materialized view / projection (with

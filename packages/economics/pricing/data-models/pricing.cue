@@ -1,11 +1,13 @@
 package data_models
 
+import "time"
+
 #Decimal:            string & =~"^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
 #NonNegativeDecimal: string & =~"^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
 #PositiveDecimal:    string & =~"^([1-9][0-9]*(\\.[0-9]+)?|0\\.[0-9]*[1-9][0-9]*)$"
 #ZeroDecimal:        string & =~"^0(\\.0+)?$"
 #Currency:           string & =~"^[A-Z]{3}$"
-#UtcTimestamp:       string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+#UtcTimestamp:       time.Time & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3}0*)?Z$"
 #Digest:             string & =~"^sha256:[0-9a-f]{64}$"
 #StringMap: {[string]: string & !=""}
 

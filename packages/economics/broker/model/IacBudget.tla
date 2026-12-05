@@ -54,7 +54,7 @@ ReservePriced(o, guard) ==
                  pricedActualExceededLimit>>
 
 ReserveUnpriced(o) ==
-  /\ status[o] = "idle" /\ ActivePriced = {} /\ ActiveUnpriced = {}
+  /\ status[o] = "idle" /\ ActivePriced = {}
   /\ status' = [status EXCEPT ![o] = "held"]
   /\ mode' = [mode EXCEPT ![o] = "unpriced"]
   /\ disclosure' = [disclosure EXCEPT ![o] = "bypassed"]
@@ -153,5 +153,6 @@ PricedReservationWithinBudget ==
 PricedActualNeverExceedsBudget ==
   \A o \in Ops : ~pricedActualExceededLimit[o]
 AtMostOnePricedHold == Cardinality(ActivePriced) <= 1
+AtMostOneUnpricedHold == Cardinality(ActiveUnpriced) <= 1
 
 =============================================================================
