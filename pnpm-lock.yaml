@@ -3310,12 +3310,24 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
+      '@distilled.cloud/aws':
+        specifier: 1.0.0-rc.20
+        version: 1.0.0-rc.20(effect@4.1.4)
       '@hobo/cloud-aws':
         specifier: workspace:*
         version: link:../aws
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../../data/core
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../../iac/alchemy
+      '@hobo/runtime-core':
+        specifier: workspace:*
+        version: link:../../../runtime/core
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../../core/stations
@@ -3323,6 +3335,18 @@ importers:
         specifier: workspace:*
         version: link:../../../core/yards
     devDependencies:
+      '@alchemy.run/docker':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0))(effect@4.1.4)
+      '@effect/platform-node':
+        specifier: 4.1.4
+        version: 4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1))
+      '@emulators/aws':
+        specifier: 0.13.1
+        version: 0.13.1
+      '@emulators/core':
+        specifier: 0.13.1
+        version: 0.13.1
       '@types/node':
         specifier: ^24.13.2
         version: 24.13.2
@@ -3443,6 +3467,9 @@ importers:
       effect:
         specifier: 4.1.4
         version: 4.1.4
+      miniflare:
+        specifier: 4.20260722.0
+        version: 4.20260722.0
       vitest:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.13.2)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
@@ -4035,9 +4062,6 @@ importers:
         specifier: workspace:*
         version: link:../../../core/yards
     devDependencies:
-      '@alchemy.run/aws':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.1.7(effect@4.1.4))(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0))(effect@4.1.4)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
       '@alchemy.run/better-auth':
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(be183e035314f29cd4bdd1e84d645c0b)
@@ -4047,9 +4071,6 @@ importers:
       '@alchemy.run/cloudflare':
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.1.7(effect@4.1.4))(@types/node@24.13.2)(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0))(effect@4.1.4)(pg@8.22.0)(typescript@6.0.3)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-      '@alchemy.run/docker':
-        specifier: 2.0.0-beta.87
-        version: 2.0.0-beta.87(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0))(effect@4.1.4)
       '@alchemy.run/domain':
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(7c9bbf9c345aa8ecdb57cbea12fd6d22)
@@ -4089,18 +4110,9 @@ importers:
       '@alchemy.run/turso':
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(@effect/sql-pg@4.1.7(effect@4.1.4))(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0))(effect@4.1.4)(pg@8.22.0)
-      '@distilled.cloud/aws':
-        specifier: 1.0.0-rc.20
-        version: 1.0.0-rc.20(effect@4.1.4)
       '@effect/platform-node':
         specifier: 4.1.4
         version: 4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1))
-      '@emulators/aws':
-        specifier: 0.13.1
-        version: 0.13.1
-      '@emulators/core':
-        specifier: 0.13.1
-        version: 0.13.1
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core
@@ -4122,9 +4134,6 @@ importers:
       kysely:
         specifier: 0.29.9
         version: 0.29.9
-      miniflare:
-        specifier: 4.20260722.0
-        version: 4.20260722.0
       rivetkit:
         specifier: 3.0.0
         version: 3.0.0(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.15.5)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.21.0)

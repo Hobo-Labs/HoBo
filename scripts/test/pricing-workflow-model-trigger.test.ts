@@ -299,7 +299,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	const simulatorTest =
 		simulatorSteps?.findIndex((step) =>
 			asText(asObject(step)?.run)?.includes(
-				"pnpm --filter @hobo/iac-alchemy run test:aws-emulator",
+				"pnpm --filter @hobo/yard-aws run test:aws-emulator",
 			),
 		) ?? -1;
 	assert.ok(
