@@ -468,11 +468,15 @@ try {
 				},
 			],
 		});
-		const makeProvider = (financial, stack = financialStack) =>
+		const makeProvider = (
+			financial,
+			stack = financialStack,
+			target = financialTarget,
+		) =>
 			createAlchemyIacProvider({
 				stateOwnership: testStateOwnership,
 				stack,
-				target: financialTarget,
+				target,
 				runtimeLayer: Alchemist.layer(),
 				runtimeDirectory: process.cwd(),
 				financial,
@@ -614,7 +618,7 @@ try {
 			snapshot: create(BudgetLedgerSnapshotSchema, {
 				identity: {
 					tenantId: "tenant-a",
-					budgetId: "hosting",
+					budgetId: "hosting-unpriced",
 					periodId: "2026-01",
 					policyRevision: "r1",
 				},
@@ -623,7 +627,7 @@ try {
 				validUntil: end,
 				providerAccounts: [
 					create(BudgetProviderAccountSchema, {
-						providerAccountId: "account-a",
+						providerAccountId: "account-b",
 						limitMicros: 3_000_000,
 					}),
 				],
@@ -648,6 +652,24 @@ try {
 					assessRequirements: () => ({ status: "supported" }),
 				}).pipe(Effect.map(() => ({}))),
 			);
+			const unpricedTarget = alchemyTarget({
+				targetId: "target",
+				tenantId: "tenant-a",
+				stackName: "App",
+				stage: "test",
+				programResourceId: "app",
+				sourceDigest: `sha256:${"a".repeat(64)}`,
+				inventoryEvidenceRef: "inventory",
+				resources: [
+					{
+						resourceId,
+						resourceType: "Rivet.Namespace",
+						providerId: "rivet",
+						providerAccountRef: "account-b",
+						productId: "sandbox",
+					},
+				],
+			});
 			const unpricedFinancial = createIacFinancialServices({
 				authority: unpricedAuthority,
 				now: () => now,
@@ -667,7 +689,7 @@ try {
 						}),
 						scopeProof: create(IacUnpricedScopeProofSchema, {
 							identity: input.identity,
-							providerAccountIds: ["account-a"],
+							providerAccountIds: ["account-b"],
 							authorityRef: "scope-authority",
 							evidenceRef: "exclusive:1",
 							ownershipEpoch: "epoch:1",
@@ -679,7 +701,11 @@ try {
 					}),
 				},
 			});
-			const unpricedProvider = makeProvider(unpricedFinancial, unpricedStack);
+			const unpricedProvider = makeProvider(
+				unpricedFinancial,
+				unpricedStack,
+				unpricedTarget,
+			);
 			const unpricedProgram = {
 				...program,
 				operationGeneration: "unpriced-allowed-1",
