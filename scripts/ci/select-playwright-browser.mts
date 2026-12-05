@@ -7,7 +7,7 @@ if (!output || !githubEnv)
 	throw new Error("GitHub Actions output paths required");
 const selected = selectPlaywrightBrowser(process.env);
 appendFileSync(output, `install=${selected.install}\n`);
-if (selected.browsersRoot !== undefined)
+if (!selected.install)
 	appendFileSync(
 		githubEnv,
 		`PLAYWRIGHT_BROWSERS_PATH=${selected.browsersRoot}\n`,
