@@ -55,7 +55,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy-rivet/model/BindleTopicMapping.tla",
 			"packages/providers/iac/alchemy-rivet/model/BindleTopicMapping.cfg",
 			"packages/providers/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts",
-		"packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts",
 			"packages/data/core/model/DocumentRecordScope.tla",
 			"packages/data/core/model/DocumentRecordScope.cfg",
 			"packages/data/core/model/check-document-record-scope.mts",
