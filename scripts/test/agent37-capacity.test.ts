@@ -453,7 +453,7 @@ describe("the PR batch spill to agent37", () => {
 		assert.deepEqual([decision.tier, decision.runner], ["fleet", "hobo"]);
 	});
 
-	it("requires a current slip for ordinary trunk routing", async () => {
+	it("keeps ordinary trunk routing without a current slip on GitHub-hosted", async () => {
 		const lines: string[] = [];
 		const log = console.log;
 		console.log = (...parts: unknown[]) => {
@@ -461,25 +461,26 @@ describe("the PR batch spill to agent37", () => {
 		};
 		let observed = 0;
 		try {
-			await assert.rejects(
-				main(
-					[],
-					{
-						...env,
-						GITHUB_EVENT_NAME: "push",
-						GITHUB_API_URL: "http://127.0.0.1:9",
+			const decision = await main(
+				[],
+				{
+					...env,
+					GITHUB_EVENT_NAME: "push",
+					GITHUB_API_URL: "http://127.0.0.1:9",
+				},
+				{
+					routingConfig: committedText,
+					eventPayload: sameRepositoryPullRequest,
+					fetch: async () => new Response(null, { status: 404 }),
+					observeAgent37Pool: async () => {
+						observed += 1;
+						return idle;
 					},
-					{
-						routingConfig: committedText,
-						eventPayload: sameRepositoryPullRequest,
-						fetch: async () => new Response(null, { status: 404 }),
-						observeAgent37Pool: async () => {
-							observed += 1;
-							return idle;
-						},
-					},
-				),
-				/automatic dispatch requires a valid routing slip/u,
+				},
+			);
+			assert.deepEqual(
+				[decision.tier, decision.runner, decision.refusedBy],
+				["github", "ubuntu-24.04", "slip"],
 			);
 			assert.equal(
 				fleetLabelFor("push", committedRouting!.labels),
@@ -494,24 +495,25 @@ describe("the PR batch spill to agent37", () => {
 
 	it("does not re-ask the batch path when the run asks again with its own jobs", async () => {
 		let observed = 0;
-		await assert.rejects(
-			main(
-				["--include-own-run", "true"],
-				{
-					...env,
-					GITHUB_API_URL: "http://127.0.0.1:9",
+		const decision = await main(
+			["--include-own-run", "true"],
+			{
+				...env,
+				GITHUB_API_URL: "http://127.0.0.1:9",
+			},
+			{
+				routingConfig: committedText,
+				eventPayload: sameRepositoryPullRequest,
+				fetch: async () => new Response(null, { status: 404 }),
+				observeAgent37Pool: async () => {
+					observed += 1;
+					return idle;
 				},
-				{
-					routingConfig: committedText,
-					eventPayload: sameRepositoryPullRequest,
-					fetch: async () => new Response(null, { status: 404 }),
-					observeAgent37Pool: async () => {
-						observed += 1;
-						return idle;
-					},
-				},
-			),
-			/automatic dispatch requires a valid routing slip/u,
+			},
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner],
+			["github", "ubuntu-24.04"],
 		);
 		assert.equal(observed, 0);
 	});

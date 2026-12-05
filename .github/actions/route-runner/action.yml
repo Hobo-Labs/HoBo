@@ -1,8 +1,9 @@
 name: Route runners
 description: >-
   Selects the committed runner label for an explicit pin or a valid relay slip.
-  In auto mode the route job fails when it cannot obtain a current slip for
-  this repository. Signed local test results can skip the jobs they cover.
+  In auto mode with no usable slip for this repository, the run stays on the
+  committed GitHub-hosted label and a hobo-ci-route-fallback warning says why.
+  Signed local test results can skip the jobs they cover.
 inputs:
   token:
     description: A token that can read the repository's routing slip.
