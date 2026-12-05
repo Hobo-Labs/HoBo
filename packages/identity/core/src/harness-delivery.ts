@@ -1,18 +1,3 @@
-/**
- * OpenDelivery port (hobo:delivery) — canary / staged rollouts / auto-rollback.
- * Built-in default reuses flag percentage + gateway-weighted traffic signal.
- * External Argo/Flagger adapters are ranked optionals (not required).
- *
- * Staged progressive strategies (ADR-0083 extension):
- * a stage may carry ordered target `groups` executed with bounded `concurrency`,
- * a `maxFailures` halt threshold, `approval` barriers (stage- or group-scoped),
- * and deterministic resume-from-halt (`resumeFrom` on `RolloutState`).
- * Percent-only stages remain the degenerate case — existing records stay valid.
- * Every transition is an event in the engine journal and state is computed by
- * the pure `applyRolloutEvent` reducer, so `replayRolloutJournal` reconstructs
- * identical state from the journal by construction.
- */
-
 import { createHash, randomUUID } from "node:crypto";
 import { first, must } from "@hobo/core/total-access";
 import type { FeatureFlagPort } from "./feature-flag-store.js";
@@ -69,7 +54,7 @@ export type RolloutStage = Readonly<{
 		golden?: boolean;
 		guardrailMetric?: string;
 	}>;
-	/** Ordered target groups; absent/empty = degenerate percent-only stage. */
+
 	groups?: readonly RolloutTargetGroup[];
 	/** Stage-default max parallel targets per group. */
 	concurrency?: number;
@@ -428,10 +413,10 @@ export class OpenDeliveryEngine implements DeliveryPort {
 		const frozen = freezePolicy(policy);
 		const id = `rollout_${randomUUID().replace(/-/g, "").slice(0, 10)}`;
 		const stage0 = first(frozen.stages);
-		const percentStart = !isGrouped(stage0) && stage0.approval !== true;
-		const startPercent = percentStart ? clamp(stage0.percent) : 0;
+		const startImmediately = !isGrouped(stage0) && stage0.approval !== true;
+		const startPercent = startImmediately ? clamp(stage0.percent) : 0;
 		const startWeight =
-			percentStart && frozen.traffic === "gateway-weighted"
+			startImmediately && frozen.traffic === "gateway-weighted"
 				? clamp(frozen.gatewayWeightPercent ?? stage0.percent)
 				: 0;
 		this.transition(ROLLOUT_EVENTS.Started, {
@@ -442,7 +427,7 @@ export class OpenDeliveryEngine implements DeliveryPort {
 			gatewayWeightPercent: startWeight,
 			policy: frozen,
 		});
-		if (percentStart) {
+		if (startImmediately) {
 			this.applyFlagPercent(frozen.flag, startPercent);
 			return this.require(id);
 		}
@@ -750,10 +735,8 @@ export class OpenDeliveryEngine implements DeliveryPort {
 		this.store.define({
 			key: flag,
 			percentage: percent,
-			enabled: existing?.enabled ?? true,
 			state: existing?.state ?? "ENABLED",
 			killSwitch,
-			defaultValue: existing?.defaultValue ?? false,
 			variants: existing?.variants,
 			defaultVariant: existing?.defaultVariant,
 			...(existing?.migrationId !== undefined

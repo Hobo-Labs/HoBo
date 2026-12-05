@@ -10,17 +10,28 @@ import {
 	foldBudgetSignals,
 } from "../src/budget-signals.js";
 
-const policy = { budgetUsd: 100, thresholds: [0.5, 1], tenantId: "tenant-a" };
+const policy = {
+	budgetUsd: 100,
+	thresholds: [0.5, 1],
+	identity: {
+		tenantId: "tenant-a",
+		budgetId: "ci",
+		periodId: "manual-1",
+		policyRevision: "r1",
+	},
+};
 const usage = (costUsd: number) => ({
 	type: "meter.UsageRecorded",
-	data: { tenantId: "tenant-a", costUsd },
+	data: { tenantId: "tenant-a", budgetId: "ci", periodId: "manual-1", costUsd },
 });
 
 describe("budget signal replay identity", () => {
 	it("does not let a foreign tenant suppress a threshold signal", () => {
 		const facts = [usage(120)];
 		const expected = foldBudgetSignals(facts, policy).signals;
-		const first = expected[0];
+		const first = expected.find(
+			(signal) => signal.type === BUDGET_EVENTS.ThresholdCrossed,
+		);
 		if (!first) throw new Error("fixture signal missing");
 		const foreign = { ...first, data: { ...first.data, tenantId: "tenant-b" } };
 		expect(() => foldBudgetSignals([...facts, foreign], policy)).toThrow(
@@ -30,10 +41,15 @@ describe("budget signal replay identity", () => {
 			[
 				{
 					type: "meter.UsageRecorded",
-					data: { tenantId: "tenant-b", costUsd: 120 },
+					data: {
+						tenantId: "tenant-b",
+						budgetId: "ci",
+						periodId: "manual-1",
+						costUsd: 120,
+					},
 				},
 			],
-			{ ...policy, tenantId: "tenant-b" },
+			{ ...policy, identity: { ...policy.identity, tenantId: "tenant-b" } },
 		).signals;
 		expect(foldBudgetSignals([...facts, ...separate], policy).signals).toEqual(
 			expected,
@@ -42,7 +58,9 @@ describe("budget signal replay identity", () => {
 
 	it("refuses a same-scope signal whose key conflicts with the reconstructed transition", () => {
 		const facts = [usage(120)];
-		const first = foldBudgetSignals(facts, policy).signals[0];
+		const first = foldBudgetSignals(facts, policy).signals.find(
+			(signal) => signal.type === BUDGET_EVENTS.ThresholdCrossed,
+		);
 		if (!first) throw new Error("fixture signal missing");
 		const corrupt = { ...first, data: { ...first.data, netSpentUsd: 0 } };
 		expect(() => foldBudgetSignals([...facts, corrupt], policy)).toThrow(
@@ -52,7 +70,9 @@ describe("budget signal replay identity", () => {
 
 	it("does not let an identical record hide another conflicting record", () => {
 		const facts = [usage(120)];
-		const first = foldBudgetSignals(facts, policy).signals[0];
+		const first = foldBudgetSignals(facts, policy).signals.find(
+			(signal) => signal.type === BUDGET_EVENTS.ThresholdCrossed,
+		);
 		if (!first) throw new Error("fixture signal missing");
 		const corrupt = { ...first, data: { ...first.data, netSpentUsd: 0 } };
 		for (const entries of [
@@ -66,7 +86,9 @@ describe("budget signal replay identity", () => {
 
 	it("refuses same-key changes to the signal kind, threshold or cycle", () => {
 		const facts = [usage(120)];
-		const first = foldBudgetSignals(facts, policy).signals[0];
+		const first = foldBudgetSignals(facts, policy).signals.find(
+			(signal) => signal.type === BUDGET_EVENTS.ThresholdCrossed,
+		);
 		if (!first) throw new Error("fixture signal missing");
 		const corruptions = [
 			{ ...first, type: BUDGET_EVENTS.Recovered },
@@ -110,7 +132,9 @@ describe("budget signal replay identity", () => {
 
 	it("refuses a signal key occupied by another event or inconsistent metadata", () => {
 		const facts = [usage(120)];
-		const first = foldBudgetSignals(facts, policy).signals[0];
+		const first = foldBudgetSignals(facts, policy).signals.find(
+			(signal) => signal.type === BUDGET_EVENTS.ThresholdCrossed,
+		);
 		if (!first) throw new Error("fixture signal missing");
 		const occupied = {
 			type: "other.Event",
@@ -134,7 +158,9 @@ describe("budget signal replay identity", () => {
 			const stream = "budget-collision";
 			const actor = { kind: "service" as const, id: "broker-test" };
 			const facts = [usage(120)];
-			const first = foldBudgetSignals(facts, policy).signals[0];
+			const first = foldBudgetSignals(facts, policy).signals.find(
+				(signal) => signal.type === BUDGET_EVENTS.ThresholdCrossed,
+			);
 			if (!first) throw new Error("fixture signal missing");
 			await journal.append(
 				stream,
@@ -173,11 +199,16 @@ describe("budget signal replay identity", () => {
 	it("refuses unknown scoped usage instead of emitting an unsupported recovery", () => {
 		const unknown = {
 			type: "meter.UsageRecorded",
-			data: { tenantId: "tenant-a" },
+			data: { tenantId: "tenant-a", budgetId: "ci", periodId: "manual-1" },
 		};
 		const credit = {
 			type: BUDGET_EVENTS.CreditApplied,
-			data: { tenantId: "tenant-a", amountUsd: 50 },
+			data: {
+				tenantId: "tenant-a",
+				budgetId: "ci",
+				periodId: "manual-1",
+				amountUsd: 50,
+			},
 		};
 		expect(() =>
 			foldBudgetSignals([usage(120), unknown, credit], policy),
@@ -202,14 +233,27 @@ describe("budget signal replay identity", () => {
 			policyRevision: "r1",
 		};
 		expect(() =>
-			foldBudgetSignals([usage(1)], { budgetUsd: 100, identity }),
+			foldBudgetSignals(
+				[
+					{
+						type: "meter.UsageRecorded",
+						data: { tenantId: "tenant-a", costUsd: 1 },
+					},
+				],
+				{ budgetUsd: 100, identity },
+			),
 		).toThrow(/scope|budget|period/iu);
 	});
 
 	it("refuses invalid scoped credits and overflowing totals", () => {
 		const invalidCredit = {
 			type: BUDGET_EVENTS.CreditApplied,
-			data: { tenantId: "tenant-a", amountUsd: -1 },
+			data: {
+				tenantId: "tenant-a",
+				budgetId: "ci",
+				periodId: "manual-1",
+				amountUsd: -1,
+			},
 		};
 		expect(() => foldBudgetSignals([invalidCredit], policy)).toThrow(
 			/credit/iu,
@@ -237,7 +281,12 @@ describe("budget signal replay identity", () => {
 						credit
 							? {
 									type: BUDGET_EVENTS.CreditApplied,
-									data: { tenantId: "tenant-a", amountUsd: amount },
+									data: {
+										tenantId: "tenant-a",
+										budgetId: "ci",
+										periodId: "manual-1",
+										amountUsd: amount,
+									},
 								}
 							: usage(amount),
 					);
@@ -251,7 +300,7 @@ describe("budget signal replay identity", () => {
 					}));
 					const foreign = foldBudgetSignals(foreignFacts, {
 						...policy,
-						tenantId: "tenant-b",
+						identity: { ...policy.identity, tenantId: "tenant-b" },
 					}).signals;
 					expect(
 						foldBudgetSignals([...facts, ...foreign], policy).signals,

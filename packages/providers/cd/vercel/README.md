@@ -3,7 +3,7 @@
 HoBo.CD on Vercel. Root directory of the Vercel project `hobo-cd`. Its Yard
 is `deploy/yard.ts`; the Bindle it realizes is the CD project's
 (`apps/cd/src/bindle.ts`). It is the CD counterpart of the relay's
-`packages/providers/ci/vercel`.
+`apps/relay`.
 
 | Bindle resource | Here | Vercel |
 |---|---|---|

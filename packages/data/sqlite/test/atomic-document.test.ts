@@ -48,6 +48,56 @@ function databaseFixture() {
 }
 
 describe("SQLite atomic document executor", () => {
+	it("does not dispatch after an authority exhausts the deadline, and reports a late write as unknown", async () => {
+		const fixture = databaseFixture();
+		await initializeSqliteDocumentDatabase(fixture.driver);
+		const pause = new Int32Array(new SharedArrayBuffer(4));
+		let slowPhase: "dispatch" | "disclose" | "none" = "dispatch";
+		let stallBeforeWork = false;
+		const phases: string[] = [];
+		try {
+			const executor = createSqliteDocumentExecutor({
+				database: fixture.driver,
+				maxInFlight: 1,
+				timeoutMs: 100,
+				authorize: ({ phase }) => {
+					phases.push(phase);
+					if (phase === slowPhase) Atomics.wait(pause, 0, 0, 150);
+					if (phase === "dispatch" && stallBeforeWork)
+						queueMicrotask(() => Atomics.wait(pause, 0, 0, 150));
+					return true;
+				},
+			});
+			const visible = createSqliteDocumentExecutor({
+				database: fixture.driver,
+				maxInFlight: 1,
+				timeoutMs: 1000,
+				authorize: () => true,
+			});
+			await expect(
+				executor.insertIfAbsent("before", "value"),
+			).rejects.toMatchObject({
+				code: "unavailable",
+			});
+			expect(phases).toEqual(["dispatch"]);
+			expect(await visible.get("before")).toBeUndefined();
+			slowPhase = "disclose";
+			await expect(
+				executor.insertIfAbsent("after", "value"),
+			).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+			expect(phases).toEqual(["dispatch", "dispatch", "disclose"]);
+			expect(await visible.get("after")).toBe("value");
+			slowPhase = "none";
+			stallBeforeWork = true;
+			await expect(
+				executor.insertIfAbsent("queued", "value"),
+			).rejects.toMatchObject({ code: "unavailable" });
+			expect(await visible.get("queued")).toBeUndefined();
+		} finally {
+			fixture.database.close();
+		}
+	});
+
 	it("passes the canonical data-engine conformance suite", async () => {
 		const fixture = databaseFixture();
 		await initializeSqliteDocumentDatabase(fixture.driver);

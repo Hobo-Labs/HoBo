@@ -56,6 +56,14 @@ The bounded `model/MessagingSettlement.tla` checks an abstraction of local
 settlement and lease replacement; it does not prove the implementation or
 provider behavior.
 
+## Residency
+
+A Yard adapter supplies the jurisdiction memberships of its deployment regions.
+Pass its map to `evaluateResidency({ constraint, region, catalog })` for a
+single decision. Wrap a CLI, placement or migration operation in
+`withRegionJurisdictions(catalog, run)` to share the same attestations across
+its nested calls. An unknown region produces a `region-unmapped` refusal.
+
 ## Honest scope
 
 Implemented: parsers, derived record constructors, error taxonomies, the port
@@ -101,11 +109,7 @@ differ does not model index renames, so distinct names are expected.
 ## Data-store vocabulary, catalog records and self-hosting
 
 `ports/data-store-offerings.ts` is the portable data-store vocabulary bound to
-the generic offering resolver. Provider ids come in two grains: the original
-engine-agnostic family ids (`aws-rds`, `gcp-cloudsql`, `azure-sql`) keep
-parsing unchanged, and product ids (`aws-rds-postgres`, `aws-aurora-postgres`,
-`azure-postgres-flexible`, `neon-postgres`, …) name one PostgreSQL product
-each; `DATA_STORE_PROVIDER_FAMILIES` maps a product to the family it refines.
+the generic offering resolver. The provider package supplies its own identifier and capability claims. The optional provider catalog in `@hobo/cloud-defaults` maps shipped product ids to their engine and family.
 Offering ids cover topology (`replica.multi-region`, `write.multi-writer`,
 `ha.failover`), logical replication by direction
 (`replicate.logical-publish`, `replicate.logical-subscribe`) and connection
@@ -185,6 +189,8 @@ raises `PhaseViolationError` with `code: "PHASE_VIOLATION"`.
 Traffic routing follows the same boundary: `parseRoutingPlan` produces a deeply
 frozen `RoutingPlan` with branded plan/backend/Station identifiers, while
 `TrafficRoutingParseError` rejects malformed plans before adapters see them.
+The routing port carries the ID supplied by each installed adapter. Apply-result
+protobuf records write `provider_id` as a string at tag 8.
 `parseTrafficRoutingPlanRecord` and `toTrafficRoutingPlanRecord` reconcile the
 generated protobuf record/JSON enums with that frozen domain view; protobuf's
 absent scalar/list defaults normalize optional `degraded`/`notes` to `false`/`[]`.

@@ -186,6 +186,119 @@ describe("SqliteJournal", () => {
 		j.close();
 	});
 
+	it("preserves orphaned evidence and refuses to create an unfenced head for it", async () => {
+		const db = createMemoryNodeSqliteDriver();
+		const store = new SqliteJournal(db, { clock, nativePragmas: false });
+		const options = { actor, tenant: "t" };
+		try {
+			await store.append("orphan", [{ type: "actor.Opened" }], {
+				...options,
+				expectedSeq: 0,
+				fenceToken: 5n,
+			});
+			db.exec("PRAGMA foreign_keys=OFF");
+			db.prepare("DELETE FROM streams WHERE stream_id=?").run("orphan");
+			await expect(
+				store.append("orphan", [{ type: "actor.Changed" }], {
+					...options,
+					expectedSeq: 0,
+				}),
+			).rejects.toThrow("ownership head");
+			await expect(store.snapshot("orphan", { bad: true }, 0)).rejects.toThrow(
+				"ownership head",
+			);
+			expect(store.getStreamHead("orphan")).toBeUndefined();
+			expect(
+				db
+					.prepare("SELECT count(*) AS n FROM events WHERE stream_id=?")
+					.get("orphan")?.n,
+			).toBe(1n);
+		} finally {
+			store.close();
+		}
+	});
+
+	it("refuses a corrupt stored owner epoch without appending or claiming the stream", async () => {
+		const db = createMemoryNodeSqliteDriver();
+		const store = new SqliteJournal(db, { clock, nativePragmas: false });
+		try {
+			const options = { actor, tenant: "t" };
+			await store.append("corrupt", [{ type: "actor.Opened" }], {
+				...options,
+				expectedSeq: 0,
+				fenceToken: 5n,
+			});
+			db.exec("PRAGMA ignore_check_constraints=ON");
+			db.prepare("UPDATE streams SET owner_epoch=-1 WHERE stream_id=?").run(
+				"corrupt",
+			);
+			await expect(
+				store.append("corrupt", [{ type: "actor.Changed" }], {
+					...options,
+					expectedSeq: 1,
+				}),
+			).rejects.toThrow();
+			expect(() => store.getStreamHead("corrupt")).toThrow();
+			expect(
+				db
+					.prepare("SELECT count(*) AS n FROM events WHERE stream_id=?")
+					.get("corrupt")?.n,
+			).toBe(1n);
+		} finally {
+			store.close();
+		}
+	});
+
+	it("claims a current unfenced stream only on a successful compare-and-append", async () => {
+		const store = journal();
+		const options = { actor, tenant: "t" };
+		const event = [{ type: "actor.Changed", data: {} }];
+		try {
+			await store.append("claim", event, { ...options, expectedSeq: 0 });
+			expect(store.getStreamHead("claim")).toMatchObject({
+				revision: 1,
+				ownerEpoch: 0n,
+			});
+			await expect(
+				store.append("claim", event, {
+					...options,
+					expectedSeq: 0,
+					fenceToken: 7n,
+				}),
+			).rejects.toMatchObject({ code: "OPTIMISTIC_SEQUENCE_CONFLICT" });
+			expect(store.getStreamHead("claim")).toMatchObject({
+				revision: 1,
+				ownerEpoch: 0n,
+			});
+			await store.append("claim", event, {
+				...options,
+				expectedSeq: 1,
+				fenceToken: 5n,
+			});
+			await expect(
+				store.append("claim", event, { ...options, expectedSeq: 2 }),
+			).rejects.toMatchObject({ code: "MISSING_FENCE" });
+			await expect(
+				store.append("claim", event, {
+					...options,
+					expectedSeq: 2,
+					fenceToken: 4n,
+				}),
+			).rejects.toMatchObject({ code: "STALE_FENCE" });
+			await store.append("claim", event, {
+				...options,
+				expectedSeq: 2,
+				fenceToken: 5n,
+			});
+			expect(store.getStreamHead("claim")).toMatchObject({
+				revision: 3,
+				ownerEpoch: 5n,
+			});
+		} finally {
+			store.close();
+		}
+	});
+
 	it("preserves bigint fence tokens beyond MAX_SAFE_INTEGER", async () => {
 		const j = journal();
 		const big = 9_007_199_254_740_993n;
@@ -208,7 +321,7 @@ describe("SqliteJournal", () => {
 	});
 });
 
-describe("on-disk durability", () => {
+describe("durable journal reopen", () => {
 	it("persists on disk reopen", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-sqlite-"));
 		const path = join(dir, "store.sqlite");

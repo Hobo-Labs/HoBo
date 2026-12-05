@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import { HostedRelay } from "../src/hosted-relay.js";
 import { createWorkerLeaseReconciler } from "../src/isolated-worker/lease-reconciler.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { job, NOW, queued, run, SECRET } from "./fixtures.js";
 
 const stores: SqliteCiStore[] = [];
@@ -18,7 +19,7 @@ afterEach(() => {
 });
 
 async function isolatedRelay(github: GithubTransport) {
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	stores.push(store);
 	const configuration = create(ConfigurationSchema, {
 		accounts: [

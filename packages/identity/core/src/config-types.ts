@@ -2,21 +2,20 @@
  * Structural mirror of bindles ConfigSchema so identity does not depend on
  * @hobo/bindles (identity stays inward of bindles).
  */
+import type { ConfigSensitivity } from "@hobo/core";
+
 export type SecretSourceRank =
 	| "bound-resource"
 	| "provider-federation"
 	| "camp-value"
 	| "static-escape";
 
-export type ConfigSensitivity = "public" | "internal" | "sensitive";
-
 export type ConfigFieldDef = Readonly<{
 	kind: "config-field";
 	name?: string;
 	type: "string" | "boolean" | "int" | "json";
 	required: boolean;
-	sensitive: boolean;
-	sensitivity?: ConfigSensitivity;
+	sensitivity: ConfigSensitivity;
 	defaultValue?: unknown;
 	enumValues?: readonly string[];
 	min?: number;

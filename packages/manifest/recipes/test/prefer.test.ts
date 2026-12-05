@@ -5,14 +5,13 @@
  * incompatible recipe or let a cheaper provider buy its way past a refusal.
  */
 import { describe, expect, it } from "vitest";
-
 import {
 	chooseRecipe,
-	findStandardRecipe,
 	parseDeploymentRequest,
 	parseSolutionRecipe,
 	type SolutionRecipe,
 } from "../src/index.js";
+import { findStandardRecipe, fixtureYard } from "./catalog.js";
 import {
 	CATALOG,
 	CHEAP_INCOMPATIBLE_CANDIDATE,
@@ -49,6 +48,13 @@ const polyglot = requireRecipe(
 const DAY = 24 * 60 * 60 * 1000;
 
 /** The same ask as the polyglot recipe, answered across two providers. */
+const edge = fixtureYard("edge", "cloudflare", {
+	api: "cloudflare.temporary-workers-api/v1",
+	kv: "cloudflare.temporary-kv/v1",
+});
+const data = fixtureYard("data", "neon", {
+	data: "neon.claimable-postgres/v1",
+});
 const twoProviderSaas = parseSolutionRecipe({
 	schemaVersion: "hobo.solution-recipe/v1",
 	id: "recipe.test.cloudflare-neon.sufficient-saas/v1",
@@ -57,8 +63,7 @@ const twoProviderSaas = parseSolutionRecipe({
 		"Two Yards where the polyglot recipe uses three. Semantically identical for this request.",
 	yards: [
 		{
-			yardId: "edge",
-			providerId: "cloudflare",
+			yard: edge,
 			resourceOnly: false,
 			sponsored: false,
 			lease: {
@@ -69,8 +74,7 @@ const twoProviderSaas = parseSolutionRecipe({
 			},
 		},
 		{
-			yardId: "data",
-			providerId: "neon",
+			yard: data,
 			resourceOnly: true,
 			sponsored: false,
 			lease: {
@@ -84,12 +88,11 @@ const twoProviderSaas = parseSolutionRecipe({
 	placements: [
 		{
 			placementId: "api",
-			yardId: "edge",
+			yard: edge,
 			campId: "app",
 			primitive: "api",
 			capabilityRef: "api",
 			satisfiesProfileId: "api.http/v1",
-			productDefinitionId: "cloudflare.temporary-workers-api/v1",
 			runtimeModel: "serverless_faas",
 			claim: {
 				mode: "account-claim",
@@ -101,12 +104,11 @@ const twoProviderSaas = parseSolutionRecipe({
 		},
 		{
 			placementId: "board",
-			yardId: "edge",
+			yard: edge,
 			campId: "app",
 			primitive: "kv",
 			capabilityRef: "board",
 			satisfiesProfileId: "kv.key-value/v1",
-			productDefinitionId: "cloudflare.temporary-kv/v1",
 			claim: {
 				mode: "none",
 				atomicity: "single-resource",
@@ -116,11 +118,10 @@ const twoProviderSaas = parseSolutionRecipe({
 		},
 		{
 			placementId: "db",
-			yardId: "data",
+			yard: data,
 			primitive: "data",
 			capabilityRef: "db",
 			satisfiesProfileId: "data.postgres/v1",
-			productDefinitionId: "neon.claimable-postgres/v1",
 			claim: {
 				mode: "resource-claim",
 				atomicity: "single-resource",
@@ -273,16 +274,19 @@ describe("chooseRecipe", () => {
 	});
 
 	it("never lets a cheaper incompatible provider change the outcome", () => {
+		const bargainYard = fixtureYard("data", "bargain", {
+			data: "bargain.postgres/v1",
+		});
 		const bargainSandbox = parseSolutionRecipe({
 			...neonSandbox,
 			id: "recipe.test.bargain.claimable-sql-sandbox/v1",
 			yards: neonSandbox.yards.map((yard) => ({
 				...yard,
-				providerId: "bargain",
+				yard: bargainYard,
 			})),
 			placements: neonSandbox.placements.map((placement) => ({
 				...placement,
-				productDefinitionId: "bargain.postgres/v1",
+				yard: bargainYard,
 			})),
 		});
 		const catalog = [...CATALOG, CHEAP_INCOMPATIBLE_CANDIDATE];

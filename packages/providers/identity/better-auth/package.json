@@ -19,7 +19,8 @@
 	},
 	"dependencies": {
 		"@hobo/identity-auth-adapter-contract": "workspace:*",
-		"@hobo/core": "workspace:*"
+		"@hobo/core": "workspace:*",
+		"@hobo/identity-better-auth-contract": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

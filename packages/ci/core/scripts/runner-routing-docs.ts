@@ -4,14 +4,16 @@ import { fileURLToPath } from "node:url";
 import { type BudgetPolicy, parseBudgetPolicy } from "@hobo/core";
 import { isQuoteVector, QuoteEngine } from "@hobo/economics-pricing";
 import {
-	balanceRunnerProviders,
 	RUNNER_FINANCIAL_MODELS,
+	type RunnerModelId,
+} from "../../../providers/ci/gh-actions/src/runner-financial-catalog.js";
+import {
+	balanceRunnerProviders,
 	RUNNER_REFUSAL_CODES,
 	type RunnerBalance,
 	type RunnerBalanceInput,
 	type RunnerDemand,
 	type RunnerFinancialModel,
-	type RunnerModelId,
 	type RunnerProviderState,
 	runnerQuoteScenario,
 } from "../src/runner-routing/index.js";
@@ -65,7 +67,7 @@ function catalog(
 			activeJobs: 0,
 			healthy: true,
 			commercial: { subscribed: true },
-			payer: model.provider,
+			payer: `${model.provider}:acme`,
 			payerExposureMicros: 0,
 			servesLabels: isBox ? ["hobo-trunk"] : [],
 		};
@@ -128,11 +130,10 @@ function decision(result: RunnerBalance): string {
 		result.ranking.length === 0
 			? "No member is admitted. The job waits on the label it has."
 			: table(
-					["Rank", "Member", "Tier", "Job asks for", "Adds to the bill"],
+					["Rank", "Member", "Job asks for", "Adds to the bill"],
 					result.ranking.map((choice, index) => [
 						String(index + 1),
 						NAMES.get(choice.memberId) ?? choice.memberId,
-						choice.role,
 						`\`${choice.runsOn}\``,
 						choice.usesAllowance
 							? `${usd(choice.incrementalBilledMicros)} (included minutes)`
