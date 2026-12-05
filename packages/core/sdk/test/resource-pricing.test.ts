@@ -141,3 +141,11 @@ it("accepts bounded exact decimals without rounding", () => {
 		pricingStatus: "estimate",
 	});
 });
+
+it("rejects an unrecognized pricing status even when its terms are incomplete", () => {
+	const cost = { sku: "", unit: "", marginalPrice: "" };
+	Reflect.set(cost, "pricingStatus", "unrecognized");
+	expect(() =>
+		defineResource({ type: "kv", with: { providerId: "example", cost } }),
+	).toThrow(/with\.cost\.pricingStatus/);
+});

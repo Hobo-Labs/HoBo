@@ -57,18 +57,8 @@ export interface SdkResourceDefinition extends ResourceDefinition {
 
 function resourcePricingStatus(cost: NonNullable<ResourceRealization["cost"]>) {
 	if (
-		!isString(cost.sku) ||
-		cost.sku.trim() === "" ||
-		!isString(cost.marginalPrice) ||
-		cost.marginalPrice.trim() === "" ||
-		!isString(cost.unit) ||
-		cost.unit.trim() === "" ||
-		cost.unit === "unknown"
-	)
-		return "unknown" as const;
-	if (cost.pricingStatus === "unknown") return "unknown" as const;
-	if (
 		cost.pricingStatus !== undefined &&
+		cost.pricingStatus !== "unknown" &&
 		cost.pricingStatus !== "estimate" &&
 		cost.pricingStatus !== "verified-zero"
 	)
@@ -77,6 +67,17 @@ function resourcePricingStatus(cost: NonNullable<ResourceRealization["cost"]>) {
 			"with.cost.pricingStatus",
 			"unsupported pricing status",
 		);
+	if (
+		!isString(cost.sku) ||
+		cost.sku.trim() === "" ||
+		!isString(cost.marginalPrice) ||
+		cost.marginalPrice.trim() === "" ||
+		!isString(cost.unit) ||
+		cost.unit.trim() === "" ||
+		cost.unit === "unknown" ||
+		cost.pricingStatus === "unknown"
+	)
+		return "unknown" as const;
 	if (
 		cost.marginalPrice.length > 128 ||
 		!/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u.test(cost.marginalPrice)
