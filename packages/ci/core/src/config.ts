@@ -1,10 +1,12 @@
 import { fromJsonString } from "@bufbuild/protobuf";
+import { canonicalBudgetPolicyJson } from "@hobo/core";
 import {
 	compareFinancialTime,
 	validFinancialTime,
 } from "@hobo/economics-broker";
 import { type Configuration, ConfigurationSchema } from "./_generated/ci_pb.js";
 import { ciBudgetPolicy, ciRoutingObjective } from "./policy.js";
+import { hasUniqueCiOfferPayers } from "./provider-account.js";
 import type { CiProviderRegistry } from "./provider-contract.js";
 import {
 	validateSandboxAllowance,
@@ -17,7 +19,7 @@ export function parseConfiguration(
 ): Configuration {
 	const config = fromJsonString(ConfigurationSchema, json);
 	const accountIds = new Set<string>();
-	const entitlements = new Set<string>();
+	const sharedPolicies = new Map<string, string>();
 	const repositories = new Set<number>();
 	for (const account of config.accounts) {
 		if (!/^[a-zA-Z0-9_-]{1,80}$/.test(account.id) || accountIds.has(account.id))
@@ -32,13 +34,23 @@ export function parseConfiguration(
 				(account.routingStrategy && objective !== common.objective))
 		)
 			throw new Error("common budget policy does not match CI routing");
+		if (common) {
+			const key = JSON.stringify([common.tenantId, common.budgetId]);
+			const policy = canonicalBudgetPolicyJson(common);
+			const active = sharedPolicies.get(key);
+			if (active !== undefined && active !== policy)
+				throw new Error(
+					"accounts sharing a budget must use one active budget policy",
+				);
+			sharedPolicies.set(key, policy);
+		}
 		const signalKeys = Object.keys(account.routingSignalCycles);
 		if (
 			signalKeys.length !== Object.keys(account.routingSignalCrossed).length ||
 			signalKeys.some(
 				(key) =>
-					!key.startsWith("broker:") ||
-					key.length > (key.startsWith("broker:v2:") ? 12000 : 300) ||
+					!key.startsWith("broker:v2:") ||
+					key.length > 12000 ||
 					!Object.hasOwn(account.routingSignalCrossed, key) ||
 					(account.routingSignalCycles[key] ?? 0) < 1,
 			)
@@ -59,6 +71,7 @@ export function parseConfiguration(
 			if (!/^[a-zA-Z0-9_-]{1,80}$/.test(offer.id) || ids.has(offer.id))
 				throw new Error("invalid or duplicate offer");
 			ids.add(offer.id);
+			if (!offer.backend) throw new Error("unsupported execution backend");
 			const provider = providers.get(offer.provider);
 			if (!provider) throw new Error("unsupported provider");
 			provider.validateOffer(offer);
@@ -81,12 +94,6 @@ export function parseConfiguration(
 				throw new Error("sandbox pricing requires sandbox backend");
 			}
 			micros(offer.priceMicrosPerMinute, offer.budgetMicros, offer.spentMicros);
-			const key = `${offer.provider}:${offer.providerAccountId}`;
-			if (!offer.providerAccountId || entitlements.has(key))
-				throw new Error(
-					"provider account entitlement must have one owner and one offer",
-				);
-			entitlements.add(key);
 			nonnegative(
 				offer.freeMinutes,
 				offer.priceMicrosPerMinute,
@@ -110,6 +117,14 @@ export function parseConfiguration(
 				throw new Error("offer evidence source must use HTTPS");
 		}
 	}
+	if (
+		!hasUniqueCiOfferPayers(
+			config.accounts.flatMap((account) => account.offers),
+		)
+	)
+		throw new Error(
+			"provider account entitlement must have one owner and one offer",
+		);
 	for (const connection of config.connections) {
 		if (!connection.trustedRepositoryAcknowledged)
 			throw new Error(

@@ -17,7 +17,6 @@ const MUTATIONS: Record<string, readonly string[]> = {
   'unproven-zero': ['IdleRegisteredEligible', 'HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'ProvenFirst', 'ProportionalShare', 'NonzeroChance'],
   'probational-equal': ['ProvenFirst', 'ProportionalShare'],
   'priority': ['ProportionalShare'],
-  'boat-pin': ['NeverExcluded', 'PickedFreeSlot', 'ProvenFirst', 'HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'BoatIsAuto'],
   'double-count': ['ProportionalShare'],
   'off-by-one': ['NeverExcluded', 'PickedFreeSlot', 'ProvenFirst', 'ProportionalShare'],
   'drop-box': ['HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'ProvenFirst', 'ProportionalShare', 'NonzeroChance'],
@@ -26,7 +25,7 @@ const MUTATIONS: Record<string, readonly string[]> = {
   'matcher-always-empty': ['WorkConservation'],
   'cross-class': ['PriceClassKept', 'ProvenFirst', 'ProportionalShare', 'NonzeroChance'],
 };
-const INVARIANTS = ['TypeOK', 'NeverExcluded', 'PickedFreeSlot', 'ProvenFirst', 'WithinCapacity', 'HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'BoatIsAuto', 'PriceClassKept', 'BatchIsAuto', 'IdleRegisteredEligible', 'DownGetsNothing', 'ProportionalShare', 'NonzeroChance', 'Placeable', 'WorkConservation'];
+const INVARIANTS = ['TypeOK', 'NeverExcluded', 'PickedFreeSlot', 'ProvenFirst', 'WithinCapacity', 'HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'PriceClassKept', 'BatchIsAuto', 'IdleRegisteredEligible', 'DownGetsNothing', 'ProportionalShare', 'NonzeroChance', 'Placeable', 'WorkConservation'];
 
 type State = { obs: Record<string, string>; free: Record<string, number>; running: Record<string, number>; qd: number; idle: Record<string, number> };
 
@@ -81,8 +80,7 @@ function engineViolations(state: State): string[] {
   const healthyWithSlot = order.some((p) => state.obs[p] === 'healthy' && state.free[p] > 0);
   if (healthyWithSlot && queue.length > 0 && engine.pickJob(queue, engine.JOB_MATCHERS.local, 3_600_000) === undefined) bad.add('WorkConservation');
   const counts = new Map<string, number>();
-  for (const mode of ['auto', 'boat']) {
-    if (engine.normalizeRouteRequest(mode) !== 'auto') bad.add('BoatIsAuto');
+  for (const mode of ['auto']) {
     for (let ticket = 0; ticket < Math.max(total, 1); ticket += 1) {
       const choice = engine.choosePool(observations, total === 0 ? 0 : (ticket + 0.5) / total);
       const out = choice.kind === 'pool' ? choice.pool.label : 'hosted';

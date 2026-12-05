@@ -149,7 +149,7 @@ describe("affected-lanes", () => {
 		assert.deepEqual(
 			affectedLanes(
 				[
-					"packages/providers/ci/vercel/src/a.ts",
+					"apps/relay/src/a.ts",
 					"packages/ci/core/test/a.test.ts",
 					"apps/cli/src/main.ts",
 					"tools/schema-tools/src/cli.ts",
@@ -164,8 +164,8 @@ describe("affected-lanes", () => {
 				mode: "filtered",
 				filters: [
 					"--filter=./apps/cli",
+					"--filter=./apps/relay",
 					"--filter=./packages/ci/core",
-					"--filter=./packages/providers/ci/vercel",
 					"--filter=./tools/schema-tools",
 				],
 			},

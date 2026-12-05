@@ -322,8 +322,8 @@ describe("the moved-test table", () => {
 			"O15 L05 exact packages/economics/backend-routing/test/fixtures.ts -> packages/fleet/core/test/assignment/fixtures.ts []",
 			"O15 L05 exact packages/economics/backend-routing/test/replica-pact.test.ts -> packages/fleet/core/test/assignment/replica-pact.test.ts []",
 			"O15 L05 exact packages/economics/backend-routing/test/replica-pact.ts -> packages/fleet/core/test/assignment/replica-pact.ts []",
-			"O16 L17 exact packages/providers/ci/vercel/test/cache-fleet.test.ts -> packages/providers/ci/vercel/test/cache-fleet.test.ts [member,world]",
-			"O16 L17 exact packages/providers/ci/vercel/test/cache-backend.test.ts -> packages/providers/ci/vercel/test/cache-backend.test.ts []",
+			"O16 L17 exact apps/relay/test/cache-fleet.test.ts -> apps/relay/test/cache-fleet.test.ts [member,world]",
+			"O16 L17 exact apps/relay/test/cache-backend.test.ts -> apps/relay/test/cache-backend.test.ts []",
 			"O17 L21 assertions packages/data/postgres/test/fleet-policy.test.ts -> packages/data/postgres/test/fleet-policy.test.ts [any]",
 			"O17 L21 assertions packages/economics/backend-routing/test/routing.test.ts -> packages/economics/backend-routing/test/routing.test.ts [any]",
 		]);

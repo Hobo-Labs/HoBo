@@ -21,7 +21,9 @@ over conflicting repository workflow guidance.
 - Do not run GitHub Actions validation on draft pull requests. The first routing
   job on every `pull_request` workflow skips draft events, so no Fabric runners
   start until the pull request is marked ready for review. Review and validate
-  work locally while it stays draft. When every required ready-state gate is
+  work locally while it stays draft. As soon as that local review and
+  validation pass, mark the pull request ready for review yourself; do not
+  leave it in draft waiting for the owner to ask. When every required ready-state gate is
   green, the pull request may enter the merge queue. Any gate failure sends it
   back to draft for in-place fixes on the same branch; mark it ready again to
   re-run CI—do not open a new pull request to fix that branch's failing gates.
@@ -132,6 +134,21 @@ Kotlin, Ruby, Lua, and Swift, including source templates; the same rule applies 
 
 # Agent tooling for this repo
 
+HoBo is pre-release. When an internal API changes, update its producers,
+consumers, fixtures, and documentation together. Remove the superseded input,
+export, or routing path. The current contract is the source of truth.
+
+For routing and budget changes, update the applicable `*.oracle.test.ts` law
+alongside its producers. Base the expected decision on the documented
+financial contract, exercise the public entry point, and inspect admission,
+spend and held funds after retries. From the repository root,
+`pnpm test:oracles --sample 5 --seed 4728` replays a small fixed sample.
+`pnpm test:oracles` checks every mutation in the configured sources and
+requires an owning law for each one. Run `pnpm lint:oracles` after editing an
+oracle or the production code it covers. Read the installed
+`@tanstack/oracles/skills/oracles-design/SKILL.md` when adding or changing a
+law. Keep a reproducible case for every defect the oracle exposes.
+
 This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub Copilot CLI** for Superpowers) with the installable agent tools listed in the [`docs/development/agent-tooling.md`](docs/development/agent-tooling.md) table plus repo-local `repo`, `sdlc`, `alchemy-domain`, and `optimizexp` skills. Full reference + risks: [`docs/development/agent-tooling.md`](docs/development/agent-tooling.md). Auth/keys summary: [`AUTH.md`](AUTH.md). One-time binary install: [`scripts/agent/setup-tools.sh`](scripts/agent/setup-tools.sh). `pnpm run doctor` also checks agent-tooling (AUTH, MCP configs, setup `--help`, fail-closed launchers, optional PATH tools). In devcontainers, start with the common layer before agent-specific shims.
 
 | Tool | Type | What it does | Invoke |
@@ -210,7 +227,7 @@ Prefer changes inside one package, app, feature folder, or test folder.
 ### Portable SQLite EventStore / durable actor journal (ADR-0135)
 
 - SQLite is the **default durable engine** behind HoBo-owned ports — **not** the public portability boundary. Managed stores remain adapters.
-- Package map: `@hobo/core` (`EventStore` / `DurableEventStore`, positions, fences, errors) · `@hobo/data-eventstore-sqlite` (schema v2, migrations, `SqliteJournal`, codecs) · `@hobo/runtime-local` (Node `node:sqlite` + storage worker) · `@hobo/runtime-browser` (WASM/OPFS policy; fail-closed without real OPFS) · WIT `hobo:storage@0.1.0`.
+- Package map: `@hobo/core` (`EventStore` / `DurableEventStore`, positions, fences, errors) · `@hobo/data-eventstore-sqlite` (current schema initialization, `SqliteJournal`, codecs) · `@hobo/runtime-local` (Node `node:sqlite` + storage worker) · `@hobo/runtime-browser` (WASM/OPFS policy; fail-closed without real OPFS) · WIT `hobo:storage@0.1.0`.
 - **One SQLite partition, one active writer.** Scale by partitions; never multi-writer WAL over shared NFS/SMB.
 - Stream revision via **stream-head row** (not `COUNT(*)`); append CAS + `fenceToken`/`owner_epoch` inside one write transaction; database-local `global_position` for catch-up (not domain envelope identity).
 - Durable commit can stage queue / actor-signal / timer / cron / outbox effects atomically with domain events; network I/O stays **outside** the SQLite transaction.
@@ -254,7 +271,7 @@ Avoid shared/global files unless the task explicitly requires them:
 
 Do not hand-edit generated files. Avoid manual barrel-file edits; prefer direct imports or generated barrels. Split shared fixtures into scenario/domain-local files when a task needs fixture changes. Change `package.json` or lockfiles only for dependency-related tasks.
 
-The generated-files pre-commit guard (`scripts/checks/generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/runtime/wit` codegen + `wit-lock.json`). A regenerated `@hobo/ci-vercel` relay-assets snapshot or sandbox proxy bundle committed alone passes when its generator's `--check` confirms it matches its sources. Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/runtime-wit run wit:gen`) rather than editing outputs.
+The generated-files pre-commit guard (`scripts/checks/generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/runtime/wit` codegen + `wit-lock.json`). A regenerated `@hobo/relay` relay-assets snapshot or sandbox proxy bundle committed alone passes when its generator's `--check` confirms it matches its sources. Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/runtime-wit run wit:gen`) rather than editing outputs.
 
 ## Generated-art rules (Spriterrific, Higgsfield, any image/video model)
 
@@ -328,7 +345,7 @@ If there are conflicts, resolve them before finalizing.
 These rules are harness-neutral and apply to Claude Code, Cursor, Codex, Copilot CLI, and any other agent editing this repo:
 
 - Prefer compile-time feedback over runtime error discovery. Treat typecheck, generated-contract, CUE, conformance, and PACT failures as design feedback, not cleanup.
-- Use the latest stable TypeScript toolchain for new JavaScript-family implementation, executable contract, and proof code. Do not add new vanilla JavaScript modules when TypeScript can provide static feedback; migrate touched legacy JS opportunistically.
+- Use the latest stable TypeScript toolchain for new JavaScript-family implementation, executable contract, and proof code. Do not add new vanilla JavaScript modules when TypeScript can provide static feedback; convert existing JavaScript to TypeScript as you touch it when practical.
 - Use Protobuf for data contracts at integration and persistence boundaries. Keep WIT, Protobuf, TypeScript, runtime guard, and documentation views generated from one source family or explicitly reconciled in proof fixtures.
 - Use CUE for invariants and dependent constraints: ranges, formats, cross-field relationships, state transitions, capability predicates, policy obligations, and compatibility rules.
 - Implement "Parse, don't validate": untrusted input crosses one parser boundary and becomes a refined/derivative object definition. Core functions should accept parsed/refined domain types, not raw DTOs plus repeated boolean checks.

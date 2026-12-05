@@ -279,7 +279,7 @@ describe("GitOps publisher — convergence only on observation", () => {
 });
 
 describe("publisher registry", () => {
-	it("resolves the argo-cd publisher target from the registry", async () => {
+	it("resolves the configured Argo CD publisher by target name", async () => {
 		const git = fakeGitHub();
 		const argo = config("GITOPS_ENGINE_ARGO_CD");
 		const registry = createPublisherRegistry([

@@ -205,15 +205,13 @@ describe("assessCostObjective", () => {
 		expect(verdict.reason).toBeUndefined();
 	});
 
-	it('treats "cost" and "min-cost" alike, as the planner does', () => {
-		for (const objective of ["cost", "min-cost"]) {
-			expect(
-				assessCostObjective({
-					objective,
-					candidates: [candidate("a", "0")],
-				}).claimable,
-			).toBe(false);
-		}
+	it("refuses a cheapest-placement claim for an unsupported objective", () => {
+		expect(
+			assessCostObjective({
+				objective: "cost",
+				candidates: [candidate("a", "1")],
+			}),
+		).toMatchObject({ claimable: false, reason: "unsupported-objective" });
 	});
 
 	it("is not claimable with no candidates at all", () => {

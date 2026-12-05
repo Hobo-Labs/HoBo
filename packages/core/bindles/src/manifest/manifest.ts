@@ -237,6 +237,11 @@ function parseManifestRecord(input: JsonValue): ManifestRecord {
 }
 
 function validateBudgetPolicy(policy: JsonObject, path: string): void {
+	if (Object.hasOwn(policy, "budget"))
+		throw new ManifestParseError(
+			`${path}.budget`,
+			"declare the scoped budget at manifest.policy.budgetPolicy",
+		);
 	if (policy.budgetPolicy === undefined) return;
 	try {
 		parseBudgetPolicy(policy.budgetPolicy);

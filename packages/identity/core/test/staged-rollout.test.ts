@@ -249,11 +249,11 @@ describe("Staged rollout strategies · groups / concurrency / maxFailures / appr
 		expect(done.status).toBe("promoted");
 	});
 
-	it("percent-only ramps remain the degenerate case: no staged fields, no staged events, replayable", () => {
+	it("replays a percent-only ramp directly from its weight changes", () => {
 		const engine = makeEngine();
 		const started = engine.start({
-			name: "legacy-ramp",
-			flag: "legacy-flag",
+			name: "checkout-percentage",
+			flag: "checkout",
 			traffic: "gateway-weighted",
 			autoRollback: true,
 			stages: [{ percent: 10 }, { percent: 50 }],

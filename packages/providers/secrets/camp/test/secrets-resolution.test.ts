@@ -10,7 +10,7 @@ import {
 	resolveConfigEntry,
 	resolveConfigSchema,
 } from "@hobo/identity-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	createAwsSecretsManagerPort,
 	createAzureKeyVaultPort,
@@ -29,7 +29,7 @@ const schema = {
 			name: "LOG_LEVEL",
 			type: "string" as const,
 			required: false,
-			sensitive: false,
+			sensitivity: "public" as const,
 			source: "camp-value" as const,
 			defaultValue: "info",
 		},
@@ -38,7 +38,7 @@ const schema = {
 			name: "DB_URL",
 			type: "string" as const,
 			required: true,
-			sensitive: true,
+			sensitivity: "sensitive" as const,
 			source: "bound-resource" as const,
 		},
 		API_KEY: {
@@ -46,7 +46,7 @@ const schema = {
 			name: "API_KEY",
 			type: "string" as const,
 			required: true,
-			sensitive: true,
+			sensitivity: "sensitive" as const,
 			source: "provider-federation" as const,
 		},
 	},
@@ -56,7 +56,7 @@ describe("secretless resolution ladder", () => {
 	it("prefers bound-resource over lower ranks", async () => {
 		const result = await resolveConfigEntry({
 			name: "DB_URL",
-			sensitive: true,
+			sensitivity: "sensitive" as const,
 			preferredSource: "bound-resource",
 			allowedSources: [
 				"bound-resource",
@@ -80,7 +80,7 @@ describe("secretless resolution ladder", () => {
 		await port.put("API_KEY", "real-secret-value-xyz");
 		const result = await resolveConfigEntry({
 			name: "API_KEY",
-			sensitive: true,
+			sensitivity: "sensitive" as const,
 			preferredSource: "provider-federation",
 			allowedSources: ["provider-federation"],
 			secretsPort: port,
@@ -133,6 +133,62 @@ describe("secretless resolution ladder", () => {
 		);
 	});
 
+	it("keeps internal Camp values host-only and audits the effective provider classification", async () => {
+		const port = createMemorySecretsPort();
+		await port.put("REMOTE", "broker-seed");
+		const resolved = await resolveConfigSchema({
+			tenant: "t1",
+			schema: {
+				...schema,
+				fields: {
+					HOST_ZONE: {
+						...schema.fields.DB_URL,
+						sensitivity: "internal",
+						source: "camp-value",
+					},
+					REMOTE: { ...schema.fields.API_KEY, sensitivity: "public" },
+				},
+			},
+			campValues: { HOST_ZONE: "private-zone" },
+			secretsPort: port,
+		});
+		expect(resolved.entries.HOST_ZONE).toMatchObject({
+			sensitivity: "internal",
+			valueRef: "camp://HOST_ZONE",
+		});
+		expect(resolved.entries.HOST_ZONE).not.toHaveProperty("value");
+		expect(resolved.agentView.HOST_ZONE).toBe(
+			"[REDACTED:camp-value:HOST_ZONE]",
+		);
+		expect(JSON.stringify(resolved)).not.toMatch(/private-zone|broker-seed/);
+		expect(
+			resolved.events.map((event) => [event.type, event.data.sensitivity]),
+		).toEqual([
+			["config.Resolved", "internal"],
+			["config.Resolved", "sensitive"],
+			["secret.Accessed", undefined],
+		]);
+	});
+
+	it("refuses a mixed last field before consulting Camp values or a broker for earlier fields", async () => {
+		const invalid = structuredClone(schema);
+		Object.assign(invalid.fields.API_KEY, { sensitive: false });
+		const mint = vi.fn(async () => "broker-value");
+		await expect(
+			resolveConfigSchema({
+				tenant: "t1",
+				schema: invalid,
+				boundTokens: { DB_URL: mint },
+				campValues: {
+					get LOG_LEVEL(): string {
+						throw new Error("value read");
+					},
+				},
+			}),
+		).rejects.toThrow(/classification/);
+		expect(mint).not.toHaveBeenCalled();
+	});
+
 	it("Vault JWT adapter works without static vault token", async () => {
 		const vault = createVaultJwtSecretsPort({
 			vaultAddr: "https://vault.example",
@@ -154,7 +210,7 @@ describe("secretless resolution ladder", () => {
 		await port.put("API_KEY", "broker-only");
 		const result = await resolveConfigEntry({
 			name: "API_KEY",
-			sensitive: true,
+			sensitivity: "sensitive" as const,
 			preferredSource: "provider-federation",
 			allowedSources: ["provider-federation"],
 			secretsPort: port,
@@ -183,12 +239,12 @@ describe("secretless resolution ladder", () => {
 					schemaVersion: "hobo.config-schema/v1",
 					schemaHash: "sha256:x",
 					fields: {
-						LEGACY: {
+						SERVICE_TOKEN: {
 							kind: "config-field",
-							name: "LEGACY",
+							name: "SERVICE_TOKEN",
 							type: "string",
 							required: true,
-							sensitive: true,
+							sensitivity: "sensitive" as const,
 							source: "static-escape",
 							ttl: "7d",
 							rotation: "required",
@@ -196,7 +252,7 @@ describe("secretless resolution ladder", () => {
 					},
 				},
 				forbidStaticEscape: true,
-				staticMaterials: { LEGACY: "pw" },
+				staticMaterials: { SERVICE_TOKEN: "pw" },
 			}),
 		).rejects.toThrow(/required config/);
 	});

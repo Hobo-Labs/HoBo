@@ -33,44 +33,26 @@ function isOverflowBackend(backend: RunnerTier): boolean {
 
 export function selectRunnerTier(input: {
 	members: readonly RunnerTierState[];
-	overflowOrder: readonly RunnerTier[];
 	currentLabels: readonly string[];
+	selectedMemberId?: string | undefined;
 }): RunnerTierSelection | undefined {
-	const boundLabels = new Set(
-		input.currentLabels
-			.map((label) => label.trim())
-			.filter((label) => label.length > 0),
+	const labels = new Set(
+		input.currentLabels.map((label) => label.trim()).filter(Boolean),
 	);
-
 	const bound = input.members.find(
-		(member) =>
-			input.overflowOrder.includes(member.backend) &&
-			boundLabels.has(member.runsOn),
+		(member) => isOverflowBackend(member.backend) && labels.has(member.runsOn),
 	);
 	if (bound) return selectionOf(bound, true);
-
-	const hobo = input.members.find(
+	if (input.selectedMemberId === undefined) return undefined;
+	const selected = input.members.find(
 		(member) =>
-			member.backend === "hobo" && member.enabled && member.freeSlots > 0,
+			member.id === input.selectedMemberId &&
+			member.enabled &&
+			member.freeSlots > 0,
 	);
-	if (hobo) return selectionOf(hobo, false);
-
-	const overflowEnabled = input.members.some(
-		(member) => isOverflowBackend(member.backend) && member.enabled,
-	);
-	if (!overflowEnabled) return undefined;
-
-	for (const backend of input.overflowOrder) {
-		const member = input.members.find(
-			(candidate) =>
-				candidate.backend === backend &&
-				candidate.enabled &&
-				candidate.freeSlots > 0,
-		);
-		if (member) return selectionOf(member, true);
-	}
-
-	return undefined;
+	return selected
+		? selectionOf(selected, isOverflowBackend(selected.backend))
+		: undefined;
 }
 
 export type RunnerVerificationSelection =
@@ -78,17 +60,11 @@ export type RunnerVerificationSelection =
 	| Readonly<{ kind: "local-signoff" }>
 	| Readonly<{ kind: "wait"; reason: "availability-unknown" | "no-capacity" }>;
 
-/**
- * Use the ordinary fleet order first. Offer local signoff only when all
- * enabled runner tiers were observed unavailable and the operator enabled it.
- * Unknown capacity is not evidence of an outage. This selects an independent
- * verification path; it never moves or completes an already queued job.
- */
 export function selectRunnerVerification(input: {
 	members: readonly RunnerTierState[];
-	overflowOrder: readonly RunnerTier[];
 	unknownMembers: readonly string[];
 	localSignoffEnabled: boolean;
+	selectedMemberId?: string | undefined;
 }): RunnerVerificationSelection {
 	const tag = Object.prototype.toString;
 	if (
@@ -103,8 +79,8 @@ export function selectRunnerVerification(input: {
 				tag.call(member.id) !== "[object String]" ||
 				member.id.trim().length === 0 ||
 				(member.enabled &&
-					((member.backend !== "hobo" &&
-						!input.overflowOrder.includes(member.backend)) ||
+					(tag.call(member.backend) !== "[object String]" ||
+						member.backend.trim().length === 0 ||
 						tag.call(member.runsOn) !== "[object String]" ||
 						member.runsOn.trim().length === 0)) ||
 				(member.enabled &&
@@ -123,10 +99,12 @@ export function selectRunnerVerification(input: {
 		return { kind: "wait", reason: "availability-unknown" };
 	const runner = selectRunnerTier({
 		members: input.members,
-		overflowOrder: input.overflowOrder,
 		currentLabels: [],
+		selectedMemberId: input.selectedMemberId,
 	});
 	if (runner) return { kind: "runner", runner };
+	if (input.members.some((member) => member.enabled && member.freeSlots > 0))
+		return { kind: "wait", reason: "availability-unknown" };
 	if (
 		input.members.some(
 			(member) => member.enabled && input.unknownMembers.includes(member.id),

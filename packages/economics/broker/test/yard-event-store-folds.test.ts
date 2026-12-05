@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-defaults/broker-connectors";
+import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-catalog/broker";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {

@@ -17,6 +17,7 @@ import {
 	type Lease,
 	OfferSchema,
 } from "../src/_generated/ci_pb.js";
+import { ciPayerId } from "../src/provider-account.js";
 import {
 	ciFinancialPlanHash,
 	ciRequestDigest,
@@ -47,7 +48,9 @@ function setup() {
 			limitMicros: 300,
 			observedAt: NOW,
 			validUntil: UNTIL,
-			providerAccounts: [{ providerAccountId: "owned", limitMicros: 300 }],
+			providerAccounts: [
+				{ providerAccountId: "github:owned", limitMicros: 300 },
+			],
 		}),
 	});
 	cleanup.push(() => parent.close());
@@ -87,6 +90,7 @@ function setup() {
 				priceMicrosPerMinute: 100,
 				concurrency: 10,
 				enabled: true,
+				backend: "gh-actions",
 				bridgeAcknowledged: true,
 				runsOn: "ubuntu-24.04",
 				observedAt: NOW,
@@ -140,7 +144,7 @@ function setup() {
 			financialPlanHash: ciFinancialPlanHash(lease),
 			providerAccounts: [
 				{
-					providerAccountId: lease.providerAccountId,
+					providerAccountId: ciPayerId(lease),
 					liabilityMicros: lease.reservedPaidMicros,
 				},
 			],

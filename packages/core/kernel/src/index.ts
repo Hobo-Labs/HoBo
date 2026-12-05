@@ -24,8 +24,22 @@ export {
 	inferCapabilityUsage,
 	parseCapabilityGrant,
 } from "./capability/index.js";
+export {
+	CONFIG_SENSITIVITY,
+	type ConfigSensitivity,
+	sensitivityForField,
+	validateConfigFields,
+} from "./config-sensitivity.js";
 export type { Container } from "./container.js";
 export { createContainer } from "./container.js";
+export {
+	DELIVERY_RECONCILER_MODES,
+	type DeliveryPolicy,
+	DeliveryPolicyError,
+	type DeliveryPublisher,
+	type DeliveryReconcilerMode,
+	parseDeliveryPolicy,
+} from "./delivery-policy.js";
 export type {
 	CloudEvent,
 	EventEnvelope,
@@ -165,6 +179,7 @@ export {
 	type BudgetScopeIdentity,
 	budgetScopeIdentityKey,
 	budgetThresholdSignalKey,
+	budgetThresholdUsd,
 	canonicalBudgetPolicyJson,
 	evaluateBudgetPolicy,
 	parseBudgetPolicy,
@@ -502,7 +517,7 @@ export {
 	SqliteBusyError,
 	StaleFenceError,
 	StorageWorkerTerminatedError,
-	UNFENCED_EPOCH,
+	UNCLAIMED_STREAM_EPOCH,
 	UnsupportedSchemaVersionError,
 } from "./ports/eventstore.js";
 export { createBoundedFetchTransport } from "./ports/fetch-http-transport.js";

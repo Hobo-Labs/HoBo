@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	catalogHashOf,
 	parseDecimal,
@@ -5,12 +6,12 @@ import {
 	type QuoteScenario,
 	stateHashOf,
 } from "@hobo/economics-pricing";
+import { ciUsageAtOrBefore, shiftCiUsageInstant } from "../usage-time.js";
 import type { RunnerFinancialModel } from "./models.js";
 
 const RUNNER_MINUTE = "runner-minute";
 const PLAN = "plan";
 const USD = "USD";
-const ZERO_HASH = `sha256:${"0".repeat(64)}`;
 
 const MICROS_SCALE = 6;
 
@@ -22,8 +23,7 @@ export function usdToMicrosCeil(decimal: string): number | undefined {
 	if (shift >= 0) micros = parsed.coefficient * 10n ** BigInt(shift);
 	else {
 		const divisor = 10n ** BigInt(-shift);
-		micros = parsed.coefficient / divisor;
-		if (parsed.coefficient % divisor !== 0n) micros += 1n;
+		micros = parsed.coefficient / divisor + 1n;
 	}
 	return micros <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(micros) : undefined;
 }
@@ -70,26 +70,53 @@ function compact(iso: string): string {
 	return iso.replace(".000Z", "Z");
 }
 
+export function runnerEvidenceCovers(
+	model: RunnerFinancialModel,
+	at: string,
+	minutes: number,
+): boolean {
+	return (
+		ciUsageAtOrBefore(model.evidence.observedAt, at) &&
+		ciUsageAtOrBefore(at, model.evidence.validUntil, minutes * 60_000)
+	);
+}
+
 export function runnerQuoteScenario(
 	request: RunnerQuoteRequest,
 ): QuoteScenario {
-	const { model, state, at } = request;
-	if (!Number.isFinite(Date.parse(at)))
+	const { model, state } = request;
+	const nativeAt = request.at;
+	if (!Number.isFinite(Date.parse(nativeAt)))
 		throw new TypeError("runner quote requires an authoritative current time");
 	if (!Number.isSafeInteger(request.minutes) || request.minutes < 1)
 		throw new TypeError("runner quote requires whole positive minutes");
+	const covered = runnerEvidenceCovers(model, nativeAt, request.minutes);
+	const billingInstant = (value: string) =>
+		covered ? compact(new Date(Date.parse(value)).toISOString()) : value;
+	const at = billingInstant(nativeAt);
+	const observedAt = billingInstant(model.evidence.observedAt);
+	const validUntil = billingInstant(model.evidence.validUntil);
+	const evidenceHash = `sha256:${createHash("sha256")
+		.update(
+			JSON.stringify([
+				model.evidence.source,
+				shiftCiUsageInstant(model.evidence.observedAt, 0),
+				shiftCiUsageInstant(model.evidence.validUntil, 0),
+			]),
+		)
+		.digest("hex")}`;
 	const periodStart = compact(monthStart(at));
 	const periodEnd = compact(nextMonthStart(at));
 	const interval = {
-		start: model.evidence.observedAt,
-		end: model.evidence.validUntil,
+		start: observedAt,
+		end: validUntil,
 	};
 	const evidence = {
 		source: model.evidence.source,
-		observedAt: model.evidence.observedAt,
-		validFrom: model.evidence.observedAt,
-		validUntil: model.evidence.validUntil,
-		evidenceHash: ZERO_HASH,
+		observedAt,
+		validFrom: observedAt,
+		validUntil,
+		evidenceHash,
 	};
 	const rateCardId = `${model.id}-rates`;
 	const scope = {
@@ -111,7 +138,6 @@ export function runnerQuoteScenario(
 					effective: { start: periodStart, end: periodEnd },
 					rollover: { max: "0", reset: true },
 					exhaustion: "overage",
-					priority: 0,
 					evidence,
 				};
 	const scenario = parseQuoteScenario({
@@ -119,16 +145,13 @@ export function runnerQuoteScenario(
 		at,
 		horizon: compact(
 			new Date(
-				Math.min(
-					Date.parse(periodEnd) - 1000,
-					Date.parse(model.evidence.validUntil) - 1000,
-				),
+				covered
+					? Math.min(Date.parse(periodEnd) - 1, Date.parse(validUntil))
+					: Date.parse(at) + request.minutes * 60_000,
 			).toISOString(),
 		),
-		pricingCatalogHash: "",
 		catalog: {
 			schema: "hobo.pricing.catalog/v1",
-			catalogHash: "",
 			products: [
 				{
 					id: model.id,
@@ -143,7 +166,7 @@ export function runnerQuoteScenario(
 			rateCards: [
 				{
 					id: rateCardId,
-					version: model.evidence.observedAt.slice(0, 10),
+					version: observedAt.slice(0, 10),
 					currency: USD,
 					effective: interval,
 					charges: [
@@ -153,8 +176,6 @@ export function runnerQuoteScenario(
 									{
 										base: {
 											id: "plan",
-											selectors: {},
-											fallback: false,
 											invoiceBehavior: "itemized",
 										},
 										fixed: {
@@ -169,7 +190,6 @@ export function runnerQuoteScenario(
 						{
 							base: {
 								id: "usage",
-								selectors: {},
 								fallback: false,
 								invoiceBehavior: "itemized",
 							},
@@ -183,15 +203,12 @@ export function runnerQuoteScenario(
 				},
 			],
 			allowances: allowance === undefined ? [] : [allowance],
-			credits: [],
-			commitments: [],
 		},
 		state: {
 			schema: "hobo.pricing/v1",
 			view: "commercial-state",
 			tenantId: request.tenantId,
 			seq: "1",
-			stateHash: "",
 			asOf: at,
 			agreements: [
 				{
@@ -212,7 +229,6 @@ export function runnerQuoteScenario(
 						allowed: false,
 						refund: "none",
 						fee: { decimal: "0", currency: USD },
-						notice: "",
 					},
 					evidence,
 				},
@@ -233,44 +249,40 @@ export function runnerQuoteScenario(
 								used: { decimal: "0", unit: "minute" },
 							},
 						],
-			credits: [],
-			commitments: [],
-			periodActuals: [],
 			completeness: "complete",
 			observations: [
 				{
 					source: model.evidence.source,
-					observedAt: model.evidence.observedAt,
-					validUntil: model.evidence.validUntil,
+					observedAt,
+					validUntil,
 					detail: model.evidence.note,
 				},
 			],
 		},
-		baseline: [],
 		candidate: [
 			{
 				productRef: model.id,
 				agreementRef: model.id,
 				direction: "add",
-				quantities: { [PLAN]: state.subscribed ? "0" : "1" },
+				quantities: state.subscribed
+					? model.monthlyFeeUsd === undefined
+						? {}
+						: { [PLAN]: "0" }
+					: { [PLAN]: "1" },
 				usage: [
 					{
 						dimension: RUNNER_MINUTE,
 						quantity: { decimal: String(request.minutes), unit: "minute" },
 						observedAt: at,
-						uniqueValues: [],
 					},
 				],
-				attributes: {},
 			},
 		],
-		sourceProviderAgreementIds: [],
 		options: {
 			allowNewProviderAgreement: false,
 			allowCancellation: false,
 			amortization: "provider-actual",
 			allocationConvention: "marginal-consume",
-			allocationForecast: [],
 		},
 	});
 	if (
