@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "@hobo/cd/reconcile"
+    "name": "@hobo/cd-core/reconcile"
   },
   "provider": {
     "name": "ResolverComponentHost"

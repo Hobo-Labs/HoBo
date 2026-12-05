@@ -1,6 +1,6 @@
 import { clone, create, toJsonString } from "@bufbuild/protobuf";
-import { ceilFinancialMinutes } from "@hobo/broker";
-import { stableHash } from "@hobo/dispatcher";
+import { ceilFinancialMinutes } from "@hobo/economics-broker";
+import { stableHash } from "@hobo/economics-dispatcher";
 import {
 	type Account,
 	type Lease,

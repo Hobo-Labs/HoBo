@@ -196,7 +196,7 @@ describe("trusted-main Vercel credential evidence", () => {
 					".github/workflows/vercel-credential-evidence.yml",
 					"scripts/ci/vercel-credential-evidence.mts",
 					"scripts/test/vercel-credential-evidence.test.ts",
-					"scripts/lint-actions.ts",
+					"scripts/checks/lint-actions.ts",
 					"docs/ci/vercel-credential-evidence.md",
 				],
 				relayInputDirs(readFileSync("pnpm-lock.yaml", "utf8")),

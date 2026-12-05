@@ -12,8 +12,8 @@ The package talks to the Kubernetes API over `HttpTransport` with no client
 library and no kubeconfig. Bearer tokens (or a host-side exec plugin's
 ExecCredential token) come from the `CredentialResolver` per call and travel in
 the `Authorization` header only. Its public surface takes and returns
-`@hobo/cd`/`@hobo/core` types; Kubernetes shapes stay inside this package, so no
-Kubernetes type crosses into `@hobo/cd` (I11, `test/architecture.test.ts`).
+`@hobo/cd-core`/`@hobo/core` types; Kubernetes shapes stay inside this package, so no
+Kubernetes type crosses into `@hobo/cd-core` (I11, `test/architecture.test.ts`).
 
 | Export | What it is |
 |---|---|

@@ -26,7 +26,7 @@ description: Check the promotion saga's fail-closed verification and qualificati
 From the repository root:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-promotion-verification
+bash scripts/checks/state-machine.sh .agents/skills/verify-promotion-verification
 python3 .agents/skills/verify-promotion-verification/mutations/full.py
 ```
 

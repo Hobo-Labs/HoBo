@@ -6,10 +6,13 @@ import {
 	TRUST_RECORD_CONTEXT,
 	TrustRecordSchema,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { generateDpopKey, signEnvelope } from "@hobo/fleet/keys";
-import { createMemoryBus, createMemoryEventStore } from "@hobo/fleet/testing";
-import { createMemorySecretsPort } from "@hobo/identity";
+} from "@hobo/fleet-core";
+import { generateDpopKey, signEnvelope } from "@hobo/fleet-core/keys";
+import {
+	createMemoryBus,
+	createMemoryEventStore,
+} from "@hobo/fleet-core/testing";
+import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { parseAuthorityConfig } from "../../src/compose/config.js";
 import {

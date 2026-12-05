@@ -11,17 +11,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decode, encode } from "@jridgewell/sourcemap-codec";
 import { describe, expect, it } from "vitest";
-import { loadNpmScopeMap } from "../ci/npm-publish-scope.mts";
+import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
 	rewriteSdkSourceMap,
 	rewriteSdkSpecifiers,
 	rewriteStagedSdkDirectory,
-} from "../ci/rewrite-sdk-specifiers.mts";
-import { prepareSdkPackageManifest } from "../ci/stage-sdk-artifacts.mts";
+} from "../release/rewrite-sdk-specifiers.mts";
+import { prepareSdkPackageManifest } from "../release/stage-sdk-artifacts.mts";
 import {
 	loadReleaseHoboPullRequestPathFilters,
 	pathMatchesReleaseHoboFilter,
-} from "../lib/release-hobo-path-filters.mts";
+} from "../lib/release-path-filters.mts";
 
 describe("stage-sdk-artifacts", () => {
 	it("shares one public dependency identity across rewritten packages", () => {
@@ -69,7 +69,7 @@ describe("stage-sdk-artifacts", () => {
 		expect(
 			filters.some((filter) =>
 				pathMatchesReleaseHoboFilter(
-					"scripts/ci/rewrite-sdk-specifiers.mts",
+					"scripts/release/rewrite-sdk-specifiers.mts",
 					filter,
 				),
 			),
@@ -79,7 +79,7 @@ describe("stage-sdk-artifacts", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-sdk-bootstrap-"));
 		try {
 			const root = join(import.meta.dirname, "..", "..");
-			for (const name of ["scripts/ci", "scripts/lib"]) {
+			for (const name of ["scripts/ci", "scripts/lib", "scripts/release"]) {
 				cpSync(join(root, name), join(dir, name), {
 					recursive: true,
 					filter: (path) => !path.split(/[\\/]/u).includes("node_modules"),
@@ -104,14 +104,16 @@ describe("stage-sdk-artifacts", () => {
 	it("rewrites staged runtime and type imports without rewriting unrelated strings", () => {
 		const map = loadNpmScopeMap();
 		const source =
-			'import { value } from "@hobo/core";\nexport { value } from "@hobo/core/total-access";\nconst text = "@hobo/core";\nconst lazy = import("@hobo/core");\nconst resolved = import.meta.resolve("@hobo/core");\nconst config = { runtimeModule: "@hobo/runtime" };\n';
+			'import { value } from "@hobo/core";\nexport { value } from "@hobo/core/total-access";\nconst text = "@hobo/core";\nconst lazy = import("@hobo/core");\nconst resolved = import.meta.resolve("@hobo/core");\nconst config = { runtimeModule: "@hobo/runtime-core" };\n';
 		const rewritten = rewriteSdkSpecifiers("entry.js", source, map.packages);
 		expect(rewritten.text).toContain('from "@hobo-labs/core"');
 		expect(rewritten.text).toContain('from "@hobo-labs/core/total-access"');
 		expect(rewritten.text).toContain('import("@hobo-labs/core")');
 		expect(rewritten.text).toContain('import.meta.resolve("@hobo-labs/core")');
 		expect(rewritten.text).toContain('const text = "@hobo/core"');
-		expect(rewritten.text).toContain('runtimeModule: "@hobo-labs/runtime"');
+		expect(rewritten.text).toContain(
+			'runtimeModule: "@hobo-labs/runtime-core"',
+		);
 		expect(
 			rewriteSdkSpecifiers(
 				"entry.js",
@@ -142,7 +144,8 @@ describe("stage-sdk-artifacts", () => {
 		).toThrow("ambiguous SDK require binding");
 	});
 	it("keeps source-map columns aligned after a package name changes", () => {
-		const source = 'import "@hobo/core"; import "@hobo/wit"; const next = 1;';
+		const source =
+			'import "@hobo/core"; import "@hobo/runtime-wit"; const next = 1;';
 		const rewritten = rewriteSdkSpecifiers(
 			"entry.js",
 			source,

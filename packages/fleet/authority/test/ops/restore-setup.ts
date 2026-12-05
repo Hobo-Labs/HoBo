@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { FleetEventStore } from "@hobo/fleet";
+import type { FleetEventStore } from "@hobo/fleet-core";
 import {
 	createRuntimeLocalEventStore,
 	defaultDbPath,

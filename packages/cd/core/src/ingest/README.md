@@ -1,6 +1,6 @@
-# `@hobo/cd/ingest`: push ingress for Freight
+# `@hobo/cd-core/ingest`: push ingress for Freight
 
-Freight normally enters HoBo CD by pull: `@hobo/cd/sources` (WP2) polls
+Freight normally enters HoBo CD by pull: `@hobo/cd-core/sources` (WP2) polls
 registries, Git, package indexes and HoBo CI, with a verified read. This
 folder holds the optional push paths and the trusted-publisher verifier
 (D3, I15). It is work package WP1.
@@ -73,7 +73,7 @@ A later record for the same name replaces the earlier one.
 3. `exp` and `nbf` hold within the injected clock skew (default
    `CD_DEFAULTS.dpopSkewMs`, 60 s). `nbf` is required.
 4. The audience matches a publisher's.
-5. The signature verifies against the issuer JWKS, using `@hobo/identity`
+5. The signature verifies against the issuer JWKS, using `@hobo/identity-core`
    `verifyJwtWithJwks`. The JWKS is reached by OIDC discovery over the
    injected `HttpTransport`. Discovery must name the same issuer, and
    `jwks_uri` must be https.

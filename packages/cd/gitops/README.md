@@ -1,12 +1,12 @@
 # `@hobo/cd-gitops`
 
-A `PublisherPort` (frozen in `@hobo/cd`) for Camps in **publisher** reconciler
+A `PublisherPort` (frozen in `@hobo/cd-core`) for Camps in **publisher** reconciler
 mode (ADR-0182: D14). It renders a Set as an **Argo CD `Application`**
 or a **Flux `Kustomization`**, commits it through a Git host's HTTP API
 (**GitHub, GitLab, Gitea/Forgejo, Bitbucket Cloud**), and reports convergence
 only from the engine's own status API.
 
-Vendor vocabulary lives here, outside the neutral `@hobo/cd` core (I11). A
+Vendor vocabulary lives here, outside the neutral `@hobo/cd-core` core (I11). A
 broker policy's `argo-cd` publisher target resolves through a
 `PublisherRegistry` to this package's Argo CD publisher.
 

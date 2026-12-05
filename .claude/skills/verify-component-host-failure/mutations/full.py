@@ -54,7 +54,7 @@ def check(case):
             changed = changed.replace(append_guard, '#append(event: ComponentHostEvent): void {', 1)
         target.write_text(changed)
         env = {**os.environ, 'COMPONENT_FAILURE_VERIFY_PACKAGE_ROOT': str(scratch)}
-        result = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
+        result = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
         output = result.stdout
         if (result.returncode == 0 or 'FAIL  test/component-host-failure.test.ts >' not in output
                 or 'AssertionError' not in output or 'Failed Suites' in output
@@ -66,7 +66,7 @@ with ThreadPoolExecutor(max_workers=int(os.environ.get('COMPONENT_FAILURE_MUTATI
     for _ in pool.map(check, cases):
         pass
 
-restored = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, timeout=900)
+restored = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, timeout=900)
 if restored.returncode:
     raise SystemExit(f'restored skill failed: {restored.returncode}')
 print('Restored full skill passed', flush=True)

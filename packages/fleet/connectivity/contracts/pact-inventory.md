@@ -1,7 +1,7 @@
-# @hobo/connectivity PACT inventory
+# @hobo/fleet-connectivity PACT inventory
 
 All external and package integration boundaries are exercised through
-`@hobo/contract-harness` consumer tests (`createMockProviderFromPact` /
+`@hobo/testing-contract-harness` consumer tests (`createMockProviderFromPact` /
 `createPactFetch`) with inventory + provider verification gates.
 
 | Boundary | Consumer | Provider | Protocol | Pact file/test | Provider verification | Mock used | Status |

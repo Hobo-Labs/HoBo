@@ -21,14 +21,14 @@
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/contract-harness": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run"
 	},
 	"license": "MIT"

@@ -8,7 +8,10 @@
 // remediation).
 import { readFileSync } from "node:fs";
 import { create, toJson } from "@bufbuild/protobuf";
-import { CredentialRequestSchema, EnrollmentRequestSchema } from "@hobo/fleet";
+import {
+	CredentialRequestSchema,
+	EnrollmentRequestSchema,
+} from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import { ReconcileStatus } from "../src/_generated/cd_pb.js";
 import { createHttpTransport } from "../src/agent/index.js";

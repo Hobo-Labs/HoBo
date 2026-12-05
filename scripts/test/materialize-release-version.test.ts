@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
 	releaseMaterializedEnvLines,
 	shouldTrustGateReleaseVersion,
-} from "../ci/materialize-release-version.mts";
+} from "../release/materialize-release-version.mts";
 import { parseReleaseRef } from "../lib/release-version.mts";
 
 describe("shouldTrustGateReleaseVersion", () => {
@@ -78,7 +78,7 @@ describe("materialize-release-version (gate trust integration)", () => {
 			const { spawnSync } = await import("node:child_process");
 			const result = spawnSync(
 				"node",
-				["--no-warnings", "scripts/ci/materialize-release-version.mts"],
+				["--no-warnings", "scripts/release/materialize-release-version.mts"],
 				{
 					cwd: join(import.meta.dirname, "..", ".."),
 					env: {

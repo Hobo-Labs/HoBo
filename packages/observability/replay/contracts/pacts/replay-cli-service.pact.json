@@ -12,7 +12,7 @@
         "status": 200,
         "body": {
           "ok": true,
-          "package": "@hobo/replay",
+          "package": "@hobo/observability-replay",
           "defaultLocalOn": true,
           "killEnv": "HOBO_REPLAY=0"
         }

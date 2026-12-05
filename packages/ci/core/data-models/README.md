@@ -44,7 +44,7 @@ enforce the same rule across all backends; literal values and ordinary names suc
 as `constructor` keep their normal meaning.
 
 Execution claims, offers, orders and receipts are not CI records: they are
-`@hobo/fleet/work` (claims through the `FLEET_CLAIMS` stream in
+`@hobo/fleet-core/work` (claims through the `FLEET_CLAIMS` stream in
 `@hobo/fleet-nats`), so this package keeps no fleet data model.
 
 `runner_route.proto` owns the runner order (`RunnerOrder`, its steps and retry

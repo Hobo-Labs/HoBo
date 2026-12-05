@@ -94,7 +94,7 @@ export function withoutPackageManager(
 		command: process.execPath,
 		args: [
 			"--experimental-strip-types",
-			join(facts.root, "scripts", "run-script.mts"),
+			join(facts.root, "scripts", "dev", "run-script.mts"),
 			name,
 			"--",
 			...scriptArgs,

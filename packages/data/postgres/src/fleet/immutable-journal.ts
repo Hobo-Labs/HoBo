@@ -2,12 +2,12 @@
  * established or restored member; freshness and rollback protection come from
  * an independently persisted hosting authority, not the database itself. */
 import { createHash } from "node:crypto";
+import { isJsonString } from "@hobo/data-core";
 import type {
 	ImmutableJournalMember,
 	ImmutableJournalSeal,
 	SealableImmutableJournalReplica,
-} from "@hobo/backend-routing";
-import { isJsonString } from "@hobo/data-core";
+} from "@hobo/economics-backend-routing";
 import { sqlAssignmentReplica } from "./assignment.js";
 import { type FleetLayout, parseFleetLayout } from "./layout.js";
 import {

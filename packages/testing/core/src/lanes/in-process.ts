@@ -30,7 +30,11 @@ import {
 import type { AddressInfo } from "node:net";
 import type { BindingResolverPort, Messaging } from "@hobo/core";
 import type { EngineBinding } from "@hobo/data-core";
-import type { DeliveryPort, ExperimentPort, SecretsPort } from "@hobo/identity";
+import type {
+	DeliveryPort,
+	ExperimentPort,
+	SecretsPort,
+} from "@hobo/identity-core";
 import { createLocalBindingResolver } from "@hobo/runtime-local";
 import {
 	assertNotInScheduleHandler,

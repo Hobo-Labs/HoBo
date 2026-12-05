@@ -1,5 +1,8 @@
 import { fromJsonString } from "@bufbuild/protobuf";
-import { compareFinancialTime, validFinancialTime } from "@hobo/broker";
+import {
+	compareFinancialTime,
+	validFinancialTime,
+} from "@hobo/economics-broker";
 import { type Configuration, ConfigurationSchema } from "./_generated/ci_pb.js";
 import { ciBudgetPolicy, ciRoutingObjective } from "./policy.js";
 import {

@@ -2,14 +2,24 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { RootConfigPath } from "./affected-lanes.mts";
 import {
-	RUNNER_ROUTING_PATH,
-	type JsonObject,
-	type JsonValue,
+	COMPARE_FILE_LIMIT,
+	classifyMergeGroup,
+	fullRun,
+	type MergeGroupPath,
+	ROOT_CONFIG_PATHS,
+	type WorkspaceGraph,
+	workspaceGraph,
+} from "./merge-group-classifier.mts";
+import {
 	asNumber,
 	asObject,
 	asText,
+	type JsonObject,
+	type JsonValue,
 	parseJson,
+	RUNNER_ROUTING_PATH,
 	readRunnerRouting,
 } from "./runner-routing.mts";
 
@@ -280,6 +290,7 @@ export type ProvenTreeDecision = Readonly<{
 	reason: string;
 	base?: string;
 	tree?: string;
+	testedBase?: string;
 	runId?: number;
 	pr?: number;
 }>;
@@ -359,6 +370,7 @@ export async function decideProvenTreeDelta(
 			reason: `proven-tree delta from ${proven} (pr ${entry.number}, run ${run.id})`,
 			base: proven,
 			tree,
+			testedBase: tested,
 			runId: run.id,
 			pr: entry.number,
 		};
@@ -621,6 +633,154 @@ export function provenTreeReads(options: {
 	return { pull, runs, artifacts, commit, contains };
 }
 
+export type CompareFiles = Readonly<{
+	aheadBy: number;
+	behindBy: number;
+	paths: readonly string[];
+	complete: boolean;
+}>;
+
+export type MergeGroupPathReads = Readonly<{
+	compare: (base: string, head: string) => Promise<CompareFiles | undefined>;
+	rootFile: (path: RootConfigPath, sha: string) => Promise<string | undefined>;
+}>;
+
+function compareFiles(
+	answer: JsonObject | undefined,
+): CompareFiles | undefined {
+	const aheadBy = asNumber(answer?.ahead_by);
+	const behindBy = asNumber(answer?.behind_by);
+	const rows = answer?.files;
+	if (aheadBy === undefined || behindBy === undefined || !Array.isArray(rows))
+		return undefined;
+	const paths: string[] = [];
+	for (const row of rows) {
+		const file = asObject(row);
+		const name = asText(file?.filename);
+		if (!name) return undefined;
+		paths.push(name);
+		const previous = asText(file?.previous_filename);
+		if (previous) paths.push(previous);
+	}
+	return {
+		aheadBy,
+		behindBy,
+		paths,
+		complete: rows.length < COMPARE_FILE_LIMIT,
+	};
+}
+
+export function mergeGroupPathReads(options: {
+	apiUrl: string;
+	repository: string;
+	token: string;
+	fetch: FetchJson;
+}): MergeGroupPathReads {
+	const [owner, repo] = options.repository.split("/");
+	const usable = Boolean(owner && repo && options.token);
+	const base = `${options.apiUrl.replace(/\/$/u, "")}/repos/${owner}/${repo}`;
+	const read = async (path: string) => {
+		if (!usable) return undefined;
+		try {
+			return await readGithubJson(
+				options.fetch,
+				`${base}${path}`,
+				options.token,
+			);
+		} catch {
+			return undefined;
+		}
+	};
+	const compare = async (from: string, to: string) =>
+		SHA.test(from) && SHA.test(to)
+			? compareFiles(await read(`/compare/${from}...${to}`))
+			: undefined;
+	const rootFile = async (path: RootConfigPath, sha: string) => {
+		if (!SHA.test(sha)) return undefined;
+		const answer = await read(
+			`/contents/${encodeURIComponent(path)}?ref=${sha}`,
+		);
+		const content = asText(answer?.content);
+		return asText(answer?.encoding) === "base64" && content !== undefined
+			? Buffer.from(content, "base64").toString("utf8")
+			: undefined;
+	};
+	return { compare, rootFile };
+}
+
+export async function decideMergeGroupPath(
+	input: Readonly<{
+		proven: ProvenTreeDecision;
+		baseSha: string;
+		headSha: string;
+		reads: MergeGroupPathReads;
+		graph: () => WorkspaceGraph;
+	}>,
+): Promise<MergeGroupPath> {
+	const tested = lower(input.proven.testedBase) ?? "";
+	if (!input.proven.proven || !SHA.test(tested))
+		return fullRun("no-evidence", input.proven.reason);
+	const base = lower(input.baseSha) ?? "";
+	const head = lower(input.headSha) ?? "";
+	if (!SHA.test(base) || !SHA.test(head))
+		return fullRun("no-evidence", "the merge group's commits are not known");
+	const [group, drift] = await Promise.all([
+		input.reads.compare(base, head),
+		input.reads.compare(tested, base),
+	]);
+	if (group === undefined || drift === undefined)
+		return fullRun("no-evidence", "a diff could not be read");
+	if (drift.behindBy !== 0)
+		return fullRun(
+			"tested-base-drift",
+			"the tested base is not an ancestor of the merge group's base",
+		);
+	const contents = new Map<string, string | undefined>();
+	for (const path of ROOT_CONFIG_PATHS) {
+		if (!drift.paths.includes(path)) continue;
+		const [before, after] = await Promise.all([
+			input.reads.rootFile(path, tested),
+			input.reads.rootFile(path, base),
+		]);
+		contents.set(`base:${path}`, before);
+		contents.set(`head:${path}`, after);
+	}
+	try {
+		return classifyMergeGroup({
+			group: { paths: group.paths, complete: group.complete },
+			drift: { paths: drift.paths, complete: drift.complete },
+			driftCommits: drift.aheadBy,
+			graph: input.graph(),
+			driftRootFile: (path, side) => contents.get(`${side}:${path}`),
+		});
+	} catch (error) {
+		return fullRun(
+			"no-evidence",
+			`the classifier could not run: ${error instanceof Error ? error.message : "unknown error"}`,
+		);
+	}
+}
+
+export function logMergeGroupPath(
+	eventName: string,
+	path: MergeGroupPath,
+): void {
+	if (eventName !== "merge_group") return;
+	const rule = path.path === "full" ? ` (${path.rule})` : "";
+	const reason = path.reason.replace(/[\r\n]+/gu, " ");
+	console.log(`merge-group path: ${path.path}${rule}: ${reason}`);
+	console.log(
+		`::notice title=hobo-merge-group-path::${path.path}${rule}: ${reason}`,
+	);
+}
+
+export function writeSmokeOutput(env: NodeJS.ProcessEnv, smoke: boolean): void {
+	const output = env.GITHUB_OUTPUT?.trim();
+	const line = `smoke=${smoke}\n`;
+	if (output) appendFileSync(output, line);
+	else process.stdout.write(line);
+}
+
 function readCommittedPolicy(): string | undefined {
 	try {
 		return readFileSync(
@@ -727,22 +887,47 @@ export async function main(env: NodeJS.ProcessEnv): Promise<PrFabricDecision> {
 		},
 		evidence,
 	);
-	logDecision(decision);
-	writeDecisionOutputs(env, decision);
-	const proven = decision.reuse
-		? { proven: false, reason: "the whole tree is reused" }
-		: await decideProvenTreeDelta({
-				eventName,
-				ref,
-				enabled,
-				repository,
-				workflowBasename,
-				baseSha,
-				reads: provenTreeReads({ ...evidence, repository, workflowBasename }),
-			});
+	if (decision.reuse) {
+		logDecision(decision);
+		writeDecisionOutputs(env, decision);
+		writeProvenTreeOutputs(env, {
+			proven: false,
+			reason: "the whole tree is reused",
+		});
+		writeSmokeOutput(env, false);
+		return decision;
+	}
+	const proven = await decideProvenTreeDelta({
+		eventName,
+		ref,
+		enabled,
+		repository,
+		workflowBasename,
+		baseSha,
+		reads: provenTreeReads({ ...evidence, repository, workflowBasename }),
+	});
 	logProvenTree(proven);
+	const path = await decideMergeGroupPath({
+		proven,
+		baseSha,
+		headSha,
+		reads: mergeGroupPathReads({ ...evidence, repository }),
+		graph: () => workspaceGraph(),
+	});
+	logMergeGroupPath(eventName, path);
+	let final: PrFabricDecision = decision;
+	if (path.path === "fast") {
+		const reason = `the merge-group classifier chose the fast path: ${path.reason}`;
+		final =
+			proven.runId === undefined
+				? { reuse: true, reason }
+				: { reuse: true, reason, runId: proven.runId };
+	}
+	logDecision(final);
+	writeDecisionOutputs(env, final);
 	writeProvenTreeOutputs(env, proven);
-	return decision;
+	writeSmokeOutput(env, path.path === "fast");
+	return final;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

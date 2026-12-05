@@ -8,7 +8,7 @@ import {
 	PricingCatalogSchema,
 	parseDecimal,
 	TierSchema,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import type {
 	BillableDefinition,
 	BillingPlan,

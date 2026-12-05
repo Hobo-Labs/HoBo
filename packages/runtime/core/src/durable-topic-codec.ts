@@ -7,6 +7,10 @@ import {
 	parseDurableMessagingOperation,
 } from "@hobo/core";
 
+const apply = Reflect.apply;
+const includes = Array.prototype.includes;
+const some = Array.prototype.some;
+
 function invalid(): never {
 	throw new TypeError("durable_topic.invalid_value");
 }
@@ -27,11 +31,12 @@ export function record(
 	const keys = Reflect.ownKeys(value);
 	if (
 		keys.length > required.length + optional.length ||
-		keys.some(
-			(key) =>
+		apply(some, keys, [
+			(key: string | symbol) =>
 				typeof key !== "string" ||
-				(!required.includes(key) && !optional.includes(key)),
-		)
+				(!apply(includes, required, [key]) &&
+					!apply(includes, optional, [key])),
+		])
 	)
 		return invalid();
 	const result: Record<string, unknown> = Object.create(null);
@@ -46,7 +51,8 @@ export function record(
 			return invalid();
 		result[key] = descriptor.value;
 	}
-	if (required.some((key) => !Object.hasOwn(result, key))) return invalid();
+	if (apply(some, required, [(key: string) => !Object.hasOwn(result, key)]))
+		return invalid();
 	return result;
 }
 export function array(value: unknown, max: number): unknown[] {

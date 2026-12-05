@@ -1,4 +1,4 @@
-import { DepartureAction } from "@hobo/cd";
+import { DepartureAction } from "@hobo/cd-core";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import {
 	arrayAt,

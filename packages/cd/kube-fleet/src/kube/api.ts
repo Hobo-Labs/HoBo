@@ -2,7 +2,7 @@
 // kubeconfig, no ambient credentials. The bearer token is resolved per call
 // from the CredentialResolver (bearer, or the host-side exec plugin's
 // ExecCredential status), placed in the Authorization header and nowhere else.
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import type {
 	HttpTransport,
 	JsonObject,

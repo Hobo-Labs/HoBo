@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { type CredentialResolver, SetRecordSchema } from "@hobo/cd";
+import { type CredentialResolver, SetRecordSchema } from "@hobo/cd-core";
 import type { HttpTransport } from "@hobo/core";
 import {
 	BranchName,

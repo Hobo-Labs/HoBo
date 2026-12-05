@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { verify } from "node:crypto";
 import type { JsonObject, JsonValue } from "@hobo/core";
-import { KeyAlgorithm, type PublicJwk } from "@hobo/fleet";
-import { parsePublicJwk } from "@hobo/fleet/keys";
+import { KeyAlgorithm, type PublicJwk } from "@hobo/fleet-core";
+import { parsePublicJwk } from "@hobo/fleet-core/keys";
 import { algorithmOf, type Identity, publicJwkJson } from "./device-keys.js";
 import { isJsonObject, isJsonString, parseJsonText } from "./json.js";
 

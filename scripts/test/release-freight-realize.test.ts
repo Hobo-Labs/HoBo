@@ -21,8 +21,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ReleaseFreightBlockedError } from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
-import { slow } from "../../apps/hobo/test/support/slow.js";
-import { camps } from "../../release/hobo-release.delivery.ts";
+import { slow } from "../../apps/cli/test/support/slow.js";
+import { camps } from "../../deploy/release/train.delivery.ts";
 import {
 	HOBO_CLI_DIST,
 	openReleaseCd,
@@ -40,12 +40,12 @@ import {
 	releaseSource,
 	releaseWorkflowCredentials,
 	releaseWorkflowGithubAppScopeAllowed,
-} from "../ci/create-github-release.mts";
+} from "../release/create-github-release.mts";
 import {
 	promoteSiteStable,
 	qualifySiteCandidate,
 	qualifySiteRelease,
-} from "../deploy-site.mts";
+} from "../release/deploy-site.mts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -65,18 +65,18 @@ const built = existsSync(HOBO_CLI_DIST);
 // missing build fails the lane instead of skipping the proof.
 if (!built && process.env.HOBO_RELEASE_REALIZE_REQUIRED === "1")
 	throw new Error(
-		`release-freight-realize: ${HOBO_CLI_DIST} is missing; build @hobo/hobo first`,
+		`release-freight-realize: ${HOBO_CLI_DIST} is missing; build @hobo/cli first`,
 	);
 
 // The providers' offline worlds load only when the built packages they import
 // exist (the suite skips visibly otherwise).
 type Fixtures = Readonly<{
-	FakeRegistryWorld: typeof import("../../packages/providers/oci-registry/test/support/fake-registry.ts").FakeRegistryWorld;
-	image: typeof import("../../packages/providers/oci-registry/test/support/fixtures.ts").image;
-	declareLatin1Transport: typeof import("../../packages/providers/oci-registry/src/byte-transport.ts").declareLatin1Transport;
-	githubWorld: typeof import("../../packages/providers/github/test/support/world.ts").githubWorld;
+	FakeRegistryWorld: typeof import("../../packages/providers/cloud/oci-registry/test/support/fake-registry.ts").FakeRegistryWorld;
+	image: typeof import("../../packages/providers/cloud/oci-registry/test/support/fixtures.ts").image;
+	declareLatin1Transport: typeof import("../../packages/providers/cloud/oci-registry/src/byte-transport.ts").declareLatin1Transport;
+	githubWorld: typeof import("../../packages/providers/cloud/github/test/support/world.ts").githubWorld;
 	TOKEN: string;
-	npm: typeof import("../../packages/providers/npm/test/support/world.ts");
+	npm: typeof import("../../packages/providers/cloud/npm/test/support/world.ts");
 	signer: typeof import("../../packages/cd/core/src/provenance/signer.ts");
 	sigstore: typeof import("../../packages/cd/core/test/provenance/sigstore-fixture.ts");
 }>;
@@ -86,7 +86,7 @@ type HttpTransport = InstanceType<Fixtures["FakeRegistryWorld"]>["transport"];
 type TransportRequest = Parameters<HttpTransport>[0];
 if (!built)
 	console.warn(
-		`release-freight-realize: skipping (no ${HOBO_CLI_DIST}; build @hobo/hobo first)`,
+		`release-freight-realize: skipping (no ${HOBO_CLI_DIST}; build @hobo/cli first)`,
 	);
 
 /** A CD clock that advances on every read: verification windows elapse at once. */
@@ -193,21 +193,21 @@ function journalText(home: string): string {
 }
 
 describe.skipIf(!built)(
-	"HoBo releases realize through @hobo/cd (offline)",
+	"HoBo releases realize through @hobo/cd-core (offline)",
 	{ timeout: slow(120_000) },
 	() => {
 		beforeAll(async () => {
 			const registry = await import(
-				"../../packages/providers/oci-registry/test/support/fake-registry.ts"
+				"../../packages/providers/cloud/oci-registry/test/support/fake-registry.ts"
 			);
 			const images = await import(
-				"../../packages/providers/oci-registry/test/support/fixtures.ts"
+				"../../packages/providers/cloud/oci-registry/test/support/fixtures.ts"
 			);
 			const github = await import(
-				"../../packages/providers/github/test/support/world.ts"
+				"../../packages/providers/cloud/github/test/support/world.ts"
 			);
 			const bytes = await import(
-				"../../packages/providers/oci-registry/src/byte-transport.ts"
+				"../../packages/providers/cloud/oci-registry/src/byte-transport.ts"
 			);
 			expect([github.OWNER, github.REPO]).toEqual([OWNER, REPO]);
 			fx = {
@@ -216,7 +216,9 @@ describe.skipIf(!built)(
 				declareLatin1Transport: bytes.declareLatin1Transport,
 				githubWorld: github.githubWorld,
 				TOKEN: github.TOKEN,
-				npm: await import("../../packages/providers/npm/test/support/world.ts"),
+				npm: await import(
+					"../../packages/providers/cloud/npm/test/support/world.ts"
+				),
 				signer: await import("../../packages/cd/core/src/provenance/signer.ts"),
 				sigstore: await import(
 					"../../packages/cd/core/test/provenance/sigstore-fixture.ts"
@@ -230,7 +232,7 @@ describe.skipIf(!built)(
 				process.execPath,
 				[
 					"--no-warnings",
-					join(ROOT, "apps", "hobo", "dist", "bin", "hobo.js"),
+					join(ROOT, "apps", "cli", "dist", "bin", "hobo.js"),
 					"deploy",
 					"camp",
 					"list",
@@ -255,7 +257,7 @@ describe.skipIf(!built)(
 				process.execPath,
 				[
 					"--no-warnings",
-					join(ROOT, "apps", "hobo", "dist", "bin", "hobo.js"),
+					join(ROOT, "apps", "cli", "dist", "bin", "hobo.js"),
 					"deploy",
 					"pipeline",
 					"apply",

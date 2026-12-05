@@ -4,8 +4,8 @@ import {
 	agent,
 	CapabilityDeniedError,
 	createWorkflowEngine,
-} from "@hobo/runtime";
-import { replayRun } from "@hobo/runtime/replay";
+} from "@hobo/runtime-core";
+import { replayRun } from "@hobo/runtime-core/replay";
 import { describe, expect, it } from "vitest";
 
 import {

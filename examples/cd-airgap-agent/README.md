@@ -25,7 +25,7 @@ binary (R7).
 
 ```sh
 # On a connected machine: pack the CLI and its dependencies.
-npm pack @hobo/cli && npm install --global --offline --cache ./npm-cache ./hobo-cli-*.tgz
+npm pack @hobo/commands && npm install --global --offline --cache ./npm-cache ./hobo-cli-*.tgz
 # Copy hobo-cli-*.tgz and ./npm-cache across the air gap, then on the plant host:
 npm install --global --offline --cache ./npm-cache ./hobo-cli-*.tgz
 

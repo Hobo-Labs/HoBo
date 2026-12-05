@@ -5,7 +5,7 @@
 // Station only) and that no target credential ever reaches the Station.
 import { create, toJson } from "@bufbuild/protobuf";
 import type { HttpTransport, TransportRequest } from "@hobo/core";
-import { EnrollmentRequestSchema, parseMemberId } from "@hobo/fleet";
+import { EnrollmentRequestSchema, parseMemberId } from "@hobo/fleet-core";
 import {
 	type ReconcileObservationRecord,
 	ReconcileObservationRecordSchema,

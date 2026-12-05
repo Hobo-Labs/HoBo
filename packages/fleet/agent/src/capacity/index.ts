@@ -1,4 +1,4 @@
-import type { CapacitySource } from "@hobo/fleet";
+import type { CapacitySource } from "@hobo/fleet-core";
 import {
 	HOST_PROBES,
 	parseHostCapacityOptions,

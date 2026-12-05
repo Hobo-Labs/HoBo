@@ -234,7 +234,7 @@ export function cdOpenApi(): CdOpenApiDocument {
 			title: "HoBo CD read API",
 			version: "0.1.0",
 			description:
-				"Read-only views and the SSE fact stream of @hobo/cd, mounted under /v1/cd/ by @hobo/control-api beside the delivery feed. Envelope: {ok:true,value} | {ok:false,reasons}.",
+				"Read-only views and the SSE fact stream of @hobo/cd-core, mounted under /v1/cd/ by @hobo/ui-control-api beside the delivery feed. Envelope: {ok:true,value} | {ok:false,reasons}.",
 		},
 		paths: {
 			"/v1/cd/openapi.json": {
@@ -322,7 +322,7 @@ export function cdOpenApi(): CdOpenApiDocument {
 			"/v1/cd/stream": {
 				get: {
 					summary:
-						"SSE stream of every @hobo/cd journal fact; resume with Last-Event-ID",
+						"SSE stream of every @hobo/cd-core journal fact; resume with Last-Event-ID",
 					parameters: [
 						{
 							name: "Last-Event-ID",

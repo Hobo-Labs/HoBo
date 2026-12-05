@@ -65,4 +65,4 @@ export {
 	type UpcasterRegistry,
 } from "./upcaster.js";
 
-export const HOBO_DATA_PACKAGE = "@hobo/data";
+export const HOBO_DATA_PACKAGE = "@hobo/data-cqrs";

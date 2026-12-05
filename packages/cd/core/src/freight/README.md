@@ -1,4 +1,4 @@
-# `@hobo/cd/freight`: the Freight ledger
+# `@hobo/cd-core/freight`: the Freight ledger
 
 Freight is the immutable, content-addressed unit HoBo CD promotes (D2): one
 Bindle's declaration hash, its artifact digests by kind, where it came from,

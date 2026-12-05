@@ -1,10 +1,10 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { must } from "@hobo/core/total-access";
 import {
 	createMockProviderFromPact,
 	loadPactDirectory,
-} from "@hobo/contract-harness";
-import { must } from "@hobo/core/total-access";
+} from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 
 const contractsDir = path.resolve(

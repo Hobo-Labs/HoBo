@@ -24,7 +24,7 @@ import {
 	ThresholdCheckRecordSchema,
 	VerificationSpecRecordSchema,
 	WindowKind,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 
 export const RAIL = "rail-eu-storage";
 

@@ -9,7 +9,7 @@ Camp **component host** for `componentHost=oci`.
 ## Kubectl transport (PACT boundary)
 
 All cluster I/O goes through `KubectlTransport` — an HTTP-shaped port matching
-`@hobo/contract-harness` `PactRequest` / `PactResponse`:
+`@hobo/testing-contract-harness` `PactRequest` / `PactResponse`:
 
 | Path | Role |
 |------|------|
@@ -36,7 +36,7 @@ import {
   createOciRuntimeHost,
   createKubectlKubernetesClient,
 } from "@hobo/runtime-oci";
-import { createMockProviderFromPact, loadPactDirectory } from "@hobo/contract-harness";
+import { createMockProviderFromPact, loadPactDirectory } from "@hobo/testing-contract-harness";
 
 // production
 const host = createOciRuntimeHost();

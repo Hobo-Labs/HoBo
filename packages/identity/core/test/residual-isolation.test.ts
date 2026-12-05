@@ -18,7 +18,7 @@ describe("residual secrets isolation", () => {
 		const pkg = JSON.parse(
 			readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 		) as { dependencies?: Record<string, string> };
-		expect(pkg.dependencies?.["@hobo/adapter-openbao"]).toBeUndefined();
+		expect(pkg.dependencies?.["@hobo/secrets-openbao"]).toBeUndefined();
 		expect(JSON.stringify(pkg.dependencies ?? {})).not.toMatch(/openbao/i);
 	});
 
@@ -32,7 +32,7 @@ describe("residual secrets isolation", () => {
 			createLocalStationSecretsPort({
 				env: { HOBO_LOCAL_SECRETS_BACKEND: "openbao" },
 			}),
-		).toThrow(/@hobo\/adapter-openbao/);
+		).toThrow(/@hobo\/secrets-openbao/);
 	});
 
 	it("agent/events never receive residual material", async () => {

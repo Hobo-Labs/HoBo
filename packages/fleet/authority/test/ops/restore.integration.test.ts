@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { fromBinary } from "@bufbuild/protobuf";
-import { MemberRecordSchema, MemberState } from "@hobo/fleet";
-import { verifyAuditChain } from "@hobo/fleet/audit";
+import { MemberRecordSchema, MemberState } from "@hobo/fleet-core";
+import { verifyAuditChain } from "@hobo/fleet-core/audit";
 import { describe, expect, it } from "vitest";
 import { backupArchive, restoreArchive } from "../../src/ops/archive.js";
 import { checkIncarnation } from "../../src/ops/incarnation.js";

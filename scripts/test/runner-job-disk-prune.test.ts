@@ -10,11 +10,12 @@ import {
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
 import {
 	DF_SAMPLE_TIMEOUT_MS,
 	DOCKER_COMMAND_TIMEOUT_MS,
+	dockerCapturesOutput,
 	runDocker,
 	sampleAvailBytes,
 } from "../ci/runner-job-disk-prune.mts";
@@ -463,6 +464,93 @@ process.exit(result.status === 0 ? 0 : 1);
 			assert.equal(child.status, 0, child.stderr);
 			assert.doesNotMatch(child.stdout ?? "", /SECRET=leak-me/u);
 			assert.match(child.stderr ?? "", /CAPTURED=.*SECRET=leak-me/u);
+		} finally {
+			process.env.PATH = previousPath;
+			rmSync(bin, { recursive: true, force: true });
+		}
+	});
+
+	it("captures docker stdout for info, image inspect, and image ls only", () => {
+		const cases: ReadonlyArray<{
+			readonly args: readonly string[];
+			readonly capture: boolean;
+		}> = [
+			{ args: ["info"], capture: true },
+			{ args: ["info", "-f", "{{.DockerRootDir}}"], capture: true },
+			{
+				args: ["image", "inspect", "--format", "{{.Id}}", "ref"],
+				capture: true,
+			},
+			{
+				args: ["image", "ls", "--no-trunc", "--format", "{{json .}}"],
+				capture: true,
+			},
+			{ args: ["image", "rm", "--no-prune", "ref"], capture: false },
+			{ args: ["image", "prune", "-f"], capture: false },
+		];
+		for (const entry of cases) {
+			assert.equal(
+				dockerCapturesOutput(entry.args),
+				entry.capture,
+				entry.args.join(" "),
+			);
+		}
+		const bin = mkdtempSync(join(tmpdir(), "hobo-job-disk-capture-"));
+		const docker = [
+			"#!/bin/sh",
+			"echo STDOUT_MARKER",
+			"echo STDERR_MARKER >&2",
+			"",
+		].join("\n");
+		writeFileSync(join(bin, "docker"), docker, { mode: 0o755 });
+		const previousPath = process.env.PATH;
+		const helper = pathToFileURL(
+			join(root, "scripts/ci/runner-job-disk-prune.mts"),
+		).href;
+		const script = [
+			`import { runDocker } from "${helper}";`,
+			"const cases = [",
+			'["info"],',
+			'["image", "inspect", "--format", "{{.Id}}", "ref"],',
+			'["image", "ls", "--no-trunc", "--format", "{{json .}}"],',
+			'["image", "rm", "--no-prune", "ref"],',
+			'["image", "prune", "-f"],',
+			"];",
+			"for (const args of cases) {",
+			"const result = runDocker(args);",
+			'process.stderr.write(`CASE ${args.join(" ")} stdout=${JSON.stringify(result.stdout)} stderr=${JSON.stringify(result.stderr)}\\n`);',
+			"}",
+		].join("\n");
+		try {
+			const child = spawnSync(
+				process.execPath,
+				["--experimental-strip-types", "--input-type=module", "-e", script],
+				{
+					encoding: "utf8",
+					env: { ...process.env, PATH: `${bin}:${previousPath ?? ""}` },
+				},
+			);
+			assert.equal(child.status, 0, child.stderr);
+			const stderr = child.stderr ?? "";
+			const captured = /stdout="STDOUT_MARKER\\n" stderr="STDERR_MARKER\\n"/u;
+			assert.match(stderr, new RegExp(`CASE info ${captured.source}`, "u"));
+			assert.match(
+				stderr,
+				new RegExp(
+					`CASE image inspect --format \\{\\{\\.Id\\}\\} ref ${captured.source}`,
+					"u",
+				),
+			);
+			assert.match(
+				stderr,
+				new RegExp(
+					`CASE image ls --no-trunc --format \\{\\{json \\.\\}\\} ${captured.source}`,
+					"u",
+				),
+			);
+			assert.match(stderr, /CASE image rm --no-prune ref stdout="" stderr=""/u);
+			assert.match(stderr, /CASE image prune -f stdout="" stderr=""/u);
+			assert.equal((child.stdout ?? "").split("STDOUT_MARKER").length - 1, 2);
 		} finally {
 			process.env.PATH = previousPath;
 			rmSync(bin, { recursive: true, force: true });

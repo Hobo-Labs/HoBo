@@ -63,7 +63,7 @@ const valid = () =>
 	});
 
 describe.skipIf(cue === undefined)(
-	"placement.cue agrees with the parse boundary (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"placement.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it("vets the placement, score snapshot and decision the engine records", async () => {
 			const store = new MemoryEventStore();

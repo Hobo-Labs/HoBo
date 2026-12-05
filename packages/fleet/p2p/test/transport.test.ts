@@ -5,8 +5,8 @@ import {
 	SessionPurpose,
 	type SignedEnvelope,
 	SignedEnvelopeSchema,
-} from "@hobo/fleet";
-import { runTransportConformance } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { runTransportConformance } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { createEndpointTransport, P2P_ALPN } from "../src/transport.js";
 import { createTestDeviceKeys } from "./support/device-keys.js";

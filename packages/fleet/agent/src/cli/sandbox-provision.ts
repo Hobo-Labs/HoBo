@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
-import { type FleetLog, SandboxTier } from "@hobo/fleet";
+import { type FleetLog, SandboxTier } from "@hobo/fleet-core";
 import {
 	type HostSetup,
 	linuxDriversFor,

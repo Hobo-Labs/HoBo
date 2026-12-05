@@ -1,18 +1,18 @@
 /* oxlint-disable anti-slop/no-chained-type-assertions, anti-slop/no-conditional-empty-object-spread, anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: test fixtures brand ids minted by the fake journal, build partial generated records, and read controlled JSON fixtures at the test boundary. */
 
 import {
+	createEffectSpec,
+	createResilienceProfile,
+	pureEffects,
+} from "@hobo/contracts";
+import {
 	HostingTransitionAction,
 	HostingTransitionPhase,
 	type HostingTransitionPlanInput,
 	type HostingTransitionProvider,
 	type HostingTransitionState,
 	type SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
-import {
-	createEffectSpec,
-	createResilienceProfile,
-	pureEffects,
-} from "@hobo/contracts";
+} from "@hobo/control-plane";
 import type { FenceToken } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import { ReconcileStatus } from "../../src/_generated/cd_pb.js";

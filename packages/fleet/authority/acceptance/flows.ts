@@ -19,13 +19,17 @@ import {
 	type WorkRunner,
 	type WorkStatus,
 	WorkSubmissionRequestSchema,
-} from "@hobo/fleet";
-import { jwkThumbprint, mintDpopProof, parsePublicJwk } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import {
+	jwkThumbprint,
+	mintDpopProof,
+	parsePublicJwk,
+} from "@hobo/fleet-core/keys";
 import {
 	createOciCommandRunner,
 	createOciCommandSource,
 	workDigest,
-} from "@hobo/fleet/work";
+} from "@hobo/fleet-core/work";
 import {
 	type FleetWorld,
 	ISSUER,

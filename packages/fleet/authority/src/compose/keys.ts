@@ -4,8 +4,8 @@ import {
 	type Outcome,
 	parseKeyId,
 	type Signer,
-} from "@hobo/fleet";
-import type { SecretsPort } from "@hobo/identity";
+} from "@hobo/fleet-core";
+import type { SecretsPort } from "@hobo/identity-core";
 
 const NOT_FOUND = "secret-not-found";
 const ED25519_PKCS8_PREFIX = Buffer.from(

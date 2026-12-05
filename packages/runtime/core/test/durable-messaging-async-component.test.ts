@@ -11,7 +11,7 @@ import { DURABLE_MESSAGING_WIT_INTERFACE } from "../src/durable-messaging-host.j
 
 const execFileAsync = promisify(execFile);
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const witRoot = join(packageRoot, "..", "..", "wasm", "wit");
+const witRoot = join(packageRoot, "..", "wit");
 const requireFromWit = createRequire(join(witRoot, "package.json"));
 const jcoApi = requireFromWit.resolve("@bytecodealliance/jco");
 const componentize = requireFromWit.resolve("componentize-qjs");
@@ -88,7 +88,7 @@ await writeFiles(output.files, { baseDir: ${JSON.stringify(out)} });
 			join(packageRoot, "src/durable-messaging-host.ts"),
 		).href;
 		const coreUrl = pathToFileURL(
-			join(packageRoot, "../../foundation/core/dist/index.js"),
+			join(packageRoot, "../../core/kernel/dist/index.js"),
 		).href;
 		const moduleUrl = pathToFileURL(join(out, "probe.js")).href;
 		await writeFile(

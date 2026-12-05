@@ -7,9 +7,9 @@ import {
 	parseMemberId,
 	type RegistryView,
 	Role,
-} from "@hobo/fleet";
-import { rankMembers } from "@hobo/fleet/observation";
-import type { checkClaim } from "@hobo/fleet/work";
+} from "@hobo/fleet-core";
+import { rankMembers } from "@hobo/fleet-core/observation";
+import type { checkClaim } from "@hobo/fleet-core/work";
 
 type CheckClaim = typeof checkClaim;
 

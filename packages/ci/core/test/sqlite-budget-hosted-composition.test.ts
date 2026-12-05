@@ -7,7 +7,7 @@ import {
 	createSqliteBudgetAdmissionAuthority,
 	HostingQuoteSchema,
 	ProviderAccountExposureSchema,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	AccountSchema,

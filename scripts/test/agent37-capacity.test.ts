@@ -439,7 +439,10 @@ describe("the PR batch spill to agent37", () => {
 			{
 				routingConfig: committedText,
 				eventPayload: sameRepositoryPullRequest,
-				fetch: readPublic,
+				fetch: async (url, init) =>
+					String(url).includes("/actions/runners")
+						? Response.json({ total_count: 0, runners: [] })
+						: readPublic(url, init),
 				observeAgent37Pool: async () => {
 					throw new Error("the pool must not be observed");
 				},

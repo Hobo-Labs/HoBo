@@ -20,7 +20,7 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*",
+		"@hobo/fleet-core": "workspace:*",
 		"@nats-io/jetstream": "3.4.0",
 		"@nats-io/jwt": "0.0.11",
 		"@nats-io/kv": "3.4.0",
@@ -36,7 +36,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run test/ --exclude '**/*.integration.test.ts' --passWithNoTests",
 		"test:unit": "vitest run test/ --exclude '**/*.integration.test.ts' --passWithNoTests",
 		"test:integration": "vitest run .integration.test. --passWithNoTests"

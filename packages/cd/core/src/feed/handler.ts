@@ -30,7 +30,7 @@ import {
 	EnrollmentRequestSchema,
 	type MemberId,
 	parseMemberId,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	EnrollmentState,
 	type ReasonRecord,

@@ -16,7 +16,7 @@ import {
 	parseCapabilityBinding,
 	parseSecretRef,
 	tryParseSecretRef,
-} from "@hobo/bindings";
+} from "@hobo/manifest-bindings";
 import type { JsonValue } from "../../json.js";
 
 import {

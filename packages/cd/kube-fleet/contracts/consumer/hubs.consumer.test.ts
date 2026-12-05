@@ -4,7 +4,7 @@
 // PropagationPolicy + ResourceBinding (policy.karmada.io/v1alpha1,
 // work.karmada.io/v1alpha2) and SIG-Multicluster ClusterProfile
 // (multicluster.x-k8s.io/v1alpha1).
-import { CampManagement, ReconcileStatus } from "@hobo/cd";
+import { CampManagement, ReconcileStatus } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import {
 	clusterProfileInventory,

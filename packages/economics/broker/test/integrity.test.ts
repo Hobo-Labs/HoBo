@@ -23,8 +23,8 @@ const catalog: BrokerCatalog = {
 	catalogHash: "sha256:catalog-abc",
 	definitions: () => [
 		{
-			id: "@hobo/provider-cloudflare:hobo:http-service",
-			providerId: "@hobo/provider-cloudflare",
+			id: "@hobo/cloud-cloudflare:hobo:http-service",
+			providerId: "@hobo/cloud-cloudflare",
 			port: "hobo:http-service",
 			features: [],
 			regions: ["us-east-1"],

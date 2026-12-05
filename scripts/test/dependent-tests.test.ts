@@ -262,7 +262,7 @@ describe("workspace test shards on this repository", () => {
 				part.mode === "scoped" ? [...(part.vitestShards?.keys() ?? [])] : [],
 			),
 		);
-		assert.ok(sliceDirs.size > 0, "expected apps/hobo to be sliced");
+		assert.ok(sliceDirs.size > 0, "expected apps/cli to be sliced");
 		const seen = new Map<string, number>();
 		for (const part of parts) {
 			if (part.mode !== "scoped") continue;
@@ -294,24 +294,24 @@ describe("workspace test shards on this repository", () => {
 describe("vitest file shards of a heavy whole suite", () => {
 	const heavy: Repo = {
 		...extend(repo, {
-			"apps/hobo/package.json": manifest("@t/hobo", "vitest run"),
-			"apps/hobo/test/h1.test.ts": 'import { strict } from "node:assert";\n',
-			"apps/hobo/test/h2.test.ts": 'import { strict } from "node:assert";\n',
-			"apps/hobo/test/h3.test.ts": 'import { strict } from "node:assert";\n',
-			"apps/hobo/test/h4.test.ts": 'import { strict } from "node:assert";\n',
+			"apps/cli/package.json": manifest("@t/hobo", "vitest run"),
+			"apps/cli/test/h1.test.ts": 'import { strict } from "node:assert";\n',
+			"apps/cli/test/h2.test.ts": 'import { strict } from "node:assert";\n',
+			"apps/cli/test/h3.test.ts": 'import { strict } from "node:assert";\n',
+			"apps/cli/test/h4.test.ts": 'import { strict } from "node:assert";\n',
 		}),
 		workspaces: [
 			...repo.workspaces,
-			{ dir: "apps/hobo", name: "@t/hobo", dependencies: [] },
+			{ dir: "apps/cli", name: "@t/hobo", dependencies: [] },
 		],
 	};
 	const durations = {
 		defaultSeconds: 1,
-		seconds: new Map<string, number>([["apps/hobo", 180]]),
+		seconds: new Map<string, number>([["apps/cli", 180]]),
 	};
 	const plan: TestPlan = {
 		mode: "scoped",
-		full: ["apps/hobo"],
+		full: ["apps/cli"],
 		subsets: new Map(),
 		skipped: [],
 	};
@@ -331,23 +331,23 @@ describe("vitest file shards of a heavy whole suite", () => {
 		const indexes = parts.flatMap(
 			(part) =>
 				(part.mode === "scoped"
-					? part.vitestShards?.get("apps/hobo")
+					? part.vitestShards?.get("apps/cli")
 					: undefined
 				)?.indexes ?? [],
 		);
 		assert.deepEqual(indexes.sort(), [0, 1, 2, 3]);
 		for (const part of parts) {
 			if (part.mode !== "scoped") continue;
-			const spec = part.vitestShards?.get("apps/hobo");
+			const spec = part.vitestShards?.get("apps/cli");
 			assert.ok(spec, "every shard carries a file shard of the heavy suite");
 			assert.equal(spec.count, 4);
-			assert.ok(!part.full.includes("apps/hobo"));
+			assert.ok(!part.full.includes("apps/cli"));
 		}
 	});
 
 	it("keeps the heavy suite whole when its script is not plain vitest", () => {
 		const custom = extend(heavy, {
-			"apps/hobo/package.json": manifest(
+			"apps/cli/package.json": manifest(
 				"@t/hobo",
 				"pnpm run build && vitest run",
 			),
@@ -363,14 +363,14 @@ describe("vitest file shards of a heavy whole suite", () => {
 		);
 		assert.equal(part.mode, "scoped");
 		if (part.mode !== "scoped") return;
-		assert.deepEqual(part.full, ["apps/hobo"]);
+		assert.deepEqual(part.full, ["apps/cli"]);
 		assert.equal(part.vitestShards, undefined);
 	});
 
 	it("keeps the heavy suite whole under its target weight", () => {
 		const light = {
 			defaultSeconds: 1,
-			seconds: new Map(durations.seconds).set("apps/hobo", 45),
+			seconds: new Map(durations.seconds).set("apps/cli", 45),
 		};
 		const part = shardTestPlan(
 			plan,
@@ -383,14 +383,14 @@ describe("vitest file shards of a heavy whole suite", () => {
 		);
 		assert.equal(part.mode, "scoped");
 		if (part.mode !== "scoped") return;
-		assert.deepEqual(part.full, ["apps/hobo"]);
+		assert.deepEqual(part.full, ["apps/cli"]);
 	});
 
 	it("does not slice a dependent subset of the heavy package", () => {
 		const subset: TestPlan = {
 			mode: "scoped",
 			full: [],
-			subsets: new Map([["apps/hobo", ["test/h1.test.ts"]]]),
+			subsets: new Map([["apps/cli", ["test/h1.test.ts"]]]),
 			skipped: [],
 		};
 		const part = shardTestPlan(
@@ -404,7 +404,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 		);
 		assert.equal(part.mode, "scoped");
 		if (part.mode !== "scoped") return;
-		assert.deepEqual(part.subsets.get("apps/hobo"), ["test/h1.test.ts"]);
+		assert.deepEqual(part.subsets.get("apps/cli"), ["test/h1.test.ts"]);
 		assert.equal(part.vitestShards, undefined);
 	});
 
@@ -412,13 +412,13 @@ describe("vitest file shards of a heavy whole suite", () => {
 		assert.equal(planShardCount(plan, 8, { durations, repo: heavy }), 4);
 		const light = {
 			mode: "scoped",
-			full: ["apps/hobo"],
+			full: ["apps/cli"],
 			subsets: new Map(),
 			skipped: [],
 		} satisfies TestPlan;
 		const lightDurations = {
 			defaultSeconds: 1,
-			seconds: new Map<string, number>([["apps/hobo", 45]]),
+			seconds: new Map<string, number>([["apps/cli", 45]]),
 		};
 		assert.equal(
 			planShardCount(light, 8, { durations: lightDurations, repo: heavy }),
@@ -428,18 +428,18 @@ describe("vitest file shards of a heavy whole suite", () => {
 
 	it("runs one --only test task per vitest file shard", () => {
 		const graph: TestGraph = (dirs) => [
-			{ taskId: "@t/hobo#build", task: "build", directory: "apps/hobo" },
+			{ taskId: "@t/hobo#build", task: "build", directory: "apps/cli" },
 			{
 				taskId: "@t/adapter#build",
 				task: "build",
 				directory: "packages/adapter",
 			},
-			...(dirs.includes("apps/hobo")
+			...(dirs.includes("apps/cli")
 				? [
 						{
 							taskId: "@t/hobo#test",
 							task: "test",
-							directory: "apps/hobo",
+							directory: "apps/cli",
 						},
 					]
 				: []),
@@ -448,7 +448,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 			{
 				mode: "scoped",
 				full: [],
-				vitestShards: new Map([["apps/hobo", { count: 4, indexes: [2, 0] }]]),
+				vitestShards: new Map([["apps/cli", { count: 4, indexes: [2, 0] }]]),
 				subsets: new Map(),
 				skipped: [],
 			},
@@ -471,7 +471,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 				"turbo",
 				"run",
 				"test",
-				"--filter=./apps/hobo",
+				"--filter=./apps/cli",
 				"--only",
 				"--concurrency=1",
 				"--",
@@ -483,7 +483,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 				"turbo",
 				"run",
 				"test",
-				"--filter=./apps/hobo",
+				"--filter=./apps/cli",
 				"--only",
 				"--concurrency=1",
 				"--",
@@ -1345,7 +1345,7 @@ describe("planCommands", () => {
 						{
 							taskId: "@t/core#build",
 							task: "build",
-							directory: "packages/foundation/core",
+							directory: "packages/core/kernel",
 						},
 						{
 							taskId: "@t/lib#build",
@@ -1439,12 +1439,12 @@ describe("planCommands", () => {
 		}
 	});
 
-	it("the build-once call carries @hobo/hobo#test's extra dependsOn from the real turbo graph", () => {
+	it("the build-once call carries @hobo/cli#test's extra dependsOn from the real turbo graph", () => {
 		const commands = planCommands(
 			{
 				mode: "scoped",
 				full: [],
-				subsets: new Map([["apps/hobo", ["test/a.test.ts"]]]),
+				subsets: new Map([["apps/cli", ["test/a.test.ts"]]]),
 				skipped: [],
 			},
 			[],
@@ -1452,24 +1452,24 @@ describe("planCommands", () => {
 			turboTestGraph,
 		);
 		const build = commands[0] ?? [];
-		assert.ok(build.includes("@hobo/adapter-hono#build"));
-		assert.ok(build.includes("@hobo/hobo#build"));
-		assert.ok(!build.includes("@hobo/hobo#test"));
+		assert.ok(build.includes("@hobo/bindles-hono#build"));
+		assert.ok(build.includes("@hobo/cli#build"));
+		assert.ok(!build.includes("@hobo/cli#test"));
 		assert.ok(!build.includes("--"));
 	});
 
 	it("builds the hello-bindle adapter in the HoBo build closure", () => {
 		const run = spawnSync(
 			"pnpm",
-			["exec", "turbo", "run", "build", "--filter=@hobo/hobo", "--dry=json"],
+			["exec", "turbo", "run", "build", "--filter=@hobo/cli", "--dry=json"],
 			{ encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
 		);
 		assert.equal(run.status, 0, run.stderr);
 		const tasks: unknown = JSON.parse(run.stdout).tasks;
 		assert.ok(Array.isArray(tasks));
-		const build = tasks.find((task) => task.taskId === "@hobo/hobo#build");
+		const build = tasks.find((task) => task.taskId === "@hobo/cli#build");
 		assert.ok(build && Array.isArray(build.dependencies));
-		assert.ok(build.dependencies.includes("@hobo/adapter-hono#build"));
+		assert.ok(build.dependencies.includes("@hobo/bindles-hono#build"));
 	});
 });
 
@@ -1502,30 +1502,30 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 	const tiered = [
 		"packages/identity/auth-md",
-		"packages/cloud/claims",
+		"packages/core/claims",
 		"packages/testing/conformance",
-		"packages/packs/framework",
-		"packages/foundation/redaction",
-		"packages/providers/aws",
-		"packages/providers/browser-wasm",
-		"packages/providers/kubernetes",
-		"packages/providers/neon",
-		"packages/providers/netlify",
-		"packages/providers/prisma-postgres",
-		"packages/providers/ttl-sh",
-		"packages/providers/upstash",
-		"packages/providers/vercel",
-		"packages/capability/recipes",
+		"packages/providers/packs/framework",
+		"packages/core/redaction",
+		"packages/providers/cloud/aws",
+		"packages/providers/cloud/browser-wasm",
+		"packages/providers/cloud/kubernetes",
+		"packages/providers/data/neon",
+		"packages/providers/cloud/netlify",
+		"packages/providers/data/prisma-postgres",
+		"packages/providers/cloud/ttl-sh",
+		"packages/providers/data/upstash",
+		"packages/providers/cloud/vercel",
+		"packages/manifest/recipes",
 		"tools/redaction-test-harness",
 	];
 	const withTiered = (...others: string[]) => [...tiered, ...others].sort();
 
 	const merging = [
-		"packages/surfaces/cli",
-		"apps/hobo",
-		"packages/iac/alchemy",
-		"packages/runners/agent37",
-		"packages/secrets/store-claim",
+		"packages/core/commands",
+		"apps/cli",
+		"packages/providers/iac/alchemy",
+		"packages/providers/runners/agent37",
+		"packages/identity/secret-store-claim",
 	];
 	for (const [path, full] of [
 		["vitest.config.ts", withTiered(...merging)],
@@ -1544,15 +1544,15 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	it("runs a test that imports another package's source by relative path", () => {
 		assert.ok(
 			plan("packages/economics/broker/src/budget-signals.ts").subsets[
-				"packages/cloud/stations"
+				"packages/ci/core"
 			]?.includes("test/ci-routing.test.ts"),
 		);
 	});
 
 	for (const dir of [
-		"packages/foundation/core",
-		"packages/surfaces/cli",
-		"packages/governance/policy",
+		"packages/core/kernel",
+		"packages/core/commands",
+		"packages/core/policy",
 	])
 		it(`runs the dependents of ${dir} when its manifest or tsconfig changes`, () => {
 			const manifestOf = JSON.parse(
@@ -1578,8 +1578,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		});
 
 	it("plans a generated @hobo/core leaf by what imports it, not by core's `./`", () => {
-		const leaf =
-			"packages/foundation/core/src/_generated/actor_host_port_pb.ts";
+		const leaf = "packages/core/kernel/src/_generated/actor_host_port_pb.ts";
 		const repo = (tree ??= readRepo());
 		assert.ok(
 			repo.files.has(leaf),
@@ -1589,7 +1588,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		const through = [...repo.files]
 			.filter(
 				(file) =>
-					file.startsWith("packages/foundation/core/src/") &&
+					file.startsWith("packages/core/kernel/src/") &&
 					file !== leaf &&
 					reaches(file, new Set([leaf]), true) === leaf,
 			)
@@ -1600,10 +1599,10 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			`these modules of @hobo/core reach ${leaf}: ${through.join(", ")}. If one now imports it, the file is no longer a leaf: list its importers here or use another leaf. If none does, a string literal is read as a path again (the bare \`./\` edge).`,
 		);
 		const { full, skipped } = plan(leaf);
-		assert.ok(full.includes("packages/foundation/core"));
+		assert.ok(full.includes("packages/core/kernel"));
 		for (const dir of [
 			"packages/economics/broker",
-			"packages/governance/contracts",
+			"packages/core/contracts",
 			"packages/data/events",
 		])
 			assert.ok(

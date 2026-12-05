@@ -12,7 +12,11 @@
 
 import { createHash } from "node:crypto";
 import { toJson } from "@bufbuild/protobuf";
-import { type PublisherPort, type SetRecord, SetRecordSchema } from "@hobo/cd";
+import {
+	type PublisherPort,
+	type SetRecord,
+	SetRecordSchema,
+} from "@hobo/cd-core";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { GitopsEngine } from "./_generated/gitops_pb.js";
 import type { PublisherConfig } from "./config.js";

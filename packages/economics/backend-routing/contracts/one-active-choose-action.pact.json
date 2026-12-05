@@ -3,7 +3,7 @@
 	"provider": { "name": "hobo-backend-routing" },
 	"metadata": {
 		"pactSpecification": { "version": "3.0.0" },
-		"notes": "The chooseAction boundary of createOneActiveFleet (@hobo/fleet/assignment): the loop hands the current assignment and one NamedObservation per member (health as the hobo.fleet.Health value name); routeFleetByBudget answers a loss-tolerant fleet, decideFleet a database fleet. Replayed by test/choose-action-pact.test.ts."
+		"notes": "The chooseAction boundary of createOneActiveFleet (@hobo/fleet-core/assignment): the loop hands the current assignment and one NamedObservation per member (health as the hobo.fleet.Health value name); routeFleetByBudget answers a loss-tolerant fleet, decideFleet a database fleet. Replayed by test/choose-action-pact.test.ts."
 	},
 	"interactions": [
 		{

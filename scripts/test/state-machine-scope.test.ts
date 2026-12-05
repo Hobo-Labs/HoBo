@@ -15,34 +15,38 @@ import { testRunner } from "./support/test-runner.ts";
 const { describe, it } = await testRunner();
 
 const builtDirs = new Map([
-	["@hobo/hobo", "apps/hobo"],
-	["@hobo/dispatcher", "packages/economics/dispatcher"],
-	["@hobo/ci", "packages/ci/core"],
-	["@hobo/cd", "packages/cd/core"],
-	["@hobo/identity", "packages/identity/core"],
-	["@hobo/storage-sqlite", "packages/storage/sqlite"],
-	["@hobo/runtime", "packages/runtime/core"],
+	["@hobo/cli", "apps/cli"],
+	["@hobo/economics-dispatcher", "packages/economics/dispatcher"],
+	["@hobo/ci-core", "packages/ci/core"],
+	["@hobo/cd-core", "packages/cd/core"],
+	["@hobo/identity-core", "packages/identity/core"],
+	["@hobo/data-eventstore-sqlite", "packages/data/eventstore-sqlite"],
+	["@hobo/runtime-core", "packages/runtime/core"],
 ]);
 
 const baseWorkspaces: readonly Workspace[] = [
 	...BUILT_PACKAGES.map((name) => ({
 		dir: builtDirs.get(name) ?? name,
 		name,
-		dependencies: name === "@hobo/cd" ? ["@hobo/events", "zod"] : [],
+		dependencies: name === "@hobo/cd-core" ? ["@hobo/data-events", "zod"] : [],
 	})),
 	{
 		dir: "packages/data/events",
-		name: "@hobo/events",
+		name: "@hobo/data-events",
 		dependencies: ["@hobo/wire"],
 	},
 	{ dir: "packages/wire", name: "@hobo/wire", dependencies: [] },
 	{
 		dir: "packages/economics/pricing",
-		name: "@hobo/pricing",
+		name: "@hobo/economics-pricing",
 		dependencies: [],
 	},
-	{ dir: "packages/economics/broker", name: "@hobo/broker", dependencies: [] },
-	{ dir: "packages/foundation/core", name: "@hobo/core", dependencies: [] },
+	{
+		dir: "packages/economics/broker",
+		name: "@hobo/economics-broker",
+		dependencies: [],
+	},
+	{ dir: "packages/core/kernel", name: "@hobo/core", dependencies: [] },
 	{ dir: "packages/site", name: "@hobo/site", dependencies: [] },
 	{
 		dir: "packages/providers/provider-x",
@@ -119,22 +123,22 @@ describe("state-machine-scope", () => {
 		const reached = stateMachineReach(memoryTree());
 		assert.ok(!("unscoped" in reached), JSON.stringify(reached));
 		assert.deepEqual([...reached.packages].sort(), [
-			"apps/hobo",
+			"apps/cli",
 			"packages/cd/core",
 			"packages/ci/core",
+			"packages/core/kernel",
 			"packages/data/events",
+			"packages/data/eventstore-sqlite",
 			"packages/economics/broker",
 			"packages/economics/dispatcher",
 			"packages/economics/pricing",
-			"packages/foundation/core",
 			"packages/identity/core",
 			"packages/runtime/core",
-			"packages/storage/sqlite",
 			"packages/wire",
 		]);
 		for (const file of [
-			"scripts/verify-all-state-machines.sh",
-			"scripts/verify-state-machine.sh",
+			"scripts/checks/all-state-machines.sh",
+			"scripts/checks/state-machine.sh",
 			"scripts/run-it.sh",
 			"scripts/lib/run-lib.sh",
 			"scripts/lib/helper.sh",
@@ -149,8 +153,8 @@ describe("state-machine-scope", () => {
 		for (const path of [
 			".agents/skills/verify-a/SKILL.md",
 			".agents/skills/verify-new/tests/check.mts",
-			"scripts/verify-all-state-machines.sh",
-			"scripts/verify-state-machine.sh",
+			"scripts/checks/all-state-machines.sh",
+			"scripts/checks/state-machine.sh",
 			"scripts/ci/state-machine-scope.mts",
 			"scripts/ci/job-scope.mts",
 			"scripts/ci/affected-lanes.mts",
@@ -173,7 +177,7 @@ describe("state-machine-scope", () => {
 			"packages/cd/core/src/fanout/schedule.ts",
 			"packages/wire/src/index.ts",
 			"packages/economics/pricing/README.md",
-			"packages/foundation/core/src/index.ts",
+			"packages/core/kernel/src/index.ts",
 			"AGENTS.md",
 		])
 			assert.equal(stateMachineScope([path], memoryTree()).needed, true, path);
@@ -211,7 +215,7 @@ describe("state-machine-scope", () => {
 				".agents/skills/verify-a/tests/check.mts":
 					"import { x } from '../../../../../x.mts';",
 			},
-			"unreadable driver": { "scripts/verify-state-machine.sh": undefined },
+			"unreadable driver": { "scripts/checks/state-machine.sh": undefined },
 		} satisfies Record<string, Record<string, string | undefined>>;
 		for (const [label, files] of Object.entries(doubtful))
 			assert.equal(
@@ -234,7 +238,7 @@ describe("state-machine-scope", () => {
 				["docs/a.md"],
 				memoryTree(
 					{},
-					baseWorkspaces.filter((ws) => ws.name !== "@hobo/runtime"),
+					baseWorkspaces.filter((ws) => ws.name !== "@hobo/runtime-core"),
 				),
 			).needed,
 			true,
@@ -289,7 +293,7 @@ describe("state-machine-scope", () => {
 				{ input, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] },
 			);
 		assert.equal(answer("docs/a.md\n"), "false\n");
-		assert.equal(answer("scripts/verify-state-machine.sh\n"), "true\n");
+		assert.equal(answer("scripts/checks/state-machine.sh\n"), "true\n");
 		assert.equal(answer(""), "true\n");
 	});
 

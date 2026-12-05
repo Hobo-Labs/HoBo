@@ -12,7 +12,7 @@ export const RECONCILE_FAILURES = Object.freeze({
 	"stale-fence":
 		"This reconciler lost the Camp lease to a newer holder; it stopped before mutating. Nothing to do unless the newer holder is unexpected.",
 	"lease-unsupported":
-		"The event store has no durable subscription leases; run the reconciler on @hobo/storage-sqlite, @hobo/storage-postgres or a runtime that provides claimSubscription.",
+		"The event store has no durable subscription leases; run the reconciler on @hobo/data-eventstore-sqlite, @hobo/data-eventstore-postgres or a runtime that provides claimSubscription.",
 	"store-unavailable":
 		"The journal failed while claiming, reporting or checkpointing; the reconciler backs off and retries. Check storage health.",
 	"checkpoint-regression":

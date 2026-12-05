@@ -28,7 +28,7 @@ description: Verify replay cleanup, sequence boundaries, input snapshots and num
 From the repository root with dependencies installed, run:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-replay-harness
+bash scripts/checks/state-machine.sh .agents/skills/verify-replay-harness
 python3 .agents/skills/verify-replay-harness/mutations/full.py
 python3 .agents/skills/verify-replay-harness/mutations/vector.py
 python3 .agents/skills/verify-replay-harness/mutations/snapshot.py

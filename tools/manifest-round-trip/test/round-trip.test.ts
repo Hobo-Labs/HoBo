@@ -25,15 +25,6 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-import {
-	createCapabilityProfileRegistry,
-	DEFAULT_TRUST_POLICY,
-	parseCapabilityRequirement,
-	type SelectionCandidate,
-	STANDARD_CAPABILITY_PROFILES,
-	selectCapabilityImplementation,
-} from "@hobo/capability-profiles";
 import { parseResourceIntent } from "@hobo/manifest-declaration";
 import {
 	canonicalPlanJson,
@@ -42,6 +33,14 @@ import {
 	type JsonValue,
 	parseDeploymentPlan,
 } from "@hobo/manifest-plan";
+import {
+	createCapabilityProfileRegistry,
+	DEFAULT_TRUST_POLICY,
+	parseCapabilityRequirement,
+	type SelectionCandidate,
+	STANDARD_CAPABILITY_PROFILES,
+	selectCapabilityImplementation,
+} from "@hobo/manifest-profiles";
 import {
 	fromSelectionCandidateRecord,
 	toSelectionCandidateRecord,
@@ -67,9 +66,9 @@ function pinnedDigests(source: string): ReadonlyMap<string, string> {
 }
 
 const PINNING_FILES = [
-	"packages/cloud/core/test/planner.test.ts",
-	"packages/cloud/core/test/gateway.test.ts",
-	"packages/cloud/core/test/placement.test.ts",
+	"apps/cli/test/cloud/planner.test.ts",
+	"apps/cli/test/cloud/gateway.test.ts",
+	"apps/cli/test/cloud/placement.test.ts",
 	"packages/manifest/plan/test/round-trip.test.ts",
 ] as const;
 
@@ -96,8 +95,10 @@ describe("the golden plan digest, against every file that pins it", () => {
 		expect(new Set(pins.map(([, digest]) => digest)).size).toBe(1);
 	});
 
-	it("and @hobo/manifest-plan reproduces it from @hobo/cloud's committed fixture", () => {
-		const raw = readJson("packages/cloud/core/test/fixtures/golden-plan.json");
+	it("and @hobo/manifest-plan reproduces it from @hobo/control-plane's committed fixture", () => {
+		const raw = readJson(
+			"packages/core/control-plane/test/fixtures/golden-plan.json",
+		);
 		const parsed = parseDeploymentPlan(raw);
 		expect(hashDeploymentPlan(parsed)).toBe(pins[0]?.[1]);
 		// Byte-identical, not merely equal: a lost field, a materialised absent
@@ -148,7 +149,7 @@ type ManifestResource = {
  */
 function lowerToIntents(): readonly ReturnType<typeof parseResourceIntent>[] {
 	const manifest = readJson(
-		"packages/cloud/core/test/fixtures/hello-bindle.manifest.json",
+		"packages/core/control-plane/test/fixtures/hello-bindle.manifest.json",
 	) as { readonly resources: Readonly<Record<string, ManifestResource>> };
 	return Object.entries(manifest.resources).map(([name, resource]) =>
 		parseResourceIntent({
@@ -166,7 +167,7 @@ function lowerToIntents(): readonly ReturnType<typeof parseResourceIntent>[] {
 describe("the declaration and the plan describe the same graph", () => {
 	const intents = lowerToIntents();
 	const plan = parseDeploymentPlan(
-		readJson("packages/cloud/core/test/fixtures/golden-plan.json"),
+		readJson("packages/core/control-plane/test/fixtures/golden-plan.json"),
 	);
 
 	it("every resource in the manifest parses as a ResourceIntent", () => {
@@ -292,7 +293,7 @@ function isProfileId(entry: ProfileShorthand): entry is string {
  * read out of the case file it drives itself from.
  */
 function selectionCaseCandidates(): readonly SelectionCandidate[] {
-	const lines = read("packages/capability/profiles/test/selection.cases.jsonl")
+	const lines = read("packages/manifest/profiles/test/selection.cases.jsonl")
 		.split("\n")
 		.filter((line) => line.trim().length > 0 && !line.startsWith("#"));
 	const candidates: SelectionCandidate[] = [];

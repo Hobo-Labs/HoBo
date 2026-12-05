@@ -1,5 +1,5 @@
 import { collectBindleManifest } from "@hobo/bindles";
-import { targetFromBindleDefinition } from "@hobo/cli";
+import { targetFromBindleDefinition } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { app as api } from "../src/api.js";
@@ -141,7 +141,7 @@ describe("hello-bindle", () => {
 		}
 	});
 
-	it("bindle entrypoints resolve through @hobo/adapter-hono", async () => {
+	it("bindle entrypoints resolve through @hobo/bindles-hono", async () => {
 		const handler = definition.entrypoint("api")?.() as typeof api.fetch;
 		const body = await (
 			await handler(new Request("http://local/hello?name=A"))

@@ -5,6 +5,11 @@ import { createAtomicDurableTopicJournalStore } from "../src/atomic-topic-journa
 import { runDurableTopicJournalWithStore } from "../src/durable-topic-journal.js";
 import { reduceDurableTopic } from "../src/durable-topic-reducer.js";
 
+interface TopicRequest {
+	readonly operation: Readonly<Record<string, never>>;
+	readonly topic: string;
+}
+
 function fixture() {
 	let revision = 0;
 	let bytes: Uint8Array | undefined;
@@ -32,7 +37,7 @@ function fixture() {
 	const apply = (
 		id: string,
 		method: string,
-		request: object,
+		request: TopicRequest,
 		options: {
 			timestamp?: number;
 			tenant?: string;

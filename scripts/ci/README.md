@@ -17,13 +17,18 @@ Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers
 ## Runtime test reaches
 
 Package tests that load another workspace package through a computed path must
-declare that edge in `scripts/test-deps-runtime-reaches.json` so Fabric's
+declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `packages/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
+names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
-`@hobo/camps` are registered there.
-The Alchemy Rivet queue and bindle messaging live fixtures register their
-`@hobo/runtime` and `@hobo/runtime-rivet` reaches there.
+`@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
+`packages/providers/ci/vercel` from the repository root, so it registers both.
+The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
+`examples/try-site/apps` from the repository root, so it registers
+`@hobo/example-try-site` and `@hobo/site#test` orders that build first.
+The routing-name guard (`scripts/test/routing-name-guard.test.ts`) scans
+`scripts`, `.github`, `apps/ci`, `packages/providers/ci` and the `packages/ci*`
+and `packages/fleet*` directories.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the
@@ -52,13 +57,48 @@ executed route job or `pr-fabric-tested` artifact as non-reuseable evidence.
 Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 `scripts/test/pr-fabric-reuse.test.ts`, `scripts/test/merge-group-gate.test.ts`.
 
+## Merge-group fast path (Dec 2026)
+
+`merge-group-classifier.mts` decides, with no network and no clock, whether a
+merge group whose tree differs from the tree its pull request run proved needs
+the full fabric or only the **Merge group smoke** job (`turbo run build
+typecheck` over the packages `affected-lanes.mts` selects from the group diff).
+`pr-fabric-reuse.mts` (`decideMergeGroupPath`) feeds it the compare-API diffs
+for `base...head` and `tested...base`, the root config files at both commits,
+and the workspace dependency graph from the trusted checkout; it logs one
+`hobo-merge-group-path` notice per merge group and writes the route action's
+`merge-group-smoke` output. `merge-queue-reuse.mts` refuses to reuse a
+merge-group run whose smoke job succeeded, so the push to `main` runs the full
+gate. The rules are listed in
+[CI performance](../../docs/ci/performance.md). Tests:
+`scripts/test/merge-group-classifier.test.ts` (fixture diffs over a fixture
+workspace), `scripts/test/pr-fabric-reuse.test.ts`,
+`scripts/test/merge-group-gate.test.ts`, `scripts/test/merge-queue-reuse.test.ts`.
+
+## Workflow lint (actionlint)
+
+`actionlint.mts` downloads actionlint 1.7.12 from its GitHub release, checks
+the archive against the SHA-256 pinned per platform, caches the binary under
+`${XDG_CACHE_HOME:-~/.cache}/hobo-actionlint/<sha256>/`, and runs it with
+`-oneline -shellcheck= -pyflakes=` over `.github/workflows`. The
+**CI fabric contract guard** job runs it on pull requests. `.github/actionlint.yaml`
+declares the fleet's self-hosted labels and ignores two findings: the
+repository's `$/.github/actions/...` local-action syntax, which actionlint does
+not know, and the `paths` filter `release-hobo.yml` sets on its `merge_group`
+trigger, which GitHub ignores for that event. Run it locally with
+`node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts`.
+Tests: `scripts/test/actionlint.test.ts`.
+
 ## Routing
 
 `route-runner.mts` is the route job of the six routed workflows. It runs on a
 GitHub-hosted runner with nothing installed and imports no package source, only
 `runner-routing.mts` and the committed `runnerRouting` in `.hobo/ci.json`. It
 reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
-(ADR-0181); see [the route action](../../.github/actions/route-runner/README.md).
+(ADR-0181) and picks among every registered fleet pool as equals by measured
+free slots and health (`pickEqualCapacityPool`). A `route: boat` request or pin
+is treated as `auto`. When no healthy fleet pool has capacity it uses
+`ubuntu-24.04`. See [the route action](../../.github/actions/route-runner/README.md).
 
 ## Turbo cache prune
 
@@ -102,10 +142,12 @@ plus the fleet probe's newest runs. When the newest fleet probe run is more
 than five minutes old it dispatches one on the default branch
 (`workflow_dispatch`, which the probe workflow's lint allows), so pool health
 evidence stays fresh at no more than one probe per five minutes and never one
-per pull request. A run is stranded when a job of it has
+per pull request. Its reads of the Actions API retry up to four attempts, waiting 1, 2 and
+4 seconds, on a 5xx or 429 answer or a dropped connection, so one 502 does not fail the job;
+any other 4xx answer fails at once, and writes are never retried. A run is stranded when a job of it has
 waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
-external candidate) for ten minutes while no job on that label started in the
-last ten minutes, or for thirty minutes on any swept label. The sweep cancels
+external candidate) for five minutes while no job on that label started in the
+last five minutes, or for ten minutes on any swept label. The sweep cancels
 it, waits for the cancel to settle, and re-runs the whole run, so its route job
 chooses again with the abandoned jobs on record, which takes that pool's
 traffic share to 0 until a runner there picks a job up on time. Merge-group
@@ -161,8 +203,34 @@ fails there:
 | External-pool batches sent to a dead pool | 9 of 9 | 8 of 9 (7 of 9 agree with production) | 3 of 9, all `hobo-agent37`, which had no probe; 0 of 9 with its probe modelled |
 | Batches sent to `hobo-arc` after its probe stuck | 3 | 1 | 0 |
 | Stranded runs the sweep detects (44 recorded triggers, longest gap 37 minutes) | none detected | n/a | 6 of 8 (the other 2 ended first), at most 17.6 minutes after queueing |
-| Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 106 with the sweep |
+| Job-minutes stranded on a dead pool, over those 8 runs | 205 | n/a | 102 with the sweep |
 | Runs the sweep would cancel on a live pool | n/a | n/a | 0 |
+
+`replay` also replays every merge-group decision with the merge-group inputs
+production used: `hobo-trunk` with `hobo` as a peer, GitHub-hosted idle
+measured from the projected queue, and the batch demand read from the
+projected workflow history. For each one it reports where production sent the
+batch, how many of its jobs waited past `maxWaitSeconds` there and for how
+long, and where the working tree would send it, next to what GitHub-hosted did
+in the same window (`mergeGroup`).
+
+The 2026-12-04 recording (`2026-12-04-merge-group-hobo.json.gz`, config at
+`8915053aa`) is the merge queue in which three `HoBo CI Fabric` batches and
+three release batches were sent to `hobo` and `hobo-trunk` on one assumed slot
+each while GitHub-hosted was idle:
+
+```sh
+node scripts/ci/routing-replay.mts replay --recording \
+  scripts/test/fixtures/routing-replay/2026-12-04-merge-group-hobo.json.gz \
+  --baseline-ref 8915053aa
+```
+
+| Measure | Production | Baseline replay (`8915053aa`) | This engine |
+| --- | --- | --- | --- |
+| Merge-group batches sent to a fleet label while GitHub-hosted was idle | 6 of 6 | 6 of 6 (5 of 6 agree with production) | 0 of 6 |
+| Their jobs that waited past 120 s for a runner | 45 | n/a | 0 on the fleet |
+| Job-minutes those batches waited | 680 | n/a | n/a |
+| GitHub-hosted pickups within 120 s in the window | 83 of 93 | n/a | n/a |
 
 ## Merge queue reaper
 
@@ -184,7 +252,7 @@ run unless `dry-run` is false.
 
 `push-release-service-image.mts` publishes the HoBo Fleet service images
 : `hobo-fleet-authority`, `hobo-fleet-witness` and
-`hobo-fleet-relay`, built from `deploy/release-images/<id>/Dockerfile`.
+`hobo-fleet-relay`, built from `deploy/release/images/<id>/Dockerfile`.
 
 - The `release-service-images` job of `release-hobo.yml` runs one image per leg,
   one at a time, on the full release train only (an `sdk-v` or `cli-v` tag
@@ -205,7 +273,7 @@ run unless `dry-run` is false.
 
 ## Release Freight realize
 
-[`create-github-release.mts`](create-github-release.mts) opens release CD with
+[`create-github-release.mts`](../release/create-github-release.mts) opens release CD with
 `releaseWorkflowCredentials`: camps that declare `github-app://<owner>/<repo>`
 locators authorize through the workflow job `GITHUB_TOKEN` only when
 `GITHUB_REPOSITORY` is set and matches the locator case-insensitively and the
@@ -218,7 +286,7 @@ only for a built Pages revision matching the current `gh-pages` head. The
 provider receives GitHub's actual build status, so queued and failed builds
 are observed instead of being mistaken for missing builds and requested again.
 Blocked release verdicts and `::error::` lines use
-`releaseFreightLogFragment` from `@hobo/cd/reconcile` (`@hobo/provider-redaction`
+`releaseFreightLogFragment` from `@hobo/cd-core/reconcile` (`@hobo/redaction`
 detectors, fail closed) before aggregation or logging.
 `announceVerdict` keeps resolver codes (`releaseFreightVerdictCodesForAnnounce`)
 and structured GitHub Pages refusal detail on `::error::` lines instead of
@@ -228,7 +296,7 @@ and the stable job's `Promote the Pages stable channel` step, pass
 token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
 packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
 `scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts have `dist/` without pulling `@hobo/cd` source into the scripts lane.
+checkouts have `dist/` without pulling `@hobo/cd-core` source into the scripts lane.
 When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
 `attestation.mts` to the git blob id
 `scripts/test/attested-jobs.test.ts` asserts. When
@@ -236,14 +304,19 @@ When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
 `attestation.mts` to `git hash-object` of that file; the same test pins it. The
 main-gate **Verify agent plugin attestation** step passes the job
 `GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
+That check shells out to `gh`, which the Agent37 runners do not have on PATH (Fabric
+47142010641 failed with `spawnSync gh ENOENT`), so the step before it installs a
+checksum-pinned `gh` 2.106.0 when none is present.
 Hermetic checks live in
 [`scripts/test/release-freight.test.ts`](../test/release-freight.test.ts).
-Page and OCI realize behavior is documented in [`apps/hobo/CD.md`](../../apps/hobo/CD.md).
+Page and OCI realize behavior is documented in [`apps/cli/CD.md`](../../apps/cli/CD.md).
 While holding the Pages publish slot, the stable job verifies that `gh-pages`
 still names its exact candidate source before promotion. A superseded or
 unverifiable source fails the job so it cannot report a stale promotion as passed.
 If dependency-layer materialization times out without a complete decision, the
 recovery action checks the pnpm store again and installs only when it is warm.
+A GHCR blob transfer that receives no bytes for 45 seconds (`BLOB_STALL_MS`) is aborted and retried, up to three attempts (`BLOB_ATTEMPTS`) inside the seven-minute budget, so one stalled redirect no longer spends the whole budget (Fabric 47142010641 timed out after 421 s at `registry-blob`).
+
 The composite materialize step wraps `materialize-ghcr-deps-layer.mts` in a shell
 `timeout` derived from `HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS` plus 90s headroom
 (capped at 1140s, below the 20-minute job limit). The script logs stage transitions
@@ -258,9 +331,9 @@ passes `RELEASE_PAGES_MATERIALIZE_PATHS` so blobless checkouts always run
 `sparse-checkout add` plus `git checkout HEAD --` for `examples/browser-runtime/wit`
 (even when a reused runner worktree already has the path), verify `station.wit` matches
 `HEAD` by blob id, log `ls -la` on the wit tree, and fail closed when the file is absent,
-empty, or stale. [`build-release-site-prebuild.mts`](build-release-site-prebuild.mts)
+empty, or stale. [`build-release-site-prebuild.mts`](../release/build-release-site-prebuild.mts)
 re-runs the same assertion against `HOBO_RELEASE_CHECKOUT_REF` immediately before turbo
-builds site `examples:runtime`. [`build-browser-wit-runtime.mts`](../../site/scripts/build-browser-wit-runtime.mts) copies the wit tree
+builds site `examples:runtime`. [`build-browser-wit-runtime.mts`](../../apps/site/scripts/build-browser-wit-runtime.mts) copies the wit tree
 into a workspace-local work root (`.cache/browser-wit-componentize/`, then `realpath`), not `os.tmpdir()`,
 and passes `station.wit` inline as `witWorld` to `componentize-js` before componentize. [`browser-wit-componentize-diagnostics.mts`](../lib/browser-wit-componentize-diagnostics.mts)
 logs `componentize-js` / `preview2-shim` resolution, `TMPDIR`, `/tmp` mount metadata, runner identity,
@@ -268,15 +341,15 @@ and container hints on the release path. Host `readFile` on sandbox `station.wit
 componentize fails indicates a **host vs WASI/preview2-shim view mismatch** (not only sparse checkout:
 #2995–#2997 still materialize and byte-compare before componentize). PR job
 `release-pages-browser-wit-smoke` on the **`hobo`** runner runs
-[`build-release-browser-wit-on-runner.mts`](build-release-browser-wit-on-runner.mts) — the same
+[`build-release-browser-wit-on-runner.mts`](../release/build-release-browser-wit-on-runner.mts) — the same
 prebuild + `examples:runtime` chain as Pages publish, without pushing gh-pages.
-The smoke purges `site/public/examples/runtime`, sets `HOBO_BROWSER_WIT_FORCE_COMPONENTIZE=1`,
+The smoke purges `apps/site/public/examples/runtime`, sets `HOBO_BROWSER_WIT_FORCE_COMPONENTIZE=1`,
 and requires `.cache/browser-wit-componentize/componentize-proof.json` after build (cold
 componentize, not a verified runtime cache hit). Spawn results fail closed on `error`,
 `signal`, or non-zero `status` (`spawn-sync-fail-closed.mts`).
 
-`site/src/lib/examples/catalog-contract.ts` parser helpers accept `JsonValue | undefined` so
-root `typecheck:root` can follow imports from `site/scripts/build-browser-wit-runtime.mts`.
+`apps/site/src/lib/examples/catalog-contract.ts` parser helpers accept `JsonValue | undefined` so
+root `typecheck:root` can follow imports from `apps/site/scripts/build-browser-wit-runtime.mts`.
 
 [`ensure-ci-worker-image.mts`](ensure-ci-worker-image.mts) materialize and digest
 resolution contracts are exercised in
@@ -295,9 +368,9 @@ or packing. Runtime grounding and SQLite internal dependencies are transformed
 first and included with their licenses. Every remaining runtime, peer, and
 optional workspace dependency must belong to the SDK publish train; otherwise
 staging stops before producing a tarball.
-`@hobo/componentize` is in that train because the published CLI depends on it,
+`@hobo/runtime-componentize` is in that train because the published CLI depends on it,
 so it is public; `pnpm run ship:gap-closure` accepts it while
-`release/npm-scope-map.json` gives it a published name.
+`deploy/release/npm-scope-map.json` gives it a published name.
 
 Packages stage and pack in up to four isolated workers, with a serial fallback
 when a package declares a pack or prepare lifecycle script. The manifest keeps
@@ -360,7 +433,7 @@ establish that a later revision is current or working.
 
 ## Runtime SDK grounding
 
-`vendor-runtime-grounding.mts` provides synchronous staging helpers that retain the runtime package’s original grounding implementation and declarations under its own `dist` directory. The helpers copy its MIT license, preserve shared module identity, declare the grounding implementation’s TypeScript dependency, and reject unexpected dependency or import changes. The WIT runtime primitives are exposed through the `@hobo/wit/runtime-primitives` type subpath.
+`vendor-runtime-grounding.mts` provides synchronous staging helpers that retain the runtime package’s original grounding implementation and declarations under its own `dist` directory. The helpers copy its MIT license, preserve shared module identity, declare the grounding implementation’s TypeScript dependency, and reject unexpected dependency or import changes. The WIT runtime primitives are exposed through the `@hobo/runtime-wit/runtime-primitives` type subpath.
 
 
 ## Pages release observation
@@ -378,7 +451,7 @@ completed build of the current branch head.
 
 ## CLI SDK bundling
 
-The [`bundle-cli-sdk.mts`](bundle-cli-sdk.mts) prepares the CLI library
+The [`bundle-cli-sdk.mts`](../release/bundle-cli-sdk.mts) prepares the CLI library
 bundle with public SDK imports left external. It checks the pinned training source,
 workspace import graph, computed imports, asset paths, and bundled MIT licenses before
 recording source, output, and asset hashes in `BUNDLE-PROVENANCE.json`. Starter
@@ -396,7 +469,7 @@ The CLI declaration helper copies the workspace dependency closure into an isola
 TypeScript project. It preserves public SDK alias imports, rejects undeclared external
 imports and type references, compares exported names, and typechecks the result. Its
 generator is pinned to 9.5.1 for Node 22 compatibility. `run-cli-sdk-bundle.mts` lists
-`@hobo/identity` with the other vendored declaration packages because `@hobo/cd` exports
+`@hobo/identity-core` with the other vendored declaration packages because `@hobo/cd-core` exports
 types that reference it. The staging runner records declaration source and license hashes
 along with the final declaration hash, and the synchronous staging wrapper propagates
 any failure before packaging.
@@ -435,5 +508,14 @@ its recorded output hashes before rewriting and records the new hashes afterward
 composite steps that set workflow-only fields such as `timeout-minutes` (use a
 shell `timeout` instead) or `continue-on-error: ${{ ... }}`. Job timeout and
 retry policy belong on the workflow job, not inside the composite. The composite
-field walk parses `yaml` AST nodes in `scripts/lint-actions.ts` via
+field walk parses `yaml` AST nodes in `scripts/checks/lint-actions.ts` via
 `lintCompositeStepFields` before matching unsupported step keys.
+
+
+`scripts/test/routing-capacity.property.test.ts` holds fast-check properties for the routing ladder, written against `selfHostedLadder` and `pickEqualCapacityPool` only: a usable pool with an idle runner is never starved, a down or stuck pool never gets a job, the ladder answers "no self-hosted pool" only when none is eligible, shares are proportional to free slots whatever the pool order, and two regressions (the 4b6fabb07 cold-fleet zero-capacity outage and the hobo-arc stuck probe).
+
+Routing tests that model a fleet must supply an explicit runner list (`{ total_count: 0, runners: [] }`) for `/actions/runners`; an unreadable page is treated as one unknown slot per non-down pool, matching production where the route token cannot read it.
+
+`scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`.
+
+`scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. `fleet-probe.yml` sends Blacksmith and Depot a no-op job every six hours so a dead provider leaves evidence without spending the included minutes every five minutes.

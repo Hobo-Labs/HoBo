@@ -7,7 +7,7 @@ import {
 	maxDecimal,
 	multiplyDecimal,
 	subtractDecimal,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 
 function decimalFromNumberString(value: number): Decimal {
 	if (!Number.isFinite(value) || value < 0) {

@@ -45,10 +45,19 @@ env:
   GH_ACTIONS_LOCK_VERSION: v0.4.1
 
 jobs:
-  actions-lock:
-    name: actions lock
+  relay-actions-lock:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    runs-on: ubuntu-24.04
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
+  actions-lock:
+    needs: relay-actions-lock
+    name: actions lock
+    if: ${{ !cancelled() && needs.relay-actions-lock.result != 'skipped' }}
+    runs-on: ${{ needs.relay-actions-lock.result == 'success' && needs.relay-actions-lock.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

@@ -1,5 +1,5 @@
 {
-  "name": "@hobo/ci",
+  "name": "@hobo/ci-core",
   "version": "0.0.1",
   "description": "HoBo CI account-scoped allocation routing and durable lease contracts",
   "license": "MIT",
@@ -103,10 +103,10 @@
     "@bufbuild/protobuf": "2.12.1",
     "@hobo/bindles": "workspace:*",
     "@hobo/core": "workspace:*",
-    "@hobo/fleet": "workspace:*",
-    "@hobo/broker": "workspace:*",
-    "@hobo/dispatcher": "workspace:*",
-    "@hobo/pricing": "workspace:*",
+    "@hobo/fleet-core": "workspace:*",
+    "@hobo/economics-broker": "workspace:*",
+    "@hobo/economics-dispatcher": "workspace:*",
+    "@hobo/economics-pricing": "workspace:*",
     "effect": "4.1.4",
     "zod": "^4.1.13"
   },

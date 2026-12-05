@@ -1,4 +1,4 @@
-# @hobo/auth-md
+# @hobo/identity-auth-md
 
 The **auth.md agent-principal / delegated-authorization plane**: discovery of a
 protected resource's agent policy, anonymous agent registration, identity
@@ -71,7 +71,7 @@ registration; rotation proves the replacement key through a fresh token
 exchange before reporting success. Revoked references cannot be reused by a
 new local registration.
 
-`apps/hobo/test/auth-md-https.test.ts` proves discovery, registration,
+`apps/cli/test/auth-md-https.test.ts` proves discovery, registration,
 actual signed-key token exchange, protected broker placement, independent
 claims, scope refusals, rotation, and revocation against a local HTTPS server.
 
@@ -123,7 +123,7 @@ anonymous registration changes nothing about what this package will do.
   `JSON.stringify` yields `"[redacted]"`. `formatRedacted` is the defence-in-depth
   formatter for everything else; `AuthMdError` scrubs its own message and details.
   `redactText` keeps line breaks and length; its private-key and JWT patterns are
-  the shared linear ones from `@hobo/provider-redaction`.
+  the shared linear ones from `@hobo/redaction`.
 - **Pre-claim authorization is bound to four things at once**: session, tenant/project,
   audience, and the exact service (`SessionBinding`, `assertBindingMatches`).
 - **Post-claim scopes never silently widen.** Anything above the pre-claim set
@@ -183,7 +183,7 @@ import {
   toAgentPrincipalClaimRef,
   parseScopes,
   parseSessionBinding,
-} from "@hobo/auth-md";
+} from "@hobo/identity-auth-md";
 
 const port = { fetchImpl: fetch };
 const discovery = await discoverAuthMd({ port, resource: "https://api.example.com" });
@@ -216,8 +216,8 @@ if (result.status === "claimed") {
 ## Testing
 
 ```bash
-pnpm --filter @hobo/auth-md run build
-pnpm --filter @hobo/auth-md run test
+pnpm --filter @hobo/identity-auth-md run build
+pnpm --filter @hobo/identity-auth-md run test
 ```
 
 Transport deadlines remain active while reading the response body. The stalled-body
@@ -225,7 +225,7 @@ regression checks cancellation after headers, alongside successful streaming rea
 
 Tests include bounded transport fixtures and real self-hosted HTTPS exchanges
 with Ed25519, ES256, and RS256 assertions. The composed CLI lifecycle proof is
-`apps/hobo/test/auth-md-https.test.ts`. These checks require no hosted broker,
+`apps/cli/test/auth-md-https.test.ts`. These checks require no hosted broker,
 relay, identity service, or cloud account.
 
 ## Sources

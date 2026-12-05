@@ -1,8 +1,12 @@
-import { type FleetLog, type SandboxDriver, SandboxTier } from "@hobo/fleet";
+import {
+	type FleetLog,
+	type SandboxDriver,
+	SandboxTier,
+} from "@hobo/fleet-core";
 import {
 	runSandboxConformance,
 	runSandboxIsolationProbe,
-} from "@hobo/fleet/testing";
+} from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { createEgressProxyFactory } from "../../src/egress/index.js";
 import {

@@ -1,4 +1,4 @@
-# `@hobo/cd/fanout` — fan-out over a placement decision (WP23)
+# `@hobo/cd-core/fanout` — fan-out over a placement decision (WP23)
 
 Implements `createFanoutController` (frozen `FanoutController` port) for
 ADR-0182 D21 and invariant I20. A placed pipeline node does not list Camps;

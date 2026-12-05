@@ -18,7 +18,7 @@ Neither subordinates the other, and neither may be designed away.
   claim is real.
 - **AI coding agents** operating HoBo directly — via the `hobo` control-plane
   CLI, MCP surfaces, and the agent briefing at
-  `site/public/llms.txt` / `/llms-full.txt`. Agents are consumers of the product
+  `apps/site/public/llms.txt` / `/llms-full.txt`. Agents are consumers of the product
   *and* of the site.
 
 The dual audience is a durable constraint, not a phase: every surface must work
@@ -50,9 +50,9 @@ lowest-common-denominator abstraction that hides the provider.
 ## Operating Context
 
 - One CLI: `hobo` (control plane, canonical verb set in
-  `packages/surfaces/cli/src/shell/verbs.ts`), with `hobo-mcp` exposing the same verbs
+  `packages/core/commands/src/shell/verbs.ts`), with `hobo-mcp` exposing the same verbs
   as MCP tools.
-- The website is landing page + developer docs + agent docs, built from `site/`
+- The website is landing page + developer docs + agent docs, built from `apps/site/`
   and published to the `gh-pages` branch — deliberately **no GitHub Actions
   dependency** for gates or publish (`pnpm run site:deploy`). Checkin gates
   run only through agent hooks / githooks (`pnpm agent:check`); agents must
@@ -104,10 +104,10 @@ routing notices, job timings and owner-session status the repository records.
   Cuphead / Fleischer-style rubberhose cartoon: thick ink outlines, hard sticker
   shadows, film grain, black-and-white day/night inversion, title-card
   lettering — **never flat SaaS chrome**. The implemented tokens live in
-  `site/src/styles/global.css` and the owning UI packages.
+  `apps/site/src/styles/global.css` and the owning UI packages.
 - **Bo is the character.** `bo-idle`, `bo-walk`, `bo-walk-left` in
-  `site/public/parallax/`, plus five generated action sheets in
-  `site/public/bo-actions/` (site-only, geometry in `sheets.json`).
+  `apps/site/public/parallax/`, plus five generated action sheets in
+  `apps/site/public/bo-actions/` (site-only, geometry in `sheets.json`).
 - This identity was once replaced and then restored by owner decision. The
   governing rule from that reversal: **an implementation problem is never
   grounds to replace a product identity**, and art is authored as art and
@@ -124,8 +124,8 @@ the owner made honest scope binding, and future work must not fabricate these
 away:
 
 - Default deploy uses an **in-memory Pulumi stand-in** (`HONEST SCOPE` in
-  `apps/hobo/src/compose.ts`).
-- `@hobo/componentize` has **two lanes**: the offline default emits synthetic
+  `apps/cli/src/compose.ts`).
+- `@hobo/runtime-componentize` has **two lanes**: the offline default emits synthetic
   wasm contract bytes (`buildWasmContractBytes`) for digest/boundary proofs, and
   `HOBO_COMPONENTIZE_REAL=1` drives the real jco/`componentize-js` pipeline
   (toolchain-gated, fail-closed — never a silent synthetic fallback). The

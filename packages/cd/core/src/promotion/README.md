@@ -1,4 +1,4 @@
-# `@hobo/cd/promotion` — promotion saga, gate, previews, Trails
+# `@hobo/cd-core/promotion` — promotion saga, gate, previews, Trails
 
 Work package WP6
 (C9, D2, D11, D12, I7, I13, I16; fleet and policy D20–D25).
@@ -10,7 +10,7 @@ difference against the source Camp is the Delta's `infrastructure_diff`.
 
 ## The saga
 
-One saga per promotion, defined with `@hobo/events` `defineSaga`, journaled on
+One saga per promotion, defined with `@hobo/data-events` `defineSaga`, journaled on
 `cd-promotion-<id>`. The forward path advances every target Camp as far as the
 journal and the ports allow; the compensation path runs ON_FAILURE hooks and
 rolls the environment group back. `tick` resumes any promotion from its
@@ -89,12 +89,12 @@ default.
 | Event | Body |
 |---|---|
 | `env.PromoteRequested` | `PromotionRecord` (state `QUEUED`) |
-| `saga.Started` | `@hobo/events` saga fact; `name` = `cd.promotion/<intent>` |
+| `saga.Started` | `@hobo/data-events` saga fact; `name` = `cd.promotion/<intent>` |
 | `saga.StepEmitted` | `step` = `<campId>\|<step>`, `emittedType` = the step's handle |
 | `env.Promoted` / `env.PromoteRejected` / `env.PromoteSuperseded` | `PromotionRecord` with `targetCampIds = [campId]` |
 | `env.PromoteRolledBack` | `PromotionRecord` (state `ROLLED_BACK`) |
 | `env.Cloned` / `env.Expired` | `PreviewEnvironmentRecord` |
-| `saga.Compensated`, `saga.Completed` | `@hobo/events` saga facts |
+| `saga.Compensated`, `saga.Completed` | `@hobo/data-events` saga facts |
 
 Approval requests and decisions (from `approve()`, the A2H approver or the
 webhook callback) are `saga.StepEmitted` facts on the same stream, scoped
@@ -178,11 +178,11 @@ never re-checks:
 
 | File | Implements | Notes |
 |---|---|---|
-| `planning.ts` | `SetResolver` | `@hobo/cloud` `plan(declaration, config, registry)` — the `pureplan` path. Verifies the declaration digest equals the Freight's `declaration_hash` (fail closed). `down` = empty plan; `depart` keeps data ports (ORPHAN_DATA). `diffResolvedSets` is the rule `DeltaLedger.apply` checks. |
+| `planning.ts` | `SetResolver` | `@hobo/control-plane` `plan(declaration, config, registry)` — the `pureplan` path. Verifies the declaration digest equals the Freight's `declaration_hash` (fail closed). `down` = empty plan; `depart` keeps data ports (ORPHAN_DATA). `diffResolvedSets` is the rule `DeltaLedger.apply` checks. |
 | `gatekeeper.ts` | `DeployGate`, `FanoutAggregateGate` | `evaluateGatekeeper` with the Camp's enforced Rail pack (binding, else Station Rail, else permissive default); can-deploy fails closed on unknown running versions; unverified provenance and stale trust evidence deny; residency over declared Yard regions; ownership conflicts (I22); windows passed through; candidate Rail evaluated in shadow and recorded through `ShadowRecorder` (D24). |
 | `approval.ts` | `ApprovalPort` | A2H handoff (NotificationPort) decided by an authorized human; CloudEvents webhook approver with an HMAC-SHA256 signed callback; the decision records the authenticated caller principal, and the body's `approver` only as an `unverified-approver=` claim. Subjects `promotion:<id>/<scope>`. |
 | `trails.ts` | `TrailsMigrations` | Bound to `@hobo/trails` `executeDataMigration` by composition; label `hobo.cd/data-migration`. |
-| `hooks.ts` | `HookRunner`, `NotificationPort` | RUNBOOK → `RunbookExecutor` (`createRunbookExecutor` in `@hobo/hobo`), SUITE → `VerifyPort`, NOTIFY → CloudEvents structured mode. NOTIFY is best-effort. Hook failures forward only codes declared by `HOOK_REASON` and the fail-closed unconfigured runbook/suite codes; unregistered codes are filtered. |
+| `hooks.ts` | `HookRunner`, `NotificationPort` | RUNBOOK → `RunbookExecutor` (`createRunbookExecutor` in `@hobo/cli`), SUITE → `VerifyPort`, NOTIFY → CloudEvents structured mode. NOTIFY is best-effort. Hook failures forward only codes declared by `HOOK_REASON` and the fail-closed unconfigured runbook/suite codes; unregistered codes are filtered. |
 
 ## Contracts and proofs
 

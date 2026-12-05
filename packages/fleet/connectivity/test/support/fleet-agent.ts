@@ -3,7 +3,7 @@ import {
 	type FleetTransport,
 	type OverlayJoin,
 	Role,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import type { JunctionFleet, JunctionFleetAgent } from "../../src/index.js";
 
 export type FleetCall =

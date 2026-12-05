@@ -58,6 +58,8 @@ export interface AtomicTopicPortIdentity {
 	readonly topics: readonly string[];
 }
 const identities = new WeakMap<object, AtomicTopicPortIdentity>();
+const arrayIncludes = Array.prototype.includes;
+const apply = Reflect.apply;
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
 export function inspectAtomicTopicPort(
 	value: unknown,
@@ -225,7 +227,7 @@ export function createAtomicTopicPort(
 					const expected = subscription(fields.subscription, limits);
 					if (
 						expected.topic !== topic ||
-						!topics.includes(expected.deadLetterTopic)
+						!apply(arrayIncludes, topics, [expected.deadLetterTopic])
 					)
 						throw new TypeError("atomic_topic.topic_mismatch");
 					return { payload: { operation, subscription: expected }, expected };
@@ -557,4 +559,118 @@ export function snapshotAtomicTopicPublish(
 			payload: new Uint8Array(Buffer.from(snapshot.payload, "base64")),
 		},
 	};
+}
+
+export type AtomicTopicSubscriptionInput = {
+	readonly operation: DurableMessagingOperation;
+	readonly subscription: Omit<
+		Parameters<DurableMessaging["ensureSubscription"]>[0]["subscription"],
+		"topic"
+	>;
+};
+
+const freezeTopicSnapshot = Object.freeze;
+
+export function snapshotAtomicTopicSubscription(
+	input: AtomicTopicSubscriptionInput,
+	topic: string,
+): Parameters<DurableMessaging["ensureSubscription"]>[0] {
+	const operation = requestOperation(input);
+	const fields = record(input, ["operation", "subscription"]);
+	const selected = record(fields.subscription, [
+		"consumerGroup",
+		"deadLetterTopic",
+		"maxDeliveryAttempts",
+		"startAt",
+	]);
+	return freezeTopicSnapshot({
+		operation: freezeTopicSnapshot(operation),
+		subscription: freezeTopicSnapshot(
+			subscription({ ...selected, topic }, DURABLE_TOPIC_REDUCER_LIMITS),
+		),
+	});
+}
+
+export type AtomicTopicConsumeInput = Omit<
+	Parameters<DurableMessaging["consume"]>[0],
+	"topic"
+>;
+
+export function snapshotAtomicTopicConsume(
+	input: AtomicTopicConsumeInput,
+	topic: string,
+): Parameters<DurableMessaging["consume"]>[0] {
+	const operation = requestOperation(input);
+	const fields = record(input, [
+		"operation",
+		"consumerGroup",
+		"maxMessages",
+		"visibilityTimeoutMs",
+	]);
+	const limits = DURABLE_TOPIC_REDUCER_LIMITS;
+	return freezeTopicSnapshot({
+		operation: freezeTopicSnapshot(operation),
+		topic: text(topic, limits.nameBytes),
+		consumerGroup: text(fields.consumerGroup, limits.nameBytes),
+		maxMessages: integer(fields.maxMessages, limits.batchSize, 1),
+		visibilityTimeoutMs: integer(fields.visibilityTimeoutMs, limits.leaseMs, 1),
+	});
+}
+
+export type AtomicTopicAckInput = Omit<
+	Parameters<DurableMessaging["ack"]>[0],
+	"topic"
+>;
+
+export function snapshotAtomicTopicAck(
+	input: AtomicTopicAckInput,
+	topic: string,
+): Parameters<DurableMessaging["ack"]>[0] {
+	const operation = requestOperation(input);
+	const fields = record(input, [
+		"operation",
+		"consumerGroup",
+		"messageId",
+		"sequence",
+		"leaseId",
+	]);
+	const limits = DURABLE_TOPIC_REDUCER_LIMITS;
+	return freezeTopicSnapshot({
+		operation: freezeTopicSnapshot(operation),
+		topic: text(topic, limits.nameBytes),
+		consumerGroup: text(fields.consumerGroup, limits.nameBytes),
+		messageId: text(fields.messageId, limits.nameBytes),
+		sequence: integer(fields.sequence, Number.MAX_SAFE_INTEGER, 1),
+		leaseId: text(fields.leaseId, limits.nameBytes),
+	});
+}
+
+export type AtomicTopicNackInput = Omit<
+	Parameters<DurableMessaging["nack"]>[0],
+	"topic"
+>;
+
+export function snapshotAtomicTopicNack(
+	input: AtomicTopicNackInput,
+	topic: string,
+): Parameters<DurableMessaging["nack"]>[0] {
+	const operation = requestOperation(input);
+	const fields = record(input, [
+		"operation",
+		"consumerGroup",
+		"messageId",
+		"sequence",
+		"leaseId",
+		"reason",
+	]);
+	const limits = DURABLE_TOPIC_REDUCER_LIMITS;
+	return freezeTopicSnapshot({
+		operation: freezeTopicSnapshot(operation),
+		topic: text(topic, limits.nameBytes),
+		consumerGroup: text(fields.consumerGroup, limits.nameBytes),
+		messageId: text(fields.messageId, limits.nameBytes),
+		sequence: integer(fields.sequence, Number.MAX_SAFE_INTEGER, 1),
+		leaseId: text(fields.leaseId, limits.nameBytes),
+		reason: text(fields.reason, limits.reasonBytes, true, true),
+	});
 }

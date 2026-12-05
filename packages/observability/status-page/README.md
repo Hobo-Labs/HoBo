@@ -1,4 +1,4 @@
-# @hobo/status-page
+# @hobo/observability-status-page
 
 Event-sourced status pages for every HoBo scope — the ADR-0077 / Plan 49 §C
 surface. Every deployment already carries OTel observability; this package
@@ -7,7 +7,7 @@ turns those signals into a githubstatus.com-style page **out of the box**:
 - **Station slice** — HoBo control-plane capability surfaces on one Station
   (dashboard, evidence, otlp, evals, … sidecars).
 - **Primitives slice** — the closed Bindle-primitive vocabulary (`web`,
-  `api`, `kv`, …) imported from `@hobo/capability-profiles`.
+  `api`, `kv`, …) imported from `@hobo/manifest-profiles`.
 - **Project / Bindle slices** — the user-centric views. Every Bindle gets a
   page by default (an app in the app portfolio); Projects group their
   Bindles plus configured service dependencies (`b.external(...)`,
@@ -31,7 +31,7 @@ static site is the **read store**, rebuildable from zero. Types follow
   `statuspage.IncidentPosted` (the Plan 49 event budget; grouping and
   availability add no event types).
 - **Projection** (`src/projection.ts`): a pure `defineProjection` fold from
-  `@hobo/data`, keyed `project:<id>` / `tenant:<id>` / explicit
+  `@hobo/data-cqrs`, keyed `project:<id>` / `tenant:<id>` / explicit
   `data.scopeKey`. No clocks, no randomness, no IO; replay-safe.
 - **Evaluation** (`src/model.ts`): wall-clock enters exactly once, as an
   explicit `evaluatedAt`. Components without a signal inside the freshness
@@ -52,7 +52,7 @@ static site is the **read store**, rebuildable from zero. Types follow
 - **Render** (`src/render.ts`): pure HTML string renderer, HoBo Rubberhose
   chrome, strict inline CSP, and `escapeHtml` on every value. The implemented
   `src/tokens.ts` palette must match the independent reviewed
-  `scripts/visual-token-contract.json`; root `pnpm run design:lint` checks its
+  `scripts/checks/visual-token-contract.json`; root `pnpm run design:lint` checks its
   contrast, and `test/status-page-design-lint.test.ts` rejects rendered palette
   drift from that contract.
 - **Statuspage-v2 JSON** (`src/statuspage-json.ts`): emits the de-facto
@@ -71,8 +71,8 @@ static site is the **read store**, rebuildable from zero. Types follow
 
 ## Design requirements
 
-The replacement design authority is `scripts/visual-token-contract.json` and
-`scripts/check-visual-tokens.mts`, run by root `pnpm run design:lint`. The
+The replacement design authority is `scripts/checks/visual-token-contract.json` and
+`scripts/checks/visual-tokens.mts`, run by root `pnpm run design:lint`. The
 following rendered requirements live beside the implementation and have focused
 enforcement; no retired `DESIGN.md` is needed.
 

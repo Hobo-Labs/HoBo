@@ -1,13 +1,13 @@
 ---
 type: Runbook
 title: "HoBo.CD runbook: Composition and the hobo binary"
-description: "hobo deploy, hobo serve cd and hobo incident. Assembled from the Runbook section of apps/hobo/CD.md."
+description: "hobo deploy, hobo serve cd and hobo incident. Assembled from the Runbook section of apps/cli/CD.md."
 tags: [hobo, cd, runbook, compose]
 ---
 
 # HoBo.CD runbook: Composition and the hobo binary
 
-hobo deploy, hobo serve cd and hobo incident. This page is assembled from the **Runbook** section of `apps/hobo/CD.md`,
+hobo deploy, hobo serve cd and hobo incident. This page is assembled from the **Runbook** section of `apps/cli/CD.md`,
 which stays the source of truth; update that section and re-assemble. The
 symptom index is [index.md](./index.md).
 
@@ -31,5 +31,5 @@ symptom index is [index.md](./index.md).
   private member `d` is refused.
 - **`cd-not-found`**: the named Freight, pipeline, Camp or decision does not
   exist; the remediation names the list command.
-- Any other code comes from the owning `@hobo/cd` module; its remediation is in
+- Any other code comes from the owning `@hobo/cd-core` module; its remediation is in
   the envelope and in that module's README.

@@ -1,4 +1,8 @@
-import type { SessionGrant, SessionParty, SignedEnvelope } from "@hobo/fleet";
+import type {
+	SessionGrant,
+	SessionParty,
+	SignedEnvelope,
+} from "@hobo/fleet-core";
 
 const VARINT = 0;
 const FIXED64 = 1;

@@ -4,8 +4,8 @@ import { pathToFileURL } from "node:url";
 import {
 	computeJobMemoryConfig,
 	type JobMemoryConfig,
-} from "../../packages/ci/gh-actions/src/isolated-worker/job-memory-config.ts";
-import type { MemoryPeakHistories } from "../../packages/ci/gh-actions/src/isolated-worker/memory-peaks.ts";
+} from "../../packages/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts";
+import type { MemoryPeakHistories } from "../../packages/providers/ci/gh-actions/src/isolated-worker/memory-peaks.ts";
 
 export type { JobMemoryConfig };
 export { computeJobMemoryConfig };

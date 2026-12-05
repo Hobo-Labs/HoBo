@@ -9,7 +9,7 @@ import {
 	eventSchema,
 	stringField,
 	stringsField,
-} from "@hobo/events";
+} from "@hobo/data-events";
 import { CD_EVENTS } from "../events.js";
 import {
 	canonicalJson,

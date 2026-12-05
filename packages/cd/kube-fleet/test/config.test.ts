@@ -1,6 +1,6 @@
 // Parse boundary (src/config.ts) and data-models/kube_fleet.cue agree: a
 // record the parser accepts vets clean, and one it refuses, CUE refuses.
-import { DepartureAction } from "@hobo/cd";
+import { DepartureAction } from "@hobo/cd-core";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -220,7 +220,7 @@ describe("configuration parse boundary", () => {
 });
 
 describe.skipIf(cue === undefined)(
-	"kube_fleet.cue agrees with the parse boundary (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"kube_fleet.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it.each(ACCEPTED)("CUE accepts %s", (_name, definition, value) => {
 			expect(vets(definition, value)).toBe(true);

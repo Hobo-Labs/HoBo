@@ -1,4 +1,4 @@
-import type { FleetStream, MemberId } from "@hobo/fleet";
+import type { FleetStream, MemberId } from "@hobo/fleet-core";
 import { RELAY_MESSAGE, type RelayMessage } from "./wire.js";
 
 export const MAX_DATA_BYTES = 128 * 1024;

@@ -10,9 +10,12 @@ import {
 	SessionPurpose,
 	type SignedEnvelope,
 	SignedEnvelopeSchema,
-} from "@hobo/fleet";
-import { createMemoryKeyStore } from "@hobo/fleet/keys";
-import { createMemoryBus, runTransportConformance } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { createMemoryKeyStore } from "@hobo/fleet-core/keys";
+import {
+	createMemoryBus,
+	runTransportConformance,
+} from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { createBusRelayTransport } from "../../src/relay/index.js";
 import { createRelayTransport } from "../../src/relay/transport.js";

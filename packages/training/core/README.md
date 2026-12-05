@@ -1,4 +1,4 @@
-# @hobo/training
+# @hobo/training-core
 
 The **built-in training engine** behind core's `hobo:training-engine` port:
 an OPTO-style iterative optimizer — **propose → score → keep-best** over

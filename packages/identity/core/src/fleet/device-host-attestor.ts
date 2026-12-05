@@ -1,5 +1,5 @@
-import { HOST_ATTESTATION_CONTEXT, type Signer } from "@hobo/fleet";
-import { signEnvelope } from "@hobo/fleet/keys";
+import { HOST_ATTESTATION_CONTEXT, type Signer } from "@hobo/fleet-core";
+import { signEnvelope } from "@hobo/fleet-core/keys";
 import {
 	ATTESTATION_SCHEMA_VERSION,
 	type HostAttestor,

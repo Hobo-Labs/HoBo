@@ -18,17 +18,17 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/storage-sqlite": "workspace:*"
+		"@hobo/data-eventstore-sqlite": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/conformance": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run && node --import tsx --test contracts/consumer/*.test.ts contracts/provider/*.test.ts",
 		"test:unit": "vitest run",
 		"test:contract:consumer": "node --import tsx --test contracts/consumer/*.test.ts",

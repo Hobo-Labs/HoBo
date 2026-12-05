@@ -6,7 +6,7 @@ import {
 	parseDecimal,
 	type QuoteVector,
 	QuoteVectorSchema,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import type { ConnectorRegistry } from "./connector-registry.js";
 import { deliverySubmittedBody } from "./delivery.js";
 import type { BrokerEnvironment } from "./environments.js";

@@ -3,7 +3,7 @@ import type {
 	Outcome,
 	OverlayCredentialMinter,
 	OverlayJoin,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	isJsonArray,
 	isJsonObject,

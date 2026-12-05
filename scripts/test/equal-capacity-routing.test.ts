@@ -1,0 +1,658 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+	BATCH_WAVE_LIMIT,
+	batchJobCount,
+	type EqualCapacityPool,
+	type ExternalCandidate,
+	type JsonValue,
+	pickEqualCapacityPool,
+	readBatchDemand,
+	selfHostedLadder,
+	trafficSample,
+} from "../ci/route-runner.mts";
+
+const NOW = Date.parse("2026-11-10T18:00:00Z");
+const LIMITS = { maxWaitSeconds: 120, maxQueued: 4 };
+
+const pool = (
+	label: string,
+	freeSlots: number,
+	id = label,
+	tier: EqualCapacityPool["tier"] = "fleet",
+): EqualCapacityPool => ({
+	id,
+	label,
+	tier,
+	freeSlots,
+	reason: `${label} has ${freeSlots}`,
+});
+
+const expectedWeighted = (
+	runId: string,
+	ordered: readonly EqualCapacityPool[],
+): string | undefined => {
+	const eligible = ordered.filter((entry) => entry.freeSlots > 0);
+	if (eligible.length === 0) return undefined;
+	const total = eligible.reduce((sum, entry) => sum + entry.freeSlots, 0);
+	let ticket = Math.floor(trafficSample(runId, "equal-capacity") * total);
+	if (ticket >= total) ticket = total - 1;
+	let seen = 0;
+	for (const entry of eligible) {
+		seen += entry.freeSlots;
+		if (ticket < seen) return entry.label;
+	}
+	return eligible.at(-1)?.label;
+};
+
+describe("pickEqualCapacityPool", () => {
+	it("returns undefined when every pool has zero free slots", () => {
+		assert.equal(
+			pickEqualCapacityPool(
+				[pool("boat", 0), pool("hobo-trunk", 0), pool("hobo-agent37", 0)],
+				"1",
+			),
+			undefined,
+		);
+	});
+
+	it("picks the only pool with free slots, regardless of input order", () => {
+		const variants = [
+			[pool("boat", 0), pool("hobo-trunk", 2), pool("hobo-agent37", 0)],
+			[pool("hobo-agent37", 0), pool("boat", 0), pool("hobo-trunk", 2)],
+			[pool("hobo-trunk", 2), pool("boat", 0)],
+		];
+		for (const pools of variants)
+			assert.equal(pickEqualCapacityPool(pools, "run-1")?.label, "hobo-trunk");
+	});
+
+	it("matches a capacity-weighted ticket on a stable label order", () => {
+		const pools = [
+			pool("boat", 2),
+			pool("hobo-trunk", 6),
+			pool("hobo-agent37", 2),
+		];
+		const ordered = [...pools].sort((left, right) =>
+			left.label < right.label ? -1 : left.label > right.label ? 1 : 0,
+		);
+		for (const runId of ["1", "2", "99", "abc", "run-400", "r-7", "r-8"]) {
+			const want = expectedWeighted(runId, ordered);
+			assert.equal(pickEqualCapacityPool(pools, runId)?.label, want);
+			assert.equal(
+				pickEqualCapacityPool([...pools].reverse(), runId)?.label,
+				want,
+			);
+		}
+	});
+
+	it("treats equal weights fairly across run ids instead of a fixed order", () => {
+		const pools = [
+			pool("boat", 1),
+			pool("hobo-trunk", 1),
+			pool("hobo-local-host", 1),
+			pool("hobo-agent37", 1),
+		];
+		const seen = new Set<string>();
+		for (let index = 0; index < 200; index += 1) {
+			const chosen = pickEqualCapacityPool(pools, `spread-${index}`);
+			if (chosen) seen.add(chosen.label);
+		}
+		assert.deepEqual([...seen].sort(), [
+			"boat",
+			"hobo-agent37",
+			"hobo-local-host",
+			"hobo-trunk",
+		]);
+	});
+});
+
+const runnerPage = (
+	...entries: readonly { label: string; idle: number; busy?: number }[]
+): JsonValue => {
+	const runners: JsonValue[] = [];
+	for (const entry of entries) {
+		for (let index = 0; index < entry.idle; index += 1)
+			runners.push({
+				id: runners.length + 1,
+				status: "online",
+				busy: false,
+				labels: [{ name: entry.label }],
+			});
+		for (let index = 0; index < (entry.busy ?? 0); index += 1)
+			runners.push({
+				id: runners.length + 1,
+				status: "online",
+				busy: true,
+				labels: [{ name: entry.label }],
+			});
+	}
+	return { total_count: runners.length, runners };
+};
+
+const timelyJobs = (labels: readonly string[]) => {
+	const jobs: JsonValue[] = [];
+	const runId = 21;
+	let jobId = 20;
+	for (const label of labels) {
+		for (let index = 0; index < 2; index += 1) {
+			jobId += 1;
+			jobs.push({
+				id: jobId,
+				run_id: runId,
+				labels: [label],
+				runner_name: `${label}-runner`,
+				created_at: new Date(NOW - 180_000).toISOString(),
+				started_at: new Date(NOW - 175_000).toISOString(),
+				completed_at: new Date(NOW - 60_000).toISOString(),
+				status: "completed",
+				conclusion: "success",
+			});
+		}
+	}
+	return {
+		jobs,
+		runs: [
+			{
+				id: runId,
+				status: "completed",
+				conclusion: "success",
+				created_at: new Date(NOW - 180_000).toISOString(),
+				updated_at: new Date(NOW - 60_000).toISOString(),
+			},
+		],
+	};
+};
+
+const failedAtStart = (
+	label: string,
+	count: number,
+	baseId = 90,
+	runId = 90,
+): JsonValue[] =>
+	Array.from({ length: count }, (_, index) => ({
+		id: baseId + index,
+		run_id: runId,
+		labels: [label],
+		runner_name: `${label}-runner`,
+		created_at: new Date(NOW - 50_000).toISOString(),
+		started_at: new Date(NOW - 49_000).toISOString(),
+		completed_at: new Date(NOW - 40_000).toISOString(),
+		status: "completed",
+		conclusion: "failure",
+	}));
+
+const readQueue = (page: JsonValue, jobs: readonly JsonValue[]) => {
+	const runs = jobs.map((job) => {
+		const row = job as {
+			run_id: number;
+			created_at?: string;
+			completed_at?: string;
+			conclusion?: string;
+		};
+		return {
+			id: row.run_id,
+			status: "completed",
+			conclusion: row.conclusion ?? "success",
+			created_at: row.created_at ?? new Date(NOW - 180_000).toISOString(),
+			updated_at: row.completed_at ?? new Date(NOW - 60_000).toISOString(),
+		};
+	});
+	return async (path: string): Promise<JsonValue> => {
+		if (path.includes("/runners")) return page;
+		const jobMatch = path.match(/\/runs\/(\d+)\/jobs/u);
+		if (jobMatch) {
+			const runId = Number(jobMatch[1]);
+			return {
+				jobs: jobs.filter((job) => {
+					const row = job as { run_id: number };
+					return row.run_id === runId;
+				}),
+			};
+		}
+		return { workflow_runs: runs };
+	};
+};
+
+const boat: ExternalCandidate = {
+	id: "integration:boat",
+	provider: "boat",
+	label: "boat",
+	tier: "boat",
+	basis: "prepaid-wallet",
+	publicRepositories: true,
+};
+
+const agent37: ExternalCandidate = {
+	id: "ci:hobo-agent37",
+	provider: "agent37",
+	label: "hobo-agent37",
+	tier: "agent37",
+	basis: "prepaid-wallet",
+	publicRepositories: true,
+	concurrency: 8,
+};
+
+describe("equal-capacity self-hosted selection", () => {
+	it("gives a down pool zero share, and lets a registered idle pool with no pickup record yet take jobs", async () => {
+		const jobs = [
+			...timelyJobs(["hobo-trunk"]).jobs,
+			...failedAtStart("boat", 2),
+		];
+		const downBoat = await selfHostedLadder({
+			read: readQueue(
+				runnerPage(
+					{ label: "hobo-trunk", idle: 1 },
+					{ label: "boat", idle: 4 },
+				),
+				jobs,
+			),
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			fleetLabel: "hobo-trunk",
+			candidates: [boat],
+			limits: LIMITS,
+			publicRepository: true,
+			runId: "down",
+			admitOnDemand: true,
+		});
+		assert.equal(downBoat?.runner, "hobo-trunk");
+		assert.equal(downBoat?.tier, "fleet");
+		assert.match(downBoat?.reason ?? "", /capacity chose hobo-trunk/u);
+
+		const noRecord = await selfHostedLadder({
+			read: readQueue(runnerPage({ label: "hobo-trunk", idle: 3 }), []),
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			fleetLabel: "hobo-trunk",
+			candidates: [boat],
+			limits: LIMITS,
+			publicRepository: true,
+			runId: "unproven",
+			admitOnDemand: true,
+		});
+		assert.equal(noRecord?.runner, "hobo-trunk");
+		assert.match(noRecord?.reason ?? "", /3 idle runner/u);
+
+		const noRunners = await selfHostedLadder({
+			read: readQueue(runnerPage(), []),
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			fleetLabel: "hobo-trunk",
+			candidates: [boat],
+			limits: LIMITS,
+			publicRepository: true,
+			runId: "none",
+		});
+		assert.equal(noRunners, undefined);
+	});
+
+	it("does not stall when Boat is down if another healthy pool has slots", async () => {
+		const healthy = timelyJobs(["hobo-trunk"]);
+		const jobs = [...healthy.jobs, ...failedAtStart("boat", 2)];
+		const decision = await selfHostedLadder({
+			read: readQueue(
+				runnerPage(
+					{ label: "hobo-trunk", idle: 2 },
+					{ label: "boat", idle: 3 },
+				),
+				jobs,
+			),
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			fleetLabel: "hobo-trunk",
+			candidates: [boat],
+			limits: LIMITS,
+			publicRepository: true,
+			runId: "boat-down",
+			admitOnDemand: true,
+		});
+		assert.equal(decision?.runner, "hobo-trunk");
+		assert.notEqual(decision?.runner, "boat");
+	});
+
+	it("returns no pool when every registered pool is down, including Boat", async () => {
+		const jobs = [
+			...failedAtStart("boat", 2, 90, 80),
+			...failedAtStart("hobo-trunk", 2, 92, 80),
+			...failedAtStart("hobo-agent37", 2, 94, 80),
+		];
+		const decision = await selfHostedLadder({
+			read: readQueue(
+				runnerPage(
+					{ label: "hobo-trunk", idle: 2 },
+					{ label: "boat", idle: 2 },
+					{ label: "hobo-agent37", idle: 2 },
+				),
+				jobs,
+			),
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			fleetLabel: "hobo-trunk",
+			candidates: [boat, agent37],
+			limits: LIMITS,
+			publicRepository: true,
+			runId: "all-down",
+			admitOnDemand: true,
+		});
+		assert.equal(decision, undefined);
+	});
+
+	it("scores the free pools as equals by free slots, and the prepaid pools (Agent37, Boat) as equals only when no free pool has a slot", async () => {
+		const labels = ["hobo-trunk", "hobo-local-host", "hobo-agent37", "boat"];
+		const { jobs } = timelyJobs(labels);
+		const sweep = async (freeIdle: number) => {
+			const page = runnerPage(
+				{ label: "hobo-trunk", idle: freeIdle },
+				{ label: "hobo-local-host", idle: freeIdle },
+				{ label: "hobo-agent37", idle: 1 },
+				{ label: "boat", idle: 1 },
+			);
+			const seen = new Set<string>();
+			for (let index = 0; index < 80; index += 1) {
+				const decision = await selfHostedLadder({
+					read: readQueue(page, jobs),
+					repository: "o/r",
+					ownRunId: 99,
+					now: () => NOW,
+					fleetLabel: "hobo-trunk",
+					localLabel: "hobo-local-host",
+					candidates: [boat, agent37],
+					limits: LIMITS,
+					publicRepository: true,
+					runId: `equal-${index}`,
+					admitOnDemand: true,
+				});
+				assert.ok(decision, `equal-${index} chose nothing`);
+				seen.add(decision.runner);
+				assert.match(decision.reason, /capacity chose /u);
+			}
+			return [...seen].sort();
+		};
+		assert.deepEqual(await sweep(1), ["hobo-local-host", "hobo-trunk"]);
+		assert.deepEqual(await sweep(0), ["boat", "hobo-agent37"]);
+	});
+
+	it("does not let input order prefer Boat when another healthy pool has the same slots", async () => {
+		const { jobs } = timelyJobs(["hobo-trunk", "boat"]);
+		const page = runnerPage(
+			{ label: "hobo-trunk", idle: 2 },
+			{ label: "boat", idle: 2 },
+		);
+		const first = await selfHostedLadder({
+			read: readQueue(page, jobs),
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			fleetLabel: "hobo-trunk",
+			candidates: [boat],
+			limits: LIMITS,
+			publicRepository: true,
+			runId: "order-a",
+			admitOnDemand: true,
+		});
+		const second = await selfHostedLadder({
+			read: readQueue(
+				runnerPage(
+					{ label: "boat", idle: 2 },
+					{ label: "hobo-trunk", idle: 2 },
+				),
+				jobs,
+			),
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			fleetLabel: "hobo-trunk",
+			candidates: [boat],
+			limits: LIMITS,
+			publicRepository: true,
+			runId: "order-a",
+			admitOnDemand: true,
+		});
+		assert.equal(first?.runner, second?.runner);
+	});
+});
+
+describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", () => {
+	const UNREADABLE = { message: "Resource not accessible by integration" };
+	const FABRIC_BATCH_JOBS = 31;
+	const mergeGroupLadder = (
+		page: JsonValue,
+		jobs: readonly JsonValue[],
+		runId: string,
+		batch?: { jobs: number; idleAlternative: boolean },
+	) =>
+		quietly(() =>
+			selfHostedLadder({
+				read: uniqueRuns(readQueue(page, jobs)),
+				repository: "o/r",
+				ownRunId: 99,
+				now: () => NOW,
+				fleetLabel: "hobo-trunk",
+				peerPools: [{ label: "hobo", tier: "fleet" }],
+				candidates: [],
+				limits: LIMITS,
+				publicRepository: true,
+				runId,
+				admitOnDemand: false,
+				batch,
+			}),
+		);
+	const uniqueRuns =
+		(read: (path: string) => Promise<JsonValue>) =>
+		async (path: string): Promise<JsonValue> => {
+			const answer = await read(path);
+			const runs = (answer as { workflow_runs?: { id: number }[] })
+				.workflow_runs;
+			return runs === undefined
+				? answer
+				: {
+						workflow_runs: runs.filter(
+							(run, index) =>
+								runs.findIndex((other) => other.id === run.id) === index,
+						),
+					};
+		};
+	const waitingOn = (label: string, count: number): JsonValue[] =>
+		Array.from({ length: count }, (_, index) => ({
+			id: 500 + index,
+			run_id: 21,
+			labels: [label],
+			runner_name: null,
+			created_at: new Date(NOW - 20_000).toISOString(),
+			status: "queued",
+		}));
+	const concurrentRuns = ["47347634697", "47347636907", "47347640401"];
+
+	it("reproduces the incident: one assumed slot on an unreadable runner page wins every concurrent batch without the fit", async () => {
+		const jobs = timelyJobs(["hobo-trunk", "hobo"]).jobs;
+		for (const runId of concurrentRuns) {
+			const { value } = await mergeGroupLadder(UNREADABLE, jobs, runId);
+			assert.ok(value?.runner === "hobo" || value?.runner === "hobo-trunk");
+			assert.match(value?.reason ?? "", /has 1 idle runner/u);
+		}
+	});
+
+	it("sends no concurrent batch to a pool whose only slot is assumed when GitHub-hosted is idle", async () => {
+		const jobs = timelyJobs(["hobo-trunk", "hobo"]).jobs;
+		for (const runId of concurrentRuns) {
+			const { value, lines } = await mergeGroupLadder(UNREADABLE, jobs, runId, {
+				jobs: FABRIC_BATCH_JOBS,
+				idleAlternative: true,
+			});
+			assert.equal(value, undefined);
+			assert.equal(
+				lines.filter((line) => /cannot absorb the batch/u.test(line)).length,
+				2,
+			);
+		}
+	});
+
+	it("admits a pool whose verified idle runners absorb the batch within the wave limit", async () => {
+		const slots = Math.ceil(FABRIC_BATCH_JOBS / BATCH_WAVE_LIMIT);
+		const { value } = await mergeGroupLadder(
+			runnerPage({ label: "hobo", idle: slots }),
+			timelyJobs(["hobo"]).jobs,
+			"roomy",
+			{ jobs: FABRIC_BATCH_JOBS, idleAlternative: true },
+		);
+		assert.equal(value?.runner, "hobo");
+		assert.match(value?.reason ?? "", /0 claimed by waiting jobs/u);
+	});
+
+	it("counts jobs already waiting on a label as claimed slots", async () => {
+		const slots = Math.ceil(FABRIC_BATCH_JOBS / BATCH_WAVE_LIMIT);
+		const { value, lines } = await mergeGroupLadder(
+			runnerPage({ label: "hobo", idle: slots }),
+			[...timelyJobs(["hobo"]).jobs, ...waitingOn("hobo", 2)],
+			"claimed",
+			{ jobs: FABRIC_BATCH_JOBS, idleAlternative: true },
+		);
+		assert.equal(value, undefined);
+		assert.match(
+			lines.join("\n"),
+			/hobo cannot absorb the batch.*2 already claimed/u,
+		);
+	});
+
+	it("counts batches deciding alongside this one against the same slots", async () => {
+		const page = runnerPage({ label: "hobo", idle: 4 });
+		const timely = timelyJobs(["hobo"]);
+		const own = {
+			id: 99,
+			path: ".github/workflows/hobo-ci.yml",
+			head_sha: "own",
+			status: "in_progress",
+			created_at: new Date(NOW - 5_000).toISOString(),
+			updated_at: new Date(NOW - 5_000).toISOString(),
+		};
+		const ahead = [97, 98].map((id) => ({
+			...own,
+			id,
+			head_sha: `ahead-${id}`,
+			created_at: new Date(NOW - 10_000).toISOString(),
+		}));
+		const read = (runs: readonly JsonValue[]) => async (path: string) => {
+			if (path.includes("/runners")) return page;
+			const jobMatch = path.match(/\/runs\/(\d+)\/jobs/u);
+			if (jobMatch)
+				return {
+					jobs: timely.jobs.filter(
+						(job) => (job as { run_id: number }).run_id === Number(jobMatch[1]),
+					),
+				};
+			return { workflow_runs: [...timely.runs, ...runs] };
+		};
+		const decide = (runs: readonly JsonValue[]) =>
+			quietly(() =>
+				selfHostedLadder({
+					read: read(runs),
+					repository: "o/r",
+					ownRunId: 99,
+					now: () => NOW,
+					fleetLabel: "hobo",
+					candidates: [],
+					limits: LIMITS,
+					publicRepository: true,
+					runId: "burst",
+					admitOnDemand: false,
+					batch: { jobs: 12, idleAlternative: true },
+				}),
+			);
+		assert.equal((await decide([own])).value?.runner, "hobo");
+		const burst = await decide([own, ...ahead]);
+		assert.equal(burst.value, undefined);
+		assert.match(burst.lines.join("\n"), /36 job\(s\) from 3 batch\(es\)/u);
+	});
+
+	it("keeps the assumed slot when no idle alternative exists, so a saturated GitHub-hosted queue still overflows to the fleet", async () => {
+		const { value } = await mergeGroupLadder(
+			UNREADABLE,
+			timelyJobs(["hobo-trunk", "hobo"]).jobs,
+			"saturated",
+			{ jobs: FABRIC_BATCH_JOBS, idleAlternative: false },
+		);
+		assert.ok(value?.runner === "hobo" || value?.runner === "hobo-trunk");
+	});
+
+	it("reads batch demand as the most jobs a recent batch of the workflow ran, the route job and skipped jobs left out", async () => {
+		const job = (name: string, labels: string[], conclusion: string) => ({
+			name,
+			labels,
+			conclusion,
+		});
+		const fabric = [
+			job("Route runners", ["ubuntu-24.04"], "success"),
+			...Array.from({ length: 25 }, (_, index) =>
+				job(`shard ${index}`, ["hobo"], "success"),
+			),
+			...Array.from({ length: 6 }, (_, index) =>
+				job(`hosted ${index}`, ["ubuntu-24.04"], "success"),
+			),
+			job("relay", [], "skipped"),
+			job("skipped lane", ["hobo"], "skipped"),
+		];
+		assert.equal(batchJobCount({ jobs: fabric }), 31);
+		const jobsOf = new Map([
+			[30, fabric.slice(0, 4)],
+			[31, fabric],
+			[99, [...fabric, ...fabric]],
+		]);
+		const asked: string[] = [];
+		const read = async (path: string): Promise<JsonValue> => {
+			asked.push(path);
+			if (path.includes("/workflows/hobo-ci.yml/runs"))
+				return {
+					workflow_runs: [
+						{ id: 99, event: "merge_group" },
+						{ id: 31, event: "merge_group" },
+						{ id: 30, event: "merge_group" },
+						{ id: 29, event: "push" },
+					],
+				};
+			const runId = Number(path.match(/\/runs\/(\d+)\/jobs/u)?.[1]);
+			return { jobs: jobsOf.get(runId) ?? [] };
+		};
+		assert.equal(
+			await readBatchDemand({
+				read,
+				repository: "o/r",
+				workflow: "hobo-ci.yml",
+				event: "merge_group",
+				ownRunId: 99,
+			}),
+			31,
+		);
+		assert.match(asked[0] ?? "", /event=merge_group/u);
+		assert.ok(!asked.some((path) => path.includes("/runs/29/")));
+		assert.equal(
+			await readBatchDemand({
+				read: async () => ({ workflow_runs: [] }),
+				repository: "o/r",
+				workflow: "hobo-ci.yml",
+				event: "merge_group",
+				ownRunId: 99,
+			}),
+			undefined,
+		);
+	});
+});
+
+async function quietly<T>(
+	work: () => Promise<T>,
+): Promise<{ value: T; lines: string[] }> {
+	const lines: string[] = [];
+	const log = console.log;
+	console.log = (...parts: unknown[]) => {
+		lines.push(parts.map(String).join(" "));
+	};
+	try {
+		return { value: await work(), lines };
+	} finally {
+		console.log = log;
+	}
+}

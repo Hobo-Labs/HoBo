@@ -29,7 +29,7 @@ determinism, fail-closed, pollution, and bound checks against a live
 `"use training"` function. Outputs may be circular, bigint, `Date`, or
 `NaN` — the harness serializes them instead of crashing. Corpus-only
 `silverEvidenceFromCorpus` does not claim `seedHolds` (no live function
-ran). `@hobo/evals` scores that as the silver suite; the evals sidecar
+ran). `@hobo/training-evals` scores that as the silver suite; the evals sidecar
 runs gold + silver on every `/run`.
 
 Jazzer.js is the coverage-guided entry
@@ -40,7 +40,7 @@ and is reserved for nightly.
 
 Schemathesis runs only when the binary is on `PATH` **and**
 `HOBO_FUZZ_API_URL` points at an ephemeral local control plane
-(`@hobo/control-api` serves `GET /v1/openapi.json`). Missing tools skip.
+(`@hobo/ui-control-api` serves `GET /v1/openapi.json`). Missing tools skip.
 `HOBO_FUZZ_DOCKER=0` disables Toxiproxy / Testcontainers / RESTler.
 
 ## Invariants

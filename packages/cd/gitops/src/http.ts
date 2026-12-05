@@ -2,7 +2,7 @@
 // Credentials arrive per call from the CredentialResolver and are placed in
 // headers only; they are never logged, recorded or returned.
 
-import type { CredentialResolver } from "@hobo/cd";
+import type { CredentialResolver } from "@hobo/cd-core";
 import type {
 	HttpTransport,
 	JsonObject,

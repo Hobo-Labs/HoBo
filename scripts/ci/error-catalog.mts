@@ -36,10 +36,21 @@ const CATALOG_SOURCE_DEPTH: ReadonlyMap<string, number> = new Map([
 	["tools", 2],
 ]);
 
+const PROVIDERS_FAMILY = "providers";
+
+function catalogDepth(segments: readonly string[]): number | undefined {
+	const depth = CATALOG_SOURCE_DEPTH.get(segments[0] ?? "");
+	return depth !== undefined &&
+		segments[0] === "packages" &&
+		segments[1] === PROVIDERS_FAMILY
+		? depth + 1
+		: depth;
+}
+
 export function isCatalogSource(path: string): boolean {
 	const segments = path.split("/");
 	const name = segments.at(-1) ?? "";
-	const depth = CATALOG_SOURCE_DEPTH.get(segments[0] ?? "");
+	const depth = catalogDepth(segments);
 	return (
 		depth !== undefined &&
 		segments.length > depth + 1 &&
@@ -64,7 +75,13 @@ function packageSourceRoots(root: string): string[] {
 	return [...CATALOG_SOURCE_DEPTH].flatMap(([parent, depth]) => {
 		let directories = [join(root, parent)];
 		for (let level = 1; level < depth; level++)
-			directories = directories.flatMap(childDirectories);
+			directories = directories.flatMap((directory) =>
+				parent === "packages" &&
+				level === 2 &&
+				directory === join(root, parent, PROVIDERS_FAMILY)
+					? childDirectories(directory).flatMap(childDirectories)
+					: childDirectories(directory),
+			);
 		return directories
 			.map((directory) => join(directory, "src"))
 			.filter((src) => existsSync(src));
@@ -516,7 +533,7 @@ export function renderCatalog(entries: readonly CatalogEntry[]): string {
 		"",
 		"Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, mirrored in",
 		"`.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide",
-		"for an agent starting from nothing is [`site/public/ci/setup.md`](../../site/public/ci/setup.md).",
+		"for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).",
 		"",
 		`${sorted.length} codes.`,
 		"",

@@ -1,4 +1,4 @@
-import type { FleetBus } from "@hobo/fleet";
+import type { FleetBus } from "@hobo/fleet-core";
 
 export function liveBus(current: () => FleetBus | undefined): FleetBus {
 	const bus = (): FleetBus => {

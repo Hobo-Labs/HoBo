@@ -5,10 +5,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - "packages/ci/core/**"
-      - "packages/ci/gh-actions/**"
+      - "packages/providers/ci/gh-actions/**"
       - "docs/ci/fleet-enrollment*"
       - "test/fleet-enrollment-scorecard.eval.test.ts"
-      - "scripts/generate-fleet-enrollment-scorecard.mts"
+      - "scripts/ci/fleet-enrollment-scorecard.mts"
       - ".github/workflows/fleet-enrollment.yml"
   workflow_dispatch:
 
@@ -35,20 +35,19 @@ jobs:
           clean: false
       - uses: $/.github/actions/ci-runner-preflight
       - name: Check sibling pins (offline)
-        run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
-      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
       - name: Regenerate scorecard
-        run: node --import tsx scripts/generate-fleet-enrollment-scorecard.mts
+        run: node --experimental-strip-types scripts/ci/fleet-enrollment-scorecard.mts
       - name: Scorecard must be committed current
         run: git diff --exit-code -- docs/ci/fleet-enrollment-scorecard.md
       - name: Validate scorecard evidence and unresolved status
-        run: mise exec -- pnpm exec vitest run test/fleet-enrollment-scorecard.eval.test.ts
+        run: node --experimental-strip-types --test test/fleet-enrollment-scorecard.eval.test.ts
 
   strict-store:
     name: Strict v2 store + start fence
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       HOBO_FLEET_ENROLLMENT_CI: "1"
     steps:
@@ -59,15 +58,21 @@ jobs:
           clean: false
       - uses: $/.github/actions/ci-runner-preflight
       - name: Check sibling pins (offline)
-        run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
+        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
+      - uses: $/.github/actions/pnpm-store
+        with:
+          cold-self-hosted-cache: "true"
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - uses: $/.github/actions/turbo-cache
+        with:
+          main-build: "true"
       - name: Verify Docker for Postgres conformance
         run: |
           test -S /var/run/docker.sock
           docker info >/dev/null
       - name: Postgres store conformance (8 cases, Testcontainers)
         run: |
-          mise exec -- pnpm exec turbo run test --filter=@hobo/ci --continue --output-logs=new-only --concurrency=100% -- \
+          mise exec -- pnpm exec turbo run test --filter=@hobo/ci-core --continue --output-logs=new-only --concurrency=100% -- \
             test/fleet-store-conformance.test.ts --testTimeout=240000
       - name: Start fence + other fleet tests
         run: |

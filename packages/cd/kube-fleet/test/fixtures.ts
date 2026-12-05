@@ -10,7 +10,7 @@ import {
 	type ReconcilerId,
 	SetRecordSchema,
 	type TelemetrySink,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import {
 	type FenceToken,
 	type JsonObject,
@@ -112,7 +112,7 @@ export function resolvedSet(
 		resources: resources.map((r) => ({
 			name: r.name,
 			port: r.port ?? "compute",
-			provider: "@hobo/provider-kubernetes",
+			provider: "@hobo/cloud-kubernetes",
 			deps: [],
 			...(r.productId !== undefined ? { productId: r.productId } : undefined),
 			realizationParameters: r.params,

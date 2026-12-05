@@ -26,22 +26,22 @@ export const SKILLS_DIR = ".agents/skills";
 export const SKILL_PREFIX = /^\.agents\/skills\/verify-[^/]+\//;
 
 export const BUILT_PACKAGES: readonly string[] = [
-	"@hobo/hobo",
-	"@hobo/dispatcher",
-	"@hobo/ci",
-	"@hobo/cd",
-	"@hobo/identity",
-	"@hobo/storage-sqlite",
-	"@hobo/runtime",
+	"@hobo/cli",
+	"@hobo/economics-dispatcher",
+	"@hobo/ci-core",
+	"@hobo/cd-core",
+	"@hobo/identity-core",
+	"@hobo/data-eventstore-sqlite",
+	"@hobo/runtime-core",
 ];
 
 export const DRIVERS: readonly string[] = [
-	"scripts/verify-all-state-machines.sh",
-	"scripts/verify-state-machine.sh",
+	"scripts/checks/all-state-machines.sh",
+	"scripts/checks/state-machine.sh",
 	"scripts/ci/state-machine-scope.mts",
 	"scripts/ci/deps-layer.mts",
 	"scripts/ci/pnpm-install.mts",
-	"scripts/ensure-ts-autocode-links.mts",
+	"scripts/dev/ensure-ts-autocode-links.mts",
 ];
 
 export const WORKFLOW_INPUTS: readonly RegExp[] = [

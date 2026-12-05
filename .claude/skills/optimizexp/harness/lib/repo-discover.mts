@@ -192,13 +192,13 @@ export function discoverProduct(
 		includes("cli", "hobo", "root") &&
 		(packages.includes("cli") ||
 			packages.includes("hobo") ||
-			existsSync(path.join(root, "packages/surfaces/cli")) ||
+			existsSync(path.join(root, "packages/core/commands")) ||
 			/\bcli\b/i.test(readme));
 	const hasMcp =
 		includes("mcp", "root") &&
 		(packages.includes("mcp") ||
 			existsSync(path.join(root, ".mcp.json")) ||
-			existsSync(path.join(root, "packages/surfaces/mcp")));
+			existsSync(path.join(root, "packages/core/mcp")));
 	const hasAgentsMd =
 		includes("root") &&
 		(existsSync(path.join(root, "AGENTS.md")) ||
@@ -261,7 +261,7 @@ export function discoverProduct(
 			interfaces: ["cli", "docs", "config", "mcp"],
 			priority: 10,
 			seed: `Application developer shipping on ${productName}. Uses TypeScript, package scripts, and ${hasCli ? "the product CLI" : "repo scripts"}. Wants narrow green checks and clear failures. Product: ${productSummary.slice(0, 120)}`,
-			source: ["package.json", hasCli ? "packages/surfaces/cli" : "packages/", "README.md"],
+			source: ["package.json", hasCli ? "packages/core/commands" : "packages/", "README.md"],
 			projects: [...new Set(dxProjects)],
 		});
 		personaPlans.push({
@@ -284,7 +284,7 @@ export function discoverProduct(
 			interfaces: ["mcp", "config", "docs", "cli"],
 			priority: 12,
 			seed: `Operator configuring coding agents for ${productName}: MCP servers, skills, hooks, plugins, and secretless-first keys. Accountable for egress and setup friction.`,
-			source: ["AGENTS.md", "docs/agent-tooling.md", ".mcp.json"].filter((p) =>
+			source: ["AGENTS.md", "docs/development/agent-tooling.md", ".mcp.json"].filter((p) =>
 				existsSync(path.join(root, p)),
 			),
 			projects: hasMcp ? ["root", "mcp"] : ["root"],
@@ -342,9 +342,9 @@ export function discoverProduct(
 	}
 	const designLint = scripts["design:lint"] ?? "";
 	const hasTrustedVisualCheck =
-		/(?:^|[\s"'])(?:\.\/)?scripts\/check-visual-tokens\.mts(?:$|[\s"'])/u.test(
+		/(?:^|[\s"'])(?:\.\/)?scripts\/checks\/visual-tokens\.mts(?:$|[\s"'])/u.test(
 			designLint,
-		) && existsSync(path.join(root, "scripts/visual-token-contract.json"));
+		) && existsSync(path.join(root, "scripts/checks/visual-token-contract.json"));
 	if (hasVisualTokens && hasTrustedVisualCheck) {
 		featurePlans.push({
 			id: "design-system-contract",
@@ -429,7 +429,7 @@ export function discoverProduct(
 			surfaces: scripts["doctor"]
 				? ["pnpm run doctor"]
 				: ["pnpm exec hobo --help", "pnpm run doctor"].filter(Boolean),
-			source: ["packages/surfaces/cli", "apps/hobo", "package.json"],
+			source: ["packages/core/commands", "apps/cli", "package.json"],
 			personaExperiences: ["dx", "ax"],
 			projects: ["cli", "hobo", "root"].filter(
 				(id) => selection.allProjects || selectedIds.has(id) || id === "root",
@@ -445,11 +445,11 @@ export function discoverProduct(
 			experiences: ["ax", "dx"],
 			driver: "cli",
 			surfaces: [
-				existsSync(path.join(root, "scripts/setup-agent-tools.sh"))
-					? "bash scripts/setup-agent-tools.sh --help"
-					: "file:docs/agent-tooling.md",
+				existsSync(path.join(root, "scripts/agent/setup-tools.sh"))
+					? "bash scripts/agent/setup-tools.sh --help"
+					: "file:docs/development/agent-tooling.md",
 			],
-			source: ["docs/agent-tooling.md", "AGENTS.md", ".mcp.json"],
+			source: ["docs/development/agent-tooling.md", "AGENTS.md", ".mcp.json"],
 			personaExperiences: ["ax"],
 			projects: hasMcp ? ["root", "mcp"] : ["root"],
 		});

@@ -12,7 +12,7 @@ milliseconds unless a field name ends in `_ms`.
 Signed records travel inside a `SignedEnvelope` (or a `WitnessedEnvelope`,
 signed by the authority and the witness) whose `context` names what the payload
 is; the signature is over `utf8(context) || 0x00 || payload`, and a verifier
-decodes the payload only after checking it. `@hobo/fleet` lists the contexts
+decodes the payload only after checking it. `@hobo/fleet-core` lists the contexts
 as `FLEET_CONTEXTS`.
 
 ## Constraints
@@ -45,7 +45,7 @@ only to break those ties, so `cue vet` can answer for such a value.
 `fixtures/valid/` has at least one record per message, each exactly what
 protobuf `toJson` writes for it. `assignment-log-format-1.json` is byte for
 byte what `encodeAssignmentLog` in the former backend-fleet package (now
-`@hobo/backend-routing`) writes, with no trailing newline: the one-active log
+`@hobo/economics-backend-routing`) writes, with no trailing newline: the one-active log
 format of today's cache fleet is unchanged. `assignment-log-format-2.json` is a
 format-2 log with a pin and an admission.
 

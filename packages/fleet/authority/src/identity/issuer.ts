@@ -13,8 +13,8 @@ import {
 	type Outcome,
 	parseMemberId,
 	type VerifiedToken,
-} from "@hobo/fleet";
-import { JwtSvidIssuer, type KmsLike } from "@hobo/identity";
+} from "@hobo/fleet-core";
+import { JwtSvidIssuer, type KmsLike } from "@hobo/identity-core";
 
 const MEMBER_KIND = "member";
 const PERSON_KIND = "person";

@@ -1,4 +1,4 @@
-# `@hobo/cd/provenance`: provenance verifier
+# `@hobo/cd-core/provenance`: provenance verifier
 
 Verifies in-toto/SLSA provenance for Freight (D3), as a Sigstore bundle or as
 a HoBo-signed attestation, and returns `ProvenanceRef`s. Work package WP3; the

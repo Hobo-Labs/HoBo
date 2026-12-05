@@ -31,7 +31,7 @@ import {
 	TaintEffect,
 	TolerationRecordSchema,
 	VerificationSpecRecordSchema,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 
 export const BINDLE = "retail/pos";
 

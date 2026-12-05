@@ -26,8 +26,11 @@ import {
 	Health,
 	type NamedObservation,
 	parseMemberName,
-} from "@hobo/fleet";
-import { eligibleForActive, failingLongerThan } from "@hobo/fleet/observation";
+} from "@hobo/fleet-core";
+import {
+	eligibleForActive,
+	failingLongerThan,
+} from "@hobo/fleet-core/observation";
 import { BackendFleetError } from "./errors.js";
 import {
 	type BillingPeriod,

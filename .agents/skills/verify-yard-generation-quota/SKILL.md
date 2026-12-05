@@ -19,7 +19,7 @@ description: Verify durable Yard quota admission, execution fencing, cancellatio
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-yard-generation-quota
+bash scripts/checks/state-machine.sh .agents/skills/verify-yard-generation-quota
 python3 .agents/skills/verify-yard-generation-quota/mutations/runtime.py
 python3 .agents/skills/verify-yard-generation-quota/mutations/admission.py
 python3 .agents/skills/verify-yard-generation-quota/mutations/release.py

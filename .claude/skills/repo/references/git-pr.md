@@ -31,16 +31,15 @@ Use git as the source of truth for state, ownership, and history.
    `HOBO_RELEVANT_CHECK_CONCURRENCY=1` so the pre-commit hook runs the same checks one at a time
    instead of failing on load-induced test timeouts.
 4. Run `pnpm run agent:check -- --base=origin/main` for final PR-base validation.
-5. Supersession check: if the head is already in `origin/main` or is an ancestor of another open
-   PR's head (`git merge-base --is-ancestor <head> <other-head>`), do not open or keep a separate
-   PR — close it with `Superseded by #N` (keep the branch).
+5. Supersession check: compare the changed paths and modes with the proposed carrier and recheck
+   both heads before closing a PR. Ancestry alone does not prove its changes survived, and a
+   squash merge does not preserve the original commits as ancestors. Keep uncertain work open.
 6. Open or update **one** PR per workstream (multi-layer work: one PR for the top of the stack
    against `main`, not a PR per layer). Review and validate locally while it is a draft; mark it
    ready for GitHub Actions, and return it to draft to fix a failed gate on the same branch.
-7. Request merge-commit auto-merge (`gh pr merge <n> --merge --auto`, or the merge queue with the
-   merge-commit method) only when mergeability and required checks are clean. **Never squash,
-   never rebase-merge.** Stacked work lands as one unit through the top PR — see the `sdlc`
-   skill stack closeout.
+7. Request squash merge (`gh pr merge <n> --squash --auto`, or the merge queue configured for
+   squash) only when mergeability and required checks are clean. Never rebase-merge. Stacked work
+   lands as one unit through the top PR — see the `sdlc` skill stack closeout.
 8. Resolve requested changes and actionable comments — leave no open actionable threads.
 9. Re-run the narrow relevant gate after repairs, then repeat PR-base validation only when the repair changes branch-level risk.
 10. Clean the worktree and archive the thread only when supported by the active client tooling.
@@ -51,7 +50,7 @@ Multi-step / multi-phase work uses GitHub's official stacked PRs (`gh extension 
 Parent agent owns stack topology; subagents do incremental commits on their layer. Full protocol:
 `sdlc` skill and companion skill `gh-stack`.
 
-Local agent defaults (also applied by `scripts/install-hooks.mts` / `setup-agent-tools.sh`):
+Local agent defaults (also applied by `scripts/dev/install-hooks.mts` / `scripts/agent/setup-tools.sh`):
 
 ```bash
 git config --local rerere.enabled true

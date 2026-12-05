@@ -7,8 +7,8 @@ import {
 	ObservationSchema,
 	parseMemberName,
 	UsageMeasurementSchema,
-} from "@hobo/fleet";
-import { parseAssignmentEntry } from "@hobo/fleet/assignment";
+} from "@hobo/fleet-core";
+import { parseAssignmentEntry } from "@hobo/fleet-core/assignment";
 import { describe, expect, it } from "vitest";
 import {
 	billingPeriod,

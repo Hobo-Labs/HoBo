@@ -1,6 +1,6 @@
 import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { join } from "node:path";
-import type { AgentState, DeviceKeys, KeyStore } from "@hobo/fleet";
+import type { AgentState, DeviceKeys, KeyStore } from "@hobo/fleet-core";
 import {
 	decodeOperationalKeys,
 	deviceKeysOf,

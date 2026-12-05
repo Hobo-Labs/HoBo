@@ -9,11 +9,11 @@ import {
 	type SandboxDriver,
 	SandboxTier,
 	WorkOrigin,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	createFakeSandboxDriver,
 	runSandboxConformance,
-} from "@hobo/fleet/testing";
+} from "@hobo/fleet-core/testing";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { selectSandboxDrivers } from "../../src/sandbox/index.js";
 import {

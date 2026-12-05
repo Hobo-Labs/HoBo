@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { releaseSemverFromEnv } from "./release-version.mts";
 
-export const OCI_IMAGES_MANIFEST = "release/oci-images.json";
+export const OCI_IMAGES_MANIFEST = "deploy/release/oci-images.json";
 
 export type ReleaseOciImage = {
 	id: string;

@@ -7,10 +7,10 @@ import {
 	type TrustRecord,
 	TrustRecordSchema,
 	type WitnessedEnvelope,
-} from "@hobo/fleet";
-import { createAuditChain, createWitness } from "@hobo/fleet/audit";
-import { signEnvelope, verifyWitnessed } from "@hobo/fleet/keys";
-import { createMemoryEventStore } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { createAuditChain, createWitness } from "@hobo/fleet-core/audit";
+import { signEnvelope, verifyWitnessed } from "@hobo/fleet-core/keys";
+import { createMemoryEventStore } from "@hobo/fleet-core/testing";
 import { credsAuthenticator } from "@nats-io/transport-node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { open } from "../src/bus/connection.js";

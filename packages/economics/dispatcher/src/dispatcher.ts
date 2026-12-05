@@ -280,6 +280,12 @@ export function decideDispatch(request) {
 		},
 	};
 }
+export function decideCandidateDispatch({ candidates, ...request }) {
+	return decideDispatch({
+		...request,
+		registry: createDispatcherRegistry(candidates),
+	});
+}
 
 function replayLedgerView(ledgerView: CreditLedgerView): CreditLedgerView {
 	if (

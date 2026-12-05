@@ -16,9 +16,9 @@ import {
 	type SignedEnvelope,
 	type Signer,
 	type VerifiedToken,
-} from "@hobo/fleet";
-import { createFleetClient } from "@hobo/fleet/client";
-import { memberIdFromJwk } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { createFleetClient } from "@hobo/fleet-core/client";
+import { memberIdFromJwk } from "@hobo/fleet-core/keys";
 import type { DeliveryFleet } from "../ports.js";
 
 const MEMBERS = "/v1/fleet/members";

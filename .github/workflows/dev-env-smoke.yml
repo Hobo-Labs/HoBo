@@ -6,7 +6,7 @@ on:
     paths:
       - mise.toml
       - mise.lock
-      - scripts/bootstrap-dev.sh
+      - scripts/dev/bootstrap.sh
       - scripts/lib/mise-path.sh
       - .devcontainer/**
       - .cursor/Dockerfile
@@ -39,7 +39,7 @@ jobs:
           install: true
           cache: true
       - name: Bootstrap (project tools only)
-        run: bash scripts/bootstrap-dev.sh --project-only
+        run: bash scripts/dev/bootstrap.sh --project-only
       - run: pnpm run install:check
       - run: pnpm exec turbo run build --filter=@hobo/core --concurrency=100%
 
@@ -53,6 +53,9 @@ jobs:
         with:
           submodules: recursive
           clean: false
+      - uses: $/.github/actions/ci-runner-preflight
+        with:
+          install-toolchain: "false"
       - name: Docker smoke (bootstrap-dev + install + core build)
         run: |
           set -euo pipefail
@@ -67,7 +70,7 @@ jobs:
               cd /workspace
               tar -x
               # node:24-bookworm already ships git, curl and ca-certificates.
-              bash scripts/bootstrap-dev.sh --project-only
+              bash scripts/dev/bootstrap.sh --project-only
               export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
               pnpm run install:check
               pnpm exec turbo run build --filter=@hobo/core --concurrency=100%

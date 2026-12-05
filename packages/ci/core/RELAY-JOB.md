@@ -68,7 +68,7 @@ engine reads or writes something outside itself:
 | `RelayChecks` | Answers a job made only of check steps, or leaves it to be routed |
 
 [`src/runner-order/testing.ts`](src/runner-order/testing.ts), exported as
-`@hobo/ci/runner-order/testing`, holds an in-memory fake of each port and one
+`@hobo/ci-core/runner-order/testing`, holds an in-memory fake of each port and one
 conformance function per port (`routeJournalConformance(make)` and so on).
 A conformance function throws a `PortConformanceError` naming the first rule a
 port breaks. The fakes pass their own; a real port's test calls the same

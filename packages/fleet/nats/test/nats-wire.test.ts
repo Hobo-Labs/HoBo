@@ -1,4 +1,4 @@
-import { runBusConformance } from "@hobo/fleet/testing";
+import { runBusConformance } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { authorityBusOverWire } from "../src/bus/fleet-bus.js";
 import { BUCKETS, STREAMS } from "../src/bus/names.js";

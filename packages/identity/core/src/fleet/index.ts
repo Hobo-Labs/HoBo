@@ -1,4 +1,4 @@
-import type { Signer } from "@hobo/fleet";
+import type { Signer } from "@hobo/fleet-core";
 import type { HostAttestor } from "../attestation.js";
 import type { KmsLike } from "../issuer.js";
 import type { SecretsPort } from "../secrets-port.js";

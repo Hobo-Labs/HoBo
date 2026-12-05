@@ -9,7 +9,7 @@ import {
 	SessionGrantSchema,
 	type SignedEnvelope,
 	type Subscription,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import type {
 	BoundEndpoint,
 	EndpointBinding,

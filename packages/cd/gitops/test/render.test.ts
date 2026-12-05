@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create } from "@bufbuild/protobuf";
-import { SetRecordSchema } from "@hobo/cd";
+import { SetRecordSchema } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
 import {
 	GitopsError,

@@ -1,4 +1,3 @@
-import { runStreamerConformance } from "@hobo/conformance";
 import {
 	parseRunId,
 	parseSeq,
@@ -7,6 +6,7 @@ import {
 	StreamerClosedError,
 	StreamerParseError,
 } from "@hobo/core";
+import { runStreamerConformance } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 
 import { createLocalStreamer } from "../src/streamer/local-streamer.js";

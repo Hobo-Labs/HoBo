@@ -1,6 +1,9 @@
 import { create } from "@bufbuild/protobuf";
-import type { ResolvedDeploymentSet } from "@hobo/cloud";
-import { createResolvedDeploymentSet, type ResourcePlan } from "@hobo/cloud";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
+import {
+	createResolvedDeploymentSet,
+	type ResourcePlan,
+} from "@hobo/control-plane";
 import {
 	type AppendOptions,
 	type AppendResult,

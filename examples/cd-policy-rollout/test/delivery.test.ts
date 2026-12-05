@@ -9,8 +9,8 @@ import {
 	RailDeliveryRecordSchema,
 	RemediationMode,
 	SubscriptionKind,
-} from "@hobo/cd";
-import { runDeliveryRecordsConformance } from "@hobo/conformance";
+} from "@hobo/cd-core";
+import { runDeliveryRecordsConformance } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import { delivery, EXPECTED_DIVERGENCES, informVerification, pipeline, railDelivery, source } from "../src/hobo.delivery.js";
 

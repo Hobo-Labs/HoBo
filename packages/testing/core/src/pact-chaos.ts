@@ -19,6 +19,12 @@
  * truncating it *models* "the write landed, the client never learned" rather
  * than observing it.
  */
+
+import type {
+	HttpTransport,
+	TransportRequest,
+	TransportResponse,
+} from "@hobo/core";
 import {
 	createMockProviderFromPact,
 	isRecursiveSubset,
@@ -26,12 +32,7 @@ import {
 	type PactInteraction,
 	type PactRequest,
 	subsetMismatchPath,
-} from "@hobo/contract-harness";
-import type {
-	HttpTransport,
-	TransportRequest,
-	TransportResponse,
-} from "@hobo/core";
+} from "@hobo/testing-contract-harness";
 import {
 	isJsonArray,
 	isJsonRecord,

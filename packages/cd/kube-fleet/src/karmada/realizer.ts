@@ -26,7 +26,7 @@ import {
 	ReconcileStatus,
 	type ResourceObservation,
 	type TelemetrySink,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import type { HttpTransport, JsonObject, JsonValue } from "@hobo/core";
 import { KUBE_FLEET_DEFAULTS, type RealizerConfig } from "../config.js";
 import { reason } from "../errors.js";

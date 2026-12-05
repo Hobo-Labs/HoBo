@@ -4,7 +4,7 @@ import {
 	type FleetDecision,
 	type FleetFinancialModel,
 	type FleetPolicy,
-} from "@hobo/backend-routing";
+} from "@hobo/economics-backend-routing";
 import {
 	type AssignmentEntry,
 	type AssignmentProposalOutcome,
@@ -18,14 +18,14 @@ import {
 	type OneActiveTick,
 	parseFleetId,
 	parseMemberName,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	bootstrapAssignment,
 	completeAssignment,
 	createOneActiveFleet,
 	proposeAssignment,
 	readCurrentAssignment,
-} from "@hobo/fleet/assignment";
+} from "@hobo/fleet-core/assignment";
 import { sqlAssignmentRegister } from "./assignment.js";
 import { ensureFleetControlTables } from "./control.js";
 import type { FleetLayout } from "./layout.js";

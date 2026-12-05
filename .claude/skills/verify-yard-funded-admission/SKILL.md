@@ -20,7 +20,7 @@ description: Verify funded Yard quote and context fencing, retained holds and se
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-yard-funded-admission
+bash scripts/checks/state-machine.sh .agents/skills/verify-yard-funded-admission
 python3 .agents/skills/verify-yard-funded-admission/mutations/budget-claim.py
 python3 .agents/skills/verify-yard-funded-admission/mutations/full-budget-claim.py
 ```

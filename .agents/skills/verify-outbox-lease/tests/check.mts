@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-const root = process.env.STORAGE_VERIFY_SOURCE_ROOT ?? path.resolve('packages/storage/sqlite/src');
+const root = process.env.STORAGE_VERIFY_SOURCE_ROOT ?? path.resolve('packages/data/eventstore-sqlite/src');
 const { createMemoryNodeSqliteDriver, SqliteJournal } = await import(pathToFileURL(path.join(root,'index.ts')).href);
 
 async function scenario(replacement: {id: string; fence: bigint} | null) {

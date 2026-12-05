@@ -29,15 +29,15 @@ import {
 	SignalSource,
 	type TelemetrySink,
 	type TopologyReader,
-} from "@hobo/cd";
-import { declareCampTarget } from "@hobo/cd/inventory";
+} from "@hobo/cd-core";
+import { declareCampTarget } from "@hobo/cd-core/inventory";
 import {
 	type HttpTransport,
 	type JsonObject,
 	stableDigest,
 	type TenantId,
 } from "@hobo/core";
-import type { FleetClient } from "@hobo/fleet";
+import type { FleetClient } from "@hobo/fleet-core";
 import type { ClusterProfileImport } from "../config.js";
 import { KubeFleetError, reason } from "../errors.js";
 import { arrayAt, objectAt, objectsOf, stringAt } from "../json.js";

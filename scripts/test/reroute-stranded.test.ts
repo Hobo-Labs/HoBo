@@ -260,6 +260,51 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 		assert.equal(probeIsStale(null, NOW), true);
 	});
 
+	it("retries a read that answers 502 or drops, with growing waits, and gives up after the bound", async () => {
+		const waits: number[] = [];
+		let calls = 0;
+		const io = (answer: (call: number) => Response) => ({
+			fetch: async () => answer(++calls),
+			now: () => NOW,
+			sleep: async (seconds: number) => {
+				waits.push(seconds);
+			},
+			log: () => {},
+			config: COMMITTED,
+		});
+		const env = { GITHUB_TOKEN: "token", GITHUB_REPOSITORY: "Hobo-Labs/HoBo" };
+		const code = await main(
+			env,
+			io((call) => {
+				if (call === 1) throw new TypeError("fetch failed");
+				if (call === 2) return new Response(null, { status: 502 });
+				return Response.json({ workflow_runs: [] });
+			}),
+		);
+		assert.equal(code, 0);
+		assert.deepEqual(waits.slice(0, 2), [1, 2]);
+		waits.length = 0;
+		calls = 0;
+		await assert.rejects(
+			main(
+				env,
+				io(() => new Response(null, { status: 502 })),
+			),
+			/answered 502/u,
+		);
+		assert.deepEqual(waits, [1, 2, 4]);
+		waits.length = 0;
+		calls = 0;
+		await assert.rejects(
+			main(
+				env,
+				io(() => new Response(null, { status: 404 })),
+			),
+			/answered 404/u,
+		);
+		assert.deepEqual(waits, []);
+	});
+
 	const sweepWithProbe = async (agoSeconds: number) => {
 		const posts: { path: string; body: string | undefined }[] = [];
 		await main(

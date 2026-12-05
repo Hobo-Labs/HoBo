@@ -5,7 +5,10 @@
  */
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { checkPactInventory, parsePactDocument } from "@hobo/contract-harness";
+import {
+	checkPactInventory,
+	parsePactDocument,
+} from "@hobo/testing-contract-harness";
 import { describe, expect, it } from "vitest";
 
 const contracts = fileURLToPath(new URL("../contracts", import.meta.url));

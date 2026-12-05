@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { toJson } from "@bufbuild/protobuf";
 import { canonicalJson } from "@hobo/core";
-import { PricingCatalogSchema } from "@hobo/pricing";
+import { PricingCatalogSchema } from "@hobo/economics-pricing";
 import { parseDocument } from "yaml";
 import type { ApiSection } from "./_generated/provider_manifest_pb.js";
 import { toPricingCatalog } from "./billing.js";

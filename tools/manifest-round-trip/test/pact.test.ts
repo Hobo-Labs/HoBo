@@ -22,7 +22,7 @@ import {
 	parseCapabilityRequirement,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
-} from "@hobo/capability-profiles";
+} from "@hobo/manifest-profiles";
 import { fromSelectionCandidateRecord } from "@hobo/manifest-request";
 import { describe, expect, it } from "vitest";
 
@@ -30,7 +30,7 @@ type Interaction = {
 	readonly description: string;
 	readonly request: {
 		readonly body: {
-			readonly requirement: Record<string, unknown>;
+			readonly requirement: object;
 			readonly nowMs: number;
 			readonly candidates: readonly unknown[];
 		};

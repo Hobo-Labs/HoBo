@@ -65,7 +65,7 @@ const binding = parseSessionBinding({
 
 describe("AuthMdProtectedResource boundary (consumer contract)", () => {
 	it("names the auth-md consumer and the protected-resource provider", () => {
-		expect(pact.consumer.name).toBe("@hobo/auth-md");
+		expect(pact.consumer.name).toBe("@hobo/identity-auth-md");
 		expect(pact.provider.name).toBe("AuthMdProtectedResource");
 	});
 

@@ -1,6 +1,6 @@
 // Delivery-as-code suite (`runDeliveryRecordsConformance`): a sound module
 // passes; each broken module fails exactly the assertion naming its defect.
-import { FreightSubject, PolicyMode, RolloutStrategy } from "@hobo/cd";
+import { FreightSubject, PolicyMode, RolloutStrategy } from "@hobo/cd-core";
 import {
 	CD_FREIGHT_SUBJECT,
 	CD_POLICY_MODE,
@@ -9,7 +9,7 @@ import {
 	DELIVERY_RECORDS_ASSERTIONS,
 	type PipelineNodeLike,
 	runDeliveryRecordsConformance,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import { failed, summary } from "./report.js";
 

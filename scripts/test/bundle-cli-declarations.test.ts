@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { bundleCliDeclarations } from "../ci/bundle-cli-declarations.mts";
+import { bundleCliDeclarations } from "../release/bundle-cli-declarations.mts";
 
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), "hobo-cli-dts-test-"));

@@ -1,15 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
-	createImmutableJournal,
-	type ImmutableJournalMember,
-} from "@hobo/backend-routing";
-import {
 	createPostgresImmutableJournalReplica,
 	type SqlExecutor,
 	type SqlParameter,
 	type SqlSession,
 } from "@hobo/data-postgres";
+import {
+	createImmutableJournal,
+	type ImmutableJournalMember,
+} from "@hobo/economics-backend-routing";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import {

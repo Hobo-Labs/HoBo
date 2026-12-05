@@ -16,7 +16,7 @@
 // even if the component swallowed the error.
 
 import { create } from "@bufbuild/protobuf";
-import type { CredentialResolver, TelemetrySink } from "@hobo/cd";
+import type { CredentialResolver, TelemetrySink } from "@hobo/cd-core";
 import {
 	type ComponentHostPort,
 	guardTransport,

@@ -1,5 +1,5 @@
 import type { PositionedEvent } from "@hobo/core";
-import { runBusConformance } from "@hobo/fleet/testing";
+import { runBusConformance } from "@hobo/fleet-core/testing";
 import { credsAuthenticator } from "@nats-io/transport-node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { open } from "../src/bus/connection.js";

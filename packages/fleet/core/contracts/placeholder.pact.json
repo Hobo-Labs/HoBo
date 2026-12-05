@@ -1,9 +1,9 @@
 {
 	"consumer": {
-		"name": "@hobo/fleet consumer"
+		"name": "@hobo/fleet-core consumer"
 	},
 	"provider": {
-		"name": "@hobo/fleet"
+		"name": "@hobo/fleet-core"
 	},
 	"metadata": {
 		"pactSpecification": {

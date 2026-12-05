@@ -48,7 +48,7 @@ import {
 	WorkLogsSchema,
 	WorkStatusSchema,
 	WorkSubmissionRequestSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import type { AuthorityRuntime } from "../compose/assemble.js";
 
 type RecordOf<D extends DescMessage> = ReturnType<typeof fromJsonString<D>>;

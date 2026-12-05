@@ -1,4 +1,4 @@
-import { type MemberRecord, MemberState, Role } from "@hobo/fleet";
+import { type MemberRecord, MemberState, Role } from "@hobo/fleet-core";
 import { AUDIT_SUBJECTS, BUCKETS, bucketStream, STREAMS } from "./names.js";
 
 export type DeviceTemplate = "observer" | "executor" | "dispatcher";

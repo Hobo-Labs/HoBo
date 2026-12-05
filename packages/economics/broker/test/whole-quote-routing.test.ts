@@ -3,7 +3,7 @@ import {
 	QuoteVectorSchema,
 	quoteHashOf,
 	RATING_ALGORITHM_VERSION,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { createBroker, type HoboBrokerDeps } from "../src/broker.js";

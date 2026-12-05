@@ -161,26 +161,39 @@ describe("discoverDataModelPackages", () => {
 			withCueCache: false,
 		});
 		try {
-			await writeWorkspaceGlobs(root, ["packages/*/*", "apps/*", "tools/*"]);
+			await writeWorkspaceGlobs(root, [
+				"packages/*/*",
+				"packages/providers/*/*",
+				"apps/*",
+				"tools/*",
+			]);
 			const packagesRoot = join(root, "packages");
 			await scaffoldPackage(packagesRoot, join("ci", "core"));
+			await scaffoldPackage(
+				packagesRoot,
+				join("providers", "ci", "gh-actions"),
+			);
+			await scaffoldPackage(packagesRoot, join("providers", "cloud", "aws"), {
+				bufYaml: false,
+			});
 			await scaffoldPackage(packagesRoot, join("ci", "vercel"));
 			await scaffoldPackage(packagesRoot, join("data", "sqlite"), {
 				bufYaml: false,
 			});
-			await scaffoldPackage(join(root, "apps"), "hobo");
+			await scaffoldPackage(join(root, "apps"), "cli");
 			await scaffoldPackage(join(root, "tools"), "schema-tools");
 			expect(discoverDataModelPackages(root).map((pkg) => pkg.name)).toEqual([
-				"apps/hobo",
+				"apps/cli",
 				"ci/core",
 				"ci/vercel",
+				"providers/ci/gh-actions",
 				"tools/schema-tools",
 			]);
 			expect(
 				discoverDataModelPackages(root, { packagesRoot }).map(
 					(pkg) => pkg.name,
 				),
-			).toEqual(["ci/core", "ci/vercel"]);
+			).toEqual(["ci/core", "ci/vercel", "providers/ci/gh-actions"]);
 		} finally {
 			await removeTempRepo(root);
 		}
@@ -189,7 +202,8 @@ describe("discoverDataModelPackages", () => {
 	it("sees the real repo: core is in the codegen lane, runtime-local is documentation-only", () => {
 		const discovered = discoverDataModelPackages(REPO_ROOT);
 		const names = discovered.map((pkg) => pkg.name);
-		expect(names).toContain("foundation/core");
+		expect(names).toContain("core/kernel");
+		expect(names).toContain("providers/ci/gh-actions");
 		expect(names).toContain("tools/schema-tools");
 		expect(names).not.toContain("runtime/local");
 	});

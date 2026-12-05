@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { openAnonymousAcceptanceRun } from "../manual/hosting-anonymous-acceptance.mts";
+import { openAnonymousAcceptanceRun } from "../ops/hosting-anonymous-acceptance.mts";
 
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {

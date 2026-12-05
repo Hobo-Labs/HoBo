@@ -1,11 +1,11 @@
 import type { EventEnvelope, JsonObject } from "@hobo/core";
-import type { FleetEventStore } from "@hobo/fleet";
-import { createMemoryEventStore } from "@hobo/fleet/testing";
+import type { FleetEventStore } from "@hobo/fleet-core";
+import { createMemoryEventStore } from "@hobo/fleet-core/testing";
 import {
 	createStatusPageProjection,
 	type SloMeasuredData,
 	STATUS_SIGNAL_EVENTS,
-} from "@hobo/status-page";
+} from "@hobo/observability-status-page";
 import { describe, expect, it } from "vitest";
 import { createStatusFeed } from "../../src/status/index.js";
 

@@ -6,9 +6,9 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const linker = join(root, "scripts/ensure-ts-autocode-links.mts");
+const linker = join(root, "scripts/dev/ensure-ts-autocode-links.mts");
 
-describe("scripts/ensure-ts-autocode-links.mts", () => {
+describe("scripts/dev/ensure-ts-autocode-links.mts", () => {
 	it("fetches pins before install and only installs when still unlinked", () => {
 		const source = readFileSync(linker, "utf8");
 		assert.match(source, /pins:fetch/);

@@ -1,5 +1,5 @@
 import type { MigrationState } from "@hobo/claims";
-import { DIGEST_PATTERN } from "@hobo/trust";
+import { DIGEST_PATTERN } from "@hobo/manifest-trust";
 import type { JsonValue } from "../../json.js";
 
 import {

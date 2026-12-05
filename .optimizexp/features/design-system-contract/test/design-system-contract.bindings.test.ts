@@ -8,7 +8,7 @@ describe("visual token contrast", () => {
 
   it("reports the source file and minimum when text is unreadable", () => {
     const output = inspectPalette(true).join("\n");
-    expect(output).toContain("site/src/styles/global.css");
+    expect(output).toContain("apps/site/src/styles/global.css");
     expect(output).toContain("contrast");
     expect(output).toContain("minimum is 4.5");
   });

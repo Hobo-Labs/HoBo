@@ -1,5 +1,5 @@
 {
-  "consumer": { "name": "@hobo/auth-md" },
+  "consumer": { "name": "@hobo/identity-auth-md" },
   "provider": { "name": "AuthMdProtectedResource" },
   "metadata": {
     "pactSpecification": { "version": "3.0.0" },

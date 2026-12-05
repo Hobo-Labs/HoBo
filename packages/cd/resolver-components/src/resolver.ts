@@ -13,7 +13,10 @@
 // retained field is never reported as drift.
 import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
-import { type ResourceObservation, ResourceObservationSchema } from "@hobo/cd";
+import {
+	type ResourceObservation,
+	ResourceObservationSchema,
+} from "@hobo/cd-core";
 import {
 	canonicalJson,
 	type HttpTransport,

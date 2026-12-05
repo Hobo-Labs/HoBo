@@ -25,7 +25,7 @@
 // resolve to one fact under stream CAS; remediation keys are stable per
 // (rule, resource, Set, ownership, fix) and Delta ids are derived from them.
 import { create } from "@bufbuild/protobuf";
-import type { ResolvedDeploymentSet } from "@hobo/cloud";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type { EventPosition, JsonObject, ReadAllOptions } from "@hobo/core";
 import {
 	type PosturePack,

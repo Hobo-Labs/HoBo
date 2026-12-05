@@ -75,11 +75,11 @@ function interaction(document: Pact, path: string): Interaction {
 const sha = (text: string) =>
 	`sha256:${createHash("sha256").update(text).digest("hex")}`;
 
-describe("pact: ResolverComponentHost (consumer @hobo/cd/reconcile)", () => {
+describe("pact: ResolverComponentHost (consumer @hobo/cd-core/reconcile)", () => {
 	const document = pact("resolver-component-host.pact.json");
 
 	it("is a well-formed pact", () => {
-		expect(document.consumer.name).toBe("@hobo/cd/reconcile");
+		expect(document.consumer.name).toBe("@hobo/cd-core/reconcile");
 		expect(document.provider.name).toBe("ResolverComponentHost");
 		expect(document.interactions.length).toBeGreaterThanOrEqual(4);
 	});

@@ -1,4 +1,4 @@
-# `@hobo/resolver-components`
+# `@hobo/cd-resolver-components`
 
 Out-of-tree **`hobo:resolver` WASM components** behind the existing
 `@hobo/core` `ResourceResolver` seam (ADR-0182: D6, I9, C12). Any
@@ -12,7 +12,7 @@ import {
   createGuestModuleEngine,
   loadResolverComponent,
   verifyResolverComponentBundle,
-} from "@hobo/resolver-components";
+} from "@hobo/cd-resolver-components";
 
 const verified = await verifyResolverComponentBundle(bundle, registryVerifier);
 const loaded = await loadResolverComponent(verified, {
@@ -41,7 +41,7 @@ const resolvers: readonly ResourceResolver[] = componentResolvers({ components: 
 
 ## Authoring a component
 
-1. Implement the guest against `@hobo/resolver-components/guest`
+1. Implement the guest against `@hobo/cd-resolver-components/guest`
    (`defineResolverGuest`) and the WIT world in [`wit/resolver.wit`](wit/resolver.wit):
    `describe`, `reconcile`, `read`, `delete`, `instances`. `reconcile` must be
    convergent and idempotent (`create`/`adopt` first, `noop` after);
@@ -54,14 +54,14 @@ const resolvers: readonly ResourceResolver[] = componentResolvers({ components: 
    `retained_fields`/`observe_fields`/`directives`, the exact egress hosts,
    the credential-bound hosts, limits, and modes (`CONDUCTOR`, `AGENT`; only
    agent mode may list `local_addresses`).
-3. Build with the componentize recipe (`@hobo/resolver-components/build`):
+3. Build with the componentize recipe (`@hobo/cd-resolver-components/build`):
    `componentizeResolver` (deterministic contract bytes) or
    `componentizeResolverReal` (pinned componentize-js; fails closed with
    `ComponentizeToolchainError` when absent), then `buildResolverComponent`
    to stamp the wasm digest and get the registry manifest + digest to sign.
 4. Sign the registry digest with your identity issuer (`codeVersion.digest`)
    and ship `{ manifest, wasm, registry: { manifest, attestation } }`.
-5. Pass the conformance kit (`@hobo/resolver-components/conformance`,
+5. Pass the conformance kit (`@hobo/cd-resolver-components/conformance`,
    `runResolverComponentConformance`) before registering.
 
 Reference components: [`http-artifact-upload`](src/components/http-artifact-upload/README.md)
@@ -78,7 +78,7 @@ component host's link table (`invokeLinkedImport`), which is where egress,
 credentials and limits are enforced. The in-tree `createGuestModuleEngine`
 binds a guest program to the exact wasm digest it was built into and runs it
 in-process under the same lifted/lowered ABI. **Honest scope:** like
-`@hobo/componentize`, the in-tree build lane emits contract-shaped bytes, not
+`@hobo/runtime-componentize`, the in-tree build lane emits contract-shaped bytes, not
 a StarlingMonkey guest; an engine that executes real component bytes in
 Wasmtime plugs in behind the same interface. Fuel is metered by the host at
 boundaries; a Wasmtime engine adds instruction-level fuel on top.
@@ -99,7 +99,7 @@ generated types in `src/_generated/resolver_components_pb.ts`.
 
 This package is a host library with no actor, no command handler and no event
 store of its own. It is invoked by the CD reconciler (the per-Camp actor in
-`@hobo/cd/reconcile`), which owns the command (apply a Delta), the event
+`@hobo/cd-core/reconcile`), which owns the command (apply a Delta), the event
 store streams (`cd-camp-status-<id>`), and the projections and materialized
 views built from them. Each invocation produces a secret-free
 `ComponentInvocationRecord` (outcome, fuel, peak memory, egress calls,

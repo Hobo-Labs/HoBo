@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { JsonObject, JsonValue, PrincipalRef } from "@hobo/core";
-import type { FleetEventStore } from "@hobo/fleet";
+import type { FleetEventStore } from "@hobo/fleet-core";
 
 // public-contract: the stream prefixes
 const PERSON_STREAM_PREFIX = "fleet-person-";

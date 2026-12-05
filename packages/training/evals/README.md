@@ -1,8 +1,8 @@
-# @hobo/evals
+# @hobo/training-evals
 
 Rubric + **promotion-gate engine** (design PLAN-23):
 schema-versioned rubric records, deterministic scored-run reports reusing
-the `@hobo/conformance` suite/report vocabulary (schema id, `ok`,
+the `@hobo/testing-conformance` suite/report vocabulary (schema id, `ok`,
 machine-readable failure codes, golden first-diffs), and promotion verdicts
 shaped as Gatekeeper **precomputed dimensions** so evals feeds gatekeeping
 as a machine-readable reason gate value. The wire shapes live in

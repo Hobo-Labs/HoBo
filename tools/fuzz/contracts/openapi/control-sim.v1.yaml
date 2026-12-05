@@ -5,7 +5,7 @@ info:
   description: >
     Fixture for Schemathesis. Targets the in-memory adapter in @hobo/fuzz,
     never Azure, AWS, GCP, or paid SaaS. The live local control plane also
-    serves GET /v1/openapi.json from @hobo/control-api.
+    serves GET /v1/openapi.json from @hobo/ui-control-api.
 paths:
   /v1/bindles:
     post:

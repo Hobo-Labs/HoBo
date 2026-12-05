@@ -14,7 +14,7 @@ export type PublicSiteVisit = {
 };
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const siteRoot = path.join(repoRoot, "site");
+const siteRoot = path.join(repoRoot, "apps", "site");
 const astro = path.join(siteRoot, "node_modules/astro/astro.js");
 
 async function availablePort(): Promise<number> {

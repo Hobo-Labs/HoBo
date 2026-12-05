@@ -3,7 +3,7 @@ import {
 	type ObservedAssignment,
 	type WorkOrigin,
 	WorkOriginSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 
 export function parseObservedAssignment(
 	text: string,

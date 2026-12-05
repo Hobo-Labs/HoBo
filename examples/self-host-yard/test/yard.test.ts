@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { deploymentIdFor } from "@hobo/cli";
+import { deploymentIdFor } from "@hobo/commands";
 import {
 	collectStream,
 	createManualClock,
@@ -87,7 +87,7 @@ describe("self-host-yard", () => {
 			...hosted.runtime,
 			registry: {
 				...hosted.runtime.registry,
-				providers: () => ["@hobo/provider-cloudflare", "@hobo/provider-aws"],
+				providers: () => ["@hobo/cloud-cloudflare", "@hobo/cloud-aws"],
 			},
 		};
 		expect(() => selfHostTopology(twoProviderRuntime, dataDir)).toThrow(

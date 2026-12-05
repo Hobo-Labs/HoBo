@@ -14,7 +14,7 @@ import {
 	parseReleaseFreightAuthorMessage,
 	releaseFreightStructuredFromFields,
 } from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
-import { camps, pipelines } from "../../release/hobo-release.delivery.ts";
+import { camps, pipelines } from "../../deploy/release/train.delivery.ts";
 import {
 	announceVerdict,
 	awaitReleasePagesWall,
@@ -41,7 +41,7 @@ import {
 	releaseWorkflowGithubAppScopeAllowed,
 	siteTree,
 	startReleasePagesWall,
-} from "../ci/create-github-release.mts";
+} from "../release/create-github-release.mts";
 import { RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS } from "../lib/release-contract-script-build.mts";
 
 type TransportRequest = Parameters<ReleaseHttpTransport>[0];
@@ -999,7 +999,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 
 	it("builds the hobo CLI once, with read-only permissions, and publishes its digest", () => {
 		const block = job("release-hobo-cli");
-		before(block, "--filter=@hobo/hobo...", "release-freight-cli.mts pack");
+		before(block, "--filter=@hobo/cli...", "release-freight-cli.mts pack");
 		before(block, "release-freight-cli.mts pack", "name: hobo-release-cli");
 		expect(block).toContain("digest: ${{ steps.pack.outputs.digest }}");
 		expect(block).toMatch(/permissions:\n\s+contents: read\n\s+steps:/u);
@@ -1036,18 +1036,14 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	// job a Turbo cache miss could run release-contract past its limit.
 	it("runs the realize proof in its own pull-request job, gated by the PR gate", () => {
 		const contract = job("release-contract");
-		expect(contract).not.toContain("--filter=@hobo/hobo...");
+		expect(contract).not.toContain("--filter=@hobo/cli...");
 		expect(contract).not.toContain("release-freight-realize.test.ts");
 		const realize = job("release-realize");
 		expect(realize).toContain(
 			"(needs.route.result == 'success' || needs.route.result == 'failure')",
 		);
-		before(realize, "name: Turbo cache", "--filter=@hobo/hobo...");
-		before(
-			realize,
-			"--filter=@hobo/hobo...",
-			"release-freight-realize.test.ts",
-		);
+		before(realize, "name: Turbo cache", "--filter=@hobo/cli...");
+		before(realize, "--filter=@hobo/cli...", "release-freight-realize.test.ts");
 		expect(realize).toContain('HOBO_RELEASE_REALIZE_REQUIRED: "1"');
 		const gate = job("release-pr-gate");
 		expect(gate).toMatch(/needs: \[[^\]]*\brelease-realize\b[^\]]*\]/u);
@@ -1078,7 +1074,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	for (const [name, deploy] of Object.entries(consumers))
 		it(`${name} restores that build instead of building the CLI`, () => {
 			const block = job(name);
-			expect(block).not.toContain("--filter=@hobo/hobo...");
+			expect(block).not.toContain("--filter=@hobo/cli...");
 			expect(block).toMatch(/needs: \[[^\]]*\brelease-hobo-cli\b[^\]]*\]/u);
 			expect(block).toContain("needs.release-hobo-cli.result == 'success'");
 			expect(block).toContain(
@@ -1096,12 +1092,17 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(job("release-npm")).not.toMatch(/--provenance|npmPublishArgs/u);
 		expect(job("release-publish")).not.toMatch(/docker push/u);
 		const npm = readFileSync(
-			join(import.meta.dirname, "..", "ci", "publish-npm-sdk.mts"),
+			join(import.meta.dirname, "..", "release", "publish-npm-sdk.mts"),
 			"utf8",
 		);
 		expect(npm).not.toMatch(/"publish"|npmPublishArgs|--provenance/u);
 		const oci = readFileSync(
-			join(import.meta.dirname, "..", "ci", "push-release-ghcr-images.mts"),
+			join(
+				import.meta.dirname,
+				"..",
+				"release",
+				"push-release-ghcr-images.mts",
+			),
 			"utf8",
 		);
 		expect(oci).not.toMatch(/"push"|runDockerPushWithRetry/u);
@@ -1135,7 +1136,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	it("publishes Pages only through the realizer: no gh-pages push action", () => {
 		const block = job("release-pages");
 		expect(block).toContain(
-			"deploy-site.mts --release-freight site/dist --candidate-only",
+			"deploy-site.mts --release-freight apps/site/dist --candidate-only",
 		);
 		expect(block).not.toContain("--stable-only");
 		expect(block).not.toContain("peaceiris/actions-gh-pages");

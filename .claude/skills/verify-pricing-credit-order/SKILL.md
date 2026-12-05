@@ -22,7 +22,7 @@ description: Check financial-source admission, credit selection, economic basis,
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-pricing-credit-order
+bash scripts/checks/state-machine.sh .agents/skills/verify-pricing-credit-order
 ```
 
 The runner checks real TypeScript with Vitest and fast-check, TLC 1.7.4 models, expected historical counterexamples, and Z3 4.15.4 arithmetic obligations. Java 11+, Python, Node, and installed workspace dependencies are required. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to pinned local installations for offline use. Use `/statechart` with the model and its corresponding view to inspect counterexamples and regenerate projections. Set `PRICING_VERIFY_PACKAGE_ROOT` to an isolated package copy for scratch mutations.

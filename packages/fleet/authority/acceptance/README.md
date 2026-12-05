@@ -1,7 +1,7 @@
 # Acceptance
 
 Behaviour and acceptance for HoBo Fleet: the cucumber features
-under `features/fleet/`, their steps under `features/steps/fleet/`, the O2
+under `test/features/fleet/`, their steps under `test/features/steps/fleet/`, the O2
 integration test, and the O20 soak (`pnpm run fleet:soak`). Nothing here is
 exported by the package; the modules are test support.
 
@@ -12,7 +12,7 @@ exported by the package; the modules are test support.
 | `nats.ts` | The world's bus on a real `nats-server`: operator mode, JetStream, TLS, `provisionTopology`, `connectAuthorityBus`, `startCalloutResponder`, `createNatsBusConnector`; and `operatorConf` for a server deployed from the ceremony's seed |
 | `flows.ts`, `claims.ts`, `one-active.ts`, `ephemeral-state.ts` | The O2 flows (enrollment by token, browser approval or workload identity; sign-in through the routes; an own `oci-command` job to its receipt), signed offers and claims, key bundles, a copied key store, an in-memory stream pair, and a local one-active fleet |
 | `enroll-and-run.integration.test.ts` | O2's integration half: `nats-server`, the authority and the real `S1` driver; the token and browser-approval flows each reach `SUCCEEDED` |
-| `soak.ts` | The O20 soak `scripts/fleet-soak.mts` runs; it writes `fleet-soak.json` |
+| `soak.ts` | The O20 soak `scripts/ops/fleet-soak.mts` runs; it writes `fleet-soak.json` |
 | `index.ts` | What the root behaviour steps import (the root workspace has no dependency on the fleet packages) |
 
 ## Behaviour (`pnpm run test:behavior`)
@@ -24,7 +24,7 @@ trust class and tier are read off the device's own receipt. The world's clock
 is the wall clock plus an offset, so agent loops run on real timers while the
 audit checkpoint interval can be passed.
 
-The world imports the memory plumbing of `@hobo/fleet/testing` by path: that
+The world imports the memory plumbing of `@hobo/fleet-core/testing` by path: that
 barrel also loads the conformance suites, which import vitest, and cucumber
 cannot load vitest.
 

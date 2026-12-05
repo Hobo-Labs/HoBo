@@ -24,7 +24,7 @@ Finished spans leave through the `SpanExporterPort`;
 the generated `Trajectory` wire shape (`@hobo/core`
 `data-models/training_engine.proto`) and re-ingests them through core's
 `parseTrajectory`, so a captured trajectory is exactly the stored record
-`@hobo/provider-agentv` grades — capture → grade → aggregate → promotion gate
+`@hobo/training-agentv` grades — capture → grade → aggregate → promotion gate
 is a closed loop. `trajectoryCapturedEvent` wraps the result as a
 `training.TrajectoryCaptured` fact riding the same `training.*` family as
 `promotionEventNames`, with the trajectory's traceparent on `meta`.

@@ -20,8 +20,8 @@ import type {
 	Sandbox,
 	SandboxDriver,
 	SandboxTier,
-} from "@hobo/fleet";
-import { SandboxTier as Tier } from "@hobo/fleet";
+} from "@hobo/fleet-core";
+import { SandboxTier as Tier } from "@hobo/fleet-core";
 import { FORWARDER_SCRIPT } from "./forwarder.js";
 import type { ImageStore } from "./image.js";
 import { parseObservedAssignment } from "./observed.js";

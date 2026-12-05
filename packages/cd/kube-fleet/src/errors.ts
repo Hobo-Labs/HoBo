@@ -3,7 +3,7 @@
 // on a non-converged ReconcileObservationRecord. Configuration problems are
 // thrown at construction (parse boundary). Only an aborted signal rejects.
 import { create } from "@bufbuild/protobuf";
-import { type ReasonRecord, ReasonRecordSchema } from "@hobo/cd";
+import { type ReasonRecord, ReasonRecordSchema } from "@hobo/cd-core";
 
 export const KUBE_FLEET_FAILURES = Object.freeze({
 	"kube-fleet-config-invalid": {

@@ -8,7 +8,7 @@ import {
 	PublicKeyRefSchema,
 	parseKeyId,
 	type Signer,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import type { RotatableKey } from "./index.js";
 import {
 	isJsonArray,

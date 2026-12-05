@@ -19,7 +19,7 @@ design-md: 2 web UI project(s) — linting with designmd
 ✔ packages/control-yard/DESIGN.md
   errors=0 warnings=0
 
-✔ site/DESIGN.md
+✔ apps/site/DESIGN.md
   errors=0 warnings=0
 
 design-md check ok

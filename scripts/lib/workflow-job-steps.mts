@@ -19,7 +19,7 @@ import type { PlannedJob, PlannedStep } from "../ci/attested-jobs.mts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const yamlPath = createRequire(import.meta.url).resolve("yaml", {
-	paths: [join(repoRoot, "packages/ci/gh-actions")],
+	paths: [join(repoRoot, "packages/providers/ci/gh-actions")],
 });
 const { parse } = await import(yamlPath);
 
@@ -81,7 +81,13 @@ export function workflowJob(text: string, jobId: string): WorkflowJob {
 		outputs: textMap(source.outputs),
 		steps: (asList(source.steps) ?? []).map(workflowStep),
 	};
-	const condition = asText(source.if);
+	const relay =
+		/^\$\{\{ !cancelled\(\) && needs\.(relay-[A-Za-z0-9_-]+)\.result != 'skipped' \}\}$/u.exec(
+			asText(source.if) ?? "",
+		)?.[1];
+	const condition = relay
+		? asText(asObject(asObject(document.jobs)?.[relay])?.if)
+		: asText(source.if);
 	const shard = asObject(asObject(source.strategy)?.matrix)?.shard;
 	const values = asList(shard);
 	const matrix =

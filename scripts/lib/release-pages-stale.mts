@@ -6,7 +6,7 @@ import {
 	type Json,
 	parseUnknownJson,
 } from "./pins-json.ts";
-import { anyPathMatchesReleaseHoboFilters } from "./release-hobo-path-filters.mts";
+import { anyPathMatchesReleaseHoboFilters } from "./release-path-filters.mts";
 
 export const COMPARE_FILE_LIMIT = 300;
 

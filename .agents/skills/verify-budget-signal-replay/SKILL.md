@@ -13,14 +13,14 @@ description: Verify budget signal reconstruction, replay and conflicting journal
 
 - `packages/economics/broker/src/budget-signals.ts` reconstructs signals from usage and credits, compares recorded signals and journal metadata against each reconstructed transition, and returns event inputs with deterministic idempotency keys.
 - `packages/economics/broker/test/budget-signal-identity.test.ts` checks foreign tenants and periods, same-key payload changes, mixed matching and conflicting records, missing scope and amounts, invalid credits, overflow, and a real SQLite key collision. It runs 500 generated usage and credit histories with seed 614508. `budget-signal-history.test.ts` checks orphaned crossings and recoveries, versioned resets, and 500 generated histories with a fact removed (seed 614509). `budget-signals.test.ts` checks resets, crossing, recovery, and replay through SQLite.
-- `packages/storage/sqlite/src/journal.ts` provides the real journal used by those tests. Its per-stream idempotency deduplication can hide an event if an unrelated event occupied the key.
+- `packages/data/eventstore-sqlite/src/journal.ts` provides the real journal used by those tests. Its per-stream idempotency deduplication can hide an event if an unrelated event occupied the key.
 
 ## Run
 
 From the repository root after installing and building workspace dependencies:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-budget-signal-replay
+bash scripts/checks/state-machine.sh .agents/skills/verify-budget-signal-replay
 ```
 
 The runner checks the checksum-pinned TLC 1.7.4 jar; set `TLA2TOOLS` to that jar or let it download it. Set `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or let the proof install it temporarily. Java 11+, Python with pip, Node, Vitest, fast-check and built workspace dependencies are required. Use `/statechart` to read the model and its view.
