@@ -1,12 +1,12 @@
 import {
 	type BetterAuthSecretRef,
 	betterAuthSecretRefScheme,
-} from "@hobo/identity-auth-adapter-contract";
+} from "@hobo/identity-better-auth-contract";
 import {
 	requireNoPlaintextConformance,
 	type SecretsPort,
 } from "@hobo/identity-core";
-import { parseSecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import { BetterAuthBundlePlanError } from "./errors.js";
 import type { BetterAuthBundlePlan } from "./plan.js";
@@ -54,9 +54,12 @@ export function campSecretNameFromBetterAuthRef(
 	ref: BetterAuthSecretRef,
 	campAuthority: string,
 ): string {
-	const parsed = parseSecretRef(ref);
+	const parsed =
+		betterAuthSecretRefScheme(ref) === "hobo-secret"
+			? parseSecretRef(ref)
+			: undefined;
 	if (
-		parsed.scheme !== "hobo-secret" ||
+		parsed === undefined ||
 		campAuthority === "" ||
 		parsed.authority !== campAuthority ||
 		parsed.field !== undefined

@@ -78,20 +78,19 @@ CheapestOf(standingOf(_)) ==
 RECURSIVE SumOver(_, _)
 SumOver(W, k) == IF k = 0 THEN 0 ELSE SumOver(W, k - 1) + W[Order[k]]
 
-InClass(p) == Mutation = "cross-class" \/ Class(p) = CheapestOf(Standing)
-
 SlotsIn(standingOf(_), inClass(_), tier) ==
     SumOver([p \in Pools |-> IF standingOf(p) = tier /\ inClass(p) THEN free[p] ELSE 0], Len(Order))
 
-Tier == IF SlotsIn(Standing, InClass, "proven") > 0 THEN "proven" ELSE "probational"
-
-\* Tickets a pool holds. "double-count" is Boat observed twice under one label.
+\* Tickets a pool holds, with the engine's cheapest class and tier computed
+\* once per state. "double-count" is Boat observed twice under one label.
 Weight ==
-    LET tier == Tier IN
-    [p \in Pools |->
-        IF Standing(p) # tier \/ ~InClass(p) \/ free[p] <= 0 THEN 0
-        ELSE IF Mutation = "double-count" /\ p = Boat THEN 2 * free[p]
-        ELSE free[p]]
+    LET cheapest == CheapestOf(Standing)
+        inClass(p) == Mutation = "cross-class" \/ Class(p) = cheapest
+        tier == IF SlotsIn(Standing, inClass, "proven") > 0 THEN "proven" ELSE "probational"
+    IN [p \in Pools |->
+            IF Standing(p) # tier \/ ~inClass(p) \/ free[p] <= 0 THEN 0
+            ELSE IF Mutation = "double-count" /\ p = Boat THEN 2 * free[p]
+            ELSE free[p]]
 
 \* Prefix sums of the weights, PrefixOf(w)[k] for the first k pools.
 PrefixOf(w) == [k \in 0..Len(Order) |-> SumOver(w, k)]

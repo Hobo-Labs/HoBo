@@ -10,6 +10,7 @@ import {
 	collectRequiredRuntimes,
 	type RequiredRuntimeKind,
 } from "@hobo/bindles";
+import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-defaults/broker-connectors";
 import type { HoboRuntimeHost } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
 import {
@@ -20,6 +21,10 @@ import {
 	buildDeploymentRequestFromParts,
 	contentHashOf,
 	createBroker,
+	createDefaultEventStoreFoldResolvers,
+	createGenerationSignalResolver,
+	createSimulatedYardConnector,
+	defaultYardGenerationConnectors,
 	type HoboBroker,
 	LOCAL_HOST_PROVIDER_ID,
 	LOCAL_HOST_REGION,
@@ -31,8 +36,8 @@ import {
 	listStationIds,
 	resolveStationContext,
 } from "@hobo/stations";
+import { isProviderYard, type ProviderYard } from "@hobo/yards";
 import {
-	type BareMetalYardConfig,
 	type ComponentHostKind,
 	DEFAULT_COMPONENT_HOST,
 	defaultHoboHome,
@@ -41,6 +46,10 @@ import {
 	openBareMetalYard,
 	yardConfigPath,
 } from "./bare-metal-yard.js";
+import {
+	embeddedExecutionYard,
+	embeddedHostOf,
+} from "./embedded-execution-yard.js";
 import { loadHoboProfile, setDefaultStation } from "./hobo-profile.js";
 import { getRuntimeHost } from "./host-registry.js";
 import {
@@ -50,7 +59,6 @@ import {
 import { isJsonString } from "./json.js";
 import {
 	OCI_PROVIDER_ID,
-	providerIdToHost,
 	RUNTIME_PROVIDER_IDS,
 	WASM_SANDBOX_PROVIDER_ID as RUNTIME_WASM_SANDBOX_ID,
 } from "./runtime-catalog.js";
@@ -91,6 +99,7 @@ export interface PlacementResult {
 	readonly resolution: BrokerResolution;
 	readonly requiredRuntimes?: readonly RequiredRuntimeKind[];
 	readonly yardPlacement?: YardPlacementReceipt;
+
 	readonly message: string;
 	readonly remediation?: readonly string[];
 	readonly workloadDigest?: `sha256:${string}`;
@@ -426,20 +435,34 @@ export async function ensureEmbeddedBroker(
 	return { state, broker, catalog, wasmAvailable: preferWasm, pins };
 }
 
-function componentHostForProvider(
-	providerId: string,
-	fallback: ComponentHostKind,
-): ComponentHostKind {
-	return providerIdToHost(providerId) ?? fallback;
+export function resolveEmbeddedBindlePlacement(
+	options: Omit<Parameters<typeof resolveBindlePlacement>[0], "yard">,
+): Promise<PlacementResult> {
+	const hoboHome = options.hoboHome ?? defaultHoboHome();
+	const runtimes = [
+		...collectRequiredRuntimes(options.definition),
+		...(options.definition.requirements?.runtimes ?? []),
+	];
+	const host = runtimes.includes("oci")
+		? "oci"
+		: isRuntimeInstalled("wasm", hoboHome)
+			? "wasm"
+			: "local";
+	const yard = embeddedExecutionYard(
+		loadBareMetalYardConfig(hoboHome)?.name ?? "local",
+		host,
+		options.projectDir,
+		hoboHome,
+	);
+	return resolveBindlePlacement({ ...options, yard });
 }
 
 export async function resolveBindlePlacement(options: {
 	readonly definition: BindleDefinition;
 	readonly hoboHome?: string;
-	readonly yard?: BareMetalYardConfig | null;
+	readonly yard: ProviderYard;
+	readonly projectDir?: string;
 	readonly campId?: string;
-	readonly yardId?: string;
-	readonly providerId?: string;
 	readonly workloadDigest?: `sha256:${string}`;
 	readonly selectionMode?: "exact" | "compatible" | "compatible-or-generate";
 	readonly emitProgress?: (message: string) => void;
@@ -448,7 +471,15 @@ export async function resolveBindlePlacement(options: {
 	const requestedCampId = options.campId;
 	const hoboHome = options.hoboHome ?? defaultHoboHome();
 	const emit = options.emitProgress ?? (() => {});
-	const yardConfig = options.yard ?? loadBareMetalYardConfig(hoboHome) ?? null;
+	const yard = options.yard;
+	if (!isProviderYard(yard)) {
+		throw new TypeError(
+			"Broker placement requires an imported provider Yard with executable mappings",
+		);
+	}
+	const yardConfig = loadBareMetalYardConfig(hoboHome);
+	const yardName = yard.name;
+	const nativeHost = embeddedHostOf(yard);
 	if (
 		options.workloadDigest !== undefined &&
 		!/^sha256:[a-f0-9]{64}$/u.test(options.workloadDigest)
@@ -463,7 +494,7 @@ export async function resolveBindlePlacement(options: {
 			outcome: "rejected",
 			brokerId: "uninitialized",
 			campId: requestedCampId ?? "unplaced",
-			yardName: yardConfig?.name ?? "local",
+			yardName,
 			componentHost: yardConfig?.componentHost ?? DEFAULT_COMPONENT_HOST,
 			providerId: "none",
 			resolution: {
@@ -527,16 +558,19 @@ export async function resolveBindlePlacement(options: {
 			return false;
 		}
 	};
-	const missingRuntimes = requiredRuntimes.filter(
-		(runtime) => !isRuntimeInstalled(runtime, hoboHome),
-	);
+	const missingRuntimes =
+		nativeHost === undefined
+			? []
+			: requiredRuntimes.filter(
+					(runtime) => !isRuntimeInstalled(runtime, hoboHome),
+				);
 	if (missingRuntimes.length > 0) {
 		const message = `bindle requires runtime(s) [${missingRuntimes.join(", ")}] that are not installed on this yard/broker`;
 		return {
 			outcome: "rejected",
 			brokerId: "uninitialized",
 			campId: requestedCampId ?? "unplaced",
-			yardName: yardConfig?.name ?? "local",
+			yardName,
 			componentHost: yardConfig?.componentHost ?? DEFAULT_COMPONENT_HOST,
 			providerId: "none",
 			resolution: {
@@ -573,16 +607,6 @@ export async function resolveBindlePlacement(options: {
 		runtimeHost: options.runtimeHost ?? getRuntimeHost,
 	});
 
-	const yardName = yardConfig?.name ?? "local";
-	const yardId = options.yardId ?? `yard:${yardName}`;
-	const preferredProvider =
-		options.providerId ??
-		(requiredRuntimes.includes("oci")
-			? OCI_PROVIDER_ID
-			: isRuntimeInstalled("wasm", hoboHome)
-				? WASM_SANDBOX_PROVIDER_ID
-				: LOCAL_PROCESS_PROVIDER_ID);
-
 	const resources = Object.values(options.definition.resources).map(
 		(resource) => ({
 			resourceId: resource.name,
@@ -617,9 +641,8 @@ export async function resolveBindlePlacement(options: {
 			runtimes: [...new Set([...requirements.runtimes, ...requiredRuntimes])],
 			labels: { ...requirements.labels },
 		},
-		yardId,
-		providerId: preferredProvider,
-		selectionMode: options.selectionMode ?? "compatible",
+		yard,
+		selectionMode: options.selectionMode ?? "exact",
 		allowGeneration: false,
 		resources,
 		ownerTenantId: "local",
@@ -643,17 +666,25 @@ export async function resolveBindlePlacement(options: {
 				};
 
 	emit(
-		`hobo broker-runtime: yard-first placement for bindle:${options.definition.name} → ${yardId}`,
+		`hobo broker-runtime: yard-first placement for bindle:${options.definition.name} → ${deploymentRequest.yard.requestedYardId}`,
 	);
 
+	const extensions = Object.values(YARD_GENERATION_CONNECTORS);
 	const yardFirst = await resolveBindleDeployment(deploymentRequest, {
+		connectors: defaultYardGenerationConnectors(
+			extensions.map(createSimulatedYardConnector),
+		),
+		foldResolvers: createDefaultEventStoreFoldResolvers(
+			extensions.map(createGenerationSignalResolver),
+		),
 		brokerId: state.brokerId,
 		catalog,
 		ownerTenantId: "local",
-		seedLocalYard: true,
+		seedLocalYard: nativeHost !== undefined,
 		authorizeLocalHosting(input) {
 			if (
 				input.ownerTenantId !== "local" ||
+				nativeHost === undefined ||
 				input.providerId !== LOCAL_PROCESS_PROVIDER_ID ||
 				!runtimeRequirementsCurrent() ||
 				requiredRuntimes.length !== 0 ||
@@ -741,12 +772,11 @@ export async function resolveBindlePlacement(options: {
 	const receipt = yardFirst.receipt;
 	const campId = receipt.selectedCampId;
 	const providerId = receipt.selectedProviderId;
-	let componentHost = componentHostForProvider(
-		providerId,
-		state.preferredComponentHost,
-	);
-	if (requiredRuntimes.includes("oci")) componentHost = "oci";
-	else if (requiredRuntimes.includes("wasm")) componentHost = "wasm";
+	const componentHost = requiredRuntimes.includes("oci")
+		? "oci"
+		: requiredRuntimes.includes("wasm")
+			? "wasm"
+			: (nativeHost ?? "cloud-native");
 
 	openBareMetalYard({ hoboHome });
 
