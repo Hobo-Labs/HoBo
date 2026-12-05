@@ -4,16 +4,16 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+	type AlchemyBindleMapping,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
-import {
-	type AlchemyBindleMapping,
-	mapBindleToAlchemy,
-} from "../src/bindle.js";
 import {
 	cloudflareD1DurableQueueMapper,
 	withCloudflareD1DurableQueue,

@@ -1,9 +1,12 @@
 import { Database } from "@alchemy.run/cloudflare/D1/Database";
 import type { Providers } from "@alchemy.run/cloudflare/Providers";
+import type {
+	AlchemyPrimitiveMapper,
+	BindleForAlchemy,
+} from "@hobo/iac-alchemy";
+import { AlchemyIacError } from "@hobo/iac-alchemy";
+import { withAlchemyTargetSelection } from "@hobo/iac-alchemy/adapter-support";
 import * as Effect from "effect/Effect";
-import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
-import { AlchemyIacError } from "./plan.js";
-import { withAlchemyTargetSelection } from "./target-selection.js";
 
 function cloudflareD1DurableQueue() {
 	return Object.freeze({
