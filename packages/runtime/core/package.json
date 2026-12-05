@@ -51,6 +51,14 @@
 		"./sqlite-atomic-queue-store": {
 			"types": "./dist/sqlite-atomic-queue-store.d.ts",
 			"default": "./dist/sqlite-atomic-queue-store.js"
+		},
+		"./bindle-queue-host": {
+			"types": "./dist/bindle-queue-host.d.ts",
+			"default": "./dist/bindle-queue-host.js"
+		},
+		"./remote-durable-queue-host": {
+			"types": "./dist/remote-durable-queue-host.d.ts",
+			"default": "./dist/remote-durable-queue-host.js"
 		}
 	},
 	"publishConfig": {
@@ -69,7 +77,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.bindle-queue-tests.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "tsc --noEmit -p tsconfig.test.json && vitest run",
