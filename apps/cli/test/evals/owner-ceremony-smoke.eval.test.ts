@@ -65,7 +65,6 @@ function startServer(env: NodeJS.ProcessEnv) {
 		env: {
 			...env,
 			XDG_STATE_HOME: path.join(config, "state"),
-			// The synthetic ceremony must not export telemetry to the runner's collector.
 			OTEL_EXPORTER_OTLP_ENDPOINT: "",
 			CLAUDE_CODE_REMOTE: "",
 			CODESPACES: "",
