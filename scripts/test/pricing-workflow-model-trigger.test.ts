@@ -27,6 +27,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/pricing/src/quote.ts",
 			"packages/economics/pricing/src/fixed-charge-coverage.ts",
 			"packages/economics/broker/model/IacBudget.tla",
+			"packages/economics/broker/model/CatalogPricing.tla",
+			"packages/economics/broker/model/CatalogPricing.cfg",
+			"packages/economics/broker/model/check-catalog-pricing.mts",
 			"packages/economics/broker/model/IacPricedReceipt.tla",
 			"packages/economics/broker/model/IacPricedReceipt.cfg",
 			"packages/economics/broker/src/iac-target.ts",
@@ -370,6 +373,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	for (const checker of [
 		"scripts/test/bounded-tlc.test.ts",
 		"scripts/checks/iac-models.ts",
+		"packages/economics/broker/model/check-catalog-pricing.mts",
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
