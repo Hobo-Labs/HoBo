@@ -13,13 +13,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
 import { mapBindleToAlchemy } from "../src/bindle.js";
-import { cloudflareD1DocumentMapper } from "../src/cloudflare-d1-document-mapper.js";
-import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
-import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
 import {
 	cloudflareBindleMappers,
 	describeCloudflarePrimitiveSupport,
 } from "../src/cloudflare.js";
+import { cloudflareD1DocumentMapper } from "../src/cloudflare-d1-document-mapper.js";
+import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
+import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
