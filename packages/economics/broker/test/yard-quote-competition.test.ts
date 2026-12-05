@@ -23,6 +23,8 @@ import {
 	yardEvent,
 } from "../src/index.js";
 
+import { placementYard } from "./support/placement-yard.js";
+
 async function evaluate(
 	mode:
 		| "complete"
@@ -104,8 +106,9 @@ async function evaluate(
 	try {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
+			yard: placementYard("template", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [
 				{ resourceId: "api", port: "hobo:http-service", features: [] },
 			],

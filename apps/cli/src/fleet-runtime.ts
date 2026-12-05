@@ -37,9 +37,9 @@ import {
 	runCeremony,
 } from "@hobo/fleet-authority";
 import {
-	createNetbirdOverlay,
 	createOverlayTransport,
-	createTailscaleOverlay,
+	networkOverlayFactories,
+	OVERLAY_PROVIDERS,
 } from "@hobo/fleet-connectivity";
 import {
 	CredentialRequestSchema,
@@ -57,7 +57,6 @@ import {
 	type KeyStore,
 	MemberRecordSchema,
 	type Outcome,
-	OVERLAY_PROVIDERS,
 	PublicKeyRefSchema,
 	SandboxTier,
 	SESSION_CLOSE_CONTEXT,
@@ -268,11 +267,7 @@ export async function rotationBundle(
 }
 
 function overlayFor(provider: string): OverlayNetwork | undefined {
-	return provider === "tailscale"
-		? createTailscaleOverlay()
-		: provider === "netbird"
-			? createNetbirdOverlay()
-			: undefined;
+	return networkOverlayFactories.get(provider)?.();
 }
 
 export function liveBus(current: () => FleetBus | undefined): FleetBus {

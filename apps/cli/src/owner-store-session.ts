@@ -14,13 +14,12 @@ import {
 	withoutSecretEnv,
 } from "@hobo/ci";
 import { createGithubAppTransport } from "@hobo/ci-gh-actions";
+import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
-	createTrustedVault,
 	GITHUB_APP_CREDENTIAL_SCHEME,
 	type GithubAppRepository,
 	parseGithubAppInstallationRef,
-	type TrustedVault,
-} from "@hobo/core";
+} from "@hobo/secrets-locators/github-app";
 import { z } from "zod";
 
 import {

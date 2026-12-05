@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { CAPABILITY_SLOTS } from "@hobo/core";
 import {
 	cloneAsJson,
 	isJsonObject,
@@ -13,6 +14,24 @@ export const BINDLE_PROVIDER_SELECTION_FORBIDDEN =
 
 export const BINDLE_PROVIDER_SELECTION_REMEDIATION =
 	"Provider selection belongs on a Yard. Declare or request a provider-specific Yard and attach this Bindle deployment to it." as const;
+
+const REQUIREMENT_FIELDS = new Set([
+	"require",
+	"requires",
+	"prefer",
+	"prefers",
+	"runtimes",
+	"runtime",
+	"labels",
+]);
+const PROVIDER_PIN_FIELD =
+	/^(provider|providerId|resolverId|subscriptionId|accountId|projectId|resourceGroup)$/iu;
+
+const PROFILE_FAMILIES: ReadonlySet<string> = new Set([
+	...CAPABILITY_SLOTS,
+	"secret-ref",
+	"realtime",
+]);
 
 const PLATFORM_PROVIDERS = new Set(["hobo", "hobo:build"]);
 const PLATFORM_OPTIONS = new Set([
@@ -54,7 +73,8 @@ export function parseBindleRequirements<T>(input: T): BindleRequirements {
 	}
 	const raw = json;
 	for (const key of Object.keys(raw)) {
-		assertProviderNeutralKey(key, "bindle.requirements");
+		if (!REQUIREMENT_FIELDS.has(key))
+			throw bindleProviderForbidden(`bindle.requirements.${key}`);
 	}
 	const labels = canonicalizeLabels(raw.labels);
 	for (const key of Object.keys(labels)) {
@@ -119,11 +139,7 @@ function assertAnnotationAllowed(
 ): void {
 	if (isPlatformAnnotation(annotation)) {
 		for (const key of Object.keys(annotation.config ?? {})) {
-			if (
-				/^(provider|providerId|resolverId|subscriptionId|accountId|projectId|resourceGroup)$/i.test(
-					key,
-				)
-			) {
+			if (PROVIDER_PIN_FIELD.test(key)) {
 				throw bindleProviderForbidden(
 					`resource ${resourceName} annotation config.${key}`,
 				);
@@ -137,18 +153,14 @@ function assertAnnotationAllowed(
 }
 
 function assertProviderNeutralKey(key: string, path: string): void {
-	if (
-		/^(provider|providerId|resolverId|subscriptionId|accountId|projectId|resourceGroup|azure|aws|gcp|cloudflare)$/i.test(
-			key,
-		) ||
-		/^(azure|aws|gcp|cloudflare)\./i.test(key)
-	) {
+	if (PROVIDER_PIN_FIELD.test(key) || key.includes(".")) {
 		throw bindleProviderForbidden(`${path}.${key}`);
 	}
 }
 
 function assertProviderNeutralCapability(value: string): void {
-	if (/^(azure|aws|gcp|cloudflare)\./i.test(value)) {
+	const separator = value.indexOf(".");
+	if (separator >= 0 && !PROFILE_FAMILIES.has(value.slice(0, separator))) {
 		throw bindleProviderForbidden(`capability ${value}`);
 	}
 	if (/resolverId|providerId/i.test(value)) {
