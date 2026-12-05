@@ -1140,6 +1140,8 @@ jobs:
           fi
       - uses: $/.github/actions/pnpm-store
         if: steps.scope.outputs.run == 'true'
+        with:
+          cold-self-hosted-cache: "true"
       - name: Link deps layer
         if: steps.scope.outputs.run == 'true'
         run: node --experimental-strip-types scripts/ci/deps-layer.mts link
