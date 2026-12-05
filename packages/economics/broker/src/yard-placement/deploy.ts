@@ -2372,6 +2372,7 @@ function placeResourcesUnderYard(
 					before.pricingStatus,
 					before.priceText,
 					before.unit,
+					before.sku,
 				);
 				if (!priceResult.ok)
 					return invalid(
