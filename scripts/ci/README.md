@@ -19,10 +19,10 @@ Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
+names `apps/relay` at run time; `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
-`packages/providers/ci/vercel` from the repository root, so it registers both.
+`apps/relay` from the repository root, so it registers both.
 The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
 `examples/try-site/apps` from the repository root, so it registers
 `@hobo/example-try-site` and `@hobo/site#test` orders that build first.

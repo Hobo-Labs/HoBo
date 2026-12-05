@@ -105,7 +105,7 @@ jobs:
           verify_json="$RUNNER_TEMP/secret-store-writer-verify.json"
           verify_err="$RUNNER_TEMP/secret-store-writer-verify.err"
           node apps/cli/dist/bin/hobo.js ci secret-store verify \
-            --cwd packages/providers/ci/vercel --identity writer --json >"$verify_json" 2>"$verify_err" || status=$?
+            --cwd apps/relay --identity writer --json >"$verify_json" 2>"$verify_err" || status=$?
           status=${status:-0}
           node --experimental-strip-types --no-warnings \
             scripts/ci/relay-deploy-secret-store-verify-report.mts \
@@ -118,7 +118,7 @@ jobs:
         run: |
           set -uo pipefail
           node apps/cli/dist/bin/hobo.js ci app deposit \
-            --cwd packages/providers/ci/vercel \
+            --cwd apps/relay \
             --relay "$RELAY_ORIGIN" --owner-id "$APP_OWNER_ID" \
             --json > "$RUNNER_TEMP/app-deposit.json"
           status=$?

@@ -296,7 +296,7 @@ export async function runCiRelayAdopt(
 		yard = await loadRelayYard(input.cwd);
 		if (yard === undefined)
 			return usage(
-				"No Yard found here. Run hobo ci deploy --adopt in the relay's project directory (deploy/yard.ts), or pass --cwd packages/providers/ci/vercel.",
+				"No Yard found here. Run hobo ci deploy --adopt in the relay's project directory (deploy/yard.ts), or pass --cwd apps/relay.",
 			);
 		if (yard.providerId !== "vercel")
 			return {

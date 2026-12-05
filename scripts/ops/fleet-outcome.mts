@@ -285,7 +285,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		outcome: "The cache fleet behaves as before with no other service",
 		checks: [
 			"pnpm run fleet:moved-tests -- O16",
-			"pnpm exec turbo run test --filter @hobo/ci-vercel",
+			"pnpm exec turbo run test --filter @hobo/relay",
 		],
 		threshold:
 			"The moved cache-fleet tests differ only as allowed, and every test of the package passes",

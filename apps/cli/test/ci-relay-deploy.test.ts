@@ -41,7 +41,7 @@ import {
 // reaches api.vercel.com, and the verification probes answer from a fake.
 
 const RELAY_DIR = fileURLToPath(
-	new URL("../../../packages/providers/ci/vercel/", import.meta.url),
+	new URL("../../../apps/relay/", import.meta.url),
 );
 const TOKEN = "synthetic-token-0123";
 /** Pact corpus uses `team_hobo`; override the committed binding team in tests. */
@@ -740,7 +740,7 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 		});
 		expect(ran.exitCode).toBe(2);
 		expect(ran.envelope).toMatchObject({
-			message: expect.stringContaining("--cwd packages/providers/ci/vercel"),
+			message: expect.stringContaining("--cwd apps/relay"),
 		});
 	});
 

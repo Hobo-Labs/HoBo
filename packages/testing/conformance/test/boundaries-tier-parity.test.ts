@@ -77,7 +77,7 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/ci-dashboard", "apps/ci-dashboard", "package:3"],
 	["packages/ci-gh-actions", "packages/providers/ci/gh-actions", "package:3"],
 	["packages/ci-guard", "tools/ci-guard", "tooling:5"],
-	["packages/ci-vercel", "packages/providers/ci/vercel", "package:3"],
+	["packages/ci-vercel", "apps/relay", "package:3"],
 	["packages/claims", "packages/core/claims", "contract:1"],
 	["packages/cli", "packages/core/commands", "package:3"],
 	["packages/cloud", "packages/core/control-plane", "package:3"],

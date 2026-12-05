@@ -111,7 +111,7 @@ export function secretCaptureProjectDir(
 ): string {
 	const named = env.HOBO_SECRET_STORE_PROJECT;
 	if (named !== undefined && named !== "") return path.resolve(cwd, named);
-	const relay = path.join(cwd, "packages", "providers", "ci", "vercel");
+	const relay = path.join(cwd, "apps", "relay");
 	return existsSync(path.join(relay, "deploy", "yard.ts")) ? relay : cwd;
 }
 

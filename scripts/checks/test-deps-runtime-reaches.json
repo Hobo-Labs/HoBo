@@ -127,7 +127,7 @@
 		{
 			"from": "apps/cli/test/ci-relay-deploy.test.ts",
 			"needs": [
-				"@hobo/ci-vercel#build",
+				"@hobo/relay#build",
 				"@hobo/contracts#build"
 			],
 			"why": "loads the relay's bindle and delivery declarations by URL and exercises the Vercel deployment pact"
@@ -135,31 +135,31 @@
 		{
 			"from": "apps/cli/src/ci-up-relay.ts",
 			"needs": [
-				"@hobo/ci-vercel#build"
+				"@hobo/relay#build"
 			],
 			"why": "finds the bundled relay project at ../ci-vercel beside the CI project and imports its deploy/yard.ts by URL, which imports its packages by name"
 		},
 		{
 			"from": "apps/cli/test/ci-up-relay.test.ts",
 			"needs": [
-				"@hobo/ci-vercel#build",
+				"@hobo/relay#build",
 				"@hobo/ci#build"
 			],
-			"why": "joins apps/ci and packages/providers/ci/vercel from the repository root at run time and builds fixture repositories under the relay project"
+			"why": "joins apps/ci and apps/relay from the repository root at run time and builds fixture repositories under the relay project"
 		},
 		{
 			"from": "apps/cli/test/ci-relay-prebuilt.test.ts",
 			"needs": [
-				"@hobo/ci-vercel#build"
+				"@hobo/relay#build"
 			],
-			"why": "copies packages/providers/ci/vercel into a fixture rooted under ../../ci-vercel at run time"
+			"why": "copies apps/relay into a fixture rooted under ../../ci-vercel at run time"
 		},
 		{
 			"from": "apps/cli/src/ci-relay-source.ts",
 			"needs": [
-				"@hobo/ci-vercel#build"
+				"@hobo/relay#build"
 			],
-			"why": "reads the pinned relay workspace closure rooted at packages/providers/ci/vercel at run time"
+			"why": "reads the pinned relay workspace closure rooted at apps/relay at run time"
 		},
 		{
 			"from": "apps/cli/test/cd-listener.test.ts",
@@ -171,16 +171,16 @@
 		{
 			"from": "apps/cli/test/ci-relay-source.test.ts",
 			"needs": [
-				"@hobo/ci-vercel#build"
+				"@hobo/relay#build"
 			],
-			"why": "exercises relay source collection against packages/providers/ci/vercel at run time"
+			"why": "exercises relay source collection against apps/relay at run time"
 		},
 		{
 			"from": "apps/cli/test/evals/owner-ceremony-smoke.eval.test.ts",
 			"needs": [
-				"@hobo/ci-vercel#build"
+				"@hobo/relay#build"
 			],
-			"why": "names packages/providers/ci/vercel as the owner ceremony project at run time"
+			"why": "names apps/relay as the owner ceremony project at run time"
 		},
 		{
 			"from": "apps/site/src/lib/examples/catalog.ts",

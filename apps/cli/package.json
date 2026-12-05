@@ -140,7 +140,7 @@
 		"@antithesishq/bombadil": "0.7.10",
 		"@hobo/agent-skills": "workspace:*",
 		"@hobo/ci-agent": "workspace:*",
-		"@hobo/ci-vercel": "workspace:*",
+		"@hobo/relay": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/data-events": "workspace:*",
 		"@hobo/runners-agent37": "workspace:*",
