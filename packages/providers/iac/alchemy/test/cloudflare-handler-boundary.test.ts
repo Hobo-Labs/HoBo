@@ -175,7 +175,7 @@ it("observes and rejects a native Promise returned by the entrypoint factory", (
 			[
 				compiler,
 				"-p",
-				join(packageDir, "tsconfig.json"),
+				join(packageDir, "tsconfig.build.json"),
 				"--outDir",
 				directory,
 			],
