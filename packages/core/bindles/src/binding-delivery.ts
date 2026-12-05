@@ -3,6 +3,16 @@
  * Forbidden: secret-shaped process env as a substitute for WIT links.
  */
 
+import {
+	isForbiddenSecretEnvKey,
+	looksLikeSecretEnvValue,
+} from "@hobo/secrets-locators/env-delivery";
+
+export {
+	isForbiddenSecretEnvKey,
+	looksLikeSecretEnvValue,
+} from "@hobo/secrets-locators/env-delivery";
+
 import { isJsonString } from "./json.js";
 
 export type BindingDeliveryReason = Readonly<{
@@ -21,25 +31,6 @@ export type BindingDeliveryGateResult = Readonly<{
 	reasons: readonly BindingDeliveryReason[];
 	summary: string;
 }>;
-
-/** Credential-shaped keys only — avoid false positives on HOBO_* platform env. */
-const SECRET_KEY_RE =
-	/^(ConnectionStrings__|DATABASE_URL|REDIS_URL|MONGO_URL|MYSQL_URL|PGPASSWORD|API_KEY|.*_PASSWORD|.*_SECRET|.*_API_KEY)$/i;
-
-const USERINFO_URI_RE = /^[a-z][a-z0-9+.-]*:\/\/[^/\s]*:[^@/\s]+@/i;
-
-/** True when an env key is reserved for credential bags (forbidden on default paths). */
-export function isForbiddenSecretEnvKey(key: string): boolean {
-	return key.startsWith("ConnectionStrings__") || SECRET_KEY_RE.test(key);
-}
-
-/** True when a value looks like embedded credentials or ambient connection-string grants. */
-export function looksLikeSecretEnvValue(value: string): boolean {
-	if (USERINFO_URI_RE.test(value)) return true;
-	if (/\{[^}]+\.connectionString\}/.test(value)) return true;
-	if (/password=/i.test(value) && /[;:]/.test(value)) return true;
-	return false;
-}
 
 /**
  * Fail-closed gate: resource access must use links/bindings, not secret env.

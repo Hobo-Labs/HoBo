@@ -6,11 +6,14 @@ import {
 	withStoreWriteLock,
 } from "@hobo/ci";
 import {
-	type ConnectFlow,
-	type ConnectStep,
 	DEFAULT_SECRET_STORES,
-	type FlowTransition,
-	type SecretStoreOption,
+	vercelConsent,
+} from "@hobo/secrets-claim-adapters/connect";
+import type {
+	ConnectFlow,
+	ConnectStep,
+	FlowTransition,
+	SecretStoreOption,
 } from "@hobo/ui-connect";
 import { z } from "zod";
 
@@ -65,7 +68,15 @@ function failed(
 	message: string,
 	remediation: readonly string[],
 ): FlowTransition {
-	return { step: { kind: "failed", provider: "vercel", message, remediation } };
+	return {
+		step: {
+			kind: "failed",
+			provider: "vercel",
+			providerLabel: "Vercel",
+			message,
+			remediation,
+		},
+	};
 }
 
 export type StoredVercelConnection = Readonly<{
@@ -140,6 +151,7 @@ function connected(store: OpenedSecretStore): ConnectStep {
 	return {
 		kind: "connected",
 		provider: "vercel",
+		providerLabel: "Vercel",
 		store: store.id,
 		references: VERCEL_CONNECTION_KEYS.map((key) => store.reference(key)),
 		nextHint: "hobo cd up continues in your terminal.",
@@ -170,6 +182,7 @@ export function createVercelConnectFlow(
 		initial: {
 			kind: "choose-secret-store",
 			provider: "vercel",
+			providerLabel: "Vercel",
 			stores: options.stores ?? DEFAULT_SECRET_STORES,
 		},
 		outcome: () => outcome,
@@ -208,15 +221,10 @@ export function createVercelConnectFlow(
 					return { step: connected(store) };
 				}
 				return {
-					step: {
-						kind: "authorize-vercel",
-						provider: "vercel",
-						team: undefined,
-						store: store.id,
-					},
+					step: vercelConsent(undefined, store.id),
 				};
 			}
-			if (current.kind !== "authorize-vercel" || store === undefined)
+			if (current.kind !== "provider-consent" || store === undefined)
 				return { step: current };
 			state = (
 				options.randomState ?? (() => randomBytes(32).toString("base64url"))
@@ -233,7 +241,7 @@ export function createVercelConnectFlow(
 
 		async onCallback(query, current) {
 			if (
-				current.kind !== "authorize-vercel" ||
+				current.kind !== "provider-consent" ||
 				store === undefined ||
 				state === undefined
 			)
