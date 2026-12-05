@@ -70,7 +70,7 @@ export function cloudflareD1TopicBusesMapper<Entrypoint, Requirements>(
 		annotations: ["cloudflare:d1-durable-topic-bus"],
 		bindsEntrypoint: false,
 		limitations: [
-			"Each selected topic group shares a bounded D1 journal. The host must bind the application, authorize each operation, fence the database and reconcile unknown outcomes.",
+			"Each selected topic group shares a bounded D1 journal. A Worker binding requires an explicit host to authorize operations, fence the database and reconcile unknown outcomes.",
 			"Supplied pricing must cover D1 storage and requests; individual topic operations do not perform budget admission.",
 		],
 		validate(input) {
