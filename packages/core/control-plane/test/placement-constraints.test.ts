@@ -271,6 +271,21 @@ describe("selector operators", () => {
 		).toBeDefined();
 	});
 
+	test("cost selectors compare close decimal prices exactly", () => {
+		const exact = definition({
+			cost: { sku: "db", unit: "hour", marginalPrice: "1.00000000000000001" },
+		});
+		expect(
+			selectorRejection(exact, selector("gt", "cost", ["1.00000000000000000"])),
+		).toBeUndefined();
+		expect(
+			selectorRejection(
+				exact,
+				selector("lte", "cost", ["1.00000000000000000"]),
+			),
+		).toBeDefined();
+	});
+
 	test("a numeric comparison against a non-numeric property rejects", () => {
 		expect(
 			selectorRejection(def, selector("lt", "region", ["5"])),
