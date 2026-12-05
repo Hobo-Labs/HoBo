@@ -1,0 +1,30 @@
+{
+  "consumer": {
+    "name": "WorkspaceOnboardingView"
+  },
+  "provider": {
+    "name": "AuthWorkspace"
+  },
+  "interactions": [
+    {
+      "description": "replays the issuer bootstrap fingerprint and session reuse policy",
+      "request": {
+        "method": "GET",
+        "path": "/events/IssuerBootstrapCompleted"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "_tag": "IssuerBootstrapCompleted",
+          "signingKeyFingerprint": "sha256:0123456789abcdef",
+          "reusableAcrossBoxes": true
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "2.0.0"
+    }
+  }
+}

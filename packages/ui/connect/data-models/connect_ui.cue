@@ -4,8 +4,8 @@
 package connect_ui
 
 #ConnectActionName: "connect.submit" | "connect.chooseStore" | "connect.start" | "connect.cancel"
-#StoreId:           "infisical" | "1password" | "bitwarden"
-#Provider:          "github" | "vercel"
+#StoreId: string & =~"^[a-z0-9][a-z0-9.-]{0,95}$"
+#Provider: string & =~"^[a-z0-9][a-z0-9.-]{0,95}$"
 
 #ConnectActionRequest: {
 	action: #ConnectActionName
@@ -19,7 +19,7 @@ package connect_ui
 }
 
 #ConnectViewRecord: {
-	step:     "configure" | "choose-secret-store" | "create-github-app" | "authorize-vercel" | "depositing" | "connected" | "failed"
+	step:     "configure" | "choose-secret-store" | "provider-consent" | "depositing" | "connected" | "failed"
 	terminal: bool
 	view: {
 		title: string & !=""
@@ -34,5 +34,5 @@ package connect_ui
 	provider: #Provider
 	store:    #StoreId
 	// A reference names where a value lives; it never is the value.
-	references: [...=~"^(infisical|op|bitwarden)://"]
+	references: [...=~"^[a-z][a-z0-9+.-]*://[^/@?#[:space:]]+(/[^[:space:]]*)?$"]
 }

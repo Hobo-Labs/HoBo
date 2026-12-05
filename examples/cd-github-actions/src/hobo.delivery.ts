@@ -1,3 +1,4 @@
+import { healthSourceIds } from "@hobo/cd-source-adapters";
 // Delivery as code for a Bindle built on GitHub Actions (ADR-0182 D3, D4).
 // Apply with `hobo deploy pipeline apply --file src/hobo.delivery.ts`.
 //
@@ -20,7 +21,6 @@ import {
 	FreightSourceRecordSchema,
 	FreightSubject,
 	HealthQueryRecordSchema,
-	HealthSourceKind,
 	PIPELINE_SCHEMA,
 	PipelineNodeRecordSchema,
 	PipelineRecordSchema,
@@ -93,7 +93,7 @@ export const weekendFreeze = create(ChangeWindowRecordSchema, {
 
 const errorRate = create(HealthQueryRecordSchema, {
 	name: "http_error_ratio",
-	source: HealthSourceKind.PROMETHEUS,
+	sourceRef: healthSourceIds.PROMETHEUS,
 	endpointRef: "prometheus://observability/prod",
 	query: 'sum(rate(http_requests_total{app="shop",code=~"5.."}[1m])) / sum(rate(http_requests_total{app="shop"}[1m]))',
 	unit: "ratio",

@@ -1815,3 +1815,7 @@ stateDiagram-v2
   ScopeRefused --> Settled: settle final usage
   ClaimedScopeRefused --> Settled: settle final usage
 ```
+
+## Installing connector definitions
+
+Pass connector definitions to `createConnectorRegistry(configs, definitions)`. Each definition supplies its kind, required settings, and any HTTPS origin restrictions. The optional `@hobo/cloud-defaults/broker-connectors` catalog supplies the definitions used by the CLI. Yard generation and signal folding likewise accept explicit connector and resolver instances.
