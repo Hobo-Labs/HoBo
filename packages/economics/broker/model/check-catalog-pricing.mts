@@ -60,6 +60,16 @@ try {
 	check("CatalogPricing", model, config);
 	const mutations = [
 		[
+			String.raw`SdkPrice(s, p, u) == IF SdkStatus(s, p, u) = "unknown" THEN "absent" ELSE p`,
+			String.raw`SdkPrice(s, p, u) == p`,
+			"SdkUnknownPriceAbsent",
+		],
+		[
+			String.raw`ELSE IF ~TermsAvailable(u) \/ UnitClass(u) = "unknown" \/ s = "unknown" THEN "unknown"`,
+			String.raw`ELSE IF UnitClass(u) = "unknown" \/ s = "unknown" THEN "unknown"`,
+			"SdkIncompleteUnknown",
+		],
+		[
 			String.raw`Select == /\ phase = "observed" /\ status = seenStatus /\ price = seenPrice /\ unit = seenUnit`,
 			String.raw`Select == /\ phase = "observed"`,
 			"SelectedFresh",

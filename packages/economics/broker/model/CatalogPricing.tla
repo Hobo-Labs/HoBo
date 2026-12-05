@@ -14,6 +14,13 @@ Usable(s, p, u) == /\ UnitClass(u) = "known"
                    /\ TermsAvailable(u)
                    /\ \/ /\ p = "positive" /\ s \in {"missing", "estimate"}
                       \/ /\ p = "zero" /\ s = "verified-zero"
+SdkStatus(s, p, u) ==
+    IF UnitClass(u) = "invalid" \/ s = "invalid" THEN "invalid"
+    ELSE IF ~TermsAvailable(u) \/ UnitClass(u) = "unknown" \/ s = "unknown" THEN "unknown"
+    ELSE IF p = "invalid" \/ (s = "verified-zero" /\ p # "zero") THEN "invalid"
+    ELSE IF p = "zero" /\ s # "verified-zero" THEN "unknown"
+    ELSE IF p = "zero" THEN "verified-zero" ELSE "estimate"
+SdkPrice(s, p, u) == IF SdkStatus(s, p, u) = "unknown" THEN "absent" ELSE p
 Init == /\ phase = "ready"
         /\ status \in Statuses /\ price \in Prices /\ unit \in Units
         /\ seenStatus = "missing" /\ seenPrice = "invalid" /\ seenUnit = "unknown"
@@ -40,6 +47,8 @@ TypeOK == /\ phase \in {"ready", "observed", "selected", "quoted", "rejected"}
           /\ status \in Statuses /\ seenStatus \in Statuses
           /\ price \in Prices /\ seenPrice \in Prices
           /\ unit \in Units /\ seenUnit \in Units /\ quoteUnit \in Units
+SdkUnknownPriceAbsent == SdkStatus(status, price, unit) = "unknown" => SdkPrice(status, price, unit) = "absent"
+SdkIncompleteUnknown == ~TermsAvailable(unit) /\ status # "invalid" => SdkStatus(status, price, unit) = "unknown"
 SelectedKnown == phase = "selected" => status # "unknown"
 ZeroVerified == phase = "selected" /\ price = "zero" => status = "verified-zero"
 UnitKnown == phase = "selected" => UnitClass(unit) = "known"
