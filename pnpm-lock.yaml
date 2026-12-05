@@ -4140,6 +4140,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../../data/core
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../alchemy

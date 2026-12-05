@@ -326,3 +326,7 @@ dispatch and disclosure. A synchronous callback cannot be preempted while it
 blocks the event loop. The client and actor recheck authority before disclosing
 a result. The actor migration initializes its private SQLite schema; the host
 must fence previous incarnations before replacing the actor or its storage.
+
+The local Rivet engine test exercises a canonical document-engine round trip
+through the actor and checked client, including tenant separation. The test does
+not establish production deployment, provider availability or billing behavior.

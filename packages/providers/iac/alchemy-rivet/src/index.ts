@@ -201,13 +201,29 @@ export function createRivetDurableQueueMapper<Entrypoint, Requirements>(
 }
 
 export {
+	bindRivetDocumentSource,
+	createRivetDocumentMapper,
+	type RivetDocumentSource,
+	rivetDocumentResource,
+} from "./rivet-document-mapper.js";
+export type {
+	RivetDocumentHttpEntrypoint,
+	RivetHttpDocumentApplication,
+	RivetHttpDocumentOptions,
+} from "./rivet-http-document.js";
+export {
+	createRivetHttpDocumentApplication,
+	isRivetHttpDocumentApplication,
+} from "./rivet-http-document.js";
+export type { RivetHttpDocumentMapperOptions } from "./rivet-http-document-mapper.js";
+export { createRivetHttpDocumentMappers } from "./rivet-http-document-mapper.js";
+export {
 	createRivetHttpWitQueueApplication,
 	isRivetHttpWitQueueApplication,
 	type RivetHttpWitQueueApplication,
 	type RivetHttpWitQueueOptions,
 	type RivetQueueHttpEntrypoint,
 } from "./rivet-http-wit-queue.js";
-
 export {
 	createRivetHttpWitQueueMappers,
 	type RivetHttpWitQueueMapperOptions,

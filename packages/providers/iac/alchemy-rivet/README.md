@@ -381,3 +381,107 @@ This composition maps one queue and one HTTP application to a shared
 `Rivet.DurableObject`. The target's supplied pricing model must cover that
 resource's storage and requests for budget-aware deployment routing. Individual
 queue calls do not perform budget admission.
+
+## Rivet document actor
+
+`createRivetDocumentMapper` maps an explicitly supplied document actor to an
+Alchemy `Rivet.DurableObject`. Its capability report supports reads and atomic
+writes; query, administration and application dependency bindings remain
+unsupported. The host retains dataset initialization and supplies an attested,
+exclusive pool, source fence, storage quota and per-operation authority.
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { createRivetDocumentActor } from "@hobo/runtime-rivet";
+import { createRivetDocumentMapper } from "@hobo/iac-alchemy-rivet/document-mapper";
+import { setup } from "rivetkit";
+
+const orders = createRivetDocumentActor({
+  actorName: "orders",
+  semanticDigest: host.documentImplementationDigest,
+  maxInFlight: 16,
+  timeoutMs: 10_000,
+  authorize: (claim) => host.authorizeDocumentActor(claim),
+});
+const registry = setup({ use: { orders: orders.actor } });
+const source = host.documentSource({ binding: orders, registry });
+const app = bindle("shop", (b) => ({ orders: b.data().allow("read", "write") }));
+const mappers = { data: createRivetDocumentMapper(source) };
+```
+
+Pass `app` and `mappers` to `mapBindleToAlchemy`. The source fence's
+`environmentDigest` must equal `orders.semanticDigest`; the host independently
+attests the actor, registry and executable closure. The resulting inventory
+contains the actor once. Supply a pricing model covering that resource to use
+budget ranking and admission, or explicitly authorize unpriced routing. A
+partial model cannot take the unpriced path. Runtime calls are not independently
+budget-routed. Construct `createRivetDocumentClient` around the verified actor
+transport, then use `createAtomicDocumentEngine` and
+`createBindleDocumentRecordScope` to hand applications only their record grants.
+The standalone mapper does not attach that scope to an application automatically.
+
+To bind the document actor directly to an HTTP application, use the shared-pool
+composition. The host provides the exact Bindle graph, verified actor transport,
+source fence, and record authorization. Dataset administration remains with the
+host; the application receives only its declared read and write port.
+
+```ts
+import { bindle, sessionReplay } from "@hobo/bindles";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import {
+  createRivetHttpDocumentApplication,
+  createRivetHttpDocumentMappers,
+} from "@hobo/iac-alchemy-rivet";
+import { setup } from "rivetkit";
+
+const application = createRivetHttpDocumentApplication({
+  actorName: "web",
+  document: orders,
+  graph: host.bindleDocumentGraph("shop", "web"),
+  client: host.documentClientOptions(orders),
+  verifyScope: (claim) => host.verifyDocumentTransport(claim),
+  authorizeRecord: (claim) => host.authorizeDocumentRecords(claim),
+  authorizeHttp: (claim) => host.authorizeRequest(claim),
+  application: (records) => async () => Response.json(
+    await records.read({ dataset: "orders", tenant: "tenant-a", key: host.encodedOrderKey("order-1") }),
+  ),
+});
+const definition = bindle("shop", (b) => {
+  const ordersResource = b.data().allow("read", "write");
+  return {
+    orders: ordersResource,
+    web: b.web(application.http.entrypoint)
+      .with(sessionReplay({ enabled: false }))
+      .dependsOn(ordersResource),
+  };
+});
+const registry = setup({ use: { orders: orders.actor, web: application.http.actor } });
+const mappers = createRivetHttpDocumentMappers({
+  bindleName: "shop",
+  application,
+  ...host.applicationPoolSource({ application, registry }),
+  verifyPool: (claim) => host.verifyPool(claim),
+});
+const deployment = mapBindleToAlchemy(definition, mappers, {
+  assessRequirements: (requirements) => host.assessRequirements(requirements),
+});
+```
+
+The mapper checks the application, graph, grants, source and registry together,
+then inventories the shared pool once. The host must provision the dataset and
+ensure its pricing model covers the shared pool and its durable storage. The
+local Rivet engine test exercises the mapped entrypoint; it does not establish
+production availability or billing behavior.
+
+The finite `RivetDocumentBinding` model checks mapping, deadlines, dispatch,
+commit, revocation and disclosure. It includes denial or expiration before
+dispatch, and an unknown result from a lost response that may precede a later
+commit. Mutation and reachability checks exercise the guards and the late-commit
+scenario. The model assumes the host's attestations and does not verify the
+implementation or Rivet's production behavior.
+
+Scope and record authority callbacks are synchronous. If either returns an
+object or a promise, the decision is denied and that authority slot is
+quarantined for the lifetime of the application; repeated invalid decisions
+cannot create unbounded in-flight authority work. Recreate the application
+with a corrected callback to restore the quarantined capacity.
