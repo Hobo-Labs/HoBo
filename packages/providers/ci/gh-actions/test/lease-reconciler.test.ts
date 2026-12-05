@@ -26,6 +26,7 @@ import {
 import { createWorkerMemoryAdmission } from "../src/isolated-worker/memory-admission.js";
 import { resolveWorkerMemoryConfig } from "../src/isolated-worker/memory-classes.js";
 import { createOrphanJobTracker } from "../src/isolated-worker/orphan-jobs.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 
 const NOW = Date.parse("2026-11-04T12:00:00.000Z");
 const configuration: Configuration = create(ConfigurationSchema, {
@@ -1189,7 +1190,7 @@ describe("worker lease reconciliation", () => {
 	it("recovers a restarted SQLite journal full of stale leases on the first reconciliation", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-ci-lease-restart-"));
 		const path = join(root, "worker.sqlite");
-		let store = new SqliteCiStore(path);
+		let store = new SqliteCiStore(path, { providers: githubCiProviders });
 		let open = true;
 		try {
 			await store.configure(
@@ -1231,7 +1232,7 @@ describe("worker lease reconciliation", () => {
 			expect(await store.activeLeases()).toHaveLength(2);
 			store.close();
 			open = false;
-			store = new SqliteCiStore(path);
+			store = new SqliteCiStore(path, { providers: githubCiProviders });
 			open = true;
 			const reconciler = createWorkerLeaseReconciler({
 				store,
