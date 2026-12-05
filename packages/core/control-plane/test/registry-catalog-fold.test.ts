@@ -164,8 +164,13 @@ describe("definitionsFor", () => {
 		for (const [price, status, expected] of [
 			["3.25", undefined, "estimate"],
 			["0", undefined, "unknown"],
+			["0", "estimate", "unknown"],
 			["0", "verified-zero", "verified-zero"],
 			["", "verified-zero", "unknown"],
+			["not-a-price", "estimate", "unknown"],
+			["-1", "estimate", "unknown"],
+			["1", "verified-zero", "unknown"],
+			["1", "unknown", "unknown"],
 		] as const) {
 			const item = provider({
 				costFacts: [
