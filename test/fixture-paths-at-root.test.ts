@@ -112,7 +112,7 @@ const ALLOWANCES = {
 		literals: { "/nowhere": 2 },
 		why: "the toolchain probe fails first, so componentize rejects without opening sourceRoot (src/real-componentize.ts:137-142)",
 	},
-	"packages/fleet/connectivity/test/config-and-portless.test.ts": {
+	"packages/providers/runtime/connectivity/test/config-and-portless.test.ts": {
 		literals: {
 			"/nonexistent/from/env": 1,
 			"/nonexistent/explicit/portless": 1,

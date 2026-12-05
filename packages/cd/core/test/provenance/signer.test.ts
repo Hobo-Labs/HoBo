@@ -1,14 +1,7 @@
 import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { ArtifactKind, ArtifactRefSchema } from "../../src/_generated/cd_pb.js";
 import {
-	isJsonArray,
-	isJsonObject,
-	parseJsonText,
-} from "../../src/artifacts/json.js";
-import {
-	createProvenanceVerifier,
 	githubActionsBuild,
 	INTOTO_PAYLOAD_TYPE,
 	npmPackagePurl,
@@ -16,7 +9,14 @@ import {
 	ProvenanceSigningError,
 	signNpmProvenance,
 	type WorkflowRunBuild,
-} from "../../src/provenance/index.js";
+} from "../../../../providers/cd/npm-signer/src/index.js";
+import { ArtifactKind, ArtifactRefSchema } from "../../src/_generated/cd_pb.js";
+import {
+	isJsonArray,
+	isJsonObject,
+	parseJsonText,
+} from "../../src/artifacts/json.js";
+import { createProvenanceVerifier } from "../../src/provenance/index.js";
 import {
 	context,
 	MemoryEventStore,

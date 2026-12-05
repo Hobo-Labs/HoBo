@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: "SDK Public Contracts"
-description: "This is the canonical public-contract record for the SDK surfaces hardened by HOBO-9. It pins signatures, semantics, defaults, conformance coverage, and implementation ownership fo"
+description: "SDK signatures, import paths, defaults and conformance tests for Bindles, provider Yards, Stations and related APIs."
 tags: [hobo, reference]
 ---
 
@@ -9,7 +9,7 @@ tags: [hobo, reference]
 
 This is the canonical public-contract record for the SDK surfaces hardened by HOBO-9. It pins signatures, semantics, defaults, conformance coverage, and implementation ownership for those surfaces. [Package Namespace Map](./package-namespaces.md) is the canonical import-ownership table.
 
-Run `node scripts/checks/sdk-contracts.ts` after editing SDK examples or package imports. That check treats this file as the source of truth and fails when examples drift across package boundaries or imply different defaults.
+Run `node --import tsx scripts/checks/sdk-contracts.ts` after editing SDK examples or package imports. That check treats this file as the source of truth and fails when examples drift across package boundaries or imply different defaults.
 
 [`packages/core/bindles/README.md`](../../packages/core/bindles/README.md) documents explicit Bindle authoring in `@hobo/bindles`.
 
@@ -19,7 +19,7 @@ External app access is modeled as a **connector**. A connector declares an outbo
 
 Raw token access is not a top-level connector method. Tokens branch from a concrete `connection(...)` because audience, subject, selected protocol, and scope ceiling belong to the established connection, not the connector declaration itself.
 
-The Yard builder does not expose `approveDefaults(...)` or `autoApprove(...)`. Those controls duplicated policy concepts, added authoring friction, and created a second approval vocabulary. Inferred Camp placement is governed by explicit Yard placement policy: provider candidate sets, environment selectors, and any no-human approval rules live in policy packs and are evaluated by the policy engine. Nothing is approved by default, and production still requires an explicit policy rule that passes.
+Inferred Camp approval belongs to policy packs. The policy engine evaluates environment selectors, candidate Yards and explicit no-human approval rules. Production placement requires a passing approval rule.
 
 HoBo does not expose an agent collection or maintain an agent SDK. Agent interoperability is through protocol connectors such as A2A and ACP. HoBo owns connection, identity, policy, sandboxing, and audit around those protocol calls; protocol-specific clients/adapters live behind connectors.
 
@@ -35,7 +35,8 @@ Naming: `hobo:sdk` is the WIT contract/package for app primitives and capability
 | `config(...)`, `secretRef(...)`, `env(...)`, `fromBinding(...)` | `@hobo/bindles` | app config reference lowering + manifest IR | HOBO-40 | HOBO-32 / `@hobo/testing-conformance/sdk` |
 | `ConnectorConnection.token()` | `@hobo/bindles`, backed by identity broker | XAA wire contract + connection-scoped manifest scope | HOBO-235 | HOBO-54 / ID-JAG token-exchange vectors |
 | `camp(name, options)` | `@hobo/camps` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
-| `yard(name, options)` | `@hobo/yards` | topology idiom lowering + policy attachment | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
+| `configureYard(options)` | `@hobo/iac-alchemy/yard` | provider implementation for Bindle primitives | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
+| `defineStation(name, options)` | `@hobo/stations/yard` | registration of imported Yard objects | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
 | `junction(name, options)` | `@hobo/junctions` | topology idiom lowering | HOBO-62 | HOBO-32 / `@hobo/testing-conformance/sdk` |
 | protocol connectors (`a2a`, `acp`) | `@hobo/bindles` + protocol adapters | connector protocol lowering, not an agent SDK | HOBO-88 | HOBO-32 / `@hobo/testing-conformance/sdk` |
 | DX SDK resilience semantics | `hobo:sdk` idiom layers plus local diagnostics | semantics-annex extension matrix | HOBO-515 | HOBO-516 / HOBO-517 resilience vectors |
@@ -159,13 +160,10 @@ connection.token(options?: {
 **Signature.**
 
 ```ts
-camp<const Name extends string>(
-  name: Name,
-  options?: CampOptions
-): CampBuilder<Name>;
+camp(name: string, config?: CampConfig): Camp;
 ```
 
-**Semantics.** `camp(...)` constructs a **provider-neutral** deployment target object. It can import Bindles, declare runtime-backend preference, environment type, residency constraints, and optional resource-mapping overrides. **It does not author cloud-provider selection** — the **Yard owns provider selection**; the Camp **infers** provider from Yard attachment or Yard placement policy. Camps can **move between Yards via Trails**. It lowers to manifest IR; the object is topology data, not an executable control-plane action by itself.
+**Semantics.** A Camp describes an environment for a Bindle placement. It can carry runtime requirements, labels and placement constraints. Its attached Yard supplies the provider implementation. A Camp keeps its logical identity when its placement changes.
 
 **Default.** Options may be omitted while constructing a draft graph, but a deployable Camp must resolve runtime (and any mapping overrides) and be **attached to (or inferred under) a Yard** so provider/IaC resolve before `hobo up` may apply it.
 
@@ -173,39 +171,51 @@ camp<const Name extends string>(
 
 **Conformance issue.** HOBO-32 covers golden-IR lowering. This builder is idiom-layer-only; the conformance target is the lowered manifest shape plus a semantics annex for builder ordering and invalid unresolved Camps.
 
-### `yard(name, options)`
+### `configureYard(options)`
 
-**Signature.**
+**Signature.** `configureYard({ name, mappings, providers, properties? })` returns a `ProviderYard`. Import it from `@hobo/iac-alchemy/yard` in the workspace or `@hobo-labs/iac-alchemy/yard` in a published SDK installation.
+
+**Semantics.** A provider package implements Bindle primitives with Alchemy resources. Each mapping’s `build` returns an Effect declaring the primary resource, the resources it owns and the dependencies it binds. The `providers` factory returns the Alchemy Layer that supplies those resources’ provider services. A team can export its own Yard without registering a provider ID. [Team provider implementation](../../examples/try-site/test/fixtures/team-yard.ts)
+
+**Default.** A Yard requires a display name, at least one mapping and a provider Layer factory. Its optional properties default to an empty record.
+
+**Implementation issue.** HOBO-62 tracks topology authoring.
+
+**Conformance issue.** HOBO-32 tracks SDK conformance. The adapter checks that the Layer supplies the services required by the mapping. The Station retains the imported object through registration. [Adapter contract test](../../packages/providers/iac/alchemy/test/provider-yard.test.ts) · [Station contract test](../../packages/core/stations/test/provider-yard.test.ts)
+
+### `defineStation(name, options)`
+
+**Signature.** `defineStation(name, { yards, isolation? })` returns a Station manifest. In the checkout workspace, register the two eligible endpoints together.
 
 ```ts
-yard<const Name extends string>(
-  name: Name,
-  options?: YardOptions
-): YardBuilder<Name>;
+import { defineStation } from "@hobo/stations/yard";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
+
+export default defineStation("checkout", {
+  yards: [awsCheckout, cloudflareCheckout],
+});
 ```
 
-**Semantics.** `yard(...)` constructs the provider-specific cross-Camp control-plane scope and **owns provider selection** (`yard(name, { provider, camps? })`). It composes Camps, registered providers, cross-Camp policy, gateways, placement policy, and policy packs for inferred-Camp approval. A Yard is provider-specific; Camps attached to it **infer** that provider; a Junction composes across Yards. Approval shortcuts such as `approveDefaults(...)` and `autoApprove(...)` are intentionally not part of this interface; they are policy-pack concerns.
+**Semantics.** The Station registers the imported Yard objects in declaration order. Each carries its mappings and SDK Layer into deployment. The checkout gateway routes to the eligible deployment selected under its budget policy. [Checkout Station](../../examples/try-site/checkout.station.ts)
 
-**Default.** Empty Yard graph: no Camps, no provider candidate policy, no no-human approval rule, and no registered providers. Nothing is approved by default.
+**Default.** The caller supplies at least one configured Yard. Yard names must be unique within the Station.
 
-**Implementation issue.** HOBO-62 implements first-class topology objects.
+**Implementation issue.** HOBO-62 tracks topology authoring.
 
-**Conformance issue.** HOBO-32 covers golden-IR lowering. This builder is idiom-layer-only; the conformance target is the Yard manifest/policy IR plus a semantics annex for composition order, duplicate names, and absence of builder-level approval shortcuts.
+**Conformance issue.** HOBO-32 tracks SDK conformance. The authoring tests cover rejected identifiers, object identity and registration order. [Station registration tests](../../packages/core/yards/test/define.test.ts)
 
 ### `junction(name, options)`
 
 **Signature.**
 
 ```ts
-junction<const Name extends string>(
-  name: Name,
-  options?: JunctionOptions
-): JunctionBuilder<Name>;
+junction(name: string, config: JunctionConfig): JunctionDefinition;
 ```
 
 **Semantics.** `junction(...)` constructs the cross-cloud/hybrid federation scope. It adds Yards, federates trust, signed policy packs, signed registry bundles, and infers cross-cloud connectivity from member Yard manifests. It is not a shared-state controller.
 
-**Default.** Empty Junction graph: no member Yards, no connectivity, no shared policy packs.
+**Default.** A Junction requires at least two configured Yard objects. Member manifests may be omitted.
 
 **Implementation issue.** HOBO-62 implements first-class topology objects.
 
