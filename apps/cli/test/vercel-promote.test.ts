@@ -1,12 +1,11 @@
-import { describe, expect, it } from "vitest";
-
-import type { JsonObject } from "../src/json.js";
 import {
 	createVercelClient,
 	VercelApiError,
 	type VercelFetch,
 	type VercelFetchResponse,
-} from "../src/vercel-client.js";
+} from "@hobo/cloud-vercel/deployment-client";
+import { describe, expect, it } from "vitest";
+import type { JsonObject } from "../src/json.js";
 
 type SentInit = Parameters<VercelFetch>[1];
 
