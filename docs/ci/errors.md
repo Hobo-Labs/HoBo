@@ -1285,7 +1285,7 @@ Messages:
 ```
 
 ```text
-{candidate} does not export a Yard as its default export (export default yard(...)).
+{candidate} does not export a Yard as its default export. Default-export the configured object from the provider module.
 ```
 
 What to do: follow the message.
