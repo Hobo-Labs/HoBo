@@ -27,8 +27,6 @@ import {
 } from "../src/index.js";
 import { placementYard } from "./support/placement-yard.js";
 
-import { placementYard } from "./support/placement-yard.js";
-
 async function evaluate(
 	mode:
 		| "complete"
