@@ -36,10 +36,6 @@ package stations
 
 #ServedStationCapabilityRecord: {
 	profile: #StationCapabilityProfileId
-	// Several offerings per profile is the NORMAL case (ADR-0157 decision 1):
-	// a Yard declares what it is able to allocate, so Azure's web profile
-	// legitimately lists four products. This list is breadth, never a ranking
-	// and never a truncated top-N.
 	offerings: [...#StationCapabilityOfferingRecord]
 	offering_count: uint & >0
 	yard_names: [...string & !=""]

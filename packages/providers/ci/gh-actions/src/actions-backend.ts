@@ -4,5 +4,8 @@ import { createWorkspaceBackend } from "@hobo/ci-core/workspace-backend";
 export function createActionsBackend(options: {
 	workspace: string;
 }): PipelineBackend {
-	return createWorkspaceBackend({ ...options, kind: "gh-actions" });
+	return createWorkspaceBackend({
+		...options,
+		kind: "gh-actions",
+	});
 }
