@@ -7,19 +7,19 @@ import {
 	createBindleDocumentRecordScope,
 } from "@hobo/data-core";
 import { AlchemyIacError } from "@hobo/iac-alchemy";
-import { isRivetAsyncResult } from "@hobo/iac-alchemy/rivet/composition";
-import {
-	createRivetHttpActor,
-	isRivetHttpBinding,
-	type RivetHttpBinding,
-	type RivetHttpRequestObservation,
-} from "@hobo/iac-alchemy/rivet/runtime";
 import {
 	createRivetDocumentClient,
 	isRivetDocumentBinding,
 	type RivetDocumentBinding,
 	type RivetDocumentClientOptions,
 } from "@hobo/runtime-rivet";
+import { isRivetAsyncResult } from "./rivet-composition-support.js";
+import {
+	createRivetHttpActor,
+	isRivetHttpBinding,
+	type RivetHttpBinding,
+	type RivetHttpRequestObservation,
+} from "./rivet-runtime.js";
 
 type RecordScope = ReturnType<typeof createBindleDocumentRecordScope>;
 export type RivetDocumentHttpEntrypoint = () => (
