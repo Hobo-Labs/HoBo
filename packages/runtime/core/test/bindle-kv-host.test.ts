@@ -52,6 +52,50 @@ const options = { maxInFlight: 1, timeoutMs: 50, verify: () => true };
 it.each([
 	"setup-failure",
 	"early-fire",
+] as const)("does not start a component when its deadline timer has %s", async (mode) => {
+	vi.resetModules();
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	const timer = vi.spyOn(globalThis, "setTimeout");
+	if (mode === "setup-failure") {
+		timer.mockImplementationOnce(() => {
+			throw new Error("timer unavailable");
+		});
+	} else {
+		timer.mockImplementationOnce((callback) => {
+			callback();
+			return 0 as never;
+		});
+	}
+	try {
+		const {
+			createBindleKvScope: createScope,
+			instantiateBindleKvAsync: start,
+		} = await import("../src/bindle-kv-host.js");
+		const scope = createScope(graph, "sessions", fixture().port, options);
+		const instantiate = vi.fn(() => "started");
+		const result = await start(scope.wit, {
+			component: {
+				digest: `sha256:${"a".repeat(64)}`,
+				imports: [BINDLE_KV_WIT_INTERFACE],
+				instantiate,
+			},
+			verify: () => true,
+		});
+		expect(result).toEqual({ status: "unknown" });
+		expect(instantiate).not.toHaveBeenCalled();
+		expect(await scope.wit.get("key")).toEqual({
+			tag: "denied",
+			val: "forbidden",
+		});
+	} finally {
+		timer.mockRestore();
+		vi.unstubAllGlobals();
+	}
+});
+
+it.each([
+	"setup-failure",
+	"early-fire",
 ] as const)("releases capacity without dispatch when the deadline timer has %s", async (mode) => {
 	vi.resetModules();
 	const timer = vi.spyOn(globalThis, "setTimeout");

@@ -233,10 +233,15 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 	});
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const timedOut = new Promise<never>((_resolve, reject) => {
-		timer = schedule(() => {
+		const expire = () => {
 			fail();
 			reject(new Error(`${prefix}.start_timeout`));
-		}, timeout);
+		};
+		try {
+			timer = schedule(expire, timeout);
+		} catch {
+			expire();
+		}
 	});
 	try {
 		const value = await Promise.race([work, timedOut]);

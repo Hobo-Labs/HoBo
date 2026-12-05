@@ -67,11 +67,20 @@ try {
 	check(
 		"BindleKvStartupFenceMutation",
 		mutate(
-			String.raw`start' = "unknown" /\ active' = FALSE`,
-			String.raw`start' = "unknown" /\ active' = TRUE`,
+			String.raw`Fail == /\ start = "pending" /\ start' = "unknown" /\ active' = FALSE`,
+			String.raw`Fail == /\ start = "pending" /\ start' = "unknown" /\ active' = TRUE`,
 		),
 		config,
 		"FailureFences",
+	);
+	check(
+		"BindleKvStartupTimerMutation",
+		mutate(
+			String.raw`/\ active /\ ~occupied /\ (start # "pending" \/ timer = "armed") /\ occupied' = TRUE`,
+			String.raw`/\ active /\ ~occupied /\ occupied' = TRUE`,
+		),
+		config,
+		"NoDispatchBeforeTimerReady",
 	);
 	check(
 		"BindleKvStartupWitnessStarted",
@@ -84,6 +93,12 @@ try {
 		model,
 		`${config}\nINVARIANT WitnessFailure\n`,
 		"WitnessFailure",
+	);
+	check(
+		"BindleKvStartupWitnessTimerFailure",
+		model,
+		`${config}\nINVARIANT WitnessTimerFailure\n`,
+		"WitnessTimerFailure",
 	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
