@@ -33,8 +33,8 @@ import {
 import {
 	executionAccountId,
 	executionKeyId,
-	type FleetJsonCodec,
-	fleetJson,
+	type RecordJsonCodec,
+	recordJson,
 	type ParsedCiDemand,
 	type ParsedControllerIncarnation,
 	type ParsedExecutionProfile,
@@ -92,7 +92,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 
 	constructor(
 		path: string,
-		private readonly codec: FleetJsonCodec = fleetJson,
+		private readonly codec: RecordJsonCodec = recordJson,
 	) {
 		this.db = new DatabaseSync(path);
 		this.db.exec(`
