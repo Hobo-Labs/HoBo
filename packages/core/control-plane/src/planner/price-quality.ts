@@ -7,7 +7,6 @@ export interface DeclaredCost {
 	readonly unit: string;
 	readonly marginalPrice: string;
 	readonly pricingStatus?: "unknown" | "estimate" | "verified-zero";
-	readonly priceDeclared?: boolean;
 }
 
 export interface PricedCandidate {
@@ -34,25 +33,55 @@ export interface CostObjectiveVerdict {
 }
 
 const COST_OBJECTIVES: ReadonlySet<string> = new Set(["cost", "min-cost"]);
+const CATALOG_DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u;
+const MAX_CATALOG_DECIMAL_LENGTH = 128;
+
+export function compareCatalogDecimals(
+	left: string,
+	right: string,
+): number | undefined {
+	if (
+		left.length > MAX_CATALOG_DECIMAL_LENGTH ||
+		right.length > MAX_CATALOG_DECIMAL_LENGTH ||
+		!CATALOG_DECIMAL.test(left) ||
+		!CATALOG_DECIMAL.test(right)
+	)
+		return undefined;
+	const [leftInteger = "", leftFraction = ""] = left.split(".");
+	const [rightInteger = "", rightFraction = ""] = right.split(".");
+	if (leftInteger.length !== rightInteger.length)
+		return leftInteger.length < rightInteger.length ? -1 : 1;
+	if (leftInteger !== rightInteger) return leftInteger < rightInteger ? -1 : 1;
+	const length = Math.max(leftFraction.length, rightFraction.length);
+	const leftPadded = leftFraction.padEnd(length, "0");
+	const rightPadded = rightFraction.padEnd(length, "0");
+	return leftPadded === rightPadded ? 0 : leftPadded < rightPadded ? -1 : 1;
+}
 
 export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
 	if (cost.pricingStatus === "unknown") return "unpriced";
-	const raw = cost.marginalPrice.trim();
-	if (raw.length === 0) return "unpriced";
-
-	if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(raw))
-		return "unparseable";
-	const value = Number(raw);
-	if (!Number.isFinite(value) || value < 0) return "unparseable";
-	if (cost.pricingStatus === "verified-zero" && value !== 0)
-		return "unparseable";
-
 	if (
-		value === 0 &&
-		cost.priceDeclared !== true &&
+		cost.pricingStatus !== undefined &&
+		cost.pricingStatus !== "estimate" &&
 		cost.pricingStatus !== "verified-zero"
 	)
+		return "unparseable";
+	if (
+		cost.sku.trim().length === 0 ||
+		cost.unit.trim().length === 0 ||
+		cost.unit === "unknown"
+	)
 		return "unpriced";
+	const raw = cost.marginalPrice;
+	if (raw.length === 0) return "unpriced";
+
+	if (raw.length > MAX_CATALOG_DECIMAL_LENGTH || !CATALOG_DECIMAL.test(raw))
+		return "unparseable";
+	const exactZero = !/[1-9]/u.test(raw);
+	if (cost.pricingStatus === "verified-zero" && !exactZero)
+		return "unparseable";
+
+	if (exactZero && cost.pricingStatus !== "verified-zero") return "unpriced";
 	return "priced";
 }
 

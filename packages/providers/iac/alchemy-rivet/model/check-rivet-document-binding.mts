@@ -88,6 +88,36 @@ try {
 			String.raw`/\ authoritySlots < 3`,
 			"TypeOK",
 		],
+		[
+			String.raw`/\ ~dispatched /\ grant /\ authority /\ ~expired`,
+			String.raw`/\ ~dispatched /\ grant /\ authority`,
+			"DispatchBeforeDeadline",
+		],
+		[
+			String.raw`/\ result = "pending" /\ authority /\ ~expired`,
+			String.raw`/\ result = "pending" /\ authority`,
+			"DisclosureBeforeDeadline",
+		],
+		[
+			String.raw`Unknown == /\ dispatched /\ result = "pending"`,
+			String.raw`Unknown == /\ result = "pending"`,
+			"UnknownRequiresDispatch",
+		],
+		[
+			String.raw`Unavailable == /\ phase = "mapped" /\ ~dispatched`,
+			String.raw`Unavailable == /\ phase = "mapped"`,
+			"UnavailableBeforeDispatch",
+		],
+		[
+			String.raw`Commit == /\ dispatched /\ ~committed`,
+			String.raw`Commit == /\ ~committed`,
+			"EffectRequiresDispatch",
+		],
+		[
+			String.raw`Denied == /\ phase = "mapped" /\ ~dispatched`,
+			String.raw`Denied == /\ phase = "mapped"`,
+			"DenialBeforeDispatch",
+		],
 	] as const;
 	for (const [index, [before, after, invariant]] of cases.entries())
 		check(
@@ -100,6 +130,10 @@ try {
 		"WitnessSuccess",
 		"WitnessRevokedCommit",
 		"WitnessQuarantine",
+		"WitnessUnavailable",
+		"WitnessDenied",
+		"WitnessLateCommit",
+		"WitnessLostResponse",
 	].entries())
 		check(
 			`RivetDocumentWitness${index}`,
@@ -107,6 +141,19 @@ try {
 			`${config}\nINVARIANT ${invariant}\n`,
 			invariant,
 		);
+	check(
+		"RivetDocumentNoLateCommit",
+		mutate(String.raw`result \in {"pending", "unknown"}`, 'result = "pending"'),
+		`${config}\nINVARIANT WitnessLateCommit\n`,
+	);
+	check(
+		"RivetDocumentNoLostResponse",
+		mutate(
+			String.raw`Unknown == /\ dispatched /\ result = "pending" /\ result' = "unknown"`,
+			String.raw`Unknown == /\ dispatched /\ result = "pending" /\ (~authority \/ expired) /\ result' = "unknown"`,
+		),
+		`${config}\nINVARIANT WitnessLostResponse\n`,
+	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }
