@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the deadline tests replace the platform timer. */
+import { setTimeout as realSetTimeout } from "node:timers";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type AsyncKvPort,
@@ -63,7 +63,7 @@ it.each([
 	} else {
 		timer.mockImplementationOnce((callback) => {
 			callback();
-			return 0 as never;
+			return realSetTimeout(() => {}, 0);
 		});
 	}
 	try {
@@ -117,7 +117,7 @@ it.each([
 	} else {
 		timer.mockImplementationOnce((callback) => {
 			callback();
-			return 0 as never;
+			return realSetTimeout(() => {}, 0);
 		});
 	}
 	try {
@@ -526,7 +526,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 			status: "denied",
 			code: "capacity-exhausted",
 		});
-		f.port.get = vi.fn(async () => ({ status: "ok" }) as never);
+		Object.assign(f.port, { get: vi.fn(async () => ({ status: "ok" })) });
 		const malformed = createBindleKvScope(graph, "sessions", f.port, options);
 		expect(await malformed.store.get("one")).toEqual({
 			status: "denied",
