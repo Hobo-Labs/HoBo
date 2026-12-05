@@ -33,6 +33,8 @@ import {
 	cloudflareD1DocumentMapper,
 	withCloudflareD1Document,
 } from "../src/cloudflare-d1-document-mapper.js";
+import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
+import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
 
 async function mappedDocument() {
 	const app = bindle("shop", (b) => ({
@@ -81,6 +83,24 @@ it("reports document operations and host binding limitations to the SDK", () => 
 	expect(support?.reason).toContain(
 		"freeze clocks during synchronous execution",
 	);
+});
+
+it("reports the Worker clock limitation for queue and topic hosts", () => {
+	const reports = describeCloudflarePrimitiveSupport(
+		[
+			{ factory: "queue", allowVerbs: ["enqueue", "dequeue"] },
+			{ factory: "topic", allowVerbs: ["publish", "subscribe"] },
+		],
+		{
+			queue: cloudflareD1DurableQueueMapper(),
+			topic: cloudflareD1TopicBusMapper(["orders", "payments"]),
+		},
+	);
+	expect(reports).toHaveLength(2);
+	for (const support of reports)
+		expect(support.reason).toContain(
+			"freeze clocks during synchronous execution",
+		);
 });
 
 it("runs the mapped document executor inside a D1-backed Worker", async () => {
