@@ -27,7 +27,7 @@
  * own output rather than leaving the caller to know it.
  */
 
-import type { CommandResult } from "@hobo/cli";
+import type { CommandResult } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 import { createAccessCommand } from "../src/access-command.js";
 import type { FlagFixture, JsonFixture } from "./support/json-fixture.js";

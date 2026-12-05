@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { EventEnvelope, PrincipalRef } from "@hobo/core";
 import { describe, test } from "vitest";
+import { decidedFenceToken } from "../src/executors/runtime.js";
 import {
 	type CanonicalRecord,
 	type ChangeEnvelope,
@@ -14,6 +15,7 @@ import {
 	encodeRecordKey,
 	evaluateCustodyPath,
 	eventLogDigest,
+	fenceTokenDigest,
 	HANDOFF_IDENTITY_IMPEDANCE,
 	type MigrationPhase,
 	type MigrationRuntime,
@@ -161,6 +163,28 @@ async function digest(binding: EngineBinding, dataset = "orders") {
 		buckets: 8,
 	});
 }
+
+test("a resume decision authorizes only the standing fence named by its digest", () => {
+	const standing = "held-by-store";
+	const stale = "released-by-store";
+	const digest = fenceTokenDigest(standing);
+	assert.equal(
+		decidedFenceToken({ fenceTokenDigest: digest }, standing),
+		standing,
+	);
+	assert.throws(
+		() => decidedFenceToken({ fenceToken: stale }, standing),
+		/no longer holds the fence/u,
+	);
+	assert.throws(
+		() =>
+			decidedFenceToken(
+				{ fenceToken: stale, fenceTokenDigest: fenceTokenDigest(stale) },
+				standing,
+			),
+		/no longer holds the fence/u,
+	);
+});
 
 describe("rebuild-and-swap", () => {
 	test("a projected sink moves to another engine by replay, with no capture and no fence", async () => {
@@ -348,6 +372,55 @@ describe("log-pivot", () => {
 		await store.records.write({ dataset: "orders", mutations });
 	}
 
+	test("a resumed pivot leaves a released source fence down and preserves a different standing fence", async () => {
+		for (const replacement of [false, true]) {
+			const source = createReferenceEngine({ engine: "adopted-store" });
+			await seedStore(source, 1);
+			const scope = scopeOf("orders");
+			const fence = requirePort(source, "fence");
+			const options = {
+				runtime: runtime("pivot-interrupted"),
+				source,
+				schema: ORDERS,
+				scope,
+				log: createMemoryEventStore(() => NOW),
+				toEvents,
+				append: { actor: ACTOR, tenant: "acme" },
+				fold: pivotFold,
+				target: createReferenceEngine({ engine: "projected-sink" }),
+				targetSchema: ORDERS,
+				targetScope: scope,
+			};
+			let first = "";
+			await assert.rejects(
+				runLogPivot({
+					...options,
+					flipAuthority: ({ fenceToken }) => {
+						first = fenceToken;
+						throw new Error("crash before router acknowledgement");
+					},
+				}),
+				/crash before router acknowledgement/,
+			);
+			assert.ok(first);
+			await fence.release({ scope, fenceToken: first });
+			const other = replacement
+				? await fence.raise({ scope, reason: "another migration" })
+				: undefined;
+			let flips = 0;
+			const resumed = await runLogPivot({
+				...options,
+				flipAuthority: () => {
+					flips++;
+				},
+			});
+			assert.equal(resumed.status, "held");
+			assert.equal(flips, 0);
+			assert.equal((await fence.status(scope)).fenced, replacement);
+			if (other) await fence.release({ scope, fenceToken: other.fenceToken });
+		}
+	});
+
 	test("an authoritative store's authority moves into the log, verified by digest, and stays there", async () => {
 		const source = createReferenceEngine({ engine: "adopted-store" });
 		await seedStore(source, 30);
@@ -475,6 +548,7 @@ describe("stream-handoff", () => {
 			source,
 			target,
 			batch: 6,
+			heldWriterToken: () => (source.quiesced ? "epoch-2" : undefined),
 			quiesce: () => {
 				source.quiesced = true;
 				return { fenceToken: "epoch-2" };
@@ -510,6 +584,53 @@ describe("stream-handoff", () => {
 		await emit(target, "order.Paid", "o-1");
 	});
 
+	test("retries a decided handoff only with its original still-standing writer grant", async () => {
+		for (const standing of [undefined, "new-epoch", "decided-epoch"]) {
+			const source = createMemoryEventStore(() => NOW);
+			await seedLog(source, 1);
+			let writerToken: string | undefined;
+			let stops = 0;
+			const options = {
+				runtime: runtime("writer-crash"),
+				source,
+				target: createMemoryEventStore(() => NOW),
+				quiesce: () => {
+					stops++;
+					writerToken = "decided-epoch";
+					return { fenceToken: writerToken };
+				},
+				heldWriterToken: () => writerToken,
+				unquiesce: () => {
+					writerToken = undefined;
+				},
+			};
+			await assert.rejects(
+				runStreamHandoff({
+					...options,
+					flipWriter: () => {
+						throw new Error("lost router acknowledgement");
+					},
+				}),
+				/lost router acknowledgement/,
+			);
+			writerToken = standing;
+			const moved: string[] = [];
+			const result = await runStreamHandoff({
+				...options,
+				flipWriter: (move) => {
+					moved.push(move.fenceToken);
+				},
+			});
+			assert.equal(
+				result.status,
+				standing === "decided-epoch" ? "completed" : "held",
+			);
+			assert.deepEqual(moved, standing === "decided-epoch" ? [standing] : []);
+			assert.equal(stops, 1);
+			assert.equal(writerToken, standing);
+		}
+	});
+
 	test("a handoff resumed from scratch copies nothing twice", async () => {
 		const source = createMemoryEventStore(() => NOW);
 		await seedLog(source, 9);
@@ -518,8 +639,14 @@ describe("stream-handoff", () => {
 		const options = {
 			source,
 			target,
-			quiesce: () => ({ fenceToken: "epoch-2" }),
-			unquiesce: () => {},
+			heldWriterToken: () => (source.quiesced ? "epoch-2" : undefined),
+			quiesce: () => {
+				source.quiesced = true;
+				return { fenceToken: "epoch-2" };
+			},
+			unquiesce: () => {
+				source.quiesced = false;
+			},
 			flipWriter: () => {},
 		};
 		let crashed = false;
@@ -557,6 +684,7 @@ describe("stream-handoff", () => {
 			runtime: runtime("handoff-diverged"),
 			source,
 			target,
+			heldWriterToken: () => (quiesced ? "epoch-2" : undefined),
 			quiesce: () => {
 				quiesced = true;
 				return { fenceToken: "epoch-2" };

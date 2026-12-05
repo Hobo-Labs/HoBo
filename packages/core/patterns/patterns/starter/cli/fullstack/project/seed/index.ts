@@ -1,4 +1,8 @@
-type Template = "todo" | "api" | "agent" | "fullstack";
+type Template =
+	| "starter.cli.todo"
+	| "starter.cli.api"
+	| "starter.cli.agent"
+	| "starter.cli.fullstack";
 type JsonValue =
 	| string
 	| number

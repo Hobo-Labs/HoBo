@@ -12,6 +12,7 @@ export {
 	restoreBrokerDecisions,
 	snapshotBrokerDecisions,
 } from "./broker.js";
+export { scopedBudgetSignalUpdate } from "./budget-signal-admission.js";
 export {
 	BUDGET_EVENTS,
 	type BudgetSignal,
@@ -30,6 +31,7 @@ export {
 	createCedarGatePlane,
 } from "./cedar.js";
 export {
+	type BrokerConnectorDefinition,
 	type ConnectorRegistry,
 	createConnectorRegistry,
 	foldConnectorRegistry,
@@ -126,7 +128,6 @@ export {
 } from "./planes.js";
 export {
 	BrokerParseError,
-	deliveryRouteLabel,
 	type EffectivePlacementPolicy,
 	effectivePlacementPolicy,
 	parseBillingPolicy,
@@ -167,7 +168,6 @@ export {
 	type BrokerCatalogDefinition,
 	type BrokerPolicySet,
 	type BrokerRequest,
-	CONNECTOR_KINDS,
 	type ConnectorConfig,
 	type ConnectorKind,
 	type DeliveryPolicy,
@@ -200,16 +200,12 @@ export {
 	buildExecutionUnits,
 	composeResolverPins,
 	contentHashOf,
-	createAwsYardEventStoreFoldResolver,
-	createAwsYardGenerationConnector,
-	createAzureYardEventStoreFoldResolver,
-	createAzureYardGenerationConnector,
 	createDefaultEventStoreFoldResolvers,
 	createEventStoreFoldResolverRegistry,
-	createGcpYardEventStoreFoldResolver,
-	createGcpYardGenerationConnector,
+	createGenerationSignalResolver,
 	createLocalYardEventStoreFoldResolver,
 	createLocalYardGenerationConnector,
+	createSimulatedYardConnector,
 	createSqliteYardGenerationQuotaAuthority,
 	createYardEventStoreFoldResolver,
 	createYardGenerationSaga,
@@ -252,6 +248,7 @@ export {
 	type YardGenerationQuotaClaim,
 	YardGenerationQuotaDeniedError,
 	type YardGenerationQuotaRequest,
+	type YardGenerationSignals,
 	type YardHostingWorkInput,
 	type YardInstanceRegistration,
 	type YardInventorySnapshot,

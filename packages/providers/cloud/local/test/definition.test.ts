@@ -15,7 +15,7 @@ import {
 	LOCAL_DEFINITIONS,
 	LOCAL_ENGINE_GAPS,
 	LOCAL_PROVIDER_ID,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
 } from "../src/index.js";
 
 describe("the declared local products", () => {
@@ -45,12 +45,11 @@ describe("the declared local products", () => {
 	});
 
 	it("parses as a vNext semantics block", () => {
-		// The same refusal rules as `parseResourceDefinitionVNext` in
 		// `@hobo/cloud`, restated here because a provider package must not
 		// depend on the catalog that consumes it.
 		for (const definition of LOCAL_DEFINITIONS) {
 			const semantics = definition.semantics;
-			expect(semantics.schemaVersion).toBe(RESOURCE_DEFINITION_VNEXT_SCHEMA);
+			expect(semantics.schemaVersion).toBe(RESOURCE_DEFINITION_SCHEMA);
 			expect(semantics.implementsProfiles.length).toBeGreaterThan(0);
 			expect(semantics.executorRef.length).toBeGreaterThan(0);
 			expect(Number.isInteger(semantics.claimActionCount)).toBe(true);

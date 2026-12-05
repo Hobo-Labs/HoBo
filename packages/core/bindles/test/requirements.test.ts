@@ -33,6 +33,21 @@ describe("bindle requirements + provider selection rejection", () => {
 		);
 	});
 
+	it("rejects undeclared provider namespaces without a vendor list", () => {
+		for (const input of [
+			{ cooperative: {} },
+			{ require: ["cooperative.product"] },
+			{ labels: { "cooperative.product": "enabled" } },
+		]) {
+			expect(() => parseBindleRequirements(input)).toThrow(
+				BINDLE_PROVIDER_SELECTION_FORBIDDEN,
+			);
+		}
+		expect(
+			parseBindleRequirements({ require: ["data.postgres/v1"] }).require,
+		).toEqual(["data.postgres/v1"]);
+	});
+
 	it("rejects cloud provider annotations at collection", () => {
 		expect(() =>
 			bindle("shop", (b) => {

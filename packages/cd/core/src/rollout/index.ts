@@ -27,6 +27,7 @@ export {
 	foldRollout,
 	ROLLOUT_LEDGER,
 	type RolloutLedgerState,
+	UnsupportedRolloutEvent,
 } from "./journal.js";
 export {
 	cohortAware,

@@ -56,7 +56,7 @@ function vet(definition: string, value: JsonValue) {
 }
 
 describe("custodial public receipt and fact CUE boundaries", () => {
-	it("accepts actual safe serializer output and rejects raw legacy native identities/claim URLs", async () => {
+	it("accepts actual safe serializer output and rejects raw native identities and claim URLs", async () => {
 		const clock = () => FIXTURE_CREATED_AT_MS;
 		const driver = createUpstashTemporaryRedisDriver({
 			client: createUpstashClient({

@@ -68,6 +68,7 @@ import type {
 	ProvenanceRef,
 	RailDeliveryRecord,
 	ReasonRecord,
+	ReasonStructuredDetail,
 	RebalanceRecord,
 	ReconcileObservationRecord,
 	ReconcilerMode,
@@ -138,6 +139,22 @@ export type FeedResponse = Readonly<{
 	body: Uint8Array | AsyncIterable<Uint8Array>;
 }>;
 
+export interface RegistrySources {
+	purlKey?(value: string): string | undefined;
+	createPackageDriver(deps: {
+		http: HttpTransport;
+		credentials?: CredentialResolver;
+	}): SubscriptionDriver;
+	validatePackage(subscription: SubscriptionRecord): readonly ReasonRecord[];
+	packageKey(subscription: SubscriptionRecord): string | undefined;
+	classifyPurl(
+		type: string,
+	): { kind: ArtifactKind; ecosystem: string } | undefined;
+	normalizeOci(
+		host: string,
+		repository: string,
+	): { host: string; repository: string };
+}
 export interface FreightLedger {
 	record(
 		input: Readonly<{
@@ -293,18 +310,13 @@ export interface FreightSources {
 export type ArtifactStoreConfig =
 	| Readonly<{ backend: "filesystem"; root: string }>
 	| Readonly<{
-			backend: "s3-compatible";
-			endpoint: string;
-			bucket: string;
-			region: string;
-			credentialRef: string;
-			credentials: CredentialResolver;
-			http: HttpTransport;
+			backend: "provider";
+			driver: import("./artifacts/backend.js").BlobBackend;
 	  }>
 	| Readonly<{ backend: "memory" }>;
 
 export interface ArtifactStore {
-	readonly backend: ArtifactStoreConfig["backend"];
+	readonly backend: string;
 	put(
 		bytes: Uint8Array,
 		meta: Readonly<{ name: string; kind: ArtifactKind; mediaType: string }>,
@@ -588,6 +600,13 @@ export type RealizeInput = Readonly<{
 	previous?: SetRecord;
 }>;
 
+export interface ReconcileDiagnostics {
+	readonly remediations: ReadonlyMap<string, string>;
+	validateDetail(
+		detail: ReasonStructuredDetail | undefined,
+	): ReasonStructuredDetail | undefined;
+}
+
 export interface Realizer {
 	converge(
 		input: RealizeInput,
@@ -705,7 +724,7 @@ export type HealthSamples = Readonly<{
 }>;
 
 export interface HealthSource {
-	readonly kind: HealthSourceKind;
+	readonly kind: HealthSourceKind | string;
 	query(
 		input: Readonly<{
 			query: HealthQueryRecord;
@@ -1263,6 +1282,7 @@ export interface CdFactories {
 		d: CdBase & {
 			readonly ledger: FreightLedger;
 			readonly publishers: TrustedPublisherVerifier;
+			readonly registrySources?: RegistrySources;
 			readonly provenance: ProvenanceVerifier;
 			readonly sources: FreightSources;
 			readonly authorizer: CdAuthorizer;
@@ -1275,12 +1295,15 @@ export interface CdFactories {
 			readonly provenance: ProvenanceVerifier;
 			readonly authorizer: CdAuthorizer;
 			readonly webhookSecrets: CredentialResolver;
+			readonly registrySources?: RegistrySources;
+			readonly webhookReceivers?: readonly import("./sources/webhooks/receivers.js").WebhookReceiver[];
 		},
 	): FreightSources;
 	createSubscriptionDrivers(
 		d: Readonly<{
 			http: HttpTransport;
 			credentials: CredentialResolver;
+			registrySources?: RegistrySources;
 			readCiEvents?: CiEventReader;
 			readCiArtifact?: CiArtifactReader;
 			readRailEvents?: RailEventReader;
@@ -1289,6 +1312,10 @@ export interface CdFactories {
 	createArtifactStore(config: ArtifactStoreConfig, d: CdBase): ArtifactStore;
 	createArtifactVerifier(
 		d: CdBase & {
+			readonly registries?: ReadonlyMap<
+				string,
+				import("./artifacts/registries.js").ArtifactRegistryVerifier
+			>;
 			readonly artifacts: ArtifactStore;
 			readonly http: HttpTransport;
 		},
@@ -1335,6 +1362,7 @@ export interface CdFactories {
 	): PromotionService & PreviewEnvironments;
 	createCampReconciler(
 		d: CdBase & {
+			readonly diagnostics?: ReconcileDiagnostics;
 			readonly reconcilerId: ReconcilerId;
 			readonly mode: ReconcilerMode;
 			readonly campIds: readonly CampId[];

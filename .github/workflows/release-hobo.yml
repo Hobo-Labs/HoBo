@@ -279,7 +279,9 @@ jobs:
             .github/actions/route-runner
             .github/workflows/release-hobo.yml
             scripts/ci/route-runner.mts
+            packages/ci/core/src/pool-authorization.ts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             .hobo/ci.json
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
@@ -294,8 +296,9 @@ jobs:
             .github/actions/route-runner
             .hobo/ci.json
             scripts/ci/route-runner.mts
-            packages/ci/core/src/fleet-overflow.ts
+            packages/ci/core/src/pool-authorization.ts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
       - id: route
@@ -310,7 +313,7 @@ jobs:
     if: >-
       !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') &&
       github.repository == 'Hobo-Labs/HoBo'
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 15
     outputs:
       run: ${{ steps.version.outputs.run == 'true' }}
@@ -383,7 +386,7 @@ jobs:
       needs.route.result == 'success' &&
       needs.route.outputs.attested == 'true' &&
       contains(needs.route.outputs.attested-jobs, '"release-contract"'))
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     # The realize proof (and its @hobo/hobo build) is release-realize's, so a
     # Turbo cache miss here costs only the affected images.
     timeout-minutes: 40
@@ -424,7 +427,7 @@ jobs:
       - name: Build release-contract script dependencies
         run: >-
           pnpm exec turbo run build
-          --filter=@hobo/redaction --filter=@hobo/cd-core
+          --filter=@hobo/redaction --filter=@hobo/cd-release --filter=@hobo/economics-broker
           --output-logs=new-only --concurrency=${{ env.HOBO_TURBO_CONCURRENCY }}
       - name: npm scope map + OCI manifest contract
         id: release_contract_tests
@@ -580,7 +583,7 @@ jobs:
     if: >-
       !cancelled() && needs.route.result == 'success' &&
       (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 45
     env:
       HOBO_RELEASE_CHECKOUT_REF: ${{ github.sha }}
@@ -681,7 +684,7 @@ jobs:
     if: >-
       !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') &&
       (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 40
     permissions:
       contents: read
@@ -1749,7 +1752,7 @@ jobs:
           github.ref == 'refs/heads/main')
       )
     needs: [route]
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1798,7 +1801,7 @@ jobs:
       needs.release-pages-gate.outputs.deploy == 'true' &&
       needs.release-hobo-cli.result == 'success'
     needs: [route, release-pages-gate, release-hobo-cli]
-    runs-on: ${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 30
     # One publish at a time. Two runs for different commits used to be free to
     # push gh-pages in either order.
@@ -1923,7 +1926,7 @@ jobs:
       needs.release-pages.outputs.promoted == 'true' &&
       needs.release-hobo-cli.result == 'success'
     needs: [route, release-pages, release-hobo-cli]
-    runs-on: ${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 20
     concurrency:
       group: hobo-release-pages

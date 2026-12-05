@@ -1,0 +1,102 @@
+{
+  "consumer": {
+    "name": "PricingRoutingControlLoopConsumer"
+  },
+  "provider": {
+    "name": "QuotedDispatchBoundary"
+  },
+  "interactions": [
+    {
+      "description": "quote-based dispatch selects the minimum incremental billed quote",
+      "request": {
+        "method": "POST",
+        "path": "/dispatcher/quote",
+        "body": {
+          "category": "runner",
+          "objective": "min-incremental-billed"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "schema": "hobo.dispatcher/quote",
+          "objective": "min-incremental-billed",
+          "selectedProvider": "cheap",
+          "dispatchEvent": {
+            "type": "dispatch.Decided"
+          }
+        }
+      }
+    },
+    {
+      "description": "quote-based dispatch rejects stale quote evidence without a decision fact",
+      "request": {
+        "method": "POST",
+        "path": "/dispatcher/quote",
+        "body": {
+          "category": "runner",
+          "objective": "min-incremental-billed"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "ok": false,
+          "schema": "hobo.dispatcher/quote",
+          "reason": "no completely priced dispatch candidates",
+          "rejectedCandidates": [
+            {
+              "providerId": "stale",
+              "code": "STALE_OBSERVATION"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "unavailable pricing is excluded and supplied-model provenance accompanies the decision",
+      "request": {
+        "method": "POST",
+        "path": "/dispatcher/quote",
+        "body": {
+          "category": "runner",
+          "objective": "min-incremental-billed"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "schema": "hobo.dispatcher/quote",
+          "budget": {
+            "evaluation": "not-evaluated",
+            "reservation": "not-created"
+          },
+          "selectedProvider": "priced",
+          "ranking": [
+            {
+              "providerId": "priced",
+              "pricingModel": {
+                "source": "developer-supplied",
+                "modelId": "my-contract",
+                "revision": "2"
+              }
+            }
+          ],
+          "rejectedCandidates": [
+            {
+              "providerId": "unpriced",
+              "code": "PRICING_MODEL_UNAVAILABLE"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  }
+}

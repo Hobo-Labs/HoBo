@@ -1143,62 +1143,13 @@ evidence, not provider-verified billing evidence. Regression tests exercise the
 real SQLite adapter, competing connections, crash/reopen, policy changes,
 protected reserves, free-allocation exhaustion and quote selection.
 
-Hosting quote, budget and entitlement evidence must use a valid timestamp with
-an explicit `Z` or numeric offset. Freshness and observation-history checks
-compare the actual instants, including fractional seconds; different spellings
-of the same instant do not create a newer observation. Previously persisted
-ambiguous or invalid dates need reconciliation before replay. The HoBo hosting
-bridge uses the same exact comparisons; its trusted clock is in milliseconds.
-The shared financial time helpers also add integer milliseconds and round elapsed
-intervals up to whole minutes without discarding finer timestamp fractions.
+## Budget signals and metered preflight
 
-The [hosting evidence time skill](../../../.agents/skills/verify-hosting-evidence-time/SKILL.md)
-checks freshness and observation ordering. Its freshness model explores 256
-states and hides 128 same-state steps in this projection.
-
-```mermaid
-stateDiagram-v2
-  s0: Evidence has an invalid date
-  s1: Evidence has expired
-  s2: Evidence is from the future
-  s3: Evidence is current
-  s4: Evidence refused
-  s5: Evidence accepted
-  [*] --> s0
-  [*] --> s1
-  [*] --> s2
-  [*] --> s3
-  s0 --> s4: refuse evidence
-  s1 --> s4: refuse evidence
-  s2 --> s4: refuse evidence
-  s3 --> s5: accept evidence
-```
-
-The bridge model checks 16 states. This projection hides eight transitions
-between states with the same label; provider timestamps and the host clock
-remain trusted inputs.
-
-```mermaid
-stateDiagram-v2
-  s0: Entitlement observation is current
-  s1: Entitlement observation is in the future
-  s2: Entitlement evidence accepted
-  s3: Entitlement evidence refused
-  [*] --> s0
-  [*] --> s1
-  s0 --> s2: accept evidence
-  s1 --> s3: refuse evidence
-```
-
-## Budget signal migration and metered preflight
-
-Versioned signal policies supply `identity: {tenantId,budgetId,periodId,policyRevision}`.
+Signal policies require `identity: {tenantId,budgetId,periodId,policyRevision}`.
 Usage and credit facts must name the matching `budgetId` and `periodId`.
 `budget.StateReset` explicitly initializes each new identity; threshold cycle
 keys include the whole identity. Replays emit no duplicate resets or crossings.
-Changing a cap or threshold set requires a new revision. Unscoped legacy policies
-retain tenant/lifetime semantics for existing consumers and have no period rollover
-guarantee; new hosting controls use versioned identities.
+Changing a cap or threshold set requires a new revision.
 
 Replay the complete target stream, including event metadata, before appending
 signals to it. A recorded signal suppresses emission only if its scope and
@@ -1345,9 +1296,15 @@ these fields. The host must authenticate quote sources and bind each quote to
 the work, current pricing evidence and a conservative provider liability.
 
 Catalog entries still require a provider, distinct definition ID, SKU, unit and
-nonnegative price in the pricing package's decimal syntax. Exponent notation
-and leading-zero spellings accepted by the former floating-point parser need
-migration. Different marginal units are allowed when comparing complete USD
+nonnegative price in the pricing package's decimal syntax. A catalog price marked
+unknown, or a zero price without `pricingStatus: "verified-zero"`, is rejected
+as unavailable before comparison. Catalog decimal strings are limited to 128
+characters. A verified-zero status on a nonzero price is
+invalid. The bounded `CatalogPricing` model checks unknown prices and units,
+verified-zero selection and changes between observation and selection. It assumes
+values stop changing after selection; it does not prove the TypeScript implementation or
+provider evidence. Exponent notation and leading-zero spellings accepted by the
+former floating-point parser need migration. Different marginal units are allowed when comparing complete USD
 quotes. `trustCallerEstimates: true` explicitly trusts the caller's
 estimate and marginal-price ordering, which requires matching units and cannot
 establish the cheapest complete plan. Guest requests reject until consent and
@@ -1699,10 +1656,7 @@ namespace:
 |---|---|
 | `reconciler_mode` | `conductor` (in-process), `agent` (pull agent) or `publisher` (a `@hobo/cd-gitops` publisher). |
 | `publisher` | `{ target: argo-cd \| flux, repository? }`, exactly in `publisher` mode. |
-| `sync_mode`, `prune` | Sync mode (`auto` or `manual`, default `manual`) and whether removed resources are pruned. |
-
-An absent `reconciler_mode` means `conductor`. `deliveryRouteLabel` renders a
-policy as a display label (`in-proc`, `agent`, `publisher:<target>`).
+| `sync_mode`, `prune` | Select manual or automatic synchronization and whether to prune removed resources. |
 
 ## Runbook
 
@@ -1781,3 +1735,7 @@ stateDiagram-v2
   ScopeRefused --> Settled: settle final usage
   ClaimedScopeRefused --> Settled: settle final usage
 ```
+
+## Installing connector definitions
+
+Pass connector definitions to `createConnectorRegistry(configs, definitions)`. Each definition supplies its kind, required settings, and any HTTPS origin restrictions. The optional `@hobo/cloud-defaults/broker-connectors` catalog supplies the definitions used by the CLI. Yard generation and signal folding likewise accept explicit connector and resolver instances.

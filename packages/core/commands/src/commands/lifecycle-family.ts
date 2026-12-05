@@ -236,7 +236,7 @@ function withFamily(
 export function createLifecycleFamilyCommand(
 	spec: LifecycleFamilySpec,
 ): CommandModule {
-	return {
+	const command: CommandModule = {
 		implemented: true,
 		run: async (input) => {
 			const [action, ...rest] = input.args;
@@ -321,4 +321,7 @@ export function createLifecycleFamilyCommand(
 			}
 		},
 	};
+	return spec.fallback?.help === undefined
+		? command
+		: { ...command, help: spec.fallback.help };
 }

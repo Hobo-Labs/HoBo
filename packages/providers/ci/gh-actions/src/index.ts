@@ -5,7 +5,12 @@ export type {
 } from "./_generated/routing_slip_pb.js";
 export { createActionsBackend } from "./actions-backend.js";
 export { createAdmissionOrder } from "./admission-order.js";
-export { ciGithubAppBindle } from "./app.js";
+export {
+	ciD1CacheBindle,
+	ciGithubAppBindle,
+	ciPostgresCacheBindle,
+	ciUpstashBlobCacheBindle,
+} from "./app.js";
 export { relayInstallAssets } from "./assets.js";
 export {
 	type AutoRetryDeps,
@@ -175,13 +180,9 @@ export {
 	DEFAULT_CAPACITY_VOLATILITY_MB,
 	DEFAULT_FLEET_MIN_FREE_RUNNERS,
 	DEFAULT_ROUTING_STALL_MS,
-	DEFAULT_RUNNER_ROUTING,
 	DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
 	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
-	ROUTING_ENVIRONMENT_NAMES,
-	ROUTING_ENVIRONMENT_PREFIXES,
 	readBoxRoutingPolicy,
-	routingEnvironmentNamesSet,
 } from "./isolated-worker/box-routing-policy.js";
 export { createCliDockerDriver } from "./isolated-worker/cli-docker-driver.js";
 export { createCompositeIsolatedHost } from "./isolated-worker/composite-host.js";
@@ -404,13 +405,6 @@ export {
 	resolvedStorageReserve,
 	type StoragePeaks,
 } from "./isolated-worker/storage-peaks.js";
-export {
-	accountForStorageOverflowReserve,
-	runnerTiersFromAccount,
-	type StorageSpillSelection,
-	selectStorageSpillBackend,
-	spillDemandLabelsForLease,
-} from "./isolated-worker/storage-spill.js";
 export {
 	DEFAULT_WORKER_MERGE_GROUP_LEASES,
 	DEFAULT_WORKER_PR_CAP_WITH_TRUNK,
@@ -889,13 +883,6 @@ export {
 	type StatelessAppOnboardingOptions,
 	type StatelessOwnerInvitation,
 } from "./stateless-app-onboarding.js";
-export { LeaseStore } from "./store.js";
-export {
-	retireRepositoryVariables,
-	type VariableRetireEvent,
-	type VariableRetireLog,
-	type VariableRetireOutcome,
-} from "./variable-retirement.js";
 export {
 	type CiProjectContentFetcher,
 	createGithubCiProjectFetcher,

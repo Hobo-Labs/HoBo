@@ -213,7 +213,7 @@ describe("secretRef execution", () => {
 
 	it("joins each reader's provider Yard to the store's Yard", () => {
 		const [joined] = secretRefJunctions(DEPLOYMENT, "config", nodes);
-		expect(joined?.kind).toBe("junction");
+		expect(joined?.name).toContain("config");
 		expect(joined?.members.map((member) => member.providerId).sort()).toEqual([
 			"bitwarden",
 			"cloudflare",

@@ -1,53 +1,20 @@
 import { type BudgetPolicy, parseBudgetPolicy } from "@hobo/core";
 import type { FleetCapacity } from "@hobo/fleet-core";
 import type { Account, Lease } from "../_generated/ci_pb.js";
-import { ciBudgetPolicy, ciRoutingObjective } from "../policy.js";
+import {
+	ciBudgetLeaseScope,
+	ciBudgetPolicy,
+	ciRoutingObjective,
+} from "../policy.js";
+import {
+	ciPayerId,
+	hasCiPayer,
+	hasUniqueCiOfferPayers,
+} from "../provider-account.js";
 import { ACTIVE_STATES, shouldCountLocalUsage } from "../routing.js";
 import type { RunnerProviderState } from "./balance.js";
-import {
-	RUNNER_FINANCIAL_MODELS,
-	type RunnerFinancialModel,
-	type RunnerProviderRole,
-} from "./models.js";
+import type { RunnerFinancialModel, RunnerOfferCatalog } from "./models.js";
 import { type RunnerCommercialState, usdToMicrosCeil } from "./pricing.js";
-
-type OfferIdentity = Readonly<{
-	provider: string;
-	backend: string;
-	runsOn: string;
-}>;
-
-/** Isolated hosts are the box worker and a kubernetes isolated-container pod. */
-function isIsolatedHost(offer: OfferIdentity): boolean {
-	return (
-		offer.provider === "hobo-box-worker" ||
-		offer.backend === "isolated-container"
-	);
-}
-
-export function runnerModelForOffer(
-	offer: OfferIdentity,
-): RunnerFinancialModel | undefined {
-	if (isIsolatedHost(offer))
-		return RUNNER_FINANCIAL_MODELS.find((model) => model.id === "hobo-box");
-	// A Dagger engine or a Sandbox under the same provider hosts no runner a
-	// job's label could reach.
-	if (offer.backend !== "" && offer.backend !== "gh-actions") return undefined;
-	const provided = RUNNER_FINANCIAL_MODELS.filter(
-		(model) => model.provider === offer.provider && model.binding === "label",
-	);
-	return provided.find((model) => model.runsOn === offer.runsOn) ?? provided[0];
-}
-
-/**
- * An isolated host is always primary. Any other offer takes its model's role;
- * a provider with no model is unranked.
- */
-export function runnerProviderRoleOfOffer(
-	offer: OfferIdentity,
-): RunnerProviderRole | undefined {
-	return runnerModelForOffer(offer)?.role;
-}
 
 export function modelledOfferTerms(model: RunnerFinancialModel) {
 	const priceMicrosPerMinute = usdToMicrosCeil(model.usdPerMinute);
@@ -72,6 +39,7 @@ function usdFromMicros(micros: number): string {
 }
 
 export type RunnerAccountFacts = Readonly<{
+	catalog: RunnerOfferCatalog;
 	poolLabel: string;
 	extraPoolLabels?: readonly string[];
 	unhealthyOfferIds?: ReadonlySet<string>;
@@ -83,6 +51,25 @@ type ProviderOccupancy = Pick<
 	RunnerProviderState,
 	"activeJobs" | "concurrency" | "healthy"
 >;
+
+export function combinedRunnerVisibility(
+	base: RunnerFinancialModel["eligibility"],
+	classes: readonly RunnerFinancialModel["eligibility"][],
+): Pick<
+	RunnerFinancialModel["eligibility"],
+	"publicRepositories" | "privateRepositories"
+> {
+	return {
+		publicRepositories: classes.some(
+			(candidate) => candidate.publicRepositories === "yes",
+		)
+			? "yes"
+			: base.publicRepositories,
+		privateRepositories:
+			base.privateRepositories ||
+			classes.some((candidate) => candidate.privateRepositories),
+	};
+}
 
 function hoboFromFleet(
 	capacity: FleetCapacity,
@@ -100,22 +87,33 @@ export function runnerProvidersFromAccount(
 	leases: readonly Lease[],
 	facts: RunnerAccountFacts,
 ): RunnerProviderState[] {
+	const inScope = ciBudgetLeaseScope(account.id, ciBudgetPolicy(account));
+	if (
+		!hasUniqueCiOfferPayers(account.offers) ||
+		leases.some(
+			(lease) =>
+				inScope(lease) &&
+				(ACTIVE_STATES.has(lease.state) || lease.state === "completed") &&
+				!hasCiPayer(lease),
+		)
+	)
+		return [];
 	return account.offers.flatMap((offer) => {
-		const base = runnerModelForOffer(offer);
+		const base = facts.catalog.modelForOffer(offer);
 		if (!base) return [];
-		const isolated = isIsolatedHost(offer);
-		const mine = leases.filter((lease) => lease.offerId === offer.id);
-		const holding = mine.filter((lease) => ACTIVE_STATES.has(lease.state));
+		const isolated = base.binding === "inject";
+		const payerLeases = leases.filter(
+			(lease) =>
+				lease.provider === offer.provider &&
+				lease.providerAccountId === offer.providerAccountId,
+		);
+		const holding = payerLeases.filter((lease) =>
+			ACTIVE_STATES.has(lease.state),
+		);
 		const counted = (lease: Lease) =>
 			lease.state === "completed" &&
 			shouldCountLocalUsage(lease, offer.observedAt);
-		const settled = mine.filter(counted);
-		const payerLeases = leases.filter((lease) =>
-			lease.providerAccountId
-				? lease.provider === offer.provider &&
-					lease.providerAccountId === offer.providerAccountId
-				: lease.offerId === offer.id,
-		);
+		const settled = payerLeases.filter(counted);
 		const freeUsed =
 			holding.reduce((sum, lease) => sum + lease.reservedFreeMinutes, 0) +
 			settled.reduce((sum, lease) => sum + lease.billedFreeMinutes, 0);
@@ -124,7 +122,7 @@ export function runnerProvidersFromAccount(
 			concurrency: _catalogCeiling,
 			...structural
 		} = base;
-		const classes = RUNNER_FINANCIAL_MODELS.filter(
+		const classes = facts.catalog.models.filter(
 			(candidate) =>
 				!isolated &&
 				candidate.provider === base.provider &&
@@ -135,19 +133,12 @@ export function runnerProvidersFromAccount(
 			...structural,
 			eligibility: {
 				...base.eligibility,
-				publicRepositories: classes.some(
-					(candidate) => candidate.eligibility.publicRepositories === "yes",
-				)
-					? "yes"
-					: base.eligibility.publicRepositories,
-				privateRepositories:
-					base.eligibility.privateRepositories ||
-					classes.some(
-						(candidate) => candidate.eligibility.privateRepositories,
-					),
+				...combinedRunnerVisibility(
+					base.eligibility,
+					classes.map((candidate) => candidate.eligibility),
+				),
 			},
 			id: offer.id,
-			binding: isolated ? "inject" : base.binding,
 			runsOn: isolated ? facts.poolLabel : offer.runsOn,
 			usdPerMinute: usdFromMicros(offer.priceMicrosPerMinute),
 			evidence: {
@@ -175,21 +166,20 @@ export function runnerProvidersFromAccount(
 				? hoboFromFleet(facts.hoboCapacity, offer.concurrency)
 				: {
 						concurrency: offer.concurrency,
-						activeJobs: payerLeases.filter((lease) =>
-							ACTIVE_STATES.has(lease.state),
-						).length,
+						activeJobs: holding.length,
 						healthy: true,
 					};
 		return [
 			{
 				model,
-				enabled: offer.enabled,
+				enabled: offer.enabled && offer.bridgeAcknowledged,
 				...occupancy,
+				activeJobs: Math.max(occupancy.activeJobs, holding.length),
 				healthy: breakerClosed && occupancy.healthy,
 				commercial,
 				publicRepositoriesEnabled:
 					facts.publicRepositoryOfferIds?.has(offer.id) === true,
-				payer: offer.providerAccountId,
+				payer: ciPayerId(offer),
 				payerExposureMicros:
 					offer.spentMicros +
 					payerLeases
@@ -205,12 +195,6 @@ export function runnerProvidersFromAccount(
 	});
 }
 
-/**
- * The policy the balancer evaluates for an account. An authored shared budget
- * policy is used as written. An account without one still goes through the
- * same evaluator, under a policy that says exactly what its legacy ceiling
- * said: one budget, no other constraint.
- */
 export function runnerBudgetPolicy(account: Account): BudgetPolicy {
 	return (
 		ciBudgetPolicy(account) ??
@@ -218,8 +202,8 @@ export function runnerBudgetPolicy(account: Account): BudgetPolicy {
 			schemaVersion: "hobo.budget-policy/v1",
 			tenantId: account.id,
 			budgetId: "ci-account",
-			periodId: "legacy",
-			revision: "legacy",
+			periodId: "manual",
+			revision: "account",
 			workloads: ["ci"],
 			currency: "USD",
 			limitMicros: account.budgetMicros,
@@ -235,13 +219,15 @@ export function runnerAccountExposure(
 	account: Account,
 	leases: readonly Lease[],
 ) {
-	const mine = leases.filter((lease) => lease.accountId === account.id);
-	const holding = mine.filter((lease) => ACTIVE_STATES.has(lease.state));
+	const scoped = leases.filter(
+		ciBudgetLeaseScope(account.id, ciBudgetPolicy(account)),
+	);
+	const holding = scoped.filter((lease) => ACTIVE_STATES.has(lease.state));
 	return {
 		exposureMicros:
 			account.spentMicros +
 			holding.reduce((sum, lease) => sum + lease.reservedPaidMicros, 0) +
-			mine
+			scoped
 				.filter(
 					(lease) =>
 						lease.state === "completed" &&
