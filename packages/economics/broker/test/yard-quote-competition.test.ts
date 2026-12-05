@@ -51,7 +51,8 @@ async function evaluate(
 		| "reservation-identity"
 		| "reservation-bound"
 		| "reservation-digest"
-		| "reservation-scope",
+		| "reservation-scope"
+		| "expire-during-reservation",
 ) {
 	let now = "2026-10-29T12:00:00Z";
 	const dir = mkdtempSync(join(tmpdir(), "yard-competing-quotes-"));
@@ -252,7 +253,9 @@ async function evaluate(
 					validUntil:
 						mode === "stale" && id === "unknown"
 							? "2026-10-29T01:00:00Z"
-							: mode === "expire-during-policy" && id === "priced"
+							: (mode === "expire-during-policy" ||
+										mode === "expire-during-reservation") &&
+									id === "priced"
 								? "2026-10-30T00:00:00Z"
 								: "2026-11-01T00:00:00Z",
 				});
@@ -302,35 +305,38 @@ async function evaluate(
 				yardEvent(YARD_EVENTS.Ready, { yardId: other.yardId }),
 			);
 		}
-		const routedAuthority = mode.startsWith("reservation-")
-			? {
-					...authority,
-					reserve(input: Parameters<typeof authority.reserve>[0]) {
-						const held = authority.reserve(input);
-						if (mode === "reservation-quote")
-							return { ...held, quoteId: "different" };
-						if (mode === "reservation-identity")
-							return { ...held, identity: undefined };
-						if (mode === "reservation-bound")
-							return { ...held, reservedMicros: 0 };
-						if (mode === "reservation-digest")
-							return { ...held, quoteDigest: "different" };
-						if (mode === "reservation-scope")
-							return {
-								...held,
-								providerAccounts: [
-									{
-										$typeName:
-											"hobo.broker.yard.ProviderAccountExposure" as const,
-										providerAccountId: "different",
-										liabilityMicros: 50,
-									},
-								],
-							};
-						return held;
-					},
-				}
-			: authority;
+		const routedAuthority =
+			mode.startsWith("reservation-") || mode === "expire-during-reservation"
+				? {
+						...authority,
+						reserve(input: Parameters<typeof authority.reserve>[0]) {
+							const held = authority.reserve(input);
+							if (mode === "expire-during-reservation")
+								now = "2026-10-31T00:00:00Z";
+							if (mode === "reservation-quote")
+								return { ...held, quoteId: "different" };
+							if (mode === "reservation-identity")
+								return { ...held, identity: undefined };
+							if (mode === "reservation-bound")
+								return { ...held, reservedMicros: 0 };
+							if (mode === "reservation-digest")
+								return { ...held, quoteDigest: "different" };
+							if (mode === "reservation-scope")
+								return {
+									...held,
+									providerAccounts: [
+										{
+											$typeName:
+												"hobo.broker.yard.ProviderAccountExposure" as const,
+											providerAccountId: "different",
+											liabilityMicros: 50,
+										},
+									],
+								};
+							return held;
+						},
+					}
+				: authority;
 		const hostingBudget =
 			mode.startsWith("all-priced") || mode === "selection-mutated"
 				? {
@@ -599,6 +605,13 @@ it.each([
 	"reservation-scope",
 ] as const)("rejects inconsistent reservation evidence after a hold: %s", async (mode) => {
 	const { result, reserved } = await evaluate(mode);
+	expect(result.outcome).toBe("rejected");
+	expect(result.receipt).toBeUndefined();
+	expect(reserved).toBe(50);
+});
+
+it("retains the hold when a competing quote expires during reservation", async () => {
+	const { result, reserved } = await evaluate("expire-during-reservation");
 	expect(result.outcome).toBe("rejected");
 	expect(result.receipt).toBeUndefined();
 	expect(reserved).toBe(50);

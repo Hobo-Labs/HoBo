@@ -1042,7 +1042,7 @@ export async function resolveBindleDeployment(
 				current.quote.quoteId !== quote.quoteId
 			)
 				throw new Error(
-					"competitive quote set changed or expired before reservation",
+					"competitive quote set changed or expired during admission",
 				);
 		};
 		checkCompetition();
@@ -1175,6 +1175,7 @@ export async function resolveBindleDeployment(
 				"hosting evidence changed while the hold was created; reconcile reservation",
 			);
 		validateHostingQuote(quote, context.now());
+		checkCompetition();
 		if (!paidContextCurrent())
 			throw new Error(
 				"hosting context changed during final freshness check; reconcile reservation",
