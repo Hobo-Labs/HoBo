@@ -108,3 +108,114 @@ it("rejects oversized units even for unknown prices", () => {
 		}),
 	).toThrow(/128/);
 });
+
+it("rejects malformed complete prices and contradictory verified-zero evidence", () => {
+	for (const marginalPrice of [
+		"NaN",
+		"1e2",
+		"-1",
+		" 1",
+		"01",
+		`0.${"1".repeat(127)}`,
+	]) {
+		expect(() =>
+			defineResource({
+				type: "kv",
+				with: {
+					providerId: "example",
+					cost: { sku: "rate", unit: "hour", marginalPrice },
+				},
+			}),
+		).toThrow(/with\.cost\.marginalPrice/);
+	}
+	expect(() =>
+		defineResource({
+			type: "kv",
+			with: {
+				providerId: "example",
+				cost: {
+					sku: "rate",
+					unit: "hour",
+					marginalPrice: "0.1",
+					pricingStatus: "verified-zero",
+				},
+			},
+		}),
+	).toThrow(/verified-zero/);
+});
+
+it("does not report an unverified zero as an estimate", () => {
+	const resource = defineResource({
+		type: "kv",
+		with: {
+			providerId: "example",
+			cost: {
+				sku: "rate",
+				unit: "hour",
+				marginalPrice: "0.00",
+				pricingStatus: "estimate",
+			},
+		},
+	});
+	expect(resource.cost.pricingStatus).toBe("unknown");
+});
+
+it("accepts bounded exact decimals without rounding", () => {
+	const marginalPrice = `0.${"0".repeat(125)}1`;
+	const resource = defineResource({
+		type: "kv",
+		with: {
+			providerId: "example",
+			cost: { sku: "rate", unit: "hour", marginalPrice },
+		},
+	});
+	expect(marginalPrice).toHaveLength(128);
+	expect(resource.cost).toMatchObject({
+		marginalPrice,
+		pricingStatus: "estimate",
+	});
+});
+
+it("rejects an unrecognized pricing status even when its terms are incomplete", () => {
+	const cost = { sku: "", unit: "", marginalPrice: "" };
+	Reflect.set(cost, "pricingStatus", "unrecognized");
+	expect(() =>
+		defineResource({ type: "kv", with: { providerId: "example", cost } }),
+	).toThrow(/with\.cost\.pricingStatus/);
+});
+
+it.each([
+	"sku",
+	"unit",
+	"marginalPrice",
+] as const)("normalizes missing %s to an explicit unknown price", (field) => {
+	const cost = { sku: "rate", unit: "hour", marginalPrice: "1" };
+	Reflect.deleteProperty(cost, field);
+	const resource = defineResource({
+		type: "kv",
+		with: { providerId: "example", cost },
+	});
+	expect(resource.cost).toEqual({
+		sku: field === "sku" ? "" : "rate",
+		unit: field === "unit" ? "unknown" : "hour",
+		marginalPrice: "",
+		pricingStatus: "unknown",
+	});
+});
+
+it("bounds price text even when the declared status is unknown", () => {
+	expect(() =>
+		defineResource({
+			type: "kv",
+			with: {
+				providerId: "example",
+				cost: {
+					sku: "",
+					unit: "unknown",
+					marginalPrice: "1".repeat(129),
+					pricingStatus: "unknown",
+				},
+			},
+		}),
+	).toThrow(/with\.cost\.marginalPrice/);
+});
