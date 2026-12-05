@@ -2,19 +2,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
+import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-defaults/broker-connectors";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
 	BudgetLedgerSnapshotSchema,
 	buildDeploymentRequestFromParts,
 	contentHashOf,
-	createAwsYardEventStoreFoldResolver,
-	createAzureYardEventStoreFoldResolver,
-	createAzureYardGenerationConnector,
-	createDefaultEventStoreFoldResolvers,
-	createGcpYardEventStoreFoldResolver,
+	createGenerationSignalResolver,
 	createLocalHostCatalog,
 	createLocalYardEventStoreFoldResolver,
+	createSimulatedYardConnector,
 	createSqliteBudgetAdmissionAuthority,
 	createSqliteYardGenerationQuotaAuthority,
 	createYardRuntimeCatalog,
@@ -27,6 +25,7 @@ import {
 	HostingQuoteSchema,
 	inventorySnapshotFromFold,
 	LOCAL_HOST_PROVIDER_ID,
+	createDefaultEventStoreFoldResolvers as localFoldResolvers,
 	localYardInstance,
 	planYardGeneration,
 	prepareYardHostingWork,
@@ -37,6 +36,7 @@ import {
 } from "../src/index.js";
 import { cloneAsJson, isJsonObject, type JsonBag } from "../src/json.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
+import { placementYard } from "./support/placement-yard.js";
 import { bindTestYardWork } from "./yard-hosting-fixtures.js";
 
 describe("yard event-store folds + provider resolvers", () => {
@@ -71,7 +71,11 @@ describe("yard event-store folds + provider resolvers", () => {
 	});
 
 	it("each provider exposes an event-store fold resolver", () => {
-		const resolvers = createDefaultEventStoreFoldResolvers();
+		const resolvers = localFoldResolvers(
+			Object.values(YARD_GENERATION_CONNECTORS).map(
+				createGenerationSignalResolver,
+			),
+		);
 		const slots = resolvers.map((r) => r.descriptor.slot);
 		expect(slots.every((s) => s === EVENT_STORE_SLOT)).toBe(true);
 		expect(resolvers.some((r) => r.providerId === "azure")).toBe(true);
@@ -80,7 +84,9 @@ describe("yard event-store folds + provider resolvers", () => {
 	});
 
 	it("Azure fold resolver normalizes managedEnvironment.ready → Ready yard", () => {
-		const azure = createAzureYardEventStoreFoldResolver();
+		const azure = createGenerationSignalResolver(
+			YARD_GENERATION_CONNECTORS.azure,
+		);
 		const state = azure.foldAll("broker:az", [
 			{
 				providerId: "azure",
@@ -98,7 +104,7 @@ describe("yard event-store folds + provider resolvers", () => {
 	});
 
 	it("AWS fold resolver normalizes ecs.cluster.ready", () => {
-		const aws = createAwsYardEventStoreFoldResolver();
+		const aws = createGenerationSignalResolver(YARD_GENERATION_CONNECTORS.aws);
 		const state = aws.foldAll("broker:aws", [
 			{
 				providerId: "aws",
@@ -114,7 +120,7 @@ describe("yard event-store folds + provider resolvers", () => {
 	});
 
 	it("GCP fold resolver normalizes cloudRun.ready", () => {
-		const gcp = createGcpYardEventStoreFoldResolver();
+		const gcp = createGenerationSignalResolver(YARD_GENERATION_CONNECTORS.gcp);
 		const state = gcp.foldAll("broker:gcp", [
 			{
 				providerId: "gcp",
@@ -180,8 +186,8 @@ describe("yard event-store folds + provider resolvers", () => {
 
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			providerId: LOCAL_HOST_PROVIDER_ID,
-			yardId: "yard:local-main",
+
+			yard: placementYard("yard:local-main", LOCAL_HOST_PROVIDER_ID),
 			selectionMode: "compatible",
 			resources: [
 				{ resourceId: "api", port: "hobo:http-service", features: [] },
@@ -405,10 +411,12 @@ describe("yard event-store folds + provider resolvers", () => {
 			requireAttestation: false,
 		};
 
-		const nativeConnector = createAzureYardGenerationConnector();
+		const nativeConnector = createSimulatedYardConnector(
+			YARD_GENERATION_CONNECTORS.azure,
+		);
 		const baseRequest = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			providerId: "azure",
+			yard: placementYard("local", "azure"),
 			selectionMode: "compatible-or-generate",
 			allowGeneration: true,
 			resources: [
@@ -989,6 +997,11 @@ describe("yard event-store folds + provider resolvers", () => {
 		let quotaReserveCalls = 0;
 		try {
 			const deps: YardFirstPlacementDeps = {
+				foldResolvers: localFoldResolvers(
+					Object.values(YARD_GENERATION_CONNECTORS).map(
+						createGenerationSignalResolver,
+					),
+				),
 				brokerId: "broker:azure-gen",
 				hostingBudget: {
 					authority: financial,
@@ -1231,7 +1244,9 @@ describe("yard event-store folds + provider resolvers", () => {
 				mode === "generation-normalizer-ready-status" ||
 				mode === "generation-normalizer-ready-no-attempt"
 			) {
-				const resolver = createAzureYardEventStoreFoldResolver();
+				const resolver = createGenerationSignalResolver(
+					YARD_GENERATION_CONNECTORS.azure,
+				);
 				let pendingYard: JsonBag | undefined;
 				Object.assign(deps, {
 					foldResolvers: [
