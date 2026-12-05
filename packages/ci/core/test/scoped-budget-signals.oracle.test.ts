@@ -1,4 +1,4 @@
-import { fromJsonString } from "@bufbuild/protobuf";
+import { fromJsonString, toJson } from "@bufbuild/protobuf";
 import { foldBudgetSignals } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
@@ -563,7 +563,12 @@ oracleProperty({
 			}
 		}
 		observe("admission", {
-			direct: admission(() => scopedBudgetSignalUpdate(signal, scope)),
+			direct: admission(() =>
+				scopedBudgetSignalUpdate(
+					toJson(BudgetSignalSchema, signal, { alwaysEmitImplicit: true }),
+					scope,
+				),
+			),
 			policy: admission(() => ciBudgetSignalUpdate(signal, active)),
 		});
 	},
