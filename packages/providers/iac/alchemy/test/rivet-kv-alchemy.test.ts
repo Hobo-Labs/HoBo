@@ -71,9 +71,7 @@ describe("Alchemy Rivet async KV mapping", () => {
 			supportedOperations: [],
 			unsupportedOperations: ["get", "set", "delete"],
 		});
-		expect(row?.reason).toContain(
-			"does not bind a scoped Bindle dependency",
-		);
+		expect(row?.reason).toContain("does not bind a scoped Bindle dependency");
 	});
 
 	it("requires the branded exact actor, registry, semantic digest and independent host attestation", () => {
