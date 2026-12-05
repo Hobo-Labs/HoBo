@@ -139,6 +139,22 @@ describe("scheduler component host", () => {
 		});
 		expect(every).not.toHaveBeenCalled();
 	});
+
+	it("denies an asynchronous authorization result before dispatch", async () => {
+		const every = vi.fn(accepted().every);
+		const host = createSchedulerWitHost(
+			{ every },
+			{
+				...options,
+				verify: vi.fn().mockRejectedValue(new Error("unavailable")),
+			},
+		);
+		expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
+			tag: "denied",
+			val: "unavailable",
+		});
+		expect(every).not.toHaveBeenCalled();
+	});
 	it("does not disclose a result after authorization is revoked", async () => {
 		let finish: (() => void) | undefined;
 		const host = createSchedulerWitHost(
