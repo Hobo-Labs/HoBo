@@ -11,8 +11,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
 import { mapBindleToAlchemy } from "../src/bindle.js";
-import { cloudflareStaticScheduleMapper } from "../src/cloudflare-static-schedule.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
+import { cloudflareStaticScheduleMapper } from "../src/cloudflare-static-schedule.js";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
