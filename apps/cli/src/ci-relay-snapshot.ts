@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pinnedGitEnvironment } from "./pinned-git-source.js";
+import { pinnedGitEnvironment } from "@hobo/relay/ship";
 
 export async function relayCommitSnapshot(
 	relayDir: string,

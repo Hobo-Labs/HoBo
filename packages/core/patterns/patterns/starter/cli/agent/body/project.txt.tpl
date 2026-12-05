@@ -1,1 +1,1 @@
-export const template = 'agent';
+export const template = 'starter.cli.agent';

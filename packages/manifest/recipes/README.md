@@ -3,17 +3,36 @@
 The provider topology a Bindle never names, decided before anything is
 provisioned.
 
-A Bindle says "I need an HTTP API and a Postgres database". A **solution
-recipe** says which Yards exist, which provider owns each one, which product
-definition answers each placement, and how the cross-Yard edges are wired. The
-recipe is data; the compiler that resolves it is a pure function; the
-**DeploymentOffer** it produces is what a person consents to before the first
-effectful provider call.
+A Bindle can ask for an HTTP API and a Postgres database. A **solution recipe**
+places those capabilities on imported Yards and connects them. The compiler
+checks the products those Yards implement and produces a **DeploymentOffer**
+for approval before the first provider call.
+
+## Author a recipe
+
+A project exports its recipes as an array from `.hobo/recipes.mjs`. Each Yard
+comes from an imported provider package. Pass that same object to the Yard lease
+and to each placement it handles. A placement names a Bindle primitive, its
+capability slot and a profile. The provider supplies the executable primitive and
+its product evidence. The compiler checks that evidence against the operator's
+catalog before producing an offer.
+
+The [report cache recipe](examples/edge-cache.mjs) imports a Cloudflare Yard,
+places a KV capability on it and sets its lease and offer lifetime. A project
+with a `cache` KV capability can use that file as `.hobo/recipes.mjs`. Read
+the configured recipe with `hobo recipes show recipe.reports.edge-cache/v1` and
+request the evidence-gated plan with `hobo offer recipe.reports.edge-cache/v1`.
+
+To adapt a shipped template, import `recipeTemplates` from
+`@hobo/cloud-defaults/deployment-recipes`. For example,
+`recipeTemplates.portableSqlApi(edge, database)` takes two configured provider
+Yards. `hobo recipes list` reports whether the project has configured each
+recipe. Historical recipe terms remain available for inspecting prior offers.
 
 ## What is in here
 
 - `recipe.ts` — `SolutionRecipe`: versioned (`hobo.solution-recipe/v1`), id like
-  `recipe.<slug>/v1`, declaring Yards (provider, resource-only, lease), Camp and
+  `recipe.<slug>/v1`, using imported Yards with resource-only and lease policies, Camp and
   primitive placements, preferred product definition ids, connectivity choices
   for cross-Yard edges, and the semantics the recipe claims to deliver.
 - `request.ts` — `DeploymentRequest`: the provider-neutral ask, one capability
@@ -25,7 +44,7 @@ effectful provider call.
 - `prefer.ts` — `chooseRecipe`, which picks among compatible recipes.
 - `policy.ts` / `widening.ts` — what a deployment is allowed to cost, claim, and
   give up, and how a downgrade is detected.
-- `standard-recipes.ts` — the twelve shipped recipes as data.
+- `@hobo/cloud-defaults/deployment-recipes` — the shipped recipe terms and template functions. Pass configured Yards to a template and register the resulting recipe with `createRecipeCatalog`.
 
 ## The compiler is pure
 

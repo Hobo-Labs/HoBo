@@ -47,7 +47,7 @@ const authorize = async () => {
   const executionKey = JSON.parse(required("HOBO_EXECUTION_KEY_JSON"));
   const object = (value) =>
     value !== null && typeof value === "object" && !Array.isArray(value);
-  const job = executionKey?.githubJob;
+  const job = executionKey?.workflowJob;
   const runId = required("GITHUB_RUN_ID");
   const runAttempt = Number(required("GITHUB_RUN_ATTEMPT"));
   const identityFields = [
@@ -55,8 +55,8 @@ const authorize = async () => {
   ];
   const fields = ["kind", ...identityFields, "runAttempt"];
   const exactKey = (key) =>
-    object(key) && Object.keys(key).length === 1 && object(key.githubJob) &&
-    Object.keys(key.githubJob).length === fields.length;
+    object(key) && Object.keys(key).length === 1 && object(key.workflowJob) &&
+    Object.keys(key.workflowJob).length === fields.length;
   if (
     !exactKey(executionKey) || job.kind !== "github-job" ||
     !identityFields.every((field) => typeof job[field] === "string" && job[field].length > 0) ||
@@ -98,7 +98,7 @@ const authorize = async () => {
     throw new Error("Start fence did not authorize the job");
   }
   const receipt = await readReceipt(response);
-  const actual = receipt?.executionKey?.githubJob;
+  const actual = receipt?.executionKey?.workflowJob;
   if (
     receipt?.authorized !== true || receipt.slotId !== payload.slotId ||
     receipt.claimId !== payload.claimId || receipt.accountId !== payload.accountId ||

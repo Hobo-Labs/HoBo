@@ -82,7 +82,6 @@ describe("experiment exposure and flag evaluation", () => {
 		store.define({
 			key: "checkout",
 			percentage: 0,
-			enabled: false,
 			state: "DISABLED",
 			variants: { control: false, treatment: true },
 			defaultVariant: "control",
@@ -113,7 +112,7 @@ describe("experiment exposure and flag evaluation", () => {
 			expect(engine.events.at(-1)?.data.reason).toBe(evaluation.reason);
 		};
 		assertActual(forced);
-		store.define({ key: "checkout", enabled: true, state: "ENABLED" });
+		store.define({ key: "checkout", state: "ENABLED" });
 		expect(store.evaluate("checkout", forced, false).variant).toBe("treatment");
 		assertActual(forced);
 		assertActual({ ...forced, tenant: "tenant-b" });
@@ -894,11 +893,9 @@ describe("experiment exposure and flag evaluation", () => {
 	});
 
 	it.each([
-		["enabled", { enabled: false }],
 		["state", { state: "DISABLED" }],
 		["percentage", { percentage: 10 }],
 		["suspended percentage", { suspendedPercentage: 10 }],
-		["default value", { defaultValue: true }],
 		["default variant", { defaultVariant: "treatment" }],
 		["variant value", { variants: { control: false, treatment: false } }],
 		[

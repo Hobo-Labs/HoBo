@@ -1,7 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import {
 	DEFAULT_RELAY_JOBS,
-	DEFAULT_RUNNER_ORDER,
 	type RelayJobsConfig,
 	type RouteJournal,
 	type RunnerOrderLookup,
@@ -38,6 +37,7 @@ import {
 	type RelayRescueSummary,
 	type RelaySweepSummary,
 } from "./relay-answer/index.js";
+import { DEFAULT_RUNNER_ORDER } from "./runner-order-catalog.js";
 import { GithubRunnerServiceClient } from "./runner-protocol/client.js";
 import { parseJitConfig } from "./runner-protocol/jit-config.js";
 import type {

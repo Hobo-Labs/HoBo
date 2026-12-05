@@ -69,7 +69,6 @@ export {
 	subjectErasureRequested,
 } from "./events.js";
 export {
-	AMBIENT_CREDENTIAL_KEYS,
 	type CredentialBroker,
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -88,6 +87,7 @@ export {
 	type IacProvider,
 	type InProcessExecutorOptions,
 	iacExecutionId,
+	isAmbientCredentialKey,
 	type ScopedCredential,
 } from "./executor/executor.js";
 export {
@@ -268,7 +268,6 @@ export {
 	type ProfileMatchOutcome,
 	type ProfileMatchRejected,
 	type ProfileMatchRejectionRecord,
-	profileCatalogHash,
 	type YardBindingContext,
 	type YardBindingRejection,
 	type YardBindingRejectionCode,
@@ -349,16 +348,18 @@ export {
 	registryCatalogProjection,
 } from "./registry/catalog.js";
 export {
-	type PlacementConstraint,
-	parseResourceDefinitionVNext,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
-	type RemediationHint,
-	ResourceDefinitionMigrationError,
-	type ResourceDefinitionSemantics,
-	type ResourceDefinitionVNext,
+	profileCatalogHash,
 	semanticsDigestInput,
+} from "./registry/profile-receipt.js";
+export {
+	type PlacementConstraint,
+	parseProfileDefinition,
+	RESOURCE_DEFINITION_SCHEMA,
+	type RemediationHint,
+	ResourceDefinitionError,
+	type ResourceDefinitionSemantics,
 	toSelectionCandidate,
-} from "./registry/resource-definition-vnext.js";
+} from "./registry/resource-definition.js";
 export { collectStream, currentFenceToken } from "./store/index.js";
 
 export const HOBO_CLOUD_PACKAGE = "@hobo/control-plane";

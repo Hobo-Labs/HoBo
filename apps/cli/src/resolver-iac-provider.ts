@@ -56,13 +56,7 @@ import {
 //   4. call the REAL resolver's `reconcile`/`delete`/`read` over the injected,
 //      already-guarded `HttpTransport`.
 //
-// FAIL CLOSED ON AN UNDECIDED PRODUCT. `productId` and `realizationParameters`
-// are populated only when the plan was built with Yard binding authority. On the
-// legacy port-only planning path they are ABSENT, and absent means "not decided
-// here" — never "any product will do". A node without a `productId` is refused
-// with a typed code that names the remediation; the product is NEVER guessed
-// from the port or the provider id, which is exactly the naming-convention
-// inference ADR-0144 forbids.
+
 //
 // PREVIEW NEVER LIES. `IacDiff.changes` is a bare count with no "unknown", so a
 // preview that could not look reports {@link RESOLVER_PREVIEW_UNDETERMINED} and

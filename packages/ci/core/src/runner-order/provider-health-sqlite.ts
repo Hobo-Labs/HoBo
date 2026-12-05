@@ -17,7 +17,7 @@ import {
 	recordProviderOutcome,
 } from "./health.js";
 import type { ProviderHealthStore } from "./ports.js";
-import { runnerProviderOfLabel } from "./providers.js";
+import { type RunnerStepCatalog, runnerProviderOfLabel } from "./providers.js";
 import {
 	parseProviderHealthRecord,
 	providerHealthOf,
@@ -203,6 +203,7 @@ export function countsForProviderHealth(
 }
 
 export async function feedProviderHealth(
+	catalog: RunnerStepCatalog,
 	store: ProviderHealthFeedStore,
 	job: JobFact,
 	nowMs: number,
@@ -212,8 +213,8 @@ export async function feedProviderHealth(
 	if (!outcome) return [];
 	const keys = new Set<string>();
 	for (const label of job.labels) {
-		const provider = runnerProviderOfLabel(label);
-		if (provider === undefined || provider === "github") continue;
+		const provider = runnerProviderOfLabel(catalog, label);
+		if (provider === undefined || !catalog.hosted.has(provider)) continue;
 		keys.add(providerHealthKey(provider, label));
 	}
 	const fed: ProviderHealthFeed[] = [];

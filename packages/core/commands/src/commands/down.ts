@@ -5,6 +5,7 @@ import { stubResult } from "../cloud/stub.js";
 import { downWhatIf } from "../cloud/what-if.js";
 import {
 	createYardClient,
+	DELIVERY_REFUSAL,
 	type ProgressEvent,
 	type YardRuntime,
 	type YardSession,
@@ -57,7 +58,9 @@ export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
 							manifestHostingPolicy(bindle).required ||
 							history.some((event) => event.type === "hosting.BudgetReserved")
 							? undefined
-							: runtime.delivery,
+							: runtime.deployment.kind === "cd"
+								? runtime.deployment
+								: undefined,
 					);
 				} catch (error) {
 					return {
@@ -85,35 +88,46 @@ export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
 				};
 			}
 			const yard = createYardClient(runtime);
-			const streamed = runtime.delivery !== undefined;
 			const { result, receipt } = await yard.teardown(bindle, {
 				deploymentId,
 				session,
 				onProgress: (step) => emitProgress(progressLine(step)),
 			});
 
-			if (!streamed)
+			if (!receipt)
 				for (const step of result.progress)
 					if (step.type.startsWith("resource."))
 						emitProgress(progressLine(step));
 
 			const destroyed = result.status === "destroyed";
+			const unverified =
+				receipt?.refusal === DELIVERY_REFUSAL.teardownUnverified;
+
 			return {
 				ok: destroyed,
 				status: result.status,
-				code: destroyed ? "HOBO_OK" : "HOBO_DOWN_INCOMPLETE",
+				code: destroyed
+					? "HOBO_OK"
+					: unverified
+						? DELIVERY_REFUSAL.teardownUnverified
+						: "HOBO_DOWN_INCOMPLETE",
 				message: destroyed
 					? `hobo down destroyed ${result.destroyed.length} resources (${result.destroyed.join(", ")})`
-					: `hobo down needs attention (status ${result.status})`,
+					: unverified
+						? `Teardown could not be verified for ${result.unverifiedResources?.join(", ")}.`
+						: `hobo down needs attention (status ${result.status})`,
 				remediation: destroyed
 					? []
 					: [
-							"Inspect the Camp with `hobo deploy status` and the progress above, fix the cause, then rerun `hobo down`.",
+							unverified
+								? "Inspect these resources in the Yard that provisioned them. Confirm their destruction there or reconcile their physical inventory with the Camp before retrying."
+								: "Inspect the Camp with `hobo deploy status` and the progress above, fix the cause, then rerun `hobo down`.",
 						],
 				data: {
 					command: "down",
 					deploymentId,
 					destroyed: result.destroyed,
+					unverifiedResources: result.unverifiedResources,
 					progress: result.progress,
 					identity: session.principal.id,
 					delivery: receipt,

@@ -1,30 +1,32 @@
 import {
 	cpSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { CredentialResolver } from "@hobo/cd-core";
+import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport } from "@hobo/core";
 import { at } from "@hobo/core/total-access";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
 import { loadDeliveryFile } from "../src/cd-delivery-module.js";
 import { createCiCommand } from "../src/ci-command.js";
 import { RELAY_DELIVERY_FILE } from "../src/ci-relay-delivery.js";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
 import type { VercelCliRunner } from "../src/ci-relay-provision.js";
 import { recordVerifiedPreviewRecords } from "../src/ci-relay-verify.js";
+import { loadRelayYard } from "../src/ci-relay-yard.js";
 import { isJsonObject, type JsonObject, parseJsonObject } from "../src/json.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
-import type { VercelFetch } from "../src/vercel-client.js";
 import {
 	keepInOwnerStore,
 	ownerStoreEntries,
@@ -41,7 +43,7 @@ import {
 // reaches api.vercel.com, and the verification probes answer from a fake.
 
 const RELAY_DIR = fileURLToPath(
-	new URL("../../../packages/providers/ci/vercel/", import.meta.url),
+	new URL("../../../apps/relay/", import.meta.url),
 );
 const TOKEN = "synthetic-token-0123";
 /** Pact corpus uses `team_hobo`; override the committed binding team in tests. */
@@ -637,6 +639,64 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 	});
 
 	it.each([
+		{ sensitivity: "internal" },
+		{ sensitivity: "sensitive" },
+		{ sensitivity: "public", sensitive: true },
+		{ sensitive: false },
+		{ sensitivity: "unknown" },
+	])("refuses a Yard input with a nonpublic or invalid Bindle classification", async (classification) => {
+		const project = freshHome();
+		mkdirSync(join(project, "src"));
+		mkdirSync(join(project, "deploy"));
+		const yard = await loadRelayYard(RELAY_DIR);
+		expect(yard).toBeDefined();
+		writeFileSync(
+			join(project, "deploy", "yard.mjs"),
+			`export { default } from ${JSON.stringify(pathToFileURL(join(RELAY_DIR, "deploy", "yard.ts")).href)};`,
+		);
+		const bindle = new URL(
+			"./fixtures/relay-yards/no-yard/src/bindle.ts",
+			import.meta.url,
+		);
+		writeFileSync(
+			join(project, "src", "bindle.mjs"),
+			[
+				`export { default } from ${JSON.stringify(bindle.href)};`,
+				`export const schema = ${JSON.stringify({
+					kind: "config-schema",
+					fields: {
+						INFISICAL_PROJECT_ID: {
+							kind: "config-field",
+							required: true,
+							type: "string",
+							source: "camp-value",
+							...classification,
+						},
+					},
+				})};`,
+			].join("\n"),
+		);
+		const { fetch, sent } = unreachable();
+		const ran = await deploy(
+			[
+				...RELAY,
+				"--target",
+				"preview",
+				"--set",
+				"INFISICAL_PROJECT_ID=private-canary",
+				"--dry-run",
+			],
+			{ cwd: project, fetch },
+		);
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_DEPLOY_SETTING_REFUSED",
+		});
+		expect(ran.stdout + ran.stderr).not.toContain("private-canary");
+		expect(sent).toEqual([]);
+	});
+
+	it.each([
 		["a declared secret", "CRON_SECRET=synthetic-cron-value-0123456789abcdef"],
 		["the database connection", "DATABASE_URL=synthetic-value-0123"],
 		["a secret with a plain-looking name", "HOBO_CI_CONFIG_JSON={}"],
@@ -740,7 +800,7 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 		});
 		expect(ran.exitCode).toBe(2);
 		expect(ran.envelope).toMatchObject({
-			message: expect.stringContaining("--cwd packages/providers/ci/vercel"),
+			message: expect.stringContaining("--cwd apps/relay"),
 		});
 	});
 
