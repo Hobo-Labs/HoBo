@@ -98,13 +98,14 @@ Each property in `scripts/test/routing-regressions.property.test.ts` names the b
 | R18 | #3466 | an unreadable runner page (route token without permission) scored hobo and hobo-trunk at zero slots, so merge groups went hosted |
 | R21 | HOB-23 | a metered pool (Blacksmith, Depot) could take jobs past its included minutes |
 | R22 | HOB-23 | Boat start-cap exhaustion: a down pool still counted its listed idle runners |
+| R28 | #3501 | a rate-limited repository read (403) left the PR-batch and merge-group routes with no public-compute evidence, so the required route job failed instead of using `ubuntu-24.04`; a throttled read now falls back to the event payload's repository |
 | R23 | HOB-23 | Boat `ref-*` runner-setup failures counted as timely pickups, so one failure made a pool healthy (found by the PoolHealth model) |
 | R24 | HOB-23 | an unreadable jobs page left a pool assignable on no evidence |
 | R25 | HOB-23 | selection by start wait alone sent a 60-minute job to the pool that starts it first |
 | R26 | HOB-23 | a faster pool in a dearer price class won over free capacity |
 | R27 | #3487 | a merge-group batch chose a pool too small to absorb it while GitHub-hosted was idle |
-| R28 | #3488 | a saturated PR batch chose a slot already claimed by a waiting job |
-| R29 | #3488 | an unreadable runner page and no pickup were treated as proven fleet capacity |
+| R29 | #3488 | a saturated PR batch chose a slot already claimed by a waiting job |
+| R30 | #3488 | an unreadable runner page and no pickup were treated as proven fleet capacity |
 
 ## Work conservation and the job matcher
 
@@ -164,7 +165,7 @@ Blacksmith (`blacksmith-2vcpu-ubuntu-2404`) and Depot (`depot-ubuntu-24.04`) are
 ## Known gaps
 
 - `main-gate-workspace-shards.test.ts` and `routing-replay.test.ts` broke on 4b6fabb07 and were repaired by #3466's test hunks; they are ordinary tests, not properties.
-- The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (R17), not model-checked. The merge-group adapter's batch-fit rule and the PR diversion's waiting-job claim and pickup-evidence rules are tested (R27–R29 and `equal-capacity-routing.test.ts`), not modeled.
+- The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (R17), not model-checked. The merge-group adapter's batch-fit rule and the PR diversion's waiting-job claim and pickup-evidence rules are tested (R27, R29–R30 and `equal-capacity-routing.test.ts`), not modeled.
 - The adapter's observations (`poolHealth`, `takingJobs`, runner-page parsing) are tested, not proven.
 - Completion estimates have no production data source yet (see above).
 - TLC bounds: four pools, one slot each. The model has one queued job at a time and treats every pool as eligible for it; per-pool label differences are covered by the generated tests, not the model.

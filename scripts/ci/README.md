@@ -4,15 +4,16 @@ Scripts the GitHub workflows under `.github/workflows/` run. Each script's
 header comment is its reference; this page collects the ones whose contract
 spans several files.
 
-## Hosted Playwright (Fabric overflow)
+## Playwright on Fabric runners
 
-When a Fabric workspace test shard lands on `ubuntu-24.04`, `ci-runner-preflight`
-with `browser: true` always restores or installs the lockfile-pinned chromium
-headless shell. The zip is cached under `actions/cache/restore` and
+When a Fabric workspace test shard needs a browser, `ci-runner-preflight`
+reuses the pinned headless shell on a self-hosted runner if it is present.
+GitHub-hosted and Boat runners, and self-hosted runners missing that revision,
+restore or install it. The zip is cached under `actions/cache/restore` and
 `actions/cache/save` keyed by the lockfile, ci-runner contract, and install
 scripts, then unpacked into `${RUNNER_TEMP}/hobo-pw-browsers` with
-`PLAYWRIGHT_BROWSERS_PATH` pointing at that directory (never `/opt/pw-browsers`).
-Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers`.
+`PLAYWRIGHT_BROWSERS_PATH` pointing at that directory. Self-hosted `hobo`
+runners can reuse the image-baked browsers under `/opt/pw-browsers`.
 
 ## Runtime test reaches
 
@@ -356,9 +357,14 @@ resolution contracts are exercised in
 [`scripts/test/ensure-ci-worker-image.test.ts`](../test/ensure-ci-worker-image.test.ts).
 Release `--resolve-digest` pins the worker only when `docker image inspect` lists
 exactly one matching `RepoDigests` entry for `ghcr.io/<repo>/hobo-ci-worker@sha256:<64 lowercase hex>`.
-The publisher gives a confirmed manifest up to nine minutes to pull. It rebuilds
-only when both the manifest inspection and pull explicitly report a missing image;
-timeouts and network errors stop the publisher without overwriting the tag.
+The publisher gives a confirmed manifest up to nine minutes to pull. If a tag
+pull is killed after layers have already been fetched, leftover extraction is
+resumed for 150s before the digest is pinned; a stall with no downloaded layers
+does not resume. When that confirmation starts at or past the deadline, the
+digest pull uses the same 150s extract budget rather than a one-second clamp.
+It rebuilds only when both the manifest inspection and pull explicitly report a
+missing image; timeouts and network errors stop the publisher without
+overwriting the tag.
 
 
 ## SDK release artifacts

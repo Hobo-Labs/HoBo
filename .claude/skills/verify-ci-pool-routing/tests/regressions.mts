@@ -41,8 +41,9 @@ export const REGRESSIONS: Row[] = [
   { id: 'R25', pr: 'HOB-23', bug: 'selection by start wait alone sent a 60-minute job to the pool that starts it first', edits: [{ file: 'pool-routing.mts', find: '\t\tseconds: start + run,', replace: '\t\tseconds: start,' }] },
   { id: 'R26', pr: 'HOB-23', bug: 'a faster dearer pool (metered minutes) won over free capacity', edits: [{ file: 'pool-routing.mts', find: '\tconst inClass = usable.filter(\n\t\t(pool) => PRICE_RANK[pool.priceClass] === cheapest,\n\t);', replace: '\tconst inClass = usable;' }] },
   { id: 'R27', pr: '#3487', bug: 'a batch was sent to a pool too small to absorb it while GitHub-hosted was idle', edits: [{ file: 'route-runner.mts', find: 'if (available * BATCH_WAVE_LIMIT < batchJobs)', replace: 'if (false)' }] },
-  { id: 'R28', pr: '#3488', bug: 'a saturated PR batch chose a pool whose idle slot was already claimed', edits: [{ file: 'route-runner.mts', find: 'freeSlots: Math.max(0, pool.freeSlots - claimed),', replace: 'freeSlots: pool.freeSlots,' }] },
-  { id: 'R29', pr: '#3488', bug: 'an unreadable runner page and no pickup were treated as proven fleet capacity', edits: [{ file: 'route-runner.mts', find: 'evidence === undefined', replace: 'false' }] },
+  { id: 'R28', pr: '#3501', bug: 'a rate-limited repository read (403) left PR-batch and merge-group routes without public compute evidence, so the required route job failed instead of using ubuntu-24.04', edits: [{ file: 'route-runner.mts', find: '\t\tif (THROTTLED_STATUSES.has(response.status)) {', replace: '\t\tif (false) {' }] },
+  { id: 'R29', pr: '#3488', bug: 'a saturated PR batch chose a pool whose idle slot was already claimed', edits: [{ file: 'route-runner.mts', find: 'freeSlots: Math.max(0, pool.freeSlots - claimed),', replace: 'freeSlots: pool.freeSlots,' }] },
+  { id: 'R30', pr: '#3488', bug: 'an unreadable runner page and no pickup were treated as proven fleet capacity', edits: [{ file: 'route-runner.mts', find: 'evidence === undefined', replace: 'false' }] },
 ];
 
 const repo = path.resolve('.');
