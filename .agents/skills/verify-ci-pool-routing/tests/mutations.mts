@@ -1,9 +1,9 @@
 import { strict as assert } from 'node:assert';
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { bounded, runTlc, tlcJobs } from '../support/tlc.mts';
 
 const engine = await import(pathToFileURL(path.resolve(process.env.POOL_ROUTING_ENGINE ?? 'scripts/ci/pool-routing.mts')).href);
 const models = fileURLToPath(new URL('../models/', import.meta.url));
@@ -104,12 +104,16 @@ const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-pool-routing-mutants-')
 const recorded: { mutation: string; violated: string; state: State }[] = [];
 let failed = false;
 try {
-  copyFileSync(path.join(models, 'PoolRouting.tla'), path.join(scratch, 'PoolRouting.tla'));
-  for (const [mutation, expected] of Object.entries(MUTATIONS)) {
-    writeFileSync(path.join(scratch, 'Mutant.cfg'), `CONSTANTS\n    Agent37 = "agent37"\n    Boat = "boat"\n    Box = "box"\n    Trunk = "hobo-trunk"\n    Size = 4\n    Cap = 1\n    Mutation = "${mutation}"\nINIT Init\nNEXT Next\nINVARIANTS\n${INVARIANTS.map((name) => `    ${name}`).join('\n')}\n`);
-    const uniqueMutationMetadir = path.join(scratch, `${mutation}-states`);
-    const run = spawnSync('java', ['-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1', '-fp', '0', '-metadir', uniqueMutationMetadir, '-config', 'Mutant.cfg', 'PoolRouting.tla'], { cwd: scratch, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    const log = `${run.stdout}\n${run.stderr}`;
+  const mutations = Object.entries(MUTATIONS);
+  const logs = await bounded(mutations, tlcJobs, ([mutation]) => {
+    const dir = path.join(scratch, mutation);
+    mkdirSync(dir);
+    copyFileSync(path.join(models, 'PoolRouting.tla'), path.join(dir, 'PoolRouting.tla'));
+    writeFileSync(path.join(dir, 'Mutant.cfg'), `CONSTANTS\n    Agent37 = "agent37"\n    Boat = "boat"\n    Box = "box"\n    Trunk = "hobo-trunk"\n    Size = 4\n    Cap = 1\n    Mutation = "${mutation}"\nINIT Init\nNEXT Next\nINVARIANTS\n${INVARIANTS.map((name) => `    ${name}`).join('\n')}\n`);
+    return runTlc(jar, dir, path.join(dir, 'states'), 'Mutant.cfg', 'PoolRouting.tla');
+  });
+  for (const [index, [mutation, expected]] of mutations.entries()) {
+    const log = logs[index];
     const violated = log.match(/Invariant (\w+) is violated/u)?.[1];
     if (!violated || !expected.includes(violated)) {
       failed = true;
