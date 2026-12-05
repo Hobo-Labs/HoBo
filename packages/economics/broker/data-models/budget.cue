@@ -24,6 +24,8 @@ import (
 	validUntil:     string & !=""
 	providerAccounts?: [...#BudgetProviderAccount]
 	entitlements?: [...#BudgetEntitlement]
+	if providerAccounts != _|_ {_providerAccountsLimit: true & (len(providerAccounts) <= 256)}
+	if entitlements != _|_ {_entitlementsLimit: true & (len(entitlements) <= 256)}
 	unresolvedMicros?:        #Micros
 	recoveryReserveMicros?:   #Micros
 	externalCommittedMicros?: #Micros
@@ -99,9 +101,12 @@ import (
 	validUntil:            string & !=""
 	requestDigest:         string & !=""
 	components: [#HostingQuoteComponent, ...#HostingQuoteComponent]
+	_componentsLimit: true & (len(components) <= 256)
 	totalMicros: list.Sum([for component in components {component.costMicros}])
 	providerAccounts?: [...#ProviderAccountExposure]
 	entitlementClaims?: [...#EntitlementClaim]
+	if providerAccounts != _|_ {_providerAccountsLimit: true & (len(providerAccounts) <= 256)}
+	if entitlementClaims != _|_ {_entitlementClaimsLimit: true & (len(entitlementClaims) <= 256)}
 	if entitlementClaims != _|_ {
 		_uniqueEntitlementClaims: #UniqueEntitlementClaims & {claims: entitlementClaims}
 	}
@@ -120,6 +125,8 @@ import (
 	quoteDigest:     string & !=""
 	providerAccounts?: [...#ProviderAccountExposure]
 	entitlementClaims?: [...#EntitlementClaim]
+	if providerAccounts != _|_ {_providerAccountsLimit: true & (len(providerAccounts) <= 256)}
+	if entitlementClaims != _|_ {_entitlementClaimsLimit: true & (len(entitlementClaims) <= 256)}
 	if entitlementClaims != _|_ {
 		_uniqueEntitlementClaims: #UniqueEntitlementClaims & {claims: entitlementClaims}
 	}

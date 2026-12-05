@@ -163,6 +163,7 @@ import "list"
 	observed_at:            string & !=""
 	valid_until:            string & !=""
 	components: [{name: string & !="", cost_micros: *0 | #YardMicros}, ...{name: string & !="", cost_micros: *0 | #YardMicros}]
+	_components_limit: true & (len(components) <= 256)
 	total_micros: list.Sum([for component in components {component.cost_micros}])
 	request_digest: string & !=""
 	work_digest:    string & =~"^sha256:[0-9a-f]{64}$"

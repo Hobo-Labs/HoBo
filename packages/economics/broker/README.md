@@ -1369,8 +1369,10 @@ resource and region combinations for independent quotes. Supply one fresh quote
 per candidate; the complete search accepts at most 128 quotes across Yards and
 chooses the lowest affordable total. Affordability checks the shared budget,
 provider-account limits, entitlement balances, and active unbounded exposure;
-the authority checks them again atomically when reserving. It runs automatically when competing
-candidates include unknown prices. Set `hostingBudget.quoteSelection` to
+financial evidence accepts at most 256 account rows, entitlement rows, or
+quote components per record, as exported by `MAX_BUDGET_FINANCIAL_ROWS`. The
+authority checks them again atomically when reserving. Complete search runs
+automatically when competing candidates include unknown prices. Set `hostingBudget.quoteSelection` to
 `"complete"` to use whole-work quote selection even when every catalog price is
 known. The default `"catalog"` mode ranks known prices within each compatible
 Yard before comparing Yard quotes. In both modes the Yard is selected using its

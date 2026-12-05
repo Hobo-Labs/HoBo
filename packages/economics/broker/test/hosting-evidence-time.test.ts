@@ -3,6 +3,11 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
 	BudgetLedgerSnapshotSchema,
+	BudgetProviderAccountSchema,
+	BudgetEntitlementSchema,
+	ProviderAccountExposureSchema,
+	EntitlementClaimSchema,
+	HostingQuoteComponentSchema,
 	createBudgetAdmissionAuthority,
 	HostingQuoteSchema,
 	validateBudgetSnapshot,
@@ -60,6 +65,99 @@ function quote() {
 		validUntil,
 	});
 }
+
+describe("bounded hosting financial evidence", () => {
+	it("accepts 256 financial scope rows and rejects 257 before admission", () => {
+		const now = instant(0);
+		const ledger = snapshot();
+		ledger.providerAccounts = Array.from({ length: 256 }, (_, i) =>
+			create(BudgetProviderAccountSchema, {
+				providerAccountId: `account-${i}`,
+				limitMicros: 1,
+			}),
+		);
+		ledger.entitlements = Array.from({ length: 256 }, (_, i) =>
+			create(BudgetEntitlementSchema, {
+				kind: "allowance",
+				bucketId: `bucket-${i}`,
+				unit: "request",
+				periodId: "p1",
+				remainingUnits: 1,
+				observedAt: observed,
+				validUntil,
+			}),
+		);
+		expect(() => validateBudgetSnapshot(ledger, now)).not.toThrow();
+		const tooManyAccounts = clone(BudgetLedgerSnapshotSchema, ledger);
+		tooManyAccounts.providerAccounts.push(
+			create(BudgetProviderAccountSchema, {
+				providerAccountId: "extra",
+				limitMicros: 1,
+			}),
+		);
+		expect(() => validateBudgetSnapshot(tooManyAccounts, now)).toThrow(
+			/limit/iu,
+		);
+		const tooManyEntitlements = clone(BudgetLedgerSnapshotSchema, ledger);
+		tooManyEntitlements.entitlements.push(
+			create(BudgetEntitlementSchema, {
+				...ledger.entitlements[0],
+				bucketId: "extra",
+			}),
+		);
+		expect(() => validateBudgetSnapshot(tooManyEntitlements, now)).toThrow(
+			/limit/iu,
+		);
+		const priced = quote();
+		priced.components = Array.from({ length: 256 }, (_, i) =>
+			create(HostingQuoteComponentSchema, {
+				name: `component-${i}`,
+				costMicros: i === 0 ? 1 : 0,
+			}),
+		);
+		priced.providerAccounts = Array.from({ length: 256 }, (_, i) =>
+			create(ProviderAccountExposureSchema, {
+				providerAccountId: `account-${i}`,
+				liabilityMicros: i === 0 ? 1 : 0,
+			}),
+		);
+		priced.entitlementClaims = Array.from({ length: 256 }, (_, i) =>
+			create(EntitlementClaimSchema, {
+				kind: "allowance",
+				bucketId: `bucket-${i}`,
+				unit: "request",
+				units: 1,
+			}),
+		);
+		expect(() => validateHostingQuote(priced, now)).not.toThrow();
+		for (const field of [
+			"components",
+			"providerAccounts",
+			"entitlementClaims",
+		] as const) {
+			const oversized = clone(HostingQuoteSchema, priced);
+			if (field === "components")
+				oversized.components.push(
+					create(HostingQuoteComponentSchema, { name: "extra" }),
+				);
+			if (field === "providerAccounts")
+				oversized.providerAccounts.push(
+					create(ProviderAccountExposureSchema, { providerAccountId: "extra" }),
+				);
+			if (field === "entitlementClaims")
+				oversized.entitlementClaims.push(
+					create(EntitlementClaimSchema, {
+						kind: "allowance",
+						bucketId: "extra",
+						unit: "request",
+					}),
+				);
+			expect(() => validateHostingQuote(oversized, now), field).toThrow(
+				/limit/iu,
+			);
+		}
+	});
+});
 
 describe("hosting financial evidence time", () => {
 	it("adds integer milliseconds without losing the sub-millisecond fraction", () => {

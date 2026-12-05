@@ -353,10 +353,18 @@ function validUnpricedProof(
 	);
 }
 
+/** Maximum financial scopes and quote components admitted in one record. */
+export const MAX_BUDGET_FINANCIAL_ROWS = 256;
+
 export function validateBudgetSnapshot(
 	snapshot: BudgetLedgerSnapshot,
 	now: string,
 ): void {
+	if (
+		snapshot.providerAccounts.length > MAX_BUDGET_FINANCIAL_ROWS ||
+		snapshot.entitlements.length > MAX_BUDGET_FINANCIAL_ROWS
+	)
+		throw new RangeError("budget financial scope limit exceeded");
 	if (!snapshot.identity) throw new TypeError("budget identity missing");
 	budgetIdentityKey(snapshot.identity);
 	for (const value of [
@@ -418,6 +426,12 @@ export function validateBudgetSnapshot(
 }
 
 export function validateHostingQuote(quote: HostingQuote, now: string): void {
+	if (
+		quote.components.length > MAX_BUDGET_FINANCIAL_ROWS ||
+		quote.providerAccounts.length > MAX_BUDGET_FINANCIAL_ROWS ||
+		quote.entitlementClaims.length > MAX_BUDGET_FINANCIAL_ROWS
+	)
+		throw new RangeError("hosting quote financial row limit exceeded");
 	if (
 		!quote.quoteId ||
 		!quote.yardId ||
