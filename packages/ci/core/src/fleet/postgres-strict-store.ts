@@ -33,8 +33,8 @@ import {
 import {
 	executionAccountId,
 	executionKeyId,
-	type FleetJsonCodec,
-	fleetJson,
+	type RecordJsonCodec,
+	recordJson,
 	type ParsedCapacityGroup,
 	type ParsedCiDemand,
 	type ParsedControllerIncarnation,
@@ -96,7 +96,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	constructor(
 		private readonly pool: Pool,
 		private readonly partition = "default",
-		private readonly codec: FleetJsonCodec = fleetJson,
+		private readonly codec: RecordJsonCodec = recordJson,
 	) {
 		if (!/^[A-Za-z0-9_-]{1,80}$/.test(partition))
 			throw new Error("invalid fleet partition");
