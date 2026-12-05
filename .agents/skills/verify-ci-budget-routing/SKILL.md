@@ -9,7 +9,7 @@ description: Verify HoBo CI account-budget routing and same-timestamp usage acco
 
 **Why:** Overlooking a hold or completion can admit a runner using budget already committed elsewhere.
 
-**Review baseline:** `9f925f4eeaa8e67dba23c4a79a5d3e69553572f2`, with the current unique-payer model and generated checks. PASS for the stated bounds, generated real-code scenarios, and deliberately weakened variants.
+**Review baseline:** `172b5ab491c6d64dc2ba65c2763bdccb8e7abd26`, with the current unique-payer model and generated checks. PASS for the stated bounds, generated real-code scenarios, and deliberately weakened variants.
 
 ## Covered code
 
