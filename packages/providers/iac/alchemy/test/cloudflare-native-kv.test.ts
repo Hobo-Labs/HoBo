@@ -1506,8 +1506,10 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 				workers: [
 					{
 						name: appWorker.fqn,
+						compatibilityFlags: ["nodejs_compat"],
 						modules: true,
-						script: readFileSync(join(writerBundle, "main.js"), "utf8"),
+						modulesRoot: writerBundle,
+						scriptPath: join(writerBundle, "main.js"),
 						serviceBindings: { HOBO_RESOURCE_0: writerProxy.fqn },
 					},
 					{
