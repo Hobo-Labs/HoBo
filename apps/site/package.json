@@ -25,7 +25,6 @@
 		"test": "pnpm run codegen:check && vitest run src/lib/examples src/lib/stage",
 		"typecheck": "astro check",
 		"design:lint": "pnpm --dir ../.. run design:lint",
-		"design:audit": "node --import tsx scripts/design-audit.mts --dist dist",
 		"generate:recipe-terms": "node --import tsx scripts/generate-recipe-terms.mts"
 	},
 	"dependencies": {
