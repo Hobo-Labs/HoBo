@@ -47,6 +47,26 @@ const LIVE_HOST = {
 };
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 const message = z.record(z.string(), z.json());
+
+const RUNNER_ENV_PREFIXES = [
+	"ACTIONS_",
+	"BLACKSMITH_",
+	"RUNNER_",
+	"HOBO_CI_",
+	"HOBO_FLEET_",
+];
+const NETWORK_ENDPOINT =
+	/(?:^|[/@\s=])(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:[/\s]|$)/u;
+
+function ownerMachineEnv(): NodeJS.ProcessEnv {
+	return Object.fromEntries(
+		Object.entries(process.env).filter(
+			([name, value]) =>
+				!RUNNER_ENV_PREFIXES.some((prefix) => name.startsWith(prefix)) &&
+				!NETWORK_ENDPOINT.test(value ?? ""),
+		),
+	);
+}
 type Message = z.infer<typeof message>;
 
 const RUNNER_SERVICE_ENV_PREFIXES = ["ACTIONS_", "TURBO_"] as const;
@@ -208,7 +228,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			}),
 		);
 		const server = startServer({
-			...process.env,
+			...ownerMachineEnv(),
 			XDG_CONFIG_HOME: config,
 			CLAUDE_CODE_REMOTE: "true",
 			HOBO_VERCEL_CLI: vercelCli.cli,
@@ -374,7 +394,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			}),
 		);
 		const server = startServer({
-			...process.env,
+			...ownerMachineEnv(),
 			XDG_CONFIG_HOME: config,
 			CLAUDE_CODE_REMOTE: "true",
 			HTTPS_PROXY: world.proxyUrl,
@@ -465,7 +485,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			}),
 		);
 		const server = startServer({
-			...process.env,
+			...ownerMachineEnv(),
 			XDG_CONFIG_HOME: config,
 			CLAUDE_CODE_REMOTE: "true",
 			HOBO_OWNER_FORM_WAIT_MS: "1",
@@ -519,7 +539,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		const world = await startTlsWorld({ "app.infisical.com": api.handle });
 		const project = path.join(REPO, "apps/relay");
 		const server = startServer({
-			...process.env,
+			...ownerMachineEnv(),
 			XDG_CONFIG_HOME: config,
 			HTTPS_PROXY: world.proxyUrl,
 			https_proxy: world.proxyUrl,
@@ -616,7 +636,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			}),
 		);
 		const server = startServer({
-			...process.env,
+			...ownerMachineEnv(),
 			XDG_CONFIG_HOME: config,
 			HTTPS_PROXY: world.proxyUrl,
 			https_proxy: world.proxyUrl,
