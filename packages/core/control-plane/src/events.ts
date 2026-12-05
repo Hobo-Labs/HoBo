@@ -5,12 +5,15 @@
 // (`match.Decided:<resource>` in the reference architecture) is carried in the
 // fact body's `resource`/`deploymentId` fields, never in the type string.
 
+import { isMessage, toJson } from "@bufbuild/protobuf";
 import type { EventInput } from "@hobo/core";
+import { MatchDecidedSchema } from "./_generated/cloud_pb.js";
 import { isJsonString, type JsonObject, type JsonValue } from "./json.js";
-import type {
-	DeploymentPlan,
-	MatchDecided,
-	PlanRemediation,
+import {
+	type DeploymentPlan,
+	isCloudPlanObjective,
+	type MatchDecided,
+	type PlanRemediation,
 } from "./plan-types.js";
 
 export const CLOUD_EVENT_SCHEMA_VERSION = "hobo.cloud-events/v1";
@@ -163,7 +166,25 @@ export function deploymentRequested(data: DeploymentRequestedData): EventInput {
 }
 
 export function matchDecided(data: MatchDecided): EventInput {
-	return { type: CLOUD_EVENTS.MatchDecided, data };
+	if (!isCloudPlanObjective(data.objective))
+		throw new TypeError("Unsupported Cloud match objective");
+	const wire = isMessage(data, MatchDecidedSchema);
+	for (const field of Object.keys(data)) {
+		if (Object.hasOwn(MatchDecidedSchema.field, field)) continue;
+		if (
+			wire &&
+			(field === "$typeName" ||
+				(field === "$unknown" && data.$unknown?.length === 0))
+		)
+			continue;
+		throw new TypeError(`Unknown match.Decided field: ${field}`);
+	}
+	return {
+		type: CLOUD_EVENTS.MatchDecided,
+		data: wire
+			? toJson(MatchDecidedSchema, data, { alwaysEmitImplicit: true })
+			: data,
+	};
 }
 
 export function deploymentPlanned(data: {
@@ -171,6 +192,8 @@ export function deploymentPlanned(data: {
 	planHash: string;
 	plan: DeploymentPlan;
 }): EventInput {
+	if (!isCloudPlanObjective(data.plan.objective))
+		throw new TypeError("Unsupported Cloud plan objective");
 	return { type: CLOUD_EVENTS.DeploymentPlanned, data };
 }
 

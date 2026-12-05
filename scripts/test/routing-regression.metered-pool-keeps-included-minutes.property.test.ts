@@ -23,6 +23,7 @@ it("HOB-23: a metered pool (Blacksmith, Depot) never takes a job once the ledger
 			fc.string(),
 			async (minutesRemaining, age, runId) => {
 				const decision = await selfHostedLadder({
+					authorizePrepaid: async () => true,
 					read: readQueue(runnerPage(), []),
 					repository: "o/r",
 					ownRunId: 99,

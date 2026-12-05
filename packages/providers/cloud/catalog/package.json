@@ -24,10 +24,6 @@
 			"types": "./dist/broker.d.ts",
 			"default": "./dist/broker.js"
 		},
-		"./legacy-routing": {
-			"types": "./dist/legacy-routing.d.ts",
-			"default": "./dist/legacy-routing.js"
-		},
 		"./connectivity": {
 			"types": "./dist/connectivity.d.ts",
 			"default": "./dist/connectivity.js"

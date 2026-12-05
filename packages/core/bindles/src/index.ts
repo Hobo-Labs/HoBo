@@ -1,4 +1,9 @@
 export {
+	CONFIG_SENSITIVITY,
+	type ConfigSensitivity,
+	sensitivityForField,
+} from "@hobo/core/config-sensitivity";
+export {
 	APP_KIT_KINDS,
 	type AppKitKind,
 	appKitLabel,
@@ -101,11 +106,6 @@ export {
 	secretField,
 	sourceRankIndex,
 } from "./config-schema.js";
-export {
-	CONFIG_SENSITIVITY,
-	type ConfigSensitivity,
-	sensitivityForField,
-} from "./config-sensitivity.js";
 export {
 	type ConnectionClient,
 	type ConnectionRequirement,

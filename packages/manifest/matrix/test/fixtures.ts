@@ -1,12 +1,3 @@
-/**
- * A small but honest catalog: one definition for each of the five buckets, one
- * whose evidence is about to lapse, one that names no conformance suite, one
- * legacy entry, and one claiming a profile nobody registered.
- *
- * Everything is built through the real parsers in `@hobo/capability-profiles`
- * and `@hobo/trust`, so a fixture that would be rejected in production is
- * rejected here too.
- */
 import {
 	type CapabilityProfileDescriptor,
 	type CapabilityProfileRegistry,
@@ -149,7 +140,7 @@ export function definition(options: {
 		id: options.id,
 		providerId: options.providerId,
 		semantics: {
-			schemaVersion: "hobo.resource-definition/vNext",
+			schemaVersion: "hobo.resource-definition",
 			productId: options.id,
 			displayName: options.id,
 			implementsProfiles: options.implementsProfiles,
@@ -225,7 +216,7 @@ export const SPONSORED = definition({
 
 /** Fresh now, expired shortly after. The regression case. */
 export const EXPIRING = definition({
-	id: "upstash.claimable-redis/v1",
+	id: "upstash.temporary-redis/v1",
 	providerId: "upstash",
 	implementsProfiles: [implementation("kv.redis-compatible/v1", "native")],
 	runtimeModels: ["serverless_faas"],
@@ -247,10 +238,9 @@ export const GHOST = definition({
 	runtimeModels: ["oci"],
 });
 
-/** A pre-vNext catalog entry: no semantics, therefore no capability claim. */
-export const LEGACY: RegisteredDefinition = {
-	id: "legacy.port-matched/v1",
-	providerId: "legacy",
+export const PORT_ONLY: RegisteredDefinition = {
+	id: "ports.database",
+	providerId: "ports",
 };
 
 export const DEFINITIONS: readonly RegisteredDefinition[] = [
@@ -262,7 +252,7 @@ export const DEFINITIONS: readonly RegisteredDefinition[] = [
 	EXPIRING,
 	UNPROVEN,
 	GHOST,
-	LEGACY,
+	PORT_ONLY,
 ];
 
 export const TRUST_EVIDENCE: ReadonlyMap<string, TrustEvidence> = new Map(

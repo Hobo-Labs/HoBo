@@ -7,7 +7,7 @@
 	},
 	"interactions": [
 		{
-			"description": "A legacy argo policy delivers an accepted receipt through the argo-cd publisher",
+			"description": "A publisher policy delivers an accepted receipt through the argo-cd publisher",
 			"request": {
 				"receipt": {
 					"schemaVersion": "hobo.broker/v1",

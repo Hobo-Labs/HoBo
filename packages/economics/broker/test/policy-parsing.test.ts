@@ -151,17 +151,12 @@ describe("billing policies", () => {
 });
 
 describe("delivery policies (neutral, D14)", () => {
-	it("refuses an unknown reconciler mode", () => {
-		expect(codeOf(() => parseDeliveryPolicy({ reconcilerMode: "push" }))).toBe(
-			"invalid-reconciler-mode",
-		);
-	});
-
-	it("defaults the reconciler mode to the in-process conductor", () => {
-		const parsed = parseDeliveryPolicy({});
-		expect(parsed.reconcilerMode).toBe("conductor");
-		expect(parsed.publisher).toBeUndefined();
-		expect(parsed.prune).toBe(false);
+	it("requires a supported reconciler mode", () => {
+		for (const raw of [{ reconcilerMode: "push" }, {}]) {
+			expect(codeOf(() => parseDeliveryPolicy(raw))).toBe(
+				"invalid-reconciler-mode",
+			);
+		}
 	});
 
 	it("defaults the sync mode to manual", () => {
@@ -208,6 +203,19 @@ describe("delivery policies (neutral, D14)", () => {
 			syncMode: "auto",
 			prune: true,
 		});
+	});
+
+	it("rejects unsupported policy fields even alongside a valid mode", () => {
+		for (const field of ["engine", "gitopsRepo", "destinationNamespace"]) {
+			expect(
+				codeOf(() =>
+					parseDeliveryPolicy({ reconcilerMode: "agent", [field]: "value" }),
+				),
+			).toBe("invalid-delivery-policy");
+		}
+		expect(codeOf(() => parseDeliveryPolicy({ engine: "argo" }))).toBe(
+			"invalid-delivery-policy",
+		);
 	});
 });
 

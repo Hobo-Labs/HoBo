@@ -68,7 +68,6 @@ message TrafficRoutingApplyResultRecord {
   }
 
   string plan_id = 1;
-  uint32 legacy_provider = 2 [deprecated = true];
   string provider_id = 8;
   Realization realized = 3;
   repeated string notes = 4;

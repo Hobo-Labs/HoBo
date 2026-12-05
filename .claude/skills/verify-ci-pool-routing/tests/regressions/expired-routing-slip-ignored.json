@@ -5,8 +5,8 @@
   "edits": [
     {
       "file": "runner-routing.mts",
-      "find": "if (expiresAtMs <= issuedAtMs || expiresAtMs <= context.nowMs)",
-      "replace": "if (expiresAtMs <= issuedAtMs)"
+      "find": "expiresAtMs <= context.nowMs",
+      "replace": "false"
     }
   ]
 }

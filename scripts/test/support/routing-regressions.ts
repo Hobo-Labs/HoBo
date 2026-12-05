@@ -126,6 +126,7 @@ export const coldFleet = (
 	idle: Readonly<Record<string, number>>,
 ) =>
 	selfHostedLadder({
+		authorizePrepaid: async () => true,
 		read: readQueue(
 			runnerPage(
 				...Object.entries(idle).map(([label, count]) => ({
@@ -144,7 +145,7 @@ export const coldFleet = (
 			{ label: "hobo", tier: "fleet" },
 			{ label: "hobo-agent37", tier: "agent37" },
 		],
-		candidates: [external("boat", "boat")],
+		candidates: [external("hobo-agent37", "agent37"), external("boat", "boat")],
 		limits: LIMITS,
 		publicRepository: true,
 		runId,

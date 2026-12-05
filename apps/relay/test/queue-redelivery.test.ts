@@ -4,7 +4,11 @@ import { QueueClient } from "@vercel/queue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { registerQueueConsumer, retryQueueWakeup } from "../src/entry.js";
-import { forwardQueueWakeup } from "../src/queue-forwarding.js";
+import { forwardQueueHandoff } from "../src/queue-forwarding.js";
+import {
+	encodeRelayQueueMessage,
+	parseRelayQueueMessage,
+} from "../src/relay-queue.js";
 
 const origin = "https://hobo.example";
 const secret = "x".repeat(43);
@@ -52,7 +56,14 @@ async function deliver(relay: () => Response, deliveryCount: number) {
 	const forwarded = vi.fn(async () => relay());
 	const callback = client.handleCallback(
 		async (message) => {
-			await forwardQueueWakeup({ origin, secret, message, fetch: forwarded });
+			await forwardQueueHandoff({
+				origin,
+				secret,
+				body: encodeRelayQueueMessage(
+					parseRelayQueueMessage(z.json().parse(message)),
+				),
+				fetch: forwarded,
+			});
 		},
 		{ retry: retryQueueWakeup },
 	);
@@ -71,7 +82,15 @@ async function deliver(relay: () => Response, deliveryCount: number) {
 				"ce-vqsregion": "iad1",
 				"content-type": "application/json",
 			},
-			body: JSON.stringify({ deliveryId: "delivery-1" }),
+			body: JSON.stringify({
+				kind: "delivery",
+				event: "workflow_job",
+				deliveryId: "delivery-1",
+				installationId: 1,
+				repositoryId: 1,
+				rawBody: "e30=",
+				receivedAt: "2026-10-27T00:00:00Z",
+			}),
 		}),
 	);
 	return {

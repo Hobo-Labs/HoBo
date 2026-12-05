@@ -27,6 +27,7 @@ it("#3358: never GitHub-hosted while a pool has capacity, and a proven pool firs
 					...labels.map((label, i) => ({ label, idle: idle[i] ?? 0 })),
 				);
 				const decision = await selfHostedLadder({
+					authorizePrepaid: async () => true,
 					read: readQueue(page, timelyJobs(healthy)),
 					repository: "o/r",
 					ownRunId: 99,

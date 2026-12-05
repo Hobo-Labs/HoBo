@@ -131,7 +131,6 @@ export interface ExecRunOptions {
 // The Executor port (S2-03a): typed interface `run(program, scopedCreds) => …`.
 export interface Executor {
 	readonly driver?: string;
-	readonly legacyDriver?: string;
 	run(
 		program: IacProgram,
 		credential: ScopedCredential,
@@ -146,7 +145,6 @@ export function isAmbientCredentialKey(name: string): boolean {
 }
 
 export interface InProcessExecutorOptions {
-	legacyDriver?: string;
 	iac: IacProvider;
 	allowedEgress?: string[];
 	now?: () => string;
@@ -182,9 +180,6 @@ export function createInProcessExecutor(
 
 	return {
 		driver: iac.id,
-		...(options.legacyDriver !== undefined
-			? { legacyDriver: options.legacyDriver }
-			: undefined),
 		async run(program, credential, runOptions = {}) {
 			const execId = iacExecutionId(program);
 			const events: ExecEvent[] = [];

@@ -1,12 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
-import { normalizeQueueWakeup } from "../src/queue-forwarding.js";
+import { parseRelayQueueMessage } from "../src/relay-queue.js";
 import { createScheduledRepairHandler } from "../src/scheduled-repair.js";
-import {
-	createHostedWorker,
-	isPlatformScheduleRun,
-	QueueMessageSchema,
-} from "../src/worker.js";
 
 const secret = "secret-for-our-cron-needs-32-bytes";
 const request = (authorization?: string, method = "GET") =>
@@ -31,7 +26,7 @@ describe("scheduled repair", () => {
 	});
 	it("accepts the scheduler's run message and tells it from the relay's own", () => {
 		// The shape Vercel publishes for a static schedule with a topic target.
-		const run = QueueMessageSchema.parse({
+		const run = parseRelayQueueMessage({
 			scheduleId: "sch_example",
 			executionId: "schx_example",
 			name: "hobo-ci-repair",
@@ -40,21 +35,17 @@ describe("scheduled repair", () => {
 			expression: "*/15 * * * *",
 			source: "static",
 		});
-		expect(isPlatformScheduleRun(run)).toBe(true);
-		expect(normalizeQueueWakeup(run)).toEqual({
+		expect(run).toEqual({
+			kind: "repair",
 			source: "static",
-			name: "hobo-ci-repair",
+			platformSchedule: true,
 		});
-		for (const own of [
-			{ source: "static", name: "hobo-ci-repair" },
-			{ source: "hobo-ci", name: "hobo-ci-repair" },
-			{ deliveryId: "delivery-1" },
-			null,
-		])
-			expect(isPlatformScheduleRun(QueueMessageSchema.parse(own))).toBe(false);
+		expect(
+			parseRelayQueueMessage({ source: "static", name: "hobo-ci-repair" }),
+		).toMatchObject({ platformSchedule: false });
 		// A schedule under any other name is not repair.
 		expect(() =>
-			QueueMessageSchema.parse({
+			parseRelayQueueMessage({
 				scheduleId: "sch_other",
 				name: "other",
 				source: "static",
@@ -84,35 +75,5 @@ describe("scheduled repair", () => {
 		expect((await handler(request(`Bearer ${secret}`))).status).toBe(204);
 		expect((await handler(request(`Bearer ${secret}`))).status).toBe(503);
 		expect(enqueue).toHaveBeenCalledTimes(2);
-	});
-	it("records schedule and repair health only after the private consumer succeeds", async () => {
-		const marks: [string, boolean][] = [];
-		const worker = createHostedWorker({
-			tick: async () => {},
-			repair: async () => ({ truncated: false, more: false }),
-			continueRepair: async () => {},
-			health: {
-				mark: async (component, ok) => {
-					marks.push([component, ok]);
-				},
-				ready: async () => true,
-			},
-		});
-		let queued = false;
-		const handler = createScheduledRepairHandler({
-			secret,
-			enqueue: async () => {
-				queued = true;
-			},
-		});
-		expect((await handler(request(`Bearer ${secret}`))).status).toBe(204);
-		expect(queued).toBe(true);
-		expect(marks).toEqual([]);
-		await worker.run({ source: "static", name: "hobo-ci-repair" });
-		expect(marks).toEqual([
-			["queue", true],
-			["repair", true],
-			["schedule", true],
-		]);
 	});
 });

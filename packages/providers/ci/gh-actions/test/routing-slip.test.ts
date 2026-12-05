@@ -103,9 +103,9 @@ describe("the routing slip", () => {
 
 	it("is not used when it names a label the committed policy does not", () => {
 		expect(
-			judgeRoutingSlip(fixture("valid/routing-slip-refused.json"), {
+			judgeRoutingSlip(fixture("valid/routing-slip.json"), {
 				...context,
-				labels: new Set(["hobo", "hobo-trunk", "ubuntu-24.04"]),
+				labels: new Set(["hobo"]),
 			}),
 		).toEqual({ ok: false, why: "label-not-allowed" });
 	});

@@ -6,9 +6,8 @@ or a **Flux `Kustomization`**, commits it through a Git host's HTTP API
 (**GitHub, GitLab, Gitea/Forgejo, Bitbucket Cloud**), and reports convergence
 only from the engine's own status API.
 
-Vendor vocabulary lives here, outside the neutral `@hobo/cd-core` core (I11). A
-broker policy's `argo-cd` publisher target resolves through a
-`PublisherRegistry` to this package's Argo CD publisher.
+Vendor vocabulary lives here, outside the neutral `@hobo/cd-core` core (I11). The
+Broker names a publisher target. A `PublisherRegistry` resolves that name to the configured publisher.
 
 ## Layout written to Git
 
@@ -86,7 +85,7 @@ Argo CD namespace `argocd`, project `default`, destination
 
 - Unit: `test/render.test.ts` (byte-stable goldens), `test/publisher.test.ts`
   (idempotency, conflict retry, typed refusals, convergence only on
-  observation, `argo-cd` publisher registry, config parsing).
+  observation, named publisher registry, config parsing).
 - PACT (`contracts/pacts/cd_gitops_*.pact.json`, consumer
   `HoboCdGitopsPublisher`): GitHub, GitLab, Gitea/Forgejo, Bitbucket first
   publish; Argo CD and Flux converged / converging / blocked / missing.

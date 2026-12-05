@@ -39,7 +39,7 @@ import "list"
 }
 
 #DeliveryPolicy: {
-	reconciler_mode?: "conductor" | "agent" | "publisher"
+	reconciler_mode: "conductor" | "agent" | "publisher"
 	sync_mode:        "auto" | "manual" | *"manual"
 	prune:            bool | *false
 	// Dependent constraint: a publisher is named exactly in publisher mode.

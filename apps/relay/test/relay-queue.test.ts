@@ -60,7 +60,7 @@ describe("the stateless relay's queue messages", () => {
 		expect(parseRelayQueueMessage(stepWire)).toEqual(step);
 	});
 
-	it("still parses the repair tick and a pre-4b wakeup, and nothing else", () => {
+	it("accepts repair ticks and refuses delivery IDs without an envelope", () => {
 		expect(
 			parseRelayQueueMessage({
 				source: "static",
@@ -68,12 +68,9 @@ describe("the stateless relay's queue messages", () => {
 				scheduleId: "sched_1",
 			}),
 		).toEqual({ kind: "repair", source: "static", platformSchedule: true });
-		expect(parseRelayQueueMessage({ deliveryId: "d-1" })).toEqual({
-			kind: "wakeup",
-			deliveryId: "d-1",
-		});
 		expect(parseRelayQueueMessage(null)).toEqual({ kind: "manual" });
 		for (const bad of [
+			{ deliveryId: "d-1" },
 			{ deliveryId: "d-1", source: "static", name: "hobo-ci-repair" },
 			{ kind: "lease-step", leaseId: LEASE, step: "scan", n: 0 },
 			{

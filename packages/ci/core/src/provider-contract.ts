@@ -8,9 +8,7 @@ export interface CiProviderContract {
 	isolated(offer: Offer): boolean;
 	abortIsolated(offer: Offer | undefined): boolean;
 	retireIsolated: boolean;
-	defaultBackend?: string;
 	settlement: "minutes" | "native";
-	rank?(offer: Offer): number | undefined;
 }
 
 export type CiProviderRegistry = ReadonlyMap<string, CiProviderContract>;

@@ -1,5 +1,5 @@
-import { registerProviderYard } from "@hobo/stations/yard";
 import { yard } from "@hobo/yards/catalog";
+import { registerProviderYard } from "@hobo/yards/provider-contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { LOCAL_HOST_PROVIDER_ID } from "../../src/local-host.js";
