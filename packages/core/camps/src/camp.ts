@@ -50,7 +50,7 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 			{
 				code: CAMP_MIGRATION_CODE,
 				remediation:
-					"Declare yard(name, { provider, camps: [camp(...)] }) and map resources within that provider.",
+					"Declare the Camp in the provider module that hosts it. Register its configured Yard with defineStation(name, { yards: [configuredYard] }) from @hobo/stations/yard.",
 			},
 		);
 	}
@@ -58,7 +58,8 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 	const env = name.includes("/")
 		? must(name.split("/").pop(), "name.split('/').pop()")
 		: name;
-	const id = sanitizeCampId(env);
+	requireName("camp env", env);
+	const id = env.replace(/-+$/gu, "") || env;
 	const envType: string =
 		typeof config.envType === "string" && config.envType.length > 0
 			? config.envType
@@ -162,7 +163,7 @@ export function attachCampToYard(
 		);
 	const localId = origin
 		? campObject.id.slice(origin.length + 1)
-		: campObject.id;
+		: campLocalId(campObject.id, options.providerId);
 	const declaration =
 		campObject.placementDeclaration ??
 		(origin
@@ -401,19 +402,15 @@ function canonicalizeLabels(
 	return Object.freeze(out);
 }
 
-function sanitizeCampId(env: string): string {
-	requireName("camp env", env);
-	return (
-		env
-			.replace(
-				/-(local|aws|azure|gcp|cloudflare|oci|wasm-sandbox)$/i,
-				(match, _provider) => {
-					if (match.length === env.length) return env;
-					return "";
-				},
-			)
-			.replace(/-+$/g, "") || env
-	);
+function campLocalId(name: string, providerId: string): string {
+	const suffix = `-${providerId}`;
+	if (
+		name.length > suffix.length &&
+		name.toLowerCase().endsWith(suffix.toLowerCase())
+	) {
+		return name.slice(0, -suffix.length).replace(/-+$/gu, "") || name;
+	}
+	return name;
 }
 
 function inferEnvType(env: string): string {

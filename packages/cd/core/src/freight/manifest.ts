@@ -5,6 +5,7 @@
 // system writes the same document with `writeFreightManifest`.
 import { createHash } from "node:crypto";
 import { clone, fromJson, isMessage, toJson } from "@bufbuild/protobuf";
+import { containsProviderCredential } from "@hobo/secrets-locators/credential-patterns";
 import {
 	ArtifactKind,
 	type ArtifactRef,
@@ -25,19 +26,7 @@ const BINDLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$/;
 const LABEL_KEY_PATTERN = /^[a-z0-9]([a-z0-9._/-]{0,62}[a-z0-9])?$/;
 const COMMIT_PATTERN = /^[0-9a-f]{7,64}$/;
 const CONTROL_CHARS = /\p{Cc}/u;
-export const ARTIFACT_ECOSYSTEMS = Object.freeze([
-	"oci",
-	"npm",
-	"nuget",
-	"pypi",
-	"maven",
-	"cargo",
-	"rubygems",
-	"git",
-	"http",
-	"store",
-] as const);
-const ECOSYSTEMS: ReadonlySet<string> = new Set(ARTIFACT_ECOSYSTEMS);
+const ECOSYSTEM_ID = /^[a-z][a-z0-9.+-]{0,63}$/;
 const MAX_ARTIFACTS = 256;
 const MAX_LABELS = 64;
 const MAX_TEXT = 1024;
@@ -48,11 +37,6 @@ const MAX_MANIFEST_BYTES = 1_048_576;
 // by the ledger, only by the publisher.
 const SECRET_PATTERNS: readonly RegExp[] = [
 	/[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i,
-	/\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
-	/\bgithub_pat_[A-Za-z0-9_]{30,}\b/,
-	/\bglpat-[A-Za-z0-9_-]{20,}\b/,
-	/\bxox[abposr]-[A-Za-z0-9-]{10,}\b/,
-	/\bAKIA[0-9A-Z]{16}\b/,
 	/-----BEGIN [A-Z ]*PRIVATE KEY-----/,
 	/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
 ];
@@ -135,7 +119,10 @@ function checkText(
 		reasons.push(invalid(subject, `${subject} exceeds ${MAX_TEXT} characters`));
 	else if (CONTROL_CHARS.test(value))
 		reasons.push(invalid(subject, `${subject} contains control characters`));
-	else if (SECRET_PATTERNS.some((pattern) => pattern.test(value)))
+	else if (
+		containsProviderCredential(value) ||
+		SECRET_PATTERNS.some((pattern) => pattern.test(value))
+	)
 		reasons.push(secret(subject));
 }
 
@@ -163,11 +150,11 @@ function checkArtifact(
 		reasons.push(
 			invalid(`${at}.coordinate`, "artifact coordinate is required"),
 		);
-	else if (item.ecosystem !== "" && !ECOSYSTEMS.has(item.ecosystem)) {
+	else if (item.ecosystem !== "" && !ECOSYSTEM_ID.test(item.ecosystem)) {
 		reasons.push(
 			invalid(
 				`${at}.ecosystem`,
-				`ecosystem must be one of ${ARTIFACT_ECOSYSTEMS.join(", ")}`,
+				"ecosystem must be a lowercase registry identifier (up to 64 characters)",
 			),
 		);
 	} else {

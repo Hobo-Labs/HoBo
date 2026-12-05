@@ -1,3 +1,7 @@
+import { useProviderRegions } from "../../../../scripts/test/fixtures/provider-region-scope.js";
+
+useProviderRegions();
+
 // The policy verdict is computed over every place data rests or passes. These
 // tests are the "compliant at both ends, non-compliant in the middle" cases.
 import assert from "node:assert/strict";

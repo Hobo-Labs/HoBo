@@ -13,7 +13,7 @@ status feed are L27's (`src/ops/`, `src/status/`).
 | `src/service/` | `routes.ts` (the route table: one `FleetApi` method per route, its auth modes, request building, protobuf JSON), `http.ts` (`createAuthorityHandler`: a fetch-style `Request` to `Response`), `page.ts` (the approval page), `device-flow.ts` (the dual-control refusal), `node.ts` (`serveAuthority` over `node:http`) |
 | `src/compose/` | `assemble.ts` (`createEnrollmentAuthority` with its real parts and loops), `ranking.ts` (the projection's ranking for `report`, D59), `config.ts` (the configuration file), `profile.ts` (both profiles), `keys.ts` (key slots), `witness.ts` and `registry-changes.ts` (the witness) |
 | `src/identity/` | `CredentialIssuer` (`issuer.ts`), `IdentityAssertionVerifier` (`assertions.ts`), `PrincipalDirectory` (`directory.ts`), `AccountCredentialVerifier` (`accounts.ts`), `PolicyEngine` (`policy.ts`), `PolicyDecisionRecorder` (`decisions.ts`) |
-| `src/signin/` | The `oidc`, `github` and `atproto` sign-in providers, each off unless configured |
+| `@hobo/fleet-signin` | The authority executable imports sign-in providers and selects configured factories by ID |
 | `src/bin/` | `hobo-fleet-authority`, `hobo-fleet-witness` |
 
 ## Routes and auth
