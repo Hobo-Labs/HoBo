@@ -24,6 +24,8 @@ import {
 	BudgetProviderAccountSchema,
 	HostingPolicyProofSchema,
 	IacTargetLiabilityEvidenceSchema,
+	IacUnpricedPolicyProofSchema,
+	IacUnpricedScopeProofSchema,
 } from "../../../../economics/broker/src/_generated/yard_placement_pb.ts";
 import { hostingQuoteDigest } from "../../../../economics/broker/src/budget-authority.ts";
 import { createSqliteBudgetAdmissionAuthority } from "../../../../economics/broker/src/budget-sqlite.ts";
@@ -354,9 +356,13 @@ try {
 		verifyOperation: () => true,
 	});
 	const mutations = [];
+	let observedAuthority = authority;
 	const proxy = createHttpServer((request, response) => {
 		if (request.method === "POST" && request.url === "/namespaces")
-			mutations.push({ reservedMicros: authority.read(now).reservedMicros });
+			mutations.push({
+				reservedMicros: observedAuthority.read(now).reservedMicros,
+				unbounded: observedAuthority.read(now).unboundedExposureCount,
+			});
 		const upstream = httpRequest(
 			`${endpoint}${request.url}`,
 			{
@@ -462,10 +468,10 @@ try {
 				},
 			],
 		});
-		const makeProvider = (financial) =>
+		const makeProvider = (financial, stack = financialStack) =>
 			createAlchemyIacProvider({
 				stateOwnership: testStateOwnership,
-				stack: financialStack,
+				stack,
 				target: financialTarget,
 				runtimeLayer: Alchemist.layer(),
 				runtimeDirectory: process.cwd(),
@@ -482,7 +488,7 @@ try {
 					requestId: requestId ?? "logical",
 					operation: {
 						...testOperation,
-						operationId: `sha256:${(requestId === "budget-denied" ? "1" : requestId === "budget-allowed" ? "2" : "3").repeat(64)}`,
+						operationId: `sha256:${(requestId === "budget-denied" ? "1" : requestId === "budget-allowed" ? "2" : requestId === "unpriced-allowed" ? "4" : "3").repeat(64)}`,
 					},
 				}),
 				composite: {
@@ -588,6 +594,7 @@ try {
 			authority.read(now).unboundedExposureCount !== 0 ||
 			mutations.length !== 1 ||
 			mutations[0].reservedMicros !== 1_500_000 ||
+			mutations[0].unbounded !== 0 ||
 			!(await namespaces(financialName)).some(
 				(row) => row.name === financialName,
 			)
@@ -595,6 +602,119 @@ try {
 			throw new Error(
 				`priced namespace was not reserved and created: ${JSON.stringify({ mutations, reserved: authority.read(now).reservedMicros, admission: admitted.admission })}`,
 			);
+		const unpricedAuthority = createSqliteBudgetAdmissionAuthority({
+			path: join(process.cwd(), "unpriced-budget.sqlite"),
+			now: () => now,
+			iacPricedSettlementTrust: { verify: () => false },
+			unpricedScopeTrust: {
+				verify: (proof) => proof.signature === "scope-signature",
+				isCurrent: (proof) => proof.signature === "scope-signature",
+				settlement: () => false,
+			},
+			snapshot: create(BudgetLedgerSnapshotSchema, {
+				identity: {
+					tenantId: "tenant-a",
+					budgetId: "hosting",
+					periodId: "2026-01",
+					policyRevision: "r1",
+				},
+				limitMicros: 3_000_000,
+				observedAt: "2026-01-01T00:00:00Z",
+				validUntil: end,
+				providerAccounts: [
+					create(BudgetProviderAccountSchema, {
+						providerAccountId: "account-a",
+						limitMicros: 3_000_000,
+					}),
+				],
+			}),
+		});
+		try {
+			observedAuthority = unpricedAuthority;
+			const unpricedName = "hobo-unpriced-test";
+			const unpricedMappers = rivetNamespaceBindleMappers([
+				{
+					bindleName: "shop",
+					resourceName: "project",
+					endpoint: proxyEndpoint,
+					namespaceName: unpricedName,
+					token: Redacted.make(token),
+				},
+			]);
+			const unpricedStack = Stack(
+				"App",
+				{ providers, state: inMemoryState() },
+				mapBindleToAlchemy(bindle, unpricedMappers, {
+					assessRequirements: () => ({ status: "supported" }),
+				}).pipe(Effect.map(() => ({}))),
+			);
+			const unpricedFinancial = createIacFinancialServices({
+				authority: unpricedAuthority,
+				now: () => now,
+				unpriced: {
+					authorize: (input) => ({
+						gate: { effect: "allow", reasons: [], events: [] },
+						proof: create(IacUnpricedPolicyProofSchema, {
+							requestDigest: input.requestDigest,
+							inventoryHash: input.inventoryHash,
+							identity: input.identity,
+							policyHash: "policy:1",
+							effect: "allow",
+							evidenceRef: "unpriced-approval:1",
+							obligationsSatisfied: true,
+							observedAt: "2026-01-01T00:00:00Z",
+							validUntil: end,
+						}),
+						scopeProof: create(IacUnpricedScopeProofSchema, {
+							identity: input.identity,
+							providerAccountIds: ["account-a"],
+							authorityRef: "scope-authority",
+							evidenceRef: "exclusive:1",
+							ownershipEpoch: "epoch:1",
+							observedAt: "2026-01-01T00:00:00Z",
+							exclusiveUntilSettled: true,
+							noSharedEntitlements: true,
+							signature: "scope-signature",
+						}),
+					}),
+				},
+			});
+			const unpricedProvider = makeProvider(unpricedFinancial, unpricedStack);
+			const unpricedProgram = {
+				...program,
+				operationGeneration: "unpriced-allowed-1",
+			};
+			const unpriced = await unpricedProvider.assessPricing(unpricedProgram);
+			if (
+				unpriced.pricing.state.case !== "unavailable" ||
+				unpriced.admissionPath.kind !== "unpriced-policy"
+			)
+				throw new Error("unpriced policy path was not disclosed");
+			await unpricedProvider.preview(unpricedProgram);
+			const result = await unpricedProvider.applyWithAdmission(
+				unpricedProgram,
+				"unpriced-allowed",
+			);
+			if (
+				result.admission.status !== "admitted" ||
+				result.admission.budget.evaluation !== "bypassed" ||
+				result.admission.budget.reservation !== "held" ||
+				!result.admission.reservation.unboundedExposure ||
+				unpricedAuthority.read(now).unboundedExposureCount !== 1 ||
+				unpricedAuthority.read(now).reservedMicros !== 0 ||
+				mutations.length !== 2 ||
+				mutations[1].reservedMicros !== 0 ||
+				mutations[1].unbounded !== 1 ||
+				!(await namespaces(unpricedName)).some(
+					(row) => row.name === unpricedName,
+				)
+			)
+				throw new Error(
+					"unpriced namespace was not disclosed and recorded before creation",
+				);
+		} finally {
+			unpricedAuthority.close();
+		}
 	} finally {
 		await new Promise((resolve, reject) =>
 			proxy.close((error) => (error ? reject(error) : resolve())),
