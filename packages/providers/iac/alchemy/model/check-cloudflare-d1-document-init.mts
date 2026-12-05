@@ -128,6 +128,7 @@ try {
 	for (const [index, invariant] of [
 		"NoBlockedReentry",
 		"NoPreDispatchExpiry",
+		"NoTimerFailureBeforeWall",
 		"NoFrozenClockLateDispatch",
 	].entries())
 		check(

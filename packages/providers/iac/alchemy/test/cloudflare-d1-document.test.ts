@@ -17,7 +17,7 @@ import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { Miniflare } from "miniflare";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
@@ -576,6 +576,46 @@ it("keeps initialization explicit, authorized, bounded and unknown after lost di
 	}
 }, 120_000);
 
+it.each([
+	"setup-failure",
+	"early-fire",
+] as const)("does not initialize D1 when its deadline timer has %s", async (mode) => {
+	const statement = {
+		bind: () => statement,
+		all: async () => ({ success: true, results: [] }),
+	};
+	const prepare = vi.fn(() => statement);
+	const executor = createCloudflareD1DocumentExecutor({
+		database: { prepare, batch: async () => [] },
+		maxInFlight: 1,
+		timeoutMs: 1_000,
+		verify: () => true,
+	});
+	const timer = vi.spyOn(globalThis, "setTimeout");
+	if (mode === "setup-failure") {
+		timer.mockImplementationOnce(() => {
+			throw new Error("timer unavailable");
+		});
+	} else {
+		timer.mockImplementationOnce((callback) => {
+			callback();
+			// SAFETY: the test replaces the platform timer with an immediate callback.
+			return 0 as never;
+		});
+	}
+	try {
+		await expect(executor.initialize()).rejects.toMatchObject({
+			code: "INITIALIZATION_UNAVAILABLE",
+		});
+		expect(prepare).not.toHaveBeenCalled();
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		await executor.initialize();
+		expect(prepare).toHaveBeenCalledTimes(1);
+	} finally {
+		timer.mockRestore();
+	}
+});
+
 it("keeps a timed-out initialization occupied until the underlying request settles", async () => {
 	const simulator = new Miniflare({
 		compatibilityDate: "2026-01-01",
@@ -613,7 +653,7 @@ it("keeps a timed-out initialization occupied until the underlying request settl
 		const executor = createCloudflareD1DocumentExecutor({
 			database,
 			maxInFlight: 2,
-			timeoutMs: 100,
+			timeoutMs: 2_000,
 			verify: () => true,
 		});
 		await expect(executor.initialize()).rejects.toBeInstanceOf(

@@ -67,6 +67,11 @@ Expire ==
   /\ UNCHANGED <<pending, ready, applied, authority, response, phase, started, slot,
                  dispatchInTime, disclosureInTime, blocked, clockReliable, dispatchBeforeWall>>
 
+TimerFailure ==
+  /\ phase = "authorizing" /\ ~expired /\ expired' = TRUE
+  /\ UNCHANGED <<pending, ready, applied, authority, response, phase, started, slot,
+                 dispatchInTime, disclosureInTime, blocked, wallExpired, clockReliable, dispatchBeforeWall>>
+
 Reenter ==
   /\ slot /\ ~blocked /\ blocked' = TRUE
   /\ UNCHANGED <<pending, ready, applied, authority, response, phase, started, slot,
@@ -78,7 +83,7 @@ SlowVerifier ==
   /\ UNCHANGED <<pending, ready, applied, authority, response, phase, started, slot,
                  dispatchInTime, disclosureInTime, blocked, clockReliable, dispatchBeforeWall>>
 
-Next == Reserve \/ Dispatch \/ Deny \/ Unavailable \/ Commit \/ Timeout \/ Disclose \/ Revoke \/ Expire \/ Reenter \/ SlowVerifier
+Next == Reserve \/ Dispatch \/ Deny \/ Unavailable \/ Commit \/ Timeout \/ Disclose \/ Revoke \/ Expire \/ TimerFailure \/ Reenter \/ SlowVerifier
 Spec == Init /\ [][Next]_vars
 TypeOK == /\ pending \in BOOLEAN /\ ready \in BOOLEAN /\ applied \in BOOLEAN
           /\ authority \in BOOLEAN /\ started \in 0..1 /\ slot \in BOOLEAN
@@ -98,5 +103,6 @@ ReliableClockBoundsDispatch == (clockReliable /\ started = 1) => dispatchBeforeW
 NoLateCommit == ~(response = "unknown" /\ applied)
 NoBlockedReentry == ~blocked
 NoPreDispatchExpiry == response # "unavailable"
+NoTimerFailureBeforeWall == ~(expired /\ ~wallExpired)
 NoFrozenClockLateDispatch == ~(~clockReliable /\ wallExpired /\ started = 1 /\ ~dispatchBeforeWall)
 =============================================================================

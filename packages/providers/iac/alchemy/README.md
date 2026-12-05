@@ -461,7 +461,10 @@ checks and retains it through disclosure; additional attempts fail with
 and before D1 dispatch. In deployed Cloudflare Workers, the clock does not
 advance during synchronous execution, so the host must independently bound
 verifier work; this check cannot establish its wall-clock duration. A timeout
-or lost authorization after dispatch has an unknown outcome. Verify the
+or lost authorization after dispatch has an unknown outcome. If the deadline
+timer cannot be established or fires before dispatch, initialization returns
+`INITIALIZATION_UNAVAILABLE` without calling D1 and may be retried once its
+slot is released. Verify the
 physical database, operation, keys and both authorization phases in the
 callback. The host must reconcile unknown writes. Query and administration are
 unsupported. Include D1 storage and
@@ -484,7 +487,7 @@ limitation applies to queue, topic, KV and bucket host verifiers; the host must
 independently bound their synchronous work. The bounded
 `CloudflareD1DocumentBatch` model checks a two-write batch, denial and a lost
 reply. `CloudflareD1DocumentInit` checks initialization, reentry, authorization,
-deadlines and a late commit. It also exposes the late-dispatch scenario when a
+deadlines, timer setup failure and a late commit. It also exposes the late-dispatch scenario when a
 clock freezes during a synchronous verifier. `CloudflareD1DocumentVerifier`
 checks that an unexpected verifier result cannot be invoked repeatedly. These
 models assume D1 batch atomicity and do not prove Cloudflare's service. The provider-neutral

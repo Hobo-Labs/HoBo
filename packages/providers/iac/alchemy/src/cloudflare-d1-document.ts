@@ -153,6 +153,7 @@ export function createCloudflareD1DocumentExecutor(options: {
 			let returned = false;
 			let settled = true;
 			let started = false;
+			let deadlineExpired = false;
 			const release = () => {
 				if (returned && settled) initializing = false;
 			};
@@ -166,7 +167,7 @@ export function createCloudflareD1DocumentExecutor(options: {
 					);
 				settled = false;
 				const pending = Promise.resolve().then(async () => {
-					if (returned || performance.now() >= deadline)
+					if (returned || deadlineExpired || performance.now() >= deadline)
 						throw new CloudflareD1DocumentError("INITIALIZATION_UNAVAILABLE");
 					started = true;
 					const result = await database.prepare(schema).all();
@@ -186,10 +187,18 @@ export function createCloudflareD1DocumentExecutor(options: {
 				await Promise.race([
 					pending,
 					new Promise<never>((_, reject) => {
-						timer = setTimeout(
-							() => reject(new Error("cloudflare_d1_document.timeout")),
-							Math.max(0, deadline - performance.now()),
-						);
+						const expire = () => {
+							deadlineExpired = true;
+							reject(new Error("cloudflare_d1_document.timeout"));
+						};
+						try {
+							timer = setTimeout(
+								expire,
+								Math.max(0, deadline - performance.now()),
+							);
+						} catch {
+							expire();
+						}
 					}),
 				]);
 				if (
