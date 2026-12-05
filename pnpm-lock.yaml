@@ -3250,6 +3250,9 @@ importers:
       '@ai-sdk/sandbox-just-bash':
         specifier: 1.0.180
         version: 1.0.180(ws@8.21.0)(zod@4.6.7)
+      emulate:
+        specifier: 0.14.0
+        version: 0.14.0
       graphql:
         specifier: 16.14.2
         version: 16.14.2
@@ -4149,6 +4152,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../alchemy
@@ -4159,12 +4165,12 @@ importers:
         specifier: workspace:*
         version: link:../../runtime/rivet
     devDependencies:
+      '@alchemy.run/domain':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(7c9bbf9c345aa8ecdb57cbea12fd6d22)
       '@alchemy.run/rivet':
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(ae7fe52d9f7914984027e077cc362307)
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../../core/kernel
       '@types/node':
         specifier: ^24.13.2
         version: 24.13.2
@@ -13689,6 +13695,10 @@ packages:
   empathic@2.0.1:
     resolution: {integrity: sha512-YGRs8knHhKHVShLkFET/rWAU8kmHbOV5LwN938RHI0pljAJ1Gf6SzXsSmRaEzcXTtOOmVqJ5+WtQPL5uigY50Q==}
     engines: {node: '>=14'}
+
+  emulate@0.14.0:
+    resolution: {integrity: sha512-mlM/PJ34ynD2OTGVBvy+8/F7gEDwkHWmpqLG/JetaDmaqifkHtCw2VMmXTKBy6Zwa5yvCziLvyyvmAoVeuPZoA==}
+    hasBin: true
 
   encodeurl@2.0.0:
     resolution: {integrity: sha512-Q0n9HRi4m6JuGIV1eFlmvJB7ZEVxu93IrMyiMsGC0lrMJMWzRgx6WGquyfQgZVb31vhGgXnfmPNNXmxnOkRBrg==}
@@ -27776,6 +27786,12 @@ snapshots:
   emoji-regex@9.2.2: {}
 
   empathic@2.0.1: {}
+
+  emulate@0.14.0:
+    dependencies:
+      commander: 14.0.3
+      picocolors: 1.1.1
+      yaml: 2.9.0
 
   encodeurl@2.0.0: {}
 
