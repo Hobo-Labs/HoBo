@@ -6,7 +6,12 @@ import { Database } from "@alchemy.run/cloudflare/D1/Database";
 import {
 	AtomicDocumentOutcomeUnknown,
 	createAtomicDocumentEngine,
+	DocumentRecordAccessDenied,
+	encodeRecordKey,
+	parseCanonicalRecord,
+	parseDatasetSchema,
 	runEngineConformance,
+	upsertMutation,
 } from "@hobo/data-core";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
@@ -20,6 +25,7 @@ import {
 } from "../src/bindle.js";
 import {
 	createCloudflareD1DocumentExecutor,
+	createCloudflareD1DocumentScope,
 	type CloudflareD1DocumentDatabase,
 } from "../src/cloudflare-d1-document.js";
 import {
@@ -320,6 +326,284 @@ it("keeps a timed-out initialization occupied until the underlying request settl
 		await completed;
 		await new Promise<void>((resolve) => setImmediate(resolve));
 		await executor.initialize();
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("keeps multiple Bindle document databases and revocations independent", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { FIRST: "documents-first", SECOND: "documents-second" },
+	});
+	try {
+		const first: CloudflareD1DocumentDatabase =
+			await simulator.getD1Database("FIRST");
+		const second: CloudflareD1DocumentDatabase =
+			await simulator.getD1Database("SECOND");
+		const graph = {
+			bindleName: "shop",
+			applicationName: "web",
+			resources: {
+				web: {
+					name: "web",
+					kind: "web",
+					declaredAllow: [],
+					dependsOn: ["data", "data"],
+				},
+				orders: {
+					name: "orders",
+					kind: "data",
+					declaredAllow: ["read", "write"],
+					dependsOn: [],
+				},
+				audit: {
+					name: "audit",
+					kind: "data",
+					declaredAllow: ["read", "write"],
+					dependsOn: [],
+				},
+			},
+			edges: [
+				{ from: "web", to: "orders" },
+				{ from: "web", to: "audit" },
+			],
+		};
+		const scope = (
+			resourceName: string,
+			database: CloudflareD1DocumentDatabase,
+		) =>
+			createCloudflareD1DocumentScope({
+				graph,
+				resourceName,
+				database,
+				maxInFlight: 2,
+				timeoutMs: 10_000,
+				verifyStorage: (claim) => claim.database === database,
+				verifyRecords: (claim) =>
+					claim.database === database &&
+					claim.grant.resourceName === resourceName,
+			});
+		const orders = scope("orders", first);
+		const audit = scope("audit", second);
+		const wrongDatabase = createCloudflareD1DocumentScope({
+			graph,
+			resourceName: "orders",
+			database: second,
+			maxInFlight: 2,
+			timeoutMs: 10_000,
+			verifyStorage: (claim) => claim.database === first,
+			verifyRecords: () => true,
+		});
+		await expect(wrongDatabase.initialize()).rejects.toMatchObject({
+			code: "INITIALIZATION_DENIED",
+		});
+		await Promise.all([orders.initialize(), audit.initialize()]);
+		const schema = parseDatasetSchema({
+			name: "events",
+			version: 1,
+			fields: [{ name: "id", type: "string", nullable: false }],
+			keyFields: ["id"],
+			open: false,
+		});
+		await Promise.all([
+			orders.datasets.ensureDataset(schema),
+			audit.datasets.ensureDataset(schema),
+		]);
+		const record = parseCanonicalRecord(schema, { id: "one" });
+		const key = encodeRecordKey(schema, record);
+		await orders.records.write({
+			dataset: "events",
+			mutations: [upsertMutation("tenant-a", key, record)],
+		});
+		expect(
+			await orders.records.read({ dataset: "events", tenant: "tenant-a", key }),
+		).toEqual(record);
+		expect(
+			await audit.records.read({ dataset: "events", tenant: "tenant-a", key }),
+		).toBeUndefined();
+		orders.revoke();
+		await expect(
+			orders.records.read({ dataset: "events", tenant: "tenant-a", key }),
+		).rejects.toBeInstanceOf(DocumentRecordAccessDenied);
+		await audit.records.write({
+			dataset: "events",
+			mutations: [upsertMutation("tenant-a", key, record)],
+		});
+		expect(
+			await audit.records.read({ dataset: "events", tenant: "tenant-a", key }),
+		).toEqual(record);
+		audit.revoke();
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("quarantines unexpected asynchronous verifiers after one invocation", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "documents" },
+	});
+	try {
+		const database: CloudflareD1DocumentDatabase =
+			await simulator.getD1Database("DB");
+		let initializationCalls = 0;
+		const executorOptions = {
+			database,
+			maxInFlight: 2,
+			timeoutMs: 1000,
+			verify: () => true,
+		};
+		Object.defineProperty(executorOptions, "verify", {
+			value: () => {
+				initializationCalls++;
+				return new Promise(() => {});
+			},
+		});
+		const executor = createCloudflareD1DocumentExecutor(executorOptions);
+		await expect(executor.initialize()).rejects.toMatchObject({
+			code: "INITIALIZATION_DENIED",
+		});
+		await expect(executor.initialize()).rejects.toMatchObject({
+			code: "INITIALIZATION_UNAVAILABLE",
+		});
+		expect(initializationCalls).toBe(1);
+
+		let recordCalls = 0;
+		const scopeOptions = {
+			graph: {
+				bindleName: "shop",
+				applicationName: "web",
+				resources: {
+					web: {
+						name: "web",
+						kind: "web",
+						declaredAllow: [],
+						dependsOn: ["data"],
+					},
+					records: {
+						name: "records",
+						kind: "data",
+						declaredAllow: ["read"],
+						dependsOn: [],
+					},
+				},
+				edges: [{ from: "web", to: "records" }],
+			},
+			resourceName: "records",
+			database,
+			maxInFlight: 2,
+			timeoutMs: 1000,
+			verifyStorage: () => true,
+			verifyRecords: () => true,
+		};
+		Object.defineProperty(scopeOptions, "verifyRecords", {
+			value: () => {
+				recordCalls++;
+				return Promise.reject(new Error("unexpected asynchronous verifier"));
+			},
+		});
+		const scope = createCloudflareD1DocumentScope(scopeOptions);
+		const request = { dataset: "orders", tenant: "tenant-a", key: "key" };
+		await expect(scope.records.read(request)).rejects.toBeInstanceOf(
+			DocumentRecordAccessDenied,
+		);
+		await expect(scope.records.read(request)).rejects.toBeInstanceOf(
+			DocumentRecordAccessDenied,
+		);
+		expect(recordCalls).toBe(1);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("reports a committed write as unknown when its record verifier becomes asynchronous", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "documents" },
+	});
+	try {
+		const database: CloudflareD1DocumentDatabase =
+			await simulator.getD1Database("DB");
+		const graph = {
+			bindleName: "shop",
+			applicationName: "web",
+			resources: {
+				web: {
+					name: "web",
+					kind: "web",
+					declaredAllow: [],
+					dependsOn: ["data"],
+				},
+				records: {
+					name: "records",
+					kind: "data",
+					declaredAllow: ["read", "write"],
+					dependsOn: [],
+				},
+			},
+			edges: [{ from: "web", to: "records" }],
+		};
+		let calls = 0;
+		const settings = {
+			graph,
+			resourceName: "records",
+			database,
+			maxInFlight: 2,
+			timeoutMs: 10_000,
+			verifyStorage: () => true,
+			verifyRecords: () => true,
+		};
+		Object.defineProperty(settings, "verifyRecords", {
+			value: () => {
+				calls++;
+				return calls === 1
+					? true
+					: Promise.reject(new Error("asynchronous disclosure"));
+			},
+		});
+		const scope = createCloudflareD1DocumentScope(settings);
+		await scope.initialize();
+		const schema = parseDatasetSchema({
+			name: "events",
+			version: 1,
+			fields: [{ name: "id", type: "string", nullable: false }],
+			keyFields: ["id"],
+			open: false,
+		});
+		await scope.datasets.ensureDataset(schema);
+		const record = parseCanonicalRecord(schema, { id: "one" });
+		const key = encodeRecordKey(schema, record);
+		await expect(
+			scope.records.write({
+				dataset: "events",
+				mutations: [upsertMutation("tenant-a", key, record)],
+			}),
+		).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+		await expect(
+			scope.records.read({ dataset: "events", tenant: "tenant-a", key }),
+		).rejects.toBeInstanceOf(DocumentRecordAccessDenied);
+		expect(calls).toBe(2);
+		const recovery = createCloudflareD1DocumentScope({
+			...settings,
+			verifyRecords: () => true,
+		});
+		await recovery.initialize();
+		expect(
+			await recovery.records.read({
+				dataset: "events",
+				tenant: "tenant-a",
+				key,
+			}),
+		).toEqual(record);
+		await new Promise<void>((resolve) => setImmediate(resolve));
 	} finally {
 		await simulator.dispose();
 	}
