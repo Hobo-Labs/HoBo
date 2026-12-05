@@ -97,9 +97,12 @@ describe("runner provider offers", () => {
 				providerAccountId: native,
 			}),
 		];
-		expect(runnerProvidersFromAccount(a, [], { catalog: runnerOfferCatalog, poolLabel: "hobo" })).toEqual(
-			[],
-		);
+		expect(
+			runnerProvidersFromAccount(a, [], {
+				catalog: runnerOfferCatalog,
+				poolLabel: "hobo",
+			}),
+		).toEqual([]);
 	});
 	it("maps runner hosts to their financial models", () => {
 		const [, , blacksmith, , sandbox] = account().offers;
@@ -364,7 +367,10 @@ describe("runner provider offers", () => {
 		expect(member?.activeJobs).toBe(1);
 		running.providerAccountId = "";
 		expect(
-			runnerProvidersFromAccount(current, [running], { catalog: runnerOfferCatalog, poolLabel: "hobo" }),
+			runnerProvidersFromAccount(current, [running], {
+				catalog: runnerOfferCatalog,
+				poolLabel: "hobo",
+			}),
 		).toEqual([]);
 	});
 

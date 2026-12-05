@@ -283,7 +283,9 @@ describe("fleet overflow labels", () => {
 		expect(
 			queuedDemandLabels("github", "gh-actions", "ubuntu-24.04", ["hobo"]),
 		).not.toEqual(["hobo"]);
-		expect(queuedDemandLabels("github", "", "ubuntu-24.04", ["hobo"])).toEqual(["hobo"]);
+		expect(queuedDemandLabels("github", "", "ubuntu-24.04", ["hobo"])).toEqual([
+			"hobo",
+		]);
 	});
 
 	it("keeps hobo labels for isolated and non-gh-actions offers", () => {

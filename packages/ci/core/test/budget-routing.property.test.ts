@@ -180,7 +180,9 @@ it("counts provider spending before admitting an offer", () => {
 					maxRuntimeMinutes: 1,
 					offers: [offer],
 				});
-				expect(route(account, [], NOW, { providers: providers }) !== undefined).toBe(spent + cost <= cap);
+				expect(
+					route(account, [], NOW, { providers: providers }) !== undefined,
+				).toBe(spent + cost <= cap);
 			},
 		),
 		{ seed: 614451, numRuns: 400 },
@@ -238,7 +240,9 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 						validUntil: "2026-11-01T00:00:00.000Z",
 					}),
 				);
-				expect(route(account, [], NOW, { providers: providers })).toBeUndefined();
+				expect(
+					route(account, [], NOW, { providers: providers }),
+				).toBeUndefined();
 			},
 		),
 		{ seed: 614452, numRuns: 100 },

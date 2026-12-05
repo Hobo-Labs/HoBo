@@ -141,11 +141,11 @@ describe("isolated-container budget fallback", () => {
 			parseConfiguration(worker("hobo-box-worker"), githubCiProviders)
 				.accounts[0]?.offers[0]?.provider,
 		).toBe("hobo-box-worker");
-		expect(() => parseConfiguration(worker("kubernetes"), githubCiProviders)).toThrow(
-			"isolated-container requires a zero-price",
-		);
-		expect(() => parseConfiguration(worker("github"), githubCiProviders)).toThrow(
-			"native provider requires its matching execution backend",
-		);
+		expect(() =>
+			parseConfiguration(worker("kubernetes"), githubCiProviders),
+		).toThrow("isolated-container requires a zero-price");
+		expect(() =>
+			parseConfiguration(worker("github"), githubCiProviders),
+		).toThrow("native provider requires its matching execution backend");
 	});
 });

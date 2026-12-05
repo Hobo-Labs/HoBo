@@ -1240,6 +1240,11 @@ carries only two file paths, `HOBO_FLEET_HOME` and
 enrolled `PERSONAL` executor running `hobo fleet run`; the local runner
 controller is deleted (see [`LOCAL-DEVELOPMENT.md`](LOCAL-DEVELOPMENT.md)).
 
+Fleet demand and start-fence messages use the shared execution-key schema:
+`workflowJob` identifies a GitHub job and `pipelineExecution` identifies a
+pipeline execution. The relay and worker validate those same fields at their
+respective boundaries.
+
 **See the fleet.** A relay composed with a fleet reads it through
 `@hobo/fleet-core/client`; it never writes it:
 

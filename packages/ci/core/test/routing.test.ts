@@ -175,9 +175,13 @@ describe("account allocation routing", () => {
 		const github = offer("gh", 0, 1);
 		a.offers = [arc, github];
 		if (shared) a.budgetPolicy = common();
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe("gh");
+		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
+			"gh",
+		);
 		github.budgetMicros = 9;
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe("arc");
+		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
+			"arc",
+		);
 	});
 	it("keeps settled old-period money separate after explicit funded rollover", () => {
 		const a = account();
@@ -393,7 +397,9 @@ describe("account allocation routing", () => {
 				},
 			],
 		});
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe("depot");
+		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
+			"depot",
+		);
 		depot.spentMicros = 1;
 		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
 	});
@@ -611,7 +617,9 @@ describe("account allocation routing", () => {
 		const foreign = lease("blacksmith", 10);
 		foreign.accountId = "other";
 		foreign.providerAccountId = "other-payer";
-		expect(route(a, [foreign], now, { providers: githubCiProviders })?.offer.id).toBe("blacksmith");
+		expect(
+			route(a, [foreign], now, { providers: githubCiProviders })?.offer.id,
+		).toBe("blacksmith");
 	});
 	it("counts settled usage, and resets free balances only on new measured evidence", () => {
 		const a = account();
@@ -706,7 +714,10 @@ describe("configuration boundary", () => {
 		a.offers = [o];
 		o.backend = backend;
 		expect(() =>
-			parseConfiguration(toJsonString(ConfigurationSchema, c), githubCiProviders),
+			parseConfiguration(
+				toJsonString(ConfigurationSchema, c),
+				githubCiProviders,
+			),
 		).toThrow("unsupported execution backend");
 		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
 	});
@@ -732,7 +743,10 @@ describe("configuration boundary", () => {
 		present(a.offers[0]).providerAccountId = native;
 		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
 		expect(() =>
-			parseConfiguration(toJsonString(ConfigurationSchema, c), githubCiProviders),
+			parseConfiguration(
+				toJsonString(ConfigurationSchema, c),
+				githubCiProviders,
+			),
 		).toThrow(/entitlement/);
 	});
 	it("rejects unknown provider and unpinned bridge refs", () => {
