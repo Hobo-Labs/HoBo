@@ -143,9 +143,30 @@ const documentBinding = createRivetDocumentActor({
 	maxInFlight: 2,
 	timeoutMs: 5000,
 	authorize: ({ actorKey }) =>
-		actorKey[0] === "tenant" && actorKey[1] === "documents",
+		(actorKey[0] === "tenant" || actorKey[0] === "other-tenant") &&
+		actorKey[1] === "documents",
 });
-const documents = documentBinding.actor;
+const documents = actor({
+	...documentBinding.actor.config,
+	onWake: async (context) => {
+		await context.db.execute(
+			"CREATE TABLE IF NOT EXISTS test_document_wakes (id INTEGER PRIMARY KEY, count INTEGER NOT NULL)",
+		);
+		await context.db.execute(
+			"INSERT INTO test_document_wakes (id, count) VALUES (1, 1) ON CONFLICT(id) DO UPDATE SET count = count + 1",
+		);
+	},
+	actions: {
+		...documentBinding.actor.config.actions,
+		sleepForTest: (context) => context.sleep(),
+		wakeCountForTest: async (context) => {
+			const rows = await context.db.execute(
+				"SELECT count FROM test_document_wakes WHERE id = 1",
+			);
+			return Number(rows[0]?.count);
+		},
+	},
+});
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const verifier = createRivetCapabilityVerifier({
 	issuer: "station",
@@ -235,6 +256,34 @@ try {
 	const stored = await document.get("record");
 	if (!stored.found || stored.value !== "payload")
 		throw new Error("document transaction failed");
+	const otherDocument = client.documents.getOrCreate([
+		"other-tenant",
+		"documents",
+	]);
+	if ((await otherDocument.get("record")).found)
+		throw new Error("document instances shared storage");
+	if (!(await otherDocument.insert("record", "other payload")))
+		throw new Error("second document instance insert failed");
+	if ((await document.get("record")).value !== "payload")
+		throw new Error("document instance writes were not isolated");
+	if ((await otherDocument.get("record")).value !== "other payload")
+		throw new Error("second document instance lost its value");
+	const wakesBefore = await document.wakeCountForTest();
+	try {
+		await document.sleepForTest();
+	} catch {}
+	const wakesAfter = await document.wakeCountForTest();
+	if (
+		!Number.isSafeInteger(wakesBefore) ||
+		!Number.isSafeInteger(wakesAfter) ||
+		wakesBefore < 1 ||
+		wakesAfter <= wakesBefore
+	)
+		throw new Error("document actor did not wake after sleeping");
+	if ((await document.get("record")).value !== "payload")
+		throw new Error("document value did not survive actor sleep");
+	if ((await otherDocument.get("record")).value !== "other payload")
+		throw new Error("sleep changed another document instance");
 	const removed = await document.get("schema");
 	if (removed.found) throw new Error("document delete failed");
 	const transport = {
