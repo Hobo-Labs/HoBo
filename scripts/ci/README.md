@@ -107,6 +107,9 @@ The pull request pricing gate allows 60 minutes for dependency installation,
 builds and integration tests. It enables the pnpm store cache on cold
 self-hosted runners so later runs can reuse downloaded packages. The AWS
 simulator job retains its separate 40-minute limit.
+Alchemy's isolated adapter fixtures compile the same bounded adapter project
+as the package build; the separate domain project is not needed by those
+fixtures.
 
 ## Turbo cache prune
 
