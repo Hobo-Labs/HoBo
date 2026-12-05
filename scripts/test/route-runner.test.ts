@@ -5092,6 +5092,7 @@ describe("the workflows that route", () => {
 			"scripts/ci/runner-routing.mts",
 		]);
 		assert.deepEqual([...routed].sort(), [
+			".github/workflows/fleet-enrollment.yml",
 			".github/workflows/hobo-ci.yml",
 			".github/workflows/pricing-ci.yml",
 			".github/workflows/relay-deploy.yml",
