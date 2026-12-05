@@ -55,9 +55,61 @@ describe("classifyPriceQuality", () => {
 				sku: "s",
 				unit: "hour",
 				marginalPrice: "0",
-				priceDeclared: true,
+				pricingStatus: "verified-zero",
 			}),
 		).toBe("priced");
+	});
+
+	it("does not treat a positive value that underflows a number as verified zero", () => {
+		const cost = {
+			sku: "s",
+			unit: "hour",
+			marginalPrice: `0.${"0".repeat(500)}1`,
+		};
+		expect(classifyPriceQuality(cost)).toBe("unparseable");
+		expect(
+			classifyPriceQuality({ ...cost, pricingStatus: "verified-zero" }),
+		).toBe("unparseable");
+	});
+
+	it("uses the same canonical decimal syntax as broker placement", () => {
+		for (const marginalPrice of [" 1", "1e2", ".5", "01", "1."])
+			expect(
+				classifyPriceQuality({ sku: "s", unit: "hour", marginalPrice }),
+			).toBe("unparseable");
+	});
+
+	it("rejects an unrecognized pricing status", () => {
+		expect(
+			classifyPriceQuality({
+				sku: "s",
+				unit: "hour",
+				marginalPrice: "1",
+				pricingStatus: "unexpected" as never,
+			}),
+		).toBe("unparseable");
+	});
+
+	it("treats an unknown price unit as unavailable", () => {
+		expect(
+			classifyPriceQuality({
+				sku: "s",
+				unit: "unknown",
+				marginalPrice: "1",
+				pricingStatus: "estimate",
+			}),
+		).toBe("unpriced");
+	});
+
+	it("treats a missing SKU as unavailable", () => {
+		expect(
+			classifyPriceQuality({
+				sku: "",
+				unit: "hour",
+				marginalPrice: "1",
+				pricingStatus: "estimate",
+			}),
+		).toBe("unpriced");
 	});
 });
 
