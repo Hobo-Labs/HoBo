@@ -1,4 +1,4 @@
-import { parseSecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	createInfisicalClient,
