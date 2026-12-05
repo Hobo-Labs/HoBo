@@ -1176,4 +1176,71 @@ describe("routing regressions, one property per fixed bug", () => {
 			false,
 		);
 	});
+
+	it("R31 #3488: a saturated PR batch does not claim a busy pool's already claimed slot", async () => {
+		const jobs: JsonValue[] = [
+			...timelyJobs(["hobo", "boat"]),
+			{
+				id: 21099,
+				run_id: 21,
+				labels: ["hobo"],
+				created_at: new Date(NOW - 30_000).toISOString(),
+				status: "queued",
+			},
+		];
+		const decision = await divertSaturatedPrBatch({
+			read: readQueue(
+				runnerPage({ label: "hobo", idle: 1 }, { label: "boat", idle: 1 }),
+				jobs,
+			),
+			repository: "o/r",
+			ownRunId: 99,
+			labels: {
+				fleet: "hobo",
+				trunk: LABEL,
+				local: "hobo-local-host",
+				github: "ubuntu-24.04",
+				box: "hobo-box",
+			},
+			fleetLabel: "hobo",
+			localEnrolled: false,
+			trunkLend: false,
+			limits: LIMITS,
+			now: () => NOW,
+			sleep: async () => {},
+			candidates: [external("boat", "boat")],
+			publicRepository: true,
+			runId: "claimed-slot",
+			authorizePrepaid: async () => true,
+		});
+		assert.equal(decision?.runner, "boat");
+	});
+
+	it("R32 #3488: an unreadable fleet page and no pickup never prove fleet capacity", async () => {
+		const decision = await divertSaturatedPrBatch({
+			read: readQueue(
+				{ message: "runner page unavailable" },
+				timelyJobs(["boat"]),
+			),
+			repository: "o/r",
+			ownRunId: 99,
+			labels: {
+				fleet: "hobo",
+				trunk: LABEL,
+				local: "hobo-local-host",
+				github: "ubuntu-24.04",
+				box: "hobo-box",
+			},
+			fleetLabel: "hobo",
+			localEnrolled: false,
+			trunkLend: false,
+			limits: LIMITS,
+			now: () => NOW,
+			sleep: async () => {},
+			candidates: [],
+			publicRepository: true,
+			runId: "no-pickup",
+		});
+		assert.equal(decision, undefined);
+	});
 });

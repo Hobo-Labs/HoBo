@@ -30,7 +30,7 @@ export const REGRESSIONS: Row[] = [
   { id: 'R14', pr: 'HOB-23', bug: 'a pool listed as both peer and external candidate doubled its share in the ladder', edits: byId },
   { id: 'R15', pr: '#3466', bug: 'every merge group went to ubuntu-24.04 while a quiet fleet sat idle', edits: unprovenZero },
   { id: 'R16', pr: '#3466', bug: 'hobo-trunk, hobo, the box and Agent37 got zero share of a quiet fleet', edits: unprovenZero },
-  { id: 'R17', pr: 'HOB-23', bug: 'a saturated PR batch walked a priority ladder (trunk, hobo, Agent37 overflow, external) instead of sharing by capacity', edits: [{ file: 'route-runner.mts', find: 'await authorizeObservedPools(pools, input.authorizePrepaid),', replace: '(await authorizeObservedPools(pools, input.authorizePrepaid)).filter((pool, index, all) => index === all.findIndex((first) => first.freeSlots > 0)),' }] },
+  { id: 'R17', pr: 'HOB-23', bug: 'a saturated PR batch walked a priority ladder (trunk, hobo, Agent37 overflow, external) instead of sharing by capacity', edits: [{ file: 'route-runner.mts', find: 'useUnclaimed ? unclaimed : pools,', replace: '(useUnclaimed ? unclaimed : pools).filter((pool, index, all) => index === all.findIndex((first) => first.freeSlots > 0)),' }] },
   { id: 'R18', pr: '#3466', bug: 'an unreadable runner page (route token lacks permission) scored hobo and hobo-trunk at zero slots', edits: [{ file: 'route-runner.mts', find: 'return queueReadable ? UNREADABLE_RUNNER_PAGE_SLOTS : 0;', replace: 'return 0;' }] },
   { id: 'R19', pr: 'HOB-23', bug: 'the box local-runner jq filter had unescaped quotes in test(), bash split the command and every scan matched nothing for 9 hours while 148 jobs waited', edits: [{ file: 'pool-routing.mts', find: '\treturn nowMs - job.createdAtMs >= matcher.minAgeSeconds * 1000;', replace: '\treturn false;' }] },
   { id: 'R20', pr: 'HOB-23', bug: 'a pool idle with capacity beside eligible queued work raised no alert', edits: [{ file: 'pool-routing.mts', find: 'input.ticksWithoutLaunch >= STARVE_TICKS', replace: 'input.ticksWithoutLaunch >= 1e9' }] },
@@ -44,6 +44,8 @@ export const REGRESSIONS: Row[] = [
   { id: 'R28', pr: '#3492', bug: 'paid pool capacity admitted without a scoped claim', edits: [{ file: 'pool-authorization.ts', find: 'if (!paid) return pool;', replace: 'if (true) return pool;' }] },
   { id: 'R29', pr: '#3492', bug: 'an undeclared Agent37 pool entered the batch decision', edits: [{ file: 'route-runner.mts', find: '\t\t\treturn [fleetPool];', replace: '\t\t\treturn [fleetPool, { id: "implicit", label: "hobo-agent37", tier: "agent37", priceClass: "prepaid", health: "healthy", freeSlots: 1, reason: "implicit" }];' }] },
   { id: 'R30', pr: '#3501', bug: 'a rate-limited repository read (403) left PR-batch and merge-group routes without public compute evidence, so the required route job failed instead of using ubuntu-24.04', edits: [{ file: 'route-runner.mts', find: '\t\tif (THROTTLED_STATUSES.has(response.status)) {', replace: '\t\tif (false) {' }] },
+  { id: 'R31', pr: '#3488', bug: 'a saturated PR batch chose a pool whose idle slot was already claimed', edits: [{ file: 'route-runner.mts', find: 'freeSlots: Math.max(0, pool.freeSlots - claimed),', replace: 'freeSlots: pool.freeSlots,' }] },
+  { id: 'R32', pr: '#3488', bug: 'an unreadable runner page and no pickup were treated as proven fleet capacity', edits: [{ file: 'route-runner.mts', find: 'evidence === undefined', replace: 'false' }] },
 ];
 
 const repo = path.resolve('.');
