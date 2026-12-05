@@ -95,6 +95,14 @@
 		"./bindle-job-host": {
 			"types": "./dist/bindle-job-host.d.ts",
 			"default": "./dist/bindle-job-host.js"
+		},
+		"./bindle-schedule-grants": {
+			"types": "./dist/bindle-schedule-grants.d.ts",
+			"default": "./dist/bindle-schedule-grants.js"
+		},
+		"./bindle-scheduler-host": {
+			"types": "./dist/bindle-scheduler-host.d.ts",
+			"default": "./dist/bindle-scheduler-host.js"
 		}
 	},
 	"publishConfig": {
