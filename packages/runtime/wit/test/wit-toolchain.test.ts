@@ -283,6 +283,7 @@ describe("forward/reverse surface parity", () => {
 				"hobo:blobstore/store@0.1.0",
 				"hobo:durable-messaging/messaging@0.1.0",
 				"hobo:scheduler/scheduler@0.1.0",
+				"hobo:job/job@0.1.0",
 				"hobo:blob-events/blob-events@0.1.0",
 				"hobo:evidence/evidence@0.1.0",
 			],
