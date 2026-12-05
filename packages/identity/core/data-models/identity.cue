@@ -192,6 +192,7 @@ package hobo
   valueRef?: string
   subject?: string
   redacted: true
+  sensitivity: "public" | "internal" | "sensitive"
 }
 
 #SecretAccessedEventData: {
@@ -209,7 +210,7 @@ package hobo
   name: string & != ""
   type: "string" | "boolean" | "int" | "json"
   required: bool
-  sensitive: bool
+  sensitivity: "public" | "internal" | "sensitive"
   source: "bound-resource" | "provider-federation" | "camp-value" | "static-escape"
   ttl?: =~"^[1-7]d$"
   rotation?: "required" | "optional"
@@ -309,9 +310,7 @@ package hobo
 // Harness records (ADR-0044 / ADR-0083)
 #FlagDefinitionRecord: {
 	key:                         string
-	default_value:               bool
 	percentage:                  uint & >=0 & <=100
-	enabled:                     bool
 	state:                       "ENABLED" | "DISABLED"
 	default_variant:             string
 	kill_switch:                 bool

@@ -25,6 +25,8 @@ export interface SqliteStatement {
 
 export interface SqliteDriver {
 	readonly kind: "node" | "browser" | "memory" | "test";
+
+	previewJournal?(): void;
 	exec(sql: string): void;
 	prepare(sql: string): SqliteStatement;
 	beginImmediate(): void;

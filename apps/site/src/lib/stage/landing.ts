@@ -105,25 +105,23 @@ function extraOf(value: string | undefined): ExtraKind | null {
 
 function keyPlace(target: EventTarget | null): KeyPlace {
 	if (!(target instanceof Element)) return "page";
-	if (target.closest("input, textarea, select, [contenteditable], .palette-picker, .site-nav")) return "editable";
+	if (target.closest("input, textarea, select, [contenteditable], .site-nav")) return "editable";
 	if (target.closest(".table-wrap, pre")) return "sideways";
 	return "page";
 }
 
 export function mountLanding(page: HTMLElement, stage: HTMLElement): void {
 	restoreMotion();
-	const root = document.documentElement;
 	let live: (() => void) | null = null;
 
 	const sync = () => {
-		const wanted = !root.dataset.design && innerHeight >= 460;
+		const wanted = innerHeight >= 460;
 		if (wanted && !live) live = stageOn(page, stage);
 		else if (!wanted && live) {
 			live();
 			live = null;
 		}
 	};
-	new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-design"] });
 	addEventListener("resize", sync);
 	sync();
 }

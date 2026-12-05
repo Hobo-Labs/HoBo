@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it } from "vitest";
 
 import {
@@ -66,6 +71,69 @@ function ledger(
 }
 
 describe("Dispatcher cost routing over registered execution hosts (ADR-0071)", () => {
+	it("refuses an unsupported minimum-cost objective spelling", () => {
+		const registry = createExecutionHostRegistry([githubRunner()]);
+		assert.throws(
+			() =>
+				selectExecutionHost(
+					{
+						category: "runner",
+						dispatchId: "unknown-objective",
+						units: 1,
+
+						objective: "cost",
+						ledgerView: emptyLedgerView(),
+					},
+					registry,
+				),
+			/unsupported objective/,
+		);
+	});
+	it("the dispatch wire requires a current objective and at least one candidate", () => {
+		const directory = mkdtempSync(join(tmpdir(), "hobo-runner-dispatch-"));
+		const file = join(directory, "decision.json");
+		const schema = fileURLToPath(
+			new URL("../data-models/runner_github.cue", import.meta.url),
+		);
+		const cue =
+			process.env.HOBO_CUE_BIN ??
+			fileURLToPath(
+				new URL("../../../../.tools/cue/v0.14.0/cue", import.meta.url),
+			);
+		const candidate = {
+			provider: GITHUB_RUNNER_PROVIDER_ID,
+			effectiveMarginalCost: "0.0060",
+		};
+		const vet = (objective: string, candidates: (typeof candidate)[]) => {
+			writeFileSync(
+				file,
+				JSON.stringify({
+					dispatchId: "wire-decision",
+					category: "runner",
+					selectedProvider: GITHUB_RUNNER_PROVIDER_ID,
+					ledgerSeq: 1,
+					balanceHash: "sha256:test-balance",
+					objective,
+					candidates,
+				}),
+			);
+			const result = spawnSync(
+				cue,
+				["vet", "-d", "#DispatchDecidedRecord", schema, file],
+				{ encoding: "utf8" },
+			);
+			if (result.error) throw result.error;
+			return result;
+		};
+		try {
+			const accepted = vet("min-cost", [candidate]);
+			assert.equal(accepted.status, 0, accepted.stderr);
+			assert.match(vet("cost", [candidate]).stderr, /objective/);
+			assert.match(vet("min-cost", []).stderr, /candidates/);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
 	it("GitHub wins while its declared free minutes have headroom, and dispatch.Decided records why", () => {
 		const registry = createExecutionHostRegistry([
 			githubRunner(),

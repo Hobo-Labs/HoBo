@@ -122,8 +122,8 @@ function resolver() {
 }
 
 describe("Browser WASM traffic routing profile (I14, ADR-0144)", () => {
-	it("kind is 'other' because the core union has no browser-wasm member", () => {
-		expect(BROWSER_WASM_TRAFFIC_ROUTING_PROFILE.provider).toBe("other");
+	it("advertises the provider package's own ID", () => {
+		expect(BROWSER_WASM_TRAFFIC_ROUTING_PROFILE.provider).toBe("browser-wasm");
 		expect(
 			parseTrafficRoutingProviderProfile(
 				JSON.parse(JSON.stringify(BROWSER_WASM_TRAFFIC_ROUTING_PROFILE)),

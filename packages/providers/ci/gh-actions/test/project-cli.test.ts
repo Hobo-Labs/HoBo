@@ -38,7 +38,7 @@ function policy(accountId: string, limitMicros: number) {
 			timeZone: "UTC",
 		},
 		routing: {
-			strategy: "lowest-total-incremental-cost",
+			strategy: "min-cost",
 			noEligibleProvider: "queue",
 			unknownAllocation: "zero",
 		},
@@ -68,7 +68,7 @@ const servers: Server[] = [];
 const directories: string[] = [];
 const execute = promisify(execFile);
 
-it("inspects the tighter common and legacy budget without contacting a relay", async () => {
+it("inspects the tighter shared or account budget without contacting a relay", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-ci-common-inspect-"));
 	directories.push(directory);
 	const path = join(directory, "ci.json");

@@ -1,54 +1,79 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
 	assertNoPlaintextConformance,
+	createCampSecretsPort,
+	createContractAssertedConfigFixtures,
 	createLocalStationSecretsPort,
 	createMemorySecretsPort,
 	resolveConfigSchema,
 } from "../src/index.js";
 
-/**
- * Residual secrets discipline (ADR-0142): memory default; OpenBao not a
- * default identity dependency; agent surfaces stay free of residual material.
- */
 describe("residual secrets isolation", () => {
-	it("identity package does not depend on adapter-openbao", () => {
-		// SAFETY: assertion to `JSON.parse( readFileSync(new URL("../package.json", import.meta.url), "utf8"), ) as { dependencies?: Record<string, stri` is required at this boundary.
-		const pkg = JSON.parse(
-			readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-		) as { dependencies?: Record<string, string> };
-		expect(pkg.dependencies?.["@hobo/secrets-openbao"]).toBeUndefined();
-		expect(JSON.stringify(pkg.dependencies ?? {})).not.toMatch(/openbao/i);
-	});
-
 	it("local station residual defaults to memory", () => {
 		const port = createLocalStationSecretsPort({ stationId: "iso" });
 		expect(port.kind).toBe("memory-fixture");
 	});
 
-	it("openbao backend fails closed with install hint", () => {
-		expect(() =>
-			createLocalStationSecretsPort({
-				env: { HOBO_LOCAL_SECRETS_BACKEND: "openbao" },
+	it("requires an imported backend before dispatching", () => {
+		const env = { HOBO_LOCAL_SECRETS_BACKEND: "team-secrets" };
+		expect(() => createLocalStationSecretsPort({ env })).toThrow(
+			/unregistered/,
+		);
+		const port = { ...createMemorySecretsPort(), kind: "team-secrets" };
+		const station = createLocalStationSecretsPort({
+			env,
+			providers: new Map([[port.kind, () => port]]),
+		});
+		expect(station).toBe(port);
+		expect(() => createCampSecretsPort({ backend: port.kind })).toThrow(
+			/unregistered/,
+		);
+		expect(
+			createCampSecretsPort({
+				backend: port.kind,
+				providers: new Map([[port.kind, () => port]]),
 			}),
-		).toThrow(/@hobo\/secrets-openbao/);
+		).toBe(port);
 	});
 
+	it("resolves previously configured fixture backends through imported factories", async () => {
+		const schema = {
+			kind: "config-schema",
+			schemaVersion: "hobo.config-schema/v1",
+			schemaHash: "sha256:fixture",
+			fields: {},
+		} as const;
+		const options = { residualBackend: "team-secrets", stationId: "test" };
+		await expect(
+			createContractAssertedConfigFixtures(schema, options),
+		).rejects.toThrow(/unregistered/);
+		const imported = { ...createMemorySecretsPort(), kind: "team-secrets" };
+		const fixture = await createContractAssertedConfigFixtures(schema, {
+			...options,
+			providers: new Map([[imported.kind, () => imported]]),
+		});
+		expect(fixture.secretsPort).toBe(imported);
+		expect(
+			createLocalStationSecretsPort({
+				env: { HOBO_LOCAL_SECRETS_BACKEND: "MEMORY" },
+			}).kind,
+		).toBe("memory-fixture");
+	});
 	it("agent/events never receive residual material", async () => {
 		const port = createMemorySecretsPort();
-		await port.put("LEGACY", "residual-material-should-not-leak");
+		await port.put("SERVICE_TOKEN", "residual-material-should-not-leak");
 		const schema = {
 			kind: "config-schema" as const,
 			schemaVersion: "hobo.config-schema/v1" as const,
 			schemaHash: "sha256:iso" as const,
 			fields: {
-				LEGACY: {
+				SERVICE_TOKEN: {
 					kind: "config-field" as const,
-					name: "LEGACY",
+					name: "SERVICE_TOKEN",
 					type: "string" as const,
 					required: true,
-					sensitive: true,
+					sensitivity: "sensitive" as const,
 					source: "provider-federation" as const,
 				},
 			},
@@ -59,7 +84,7 @@ describe("residual secrets isolation", () => {
 			secretsPort: port,
 			forbidStaticEscape: true,
 		});
-		expect(resolved.agentView.LEGACY).toMatch(/REDACTED/);
+		expect(resolved.agentView.SERVICE_TOKEN).toMatch(/REDACTED/);
 		const blob = JSON.stringify({
 			agentView: resolved.agentView,
 			events: resolved.events,

@@ -15,4 +15,4 @@
  * is chosen where the deploy is run. It is loaded by the Bindle loader, not
  * compiled by this package's `tsc` (see `tsconfig.json`).
  */
-export { default } from "../../../packages/providers/ci/vercel/src/bindle.ts";
+export { default } from "../../../apps/relay/src/bindle.ts";

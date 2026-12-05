@@ -726,26 +726,19 @@ describe("Cloudflare R2 Bindle mapping", () => {
 				),
 			);
 			const workerd = new Miniflare({
-				compatibilityDate: "2026-01-01",
-				compatibilityFlags: ["nodejs_compat"],
 				workers: [
 					{
 						name: app.fqn,
+						compatibilityDate: "2026-01-01",
 						compatibilityFlags: ["nodejs_compat"],
-						modules: [
-							{
-								type: "ESModule",
-								path: "application.js",
-								contents: readFileSync(
-									join(bundleDirectory, "main.js"),
-									"utf8",
-								),
-							},
-						],
+						modules: true,
+						modulesRoot: bundleDirectory,
+						scriptPath: join(bundleDirectory, "main.js"),
 						serviceBindings: { HOBO_RESOURCE_0: proxy.fqn },
 					},
 					{
 						name: proxy.fqn,
+						compatibilityDate: "2026-01-01",
 						modules,
 						r2Buckets: { HOBO_R2_BUCKET: physicalBucket.fqn },
 						bindings: { HOBO_R2_ALLOW: proxyEnvironment.env.HOBO_R2_ALLOW },

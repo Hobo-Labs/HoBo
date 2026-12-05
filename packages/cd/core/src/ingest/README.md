@@ -26,9 +26,8 @@ anything. A proposal-only principal is refused (`ingest-proposal-only`).
   manifest *claims* is stored with `verified: false`. Only a verifier can set
   it.
 - **`attestation`**: the bytes of an in-toto Statement v1 with an SLSA v1
-  predicate, parsed by `@hobo/registry` `parseProvenanceStatement`. SLSA v1's
-  `runDetails.builder.id` is presented to that parser as `predicate.builder`;
-  the verified bytes are unchanged.
+  predicate, parsed by `@hobo/registry` `parseProvenanceStatement`. Registry reads the original
+  `predicate.runDetails.builder.id` and `predicate.buildDefinition.buildType`.
   - The Bindle declaration hash comes from
     `predicate.buildDefinition.externalParameters["hobo.cd/declaration-hash"]`
     (`DECLARATION_HASH_PARAMETER`).

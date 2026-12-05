@@ -9,6 +9,7 @@ import {
 	ProviderAccountExposureSchema,
 } from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -17,6 +18,7 @@ import {
 	type Lease,
 	OfferSchema,
 } from "../src/_generated/ci_pb.js";
+import { ciPayerId } from "../src/provider-account.js";
 import {
 	ciFinancialPlanHash,
 	ciRequestDigest,
@@ -48,8 +50,10 @@ function setup(withHooks = true, ownedLimit = 300) {
 			observedAt: NOW,
 			validUntil: UNTIL,
 			providerAccounts: [
-				{ providerAccountId: "owned", limitMicros: ownedLimit },
-				{ providerAccountId: "owned-b", limitMicros: 300 },
+				{ providerAccountId: "github:owned", limitMicros: ownedLimit },
+				{ providerAccountId: "github:owned-b", limitMicros: 300 },
+				{ providerAccountId: "hobo-box-worker:owned", limitMicros: ownedLimit },
+				{ providerAccountId: "kubernetes:owned", limitMicros: ownedLimit },
 			],
 		}),
 	});
@@ -90,6 +94,7 @@ function setup(withHooks = true, ownedLimit = 300) {
 				priceMicrosPerMinute: 100,
 				concurrency: 10,
 				enabled: true,
+				backend: "gh-actions",
 				bridgeAcknowledged: true,
 				runsOn: "ubuntu-24.04",
 				observedAt: NOW,
@@ -143,7 +148,7 @@ function setup(withHooks = true, ownedLimit = 300) {
 			financialPlanHash: ciFinancialPlanHash(lease),
 			providerAccounts: [
 				{
-					providerAccountId: lease.providerAccountId,
+					providerAccountId: ciPayerId(lease),
 					liabilityMicros: lease.reservedPaidMicros,
 				},
 			],
@@ -157,10 +162,11 @@ function setup(withHooks = true, ownedLimit = 300) {
 			proof.usageEvidenceRef === "final" &&
 			proof.sourceStoppedEvidenceRef === "stopped",
 	});
-	const store = new SqliteCiStore(
-		join(dir, "ci.sqlite"),
-		withHooks ? { sharedBudget: hooks } : {},
-	);
+	const storeOptions: NonNullable<
+		ConstructorParameters<typeof SqliteCiStore>[1]
+	> = { providers: githubCiProviders };
+	if (withHooks) storeOptions.sharedBudget = hooks;
+	const store = new SqliteCiStore(join(dir, "ci.sqlite"), storeOptions);
 	cleanup.push(() => store.close());
 	return { store, parent, account, config, job, dir };
 }
@@ -235,7 +241,7 @@ describe("hosted SQLite store shared budget admission", () => {
 						sourceStoppedEvidenceRef: "stopped",
 						providerAccounts: [
 							create(ProviderAccountExposureSchema, {
-								providerAccountId: "owned",
+								providerAccountId: "github:owned",
 								liabilityMicros: 100,
 							}),
 						],
@@ -265,7 +271,7 @@ describe("hosted SQLite store shared budget admission", () => {
 		const box = account.offers[0];
 		if (!box) throw new Error("fixture");
 		box.id = "box";
-		box.provider = "kubernetes";
+		box.provider = "hobo-box-worker";
 		box.backend = "isolated-container";
 		box.runsOn = "hobo-isolated-worker";
 		box.priceMicrosPerMinute = 0;
@@ -289,7 +295,7 @@ describe("hosted SQLite store shared budget admission", () => {
 		const lease = await store.reserve(account, job, NOW);
 		if (!lease) throw new Error("missing isolated lease");
 		expect(lease).toMatchObject({
-			provider: "kubernetes",
+			provider: "hobo-box-worker",
 			providerAccountId: "owned",
 			budgetId: "shared",
 			queueDeadlineAt: "2026-10-30T12:01:00.000Z",
@@ -311,7 +317,9 @@ describe("hosted SQLite store shared budget admission", () => {
 		await store.queue(job, NOW);
 		const lease = await store.reserve(account, job, NOW);
 		if (!lease) throw new Error("missing lease");
-		const reopened = new SqliteCiStore(join(dir, "ci.sqlite"));
+		const reopened = new SqliteCiStore(join(dir, "ci.sqlite"), {
+			providers: githubCiProviders,
+		});
 		cleanup.push(() => reopened.close());
 		await expect(
 			reopened.transition(
@@ -360,7 +368,7 @@ describe("hosted SQLite store shared budget admission", () => {
 			key: "provider.cost",
 			workload: "ci",
 			unit: "USD.micros",
-			target: "owned-b",
+			target: "github:owned-b",
 			maximum: 50,
 		});
 		await store.configure(config, 0, NOW);

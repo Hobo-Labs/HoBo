@@ -19,6 +19,7 @@ import {
 	YARD_EVENTS,
 	yardEvent,
 } from "../src/index.js";
+import { placementYard } from "./support/placement-yard.js";
 
 const modes = [
 	"missing",
@@ -54,7 +55,8 @@ async function evaluate(mode: Mode) {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			resources: [
 				{ resourceId: "api", port: "hobo:http-service", features: [] },
 			],
@@ -75,6 +77,10 @@ async function evaluate(mode: Mode) {
 					cost: {
 						...d.cost,
 						marginalPrice: mode === "price" ? "1.00" : d.cost.marginalPrice,
+						pricingStatus:
+							mode === "price"
+								? "estimate"
+								: (d.cost.pricingStatus ?? "unknown"),
 					},
 				})),
 		};

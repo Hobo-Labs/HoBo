@@ -46,6 +46,7 @@ describe("bare-metal yard e2e", () => {
 		expect(envelope.data.config.kind).toBe("bare-metal");
 		expect(envelope.data.config.name).toBe("local");
 		expect(envelope.data.config.defaultPort).toBe(4100);
+
 		expect(
 			(envelope.data.config as { componentHost?: string }).componentHost,
 		).toMatch(/^(local|wasm|oci|cloud-native)$/);

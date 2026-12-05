@@ -173,7 +173,7 @@ export class FakeRunnerHost {
 function portsOf(host: FakeRunnerHost): RunnerHostPorts {
 	return {
 		containers: {
-			async listWorkerContainers() {
+			async list() {
 				return [...host.containers.values()].map(
 					({ image: _i, startedAtMs: _s, ...c }) => c,
 				);

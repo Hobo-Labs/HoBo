@@ -28,8 +28,8 @@ import { TTL_SH_RESOURCE_DEFINITION } from "@hobo/cloud-ttl-sh";
 import { VERCEL_SPONSORED_DEFINITIONS } from "@hobo/cloud-vercel";
 import type {
 	CapabilityVerdict,
+	ResourceDefinition,
 	ResourceDefinitionSemantics,
-	ResourceDefinitionVNext,
 } from "@hobo/control-plane";
 import { PRISMA_RESOURCE_DEFINITION } from "@hobo/data-prisma-postgres";
 import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/data-upstash";
@@ -82,7 +82,7 @@ type ProviderDeclaredSemantics = {
 
 function toResourceDefinition(
 	declared: ProviderDeclaredDefinition | ProviderDeclaredSemantics,
-): ResourceDefinitionVNext {
+): ResourceDefinition {
 	const portDefinition = "features" in declared ? declared : undefined;
 	const features =
 		portDefinition?.features ??
@@ -133,7 +133,7 @@ function partialOrFull(missing: readonly string[]): CapabilityVerdict {
 		: { kind: "partial", missing: [...missing] };
 }
 
-export const FIRST_PARTY_DEFINITIONS: readonly ResourceDefinitionVNext[] =
+export const FIRST_PARTY_DEFINITIONS: readonly ResourceDefinition[] =
 	Object.freeze(
 		[
 			toResourceDefinition(UPSTASH_RESOURCE_DEFINITION),
