@@ -97,7 +97,7 @@ export class DispatchJob extends Domain.Saga(
 	},
 	{
 		description:
-			"Balance and provision a runner across local, Hostinger, Agent37, Boat, and hosted pools with failover and compensation.",
+			"Balance and provision a runner across the station’s configured pools with failover and compensation.",
 	},
 ) {}
 
