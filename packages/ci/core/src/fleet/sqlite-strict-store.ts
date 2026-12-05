@@ -33,13 +33,13 @@ import {
 import {
 	executionAccountId,
 	executionKeyId,
-	type RecordJsonCodec,
-	recordJson,
 	type ParsedCiDemand,
 	type ParsedControllerIncarnation,
 	type ParsedExecutionProfile,
 	type ParsedObservation,
 	type ParsedStartBindingInput,
+	type RecordJsonCodec,
+	recordJson,
 } from "./parse.js";
 import {
 	type RunnerSlotState,
