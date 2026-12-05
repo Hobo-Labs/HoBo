@@ -106,6 +106,7 @@ function parseHttpResolutionReceipt(value: JsonObject): ResolutionReceipt {
 				placement.pricingStatus,
 				placement.marginalPrice,
 				placement.unit,
+				placement.sku,
 			).ok
 		) {
 			throw new BrokerParseError(

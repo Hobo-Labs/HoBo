@@ -1301,7 +1301,8 @@ price; unknown prices and zeroes without `pricingStatus: "verified-zero"` are
 unavailable. Units are limited to 128 UTF-16 code units; case and surrounding
 whitespace do not make `unknown` a known unit. Decimal strings are limited to
 128 characters, and verified-zero on a nonzero price is invalid. A quote-backed
-search can include an unpriced candidate: the quote authority receives an
+search can include an unpriced candidate, including incomplete SKU, unit or
+price terms: the quote authority receives an
 explicit `pricingStatus: "unknown"` with no marginal price and must supply and
 attest a complete quote for that work. Receipts preserve the catalog status
 alongside the independent quote hash, binding digest and authorized liability.
