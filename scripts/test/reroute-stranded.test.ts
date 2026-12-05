@@ -305,7 +305,17 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 		assert.deepEqual(waits, []);
 	});
 
-	const sweepWithProbe = async (agoSeconds: number) => {
+	const ledgerPage = (agoSeconds: number) => ({
+		workflow_runs: [
+			{
+				status: "completed",
+				conclusion: "success",
+				created_at: new Date(NOW - agoSeconds * 1000).toISOString(),
+			},
+		],
+	});
+
+	const sweepWithProbe = async (agoSeconds: number, ledgerAgoSeconds = 60) => {
 		const posts: { path: string; body: string | undefined }[] = [];
 		await main(
 			{
@@ -331,6 +341,8 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 					}
 					if (path.startsWith("/actions/workflows/fleet-probe.yml/runs"))
 						return Response.json(probePage(agoSeconds));
+					if (path.startsWith("/actions/workflows/provider-ledger.yml/runs"))
+						return Response.json(ledgerPage(ledgerAgoSeconds));
 					if (path.includes("/jobs")) return Response.json({ jobs: [] });
 					return Response.json({ workflow_runs: [] });
 				},
@@ -354,5 +366,14 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 
 	it("dispatches nothing while a recent probe run exists", async () => {
 		assert.deepEqual(await sweepWithProbe(60), []);
+	});
+
+	it("dispatches the provider ledger when its last successful run is past the refresh age", async () => {
+		assert.deepEqual(await sweepWithProbe(60, 51 * 60), [
+			{
+				path: "/actions/workflows/provider-ledger.yml/dispatches",
+				body: JSON.stringify({ ref: "main" }),
+			},
+		]);
 	});
 });

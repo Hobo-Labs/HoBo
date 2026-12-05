@@ -3,6 +3,11 @@ import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import {
+	LEDGER_WORKFLOW,
+	parseLedgerRuns,
+	refreshDecision,
+} from "./ledger-refresh.mts";
+import {
 	externalCandidates,
 	PROBE_WORKFLOW_PATH,
 	ROUTED_WORKFLOW_PATHS,
@@ -294,6 +299,23 @@ export async function main(
 			});
 			io.log(
 				`reroute-stranded: the newest fleet probe is older than ${PROBE_REFRESH_SECONDS / 60} minutes; dispatching one answered ${dispatched.status}`,
+			);
+		}
+	}
+	const ledgerWorkflow = `/actions/workflows/${LEDGER_WORKFLOW}`;
+	const ledgerRunsPage = await get(`${ledgerWorkflow}/runs?per_page=20`).catch(
+		() => undefined,
+	);
+	if (ledgerRunsPage !== undefined && defaultBranch !== "") {
+		const ledger = refreshDecision(parseLedgerRuns(ledgerRunsPage), io.now());
+		if (ledger.dispatch && dryRun)
+			io.log(`reroute-stranded: ${ledger.reason} (dry run)`);
+		else if (ledger.dispatch) {
+			const dispatched = await post(`${ledgerWorkflow}/dispatches`, {
+				ref: defaultBranch,
+			});
+			io.log(
+				`reroute-stranded: ${ledger.reason}; dispatching the provider ledger answered ${dispatched.status}`,
 			);
 		}
 	}
