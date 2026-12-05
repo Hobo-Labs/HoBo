@@ -62,6 +62,8 @@ async function evaluate(
 		| "unsupported-objective",
 ) {
 	let now = "2026-10-29T12:00:00Z";
+	let financialCalls = 0;
+	let policyCalls = 0;
 	const dir = mkdtempSync(join(tmpdir(), "yard-competing-quotes-"));
 	const authority = createSqliteBudgetAdmissionAuthority({
 		path: join(dir, "budget.sqlite"),
@@ -321,43 +323,60 @@ async function evaluate(
 			);
 		}
 		const routedAuthority =
-			mode.startsWith("reservation-") || mode === "expire-during-reservation"
+			mode === "unsupported-objective"
 				? {
 						...authority,
-						reserve(input: Parameters<typeof authority.reserve>[0]) {
-							const held = authority.reserve(input);
-							if (mode === "reservation-mutated-later") {
-								queueMicrotask(() => {
-									held.quoteId = "mutated-after-return";
-								});
-								return held;
-							}
-							if (mode === "expire-during-reservation")
-								now = "2026-10-31T00:00:00Z";
-							if (mode === "reservation-quote")
-								return { ...held, quoteId: "different" };
-							if (mode === "reservation-identity")
-								return { ...held, identity: undefined };
-							if (mode === "reservation-bound")
-								return { ...held, reservedMicros: 0 };
-							if (mode === "reservation-digest")
-								return { ...held, quoteDigest: "different" };
-							if (mode === "reservation-scope")
-								return {
-									...held,
-									providerAccounts: [
-										{
-											$typeName:
-												"hobo.broker.yard.ProviderAccountExposure" as const,
-											providerAccountId: "different",
-											liabilityMicros: 50,
-										},
-									],
-								};
-							return held;
+						read(...args: Parameters<typeof authority.read>) {
+							financialCalls++;
+							return authority.read(...args);
+						},
+						lookup(...args: Parameters<typeof authority.lookup>) {
+							financialCalls++;
+							return authority.lookup(...args);
+						},
+						reserve(...args: Parameters<typeof authority.reserve>) {
+							financialCalls++;
+							return authority.reserve(...args);
 						},
 					}
-				: authority;
+				: mode.startsWith("reservation-") ||
+						mode === "expire-during-reservation"
+					? {
+							...authority,
+							reserve(input: Parameters<typeof authority.reserve>[0]) {
+								const held = authority.reserve(input);
+								if (mode === "reservation-mutated-later") {
+									queueMicrotask(() => {
+										held.quoteId = "mutated-after-return";
+									});
+									return held;
+								}
+								if (mode === "expire-during-reservation")
+									now = "2026-10-31T00:00:00Z";
+								if (mode === "reservation-quote")
+									return { ...held, quoteId: "different" };
+								if (mode === "reservation-identity")
+									return { ...held, identity: undefined };
+								if (mode === "reservation-bound")
+									return { ...held, reservedMicros: 0 };
+								if (mode === "reservation-digest")
+									return { ...held, quoteDigest: "different" };
+								if (mode === "reservation-scope")
+									return {
+										...held,
+										providerAccounts: [
+											{
+												$typeName:
+													"hobo.broker.yard.ProviderAccountExposure" as const,
+												providerAccountId: "different",
+												liabilityMicros: 50,
+											},
+										],
+									};
+								return held;
+							},
+						}
+					: authority;
 		const hostingBudget =
 			mode.startsWith("all-priced") || mode === "selection-mutated"
 				? {
@@ -375,6 +394,7 @@ async function evaluate(
 			priorEvents,
 			hostingBudget,
 			authorizeHosting(input) {
+				policyCalls++;
 				if (mode === "expire-during-policy") now = "2026-10-31T00:00:00Z";
 				if (mode === "selection-mutated")
 					Object.assign(hostingBudget, { quoteSelection: "catalog" });
@@ -393,7 +413,12 @@ async function evaluate(
 				};
 			},
 		});
-		return { result, reserved: authority.read(now).reservedMicros };
+		return {
+			result,
+			reserved: authority.read(now).reservedMicros,
+			financialCalls,
+			policyCalls,
+		};
 	} finally {
 		authority.close();
 		rmSync(dir, { recursive: true, force: true });
@@ -401,7 +426,9 @@ async function evaluate(
 }
 
 it("rejects unsupported objectives without reserving a budget", async () => {
-	const { result, reserved } = await evaluate("unsupported-objective");
+	const { result, reserved, financialCalls, policyCalls } = await evaluate(
+		"unsupported-objective",
+	);
 	expect(result.outcome).toBe("rejected");
 	expect(result.reasons).toEqual([
 		{
@@ -411,6 +438,8 @@ it("rejects unsupported objectives without reserving a budget", async () => {
 		},
 	]);
 	expect(reserved).toBe(0);
+	expect(financialCalls).toBe(0);
+	expect(policyCalls).toBe(0);
 });
 
 it.each([
