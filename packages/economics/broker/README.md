@@ -1370,7 +1370,9 @@ its unknown pricing status, and placement requires a matching whole-work quote,
 a policy authorization, and a durable budget reservation. Without that evidence,
 the unpriced placement is rejected. When multiple definitions compete and any
 price is unknown, Yard-first preparation rejects rather than claiming a cost
-ranking; the generic quote search above evaluates competing quotes.
+ranking; the generic quote search above evaluates competing quotes. The bounded
+`YardUnpricedQuote` model checks this single-candidate rule and quote, binding,
+policy and durable-reservation guards; it abstracts the implementation and host.
 
 The CLI's built-in local-host authority attests the local provider's zero service
 fee only. It does not cover charges for the underlying machine or other services.
