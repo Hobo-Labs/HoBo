@@ -1,0 +1,35 @@
+{
+	"consumer": {
+		"name": "Hobo CD artifact uploader"
+	},
+	"provider": {
+		"name": "AWS SigV4 signer"
+	},
+	"interactions": [
+		{
+			"description": "canonicalize the consumer request using the AWS get-vanilla test vector",
+			"request": {
+				"method": "GET",
+				"path": "/",
+				"headers": {
+					"Host": "example.amazonaws.com",
+					"X-Amz-Date": "20150830T123600Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"amzDate": "20150830T123600Z",
+					"credentialScope": "20150830/us-east-1/service/aws4_request",
+					"signature": "5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31",
+					"signedHeaders": "host;x-amz-date"
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
+}

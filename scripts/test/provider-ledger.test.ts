@@ -227,6 +227,7 @@ describe("every enabled provider is routable or refused for a stated reason", ()
 							limits: settings.limits,
 							publicRepository: true,
 							admitOnDemand: true,
+							authorizePrepaid: async (runner) => runner === candidate.label,
 						})
 					)?.runner,
 				);
@@ -265,7 +266,7 @@ describe("provider ledger", () => {
 		);
 	});
 
-	it("refuses a ledger older than one scan and probes only labels with minutes left", () => {
+	it("refuses a ledger older than three hours, reserves more the older it is, and probes only labels with minutes left", () => {
 		const depot = byProvider("depot");
 		const ledger = (observedAtMs: number, minutes: number) => ({
 			month: "2026-12",
@@ -273,7 +274,22 @@ describe("provider ledger", () => {
 			labels: { [DEPOT]: { minutes }, [BLACKSMITH]: { minutes: 0 } },
 		});
 		assert.throws(() =>
-			ledgerObservation(depot, ledger(NOW - 76 * 60_000, 0), NOW),
+			ledgerObservation(depot, ledger(NOW - 181 * 60_000, 0), NOW),
+		);
+		assert.equal(
+			ledgerObservation(depot, ledger(NOW - 150 * 60_000, 0), NOW)
+				.minutesRemaining,
+			2000 - 4 * 2 * LEDGER_RESERVE_MINUTES_PER_SLOT,
+		);
+		assert.equal(
+			ledgerObservation(depot, ledger(NOW - 180 * 60_000, 800), NOW)
+				.minutesRemaining,
+			2000 - 800 - 4 * 288,
+		);
+		assert.equal(
+			ledgerObservation(depot, ledger(NOW - 180 * 60_000, 1000), NOW)
+				.minutesRemaining,
+			0,
 		);
 		assert.equal(
 			ledgerObservation(depot, ledger(NOW - 70 * 60_000, 0), NOW)
@@ -557,6 +573,7 @@ describe("on-demand provider capacity", () => {
 			publicRepository: true,
 			observePrepaid: observe,
 			admitOnDemand: true,
+			authorizePrepaid: async (runner) => runner === DEPOT,
 		});
 
 	it("routes to an on-demand provider with included minutes and a recent pickup", async () => {
@@ -1120,7 +1137,7 @@ describe("catching the provider ledger up", () => {
 		assert.equal(ledger?.labels[DEPOT]?.minutes, 56);
 	});
 
-	it("lets routing spend a partial ledger only while its cursor is as recent as a complete scan must be", () => {
+	it("lets routing spend a partial ledger only while its cursor is as recent as a complete scan must be, with the same age-scaled reserve", () => {
 		const depot = byProvider("depot");
 		assert.ok(depot.includedMinutesPerMonth !== undefined);
 		const partial = (cursorAt: number) => ({
@@ -1132,7 +1149,7 @@ describe("catching the provider ledger up", () => {
 		assert.equal(recent.observedAtMs, NOW - 30 * 60_000);
 		assert.ok(recent.minutesRemaining > 0);
 		assert.throws(() =>
-			ledgerObservation(depot, partial(NOW - 80 * 60_000), NOW),
+			ledgerObservation(depot, partial(NOW - 181 * 60_000), NOW),
 		);
 	});
 

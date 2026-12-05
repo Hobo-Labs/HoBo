@@ -56,7 +56,7 @@ import {
 } from "./_generated/provider_local_pb.js";
 import {
 	type LocalResourceDefinition,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
 	semanticsToSelectionCandidate,
 } from "./resource-definition.js";
 
@@ -355,7 +355,7 @@ function createLocalDefinition(
 		providerId: LOCAL_PROVIDER_ID,
 		port: product.port,
 		semantics: {
-			schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
+			schemaVersion: RESOURCE_DEFINITION_SCHEMA,
 			productId: product.seedProductId,
 			displayName: product.displayName,
 			implementsProfiles: product.profiles.map((profileId) =>

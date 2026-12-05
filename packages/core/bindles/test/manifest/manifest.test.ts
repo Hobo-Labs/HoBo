@@ -28,7 +28,6 @@ describe("hobo.manifest/v1 loader", () => {
 	it("preserves financial policy and effect references through canonical round trips", () => {
 		const raw = readFixture<JsonObject>("golden/db-api-site.json");
 		const policy = {
-			budget: { hardLimitUsd: 100, softLimitUsd: 80, period: "monthly" },
 			costAvailabilityProfile: { budgetUsd: 100, availabilitySlo: 0.999 },
 			boundaryContracts: ["contract:checkout/writes@v1"],
 			resilienceProfileRef: "resilience:production@v1",
