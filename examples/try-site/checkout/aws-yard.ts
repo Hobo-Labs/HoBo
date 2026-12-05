@@ -1,5 +1,5 @@
 import { Yard } from "@hobo/yard-aws";
-import { awsWebFunctionSource } from "@hobo/iac-alchemy/aws/http-mapper";
+import { awsWebFunctionSource } from "@hobo/yard-aws/http-mapper";
 import { checkoutSource } from "./aws-source.js";
 import { checkoutFile, sourceFence } from "./source.js";
 

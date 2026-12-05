@@ -23,6 +23,7 @@ on:
       - "packages/testing/conformance/**"
       - "packages/runtime/wit/**"
       - "packages/providers/iac/alchemy/**"
+      - "packages/providers/cloud/aws-yard/**"
       - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
@@ -62,6 +63,7 @@ on:
       - "packages/testing/conformance/**"
       - "packages/runtime/wit/**"
       - "packages/providers/iac/alchemy/**"
+      - "packages/providers/cloud/aws-yard/**"
       - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
@@ -246,14 +248,14 @@ jobs:
       - name: Build simulator test dependencies
         run: |
           pnpm exec turbo run build \
-            --filter=@hobo/iac-alchemy \
+            --filter=@hobo/yard-aws \
             --filter=@hobo/economics-pricing \
             --filter=@hobo/economics-broker \
             --filter=@hobo/economics-dispatcher \
             --filter=@hobo/bindles \
             --concurrency=1
       - name: Exercise mapped resources and budget routing in AWS emulators
-        run: pnpm --filter @hobo/iac-alchemy run test:aws-emulator
+        run: pnpm --filter @hobo/yard-aws run test:aws-emulator
 
   relay-pricing-models:
     needs: route
