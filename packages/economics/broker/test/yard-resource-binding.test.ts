@@ -25,7 +25,12 @@ const catalogDefinition = (
 	port,
 	features: [],
 	regions: ["local"],
-	cost: { sku: id, unit: "hour", marginalPrice: "0" },
+	cost: {
+		sku: id,
+		unit: "hour",
+		marginalPrice: "0",
+		pricingStatus: "verified-zero",
+	},
 	satisfies: (req) => ({ kind: req.port === port ? "full" : "none" }),
 });
 
