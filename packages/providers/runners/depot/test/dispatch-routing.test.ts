@@ -64,7 +64,7 @@ describe("Dispatcher routing across the M3 trio (ADR-0071)", () => {
 			{
 				category: "runner",
 				dispatchId: "d-trio",
-				objective: "cost",
+				objective: "min-cost",
 				units: 10,
 				ledgerView: {
 					seq: 11,

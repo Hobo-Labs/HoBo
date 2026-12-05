@@ -95,7 +95,7 @@ describe("the stateless relay's internal routes", () => {
 });
 
 describe("the stateless relay's queue kinds", () => {
-	it("acknowledges a scheduled repair unworked off production, and a legacy wakeup with a log line", async () => {
+	it("acknowledges a scheduled repair unworked off production", async () => {
 		const h = await openStatelessRelay();
 		const requests = h.github.requests.length;
 		await h.relay.run({
@@ -104,10 +104,6 @@ describe("the stateless relay's queue kinds", () => {
 			platformSchedule: true,
 		});
 		expect(h.github.requests.length).toBe(requests);
-		await h.relay.run({ kind: "wakeup", deliveryId: "delivery-legacy" });
-		expect(h.lines.map((line) => line.event)).toContain(
-			"hobo_ci_legacy_wakeup_acknowledged",
-		);
 	});
 
 	it("repairs on a manual message, and closes its cache", async () => {

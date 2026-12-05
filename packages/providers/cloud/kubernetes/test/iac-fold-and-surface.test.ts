@@ -1,5 +1,5 @@
+import type { ResourcePlan } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-
 import { kubernetesYardSpec } from "../src/default-yard.js";
 import { EQUIVALENCE_CLASSES } from "../src/equivalence.js";
 import { assertLocalIacProgram } from "../src/iac-program.js";
@@ -14,7 +14,6 @@ import {
 	realizeResourcePlans,
 	resolveEquivalence,
 } from "../src/realize.js";
-import type { ResourcePlan } from "../src/types.js";
 
 describe("the equivalence table's honest count", () => {
 	it("claims exactly one class: compute", () => {

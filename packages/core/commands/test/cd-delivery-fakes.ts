@@ -71,6 +71,7 @@ import {
 } from "@hobo/control-plane";
 import type { EventEnvelope, EventStore, PrincipalRef } from "@hobo/core";
 import { stableStringify } from "../src/build/events.js";
+import { campIdOf } from "../src/cloud/yard-client.js";
 import type { JsonValue } from "../src/json.js";
 
 export type DeliverySlice = Pick<
@@ -407,7 +408,7 @@ export function createFakeDelivery(input: {
 				planned.reason,
 				"fix the declaration",
 			);
-		const base = await desired.current(campId);
+		const base = await desired.current(campIdOf(campId));
 		const before = base ? await resolvedOf(base) : undefined;
 		const declared = new Set(
 			planned.plan.resources.map((resource) => resource.name),

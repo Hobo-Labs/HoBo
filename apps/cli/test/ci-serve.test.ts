@@ -73,7 +73,7 @@ const policyJson = () =>
 						limitMicros: 1,
 					},
 					routing: {
-						strategy: "lowest-total-incremental-cost",
+						strategy: "min-cost",
 						noEligibleProvider: "queue",
 						unknownAllocation: "zero",
 					},

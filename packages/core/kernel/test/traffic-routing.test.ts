@@ -247,15 +247,7 @@ test("core routing contract has no Kubernetes or mesh-client dependency", () => 
 	);
 });
 
-test("apply-result records preserve old numeric tags and round-trip new adapter IDs", () => {
-	const stored = Uint8Array.of(16, 4);
-	const legacy = fromBinary(TrafficRoutingApplyResultRecordSchema, stored);
-	assert.equal(legacy.legacyProvider, 4);
-	assert.equal(legacy.providerId, "");
-	assert.deepEqual(
-		toBinary(TrafficRoutingApplyResultRecordSchema, legacy),
-		stored,
-	);
+test("apply-result records round-trip adapter IDs", () => {
 	const custom = create(TrafficRoutingApplyResultRecordSchema, {
 		providerId: "@team/gateway",
 	});

@@ -1,14 +1,5 @@
 package vercel
 
-// A wakeup for a delivery committed to the old relay's inbox.
-#HostedQueueWakeup: {
-  deliveryId: string & !=""
-  source?: _|_
-  name?: _|_
-  kind?: _|_
-  ...
-}
-
 #HostedQueueRepair: {
   source: "static" | "hobo-ci"
   name: "hobo-ci-repair"
@@ -48,6 +39,4 @@ package vercel
   job: #HostedLeaseStepJob
 }
 
-// A bare `{deliveryId}` also leaves the tagged kinds incomplete rather than
-// wrong; the default resolves it to the wakeup it is.
-#Queue: *#HostedQueueWakeup | #HostedQueueRepair | #HostedQueueDelivery | #HostedLeaseStep
+#Queue: #HostedQueueRepair | #HostedQueueDelivery | #HostedLeaseStep

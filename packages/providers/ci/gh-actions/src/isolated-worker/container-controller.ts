@@ -11,6 +11,7 @@ import {
 	parseCiPolicy,
 	route,
 } from "@hobo/ci-core";
+import { ciQueueDeadlineOpen } from "@hobo/ci-core/store";
 import { z } from "zod";
 import { runnerDownloadFor } from "../bootstrap.js";
 import {
@@ -271,10 +272,7 @@ class QueueDeadlineExpired extends Error {
 }
 
 function assertQueueDeadline(lease: Lease, at: string): void {
-	if (!lease.queueDeadlineAt) return;
-	const deadline = Date.parse(lease.queueDeadlineAt);
-	const now = Date.parse(at);
-	if (!Number.isFinite(deadline) || !Number.isFinite(now) || deadline <= now)
+	if (!ciQueueDeadlineOpen(lease.queueDeadlineAt, at))
 		throw new QueueDeadlineExpired();
 }
 type DepsImageFallbackLog = {
@@ -729,8 +727,7 @@ export function createIsolatedContainerController(options: {
 		(await options.store.activeLeases()).filter(
 			(lease) =>
 				lease.id !== except &&
-				(lease.provider === "kubernetes" ||
-					lease.provider === "hobo-box-worker") &&
+				lease.provider === "hobo-box-worker" &&
 				LIVE_CONTAINER_STATES.has(lease.state),
 		).length;
 	const prewarm = async (repository?: string) => {
@@ -1327,7 +1324,11 @@ export function createIsolatedContainerController(options: {
 			try {
 				const weights = containerResourceWeightsForRank(rank);
 				const initial = await options.store.get(id);
-				if (initial?.state !== "reserved") return;
+				if (
+					initial?.state !== "reserved" ||
+					initial.provider !== "hobo-box-worker"
+				)
+					return;
 				const emptyBlocked = jitEmptyExitLaunchBlocked(
 					emptyExitLoops,
 					jitEmptyExitKey(
@@ -1728,7 +1729,11 @@ export function createIsolatedContainerController(options: {
 		},
 		async reconcile(id: string, forceStop?: boolean) {
 			let lease = await options.store.get(id);
-			if (!lease || !LIVE_CONTAINER_STATES.has(lease.state)) return;
+			if (
+				lease?.provider !== "hobo-box-worker" ||
+				!LIVE_CONTAINER_STATES.has(lease.state)
+			)
+				return;
 			const reservedJobId = lease.jobId;
 			let runnerCustodyHoldsActive = false;
 			let runnerAssignment:

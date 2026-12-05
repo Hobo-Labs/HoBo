@@ -1,7 +1,7 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, unicorn/no-useless-fallback-in-spread -- SAFETY: standardCamps preserves its public string input validation and optional label omission contract. */
 import { CAMP_TIERS, type CampTier, DEFAULT_CAMP_TIERS } from "@hobo/core";
 
-import { camp } from "./camp.js";
+import { camp, requireCampEnvironmentType } from "./camp.js";
 import type { Camp } from "./types.js";
 
 const TIER_PURPOSE: Readonly<Record<CampTier, string>> = Object.freeze({
@@ -21,11 +21,7 @@ export function standardCamps(
 	envType: string,
 	options: StandardCampsOptions = {},
 ): readonly Camp[] {
-	if (typeof envType !== "string" || envType.length === 0) {
-		throw new TypeError(
-			"standardCamps requires an environment type — tier and environment are separate axes and neither is guessed",
-		);
-	}
+	requireCampEnvironmentType(envType);
 
 	const tiers = options.tiers ?? DEFAULT_CAMP_TIERS;
 	if (tiers.length === 0) {

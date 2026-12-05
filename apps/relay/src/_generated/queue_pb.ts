@@ -10,27 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file queue.proto.
  */
 export const file_queue: GenFile = /*@__PURE__*/
-  fileDesc("CgtxdWV1ZS5wcm90bxIOaG9iby5jaS52ZXJjZWwiKAoRSG9zdGVkUXVldWVXYWtldXASEwoLZGVsaXZlcnlfaWQYASABKAkiMQoRSG9zdGVkUXVldWVSZXBhaXISDgoGc291cmNlGAEgASgJEgwKBG5hbWUYAiABKAkingEKE0hvc3RlZFF1ZXVlRGVsaXZlcnkSDAoEa2luZBgBIAEoCRITCgtkZWxpdmVyeV9pZBgCIAEoCRINCgVldmVudBgDIAEoCRIXCg9pbnN0YWxsYXRpb25faWQYBCABKAESFQoNcmVwb3NpdG9yeV9pZBgFIAEoARIQCghyYXdfYm9keRgGIAEoDBITCgtyZWNlaXZlZF9hdBgHIAEoCSJ7Cg9Ib3N0ZWRMZWFzZVN0ZXASDAoEa2luZBgBIAEoCRIQCghsZWFzZV9pZBgCIAEoCRIMCgRzdGVwGAMgASgJEgkKAW4YBCABKA0SLwoDam9iGAUgASgLMiIuaG9iby5jaS52ZXJjZWwuSG9zdGVkTGVhc2VTdGVwSm9iIqQBChJIb3N0ZWRMZWFzZVN0ZXBKb2ISCgoCaWQYASABKAESDgoGcnVuX2lkGAIgASgBEhMKC3J1bl9hdHRlbXB0GAMgASgNEhUKDXJlcG9zaXRvcnlfaWQYBCABKAESFwoPaW5zdGFsbGF0aW9uX2lkGAUgASgBEhIKCnJlcG9zaXRvcnkYBiABKAkSGQoRaXNvbGF0ZWRfcmVxdWlyZWQYByABKAhiBnByb3RvMw");
-
-/**
- * A GitHub delivery was committed to the inbox and may be processed. Sent by
- * relays before ADR-0179 phase 4b; the stateless relay acknowledges it.
- *
- * @generated from message hobo.ci.vercel.HostedQueueWakeup
- */
-export type HostedQueueWakeup = Message<"hobo.ci.vercel.HostedQueueWakeup"> & {
-  /**
-   * @generated from field: string delivery_id = 1;
-   */
-  deliveryId: string;
-};
-
-/**
- * Describes the message hobo.ci.vercel.HostedQueueWakeup.
- * Use `create(HostedQueueWakeupSchema)` to create a new message.
- */
-export const HostedQueueWakeupSchema: GenMessage<HostedQueueWakeup> = /*@__PURE__*/
-  messageDesc(file_queue, 0);
+  fileDesc("CgtxdWV1ZS5wcm90bxIOaG9iby5jaS52ZXJjZWwiMQoRSG9zdGVkUXVldWVSZXBhaXISDgoGc291cmNlGAEgASgJEgwKBG5hbWUYAiABKAkingEKE0hvc3RlZFF1ZXVlRGVsaXZlcnkSDAoEa2luZBgBIAEoCRITCgtkZWxpdmVyeV9pZBgCIAEoCRINCgVldmVudBgDIAEoCRIXCg9pbnN0YWxsYXRpb25faWQYBCABKAESFQoNcmVwb3NpdG9yeV9pZBgFIAEoARIQCghyYXdfYm9keRgGIAEoDBITCgtyZWNlaXZlZF9hdBgHIAEoCSJ7Cg9Ib3N0ZWRMZWFzZVN0ZXASDAoEa2luZBgBIAEoCRIQCghsZWFzZV9pZBgCIAEoCRIMCgRzdGVwGAMgASgJEgkKAW4YBCABKA0SLwoDam9iGAUgASgLMiIuaG9iby5jaS52ZXJjZWwuSG9zdGVkTGVhc2VTdGVwSm9iIqQBChJIb3N0ZWRMZWFzZVN0ZXBKb2ISCgoCaWQYASABKAESDgoGcnVuX2lkGAIgASgBEhMKC3J1bl9hdHRlbXB0GAMgASgNEhUKDXJlcG9zaXRvcnlfaWQYBCABKAESFwoPaW5zdGFsbGF0aW9uX2lkGAUgASgBEhIKCnJlcG9zaXRvcnkYBiABKAkSGQoRaXNvbGF0ZWRfcmVxdWlyZWQYByABKAhiBnByb3RvMw");
 
 /**
  * The private queue invokes independent scheduled or continuation repair.
@@ -54,7 +34,7 @@ export type HostedQueueRepair = Message<"hobo.ci.vercel.HostedQueueRepair"> & {
  * Use `create(HostedQueueRepairSchema)` to create a new message.
  */
 export const HostedQueueRepairSchema: GenMessage<HostedQueueRepair> = /*@__PURE__*/
-  messageDesc(file_queue, 1);
+  messageDesc(file_queue, 0);
 
 /**
  * A signature-verified GitHub delivery, carried by the intake topic in place
@@ -104,7 +84,7 @@ export type HostedQueueDelivery = Message<"hobo.ci.vercel.HostedQueueDelivery"> 
  * Use `create(HostedQueueDeliverySchema)` to create a new message.
  */
 export const HostedQueueDeliverySchema: GenMessage<HostedQueueDelivery> = /*@__PURE__*/
-  messageDesc(file_queue, 2);
+  messageDesc(file_queue, 1);
 
 /**
  * One lifecycle step of one lease, sent delayed to the lease-steps topic with
@@ -144,7 +124,7 @@ export type HostedLeaseStep = Message<"hobo.ci.vercel.HostedLeaseStep"> & {
  * Use `create(HostedLeaseStepSchema)` to create a new message.
  */
 export const HostedLeaseStepSchema: GenMessage<HostedLeaseStep> = /*@__PURE__*/
-  messageDesc(file_queue, 3);
+  messageDesc(file_queue, 2);
 
 /**
  * The job a lease serves: enough for a step to rebuild a lease the cache lost.
@@ -193,5 +173,5 @@ export type HostedLeaseStepJob = Message<"hobo.ci.vercel.HostedLeaseStepJob"> & 
  * Use `create(HostedLeaseStepJobSchema)` to create a new message.
  */
 export const HostedLeaseStepJobSchema: GenMessage<HostedLeaseStepJob> = /*@__PURE__*/
-  messageDesc(file_queue, 4);
+  messageDesc(file_queue, 3);
 

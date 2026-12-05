@@ -38,6 +38,8 @@ jobs:
             .hobo/ci.json
             scripts/ci/provider-ledger.mts
             scripts/ci/route-runner.mts
+            scripts/ci/pool-routing.mts
+            packages/ci/core/src/pool-authorization.ts
             scripts/ci/routing-slip-probe.mts
             scripts/ci/runner-routing.mts
             scripts/ci/pool-routing.mts

@@ -2,9 +2,10 @@
  * can-deploy dimension for secretless-first config schemas (ADR-0027).
  * Fail-closed on over-privileged ranking, malformed static hatch, plaintext defaults.
  */
+
+import { validateConfigFields } from "@hobo/core";
 import {
 	type ConfigSchema,
-	SECRET_SOURCE_RANKS,
 	type SecretSourceRank,
 	sourceRankIndex,
 } from "./config-schema.js";
@@ -21,7 +22,6 @@ function assertTtl(ttl: string): void {
 
 export type ConfigGateReason = Readonly<{
 	code:
-		| "sensitive-default"
 		| "static-escape-forbidden"
 		| "static-escape-ttl"
 		| "static-escape-rotation"
@@ -92,6 +92,22 @@ export function evaluateSecretlessConfigGate(
 		};
 	}
 
+	try {
+		validateConfigFields(input.schema.fields);
+	} catch {
+		return {
+			ok: false,
+			dimension: "secretless-config",
+			reasons: [
+				{
+					code: "schema-malformed",
+					message: "invalid config field declaration",
+				},
+			],
+			summary: "blocked: malformed config schema",
+			allowedSources: allowed,
+		};
+	}
 	const json = JSON.stringify(input.schema);
 	if (
 		/"password"\s*:\s*"[^"]+"/i.test(json) ||
@@ -105,22 +121,6 @@ export function evaluateSecretlessConfigGate(
 	}
 
 	for (const [name, field] of Object.entries(input.schema.fields)) {
-		if (field.sensitive && field.defaultValue !== undefined) {
-			reasons.push({
-				code: "sensitive-default",
-				field: name,
-				message: `sensitive field ${name} has a default value (forbidden)`,
-			});
-		}
-		// SAFETY: assertion required at this I/O or test boundary.
-		if (!(SECRET_SOURCE_RANKS as readonly string[]).includes(field.source)) {
-			reasons.push({
-				code: "unknown-source",
-				field: name,
-				message: `field ${name} has unknown source ${field.source}`,
-			});
-			continue;
-		}
 		if (!allowed.includes(field.source)) {
 			reasons.push({
 				code: "static-escape-forbidden",
@@ -147,7 +147,7 @@ export function evaluateSecretlessConfigGate(
 			}
 		}
 		// Ranking hygiene: sensitive should not prefer camp-value.
-		if (field.sensitive && field.source === "camp-value") {
+		if (field.sensitivity === "sensitive" && field.source === "camp-value") {
 			reasons.push({
 				code: "unknown-source",
 				field: name,

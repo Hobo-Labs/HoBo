@@ -9,6 +9,7 @@ import {
 	ConfigurationSchema,
 	ConnectionSchema,
 	ciFinancialPlanHash,
+	ciPayerId,
 	ciRequestDigest,
 	ciReservationId,
 	createCiSharedBudgetHooks,
@@ -159,7 +160,7 @@ describe("isolated worker deps image selection", () => {
 						offers: [
 							create(OfferSchema, {
 								id: "box-isolated",
-								provider: "kubernetes",
+								provider: "hobo-box-worker",
 								providerAccountId: "box",
 								enabled: true,
 								runsOn: "hobo-isolated-worker",
@@ -357,7 +358,7 @@ describe("isolated worker deps image selection", () => {
 					key: "provider.cost",
 					workload: "ci",
 					unit: "USD.micros",
-					target: "other-account",
+					target: "hobo-box-worker:other-account",
 					maximum: 0,
 				},
 			],
@@ -405,7 +406,10 @@ describe("isolated worker deps image selection", () => {
 				observedAt: NOW,
 				validUntil: "2026-12-31T23:59:59Z",
 				providerAccounts: [
-					{ providerAccountId: "box", limitMicros: policy.limitMicros },
+					{
+						providerAccountId: "hobo-box-worker:box",
+						limitMicros: policy.limitMicros,
+					},
 				],
 			}),
 		});
@@ -435,7 +439,7 @@ describe("isolated worker deps image selection", () => {
 					financialPlanHash: ciFinancialPlanHash(lease),
 					providerAccounts: [
 						{
-							providerAccountId: lease.providerAccountId,
+							providerAccountId: ciPayerId(lease),
 							liabilityMicros: lease.reservedPaidMicros,
 						},
 					],

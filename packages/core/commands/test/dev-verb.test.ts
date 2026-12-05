@@ -189,6 +189,25 @@ describe("hobo dev boots a runtime-local Camp offline", () => {
 		});
 	});
 
+	it("reports a configured host failure without running a local probe", async () => {
+		const cli = createHoboCli({
+			commands: {
+				dev: createDevCommand({
+					serveProject: async () => {
+						throw new TypeError("unsupported componentHost");
+					},
+				}),
+			},
+		});
+		const result = await cli.run(["dev", "--json", "--verbose"], {
+			cwd: process.cwd(),
+		});
+		expect(result.exitCode).not.toBe(0);
+		expect(result.stdout + result.stderr).toContain(
+			"unsupported componentHost",
+		);
+	});
+
 	it("falls back to the shell stub when no runtime is injected", async () => {
 		await withProject(async (cwd) => {
 			const result = await createHoboCli().run(["dev", "--json"], { cwd });

@@ -36,7 +36,7 @@
         "entitlementClaims": []
       }
     ],
-    "commitmentHash": "sha256:15f76ed52b0c301b38caa0b72ec2ae0215f14a775825619d7d3bd82048c9c503",
+    "commitmentHash": "sha256:02264dfa14797a218527ab770b76ae240976181cac78ed72623f95c80e54e7b5",
     "evidence": {
       "budget": {
         "budgetId": "budget",
@@ -79,8 +79,6 @@
           "entitlementId": "",
           "minimumQuantity": 0,
           "roundUpQuantity": false,
-          "fixedCostMicros": 0,
-          "transitionCostMicros": 0,
           "components": []
         }
       ],
@@ -113,7 +111,7 @@
   "observationBackoffMs": 10,
   "maximumObservationAttempts": 3,
   "horizonEndMs": 50000,
-  "planDigest": "sha256:652b30e697c9a70d9743cd95429cd21da01a787a38dad1b11e9c0d777b3b591a",
+  "planDigest": "sha256:756dfbb10a7596461274fe48ec0717387507fb9e8b06b5bf7e0ce7a39b158dc1",
   "workloadEffectsJson": "{\"schemaVersion\":\"hobo.effect-spec/v1\",\"purity\":\"pure\",\"capabilities\":[],\"domains\":[]}",
   "workloadResilienceJson": "{\"schemaVersion\":\"hobo.resilience-profile/v1\",\"id\":\"workload\",\"strategies\":[{\"kind\":\"timeout\",\"deadlineMs\":100}],\"neverRetry\":[\"policy.Decided\",\"terminal\",\"cancellation\"]}",
   "workloadContractDigest": "sha256:f632e78cdaf582eb2e8b7e709dff6ba0391ff1cafbae0c38c57fdfce88d33438",

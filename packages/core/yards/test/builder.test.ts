@@ -466,8 +466,25 @@ describe("camp builder", () => {
 		);
 	});
 
-	it("infers envType from the name when none is stated, exactly as camp() does", () => {
-		expect(buildCamp("prod").envType).toBe(camp("prod").envType);
-		expect(buildCamp("staging").envType).toBe("staging");
+	it("rejects an external Camp with no environment type on attachment", () => {
+		const { envType, ...missingType } = buildCamp("prod", (c) => c.preview());
+		expect(envType).toBe("ephemeral");
+
+		expect(() => buildYard("aws", "shop", (y) => y.camp(missingType))).toThrow(
+			/envType/,
+		);
+	});
+
+	it("requires an environment declaration on named and nested Camps", () => {
+		expect(() => buildCamp("prod")).toThrow(/envType/);
+		expect(() => buildCamp("prod", (c) => c.label("owner", "shop"))).toThrow(
+			/envType/,
+		);
+		expect(() =>
+			buildYard("aws", "public", (y) =>
+				y.camp("prod", (c) => c.require("gpu")),
+			),
+		).toThrow(/envType/);
+		expect(buildCamp("prod", (c) => c.preview()).envType).toBe("ephemeral");
 	});
 });

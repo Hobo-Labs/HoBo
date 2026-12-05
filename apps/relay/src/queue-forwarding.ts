@@ -1,21 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { JsonValue } from "@bufbuild/protobuf";
 import type { RetryHandler } from "@vercel/queue";
-import { z } from "zod";
 import { StoreUnavailable } from "./store-unavailable.js";
-import { type QueueMessage, QueueMessageSchema } from "./worker.js";
-
-const Wakeup = z.union([
-	z.object({ deliveryId: z.string().regex(/^[A-Za-z0-9-]{1,100}$/) }).strict(),
-	z
-		.object({
-			source: z.enum(["static", "hobo-ci"]),
-			name: z.literal("hobo-ci-repair"),
-		})
-		.strict(),
-	z.null(),
-]);
-const MAX_BODY = 4096;
 
 function relayOrigin(value: string): string {
 	const url = new URL(value);
@@ -30,17 +16,6 @@ function relayOrigin(value: string): string {
 	)
 		throw new Error("invalid queue handoff origin");
 	return url.origin;
-}
-
-/** Drop nonessential producer metadata before forwarding a durable wakeup. */
-export function normalizeQueueWakeup(
-	message: QueueMessage,
-): z.infer<typeof Wakeup> {
-	message = QueueMessageSchema.parse(message);
-	if (message === null) return null;
-	if ("deliveryId" in message)
-		return Wakeup.parse({ deliveryId: message.deliveryId });
-	return Wakeup.parse({ source: message.source, name: message.name });
 }
 
 /**
@@ -147,26 +122,6 @@ export const redeliverRefusedWakeup: RetryHandler = (error, metadata) => {
  * {@link QueueHandoffError} at once, and redelivery is the queue's job
  * ({@link redeliverRefusedWakeup}), not a loop inside a running function.
  */
-export async function forwardQueueWakeup(options: {
-	origin: string;
-	secret: string;
-	message: unknown;
-	fetch?: typeof fetch;
-	timeoutMs?: number;
-	/** Clock for an HTTP-date `Retry-After`; injectable for tests. */
-	now?: () => number;
-}): Promise<void> {
-	const { message, ...transport } = options;
-	return forwardQueueHandoff({
-		...transport,
-		body: normalizeQueueWakeup(QueueMessageSchema.parse(message)),
-	});
-}
-
-/**
- * The handoff itself, for a body already in its wire form: the stateless
- * relay's messages (`relay-queue.ts`), or the pre-4b wakeup above.
- */
 export async function forwardQueueHandoff(options: {
 	origin: string;
 	secret: string;
@@ -211,11 +166,6 @@ export async function forwardQueueHandoff(options: {
 		);
 }
 
-/** A scheduled or self-continued repair, as opposed to a webhook delivery. */
-function isRepairTick(message: z.infer<typeof Wakeup>): boolean {
-	return message !== null && "name" in message;
-}
-
 /** How the handoff reads and classifies the messages it carries. */
 export type QueueHandoffCodec<Message> = Readonly<{
 	/** Parse the JSON body; throw for anything that is not a message. */
@@ -225,22 +175,6 @@ export type QueueHandoffCodec<Message> = Readonly<{
 	/** The largest body read, in bytes. */
 	maxBodyBytes: number;
 }>;
-
-/** The pre-4b handoff: wakeups and repairs, a few bytes each. */
-const WAKEUP_CODEC: QueueHandoffCodec<z.infer<typeof Wakeup>> = {
-	parse: (value) => Wakeup.parse(value),
-	isRepairTick,
-	maxBodyBytes: MAX_BODY,
-};
-
-/** Authenticate before reading a bounded payload and run only the active worker. */
-export function createQueueWakeupHandler(options: {
-	origin: string;
-	secret: string;
-	run(message: z.infer<typeof Wakeup>): Promise<void>;
-}): (request: Request) => Promise<Response> {
-	return createQueueHandoffHandler({ ...options, codec: WAKEUP_CODEC });
-}
 
 /**
  * The handoff's receiving side for any message kind the codec parses: the

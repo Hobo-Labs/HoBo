@@ -264,8 +264,7 @@ session discovery may use a separate HTTPS host, but placement credentials and
 claim tokens cannot be forwarded there. Session, placement, and claim POSTs
 refuse redirects. `test/broker-remote-*.test.ts` pins this HTTP boundary.
 Cloudflare/Vercel credentials select exact-resource resolvers unless an explicit
-Pulumi adapter or live Pulumi setting takes precedence. `HOBO_DEPLOY_RESOLVERS`
-is retained as a compatibility spelling and no longer selects fixture uploads.
+Pulumi adapter or live Pulumi setting takes precedence.
 
 `identity agent discover|register|status|claim|poll|token|rotate|revoke` exposes
 `@hobo/identity-auth-md` in the composed CLI. An explicitly selected broker can advertise

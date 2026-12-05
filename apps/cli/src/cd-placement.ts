@@ -25,7 +25,6 @@ import {
 	type PlannerRegistry,
 } from "@hobo/control-plane";
 import type { TrustedVault } from "@hobo/core";
-import { PULUMI_PROGRAM_DRIVER } from "@hobo/iac-pulumi";
 import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secrets-claim-adapters";
 import { relayServiceOf } from "@hobo/yard-vercel";
 import type { Yard } from "@hobo/yards";
@@ -500,7 +499,6 @@ export function createCdVercelUpCommand<R extends YardRuntime>(
 					...deps.runtime,
 					registry: yardsRegistry(yards),
 					executor: createInProcessExecutor({
-						legacyDriver: PULUMI_PROGRAM_DRIVER,
 						iac: routePreparedPlacements(provider),
 					}),
 				})

@@ -12,14 +12,14 @@
   },
   "interactions": [
     {
-      "description": "legacy full-state write is rejected",
+      "description": "account snapshots cannot be written through the read endpoint",
       "request": {
         "method": "PUT",
         "path": "/ci/accounts/self/account",
         "body": {}
       },
       "response": {
-        "status": 410
+        "status": 404
       }
     },
     {

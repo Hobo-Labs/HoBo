@@ -56,7 +56,7 @@ describe("CI routing budget properties", () => {
 					});
 					const lease = create(LeaseSchema, {
 						accountId: "account",
-						provider: "other-provider",
+						provider: "github",
 						providerAccountId: "other-account",
 						state,
 						reservedPaidMicros: exposure,
@@ -88,7 +88,7 @@ describe("CI routing budget properties", () => {
 	});
 });
 
-it("uses the highest exposure for every offer sharing a provider account", () => {
+it("refuses duplicate offers sharing a provider account regardless of order", () => {
 	fc.assert(
 		fc.property(
 			fc.integer({ min: 0, max: 1000 }),
@@ -144,9 +144,45 @@ it("uses the highest exposure for every offer sharing a provider account", () =>
 							},
 						],
 					};
-				expect(route(a, [], NOW, { providers }) !== undefined).toBe(allow);
+				expect(route(a, [], NOW, { providers: providers })).toBeUndefined();
 				a.offers.reverse();
-				expect(route(a, [], NOW, { providers }) !== undefined).toBe(allow);
+				expect(route(a, [], NOW, { providers: providers })).toBeUndefined();
+			},
+		),
+		{ seed: 614451, numRuns: 400 },
+	);
+});
+
+it("counts provider spending before admitting an offer", () => {
+	fc.assert(
+		fc.property(
+			fc.integer({ min: 0, max: 500 }),
+			fc.integer({ min: 0, max: 100 }),
+			fc.integer({ min: 1, max: 100 }),
+			(cap, spent, cost) => {
+				const offer = create(OfferSchema, {
+					id: "offer",
+					provider: "department",
+					providerAccountId: "provider-account",
+					backend: "private-worker",
+					enabled: true,
+					bridgeAcknowledged: true,
+					priceMicrosPerMinute: cost,
+					budgetMicros: cap,
+					spentMicros: spent,
+					concurrency: 2,
+					observedAt: "2026-10-26T00:00:00.000Z",
+					validUntil: "2026-11-01T00:00:00.000Z",
+				});
+				const account = create(AccountSchema, {
+					id: "account",
+					budgetMicros: 1_000_000,
+					maxRuntimeMinutes: 1,
+					offers: [offer],
+				});
+				expect(
+					route(account, [], NOW, { providers: providers }) !== undefined,
+				).toBe(spent + cost <= cap);
 			},
 		),
 		{ seed: 614451, numRuns: 400 },
@@ -204,9 +240,9 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 						validUntil: "2026-11-01T00:00:00.000Z",
 					}),
 				);
-				expect(route(account, [], NOW, { providers })?.offer.id).toBe(
-					"other-provider",
-				);
+				expect(
+					route(account, [], NOW, { providers: providers }),
+				).toBeUndefined();
 			},
 		),
 		{ seed: 614452, numRuns: 100 },

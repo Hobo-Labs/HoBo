@@ -302,7 +302,6 @@ export class TrailRunner {
 				this.flags.define({
 					key: flagKey,
 					percentage: 0,
-					defaultValue: false,
 					metadata: { tenant: this.tenant, trail: composed.id },
 				});
 				for (const p of ramps) {

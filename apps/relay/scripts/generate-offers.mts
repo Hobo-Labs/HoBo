@@ -1,7 +1,4 @@
-import { execFileSync } from "node:child_process";
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
 import { toJson } from "@bufbuild/protobuf";
 import { PricingCatalogSchema, parseDecimal } from "@hobo/economics-pricing";
 import {
@@ -10,6 +7,7 @@ import {
 	parseProviderManifest,
 	toPricingCatalog,
 } from "@hobo/manifest-provider";
+import { formatGenerated } from "./format-generated.mjs";
 
 type Unit =
 	| "commands"
@@ -270,19 +268,7 @@ const destination = new URL(
 	"../src/_generated-assets/relay-offers.ts",
 	import.meta.url,
 );
-const generated = execFileSync(
-	process.execPath,
-	[
-		createRequire(import.meta.url).resolve("@biomejs/biome/bin/biome"),
-		"format",
-		`--stdin-file-path=${fileURLToPath(destination)}`,
-	],
-	{
-		cwd: new URL("../../../", import.meta.url),
-		input: source_,
-		encoding: "utf8",
-	},
-);
+const generated = await formatGenerated(source_, destination);
 if (process.argv.includes("--check")) {
 	if ((await readFile(destination, "utf8").catch(() => "")) !== generated)
 		throw new Error("relay offers are stale; run scripts/generate-offers.mts");

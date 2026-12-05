@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import fc from "fast-check";
-import {
-	AGENT37_OVERFLOW_RUNNER_LABEL,
-	divertSaturatedPrBatch,
-} from "../ci/route-runner.mts";
+import { divertSaturatedPrBatch } from "../ci/route-runner.mts";
+
+const AGENT37_OVERFLOW_RUNNER_LABEL = "hobo-agent37";
+
 import {
 	external,
 	LABEL,
@@ -35,6 +35,7 @@ it("HOB-23: a saturated PR batch's diversion has no priority order within a pric
 		const seen = new Map<string, number>();
 		for (let index = 0; index < 240; index += 1) {
 			const decision = await divertSaturatedPrBatch({
+				authorizePrepaid: async () => true,
 				read,
 				repository: "o/r",
 				ownRunId: 99,
@@ -45,7 +46,10 @@ it("HOB-23: a saturated PR batch's diversion has no priority order within a pric
 				limits: LIMITS,
 				now: () => NOW,
 				sleep: async () => {},
-				candidates: [external("boat", "boat")],
+				candidates: [
+					external(AGENT37_OVERFLOW_RUNNER_LABEL, "agent37"),
+					external("boat", "boat"),
+				],
 				publicRepository: true,
 				runId: `batch-${index}`,
 			});

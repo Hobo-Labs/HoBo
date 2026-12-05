@@ -9,7 +9,6 @@ import {
 	type RunnerVerificationSelection,
 	selectRunnerVerification,
 } from "../../packages/ci/core/src/runner-routing/tiers.ts";
-import { OVERFLOW_BACKEND_ORDER } from "../../packages/providers/ci/runner-catalog/src/runner-tier-order.ts";
 import { trustedGithubTarget } from "./github-target.mts";
 import {
 	askSlip,
@@ -302,16 +301,23 @@ export async function planRunnerVerification(input: {
 			freeSlots: available ? 1 : 0,
 		};
 	});
+	const members = [
+		member("fleet", true),
+		...overflow,
+		member("local", settings.localRunner),
+		member("github", true),
+	];
+	const chosen = slip.ok
+		? members.filter(
+				(entry) =>
+					entry.runsOn.toLowerCase() === slip.decision.runner.toLowerCase(),
+			)
+		: [];
 	const selection = selectRunnerVerification({
-		overflowOrder: OVERFLOW_BACKEND_ORDER,
-		members: [
-			member("fleet", true),
-			...overflow,
-			member("local", settings.localRunner),
-			member("github", true),
-		],
+		members,
 		unknownMembers: unknown,
 		localSignoffEnabled: input.localSignoffEnabled,
+		selectedMemberId: chosen.length === 1 ? chosen[0]?.id : undefined,
 	});
 	if (selection.kind !== "runner")
 		return incompleteQueue

@@ -28,6 +28,10 @@ afterEach(() => {
 async function relayEnvironment() {
 	const directory = mkdtempSync(join(tmpdir(), "hobo-ci-agent-relay-"));
 	directories.push(directory);
+	const webhookFile = join(directory, "webhook-secret");
+	writeFileSync(webhookFile, "webhook-secret-for-tests-only-0123456789", {
+		mode: 0o600,
+	});
 	const keyPath = join(directory, "app-key.pem");
 	const tokenPath = join(directory, "tokens.json");
 	writeFileSync(
@@ -68,7 +72,7 @@ async function relayEnvironment() {
 			HOBO_CI_GITHUB_APP_ID: "123",
 			HOBO_CI_GITHUB_APP_KEY_FILE: keyPath,
 			HOBO_CI_CONTROL_TOKENS_FILE: tokenPath,
-			HOBO_CI_WEBHOOK_SECRET: "webhook-secret-for-tests-only-0123456789",
+			HOBO_CI_WEBHOOK_SECRET_FILE: webhookFile,
 			HOBO_CI_DB: join(directory, "relay.sqlite"),
 		},
 	};

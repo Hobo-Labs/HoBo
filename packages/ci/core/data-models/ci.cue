@@ -1,5 +1,7 @@
 package ci
 
+import "list"
+
 
 #SandboxAllowance: {
  cpuVcpuMs: int & >=0
@@ -58,7 +60,7 @@ package ci
  validUntil: string & !=""
  sourceUrl: string & =~"^https://"
  bridgeAcknowledged: bool
- backend?: string & =~"^[A-Za-z0-9_-]{0,80}$"
+ backend: string & =~"^[A-Za-z0-9_-]{1,80}$"
  sandboxPricing?: #SandboxPricing
  sandboxAllowance?: #SandboxAllowance
 
@@ -73,7 +75,7 @@ package ci
  usageObservedAt?: string
  routingSignalCycles?: [string]: int & >0 & <=4294967295
  routingSignalCrossed?: [string]: bool
- routingStrategy?: "" | "min-cost" | "lowest-total-incremental-cost" | "maximize-credits"
+ routingStrategy?: "" | "min-cost" | "maximize-credits"
  budgetPolicy?: #CommonBudgetPolicyJson
 }
 #Connection: {
@@ -174,6 +176,7 @@ package ci
  jobName?: string
  dispatchingAt?: string
  providerAccountId?: string
+ runsOn?: string & =~"^[A-Za-z0-9_.-]{1,100}$"
  budgetTenantId?: string
  budgetId?: string
  budgetPeriodId?: string
@@ -192,6 +195,7 @@ package ci
    budgetPolicyRevision: string & !=""
    budgetPolicyDigest: string & !=""
    providerAccountId: string & !=""
+   runsOn: string & !=""
    budgetAdmissionAttempt: int & >=1 & <=4294967295
   }
  }
@@ -202,7 +206,7 @@ package ci
 #SequencedCiEvent: {seq: int & >0, event: #CiEvent}
 #CiEventPage: {events?: [...#SequencedCiEvent], cursor?: int & >=0, more?: bool, truncated?: bool}
 
-#Ci: #SandboxMeasuredUsage | #SandboxAllowance | #SandboxPricing | #DesiredCiPolicy | #BudgetSignal | #BudgetRoutingPolicy | #Offer | #Account | #Connection | #Configuration | #ConfigurationState | #ControlRecord | #AccountState | #RepositorySetupRequest | #ReconcileRequest | #ControlCredential | #ControlCredentials | #Job | #Lease | #CiEvent | #Snapshot | #SequencedCiEvent | #CiEventPage | #PipelineStep | #Pipeline | #PipelineStepResult | #PipelineArtifact | #PipelineResult
+#Ci: #SandboxMeasuredUsage | #SandboxAllowance | #SandboxPricing | #DesiredCiPolicy | #BudgetSignal | #Offer | #Account | #Connection | #Configuration | #ConfigurationState | #ControlRecord | #AccountState | #RepositorySetupRequest | #ReconcileRequest | #ControlCredential | #ControlCredentials | #Job | #Lease | #CiEvent | #Snapshot | #SequencedCiEvent | #CiEventPage | #PipelineStep | #Pipeline | #PipelineStepResult | #PipelineArtifact | #PipelineResult
 
 #PipelineStep: {id: string & !="", argv: [string & !="", ...string], cwd: string, env: [string & !="__proto__"]: string}
 #Pipeline: {
@@ -227,20 +231,19 @@ package ci
  thresholdUsd: number & >=0
  budgetUsd: number & >=0
  netSpentUsd: number
- cycle: int & >=0 & <=4294967295
- signalKey: string & =~"^budget:"
- identity?: #CiBudgetIdentity
- policyDigest?: string
- crossed?: bool
- if identity == _|_ { budgetUsd: >0, cycle: >0 }
+ cycle: int & >=0 & <4294967295
+ signalKey: string & =~"^budget:v2:"
+ identity: #CiBudgetIdentity
+ policyDigest: string & =~"^[a-f0-9]{64}$"
+ crossed: bool
 }
 #CiBudgetIdentity: {tenantId: string & !="", budgetId: string & !="", periodId: string & !="", policyRevision: string & !=""}
 #BudgetSignal: {
  type: "budget.ThresholdCrossed"
- data: #BudgetSignalData & {cycle: >0, thresholdUsd: number, netSpentUsd: >=thresholdUsd, crossed?: true}
+ data: #BudgetSignalData & {cycle: >0, thresholdUsd: number, netSpentUsd: >=thresholdUsd, crossed: true}
 } | {
  type: "budget.Recovered"
- data: #BudgetSignalData & {cycle: >0, thresholdUsd: number, netSpentUsd: <thresholdUsd, crossed?: false}
+ data: #BudgetSignalData & {cycle: >0, thresholdUsd: number, netSpentUsd: <thresholdUsd, crossed: false}
 } | {
  type: "budget.StateReset"
  data: #BudgetSignalData & {
@@ -253,14 +256,6 @@ package ci
   if budgetUsd > 0 {crossed: false}
  }
 }
-#BudgetRoutingRule: {thresholdFraction: number & >0 & <=1, offerIds: [...(string & !="")]}
-#BudgetRoutingPolicy: {
- accountId: string & !="", tenantId: string & !=""
- normalOfferIds: [...(string & !="")]
- thresholds: [#BudgetRoutingRule, ...#BudgetRoutingRule]
- budgetPolicy?: #CommonBudgetPolicyJson
-}
-
 // Desired policy does not contain runtime-owned balances, observations or leases.
 #CiProviderScaleSet: {
  name: string, namespace: string
@@ -284,7 +279,7 @@ package ci
  id: string & =~"^[A-Za-z0-9_-]{1,80}$"
  kind: string & =~"^[A-Za-z0-9_-]{1,80}$"
  connectionRef: string & !=""
- runsOn: string & =~"^[A-Za-z0-9_.-]{1,100}$"
+ runsOn: string & =~"^[A-Za-z0-9_.-]{1,100}$" & !~"(?i)^hobo$"
  enabled?: bool
  scaleSet?: #CiProviderScaleSet
  engine?: #CiProviderEngine
@@ -296,17 +291,29 @@ package ci
 }
 #CiPolicyPool: {label: "hobo", os: "linux", architecture: "x64"}
 #CiPolicyBudget: {scope: "ci-account", currency: "USD", limitMicros?: int & >=0 & <=9007199254740991, period: "manual", timeZone: "UTC"}
-#CiPolicyThreshold: {fraction: number & >0 & <=1, allow?: [...(string & =~"^[A-Za-z0-9_-]{1,80}$")]}
-#CiPolicyRouting: {strategy: "lowest-total-incremental-cost" | "min-cost" | "maximize-credits", noEligibleProvider: "queue", unknownAllocation: "zero"}
+#CiPolicyThreshold: {fraction: number & >0 & <=1, allow?: [...(string & =~"^[A-Za-z0-9_-]{1,80}$")] & list.UniqueItems()}
+#CiPolicyRouting: {strategy: "min-cost" | "maximize-credits", noEligibleProvider: "queue", unknownAllocation: "zero"}
 #DesiredCiPolicy: {
  accountId: string & =~"^[A-Za-z0-9_-]{1,80}$"
  tenantId: string & =~"^[A-Za-z0-9_-]{1,80}$"
  pool: #CiPolicyPool
- providers: [#CiPolicyProvider, ...#CiPolicyProvider]
+ providers: [#CiPolicyProvider, ...#CiPolicyProvider] & list.MaxItems(100)
+ _providerIds: [for provider in providers {provider.id}] & list.UniqueItems()
  budget: #CiPolicyBudget
  routing: #CiPolicyRouting
- thresholds?: [...#CiPolicyThreshold]
- budgetPolicy?: #CommonBudgetPolicyJson
+ thresholds?: [...(#CiPolicyThreshold & {allow?: [...or(_providerIds)]})] & list.MaxItems(100)
+ if thresholds != _|_ {
+  _fractions: [for t in thresholds {t.fraction}] & list.UniqueItems()
+  if len(thresholds) > 0 { budgetPolicy: #CommonBudgetPolicyJson }
+ }
+ let tenant = tenantId
+ let routingObjective = routing.strategy
+ budgetPolicy?: #CommonBudgetPolicyJson & {
+  tenantId: tenant
+  objective: routingObjective
+  workloads: [...string]
+  _includesCi: true & list.Contains(workloads, "ci")
+ }
 }
 
 // Struct's JSON shape; the canonical @hobo/core parser owns complete shared

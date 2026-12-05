@@ -7,6 +7,6 @@ export const topology = yard("{{name}}-yard", {
 		"{{network}}",
 	],
 	camps: [
-		camp("{{campName}}"),
+		camp("{{campName}}", { envType: "{{envType}}" }),
 	],
 });

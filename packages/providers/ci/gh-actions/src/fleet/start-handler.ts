@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import {
 	type ExecutionClaim,
 	executionKeyId,
+	parseExecutionKey,
+	parseStartBindingInput,
 	type RunnerSlot,
 	type StrictFleetStore,
 } from "@hobo/ci-core/fleet";
@@ -12,7 +14,6 @@ import {
 	startFenceRequestSchema,
 	type VerifiedGithubAssignment,
 } from "./start-fence.js";
-import { parseExecutionKey, parseStartBindingInput } from "./wire.js";
 
 const MAX_BODY = 64 * 1024;
 async function boundedBody(request: Request): Promise<Uint8Array | undefined> {

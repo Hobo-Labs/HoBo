@@ -28,6 +28,16 @@ export type PatternCatalog = {
 	readonly patterns: readonly PatternManifest[];
 };
 
+export function exactPatternMatches(
+	patterns: readonly PatternManifest[],
+	name: string,
+): readonly PatternManifest[] {
+	const ids = patterns.filter((pattern) => pattern.id === name);
+	return ids.length > 0
+		? ids
+		: patterns.filter((pattern) => pattern.aliases.includes(name));
+}
+
 function contains(root: string, file: string): boolean {
 	const child = relative(root, file);
 	return child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child);

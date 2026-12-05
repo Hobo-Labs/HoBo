@@ -107,14 +107,13 @@ function providerKindFieldsAllowed(provider: CiPolicyProvider): boolean {
 	if (capacity.case === "engine" && !kubernetesName.test(capacity.value.name))
 		return false;
 	return provider.kind === "vercel"
-		? provider.location === "" || vercelLocations.has(provider.location)
+		? vercelLocations.has(provider.location ?? "")
 		: provider.location === "";
 }
 
 function validateOffer(offer: Offer): void {
 	if (
 		![
-			"",
 			"gh-actions",
 			"dagger",
 			"cf",
@@ -158,7 +157,10 @@ function validateOffer(offer: Offer): void {
 		if (
 			(offer.provider !== "kubernetes" &&
 				offer.provider !== "hobo-box-worker") ||
-			offer.runsOn !== "hobo-isolated-worker" ||
+			(offer.provider === "hobo-box-worker" &&
+				offer.runsOn !== "hobo-isolated-worker") ||
+			(offer.provider === "kubernetes" &&
+				(!offer.runsOn || offer.runsOn === "hobo-isolated-worker")) ||
 			offer.freeMinutes !== 0 ||
 			offer.priceMicrosPerMinute !== 0 ||
 			offer.budgetMicros !== 0 ||
@@ -185,24 +187,11 @@ function isIsolatedCiOffer(offer: Offer | undefined): boolean {
 	);
 }
 
-function runnerTierCandidateRank(offer: Offer): number | undefined {
-	if (
-		offer.provider === "hobo-box-worker" ||
-		offer.backend === "isolated-container"
-	)
-		return 0;
-	if (offer.provider === "kubernetes" && offer.backend === "gh-actions")
-		return 1;
-	if (offer.provider === "github") return 2;
-	return undefined;
-}
-
 function runnerContract(kind: string): CiProviderContract {
 	return {
-		retireIsolated: kind === "kubernetes" || kind === "hobo-box-worker",
-		defaultBackend: "gh-actions",
+		retireIsolated: kind === "hobo-box-worker",
 		settlement: kind === "vercel" ? "native" : "minutes",
-		workflowBridge: (offer) => !offer.backend || offer.backend === "gh-actions",
+		workflowBridge: (offer) => offer.backend === "gh-actions",
 		isolated: isIsolatedCiOffer,
 		abortIsolated: (offer) => shouldAbortIsolatedLease(kind, offer),
 		validateOffer,
@@ -217,7 +206,6 @@ function runnerContract(kind: string): CiProviderContract {
 				providerKindFieldsAllowed(provider)
 			);
 		},
-		rank: runnerTierCandidateRank,
 	};
 }
 
