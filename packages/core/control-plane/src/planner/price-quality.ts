@@ -33,6 +33,30 @@ export interface CostObjectiveVerdict {
 }
 
 const COST_OBJECTIVES: ReadonlySet<string> = new Set(["cost", "min-cost"]);
+const CATALOG_DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u;
+const MAX_CATALOG_DECIMAL_LENGTH = 128;
+
+export function compareCatalogDecimals(
+	left: string,
+	right: string,
+): number | undefined {
+	if (
+		left.length > MAX_CATALOG_DECIMAL_LENGTH ||
+		right.length > MAX_CATALOG_DECIMAL_LENGTH ||
+		!CATALOG_DECIMAL.test(left) ||
+		!CATALOG_DECIMAL.test(right)
+	)
+		return undefined;
+	const [leftInteger = "", leftFraction = ""] = left.split(".");
+	const [rightInteger = "", rightFraction = ""] = right.split(".");
+	if (leftInteger.length !== rightInteger.length)
+		return leftInteger.length < rightInteger.length ? -1 : 1;
+	if (leftInteger !== rightInteger) return leftInteger < rightInteger ? -1 : 1;
+	const length = Math.max(leftFraction.length, rightFraction.length);
+	const leftPadded = leftFraction.padEnd(length, "0");
+	const rightPadded = rightFraction.padEnd(length, "0");
+	return leftPadded === rightPadded ? 0 : leftPadded < rightPadded ? -1 : 1;
+}
 
 export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
 	if (cost.pricingStatus === "unknown") return "unpriced";
@@ -51,11 +75,9 @@ export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
 	const raw = cost.marginalPrice;
 	if (raw.length === 0) return "unpriced";
 
-	if (!/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u.test(raw)) return "unparseable";
-	const value = Number(raw);
-	if (!Number.isFinite(value) || value < 0) return "unparseable";
+	if (raw.length > MAX_CATALOG_DECIMAL_LENGTH || !CATALOG_DECIMAL.test(raw))
+		return "unparseable";
 	const exactZero = !/[1-9]/u.test(raw);
-	if (value === 0 && !exactZero) return "unparseable";
 	if (cost.pricingStatus === "verified-zero" && !exactZero)
 		return "unparseable";
 
