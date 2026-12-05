@@ -83,6 +83,25 @@ type ProviderOccupancy = Pick<
 	"activeJobs" | "concurrency" | "healthy"
 >;
 
+export function combinedRunnerVisibility(
+	base: RunnerFinancialModel["eligibility"],
+	classes: readonly RunnerFinancialModel["eligibility"][],
+): Pick<
+	RunnerFinancialModel["eligibility"],
+	"publicRepositories" | "privateRepositories"
+> {
+	return {
+		publicRepositories: classes.some(
+			(candidate) => candidate.publicRepositories === "yes",
+		)
+			? "yes"
+			: base.publicRepositories,
+		privateRepositories:
+			base.privateRepositories ||
+			classes.some((candidate) => candidate.privateRepositories),
+	};
+}
+
 function hoboFromFleet(
 	capacity: FleetCapacity,
 	ceiling: number,
@@ -134,27 +153,22 @@ export function runnerProvidersFromAccount(
 			concurrency: _catalogCeiling,
 			...structural
 		} = base;
-		const classes = RUNNER_FINANCIAL_MODELS.filter(
-			(candidate) =>
-				!isolated &&
-				candidate.provider === base.provider &&
-				candidate.binding === base.binding &&
-				candidate.runsOn === base.runsOn,
-		);
+		const classes = isolated
+			? []
+			: RUNNER_FINANCIAL_MODELS.filter(
+					(candidate) =>
+						candidate.provider === base.provider &&
+						candidate.binding === base.binding &&
+						candidate.runsOn === base.runsOn,
+				);
 		const observed: RunnerFinancialModel = {
 			...structural,
 			eligibility: {
 				...base.eligibility,
-				publicRepositories: classes.some(
-					(candidate) => candidate.eligibility.publicRepositories === "yes",
-				)
-					? "yes"
-					: base.eligibility.publicRepositories,
-				privateRepositories:
-					base.eligibility.privateRepositories ||
-					classes.some(
-						(candidate) => candidate.eligibility.privateRepositories,
-					),
+				...combinedRunnerVisibility(
+					base.eligibility,
+					classes.map((candidate) => candidate.eligibility),
+				),
 			},
 			id: offer.id,
 			binding: isolated ? "inject" : base.binding,

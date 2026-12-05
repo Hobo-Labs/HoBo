@@ -70,49 +70,48 @@ function agent37PoolAllowed(provider: CiPolicyProvider): boolean {
 	const network = pool.network;
 	const budget = pool.budget;
 	if (!size || !network || !budget) return false;
-	return (
-		Number.isInteger(pool.minBoxes) &&
-		Number.isInteger(pool.maxBoxes) &&
-		pool.minBoxes >= 0 &&
-		pool.maxBoxes >= pool.minBoxes &&
-		pool.maxBoxes > 0 &&
-		pool.maxBoxes <= 1000 &&
-		["default", "vm", "performance"].includes(pool.type) &&
-		agent37Sizes.has(`${size.cpu}:${size.memory}`) &&
-		(pool.type !== "default" || (pool.region === "us" && size.cpu !== 8)) &&
-		(pool.allowAboveFreeTier || pool.maxBoxes * size.memory <= 32) &&
-		Number.isInteger(size.disk) &&
-		size.disk >= 1 &&
-		size.disk <= 1024 &&
-		["us", "eu", "ap-south"].includes(pool.region) &&
-		pool.template.length <= 255 &&
-		agent37Template.test(pool.template) &&
-		Number.isInteger(pool.idleTtlSeconds) &&
-		pool.idleTtlSeconds >= 60 &&
-		pool.idleTtlSeconds <= 3600 &&
-		Number.isInteger(pool.jobTimeoutSeconds) &&
-		pool.jobTimeoutSeconds >= 1 &&
-		pool.jobTimeoutSeconds <= 19800 &&
-		pool.labels.length >= 1 &&
-		pool.labels.length <= 16 &&
-		new Set(pool.labels).size === pool.labels.length &&
-		pool.labels.every(
+	if (!Number.isInteger(pool.minBoxes) || !Number.isInteger(pool.maxBoxes))
+		return false;
+	if (pool.minBoxes < 0 || pool.maxBoxes < pool.minBoxes) return false;
+	if (pool.maxBoxes <= 0 || pool.maxBoxes > 1000) return false;
+	if (!["default", "vm", "performance"].includes(pool.type)) return false;
+	if (!agent37Sizes.has(`${size.cpu}:${size.memory}`)) return false;
+	if (pool.type === "default" && (pool.region !== "us" || size.cpu === 8))
+		return false;
+	if (!pool.allowAboveFreeTier && pool.maxBoxes * size.memory > 32)
+		return false;
+	if (!Number.isInteger(size.disk) || size.disk < 1 || size.disk > 1024)
+		return false;
+	if (!["us", "eu", "ap-south"].includes(pool.region)) return false;
+	if (pool.template.length > 255 || !agent37Template.test(pool.template))
+		return false;
+	if (!Number.isInteger(pool.idleTtlSeconds)) return false;
+	if (pool.idleTtlSeconds < 60 || pool.idleTtlSeconds > 3600) return false;
+	if (!Number.isInteger(pool.jobTimeoutSeconds)) return false;
+	if (pool.jobTimeoutSeconds < 1 || pool.jobTimeoutSeconds > 19800)
+		return false;
+	if (pool.labels.length < 1 || pool.labels.length > 16) return false;
+	if (new Set(pool.labels).size !== pool.labels.length) return false;
+	if (
+		!pool.labels.every(
 			(label) => labelPattern.test(label) && label.toLowerCase() !== "hobo",
-		) &&
-		network.allow.length >= 1 &&
-		network.allow.length <= 100 &&
-		new Set(network.allow).size === network.allow.length &&
-		network.allow.every(
+		)
+	)
+		return false;
+	if (network.allow.length < 1 || network.allow.length > 100) return false;
+	if (new Set(network.allow).size !== network.allow.length) return false;
+	if (
+		!network.allow.every(
 			(entry) =>
 				agent37Hostname.test(entry) && !agent37RegistryWildcard.test(entry),
-		) &&
-		Number.isSafeInteger(budget.limitMicros) &&
-		budget.limitMicros >= 0 &&
-		budget.period === "month" &&
-		Number.isInteger(budget.maxCreatesPerHour) &&
-		budget.maxCreatesPerHour >= 1 &&
-		budget.maxCreatesPerHour <= 10000
-	);
+		)
+	)
+		return false;
+	if (!Number.isSafeInteger(budget.limitMicros) || budget.limitMicros < 0)
+		return false;
+	if (budget.period !== "month" || !Number.isInteger(budget.maxCreatesPerHour))
+		return false;
+	return budget.maxCreatesPerHour >= 1 && budget.maxCreatesPerHour <= 10000;
 }
 
 function providerKindFieldsAllowed(provider: CiPolicyProvider): boolean {

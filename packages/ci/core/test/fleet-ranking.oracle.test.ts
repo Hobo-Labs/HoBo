@@ -2,6 +2,8 @@ import { parseBudgetPolicy } from "@hobo/core";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import {
 	balanceRunnerProviders,
+	type RunnerCommercialState,
+	type RunnerFinancialModel,
 	type RunnerProviderState,
 	runnerFinancialModel,
 } from "../src/runner-routing/index.js";
@@ -187,13 +189,20 @@ oracleProperty({
 			...structural
 		} = base;
 		function member(id: string, r: Runner): RunnerProviderState {
-			const model = {
+			let model: RunnerFinancialModel = {
 				...structural,
 				id,
 				usdPerMinute: (r.rate / 1000000).toFixed(6),
-				...(r.credits ? { monthlyFreeMinutes: String(r.credits) } : {}),
-				...(r.ceiling === undefined ? {} : { concurrency: r.ceiling }),
 			};
+			if (r.credits)
+				model = { ...model, monthlyFreeMinutes: String(r.credits) };
+			if (r.ceiling !== undefined) model = { ...model, concurrency: r.ceiling };
+			let commercial: RunnerCommercialState = { subscribed: true };
+			if (r.credits)
+				commercial = {
+					...commercial,
+					allowanceRemainingMinutes: String(r.credits),
+				};
 			return {
 				model,
 				enabled: true,
@@ -201,42 +210,41 @@ oracleProperty({
 				activeJobs: r.active,
 				payer: `github:${id}`,
 				payerExposureMicros: 0,
-				commercial: {
-					subscribed: true,
-					...(r.credits
-						? { allowanceRemainingMinutes: String(r.credits) }
-						: {}),
-				},
+				commercial,
 				prepaid: { creditMicros: 100, observedAt: now },
 			};
 		}
 		const a = member("a", h.a),
 			b = member("b", h.b);
-		const result = balanceRunnerProviders({
-			members: h.reverse ? [b, a] : [a, b],
-			demand: {
-				id: "job",
-				minutes: h.minutes,
-				repository: { visibility: "private", ownerType: "organization" },
-				forkPullRequest: false,
-				needsDocker: false,
-				isolationRequired: false,
-			},
-			policy: { ...policy, objective: h.objective },
-			exposureMicros: 0,
-			activeWork: 0,
-			allowNewProviderAgreements: false,
-			now,
-			spending: h.prepaid ? "prepaid-only" : "budgeted",
-		});
-		observe(
-			"ranking",
-			result.ranking.map((r) => ({
-				id: r.memberId,
-				charge: r.incrementalBilledMicros,
-				credit: r.usesAllowance,
-			})),
-		);
+		try {
+			const result = balanceRunnerProviders({
+				members: h.reverse ? [b, a] : [a, b],
+				demand: {
+					id: "job",
+					minutes: h.minutes,
+					repository: { visibility: "private", ownerType: "organization" },
+					forkPullRequest: false,
+					needsDocker: false,
+					isolationRequired: false,
+				},
+				policy: { ...policy, objective: h.objective },
+				exposureMicros: 0,
+				activeWork: 0,
+				allowNewProviderAgreements: false,
+				now,
+				spending: h.prepaid ? "prepaid-only" : "budgeted",
+			});
+			observe(
+				"ranking",
+				result.ranking.map((r) => ({
+					id: r.memberId,
+					charge: r.incrementalBilledMicros,
+					credit: r.usesAllowance,
+				})),
+			);
+		} catch (error) {
+			observe("ranking", { error: String(error) });
+		}
 	},
 	check: (_h, trace, expected) =>
 		differs("ranking", law, trace[0]?.value, expected) ?? pass,

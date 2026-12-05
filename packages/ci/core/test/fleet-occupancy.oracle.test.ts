@@ -7,7 +7,11 @@ import {
 	LeaseSchema,
 	OfferSchema,
 } from "../src/_generated/ci_pb.js";
-import { runnerProvidersFromAccount } from "../src/runner-routing/index.js";
+import {
+	runnerFinancialModel,
+	runnerProvidersFromAccount,
+} from "../src/runner-routing/index.js";
+import { combinedRunnerVisibility } from "../src/runner-routing/offers.js";
 
 const histories = fc.record({
 	isolated: fc.boolean(),
@@ -18,6 +22,103 @@ const histories = fc.record({
 	held: fc.integer({ min: 0, max: 5 }),
 	completed: fc.integer({ min: 0, max: 2 }),
 	breaker: fc.boolean(),
+	customSource: fc.boolean(),
+	allowance: fc.boolean(),
+});
+
+const visibility = fc.record({
+	basePublic: fc.constantFrom("yes", "no", "opt-in"),
+	basePrivate: fc.boolean(),
+	variants: fc.array(
+		fc.record({
+			publicRepositories: fc.constantFrom("yes", "no", "opt-in"),
+			privateRepositories: fc.boolean(),
+		}),
+		{ maxLength: 3 },
+	),
+});
+const visibilityLaw = "shared-runner-visibility";
+oracleProperty({
+	id: visibilityLaw,
+	owns: ["src/runner-routing/offers.ts#combinedRunnerVisibility"],
+	law: {
+		statement:
+			"A shared runner label supports public repositories when any matching class does, and private repositories when the base or any matching class does. An opt-in base stays opt-in unless another class supports public repositories.",
+		authority:
+			"packages/ci/core/src/runner-routing/offers.ts, provider class aggregation; apps/site/src/pages/ci/fleet-balancing.md, repository eligibility",
+		limits: "A base class and up to three matching classes.",
+	},
+	histories: {
+		arbitrary: visibility,
+		runs: 50,
+		fixedSeeds: [12097],
+		states: ["public sibling", "private sibling"],
+		constructed: [
+			{
+				name: "public and private sibling",
+				enters: ["public sibling", "private sibling"],
+				build: () => ({
+					basePublic: "no" as const,
+					basePrivate: false,
+					variants: [
+						{ publicRepositories: "yes" as const, privateRepositories: true },
+					],
+				}),
+			},
+		],
+	},
+	model(h) {
+		return {
+			publicRepositories: h.variants.some(
+				(item) => item.publicRepositories === "yes",
+			)
+				? "yes"
+				: h.basePublic,
+			privateRepositories:
+				h.basePrivate || h.variants.some((item) => item.privateRepositories),
+		};
+	},
+	reached(h) {
+		const states: string[] = [];
+		if (
+			h.basePublic !== "yes" &&
+			h.variants.some((v) => v.publicRepositories === "yes")
+		)
+			states.push("public sibling");
+		if (!h.basePrivate && h.variants.some((v) => v.privateRepositories))
+			states.push("private sibling");
+		return states;
+	},
+	driver(h, observe) {
+		const model = runnerFinancialModel("github-hosted-private");
+		if (!model) throw new Error("missing runner model");
+		const base = {
+			...model.eligibility,
+			publicRepositories: h.basePublic,
+			privateRepositories: h.basePrivate,
+		};
+		observe(
+			"visibility",
+			combinedRunnerVisibility(
+				base,
+				h.variants.map((item) => ({ ...model.eligibility, ...item })),
+			),
+		);
+	},
+	check: (_h, trace, expected) =>
+		differs("visibility", visibilityLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "ignore sibling visibility",
+			law: visibilityLaw,
+			history: { constructed: "public and private sibling" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({
+					...entry,
+					value: { publicRepositories: "no", privateRepositories: false },
+				})),
+		},
+	],
 });
 type History = typeof histories extends fc.Arbitrary<infer H> ? H : never;
 const base: History = {
@@ -29,6 +130,8 @@ const base: History = {
 	held: 1,
 	completed: 1,
 	breaker: false,
+	customSource: true,
+	allowance: false,
 };
 const law = "fleet-occupancy-evidence";
 oracleProperty({
@@ -39,7 +142,7 @@ oracleProperty({
 	],
 	law: {
 		statement:
-			"A box uses observed fleet slots, capped by its offer, and is healthy only when the fleet and circuit breaker are healthy. Held payer leases cannot be hidden by an optimistic fleet snapshot; non-box occupancy counts held leases, not completed work.",
+			"A box uses observed fleet slots, capped by its offer, and is healthy only when the fleet and circuit breaker are healthy. Held payer leases cannot be hidden by an optimistic fleet snapshot; non-box occupancy counts held leases, not completed work. Projected offers retain their binding, label, budget, evidence and available allowance.",
 		authority:
 			"packages/ci/core/test/runner-routing-offers.test.ts, fleet capacity and payer lease occupancy; apps/site/src/pages/ci/fleet-balancing.md, placement eligibility",
 		limits:
@@ -83,6 +186,16 @@ oracleProperty({
 			activeJobs: h.isolated ? Math.max(0, h.total - h.free, h.held) : h.held,
 			concurrency: h.isolated ? Math.min(h.ceiling, h.total) : h.ceiling,
 			healthy: !h.breaker && (!h.isolated || h.healthy > 0),
+			binding: h.isolated ? "inject" : "label",
+			label: h.isolated ? "hobo" : "ubuntu-24.04",
+			source: h.customSource
+				? "https://example.test/terms"
+				: h.isolated
+					? "https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/core/RUNNER-QUEUE.md"
+					: "https://docs.github.com/en/actions/reference/runners/github-hosted-runners",
+			budget: 123,
+			allowance: h.allowance ? "1" : null,
+			remaining: h.allowance ? "1" : null,
 		};
 	},
 	reached(h) {
@@ -103,6 +216,9 @@ oracleProperty({
 			backend: h.isolated ? "isolated-container" : "gh-actions",
 			runsOn: h.isolated ? "hobo-isolated-worker" : "ubuntu-24.04",
 			concurrency: h.ceiling,
+			sourceUrl: h.customSource ? "https://example.test/terms" : "",
+			budgetMicros: 123,
+			freeMinutes: h.allowance ? 1 : 0,
 			enabled: true,
 			bridgeAcknowledged: true,
 		});
@@ -118,23 +234,35 @@ oracleProperty({
 				state,
 			}),
 		);
-		const member = runnerProvidersFromAccount(account, leases, {
-			poolLabel: "hobo",
-			unhealthyOfferIds: h.breaker ? new Set(["member"]) : new Set(),
-			hoboCapacity: create(FleetCapacitySchema, {
-				totalSlots: h.total,
-				freeSlots: h.free,
-				healthy: h.healthy,
-			}),
-		})[0];
-		observe(
-			"occupancy",
-			member && {
-				activeJobs: member.activeJobs,
-				concurrency: member.concurrency,
-				healthy: member.healthy,
-			},
-		);
+		try {
+			const member = runnerProvidersFromAccount(account, leases, {
+				poolLabel: "hobo",
+				unhealthyOfferIds: h.breaker ? new Set(["member"]) : new Set(),
+				hoboCapacity: create(FleetCapacitySchema, {
+					totalSlots: h.total,
+					freeSlots: h.free,
+					healthy: h.healthy,
+				}),
+			})[0];
+			observe(
+				"occupancy",
+				member && {
+					activeJobs: member.activeJobs,
+					concurrency: member.concurrency,
+					healthy: member.healthy,
+					binding: member.model.binding,
+					label: member.model.runsOn,
+					source: member.model.evidence.source,
+					budget: member.payerBudgetMicros,
+					allowance: member.model.monthlyFreeMinutes ?? null,
+					remaining: member.commercial.allowanceRemainingMinutes ?? null,
+				},
+			);
+		} catch (error) {
+			observe("occupancy", {
+				error: String(error),
+			});
+		}
 	},
 	check: (_h, trace, expected) =>
 		differs("occupancy", law, trace[0]?.value, expected) ?? pass,

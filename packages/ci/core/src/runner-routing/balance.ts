@@ -3,6 +3,7 @@ import {
 	type BudgetPolicyEvaluationContext,
 	evaluateBudgetPolicy,
 } from "@hobo/core";
+import { must } from "@hobo/core/total-access";
 import { decideQuotedDispatch } from "@hobo/economics-dispatcher";
 import type { CiPayerId } from "../provider-account.js";
 import type { RunnerBinding, RunnerFinancialModel } from "./models.js";
@@ -521,14 +522,15 @@ export function balanceRunnerProviders(
 		const allowance = Number(right.usesAllowance) - Number(left.usesAllowance);
 		if (allowance !== 0) return allowance;
 		if (input.spending === "prepaid-only") {
-			const leftMember = input.members.find(
-				(member) => member.model.id === left.memberId,
+			const leftMember = must(
+				input.members.find((member) => member.model.id === left.memberId),
+				"ranked runner",
 			);
-			const rightMember = input.members.find(
-				(member) => member.model.id === right.memberId,
+			const rightMember = must(
+				input.members.find((member) => member.model.id === right.memberId),
+				"ranked runner",
 			);
-			if (leftMember && rightMember)
-				return loadOf(leftMember) - loadOf(rightMember);
+			return loadOf(leftMember) - loadOf(rightMember);
 		}
 		return 0;
 	});

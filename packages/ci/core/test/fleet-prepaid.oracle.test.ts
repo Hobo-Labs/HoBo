@@ -140,7 +140,7 @@ oracleProperty({
 						usdPerMinute: h.rate,
 						monthlyFreeMinutes: h.allowance,
 					};
-		const member: RunnerProviderState = {
+		let member: RunnerProviderState = {
 			model,
 			enabled: true,
 			healthy: true,
@@ -151,15 +151,15 @@ oracleProperty({
 				h.remaining === undefined
 					? { subscribed: true }
 					: { subscribed: true, allowanceRemainingMinutes: h.remaining },
-			...(h.credit === undefined
-				? {}
-				: {
-						prepaid: {
-							creditMicros: h.credit,
-							observedAt: h.observed ?? "invalid",
-						},
-					}),
 		};
+		if (h.credit !== undefined)
+			member = {
+				...member,
+				prepaid: {
+					creditMicros: h.credit,
+					observedAt: h.observed ?? "invalid",
+				},
+			};
 		const result = balanceRunnerProviders({
 			members: [member],
 			demand: {
