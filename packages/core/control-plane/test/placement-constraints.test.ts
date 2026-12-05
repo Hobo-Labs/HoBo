@@ -286,6 +286,32 @@ describe("selector operators", () => {
 		).toBeDefined();
 	});
 
+	test("cost equality and membership use bounded decimal values", () => {
+		const price = definition({
+			cost: { sku: "db", unit: "hour", marginalPrice: "0.10" },
+		});
+		for (const [op, values, accepted] of [
+			["eq", ["0.1"], true],
+			["ne", ["0.100"], false],
+			["in", ["0.2", "0.100"], true],
+			["not-in", ["0.2", "0.1"], false],
+			["ne", ["bad"], false],
+			["ne", [], false],
+			["not-in", [], false],
+			["eq", ["0.10000000000000001"], false],
+			["ne", ["0.10000000000000001"], true],
+			["not-in", ["bad"], false],
+			["in", ["0.1", "bad"], false],
+			["eq", [`0.${"1".repeat(127)}`], false],
+		] as const) {
+			const outcome = selectorRejection(
+				price,
+				selector(op, "cost", [...values]),
+			);
+			expect(outcome === undefined, `${op} ${values.join(",")}`).toBe(accepted);
+		}
+	});
+
 	test("a numeric comparison against a non-numeric property rejects", () => {
 		expect(
 			selectorRejection(def, selector("lt", "region", ["5"])),

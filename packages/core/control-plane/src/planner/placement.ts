@@ -77,6 +77,28 @@ export function selectorRejection(
 	const operand = selector.values[0];
 	const describe = () =>
 		`placement: selector ${selector.key} ${selector.op} [${selector.values.join(", ")}] not satisfied (candidate advertises [${actual.join(", ")}])`;
+	if (
+		selector.key === "cost" &&
+		(selector.op === "eq" ||
+			selector.op === "ne" ||
+			selector.op === "in" ||
+			selector.op === "not-in")
+	) {
+		const values =
+			selector.op === "eq" || selector.op === "ne"
+				? selector.values.slice(0, 1)
+				: selector.values;
+		if (values.length === 0) return describe();
+		const comparisons = values.map((value) =>
+			compareCatalogDecimals(def.cost.marginalPrice, value),
+		);
+		if (comparisons.some((comparison) => comparison === undefined))
+			return describe();
+		const equal = comparisons.some((comparison) => comparison === 0);
+		return (selector.op === "eq" || selector.op === "in" ? equal : !equal)
+			? undefined
+			: describe();
+	}
 	switch (selector.op) {
 		case "exists":
 			return actual.length > 0 ? undefined : describe();

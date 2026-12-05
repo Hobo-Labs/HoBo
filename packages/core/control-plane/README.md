@@ -101,6 +101,8 @@ Cost selectors require a valid, available price. Without hosting budget evidence
 unpriced candidates are not ranked as free and the decision states that its cost
 optimum is unclaimed; this planning result does not reserve a budget. Catalog
 prices use canonical decimal strings of at most 128 characters and compare exactly.
+Cost equality and membership compare decimal values, so `0.1` equals `0.10`;
+invalid selector operands reject the candidate, including for `ne` and `not-in`.
 
 Effectful `deploy()` accepts `config.budgetId` and requires an injected
 `SharedHostingBudgetAuthority` with `persistence: "durable-cas"`. The authority resolves
