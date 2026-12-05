@@ -110,6 +110,8 @@ simulator job retains its separate 40-minute limit.
 Alchemy's isolated adapter fixtures compile the same bounded adapter project
 as the package build; the separate domain project is not needed by those
 fixtures.
+The CLI owner-ceremony smoke fixture clears the inherited OTLP endpoint so its
+inspecting proxy receives only the synthetic provider requests under test.
 
 ## Turbo cache prune
 
