@@ -15,7 +15,11 @@ import {
 	placementRejection,
 	spreadSurvivors,
 } from "./placement.js";
-import { assessCostObjective, classifyPriceQuality } from "./price-quality.js";
+import {
+	assessCostObjective,
+	classifyPriceQuality,
+	compareCatalogDecimals,
+} from "./price-quality.js";
 
 export interface MatchAccepted {
 	ok: true;
@@ -31,11 +35,18 @@ export interface MatchRejected {
 
 export type MatchOutcome = MatchAccepted | MatchRejected;
 
-function marginal(def: ResourceDefinition): number {
-	if (classifyPriceQuality(def.cost) !== "priced")
-		return Number.POSITIVE_INFINITY;
-	const value = Number(def.cost.marginalPrice);
-	return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
+function compareMarginal(
+	left: ResourceDefinition,
+	right: ResourceDefinition,
+): number {
+	const leftPriced = classifyPriceQuality(left.cost) === "priced";
+	const rightPriced = classifyPriceQuality(right.cost) === "priced";
+	if (!leftPriced || !rightPriced)
+		return leftPriced === rightPriced ? 0 : leftPriced ? -1 : 1;
+	return (
+		compareCatalogDecimals(left.cost.marginalPrice, right.cost.marginalPrice) ??
+		0
+	);
 }
 
 function rankByObjective(
@@ -46,10 +57,8 @@ function rankByObjective(
 	if (a.specificity !== b.specificity) return b.specificity - a.specificity;
 	if (a.priority !== b.priority) return b.priority - a.priority;
 	if (objective === "min-cost" || objective === "cost") {
-		const left = marginal(a),
-			right = marginal(b);
-		if (left < right) return -1;
-		if (left > right) return 1;
+		const comparison = compareMarginal(a, b);
+		if (comparison !== 0) return comparison;
 	}
 	return a.id.localeCompare(b.id);
 }
@@ -311,7 +320,7 @@ export function matchResource(
 		winner.priority === runnerUp.priority &&
 		(hosting
 			? normalizedCosts.get(winner.id) === normalizedCosts.get(runnerUp.id)
-			: !costObjective || marginal(winner) === marginal(runnerUp));
+			: !costObjective || compareMarginal(winner, runnerUp) === 0);
 	const allRejected = [...rejectedCandidates, ...losers];
 	const priceQuality = assessCostObjective({
 		objective: intent.objective,
