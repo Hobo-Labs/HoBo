@@ -390,12 +390,12 @@ message PreviewEnvironmentRecord {
 
 enum HealthSourceKind {
   HEALTH_SOURCE_KIND_UNSPECIFIED = 0;
-  HEALTH_SOURCE_KIND_PROMETHEUS = 1;
+  HEALTH_SOURCE_KIND_EXTENSION_1 = 1;
   HEALTH_SOURCE_KIND_HOBO_METERING = 2;
   HEALTH_SOURCE_KIND_HTTP_JSON = 3;
-  HEALTH_SOURCE_KIND_DATADOG = 4;
-  HEALTH_SOURCE_KIND_NEW_RELIC = 5;
-  HEALTH_SOURCE_KIND_CLOUDWATCH = 6;
+  HEALTH_SOURCE_KIND_EXTENSION_4 = 4;
+  HEALTH_SOURCE_KIND_EXTENSION_5 = 5;
+  HEALTH_SOURCE_KIND_EXTENSION_6 = 6;
   HEALTH_SOURCE_KIND_HOBO_POSTURE = 7;
 }
 
@@ -415,6 +415,7 @@ message HealthQueryRecord {
   string credential_ref = 6;
   // Label/tag/attribute/dimension that distinguishes canary from baseline.
   string cohort_label = 7;
+  string source_ref = 8;
 }
 
 enum Comparator {
