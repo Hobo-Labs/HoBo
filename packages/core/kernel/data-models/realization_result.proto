@@ -10,7 +10,7 @@ package hobo.core;
 
 message RealizedResourceRecord {
   string name = 1; // logical resource name inside the deployment set
-  string resource_class = 2; // resource class/type token, e.g. bucket | kv | convex.function
+  string resource_class = 2;
   string provider_id = 3; // stable provider-side id (URN, workspace key, adopted external id, OCI digest)
   map<string, string> outputs = 4; // JSON-encoded non-sensitive output values
 }
