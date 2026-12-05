@@ -223,7 +223,7 @@ describe("CI deps image push scope", () => {
 		expect(job.if).not.toContain('cancelled"');
 		expect(job.concurrency["cancel-in-progress"]).toBe(false);
 		expect(job["runs-on"]).toBe(
-			"${{ contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}",
+			'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}',
 		);
 		expect(job.permissions).toEqual({ contents: "read", packages: "write" });
 		expect(job.steps[0].with.ref).toContain(
