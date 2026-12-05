@@ -263,11 +263,11 @@ describe("policy sets", () => {
 		).toBe("invalid-objective");
 	});
 
-	it("refuses a required connector kind outside the known set", () => {
+	it("refuses whitespace in a required connector kind", () => {
 		expect(
 			codeOf(() =>
 				parseBrokerPolicySet(
-					set({ required_connector_kinds: ["smoke-signal"] }),
+					set({ required_connector_kinds: ["smoke signal"] }),
 				),
 			),
 		).toBe("invalid-connector-kind");
