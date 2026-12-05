@@ -6,16 +6,6 @@ import {
 	vercelYardSpec,
 } from "@hobo/cloud-vercel";
 import { createVercelClient } from "@hobo/cloud-vercel/deployment-client";
-import {
-	VercelAlias,
-	type VercelAliasProps,
-	type VercelCloudProviderOptions,
-	VercelCloudProviders,
-	VercelProject,
-	type VercelProjectProps,
-	VercelServiceDeployment,
-	type VercelServiceDeploymentProps,
-} from "@hobo/iac-alchemy/vercel";
 import { configureYard } from "@hobo/iac-alchemy/yard";
 import { isProviderYard, type ProviderYard } from "@hobo/stations/yard";
 import {
@@ -28,6 +18,16 @@ import type { ResourceLike } from "alchemy/Resource";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import {
+	VercelAlias,
+	type VercelAliasProps,
+	type VercelCloudProviderOptions,
+	VercelCloudProviders,
+	VercelProject,
+	type VercelProjectProps,
+	VercelServiceDeployment,
+	type VercelServiceDeploymentProps,
+} from "./provider/index.js";
 
 export {
 	blob,

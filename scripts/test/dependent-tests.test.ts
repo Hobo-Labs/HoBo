@@ -1519,6 +1519,8 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const merging = [
 		"packages/core/commands",
 		"apps/cli",
+		"packages/providers/cloud/aws-yard",
+		"packages/providers/cloud/cloudflare-yard",
 		"packages/providers/iac/alchemy",
 		"packages/providers/runners/agent37",
 		"packages/identity/secret-store-claim",

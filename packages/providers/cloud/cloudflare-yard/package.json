@@ -13,12 +13,29 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./mappers": {
+			"types": "./dist/cloudflare.d.ts",
+			"default": "./dist/cloudflare.js"
+		},
+		"./runtime": {
+			"types": "./dist/cloudflare-runtime.d.ts",
+			"default": "./dist/cloudflare-runtime.js"
+		},
+		"./kv": {
+			"types": "./dist/cloudflare-native-kv.d.ts",
+			"default": "./dist/cloudflare-native-kv.js"
+		},
+		"./r2": {
+			"types": "./dist/cloudflare-native-r2.d.ts",
+			"default": "./dist/cloudflare-native-r2.js"
 		}
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json",
 		"test": "vitest run"
 	},
 	"dependencies": {
@@ -27,13 +44,19 @@
 		"@hobo/stations": "workspace:*",
 		"@hobo/yards": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
+		"@hobo/runtime-core": "workspace:*",
 		"@alchemy.run/cloudflare": "2.0.0-beta.87"
 	},
 	"devDependencies": {
 		"@types/node": "^24.13.2",
-		"ws": "8.21.0",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",
-		"vitest": "^4.1.9"
+		"miniflare": "4.20260722.0",
+		"vitest": "^4.1.9",
+		"ws": "8.21.0"
+	},
+	"peerDependencies": {
+		"alchemy": "2.0.0-beta.87",
+		"effect": "^4.1.4"
 	}
 }

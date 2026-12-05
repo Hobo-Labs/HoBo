@@ -4088,8 +4088,25 @@ describe("a slip whose reasons came from the fleet's verdict (O32)", () => {
 		["NO_MEMBER", "no-node"],
 		["NO_CAPACITY", "no-capacity"],
 	] as const)
-		it(`refuses the fleet at once on ${state}, without reading the queue`, async () => {
-			await assert.rejects(route(slipFrom(state)), new RegExp(why));
+		it(`refuses the fleet at once on ${state} and stays on GitHub-hosted, without reading the queue`, async () => {
+			const { decision, lines } = await route(slipFrom(state));
+			assert.deepEqual(
+				[decision.tier, decision.runner, decision.refusedBy, decision.slip],
+				["github", labels.github, "slip", { kind: "fallback", why }],
+			);
+			assert.deepEqual(warningsIn(lines), [
+				`::warning title=hobo-ci-route-fallback::routing slip not used (${why}); using GitHub-hosted ${labels.github}`,
+			]);
+			assert.deepEqual(noticesIn(lines), [
+				`::notice title=hobo-ci-route::${JSON.stringify({ v: 2, workflow: "", slip: "used", why, refusedBy: "slip" })}`,
+				notice({
+					tier: "github",
+					runner: labels.github,
+					slip: "fallback",
+					why,
+					refusedBy: "slip",
+				}),
+			]);
 		});
 
 	it("runs with nothing installed, from the files the workflows check out", () => {

@@ -3,7 +3,6 @@ import {
 	type CloudflareYardOptions as CloudflareCatalogOptions,
 	cloudflareYardSpec,
 } from "@hobo/cloud-cloudflare";
-import { cloudflareBindleMappers } from "@hobo/iac-alchemy/cloudflare";
 import { configureYard } from "@hobo/iac-alchemy/yard";
 import type { ProviderYard } from "@hobo/stations/yard";
 import type { Yard as ParsedYard } from "@hobo/yards/catalog";
@@ -12,6 +11,7 @@ import {
 	composeYard,
 	regionOption,
 } from "@hobo/yards/catalog";
+import { cloudflareBindleMappers } from "./cloudflare.js";
 
 export {
 	type CronTriggersOptions,

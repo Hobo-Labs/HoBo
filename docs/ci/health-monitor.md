@@ -48,7 +48,7 @@ workspace package in its pnpm-lock closure). The relay deploys only through HoBo
 never from a workflow, so nothing else notices a relay left behind its sources. A `/healthz` without a commit,
 an unreadable comparison, or a comparison past GitHub's 300-file list with no relay file in it reads `unknown`.
 
-**Route notices.** A `hobo-ci-route` notice records the workflow, slip status and reason. A valid slip is `used` whether it admits the class or declines it. A declined class has no runner and records `refusedBy: slip`. An unusable or absent slip is `refused`. An explicit pin is `unasked` with reason `pinned`. Admitted jobs record their tier, label and `refusedBy: none`. H1 counts a shell failure warning when that job has no structured refusal.
+**Route notices.** A `hobo-ci-route` notice records the workflow, slip status and reason. A valid slip is `used` whether it admits the class or declines it. A declined class records `refusedBy: slip`. An unusable or absent slip is `refused`. A declined class and an unusable or absent slip both keep the run on the committed GitHub-hosted label, with a second notice recording `slip: fallback`, `refusedBy: slip` and that label, and a `hobo-ci-route-fallback` warning. An explicit pin is `unasked` with reason `pinned`. Admitted jobs record their tier, label and `refusedBy: none`. H1 counts a shell failure warning when that job has no structured refusal.
 
 ## Signals
 

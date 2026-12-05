@@ -310,21 +310,21 @@
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
-			"from": "packages/providers/iac/alchemy/test/aws-bucket-component-live.mts",
+			"from": "packages/providers/cloud/aws-yard/test/aws-bucket-component-live.mts",
 			"needs": [
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
-			"from": "packages/providers/iac/alchemy/test/aws-kv-component-live.mts",
+			"from": "packages/providers/cloud/aws-yard/test/aws-kv-component-live.mts",
 			"needs": [
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
-			"from": "packages/providers/iac/alchemy/test/aws-storage-component-live.mts",
+			"from": "packages/providers/cloud/aws-yard/test/aws-storage-component-live.mts",
 			"needs": [
 				"@hobo/runtime-wit#build"
 			],
@@ -338,7 +338,7 @@
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
-			"from": "packages/providers/iac/alchemy/test/cloudflare-storage-component-workerd.test.ts",
+			"from": "packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts",
 			"needs": [
 				"@hobo/runtime-wit#build"
 			],
