@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	assessCostObjective,
 	classifyPriceQuality,
+	compareCatalogDecimals,
 	type PricedCandidate,
 } from "../src/planner/price-quality.js";
 
@@ -110,6 +111,38 @@ describe("classifyPriceQuality", () => {
 				pricingStatus: "estimate",
 			}),
 		).toBe("unpriced");
+	});
+
+	it("bounds catalog decimal strings to 128 characters", () => {
+		const cost = {
+			sku: "s",
+			unit: "hour",
+			marginalPrice: `0.${"1".repeat(126)}`,
+		};
+		expect(classifyPriceQuality(cost)).toBe("priced");
+		expect(
+			classifyPriceQuality({
+				...cost,
+				marginalPrice: `${cost.marginalPrice}1`,
+			}),
+		).toBe("unparseable");
+	});
+});
+
+describe("bounded decimal comparison", () => {
+	it("agrees with exact integer tenths across the finite range and equivalent spellings", () => {
+		for (let left = 0; left <= 30; left++) {
+			for (let right = 0; right <= 30; right++) {
+				const lhs = `${Math.floor(left / 10)}.${left % 10}`;
+				const rhs = `${Math.floor(right / 10)}.${right % 10}0`;
+				expect(compareCatalogDecimals(lhs, rhs)).toBe(Math.sign(left - right));
+			}
+		}
+		expect(compareCatalogDecimals("1", "1.000")).toBe(0);
+		expect(
+			compareCatalogDecimals("1.00000000000000001", "1.00000000000000000"),
+		).toBe(1);
+		expect(compareCatalogDecimals("01", "1")).toBeUndefined();
 	});
 });
 
