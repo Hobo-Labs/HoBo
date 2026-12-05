@@ -135,7 +135,14 @@ export function definitionsFor(
 		const manifestEntry = capsArray.find(
 			(entry) => entry.port === capability.port,
 		);
-		const costFact = costFacts.find((fact) => fact.port === capability.port);
+		const matchingCosts = costFacts.filter(
+			(fact) => fact.port === capability.port,
+		);
+		if (matchingCosts.length > 1)
+			throw new Error(
+				`registry: ${provider.id}:${capability.port} has multiple price facts; select one complete price per capability`,
+			);
+		const costFact = matchingCosts[0];
 		const source =
 			costFact ?? capability.estimateCost({ port: capability.port });
 		const sku = isJsonString(source.sku) ? source.sku : "";

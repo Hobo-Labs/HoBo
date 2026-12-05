@@ -103,7 +103,9 @@ optimum is unclaimed; this planning result does not reserve a budget. Catalog
 prices use canonical decimal strings of at most 128 characters and compare exactly.
 A published price fact is used as one set of terms; missing fields are not
 filled from a separate estimate and make its price unknown. A verified zero
-must be stated on the individual price source, not only at provider level. The bounded
+must be stated on the individual price source, not only at provider level. Multiple
+price facts for the same capability are rejected with an explicit error; select
+one complete fact before registering the provider. The bounded
 `CatalogProvenance` model checks source selection and scoped zero evidence, with
 deliberately weakened versions of each rule; it models the rule rather than proving the implementation.
 Cost equality and membership compare decimal values, so `0.1` equals `0.10`;

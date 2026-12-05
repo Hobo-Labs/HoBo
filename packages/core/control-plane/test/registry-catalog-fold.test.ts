@@ -212,6 +212,23 @@ describe("definitionsFor", () => {
 		expect(definitionsFor(declared)[0]?.cost.pricingStatus).toBe("unknown");
 	});
 
+	test("rejects multiple price facts for the same capability instead of choosing by order", () => {
+		const facts = [
+			{ port: "database", sku: "first", unit: "hour", marginalPrice: "1" },
+			{
+				port: "database",
+				sku: "second",
+				unit: "hour",
+				marginalPrice: "0",
+				pricingStatus: "verified-zero",
+			},
+		];
+		for (const costFacts of [facts, [...facts].reverse()])
+			expect(() => definitionsFor(provider({ costFacts }))).toThrow(
+				/acme:database.*multiple price facts/,
+			);
+	});
+
 	test("a cost fact for another port is not applied", () => {
 		const defs = definitionsFor(
 			provider({ costFacts: [{ port: "queue", sku: "wrong" }] }),
