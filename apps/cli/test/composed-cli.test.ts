@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHoboCli } from "@hobo/commands";
@@ -65,6 +65,25 @@ function assertNotStub(e: Envelope): void {
 }
 
 describe("composed hobo CLI runs the default local/mocked runtime end to end", () => {
+	it("reports the missing bindle when an initialized project has no deployable definition", async () => {
+		const cwd = await mkdtemp(path.join(tmpdir(), "hobo-empty-project-"));
+		try {
+			await mkdir(path.join(cwd, ".hobo"));
+			const runtime = createDefaultYardRuntime();
+
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			const result = await cli.run(["up", "--json"], { cwd, env: {} });
+			expect(envelope(result.stdout)).toMatchObject({
+				ok: false,
+				code: "HOBO_UP_NO_BINDLE",
+				data: { mode: "local" },
+			});
+		} finally {
+			await rm(cwd, { recursive: true, force: true });
+		}
+	});
+
 	it("login -> collect -> plan -> up -> down never fall back to the shell stub", async () => {
 		await withProject(async (cwd) => {
 			const runtime = createDefaultYardRuntime();
@@ -168,7 +187,10 @@ describe("composed hobo CLI runs the default local/mocked runtime end to end", (
 		await withProject(async (cwd) => {
 			const bare = createHoboCli();
 			for (const verb of ["collect", "plan", "up", "down", "dev"]) {
-				const e = envelope((await bare.run([verb, "--json"], { cwd })).stdout);
+				const result = await bare.run([verb, "--json"], { cwd });
+				const e = envelope(result.stdout);
+				expect(result.exitCode).toBe(1);
+				expect(e.ok).toBe(false);
 				expect(e.status).toBe("not_implemented");
 				expect(e.code).toBe("HOBO_CLI_STUB");
 			}

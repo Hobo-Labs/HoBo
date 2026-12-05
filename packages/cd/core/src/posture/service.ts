@@ -49,7 +49,6 @@ import {
 	type RailDeliveryRecord,
 	type ReasonRecord,
 	type ReconcileObservationRecord,
-	ReconcileObservationRecordSchema,
 	RemediationMode as RemediationModeEnum,
 	type SetRecord,
 	type ShadowDecisionRecord,
@@ -73,6 +72,7 @@ import type {
 	RailDeliveryReader,
 	TelemetrySink,
 } from "../ports.js";
+import { parseStatusBody } from "../sets/codec.js";
 import {
 	evaluateCamp,
 	noncompliantRatio,
@@ -86,9 +86,7 @@ import {
 	decode,
 	digestOf,
 	emit,
-	isJsonObject,
 	iso,
-	jsonOf,
 	type MetricPoint,
 	metaString,
 	parseTime,
@@ -187,16 +185,6 @@ function conditionStatus(state: ComplianceState): ConditionStatus {
 		return ConditionStatus.TRUE;
 	if (state === ComplianceState.NONCOMPLIANT) return ConditionStatus.FALSE;
 	return ConditionStatus.UNKNOWN;
-}
-
-function observationOf<T>(data: T): ReconcileObservationRecord | undefined {
-	const json = jsonOf(data);
-	if (!isJsonObject(json)) return undefined;
-	const inner = json.observation;
-	return decode(
-		ReconcileObservationRecordSchema,
-		isJsonObject(inner) ? inner : json,
-	);
 }
 
 function observeOnly(view: CampView): boolean {
@@ -335,7 +323,7 @@ export function createPostureService(
 				event.type !== CD_EVENTS.StatusObserved
 			)
 				continue;
-			const record = observationOf(event.data);
+			const record = parseStatusBody(event.data);
 			if (record) entry.latest = { record, position };
 		}
 		status.set(campId, entry);

@@ -2,10 +2,10 @@ import {
 	create,
 	type DescMessage,
 	fromJsonString,
+	isMessage,
 	toJsonString,
 } from "@bufbuild/protobuf";
 import {
-	AccountSchema,
 	AccountStateSchema,
 	BudgetSignalSchema,
 	ConnectionSchema,
@@ -22,6 +22,7 @@ import {
 	OnboardingOperationSchema,
 	OnboardingPrincipalSchema,
 } from "./_generated/onboarding_pb.js";
+import { githubCiProviders } from "./provider-contracts.js";
 
 type ProtobufInput<Desc extends DescMessage> = NonNullable<
 	Parameters<typeof create<Desc>>[1]
@@ -207,34 +208,26 @@ export function createCiRelayClient(
 		getPolicy() {
 			return request("policy", "GET", AccountStateSchema);
 		},
-		putPolicy(
-			account: ProtobufInput<typeof AccountSchema>,
-			version: { revision: number },
-		) {
-			const match = revision(version.revision);
-			const body = encode(AccountSchema, account);
-			return request("account", "PUT", AccountStateSchema, body, match);
-		},
 		putDesiredPolicy(
 			policy: ProtobufInput<typeof DesiredCiPolicySchema>,
 			version: { revision: number },
 		) {
+			const ifMatch = revision(version.revision);
 			let body: string;
 			try {
 				body = toJsonString(
 					DesiredCiPolicySchema,
-					parseCiPolicy(JSON.stringify(policy)),
+					parseCiPolicy(
+						isMessage(policy, DesiredCiPolicySchema)
+							? toJsonString(DesiredCiPolicySchema, policy)
+							: JSON.stringify(policy),
+						githubCiProviders,
+					),
 				);
 			} catch {
 				return invalid("invalid desired CI policy");
 			}
-			return request(
-				"policy",
-				"PUT",
-				AccountStateSchema,
-				body,
-				revision(version.revision),
-			);
+			return request("policy", "PUT", AccountStateSchema, body, ifMatch);
 		},
 		putProvider(
 			offer: ProtobufInput<typeof OfferSchema>,

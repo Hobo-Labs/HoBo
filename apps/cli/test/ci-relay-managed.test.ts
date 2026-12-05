@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
+import { createReleaseJournal } from "@hobo/relay/ship";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadDeliveryFile } from "../src/cd-delivery-module.js";
 import {
@@ -10,13 +11,9 @@ import {
 	runCiRelayManaged,
 } from "../src/ci-relay-managed.js";
 import { isJsonString } from "../src/json.js";
-import { createReleaseJournal } from "../src/release-journal.js";
 import { syntheticRelayBinding } from "./support/owner-store-stand-in.js";
 
-const RELAY = resolve(
-	import.meta.dirname,
-	"../../../packages/providers/ci/vercel",
-);
+const RELAY = resolve(import.meta.dirname, "../../../apps/relay");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const PROJECT = "prj_relayTest";
 const homes: string[] = [];
@@ -267,7 +264,7 @@ async function harness(
 			commit: SHA,
 			files: [
 				{
-					path: "packages/providers/ci/vercel/api/relay.ts",
+					path: "apps/relay/api/relay.ts",
 					mode: "100644",
 					content: Buffer.from("export default 1;"),
 				},

@@ -301,15 +301,23 @@ export async function planRunnerVerification(input: {
 			freeSlots: available ? 1 : 0,
 		};
 	});
+	const members = [
+		member("fleet", true),
+		...overflow,
+		member("local", settings.localRunner),
+		member("github", true),
+	];
+	const chosen = slip.ok
+		? members.filter(
+				(entry) =>
+					entry.runsOn.toLowerCase() === slip.decision.runner.toLowerCase(),
+			)
+		: [];
 	const selection = selectRunnerVerification({
-		members: [
-			member("fleet", true),
-			...overflow,
-			member("local", settings.localRunner),
-			member("github", true),
-		],
+		members,
 		unknownMembers: unknown,
 		localSignoffEnabled: input.localSignoffEnabled,
+		selectedMemberId: chosen.length === 1 ? chosen[0]?.id : undefined,
 	});
 	if (selection.kind !== "runner")
 		return incompleteQueue

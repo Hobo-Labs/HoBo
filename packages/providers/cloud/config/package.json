@@ -1,5 +1,8 @@
 {
   "name": "@hobo/cloud-config",
+	"hobo": {
+		"delivery": "refused"
+	},
   "version": "0.0.1",
   "license": "MIT",
   "type": "module",
@@ -21,6 +24,9 @@
     "lint": "biome check .",
     "pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@hobo/core": "workspace:*"
   },
   "devDependencies": {
     "@types/node": ">=24.0.0",

@@ -13,6 +13,7 @@ import {
 	SandboxAllowanceSchema,
 	SandboxPricingSchema,
 } from "@hobo/ci-core";
+import type { LeaseStore } from "@hobo/ci-core/store";
 import {
 	FLEET_VIEW_CONTEXT,
 	type FleetFailure,
@@ -45,7 +46,7 @@ import {
 	OnboardingPlanSchema,
 	parseOnboardingPlan,
 } from "../src/onboarding.js";
-import type { LeaseStore } from "../src/store.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { commonBudget, commonCiIntent } from "./fixtures/common-budget.js";
 import { harness, job, NOW } from "./fixtures.js";
 
@@ -263,7 +264,7 @@ function desired() {
 			timeZone: "UTC",
 		},
 		routing: {
-			strategy: "lowest-total-incremental-cost",
+			strategy: "min-cost",
 			noEligibleProvider: "queue",
 			unknownAllocation: "zero",
 		},
@@ -863,7 +864,7 @@ describe("hosted asynchronous account control", () => {
 			expect(actual.status).toBe(interaction.response.status);
 		}
 	});
-	it("authenticates and rejects unsafe legacy writes before mutating account", async () => {
+	it("refuses writes to the policy read endpoint and enforces tenant scope", async () => {
 		const t = setup();
 		expect(
 			(
@@ -871,7 +872,7 @@ describe("hosted asynchronous account control", () => {
 					id: "account-a",
 				})
 			).status,
-		).toBe(410);
+		).toBe(404);
 		expect(
 			(
 				await t.request(
@@ -905,6 +906,7 @@ describe("hosted asynchronous account control", () => {
 		expect(saved?.offers[0]?.enabled).toBe(true);
 		const policy = parseCiPolicy(
 			(await t.store.controlRecord("ci-policy:account-a"))?.bodyJson ?? "",
+			githubCiProviders,
 		);
 		if (!saved) throw new Error("missing account");
 		expect(effectiveCiAccount(saved, policy).offers[0]?.enabled).toBe(false);
@@ -976,6 +978,7 @@ describe("hosted asynchronous account control", () => {
 		policy.providers.push({
 			id: "sandbox-a",
 			kind: "vercel",
+			location: "vercel",
 			connectionRef: "vercel-account-a",
 			runsOn: "sandbox-2",
 			enabled: true,
@@ -1011,6 +1014,7 @@ describe("hosted asynchronous account control", () => {
 		const saved = (await t.store.configuration())?.configuration?.accounts[0];
 		const compiled = parseCiPolicy(
 			(await t.store.controlRecord("ci-policy:account-a"))?.bodyJson ?? "",
+			githubCiProviders,
 		);
 		if (!saved) throw new Error("missing account");
 		expect(effectiveCiAccount(saved, compiled).offers[1]?.enabled).toBe(true);
@@ -1066,7 +1070,6 @@ describe("hosted asynchronous account control", () => {
 		const lease = t.h.store.reservePipeline(
 			account,
 			pipeline,
-			"provider-policy-input",
 			["sandbox-a"],
 			NOW,
 		);
@@ -1117,7 +1120,9 @@ describe("hosted asynchronous account control", () => {
 			?.accounts[0];
 		if (!savedAccount || !next) throw new Error("missing saved account");
 		const policyAccount = { ...savedAccount, offers: [next] };
-		const withoutHistory = route(policyAccount, [], NOW);
+		const withoutHistory = route(policyAccount, [], NOW, {
+			providers: githubCiProviders,
+		});
 		if (!withoutHistory) throw new Error("missing Sandbox quote");
 		const settled = create(LeaseSchema, {
 			accountId: account.id,
@@ -1127,7 +1132,9 @@ describe("hosted asynchronous account control", () => {
 			usageCompletedAt: "2026-10-26T01:00:00Z",
 			sandboxUsedAllowance: create(SandboxAllowanceSchema, { cpuVcpuMs: 3000 }),
 		});
-		const withHistory = route(policyAccount, [settled], NOW);
+		const withHistory = route(policyAccount, [settled], NOW, {
+			providers: githubCiProviders,
+		});
 		expect(withoutHistory.sandboxReservedAllowance?.cpuVcpuMs).toBe(3000);
 		expect(withHistory?.sandboxReservedAllowance?.cpuVcpuMs ?? 0).toBe(0);
 		const cap = withoutHistory.paidMicros + settled.paidMicros - 1;
@@ -1136,8 +1143,12 @@ describe("hosted asynchronous account control", () => {
 			budgetMicros: cap,
 			offers: [{ ...next, budgetMicros: cap }],
 		};
-		expect(route(capped, [], NOW)).toBeDefined();
-		expect(route(capped, [settled], NOW)).toBeUndefined();
+		expect(
+			route(capped, [], NOW, { providers: githubCiProviders }),
+		).toBeDefined();
+		expect(
+			route(capped, [settled], NOW, { providers: githubCiProviders }),
+		).toBeUndefined();
 		expect((await t.store.configuration())?.revision).toBe(3);
 		// An equal estimate is allowed, but lowering it needs a fresh observation.
 		expect(
@@ -1517,7 +1528,14 @@ describe("hosted asynchronous account control", () => {
 	});
 	it("applies actual ordered Broker signals without changing operator intent or balances", async () => {
 		const t = setup();
-		const policy = { ...desired(), thresholds: [{ fraction: 1, allow: [] }] };
+		const policy = {
+			...desired(),
+			budgetPolicy: {
+				...commonBudget("period-a", 100_000_000),
+				tenantId: "account-a",
+			},
+			thresholds: [{ fraction: 1, allow: [] }],
+		};
 		const configuredProvider = policy.providers[0];
 		if (!configuredProvider) throw new Error("missing provider fixture");
 		configuredProvider.enabled = true;
@@ -1529,15 +1547,34 @@ describe("hosted asynchronous account control", () => {
 			[
 				{
 					type: "meter.UsageRecorded",
-					data: { tenantId: "account-a", costUsd: 100 },
+					data: {
+						budgetId: "shared-budget",
+						periodId: "period-a",
+						tenantId: "account-a",
+						costUsd: 100,
+					},
 				},
 				{
 					type: "budget.CreditApplied",
-					data: { tenantId: "account-a", amountUsd: 25 },
+					data: {
+						budgetId: "shared-budget",
+						periodId: "period-a",
+						tenantId: "account-a",
+						amountUsd: 25,
+					},
 				},
 			],
-			{ budgetUsd: 100, tenantId: "account-a", thresholds: [1] },
-		).signals;
+			{
+				budgetUsd: 100,
+				identity: {
+					tenantId: "account-a",
+					budgetId: "shared-budget",
+					periodId: "period-a",
+					policyRevision: "revision-a",
+				},
+				thresholds: [1],
+			},
+		).signals.slice(1);
 		expect(signals).toHaveLength(2);
 		expect(
 			(
@@ -1562,7 +1599,7 @@ describe("hosted asynchronous account control", () => {
 			).status,
 		).toBe(200);
 		const record = await t.store.controlRecord("ci-policy:account-a");
-		const compiled = parseCiPolicy(record?.bodyJson ?? "");
+		const compiled = parseCiPolicy(record?.bodyJson ?? "", githubCiProviders);
 		const crossed = (await t.store.configuration())?.configuration?.accounts[0];
 		if (!crossed) throw new Error("missing account");
 		expect(crossed.offers[0]?.enabled).toBe(true);
@@ -1669,7 +1706,14 @@ describe("hosted asynchronous account control", () => {
 			accountToken: () => "observer",
 			fetch: transport,
 		});
-		const policy = { ...desired(), thresholds: [{ fraction: 1, allow: [] }] };
+		const policy = {
+			...desired(),
+			budgetPolicy: {
+				...commonBudget("period-a", 100_000_000),
+				tenantId: "account-a",
+			},
+			thresholds: [{ fraction: 1, allow: [] }],
+		};
 		const configuredProvider = policy.providers[0];
 		if (!configuredProvider) throw new Error("missing provider fixture");
 		configuredProvider.enabled = true;
@@ -1683,15 +1727,34 @@ describe("hosted asynchronous account control", () => {
 			[
 				{
 					type: "meter.UsageRecorded",
-					data: { tenantId: "account-a", costUsd: 100 },
+					data: {
+						budgetId: "shared-budget",
+						periodId: "period-a",
+						tenantId: "account-a",
+						costUsd: 100,
+					},
 				},
 				{
 					type: "budget.CreditApplied",
-					data: { tenantId: "account-a", amountUsd: 25 },
+					data: {
+						budgetId: "shared-budget",
+						periodId: "period-a",
+						tenantId: "account-a",
+						amountUsd: 25,
+					},
 				},
 			],
-			{ budgetUsd: 100, tenantId: "account-a", thresholds: [1] },
-		).signals;
+			{
+				budgetUsd: 100,
+				identity: {
+					tenantId: "account-a",
+					budgetId: "shared-budget",
+					periodId: "period-a",
+					policyRevision: "revision-a",
+				},
+				thresholds: [1],
+			},
+		).signals.slice(1);
 		const crossed = signals[0];
 		const recovered = signals[1];
 		if (!crossed || !recovered) throw new Error("missing Broker signal");
@@ -1702,8 +1765,10 @@ describe("hosted asynchronous account control", () => {
 		let account = (await t.store.configuration())?.configuration?.accounts[0];
 		if (!account) throw new Error("missing account");
 		expect(
-			effectiveCiAccount(account, parseCiPolicy(JSON.stringify(policy)))
-				.offers[0]?.enabled,
+			effectiveCiAccount(
+				account,
+				parseCiPolicy(JSON.stringify(policy), githubCiProviders),
+			).offers[0]?.enabled,
 		).toBe(false);
 		expect(await bridge.accept(JSON.stringify(recovered))).toEqual({
 			changed: true,
@@ -1712,8 +1777,10 @@ describe("hosted asynchronous account control", () => {
 		account = (await t.store.configuration())?.configuration?.accounts[0];
 		if (!account) throw new Error("missing account");
 		expect(
-			effectiveCiAccount(account, parseCiPolicy(JSON.stringify(policy)))
-				.offers[0]?.enabled,
+			effectiveCiAccount(
+				account,
+				parseCiPolicy(JSON.stringify(policy), githubCiProviders),
+			).offers[0]?.enabled,
 		).toBe(true);
 		expect(await bridge.accept(JSON.stringify(crossed))).toEqual({
 			changed: false,
@@ -1882,13 +1949,15 @@ it("accepts real scoped Broker reset and crossing and never replays reset over t
 	if (!current) throw new Error("fixture account missing");
 	expect(Object.values(current.routingSignalCycles)).toEqual([2]);
 	expect(
-		effectiveCiAccount(current, parseCiPolicy(JSON.stringify(intent))).offers[0]
-			?.enabled,
+		effectiveCiAccount(
+			current,
+			parseCiPolicy(JSON.stringify(intent), githubCiProviders),
+		).offers[0]?.enabled,
 	).toBe(false);
 	expect(t.h.store.configuration()?.revision).toBe(4);
 });
 
-it("rejects old-period observations and legacy recovery after an explicit scoped rollover", async () => {
+it("rejects old-period observations and unscoped recovery after an explicit scoped rollover", async () => {
 	const t = setup();
 	const account = t.h.configuration.accounts[0];
 	if (!account) throw new Error("fixture account missing");
@@ -1918,19 +1987,18 @@ it("rejects old-period observations and legacy recovery after an explicit scoped
 			)
 		).status,
 	).toBe(400);
-	const recovery = foldBudgetSignals(
-		[
-			{
-				type: "meter.UsageRecorded",
-				data: { tenantId: "tenant-a", costUsd: 2 },
-			},
-			{
-				type: "budget.CreditApplied",
-				data: { tenantId: "tenant-a", amountUsd: 2 },
-			},
-		],
-		{ tenantId: "tenant-a", budgetUsd: 1 },
-	).signals[1];
+	const recovery = {
+		type: "budget.Recovered",
+		data: {
+			tenantId: "tenant-a",
+			budgetUsd: 1,
+			thresholdFraction: 1,
+			thresholdUsd: 1,
+			netSpentUsd: 0,
+			cycle: 2,
+			signalKey: "budget:tenant-a:1:recovered:2",
+		},
+	};
 	expect(
 		(
 			await t.request(
@@ -1960,7 +2028,9 @@ it("refuses generic native backend inventory that this GitHub runner control can
 	account.offers.push(native);
 	t.h.store.configure(t.h.configuration, 1, NOW);
 	const policy = commonCiIntent(account);
-	expect(() => parseCiPolicy(JSON.stringify(policy))).not.toThrow();
+	expect(() =>
+		parseCiPolicy(JSON.stringify(policy), githubCiProviders),
+	).not.toThrow();
 	expect(
 		(await t.request("/ci/accounts/self/policy", "PUT", "admin", policy, 2))
 			.status,
@@ -2179,7 +2249,6 @@ describe("the control routes a read-only config relay refuses", () => {
 		for (const [method, path] of [
 			["GET", "/ci/accounts/self/inbox/quarantine"],
 			["POST", "/ci/accounts/self/repositories/prepare"],
-			["PUT", "/ci/accounts/self/account"],
 			["PUT", "/ci/accounts/self/policy"],
 			["PUT", "/ci/accounts/self/providers"],
 			["POST", "/ci/accounts/self/budget-signals"],
@@ -2312,8 +2381,6 @@ describe("the relay client", () => {
 		const r = recording();
 		const c = client(r.fetch);
 		await c.getPolicy();
-		await c.putPolicy({ id: "account-a" }, { revision: 3 });
-		await c.putProvider({ id: "offer-a" }, { revision: 4 });
 		await c.getInstallations();
 		await c.prepareRepository({ repository: "org/repo" });
 		await c.getSetup(ID);
@@ -2334,8 +2401,6 @@ describe("the relay client", () => {
 			]),
 		).toEqual([
 			["GET", `${base}/ci/accounts/self/policy`, null, bearer],
-			["PUT", `${base}/ci/accounts/self/account`, '"3"', bearer],
-			["PUT", `${base}/ci/accounts/self/providers`, '"4"', bearer],
 			["GET", `${base}/ci/accounts/self/installations`, null, bearer],
 			["POST", `${base}/ci/accounts/self/repositories/prepare`, null, bearer],
 			["GET", `${base}/ci/accounts/self/repositories/${ID}`, null, bearer],
@@ -2356,13 +2421,25 @@ describe("the relay client", () => {
 			["POST", `${base}/ci/accounts/self/leases/${ID}/reconcile`, null, bearer],
 			["GET", `${base}/ci/fleet/members`, null, bearer],
 		]);
-		expect(JSON.parse(r.sent[1]?.body ?? "")).toEqual({ id: "account-a" });
-		expect(JSON.parse(r.sent[4]?.body ?? "")).toEqual({
+		expect(JSON.parse(r.sent[2]?.body ?? "")).toEqual({
 			repository: "org/repo",
 		});
-		expect(JSON.parse(r.sent[10]?.body ?? "")).toEqual({ hostRunId: 7 });
+		expect(JSON.parse(r.sent[8]?.body ?? "")).toEqual({ hostRunId: 7 });
 		expect(r.sent[0]?.headers.get("content-type")).toBeNull();
-		expect(r.sent[1]?.headers.get("content-type")).toBe("application/json");
+		expect(r.sent[2]?.headers.get("content-type")).toBe("application/json");
+	});
+
+	it("sends provider updates with their revision", async () => {
+		const r = recording();
+		await client(r.fetch).putProvider({ id: "offer-a" }, { revision: 4 });
+		expect(r.sent).toHaveLength(1);
+		expect(r.sent[0]?.method).toBe("PUT");
+		expect(r.sent[0]?.url).toBe(
+			"https://relay.example/ci/accounts/self/providers",
+		);
+		expect(r.sent[0]?.headers.get("if-match")).toBe('"4"');
+		expect(r.sent[0]?.headers.get("authorization")).toBe("Bearer admin");
+		expect(JSON.parse(r.sent[0]?.body ?? "")).toEqual({ id: "offer-a" });
 	});
 
 	it("signs an owner session with its header, not a bearer token", async () => {
@@ -2396,10 +2473,6 @@ describe("the relay client", () => {
 				status: 0,
 				message: "invalid host run identifier",
 			});
-		for (const revision of [-1, 0.5, 0x100000000])
-			expect(
-				await refusal(() => c.putPolicy({ id: "a" }, { revision })),
-			).toEqual({ status: 0, message: "invalid configuration revision" });
 		expect(
 			await refusal(() =>
 				client(r.fetch, () => {
@@ -2501,8 +2574,5 @@ describe("the relay client", () => {
 			status: 404,
 			message: "relay request failed (404)",
 		});
-		expect(
-			await refusal(() => c.putPolicy({ id: "account-a" }, { revision: 1 })),
-		).toEqual({ status: 410, message: "relay request failed (410)" });
 	});
 });

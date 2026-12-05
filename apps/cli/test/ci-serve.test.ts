@@ -20,6 +20,7 @@ import {
 	type RelayWiring,
 } from "@hobo/ci-gh-actions";
 import { startRelayFromEnvironment } from "@hobo/ci-gh-actions/cli-serve";
+import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -51,32 +52,35 @@ const policyJson = () =>
 	JSON.parse(
 		toJsonString(
 			DesiredCiPolicySchema,
-			defineCiPolicy({
-				accountId: "local-dev",
-				tenantId: "local-dev",
-				pool: { label: "hobo", os: "linux", architecture: "x64" },
-				providers: [
-					{
-						id: "gh",
-						kind: "github",
-						connectionRef: "gh",
-						runsOn: "ubuntu-24.04",
+			defineCiPolicy(
+				{
+					accountId: "local-dev",
+					tenantId: "local-dev",
+					pool: { label: "hobo", os: "linux", architecture: "x64" },
+					providers: [
+						{
+							id: "gh",
+							kind: "github",
+							connectionRef: "gh",
+							runsOn: "ubuntu-24.04",
+						},
+					],
+					budget: {
+						scope: "ci-account",
+						currency: "USD",
+						period: "manual",
+						timeZone: "UTC",
+						limitMicros: 1,
 					},
-				],
-				budget: {
-					scope: "ci-account",
-					currency: "USD",
-					period: "manual",
-					timeZone: "UTC",
-					limitMicros: 1,
+					routing: {
+						strategy: "min-cost",
+						noEligibleProvider: "queue",
+						unknownAllocation: "zero",
+					},
+					thresholds: [],
 				},
-				routing: {
-					strategy: "lowest-total-incremental-cost",
-					noEligibleProvider: "queue",
-					unknownAllocation: "zero",
-				},
-				thresholds: [],
-			}),
+				githubCiProviders,
+			),
 		),
 	);
 
@@ -97,7 +101,7 @@ async function projectRoot(projectJson = JSON.stringify(minimalProject)) {
 	const root = await mkdtemp(join(tmpdir(), "hobo-ci-serve-"));
 	directories.push(root);
 	await mkdir(join(root, ".hobo"), { recursive: true });
-	await mkdir(join(root, "packages", "providers", "ci", "vercel"), {
+	await mkdir(join(root, "apps", "relay"), {
 		recursive: true,
 	});
 	await mkdir(join(root, "packages", "providers", "ci", "gh-actions"), {

@@ -44,6 +44,15 @@ const semanticsOnly = FIRST_PARTY_DEFINITIONS.filter((definition) =>
 );
 
 describe("the catalog as a whole", () => {
+	it("exposes every provider-declared Vercel product to governed selection", () => {
+		const ids = FIRST_PARTY_CANDIDATES.filter(
+			(row) => row.providerId === "vercel",
+		).map((row) => row.definitionId);
+		expect(ids).toEqual(
+			VERCEL_SPONSORED_DEFINITIONS.map((row) => row.id).sort(),
+		);
+	});
+
 	it("registers at least one semantics-only product", () => {
 		expect(semanticsOnly.length).toBeGreaterThan(0);
 	});
@@ -146,7 +155,7 @@ describe("matching a request against a product", () => {
 	});
 });
 
-describe("the legacy half derived from semantics", () => {
+describe("port placement derived from product semantics", () => {
 	it("derives features from the capabilities the product claims", () => {
 		for (const definition of semanticsOnly) {
 			const claimed = Object.entries(
@@ -165,7 +174,7 @@ describe("the legacy half derived from semantics", () => {
 		}
 	});
 
-	it("ranks above a generic legacy entry but below a self-pinned one", () => {
+	it("ranks above an unranked port entry but below a self-pinned one", () => {
 		for (const definition of semanticsOnly) {
 			expect(definition.specificity).toBe(10);
 			expect(definition.priority).toBe(0);
