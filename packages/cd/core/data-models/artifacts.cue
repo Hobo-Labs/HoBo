@@ -9,11 +9,11 @@ import "strings"
 #Digest:    =~"^sha256:[0-9a-f]{64}$"
 #Timestamp: =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
 #Text:      string & strings.MaxRunes(1024) & !~"[\\x00-\\x1f\\x7f]"
-#Backend:   "filesystem" | "s3-compatible" | "memory"
+#Backend:   =~"^[a-z][a-z0-9-]{0,62}$"
 
 #ArtifactKind: "ARTIFACT_KIND_WASM_COMPONENT" | "ARTIFACT_KIND_FUNCTION_BUNDLE" | "ARTIFACT_KIND_STATIC_ASSETS" | "ARTIFACT_KIND_OCI_IMAGE" | "ARTIFACT_KIND_VM_IMAGE" | "ARTIFACT_KIND_PACKAGE" | "ARTIFACT_KIND_SOURCE_TREE"
 
-#Ecosystem: "oci" | "npm" | "nuget" | "pypi" | "maven" | "cargo" | "rubygems" | "git" | "http" | "store"
+#Ecosystem: =~"^[a-z][a-z0-9.+-]*$"
 
 // A coordinate never embeds credentials (`scheme://user:pass@host`) or whitespace.
 #Coordinate: #Text & !="" & !~"^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*@" & !~"\\s"
@@ -32,7 +32,7 @@ import "strings"
 // A blob the artifact store holds; the coordinate is the store's own locator.
 #StoredArtifactRef: #ArtifactRef & {
 	digest:     _
-	coordinate: =~"^store://(filesystem|s3-compatible|memory)/sha256:[0-9a-f]{64}$"
+	coordinate: =~"^store://[a-z][a-z0-9-]{0,62}/sha256:[0-9a-f]{64}$"
 	ecosystem:  "store"
 	sizeBytes:  =~"^[0-9]+$"
 }

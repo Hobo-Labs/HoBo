@@ -1,9 +1,3 @@
-/**
- * Connector-backed Yard generation implementations (Azure / AWS / GCP / local).
- * Each connector emits structured progress suitable for provider fold resolvers.
- * No ambient credentials; no account farming.
- */
-
 import type { JsonObject } from "../json.js";
 import type { YardGenerationConnector } from "./generation.js";
 import type {
@@ -63,7 +57,7 @@ type AttemptState = {
  * In-memory connector that simulates provider control-plane progression and
  * records signals for the provider event-store fold resolver.
  */
-function createSimulatedConnector(options: {
+export function createSimulatedYardConnector(options: {
 	readonly id: string;
 	readonly kind: string;
 	readonly providerId: string;
@@ -189,62 +183,12 @@ function createSimulatedConnector(options: {
 	};
 }
 
-export function createAzureYardGenerationConnector(): YardGenerationConnector & {
-	readonly signalsFor: (
-		attemptId: string,
-	) => readonly { kind: string; payload: JsonObject }[];
-} {
-	return createSimulatedConnector({
-		id: "connector:azure-yard-generator",
-		kind: "azure",
-		providerId: "azure",
-		progressKinds: ["resourceGroup.created", "managedEnvironment.created"],
-		readyKind: "managedEnvironment.ready",
-		externalRefKeys: [
-			"resourceGroup",
-			"managedEnvironmentId",
-			"subscriptionRef",
-			"tenantRef",
-		],
-	});
-}
-
-export function createAwsYardGenerationConnector(): YardGenerationConnector & {
-	readonly signalsFor: (
-		attemptId: string,
-	) => readonly { kind: string; payload: JsonObject }[];
-} {
-	return createSimulatedConnector({
-		id: "connector:aws-yard-generator",
-		kind: "aws",
-		providerId: "aws",
-		progressKinds: ["vpc.created", "ecs.cluster.created"],
-		readyKind: "ecs.cluster.ready",
-		externalRefKeys: ["vpcId", "clusterArn", "accountRef"],
-	});
-}
-
-export function createGcpYardGenerationConnector(): YardGenerationConnector & {
-	readonly signalsFor: (
-		attemptId: string,
-	) => readonly { kind: string; payload: JsonObject }[];
-} {
-	return createSimulatedConnector({
-		id: "connector:gcp-yard-generator",
-		kind: "gcp",
-		providerId: "gcp",
-		progressKinds: ["network.created", "cloudRun.service.created"],
-		readyKind: "cloudRun.ready",
-		externalRefKeys: ["network", "serviceName", "projectRef"],
-	});
-}
-
 export function createLocalYardGenerationConnector(): YardGenerationConnector & {
 	readonly signalsFor: (
 		attemptId: string,
 	) => readonly { kind: string; payload: JsonObject }[];
 } {
-	return createSimulatedConnector({
+	return createSimulatedYardConnector({
 		id: "connector:local-yard-generator",
 		kind: "local",
 		providerId: "local",
@@ -254,18 +198,9 @@ export function createLocalYardGenerationConnector(): YardGenerationConnector & 
 	});
 }
 
-export function defaultYardGenerationConnectors(): Map<
-	string,
-	YardGenerationConnector
-> {
-	const azure = createAzureYardGenerationConnector();
-	const aws = createAwsYardGenerationConnector();
-	const gcp = createGcpYardGenerationConnector();
-	const local = createLocalYardGenerationConnector();
-	return new Map([
-		[azure.id, azure],
-		[aws.id, aws],
-		[gcp.id, gcp],
-		[local.id, local],
-	]);
+export function defaultYardGenerationConnectors(
+	installed: readonly YardGenerationConnector[] = [],
+): Map<string, YardGenerationConnector> {
+	const connectors = [createLocalYardGenerationConnector(), ...installed];
+	return new Map(connectors.map((connector) => [connector.id, connector]));
 }

@@ -10,6 +10,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import { createHeadroomTrunkOverflow } from "../src/isolated-worker/headroom-trunk-overflow.js";
 import { createWorkerMemoryAdmission } from "../src/isolated-worker/memory-admission.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { job, NOW } from "./fixtures.js";
 
 const stores: SqliteCiStore[] = [];
@@ -18,7 +19,7 @@ afterEach(() => {
 });
 
 async function trunkStore() {
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	stores.push(store);
 	const configuration = create(ConfigurationSchema, {
 		accounts: [

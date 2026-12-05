@@ -1,39 +1,60 @@
-export {
-	type BetterAuthConfig,
-	type BetterAuthConfigInput,
-	parseBetterAuthConfig,
-} from "./config.js";
+import {
+	isJsonArray,
+	isJsonBoolean,
+	isJsonObject,
+	isJsonString,
+	type JsonValue,
+} from "./json.js";
 
-export {
-	AUTH_ADAPTER_HOSTINGS,
-	type AuthAdapterDescriptor,
-	type AuthAdapterHosting,
-	assertBetterAuthRuntimeAvailable,
-	BETTER_AUTH_DESCRIPTOR,
-	BETTER_AUTH_REQUIRED_PORTS,
-	BETTER_AUTH_RUNTIME_MODULE,
-} from "./descriptor.js";
+export const AUTH_ADAPTER_CONTRACT = "hobo.auth-adapter/v1";
 
-export {
-	BETTER_AUTH_CLAIMS_ERROR_CODES,
-	BETTER_AUTH_CONFIG_ERROR_CODES,
-	BetterAuthClaimsError,
-	type BetterAuthClaimsErrorCode,
-	BetterAuthConfigError,
-	type BetterAuthConfigErrorCode,
-	BetterAuthRuntimeUnavailableError,
-} from "./errors.js";
+export const AUTH_ADAPTER_HOSTINGS = Object.freeze([
+	"hosted",
+	"self-hosted",
+] as const);
 
-export {
-	AUTH_ADAPTER_CONTRACT,
-	BETTER_AUTH_ADAPTER_ID,
-	BETTER_AUTH_CLAIMS_MAPPING_VERSION,
-} from "./ids.js";
+export type AuthAdapterHosting = (typeof AUTH_ADAPTER_HOSTINGS)[number];
 
-export {
-	BETTER_AUTH_SECRET_REF_SCHEMES,
-	type BetterAuthSecretRef,
-	type BetterAuthSecretRefScheme,
-	betterAuthSecretRefScheme,
-	parseBetterAuthSecretRef,
-} from "./secret-locator.js";
+export interface AuthAdapterDescriptor {
+	readonly contract: typeof AUTH_ADAPTER_CONTRACT;
+	readonly id: string;
+	readonly displayName: string;
+	readonly hosting: AuthAdapterHosting;
+	readonly requiredPorts: readonly string[];
+	readonly claimsMappingVersion: string;
+	readonly supportsOrganizations: boolean;
+}
+
+export function parseAuthAdapterDescriptor(
+	value: JsonValue,
+): AuthAdapterDescriptor {
+	if (!isJsonObject(value) || value.contract !== AUTH_ADAPTER_CONTRACT)
+		throw new Error("unsupported auth adapter contract");
+	const {
+		id,
+		displayName,
+		hosting,
+		requiredPorts,
+		claimsMappingVersion,
+		supportsOrganizations,
+	} = value;
+	if (!isJsonString(id) || id.length === 0 || id !== id.trim())
+		throw new Error("invalid auth adapter id");
+	if (!isJsonString(displayName) || !isJsonString(claimsMappingVersion))
+		throw new Error("invalid auth adapter descriptor metadata");
+	if (hosting !== "hosted" && hosting !== "self-hosted")
+		throw new Error("invalid auth adapter hosting");
+	if (!isJsonArray(requiredPorts) || !requiredPorts.every(isJsonString))
+		throw new Error("invalid required auth adapter ports");
+	if (!isJsonBoolean(supportsOrganizations))
+		throw new Error("invalid organizations flag");
+	return Object.freeze({
+		contract: AUTH_ADAPTER_CONTRACT,
+		id,
+		displayName,
+		hosting,
+		requiredPorts: Object.freeze([...requiredPorts]),
+		claimsMappingVersion,
+		supportsOrganizations,
+	});
+}

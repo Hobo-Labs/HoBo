@@ -8,7 +8,7 @@ import {
 	type ResolveOutcome,
 	type ResolveRequest,
 } from "@hobo/core";
-import { parseSecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 import { validateCreateDatabaseInput } from "./client.js";
 import {
 	depositSecret,
