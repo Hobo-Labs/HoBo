@@ -2266,23 +2266,31 @@ export function mergeGroupTrunkHasIdleCapacity(
 	return takingJobs(load, limits);
 }
 
-function githubReader(
+export function githubReader(
 	apiUrl: string,
 	token: string,
 	fetchImpl: typeof fetch = fetch,
 ): QueueReader {
+	const seen = new Map<string, { etag: string; body: JsonValue }>();
 	return async (path) => {
+		const cached = seen.get(path);
+		const headers = new Headers({
+			accept: "application/vnd.github+json",
+			authorization: `Bearer ${token}`,
+			"x-github-api-version": "2022-11-28",
+		});
+		if (cached) headers.set("if-none-match", cached.etag);
 		const response = await fetchImpl(`${apiUrl}${path}`, {
-			headers: {
-				accept: "application/vnd.github+json",
-				authorization: `Bearer ${token}`,
-				"x-github-api-version": "2022-11-28",
-			},
+			headers,
 			signal: AbortSignal.timeout(20_000),
 		});
+		if (response.status === 304 && cached) return cached.body;
 		if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
 		// SAFETY: a JSON document is a JsonValue by construction.
-		return (await response.json()) as JsonValue;
+		const body = (await response.json()) as JsonValue;
+		const etag = response.headers.get("etag");
+		if (etag) seen.set(path, { etag, body });
+		return body;
 	};
 }
 
@@ -2639,6 +2647,7 @@ const UNREAD: LabelLoad = {
 export async function isPublicCaller(
 	env: NodeJS.ProcessEnv,
 	send: typeof fetch = fetch,
+	eventPayload: JsonValue | undefined = readEventPayload(env),
 ): Promise<boolean> {
 	const repository = env.GITHUB_REPOSITORY ?? "";
 	const repositoryId = Number(env.GITHUB_REPOSITORY_ID);
@@ -2666,6 +2675,15 @@ export async function isPublicCaller(
 			},
 			signal: AbortSignal.timeout(5_000),
 		});
+		if (THROTTLED_STATUSES.has(response.status)) {
+			await response.body?.cancel();
+			return isPublicRepository(
+				asObject(asObject(eventPayload)?.repository),
+				repository,
+				repositoryId,
+				ownerId,
+			);
+		}
 		if (response.status !== 200 || !response.body) {
 			await response.body?.cancel();
 			return false;
@@ -2688,18 +2706,31 @@ export async function isPublicCaller(
 		const repo = asObject(
 			JSON.parse(Buffer.concat(chunks).toString()) as JsonValue,
 		);
-		const owner = asObject(repo?.owner);
-		return (
-			repo?.id === repositoryId &&
-			owner?.id === ownerId &&
-			repo.private === false &&
-			repo.visibility === "public" &&
-			repo.disabled === false &&
-			repo.archived === false
-		);
+		return isPublicRepository(repo, undefined, repositoryId, ownerId);
 	} catch {
 		return false;
 	}
+}
+
+export const THROTTLED_STATUSES: ReadonlySet<number> = new Set([403, 429]);
+
+export function isPublicRepository(
+	repo: ReturnType<typeof asObject>,
+	fullName: string | undefined,
+	repositoryId: number,
+	ownerId: number,
+): boolean {
+	const owner = asObject(repo?.owner);
+	return (
+		(fullName === undefined ||
+			asText(repo?.full_name)?.toLowerCase() === fullName.toLowerCase()) &&
+		repo?.id === repositoryId &&
+		owner?.id === ownerId &&
+		repo.private === false &&
+		repo.visibility === "public" &&
+		repo.disabled === false &&
+		repo.archived === false
+	);
 }
 
 export async function main(
@@ -2720,6 +2751,12 @@ export async function main(
 	}> = {},
 ): Promise<RouteDecision> {
 	const args = parseRouteArgs(argv);
+	const publicCaller = () =>
+		isPublicCaller(
+			env,
+			io.fetch,
+			"eventPayload" in io ? io.eventPayload : readEventPayload(env),
+		);
 	const config = "routingConfig" in io ? io.routingConfig : readRoutingPolicy();
 	const settings = routeSettings(readRunnerRouting(config));
 	const { labels, limits } = settings;
@@ -2767,10 +2804,7 @@ export async function main(
 			throw new Error(
 				"merge-group batch routing requires a valid committed policy",
 			);
-		if (
-			labels.github !== "ubuntu-24.04" ||
-			!(await isPublicCaller(env, io.fetch))
-		)
+		if (labels.github !== "ubuntu-24.04" || !(await publicCaller()))
 			throw new Error(
 				"merge-group batch public compute evidence is unavailable",
 			);
@@ -2973,10 +3007,7 @@ export async function main(
 				hostedFallbackReason = `the full PR batch has no verified fleet capacity and Broker claim; the hosted-runner queue probe failed (${detail}); public standard-runner compute was verified`;
 			}
 		}
-		if (
-			labels.github !== "ubuntu-24.04" ||
-			!(await isPublicCaller(env, io.fetch))
-		)
+		if (labels.github !== "ubuntu-24.04" || !(await publicCaller()))
 			throw new Error(
 				"PR batch hosted-runner public compute evidence is unavailable",
 			);
@@ -3192,10 +3223,7 @@ export async function main(
 				},
 				env,
 			);
-		if (
-			githubLabel !== "ubuntu-24.04" ||
-			!(await isPublicCaller(env, io.fetch))
-		)
+		if (githubLabel !== "ubuntu-24.04" || !(await publicCaller()))
 			throw new Error(
 				"merge-group Fabric found no healthy fleet capacity, and public compute evidence is unavailable",
 			);
@@ -3321,7 +3349,7 @@ export async function main(
 		runClassName !== "fork"
 	) {
 		const verifiedHostedFallback = async () =>
-			labels.github === "ubuntu-24.04" && (await isPublicCaller(env, io.fetch))
+			labels.github === "ubuntu-24.04" && (await publicCaller())
 				? labels.github
 				: undefined;
 		decision = await applyHoboPoolSaturation({

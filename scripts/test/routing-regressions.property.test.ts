@@ -24,6 +24,7 @@ import {
 	divertSaturatedPrBatch,
 	type ExternalCandidate,
 	FAILED_AT_START_LIMIT,
+	isPublicCaller,
 	type JsonValue,
 	labelLoad,
 	PREPAID_EVIDENCE_MAX_AGE_MS,
@@ -1055,6 +1056,52 @@ describe("routing regressions, one property per fixed bug", () => {
 				},
 			),
 			{ seed: SEED + 27, numRuns: 30 },
+		);
+	});
+
+	it("R28 #3501: a throttled repository read falls back to the event's own repository evidence instead of failing the route", async () => {
+		const repository = {
+			full_name: "Hobo-Labs/HoBo",
+			id: 1274791462,
+			owner: { id: 344805935 },
+			disabled: false,
+			archived: false,
+		};
+		const env = {
+			GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+			GITHUB_REPOSITORY_ID: "1274791462",
+			GITHUB_REPOSITORY_OWNER_ID: "344805935",
+			GITHUB_TOKEN: "token",
+		};
+		await fc.assert(
+			fc.asyncProperty(
+				fc.constantFrom(403, 429),
+				fc.boolean(),
+				async (status, isPublic) => {
+					const payload = {
+						repository: {
+							...repository,
+							private: !isPublic,
+							visibility: isPublic ? "public" : "private",
+						},
+					};
+					const verdict = await isPublicCaller(
+						env,
+						async () => new Response(null, { status }),
+						payload,
+					);
+					assert.equal(verdict, isPublic);
+				},
+			),
+			{ seed: SEED + 28, numRuns: 20 },
+		);
+		assert.equal(
+			await isPublicCaller(
+				env,
+				async () => new Response(null, { status: 500 }),
+				{ repository: { ...repository, private: false, visibility: "public" } },
+			),
+			false,
 		);
 	});
 

@@ -98,6 +98,7 @@ Each property in `scripts/test/routing-regressions.property.test.ts` names the b
 | R18 | #3466 | an unreadable runner page (route token without permission) scored hobo and hobo-trunk at zero slots, so merge groups went hosted |
 | R21 | HOB-23 | a metered pool (Blacksmith, Depot) could take jobs past its included minutes |
 | R22 | HOB-23 | Boat start-cap exhaustion: a down pool still counted its listed idle runners |
+| R28 | #3501 | a rate-limited repository read (403) left the PR-batch and merge-group routes with no public-compute evidence, so the required route job failed instead of using `ubuntu-24.04`; a throttled read now falls back to the event payload's repository |
 | R23 | HOB-23 | Boat `ref-*` runner-setup failures counted as timely pickups, so one failure made a pool healthy (found by the PoolHealth model) |
 | R24 | HOB-23 | an unreadable jobs page left a pool assignable on no evidence |
 | R25 | HOB-23 | selection by start wait alone sent a 60-minute job to the pool that starts it first |
