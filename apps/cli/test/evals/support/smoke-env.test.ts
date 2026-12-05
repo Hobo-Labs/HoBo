@@ -20,6 +20,7 @@ it("passes the synthetic proxy to the child without runner endpoints", () => {
 		TURBO_TOKEN: "synthetic-cache-token",
 		NODE_OPTIONS: "--require=runner-instrumentation",
 		HOBO_OWNER_FORM_WAIT_MS: "1",
+		HOBO_NODE_OPTIONS: "--max-old-space-size=2356",
 	});
 	const child = spawnSync(
 		process.execPath,
@@ -31,6 +32,8 @@ it("passes the synthetic proxy to the child without runner endpoints", () => {
   state: process.env.XDG_STATE_HOME,
   useProxy: process.env.NODE_USE_ENV_PROXY,
   cache: process.env.TURBO_CACHE,
+  turboTelemetry: process.env.TURBO_TELEMETRY_DISABLED,
+  heapOptions: process.env.HOBO_NODE_OPTIONS,
   formWait: process.env.HOBO_OWNER_FORM_WAIT_MS,
   runnerEndpoints: ['OTEL_EXPORTER_OTLP_ENDPOINT', 'ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'ACTIONS_RUNTIME_URL', 'ACTIONS_CACHE_URL', 'TURBO_API', 'TURBO_TOKEN', 'NODE_OPTIONS'].filter(key => process.env[key] !== undefined),
 }))`,
@@ -45,6 +48,8 @@ it("passes the synthetic proxy to the child without runner endpoints", () => {
 		state: "/tmp/hobo-smoke-config/state",
 		useProxy: "1",
 		cache: "local:rw",
+		turboTelemetry: "1",
+		heapOptions: "--max-old-space-size=2356",
 		formWait: "1",
 		runnerEndpoints: [],
 	});
