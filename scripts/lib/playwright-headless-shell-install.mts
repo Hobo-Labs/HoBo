@@ -64,6 +64,28 @@ export function playwrightHeadlessShellInstalled(
 	return headlessShellExecutableOnDisk(browsersRoot) !== undefined;
 }
 
+export type PlaywrightBrowserSelection =
+	| { readonly install: true }
+	| { readonly install: false; readonly browsersRoot: string };
+
+export function selectPlaywrightBrowser(
+	env: NodeJS.ProcessEnv,
+	isInstalled: (root: string) => boolean = playwrightHeadlessShellInstalled,
+): PlaywrightBrowserSelection {
+	if (
+		env.RUNNER_ENVIRONMENT === "github-hosted" ||
+		env.HOBO_CI_BOAT_DISPATCH === "true"
+	)
+		return { install: true };
+	const configured = env.PLAYWRIGHT_BROWSERS_PATH?.trim();
+	const root = configured || CI_RUNNER_PLAYWRIGHT_CHROMIUM.browsersPath;
+	if (root.includes("\n") || root.includes("\r"))
+		throw new Error("invalid Playwright browsers path");
+	return isInstalled(root)
+		? { install: false, browsersRoot: root }
+		: { install: true };
+}
+
 export function unzipPlaywrightHeadlessShellArchive(
 	archive: string,
 	installDir: string,
