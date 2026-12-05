@@ -85,7 +85,7 @@ export function createRivetJobMapper<Entrypoint, Requirements>(
 		limitations: Object.freeze([
 			"The job completion is not reported; standalone clients must be host-bound.",
 			"Application dependency bindings are unsupported; enabled replay is unsupported.",
-			"Unknown submissions may have been accepted; pending attempts have no automatic reconciliation or resubmission.",
+			"Unknown submissions may have been accepted. Verified delivery recovers the receipt; other pending attempts remain unknown.",
 			"Native delivery may retry; handlers must tolerate repeated execution.",
 			"A supplied pricing model must cover execution and storage; individual submissions do not perform budget admission.",
 		]),
