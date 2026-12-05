@@ -4,22 +4,25 @@ Scripts the GitHub workflows under `.github/workflows/` run. Each script's
 header comment is its reference; this page collects the ones whose contract
 spans several files.
 
-## Hosted Playwright (Fabric overflow)
+## Playwright on Fabric runners
 
-When a Fabric workspace test shard lands on `ubuntu-24.04`, `ci-runner-preflight`
-with `browser: true` always restores or installs the lockfile-pinned chromium
-headless shell. The zip is cached under `actions/cache/restore` and
+When a Fabric workspace test shard needs a browser, `ci-runner-preflight`
+reuses the pinned headless shell on a self-hosted runner if it is present.
+GitHub-hosted and Boat runners, and self-hosted runners missing that revision,
+restore or install it. The zip is cached under `actions/cache/restore` and
 `actions/cache/save` keyed by the lockfile, ci-runner contract, and install
 scripts, then unpacked into `${RUNNER_TEMP}/hobo-pw-browsers` with
-`PLAYWRIGHT_BROWSERS_PATH` pointing at that directory (never `/opt/pw-browsers`).
-Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers`.
+`PLAYWRIGHT_BROWSERS_PATH` pointing at that directory. Self-hosted `hobo`
+runners can reuse the image-baked browsers under `/opt/pw-browsers`.
 
 ## Runtime test reaches
 
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `apps/relay` at run time; `ceremony-explorer` uses the fake Vercel
+names `apps/relay` at run time and starts `hobo-mcp` without the runner's
+`ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
+Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
 `apps/relay` from the repository root, so it registers both.

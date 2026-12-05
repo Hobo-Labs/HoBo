@@ -145,7 +145,7 @@ function assertFabricShardHostedPlaywrightPreflight(
 	);
 }
 
-test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners", async () => {
+test("Fabric workspace shards use a pinned Chromium or install one", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -163,9 +163,9 @@ test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners
 		assertFabricShardHostedPlaywrightPreflight(workflow, job);
 	assert.match(
 		preflight,
-		/Save Playwright headless shell \(hosted\)[\s\S]*inputs\.save-playwright-cache == 'true'/u,
+		/Save Playwright headless shell \(fallback\)[\s\S]*inputs\.save-playwright-cache == 'true'/u,
 	);
-	assert.match(preflight, /Restore Playwright headless shell \(hosted\)/);
+	assert.match(preflight, /Restore Playwright headless shell \(fallback\)/);
 	assert.match(
 		preflight,
 		/actions\/cache\/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9/,
@@ -184,8 +184,9 @@ test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners
 	);
 	assert.match(
 		preflight,
-		/Install Playwright headless shell \(hosted\)\n\s+if: inputs\.browser == 'true' && \(runner\.environment == 'github-hosted' \|\| env\.HOBO_CI_BOAT_DISPATCH == 'true' \|\| startsWith\(runner\.name, 'blacksmith-'\)\)/u,
+		/Install Playwright headless shell \(fallback\)\n\s+if: inputs\.browser == 'true' && steps\.playwright_browser_select\.outputs\.install == 'true'/u,
 	);
+	assert.match(preflight, /scripts\/ci\/select-playwright-browser\.mts/u);
 	assert.match(preflight, /install-hosted-playwright-browser\.mts/);
 	assert.doesNotMatch(preflight, /PLAYWRIGHT_BROWSERS_PATH=\/opt\/pw-browsers/);
 });
