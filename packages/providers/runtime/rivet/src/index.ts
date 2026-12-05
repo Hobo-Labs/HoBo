@@ -87,6 +87,13 @@ export {
 	parseRivetRuntimeMode,
 } from "./parse.js";
 export {
+	createRivetSchedulerActor,
+	isRivetSchedulerBinding,
+	type RivetSchedulerBinding,
+	type RivetSchedulerContext,
+	type RivetSchedulerOptions,
+} from "./scheduler-actor.js";
+export {
 	type AcceptCommandInput,
 	type AcceptCommandResult,
 	type InboxCommand,
