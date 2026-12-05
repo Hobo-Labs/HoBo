@@ -164,7 +164,7 @@ test also serves and probes a real loopback HTTP endpoint through the injected h
 | Export | What it is |
 |---|---|
 | `webernetesResolverRegistry({ host })` | Registry with `webernetes.pod/v1` (`src/pod-resolver.ts`) over an injected `WebernetesStationHost` (`provision`, `describe`, `release`). Reconcile describes first, provisions only an unknown station, re-describes, then probes the parsed local URL over the caller's `HttpTransport`. Delete releases and confirms by observation. Optional `metrics` + `nowMs` emit `hobo.cd.resolver.*`. |
-| `WEBERNETES_TRAFFIC_ROUTING_PROFILE` | Kind `other`; only `inprocess.weighted` (the local router splits between stations). Funnel and every public offering are absent: a local yard is never public. |
+| `WEBERNETES_TRAFFIC_ROUTING_PROFILE` | Provider `webernetes`; only `inprocess.weighted` (the local router splits between stations). Funnel and every public offering are absent: a local yard is never public. |
 | `WEBERNETES_TRAFFIC_ROUTING_ABSENT` | Every other portable offering, with its reason (ADR-0144). |
 | `WEBERNETES_HOSTING_COVERAGE` | The I14 document; CUE `#HostingCoverage`, design-time protobuf `data-models/hosting_coverage.proto`. |
 | `webernetesProductRefusal(productId)` | Typed `RESOLVER_PRODUCT_UNSUPPORTED` for `webernetes.kv/v1` and `webernetes.queue/v1` (bound in-process by the local yard runtime). |
