@@ -698,8 +698,8 @@ describe("runner-host realizer: wiring", () => {
 		expect(runnerHostIdForCamp("other/box")).toBeUndefined();
 	});
 
-	it("declares no traffic routing: kind other and every offering absent", () => {
-		expect(RUNNER_HOST_TRAFFIC_ROUTING_PROFILE.provider).toBe("other");
+	it("declares no traffic routing: identifies the host and declares every offering absent", () => {
+		expect(RUNNER_HOST_TRAFFIC_ROUTING_PROFILE.provider).toBe("hobo-ci");
 		expect(RUNNER_HOST_TRAFFIC_ROUTING_PROFILE.offerings).toEqual([]);
 		expect(RUNNER_HOST_TRAFFIC_ROUTING_ABSENT).toHaveLength(17);
 	});

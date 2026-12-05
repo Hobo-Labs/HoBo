@@ -95,7 +95,8 @@ export class PipelineScheduler {
 				const backend = this.bindings.get(offer.id);
 				return (
 					backend !== undefined &&
-					backend.kind === (offer.backend || "gh-actions") &&
+					backend.kind ===
+						(offer.backend || this.store.defaultBackendFor(offer.provider)) &&
 					supportsPipeline(backend, pipeline)
 				);
 			})
