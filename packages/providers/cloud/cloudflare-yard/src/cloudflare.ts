@@ -431,7 +431,7 @@ export function cloudflareBindleMappers<Requirements>(
 					if (
 						dependency === undefined ||
 						dependency.Type !==
-							(binding.kind === "d1-queue"
+							(binding.kind === "d1-queue" || binding.kind === "d1-topic"
 								? "Cloudflare.D1Database"
 								: "Cloudflare.Worker")
 					)
@@ -443,7 +443,8 @@ export function cloudflareBindleMappers<Requirements>(
 					bindings[binding.env] = dependency as Worker | Database;
 				}
 				const workerOptions = description.bindings.some(
-					(binding) => binding.kind === "d1-queue",
+					(binding) =>
+						binding.kind === "d1-queue" || binding.kind === "d1-topic",
 				)
 					? {
 							main: sourcePath,
