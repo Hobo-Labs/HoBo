@@ -371,7 +371,7 @@
         "@hobo/data-upstash#build",
         "@hobo/cloud-defaults#build",
         "@hobo/junctions#build",
-        "@hobo/ci-vercel#build",
+        "@hobo/relay#build",
         "@hobo/runtime-local#build",
         "@hobo/data-cqrs#build",
         "@hobo/testing-core#build",
