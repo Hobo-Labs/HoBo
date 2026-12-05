@@ -169,7 +169,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/hobo-sdk.wit",
-      "sha256": "sha256:3c04f8b50e55f340f037bf681633957ac68bf6a3590c3fcb72e8e7af6d223780"
+      "sha256": "sha256:4b3d2864a981548595c5fe260923aa835f9bd1b1d2e4466f28a4def681fe44ab"
     },
     {
       "id": "hobo:runtime/workflow@0.1.0@experimental",
