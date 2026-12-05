@@ -7,7 +7,12 @@ import {
 	OfferSchema,
 } from "../src/_generated/ci_pb.js";
 import { route, shouldCountLocalUsage } from "../src/routing.js";
+import { departmentRunner } from "./fixtures/department-runner.js";
 
+const providers = new Map([
+	["department", departmentRunner],
+	["partner", departmentRunner],
+]);
 const NOW = "2026-10-26T12:00:00.000Z";
 const CHECK = { seed: 614436, numRuns: 400 };
 
@@ -29,7 +34,8 @@ describe("CI routing budget properties", () => {
 				(cap, spent, exposure, price, state) => {
 					const offer = create(OfferSchema, {
 						id: "offer",
-						provider: "blacksmith",
+						provider: "department",
+						backend: "private-worker",
 						providerAccountId: "provider-account",
 						enabled: true,
 						bridgeAcknowledged: true,
@@ -59,7 +65,9 @@ describe("CI routing budget properties", () => {
 						settledAt: NOW,
 					});
 					const counted = state === "released" ? 0 : exposure;
-					const decision = route(account, [lease], NOW);
+					const decision = route(account, [lease], NOW, {
+						providers,
+					});
 					expect(decision !== undefined).toBe(spent + counted + price <= cap);
 					if (decision) expect(decision.paidMicros).toBe(price);
 				},
@@ -94,7 +102,8 @@ it("uses the highest exposure for every offer sharing a provider account", () =>
 				const offer = (id: string, spentMicros: number) =>
 					create(OfferSchema, {
 						id,
-						provider: "blacksmith",
+						provider: "department",
+						backend: "private-worker",
 						providerAccountId: "provider-account",
 						enabled: true,
 						bridgeAcknowledged: true,
@@ -135,9 +144,9 @@ it("uses the highest exposure for every offer sharing a provider account", () =>
 							},
 						],
 					};
-				expect(route(a, [], NOW) !== undefined).toBe(allow);
+				expect(route(a, [], NOW, { providers }) !== undefined).toBe(allow);
 				a.offers.reverse();
-				expect(route(a, [], NOW) !== undefined).toBe(allow);
+				expect(route(a, [], NOW, { providers }) !== undefined).toBe(allow);
 			},
 		),
 		{ seed: 614451, numRuns: 400 },
@@ -160,7 +169,8 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 				const offer = (id: string, freeMinutes: number) =>
 					create(OfferSchema, {
 						id,
-						provider: "blacksmith",
+						provider: "department",
+						backend: "private-worker",
 						providerAccountId: "provider-account",
 						enabled: true,
 						bridgeAcknowledged: true,
@@ -175,14 +185,15 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 					maxRuntimeMinutes: 1,
 					offers: [offer("reported-free", credit), offer("no-free", 0)],
 				});
-				expect(route(account, [], NOW)).toBeUndefined();
+				expect(route(account, [], NOW, { providers })).toBeUndefined();
 				account.offers.reverse();
-				expect(route(account, [], NOW)).toBeUndefined();
+				expect(route(account, [], NOW, { providers })).toBeUndefined();
 				account.budgetMicros = price;
 				account.offers.push(
 					create(OfferSchema, {
 						id: "other-provider",
-						provider: "github",
+						provider: "partner",
+						backend: "private-worker",
 						providerAccountId: "other-account",
 						enabled: true,
 						bridgeAcknowledged: true,
@@ -193,7 +204,9 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 						validUntil: "2026-11-01T00:00:00.000Z",
 					}),
 				);
-				expect(route(account, [], NOW)?.offer.id).toBe("other-provider");
+				expect(route(account, [], NOW, { providers })?.offer.id).toBe(
+					"other-provider",
+				);
 			},
 		),
 		{ seed: 614452, numRuns: 100 },
@@ -203,7 +216,8 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 it("counts repeated references as duplicate account reports", () => {
 	const shared = create(OfferSchema, {
 		id: "same",
-		provider: "blacksmith",
+		provider: "department",
+		backend: "private-worker",
 		providerAccountId: "provider-account",
 		enabled: true,
 		bridgeAcknowledged: true,
@@ -218,5 +232,5 @@ it("counts repeated references as duplicate account reports", () => {
 		maxRuntimeMinutes: 1,
 	});
 	account.offers.push(shared, shared);
-	expect(route(account, [], NOW)).toBeUndefined();
+	expect(route(account, [], NOW, { providers })).toBeUndefined();
 });

@@ -9,6 +9,7 @@
  *    served snapshot can be matched to its audit trail.
  */
 import { createHash } from "node:crypto";
+import { PUBLIC_ACCESS_KEY_RULE } from "@hobo/secrets-locators/credential-patterns";
 
 import type { StatusPagePublishedData } from "./events.js";
 import {
@@ -42,11 +43,7 @@ export const REDACTION_RULES: readonly RedactionRule[] = Object.freeze([
 			/[a-z](?<=(?:^|[^a-z0-9+.-])[0-9+.-]*[a-z])[a-z0-9+.-]*:\/\/[^/\s:@<>&"']+:[^/\s@<>&"']+@/gi,
 		description: "URL with embedded credentials (user:pass@host)",
 	},
-	{
-		id: "aws-access-key",
-		pattern: /\bAKIA[0-9A-Z]{16}\b/g,
-		description: "AWS access key id",
-	},
+	PUBLIC_ACCESS_KEY_RULE,
 	{
 		id: "private-key-block",
 		pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,

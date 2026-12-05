@@ -1,0 +1,128 @@
+{
+	"consumer": {
+		"name": "HoBo deploy"
+	},
+	"provider": {
+		"name": "HoBo secret-store selection"
+	},
+	"interactions": [
+		{
+			"type": "Synchronous/Messages",
+			"description": "Select an available store and explain the skipped preference",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"offers": [
+							{
+								"kind": "primary-store",
+								"provider": "team",
+								"preference": 1,
+								"claimMechanism": "owner-sign-in",
+								"runtimeBinding": "built",
+								"cost": "Covered by plan",
+								"availability": "Healthy",
+								"sourceUrl": "https://example.org/",
+								"checkedAt": "2026-11-12",
+								"runtimeAuth": "workload-identity"
+							},
+							{
+								"kind": "backup-store",
+								"provider": "team",
+								"preference": 2,
+								"claimMechanism": "owner-sign-in",
+								"runtimeBinding": "built",
+								"cost": "Covered by plan",
+								"availability": "Healthy",
+								"sourceUrl": "https://example.org/",
+								"checkedAt": "2026-11-12",
+								"runtimeAuth": "workload-identity"
+							}
+						],
+						"evidence": [
+							{
+								"kind": "primary-store",
+								"available": false,
+								"detail": "Provider is unavailable"
+							},
+							{
+								"kind": "backup-store",
+								"available": true
+							}
+						],
+						"now": "2026-11-12T09:00:00.000Z"
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"capability": "secrets.config-service/v1",
+							"selectedKind": "backup-store",
+							"skipped": [
+								{
+									"kind": "primary-store",
+									"reason": "Provider is unavailable"
+								}
+							],
+							"decidedAt": "2026-11-12T09:00:00.000Z"
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "Refuse a stored runtime token even when the owner reports a healthy store",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"offers": [
+							{
+								"kind": "team-vault",
+								"provider": "team",
+								"preference": 1,
+								"claimMechanism": "owner-sign-in",
+								"runtimeBinding": "built",
+								"cost": "Covered by plan",
+								"availability": "Healthy",
+								"sourceUrl": "https://example.org/",
+								"checkedAt": "2026-11-12",
+								"runtimeAuth": "stored-token"
+							}
+						],
+						"evidence": [
+							{
+								"kind": "team-vault",
+								"available": true
+							}
+						],
+						"now": "2026-11-12T09:00:00.000Z"
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"code": "SECRET_STORE_NO_OFFER"
+						}
+					}
+				}
+			]
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "4.0"
+		}
+	}
+}
