@@ -94,6 +94,8 @@ try {
 		"WitnessZero",
 		"WitnessPositive",
 		"WitnessUnknown",
+		"WitnessUnknownVariant",
+		"WitnessOversized",
 	].entries())
 		check(
 			`CatalogPricingWitness${index}`,
