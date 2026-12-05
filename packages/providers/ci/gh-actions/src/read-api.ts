@@ -27,7 +27,6 @@ import {
 import {
 	CI_SIGNAL_IDS,
 	type InsightRun,
-	jobTimes,
 	runnerTimes,
 	workflowTimes,
 } from "@hobo/ci-core/insights";
@@ -35,9 +34,10 @@ import {
 	SIGNAL_DIMENSIONS,
 	signalBreakdown,
 } from "@hobo/ci-core/insights/breakdown";
-import { type MinuteRate, usageReport } from "@hobo/ci-core/insights/usage";
+import type { MinuteRate } from "@hobo/ci-core/insights/usage";
 import { z } from "zod";
 import type { ControlAuthenticator } from "./control-auth.js";
+import { jobTimes, usageReport } from "./runner-usage.js";
 
 export const READ_API_SCOPE = "policy:read";
 export const READ_API_PREFIX = "/ci/accounts/self";

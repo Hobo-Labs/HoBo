@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const srcRoot = join(packageRoot, "src");
 
-const EXCLUDED = ["_generated", "adapters", join("verification", "sources")];
+const EXCLUDED = ["_generated", "adapters"];
 
 const FORBIDDEN_IMPORT =
 	/^@hobo\/(?:cloud-(?!defaults(?:\/|$))[\w-]+|data-(?:convex|neon|prisma-postgres|turso|upstash|vercel-blob)|iac(?:-[\w-]+)?|runtime-(?!(?:core|wit|componentize)(?:\/|$))[\w-]+|ci(?:-[\w-]+)?|economics-broker|cli|commands|cd-resolver-components)(?:\/.*)?$/u;

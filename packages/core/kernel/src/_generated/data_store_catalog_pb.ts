@@ -103,8 +103,6 @@ export const DataStoreCatalogClaimRecordSchema: GenMessage<DataStoreCatalogClaim
  */
 export type DataStoreCatalogEntryRecord = Message<"hobo.core.DataStoreCatalogEntryRecord"> & {
   /**
-   * a data-store provider id, e.g. aws-aurora-postgres
-   *
    * @generated from field: string provider = 1;
    */
   provider: string;

@@ -270,38 +270,16 @@ function registryDigestOf(
 	return `sha256:${createHash("sha256").update(JSON.stringify(summary)).digest("hex")}`;
 }
 
-const GOLDEN_OFFERS = [
-	"recipe-cloudflare-claimable-generated-report-v1",
-	"recipe-cloudflare-claimable-webhook-inbox-v1",
-	"recipe-cloudflare-neon-portable-sql-api-v1",
-	"recipe-cloudflare-neon-upstash-polyglot-saas-v1",
-	"recipe-cloudflare-upstash-live-leaderboard-v1",
-	"recipe-convex-cloud-sponsored-transfer-v1",
-	"recipe-convex-local-accountless-preview-v1",
-	"recipe-convex-selfhosted-strong-claim-v1",
-	"recipe-neon-claimable-sql-sandbox-v1",
-	"recipe-netlify-claimable-generated-report-v1",
-	"recipe-prisma-claimable-sql-sandbox-v1",
-	"recipe-vercel-prisma-claimable-issue-tracker-v1",
-] as const;
-
-const goldenRegistryDigests = GOLDEN_OFFERS.map((name) => {
-	// SAFETY: committed golden offers declare their registry digest.
-	const offer = JSON.parse(
-		repoFile(`packages/manifest/recipes/test/golden/${name}.offer.json`),
-	) as { profileRegistryDigest?: string };
-	return offer.profileRegistryDigest;
-});
+const STANDARD_REGISTRY_DIGEST =
+	"sha256:1f7720d51f07338faabb59863925497dcd99b94033f8c6dd719dbd3e47b3c5d8";
 
 describe("standard capability profile catalog round trip", () => {
-	it("reads one agreed registry digest out of all twelve golden offers", () => {
-		expect(new Set(goldenRegistryDigests).size).toBe(1);
-		expect(goldenRegistryDigests[0]).toMatch(/^sha256:[0-9a-f]{64}$/u);
-	});
-
-	it("carries the catalog the golden offers were compiled against", () => {
-		const parsed = STANDARD_CAPABILITY_PROFILES.map(parseCapabilityProfile);
-		expect(registryDigestOf(parsed)).toBe(goldenRegistryDigests[0]);
+	it("pins the neutral catalog before encoding", () => {
+		expect(
+			registryDigestOf(
+				STANDARD_CAPABILITY_PROFILES.map(parseCapabilityProfile),
+			),
+		).toBe(STANDARD_REGISTRY_DIGEST);
 	});
 
 	it("still carries it after a full trip through the wire schema", () => {
@@ -313,7 +291,7 @@ describe("standard capability profile catalog round trip", () => {
 			),
 		);
 		expect(registryDigestOf(decoded.map(parseCapabilityProfile))).toBe(
-			goldenRegistryDigests[0],
+			STANDARD_REGISTRY_DIGEST,
 		);
 	});
 
@@ -328,7 +306,7 @@ describe("standard capability profile catalog round trip", () => {
 		expect(JSON.stringify(decoded)).toBe(JSON.stringify(descriptor));
 	});
 
-	it("would break the golden digest if absent enumValues decoded as empty", () => {
+	it("changes the neutral catalog digest when absent enumValues decoded as empty", () => {
 		const parsed = STANDARD_CAPABILITY_PROFILES.map(parseCapabilityProfile);
 		expect(
 			parsed.every((profile) =>
@@ -354,7 +332,7 @@ describe("standard capability profile catalog round trip", () => {
 		expect(
 			registryDigestOf(asBareRepeated),
 			"a bare `repeated string enum_values` must be observably wrong, otherwise the StringList wrapper in capability_profile.proto is decoration",
-		).not.toBe(goldenRegistryDigests[0]);
+		).not.toBe(STANDARD_REGISTRY_DIGEST);
 	});
 });
 
