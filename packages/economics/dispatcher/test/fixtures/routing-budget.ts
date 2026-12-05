@@ -1,3 +1,4 @@
+import { scopedBudgetSignalUpdate } from "../../../broker/src/budget-signal-admission.js";
 import { foldBudgetSignals } from "../../../broker/src/budget-signals.js";
 export function routingBudget(tenantId: string) {
 	const identity = {
@@ -19,6 +20,7 @@ export function routingBudget(tenantId: string) {
 	}).signals;
 	return {
 		identity,
+		admitSignal: scopedBudgetSignalUpdate,
 		transition(cycle = 1) {
 			const fact = signals.find((event) => event.data.cycle === cycle);
 			if (!fact) throw new Error("missing routing budget transition");

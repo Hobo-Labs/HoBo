@@ -32,6 +32,14 @@ export {
 } from "./config-sensitivity.js";
 export type { Container } from "./container.js";
 export { createContainer } from "./container.js";
+export {
+	DELIVERY_RECONCILER_MODES,
+	type DeliveryPolicy,
+	DeliveryPolicyError,
+	type DeliveryPublisher,
+	type DeliveryReconcilerMode,
+	parseDeliveryPolicy,
+} from "./delivery-policy.js";
 export type {
 	CloudEvent,
 	EventEnvelope,

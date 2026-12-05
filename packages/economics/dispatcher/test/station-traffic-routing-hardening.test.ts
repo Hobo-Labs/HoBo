@@ -80,6 +80,7 @@ const supervisor = () => ({
 });
 const loopOptions = () => ({
 	budgetScope: budget.identity,
+	admitBudgetSignal: budget.admitSignal,
 	...supervisor(),
 	dispatch: decideCandidateDispatch,
 	topology,
@@ -596,6 +597,7 @@ test("budget shifts require durable financial supervisor capabilities", async ()
 	const { plans, port } = trackingPort();
 	const loop = createRoutingControlLoop({
 		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		topology,
 		policyDecision,
@@ -640,6 +642,7 @@ test("a previous period and unscoped signals cannot trigger a routing change", a
 		...loopOptions(),
 		port,
 		budgetScope: { ...budget.identity, periodId: "next" },
+		admitBudgetSignal: budget.admitSignal,
 	});
 	for (const fact of [
 		signal.fact,
@@ -650,6 +653,18 @@ test("a previous period and unscoped signals cannot trigger a routing change", a
 			"denied",
 		);
 	}
+	assert.equal(plans.length, 0);
+});
+
+test("budget signals are denied without a budget signal admission", async () => {
+	const { plans, port } = trackingPort();
+	const { admitBudgetSignal: _admit, ...withoutAdmission } = loopOptions();
+	const loop = createRoutingControlLoop({ ...withoutAdmission, port });
+	const result = await loop.handleSignal(signal);
+	assert.equal(
+		result.action === "denied" && result.reasons[0]?.code,
+		"budget-signal-scope-mismatch",
+	);
 	assert.equal(plans.length, 0);
 });
 

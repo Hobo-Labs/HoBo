@@ -195,6 +195,7 @@ test("milestone: budget-pressured swap from A to B with zero failed requests acr
 	const facts: string[] = [];
 	const loop = createRoutingControlLoop({
 		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({ view: "CreditLedgerView", seq: 0, accounts: [] }),
 		persistState: async () => {},
@@ -284,6 +285,7 @@ test("milestone: health-gate failure at 50% rolls back automatically with zero f
 	const facts: string[] = [];
 	const loop = createRoutingControlLoop({
 		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({ view: "CreditLedgerView", seq: 0, accounts: [] }),
 		persistState: async () => {},

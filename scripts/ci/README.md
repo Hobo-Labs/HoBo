@@ -425,10 +425,7 @@ so it is public; `pnpm run ship:gap-closure` accepts it while
 Packages stage and pack in up to four isolated workers, with a serial fallback
 when a package declares a pack or prepare lifecycle script. The manifest keeps
 the SDK allowlist order, and the clean-install acceptance verifier still runs
-before the artifacts are accepted. The Station package bundles the Broker's
-signal-admission and delivery-policy functions into its own distribution. The
-Broker uses the Station's published Yard contract, so the published dependency
-graph remains acyclic and private Yard inventories stay out of the SDK train.
+before the artifacts are accepted.
 
 Published SDK package manifests use public package names, and staged SDK imports
 are rewritten to match. OCI app staging provides workspace-name links for app

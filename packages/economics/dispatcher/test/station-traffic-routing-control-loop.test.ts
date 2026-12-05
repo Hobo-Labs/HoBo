@@ -64,6 +64,7 @@ test("milestone: a budget signal re-dispatches to the cheaper backend and re-app
 	const facts: { type: string }[] = [];
 	const loop = createRoutingControlLoop({
 		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
@@ -117,6 +118,7 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 	let nowIso = "2026-08-03T00:00:00.000Z";
 	const loop = createRoutingControlLoop({
 		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		persistState: async () => {},
 		beforeApply: async () => {},
@@ -162,6 +164,7 @@ test("milestone: an unhealthy-backend observation refuses the replan with availa
 	const port = createSimpleTrafficRouting();
 	const loop = createRoutingControlLoop({
 		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
@@ -212,6 +215,7 @@ test("policy deny fails the loop closed before any apply", async () => {
 	};
 	const loop = createRoutingControlLoop({
 		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
@@ -247,6 +251,7 @@ test("flip limit holds a swap even after cooldown has expired", async () => {
 	let nowIso = "2026-08-03T00:00:00.000Z";
 	const loop = createRoutingControlLoop({
 		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		persistState: async () => {},
 		beforeApply: async () => {},

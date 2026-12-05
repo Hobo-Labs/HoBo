@@ -10,7 +10,7 @@ import {
 	isProviderYard,
 	type ProviderYard,
 	yardToContract,
-} from "@hobo/yards/provider-contract";
+} from "@hobo/stations/yard";
 import {
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,

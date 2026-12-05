@@ -9,12 +9,11 @@ import type {
 	TrafficRoutingPort,
 } from "@hobo/core";
 import { parseRoutingPlan, parseRoutingPlanId } from "@hobo/core";
-import { scopedBudgetSignalUpdate } from "@hobo/economics-broker";
 import {
 	type RoutingControlStateRecord,
 	RoutingControlStateRecordSchema,
 } from "../_generated/routing_control_pb.js";
-import { cloneAsJson, parseJsonValue } from "../json.js";
+import { cloneAsJson, type JsonValue, parseJsonValue } from "../json.js";
 import {
 	type CutoverHealthGate,
 	type CutoverPrecondition,
@@ -100,6 +99,7 @@ export interface RoutingControlLoopOptions {
 	topology: RoutingTopology;
 
 	budgetScope?: BudgetScopeIdentity;
+	admitBudgetSignal?: (signal: JsonValue, scope: BudgetScopeIdentity) => void;
 	availability?: MinAvailabilitySpec;
 	resiliency?: ResiliencySpec;
 	policyDecision: PolicyDecision;
@@ -285,13 +285,15 @@ export function createRoutingControlLoop(
 		if (signal.kind === "budget") {
 			try {
 				const scope = options.budgetScope;
+				const admit = options.admitBudgetSignal;
 				if (
 					!scope ||
+					!admit ||
 					scope.tenantId !== state.tenantId ||
 					signal.fact.type === "budget.StateReset"
 				)
 					throw new Error("expected an active routing budget transition");
-				scopedBudgetSignalUpdate(cloneAsJson(signal.fact), scope);
+				admit(cloneAsJson(signal.fact), scope);
 			} catch {
 				return {
 					action: "denied",

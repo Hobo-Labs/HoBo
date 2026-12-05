@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { parseDeliveryPolicy } from "@hobo/economics-broker";
+import { parseDeliveryPolicy } from "@hobo/core";
 import {
 	cloneAsJson,
 	isJsonNumber,

@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 import {
+	DeliveryPolicyError,
+	parseDeliveryPolicy as parseKernelDeliveryPolicy,
+} from "@hobo/core";
+import {
 	cloneAsJson,
 	isJsonNumber,
 	isJsonObject,
@@ -14,12 +18,10 @@ import {
 	type BrokerPolicySet,
 	type BrokerRequest,
 	type DeliveryPolicy,
-	type DeliveryPublisher,
 	PLACEMENT_OBJECTIVES,
 	type PlacementObjective,
 	type PlacementPolicy,
 	type PolicyHash,
-	RECONCILER_MODES,
 	type ResourceRequirement,
 	SCOPE_KINDS,
 	type ScopeKind,
@@ -177,77 +179,16 @@ export function parseBillingPolicy(
 	};
 }
 
-function parseDeliveryPublisher(
-	value: JsonValue | undefined,
-): DeliveryPublisher | undefined {
-	if (value === undefined || value === null) return undefined;
-	const raw = asRecord(value, "invalid-delivery-policy");
-	const target = optionalString(raw.target);
-	if (target === undefined) {
-		throw new BrokerParseError(
-			"publisher-required",
-			"publisher-required: publisher.target must name a cd-gitops publisher (argo-cd | flux)",
-		);
-	}
-	const repository = optionalString(raw.repository);
-	return {
-		target,
-		...(repository !== undefined ? { repository } : undefined),
-	};
-}
-
 export function parseDeliveryPolicy(
 	input: JsonValue | undefined,
 ): DeliveryPolicy {
-	const raw = asRecord(input, "invalid-delivery-policy");
-	const fields = [
-		"reconcilerMode",
-		"reconciler_mode",
-		"syncMode",
-		"sync_mode",
-		"prune",
-		"publisher",
-	];
-	for (const key of Object.keys(raw)) {
-		if (!fields.includes(key))
-			throw new BrokerParseError(
-				"invalid-delivery-policy",
-				`invalid-delivery-policy: unknown field ${key}`,
-			);
+	try {
+		return parseKernelDeliveryPolicy(input);
+	} catch (error) {
+		if (error instanceof DeliveryPolicyError)
+			throw new BrokerParseError(error.code, error.message);
+		throw error;
 	}
-	const syncMode = raw.syncMode ?? raw.sync_mode ?? "manual";
-	if (syncMode !== "auto" && syncMode !== "manual") {
-		throw new BrokerParseError(
-			"invalid-sync-mode",
-			`invalid-sync-mode: ${syncMode} is not auto|manual`,
-		);
-	}
-	const mode = raw.reconcilerMode ?? raw.reconciler_mode;
-	const reconcilerMode = RECONCILER_MODES.find((value) => value === mode);
-	if (!reconcilerMode)
-		throw new BrokerParseError(
-			"invalid-reconciler-mode",
-			`invalid-reconciler-mode: expected ${RECONCILER_MODES.join("|")}`,
-		);
-	const publisher = parseDeliveryPublisher(raw.publisher);
-	if (reconcilerMode === "publisher" && !publisher) {
-		throw new BrokerParseError(
-			"publisher-required",
-			"publisher-required: reconcilerMode publisher needs publisher.target",
-		);
-	}
-	if (reconcilerMode !== "publisher" && publisher) {
-		throw new BrokerParseError(
-			"publisher-mode-mismatch",
-			`publisher-mode-mismatch: a publisher is only valid with reconcilerMode publisher, not ${reconcilerMode}`,
-		);
-	}
-	return {
-		reconcilerMode,
-		...(publisher && { publisher }),
-		syncMode,
-		prune: raw.prune === true,
-	};
 }
 
 export function parseBrokerPolicySet(

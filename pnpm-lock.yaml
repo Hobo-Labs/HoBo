@@ -1690,9 +1690,6 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
-      '@hobo/economics-broker':
-        specifier: workspace:*
-        version: link:../../economics/broker
       '@hobo/yards':
         specifier: workspace:*
         version: link:../yards
@@ -2006,9 +2003,9 @@ importers:
       '@hobo/policy-opa':
         specifier: workspace:*
         version: link:../../providers/policy/opa
-      '@hobo/yards':
+      '@hobo/stations':
         specifier: workspace:*
-        version: link:../../core/yards
+        version: link:../../core/stations
       effect:
         specifier: 4.1.4
         version: 4.1.4
@@ -2019,6 +2016,9 @@ importers:
         specifier: ^4.1.13
         version: 4.4.3
     devDependencies:
+      '@hobo/cloud-defaults':
+        specifier: workspace:*
+        version: link:../../providers/cloud/defaults
       '@hobo/data-eventstore-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
@@ -2028,6 +2028,9 @@ importers:
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../fleet/core
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../core/yards
       '@tanstack/oracles':
         specifier: ^0.0.1
         version: 0.0.1(fast-check@4.9.0)(vitest@4.1.9)
