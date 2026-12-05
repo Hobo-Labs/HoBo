@@ -567,6 +567,46 @@ describe("budget-aware cloud hosting planning", () => {
 		if (outcome.ok)
 			expect(outcome.decision.rationale).toContain("cost optimum unclaimed");
 	});
+	it("does not rank an unverified zero placeholder ahead of a known price", () => {
+		const outcome = matchResource(
+			{
+				name: "app",
+				port: "compute",
+				require: [],
+				prefer: [],
+				negotiation: "require",
+				deps: [],
+				objective: "min-cost",
+			},
+			registry([definition("a", "0"), definition("b", "1")]),
+		);
+		expect(outcome.ok).toBe(true);
+		if (outcome.ok) {
+			expect(outcome.definition.id).toBe("b");
+			expect(outcome.decision.rationale).toContain("cost optimum unclaimed");
+		}
+	});
+	it("reports an unknown price without treating its absent unit as a conflicting priced unit", () => {
+		const unknown = definition("a", "", "unknown");
+		unknown.cost.pricingStatus = "unknown";
+		const outcome = matchResource(
+			{
+				name: "app",
+				port: "compute",
+				require: [],
+				prefer: [],
+				negotiation: "require",
+				deps: [],
+				objective: "min-cost",
+			},
+			registry([unknown, definition("b", "1")]),
+		);
+		expect(outcome.ok).toBe(true);
+		if (outcome.ok) {
+			expect(outcome.definition.id).toBe("b");
+			expect(outcome.decision.rationale).toContain("unpriced-candidates");
+		}
+	});
 	it("rounds fractional usage upward in exact integer micros", () => {
 		for (let micros = 1; micros <= 40; micros++) {
 			const input = evidence();

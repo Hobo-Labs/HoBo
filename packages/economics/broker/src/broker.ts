@@ -1214,6 +1214,7 @@ function placeRequirement(
 		sku: string;
 		unit: string;
 		priceText: string;
+		pricingStatus: BrokerCatalogDefinition["cost"]["pricingStatus"];
 	}> = [];
 	let comparisonUnit: string | undefined;
 	for (const definition of candidates) {
@@ -1221,13 +1222,15 @@ function placeRequirement(
 			providerId: string,
 			sku: string,
 			unit: string,
-			priceText: string;
+			priceText: string,
+			pricingStatus: BrokerCatalogDefinition["cost"]["pricingStatus"];
 		try {
 			id = definition.id;
 			providerId = definition.providerId;
 			sku = definition.cost?.sku;
 			unit = definition.cost?.unit;
 			priceText = definition.cost?.marginalPrice;
+			pricingStatus = definition.cost?.pricingStatus;
 		} catch {
 			return {
 				reason: {
@@ -1264,6 +1267,28 @@ function placeRequirement(
 			};
 		}
 		ids.add(id);
+		if (pricingStatus === "unknown") {
+			return {
+				reason: {
+					plane: "placement",
+					code: "catalog-price-unavailable",
+					message: `catalog price for ${id} is unknown`,
+				},
+			};
+		}
+		if (
+			pricingStatus !== undefined &&
+			pricingStatus !== "estimate" &&
+			pricingStatus !== "verified-zero"
+		) {
+			return {
+				reason: {
+					plane: "placement",
+					code: "catalog-price-invalid",
+					message: `catalog pricing status for ${id} is invalid`,
+				},
+			};
+		}
 		let price: Decimal | undefined;
 		try {
 			price = isJsonString(priceText) ? parseDecimal(priceText) : undefined;
@@ -1273,6 +1298,7 @@ function placeRequirement(
 		if (
 			price === undefined ||
 			price.coefficient < 0n ||
+			(pricingStatus === "verified-zero" && price.coefficient !== 0n) ||
 			!isJsonString(unit) ||
 			unit.trim().length === 0
 		) {
@@ -1281,6 +1307,24 @@ function placeRequirement(
 					plane: "placement",
 					code: "catalog-price-invalid",
 					message: `catalog price for ${id} must be a nonnegative decimal with a unit`,
+				},
+			};
+		}
+		if (price.coefficient === 0n && pricingStatus !== "verified-zero") {
+			return {
+				reason: {
+					plane: "placement",
+					code: "catalog-price-unavailable",
+					message: `zero catalog price for ${id} is not verified`,
+				},
+			};
+		}
+		if (unit === "unknown") {
+			return {
+				reason: {
+					plane: "placement",
+					code: "catalog-price-unavailable",
+					message: `catalog price unit for ${id} is unknown`,
 				},
 			};
 		}
@@ -1294,7 +1338,16 @@ function placeRequirement(
 			};
 		}
 		comparisonUnit = unit;
-		priced.push({ definition, price, id, providerId, sku, unit, priceText });
+		priced.push({
+			definition,
+			price,
+			id,
+			providerId,
+			sku,
+			unit,
+			priceText,
+			pricingStatus,
+		});
 	}
 	priced.sort(
 		(a, b) =>
@@ -1334,20 +1387,24 @@ function placeRequirement(
 		}
 
 		try {
-			if (
-				winner.id !== selected.id ||
-				winner.providerId !== selected.providerId ||
-				winner.cost.sku !== selected.sku ||
-				winner.cost.unit !== selected.unit ||
-				winner.cost.marginalPrice !== selected.priceText
-			) {
-				return {
-					reason: {
-						plane: "placement",
-						code: "catalog-definition-invalid",
-						message: "selected catalog definition changed during placement",
-					},
-				};
+			for (const candidate of priced) {
+				const current = candidate.definition;
+				if (
+					current.id !== candidate.id ||
+					current.providerId !== candidate.providerId ||
+					current.cost.sku !== candidate.sku ||
+					current.cost.unit !== candidate.unit ||
+					current.cost.marginalPrice !== candidate.priceText ||
+					current.cost.pricingStatus !== candidate.pricingStatus
+				) {
+					return {
+						reason: {
+							plane: "placement",
+							code: "catalog-definition-invalid",
+							message: "catalog definition changed during placement",
+						},
+					};
+				}
 			}
 		} catch {
 			return {
