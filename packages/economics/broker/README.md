@@ -1315,6 +1315,17 @@ and marginal-price ordering, which requires matching units and cannot establish
 the cheapest complete plan. Guest requests reject until consent and claim
 evidence are integrated into admission.
 
+Yard-first quote preparation can describe an unpriced resource when exactly one
+eligible definition exists for that resource. The resulting work digest includes
+its unknown pricing status, and placement requires a matching whole-work quote,
+a policy authorization, and a durable budget reservation. Without that evidence,
+the unpriced placement is rejected. When multiple definitions compete and any
+price is unknown, Yard-first preparation rejects rather than claiming a cost
+ranking; the generic quote search above evaluates competing quotes. The bounded
+`YardUnpricedQuote` model checks this single-candidate rule and the quote,
+binding, policy and durable-reservation guards; it abstracts the implementation
+and host.
+
 The CLI's built-in local-host authority attests the local provider's zero service
 fee only. It does not cover charges for the underlying machine or other services.
 Registry-backed CLI composition needs a host-supplied pricing authority. The
