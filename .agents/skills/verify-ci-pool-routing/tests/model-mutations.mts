@@ -40,7 +40,8 @@ try {
     const base = readFileSync(path.join(models, `${model}.cfg`), 'utf8');
     for (const [mutation, expected] of Object.entries(mutations)) {
       writeFileSync(path.join(scratch, 'Mutant.cfg'), base.replace('Mutation = "none"', `Mutation = "${mutation}"`));
-      const run = spawnSync('java', ['-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1', '-fp', '0', '-metadir', path.join(scratch, `${model}-${mutation}-states`), '-config', 'Mutant.cfg', `${model}.tla`], { cwd: scratch, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      const uniqueMutationMetadir = path.join(scratch, `${model}-${mutation}-states`);
+      const run = spawnSync('java', ['-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1', '-fp', '0', '-metadir', uniqueMutationMetadir, '-config', 'Mutant.cfg', `${model}.tla`], { cwd: scratch, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
       const violated = `${run.stdout}\n${run.stderr}`.match(/(?:Invariant|Action property) (\w+) is violated/u)?.[1];
       if (!violated || !expected.includes(violated)) {
         failed = true;
