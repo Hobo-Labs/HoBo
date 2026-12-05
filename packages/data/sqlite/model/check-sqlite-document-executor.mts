@@ -80,7 +80,7 @@ try {
 		],
 		[
 			String.raw`committed[c] /\ authorized THEN "ok"`,
-			String.raw`committed[c] THEN "ok"`,
+			`committed[c] THEN "ok"`,
 			"DisclosureRequiresCommitAndAuthorization",
 		],
 		[
