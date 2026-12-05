@@ -789,6 +789,11 @@ deps tag was missing. The deps key names only the platform (`linux/amd64`), so a
 hosted build publishes the tag that trunk consumers look up. The Actions runner
 lint (`scripts/checks/lint-actions.ts`) allows `ubuntu-24.04` for that one job
 (`ci-deps-publish.yml`'s `publish`) and no other job in the workflow.
+Before tagging, `build-deps.sh` runs `scripts/ci/deps-layer.mts link` in the new
+image with only the deps context and the files it stages. It stages that script and
+every local module it imports (`scripts/lib/workspace-packages.mts`). Without that
+module the check failed with `ERR_MODULE_NOT_FOUND` on 2026-12-05, after the first
+hosted build finished, so no tag was pushed.
 Release OCI hand-offs compare the image's version label with the release semver
 without the tag's `v` prefix, the form the image build writes.
 Each `Build all OCI images on tag` leg pulls the published deps layer before it
