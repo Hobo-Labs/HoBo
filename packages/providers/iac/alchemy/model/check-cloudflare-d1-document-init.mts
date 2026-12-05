@@ -80,10 +80,10 @@ try {
 		mutate(
 			String.raw`/\ phase' = "timedout" /\ response' = "unknown"
   /\ UNCHANGED <<pending, ready, applied, authority, started, slot, expired,
-                 dispatchInTime, disclosureInTime, blocked>>`,
+                 dispatchInTime, disclosureInTime, blocked, wallExpired, clockReliable, dispatchBeforeWall>>`,
 			String.raw`/\ phase' = "timedout" /\ response' = "unknown" /\ pending' = FALSE
   /\ UNCHANGED <<ready, applied, authority, started, slot, expired,
-                 dispatchInTime, disclosureInTime, blocked>>`,
+                 dispatchInTime, disclosureInTime, blocked, wallExpired, clockReliable, dispatchBeforeWall>>`,
 		),
 		config,
 		"TimedOutStillPending",
@@ -128,6 +128,7 @@ try {
 	for (const [index, invariant] of [
 		"NoBlockedReentry",
 		"NoPreDispatchExpiry",
+		"NoFrozenClockLateDispatch",
 	].entries())
 		check(
 			`CloudflareD1DocumentInitWitness${index}`,
@@ -135,6 +136,14 @@ try {
 			`${config}\nINVARIANT ${invariant}\n`,
 			invariant,
 		);
+	check(
+		"CloudflareD1DocumentAdvancingClock",
+		mutate(
+			"expired' = IF clockReliable THEN TRUE ELSE expired",
+			"expired' = TRUE",
+		),
+		`${config}\nINVARIANT NoFrozenClockLateDispatch\n`,
+	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }
