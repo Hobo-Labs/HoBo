@@ -169,6 +169,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.tla",
 			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
+			"packages/providers/iac/alchemy/model/CloudflareScheduleBinding.tla",
+			"packages/providers/iac/alchemy/model/CloudflareScheduleBinding.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -438,6 +441,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-rivet-namespace.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
 	])
 		assert.ok(
 			modelSteps?.some((step) =>
