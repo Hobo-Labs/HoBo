@@ -543,7 +543,7 @@ it("routes one Worker across its mapped queue, topic bus and document databases"
 					bindings: {},
 					actions: {},
 				}),
-			) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		const topic = mapped.primary.dead,
 			queue = mapped.primary.jobs,
@@ -663,7 +663,7 @@ it("maps and runs a HoBo Worker with its Alchemy D1 queue binding in workerd", a
 					bindings: {},
 					actions: {},
 				}),
-			) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		const database = mapped.primary.jobs;
 		const worker = mapped.primary.web;
