@@ -138,6 +138,7 @@ describe("definitionsFor", () => {
 			sku: "db-standard",
 			unit: "month",
 			marginalPrice: "9.99",
+			pricingStatus: "estimate",
 		});
 
 		const withoutFact = definitionsFor(provider());
