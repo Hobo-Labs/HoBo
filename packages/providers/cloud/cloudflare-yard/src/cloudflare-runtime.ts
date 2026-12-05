@@ -230,6 +230,7 @@ export interface CloudflareWorkerQueueHost {
 		readonly bindleName: string;
 		readonly applicationName: string;
 		readonly allow: readonly string[];
+		readonly current: () => boolean;
 	}) => ReturnType<typeof createCloudflareD1QueueScope>;
 }
 
@@ -238,6 +239,7 @@ export interface CloudflareWorkerTopicHost {
 		readonly database: CloudflareD1QueueDatabase;
 		readonly bindleName: string;
 		readonly applicationName: string;
+		readonly current: () => boolean;
 		readonly bindings: readonly {
 			readonly name: string;
 			readonly allow: readonly string[];
@@ -252,6 +254,7 @@ export interface CloudflareWorkerDocumentHost {
 		readonly bindleName: string;
 		readonly applicationName: string;
 		readonly allow: readonly string[];
+		readonly current: () => boolean;
 	}) => Pick<
 		ReturnType<typeof createCloudflareD1DocumentScope>,
 		"records" | "initialize" | "revoke"
@@ -515,6 +518,7 @@ function resources(
 				bindleName,
 				applicationName,
 				allow: binding.allow,
+				current: () => request.active && environment[binding.env] === database,
 			});
 			request.scopes.push(scope);
 			dataCache.set(name, scope);
@@ -541,6 +545,9 @@ function resources(
 					database: database as CloudflareD1QueueDatabase,
 					bindleName,
 					applicationName,
+					current: () =>
+						request.active &&
+						group.every((item) => environment[item.env] === database),
 					bindings: group.map(({ name, allow }) => ({ name, allow })),
 				});
 				request.scopes.push(scope);
@@ -563,6 +570,7 @@ function resources(
 				bindleName,
 				applicationName,
 				allow: binding.allow,
+				current: () => request.active && environment[binding.env] === database,
 			});
 			request.scopes.push(scope);
 			queueCache.set(name, scope.queue);
