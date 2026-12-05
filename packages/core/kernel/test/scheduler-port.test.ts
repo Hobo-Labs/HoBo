@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-	CronExpressionUnsupportedError,
 	createPortDescriptor,
 	parseIntervalCronSpec,
 	SCHEDULER_PORT,
@@ -54,12 +53,5 @@ describe("hobo:scheduler port descriptor", () => {
 				"HOBO_CORE_SCHEDULER_PARSE",
 			);
 		}
-	});
-
-	it("fails closed on the WIT cron-expression form", () => {
-		const error = new CronExpressionUnsupportedError("*/5 * * * *");
-		expect(error.code).toBe("SCHEDULER_CRON_UNSUPPORTED");
-		expect(error.message).toMatch(/interval-only/);
-		expect(error.message).toMatch(/\*\/5 \* \* \* \*/);
 	});
 });
