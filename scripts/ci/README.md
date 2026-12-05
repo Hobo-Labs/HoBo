@@ -20,7 +20,9 @@ runners can reuse the image-baked browsers under `/opt/pw-browsers`.
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `apps/relay` at run time; `ceremony-explorer` uses the fake Vercel
+names `apps/relay` at run time and starts `hobo-mcp` without the runner's
+`ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
+Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
 `apps/relay` from the repository root, so it registers both.
