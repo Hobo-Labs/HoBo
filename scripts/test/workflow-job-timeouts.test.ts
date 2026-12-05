@@ -249,6 +249,31 @@ describe("GitHub Actions job timeouts", () => {
 		);
 	});
 
+	it("routes fleet enrollment jobs through the trusted runner decision", () => {
+		const workflow = readFileSync(
+			join(workflowDir, "fleet-enrollment.yml"),
+			"utf8",
+		);
+		const jobs = jobBlocks(workflow);
+		const route = jobs.find(({ id }) => id === "route");
+		assert.ok(route);
+		assert.match(route.block, /runs-on: ubuntu-24\.04/u);
+		assert.match(
+			route.block,
+			/ref: \$\{\{ steps\.routing-base\.outputs\.sha \}\}/u,
+		);
+		assert.match(route.block, /uses: \.\/\.github\/actions\/route-runner/u);
+		for (const id of ["scorecard", "strict-store"]) {
+			const job = jobs.find((candidate) => candidate.id === id);
+			assert.ok(job);
+			assert.match(job.block, /needs: route/u);
+			assert.match(
+				job.block,
+				/runs-on: \$\{\{ needs\.route\.outputs\.runner \}\}/u,
+			);
+		}
+	});
+
 	it("leaves bounded headroom for cold release image verification", () => {
 		const release = readFileSync(join(workflowDir, "release-hobo.yml"), "utf8");
 		const jobs = jobBlocks(release);
