@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { generateKeyPairSync } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseReleaseRef } from "../lib/release-version.mts";
 import {
 	type Ed25519Key,
+	ed25519PublicLine,
 	parseEd25519PublicLine,
 	parseOpenSshEd25519PrivateKey,
 	sshSign,
@@ -19,19 +22,36 @@ function parseArgs(argv: string[]) {
 	let tag = "";
 	let commit = "HEAD";
 	let dryRun = false;
+	let signerOut = "";
 	for (let i = 2; i < argv.length; i++) {
 		const arg = argv[i] ?? "";
 		if (arg === "--tag") tag = argv[++i] ?? "";
 		else if (arg === "--commit") commit = argv[++i] ?? "HEAD";
 		else if (arg === "--dry-run") dryRun = true;
+		else if (arg === "--signer-out") signerOut = argv[++i] ?? "";
 	}
 	if (!tag.trim()) {
 		console.error(
-			"usage: push-release-git-tag.mts --tag <v0.0.0-alpha.N> [--commit <rev>] [--dry-run]",
+			"usage: push-release-git-tag.mts --tag <v0.0.0-alpha.N> [--commit <rev>] [--signer-out <allowed_signers path>] [--dry-run]",
 		);
 		process.exit(2);
 	}
-	return { tag: tag.trim(), commit, dryRun };
+	return { tag: tag.trim(), commit, dryRun, signerOut: signerOut.trim() };
+}
+
+export function ephemeralReleaseSigningKey(): Ed25519Key {
+	const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+	const seed = privateKey.export({ format: "jwk" }).d;
+	const raw = publicKey.export({ format: "jwk" }).x;
+	if (!seed || !raw) throw new Error("ed25519 key export returned no key");
+	return {
+		publicKey: Buffer.from(raw, "base64url"),
+		seed: Buffer.from(seed, "base64url"),
+	};
+}
+
+export function releaseAllowedSignersLine(key: Ed25519Key): string {
+	return `41898282+github-actions[bot]@users.noreply.github.com namespaces="git" ${ed25519PublicLine(key.publicKey)}`;
 }
 
 function runGit(args: string[]): string {
@@ -163,7 +183,7 @@ function pushTagOverHttps(tag: string, env: NodeJS.ProcessEnv): void {
 }
 
 function main(): void {
-	const { tag, commit, dryRun } = parseArgs(process.argv);
+	const { tag, commit, dryRun, signerOut } = parseArgs(process.argv);
 	const parsed = parseReleaseRef(tag);
 	if (parsed.npmDistTag !== "alpha") {
 		throw new Error(
@@ -188,7 +208,28 @@ function main(): void {
 		console.log(`would create signed tag ${tag} at ${commitSha}`);
 		return;
 	}
-	throw new Error(RELEASE_TAG_KEY_UNAVAILABLE);
+	const key = ephemeralReleaseSigningKey();
+	const signer = releaseAllowedSignersLine(key);
+	writeTag(
+		tag,
+		signedTagObject(
+			tagPayload({
+				commit: commitSha,
+				tag,
+				tagger: process.env.HOBO_RELEASE_TAGGER?.trim() || RELEASE_TAGGER,
+				epochSeconds: Math.floor(Date.now() / 1000),
+				message: `HoBo release ${tag}`,
+			}),
+			key,
+		),
+	);
+	if (signerOut) {
+		mkdirSync(dirname(signerOut), { recursive: true });
+		writeFileSync(signerOut, `${signer}\n`, "utf8");
+	}
+	pushTagOverHttps(tag, process.env);
+	console.log(`pushed signed tag ${tag} -> ${commitSha} (HTTPS)`);
+	console.log(`signed with a one-time key; allowed_signers: ${signer}`);
 }
 
 export async function signAndPushReleaseTag(input: {

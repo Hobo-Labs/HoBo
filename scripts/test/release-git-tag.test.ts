@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -7,7 +9,9 @@ import {
 	type ReleaseApiRequest,
 } from "../release/create-github-release.mts";
 import {
+	ephemeralReleaseSigningKey,
 	ownerReleaseSigningKey,
+	releaseAllowedSignersLine,
 	RELEASE_TAGGER,
 	releaseSigningKey,
 	signedTagObject,
@@ -16,6 +20,7 @@ import {
 import {
 	ed25519PublicLine,
 	parseOpenSshEd25519PrivateKey,
+	sshSign,
 	sshVerify,
 } from "../lib/ssh-sig.mts";
 
@@ -355,5 +360,95 @@ describe("signature checks", () => {
 				HOBO_RELEASE_TAG_SSH_SIGNING_KEY: "ssh-rsa AAAAB3Nza release@test",
 			}),
 		).toThrow(/expected "ssh-ed25519 <base64>"/);
+	});
+});
+
+describe("keyless release tag signing", () => {
+	it("signs with a fresh key each time, and git's verifier accepts the result", () => {
+		const first = ephemeralReleaseSigningKey();
+		const second = ephemeralReleaseSigningKey();
+		expect(first.publicKey).toHaveLength(32);
+		expect(first.seed).toHaveLength(32);
+		expect(first.publicKey.equals(second.publicKey)).toBe(false);
+		const payload = "object abc\ntype commit\ntag v0.0.0-alpha.1\n\nmsg\n";
+		const signature = sshSign(Buffer.from(payload), first);
+		expect(() => sshVerify(Buffer.from(payload), signature)).not.toThrow();
+	});
+
+	it("makes a tag object git accepts, signed by the one-time key", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-keyless-tag-"));
+		const git = (...args: string[]) =>
+			spawnSync("git", args, {
+				cwd: dir,
+				encoding: "utf8",
+				env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" },
+			});
+		git("init", "-q");
+		git(
+			"-c",
+			"user.email=t@example.com",
+			"-c",
+			"user.name=t",
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"x",
+		);
+		const commit = git("rev-parse", "HEAD").stdout.trim();
+		const key = ephemeralReleaseSigningKey();
+		const payload = tagPayload({
+			commit,
+			tag: "v0.0.0-alpha.987654",
+			tagger:
+				"github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+			epochSeconds: 1_700_000_000,
+			message: "HoBo release v0.0.0-alpha.987654",
+		});
+		const object = signedTagObject(payload, key);
+		const made = spawnSync("git", ["mktag"], {
+			cwd: dir,
+			input: object,
+			encoding: "utf8",
+		});
+		expect(made.status, made.stderr).toBe(0);
+		const signature = object.slice(payload.length);
+		expect(signature).toMatch(/^-----BEGIN SSH SIGNATURE-----/u);
+		expect(() => sshVerify(Buffer.from(payload), signature)).not.toThrow();
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("publishes the public half as an allowed_signers line for git verify-tag", () => {
+		const key = ephemeralReleaseSigningKey();
+		const line = releaseAllowedSignersLine(key);
+		expect(line).toBe(
+			`41898282+github-actions[bot]@users.noreply.github.com namespaces="git" ${ed25519PublicLine(key.publicKey)}`,
+		);
+		expect(line).not.toContain(key.seed.toString("base64"));
+	});
+
+	it("runs in the release job without an environment, attesting the signing key", () => {
+		const workflow = readFileSync(
+			join(
+				import.meta.dirname,
+				"..",
+				"..",
+				".github/workflows/release-hobo.yml",
+			),
+			"utf8",
+		);
+		const start = workflow.indexOf("\n  release-tag:\n");
+		const job = workflow.slice(
+			start,
+			workflow.indexOf("\n  release-github:\n", start),
+		);
+		expect(job).not.toMatch(/^\s+environment:/mu);
+		expect(job).not.toContain("HOBO_RELEASE_TAG_SSH");
+		expect(job).toContain("id-token: write");
+		expect(job).toContain("attestations: write");
+		expect(job).toContain('--signer-out "$signer"');
+		expect(job).toMatch(
+			/actions\/attest-build-provenance@[0-9a-f]{40}\n\s+with:\n\s+subject-path: \$\{\{ steps\.tag\.outputs\.signer \}\}/u,
+		);
 	});
 });
