@@ -784,7 +784,9 @@ the cold build downloaded every package from the registry, ran into the 40-minut
 limit or was cancelled by the next main run, and never pushed. Release OCI builds
 on `hobo-trunk` then failed as `hobo-ci-deps-layer-unavailable` because main's
 deps tag was missing. The deps key names only the platform (`linux/amd64`), so a
-hosted build publishes the tag that trunk consumers look up.
+hosted build publishes the tag that trunk consumers look up. The Actions runner
+lint (`scripts/checks/lint-actions.ts`) allows `ubuntu-24.04` for that one job
+(`ci-deps-publish.yml`'s `publish`) and no other job in the workflow.
 Release OCI hand-offs compare the image's version label with the release semver
 without the tag's `v` prefix, the form the image build writes.
 Each `Build all OCI images on tag` leg pulls the published deps layer before it
