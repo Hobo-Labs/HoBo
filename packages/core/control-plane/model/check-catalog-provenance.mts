@@ -69,6 +69,13 @@ try {
 			'THEN "fact"',
 			"IncompleteFactUnknown",
 		],
+		[
+			String.raw`zeroVerified' = IF factPresent
+                 THEN factProof /\ factFields = Fields`,
+			String.raw`zeroVerified' = IF factPresent
+                 THEN (factProof \/ providerProof) /\ factFields = Fields`,
+			"ScopedZero",
+		],
 	] as const;
 	for (const [index, [before, after, invariant]] of mutations.entries()) {
 		if (model.split(before).length !== 2)
@@ -84,6 +91,7 @@ try {
 		"WitnessCompleteFact",
 		"WitnessPartialFact",
 		"WitnessEstimate",
+		"WitnessZero",
 	].entries())
 		check(
 			`CatalogProvenanceWitness${index}`,
