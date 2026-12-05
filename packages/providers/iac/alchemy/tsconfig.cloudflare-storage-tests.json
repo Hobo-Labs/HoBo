@@ -25,6 +25,8 @@
 		"test/fixtures/cloudflare-d1-queue-app.ts",
 		"test/cloudflare-native-kv.test.ts",
 		"test/cloudflare-native-r2.test.ts",
+		"test/cloudflare-kv-wit.test.ts",
+		"test/cloudflare-r2-wit.test.ts",
 		"test/cloudflare-storage-component-workerd.test.ts",
 		"test/fixtures/cloudflare-kv-component-app.ts",
 		"test/fixtures/cloudflare-r2-component-app.ts"
