@@ -1,7 +1,6 @@
 import {
 	type CorpusBaseline,
 	createCorpusBaseline,
-	createCorpusEntry,
 	type EventBody,
 	type EventEvolutionContract,
 	type EventFieldSpec,
@@ -18,6 +17,8 @@ import {
 	isText,
 	toJsonValue,
 } from "./json.js";
+
+import { setV1Corpus } from "./v1-corpus.js";
 
 const OPTIONAL = { required: false } as const;
 
@@ -60,131 +61,28 @@ const DECISION_FIELDS: readonly EventFieldSpec[] = [
 	stringField("decidedAt", 5, OPTIONAL),
 ];
 
-const DIGEST_A = `sha256:${"a".repeat(64)}`;
-const DIGEST_B = `sha256:${"b".repeat(64)}`;
-const DIGEST_C = `sha256:${"c".repeat(64)}`;
-const FREIGHT = `sha256:${"1".repeat(64)}`;
-
-const ADD_API = canonicalJson({
-	resource: "shop.api",
-	kind: "CHANGE_KIND_ADD",
-	provider: "aws",
-	afterHash: DIGEST_A,
-});
-const UPDATE_API = canonicalJson({
-	resource: "shop.api",
-	kind: "CHANGE_KIND_UPDATE",
-	provider: "aws",
-	beforeHash: DIGEST_A,
-	afterHash: DIGEST_B,
-});
-
 function v1(
 	type: string,
 	fields: readonly EventFieldSpec[],
-	bodies: readonly EventBody[],
 ): EventEvolutionContract {
-	const schema = eventSchema(type, 1, fields);
-	const slug = type.replaceAll(".", "-");
 	return Object.freeze({
 		type,
 		currentVersion: 1,
-		schemas: Object.freeze([schema]),
+		schemas: Object.freeze([eventSchema(type, 1, fields)]),
 		upcasters: Object.freeze([]),
 		goldenCorpus: Object.freeze(
-			bodies.map((body, index) =>
-				createCorpusEntry(
-					schema,
-					`${slug}-v1${index === 0 ? "" : `-${index}`}`,
-					body,
-				),
-			),
+			setV1Corpus.filter((entry) => entry.type === type),
 		),
 	});
 }
 
 export const SET_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 	Object.freeze([
-		v1(CD_EVENTS.SetCreated, SET_FIELDS, [
-			{
-				schemaVersion: "hobo.cd.set/v1",
-				setId: "set_0123456789abcdef0123456789abcdef",
-				tenant: "acme",
-				environment: "production",
-				campId: "prod-aws",
-				freightId: FREIGHT,
-				planHash: DIGEST_A,
-				contentHash: DIGEST_B,
-				gateDecisionId: "gate-1",
-				origin: "SET_ORIGIN_PROMOTION",
-				resolvedSetDigest: DIGEST_C,
-				resolvedSetBytes: "2048",
-				createdAt: "2026-11-12T00:00:00.000Z",
-			},
-			{
-				schemaVersion: "hobo.cd.set/v1",
-				setId: "set_fedcba9876543210fedcba9876543210",
-				tenant: "acme",
-				environment: "default",
-				campId: "shop",
-				planHash: DIGEST_A,
-				contentHash: DIGEST_B,
-				gateDecisionId: "gate:deployment:shop@5",
-				origin: "SET_ORIGIN_UP",
-				resolvedSetDigest: DIGEST_C,
-				resolvedSetBytes: "1024",
-				createdAt: "2026-11-12T00:00:00.000Z",
-			},
-		]),
-		v1(CD_EVENTS.DeltaOpened, DELTA_FIELDS, [
-			{
-				schemaVersion: "hobo.cd.delta/v1",
-				deltaId: "delta-1",
-				campId: "prod-aws",
-				freightId: FREIGHT,
-				changes: [ADD_API],
-				openedBy: "user:ops@example.test",
-				openedAt: "2026-11-12T00:00:00.000Z",
-				intent: "up",
-			},
-		]),
-		v1(CD_EVENTS.DeltaUpdated, DELTA_FIELDS, [
-			{
-				schemaVersion: "hobo.cd.delta/v1",
-				deltaId: "delta-2",
-				campId: "prod-aws",
-				baseSetId: "set_0123456789abcdef0123456789abcdef",
-				freightId: FREIGHT,
-				changes: [UPDATE_API],
-				infrastructureDiff: [UPDATE_API],
-				openedBy: "agent:reconciler-1",
-				proposal: true,
-				openedAt: "2026-11-12T00:00:00.000Z",
-				intent: "promote",
-			},
-		]),
-		v1(CD_EVENTS.DeltaApplied, DECISION_FIELDS, [
-			{
-				deltaId: "delta-1",
-				setId: "set_0123456789abcdef0123456789abcdef",
-				gateDecisionId: "gate-1",
-				decidedAt: "2026-11-12T00:00:01.000Z",
-			},
-		]),
-		v1(CD_EVENTS.DeltaRejected, DECISION_FIELDS, [
-			{
-				deltaId: "delta-2",
-				reasons: [
-					canonicalJson({
-						code: "window-closed",
-						message: "freeze active",
-						remediation: "wait for the window",
-						subject: "prod-aws",
-					}),
-				],
-				decidedAt: "2026-11-12T00:00:02.000Z",
-			},
-		]),
+		v1(CD_EVENTS.SetCreated, SET_FIELDS),
+		v1(CD_EVENTS.DeltaOpened, DELTA_FIELDS),
+		v1(CD_EVENTS.DeltaUpdated, DELTA_FIELDS),
+		v1(CD_EVENTS.DeltaApplied, DECISION_FIELDS),
+		v1(CD_EVENTS.DeltaRejected, DECISION_FIELDS),
 	]);
 
 export function setsCorpusBaseline(): CorpusBaseline {

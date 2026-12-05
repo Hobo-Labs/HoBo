@@ -146,6 +146,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   finished.
   GitHub-hosted runners use the `actions/cache` archive; the Pages smoke may
   also attempt a bounded restore on a self-hosted runner with no shared store.
+  To find the archive, the store action reads the root `pnpm-lock.yaml` directly.
+  Restore and save use the same single-file digest as GitHub Actions, so main's
+  existing archives still match when a runner reuses a large checkout.
   **`hobo-ci-deps:local` must stay selectable after a worker toolchain promotion** — a label-only lag on
   `hobo.ci.toolchain` used to drop `HOBO_CI_DEPS_LAYER`, force a ~5m install, and leave S0 cold.
   Trunk admission now prefers `merge_group` over `push` at the same rank so merge-queue shards are not
