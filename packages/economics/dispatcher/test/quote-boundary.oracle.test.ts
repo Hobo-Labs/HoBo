@@ -1,5 +1,5 @@
-import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { isQuoteVector, QuoteEngine } from "@hobo/economics-pricing";
+import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { decideQuotedDispatch } from "../src/quoted-dispatch.js";
 import { dispatchQuoteScenario } from "./quoted-dispatch-fixtures.js";
 
@@ -30,19 +30,22 @@ oracleProperty({
 		if (!candidate) throw new Error("missing candidate");
 		candidate.attributes.oracleBoundary = corrupt ? "corrupt" : "valid";
 		try {
-			const decision = decideQuotedDispatch({
-				dispatchId: "boundary",
-				category: "runner",
-				candidates: [{ providerId: "a", scenario }],
-			}, {
-				quote(input) {
-					const result = QuoteEngine.quote(input);
-					if (!corrupt || !isQuoteVector(result)) return result;
-					const altered = structuredClone(result);
-					if (altered.eligibility) altered.eligibility.eligible = false;
-					return altered;
+			const decision = decideQuotedDispatch(
+				{
+					dispatchId: "boundary",
+					category: "runner",
+					candidates: [{ providerId: "a", scenario }],
 				},
-			});
+				{
+					quote(input) {
+						const result = QuoteEngine.quote(input);
+						if (!corrupt || !isQuoteVector(result)) return result;
+						const altered = structuredClone(result);
+						if (altered.eligibility) altered.eligibility.eligible = false;
+						return altered;
+					},
+				},
+			);
 			observe("decision", {
 				selected: decision.ok ? decision.selectedProvider : null,
 				code: decision.rejectedCandidates[0]?.code ?? null,

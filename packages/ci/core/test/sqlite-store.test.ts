@@ -1,5 +1,5 @@
-import { create } from "@bufbuild/protobuf";
 import { readFileSync } from "node:fs";
+import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	AccountSchema,

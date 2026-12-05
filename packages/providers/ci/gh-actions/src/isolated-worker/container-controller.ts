@@ -1723,8 +1723,7 @@ export function createIsolatedContainerController(options: {
 		async reconcile(id: string, forceStop?: boolean) {
 			let lease = await options.store.get(id);
 			if (
-				!lease ||
-				lease.provider !== "hobo-box-worker" ||
+				lease?.provider !== "hobo-box-worker" ||
 				!LIVE_CONTAINER_STATES.has(lease.state)
 			)
 				return;

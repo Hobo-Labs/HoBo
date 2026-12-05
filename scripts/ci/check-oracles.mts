@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -33,11 +33,20 @@ if (outIndex === -1) {
 }
 
 function check(runArgs: string[], output: string): number {
-	const run = spawnSync(
-		process.execPath,
-		[pnpm as string, "exec", "oracle-gaps", ...runArgs, "--out", output],
-		{ stdio: "inherit" },
-	);
+	const scratch = mkdtempSync(join(process.cwd(), ".oracle-tmp-"));
+	let run: ReturnType<typeof spawnSync>;
+	try {
+		run = spawnSync(
+			process.execPath,
+			[pnpm as string, "exec", "oracle-gaps", ...runArgs, "--out", output],
+			{
+				stdio: "inherit",
+				env: { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch },
+			},
+		);
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
 	if (run.error) throw run.error;
 	if (run.status !== 0) return run.status ?? 1;
 	if (runArgs.includes("--help")) return 0;

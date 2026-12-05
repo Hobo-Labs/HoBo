@@ -141,8 +141,7 @@ const policy = z
 			properties: { thresholds: { minItems: 1 } },
 		},
 		// biome-ignore lint/suspicious/noThenProperty: JSON Schema uses the "then" keyword with "if".
-		// oxlint-disable-next-line unicorn/no-thenable
-		then: { required: ["budgetPolicy"] },
+		then: { required: ["budgetPolicy"] }, // oxlint-disable-line unicorn/no-thenable
 	});
 const jobAdmission = z.enum(["push", "pull"]);
 /** Worker lease journal: a local SQLite file, the only store. */
