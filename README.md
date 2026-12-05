@@ -1,10 +1,7 @@
 # HoBo
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="apps/site/public/worlds/photoplay2.webp">
-    <img src="apps/site/public/worlds/scrapbook.webp" width="640" alt="Bo, HoBo’s soot-sprite mascot, carrying his bindle down the trail.">
-  </picture>
+  <img src="apps/site/public/worlds/bo-paper-trail.webp" width="640" alt="Bo, HoBo’s soot-sprite mascot, carrying his bindle down the trail.">
 </p>
 
 **Bo carries his home in a bindle. Your app can travel the same way.** HoBo is a pre-release meta-cloud for developers and coding agents. Describe your app once. When prices change or a region no longer meets your policy, HoBo can plan a move using the same app definition.
