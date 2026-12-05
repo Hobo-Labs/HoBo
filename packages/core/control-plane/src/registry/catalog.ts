@@ -148,9 +148,13 @@ export function definitionsFor(
 			unit.trim().length > 0 &&
 			unit !== "unknown" &&
 			marginalPrice.trim().length > 0;
-		const status = parsePricingStatus(
-			source.pricingStatus ?? manifest.cost.pricingStatus,
-		);
+		const providerStatus = parsePricingStatus(manifest.cost.pricingStatus);
+		const status =
+			source.pricingStatus !== undefined
+				? parsePricingStatus(source.pricingStatus)
+				: providerStatus === "verified-zero"
+					? undefined
+					: providerStatus;
 		const pricingStatus = complete ? status : ("unknown" as const);
 		const features = Array.isArray(manifestEntry?.features)
 			? manifestEntry.features.filter(isJsonString)

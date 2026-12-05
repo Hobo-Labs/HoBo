@@ -41,11 +41,19 @@ function provider(
 		ports?: string[];
 		manifestCapabilities?: Array<Record<string, JsonValue>>;
 		costFacts?: Array<Record<string, JsonValue>>;
+		costStatus?: "unknown" | "estimate" | "verified-zero";
 		published?: Record<string, string>;
 	} = {},
 ): RegistrableProvider {
 	const id = overrides.id ?? "acme";
 	const ports = overrides.ports ?? ["database"];
+	const manifestCost =
+		overrides.costStatus === undefined
+			? { facts: overrides.costFacts ?? [] }
+			: {
+					facts: overrides.costFacts ?? [],
+					pricingStatus: overrides.costStatus,
+				};
 	return {
 		id,
 		regions: overrides.regions ?? ["us-east"],
@@ -65,7 +73,7 @@ function provider(
 				"/.well-known/capability-manifest/index.json": '{"v":1}',
 			},
 			capabilities: { capabilities: overrides.manifestCapabilities ?? [] },
-			cost: { facts: overrides.costFacts ?? [] },
+			cost: manifestCost,
 		}),
 	};
 }
@@ -165,6 +173,33 @@ describe("definitionsFor", () => {
 			expect(cost?.unit).toBe(fact.unit ?? "unknown");
 			expect(cost?.marginalPrice).toBe(fact.marginalPrice ?? "");
 		}
+	});
+
+	test("provider-wide zero status cannot verify an individual price fact", () => {
+		const fact = {
+			port: "database",
+			sku: "db",
+			unit: "hour",
+			marginalPrice: "0",
+		};
+		const cost = definitionsFor(
+			provider({ costFacts: [fact], costStatus: "verified-zero" }),
+		)[0]?.cost;
+		if (!cost) throw new Error("test cost missing");
+		expect(classifyPriceQuality(cost)).toBe("unpriced");
+		expect(cost.pricingStatus).not.toBe("verified-zero");
+		const explicit = definitionsFor(
+			provider({ costFacts: [{ ...fact, pricingStatus: "verified-zero" }] }),
+		)[0]?.cost;
+		if (!explicit) throw new Error("test cost missing");
+		expect(classifyPriceQuality(explicit)).toBe("priced");
+	});
+
+	test("provider-wide unknown status keeps undeclared pricing unavailable", () => {
+		const cost = definitionsFor(provider({ costStatus: "unknown" }))[0]?.cost;
+		if (!cost) throw new Error("test cost missing");
+		expect(cost.pricingStatus).toBe("unknown");
+		expect(classifyPriceQuality(cost)).toBe("unpriced");
 	});
 
 	test("does not evaluate an estimate when a price fact is present", () => {
