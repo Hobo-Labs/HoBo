@@ -12,7 +12,7 @@ import type { BindleForAlchemy } from "@hobo/iac-alchemy";
 import {
 	acceptSynchronousTrue,
 	observeUnexpectedSynchronousResult,
-} from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy/node-runtime-boundary";
 import {
 	type DurableQueue,
 	inspectAtomicDurableQueue,

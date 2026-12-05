@@ -18,7 +18,7 @@ import {
 	observeBoundary,
 	observeOrdinaryPromise,
 	raceBoundary,
-} from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy/node-runtime-boundary";
 import {
 	type DurableQueue,
 	type DurableQueueLimits,

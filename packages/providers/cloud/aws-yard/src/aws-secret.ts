@@ -2,7 +2,7 @@
 import { types } from "node:util";
 import type { Credentials } from "@distilled.cloud/aws/Credentials";
 import * as SecretsManager from "@distilled.cloud/aws/secrets-manager";
-import { acceptSynchronousTrue } from "@hobo/iac-alchemy/adapter-support";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";

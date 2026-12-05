@@ -9,7 +9,7 @@ import {
 	type NotificationRequest,
 	parseNotificationRequest,
 } from "@hobo/core/notification";
-import { acceptSynchronousTrue } from "@hobo/iac-alchemy/adapter-support";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as Layer from "effect/Layer";
 import { createAwsRuntimeBoundary } from "./aws-runtime-boundary.js";

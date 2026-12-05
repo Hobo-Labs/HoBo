@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { types } from "node:util";
 import type { Credentials } from "@distilled.cloud/aws/Credentials";
 import * as S3 from "@distilled.cloud/aws/s3";
-import { acceptSynchronousTrue } from "@hobo/iac-alchemy/adapter-support";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as Layer from "effect/Layer";

@@ -12,7 +12,7 @@ import {
 	registerAlchemySource,
 	verifyAlchemySourceFence,
 } from "@hobo/iac-alchemy";
-import { acceptSynchronousTrue } from "@hobo/iac-alchemy/adapter-support";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 import * as Effect from "effect/Effect";
 import { awsBatchJobMappers } from "./aws-batch-job-mapper.js";
 import { buildAwsBatchJobResources } from "./aws-batch-job-resources.js";

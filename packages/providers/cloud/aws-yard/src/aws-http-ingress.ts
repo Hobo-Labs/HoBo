@@ -2,7 +2,7 @@ import {
 	createBoundaryDeferred,
 	observeOrdinaryPromise,
 	raceBoundary,
-} from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy/node-runtime-boundary";
 import type { AwsHttpSource } from "./aws-http-source.js";
 
 export const AWS_HTTP_MAX_REQUEST_BYTES = 1_048_576;

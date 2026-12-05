@@ -3,7 +3,7 @@ import {
 	type BoundaryBox,
 	createBoundaryDeferred,
 	raceBoundary,
-} from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy/node-runtime-boundary";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as HttpClient from "effect/http/HttpClient";

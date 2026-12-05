@@ -18,6 +18,12 @@ AWS mappings, runtime adapters and their Alchemy AWS dependencies live in
 [`@hobo/yard-aws`](../../cloud/aws-yard/README.md). Rivet integrations
 require the optional `@alchemy.run/rivet` beta.87 and `rivetkit` 3.0.0 peers.
 Install the peers for the targets your application uses.
+Provider packages share three helper entry points. `@hobo/iac-alchemy/adapter-support`
+serves deploy-time mappers. `@hobo/iac-alchemy/node-runtime-boundary` serves code that
+runs in a Node runtime, such as AWS Lambda handlers, and imports only `node:util`.
+`@hobo/iac-alchemy/worker-boundary` has no imports and serves Cloudflare Worker
+modules. Import the narrowest one a module needs so that bundled runtimes do not
+include the deploy-time adapter.
 `describeCloudflarePrimitiveSupport(catalog, mappers)` reports the
 selected Cloudflare mapper operations and limitations, including the opt-in
 bounded Worker KV and R2 adapters. Unsupported operations remain explicit in

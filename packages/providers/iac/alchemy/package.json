@@ -30,6 +30,10 @@
 			"types": "./dist/worker-boundary.d.ts",
 			"default": "./dist/worker-boundary.js"
 		},
+		"./node-runtime-boundary": {
+			"types": "./dist/node-runtime-boundary.d.ts",
+			"default": "./dist/node-runtime-boundary.js"
+		},
 		"./rivet": {
 			"types": "./dist/rivet.d.ts",
 			"default": "./dist/rivet.js"

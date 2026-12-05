@@ -1,6 +1,6 @@
 import { types } from "node:util";
 import * as DynamoDB from "@distilled.cloud/aws/dynamodb";
-import { acceptSynchronousTrue } from "@hobo/iac-alchemy/adapter-support";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 import {
 	type AwsKvGrant,
 	createAwsDynamoKvStore,

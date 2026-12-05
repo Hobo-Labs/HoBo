@@ -11,7 +11,7 @@ import {
 	type AtomicDocumentChange,
 	type AtomicDocumentExecutor,
 } from "@hobo/data-core";
-import { acceptSynchronousTrue } from "@hobo/iac-alchemy/adapter-support";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 import * as Effect from "effect/Effect";
 import {
 	type AwsKvGrant,
