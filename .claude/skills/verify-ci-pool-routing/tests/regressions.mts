@@ -41,7 +41,7 @@ export const REGRESSIONS: Row[] = [
   { id: 'R25', pr: 'HOB-23', bug: 'selection by start wait alone sent a 60-minute job to the pool that starts it first', edits: [{ file: 'pool-routing.mts', find: '\t\tseconds: start + run,', replace: '\t\tseconds: start,' }] },
   { id: 'R26', pr: 'HOB-23', bug: 'a faster dearer pool (metered minutes) won over free capacity', edits: [{ file: 'pool-routing.mts', find: '\tconst inClass = usable.filter(\n\t\t(pool) => PRICE_RANK[pool.priceClass] === cheapest,\n\t);', replace: '\tconst inClass = usable;' }] },
   { id: 'R27', pr: '#3487', bug: 'a batch was sent to a pool too small to absorb it while GitHub-hosted was idle', edits: [{ file: 'route-runner.mts', find: 'if (available * BATCH_WAVE_LIMIT < batchJobs)', replace: 'if (false)' }] },
-  { id: 'R28', pr: '#3500', bug: 'a batch was sent to a pool too small to absorb it while GitHub-hosted was busy', edits: [{ file: 'route-runner.mts', find: '\t\tinput.batch === undefined ? undefined : input.batch.jobs * batchesDeciding;', replace: '\t\tinput.batch?.idleAlternative === true\n\t\t\t? input.batch.jobs * batchesDeciding\n\t\t\t: undefined;' }] },
+  { id: 'R29', pr: '#3500', bug: 'a batch was sent to a pool too small to absorb it while GitHub-hosted was busy', edits: [{ file: 'route-runner.mts', find: '\t\tinput.batch === undefined ? undefined : input.batch.jobs * batchesDeciding;', replace: '\t\tinput.batch?.idleAlternative === true\n\t\t\t? input.batch.jobs * batchesDeciding\n\t\t\t: undefined;' }] },
 ];
 
 const repo = path.resolve('.');

@@ -94,7 +94,7 @@ jobs of each were still waiting 15 minutes later (the recording in
 47452986766 was sent to `hobo` on its one idle runner because the fit then
 applied only while GitHub-hosted was idle; its 14 jobs sat queued past the
 merge queue's check timeout. Only when the demand cannot be read is no fit
-required, and no pool is disabled or pinned by the fit. Properties R27 (hosted idle) and R28
+required, and no pool is disabled or pinned by the fit. Properties R27 (hosted idle) and R29
 (hosted busy) in `scripts/test/routing-regressions.property.test.ts` hold the
 fit, and `verify-ci-pool-routing` checks that each fails with its fix reverted.
 
