@@ -169,7 +169,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/hobo-sdk.wit",
-      "sha256": "sha256:d0d4115e31c797a3d3161f9551bcfedfe994815e0fad514b37ec96e7619065cc"
+      "sha256": "sha256:3c04f8b50e55f340f037bf681633957ac68bf6a3590c3fcb72e8e7af6d223780"
     },
     {
       "id": "hobo:runtime/workflow@0.1.0@experimental",
@@ -239,7 +239,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/deps/hobo-queue/hobo-queue.wit",
-      "sha256": "sha256:550b8a82e96d866c4e00d00c785f68f9a04b722650ba9d26f0cf40c367f3f795"
+      "sha256": "sha256:804905cd1c56ae96f00618a5b6b05c70489d942f954d5851374e3098a1311e3d"
     },
     {
       "id": "hobo:keyvalue/store@0.1.0@experimental",
@@ -269,7 +269,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/deps/hobo-durable-messaging/hobo-durable-messaging.wit",
-      "sha256": "sha256:478beec23241a967f4b1518b16f5fd4c4ed5ae9fdc3aebcd36f18bd9d6d87ad0"
+      "sha256": "sha256:22e251a1834a64cd466f8d6b3841c35913255b119d0189296c2d2d4d47346001"
     },
     {
       "id": "hobo:scheduler/scheduler@0.1.0@experimental",
@@ -279,7 +279,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/deps/hobo-scheduler/hobo-scheduler.wit",
-      "sha256": "sha256:63985c77cee5ac44defb47a67c28c0e88258727757f32e48d6a4e63b9230a0cc"
+      "sha256": "sha256:722bd45b6cb7569038c23c5a3fd9baa40fbad2c9c2118c1d9402063a19be786f"
     },
     {
       "id": "hobo:blob-events/blob-events@0.1.0@experimental",
@@ -340,6 +340,16 @@
       "stability": "experimental",
       "path": "wit/deps/hobo-storage/hobo-storage.wit",
       "sha256": "sha256:bf02d3848e70b222fd22e1a9181781160c06ed3ae7e97ea783e6c659269a3df9"
+    },
+    {
+      "id": "hobo:job/job@0.1.0@experimental",
+      "namespace": "hobo",
+      "package_name": "job",
+      "interface_name": "job",
+      "version": "0.1.0",
+      "stability": "experimental",
+      "path": "wit/deps/hobo-job/hobo-job.wit",
+      "sha256": "sha256:cbeaaa98e3d8be230fee8042c63847776c5fcc416a546d052d8b602a3c6ed5d1"
     }
   ],
   "guards": [
