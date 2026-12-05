@@ -1,22 +1,39 @@
-export { parseOciReference, parsePurl } from "./coordinates.js";
-export { parseDigest, sha256Digest } from "./digest.js";
+export type { BlobBackend, BlobMeta, WriteOutcome } from "./backend.js";
+export {
+	httpsBase,
+	type Purl,
+	parsePurl,
+	sameHttpsHost,
+} from "./coordinates.js";
+export {
+	decodeBase64,
+	digestHex,
+	encodeBase64,
+	parseDigest,
+	sha256Digest,
+} from "./digest.js";
+export {
+	errorCodeOf,
+	isJsonArray,
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+	parseJsonText,
+	stringAt,
+} from "./json.js";
 export {
 	ARTIFACT_REASON,
 	type ArtifactReasonCode,
 	ArtifactStoreError,
 	isArtifactStoreError,
+	reason,
 } from "./reasons.js";
-export {
-	DEFAULT_REGISTRIES,
-	REGISTRY_ECOSYSTEMS,
-	type RegistryEcosystem,
+export type {
+	ArtifactRegistryVerifier,
+	LookupResult,
+	RegistryDigest,
 } from "./registries.js";
-export {
-	ARTIFACT_MULTIPART_THRESHOLD_BYTES,
-	ARTIFACT_S3_KEY_PREFIX,
-	ARTIFACT_S3_MAX_BLOB_BYTES,
-	signS3Request,
-} from "./s3.js";
 export {
 	ARTIFACT_STORE_COORDINATE_PREFIX,
 	type ArtifactStoreDeps,

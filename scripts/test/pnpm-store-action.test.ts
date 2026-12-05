@@ -8,7 +8,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 
 const action = readFileSync(
@@ -16,7 +16,16 @@ const action = readFileSync(
 	"utf8",
 );
 
-function resolveStore(env: Record<string, string>): string[] {
+const cacheOutputs = [
+	"use-cache=true",
+	"path=/home/runner/.local/share/pnpm/store/v10",
+	"lockfile-hash=f333c3d4e0a986d773420972c48d9973ba376d8f877f5252aeb4ba5ec827af4b",
+];
+
+function resolveStore(
+	env: Record<string, string>,
+	lockfile = "lockfileVersion: 9\n",
+): string[] {
 	const lines = action.split("\n");
 	const start = lines.findIndex((line) => /^\s+run: \|$/u.test(line));
 	assert.ok(start >= 0);
@@ -32,6 +41,7 @@ function resolveStore(env: Record<string, string>): string[] {
 		const pnpm = join(root, "pnpm");
 		writeFileSync(output, "");
 		writeFileSync(githubEnv, "");
+		writeFileSync(join(root, "pnpm-lock.yaml"), lockfile);
 		writeFileSync(
 			pnpm,
 			"#!/bin/sh\nprintf '%s\\n' /home/runner/.local/share/pnpm/store/v10\n",
@@ -39,9 +49,10 @@ function resolveStore(env: Record<string, string>): string[] {
 		chmodSync(pnpm, 0o755);
 		execFileSync("bash", ["-c", script.join("\n")], {
 			env: {
-				PATH: `${root}:/usr/bin:/bin`,
+				PATH: `${root}:${dirname(process.execPath)}:/usr/bin:/bin`,
 				GITHUB_OUTPUT: output,
 				GITHUB_ENV: githubEnv,
+				GITHUB_WORKSPACE: root,
 				RUNNER_ENVIRONMENT: "self-hosted",
 				COLD_SELF_HOSTED_CACHE: "false",
 				CACHE_MODE: "restore",
@@ -57,10 +68,10 @@ function resolveStore(env: Record<string, string>): string[] {
 describe("pnpm store cache selection", () => {
 	it("keeps the cold self-hosted fallback opt-in and restore-only", () => {
 		assert.deepEqual(resolveStore({}), ["use-cache=false"]);
-		assert.deepEqual(resolveStore({ COLD_SELF_HOSTED_CACHE: "true" }), [
-			"use-cache=true",
-			"path=/home/runner/.local/share/pnpm/store/v10",
-		]);
+		assert.deepEqual(
+			resolveStore({ COLD_SELF_HOSTED_CACHE: "true" }),
+			cacheOutputs,
+		);
 		assert.deepEqual(
 			resolveStore({ COLD_SELF_HOSTED_CACHE: "true", CACHE_MODE: "save" }),
 			["use-cache=false"],
@@ -80,9 +91,27 @@ describe("pnpm store cache selection", () => {
 	});
 
 	it("continues to use the cache on hosted runners", () => {
-		assert.deepEqual(resolveStore({ RUNNER_ENVIRONMENT: "github-hosted" }), [
-			"use-cache=true",
-			"path=/home/runner/.local/share/pnpm/store/v10",
-		]);
+		assert.deepEqual(
+			resolveStore({ RUNNER_ENVIRONMENT: "github-hosted" }),
+			cacheOutputs,
+		);
+	});
+
+	it("preserves the single-file Actions cache key for both restore and save", () => {
+		const host = { RUNNER_ENVIRONMENT: "github-hosted" };
+		assert.deepEqual(
+			resolveStore({ ...host, CACHE_MODE: "save" }),
+			cacheOutputs,
+		);
+		assert.equal(
+			resolveStore(host, "lockfileVersion: 10\n").at(-1),
+			"lockfile-hash=c3e437719d67191fdf74bcea4028e6e5352d0c8e23e9478384f1c22bf7726a4a",
+		);
+		assert.equal(
+			action.split(
+				"key: pnpm-store-${{ runner.os }}-${{ steps.store.outputs.lockfile-hash }}",
+			).length - 1,
+			2,
+		);
 	});
 });
