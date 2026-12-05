@@ -24,6 +24,7 @@ import {
 	divertSaturatedPrBatch,
 	type ExternalCandidate,
 	FAILED_AT_START_LIMIT,
+	isPublicCaller,
 	type JsonValue,
 	labelLoad,
 	PREPAID_EVIDENCE_MAX_AGE_MS,
@@ -1056,5 +1057,117 @@ describe("routing regressions, one property per fixed bug", () => {
 			),
 			{ seed: SEED + 27, numRuns: 30 },
 		);
+	});
+
+	it("R28 #3501: a throttled repository read falls back to the event's own repository evidence instead of failing the route", async () => {
+		const repository = {
+			full_name: "Hobo-Labs/HoBo",
+			id: 1274791462,
+			owner: { id: 344805935 },
+			disabled: false,
+			archived: false,
+		};
+		const env = {
+			GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+			GITHUB_REPOSITORY_ID: "1274791462",
+			GITHUB_REPOSITORY_OWNER_ID: "344805935",
+			GITHUB_TOKEN: "token",
+		};
+		await fc.assert(
+			fc.asyncProperty(
+				fc.constantFrom(403, 429),
+				fc.boolean(),
+				async (status, isPublic) => {
+					const payload = {
+						repository: {
+							...repository,
+							private: !isPublic,
+							visibility: isPublic ? "public" : "private",
+						},
+					};
+					const verdict = await isPublicCaller(
+						env,
+						async () => new Response(null, { status }),
+						payload,
+					);
+					assert.equal(verdict, isPublic);
+				},
+			),
+			{ seed: SEED + 28, numRuns: 20 },
+		);
+		assert.equal(
+			await isPublicCaller(
+				env,
+				async () => new Response(null, { status: 500 }),
+				{ repository: { ...repository, private: false, visibility: "public" } },
+			),
+			false,
+		);
+	});
+
+	it("R29 #3488: a saturated PR batch does not claim a busy pool's already claimed slot", async () => {
+		const jobs: JsonValue[] = [
+			...timelyJobs(["hobo", "boat"]),
+			{
+				id: 21099,
+				run_id: 21,
+				labels: ["hobo"],
+				created_at: new Date(NOW - 30_000).toISOString(),
+				status: "queued",
+			},
+		];
+		const decision = await divertSaturatedPrBatch({
+			read: readQueue(
+				runnerPage({ label: "hobo", idle: 1 }, { label: "boat", idle: 1 }),
+				jobs,
+			),
+			repository: "o/r",
+			ownRunId: 99,
+			labels: {
+				fleet: "hobo",
+				trunk: LABEL,
+				local: "hobo-local-host",
+				github: "ubuntu-24.04",
+				box: "hobo-box",
+			},
+			fleetLabel: "hobo",
+			localEnrolled: false,
+			trunkLend: false,
+			limits: LIMITS,
+			now: () => NOW,
+			sleep: async () => {},
+			candidates: [external("boat", "boat")],
+			publicRepository: true,
+			runId: "claimed-slot",
+		});
+		assert.equal(decision?.runner, "boat");
+	});
+
+	it("R30 #3488: an unreadable fleet page and no pickup never prove fleet capacity", async () => {
+		const decision = await divertSaturatedPrBatch({
+			read: readQueue(
+				{ message: "runner page unavailable" },
+				timelyJobs(["boat"]),
+			),
+			repository: "o/r",
+			ownRunId: 99,
+			labels: {
+				fleet: "hobo",
+				trunk: LABEL,
+				local: "hobo-local-host",
+				github: "ubuntu-24.04",
+				box: "hobo-box",
+			},
+			fleetLabel: "hobo",
+			localEnrolled: false,
+			trunkLend: false,
+			limits: LIMITS,
+			now: () => NOW,
+			sleep: async () => {},
+			candidates: [],
+			publicRepository: true,
+			runId: "no-pickup",
+		});
+		assert.equal(decision, undefined);
 	});
 });
