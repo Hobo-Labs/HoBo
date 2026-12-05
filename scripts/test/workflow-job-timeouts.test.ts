@@ -22,8 +22,8 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
 		"pricing-ci.yml:pricing-gate",
 		{
-			minutes: 40,
-			why: "Routed Agent37 workers ran the broker and dispatcher property tests 8 to 14 times slower than GitHub-hosted runners and timed out twice at 20 minutes on 2026-12-03; the job sets HOBO_TEST_TIMEOUT=120000 and 40 minutes stays under the merge queue's 45-minute check timeout",
+			minutes: 60,
+			why: "A cold self-hosted runner spent sixteen minutes installing and exhausted forty minutes while building the pricing integration cone on 2026-12-04; the gate restores the pnpm store cache and does not run on merge groups, so sixty minutes covers cold setup and the bounded tests",
 		},
 	],
 	[
@@ -330,6 +330,18 @@ describe("GitHub Actions job timeouts", () => {
 		assert.doesNotThrow(() => assertJobTimeout("pricing-ci.yml", job.id, "60"));
 		assert.throws(() => assertJobTimeout("pricing-ci.yml", job.id, "61"));
 		assert.throws(() => assertJobTimeout("pricing-ci.yml", "pricing", "21"));
+	});
+
+	it("gives the pricing integration gate a cold store cache and bounded setup time", () => {
+		const workflow = readFileSync(join(workflowDir, "pricing-ci.yml"), "utf8");
+		const job = jobBlocks(workflow).find(({ id }) => id === "pricing-gate");
+		assert.ok(job);
+		assert.equal(jobTimeoutLine(job.block), "60");
+		assert.match(
+			job.block,
+			/uses: \$\/\.github\/actions\/pnpm-store\s+with:\s+cold-self-hosted-cache: "true"/u,
+		);
+		assert.doesNotMatch(workflow, /^  merge_group:/mu);
 	});
 
 	for (const file of files) {
