@@ -323,6 +323,14 @@ unresolved references. Revocation after a provider effect retains the budget
 hold as uncertain.
 The root integration test builds its HoBo host dependencies before running, so
 it can exercise the adapter from a clean checkout.
+Tests that run the emitted Cloudflare and Rivet adapters in a fresh Node realm
+import this package's `dist/`, which the `test` task's `build` dependency (or
+the `pretest` build check) produces; they never recompile `src/` themselves. One
+`tsc -p tsconfig.json` of the whole package uses about 2.4 GB of heap (measured
+with `--extendedDiagnostics`), above the 2 GB cap of the 2-vCPU CI test shards,
+and five test files each ran one. Run
+`pnpm --filter @hobo/iac-alchemy build` before invoking these files directly with
+`vitest run`.
 It also checks that a cloud resource actor's durable apply and destroy
 generations reach the Rivet adapter's trusted route resolver unchanged. The
 fixture supplies a host classification and a priced settlement verifier that
@@ -1205,7 +1213,8 @@ const busMappers = awsDynamoDurableTopicBusMappers(["events", "dead"]);
 
 The application must declare both topics and its permitted operations. The host
 verifies each subscription request, including its consumer group and dead-letter
-destination. All bus members use one table; pricing covers that table once.
+destination. All bus members use one table, and the HTTP source refuses members whose
+environment names different tables; pricing covers that table once.
 The bounded subscription model assumes the host's verification faithfully
 represents its policy; it does not prove provider or application code. The
 bounded shared bus binding model checks that a publisher binds only when its

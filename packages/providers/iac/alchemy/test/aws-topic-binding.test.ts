@@ -245,4 +245,30 @@ it("permits only matching members of the same attested shared bus", async () => 
 			).fetch(request())
 		).status,
 	).toBe(503);
+	const split = "arn:aws:dynamodb:us-east-1:000000000000:table/split";
+	for (const [ordersTable, deadTable] of [
+		[split, arn],
+		[arn, split],
+	] as const)
+		expect(
+			(
+				await source(
+					{
+						orders: make(
+							"orders",
+							"dead",
+							"c",
+							ordersTable === split ? { tableName: "split" } : {},
+						),
+						dead: make(
+							"dead",
+							"orders",
+							"c",
+							deadTable === split ? { tableName: "split" } : {},
+						),
+					},
+					{ HOBO_RESOURCE_0: deadTable, HOBO_RESOURCE_1: ordersTable },
+				).fetch(request())
+			).status,
+		).toBe(503);
 });
