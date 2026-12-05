@@ -73,7 +73,7 @@
 				"status": 409,
 				"body": {
 					"code": "HARNESS_YARD_REQUIRED",
-					"remediation": "pass an explicit Yard — createTestHarness({ lane: 'ephemeral-camp', yard }) — the lane never falls back to in-process"
+					"remediation": "Import the configured Yard from its provider package or your own Yard module and pass it to createTestHarness({ lane: 'ephemeral-camp', yard })."
 				}
 			}
 		},
@@ -100,15 +100,54 @@
 				"body": {
 					"lane": "ephemeral-camp",
 					"stage": "pr-42",
-					"yard": { "kind": "yard", "name": "yard:aws", "providerId": "aws" },
-					"credentialEnv": "HOBO_TESTING_CAMP_CREDENTIAL_REF"
+					"yardModule": "./test-yard.js",
+					"credentialRef": "pasted-test-material"
 				}
 			},
 			"response": {
 				"status": 422,
 				"body": {
 					"code": "HARNESS_CREDENTIAL_NOT_A_REF",
-					"remediation": "broker the credential and reference it (vault://, aws-sm://, hobo-secret://, …); a pasted token value is refused by design (ADR-0113)"
+					"remediation": "reference the credential through its configured secret store, for example hobo-secret://tenant/yard/deploy"
+				}
+			}
+		},
+		{
+			"description": "an ID-only Yard is refused at the harness boundary",
+			"request": {
+				"method": "POST",
+				"path": "/harness/deploy",
+				"body": {
+					"lane": "ephemeral-camp",
+					"yard": {
+						"providerId": "fixture"
+					}
+				}
+			},
+			"response": {
+				"status": 409,
+				"body": {
+					"code": "HARNESS_YARD_INVALID",
+					"remediation": "Import an executable Yard with primitive mappings and a provider layer, then pass that object as yard."
+				}
+			}
+		},
+		{
+			"description": "an imported executable Yard and brokered credential reach the Camp provisioning boundary",
+			"request": {
+				"method": "POST",
+				"path": "/harness/deploy",
+				"body": {
+					"lane": "ephemeral-camp",
+					"yardModule": "./test-yard.js",
+					"credentialRef": "hobo-secret://tenant-1/test-yard/deploy"
+				}
+			},
+			"response": {
+				"status": 409,
+				"body": {
+					"code": "HARNESS_LANE_UNIMPLEMENTED",
+					"remediation": "Deploy the stage Camp with the CLI and point the suite at its endpoint, or choose the in-process lane to exercise local handlers."
 				}
 			}
 		}
