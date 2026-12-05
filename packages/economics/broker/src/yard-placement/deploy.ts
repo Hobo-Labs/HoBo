@@ -2353,6 +2353,25 @@ export async function resolveBindleDeployment(
 		);
 	}
 
+	if (
+		!(budgetReservation && hostingQuote && hostingPolicyProof) &&
+		!localHostingProof
+	)
+		return rejectAfterGeneration(
+			"billing",
+			"hosting-disclosure-missing",
+			"hosting admission has no complete financial disclosure",
+		);
+	if (
+		localHostingProof &&
+		(budgetReservation || hostingQuote || hostingPolicyProof)
+	)
+		return rejectAfterGeneration(
+			"billing",
+			"hosting-disclosure-ambiguous",
+			"hosting admission has conflicting financial disclosures",
+		);
+
 	const executionUnits = buildExecutionUnits({
 		yardId: yard.yardId,
 		providerId: yard.providerId,
@@ -2378,6 +2397,12 @@ export async function resolveBindleDeployment(
 		costRouting: competingSelection
 			? ("whole-quote" as const)
 			: ("catalog" as const),
+		budgetEvaluation: localHostingProof
+			? ("not-evaluated" as const)
+			: ("evaluated" as const),
+		fundingSource: localHostingProof
+			? ("local-proof" as const)
+			: ("budget" as const),
 		...(generationAttemptId !== undefined
 			? { generationAttemptId }
 			: undefined),

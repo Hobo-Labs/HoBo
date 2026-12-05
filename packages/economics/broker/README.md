@@ -1380,8 +1380,12 @@ complete quoted total (or an explicit local proof); `costRouting` describes the
 resource-selection method within the selected Yard. Pass `yardRegions` when
 preparing quotes to restrict plans to the Yard’s regions; an empty or omitted
 list means no additional Yard region restriction. Every receipt states `costRouting` as
-`"whole-quote"` or `"catalog"`; its hosting quote, policy proof and reservation
-show how the selected work was funded. Missing, duplicate, stale or changed
+`"whole-quote"` or `"catalog"`. A paid receipt has `budgetEvaluation: "evaluated"`
+and `fundingSource: "budget"`, with its hosting quote, policy proof and
+reservation. A local-proof receipt has `budgetEvaluation: "not-evaluated"`
+and `fundingSource: "local-proof"`, with the bound proof carried on the wire.
+The local proof covers the local provider's service fee only; it does not attest
+that the underlying machine or other services are free. Missing, duplicate, stale or changed
 quotes fail before reservation. The bounded `YardUnpricedQuote` model covers
 the single-candidate path and its quote, binding, policy and durable-reservation
 guards; it abstracts the implementation and host. The bounded `YardQuoteSearch`

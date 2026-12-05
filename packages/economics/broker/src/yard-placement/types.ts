@@ -341,6 +341,8 @@ export interface YardPlacementReceipt {
 	readonly selectedProviderId: string;
 	readonly selectedCampId: string;
 	readonly costRouting: "catalog" | "whole-quote";
+	readonly budgetEvaluation: "evaluated" | "not-evaluated";
+	readonly fundingSource: "budget" | "local-proof";
 	readonly generationAttemptId?: string;
 	readonly match: YardMatchDecision;
 	readonly executionUnits: readonly ExecutionUnit[];

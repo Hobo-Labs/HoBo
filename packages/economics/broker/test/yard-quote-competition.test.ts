@@ -404,6 +404,9 @@ it.each([
 		),
 	);
 	expect(wire.costRouting).toBe("whole-quote");
+	expect(wire.budgetEvaluation).toBe("evaluated");
+	expect(wire.fundingSource).toBe("budget");
+	expect(wire.localHostingProof).toBeUndefined();
 	expect(result.placements[0]).toMatchObject({
 		definitionId: "unknown",
 		pricingStatus: "unknown",
@@ -529,6 +532,12 @@ it("validates real funded wire receipts and rejects inconsistent financial evide
 			expect(vet(incomplete).status, field).not.toBe(0);
 		}
 		for (const mutate of [
+			(value: typeof receipt) => {
+				value.budget_evaluation = "not-evaluated";
+			},
+			(value: typeof receipt) => {
+				value.funding_source = "local-proof";
+			},
 			(value: typeof receipt) => {
 				value.hosting_quote.yard_id = "other";
 			},

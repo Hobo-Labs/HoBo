@@ -202,6 +202,15 @@ import "list"
 	financial_plan_hash: *"" | string
 	unbounded_exposure?: false
 }
+#YardLocalHostingProof: {
+	schema_version:         "hobo.local-hosting-proof/v1"
+	binding_digest:         string & =~"^sha256:[0-9a-f]{64}$"
+	effect:                 "allow" | "allow-degraded"
+	obligations_satisfied:  true
+	policy_hash:            string & =~"^sha256:[0-9a-f]{64}$"
+	evidence_ref:           string & !=""
+	liability_bound_micros: *0 | 0
+}
 #YardPlacementReceipt: R={
 	schema_version:       string & !=""
 	request_id:           string & !=""
@@ -210,14 +219,22 @@ import "list"
 	selected_provider_id: string & !=""
 	selected_camp_id:     string & !=""
 	cost_routing!:        "catalog" | "whole-quote"
+	budget_evaluation!:   "evaluated" | "not-evaluated"
+	funding_source!:      "budget" | "local-proof"
 	inventory_hash:       string & !=""
 	content_hash:         string & !=""
 	(*{
 		cost_routing!:         "catalog"
+		budget_evaluation!:    "not-evaluated"
+		funding_source!:       "local-proof"
+		local_hosting_proof:   #YardLocalHostingProof
 		hosting_quote?:        _|_
 		hosting_policy_proof?: _|_
 		budget_reservation?:   _|_
 	} | {
+		budget_evaluation!:   "evaluated"
+		funding_source!:      "budget"
+		local_hosting_proof?: _|_
 		hosting_quote: #YardHostingQuote & {yard_id: R.selected_yard_id, provider_id: R.selected_provider_id}
 		hosting_policy_proof: #YardHostingPolicyProof & {
 			request_digest: R.hosting_quote.request_digest

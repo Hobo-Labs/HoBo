@@ -1,5 +1,12 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { create, fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { YardPlacementReceiptSchema } from "../src/_generated/yard_placement_pb.js";
 import { LOCAL_HOST_PROVIDER_ID } from "../src/local-host.js";
 import type { BrokerCatalogDefinition } from "../src/types.js";
 import {
@@ -42,6 +49,58 @@ async function resolve(
 }
 
 describe("Yard residual placement evidence", () => {
+	it("serializes a local proof and states that no shared budget was evaluated", async () => {
+		const result = await resolve([definition("local", "1")]);
+		expect(result.outcome).toBe("resolved");
+		if (!result.receipt) throw new Error("receipt missing");
+		const wire = fromBinary(
+			YardPlacementReceiptSchema,
+			toBinary(
+				YardPlacementReceiptSchema,
+				create(YardPlacementReceiptSchema, result.receipt),
+			),
+		);
+		expect(wire.budgetEvaluation).toBe("not-evaluated");
+		expect(wire.fundingSource).toBe("local-proof");
+		expect(wire.localHostingProof).toMatchObject({
+			schemaVersion: "hobo.local-hosting-proof/v1",
+			effect: "allow",
+			obligationsSatisfied: true,
+			liabilityBoundMicros: 0,
+		});
+		expect(wire.localHostingProof?.bindingDigest).toBe(
+			result.receipt.localHostingProof?.bindingDigest,
+		);
+		expect(wire.budgetReservation).toBeUndefined();
+		const directory = mkdtempSync(join(tmpdir(), "yard-local-receipt-"));
+		try {
+			const file = join(directory, "receipt.json");
+			writeFileSync(
+				file,
+				toJsonString(YardPlacementReceiptSchema, wire, {
+					useProtoFieldName: true,
+					alwaysEmitImplicit: true,
+				}),
+			);
+			const schema = fileURLToPath(
+				new URL("../data-models/yard_placement.cue", import.meta.url),
+			);
+			const cue =
+				process.env.HOBO_CUE_BIN ||
+				fileURLToPath(
+					new URL("../../../../.tools/cue/v0.14.0/cue", import.meta.url),
+				);
+			const checked = spawnSync(
+				cue,
+				["vet", "-c", "-d", "#YardPlacementReceipt", schema, file],
+				{ encoding: "utf8", timeout: 15000 },
+			);
+			expect(checked.status, checked.stderr || checked.error?.message).toBe(0);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
 	it("rejects an explicitly unknown price even with a numeric placeholder", async () => {
 		const unknown = definition("unknown", "0");
 		unknown.cost = { ...unknown.cost, pricingStatus: "unknown" };

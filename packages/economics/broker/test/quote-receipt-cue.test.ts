@@ -110,6 +110,17 @@ it("requires an explicit Yard cost routing strategy", () => {
 		inventory_hash: "h",
 		content_hash: "h",
 		cost_routing: "catalog",
+		budget_evaluation: "not-evaluated",
+		funding_source: "local-proof",
+		local_hosting_proof: {
+			schema_version: "hobo.local-hosting-proof/v1",
+			binding_digest: `sha256:${"a".repeat(64)}`,
+			effect: "allow",
+			obligations_satisfied: true,
+			policy_hash: `sha256:${"b".repeat(64)}`,
+			evidence_ref: "policy",
+			liability_bound_micros: 0,
+		},
 	};
 	const vet = (value: JsonObject) => {
 		const file = join(directory, "receipt.json");
@@ -124,6 +135,15 @@ it("requires an explicit Yard cost routing strategy", () => {
 		const valid = vet(receipt);
 		expect(valid.status, valid.stderr || valid.error?.message).toBe(0);
 		expect(vet({ ...receipt, cost_routing: "unexplained" }).status).not.toBe(0);
+		expect(vet({ ...receipt, budget_evaluation: "evaluated" }).status).not.toBe(
+			0,
+		);
+		expect(vet({ ...receipt, funding_source: "budget" }).status).not.toBe(0);
+		expect(vet({ ...receipt, cost_routing: "whole-quote" }).status).not.toBe(0);
+		const noProof = Object.fromEntries(
+			Object.entries(receipt).filter(([key]) => key !== "local_hosting_proof"),
+		);
+		expect(vet(noProof).status).not.toBe(0);
 		const missing = Object.fromEntries(
 			Object.entries(receipt).filter(([key]) => key !== "cost_routing"),
 		);
