@@ -34,13 +34,14 @@
 		"@hobo/data-vercel-blob": "workspace:*",
 		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
-		"@hobo/identity-secret-store-claim": "workspace:*",
+		"@hobo/secrets-claim-adapters": "workspace:*",
 		"@hobo/junctions": "workspace:*",
 		"@hobo/secrets-infisical": "workspace:*",
 		"@vercel/oidc": "4.0.0",
 		"@vercel/queue": "0.10.0",
 		"@vercel/sandbox": "3.9.0",
-		"zod": "^4.1.13"
+		"zod": "^4.1.13",
+		"@hobo/yard-vercel": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",

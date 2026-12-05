@@ -1,9 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import path from "node:path";
-import { register } from "tsx/esm/api";
+import { tsImport } from "tsx/esm/api";
 
 import type { BindleDefinition } from "@hobo/bindles";
+import { isProviderYard } from "@hobo/yards";
+import { isYard } from "@hobo/yards/catalog";
+import { examplesWorkspaceRoot, loadYardDeploySources, yardDeployByTarget } from "./yard-deploy-source.js";
 
 import {
 	isJsonArray,
@@ -42,9 +45,6 @@ export type {
 	RuntimeAction,
 } from "./catalog-contract.js";
 
-const DEFAULT_REPO_ROOT = fileURLToPath(
-	new URL("../../../../../", import.meta.url),
-);
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 type ExampleAppModule = {
@@ -93,19 +93,12 @@ type ExampleRuntimeParts = {
 	readonly guestHandlersSource: string;
 };
 
-let tsLoaderRegistered = false;
 const appModuleCache = new Map<string, Promise<ExampleAppModule>>();
 
 function importAppModule(appPath: string): Promise<ExampleAppModule> {
 	const cached = appModuleCache.get(appPath);
 	if (cached) return cached;
-	if (!tsLoaderRegistered) {
-		register();
-		tsLoaderRegistered = true;
-	}
-	const loaded = import(
-		/* @vite-ignore */ pathToFileURL(appPath).href,
-	) as Promise<ExampleAppModule>;
+	const loaded: Promise<ExampleAppModule> = tsImport(pathToFileURL(appPath).href,import.meta.url);
 	appModuleCache.set(appPath, loaded);
 	return loaded;
 }
@@ -116,7 +109,7 @@ const catalogCache = new Map<
 >();
 
 export function loadExamplesCatalog(
-	repoRoot = DEFAULT_REPO_ROOT,
+	repoRoot = examplesWorkspaceRoot(),
 ): Promise<readonly ExampleCatalogEntry[]> {
 	const cached = catalogCache.get(repoRoot);
 	if (cached) return cached;
@@ -130,7 +123,8 @@ async function loadExamplesCatalogUncached(
 ): Promise<readonly ExampleCatalogEntry[]> {
 	const trySiteRoot = path.join(repoRoot, "examples", "try-site");
 	const examplesRoot = path.join(trySiteRoot, "apps");
-	const pool = parseYardPool(
+	const pool = await parseYardPool(
+		repoRoot,
 		parseJsonTree(await readFile(path.join(trySiteRoot, "yards.json"), "utf8")),
 	);
 	const directories = (await readdir(examplesRoot, { withFileTypes: true }))
@@ -339,7 +333,7 @@ function parseDescriptor(
 	};
 }
 
-function parseYardPool(value: JsonValue): ParsedYardPool {
+async function parseYardPool(repoRoot: string, value: JsonValue): Promise<ParsedYardPool> {
 	const input = record(value, "yards.json");
 	if (input.schemaVersion !== "hobo.try-yards/v1") {
 		throw new TypeError("yards.schemaVersion must be hobo.try-yards/v1");
@@ -348,23 +342,29 @@ function parseYardPool(value: JsonValue): ParsedYardPool {
 	if (!isJsonArray(input.yards) || input.yards.length === 0) {
 		throw new TypeError("yards.yards must contain provider-specific Yards");
 	}
-	const yards = input.yards.map((entry, index) => parseYard(entry, index));
+	const sources = yardDeployByTarget(await loadYardDeploySources(repoRoot));
+	const yards = await Promise.all(input.yards.map(async (entry, index): Promise<ExampleYard> => {
+		const registration = record(entry, `yards.yards[${index}]`);
+		const targetId = string(registration.targetId, `yards.yards[${index}].targetId`);
+		const source = sources.get(targetId);
+		if (!source) throw new Error(`No Yard module registered for ${targetId}`);
+		const url = pathToFileURL(path.join(repoRoot, source.sourcePath)).href;
+		const { default: yard } = await tsImport(url, import.meta.url);
+		if (!isYard(yard)) throw new TypeError(`${source.sourcePath} must export a Yard`);
+		const row = {
+			id: string(registration.id, `yards.yards[${index}].id`),
+			targetId,
+			providerId: yard.providerId,
+			campId: string(registration.campId, `yards.yards[${index}].campId`),
+		};
+        return isProviderYard(yard) ? {...row,moduleSpecifier:source.moduleSpecifier} :row;
+	}));
 	const ids = new Set(yards.map((yard) => yard.id));
 	if (ids.size !== yards.length) throw new TypeError("Yard IDs must be unique");
 	return {
 		homeStationId: string(homeStation.id, "yards.homeStation.id"),
 		yards,
 		yardIds: ids,
-	};
-}
-
-function parseYard(value: JsonValue, index: number): ExampleYard {
-	const yard = record(value, `yards.yards[${index}]`);
-	return {
-		id: string(yard.id, `yards.yards[${index}].id`),
-		targetId: string(yard.targetId, `yards.yards[${index}].targetId`),
-		providerId: string(yard.providerId, `yards.yards[${index}].providerId`),
-		campId: string(yard.campId, `yards.yards[${index}].campId`),
 	};
 }
 

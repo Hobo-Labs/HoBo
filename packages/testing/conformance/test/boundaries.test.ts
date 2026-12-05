@@ -170,7 +170,7 @@ describe("workspace-skeleton-boundary pact", () => {
 		const edges = ["provider-cloudflare", "provider-upstash"].map((provider) =>
 			parseWorkspaceEdge({
 				from: `packages/providers/${provider}`,
-				to: "packages/data/object-r2",
+				to: "packages/providers/data/object-r2",
 			}),
 		);
 		expect(validateBoundaryImports(edges).errors).toEqual([]);

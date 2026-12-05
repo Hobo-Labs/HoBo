@@ -10,6 +10,7 @@ export const ISOLATED_TEST_FILES = [
 	"test/cloudflare-deploy.test.ts",
 	"test/doctor-command.test.ts",
 	"test/drift-command.test.ts",
+	"test/embedded-execution-yard.test.ts",
 	"test/evals/ceremony-explorer.eval.test.ts",
 	"test/evals/mcp-store-choice.eval.test.ts",
 	"test/import-command.test.ts",

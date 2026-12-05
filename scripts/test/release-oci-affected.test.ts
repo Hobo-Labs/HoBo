@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { beforeAll, describe, expect, it } from "vitest";
+import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import {
 	affectedReleaseOciImages,
 	clearReleaseOciGitTreeCache,
@@ -21,7 +22,6 @@ import {
 	type RepoTree,
 	releaseInputGitTree,
 } from "../release/release-oci-affected.mts";
-import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -295,6 +295,38 @@ describe("affected release OCI images", () => {
 		]);
 	});
 
+	it("reads each revision's SDK roots when a package joins the release", () => {
+		const manifest = json({ ...MANIFEST, images: [image("hobo-sdk")] });
+		const base = {
+			...BASE,
+			"deploy/release/oci-images.json": manifest,
+			"scripts/ci/sdk-package-list.mts":
+				'export const SDK_PACKAGES = ["@hobo/core"] as const;',
+		};
+		const head = {
+			...base,
+			"scripts/release/sdk-package-list.mts": `export const SDK_PACKAGES = [
+					'@hobo/core', // Earlier SDK with inline comments.
+					"@hobo/schema-tools",
+				] as const;`,
+		};
+		expect(
+			affectedReleaseOciImages(
+				imageInputs(tree(base)),
+				imageInputs(tree(head)),
+			).map(({ id }) => id),
+		).toEqual(["hobo-sdk"]);
+		expect(() =>
+			imageInputs(
+				tree({
+					...head,
+					"scripts/release/sdk-package-list.mts":
+						'export const SDK_PACKAGES = ["@hobo/missing"] as const;',
+				}),
+			),
+		).toThrow("is not a pnpm-lock.yaml importer");
+	});
+
 	it("invalidates the SDK image when a packaging transform changes", () => {
 		const manifest = {
 			...MANIFEST,
@@ -485,6 +517,8 @@ describe("affected release OCI images", () => {
 			"scripts/release/bundle-cli-declarations.mts",
 			"scripts/release/run-cli-sdk-bundle.mts",
 			"scripts/release/bundle-sqlite-sdk.mts",
+			"scripts/release/bundle-connectivity-sdk.mts",
+			"scripts/release/bundle-station-yard-sdk.mts",
 			"scripts/ci/vendor-runtime-grounding.mts",
 			"scripts/release/npm-publish-scope.mts",
 			"deploy/release/npm-scope-map.json",

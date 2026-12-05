@@ -1,5 +1,5 @@
 import type { VercelCloudApiClient } from "@hobo/iac-alchemy/vercel";
-import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/identity-secret-store-claim";
+import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secrets-claim-adapters";
 import { z } from "zod";
 import {
 	createReleaseJournal,
