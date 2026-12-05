@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/site/public/worlds/bo-paper-trail.webp" width="640" alt="Bo, HoBo’s soot-sprite mascot, carrying his bindle down the trail.">
+  <img src="apps/site/public/favicon.svg" width="110" alt="Bo, HoBo’s soot-sprite mascot carrying a bindle">
 </p>
 
 # HoBo

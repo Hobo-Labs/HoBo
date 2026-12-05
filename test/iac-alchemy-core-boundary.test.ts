@@ -33,6 +33,7 @@ function neutralDirectories(): string[] {
 	];
 	const neutral = [
 		...core,
+		join(packages, "economics", "backend-routing"),
 		join(packages, "economics", "broker"),
 		join(packages, "economics", "dispatcher"),
 		join(packages, "economics", "pricing"),
@@ -44,6 +45,7 @@ it("keeps Alchemy references and dependencies outside core and financial policy 
 	const neutral = neutralDirectories();
 	assert.ok(neutral.includes(join(packages, "core", "kernel")));
 	assert.ok(neutral.includes(join(packages, "core", "stations")));
+	assert.ok(neutral.includes(join(packages, "economics", "backend-routing")));
 	assert.ok(neutral.includes(join(packages, "runtime", "core")));
 	assert.ok(neutral.includes(join(packages, "data", "core")));
 	const references = neutral.flatMap((directory) => {
