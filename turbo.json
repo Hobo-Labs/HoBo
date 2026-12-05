@@ -132,7 +132,10 @@
         "@hobo/fleet-authority#build",
         "@hobo/data-kv#build",
         "@hobo/cloud-vercel#build",
-        "@hobo/secrets-claim-adapters#build"
+        "@hobo/secrets-claim-adapters#build",
+        "@hobo/commands#build",
+        "@hobo/secrets-bitwarden#build",
+        "@hobo/cd-core#build"
       ],
       "inputs": ["tsconfig.json", "tsconfig.base.json", "scripts/**", "test/**"],
       "outputs": []
