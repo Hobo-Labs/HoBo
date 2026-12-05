@@ -440,23 +440,28 @@ export async function main(
 			record(`cancel-answered-${cancel.status}`);
 			continue;
 		}
-		let settled = false;
-		for (
-			let waited = 0;
-			waited <= CANCEL_SETTLE_SECONDS && !settled;
-			waited += CANCEL_POLL_SECONDS
-		) {
-			const state = asObject(
-				await get(`/actions/runs/${run.id}`).catch(() => null),
-			);
-			settled = asText(state?.status) === "completed";
-			if (!settled) await io.sleep(CANCEL_POLL_SECONDS);
-		}
-		if (!settled) {
+		const settles = async () => {
+			for (
+				let waited = 0;
+				waited <= CANCEL_SETTLE_SECONDS;
+				waited += CANCEL_POLL_SECONDS
+			) {
+				const state = asObject(
+					await get(`/actions/runs/${run.id}`).catch(() => null),
+				);
+				if (asText(state?.status) === "completed") return true;
+				await io.sleep(CANCEL_POLL_SECONDS);
+			}
+			return false;
+		};
+		const forced = !(await settles());
+		if (forced) {
 			await post(`/actions/runs/${run.id}/force-cancel`);
-			failed += 1;
-			record("cancel-did-not-settle");
-			continue;
+			if (!(await settles())) {
+				failed += 1;
+				record("cancel-did-not-settle");
+				continue;
+			}
 		}
 		const rerun = await post(`/actions/runs/${run.id}/rerun`);
 		if (!rerun.ok) {
@@ -464,7 +469,7 @@ export async function main(
 			record(`rerun-answered-${rerun.status}`);
 			continue;
 		}
-		record("rerouted");
+		record(forced ? "rerouted-after-force-cancel" : "rerouted");
 	}
 	return failed > 0 ? 1 : 0;
 }

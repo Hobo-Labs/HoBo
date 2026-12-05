@@ -102,12 +102,7 @@ describe("CI shell routing", () => {
 			expect(help.exitCode).toBe(0);
 			expect(help.stdout).toContain("hobo ci connect");
 			expect(help.stdout).toContain("hobo ci enable");
-			expect(help.stdout).toContain("hobo ci github import-key");
-			expect(help.stdout).toContain("hobo ci github key-status");
 			expect(help.stdout).toContain("hobo ci deploy");
-			expect(help.stdout).toContain("--target preview|production");
-			expect(help.stdout).not.toContain("hobo ci github-key");
-			expect(help.stdout).toContain("--accept-all-matching-jobs");
 			for (const command of [
 				"list|ls",
 				"inspect",
@@ -119,5 +114,19 @@ describe("CI shell routing", () => {
 				expect(help.stdout).toContain(`hobo ci ${command}`);
 			}
 		}
+	});
+
+	it("renders help from the installed command composition", async () => {
+		const cli = createHoboCli({
+			commands: {
+				ci: {
+					help: "Connect using the installed adapter.",
+					run: async () => ({ message: "ok" }),
+				},
+			},
+		});
+		expect((await cli.run(["ci", "--help"])).stdout).toBe(
+			"Connect using the installed adapter.",
+		);
 	});
 });

@@ -3,15 +3,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { cdStoreCoordinatesText } from "@hobo/cd";
+import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { afterAll, describe, expect, it } from "vitest";
-
 import {
 	type CdPrebuiltDelivery,
 	CdPrebuiltRefusal,
 	createCdPrebuiltProvider,
 } from "../src/cd-placement.js";
 import type { JsonObject } from "../src/json.js";
-import type { VercelFetch } from "../src/vercel-client.js";
 import type { VercelBuildRunner } from "../src/vercel-prebuilt.js";
 
 const SYNTHETIC_ID = "00000000-0000-0000-0000-000000000000";
