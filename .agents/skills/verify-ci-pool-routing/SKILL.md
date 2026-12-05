@@ -11,7 +11,7 @@ description: Verify HoBo CI pool routing — which self-hosted pool a job goes t
 
 For a merge-group batch with an idle GitHub-hosted alternative, the adapter first subtracts claims from available slots and excludes pools that cannot absorb the batch within four waves. The engine's free-slot property applies to the remaining observations; this adapter rule is tested, not model-checked.
 
-**Review baseline:** `2387ac028`. PASS for the stated bounds, the generated real-code properties, the Z3 obligations, and every deliberately broken model, proof and code variant below. The batch-fit adapter rule added since the prior baseline is covered by R27 and the batch tests, not by the engine models.
+**Review baseline:** `2387ac028`. PASS for the stated bounds, the generated real-code properties, the Z3 obligations, and every deliberately broken model, proof and code variant below. The batch-fit adapter rule added since the prior baseline is covered by `batch-respects-wave-limit` and the batch tests, not by the engine models.
 
 ## Covered code
 
@@ -19,7 +19,7 @@ For a merge-group batch with an idle GitHub-hosted alternative, the adapter firs
 - `scripts/ci/route-runner.mts` (`selfHostedLadder`, `observeSelfHostedPools`, `decideAmongPools`, `divertSaturatedPrBatch`, `pickEqualCapacityPool`, the merge-group probe): the adapter that turns queue and runner-page reads into pool observations.
 - `scripts/ci/runner-routing.mts` (`poolHealth`, `takingJobs`, `runningJobs`, `trafficSample`): the observations the adapter feeds the engine.
 - `scripts/ci/pool-routing.mts` (`jobEligible`, `eligibleJobs`, `pickJob`, `JOB_MATCHERS`, `starvedWithCapacity`) and `scripts/ci/pick-job.mts`: the job matcher every pool controller calls. It replaces the hand-written jq filters of the box local-runner, `boat-overflow.sh` and the Agent37 controller. The controllers are box-side scripts outside this repository; see Controllers below.
-- `scripts/test/job-matcher.property.test.ts`, `scripts/test/pool-routing.property.test.ts`, `scripts/test/routing-regressions.property.test.ts`, `scripts/test/equal-capacity-routing.test.ts`
+- `scripts/test/job-matcher.property.test.ts`, `scripts/test/pool-routing.property.test.ts`, `scripts/test/routing-regression.*.property.test.ts`, `scripts/test/equal-capacity-routing.test.ts`
 - `scripts/test/fixtures/pool-routing-counterexamples.json`: every TLC counterexample of the mutated models.
 
 ## Run
@@ -72,38 +72,12 @@ Every TLC counterexample's last state is replayed against `choosePool` from the 
 
 ## Regression properties
 
-Each property in `scripts/test/routing-regressions.property.test.ts` names the bug and its fix. `tests/regressions.mts` copies the routing code to `.cache/`, puts the pre-fix behaviour back with an exact edit, and requires that property (and only it) to fail, after the unmodified copy passes.
+Each regression is a pair of files named after the bug, in lower-case kebab-case, never a number:
 
-| ID | Fix | Bug the property prevents |
-| --- | --- | --- |
-| R01 | #1824 | runs sent to a fleet no runner was seen taking a job from |
-| R02 | #1824 | a fleet that took minutes to pick a job up still looked available |
-| R03 | #1987 | no fallback when the fleet stopped taking jobs but few were queued |
-| R04 | #1804 | stale held jobs (queued for days) kept a label refused forever |
-| R05 | #3363 | phantom in-flight drains: finished jobs counted as running, so pools looked full |
-| R06 | #3369 | runs kept going to a pool with a job stranded past the limit |
-| R07 | #3391 | merge groups routed to Boat `ref-*` runners that failed at setup, and were evicted |
-| R08 | #3391 | idle Boat `ref-*` runners that failed at setup kept being chosen |
-| R09 | 4b6fabb07 | merge groups pinned to failing Boat by a `boat` route or pin |
-| R10 | #3358 | GitHub-hosted fallback while self-hosted capacity sat idle |
-| R11 | #3358 | stale prepaid wallet evidence admitted a metered pool |
-| R12 | #1972 | an expired routing slip still decided the route |
-| R13 | HOB-23 | a label observed twice doubled its share (found by the model) |
-| R14 | HOB-23 | a pool listed as both peer and external candidate doubled its share |
-| R15 | #3466 | every merge group went to `ubuntu-24.04` while a quiet fleet sat idle (4b6fabb07) |
-| R16 | #3466 | hobo-trunk, hobo, the box and Agent37 got zero share of a quiet fleet (4b6fabb07) |
-| R17 | HOB-23 | a saturated PR batch walked a priority ladder (trunk, hobo, Agent37 overflow, external) instead of sharing by free slots |
-| R19 | HOB-23 | the box local-runner's jq `test()` had unescaped quotes, bash split the command, and every scan matched nothing from 5:34 to 14:46 CST on 2026-12-03 while the pool had free capacity and 148 single-label ubuntu-24.04 jobs waited up to 31 minutes |
-| R20 | HOB-23 | a pool idle with capacity beside eligible queued work raised no alert |
-| R18 | #3466 | an unreadable runner page (route token without permission) scored hobo and hobo-trunk at zero slots, so merge groups went hosted |
-| R21 | HOB-23 | a metered pool (Blacksmith, Depot) could take jobs past its included minutes |
-| R22 | HOB-23 | Boat start-cap exhaustion: a down pool still counted its listed idle runners |
-| R28 | #3501 | a rate-limited repository read (403) left the PR-batch and merge-group routes with no public-compute evidence, so the required route job failed instead of using `ubuntu-24.04`; a throttled read now falls back to the event payload's repository |
-| R23 | HOB-23 | Boat `ref-*` runner-setup failures counted as timely pickups, so one failure made a pool healthy (found by the PoolHealth model) |
-| R24 | HOB-23 | an unreadable jobs page left a pool assignable on no evidence |
-| R25 | HOB-23 | selection by start wait alone sent a 60-minute job to the pool that starts it first |
-| R26 | HOB-23 | a faster pool in a dearer price class won over free capacity |
-| R27 | #3487 | a merge-group batch chose a pool too small to absorb it while GitHub-hosted was idle |
+- `scripts/test/routing-regression.<name>.property.test.ts`: one property that fails when the bug returns. Shared fixtures are in `scripts/test/support/routing-regressions.ts`.
+- `tests/regressions/<name>.json` (this skill): `fix` (the PR, commit or issue), `bug` (what went wrong), `edits` (the exact edits that put the pre-fix behaviour back), and `was` (the old `R##` number, kept only for history and search).
+
+`tests/regressions.mts` finds every pair, requires each name on both sides, copies the routing code to `.cache/`, checks that every property passes on the unmodified copy, then applies each regression's edits and requires its property to fail. Adding a regression adds two new files and edits no shared list, table or counter, so regressions added on different branches never conflict. Pick a name that says what must stay true (`throttled-repo-read-uses-event-evidence`); `ls tests/regressions` lists them all, and `jq -r '[.fix, .bug] | @tsv' tests/regressions/*.json` prints the fix and bug of each.
 
 ## Work conservation and the job matcher
 
@@ -133,14 +107,14 @@ Boat's demand tally is therefore tested for agreement with the engine, not repla
 | the matcher-always-empty bug is caught | TLC counterexample, replayed on the engine | mutation `matcher-always-empty`; the engine launches in the counterexample state |
 | `pickJob` returns a job exactly when the specification's eligibility predicate holds for some queued job, and picks merge groups first, then the oldest | tested | fast-check, seed 2303, 400 runs, random queues of up to 30 jobs against an independently written predicate |
 | the TypeScript cycle matches the model's `Cycle`, `Enqueue`, `Observe`, `Change` and `Finish` | tested | fast-check action sequences of up to 60 steps; this is conformance of a transcription, not a refinement proof |
-| a job name with quotes, pipes or regex characters cannot make the matcher match nothing | tested | R19, including a bash and CLI run over 148 jobs |
-| the starvation signal fires at capacity, eligible work and two idle ticks | tested | R20 and a property over all three inputs |
+| a job name with quotes, pipes or regex characters cannot make the matcher match nothing | tested | `matcher-survives-special-job-names`, including a bash and CLI run over 148 jobs |
+| the starvation signal fires at capacity, eligible work and two idle ticks | tested | `idle-capacity-raises-starvation` and a property over all three inputs |
 | the shell controllers call the CLI correctly and exit on starvation | not tested automatically | the scripts live outside the repository; `bash -n` only, plus one dry run of boat-overflow that gathered jobs and was cut off by a timeout |
 | the Z3 proof covers the matcher | no | the proof covers selection arithmetic only; the matcher is string and label logic |
 
 ## Pool health, metered pools and completion time
 
-`classifyPoolHealth` (pure, in `pool-routing.mts`) turns evidence into a state: an unreadable jobs page or a stale or unreadable provider ledger (older than 3 hours) is down; two jobs refused at runner setup since the last sustained start, a job stuck past the limit, or a job abandoned since the last timely pickup is down; no outcome is unproven; at least 90% timely pickups is healthy; none is down; otherwise degraded. A job that failed at setup is never a pickup. `poolHealth` in `route-runner.mts` gathers that evidence from the queue. An unproven pool gets traffic only on evidence: an idle registered runner on a readable runners page, or for an on-demand metered pool a ledger pickup within 26 hours. An unreadable runners page still gives a pool whose health is otherwise admitted one slot (R18).
+`classifyPoolHealth` (pure, in `pool-routing.mts`) turns evidence into a state: an unreadable jobs page or a stale or unreadable provider ledger (older than 3 hours) is down; two jobs refused at runner setup since the last sustained start, a job stuck past the limit, or a job abandoned since the last timely pickup is down; no outcome is unproven; at least 90% timely pickups is healthy; none is down; otherwise degraded. A job that failed at setup is never a pickup. `poolHealth` in `route-runner.mts` gathers that evidence from the queue. An unproven pool gets traffic only on evidence: an idle registered runner on a readable runners page, or for an on-demand metered pool a ledger pickup within 26 hours. An unreadable runners page still gives a pool whose health is otherwise admitted one slot (`unreadable-runner-page-keeps-slots`).
 
 Blacksmith (`blacksmith-2vcpu-ubuntu-2404`) and Depot (`depot-ubuntu-24.04`) are prepaid pools beside Agent37 and Boat: capacity is `maxConcurrency` (4) less running jobs while the ledger shows included minutes, otherwise zero (`meteredSlots`, `prepaidVerdict`). `fleet-probe.yml` sends each a no-op job every six hours (and on dispatch) so a dead provider leaves a stuck job; the 5-minute cadence would spend included minutes.
 
@@ -156,14 +130,14 @@ Blacksmith (`blacksmith-2vcpu-ubuntu-2404`) and Depot (`depot-ubuntu-24.04`) are
 | zero ledger minutes means no job; no spend past included minutes; stale ledger is down; within `maxConcurrency`; shares proportional and order-independent; hosted only with no capacity | TLC, bounded | `MeteredPools.tla`, Blacksmith, Depot and one prepaid peer, `MaxConcurrency = 4`, 3,600 states |
 | chosen estimate is no greater than any other eligible same-class healthy pool's; class never crossed; unhealthy excluded; fresh before stale; ties share by free slots in any order; no starvation | TLC, bounded | `CompletionRouting.tla`, two free pools and one prepaid, 331,776 states |
 | each of the 15 mutants above is caught | TLC counterexample | `tests/model-mutations.mts` |
-| `classifyPoolHealth`, `meteredSlots`, `estimateCompletion` and the engine's class and estimate filters behave as the models say | tested | R21 to R26 and the generated properties; conformance of a transcription, not a refinement proof |
+| `classifyPoolHealth`, `meteredSlots`, `estimateCompletion` and the engine's class and estimate filters behave as the models say | tested | the regressions `metered-pool-keeps-included-minutes`, `exhausted-start-cap-gets-no-traffic`, `setup-failure-not-a-pickup`, `unreadable-queue-is-down`, `completion-counts-run-time` and `cheapest-price-class-first` and the generated properties; conformance of a transcription, not a refinement proof |
 | the health classifier, metered capacity and the estimate formula | Z3, unbounded | ten obligations in `proof/pool_routing_induction.py`, each with a mutation Z3 must refute; transcribed by hand, not a refinement of the TypeScript |
-| the 10 min + 30 s beats 30 s + 60 min example | tested | R25 (630 s against 3,630 s) |
+| the 10 min + 30 s beats 30 s + 60 min example | tested | `completion-counts-run-time` (630 s against 3,630 s) |
 
 ## Known gaps
 
 - `main-gate-workspace-shards.test.ts` and `routing-replay.test.ts` broke on 4b6fabb07 and were repaired by #3466's test hunks; they are ordinary tests, not properties.
-- The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (R17), not model-checked. The merge-group adapter's batch-fit and waiting-job claim rules are tested (R27 and `equal-capacity-routing.test.ts`), not modeled.
+- The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (`saturated-batch-shares-by-capacity`), not model-checked. The merge-group adapter's batch-fit and waiting-job claim rules are tested (`batch-respects-wave-limit` and `equal-capacity-routing.test.ts`), not modeled.
 - The adapter's observations (`poolHealth`, `takingJobs`, runner-page parsing) are tested, not proven.
 - Completion estimates have no production data source yet (see above).
 - TLC bounds: four pools, one slot each. The model has one queued job at a time and treats every pool as eligible for it; per-pool label differences are covered by the generated tests, not the model.
@@ -172,4 +146,4 @@ Blacksmith (`blacksmith-2vcpu-ubuntu-2404`) and Depot (`depot-ubuntu-24.04`) are
 
 ## Keep in sync
 
-Inspect changes to the covered files since the review baseline, including uncommitted changes. Update the model, proof and properties for intentional behaviour changes, regenerate the counterexample fixture, add a regression property (with a reverting edit in `tests/regressions.mts`) for every routing bug fixed, rerun the check, and advance the baseline only after confirming correspondence. Use `/maintain-formal-verification-skill`.
+Inspect changes to the covered files since the review baseline, including uncommitted changes. Update the model, proof and properties for intentional behaviour changes, regenerate the counterexample fixture, add a regression (a named property and its `tests/regressions/<name>.json` reverting edit, as described under Regression properties) for every routing bug fixed, rerun the check, and advance the baseline only after confirming correspondence. Use `/maintain-formal-verification-skill`.
