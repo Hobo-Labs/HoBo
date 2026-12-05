@@ -107,7 +107,6 @@ path of the `tla2tools-1.7.4.jar` file:
 node --experimental-strip-types scripts/checks/iac-models.ts
 ```
 
-
 Alchemy namespaces can separate multiple mapped Cloudflare Bindles in one
 stack. Include their resulting FQNs in the admitted target and source
 requirements, and migrate existing durable state before changing a namespace.
