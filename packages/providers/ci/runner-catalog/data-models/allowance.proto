@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package hobo.provider.ci.runner;
+
+message HostedRunnerAllowance {
+  string provider = 1;
+  string runs_on = 2;
+  double remaining_base_minutes = 3;
+}
