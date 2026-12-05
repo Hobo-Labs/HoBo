@@ -353,7 +353,6 @@ function validUnpricedProof(
 	);
 }
 
-/** Maximum financial scopes and quote components admitted in one record. */
 export const MAX_BUDGET_FINANCIAL_ROWS = 256;
 
 export function validateBudgetSnapshot(
