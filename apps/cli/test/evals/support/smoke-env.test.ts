@@ -1,8 +1,11 @@
 import { execFile, spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 import { createServer } from "node:http";
+import { dirname } from "node:path";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { ceremonyProcessEnv } from "./smoke-env.js";
+import { startTlsWorld } from "./tls-world.js";
 
 it("passes the synthetic proxy to the child without runner endpoints", () => {
 	const env = ceremonyProcessEnv({
@@ -101,5 +104,37 @@ it("routes the child process through the synthetic HTTP proxy", async () => {
 		await new Promise<void>((resolve, reject) =>
 			proxy.close((error) => (error ? reject(error) : resolve())),
 		);
+	}
+});
+
+it("reaches a synthetic HTTPS provider through the inspecting proxy", async () => {
+	const world = await startTlsWorld({
+		"provider.example": (_request, response) => {
+			response.end("provider-ok");
+		},
+	});
+	try {
+		const env = ceremonyProcessEnv({
+			PATH: process.env.PATH,
+			XDG_CONFIG_HOME: "/tmp/hobo-smoke-config",
+			HTTPS_PROXY: world.proxyUrl,
+			NO_PROXY: "",
+			NODE_EXTRA_CA_CERTS: world.caBundle,
+			ACTIONS_RUNTIME_URL: "http://runner.invalid:8378",
+		});
+		const { stdout } = await promisify(execFile)(
+			process.execPath,
+			[
+				"-e",
+				`fetch('https://provider.example/resource', { signal: AbortSignal.timeout(5000) }).then(response => response.text()).then(text => process.stdout.write(text))`,
+			],
+			{ env, timeout: 10_000 },
+		);
+		expect(stdout).toBe("provider-ok");
+		expect(world.requests).toEqual(["provider.example GET /resource"]);
+		expect(world.blocked).toEqual([]);
+	} finally {
+		await world.close();
+		rmSync(dirname(world.caBundle), { recursive: true, force: true });
 	}
 });
