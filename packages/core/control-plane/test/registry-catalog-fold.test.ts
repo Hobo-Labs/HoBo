@@ -40,6 +40,7 @@ function provider(
 		ports?: string[];
 		manifestCapabilities?: Array<Record<string, JsonValue>>;
 		costFacts?: Array<Record<string, JsonValue>>;
+		costStatus?: "unknown" | "estimate" | "verified-zero";
 		published?: Record<string, string>;
 	} = {},
 ): RegistrableProvider {
@@ -64,7 +65,12 @@ function provider(
 				"/.well-known/capability-manifest/index.json": '{"v":1}',
 			},
 			capabilities: { capabilities: overrides.manifestCapabilities ?? [] },
-			cost: { facts: overrides.costFacts ?? [] },
+			cost: {
+				facts: overrides.costFacts ?? [],
+				...(overrides.costStatus === undefined
+					? {}
+					: { pricingStatus: overrides.costStatus }),
+			},
 		}),
 	};
 }
@@ -192,14 +198,61 @@ describe("definitionsFor", () => {
 		}
 	});
 
-	test("a partial cost fact falls back per-field", () => {
-		// Publishing only a SKU must not blank out the unit and price.
-		const defs = definitionsFor(
-			provider({ costFacts: [{ port: "database", sku: "db-standard" }] }),
+	test("a partial price fact cannot inherit unrelated estimate terms", () => {
+		const facts: Array<Record<string, JsonValue>> = [
+			{ port: "database", sku: "db-standard" },
+			{ port: "database", unit: "month", marginalPrice: "1" },
+			{
+				port: "database",
+				sku: "db-standard",
+				unit: "hour",
+				pricingStatus: "verified-zero",
+			},
+		];
+		for (const fact of facts) {
+			const item = provider({ costFacts: [fact] });
+			const live = definitionsFor(item)[0]?.cost;
+			expect(live).toEqual({
+				sku: fact.sku ?? "",
+				unit: fact.unit ?? "unknown",
+				marginalPrice: fact.marginalPrice ?? "",
+				pricingStatus: "unknown",
+			});
+			expect(
+				parseRegisteredDefinitions(registerProviderFact(item).data)[0]?.cost,
+			).toEqual(live);
+		}
+	});
+
+	test("provider-wide zero evidence cannot verify an individual price", () => {
+		const fact = {
+			port: "database",
+			sku: "db",
+			unit: "hour",
+			marginalPrice: "0",
+		};
+		expect(
+			definitionsFor(
+				provider({ costFacts: [fact], costStatus: "verified-zero" }),
+			)[0]?.cost.pricingStatus,
+		).toBe("unknown");
+		expect(
+			definitionsFor(
+				provider({ costFacts: [{ ...fact, pricingStatus: "verified-zero" }] }),
+			)[0]?.cost.pricingStatus,
+		).toBe("verified-zero");
+	});
+
+	test("rejects duplicate price facts instead of selecting one arbitrarily", () => {
+		const fact = {
+			port: "database",
+			sku: "db",
+			unit: "hour",
+			marginalPrice: "1",
+		};
+		expect(() => definitionsFor(provider({ costFacts: [fact, fact] }))).toThrow(
+			/multiple price facts/u,
 		);
-		expect(defs[0]?.cost.sku).toBe("db-standard");
-		expect(defs[0]?.cost.unit).toBe("hour");
-		expect(defs[0]?.cost.marginalPrice).toBe("0.10");
 	});
 
 	test("a cost fact for another port is not applied", () => {
