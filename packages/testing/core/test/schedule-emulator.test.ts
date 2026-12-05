@@ -90,8 +90,14 @@ describe("in-process schedules", () => {
 		try {
 			const schedule = graph.schedule("nightly");
 			const id = parseScheduleId("nightly");
-			expect(schedule.every(id, { everyMs: 1000 }).deduped).toBe(false);
-			expect(schedule.every(id, { everyMs: 1000 }).deduped).toBe(true);
+			expect(await schedule.every(id, { everyMs: 1000 })).toMatchObject({
+				tag: "ok",
+				val: { deduped: false },
+			});
+			expect(await schedule.every(id, { everyMs: 1000 })).toMatchObject({
+				tag: "ok",
+				val: { deduped: true },
+			});
 			expect(
 				graph
 					.scheduleClock("nightly")
@@ -127,7 +133,11 @@ describe("in-process schedules", () => {
 			source === "driver"
 				? driver.registerJob(id, originalSpec, oldHandler)
 				: source === "port"
-					? emulator.port.every(id, originalSpec)
+					? await emulator.port.every(id, originalSpec).then((outcome) => {
+							if (outcome.tag !== "ok")
+								throw new Error("Schedule was not registered");
+							return outcome.val;
+						})
 					: clock.cron(id, originalSpec);
 		expect(registered.deduped).toBe(false);
 		if (source !== "driver")
