@@ -226,6 +226,13 @@ describe("broker catalog price ordering", () => {
 		);
 	});
 
+	it("rejects catalog price strings above the bounded decimal limit", async () => {
+		const tooLong = candidate("a", "a", `0.${"1".repeat(127)}`);
+		expect(
+			(await brokerFor([tooLong]).resolve(request)).rejection?.reasons[0]?.code,
+		).toBe("catalog-price-invalid");
+	});
+
 	it("rejects an unrecognized pricing status", async () => {
 		const malformed = candidate("a", "a", "1");
 		Object.assign(malformed.cost, { pricingStatus: "unexpected" });
