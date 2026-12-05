@@ -2268,23 +2268,31 @@ export function mergeGroupTrunkHasIdleCapacity(
 	return takingJobs(load, limits);
 }
 
-function githubReader(
+export function githubReader(
 	apiUrl: string,
 	token: string,
 	fetchImpl: typeof fetch = fetch,
 ): QueueReader {
+	const seen = new Map<string, { etag: string; body: JsonValue }>();
 	return async (path) => {
+		const cached = seen.get(path);
+		const headers = new Headers({
+			accept: "application/vnd.github+json",
+			authorization: `Bearer ${token}`,
+			"x-github-api-version": "2022-11-28",
+		});
+		if (cached) headers.set("if-none-match", cached.etag);
 		const response = await fetchImpl(`${apiUrl}${path}`, {
-			headers: {
-				accept: "application/vnd.github+json",
-				authorization: `Bearer ${token}`,
-				"x-github-api-version": "2022-11-28",
-			},
+			headers,
 			signal: AbortSignal.timeout(20_000),
 		});
+		if (response.status === 304 && cached) return cached.body;
 		if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
 		// SAFETY: a JSON document is a JsonValue by construction.
-		return (await response.json()) as JsonValue;
+		const body = (await response.json()) as JsonValue;
+		const etag = response.headers.get("etag");
+		if (etag) seen.set(path, { etag, body });
+		return body;
 	};
 }
 
