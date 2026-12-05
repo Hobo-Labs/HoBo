@@ -136,7 +136,7 @@ export function matchResource(
 				requiredPort: intent.port,
 				requiredFeatures: intent.require,
 				missing: [],
-				remediation: `every registered provider that satisfies port ${intent.port} for resource ${intent.name} is unavailable (${down.join(", ")}); register and approve another provider for it (for PostgreSQL, a second vendor such as Supabase beside Neon) so routing has somewhere to go`,
+				remediation: `every registered provider that satisfies port ${intent.port} for resource ${intent.name} is unavailable (${down.join(", ")}); register and approve another provider that supports this port and its required features`,
 			},
 		};
 	}

@@ -36,8 +36,8 @@ const options = {
 };
 
 describe("Netlify traffic routing profile (WP14, I14)", () => {
-	it("kind is 'other' because the core union has no netlify member", () => {
-		expect(NETLIFY_TRAFFIC_ROUTING_PROFILE.provider).toBe("other");
+	it("advertises the provider package's own ID", () => {
+		expect(NETLIFY_TRAFFIC_ROUTING_PROFILE.provider).toBe("netlify");
 		expect(
 			parseTrafficRoutingProviderProfile(
 				JSON.parse(JSON.stringify(NETLIFY_TRAFFIC_ROUTING_PROFILE)),

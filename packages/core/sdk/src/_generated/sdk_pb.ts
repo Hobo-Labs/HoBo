@@ -277,15 +277,11 @@ export type RunnerDeclaration = Message<"hobo.sdk.RunnerDeclaration"> & {
   schema: string;
 
   /**
-   * self-hosted | github | depot | blacksmith
-   *
    * @generated from field: string kind = 2;
    */
   kind: string;
 
   /**
-   * dispatcher candidate id, e.g. runner.github
-   *
    * @generated from field: string provider_id = 3;
    */
   providerId: string;
