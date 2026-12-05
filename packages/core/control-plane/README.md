@@ -97,6 +97,9 @@ Unknown prices cannot stand in for verified free allocation. Cost objectives wit
 incomparable raw units require normalized evidence; unsupported objectives fail with
 structured remediation. Legacy port-only planning remains available without financial
 claims; a declared budget/spend cap cannot silently fall back to that lane.
+Cost selectors require a valid, available price. Without hosting budget evidence,
+unpriced candidates are not ranked as free and the decision states that its cost
+optimum is unclaimed; this planning result does not reserve a budget.
 
 Effectful `deploy()` accepts `config.budgetId` and requires an injected
 `SharedHostingBudgetAuthority` with `persistence: "durable-cas"`. The authority resolves
