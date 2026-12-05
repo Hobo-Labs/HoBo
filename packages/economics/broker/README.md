@@ -1347,7 +1347,8 @@ the work, current pricing evidence and a conservative provider liability.
 Catalog entries still require a provider, distinct definition ID, SKU, unit and
 nonnegative price in the pricing package's decimal syntax. A catalog price marked
 unknown, or a zero price without `pricingStatus: "verified-zero"`, is rejected
-as unavailable before comparison. A verified-zero status on a nonzero price is
+as unavailable before comparison. Catalog decimal strings are limited to 128
+characters. A verified-zero status on a nonzero price is
 invalid. The bounded `CatalogPricing` model checks unknown prices and units,
 verified-zero selection and changes between observation and selection. It assumes
 values stop changing after selection; it does not prove the TypeScript implementation or
