@@ -206,10 +206,14 @@ pauses, keeping its progress and without failing, once GitHub reports fewer
 than 300 requests left; the next run resumes it. Catch-up runs dispatched by
 hand should be at least an hour apart. No provider credential is read. Its actions are pinned in `.github/workflows/actions.lock` like every
 other workflow's. The route job reads that ref and allows a metered label only while
-`includedMinutesPerMonth` minus the counted minutes minus a reserve of
-`LEDGER_RESERVE_MINUTES_PER_SLOT` per concurrent slot leaves a minute, and the
-ledger is for this month and at most `LEDGER_MAX_AGE_MS` (75 minutes, one scan
-and a margin) old. A scan that stops before reaching the present (its run or
+`includedMinutesPerMonth` minus the counted minutes minus a reserve per
+concurrent slot leaves a minute, and the ledger is for this month and at most
+`LEDGER_MAX_AGE_MS` (three hours, the age limit of any prepaid evidence) old.
+The reserve is `LEDGER_RESERVE_MINUTES_PER_SLOT` (120 minutes) for a ledger up
+to `LEDGER_SCAN_INTERVAL_MS` (75 minutes, one scan and a margin) old and grows
+in proportion to its age past that, 288 minutes per slot at three hours, so a
+slot that ran without pause since the scan is still covered with the same
+margin when the hourly scan does not start on time. A scan that stops before reaching the present (its run or
 time budget, the request reserve, or a failed read after the re-runs behind the
 cursor were read) still publishes its totals, observed as of its cursor's
 creation time instead of the scan's own time: everything created up to the

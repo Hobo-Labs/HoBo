@@ -876,6 +876,7 @@ describe("PR batch routing", () => {
 			/GitHub-hosted runners have no idle capacity/u,
 		);
 		assert.match(decision.reason, /capacity chose hobo/u);
+		assert.match(decision.reason, /hobo has nothing waiting, and in the last/u);
 	});
 
 	it("keeps a saturated PR batch off hobo when the unreadable pool has not been seen to pick a job up", async () => {

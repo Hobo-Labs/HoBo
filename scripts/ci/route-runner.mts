@@ -1488,7 +1488,8 @@ export function pickEqualCapacityPool(
 
 export const DEFAULT_INTEGRATION_CONCURRENCY = 2;
 export const ON_DEMAND_PICKUP_MAX_AGE_MS = 26 * 60 * 60 * 1000;
-export const LEDGER_MAX_AGE_MS = 75 * 60 * 1000;
+export const LEDGER_SCAN_INTERVAL_MS = 75 * 60 * 1000;
+export const LEDGER_MAX_AGE_MS = PREPAID_EVIDENCE_MAX_AGE_MS;
 export const LEDGER_RESERVE_MINUTES_PER_SLOT = 120;
 export const PROVIDER_LEDGER_REF = "refs/hobo/provider-ledger";
 export const PROVIDER_LEDGER_KIND = "hobo-provider-ledger";
@@ -1544,6 +1545,14 @@ export function parseProviderLedger(text: string): ProviderLedger | undefined {
 	return { month, observedAtMs, labels: entries };
 }
 
+export function ledgerReservePerSlot(ageMs: number): number {
+	return Math.ceil(
+		(LEDGER_RESERVE_MINUTES_PER_SLOT *
+			Math.max(ageMs, LEDGER_SCAN_INTERVAL_MS)) /
+			LEDGER_SCAN_INTERVAL_MS,
+	);
+}
+
 export function ledgerObservation(
 	candidate: ExternalCandidate,
 	ledger: ProviderLedger,
@@ -1557,13 +1566,13 @@ export function ledgerObservation(
 		ledger.observedAtMs > nowMs ||
 		nowMs - ledger.observedAtMs > LEDGER_MAX_AGE_MS
 	)
-		throw new Error("the provider ledger is older than one scan");
+		throw new Error("the provider ledger is too old to spend");
 	const entry = ledger.labels[candidate.label];
 	if (entry === undefined)
 		throw new Error(`the provider ledger does not count ${candidate.label}`);
 	const reserve =
 		(candidate.concurrency ?? DEFAULT_INTEGRATION_CONCURRENCY) *
-		LEDGER_RESERVE_MINUTES_PER_SLOT;
+		ledgerReservePerSlot(nowMs - ledger.observedAtMs);
 	return {
 		minutesRemaining: Math.max(
 			0,
@@ -2156,10 +2165,10 @@ export async function divertSaturatedPrBatch(input: {
 			nowMs,
 			slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
 		});
-		return takingJobs(
-			labelLoad(view.jobs, label, nowMs, RECENT_PICKUP_SECONDS),
-			input.limits,
-		);
+		const load = labelLoad(view.jobs, label, nowMs, RECENT_PICKUP_SECONDS);
+		return takingJobs(load, input.limits)
+			? describeLoad(label, load, RECENT_PICKUP_SECONDS)
+			: undefined;
 	};
 	const fleetPools = async (): Promise<PoolObservation<RouteTier>[]> => {
 		const fleet = input.labels.fleet;
@@ -2180,7 +2189,7 @@ export async function divertSaturatedPrBatch(input: {
 					: undefined;
 			const overflowIdle = slotsOf(observation.overflowRunners);
 			const fleetPool: PoolObservation<RouteTier> =
-				evidence !== true
+				evidence === undefined
 					? {
 							id: `fleet:${fleet}`,
 							label: fleet,
@@ -2198,7 +2207,7 @@ export async function divertSaturatedPrBatch(input: {
 							priceClass: "free",
 							health: "healthy",
 							freeSlots: UNREADABLE_RUNNER_PAGE_SLOTS,
-							reason: `the runner list is unreadable to the workflow token, and ${fleet} is taking jobs (${observation.saturation.summary})`,
+							reason: `the runner list is unreadable to the workflow token, and ${evidence} (${observation.saturation.summary})`,
 						};
 			if (
 				(input.candidates ?? []).some(
