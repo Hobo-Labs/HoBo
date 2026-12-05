@@ -60,6 +60,11 @@ try {
 	check("YardQuoteSearch", model, config);
 	const mutations = [
 		[
+			String.raw`/\ objective = "min-cost"`,
+			String.raw`/\ TRUE`,
+			"SupportedObjective",
+		],
+		[
 			String.raw`/\ Minimum(p) /\ Stable(p) /\ chosen' = p`,
 			String.raw`/\ Stable(p) /\ chosen' = p`,
 			"SelectedCheapest",
@@ -111,6 +116,7 @@ try {
 		);
 	}
 	for (const [index, invariant] of [
+		"WitnessUnsupportedRejected",
 		"WitnessReservation",
 		"WitnessExpiredRejected",
 		"WitnessNoAffordable",
