@@ -230,7 +230,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		checks: [
 			vitest(
 				"packages/fleet/p2p/test/p2p.integration.test.ts",
-				"packages/fleet/connectivity/test/overlay-transport.test.ts",
+				"packages/fleet/network/test/overlay-transport.test.ts",
 				"packages/fleet/nats/test/relay/relay.integration.test.ts",
 			),
 		],
@@ -285,7 +285,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		outcome: "The cache fleet behaves as before with no other service",
 		checks: [
 			"pnpm run fleet:moved-tests -- O16",
-			"pnpm exec turbo run test --filter @hobo/ci-vercel",
+			"pnpm exec turbo run test --filter @hobo/relay",
 		],
 		threshold:
 			"The moved cache-fleet tests differ only as allowed, and every test of the package passes",
@@ -370,7 +370,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		outcome: "Delivery agents and Camp lifecycle come from the fleet package",
 		checks: [
 			"pnpm exec turbo run test --filter @hobo/cd-core --filter @hobo/cd-kube-fleet --filter @hobo/ui-yard-world",
-			"! git grep -nE 'function (mintDpopProof|verifyDpopProof|jwkThumbprint|importJwk)' -- packages/cd/core packages/cd/kube-fleet",
+			"! git grep -nE 'function (mintDpopProof|verifyDpopProof|jwkThumbprint|importJwk)' -- packages/cd/core packages/providers/cd/kube-fleet",
 			"node --import tsx scripts/checks/fleet-vocabulary.mts --under=packages/cd/core --under=packages/ui/yard-world/ --under=packages/providers/ci/gh-actions/src/runner-",
 		],
 		threshold:
@@ -636,8 +636,8 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 			"Overlay join credentials are single use, short-lived and tag-scoped",
 		checks: [
 			vitest(
-				"packages/fleet/connectivity/test/minters/minters.test.ts",
-				"packages/fleet/connectivity/test/minters/minters.pact.test.ts",
+				"packages/providers/runtime/connectivity/test/minters/minters.test.ts",
+				"packages/providers/runtime/connectivity/test/minters/minters.pact.test.ts",
 			),
 		],
 		threshold:

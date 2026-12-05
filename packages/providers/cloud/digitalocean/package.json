@@ -1,5 +1,8 @@
 {
 	"name": "@hobo/cloud-digitalocean",
+	"hobo": {
+		"delivery": "resolver"
+	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -21,6 +24,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
+		"@hobo/aws-sigv4": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	},

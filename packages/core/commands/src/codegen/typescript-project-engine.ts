@@ -12,6 +12,7 @@ import {
 } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { type BuildOptions, build as bundle } from "esbuild";
+import { stableStringify } from "ts-autocode-grounding";
 import ts from "typescript";
 import {
 	type AmbientTrainableClass,
@@ -22,7 +23,6 @@ import {
 	type DeclarationCache,
 } from "./declaration-cache.js";
 import { emittedPath } from "./source-files.js";
-import { stableStringify } from "./text.js";
 import { buildTrainables } from "./trainables.js";
 import {
 	CodegenArtifactSchema,

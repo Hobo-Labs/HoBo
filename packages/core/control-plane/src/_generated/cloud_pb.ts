@@ -465,10 +465,6 @@ export type MatchDecided = Message<"hobo.cloud.MatchDecided"> & {
   catalogContentHash: string;
 
   /**
-   * ADR-0157 Yard binding authority. Present only when a Yard's rows
-   * constrained this decision; absent means no Yard supplied a catalog to
-   * select from, never "any product will do".
-   *
    * @generated from field: string product_id = 16;
    */
   productId: string;
@@ -543,11 +539,6 @@ export type ResourcePlan = Message<"hobo.cloud.ResourcePlan"> & {
   deploymentId: string;
 
   /**
-   * The provider offering this node resolves to (ADR-0157). A deployment
-   * driver keys its resolver lookup on this. Absent on the legacy port-only
-   * planning path; absent means "not decided here", so a driver that cannot
-   * find a product must fail closed rather than infer one from the port.
-   *
    * @generated from field: string product_id = 8;
    */
   productId: string;
@@ -802,8 +793,6 @@ export type IacProgram = Message<"hobo.cloud.IacProgram"> & {
   provider: string;
 
   /**
-   * iac driver: pulumi | terraform | container | ...
-   *
    * @generated from field: string driver = 5;
    */
   driver: string;

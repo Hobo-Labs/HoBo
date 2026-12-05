@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { parseDeliveryPolicy } from "@hobo/core";
 import {
 	cloneAsJson,
 	isJsonNumber,
@@ -23,6 +24,16 @@ export function neutralRailDeliveryPolicy<T>(value: T): RailDeliveryPolicy {
 	if (!isJsonObject(json)) {
 		throw new TypeError(
 			"rail-delivery-policy-invalid: deliveryPolicy must be an object",
+		);
+	}
+	if (
+		Object.keys(json).some(
+			(key) =>
+				!["reconcilerMode", "publisher", "syncMode", "prune"].includes(key),
+		)
+	) {
+		throw new TypeError(
+			"rail-delivery-policy-invalid: unsupported delivery policy field",
 		);
 	}
 	const syncMode = json.syncMode === "manual" ? "manual" : "auto";
@@ -148,6 +159,9 @@ export function parseRail<T>(value: T): Rail {
 		...(catalogSnapshotPin !== undefined ? { catalogSnapshotPin } : undefined),
 		...(activationStatus !== undefined ? { activationStatus } : undefined),
 		...(now !== undefined ? { now } : undefined),
+		...(json.deliveryPolicy !== undefined
+			? { deliveryPolicy: neutralRailDeliveryPolicy(json.deliveryPolicy) }
+			: undefined),
 		...(delivery !== undefined ? { delivery } : undefined),
 	});
 	const hash = json.contentHash;
@@ -176,6 +190,7 @@ export function createRail(input: {
 	readonly placementDefaults?: Rail["placementDefaults"];
 	readonly billingPolicy?: Rail["billingPolicy"];
 	readonly deliveryPolicy?: RailDeliveryPolicy;
+
 	readonly delivery?: RailDeliveryObject;
 	readonly requiredConnectorKinds?: readonly string[];
 	readonly catalogSnapshotPin?: string;
@@ -292,7 +307,9 @@ export function railFromBrokerConfig(
 		? brokerConfig.brokerId
 		: "imported";
 	const billing = (brokerConfig.billing ?? {}) as JsonObject;
-	const delivery = (brokerConfig.delivery ?? {}) as JsonObject;
+	const delivery = parseDeliveryPolicy(
+		brokerConfig.delivery ?? { reconcilerMode: "conductor" },
+	);
 	return createRail({
 		id: options?.id ?? `rail-from-broker-${brokerId}`,
 		name: options?.name ?? `imported-${brokerId}`,
@@ -315,15 +332,12 @@ export function railFromBrokerConfig(
 			budgetUsd: isJsonNumber(billing.budgetUsd) ? billing.budgetUsd : 0,
 			spendCapUsd: isJsonNumber(billing.spendCapUsd) ? billing.spendCapUsd : 0,
 		},
-		deliveryPolicy: neutralRailDeliveryPolicy({
-			reconcilerMode: delivery.reconcilerMode ?? "conductor",
-			...(isJsonObject(delivery.publisher) &&
-			isJsonString(delivery.publisher.target)
-				? { publisher: delivery.publisher.target }
-				: undefined),
-			syncMode: delivery.syncMode === "manual" ? "manual" : "auto",
-			prune: delivery.prune === true,
-		}),
+		deliveryPolicy: {
+			reconcilerMode: delivery.reconcilerMode,
+			...(delivery.publisher && { publisher: delivery.publisher.target }),
+			syncMode: delivery.syncMode,
+			prune: delivery.prune,
+		},
 		metadata: Object.freeze({ importedFrom: "hobo.broker.json" }),
 		activationStatus: "approved",
 		...(options?.now !== undefined ? { now: options.now } : undefined),

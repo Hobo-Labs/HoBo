@@ -18,6 +18,7 @@ import {
 	type ResourceObservation,
 } from "../_generated/cd_pb.js";
 import { OBSERVE_ATTRIBUTES_LIMIT_BYTES } from "../events.js";
+import type { ReconcileDiagnostics } from "../ports.js";
 import { reason, sanitizeReasons } from "./errors.js";
 import { applyRetained, mappingRetained, mergeRetained } from "./retained.js";
 
@@ -136,6 +137,7 @@ export function trimAttributes(
 }
 
 export type SanitizeInput = Readonly<{
+	diagnostics?: ReconcileDiagnostics;
 	observation: ReconcileObservationRecord;
 	campId: string;
 	reconcilerId: string;
@@ -155,7 +157,12 @@ export function sanitizeObservation(
 	next.reconcilerId = input.reconcilerId;
 	next.fenceToken = input.fence.toString(10);
 	next.observedAt = safeObservedAt(next.observedAt, observedAt);
-	const reasons = sanitizeReasons(next.reasons, input.campId, "realizer");
+	const reasons = sanitizeReasons(
+		next.reasons,
+		input.campId,
+		"realizer",
+		input.diagnostics,
+	);
 	const mapping = input.resolved
 		? mappingRetained(input.resolved)
 		: new Map<string, readonly string[]>();

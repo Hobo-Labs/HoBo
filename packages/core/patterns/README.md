@@ -39,15 +39,19 @@ through the package's workspace devDependencies.
 
 Programmatic use goes through `loadPatternCatalog`, `searchPatterns`,
 `renderPattern` and `applyPatternPlan`; `hobo new` reaches the CLI starters
-through `renderCliStarterFiles`.
+through `renderCliStarterFiles`. Pass a provider’s directory of atoms in
+`loadPatternCatalog({ providerAtomRoots: [directory] })` to search and render
+its patterns alongside the built-in catalog.
 
 Zero-token means **0 LLM calls / input / output tokens**, not zero CPU. Vectors
 are one ranking channel beside exact ID/alias/symbol and FTS5. Default search
 is offline. Application writes only inside a caller-supplied isolation root;
 promotion out of it is the caller's job (`promotionRef: "caller-promotes"`).
 
-CLI starter bodies live under `patterns/starter/cli/<alias>/project/` and are
-the only source for `hobo new -t todo|api|agent|fullstack`. CLI starter ignore files exclude the local codegen/build lock database, its
+CLI starter bodies live under `patterns/starter/cli/<name>/project/`.
+`hobo new my-app -t starter.cli.api` selects a starter by its catalog ID.
+A unique alias declared by the manifest also selects it. An ambiguous alias
+requires the full ID. CLI starter ignore files exclude the local codegen/build lock database, its
 SQLite sidecars and interrupted staging trees so recovery state stays local.
 
 Atomic snippets live in [`atoms/`](./atoms/README.md) and load with the rest of

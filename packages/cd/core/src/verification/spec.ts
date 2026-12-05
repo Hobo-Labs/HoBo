@@ -78,8 +78,11 @@ function checkQuery(
 		});
 	}
 	if (
-		!(query.source in HealthSourceKind) ||
-		query.source === HealthSourceKind.UNSPECIFIED
+		query.sourceRef
+			? !NAME.test(query.sourceRef) ||
+				query.source !== HealthSourceKind.UNSPECIFIED
+			: !(query.source in HealthSourceKind) ||
+				query.source === HealthSourceKind.UNSPECIFIED
 	) {
 		problems.push({
 			code: "verification-spec-invalid",
@@ -325,6 +328,12 @@ export function parseVerificationSpec(
 	return { ok: true, value: spec as ParsedVerificationSpec };
 }
 
+export function decodeVerificationSpec(
+	json: JsonValue,
+): VerificationSpecRecord {
+	return fromJson(VerificationSpecRecordSchema, json);
+}
+
 export function parseVerificationSpecJson(
 	json: JsonValue,
 ): Outcome<ParsedVerificationSpec> {
@@ -336,7 +345,7 @@ export function parseVerificationSpecJson(
 	}
 	let record: VerificationSpecRecord;
 	try {
-		record = fromJson(VerificationSpecRecordSchema, json);
+		record = decodeVerificationSpec(json);
 	} catch (error) {
 		return refuse(
 			"verification-spec-invalid",

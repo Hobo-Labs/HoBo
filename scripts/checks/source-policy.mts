@@ -1,17 +1,25 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import {
+	closeSync,
+	mkdtempSync,
+	openSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseAstro } from "@astrojs/compiler/sync";
 import type { Node as AstroNode } from "@astrojs/compiler/types";
 import ts from "typescript";
-import { frontmatterType } from "./no-committed-plans.mts";
 import {
 	type CommentDialect,
 	lexComments,
 } from "../lib/source-comment-lexer.mts";
+import { frontmatterType } from "./no-committed-plans.mts";
 
 type Comment = { start: number; end: number; text: string };
 type CommentLocation = { first: number; last: number; text: string };
@@ -428,15 +436,27 @@ function commentLocations(file: string, text: string): CommentLocation[] {
 					? ["line_comment", "block_comment"]
 					: ["comment"];
 	return kinds.flatMap((kind) => {
-		const result = spawnSync(
-			AST_GREP,
-			["run", "--stdin", "--lang", language, "--kind", kind, "--json"],
-			{
-				input: text,
-				encoding: "utf8",
-				maxBuffer: 64 * 1024 * 1024,
-			},
-		);
+		const directory = mkdtempSync(join(tmpdir(), "hobo-source-policy-"));
+		const inputPath = join(directory, "source");
+		writeFileSync(inputPath, text);
+		const input = openSync(inputPath, "r");
+		const result = (() => {
+			try {
+				return spawnSync(
+					AST_GREP,
+					["run", "--stdin", "--lang", language, "--kind", kind, "--json"],
+					{
+						stdio: [input, "pipe", "pipe"],
+						encoding: "utf8",
+						maxBuffer: 64 * 1024 * 1024,
+						timeout: 30000,
+					},
+				);
+			} finally {
+				closeSync(input);
+				rmSync(directory, { recursive: true, force: true });
+			}
+		})();
 		if (result.error || (result.status !== 0 && result.status !== 1)) {
 			throw new Error(
 				`cannot parse ${file}: ${result.error?.message ?? result.stderr}`,

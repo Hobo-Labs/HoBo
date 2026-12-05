@@ -100,7 +100,7 @@ export function withAnalysisWebhooks(d: AnalysisWebhookDeps): HealthSource {
 		return d.credentials.resolve(credentialRef, scope);
 	}
 
-	return {
+	const source: HealthSource = {
 		kind,
 		async query(input, ctx): Promise<Outcome<HealthSamples>> {
 			const ref = input.query.endpointRef;
@@ -205,4 +205,5 @@ export function withAnalysisWebhooks(d: AnalysisWebhookDeps): HealthSource {
 			}
 		},
 	};
+	return source;
 }
