@@ -79,17 +79,29 @@ try {
 			"Bounded",
 		],
 		[
-			String.raw`committed[c] /\ authorized THEN "ok"`,
-			String.raw`committed[c] THEN "ok"`,
+			String.raw`committed[c] /\ authorized /\ ~expired[c] THEN "ok"`,
+			String.raw`committed[c] /\ ~expired[c] THEN "ok"`,
 			"DisclosureRequiresCommitAndAuthorization",
 		],
 		[
 			String.raw`/\ outcome' = [outcome EXCEPT ![c] = "unknown"]
-              /\ UNCHANGED <<active, slot, committed, authorized, startedAuthorized, disclosedAuthorized>>`,
+              /\ UNCHANGED <<active, slot, committed, authorized, startedAuthorized, disclosedAuthorized,
+                             expired, startedInTime, disclosedInTime>>`,
 			String.raw`/\ outcome' = [outcome EXCEPT ![c] = "unknown"]
               /\ slot' = [slot EXCEPT ![c] = FALSE]
-              /\ UNCHANGED <<active, committed, authorized, startedAuthorized, disclosedAuthorized>>`,
+              /\ UNCHANGED <<active, committed, authorized, startedAuthorized, disclosedAuthorized,
+                             expired, startedInTime, disclosedInTime>>`,
 			"TimeoutKeepsSlot",
+		],
+		[
+			String.raw`/\ ~active[c] /\ authorized /\ ~expired[c]`,
+			String.raw`/\ ~active[c] /\ authorized`,
+			"DispatchBeforeDeadline",
+		],
+		[
+			String.raw`committed[c] /\ authorized /\ ~expired[c] THEN "ok"`,
+			String.raw`committed[c] /\ authorized THEN "ok"`,
+			"DisclosureBeforeDeadline",
 		],
 	] as const;
 	for (const [index, [before, after, invariant]] of cases.entries())
@@ -103,6 +115,8 @@ try {
 		"WitnessLateCommit",
 		"WitnessSuccess",
 		"WitnessRevoked",
+		"WitnessExpiredBeforeDispatch",
+		"WitnessExpiredWrite",
 	].entries())
 		check(
 			`SqliteDocumentWitness${index}`,
