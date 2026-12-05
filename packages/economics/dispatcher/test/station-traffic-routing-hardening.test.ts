@@ -623,6 +623,17 @@ test("foreign budget signals cannot initiate another tenant's move", async () =>
 	assert.equal(plans.length, 0);
 });
 
+test("non-JSON budget signals cannot initiate a routing change", async () => {
+	const { plans, port } = trackingPort();
+	const loop = createRoutingControlLoop({ ...loopOptions(), port });
+	const result = await loop.handleSignal({
+		kind: "budget",
+		fact: { type: "budget.ThresholdCrossed", data: { amount: 1n } },
+	});
+	assert.equal(result.action, "denied");
+	assert.equal(plans.length, 0);
+});
+
 test("a previous period and unscoped signals cannot trigger a routing change", async () => {
 	const { plans, port } = trackingPort();
 	const loop = createRoutingControlLoop({

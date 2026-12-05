@@ -14,7 +14,7 @@ import {
 	type RoutingControlStateRecord,
 	RoutingControlStateRecordSchema,
 } from "../_generated/routing_control_pb.js";
-import { parseJsonValue } from "../json.js";
+import { cloneAsJson, parseJsonValue } from "../json.js";
 import {
 	type CutoverHealthGate,
 	type CutoverPrecondition,
@@ -291,7 +291,7 @@ export function createRoutingControlLoop(
 					signal.fact.type === "budget.StateReset"
 				)
 					throw new Error("expected an active routing budget transition");
-				scopedBudgetSignalUpdate(signal.fact, scope);
+				scopedBudgetSignalUpdate(cloneAsJson(signal.fact), scope);
 			} catch {
 				return {
 					action: "denied",

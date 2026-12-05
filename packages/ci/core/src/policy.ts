@@ -17,7 +17,12 @@ import { scopedBudgetSignalUpdate } from "@hobo/economics-broker";
 
 export { scopedBudgetSignalUpdate } from "@hobo/economics-broker";
 
-import type { Account, BudgetSignal, Lease } from "./_generated/ci_pb.js";
+import {
+	type Account,
+	type BudgetSignal,
+	BudgetSignalSchema,
+	type Lease,
+} from "./_generated/ci_pb.js";
 import {
 	type CiPolicyProvider,
 	type DesiredCiPolicy,
@@ -266,7 +271,10 @@ export function ciBudgetSignalUpdate(
 	const { identity, budgetUsd } = signalScope(expected);
 	if (signal.data?.budgetUsd !== budgetUsd)
 		throw new Error("budget signal does not match the policy limit");
-	return scopedBudgetSignalUpdate(signal, identity);
+	return scopedBudgetSignalUpdate(
+		toJson(BudgetSignalSchema, signal, { alwaysEmitImplicit: true }),
+		identity,
+	);
 }
 
 function freezeBudgetPolicy(value: JsonObject): void {
