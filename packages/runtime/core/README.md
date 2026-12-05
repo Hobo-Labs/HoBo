@@ -826,6 +826,9 @@ busy, or still has work in flight, startup does not publish an instance. A
 failed or timed-out startup revokes both scopes. The finite
 `BindleStorageStartup` model checks the four-scope lifecycle under abstract
 authority and provider assumptions; it does not prove the implementation.
+`instantiateBindleAsync` selects the declared subset of key-value, bucket,
+queue and topic hosts. Its component tests build the runtime WIT bindings before
+checking startup and revocation for the selected imports.
 `createBindleKvScope` in `@hobo/runtime-core/bindle-kv-host` wraps one
 host-attested asynchronous byte store with the named grant. It checks authority
 at dispatch and disclosure, copies byte values, limits outstanding calls, and
