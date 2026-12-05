@@ -146,7 +146,7 @@ describe("the committed reuse policy", () => {
 		});
 	};
 
-	it("is off for an unreadable policy and on for a policy without the block", () => {
+	it("is off for an unreadable policy or a policy without the required block", () => {
 		assert.equal(DEFAULT_REUSE_PR_FABRIC, false);
 		assert.equal(
 			PR_FABRIC_REUSE_SETTING,
@@ -155,7 +155,7 @@ describe("the committed reuse policy", () => {
 		assert.equal(reusePrFabricSetting(undefined), false);
 		assert.equal(reusePrFabricSetting("not json"), false);
 		assert.equal(reusePrFabricSetting("{}"), false);
-		assert.equal(reusePrFabricSetting(policyText(undefined)), true);
+		assert.equal(reusePrFabricSetting(policyText(undefined)), false);
 		assert.equal(
 			reusePrFabricSetting(policyText({ reusePrFabric: "true" })),
 			false,

@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import {
 	createGithubActionsClient,
 	createGithubRunnerProvider,
+	GITHUB_RUNNER_PROVIDER_ID,
 } from "@hobo/runners-github";
 import {
 	createManualClock,
@@ -527,7 +528,7 @@ describe("executable SDK runner and provider generation", () => {
 			tenant: "test",
 		};
 		try {
-			const declaration = runner.github();
+			const declaration = runner.hosted({ id: GITHUB_RUNNER_PROVIDER_ID });
 			const backend = createGithubRunnerProvider({
 				id: declaration.providerId,
 				client: createGithubActionsClient({

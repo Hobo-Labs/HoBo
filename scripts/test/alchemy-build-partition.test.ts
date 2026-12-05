@@ -18,6 +18,7 @@ it("builds every adapter source in one of the bounded TypeScript projects", () =
 	const original = files("tsconfig.json");
 	const split = [
 		...new Set([
+			...files("tsconfig.aws-build.json"),
 			...files("tsconfig.build.json"),
 			...files("tsconfig.domain-build.json"),
 		]),

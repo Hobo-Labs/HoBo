@@ -1,0 +1,20 @@
+{
+  "schema": "hobo.manifest/v1",
+  "componentHost": {
+    "kind": "wasm",
+    "version": "1"
+  },
+  "resources": {
+    "app": {
+      "type": "component.v1",
+      "image": "oci://example/app",
+      "runtime": "wasm"
+    }
+  },
+  "policy": {
+    "budget": {
+      "hardLimitUsd": 5000,
+      "period": "monthly"
+    }
+  }
+}

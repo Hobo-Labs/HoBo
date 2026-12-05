@@ -34,10 +34,7 @@ export function createCompositeIsolatedHost(options: {
 			if (await options.sandbox?.isLaunchParked?.(demand)) return;
 			if (lease.provider === "vercel")
 				await options.sandbox?.launch(id, label, rank);
-			else if (
-				lease.provider === "kubernetes" ||
-				lease.provider === "hobo-box-worker"
-			)
+			else if (lease.provider === "hobo-box-worker")
 				await options.worker?.launch(id, label, rank);
 			else throw new Error("unsupported isolated provider");
 		},
@@ -46,10 +43,7 @@ export function createCompositeIsolatedHost(options: {
 			if (!lease) return;
 			if (lease.provider === "vercel")
 				await options.sandbox?.reconcile(id, forceStop);
-			else if (
-				lease.provider === "kubernetes" ||
-				lease.provider === "hobo-box-worker"
-			)
+			else if (lease.provider === "hobo-box-worker")
 				await options.worker?.reconcile(id, forceStop);
 		},
 	};

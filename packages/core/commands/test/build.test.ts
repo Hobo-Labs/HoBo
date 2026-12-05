@@ -38,8 +38,8 @@ describe("hobo build", () => {
 			expect(artifacts.get("hello-bindle")?.digest).toMatch(
 				/^sha256:[a-f0-9]{64}$/,
 			);
-			expect(artifacts.get("legacy-worker")?.kind).toBe("oci-container");
-			expect(artifacts.get("legacy-worker")?.fallbackReason).toBe(
+			expect(artifacts.get("python-worker")?.kind).toBe("oci-container");
+			expect(artifacts.get("python-worker")?.fallbackReason).toBe(
 				"unsupported-language: python",
 			);
 
@@ -157,11 +157,11 @@ describe("hobo build", () => {
 			await writeBuildFixtureProject(projectRoot, {
 				services: [
 					{
-						name: "aaa-legacy-worker",
+						name: "aaa-python-worker",
 						language: "python",
 						runtime: "container",
-						sourceRoot: "services/legacy-worker",
-						entrypoint: "services/legacy-worker/src/app.py",
+						sourceRoot: "services/python-worker",
+						entrypoint: "services/python-worker/src/app.py",
 					},
 					{
 						name: "hello-bindle",
@@ -189,7 +189,7 @@ describe("hobo build", () => {
 			);
 			await expect(
 				access(
-					join(projectRoot, ".hobo/build/artifacts/aaa-legacy-worker.oci.json"),
+					join(projectRoot, ".hobo/build/artifacts/aaa-python-worker.oci.json"),
 				),
 			).rejects.toMatchObject({ code: "ENOENT" });
 			await expect(
@@ -214,7 +214,7 @@ describe("hobo build", () => {
 				expect(artifacts.get("hello-bindle")?.fallbackReason).toBe(
 					"target-runtime: container",
 				);
-				expect(artifacts.get("legacy-worker")?.kind).toBe("oci-container");
+				expect(artifacts.get("python-worker")?.kind).toBe("oci-container");
 			});
 		} finally {
 			if (previous === undefined) {

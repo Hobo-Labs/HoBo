@@ -24,6 +24,7 @@ import {
 	type TrustedPublisherRecord,
 	TrustedPublisherRecordSchema,
 } from "@hobo/cd-core";
+import { importTypeScriptModule } from "./typescript-module-import.js";
 
 export const DELIVERY_MODULE_EXPORTS = Object.freeze({
 	sources: FreightSourceRecordSchema,
@@ -154,8 +155,7 @@ export type ModuleImporter = (
 export const defaultModuleImporter: ModuleImporter = async (path) => {
 	const url = pathToFileURL(path).href;
 	if (/\.(c|m)?ts$/.test(path)) {
-		const { tsImport } = await import("tsx/esm/api");
-		return (await tsImport(url, import.meta.url)) as Record<string, unknown>;
+		return (await importTypeScriptModule(path)) as Record<string, unknown>;
 	}
 	return (await import(url)) as Record<string, unknown>;
 };

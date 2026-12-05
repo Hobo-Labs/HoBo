@@ -1,7 +1,10 @@
 import { clone, toJsonString } from "@bufbuild/protobuf";
 import { type Lease, LeaseSchema } from "./_generated/ci_pb.js";
+import type { CiProviderRegistry } from "./provider-contract.js";
+import { ciUsageAtOrBefore } from "./usage-time.js";
 
 export function isIsolatedRetirementTransition(
+	providers: CiProviderRegistry,
 	before: Lease,
 	after: Lease,
 	type: string,
@@ -9,15 +12,13 @@ export function isIsolatedRetirementTransition(
 ): boolean {
 	if (
 		before.pipelineId ||
-		!["kubernetes", "hobo-box-worker"].includes(before.provider) ||
+		!providers.get(before.provider)?.retireIsolated ||
 		!["dispatching", "dispatched", "claiming", "running", "uncertain"].includes(
 			before.state,
 		) ||
 		before.sandboxName !== `hobo-${before.id}` ||
 		!before.sandboxSessionId ||
-		!Number.isFinite(Date.parse(at)) ||
-		!Number.isFinite(Date.parse(before.createdAt)) ||
-		Date.parse(at) < Date.parse(before.createdAt)
+		!ciUsageAtOrBefore(before.createdAt, at)
 	)
 		return false;
 	const stageChange =
@@ -47,4 +48,26 @@ export function isIsolatedRetirementTransition(
 	return (
 		toJsonString(LeaseSchema, normalized) === toJsonString(LeaseSchema, before)
 	);
+}
+
+export function validateIsolatedRetirementTransition(
+	providers: CiProviderRegistry,
+	before: Lease,
+	after: Lease,
+	type: string,
+	at: string,
+): boolean {
+	if (
+		!providers.get(before.provider)?.retireIsolated ||
+		![
+			"ci.SandboxStopRequested",
+			"ci.SandboxStopped",
+			"ci.SandboxRemoved",
+		].includes(type)
+	)
+		return false;
+	if (!isIsolatedRetirementTransition(providers, before, after, type, at)) {
+		throw new Error("invalid isolated retirement transition");
+	}
+	return true;
 }

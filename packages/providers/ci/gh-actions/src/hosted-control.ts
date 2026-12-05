@@ -77,6 +77,7 @@ import {
 	parseOnboardingPlan,
 	prepareOnboarding,
 } from "./onboarding.js";
+import { githubCiProviders } from "./provider-contracts.js";
 
 /** What the account control plane needs from a store beyond the relay's own port. */
 export interface HostedControlStore extends HostedRelayStore {
@@ -284,7 +285,6 @@ export function isConfigWriteRoute(method: string, path: string): boolean {
 	if (path.startsWith("/ci/accounts/self/repositories/")) return true;
 	if (method === "PUT")
 		return (
-			path === "/ci/accounts/self/account" ||
 			path === "/ci/accounts/self/policy" ||
 			path === "/ci/accounts/self/providers"
 		);
@@ -305,7 +305,6 @@ export function createHostedControlPlane(options: {
 	authenticate: ControlAuthenticator;
 	publicOrigin: string;
 	assets: { workflow: string; bootstrap: string };
-	fullAccountUpdates?: boolean;
 	runtimeDiagnostic?: () => {
 		sandboxEnabled: boolean;
 		allowedDomains: readonly string[];
@@ -447,56 +446,12 @@ export function createHostedControlPlane(options: {
 					current.revision,
 				);
 			}
-			if (path === "/ci/accounts/self/account" && request.method === "PUT") {
-				if (!options.fullAccountUpdates)
-					throw new ControlError(
-						410,
-						"full account updates are disabled; put the desired policy instead",
-					);
-				const expected = revision(request);
-				const account = fromJsonString(AccountSchema, await readBody(request));
-				if (account.id !== principal.accountId)
-					throw new ControlError(
-						403,
-						"account policy belongs to another account",
-					);
-				const latest = (await state()).configuration;
-				if (
-					(await store.controlRecord(`ci-policy:${principal.accountId}`)) ||
-					latest?.accounts.find((entry) => entry.id === principal.accountId)
-						?.budgetPolicy
-				)
-					throw new ControlError(
-						410,
-						"put the desired policy for this account",
-					);
-				const next = create(ConfigurationSchema, {
-					accounts: [
-						...(latest?.accounts ?? []).filter(
-							(entry) => entry.id !== principal.accountId,
-						),
-						account,
-					],
-					connections: latest?.connections ?? [],
-				});
-				try {
-					parseConfiguration(toJsonString(ConfigurationSchema, next));
-				} catch {
-					throw new ControlError(400, "invalid account policy");
-				}
-				const saved = await store.configure(next, expected, relay.now());
-				return response(
-					200,
-					policyState(saved, principal.accountId),
-					saved.revision,
-				);
-			}
 			if (path === "/ci/accounts/self/policy" && request.method === "PUT") {
 				const expected = revision(request);
 				const input = await readBody(request);
 				let desired: ReturnType<typeof parseCiPolicy>;
 				try {
-					desired = parseCiPolicy(input);
+					desired = parseCiPolicy(input, githubCiProviders);
 				} catch {
 					// A policy the parser refuses is the caller's to fix, not to retry.
 					throw new ControlError(400, "invalid desired CI policy");
@@ -531,7 +486,7 @@ export function createHostedControlPlane(options: {
 						offer.runsOn !== provider.runsOn ||
 						(provider.kind === "vercel"
 							? offer.backend !== "sandbox"
-							: !!offer.backend && offer.backend !== "gh-actions")
+							: offer.backend !== "gh-actions")
 					)
 						throw new ControlError(
 							409,
@@ -553,7 +508,10 @@ export function createHostedControlPlane(options: {
 				account.budgetMicros = effective.budgetMicros;
 				account.budgetPolicy = desired.budgetPolicy;
 				account.routingStrategy = effective.routingStrategy;
-				parseConfiguration(toJsonString(ConfigurationSchema, config));
+				parseConfiguration(
+					toJsonString(ConfigurationSchema, config),
+					githubCiProviders,
+				);
 				const saved = await store.configureWithRecord(
 					config,
 					expected,
@@ -611,7 +569,10 @@ export function createHostedControlPlane(options: {
 					(entry) => entry.id === offer.id,
 				);
 				account.offers[index] = next;
-				parseConfiguration(toJsonString(ConfigurationSchema, config));
+				parseConfiguration(
+					toJsonString(ConfigurationSchema, config),
+					githubCiProviders,
+				);
 				const saved = await store.configure(config, expected, relay.now());
 				return response(
 					200,
@@ -653,7 +614,7 @@ export function createHostedControlPlane(options: {
 						409,
 						"desired policy is required before budget signals",
 					);
-				const policy = parseCiPolicy(record.bodyJson);
+				const policy = parseCiPolicy(record.bodyJson, githubCiProviders);
 				if (
 					ciBudgetPolicyJson(account.budgetPolicy) !==
 					ciBudgetPolicyJson(policy.budgetPolicy)
@@ -867,7 +828,10 @@ export function createHostedControlPlane(options: {
 				}
 				account.spentMicros = incoming.spentMicros;
 				account.usageObservedAt = incoming.usageObservedAt;
-				parseConfiguration(toJsonString(ConfigurationSchema, config));
+				parseConfiguration(
+					toJsonString(ConfigurationSchema, config),
+					githubCiProviders,
+				);
 				const saved = await store.configure(config, expected, relay.now());
 				return response(
 					200,
