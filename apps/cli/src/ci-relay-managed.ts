@@ -1,5 +1,4 @@
 import path from "node:path";
-
 import { clone, create } from "@bufbuild/protobuf";
 import {
 	PipelineRecordSchema,
@@ -9,9 +8,10 @@ import {
 } from "@hobo/cd-core";
 import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
 import { lazyEgressFetch } from "@hobo/ci";
+import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { type CommandResult, compileProjectManifest } from "@hobo/commands";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
-import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/identity-secret-store-claim";
+import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secrets-claim-adapters";
 import {
 	createReleaseJournal,
 	createVercelReleaseProvider,
@@ -23,6 +23,7 @@ import {
 	readRelaySource,
 	resolveVercelProject,
 } from "@hobo/relay/ship";
+import { relayServiceOf } from "@hobo/yard-vercel";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
 import { relayAdoptDeadline } from "./ci-relay-adopt.js";
 import {
@@ -50,7 +51,6 @@ import {
 import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonString } from "./json.js";
 import { loadOwnerDeployCredentials } from "./owner-deploy-credentials.js";
-import { createVercelClient, type VercelFetch } from "./vercel-client.js";
 
 export const CI_DEPLOY_MANAGED_OPTIONS = [
 	"managed",
@@ -192,7 +192,14 @@ export async function runCiRelayManaged(
 			bindingText === undefined
 				? undefined
 				: parseOwnerStoreBinding(bindingText);
-		if (yard?.providerId !== "vercel" || !declaration || !loaded.ok || !binding)
+		const service = relayServiceOf(yard);
+		if (
+			yard === undefined ||
+			service === undefined ||
+			!declaration ||
+			!loaded.ok ||
+			!binding
+		)
 			return refused(
 				"HOBO_CI_MANAGED_CONFIG_INVALID",
 				"The pinned relay needs a Vercel Yard, delivery records, Bindle and secret-store binding.",
@@ -313,7 +320,7 @@ export async function runCiRelayManaged(
 				);
 			}
 		}
-		const client = createVercelClient({
+		const client = service.createClient({
 			token,
 			teamId,
 			fetch: vercelFetch,

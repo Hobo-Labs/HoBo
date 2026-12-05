@@ -1,8 +1,12 @@
 import { fileURLToPath } from "node:url";
 
 import { camp } from "@hobo/camps";
-import { type YardBindingInput, YardBoundaryError, yard } from "@hobo/yards";
+import { configureYard } from "@hobo/iac-alchemy/yard";
+import { Yard as VercelYard } from "@hobo/yard-vercel";
+import { type YardBindingInput, YardBoundaryError } from "@hobo/yards";
+import { yard as yardCatalog } from "@hobo/yards/catalog";
 import { describe, expect, it } from "vitest";
+import { configService as relayConfigImplementation } from "../../relay/deploy/connections.js";
 
 import {
 	loadRelayJoinedYards,
@@ -37,13 +41,13 @@ const configService: YardBindingInput = {
 
 // The config service is Infisical's: its row lives in Infisical's Yard,
 // joined to the relay's Vercel Yard by the relay's junction.
-const configYard = yard("relay-config", {
-	provider: "infisical",
-	bindings: [configService],
-});
+const configYard = configYardWith(configService);
 
 function configYardWith(row: YardBindingInput) {
-	return yard("relay-config", { provider: "infisical", bindings: [row] });
+	return configureYard(
+		yardCatalog("relay-config", { provider: "infisical", bindings: [row] }),
+		relayConfigImplementation,
+	);
 }
 
 function relayYard(
@@ -59,8 +63,8 @@ function relayYard(
 		camp("preview", { envType: "preview", require: [CACHE] }),
 	],
 ) {
-	return yard("relay", {
-		provider: "vercel",
+	return VercelYard({
+		name: "relay",
 		properties: { project: "relay", repository: "example/relay" },
 		bindings,
 		camps,

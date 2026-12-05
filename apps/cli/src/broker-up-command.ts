@@ -31,6 +31,7 @@ import {
 } from "@hobo/commands";
 import { manifestHostingPolicy } from "@hobo/control-plane";
 import {
+	type ComponentHostKind,
 	defaultHoboHome,
 	initBareMetalYard,
 	loadBareMetalYardConfig,
@@ -50,7 +51,7 @@ import {
 } from "./broker-remote-client.js";
 import {
 	ensureEmbeddedBroker,
-	resolveBindlePlacement,
+	resolveEmbeddedBindlePlacement,
 } from "./broker-runtime.js";
 import { resolveBrokerTarget, wantsAnonymousMode } from "./broker-target.js";
 import {
@@ -697,7 +698,8 @@ async function runLocalUp(input: {
 	if (!(await executionInputsCurrent()))
 		return refuseChangedInputs("approved-copy-before-placement");
 
-	const placement = await resolveBindlePlacement({
+	const placement = await resolveEmbeddedBindlePlacement({
+		projectDir,
 		definition,
 		hoboHome,
 		workloadDigest: input.workloadDigest,
@@ -835,4 +837,51 @@ export function createBrokerAwareUpCommandWithMock(options?: {
 			discovery,
 		}),
 	};
+}
+
+export async function deployEmbeddedService(
+	input: {
+		readonly projectDir: string;
+		readonly hoboHome: string;
+		readonly bindleName: string;
+		readonly componentHost: ComponentHostKind;
+		readonly workloadDigest: `sha256:${string}`;
+	},
+	expectedLeaseId: string | null,
+) {
+	const { projectDir, hoboHome, workloadDigest } = input;
+	const manifest = await loadProjectManifest(projectDir);
+	const requiresBudget = Boolean(
+		manifest && manifestHostingPolicy(manifest).required,
+	);
+	let lease: { leaseId: string; primaryUrl: string } | undefined;
+	const result = await runLocalUp({
+		projectDir,
+		hoboHome,
+		workloadDigest,
+		persistent: true,
+		budgetRequired: () => requiresBudget,
+		inputsCurrent: async () =>
+			(await fingerprintLocalDeployment(projectDir, hoboHome)) ===
+			workloadDigest,
+		allocatePort: freePort,
+		emitProgress: () => {},
+		start: async (launch) => {
+			if (
+				launch.bindleName !== input.bindleName ||
+				launch.componentHost !== input.componentHost
+			)
+				throw new Error(
+					"Local placement did not match the mapped Bindle and runtime",
+				);
+			const result = await startLocalDeployment({ ...launch, expectedLeaseId });
+			lease = {
+				leaseId: result.receipt.leaseId,
+				primaryUrl: result.receipt.primaryUrl,
+			};
+			return result;
+		},
+	});
+	if (!lease || !result.ok) throw new Error(result.message);
+	return lease;
 }

@@ -1,57 +1,31 @@
 ---
 layout: ../../layouts/Docs.astro
 title: Yards
-description: "The Yard is the provider selection point: one provider, zero or more Camps, shared policy and control-plane scope."
+description: "Import the Yards that can host your application and route across their endpoints under a shared budget."
 ---
 
 # Yards
 
-> *The rail yard is where a line's traffic gets sorted. One company's yard, one company's rules.*
+A Yard implements application primitives for a particular host. Its provider module supplies both the functions that map a Bindle to Alchemy resources and the SDK layer that deploys them. A Station names the Yards eligible to serve the application.
 
-The **Yard** is where **provider selection** lives. It composes **one provider** with zero or more [Camps](/HoBo/primitives/camps/) and carries what is shared across those camps: policy defaults, identity scope, reconciliation, and provider-global networking. It is also, not coincidentally, where HoBo's control-plane scope shows up for that provider.
+## Give checkout two endpoints
 
-**Day one? You may not need this page.** A Bindle plus the default local lane is enough — [Getting started](/HoBo/guide/getting-started/). Come back when you pin a real provider or multi-region topology.
-
-## Building a yard
+In the checkout example, each module configures its own Yard for the same Bindle. The Station imports those objects and keeps them in declaration order.
 
 ```ts
-import { camp } from "hobo/camps";
-import { yard } from "hobo/yards";
+import { defineStation } from "@hobo/stations/yard";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
 
-const prod = camp("prod", { envType: "prod" });
-const staging = camp("staging", { envType: "staging" });
-
-// Provider is required on the Yard — never on the Camp.
-export default yard("aws-east", {
-  provider: "aws",
-  regions: ["us-east-1"],
-  camps: [prod, staging],
+export default defineStation("checkout", {
+  yards: [awsCheckout, cloudflareCheckout],
 });
 ```
 
-That's the authoring shape: a name, a **provider**, optional regions/labels/requirements, and member camps (may be empty for a requested shape before live camps exist).
+The gateway evaluates endpoint health, credits and monthly cost. With the same request URL, a change in budget can send checkout to another eligible endpoint. If no healthy endpoint fits, the gateway returns HTTP 503. [Run the routing example](https://github.com/Hobo-Labs/HoBo/tree/main/examples/try-site)
 
-## Rules yards enforce
+## Bring your own provider
 
-- **One provider, strictly.** A yard cannot mix providers. Multi-region within a provider = several camps under one yard. Multi-cloud = several yards under a [Junction](/HoBo/primitives/junctions/).
-- **Provider is required.** Camps do not carry `defaultProvider`; the yard is the only direct selection point.
-- **Camps are shapes, not Bindle owners.** Attach env camps; place Bindles via deploy/converge, not by nesting `bindle:` inside `camp(...)`.
-- **Provider-native properties are refs only** — no credentials in yard properties.
+Implement the primitives your host supports and supply their Alchemy provider layer with `configureYard` from `@hobo/iac-alchemy/yard`. Your module exports the configured object for Stations to import. The example team provider implements a web resource, serves the checkout Bindle and releases its listener when the resource is deleted. [Team provider source](https://github.com/Hobo-Labs/HoBo/blob/main/examples/try-site/test/fixtures/team-yard.ts)
 
-## When to reach for a yard
-
-- **Pin a provider** for prod/staging fleets.
-- **Multi-region:** `prod-east` and `prod-west` camps behind one policy scope.
-- **Environment fleets:** prod, staging, and ephemeral `pr-*` camps that share identity and promotion rules.
-- **Governance:** one place to enforce conformant provider builds across camps.
-- **Self-host control:** run a local/bare-metal yard (`hobo yard …`) when you own the control plane substrate.
-
-## The yard is itself a bindle
-
-HoBo's control plane ships *as a bindle*. Self-hosting is converging that bindle into a yard you operate — same tooling app teams use. No enterprise-edition fork, no second product.
-
-## Where yards go next
-
-- Crossing clouds: [Junctions](/HoBo/primitives/junctions/).
-- Environment shapes: [Camps](/HoBo/primitives/camps/).
-- Machinery: [Architecture](/HoBo/architecture/).
+A provider can host several [Camps](/HoBo/primitives/camps/) that share settings such as regions and identity. A [Junction](/HoBo/primitives/junctions/) federates Yards that need shared policy or connectivity.

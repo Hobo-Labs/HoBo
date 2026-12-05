@@ -47,7 +47,7 @@ secrets or variables.
 
 The store is the capability `secrets.config-service/v1`. When the HoBo
 deployment runs, an agent following the [`hobo-deploy`](../../.claude/skills/hobo-deploy/SKILL.md)
-skill asks HoBo to route it ([`@hobo/identity-secret-store-claim`](../../packages/identity/secret-store-claim/README.md)):
+skill asks HoBo to route it ([`@hobo/secrets-claim-adapters`](../../packages/providers/secrets/claim-adapters/README.md)):
 
 ```sh
 hobo ci secret-store plan --json        # which offer, and why the others were passed over
@@ -230,7 +230,7 @@ with compensating controls, without upgrading Infisical.
 | Candidate | Free? | HoBo / relay fit |
 |---|---|---|
 | **(a) Additional privileges** scoped to `prod` + `/hobo-ci-relay` | **No** — privileges layer on project RBAC; Free has no RBAC/ABAC ([pricing](https://infisical.com/pricing); [additional privileges](https://infisical.com/docs/documentation/platform/access-controls/additional-privileges); checked 2026-11-12) | N/A |
-| **(b) Separate writer project** (`deployProjectId` ≠ `projectId`) | Yes (second project on Free) | HoBo's **provisioned** layout splits relay vs deploy-credential projects ([`secret-store-claim`](../../packages/identity/secret-store-claim/src/infisical.ts)). The parser now requires a deploy project for the deploy credential on every binding, attach included; `hobo ci app deposit` still writes `store.projectId`, so a second project does not isolate App-credential writes without a new connect/provision design. |
+| **(b) Separate writer project** (`deployProjectId` ≠ `projectId`) | Yes (second project on Free) | HoBo's **provisioned** layout splits relay vs deploy-credential projects ([`claim-adapters`](../../packages/providers/secrets/claim-adapters/src/infisical.ts)). The parser now requires a deploy project for the deploy credential on every binding, attach included; `hobo ci app deposit` still writes `store.projectId`, so a second project does not isolate App-credential writes without a new connect/provision design. |
 | **(c) Drop writer / Viewer-only** | — | **No** — `app-credentials` and MCP capture write into `/hobo-ci-relay` ([`relay-deploy.yml`](../../.github/workflows/relay-deploy.yml)); verify only proves OIDC sign-in |
 | **(d) Member + compensating controls** | **Yes** | **Chosen** for current attach binding |
 
@@ -340,7 +340,7 @@ different identity in each.
 
 **The provisioned layout** — what `hobo ci secret-store provision` creates, and
 what an attach run with the owner's `INFISICAL_TOKEN` creates
-([`secret-store-claim`](../../packages/identity/secret-store-claim/src/infisical.ts)):
+([`claim-adapters`](../../packages/providers/secrets/claim-adapters/src/infisical.ts)):
 
 | Project | Environment / folder | Identity | Role | Trusts |
 |---|---|---|---|---|
@@ -390,7 +390,7 @@ and membership by
 The coordinates (the store's origin, project ids, the identity ids, the
 Vercel team id, the deploy subject and the claim bundle id) are the
 `SecretStoreBinding` record of
-[`secret_store_claim.proto`](../../packages/identity/secret-store-claim/data-models/secret_store_claim.proto),
+[`claim_adapter.proto`](../../packages/providers/secrets/claim-adapters/data-models/claim_adapter.proto),
 written to the owner's own secret store as `HOBO_CI_SECRET_STORE_BINDING`. They
 are the owner's private settings: HoBo reads them through the owner store
 session when `hobo ci` or `hobo cd` runs and never commits or prints them.

@@ -10,7 +10,7 @@ import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	readSecretStoreBinding,
 	SECRET_STORE_BINDING_ENTRY,
-} from "@hobo/identity-secret-store-claim";
+} from "@hobo/secrets-claim-adapters";
 
 export interface RelayOwnerCredentials {
 	readonly token: string;
