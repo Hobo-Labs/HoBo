@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 
 import type { EventStore } from "@hobo/core";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
-import { parseDecimal } from "@hobo/economics-pricing";
 import {
 	CLOUD_EVENTS,
 	providerApproved,
@@ -133,13 +132,7 @@ function normalizedPricingStatus(
 ): ResourceDefinition["cost"]["pricingStatus"] {
 	if (!sku.trim() || !unit.trim() || unit === "unknown" || !price.trim())
 		return "unknown";
-	const decimal = price.length <= 128 ? parseDecimal(price) : undefined;
-	if (!decimal || decimal.coefficient < 0n) return "unknown";
-	const declared = parsePricingStatus(status);
-	if (declared === "unknown") return "unknown";
-	if (decimal.coefficient === 0n)
-		return declared === "verified-zero" ? "verified-zero" : "unknown";
-	return declared === "verified-zero" ? "unknown" : "estimate";
+	return parsePricingStatus(status) ?? "estimate";
 }
 
 export function definitionsFor(
