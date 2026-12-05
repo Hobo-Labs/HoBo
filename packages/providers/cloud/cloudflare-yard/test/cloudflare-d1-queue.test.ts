@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -11,7 +12,6 @@ import * as Effect from "effect/Effect";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	createCloudflareD1QueueScope,
 	createCloudflareD1QueueStore,
@@ -43,7 +43,7 @@ async function mappedQueue() {
 			resources: {},
 			bindings: {},
 			actions: {},
-		}) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+		}) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 	);
 }
 

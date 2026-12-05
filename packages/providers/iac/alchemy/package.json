@@ -34,14 +34,6 @@
 			"types": "./dist/node-runtime-boundary.d.ts",
 			"default": "./dist/node-runtime-boundary.js"
 		},
-		"./cloudflare/d1-queue": {
-			"types": "./dist/cloudflare-d1-queue.d.ts",
-			"default": "./dist/cloudflare-d1-queue.js"
-		},
-		"./cloudflare/d1-queue-mapper": {
-			"types": "./dist/cloudflare-d1-queue-mapper.d.ts",
-			"default": "./dist/cloudflare-d1-queue-mapper.js"
-		},
 		"./domain/backend-routing": {
 			"types": "./dist/domain/backend-routing/index.d.ts",
 			"default": "./dist/domain/backend-routing/index.js"
