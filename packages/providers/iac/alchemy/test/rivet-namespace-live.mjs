@@ -277,6 +277,12 @@ try {
 		!(await namespaces()).some((row) => row.name === namespaceName)
 	)
 		throw new Error("admitted namespace was not created on Rivet");
+	const unchanged = await provider.preview({
+		...program,
+		operationGeneration: "inspect-1",
+	});
+	if (unchanged.changes !== 0 || admissions !== 2)
+		throw new Error("existing namespace did not reconcile as unchanged");
 	let denied = false;
 	try {
 		await provider.preview({
