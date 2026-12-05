@@ -1345,9 +1345,14 @@ these fields. The host must authenticate quote sources and bind each quote to
 the work, current pricing evidence and a conservative provider liability.
 
 Catalog entries still require a provider, distinct definition ID, SKU, unit and
-nonnegative price in the pricing package's decimal syntax. Exponent notation
-and leading-zero spellings accepted by the former floating-point parser need
-migration. Different marginal units are allowed when comparing complete USD
+nonnegative price in the pricing package's decimal syntax. A catalog price marked
+unknown, or a zero price without `pricingStatus: "verified-zero"`, is rejected
+as unavailable before comparison. A verified-zero status on a nonzero price is
+invalid. The bounded `CatalogPricing` model checks unknown prices and units,
+verified-zero selection and changes between observation and selection. It assumes
+values stop changing after selection; it does not prove the TypeScript implementation or
+provider evidence. Exponent notation and leading-zero spellings accepted by the
+former floating-point parser need migration. Different marginal units are allowed when comparing complete USD
 quotes. `trustCallerEstimates: true` explicitly trusts the caller's
 estimate and marginal-price ordering, which requires matching units and cannot
 establish the cheapest complete plan. Guest requests reject until consent and
