@@ -185,9 +185,7 @@ export function runnerProvidersFromAccount(
 				? hoboFromFleet(facts.hoboCapacity, offer.concurrency)
 				: {
 						concurrency: offer.concurrency,
-						activeJobs: payerLeases.filter((lease) =>
-							ACTIVE_STATES.has(lease.state),
-						).length,
+						activeJobs: holding.length,
 						healthy: true,
 					};
 		return [

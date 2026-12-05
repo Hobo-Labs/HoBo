@@ -23,7 +23,14 @@ The three are asked in order and never merged: a provider that cannot run the jo
 `min-cost` selects the smallest projected charge across every provider that
 can take the job. A tie favors a provider with usable included minutes.
 `maximize-credits` prefers usable included minutes first, then the smallest
-charge. Providers tied on both keep their order in the fleet configuration.
+charge. Providers tied on both keep their order in the fleet configuration,
+except that prepaid-only placement first prefers the lower fraction of occupied
+slots. A provider without a concurrency ceiling uses its active-job count.
+
+Prepaid-only placement accepts a zero-charge quote. A paid quote requires a
+nonnegative whole-microdollar balance observed no later than the decision and
+no more than three hours before it. The balance must cover the entire quote.
+When a plan includes minutes, the remaining allocation must be known.
 
 ## Worked decisions
 
