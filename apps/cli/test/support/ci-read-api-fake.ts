@@ -8,12 +8,12 @@ import {
 } from "@hobo/ci-core";
 import {
 	type InsightRun,
-	jobTimes,
 	runnerTimes,
 	workflowTimes,
 } from "@hobo/ci-core/insights";
 import { signalBreakdown } from "@hobo/ci-core/insights/breakdown";
-import { type MinuteRate, usageReport } from "@hobo/ci-core/insights/usage";
+import type { MinuteRate } from "@hobo/ci-core/insights/usage";
+import { jobTimes, usageReport } from "@hobo/ci-gh-actions/runner-usage";
 
 export const FAKE_RELAY_ORIGIN = "https://relay.example.test";
 export const FAKE_RELAY_TOKEN = "hobo_ci_test_token";

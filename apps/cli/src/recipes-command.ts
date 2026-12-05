@@ -2,23 +2,36 @@ import type { CommandModule } from "@hobo/commands";
 
 import {
 	listRecipeSummaries,
+	loadProjectRecipes,
 	RecipePlaneError,
-	requireRecipe,
+	requireRecipeTerms,
 	summarizeRecipe,
 } from "./recipe-plane.js";
 
 export function createRecipesCommand(): CommandModule {
 	return {
-		run: async ({ args }) => {
+		run: async ({ args, context, flags }) => {
 			const subcommand = args[0] ?? "list";
+			let installed: Awaited<ReturnType<typeof loadProjectRecipes>>;
+			try {
+				installed = await loadProjectRecipes(flags.cwd || context.cwd);
+			} catch (error) {
+				if (!(error instanceof RecipePlaneError)) throw error;
+				return {
+					ok: false,
+					status: error.code,
+					code: "HOBO_RECIPES_INVALID_MODULE",
+					message: error.message,
+				};
+			}
 
 			if (subcommand === "list") {
-				const recipes = listRecipeSummaries();
+				const recipes = listRecipeSummaries(installed);
 				return {
 					ok: true,
 					status: "listed",
 					code: "HOBO_RECIPES_LISTED",
-					message: `hobo recipes: ${recipes.length} registered`,
+					message: `hobo recipes: ${installed.length} configured in this project, ${recipes.length} available to inspect`,
 					data: { command: "recipes", recipes },
 				};
 			}
@@ -32,12 +45,12 @@ export function createRecipesCommand(): CommandModule {
 						code: "HOBO_RECIPES_USAGE",
 						message: "hobo recipes show <recipe-id>",
 						remediation: [
-							"Run `hobo recipes list` to see registered recipe ids.",
+							"Run `hobo recipes list` to see configured recipes and available templates.",
 						],
 					};
 				}
 				try {
-					const recipe = requireRecipe(recipeId);
+					const recipe = requireRecipeTerms(recipeId, installed);
 					return {
 						ok: true,
 						status: "shown",
@@ -93,7 +106,7 @@ export function createRecipesCommand(): CommandModule {
 							code: "HOBO_RECIPES_UNKNOWN",
 							message: error.message,
 							remediation: [
-								"Run `hobo recipes list` to see registered recipe ids.",
+								"Run `hobo recipes list` to see configured recipes and available templates.",
 							],
 						};
 					}
