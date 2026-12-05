@@ -3238,10 +3238,22 @@ export async function main(
 	console.log(
 		`::notice title=hobo-ci-route::${escapeCommand(JSON.stringify(record))}`,
 	);
-	throw new Error(
-		`automatic dispatch requires a valid routing slip (${slip.why})`,
+	console.log(
+		`::warning title=hobo-ci-route-fallback::${escapeCommand(`${SLIP_FALLBACK_PREFIX} (${slip.why}); using GitHub-hosted ${labels.github}`)}`,
+	);
+	return publish(
+		{
+			tier: "github",
+			runner: labels.github,
+			reason: `${SLIP_FALLBACK_PREFIX} (${slip.why}); GitHub-hosted needs no slip`,
+			refusedBy: "slip",
+			slip: { kind: "fallback", why: slip.why },
+		},
+		env,
 	);
 }
+
+const SLIP_FALLBACK_PREFIX = "routing slip not used";
 
 /** Why no slip was read. */
 export type UnaskedWhy = "pinned" | "batch" | "merge-group";

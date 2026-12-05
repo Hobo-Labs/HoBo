@@ -2,13 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAlchemyTestHarness } from "@hobo/iac-alchemy/test-harness";
-import type { VercelCloudProviderOptions } from "@hobo/iac-alchemy/vercel";
 import { configureYard } from "@hobo/iac-alchemy/yard";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { beforeAll, describe, expect, it } from "vitest";
 import { relayServiceOf, VercelYardRuntime, Yard } from "../src/index.js";
+import type { VercelCloudProviderOptions } from "../src/provider/index.js";
 
 beforeAll(async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-vercel-yard-auth-"));
