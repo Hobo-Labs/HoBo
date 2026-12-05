@@ -33,7 +33,10 @@ export function assessCatalogPrice(
 		};
 	let price: Decimal | undefined;
 	try {
-		price = isJsonString(priceText) ? parseDecimal(priceText) : undefined;
+		price =
+			isJsonString(priceText) && priceText.length <= 128
+				? parseDecimal(priceText)
+				: undefined;
 	} catch {
 		price = undefined;
 	}
