@@ -1052,6 +1052,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 
 	it("builds script package dist before release-contract vitest", () => {
 		const contract = job("release-contract");
+		expect(RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS).toContain(
+			"@hobo/economics-broker",
+		);
 		for (const pkg of RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS) {
 			expect(contract).toContain(`--filter=${pkg}`);
 		}

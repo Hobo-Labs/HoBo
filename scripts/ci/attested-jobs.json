@@ -945,7 +945,7 @@
 				},
 				{
 					"name": "Build release-contract script dependencies",
-					"run": "pnpm exec turbo run build --filter=@hobo/redaction --filter=@hobo/cd-release --output-logs=new-only --concurrency=${{ env.HOBO_TURBO_CONCURRENCY }}",
+					"run": "pnpm exec turbo run build --filter=@hobo/redaction --filter=@hobo/cd-release --filter=@hobo/economics-broker --output-logs=new-only --concurrency=${{ env.HOBO_TURBO_CONCURRENCY }}",
 					"local": "run"
 				},
 				{
