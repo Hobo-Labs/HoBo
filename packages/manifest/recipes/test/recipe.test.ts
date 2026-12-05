@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-
 import {
 	DEFAULT_RECIPE_POLICY,
 	DeploymentRequestError,
-	findStandardRecipe,
 	parseDeploymentRequest,
 	parseRecipeId,
 	parseRecipePolicy,
@@ -12,12 +10,12 @@ import {
 	RecipePolicyError,
 	SolutionRecipeError,
 	type SolutionRecipeInput,
-	STANDARD_SOLUTION_RECIPES,
 	tryParseRecipeId,
 } from "../src/index.js";
+import { findStandardRecipe, STANDARD_SOLUTION_RECIPES } from "./catalog.js";
 import { capabilityFor } from "./fixtures.js";
 
-function requireInput(id: string): SolutionRecipeInput {
+function requireInput(id: string) {
 	const recipe = findStandardRecipe(id);
 	if (recipe === undefined) throw new Error(`missing fixture recipe ${id}`);
 	return recipe;

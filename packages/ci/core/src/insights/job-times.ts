@@ -133,7 +133,7 @@ export const DEFAULT_JOB_TIME_OPTIONS: JobTimeOptions = {
 	sampleCap: 50,
 	enoughRuns: 20,
 	fewRuns: 5,
-	baselineKey: "ubuntu-latest",
+	baselineKey: "",
 	minSharedJobs: 3,
 };
 

@@ -12,6 +12,7 @@ import {
 	resolveEnvironmentEngines,
 } from "../src/engine-relay-routing.js";
 import { defineCiProjectConfig } from "../src/project-config.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import {
 	type CiWebhookRoutingContext,
 	parseCiProjectSelection,
@@ -23,32 +24,35 @@ const basePolicy = () =>
 	JSON.parse(
 		toJsonString(
 			DesiredCiPolicySchema,
-			defineCiPolicy({
-				accountId: "ci",
-				tenantId: "ci",
-				pool: { label: "hobo", os: "linux", architecture: "x64" },
-				providers: [
-					{
-						id: "gh",
-						kind: "github",
-						connectionRef: "gh",
-						runsOn: "ubuntu-24.04",
+			defineCiPolicy(
+				{
+					accountId: "ci",
+					tenantId: "ci",
+					pool: { label: "hobo", os: "linux", architecture: "x64" },
+					providers: [
+						{
+							id: "gh",
+							kind: "github",
+							connectionRef: "gh",
+							runsOn: "ubuntu-24.04",
+						},
+					],
+					budget: {
+						scope: "ci-account",
+						currency: "USD",
+						period: "manual",
+						timeZone: "UTC",
+						limitMicros: 1_000_000,
 					},
-				],
-				budget: {
-					scope: "ci-account",
-					currency: "USD",
-					period: "manual",
-					timeZone: "UTC",
-					limitMicros: 1_000_000,
+					routing: {
+						strategy: "lowest-total-incremental-cost",
+						noEligibleProvider: "queue",
+						unknownAllocation: "zero",
+					},
+					thresholds: [],
 				},
-				routing: {
-					strategy: "lowest-total-incremental-cost",
-					noEligibleProvider: "queue",
-					unknownAllocation: "zero",
-				},
-				thresholds: [],
-			}),
+				githubCiProviders,
+			),
 		),
 	);
 
