@@ -79,6 +79,19 @@ function fixture(send: (path: string, init: RequestInit) => Promise<Response>) {
 }
 
 describe("Rivet durable topic HTTP client", () => {
+	it("rejects capability fields outside the asynchronous topic contract", () => {
+		const extraCapability = { ...actorCapabilities, obsoleteCapability: false };
+		expect(() =>
+			createRivetDurableTopicClient({
+				binding: { ...binding, actorCapabilities: extraCapability },
+				metadataGrant: createRivetDurableTopicMetadataGrant(),
+				verifyTransport: () => true,
+				authorize: async () => ({}),
+				revalidate: async () => true,
+				fetch: async () => new Response(),
+			}),
+		).toThrow("rivet_topic.invalid_boundary_value");
+	});
 	it("refuses a forged metadata grant when WeakMap methods are replaced", () => {
 		const forged = Object.freeze({ revoke() {} });
 		const nativeGet = WeakMap.prototype.get;
