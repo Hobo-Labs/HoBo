@@ -1,5 +1,6 @@
 import { clone, create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import { LeaseSchema } from "../src/_generated/ci_pb.js";
 import { isIsolatedRetirementTransition } from "../src/isolated-retirement.js";
 
@@ -29,6 +30,7 @@ describe("isolated session retirement", () => {
 		removed.usageCompletedAt = at;
 		expect(
 			isIsolatedRetirementTransition(
+				githubCiProviders,
 				running,
 				stopping,
 				"ci.SandboxStopRequested",
@@ -37,6 +39,7 @@ describe("isolated session retirement", () => {
 		).toBe(true);
 		expect(
 			isIsolatedRetirementTransition(
+				githubCiProviders,
 				stopping,
 				stopped,
 				"ci.SandboxStopped",
@@ -44,13 +47,26 @@ describe("isolated session retirement", () => {
 			),
 		).toBe(true);
 		expect(
-			isIsolatedRetirementTransition(stopped, removed, "ci.SandboxRemoved", at),
+			isIsolatedRetirementTransition(
+				githubCiProviders,
+				stopped,
+				removed,
+				"ci.SandboxRemoved",
+				at,
+			),
 		).toBe(true);
 		expect(
-			isIsolatedRetirementTransition(running, stopped, "ci.SandboxStopped", at),
+			isIsolatedRetirementTransition(
+				githubCiProviders,
+				running,
+				stopped,
+				"ci.SandboxStopped",
+				at,
+			),
 		).toBe(false);
 		expect(
 			isIsolatedRetirementTransition(
+				githubCiProviders,
 				stopped,
 				stopping,
 				"ci.SandboxStopRequested",
@@ -84,6 +100,7 @@ describe("isolated session retirement", () => {
 			mutate(forged);
 			expect(
 				isIsolatedRetirementTransition(
+					githubCiProviders,
 					before,
 					forged,
 					"ci.SandboxStopRequested",
@@ -92,10 +109,17 @@ describe("isolated session retirement", () => {
 			).toBe(false);
 		}
 		expect(
-			isIsolatedRetirementTransition(before, stopping, "ci.RunnerStarted", at),
+			isIsolatedRetirementTransition(
+				githubCiProviders,
+				before,
+				stopping,
+				"ci.RunnerStarted",
+				at,
+			),
 		).toBe(false);
 		expect(
 			isIsolatedRetirementTransition(
+				githubCiProviders,
 				before,
 				stopping,
 				"ci.SandboxStopRequested",
@@ -104,6 +128,7 @@ describe("isolated session retirement", () => {
 		).toBe(false);
 		expect(
 			isIsolatedRetirementTransition(
+				githubCiProviders,
 				before,
 				stopping,
 				"ci.SandboxStopRequested",
@@ -133,6 +158,7 @@ describe("isolated session retirement", () => {
 			alteredAfter.sandboxStage = "stopping";
 			expect(
 				isIsolatedRetirementTransition(
+					githubCiProviders,
 					alteredBefore,
 					alteredAfter,
 					"ci.SandboxStopRequested",
