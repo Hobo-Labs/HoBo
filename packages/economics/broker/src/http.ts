@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { HoboBroker } from "./broker.js";
+import { assessCatalogPrice } from "./catalog-price.js";
 import { parseGuestResolutionEvidence } from "./guest-evidence.js";
 import {
 	cloneAsJson,
@@ -13,6 +14,7 @@ import { BrokerParseError } from "./policies.js";
 import { REJECTION_MATRIX } from "./rejections.js";
 import {
 	BROKER_SCHEMA_VERSION,
+	type PlacementDecision,
 	type PolicyHash,
 	type ResolutionReceipt,
 } from "./types.js";
@@ -59,7 +61,7 @@ function parseHttpResolutionReceipt(value: JsonObject): ResolutionReceipt {
 			"deliver requires placements",
 		);
 	}
-	const placements = value.placements.map((placement) => {
+	const placements = value.placements.map((placement): PlacementDecision => {
 		if (
 			!isJsonObject(placement) ||
 			!isJsonString(placement.resourceId) ||
@@ -69,19 +71,39 @@ function parseHttpResolutionReceipt(value: JsonObject): ResolutionReceipt {
 			!isJsonString(placement.sku) ||
 			!isJsonString(placement.unit) ||
 			!isJsonString(placement.marginalPrice) ||
+			(placement.pricingStatus !== "unknown" &&
+				placement.pricingStatus !== "estimate" &&
+				placement.pricingStatus !== "verified-zero") ||
 			[
 				placement.resourceId,
 				placement.providerId,
 				placement.definitionId,
 				placement.region,
-				placement.sku,
 				placement.unit,
-				placement.marginalPrice,
 			].some((field) => field.length === 0)
 		) {
 			throw new BrokerParseError(
 				"invalid-receipt",
 				"deliver requires complete placements",
+			);
+		}
+		if (placement.pricingStatus === "unknown") {
+			if (placement.marginalPrice !== "" || value.quoteHash === undefined)
+				throw new BrokerParseError(
+					"invalid-receipt",
+					"unknown catalog pricing requires an independent quote",
+				);
+		} else if (
+			!placement.sku.trim() ||
+			!assessCatalogPrice(
+				placement.pricingStatus,
+				placement.marginalPrice,
+				placement.unit,
+			).ok
+		) {
+			throw new BrokerParseError(
+				"invalid-receipt",
+				"deliver requires valid catalog pricing",
 			);
 		}
 		return {
@@ -92,6 +114,7 @@ function parseHttpResolutionReceipt(value: JsonObject): ResolutionReceipt {
 			sku: placement.sku,
 			unit: placement.unit,
 			marginalPrice: placement.marginalPrice,
+			pricingStatus: placement.pricingStatus,
 		};
 	});
 	const guest =

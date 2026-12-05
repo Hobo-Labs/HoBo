@@ -1344,20 +1344,22 @@ work-binding digest and authorized amount; the optional receipt signature covers
 these fields. The host must authenticate quote sources and bind each quote to
 the work, current pricing evidence and a conservative provider liability.
 
-Catalog entries still require a provider, distinct definition ID, SKU, unit and
-nonnegative price in the pricing package's decimal syntax. A catalog price marked
-unknown, or a zero price without `pricingStatus: "verified-zero"`, is rejected
-as unavailable before comparison. Catalog decimal strings are limited to 128
-characters. A verified-zero status on a nonzero price is
-invalid. The bounded `CatalogPricing` model checks unknown prices and units,
-verified-zero selection and changes between observation and selection. It assumes
-values stop changing after selection; it does not prove the TypeScript implementation or
-provider evidence. Exponent notation and leading-zero spellings accepted by the
-former floating-point parser need migration. Different marginal units are allowed when comparing complete USD
-quotes. `trustCallerEstimates: true` explicitly trusts the caller's
-estimate and marginal-price ordering, which requires matching units and cannot
-establish the cheapest complete plan. Guest requests reject until consent and
-claim evidence are integrated into admission.
+Every catalog entry needs a provider and distinct definition ID. Price ordering
+without an independent quote also requires a SKU, unit and nonnegative decimal
+price; unknown prices and zeroes without `pricingStatus: "verified-zero"` are
+unavailable. Decimal strings are limited to 128 characters, and verified-zero
+on a nonzero price is invalid. A quote-backed search can include an unpriced
+candidate: the quote authority receives an explicit `pricingStatus: "unknown"`
+with no marginal price and must supply and attest a complete quote for that
+work. Receipts preserve the catalog status alongside the independent quote hash,
+binding digest and authorized liability. Missing, untrusted or over-budget quotes
+cannot create a hold. The bounded `CatalogPricing` model checks the catalog-only
+selection rule and assumes values stop changing after selection; it does not
+prove the TypeScript implementation or provider evidence. Different marginal
+units are allowed when comparing complete USD quotes. `trustCallerEstimates:
+true` trusts the caller's estimate and marginal-price ordering, which requires
+matching units and cannot establish the cheapest complete plan. Guest requests
+reject until consent and claim evidence are integrated into admission.
 
 The CLI's built-in local-host authority attests the local provider's zero service
 fee only. It does not cover charges for the underlying machine or other services.
