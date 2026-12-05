@@ -1,14 +1,9 @@
-import { readFileSync } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
+import { workerModuleSource } from "./worker-module-source.js";
 
 it("runs the actual bounded object client and proxy over workerd R2 and service bindings", async () => {
-	const source = (name: string) =>
-		stripTypeScriptTypes(
-			readFileSync(new URL(`../src/${name}.ts`, import.meta.url), "utf8"),
-			{ mode: "transform" },
-		);
+	const source = (name: string) => workerModuleSource(name);
 	const protocol = {
 		type: "ESModule" as const,
 		path: "cloudflare-r2-protocol.js",
@@ -16,6 +11,8 @@ it("runs the actual bounded object client and proxy over workerd R2 and service 
 	};
 	const dependencies = [
 		"async-boundary",
+		"worker-boundary",
+		"code-unit-order",
 		"cloudflare-capacity",
 		"cloudflare-native-promise",
 		"cloudflare-native-await",

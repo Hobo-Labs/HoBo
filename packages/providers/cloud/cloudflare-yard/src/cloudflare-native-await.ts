@@ -4,7 +4,7 @@ import {
 	createBoundaryDeferred,
 	observeBoundary,
 	raceBoundary,
-} from "./async-boundary.js";
+} from "@hobo/iac-alchemy/worker-boundary";
 import {
 	type CloudflareNativeLease,
 	type CloudflareRetirement,

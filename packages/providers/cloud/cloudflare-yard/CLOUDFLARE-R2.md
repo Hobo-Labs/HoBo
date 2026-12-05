@@ -15,7 +15,7 @@ import {
   bindleCloudflareWorker,
   cloudflareBindings,
   withCloudflareR2,
-} from "@hobo/iac-alchemy/cloudflare/runtime";
+} from "@hobo/yard-cloudflare/runtime";
 
 export const neutralApp = bindle(
   "image-catalog",
@@ -48,7 +48,7 @@ import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import {
   cloudflareNativeR2BindleMappers,
   cloudflareR2ProxySource,
-} from "@hobo/iac-alchemy/cloudflare/r2";
+} from "@hobo/yard-cloudflare/r2";
 
 const mappers = cloudflareNativeR2BindleMappers({
   workerModules: { web: absoluteAppModulePath },
@@ -93,7 +93,7 @@ For a resource declared with `.allow("write")`, construct the digest from the
 exact bytes being written:
 
 ```ts
-import { cloudflareR2Digest } from "@hobo/iac-alchemy/cloudflare/runtime";
+import { cloudflareR2Digest } from "@hobo/yard-cloudflare/runtime";
 
 const body = new TextEncoder().encode("hello");
 await cloudflareBindings(context).bucket("images").write({

@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
+import { workerModuleSource } from "./worker-module-source.js";
 
 it("preserves Cloudflare HTTP handler behavior in workerd", async () => {
 	const names = [
 		"async-boundary",
+		"worker-boundary",
 		"code-unit-order",
 		"cloudflare-capacity",
 		"cloudflare-native-await",
@@ -20,10 +20,7 @@ it("preserves Cloudflare HTTP handler behavior in workerd", async () => {
 	const modules = names.map((name) => ({
 		type: "ESModule" as const,
 		path: `${name}.js`,
-		contents: stripTypeScriptTypes(
-			readFileSync(new URL(`../src/${name}.ts`, import.meta.url), "utf8"),
-			{ mode: "transform" },
-		),
+		contents: workerModuleSource(name),
 	}));
 	const entry = `
 import { bindleCloudflareWorker } from './cloudflare-runtime.js';

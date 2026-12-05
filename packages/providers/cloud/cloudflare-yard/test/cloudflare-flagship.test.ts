@@ -4,6 +4,11 @@ import { join } from "node:path";
 import { App } from "@alchemy.run/cloudflare/Flagship/App";
 import { Flag } from "@alchemy.run/cloudflare/Flagship/Flag";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -11,14 +16,12 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
-import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	cloudflareBindleMappers,
 	cloudflareFlagshipResourceIds,
 	describeCloudflarePrimitiveSupport,
 } from "../src/cloudflare.js";
 import { cloudflareNativeR2BindleMappers } from "../src/cloudflare-native-r2.js";
-import { alchemyTarget, createAlchemyIacProvider } from "../src/index.js";
 
 const settings = {
 	bindleName: "shop",

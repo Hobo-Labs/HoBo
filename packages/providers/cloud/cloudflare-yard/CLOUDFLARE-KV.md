@@ -17,7 +17,7 @@ import {
   bindleCloudflareWorker,
   cloudflareBindings,
   withCloudflareEventualKv,
-} from "@hobo/iac-alchemy/cloudflare/runtime";
+} from "@hobo/yard-cloudflare/runtime";
 
 const app = bindle(
   "catalog",
@@ -57,7 +57,7 @@ import {
   cloudflareKvNamespaceClaim,
   cloudflareKvProxySource,
   cloudflareNativeKvBindleMappers,
-} from "@hobo/iac-alchemy/cloudflare/kv";
+} from "@hobo/yard-cloudflare/kv";
 
 // Establish sourceFence before importing the application module. It must
 // authenticate and fence both the app graph and the installed proxy graph.

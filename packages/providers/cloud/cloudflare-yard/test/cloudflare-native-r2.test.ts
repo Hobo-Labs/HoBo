@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +6,13 @@ import { Namespace } from "@alchemy.run/cloudflare/KV/Namespace";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Bucket } from "@alchemy.run/cloudflare/R2/Bucket";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	describeAlchemyPrimitiveSupport,
+	hashAlchemyPriorState,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -16,10 +22,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Miniflare } from "miniflare";
 import { describe, expect, it } from "vitest";
-import {
-	describeAlchemyPrimitiveSupport,
-	mapBindleToAlchemy,
-} from "../src/bindle.js";
 import {
 	cloudflareKvNamespaceClaim,
 	cloudflareKvProxySource,
@@ -35,8 +37,6 @@ import {
 	withCloudflareEventualKv,
 	withCloudflareR2,
 } from "../src/cloudflare-runtime.js";
-import { alchemyTarget, createAlchemyIacProvider } from "../src/index.js";
-import { hashAlchemyPriorState } from "../src/plan.js";
 import worker, {
 	application,
 	grant,
@@ -47,6 +47,7 @@ import {
 	testOperation,
 	testStateOwnership,
 } from "./route-fixture.js";
+import { workerModuleSource } from "./worker-module-source.js";
 
 const main = join(
 	dirname(fileURLToPath(import.meta.url)),
@@ -688,15 +689,13 @@ describe("Cloudflare R2 Bindle mapping", () => {
 					}),
 				},
 			});
-			const source = (name: string) =>
-				stripTypeScriptTypes(
-					readFileSync(new URL(`../src/${name}.ts`, import.meta.url), "utf8"),
-					{ mode: "transform" },
-				);
+			const source = (name: string) => workerModuleSource(name);
 			const modules = [
 				"cloudflare-r2-proxy",
 				"cloudflare-r2-protocol",
 				"async-boundary",
+				"worker-boundary",
+				"code-unit-order",
 				"cloudflare-capacity",
 				"cloudflare-native-promise",
 				"cloudflare-native-await",

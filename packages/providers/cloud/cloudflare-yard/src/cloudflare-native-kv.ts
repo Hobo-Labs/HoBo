@@ -4,11 +4,20 @@ import { types } from "node:util";
 import { Namespace } from "@alchemy.run/cloudflare/KV/Namespace";
 import type { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
-import * as Effect from "effect/Effect";
 import type {
 	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
-} from "./bindle.js";
+} from "@hobo/iac-alchemy";
+import {
+	AlchemyIacError,
+	type AlchemySourceClaim,
+	type AlchemySourceRequirement,
+	captureAlchemySourceFence,
+	registerAlchemySource,
+	verifyAlchemySourceFence,
+} from "@hobo/iac-alchemy";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/adapter-support";
+import * as Effect from "effect/Effect";
 import {
 	type CloudflareBindleMappingOptions,
 	cloudflareBindleMappers,
@@ -21,15 +30,6 @@ import {
 	type CloudflareBindleEntrypoint,
 	cloudflareKvConfiguration,
 } from "./cloudflare-runtime.js";
-import { AlchemyIacError } from "./plan.js";
-import {
-	type AlchemySourceClaim,
-	type AlchemySourceRequirement,
-	captureAlchemySourceFence,
-	registerAlchemySource,
-	verifyAlchemySourceFence,
-} from "./source-fence.js";
-import { acceptSynchronousTrue } from "./synchronous-result.js";
 
 const hasOwnDescriptor = Object.hasOwn;
 const isProxy = types.isProxy;

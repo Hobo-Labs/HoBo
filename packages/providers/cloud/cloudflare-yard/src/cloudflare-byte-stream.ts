@@ -1,6 +1,9 @@
 /* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof -- SAFETY: native stream values are inspected at the Worker boundary. */
 
-import { createBoundaryDeferred, observeBoundary } from "./async-boundary.js";
+import {
+	createBoundaryDeferred,
+	observeBoundary,
+} from "@hobo/iac-alchemy/worker-boundary";
 import {
 	type CloudflareNativeLease,
 	type CloudflareRetirement,

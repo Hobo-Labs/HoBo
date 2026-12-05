@@ -3,13 +3,10 @@ import { stripTypeScriptTypes } from "node:module";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { CLOUDFLARE_KV_MAX_VALUE_BYTES } from "../src/cloudflare-kv-protocol.js";
+import { workerModuleSource } from "./worker-module-source.js";
 
 it("runs the actual proxy over workerd service bindings and native KV byte streams", async () => {
-	const source = (name: string) =>
-		stripTypeScriptTypes(
-			readFileSync(new URL(`../src/${name}.ts`, import.meta.url), "utf8"),
-			{ mode: "transform" },
-		);
+	const source = (name: string) => workerModuleSource(name);
 	const proxy = stripTypeScriptTypes(
 		readFileSync(
 			new URL("../src/cloudflare-kv-proxy.ts", import.meta.url),
@@ -80,6 +77,8 @@ it("runs the actual proxy over workerd service bindings and native KV byte strea
 		},
 		...[
 			"async-boundary",
+			"worker-boundary",
+			"code-unit-order",
 			"cloudflare-capacity",
 			"cloudflare-native-promise",
 			"cloudflare-native-await",

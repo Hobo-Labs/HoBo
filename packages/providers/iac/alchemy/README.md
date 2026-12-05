@@ -77,9 +77,10 @@ historical source observation before approving the plan.
 Alchemy does not run the multi-pool mapper while reconstructing a deletion;
 the host's plan verifier must also authenticate the affected pool and runner
 ownership and maintain its fencing until deletion completes.
-Cloudflare components use the optional `@alchemy.run/cloudflare` beta.87 peer.
-Import their mappings from `@hobo/iac-alchemy/cloudflare` and the application
-runtime from `@hobo/iac-alchemy/cloudflare/runtime`.
+Cloudflare mappings, the Worker runtime and their Alchemy Cloudflare dependency
+live in [`@hobo/yard-cloudflare`](../../cloud/cloudflare-yard/README.md).
+The Git integration's R2 blob store still needs the optional
+`@alchemy.run/cloudflare` beta.87 peer.
 The finite `model/IacGrant.tla` model checks grant epoch non-reuse, ownership,
 route revocation and delayed provider effects across retirement, including
 A→B→A permissions. It assumes a trusted host authenticates exclusive scope,
@@ -100,23 +101,6 @@ path of the `tla2tools-1.7.4.jar` file:
 node --experimental-strip-types scripts/checks/iac-models.ts
 ```
 
-The Cloudflare worker runtime binds a module-exported HoBo HTTP entrypoint to
-declared Worker service dependencies. HoBo bucket, WASI KV and queue runtime
-contracts, topics, and enabled session replay are not yet supported; the adapter
-refuses those uses. An explicitly opted-in [eventual JavaScript KV subset](CLOUDFLARE-KV.md)
-uses a private, permission-enforcing Worker and is not full KV profile support.
-The optional KV guide describes host grant and namespace fencing requirements;
-the Worker module and the mapped Bindle must use matching binding epochs.
-The opt-in [bounded R2 object subset](CLOUDFLARE-R2.md) similarly binds
-JavaScript Worker applications through a private proxy. It does not claim the
-complete HoBo blobstore or blob-events interfaces.
-`cloudflareBindleMappers` can provision native R2, KV and queue infrastructure;
-it rejects their HoBo runtime operations until blob metadata and events, WASI KV
-semantics, and queue deduplication and leases are implemented.
-It also rejects `continuity` annotations on these resources: provisioning the
-native component alone does not establish failover, backup or spending guarantees.
-`describeCloudflarePrimitiveSupport` reports partial or unsupported coverage
-for each supplied HoBo catalog entry with the reason; HTTP UI kits are partial.
 Alchemy namespaces can separate multiple mapped Cloudflare Bindles in one
 stack. Include their resulting FQNs in the admitted target and source
 requirements, and migrate existing durable state before changing a namespace.
@@ -142,7 +126,7 @@ unresolved references. Revocation after a provider effect retains the budget
 hold as uncertain.
 The root integration test builds its HoBo host dependencies before running, so
 it can exercise the adapter from a clean checkout.
-Tests that run the emitted Cloudflare and Rivet adapters in a fresh Node realm
+Tests that run the emitted Rivet adapters in a fresh Node realm
 import this package's `dist/`, which the `test` task's `build` dependency (or
 the `pretest` build check) produces; they never recompile `src/` themselves. One
 `tsc -p tsconfig.json` of the whole package used about 2.4 GB of heap (measured
@@ -738,35 +722,6 @@ Rivet retained-log and asynchronous topic-bus actors to Alchemy
 The scoped topic composition can bind one HTTP application and its named
 asynchronous topics to a shared resource. Host-owned source, pool, storage and
 authorization evidence is required.
-
-The optional `@hobo/iac-alchemy/cloudflare` entry point maps supported HoBo
-declarations to Alchemy Cloudflare components, including Workers, Vite websites,
-KV namespaces, R2 buckets, queues, Secrets Store secrets, D1 databases and
-Flagship flags. The support
-report distinguishes infrastructure provisioning from implemented runtime
-operations. Resource dependencies, consistency and identity must be validated
-against the exact mapping and independently attested host environment.
-
-For an infrastructure-only `secret` declaration, pass `secrets` to
-`cloudflareBindleMappers` with the Bindle and resource names, the existing
-Cloudflare account and store IDs, the secret name, and an Effect `Redacted`
-string value. `cloudflareSecretResourceId` gives the Alchemy resource ID for
-the target inventory. The host must verify the store, account, secret ownership
-and plan scope, and provide the authenticated secret fingerprint authority.
-Alchemy's local state persists secret values, so use a state backend that protects
-them. This mapping does not bind HoBo's runtime `put` or `access` operations.
-`model/CloudflareSecret.tla` checks a bounded mapping and preview decision under
-host-attested store, inventory and fingerprint assumptions; it does not prove
-the implementation or Cloudflare's behavior.
-
-The opt-in `@hobo/iac-alchemy/cloudflare/kv` and `cloudflare/r2` mappers bind
-Worker JavaScript to separately authorized KV and R2 proxy resources. KV grants
-are read-only or write-only and have eventual visibility; read-your-writes and
-WASI guests are unsupported. R2 supports bounded object reads, writes and deletes;
-blob events, presigned URLs, ranges and multipart uploads remain unsupported.
-Source, resource and grant authorities must be synchronous and host-attested.
-The finite `model/CloudflareGrant.tla` checks the abstract mapping decision under
-those host assumptions; it does not prove the implementation or provider.
 
 The isolation test scans selected shared runtime, Bindle, financial and policy
 packages for literal Alchemy references, including escaped spellings. It does

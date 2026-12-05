@@ -11,13 +11,19 @@ import { Bucket } from "@alchemy.run/cloudflare/R2/Bucket";
 import { Secret } from "@alchemy.run/cloudflare/SecretsStore/Secret";
 import { Vite } from "@alchemy.run/cloudflare/Website/Vite";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
-import * as Effect from "effect/Effect";
 import {
+	AlchemyIacError,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
 	type AlchemyPrimitiveSupport,
+	type AlchemySourceClaim,
+	type AlchemySourceFence,
+	captureAlchemySourceFence,
 	describeAlchemyPrimitiveSupport,
-} from "./bindle.js";
+	registerAlchemySource,
+	verifyAlchemySourceFence,
+} from "@hobo/iac-alchemy";
+import * as Effect from "effect/Effect";
 import {
 	type CloudflareFlagshipBoolean,
 	captureCloudflareFlagshipFlags,
@@ -34,14 +40,6 @@ import {
 	captureCloudflareSecrets,
 	cloudflareSecretResourceId,
 } from "./cloudflare-secret.js";
-import { AlchemyIacError } from "./plan.js";
-import {
-	type AlchemySourceClaim,
-	type AlchemySourceFence,
-	captureAlchemySourceFence,
-	registerAlchemySource,
-	verifyAlchemySourceFence,
-} from "./source-fence.js";
 
 export interface CloudflareBindleMappingOptions {
 	readonly workerModules: Readonly<Record<string, string>>;

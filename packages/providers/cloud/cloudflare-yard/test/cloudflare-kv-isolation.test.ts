@@ -4,6 +4,11 @@ import { join } from "node:path";
 import { Namespace } from "@alchemy.run/cloudflare/KV/Namespace";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -11,14 +16,12 @@ import type { ResourceClass } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	cloudflareKvNamespaceClaim,
 	cloudflareKvProxySource,
 	cloudflareNativeKvBindleMappers,
 } from "../src/cloudflare-native-kv.js";
 import { withCloudflareEventualKv } from "../src/cloudflare-runtime.js";
-import { alchemyTarget, createAlchemyIacProvider } from "../src/index.js";
 import {
 	routeFixture,
 	testOperation,

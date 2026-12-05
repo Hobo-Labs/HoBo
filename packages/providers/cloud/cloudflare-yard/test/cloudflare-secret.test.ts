@@ -4,6 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Secret } from "@alchemy.run/cloudflare/SecretsStore/Secret";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	type FinancialPlan,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -12,18 +18,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
-import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	cloudflareBindleMappers,
 	cloudflareSecretResourceId,
 	describeCloudflarePrimitiveSupport,
 } from "../src/cloudflare.js";
 import { cloudflareNativeR2BindleMappers } from "../src/cloudflare-native-r2.js";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-	type FinancialPlan,
-} from "../src/index.js";
 
 const value = "test-only secret value";
 const settings = () => ({

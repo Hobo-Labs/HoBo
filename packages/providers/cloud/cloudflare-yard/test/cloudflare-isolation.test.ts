@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Namespace as KvNamespace } from "@alchemy.run/cloudflare/KV/Namespace";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	cloudflareBindleMappers,
 	cloudflareViteApp,

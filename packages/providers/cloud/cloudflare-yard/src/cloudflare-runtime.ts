@@ -1,5 +1,9 @@
-import { createBoundaryDeferred, observeBoundary } from "./async-boundary.js";
-import type { BindleForAlchemy, PrimitiveDeclaration } from "./bindle.js";
+import type { BindleForAlchemy, PrimitiveDeclaration } from "@hobo/iac-alchemy";
+import {
+	compareCodeUnits,
+	createBoundaryDeferred,
+	observeBoundary,
+} from "@hobo/iac-alchemy/worker-boundary";
 import {
 	quarantineCloudflareNative,
 	releaseCloudflareNative,
@@ -14,7 +18,6 @@ import {
 	cloudflareR2Grant,
 	cloudflareR2Option,
 } from "./cloudflare-r2-protocol.js";
-import { compareCodeUnits } from "./code-unit-order.js";
 
 export type {
 	CloudflareR2Object,
@@ -293,7 +296,7 @@ function invoke(
 	binding: CloudflareBindingDescriptor,
 	operation: string,
 	...args: unknown[]
-): Promise<import("./async-boundary.js").BoundaryBox<unknown>> {
+): Promise<import("@hobo/iac-alchemy/worker-boundary").BoundaryBox<unknown>> {
 	let allowed = false;
 	for (let index = 0; index < binding.allow.length; index++) {
 		if (binding.allow[index] === operation) {

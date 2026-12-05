@@ -3,11 +3,20 @@ import { fileURLToPath } from "node:url";
 import type { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Bucket } from "@alchemy.run/cloudflare/R2/Bucket";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
-import * as Effect from "effect/Effect";
 import type {
 	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
-} from "./bindle.js";
+} from "@hobo/iac-alchemy";
+import {
+	AlchemyIacError,
+	type AlchemySourceClaim,
+	type AlchemySourceRequirement,
+	captureAlchemySourceFence,
+	registerAlchemySource,
+	verifyAlchemySourceFence,
+} from "@hobo/iac-alchemy";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/adapter-support";
+import * as Effect from "effect/Effect";
 import {
 	type CloudflareBindleMappingOptions,
 	cloudflareBindleMappers,
@@ -25,15 +34,6 @@ import {
 	type CloudflareBindleEntrypoint,
 	cloudflareR2Configuration,
 } from "./cloudflare-runtime.js";
-import { AlchemyIacError } from "./plan.js";
-import {
-	type AlchemySourceClaim,
-	type AlchemySourceRequirement,
-	captureAlchemySourceFence,
-	registerAlchemySource,
-	verifyAlchemySourceFence,
-} from "./source-fence.js";
-import { acceptSynchronousTrue } from "./synchronous-result.js";
 
 export interface CloudflareR2BucketClaim {
 	readonly bindleName: string;

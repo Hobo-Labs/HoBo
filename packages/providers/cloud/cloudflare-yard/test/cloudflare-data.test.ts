@@ -3,6 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "@alchemy.run/cloudflare/D1/Database";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -10,12 +15,10 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
-import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	cloudflareBindleMappers,
 	describeCloudflarePrimitiveSupport,
 } from "../src/cloudflare.js";
-import { alchemyTarget, createAlchemyIacProvider } from "../src/index.js";
 
 const declaration = {
 	kind: "data",
