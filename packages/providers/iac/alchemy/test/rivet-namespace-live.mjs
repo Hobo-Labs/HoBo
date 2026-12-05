@@ -571,9 +571,26 @@ try {
 				},
 			],
 		});
+		const unknownName = "hobo-unknown-target";
+		const unknownMappers = rivetNamespaceBindleMappers([
+			{
+				bindleName: "shop",
+				resourceName: "project",
+				endpoint: proxyEndpoint,
+				namespaceName: unknownName,
+				token: Redacted.make(token),
+			},
+		]);
+		const unknownStack = Stack(
+			"App",
+			{ providers, state: inMemoryState() },
+			mapBindleToAlchemy(bindle, unknownMappers, {
+				assessRequirements: () => ({ status: "supported" }),
+			}).pipe(Effect.map(() => ({}))),
+		);
 		const unknownProvider = makeProvider(
 			services(1_500_000, false),
-			financialStack,
+			unknownStack,
 			unknownTarget,
 		);
 		const unknownProgram = { ...program, operationGeneration: "unknown-1" };
@@ -592,6 +609,7 @@ try {
 		}
 		if (
 			mutations.length !== 0 ||
+			(await namespaces(unknownName)).length !== 0 ||
 			(await namespaces(financialName)).length !== 0 ||
 			authority.read(now).reservedMicros !== 0 ||
 			authority.read(now).unboundedExposureCount !== 0
