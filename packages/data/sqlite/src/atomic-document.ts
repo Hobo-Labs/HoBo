@@ -1,5 +1,4 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
-import { performance } from "node:perf_hooks";
 import { types } from "node:util";
 import {
 	ATOMIC_DOCUMENT_MAX_BATCH,
