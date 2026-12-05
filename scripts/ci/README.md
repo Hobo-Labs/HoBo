@@ -32,6 +32,8 @@ The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
 The routing-name guard (`scripts/test/routing-name-guard.test.ts`) scans
 `scripts`, `.github`, `apps/ci`, `packages/providers/ci` and the `packages/ci*`
 and `packages/fleet*` directories.
+The Alchemy Rivet queue and bindle messaging live fixtures register their
+`@hobo/runtime-core` and `@hobo/runtime-rivet` reaches there.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the
@@ -339,7 +341,7 @@ and the stable job's `Promote the Pages stable channel` step, pass
 token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
 packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
 `scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts have `dist/` without pulling `@hobo/cd-core` source into the scripts lane.
+checkouts can load release diagnostics from the compiled `@hobo/cd-release` package.
 When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
 `attestation.mts` to the git blob id
 `scripts/test/attested-jobs.test.ts` asserts. When

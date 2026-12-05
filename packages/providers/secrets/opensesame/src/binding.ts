@@ -11,7 +11,7 @@
  * test/binding.test.ts reads them out of that file and compares.
  */
 
-import { parseSecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import type { CredentialBinding } from "./_generated/adapter_opensesame_pb.js";
 import { OpenSesameAdapterError } from "./errors.js";

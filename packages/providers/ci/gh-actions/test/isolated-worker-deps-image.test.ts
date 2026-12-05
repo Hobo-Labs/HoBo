@@ -30,6 +30,7 @@ import type {
 	DockerImageInspection,
 	IsolatedContainerSpec,
 } from "../src/isolated-worker/docker-driver.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { commonBudget } from "./fixtures/common-budget.js";
 
 const NOW = "2026-11-02T12:00:00Z";
@@ -142,10 +143,11 @@ describe("isolated worker deps image selection", () => {
 		shared?: { hooks: CiSharedBudgetHooks; policy: JsonObject },
 	) {
 		const path = join(root, `${randomUUID()}.sqlite`);
-		store = new SqliteCiStore(
-			path,
-			shared ? { sharedBudget: shared.hooks } : {},
-		);
+		const storeOptions: NonNullable<
+			ConstructorParameters<typeof SqliteCiStore>[1]
+		> = { providers: githubCiProviders };
+		if (shared) storeOptions.sharedBudget = shared.hooks;
+		store = new SqliteCiStore(path, storeOptions);
 		await store.configure(
 			create(ConfigurationSchema, {
 				accounts: [
