@@ -334,6 +334,11 @@ try {
 		path: join(process.cwd(), "budget.sqlite"),
 		now: () => now,
 		iacPricedSettlementTrust: { verify: () => false },
+		unpricedScopeTrust: {
+			verify: (proof) => proof.signature === "scope-signature",
+			isCurrent: (proof) => proof.signature === "scope-signature",
+			settlement: () => false,
+		},
 		snapshot: create(BudgetLedgerSnapshotSchema, {
 			identity: {
 				tenantId: "tenant-a",
@@ -441,6 +446,38 @@ try {
 				};
 			return createIacFinancialServices(options);
 		};
+		const unpricedServices = (budgetAuthority, account) =>
+			createIacFinancialServices({
+				authority: budgetAuthority,
+				now: () => now,
+				unpriced: {
+					authorize: (input) => ({
+						gate: { effect: "allow", reasons: [], events: [] },
+						proof: create(IacUnpricedPolicyProofSchema, {
+							requestDigest: input.requestDigest,
+							inventoryHash: input.inventoryHash,
+							identity: input.identity,
+							policyHash: "policy:1",
+							effect: "allow",
+							evidenceRef: "unpriced-approval:1",
+							obligationsSatisfied: true,
+							observedAt: "2026-01-01T00:00:00Z",
+							validUntil: end,
+						}),
+						scopeProof: create(IacUnpricedScopeProofSchema, {
+							identity: input.identity,
+							providerAccountIds: [account],
+							authorityRef: "scope-authority",
+							evidenceRef: "exclusive:1",
+							ownershipEpoch: "epoch:1",
+							observedAt: "2026-01-01T00:00:00Z",
+							exclusiveUntilSettled: true,
+							noSharedEntitlements: true,
+							signature: "scope-signature",
+						}),
+					}),
+				},
+			});
 		const financialMappers = rivetNamespaceBindleMappers([
 			{
 				bindleName: "shop",
@@ -499,7 +536,7 @@ try {
 					requestId: requestId ?? "logical",
 					operation: {
 						...testOperation,
-						operationId: `sha256:${(requestId === "budget-denied" ? "1" : requestId === "budget-allowed" ? "2" : requestId === "unpriced-allowed" ? "4" : requestId === "blocked-priced" ? "5" : "3").repeat(64)}`,
+						operationId: `sha256:${(requestId === "budget-denied" ? "1" : requestId === "budget-allowed" ? "2" : requestId === "unpriced-allowed" ? "4" : requestId === "blocked-priced" ? "5" : requestId === "blocked-unpriced" ? "6" : "3").repeat(64)}`,
 					},
 				}),
 				composite: {
@@ -613,6 +650,57 @@ try {
 			throw new Error(
 				`priced namespace was not reserved and created: ${JSON.stringify({ mutations, reserved: authority.read(now).reservedMicros, admission: admitted.admission })}`,
 			);
+		const blockedUnpricedName = "hobo-unpriced-blocked";
+		const blockedUnpricedMappers = rivetNamespaceBindleMappers([
+			{
+				bindleName: "shop",
+				resourceName: "project",
+				endpoint: proxyEndpoint,
+				namespaceName: blockedUnpricedName,
+				token: Redacted.make(token),
+			},
+		]);
+		const blockedUnpricedStack = Stack(
+			"App",
+			{ providers, state: inMemoryState() },
+			mapBindleToAlchemy(bindle, blockedUnpricedMappers, {
+				assessRequirements: () => ({ status: "supported" }),
+			}).pipe(Effect.map(() => ({}))),
+		);
+		const blockedUnpricedProvider = makeProvider(
+			unpricedServices(authority, "account-a"),
+			blockedUnpricedStack,
+		);
+		const blockedUnpricedProgram = {
+			...program,
+			operationGeneration: "unpriced-blocked-1",
+		};
+		await blockedUnpricedProvider.preview(blockedUnpricedProgram);
+		try {
+			await blockedUnpricedProvider.applyWithAdmission(
+				blockedUnpricedProgram,
+				"blocked-unpriced",
+			);
+			throw new Error(
+				"unpriced namespace applied while bounded exposure was active",
+			);
+		} catch (error) {
+			if (
+				error?.code !== "budget.bounded-exposure" ||
+				error.admission?.budget?.evaluation !== "denied" ||
+				error.admission?.budget?.reservation !== "not-created"
+			)
+				throw error;
+		}
+		if (
+			mutations.length !== 1 ||
+			(await namespaces(blockedUnpricedName)).length !== 0 ||
+			authority.read(now).unboundedExposureCount !== 0 ||
+			authority.read(now).reservedMicros !== 1_500_000
+		)
+			throw new Error(
+				"unpriced deployment changed a bounded budget or created a namespace",
+			);
 		const unpricedAuthority = createSqliteBudgetAdmissionAuthority({
 			path: join(process.cwd(), "unpriced-budget.sqlite"),
 			now: () => now,
@@ -677,37 +765,10 @@ try {
 					},
 				],
 			});
-			const unpricedFinancial = createIacFinancialServices({
-				authority: unpricedAuthority,
-				now: () => now,
-				unpriced: {
-					authorize: (input) => ({
-						gate: { effect: "allow", reasons: [], events: [] },
-						proof: create(IacUnpricedPolicyProofSchema, {
-							requestDigest: input.requestDigest,
-							inventoryHash: input.inventoryHash,
-							identity: input.identity,
-							policyHash: "policy:1",
-							effect: "allow",
-							evidenceRef: "unpriced-approval:1",
-							obligationsSatisfied: true,
-							observedAt: "2026-01-01T00:00:00Z",
-							validUntil: end,
-						}),
-						scopeProof: create(IacUnpricedScopeProofSchema, {
-							identity: input.identity,
-							providerAccountIds: ["account-b"],
-							authorityRef: "scope-authority",
-							evidenceRef: "exclusive:1",
-							ownershipEpoch: "epoch:1",
-							observedAt: "2026-01-01T00:00:00Z",
-							exclusiveUntilSettled: true,
-							noSharedEntitlements: true,
-							signature: "scope-signature",
-						}),
-					}),
-				},
-			});
+			const unpricedFinancial = unpricedServices(
+				unpricedAuthority,
+				"account-b",
+			);
 			const unpricedProvider = makeProvider(
 				unpricedFinancial,
 				unpricedStack,
@@ -792,7 +853,8 @@ try {
 			} catch (error) {
 				if (
 					error?.code !== "budget.unbounded-exposure" ||
-					error.admission?.budget?.evaluation !== "denied"
+					error.admission?.budget?.evaluation !== "denied" ||
+					error.admission?.budget?.reservation !== "not-created"
 				)
 					throw error;
 			}
