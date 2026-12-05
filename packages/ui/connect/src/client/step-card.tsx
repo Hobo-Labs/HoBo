@@ -24,10 +24,6 @@ import { useEffect, useRef, useState } from "react";
 import type { ConfigField } from "../steps.js";
 import type { StepView, ViewAction } from "../view.js";
 
-// One step's generated component (view.ts), rendered with vercel-labs/ui
-// parts: every control is named by its Field label, so a person and an
-// agent (createAgent, WebMCP) find the same controls.
-
 function initialValues(fields: readonly ConfigField[]): Record<string, string> {
 	return Object.fromEntries(
 		fields.map((field) => [

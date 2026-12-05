@@ -10,7 +10,6 @@ import { createCiDriver } from "./hobo-ci.js";
 import { createRailDriver } from "./hobo-rail.js";
 import { createHttpIndexDriver } from "./http-index.js";
 import { createOciDriver } from "./oci.js";
-import { createPackageRegistryDriver } from "./packages.js";
 
 type CiReaders = {
 	readCiEvents?: CiEventReader;
@@ -27,9 +26,15 @@ export const createSubscriptionDrivers: CdFactories["createSubscriptionDrivers"]
 		const rail: RailReaders = {};
 		if (d.readRailEvents) rail.readRailEvents = d.readRailEvents;
 		const drivers: SubscriptionDriver[] = [
-			createOciDriver(http),
+			createOciDriver(
+				d.registrySources
+					? { ...http, registrySources: d.registrySources }
+					: http,
+			),
 			createGitDriver(http),
-			createPackageRegistryDriver(http),
+			...(d.registrySources
+				? [d.registrySources.createPackageDriver(http)]
+				: []),
 			createHttpIndexDriver(http),
 			createCiDriver(ci),
 			createRailDriver(rail),
@@ -59,10 +64,3 @@ export {
 	OCI_REVISION_ANNOTATION,
 	parseOciLocator,
 } from "./oci.js";
-export {
-	createPackageRegistryDriver,
-	PACKAGE_ECOSYSTEMS,
-	PACKAGE_REGISTRY_DEFAULTS,
-	packagePurl,
-	parsePackageLocator,
-} from "./packages.js";
