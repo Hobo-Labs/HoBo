@@ -1687,6 +1687,7 @@ export type SelfHostedPoolsInput = Readonly<{
 	runId?: string | undefined;
 	admitOnDemand?: boolean | undefined;
 	batch?: BatchDemand | undefined;
+	sampleUnpickedIntegrations?: boolean | undefined;
 }>;
 
 export async function selfHostedLadder(
@@ -1813,7 +1814,7 @@ export async function observeSelfHostedPools(
 					`${label} cannot absorb the batch${input.batch?.idleAlternative === true ? " while an idle alternative exists" : ""}: ${freeSlots} free slot(s), ${claimed} already claimed by waiting jobs, would take more than ${BATCH_WAVE_LIMIT} waves for ${batchJobs} job(s) from ${batchesDeciding} batch(es) deciding now`,
 				);
 				available = 0;
-			} else {
+			} else if (claimed > 0) {
 				explanation = `${reason}, ${claimed} claimed by waiting jobs`;
 			}
 		}
@@ -1972,9 +1973,21 @@ export async function observeSelfHostedPools(
 			early.lastPickupAtMs !== undefined &&
 			early.lastPickupAtMs <= nowMs &&
 			nowMs - early.lastPickupAtMs <= ON_DEMAND_PICKUP_MAX_AGE_MS;
-		const standing = observed(
+		const samplingUnproven =
+			onDemand &&
+			input.sampleUnpickedIntegrations === true &&
+			candidate.id.startsWith("integration:") &&
+			candidate.basis !== "metered" &&
+			health.state === "unproven" &&
+			early?.eligible === true &&
+			!ledgerVouches;
+		let standing = observed(
 			candidate.label,
-			ledgerVouches ? { ...health, state: "healthy", trafficShare: 1 } : health,
+			ledgerVouches
+				? { ...health, state: "healthy", trafficShare: 1 }
+				: samplingUnproven
+					? { ...health, state: "degraded", trafficShare: 0.25 }
+					: health,
 		);
 		const admitted = poolStanding(standing) !== "excluded";
 		if (health.state !== "healthy") {
@@ -2014,7 +2027,7 @@ export async function observeSelfHostedPools(
 			refuse(candidate, verdict.why);
 			continue;
 		}
-		if (
+		const unpicked =
 			onDemand &&
 			candidate.id.startsWith("integration:") &&
 			load.recentPickups === 0 &&
@@ -2022,10 +2035,18 @@ export async function observeSelfHostedPools(
 				verdict.lastPickupAtMs !== undefined &&
 				verdict.lastPickupAtMs <= nowMs &&
 				nowMs - verdict.lastPickupAtMs <= ON_DEMAND_PICKUP_MAX_AGE_MS
-			)
-		) {
+			);
+		const sampledUnpicked =
+			unpicked &&
+			input.sampleUnpickedIntegrations === true &&
+			candidate.basis !== "metered";
+		if (unpicked && !sampledUnpicked) {
 			refuse(candidate, "no-recent-pickup");
 			continue;
+		}
+		if (sampledUnpicked) {
+			standing = { ...standing, health: "degraded", trafficShare: 0.25 };
+			if (poolStanding(standing) === "excluded") continue;
 		}
 		const credit =
 			verdict.minutesRemaining === undefined
@@ -2036,7 +2057,9 @@ export async function observeSelfHostedPools(
 			candidate.label,
 			candidate.tier,
 			idleRunners,
-			`${candidate.label} has ${idleRunners} idle runner(s) and ${credit}`,
+			sampledUnpicked
+				? `${candidate.label} has ${idleRunners} open slot(s) and ${credit}, with no recent pickup; sampled at 25%`
+				: `${candidate.label} has ${idleRunners} idle runner(s) and ${credit}`,
 			standing,
 			candidate.concurrency !== undefined,
 		);
@@ -2217,12 +2240,13 @@ export async function divertSaturatedPrBatch(input: {
 				ownRunId: input.ownRunId,
 				now: input.now,
 				fleetLabel: undefined,
-				candidates,
+				candidates: input.candidates ?? [],
 				limits: input.limits,
 				publicRepository: input.publicRepository ?? true,
 				observePrepaid: input.observePrepaid,
 				runId: input.runId,
 				admitOnDemand: true,
+				sampleUnpickedIntegrations: true,
 			});
 		} catch {
 			return [];
@@ -2232,10 +2256,41 @@ export async function divertSaturatedPrBatch(input: {
 	const pools: PoolObservation<RouteTier>[] = [];
 	if (trunk !== undefined) pools.push(trunk);
 	pools.push(...(await fleetPools()), ...(await externalPools()));
-	const decision = decideAmongPools(
-		pools,
-		input.runId ?? String(input.ownRunId),
-	);
+	const runKey = input.runId ?? String(input.ownRunId);
+	if (choosePool(pools, drawFor(runKey)).kind === "hosted") return undefined;
+	const nowMs = input.now();
+	const queue = await observeQueue({
+		read: input.read,
+		repository: input.repository,
+		ownRunId: input.ownRunId,
+		labels: pools.map((pool) => pool.label),
+		limits: mergeGroupLimits,
+		nowMs,
+		exhaustLookups: true,
+		slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
+	}).catch(() => undefined);
+	const unclaimed =
+		queue?.jobs === undefined
+			? []
+			: pools.map((pool) => {
+					const claimsAlreadyDeducted = (input.candidates ?? []).some(
+						(candidate) =>
+							candidate.id === pool.id && candidate.concurrency !== undefined,
+					);
+					const claimed = claimsAlreadyDeducted
+						? 0
+						: labelLoad(queue.jobs, pool.label, nowMs).queued;
+					return {
+						...pool,
+						freeSlots: Math.max(0, pool.freeSlots - claimed),
+						reason:
+							claimed > 0
+								? `${pool.reason}, ${claimed} claimed by waiting jobs`
+								: pool.reason,
+					};
+				});
+	const useUnclaimed = choosePool(unclaimed, drawFor(runKey)).kind === "pool";
+	const decision = decideAmongPools(useUnclaimed ? unclaimed : pools, runKey);
 	return decision === undefined
 		? undefined
 		: {
