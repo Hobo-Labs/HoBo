@@ -1,3 +1,4 @@
+import type { ResourcePlan } from "@hobo/core";
 import {
 	EQUIVALENCE_CLASSES,
 	type InitialCapabilityPort,
@@ -16,7 +17,6 @@ import {
 } from "./iac-program.js";
 import { isJsonString, type JsonObject } from "./json.js";
 import { CLOUDFLARE_PROVIDER_ID } from "./manifest.js";
-import type { ResourcePlan } from "./types.js";
 
 export interface BuildSpec {
 	kind: "hobo.build-spec/v1";

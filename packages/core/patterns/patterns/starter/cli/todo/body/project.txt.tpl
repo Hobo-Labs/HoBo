@@ -1,1 +1,1 @@
-export const template = 'todo';
+export const template = 'starter.cli.todo';

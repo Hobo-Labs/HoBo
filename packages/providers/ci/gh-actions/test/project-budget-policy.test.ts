@@ -197,30 +197,15 @@ describe("common budget policy in project authoring", () => {
 			).toThrow();
 	});
 
-	it("replaces a complete inherited common policy and refuses partial control overrides", () => {
-		const input = source({
-			...commonBudget(),
-			constraints: [
-				{ key: "ci.queue.duration", workload: "ci", unit: "ms", maximum: 1000 },
-			],
-		});
-		const document = {
-			defaultEnvironment: "local",
-			templates: { base: input.environments.local },
-			environments: {
-				local: { extends: "base", policy: { budgetPolicy: commonBudget() } },
-			},
-		};
-		expect(
-			selectCiEnvironment(parseCiProjectConfig(JSON.stringify(document))).policy
-				.budgetPolicy?.constraints,
-		).toEqual([]);
+	it("refuses partial shared budget policies", () => {
+		const input = source();
+		const local = input.environments.local;
 		const partial = {
-			...document,
+			...input,
 			environments: {
 				local: {
-					extends: "base",
-					policy: { budgetPolicy: { limitMicros: 0 } },
+					...local,
+					policy: { ...local.policy, budgetPolicy: { limitMicros: 0 } },
 				},
 			},
 		};

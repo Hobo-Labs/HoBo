@@ -9,12 +9,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { camps, pipelines } from "../../deploy/release/train.delivery.ts";
 import {
 	formatReleaseFreightBlockedReason,
 	parseReleaseFreightAuthorMessage,
 	releaseFreightStructuredFromFields,
-} from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
-import { camps, pipelines } from "../../deploy/release/train.delivery.ts";
+} from "../../packages/providers/cd/release/src/release-freight-detail.ts";
+import { RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS } from "../lib/release-contract-script-build.mts";
 import {
 	announceVerdict,
 	awaitReleasePagesWall,
@@ -42,7 +43,6 @@ import {
 	siteTree,
 	startReleasePagesWall,
 } from "../release/create-github-release.mts";
-import { RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS } from "../lib/release-contract-script-build.mts";
 
 type TransportRequest = Parameters<ReleaseHttpTransport>[0];
 
@@ -1052,6 +1052,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 
 	it("builds script package dist before release-contract vitest", () => {
 		const contract = job("release-contract");
+		expect(RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS).toContain(
+			"@hobo/economics-broker",
+		);
 		for (const pkg of RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS) {
 			expect(contract).toContain(`--filter=${pkg}`);
 		}
@@ -1124,13 +1127,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			/contains\(fromJSON\('\["push","workflow_dispatch","merge_group","workflow_run"\]'\), github\.event_name\) && 'hobo-trunk' \|\| 'hobo'/u,
 		);
 		const pages = job("release-pages");
-		expect(pages).toMatch(/needs\.route\.outputs\.tier == 'github'/u);
-		expect(pages).toMatch(
-			/needs\.route\.outputs\.runner \|\| 'ubuntu-24\.04'/u,
-		);
-		expect(pages).toMatch(
-			/contains\(fromJSON\('\["push","workflow_dispatch","merge_group","workflow_run"\]'\), github\.event_name\) && 'hobo-trunk' \|\| 'hobo'/u,
-		);
+		expect(pages).toContain("needs.route.result == 'success'");
+		expect(pages).toContain("runs-on: ${{ needs.route.outputs.runner }}");
+		expect(pages).not.toContain("needs.route.outputs.runner ||");
 	});
 
 	it("publishes Pages only through the realizer: no gh-pages push action", () => {

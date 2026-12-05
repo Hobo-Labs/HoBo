@@ -165,21 +165,28 @@ export class RealizeExecFailed extends Error {
 	}
 }
 
+function withExecutorRun(
+	executor: OrchestratorDeps["executor"],
+	run: OrchestratorDeps["executor"]["run"],
+): OrchestratorDeps["executor"] {
+	const wrapped =
+		executor.driver === undefined ? { run } : { run, driver: executor.driver };
+	return wrapped;
+}
+
 export function failFastExecutor(
 	executor: OrchestratorDeps["executor"],
 ): OrchestratorDeps["executor"] {
-	return {
-		async run(program, credential, options) {
-			const result = await executor.run(program, credential, options);
-			if (result.status === "failed")
-				throw new RealizeExecFailed(
-					program.resourceId,
-					result.classification,
-					result.reason,
-				);
-			return result;
-		},
-	};
+	return withExecutorRun(executor, async (program, credential, options) => {
+		const result = await executor.run(program, credential, options);
+		if (result.status === "failed")
+			throw new RealizeExecFailed(
+				program.resourceId,
+				result.classification,
+				result.reason,
+			);
+		return result;
+	});
 }
 
 export function createOrchestratorRealizer(
@@ -304,7 +311,13 @@ export function createOrchestratorRealizer(
 			if (d.refresh) {
 				const plan = entry.plan;
 				const report = await d.refresh.refresh(
-					iacProgramFor(entry.deploymentId, plan, "preview", d.tenant),
+					iacProgramFor(
+						entry.deploymentId,
+						plan,
+						"preview",
+						d.tenant,
+						d.executor.driver,
+					),
 				);
 				if (report.drift) {
 					driftKind = "modified";
@@ -389,8 +402,9 @@ export function createOrchestratorRealizer(
 						...r,
 						deps: r.deps.filter((dep) => changedNames.has(dep)),
 					}));
-					const fullSpecExecutor: typeof executor = {
-						run(program, credential, options) {
+					const fullSpecExecutor = withExecutorRun(
+						executor,
+						(program, credential, options) => {
 							const resource = fullResources.get(program.resourceId);
 							return executor.run(
 								resource
@@ -400,7 +414,7 @@ export function createOrchestratorRealizer(
 								options,
 							);
 						},
-					};
+					);
 					const result = await runOrchestrator(
 						{
 							store: d.store,

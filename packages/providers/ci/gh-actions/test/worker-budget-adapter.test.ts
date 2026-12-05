@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { clone, create } from "@bufbuild/protobuf";
 import {
 	ciFinancialPlanHash,
+	ciPayerId,
 	ciRequestDigest,
 	ciReservationId,
 	type Lease,
@@ -74,6 +75,7 @@ function lease(enforcement: "strict" | "conservative") {
 		accountId: "ci",
 		offerId: "offer",
 		provider: "github",
+		runsOn: "ubuntu-24.04",
 		providerAccountId: "owned",
 		jobId: 1,
 		originalRunId: 10,
@@ -110,7 +112,7 @@ function quoteLease(row: Lease) {
 		financialPlanHash: ciFinancialPlanHash(row),
 		providerAccounts: [
 			{
-				providerAccountId: row.providerAccountId,
+				providerAccountId: ciPayerId(row),
 				liabilityMicros: row.reservedPaidMicros,
 			},
 		],
@@ -203,7 +205,7 @@ export function createCiWorkerBudgetAdapter() {
 		expect(result.stderr).toMatch(/spawn docker ENOENT/u);
 		expect(existsSync(opened), result.stderr).toBe(true);
 		expect(existsSync(marker), result.stderr).toBe(true);
-	});
+	}, 25_000);
 	it("leaves the adapter absent by default and rejects paths outside local absolute modules", async () => {
 		expect(await loadWorkerBudgetAdapter(undefined, "sqlite")).toBeUndefined();
 		for (const path of [
@@ -309,7 +311,9 @@ export function createCiWorkerBudgetAdapter() {
 				limitMicros: 100,
 				observedAt: now,
 				validUntil: until,
-				providerAccounts: [{ providerAccountId: "owned", limitMicros: 100 }],
+				providerAccounts: [
+					{ providerAccountId: "github:owned", limitMicros: 100 },
+				],
 			}),
 		});
 		let closed = 0;

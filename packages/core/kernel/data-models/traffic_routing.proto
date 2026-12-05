@@ -60,16 +60,6 @@ message TrafficRoutingPlanRecord {
 }
 
 message TrafficRoutingApplyResultRecord {
-  enum ProviderKind {
-    PROVIDER_KIND_UNSPECIFIED = 0;
-    PROVIDER_KIND_SIMPLE = 1;
-    PROVIDER_KIND_CLOUDFLARE = 2;
-    PROVIDER_KIND_FUNNEL = 3;
-    PROVIDER_KIND_VERCEL = 4;
-    PROVIDER_KIND_LAKEBED = 5;
-    PROVIDER_KIND_OTHER = 6;
-  }
-
   enum Realization {
     REALIZATION_UNSPECIFIED = 0;
     REALIZATION_FULL = 1;
@@ -78,7 +68,7 @@ message TrafficRoutingApplyResultRecord {
   }
 
   string plan_id = 1;
-  ProviderKind provider = 2;
+  string provider_id = 8;
   Realization realized = 3;
   repeated string notes = 4;
   uint32 applied_rules = 5;

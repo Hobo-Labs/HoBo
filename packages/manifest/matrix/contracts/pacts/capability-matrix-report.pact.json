@@ -77,11 +77,11 @@
 					"key": "kv/serverless_faas",
 					"verdict": "evidence-lapsed",
 					"buckets": {
-						"native": { "available": [], "unavailable": ["upstash.claimable-redis/v1"] }
+						"native": { "available": [], "unavailable": ["upstash.temporary-redis/v1"] }
 					},
 					"candidates": [
 						{
-							"definitionId": "upstash.claimable-redis/v1",
+							"definitionId": "upstash.temporary-redis/v1",
 							"available": false,
 							"evidenceState": "expired",
 							"unavailability": [{ "code": "evidence-expired" }]

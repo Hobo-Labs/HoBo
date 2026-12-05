@@ -1,3 +1,4 @@
+import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: config files and CLI flags read here are untrusted JSON narrowed before use; @hobo/cd-kube-fleet parses each realizer record itself. */
 /**
  * The HoBo host's CD runtime (ADR-0182 C2): opens the journal, builds
@@ -46,6 +47,7 @@ import {
 } from "@hobo/cd-core";
 import { createCdBaselinePack } from "@hobo/cd-core/authz";
 import {
+	artifactStoreConfig,
 	type CdComposeConfig,
 	type CdHostInputs,
 	type ComposedContinuousDelivery,
@@ -67,13 +69,17 @@ import {
 	deltaIdFor,
 	diffResolvedSets,
 } from "@hobo/cd-core/promotion";
+import { createDriftPolicy } from "@hobo/cd-core/reconcile";
+import { definitionDigest } from "@hobo/cd-core/sources";
+import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
+import { registrySources } from "@hobo/cd-package-registries/sources";
 import {
-	createDriftPolicy,
 	ociStructuredScopePayload,
+	releaseDiagnostics,
 	releaseFreightRefusalOf,
 	releaseFreightStructuredFromFields,
-} from "@hobo/cd-core/reconcile";
-import { definitionDigest } from "@hobo/cd-core/sources";
+} from "@hobo/cd-release";
+import { readS3ArtifactSelection } from "@hobo/cd-s3";
 import {
 	RUNNER_FLEET_BINDLE,
 	RUNNER_HOST_PRODUCT_ID,
@@ -84,6 +90,7 @@ import {
 } from "@hobo/ci-gh-actions/runner-host";
 import { GithubPagesRefusal } from "@hobo/cloud-github";
 import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
+import type { YardDeployment } from "@hobo/commands";
 import type { PolicyPack } from "@hobo/contracts";
 import {
 	createRegistryFromProviders,
@@ -96,11 +103,11 @@ import {
 	type JsonObject as CdJsonObject,
 	createBoundedFetchTransport,
 	type DurableEventStore,
-	GITHUB_APP_CREDENTIAL_SCHEME,
 	type HttpTransport,
 	type PrincipalRef,
 	ResolverError,
 } from "@hobo/core";
+import { GITHUB_APP_CREDENTIAL_SCHEME } from "@hobo/secrets-locators/github-app";
 import type { Yard } from "@hobo/yards";
 import { agentRealizer } from "./cd-agent.js";
 import {
@@ -315,6 +322,7 @@ export async function openCdRuntime(
 			"Configure the public HTTPS origin before opening the signing authority.",
 		);
 	const parsed = parseCdComposeConfig({
+		readArtifactBackend: readS3ArtifactSelection,
 		env: options.env,
 		home: options.home,
 		simulate: options.simulate,
@@ -601,6 +609,7 @@ async function openComposedCdRuntime(
 	const factories = withRunnerHostHealthIngest(
 		{
 			...defaultCdFactories,
+			...sourceAdapterFactories,
 			createPlacementEngine: (deps) =>
 				createPlacementEngine({
 					...deps,
@@ -635,7 +644,9 @@ async function openComposedCdRuntime(
 		base,
 		factories,
 		adapters: {
+			registrySources,
 			...adapters,
+			diagnostics: releaseDiagnostics,
 			// A runner-host row carries the controller its Freight pins.
 			resolver: (scope) =>
 				withRunnerHostRealization(adapters.resolver(scope), scope.desired),
@@ -657,20 +668,12 @@ async function openComposedCdRuntime(
 		verificationHttp: options.verificationHttp ?? http,
 		...(options.probeHttp ? { probeHttp: options.probeHttp } : undefined),
 		credentials,
-		artifactStore:
-			config.artifacts.backend === "memory"
-				? { backend: "memory" }
-				: config.artifacts.backend === "filesystem"
-					? { backend: "filesystem", root: config.artifacts.root }
-					: {
-							backend: "s3-compatible",
-							endpoint: config.artifacts.endpoint,
-							bucket: config.artifacts.bucket,
-							region: config.artifacts.region,
-							credentialRef: config.artifacts.credentialRef,
-							credentials,
-							http,
-						},
+		artifactRegistries: artifactRegistryVerifiers,
+		artifactStore: artifactStoreConfig(config.artifacts, {
+			credentials,
+			http,
+			now,
+		}),
 		trustPolicy: options.trustPolicy ?? {},
 		policyPack,
 		topology,
@@ -1401,6 +1404,7 @@ export function agentReconciler(
 		now: input.now,
 	});
 	return defaultCdFactories.createCampReconciler({
+		diagnostics: releaseDiagnostics,
 		store: input.store,
 		tenant: input.tenant,
 		now: input.now,
@@ -1420,18 +1424,14 @@ export function agentReconciler(
 	});
 }
 
-/**
- * The `hobo up` delivery seam (D13): the slice of the composed facade that
- * `hobo up`/`down`/`build` drive, with the Freight manifest codec. It is
- * structurally the `YardDelivery` of `@hobo/cli` (WP15); `attachCdDelivery`
- * puts it on a YardRuntime so `up` records LOCAL_BUILD Freight, promotes it
- * into the deployment Camp and an in-process conductor converges it.
- */
-export async function cdYardDelivery(runtime: CdRuntime) {
+export async function cdYardDeployment(
+	runtime: CdRuntime,
+): Promise<Extract<YardDeployment, { kind: "cd" }>> {
 	const { parseFreightManifest, writeFreightManifest } = await import(
 		"@hobo/cd-core/freight"
 	);
 	return Object.freeze({
+		kind: "cd",
 		cd: {
 			freight: runtime.cd.freight,
 			artifacts: runtime.cd.artifacts,
@@ -1446,14 +1446,6 @@ export async function cdYardDelivery(runtime: CdRuntime) {
 		telemetry: runtime.cd.sink,
 		now: runtime.ctx.now,
 	});
-}
-
-/** Attach CD delivery to a Yard runtime (D13). The Yard and CD share one journal. */
-export function attachCdDelivery<R extends object, D>(
-	yardRuntime: R,
-	delivery: D,
-): R & Readonly<{ delivery: D }> {
-	return Object.freeze({ ...yardRuntime, delivery });
 }
 
 export const CD_KUBE_FLEET_ENV = "HOBO_CD_KUBE_FLEET";

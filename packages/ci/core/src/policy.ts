@@ -1,142 +1,60 @@
 import {
 	type create,
-	fromJsonString,
+	fromJson,
 	type JsonObject,
+	type JsonValue,
+	toJson,
 } from "@bufbuild/protobuf";
 import {
 	type BudgetPolicy,
+	type BudgetScopeIdentity,
 	budgetScopeIdentityKey,
-	budgetThresholdSignalKey,
 	canonicalBudgetPolicyJson,
 	parseBudgetPolicy,
 	parseBudgetPolicyDocumentJson,
 } from "@hobo/core";
-import { budgetSignalThresholdUsd } from "@hobo/economics-broker";
-import type { Account, BudgetSignal } from "./_generated/ci_pb.js";
+import { scopedBudgetSignalUpdate } from "@hobo/economics-broker";
+
+export { scopedBudgetSignalUpdate } from "@hobo/economics-broker";
+
 import {
-	type CiPolicyProvider,
+	type Account,
+	type BudgetSignal,
+	BudgetSignalSchema,
+	type Lease,
+} from "./_generated/ci_pb.js";
+import {
 	type DesiredCiPolicy,
 	DesiredCiPolicySchema,
 } from "./_generated/policy_pb.js";
-import { isGithubLatestLabel } from "./runner-routing/tiers.js";
+import type { CiProviderRegistry } from "./provider-contract.js";
 
 declare const parsedCiPolicy: unique symbol;
 export type ParsedCiPolicy = DesiredCiPolicy & {
+	readonly budget: NonNullable<DesiredCiPolicy["budget"]>;
+	readonly routing: NonNullable<DesiredCiPolicy["routing"]>;
 	readonly [parsedCiPolicy]: true;
 };
 
 const idPattern = /^[A-Za-z0-9_-]{1,80}$/;
 const connectionPattern = /^[A-Za-z0-9_.:/-]{1,200}$/;
 const labelPattern = /^[A-Za-z0-9_.-]{1,100}$/;
-const providers = new Set([
-	"github",
-	"blacksmith",
-	"depot",
-	"warpbuild",
-	"kubernetes",
-	"hobo-box-worker",
-	"local",
-	"vercel",
-	"azure-devops",
-	"dagger",
-	"cloudflare",
-	"agent37",
-]);
-
-const kubernetesName = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/;
-const vercelLocations = new Set(["vercel", "local", "remote"]);
-const agent37Template = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}@[1-9][0-9]{0,19}$/u;
-const agent37Hostname =
-	/^(?=.{1,253}$)(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}|\*\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,63})$/u;
-const agent37Sizes = new Set(["2:4", "4:8", "4:16", "4:32", "8:64"]);
-const agent37RegistryWildcard = /^\*\.[^.]+\.[a-z]{2}\.[a-z]{2}$/u;
-
-function agent37PoolAllowed(provider: CiPolicyProvider): boolean {
-	if (provider.capacity.case !== "pool") return false;
-	const pool = provider.capacity.value;
-	const size = pool.size;
-	const network = pool.network;
-	const budget = pool.budget;
-	if (!size || !network || !budget) return false;
-	return (
-		Number.isInteger(pool.minBoxes) &&
-		Number.isInteger(pool.maxBoxes) &&
-		pool.minBoxes >= 0 &&
-		pool.maxBoxes >= pool.minBoxes &&
-		pool.maxBoxes > 0 &&
-		pool.maxBoxes <= 1000 &&
-		["default", "vm", "performance"].includes(pool.type) &&
-		agent37Sizes.has(`${size.cpu}:${size.memory}`) &&
-		(pool.type !== "default" || (pool.region === "us" && size.cpu !== 8)) &&
-		(pool.allowAboveFreeTier || pool.maxBoxes * size.memory <= 32) &&
-		Number.isInteger(size.disk) &&
-		size.disk >= 1 &&
-		size.disk <= 1024 &&
-		["us", "eu", "ap-south"].includes(pool.region) &&
-		pool.template.length <= 255 &&
-		agent37Template.test(pool.template) &&
-		Number.isInteger(pool.idleTtlSeconds) &&
-		pool.idleTtlSeconds >= 60 &&
-		pool.idleTtlSeconds <= 3600 &&
-		Number.isInteger(pool.jobTimeoutSeconds) &&
-		pool.jobTimeoutSeconds >= 1 &&
-		pool.jobTimeoutSeconds <= 19800 &&
-		pool.labels.length >= 1 &&
-		pool.labels.length <= 16 &&
-		new Set(pool.labels).size === pool.labels.length &&
-		pool.labels.every(
-			(label) => labelPattern.test(label) && label.toLowerCase() !== "hobo",
-		) &&
-		network.allow.length >= 1 &&
-		network.allow.length <= 100 &&
-		new Set(network.allow).size === network.allow.length &&
-		network.allow.every(
-			(entry) =>
-				agent37Hostname.test(entry) && !agent37RegistryWildcard.test(entry),
-		) &&
-		Number.isSafeInteger(budget.limitMicros) &&
-		budget.limitMicros >= 0 &&
-		budget.period === "month" &&
-		Number.isInteger(budget.maxCreatesPerHour) &&
-		budget.maxCreatesPerHour >= 1 &&
-		budget.maxCreatesPerHour <= 10000
-	);
-}
-
-function providerKindFieldsAllowed(provider: CiPolicyProvider): boolean {
-	const { capacity } = provider;
-	if (capacity.case === "pool")
-		return (
-			provider.kind === "agent37" &&
-			provider.location === "" &&
-			agent37PoolAllowed(provider)
-		);
-	if (provider.kind === "agent37") return false;
-	if (capacity.case !== undefined && provider.kind !== "kubernetes")
-		return false;
-	if (capacity.case === "scaleSet") {
-		const scaleSet = capacity.value;
-		if (
-			!kubernetesName.test(scaleSet.name) ||
-			!kubernetesName.test(scaleSet.namespace) ||
-			!Number.isInteger(scaleSet.maxRunners) ||
-			scaleSet.maxRunners < 1 ||
-			scaleSet.maxRunners > 1000 ||
-			scaleSet.minRunners > scaleSet.maxRunners
-		)
-			return false;
-	}
-	if (capacity.case === "engine" && !kubernetesName.test(capacity.value.name))
-		return false;
-	return provider.kind === "vercel"
-		? provider.location === "" || vercelLocations.has(provider.location)
-		: provider.location === "";
-}
-
 export function ciBudgetPolicy(value: {
 	budgetPolicy?: JsonObject | undefined;
 }): BudgetPolicy | undefined {
 	return value.budgetPolicy ? parseBudgetPolicy(value.budgetPolicy) : undefined;
+}
+
+export function ciBudgetLeaseScope(
+	accountId: string,
+	common: BudgetPolicy | undefined,
+) {
+	return (lease: Lease) =>
+		common && lease.budgetId
+			? lease.budgetTenantId === common.tenantId &&
+				lease.budgetId === common.budgetId &&
+				lease.budgetPeriodId === common.periodId
+			: lease.accountId === accountId;
 }
 
 export function ciBudgetPolicyJson(value?: JsonObject): string {
@@ -146,12 +64,7 @@ export function ciBudgetPolicyJson(value?: JsonObject): string {
 export function ciRoutingObjective(
 	strategy: string,
 ): "min-cost" | "maximize-credits" {
-	if (
-		!strategy ||
-		strategy === "min-cost" ||
-		strategy === "lowest-total-incremental-cost"
-	)
-		return "min-cost";
+	if (!strategy || strategy === "min-cost") return "min-cost";
 	if (strategy === "maximize-credits") return "maximize-credits";
 	throw new Error("unsupported CI routing strategy");
 }
@@ -173,10 +86,10 @@ export function ciBudgetIdentity(
 	if (
 		!Number.isFinite(now) ||
 		(common.periodKind === "fixed-window" &&
-			(common.periodStartsAtMs === undefined ||
-				common.periodEndsAtMs === undefined ||
-				now < common.periodStartsAtMs ||
-				now >= common.periodEndsAtMs))
+			!(
+				now >= Number(common.periodStartsAtMs) &&
+				now < Number(common.periodEndsAtMs)
+			))
 	)
 		throw new Error("CI budget period is not active");
 	return {
@@ -208,114 +121,52 @@ export function ciQueueBudgetMs(account: {
 type CiSignalPolicy = {
 	tenantId: string;
 	budgetPolicy?: JsonObject | undefined;
-	thresholds?:
-		| readonly { fraction?: number; thresholdFraction?: number }[]
-		| undefined;
 };
+
+function signalScope(policy: CiSignalPolicy) {
+	const common = ciBudgetPolicy(policy);
+	if (!common || common.tenantId !== policy.tenantId)
+		throw new Error("CI signal requires a matching budget policy");
+	return {
+		identity: {
+			tenantId: common.tenantId,
+			budgetId: common.budgetId,
+			periodId: common.periodId,
+			policyRevision: String(common.revision),
+		},
+		budgetUsd: common.limitMicros / 1_000_000,
+	};
+}
+
+function signalWatermarkKey(identity: BudgetScopeIdentity, fraction: number) {
+	return `broker:v2:${budgetScopeIdentityKey(identity)}:${fraction}`;
+}
 
 export function ciBudgetSignalKey(
 	policy: CiSignalPolicy,
 	fraction: number,
 ): string {
-	const common = ciBudgetPolicy(policy);
-	if (common && common.tenantId !== policy.tenantId)
-		throw new Error("CI signal policy tenant mismatch");
-	return common
-		? `broker:v2:${budgetScopeIdentityKey({ tenantId: common.tenantId, budgetId: common.budgetId, periodId: common.periodId, policyRevision: String(common.revision) })}:${fraction}`
-		: `broker:${policy.tenantId}:${fraction}`;
+	return signalWatermarkKey(signalScope(policy).identity, fraction);
 }
 
 export function ciBudgetSignalUpdate(
 	signal: BudgetSignal,
 	expected: CiSignalPolicy,
 ) {
-	const data = signal.data;
-	const common = ciBudgetPolicy(expected);
-	if (
-		!data ||
-		data.tenantId !== expected.tenantId ||
-		!Number.isFinite(data.thresholdFraction) ||
-		data.thresholdFraction <= 0 ||
-		data.thresholdFraction > 1 ||
-		!Number.isFinite(data.budgetUsd) ||
-		data.budgetUsd < 0 ||
-		!Number.isFinite(data.thresholdUsd) ||
-		data.thresholdUsd !==
-			budgetSignalThresholdUsd(data.budgetUsd, data.thresholdFraction) ||
-		!Number.isFinite(data.netSpentUsd) ||
-		!Number.isSafeInteger(data.cycle) ||
-		data.cycle < 0 ||
-		data.cycle > 4294967295
-	)
-		throw new Error("invalid or foreign CI budget signal");
-	const transition =
-		signal.type === "budget.StateReset"
-			? "reset"
-			: signal.type === "budget.ThresholdCrossed"
-				? "crossed"
-				: signal.type === "budget.Recovered"
-					? "recovered"
-					: undefined;
-	if (!transition) throw new Error("unsupported CI budget signal transition");
-	const crossed =
-		transition === "reset" ? data.crossed : transition === "crossed";
-	if (
-		crossed === undefined ||
-		(data.crossed !== undefined && data.crossed !== crossed) ||
-		(transition !== "reset" &&
-			data.netSpentUsd >= data.thresholdUsd !== crossed)
-	)
-		throw new Error("budget signal state disagrees with threshold");
-	if (common) {
-		const identity = {
-			tenantId: common.tenantId,
-			budgetId: common.budgetId,
-			periodId: common.periodId,
-			policyRevision: String(common.revision),
-		};
-		if (
-			expected.tenantId !== common.tenantId ||
-			!data.identity ||
-			data.crossed === undefined ||
-			budgetScopeIdentityKey(data.identity) !==
-				budgetScopeIdentityKey(identity) ||
-			data.budgetUsd !== common.limitMicros / 1_000_000 ||
-			!/^[a-f0-9]{64}$/.test(data.policyDigest) ||
-			data.signalKey !==
-				budgetThresholdSignalKey(
-					identity,
-					data.thresholdFraction,
-					transition,
-					data.cycle,
-				) ||
-			(transition === "reset"
-				? data.cycle !== 0 ||
-					data.netSpentUsd !== 0 ||
-					crossed !== (data.budgetUsd === 0)
-				: data.cycle < 1) ||
-			data.cycle >= 4294967295
-		)
-			throw new Error("budget signal identity, revision or reset mismatch");
-		return {
-			key: ciBudgetSignalKey(expected, data.thresholdFraction),
-			watermark: data.cycle + 1,
-			crossed,
-		};
+	const { identity, budgetUsd } = signalScope(expected);
+	if (signal.data?.budgetUsd !== budgetUsd)
+		throw new Error("budget signal does not match the policy limit");
+	return scopedBudgetSignalUpdate(
+		toJson(BudgetSignalSchema, signal, { alwaysEmitImplicit: true }),
+		identity,
+	);
+}
+
+function freezeProviderSettings(value: JsonValue): void {
+	if (value !== null && Object(value) === value) {
+		for (const child of Object.values(value)) freezeProviderSettings(child);
+		Object.freeze(value);
 	}
-	if (
-		data.identity ||
-		transition === "reset" ||
-		data.budgetUsd <= 0 ||
-		data.cycle < 1 ||
-		data.signalKey !==
-			`budget:${expected.tenantId}:${data.thresholdFraction}:${transition}:${data.cycle}`
-	)
-		throw new Error("legacy budget signal identity mismatch");
-	return {
-		key: ciBudgetSignalKey(expected, data.thresholdFraction),
-		watermark: data.cycle,
-		crossed,
-	};
 }
 
 function freezeBudgetPolicy(value: JsonObject): void {
@@ -326,9 +177,47 @@ function freezeBudgetPolicy(value: JsonObject): void {
 	Object.freeze(value);
 }
 
-export function parseCiPolicy(json: string): ParsedCiPolicy {
-	parseBudgetPolicyDocumentJson(json);
-	const policy = fromJsonString(DesiredCiPolicySchema, json);
+function preservesAuthoredFields(
+	input: JsonValue,
+	decoded: JsonValue | undefined,
+): boolean {
+	if (input instanceof Object && decoded instanceof Object) {
+		return Object.entries(input).every(([key, item]) =>
+			preservesAuthoredFields(
+				item,
+				Object.getOwnPropertyDescriptor(decoded, key)?.value,
+			),
+		);
+	}
+	return input === decoded;
+}
+
+export function parseCiPolicy(
+	json: string,
+	providers: CiProviderRegistry,
+): ParsedCiPolicy {
+	const document = parseBudgetPolicyDocumentJson(json);
+	const policy = fromJson(DesiredCiPolicySchema, document);
+	const authoredProviders = Object.getOwnPropertyDescriptor(
+		Object(document),
+		"providers",
+	)?.value;
+	if (
+		Array.isArray(authoredProviders) &&
+		authoredProviders.some(
+			(provider) =>
+				Object.getOwnPropertyDescriptor(Object(provider), "location")?.value ===
+				"",
+		)
+	)
+		throw new Error("empty authored provider location");
+	if (
+		!preservesAuthoredFields(
+			document,
+			toJson(DesiredCiPolicySchema, policy, { alwaysEmitImplicit: true }),
+		)
+	)
+		throw new Error("invalid authored CI policy JSON fields or values");
 	if (!idPattern.test(policy.accountId) || !idPattern.test(policy.tenantId))
 		throw new Error("invalid CI policy account or tenant");
 	if (
@@ -347,11 +236,10 @@ export function parseCiPolicy(json: string): ParsedCiPolicy {
 	)
 		throw new Error("invalid or unsupported CI account budget");
 	if (
-		!["lowest-total-incremental-cost", "min-cost", "maximize-credits"].includes(
-			policy.routing?.strategy ?? "",
-		) ||
-		policy.routing?.noEligibleProvider !== "queue" ||
-		policy.routing?.unknownAllocation !== "zero"
+		!policy.routing ||
+		!["min-cost", "maximize-credits"].includes(policy.routing.strategy) ||
+		policy.routing.noEligibleProvider !== "queue" ||
+		policy.routing.unknownAllocation !== "zero"
 	)
 		throw new Error("unsupported CI routing strategy");
 	const common = ciBudgetPolicy(policy);
@@ -359,7 +247,7 @@ export function parseCiPolicy(json: string): ParsedCiPolicy {
 		common &&
 		(common.tenantId !== policy.tenantId ||
 			!common.workloads.includes("ci") ||
-			common.objective !== ciRoutingObjective(policy.routing?.strategy ?? ""))
+			common.objective !== policy.routing.strategy)
 	)
 		throw new Error(
 			"common budget policy tenant, workload or objective disagrees with CI intent",
@@ -372,20 +260,20 @@ export function parseCiPolicy(json: string): ParsedCiPolicy {
 		if (
 			!idPattern.test(provider.id) ||
 			ids.has(provider.id) ||
-			!providers.has(provider.kind) ||
 			!connectionPattern.test(provider.connectionRef) ||
 			!labelPattern.test(provider.runsOn) ||
 			provider.runsOn.toLowerCase() === "hobo" ||
-			(provider.kind === "github" && isGithubLatestLabel(provider.runsOn)) ||
-			(provider.kind === "local" && provider.runsOn !== "hobo-local-host") ||
-			!providerKindFieldsAllowed(provider)
+			!providers.get(provider.kind)?.acceptsPolicy(provider)
 		)
 			throw new Error("invalid CI provider declaration");
 		ids.add(provider.id);
+		if (provider.settings) freezeProviderSettings(provider.settings);
 		if (provider.capacity.value) Object.freeze(provider.capacity.value);
 		Object.freeze(provider.capacity);
 		Object.freeze(provider);
 	}
+	if (policy.thresholds.length && !common)
+		throw new Error("CI thresholds require a scoped budget policy");
 	if (policy.thresholds.length > 100) throw new Error("too many CI thresholds");
 	const thresholds = new Set<number>();
 	for (const threshold of policy.thresholds) {
@@ -414,8 +302,9 @@ export function defineCiPolicy(
 	input: NonNullable<
 		Parameters<typeof create<typeof DesiredCiPolicySchema>>[1]
 	>,
+	providers: CiProviderRegistry,
 ): ParsedCiPolicy {
-	return parseCiPolicy(JSON.stringify(input));
+	return parseCiPolicy(JSON.stringify(input), providers);
 }
 
 export function effectiveCiAccount(
@@ -448,11 +337,10 @@ export function effectiveCiAccount(
 		...account,
 		budgetMicros: Math.min(
 			account.budgetMicros,
-			policy.budget?.limitMicros ?? 0,
+			policy.budget.limitMicros,
 			common?.limitMicros ?? Number.MAX_SAFE_INTEGER,
 		),
-		routingStrategy:
-			common?.objective ?? ciRoutingObjective(policy.routing?.strategy ?? ""),
+		routingStrategy: policy.routing.strategy,
 		budgetPolicy: policy.budgetPolicy,
 		offers: account.offers.map((offer) => {
 			const intended = policy.providers.find((entry) => entry.id === offer.id);
