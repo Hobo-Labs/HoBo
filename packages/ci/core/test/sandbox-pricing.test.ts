@@ -60,6 +60,9 @@ describe("Sandbox composite costs", () => {
 		expect(sandboxReservationMicros(pricing(), 60, 10)).toBe(9_096_771);
 		const picked = route(account(), [], at, { providers: githubCiProviders });
 		expect(picked?.paidMicros).toBe(9_096_771);
+		expect(
+			picked?.decision.data.candidates[0]?.effectiveMarginalCost,
+		).toBeCloseTo(9_096_771 / 60, 6);
 		expect(picked?.freeMinutes).toBe(0);
 	});
 	it("computes actual usage from the frozen rate card and rounds each charge upwards", () => {
@@ -170,6 +173,8 @@ describe("Sandbox composite costs", () => {
 			id: "one",
 			accountId: a.id,
 			offerId: offer.id,
+			provider: offer.provider,
+			providerAccountId: offer.providerAccountId,
 			state: "reserved",
 			sandboxReservedAllowance: first?.sandboxReservedAllowance,
 		});
@@ -194,6 +199,8 @@ describe("Sandbox composite costs", () => {
 			id: "one",
 			accountId: a.id,
 			offerId: offer.id,
+			provider: offer.provider,
+			providerAccountId: offer.providerAccountId,
 			state: "completed",
 			sandboxUsedAllowance: settlement.usedAllowance,
 			usageCompletedAt: "2026-10-26T11:30:00Z",
@@ -270,6 +277,8 @@ describe("Sandbox composite costs", () => {
 			id: "one",
 			accountId: a.id,
 			offerId: offer.id,
+			provider: offer.provider,
+			providerAccountId: offer.providerAccountId,
 			state: "reserved",
 			sandboxReservedAllowance: first?.sandboxReservedAllowance,
 			reservedPaidMicros: 20,
@@ -307,6 +316,7 @@ describe("Sandbox composite costs", () => {
 				provider: "github",
 				providerAccountId: "gh",
 				enabled: true,
+				backend: "gh-actions",
 				bridgeAcknowledged: true,
 				priceMicrosPerMinute: 1,
 				budgetMicros: 20_000_000,
@@ -321,6 +331,8 @@ describe("Sandbox composite costs", () => {
 		const held = create(LeaseSchema, {
 			accountId: a.id,
 			offerId: sandbox.id,
+			provider: sandbox.provider,
+			providerAccountId: sandbox.providerAccountId,
 			state: "reserved",
 			sandboxReservedAllowance: first?.sandboxReservedAllowance,
 			reservedPaidMicros: first?.paidMicros,
@@ -429,9 +441,9 @@ describe("Sandbox composite costs", () => {
 			);
 			expect(() => sandboxReservationMicros(p, 60, 0)).toThrow();
 		}
-		const legacy = pricing();
-		legacy.proxyVmVcpus = 1;
-		expect(() => sandboxReservationMicros(legacy, 60, 0)).toThrow(
+		const partialProxy = pricing();
+		partialProxy.proxyVmVcpus = 1;
+		expect(() => sandboxReservationMicros(partialProxy, 60, 0)).toThrow(
 			"requires proxy VM",
 		);
 	});

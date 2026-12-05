@@ -31,6 +31,7 @@ import {
 	resolveBindleDeployment,
 	type YardPlacementReceipt,
 } from "@hobo/economics-broker";
+import { ensureIsolatedWasmToolchain } from "@hobo/runtime-wasm";
 import {
 	initStation,
 	listStationIds,
@@ -56,25 +57,17 @@ import {
 	installedHostKinds,
 	isRuntimeInstalled,
 } from "./installed-runtimes.js";
-import { isJsonString } from "./json.js";
-import {
-	OCI_PROVIDER_ID,
-	RUNTIME_PROVIDER_IDS,
-	WASM_SANDBOX_PROVIDER_ID as RUNTIME_WASM_SANDBOX_ID,
-} from "./runtime-catalog.js";
-import { ensureIsolatedWasmToolchain } from "./wasm-sandbox.js";
+import { isJsonObject, isJsonString, parseJsonValue } from "./json.js";
+import { RUNTIME_PROVIDER_IDS } from "./runtime-catalog.js";
 
 // public-contract: embedded broker-runtime document schema id.
 export const EMBEDDED_BROKER_SCHEMA = "hobo.broker-runtime/v1" as const;
 // public-contract: provider id the wasm-sandbox yard registers under.
-export const WASM_SANDBOX_PROVIDER_ID = RUNTIME_WASM_SANDBOX_ID;
-export const LOCAL_PROCESS_PROVIDER_ID = LOCAL_HOST_PROVIDER_ID;
-export { OCI_PROVIDER_ID };
 
 const EMBEDDED_LOCAL_FEE_POLICY_HASH = contentHashOf({
 	schema: "hobo.embedded-local-service-fee/v1",
 	ownerTenantId: "local",
-	providerId: LOCAL_PROCESS_PROVIDER_ID,
+	providerId: LOCAL_HOST_PROVIDER_ID,
 	region: LOCAL_HOST_REGION,
 	unit: "hour",
 	marginalPrice: "0.00",
@@ -155,20 +148,20 @@ export function createYardBrokerCatalog(options: {
 }): BrokerCatalog {
 	const definitions: BrokerCatalogDefinition[] = [
 		definitionEntry({
-			id: `${LOCAL_PROCESS_PROVIDER_ID}:http`,
-			providerId: LOCAL_PROCESS_PROVIDER_ID,
+			id: `${LOCAL_HOST_PROVIDER_ID}:http`,
+			providerId: LOCAL_HOST_PROVIDER_ID,
 			port: "hobo:http-service",
 			marginalPrice: "0.00",
 		}),
 		definitionEntry({
-			id: `${LOCAL_PROCESS_PROVIDER_ID}:web`,
-			providerId: LOCAL_PROCESS_PROVIDER_ID,
+			id: `${LOCAL_HOST_PROVIDER_ID}:web`,
+			providerId: LOCAL_HOST_PROVIDER_ID,
 			port: "hobo:web-app",
 			marginalPrice: "0.00",
 		}),
 		definitionEntry({
-			id: `${LOCAL_PROCESS_PROVIDER_ID}:*`,
-			providerId: LOCAL_PROCESS_PROVIDER_ID,
+			id: `${LOCAL_HOST_PROVIDER_ID}:*`,
+			providerId: LOCAL_HOST_PROVIDER_ID,
 			port: "*",
 			marginalPrice: "0.00",
 		}),
@@ -176,23 +169,16 @@ export function createYardBrokerCatalog(options: {
 	if (options.includeWasmSandbox) {
 		definitions.push(
 			definitionEntry({
-				id: `${WASM_SANDBOX_PROVIDER_ID}:http`,
-				providerId: WASM_SANDBOX_PROVIDER_ID,
+				id: `${RUNTIME_PROVIDER_IDS.wasm}:http`,
+				providerId: RUNTIME_PROVIDER_IDS.wasm,
 				port: "hobo:http-service",
 				features: ["wasm-sandbox"],
 				marginalPrice: "0.00",
 			}),
 			definitionEntry({
-				id: `${WASM_SANDBOX_PROVIDER_ID}:web`,
-				providerId: WASM_SANDBOX_PROVIDER_ID,
+				id: `${RUNTIME_PROVIDER_IDS.wasm}:web`,
+				providerId: RUNTIME_PROVIDER_IDS.wasm,
 				port: "hobo:web-app",
-				features: ["wasm-sandbox"],
-				marginalPrice: "0.00",
-			}),
-			definitionEntry({
-				id: `${WASM_SANDBOX_PROVIDER_ID}:*`,
-				providerId: WASM_SANDBOX_PROVIDER_ID,
-				port: "*",
 				features: ["wasm-sandbox"],
 				marginalPrice: "0.00",
 			}),
@@ -208,17 +194,10 @@ export function createYardBrokerCatalog(options: {
 	if (options.includeOci) {
 		definitions.push(
 			definitionEntry({
-				id: `${OCI_PROVIDER_ID}:http`,
-				providerId: OCI_PROVIDER_ID,
+				id: `${RUNTIME_PROVIDER_IDS.oci}:http`,
+				providerId: RUNTIME_PROVIDER_IDS.oci,
 				port: "hobo:http-service",
 				features: ["kubernetes-oci", "container"],
-				marginalPrice: "0.01",
-			}),
-			definitionEntry({
-				id: `${OCI_PROVIDER_ID}:*`,
-				providerId: OCI_PROVIDER_ID,
-				port: "*",
-				features: ["kubernetes-oci", "container", "component-host"],
 				marginalPrice: "0.01",
 			}),
 			definitionEntry({
@@ -254,7 +233,7 @@ export function defaultEmbeddedPolicySet(
 				allowedProviders: [],
 				deniedProviders: options.preferWasmSandbox
 					? []
-					: [WASM_SANDBOX_PROVIDER_ID],
+					: [RUNTIME_PROVIDER_IDS.wasm],
 				allowedRegions: [],
 				requireExplicitCamps: false,
 			},
@@ -276,14 +255,24 @@ export function loadEmbeddedBrokerState(
 ): EmbeddedBrokerState | null {
 	const path = brokerStatePath(hoboHome);
 	if (!existsSync(path)) return null;
-	try {
-		// SAFETY: assertion required at this I/O or test boundary.
-		const raw = JSON.parse(readFileSync(path, "utf8")) as EmbeddedBrokerState;
-		if (raw.schemaVersion !== EMBEDDED_BROKER_SCHEMA) return null;
-		return raw;
-	} catch {
-		return null;
-	}
+	const raw = parseJsonValue(readFileSync(path, "utf8"));
+	if (
+		!isJsonObject(raw) ||
+		raw.schemaVersion !== EMBEDDED_BROKER_SCHEMA ||
+		!isJsonString(raw.brokerId) ||
+		!isJsonString(raw.catalogHash) ||
+		!isJsonString(raw.updatedAt)
+	)
+		throw new TypeError("invalid embedded broker state");
+	return {
+		schemaVersion: EMBEDDED_BROKER_SCHEMA,
+		brokerId: raw.brokerId,
+		preferredComponentHost: normalizeComponentHostKind(
+			raw.preferredComponentHost,
+		),
+		catalogHash: raw.catalogHash,
+		updatedAt: raw.updatedAt,
+	};
 }
 
 export function saveEmbeddedBrokerState(
@@ -321,7 +310,7 @@ export async function ensureEmbeddedBroker(
 	const ociInstalled = installed.includes("oci");
 
 	let wasmAvailable = false;
-	if (wasmInstalled || options.preferWasmSandbox !== false) {
+	if (wasmInstalled) {
 		try {
 			await ensureIsolatedWasmToolchain({
 				hoboHome,
@@ -331,9 +320,7 @@ export async function ensureEmbeddedBroker(
 			wasmAvailable = true;
 		} catch {
 			wasmAvailable = false;
-			emit(
-				"hobo broker-runtime: local process yard is the default (isolated-wasm not equipped)",
-			);
+			emit("hobo broker-runtime: wasm component host is unavailable");
 		}
 	}
 
@@ -353,16 +340,8 @@ export async function ensureEmbeddedBroker(
 		}
 	}
 
-	const includeWasm = wasmInstalled && wasmAvailable;
 	const includeOci = ociInstalled && ociReady;
-	const defaultWasm =
-		!wasmInstalled &&
-		wasmAvailable &&
-		options.preferWasmSandbox !== false &&
-		installed.length === 1 &&
-		installed[0] === "local";
-
-	const preferWasm = includeWasm || defaultWasm;
+	const preferWasm = wasmInstalled && wasmAvailable;
 	const existing = loadEmbeddedBrokerState(hoboHome);
 	const brokerId = existing?.brokerId ?? `broker:local/${hostname()}`;
 	const catalog = createYardBrokerCatalog({
@@ -685,7 +664,7 @@ export async function resolveBindlePlacement(options: {
 			if (
 				input.ownerTenantId !== "local" ||
 				nativeHost === undefined ||
-				input.providerId !== LOCAL_PROCESS_PROVIDER_ID ||
+				input.providerId !== LOCAL_HOST_PROVIDER_ID ||
 				!runtimeRequirementsCurrent() ||
 				requiredRuntimes.length !== 0 ||
 				declaredRuntimes.some((runtime) => runtime !== "local") ||
@@ -693,10 +672,8 @@ export async function resolveBindlePlacement(options: {
 				input.request.spendEstimateUsd !== 0 ||
 				input.placements.some(
 					(placement) =>
-						placement.providerId !== LOCAL_PROCESS_PROVIDER_ID ||
-						!placement.definitionId.startsWith(
-							`${LOCAL_PROCESS_PROVIDER_ID}:`,
-						) ||
+						placement.providerId !== LOCAL_HOST_PROVIDER_ID ||
+						!placement.definitionId.startsWith(`${LOCAL_HOST_PROVIDER_ID}:`) ||
 						placement.region !== LOCAL_HOST_REGION ||
 						placement.unit !== "hour" ||
 						placement.marginalPrice !== "0.00",
@@ -825,12 +802,8 @@ export function describeBrokerRuntime(hoboHome: string = defaultHoboHome()) {
 export function defaultComponentHostFromBroker(
 	hoboHome: string = defaultHoboHome(),
 ): ComponentHostKind {
-	const raw =
+	return (
 		loadEmbeddedBrokerState(hoboHome)?.preferredComponentHost ??
-		DEFAULT_COMPONENT_HOST;
-	try {
-		return normalizeComponentHostKind(raw);
-	} catch {
-		return DEFAULT_COMPONENT_HOST;
-	}
+		DEFAULT_COMPONENT_HOST
+	);
 }

@@ -8,16 +8,13 @@ export function isSandboxOffer(
 }
 
 export function isIsolatedContainerOffer(
-	offer: Pick<Offer, "provider" | "backend">,
+	offer: Pick<Offer, "provider" | "backend" | "runsOn">,
 ): boolean {
-	return (
-		(offer.provider === "hobo-box-worker" || offer.provider === "kubernetes") &&
-		offer.backend === "isolated-container"
-	);
+	return isIsolatedProvider(offer.provider, offer.backend, offer.runsOn);
 }
 
 export function isIsolatedHostOffer(
-	offer: Pick<Offer, "provider" | "backend">,
+	offer: Pick<Offer, "provider" | "backend" | "runsOn">,
 ): boolean {
 	return isSandboxOffer(offer) || isIsolatedContainerOffer(offer);
 }

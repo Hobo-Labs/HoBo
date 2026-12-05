@@ -337,8 +337,7 @@ function programForOperation(
 	ctx: Pick<ReconcileContext, "deploymentId" | "tenant">,
 	resource: ResourcePlan,
 	action: "apply" | "destroy",
-	executor: Pick<Executor, "driver" | "legacyDriver"> | undefined,
-	pending: EventEnvelope | undefined,
+	executor: Pick<Executor, "driver"> | undefined,
 ): IacProgram {
 	const program = iacProgramFor(
 		ctx.deploymentId,
@@ -347,16 +346,6 @@ function programForOperation(
 		ctx.tenant,
 		executor?.driver,
 	);
-	if (executor?.legacyDriver !== undefined && isJsonObject(pending?.data)) {
-		const legacy = iacProgramFor(
-			ctx.deploymentId,
-			resource,
-			action,
-			ctx.tenant,
-			executor.legacyDriver,
-		);
-		if (pending.data.programHash === iacProgramHash(legacy)) return legacy;
-	}
 	return program;
 }
 
@@ -425,20 +414,14 @@ export function pendingApplyGeneration(
 	events: readonly EventEnvelope[],
 	resource: ResourcePlan,
 	ctx: Pick<ReconcileContext, "tenant" | "deploymentId">,
-	executor?: Pick<Executor, "driver" | "legacyDriver">,
+	executor?: Pick<Executor, "driver">,
 ): string | undefined {
 	const pending = latestOperation(
 		events,
 		CLOUD_EVENTS.ResourceProvisioning,
 		resource.name,
 	);
-	const program = programForOperation(
-		ctx,
-		resource,
-		"apply",
-		executor,
-		pending,
-	);
+	const program = programForOperation(ctx, resource, "apply", executor);
 	const programHash = iacProgramHash(program);
 	const generation = operationGeneration(pending, {
 		type: CLOUD_EVENTS.ResourceProvisioning,
@@ -567,13 +550,7 @@ export async function reconcileResource(
 		let pending = latestOperation(events, type, resource.name);
 		const resuming =
 			snapshot.state === "Provisioning" || snapshot.state === "Updating";
-		const program = programForOperation(
-			ctx,
-			resource,
-			"apply",
-			deps.executor,
-			resuming ? pending : undefined,
-		);
+		const program = programForOperation(ctx, resource, "apply", deps.executor);
 		const programHash = iacProgramHash(program);
 		const operationScope = {
 			type,
@@ -946,7 +923,6 @@ export async function destroyResource(
 			resource,
 			"destroy",
 			deps.executor,
-			resuming ? pending : undefined,
 		);
 		const programHash = iacProgramHash(program);
 		const specHash = desiredSpecHash(resource);

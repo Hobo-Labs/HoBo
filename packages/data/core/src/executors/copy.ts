@@ -608,45 +608,26 @@ function channelOf(context: CopyContext): ForwardChannel {
 		: nativeChannel(context, context.native);
 }
 
-/**
- * The token of the fence a cutover was decided under.
- *
- * The journal holds only the token's digest — a fence token is a credential
- * and a journal is evidence. So a later phase, or a resumed run, asks the
- * store again: raising a raised fence answers its token. The digest then says
- * whether that fence is still the one the decision was made under.
- *
- * The store is asked first whether the fence is up at all, and it is "raised"
- * only when it is. A fence that is down was lifted behind the migration's
- * back — or the migration has since been rolled back and this driver has not
- * noticed — and raising a fresh one would refuse writes on a store that may
- * be the authority. Either way the old side may have taken writes, and the
- * run holds for a person.
- */
 async function cutOverFenceToken(
 	context: CopyContext,
 	recorded: JsonObject,
 ): Promise<string> {
 	const { options } = context;
 	const fence = requirePort(options.source, "fence");
-	const status = await fence.status(options.scope);
-	if (!status.fenced) {
+	const standing = await fence.heldToken(options.scope);
+	if (standing === undefined) {
 		throw new MigrationHold(
 			"soak",
 			"the fence the cutover was decided under is no longer raised on the old authority; it may have taken writes",
 		);
 	}
-	const grant = await fence.raise({
-		scope: options.scope,
-		reason: `migration ${options.runtime.migrationId}`,
-	});
-	if (fenceTokenDigest(grant.fenceToken) !== recorded.fenceTokenDigest) {
+	if (fenceTokenDigest(standing) !== recorded.fenceTokenDigest) {
 		throw new MigrationHold(
 			"soak",
 			"the fence on the old authority is not the one the cutover was decided under; it was lifted and raised again, and the old side may have taken writes",
 		);
 	}
-	return grant.fenceToken;
+	return standing;
 }
 
 function cutOverCheckpoint(context: CopyContext): JsonObject {
@@ -672,29 +653,6 @@ export const FENCE_NOT_OWNED = "FENCE_NOT_OWNED";
 
 export const ROLLBACK_TARGET_UNREACHABLE = "ROLLBACK_TARGET_UNREACHABLE";
 
-/**
- * Raise this migration's fence on a side and answer its token — or hold,
- * when a fence is already standing there that the journal cannot show to be
- * this migration's own.
- *
- * The port cannot say who raised a fence; raising a raised one answers its
- * token to anyone. So ownership is proven from the journal: the digest of
- * every token a raise answered is recorded (`FenceRaised`), and a standing
- * fence is this migration's when its token digests to the last one recorded
- * for the side. Three cases follow from what the journal holds:
- *
- * - **No request on record** — the fence is somebody else's. Hold.
- * - **A request whose answer was never recorded** — the run died between the
- *   raise and its record. The fence went up after this migration's journaled
- *   request, so it is taken to be the one requested and its digest is recorded
- *   now. (A fence someone else raised in that same instant cannot be told
- *   apart; the port offers nothing to tell them apart with.)
- * - **A recorded digest** — a match is this migration's fence; anything else
- *   is somebody else's, and the run holds. A matching fence that a hold was
- *   journaled against is not decided under again: the driver that held may
- *   still have its release in flight. It is released and raised afresh, so
- *   that late release names a token that no longer opens anything.
- */
 async function raiseOwnedFence(
 	context: CopyContext,
 	side: FenceSide,
@@ -708,8 +666,8 @@ async function raiseOwnedFence(
 	);
 	const scope = side === "source" ? options.scope : targetScope;
 	const reason = `migration ${options.runtime.migrationId}`;
-	const status = await port.status(scope);
-	if (status.fenced) {
+	const standing = await port.heldToken(scope);
+	if (standing !== undefined) {
 		const claim = run.fenceClaim(side);
 		const foreign = (): MigrationHold =>
 			new MigrationHold(
@@ -717,15 +675,13 @@ async function raiseOwnedFence(
 				`${FENCE_NOT_OWNED}: the ${side} is already fenced, and not by a fence this migration can prove it raised; it was neither adopted nor released`,
 			);
 		if (claim === undefined) throw foreign();
-		// Raising a raised fence answers its token and changes nothing.
-		const standing = await port.raise({ scope, reason });
 		if (claim.pending) {
-			await run.recordFence(side, phase, standing.fenceToken);
-			return standing.fenceToken;
+			await run.recordFence(side, phase, standing);
+			return standing;
 		}
-		if (fenceTokenDigest(standing.fenceToken) !== claim.digest) throw foreign();
-		if (!claim.abandoned) return standing.fenceToken;
-		await port.release({ scope, fenceToken: standing.fenceToken });
+		if (fenceTokenDigest(standing) !== claim.digest) throw foreign();
+		if (!claim.abandoned) return standing;
+		await port.release({ scope, fenceToken: standing });
 	}
 	await run.requestFence(side, phase);
 	const grant = await port.raise({ scope, reason });
@@ -862,17 +818,9 @@ async function releaseStrandedTargetFence(context: CopyContext): Promise<void> {
 	const fence = options.target.fence;
 	const claim = run.fenceClaim("target");
 	if (fence === undefined || claim === undefined) return;
-	const status = await fence.status(targetScope);
-	if (!status.fenced) return;
-	// Raising a raised fence answers its token and changes nothing.
-	const standing = await fence.raise({
-		scope: targetScope,
-		reason: `migration ${options.runtime.migrationId}`,
-	});
-	if (
-		!claim.pending &&
-		fenceTokenDigest(standing.fenceToken) !== claim.digest
-	) {
+	const standing = await fence.heldToken(targetScope);
+	if (standing === undefined) return;
+	if (!claim.pending && fenceTokenDigest(standing) !== claim.digest) {
 		throw new MigrationHold(
 			"soak",
 			`${FENCE_NOT_OWNED}: the new authority is fenced, and not by a fence this migration can prove it raised; it was not released`,
@@ -882,7 +830,7 @@ async function releaseStrandedTargetFence(context: CopyContext): Promise<void> {
 		"soak",
 		"an interrupted rollback attempt left the new authority fenced; its fence was released",
 	);
-	await fence.release({ scope: targetScope, fenceToken: standing.fenceToken });
+	await fence.release({ scope: targetScope, fenceToken: standing });
 	throw hold;
 }
 
@@ -945,12 +893,11 @@ function soakPhase(context: CopyContext): Promise<JsonObject> {
 }
 
 function erasureWindowStart(context: CopyContext): string {
-	const { run } = context;
 	const cutOver = cutOverCheckpoint(context);
 	if (isJsonString(cutOver.fencedFrom)) return cutOver.fencedFrom;
-	return (
-		run.firstText(MIGRATION_EVENTS.Planned, "plannedAt") ??
-		run.checkpointText("fence-and-flip", "cutOverAt")
+	throw new DataCoreError(
+		"UNSUPPORTED_MIGRATION_EVIDENCE",
+		"The source fence request is missing from the cutover decision",
 	);
 }
 

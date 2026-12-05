@@ -26,11 +26,8 @@ import {
 const PACKAGE = join(import.meta.dirname, "..");
 const REPO = join(PACKAGE, "..", "..");
 const BIN = join(PACKAGE, "dist", "bin", "hobo.js");
-const RELAY_YARD = join(REPO, "packages/providers/ci/vercel/deploy/yard.ts");
-const RELAY_DELIVERY = join(
-	REPO,
-	"packages/providers/ci/vercel/deploy/delivery.ts",
-);
+const RELAY_YARD = join(REPO, "apps/relay/deploy/yard.ts");
+const RELAY_DELIVERY = join(REPO, "apps/relay/deploy/delivery.ts");
 const RELEASE_DELIVERY = join(REPO, "deploy/release/train.delivery.ts");
 const RUNNER_FLEET = join(
 	REPO,
@@ -149,6 +146,23 @@ describe("topology files (parse once with the generated schemas)", () => {
 		expect(box?.labels["hobo.ci/runner-fleet"]).toBe("true");
 		expect(box?.stationId).toBe("local");
 		expect(box?.management).toBe(CampManagement.MANAGED);
+	});
+
+	it.each([
+		undefined,
+		" \t",
+	])("refuses an undeclared environment on a Camp and on a nested Yard Camp (%j)", (envType) => {
+		const options = { stationId: "local", source: "topology.ts" };
+		const camps = [{ ...fixture("runner-camp.json"), envType }];
+		const yard = { ...RELAY, camps: [{ kind: "camp", id: "prod", envType }] };
+		expect(parseTopologyExports({ camps }, options)).toMatchObject({
+			ok: false,
+			code: "cd-topology-invalid",
+		});
+		expect(parseTopologyExports({ default: yard }, options)).toMatchObject({
+			ok: false,
+			code: "cd-topology-invalid",
+		});
 	});
 
 	it("keeps a Camp's CD identity when its physical Yard changes", () => {

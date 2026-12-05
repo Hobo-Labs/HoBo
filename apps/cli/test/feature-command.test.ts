@@ -1,4 +1,5 @@
 import { featureSpecsToStoreInputs, features } from "@hobo/bindles";
+import { type CommandRunInput, parseArgv } from "@hobo/commands";
 import {
 	createHarness,
 	createLocalFeatureClient,
@@ -7,18 +8,43 @@ import {
 import { createFlagEmulator, createTestHarness } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 import { createFeatureCommand } from "../src/feature-command.js";
-import { isJsonBoolean, isJsonObject, type JsonObject } from "../src/json.js";
+import { isJsonBoolean, isJsonObject } from "../src/json.js";
 
-function runInput(args: string[], flags: JsonObject = {}) {
+function runInput(args: string[]): CommandRunInput {
+	const parsed = parseArgv(["feature", ...args], { cwd: "/tmp" });
 	return {
-		args,
-		flags,
-		context: { cwd: "/tmp", projectDir: "/tmp" },
+		verb: "feature",
+		args: parsed.args,
+		flags: parsed.flags,
+		context: {
+			cwd: parsed.cwd,
+			projectDir: null,
+			identity: null,
+			clients: { readApi: "local", runtime: "local" },
+		},
 		emitProgress: () => {},
 	};
 }
 
 describe("hobo feature (OpenFeature observe)", () => {
+	it("honours the declared state and preserves it across a percent-only edit", async () => {
+		const store = new FeatureFlagStore();
+		const cmd = createFeatureCommand({ store });
+		await cmd.run(runInput(["set", "checkout", "--state", "DISABLED"]));
+		await cmd.run(runInput(["set", "checkout", "--percent", "60"]));
+		expect(store.get("checkout")).toMatchObject({
+			state: "DISABLED",
+			percentage: 60,
+		});
+		expect(() => runInput(["set", "checkout", "--enabled", "false"])).toThrow(
+			/Unknown option/u,
+		);
+		const invalid = await cmd.run(
+			runInput(["set", "checkout", "--state", "typo"]),
+		);
+		expect(invalid.ok).toBe(false);
+		expect(store.get("checkout")?.state).toBe("DISABLED");
+	});
 	it("runs the real feature command against the graph's swappable flag port", async () => {
 		let writes = 0;
 		const harness = createTestHarness({
@@ -60,13 +86,13 @@ describe("hobo feature (OpenFeature observe)", () => {
 			const store = graph.flag("flags");
 			const cmd = createFeatureCommand({ store, env: {} });
 			const set = await cmd.run(
-				runInput(["set", "checkout"], { percent: 100 }) as never,
+				runInput(["set", "checkout", "--percent", "100"]),
 			);
 			expect(set.ok).toBe(true);
 			expect(writes).toBe(1);
 			expect(store.get("checkout")?.percentage).toBe(100);
 			const result = await cmd.run(
-				runInput(["eval", "checkout"], { subject: "alice" }) as never,
+				runInput(["eval", "checkout", "--subject", "alice"]),
 			);
 			expect(result.ok).toBe(true);
 			expect(result.data?.value).toBe(true);
@@ -79,13 +105,11 @@ describe("hobo feature (OpenFeature observe)", () => {
 		const store = new FeatureFlagStore();
 		const cmd = createFeatureCommand({ store, env: {} });
 
-		const set = await cmd.run(
-			runInput(["set", "checkout"], { percent: 40 }) as never,
-		);
+		const set = await cmd.run(runInput(["set", "checkout", "--percent", "40"]));
 		expect(set.ok).toBe(true);
 		expect(store.get("checkout")?.percentage).toBe(40);
 
-		const list = await cmd.run(runInput(["list"]) as never);
+		const list = await cmd.run(runInput(["list"]));
 		expect(list.ok).toBe(true);
 		expect(list.data?.openFeatureOnly).toBe(true);
 		expect(
@@ -96,16 +120,20 @@ describe("hobo feature (OpenFeature observe)", () => {
 		).toBe(true);
 
 		const evald = await cmd.run(
-			runInput(["eval", "checkout"], {
-				tenant: "acme",
-				subject: "user:alice",
-			}) as never,
+			runInput([
+				"eval",
+				"checkout",
+				"--tenant",
+				"acme",
+				"--subject",
+				"user:alice",
+			]),
 		);
 		expect(evald.ok).toBe(true);
 		expect(evald.data?.provider).toBe("hobo-feature-flag");
 		expect(isJsonBoolean(evald.data?.value)).toBe(true);
 
-		const kill = await cmd.run(runInput(["kill", "checkout"]) as never);
+		const kill = await cmd.run(runInput(["kill", "checkout"]));
 		expect(kill.ok).toBe(true);
 		expect(store.get("checkout")?.killSwitch).toBe(true);
 	});
@@ -113,10 +141,10 @@ describe("hobo feature (OpenFeature observe)", () => {
 	it("canary and experiment status are native subcommands", async () => {
 		const store = new FeatureFlagStore();
 		const cmd = createFeatureCommand({ store, env: {} });
-		const canary = await cmd.run(runInput(["canary"]) as never);
+		const canary = await cmd.run(runInput(["canary", "status"]));
 		expect(canary.ok).toBe(true);
 		expect(canary.code).toBe("HOBO_CANARY_STATUS");
-		const exp = await cmd.run(runInput(["experiment"]) as never);
+		const exp = await cmd.run(runInput(["experiment", "status"]));
 		expect(exp.ok).toBe(true);
 		expect(exp.code).toBe("HOBO_EXPERIMENT_STATUS");
 	});

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { toJsonString } from "@bufbuild/protobuf";
 import { DesiredCiPolicySchema, defineCiPolicy } from "@hobo/ci-core";
@@ -45,7 +48,7 @@ const basePolicy = () =>
 						limitMicros: 1_000_000,
 					},
 					routing: {
-						strategy: "lowest-total-incremental-cost",
+						strategy: "min-cost",
 						noEligibleProvider: "queue",
 						unknownAllocation: "zero",
 					},
@@ -109,7 +112,21 @@ describe("engine-aware CI routing", () => {
 		const repoRoot = fileURLToPath(new URL("../../../../..", import.meta.url));
 		const engines = await inventoryCiEnginesFromRepository(repoRoot);
 		expect(engines).toContain("gh-actions");
+		expect(engines).toContain("vercel");
 		expect(engines.length).toBeGreaterThan(1);
+	});
+
+	it("inventories the relay app as the vercel engine", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-engine-inventory-"));
+		try {
+			expect(await inventoryCiEnginesFromRepository(root)).toEqual([
+				"gh-actions",
+			]);
+			mkdirSync(join(root, "apps", "relay"), { recursive: true });
+			expect(await inventoryCiEnginesFromRepository(root)).toEqual(["vercel"]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	it("resolveCiRelayRoute carries engine id and override origin", () => {

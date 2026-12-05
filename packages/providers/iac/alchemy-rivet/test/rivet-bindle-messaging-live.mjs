@@ -61,9 +61,6 @@ const reservePort = () =>
 	});
 const ports = await Promise.all(Array.from({ length: 3 }, reservePort));
 const [enginePort, peerPort, metricsPort] = ports.map(([port]) => port);
-for (const [, server] of ports)
-	await new Promise((resolve) => server.close(resolve));
-
 process.env.HOBO_TEST_TOPIC_EXPIRY = String(Date.now() + 120_000);
 const {
 	application,
@@ -118,6 +115,8 @@ const config = {
 };
 const configFile = join(process.cwd(), "engine.json");
 await writeFile(configFile, JSON.stringify(config));
+for (const [, server] of ports)
+	await new Promise((resolve) => server.close(resolve));
 const engine = spawn(getEnginePath(), ["--config", configFile], {
 	stdio: ["ignore", "pipe", "pipe"],
 });
