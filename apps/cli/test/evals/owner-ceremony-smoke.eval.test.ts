@@ -31,6 +31,7 @@ import {
 	fakeVercelCli,
 	readStagedBuilds,
 } from "./support/fake-providers.js";
+import { ceremonyProcessEnv } from "./support/smoke-env.js";
 import { startTlsWorld } from "./support/tls-world.js";
 
 // SMOKE: the real `hobo-mcp` binary, as the owner's host runs it on a remote
@@ -50,8 +51,6 @@ const message = z.record(z.string(), z.json());
 type Message = z.infer<typeof message>;
 
 function startServer(env: NodeJS.ProcessEnv) {
-	const config = env.XDG_CONFIG_HOME;
-	if (!config) throw new Error("A synthetic config directory is required.");
 	const launcher = z
 		.object({
 			mcpServers: z.object({
@@ -62,19 +61,7 @@ function startServer(env: NodeJS.ProcessEnv) {
 		.mcpServers.hobo;
 	const child = spawn(launcher.command, launcher.args, {
 		cwd: REPO,
-		env: {
-			...env,
-			XDG_STATE_HOME: path.join(config, "state"),
-			OTEL_EXPORTER_OTLP_ENDPOINT: "",
-			CLAUDE_CODE_REMOTE: "",
-			CODESPACES: "",
-			GITPOD_WORKSPACE_ID: "",
-			CODER: "",
-			REMOTE_CONTAINERS: "",
-			DEVCONTAINER: "",
-			CLOUD_SHELL: "",
-			SSH_CONNECTION: "",
-		},
+		env: ceremonyProcessEnv(env),
 		stdio: ["pipe", "pipe", "pipe"],
 	});
 	const inbox: Message[] = [];
@@ -203,6 +190,9 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			...process.env,
 			XDG_CONFIG_HOME: config,
 			OTEL_EXPORTER_OTLP_ENDPOINT: "http://telemetry.invalid:4318",
+			ACTIONS_ID_TOKEN_REQUEST_URL: "http://telemetry.invalid:4318/token",
+			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-runner-token",
+			TURBO_API: "http://telemetry.invalid:4318",
 			CLAUDE_CODE_REMOTE: "true",
 			HOBO_VERCEL_CLI: vercelCli.cli,
 			GITHUB_HEAD_REF: process.env.GITHUB_HEAD_REF || "hobo-smoke",
@@ -370,6 +360,9 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			...process.env,
 			XDG_CONFIG_HOME: config,
 			OTEL_EXPORTER_OTLP_ENDPOINT: "http://telemetry.invalid:4318",
+			ACTIONS_ID_TOKEN_REQUEST_URL: "http://telemetry.invalid:4318/token",
+			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-runner-token",
+			TURBO_API: "http://telemetry.invalid:4318",
 			CLAUDE_CODE_REMOTE: "true",
 			HTTPS_PROXY: world.proxyUrl,
 			https_proxy: world.proxyUrl,
