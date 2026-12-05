@@ -52,7 +52,8 @@ async function evaluate(
 		| "reservation-bound"
 		| "reservation-digest"
 		| "reservation-scope"
-		| "expire-during-reservation",
+		| "expire-during-reservation"
+		| "reservation-mutated-later",
 ) {
 	let now = "2026-10-29T12:00:00Z";
 	const dir = mkdtempSync(join(tmpdir(), "yard-competing-quotes-"));
@@ -311,6 +312,12 @@ async function evaluate(
 						...authority,
 						reserve(input: Parameters<typeof authority.reserve>[0]) {
 							const held = authority.reserve(input);
+							if (mode === "reservation-mutated-later") {
+								queueMicrotask(() => {
+									held.quoteId = "mutated-after-return";
+								});
+								return held;
+							}
 							if (mode === "expire-during-reservation")
 								now = "2026-10-31T00:00:00Z";
 							if (mode === "reservation-quote")
@@ -614,5 +621,14 @@ it("retains the hold when a competing quote expires during reservation", async (
 	const { result, reserved } = await evaluate("expire-during-reservation");
 	expect(result.outcome).toBe("rejected");
 	expect(result.receipt).toBeUndefined();
+	expect(reserved).toBe(50);
+});
+
+it("snapshots returned reservation evidence before later host mutation", async () => {
+	const { result, reserved } = await evaluate("reservation-mutated-later");
+	expect(result.outcome).toBe("resolved");
+	expect(result.receipt?.budgetReservation?.quoteId).toBe(
+		result.receipt?.hostingQuote?.quoteId,
+	);
 	expect(reserved).toBe(50);
 });

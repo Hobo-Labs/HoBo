@@ -9,6 +9,7 @@ import {
 	type BudgetIdentity,
 	BudgetIdentitySchema,
 	type BudgetReservation,
+	BudgetReservationSchema,
 	budgetIdentityKey,
 	type HostingPolicyProof,
 	HostingPolicyProofSchema,
@@ -128,6 +129,35 @@ function hostingWorkDigest(input: {
 		...input,
 		generationPlanHash: input.generationPlanHash ?? "",
 	});
+}
+
+function reservationScopesMatch(
+	reservation: BudgetReservation,
+	quote: HostingQuote,
+): boolean {
+	const accounts = (rows: typeof quote.providerAccounts) =>
+		JSON.stringify(
+			rows
+				.map((row) =>
+					JSON.stringify([row.providerAccountId, row.liabilityMicros]),
+				)
+				.sort(),
+		);
+	const claims = (rows: typeof quote.entitlementClaims) =>
+		JSON.stringify(
+			rows
+				.map((row) =>
+					JSON.stringify([row.kind, row.bucketId, row.unit, row.units]),
+				)
+				.sort(),
+		);
+	return (
+		!reservation.unboundedExposure &&
+		reservation.financialPlanHash === quote.financialPlanHash &&
+		accounts(reservation.providerAccounts) ===
+			accounts(quote.providerAccounts) &&
+		claims(reservation.entitlementClaims) === claims(quote.entitlementClaims)
+	);
 }
 
 export interface YardHostingWorkCandidate {
@@ -629,6 +659,8 @@ export async function resolveBindleDeployment(
 				reservation.quoteId === binding.quoteId &&
 				reservation.quoteDigest === binding.quoteDigest &&
 				reservation.reservedMicros === binding.reservedMicros &&
+				hostingQuote !== undefined &&
+				reservationScopesMatch(reservation, hostingQuote) &&
 				reservation.identity !== undefined &&
 				budgetIdentityKey(reservation.identity) === binding.identityKey &&
 				(reservation.executionDigest === binding.executionDigest ||
@@ -1117,33 +1149,20 @@ export async function resolveBindleDeployment(
 				);
 		}
 		if (generationPlanHash) generationBudgetReserveAttempted = true;
-		budgetReservation = context.authority.reserve({
-			reservationId,
-			requestDigest,
-			quote: reservedQuote,
-			identity: reservedIdentity,
-			expectedSeq: ledger.seq,
-			now: reserveNow,
-		});
+		budgetReservation = clone(
+			BudgetReservationSchema,
+			context.authority.reserve({
+				reservationId,
+				requestDigest,
+				quote: reservedQuote,
+				identity: reservedIdentity,
+				expectedSeq: ledger.seq,
+				now: reserveNow,
+			}),
+		);
 		if (budgetReservation.status !== "held")
 			throw new Error(
 				"existing terminal or uncertain commitment cannot authorize a new execution",
-			);
-		const accountScope = (rows: typeof quote.providerAccounts) =>
-			JSON.stringify(
-				rows
-					.map((row) =>
-						JSON.stringify([row.providerAccountId, row.liabilityMicros]),
-					)
-					.sort(),
-			);
-		const entitlementScope = (rows: typeof quote.entitlementClaims) =>
-			JSON.stringify(
-				rows
-					.map((row) =>
-						JSON.stringify([row.kind, row.bucketId, row.unit, row.units]),
-					)
-					.sort(),
 			);
 		if (
 			budgetReservation.reservationId !== reservationId ||
@@ -1151,15 +1170,10 @@ export async function resolveBindleDeployment(
 			budgetReservation.quoteId !== quote.quoteId ||
 			budgetReservation.quoteDigest !== quoteDigest ||
 			budgetReservation.reservedMicros !== quote.liabilityBoundMicros ||
-			budgetReservation.unboundedExposure ||
-			budgetReservation.financialPlanHash !== quote.financialPlanHash ||
+			!reservationScopesMatch(budgetReservation, quote) ||
 			!budgetReservation.identity ||
 			budgetIdentityKey(budgetReservation.identity) !==
-				budgetIdentityKey(ledger.identity) ||
-			accountScope(budgetReservation.providerAccounts) !==
-				accountScope(quote.providerAccounts) ||
-			entitlementScope(budgetReservation.entitlementClaims) !==
-				entitlementScope(quote.entitlementClaims)
+				budgetIdentityKey(ledger.identity)
 		)
 			throw new Error(
 				"budget reservation binding is unverified; reconcile reservation",
@@ -1556,6 +1570,8 @@ export async function resolveBindleDeployment(
 						reservation.quoteId === budgetClaimBinding.quoteId &&
 						reservation.quoteDigest === budgetClaimBinding.quoteDigest &&
 						reservation.reservedMicros === budgetClaimBinding.reservedMicros &&
+						hostingQuote &&
+						reservationScopesMatch(reservation, hostingQuote) &&
 						reservation.identity &&
 						budgetIdentityKey(reservation.identity) ===
 							budgetClaimBinding.identityKey &&
@@ -1728,12 +1744,15 @@ export async function resolveBindleDeployment(
 						"hosting context changed before generation claim; reconcile reservation",
 					);
 				budgetExecutionClaimAttempted = true;
-				const claimed = financial.authority.claimExecution({
-					reservationId,
-					requestDigest,
-					executionDigest,
-					expectedSeq: head.seq,
-				});
+				const claimed = clone(
+					BudgetReservationSchema,
+					financial.authority.claimExecution({
+						reservationId,
+						requestDigest,
+						executionDigest,
+						expectedSeq: head.seq,
+					}),
+				);
 				if (
 					!budgetClaimMatches(claimed) ||
 					!budgetClaimMatches(financial.authority.lookup(reservationId)) ||
