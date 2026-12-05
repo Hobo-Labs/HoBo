@@ -21,8 +21,8 @@ import { Bucket, BucketProvider } from "@alchemy.run/aws/S3";
 import { Secret, SecretProvider } from "@alchemy.run/aws/SecretsManager";
 import { Topic, TopicProvider } from "@alchemy.run/aws/SNS";
 import { Queue, QueueProvider } from "@alchemy.run/aws/SQS";
-import * as KMS from "@distilled.cloud/aws/kms";
 import * as AppConfig from "@distilled.cloud/aws/appconfig";
+import * as KMS from "@distilled.cloud/aws/kms";
 import * as AwsRetry from "@distilled.cloud/aws/Retry";
 import * as SecretsManager from "@distilled.cloud/aws/secrets-manager";
 import * as SNS from "@distilled.cloud/aws/sns";
@@ -51,6 +51,7 @@ import {
 } from "@hobo/runtime-core/durable-messaging-host";
 import { runDurableTopicJournalWithStore } from "@hobo/runtime-core/durable-topic-journal";
 import { reduceDurableTopic } from "@hobo/runtime-core/durable-topic-reducer";
+import { AdoptPolicy } from "alchemy/AdoptPolicy";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
@@ -104,13 +105,13 @@ import {
 	awsDynamoDurableQueueMappers,
 	withAwsDynamoDurableQueue,
 } from "../src/aws-queue-mapper.js";
-import { createAwsS3Store } from "../src/aws-s3.js";
-import { awsS3BindleMappers, withAwsS3 } from "../src/aws-s3-mapper.js";
-import { createAwsS3WitHost } from "../src/aws-s3-wit.js";
 import {
 	awsRolloutStrategyMappers,
 	withAwsRolloutStrategies,
 } from "../src/aws-rollout-strategy.js";
+import { createAwsS3Store } from "../src/aws-s3.js";
+import { awsS3BindleMappers, withAwsS3 } from "../src/aws-s3-mapper.js";
+import { createAwsS3WitHost } from "../src/aws-s3-wit.js";
 import {
 	type AwsSecretStore,
 	createAwsSecretStore,
@@ -129,6 +130,11 @@ import {
 	awsDynamoDurableTopicMappers,
 	withAwsDynamoDurableTopic,
 } from "../src/aws-topic-mapper.js";
+
+import {
+	type VercelSqsTagRequest,
+	withVercelSqsTags,
+} from "./vercel-sqs-tags.js";
 
 interface TopicJournalRequest {
 	readonly operation: Readonly<Record<string, never>>;
@@ -734,6 +740,85 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				.sqsQueues.all()
 				.map((entry) => entry.queue_name),
 		).toEqual(["shop-jobs-test-ci2fm6eqci2fm6eq"]);
+	});
+
+	it("reconciles the mapped queue with the Vercel emulator and its tag adapter", async () => {
+		const { app, store } = createServer(awsPlugin, {
+			baseUrl: "http://localhost:4566",
+		});
+		const fetch = withVercelSqsTags(store, (request) => app.fetch(request));
+		const layer = Layer.mergeAll(
+			environment("http://localhost:4566/sqs", "queue"),
+			FetchHttpClient.layer,
+			Layer.succeed(AdoptPolicy, false),
+			Layer.succeed(FetchHttpClient.Fetch, (url, init) =>
+				fetch(new Request(url, init)),
+			),
+		);
+		const { queue } = await mappedResources();
+		const first = await precreateQueue(queue, layer);
+		const second = await precreateQueue(queue, layer);
+		expect(second.queueUrl).toBe(first.queueUrl);
+		const other = await precreateQueue(
+			(await mappedResources(false, false, false, false, "other")).queue,
+			layer,
+		);
+		await Effect.runPromise(
+			SQS.sendMessage({
+				QueueUrl: first.queueUrl,
+				MessageBody: "jobs-only",
+			}).pipe(Effect.provide(layer)) as Effect.Effect<unknown, unknown, never>,
+		);
+		const receive = (queueUrl: string) =>
+			Effect.runPromise(
+				SQS.receiveMessage({ QueueUrl: queueUrl }).pipe(
+					Effect.provide(layer),
+				) as Effect.Effect<{ Messages?: { Body?: string }[] }, unknown, never>,
+			);
+		expect((await receive(other.queueUrl)).Messages ?? []).toEqual([]);
+		expect((await receive(first.queueUrl)).Messages).toMatchObject([
+			{ Body: "jobs-only" },
+		]);
+		const call = (operation: string, body: VercelSqsTagRequest) =>
+			fetch(
+				new Request("http://localhost:4566/sqs/", {
+					method: "POST",
+					headers: {
+						"content-type": "application/x-amz-json-1.0",
+						"x-amz-target": `AmazonSQS.${operation}`,
+					},
+					body: JSON.stringify(body),
+				}),
+			);
+		const initial = await (
+			await call("ListQueueTags", { QueueUrl: first.queueUrl })
+		).json();
+		expect(Object.keys(initial.Tags).length).toBeGreaterThan(0);
+		await call("TagQueue", {
+			QueueUrl: first.queueUrl,
+			Tags: { example: "one" },
+		});
+		expect(
+			await (await call("ListQueueTags", { QueueUrl: first.queueUrl })).json(),
+		).toMatchObject({ Tags: { example: "one" } });
+		await call("UntagQueue", {
+			QueueUrl: first.queueUrl,
+			TagKeys: ["example"],
+		});
+		expect(
+			await (await call("ListQueueTags", { QueueUrl: first.queueUrl })).json(),
+		).toEqual(initial);
+		await call("DeleteQueue", { QueueUrl: first.queueUrl });
+		expect(
+			(await call("ListQueueTags", { QueueUrl: first.queueUrl })).status,
+		).toBe(400);
+		await call("CreateQueue", { QueueName: first.queueName });
+		expect(
+			await (await call("ListQueueTags", { QueueUrl: first.queueUrl })).json(),
+		).toEqual({ Tags: {} });
+		await expect(precreateQueue(queue, layer)).rejects.toMatchObject({
+			_tag: "OwnedBySomeoneElse",
+		});
 	});
 
 	const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
@@ -1670,13 +1755,51 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					connect: { ca, servername: "localhost" },
 				}),
 			);
-			const { queue } = await mappedResources();
+			const { queue } = await mappedResources(
+				false,
+				false,
+				false,
+				false,
+				`jobs${randomUUID().replaceAll("-", "")}`,
+			);
 			const first = await precreateQueue(queue, layer);
 			const second = await precreateQueue(queue, layer);
 			expect(first.queueArn).toBe(
 				`arn:aws:sqs:us-east-1:000000000000:${first.queueName}`,
 			);
 			expect(second.queueName).toBe(first.queueName);
+			const other = await precreateQueue(
+				(
+					await mappedResources(
+						false,
+						false,
+						false,
+						false,
+						`other${randomUUID().replaceAll("-", "")}`,
+					)
+				).queue,
+				layer,
+			);
+			const body = `queue-route:${randomUUID()}`;
+			await Effect.runPromise(
+				SQS.sendMessage({ QueueUrl: first.queueUrl, MessageBody: body }).pipe(
+					Effect.provide(layer),
+				) as Effect.Effect<unknown, unknown, never>,
+			);
+			const receive = (queueUrl: string) =>
+				Effect.runPromise(
+					SQS.receiveMessage({ QueueUrl: queueUrl }).pipe(
+						Effect.provide(layer),
+					) as Effect.Effect<
+						{ Messages?: { Body?: string }[] },
+						unknown,
+						never
+					>,
+				);
+			expect((await receive(other.queueUrl)).Messages ?? []).toEqual([]);
+			expect((await receive(first.queueUrl)).Messages).toMatchObject([
+				{ Body: body },
+			]);
 		},
 	);
 	moto(
