@@ -2,6 +2,10 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Api, ApiProvider } from "@alchemy.run/aws/ApiGatewayV2";
+import {
+	DeploymentStrategy,
+	DeploymentStrategyProvider,
+} from "@alchemy.run/aws/AppConfig";
 import { UserPool, UserPoolProvider } from "@alchemy.run/aws/Cognito";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import { Table, TableProvider } from "@alchemy.run/aws/DynamoDB";
@@ -67,6 +71,10 @@ import {
 } from "../../../../economics/pricing/test/fixtures.js";
 import { createDurableQueueWitHost } from "../../../../runtime/core/src/durable-queue-host.js";
 import { awsBindleMappers } from "../src/aws.js";
+import {
+	awsRolloutStrategyMappers,
+	withAwsRolloutStrategies,
+} from "../src/aws-rollout-strategy.js";
 import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
 import {
 	awsKmsCryptographyMappers,
@@ -140,6 +148,7 @@ function fixture(
 		| "auth"
 		| "notify"
 		| "websocket"
+		| "rollout"
 		| "crypto" = "bucket",
 	completePricing = true,
 	documentName = "documents",
@@ -281,85 +290,108 @@ function fixture(
 		fetchLayers,
 	);
 	const definition =
-		resource === "crypto"
+		resource === "rollout"
 			? mapBindleToAlchemy(
-					withAwsKmsCryptography(
-						bindle("shop", (b) => ({
-							objects: b.crypto().allow("encrypt", "decrypt"),
-						})),
+					withAwsRolloutStrategies(
+						bindle("shop", (b) => ({ objects: b.rollout() })),
 						{ objects: true },
 					),
-					awsKmsCryptographyMappers(),
+					awsRolloutStrategyMappers({
+						durationMinutes: 20,
+						growthPercent: 25,
+						bakeMinutes: 5,
+					}),
 					{ assessRequirements: () => ({ status: "supported" }) },
 				)
-			: resource === "websocket"
+			: resource === "crypto"
 				? mapBindleToAlchemy(
-						bindle("shop", (b) => ({
-							objects: b.websocket().with(sessionReplay({ enabled: false })),
-						})),
-						awsBindleMappers(),
+						withAwsKmsCryptography(
+							bindle("shop", (b) => ({
+								objects: b.crypto().allow("encrypt", "decrypt"),
+							})),
+							{ objects: true },
+						),
+						awsKmsCryptographyMappers(),
 						{ assessRequirements: () => ({ status: "supported" }) },
 					)
-				: resource === "notify"
+				: resource === "websocket"
 					? mapBindleToAlchemy(
-							withAwsSnsNotification(
-								bindle("shop", (b) => ({ objects: b.notify().allow("send") })),
-								{ objects: true },
-							),
-							awsSnsNotificationMappers(),
+							bindle("shop", (b) => ({
+								objects: b.websocket().with(sessionReplay({ enabled: false })),
+							})),
+							awsBindleMappers(),
 							{ assessRequirements: () => ({ status: "supported" }) },
 						)
-					: resource === "auth"
+					: resource === "notify"
 						? mapBindleToAlchemy(
-								bindle("shop", (b) => ({ objects: b.auth() })),
-								awsBindleMappers(),
+								withAwsSnsNotification(
+									bindle("shop", (b) => ({
+										objects: b.notify().allow("send"),
+									})),
+									{ objects: true },
+								),
+								awsSnsNotificationMappers(),
 								{ assessRequirements: () => ({ status: "supported" }) },
 							)
-						: resource === "document"
+						: resource === "auth"
 							? mapBindleToAlchemy(
-									withAwsDynamoDocumentTable(
-										bindle("shop", (b) => ({
-											[documentName]: b.data().allow("read", "write"),
-										})),
-										{ [documentName]: true },
-									),
-									awsDynamoDocumentTableMappers(),
+									bindle("shop", (b) => ({ objects: b.auth() })),
+									awsBindleMappers(),
 									{ assessRequirements: () => ({ status: "supported" }) },
 								)
-							: resource === "topic-bus"
+							: resource === "document"
 								? mapBindleToAlchemy(
-										withAwsDynamoDurableTopicBus(
+										withAwsDynamoDocumentTable(
 											bindle("shop", (b) => ({
-												objects: b.topic().allow("publish", "subscribe"),
-												zdead: b.topic().allow("publish"),
+												[documentName]: b.data().allow("read", "write"),
 											})),
-											["objects", "zdead"],
+											{ [documentName]: true },
 										),
-										awsDynamoDurableTopicBusMappers(["objects", "zdead"]),
+										awsDynamoDocumentTableMappers(),
 										{ assessRequirements: () => ({ status: "supported" }) },
 									)
-								: resource === "queue"
+								: resource === "topic-bus"
 									? mapBindleToAlchemy(
-											withAwsDynamoDurableQueue(
+											withAwsDynamoDurableTopicBus(
 												bindle("shop", (b) => ({
-													objects: b.queue().allow("enqueue", "dequeue"),
+													objects: b.topic().allow("publish", "subscribe"),
+													zdead: b.topic().allow("publish"),
 												})),
-												{ objects: true },
+												["objects", "zdead"],
 											),
-											awsDynamoDurableQueueMappers(),
+											awsDynamoDurableTopicBusMappers(["objects", "zdead"]),
 											{ assessRequirements: () => ({ status: "supported" }) },
 										)
-									: mapBindleToAlchemy(
-											bindle("shop", (b) => ({ objects: b.bucket() })),
-											awsBindleMappers(),
-											{ assessRequirements: () => ({ status: "supported" }) },
-										);
+									: resource === "queue"
+										? mapBindleToAlchemy(
+												withAwsDynamoDurableQueue(
+													bindle("shop", (b) => ({
+														objects: b.queue().allow("enqueue", "dequeue"),
+													})),
+													{ objects: true },
+												),
+												awsDynamoDurableQueueMappers(),
+												{ assessRequirements: () => ({ status: "supported" }) },
+											)
+										: mapBindleToAlchemy(
+												bindle("shop", (b) => ({ objects: b.bucket() })),
+												awsBindleMappers(),
+												{ assessRequirements: () => ({ status: "supported" }) },
+											);
 	const stack = Stack(
 		"Demo",
 		{
 			providers: Layer.effect(
 				Providers,
-				Provider.collection([Bucket, Table, UserPool, Topic, Api, Key]),
+				Provider.collection([
+					Bucket,
+					Table,
+					UserPool,
+					Topic,
+					Api,
+					Key,
+					DeploymentStrategy,
+				]),
 			).pipe(
 				Layer.provideMerge(BucketProvider()),
 				Layer.provideMerge(TableProvider()),
@@ -367,6 +399,7 @@ function fixture(
 				Layer.provideMerge(TopicProvider()),
 				Layer.provideMerge(ApiProvider()),
 				Layer.provideMerge(KeyProvider()),
+				Layer.provideMerge(DeploymentStrategyProvider()),
 				Layer.provideMerge(awsLayers),
 			),
 			state: inMemoryState(),
@@ -537,19 +570,21 @@ function fixture(
 				{
 					resourceId: resource === "document" ? documentName : "objects",
 					resourceType:
-						resource === "crypto"
-							? Key.Type
-							: resource === "websocket"
-								? Api.Type
-								: resource === "notify"
-									? Topic.Type
-									: resource === "queue" ||
-											resource === "topic-bus" ||
-											resource === "document"
-										? Table.Type
-										: resource === "auth"
-											? UserPool.Type
-											: Bucket.Type,
+						resource === "rollout"
+							? DeploymentStrategy.Type
+							: resource === "crypto"
+								? Key.Type
+								: resource === "websocket"
+									? Api.Type
+									: resource === "notify"
+										? Topic.Type
+										: resource === "queue" ||
+												resource === "topic-bus" ||
+												resource === "document"
+											? Table.Type
+											: resource === "auth"
+												? UserPool.Type
+												: Bucket.Type,
 					providerId: "sandbox",
 					providerAccountRef: "account-a",
 					productId: "sandbox",
@@ -1475,6 +1510,112 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 					budget: { evaluation: "bypassed", reservation: "held" },
 				});
 				expect(f.mutationTargets()).toContain("CreateTopic");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+						),
+				).toBe(true);
+				expect(f.liabilityRequests()).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"reserves the budget before creating a mapped rollout strategy",
+		async () => {
+			const f = fixture(true, false, true, "rollout");
+			try {
+				const selected = await pricedSelection(f);
+				expect(f.effects()).toBe(0);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+					selected,
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "allowed", reservation: "held" },
+				});
+				expect(f.mutationRequests()).toContain("POST /deploymentstrategies");
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) =>
+								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+						),
+				).toBe(true);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"blocks a rollout strategy with unavailable pricing before provider effects",
+		async () => {
+			const f = fixture(false, false, true, "rollout");
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(assessment).toMatchObject({
+					pricing: { state: { case: "unavailable" } },
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				await expect(f.provider.apply(program)).rejects.toMatchObject({
+					code: "PRICING_MODEL_UNAVAILABLE",
+				});
+				expect(f.effects()).toBe(0);
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"blocks incomplete rollout pricing even when unpriced use is authorized",
+		async () => {
+			const f = fixture(true, true, true, "rollout", false);
+			try {
+				const assessment = await f.provider.assessPricing(program);
+				expect(assessment.admissionPath).toMatchObject({
+					kind: "unavailable",
+					code: "TARGET_PRICING_INCOMPLETE",
+				});
+				await expect(f.provider.apply(program)).rejects.toMatchObject({
+					code: "TARGET_PRICING_INCOMPLETE",
+				});
+				expect(f.effects()).toBe(0);
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"holds unbounded exposure before an authorized unpriced rollout strategy",
+		async () => {
+			const f = fixture(false, true, true, "rollout");
+			try {
+				await f.provider.assessPricing(program);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "bypassed", reservation: "held" },
+				});
+				expect(f.mutationRequests()).toContain("POST /deploymentstrategies");
 				expect(
 					f
 						.exposuresAtEffects()
