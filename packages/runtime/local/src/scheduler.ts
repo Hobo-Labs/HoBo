@@ -10,7 +10,12 @@ import {
 	type SchedulerPort,
 	type VirtualClock,
 } from "@hobo/core";
-import { isJsonNumber, isJsonObject, type JsonValue } from "./json.js";
+import {
+	isJsonNumber,
+	isJsonObject,
+	isJsonString,
+	type JsonValue,
+} from "./json.js";
 
 export type ScheduledJobHandler = (fire: FiredTimer) => void;
 
@@ -64,11 +69,39 @@ export function createLocalScheduler(clock: VirtualClock): LocalScheduler {
 			return {
 				[SCHEDULER_PORT]: {
 					every: (payload: JsonValue): CronSchedule => {
-						const record = isJsonObject(payload) ? payload : {};
-						const everyMs = record.everyMs ?? record.every_ms;
-						const startAtMs = record.startAtMs ?? record.start_at_ms;
+						if (!isJsonObject(payload)) {
+							throw new TypeError("schedule must be an object");
+						}
+						const record = payload;
+						const alias = (
+							camel: string,
+							snake: string,
+						): JsonValue | undefined => {
+							const first = record[camel];
+							const second = record[snake];
+							if (
+								first !== undefined &&
+								second !== undefined &&
+								first !== second
+							) {
+								throw new TypeError(`${camel} and ${snake} disagree`);
+							}
+							return first !== undefined ? first : second;
+						};
+						const everyMs = alias("everyMs", "every_ms");
+						const startAtMs = alias("startAtMs", "start_at_ms");
+						const jitterMs = alias("jitterMs", "jitter_ms");
 						if (!isJsonNumber(everyMs)) {
 							throw new TypeError("everyMs must be a number");
+						}
+						if (startAtMs !== undefined && !isJsonNumber(startAtMs)) {
+							throw new TypeError("startAtMs must be a number");
+						}
+						if (jitterMs !== undefined && jitterMs !== 0) {
+							throw new TypeError("scheduler does not support jitter");
+						}
+						if (!isJsonString(record.scheduleId)) {
+							throw new TypeError("scheduleId must be a string");
 						}
 						const spec = parseIntervalCronSpec({
 							every_ms: everyMs,
@@ -76,10 +109,7 @@ export function createLocalScheduler(clock: VirtualClock): LocalScheduler {
 								? { start_at_ms: startAtMs }
 								: undefined),
 						});
-						return scheduler.every(
-							parseScheduleId(String(record.scheduleId ?? "")),
-							spec,
-						);
+						return scheduler.every(parseScheduleId(record.scheduleId), spec);
 					},
 					cron: (payload: JsonValue): never => {
 						const expr = isJsonObject(payload) ? payload.expr : undefined;
