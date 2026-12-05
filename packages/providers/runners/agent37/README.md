@@ -50,7 +50,7 @@ console.log(fake.state.instances, created.id);
 await fake.close();
 ```
 
-The `./fake` export is compiled from `src/fake.ts` and `src/fake/server.ts`, not re-exported from a test directory. Other workspaces such as `@hobo/ci-vercel` can consume it without reaching into this package's tests. Tests in this package import that same subpath.
+The `./fake` export is compiled from `src/fake.ts` and `src/fake/server.ts`, not re-exported from a test directory. Other workspaces such as `@hobo/relay` can consume it without reaching into this package's tests. Tests in this package import that same subpath.
 
 The in-process HTTP fake covers:
 

@@ -26,6 +26,7 @@ const Provider = z.enum([
 const Scenario = z.object({
 	name: z.string().regex(/^[a-z-]+$/),
 	expectedProvider: Provider.or(z.literal("")),
+	routingStrategy: z.enum(["min-cost", "maximize-credits"]).default("min-cost"),
 	accountBudgetMicros: z.number().int().nonnegative().optional(),
 	offers: z.array(
 		z.object({
@@ -219,6 +220,7 @@ export async function runActHarness(options: {
 				const account = state.configuration.accounts[0];
 				if (!account) throw new Error("fixture account missing");
 				account.budgetMicros = scenario.accountBudgetMicros ?? 1000000;
+				account.routingStrategy = scenario.routingStrategy;
 				account.offers = scenario.offers.map((offer) =>
 					create(OfferSchema, {
 						id: `${offer.provider}-act`,
@@ -234,11 +236,7 @@ export async function runActHarness(options: {
 						validUntil: "2026-10-27T00:00:00Z",
 						sourceUrl: "https://example.test/local-contract-evidence",
 						bridgeAcknowledged: true,
-						// A stored policy names the bridge backend for these two hosts.
-						backend:
-							offer.provider === "local" || offer.provider === "kubernetes"
-								? "gh-actions"
-								: "",
+						backend: "gh-actions",
 					}),
 				);
 				const listening = once(server, "listening");
@@ -399,6 +397,7 @@ export async function runActHarness(options: {
 				);
 				state.api.jobStatus = "completed";
 				state.api.host.status = "completed";
+				state.clock.now = state.api.host.updated_at;
 				await state.relay.reconcile(lease.id, 22);
 				requireEqual(
 					state.store.get(lease.id)?.state ?? "missing",

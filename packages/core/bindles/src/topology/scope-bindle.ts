@@ -2,13 +2,6 @@ import { isJsonObject, isJsonString, type JsonObject } from "../json.js";
 
 export const TOPOLOGY_CONTRACT_VERSION = "hobo.topology-objects/v1" as const;
 
-export interface ProviderSelection {
-	readonly kind: "provider-selection";
-	readonly providerId: string;
-	readonly selector: string;
-	readonly options: JsonObject;
-}
-
 export interface BindleResourceDescriptor {
 	readonly kind: string;
 	readonly name: string;

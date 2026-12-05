@@ -536,14 +536,7 @@ function fromWire(bytes: Uint8Array) {
 
 describe("Yard request CUE contract", () => {
 	const packageRoot = fileURLToPath(new URL("../", import.meta.url));
-	const root = fileURLToPath(new URL("../../../../", import.meta.url));
-	const cue =
-		process.env.HOBO_CUE_BIN ||
-		join(
-			root,
-			".tools/cue/v0.14.0",
-			process.platform === "win32" ? "cue.exe" : "cue",
-		);
+	const cue = process.env.HOBO_CUE_BIN ?? "cue";
 	const schema = join(packageRoot, "data-models/yard_placement.cue");
 	const document = JSON.stringify(
 		toJson(

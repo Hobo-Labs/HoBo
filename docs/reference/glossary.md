@@ -117,7 +117,7 @@ This is the canonical glossary for HoBo terms.
 | Operator Agents | Built-in autonomous Yard services such as SRE, Endpoint Monitor, GitOps, Platform Engineer, UX Designer, SWE, and FinOps. |
 | Pareto frontier | Non-dominated candidate set (`ParetoFrontier`) built across metric dimensions; preference weights select only within it — the router never uses one global weighted score, and a stability controller may still override the preferred candidate. |
 | Planner | Pure function that turns a Bindle plus mapping into a DeploymentPlan DAG. |
-| Planner objective | Soft ranking tiebreak such as `cost`, `latency`, `single-provider`, `carbon`, or `maximize-credits`. |
+| Planner objective | Soft ranking tiebreak such as `min-cost`, `latency`, `single-provider`, `carbon`, or `maximize-credits`. |
 | Port | Contract boundary; may mean runtime substrate port, infra port, or capability WIT port depending on tier. |
 | Pre-approved catalog | Trust-tiered listing set a Yard vouches for and production policy may require. |
 | Project | Ownership and rollup axis spanning many Bindles, Camps, and Yards; not an infra containment noun. |
@@ -125,7 +125,7 @@ This is the canonical glossary for HoBo terms.
 | Projection Sink | Optional queryable cache materialized through Matching; the event log remains authoritative. |
 | Provider | Adapter implementing cloud, IaC, build, or capability ports for a backend. |
 | Relay | Outbound-only proxy inside a private network so a hosted Yard can reach private resources without inbound access. Delivery no longer uses it: an `agent`-mode Reconciler reads the Delivery feed outbound instead. |
-| Hosted CI relay | The CI relay deployed on Vercel from `@hobo/ci-vercel` (a function, a queue consumer, a schedule); not the outbound-only Relay above. It keeps no durable state: config and secrets come from a separate service, in-flight job state from a cache it may lose, and GitHub is the record of every job. |
+| Hosted CI relay | The CI relay deployed on Vercel from `@hobo/relay` (`apps/relay`; a function, a queue consumer, a schedule), shipped by HoBo CD or by its Alchemy stack; not the outbound-only Relay above. It keeps no durable state: config and secrets come from a separate service, in-flight job state from a cache it may lose, and GitHub is the record of every job. |
 | Relay database fleet | The machinery that ran the hosted CI relay on several PostgreSQL databases (store selection, writer register, replication, failover). Superseded and removed by ADR-0179; always distinct from the compute fleet. |
 | Compute fleet | The machines that run CI jobs, and the mesh, capacity, routing and balancing that place jobs on them (`packages/ci/core/src/fleet/`, the relay mesh); unchanged by ADR-0179. |
 | Resolution Receipt | Broker-issued evidence artifact proving a Contract Manifest was resolved against a specific Broker Environment and catalog snapshot. |

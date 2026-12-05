@@ -172,37 +172,44 @@ function arrayValues(
 					[ts.factory.createStringLiteral(value.arguments[0].text)],
 				),
 			);
+		else if (
+			name === "camps" &&
+			ts.isCallExpression(value) &&
+			ts.isIdentifier(value.expression) &&
+			value.expression.text === "camp" &&
+			value.arguments.length === 2 &&
+			value.arguments[0] &&
+			ts.isStringLiteral(value.arguments[0]) &&
+			value.arguments[1] &&
+			ts.isObjectLiteralExpression(value.arguments[1]) &&
+			value.arguments[1].properties.length === 1 &&
+			ts.isPropertyAssignment(value.arguments[1].properties[0]!) &&
+			ts.isIdentifier(value.arguments[1].properties[0]!.name) &&
+			value.arguments[1].properties[0]!.name.text === "envType" &&
+			ts.isStringLiteral(value.arguments[1].properties[0]!.initializer) &&
+			value.arguments[1].properties[0]!.initializer.text.trim() !== ""
+		)
+			values.set(
+				value.arguments[0].text,
+				ts.factory.createCallExpression(
+					ts.factory.createIdentifier("camp"),
+					undefined,
+					[
+						ts.factory.createStringLiteral(value.arguments[0].text),
+						ts.factory.createObjectLiteralExpression([
+							ts.factory.createPropertyAssignment(
+								"envType",
+								ts.factory.createStringLiteral(
+									value.arguments[1].properties[0]!.initializer.text,
+								),
+							),
+						]),
+					],
+				),
+			);
 		else throw new PatternParseError(`yard ${name} contains a dynamic value`);
 	}
 	return values;
-}
-
-function isLegacyCatalogImport(
-	node: ts.Statement,
-): node is ts.ImportDeclaration {
-	if (
-		!ts.isImportDeclaration(node) ||
-		!ts.isStringLiteral(node.moduleSpecifier) ||
-		node.moduleSpecifier.text !== "@hobo/yards"
-	)
-		return false;
-	const clause = node.importClause;
-	const names = clause?.namedBindings;
-	if (
-		!clause ||
-		clause.name ||
-		clause.isTypeOnly ||
-		!names ||
-		!ts.isNamedImports(names) ||
-		names.elements.length !== 1
-	)
-		return false;
-	const imported = names.elements[0];
-	return (
-		imported?.name.text === "yard" &&
-		!imported.isTypeOnly &&
-		!imported.propertyName
-	);
 }
 
 function imports(
@@ -217,9 +224,11 @@ function imports(
 		)
 			continue;
 		const importedModule = statement.moduleSpecifier.text;
-		const moduleName = isLegacyCatalogImport(statement)
-			? "@hobo/yards/catalog"
-			: importedModule;
+		const moduleName = importedModule;
+		if (moduleName === "@hobo/yards")
+			throw new PatternParseError(
+				"yard catalog must be imported from @hobo/yards/catalog",
+			);
 
 		const clause = statement.importClause;
 		const names = clause?.namedBindings;
@@ -390,6 +399,18 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 			continue;
 		}
 		const present = arrayValues(existing, name);
+		if (name === "camps") {
+			const printer = ts.createPrinter();
+			for (const [key, value] of values) {
+				const prior = present.get(key);
+				if (
+					prior &&
+					printer.printNode(ts.EmitHint.Expression, prior, target.file) !==
+						printer.printNode(ts.EmitHint.Expression, value, addition.file)
+				)
+					throw new PatternParseError(`yard camp ${key} conflicts`);
+			}
+		}
 		const additions = [...values]
 			.filter(([key]) => !present.has(key))
 			.map(([, value]) => value);
@@ -425,18 +446,13 @@ export function mergeYardTopology(previous: string, incoming: string): string {
 				`yard import ${name} conflicts with an existing identifier`,
 			);
 	}
-	const legacySource = target.file.statements.find(
-		isLegacyCatalogImport,
-	)?.moduleSpecifier;
-	if (!changed && missingImports.length === 0 && !legacySource) return previous;
+	if (!changed && missingImports.length === 0) return previous;
 	const transformed = ts.transform(target.file, [
 		(context) => (source) => {
 			const visit: ts.Visitor = (node) =>
-				node === legacySource
-					? ts.factory.createStringLiteral("@hobo/yards/catalog")
-					: node === target.options
-						? ts.factory.updateObjectLiteralExpression(target.options, merged)
-						: ts.visitEachChild(node, visit, context);
+				node === target.options
+					? ts.factory.updateObjectLiteralExpression(target.options, merged)
+					: ts.visitEachChild(node, visit, context);
 			return ts.visitEachChild(source, visit, context);
 		},
 	]);

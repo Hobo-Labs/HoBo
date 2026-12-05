@@ -8,6 +8,11 @@ import {
 } from "../src/index.js";
 
 describe("Bindle features / experiment / rollout IfC", () => {
+	it("rejects an unknown declaration field before it can silently enable a flag", () => {
+		const flag = { enabled: false, percentage: 20 };
+		expect(() => features({ checkout: flag })).toThrow(/enabled/u);
+	});
+
 	it("features() is zero-config friendly and content-hashed", () => {
 		const decl = features({
 			"new-checkout-flow": {
@@ -63,7 +68,7 @@ describe("Bindle features / experiment / rollout IfC", () => {
 		});
 		const inputs = featureSpecsToStoreInputs(decl);
 		const promo = inputs.find((i) => i.key === "promo");
-		expect(promo?.defaultValue).toBe(true);
+		expect(promo?.variants?.treatment).toBe(true);
 		expect(promo?.defaultVariant).toBe("treatment");
 		expect(promo?.percentage).toBe(100);
 	});

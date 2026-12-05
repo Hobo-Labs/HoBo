@@ -18,6 +18,7 @@ const box = (id: string, providerAccountId: string, enabled = true) => ({
 	id,
 	provider: "hobo-box-worker",
 	backend: "isolated-container",
+	runsOn: "hobo-isolated-worker",
 	providerAccountId,
 	enabled,
 });

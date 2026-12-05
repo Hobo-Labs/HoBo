@@ -5,15 +5,6 @@ export type RunnerBinding =
 	/** The provider brings the runner; the job must ask for the provider's label. */
 	| "label";
 
-/** Where a member sits before price is compared. */
-export type RunnerProviderRole =
-	/** Capacity already paid for. Used first. */
-	| "primary"
-	/** Rented capacity. Ranked by incremental billed cost. */
-	| "overflow"
-	/** Considered only when no primary or overflow member is admitted. */
-	| "last-resort";
-
 export type RunnerBilling =
 	/** Each job is rounded up to a whole minute. */
 	| "per-minute-ceil"
@@ -72,7 +63,6 @@ export type RunnerFinancialModel = Readonly<{
 	provider: string;
 	displayName: string;
 	binding: RunnerBinding;
-	role: RunnerProviderRole;
 	/** Label the job asks for (label) or the runner registers with (inject). */
 	runsOn: string;
 	machine: Readonly<{ vcpus: number; memoryGb: number }>;

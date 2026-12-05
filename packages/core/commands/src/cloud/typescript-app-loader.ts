@@ -11,9 +11,9 @@ import {
 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type BindleDefinition, bindle } from "@hobo/bindles";
+import { textDigest } from "ts-autocode-grounding";
 import { sha256Bytes } from "../build/events.js";
 import { parseBuildManifest } from "../build/parse.js";
-import { digest } from "../codegen/text.js";
 import {
 	isJsonObject,
 	isJsonString,
@@ -233,7 +233,7 @@ export async function recordedAppInputsMatch(
 		}
 		const actual = snapshot.rawBytes
 			? sha256Bytes(bytes)
-			: digest(bytes.toString("utf8"));
+			: textDigest(bytes.toString("utf8"));
 		if (actual !== expected) return false;
 	}
 	return true;
@@ -271,7 +271,7 @@ async function packagedModule(
 		if (
 			(snapshot.rawBytes
 				? sha256Bytes(bytes)
-				: digest(bytes.toString("utf8"))) !== expected
+				: textDigest(bytes.toString("utf8"))) !== expected
 		)
 			throw new Error(
 				`Built application is stale for authored source: ${path}; run hobo codegen and hobo build`,

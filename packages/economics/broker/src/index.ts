@@ -12,6 +12,7 @@ export {
 	restoreBrokerDecisions,
 	snapshotBrokerDecisions,
 } from "./broker.js";
+export { scopedBudgetSignalUpdate } from "./budget-signal-admission.js";
 export {
 	BUDGET_EVENTS,
 	type BudgetSignal,
@@ -127,7 +128,6 @@ export {
 } from "./planes.js";
 export {
 	BrokerParseError,
-	deliveryRouteLabel,
 	type EffectivePlacementPolicy,
 	effectivePlacementPolicy,
 	parseBillingPolicy,

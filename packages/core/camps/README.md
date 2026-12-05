@@ -45,12 +45,12 @@ pnpm --filter @hobo/camps run test
 
 ## Parse, don't validate
 
-Untrusted provider-mapping input crosses the `camp(...)` parser boundary and
-becomes deep-frozen `Camp` values; ids and env names
-are normalized once at construction, resolution failures throw
-`BindingResolutionError`, and downstream functions accept parsed `Camp` values,
-never raw DTOs — parse, don't validate. Wire forms live in
-`data-models/topology_camp.proto` with CUE constraints alongside.
+Camp construction validates the configuration and freezes its resource mappings
+and placement requirements. The Camp keeps its authored local id. Yard
+attachment qualifies that id with the Yard's id. `campToContract(camp)` returns
+the local id, declared environment, labels and requirements used by selection. The protobuf wire format
+and CUE constraints live in `data-models/`. Resolution failures throw
+`BindingResolutionError`, and downstream functions accept parsed `Camp` values.
 
 ## Position in the event architecture
 

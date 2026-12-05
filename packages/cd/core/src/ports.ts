@@ -725,7 +725,6 @@ export type HealthSamples = Readonly<{
 
 export interface HealthSource {
 	readonly kind: HealthSourceKind | string;
-	readonly legacyKind?: HealthSourceKind;
 	query(
 		input: Readonly<{
 			query: HealthQueryRecord;

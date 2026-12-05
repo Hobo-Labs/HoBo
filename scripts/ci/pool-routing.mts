@@ -87,12 +87,6 @@ export function poolStanding(
 		: "excluded";
 }
 
-export function normalizeRouteRequest<Mode extends string>(
-	mode: Mode,
-): Exclude<Mode, "boat"> | "auto" {
-	return mode === "boat" ? "auto" : (mode as Exclude<Mode, "boat">);
-}
-
 export function usableSlots(freeSlots: number): number {
 	return Number.isSafeInteger(freeSlots) && freeSlots > 0 ? freeSlots : 0;
 }

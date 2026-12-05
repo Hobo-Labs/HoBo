@@ -108,11 +108,19 @@ describe("canonical manifest shared BudgetPolicy", () => {
 		).toThrow("manifest.policy.budgetPolicy");
 	});
 
-	it("preserves the existing legacy financial policy", () => {
+	it("refuses an unscoped budget on its own, beside a scoped policy, or on a resource", () => {
 		const raw = manifest(policy());
-		const legacy = { budget: { hardLimitUsd: 1, period: "monthly" } };
-		expect(parseManifest({ ...raw, policy: legacy }).value.policy).toEqual(
-			legacy,
-		);
+		const unscoped = { budget: { hardLimitUsd: 1, period: "monthly" } };
+		for (const input of [
+			{ ...raw, policy: unscoped },
+			{ ...raw, policy: { ...raw.policy, ...unscoped } },
+			{
+				...raw,
+				resources: { app: { ...raw.resources.app, policy: unscoped } },
+			},
+		])
+			expect(() => parseManifest(input)).toThrow(
+				"declare the scoped budget at manifest.policy.budgetPolicy",
+			);
 	});
 });

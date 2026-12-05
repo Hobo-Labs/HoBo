@@ -7,28 +7,26 @@ import {
 	AssignmentEventType,
 	ExecutionKeySchema,
 	parseCapacityGroup,
+	parseCiDemand,
 	parseControllerIncarnation,
 	parseEffect,
+	parseExecutionKey,
+	parseExecutionProfile,
 	parseOfferAdmission,
 	parseOutbox,
+	parseRunnerSlot,
+	SqliteStrictFleetStore,
+	strictJson,
 } from "@hobo/ci-core/fleet";
 import { expect, it } from "vitest";
 import { createStrictGithubAssignmentLookup } from "../src/fleet/github-assignment.js";
 import { createStartFenceHandler } from "../src/fleet/start-handler.js";
-import {
-	actionsFleetWire,
-	parseCiDemand,
-	parseExecutionKey,
-	parseExecutionProfile,
-	parseRunnerSlot,
-	SqliteStrictFleetStore,
-} from "../src/fleet/wire.js";
 import { createRelayHandler } from "../src/http-handler.js";
 
 const now = "2026-11-03T00:00:00Z";
 const secret = "x".repeat(64);
 const executionKey = {
-	githubJob: {
+	workflowJob: {
 		kind: "github-job",
 		accountId: "account",
 		engineId: "gh-actions",
@@ -297,7 +295,7 @@ it("removes a start binding when the assignment changes after commit", async () 
 					return {
 						...verified,
 						executionKey: {
-							githubJob: { ...executionKey.githubJob, jobId: "2" },
+							workflowJob: { ...executionKey.workflowJob, jobId: "2" },
 						},
 					};
 				},
@@ -406,9 +404,9 @@ it("reopens a demand persisted with the original workflow execution key", async 
 			await reopened.initialize();
 			const key = parseExecutionKey(json(executionKey));
 			expect((await reopened.demand(key))?.key).toEqual(key);
-			expect(
-				JSON.parse(actionsFleetWire.write(ExecutionKeySchema, key)),
-			).toEqual(executionKey);
+			expect(JSON.parse(strictJson.write(ExecutionKeySchema, key))).toEqual(
+				executionKey,
+			);
 		} finally {
 			reopened.close();
 		}
@@ -417,9 +415,9 @@ it("reopens a demand persisted with the original workflow execution key", async 
 	}
 });
 
-it("preserves the pipeline wire key and rejects mixed or mislabeled keys", () => {
-	const legacy = {
-		daggerPipeline: {
+it("preserves the pipeline wire key and rejects mixed or incomplete keys", () => {
+	const pipeline = {
+		pipelineExecution: {
 			kind: "dagger-pipeline",
 			accountId: "account",
 			engineId: "dagger",
@@ -429,18 +427,15 @@ it("preserves the pipeline wire key and rejects mixed or mislabeled keys", () =>
 	};
 	expect(
 		JSON.parse(
-			actionsFleetWire.write(
-				ExecutionKeySchema,
-				parseExecutionKey(json(legacy)),
-			),
+			strictJson.write(ExecutionKeySchema, parseExecutionKey(json(pipeline))),
 		),
-	).toEqual(legacy);
+	).toEqual(pipeline);
 	expect(() =>
-		parseExecutionKey(json({ ...executionKey, ...legacy })),
+		parseExecutionKey(json({ ...executionKey, ...pipeline })),
 	).toThrow();
 	expect(() =>
 		parseExecutionKey(
-			json({ githubJob: { ...executionKey.githubJob, engineId: "custom" } }),
+			json({ workflowJob: { ...executionKey.workflowJob, engineId: "" } }),
 		),
 	).toThrow();
 });
