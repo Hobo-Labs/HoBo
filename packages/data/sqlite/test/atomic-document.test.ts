@@ -52,7 +52,8 @@ describe("SQLite atomic document executor", () => {
 		const fixture = databaseFixture();
 		await initializeSqliteDocumentDatabase(fixture.driver);
 		const pause = new Int32Array(new SharedArrayBuffer(4));
-		let slowPhase: "dispatch" | "disclose" = "dispatch";
+		let slowPhase: "dispatch" | "disclose" | "none" = "dispatch";
+		let stallBeforeWork = false;
 		const phases: string[] = [];
 		try {
 			const executor = createSqliteDocumentExecutor({
@@ -62,6 +63,8 @@ describe("SQLite atomic document executor", () => {
 				authorize: ({ phase }) => {
 					phases.push(phase);
 					if (phase === slowPhase) Atomics.wait(pause, 0, 0, 150);
+					if (phase === "dispatch" && stallBeforeWork)
+						queueMicrotask(() => Atomics.wait(pause, 0, 0, 150));
 					return true;
 				},
 			});
@@ -84,6 +87,12 @@ describe("SQLite atomic document executor", () => {
 			).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
 			expect(phases).toEqual(["dispatch", "dispatch", "disclose"]);
 			expect(await visible.get("after")).toBe("value");
+			slowPhase = "none";
+			stallBeforeWork = true;
+			await expect(
+				executor.insertIfAbsent("queued", "value"),
+			).rejects.toMatchObject({ code: "unavailable" });
+			expect(await visible.get("queued")).toBeUndefined();
 		} finally {
 			fixture.database.close();
 		}
