@@ -94,7 +94,7 @@ function startServer(env: NodeJS.ProcessEnv) {
 				),
 			),
 			XDG_STATE_HOME: path.join(config, "state"),
-			CLAUDE_CODE_REMOTE: "",
+			CLAUDE_CODE_REMOTE: env.CLAUDE_CODE_REMOTE ?? "",
 			CODESPACES: "",
 			GITPOD_WORKSPACE_ID: "",
 			CODER: "",
