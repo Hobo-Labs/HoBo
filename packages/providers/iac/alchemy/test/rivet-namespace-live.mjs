@@ -197,6 +197,15 @@ try {
 				if ((await namespaces()).some((row) => row.name === namespaceName))
 					throw new Error("namespace existed before admission");
 				admissions++;
+				if (requestId === "denied")
+					return {
+						requestId,
+						targetId: "target",
+						status: "denied",
+						code: "BUDGET_DENIED",
+						message: "",
+						budget: { evaluation: "denied", reservation: "not-created" },
+					};
 				return {
 					requestId,
 					targetId: "target",
@@ -244,9 +253,23 @@ try {
 	const plan = await provider.preview(program);
 	if (plan.changes !== 1)
 		throw new Error("project did not map to one namespace");
+	let budgetDenied = false;
+	try {
+		await provider.applyWithAdmission(program, "denied");
+	} catch (error) {
+		if (error?.code !== "BUDGET_DENIED") throw error;
+		budgetDenied = true;
+	}
+	if (
+		!budgetDenied ||
+		admissions !== 1 ||
+		(await namespaces()).some((row) => row.name === namespaceName)
+	)
+		throw new Error("denied budget admission created a namespace");
+	await provider.preview(program);
 	await provider.applyWithAdmission(program, "create");
 	if (
-		admissions !== 1 ||
+		admissions !== 2 ||
 		!(await namespaces()).some((row) => row.name === namespaceName)
 	)
 		throw new Error("admitted namespace was not created on Rivet");
@@ -263,7 +286,7 @@ try {
 	}
 	if (
 		!denied ||
-		admissions !== 1 ||
+		admissions !== 2 ||
 		!(await namespaces()).some((row) => row.name === namespaceName)
 	)
 		throw new Error("namespace destruction was not denied before admission");
