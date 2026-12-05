@@ -51,16 +51,16 @@ export const SPECS = [
 	secretCaptureSpec({
 		name: "HOBO_CI_WEBHOOK_SECRET",
 		target: "runtime",
-		label: "GitHub App webhook secret",
-		purpose: "GitHub signs every webhook delivery to the relay with it.",
+		label: "Webhook signing secret",
+		purpose: "The source signs every webhook delivery to the relay with it.",
 		minBytes: 32,
 		maxBytes: 1024,
 		charset: "printable-line",
 	}),
 	secretCaptureSpec({
-		name: "HOBO_CI_GITHUB_APP_PRIVATE_KEY",
+		name: "HOBO_CI_WEBHOOK_PRIVATE_KEY",
 		target: "runtime",
-		label: "GitHub App private key (PEM)",
+		label: "Webhook private key (PEM)",
 		purpose: "The relay signs installation-token requests with it.",
 		minBytes: 64,
 		maxBytes: 32_768,
@@ -69,9 +69,9 @@ export const SPECS = [
 			"^-----BEGIN (RSA )?PRIVATE KEY-----[\\s\\S]+-----END (RSA )?PRIVATE KEY-----\\r?\\n?$",
 	}),
 	secretCaptureSpec({
-		name: "VERCEL_TOKEN",
+		name: "DEPLOY_TOKEN",
 		target: "deploy",
-		label: "Vercel deploy token",
+		label: "Deployment token",
 		purpose:
 			"The deploy workflow deploys the relay to the hobo-ci project with it.",
 		minBytes: 8,
@@ -79,7 +79,7 @@ export const SPECS = [
 		charset: "printable-line",
 	}),
 	secretCaptureSpec({
-		name: "INFISICAL_WRITER_CLIENT_SECRET",
+		name: "STORE_WRITER_CLIENT_SECRET",
 		target: "writer",
 		label: "One-use client secret of hobo-secret-writer",
 		purpose: "Authorizes this session to write captured secrets, once.",
@@ -112,7 +112,7 @@ export function memoryConnector(
 				connected: true,
 				storeRef: "secref://memory",
 				writable,
-				writerSpec: "INFISICAL_WRITER_CLIENT_SECRET",
+				writerSpec: "STORE_WRITER_CLIENT_SECRET",
 			};
 		},
 		async authorizeWriter({ clientId, secret }) {

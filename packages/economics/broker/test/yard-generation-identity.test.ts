@@ -6,23 +6,23 @@ import {
 	LOCAL_HOST_PROVIDER_ID,
 	prepareYardHostingWork,
 } from "../src/index.js";
+import { placementYard } from "./support/placement-yard.js";
 
 function quote(requestedYardId: string | undefined, yardId: string) {
 	const options = {
 		bindleName: "shop",
-		providerId: LOCAL_HOST_PROVIDER_ID,
 		selectionMode: "exact" as const,
 		resources: [],
 	};
 	const validRequest = buildDeploymentRequestFromParts({
 		...options,
-		yardId: requestedYardId ?? "yard:placeholder",
+		yard: placementYard(),
 	});
 	const { requestedYardId: _id, ...unnamedYard } = validRequest.yard;
 	const request =
 		requestedYardId === undefined
 			? { ...validRequest, yard: unnamedYard }
-			: validRequest;
+			: { ...validRequest, yard: { ...unnamedYard, requestedYardId } };
 	return prepareYardHostingWork({
 		request,
 		brokerId: "broker:test",
