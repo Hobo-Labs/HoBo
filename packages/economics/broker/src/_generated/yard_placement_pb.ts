@@ -565,8 +565,6 @@ export type YardPlacementReceipt = Message<"hobo.broker.yard.YardPlacementReceip
   hostingPolicyProof?: HostingPolicyProof | undefined;
 
   /**
-   * catalog | whole-quote: how the selected resource work was ranked.
-   *
    * @generated from field: string cost_routing = 12;
    */
   costRouting: string;
@@ -577,15 +575,11 @@ export type YardPlacementReceipt = Message<"hobo.broker.yard.YardPlacementReceip
   localHostingProof?: LocalHostingProof | undefined;
 
   /**
-   * evaluated | not-evaluated: whether a shared budget was checked.
-   *
    * @generated from field: string budget_evaluation = 14;
    */
   budgetEvaluation: string;
 
   /**
-   * budget | local-proof: the authority that admitted the hosting work.
-   *
    * @generated from field: string funding_source = 15;
    */
   fundingSource: string;
