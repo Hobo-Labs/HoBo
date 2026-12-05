@@ -9,11 +9,14 @@ import {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
+	createRivetJobActor,
+	createRivetJobClient,
 	createRivetSchedulerActor,
 	createRivetSchedulerClient,
 	isRivetDurableQueueBinding,
 	isRivetDurableTopicBinding,
 	isRivetDurableTopicBusBinding,
+	isRivetJobBinding,
 	isRivetSchedulerBinding,
 	RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 	RIVET_DURABLE_TOPIC_BUS_LIMITS,
@@ -40,12 +43,28 @@ export type {
 	RivetDurableTopicBusOptions,
 	RivetDurableTopicContext,
 	RivetDurableTopicOptions,
+	RivetJobBinding,
+	RivetJobClientOptions,
+	RivetJobContext,
+	RivetJobOptions,
+	RivetJobTransport,
 	RivetSchedulerBinding,
 	RivetSchedulerClientOptions,
 	RivetSchedulerContext,
 	RivetSchedulerOptions,
 	RivetSchedulerTransport,
 } from "@hobo/runtime-rivet";
+export {
+	createRivetHttpJobApplication,
+	isRivetHttpJobApplication,
+	type RivetHttpJobApplication,
+	type RivetHttpJobOptions,
+	type RivetJobHttpEntrypoint,
+} from "./rivet-http-job.js";
+export {
+	createRivetHttpJobMappers,
+	type RivetHttpJobMapperOptions,
+} from "./rivet-http-job-mapper.js";
 export {
 	createRivetHttpSchedulerApplication,
 	isRivetHttpSchedulerApplication,
@@ -58,6 +77,12 @@ export {
 	type RivetHttpSchedulerMapperOptions,
 } from "./rivet-http-scheduler-mapper.js";
 export {
+	bindRivetJobSource,
+	createRivetJobMapper,
+	type RivetJobSource,
+	rivetJobResource,
+} from "./rivet-job-mapper.js";
+export {
 	bindRivetSchedulerSource,
 	createRivetSchedulerMapper,
 	type RivetSchedulerSource,
@@ -67,11 +92,14 @@ export {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
+	createRivetJobActor,
+	createRivetJobClient,
 	createRivetSchedulerActor,
 	createRivetSchedulerClient,
 	isRivetDurableQueueBinding,
 	isRivetDurableTopicBinding,
 	isRivetDurableTopicBusBinding,
+	isRivetJobBinding,
 	isRivetSchedulerBinding,
 	RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 	RIVET_DURABLE_TOPIC_BUS_LIMITS,
