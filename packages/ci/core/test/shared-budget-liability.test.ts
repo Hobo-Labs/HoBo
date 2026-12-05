@@ -13,6 +13,7 @@ import {
 } from "@hobo/economics-broker";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -186,6 +187,7 @@ describe("native liability and local CI reservation agree", () => {
 			},
 		});
 		const store = new LeaseStore(join(directory, "leases.sqlite"), undefined, {
+			providers: githubCiProviders,
 			sharedBudget: hooks,
 		});
 		try {

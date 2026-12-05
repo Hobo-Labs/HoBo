@@ -16,6 +16,9 @@ function mappedSpecifier(
 	packages: Readonly<Record<string, string>>,
 ) {
 	if (!value.startsWith("@hobo/")) return undefined;
+	const station = packages["@hobo/stations"];
+	if (value === "@hobo/yards/provider-contract" && station)
+		return `${station}/yard`;
 	const slash = value.indexOf("/", "@hobo/".length);
 	const packageName = slash < 0 ? value : value.slice(0, slash);
 	const mapped = packages[packageName];

@@ -34,7 +34,6 @@ import {
 	SigningKeyFingerprint,
 	TtlSeconds,
 	VaultAccessDenied,
-	type VaultProviderKind,
 	WorkspaceAuthId,
 } from "@hobo/iac-alchemy/domain/identity";
 import {
@@ -559,8 +558,7 @@ function buildLiveDomainPorts(input: {
 export async function runHoboAlchemySetup(
 	options: HoboAlchemySetupOptions,
 ): Promise<HoboAlchemySetupResult> {
-	const vaultProvider: VaultProviderKind =
-		options.vaultProvider ?? "owner-store";
+	const vaultProvider = options.vaultProvider ?? "owner-store";
 	const profileName = AlchemyProfileName.make(options.profileName ?? "default");
 	const stage = AlchemyStageName.make(options.stage ?? "dev");
 	const issuerOrigin = IssuerOrigin.make(
@@ -940,7 +938,7 @@ export async function resumeHoboAlchemySession(
 	const stage = AlchemyStageName.make(
 		options.stage ?? existingProfile?.stage ?? "dev",
 	);
-	const vaultProvider: VaultProviderKind =
+	const vaultProvider =
 		options.vaultProvider ?? existingProfile?.vaultProvider ?? "owner-store";
 	const issuerOrigin = IssuerOrigin.make(
 		options.issuerOrigin ??

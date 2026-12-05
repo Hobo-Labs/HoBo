@@ -2995,6 +2995,62 @@ describe("the script reading the slip", () => {
 		assert.equal(unknownDemand.decision.tier, "fleet");
 	});
 
+	it("refuses a 14-job merge-group batch on a pool with one free slot while GitHub-hosted is busy (2026-12-05 run 47452986766)", async () => {
+		const priorBatch = Array.from({ length: 14 }, (_, index) => ({
+			run_id: 30,
+			name: `shard ${index}`,
+			status: "completed",
+			conclusion: "success",
+			labels: ["hobo"],
+			runner_name: "hobo-1",
+			created_at: new Date(SLIP_NOW - 3_600_000).toISOString(),
+			started_at: new Date(SLIP_NOW - 3_590_000).toISOString(),
+			completed_at: new Date(SLIP_NOW - 3_000_000).toISOString(),
+		}));
+		const answer =
+			(history: boolean) =>
+			(path: string): JsonValue => {
+				if (path.includes("/actions/runners"))
+					return {
+						total_count: 1,
+						runners: [
+							{
+								name: "hobo-1",
+								status: "online",
+								busy: false,
+								labels: [{ name: "self-hosted" }, { name: "hobo" }],
+							},
+						],
+					};
+				if (path.includes("/workflows/hobo-ci.yml/runs"))
+					return {
+						workflow_runs: history ? [{ id: 30, event: "merge_group" }] : [],
+					};
+				if (path.includes("/runs/30/jobs")) return { jobs: priorBatch };
+				return observed([
+					...saturatedHostedQueue(),
+					pickup("hobo-trunk"),
+					pickup("hobo"),
+				])(path);
+			};
+		const fit = await mergeGroupRoute(answer(true));
+		assert.equal(fit.decision.mergeGroupHostedProbe?.idle, false);
+		assert.deepEqual(
+			[fit.decision.tier, fit.decision.runner, fit.decision.refusedBy],
+			["github", "ubuntu-24.04", "none"],
+		);
+		assert.match(
+			fit.decision.reason,
+			/merge-group Fabric: no fleet pool has free slots for a 14-job batch/u,
+		);
+		assert.match(
+			fit.lines.join("\n"),
+			/hobo cannot absorb the batch: 1 free slot\(s\)/u,
+		);
+		const unknownDemand = await mergeGroupRoute(answer(false));
+		assert.equal(unknownDemand.decision.tier, "fleet");
+	});
+
 	it("falls back to GitHub-hosted while trunk has an old waiter and runs are choosing", async () => {
 		const fetchImpl = (path: string) => {
 			if (path.includes("/actions/runners"))
@@ -5127,6 +5183,7 @@ describe("the workflows that route", () => {
 			"scripts/ci/runner-routing.mts",
 		]);
 		assert.deepEqual([...routed].sort(), [
+			".github/workflows/fleet-enrollment.yml",
 			".github/workflows/hobo-ci.yml",
 			".github/workflows/pricing-ci.yml",
 			".github/workflows/relay-deploy.yml",
