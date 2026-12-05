@@ -145,6 +145,8 @@ The factory's second argument is the scoped asynchronous
 host after the caller verifies the component digest, import list and factory.
 It requires asynchronous suspension and fences the scope after unresolved
 startup. A component with additional imports requires verified composition.
+The composed storage test builds the runtime WIT bindings and runs a compiled
+component against key-value and bucket actors in a local Rivet engine.
 
 This mapping limits a body to 20,480 bytes and requires the host to attest
 exclusive access to the bucket's byte-store namespace and tenant isolation.
