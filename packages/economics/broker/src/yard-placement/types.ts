@@ -324,12 +324,29 @@ export interface LocalHostingProof {
 	readonly liabilityBoundMicros: 0;
 }
 
+/** Exactly one admission path backs a resolved Yard receipt. */
+export type YardFundingDisclosure =
+	| {
+			readonly fundingSource: "budget";
+			readonly budgetEvaluation: "evaluated";
+			readonly costRouting: "catalog" | "whole-quote";
+			readonly budgetReservation: BudgetReservation;
+			readonly hostingQuote: HostingQuote;
+			readonly hostingPolicyProof: HostingPolicyProof;
+			readonly localHostingProof?: never;
+	  }
+	| {
+			readonly fundingSource: "local-proof";
+			readonly budgetEvaluation: "not-evaluated";
+			readonly costRouting: "catalog";
+			readonly localHostingProof: LocalHostingProof;
+			readonly budgetReservation?: never;
+			readonly hostingQuote?: never;
+			readonly hostingPolicyProof?: never;
+	  };
+
 // domain-view: planning/placement domain type (wire form in broker.proto when present).
-export interface YardPlacementReceipt {
-	readonly localHostingProof?: LocalHostingProof;
-	readonly budgetReservation?: BudgetReservation;
-	readonly hostingQuote?: HostingQuote;
-	readonly hostingPolicyProof?: HostingPolicyProof;
+interface YardPlacementReceiptBase {
 	readonly schemaVersion: typeof YARD_PLACEMENT_RECEIPT_SCHEMA;
 	readonly requestId: string;
 	readonly brokerId: string;
@@ -340,9 +357,6 @@ export interface YardPlacementReceipt {
 	readonly selectedYardId: string;
 	readonly selectedProviderId: string;
 	readonly selectedCampId: string;
-	readonly costRouting: "catalog" | "whole-quote";
-	readonly budgetEvaluation: "evaluated" | "not-evaluated";
-	readonly fundingSource: "budget" | "local-proof";
 	readonly generationAttemptId?: string;
 	readonly match: YardMatchDecision;
 	readonly executionUnits: readonly ExecutionUnit[];
@@ -350,6 +364,9 @@ export interface YardPlacementReceipt {
 	readonly resolverPins: readonly ResolverPin[];
 	readonly contentHash: ContentHash;
 }
+
+export type YardPlacementReceipt = YardPlacementReceiptBase &
+	YardFundingDisclosure;
 
 export function contentHashOf<T>(value: T): ContentHash {
 	const canonical = JSON.stringify(sortKeys(cloneAsJson(value)));

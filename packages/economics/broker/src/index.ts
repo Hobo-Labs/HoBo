@@ -249,6 +249,7 @@ export {
 	type YardFirstPlacementDeps,
 	type YardFirstPlacementResult,
 	type YardGenerationConnector,
+	type YardFundingDisclosure,
 	type YardGenerationPolicy,
 	type YardGenerationQuotaAuthority,
 	type YardGenerationQuotaClaim,

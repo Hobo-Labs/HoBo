@@ -80,6 +80,7 @@ import {
 	parseCampLayout,
 	parseYardLayout,
 	YARD_PLACEMENT_RECEIPT_SCHEMA,
+	type YardFundingDisclosure,
 	type YardGenerationPolicy,
 	type YardInstanceRegistration,
 	type YardPlacementReceipt,
@@ -2358,24 +2359,41 @@ export async function resolveBindleDeployment(
 		);
 	}
 
-	if (
-		!(budgetReservation && hostingQuote && hostingPolicyProof) &&
-		!localHostingProof
-	)
-		return rejectAfterGeneration(
-			"billing",
-			"hosting-disclosure-missing",
-			"hosting admission has no complete financial disclosure",
-		);
-	if (
-		localHostingProof &&
-		(budgetReservation || hostingQuote || hostingPolicyProof)
-	)
-		return rejectAfterGeneration(
-			"billing",
-			"hosting-disclosure-ambiguous",
-			"hosting admission has conflicting financial disclosures",
-		);
+	let fundingDisclosure: YardFundingDisclosure;
+	if (localHostingProof) {
+		if (
+			budgetReservation ||
+			hostingQuote ||
+			hostingPolicyProof ||
+			competingSelection
+		)
+			return rejectAfterGeneration(
+				"billing",
+				"hosting-disclosure-ambiguous",
+				"hosting admission has conflicting financial disclosures",
+			);
+		fundingDisclosure = {
+			fundingSource: "local-proof",
+			budgetEvaluation: "not-evaluated",
+			costRouting: "catalog",
+			localHostingProof,
+		};
+	} else {
+		if (!budgetReservation || !hostingQuote || !hostingPolicyProof)
+			return rejectAfterGeneration(
+				"billing",
+				"hosting-disclosure-missing",
+				"hosting admission has no complete financial disclosure",
+			);
+		fundingDisclosure = {
+			fundingSource: "budget",
+			budgetEvaluation: "evaluated",
+			costRouting: competingSelection ? "whole-quote" : "catalog",
+			budgetReservation,
+			hostingQuote,
+			hostingPolicyProof,
+		};
+	}
 
 	const executionUnits = buildExecutionUnits({
 		yardId: yard.yardId,
@@ -2399,15 +2417,7 @@ export async function resolveBindleDeployment(
 		selectedYardId: yard.yardId,
 		selectedProviderId: yard.providerId,
 		selectedCampId: campId,
-		costRouting: competingSelection
-			? ("whole-quote" as const)
-			: ("catalog" as const),
-		budgetEvaluation: localHostingProof
-			? ("not-evaluated" as const)
-			: ("evaluated" as const),
-		fundingSource: localHostingProof
-			? ("local-proof" as const)
-			: ("budget" as const),
+		...fundingDisclosure,
 		...(generationAttemptId !== undefined
 			? { generationAttemptId }
 			: undefined),
@@ -2425,11 +2435,6 @@ export async function resolveBindleDeployment(
 		]),
 		resolverPins: pins,
 	};
-
-	if (budgetReservation && hostingQuote)
-		Object.assign(receiptBody, { budgetReservation, hostingQuote });
-	if (hostingPolicyProof) Object.assign(receiptBody, { hostingPolicyProof });
-	if (localHostingProof) Object.assign(receiptBody, { localHostingProof });
 
 	const receipt: YardPlacementReceipt = Object.freeze({
 		...receiptBody,
