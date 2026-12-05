@@ -20,7 +20,9 @@ runners can reuse the image-baked browsers under `/opt/pw-browsers`.
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
+names `packages/providers/ci/vercel` at run time and starts `hobo-mcp` without the runner's
+`ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
+Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
 `packages/providers/ci/vercel` from the repository root, so it registers both.
@@ -30,6 +32,8 @@ The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
 The routing-name guard (`scripts/test/routing-name-guard.test.ts`) scans
 `scripts`, `.github`, `apps/ci`, `packages/providers/ci` and the `packages/ci*`
 and `packages/fleet*` directories.
+The Alchemy Rivet queue and bindle messaging live fixtures register their
+`@hobo/runtime-core` and `@hobo/runtime-rivet` reaches there.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the
@@ -156,7 +160,13 @@ plus the fleet probe's newest runs. When the newest fleet probe run is more
 than five minutes old it dispatches one on the default branch
 (`workflow_dispatch`, which the probe workflow's lint allows), so pool health
 evidence stays fresh at no more than one probe per five minutes and never one
-per pull request. Its reads of the Actions API retry up to four attempts, waiting 1, 2 and
+per pull request. It does the same for the provider ledger
+(`ledger-refresh.mts`): when no ledger run is queued or running and the newest
+successful one started more than 50 minutes ago, it dispatches
+`provider-ledger.yml` on the default branch. Routing refuses a ledger older
+than `LEDGER_MAX_AGE_MS`, and between 18:24 and 00:06 UTC on 2026-12-04 GitHub
+started no hourly ledger run, so Blacksmith and Depot were refused for most of
+that time. Its reads of the Actions API retry up to four attempts, waiting 1, 2 and
 4 seconds, on a 5xx or 429 answer or a dropped connection, so one 502 does not fail the job;
 any other 4xx answer fails at once, and writes are never retried. A run is stranded when a job of it has
 waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
@@ -310,7 +320,7 @@ and the stable job's `Promote the Pages stable channel` step, pass
 token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
 packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
 `scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts have `dist/` without pulling `@hobo/cd-core` source into the scripts lane.
+checkouts can load release diagnostics from the compiled `@hobo/cd-release` package.
 When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
 `attestation.mts` to the git blob id
 `scripts/test/attested-jobs.test.ts` asserts. When

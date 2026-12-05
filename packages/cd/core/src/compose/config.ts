@@ -18,8 +18,15 @@
 //
 // The parsed descriptors name what to open; @hobo/cd opens nothing itself
 // (it depends on no storage adapter). The host opens the store.
+
+import type { HttpTransport } from "@hobo/core";
+import type { BlobBackend } from "../artifacts/backend.js";
 import { CD_DEFAULTS } from "../events.js";
-import type { Outcome } from "../ports.js";
+import type {
+	ArtifactStoreConfig,
+	CredentialResolver,
+	Outcome,
+} from "../ports.js";
 import { composeRefusal } from "./errors.js";
 
 // domain-view:
@@ -50,16 +57,31 @@ export type CdFleetMember = Readonly<{
 }>;
 
 // domain-view:
+export type ArtifactBackendContext = Readonly<{
+	credentials: CredentialResolver;
+	http: HttpTransport;
+	now: () => number;
+}>;
+export type SharedArtifactBackend = Readonly<{
+	backend: string;
+	open(context: ArtifactBackendContext): BlobBackend;
+}>;
+export type ArtifactSelectionReader = (
+	env: CdComposeEnv,
+) => Outcome<SharedArtifactBackend | undefined>;
 export type CdArtifactSelection =
 	| Readonly<{ backend: "filesystem"; root: string }>
-	| Readonly<{
-			backend: "s3-compatible";
-			endpoint: string;
-			bucket: string;
-			region: string;
-			credentialRef: string;
-	  }>
-	| Readonly<{ backend: "memory"; simulated: true }>;
+	| Readonly<{ backend: "memory"; simulated: true }>
+	| SharedArtifactBackend;
+
+export function artifactStoreConfig(
+	selection: CdArtifactSelection,
+	context: ArtifactBackendContext,
+): ArtifactStoreConfig {
+	if ("open" in selection)
+		return { backend: "provider", driver: selection.open(context) };
+	return selection;
+}
 
 // domain-view:
 export type CdComposeConfig = Readonly<{
@@ -84,10 +106,6 @@ export const CD_COMPOSE_ENV = Object.freeze({
 	postgresFleet: "HOBO_CD_POSTGRES_FLEET",
 	postgresWitnesses: "HOBO_CD_POSTGRES_WITNESSES",
 	artifactRoot: "HOBO_CD_ARTIFACT_ROOT",
-	s3Endpoint: "HOBO_CD_S3_ENDPOINT",
-	s3Bucket: "HOBO_CD_S3_BUCKET",
-	s3Region: "HOBO_CD_S3_REGION",
-	s3CredentialRef: "HOBO_CD_S3_CREDENTIAL_REF",
 	replicas: "HOBO_CD_REPLICAS",
 	tickMs: "HOBO_CD_TICK_MS",
 	otlpEndpoint: "OTEL_EXPORTER_OTLP_ENDPOINT",
@@ -128,13 +146,13 @@ function fleetMembers(
 		if (rest.length > 0 || (plan !== undefined && !MEMBER_PLAN.test(plan)))
 			return composeRefusal(
 				"compose-store-invalid",
-				`${variable} member ${JSON.stringify(entry)} must be id or id:plan, like neon-eu:neon-claimable`,
+				`${variable} member ${JSON.stringify(entry)} must be id or id:plan, like primary-eu:team-plan`,
 				variable,
 			);
 		if (!MEMBER_ID.test(id))
 			return composeRefusal(
 				"compose-store-invalid",
-				`${variable} member ${JSON.stringify(id)} must be a lower-case id like neon-eu`,
+				`${variable} member ${JSON.stringify(id)} must be a lower-case id like primary-eu`,
 				variable,
 			);
 		const urlEntry = cdFleetMemberUrlVariable(id);
@@ -163,7 +181,12 @@ function joinPath(home: string, ...parts: readonly string[]): string {
 }
 
 export function parseCdComposeConfig(
-	input: Readonly<{ env: CdComposeEnv; home: string; simulate: boolean }>,
+	input: Readonly<{
+		env: CdComposeEnv;
+		home: string;
+		simulate: boolean;
+		readArtifactBackend?: ArtifactSelectionReader;
+	}>,
 ): Outcome<CdComposeConfig> {
 	const { env, home, simulate } = input;
 	const tenant = nonEmpty(env[CD_COMPOSE_ENV.tenant]) ?? "local";
@@ -269,36 +292,16 @@ export function parseCdComposeConfig(
 		};
 	}
 
-	const s3Endpoint = nonEmpty(env[CD_COMPOSE_ENV.s3Endpoint]);
+	const shared = input.readArtifactBackend?.(env);
+	if (shared && !shared.ok) return shared;
 	let artifacts: CdArtifactSelection;
-	if (s3Endpoint !== undefined) {
-		const bucket = nonEmpty(env[CD_COMPOSE_ENV.s3Bucket]);
-		const region = nonEmpty(env[CD_COMPOSE_ENV.s3Region]);
-		const credentialRef = nonEmpty(env[CD_COMPOSE_ENV.s3CredentialRef]);
-		if (
-			!s3Endpoint.startsWith("https://") ||
-			!bucket ||
-			!region ||
-			!credentialRef
-		) {
-			return composeRefusal(
-				"compose-artifacts-invalid",
-				`s3-compatible artifacts need an https ${CD_COMPOSE_ENV.s3Endpoint}, ${CD_COMPOSE_ENV.s3Bucket}, ${CD_COMPOSE_ENV.s3Region} and ${CD_COMPOSE_ENV.s3CredentialRef}`,
-				CD_COMPOSE_ENV.s3Endpoint,
-			);
-		}
-		artifacts = {
-			backend: "s3-compatible",
-			endpoint: s3Endpoint,
-			bucket,
-			region,
-			credentialRef,
-		};
+	if (shared?.value) {
+		artifacts = shared.value;
 	} else if (replicas > 1) {
 		return composeRefusal(
 			"compose-artifacts-invalid",
-			"multiple CD replicas require a shared s3-compatible artifact store",
-			CD_COMPOSE_ENV.s3Endpoint,
+			"multiple CD replicas require a shared artifact store",
+			CD_COMPOSE_ENV.replicas,
 		);
 	} else if (simulate) {
 		artifacts = { backend: "memory", simulated: true };

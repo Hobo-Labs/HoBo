@@ -15,7 +15,6 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_GITHUB_MACHINE_TYPE } from "@hobo/ci-core";
 import { z } from "zod";
 import { DEFAULT_CI_PROJECT_PATH } from "../relay-routing.js";
 import {
@@ -24,6 +23,7 @@ import {
 	TRUNK_RUNNER_LABEL,
 } from "../runner-labels.js";
 import { parseRunnerRouting, type RunnerRouting } from "../runner-routing.js";
+import { DEFAULT_GITHUB_MACHINE_TYPE } from "../runner-tiers.js";
 import {
 	ROUTING_HOLD_ENTER_MS,
 	ROUTING_HOLD_EXIT_MS,

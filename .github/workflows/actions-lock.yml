@@ -50,7 +50,6 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
       github: ubuntu-24.04
 
   actions-lock:
@@ -67,7 +66,15 @@ jobs:
       - name: Install gh actions-lock
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh extension install github/gh-actions-lock --pin "$GH_ACTIONS_LOCK_VERSION"
+        run: |
+          set -uo pipefail
+          for wait in 20 40 80 120 0; do
+            out="$(gh extension install github/gh-actions-lock --pin "$GH_ACTIONS_LOCK_VERSION" 2>&1)" && { printf '%s\n' "$out"; exit 0; }
+            printf '%s\n' "$out"
+            grep -Eqi 'rate limit|HTTP 5[0-9][0-9]' <<<"$out" && [ "$wait" -gt 0 ] || exit 1
+            echo "::warning::gh extension install was throttled; retrying in ${wait}s"
+            sleep "$wait"
+          done
       - name: Verify the lockfile
         id: verify
         env:
@@ -77,8 +84,14 @@ jobs:
           set -uo pipefail
           status=0
           if [ -z "$RELOCK" ]; then
-            gh actions-lock --verify || status=$?
-            [ "$status" -eq 0 ] && exit 0
+            for wait in 30 60 0; do
+              status=0
+              gh actions-lock --verify 2>&1 | tee "$RUNNER_TEMP/verify.log" || status=$?
+              [ "$status" -eq 0 ] && exit 0
+              grep -Eqi 'rate limit|HTTP 5[0-9][0-9]' "$RUNNER_TEMP/verify.log" && [ "$wait" -gt 0 ] || break
+              echo "::warning::gh actions-lock --verify was throttled; retrying in ${wait}s"
+              sleep "$wait"
+            done
           fi
           # Keep full-SHA uses intact; the default narrowing rewrites them to tags.
           gh actions-lock --migrate-local-actions --no-interactive --no-narrow ${RELOCK:+--relock} || true
