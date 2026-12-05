@@ -3,6 +3,7 @@ import {
 	type FiredTimer,
 	parseScheduleId,
 	SCHEDULER_PORT,
+	ScheduleConflictError,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
@@ -52,6 +53,28 @@ describe("runtime-local hobo:scheduler port", () => {
 		expect(first.deduped).toBe(false);
 		expect(second.deduped).toBe(true);
 		expect(second.scheduleId).toBe(first.scheduleId);
+	});
+
+	it("rejects a changed interval or start without replacing the existing job", () => {
+		const { scheduler, runtime } = schedulerFixture();
+		const id = parseScheduleId("sync");
+		const firstStart = runtime.clock.nowMs() + 500;
+		const fires: FiredTimer[] = [];
+		scheduler.registerJob(id, { everyMs: 500, startAtMs: firstStart }, (fire) =>
+			fires.push(fire),
+		);
+		expect(() => scheduler.every(id, { everyMs: 1000 })).toThrow(
+			ScheduleConflictError,
+		);
+		expect(() =>
+			scheduler.registerJob(
+				id,
+				{ everyMs: 500, startAtMs: firstStart + 1 },
+				() => fires.splice(0),
+			),
+		).toThrow(ScheduleConflictError);
+		scheduler.advance(500);
+		expect(fires).toHaveLength(1);
 	});
 
 	it("a scheduled bindle resource registers an interval job via the link table", async () => {
