@@ -30,7 +30,11 @@ import {
 	type JsonValue,
 } from "../json.js";
 import type { GateDecision } from "../planes.js";
-import type { BrokerCatalog, PlacementDecision } from "../types.js";
+import type {
+	BrokerCatalog,
+	BrokerCatalogDefinition,
+	PlacementDecision,
+} from "../types.js";
 import { hasUnverifiedCampConstraints } from "./camp-constraints.js";
 import { defaultYardGenerationConnectors } from "./connectors.js";
 import {
@@ -2279,6 +2283,7 @@ function placeResourcesUnderYard(
 		sku: string;
 		unit: string;
 		priceText: string;
+		pricingStatus: BrokerCatalogDefinition["cost"]["pricingStatus"];
 		price: Decimal;
 		regions: string[];
 		region: string;
@@ -2302,6 +2307,7 @@ function placeResourcesUnderYard(
 					sku: d.cost.sku,
 					unit: d.cost.unit,
 					priceText: d.cost.marginalPrice,
+					pricingStatus: d.cost.pricingStatus,
 					regions: [...d.regions],
 				};
 				if (before.provider !== providerId && before.provider !== "*")
@@ -2324,6 +2330,7 @@ function placeResourcesUnderYard(
 					sku: d.cost.sku,
 					unit: d.cost.unit,
 					priceText: d.cost.marginalPrice,
+					pricingStatus: d.cost.pricingStatus,
 					regions: [...d.regions],
 				};
 				if (JSON.stringify(before) !== JSON.stringify(after))
@@ -2357,13 +2364,44 @@ function placeResourcesUnderYard(
 						"eligible yard definition identities must be distinct",
 					);
 				ids.add(before.id);
+				if (before.pricingStatus === "unknown")
+					return invalid(
+						"catalog-price-unavailable",
+						"eligible yard price is unknown",
+					);
+				if (
+					before.pricingStatus !== undefined &&
+					before.pricingStatus !== "estimate" &&
+					before.pricingStatus !== "verified-zero"
+				)
+					return invalid(
+						"catalog-price-invalid",
+						"eligible yard pricing status is invalid",
+					);
 				const price = isJsonString(before.priceText)
 					? parseDecimal(before.priceText)
 					: undefined;
-				if (!price || price.coefficient < 0n)
+				if (
+					!price ||
+					price.coefficient < 0n ||
+					(before.pricingStatus === "verified-zero" && price.coefficient !== 0n)
+				)
 					return invalid(
 						"catalog-price-invalid",
 						"eligible yard price must be a nonnegative decimal",
+					);
+				if (
+					price.coefficient === 0n &&
+					before.pricingStatus !== "verified-zero"
+				)
+					return invalid(
+						"catalog-price-unavailable",
+						"eligible zero yard price is not verified",
+					);
+				if (before.unit === "unknown")
+					return invalid(
+						"catalog-price-unavailable",
+						"eligible yard price unit is unknown",
 					);
 				if (unit !== undefined && unit !== before.unit)
 					return invalid(
@@ -2433,6 +2471,7 @@ function placeResourcesUnderYard(
 					sku: item.source.cost.sku,
 					unit: item.source.cost.unit,
 					priceText: item.source.cost.marginalPrice,
+					pricingStatus: item.source.cost.pricingStatus,
 					regions: [...item.source.regions],
 				}) !==
 				JSON.stringify({
@@ -2441,6 +2480,7 @@ function placeResourcesUnderYard(
 					sku: item.sku,
 					unit: item.unit,
 					priceText: item.priceText,
+					pricingStatus: item.pricingStatus,
 					regions: item.regions,
 				})
 			)
