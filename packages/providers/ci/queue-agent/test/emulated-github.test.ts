@@ -36,6 +36,38 @@ describe("the agent against an emulated GitHub", { timeout: 120_000 }, () => {
 			fetch: github.fetch,
 		});
 
+	const resolveByTakingBoth = () =>
+		scriptedEngine((request) =>
+			request.regions.map((region) => ({
+				id: region.id,
+				resolution: region.ours + region.theirs,
+				confidence: 0.95,
+			})),
+		);
+
+	function relayAgentInApplyMode(engines: ReturnType<typeof scriptedEngine>[]) {
+		const transport = appTransport();
+		return createRelayAgent({
+			config: parseAgentConfig(
+				JSON.stringify({
+					mode: "apply",
+					engines: [{ id: "m", kind: "gateway", model: "openai/gpt-5.1" }],
+				}),
+			),
+			connections: async () => [
+				{
+					repository: github.repository,
+					installationId: github.installationId,
+				},
+			],
+			token: (installation) => transport.installationToken(installation),
+			stateDirectory: join(state, "agent"),
+			engines,
+			fetch: github.fetch,
+			remoteUrl: () => github.remote,
+		});
+	}
+
 	async function labelledPullRequest(
 		branch: string,
 		files: Record<string, string>,
@@ -223,6 +255,74 @@ describe("the agent against an emulated GitHub", { timeout: 120_000 }, () => {
 			expect(branch.json.commit.sha).toBe(report?.resolutions[0]?.commitSha);
 			expect(github.mergeQueue).toEqual([]);
 			expect(await github.comments(number)).toHaveLength(1);
+		} finally {
+			agent.close();
+		}
+	});
+
+	it("relay agent: required checks set only by a ruleset are enough to apply", async () => {
+		await labelledPullRequest("pr-r", {
+			"a.txt": BASE.replace("two", "TWO from the pull request"),
+		});
+		github.commit("main", { "a.txt": BASE.replace("two", "TWO from main") });
+		github.requireChecksByRuleset("main", ["test"]);
+		const agent = relayAgentInApplyMode([resolveByTakingBoth()]);
+		try {
+			const [report] = await agent.pass();
+			expect(report?.applyWithheld).toBe(false);
+			expect(github.branchSha("pr-r")).toBe(report?.resolutions[0]?.commitSha);
+		} finally {
+			agent.close();
+		}
+	});
+
+	it("relay agent: waits for a re-run, without a repair, when checks failed only for infrastructure", async () => {
+		const number = await labelledPullRequest("pr-i", {
+			"a.txt": BASE.replace("two", "TWO from the pull request"),
+		});
+		github.commit("main", { "a.txt": BASE.replace("two", "TWO from main") });
+		await github.requireStatusChecks("main", ["test"]);
+		const engine = resolveByTakingBoth();
+		const agent = relayAgentInApplyMode([engine]);
+		try {
+			const [resolved] = await agent.pass();
+			const resolution = resolved?.resolutions[0]?.commitSha ?? "";
+			const timedOut = await github.completeCheck(resolution, "timed_out", {
+				title: "runner timed out",
+				summary: "",
+			});
+			expect(timedOut.status).toBe(201);
+			await github.setCommitStatus(
+				resolution,
+				"ci/legacy",
+				"error",
+				"agent lost",
+			);
+			const checksReadBefore = github.graphqlRequests.filter(
+				(operation) => operation === "HoboAgentCommitChecks",
+			).length;
+			const [waiting] = await agent.pass();
+			expect(
+				github.graphqlRequests.filter(
+					(operation) => operation === "HoboAgentCommitChecks",
+				).length,
+			).toBeGreaterThan(checksReadBefore);
+			expect(waiting?.failures).toBe(0);
+			expect(engine.requests).toHaveLength(1);
+			expect(github.mergeQueue).toEqual([]);
+			expect(github.branchSha("pr-i")).toBe(resolution);
+
+			await github.completeCheck(resolution, "success", {
+				title: "passed",
+				summary: "ok",
+			});
+			await github.setCommitStatus(resolution, "ci/legacy", "success", "ok");
+			const [enqueued] = await agent.pass();
+			expect(enqueued?.enqueued).toEqual([number]);
+			expect(engine.requests).toHaveLength(1);
+			expect(github.mergeQueue).toMatchObject([
+				{ number, headSha: resolution },
+			]);
 		} finally {
 			agent.close();
 		}

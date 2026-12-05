@@ -138,6 +138,11 @@ export async function startEmulatedGithub(options: {
 	const mergeQueue: { number: number; headSha: string; enqueuedAt: string }[] =
 		[];
 	const labelEvents = new Map<number, { name: string; at: string }[]>();
+	const commitStatuses = new Map<
+		string,
+		{ context: string; state: string; description: string }[]
+	>();
+	const rulesetRequiredChecks = new Map<string, string[]>();
 	const mirrored = new Set<string>();
 	const mergeQueueBranches = new Set(options.mergeQueueBranches ?? ["main"]);
 
@@ -343,45 +348,76 @@ export async function startEmulatedGithub(options: {
 			undefined,
 			token,
 		);
-		if (runs.status !== 200 || runs.json.check_runs.length === 0) return null;
-		const state = runs.json.check_runs.some((run) => run.status !== "completed")
+		const listedRuns = runs.status === 200 ? runs.json.check_runs : [];
+		const latestRuns = [...listedRuns]
+			.sort((left, right) => right.id - left.id)
+			.filter(
+				(run, index, sorted) =>
+					sorted.findIndex((other) => other.name === run.name) === index,
+			);
+		const latestStatuses = [...(commitStatuses.get(oid) ?? [])]
+			.reverse()
+			.filter(
+				(status, index, sorted) =>
+					sorted.findIndex((other) => other.context === status.context) ===
+					index,
+			);
+		if (latestRuns.length === 0 && latestStatuses.length === 0) return null;
+		const pending =
+			latestRuns.some((run) => run.status !== "completed") ||
+			latestStatuses.some((status) => status.state === "pending");
+		const failed =
+			latestRuns.some((run) => FAILED_CONCLUSIONS.has(run.conclusion ?? "")) ||
+			latestStatuses.some((status) => status.state === "failure");
+		const errored = latestStatuses.some((status) => status.state === "error");
+		const state = pending
 			? "PENDING"
-			: runs.json.check_runs.some((run) =>
-						FAILED_CONCLUSIONS.has(run.conclusion ?? ""),
-					)
+			: failed
 				? "FAILURE"
-				: "SUCCESS";
+				: errored
+					? "ERROR"
+					: "SUCCESS";
 		return {
 			state,
 			contexts: {
-				pageInfo: { hasNextPage: runs.json.total_count > 50 },
-				nodes: runs.json.check_runs.map((run) => ({
-					__typename: "CheckRun",
-					name: run.name,
-					conclusion: run.conclusion ? run.conclusion.toUpperCase() : null,
-					title: run.output.title,
-					summary: run.output.summary,
-					annotations: async () => {
-						const annotations = await rest<
-							RestAnnotation[] | { check_annotations: RestAnnotation[] }
-						>(
-							"GET",
-							`${repoPath}/check-runs/${run.id}/annotations`,
-							undefined,
-							token,
-						);
-						const listed = Array.isArray(annotations.json)
-							? annotations.json
-							: annotations.json.check_annotations;
-						return {
-							nodes: listed.map((annotation) => ({
-								path: annotation.path,
-								message: annotation.message,
-								location: { start: { line: annotation.start_line } },
-							})),
-						};
-					},
-				})),
+				pageInfo: {
+					hasNextPage: runs.status === 200 && runs.json.total_count > 50,
+				},
+				nodes: [
+					...latestStatuses.map((status) => ({
+						__typename: "StatusContext",
+						context: status.context,
+						state: status.state.toUpperCase(),
+						description: status.description,
+					})),
+					...latestRuns.map((run) => ({
+						__typename: "CheckRun",
+						name: run.name,
+						conclusion: run.conclusion ? run.conclusion.toUpperCase() : null,
+						title: run.output.title,
+						summary: run.output.summary,
+						annotations: async () => {
+							const annotations = await rest<
+								RestAnnotation[] | { check_annotations: RestAnnotation[] }
+							>(
+								"GET",
+								`${repoPath}/check-runs/${run.id}/annotations`,
+								undefined,
+								token,
+							);
+							const listed = Array.isArray(annotations.json)
+								? annotations.json
+								: annotations.json.check_annotations;
+							return {
+								nodes: listed.map((annotation) => ({
+									path: annotation.path,
+									message: annotation.message,
+									location: { start: { line: annotation.start_line } },
+								})),
+							};
+						},
+					})),
+				],
 			},
 		};
 	}
@@ -417,7 +453,18 @@ export async function startEmulatedGithub(options: {
 							requiredStatusCheckContexts: required?.contexts ?? [],
 						};
 					},
-					rules: () => ({ nodes: [] }),
+					rules: () => ({
+						nodes: (rulesetRequiredChecks.has(branch)
+							? [rulesetRequiredChecks.get(branch) ?? []]
+							: []
+						).map((contexts) => ({
+							type: "REQUIRED_STATUS_CHECKS",
+							parameters: {
+								__typename: "RequiredStatusChecksParameters",
+								requiredStatusChecks: contexts.map((context) => ({ context })),
+							},
+						})),
+					}),
 				};
 			},
 			mergeQueue: ({ branch }: { branch: string }) =>
@@ -624,6 +671,21 @@ export async function startEmulatedGithub(options: {
 			labelEvents.set(number, [
 				...(labelEvents.get(number) ?? []),
 				{ name, at: new Date().toISOString() },
+			]);
+		},
+		requireChecksByRuleset(branch: string, contexts: string[]) {
+			rulesetRequiredChecks.set(branch, contexts);
+		},
+		async setCommitStatus(
+			sha: string,
+			context: string,
+			state: "pending" | "success" | "failure" | "error",
+			description: string,
+		) {
+			await syncGitToGithub();
+			commitStatuses.set(sha, [
+				...(commitStatuses.get(sha) ?? []),
+				{ context, state, description },
 			]);
 		},
 		requireStatusChecks(branch: string, contexts: string[]) {
