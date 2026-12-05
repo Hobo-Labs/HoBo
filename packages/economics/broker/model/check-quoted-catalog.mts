@@ -84,7 +84,11 @@ try {
 			String.raw`/\ authority /\ quote /\ attested /\ bound`,
 			"SelectedAffordable",
 		],
-		["disclosure' = catalog", `disclosure' = "priced"`, "UnknownDisclosed"],
+		[
+			`disclosure' = IF catalog = "incomplete" THEN "unknown" ELSE catalog`,
+			`disclosure' = "priced"`,
+			"UnknownDisclosed",
+		],
 	] as const;
 	for (const [index, [before, after, invariant]] of mutations.entries()) {
 		if (model.split(before).length !== 2)
@@ -100,6 +104,7 @@ try {
 		"WitnessUnknownSelected",
 		"WitnessUnknownRejected",
 		"WitnessPricedSelected",
+		"WitnessIncompleteSelected",
 	].entries())
 		check(
 			`QuotedCatalogWitness${index}`,
