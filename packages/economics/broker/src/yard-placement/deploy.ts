@@ -9,11 +9,13 @@ import {
 	yardToContract,
 } from "@hobo/stations/yard";
 import {
+	assertBudgetQuoteCapacity,
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
 	type BudgetIdentity,
 	BudgetIdentitySchema,
 	type BudgetReservation,
+	BudgetReservationSchema,
 	budgetIdentityKey,
 	type HostingPolicyProof,
 	HostingPolicyProofSchema,
@@ -66,7 +68,7 @@ import {
 	type YardGenerationQuotaRequest,
 } from "./generation-quota.js";
 import { createYardRuntimeCatalog, localYardInstance } from "./inventory.js";
-import { matchYard } from "./matching.js";
+import { isValidYardObjective, matchYard } from "./matching.js";
 import { parseYardResidencyTag } from "./residency.js";
 import {
 	buildExecutionUnits,
@@ -84,7 +86,9 @@ import {
 	parseCampLayout,
 	parseYardLayout,
 	YARD_PLACEMENT_RECEIPT_SCHEMA,
+	type YardFundingDisclosure,
 	type YardGenerationPolicy,
+	type YardInstanceRegistration,
 	type YardPlacementReceipt,
 	type YardPlacementRequest,
 } from "./types.js";
@@ -112,6 +116,8 @@ export interface YardHostingWorkInput {
 	readonly catalog: BrokerCatalog;
 	readonly yardId: string;
 	readonly providerId: string;
+	/** Empty or omitted means the Yard does not restrict provider regions. */
+	readonly yardRegions?: readonly string[] | undefined;
 	readonly generationPlanHash?: ContentHash | undefined;
 }
 
@@ -130,6 +136,35 @@ function hostingWorkDigest(input: {
 		...input,
 		generationPlanHash: input.generationPlanHash ?? "",
 	});
+}
+
+function reservationScopesMatch(
+	reservation: BudgetReservation,
+	quote: HostingQuote,
+): boolean {
+	const accounts = (rows: typeof quote.providerAccounts) =>
+		JSON.stringify(
+			rows
+				.map((row) =>
+					JSON.stringify([row.providerAccountId, row.liabilityMicros]),
+				)
+				.sort(),
+		);
+	const claims = (rows: typeof quote.entitlementClaims) =>
+		JSON.stringify(
+			rows
+				.map((row) =>
+					JSON.stringify([row.kind, row.bucketId, row.unit, row.units]),
+				)
+				.sort(),
+		);
+	return (
+		!reservation.unboundedExposure &&
+		reservation.financialPlanHash === quote.financialPlanHash &&
+		accounts(reservation.providerAccounts) ===
+			accounts(quote.providerAccounts) &&
+		claims(reservation.entitlementClaims) === claims(quote.entitlementClaims)
+	);
 }
 
 export interface YardHostingWorkCandidate {
@@ -191,6 +226,18 @@ function prepareYardHostingWorkInternal(
 			code: "camp-yard-mismatch",
 			error: "requested Camp is not a direct child of the selected Yard",
 		};
+	if (
+		input.yardRegions !== undefined &&
+		(!Array.isArray(input.yardRegions) ||
+			input.yardRegions.length > MAX_YARD_QUOTE_PLANS ||
+			input.yardRegions.some(
+				(region) => !isJsonString(region) || !region.trim(),
+			))
+	)
+		return {
+			code: "yard-regions-invalid",
+			error: "Yard regions must be a bounded list of non-empty strings",
+		};
 	const catalogHash = input.catalog.catalogHash;
 	const selected = placeResourcesUnderYard(
 		request,
@@ -198,6 +245,7 @@ function prepareYardHostingWorkInternal(
 		input.catalog,
 		true,
 		enumerate,
+		input.yardRegions,
 	);
 	if ("error" in selected) return selected;
 	if (input.catalog.catalogHash !== catalogHash)
@@ -261,6 +309,7 @@ export interface YardFirstPlacementDeps {
 	readonly hostingBudget?: {
 		readonly authority: BudgetAdmissionAuthority;
 		readonly quotes: readonly HostingQuote[];
+		readonly quoteSelection?: "catalog" | "complete";
 		readonly now: () => string;
 	};
 }
@@ -449,6 +498,14 @@ export async function resolveBindleDeployment(
 			error instanceof Error ? error.message : "invalid deployment request",
 		);
 	}
+	if (request.objective !== "min-cost")
+		return rejectResult(
+			foldState,
+			emitted,
+			"placement",
+			"unsupported-yard-objective",
+			`unsupported Yard objective: ${request.objective}`,
+		);
 	if (hasUnverifiedCampConstraints(request))
 		return rejectResult(
 			foldState,
@@ -477,6 +534,20 @@ export async function resolveBindleDeployment(
 	const ownerTenant = deps.ownerTenantId;
 	const catalog = deps.catalog;
 	const hostingBudget = deps.hostingBudget;
+	const quoteSelectionInput = hostingBudget?.quoteSelection;
+	if (
+		quoteSelectionInput !== undefined &&
+		quoteSelectionInput !== "catalog" &&
+		quoteSelectionInput !== "complete"
+	)
+		return rejectResult(
+			foldState,
+			emitted,
+			"billing",
+			"hosting-quote-selection-invalid",
+			"quote selection must be catalog or complete",
+		);
+	const quoteSelection = quoteSelectionInput ?? "catalog";
 	const localAuthority = deps.authorizeLocalHosting;
 	const paidAuthority = deps.authorizeHosting;
 	const budgetAuthority = hostingBudget?.authority;
@@ -494,6 +565,18 @@ export async function resolveBindleDeployment(
 		);
 	let quotes: HostingQuote[] = [];
 	let quotesDigest: ContentHash | undefined;
+	if (
+		hostingBudget &&
+		Array.isArray(hostingBudget.quotes) &&
+		hostingBudget.quotes.length > MAX_YARD_QUOTE_PLANS
+	)
+		return rejectResult(
+			foldState,
+			emitted,
+			"billing",
+			"hosting-quote-search-limit",
+			"Yard quote search accepts at most 128 quotes",
+		);
 	try {
 		if (hostingBudget) {
 			quotes = hostingBudget.quotes.map((quote) =>
@@ -523,7 +606,8 @@ export async function resolveBindleDeployment(
 				deps.catalog.catalogHash === catalogHash &&
 				contentHashOf(request) === requestDigest &&
 				(!hostingBudget ||
-					(hostingBudget.authority === budgetAuthority &&
+					(hostingBudget.quoteSelection === quoteSelectionInput &&
+						hostingBudget.authority === budgetAuthority &&
 						budgetAuthority?.persistence === budgetPersistence &&
 						budgetAuthority?.read === budgetRead &&
 						budgetAuthority?.lookup === budgetLookup &&
@@ -589,6 +673,8 @@ export async function resolveBindleDeployment(
 				reservation.quoteId === binding.quoteId &&
 				reservation.quoteDigest === binding.quoteDigest &&
 				reservation.reservedMicros === binding.reservedMicros &&
+				hostingQuote !== undefined &&
+				reservationScopesMatch(reservation, hostingQuote) &&
 				reservation.identity !== undefined &&
 				budgetIdentityKey(reservation.identity) === binding.identityKey &&
 				(reservation.executionDigest === binding.executionDigest ||
@@ -609,14 +695,166 @@ export async function resolveBindleDeployment(
 	};
 	const isLocalProvider = (providerId: string) =>
 		providerId === "local" || providerId === "@hobo/provider-local-host";
+	let competingSelection:
+		| {
+				yardId: string;
+				providerId: string;
+				workDigest: ContentHash;
+				quoteId: string;
+				generationPlanHash: ContentHash | undefined;
+				yardRegions: readonly string[];
+		  }
+		| undefined;
+	function selectQuotedYardWork(
+		yardId: string,
+		providerId: string,
+		generationPlanHash: ContentHash | undefined,
+		yardRegions: readonly string[],
+	) {
+		const context = hostingBudget;
+		if (
+			context?.authority.persistence !== "durable-cas" ||
+			!paidContextCurrent()
+		)
+			return {
+				code: "hosting-budget-evidence-unavailable",
+				error:
+					"durable hosting budget evidence is required for quote selection",
+			};
+		const prepared = prepareYardHostingWorkCandidates({
+			request,
+			brokerId,
+			ownerTenantId,
+			catalog,
+			yardId,
+			providerId,
+			generationPlanHash,
+			yardRegions,
+		});
+		if ("error" in prepared) return prepared;
+		let ledger: ReturnType<BudgetAdmissionAuthority["read"]>;
+		let previous: ReturnType<BudgetAdmissionAuthority["lookup"]>;
+		let now: string;
+		try {
+			now = context.now();
+			ledger = context.authority.read(now);
+			previous = context.authority.lookup(reservationId);
+		} catch {
+			return {
+				code: "hosting-budget-evidence-unavailable",
+				error: "hosting budget evidence is unavailable",
+			};
+		}
+		if (!ledger.identity || ledger.identity.tenantId !== ownerTenantId)
+			return {
+				code: "hosting-budget-evidence-unavailable",
+				error: "hosting budget identity does not match the work",
+			};
+		const matches: Array<{
+			work: YardHostingWorkCandidate;
+			quote: HostingQuote;
+		}> = [];
+		const ids = new Set<string>();
+		for (const work of prepared.candidates) {
+			const matching = quotes.filter(
+				(row) =>
+					row.yardId === yardId &&
+					row.providerId === providerId &&
+					row.ownerTenantId === ownerTenantId &&
+					row.requestDigest === requestDigest &&
+					row.workDigest === work.workDigest,
+			);
+			if (matching.length !== 1)
+				return {
+					code: "hosting-quote-incomplete",
+					error: "each candidate work plan requires exactly one quote",
+				};
+			const quote = matching[0];
+			if (!quote || ids.has(quote.quoteId))
+				return {
+					code: "hosting-quote-conflict",
+					error: "candidate quotes require distinct identities",
+				};
+			ids.add(quote.quoteId);
+			try {
+				validateHostingQuote(quote, now);
+			} catch {
+				return {
+					code: "hosting-quote-invalid",
+					error: "candidate quote is invalid or stale",
+				};
+			}
+			const liability = quote.liabilityBoundMicros;
+			if (liability === undefined)
+				return {
+					code: "hosting-quote-invalid",
+					error: "candidate quote has no liability bound",
+				};
+			let affordable = false;
+			if (previous) {
+				affordable =
+					previous.quoteId === quote.quoteId && previous.status !== "released";
+			} else {
+				try {
+					assertBudgetQuoteCapacity(ledger, quote, now);
+					affordable = true;
+				} catch (error) {
+					if (!(error instanceof BudgetAdmissionDeniedError))
+						return {
+							code: "hosting-budget-evidence-unavailable",
+							error:
+								error instanceof Error
+									? error.message
+									: "budget scope evidence unavailable",
+						};
+				}
+			}
+			if (affordable) matches.push({ work, quote });
+		}
+		if (!paidContextCurrent())
+			return {
+				code: "hosting-context-stale",
+				error: "hosting evidence changed during quote selection",
+			};
+		const key = (work: YardHostingWorkCandidate) =>
+			JSON.stringify(
+				work.placements.map((placement) => [
+					placement.resourceId,
+					placement.providerId,
+					placement.definitionId,
+					placement.region,
+				]),
+			);
+		matches.sort((a, b) => {
+			const difference = a.quote.totalMicros - b.quote.totalMicros;
+			if (difference !== 0) return difference;
+			const left = key(a.work);
+			const right = key(b.work);
+			return left < right ? -1 : left > right ? 1 : 0;
+		});
+		const selected = matches[0];
+		if (!selected)
+			return {
+				code: "hosting-budget-exceeded",
+				error: "no quoted work plan fits the hosting budget",
+			};
+		return selected;
+	}
+
 	function economicCosts(
-		yards: readonly {
-			yardId: string;
-			providerId: string;
-			ownerTenantId: string;
-		}[],
+		snapshot: ReturnType<typeof inventorySnapshotFromFold>,
+		generationPlanHash?: ContentHash,
 	): ReadonlyMap<string, number> {
 		const costs = new Map<string, number>();
+		const compatible = new Set(
+			matchYard(request.yard, snapshot, {
+				ownerTenantId,
+				objective: request.objective,
+				bindleRuntimes: request.bindleRequirements.runtimes,
+			})
+				.candidates.filter((candidate) => candidate.compatible)
+				.map((candidate) => candidate.yardId),
+		);
 		const context = deps.hostingBudget;
 		let ledger: ReturnType<BudgetAdmissionAuthority["read"]> | undefined;
 		let previous: ReturnType<BudgetAdmissionAuthority["lookup"]> | undefined;
@@ -626,7 +864,8 @@ export async function resolveBindleDeployment(
 		} catch {
 			throw new Error("hosting budget evidence is unavailable");
 		}
-		for (const yard of yards) {
+		for (const yard of snapshot.yards) {
+			if (!compatible.has(yard.yardId)) continue;
 			if (
 				!context &&
 				isLocalProvider(yard.providerId) &&
@@ -642,13 +881,62 @@ export async function resolveBindleDeployment(
 				ledger.identity.tenantId !== ownerTenantId
 			)
 				continue;
-			const quote = quotes.find(
+			if (
+				request.yard.selectionMode === "exact" &&
+				request.yard.requestedYardId !== yard.yardId
+			)
+				continue;
+			const direct = placeResourcesUnderYard(
+				request,
+				yard.providerId,
+				catalog,
+				true,
+				false,
+				yardEligibleRegions(yard),
+			);
+			if ("error" in direct && direct.code === "no-definition-in-yard-provider")
+				continue;
+			if (
+				quoteSelection === "complete" ||
+				("error" in direct &&
+					(direct.code === "catalog-price-unavailable" ||
+						direct.code === "catalog-price-incomparable"))
+			) {
+				const selected = selectQuotedYardWork(
+					yard.yardId,
+					yard.providerId,
+					generationPlanHash,
+					yardEligibleRegions(yard),
+				);
+				if ("error" in selected) {
+					if (selected.code === "hosting-budget-exceeded") continue;
+					throw new Error(selected.error);
+				}
+				costs.set(yard.yardId, selected.quote.totalMicros);
+				continue;
+			}
+			if ("error" in direct) throw new Error(direct.error);
+			const workDigest = hostingWorkDigest({
+				requestDigest,
+				brokerId,
+				ownerTenantId,
+				catalogHash,
+				yardId: yard.yardId,
+				providerId: yard.providerId,
+				placements: direct.decisions,
+				generationPlanHash,
+			});
+			const matching = quotes.filter(
 				(row) =>
 					row.yardId === yard.yardId &&
 					row.providerId === yard.providerId &&
 					row.ownerTenantId === ownerTenantId &&
-					row.requestDigest === requestDigest,
+					row.requestDigest === requestDigest &&
+					row.workDigest === workDigest,
 			);
+			if (matching.length > 1)
+				throw new Error("selected work has duplicate hosting quotes");
+			const quote = matching[0];
 			if (!quote) continue;
 			try {
 				validateHostingQuote(quote, context.now());
@@ -656,18 +944,20 @@ export async function resolveBindleDeployment(
 				continue;
 			}
 			if (quote.liabilityBoundMicros === undefined) continue;
-			if (
-				previous
-					? previous.quoteId !== quote.quoteId || previous.status === "released"
-					: ledger.spentMicros +
-							ledger.reservedMicros +
-							ledger.unresolvedMicros +
-							ledger.recoveryReserveMicros +
-							ledger.externalCommittedMicros +
-							quote.liabilityBoundMicros >
-						ledger.limitMicros
-			)
-				continue;
+			if (previous) {
+				if (
+					previous.quoteId !== quote.quoteId ||
+					previous.status === "released"
+				)
+					continue;
+			} else {
+				try {
+					assertBudgetQuoteCapacity(ledger, quote, context.now());
+				} catch (error) {
+					if (error instanceof BudgetAdmissionDeniedError) continue;
+					throw error;
+				}
+			}
 			costs.set(yard.yardId, quote.totalMicros);
 		}
 		return costs;
@@ -748,14 +1038,6 @@ export async function resolveBindleDeployment(
 			throw new Error("durable shared hosting budget authority required");
 		if (!paidContextCurrent())
 			throw new Error("hosting context changed before policy");
-		const quote = quotes.find(
-			(row) =>
-				row.yardId === yardId &&
-				row.providerId === providerId &&
-				row.ownerTenantId === ownerTenantId &&
-				row.requestDigest === requestDigest,
-		);
-		if (!quote) throw new Error("complete hosting quote missing");
 		if (!placements) throw new Error("selected quote work missing");
 		const work = Object.freeze(
 			placements.map((placement) => Object.freeze({ ...placement })),
@@ -770,10 +1052,48 @@ export async function resolveBindleDeployment(
 			placements: work,
 			generationPlanHash,
 		});
-		if (quote.workDigest !== workDigest)
+		const matchingQuotes = quotes.filter(
+			(row) =>
+				row.yardId === yardId &&
+				row.providerId === providerId &&
+				row.ownerTenantId === ownerTenantId &&
+				row.requestDigest === requestDigest &&
+				row.workDigest === workDigest,
+		);
+		if (matchingQuotes.length !== 1)
 			throw new Error(
-				"hosting quote does not bind selected work and generation plan",
+				"exactly one hosting quote must bind selected work and generation plan",
 			);
+		const quote = matchingQuotes[0];
+		if (!quote) throw new Error("complete hosting quote missing");
+		const checkCompetition = () => {
+			if (!competingSelection) return;
+			if (
+				competingSelection.yardId !== yardId ||
+				competingSelection.providerId !== providerId ||
+				competingSelection.workDigest !== workDigest ||
+				competingSelection.quoteId !== quote.quoteId ||
+				competingSelection.generationPlanHash !== generationPlanHash
+			)
+				throw new Error(
+					"selected competitive quote no longer matches the work",
+				);
+			const current = selectQuotedYardWork(
+				yardId,
+				providerId,
+				generationPlanHash,
+				competingSelection.yardRegions,
+			);
+			if (
+				"error" in current ||
+				current.work.workDigest !== workDigest ||
+				current.quote.quoteId !== quote.quoteId
+			)
+				throw new Error(
+					"competitive quote set changed or expired during admission",
+				);
+		};
+		checkCompetition();
 		const ledger = context.authority.read(context.now());
 		if (!ledger.identity) throw new Error("budget identity missing");
 		const authorize = paidAuthority;
@@ -817,6 +1137,7 @@ export async function resolveBindleDeployment(
 			throw new Error(
 				"hosting policy denies, requires approval, or lacks bound fulfilled obligations",
 			);
+		checkCompetition();
 		const policyProof = clone(HostingPolicyProofSchema, proof);
 		const expectedProof = toJsonString(HostingPolicyProofSchema, policyProof);
 		const reservedQuote = clone(HostingQuoteSchema, quote);
@@ -835,6 +1156,7 @@ export async function resolveBindleDeployment(
 				toJsonString(HostingPolicyProofSchema, proof) !== expectedProof
 			)
 				throw new Error("hosting evidence changed during quota reservation");
+			checkCompetition();
 			reserveNow = context.now();
 			validateHostingQuote(quote, reserveNow);
 			if (!generationCurrent?.() || !paidContextCurrent())
@@ -843,17 +1165,34 @@ export async function resolveBindleDeployment(
 				);
 		}
 		if (generationPlanHash) generationBudgetReserveAttempted = true;
-		budgetReservation = context.authority.reserve({
-			reservationId,
-			requestDigest,
-			quote: reservedQuote,
-			identity: reservedIdentity,
-			expectedSeq: ledger.seq,
-			now: reserveNow,
-		});
+		budgetReservation = clone(
+			BudgetReservationSchema,
+			context.authority.reserve({
+				reservationId,
+				requestDigest,
+				quote: reservedQuote,
+				identity: reservedIdentity,
+				expectedSeq: ledger.seq,
+				now: reserveNow,
+			}),
+		);
 		if (budgetReservation.status !== "held")
 			throw new Error(
 				"existing terminal or uncertain commitment cannot authorize a new execution",
+			);
+		if (
+			budgetReservation.reservationId !== reservationId ||
+			budgetReservation.requestDigest !== requestDigest ||
+			budgetReservation.quoteId !== quote.quoteId ||
+			budgetReservation.quoteDigest !== quoteDigest ||
+			budgetReservation.reservedMicros !== quote.liabilityBoundMicros ||
+			!reservationScopesMatch(budgetReservation, quote) ||
+			!budgetReservation.identity ||
+			budgetIdentityKey(budgetReservation.identity) !==
+				budgetIdentityKey(ledger.identity)
+		)
+			throw new Error(
+				"budget reservation binding is unverified; reconcile reservation",
 			);
 		if (
 			!paidContextCurrent() ||
@@ -866,6 +1205,7 @@ export async function resolveBindleDeployment(
 				"hosting evidence changed while the hold was created; reconcile reservation",
 			);
 		validateHostingQuote(quote, context.now());
+		checkCompetition();
 		if (!paidContextCurrent())
 			throw new Error(
 				"hosting context changed during final freshness check; reconcile reservation",
@@ -909,7 +1249,7 @@ export async function resolveBindleDeployment(
 	const snapshot = inventorySnapshotFromFold(foldState);
 	let initialCosts: ReadonlyMap<string, number>;
 	try {
-		initialCosts = economicCosts(snapshot.yards);
+		initialCosts = economicCosts(snapshot);
 	} catch (error) {
 		return rejectResult(
 			foldState,
@@ -1246,6 +1586,8 @@ export async function resolveBindleDeployment(
 						reservation.quoteId === budgetClaimBinding.quoteId &&
 						reservation.quoteDigest === budgetClaimBinding.quoteDigest &&
 						reservation.reservedMicros === budgetClaimBinding.reservedMicros &&
+						hostingQuote &&
+						reservationScopesMatch(reservation, hostingQuote) &&
 						reservation.identity &&
 						budgetIdentityKey(reservation.identity) ===
 							budgetClaimBinding.identityKey &&
@@ -1282,12 +1624,40 @@ export async function resolveBindleDeployment(
 			budgetClaimCurrent();
 		let inspectGenerationOnly = false;
 		generationPlanHash = genDecision.plan.planHash;
-		const planned = placeResourcesUnderYard(
+		let planned = placeResourcesUnderYard(
 			request,
 			genDecision.plan.providerId,
 			deps.catalog,
 			hostingBudget !== undefined,
+			false,
+			genDecision.plan.requestedLayout.regions,
 		);
+		if (
+			hostingBudget &&
+			(quoteSelection === "complete" ||
+				("error" in planned &&
+					(planned.code === "catalog-price-unavailable" ||
+						planned.code === "catalog-price-incomparable")))
+		) {
+			const selected = selectQuotedYardWork(
+				genDecision.plan.expectedYardId,
+				genDecision.plan.providerId,
+				generationPlanHash,
+				genDecision.plan.requestedLayout.regions,
+			);
+			if ("error" in selected) planned = selected;
+			else {
+				competingSelection = {
+					yardId: genDecision.plan.expectedYardId,
+					providerId: genDecision.plan.providerId,
+					workDigest: selected.work.workDigest,
+					quoteId: selected.quote.quoteId,
+					generationPlanHash,
+					yardRegions: [...genDecision.plan.requestedLayout.regions],
+				};
+				planned = { decisions: selected.work.placements };
+			}
+		}
 		if ("error" in planned)
 			return rejectResult(
 				foldState,
@@ -1392,12 +1762,15 @@ export async function resolveBindleDeployment(
 						"hosting context changed before generation claim; reconcile reservation",
 					);
 				budgetExecutionClaimAttempted = true;
-				const claimed = financial.authority.claimExecution({
-					reservationId,
-					requestDigest,
-					executionDigest,
-					expectedSeq: head.seq,
-				});
+				const claimed = clone(
+					BudgetReservationSchema,
+					financial.authority.claimExecution({
+						reservationId,
+						requestDigest,
+						executionDigest,
+						expectedSeq: head.seq,
+					}),
+				);
 				if (
 					!budgetClaimMatches(claimed) ||
 					!budgetClaimMatches(financial.authority.lookup(reservationId)) ||
@@ -1723,6 +2096,7 @@ export async function resolveBindleDeployment(
 						ownerTenantId,
 						providerId,
 						runtimeId: genDecision.plan.runtimeId,
+						regions: [],
 					}),
 				}),
 			);
@@ -1780,7 +2154,7 @@ export async function resolveBindleDeployment(
 		const rematchSnapshot = inventorySnapshotFromFold(foldState);
 		let rematchCosts: ReadonlyMap<string, number>;
 		try {
-			rematchCosts = economicCosts(rematchSnapshot.yards);
+			rematchCosts = economicCosts(rematchSnapshot, generationPlanHash);
 		} catch (error) {
 			const marked = markGenerationUncertain();
 			return rejectResult(
@@ -1904,12 +2278,40 @@ export async function resolveBindleDeployment(
 	}
 
 	// Residual resources: all under selected yard provider only (no cross-yard split).
-	const placements = placeResourcesUnderYard(
+	let placements = placeResourcesUnderYard(
 		request,
 		yard.providerId,
 		deps.catalog,
 		hostingBudget !== undefined,
+		false,
+		yardEligibleRegions(yard),
 	);
+	if (
+		hostingBudget &&
+		(quoteSelection === "complete" ||
+			("error" in placements &&
+				(placements.code === "catalog-price-unavailable" ||
+					placements.code === "catalog-price-incomparable")))
+	) {
+		const selected = selectQuotedYardWork(
+			yard.yardId,
+			yard.providerId,
+			generationPlanHash,
+			yardEligibleRegions(yard),
+		);
+		if ("error" in selected) placements = selected;
+		else {
+			competingSelection = {
+				yardId: yard.yardId,
+				providerId: yard.providerId,
+				workDigest: selected.work.workDigest,
+				quoteId: selected.quote.quoteId,
+				generationPlanHash,
+				yardRegions: yardEligibleRegions(yard),
+			};
+			placements = { decisions: selected.work.placements };
+		}
+	}
 	if ("error" in placements) {
 		append(
 			yardEvent(YARD_EVENTS.PlacementRejected, {
@@ -1970,6 +2372,42 @@ export async function resolveBindleDeployment(
 		);
 	}
 
+	let fundingDisclosure: YardFundingDisclosure;
+	if (localHostingProof) {
+		if (
+			budgetReservation ||
+			hostingQuote ||
+			hostingPolicyProof ||
+			competingSelection
+		)
+			return rejectAfterGeneration(
+				"billing",
+				"hosting-disclosure-ambiguous",
+				"hosting admission has conflicting financial disclosures",
+			);
+		fundingDisclosure = {
+			fundingSource: "local-proof",
+			budgetEvaluation: "not-evaluated",
+			costRouting: "catalog",
+			localHostingProof,
+		};
+	} else {
+		if (!budgetReservation || !hostingQuote || !hostingPolicyProof)
+			return rejectAfterGeneration(
+				"billing",
+				"hosting-disclosure-missing",
+				"hosting admission has no complete financial disclosure",
+			);
+		fundingDisclosure = {
+			fundingSource: "budget",
+			budgetEvaluation: "evaluated",
+			costRouting: competingSelection ? "whole-quote" : "catalog",
+			budgetReservation,
+			hostingQuote,
+			hostingPolicyProof,
+		};
+	}
+
 	const executionUnits = buildExecutionUnits({
 		yardId: yard.yardId,
 		providerId: yard.providerId,
@@ -1992,6 +2430,7 @@ export async function resolveBindleDeployment(
 		selectedYardId: yard.yardId,
 		selectedProviderId: yard.providerId,
 		selectedCampId: campId,
+		...fundingDisclosure,
 		...(generationAttemptId !== undefined
 			? { generationAttemptId }
 			: undefined),
@@ -2009,11 +2448,6 @@ export async function resolveBindleDeployment(
 		]),
 		resolverPins: pins,
 	};
-
-	if (budgetReservation && hostingQuote)
-		Object.assign(receiptBody, { budgetReservation, hostingQuote });
-	if (hostingPolicyProof) Object.assign(receiptBody, { hostingPolicyProof });
-	if (localHostingProof) Object.assign(receiptBody, { localHostingProof });
 
 	const receipt: YardPlacementReceipt = Object.freeze({
 		...receiptBody,
@@ -2169,6 +2603,13 @@ export function parseBindleDeploymentRequest(
 			});
 		},
 	);
+	if (
+		raw.objective !== undefined &&
+		(!isJsonString(raw.objective) || !isValidYardObjective(raw.objective))
+	)
+		throw new TypeError(
+			"objective must be a nonempty string of at most 128 UTF-16 code units",
+		);
 	if (raw.camp !== undefined && !isJsonObject(raw.camp))
 		throw new TypeError("camp must be an object");
 	if (isJsonObject(raw.camp)) {
@@ -2296,12 +2737,27 @@ function selectOrGenerateCamp(
 	return `${yardId}/camp:${env}`;
 }
 
+function yardEligibleRegions(
+	yard: YardInstanceRegistration,
+): readonly string[] {
+	if (yard.layout.regions.length === 0) return [];
+	return [
+		...new Set([
+			...yard.layout.regions,
+			...yard.capabilities
+				.filter((capability) => capability.startsWith("region:"))
+				.map((capability) => capability.slice(7)),
+		]),
+	];
+}
+
 function placeResourcesUnderYard(
 	request: BindleDeploymentRequest,
 	providerId: string,
 	catalog: BrokerCatalog,
 	allowUnpriced = false,
 	enumerate = false,
+	yardRegions: readonly string[] = [],
 ):
 	| {
 			readonly decisions: readonly PlacementDecision[];
@@ -2389,7 +2845,6 @@ function placeResourcesUnderYard(
 						"catalog definition changed during capability check",
 					);
 				if (verdict.kind !== "full") continue;
-				if (req.region && !before.regions.includes(req.region)) continue;
 				if (
 					!isJsonString(before.id) ||
 					!before.id.trim() ||
@@ -2413,6 +2868,14 @@ function placeResourcesUnderYard(
 						"eligible yard definition identities must be distinct",
 					);
 				ids.add(before.id);
+				const allowedRegions = before.regions.filter(
+					(region) => yardRegions.length === 0 || yardRegions.includes(region),
+				);
+				if (
+					allowedRegions.length === 0 ||
+					(req.region && !allowedRegions.includes(req.region))
+				)
+					continue;
 				const priceResult = assessCatalogPrice(
 					before.pricingStatus,
 					before.priceText,
@@ -2434,7 +2897,7 @@ function placeResourcesUnderYard(
 						"eligible yard prices use different units",
 					);
 				if (price) unit = before.unit;
-				const region = req.region ?? before.regions[0];
+				const region = req.region ?? allowedRegions[0];
 				if (!region)
 					return invalid(
 						"catalog-definition-invalid",
@@ -2447,7 +2910,7 @@ function placeResourcesUnderYard(
 					);
 				const regions =
 					enumerate && !req.region
-						? [...new Set(before.regions)].sort()
+						? [...new Set(allowedRegions)].sort()
 						: [region];
 				if (
 					enumerate &&
