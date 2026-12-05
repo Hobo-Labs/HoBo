@@ -1,4 +1,5 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
+import { performance } from "node:perf_hooks";
 import { types } from "node:util";
 import {
 	ATOMIC_DOCUMENT_MAX_BATCH,
@@ -103,6 +104,7 @@ export function createSqliteDocumentExecutor(options: {
 		if (active >= maxInFlight)
 			throw new SqliteDocumentExecutorError("capacity");
 		active++;
+		const deadline = performance.now() + timeoutMs;
 		const capturedKeys = Object.freeze([...keys]);
 		let returned = false;
 		let pending = 0;
@@ -117,10 +119,12 @@ export function createSqliteDocumentExecutor(options: {
 		};
 		const permitted = (phase: "dispatch" | "disclose") => {
 			try {
+				if (returned || performance.now() >= deadline) return false;
 				const decision: unknown = authorize(
 					Object.freeze({ operation, phase, keys: capturedKeys }),
 				);
-				if (typeof decision === "boolean") return decision;
+				if (typeof decision === "boolean")
+					return decision && performance.now() < deadline;
 				if (
 					types.isPromise(decision) &&
 					Object.getPrototypeOf(decision) === Promise.prototype &&
@@ -156,11 +160,17 @@ export function createSqliteDocumentExecutor(options: {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
 			if (!permitted("dispatch"))
-				throw new SqliteDocumentExecutorError("denied");
-			started = true;
+				throw new SqliteDocumentExecutorError(
+					performance.now() >= deadline ? "unavailable" : "denied",
+				);
 			pending++;
 			const work = Promise.resolve()
-				.then(run)
+				.then(() => {
+					if (performance.now() >= deadline)
+						throw new SqliteDocumentExecutorError("unavailable");
+					started = true;
+					return run();
+				})
 				.finally(() => {
 					pending--;
 					release();
@@ -170,12 +180,14 @@ export function createSqliteDocumentExecutor(options: {
 				new Promise<never>((_, reject) => {
 					timer = setTimeout(
 						() => reject(new SqliteDocumentExecutorError("unavailable")),
-						timeoutMs,
+						Math.max(0, deadline - performance.now()),
 					);
 				}),
 			]);
 			if (!permitted("disclose"))
-				throw new SqliteDocumentExecutorError("denied");
+				throw new SqliteDocumentExecutorError(
+					performance.now() >= deadline ? "unavailable" : "denied",
+				);
 			return value;
 		} catch (cause) {
 			if (operation !== "get" && started)
