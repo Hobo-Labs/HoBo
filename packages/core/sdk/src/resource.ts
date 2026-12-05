@@ -66,10 +66,37 @@ function resourcePricingStatus(cost: NonNullable<ResourceRealization["cost"]>) {
 		cost.unit === "unknown"
 	)
 		return "unknown" as const;
-	if (cost.pricingStatus !== undefined) return cost.pricingStatus;
-	return /^0(?:\.0+)?$/u.test(cost.marginalPrice)
-		? ("unknown" as const)
-		: ("estimate" as const);
+	if (cost.pricingStatus === "unknown") return "unknown" as const;
+	if (
+		cost.pricingStatus !== undefined &&
+		cost.pricingStatus !== "estimate" &&
+		cost.pricingStatus !== "verified-zero"
+	)
+		throw new SdkDeclarationError(
+			"defineResource",
+			"with.cost.pricingStatus",
+			"unsupported pricing status",
+		);
+	if (
+		cost.marginalPrice.length > 128 ||
+		!/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u.test(cost.marginalPrice)
+	)
+		throw new SdkDeclarationError(
+			"defineResource",
+			"with.cost.marginalPrice",
+			"expected a nonnegative canonical decimal of at most 128 characters",
+		);
+	const zero = !/[1-9]/u.test(cost.marginalPrice);
+	if (cost.pricingStatus === "verified-zero") {
+		if (!zero)
+			throw new SdkDeclarationError(
+				"defineResource",
+				"with.cost.pricingStatus",
+				"verified-zero requires a zero marginal price",
+			);
+		return "verified-zero" as const;
+	}
+	return zero ? ("unknown" as const) : ("estimate" as const);
 }
 
 function providerIdOf(realization: ResourceRealization): string {

@@ -74,3 +74,70 @@ it("reports incomplete terms as unknown even when marked verified zero", () => {
 	});
 	expect(missingSku.cost.pricingStatus).toBe("unknown");
 });
+
+it("rejects malformed complete prices and contradictory verified-zero evidence", () => {
+	for (const marginalPrice of [
+		"NaN",
+		"1e2",
+		"-1",
+		" 1",
+		"01",
+		`0.${"1".repeat(127)}`,
+	]) {
+		expect(() =>
+			defineResource({
+				type: "kv",
+				with: {
+					providerId: "example",
+					cost: { sku: "rate", unit: "hour", marginalPrice },
+				},
+			}),
+		).toThrow(/with\.cost\.marginalPrice/);
+	}
+	expect(() =>
+		defineResource({
+			type: "kv",
+			with: {
+				providerId: "example",
+				cost: {
+					sku: "rate",
+					unit: "hour",
+					marginalPrice: "0.1",
+					pricingStatus: "verified-zero",
+				},
+			},
+		}),
+	).toThrow(/verified-zero/);
+});
+
+it("does not report an unverified zero as an estimate", () => {
+	const resource = defineResource({
+		type: "kv",
+		with: {
+			providerId: "example",
+			cost: {
+				sku: "rate",
+				unit: "hour",
+				marginalPrice: "0.00",
+				pricingStatus: "estimate",
+			},
+		},
+	});
+	expect(resource.cost.pricingStatus).toBe("unknown");
+});
+
+it("accepts bounded exact decimals without rounding", () => {
+	const marginalPrice = `0.${"0".repeat(125)}1`;
+	const resource = defineResource({
+		type: "kv",
+		with: {
+			providerId: "example",
+			cost: { sku: "rate", unit: "hour", marginalPrice },
+		},
+	});
+	expect(marginalPrice).toHaveLength(128);
+	expect(resource.cost).toMatchObject({
+		marginalPrice,
+		pricingStatus: "estimate",
+	});
+});

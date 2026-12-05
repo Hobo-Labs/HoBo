@@ -26,6 +26,8 @@ numeric price. Supply cost terms for price-based placement; use
 `pricingStatus: "verified-zero"` only when a zero price is supported by the
 provider's evidence. Complete positive terms default to `"estimate"`; a zero
 without that explicit status and any incomplete terms report `"unknown"`.
+Complete prices must be nonnegative canonical decimals of at most 128 characters;
+malformed prices and contradictory `verified-zero` declarations are rejected.
 Unknown and unverified zero prices cannot be used as free offers by the broker.
 
 ## Waiver execution
