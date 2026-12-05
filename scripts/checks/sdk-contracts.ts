@@ -58,15 +58,25 @@ const requiredSurfaces = [
 		],
 	},
 	{
-		heading: "### `yard(name, options)`",
+		heading: "### `configureYard(options)`",
 		implementation: "HOBO-62",
 		conformance: "HOBO-32",
 		requiredTerms: [
-			"Signature.",
-			"Semantics.",
-			"Default.",
-			"idiom-layer-only",
-			"semantics annex",
+			"ProviderYard",
+			"mappings",
+			"providers",
+			"Alchemy Layer",
+			"@hobo/iac-alchemy/yard",
+		],
+	},
+	{
+		heading: "### `defineStation(name, options)`",
+		implementation: "HOBO-62",
+		conformance: "HOBO-32",
+		requiredTerms: [
+			"imported Yard objects",
+			"declaration order",
+			"@hobo/stations/yard",
 		],
 	},
 	{
@@ -144,8 +154,10 @@ const importOwners = new Map<string, string | readonly string[]>([
 	["saga", "@hobo/data-events"],
 	["subscribe", "@hobo/data-events"],
 	["camp", "@hobo/camps"],
-	["domain", "@hobo/yards"],
-	["yard", "@hobo/yards"],
+	["configureYard", ["@hobo/iac-alchemy/yard", "@hobo-labs/iac-alchemy/yard"]],
+	["defineStation", ["@hobo/stations/yard", "@hobo-labs/stations/yard"]],
+	["yard", "@hobo/yards/catalog"],
+	["defineYard", "@hobo/yards/catalog"],
 	["junction", "@hobo/junctions"],
 	["chaos", "@hobo/sdk"],
 	["defineResource", "@hobo/sdk"],
@@ -202,6 +214,29 @@ function validateContractDoc() {
 	}
 
 	const contract = read(contractPath);
+	for (const [signature, owner] of [
+		["configureYard(options)", "@hobo/iac-alchemy/yard"],
+		["defineStation(name, options)", "@hobo/stations/yard"],
+	]) {
+		if (!contract.includes(`| \`${signature}\` | \`${owner}\` |`)) {
+			fail(`sdk-contracts.md must list ${signature} under ${owner}`);
+		}
+	}
+
+	const checkoutStation = read(
+		path.join(root, "examples/try-site/checkout.station.ts"),
+	)
+		.trim()
+		.replaceAll("\t", "  ");
+	if (
+		!sectionFor(contract, "### `defineStation(name, options)`")?.includes(
+			checkoutStation,
+		)
+	) {
+		fail(
+			"sdk-contracts.md must show the checkout Station from examples/try-site/checkout.station.ts",
+		);
+	}
 
 	for (const surface of requiredSurfaces) {
 		const section = sectionFor(contract, surface.heading);
@@ -241,11 +276,7 @@ function validateContractDoc() {
 		}
 	}
 
-	if (
-		!contract.includes(
-			"The Yard builder does not expose `approveDefaults(...)` or `autoApprove(...)`",
-		)
-	) {
+	if (!contract.includes("Inferred Camp approval belongs to policy packs.")) {
 		fail(
 			"sdk-contracts.md must record the canonical inferred-Camp approval decision",
 		);
@@ -277,7 +308,9 @@ function validatePackageNamespaceDoc() {
 		"@hobo/data-cqrs",
 		"@hobo/data-events",
 		"@hobo/camps",
-		"@hobo/yards",
+		"@hobo/iac-alchemy/yard",
+		"@hobo/stations/yard",
+		"@hobo/yards/catalog",
 		"@hobo/junctions",
 		"@hobo/sdk",
 		"@hobo/core",

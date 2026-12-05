@@ -11,6 +11,7 @@ import {
 	type RelayOwnerAccount,
 	relayMcpOauthResourceMetadataUrl,
 } from "../src/index.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { SECRET } from "./fixtures.js";
 
 const ORIGIN = "https://relay.example";
@@ -146,7 +147,7 @@ function stand(options: { account?: RelayOwnerAccount | undefined } = {}) {
 		fetch,
 		now: () => now,
 	});
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	const mcp = createRelayMcp({
 		store: {
 			configuration: () => store.configuration(),

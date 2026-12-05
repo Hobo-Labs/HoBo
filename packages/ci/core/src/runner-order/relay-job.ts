@@ -32,7 +32,7 @@ import type {
 import type { ProviderHealth } from "./health.js";
 import { relayInputLabels } from "./inputs.js";
 import { MACHINE_SHARING, type MachineCandidate } from "./machines.js";
-import { RUNNER_STEP_KEYS, runnerStepKey } from "./providers.js";
+import { type RunnerStepCatalog, runnerStepKey } from "./providers.js";
 
 export const RELAY_LABEL = "hobo-relay";
 
@@ -42,8 +42,7 @@ export const DEFAULT_RELAY_JOBS: RelayJobsConfig = Object.freeze({
 	label: RELAY_LABEL,
 });
 
-export const RELAY_JOB_INPUTS = [...RUNNER_STEP_KEYS, "size", "first"] as const;
-export type RelayJobInputName = (typeof RELAY_JOB_INPUTS)[number];
+export type RelayJobInputName = string;
 
 export const RELAY_JOB_OUTPUTS = [
 	"runner",
@@ -212,9 +211,9 @@ export function defineRelayJobMessage(
 		"runAttempt is 1 to 1000",
 	);
 	need(JOB_ID.test(message.job), "job is a workflow job id");
-	need(EVENT.test(message.event), "event is a GitHub event name");
+	need(EVENT.test(message.event), "event is an event name");
 	for (const id of [message.actorId, message.triggeringActorId])
-		need(id === "" || USER_ID.test(id), "an actor id is a GitHub user id");
+		need(id === "" || USER_ID.test(id), "an actor id is a numeric user id");
 	const problem = valueNamesProblem(message.inputs, "relay input");
 	need(problem === undefined, problem ?? "");
 	freezeValues(message.inputs);
@@ -310,7 +309,7 @@ export function defineMachineAdvert(
 		oneOf(MACHINE_SHARING, advert.sharing),
 		'sharing is "only_me" or "anyone"',
 	);
-	need(USER_ID.test(advert.ownerId), "ownerId is a GitHub user id");
+	need(USER_ID.test(advert.ownerId), "ownerId is a numeric user id");
 	need(advert.ownerLogin.length > 0, "a machine names its owner's login");
 	need(
 		advert.repository === "" || REPOSITORY.test(advert.repository),
@@ -554,6 +553,7 @@ export function relayJobInput(
 }
 
 export function relayRouteRequest(
+	catalog: RunnerStepCatalog,
 	message: RelayJobMessage,
 ): RunnerRouteRequest {
 	return create(RunnerRouteRequestSchema, {
@@ -565,7 +565,7 @@ export function relayRouteRequest(
 		runAttempt: message.runAttempt,
 		job: message.job,
 		inputs: message.inputs.flatMap((input) => {
-			const key = runnerStepKey(input.name);
+			const key = runnerStepKey(catalog, input.name);
 			const labels = relayInputLabels(input.value);
 			return key && labels.length > 0 ? [{ key, labels: [...labels] }] : [];
 		}),

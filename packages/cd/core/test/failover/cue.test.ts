@@ -1,3 +1,7 @@
+import { useProviderRegions } from "../../../../../scripts/test/fixtures/provider-region-scope.js";
+
+useProviderRegions();
+
 // data-models/failover.cue and the failover controller must agree: every
 // failover and rebalance body the controller records vets clean.
 import { create, toJson } from "@bufbuild/protobuf";
