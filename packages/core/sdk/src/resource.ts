@@ -64,19 +64,50 @@ function resourcePricingStatus(cost: NonNullable<ResourceRealization["cost"]>) {
 			"with.cost.unit",
 			"expected at most 128 UTF-16 code units",
 		);
+	if (isString(cost.marginalPrice) && cost.marginalPrice.length > 128)
+		throw new SdkDeclarationError(
+			"defineResource",
+			"with.cost.marginalPrice",
+			"expected a nonnegative canonical decimal of at most 128 characters",
+		);
+	if (
+		cost.pricingStatus !== undefined &&
+		cost.pricingStatus !== "unknown" &&
+		cost.pricingStatus !== "estimate" &&
+		cost.pricingStatus !== "verified-zero"
+	)
+		throw new SdkDeclarationError(
+			"defineResource",
+			"with.cost.pricingStatus",
+			"unsupported pricing status",
+		);
 	if (
 		!isString(cost.sku) ||
 		cost.sku.trim() === "" ||
 		!isString(cost.marginalPrice) ||
 		cost.marginalPrice.trim() === "" ||
 		!isString(cost.unit) ||
-		isUnavailablePricingUnit(cost.unit)
+		isUnavailablePricingUnit(cost.unit) ||
+		cost.pricingStatus === "unknown"
 	)
 		return "unknown" as const;
-	if (cost.pricingStatus !== undefined) return cost.pricingStatus;
-	return /^0(?:\.0+)?$/u.test(cost.marginalPrice)
-		? ("unknown" as const)
-		: ("estimate" as const);
+	if (!/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u.test(cost.marginalPrice))
+		throw new SdkDeclarationError(
+			"defineResource",
+			"with.cost.marginalPrice",
+			"expected a nonnegative canonical decimal of at most 128 characters",
+		);
+	const zero = !/[1-9]/u.test(cost.marginalPrice);
+	if (cost.pricingStatus === "verified-zero") {
+		if (!zero)
+			throw new SdkDeclarationError(
+				"defineResource",
+				"with.cost.pricingStatus",
+				"verified-zero requires a zero marginal price",
+			);
+		return "verified-zero" as const;
+	}
+	return zero ? ("unknown" as const) : ("estimate" as const);
 }
 
 function providerIdOf(realization: ResourceRealization): string {
@@ -136,17 +167,24 @@ export function defineResource(
 	// every match selector and feature as specificity.
 	const specificity = Object.keys(match).length + features.length;
 	const suppliedCost = realization.cost;
-	const cost = suppliedCost
-		? {
-				...suppliedCost,
-				pricingStatus: resourcePricingStatus(suppliedCost),
-			}
-		: {
-				sku: id,
-				unit: "unknown",
-				marginalPrice: "",
-				pricingStatus: "unknown" as const,
-			};
+	const pricingStatus = suppliedCost
+		? resourcePricingStatus(suppliedCost)
+		: "unknown";
+	const unknownSku = suppliedCost ? suppliedCost.sku : id;
+	const unknownUnit = suppliedCost?.unit;
+	const cost =
+		!suppliedCost || pricingStatus === "unknown"
+			? {
+					sku: isString(unknownSku) ? unknownSku : "",
+					unit:
+						isString(unknownUnit) && !isUnavailablePricingUnit(unknownUnit)
+							? unknownUnit
+							: "unknown",
+					marginalPrice: "",
+					pricingStatus: "unknown" as const,
+				}
+			: { ...suppliedCost, pricingStatus };
+
 	const featureSet = new Set(features);
 
 	return deepFreeze({
