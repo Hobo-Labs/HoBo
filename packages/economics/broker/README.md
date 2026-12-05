@@ -1320,11 +1320,13 @@ eligible definition exists for that resource. The resulting work digest includes
 its unknown pricing status, and placement requires a matching whole-work quote,
 a policy authorization, and a durable budget reservation. Without that evidence,
 the unpriced placement is rejected. When multiple definitions compete and any
-price is unknown, Yard-first preparation rejects rather than claiming a cost
-ranking; the generic quote search above evaluates competing quotes. The bounded
-`YardUnpricedQuote` model checks this single-candidate rule and the quote,
+price is unknown, the single-work preparation rejects rather than claiming a
+cost ranking. `prepareYardHostingWorkCandidates` enumerates up to 128 distinct,
+work-bound resource and region combinations for independent quotes. The bounded
+`YardUnpricedQuote` model checks the single-candidate rule and the quote,
 binding, policy and durable-reservation guards; it abstracts the implementation
-and host.
+and host. `YardQuoteEnumeration` checks completeness and the plan bound for two
+resources in a finite abstraction; it does not prove the TypeScript code.
 
 The CLI's built-in local-host authority attests the local provider's zero service
 fee only. It does not cover charges for the underlying machine or other services.
