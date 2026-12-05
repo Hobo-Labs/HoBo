@@ -154,6 +154,22 @@
 			"types": "./dist/aws-topic-atomic-store.d.ts",
 			"default": "./dist/aws-topic-atomic-store.js"
 		},
+		"./domain/backend-routing": {
+			"types": "./dist/domain/backend-routing/index.d.ts",
+			"default": "./dist/domain/backend-routing/index.js"
+		},
+		"./domain/dispatcher": {
+			"types": "./dist/domain/dispatcher/index.d.ts",
+			"default": "./dist/domain/dispatcher/index.js"
+		},
+		"./domain/stations": {
+			"types": "./dist/domain/stations/index.d.ts",
+			"default": "./dist/domain/stations/index.js"
+		},
+		"./domain/broker": {
+			"types": "./dist/domain/broker/index.d.ts",
+			"default": "./dist/domain/broker/index.js"
+		},
 		"./aws/batch-job-source": {
 			"types": "./dist/aws-batch-job-source.d.ts",
 			"default": "./dist/aws-batch-job-source.js"
@@ -233,6 +249,38 @@
 		"./better-auth": {
 			"types": "./dist/better-auth/index.d.ts",
 			"default": "./dist/better-auth/index.js"
+		},
+		"./host/sqlite": {
+			"types": "./dist/host/sqlite/domain-platform.d.ts",
+			"default": "./dist/host/sqlite/domain-platform.js"
+		},
+		"./domain/cd": {
+			"types": "./dist/domain/cd/index.d.ts",
+			"default": "./dist/domain/cd/index.js"
+		},
+		"./host/cd": {
+			"types": "./dist/host/cd/index.d.ts",
+			"default": "./dist/host/cd/index.js"
+		},
+		"./domain/ci": {
+			"types": "./dist/domain/ci/index.d.ts",
+			"default": "./dist/domain/ci/index.js"
+		},
+		"./host/ci": {
+			"types": "./dist/host/ci/index.d.ts",
+			"default": "./dist/host/ci/index.js"
+		},
+		"./domain/identity": {
+			"types": "./dist/domain/identity/index.d.ts",
+			"default": "./dist/domain/identity/index.js"
+		},
+		"./host/identity": {
+			"types": "./dist/host/identity/index.d.ts",
+			"default": "./dist/host/identity/index.js"
+		},
+		"./host/identity/sqlite": {
+			"types": "./dist/host/identity/sqlite.d.ts",
+			"default": "./dist/host/identity/sqlite.js"
 		}
 	},
 	"dependencies": {
@@ -242,6 +290,7 @@
 		"@hobo/runtime-core": "workspace:*"
 	},
 	"peerDependencies": {
+		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@alchemy.run/aws": "2.0.0-beta.87",
 		"@alchemy.run/better-auth": "2.0.0-beta.87",
 		"@alchemy.run/boat": "2.0.0-beta.87",
@@ -268,6 +317,9 @@
 		"@distilled.cloud/aws": "1.0.0-rc.20"
 	},
 	"peerDependenciesMeta": {
+		"@alchemy.run/domain": {
+			"optional": true
+		},
 		"@alchemy.run/aws": {
 			"optional": true
 		},
@@ -330,6 +382,7 @@
 		}
 	},
 	"devDependencies": {
+		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@hobo/identity-core": "workspace:*",
 		"@hobo/packs-better-auth": "workspace:*",
 		"@alchemy.run/aws": "2.0.0-beta.87",
@@ -364,10 +417,10 @@
 		"@distilled.cloud/aws": "1.0.0-rc.20"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"build": "tsc -p tsconfig.build.json && tsc -p tsconfig.domain-build.json",
+		"typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.domain-build.json && tsc --noEmit -p tsconfig.domain-tests.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.secret-tests.json && tsc --noEmit -p tsconfig.kv-actor-tests.json && tsc --noEmit -p tsconfig.kv-tests.json && tsc --noEmit -p tsconfig.http-kv-tests.json && tsc --noEmit -p tsconfig.http-queue-tests.json && tsc --noEmit -p tsconfig.capability-tests.json && tsc --noEmit -p tsconfig.aws-tests.json && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.secret-tests.json && tsc --noEmit -p tsconfig.kv-actor-tests.json && tsc --noEmit -p tsconfig.kv-tests.json && tsc --noEmit -p tsconfig.http-kv-tests.json && tsc --noEmit -p tsconfig.http-queue-tests.json && tsc --noEmit -p tsconfig.capability-tests.json && tsc --noEmit -p tsconfig.aws-tests.json && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json && tsc --noEmit -p tsconfig.domain-tests.json",
 		"test": "vitest run",
 		"test:aws-emulator": "node --experimental-strip-types test/run-official-aws-emulator.mts",
 		"test:contract:consumer": "vitest run contracts/consumer"
