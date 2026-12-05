@@ -23,9 +23,9 @@ describe("the declaration the engine actually consumes", () => {
 	it("feeds decideDispatch and records dispatch.Decided", () => {
 		const fleet = dispatcher({ objective: "min-cost" }, [
 			runner.selfHosted({ behind: "relay" }),
-			runner.github({ listUnitCost: 2 }),
-			runner.depot({ listUnitCost: 3 }),
-			runner.blacksmith({ listUnitCost: 4 }),
+			runner.hosted({ id: "runner.custom" }, { listUnitCost: 2 }),
+			runner.hosted({ id: "runner.build" }, { listUnitCost: 3 }),
+			runner.hosted({ id: "runner.compute" }, { listUnitCost: 4 }),
 		]);
 		const decision = decideDispatch({
 			category: "runner",
@@ -47,6 +47,6 @@ describe("the declaration the engine actually consumes", () => {
 			decision.dispatchEvent.data.candidates.map(
 				(candidate: { provider: string }) => candidate.provider,
 			),
-		).toContain("runner.github");
+		).toContain("runner.custom");
 	});
 });

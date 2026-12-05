@@ -5,10 +5,11 @@ import { expect, it } from "vitest";
 import { relayInstallAssets } from "../src/assets.js";
 import { createHostedControlPlane } from "../src/hosted-control.js";
 import { HostedRelay } from "../src/hosted-relay.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { config, job, NOW, SECRET } from "./fixtures.js";
 
 it("keeps the account snapshot to lease events, whatever the account's jobs journal", async () => {
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	try {
 		const configuration = config();
 		const { revision } = await store.configure(configuration, 0, NOW);

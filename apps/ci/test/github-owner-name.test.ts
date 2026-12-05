@@ -54,6 +54,7 @@ describe("GitHub organization app setup", () => {
 			run: run as CommandRunInput,
 		};
 		const result = await prepareGithubConnection(input, {
+			locator: { read: async () => ({}), write: async () => undefined },
 			env: {
 				HOBO_CI_GITHUB_OWNER: "..",
 				HOBO_CI_GITHUB_OWNER_TYPE: "Organization",
