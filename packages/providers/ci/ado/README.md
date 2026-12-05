@@ -206,6 +206,10 @@ are outside this Services adapter.
 Protobuf/CUE contracts, valid/invalid fixtures, real subprocess tests and
 deterministic YAML fixtures cover local boundaries. PACT brokers external
 connections for the default acceptance lane through `@hobo/testing-contract-harness`.
+The scheduler integration test imports the offer rules from
+`@hobo/ci-runner-catalog/provider-contracts`. It runs an Azure job against a
+durable reservation, reopens the store, and verifies that replaying completion
+does not run the job a second time.
 The complete REST Pact declares pool discovery, revision lookup, compiled/shortcut
 previews, pinned queueing, polling, timeline, artifacts, cancellation, redirects
 and authorization failures. Tests exercise the shipped client through both an

@@ -12,8 +12,8 @@ import {
 	type NonSecretEndpointRef,
 	type ParsedSecretRef,
 	parseCapabilityBinding,
-	parseSecretRef,
 } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 import type { PostgresConnectionParts } from "./connection-string.js";
 import { NeonProviderError } from "./errors.js";
 

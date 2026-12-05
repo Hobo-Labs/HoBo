@@ -24,6 +24,16 @@ import {
 } from "../lib/release-path-filters.mts";
 
 describe("stage-sdk-artifacts", () => {
+	it("rewrites only the bundled Yard contract to its public Station subpath", () => {
+		const map = { "@hobo/stations": "@hobo-labs/stations" };
+		for (const file of ["yard.js", "yard.d.ts"]) {
+			const source =
+				'export { registerProviderYard } from "@hobo/yards/provider-contract"; import "@hobo/yards/catalog";';
+			expect(rewriteSdkSpecifiers(file, source, map).text).toBe(
+				'export { registerProviderYard } from "@hobo-labs/stations/yard"; import "@hobo/yards/catalog";',
+			);
+		}
+	});
 	it("shares one public dependency identity across rewritten packages", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-sdk-identity-"));
 		try {
