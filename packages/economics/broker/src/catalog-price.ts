@@ -1,3 +1,4 @@
+import { isUnavailablePricingUnit, MAX_PRICING_UNIT_LENGTH } from "@hobo/core";
 import { type Decimal, parseDecimal } from "@hobo/economics-pricing";
 import { isJsonString } from "./json.js";
 import type { BrokerCatalogDefinition } from "./types.js";
@@ -15,6 +16,12 @@ export function assessCatalogPrice(
 	priceText: string,
 	unit: string,
 ): CatalogPriceResult {
+	if (!isJsonString(unit) || unit.length > MAX_PRICING_UNIT_LENGTH)
+		return {
+			ok: false,
+			code: "catalog-price-invalid",
+			message: "price unit must be a string of at most 128 UTF-16 code units",
+		};
 	if (status === "unknown")
 		return {
 			ok: false,
@@ -44,7 +51,6 @@ export function assessCatalogPrice(
 		!price ||
 		price.coefficient < 0n ||
 		(status === "verified-zero" && price.coefficient !== 0n) ||
-		!isJsonString(unit) ||
 		unit.trim().length === 0
 	)
 		return {
@@ -58,7 +64,7 @@ export function assessCatalogPrice(
 			code: "catalog-price-unavailable",
 			message: "zero price is not verified",
 		};
-	if (unit === "unknown")
+	if (isUnavailablePricingUnit(unit))
 		return {
 			ok: false,
 			code: "catalog-price-unavailable",

@@ -27,6 +27,8 @@ numeric price. Supply cost terms for price-based placement; use
 provider's evidence. Complete positive terms default to `"estimate"`; a zero
 without that explicit status and any incomplete terms report `"unknown"`.
 Unknown and unverified zero prices cannot be used as free offers by the broker.
+Units are limited to 128 UTF-16 code units. Empty units and `unknown`, ignoring
+case and surrounding whitespace, make the price unknown.
 
 ## Waiver execution
 
