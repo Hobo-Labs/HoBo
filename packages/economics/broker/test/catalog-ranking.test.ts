@@ -71,6 +71,95 @@ function brokerFor(definitions: BrokerCatalogDefinition[]) {
 }
 
 describe("broker catalog price ordering", () => {
+	it("refuses an explicitly unknown candidate price even if it carries a numeric placeholder", async () => {
+		const unknown = candidate("unknown", "unknown", "0");
+		unknown.cost = { ...unknown.cost, pricingStatus: "unknown" };
+		const result = await brokerFor([
+			unknown,
+			candidate("paid", "paid", "1"),
+		]).resolve(request);
+		expect(result.outcome).toBe("rejected");
+		expect(result.rejection?.reasons[0]?.code).toBe(
+			"catalog-price-unavailable",
+		);
+	});
+
+	it("rejects pricing status changed after comparison", async () => {
+		let reads = 0;
+		const changing = {
+			...candidate("a", "a", "1"),
+			cost: {
+				sku: "a",
+				unit: "hour",
+				marginalPrice: "1",
+				get pricingStatus() {
+					return ++reads === 1 ? ("estimate" as const) : ("unknown" as const);
+				},
+			},
+		};
+		const result = await brokerFor([changing]).resolve(request);
+		expect(result.outcome).toBe("rejected");
+		expect(result.rejection?.reasons[0]?.code).toBe(
+			"catalog-definition-invalid",
+		);
+	});
+
+	it("rejects a nonwinning candidate whose pricing status changes during comparison", async () => {
+		const expensive = candidate("a", "expensive", "2");
+		expensive.cost.pricingStatus = "estimate";
+		const cheap = {
+			...candidate("b", "cheap", "1"),
+			cost: {
+				sku: "cheap",
+				unit: "hour",
+				marginalPrice: "1",
+				get pricingStatus() {
+					expensive.cost.pricingStatus = "unknown";
+					return "estimate" as const;
+				},
+			},
+		};
+		const result = await brokerFor([expensive, cheap]).resolve(request);
+		expect(result.outcome).toBe("rejected");
+		expect(result.rejection?.reasons[0]?.code).toBe(
+			"catalog-definition-invalid",
+		);
+	});
+
+	it("requires an explicit verified-zero status for a zero catalog price", async () => {
+		for (const status of [undefined, "estimate"] as const) {
+			const zero = candidate("zero", "zero", "0");
+			if (status !== undefined) zero.cost.pricingStatus = status;
+			const result = await brokerFor([zero]).resolve(request);
+			expect(result.outcome).toBe("rejected");
+			expect(result.rejection?.reasons[0]?.code).toBe(
+				"catalog-price-unavailable",
+			);
+		}
+		const zero = candidate("zero", "zero", "0");
+		zero.cost.pricingStatus = "verified-zero";
+		expect((await brokerFor([zero]).resolve(request)).outcome).toBe("resolved");
+		zero.cost.marginalPrice = "1";
+		expect(
+			(await brokerFor([zero]).resolve(request)).rejection?.reasons[0]?.code,
+		).toBe("catalog-price-invalid");
+	});
+
+	it("refuses a price with an unknown unit", async () => {
+		const result = await brokerFor([
+			candidate("a", "a", "1", "unknown"),
+		]).resolve(request);
+		expect(result.rejection?.reasons[0]?.code).toBe(
+			"catalog-price-unavailable",
+		);
+	});
+
+	it("rejects an unrecognized pricing status", async () => {
+		const malformed = candidate("a", "a", "1");
+		Object.assign(malformed.cost, { pricingStatus: "unexpected" });
+		const result = await brokerFor([malformed]).resolve(request);
+		expect(result.rejection?.reasons[0]?.code).toBe("catalog-price-invalid");
+	});
 	it("compares decimal prices exactly beyond floating point precision", async () => {
 		const broker = brokerFor([
 			candidate("a", "a", "0.10000000000000001"),
@@ -144,13 +233,15 @@ describe("broker catalog price ordering", () => {
 					maxLength: 7,
 				}),
 				async (prices) => {
-					const definitions = prices.map((price, index) =>
-						candidate(
+					const definitions = prices.map((price, index) => {
+						const result = candidate(
 							`p-${String(index).padStart(2, "0")}`,
 							`d-${index}`,
 							`0.${price.toString().padStart(20, "0")}`,
-						),
-					);
+						);
+						if (price === 0n) result.cost.pricingStatus = "verified-zero";
+						return result;
+					});
 					let best = 0;
 					let minimum = prices[0];
 					if (minimum === undefined) throw new Error("expected a candidate");
