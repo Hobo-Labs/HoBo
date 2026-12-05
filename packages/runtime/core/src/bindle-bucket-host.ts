@@ -143,16 +143,16 @@ function capture(value: unknown): BindleBucketObject | undefined {
 }
 
 function observe<T>(pending: unknown, map: (value: unknown) => T): Promise<T> {
-	const constructor = getDescriptor(promisePrototype, "constructor");
+	const constructorDescriptor = getDescriptor(promisePrototype, "constructor");
 	const species = getDescriptor(NativePromise, Symbol.species);
 	if (
 		!types.isPromise(pending) ||
 		types.isProxy(pending) ||
 		Object.getPrototypeOf(pending) !== promisePrototype ||
 		getDescriptor(pending, "constructor") !== undefined ||
-		constructor === undefined ||
-		!hasOwn(constructor, "value") ||
-		constructor.value !== NativePromise ||
+		constructorDescriptor === undefined ||
+		!hasOwn(constructorDescriptor, "value") ||
+		constructorDescriptor.value !== NativePromise ||
 		species === undefined ||
 		!hasOwn(species, "get") ||
 		promiseSpecies === undefined ||
