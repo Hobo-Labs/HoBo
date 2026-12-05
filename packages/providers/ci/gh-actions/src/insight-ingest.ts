@@ -10,8 +10,8 @@ import type {
 	InsightRun,
 	InsightStep,
 } from "@hobo/ci-core/insights";
-import { githubBillsJob } from "@hobo/ci-core/insights/usage";
 import { z } from "zod";
+import { githubBillsJob } from "./runner-usage.js";
 
 export const UNKNOWN_EVENT = "unknown";
 

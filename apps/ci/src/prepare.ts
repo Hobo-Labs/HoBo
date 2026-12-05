@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
-
 import type {
 	CommandResult,
 	PrepareInput,
 	PrepareOutcome,
 } from "@hobo/commands";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
+import { GITHUB_APP_FORM_ORIGIN } from "@hobo/secrets-claim-adapters/connect";
 import {
 	type ConnectFlow,
 	type ConnectPage,
@@ -762,7 +762,10 @@ async function prepareGithubWithVault(
 		},
 	});
 
-	page = await (deps.startPage ?? startConnectPage)({ flow });
+	page = await (deps.startPage ?? startConnectPage)({
+		flow,
+		formPostOrigins: [GITHUB_APP_FORM_ORIGIN],
+	});
 	const activePage = page;
 	const step = await runPage(
 		activePage,
