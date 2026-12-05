@@ -1385,7 +1385,9 @@ the single-candidate path and its quote, binding, policy and durable-reservation
 guards; it abstracts the implementation and host. The bounded `YardQuoteSearch`
 model checks a two-plan abstraction of cheapest affordable selection, stable
 ties, and rejection when quote, binding, authority or policy evidence changes
-before reservation. It does not prove the implementation or external quotes.
+before reservation. `YardReservationEvidence` separately models matching
+reservation evidence and retaining a hold for reconciliation on rejection.
+These models do not prove the implementation or external quotes.
 
 The CLI's built-in local-host authority attests the local provider's zero service
 fee only. It does not cover charges for the underlying machine or other services.
