@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
-	DEFAULT_GITHUB_MACHINE_TYPE,
-	LOCAL_HOST_RUNNER_LABEL,
-} from "../../packages/ci/core/src/runner-routing/tiers.ts";
-import {
 	DEFAULT_CAPACITY_VOLATILITY_MB,
 	DEFAULT_FLEET_MIN_FREE_RUNNERS,
 	DEFAULT_ROUTING_STALL_MS,
@@ -23,6 +19,10 @@ import { parseCiRunnerRouting } from "../../packages/providers/ci/gh-actions/src
 import { judgeRoutingSlip as judgeWithProtobuf } from "../../packages/providers/ci/gh-actions/src/routing-slip.ts";
 import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/providers/ci/gh-actions/src/runner-labels.ts";
 import { parseRunnerRouting as parseWithZod } from "../../packages/providers/ci/gh-actions/src/runner-routing.ts";
+import {
+	DEFAULT_GITHUB_MACHINE_TYPE,
+	LOCAL_HOST_RUNNER_LABEL,
+} from "../../packages/providers/ci/runner-catalog/src/runner-tiers.ts";
 import { DEFAULT_REUSE_MERGE_QUEUE } from "../ci/merge-queue-reuse.mts";
 import {
 	DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP,

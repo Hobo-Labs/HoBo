@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
-	AMBIENT_CREDENTIAL_KEYS,
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
 	credentialScope,
 	type IacProgram,
 	type IacProvider,
+	isAmbientCredentialKey,
 } from "../src/index.js";
 
 // S2-03b: the Executor sandbox contract. Full Firecracker is out of scope; this
@@ -245,7 +245,7 @@ describe("Executor sandbox hardening (S2-03b): no ambient credentials", () => {
 		expect(result.status).toBe("succeeded");
 		expect(result.sandbox.ambientCredentials).toBe(false);
 		// The known cloud cred env vars the sandbox actively scans for.
-		expect(AMBIENT_CREDENTIAL_KEYS).toContain("PULUMI_ACCESS_TOKEN");
+		expect(isAmbientCredentialKey("TEAM_HOST_ACCESS_TOKEN")).toBe(true);
 	});
 
 	it("proves the injected credential is scoped and non-ambient", () => {
