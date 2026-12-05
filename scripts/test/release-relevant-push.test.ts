@@ -65,16 +65,14 @@ describe("main train release scope", () => {
 		const { dir, git, gitWithInput, commit } = repo();
 		commit("README.md");
 		git("tag", "-a", "v0.0.0-alpha.5", "-m", "release");
-		const segment = "x".repeat(180);
-		// Build the large Git tree through the index. Materializing 6,000 files
-		// makes this output-buffer test depend on runner filesystem speed.
+		const longPathSegment = "x".repeat(180);
 		const blob = gitWithInput("fixture\n", "hash-object", "-w", "--stdin");
-		const entries = Array.from(
+		const largeDiffIndexEntries = Array.from(
 			{ length: 6000 },
-			(_, index) => `100644 ${blob}\tbulk/${segment}/${index}.txt\n`,
+			(_, index) => `100644 ${blob}\tbulk/${longPathSegment}/${index}.txt\n`,
 		).join("");
 		gitWithInput(
-			`${entries}100644 ${blob}\tapps/site/index.html\n`,
+			`${largeDiffIndexEntries}100644 ${blob}\tapps/site/index.html\n`,
 			"update-index",
 			"--add",
 			"--index-info",
