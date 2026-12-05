@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { clone, toJsonString } from "@bufbuild/protobuf";
+import { isUnavailablePricingUnit } from "@hobo/core";
 import { first } from "@hobo/core/total-access";
 import { compareDecimal, type Decimal } from "@hobo/economics-pricing";
 import {
@@ -164,6 +165,7 @@ export function prepareYardHostingWork(input: YardHostingWorkInput):
 		request,
 		input.providerId,
 		input.catalog,
+		true,
 	);
 	if ("error" in selected) return selected;
 	if (input.catalog.catalogHash !== catalogHash)
@@ -1248,6 +1250,7 @@ export async function resolveBindleDeployment(
 			request,
 			genDecision.plan.providerId,
 			deps.catalog,
+			hostingBudget !== undefined,
 		);
 		if ("error" in planned)
 			return rejectResult(
@@ -1869,6 +1872,7 @@ export async function resolveBindleDeployment(
 		request,
 		yard.providerId,
 		deps.catalog,
+		hostingBudget !== undefined,
 	);
 	if ("error" in placements) {
 		append(
@@ -2260,6 +2264,7 @@ function placeResourcesUnderYard(
 	request: BindleDeploymentRequest,
 	providerId: string,
 	catalog: BrokerCatalog,
+	allowUnpriced = false,
 ):
 	| { readonly decisions: readonly PlacementDecision[] }
 	| { readonly error: string; readonly code: string } {
@@ -2288,7 +2293,7 @@ function placeResourcesUnderYard(
 		unit: string;
 		priceText: string;
 		pricingStatus: BrokerCatalogDefinition["cost"]["pricingStatus"];
-		price: Decimal;
+		price: Decimal | undefined;
 		regions: string[];
 		region: string;
 	};
@@ -2350,9 +2355,8 @@ function placeResourcesUnderYard(
 					!isJsonString(before.provider) ||
 					!before.provider.trim() ||
 					!isJsonString(before.sku) ||
-					!before.sku.trim() ||
 					!isJsonString(before.unit) ||
-					!before.unit.trim() ||
+					!isJsonString(before.priceText) ||
 					before.regions.length === 0 ||
 					before.regions.some(
 						(region) => !isJsonString(region) || !region.trim(),
@@ -2360,7 +2364,7 @@ function placeResourcesUnderYard(
 				)
 					return invalid(
 						"catalog-definition-invalid",
-						"eligible yard definition lacks identity, SKU, unit or region",
+						"eligible yard definition needs identity, provider, string cost terms and regions",
 					);
 				if (ids.has(before.id))
 					return invalid(
@@ -2374,18 +2378,21 @@ function placeResourcesUnderYard(
 					before.unit,
 					before.sku,
 				);
-				if (!priceResult.ok)
+				if (
+					!priceResult.ok &&
+					(!allowUnpriced || priceResult.code !== "catalog-price-unavailable")
+				)
 					return invalid(
 						priceResult.code,
 						`eligible yard ${priceResult.message}`,
 					);
-				const price = priceResult.price;
-				if (unit !== undefined && unit !== before.unit)
+				const price = priceResult.ok ? priceResult.price : undefined;
+				if (price && unit !== undefined && unit !== before.unit)
 					return invalid(
 						"catalog-price-incomparable",
 						"eligible yard prices use different units",
 					);
-				unit = before.unit;
+				if (price) unit = before.unit;
 				const region = req.region ?? before.regions[0];
 				if (!region)
 					return invalid(
@@ -2405,11 +2412,21 @@ function placeResourcesUnderYard(
 				"no-definition-in-yard-provider",
 				`no complete catalog definition for ${req.resourceId} under yard provider ${providerId}`,
 			);
-		candidates.sort(
-			(a, b) =>
-				compareDecimal(a.price, b.price) ||
-				(a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-		);
+		if (
+			candidates.length > 1 &&
+			candidates.some((candidate) => !candidate.price)
+		)
+			return invalid(
+				"catalog-price-unavailable",
+				"multiple eligible yard definitions cannot be ranked without catalog pricing",
+			);
+		candidates.sort((a, b) => {
+			if (a.price && b.price) {
+				const comparison = compareDecimal(a.price, b.price);
+				if (comparison !== 0) return comparison;
+			}
+			return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+		});
 		evidence.push(...candidates);
 		const winner = first(candidates);
 		decisions.push({
@@ -2418,10 +2435,16 @@ function placeResourcesUnderYard(
 			definitionId: winner.id,
 			region: winner.region,
 			sku: winner.sku,
-			unit: winner.unit,
-			marginalPrice: winner.priceText,
-			pricingStatus:
-				winner.pricingStatus === "verified-zero" ? "verified-zero" : "estimate",
+			unit:
+				winner.price || !isUnavailablePricingUnit(winner.unit)
+					? winner.unit
+					: "unknown",
+			marginalPrice: winner.price ? winner.priceText : "",
+			pricingStatus: winner.price
+				? winner.pricingStatus === "verified-zero"
+					? "verified-zero"
+					: "estimate"
+				: "unknown",
 		});
 	}
 	try {
