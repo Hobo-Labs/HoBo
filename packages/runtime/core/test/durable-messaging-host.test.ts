@@ -1,3 +1,4 @@
+import { setTimeout as realSetTimeout } from "node:timers";
 import { performance } from "node:perf_hooks";
 import {
 	DURABLE_MESSAGING_LIMITS,
@@ -121,8 +122,7 @@ describe("durable messaging WIT host boundary", () => {
 		} else {
 			timer.mockImplementationOnce((callback) => {
 				callback();
-				// SAFETY: this test replaces the platform timer with an immediate callback.
-				return 0 as never;
+				return realSetTimeout(() => {}, 0);
 			});
 		}
 		try {
@@ -595,8 +595,7 @@ describe("durable messaging WIT host boundary", () => {
 		} else {
 			timer.mockImplementationOnce((callback) => {
 				callback();
-				// SAFETY: this test replaces the platform timer with an immediate callback.
-				return 0 as never;
+				return realSetTimeout(() => {}, 0);
 			});
 		}
 		try {

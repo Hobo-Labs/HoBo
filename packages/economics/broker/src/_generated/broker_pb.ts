@@ -494,8 +494,6 @@ export type PlacementDecision = Message<"hobo.broker.PlacementDecision"> & {
   marginalPrice: string;
 
   /**
-   * unknown | estimate | verified-zero; independent quotes are recorded on the receipt.
-   *
    * @generated from field: string pricing_status = 8;
    */
   pricingStatus: string;

@@ -235,14 +235,8 @@ export function decodeBindleDeploymentRequest(
 	return request;
 }
 
-/** Upper bound for a complete serialized Yard receipt. */
 export const MAX_YARD_RECEIPT_BYTES = 4 * 1024 * 1024;
 
-/**
- * The wire projection is accompanied by the complete domain body that its
- * content hash covers. The hash detects changes; it does not authenticate the
- * issuer or establish that the quoted prices are true.
- */
 export function encodeYardPlacementReceipt(
 	receipt: YardPlacementReceipt,
 ): Uint8Array {
@@ -259,7 +253,6 @@ export function encodeYardPlacementReceipt(
 	return bytes;
 }
 
-/** Decode and check the body hash and its wire projection; this is not a signature check. */
 export function decodeYardPlacementReceipt(bytes: Uint8Array) {
 	if (bytes.byteLength > MAX_YARD_RECEIPT_BYTES)
 		throw new RangeError("Yard receipt exceeds the wire size limit");
