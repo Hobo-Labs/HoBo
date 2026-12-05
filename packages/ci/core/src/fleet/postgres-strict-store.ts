@@ -33,8 +33,6 @@ import {
 import {
 	executionAccountId,
 	executionKeyId,
-	type StrictJsonCodec,
-	strictJson,
 	type ParsedCapacityGroup,
 	type ParsedCiDemand,
 	type ParsedControllerIncarnation,
@@ -43,6 +41,8 @@ import {
 	type ParsedObservation,
 	type ParsedOfferAdmission,
 	type ParsedStartBindingInput,
+	type StrictJsonCodec,
+	strictJson,
 } from "./parse.js";
 import {
 	type CapacityGroupState,

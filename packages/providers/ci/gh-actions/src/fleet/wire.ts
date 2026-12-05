@@ -1,6 +1,5 @@
 import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import {
-	type StrictJsonCodec,
 	PostgresStrictFleetStore as PostgresStore,
 	parseStartBindingInput as parseBinding,
 	parseCiDemand as parseDemand,
@@ -8,6 +7,7 @@ import {
 	parseExecutionProfile as parseProfile,
 	parseRunnerSlot as parseSlot,
 	SqliteStrictFleetStore as SqliteStore,
+	type StrictJsonCodec,
 } from "@hobo/ci-core/fleet";
 import type { JsonObject, JsonValue } from "@hobo/core";
 
