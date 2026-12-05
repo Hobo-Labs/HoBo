@@ -43,6 +43,7 @@ export const REGRESSIONS: Row[] = [
   { id: 'R27', pr: '#3487', bug: 'a batch was sent to a pool too small to absorb it while GitHub-hosted was idle', edits: [{ file: 'route-runner.mts', find: 'if (available * BATCH_WAVE_LIMIT < batchJobs)', replace: 'if (false)' }] },
   { id: 'R28', pr: '#3492', bug: 'paid pool capacity admitted without a scoped claim', edits: [{ file: 'pool-authorization.ts', find: 'if (!paid) return pool;', replace: 'if (true) return pool;' }] },
   { id: 'R29', pr: '#3492', bug: 'an undeclared Agent37 pool entered the batch decision', edits: [{ file: 'route-runner.mts', find: '\t\t\treturn [fleetPool];', replace: '\t\t\treturn [fleetPool, { id: "implicit", label: "hobo-agent37", tier: "agent37", priceClass: "prepaid", health: "healthy", freeSlots: 1, reason: "implicit" }];' }] },
+  { id: 'R30', pr: '#3501', bug: 'a rate-limited repository read (403) left PR-batch and merge-group routes without public compute evidence, so the required route job failed instead of using ubuntu-24.04', edits: [{ file: 'route-runner.mts', find: '\t\tif (THROTTLED_STATUSES.has(response.status)) {', replace: '\t\tif (false) {' }] },
 ];
 
 const repo = path.resolve('.');

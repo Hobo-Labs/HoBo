@@ -11,7 +11,7 @@ description: Verify HoBo CI pool routing — which self-hosted pool a job goes t
 
 For a merge-group batch with an idle GitHub-hosted alternative, the adapter first subtracts claims from available slots and excludes pools that cannot absorb the batch within four waves. The engine's free-slot property applies to the remaining observations; this adapter rule is tested, not model-checked.
 
-**Review baseline:** `15cb5c52b`. PASS for the stated bounds, the generated real-code properties, the Z3 obligations, and every deliberately broken model, proof and code variant below. The batch-fit adapter rule added since the prior baseline is covered by R27 and the batch tests, not by the engine models.
+**Review baseline:** `dea0ca985aa505378a5355365a982dea6a5e3edd`. PASS for the stated bounds, the generated real-code properties, the Z3 obligations, and every deliberately broken model, proof and code variant below. The batch-fit adapter rule added since the prior baseline is covered by R27 and the batch tests, not by the engine models.
 
 ## Covered code
 
@@ -98,12 +98,14 @@ Each property in `scripts/test/routing-regressions.property.test.ts` names the b
 | R18 | #3466 | an unreadable runner page (route token without permission) scored hobo and hobo-trunk at zero slots, so merge groups went hosted |
 | R21 | HOB-23 | a metered pool (Blacksmith, Depot) could take jobs past its included minutes |
 | R22 | HOB-23 | Boat start-cap exhaustion: a down pool still counted its listed idle runners |
+| R30 | #3501 | a rate-limited repository read (403) left the PR-batch and merge-group routes with no public-compute evidence, so the required route job failed instead of using `ubuntu-24.04`; a throttled read now falls back to the event payload's repository |
 | R23 | HOB-23 | Boat `ref-*` runner-setup failures counted as timely pickups, so one failure made a pool healthy (found by the PoolHealth model) |
 | R24 | HOB-23 | an unreadable jobs page left a pool assignable on no evidence |
 | R25 | HOB-23 | selection by start wait alone sent a 60-minute job to the pool that starts it first |
 | R26 | HOB-23 | a faster pool in a dearer price class won over free capacity |
 | R27 | #3487 | a merge-group batch chose a pool too small to absorb it while GitHub-hosted was idle |
 | R28 | #3492 | paid pool capacity selected without a scoped funding claim for that runner |
+| R29 | #3492 | an undeclared pool entered the routing decision |
 
 ## Work conservation and the job matcher
 

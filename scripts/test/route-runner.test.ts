@@ -30,6 +30,7 @@ import {
 	FAILED_AT_START_SECONDS,
 	fleetLabelFor,
 	fleetPoolRunners,
+	githubReader,
 	HOBO_CI_NODE_CPU_PERCENT_VARIABLE,
 	HOBO_POOL_CPU_SATURATED_ABOVE_PERCENT,
 	hasChosen,
@@ -2276,6 +2277,43 @@ describe("the script reading the slip", () => {
 		}
 	});
 
+	it("falls back to GitHub-hosted on the event's repository evidence when every read is rate limited", async () => {
+		const { decision } = await printedBy(() =>
+			main(
+				[],
+				{ ...prBatchCi, GITHUB_API_URL: "https://api.github.com" },
+				{
+					routingConfig: COMMITTED,
+					eventPayload: {
+						pull_request: {
+							base: { repo: { full_name: "Hobo-Labs/HoBo" } },
+							head: { repo: { full_name: "Hobo-Labs/HoBo" } },
+						},
+						repository: {
+							full_name: "Hobo-Labs/HoBo",
+							id: 1274791462,
+							owner: { id: 344805935 },
+							private: false,
+							visibility: "public",
+							disabled: false,
+							archived: false,
+						},
+					},
+					fetch: async () =>
+						new Response("API rate limit exceeded for installation", {
+							status: 403,
+						}),
+					now: () => SLIP_NOW,
+				},
+			),
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["github", "ubuntu-24.04", "queue"],
+		);
+		assert.match(decision.reason, /hosted-runner queue probe failed/u);
+	});
+
 	it("falls back to GitHub-hosted when the same-repository PR batch hosted probe answers 401", async () => {
 		const { decision, lines } = await printedBy(() =>
 			main(
@@ -4438,5 +4476,37 @@ describe("pool health from CI telemetry", () => {
 		assert.ok(samples.every((sample) => sample >= 0 && sample < 1));
 		const share = samples.filter((sample) => sample < 0.25).length / 2000;
 		assert.ok(share > 0.2 && share < 0.3, String(share));
+	});
+});
+
+describe("reading GitHub within the shared GITHUB_TOKEN budget", () => {
+	it("repeats an unchanged page as a conditional request and reuses the body on 304", async () => {
+		const sent: (string | null)[] = [];
+		let version = 1;
+		const read = githubReader(
+			"https://api.github.com",
+			"token",
+			async (_url, init) => {
+				const match = new Headers(init?.headers).get("if-none-match");
+				sent.push(match);
+				if (match === `"v${version}"`)
+					return new Response(null, { status: 304 });
+				return Response.json(
+					{ version },
+					{ headers: { etag: `"v${version}"` } },
+				);
+			},
+		);
+		assert.deepEqual(await read("/repos/o/r/actions/runs"), { version: 1 });
+		assert.deepEqual(await read("/repos/o/r/actions/runs"), { version: 1 });
+		version = 2;
+		assert.deepEqual(await read("/repos/o/r/actions/runs"), { version: 2 });
+		assert.deepEqual(sent, [null, '"v1"', '"v1"']);
+		await assert.rejects(
+			githubReader("https://api.github.com", "token", async () =>
+				Response.json({}, { status: 403 }),
+			)("/x"),
+			/GitHub answered 403/u,
+		);
 	});
 });
