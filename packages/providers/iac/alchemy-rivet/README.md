@@ -473,11 +473,12 @@ ensure its pricing model covers the shared pool and its durable storage. The
 local Rivet engine test exercises the mapped entrypoint; it does not establish
 production availability or billing behavior.
 
-The finite `RivetDocumentBinding` model checks the abstract mapping, dispatch,
-commit, revocation and disclosure transitions. Its mutation checks demonstrate
-that removing the mapping, dispatch or disclosure guard breaks the corresponding
-invariant. The model assumes the host's attestations and does not verify Rivet's
-implementation or production behavior.
+The finite `RivetDocumentBinding` model checks mapping, deadlines, dispatch,
+commit, revocation and disclosure. It includes denial or expiration before
+dispatch, and an unknown result from a lost response that may precede a later
+commit. Mutation and reachability checks exercise the guards and the late-commit
+scenario. The model assumes the host's attestations and does not verify the
+implementation or Rivet's production behavior.
 
 Scope and record authority callbacks are synchronous. If either returns an
 object or a promise, the decision is denied and that authority slot is
