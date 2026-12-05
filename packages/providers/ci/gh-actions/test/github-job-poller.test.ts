@@ -31,6 +31,7 @@ import {
 import { resolveWorkerMemoryConfig } from "../src/isolated-worker/memory-classes.js";
 import type { WorkerStorageAdmission } from "../src/isolated-worker/storage-admission.js";
 import { createJobDurations, type JobDurations } from "../src/job-durations.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 
 const NOW = Date.parse("2026-11-02T12:00:00Z");
 const REPO = "Org/Repo";
@@ -837,7 +838,7 @@ describe("pull-mode box worker over SQLite", () => {
 		concurrency: number,
 		path = join(root, `${randomUUID()}.sqlite`),
 	) {
-		const store = new SqliteCiStore(path);
+		const store = new SqliteCiStore(path, { providers: githubCiProviders });
 		await store.configure(
 			create(ConfigurationSchema, {
 				accounts: [
@@ -1386,7 +1387,7 @@ describe("pull-mode box worker over SQLite", () => {
 		if (!lease) throw new Error("memory-classified lease missing");
 		expect(lease).toMatchObject({ memoryClass: "light", memoryMb: 1_024 });
 		store.close();
-		const reopened = new SqliteCiStore(path);
+		const reopened = new SqliteCiStore(path, { providers: githubCiProviders });
 		expect(await reopened.get(lease.id)).toMatchObject({
 			memoryClass: "light",
 			memoryMb: 1_024,

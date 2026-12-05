@@ -56,7 +56,7 @@ type StoreHandle = {
 
 function githubKey(jobId = "1") {
 	return {
-		githubJob: {
+		workflowJob: {
 			kind: "github-job",
 			accountId: "hobo-labs",
 			engineId: "gh-actions",
