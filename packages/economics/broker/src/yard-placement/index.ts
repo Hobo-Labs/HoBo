@@ -8,11 +8,14 @@ export {
 export {
 	buildDeploymentRequestFromParts,
 	type LocalHostingAuthorizationContext,
+	MAX_YARD_QUOTE_PLANS,
 	parseBindleDeploymentRequest,
 	prepareYardHostingWork,
+	prepareYardHostingWorkCandidates,
 	resolveBindleDeployment,
 	type YardFirstPlacementDeps,
 	type YardFirstPlacementResult,
+	type YardHostingWorkCandidate,
 	type YardHostingWorkInput,
 } from "./deploy.js";
 export {

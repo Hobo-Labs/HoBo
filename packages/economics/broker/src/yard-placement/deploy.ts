@@ -97,6 +97,8 @@ export interface LocalHostingAuthorizationContext {
 
 class GenerationQuotaAdmissionError extends Error {}
 
+export const MAX_YARD_QUOTE_PLANS = 128;
+
 export interface YardHostingWorkInput {
 	readonly request: BindleDeploymentRequest;
 	readonly brokerId: string;
@@ -124,11 +126,40 @@ function hostingWorkDigest(input: {
 	});
 }
 
-export function prepareYardHostingWork(input: YardHostingWorkInput):
-	| {
-			readonly workDigest: ContentHash;
-			readonly placements: readonly Readonly<PlacementDecision>[];
-	  }
+export interface YardHostingWorkCandidate {
+	readonly workDigest: ContentHash;
+	readonly placements: readonly Readonly<PlacementDecision>[];
+}
+
+export function prepareYardHostingWork(
+	input: YardHostingWorkInput,
+):
+	| YardHostingWorkCandidate
+	| { readonly error: string; readonly code: string } {
+	const prepared = prepareYardHostingWorkInternal(input, false);
+	if ("error" in prepared) return prepared;
+	const selected = prepared.candidates[0];
+	if (!selected)
+		return {
+			code: "no-eligible-provider",
+			error: "no quote work is available",
+		};
+	return selected;
+}
+
+export function prepareYardHostingWorkCandidates(
+	input: YardHostingWorkInput,
+):
+	| { readonly candidates: readonly YardHostingWorkCandidate[] }
+	| { readonly error: string; readonly code: string } {
+	return prepareYardHostingWorkInternal(input, true);
+}
+
+function prepareYardHostingWorkInternal(
+	input: YardHostingWorkInput,
+	enumerate: boolean,
+):
+	| { readonly candidates: readonly YardHostingWorkCandidate[] }
 	| { readonly error: string; readonly code: string } {
 	const request = parseBindleDeploymentRequest(cloneAsJson(input.request));
 	if (hasUnverifiedCampConstraints(request))
@@ -160,6 +191,7 @@ export function prepareYardHostingWork(input: YardHostingWorkInput):
 		input.providerId,
 		input.catalog,
 		true,
+		enumerate,
 	);
 	if ("error" in selected) return selected;
 	if (input.catalog.catalogHash !== catalogHash)
@@ -167,20 +199,24 @@ export function prepareYardHostingWork(input: YardHostingWorkInput):
 			code: "catalog-definition-invalid",
 			error: "catalog changed while planning quote work",
 		};
-	const placements = Object.freeze(
-		selected.decisions.map((placement) => Object.freeze({ ...placement })),
-	);
-	const workDigest = hostingWorkDigest({
-		requestDigest: contentHashOf(request),
-		brokerId: input.brokerId,
-		ownerTenantId: input.ownerTenantId,
-		catalogHash,
-		yardId: input.yardId,
-		providerId: input.providerId,
-		placements,
-		generationPlanHash: input.generationPlanHash,
+	const choices = selected.candidatePlans ?? [selected.decisions];
+	const candidates = choices.map((choice) => {
+		const placements = Object.freeze(
+			choice.map((placement) => Object.freeze({ ...placement })),
+		);
+		const workDigest = hostingWorkDigest({
+			requestDigest: contentHashOf(request),
+			brokerId: input.brokerId,
+			ownerTenantId: input.ownerTenantId,
+			catalogHash,
+			yardId: input.yardId,
+			providerId: input.providerId,
+			placements,
+			generationPlanHash: input.generationPlanHash,
+		});
+		return Object.freeze({ workDigest, placements });
 	});
-	return { workDigest, placements };
+	return { candidates: Object.freeze(candidates) };
 }
 
 export interface YardFirstPlacementDeps {
@@ -2257,8 +2293,12 @@ function placeResourcesUnderYard(
 	providerId: string,
 	catalog: BrokerCatalog,
 	allowUnpriced = false,
+	enumerate = false,
 ):
-	| { readonly decisions: readonly PlacementDecision[] }
+	| {
+			readonly decisions: readonly PlacementDecision[];
+			readonly candidatePlans?: readonly (readonly PlacementDecision[])[];
+	  }
 	| { readonly error: string; readonly code: string } {
 	const invalid = (code: string, error: string) => ({ code, error });
 	let defs: ReturnType<BrokerCatalog["definitions"]>;
@@ -2291,6 +2331,7 @@ function placeResourcesUnderYard(
 	};
 	const evidence: Candidate[] = [];
 	const decisions: PlacementDecision[] = [];
+	let candidatePlans: PlacementDecision[][] = [[]];
 	for (const req of request.resources) {
 		const candidates: Candidate[] = [];
 		const ids = new Set<string>();
@@ -2383,7 +2424,7 @@ function placeResourcesUnderYard(
 						"a priced yard definition requires a SKU",
 					);
 				const price = priceResult.ok ? priceResult.price : undefined;
-				if (price && unit !== undefined && unit !== before.unit)
+				if (!enumerate && price && unit !== undefined && unit !== before.unit)
 					return invalid(
 						"catalog-price-incomparable",
 						"eligible yard prices use different units",
@@ -2395,7 +2436,31 @@ function placeResourcesUnderYard(
 						"catalog-definition-invalid",
 						"eligible yard definition lacks a region",
 					);
-				candidates.push({ source: d, ...before, price, region });
+				if (enumerate && before.regions.length > MAX_YARD_QUOTE_PLANS)
+					return invalid(
+						"quote-search-limit",
+						"Yard definition has more than 128 regions",
+					);
+				const regions =
+					enumerate && !req.region
+						? [...new Set(before.regions)].sort()
+						: [region];
+				if (
+					enumerate &&
+					candidates.length + regions.length >
+						Math.floor(MAX_YARD_QUOTE_PLANS / candidatePlans.length)
+				)
+					return invalid(
+						"quote-search-limit",
+						"complete Yard quote search exceeds 128 candidate plans",
+					);
+				for (const selectedRegion of regions)
+					candidates.push({
+						source: d,
+						...before,
+						price,
+						region: selectedRegion,
+					});
 			} catch {
 				return invalid(
 					"catalog-definition-invalid",
@@ -2409,6 +2474,7 @@ function placeResourcesUnderYard(
 				`no complete catalog definition for ${req.resourceId} under yard provider ${providerId}`,
 			);
 		if (
+			!enumerate &&
 			candidates.length > 1 &&
 			candidates.some((candidate) => !candidate.price)
 		)
@@ -2417,15 +2483,17 @@ function placeResourcesUnderYard(
 				"multiple eligible yard definitions cannot be ranked without catalog pricing",
 			);
 		candidates.sort((a, b) => {
-			if (a.price && b.price) {
+			if (!enumerate && a.price && b.price) {
 				const comparison = compareDecimal(a.price, b.price);
 				if (comparison !== 0) return comparison;
 			}
-			return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+			return (
+				(a.id < b.id ? -1 : a.id > b.id ? 1 : 0) ||
+				(a.region < b.region ? -1 : a.region > b.region ? 1 : 0)
+			);
 		});
 		evidence.push(...candidates);
-		const winner = first(candidates);
-		decisions.push({
+		const placement = (winner: Candidate): PlacementDecision => ({
 			resourceId: req.resourceId,
 			providerId,
 			definitionId: winner.id,
@@ -2439,6 +2507,20 @@ function placeResourcesUnderYard(
 					: "estimate"
 				: "unknown",
 		});
+		decisions.push(placement(first(candidates)));
+		if (enumerate) {
+			if (
+				candidates.length >
+				Math.floor(MAX_YARD_QUOTE_PLANS / candidatePlans.length)
+			)
+				return invalid(
+					"quote-search-limit",
+					"complete Yard quote search exceeds 128 candidate plans",
+				);
+			candidatePlans = candidatePlans.flatMap((plan) =>
+				candidates.map((candidate) => [...plan, placement(candidate)]),
+			);
+		}
 	}
 	try {
 		if (providers.some((item) => item.source.providerId !== item.provider))
@@ -2490,6 +2572,13 @@ function placeResourcesUnderYard(
 			);
 		}
 	}
+	if (enumerate)
+		return {
+			decisions: Object.freeze(decisions),
+			candidatePlans: Object.freeze(
+				candidatePlans.map((plan) => Object.freeze(plan)),
+			),
+		};
 	return { decisions: Object.freeze(decisions) };
 }
 

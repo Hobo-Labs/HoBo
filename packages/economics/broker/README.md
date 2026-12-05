@@ -1370,7 +1370,9 @@ its unknown pricing status, and placement requires a matching whole-work quote,
 a policy authorization, and a durable budget reservation. Without that evidence,
 the unpriced placement is rejected. When multiple definitions compete and any
 price is unknown, Yard-first preparation rejects rather than claiming a cost
-ranking; the generic quote search above evaluates competing quotes. The bounded
+ranking. `prepareYardHostingWorkCandidates` enumerates up to 128 distinct,
+work-bound resource and region combinations for independent quotes. The generic
+quote search above evaluates competing quotes. The bounded
 `YardUnpricedQuote` model checks this single-candidate rule and quote, binding,
 policy and durable-reservation guards; it abstracts the implementation and host.
 
