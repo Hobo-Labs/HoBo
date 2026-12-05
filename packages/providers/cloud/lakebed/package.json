@@ -1,5 +1,8 @@
 {
 	"name": "@hobo/cloud-lakebed",
+	"hobo": {
+		"delivery": "resolver"
+	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -8,6 +11,10 @@
 		"dist"
 	],
 	"exports": {
+		"./traffic-routing": {
+			"types": "./dist/traffic-routing.d.ts",
+			"default": "./dist/traffic-routing.js"
+		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"

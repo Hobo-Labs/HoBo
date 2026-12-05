@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package hobo.providers.cd.metrics;
+
+message CloudWatchMetricStat {
+  string namespace = 1;
+  string metric_name = 2;
+  string stat = 3;
+  double period = 4;
+  map<string, string> dimensions = 5;
+}
