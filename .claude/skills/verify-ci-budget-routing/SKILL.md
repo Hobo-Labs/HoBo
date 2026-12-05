@@ -24,7 +24,7 @@ description: Verify HoBo CI account-budget routing and same-timestamp usage acco
 From the repository root after installing workspace dependencies:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-ci-budget-routing
+bash scripts/checks/state-machine.sh .agents/skills/verify-ci-budget-routing
 ```
 
 The command runs fast-check against the actual CI route, TLC 1.7.4, a Z3 4.15.4 induction proof, and deliberately weakened models, proof, and scratch implementations. Set `BUDGET_Z3_PYTHONPATH` to the pinned Python solver or let the check install it in a temporary directory. Set `TLA2TOOLS` to the pinned jar or let the shared runner download it. Java 11+, Node with the repo's `tsx`, Vitest and fast-check are required. Use `/statechart` to read the TLA+ result and draw its view.

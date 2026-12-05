@@ -5,7 +5,7 @@ device-to-device streams dialled by Ed25519 key over QUIC (iroh), with relay
 fallback, for shells, port forwards and bulk transfer. The only package with the
 native binding.
 
-Operating it: [the fleet runbooks](../../../docs/maintenance/fleet/index.md).
+Operating it: [the fleet runbooks](../../../docs/runbooks/fleet/index.md).
 
 ## Entry points
 

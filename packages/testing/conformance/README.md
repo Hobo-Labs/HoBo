@@ -272,7 +272,7 @@ exported versioned schema identifiers so consumers can reject unknown versions.
 
 ## The workspace boundary gate
 
-`pnpm run lint:boundaries` (`scripts/check-package-boundaries.mts`) reads every
+`pnpm run lint:boundaries` (`scripts/checks/package-boundaries.mts`) reads every
 workspace package's manifest and source imports and judges each edge with
 `validateBoundaryImports` and `detectWorkspaceCycles` from `src/boundaries.ts`.
 It prints one line per refusal on stderr, exits non-zero if there is one, and

@@ -55,7 +55,7 @@ def check(case):
   env={**os.environ,'BROKER_GENERATION_QUOTA_VERIFY_PACKAGE_ROOT':str(scratch)}
   log=out/f'{name}.log'; print('Checking broken:',name,flush=True)
   with log.open('w') as f:
-   result=subprocess.run(['bash','scripts/verify-state-machine.sh','.agents/skills/verify-yard-generation-quota'],cwd=repo,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=600)
+   result=subprocess.run(['bash','scripts/checks/state-machine.sh','.agents/skills/verify-yard-generation-quota'],cwd=repo,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=600)
   text=log.read_text()
   if result.returncode==0 or f'FAIL  test/{test} >' not in text or 'AssertionError' not in text or 'Failed Suites' in text or 'Parsing or semantic analysis failed' in text:
    raise RuntimeError(f'{name}: expected assertion missing; inspect {log}')
@@ -77,7 +77,7 @@ try:
  log=out/'restored.log'
  print('Checking restored implementation',flush=True)
  with log.open('w') as f:
-  result=subprocess.run(['bash','scripts/verify-state-machine.sh','.agents/skills/verify-yard-generation-quota'],cwd=repo,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=600)
+  result=subprocess.run(['bash','scripts/checks/state-machine.sh','.agents/skills/verify-yard-generation-quota'],cwd=repo,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=600)
  if result.returncode: raise RuntimeError(f'restored verification failed; inspect {log}')
  print('Restored verification PASS',flush=True)
 finally: shutil.rmtree(parent)

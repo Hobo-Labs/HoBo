@@ -19,7 +19,7 @@ description: Verify fuzz-oracle checkpoint revisions across retries and rollback
 From the repository root with dependencies installed, run:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-fuzz-snapshot-clock
+bash scripts/checks/state-machine.sh .agents/skills/verify-fuzz-snapshot-clock
 ```
 
 The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations for offline runs. Java 11+, Python, Node and repository dependencies are required. This separate command tests seven deliberately broken scratch implementations and reruns the restored skill:

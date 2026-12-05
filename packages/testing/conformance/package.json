@@ -58,7 +58,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"build-corpus": "node --import tsx src/corpus/record.ts",
 		"conformance:live": "node --import tsx src/live/cli.ts",
 		"test": "vitest run",

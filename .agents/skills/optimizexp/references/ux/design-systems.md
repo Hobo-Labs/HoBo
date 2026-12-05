@@ -22,7 +22,7 @@ timestamp: 2026-07-30T00:00:00Z
 ## HoBo anchors
 
 - `site/src/styles/global.css` — implemented site tokens
-- `scripts/visual-token-contract.json` — independent reviewed palette contract
+- `scripts/checks/visual-token-contract.json` — independent reviewed palette contract
 - `design-md` skill — always-on visual review and executable checks
 
 ## Friction / uncertainty checks

@@ -31,7 +31,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"typecheck:test": "tsc -p tsconfig.test.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run test/",
 		"test:unit": "vitest run test/"
 	}

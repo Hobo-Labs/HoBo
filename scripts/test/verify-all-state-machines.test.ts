@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const script = fileURLToPath(
-	new URL("../verify-all-state-machines.sh", import.meta.url),
+	new URL("../checks/all-state-machines.sh", import.meta.url),
 );
 
 function list(...args: string[]) {
@@ -89,10 +89,10 @@ describe("state-machine verification jobs", () => {
 	const repo = mkdtempSync(join(tmpdir(), "hobo-verify-all-"));
 	after(() => rmSync(repo, { recursive: true, force: true }));
 	const events = join(repo, "events.log");
-	mkdirSync(join(repo, "scripts"), { recursive: true });
-	copyFileSync(script, join(repo, "scripts/verify-all-state-machines.sh"));
+	mkdirSync(join(repo, "scripts", "checks"), { recursive: true });
+	copyFileSync(script, join(repo, "scripts/checks/all-state-machines.sh"));
 	writeFileSync(
-		join(repo, "scripts/verify-state-machine.sh"),
+		join(repo, "scripts/checks/state-machine.sh"),
 		[
 			'name="${1##*/}"',
 			`printf 'start %s\\n' "$name" >>'${events}'`,
@@ -125,7 +125,7 @@ describe("state-machine verification jobs", () => {
 		writeFileSync(events, "");
 		const result = spawnSync(
 			"bash",
-			["scripts/verify-all-state-machines.sh", ...args],
+			["scripts/checks/all-state-machines.sh", ...args],
 			{
 				cwd: repo,
 				encoding: "utf8",

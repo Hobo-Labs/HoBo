@@ -23,7 +23,7 @@ description: Verify that HoBo's local placement and worker execute the exact pro
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-hobo-local-work-binding
+bash scripts/checks/state-machine.sh .agents/skills/verify-hobo-local-work-binding
 ```
 
 The shared runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations or let the runner obtain them. Java 11+, Python, Node, pnpm, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on the model and view to inspect transitions and counterexamples.

@@ -24,6 +24,14 @@
 			"types": "./dist/durable-topic-journal.d.ts",
 			"default": "./dist/durable-topic-journal.js"
 		},
+		"./atomic-topic-port": {
+			"types": "./dist/atomic-topic-port.d.ts",
+			"default": "./dist/atomic-topic-port.js"
+		},
+		"./atomic-topic-journal": {
+			"types": "./dist/atomic-topic-journal.d.ts",
+			"default": "./dist/atomic-topic-journal.js"
+		},
 		"./durable-topic-reducer": {
 			"types": "./dist/durable-topic-reducer.d.ts",
 			"default": "./dist/durable-topic-reducer.js"
@@ -31,10 +39,6 @@
 		"./durable-queue-host": {
 			"types": "./dist/durable-queue-host.d.ts",
 			"default": "./dist/durable-queue-host.js"
-		},
-		"./bindle-queue-host": {
-			"types": "./dist/bindle-queue-host.d.ts",
-			"default": "./dist/bindle-queue-host.js"
 		},
 		"./remote-durable-queue-host": {
 			"types": "./dist/remote-durable-queue-host.d.ts",
@@ -47,6 +51,14 @@
 		"./sqlite-atomic-queue-store": {
 			"types": "./dist/sqlite-atomic-queue-store.d.ts",
 			"default": "./dist/sqlite-atomic-queue-store.js"
+		},
+		"./bindle-queue-host": {
+			"types": "./dist/bindle-queue-host.d.ts",
+			"default": "./dist/bindle-queue-host.js"
+		},
+		"./remote-durable-queue-host": {
+			"types": "./dist/remote-durable-queue-host.d.ts",
+			"default": "./dist/remote-durable-queue-host.js"
 		}
 	},
 	"publishConfig": {
@@ -67,7 +79,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.bindle-queue-tests.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "tsc --noEmit -p tsconfig.test.json && vitest run",
 		"test:contract:consumer": "vitest run contracts/consumer"
 	}

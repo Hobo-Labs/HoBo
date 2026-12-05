@@ -65,6 +65,7 @@ export {
 	resourceFailed,
 	resourceProvisioned,
 	resourceProvisioning,
+	resourceReconciled,
 	subjectErasureRequested,
 } from "./events.js";
 export {
@@ -86,6 +87,7 @@ export {
 	type IacProgram,
 	type IacProvider,
 	type InProcessExecutorOptions,
+	iacExecutionId,
 	type ScopedCredential,
 } from "./executor/executor.js";
 export {
@@ -122,6 +124,7 @@ export {
 	type HostingDestinationLiability,
 	HostingDestinationLiabilitySchema,
 	HostingTransitionAction,
+	HostingTransitionEventSchema,
 	type HostingTransitionObservation,
 	HostingTransitionObservationSchema,
 	type HostingTransitionOperation,
@@ -147,6 +150,7 @@ export {
 	desiredSpecHash,
 	destroyResource,
 	foldResourceActor,
+	hasUnresolvedReconciliation,
 	iacProgramFor,
 	isConverged,
 	type OrchestratorContext,

@@ -5,8 +5,8 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { loadNpmScopeMap } from "../ci/npm-publish-scope.mts";
-import { SDK_PACKAGES } from "../ci/sdk-package-list.mts";
+import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
+import { SDK_PACKAGES } from "../release/sdk-package-list.mts";
 
 import {
 	assertCompleteSdkManifest,
@@ -14,7 +14,7 @@ import {
 	packOfflineDependency,
 	verifyCliProvenance,
 	verifyCliSdkArtifacts,
-} from "../ci/verify-cli-sdk-artifacts.mts";
+} from "../release/verify-cli-sdk-artifacts.mts";
 
 test("rejects missing CLI and unsafe artifact names before installation", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-verify-"));

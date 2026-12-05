@@ -33,6 +33,7 @@ export type {
 export {
 	HostingDestinationLiabilitySchema,
 	HostingTransitionAction,
+	HostingTransitionEventSchema,
 	HostingTransitionObservationSchema,
 	HostingTransitionPhase,
 	HostingTransitionPlanSchema,

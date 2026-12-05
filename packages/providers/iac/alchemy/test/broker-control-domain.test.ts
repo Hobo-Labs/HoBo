@@ -48,7 +48,7 @@ const story = Story.make(BrokerControl, {
 	layer: BrokerControlHandlers,
 });
 
-describe("@hobo/iac-alchemy/domain/broker BrokerControl model", () => {
+describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", () => {
 	it("passes Domain.verify static verification", () => {
 		expect(Domain.verify(BrokerControl)).toEqual([]);
 	});

@@ -3,6 +3,7 @@ import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/aws";
+import type { JobDefinition, JobQueue } from "@alchemy.run/aws/Batch";
 import type { Table } from "@alchemy.run/aws/DynamoDB";
 import type { Key } from "@alchemy.run/aws/KMS";
 import { WebFunction } from "@alchemy.run/aws/Lambda";
@@ -220,7 +221,7 @@ export function awsHttpBindleMappers<Requirements>(
 						"HTTP serving only; HoBo UI render and drive operations are not implemented.",
 					]
 				: []),
-			"Node.js HTTP supports selected bounded document, KV, S3, secret, queue, notification and cryptography bindings; the host authenticates source, stores, IAM and pricing.",
+			"Node.js HTTP with selected bounded DynamoDB, S3, Secrets Manager, queue, topic, SNS notification and KMS cryptography bindings; the host authenticates source, stores, IAM and pricing.",
 		],
 		validate,
 		build: (input) =>
@@ -233,6 +234,8 @@ export function awsHttpBindleMappers<Requirements>(
 					);
 				const env: Record<
 					string,
+					| JobQueue["jobQueueArn"]
+					| JobDefinition["jobDefinitionArn"]
 					| Table["tableArn"]
 					| Bucket["bucketName"]
 					| Secret["secretArn"]
@@ -245,27 +248,57 @@ export function awsHttpBindleMappers<Requirements>(
 					const expected =
 						binding.kind === "kv" ||
 						binding.kind === "queue" ||
+						binding.kind === "topic" ||
 						binding.kind === "data"
 							? "AWS.DynamoDB.Table"
 							: binding.kind === "bucket"
 								? "AWS.S3.Bucket"
-								: binding.kind === "notify"
-									? "AWS.SNS.Topic"
-									: binding.kind === "crypto"
-										? "AWS.KMS.Key"
-										: "AWS.SecretsManager.Secret";
+								: binding.kind === "job"
+									? "AWS.Batch.JobQueue"
+									: binding.kind === "notify"
+										? "AWS.SNS.Topic"
+										: binding.kind === "crypto"
+											? "AWS.KMS.Key"
+											: "AWS.SecretsManager.Secret";
 					if (
 						!dependency ||
-						dependency.FQN !== binding.name ||
+						dependency.FQN !==
+							(binding.kind === "topic" && binding.busTopics !== undefined
+								? binding.busTopics[0]
+								: binding.name) ||
 						dependency.Type !== expected
 					)
 						throw new AlchemyIacError(
 							"BINDLE_GRAPH_UNSUPPORTED",
 							"AWS dependency type or identity does not match",
 						);
+					if (binding.kind === "job") {
+						const group = input.dependencyResources?.[binding.name];
+						const definition = group?.filter(
+							(resource) =>
+								resource.Type === "AWS.Batch.JobDefinition" &&
+								resource.FQN === `${binding.name}-definition`,
+						);
+						if (
+							!binding.definitionEnvironment ||
+							!group?.includes(dependency) ||
+							definition?.length !== 1 ||
+							!definition[0]
+						)
+							throw new AlchemyIacError(
+								"BINDLE_GRAPH_UNSUPPORTED",
+								"AWS job queue and definition must be mapped together",
+							);
+						env[binding.environment] = (dependency as JobQueue).jobQueueArn;
+						env[binding.definitionEnvironment] = (
+							definition[0] as JobDefinition
+						).jobDefinitionArn;
+						continue;
+					}
 					env[binding.environment] =
 						binding.kind === "kv" ||
 						binding.kind === "queue" ||
+						binding.kind === "topic" ||
 						binding.kind === "data"
 							? (dependency as Table).tableArn
 							: binding.kind === "bucket"

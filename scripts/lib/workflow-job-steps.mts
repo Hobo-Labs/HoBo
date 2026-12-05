@@ -81,7 +81,13 @@ export function workflowJob(text: string, jobId: string): WorkflowJob {
 		outputs: textMap(source.outputs),
 		steps: (asList(source.steps) ?? []).map(workflowStep),
 	};
-	const condition = asText(source.if);
+	const relay =
+		/^\$\{\{ !cancelled\(\) && needs\.(relay-[A-Za-z0-9_-]+)\.result != 'skipped' \}\}$/u.exec(
+			asText(source.if) ?? "",
+		)?.[1];
+	const condition = relay
+		? asText(asObject(asObject(document.jobs)?.[relay])?.if)
+		: asText(source.if);
 	const shard = asObject(asObject(source.strategy)?.matrix)?.shard;
 	const values = asList(shard);
 	const matrix =

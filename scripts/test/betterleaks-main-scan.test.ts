@@ -80,7 +80,15 @@ describe("planMainBetterleaksScan", () => {
 			assert.equal(plan.fetchBlobs, true, eventName);
 			assert.ok(!betterleaksArgs(plan).includes("--log-opts"), eventName);
 		}
-		assert.deepEqual(gitFetchBlobArgs(), ["fetch", "--refetch", "--no-filter"]);
+		assert.deepEqual(gitFetchBlobArgs(), [
+			"fetch",
+			"--refetch",
+			"--no-filter",
+			"--prune",
+			"origin",
+			"+refs/heads/*:refs/remotes/origin/*",
+			"+refs/tags/*:refs/tags/*",
+		]);
 	});
 
 	it("keeps schedule and workflow_dispatch on the full-history path when a baseline exists", () => {
@@ -164,6 +172,78 @@ describe("planMainBetterleaksScan", () => {
 		});
 		assert.equal(plan.mode, "full");
 		assert.equal(plan.fetchBlobs, true);
+	});
+});
+
+describe("full-history blob refetch", () => {
+	function fixture() {
+		const root = mkdtempSync(join(tmpdir(), "betterleaks-refetch-"));
+		const remote = join(root, "remote.git");
+		const source = join(root, "source");
+		const clone = join(root, "clone");
+		const env = { ...process.env };
+		for (const key of Object.keys(env)) {
+			if (key.startsWith("GIT_")) delete env[key];
+		}
+		const globalConfig = join(root, "gitconfig");
+		writeFileSync(globalConfig, "");
+		env.GIT_CONFIG_GLOBAL = globalConfig;
+		env.GIT_CONFIG_NOSYSTEM = "1";
+		env.GIT_TERMINAL_PROMPT = "0";
+		mkdirSync(source);
+		const git = (cwd: string, ...args: string[]): string =>
+			execFileSync("git", args, { cwd, encoding: "utf8", env }).trim();
+		git(root, "init", "--bare", "--initial-branch=main", remote);
+		git(remote, "config", "uploadpack.allowFilter", "true");
+		git(source, "init", "--initial-branch=main");
+		git(source, "config", "user.name", "Test");
+		git(source, "config", "user.email", "test@example.invalid");
+		git(source, "config", "commit.gpgsign", "false");
+		writeFileSync(join(source, "kept"), "main content\n");
+		git(source, "add", ".");
+		git(source, "commit", "-m", "main");
+		git(source, "checkout", "-b", "merged-feature");
+		writeFileSync(join(source, "feature"), "deleted branch content\n");
+		git(source, "add", ".");
+		git(source, "commit", "-m", "feature");
+		git(source, "checkout", "--orphan", "release");
+		writeFileSync(join(source, "release"), "tag-only content\n");
+		git(source, "add", ".");
+		git(source, "commit", "-m", "release");
+		git(source, "tag", "v1");
+		const url = pathToFileURL(remote).href;
+		git(source, "push", url, "main", "merged-feature", "v1");
+		git(root, "clone", "--filter=blob:none", "--no-checkout", url, clone);
+		git(clone, "fetch", "origin", "+refs/tags/*:refs/tags/*");
+		git(source, "push", url, "--delete", "merged-feature");
+		const missing = (): string[] =>
+			execFileSync(
+				"git",
+				["rev-list", "--all", "--objects", "--missing=print"],
+				{
+					cwd: clone,
+					encoding: "utf8",
+					env: { ...env, GIT_NO_LAZY_FETCH: "1" },
+				},
+			)
+				.split("\n")
+				.filter((line) => line.startsWith("?"));
+		return { root, clone, env, missing };
+	}
+
+	it("leaves no object the full scan walks unfetched after a branch is deleted upstream", () => {
+		const f = fixture();
+		try {
+			assert.ok(f.missing().length > 0);
+			execFileSync("git", [...gitFetchBlobArgs()], {
+				cwd: f.clone,
+				env: f.env,
+				stdio: "ignore",
+			});
+			assert.deepEqual(f.missing(), []);
+		} finally {
+			rmSync(f.root, { recursive: true, force: true });
+		}
 	});
 });
 

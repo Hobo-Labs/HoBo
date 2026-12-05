@@ -21,7 +21,7 @@ description: Check UTC validity, interval coverage, time ordering, and historica
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-pricing-time
+bash scripts/checks/state-machine.sh .agents/skills/verify-pricing-time
 ```
 
 The runner checks real TypeScript with Vitest and fast-check, bounded TLC 1.7.4, an expected legacy counterexample, and a Z3 4.15.4 interval obligation. Java 11+, Python, Node, and installed workspace dependencies are required. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to pinned local installations for offline use. Use `/statechart` to inspect counterexamples and regenerate the projection from the model and view. For a deliberate scratch mutation, set `PRICING_VERIFY_PACKAGE_ROOT` to an isolated package copy containing its tests, fixtures, contracts, and corpus.

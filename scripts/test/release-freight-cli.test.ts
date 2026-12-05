@@ -13,7 +13,7 @@ import {
 	cliBundlePlan,
 	packCliBundle,
 	restoreCliBundle,
-} from "../ci/release-freight-cli.mts";
+} from "../release/release-freight-cli.mts";
 
 const REVISION = "0123456789abcdef0123456789abcdef01234567";
 const OTHER = "fedcba9876543210fedcba9876543210fedcba98";

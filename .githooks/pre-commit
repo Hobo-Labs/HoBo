@@ -11,7 +11,7 @@ if [ ! -e node_modules/tsx/package.json ]; then
 fi
 
 run() {
-	node --experimental-strip-types scripts/run-script.mts "$@"
+	node --experimental-strip-types scripts/dev/run-script.mts "$@"
 }
 
 if [ -n "${HOBO_ARCHITECTURE_BASE:-}" ]; then

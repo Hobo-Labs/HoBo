@@ -7,7 +7,7 @@
   },
   "coverageAnalysis": "perTest",
   "mutate": [
-    "scripts/check-doc-links.ts"
+    "scripts/checks/doc-links.ts"
   ],
   "ignorePatterns": [
     "examples/wasp-opensaas/app",

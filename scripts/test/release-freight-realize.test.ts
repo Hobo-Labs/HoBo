@@ -40,12 +40,12 @@ import {
 	releaseSource,
 	releaseWorkflowCredentials,
 	releaseWorkflowGithubAppScopeAllowed,
-} from "../ci/create-github-release.mts";
+} from "../release/create-github-release.mts";
 import {
 	promoteSiteStable,
 	qualifySiteCandidate,
 	qualifySiteRelease,
-} from "../deploy-site.mts";
+} from "../release/deploy-site.mts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";

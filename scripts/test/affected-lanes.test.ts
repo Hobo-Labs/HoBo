@@ -37,7 +37,7 @@ describe("affected-lanes", () => {
 		for (const path of [
 			".github/workflows/hobo-ci.yml",
 			".github/actions/setup-pnpm/action.yml",
-			"scripts/dx-preflight.mts",
+			"scripts/dev/preflight.mts",
 		])
 			assert.equal(affectedLanes([path], present).mode, "skip");
 		assert.equal(
@@ -488,7 +488,7 @@ describe("main-gate scope", () => {
 	it("is affected-only for package, script, doc and feature changes", () => {
 		for (const paths of [
 			["packages/ci/core/src/a.ts"],
-			["scripts/run-tests.ts", "docs/a.md"],
+			["scripts/dev/run-tests.ts", "docs/a.md"],
 			["test/features/a.feature", "test/features/cucumber.yaml"],
 			[".github/workflows/hobo-ci.yml"],
 			[".github/actions/turbo-cache/action.yml", "docs/ci/performance.md"],

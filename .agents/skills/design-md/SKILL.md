@@ -15,8 +15,8 @@ generated web UI. Do not wait for a design-lint or impeccable request.
 
 Use the owning surface's implemented tokens and shared components. The retired
 `DESIGN.md` gate migrated to `pnpm run design:lint`, which executes
-`scripts/check-visual-tokens.mts` against the reviewed
-`scripts/visual-token-contract.json`. The checker fails closed for every
+`scripts/checks/visual-tokens.mts` against the reviewed
+`scripts/checks/visual-token-contract.json`. The checker fails closed for every
 contract-listed UI project when its directory, manifest, palette, or required
 contrast is missing or unreadable. New web UI packages must register their
 palette and contrast pairs in the contract; do not author or restore `DESIGN.md`

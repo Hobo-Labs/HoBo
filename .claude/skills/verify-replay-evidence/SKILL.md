@@ -24,7 +24,7 @@ description: Verify that validated replay reports and divergence records remain 
 From the repository root with dependencies installed, run:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-replay-evidence
+bash scripts/checks/state-machine.sh .agents/skills/verify-replay-evidence
 ```
 
 The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations for offline runs. Java 11+, Python, Node and the repository dependencies are required. This separate command checks fifteen deliberately broken scratch implementations with the full skill, then reruns the restored code:

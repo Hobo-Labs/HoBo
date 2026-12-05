@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import visualTokenContract from "../../../../scripts/visual-token-contract.json" with {
+import visualTokenContract from "../../../../scripts/checks/visual-token-contract.json" with {
 	type: "json",
 };
 

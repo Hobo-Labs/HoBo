@@ -28,8 +28,8 @@ import {
 	releasePnpmStore,
 	sdkOverlayExtractRoot,
 	stageReleaseOciApp,
-} from "../ci/stage-release-oci-app.mts";
-import { SDK_PACKAGES } from "../ci/stage-sdk-artifacts.mts";
+} from "../release/stage-release-oci-app.mts";
+import { SDK_PACKAGES } from "../release/stage-sdk-artifacts.mts";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import { listPackageDirs } from "../lib/workspace-packages.mts";
 

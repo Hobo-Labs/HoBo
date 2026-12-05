@@ -20,7 +20,7 @@ description: Verify budget signal reconstruction, replay and conflicting journal
 From the repository root after installing and building workspace dependencies:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-budget-signal-replay
+bash scripts/checks/state-machine.sh .agents/skills/verify-budget-signal-replay
 ```
 
 The runner checks the checksum-pinned TLC 1.7.4 jar; set `TLA2TOOLS` to that jar or let it download it. Set `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or let the proof install it temporarily. Java 11+, Python with pip, Node, Vitest, fast-check and built workspace dependencies are required. Use `/statechart` to read the model and its view.

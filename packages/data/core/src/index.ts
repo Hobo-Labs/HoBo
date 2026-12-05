@@ -1,4 +1,3 @@
-export * from "./atomic-document-engine.js";
 export * from "./canonical.js";
 export * from "./conformance.js";
 export * from "./crash-injection.js";
@@ -32,3 +31,5 @@ export * from "./spi.js";
 export * from "./type-mapping.js";
 
 export const HOBO_DATA_CORE_PACKAGE = "@hobo/data-core";
+
+export * from "./atomic-document-engine.js";

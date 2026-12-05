@@ -6,7 +6,7 @@
 	"type": "module",
 	"description": "Deliver into an air-gapped Yard: a local registry source, an outbound-only agent reconciler with double opt-in enrollment, and offline installation.",
 	"scripts": {
-		"pretest": "node --experimental-strip-types ../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check --no-errors-on-unmatched ."

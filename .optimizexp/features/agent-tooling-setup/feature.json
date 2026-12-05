@@ -14,8 +14,8 @@
   ],
   "driver": "cli",
   "surfaces": [
-    "bash scripts/setup-agent-tools.sh --help",
-    "bash scripts/agent-mcp-gbrain.sh"
+    "bash scripts/agent/setup-tools.sh --help",
+    "bash scripts/agent/mcp-gbrain.sh"
   ],
   "tags": [
     "@optimizexp",
@@ -28,5 +28,5 @@
     "tests": "test/agent-tooling-setup.bindings.test.ts"
   },
   "implementationStatus": "wired",
-  "primaryCommand": "bash scripts/setup-agent-tools.sh --help"
+  "primaryCommand": "bash scripts/agent/setup-tools.sh --help"
 }

@@ -47,7 +47,7 @@ mise install --locked
 mise exec -- python --version
 mise exec -- shellcheck --version
 
-node --no-warnings scripts/ci-runner-image-version.mts >/tmp/hobo-ci-runner-version.$$
+node --no-warnings scripts/ci/runner-image-version.mts >/tmp/hobo-ci-runner-version.$$
 version="$(tr -d '[:space:]' < /tmp/hobo-ci-runner-version.$$)"
 rm -f /tmp/hobo-ci-runner-version.$$
 candidate="hobo-ci-worker:${version}"
@@ -57,14 +57,14 @@ candidate="hobo-ci-worker:${version}"
 # job container the checkout is not on the host.
 promote_candidate() {
   echo "Runner image contract (inside ${candidate}):"
-  tar -C "${root}" -cf - mise.toml mise.lock scripts/ci-runner-preflight.mts scripts/lib/ci-runner-contract.mts \
+  tar -C "${root}" -cf - mise.toml mise.lock scripts/ci/runner-preflight.mts scripts/lib/ci-runner-contract.mts \
     | docker run --rm -i -e HOBO_CI_RUNNER_CONTRACT=live "${candidate}" \
-      sh -c 'mkdir -p /tmp/contract && tar -xf - -C /tmp/contract && cd /tmp/contract && node --no-warnings scripts/ci-runner-preflight.mts'
+      sh -c 'mkdir -p /tmp/contract && tar -xf - -C /tmp/contract && cd /tmp/contract && node --no-warnings scripts/ci/runner-preflight.mts'
   docker tag "${candidate}" hobo-ci-worker:local
 }
 finish() {
   docker builder prune -f --keep-storage "$cap"
-  node --experimental-strip-types --no-warnings scripts/ci-runner-image-gc.mts "${version}"
+  node --experimental-strip-types --no-warnings scripts/ci/runner-image-gc.mts "${version}"
   local digest
   digest="$(docker inspect --format='{{index .RepoDigests 0}}' hobo-ci-worker:local 2>/dev/null || true)"
   echo "Done. ${digest:-hobo-ci-worker:local (daemon tag only)}"
@@ -108,7 +108,7 @@ fi
 
 # Registry API, not `docker manifest inspect`: the runner image's Debian docker.io
 # CLI rejects the pinned OCI index (its attestation children are OCI manifests).
-node --no-warnings scripts/ci-runner-verify-base-digest.mts
+node --no-warnings scripts/ci/runner-verify-base-digest.mts
 
 case "$(uname -m)" in
   x86_64) target_arch=amd64 ;;

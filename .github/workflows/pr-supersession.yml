@@ -22,9 +22,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  relay-supersession:
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-24.04
+
   supersession:
+    needs: relay-supersession
+    if: ${{ !cancelled() && needs.relay-supersession.result != 'skipped' }}
     name: Close superseded pull requests
-    runs-on: ubuntu-24.04
+    runs-on: ${{ needs.relay-supersession.result == 'success' && needs.relay-supersession.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

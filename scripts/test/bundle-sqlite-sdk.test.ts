@@ -20,11 +20,11 @@ import {
 	bundleSqliteSdk,
 	prepareSqliteSdkManifest,
 	SQLITE_SDK_BUNDLED_DIRS,
-} from "../ci/bundle-sqlite-sdk.mts";
+} from "../release/bundle-sqlite-sdk.mts";
 import {
 	applyScopeToManifest,
 	loadNpmScopeMap,
-} from "../ci/npm-publish-scope.mts";
+} from "../release/npm-publish-scope.mts";
 import {
 	prepareRuntimeGroundingManifest,
 	vendorRuntimeGrounding,

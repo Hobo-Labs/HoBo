@@ -18,7 +18,7 @@ import {
 } from "../ci/attestation.mts";
 import { evaluateExpression } from "../ci/attested-jobs.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
-import { anyPathMatchesReleaseHoboFilters } from "../lib/release-hobo-path-filters.mts";
+import { anyPathMatchesReleaseHoboFilters } from "../lib/release-path-filters.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];

@@ -19,13 +19,15 @@ import {
 	readRunnerRouting,
 } from "./runner-routing.mts";
 
-export const STRANDED_AFTER_SECONDS = 10 * 60;
-export const BACKLOG_STRANDED_AFTER_SECONDS = 30 * 60;
+export const STRANDED_AFTER_SECONDS = 5 * 60;
+export const BACKLOG_STRANDED_AFTER_SECONDS = 10 * 60;
 export const MAX_REROUTES_PER_SWEEP = 10;
 export const MAX_REROUTE_ATTEMPT = 3;
 export const CANCEL_SETTLE_SECONDS = 120;
 export const CANCEL_POLL_SECONDS = 10;
 export const PROBE_REFRESH_SECONDS = 5 * 60;
+export const SWEEP_WINDOW_SECONDS = 5 * 60;
+export const SWEEP_GATE_RUNS = 30;
 
 const asList = (value: JsonValue | undefined): readonly JsonValue[] =>
 	Array.isArray(value) ? value : [];
@@ -54,6 +56,7 @@ export type SweptRun = Readonly<{
 	path: string;
 	attempt: number;
 	name: string;
+	startedAtMs?: number | undefined;
 }>;
 
 export type StrandedRun = Readonly<{
@@ -82,16 +85,55 @@ export function sweptRuns(page: JsonValue | undefined): SweptRun[] {
 			!ROUTED_WORKFLOW_PATHS.has(path)
 		)
 			return [];
-		return [
-			{
-				id,
-				event,
-				path,
-				attempt: asNumber(run.run_attempt) ?? 1,
-				name: asText(run.name) ?? path,
-			},
-		];
+		const startedAtMs = Date.parse(
+			asText(run.run_started_at) ?? asText(run.created_at) ?? "",
+		);
+		const swept = {
+			id,
+			event,
+			path,
+			attempt: asNumber(run.run_attempt) ?? 1,
+			name: asText(run.name) ?? path,
+		};
+		return [Number.isFinite(startedAtMs) ? { ...swept, startedAtMs } : swept];
 	});
+}
+
+export function mayHoldStrandedJobs(
+	runs: readonly SweptRun[],
+	nowMs: number,
+): boolean {
+	return runs.some(
+		(run) =>
+			REROUTABLE_EVENTS.has(run.event) &&
+			(run.startedAtMs === undefined ||
+				secondsBetween(run.startedAtMs, nowMs) >= STRANDED_AFTER_SECONDS),
+	);
+}
+
+export function sweepsThisWindow(
+	page: JsonValue | undefined,
+	ownRunId: number,
+	windowSeconds = SWEEP_WINDOW_SECONDS,
+): boolean {
+	const runs = asList(asObject(page)?.workflow_runs).flatMap((entry) => {
+		const run = asObject(entry);
+		const id = asNumber(run?.id);
+		const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
+		return id === undefined || !Number.isFinite(createdAtMs)
+			? []
+			: [{ id, createdAtMs, conclusion: asText(run?.conclusion) }];
+	});
+	const own = runs.find((run) => run.id === ownRunId);
+	if (!own) return true;
+	const windowOf = (ms: number) => Math.floor(ms / (windowSeconds * 1000));
+	return !runs.some(
+		(run) =>
+			run.id < ownRunId &&
+			windowOf(run.createdAtMs) === windowOf(own.createdAtMs) &&
+			run.conclusion !== "cancelled" &&
+			run.conclusion !== "skipped",
+	);
 }
 
 export function sweptLabels(config: string | undefined): ReadonlySet<string> {
@@ -198,6 +240,12 @@ export type RerouteIo = Readonly<{
 	config: string | undefined;
 }>;
 
+const isTransient = (message: string) =>
+	/ answered (429|5\d\d)$/u.test(message);
+
+export const READ_ATTEMPTS = 4;
+export const READ_BACKOFF_SECONDS = 1;
+
 const escapeCommand = (message: string) =>
 	message.replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A");
 
@@ -234,11 +282,22 @@ export async function main(
 		"x-github-api-version": "2022-11-28",
 	};
 	const get = async (path: string): Promise<JsonValue> => {
-		const response = await io.fetch(`${api}/repos/${repository}${path}`, {
-			headers,
-		});
-		if (!response.ok) throw new Error(`${path} answered ${response.status}`);
-		return parseJson(await response.text()) ?? null;
+		for (let attempt = 1; ; attempt += 1) {
+			let failure: Error | undefined;
+			try {
+				const response = await io.fetch(`${api}/repos/${repository}${path}`, {
+					headers,
+				});
+				if (response.ok) return parseJson(await response.text()) ?? null;
+				failure = new Error(`${path} answered ${response.status}`);
+				if (response.status < 500 && response.status !== 429) throw failure;
+			} catch (error) {
+				if (failure !== undefined && !isTransient(failure.message)) throw error;
+				failure = error instanceof Error ? error : new Error(String(error));
+			}
+			if (attempt >= READ_ATTEMPTS) throw failure;
+			await io.sleep(READ_BACKOFF_SECONDS * 2 ** (attempt - 1));
+		}
 	};
 	const post = (path: string, body?: Readonly<Record<string, string>>) => {
 		const init: RequestInit = { method: "POST", headers };
@@ -250,6 +309,24 @@ export async function main(
 		io.log("reroute-stranded: no self-hosted or external label is routed");
 		return 0;
 	}
+	const ownRunId = Number(env.GITHUB_RUN_ID ?? "");
+	const gateWorkflow = env.REROUTE_STRANDED_GATE_WORKFLOW ?? "";
+	if (
+		env.GITHUB_EVENT_NAME === "workflow_run" &&
+		/^[\w.-]+\.ya?ml$/u.test(gateWorkflow) &&
+		Number.isSafeInteger(ownRunId) &&
+		ownRunId > 0
+	) {
+		const own = await get(
+			`/actions/workflows/${gateWorkflow}/runs?event=workflow_run&per_page=${SWEEP_GATE_RUNS}`,
+		).catch(() => null);
+		if (!sweepsThisWindow(own, ownRunId)) {
+			io.log(
+				`reroute-stranded: an earlier run already sweeps this ${SWEEP_WINDOW_SECONDS / 60}-minute window`,
+			);
+			return 0;
+		}
+	}
 	const runs = new Map<number, SweptRun>();
 	for (const status of ["queued", "in_progress"])
 		for (const run of sweptRuns(
@@ -257,13 +334,15 @@ export async function main(
 		))
 			runs.set(run.id, run);
 	const jobsByRun = new Map<number, readonly SeenJob[]>();
-	for (const run of runs.values())
-		jobsByRun.set(
-			run.id,
-			seenJobs(
-				await get(`/actions/runs/${run.id}/jobs?filter=latest&per_page=100`),
-			),
-		);
+	const anyOldEnough = mayHoldStrandedJobs([...runs.values()], io.now());
+	if (anyOldEnough)
+		for (const run of runs.values())
+			jobsByRun.set(
+				run.id,
+				seenJobs(
+					await get(`/actions/runs/${run.id}/jobs?filter=latest&per_page=100`),
+				),
+			);
 	const probeWorkflow = `/actions/workflows/${PROBE_WORKFLOW_PATH.split("/").at(-1)}`;
 	const probeRunsPage = await get(`${probeWorkflow}/runs?per_page=3`).catch(
 		() => null,
@@ -282,7 +361,9 @@ export async function main(
 	}
 	const probeJobs: SeenJob[] = [];
 	const probeRuns = asObject(probeRunsPage)?.workflow_runs;
-	for (const entry of Array.isArray(probeRuns) ? probeRuns : []) {
+	for (const entry of anyOldEnough && Array.isArray(probeRuns)
+		? probeRuns
+		: []) {
 		const id = asNumber(asObject(entry)?.id);
 		if (id !== undefined)
 			probeJobs.push(

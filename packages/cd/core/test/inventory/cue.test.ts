@@ -38,7 +38,7 @@ import {
 const vets = vetter("inventory.cue");
 
 describe.skipIf(cue === undefined)(
-	"inventory.cue agrees with the parse boundary (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"inventory.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it("vets every status and set the inventory records", async () => {
 			const store = new MemoryEventStore();

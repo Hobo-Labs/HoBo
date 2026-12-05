@@ -15,7 +15,7 @@ function cueBinary(): string {
 		const parent = dirname(directory);
 		if (parent === directory)
 			throw new Error(
-				"pinned cue v0.14.0 not found; run scripts/bootstrap-dev.sh or set HOBO_CUE_BIN",
+				"pinned cue v0.14.0 not found; run scripts/dev/bootstrap.sh or set HOBO_CUE_BIN",
 			);
 		directory = parent;
 	}

@@ -22,17 +22,17 @@ tool_timeout_sec = 1800
 
 [mcp_servers.headroom]
 command = "bash"
-args = ["scripts/agent-mcp-headroom.sh"]
+args = ["scripts/agent/mcp-headroom.sh"]
 startup_timeout_sec = 30
 
 [mcp_servers.gbrain]
 command = "bash"
-args = ["scripts/agent-mcp-gbrain.sh"]
+args = ["scripts/agent/mcp-gbrain.sh"]
 startup_timeout_sec = 30
 
 [mcp_servers.serena]
 command = "bash"
-args = ["scripts/agent-mcp-serena.sh"]
+args = ["scripts/agent/mcp-serena.sh"]
 startup_timeout_sec = 30
 
 [mcp_servers.hobo-relay]

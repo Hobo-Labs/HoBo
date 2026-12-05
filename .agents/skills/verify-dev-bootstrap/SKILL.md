@@ -13,7 +13,7 @@ description: Verify development bootstrap executable selection and installer ret
 
 ## Covered code
 
-- `scripts/lib/mise-path.sh` selects and checks the executable and retries the installer. `scripts/bootstrap-dev.sh` installs project tools and activates the selected executable.
+- `scripts/lib/mise-path.sh` selects and checks the executable and retries the installer. `scripts/dev/bootstrap.sh` installs project tools and activates the selected executable.
 - `scripts/test/dev-env-bootstrap.test.ts` and `scripts/test/mise-install-retry.test.ts` exercise isolated installation, reuse, invalid paths, failed installers and retries with local fixtures.
 - `tests/properties.mts` generates existing or missing targets, existing or missing system executables, and default or custom paths against the real bootstrap. It uses seed 614781 and 40 cases, each run twice to check reuse.
 
@@ -22,7 +22,7 @@ description: Verify development bootstrap executable selection and installer ret
 From the repository root with workspace dependencies installed:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-dev-bootstrap
+bash scripts/checks/state-machine.sh .agents/skills/verify-dev-bootstrap
 python3 .agents/skills/verify-dev-bootstrap/mutations/full.py
 ```
 

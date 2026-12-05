@@ -14,7 +14,7 @@ import {
 const scriptPath = join(
 	dirname(fileURLToPath(import.meta.url)),
 	"..",
-	"evals",
+	"agent",
 	"audit-hand-off-transcript.mts",
 );
 const tsx = import.meta.resolve("tsx");

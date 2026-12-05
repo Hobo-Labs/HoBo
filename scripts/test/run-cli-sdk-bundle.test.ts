@@ -9,7 +9,7 @@ import {
 	resetCliSdkDist,
 	rewriteCliSdkOutputs,
 	runCliSdkBundle,
-} from "../ci/run-cli-sdk-bundle.mts";
+} from "../release/run-cli-sdk-bundle.mts";
 import { packageDirForName } from "../lib/workspace-packages.mts";
 
 const root = join(import.meta.dirname, "../..");

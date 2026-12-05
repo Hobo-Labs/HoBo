@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { releaseOciInputSparseCones } from "../ci/release-oci-affected.mts";
+import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
 import { depsContextPaths } from "../lib/deps-key.mts";
 import {
 	assertConeCoversPaths,
@@ -106,7 +106,7 @@ function parseReleaseJobBlock(workflowText: string, jobId: string): string {
 const ROOT_PNPM_INSTALL =
 	"pnpm install --frozen-lockfile --config.confirmModulesPurge=false";
 const MATERIALIZE_RELEASE_VERSION =
-	"node --no-warnings scripts/ci/materialize-release-version.mts";
+	"node --no-warnings scripts/release/materialize-release-version.mts";
 
 describe("release sparse cone requirements", () => {
 	it("derives root vitest setup paths from vitest.config.ts", () => {
@@ -264,7 +264,7 @@ describe("release-hobo publish jobs install order", () => {
 		expect(fetchIdx).toBeGreaterThan(0);
 		expect(recoveryIdx).toBeGreaterThan(fetchIdx);
 		expect(
-			block.indexOf("scripts/ci/build-release-oci-image.mts"),
+			block.indexOf("scripts/release/build-release-oci-image.mts"),
 		).toBeGreaterThan(recoveryIdx);
 		expect(block).not.toContain("Link deps layer or install");
 		expect(block).not.toContain(ROOT_PNPM_INSTALL);
@@ -272,7 +272,7 @@ describe("release-hobo publish jobs install order", () => {
 
 	it("materialize-release-version avoids npm deps (gate-trust or tag-ref parse)", () => {
 		const source = readFileSync(
-			join(root, "scripts/ci/materialize-release-version.mts"),
+			join(root, "scripts/release/materialize-release-version.mts"),
 			"utf8",
 		);
 		const specifiers = [...source.matchAll(/from "([^"]+)"/gu)].map(
@@ -295,7 +295,7 @@ describe("release-hobo publish jobs install order", () => {
 			);
 		}
 		const materialize = readFileSync(
-			join(root, "scripts/ci/materialize-release-version.mts"),
+			join(root, "scripts/release/materialize-release-version.mts"),
 			"utf8",
 		);
 		expect(materialize).toMatch(/shouldTrustGateReleaseVersion/u);
@@ -303,7 +303,7 @@ describe("release-hobo publish jobs install order", () => {
 
 	it("compute-release-version imports npm deps and must run only after install", () => {
 		const source = readFileSync(
-			join(root, "scripts/ci/compute-release-version.mts"),
+			join(root, "scripts/release/compute-release-version.mts"),
 			"utf8",
 		);
 		expect(source).toMatch(/from "\.\.\/lib\/nbgv-release-version\.mts"/u);
@@ -337,7 +337,7 @@ describe("release-hobo affected image job", () => {
 			nextJob === -1 ? undefined : nextJob,
 		);
 		expect(block).toContain("$/.github/actions/ci-runner-preflight");
-		expect(block).toContain("scripts/ci/ensure-nbgv-toolchain.mts");
+		expect(block).toContain("scripts/release/ensure-nbgv-toolchain.mts");
 		expect(block).toMatch(/Prepare nbgv dotnet[\s\S]*timeout-minutes: 5/u);
 		expect(block).not.toMatch(/jdx\/mise-action@/u);
 	});

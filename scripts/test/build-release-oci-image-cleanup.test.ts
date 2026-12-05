@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const root = join(import.meta.dirname, "..", "..");
 const source = readFileSync(
-	join(root, "scripts/ci/build-release-oci-image.mts"),
+	join(root, "scripts/release/build-release-oci-image.mts"),
 	"utf8",
 );
 
@@ -32,7 +32,7 @@ describe("build-release-oci-image cleanup", () => {
 		const previous = process.env.HOBO_RELEASE_CANDIDATE_SUFFIX;
 		try {
 			const { releaseImageCandidateRef } = await import(
-				"../ci/build-release-oci-image.mts"
+				"../release/build-release-oci-image.mts"
 			);
 			process.env.HOBO_RELEASE_CANDIDATE_SUFFIX = "-hobo-mcp";
 			expect(releaseImageCandidateRef("hobo-sdk")).toBe(

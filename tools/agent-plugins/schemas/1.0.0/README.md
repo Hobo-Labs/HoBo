@@ -10,7 +10,7 @@ Verbatim copies of the Agent Plugins 1.0.0 JSON Schemas that gate
 `version.json` (`versionHeightOffset` included) and nbgv. When the checked
 change touches the plugin's version inputs (`apps/agent-plugin/**`, the synced
 `hobo-setup` and `hobo-deploy` skill sources, the synced
-`docs/agent-tooling.md` section, `version.json`, and the plugin build, check,
+`docs/development/agent-tooling.md` section, `version.json`, and the plugin build, check,
 and nbgv scripts), the version must exactly equal the train value at the
 reviewed commit; otherwise the inherited pin is reported as a note. The
 scope is measured from the checkout, so tests of the pin rules pass a

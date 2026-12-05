@@ -61,6 +61,35 @@ label the chosen pool actually serves. When no fleet pool has capacity, the
 route uses GitHub-hosted `ubuntu-24.04` so jobs do not stall; that is "no
 fleet capacity," not a Boat-specific fallback.
 
+A slot is a coarse gate for one job, and a batch is many jobs. While
+GitHub-hosted is idle (free for this public repository), a merge-group batch
+is admitted only to a pool that can plausibly absorb it (`BatchDemand` in
+`selfHostedLadder`):
+
+- The batch's demand is the most jobs one of the workflow's last
+  `BATCH_DEMAND_RUNS` (5) merge-group runs asked a runner for, the route job
+  and skipped jobs left out (`readBatchDemand`).
+- Jobs already waiting on a pool's label have claimed its slots, so they come
+  off its free slots; an on-demand pool's open slots already leave them out.
+- Each batch deciding at the same time (`undecidedAhead`, the routed runs that
+  started in the 60 s before this one and have not chosen yet) saw the same
+  slots, so it counts as one more batch of the same demand.
+- A pool is admitted when its unclaimed slots finish that demand within
+  `BATCH_WAVE_LIMIT` (4) waves: `unclaimed × 4 ≥ demand × deciding batches`.
+  A pool that does not fit logs `<label> cannot absorb the batch` and drops
+  out of the draw; the others are drawn by their unclaimed slots.
+
+When no pool fits, the batch goes to the idle GitHub-hosted runners with
+`refusedBy: none` and no fallback warning: that is a capacity decision, not a
+fallback. The single slot an unreadable runner page assumes
+(`UNREADABLE_RUNNER_PAGE_SLOTS`) never fits a Fabric batch on its own. On
+2026-12-04 three concurrent merge-queue batches were each sent to `hobo` or
+`hobo-trunk` on that one assumed slot while GitHub-hosted was idle, and 14
+jobs of each were still waiting 15 minutes later (the recording in
+`scripts/test/fixtures/routing-replay/` replays it). When the demand cannot be
+read, or GitHub-hosted is saturated, no fit is required: any healthy slot
+beats a saturated queue, and no pool is disabled or pinned by the fit.
+
 The enabled external capacity
 (`runnerRouting.externalPools` and every `integrations` entry) is scored in
 that same draw:
@@ -146,13 +175,39 @@ reader (`PrepaidObserver`). `.github/workflows/provider-ledger.yml` runs
 `scripts/ci/provider-ledger.mts` every hour with the workflow token: it sums
 this calendar month's (UTC) job minutes on each integration label that sets
 `includedMinutesPerMonth`, from GitHub's own job history, and writes the totals
-to the commit message at `refs/hobo/provider-ledger`. No provider credential is
-read. Its actions are pinned in `.github/workflows/actions.lock` like every
+to the commit message at `refs/hobo/provider-ledger`. It reads the jobs only of
+runs whose workflow file uses `route-runner` or names a counted label, or whose
+workflow file it cannot find; other runs only move its cursor, so they spend
+none of the 3,000 runs one scan may read. It reads the jobs of up to eight runs
+at once and starts no new read once six minutes have passed, so one run catches
+a backlog of several hours up within the job's ten-minute limit. Each GitHub read is
+retried up to five times on a 429, a 5xx or a rate-limited 403, honouring
+`Retry-After` and otherwise backing off from one second to at most 30, and the
+refused response's body is released before each retry; a read
+that still fails (including the re-read of runs left open, whose ids stay open for the next scan) stops the scan with a warning,
+keeps the progress already counted and fails the job once the ledger is written.
+If writing the ledger is refused, the job warns that progress was not saved,
+offers no label to probe and fails.
+The workflow token's hourly request budget is shared with routing, so the scan
+pauses, keeping its progress and without failing, once GitHub reports fewer
+than 300 requests left; the next run resumes it. Catch-up runs dispatched by
+hand should be at least an hour apart. No provider credential is read. Its actions are pinned in `.github/workflows/actions.lock` like every
 other workflow's. The route job reads that ref and allows a metered label only while
-`includedMinutesPerMonth` minus the counted minutes minus a reserve of
-`LEDGER_RESERVE_MINUTES_PER_SLOT` per concurrent slot leaves a minute, and the
-ledger is for this month and at most `LEDGER_MAX_AGE_MS` (75 minutes, one scan
-and a margin) old. `maxConcurrency` should be the provider plan's own limit on
+`includedMinutesPerMonth` minus the counted minutes minus a reserve per
+concurrent slot leaves a minute, and the ledger is for this month and at most
+`LEDGER_MAX_AGE_MS` (three hours, the age limit of any prepaid evidence) old.
+The reserve is `LEDGER_RESERVE_MINUTES_PER_SLOT` (120 minutes) for a ledger up
+to `LEDGER_SCAN_INTERVAL_MS` (75 minutes, one scan and a margin) old and grows
+in proportion to its age past that, 288 minutes per slot at three hours, so a
+slot that ran without pause since the scan is still covered with the same
+margin when the hourly scan does not start on time. A scan that stops before reaching the present (its run or
+time budget, the request reserve, or a failed read after the re-runs behind the
+cursor were read) still publishes its totals, observed as of its cursor's
+creation time instead of the scan's own time: everything created up to the
+cursor is counted, and every uncounted job belongs to a run created after it,
+so the totals bind exactly as a complete scan taken at that moment would. A scan
+that could not read those re-runs publishes `observedAtMs: 0`, which routing
+refuses. `maxConcurrency` should be the provider plan's own limit on
 jobs at once, which bounds what can run between scans. The scan lists runs in
 one-hour windows from its cursor, counts each run once when it finishes (runs
 still in progress are counted up to now and kept as open run ids), and treats a
@@ -184,13 +239,15 @@ integration enabled.
 ## Nothing installed
 
 The script runs from a sparse checkout with Node only. It imports
-`scripts/ci/runner-routing.mts` and nothing else, and no package source, so a
+`scripts/ci/runner-routing.mts` and the pool-routing engine
+`scripts/ci/pool-routing.mts` and nothing else, and no package source, so a
 rename inside a package cannot stop it. Every routed workflow checks out:
 
 ```text
 .github/actions/route-runner
 scripts/ci/route-runner.mts
 scripts/ci/runner-routing.mts
+scripts/ci/pool-routing.mts
 .hobo/ci.json
 ```
 
@@ -204,7 +261,7 @@ files the script loads, and runs the script from a copy of only those files.
 
 ## Retired variables
 
-`scripts/lint-actions.ts` refuses, in every workflow, action and installable
+`scripts/checks/lint-actions.ts` refuses, in every workflow, action and installable
 template, any repository variable whose name starts with `HOBO_CI_`, and every name on
 ADR-0181's routing list as an input, output or environment variable. Whole
 families count as routing: every `HOBO_CI_FLEET_*` and `HOBO_CI_LOCAL_*` name,
@@ -212,3 +269,5 @@ and the NATS and mesh settings of the retired relay mesh. The retired names
 themselves are listed once, in `runnerRouting.retiredVariables` of
 `.hobo/ci.json`, which the relay deletes at cutover. The devcontainer passes
 none of them through.
+
+`route=boat` is not a pin: the action logs `hobo-ci-route-boat-ignored` and routes the run as `auto`, so no job condition keys on it and a failed route follows the normal `auto` fallback. A jobs page that cannot be read for one run is skipped as missing evidence rather than failing the whole queue read.

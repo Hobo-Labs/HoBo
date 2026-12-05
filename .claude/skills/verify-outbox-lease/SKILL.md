@@ -22,7 +22,7 @@ description: Verify SQLite queue and outbox delivery attempts and stale-receipt 
 From the repository root:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-outbox-lease
+bash scripts/checks/state-machine.sh .agents/skills/verify-outbox-lease
 ```
 
 The command runs focused real-code checks, fast-check generated histories, TLC 1.7.4, and a weakened-model counterexample. Set `TLA2TOOLS` to the checksum-pinned jar or let the runner download it. Java 11+, Node, and the installed workspace dependencies are required.

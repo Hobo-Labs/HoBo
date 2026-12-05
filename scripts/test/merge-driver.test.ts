@@ -126,10 +126,10 @@ function repository(registerDrivers: boolean): string {
 	scratch.push(repo);
 	ok(repo, ["init", "--quiet", "--initial-branch=main"]);
 	mkdirSync(join(repo, ".githooks"));
-	mkdirSync(join(repo, "scripts"), { recursive: true });
+	mkdirSync(join(repo, "scripts", "dev"), { recursive: true });
 	copyFileSync(
-		join(root, "scripts/ensure-hooks-path.sh"),
-		join(repo, "scripts/ensure-hooks-path.sh"),
+		join(root, "scripts/dev/ensure-hooks-path.sh"),
+		join(repo, "scripts/dev/ensure-hooks-path.sh"),
 	);
 	copyFileSync(join(root, ".gitattributes"), join(repo, ".gitattributes"));
 	put(repo, SHADOW_WORKFLOW_PATH, workflow(BASE_WORKFLOW));
@@ -155,7 +155,7 @@ function repository(registerDrivers: boolean): string {
 	);
 	commitAll(repo, "base");
 	if (registerDrivers) {
-		const registered = spawnSync("sh", ["scripts/ensure-hooks-path.sh"], {
+		const registered = spawnSync("sh", ["scripts/dev/ensure-hooks-path.sh"], {
 			cwd: repo,
 			encoding: "utf8",
 			env,

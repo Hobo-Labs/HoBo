@@ -4,7 +4,7 @@
   "bindings": [
     {
       "kind": "shell-command",
-      "command": "bash scripts/setup-agent-tools.sh --help",
+      "command": "bash scripts/agent/setup-tools.sh --help",
       "confidence": "high",
       "reason": "Setup help describes the zero-key path without installing tools."
     }

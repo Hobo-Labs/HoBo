@@ -160,7 +160,7 @@ describe("agent plugin bundle", { timeout: 300_000 }, () => {
 
 	it("detects secret-shaped values anywhere in a large plugin file", async () => {
 		const { scanTextForSecrets } = await import(
-			"../../../scripts/check-agent-plugin.ts"
+			"../../../scripts/agent/check-plugin.ts"
 		);
 		const secret = ["sk", "-ant-", "api03-secret-shaped-boundary-value"].join(
 			"",

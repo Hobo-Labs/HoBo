@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { selectRelevantChecks } from "../scripts/relevant-check-policy.js";
+import { selectRelevantChecks } from "../scripts/dev/relevant-check-policy.js";
 
 function commands(files: string[]): string[] {
 	return selectRelevantChecks({ files, base: "origin/main" }).checks.map(

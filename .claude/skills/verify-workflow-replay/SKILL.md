@@ -40,7 +40,7 @@ From the repository root with workspace dependencies installed:
 
 ```sh
 pnpm --filter @hobo/runtime-core pretest
-bash scripts/verify-state-machine.sh .agents/skills/verify-workflow-replay
+bash scripts/checks/state-machine.sh .agents/skills/verify-workflow-replay
 python3 .agents/skills/verify-workflow-replay/mutations/result-snapshot.py
 python3 .agents/skills/verify-workflow-replay/mutations/input-snapshot.py
 python3 .agents/skills/verify-workflow-replay/mutations/run-id-boundary.py

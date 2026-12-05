@@ -30,7 +30,7 @@ import { type GitConfig, gitEnv } from "./pins-git-support.ts";
 
 export * from "./pins-git-support.ts";
 
-export const SCRIPT = join(REPO_ROOT, "scripts/bootstrap-siblings.mts");
+export const SCRIPT = join(REPO_ROOT, "scripts/dev/bootstrap-siblings.mts");
 
 const made: string[] = [];
 const SCRATCH_NAME = /^pins-[a-z-]+-[A-Za-z0-9]{6}$/u;

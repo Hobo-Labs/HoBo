@@ -22,7 +22,7 @@ computed and their numbers are not reused.
 | Script (node builtins only, runs straight from a checkout) | [`scripts/ci/ci-health.mts`](../../scripts/ci/ci-health.mts) |
 | Tests and recorded fixtures | `scripts/test/ci-health.test.ts`, `scripts/test/fixtures/ci-health/` |
 | Workflow (every two hours and on dispatch; a push to `main` runs only the transport probe) | [`.github/workflows/ci-health.yml`](../../.github/workflows/ci-health.yml) |
-| Lint allowance: one GitHub-hosted job, `ci-health`, that runs the monitor and nothing else, beside the pinned `routing-slip-probe` job | `scripts/lint-actions.ts` (`lintHealthWorkflow`) |
+| Lint allowance: one GitHub-hosted job, `ci-health`, that runs the monitor and nothing else, beside the pinned `routing-slip-probe` job | `scripts/checks/lint-actions.ts` (`lintHealthWorkflow`) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
 checkout of the monitor, `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure

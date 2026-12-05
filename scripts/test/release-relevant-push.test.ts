@@ -13,11 +13,11 @@ import {
 	lastReleaseTag,
 	releaseScopeBetween,
 	releaseScopeSinceLastRelease,
-} from "../ci/check-release-relevant-push.mts";
+} from "../release/check-release-relevant-push.mts";
 import {
 	anyPathMatchesReleaseHoboFilters,
 	parseReleaseHoboPullRequestPathFilters,
-} from "../lib/release-hobo-path-filters.mts";
+} from "../lib/release-path-filters.mts";
 
 const repos: string[] = [];
 afterEach(() => {
@@ -201,21 +201,21 @@ describe("as the release workflow runs it", () => {
 	it("includes SDK bundle sources and tests in the release scope", () => {
 		const filters = parseReleaseHoboPullRequestPathFilters(workflow);
 		for (const path of [
-			"scripts/ci/sdk-package-list.mts",
-			"scripts/ci/sdk-artifact-manifest.mts",
+			"scripts/release/sdk-package-list.mts",
+			"scripts/release/sdk-artifact-manifest.mts",
 			"scripts/test/build-release-oci-image-bootstrap.test.ts",
 			"scripts/lib/release-oci-disk-guard.mts",
 			"scripts/test/build-release-oci-image-disk-guard.test.ts",
 			"scripts/lib/runner-job-disk-prune.mts",
 			"scripts/ci/runner-job-disk-prune.mts",
-			"scripts/ci/verify-cli-sdk-artifacts.mts",
-			"scripts/ci/cli-sdk-acceptance-child.mts",
-			"scripts/ci/financial-sdk-acceptance-child.mts",
-			"scripts/ci/fixtures/financial-sdk-scenario.json",
-			"scripts/ci/bundle-cli-sdk.mts",
-			"scripts/ci/bundle-cli-declarations.mts",
-			"scripts/ci/run-cli-sdk-bundle.mts",
-			"scripts/ci/bundle-sqlite-sdk.mts",
+			"scripts/release/verify-cli-sdk-artifacts.mts",
+			"scripts/release/cli-sdk-acceptance-child.mts",
+			"scripts/release/financial-sdk-acceptance-child.mts",
+			"scripts/release/fixtures/financial-sdk-scenario.json",
+			"scripts/release/bundle-cli-sdk.mts",
+			"scripts/release/bundle-cli-declarations.mts",
+			"scripts/release/run-cli-sdk-bundle.mts",
+			"scripts/release/bundle-sqlite-sdk.mts",
 			"scripts/ci/vendor-runtime-grounding.mts",
 			"scripts/test/bundle-cli-sdk.test.ts",
 			"scripts/test/verify-cli-sdk-artifacts.test.ts",
@@ -371,7 +371,7 @@ describe("as the release workflow runs it", () => {
 			process.execPath,
 			[
 				"--no-warnings",
-				"scripts/ci/check-release-relevant-push.mts",
+				"scripts/release/check-release-relevant-push.mts",
 				"--from",
 				"HEAD",
 				"--to",

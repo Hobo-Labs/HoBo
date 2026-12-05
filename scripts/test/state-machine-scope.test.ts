@@ -137,8 +137,8 @@ describe("state-machine-scope", () => {
 			"packages/wire",
 		]);
 		for (const file of [
-			"scripts/verify-all-state-machines.sh",
-			"scripts/verify-state-machine.sh",
+			"scripts/checks/all-state-machines.sh",
+			"scripts/checks/state-machine.sh",
 			"scripts/run-it.sh",
 			"scripts/lib/run-lib.sh",
 			"scripts/lib/helper.sh",
@@ -153,8 +153,8 @@ describe("state-machine-scope", () => {
 		for (const path of [
 			".agents/skills/verify-a/SKILL.md",
 			".agents/skills/verify-new/tests/check.mts",
-			"scripts/verify-all-state-machines.sh",
-			"scripts/verify-state-machine.sh",
+			"scripts/checks/all-state-machines.sh",
+			"scripts/checks/state-machine.sh",
 			"scripts/ci/state-machine-scope.mts",
 			"scripts/ci/job-scope.mts",
 			"scripts/ci/affected-lanes.mts",
@@ -215,7 +215,7 @@ describe("state-machine-scope", () => {
 				".agents/skills/verify-a/tests/check.mts":
 					"import { x } from '../../../../../x.mts';",
 			},
-			"unreadable driver": { "scripts/verify-state-machine.sh": undefined },
+			"unreadable driver": { "scripts/checks/state-machine.sh": undefined },
 		} satisfies Record<string, Record<string, string | undefined>>;
 		for (const [label, files] of Object.entries(doubtful))
 			assert.equal(
@@ -293,7 +293,7 @@ describe("state-machine-scope", () => {
 				{ input, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] },
 			);
 		assert.equal(answer("docs/a.md\n"), "false\n");
-		assert.equal(answer("scripts/verify-state-machine.sh\n"), "true\n");
+		assert.equal(answer("scripts/checks/state-machine.sh\n"), "true\n");
 		assert.equal(answer(""), "true\n");
 	});
 

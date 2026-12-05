@@ -6,7 +6,7 @@ import {
 	pricingVersion,
 	stagePricingManifest,
 	verifyPricingManifest,
-} from "../ci/pricing-release.mts";
+} from "../release/pricing-release.mts";
 
 const source = {
 	name: "@hobo/economics-pricing",

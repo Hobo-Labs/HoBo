@@ -20,7 +20,7 @@ description: Verify credit and hard-budget dispatch selection and reservation ac
 
 ## Covered code
 
-- `packages/economics/dispatcher/src/domain/`: `DispatchRouting` Alchemy Domain model (`ids.ts`, `selection.ts`, `DispatchAccount.aggregate.ts`, `model.ts`).
+- `packages/providers/iac/alchemy/src/domain/dispatcher/`: `DispatchRouting` Alchemy Domain model (`ids.ts`, `selection.ts`, `DispatchAccount.aggregate.ts`, `model.ts`).
 - `packages/providers/iac/alchemy/test/dispatch-routing-domain.test.ts`: `Domain.verify(DispatchRouting)`, compile-time `@ts-expect-error` negative proofs, schema boundary checks, deterministic selection checks, and executable `Story.make` BDD scenarios.
 - `packages/economics/dispatcher/src/dispatcher.ts`, `src/quoted-dispatch.ts`, `src/money.ts`, `src/order.ts`: legacy wire-compatible dispatcher and decimal conversion layer.
 - `packages/economics/dispatcher/data-models/dispatch.cue` and `dispatch.proto`: wire numeric domain.
@@ -31,7 +31,7 @@ description: Verify credit and hard-budget dispatch selection and reservation ac
 From the repository root after installing workspace dependencies:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-budget-policy-routing
+bash scripts/checks/state-machine.sh .agents/skills/verify-budget-policy-routing
 ```
 
 The command runs the Alchemy Domain BDD + property suites, the core Z3 4.15.4 `budget_induction.py` exact-arithmetic proof, TLC 1.7.4 on `BudgetRouting.tla` (plus its three weakened-model mutation checks), and CUE wire fixtures. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation and `TLA2TOOLS` to the pinned TLC 1.7.4 jar for offline runs.

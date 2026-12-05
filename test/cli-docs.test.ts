@@ -10,7 +10,7 @@ import {
 	checkCliDocs,
 	lintMarkdownContent,
 	loadCliSpec,
-} from "../scripts/check-cli-docs.js";
+} from "../scripts/checks/cli-docs.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

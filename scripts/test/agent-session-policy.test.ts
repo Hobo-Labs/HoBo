@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { secretPolicyRefusal } from "../agent-secret-policy.mts";
+import { secretPolicyRefusal } from "../agent/secret-policy.mts";
 import {
 	broadTestSweepIn,
 	broadTestSweepRefusal,
@@ -19,10 +19,10 @@ import {
 	sessionPolicyRefusal,
 	stopsOwnerSubmissionHolder,
 	workstreamOf,
-} from "../agent-session-policy.mts";
+} from "../agent/session-policy.mts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const hook = join(root, "scripts/agent-secret-policy.mts");
+const hook = join(root, "scripts/agent/secret-policy.mts");
 
 const scratch: string[] = [];
 after(() => {

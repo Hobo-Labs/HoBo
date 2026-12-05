@@ -6,7 +6,7 @@
 	"type": "module",
 	"description": "Deliver a Bindle with HoBo.CD from GitHub Actions: OIDC trusted publishing, SLSA provenance, and a dev → staging → prod canary pipeline.",
 	"scripts": {
-		"pretest": "node --experimental-strip-types ../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check --no-errors-on-unmatched ."

@@ -7,7 +7,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const lane = join(root, "scripts/lint-slop-changed.mts");
+const lane = join(root, "scripts/checks/lint-slop-changed.mts");
 
 const scratch: string[] = [];
 after(() => {

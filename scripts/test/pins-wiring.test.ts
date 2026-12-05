@@ -17,7 +17,7 @@ function jobText(workflow: string, job: string): string {
 }
 
 const BOOTSTRAP =
-	"node --experimental-strip-types scripts/bootstrap-siblings.mts";
+	"node --experimental-strip-types scripts/dev/bootstrap-siblings.mts";
 
 describe("pins wiring", () => {
 	const scripts = JSON.parse(read("package.json")).scripts;
@@ -32,13 +32,13 @@ describe("pins wiring", () => {
 		const parts = String(scripts.setup).split(" && ");
 		assert.equal(parts[0], BOOTSTRAP);
 		assert.deepEqual(parts.slice(1), [
-			"bash scripts/bootstrap-dev.sh --project-only",
+			"bash scripts/dev/bootstrap.sh --project-only",
 			"pnpm run install:check",
 		]);
 	});
 
 	it("a missing submodule is remedied with pins:fetch, not a hand-typed git command", () => {
-		const cli = read("scripts/hobo-cli.ts");
+		const cli = read("scripts/dev/cli.ts");
 		assert.match(cli, /pnpm run pins:fetch ts-autocode/);
 		assert.doesNotMatch(
 			cli,

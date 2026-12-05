@@ -117,7 +117,7 @@ memory `SecretsPort`. With no store connected `capture_secret` refuses with
 `data-models/buf.yaml`; `src/_generated/`), CUE (closed definitions vetted
 against `fixtures/secret_capture/{valid,invalid}`), PACT
 (`contracts/consumer/secret-capture.test.ts`), and design lint
-(`pnpm run design:lint`, root `scripts/check-visual-tokens.mts`, and
+(`pnpm run design:lint`, root `scripts/checks/visual-tokens.mts`, and
 `test/secret-capture-design-lint.test.ts`). The design-lint test compares the
-exact rendered palette with the independent `scripts/visual-token-contract.json`
+exact rendered palette with the independent `scripts/checks/visual-token-contract.json`
 contract rather than a token list owned by the renderer.

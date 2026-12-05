@@ -14,7 +14,7 @@ only `stationUrl` + `claimUrl` (never temporary `apiToken`).
 
 ```bash
 # From repo root — unauthenticated Temporary Accounts REST
-pnpm exec tsx scripts/bootstrap-cf-cors-relay.mts
+pnpm exec tsx scripts/ops/bootstrap-cf-cors-relay.mts
 ```
 
 Prints `relayUrl` + `claimUrl`. Set Examples `PUBLIC_HOBO_STATION_BROKER_URL` /

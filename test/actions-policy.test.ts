@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
-import { lintActionsRepository } from "../scripts/lint-actions.ts";
+import { lintActionsRepository } from "../scripts/checks/lint-actions.ts";
 
 const template = await readFile(
 	new URL(
@@ -99,6 +99,13 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		jobText("ci-guard")
 			.split("\n")
 			.includes(
+				"    if: ${{ !cancelled() && needs.relay-ci-guard.result != 'skipped' }}",
+			),
+	);
+	assert.ok(
+		jobText("relay-ci-guard")
+			.split("\n")
+			.includes(
 				"    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"ci-guard\"')) }}",
 			),
 	);
@@ -138,7 +145,7 @@ function assertFabricShardHostedPlaywrightPreflight(
 	);
 }
 
-test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners", async () => {
+test("Fabric workspace shards use a pinned Chromium or install one", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -156,9 +163,9 @@ test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners
 		assertFabricShardHostedPlaywrightPreflight(workflow, job);
 	assert.match(
 		preflight,
-		/Save Playwright headless shell \(hosted\)[\s\S]*inputs\.save-playwright-cache == 'true'/u,
+		/Save Playwright headless shell \(fallback\)[\s\S]*inputs\.save-playwright-cache == 'true'/u,
 	);
-	assert.match(preflight, /Restore Playwright headless shell \(hosted\)/);
+	assert.match(preflight, /Restore Playwright headless shell \(fallback\)/);
 	assert.match(
 		preflight,
 		/actions\/cache\/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9/,
@@ -177,8 +184,9 @@ test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners
 	);
 	assert.match(
 		preflight,
-		/Install Playwright headless shell \(hosted\)\n\s+if: inputs\.browser == 'true' && \(runner\.environment == 'github-hosted' \|\| env\.HOBO_CI_BOAT_DISPATCH == 'true'\)/u,
+		/Install Playwright headless shell \(fallback\)\n\s+if: inputs\.browser == 'true' && steps\.playwright_browser_select\.outputs\.install == 'true'/u,
 	);
+	assert.match(preflight, /scripts\/ci\/select-playwright-browser\.mts/u);
 	assert.match(preflight, /install-hosted-playwright-browser\.mts/);
 	assert.doesNotMatch(preflight, /PLAYWRIGHT_BROWSERS_PATH=\/opt\/pw-browsers/);
 });
@@ -629,8 +637,33 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			const block = lines
 				.slice(start, starts[position + 1] ?? lines.length)
 				.join("\n");
+			if ((lines[start] ?? "").startsWith("  relay-")) {
+				assert.match(
+					block,
+					/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/m,
+					`${file}:${lines[start]}`,
+				);
+				assert.match(
+					block,
+					/^ {4}permissions: \{\}$/m,
+					`${file}:${lines[start]}`,
+				);
+				continue;
+			}
 			const runsOn = block.match(/^ {4}runs-on: (.*)$/m)?.[1];
 			assert.ok(runsOn, `${file}:${lines[start]} has no runs-on`);
+			const relay = `relay-${(lines[start] ?? "").trim().slice(0, -1)}`;
+			if (
+				runsOn ===
+				`\${{ needs.${relay}.result == 'success' && needs.${relay}.outputs.runner || 'ubuntu-24.04' }}`
+			) {
+				assert.match(
+					block,
+					new RegExp(`^ {4}needs: (?:${relay}|\\[${relay}[,\\]])`, "m"),
+					`${file}:${lines[start]} must need its relay`,
+				);
+				continue;
+			}
 			if (
 				(file === "release-hobo.yml" &&
 					lines[start] === "  release-hobo-integration:") ||
@@ -672,7 +705,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				continue;
 			}
 			if ((lines[start] ?? "") === "  route:") {
-				assert.equal(runsOn, "ubuntu-24.04", `${file}: route`);
+				assert.equal(
+					runsOn,
+					file === "hobo-ci.yml" ? "ubuntu-slim" : "ubuntu-24.04",
+					`${file}: route`,
+				);
 				assert.match(
 					block,
 					/uses: (?:[$.]\/\.github|\.\/\.ci-trusted\/\.github)\/actions\/route-runner$/m,
@@ -682,7 +719,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			// A required gate runs no action on GitHub-hosted too. `always()` is for
 			// PR gates that still summarize upstream jobs; `!cancelled()` is for
 			// release train gates that must drop when the run is cancelled.
-			if (runsOn === "ubuntu-24.04") {
+			if (runsOn === "ubuntu-24.04" || runsOn === "ubuntu-slim") {
 				assert.match(
 					condition,
 					/always\(\)|!cancelled\(\)/,

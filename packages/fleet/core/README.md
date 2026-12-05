@@ -17,7 +17,7 @@ a trust boundary, records are signed and credentials issued. In **local mode**
 with the same records and state machine and nothing signed; the hosted relay's
 cache fleet uses it.
 
-Operating it: [the fleet runbooks](../../../docs/maintenance/fleet/index.md).
+Operating it: [the fleet runbooks](../../../docs/runbooks/fleet/index.md).
 
 The package manifest lists `vitest`, `fast-check`, and `@types/node` under
 `devDependencies`; `pnpm install --frozen-lockfile` at the repo root must stay
@@ -170,7 +170,7 @@ Commands are the methods of `EnrollmentAuthority`. Each reads its stream, decide
   written by `test/client/client.pact.test.ts`); the cache-key replica pact
   is still to land.
 - **Contract snapshot:** `contracts/api.snapshot.d.ts`, checked by
-  `node --import tsx scripts/emit-fleet-contracts.mts --check`.
+  `node --import tsx scripts/dev/emit-fleet-contracts.mts --check`.
 - **Tests:** `test/<area>/` per subpath; `pnpm exec turbo run test --filter @hobo/fleet-core`.
 - **Integration lane:** `.github/workflows/fleet-integration.yml` runs
   `fleet:verify` and every fleet integration test on `hobo` (pull requests) or

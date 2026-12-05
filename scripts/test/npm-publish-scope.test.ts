@@ -6,7 +6,7 @@ import {
 	assertNpmScopeMapAllowlist,
 	loadNpmScopeMap,
 	mapPackageName,
-} from "../ci/npm-publish-scope.mts";
+} from "../release/npm-publish-scope.mts";
 
 describe("npm-publish-scope", () => {
 	it("maps @hobo/economics-pricing to @hobo-labs/economics-pricing for publish staging", () => {

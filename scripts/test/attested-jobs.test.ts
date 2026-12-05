@@ -264,9 +264,15 @@ describe("skipping a covered job in the workflows", () => {
 			assert.ok(jobs.length > 0, path);
 			for (const [id, job] of jobs) {
 				// The gate reads the attestation in its step, not its condition.
-				const condition = asText(asObject(job)?.if) ?? "";
+				const condition =
+					(id.startsWith("relay-")
+						? asText(asObject(job)?.if)
+						: workflowJob(readFileSync(path, "utf8"), id).if) ?? "";
+				const subject = id.startsWith("relay-")
+					? id.slice("relay-".length)
+					: id;
 				const covered = plan.some(
-					(planned) => planned.id === id && planned.workflow === path,
+					(planned) => planned.id === subject && planned.workflow === path,
 				);
 				if (!covered) {
 					assert.doesNotMatch(
@@ -277,9 +283,9 @@ describe("skipping a covered job in the workflows", () => {
 					continue;
 				}
 				const skipPattern =
-					id === "release-contract" && path.endsWith("release-hobo.yml")
-						? skipWhenAttestedOnGreenRoute(id)
-						: skipWhenAttested(id);
+					subject === "release-contract" && path.endsWith("release-hobo.yml")
+						? skipWhenAttestedOnGreenRoute(subject)
+						: skipWhenAttested(subject);
 				assert.ok(
 					condition.includes(skipPattern),
 					`${path}: ${id} must be skipped when attested, by its own id`,

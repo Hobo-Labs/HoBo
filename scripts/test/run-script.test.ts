@@ -16,7 +16,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const LAUNCHER = "scripts/run-script.mts";
+const LAUNCHER = "scripts/dev/run-script.mts";
 
 const scratch: string[] = [];
 after(() => {
@@ -30,7 +30,7 @@ appendFileSync("args.jsonl", JSON.stringify(process.argv.slice(2)) + "\\n");
 function checkout(scripts: Record<string, string>): string {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-run-script-"));
 	scratch.push(dir);
-	mkdirSync(join(dir, "scripts"));
+	mkdirSync(join(dir, "scripts", "dev"), { recursive: true });
 	copyFileSync(join(root, LAUNCHER), join(dir, LAUNCHER));
 	writeFileSync(join(dir, "record.mjs"), RECORD);
 	writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts }));
@@ -54,7 +54,7 @@ function received(dir: string): string[][] {
 		.map((line): string[] => JSON.parse(line));
 }
 
-describe("scripts/run-script.mts", () => {
+describe("scripts/dev/run-script.mts", () => {
 	it("passes every argument through as itself", () => {
 		const dir = checkout({ show: "node record.mjs" });
 		const args = [

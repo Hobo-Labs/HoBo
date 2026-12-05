@@ -55,10 +55,8 @@ const requirements = {
 };
 
 describe("AWS Alchemy infrastructure mappings", () => {
-	it("maps explicitly selected canonical document reads and writes", async () => {
-		const original = bindle("shop", (b) => ({
-			records: b.data().allow("read", "write"),
-		}));
+	it("maps an explicitly selected document table with explicit read and write operations", async () => {
+		const original = bindle("shop", (b) => ({ records: b.data() }));
 		const selected = withAwsDynamoDocumentTable(original, { records: true });
 		const mappers = awsDynamoDocumentTableMappers();
 		const mapped = await Effect.runPromise(
@@ -150,6 +148,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		expect(mapped.primary.objects?.Type).toBe(Bucket.Type);
 		expect(mapped.resources).toHaveLength(3);
 	});
+
 	it("requires an explicit bounded KMS choice to map symmetric operations", async () => {
 		const definition = bindle("shop", (b) => ({
 			key: b.crypto().allow("encrypt", "decrypt"),

@@ -7,7 +7,7 @@ import { test } from "vitest";
 import {
 	checkArchitectureGuardrails,
 	implementationPackageRoots,
-} from "../scripts/check-architecture-guardrails.mjs";
+} from "../scripts/checks/architecture-guardrails.mjs";
 
 async function write(root, file, content = "") {
 	await mkdir(path.dirname(path.join(root, file)), { recursive: true });
@@ -249,7 +249,7 @@ test("architecture guard skips baselined gaps and rejects baseline entries that 
 		);
 		await write(
 			root,
-			"scripts/architecture-guardrails-baseline.json",
+			"scripts/checks/architecture-guardrails-baseline.json",
 			JSON.stringify({
 				"missing-parse-derived-type": ["packages/family/demo-contract"],
 				"missing-event-architecture": ["packages/family/demo-contract"],
@@ -266,7 +266,7 @@ test("architecture guard skips baselined gaps and rejects baseline entries that 
 			[
 				[
 					"stale-guardrail-baseline",
-					"missing-event-architecture now passes; remove packages/family/demo-contract from scripts/architecture-guardrails-baseline.json.",
+					"missing-event-architecture now passes; remove packages/family/demo-contract from scripts/checks/architecture-guardrails-baseline.json.",
 				],
 			],
 		);
@@ -421,7 +421,7 @@ const otherProof = "packages/family/other-contract";
 test("architecture guard reports baseline roots that no longer exist on unrelated changes", async () => {
 	assert.deepEqual(
 		await problemCodesFor("export const ok = true;\n", {
-			"scripts/architecture-guardrails-baseline.json": JSON.stringify({
+			"scripts/checks/architecture-guardrails-baseline.json": JSON.stringify({
 				"missing-parse-derived-type": [otherProof],
 			}),
 			[`${otherProof}/README.md`]: "# Other\n",
@@ -433,7 +433,7 @@ test("architecture guard reports baseline roots that no longer exist on unrelate
 test("architecture guard reports stale baseline entries on unrelated changes", async () => {
 	assert.deepEqual(
 		await problemCodesFor("export const ok = true;\n", {
-			"scripts/architecture-guardrails-baseline.json": JSON.stringify({
+			"scripts/checks/architecture-guardrails-baseline.json": JSON.stringify({
 				"missing-parse-derived-type": [otherProof],
 				"missing-event-architecture": [otherProof],
 			}),
@@ -452,7 +452,7 @@ test.each([
 ])("architecture guard fails closed on a baseline with %s", async (_name, baseline) => {
 	assert.deepEqual(
 		await problemCodesFor("export const ok = true;\n", {
-			"scripts/architecture-guardrails-baseline.json": baseline,
+			"scripts/checks/architecture-guardrails-baseline.json": baseline,
 		}),
 		["invalid-guardrail-baseline"],
 	);

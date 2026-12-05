@@ -21,7 +21,7 @@ import {
 	normalizeDraftIfExpression,
 	REQUIRED_JOB_DRAFT_IF_MESSAGE,
 	REQUIRED_PULL_REQUEST_TYPES,
-} from "../lint-actions.ts";
+} from "../checks/lint-actions.ts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();

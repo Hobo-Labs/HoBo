@@ -100,7 +100,7 @@ file); the schema is `data-models/hobo_config.{cue,proto}`. `hobo ci` takes
 CD calls no relay route and resolves no relay, so `relay.cd` has no reader
 yet. Agent
 harnesses reach the general relay's MCP endpoint, `<relay.origin>/mcp`, as
-`hobo-relay` ([docs/agent-tooling.md](../../docs/agent-tooling.md)).
+`hobo-relay` ([docs/development/agent-tooling.md](../../docs/development/agent-tooling.md)).
 
 ## CLI verification and remote deployment safety
 
@@ -254,7 +254,7 @@ does not imply a hosted HoBo broker or relay requirement.
 offers offline help. Command-specific tests exercise successful operations and
 refusals; help alone does not establish deployment readiness.
 
-`test/agent-plugin-bundle.test.ts` imports `scripts/check-agent-plugin.ts`, so
+`test/agent-plugin-bundle.test.ts` imports `scripts/agent/check-plugin.ts`, so
 this package keeps `@hobo/agent-skills` in `devDependencies` for Vitest module
 resolution when the agent-plugin scan helpers run from `@hobo/cli` tests.
 

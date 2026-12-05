@@ -3,21 +3,27 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import type { WorkspaceGraph } from "../ci/merge-group-classifier.mts";
 import {
 	AWAITING_EVIDENCE_REASON,
 	type CommitAnswer,
+	type CompareFiles,
 	DEFAULT_REUSE_PR_FABRIC,
+	decideMergeGroupPath,
 	decidePrFabricReuse,
 	type FetchJson,
 	fetchPullRequestRuns,
+	type MergeGroupPathReads,
 	main,
+	mergeGroupPathReads,
 	mergeQueueEntry,
 	PR_FABRIC_REUSE_SETTING,
 	type PrFabricReads,
-	prFabricTestedArtifactName,
+	type ProvenTreeDecision,
 	type PullAnswer,
 	type PullRequestRun,
 	prFabricReads,
+	prFabricTestedArtifactName,
 	ROUTE_JOB_NAME,
 	type RunArtifact,
 	type RunJob,
@@ -746,6 +752,313 @@ function okJsonWithUrls(
 	};
 }
 
+const testedBase = "c".repeat(40);
+const LIB = "packages/core/fixture-lib";
+const APP = "packages/ui/fixture-app";
+const OTHER = "packages/data/fixture-other";
+
+const fixtureGraph = (): WorkspaceGraph => {
+	const dependencies = new Map<string, readonly string[]>([
+		[LIB, []],
+		[APP, [LIB]],
+		[OTHER, []],
+	]);
+	return {
+		exists: (path) =>
+			[...dependencies.keys()].some((dir) => path === `${dir}/package.json`),
+		packageOf: (path) =>
+			[...dependencies.keys()].find((dir) => path.startsWith(`${dir}/`)),
+		dependents: (dir) =>
+			[...dependencies.entries()]
+				.filter(([, deps]) => deps.includes(dir))
+				.map(([dependent]) => dependent),
+	};
+};
+
+const provenDelta: ProvenTreeDecision = {
+	proven: true,
+	reason: "proven-tree delta",
+	base: "a".repeat(40),
+	tree,
+	testedBase,
+	runId: 55,
+	pr: 12,
+};
+
+const diffs = (
+	group: Partial<CompareFiles>,
+	drift: Partial<CompareFiles>,
+	calls: string[] = [],
+	rootFile: MergeGroupPathReads["rootFile"] = async () => undefined,
+): MergeGroupPathReads => ({
+	compare: async (from, to) => {
+		calls.push(`${from}...${to}`);
+		const answer =
+			from === base && to === mergeHead
+				? group
+				: from === testedBase && to === base
+					? drift
+					: undefined;
+		return answer === undefined
+			? undefined
+			: { aheadBy: 1, behindBy: 0, paths: [], complete: true, ...answer };
+	},
+	rootFile,
+});
+
+const decidePath = (
+	reads: MergeGroupPathReads,
+	over: Partial<Parameters<typeof decideMergeGroupPath>[0]> = {},
+) =>
+	decideMergeGroupPath({
+		proven: provenDelta,
+		baseSha: base,
+		headSha: mergeHead,
+		reads,
+		graph: fixtureGraph,
+		...over,
+	});
+
+describe("the merge-group path decision", () => {
+	it("takes the fast path when main's new commits never reach the group's packages", async () => {
+		const calls: string[] = [];
+		const path = await decidePath(
+			diffs(
+				{ paths: [`${APP}/src/index.ts`] },
+				{ aheadBy: 3, paths: [`${OTHER}/src/index.ts`, "docs/a.md"] },
+				calls,
+			),
+		);
+		assert.equal(path.path, "fast");
+		assert.deepEqual(calls, [
+			`${base}...${mergeHead}`,
+			`${testedBase}...${base}`,
+		]);
+	});
+
+	it("reruns everything when the PR run left no tested base to compare", async () => {
+		const reads: MergeGroupPathReads = {
+			compare: async () => assert.fail("no compare without a tested base"),
+			rootFile: async () => assert.fail("no file read without a tested base"),
+		};
+		assert.deepEqual(
+			await decidePath(reads, {
+				proven: { proven: false, reason: "no green PR Fabric run" },
+			}),
+			{ path: "full", rule: "no-evidence", reason: "no green PR Fabric run" },
+		);
+		const missing: ProvenTreeDecision = { ...provenDelta, testedBase: "short" };
+		assert.equal((await decidePath(reads, { proven: missing })).path, "full");
+		assert.deepEqual(await decidePath(reads, { baseSha: "nope" }), {
+			path: "full",
+			rule: "no-evidence",
+			reason: "the merge group's commits are not known",
+		});
+	});
+
+	it("reruns everything when a diff cannot be read or the tested base left main", async () => {
+		assert.deepEqual(
+			await decidePath({
+				compare: async () => undefined,
+				rootFile: async () => undefined,
+			}),
+			{ path: "full", rule: "no-evidence", reason: "a diff could not be read" },
+		);
+		const diverged = await decidePath(
+			diffs({ paths: [`${APP}/a.ts`] }, { behindBy: 2, paths: [] }),
+		);
+		assert.equal(diverged.path, "full");
+		assert.equal(
+			diverged.path === "full" ? diverged.rule : "",
+			"tested-base-drift",
+		);
+	});
+
+	it("reruns everything for shared inputs, overlap, drift and cut-short diffs", async () => {
+		const rule = async (
+			group: Partial<CompareFiles>,
+			drift: Partial<CompareFiles>,
+		) => {
+			const path = await decidePath(diffs(group, drift));
+			return path.path === "full" ? path.rule : "fast";
+		};
+		assert.equal(
+			await rule({ paths: ["pnpm-lock.yaml", `${APP}/package.json`] }, {}),
+			"shared-input",
+		);
+		assert.equal(
+			await rule({ paths: [".github/workflows/hobo-ci.yml"] }, {}),
+			"shared-input",
+		);
+		assert.equal(
+			await rule({ paths: [`${APP}/a.ts`] }, { paths: [`${LIB}/a.ts`] }),
+			"dependency-overlap",
+		);
+		assert.equal(
+			await rule({ paths: [`${APP}/a.ts`] }, { aheadBy: 31, paths: [] }),
+			"tested-base-drift",
+		);
+		assert.equal(
+			await rule({ paths: [`${APP}/a.ts`], complete: false }, {}),
+			"incomplete-diff",
+		);
+	});
+
+	it("reads changed root config at the tested base and the merge group's base", async () => {
+		const reads: string[] = [];
+		const scripts = (extra: string) =>
+			JSON.stringify({ name: "hobo", scripts: { lint: extra } });
+		const path = await decidePath(
+			diffs(
+				{ paths: [`${APP}/a.ts`] },
+				{ paths: ["package.json"] },
+				[],
+				async (file, sha) => {
+					reads.push(`${file}@${sha}`);
+					return scripts(sha === testedBase ? "old" : "new");
+				},
+			),
+		);
+		assert.equal(path.path, "fast");
+		assert.deepEqual(reads, [
+			`package.json@${testedBase}`,
+			`package.json@${base}`,
+		]);
+		const unread = await decidePath(
+			diffs({ paths: [`${APP}/a.ts`] }, { paths: ["package.json"] }),
+		);
+		assert.equal(unread.path, "full");
+	});
+
+	it("reruns everything when the workspace graph cannot be built", async () => {
+		const path = await decidePath(
+			diffs({ paths: [`${APP}/a.ts`] }, { paths: [`${OTHER}/a.ts`] }),
+			{
+				graph: () => {
+					throw new Error("no workspace");
+				},
+			},
+		);
+		assert.deepEqual(path, {
+			path: "full",
+			rule: "no-evidence",
+			reason: "the classifier could not run: no workspace",
+		});
+	});
+});
+
+describe("the merge-group diff reads", () => {
+	it("lists every path of a compare, renamed sources included", async () => {
+		const urls: string[] = [];
+		const reads = mergeGroupPathReads({
+			apiUrl: "https://api.github.com/",
+			repository: repo,
+			token: "token",
+			fetch: async (url) => {
+				urls.push(url);
+				return {
+					ok: true,
+					status: 200,
+					json: async () => ({
+						ahead_by: 2,
+						behind_by: 0,
+						files: [
+							{ filename: `${APP}/b.ts`, previous_filename: `${LIB}/a.ts` },
+							{ filename: "README.md" },
+						],
+					}),
+				};
+			},
+		});
+		assert.deepEqual(await reads.compare(base, mergeHead), {
+			aheadBy: 2,
+			behindBy: 0,
+			paths: [`${APP}/b.ts`, `${LIB}/a.ts`, "README.md"],
+			complete: true,
+		});
+		assert.deepEqual(urls, [
+			`https://api.github.com/repos/${repo}/compare/${base}...${mergeHead}`,
+		]);
+	});
+
+	it("marks a compare at GitHub's file limit as cut short", async () => {
+		const reads = mergeGroupPathReads({
+			apiUrl: "https://api.github.com",
+			repository: repo,
+			token: "token",
+			fetch: async () => ({
+				ok: true,
+				status: 200,
+				json: async () => ({
+					ahead_by: 1,
+					behind_by: 0,
+					files: Array.from({ length: 300 }, (_, index) => ({
+						filename: `docs/${index}.md`,
+					})),
+				}),
+			}),
+		});
+		assert.equal((await reads.compare(base, mergeHead))?.complete, false);
+	});
+
+	it("decodes a root file from the contents API", async () => {
+		const urls: string[] = [];
+		const text = '{"name":"hobo"}\n';
+		const reads = mergeGroupPathReads({
+			apiUrl: "https://api.github.com",
+			repository: repo,
+			token: "token",
+			fetch: async (url) => {
+				urls.push(url);
+				return {
+					ok: true,
+					status: 200,
+					json: async () => ({
+						encoding: "base64",
+						content: Buffer.from(text).toString("base64"),
+					}),
+				};
+			},
+		});
+		assert.equal(await reads.rootFile("package.json", base), text);
+		assert.deepEqual(urls, [
+			`https://api.github.com/repos/${repo}/contents/package.json?ref=${base}`,
+		]);
+	});
+
+	it("answers nothing for a failed, malformed, or unusable read", async () => {
+		const failing = mergeGroupPathReads({
+			apiUrl: "https://api.github.com",
+			repository: repo,
+			token: "token",
+			fetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+		});
+		assert.equal(await failing.compare(base, mergeHead), undefined);
+		assert.equal(await failing.rootFile("turbo.json", base), undefined);
+		const malformed = mergeGroupPathReads({
+			apiUrl: "https://api.github.com",
+			repository: repo,
+			token: "token",
+			fetch: async () => ({
+				ok: true,
+				status: 200,
+				json: async () => ({ ahead_by: 1, behind_by: 0, files: [{}] }),
+			}),
+		});
+		assert.equal(await malformed.compare(base, mergeHead), undefined);
+		assert.equal(await malformed.rootFile("mise.toml", base), undefined);
+		const unusable = mergeGroupPathReads({
+			apiUrl: "https://api.github.com",
+			repository: repo,
+			token: "",
+			fetch: async () => assert.fail("no fetch without a token"),
+		});
+		assert.equal(await unusable.compare(base, mergeHead), undefined);
+		assert.equal(await failing.compare("short", mergeHead), undefined);
+		assert.equal(await failing.rootFile("package.json", "short"), undefined);
+	});
+});
+
 describe("the route job entry point", () => {
 	it("never fails the job and writes its outputs", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-pr-fabric-main-"));
@@ -763,7 +1076,7 @@ describe("the route job entry point", () => {
 			assert.equal(decision.reason, UNREAD_RUNS_REASON);
 			assert.equal(
 				readFileSync(output, "utf8"),
-				"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\n",
+				"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\nsmoke=false\n",
 			);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });

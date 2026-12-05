@@ -75,7 +75,7 @@ not a redefinition of the WorkOS protocol.
 |---|---|
 | WorkOS auth.md protocol (product agents ↔ apps) | This section (primary) |
 | Local MCP/tool keys for humans hacking on HoBo | Root `AUTH.md` residual tables (agents store no keys) |
-| Full tooling narrative | `docs/agent-tooling.md` |
+| Full tooling narrative | `docs/development/agent-tooling.md` |
 
 ### Local residual goals
 
@@ -88,7 +88,7 @@ not a redefinition of the WorkOS protocol.
 ```bash
 test -f AUTH.md
 pnpm run doctor   # expects AUTH.md present; lists setup/MCP
-bash scripts/setup-agent-tools.sh --help   # points at AUTH for keys/egress residual
+bash scripts/agent/setup-tools.sh --help   # points at AUTH for keys/egress residual
 ```
 
 ## Metrics mapping

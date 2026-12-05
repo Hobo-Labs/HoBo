@@ -1,9 +1,10 @@
 # @hobo/data-events
 
-The reactive-streams + saga kernel for the HoBo data plane (S1-15b): `emit` /
-`subscribe` over the event log, a **Reactor** that folds materializations and
+The reactive-streams + saga kernel for the HoBo data plane (S1-15b): a **Reactor** that folds materializations and
 pushes recomputed snapshots over the `Streamer` port with reads-your-writes via
 `seq`, and `defineSaga` for cross-aggregate choreography with compensation.
+`emit` / `subscribe` over the event log live in `@hobo/core`.
+The CLI bundle imports them from `@hobo/core`, so it does not include this package.
 
 Builds on [`@hobo/data-cqrs`](../cqrs) (aggregates/commands) and
 [`@hobo/core`](../../core/kernel) (EventEnvelope, EventStore, Streamer ports).

@@ -28,7 +28,7 @@ for name, before, after in cases:
             raise RuntimeError(f'{name}: expected one mutation site, found {original.count(before)}')
         target.write_text(original.replace(before, after, 1))
         env = {**os.environ, 'REPLAY_HARNESS_VERIFY_PACKAGE_ROOT': str(scratch)}
-        result = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
+        result = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
         output = result.stdout
         if (result.returncode == 0 or 'FAIL  test/replay/equivalence-cleanup.test.ts >' not in output
                 or 'AssertionError' not in output or 'Failed Suites' in output
@@ -36,7 +36,7 @@ for name, before, after in cases:
             raise RuntimeError(f'{name}: expected a real-code assertion failure:\n{output[:10000]}\n...\n{output[-3000:]}')
         print(f'Expected full-skill real-code failure: {name}', flush=True)
 
-restored = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, timeout=600)
+restored = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, timeout=600)
 if restored.returncode:
     raise SystemExit(f'restored skill failed: {restored.returncode}')
 print('Restored full skill passed', flush=True)

@@ -7,7 +7,7 @@ callout from scoped signing keys whose permission templates are fixed to the
 member id; every listener uses TLS. The bus is never trusted: anything that
 grants trust is a signed envelope verified against the pinned trust record.
 
-Operating it: [the fleet runbooks](../../../docs/maintenance/fleet/index.md).
+Operating it: [the fleet runbooks](../../../docs/runbooks/fleet/index.md).
 
 ## Entry points
 

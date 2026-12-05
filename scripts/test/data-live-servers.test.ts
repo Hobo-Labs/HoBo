@@ -478,7 +478,7 @@ describe("stopping the servers", () => {
 function packageRun(name: string, tests: string): string {
 	return [
 		`> ${name}@0.0.1 pretest /work/packages/x`,
-		"> node --experimental-strip-types ../../scripts/ensure-built.mts",
+		"> node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"",
 		`> ${name}@0.0.1 test /work/packages/x`,
 		"> vitest run test/",
@@ -620,7 +620,7 @@ describe("the workflow job and the script agree", () => {
 		const condition = /^    if: >-\n((?: {6}[^\n]+\n)+)/mu.exec(job)?.[1];
 		assert.equal(
 			condition?.trim().replace(/\s+/gu, " "),
-			"!(inputs.route == 'boat' && inputs.boat_queue_probe) && (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",
+			"!(inputs.route == 'boat' && inputs.boat_queue_probe) && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",
 		);
 	});
 

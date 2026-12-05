@@ -8,6 +8,7 @@ export type ActionPinAllowlist = Record<string, readonly string[]>;
 const allowlistPath = join(
 	import.meta.dirname,
 	"..",
+	"checks",
 	"action-pin-allowlist.json",
 );
 
@@ -97,5 +98,5 @@ export async function verifyPinnedActionSha(
 	if (git === "missing") {
 		return `${context}: pinned action ${repo}@${sha} does not exist (git ls-remote)`;
 	}
-	return `${context}: could not verify ${repo}@${sha} (GitHub API rate-limited or unavailable; not in scripts/action-pin-allowlist.json)`;
+	return `${context}: could not verify ${repo}@${sha} (GitHub API rate-limited or unavailable; not in scripts/checks/action-pin-allowlist.json)`;
 }

@@ -4,12 +4,7 @@ The SDK release stages this adapter as `@hobo-labs/iac-alchemy`. Examples below
 use the workspace name `@hobo/iac-alchemy`; external consumers use the
 corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
 
-The core-boundary test checks production source, contracts, schemas and package manifests in core
-and financial policy packages for Alchemy references, and checks their
-transitive production dependencies within this workspace, including package
-and local path aliases. Unresolved local paths fail the check; external
-packages are not inspected transitively. It runs in root unit-test shard 0
-(`//#test:unit:root:0`).
+Alchemy Domain models for identity, CI, CD, stations and financial routing, and their Alchemy-specific hosts, are exposed through this optional provider. The provider also owns the Alchemy SQLite domain platform. Core packages remain independent of Alchemy; the repository boundary test checks direct references and transitive workspace production dependencies.
 
 This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The
 host supplies an Alchemy stack, runtime layer, runtime directory, target scope
@@ -52,7 +47,7 @@ resource dependencies. A source for one HTTP kind does not authorize another.
 `describeRivetPrimitiveSupport(catalog, mappers)` also explains every missing
 primitive, including why a Rivet DurableStream is not a HoBo topic and why the
 standalone JSON queue does not satisfy the byte-and-attribute queue port. When a
-verified WIT queue mapping is supplied by `@hobo/iac-alchemy-rivet`, pass that exact
+verified WIT queue mapping is supplied by `@hobo/alchemy-rivet`, pass that exact
 mapper set to the report to see its operations and limitations.
 
 ```ts
@@ -113,74 +108,6 @@ may use scoped secret bindings as described below.
 The `AwsSecretVersions` bounded model assumes persisted IDs, provider
 idempotency, trusted host verification, timeout delivery and transport
 completion; it does not prove AWS behavior.
-
-For a document data declaration, `withAwsDynamoDocumentTable(bindle,
-{ records: true })` and `awsDynamoDocumentTableMappers()` from
-`@hobo/iac-alchemy/aws/document-mapper` select an Alchemy DynamoDB table. The
-explicit document runtime supports canonical record reads and atomic writes.
-Query and administration remain unsupported;
-declarations requesting those operations are rejected. The support report
-identifies read and write as supported and query and administration as unsupported.
-To inspect the mapper set actually used by the application:
-
-```ts
-import { CATALOG } from "@hobo/bindles";
-import { describeAwsPrimitiveSupport } from "@hobo/iac-alchemy/aws";
-
-const dataSupport = describeAwsPrimitiveSupport(CATALOG, mappers)
-  .find((entry) => entry.kind === "data");
-```
-
-This describes primitive capability, not financial pricing coverage. Inspect
-`assessment.providerCoverage` and `assessment.admissionPath` separately for
-pricing and budget admission.
-AWS HTTP applications can receive request-scoped record ports via
-`awsHttpBindings(context).data("records")` after selecting this table and
-composing the document and HTTP mappers. `verifyBinding` receives a data claim
-for the binding and, for each record operation, a `request` with the dataset
-and tenant/key pairs. The host must verify those identities. The scope expires
-when the request finishes; the host retains dataset administration. The bounded
-`AwsHttpDocumentBinding` model checks table identity, grant and authorization at
-dispatch, and read/write outcomes after revocation. It abstracts the host
-verifier and storage provider; it does not prove their behavior.
-
-For an independently bound document engine, `createAwsDynamoDocumentExecutor`
-from `@hobo/iac-alchemy/aws/document-executor` adapts a host-attested DynamoDB
-table to `createAtomicDocumentEngine` from `@hobo/data-core`. Supply the table's
-physical name, owner, region and grant epochs, allow `get`, `set` and `delete`,
-and provide a per-key verifier and AWS Effect layer. Schema creation and record
-batches use DynamoDB transactions with an idempotency token; reads are strongly
-consistent. An uncertain mutation must be reconciled before retrying. The host
-must own the table keyspace and fence outstanding and outside writers; an AWS
-transport timeout retains its capacity slot until the request settles. The
-engine's record operations are available through this explicit runtime binding;
-use `createBindleDocumentRecordScope` to derive the application's read/write
-grants from its named Bindle dependency and keep dataset administration and the
-executor with the host. Alternatively, the AWS HTTP mapper attaches a scoped
-port to a selected application dependency as described above.
-The IaC admission reserves the quoted deployment exposure before provisioning;
-individual document reads and writes do not make separate budget-routing decisions
-through this adapter.
-
-```ts
-import { createAtomicDocumentEngine, createBindleDocumentRecordScope } from "@hobo/data-core";
-import { createAwsDynamoDocumentExecutor } from "@hobo/iac-alchemy/aws/document-executor";
-
-// The host supplies the attested table grant, verifier, and AWS Effect layer.
-const executor = createAwsDynamoDocumentExecutor(host.documentExecutorOptions);
-const engine = createAtomicDocumentEngine(executor);
-await engine.datasets.ensureDataset(host.ordersSchema);
-const orders = createBindleDocumentRecordScope(
-  { bindleName: app.name, applicationName: "web", resources: app.resources, edges: app.edges },
-  "orders",
-  engine.records,
-  host.verifyOrdersBinding,
-);
-// Pass orders.records to the application; retain engine and executor in the host.
-```
-
-The bounded `AwsDocumentRetry` model assumes DynamoDB honors a token for retries
-within its documented window; it does not prove AWS behavior or the adapter.
 
 AWS DynamoDB supports an explicitly selected, bounded Node.js KV subset. Keep
 its provider choice outside the Bindle: pass the neutral Bindle through
@@ -351,7 +278,7 @@ repository root, run the pinned model runner with `HOBO_TLA_TOOLS` set to the
 path of the `tla2tools-1.7.4.jar` file:
 
 ```sh
-node --experimental-strip-types scripts/check-iac-models.ts
+node --experimental-strip-types scripts/checks/iac-models.ts
 ```
 
 The Cloudflare worker runtime binds a module-exported HoBo HTTP entrypoint to
@@ -396,6 +323,14 @@ unresolved references. Revocation after a provider effect retains the budget
 hold as uncertain.
 The root integration test builds its HoBo host dependencies before running, so
 it can exercise the adapter from a clean checkout.
+Tests that run the emitted Cloudflare and Rivet adapters in a fresh Node realm
+import this package's `dist/`, which the `test` task's `build` dependency (or
+the `pretest` build check) produces; they never recompile `src/` themselves. One
+`tsc -p tsconfig.json` of the whole package uses about 2.4 GB of heap (measured
+with `--extendedDiagnostics`), above the 2 GB cap of the 2-vCPU CI test shards,
+and five test files each ran one. Run
+`pnpm --filter @hobo/iac-alchemy build` before invoking these files directly with
+`vitest run`.
 It also checks that a cloud resource actor's durable apply and destroy
 generations reach the Rivet adapter's trusted route resolver unchanged. The
 fixture supplies a host classification and a priced settlement verifier that
@@ -1242,6 +1177,130 @@ mapping and budget outcomes are exercised against the Vercel Labs emulator and
 the opt-in official AWS Emulator; these tests do not establish production
 deployment or IAM behavior.
 
+### AWS durable topic journals
+
+Select a topic explicitly to map its journal to an Alchemy DynamoDB table:
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { awsDynamoDurableTopicMappers, withAwsDynamoDurableTopic } from "@hobo/iac-alchemy/aws/topic-mapper";
+
+const app = bindle("orders", (b) => ({ events: b.topic() }));
+const selected = withAwsDynamoDurableTopic(app, { events: true });
+const mappers = awsDynamoDurableTopicMappers();
+```
+
+The mapping provides a strongly consistent journal with a 256 KiB snapshot
+bound. The host must fence and authorize the table and reconcile uncertain
+results. An AWS HTTP application may bind a publisher via
+`awsHttpBindings(context).topic("events").publish(...)`. Its host must verify the
+exact table and topic identity in the binding claim. A retained binding returns
+`unknown` after the request ends or authorization is withdrawn. Subscription
+bindings require shared bus membership and are unsupported by this dedicated
+mapping. To bind subscribers and dead-letter destinations, select the complete
+shared bus explicitly:
+
+```ts
+import { awsDynamoDurableTopicBusMappers, withAwsDynamoDurableTopicBus } from "@hobo/iac-alchemy/aws/topic-bus-mapper";
+
+const bus = bindle("orders", (b) => ({
+  events: b.topic().allow("publish", "subscribe"),
+  dead: b.topic().allow("subscribe"),
+}));
+const selectedBus = withAwsDynamoDurableTopicBus(bus, ["events", "dead"]);
+const busMappers = awsDynamoDurableTopicBusMappers(["events", "dead"]);
+```
+
+The application must declare both topics and its permitted operations. The host
+verifies each subscription request, including its consumer group and dead-letter
+destination. All bus members use one table; pricing covers that table once.
+The bounded subscription model assumes the host's verification faithfully
+represents its policy; it does not prove provider or application code. The
+bounded shared bus binding model checks that a publisher binds only when its
+table, semantics, grant epochs, bus members and topic set all match. A complete supplied
+pricing model must cover each mapped table. Otherwise, only explicitly
+authorized unpriced routing may proceed, with unbounded exposure recorded.
+
+### AWS document tables
+
+Use `withAwsDynamoDocumentTable` and `awsDynamoDocumentTableMappers` from
+`@hobo/iac-alchemy/aws/document-mapper` to select a strongly consistent
+DynamoDB table for a HoBo data resource. The corresponding
+`createAwsDynamoDocumentExecutor` from `@hobo/iac-alchemy/aws/document-executor`
+supplies the transactional keyspace for `createAtomicDocumentEngine` from
+`@hobo/data-core`. HTTP applications access explicitly declared read and write
+operations with `awsHttpBindings(context).data(name)`. The host verifies the
+mapped table and each request's dataset and tenant. Query, administration,
+change capture and migrations remain unsupported by this mapping.
+
+A complete supplied pricing model must cover the table before budget routing
+can admit it. Authorized unpriced use bypasses budget evaluation and records
+unbounded exposure. An uncertain write may have committed and requires
+reconciliation. The bounded models check atomicity, grant and response behavior
+under their stated executor and host-verifier assumptions; they do not prove
+the implementation or AWS behavior.
+
+### AWS Batch jobs
+
+Select `withAwsBatchJobs` with `awsBoundBatchJobMappers` from the Batch job
+provider exports to map a job entrypoint to an Alchemy compute environment,
+job queue and job definition. The host supplies an immutable image and verifies
+its source and runtime environment. An HTTP application can submit through
+`awsHttpBindings(context).job(name)`. For a Bindle with multiple jobs, use
+`awsBoundBatchJobsMappers([firstOptions, secondOptions])` with one separately
+attested source and image for every job, up to 32. Duplicate, missing, or
+mismatched sources are rejected. The submitter carries the attempt ID and
+payload to the mapped definition; a caller must reconcile an unknown outcome
+before retrying. The job entrypoint may bind selected dependencies; the host supplies and verifies
+a same-account job role and the exact resource identities.
+
+Financial assessment includes all three Batch resources and every mapped dependency. Complete supplied
+pricing is evaluated for budget admission; missing pricing requires explicit
+unpriced authorization and records unbounded exposure. Incomplete supplied
+pricing is rejected. The official AWS emulator tests reconcile Alchemy Batch resources and their
+DynamoDB dependency, verify their linked identities, and submit a job. A separate
+test invokes the source with the simulator’s returned environment; these tests
+do not establish that a real container starts or that IAM and network
+configuration are correct.
+
+### AWS Fargate containers
+
+The opt-in container mapper creates an Alchemy ECS cluster, task definition,
+and service for a digest-pinned container with one internal TCP endpoint. It
+uses an existing VPC, subnet, security group, and execution role supplied by
+the host. The service has one Fargate task and no public IP.
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { awsFargateContainerMappers } from "@hobo/iac-alchemy/aws/container";
+
+const app = bindle("worker", (b) => ({
+	worker: b.container({
+		image: `public.ecr.aws/example/worker@sha256:${"a".repeat(64)}`,
+		endpoints: { metrics: { port: 8080 } },
+		env: { MODE: "worker" },
+	}),
+}));
+const mappers = awsFargateContainerMappers({
+	executionRoleArn: "arn:aws:iam::123456789012:role/container-execution",
+	vpcId: "vpc-0123456789abcdef0",
+	subnets: ["subnet-0123456789abcdef0"],
+	securityGroups: ["sg-0123456789abcdef0"],
+});
+```
+
+Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, multiple
+ports, service discovery, and application bindings are rejected or unsupported;
+the port declaration does not create a reachable endpoint. The host must
+provide network access for image pulls and authenticate the existing network
+resources and role. A supplied pricing model must cover all three mapped
+resources and external Fargate, networking, and image retrieval charges.
+Without complete pricing, normal budget routing refuses the deployment;
+explicitly authorized unpriced routing records unbounded exposure.
+The official AWS emulator scenario checks the ECS configuration and confirms
+that an image that does not start does not produce a successful service
+reconciliation. It does not demonstrate a running container or network route.
+
 ### AWS static queue schedules
 
 The opt-in static schedule mapper creates an Alchemy `AWS.Scheduler.Schedule`
@@ -1458,27 +1517,8 @@ admission predicates and does not prove the implementations or providers.
 - `@hobo/iac-alchemy/vercel`: models Vercel service deployment as a custom Alchemy v2 cloud provider (`VercelProject`, `VercelServiceDeployment`, `VercelAlias`, `VercelCloudProviders`) enforcing unlinked Git (`gitLink: "disabled"`) alongside budget/credit-driven dual-cloud routing with Cloudflare (`selectDualCloudBudgetTarget`).
 - Redundant `@hobo/iac-terraform` and `@hobo/iac-crossplane` packages and tests were removed as `@hobo/iac-alchemy` became the primary IaC substrate.
 
-The optional `@hobo/iac-alchemy/domain/backend-routing` entrypoint contains the
-backend routing model. The optional `@hobo/iac-alchemy/domain/dispatcher`
-entrypoint contains the dispatcher model. The optional
-`@hobo/iac-alchemy/domain/broker` entrypoint contains the broker
-control model built with Alchemy Domain. Install `@alchemy.run/domain` to use
-it. The core broker does not import this model; its financial admission uses
-its own ports and authorities.
-
-The CD release model and portable hosts are available from `@hobo/iac-alchemy/domain/cd` and `@hobo/iac-alchemy/host/cd`.
-
-## Local-first `@alchemy.run/domain` host adapter
-
-`@hobo/iac-alchemy/host/sqlite` exposes `createSqliteDomainPlatform` and
-`initSqliteDomainTables`, implementing `@alchemy.run/domain/Platform` on top of
-any driver that satisfies the `SqliteDriver` port in `host/sqlite/driver.ts`,
-such as one from `@hobo/data-eventstore-sqlite`; the adapter does not depend on that
-package. Aggregates, ordered event logs, idempotent command receipts,
-materialized views, policy dedupe records, projection checkpoints, a
-transactional domain outbox, persisted aggregate schedules, and workflow
-timer/pending-run metadata persist in SQLite tables across full process
-restarts without requiring an external cloud database. Aggregate and view
-commits stage outbound deliveries in the same SQLite transaction as state
-writes and drop outbox rows only after inline delivery succeeds; SQLite
-refusals surface as `DomainPersistenceError`.
+The optional `@hobo/iac-alchemy/domain/broker` and
+`@hobo/iac-alchemy/domain/backend-routing` and
+`@hobo/iac-alchemy/domain/dispatcher` exports contain the corresponding
+Alchemy Domain models. The core broker uses its own financial ports and does not
+import this adapter.
