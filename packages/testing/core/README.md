@@ -62,13 +62,21 @@ What it does **not** do:
 - contact a provider, broker a credential, or write to `.hobo/` using its
   built-in implementations. Custom factories execute caller-supplied code.
 
-**The `ephemeral-camp` lane's gates are implemented; its provisioning is not.**
-`createTestHarness({ lane: "ephemeral-camp", yard })` really does require an
-explicit Yard and a brokered credential locator in
-`HOBO_TESTING_CAMP_CREDENTIAL_REF`, and refuses each missing piece with its own
-code. `deploy()` then refuses with `HARNESS_LANE_UNIMPLEMENTED`. It never
-degrades to `in-process`: a suite that believes it hit real providers and
-actually hit a loopback stub is worse than a suite that failed.
+**The `ephemeral-camp` lane checks the deployment target and credential.**
+Pass the imported Yard to the harness. The example fixture maps a service to an
+in-memory object with an Effect and supplies an empty Layer. [Test Yard](test/test-yard.ts)
+
+```ts
+import { createTestHarness } from "@hobo/testing-core";
+import { testYard } from "./test-yard.js";
+
+const harness = createTestHarness({ lane: "ephemeral-camp", yard: testYard });
+```
+
+Set `HOBO_TESTING_CAMP_CREDENTIAL_REF` to a brokered locator such as
+`hobo-secret://tenant-1/test-yard/deploy`. The harness retains the imported Yard.
+Camp provisioning is currently unavailable in this lane. Running `await harness.deploy(bindle)()`
+raises `HARNESS_LANE_UNIMPLEMENTED`. Use the CLI to deploy a Camp for a live test.
 
 **`prodReadinessClaimable` is not a pass/fail flag.** It is always false for
 the current in-process lane. Accessing a handle does not prove that a test
@@ -389,7 +397,7 @@ partially-valid result and no boolean validator anywhere in the package.
 | Parse boundary | Input | Derived type |
 |---|---|---|
 | `parseTestTopology` | `bindle: unknown` (a collected Bindle definition) | `TestTopology` |
-| `parseEphemeralCampTarget` | a Yard plus the process environment | `EphemeralCampTarget` |
+| `parseEphemeralCampTarget` | an imported executable Yard plus the process environment | `EphemeralCampTarget` with the original Yard |
 | `parseRunnerAdapter` | an author-supplied runner adapter | `RunnerAdapter` |
 | `createTestHarness` | lane and stage strings | `Lane`, stage slug |
 
@@ -423,10 +431,10 @@ outlives the run that earned it.
 
 - `data-models/test_harness.proto` / `.cue` — handle, fidelity report,
   deployed-graph and refusal records, plus the invariants above.
-- `contracts/pacts/app-test-harness.pact.json` — the suite/harness boundary,
-  including three refusal interactions: `HARNESS_YARD_REQUIRED` (no silent
-  downgrade), `HARNESS_READINESS_REJECTED` (a 401 is an answer), and
-  `HARNESS_CREDENTIAL_NOT_A_REF` (locators, never values — ADR-0113).
+- `contracts/pacts/app-test-harness.pact.json` covers the suite and harness.
+  Its Camp cases exercise a missing Yard, an ID-only declaration, a pasted
+  credential and an imported Yard that reaches the provisioning gate.
+  Its readiness case checks the response to an HTTP 401.
 - `contracts/pacts/service-emulators.pact.json` — queue/topic/secret access,
   delivery and wrong-kind refusal; verified by
   `test/service-emulators.pact.test.ts` against the harness. Existing

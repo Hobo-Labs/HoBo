@@ -8,6 +8,12 @@ import {
 	cdConfigYard,
 	cdJournalYard,
 } from "@hobo/cd";
+import {
+	createVercelClient,
+	isProjectNotFound,
+	type VercelClient,
+	type VercelFetch,
+} from "@hobo/cloud-vercel/deployment-client";
 import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
 import {
 	createInProcessExecutor,
@@ -19,9 +25,10 @@ import {
 	type PlannerRegistry,
 } from "@hobo/control-plane";
 import type { TrustedVault } from "@hobo/core";
-import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/identity-secret-store-claim";
+import { PULUMI_PROGRAM_DRIVER } from "@hobo/iac-pulumi";
+import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secrets-claim-adapters";
+import { relayServiceOf } from "@hobo/yard-vercel";
 import type { Yard } from "@hobo/yards";
-
 import { relayYardRegistryProvider } from "./ci-relay-delivery.js";
 import {
 	loadRelayJoinedYards,
@@ -30,12 +37,6 @@ import {
 	resolveRelayPlacement,
 } from "./ci-relay-yard.js";
 import { gitHead } from "./ci-up-relay.js";
-import {
-	createVercelClient,
-	isProjectNotFound,
-	type VercelClient,
-	type VercelFetch,
-} from "./vercel-client.js";
 import {
 	checkoutHeadOf,
 	promoteStagedBuild,
@@ -138,6 +139,7 @@ export function retainPreparedOnDown(next: Executor): Executor {
 		}),
 	});
 	return {
+		...next,
 		run: (program, credential, options) =>
 			program.action === "destroy" && PREPARED_RESOURCES.has(program.provider)
 				? retained.run(program, credential, options)
@@ -271,12 +273,13 @@ async function readOrCreateProject(
 export function createCdPrebuiltProvider(
 	delivery: CdPrebuiltDelivery,
 	deps: CdPrebuiltDeps = {},
+	createClient: typeof createVercelClient = createVercelClient,
 ): IacProvider {
 	const teamId =
 		delivery.teamId !== undefined && delivery.teamId !== ""
 			? delivery.teamId
 			: undefined;
-	const client = createVercelClient({
+	const client = createClient({
 		token: delivery.token,
 		...(deps.fetch !== undefined ? { fetch: deps.fetch } : undefined),
 		...(teamId !== undefined ? { teamId } : undefined),
@@ -415,6 +418,13 @@ export function createCdVercelUpCommand<R extends YardRuntime>(
 			const [cdYard, ...joined] = yards;
 			if (cdYard === undefined)
 				return refusedUp("HOBO_CD_UP_NO_YARD", "CD declares no Yard.", []);
+			const service = relayServiceOf(cdYard);
+			if (service === undefined)
+				return refusedUp(
+					"HOBO_CD_UP_YARD_PROVIDER",
+					`Yard ${cdYard.name} does not supply the Vercel deployment client required for this CD project.`,
+					[],
+				);
 			let placement: ReturnType<typeof resolveRelayPlacement>;
 			try {
 				placement = resolveRelayPlacement(
@@ -462,7 +472,11 @@ export function createCdVercelUpCommand<R extends YardRuntime>(
 			const provider = (
 				deps.prebuiltProvider ??
 				((delivery: CdPrebuiltDelivery) =>
-					createCdPrebuiltProvider(delivery, deps.prebuilt))
+					createCdPrebuiltProvider(
+						delivery,
+						deps.prebuilt,
+						service.createClient,
+					))
 			)({
 				token: token(),
 				...(teamId !== undefined ? { teamId } : undefined),
@@ -486,6 +500,7 @@ export function createCdVercelUpCommand<R extends YardRuntime>(
 					...deps.runtime,
 					registry: yardsRegistry(yards),
 					executor: createInProcessExecutor({
+						legacyDriver: PULUMI_PROGRAM_DRIVER,
 						iac: routePreparedPlacements(provider),
 					}),
 				})

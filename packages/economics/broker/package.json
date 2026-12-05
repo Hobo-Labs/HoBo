@@ -36,7 +36,8 @@
 		"@hobo/policy-opa": "workspace:*",
 		"effect": "4.1.4",
 		"pg": "8.22.0",
-		"zod": "^4.1.13"
+		"zod": "^4.1.13",
+		"@hobo/stations": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/data-postgres": "workspace:*",
@@ -45,7 +46,9 @@
 		"@types/node": "^22.15.29",
 		"@types/pg": "8.15.5",
 		"fast-check": "^4.3.0",
-		"vitest": "^4.1.9"
+		"vitest": "^4.1.9",
+		"@hobo/cloud-defaults": "workspace:*",
+		"@hobo/yards": "workspace:*"
 	},
 	"description": "The HoBo Broker: policy-governed brokering of Bindle/Camp/Yard/Junction placements across providers, wrapping the policy (OPA-shaped), contract (Gatekeeper/PACT), billing, delivery (Argo-shaped), and connector-registry planes."
 }

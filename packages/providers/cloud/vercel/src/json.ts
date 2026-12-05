@@ -9,7 +9,7 @@ export type JsonValue =
 	| JsonValue[]
 	| JsonObject;
 
-export function isJsonString(value: JsonValue | undefined): value is string {
+export function isJsonString<T>(value: T): value is T & string {
 	return tagOf.call(value) === "[object String]";
 }
 
@@ -54,4 +54,8 @@ export function parseJsonValue(text: string): JsonValue {
 	} catch {
 		return null;
 	}
+}
+
+export function cloneAsJson<T>(value: T): JsonValue {
+	return parseJsonValue(JSON.stringify(value ?? null));
 }
