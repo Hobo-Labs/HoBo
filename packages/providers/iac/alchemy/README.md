@@ -1832,7 +1832,7 @@ admission predicates and does not prove the implementations or providers.
 - `@hobo/iac-alchemy/cluster`: integrates `@alchemy.run/effect-cluster` (`Cluster.Database.fromUrl` with `Config.Redacted` credentials, `Cluster.providers()`, swappable `ClusterCloudflare.DurableObjectPool` / container pool topology validation) for HoBo CI fleet coordination.
 - `@hobo/iac-alchemy/sql`: integrates `@alchemy.run/sql`, `@alchemy.run/drizzle` (priority Drizzle v1 migrations with `__alchemy_migrations` linear-history enforcement and Node SQLite executor), Postgres providers (`@alchemy.run/neon`, `@alchemy.run/planetscale`, `@alchemy.run/prisma` with stage-aware preview branching), and libSQL (`@alchemy.run/turso` groups, databases, and per-tenant fleets).
 - `@hobo/iac-alchemy/git`: integrates `@alchemy.run/git` (self-hosted Git on R2/S3 + Durable Objects/D1) and `@alchemy.run/github` authenticated exclusively via HoBo GitHub App installation credentials (`GitHub.fromApp` + `owner://` locators) while refusing Actions secrets/variables and PAT resources.
-- `@hobo/iac-alchemy/vercel`: models Vercel service deployment as a custom Alchemy v2 cloud provider (`VercelProject`, `VercelServiceDeployment`, `VercelAlias`, `VercelCloudProviders`) enforcing unlinked Git (`gitLink: "disabled"`) alongside budget/credit-driven dual-cloud routing with Cloudflare (`selectDualCloudBudgetTarget`).
+- Import `declareVercelServiceStack` and `VercelCloudProviders` from `@hobo/iac-alchemy/vercel` to deploy the artifact to a Vercel project and assign its domain. The stack creates a project with Git linking disabled and returns the project ID, deployment ID and URL.
 - Redundant `@hobo/iac-terraform` and `@hobo/iac-crossplane` packages and tests were removed as `@hobo/iac-alchemy` became the primary IaC substrate.
 
 The optional `@hobo/iac-alchemy/domain/broker` and
@@ -1840,3 +1840,13 @@ The optional `@hobo/iac-alchemy/domain/broker` and
 `@hobo/iac-alchemy/domain/dispatcher` exports contain the corresponding
 Alchemy Domain models. The core broker uses its own financial ports and does not
 import this adapter.
+
+## Better Auth workspace onboarding
+
+Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorkspace` records the owner’s signing-key locator, verifies its fingerprint through `OwnerVaultPort`, and asks `BetterAuthIssuerPort` to apply issuer migrations. The bootstrap saga invalidates cached vault access if provisioning fails.
+
+`AuthSession` records expiry and revocation and checks the signing-key fingerprint before another box can resume a session. `CurrentAuthActor` and `AuthSessionMiddleware` enforce owner isolation.
+
+Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies in-memory and Rivet hosts and the signed session middleware. Existing onboarding stores use the same event and saga identifiers.
+
+The consumer Pact in `contracts/pacts/issuer-bootstrap.pact.json` records the persisted bootstrap event. The adapter tests decode that payload, reject a malformed fingerprint and exercise session recovery after a process restart.

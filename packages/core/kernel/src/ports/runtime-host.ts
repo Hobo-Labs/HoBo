@@ -61,6 +61,11 @@ export interface HoboRuntimeHost {
 	servePrivate(ctx: ServePrivateContext): Promise<PrivateServeResult>;
 }
 
+export interface CloudNativeHostProvider
+	extends Pick<HoboRuntimeHost, "ensure" | "servePrivate"> {
+	readonly id: string;
+}
+
 export function isHoboRuntimeHostKind(
 	value: JsonValue | undefined,
 ): value is HoboRuntimeHostKind {

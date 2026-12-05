@@ -27,6 +27,8 @@ The command runs the shared store conformance suite, SQLite generated properties
 
 ## Scope and evidence
 
+The executable capacity check submits two distinct jobs from a team CI engine through the `workflowJob` wire field. They compete for the same capacity revision.
+
 The generated SQLite check uses seed 614441 and 80 examples with 2–12 units and 2–12 competing jobs, each asking for one unit against the same revision; collectively they fit, so exhaustion cannot explain rejection of stale requests. The conformance suite races two such requests against SQLite and a real PostgreSQL 17 container. It also exercises a value above PostgreSQL's signed 32-bit range through reservation and settlement, concurrent migration of legacy columns with retained data, and rollback of updates, reservations, pre-claim releases and settlement at the maximum wire revision. The tests do not cover every database schedule or external provider effect.
 
 `FleetCapacity` models two jobs reading revision zero with two units available. `CapacityExhaustion` models the final admissible increment and refusal at a small representative limit. TLC's finite exploration checks these abstractions, not all implementation states. The Z3 induction proves that any number of abstract contenders using the same initial revision can obtain at most one successful reservation, assuming atomic comparison and increment and no revision reset. It also proves that an increment guarded below the unsigned maximum stays within range. These are proofs of abstractions, not TypeScript-to-model refinement or database correctness.
