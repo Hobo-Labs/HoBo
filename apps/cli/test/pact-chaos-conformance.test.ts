@@ -43,7 +43,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 const CONTRACTS_DIR = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
-	"../../../packages/fleet/connectivity/contracts/pacts",
+	"../../../packages/providers/runtime/connectivity/contracts/pacts",
 );
 
 const ZONE = "example.com";

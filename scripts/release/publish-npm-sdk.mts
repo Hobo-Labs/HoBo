@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * Publish the allowlisted SDK packages to npm through HoBo itself.
- *
- * Every staged tarball gets a Sigstore provenance bundle, signed keyless in
- * this job (`@hobo/cd/provenance`: npm's GitHub Actions statement, a Fulcio
- * certificate for the job's GitHub OIDC identity, a Rekor entry). Tarballs and
- * bundles are recorded as release Freight (the bundle as the artifact
- * `<package>@<version>.sigstore`, by digest) and promoted into
- * hobo-release/npm-candidate through `hobo deploy`. Its realizer,
- * @hobo/provider-npm, binds each bundle to its tarball's sha512, publishes the
- * version with the bundle attached (npmjs verifies the signature) and sets
- * the release dist-tag, then observes both. There is no other publisher:
- * anything but a qualified verdict fails here.
- *
- * The bundle is not recorded as a Freight `ProvenanceRef`: a pushed manifest's
- * provenance is unverified by definition and the promotion trust gate refuses
- * unverified provenance (fail closed), while npm's per-package statement
- * carries no Bindle declaration hash for the verified attestation ingest.
- */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -36,13 +17,13 @@ const root = join(import.meta.dirname, "..", "..");
 export const NPM_OIDC_REF = "github-actions://npm-oidc";
 export const SIGSTORE_BUNDLE_MEDIA_TYPE =
 	"application/vnd.dev.sigstore.bundle.v0.3+json";
-const CD_PROVENANCE_DIST = join(
+const NPM_SIGNER_DIST = join(
 	root,
 	"packages",
+	"providers",
 	"cd",
-	"core",
+	"npm-signer",
 	"dist",
-	"provenance",
 	"index.js",
 );
 
@@ -115,15 +96,14 @@ export type SignNpmProvenance = (
 	pkg: Readonly<{ name: string; version: string; tarball: Uint8Array }>,
 ) => Promise<NpmReleaseProvenance>;
 
-/** Keyless Sigstore signing in this GitHub Actions job (`@hobo/cd/provenance`). */
 export async function sigstoreNpmProvenance(
 	env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<SignNpmProvenance> {
-	if (!existsSync(CD_PROVENANCE_DIST))
+	if (!existsSync(NPM_SIGNER_DIST))
 		throw new Error(
-			`npm provenance needs the built @hobo/cd-core (${CD_PROVENANCE_DIST}); run pnpm exec turbo run build --filter=@hobo/cli...`,
+			`npm provenance needs the built @hobo/cd-npm-signer (${NPM_SIGNER_DIST}); run pnpm exec turbo run build --filter=@hobo/cd-npm-signer...`,
 		);
-	const provenance = await import(pathToFileURL(CD_PROVENANCE_DIST).href);
+	const provenance = await import(pathToFileURL(NPM_SIGNER_DIST).href);
 	const build = provenance.githubActionsBuild(env);
 	const signer = provenance.sigstoreKeylessSigner();
 	return async (pkg) => {
