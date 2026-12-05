@@ -1129,6 +1129,41 @@ export async function resolveBindleDeployment(
 			throw new Error(
 				"existing terminal or uncertain commitment cannot authorize a new execution",
 			);
+		const accountScope = (rows: typeof quote.providerAccounts) =>
+			JSON.stringify(
+				rows
+					.map((row) =>
+						JSON.stringify([row.providerAccountId, row.liabilityMicros]),
+					)
+					.sort(),
+			);
+		const entitlementScope = (rows: typeof quote.entitlementClaims) =>
+			JSON.stringify(
+				rows
+					.map((row) =>
+						JSON.stringify([row.kind, row.bucketId, row.unit, row.units]),
+					)
+					.sort(),
+			);
+		if (
+			budgetReservation.reservationId !== reservationId ||
+			budgetReservation.requestDigest !== requestDigest ||
+			budgetReservation.quoteId !== quote.quoteId ||
+			budgetReservation.quoteDigest !== quoteDigest ||
+			budgetReservation.reservedMicros !== quote.liabilityBoundMicros ||
+			budgetReservation.unboundedExposure ||
+			budgetReservation.financialPlanHash !== quote.financialPlanHash ||
+			!budgetReservation.identity ||
+			budgetIdentityKey(budgetReservation.identity) !==
+				budgetIdentityKey(ledger.identity) ||
+			accountScope(budgetReservation.providerAccounts) !==
+				accountScope(quote.providerAccounts) ||
+			entitlementScope(budgetReservation.entitlementClaims) !==
+				entitlementScope(quote.entitlementClaims)
+		)
+			throw new Error(
+				"budget reservation binding is unverified; reconcile reservation",
+			);
 		if (
 			!paidContextCurrent() ||
 			toJsonString(HostingQuoteSchema, reservedQuote) !== expectedQuote ||

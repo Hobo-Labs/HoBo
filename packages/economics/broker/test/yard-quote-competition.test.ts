@@ -46,7 +46,12 @@ async function evaluate(
 		| "catalog-work-binding"
 		| "catalog-duplicate"
 		| "account-exhausted"
-		| "entitlement-exhausted",
+		| "entitlement-exhausted"
+		| "reservation-quote"
+		| "reservation-identity"
+		| "reservation-bound"
+		| "reservation-digest"
+		| "reservation-scope",
 ) {
 	let now = "2026-10-29T12:00:00Z";
 	const dir = mkdtempSync(join(tmpdir(), "yard-competing-quotes-"));
@@ -297,15 +302,44 @@ async function evaluate(
 				yardEvent(YARD_EVENTS.Ready, { yardId: other.yardId }),
 			);
 		}
+		const routedAuthority = mode.startsWith("reservation-")
+			? {
+					...authority,
+					reserve(input: Parameters<typeof authority.reserve>[0]) {
+						const held = authority.reserve(input);
+						if (mode === "reservation-quote")
+							return { ...held, quoteId: "different" };
+						if (mode === "reservation-identity")
+							return { ...held, identity: undefined };
+						if (mode === "reservation-bound")
+							return { ...held, reservedMicros: 0 };
+						if (mode === "reservation-digest")
+							return { ...held, quoteDigest: "different" };
+						if (mode === "reservation-scope")
+							return {
+								...held,
+								providerAccounts: [
+									{
+										$typeName:
+											"hobo.broker.yard.ProviderAccountExposure" as const,
+										providerAccountId: "different",
+										liabilityMicros: 50,
+									},
+								],
+							};
+						return held;
+					},
+				}
+			: authority;
 		const hostingBudget =
 			mode.startsWith("all-priced") || mode === "selection-mutated"
 				? {
-						authority,
+						authority: routedAuthority,
 						quotes,
 						now: () => now,
 						quoteSelection: "complete" as const,
 					}
-				: { authority, quotes, now: () => now };
+				: { authority: routedAuthority, quotes, now: () => now };
 		const result = await resolveBindleDeployment(request, {
 			brokerId: "broker:test",
 			ownerTenantId: "tenant",
@@ -523,4 +557,17 @@ it("validates real funded wire receipts and rejects inconsistent financial evide
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
+});
+
+it.each([
+	"reservation-quote",
+	"reservation-identity",
+	"reservation-bound",
+	"reservation-digest",
+	"reservation-scope",
+] as const)("rejects inconsistent reservation evidence after a hold: %s", async (mode) => {
+	const { result, reserved } = await evaluate(mode);
+	expect(result.outcome).toBe("rejected");
+	expect(result.receipt).toBeUndefined();
+	expect(reserved).toBe(50);
 });
