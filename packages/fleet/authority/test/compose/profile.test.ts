@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { create, toBinary } from "@bufbuild/protobuf";
+import { networkMinterFactories } from "@hobo/fleet-connectivity";
 import {
 	type AuthorityBus,
 	type FleetLogEvent,
@@ -12,6 +13,10 @@ import {
 	createMemoryBus,
 	createMemoryEventStore,
 } from "@hobo/fleet-core/testing";
+import {
+	createIdentityAssertionVerifier,
+	fleetSignInFactories,
+} from "@hobo/fleet-signin";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { parseAuthorityConfig } from "../../src/compose/config.js";
@@ -117,6 +122,9 @@ async function fixture(
 		  ) => void)
 		| undefined;
 	const adapters: ProfileAdapters = {
+		signInFactories: fleetSignInFactories,
+		createAssertionVerifier: createIdentityAssertionVerifier,
+		overlayFactories: networkMinterFactories,
 		secrets,
 		fetch: async () => new Response("offline", { status: 503 }),
 		now: () => clock,
@@ -175,13 +183,13 @@ describe("the authority configuration", () => {
 		});
 	});
 
-	it("refuses a non-https issuer, an unknown profile, no NATS and an unknown provider", () => {
+	it("refuses a non-https issuer, an unknown profile, no NATS and a missing provider ID", () => {
 		for (const broken of [
 			{ ...CONFIG, issuer: "http://fleet.example" },
 			{ ...CONFIG, issuer: "https://fleet.example/path" },
 			{ ...CONFIG, profile: "cluster" },
 			{ ...CONFIG, natsUrls: [] },
-			{ ...CONFIG, signIn: [{ id: "saml", clientId: "x" }] },
+			{ ...CONFIG, signIn: [{ id: " ", clientId: "x" }] },
 			{ ...CONFIG, tenant: "" },
 			{ ...CONFIG, listen: "nope" },
 		])
@@ -190,6 +198,85 @@ describe("the authority configuration", () => {
 });
 
 describe("composing the authority from one configuration", () => {
+	it("composes third-party sign-in and overlay factories and rejects unregistered IDs", async () => {
+		const f = await fixture();
+		const parsed = parseAuthorityConfig(
+			JSON.stringify({
+				...CONFIG,
+				signIn: [{ id: "campus-login", clientId: "portal" }],
+				overlay: [{ ...CONFIG.overlay[0], provider: "campus-network" }],
+			}),
+			"/",
+		);
+		if (!parsed.ok) throw new Error(parsed.error.message);
+		const missing = await composeAuthority(parsed.value, f.adapters);
+		expect(missing).toMatchObject({
+			ok: false,
+			error: {
+				code: "invalid-request",
+				message: expect.stringContaining("campus-login"),
+			},
+		});
+		const signInFactories: ProfileAdapters["signInFactories"] = new Map([
+			[
+				"campus-login",
+				({ clientId }) => ({
+					id: "campus-login",
+					async begin() {
+						return { url: `https://campus.test/${clientId}` };
+					},
+					async complete() {
+						return {
+							ok: false,
+							error: { code: "unauthenticated", message: "fixture" },
+						};
+					},
+				}),
+			],
+		]);
+		const withoutOverlay = await composeAuthority(parsed.value, {
+			...f.adapters,
+			signInFactories,
+		});
+		expect(withoutOverlay).toMatchObject({
+			ok: false,
+			error: {
+				code: "invalid-request",
+				message: expect.stringContaining("campus-network"),
+			},
+		});
+		const composed = await composeAuthority(parsed.value, {
+			...f.adapters,
+			signInFactories,
+			overlayFactories: new Map([
+				[
+					"campus-network",
+					() => ({
+						provider: "campus-network",
+						async mint() {
+							return {
+								ok: false,
+								error: { code: "unavailable", message: "fixture" },
+							};
+						},
+					}),
+				],
+			]),
+		});
+		if (!composed.ok) throw new Error(composed.error.message);
+		expect(
+			await composed.value.deps.signIn[0]?.begin({
+				state: "s",
+				redirectUri: "https://return.test",
+				codeChallenge: "c",
+			}),
+		).toEqual({ url: "https://campus.test/portal" });
+		expect(composed.value.deps.overlayMinters[0]?.provider).toBe(
+			"campus-network",
+		);
+		await composed.value.stop();
+	});
+
 	it("takes the incarnation from the pinned trust record and signs with the slot's active key", async () => {
 		const f = await fixture({ incarnation: 3 });
 		const composed = await composeAuthority(f.config, f.adapters);
