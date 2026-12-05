@@ -517,7 +517,8 @@ try {
 		if (
 			mutations.length !== 0 ||
 			(await namespaces(financialName)).length !== 0 ||
-			authority.read(now).reservedMicros !== 0
+			authority.read(now).reservedMicros !== 0 ||
+			authority.read(now).unboundedExposureCount !== 0
 		)
 			throw new Error("unpriced namespace mutated the engine or budget");
 		const deniedProvider = makeProvider(services(4_000_000, true));
@@ -532,14 +533,16 @@ try {
 		} catch (error) {
 			if (
 				error?.code !== "provider.exhausted" ||
-				error.admission?.budget?.evaluation !== "denied"
+				error.admission?.budget?.evaluation !== "denied" ||
+				error.admission?.budget?.reservation !== "not-created"
 			)
 				throw error;
 		}
 		if (
 			mutations.length !== 0 ||
 			(await namespaces(financialName)).length !== 0 ||
-			authority.read(now).reservedMicros !== 0
+			authority.read(now).reservedMicros !== 0 ||
+			authority.read(now).unboundedExposureCount !== 0
 		)
 			throw new Error("denied namespace mutated the engine or budget");
 		const pricedProvider = makeProvider(services(1_500_000, true));
@@ -580,7 +583,9 @@ try {
 		if (
 			admitted.admission.status !== "admitted" ||
 			admitted.admission.budget.evaluation !== "allowed" ||
+			admitted.admission.budget.reservation !== "held" ||
 			authority.read(now).reservedMicros !== 1_500_000 ||
+			authority.read(now).unboundedExposureCount !== 0 ||
 			mutations.length !== 1 ||
 			mutations[0].reservedMicros !== 1_500_000 ||
 			!(await namespaces(financialName)).some(
