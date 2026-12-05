@@ -138,6 +138,7 @@ describe("definitionsFor", () => {
 			sku: "db-standard",
 			unit: "month",
 			marginalPrice: "9.99",
+			pricingStatus: "estimate",
 		});
 
 		const withoutFact = definitionsFor(provider());
@@ -157,6 +158,33 @@ describe("definitionsFor", () => {
 		);
 		expect(live[0]?.cost.marginalPrice).toBe("");
 		expect(replayed[0]?.cost).toEqual(live[0]?.cost);
+	});
+
+	test("keeps live and replayed price evidence aligned across known and unknown cases", () => {
+		for (const [price, status, expected] of [
+			["3.25", undefined, "estimate"],
+			["0", undefined, "unknown"],
+			["0", "verified-zero", "verified-zero"],
+			["", "verified-zero", "unknown"],
+		] as const) {
+			const item = provider({
+				costFacts: [
+					{
+						port: "database",
+						sku: "db",
+						unit: "hour",
+						marginalPrice: price,
+						...(status === undefined ? {} : { pricingStatus: status }),
+					},
+				],
+			});
+			const live = definitionsFor(item)[0]?.cost;
+			const replayed = parseRegisteredDefinitions(
+				registerProviderFact(item).data,
+			)[0]?.cost;
+			expect(live?.pricingStatus).toBe(expected);
+			expect(replayed).toEqual(live);
+		}
 	});
 
 	test("a partial cost fact falls back per-field", () => {

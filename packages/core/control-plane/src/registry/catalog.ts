@@ -124,6 +124,20 @@ function catalogHashOf(definitions: ResourceDefinition[]): string {
 	return `sha256:${digest}`;
 }
 
+function normalizedPricingStatus(
+	sku: string,
+	unit: string,
+	price: string,
+	status: JsonValue | undefined,
+): ResourceDefinition["cost"]["pricingStatus"] {
+	if (!sku.trim() || !unit.trim() || unit === "unknown" || !price.trim())
+		return "unknown";
+	return (
+		parsePricingStatus(status) ??
+		(/^0(?:\.0+)?$/u.test(price) ? "unknown" : "estimate")
+	);
+}
+
 export function definitionsFor(
 	provider: RegistrableProvider,
 ): ResourceDefinition[] {
@@ -148,6 +162,11 @@ export function definitionsFor(
 			: [...provider.regions];
 
 		const marginalPrice = costFact?.marginalPrice ?? estimate.marginalPrice;
+		const sku = costFact?.sku ?? estimate.sku;
+		const unit = costFact?.unit ?? estimate.unit;
+		const safeSku = isJsonString(sku) ? sku : "";
+		const safeUnit = isJsonString(unit) ? unit : "unknown";
+		const safePrice = isJsonString(marginalPrice) ? marginalPrice : "";
 		return {
 			id: `${provider.id}:${capability.port}`,
 			...(isJsonString(manifestEntry?.productId) &&
@@ -161,17 +180,17 @@ export function definitionsFor(
 			specificity: 10,
 			priority: 0,
 			cost: {
-				sku: (costFact?.sku as string) ?? estimate.sku,
-				unit: (costFact?.unit as string) ?? estimate.unit,
-				marginalPrice: isJsonString(marginalPrice) ? marginalPrice : "",
-				pricingStatus:
-					isJsonString(marginalPrice) && marginalPrice.trim().length > 0
-						? parsePricingStatus(
-								costFact?.pricingStatus ??
-									estimate.pricingStatus ??
-									manifest.cost.pricingStatus,
-							)
-						: "unknown",
+				sku: safeSku,
+				unit: safeUnit,
+				marginalPrice: safePrice,
+				pricingStatus: normalizedPricingStatus(
+					safeSku,
+					safeUnit,
+					safePrice,
+					costFact?.pricingStatus ??
+						estimate.pricingStatus ??
+						manifest.cost.pricingStatus,
+				),
 			},
 			satisfies: (req) => normalizeVerdict(capability.satisfies(req)),
 		};
@@ -252,16 +271,12 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 			? rec.regions.filter((r): r is string => isJsonString(r))
 			: [];
 		const cost = isJsonObject(rec.cost) ? rec.cost : {};
-		const hasPrice =
-			isJsonString(cost.marginalPrice) && cost.marginalPrice.trim().length > 0;
-		const hasUnit =
-			isJsonString(cost.unit) &&
-			cost.unit.trim().length > 0 &&
-			cost.unit !== "unknown";
-		const hasSku = isJsonString(cost.sku) && cost.sku.trim().length > 0;
-		const zeroPlaceholder =
-			isJsonString(cost.marginalPrice) &&
-			/^0(?:\.0+)?$/u.test(cost.marginalPrice);
+		const sku = isJsonString(cost.sku)
+			? cost.sku
+			: `${body.providerId}-${rec.port}`;
+		const unit = isJsonString(cost.unit) ? cost.unit : "unknown";
+		const price = isJsonString(cost.marginalPrice) ? cost.marginalPrice : "";
+
 		parsed.push({
 			...(isJsonString(rec.productId) && rec.productId.length > 0
 				? { productId: rec.productId }
@@ -277,18 +292,15 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 			specificity: isJsonNumber(rec.specificity) ? rec.specificity : 10,
 			priority: isJsonNumber(rec.priority) ? rec.priority : 0,
 			cost: {
-				sku: isJsonString(cost.sku)
-					? cost.sku
-					: `${body.providerId}-${rec.port}`,
-				unit: isJsonString(cost.unit) ? cost.unit : "unknown",
-				marginalPrice: isJsonString(cost.marginalPrice)
-					? cost.marginalPrice
-					: "",
-				pricingStatus:
-					hasPrice && hasUnit && hasSku
-						? (parsePricingStatus(cost.pricingStatus) ??
-							(zeroPlaceholder ? "unknown" : "estimate"))
-						: "unknown",
+				sku,
+				unit,
+				marginalPrice: price,
+				pricingStatus: normalizedPricingStatus(
+					isJsonString(cost.sku) ? sku : "",
+					unit,
+					price,
+					cost.pricingStatus,
+				),
 			},
 			satisfies: negotiateFromEntry(rec.port, features),
 		});
