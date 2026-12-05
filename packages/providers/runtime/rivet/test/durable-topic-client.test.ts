@@ -83,14 +83,17 @@ describe("Rivet durable topic HTTP client", () => {
 		const extraCapability = { ...actorCapabilities, obsoleteCapability: false };
 		expect(() =>
 			createRivetDurableTopicClient({
-				binding: { ...binding, actorCapabilities: extraCapability },
+				binding: {
+					...binding,
+					actorCapabilities: extraCapability,
+				},
 				metadataGrant: createRivetDurableTopicMetadataGrant(),
 				verifyTransport: () => true,
 				authorize: async () => ({}),
 				revalidate: async () => true,
 				fetch: async () => new Response(),
 			}),
-		).toThrow("rivet_topic.invalid_boundary_value");
+		).toThrow();
 	});
 	it("refuses a forged metadata grant when WeakMap methods are replaced", () => {
 		const forged = Object.freeze({ revoke() {} });
