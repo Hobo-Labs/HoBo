@@ -4,15 +4,16 @@ Scripts the GitHub workflows under `.github/workflows/` run. Each script's
 header comment is its reference; this page collects the ones whose contract
 spans several files.
 
-## Hosted Playwright (Fabric overflow)
+## Playwright on Fabric runners
 
-When a Fabric workspace test shard lands on `ubuntu-24.04`, `ci-runner-preflight`
-with `browser: true` always restores or installs the lockfile-pinned chromium
-headless shell. The zip is cached under `actions/cache/restore` and
+When a Fabric workspace test shard needs a browser, `ci-runner-preflight`
+reuses the pinned headless shell on a self-hosted runner if it is present.
+GitHub-hosted and Boat runners, and self-hosted runners missing that revision,
+restore or install it. The zip is cached under `actions/cache/restore` and
 `actions/cache/save` keyed by the lockfile, ci-runner contract, and install
 scripts, then unpacked into `${RUNNER_TEMP}/hobo-pw-browsers` with
-`PLAYWRIGHT_BROWSERS_PATH` pointing at that directory (never `/opt/pw-browsers`).
-Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers`.
+`PLAYWRIGHT_BROWSERS_PATH` pointing at that directory. Self-hosted `hobo`
+runners can reuse the image-baked browsers under `/opt/pw-browsers`.
 
 ## Runtime test reaches
 
@@ -23,8 +24,6 @@ names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the f
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
 `packages/providers/ci/vercel` from the repository root, so it registers both.
-The Rivet Bindle messaging live fixture loads the built `@hobo/runtime-core` and
-`@hobo/runtime-rivet` modules by computed paths, so it registers both.
 The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
 `examples/try-site/apps` from the repository root, so it registers
 `@hobo/example-try-site` and `@hobo/site#test` orders that build first.
