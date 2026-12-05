@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MIGRATION_PLAN_CONTRACT, SCHEMA_IR_CONTRACT } from "@hobo/core";
-import { parseBetterAuthConfig } from "@hobo/identity-auth-adapter-contract";
 import {
 	isJsonArray,
 	isJsonBoolean,
@@ -12,6 +11,7 @@ import {
 	type JsonObject,
 	parseJsonValue,
 } from "@hobo/identity-auth-adapter-contract/json";
+import { parseBetterAuthConfig } from "@hobo/identity-better-auth-contract";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
