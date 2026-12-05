@@ -5,8 +5,8 @@
   "edits": [
     {
       "file": "route-runner.mts",
-      "find": "\tconst decision = decideAmongPools(\n\t\tpools,\n",
-      "replace": "\tconst decision = decideAmongPools(\n\t\tpools.filter((pool, index, all) => index === all.findIndex((first) => first.freeSlots > 0)),\n"
+      "find": "\tconst decision = decideAmongPools(useUnclaimed ? unclaimed : pools, runKey);",
+      "replace": "\tconst decision = decideAmongPools((useUnclaimed ? unclaimed : pools).filter((pool, index, all) => index === all.findIndex((first) => first.freeSlots > 0)), runKey);"
     }
   ]
 }
