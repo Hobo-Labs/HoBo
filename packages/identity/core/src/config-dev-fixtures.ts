@@ -1,12 +1,3 @@
-/**
- * Contract-asserted config fixtures for `hobo dev` (ADR-0027 + ADR-0070).
- * Same schema contracts as can-deploy; agents only ever see schemaOnlyView.
- * Dual identity fixtures (ADR-0132) are composed in for continuous migration parity.
- *
- * Residual secrets default to **memory** (no optional OpenBao dependency).
- * Install `@hobo/adapter-openbao` when residual OpenBao is required.
- */
-
 import { validateConfigFields } from "@hobo/core";
 import type { ConfigSchema, SecretSourceRank } from "./config-types.js";
 import { cloneAsJson, type JsonBag, type JsonObject } from "./json.js";
