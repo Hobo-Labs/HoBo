@@ -214,42 +214,53 @@ export async function ensureWasmtimeBinary(
 	);
 	mkdirSync(staging, { recursive: true });
 	const archivePath = join(staging, archiveName);
-
-	emit(
-		`hobo: downloading wasmtime ${version} (${triple}) into ${toolsDir(hoboHome)}`,
-	);
-	const curl = spawnSync("curl", ["-fsSL", "-o", archivePath, url], {
-		encoding: "utf8",
-		timeout: 120_000,
-	});
-	if (curl.status !== 0) {
-		throw new Error(
-			`failed to download wasmtime ${version} from ${url}: ${curl.stderr || curl.stdout}`,
+	let tmpTarget: string | undefined;
+	try {
+		emit(
+			`hobo: downloading wasmtime ${version} (${triple}) into ${toolsDir(hoboHome)}`,
 		);
-	}
+		const curl = spawnSync("curl", ["-fsSL", "-o", archivePath, url], {
+			encoding: "utf8",
+			timeout: 120_000,
+		});
+		if (curl.status !== 0) {
+			throw new Error(
+				`failed to download wasmtime ${version} from ${url}: ${curl.stderr || curl.stdout}`,
+			);
+		}
 
-	const tar = spawnSync("tar", ["-xJf", archivePath, "-C", staging], {
-		encoding: "utf8",
-		timeout: 60_000,
-	});
-	if (tar.status !== 0) {
-		throw new Error(`failed to extract wasmtime archive: ${tar.stderr}`);
-	}
+		const tar = spawnSync("tar", ["-xJf", archivePath, "-C", staging], {
+			encoding: "utf8",
+			timeout: 60_000,
+		});
+		if (tar.status !== 0) {
+			throw new Error(`failed to extract wasmtime archive: ${tar.stderr}`);
+		}
 
-	const extracted = join(staging, `wasmtime-v${version}-${triple}`, "wasmtime");
-	if (!existsSync(extracted)) {
-		throw new Error(`wasmtime binary missing after extract: ${extracted}`);
-	}
+		const extracted = join(
+			staging,
+			`wasmtime-v${version}-${triple}`,
+			"wasmtime",
+		);
+		if (!existsSync(extracted)) {
+			throw new Error(`wasmtime binary missing after extract: ${extracted}`);
+		}
 
-	mkdirSync(toolsDir(hoboHome), { recursive: true });
-	const tmpTarget = join(
-		toolsDir(hoboHome),
-		`.wasmtime-${process.pid}-${randomUUID()}.tmp`,
-	);
-	writeFileSync(tmpTarget, readFileSync(extracted));
-	chmodSync(tmpTarget, 0o755);
-	renameSync(tmpTarget, toolsPath);
-	rmSync(staging, { recursive: true, force: true });
+		mkdirSync(toolsDir(hoboHome), { recursive: true });
+		tmpTarget = join(
+			toolsDir(hoboHome),
+			`.wasmtime-${process.pid}-${randomUUID()}.tmp`,
+		);
+		writeFileSync(tmpTarget, readFileSync(extracted));
+		chmodSync(tmpTarget, 0o755);
+		renameSync(tmpTarget, toolsPath);
+	} finally {
+		try {
+			if (tmpTarget !== undefined) rmSync(tmpTarget, { force: true });
+		} finally {
+			rmSync(staging, { recursive: true, force: true });
+		}
+	}
 
 	const verified = tryWasmtime(toolsPath);
 	if (!verified) {
