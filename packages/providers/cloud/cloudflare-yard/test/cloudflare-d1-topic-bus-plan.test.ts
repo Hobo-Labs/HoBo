@@ -3,6 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "@alchemy.run/cloudflare/D1/Database";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	type FinancialPlan,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -22,16 +28,10 @@ import {
 	usage,
 	workload,
 } from "../../../../economics/pricing/test/fixtures.js";
-import { mapBindleToAlchemy } from "../src/bindle.js";
 import {
 	cloudflareD1TopicBusMapper,
 	withCloudflareD1TopicBus,
 } from "../src/cloudflare-d1-topic-bus.js";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-	type FinancialPlan,
-} from "../src/index.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 function stub<R extends ResourceLike>(resource: ResourceClass<R>) {

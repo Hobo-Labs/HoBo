@@ -350,6 +350,13 @@
 			"from": "packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-component.test.ts",
 			"needs": ["@hobo/runtime-wit#build"],
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		}
 	]
 }
