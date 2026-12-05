@@ -127,7 +127,7 @@ export default {
 					name: "web",
 					kind: "application",
 					declaredAllow: [],
-					dependsOn: ["topic"],
+					dependsOn: ["topic", "topic"],
 				},
 				orders: {
 					name: "orders",
@@ -135,10 +135,20 @@ export default {
 					declaredAllow: ["publish"],
 					dependsOn: [],
 				},
+				dead: {
+					name: "dead",
+					kind: "topic",
+					declaredAllow: ["publish"],
+					dependsOn: [],
+				},
 			},
-			edges: [{ from: "web", to: "orders" }],
+			edges: [
+				{ from: "web", to: "orders" },
+				{ from: "web", to: "dead" },
+			],
 			bindings: [
 				{ resourceName: "orders", topic: "orders", subscriptions: [] },
+				{ resourceName: "dead", topic: "dead", subscriptions: [] },
 			],
 		} as const;
 		const bus = { ...base, topic: "orders", additionalTopics: ["dead"] };
@@ -162,6 +172,11 @@ export default {
 			},
 		};
 		const bound = await app.topic("orders").publish(input);
+		const boundDead = await app.topic("dead").publish({
+			...input,
+			operation: { id: op("9").id, expiresAtMs: 10000n },
+			message: { ...input.message, id: "m3" },
+		});
 		const deniedScope = createCloudflareD1TopicBusScope({
 			bus,
 			graph,
@@ -185,7 +200,8 @@ export default {
 				graph: {
 					...graph,
 					bindings: [
-						{ resourceName: "orders", topic: "dead", subscriptions: [] },
+						{ resourceName: "orders", topic: "outside", subscriptions: [] },
+						{ resourceName: "dead", topic: "dead", subscriptions: [] },
 					],
 				},
 				host: {
@@ -209,6 +225,7 @@ export default {
 			deadSubscription: deadSubscription.status,
 			received: received.status,
 			bound: bound.tag,
+			boundDead: boundDead.tag,
 			denied: denied.tag,
 			deniedPreservedState:
 				beforeDenied.status === "available" &&
