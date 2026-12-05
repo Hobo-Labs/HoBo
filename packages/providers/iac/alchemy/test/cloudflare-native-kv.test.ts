@@ -1285,17 +1285,19 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 				),
 			);
 			const workerd = new Miniflare({
-				compatibilityDate: "2026-01-01",
-				compatibilityFlags: ["nodejs_compat"],
 				workers: [
 					{
 						name: appWorker.fqn,
+						compatibilityDate: "2026-01-01",
+						compatibilityFlags: ["nodejs_compat"],
 						modules: true,
-						script: readFileSync(join(bundleDirectory, "main.js"), "utf8"),
+						modulesRoot: bundleDirectory,
+						scriptPath: join(bundleDirectory, "main.js"),
 						serviceBindings: { HOBO_RESOURCE_0: proxy.fqn },
 					},
 					{
 						name: proxy.fqn,
+						compatibilityDate: "2026-01-01",
 						modules,
 						kvNamespaces: { HOBO_KV_NAMESPACE: physicalNamespace.fqn },
 						bindings: {

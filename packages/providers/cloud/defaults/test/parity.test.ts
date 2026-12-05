@@ -113,7 +113,7 @@ describe("providerParity()", () => {
 		for (const provider of PARITY_PROVIDERS) {
 			if (provider === "vercel") continue;
 			expect(catalogIdsOf(PARITY_SOURCES[provider].catalog())).toEqual(
-				catalogIdsOf(NAMESPACES[provider].Yard()),
+				catalogIdsOf(NAMESPACES[provider].Catalog()),
 			);
 		}
 	});
@@ -207,7 +207,7 @@ describe("vercel's widened catalog", () => {
 		try {
 			parityRow(
 				"vercel",
-				catalogIdsOf(vercel.Yard()),
+				catalogIdsOf(vercel.Catalog()),
 				VERCEL_RESOLVED_PRODUCT_IDS,
 			);
 		} catch (error) {
@@ -221,7 +221,7 @@ describe("vercel's widened catalog", () => {
 	});
 
 	it("the full catalog includes the opt-in project and deployment components", () => {
-		expect(catalogIdsOf(vercel.Yard())).toHaveLength(4);
+		expect(catalogIdsOf(vercel.Catalog())).toHaveLength(4);
 		const full = catalogIdsOf(PARITY_SOURCES.vercel.catalog());
 		expect(full).toHaveLength(10);
 		expect(full).toEqual(

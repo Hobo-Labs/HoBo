@@ -2,13 +2,13 @@ import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
 	ExecutionClaimSchema,
-	parseExecutionKey,
 	RunnerSlotSchema,
 	type StrictFleetStore,
 } from "@hobo/ci-core/fleet";
 import fc from "fast-check";
 import { expect, it, vi } from "vitest";
 import { createStartFenceHandler } from "../src/fleet/start-handler.js";
+import { parseExecutionKey } from "../src/fleet/wire.js";
 
 const secret = "x".repeat(64);
 const executionKey = {
