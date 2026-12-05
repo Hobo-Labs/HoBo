@@ -109,7 +109,7 @@ it("requires an explicit Yard cost routing strategy", () => {
 		selected_camp_id: "c",
 		inventory_hash: "h",
 		content_hash: "h",
-		cost_routing: "whole-quote",
+		cost_routing: "catalog",
 	};
 	const vet = (value: JsonObject) => {
 		const file = join(directory, "receipt.json");

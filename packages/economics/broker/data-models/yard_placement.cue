@@ -1,5 +1,6 @@
 package broker
 
+import "list"
 
 #PlacementNonblank: string & !~"^[\\x{0009}-\\x{000D}\\x{0020}\\x{00A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]*$"
 #CampNonblank:      #PlacementNonblank
@@ -116,14 +117,91 @@ package broker
 	yard: requested_shape: properties_json!: string
 }
 
-#YardPlacementReceipt: {
+// The receipt records a held, bounded hosting admission. Amounts use USD
+// integer microdollars; absent proto3 numeric defaults are zero.
+#YardMicros: int & >=0 & <=9007199254740991
+#YardBudgetIdentity: {
+	tenant_id:       string & !=""
+	budget_id:       string & !=""
+	period_id:       string & !=""
+	policy_revision: string & !=""
+}
+#YardAccountExposure: {provider_account_id: string & !="", liability_micros: *0 | #YardMicros}
+#YardEntitlementClaim: {bucket_id: string & !="", unit: string & !="", units: *0 | #YardMicros, kind?: "" | "allowance" | "credit" | "commitment"}
+#YardHostingQuote: {
+	quote_id:               string & !=""
+	yard_id:                string & !=""
+	provider_id:            string & !=""
+	owner_tenant_id:        string & !=""
+	currency:               "USD"
+	total_micros:           *0 | #YardMicros
+	liability_bound_micros: #YardMicros & >=total_micros
+	observed_at:            string & !=""
+	valid_until:            string & !=""
+	components: [{name: string & !="", cost_micros: *0 | #YardMicros}, ...{name: string & !="", cost_micros: *0 | #YardMicros}]
+	total_micros: list.Sum([for component in components {component.cost_micros}])
+	request_digest: string & !=""
+	work_digest:    string & =~"^sha256:[0-9a-f]{64}$"
+	provider_accounts?: [...#YardAccountExposure]
+	entitlement_claims?: [...#YardEntitlementClaim]
+	financial_plan_hash?: string
+}
+#YardHostingPolicyProof: {
+	request_digest:        string & !=""
+	quote_id:              string & !=""
+	quote_digest:          string & =~"^[0-9a-f]{64}$"
+	identity:              #YardBudgetIdentity
+	policy_hash:           string & !=""
+	effect:                "allow" | "allow-degraded"
+	evidence_ref:          string & !=""
+	obligations_satisfied: true
+}
+#YardHostingReservation: {
+	reservation_id:               string & !=""
+	identity:                     #YardBudgetIdentity
+	request_digest:               string & !=""
+	quote_id:                     string & !=""
+	quote_digest:                 string & =~"^[0-9a-f]{64}$"
+	reserved_micros:              *0 | #YardMicros
+	status:                       "held"
+	actual_micros?:               #YardMicros
+	ledger_seq:                   int & >=0 & <=4294967295
+	usage_evidence_ref?:          string
+	source_stopped_evidence_ref?: string
+	provider_accounts?: [...#YardAccountExposure]
+	entitlement_claims?: [...#YardEntitlementClaim]
+	execution_digest?:    string
+	financial_plan_hash?: string
+	unbounded_exposure?:  false
+}
+#YardPlacementReceipt: R={
 	schema_version:       string & !=""
 	request_id:           string & !=""
 	broker_id:            string & !=""
 	selected_yard_id:     string & !=""
 	selected_provider_id: string & !=""
 	selected_camp_id:     string & !=""
-	cost_routing: "catalog" | "whole-quote"
+	cost_routing!:        "catalog" | "whole-quote"
 	inventory_hash:       string & !=""
 	content_hash:         string & !=""
+	(*{
+		cost_routing!:         "catalog"
+		hosting_quote?:        _|_
+		hosting_policy_proof?: _|_
+		budget_reservation?:   _|_
+	} | {
+		hosting_quote: #YardHostingQuote & {yard_id: R.selected_yard_id, provider_id: R.selected_provider_id}
+		hosting_policy_proof: #YardHostingPolicyProof & {
+			request_digest: R.hosting_quote.request_digest
+			quote_id:       R.hosting_quote.quote_id
+			identity: tenant_id: R.hosting_quote.owner_tenant_id
+		}
+		budget_reservation: #YardHostingReservation & {
+			request_digest:  R.hosting_quote.request_digest
+			quote_id:        R.hosting_quote.quote_id
+			quote_digest:    R.hosting_policy_proof.quote_digest
+			identity:        R.hosting_policy_proof.identity
+			reserved_micros: R.hosting_quote.liability_bound_micros
+		}
+	})
 }

@@ -1,9 +1,12 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { fileURLToPath } from "node:url";
+import { create, fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 import { YardPlacementReceiptSchema } from "../src/_generated/yard_placement_pb.js";
+import type { JsonObject } from "../src/json.js";
 import {
 	BudgetLedgerSnapshotSchema,
 	buildDeploymentRequestFromParts,
@@ -375,4 +378,88 @@ it.each([
 	const { result, reserved } = await evaluate(mode);
 	expect(result.outcome).toBe("rejected");
 	expect(reserved).toBe(0);
+});
+
+it("validates real funded wire receipts and rejects inconsistent financial evidence", async () => {
+	const { result } = await evaluate("complete");
+	if (!result.receipt) throw new Error("receipt missing");
+	const receipt = JSON.parse(
+		toJsonString(
+			YardPlacementReceiptSchema,
+			create(YardPlacementReceiptSchema, result.receipt),
+			{ useProtoFieldName: true, alwaysEmitImplicit: true },
+		),
+	);
+	const directory = mkdtempSync(join(tmpdir(), "yard-funded-cue-"));
+	const schema = fileURLToPath(
+		new URL("../data-models/yard_placement.cue", import.meta.url),
+	);
+	const cue =
+		process.env.HOBO_CUE_BIN ||
+		fileURLToPath(
+			new URL("../../../../.tools/cue/v0.14.0/cue", import.meta.url),
+		);
+	const vet = (value: JsonObject) => {
+		const file = join(directory, "receipt.json");
+		writeFileSync(file, JSON.stringify(value));
+		return spawnSync(
+			cue,
+			["vet", "-c", "-d", "#YardPlacementReceipt", schema, file],
+			{ encoding: "utf8", timeout: 15000 },
+		);
+	};
+	try {
+		const valid = vet(receipt);
+		expect(valid.status, valid.stderr || valid.error?.message).toBe(0);
+		for (const field of [
+			"hosting_quote",
+			"hosting_policy_proof",
+			"budget_reservation",
+		]) {
+			const incomplete = structuredClone(receipt);
+			delete incomplete[field];
+			expect(vet(incomplete).status, field).not.toBe(0);
+		}
+		for (const mutate of [
+			(value: typeof receipt) => {
+				value.hosting_quote.yard_id = "other";
+			},
+			(value: typeof receipt) => {
+				value.hosting_quote.provider_id = "other";
+			},
+			(value: typeof receipt) => {
+				value.hosting_quote.owner_tenant_id = "other";
+			},
+			(value: typeof receipt) => {
+				value.hosting_policy_proof.quote_digest = "0".repeat(64);
+			},
+			(value: typeof receipt) => {
+				value.budget_reservation.request_digest = "other";
+			},
+			(value: typeof receipt) => {
+				value.budget_reservation.reserved_micros = 0;
+			},
+			(value: typeof receipt) => {
+				value.budget_reservation.status = "released";
+			},
+			(value: typeof receipt) => {
+				value.hosting_policy_proof.obligations_satisfied = false;
+			},
+		]) {
+			const inconsistent = structuredClone(receipt);
+			mutate(inconsistent);
+			expect(vet(inconsistent).status).not.toBe(0);
+		}
+		const zero = structuredClone(receipt);
+		zero.hosting_quote.total_micros = 0;
+		zero.hosting_quote.liability_bound_micros = 0;
+		zero.hosting_quote.components[0].cost_micros = 0;
+		zero.budget_reservation.reserved_micros = 0;
+		delete zero.hosting_quote.total_micros;
+		delete zero.hosting_quote.components[0].cost_micros;
+		delete zero.budget_reservation.reserved_micros;
+		expect(vet(zero).status).toBe(0);
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
 });
