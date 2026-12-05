@@ -34,6 +34,11 @@ a failed read cannot be treated as proof that capacity is free. Pool-health
 notices record the observed state and share. Route notices record the chosen
 label or refusal without including credentials.
 
+Metered capacity uses this month's provider ledger for at most three hours.
+The reserve per concurrent slot is 120 minutes through the 75-minute scan
+interval and grows in proportion to the ledger's age after that. Routing
+subtracts the counted minutes and this reserve from the included allocation.
+
 ## Explicit pins and local attestations
 
 An explicit supported pin is read from the run or committed policy. A local
