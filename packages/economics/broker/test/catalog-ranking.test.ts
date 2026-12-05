@@ -290,7 +290,7 @@ describe("broker catalog price ordering", () => {
 		).toBe("z");
 	});
 	it("refuses malformed or negative candidate prices before choosing a winner", async () => {
-		for (const price of ["0garbage", "-1", "", "Infinity"]) {
+		for (const price of ["0garbage", "-1", "Infinity"]) {
 			const broker = brokerFor([
 				candidate("a", "a", price),
 				candidate("z", "z", "1"),
@@ -298,6 +298,20 @@ describe("broker catalog price ordering", () => {
 			const result = await broker.resolve(request);
 			expect(result.outcome).toBe("rejected");
 			expect(result.rejection?.reasons[0]?.code).toBe("catalog-price-invalid");
+		}
+	});
+	it("treats incomplete catalog terms as unavailable for price ranking", async () => {
+		for (const cost of [
+			{ sku: "", unit: "hour", marginalPrice: "1" },
+			{ sku: "rate", unit: " ", marginalPrice: "1" },
+			{ sku: "rate", unit: "hour", marginalPrice: "" },
+		]) {
+			const result = await brokerFor([{ ...definition, cost }]).resolve(
+				request,
+			);
+			expect(result.rejection?.reasons[0]?.code).toBe(
+				"catalog-price-unavailable",
+			);
 		}
 	});
 	it("does not compare prices with different units", async () => {
@@ -389,22 +403,13 @@ describe("broker catalog price ordering", () => {
 	it("refuses incomplete catalog identities and failing capability checks", async () => {
 		const missingProvider = candidate("", "bad", "1");
 		const blankIdentity = candidate(" ", "bad", "1");
-		const missingSku = {
-			...candidate("a", "bad", "1"),
-			cost: { sku: "", unit: "hour", marginalPrice: "1" },
-		};
 		const failing = {
 			...candidate("a", "bad", "1"),
 			satisfies: () => {
 				throw new Error("broken capability");
 			},
 		};
-		for (const definition of [
-			missingProvider,
-			blankIdentity,
-			missingSku,
-			failing,
-		]) {
+		for (const definition of [missingProvider, blankIdentity, failing]) {
 			const result = await brokerFor([definition]).resolve(request);
 			expect(result.outcome).toBe("rejected");
 			expect(result.rejection?.reasons[0]?.code).toBe(

@@ -222,6 +222,19 @@ describe("Yard residual placement evidence", () => {
 			pricingStatus: "unknown",
 			marginalPrice: "",
 		});
+		for (const cost of [
+			{ sku: "", unit: "hour", marginalPrice: "1" },
+			{ sku: "rate", unit: " ", marginalPrice: "1" },
+			{ sku: "rate", unit: "hour", marginalPrice: "" },
+		]) {
+			candidate.cost = cost;
+			const prepared = prepareYardHostingWorkCandidates(input);
+			if ("error" in prepared) throw new Error(prepared.error);
+			expect(prepared.candidates[0]?.placements[0]).toMatchObject({
+				pricingStatus: "unknown",
+				marginalPrice: "",
+			});
+		}
 		candidate.cost.unit = "x".repeat(129);
 		candidate.cost.pricingStatus = "unknown";
 		expect(prepareYardHostingWorkCandidates(input)).toMatchObject({

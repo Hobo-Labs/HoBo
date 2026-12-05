@@ -15,6 +15,7 @@ export function assessCatalogPrice(
 	status: BrokerCatalogDefinition["cost"]["pricingStatus"],
 	priceText: string,
 	unit: string,
+	sku: string,
 ): CatalogPriceResult {
 	if (!isJsonString(unit) || unit.length > MAX_PRICING_UNIT_LENGTH)
 		return {
@@ -38,6 +39,12 @@ export function assessCatalogPrice(
 			code: "catalog-price-invalid",
 			message: "pricing status is invalid",
 		};
+	if (!sku.trim() || isUnavailablePricingUnit(unit) || !priceText.trim())
+		return {
+			ok: false,
+			code: "catalog-price-unavailable",
+			message: "catalog price terms are incomplete",
+		};
 	let price: Decimal | undefined;
 	try {
 		price =
@@ -50,8 +57,7 @@ export function assessCatalogPrice(
 	if (
 		!price ||
 		price.coefficient < 0n ||
-		(status === "verified-zero" && price.coefficient !== 0n) ||
-		unit.trim().length === 0
+		(status === "verified-zero" && price.coefficient !== 0n)
 	)
 		return {
 			ok: false,
@@ -63,12 +69,6 @@ export function assessCatalogPrice(
 			ok: false,
 			code: "catalog-price-unavailable",
 			message: "zero price is not verified",
-		};
-	if (isUnavailablePricingUnit(unit))
-		return {
-			ok: false,
-			code: "catalog-price-unavailable",
-			message: "price unit is unknown",
 		};
 	return { ok: true, price };
 }

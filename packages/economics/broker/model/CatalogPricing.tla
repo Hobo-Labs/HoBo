@@ -3,13 +3,15 @@ EXTENDS Naturals
 
 Statuses == {"missing", "unknown", "estimate", "verified-zero", "invalid"}
 Prices == {"zero", "positive", "invalid"}
-Units == {"known", "unknown", "spaced-unknown", "case-unknown", "too-long"}
+Units == {"known", "unknown", "spaced-unknown", "case-unknown", "too-long", "missing-sku", "missing-price"}
 UnitClass(u) == IF u = "too-long" THEN "invalid" ELSE IF u \in {"unknown", "spaced-unknown", "case-unknown"} THEN "unknown" ELSE "known"
+TermsAvailable(u) == u \notin {"missing-sku", "missing-price"}
 QuoteUnit(u) == IF UnitClass(u) = "unknown" THEN "unknown" ELSE u
 VARIABLES phase, status, price, unit, seenStatus, seenPrice, seenUnit, quoteUnit
 vars == <<phase, status, price, unit, seenStatus, seenPrice, seenUnit, quoteUnit>>
 
 Usable(s, p, u) == /\ UnitClass(u) = "known"
+                   /\ TermsAvailable(u)
                    /\ \/ /\ p = "positive" /\ s \in {"missing", "estimate"}
                       \/ /\ p = "zero" /\ s = "verified-zero"
 Init == /\ phase = "ready"
@@ -41,6 +43,7 @@ TypeOK == /\ phase \in {"ready", "observed", "selected", "quoted", "rejected"}
 SelectedKnown == phase = "selected" => status # "unknown"
 ZeroVerified == phase = "selected" /\ price = "zero" => status = "verified-zero"
 UnitKnown == phase = "selected" => UnitClass(unit) = "known"
+SelectedComplete == phase = "selected" => TermsAvailable(unit)
 SelectedFresh == phase = "selected" => /\ status = seenStatus /\ price = seenPrice /\ unit = seenUnit
 SelectedValid == phase = "selected" => Usable(status, price, unit)
 QuoteUnitBounded == phase = "quoted" => UnitClass(unit) # "invalid"
@@ -51,4 +54,6 @@ WitnessUnknown == ~(phase = "rejected" /\ status = "unknown")
 WitnessUnknownUnitVariant == ~(phase = "rejected" /\ unit \in {"spaced-unknown", "case-unknown", "too-long"})
 WitnessOversizedUnit == ~(phase = "rejected" /\ unit = "too-long")
 WitnessUnknownQuote == ~(phase = "quoted" /\ unit = "spaced-unknown" /\ quoteUnit = "unknown")
+WitnessMissingSkuQuote == ~(phase = "quoted" /\ unit = "missing-sku")
+WitnessMissingPriceQuote == ~(phase = "quoted" /\ unit = "missing-price")
 =============================================================================

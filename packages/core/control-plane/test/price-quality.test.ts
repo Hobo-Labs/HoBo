@@ -36,6 +36,9 @@ describe("classifyPriceQuality", () => {
 		expect(
 			classifyPriceQuality({ sku: "s", unit: "hour", marginalPrice: "" }),
 		).toBe("unpriced");
+		expect(
+			classifyPriceQuality({ sku: "s", unit: "hour", marginalPrice: " \t" }),
+		).toBe("unpriced");
 	});
 
 	it("calls a non-numeric price unparseable rather than unpriced", () => {

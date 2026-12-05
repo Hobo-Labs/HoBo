@@ -73,6 +73,51 @@ function quote(amount: string) {
 }
 
 describe("broker quote-backed admission", () => {
+	it.each([
+		{
+			sku: "",
+			unit: "hour",
+			marginalPrice: "1",
+			pricingStatus: "estimate" as const,
+		},
+		{
+			sku: "rate",
+			unit: " ",
+			marginalPrice: "1",
+			pricingStatus: "estimate" as const,
+		},
+		{
+			sku: "rate",
+			unit: "hour",
+			marginalPrice: "",
+			pricingStatus: "estimate" as const,
+		},
+	])("quotes incomplete catalog terms explicitly as unknown: %j", async (cost) => {
+		const candidate: BrokerCatalogDefinition = { ...definition, cost };
+		const seen = vi.fn(async (context: BrokerQuoteContext) => {
+			expect(context.placements[0]).toMatchObject({
+				pricingStatus: "unknown",
+				marginalPrice: "",
+			});
+			return quote("2");
+		});
+		const broker = createBroker({
+			...common,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [candidate],
+			},
+			pricingAuthority: {
+				quote: seen,
+				attest: () => ({ liabilityBoundUsd: "3" }),
+			},
+			billingPlane: {
+				authorize: () => ({ ok: true, reasons: [], reservationCreated: true }),
+			},
+		});
+		expect((await broker.resolve(request)).outcome).toBe("resolved");
+		expect(seen).toHaveBeenCalledOnce();
+	});
 	it("rejects an oversized unknown unit before asking for a quote", async () => {
 		const oversized: BrokerCatalogDefinition = {
 			...definition,

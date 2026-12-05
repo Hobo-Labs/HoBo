@@ -71,7 +71,7 @@ export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
 	if (cost.sku.trim().length === 0 || isUnavailablePricingUnit(cost.unit))
 		return "unpriced";
 	const raw = cost.marginalPrice;
-	if (raw.length === 0) return "unpriced";
+	if (raw.trim().length === 0) return "unpriced";
 
 	if (raw.length > MAX_CATALOG_DECIMAL_LENGTH || !CATALOG_DECIMAL.test(raw))
 		return "unparseable";

@@ -99,6 +99,7 @@ try {
 			String.raw`QuoteUnit(u) == u`,
 			"QuoteUnitCanonical",
 		],
+		[String.raw`/\ TermsAvailable(u)`, String.raw`/\ TRUE`, "SelectedComplete"],
 	] as const;
 	for (const [index, [before, after, invariant]] of mutations.entries()) {
 		if (model.split(before).length !== 2)
@@ -117,6 +118,8 @@ try {
 		"WitnessUnknownUnitVariant",
 		"WitnessOversizedUnit",
 		"WitnessUnknownQuote",
+		"WitnessMissingSkuQuote",
+		"WitnessMissingPriceQuote",
 	].entries())
 		check(
 			`CatalogPricingWitness${index}`,

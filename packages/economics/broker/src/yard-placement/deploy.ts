@@ -2857,6 +2857,7 @@ function placeResourcesUnderYard(
 					before.pricingStatus,
 					before.priceText,
 					before.unit,
+					before.sku,
 				);
 				if (
 					!priceResult.ok &&
@@ -2865,11 +2866,6 @@ function placeResourcesUnderYard(
 					return invalid(
 						priceResult.code,
 						`eligible yard ${priceResult.message}`,
-					);
-				if (priceResult.ok && !before.sku.trim())
-					return invalid(
-						"catalog-definition-invalid",
-						"a priced yard definition requires a SKU",
 					);
 				const price = priceResult.ok ? priceResult.price : undefined;
 				if (!enumerate && price && unit !== undefined && unit !== before.unit)

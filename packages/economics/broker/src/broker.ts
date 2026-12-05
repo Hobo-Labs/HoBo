@@ -1276,7 +1276,7 @@ function placeRequirement(
 			};
 		}
 		ids.add(id);
-		const priceResult = assessCatalogPrice(pricingStatus, priceText, unit);
+		const priceResult = assessCatalogPrice(pricingStatus, priceText, unit, sku);
 		if (
 			!priceResult.ok &&
 			(!quoteAll || priceResult.code !== "catalog-price-unavailable")
@@ -1286,14 +1286,6 @@ function placeRequirement(
 					plane: "placement",
 					code: priceResult.code,
 					message: `catalog ${id}: ${priceResult.message}`,
-				},
-			};
-		if (priceResult.ok && sku.trim().length === 0)
-			return {
-				reason: {
-					plane: "placement",
-					code: "catalog-definition-invalid",
-					message: "a priced definition requires a SKU",
 				},
 			};
 		const price = priceResult.ok ? priceResult.price : undefined;
