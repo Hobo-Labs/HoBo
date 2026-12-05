@@ -130,7 +130,8 @@
 		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"effect": "4.1.4",
 		"yaml": "2.9.0",
-		"@hobo/economics-pricing": "workspace:*"
+		"@hobo/economics-pricing": "workspace:*",
+		"@hobo/iac-alchemy": "workspace:*"
 	},
 	"devDependencies": {
 		"@alchemy.run/rivet": "2.0.0-beta.87",

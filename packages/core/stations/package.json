@@ -11,10 +11,6 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
-		},
-		"./domain": {
-			"types": "./dist/domain/index.d.ts",
-			"default": "./dist/domain/index.js"
 		}
 	},
 	"publishConfig": {
@@ -25,8 +21,6 @@
 		"@hobo/bindles": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/contracts": "workspace:*",
-		"@alchemy.run/domain": "2.0.0-beta.87",
-		"effect": "4.1.4",
 		"@hobo/economics-broker": "workspace:*"
 	},
 	"devDependencies": {
@@ -36,7 +30,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.domain-tests.json",
+		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run"

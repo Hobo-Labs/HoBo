@@ -94,7 +94,7 @@ one that is not.
 
 ## Architecture placement
 
-A policy library paired with a pure `@alchemy.run/domain` specification (`@hobo/economics-backend-routing/domain`):
+A policy library with an optional external specification (`@hobo/iac-alchemy/domain/backend-routing`):
 
 - **Command/event & materialized view/projection:** `BackendRouting` models
   one-active fleet routing transitions through `FleetAssignment` commands and
