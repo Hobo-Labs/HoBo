@@ -8,6 +8,7 @@ import { z } from "zod";
 import { createControlAuthenticator } from "../src/control-auth.js";
 import { createRelayHandler } from "../src/http-handler.js";
 import { createNodeRelayHandler } from "../src/node-http.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { createRelayMcp } from "../src/relay-mcp.js";
 import { config, job, NOW, SECRET } from "../test/fixtures.js";
 
@@ -53,7 +54,7 @@ const pact = z
 it("executes every declared MCP interaction over the Node HTTP boundary", async () => {
 	expect(pact.interactions).toHaveLength(18);
 	const { credentials } = pact.metadata.consumerFixtures;
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	// One account with one queued job: the journal holds exactly one event of its own.
 	const { revision } = await store.configure(config(), 0, NOW);
 	await store.queue(job(1), NOW, revision);
