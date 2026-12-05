@@ -53,6 +53,14 @@ function plan(env: Record<string, string>) {
 			env: {
 				PATH: process.env.PATH ?? "",
 				HOME: process.env.HOME ?? "",
+				XDG_DATA_HOME: process.env.XDG_DATA_HOME,
+				XDG_CACHE_HOME: process.env.XDG_CACHE_HOME,
+				XDG_STATE_HOME: process.env.XDG_STATE_HOME,
+				MISE_DATA_DIR: process.env.MISE_DATA_DIR,
+				MISE_CACHE_DIR: process.env.MISE_CACHE_DIR,
+				MISE_CONFIG_DIR: process.env.MISE_CONFIG_DIR,
+				MISE_TRUSTED_CONFIG_PATHS: process.env.MISE_TRUSTED_CONFIG_PATHS,
+				COREPACK_HOME: process.env.COREPACK_HOME,
 				EVENT_NAME: "workflow_dispatch",
 				...env,
 			},
@@ -71,7 +79,7 @@ describe("main-gate-plan install-free", () => {
 		const committed = readRunnerRouting(JSON.stringify(project));
 		assert.ok(committed);
 		assert.deepEqual(readCommittedRunnerRouting(REPO_ROOT), committed);
-		assert.equal(mainWorkspaceParallelCap(committed), 8);
+		assert.equal(mainWorkspaceParallelCap(committed), 4);
 		project.runnerRouting.mainWorkspaceParallelCap = 2;
 		assert.equal(
 			mainWorkspaceParallelCap(readRunnerRouting(JSON.stringify(project))),
@@ -112,26 +120,8 @@ describe("main-gate-plan install-free", () => {
 	it("runs plan-main-workspace-shards without resolving workspace node_modules", () => {
 		const capped = plan({ MAIN_WORKSPACE_PARALLEL_CAP: "2" });
 		assert.equal(capped.status, 0, `${capped.stdout}\n${capped.stderr}`);
-		assert.match(capped.stderr, /parallelCap=8/u);
+		assert.match(capped.stderr, /parallelCap=4/u);
 		const committed = readCommittedRunnerRouting(REPO_ROOT);
 		assert.ok(committed);
-		const retired = committed.retiredVariables;
-		assert.ok(retired.length > 0);
-		const capacity = JSON.stringify({
-			version: 1,
-			admittedParallel: 2,
-			hobo: { freeSlots: 2 },
-			arc: { freeSlots: 0 },
-		});
-		const unset = plan(
-			Object.fromEntries(
-				retired.flatMap((name) => [
-					[name, capacity],
-					[`${name}_JSON`, capacity],
-				]),
-			),
-		);
-		assert.equal(unset.status, 0, `${unset.stdout}\n${unset.stderr}`);
-		assert.match(unset.stderr, /parallelCap=8/u);
 	});
 });

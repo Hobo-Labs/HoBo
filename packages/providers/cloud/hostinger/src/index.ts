@@ -1,3 +1,15 @@
+export type {
+	Capability,
+	CapabilityManifest,
+	CapabilityPortKind,
+	CloudProvider,
+	CostSignal,
+	Match,
+	Outputs,
+	PortRequest,
+	ProviderClient,
+	ResourcePlan,
+} from "@hobo/core";
 export {
 	HOSTINGER_DEFAULT_BINDINGS,
 	type HostingerSlotCatalog,
@@ -94,18 +106,6 @@ export {
 	hostingerApiUrl,
 	hostingerTransportPolicy,
 } from "./transport.js";
-export type {
-	Capability,
-	CapabilityManifest,
-	CloudProvider,
-	CostSignal,
-	Match,
-	Outputs,
-	PortKind,
-	PortRequest,
-	ProviderClient,
-	ResourcePlan,
-} from "./types.js";
 export {
 	guardedHostingerFleetTransport,
 	HOSTINGER_FLEET_ERROR_CODES,

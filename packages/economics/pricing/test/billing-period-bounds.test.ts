@@ -36,12 +36,19 @@ describe("billing-period bounds", () => {
 	});
 
 	it.each([
-		["daily", "2026-01-02T00:00:00Z"],
-		["weekly", "2026-01-08T00:00:00Z"],
-		["monthly", "2026-02-01T00:00:00Z"],
-		["yearly", "2027-01-01T00:00:00Z"],
-	] as const)("rejects a horizon reaching the next %s period", (interval, horizon) => {
-		expect(quoteScenario(scenario(interval, horizon))).toMatchObject({
+		["daily", "2026-01-02T00:00:00.001Z"],
+		["weekly", "2026-01-08T00:00:00.001Z"],
+		["monthly", "2026-02-01T00:00:00.001Z"],
+		["yearly", "2026-06-01T00:00:00.001Z"],
+	] as const)("rejects a horizon crossing into the next %s period", (interval, horizon) => {
+		const input = scenario(interval, horizon);
+		if (interval === "yearly") {
+			const period = input.state?.agreements[0]?.billingPeriod;
+			if (!period) throw new Error("missing billing period fixture");
+			period.anchor = "2025-06-01T00:00:00Z";
+			rehashScenario(input);
+		}
+		expect(quoteScenario(input)).toMatchObject({
 			code: "PRICING_MODEL_UNSUPPORTED",
 		});
 	});
@@ -49,15 +56,13 @@ describe("billing-period bounds", () => {
 	it.each([
 		["monthly", "2025-12-31T00:00:00Z"],
 		["yearly", "2024-02-29T00:00:00Z"],
-	] as const)("rejects an ambiguous %s calendar anchor", (interval, anchor) => {
+	] as const)("rates a month-end or leap-day %s calendar anchor", (interval, anchor) => {
 		const input = scenario(interval, "2026-01-03T00:00:00Z");
 		const period = input.state?.agreements[0]?.billingPeriod;
 		if (!period) throw new Error("missing billing period fixture");
 		period.anchor = anchor;
 		rehashScenario(input);
-		expect(quoteScenario(input)).toMatchObject({
-			code: "PRICING_MODEL_UNSUPPORTED",
-		});
+		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
 	});
 
 	it("rejects a horizon before the billing anchor", () => {
@@ -79,7 +84,7 @@ describe("billing-period bounds", () => {
 		input.at = "2026-02-14T00:00:00Z";
 		rehashScenario(input);
 		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
-		input.horizon = "2026-02-15T12:00:00Z";
+		input.horizon = "2026-02-15T12:00:00.001Z";
 		expect(quoteScenario(input)).toMatchObject({
 			code: "PRICING_MODEL_UNSUPPORTED",
 		});
@@ -97,7 +102,7 @@ describe("billing-period bounds", () => {
 			input.at = new Date(start).toISOString();
 			input.horizon = new Date(next - 1).toISOString();
 			expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
-			input.horizon = new Date(next).toISOString();
+			input.horizon = new Date(next + 1).toISOString();
 			expect(quoteScenario(input)).toMatchObject({
 				code: "PRICING_MODEL_UNSUPPORTED",
 			});

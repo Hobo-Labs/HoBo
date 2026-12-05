@@ -21,7 +21,9 @@
 		"@hobo/identity-auth-adapter-contract": "workspace:*",
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/identity-core": "workspace:*"
+		"@hobo/identity-core": "workspace:*",
+		"@hobo/secrets-locators": "workspace:*",
+		"@hobo/identity-better-auth-contract": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/manifest-profiles": "workspace:*",

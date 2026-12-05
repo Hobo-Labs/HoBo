@@ -158,8 +158,6 @@ function fixture() {
 					entitlementId: "",
 					minimumQuantity: 0,
 					roundUpQuantity: false,
-					fixedCostMicros: 0,
-					transitionCostMicros: 0,
 				},
 			],
 		};

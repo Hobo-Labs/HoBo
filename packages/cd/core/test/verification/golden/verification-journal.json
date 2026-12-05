@@ -4,7 +4,7 @@
 			"type": "verification.Started",
 			"seq": 1,
 			"data": {
-				"verificationId": "ver-f4c454b693afb303978868a590b96165",
+				"verificationId": "ver-2bfab39ae838138b12071e8f74c8a50a",
 				"freightId": "sha256:golden",
 				"campId": "camp-golden",
 				"cohortAware": true,
@@ -18,10 +18,10 @@
 						{
 							"query": {
 								"name": "latency_ms",
-								"source": "HEALTH_SOURCE_KIND_PROMETHEUS",
 								"endpointRef": "https://prometheus.example.com",
 								"query": "sum by (track) (latency_ms)",
-								"cohortLabel": "track"
+								"cohortLabel": "track",
+								"sourceRef": "PROMETHEUS"
 							},
 							"direction": "DIRECTION_HIGHER_IS_WORSE",
 							"sensitivity": "SENSITIVITY_MEDIUM",
@@ -243,7 +243,7 @@
 			"type": "verification.Completed",
 			"seq": 18,
 			"data": {
-				"verificationId": "ver-f4c454b693afb303978868a590b96165",
+				"verificationId": "ver-2bfab39ae838138b12071e8f74c8a50a",
 				"freightId": "sha256:golden",
 				"campId": "camp-golden",
 				"verdict": "VERIFICATION_VERDICT_FAIL",
@@ -281,7 +281,7 @@
 			"type": "verification.Started",
 			"seq": 1,
 			"data": {
-				"verificationId": "ver-c8157ffa2bf92f80fe790c0e30c8ed94",
+				"verificationId": "ver-84a68b3f2e917b1d7d973753e93dea50",
 				"freightId": "sha256:golden",
 				"campId": "camp-golden",
 				"cohortAware": false,
@@ -295,11 +295,11 @@
 						{
 							"query": {
 								"name": "error_rate",
-								"source": "HEALTH_SOURCE_KIND_PROMETHEUS",
 								"endpointRef": "https://prometheus.example.com",
 								"query": "sum by (track) (error_rate)",
 								"unit": "ratio",
-								"cohortLabel": "track"
+								"cohortLabel": "track",
+								"sourceRef": "PROMETHEUS"
 							},
 							"aggregation": "AGGREGATION_MEAN",
 							"comparator": "COMPARATOR_LT",
@@ -313,7 +313,7 @@
 			"type": "verification.Completed",
 			"seq": 2,
 			"data": {
-				"verificationId": "ver-c8157ffa2bf92f80fe790c0e30c8ed94",
+				"verificationId": "ver-84a68b3f2e917b1d7d973753e93dea50",
 				"freightId": "sha256:golden",
 				"campId": "camp-golden",
 				"verdict": "VERIFICATION_VERDICT_FAIL",
@@ -347,7 +347,7 @@
 			"type": "verification.Started",
 			"seq": 1,
 			"data": {
-				"verificationId": "ver-c8157ffa2bf92f80fe790c0e30c8ed94",
+				"verificationId": "ver-84a68b3f2e917b1d7d973753e93dea50",
 				"freightId": "sha256:golden",
 				"campId": "camp-golden",
 				"cohortAware": false,
@@ -361,11 +361,11 @@
 						{
 							"query": {
 								"name": "error_rate",
-								"source": "HEALTH_SOURCE_KIND_PROMETHEUS",
 								"endpointRef": "https://prometheus.example.com",
 								"query": "sum by (track) (error_rate)",
 								"unit": "ratio",
-								"cohortLabel": "track"
+								"cohortLabel": "track",
+								"sourceRef": "PROMETHEUS"
 							},
 							"aggregation": "AGGREGATION_MEAN",
 							"comparator": "COMPARATOR_LT",
@@ -392,7 +392,7 @@
 			"type": "verification.Completed",
 			"seq": 3,
 			"data": {
-				"verificationId": "ver-c8157ffa2bf92f80fe790c0e30c8ed94",
+				"verificationId": "ver-84a68b3f2e917b1d7d973753e93dea50",
 				"freightId": "sha256:golden",
 				"campId": "camp-golden",
 				"verdict": "VERIFICATION_VERDICT_INCONCLUSIVE",
