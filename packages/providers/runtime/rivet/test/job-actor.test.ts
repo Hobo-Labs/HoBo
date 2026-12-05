@@ -203,3 +203,108 @@ it("rejects asynchronous job verification", async () => {
 		f.sqlite.close();
 	}
 });
+
+it("recovers a lost receipt only from the verified native delivery", async () => {
+	const f = fixture();
+	try {
+		f.after.mockRejectedValueOnce(new Error("response lost"));
+		const payload = new Uint8Array([9]);
+		const input = { attemptId, payload };
+		expect(await f.actions.submit(f.context, input)).toEqual({
+			status: "unknown",
+			attemptId,
+		});
+		const fire: ScheduledFireInfo = {
+			kind: "at",
+			id: "native-receipt-1",
+			scheduledAt: 1,
+			firedAt: 2,
+		};
+		await f.actions.run(
+			f.context,
+			attemptId,
+			payload,
+			f.binding.semanticDigest,
+			fire,
+		);
+		expect(await f.actions.submit(f.context, input)).toEqual({
+			status: "accepted",
+			attemptId,
+			receipt: fire.id,
+		});
+		await expect(
+			f.actions.run(f.context, attemptId, payload, f.binding.semanticDigest, {
+				...fire,
+				id: "other",
+			}),
+		).rejects.toThrow();
+		expect(f.run).toHaveBeenCalledOnce();
+		expect(f.after).toHaveBeenCalledOnce();
+	} finally {
+		f.sqlite.close();
+	}
+});
+it("accepts a native delivery that races the submission response", async () => {
+	const f = fixture();
+	try {
+		const payload = new Uint8Array([4]);
+		const fire: ScheduledFireInfo = {
+			kind: "at",
+			id: "native-receipt-1",
+			scheduledAt: 1,
+			firedAt: 2,
+		};
+		f.after.mockImplementationOnce(async () => {
+			await f.actions.run(
+				f.context,
+				attemptId,
+				payload,
+				f.binding.semanticDigest,
+				fire,
+			);
+			return fire.id;
+		});
+		expect(await f.actions.submit(f.context, { attemptId, payload })).toEqual({
+			status: "accepted",
+			attemptId,
+			receipt: fire.id,
+		});
+		expect(f.run).toHaveBeenCalledOnce();
+	} finally {
+		f.sqlite.close();
+	}
+});
+it("does not report success when native delivery and response disagree", async () => {
+	const f = fixture();
+	try {
+		const payload = new Uint8Array([4]);
+		const fire: ScheduledFireInfo = {
+			kind: "at",
+			id: "delivery-1",
+			scheduledAt: 1,
+			firedAt: 2,
+		};
+		f.after.mockImplementationOnce(async () => {
+			await f.actions.run(
+				f.context,
+				attemptId,
+				payload,
+				f.binding.semanticDigest,
+				fire,
+			);
+			return "response-2";
+		});
+		expect(await f.actions.submit(f.context, { attemptId, payload })).toEqual({
+			status: "unknown",
+			attemptId,
+		});
+		expect(await f.actions.submit(f.context, { attemptId, payload })).toEqual({
+			status: "accepted",
+			attemptId,
+			receipt: "delivery-1",
+		});
+		expect(f.after).toHaveBeenCalledOnce();
+	} finally {
+		f.sqlite.close();
+	}
+});
