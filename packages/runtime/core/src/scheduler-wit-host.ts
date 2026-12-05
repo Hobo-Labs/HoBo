@@ -22,13 +22,14 @@ export function createSchedulerWitHost(
 		verify: (scheduleId: string) => boolean;
 	}>,
 ): SchedulerWitHost {
+	const { maxInFlight, timeoutMs, verify } = options;
 	if (
-		!Number.isSafeInteger(options.maxInFlight) ||
-		options.maxInFlight < 1 ||
-		options.maxInFlight > 128 ||
-		!Number.isSafeInteger(options.timeoutMs) ||
-		options.timeoutMs < 1 ||
-		options.timeoutMs > 60_000
+		!Number.isSafeInteger(maxInFlight) ||
+		maxInFlight < 1 ||
+		maxInFlight > 128 ||
+		!Number.isSafeInteger(timeoutMs) ||
+		timeoutMs < 1 ||
+		timeoutMs > 60_000
 	) {
 		throw new RangeError("invalid scheduler host limits");
 	}
@@ -36,7 +37,7 @@ export function createSchedulerWitHost(
 	let revoked = false;
 	const permitted = (id: string): boolean => {
 		try {
-			return !revoked && options.verify(id) === true;
+			return !revoked && verify(id) === true;
 		} catch {
 			return false;
 		}
@@ -119,7 +120,7 @@ export function createSchedulerWitHost(
 			} catch {
 				return { tag: "denied", val: "invalid-argument" };
 			}
-			if (!permitted(id) || active >= options.maxInFlight)
+			if (!permitted(id) || active >= maxInFlight)
 				return { tag: "denied", val: "unavailable" };
 			active++;
 			const completion = Promise.resolve()
@@ -137,7 +138,7 @@ export function createSchedulerWitHost(
 				});
 			let timer: ReturnType<typeof setTimeout> | undefined;
 			const deadline = new Promise<Wit.ScheduleOutcome>((resolve) => {
-				timer = setTimeout(() => resolve(unknown(id)), options.timeoutMs);
+				timer = setTimeout(() => resolve(unknown(id)), timeoutMs);
 			});
 			const result = await Promise.race([completion, deadline]);
 			if (timer !== undefined) clearTimeout(timer);
