@@ -372,6 +372,7 @@ trailers.
 | `contracts/*.consumer.test.ts` | The GitHub GraphQL adapter against its queue Pact, plus the AI SDK prompt and core resolver against the shared resolution engine Pact |
 | `test/ai-sdk-engine.test.ts`, `test/harness-engine.test.ts` | The engines over the AI SDK's mock model and harness |
 | `acceptance/` (`test:live`) | One pass with a real model against real `git`: an OpenAI-compatible server at `HOBO_CI_AGENT_LIVE_BASE_URL` (a local llama.cpp or Ollama server with an open-weights model costs nothing), or else the AI Gateway with `AI_GATEWAY_API_KEY`; `HOBO_CI_AGENT_LIVE_MODEL` picks the model |
+| `acceptance/live-github.live.test.ts` (`test:live`) | One `suggest` pass against a real GitHub repository at `HOBO_CI_AGENT_LIVE_GITHUB_REMOTE`, through git's own credentials, with a local model at `HOBO_CI_AGENT_LIVE_BASE_URL`. It pushes orphan scratch branches under `hobo-agent/live-test/`, lets the agent fetch them from GitHub and resolve their conflict, and reads the agent's merge commit back from `hobo-agent/resolve/…` on GitHub. It opens no pull request, so a queue entry's `refs/pull/<n>/head` is read from the head branch, and its branches are left for the owner to delete |
 | `acceptance:live` | One `observe` pass against a real GitHub installation |
 
 ## Test it
@@ -389,3 +390,6 @@ AI_GATEWAY_API_KEY=... pnpm --filter @hobo/ci-agent test:live
 HOBO_CI_AGENT_LIVE_BASE_URL=http://127.0.0.1:8080/v1 HOBO_CI_AGENT_LIVE_MODEL=qwen2.5-coder-3b \
   pnpm --filter @hobo/ci-agent test:live
 ```
+
+With `HOBO_CI_AGENT_LIVE_GITHUB_REMOTE=https://github.com/<owner>/<repo>` as
+well, the same run also makes a pass against that GitHub repository.
