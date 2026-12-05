@@ -482,6 +482,13 @@ and provider state are sensitive; use a protected Alchemy state backend.
 [`model/RivetNamespace.tla`](../alchemy/model/RivetNamespace.tla) checks a finite abstraction of these decisions and
 does not prove the TypeScript implementation or the Rivet provider.
 
+The namespace integration test runs Alchemy's actual `NamespaceProvider`
+against an isolated local Rivet control plane. It checks that denied admission
+creates nothing, creation follows an allowed test admission, a later preview is
+unchanged, and HoBo rejects a destroy plan while the namespace remains present.
+Routing and admission in this test use fixtures; it does not establish production
+budget enforcement or Rivet Cloud behavior.
+
 `@hobo/iac-alchemy-rivet/queue` additionally provides an opt-in asynchronous
 JSON queue backed by a Rivet actor and an Alchemy `DurableObject`. Its runtime
 uses durable transactions, idempotent enqueue keys and fenced delivery leases.

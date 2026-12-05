@@ -77,6 +77,20 @@ function namespaceProviders() {
 }
 
 describe("Rivet namespace project mapping", () => {
+	it("identifies the optional namespace mapper and its limits when absent", () => {
+		expect(
+			describeRivetPrimitiveSupport(
+				[{ factory: "project", allowVerbs: [] }],
+				{},
+			)[0],
+		).toMatchObject({
+			kind: "project",
+			status: "unsupported",
+			reason:
+				"No Rivet namespace mapper was supplied. Its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
+		});
+	});
+
 	it("reports an infrastructure-only partial mapping", () => {
 		const mappers = rivetNamespaceBindleMappers([settings()]);
 		expect(
