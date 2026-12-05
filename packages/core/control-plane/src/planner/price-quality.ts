@@ -42,6 +42,12 @@ export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
 		cost.pricingStatus !== "verified-zero"
 	)
 		return "unparseable";
+	if (
+		cost.sku.trim().length === 0 ||
+		cost.unit.trim().length === 0 ||
+		cost.unit === "unknown"
+	)
+		return "unpriced";
 	const raw = cost.marginalPrice;
 	if (raw.length === 0) return "unpriced";
 

@@ -89,6 +89,28 @@ describe("classifyPriceQuality", () => {
 			}),
 		).toBe("unparseable");
 	});
+
+	it("treats an unknown price unit as unavailable", () => {
+		expect(
+			classifyPriceQuality({
+				sku: "s",
+				unit: "unknown",
+				marginalPrice: "1",
+				pricingStatus: "estimate",
+			}),
+		).toBe("unpriced");
+	});
+
+	it("treats a missing SKU as unavailable", () => {
+		expect(
+			classifyPriceQuality({
+				sku: "",
+				unit: "hour",
+				marginalPrice: "1",
+				pricingStatus: "estimate",
+			}),
+		).toBe("unpriced");
+	});
 });
 
 describe("assessCostObjective", () => {

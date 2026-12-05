@@ -415,6 +415,29 @@ describe("parseRegisteredDefinitions", () => {
 		});
 	});
 
+	test("reports incomplete and unverified zero prices as unknown", () => {
+		const defs = parseRegisteredDefinitions(
+			fact([
+				{ port: "incomplete", cost: { marginalPrice: "1" } },
+				{
+					port: "zero",
+					cost: { sku: "zero", unit: "hour", marginalPrice: "0.00" },
+				},
+				{ port: "unknown-unit", cost: { unit: "unknown", marginalPrice: "1" } },
+				{
+					port: "paid",
+					cost: { sku: "paid", unit: "hour", marginalPrice: "1" },
+				},
+			]),
+		);
+		expect(defs.map((definition) => definition.cost.pricingStatus)).toEqual([
+			"unknown",
+			"unknown",
+			"unknown",
+			"estimate",
+		]);
+	});
+
 	test("the reconstructed satisfies negotiates from recorded features alone", () => {
 		// A fact body carries data, never functions, so the negotiation has to be
 		// rebuilt. Getting this wrong would make every replayed provider either
