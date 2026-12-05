@@ -1,4 +1,12 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type */
+
+import type { DurableQueueLimits } from "@hobo/core";
+import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
+import {
+	type BindleQueueClaim,
+	type BindleQueueGraph,
+	createBindleQueueWitHost,
+} from "@hobo/runtime-core/bindle-queue-host";
 import { createSqliteAtomicQueueStore } from "@hobo/runtime-core/sqlite-atomic-queue-store";
 
 export interface CloudflareD1QueueDatabase {
@@ -34,5 +42,51 @@ export function createCloudflareD1QueueStore(options: {
 				return result.results;
 			},
 		},
+	});
+}
+
+export interface CloudflareD1QueueClaim extends BindleQueueClaim {
+	readonly database: CloudflareD1QueueDatabase;
+	readonly queueKey: string;
+}
+
+export function createCloudflareD1QueueScope(options: {
+	readonly graph: BindleQueueGraph;
+	readonly resourceName: string;
+	readonly database: CloudflareD1QueueDatabase;
+	readonly queueKey: string;
+	readonly limits: DurableQueueLimits;
+	readonly maxInFlight: number;
+	readonly timeoutMs: number;
+	readonly now: () => number;
+	readonly verify: (
+		claim: CloudflareD1QueueClaim,
+	) => boolean | Promise<boolean>;
+}) {
+	const {
+		graph,
+		resourceName,
+		database,
+		queueKey,
+		limits,
+		maxInFlight,
+		timeoutMs,
+		now,
+		verify,
+	} = options;
+	const store = createCloudflareD1QueueStore({ database, queueKey });
+	const port = createAtomicDurableQueue({ store, limits, now });
+	const scope = createBindleQueueWitHost(
+		graph,
+		[{ resourceName, port, limits, maxInFlight, timeoutMs }],
+		{
+			now,
+			verify: (claim) =>
+				verify(Object.freeze({ ...claim, database, queueKey })),
+		},
+	);
+	return Object.freeze({
+		queue: scope.queue(resourceName),
+		revoke: scope.revoke,
 	});
 }
