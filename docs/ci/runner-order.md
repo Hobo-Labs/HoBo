@@ -118,8 +118,7 @@ production state, so it was not done from the build session.
 
 ## Jobs routed through RelayRunner
 
-Ten jobs ask RelayRunner for their runner instead of waiting in the
-GitHub-hosted queue: `ci-guard`, `artifact-trust`, `dev-cold-loop-gate`,
+Ten jobs ask RelayRunner for their runner: `ci-guard`, `artifact-trust`, `dev-cold-loop-gate`,
 `main_build_cache` and `secret-scan` in `hobo-ci.yml`; `aws-emulator` and
 `pricing-models` in `pricing-ci.yml`; `actions-lock`; `reroute` in
 `merge-queue-reaper.yml`; and `supersession` in `pr-supersession.yml`. Each
@@ -131,7 +130,6 @@ relay-aws-emulator:
   permissions: {}
   uses: relayrunner/actions/.github/workflows/relay.yml@<sha>
   with:
-    os: linux
     github: ubuntu-24.04
 aws-emulator:
   needs: [relay-aws-emulator, route]
@@ -140,8 +138,11 @@ aws-emulator:
 ```
 
 - RelayRunner's gateway answers the relay on its `relayrunner` label, so the
-  relay takes no GitHub-hosted slot. The workspace's runner order on the
-  RelayRunner dashboard decides where the job runs.
+  relay takes no GitHub-hosted slot. The workspace's runner order decides
+  among the providers requested by a relay. The required PR checks, pricing
+  models, AWS emulator, and actions lock request only `github`: a general
+  Linux request selected a provider with no remaining credit and failed before
+  the jobs could start. The other relays retain their general Linux request.
 - A relay has exactly its job's `needs` and `if`, so it is decided only when
   the job would start, and is skipped when the job would be. The job then
   runs only if its relay was not skipped.
