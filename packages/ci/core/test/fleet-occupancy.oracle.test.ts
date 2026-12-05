@@ -187,7 +187,7 @@ oracleProperty({
 			concurrency: h.isolated ? Math.min(h.ceiling, h.total) : h.ceiling,
 			healthy: !h.breaker && (!h.isolated || h.healthy > 0),
 			binding: h.isolated ? "inject" : "label",
-			label: h.isolated ? "hobo" : "ubuntu-24.04",
+			label: h.isolated ? "custom-hobo" : "ubuntu-24.04",
 			source: h.customSource
 				? "https://example.test/terms"
 				: h.isolated
@@ -236,7 +236,7 @@ oracleProperty({
 		);
 		try {
 			const member = runnerProvidersFromAccount(account, leases, {
-				poolLabel: "hobo",
+				poolLabel: "custom-hobo",
 				unhealthyOfferIds: h.breaker ? new Set(["member"]) : new Set(),
 				hoboCapacity: create(FleetCapacitySchema, {
 					totalSlots: h.total,

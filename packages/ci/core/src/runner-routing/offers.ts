@@ -171,7 +171,6 @@ export function runnerProvidersFromAccount(
 				),
 			},
 			id: offer.id,
-			binding: isolated ? "inject" : base.binding,
 			runsOn: isolated ? facts.poolLabel : offer.runsOn,
 			usdPerMinute: usdFromMicros(offer.priceMicrosPerMinute),
 			evidence: {
