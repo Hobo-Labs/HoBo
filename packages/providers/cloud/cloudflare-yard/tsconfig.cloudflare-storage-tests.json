@@ -5,6 +5,8 @@
 		"types": ["node"]
 	},
 	"include": [
+		"test/cloudflare-d1-topic-component.test.ts",
+		"test/fixtures/cloudflare-d1-topic-component-app.ts",
 		"test/cloudflare-d1-topic-bus-plan.test.ts",
 		"test/cloudflare-d1-topic-bus.test.ts",
 		"test/fixtures/cloudflare-d1-topic-bus-app.ts",
