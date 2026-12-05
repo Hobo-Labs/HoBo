@@ -134,8 +134,9 @@ describe("Yard residual placement evidence", () => {
 	it("restricts prepared quote work to the Yard's declared regions", () => {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
+			yard: placementYard("a", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [{ resourceId: "api", port: "service", features: [] }],
 		});
 		const candidate = {
