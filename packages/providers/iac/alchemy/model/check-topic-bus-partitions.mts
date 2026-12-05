@@ -17,9 +17,9 @@ if (
 )
 	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = dirname(fileURLToPath(import.meta.url));
-const model = readFileSync(join(root, "CloudflareD1TopicBuses.tla"), "utf8");
-const config = readFileSync(join(root, "CloudflareD1TopicBuses.cfg"), "utf8");
-const scratch = mkdtempSync(join(tmpdir(), "hobo-cloudflare-d1-buses-model-"));
+const model = readFileSync(join(root, "TopicBusPartitions.tla"), "utf8");
+const config = readFileSync(join(root, "TopicBusPartitions.cfg"), "utf8");
+const scratch = mkdtempSync(join(tmpdir(), "hobo-topic-bus-partitions-model-"));
 
 function mutate(before: string, after: string): string {
 	if (model.split(before).length !== 2)
@@ -29,10 +29,7 @@ function mutate(before: string, after: string): string {
 
 function check(name: string, source: string, cfg: string, invariant?: string) {
 	const path = join(scratch, name);
-	writeFileSync(
-		`${path}.tla`,
-		source.replaceAll("CloudflareD1TopicBuses", name),
-	);
+	writeFileSync(`${path}.tla`, source.replaceAll("TopicBusPartitions", name));
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
 		jar,
@@ -66,9 +63,9 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 }
 
 try {
-	check("CloudflareD1TopicBuses", model, config);
+	check("TopicBusPartitions", model, config);
 	check(
-		"CloudflareD1TopicBusesMutation",
+		"TopicBusPartitionsMutation",
 		mutate(
 			"routes' = [routes EXCEPT ![t] = Group(t)]",
 			"routes' = [routes EXCEPT ![t] = 1]",
@@ -77,13 +74,13 @@ try {
 		"NoCrossBus",
 	);
 	check(
-		"CloudflareD1TopicBusesOwnerMutation",
+		"TopicBusPartitionsOwnerMutation",
 		mutate("(t = Owner(t) \\/ routes[Owner(t)] # 0)", "TRUE"),
 		config,
 		"OwnerFirst",
 	);
 	check(
-		"CloudflareD1TopicBusesWitness",
+		"TopicBusPartitionsWitness",
 		model,
 		`${config}\nINVARIANT NeverComplete\n`,
 		"NeverComplete",
