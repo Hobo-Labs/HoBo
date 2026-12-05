@@ -813,6 +813,9 @@ provider behavior.
 The bounded `ObjectWitOutcome` model checks pre-dispatch denial and uncertain
 mutation results. It assumes each provider correctly distinguishes pre-dispatch
 errors from a lost response; it does not prove the adapter or provider behavior.
+The finite `BindleNativeBucket` model checks two physical buckets and two names
+for isolation and agreement between the claimed and dispatched bucket key. It
+assumes distinct physical placement and does not prove provider isolation.
 The scope also exposes a `hobo:blobstore/store@0.1.0` async WIT host. The host
 preserves unknown mutation identities, validates object size and digest, and
 returns an unavailable denial for an unreadable object.
@@ -826,6 +829,9 @@ busy, or still has work in flight, startup does not publish an instance. A
 failed or timed-out startup revokes both scopes. The finite
 `BindleStorageStartup` model checks the four-scope lifecycle under abstract
 authority and provider assumptions; it does not prove the implementation.
+`instantiateBindleAsync` selects the declared subset of key-value, bucket,
+queue and topic hosts. Its component tests build the runtime WIT bindings before
+checking startup and revocation for the selected imports.
 `createBindleKvScope` in `@hobo/runtime-core/bindle-kv-host` wraps one
 host-attested asynchronous byte store with the named grant. It checks authority
 at dispatch and disclosure, copies byte values, limits outstanding calls, and
