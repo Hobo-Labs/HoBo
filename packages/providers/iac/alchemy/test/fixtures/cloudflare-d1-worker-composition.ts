@@ -37,27 +37,23 @@ const entrypoint: CloudflareBindleEntrypoint = (context) => async () => {
 		tenant: "tenant-a",
 		key,
 	});
-	const queued = await bindings
-		.queue("jobs")
-		.enqueue({
-			operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
-			message: {
-				idempotencyKey: "job",
-				body: new Uint8Array([3]),
-				attributes: [],
-			},
-		});
-	const published = await bindings
-		.topic("orders")
-		.publish({
-			operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
-			message: {
-				id: "event",
-				subject: "created",
-				payload: new Uint8Array([4]),
-				attributes: [],
-			},
-		});
+	const queued = await bindings.queue("jobs").enqueue({
+		operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
+		message: {
+			idempotencyKey: "job",
+			body: new Uint8Array([3]),
+			attributes: [],
+		},
+	});
+	const published = await bindings.topic("orders").publish({
+		operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
+		message: {
+			id: "event",
+			subject: "created",
+			payload: new Uint8Array([4]),
+			attributes: [],
+		},
+	});
 	return Response.json({
 		record,
 		queued: queued.tag,
