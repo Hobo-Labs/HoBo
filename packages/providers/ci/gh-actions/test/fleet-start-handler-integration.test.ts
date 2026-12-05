@@ -7,22 +7,20 @@ import {
 	AssignmentEventType,
 	ExecutionKeySchema,
 	parseCapacityGroup,
+	parseCiDemand,
 	parseControllerIncarnation,
 	parseEffect,
+	parseExecutionKey,
+	parseExecutionProfile,
 	parseOfferAdmission,
 	parseOutbox,
+	parseRunnerSlot,
+	SqliteStrictFleetStore,
+	strictJson,
 } from "@hobo/ci-core/fleet";
 import { expect, it } from "vitest";
 import { createStrictGithubAssignmentLookup } from "../src/fleet/github-assignment.js";
 import { createStartFenceHandler } from "../src/fleet/start-handler.js";
-import {
-	fleetJson,
-	parseCiDemand,
-	parseExecutionKey,
-	parseExecutionProfile,
-	parseRunnerSlot,
-	SqliteStrictFleetStore,
-} from "@hobo/ci-core/fleet";
 import { createRelayHandler } from "../src/http-handler.js";
 
 const now = "2026-11-03T00:00:00Z";
@@ -406,9 +404,9 @@ it("reopens a demand persisted with the original workflow execution key", async 
 			await reopened.initialize();
 			const key = parseExecutionKey(json(executionKey));
 			expect((await reopened.demand(key))?.key).toEqual(key);
-			expect(
-				JSON.parse(fleetJson.write(ExecutionKeySchema, key)),
-			).toEqual(executionKey);
+			expect(JSON.parse(strictJson.write(ExecutionKeySchema, key))).toEqual(
+				executionKey,
+			);
 		} finally {
 			reopened.close();
 		}
@@ -429,10 +427,7 @@ it("preserves the pipeline wire key and rejects mixed or incomplete keys", () =>
 	};
 	expect(
 		JSON.parse(
-			fleetJson.write(
-				ExecutionKeySchema,
-				parseExecutionKey(json(pipeline)),
-			),
+			strictJson.write(ExecutionKeySchema, parseExecutionKey(json(pipeline))),
 		),
 	).toEqual(pipeline);
 	expect(() =>
