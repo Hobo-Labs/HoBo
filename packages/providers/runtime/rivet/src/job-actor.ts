@@ -195,7 +195,7 @@ export function createRivetJobActor(options: RivetJobOptions) {
 					rows.length !== 1 ||
 					rows[0]?.hash !== hash ||
 					rows[0]?.digest !== semanticDigest ||
-					rows[0]?.receipt !== null
+					(rows[0]?.receipt !== null && rows[0]?.receipt !== receipt)
 				)
 					throw new Error("job record changed");
 				await tx.execute(
@@ -236,20 +236,34 @@ export function createRivetJobActor(options: RivetJobOptions) {
 					digest !== semanticDigest ||
 					!fire ||
 					fire.kind !== "at" ||
+					!/^[A-Za-z0-9-]{1,128}$/u.test(fire.id) ||
 					synchronousResult(verifyRun(context, input.attemptId, fire)) !== true
 				)
 					throw new Error("rivet_job.run_unverified");
 				const hash = createHash("sha256").update(input.payload).digest("hex");
-				const rows = await context.db.execute<{ hash: string; digest: string }>(
-					"SELECT hash,digest FROM hobo_jobs WHERE id=?",
-					input.attemptId,
-				);
-				if (
-					rows.length !== 1 ||
-					rows[0]?.hash !== hash ||
-					rows[0]?.digest !== semanticDigest
-				)
-					throw new Error("rivet_job.record_mismatch");
+				await context.db.transaction(async (tx) => {
+					const rows = await tx.execute<{
+						hash: string;
+						digest: string;
+						receipt: string | null;
+					}>(
+						"SELECT hash,digest,receipt FROM hobo_jobs WHERE id=?",
+						input.attemptId,
+					);
+					if (
+						rows.length !== 1 ||
+						rows[0]?.hash !== hash ||
+						rows[0]?.digest !== semanticDigest ||
+						(rows[0]?.receipt !== null && rows[0]?.receipt !== fire.id)
+					)
+						throw new Error("rivet_job.record_mismatch");
+					if (rows[0]?.receipt === null)
+						await tx.execute(
+							"UPDATE hobo_jobs SET receipt=? WHERE id=? AND receipt IS NULL",
+							fire.id,
+							input.attemptId,
+						);
+				});
 				await run(context, input, fire);
 			},
 		},
