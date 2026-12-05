@@ -14,6 +14,7 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "^2.12.1",
 		"@hobo/cd-core": "workspace:*",
+		"@hobo/cd-source-adapters": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*"
 	}
 }

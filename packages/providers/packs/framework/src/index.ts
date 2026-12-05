@@ -38,7 +38,7 @@ export {
 	type RecordedStepOutcome,
 	runPackConformance,
 } from "./conformance.js";
-export { RESOURCE_DEFINITION_VNEXT_SCHEMA } from "./constants.js";
+export { RESOURCE_DEFINITION_SCHEMA } from "./constants.js";
 
 export {
 	depositSecret,

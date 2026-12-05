@@ -20,6 +20,8 @@
 // about a live AWS account — that needs real credentials and real egress,
 // neither of which a unit test supplies. The signature itself is proved
 // separately, in `@hobo/core`, against the official SigV4 vectors.
+
+import type { AwsCredentials } from "@hobo/aws-sigv4";
 import {
 	type CapabilitySlot,
 	parseResolveOutcome,
@@ -29,7 +31,6 @@ import {
 	type TransportRequest,
 	type TransportResponse,
 } from "@hobo/core";
-import type { AwsCredentials } from "@hobo/core/aws-sigv4";
 import { describe, expect, it } from "vitest";
 
 import {

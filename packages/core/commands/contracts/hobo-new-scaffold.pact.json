@@ -11,7 +11,7 @@
 			"request": {
 				"operation": "scaffoldHoboProject",
 				"name": "snapshop",
-				"template": "api"
+				"template": "starter.cli.api"
 			},
 			"response": {
 				"status": 200,

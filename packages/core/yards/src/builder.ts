@@ -16,10 +16,12 @@ import {
 	type StationManifest,
 } from "./define.js";
 import { isJsonString, type StringBag } from "./json.js";
+import { isProviderYard, type ProviderYard } from "./provider-yard.js";
 import type { Yard } from "./yard.js";
 
 export type BuilderErrorCode =
 	| "CAMP_TIER_UNKNOWN"
+	| "ENV_TYPE_REQUIRED"
 	| "ENV_TYPE_UNKNOWN"
 	| "PROVIDER_REF_UNRESOLVED"
 	| "SLOT_CALL_EMPTY";
@@ -58,7 +60,7 @@ export function providerIdOf(provider: ProviderRef): string {
 	throw new BuilderError(
 		"PROVIDER_REF_UNRESOLVED",
 		`cannot resolve a provider id from ${JSON.stringify(provider)} — a provider is stated, never inferred`,
-		'Pass the provider as the first argument to yard(): yard(azure, "prod-eu", …). A namespace object is preferred; a provider id string or { id } is accepted for providers with no namespace package.',
+		"Supply the provider identity for this inventory record. To register a deployment target, import a configured Yard and pass it to the Station.",
 	);
 }
 
@@ -72,7 +74,8 @@ export interface YardBuilder extends YardSlotMethods {
 	componentHost(...hosts: string[]): YardBuilder;
 	label(key: string, value: string): YardBuilder;
 	slot(slot: CapabilitySlot, ...bindings: SlotBinding[]): YardBuilder;
-	camp(name: string, build?: (builder: CampBuilder) => void): YardBuilder;
+
+	camp(name: string, build: (builder: CampBuilder) => void): YardBuilder;
 	camp(existing: Camp): YardBuilder;
 	standardCamps(envType: EnvType, tiers?: readonly CampTier[]): YardBuilder;
 	readonly providerId: string;
@@ -98,17 +101,12 @@ export interface StationBuilder {
 	residency(residency: string): StationBuilder;
 	trustDomain(trustDomain: string): StationBuilder;
 	airgap(airgap?: boolean): StationBuilder;
-	yard(
-		provider: ProviderRef,
-		name: string,
-		build: (builder: YardBuilder) => void,
-	): StationBuilder;
-	yard(existing: Yard): StationBuilder;
+	yard(existing: ProviderYard): StationBuilder;
 }
 
 export function buildCamp(
 	name: string,
-	build?: (builder: CampBuilder) => void,
+	build: (builder: CampBuilder) => void,
 ): Camp {
 	const draft = new CampDraft();
 	build?.(draft);
@@ -215,14 +213,21 @@ class CampDraft implements CampBuilder {
 	}
 
 	compile(name: string): Camp {
+		if (this.#envType === undefined)
+			throw new BuilderError(
+				"ENV_TYPE_REQUIRED",
+				`Camp ${name} needs an explicit envType`,
+				"Call production(), staging(), preview(), development(), or envType() on the Camp builder.",
+			);
+
 		const pins = [...this.#pins.entries()]
 			.sort(([a], [b]) => (a === b ? 0 : a < b ? -1 : 1))
 			.map(([slot, resolverId]) => ({ slot, resolverId }));
 		return camp(name, {
+			envType: this.#envType,
 			...(this.#logicalId !== undefined
 				? { logicalId: this.#logicalId }
 				: undefined),
-			...(this.#envType !== undefined ? { envType: this.#envType } : undefined),
 			...(this.#tier !== undefined ? { tier: this.#tier } : undefined),
 			require: [...this.#require],
 			prefer: [...this.#prefer],
@@ -275,7 +280,7 @@ class YardDraft implements YardBuilder {
 			throw new BuilderError(
 				"SLOT_CALL_EMPTY",
 				`slot ${slot} was declared with no offerings — a slot that names nothing constrains nothing`,
-				`Pass at least one offering (y.${slot}(azure.…())) or omit the call.`,
+				`Pass at least one offering (y.${slot}(provider.offering())) or omit the call.`,
 			);
 		}
 		const existing = this.#slots.get(slot);
@@ -346,7 +351,9 @@ class YardDraft implements YardBuilder {
 		build?: (builder: CampBuilder) => void,
 	): this {
 		this.#camps.push(
-			isJsonString(nameOrCamp) ? buildCamp(nameOrCamp, build) : nameOrCamp,
+			isJsonString(nameOrCamp)
+				? buildCamp(nameOrCamp, (builder) => build?.(builder))
+				: nameOrCamp,
 		);
 		return this;
 	}
@@ -374,7 +381,7 @@ class StationDraft implements StationBuilder {
 	#residency: string | undefined;
 	#trustDomain: string | undefined;
 	#airgap = false;
-	readonly #yards: Yard[] = [];
+	readonly #yards: ProviderYard[] = [];
 
 	tenant(tenant: string): StationBuilder {
 		this.#tenant = tenant;
@@ -396,22 +403,12 @@ class StationDraft implements StationBuilder {
 		return this;
 	}
 
-	yard(
-		providerOrYard: ProviderRef | Yard,
-		name?: string,
-		build?: (builder: YardBuilder) => void,
-	): StationBuilder {
-		if (name === undefined) {
-			this.#yards.push(providerOrYard as Yard);
-			return this;
-		}
-		this.#yards.push(
-			buildYard(
-				providerOrYard as ProviderRef,
-				name,
-				build ?? (() => undefined),
-			),
-		);
+	yard(existing: ProviderYard): StationBuilder {
+		if (!isProviderYard(existing))
+			throw new TypeError(
+				"Station registration requires a configured provider Yard with executable mappings.",
+			);
+		this.#yards.push(existing);
 		return this;
 	}
 

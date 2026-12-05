@@ -75,6 +75,7 @@ message RelayCacheInflightEntry {
   // Protobuf JSON of hobo.ci.v1.SandboxAllowance; empty when none.
   string sandbox_reserved_allowance_json = 9;
   string created_at = 10;
+  string runs_on = 11;
 }
 
 // `inflight:<accountId>`. A small set, updated by compare-and-set; admission

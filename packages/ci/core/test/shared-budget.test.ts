@@ -27,6 +27,7 @@ import {
 	LeaseSchema,
 	SandboxAllowanceSchema,
 } from "../src/_generated/ci_pb.js";
+import { ciPayerId } from "../src/provider-account.js";
 import {
 	ciExecutionDigest,
 	ciFinancialPlanHash,
@@ -77,7 +78,7 @@ function snapshot() {
 		observedAt: NOW,
 		validUntil: UNTIL,
 		providerAccounts: [
-			{ providerAccountId: "native:account", limitMicros: 100 },
+			{ providerAccountId: "github:native:account", limitMicros: 100 },
 		],
 		entitlements: [
 			{
@@ -99,6 +100,7 @@ function lease() {
 		offerId: "offer",
 		provider: "github",
 		providerAccountId: "native:account",
+		runsOn: "ubuntu-24.04",
 		jobId: 1,
 		originalRunId: 10,
 		runAttempt: 1,
@@ -136,7 +138,7 @@ function quoteLease(row: Lease) {
 		financialPlanHash: ciFinancialPlanHash(row),
 		providerAccounts: [
 			{
-				providerAccountId: row.providerAccountId,
+				providerAccountId: ciPayerId(row),
 				liabilityMicros: row.reservedPaidMicros,
 			},
 		],
@@ -171,18 +173,18 @@ function runnerCoverage(
 		)
 	);
 }
-function durable() {
+function durable(initial = snapshot()) {
 	const directory = mkdtempSync(join(tmpdir(), "hobo-ci-shared-"));
 	cleanup.push(() => rmSync(directory, { recursive: true, force: true }));
 	const path = join(directory, "parent.sqlite");
 	const first = createSqliteBudgetAdmissionAuthority({
 		path,
-		snapshot: snapshot(),
+		snapshot: initial,
 		now: () => NOW,
 	});
 	const second = createSqliteBudgetAdmissionAuthority({
 		path,
-		snapshot: snapshot(),
+		snapshot: initial,
 		now: () => NOW,
 	});
 	cleanup.push(
@@ -226,7 +228,7 @@ function hosting(
 		validUntil: UNTIL,
 		components: [{ name: "hosting", costMicros: cost }],
 		providerAccounts: [
-			{ providerAccountId: "native:account", liabilityMicros: cost },
+			{ providerAccountId: "github:native:account", liabilityMicros: cost },
 		],
 	});
 	return authority.reserve({
@@ -256,6 +258,14 @@ describe("CI bridge to the shared hosting financial authority", () => {
 		expect(ciReservationId(first)).toMatch(/^ci:sha256:/);
 		retry.runAttempt++;
 		expect(ciReservationId(first)).not.toBe(ciReservationId(retry));
+	});
+	it("binds the financial plan to the execution's selected runner label", () => {
+		const admitted = lease();
+		const redirected = { ...admitted, runsOn: "ubuntu-22.04" };
+		expect(ciReservationId(redirected)).toBe(ciReservationId(admitted));
+		expect(ciFinancialPlanHash(redirected)).not.toBe(
+			ciFinancialPlanHash(admitted),
+		);
 	});
 	it("supports native pipelines with no GitHub identity", () => {
 		const row = lease();
@@ -340,6 +350,47 @@ describe("CI bridge to the shared hosting financial authority", () => {
 		expect(() => hooks.reserve(row)).toThrow("work.cost");
 		expect(first.read(NOW).reservedMicros).toBe(0);
 	});
+	it("keeps independent payer balances through reservation and claim for matching native IDs", () => {
+		const initial = snapshot();
+		const github = initial.providerAccounts[0];
+		if (!github) throw new Error("missing fixture payer");
+		initial.providerAccounts.push({
+			...github,
+			providerAccountId: "depot:native:account",
+		});
+		const { first, second } = durable(initial);
+		hosting(second, 20);
+		const row = lease();
+		row.provider = "depot";
+		row.budgetPolicyDigest = canonicalBudgetPolicyJson(
+			parseBudgetPolicy({
+				...parseBudgetPolicyJson(policy()),
+				constraints: [
+					{
+						key: "provider.cost",
+						workload: "ci",
+						target: "depot:native:account",
+						unit: "USD.micros",
+						maximum: 60,
+					},
+				],
+			}),
+		);
+		const hooks = createCiSharedBudgetHooks({ authority: first, quoteLease });
+		hooks.reserve(row);
+		hooks.claim(row);
+		expect(
+			second
+				.read(NOW)
+				.providerAccounts.map((account) => [
+					account.providerAccountId,
+					account.reservedMicros,
+				]),
+		).toEqual([
+			["github:native:account", 20],
+			["depot:native:account", 60],
+		]);
+	});
 	it("checks narrower provider ceilings against existing parent exposure and actual liability", () => {
 		const { first, second } = durable();
 		hosting(second, 20);
@@ -354,7 +405,7 @@ describe("CI bridge to the shared hosting financial authority", () => {
 							key: "provider.cost",
 							workload: "ci",
 							unit: "USD.micros",
-							target: "native:account",
+							target: "github:native:account",
 							maximum: 90,
 						},
 					],
@@ -447,7 +498,7 @@ describe("CI bridge to the shared hosting financial authority", () => {
 			usageEvidenceRef: "native:overrun",
 			sourceStoppedEvidenceRef: "native:retired",
 			providerAccounts: [
-				{ providerAccountId: "native:account", liabilityMicros: 60 },
+				{ providerAccountId: "github:native:account", liabilityMicros: 60 },
 			],
 		});
 		expect(() => hooks.claim(row)).toThrow("budget.policy.exhausted");
@@ -1079,7 +1130,7 @@ describe("CI bridge to the shared hosting financial authority", () => {
 			usageEvidenceRef: "native:final-ledger",
 			sourceStoppedEvidenceRef: "native:stopped",
 			providerAccounts: [
-				{ providerAccountId: "native:account", liabilityMicros: 120 },
+				{ providerAccountId: "github:native:account", liabilityMicros: 120 },
 			],
 		});
 		expect(first.read(NOW)).toMatchObject({
@@ -1104,7 +1155,7 @@ describe("CI bridge to the shared hosting financial authority", () => {
 			usageEvidenceRef: "native:usage",
 			sourceStoppedEvidenceRef: "native:stop",
 			providerAccounts: [
-				{ providerAccountId: "native:account", liabilityMicros: 20 },
+				{ providerAccountId: "github:native:account", liabilityMicros: 20 },
 			],
 		};
 		expect(() => hooks.settle(row, evidence)).toThrow(
@@ -1114,7 +1165,7 @@ describe("CI bridge to the shared hosting financial authority", () => {
 			hooks.settle(row, {
 				...evidence,
 				providerAccounts: [
-					{ providerAccountId: "foreign", liabilityMicros: 20 },
+					{ providerAccountId: "github:foreign", liabilityMicros: 20 },
 				],
 				entitlementClaims: [
 					{
@@ -1254,7 +1305,7 @@ describe("CI bridge to the shared hosting financial authority", () => {
 				usageEvidenceRef: "native:late-invoice",
 				sourceStoppedEvidenceRef: "native:retired",
 				providerAccounts: [
-					{ providerAccountId: "native:account", liabilityMicros: 25 },
+					{ providerAccountId: "github:native:account", liabilityMicros: 25 },
 				],
 			}),
 		).toMatchObject({
@@ -1341,7 +1392,7 @@ it.skipIf(!process.env.HOBO_TEST_POSTGRES_URL)(
 			validUntil: UNTIL,
 			components: [{ name: "complete", costMicros: 40 }],
 			providerAccounts: [
-				{ providerAccountId: "native:account", liabilityMicros: 40 },
+				{ providerAccountId: "github:native:account", liabilityMicros: 40 },
 			],
 		});
 		await hostingParent.reserve({
@@ -1359,7 +1410,7 @@ it.skipIf(!process.env.HOBO_TEST_POSTGRES_URL)(
 			usageEvidenceRef: "native:final",
 			sourceStoppedEvidenceRef: "native:stop",
 			providerAccounts: [
-				{ providerAccountId: "native:account", liabilityMicros: 80 },
+				{ providerAccountId: "github:native:account", liabilityMicros: 80 },
 			],
 		});
 		expect(await hostingParent.read(NOW)).toMatchObject({

@@ -15,7 +15,7 @@ const DATA_PORT_RULES: ReadonlyArray<{
 }> = [
 	{ match: (p) => /kv/i.test(p), capabilityPort: "kv", require: ["eventual"] },
 	{
-		match: (p) => /object\s*store|blob|bucket|r2/i.test(p),
+		match: (p) => /object\s*store|blob|bucket/i.test(p),
 		capabilityPort: "objectStore",
 		require: ["durable"],
 	},

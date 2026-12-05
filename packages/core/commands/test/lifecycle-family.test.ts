@@ -97,6 +97,7 @@ function runtimeWith(iac: IacProvider): YardRuntime {
 	stores.push(store);
 	return {
 		store,
+		deployment: { kind: "cloud" },
 		actorHost: createInMemoryActorHost(),
 		executor: createInProcessExecutor({ iac }),
 		broker: createInProcessCredentialBroker(),

@@ -3,7 +3,7 @@
 	"provider": { "name": "@hobo/patterns" },
 	"interactions": [
 		{
-			"description": "hobo new starter alias resolves through the catalog",
+			"description": "hobo new resolves a canonical starter ID through the catalog",
 			"request": {
 				"method": "GET",
 				"path": "/patterns/starter.cli.api"
