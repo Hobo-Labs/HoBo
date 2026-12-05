@@ -22,7 +22,6 @@ const TAG_FEATURE = new Map([
 	["web", "authoring-resource:web"],
 	["bindle", "artifact:bindle"],
 	["yard", "artifact:yard"],
-	["azure", "artifact:yard"],
 	["sqlite", "property:durable"],
 	["hono", "authoring-resource:api"],
 ]);

@@ -2,34 +2,34 @@
 
 These four examples drive the static `/examples/` Home Station console. Each
 `apps/<id>/` folder owns display metadata, a Bindle definition with its
-executable runtime routes, and sparse deployment policy. `yards.json` is the registered
-provider-specific Yard pool; each Yard has exactly one provider, while a
-Junction composes the Yards selected by policy.
+executable runtime routes, and sparse deployment policy. `yards.json` lists the hosting previews the static console can display. The [Station module](station.deploy.ts) imports the executable Yards.
 
 ## Environment Station authoring (Pool Code)
 
-Pool Code shows the minimum deploy surface — import provider plugins and list
-them. Capabilities / resource-class matching stay inside provider packages
-(`EQUIVALENCE_CLASSES` → Matching default Resource Definitions).
+Pool Code imports each selected target that supplies a configured deployment module. Targets that run through the preview runtime display their preview status.
 
 ```ts
-import { station } from "@hobo/stations";
-import { cloudflare } from "@hobo/cloud-cloudflare";
-import { lakebed } from "@hobo/cloud-lakebed";
+import { defineStation } from "@hobo/stations/yard";
+import cloudflare from "./yards/cloudflare.deploy.js";
 
-export default station({
-  yards: [lakebed, cloudflare],
+export default defineStation("examples", {
+  yards: [cloudflare],
 });
 ```
 
-Local helpers:
+Station authors import configured Yard objects. A provider package owns its Alchemy provider layer and the mappings from Bindle primitives to its resources. This workspace also contains catalog entries used by the Examples site. [Station declaration](station.deploy.ts) · [Yard modules](yards/)
 
-- `environment-station.ts` / `station.ts` — Examples alias so samples can write
-  `station({ yards })` without changing ADR-0131 `@hobo/stations` Bindles.
-- `yards/<target>.deploy.ts` — one-line default re-exports from real
-  `@hobo/cloud-*` packages (no thin tokens).
+## Route checkout by budget
 
-Canonical sample: `station.deploy.ts`.
+From the repository root, run `pnpm --filter @hobo/example-try-site routing:demo` with Docker running. The [checkout Station](checkout.station.ts) imports the [AWS Yard](checkout/aws-yard.ts) and [Cloudflare Yard](checkout/cloudflare-yard.ts). Each maps the same [checkout Bindle](checkout/application.ts) to a different HTTP runtime. Alchemy deploys the Worker to workerd and the Lambda to the local AWS emulator. The command prints the deployment URLs and the greeting each selected service returns.
+
+The price estimates and credits are test inputs, in monthly US dollars. With a $5 cap and $8 in credits, AWS has a net estimate of $0. When the credits expire, Cloudflare’s $3 estimate wins. Lower the cap to $2 and the gateway returns 503. The gateway checks endpoint health with `HEAD` before selecting an offer and forwards `GET /checkout` only on an affordable route.
+
+If a deployment URL shows `unavailable`, the gateway excludes it. For local Lambda, find the Floci container with `docker ps` and inspect `docker logs <container>`. If it reports `No space left on device`, free space on Docker’s data volume so the emulator can stage the handler, then rerun the demo.
+
+To try a different pool, remove a Yard from `checkout.station.ts` or import your own. The [team Yard fixture](test/fixtures/team-yard.ts) implements a third-party Alchemy resource. Its [integration test](test/budget-route.test.ts) deploys the resource, reads the resulting endpoint and checks how many requests arrive.
+
+The [AWS Stack](checkout/aws.alchemy.run.ts) and [Cloudflare Stack](checkout/cloudflare.alchemy.run.ts) are also Alchemy entrypoints for accounts you control. Alchemy’s `plan` previews changes and `deploy` applies them with the selected profile and stage. [Alchemy CLI](https://alchemy.run/cli) · [Profiles](https://alchemy.run/environments/profiles)
 
 ## Temporary / agent stamps (no permanent tokens)
 
@@ -54,8 +54,7 @@ To add an example:
    policy; `maxReplicas` limits independent host previews and `maxConcurrent`
    only limits bootstrap workers. Redundancy and routing values are placement
    intent here; the static demo does not implement cross-host failover or mirroring.
-4. Add the Yard ids the example may use. An omitted allow-list means any Yard
-   in its declared Junction, never every provider automatically.
+4. To limit the static preview menu, select entries from `yards.json`. To add a deployment target, import a configured Yard object into the Station.
 5. Run `pnpm --prefix examples/try-site test` and the site tests/build.
 
 GitHub Pages never receives provider credentials.

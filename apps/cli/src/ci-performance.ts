@@ -3,7 +3,6 @@ import {
 	type CiSignalId,
 	DEFAULT_JOB_TIME_OPTIONS,
 	DEFAULT_SIGNAL_THRESHOLDS,
-	jobTimes,
 	median,
 	runnerTimes,
 	type SignalThresholds,
@@ -13,6 +12,10 @@ import {
 	SIGNAL_DIMENSIONS,
 	signalBreakdown,
 } from "@hobo/ci-core/insights/breakdown";
+import {
+	GITHUB_JOB_TIME_BASELINE,
+	jobTimes,
+} from "@hobo/ci-gh-actions/runner-usage";
 import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import { noRelaySelected, selectRelay, stopping } from "./ci-activity.js";
@@ -208,7 +211,7 @@ export function performanceLines(
 	signals: SignalReportView,
 	heading: string,
 ): readonly string[] {
-	const baseline = DEFAULT_JOB_TIME_OPTIONS.baselineKey;
+	const baseline = GITHUB_JOB_TIME_BASELINE;
 	const against = runnersAgainstBaseline(times.jobs);
 	const lines = [heading];
 	lines.push(
@@ -290,7 +293,7 @@ function performanceData(times: JobTimesView, signals: SignalReportView) {
 	return {
 		times,
 		againstBaseline: {
-			baseline: DEFAULT_JOB_TIME_OPTIONS.baselineKey,
+			baseline: GITHUB_JOB_TIME_BASELINE,
 			runners: runnersAgainstBaseline(times.jobs),
 		},
 		signals,

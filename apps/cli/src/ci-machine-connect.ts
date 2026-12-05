@@ -41,7 +41,7 @@ import {
 	pinnedMacosRunnerProgram,
 } from "@hobo/ci-gh-actions/machine-worker/macos";
 import type { CommandResult } from "@hobo/commands";
-import { githubAppInstallationRef } from "@hobo/core";
+import { githubAppInstallationRef } from "@hobo/secrets-locators/github-app";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import {
 	CI_MACHINE_COMMAND,
