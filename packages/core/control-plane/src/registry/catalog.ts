@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { EventStore } from "@hobo/core";
+import { type EventStore, isUnavailablePricingUnit } from "@hobo/core";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import {
 	CLOUD_EVENTS,
@@ -130,7 +130,7 @@ function normalizedPricingStatus(
 	price: string,
 	status: JsonValue | undefined,
 ): ResourceDefinition["cost"]["pricingStatus"] {
-	if (!sku.trim() || !unit.trim() || unit === "unknown" || !price.trim())
+	if (!sku.trim() || isUnavailablePricingUnit(unit) || !price.trim())
 		return "unknown";
 	return parsePricingStatus(status) ?? "estimate";
 }
