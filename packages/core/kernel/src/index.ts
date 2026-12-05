@@ -269,6 +269,7 @@ export {
 	parseIsoInstant,
 	parseScheduleId,
 	parseTimerId,
+	ScheduleConflictError,
 } from "./ports/clock.js";
 export type {
 	BuildSpec as ProviderBuildSpec,

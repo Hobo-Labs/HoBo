@@ -1,32 +1,3 @@
-/**
- * The `hobo:scheduler` provider export — the payload a component actually sends.
- *
- * `scheduler.test.ts` drives the typed TypeScript surface. This covers the
- * other one: the export table a wasm component calls through, where arguments
- * arrive as an untyped JSON value that crossed a WIT boundary and nothing has
- * checked them yet.
- *
- * Three properties carry the weight:
- *
- * **Both spellings of every field are accepted.** WIT records are snake_case
- * (`every_ms`), and TypeScript callers write camelCase (`everyMs`). A guest
- * generated from the WIT and a host-side caller are both legitimate clients of
- * the same port, so refusing either would make the port unusable from one side
- * — and silently picking one spelling would make a job that *looks* registered
- * never fire.
- *
- * **A missing or non-numeric interval is refused, not defaulted.** There is no
- * safe default period: too short burns CPU on a schedule nobody asked for, too
- * long silently delays work the caller believes is running. `everyMs` is the
- * one field with no sensible fallback, so it is the one that throws.
- *
- * **`cron(expr)` fails closed.** The WIT surface has a cron-expression form and
- * this runtime has no parser for it (a recorded v1 limitation, D14). Accepting
- * the call and ignoring the expression would register nothing while reporting
- * success — a scheduled job that never runs and never explains why. The
- * refusal quotes the expression so the caller can see which schedule was
- * dropped.
- */
 import {
 	CronExpressionUnsupportedError,
 	type FiredTimer,
@@ -75,24 +46,25 @@ describe("registering an interval", () => {
 	});
 
 	it("accepts the snake_case spelling a WIT guest sends", () => {
-		// A guest generated from the WIT record sends `every_ms`. Refusing it
 		const { port } = fixture();
 		expect(
 			port?.every({ scheduleId: "nightly", every_ms: 1_000 }).scheduleId,
 		).toBe(parseScheduleId("nightly"));
 	});
 
-	it("prefers camelCase when a caller sends both", () => {
-		const { port, scheduler } = fixture();
-		port?.every({ scheduleId: "nightly", everyMs: 1_000, every_ms: 5_000 });
-		const fires: FiredTimer[] = [];
-		scheduler.registerJob(
-			parseScheduleId("nightly"),
-			{ everyMs: 1_000 },
-			(fire) => fires.push(fire),
-		);
-		scheduler.advance(1_000);
-		expect(fires).toHaveLength(1);
+	it("rejects conflicting interval spellings", () => {
+		const { port } = fixture();
+		expect(() =>
+			port?.every({ scheduleId: "nightly", everyMs: 1_000, every_ms: 5_000 }),
+		).toThrow(TypeError);
+	});
+
+	it("accepts equivalent interval spellings", () => {
+		const { port } = fixture();
+		expect(
+			port?.every({ scheduleId: "nightly", everyMs: 1_000, every_ms: 1_000 })
+				.scheduleId,
+		).toBe("nightly");
 	});
 
 	it("registers a job that actually fires on the clock", () => {
@@ -118,10 +90,41 @@ describe("registering an interval", () => {
 		).not.toThrow();
 	});
 
-	it("omits the start offset when it is not a number", () => {
+	it("rejects a malformed start offset", () => {
 		const { port } = fixture();
 		expect(() =>
 			port?.every({ scheduleId: "a", everyMs: 1_000, startAtMs: "soon" }),
+		).toThrow(TypeError);
+		expect(() =>
+			port?.every({ scheduleId: "a", everyMs: 1_000, startAtMs: null }),
+		).toThrow(TypeError);
+	});
+
+	it("rejects conflicting start offsets", () => {
+		const { port } = fixture();
+		expect(() =>
+			port?.every({
+				scheduleId: "a",
+				everyMs: 1_000,
+				startAtMs: 500,
+				start_at_ms: 600,
+			}),
+		).toThrow(TypeError);
+	});
+
+	it("rejects unsupported jitter", () => {
+		const { port } = fixture();
+		expect(() =>
+			port?.every({ scheduleId: "a", everyMs: 1_000, jitterMs: 50 }),
+		).toThrow(TypeError);
+		expect(() =>
+			port?.every({ scheduleId: "b", everyMs: 1_000, jitter_ms: 50 }),
+		).toThrow(TypeError);
+	});
+
+	it("accepts explicit zero jitter", () => {
+		expect(() =>
+			fixture().port?.every({ scheduleId: "a", everyMs: 1_000, jitterMs: 0 }),
 		).not.toThrow();
 	});
 });
@@ -149,6 +152,12 @@ describe("intervals the port refuses", () => {
 		for (const payload of [[], "nightly", 1_000, null]) {
 			expect(() => fixture().port?.every(payload)).toThrow(TypeError);
 		}
+	});
+
+	it("refuses a non-string schedule id", () => {
+		expect(() =>
+			fixture().port?.every({ scheduleId: 123, everyMs: 1_000 }),
+		).toThrow(TypeError);
 	});
 
 	it("refuses an empty schedule id", () => {
