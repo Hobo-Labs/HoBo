@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package hobo.providers.sigv4;
+
+message SigV4SigningProof {
+  string amz_date = 1;
+  string credential_scope = 2;
+  string signed_headers = 3;
+  string signature = 4;
+}

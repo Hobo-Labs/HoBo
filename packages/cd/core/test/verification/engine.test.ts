@@ -74,7 +74,7 @@ function harness(
 }
 
 function latencySource(canary: readonly number[]) {
-	return new ScriptedHealthSource(HealthSourceKind.PROMETHEUS, ({ cohort }) =>
+	return new ScriptedHealthSource(HealthSourceKind.EXTENSION_1, ({ cohort }) =>
 		cohort === Cohort.CANARY
 			? samples(canary)
 			: cohort === Cohort.BASELINE
@@ -163,7 +163,7 @@ describe("verification engine: canary vs baseline", () => {
 describe("verification engine fails closed (I5)", () => {
 	it("health source returns no data → FAIL; no qualification (§10)", async () => {
 		const h = harness([
-			new ScriptedHealthSource(HealthSourceKind.PROMETHEUS, () => samples([])),
+			new ScriptedHealthSource(HealthSourceKind.EXTENSION_1, () => samples([])),
 		]);
 		await h.engine.start(
 			{
@@ -183,7 +183,7 @@ describe("verification engine fails closed (I5)", () => {
 
 	it("deadline → INCONCLUSIVE, which does not qualify", async () => {
 		const h = harness([
-			new ScriptedHealthSource(HealthSourceKind.PROMETHEUS, () =>
+			new ScriptedHealthSource(HealthSourceKind.EXTENSION_1, () =>
 				samples([0.01, 0.01]),
 			),
 		]);
@@ -213,7 +213,7 @@ describe("verification engine fails closed (I5)", () => {
 	it("an unavailable source is retried each tick; recovery completes on the late data", async () => {
 		let down = true;
 		const h = harness([
-			new ScriptedHealthSource(HealthSourceKind.PROMETHEUS, () =>
+			new ScriptedHealthSource(HealthSourceKind.EXTENSION_1, () =>
 				down ? unavailable() : samples([0.01, 0.02, 0.01]),
 			),
 		]);
@@ -240,7 +240,7 @@ describe("verification engine fails closed (I5)", () => {
 
 	it("a source that stays down fails at the deadline", async () => {
 		const h = harness([
-			new ScriptedHealthSource(HealthSourceKind.PROMETHEUS, () => "throw"),
+			new ScriptedHealthSource(HealthSourceKind.EXTENSION_1, () => "throw"),
 		]);
 		await h.engine.start(
 			{
@@ -312,7 +312,7 @@ describe("verification engine fails closed (I5)", () => {
 			],
 		});
 		const h = harness([
-			new ScriptedHealthSource(HealthSourceKind.PROMETHEUS, () =>
+			new ScriptedHealthSource(HealthSourceKind.EXTENSION_1, () =>
 				samples([0.5, 1.5, 8]),
 			),
 		]);
@@ -494,4 +494,41 @@ describe("durability and idempotency", () => {
 		});
 		expect(replayVerification(tampered)?.matches).toBe(false);
 	});
+});
+
+it("dispatches and replays an imported custom metric source by its stable ID", async () => {
+	let calls = 0;
+	const source: HealthSource = {
+		kind: "warehouse.latency",
+		async query(input) {
+			calls++;
+			return {
+				ok: true,
+				value: { values: [2, 3, 4], fromMs: input.fromMs, toMs: input.toMs },
+			};
+		},
+	};
+	const h = harness([source]);
+	const spec = thresholdSpec();
+	const health = spec.thresholds[0]?.query;
+	if (!health) throw new Error("invalid metric fixture");
+	health.source = HealthSourceKind.UNSPECIFIED;
+	health.sourceRef = source.kind.toString();
+	const id = await h.engine.start(
+		{
+			spec,
+			freightId: fid("sha256:custom"),
+			campId: camp("camp-custom"),
+			cohortAware: false,
+		},
+		h.ctx,
+	);
+	h.time.advance(10 * MINUTE);
+	await h.engine.tick(h.ctx);
+	expect(calls).toBeGreaterThan(0);
+	const events = h.store.events(CD_STREAMS.verification(id));
+	expect(
+		events.some((event) => bodyObject(event.data).source === source.kind),
+	).toBe(true);
+	expect(replayVerification(events).matches).toBe(true);
 });
