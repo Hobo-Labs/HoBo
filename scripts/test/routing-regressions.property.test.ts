@@ -1105,7 +1105,7 @@ describe("routing regressions, one property per fixed bug", () => {
 		);
 	});
 
-	it("R29 2026-12-05: a batch does not fill a small pool past the wave limit when GitHub-hosted is busy", async () => {
+	it("R31 2026-12-05: a batch does not fill a small pool past the wave limit when GitHub-hosted is busy", async () => {
 		await fc.assert(
 			fc.asyncProperty(
 				fc.integer({ min: 1, max: 4 }),
@@ -1133,7 +1133,7 @@ describe("routing regressions, one property per fixed bug", () => {
 					assert.equal(decision, undefined);
 				},
 			),
-			{ seed: SEED + 29, numRuns: 30 },
+			{ seed: SEED + 31, numRuns: 30 },
 		);
 	});
 });

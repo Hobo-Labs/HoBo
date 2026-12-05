@@ -104,6 +104,7 @@ Each property in `scripts/test/routing-regressions.property.test.ts` names the b
 | R25 | HOB-23 | selection by start wait alone sent a 60-minute job to the pool that starts it first |
 | R26 | HOB-23 | a faster pool in a dearer price class won over free capacity |
 | R27 | #3487 | a merge-group batch chose a pool too small to absorb it while GitHub-hosted was idle |
+| R31 | #3500 | a merge-group batch chose a pool too small to absorb it while GitHub-hosted was busy (run 47452986766: 16 jobs on one idle `hobo` runner) |
 
 ## Work conservation and the job matcher
 
@@ -163,7 +164,7 @@ Blacksmith (`blacksmith-2vcpu-ubuntu-2404`) and Depot (`depot-ubuntu-24.04`) are
 ## Known gaps
 
 - `main-gate-workspace-shards.test.ts` and `routing-replay.test.ts` broke on 4b6fabb07 and were repaired by #3466's test hunks; they are ordinary tests, not properties.
-- The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (R17), not model-checked. The merge-group adapter's batch-fit and waiting-job claim rules are tested (R27, R29 and `equal-capacity-routing.test.ts`), not modeled.
+- The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (R17), not model-checked. The merge-group adapter's batch-fit and waiting-job claim rules are tested (R27, R31 and `equal-capacity-routing.test.ts`), not modeled.
 - The adapter's observations (`poolHealth`, `takingJobs`, runner-page parsing) are tested, not proven.
 - Completion estimates have no production data source yet (see above).
 - TLC bounds: four pools, one slot each. The model has one queued job at a time and treats every pool as eligible for it; per-pool label differences are covered by the generated tests, not the model.
