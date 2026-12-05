@@ -51,6 +51,7 @@ export interface AwsHttpResolvedDependency {
 		| "job";
 	readonly physicalName: string;
 	readonly definitionArn?: string;
+	readonly busTopics?: readonly string[];
 	readonly allow: readonly string[];
 }
 export interface AwsHttpSource {
@@ -192,14 +193,33 @@ function defineAwsApplicationSource<Requirements>(
 				)
 					throw new Error("AWS job definition is unavailable");
 			}
-			const resolved: AwsHttpResolvedDependency & { definitionArn?: string } = {
+			const resolved: AwsHttpResolvedDependency & {
+				definitionArn?: string;
+				busTopics?: readonly string[];
+			} = {
 				name: binding.name,
 				kind: binding.kind,
 				physicalName,
 				allow: binding.allow,
 			};
 			if (definitionArn !== undefined) resolved.definitionArn = definitionArn;
+			if (binding.busTopics !== undefined)
+				resolved.busTopics = binding.busTopics;
 			apply(arrayPush, result, [freeze(resolved)]);
+		}
+		for (let left = 0; left < result.length; left++) {
+			const first = result[left];
+			if (!first?.busTopics) continue;
+			for (let right = left + 1; right < result.length; right++) {
+				const second = result[right];
+				if (
+					second?.busTopics &&
+					JSON.stringify(first.busTopics) ===
+						JSON.stringify(second.busTopics) &&
+					first.physicalName !== second.physicalName
+				)
+					throw new Error("AWS topic bus tables must match");
+			}
 		}
 		return freeze(result);
 	};
