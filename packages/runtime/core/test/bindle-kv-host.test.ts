@@ -81,12 +81,23 @@ it.each([
 			},
 			verify: () => true,
 		});
-		expect(result).toEqual({ status: "unknown" });
+		expect(result).toEqual({ status: "not-started" });
 		expect(instantiate).not.toHaveBeenCalled();
 		expect(await scope.wit.get("key")).toEqual({
-			tag: "denied",
-			val: "forbidden",
+			tag: "ok",
+			val: undefined,
 		});
+		expect(
+			await start(scope.wit, {
+				component: {
+					digest: `sha256:${"a".repeat(64)}`,
+					imports: [BINDLE_KV_WIT_INTERFACE],
+					instantiate,
+				},
+				verify: () => true,
+			}),
+		).toEqual({ status: "started", value: "started" });
+		expect(instantiate).toHaveBeenCalledTimes(1);
 	} finally {
 		timer.mockRestore();
 		vi.unstubAllGlobals();

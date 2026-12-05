@@ -492,7 +492,7 @@ export async function instantiateBindleKvAsync<T>(
 	},
 ): Promise<
 	| { readonly status: "started"; readonly value: T }
-	| { readonly status: "busy" | "unknown" }
+	| { readonly status: "busy" | "not-started" | "unknown" }
 > {
 	return startAsyncComponent(host, options, {
 		interfaceName: BINDLE_KV_WIT_INTERFACE,

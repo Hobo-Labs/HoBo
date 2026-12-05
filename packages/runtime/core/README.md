@@ -854,16 +854,18 @@ provider, callback authority or storage isolation. The scope also exposes a
 outcomes and explicit unknown mutation outcomes. `instantiateBindleKvAsync`
 connects this host to a factory after the caller independently verifies the
 captured component digest, import list and factory. It requires JavaScript
-Promise Integration, serializes startup with the scope's outstanding calls, and
-returns `unknown` and revokes the scope if startup times out, fails, or returns
-with operations still outstanding. The host must reconcile uncertain mutations
-and create a new scope before retrying. A caller must not use the scope from
-another component during startup. The bounded `BindleKvStartup` model describes
+Promise Integration and serializes startup with the scope's outstanding calls.
+It returns `not-started` when the deadline cannot be established or expires
+before invoking the component; the caller may retry if the scope remains
+available. After invocation, a timeout, failure, or return with operations still
+outstanding yields `unknown` and revokes the scope. The host must reconcile
+uncertain mutations and create a new scope before retrying. A caller must not
+use the scope from another component during startup. The bounded `BindleKvStartup` model describes
 startup fencing, not component identity, provider behavior or a proof of the
 implementation. For a component with both key-value and bucket imports, use
 `instantiateBindleStorageAsync` with both independently verified scopes.
 `instantiateBindleStorageQueueAsync` adds a scoped queue to the same verified
-startup and fences all three scopes if startup fails or times out.
+startup and fences all three scopes if startup fails or times out after invocation.
 `instantiateBindleMessagingStorageAsync` additionally binds the async topic
 host and fences all four scopes together. `instantiateBindleQueueAsync` starts
 a queue-only component under the same

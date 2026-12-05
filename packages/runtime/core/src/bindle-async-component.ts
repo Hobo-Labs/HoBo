@@ -25,7 +25,7 @@ export interface AsyncComponentOptions<T, Imports, Host> {
 }
 export type AsyncComponentStart<T> =
 	| { readonly status: "started"; readonly value: T }
-	| { readonly status: "busy" | "unknown" };
+	| { readonly status: "busy" | "not-started" | "unknown" };
 const lifecycles = new WeakMap<object, AsyncComponentLifecycle>();
 const apply = Reflect.apply;
 const descriptor = Object.getOwnPropertyDescriptor;
@@ -220,9 +220,16 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 			scope.fail();
 		}
 	};
+	let workDispatched = false;
+	let deadlineExpired = false;
 	const work = Promise.resolve().then(async () => {
-		if (scopes.some((scope) => !scope.available()) || now() >= deadline)
+		if (
+			deadlineExpired ||
+			scopes.some((scope) => !scope.available()) ||
+			now() >= deadline
+		)
 			throw new Error(`${prefix}.start_timeout`);
+		workDispatched = true;
 		const value = await captured.instantiate(table);
 		if (
 			scopes.some((scope) => !scope.available() || scope.occupied()) ||
@@ -234,7 +241,8 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const timedOut = new Promise<never>((_resolve, reject) => {
 		const expire = () => {
-			fail();
+			deadlineExpired = true;
+			if (workDispatched) fail();
 			reject(new Error(`${prefix}.start_timeout`));
 		};
 		try {
@@ -251,6 +259,7 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 		}
 		return { status: "started", value };
 	} catch {
+		if (!workDispatched) return { status: "not-started" };
 		fail();
 		return { status: "unknown" };
 	} finally {

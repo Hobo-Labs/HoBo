@@ -100,6 +100,12 @@ try {
 		`${config}\nINVARIANT WitnessTimerFailure\n`,
 		"WitnessTimerFailure",
 	);
+	check(
+		"BindleKvStartupWitnessRetryAfterFailure",
+		model,
+		`${config}\nINVARIANT WitnessRetryAfterFailure\n`,
+		"WitnessRetryAfterFailure",
+	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }
