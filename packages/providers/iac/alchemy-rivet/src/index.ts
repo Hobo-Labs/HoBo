@@ -47,6 +47,17 @@ export type {
 	RivetSchedulerTransport,
 } from "@hobo/runtime-rivet";
 export {
+	createRivetHttpSchedulerApplication,
+	isRivetHttpSchedulerApplication,
+	type RivetHttpSchedulerApplication,
+	type RivetHttpSchedulerOptions,
+	type RivetSchedulerHttpEntrypoint,
+} from "./rivet-http-scheduler.js";
+export {
+	createRivetHttpSchedulerMappers,
+	type RivetHttpSchedulerMapperOptions,
+} from "./rivet-http-scheduler-mapper.js";
+export {
 	bindRivetSchedulerSource,
 	createRivetSchedulerMapper,
 	type RivetSchedulerSource,
