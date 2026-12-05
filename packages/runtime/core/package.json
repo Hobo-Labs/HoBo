@@ -87,6 +87,14 @@
 		"./job-wit-host": {
 			"types": "./dist/job-wit-host.d.ts",
 			"default": "./dist/job-wit-host.js"
+		},
+		"./bindle-job-grants": {
+			"types": "./dist/bindle-job-grants.d.ts",
+			"default": "./dist/bindle-job-grants.js"
+		},
+		"./bindle-job-host": {
+			"types": "./dist/bindle-job-host.d.ts",
+			"default": "./dist/bindle-job-host.js"
 		}
 	},
 	"publishConfig": {
