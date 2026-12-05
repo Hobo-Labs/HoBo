@@ -107,7 +107,8 @@ try {
   copyFileSync(path.join(models, 'PoolRouting.tla'), path.join(scratch, 'PoolRouting.tla'));
   for (const [mutation, expected] of Object.entries(MUTATIONS)) {
     writeFileSync(path.join(scratch, 'Mutant.cfg'), `CONSTANTS\n    Agent37 = "agent37"\n    Boat = "boat"\n    Box = "box"\n    Trunk = "hobo-trunk"\n    Size = 4\n    Cap = 1\n    Mutation = "${mutation}"\nINIT Init\nNEXT Next\nINVARIANTS\n${INVARIANTS.map((name) => `    ${name}`).join('\n')}\n`);
-    const run = spawnSync('java', ['-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1', '-fp', '0', '-config', 'Mutant.cfg', 'PoolRouting.tla'], { cwd: scratch, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const uniqueMutationMetadir = path.join(scratch, `${mutation}-states`);
+    const run = spawnSync('java', ['-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1', '-fp', '0', '-metadir', uniqueMutationMetadir, '-config', 'Mutant.cfg', 'PoolRouting.tla'], { cwd: scratch, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     const log = `${run.stdout}\n${run.stderr}`;
     const violated = log.match(/Invariant (\w+) is violated/u)?.[1];
     if (!violated || !expected.includes(violated)) {
