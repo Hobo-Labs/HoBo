@@ -118,11 +118,11 @@ describe("npm tarball parse boundary", () => {
 });
 
 describe("npm traffic routing profile", () => {
-	it("is kind other, declares no offering and no fallback, and every offering absent", () => {
+	it("preserves its provider ID, declares no offering and no fallback, and every offering absent", () => {
 		const profile = parseTrafficRoutingProviderProfile(
 			JSON.parse(JSON.stringify(NPM_TRAFFIC_ROUTING_PROFILE)),
 		);
-		expect(profile.provider).toBe("other");
+		expect(profile.provider).toBe("npm");
 		expect(profile.offerings).toEqual([]);
 		expect(profile.fallbacks).toEqual([]);
 		expect(

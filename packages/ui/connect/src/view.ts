@@ -5,17 +5,6 @@ import {
 	providerLabel,
 } from "./steps.js";
 
-// The exact component a step needs, generated from the step itself.
-//
-// A step is data the flow owns; its view is derived from it: only the fields
-// that step is missing, the one choice it asks for, and the actions that move
-// it. The browser renders a view with vercel-labs/ui (UI SDK) parts — Field,
-// Input, PasswordInput, RadioGroup, Button, Progress — so every control is
-// named and an agent can operate the same page through `createAgent` and
-// WebMCP. Nothing in a view is a secret value: a secret field arrives empty and
-// leaves through `connect.submit` straight to the flow, which writes it to the
-// owner's secret store.
-
 export interface ViewAction {
 	readonly action: ConnectActionName;
 	readonly label: string;
@@ -54,7 +43,7 @@ const cancel: ViewAction = {
 };
 
 export function stepView(step: ConnectStep): StepView {
-	const provider = providerLabel(step.provider);
+	const provider = step.providerLabel ?? providerLabel(step.provider);
 	const base = {
 		step: step.kind,
 		provider: step.provider,
@@ -134,42 +123,19 @@ export function stepView(step: ConnectStep): StepView {
 				],
 			};
 		}
-		case "create-github-app":
+		case "provider-consent":
 			return {
 				...base,
-				title: `Create ${step.appName}`,
-				description: "GitHub registers the App from a manifest HoBo reviewed",
-				explanation: [
-					`GitHub will ask you to confirm an App owned by ${step.owner} with the permissions and events HoBo CI needs.`,
-					`When you confirm, GitHub returns its credentials once, and HoBo stores them in ${step.store} before this page says anything else.`,
-				],
+				title: step.title,
+				description: step.description,
+				explanation: step.explanation,
 				actions: [
 					{
 						action: "connect.start",
-						label: "Continue on GitHub",
+						label: step.actionLabel,
 						variant: "primary",
 						submits: false,
-						confirm: `Opens GitHub to create the ${step.appName} App owned by ${step.owner}.`,
-					},
-					cancel,
-				],
-			};
-		case "authorize-vercel":
-			return {
-				...base,
-				title: "Authorize HoBo on Vercel",
-				description: "Vercel asks you to install HoBo CD",
-				explanation: [
-					`Vercel will ask you to allow HoBo CD to manage projects${step.team === undefined ? "" : ` in the team ${step.team}`}.`,
-					`The access it grants is stored in ${step.store}; the Vercel junction reads the token for each convergence.`,
-				],
-				actions: [
-					{
-						action: "connect.start",
-						label: "Continue on Vercel",
-						variant: "primary",
-						submits: false,
-						confirm: "Opens Vercel to install HoBo CD on your account or team.",
+						confirm: step.confirm,
 					},
 					cancel,
 				],

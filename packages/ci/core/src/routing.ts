@@ -21,6 +21,7 @@ import {
 	ciBudgetPolicy,
 	ciRoutingObjective,
 } from "./policy.js";
+import type { CiProviderRegistry } from "./provider-contract.js";
 import { sandboxReservationQuote } from "./sandbox-pricing.js";
 
 export const ACTIVE_STATES = new Set([
@@ -42,6 +43,7 @@ export type CiRoutingRefusal = Pick<
 	"code" | "reason" | "offerId"
 >;
 export interface CiRoutingOptions {
+	providers: CiProviderRegistry;
 	/** A plan requiring a native bound is never execution authorization. */
 	phase?: "plan" | "admit";
 	attempt?: number;
@@ -104,7 +106,7 @@ export function route(
 	account: Account,
 	leases: readonly Lease[],
 	now: string,
-	options: CiRoutingOptions = {},
+	options: CiRoutingOptions = { providers: new Map() },
 ) {
 	const refuse = (code: string, reason: string, offerId = "") => {
 		options.onRefusal?.({ code, reason, offerId });
@@ -220,6 +222,14 @@ export function route(
 		providerExposures.set(target, (providerExposures.get(target) ?? 0) + spent);
 	}
 	const candidates = account.offers.flatMap((offer) => {
+		if (!options.providers.has(offer.provider)) {
+			refuse(
+				"ci.provider-not-installed",
+				"CI provider is not installed",
+				offer.id,
+			);
+			return [];
+		}
 		if (
 			!offer.enabled ||
 			!offer.bridgeAcknowledged ||
@@ -398,7 +408,7 @@ export function route(
 	// An authored shared policy ranks every admitted offer by its objective.
 	const preferred = common
 		? candidates
-		: preferRunnerTierCandidates(candidates);
+		: preferRunnerTierCandidates(candidates, options.providers);
 	if (preferred.length === 0) return undefined;
 	const cost = (
 		candidate: (typeof candidates)[number],
@@ -455,30 +465,23 @@ export function route(
 	};
 }
 
-function runnerTierCandidateRank(offer: Offer): number | undefined {
-	if (
-		offer.provider === "hobo-box-worker" ||
-		offer.backend === "isolated-container"
-	)
-		return 0;
-	if (offer.provider === "kubernetes" && offer.backend === "gh-actions")
-		return 1;
-	if (offer.provider === "github") return 2;
-	return undefined;
-}
-
 function preferRunnerTierCandidates<T extends { offer: Offer }>(
 	candidates: readonly T[],
+	providers: CiProviderRegistry,
 ): T[] {
 	let best: number | undefined;
 	for (const candidate of candidates) {
-		const rank = runnerTierCandidateRank(candidate.offer);
+		const rank = providers
+			.get(candidate.offer.provider)
+			?.rank?.(candidate.offer);
 		if (rank === undefined) continue;
 		if (best === undefined || rank < best) best = rank;
 	}
 	if (best === undefined) return [...candidates];
 	return candidates.filter((candidate) => {
-		const rank = runnerTierCandidateRank(candidate.offer);
+		const rank = providers
+			.get(candidate.offer.provider)
+			?.rank?.(candidate.offer);
 		return rank === undefined || rank === best;
 	});
 }
