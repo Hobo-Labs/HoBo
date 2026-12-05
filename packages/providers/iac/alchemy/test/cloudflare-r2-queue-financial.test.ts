@@ -25,8 +25,8 @@ import {
 	createAlchemyIacProvider,
 	type FinancialPlan,
 } from "../src/index.js";
-import { application } from "./fixtures/cloudflare-r2-queue-app.js";
 import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";
+import { application } from "./fixtures/cloudflare-r2-queue-app.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 function stub<R extends ResourceLike>(resource: ResourceClass<R>) {

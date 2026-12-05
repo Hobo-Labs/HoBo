@@ -12,8 +12,8 @@ import {
 	createSqliteDocumentExecutor,
 	type SqliteDocumentDatabase,
 } from "@hobo/data-sqlite/atomic-document";
-import { acceptSynchronousTrue } from "./synchronous-result.js";
 import type { CloudflareWorkerDocumentHost } from "./cloudflare-runtime.js";
+import { acceptSynchronousTrue } from "./synchronous-result.js";
 
 export interface CloudflareD1DocumentStatement {
 	bind(...parameters: string[]): CloudflareD1DocumentStatement;
