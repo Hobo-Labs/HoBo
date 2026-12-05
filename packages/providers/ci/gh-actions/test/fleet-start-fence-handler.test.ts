@@ -9,15 +9,10 @@ import { join, resolve } from "node:path";
 import {
 	AssignmentEventType,
 	parseCapacityGroup,
-	parseCiDemand,
 	parseControllerIncarnation,
 	parseEffect,
-	parseExecutionKey,
-	parseExecutionProfile,
 	parseOfferAdmission,
 	parseOutbox,
-	parseRunnerSlot,
-	SqliteStrictFleetStore,
 } from "@hobo/ci-core/fleet";
 import {
 	afterAll,
@@ -32,6 +27,13 @@ import {
 	createStartFenceHandler,
 	type StartFencePolicy,
 } from "../src/fleet/start-fence-handler.js";
+import {
+	parseCiDemand,
+	parseExecutionKey,
+	parseExecutionProfile,
+	parseRunnerSlot,
+	SqliteStrictFleetStore,
+} from "../src/fleet/wire.js";
 import { type GithubTransport, githubApiUrl } from "../src/github.js";
 import { createRelayHandler } from "../src/http-handler.js";
 

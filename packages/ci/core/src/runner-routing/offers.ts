@@ -4,50 +4,8 @@ import type { Account, Lease } from "../_generated/ci_pb.js";
 import { ciBudgetPolicy, ciRoutingObjective } from "../policy.js";
 import { ACTIVE_STATES, shouldCountLocalUsage } from "../routing.js";
 import type { RunnerProviderState } from "./balance.js";
-import {
-	RUNNER_FINANCIAL_MODELS,
-	type RunnerFinancialModel,
-	type RunnerProviderRole,
-} from "./models.js";
+import type { RunnerFinancialModel, RunnerOfferCatalog } from "./models.js";
 import { type RunnerCommercialState, usdToMicrosCeil } from "./pricing.js";
-
-type OfferIdentity = Readonly<{
-	provider: string;
-	backend: string;
-	runsOn: string;
-}>;
-
-/** Isolated hosts are the box worker and a kubernetes isolated-container pod. */
-function isIsolatedHost(offer: OfferIdentity): boolean {
-	return (
-		offer.provider === "hobo-box-worker" ||
-		offer.backend === "isolated-container"
-	);
-}
-
-export function runnerModelForOffer(
-	offer: OfferIdentity,
-): RunnerFinancialModel | undefined {
-	if (isIsolatedHost(offer))
-		return RUNNER_FINANCIAL_MODELS.find((model) => model.id === "hobo-box");
-	// A Dagger engine or a Sandbox under the same provider hosts no runner a
-	// job's label could reach.
-	if (offer.backend !== "" && offer.backend !== "gh-actions") return undefined;
-	const provided = RUNNER_FINANCIAL_MODELS.filter(
-		(model) => model.provider === offer.provider && model.binding === "label",
-	);
-	return provided.find((model) => model.runsOn === offer.runsOn) ?? provided[0];
-}
-
-/**
- * An isolated host is always primary. Any other offer takes its model's role;
- * a provider with no model is unranked.
- */
-export function runnerProviderRoleOfOffer(
-	offer: OfferIdentity,
-): RunnerProviderRole | undefined {
-	return runnerModelForOffer(offer)?.role;
-}
 
 export function modelledOfferTerms(model: RunnerFinancialModel) {
 	const priceMicrosPerMinute = usdToMicrosCeil(model.usdPerMinute);
@@ -72,6 +30,7 @@ function usdFromMicros(micros: number): string {
 }
 
 export type RunnerAccountFacts = Readonly<{
+	catalog: RunnerOfferCatalog;
 	poolLabel: string;
 	extraPoolLabels?: readonly string[];
 	unhealthyOfferIds?: ReadonlySet<string>;
@@ -101,9 +60,9 @@ export function runnerProvidersFromAccount(
 	facts: RunnerAccountFacts,
 ): RunnerProviderState[] {
 	return account.offers.flatMap((offer) => {
-		const base = runnerModelForOffer(offer);
+		const base = facts.catalog.modelForOffer(offer);
 		if (!base) return [];
-		const isolated = isIsolatedHost(offer);
+		const isolated = base.binding === "inject";
 		const mine = leases.filter((lease) => lease.offerId === offer.id);
 		const holding = mine.filter((lease) => ACTIVE_STATES.has(lease.state));
 		const counted = (lease: Lease) =>
@@ -124,7 +83,7 @@ export function runnerProvidersFromAccount(
 			concurrency: _catalogCeiling,
 			...structural
 		} = base;
-		const classes = RUNNER_FINANCIAL_MODELS.filter(
+		const classes = facts.catalog.models.filter(
 			(candidate) =>
 				!isolated &&
 				candidate.provider === base.provider &&

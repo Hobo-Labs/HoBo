@@ -17,7 +17,7 @@ A **Station** is the hard control-plane isolation boundary a **Conductor** occup
 | Bootstrap Rail | Initial trusted least-privilege profile |
 | Local client state | Under `HOBO_HOME/stations/` |
 
-Authoring and ops surfaces: `station()` helpers, Rails, local client, and Privileged Access Gateway hooks.
+Use `defineStation(name, { yards })` from `@hobo/stations/yard` to register the configured provider objects eligible for placement. The checkout example registers two providers and routes requests according to a monthly budget. [Checkout Station](https://github.com/Hobo-Labs/HoBo/blob/main/examples/try-site/checkout.station.ts)
 
 ## Station CLI (ops/setup)
 

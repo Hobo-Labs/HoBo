@@ -1687,6 +1687,7 @@ export type SelfHostedPoolsInput = Readonly<{
 	runId?: string | undefined;
 	admitOnDemand?: boolean | undefined;
 	batch?: BatchDemand | undefined;
+	sampleUnpickedIntegrations?: boolean | undefined;
 }>;
 
 export async function selfHostedLadder(
@@ -1815,7 +1816,7 @@ export async function observeSelfHostedPools(
 					`${label} cannot absorb the batch while an idle alternative exists: ${freeSlots} free slot(s), ${claimed} already claimed by waiting jobs, would take more than ${BATCH_WAVE_LIMIT} waves for ${batchJobs} job(s) from ${batchesDeciding} batch(es) deciding now`,
 				);
 				available = 0;
-			} else {
+			} else if (claimed > 0) {
 				explanation = `${reason}, ${claimed} claimed by waiting jobs`;
 			}
 		}
@@ -1974,9 +1975,21 @@ export async function observeSelfHostedPools(
 			early.lastPickupAtMs !== undefined &&
 			early.lastPickupAtMs <= nowMs &&
 			nowMs - early.lastPickupAtMs <= ON_DEMAND_PICKUP_MAX_AGE_MS;
-		const standing = observed(
+		const samplingUnproven =
+			onDemand &&
+			input.sampleUnpickedIntegrations === true &&
+			candidate.id.startsWith("integration:") &&
+			candidate.basis !== "metered" &&
+			health.state === "unproven" &&
+			early?.eligible === true &&
+			!ledgerVouches;
+		let standing = observed(
 			candidate.label,
-			ledgerVouches ? { ...health, state: "healthy", trafficShare: 1 } : health,
+			ledgerVouches
+				? { ...health, state: "healthy", trafficShare: 1 }
+				: samplingUnproven
+					? { ...health, state: "degraded", trafficShare: 0.25 }
+					: health,
 		);
 		const admitted = poolStanding(standing) !== "excluded";
 		if (health.state !== "healthy") {
@@ -2016,7 +2029,7 @@ export async function observeSelfHostedPools(
 			refuse(candidate, verdict.why);
 			continue;
 		}
-		if (
+		const unpicked =
 			onDemand &&
 			candidate.id.startsWith("integration:") &&
 			load.recentPickups === 0 &&
@@ -2024,10 +2037,18 @@ export async function observeSelfHostedPools(
 				verdict.lastPickupAtMs !== undefined &&
 				verdict.lastPickupAtMs <= nowMs &&
 				nowMs - verdict.lastPickupAtMs <= ON_DEMAND_PICKUP_MAX_AGE_MS
-			)
-		) {
+			);
+		const sampledUnpicked =
+			unpicked &&
+			input.sampleUnpickedIntegrations === true &&
+			candidate.basis !== "metered";
+		if (unpicked && !sampledUnpicked) {
 			refuse(candidate, "no-recent-pickup");
 			continue;
+		}
+		if (sampledUnpicked) {
+			standing = { ...standing, health: "degraded", trafficShare: 0.25 };
+			if (poolStanding(standing) === "excluded") continue;
 		}
 		const credit =
 			verdict.minutesRemaining === undefined
@@ -2038,7 +2059,9 @@ export async function observeSelfHostedPools(
 			candidate.label,
 			candidate.tier,
 			idleRunners,
-			`${candidate.label} has ${idleRunners} idle runner(s) and ${credit}`,
+			sampledUnpicked
+				? `${candidate.label} has ${idleRunners} open slot(s) and ${credit}, with no recent pickup; sampled at 25%`
+				: `${candidate.label} has ${idleRunners} idle runner(s) and ${credit}`,
 			standing,
 			candidate.concurrency !== undefined,
 		);
@@ -2219,12 +2242,13 @@ export async function divertSaturatedPrBatch(input: {
 				ownRunId: input.ownRunId,
 				now: input.now,
 				fleetLabel: undefined,
-				candidates,
+				candidates: input.candidates ?? [],
 				limits: input.limits,
 				publicRepository: input.publicRepository ?? true,
 				observePrepaid: input.observePrepaid,
 				runId: input.runId,
 				admitOnDemand: true,
+				sampleUnpickedIntegrations: true,
 			});
 		} catch {
 			return [];
@@ -2234,10 +2258,41 @@ export async function divertSaturatedPrBatch(input: {
 	const pools: PoolObservation<RouteTier>[] = [];
 	if (trunk !== undefined) pools.push(trunk);
 	pools.push(...(await fleetPools()), ...(await externalPools()));
-	const decision = decideAmongPools(
-		pools,
-		input.runId ?? String(input.ownRunId),
-	);
+	const runKey = input.runId ?? String(input.ownRunId);
+	if (choosePool(pools, drawFor(runKey)).kind === "hosted") return undefined;
+	const nowMs = input.now();
+	const queue = await observeQueue({
+		read: input.read,
+		repository: input.repository,
+		ownRunId: input.ownRunId,
+		labels: pools.map((pool) => pool.label),
+		limits: mergeGroupLimits,
+		nowMs,
+		exhaustLookups: true,
+		slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
+	}).catch(() => undefined);
+	const unclaimed =
+		queue?.jobs === undefined
+			? []
+			: pools.map((pool) => {
+					const claimsAlreadyDeducted = (input.candidates ?? []).some(
+						(candidate) =>
+							candidate.id === pool.id && candidate.concurrency !== undefined,
+					);
+					const claimed = claimsAlreadyDeducted
+						? 0
+						: labelLoad(queue.jobs, pool.label, nowMs).queued;
+					return {
+						...pool,
+						freeSlots: Math.max(0, pool.freeSlots - claimed),
+						reason:
+							claimed > 0
+								? `${pool.reason}, ${claimed} claimed by waiting jobs`
+								: pool.reason,
+					};
+				});
+	const useUnclaimed = choosePool(unclaimed, drawFor(runKey)).kind === "pool";
+	const decision = decideAmongPools(useUnclaimed ? unclaimed : pools, runKey);
 	return decision === undefined
 		? undefined
 		: {
@@ -2268,23 +2323,31 @@ export function mergeGroupTrunkHasIdleCapacity(
 	return takingJobs(load, limits);
 }
 
-function githubReader(
+export function githubReader(
 	apiUrl: string,
 	token: string,
 	fetchImpl: typeof fetch = fetch,
 ): QueueReader {
+	const seen = new Map<string, { etag: string; body: JsonValue }>();
 	return async (path) => {
+		const cached = seen.get(path);
+		const headers = new Headers({
+			accept: "application/vnd.github+json",
+			authorization: `Bearer ${token}`,
+			"x-github-api-version": "2022-11-28",
+		});
+		if (cached) headers.set("if-none-match", cached.etag);
 		const response = await fetchImpl(`${apiUrl}${path}`, {
-			headers: {
-				accept: "application/vnd.github+json",
-				authorization: `Bearer ${token}`,
-				"x-github-api-version": "2022-11-28",
-			},
+			headers,
 			signal: AbortSignal.timeout(20_000),
 		});
+		if (response.status === 304 && cached) return cached.body;
 		if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
 		// SAFETY: a JSON document is a JsonValue by construction.
-		return (await response.json()) as JsonValue;
+		const body = (await response.json()) as JsonValue;
+		const etag = response.headers.get("etag");
+		if (etag) seen.set(path, { etag, body });
+		return body;
 	};
 }
 
@@ -2641,6 +2704,7 @@ const UNREAD: LabelLoad = {
 export async function isPublicCaller(
 	env: NodeJS.ProcessEnv,
 	send: typeof fetch = fetch,
+	eventPayload: JsonValue | undefined = readEventPayload(env),
 ): Promise<boolean> {
 	const repository = env.GITHUB_REPOSITORY ?? "";
 	const repositoryId = Number(env.GITHUB_REPOSITORY_ID);
@@ -2668,6 +2732,15 @@ export async function isPublicCaller(
 			},
 			signal: AbortSignal.timeout(5_000),
 		});
+		if (THROTTLED_STATUSES.has(response.status)) {
+			await response.body?.cancel();
+			return isPublicRepository(
+				asObject(asObject(eventPayload)?.repository),
+				repository,
+				repositoryId,
+				ownerId,
+			);
+		}
 		if (response.status !== 200 || !response.body) {
 			await response.body?.cancel();
 			return false;
@@ -2690,18 +2763,31 @@ export async function isPublicCaller(
 		const repo = asObject(
 			JSON.parse(Buffer.concat(chunks).toString()) as JsonValue,
 		);
-		const owner = asObject(repo?.owner);
-		return (
-			repo?.id === repositoryId &&
-			owner?.id === ownerId &&
-			repo.private === false &&
-			repo.visibility === "public" &&
-			repo.disabled === false &&
-			repo.archived === false
-		);
+		return isPublicRepository(repo, undefined, repositoryId, ownerId);
 	} catch {
 		return false;
 	}
+}
+
+export const THROTTLED_STATUSES: ReadonlySet<number> = new Set([403, 429]);
+
+export function isPublicRepository(
+	repo: ReturnType<typeof asObject>,
+	fullName: string | undefined,
+	repositoryId: number,
+	ownerId: number,
+): boolean {
+	const owner = asObject(repo?.owner);
+	return (
+		(fullName === undefined ||
+			asText(repo?.full_name)?.toLowerCase() === fullName.toLowerCase()) &&
+		repo?.id === repositoryId &&
+		owner?.id === ownerId &&
+		repo.private === false &&
+		repo.visibility === "public" &&
+		repo.disabled === false &&
+		repo.archived === false
+	);
 }
 
 export async function main(
@@ -2722,6 +2808,12 @@ export async function main(
 	}> = {},
 ): Promise<RouteDecision> {
 	const args = parseRouteArgs(argv);
+	const publicCaller = () =>
+		isPublicCaller(
+			env,
+			io.fetch,
+			"eventPayload" in io ? io.eventPayload : readEventPayload(env),
+		);
 	const config = "routingConfig" in io ? io.routingConfig : readRoutingPolicy();
 	const settings = routeSettings(readRunnerRouting(config));
 	const { labels, limits } = settings;
@@ -2769,10 +2861,7 @@ export async function main(
 			throw new Error(
 				"merge-group batch routing requires a valid committed policy",
 			);
-		if (
-			labels.github !== "ubuntu-24.04" ||
-			!(await isPublicCaller(env, io.fetch))
-		)
+		if (labels.github !== "ubuntu-24.04" || !(await publicCaller()))
 			throw new Error(
 				"merge-group batch public compute evidence is unavailable",
 			);
@@ -2975,10 +3064,7 @@ export async function main(
 				hostedFallbackReason = `the full PR batch has no verified fleet capacity and Broker claim; the hosted-runner queue probe failed (${detail}); public standard-runner compute was verified`;
 			}
 		}
-		if (
-			labels.github !== "ubuntu-24.04" ||
-			!(await isPublicCaller(env, io.fetch))
-		)
+		if (labels.github !== "ubuntu-24.04" || !(await publicCaller()))
 			throw new Error(
 				"PR batch hosted-runner public compute evidence is unavailable",
 			);
@@ -3192,10 +3278,7 @@ export async function main(
 				},
 				env,
 			);
-		if (
-			githubLabel !== "ubuntu-24.04" ||
-			!(await isPublicCaller(env, io.fetch))
-		)
+		if (githubLabel !== "ubuntu-24.04" || !(await publicCaller()))
 			throw new Error(
 				"merge-group Fabric found no healthy fleet capacity, and public compute evidence is unavailable",
 			);
@@ -3321,7 +3404,7 @@ export async function main(
 		runClassName !== "fork"
 	) {
 		const verifiedHostedFallback = async () =>
-			labels.github === "ubuntu-24.04" && (await isPublicCaller(env, io.fetch))
+			labels.github === "ubuntu-24.04" && (await publicCaller())
 				? labels.github
 				: undefined;
 		decision = await applyHoboPoolSaturation({

@@ -4,8 +4,8 @@ import {
 	type NonSecretEndpointRef,
 	type ParsedSecretRef,
 	parseCapabilityBinding,
-	parseSecretRef,
 } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import { PrismaProviderError } from "./errors.js";
 

@@ -14,50 +14,50 @@
  * habit ADR-0159 §4 exists to end.
  */
 
-import { TestHarnessError } from "./../errors.js";
-import { isJsonArray, isJsonRecord, isJsonString } from "./../json.js";
+import {
+	type ParsedSecretRef,
+	tryParseSecretRef,
+} from "@hobo/manifest-bindings";
+import { isProviderYard, type ProviderYard } from "@hobo/yards";
+import { TestHarnessError } from "../errors.js";
 
 /** Environment contract: names the brokered credential, never carries it. */
 export const CAMP_CREDENTIAL_ENV_VAR = "HOBO_TESTING_CAMP_CREDENTIAL_REF"; // public-contract: env-var name the camp lane brokers credentials through
 
-const SECRET_REF_PATTERN =
-	/^(?:vault|azure-kv|aws-sm|gcp-sm|op|infisical|hobo-secret|hobo-token):\/\/[^@\s]+$/u;
-
-export interface EphemeralCampTarget {
+export interface EphemeralCampTarget<Y extends ProviderYard = ProviderYard> {
+	readonly yard: Y;
 	readonly yardName: string;
 	readonly providerId: string;
 	readonly credentialRef: string;
+}
+
+function invalidYard(): TestHarnessError {
+	return new TestHarnessError(
+		"HARNESS_YARD_INVALID",
+		"the ephemeral-camp lane requires an executable provider Yard",
+		"Import an executable Yard with primitive mappings and a provider layer, then pass that object as yard.",
+	);
 }
 
 /**
  * Parse boundary for the lane's preconditions. Returns a frozen derived
  * domain type or throws; there is no partially-satisfied result.
  */
-export function parseEphemeralCampTarget<Y>(
+export function parseEphemeralCampTarget<Y extends ProviderYard>(
 	yard: Y,
 	env: Readonly<Record<string, string | undefined>> = process.env,
-): EphemeralCampTarget {
+	resolveCredentialRef: (
+		input: string,
+	) => ParsedSecretRef | undefined = tryParseSecretRef,
+): EphemeralCampTarget<Y> {
 	if (yard === undefined || yard === null) {
 		throw new TestHarnessError(
 			"HARNESS_YARD_REQUIRED",
 			"the ephemeral-camp lane was selected without a Yard",
-			"pass an explicit Yard — createTestHarness({ lane: 'ephemeral-camp', yard }) — the lane never falls back to in-process",
+			"Import the configured Yard from its provider package or your own Yard module and pass it to createTestHarness({ lane: 'ephemeral-camp', yard }).",
 		);
 	}
-	if (
-		!isJsonRecord(yard) ||
-		isJsonArray(yard) ||
-		!isJsonString(yard.name) ||
-		yard.name.length === 0 ||
-		!isJsonString(yard.providerId) ||
-		yard.providerId.length === 0
-	) {
-		throw new TestHarnessError(
-			"HARNESS_YARD_INVALID",
-			"the supplied `yard` is not a parsed Yard (no `name`/`providerId`)",
-			"build it with `yard(name, { provider })` from @hobo/yards and pass the returned value unchanged",
-		);
-	}
+	if (!isProviderYard(yard)) throw invalidYard();
 
 	const credentialRef = env[CAMP_CREDENTIAL_ENV_VAR];
 	if (credentialRef === undefined || credentialRef.length === 0) {
@@ -67,15 +67,16 @@ export function parseEphemeralCampTarget<Y>(
 			`set ${CAMP_CREDENTIAL_ENV_VAR} to a brokered secretRef locator (for example hobo-secret://tenant/yard/deploy) — the lane never degrades to in-process`,
 		);
 	}
-	if (!SECRET_REF_PATTERN.test(credentialRef)) {
+	if (resolveCredentialRef(credentialRef) === undefined) {
 		throw new TestHarnessError(
 			"HARNESS_CREDENTIAL_NOT_A_REF",
 			`${CAMP_CREDENTIAL_ENV_VAR} does not hold a secretRef locator`,
-			"broker the credential and reference it (vault://, aws-sm://, hobo-secret://, …); a pasted token value is refused by design (ADR-0113)",
+			"reference the credential through its configured secret store, for example hobo-secret://tenant/yard/deploy",
 		);
 	}
 
 	return Object.freeze({
+		yard,
 		yardName: yard.name,
 		providerId: yard.providerId,
 		credentialRef,
@@ -90,10 +91,10 @@ export function parseEphemeralCampTarget<Y>(
 export async function deployEphemeralCamp(
 	target: EphemeralCampTarget,
 ): Promise<never> {
-	await Promise.resolve();
+	if (!isProviderYard(target.yard)) throw invalidYard();
 	throw new TestHarnessError(
 		"HARNESS_LANE_UNIMPLEMENTED",
-		`the ephemeral-camp lane cannot yet provision Camps on yard "${target.yardName}" (provider ${target.providerId}); its gates are implemented, its provisioning is not`,
-		"use the in-process lane and read its fidelity report, or deploy the stage Camp with the CLI and point the suite at it — this refusal is deliberate, not a transient failure",
+		`Camp provisioning is unavailable in the test harness for Yard "${target.yard.name}"`,
+		"Deploy the stage Camp with the CLI and point the suite at its endpoint, or choose the in-process lane to exercise local handlers.",
 	);
 }

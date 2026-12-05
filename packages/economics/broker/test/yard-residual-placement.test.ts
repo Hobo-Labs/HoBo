@@ -8,6 +8,7 @@ import {
 	resolveBindleDeployment,
 } from "../src/yard-placement/deploy.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
+import { placementYard } from "./support/placement-yard.js";
 
 const definition = (id: string, price = "0"): BrokerCatalogDefinition => ({
 	id,
@@ -30,7 +31,8 @@ async function resolve(
 	const resources = region ? [{ ...resource, region }] : [resource];
 	const request = buildDeploymentRequestFromParts({
 		bindleName: "shop",
-		providerId: LOCAL_HOST_PROVIDER_ID,
+		yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+		selectionMode: "compatible-or-generate",
 		resources,
 	});
 	return resolveBindleDeployment(request, {
@@ -228,7 +230,8 @@ describe("Yard residual placement evidence", () => {
 		};
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			providerId: LOCAL_HOST_PROVIDER_ID,
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			resources: [
 				{ resourceId: "api", port: "service", features: [] },
 				{ resourceId: "data", port: "storage", features: [] },
