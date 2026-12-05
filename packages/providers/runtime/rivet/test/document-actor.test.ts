@@ -302,6 +302,60 @@ it("runs the document-engine contract through the actor and checked client", asy
 	}
 });
 
+it("enforces the transport deadline before dispatch and before disclosure", async () => {
+	const pause = new Int32Array(new SharedArrayBuffer(4));
+	const records = new Map<string, string>();
+	let slowPhase: "dispatch" | "disclose" | "none" = "dispatch";
+	let stallBeforeWork = false;
+	const transport: RivetDocumentTransport = {
+		async get(key) {
+			const value = records.get(key);
+			return value === undefined ? { found: false } : { found: true, value };
+		},
+		async insert(key, value) {
+			records.set(key, value);
+			return true;
+		},
+		async transact() {
+			return true;
+		},
+	};
+	const executor = createRivetDocumentClient({
+		actorName: "documents",
+		actorId: "actor-1",
+		actorKey: ["tenant", "one"],
+		semanticDigest: `sha256:${"a".repeat(64)}`,
+		transport,
+		maxInFlight: 1,
+		timeoutMs: 100,
+		verify: ({ phase }) => {
+			if (phase === slowPhase) Atomics.wait(pause, 0, 0, 150);
+			if (phase === "dispatch" && stallBeforeWork)
+				queueMicrotask(() => Atomics.wait(pause, 0, 0, 150));
+			return true;
+		},
+	});
+	await expect(
+		executor.insertIfAbsent("before", "value"),
+	).rejects.toMatchObject({
+		code: "unavailable",
+	});
+	expect(records.has("before")).toBe(false);
+	slowPhase = "disclose";
+	await expect(
+		executor.insertIfAbsent("after", "value"),
+	).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+	expect(records.get("after")).toBe("value");
+	slowPhase = "none";
+	stallBeforeWork = true;
+	await expect(
+		executor.insertIfAbsent("queued", "value"),
+	).rejects.toMatchObject({
+		code: "unavailable",
+	});
+	expect(records.has("queued")).toBe(false);
+});
+
 it("reports a lost reply as unknown and retains transport capacity until settlement", async () => {
 	const f = fixture();
 	await initializeSqliteDocumentDatabase(f.raw);
