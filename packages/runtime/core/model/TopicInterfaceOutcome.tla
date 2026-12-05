@@ -13,6 +13,9 @@ Limits == /\ kind = "limits" /\ state = "idle" /\ state' = "done"
 Invalid == /\ kind = "mutation" /\ ~valid /\ state = "idle" /\ state' = "done"
            /\ result' = "invalid-request" /\ origin' = "input"
            /\ UNCHANGED <<previousCommitted, kind, valid, authorized, dispatched, committed>>
+TimerFailure == /\ kind = "mutation" /\ valid /\ state = "idle" /\ state' = "done"
+                /\ result' = "unknown" /\ origin' = "timer"
+                /\ UNCHANGED <<previousCommitted, kind, valid, authorized, dispatched, committed>>
 Dispatch == /\ kind = "mutation" /\ valid /\ authorized /\ state = "idle"
             /\ state' = "inflight" /\ dispatched' = TRUE
             /\ UNCHANGED <<previousCommitted, kind, valid, authorized, committed, result, origin>>
@@ -22,18 +25,21 @@ Commit == /\ state = "inflight" /\ authorized /\ state' = "done" /\ committed' =
 Lost == /\ state = "inflight" /\ state' = "done" /\ result' = "unknown"
         /\ committed' \in BOOLEAN /\ origin' = "provider"
         /\ UNCHANGED <<previousCommitted, kind, valid, authorized, dispatched>>
-Next == Revoke \/ Limits \/ Invalid \/ Dispatch \/ Commit \/ Lost
+Next == Revoke \/ Limits \/ Invalid \/ TimerFailure \/ Dispatch \/ Commit \/ Lost
 Spec == Init /\ [][Next]_vars
 TypeOK == /\ kind \in {"limits", "mutation"} /\ valid \in BOOLEAN
           /\ state \in {"idle", "inflight", "done"} /\ authorized \in BOOLEAN
           /\ dispatched \in BOOLEAN /\ committed \in BOOLEAN
           /\ result \in {"pending", "available", "unavailable", "invalid-request", "committed", "unknown"}
-          /\ origin \in {"none", "host", "input", "provider"}
+          /\ origin \in {"none", "host", "input", "provider", "timer"}
 InputRejectionBeforeDispatch == origin = "input" => ~dispatched /\ ~valid
 NoFalseInvalid == committed => result # "invalid-request"
 LimitsNoDispatch == kind = "limits" => ~dispatched
 UnavailableHasNoLimits == kind = "limits" /\ ~authorized /\ state = "idle" => result # "available"
+TimerFailureBeforeDispatch == origin = "timer" => ~dispatched
+PriorAttemptRemainsUnknown == origin = "timer" /\ previousCommitted => result = "unknown"
 WitnessUnavailable == result # "unavailable"
 WitnessInvalidAfterPriorCommit == ~(result = "invalid-request" /\ previousCommitted)
 WitnessUnknownCommitted == ~(result = "unknown" /\ committed)
+WitnessTimerAfterPriorCommit == ~(origin = "timer" /\ previousCommitted)
 =============================================================================

@@ -108,6 +108,39 @@ function fixture(overrides: Partial<DurableMessaging> = {}) {
 }
 
 describe("durable messaging WIT host boundary", () => {
+	it.each([
+		"setup-failure",
+		"early-fire",
+	] as const)("does not dispatch a topic operation when its timer has %s", async (mode) => {
+		const { host, port } = fixture();
+		const timer = vi.spyOn(globalThis, "setTimeout");
+		if (mode === "setup-failure") {
+			timer.mockImplementationOnce(() => {
+				throw new Error("timer unavailable");
+			});
+		} else {
+			timer.mockImplementationOnce((callback) => {
+				callback();
+				// SAFETY: this test replaces the platform timer with an immediate callback.
+				return 0 as never;
+			});
+		}
+		try {
+			expect(await host.ensureTopic({ operation, topic: "orders" })).toEqual({
+				tag: "unknown",
+				val: operation,
+			});
+			expect(port.ensureTopic).not.toHaveBeenCalled();
+			expect(await host.ensureTopic({ operation, topic: "orders" })).toEqual({
+				tag: "committed",
+				val: { topic: "orders" },
+			});
+			expect(port.ensureTopic).toHaveBeenCalledTimes(1);
+		} finally {
+			timer.mockRestore();
+		}
+	});
+
 	it("refuses an exotic verifier promise without reading its constructor", () => {
 		const { port } = fixture();
 		let reads = 0;
@@ -548,6 +581,52 @@ describe("durable messaging WIT host boundary", () => {
 				});
 		}
 	});
+	it.each([
+		"setup-failure",
+		"early-fire",
+	] as const)("does not start a topic component when its timer has %s", async (mode) => {
+		const { host } = fixture();
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		const timer = vi.spyOn(globalThis, "setTimeout");
+		if (mode === "setup-failure") {
+			timer.mockImplementationOnce(() => {
+				throw new Error("timer unavailable");
+			});
+		} else {
+			timer.mockImplementationOnce((callback) => {
+				callback();
+				// SAFETY: this test replaces the platform timer with an immediate callback.
+				return 0 as never;
+			});
+		}
+		try {
+			const instantiate = vi.fn(() => "started");
+			const component = {
+				digest: `sha256:${"a".repeat(64)}`,
+				imports: [DURABLE_MESSAGING_WIT_INTERFACE],
+				instantiate,
+			};
+			expect(
+				await instantiateDurableMessagingAsync(host, {
+					component,
+					verify: () => true,
+				}),
+			).toEqual({ status: "not-started" });
+			expect(instantiate).not.toHaveBeenCalled();
+			expect(await host.limits()).toMatchObject({ tag: "available" });
+			expect(
+				await instantiateDurableMessagingAsync(host, {
+					component,
+					verify: () => true,
+				}),
+			).toEqual({ status: "started", value: "started" });
+			expect(instantiate).toHaveBeenCalledTimes(1);
+		} finally {
+			timer.mockRestore();
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("gates native async imports and aliases by independently verified exact component identity", async () => {
 		const { host } = fixture();
 		vi.stubGlobal("WebAssembly", {});

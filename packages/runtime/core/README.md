@@ -65,7 +65,9 @@ lease scope. An invalid operation envelope or malformed mutation input returns
 resolve an earlier uncertain attempt using the same operation identity. Invalid
 audit reads return `invalid-argument`. A lost reply, timeout, thrown provider call or
 contradictory mutation response likewise returns `unknown`; none is treated as a
-definite rejection.
+definite rejection. If the deadline timer cannot be established or fires before
+dispatch, the current attempt does not call the provider. Its mutation result is
+still `unknown` because an earlier attempt with the same identity may have committed.
 
 `createDurableTopicPolicy` provides a provider-independent allow list for
 application topic access. Each grant names a topic, whether publishing is
@@ -276,14 +278,19 @@ if (start.status === "started") {
   // The host may invoke the verified component here.
 } else if (start.status === "busy") {
   // This attempt did not start; the shared lifecycle is already in use.
+} else if (start.status === "not-started") {
+  // The component was not invoked; retry if the lifecycle is still available.
 } else {
   // Start effects are unknown; fence and reconcile before replacement.
 }
 ```
 
-A timed-out or failed start, or a factory that finishes while an import remains
-active, returns `unknown` and permanently fences all bindings sharing that local
-lifecycle. In-flight operations remain counted until they settle; late
+A deadline that cannot be established or expires before the factory is invoked
+returns `not-started`. A timeout or failure after invocation, or a factory that
+finishes while an import remains active, returns `unknown` and permanently
+fences all bindings sharing that local lifecycle. The bounded `BindleKvStartup`
+model also captures this shared startup outcome and retry behavior; it does not
+prove either implementation. In-flight operations remain counted until they settle; late
 verification cannot dispatch after the start deadline. The host must maintain an
 independently authenticated complete record of start-time operation identities
 and attempts, including those still in flight, or reconcile the whole fenced

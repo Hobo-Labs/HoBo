@@ -69,9 +69,32 @@ try {
 	check("TopicInterfaceOutcome", model, config);
 	check(
 		"TopicInterfaceFalseRejectionMutation",
-		mutate('result\' = "unknown"', 'result\' = "invalid-request"'),
+		mutate(
+			String.raw`Lost == /\ state = "inflight" /\ state' = "done" /\ result' = "unknown"`,
+			String.raw`Lost == /\ state = "inflight" /\ state' = "done" /\ result' = "invalid-request"`,
+		),
 		config,
 		"NoFalseInvalid",
+	);
+	check(
+		"TopicInterfaceTimerMutation",
+		mutate(
+			String.raw`/\ result' = "unknown" /\ origin' = "timer"`,
+			String.raw`/\ result' = "invalid-request" /\ origin' = "timer"`,
+		),
+		config,
+		"PriorAttemptRemainsUnknown",
+	);
+	check(
+		"TopicInterfaceTimerDispatchMutation",
+		mutate(
+			String.raw`/\ result' = "unknown" /\ origin' = "timer"
+                /\ UNCHANGED <<previousCommitted, kind, valid, authorized, dispatched, committed>>`,
+			String.raw`/\ result' = "unknown" /\ origin' = "timer" /\ dispatched' = TRUE
+                /\ UNCHANGED <<previousCommitted, kind, valid, authorized, committed>>`,
+		),
+		config,
+		"TimerFailureBeforeDispatch",
 	);
 	check(
 		"TopicInterfaceWitnessUnavailable",
@@ -90,6 +113,12 @@ try {
 		model,
 		`${config}\nINVARIANT WitnessInvalidAfterPriorCommit\n`,
 		"WitnessInvalidAfterPriorCommit",
+	);
+	check(
+		"TopicInterfaceWitnessTimerAfterPriorCommit",
+		model,
+		`${config}\nINVARIANT WitnessTimerAfterPriorCommit\n`,
+		"WitnessTimerAfterPriorCommit",
 	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });

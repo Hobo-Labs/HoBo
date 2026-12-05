@@ -1243,10 +1243,15 @@ export function createDurableMessagingWitHost(
 		});
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const timeout = new Promise<never>((_resolve, reject) => {
-			timer = setTimeout(() => {
+			const expire = () => {
 				expired = true;
 				reject(new Error("durable_messaging.host_timeout"));
-			}, timeoutMs);
+			};
+			try {
+				timer = setTimeout(expire, timeoutMs);
+			} catch {
+				expire();
+			}
 		});
 		return Promise.race([inTime, timeout]).finally(() => {
 			if (timer !== undefined) clearTimeout(timer);
@@ -2325,6 +2330,7 @@ export interface DurableMessagingAsyncOptions<T> {
 export type DurableMessagingAsyncStart<T> =
 	| { readonly status: "started"; readonly value: T }
 	| { readonly status: "busy" }
+	| { readonly status: "not-started" }
 	| { readonly status: "unknown" };
 
 /* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: this gate inspects optional runtime capabilities and untrusted component metadata before invoking either. */
@@ -2406,10 +2412,17 @@ export async function instantiateDurableMessagingAsync<T>(
 		return { status: "busy" };
 	lifecycle.startPending = true;
 	lifecycle.startDeadline = performance.now() + timeoutMs;
+	let workDispatched = false;
+	let deadlineExpired = false;
 	const work = Promise.resolve().then(async () => {
 		try {
-			if (lifecycle.unresolved || performance.now() >= lifecycle.startDeadline)
+			if (
+				deadlineExpired ||
+				lifecycle.unresolved ||
+				performance.now() >= lifecycle.startDeadline
+			)
 				throw new Error("durable_messaging.start_timeout");
+			workDispatched = true;
 			const value = await instantiate(table);
 			if (
 				lifecycle.unresolved ||
@@ -2419,7 +2432,7 @@ export async function instantiateDurableMessagingAsync<T>(
 				throw new Error("durable_messaging.start_unresolved");
 			return value;
 		} catch (error) {
-			lifecycle.unresolved = true;
+			if (workDispatched) lifecycle.unresolved = true;
 			throw error;
 		} finally {
 			lifecycle.startPending = false;
@@ -2427,10 +2440,16 @@ export async function instantiateDurableMessagingAsync<T>(
 	});
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const timeout = new Promise<never>((_resolve, reject) => {
-		timer = setTimeout(() => {
-			lifecycle.unresolved = true;
+		const expire = () => {
+			deadlineExpired = true;
+			if (workDispatched) lifecycle.unresolved = true;
 			reject(new Error("durable_messaging.start_timeout"));
-		}, timeoutMs);
+		};
+		try {
+			timer = setTimeout(expire, timeoutMs);
+		} catch {
+			expire();
+		}
 	});
 	try {
 		const value = await Promise.race([work, timeout]);
@@ -2440,6 +2459,7 @@ export async function instantiateDurableMessagingAsync<T>(
 		}
 		return { status: "started", value };
 	} catch {
+		if (!workDispatched) return { status: "not-started" };
 		lifecycle.unresolved = true;
 		return { status: "unknown" };
 	} finally {
