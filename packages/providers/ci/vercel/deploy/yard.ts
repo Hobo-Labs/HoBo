@@ -47,10 +47,12 @@
  * `test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle.
  */
 import { camp } from "@hobo/camps";
-import { project } from "@hobo/cloud-vercel";
 import { capability } from "@hobo/core";
+import { configureYard } from "@hobo/iac-alchemy/yard";
 import { junction } from "@hobo/junctions";
-import { yard } from "@hobo/yards";
+import { project, Yard as VercelYard } from "@hobo/yard-vercel";
+import { yard as yardCatalog } from "@hobo/yards/catalog";
+import { configService, hostedCache, privateCache } from "./connections.js";
 
 /** The Vercel project the relay deploys to, and where Vercel builds it from. */
 export const RELAY_PLACEMENT = Object.freeze({
@@ -109,8 +111,8 @@ const COMMON_REQUIREMENTS = [
  * (`vercel.marketplace/v1`). Nothing here is external: a service another
  * vendor runs has a Yard of its own below, joined by `junction`.
  */
-const RELAY_YARD = yard("hobo-ci-relay", {
-	provider: "vercel",
+const RELAY_YARD = VercelYard({
+	name: "hobo-ci-relay",
 	regions: ["iad1"],
 	properties: {
 		project: RELAY_PLACEMENT.project,
@@ -210,46 +212,55 @@ const RELAY_YARD = yard("hobo-ci-relay", {
 
 export default RELAY_YARD;
 
-export const relayConfigYard = yard("hobo-ci-relay-config", {
-	provider: "infisical",
-	bindings: [
-		{
-			profile: capability.secretRef.runtimeProjection,
-			productId: "infisical.secrets/v1",
-			connectivityId: "infisical.oidc-auth/v1",
-			properties: {
-				capability: RELAY_CONFIG_SERVICE.capability,
-				bundledBindingFile: RELAY_CONFIG_SERVICE.bundledBindingFile,
+export const relayConfigYard = configureYard(
+	yardCatalog("hobo-ci-relay-config", {
+		provider: "infisical",
+		bindings: [
+			{
+				profile: capability.secretRef.runtimeProjection,
+				productId: "infisical.secrets/v1",
+				connectivityId: "infisical.oidc-auth/v1",
+				properties: {
+					capability: RELAY_CONFIG_SERVICE.capability,
+					bundledBindingFile: RELAY_CONFIG_SERVICE.bundledBindingFile,
+				},
 			},
-		},
-	],
-});
+		],
+	}),
+	configService,
+);
 
 /** The Aiven-run Valkey cache offering, in Aiven's Yard. */
-export const relayAivenCacheYard = yard("hobo-ci-relay-cache-aiven", {
-	provider: "aiven",
-	bindings: [
-		{
-			profile: capability.kv.valkey,
-			productId: "aiven.valkey/v1",
-			connectivityId: "config-service.url/v1",
-			properties: { configServiceEntry: "VALKEY_URL" },
-		},
-	],
-});
+export const relayAivenCacheYard = configureYard(
+	yardCatalog("hobo-ci-relay-cache-aiven", {
+		provider: "aiven",
+		bindings: [
+			{
+				profile: capability.kv.valkey,
+				productId: "aiven.valkey/v1",
+				connectivityId: "config-service.url/v1",
+				properties: { configServiceEntry: "VALKEY_URL" },
+			},
+		],
+	}),
+	hostedCache,
+);
 
 /** A self-hosted Valkey cache offering, in its own Yard. */
-export const relaySelfHostedCacheYard = yard("hobo-ci-relay-cache-valkey", {
-	provider: "valkey",
-	bindings: [
-		{
-			profile: capability.kv.valkey,
-			productId: "valkey.self-hosted/v1",
-			connectivityId: "config-service.url/v1",
-			properties: { configServiceEntry: "VALKEY_URL" },
-		},
-	],
-});
+export const relaySelfHostedCacheYard = configureYard(
+	yardCatalog("hobo-ci-relay-cache-valkey", {
+		provider: "valkey",
+		bindings: [
+			{
+				profile: capability.kv.valkey,
+				productId: "valkey.self-hosted/v1",
+				connectivityId: "config-service.url/v1",
+				properties: { configServiceEntry: "VALKEY_URL" },
+			},
+		],
+	}),
+	privateCache,
+);
 
 /**
  * The relay's junction: the Vercel Yard joined to every Yard whose service it

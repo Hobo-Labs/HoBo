@@ -15,24 +15,7 @@ import {
 	type TrafficRoutingProvider,
 } from "./traffic-routing.js";
 
-export type TrafficRoutingOfferingId =
-	| "lb.lifecycle"
-	| "lb.weighted"
-	| "lb.health"
-	| "lb.locality"
-	| "edge.path"
-	| "edge.header"
-	| "edge.canary"
-	| "dns.weighted"
-	| "dns.failover"
-	| "overlay.funnel"
-	| "overlay.funnel.multi"
-	| "inprocess.weighted"
-	| "driver.route-bind"
-	| "mesh.optional"
-	| "observe.health"
-	| "observe.location"
-	| "resiliency.edge";
+export type TrafficRoutingOfferingId = string;
 
 export type TrafficRoutingOfferingStability = OfferingStability;
 
@@ -66,26 +49,6 @@ export type TrafficRoutingResolveResult = ResourceOfferingResolveResult<
 	TrafficRoutingProvider
 >;
 
-const OFFERINGS = new Set<TrafficRoutingOfferingId>([
-	"lb.lifecycle",
-	"lb.weighted",
-	"lb.health",
-	"lb.locality",
-	"edge.path",
-	"edge.header",
-	"edge.canary",
-	"dns.weighted",
-	"dns.failover",
-	"overlay.funnel",
-	"overlay.funnel.multi",
-	"inprocess.weighted",
-	"driver.route-bind",
-	"mesh.optional",
-	"observe.health",
-	"observe.location",
-	"resiliency.edge",
-]);
-
 const STABILITIES = new Set<TrafficRoutingOfferingStability>([
 	"stable",
 	"preview",
@@ -106,8 +69,8 @@ export const DEFAULT_TRAFFIC_ROUTING_FALLBACKS: readonly TrafficRoutingOfferingI
 		"edge.header",
 		"dns.weighted",
 		"dns.failover",
-		"overlay.funnel.multi",
-		"overlay.funnel",
+		"overlay.publish.multi",
+		"overlay.publish",
 		"inprocess.weighted",
 		"driver.route-bind",
 	];
@@ -116,7 +79,17 @@ export function parseTrafficRoutingOfferingId(
 	value: JsonValue | undefined,
 	path = "offeringId",
 ): TrafficRoutingOfferingId {
-	return enumValue(value, OFFERINGS, path, TrafficRoutingParseError);
+	if (
+		!isJsonString(value) ||
+		!/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/u.test(value)
+	) {
+		throw new TrafficRoutingParseError(
+			path,
+			"dot-separated offering ID",
+			value,
+		);
+	}
+	return value;
 }
 
 export function parseTrafficRoutingOffering(
@@ -216,7 +189,7 @@ export function offering(
 	} = {},
 ): TrafficRoutingOffering {
 	return deepFreeze({
-		id,
+		id: parseTrafficRoutingOfferingId(id),
 		stability: options.stability ?? "stable",
 		fidelity: options.fidelity ?? "real",
 		features: deepFreeze([...(options.features ?? [])]),
