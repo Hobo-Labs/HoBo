@@ -53,7 +53,6 @@ await writeFile(${JSON.stringify(binary)}, built.component);
 const output = await transpile(${JSON.stringify(binary)}, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: ['read','write','delete'].map((name) => 'hobo:blobstore/store@0.1.0#' + name), asyncExports: ['run'], wasiShim: false });
 await writeFiles(output.files, { baseDir: ${JSON.stringify(compiled)} });`,
 		);
-		// The generated JavaScript runs in a temporary directory without this package's loaders.
 		const builderEnvironment = { ...process.env };
 		delete builderEnvironment.NODE_OPTIONS;
 		await promisify(execFile)(process.execPath, [builder], {

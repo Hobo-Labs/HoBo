@@ -1,3 +1,4 @@
+import { setTimeout as realSetTimeout } from "node:timers";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -600,8 +601,7 @@ it.each([
 	} else {
 		timer.mockImplementationOnce((callback) => {
 			callback();
-			// SAFETY: the test replaces the platform timer with an immediate callback.
-			return 0 as never;
+			return realSetTimeout(() => {}, 0);
 		});
 	}
 	try {
