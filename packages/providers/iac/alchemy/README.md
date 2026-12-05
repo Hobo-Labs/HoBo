@@ -279,6 +279,8 @@ The model explores one application and two requests sharing one capacity slot.
 Cloudflare components use the optional `@alchemy.run/cloudflare` beta.87 peer.
 Import their mappings from `@hobo/iac-alchemy/cloudflare` and the application
 runtime from `@hobo/iac-alchemy/cloudflare/runtime`.
+The storage component tests build the runtime WIT bindings and run compiled
+key-value and bucket guests through workerd against native storage bindings.
 The finite `model/IacGrant.tla` model checks grant epoch non-reuse, ownership,
 route revocation and delayed provider effects across retirement, including
 A→B→A permissions. It assumes a trusted host authenticates exclusive scope,
