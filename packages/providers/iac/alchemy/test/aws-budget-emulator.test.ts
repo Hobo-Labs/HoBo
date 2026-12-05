@@ -152,6 +152,7 @@ function fixture(
 		| "crypto" = "bucket",
 	completePricing = true,
 	documentName = "documents",
+	pricingTerms = { unitPrice: "0.25", maximumMicros: 1_500_000 },
 ) {
 	const server = createServer(awsPlugin, { baseUrl: "http://localhost:4566" });
 	const credentials = {
@@ -452,7 +453,7 @@ function fixture(
 	};
 	const authority = createSqliteBudgetAdmissionAuthority(authorityOptions);
 	const scenario = makeScenario({
-		charges: [perUnitCharge("runtime", "minute", "0.25")],
+		charges: [perUnitCharge("runtime", "minute", pricingTerms.unitPrice)],
 		candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
 	});
 	const authorizeUnpriced = (input: IacUnpricedAuthorizationInput) => ({
@@ -494,11 +495,14 @@ function fixture(
 				inventoryHash: priced.inventoryHash,
 				modelHash: priced.modelHash,
 				quoteHash: priced.quote.quoteHash,
-				maximumMicrosExact: 1_500_000n,
+				maximumMicrosExact: BigInt(pricingTerms.maximumMicros),
 				observedAt: "2026-01-01T00:00:00Z",
 				validUntil: END,
 				providerAccounts: [
-					{ providerAccountId: "account-a", liabilityMicros: 1_500_000 },
+					{
+						providerAccountId: "account-a",
+						liabilityMicros: pricingTerms.maximumMicros,
+					},
 				],
 			});
 		},
@@ -631,7 +635,10 @@ const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
 const moto = process.env.HOBO_ALCHEMY_KMS_EMULATOR ? it : it.skip;
 
 describe("budget routing for an Alchemy AWS bucket", () => {
-	async function pricedSelection(f: ReturnType<typeof fixture>) {
+	async function pricedSelection(
+		f: ReturnType<typeof fixture>,
+		expectZero = false,
+	) {
 		const assessment = await f.provider.assessPricing(program);
 		if (
 			assessment.pricing.state.case !== "model" ||
@@ -655,6 +662,7 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		});
 		const selected = ranking.ranking[0];
 		if (!selected) throw new Error("ranking missing");
+		if (expectZero) expect(selected.incrementalBilled.decimal).toBe("0");
 		const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 		return { targetId, inventoryHash, modelHash, quoteHash };
 	}
@@ -859,6 +867,44 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 						),
 				).toBe(true);
 				expect(f.authority.read(NOW).reservedMicros).toBe(1_500_000);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"evaluates the budget for a zero-price, zero-liability AWS apply",
+		async () => {
+			const f = fixture(true, false, true, "bucket", true, "documents", {
+				unitPrice: "0",
+				maximumMicros: 0,
+			});
+			try {
+				const selected = await pricedSelection(f, true);
+				expect(f.effects()).toBe(0);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-zero",
+					selected,
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "allowed", reservation: "held" },
+				});
+				expect(f.exposuresAtEffects()).not.toHaveLength(0);
+				expect(
+					f
+						.exposuresAtEffects()
+						.every(
+							(entry) => entry.reservedMicros === 0 && entry.unbounded === 0,
+						),
+				).toBe(true);
+				expect(f.authority.read(NOW)).toMatchObject({
+					reservedMicros: 0,
+					unboundedExposureCount: 0,
+				});
 			} finally {
 				f.authority.close();
 				f.routeAuthority.close();
