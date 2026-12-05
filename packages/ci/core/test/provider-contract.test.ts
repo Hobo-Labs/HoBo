@@ -2,22 +2,10 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { parseConfiguration } from "../src/config.js";
 import { parseCiPolicy } from "../src/policy.js";
-import type { CiProviderContract } from "../src/provider-contract.js";
 import { route } from "../src/routing.js";
+import { departmentRunner } from "./fixtures/department-runner.js";
 
-const privateRunner: CiProviderContract = {
-	acceptsPolicy: (policy) => policy.settings?.["queue"] === "short",
-	validateOffer(offer) {
-		if (offer.backend !== "private-worker")
-			throw new Error("unexpected worker");
-	},
-	workflowBridge: () => true,
-	isolated: () => false,
-	abortIsolated: () => false,
-	retireIsolated: false,
-	settlement: "minutes",
-};
-const registry = new Map([["department", privateRunner]]);
+const registry = new Map([["department", departmentRunner]]);
 const configuredOffer = {
 	id: "worker",
 	provider: "department",

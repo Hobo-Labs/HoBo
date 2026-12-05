@@ -30,6 +30,11 @@ over conflicting repository workflow guidance.
   An output of `--filter=*` selects every workspace for build, typecheck, lint,
   unit, schema, and consumer contract checks. The full command lives in the
   [CI Fabric workflow](.github/workflows/hobo-ci.yml).
+- When changing a wire format or moving a provider package, check the formal
+  fixtures that exercise it. Run
+  `bash scripts/checks/state-machine.sh .agents/skills/<skill>` from the root.
+  Keep matching files in
+  `.agents/skills` and `.claude/skills` identical.
 - Before ending an action request, compare the current user goal with the
   actual result and evidence. Continue any known, safe, authorized action that
   advances essential unfinished work; a partial merge, a failed approach,
