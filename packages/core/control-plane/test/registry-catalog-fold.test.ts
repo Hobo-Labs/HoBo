@@ -387,12 +387,13 @@ describe("parseRegisteredDefinitions", () => {
 		expect(defs[0]?.specificity).toBe(0);
 	});
 
-	test("missing cost fields fall back to derived defaults", () => {
+	test("missing cost fields remain explicitly unpriced", () => {
 		const defs = parseRegisteredDefinitions(fact([{ port: "database" }]));
 		expect(defs[0]?.cost).toEqual({
 			sku: "acme-database",
-			unit: "hour",
-			marginalPrice: "0",
+			unit: "unknown",
+			marginalPrice: "",
+			pricingStatus: "unknown",
 		});
 	});
 
@@ -400,7 +401,41 @@ describe("parseRegisteredDefinitions", () => {
 		const defs = parseRegisteredDefinitions(
 			fact([{ port: "db", cost: "free" }]),
 		);
-		expect(defs[0]?.cost.unit).toBe("hour");
+		expect(defs[0]?.cost.unit).toBe("unknown");
+		expect(defs[0]?.cost.pricingStatus).toBe("unknown");
+	});
+
+	test("a missing price cannot be marked verified zero", () => {
+		const defs = parseRegisteredDefinitions(
+			fact([{ port: "db", cost: { pricingStatus: "verified-zero" } }]),
+		);
+		expect(defs[0]?.cost).toMatchObject({
+			marginalPrice: "",
+			pricingStatus: "unknown",
+		});
+	});
+
+	test("reports incomplete and unverified zero prices as unknown", () => {
+		const defs = parseRegisteredDefinitions(
+			fact([
+				{ port: "incomplete", cost: { marginalPrice: "1" } },
+				{
+					port: "zero",
+					cost: { sku: "zero", unit: "hour", marginalPrice: "0.00" },
+				},
+				{ port: "unknown-unit", cost: { unit: "unknown", marginalPrice: "1" } },
+				{
+					port: "paid",
+					cost: { sku: "paid", unit: "hour", marginalPrice: "1" },
+				},
+			]),
+		);
+		expect(defs.map((definition) => definition.cost.pricingStatus)).toEqual([
+			"unknown",
+			"unknown",
+			"unknown",
+			"estimate",
+		]);
 	});
 
 	test("the reconstructed satisfies negotiates from recorded features alone", () => {
