@@ -2,7 +2,11 @@ import type {
 	CapabilityVerdict,
 	ResourceDefinition,
 } from "@hobo/control-plane";
-import type { JsonValue } from "@hobo/core";
+import {
+	isUnavailablePricingUnit,
+	type JsonValue,
+	MAX_PRICING_UNIT_LENGTH,
+} from "@hobo/core";
 
 import {
 	deepFreeze,
@@ -54,14 +58,19 @@ export interface SdkResourceDefinition extends ResourceDefinition {
 }
 
 function resourcePricingStatus(cost: NonNullable<ResourceRealization["cost"]>) {
+	if (isString(cost.unit) && cost.unit.length > MAX_PRICING_UNIT_LENGTH)
+		throw new SdkDeclarationError(
+			"defineResource",
+			"with.cost.unit",
+			"expected at most 128 UTF-16 code units",
+		);
 	if (
 		!isString(cost.sku) ||
 		cost.sku.trim() === "" ||
 		!isString(cost.marginalPrice) ||
 		cost.marginalPrice.trim() === "" ||
 		!isString(cost.unit) ||
-		cost.unit.trim() === "" ||
-		cost.unit === "unknown"
+		isUnavailablePricingUnit(cost.unit)
 	)
 		return "unknown" as const;
 	if (cost.pricingStatus !== undefined) return cost.pricingStatus;
