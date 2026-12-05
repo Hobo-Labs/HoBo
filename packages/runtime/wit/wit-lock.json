@@ -169,7 +169,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/hobo-sdk.wit",
-      "sha256": "sha256:d0d4115e31c797a3d3161f9551bcfedfe994815e0fad514b37ec96e7619065cc"
+      "sha256": "sha256:3c04f8b50e55f340f037bf681633957ac68bf6a3590c3fcb72e8e7af6d223780"
     },
     {
       "id": "hobo:runtime/workflow@0.1.0@experimental",
@@ -340,6 +340,16 @@
       "stability": "experimental",
       "path": "wit/deps/hobo-storage/hobo-storage.wit",
       "sha256": "sha256:bf02d3848e70b222fd22e1a9181781160c06ed3ae7e97ea783e6c659269a3df9"
+    },
+    {
+      "id": "hobo:job/job@0.1.0@experimental",
+      "namespace": "hobo",
+      "package_name": "job",
+      "interface_name": "job",
+      "version": "0.1.0",
+      "stability": "experimental",
+      "path": "wit/deps/hobo-job/hobo-job.wit",
+      "sha256": "sha256:cbeaaa98e3d8be230fee8042c63847776c5fcc416a546d052d8b602a3c6ed5d1"
     }
   ],
   "guards": [
