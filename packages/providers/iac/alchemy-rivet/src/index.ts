@@ -10,6 +10,7 @@ import {
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
 	createRivetSchedulerActor,
+	createRivetSchedulerClient,
 	isRivetDurableQueueBinding,
 	isRivetDurableTopicBinding,
 	isRivetDurableTopicBusBinding,
@@ -40,8 +41,10 @@ export type {
 	RivetDurableTopicContext,
 	RivetDurableTopicOptions,
 	RivetSchedulerBinding,
+	RivetSchedulerClientOptions,
 	RivetSchedulerContext,
 	RivetSchedulerOptions,
+	RivetSchedulerTransport,
 } from "@hobo/runtime-rivet";
 export {
 	bindRivetSchedulerSource,
@@ -54,6 +57,7 @@ export {
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
 	createRivetSchedulerActor,
+	createRivetSchedulerClient,
 	isRivetDurableQueueBinding,
 	isRivetDurableTopicBinding,
 	isRivetDurableTopicBusBinding,

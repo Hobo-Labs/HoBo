@@ -94,6 +94,11 @@ export {
 	type RivetSchedulerOptions,
 } from "./scheduler-actor.js";
 export {
+	createRivetSchedulerClient,
+	type RivetSchedulerClientOptions,
+	type RivetSchedulerTransport,
+} from "./scheduler-client.js";
+export {
 	type AcceptCommandInput,
 	type AcceptCommandResult,
 	type InboxCommand,
