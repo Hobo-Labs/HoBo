@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { clone, create, type JsonValue, toJson } from "@bufbuild/protobuf";
+import { create, type JsonValue, toJson } from "@bufbuild/protobuf";
 import type { EventInput, HttpTransport } from "@hobo/core";
 import { isString } from "effect/Predicate";
 import {
@@ -132,48 +132,13 @@ export function createVerificationEngine(
 	d: VerificationEngineDeps,
 ): VerificationEngine {
 	const sources = new Map<string | HealthSourceKind, HealthSource>();
-	const legacyNames = new Map<HealthSourceKind, string>();
 	for (const source of d.sources) {
-		if (
-			source.legacyKind !== undefined &&
-			isString(source.kind) &&
-			/^[A-Z][A-Z0-9_]*$/u.test(source.kind)
-		)
-			legacyNames.set(source.legacyKind, source.kind);
-		for (const key of [source.kind, source.legacyKind]) {
-			if (key === undefined) continue;
-			if (sources.has(key)) throw new Error(`duplicate health source: ${key}`);
-			sources.set(key, source);
-		}
+		if (sources.has(source.kind))
+			throw new Error(`duplicate health source: ${source.kind}`);
+		sources.set(source.kind, source);
 	}
 	function specJsonFor(input: VerificationSpecRecord): JsonValue {
-		const spec = clone(VerificationSpecRecordSchema, input);
-		const checks = [...spec.thresholds, ...spec.comparisons];
-		for (const { query } of checks) {
-			const adapter = query && sources.get(query.sourceRef);
-			if (
-				query &&
-				adapter?.legacyKind !== undefined &&
-				legacyNames.has(adapter.legacyKind)
-			) {
-				query.source = adapter.legacyKind;
-				query.sourceRef = "";
-			}
-		}
-		const json = toJson(VerificationSpecRecordSchema, spec);
-		if (!isJsonObject(json)) return json;
-		for (const key of ["thresholds", "comparisons"] as const) {
-			const items = json[key];
-			if (!Array.isArray(items)) continue;
-			for (const [index, item] of items.entries()) {
-				const record = spec[key][index]?.query;
-				const legacyName = record && legacyNames.get(record.source);
-				if (isJsonObject(item) && isJsonObject(item.query) && legacyName) {
-					item.query.source = `HEALTH_SOURCE_KIND_${legacyName}`;
-				}
-			}
-		}
-		return json;
+		return toJson(VerificationSpecRecordSchema, input);
 	}
 	const running = new Map<VerificationId, VerificationState>();
 	let hydrated: Promise<void> | undefined;

@@ -9,10 +9,15 @@ import { join, resolve } from "node:path";
 import {
 	AssignmentEventType,
 	parseCapacityGroup,
+	parseCiDemand,
 	parseControllerIncarnation,
 	parseEffect,
+	parseExecutionKey,
+	parseExecutionProfile,
 	parseOfferAdmission,
 	parseOutbox,
+	parseRunnerSlot,
+	SqliteStrictFleetStore,
 } from "@hobo/ci-core/fleet";
 import {
 	afterAll,
@@ -27,13 +32,6 @@ import {
 	createStartFenceHandler,
 	type StartFencePolicy,
 } from "../src/fleet/start-fence-handler.js";
-import {
-	parseCiDemand,
-	parseExecutionKey,
-	parseExecutionProfile,
-	parseRunnerSlot,
-	SqliteStrictFleetStore,
-} from "../src/fleet/wire.js";
 import { type GithubTransport, githubApiUrl } from "../src/github.js";
 import { createRelayHandler } from "../src/http-handler.js";
 
@@ -48,7 +46,7 @@ const policy: StartFencePolicy = {
 	requiredLabels: ["self-hosted", "trusted-linux-x64"],
 	repositories: [{ id: 101, name: "owner/repository" }],
 };
-const githubJob = {
+const workflowJob = {
 	kind: "github-job",
 	accountId: "hobo-labs",
 	engineId: "gh-actions",
@@ -58,7 +56,7 @@ const githubJob = {
 	jobId: "1",
 	runAttempt: 1,
 };
-const executionKey = { githubJob };
+const executionKey = { workflowJob };
 const payload = {
 	slotId: "slot-1",
 	claimId: "claim-1",
@@ -194,7 +192,7 @@ async function reserve(
 	jobId: string,
 	sequence: number,
 ) {
-	const key = { githubJob: { ...githubJob, jobId } };
+	const key = { workflowJob: { ...workflowJob, jobId } };
 	const parsedKey = parseExecutionKey(JSON.stringify(key));
 	await store.intake(
 		parseCiDemand(
@@ -472,7 +470,7 @@ describe("strict start-fence controller", () => {
 		jobs = [{ ...assignedJob }];
 		const forged = {
 			...payload,
-			executionKey: { githubJob: { ...githubJob, jobId: "2" } },
+			executionKey: { workflowJob: { ...workflowJob, jobId: "2" } },
 		};
 		expect((await relay()(request(JSON.stringify(forged)))).status).toBe(403);
 		expect((await relay([])(request(JSON.stringify(payload)))).status).toBe(

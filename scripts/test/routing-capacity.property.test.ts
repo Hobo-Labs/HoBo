@@ -153,6 +153,7 @@ const decide = (
 		publicRepository: true,
 		runId,
 		admitOnDemand: true,
+		authorizePrepaid: async (runner) => runner === ARC.label,
 	});
 
 const scenario = fc.record({

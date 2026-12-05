@@ -307,13 +307,11 @@ ${routeWithDraftGate}  pr-lane:
 });
 const trunkRunsOn =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
-const depsImageRunsOn =
-	"${{ (needs.route.outputs.tier == 'fleet' && (needs.route.outputs.box_runner || needs.route.outputs.runner)) || (needs.route.outputs.tier == 'github' && needs.route.outputs.runner) || 'ubuntu-24.04' }}";
-const routedRunsOn =
-	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
+const routedRunsOn = "${{ needs.route.outputs.runner }}";
 /** The main gate's shards: the plan job's second ask, then the run's route, then GitHub-hosted. */
 const shardRunsOn =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}";
+	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
+const depsImageRunsOn = routedRunsOn;
 const mergeShardRunsOn =
 	"${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
 const releasePagesRunsOn =
@@ -458,7 +456,7 @@ ${routeWithDraftGate}  pr-lane:
 	assert.equal(rejectedTrunkOnPr.status, 1);
 	assert.match(rejectedTrunkOnPr.stderr, /PR-only jobs must use plain hobo/);
 	for (const runsOn of [
-		"${{ needs.route.outputs.runner }}",
+		"${{ needs.route.outputs.runner || 'ubuntu-24.04' }}",
 		trunkRunsOn.replace("'hobo-trunk'", "'ubuntu-latest'"),
 		"ubuntu-latest",
 	]) {
@@ -537,12 +535,11 @@ ${routeWithDraftGate}  ci-deps-image:
 			/box-label-routing: a job that runs deps\/build-deps\.sh must use the deps-image runner expression/,
 		);
 	}
-	// This expression is for that build alone, and the box label is never bare.
+
 	const borrowed = await lint(
 		await fixture({ "hobo-ci.yml": workflow(depsImageRunsOn, "true") }),
 	);
-	assert.equal(borrowed.status, 1);
-	assert.match(borrowed.stderr, /runs-on must be hobo or the trunk label/);
+	assert.equal(borrowed.status, 0, borrowed.stderr);
 	const bare = await lint(
 		await fixture({ "hobo-ci.yml": workflow("hobo-box", build) }),
 	);

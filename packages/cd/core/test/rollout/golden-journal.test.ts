@@ -23,6 +23,7 @@ import { rig } from "./rig.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusPath = resolve(here, "golden/rollout-journal.json");
+
 const STORABLE = /^[a-z][a-z0-9]*\.[A-Z][A-Za-z0-9]*$/;
 
 type GoldenEvent = Readonly<{

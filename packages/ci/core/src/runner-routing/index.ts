@@ -24,7 +24,6 @@ export type {
 	RunnerIsolation,
 	RunnerOfferCatalog,
 	RunnerOfferIdentity,
-	RunnerProviderRole,
 } from "./models.js";
 export {
 	modelledOfferTerms,

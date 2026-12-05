@@ -11,16 +11,16 @@ cases = [
     (
         "duplicate provider allocation",
         "CiProviderAllocation",
-        "NoOverstatedAllocation",
-        "IF \\E i \\in 1..2 : available[i] > 0",
+        "NoDuplicateAdmission",
+        "IF TRUE",
         "IF FALSE",
     ),
     (
-        "first provider observation",
+        "ignored provider spending",
         "CiProviderSnapshots",
-        "AllReportsCounted",
-        "exposure' = MaxReport",
-        "exposure' = reported[first]",
+        "NoUnderfundedAdmission",
+        "IF reported + Cost <= Cap THEN",
+        "IF Cost <= Cap THEN",
     ),
     (
         "active hold",

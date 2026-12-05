@@ -5,7 +5,6 @@ import { describe, it } from "node:test";
 import {
 	BATCH_WAVE_LIMIT,
 	batchJobCount,
-	DEFAULT_RUNNER_LABELS,
 	divertSaturatedPrBatch,
 	type EqualCapacityPool,
 	type ExternalCandidate,
@@ -247,6 +246,7 @@ describe("equal-capacity self-hosted selection", () => {
 			...failedAtStart("boat", 2),
 		];
 		const downBoat = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "hobo-trunk", idle: 1 },
@@ -269,6 +269,7 @@ describe("equal-capacity self-hosted selection", () => {
 		assert.match(downBoat?.reason ?? "", /capacity chose hobo-trunk/u);
 
 		const noRecord = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(runnerPage({ label: "hobo-trunk", idle: 3 }), []),
 			repository: "o/r",
 			ownRunId: 99,
@@ -284,6 +285,7 @@ describe("equal-capacity self-hosted selection", () => {
 		assert.match(noRecord?.reason ?? "", /3 idle runner/u);
 
 		const noRunners = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(runnerPage(), []),
 			repository: "o/r",
 			ownRunId: 99,
@@ -301,6 +303,7 @@ describe("equal-capacity self-hosted selection", () => {
 		const healthy = timelyJobs(["hobo-trunk"]);
 		const jobs = [...healthy.jobs, ...failedAtStart("boat", 2)];
 		const decision = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "hobo-trunk", idle: 2 },
@@ -329,6 +332,7 @@ describe("equal-capacity self-hosted selection", () => {
 			...failedAtStart("hobo-agent37", 2, 94, 80),
 		];
 		const decision = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "hobo-trunk", idle: 2 },
@@ -363,6 +367,7 @@ describe("equal-capacity self-hosted selection", () => {
 			const seen = new Set<string>();
 			for (let index = 0; index < 80; index += 1) {
 				const decision = await selfHostedLadder({
+					authorizePrepaid: async () => true,
 					read: readQueue(page, jobs),
 					repository: "o/r",
 					ownRunId: 99,
@@ -392,6 +397,7 @@ describe("equal-capacity self-hosted selection", () => {
 			{ label: "boat", idle: 2 },
 		);
 		const first = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(page, jobs),
 			repository: "o/r",
 			ownRunId: 99,
@@ -404,6 +410,7 @@ describe("equal-capacity self-hosted selection", () => {
 			admitOnDemand: true,
 		});
 		const second = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "boat", idle: 2 },
@@ -436,6 +443,7 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 	) =>
 		quietly(() =>
 			selfHostedLadder({
+				authorizePrepaid: async () => true,
 				read: uniqueRuns(readQueue(page, jobs)),
 				repository: "o/r",
 				ownRunId: 99,
@@ -528,7 +536,7 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 	});
 
 	it("counts batches deciding alongside this one against the same slots", async () => {
-		const page = runnerPage({ label: "hobo", idle: 4 });
+		const page = runnerPage({ label: "hobo", idle: 6 });
 		const timely = timelyJobs(["hobo"]);
 		const own = {
 			id: 99,
@@ -558,6 +566,7 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 		const decide = (runs: readonly JsonValue[]) =>
 			quietly(() =>
 				selfHostedLadder({
+					authorizePrepaid: async () => true,
 					read: read(runs),
 					repository: "o/r",
 					ownRunId: 99,
@@ -577,14 +586,38 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 		assert.match(burst.lines.join("\n"), /36 job\(s\) from 3 batch\(es\)/u);
 	});
 
-	it("keeps the assumed slot when no idle alternative exists, so a saturated GitHub-hosted queue still overflows to the fleet", async () => {
+	it("refuses one free slot for a 14-job batch while GitHub-hosted is busy (2026-12-05 run 47452986766)", async () => {
+		const { value, lines } = await mergeGroupLadder(
+			runnerPage({ label: "hobo", idle: 1 }),
+			timelyJobs(["hobo"]).jobs,
+			"47452986766",
+			{ jobs: 14, idleAlternative: false },
+		);
+		assert.equal(value, undefined);
+		assert.match(
+			lines.join("\n"),
+			/^hobo cannot absorb the batch: 1 free slot\(s\), 0 already claimed by waiting jobs, would take more than 2 waves for 14 job\(s\) from 1 batch\(es\)/mu,
+		);
+	});
+
+	it("still admits a pool that absorbs the batch while GitHub-hosted is busy", async () => {
+		const { value } = await mergeGroupLadder(
+			runnerPage({ label: "hobo", idle: Math.ceil(14 / BATCH_WAVE_LIMIT) }),
+			timelyJobs(["hobo"]).jobs,
+			"busy-hosted",
+			{ jobs: 14, idleAlternative: false },
+		);
+		assert.equal(value?.runner, "hobo");
+	});
+
+	it("refuses the assumed slot of an unreadable runner page while GitHub-hosted is busy", async () => {
 		const { value } = await mergeGroupLadder(
 			UNREADABLE,
 			timelyJobs(["hobo-trunk", "hobo"]).jobs,
 			"saturated",
 			{ jobs: FABRIC_BATCH_JOBS, idleAlternative: false },
 		);
-		assert.ok(value?.runner === "hobo" || value?.runner === "hobo-trunk");
+		assert.equal(value, undefined);
 	});
 
 	it("reads batch demand as the most jobs a recent batch of the workflow ran, the route job and skipped jobs left out", async () => {
@@ -740,7 +773,13 @@ describe("saturated PR batch divert across every pool (2026-12-04 14:45)", () =>
 				read: read(jobs),
 				repository: "o/r",
 				ownRunId: 41,
-				labels: DEFAULT_RUNNER_LABELS,
+				labels: {
+					fleet: "hobo",
+					trunk: "hobo-trunk",
+					local: "hobo-local-host",
+					github: "ubuntu-24.04",
+					box: "hobo-box",
+				},
 				fleetLabel: "hobo",
 				localEnrolled: false,
 				trunkLend: false,
@@ -749,6 +788,7 @@ describe("saturated PR batch divert across every pool (2026-12-04 14:45)", () =>
 				sleep: async () => {},
 				candidates: selected,
 				observePrepaid: observer,
+				authorizePrepaid: async () => true,
 				publicRepository: true,
 				runId,
 			}),

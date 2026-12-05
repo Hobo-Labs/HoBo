@@ -23,7 +23,7 @@ const _badKvVerb: AllowVerbsFor<"kv"> = "publish";
 
 const files = bucket("files");
 files.read("avatar.png");
-files.write("avatar.png", new Uint8Array());
+files.write("avatar.png", [0x89, 0x50, 0x4e, 0x47]);
 files.delete("avatar.png");
 
 // @ts-expect-error bucket handles do not expose queue verbs.

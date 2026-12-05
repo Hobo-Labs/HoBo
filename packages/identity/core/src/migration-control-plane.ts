@@ -164,9 +164,8 @@ export class IdentityMigrationControlPlane {
 		const flagKey = migrationCohortFlagKey(started.id);
 		const flag = this.flags.define({
 			key: flagKey,
-			defaultValue: false,
 			percentage: 0,
-			enabled: true,
+			state: "ENABLED",
 			migrationId: started.id,
 			autoAbortOnDualFailure: true,
 		});
@@ -256,7 +255,7 @@ export class IdentityMigrationControlPlane {
 			const flag = this.flags.define({
 				key: flagKey,
 				percentage: 0,
-				enabled: false,
+				state: "DISABLED",
 				migrationId: snap.id,
 				autoAbortOnDualFailure: true,
 			});
@@ -270,7 +269,7 @@ export class IdentityMigrationControlPlane {
 		const flag = this.flags.define({
 			key: flagKey,
 			percentage: record.rampPercent,
-			enabled: true,
+			state: "ENABLED",
 			migrationId: record.id,
 			autoAbortOnDualFailure: true,
 		});
@@ -305,7 +304,7 @@ export class IdentityMigrationControlPlane {
 		const flag = this.flags.define({
 			key: flagKey,
 			percentage: 100,
-			enabled: true,
+			state: "ENABLED",
 			migrationId: snap.id,
 			autoAbortOnDualFailure: true,
 		});

@@ -408,16 +408,5 @@ Notes:
   `/HoBo/examples/?bridge=http://127.0.0.1:8787`. The bridge also provisions
   webernetes/lakebed stations for the Pool.
 
-## Design audit (interactive)
-
-`pnpm --filter @hobo/site run design:audit` drives the built site in a real
-browser (Playwright): every design × theme × page × viewport, real picker
-clicks, scrolls, hovers, and two pixel-diff acceptance criteria — switching
-designs must render identically to a fresh load (no bleedover), and the ink
-default must pixel-match a pre-axis baseline build (pass
-`--baseline-dist <dir>`). A differentiation pass asserts each design actually
-renders differently from ink, so a dead boot script cannot pass trivially.
-Output: screenshot corpus + `findings.md` under `runs/design-audit/`
-(gitignored). Exit code = number of failed checks.
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including the media catalogue, shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.

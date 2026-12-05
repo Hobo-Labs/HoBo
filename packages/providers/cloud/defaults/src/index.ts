@@ -27,7 +27,6 @@ export * as gcp from "./gcp.js";
 export * as hetzner from "./hetzner.js";
 export * as hostinger from "./hostinger.js";
 export * as kubernetes from "./kubernetes.js";
-export { resolveLegacyRoutingProvider } from "./legacy-routing-provider.js";
 export {
 	formatParityClaim,
 	PARITY_LEVELS,
