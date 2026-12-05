@@ -127,7 +127,6 @@ message PlacementDecision {
   string sku = 5;
   string unit = 6;
   string marginal_price = 7;
-  // unknown | estimate | verified-zero; independent quotes are recorded on the receipt.
   string pricing_status = 8;
 }
 

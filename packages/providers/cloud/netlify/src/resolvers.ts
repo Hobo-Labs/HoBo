@@ -13,7 +13,7 @@ import {
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
-import { parseSecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 import { NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID } from "./definitions.js";
 import {
 	instrumentResolvers,

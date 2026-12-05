@@ -13,14 +13,13 @@ this package refuses to be.
 
 ## Refusal interactions
 
-The house style is that a boundary documents how it says no. Three of the five
-interactions are refusals:
+The Camp and readiness interactions exercise five refusals.
 
-- `HARNESS_YARD_REQUIRED` — the `ephemeral-camp` lane without a Yard. The
-  refusal, not a downgrade to `in-process`, is the contract.
-- `HARNESS_READINESS_REJECTED` — a deliberate 401 during readiness polling.
-- `HARNESS_CREDENTIAL_NOT_A_REF` — a pasted credential value where a brokered
-  `secretRef` locator belongs.
+- `HARNESS_YARD_REQUIRED` when the suite omits its Yard.
+- `HARNESS_YARD_INVALID` when the suite supplies a provider ID in place of an imported Yard.
+- `HARNESS_READINESS_REJECTED` on an HTTP 401 during readiness polling.
+- `HARNESS_CREDENTIAL_NOT_A_REF` when the suite supplies a pasted credential.
+- `HARNESS_LANE_UNIMPLEMENTED` when a configured Yard and a brokered credential reach the Camp provisioning gate.
 
 The two success interactions pin the fidelity report: the deploy response
 captures the initial per-label counts and planned teardown order before any

@@ -20,7 +20,8 @@
 	"dependencies": {
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
-		"@hobo/redaction": "workspace:*"
+		"@hobo/redaction": "workspace:*",
+		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/control-plane": "workspace:*",
