@@ -93,7 +93,7 @@ it("reports the selected bounded KV and R2 mappers and their limitations", () =>
 		supportedOperations: ["get", "set", "delete"],
 		unsupportedOperations: [],
 	});
-	expect(report[0]?.reason).toContain("eventual visibility");
+	expect(report[0]?.reason).toMatch(/eventual visibility/i);
 	expect(report[1]).toMatchObject({
 		status: "partial",
 		resourceTypes: ["Cloudflare.R2.Bucket", "Cloudflare.Worker"],

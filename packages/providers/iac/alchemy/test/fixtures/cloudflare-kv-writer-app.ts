@@ -18,7 +18,11 @@ export const entrypoint = (context?: BindleRuntimeContext) => async () => {
 			"greeting",
 			new TextEncoder().encode("written"),
 		);
-		if (result.tag !== "ok") return new Response(result.tag, { status: 503 });
+		if (result.tag !== "ok")
+			return new Response(
+				result.tag === "denied" ? `denied:${result.val}` : result.tag,
+				{ status: 503 },
+			);
 		return new Response("ok");
 	} finally {
 		scope.revoke();

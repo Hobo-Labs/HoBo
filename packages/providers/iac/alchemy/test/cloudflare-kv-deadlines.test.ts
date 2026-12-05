@@ -1,7 +1,7 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- SAFETY: these tests intentionally replace the platform timer. */
 import { expect, it, vi } from "vitest";
 import { cloudflareKvProxy } from "../src/cloudflare-kv-proxy.js";
-import writer from "./fixtures/cloudflare-kv-writer-app.js";
+import writer from "./fixtures/cloudflare-kv-js-writer-app.js";
 
 type TimerFailure = "setup-failure" | "early-fire";
 
@@ -92,7 +92,7 @@ it.each([
 	const timer = failNextTimer(mode);
 	try {
 		const { default: timedWriter } = await import(
-			"./fixtures/cloudflare-kv-writer-app.js"
+			"./fixtures/cloudflare-kv-js-writer-app.js"
 		);
 		await expect(
 			timedWriter.fetch(request, { HOBO_RESOURCE_0: { fetch } }),
@@ -103,6 +103,29 @@ it.each([
 		timer.mockRestore();
 	}
 	expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+	"setup-failure",
+	"early-fire",
+] as const)("reports an unavailable component mutation before dispatch when its timer has %s", async (mode) => {
+	const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+	vi.resetModules();
+	const timer = failNextTimer(mode);
+	try {
+		const { default: timedWriter } = await import(
+			"./fixtures/cloudflare-kv-writer-app.js"
+		);
+		const response = await timedWriter.fetch(
+			new Request("https://application.test/"),
+			{ HOBO_RESOURCE_0: { fetch } },
+		);
+		expect(response.status).toBe(503);
+		expect(await response.text()).toBe("denied:unavailable");
+		expect(fetch).not.toHaveBeenCalled();
+	} finally {
+		timer.mockRestore();
+	}
 });
 
 it("retires a native KV read that resolves after its timeout", async () => {
@@ -271,7 +294,7 @@ it("retires a late service response and keeps a mutation outcome unknown", async
 	let cancellations = 0;
 	try {
 		const { default: timedWriter } = await import(
-			"./fixtures/cloudflare-kv-writer-app.js"
+			"./fixtures/cloudflare-kv-js-writer-app.js"
 		);
 		const pending = timedWriter.fetch(
 			new Request("https://application.test/"),
