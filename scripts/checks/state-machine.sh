@@ -2,6 +2,12 @@
 set -u -o pipefail
 
 FORMAL_MODEL_TIMEOUT_SEC="${FORMAL_MODEL_TIMEOUT_SEC:-600}"
+FORMAL_MODEL_JOBS="${FORMAL_MODEL_JOBS:-2}"
+if [[ ! "$FORMAL_MODEL_JOBS" =~ ^[1-9][0-9]?$ ]]; then
+	echo 'FORMAL_MODEL_JOBS must be a count from 1 to 99.' >&2
+	exit 2
+fi
+export FORMAL_MODEL_JOBS
 
 skill_dir="$(cd "${1:?pass a verification skill directory}" && pwd)"
 repo_dir="$(git -C "$skill_dir" rev-parse --show-toplevel)"
@@ -46,22 +52,47 @@ for test_file in "${tests[@]}"; do
 	printf '\nExecutable check: %s\n' "$(basename "$test_file")"
 	(cd "$repo_dir" && node --disable-warning=ExperimentalWarning --import tsx "$test_file") || result=1
 done
+check_model() {
+	local model="$1" model_dir="$scratch_dir/models/$1"
+	mkdir -p "$model_dir/tmp"
+	cp "$skill_dir/models/$model.tla" "$skill_dir/models/$model.cfg" "$model_dir/"
+	if (
+		cd "$model_dir" &&
+			timeout --kill-after=30s --signal=TERM "$FORMAL_MODEL_TIMEOUT_SEC" \
+				java -XX:+UseParallelGC -Djava.io.tmpdir="$model_dir/tmp" -cp "$jar" tlc2.TLC \
+				-workers 1 -fp 0 -lncheck final -metadir "$model_dir/states" \
+				-config "$model.cfg" "$model.tla"
+	) >"$model_dir/log" 2>&1; then
+		echo 0 >"$model_dir/status"
+	else
+		echo 1 >"$model_dir/status"
+	fi
+}
+
+trap 'tail -n +1 -- "$scratch_dir"/models/*/log; exit 143' TERM
+
+checked=()
+running=0
 for model_file in "${models[@]}"; do
 	model="$(basename "$model_file" .tla)"
-	config_file="$skill_dir/models/$model.cfg"
-	if [[ ! -f "$config_file" ]]; then
+	if [[ ! -f "$skill_dir/models/$model.cfg" ]]; then
 		echo "Missing config for $model" >&2
 		result=1
 		continue
 	fi
-	cp "$model_file" "$config_file" "$scratch_dir/"
+	if (( running >= FORMAL_MODEL_JOBS )); then
+		wait -n
+		running=$((running - 1))
+	fi
+	check_model "$model" &
+	running=$((running + 1))
+	checked+=("$model")
+done
+wait
+for model in "${checked[@]}"; do
 	printf '\nModel check: %s\n' "$model"
-	if ! (
-		cd "$scratch_dir" &&
-			timeout --kill-after=30s --signal=TERM "$FORMAL_MODEL_TIMEOUT_SEC" \
-				java -XX:+UseParallelGC -cp "$jar" tlc2.TLC \
-				-workers 1 -fp 0 -lncheck final -config "$model.cfg" "$model.tla"
-	); then
+	cat "$scratch_dir/models/$model/log"
+	if [[ "$(cat "$scratch_dir/models/$model/status" 2>/dev/null)" != 0 ]]; then
 		result=1
 		printf 'Model check timed out or failed: %s\n' "$model" >&2
 	fi
