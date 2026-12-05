@@ -38,6 +38,7 @@ export function cloudflareD1DocumentMapper<
 		limitations: [
 			"Atomic document reads and writes require an authorized D1 executor and an application host; query and administration are unsupported.",
 			"The host must reconcile unknown write outcomes. Supplied pricing must include D1 storage and requests; individual calls do not perform budget admission.",
+			"Deployed Workers freeze clocks during synchronous execution; the host must independently bound verifier work.",
 		],
 		validate(input) {
 			const annotation = input.declaration.annotations[0];

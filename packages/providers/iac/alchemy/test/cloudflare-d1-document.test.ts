@@ -352,6 +352,9 @@ it("reports document operations and host binding limitations to the SDK", () => 
 	});
 	expect(support?.reason).toContain("application host");
 	expect(support?.reason).toContain("budget admission");
+	expect(support?.reason).toContain(
+		"freeze clocks during synchronous execution",
+	);
 });
 
 it("runs the mapped document executor inside a D1-backed Worker", async () => {
