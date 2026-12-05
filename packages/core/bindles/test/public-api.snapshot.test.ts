@@ -148,7 +148,7 @@ export function createBindlesPublicApiSnapshot(
 		"isAppKitKind",
 		"isHttpAppKitKind",
 		"WEBAPP_OPTION",
-		"WASP_WEBAPP_METADATA",
+		"WEBAPP_META",
 		"webAppAnnotationFromBinding",
 		"isWebAppAnnotation",
 		...factoryNames,
@@ -670,9 +670,9 @@ export function createBindlesPublicApiSnapshot(
 				signature: 'const WEBAPP_OPTION: "webapp"',
 			},
 			{
-				name: "WASP_WEBAPP_METADATA",
+				name: "WEBAPP_META",
 				kind: "webapp-metadata-symbol",
-				signature: "const WASP_WEBAPP_METADATA: symbol",
+				signature: "const WEBAPP_META: symbol",
 			},
 			{
 				name: "webAppAnnotationFromBinding",
