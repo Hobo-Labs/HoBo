@@ -38,6 +38,9 @@
 		},
 		"./scheduler": {
 			"types": "./src/generated/scheduler-guest/interfaces/hobo-scheduler-scheduler.d.ts"
+		},
+		"./job": {
+			"types": "./src/generated/job-guest/interfaces/hobo-job-job.d.ts"
 		}
 	},
 	"publishConfig": {
