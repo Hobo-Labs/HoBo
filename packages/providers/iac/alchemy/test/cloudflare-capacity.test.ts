@@ -1,35 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
-import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, beforeAll, expect, it } from "vitest";
-
-const packageDir = fileURLToPath(new URL("../", import.meta.url));
-let directory = "";
-
-beforeAll(() => {
-	directory = mkdtempSync(join(packageDir, ".cloudflare-test-dist-"));
-	const compiler = createRequire(import.meta.url).resolve("typescript/bin/tsc");
-	const compiled = spawnSync(
-		process.execPath,
-		[
-			"--max-old-space-size=4096",
-			compiler,
-			"-p",
-			join(packageDir, "tsconfig.json"),
-			"--outDir",
-			directory,
-		],
-		{ encoding: "utf8", timeout: 120_000 },
-	);
-	expect(compiled.error).toBeUndefined();
-	expect(compiled.status, compiled.stderr).toBe(0);
-}, 150_000);
-
-afterAll(() => {
-	if (directory !== "") rmSync(directory, { recursive: true, force: true });
-});
+import { expect, it } from "vitest";
+import { builtDistModuleUrl } from "./published-dist.js";
 
 function run(program: string) {
 	const result = spawnSync(
@@ -47,7 +18,7 @@ function run(program: string) {
 }
 
 function moduleUrl(name: string): string {
-	return JSON.stringify(pathToFileURL(join(directory, `${name}.js`)).href);
+	return JSON.stringify(builtDistModuleUrl(`${name}.js`));
 }
 
 it("retains timed-out work until native settlement, then releases capacity", () => {
