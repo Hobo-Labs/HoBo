@@ -19,6 +19,8 @@ import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "../src/bindle.js";
+import { cloudflareBindleMappers } from "../src/cloudflare.js";
+import { createCloudflareD1QueueStore } from "../src/cloudflare-d1-queue.js";
 import {
 	cloudflareD1TopicBusesMapper,
 	cloudflareD1TopicBusMapper,
@@ -29,12 +31,10 @@ import {
 	createCloudflareD1TopicBusPort,
 	createCloudflareD1TopicWorkerHost,
 } from "../src/cloudflare-d1-topic-bus-runtime.js";
-import { createCloudflareD1QueueStore } from "../src/cloudflare-d1-queue.js";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,
 } from "../src/cloudflare-runtime.js";
-import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-topic-app.js";
 
 const options = {

@@ -20,6 +20,9 @@ import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
+import { cloudflareBindleMappers } from "../src/cloudflare.js";
+import { createCloudflareD1DocumentExecutor } from "../src/cloudflare-d1-document.js";
+import { cloudflareD1DocumentMapper } from "../src/cloudflare-d1-document-mapper.js";
 import {
 	createCloudflareD1QueueScope,
 	createCloudflareD1QueueStore,
@@ -29,16 +32,13 @@ import {
 	cloudflareD1DurableQueueMapper,
 	withCloudflareD1DurableQueue,
 } from "../src/cloudflare-d1-queue-mapper.js";
+import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,
 } from "../src/cloudflare-runtime.js";
-import { cloudflareBindleMappers } from "../src/cloudflare.js";
-import { createCloudflareD1DocumentExecutor } from "../src/cloudflare-d1-document.js";
-import { cloudflareD1DocumentMapper } from "../src/cloudflare-d1-document-mapper.js";
-import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
-import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-queue-app.js";
 import { application as composedApplication } from "./fixtures/cloudflare-d1-worker-composition.js";
+import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-queue-app.js";
 
 function queueApp() {
 	return bindle("shop", (b) => ({
