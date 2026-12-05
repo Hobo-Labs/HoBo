@@ -708,3 +708,27 @@ perform budget admission. Submission returns `accepted`, `rejected`, or
 attempt with no verified delivery stays unknown. Job completion is not reported;
 handlers must tolerate native delivery retries. The bounded models describe
 these decisions under their stated assumptions and do not prove Rivet itself.
+
+Recurring schedules can share the same application pool. Add `clock: b.schedule()`
+to the Bindle and make the application depend on it, then supply its actor and
+transport as another captured dependency:
+
+```ts
+const application = createRivetBindleMessagingApplication({
+  ...host.messagingOptionsFor(shop),
+  schedules: [{
+    resourceName: "clock", scheduler: host.clockActor,
+    transport: host.clockTransport, maxInFlight: 8, timeoutMs: 5000,
+  }],
+  verifySchedule: (claim) => host.authorizeSchedule(claim),
+  application: (_topics, _queues, _documents, _kv, _buckets, _jobs, schedules) =>
+    async () => Response.json(await schedules.scheduler("clock").every({
+      scheduleId: "nightly", everyMs: 5000n,
+    })),
+});
+```
+
+Schedule registration returns `ok`, `denied`, or `unknown`. The Rivet adapter
+requires an interval of at least five seconds and explicitly denies jitter and
+an explicit start time. The pool pricing model must cover scheduled activity;
+individual schedule registrations do not perform budget admission.
