@@ -165,7 +165,9 @@ describe("strict runner start-hook receipts", () => {
 			status: 200,
 			body: JSON.stringify({
 				...receipt,
-				executionKey: { workflowJob: { ...executionKey.workflowJob, jobId: "2" } },
+				executionKey: {
+					workflowJob: { ...executionKey.workflowJob, jobId: "2" },
+				},
 			}),
 		},
 		{

@@ -36,8 +36,8 @@ import {
 	type IsolatedWorkerStore,
 } from "../src/isolated-worker/container-controller.js";
 import type { DockerDriver } from "../src/isolated-worker/docker-driver.js";
-import { openRelayCache } from "./relay-cache-fixtures.js";
 import { githubCiProviders } from "../src/provider-contracts.js";
+import { openRelayCache } from "./relay-cache-fixtures.js";
 
 /** One behavioural contract for every engine behind the box worker and hosted runtime. */
 type ContractStore = HostedInboxStore &
@@ -889,7 +889,9 @@ it.each([
 	const account = config.accounts[0];
 	if (!account) throw new Error("missing CI account");
 	const sqlite =
-		adapter === "sqlite" ? new SqliteCiStore(":memory:", { providers: githubCiProviders }) : undefined;
+		adapter === "sqlite"
+			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+			: undefined;
 	try {
 		const store = sqlite ?? openRelayCache(config).store;
 		if (sqlite) await sqlite.configure(config, 0, NOW);
@@ -945,7 +947,9 @@ it.each([
 	offer.freeMinutes = 100;
 	offer.validUntil = "2026-11-02T13:00:00Z";
 	const sqlite =
-		adapter === "sqlite" ? new SqliteCiStore(":memory:", { providers: githubCiProviders }) : undefined;
+		adapter === "sqlite"
+			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+			: undefined;
 	try {
 		const store = sqlite ?? openRelayCache(config).store;
 		if (store instanceof SqliteCiStore) await store.configure(config, 0, NOW);
@@ -1064,7 +1068,9 @@ it.each([
 	const account = config.accounts[0];
 	if (!account) throw new Error("missing isolated account");
 	const sqlite =
-		adapter === "sqlite" ? new SqliteCiStore(":memory:", { providers: githubCiProviders }) : undefined;
+		adapter === "sqlite"
+			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+			: undefined;
 	try {
 		const store = sqlite ?? openRelayCache(config).store;
 		if (sqlite) await sqlite.configure(config, 0, NOW);

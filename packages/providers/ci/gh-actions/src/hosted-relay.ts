@@ -1897,7 +1897,11 @@ export class HostedRelay {
 					continue;
 				}
 				const connection = this.binding(candidate);
-				const offer = providerOffer(this.account(candidate), candidate, githubCiProviders);
+				const offer = providerOffer(
+					this.account(candidate),
+					candidate,
+					githubCiProviders,
+				);
 				const isolatedHost = isIsolatedHostOffer(offer);
 				const label = servedRunnerLabel(currentJob.labels);
 				this.servedRunnerLabels.set(

@@ -2,13 +2,13 @@ import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
 	ExecutionClaimSchema,
+	parseExecutionKey,
 	RunnerSlotSchema,
 	type StrictFleetStore,
 } from "@hobo/ci-core/fleet";
 import fc from "fast-check";
 import { expect, it, vi } from "vitest";
 import { createStartFenceHandler } from "../src/fleet/start-handler.js";
-import { parseExecutionKey } from "@hobo/ci-core/fleet";
 
 const secret = "x".repeat(64);
 const executionKey = {
@@ -191,7 +191,9 @@ it("rolls back a start binding committed by this request when the assignment the
 		.mockResolvedValueOnce(assignment)
 		.mockResolvedValueOnce({
 			...assignment,
-			executionKey: { workflowJob: { ...executionKey.workflowJob, jobId: "2" } },
+			executionKey: {
+				workflowJob: { ...executionKey.workflowJob, jobId: "2" },
+			},
 		});
 	const response = await f.handle(request(body));
 	expect(response.status).toBe(503);
@@ -207,7 +209,9 @@ it("does not roll back a previously accepted binding when a retry's assignment c
 		.mockResolvedValueOnce(assignment)
 		.mockResolvedValueOnce({
 			...assignment,
-			executionKey: { workflowJob: { ...executionKey.workflowJob, jobId: "2" } },
+			executionKey: {
+				workflowJob: { ...executionKey.workflowJob, jobId: "2" },
+			},
 		});
 	const response = await f.handle(request(body));
 	expect(response.status).toBe(503);

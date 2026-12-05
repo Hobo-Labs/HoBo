@@ -120,7 +120,9 @@ it("rejects a hook claim that disagrees with the GitHub-derived job", async () =
 	});
 	const matching = {
 		...body,
-		executionKey: { workflowJob: { ...body.executionKey.workflowJob, jobId: "1" } },
+		executionKey: {
+			workflowJob: { ...body.executionKey.workflowJob, jobId: "1" },
+		},
 	};
 	await expect(
 		authorizeStartFence(

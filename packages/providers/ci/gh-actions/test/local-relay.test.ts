@@ -148,7 +148,9 @@ describe("local relay endpoint", () => {
 		const path = join(directory, "relay.sqlite");
 		try {
 			// What the previous local relay kept on disk: the lease journal only.
-			const previous = new LeaseStore(path, undefined, { providers: githubCiProviders });
+			const previous = new LeaseStore(path, undefined, {
+				providers: githubCiProviders,
+			});
 			const configuration = config();
 			const account = configuration.accounts[0];
 			if (!account) throw new Error("fixture account missing");
@@ -193,7 +195,9 @@ describe("local relay endpoint", () => {
 				store.close();
 			}
 
-			const reopened = new LeaseStore(path, undefined, { providers: githubCiProviders });
+			const reopened = new LeaseStore(path, undefined, {
+				providers: githubCiProviders,
+			});
 			try {
 				expect(reopened.all().map((entry) => entry.id)).toEqual([lease.id]);
 				expect(reopened.pendingJobs()).toHaveLength(1);
