@@ -129,7 +129,7 @@ describe("the what-if walk", () => {
 			"9".repeat(30),
 		]) {
 			expect(() => whatIf(ORDER, question({ startedBy }), [], NOW)).toThrow(
-				/GitHub user id/u,
+				/numeric user id/u,
 			);
 			const answer = answerWhatIf(ORDER, question({ startedBy }), [], NOW);
 			expect(isWhatIfRefusal(answer), startedBy).toBe(true);

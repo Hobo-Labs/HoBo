@@ -5,7 +5,12 @@ export type {
 } from "./_generated/routing_slip_pb.js";
 export { createActionsBackend } from "./actions-backend.js";
 export { createAdmissionOrder } from "./admission-order.js";
-export { ciGithubAppBindle } from "./app.js";
+export {
+	ciD1CacheBindle,
+	ciGithubAppBindle,
+	ciPostgresCacheBindle,
+	ciUpstashBlobCacheBindle,
+} from "./app.js";
 export { relayInstallAssets } from "./assets.js";
 export {
 	type AutoRetryDeps,
