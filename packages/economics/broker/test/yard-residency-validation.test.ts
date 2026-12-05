@@ -16,11 +16,12 @@ import {
 } from "../src/index.js";
 import { cloneAsJson } from "../src/json.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
+import { placementYard } from "./support/placement-yard.js";
 
 const base = buildDeploymentRequestFromParts({
 	bindleName: "shop",
-	yardId: "yard:main",
-	providerId: LOCAL_HOST_PROVIDER_ID,
+	yard: placementYard("yard:main", LOCAL_HOST_PROVIDER_ID),
+
 	resources: [],
 });
 function input(tag: string) {

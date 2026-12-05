@@ -57,4 +57,3 @@ export {
 	SecretValue,
 	tryParseSecretRef,
 } from "./secret-ref.js";
-export { STANDARD_CONNECTIVITY } from "./standard-connectivity.js";

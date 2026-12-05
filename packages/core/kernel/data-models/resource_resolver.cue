@@ -67,7 +67,7 @@ package core
 	method: #TransportMethod
 	url:    #TransportUrl
 	// JSON-encoded body; empty for the methods that carry none.
-	body_json: string
+	body_json:          string
 	timeout_ms:         int & >0 & <=300000
 	max_response_bytes: int & >0 & <=67108864
 }
@@ -78,12 +78,9 @@ package core
 }
 
 #ResolvedResourceRefRecord: {
-	slot:       #CapabilitySlot
-	product_id: #ResolverId
-	logical_id: #LogicalId
-	// Empty until the provider has assigned one. Provider ids are opaque —
-	// ARNs carry colons, Vercel ids carry underscores — so the only invariant
-	// is that it is a single non-blank token.
+	slot:        #CapabilitySlot
+	product_id:  #ResolverId
+	logical_id:  #LogicalId
 	physical_id: #PhysicalId | ""
 }
 
