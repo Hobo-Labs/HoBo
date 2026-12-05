@@ -520,7 +520,7 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 	});
 
 	it("counts batches deciding alongside this one against the same slots", async () => {
-		const page = runnerPage({ label: "hobo", idle: 4 });
+		const page = runnerPage({ label: "hobo", idle: 6 });
 		const timely = timelyJobs(["hobo"]);
 		const own = {
 			id: 99,
@@ -569,14 +569,38 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 		assert.match(burst.lines.join("\n"), /36 job\(s\) from 3 batch\(es\)/u);
 	});
 
-	it("keeps the assumed slot when no idle alternative exists, so a saturated GitHub-hosted queue still overflows to the fleet", async () => {
+	it("refuses one free slot for a 14-job batch while GitHub-hosted is busy (2026-12-05 run 47452986766)", async () => {
+		const { value, lines } = await mergeGroupLadder(
+			runnerPage({ label: "hobo", idle: 1 }),
+			timelyJobs(["hobo"]).jobs,
+			"47452986766",
+			{ jobs: 14, idleAlternative: false },
+		);
+		assert.equal(value, undefined);
+		assert.match(
+			lines.join("\n"),
+			/^hobo cannot absorb the batch: 1 free slot\(s\), 0 already claimed by waiting jobs, would take more than 2 waves for 14 job\(s\) from 1 batch\(es\)/mu,
+		);
+	});
+
+	it("still admits a pool that absorbs the batch while GitHub-hosted is busy", async () => {
+		const { value } = await mergeGroupLadder(
+			runnerPage({ label: "hobo", idle: Math.ceil(14 / BATCH_WAVE_LIMIT) }),
+			timelyJobs(["hobo"]).jobs,
+			"busy-hosted",
+			{ jobs: 14, idleAlternative: false },
+		);
+		assert.equal(value?.runner, "hobo");
+	});
+
+	it("refuses the assumed slot of an unreadable runner page while GitHub-hosted is busy", async () => {
 		const { value } = await mergeGroupLadder(
 			UNREADABLE,
 			timelyJobs(["hobo-trunk", "hobo"]).jobs,
 			"saturated",
 			{ jobs: FABRIC_BATCH_JOBS, idleAlternative: false },
 		);
-		assert.ok(value?.runner === "hobo" || value?.runner === "hobo-trunk");
+		assert.equal(value, undefined);
 	});
 
 	it("reads batch demand as the most jobs a recent batch of the workflow ran, the route job and skipped jobs left out", async () => {
