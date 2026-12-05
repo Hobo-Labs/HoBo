@@ -9,9 +9,9 @@ import {
 	type TrafficRoutingProviderProfile,
 } from "../src/ports/traffic-routing-offerings.js";
 
-function cloudflareProfile(): TrafficRoutingProviderProfile {
+function edgePoolProfile(): TrafficRoutingProviderProfile {
 	return parseTrafficRoutingProviderProfile({
-		provider: "cloudflare",
+		provider: "@team/edge",
 		offerings: [
 			{
 				id: "lb.lifecycle",
@@ -31,7 +31,7 @@ function cloudflareProfile(): TrafficRoutingProviderProfile {
 }
 
 test("match prefer falls back when native offering missing", () => {
-	const match = matchTrafficRoutingOfferings(cloudflareProfile(), {
+	const match = matchTrafficRoutingOfferings(edgePoolProfile(), {
 		features: ["lb.weighted", "inprocess.weighted"],
 		negotiation: "prefer",
 	});
@@ -42,7 +42,7 @@ test("match prefer falls back when native offering missing", () => {
 });
 
 test("match require fails closed on missing offering", () => {
-	const match = matchTrafficRoutingOfferings(cloudflareProfile(), {
+	const match = matchTrafficRoutingOfferings(edgePoolProfile(), {
 		features: ["mesh.optional"],
 		negotiation: "require",
 	});
@@ -55,18 +55,18 @@ test("resolve picks first non-none profile", () => {
 		offerings: [offering("inprocess.weighted")],
 		fallbacks: [],
 	};
-	const resolved = resolveTrafficRouting([cloudflareProfile(), simple], {
+	const resolved = resolveTrafficRouting([edgePoolProfile(), simple], {
 		features: ["inprocess.weighted"],
 		negotiation: "prefer",
 	});
 	assert.equal(resolved.kind, "resolved");
 	if (resolved.kind !== "resolved") return;
-	assert.equal(resolved.provider, "cloudflare");
+	assert.equal(resolved.provider, "@team/edge");
 	assert.ok(resolved.strategy.includes("inprocess.weighted"));
 });
 
 test("require mesh.optional never auto-selects when only native LB profiles exist", () => {
-	const resolved = resolveTrafficRouting([cloudflareProfile()], {
+	const resolved = resolveTrafficRouting([edgePoolProfile()], {
 		features: ["mesh.optional"],
 		negotiation: "require",
 	});
@@ -76,14 +76,14 @@ test("require mesh.optional never auto-selects when only native LB profiles exis
 	assert.match(resolved.remediation, /mesh\.optional|lacks required/i);
 });
 
-test("prefer lb.lifecycle resolves cloudflare native strategy without mesh", () => {
-	const resolved = resolveTrafficRouting([cloudflareProfile()], {
+test("prefer lb.lifecycle resolves @team/edge native strategy without mesh", () => {
+	const resolved = resolveTrafficRouting([edgePoolProfile()], {
 		features: ["lb.lifecycle", "lb.weighted"],
 		negotiation: "prefer",
 	});
 	assert.equal(resolved.kind, "resolved");
 	if (resolved.kind !== "resolved") return;
-	assert.equal(resolved.provider, "cloudflare");
+	assert.equal(resolved.provider, "@team/edge");
 	assert.deepEqual(resolved.strategy, ["lb.lifecycle", "lb.weighted"]);
 	assert.equal(resolved.match.kind, "full");
 });
@@ -95,4 +95,27 @@ test("empty profiles unresolved with remediation", () => {
 	assert.equal(resolved.kind, "unresolved");
 	if (resolved.kind !== "unresolved") return;
 	assert.match(resolved.remediation, /no traffic-routing provider/i);
+});
+
+test("a provider defines and negotiates its own routing offering", () => {
+	const profile = parseTrafficRoutingProviderProfile({
+		provider: "team-edge",
+		offerings: [{ id: "team-edge.partition" }],
+		fallbacks: [],
+	});
+	assert.equal(
+		resolveTrafficRouting([profile], {
+			features: ["team-edge.partition"],
+			negotiation: "require",
+		}).kind,
+		"resolved",
+	);
+	assert.equal(
+		resolveTrafficRouting([], {
+			features: ["team-edge.partition"],
+			negotiation: "require",
+		}).kind,
+		"unresolved",
+	);
+	assert.throws(() => offering("team-edge. "), /offeringId/u);
 });

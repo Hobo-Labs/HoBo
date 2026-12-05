@@ -22,9 +22,9 @@ import {
 	type CapabilityBinding,
 	type CapabilityBindingInput,
 	parseCapabilityBinding,
-	parseSecretRef,
 	type SecretValue,
 } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import { isJsonObject, isJsonString, parseJsonValue } from "./json.js";
 import {
