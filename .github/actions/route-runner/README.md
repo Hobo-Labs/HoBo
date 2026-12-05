@@ -9,10 +9,14 @@ inputs are `auto`, `fleet`, `local` and `github`; an unknown input is refused.
 
 The box relay writes a routing slip to `refs/hobo/routing-slip`. The route job
 reads it with its own GitHub token, validates its repository, lifetime, labels
-and class, and uses the decision for the run. A missing, expired, malformed or
-conflicting slip refuses automatic dispatch. If the route action cannot execute
-or cannot produce an authorized decision, it fails; downstream jobs require a
-successful route instead of silently selecting a different runner.
+and class, and uses the decision for the run. Only a valid slip sends an
+automatic run to the fleet or the trunk pool. A missing, expired, malformed or conflicting slip
+changes nothing (ADR-0181 R3): the run stays on the committed GitHub-hosted
+label (`runnerRouting.labels.github`), the route notice records the unused slip
+with `refusedBy: slip`, and a `hobo-ci-route-fallback` warning names the reason.
+If the route action cannot execute or cannot produce an authorized decision, it
+fails; downstream jobs require a successful route instead of silently selecting
+a different runner.
 
 Pull-request batches from forks stay on verified public GitHub-hosted compute.
 For eligible same-repository and merge-group batches, routing can compare

@@ -1,6 +1,5 @@
 import { providers } from "@alchemy.run/aws/Providers";
 import { type AwsYardSpecOptions, awsYardSpec } from "@hobo/cloud-aws";
-import { awsHttpBindleMappers } from "@hobo/iac-alchemy/aws/http-mapper";
 import { configureYard } from "@hobo/iac-alchemy/yard";
 import type { ProviderYard } from "@hobo/stations/yard";
 import type { Yard as ParsedYard } from "@hobo/yards/catalog";
@@ -9,6 +8,7 @@ import {
 	composeYard,
 	regionOption,
 } from "@hobo/yards/catalog";
+import { awsHttpBindleMappers } from "./aws-http-mapper.js";
 
 export {
 	type AmplifyHostingOptions,
