@@ -50,7 +50,6 @@ const output = await transpile(${JSON.stringify(component)}, { name: 'probe', in
 await writeFiles(output.files, { baseDir: ${JSON.stringify(compiled)} });
 `,
 		);
-		// The generated JavaScript runs in a temporary directory without this package's loaders.
 		const builderEnvironment = { ...process.env };
 		delete builderEnvironment.NODE_OPTIONS;
 		await promisify(execFile)(process.execPath, [builder], {
