@@ -133,8 +133,9 @@ describe("Yard residual placement evidence", () => {
 		const second = definition("second", "1");
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
+			yard: placementYard("a", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [{ resourceId: "api", port: "service", features: [] }],
 		});
 		for (const definitions of [
@@ -162,8 +163,9 @@ describe("Yard residual placement evidence", () => {
 		const second = definition("second", "1");
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
+			yard: placementYard("a", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [{ resourceId: "api", port: "service", features: [] }],
 		});
 		const all = [first, second];
@@ -202,8 +204,9 @@ describe("Yard residual placement evidence", () => {
 		candidate.cost.unit = " UNKNOWN ";
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
+			yard: placementYard("a", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [{ resourceId: "api", port: "service", features: [] }],
 		});
 		const input = {
@@ -247,8 +250,9 @@ describe("Yard residual placement evidence", () => {
 	it("restricts prepared quote work to the Yard's declared regions", () => {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
+			yard: placementYard("a", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [{ resourceId: "api", port: "service", features: [] }],
 		});
 		const candidate = {
@@ -294,8 +298,9 @@ describe("Yard residual placement evidence", () => {
 	it("bounds candidate and region combinations before preparing quote work", () => {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
+			yard: placementYard("a", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [{ resourceId: "api", port: "service", features: [] }],
 		});
 		const candidate = definition("many", "1");
@@ -339,8 +344,9 @@ describe("Yard residual placement evidence", () => {
 	it("enumerates the Cartesian product of resource and region choices", () => {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
+			yard: placementYard("a", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [
 				{ resourceId: "api", port: "service", features: [] },
 				{ resourceId: "jobs", port: "queue", features: [] },
