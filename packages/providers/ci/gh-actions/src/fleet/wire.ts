@@ -1,6 +1,5 @@
 import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import {
-	type FleetJsonCodec,
 	PostgresStrictFleetStore as PostgresStore,
 	parseStartBindingInput as parseBinding,
 	parseCiDemand as parseDemand,
@@ -8,6 +7,7 @@ import {
 	parseExecutionProfile as parseProfile,
 	parseRunnerSlot as parseSlot,
 	SqliteStrictFleetStore as SqliteStore,
+	type StrictJsonCodec,
 } from "@hobo/ci-core/fleet";
 import type { JsonObject, JsonValue } from "@hobo/core";
 
@@ -104,7 +104,7 @@ function wireJson(type: string, json: string, external: boolean): string {
 	return JSON.stringify({ ...value, [field]: keyField(key, external) });
 }
 
-export const actionsFleetWire: FleetJsonCodec = {
+export const actionsFleetWire: StrictJsonCodec = {
 	read(schema, json, options) {
 		return fromJsonString(
 			schema,
