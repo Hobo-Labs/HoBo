@@ -1380,6 +1380,7 @@ totals, Yard specificity and then stable Yard identity break ties. Exact Yard
 selection remains restricted to the requested Yard. Without quote evidence,
 matching uses specificity and stable identity without claiming a cost optimum.
 Other Yard objectives are rejected until their ranking evidence is supported.
+An objective must be a nonempty string of at most 128 UTF-16 code units.
 Affordability checks the shared budget,
 provider-account limits, entitlement balances, and active unbounded exposure;
 financial evidence accepts at most 256 account rows, entitlement rows, or

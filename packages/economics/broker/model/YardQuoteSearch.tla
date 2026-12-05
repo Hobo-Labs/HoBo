@@ -6,7 +6,7 @@ VARIABLES phase, objective, eligible, price, liability, specificity, complete, f
 vars == <<phase, objective, eligible, price, liability, specificity, complete, fresh, unique, bound,
           durable, policy, chosen>>
 Init == /\ phase = "ready"
-        /\ objective \in {"min-cost", "unsupported"}
+        /\ objective \in {"min-cost", "unsupported", "malformed"}
         /\ eligible \in [Plans -> BOOLEAN]
         /\ price \in [Plans -> 0..1]
         /\ liability \in [Plans -> 0..1]
@@ -42,7 +42,7 @@ Reject == /\ phase \in {"ready", "selected"} /\ phase' = "rejected"
                          bound, durable, policy, chosen>>
 Spec == Init /\ [][Choose \/ EvidenceDrift \/ Reserve \/ Reject]_vars
 TypeOK == /\ phase \in {"ready", "selected", "reserved", "rejected"}
-          /\ objective \in {"min-cost", "unsupported"}
+          /\ objective \in {"min-cost", "unsupported", "malformed"}
           /\ eligible \in [Plans -> BOOLEAN] /\ price \in [Plans -> 0..1]
           /\ liability \in [Plans -> 0..1] /\ specificity \in [Plans -> 0..1]
           /\ chosen \in Plans \cup {"none"}
@@ -51,6 +51,7 @@ SelectedCheapest == phase \in {"selected", "reserved"} =>
 SupportedObjective == phase \in {"selected", "reserved"} => objective = "min-cost"
 ReservedAuthorized == phase = "reserved" =>
                       complete /\ fresh /\ unique /\ bound /\ durable /\ policy
+WitnessMalformedRejected == ~(phase = "rejected" /\ objective = "malformed")
 WitnessUnsupportedRejected == ~(phase = "rejected" /\ objective = "unsupported")
 WitnessReservation == ~(phase = "reserved")
 WitnessExpiredRejected == ~(phase = "rejected" /\ chosen # "none" /\ ~fresh)

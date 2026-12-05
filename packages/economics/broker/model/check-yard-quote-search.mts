@@ -116,6 +116,7 @@ try {
 		);
 	}
 	for (const [index, invariant] of [
+		"WitnessMalformedRejected",
 		"WitnessUnsupportedRejected",
 		"WitnessReservation",
 		"WitnessExpiredRejected",

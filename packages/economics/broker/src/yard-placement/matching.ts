@@ -16,6 +16,14 @@ import {
 	type YardSelectionMode,
 } from "./types.js";
 
+export const MAX_YARD_OBJECTIVE_LENGTH = 128;
+
+export function isValidYardObjective(objective: string): boolean {
+	return (
+		objective.length <= MAX_YARD_OBJECTIVE_LENGTH && objective.trim().length > 0
+	);
+}
+
 export function matchYard(
 	request: YardPlacementRequest,
 	inventory: YardInventorySnapshot,
@@ -28,6 +36,14 @@ export function matchYard(
 	},
 ): YardMatchDecision {
 	const layoutHash = contentHashOf(request.requestedLayout) as ContentHash;
+	if (
+		options.objective !== undefined &&
+		!isValidYardObjective(options.objective)
+	)
+		return decision(request, layoutHash, inventory, [], options, {
+			outcome: "rejected",
+			rationale: "invalid Yard objective",
+		});
 	if (options.objective !== undefined && options.objective !== "min-cost")
 		return decision(request, layoutHash, inventory, [], options, {
 			outcome: "rejected",

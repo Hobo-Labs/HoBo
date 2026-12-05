@@ -68,7 +68,7 @@ import {
 	type YardGenerationQuotaRequest,
 } from "./generation-quota.js";
 import { createYardRuntimeCatalog, localYardInstance } from "./inventory.js";
-import { matchYard } from "./matching.js";
+import { isValidYardObjective, matchYard } from "./matching.js";
 import { parseYardResidencyTag } from "./residency.js";
 import {
 	buildExecutionUnits,
@@ -2602,6 +2602,13 @@ export function parseBindleDeploymentRequest(
 			});
 		},
 	);
+	if (
+		raw.objective !== undefined &&
+		(!isJsonString(raw.objective) || !isValidYardObjective(raw.objective))
+	)
+		throw new TypeError(
+			"objective must be a nonempty string of at most 128 UTF-16 code units",
+		);
 	if (raw.camp !== undefined && !isJsonObject(raw.camp))
 		throw new TypeError("camp must be an object");
 	if (isJsonObject(raw.camp)) {
