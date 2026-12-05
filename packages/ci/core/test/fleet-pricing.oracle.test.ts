@@ -480,3 +480,49 @@ oracleProperty({
 		},
 	],
 });
+
+const invalidScenarioLaw = "runner-pricing-input-bounds";
+oracleProperty({
+	id: invalidScenarioLaw,
+	owns: ["src/runner-routing/pricing.ts#runnerQuoteScenario"],
+	law: {
+		statement:
+			"An oversized runner identifier cannot be converted into a pricing scenario; the boundary refuses it with the runner-model error.",
+		authority:
+			"packages/economics/pricing/src/json.ts, bounded pricing inputs; apps/site/src/pages/ci/fleet-balancing.md, price evidence",
+		limits:
+			"One otherwise valid quoted runner with an identifier exceeding the pricing string bound.",
+	},
+	histories: [{ length: 5000 }],
+	model: () => true,
+	driver(h, observe) {
+		const model = financialModel(false, validUntil);
+		try {
+			runnerQuoteScenario({
+				model: { ...model, id: "x".repeat(h.length) },
+				state: { subscribed: true },
+				tenantId: tenant,
+				minutes: 1,
+				at: midnight,
+			});
+			observe("refused", false);
+		} catch (error) {
+			observe(
+				"refused",
+				error instanceof TypeError &&
+					error.message.startsWith("runner model ") &&
+					error.message.endsWith(" is not a pricing scenario"),
+			);
+		}
+	},
+	check: (_h, trace, expected) =>
+		differs("refused", invalidScenarioLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "accept oversized model",
+			law: invalidScenarioLaw,
+			history: { enumerated: 0 },
+			corrupt: (trace) => trace.map((entry) => ({ ...entry, value: false })),
+		},
+	],
+});

@@ -23,8 +23,7 @@ export function usdToMicrosCeil(decimal: string): number | undefined {
 	if (shift >= 0) micros = parsed.coefficient * 10n ** BigInt(shift);
 	else {
 		const divisor = 10n ** BigInt(-shift);
-		micros = parsed.coefficient / divisor;
-		if (parsed.coefficient % divisor !== 0n) micros += 1n;
+		micros = parsed.coefficient / divisor + 1n;
 	}
 	return micros <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(micros) : undefined;
 }
@@ -139,7 +138,6 @@ export function runnerQuoteScenario(
 					effective: { start: periodStart, end: periodEnd },
 					rollover: { max: "0", reset: true },
 					exhaustion: "overage",
-					priority: 0,
 					evidence,
 				};
 	const scenario = parseQuoteScenario({
@@ -180,8 +178,6 @@ export function runnerQuoteScenario(
 									{
 										base: {
 											id: "plan",
-											selectors: {},
-											fallback: false,
 											invoiceBehavior: "itemized",
 										},
 										fixed: {
