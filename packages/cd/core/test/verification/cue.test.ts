@@ -87,7 +87,13 @@ describe.skipIf(cue === undefined)(
 	"verification.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it("vets every spec the parser accepts", () => {
+			const custom = thresholdSpec();
+			const health = custom.thresholds[0]?.query;
+			if (!health) throw new Error("invalid metric fixture");
+			health.source = HealthSourceKind.UNSPECIFIED;
+			health.sourceRef = "private.metrics";
 			const accepted = [
+				custom,
 				thresholdSpec(),
 				comparisonSpec(),
 				informVerificationSpec({ railDigest: `sha256:${"cd".repeat(32)}` }),
@@ -122,7 +128,7 @@ describe.skipIf(cue === undefined)(
 						{
 							query: {
 								name: "x",
-								source: HealthSourceKind.DATADOG,
+								source: HealthSourceKind.EXTENSION_4,
 								endpointRef: "https://api.datadoghq.com",
 								query: "q",
 							},
@@ -140,7 +146,7 @@ describe.skipIf(cue === undefined)(
 			const store = new MemoryEventStore();
 			const time = clock();
 			const source = new ScriptedHealthSource(
-				HealthSourceKind.PROMETHEUS,
+				HealthSourceKind.EXTENSION_1,
 				({ cohort }) =>
 					samples(
 						cohort === Cohort.CANARY
