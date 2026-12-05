@@ -46,6 +46,8 @@ Metered capacity uses this month's provider ledger for at most three hours.
 The reserve per concurrent slot is 120 minutes through the 75-minute scan
 interval and grows in proportion to the ledger's age after that. Routing
 subtracts the counted minutes and this reserve from the included allocation.
+The stranded-run sweep dispatches a ledger scan if the newest successful scan
+is more than 50 minutes old; see `scripts/ci/README.md`.
 
 ## Explicit pins and local attestations
 

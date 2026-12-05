@@ -67,6 +67,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             .hobo/ci.json
+            scripts/ci/ledger-refresh.mts
             scripts/ci/reroute-stranded.mts
             scripts/ci/route-runner.mts
             scripts/ci/pool-routing.mts
