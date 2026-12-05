@@ -547,17 +547,27 @@ export function createAtomicTopicBusPort(
 	const primary = createAtomicTopicPort(options);
 	const identity = inspectAtomicTopicPort(primary);
 	if (identity === undefined) throw new TypeError("atomic_topic.invalid_port");
-	const ports = new Map<string, DurableMessaging>([[identity.topic, primary]]);
-	for (const topic of identity.topics) {
+	const ports: { readonly topic: string; readonly port: DurableMessaging }[] = [
+		{ topic: identity.topic, port: primary },
+	];
+	for (let index = 0; index < identity.topics.length; index++) {
+		const topic = identity.topics[index];
+		if (topic === undefined) throw new TypeError("atomic_topic.invalid_port");
 		if (topic === identity.topic) continue;
-		ports.set(
+		const additionalTopics: string[] = [];
+		for (let position = 0; position < identity.topics.length; position++) {
+			const other = identity.topics[position];
+			if (other !== undefined && other !== topic)
+				additionalTopics[additionalTopics.length] = other;
+		}
+		ports[ports.length] = {
 			topic,
-			createAtomicTopicPort({
+			port: createAtomicTopicPort({
 				...options,
 				topic,
-				additionalTopics: identity.topics.filter((name) => name !== topic),
+				additionalTopics,
 			}),
-		);
+		};
 	}
 	const select = (
 		input: { readonly operation: DurableMessagingOperation },
@@ -571,7 +581,12 @@ export function createAtomicTopicBusPort(
 			if (types.isProxy(source)) return primary;
 			const topic = Object.getOwnPropertyDescriptor(source, "topic");
 			if (topic === undefined || !Object.hasOwn(topic, "value")) return primary;
-			return ports.get(topic.value) ?? primary;
+			for (let index = 0; index < ports.length; index++) {
+				const selected = ports[index];
+				if (selected !== undefined && selected.topic === topic.value)
+					return selected.port;
+			}
+			return primary;
 		} catch {
 			return primary;
 		}

@@ -2,6 +2,10 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+	type AlchemyBindleMapping,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
@@ -9,10 +13,6 @@ import * as Effect from "effect/Effect";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
-import {
-	type AlchemyBindleMapping,
-	mapBindleToAlchemy,
-} from "../src/bindle.js";
 import {
 	cloudflareD1TopicBusMapper,
 	withCloudflareD1TopicBus,
@@ -141,6 +141,7 @@ it("routes a durable topic and dead-letter topic through mapped D1 in workerd", 
 			denied: "unknown",
 			deniedPreservedState: true,
 			mismatchedTopicRejected: true,
+			invalidVerifierRejected: true,
 			revoked: "unknown",
 			payload: [0, 255],
 			source: "orders",

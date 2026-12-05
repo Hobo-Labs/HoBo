@@ -22,6 +22,14 @@
 			"types": "./dist/cloudflare-d1-queue-mapper.d.ts",
 			"default": "./dist/cloudflare-d1-queue-mapper.js"
 		},
+		"./d1-topic-bus": {
+			"types": "./dist/cloudflare-d1-topic-bus.d.ts",
+			"default": "./dist/cloudflare-d1-topic-bus.js"
+		},
+		"./d1-topic-bus/runtime": {
+			"types": "./dist/cloudflare-d1-topic-bus-runtime.d.ts",
+			"default": "./dist/cloudflare-d1-topic-bus-runtime.js"
+		},
 		"./mappers": {
 			"types": "./dist/cloudflare.d.ts",
 			"default": "./dist/cloudflare.js"
