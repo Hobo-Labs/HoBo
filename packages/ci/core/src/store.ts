@@ -58,7 +58,7 @@ import {
 	ciBudgetPolicyJson,
 	ciQueueBudgetMs,
 } from "./policy.js";
-import { shouldAbortIsolatedLease } from "./runner-routing/tiers.js";
+import type { CiProviderRegistry } from "./provider-contract.js";
 import {
 	type CiSharedBudgetHooks,
 	ciExecutionDigest,
@@ -293,7 +293,10 @@ export class LeaseStore {
 	constructor(
 		path: string,
 		database?: DatabaseSync,
-		private readonly options: { sharedBudget?: CiSharedBudgetHooks } = {},
+		private readonly options: {
+			sharedBudget?: CiSharedBudgetHooks;
+			providers: CiProviderRegistry;
+		} = { providers: new Map() },
 	) {
 		this.db = database ?? new DatabaseSync(path);
 		this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
@@ -604,6 +607,7 @@ export class LeaseStore {
 				throw new Error("invalid configuration revision");
 			const parsed = parseConfiguration(
 				toJsonString(ConfigurationSchema, configuration),
+				this.options.providers,
 			);
 			this.validateFinancialHistory(parsed, previous);
 			for (const old of previous?.configuration?.accounts ?? []) {
@@ -814,7 +818,8 @@ export class LeaseStore {
 			);
 			const offer = account?.offers.find((entry) => entry.id === input.offerId);
 			if (
-				offer?.provider !== "vercel" ||
+				!offer ||
+				this.options.providers.get(offer.provider)?.settlement !== "native" ||
 				offer.backend !== "sandbox" ||
 				!offer.sandboxPricing ||
 				offer.freeMinutes !== 0 ||
@@ -828,6 +833,7 @@ export class LeaseStore {
 			offer.validUntil = input.validUntil;
 			const parsed = parseConfiguration(
 				toJsonString(ConfigurationSchema, config),
+				this.options.providers,
 			);
 			const state = create(ConfigurationStateSchema, {
 				revision: expectedRevision + 1,
@@ -942,7 +948,10 @@ export class LeaseStore {
 			if (!current) return undefined;
 			const desired = this.controlRecord(`ci-policy:${current.id}`);
 			const effective = desired
-				? effectiveCiAccount(current, parseCiPolicy(desired.bodyJson))
+				? effectiveCiAccount(
+						current,
+						parseCiPolicy(desired.bodyJson, this.options.providers),
+					)
 				: current;
 			if (ciBudgetPolicy(effective) && !this.options.sharedBudget)
 				return undefined;
@@ -997,6 +1006,7 @@ export class LeaseStore {
 					leases,
 					at,
 					{
+						providers: this.options.providers,
 						phase: this.options.sharedBudget ? "plan" : "admit",
 						attempt: previous.length + 1,
 						queueDurationMs,
@@ -1062,7 +1072,10 @@ export class LeaseStore {
 			const effective =
 				current &&
 				(desired
-					? effectiveCiAccount(current, parseCiPolicy(desired.bodyJson))
+					? effectiveCiAccount(
+							current,
+							parseCiPolicy(desired.bodyJson, this.options.providers),
+						)
 					: current);
 			const identity = effective && ciBudgetIdentity(effective, at);
 			const selected =
@@ -1088,6 +1101,7 @@ export class LeaseStore {
 							this.all().filter((entry) => entry.id !== lease.id),
 							at,
 							{
+								providers: this.options.providers,
 								phase: this.options.sharedBudget ? "plan" : "admit",
 								attempt: lease.pipelineId
 									? lease.budgetAdmissionAttempt || 1
@@ -1152,8 +1166,11 @@ export class LeaseStore {
 			)
 			.run(lease.id, this.leaseKey(lease), body);
 	}
+	defaultBackendFor(provider: string): string | undefined {
+		return this.options.providers.get(provider)?.defaultBackend;
+	}
+
 	reserve(account: Account, job: Job, at: string): Lease | undefined {
-		// This local adapter only launches trusted GitHub workflow bridges.
 		if (job.isolatedRequired) return undefined;
 		return this.transaction(() => {
 			const configuration = this.configuration()?.configuration;
@@ -1176,7 +1193,10 @@ export class LeaseStore {
 				return undefined;
 			const desired = this.controlRecord(`ci-policy:${current.id}`);
 			const effective = desired
-				? effectiveCiAccount(current, parseCiPolicy(desired.bodyJson))
+				? effectiveCiAccount(
+						current,
+						parseCiPolicy(desired.bodyJson, this.options.providers),
+					)
 				: current;
 			if (ciBudgetPolicy(effective) && !this.options.sharedBudget)
 				return undefined;
@@ -1219,12 +1239,15 @@ export class LeaseStore {
 							enabled:
 								offer.enabled &&
 								!blockedOfferIds.has(offer.id) &&
-								(!offer.backend || offer.backend === "gh-actions"),
+								this.options.providers
+									.get(offer.provider)
+									?.workflowBridge(offer) === true,
 						})),
 					},
 					leases,
 					at,
 					{
+						providers: this.options.providers,
 						phase: this.options.sharedBudget ? "plan" : "admit",
 						attempt:
 							job.runAttempt +
@@ -1314,6 +1337,7 @@ export class LeaseStore {
 			if (leaseFinancialIdentity(lease) !== identity)
 				throw new Error("lease financial identity is immutable");
 			const retirement = isIsolatedRetirementTransition(
+				this.options.providers,
 				before,
 				lease,
 				type,
@@ -1377,7 +1401,10 @@ export class LeaseStore {
 			return false;
 		const desired = this.controlRecord(`ci-policy:${account.id}`);
 		const effective = desired
-			? effectiveCiAccount(account, parseCiPolicy(desired.bodyJson))
+			? effectiveCiAccount(
+					account,
+					parseCiPolicy(desired.bodyJson, this.options.providers),
+				)
 			: account;
 		const identity = ciBudgetIdentity(effective, at);
 		if (
@@ -1409,6 +1436,7 @@ export class LeaseStore {
 			this.all().filter((entry) => entry.id !== lease.id),
 			at,
 			{
+				providers: this.options.providers,
 				phase: this.options.sharedBudget ? "plan" : "admit",
 				attempt: lease.pipelineId
 					? lease.budgetAdmissionAttempt || 1
@@ -1592,7 +1620,10 @@ export class LeaseStore {
 		const effective =
 			account &&
 			(desired
-				? effectiveCiAccount(account, parseCiPolicy(desired.bodyJson))
+				? effectiveCiAccount(
+						account,
+						parseCiPolicy(desired.bodyJson, this.options.providers),
+					)
 				: account);
 		const pinned = this.pinnedQueuedJob(job, at, effective);
 		if (
@@ -1635,7 +1666,6 @@ export class LeaseStore {
 				}
 			: undefined;
 	}
-	/** Call only after GitHub verifies this exact job is queued and its owner is terminal. */
 	clearAssignedJob(
 		job: Job,
 		leaseId: string,
@@ -1701,7 +1731,7 @@ export class LeaseStore {
 				);
 				const settledSandbox =
 					lease?.state === "completed" &&
-					lease.provider === "vercel" &&
+					this.options.providers.get(lease.provider)?.settlement === "native" &&
 					lease.sandboxStage === "stopped" &&
 					lease.runnerDeletionConfirmed &&
 					!!lease.settledAt;
@@ -1722,8 +1752,6 @@ export class LeaseStore {
 							.get(`${job.repositoryId}:${job.id}:${job.runAttempt}`)
 					)
 						return;
-					// GitHub can assign a different queued job to this label. Release
-					// only duplicate reservations that have not launched a host yet.
 					if (job.action === "in_progress" || job.action === "completed") {
 						if (job.action === "in_progress") {
 							const key = `${job.repositoryId}:${job.id}:${job.runAttempt}`;
@@ -2038,7 +2066,6 @@ export class LeaseStore {
 			this.queueInside(job, at);
 		});
 	}
-	/** Drop box demand when GitHub assigned the job elsewhere; never re-queue. */
 	withdrawQueuedJob(
 		job: Job,
 		at: string,
@@ -2066,14 +2093,7 @@ export class LeaseStore {
 				const offer = configuration?.accounts
 					.find((account) => account.id === lease.accountId)
 					?.offers.find((candidate) => candidate.id === lease.offerId);
-				if (
-					!shouldAbortIsolatedLease(
-						lease.provider,
-						offer
-							? { backend: offer.backend, runsOn: offer.runsOn }
-							: undefined,
-					)
-				)
+				if (!this.options.providers.get(lease.provider)?.abortIsolated(offer))
 					continue;
 				lease.state = "cancelled";
 				this.append(lease, "ci.LeaseCancelled", at);
@@ -2104,12 +2124,7 @@ export class LeaseStore {
 			const offer = configuration?.accounts
 				.find((account) => account.id === lease.accountId)
 				?.offers.find((candidate) => candidate.id === lease.offerId);
-			if (
-				!shouldAbortIsolatedLease(
-					lease.provider,
-					offer ? { backend: offer.backend, runsOn: offer.runsOn } : undefined,
-				)
-			)
+			if (!this.options.providers.get(lease.provider)?.abortIsolated(offer))
 				return;
 			lease.state = "cancelled";
 			this.append(lease, "ci.LeaseCancelled", at);
