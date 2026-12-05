@@ -2,10 +2,15 @@ import { spawn } from "node:child_process";
 import { createSecretKey } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
+import {
+	createServer as createHttpServer,
+	request as httpRequest,
+} from "node:http";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { Namespace, NamespaceProvider, Providers } from "@alchemy.run/rivet";
+import { create } from "@bufbuild/protobuf";
 import { Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -14,6 +19,25 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import {
+	BudgetLedgerSnapshotSchema,
+	BudgetProviderAccountSchema,
+	HostingPolicyProofSchema,
+	IacTargetLiabilityEvidenceSchema,
+} from "../../../../economics/broker/src/_generated/yard_placement_pb.ts";
+import { hostingQuoteDigest } from "../../../../economics/broker/src/budget-authority.ts";
+import { createSqliteBudgetAdmissionAuthority } from "../../../../economics/broker/src/budget-sqlite.ts";
+import { createIacFinancialServices } from "../../../../economics/broker/src/iac-financial-services.ts";
+import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.ts";
+import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.ts";
+import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.ts";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "../../../../economics/pricing/test/fixtures.ts";
 import { mapBindleToAlchemy } from "../src/bindle.ts";
 import { alchemyTarget, createAlchemyIacProvider } from "../src/index.ts";
 import {
@@ -97,8 +121,8 @@ for (const stream of [engine.stdout, engine.stderr])
 		engineLog = (engineLog + chunk).slice(-12000);
 	});
 const namespaceName = "hobo-project-test";
-async function namespaces() {
-	const response = await fetch(`${endpoint}/namespaces?name=${namespaceName}`, {
+async function namespaces(name = namespaceName) {
+	const response = await fetch(`${endpoint}/namespaces?name=${name}`, {
 		headers: { authorization: `Bearer ${token}` },
 		signal: AbortSignal.timeout(2000),
 	});
@@ -300,6 +324,279 @@ try {
 		!(await namespaces()).some((row) => row.name === namespaceName)
 	)
 		throw new Error("namespace destruction was not denied before admission");
+	const financialName = "hobo-budget-test";
+	const now = "2026-01-02T00:00:00Z";
+	const end = "2026-01-31T23:59:59Z";
+	const authority = createSqliteBudgetAdmissionAuthority({
+		path: join(process.cwd(), "budget.sqlite"),
+		now: () => now,
+		iacPricedSettlementTrust: { verify: () => false },
+		snapshot: create(BudgetLedgerSnapshotSchema, {
+			identity: {
+				tenantId: "tenant-a",
+				budgetId: "hosting",
+				periodId: "2026-01",
+				policyRevision: "r1",
+			},
+			limitMicros: 3_000_000,
+			observedAt: "2026-01-01T00:00:00Z",
+			validUntil: end,
+			providerAccounts: [
+				create(BudgetProviderAccountSchema, {
+					providerAccountId: "account-a",
+					limitMicros: 3_000_000,
+				}),
+			],
+		}),
+	});
+	const routeAuthority = createSqliteIacRouteAuthority({
+		path: join(process.cwd(), "route.sqlite"),
+		verifyOperation: () => true,
+	});
+	const mutations = [];
+	const proxy = createHttpServer((request, response) => {
+		if (request.method === "POST" && request.url === "/namespaces")
+			mutations.push({ reservedMicros: authority.read(now).reservedMicros });
+		const upstream = httpRequest(
+			`${endpoint}${request.url}`,
+			{
+				method: request.method,
+				headers: request.headers,
+			},
+			(incoming) => {
+				response.writeHead(incoming.statusCode ?? 500, incoming.headers);
+				incoming.pipe(response);
+			},
+		);
+		upstream.on("error", (error) => response.destroy(error));
+		request.pipe(upstream);
+	});
+	proxy.listen(0, "127.0.0.1");
+	await once(proxy, "listening");
+	const proxyEndpoint = `http://127.0.0.1:${proxy.address().port}`;
+	try {
+		const scenario = makeScenario({
+			charges: [perUnitCharge("runtime", "minute", "0.25")],
+			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+		});
+		scenario.catalog.products[0].providerId = "rivet";
+		rehashScenario(scenario);
+		const services = (maximumMicros, withPricing) => {
+			const options = {
+				authority,
+				now: () => now,
+				verifyLiability: () => true,
+				issueLiability: ({ inventory, priced }) =>
+					create(IacTargetLiabilityEvidenceSchema, {
+						evidenceRef: "bound:1",
+						targetId: inventory.targetId,
+						tenantId: inventory.tenantId,
+						planDigest: inventory.planDigest,
+						inventoryHash: priced.inventoryHash,
+						modelHash: priced.modelHash,
+						quoteHash: priced.quote.quoteHash,
+						maximumMicrosExact: BigInt(maximumMicros),
+						observedAt: "2026-01-01T00:00:00Z",
+						validUntil: end,
+						providerAccounts: [
+							{
+								providerAccountId: "account-a",
+								liabilityMicros: maximumMicros,
+							},
+						],
+					}),
+				authorize: ({ requestDigest, quote, identity }) => ({
+					gate: { effect: "allow", reasons: [], events: [] },
+					proof: create(HostingPolicyProofSchema, {
+						requestDigest,
+						quoteId: quote.quoteId,
+						quoteDigest: hostingQuoteDigest(quote),
+						identity,
+						effect: "allow",
+						policyHash: "policy:1",
+						evidenceRef: "gate:1",
+						obligationsSatisfied: true,
+					}),
+				}),
+			};
+			if (withPricing)
+				options.pricing = {
+					modelId: "terms",
+					revision: "1",
+					scenario,
+					bindings: [{ resourceId, candidateIndex: 0 }],
+				};
+			return createIacFinancialServices(options);
+		};
+		const financialMappers = rivetNamespaceBindleMappers([
+			{
+				bindleName: "shop",
+				resourceName: "project",
+				endpoint: proxyEndpoint,
+				namespaceName: financialName,
+				token: Redacted.make(token),
+			},
+		]);
+		const financialStack = Stack(
+			"App",
+			{ providers, state: inMemoryState() },
+			mapBindleToAlchemy(bindle, financialMappers, {
+				assessRequirements: () => ({ status: "supported" }),
+			}).pipe(Effect.map(() => ({}))),
+		);
+		const financialTarget = alchemyTarget({
+			targetId: "target",
+			tenantId: "tenant-a",
+			stackName: "App",
+			stage: "test",
+			programResourceId: "app",
+			sourceDigest: `sha256:${"a".repeat(64)}`,
+			inventoryEvidenceRef: "inventory",
+			resources: [
+				{
+					resourceId,
+					resourceType: "Rivet.Namespace",
+					providerId: "rivet",
+					providerAccountRef: "account-a",
+					productId: "sandbox",
+				},
+			],
+		});
+		const makeProvider = (financial) =>
+			createAlchemyIacProvider({
+				stateOwnership: testStateOwnership,
+				stack: financialStack,
+				target: financialTarget,
+				runtimeLayer: Alchemist.layer(),
+				runtimeDirectory: process.cwd(),
+				financial,
+				route: createDirectRoutePort({
+					authority: routeAuthority,
+					hashInventory: (plan) => {
+						const hash = financial.assess(plan).inventoryHash;
+						if (!hash) throw new Error("inventory hash missing");
+						return hash;
+					},
+				}),
+				resolveRoute: ({ requestId }) => ({
+					requestId: requestId ?? "logical",
+					operation: {
+						...testOperation,
+						operationId: `sha256:${(requestId === "budget-denied" ? "1" : requestId === "budget-allowed" ? "2" : "3").repeat(64)}`,
+					},
+				}),
+				composite: {
+					proofRef: "host",
+					environmentDigest: `sha256:${"b".repeat(64)}`,
+					sourceRequirements: [],
+					secretFingerprint: {
+						key: createSecretKey(Buffer.alloc(32, 23)),
+						epoch: "host-key-1",
+						proofRef: "host:key",
+						verify: () => true,
+					},
+					verifyEnvironment: () => true,
+					verifyPlan: () => true,
+				},
+			});
+		const unknownProvider = makeProvider(services(1_500_000, false));
+		const unknownProgram = { ...program, operationGeneration: "unknown-1" };
+		const unknown = await unknownProvider.assessPricing(unknownProgram);
+		if (
+			unknown.pricing.state.case !== "unavailable" ||
+			unknown.budget.evaluation !== "not-evaluated"
+		)
+			throw new Error("missing namespace pricing was not disclosed");
+		await unknownProvider.preview(unknownProgram);
+		try {
+			await unknownProvider.applyWithAdmission(unknownProgram, "unknown");
+			throw new Error("unpriced namespace applied");
+		} catch (error) {
+			if (error?.code !== "PRICING_MODEL_UNAVAILABLE") throw error;
+		}
+		if (
+			mutations.length !== 0 ||
+			(await namespaces(financialName)).length !== 0 ||
+			authority.read(now).reservedMicros !== 0
+		)
+			throw new Error("unpriced namespace mutated the engine or budget");
+		const deniedProvider = makeProvider(services(4_000_000, true));
+		const budgetProgram = {
+			...program,
+			operationGeneration: "budget-denied-1",
+		};
+		await deniedProvider.preview(budgetProgram);
+		try {
+			await deniedProvider.applyWithAdmission(budgetProgram, "budget-denied");
+			throw new Error("over-budget namespace applied");
+		} catch (error) {
+			if (
+				error?.code !== "provider.exhausted" ||
+				error.admission?.budget?.evaluation !== "denied"
+			)
+				throw error;
+		}
+		if (
+			mutations.length !== 0 ||
+			(await namespaces(financialName)).length !== 0 ||
+			authority.read(now).reservedMicros !== 0
+		)
+			throw new Error("denied namespace mutated the engine or budget");
+		const pricedProvider = makeProvider(services(1_500_000, true));
+		const pricedProgram = {
+			...program,
+			operationGeneration: "budget-allowed-1",
+		};
+		const assessment = await pricedProvider.assessPricing(pricedProgram);
+		if (
+			assessment.pricing.state.case !== "model" ||
+			!assessment.pricing.state.value.scenario
+		)
+			throw new Error("supplied namespace pricing unavailable");
+		const { action, at, horizon } = assessment.pricing.state.value.scenario;
+		const ranking = rankIacTargets({
+			tenantId: "tenant-a",
+			workloadRef: "workload:1",
+			action,
+			at,
+			horizon,
+			candidates: [
+				{
+					workloadRef: "workload:1",
+					inventory: assessment.inventory,
+					pricing: assessment.pricing,
+				},
+			],
+		});
+		const selected = ranking.ranking[0];
+		if (!selected) throw new Error("priced namespace was not ranked");
+		const { targetId, inventoryHash, modelHash, quoteHash } = selected;
+		await pricedProvider.preview(pricedProgram);
+		const admitted = await pricedProvider.applyWithAdmission(
+			pricedProgram,
+			"budget-allowed",
+			{ targetId, inventoryHash, modelHash, quoteHash },
+		);
+		if (
+			admitted.admission.status !== "admitted" ||
+			admitted.admission.budget.evaluation !== "allowed" ||
+			authority.read(now).reservedMicros !== 1_500_000 ||
+			mutations.length !== 1 ||
+			mutations[0].reservedMicros !== 1_500_000 ||
+			!(await namespaces(financialName)).some(
+				(row) => row.name === financialName,
+			)
+		)
+			throw new Error(
+				`priced namespace was not reserved and created: ${JSON.stringify({ mutations, reserved: authority.read(now).reservedMicros, admission: admitted.admission })}`,
+			);
+	} finally {
+		await new Promise((resolve, reject) =>
+			proxy.close((error) => (error ? reject(error) : resolve())),
+		);
+		authority.close();
+		routeAuthority.close();
+	}
 	process.stdout.write("rivet-namespace-live-ok");
 } catch (error) {
 	process.stderr.write(`Rivet engine log:\n${engineLog}\n`);
