@@ -419,186 +419,86 @@ export function createLocalYardEventStoreFoldResolver(
 	});
 }
 
-/** Azure ARM / ACA control-plane fold resolver. */
-export function createAzureYardEventStoreFoldResolver(): YardEventStoreFoldResolver {
+export interface YardGenerationSignals {
+	readonly providerId: string;
+	readonly readyKind: string;
+	readonly readyId: string;
+	readonly provisionedId: string;
+	readonly useObservedAt: boolean;
+	readonly started: {
+		readonly kinds: readonly string[];
+		readonly refs: Readonly<Record<string, readonly string[]>>;
+	};
+	readonly provisioned: {
+		readonly kinds: readonly string[];
+		readonly refs: Readonly<Record<string, readonly string[]>>;
+	};
+}
+
+export function createGenerationSignalResolver(
+	definition: YardGenerationSignals,
+): YardEventStoreFoldResolver {
+	const { providerId } = definition;
 	return createYardEventStoreFoldResolver({
-		providerId: "azure",
-		resolverId: "azure.yard.event-store/v1",
+		providerId,
+		resolverId: `${providerId}.yard.event-store/v1`,
 		normalize(signal) {
 			const p = signal.payload;
-			const at = signal.observedAt;
-			switch (signal.kind) {
-				case "resourceGroup.created":
-				case "Microsoft.Resources/resourceGroups/write":
-					return [
-						yardEvent(
-							YARD_EVENTS.GenerationProgressed,
-							{
-								attemptId: String(p.attemptId ?? ""),
-								idempotencyKey: String(p.idempotencyKey ?? ""),
-								providerId: "azure",
-								status: "started",
-								externalRefs: {
-									resourceGroup: String(p.resourceGroup ?? p.name ?? ""),
-									subscriptionRef: String(p.subscriptionRef ?? ""),
-								},
-							},
-							at ? { occurredAt: at } : undefined,
-						),
-					];
-				case "managedEnvironment.created":
-				case "Microsoft.App/managedEnvironments/write":
-					return [
-						yardEvent(
-							YARD_EVENTS.GenerationProvisioned,
-							{
-								attemptId: String(p.attemptId ?? ""),
-								idempotencyKey: String(p.idempotencyKey ?? ""),
-								providerId: "azure",
-								yardId: String(p.yardId ?? p.environmentId ?? ""),
-								externalRefs: {
-									managedEnvironmentId: String(
-										p.managedEnvironmentId ?? p.id ?? "",
-									),
-								},
-							},
-							at ? { occurredAt: at } : undefined,
-						),
-					];
-				case "managedEnvironment.ready": {
-					const yardId = String(p.yardId ?? p.id ?? "yard:azure");
-					return [
-						yardEvent(YARD_EVENTS.Registered, {
-							yard: payloadToYardInstance("azure", { ...p, yardId }),
-						}),
-						yardEvent(YARD_EVENTS.AttestationStarted, { yardId }),
-						yardEvent(YARD_EVENTS.Attested, { yardId }),
-						yardEvent(YARD_EVENTS.Ready, {
-							yardId,
-							attemptId: String(p.attemptId ?? ""),
-						}),
-					];
-				}
-				default:
-					return defaultNormalize(signal);
+			const attemptId = String(p.attemptId ?? "");
+			if (signal.kind === definition.readyKind) {
+				const yardId = String(
+					p.yardId ?? p[definition.readyId] ?? `yard:${providerId}`,
+				);
+				return [
+					yardEvent(YARD_EVENTS.Registered, {
+						yard: payloadToYardInstance(providerId, { ...p, yardId }),
+					}),
+					yardEvent(YARD_EVENTS.AttestationStarted, { yardId }),
+					yardEvent(YARD_EVENTS.Attested, { yardId }),
+					yardEvent(YARD_EVENTS.Ready, { yardId, attemptId }),
+				];
 			}
+			const started = definition.started.kinds.includes(signal.kind);
+			if (!started && !definition.provisioned.kinds.includes(signal.kind))
+				return defaultNormalize(signal);
+			const stage = started ? definition.started : definition.provisioned;
+			const externalRefs = Object.fromEntries(
+				Object.entries(stage.refs).map(([name, keys]) => {
+					const key = keys.find((candidate) => p[candidate] != null);
+					return [name, key === undefined ? "" : String(p[key])];
+				}),
+			);
+			return [
+				yardEvent(
+					started
+						? YARD_EVENTS.GenerationProgressed
+						: YARD_EVENTS.GenerationProvisioned,
+					{
+						attemptId,
+						idempotencyKey: String(p.idempotencyKey ?? ""),
+						providerId,
+						externalRefs,
+						...(started
+							? { status: "started" }
+							: {
+									yardId: String(p.yardId ?? p[definition.provisionedId] ?? ""),
+								}),
+					},
+					definition.useObservedAt && signal.observedAt
+						? { occurredAt: signal.observedAt }
+						: undefined,
+				),
+			];
 		},
 	});
 }
 
-/** AWS ECS/VPC fold resolver. */
-export function createAwsYardEventStoreFoldResolver(): YardEventStoreFoldResolver {
-	return createYardEventStoreFoldResolver({
-		providerId: "aws",
-		resolverId: "aws.yard.event-store/v1",
-		normalize(signal) {
-			const p = signal.payload;
-			switch (signal.kind) {
-				case "vpc.created":
-				case "ec2:CreateVpc":
-					return [
-						yardEvent(YARD_EVENTS.GenerationProgressed, {
-							attemptId: String(p.attemptId ?? ""),
-							idempotencyKey: String(p.idempotencyKey ?? ""),
-							providerId: "aws",
-							status: "started",
-							externalRefs: { vpcId: String(p.vpcId ?? p.id ?? "") },
-						}),
-					];
-				case "ecs.cluster.created":
-				case "ecs:CreateCluster":
-					return [
-						yardEvent(YARD_EVENTS.GenerationProvisioned, {
-							attemptId: String(p.attemptId ?? ""),
-							idempotencyKey: String(p.idempotencyKey ?? ""),
-							providerId: "aws",
-							yardId: String(p.yardId ?? p.clusterArn ?? ""),
-							externalRefs: {
-								clusterArn: String(p.clusterArn ?? p.id ?? ""),
-							},
-						}),
-					];
-				case "ecs.cluster.ready": {
-					const yardId = String(p.yardId ?? p.clusterArn ?? "yard:aws");
-					return [
-						yardEvent(YARD_EVENTS.Registered, {
-							yard: payloadToYardInstance("aws", { ...p, yardId }),
-						}),
-						yardEvent(YARD_EVENTS.AttestationStarted, { yardId }),
-						yardEvent(YARD_EVENTS.Attested, { yardId }),
-						yardEvent(YARD_EVENTS.Ready, {
-							yardId,
-							attemptId: String(p.attemptId ?? ""),
-						}),
-					];
-				}
-				default:
-					return defaultNormalize(signal);
-			}
-		},
-	});
-}
-
-/** GCP Cloud Run / VPC fold resolver. */
-export function createGcpYardEventStoreFoldResolver(): YardEventStoreFoldResolver {
-	return createYardEventStoreFoldResolver({
-		providerId: "gcp",
-		resolverId: "gcp.yard.event-store/v1",
-		normalize(signal) {
-			const p = signal.payload;
-			switch (signal.kind) {
-				case "network.created":
-				case "compute.networks.create":
-					return [
-						yardEvent(YARD_EVENTS.GenerationProgressed, {
-							attemptId: String(p.attemptId ?? ""),
-							idempotencyKey: String(p.idempotencyKey ?? ""),
-							providerId: "gcp",
-							status: "started",
-							externalRefs: { network: String(p.network ?? p.name ?? "") },
-						}),
-					];
-				case "cloudRun.service.created":
-				case "run.services.create":
-					return [
-						yardEvent(YARD_EVENTS.GenerationProvisioned, {
-							attemptId: String(p.attemptId ?? ""),
-							idempotencyKey: String(p.idempotencyKey ?? ""),
-							providerId: "gcp",
-							yardId: String(p.yardId ?? p.serviceName ?? ""),
-							externalRefs: {
-								serviceName: String(p.serviceName ?? p.id ?? ""),
-							},
-						}),
-					];
-				case "cloudRun.ready": {
-					const yardId = String(p.yardId ?? p.serviceName ?? "yard:gcp");
-					return [
-						yardEvent(YARD_EVENTS.Registered, {
-							yard: payloadToYardInstance("gcp", { ...p, yardId }),
-						}),
-						yardEvent(YARD_EVENTS.AttestationStarted, { yardId }),
-						yardEvent(YARD_EVENTS.Attested, { yardId }),
-						yardEvent(YARD_EVENTS.Ready, {
-							yardId,
-							attemptId: String(p.attemptId ?? ""),
-						}),
-					];
-				}
-				default:
-					return defaultNormalize(signal);
-			}
-		},
-	});
-}
-
-/** All built-in provider event-store fold resolvers. */
-export function createDefaultEventStoreFoldResolvers(): readonly YardEventStoreFoldResolver[] {
+export function createDefaultEventStoreFoldResolvers(
+	installed: readonly YardEventStoreFoldResolver[] = [],
+): readonly YardEventStoreFoldResolver[] {
 	return Object.freeze([
 		createLocalYardEventStoreFoldResolver("local"),
 		createLocalYardEventStoreFoldResolver("@hobo/provider-local-host"),
-		createAzureYardEventStoreFoldResolver(),
-		createAwsYardEventStoreFoldResolver(),
-		createGcpYardEventStoreFoldResolver(),
+		...installed,
 	]);
 }

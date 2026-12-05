@@ -2,6 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
+	HOSTED_RUNNER_PROVIDERS,
+	RELAY_JOB_INPUTS,
+	relayRouteRequest,
+} from "../../../providers/ci/gh-actions/src/runner-order-catalog.js";
+import {
 	RelayJobMessageSchema,
 	RunnerRouteEventSchema,
 } from "../src/_generated/relay_job_pb.js";
@@ -9,7 +14,6 @@ import type { InsightRun } from "../src/insights/types.js";
 import {
 	DEFAULT_RELAY_JOBS,
 	defineRunnerRouteEvent,
-	HOSTED_RUNNER_PROVIDERS,
 	insightRunOf,
 	isRelayCheckStep,
 	machineCandidate,
@@ -23,13 +27,11 @@ import {
 	parseRunnerRouteEvent,
 	providerHealthOf,
 	providerHealthRecord,
-	RELAY_JOB_INPUTS,
 	RELAY_JOB_OUTPUTS,
 	RELAY_LABEL,
 	RelayRecordRejection,
 	recordProviderOutcome,
 	relayJobInput,
-	relayRouteRequest,
 	runFactOf,
 } from "../src/runner-order/index.js";
 

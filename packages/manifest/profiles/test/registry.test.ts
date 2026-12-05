@@ -183,15 +183,16 @@ describe("refinement satisfaction", () => {
 		);
 	});
 
-	it("treats convex as a document backend, not a SQL one", () => {
-		const registry = standard();
-		expect(registry.satisfies("data.convex/v1", "data.document/v1")).toBe(true);
-		expect(registry.satisfies("data.convex/v1", "data.postgres/v1")).toBe(
-			false,
-		);
-		expect(registry.satisfies("data.convex/v1", "data.relational/v1")).toBe(
-			false,
-		);
+	it("accepts a document backend contributed by a provider", () => {
+		const extension = stub("data.private-document/v1", "data", [
+			"data.document/v1",
+		]);
+		const registry = createCapabilityProfileRegistry([
+			...STANDARD_CAPABILITY_PROFILES,
+			extension,
+		]);
+		expect(registry.satisfies(extension.id, "data.document/v1")).toBe(true);
+		expect(registry.satisfies(extension.id, "data.relational/v1")).toBe(false);
 	});
 
 	it("chains valkey through redis-compatible to key-value", () => {
