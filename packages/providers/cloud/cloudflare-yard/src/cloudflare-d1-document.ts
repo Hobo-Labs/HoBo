@@ -12,7 +12,7 @@ import {
 	createSqliteDocumentExecutor,
 	type SqliteDocumentDatabase,
 } from "@hobo/data-sqlite/atomic-document";
-import { acceptSynchronousTrue } from "./synchronous-result.js";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 
 export interface CloudflareD1DocumentStatement {
 	bind(...parameters: string[]): CloudflareD1DocumentStatement;
@@ -179,7 +179,11 @@ export function createCloudflareD1DocumentExecutor(options: {
 					}),
 				]);
 				if (!permitsInitialization("disclose"))
-					throw new CloudflareD1DocumentError("INITIALIZATION_DENIED");
+					throw new CloudflareD1DocumentError(
+						initializationQuarantined
+							? "INITIALIZATION_UNAVAILABLE"
+							: "INITIALIZATION_DENIED",
+					);
 				initialized = true;
 			} catch (cause) {
 				throw new AtomicDocumentOutcomeUnknown(cause);
