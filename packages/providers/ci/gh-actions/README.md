@@ -247,7 +247,7 @@ backends. Nothing else differs between them:
 | Host | Entry | Store | What calls the tick | Runner backends |
 | --- | --- | --- | --- | --- |
 | Node service: `hobo ci serve`, the container image | `createRelayHost` (`src/relay-host.ts`), started from `HOBO_CI_*` by `startRelayFromEnvironment` (`src/main.ts`) | `SqliteCiStore`, one file fenced by a lock file | A 5-second timer in `createRelayService` | Workflow bridge |
-| Vercel | `composeStatelessRelay` in [`@hobo/ci-vercel`](../vercel/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
+| Vercel | `composeStatelessRelay` in [`@hobo/relay`](../../../../apps/relay/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
 | Box worker daemon | `scripts/isolated-worker-daemon-main.mts` (no HTTP; admission by polling) | `SqliteCiStore` | Its own loop | Isolated containers |
 
 The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp and secret-locator packages in its runtime dependency graph. Relay-mode configuration reads the browser-safe runner-order entry point.
@@ -366,7 +366,7 @@ through `HostedRelayApplication.mcp`. A host that mounts none answers 404.
 `createRelaySetupMcp` (`src/relay-setup-mcp.ts`) is a second, smaller MCP
 server that a host mounts at `/mcp` only while the relay cannot start because
 its configuration is incomplete. The Vercel host does this
-([`@hobo/ci-vercel`](../vercel/README.md#setup-mode)); every other route,
+([`@hobo/relay`](../../../../apps/relay/README.md#setup-mode)); every other route,
 `/readyz` included, stays refused. It needs no account credential: its answers
 carry entry names and outcome codes only, which `/readyz` already reports, and
 the one tool that writes is authorized by the config service itself.
@@ -604,7 +604,7 @@ writes one `hobo_ci_mcp_pump_failed` line per window.
 On Vercel a wait occupies the function for its duration. `vercel.json` gives
 `api/relay.ts` a `maxDuration` of 300 seconds, and the host derives its wait
 ceiling from that number with 30 seconds kept back (`mcpWaitCeilingMs` in
-`@hobo/ci-vercel`): 50 seconds today. `test/function-limits.test.ts` there
+`@hobo/relay`): 50 seconds today. `test/function-limits.test.ts` there
 fails if the declared duration and the one the code assumes differ.
 
 ### What an account can and cannot learn
@@ -1636,10 +1636,10 @@ GitHub relay, runner authorization and account routing remain in this package.
 database, phase 4a: everything
 the hosted relay needs from its store (`HostedRelayStore`, `HostedInboxStore`,
 the read paths of `HostedControlStore`, `IsolatedWorkerStore`, the MCP
-`RelayMcpStore`, and `@hobo/ci-vercel`'s sandbox lease and proxy-quota paths),
+`RelayMcpStore`, and `@hobo/relay`'s sandbox lease and proxy-quota paths),
 kept as short-lived state behind `EphemeralStatePort` from `@hobo/core`. Since
-phase 4b it is the hosted relay's store: `@hobo/ci-vercel`'s stateless
-composition builds it ([The stateless relay](../vercel/README.md#the-stateless-relay)).
+phase 4b it is the hosted relay's store: `@hobo/relay`'s stateless
+composition builds it ([The stateless relay](../../../../apps/relay/README.md#the-stateless-relay)).
 `PostgresCiStore`, which it replaced, was removed in phase 7.
 
 ```ts
@@ -1741,7 +1741,7 @@ listing accept both as unassigned (inbox delivery no longer fails Zod on 0).
 
 `githubRelayDiscovery` is the GitHub side (`getJob`, runners by name, bridge
 runs by title); the Vercel side is the Sandbox host's lookup by name
-(`@hobo/ci-vercel`), where not found is a 404.
+(`@hobo/relay`), where not found is a 404.
 
 ### Keys, values and TTLs
 
@@ -1777,7 +1777,7 @@ the port's 30-day cap.
 | `app-state:<mac>` | `RelayCacheAppState` | 10 min, consumed once | `CacheAppRegistrationStates` |
 | `app:installations:<accountId>`, `app:installation-owner:<installationId>` | `RelayCacheVerifiedInstallations`; owning account id | 24 h | `CacheVerifiedInstallations.bindInstallation` |
 | `invitation:<mac>`, `owner-session:<mac>` | redemption time; `RelayCacheOwnerSession` | until the invitation expires; 10 min | `CacheOwnerBootstrap` |
-| `worker-health:<deployment>:<component>` | `RelayWorkerHealth` (`@hobo/ci-vercel`) | 24 h | `@hobo/ci-vercel`'s `CacheWorkerHealth` |
+| `worker-health:<deployment>:<component>` | `RelayWorkerHealth` (`@hobo/relay`) | 24 h | `@hobo/relay`'s `CacheWorkerHealth` |
 | `ring:{hobo-ci:<environment>:feed:<accountId>}:seq`, `…:e:<n>` | counter; `hobo.ci.CiEvent` JSON | 1 h, 500 entries per account | A lease's change of state; `ci.BudgetOverrun`, `ci.AssignmentUnknown`, `ci.LeaseRebuilt`; `ci.JobQueued`, `ci.JobExpired`, `ci.JobAssignmentCleared`, and `ci.JobCompleted` for a job no lease took. Not a write that leaves a lease's state alone (an observed job id, a Sandbox sub-stage) |
 
 ### Helpers on the cache (phase 5)
@@ -1840,8 +1840,8 @@ Measured with `meterExecutor` over the in-memory engine
 The ring takes seven appends on this path (one per state change, 2 commands
 each until an account's ring first fills, 3 after), so a steady-state job is 50
 (73 in phase 4a). The hosted relay's whole-composition cost for a Sandbox job,
-reads of the relay itself included, is pinned in `@hobo/ci-vercel`
-([The stateless relay](../vercel/README.md#the-stateless-relay)). The design's
+reads of the relay itself included, is pinned in `@hobo/relay`
+([The stateless relay](../../../../apps/relay/README.md#the-stateless-relay)). The design's
 estimate of about 25 assumed one command per ring append and no routing reads.
 
 ### What the cache store does not do
