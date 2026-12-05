@@ -244,6 +244,7 @@ export {
 	type YardEventStoreState,
 	type YardFirstPlacementDeps,
 	type YardFirstPlacementResult,
+	type YardFundingDisclosure,
 	type YardGenerationConnector,
 	type YardGenerationPolicy,
 	type YardGenerationQuotaAuthority,
