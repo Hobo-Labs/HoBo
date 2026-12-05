@@ -1367,7 +1367,9 @@ reject until consent and claim evidence are integrated into admission.
 For Yard-first routing, `prepareYardHostingWorkCandidates` enumerates work-bound
 resource and region combinations for independent quotes. Supply one fresh quote
 per candidate; the complete search accepts at most 128 quotes across Yards and
-chooses the lowest affordable total. It runs automatically when competing
+chooses the lowest affordable total. Affordability checks the shared budget,
+provider-account limits, entitlement balances, and active unbounded exposure;
+the authority checks them again atomically when reserving. It runs automatically when competing
 candidates include unknown prices. Set `hostingBudget.quoteSelection` to
 `"complete"` to use whole-work quote selection even when every catalog price is
 known. The default `"catalog"` mode ranks known prices within each compatible

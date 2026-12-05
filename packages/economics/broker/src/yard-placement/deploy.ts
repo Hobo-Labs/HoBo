@@ -3,6 +3,7 @@ import { clone, toJsonString } from "@bufbuild/protobuf";
 import { first } from "@hobo/core/total-access";
 import { compareDecimal, type Decimal } from "@hobo/economics-pricing";
 import {
+	assertBudgetQuoteCapacity,
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
 	type BudgetIdentity,
@@ -743,15 +744,25 @@ export async function resolveBindleDeployment(
 					code: "hosting-quote-invalid",
 					error: "candidate quote has no liability bound",
 				};
-			const affordable = previous
-				? previous.quoteId === quote.quoteId && previous.status !== "released"
-				: ledger.spentMicros +
-						ledger.reservedMicros +
-						ledger.unresolvedMicros +
-						ledger.recoveryReserveMicros +
-						ledger.externalCommittedMicros +
-						liability <=
-					ledger.limitMicros;
+			let affordable = false;
+			if (previous) {
+				affordable =
+					previous.quoteId === quote.quoteId && previous.status !== "released";
+			} else {
+				try {
+					assertBudgetQuoteCapacity(ledger, quote, now);
+					affordable = true;
+				} catch (error) {
+					if (!(error instanceof BudgetAdmissionDeniedError))
+						return {
+							code: "hosting-budget-evidence-unavailable",
+							error:
+								error instanceof Error
+									? error.message
+									: "budget scope evidence unavailable",
+						};
+				}
+			}
 			if (affordable) matches.push({ work, quote });
 		}
 		if (!paidContextCurrent())
@@ -885,18 +896,20 @@ export async function resolveBindleDeployment(
 				continue;
 			}
 			if (quote.liabilityBoundMicros === undefined) continue;
-			if (
-				previous
-					? previous.quoteId !== quote.quoteId || previous.status === "released"
-					: ledger.spentMicros +
-							ledger.reservedMicros +
-							ledger.unresolvedMicros +
-							ledger.recoveryReserveMicros +
-							ledger.externalCommittedMicros +
-							quote.liabilityBoundMicros >
-						ledger.limitMicros
-			)
-				continue;
+			if (previous) {
+				if (
+					previous.quoteId !== quote.quoteId ||
+					previous.status === "released"
+				)
+					continue;
+			} else {
+				try {
+					assertBudgetQuoteCapacity(ledger, quote, context.now());
+				} catch (error) {
+					if (error instanceof BudgetAdmissionDeniedError) continue;
+					throw error;
+				}
+			}
 			costs.set(yard.yardId, quote.totalMicros);
 		}
 		return costs;

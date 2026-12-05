@@ -44,7 +44,9 @@ async function evaluate(
 		| "too-many-quotes"
 		| "outside-yard"
 		| "catalog-work-binding"
-		| "catalog-duplicate",
+		| "catalog-duplicate"
+		| "account-exhausted"
+		| "entitlement-exhausted",
 ) {
 	let now = "2026-10-29T12:00:00Z";
 	const dir = mkdtempSync(join(tmpdir(), "yard-competing-quotes-"));
@@ -61,6 +63,36 @@ async function evaluate(
 			limitMicros: 100,
 			observedAt: "2026-10-29T00:00:00Z",
 			validUntil: "2026-11-01T00:00:00Z",
+			providerAccounts:
+				mode === "account-exhausted"
+					? [
+							{ providerAccountId: "cheap", limitMicros: 40 },
+							{ providerAccountId: "available", limitMicros: 100 },
+						]
+					: [],
+			entitlements:
+				mode === "entitlement-exhausted"
+					? [
+							{
+								bucketId: "cheap",
+								unit: "request",
+								kind: "allowance",
+								periodId: "2026-10",
+								remainingUnits: 0,
+								observedAt: "2026-10-29T00:00:00Z",
+								validUntil: "2026-11-01T00:00:00Z",
+							},
+							{
+								bucketId: "available",
+								unit: "request",
+								kind: "allowance",
+								periodId: "2026-10",
+								remainingUnits: 2,
+								observedAt: "2026-10-29T00:00:00Z",
+								validUntil: "2026-11-01T00:00:00Z",
+							},
+						]
+					: [],
 		}),
 	});
 	try {
@@ -188,6 +220,26 @@ async function evaluate(
 										? 101
 										: 50
 									: 30,
+					providerAccounts:
+						mode === "account-exhausted"
+							? [
+									{
+										providerAccountId: id === "unknown" ? "cheap" : "available",
+										liabilityMicros: id === "unknown" ? 50 : 30,
+									},
+								]
+							: [],
+					entitlementClaims:
+						mode === "entitlement-exhausted"
+							? [
+									{
+										bucketId: id === "unknown" ? "cheap" : "available",
+										unit: "request",
+										units: 1,
+										kind: "allowance",
+									},
+								]
+							: [],
 					components: [{ name: "execution", costMicros: total }],
 					requestDigest: contentHashOf(request),
 					workDigest: plan.workDigest,
@@ -358,6 +410,15 @@ it("breaks equal quote totals independently of quote order", async () => {
 	expect(first.result.placements[0]?.definitionId).toBe(
 		second.result.placements[0]?.definitionId,
 	);
+});
+it.each([
+	"account-exhausted",
+	"entitlement-exhausted",
+] as const)("selects affordable scope when cheapest quote cannot be reserved: %s", async (mode) => {
+	const { result, reserved } = await evaluate(mode);
+	expect(result.outcome).toBe("resolved");
+	expect(result.placements[0]?.definitionId).toBe("priced");
+	expect(reserved).toBe(30);
 });
 it("selects another quote when the cheapest liability exceeds the budget", async () => {
 	const { result, reserved } = await evaluate("over");
