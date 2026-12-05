@@ -1069,12 +1069,13 @@ One transaction reserves global money, provider-account ceilings and each named
 free-allocation bucket. Quantities use integer normalized base units; unknown
 accounts, units, periods and expired allowance evidence refuse admission. Entitlement
 identity includes its kind, bucket and unit throughout configuration and replay.
-Persisted snapshots written before entitlement kinds reopen with an empty kind
-interpreted as `allowance`; new configurations require an explicit supported kind.
+Persisted snapshots and new configurations require an explicit supported
+entitlement kind. A missing kind is rejected on read; a supplied reopen seed
+does not replace the persisted data.
 Provider-account rows must match independent of input order. Evidence that
 itemizes entitlement claims must match the admitted quote and current reservation;
-legacy evidence can omit those rows and replay a reservation whose claims are
-also absent. Every entitlement must have one authoritative owner, including
+evidence can omit those rows only when the reservation's claims are also absent.
+Every entitlement must have one authoritative owner, including
 across budget scopes;
 independent ledgers may not duplicate a provider account's free allocation.
 `unresolvedMicros`, `externalCommittedMicros` and `recoveryReserveMicros` remain

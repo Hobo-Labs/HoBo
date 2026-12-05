@@ -159,7 +159,7 @@ describe.skipIf(!URL)(
 			addEntitlement(snapshot, "");
 			await expect(first.initialize()).rejects.toThrow("entitlement scope");
 		});
-		it("normalizes a legacy persisted base without validating the reopen seed", async () => {
+		it("rejects a persisted entitlement without a kind even with a valid reopen seed", async () => {
 			const { first, second, pool, snapshot } = setup();
 			addEntitlement(snapshot, "credit");
 			await first.initialize();
@@ -177,7 +177,12 @@ describe.skipIf(!URL)(
 			);
 			expect(updated.rowCount).toBe(1);
 			addEntitlement(snapshot, "credit");
-			expect((await second.read(NOW)).entitlements[0]?.kind).toBe("allowance");
+			await expect(second.read(NOW)).rejects.toThrow("entitlement scope");
+			const events = await pool.query(
+				"SELECT 1 FROM hobo_budget_events WHERE partition_id=$1",
+				[id],
+			);
+			expect(events.rowCount).toBe(0);
 		});
 		it("reopens the same durable journal without re-seeding a larger balance", async () => {
 			const { first, snapshot } = setup();
