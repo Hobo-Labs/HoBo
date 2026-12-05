@@ -38,8 +38,8 @@ import {
 	type ParsedExecutionProfile,
 	type ParsedObservation,
 	type ParsedStartBindingInput,
-	type RecordJsonCodec,
-	recordJson,
+	type StrictJsonCodec,
+	strictJson,
 } from "./parse.js";
 import {
 	type RunnerSlotState,
@@ -92,7 +92,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 
 	constructor(
 		path: string,
-		private readonly codec: RecordJsonCodec = recordJson,
+		private readonly codec: StrictJsonCodec = strictJson,
 	) {
 		this.db = new DatabaseSync(path);
 		this.db.exec(`
