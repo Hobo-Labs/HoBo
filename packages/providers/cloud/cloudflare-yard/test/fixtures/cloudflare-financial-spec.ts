@@ -1,3 +1,4 @@
+import type { FinancialPlan } from "@hobo/iac-alchemy";
 import { expect } from "vitest";
 import {
 	createIacFinancialServices,
@@ -10,7 +11,6 @@ import {
 	usage,
 	workload,
 } from "../../../../../economics/pricing/test/fixtures.js";
-import type { FinancialPlan } from "../../src/index.js";
 
 export function expectCompleteCloudflarePricing(
 	plan: FinancialPlan,
