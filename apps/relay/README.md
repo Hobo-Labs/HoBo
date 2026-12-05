@@ -9,7 +9,9 @@ Alchemy IaC stack ([`alchemy.run.ts`](alchemy.run.ts), see
 [Deploying the relay with Alchemy](#deploying-the-relay-with-alchemy)). Both
 read their Vercel credentials from the owner's secret store and share the
 source upload, build settings and verified promotion in
-[`src/ship/`](src/ship/index.ts), exported as `@hobo/relay/ship`.
+[`src/ship/`](src/ship/index.ts), exported as `@hobo/relay/ship`. The CLI
+loads `@hobo/relay/ship` at run time, so `@hobo/cli` lists `@hobo/relay` as a
+production dependency and the `hobo-cli` release image carries it.
 
 For relay recovery when the deployed relay is unavailable, see [BOOTSTRAP.md](BOOTSTRAP.md). Its local sequence qualifies preview and then deploys production from the same commit and `HOBO_HOME` journal. The deploy workflow uses the Vercel CLI pinned in the root frozen lockfile, and production verification requires `GITHUB_SHA`; neither dependency resolution nor commit attestation can silently fall back.
 
