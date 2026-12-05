@@ -224,3 +224,22 @@ it.each([
 		pricingStatus: "unknown",
 	});
 });
+
+it.each([
+	"sku",
+	"unit",
+	"marginalPrice",
+] as const)("normalizes a non-string %s to explicit unknown pricing", (field) => {
+	const cost = { sku: "rate", unit: "hour", marginalPrice: "1" };
+	Reflect.set(cost, field, 42);
+	const resource = defineResource({
+		type: "kv",
+		with: { providerId: "example", cost },
+	});
+	expect(resource.cost).toEqual({
+		sku: field === "sku" ? "" : "rate",
+		unit: field === "unit" ? "unknown" : "hour",
+		marginalPrice: "",
+		pricingStatus: "unknown",
+	});
+});
