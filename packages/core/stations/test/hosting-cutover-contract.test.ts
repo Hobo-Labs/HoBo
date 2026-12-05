@@ -10,6 +10,7 @@ import {
 import { test } from "vitest";
 import { executeRoutingCutover } from "../src/traffic-routing/cutover.js";
 import { synthesizeRoutingPlan } from "../src/traffic-routing/synthesize.js";
+import { observation } from "./fixtures/cutover-health.js";
 
 test("executes the supervisor/cutover library boundary Pact under provider faults", async () => {
 	const pact = JSON.parse(
@@ -109,8 +110,8 @@ test("executes the supervisor/cutover library boundary Pact under provider fault
 				incumbentPlanId: prior.plan.planId,
 				incumbentPlan: prior.plan,
 			},
-			healthGate: () => fault !== "restore-unrealized",
-			restorationHealthGate: () => true,
+			healthGate: (input) => observation(input, fault !== "restore-unrealized"),
+			restorationHealthGate: (input) => observation(input, true),
 			beforeApply: async () => {},
 			availability: parseMinAvailabilitySpec({ minHealthyBackends }),
 		});

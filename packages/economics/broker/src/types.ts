@@ -1,3 +1,9 @@
+import {
+	DELIVERY_RECONCILER_MODES,
+	type DeliveryReconcilerMode,
+	type DeliveryPolicy as KernelDeliveryPolicy,
+	type DeliveryPublisher as KernelDeliveryPublisher,
+} from "@hobo/core";
 import type {
 	GuestResolutionEvidence,
 	GuestResolutionInput,
@@ -12,16 +18,7 @@ export type ScopeKind = (typeof SCOPE_KINDS)[number];
 export const PLACEMENT_OBJECTIVES = ["min-cost", "pinned"] as const;
 export type PlacementObjective = (typeof PLACEMENT_OBJECTIVES)[number];
 
-export const CONNECTOR_KINDS = [
-	"github-app",
-	"pulumi",
-	"azure",
-	"vercel",
-	"cloudflare",
-	"agent37",
-	"custom",
-] as const;
-export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
+export type ConnectorKind = string;
 
 export const REJECTION_PLANES = [
 	"policy",
@@ -37,8 +34,8 @@ export const SCALE_DIRECTIONS = ["up", "down", "zero"] as const;
 export type ScaleDirection = (typeof SCALE_DIRECTIONS)[number];
 
 // public-contract: how a Camp converges (ADR-0182 D14). Neutral: the broker
-export const RECONCILER_MODES = ["conductor", "agent", "publisher"] as const;
-export type ReconcilerModeName = (typeof RECONCILER_MODES)[number];
+export const RECONCILER_MODES = DELIVERY_RECONCILER_MODES;
+export type ReconcilerModeName = DeliveryReconcilerMode;
 
 export type DeliveryRouteLabel = "in-proc" | "agent" | `publisher:${string}`;
 
@@ -69,18 +66,10 @@ export interface BillingPolicy {
 }
 
 // domain-view: parsed cd-gitops publisher reference; wire form is DeliveryPublisher in data-models/broker.proto.
-export interface DeliveryPublisher {
-	readonly target: string;
-	readonly repository?: string;
-}
+export type DeliveryPublisher = KernelDeliveryPublisher;
 
 // domain-view: parsed (neutral) delivery-plane policy; wire form is DeliveryPolicy in data-models/broker.proto.
-export interface DeliveryPolicy {
-	readonly reconcilerMode: ReconcilerModeName;
-	readonly publisher?: DeliveryPublisher;
-	readonly syncMode: "auto" | "manual";
-	readonly prune: boolean;
-}
+export type DeliveryPolicy = KernelDeliveryPolicy;
 
 // domain-view: parsed connector registration; wire form is ConnectorConfig in data-models/broker.proto.
 export interface ConnectorConfig {
@@ -187,7 +176,12 @@ export interface BrokerCatalogDefinition {
 	port: string;
 	features: readonly string[];
 	regions: readonly string[];
-	cost: { sku: string; unit: string; marginalPrice: string };
+	cost: {
+		sku: string;
+		unit: string;
+		marginalPrice: string;
+		pricingStatus?: "unknown" | "estimate" | "verified-zero";
+	};
 	satisfies(req: { port: string; features?: string[] }): {
 		kind: string;
 		missing?: string[];

@@ -1,10 +1,10 @@
-/* oxlint-disable anti-slop/no-shape-in-symbol-names, anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-conditional-empty-object-spread, anti-slop/no-known-value-widening, anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type -- SAFETY: this compatibility parser preserves legacy Camp JSON at the package boundary; its runtime checks and assertions are the existing contract. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-conditional-empty-object-spread, anti-slop/no-known-value-widening, anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type */
 import { type CampTier, isCampTier } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
 import {
 	type Camp,
 	type CampConfig,
-	type CampShape,
+	type CampContract,
 	EMPTY_RESOLVER_CONFIG,
 	type JsonValue,
 	type PrimitiveResolverConfig,
@@ -13,7 +13,8 @@ import {
 	TOPOLOGY_CONTRACT_VERSION,
 } from "./types.js";
 
-export const CAMP_MIGRATION_CODE = "camp-provider-selection-forbidden" as const;
+export const CAMP_PROVIDER_SELECTION_FORBIDDEN =
+	"camp-provider-selection-forbidden" as const;
 export const CAMP_BINDLE_OWNERSHIP_FORBIDDEN =
 	"camp-bindle-ownership-forbidden" as const;
 
@@ -48,9 +49,9 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 				"Camp must not select a cloud provider. Provider selection belongs on a Yard.",
 			),
 			{
-				code: CAMP_MIGRATION_CODE,
+				code: CAMP_PROVIDER_SELECTION_FORBIDDEN,
 				remediation:
-					"Declare yard(name, { provider, camps: [camp(...)] }) and map resources within that provider.",
+					"Declare the Camp in the provider module that hosts it. Register its configured Yard with defineStation(name, { yards: [configuredYard] }) from @hobo/stations/yard.",
 			},
 		);
 	}
@@ -58,11 +59,12 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 	const env = name.includes("/")
 		? must(name.split("/").pop(), "name.split('/').pop()")
 		: name;
-	const id = sanitizeCampId(env);
-	const envType: string =
-		typeof config.envType === "string" && config.envType.length > 0
-			? config.envType
-			: inferEnvType(env);
+	requireName("camp env", env);
+	const id = env.replace(/-+$/gu, "") || env;
+	const envType =
+		config.envType === undefined
+			? inferEnvType(env)
+			: requireCampEnvironmentType(config.envType);
 	if (config.tier !== undefined && !isCampTier(config.tier as string)) {
 		throw Object.assign(
 			new Error(`camp tier ${JSON.stringify(config.tier)} is not a named tier`),
@@ -90,9 +92,15 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 	const resourceMappings = parseResourceMappings(
 		Array.isArray(config.resourceMappings) ? config.resourceMappings : [],
 	);
-	const runtimeRequirements = canonicalizeStringList(
-		Array.isArray(config.runtimeRequirements) ? config.runtimeRequirements : [],
-	);
+	if ("runtime" in config) {
+		throw new TypeError(
+			"Camp runtime requirements belong in runtimeRequirements",
+		);
+	}
+	const runtimeRequirements = config.runtimeRequirements ?? [];
+	if (!Array.isArray(runtimeRequirements)) {
+		throw new TypeError("Camp runtimeRequirements must be a list");
+	}
 
 	const result: Camp = {
 		kind: "camp",
@@ -110,7 +118,7 @@ export function camp(name: string, config: CampConfig = {}): Camp {
 		labels,
 		resolverConfig,
 		resourceMappings,
-		runtimeRequirements,
+		runtimeRequirements: canonicalizeStringList(runtimeRequirements),
 	};
 	return deepFreeze(result);
 }
@@ -127,6 +135,7 @@ export function attachCampToYard(
 	if (campObject?.kind !== "camp") {
 		throw new TypeError("attachCampToYard expects a Camp object");
 	}
+	requireCampEnvironmentType(campObject.envType);
 	requireName("yard id", options.yardId);
 	requireName("provider id", options.providerId);
 	if (
@@ -146,7 +155,7 @@ export function attachCampToYard(
 			new Error(
 				`Camp provider ${campObject.derivedProviderId} disagrees with Yard provider ${options.providerId}`,
 			),
-			{ code: CAMP_MIGRATION_CODE },
+			{ code: CAMP_PROVIDER_SELECTION_FORBIDDEN },
 		);
 	}
 	if (
@@ -155,14 +164,15 @@ export function attachCampToYard(
 			!campObject.id.startsWith(`${origin}/`) ||
 			campObject.id.slice(origin.length + 1).includes("/") ||
 			!campObject.id.slice(origin.length + 1) ||
-			(moving && (!campObject.placementDeclaration || !campObject.logicalId)))
+			!campObject.placementDeclaration ||
+			!campObject.logicalId)
 	)
 		throw new Error(
 			"Camp placement does not retain a valid provider-neutral declaration",
 		);
 	const localId = origin
 		? campObject.id.slice(origin.length + 1)
-		: campObject.id;
+		: campLocalId(campObject.id, options.providerId);
 	const declaration =
 		campObject.placementDeclaration ??
 		(origin
@@ -190,9 +200,7 @@ export function attachCampToYard(
 		name: `${options.yardId}/${localId}`,
 		logicalId:
 			campObject.logicalId ?? `${options.yardId}/${options.yardId}/${localId}`,
-		...(declaration !== undefined
-			? { placementDeclaration: declaration }
-			: undefined),
+		...(declaration !== undefined ? { placementDeclaration: declaration } : {}),
 		derivedProviderId: options.providerId,
 		enclosingYardId: options.yardId,
 		resolverConfig: mergedResolvers,
@@ -200,21 +208,20 @@ export function attachCampToYard(
 	});
 }
 
-export function campToShape(campObject: Camp): CampShape {
+export function campToContract(campObject: Camp): CampContract {
 	const localId = campObject.id.includes("/")
 		? must(campObject.id.split("/").pop(), "campObject.id.split('/').pop()")
 		: campObject.id;
-	const shape: CampShape = {
+	return deepFreeze({
 		id: localId,
 		...(campObject.logicalId ? { logicalId: campObject.logicalId } : {}),
 		env: campObject.env,
-		envType: campObject.envType,
+		envType: requireCampEnvironmentType(campObject.envType),
 		require: campObject.require,
 		prefer: campObject.prefer,
 		labels: campObject.labels,
 		runtimeRequirements: campObject.runtimeRequirements,
-	};
-	return deepFreeze(shape);
+	});
 }
 
 export function withResolvers(
@@ -288,7 +295,7 @@ function parseResourceMappings(
 					new Error(
 						"ResourceMappingRule must not include provider; Yard fixes provider",
 					),
-					{ code: CAMP_MIGRATION_CODE },
+					{ code: CAMP_PROVIDER_SELECTION_FORBIDDEN },
 				);
 			}
 			return Object.freeze({
@@ -363,7 +370,7 @@ function canonicalizeProperties(
 		) {
 			throw Object.assign(
 				new Error(`provider-specific property key forbidden: ${key}`),
-				{ code: CAMP_MIGRATION_CODE },
+				{ code: CAMP_PROVIDER_SELECTION_FORBIDDEN },
 			);
 		}
 		out[key] = toJsonValue(input[key]);
@@ -393,7 +400,7 @@ function canonicalizeLabels(
 		if (/^(provider|providerId|resolverId)$/i.test(key)) {
 			throw Object.assign(
 				new Error(`provider-specific label forbidden: ${key}`),
-				{ code: CAMP_MIGRATION_CODE },
+				{ code: CAMP_PROVIDER_SELECTION_FORBIDDEN },
 			);
 		}
 		out[key] = value;
@@ -401,19 +408,23 @@ function canonicalizeLabels(
 	return Object.freeze(out);
 }
 
-function sanitizeCampId(env: string): string {
-	requireName("camp env", env);
-	return (
-		env
-			.replace(
-				/-(local|aws|azure|gcp|cloudflare|oci|wasm-sandbox)$/i,
-				(match, _provider) => {
-					if (match.length === env.length) return env;
-					return "";
-				},
-			)
-			.replace(/-+$/g, "") || env
-	);
+export function requireCampEnvironmentType(value: unknown): string {
+	if (typeof value !== "string" || value.trim().length === 0)
+		throw new TypeError(
+			"Camp envType must be an explicit, nonblank environment type",
+		);
+	return value;
+}
+
+function campLocalId(name: string, providerId: string): string {
+	const suffix = `-${providerId}`;
+	if (
+		name.length > suffix.length &&
+		name.toLowerCase().endsWith(suffix.toLowerCase())
+	) {
+		return name.slice(0, -suffix.length).replace(/-+$/gu, "") || name;
+	}
+	return name;
 }
 
 function inferEnvType(env: string): string {

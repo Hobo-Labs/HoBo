@@ -12,8 +12,7 @@ const guard = fileURLToPath(
 const tsx = import.meta.resolve("tsx");
 const relaySource =
 	"packages/providers/ci/gh-actions/templates/hobo-ci-host.yml";
-const relayOutput =
-	"packages/providers/ci/vercel/src/_generated-assets/relay-assets.ts";
+const relayOutput = "apps/relay/src/_generated-assets/relay-assets.ts";
 
 function runGuard(paths: readonly string[]): number | null {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-relay-generated-guard-"));

@@ -17,6 +17,7 @@
 //   with deterministic jittered backoff.
 // - `list` reads a projection over `source.Defined` that catches up from its
 //   last journal position.
+
 import {
 	create,
 	fromJson,
@@ -55,6 +56,7 @@ import type {
 	OtelMetricPoint,
 	Outcome,
 	ProvenanceVerifier,
+	RegistrySources,
 	SubscriptionDriver,
 	TelemetrySink,
 } from "../ports.js";
@@ -74,7 +76,12 @@ import { reason, refuse, retryAfterMs, SOURCE_REASON } from "./reasons.js";
 import { compareVersions } from "./selection.js";
 import { isAttestingDriver } from "./types.js";
 import { subscriptionKeys } from "./webhooks/keys.js";
-import { receiveWebhook } from "./webhooks/receivers.js";
+import {
+	cloudEventsReceiver,
+	receiveWebhook,
+	registerWebhookReceivers,
+	type WebhookReceiver,
+} from "./webhooks/receivers.js";
 
 export const SOURCE_METRIC = Object.freeze({
 	polls: "hobo.cd.source.polls",
@@ -96,6 +103,8 @@ export type FreightSourcesDeps = CdBase & {
 	readonly provenance: ProvenanceVerifier;
 	readonly authorizer: CdAuthorizer;
 	readonly webhookSecrets: CredentialResolver;
+	readonly registrySources?: RegistrySources;
+	readonly webhookReceivers?: readonly WebhookReceiver[];
 	readonly telemetry?: TelemetrySink;
 };
 
@@ -168,6 +177,10 @@ function decodeDiscovered(
 }
 
 export function createFreightSources(d: FreightSourcesDeps): FreightSources {
+	const receivers = registerWebhookReceivers([
+		cloudEventsReceiver,
+		...(d.webhookReceivers ?? []),
+	]);
 	const drivers = new Map<SubscriptionKind, SubscriptionDriver>();
 	for (const driver of d.drivers)
 		if (!drivers.has(driver.kind)) drivers.set(driver.kind, driver);
@@ -266,7 +279,11 @@ export function createFreightSources(d: FreightSourcesDeps): FreightSources {
 		input: FreightSourceRecord,
 		ctx: CdContext,
 	): Promise<Outcome<FreightSourceRecord>> {
-		const parsed = parseFreightSource(input, ctx.principal.id);
+		const parsed = parseFreightSource(
+			input,
+			ctx.principal.id,
+			d.registrySources,
+		);
 		if (!parsed.ok) return parsed;
 		const source = parsed.value;
 		for (const [index, subscription] of source.subscriptions.entries()) {
@@ -728,7 +745,12 @@ export function createFreightSources(d: FreightSourcesDeps): FreightSources {
 		request: FeedRequest,
 		ctx: CdContext,
 	): Promise<FeedResponse> {
-		const received = await receiveWebhook(request, d.webhookSecrets);
+		const received = await receiveWebhook(
+			request,
+			d.webhookSecrets,
+			receivers,
+			d.registrySources,
+		);
 		const respond = (status: number, body: JsonObject): FeedResponse => ({
 			status,
 			headers: { "content-type": "application/json" },
@@ -753,7 +775,9 @@ export function createFreightSources(d: FreightSourcesDeps): FreightSources {
 		const names = sources
 			.filter((source) =>
 				source.subscriptions.some((subscription) =>
-					subscriptionKeys(subscription).some((key) => keys.has(key)),
+					subscriptionKeys(subscription, d.registrySources).some((key) =>
+						keys.has(key),
+					),
 				),
 			)
 			.map((source) => source.name);

@@ -4,6 +4,6 @@
   "template": "{{template}}",
   "entrypoint": "app.ts",
   "generated": "src/_generated/index.ts",
-  "resources": [{ "name": "{{template}}Store", "kind": "kv" }],
+  "resources": [{ "name": "{{resourceName}}", "kind": "kv" }],
   "handlers": [{ "name": "api", "kind": "http" }]
 }

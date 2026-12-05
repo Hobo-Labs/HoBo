@@ -8,6 +8,7 @@ import {
 	jurisdictionsForRegion,
 	parseResidencyConstraint,
 	REGION_JURISDICTIONS,
+	withRegionJurisdictions,
 } from "../src/ports/jurisdiction.js";
 
 const EU_PII = parseResidencyConstraint({
@@ -15,24 +16,17 @@ const EU_PII = parseResidencyConstraint({
 	allowedJurisdictions: ["eu", "eea"],
 });
 
-test("every shipped provider default region token is mapped", () => {
-	const shipped = [
-		"us-east-1",
-		"us-west-2",
-		"eu-west-1",
-		"us-central1",
-		"us-east1",
-		"europe-west1",
-		"us",
-		"global",
-		"local",
-	];
-	for (const region of shipped) {
-		assert.ok(
-			jurisdictionsForRegion(region).length > 0,
-			`region ${region} must be mapped`,
-		);
-	}
+test("region attestations are confined to their provider context", async () => {
+	const region = "deployment-zone";
+	assert.deepEqual(jurisdictionsForRegion(region), []);
+	const observe = () =>
+		Promise.resolve().then(() => jurisdictionsForRegion(region));
+	const result = await Promise.all([
+		withRegionJurisdictions({ [region]: ["us"] }, observe),
+		withRegionJurisdictions({ [region]: ["eu"] }, observe),
+	]);
+	assert.deepEqual(result, [["us"], ["eu"]]);
+	assert.deepEqual(jurisdictionsForRegion(region), []);
 });
 
 test("catalog invariants: every mapped jurisdiction id exists in the catalog", () => {
@@ -45,12 +39,12 @@ test("catalog invariants: every mapped jurisdiction id exists in the catalog", (
 });
 
 test("an EU-only constraint allows EU regions and rejects US regions with remediation", () => {
-	const ok = evaluateResidency({ constraint: EU_PII, region: "eu-west-1" });
+	const ok = evaluateResidency({ constraint: EU_PII, region: "eu-west" });
 	assert.equal(ok.ok, true);
 	if (!ok.ok) return;
 	assert.deepEqual(ok.regionJurisdictions, ["eu", "eea"]);
 
-	const bad = evaluateResidency({ constraint: EU_PII, region: "us-east-1" });
+	const bad = evaluateResidency({ constraint: EU_PII, region: "us-east" });
 	assert.equal(bad.ok, false);
 	if (bad.ok) return;
 	assert.equal(bad.code, "jurisdiction-not-allowed");
@@ -73,16 +67,16 @@ test("denied jurisdictions override allowed membership", () => {
 		allowedJurisdictions: ["global"],
 		deniedJurisdictions: ["us-gov"],
 	});
-	const verdict = evaluateResidency({ constraint, region: "us-gov-west-1" });
+	const verdict = evaluateResidency({ constraint, region: "us-gov" });
 	assert.equal(verdict.ok, false);
 	if (verdict.ok) return;
 	assert.equal(verdict.code, "jurisdiction-denied");
-	assert.equal(evaluateResidency({ constraint, region: "us-east-1" }).ok, true);
+	assert.equal(evaluateResidency({ constraint, region: "us-east" }).ok, true);
 });
 
 test("region tokens normalize (case/whitespace) before lookup", () => {
 	assert.equal(
-		evaluateResidency({ constraint: EU_PII, region: "  EU-WEST-1 " }).ok,
+		evaluateResidency({ constraint: EU_PII, region: "  EU-WEST " }).ok,
 		true,
 	);
 });
@@ -109,7 +103,7 @@ test("parse fails closed: empty allow-list and unknown ids are rejected", () => 
 test("ok evaluations carry an intra-jurisdiction transfer basis", () => {
 	const verdict = evaluateResidency({
 		constraint: EU_PII,
-		region: "eu-west-1",
+		region: "eu-west",
 	});
 	assert.equal(verdict.ok, true);
 	if (!verdict.ok) return;
@@ -118,14 +112,14 @@ test("ok evaluations carry an intra-jurisdiction transfer basis", () => {
 });
 
 test("transfer mechanisms are opt-in: default mode never widens", () => {
-	const strict = evaluateResidency({ constraint: EU_PII, region: "us-east-1" });
+	const strict = evaluateResidency({ constraint: EU_PII, region: "us-east" });
 	assert.equal(strict.ok, false);
 });
 
 test("adequacy mode passes an EU constraint into a DPF-covered US region with the citation", () => {
 	const verdict = evaluateResidency({
 		constraint: EU_PII,
-		region: "us-east-1",
+		region: "us-east",
 		transferMechanisms: "adequacy",
 	});
 	assert.equal(verdict.ok, true);
@@ -165,7 +159,7 @@ test("transfer mechanisms never bypass denied jurisdictions or unmapped regions"
 			allowedJurisdictions: ["eu"],
 			deniedJurisdictions: ["us"],
 		}),
-		region: "us-east-1",
+		region: "us-east",
 		transferMechanisms: "adequacy-or-scc",
 	});
 	assert.equal(denied.ok, false);

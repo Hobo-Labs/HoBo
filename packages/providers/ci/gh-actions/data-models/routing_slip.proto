@@ -6,13 +6,12 @@ package hobo.ci.gh_actions;
 // `refs/hobo/routing-slip`. The route job reads it with its own token and
 // `contents: read`, and uses it only while it has not expired, names the
 // route job's repository, and every runner it names is one of the committed
-// `runnerRouting.labels` in `.hobo/ci.json`. Anything else is no slip: the
-// queue rule decides, as it does today.
+
 //
 // Nothing in it is secret, and it carries no figure: no slot count, no
 // memory, no queue length. Those stay on the relay.
 
-// Where one class of run goes. `tier` is `fleet`, `local` or `github`.
+
 // `reason` is one of:
 //   fleet-open   the fleet serves the class and has a free slot;
 //   fleet-busy   the fleet serves the class and every slot is taken by its
@@ -22,6 +21,7 @@ package hobo.ci.gh_actions;
 //                and no external pool has a free runner;
 //   stalled      work was assigned to the label and nothing started for ten
 //                minutes;
+
 //   pinned       committed `runnerRouting.pin` decides.
 message RoutingSlipClass {
   string runner = 1;

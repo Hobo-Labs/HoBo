@@ -54,6 +54,18 @@ import {
 import type { CredentialResolver } from "@hobo/cd-core";
 import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
 import {
+	VercelApiError,
+	VercelEnvRefusal,
+	type VercelFetch,
+	VercelProductionDeploymentMissingError,
+	VercelPromotionUnconfirmedError,
+	VercelTransportError,
+} from "@hobo/cloud-vercel/deployment-client";
+import {
+	refusedEnvKeyReason,
+	refusedEnvValueReason,
+} from "@hobo/cloud-vercel/vercel-env-policy";
+import {
 	BINDLE_SOURCE_CANDIDATES,
 	type CommandResult,
 	compileProjectManifest,
@@ -61,16 +73,20 @@ import {
 } from "@hobo/commands";
 import type { IacOutputs, IacProgram } from "@hobo/control-plane";
 import {
+	type ConfigSensitivity,
 	capability,
 	createBoundedFetchTransport,
 	type HttpTransport,
+	sensitivityForField,
 	type TrustedVault,
+	validateConfigFields,
 } from "@hobo/core";
 import {
 	BUNDLED_SECRET_STORE_BINDING_FILE,
 	type ParsedSecretStoreBinding,
-} from "@hobo/identity-secret-store-claim";
+} from "@hobo/secrets-claim-adapters";
 import { githubActionsJwtSource } from "@hobo/secrets-infisical";
+import { relayServiceOf } from "@hobo/yard-vercel";
 import type { Yard } from "@hobo/yards";
 import {
 	type VercelGitDeploymentPlan,
@@ -127,23 +143,10 @@ import {
 	parseJsonObject,
 } from "./json.js";
 import {
-	createVercelClient,
-	VercelApiError,
-	VercelEnvRefusal,
-	type VercelFetch,
-	VercelProductionDeploymentMissingError,
-	VercelPromotionUnconfirmedError,
-	VercelTransportError,
-} from "./vercel-client.js";
-import {
 	createVercelDeployProvider,
 	planVercelGitDeployment,
 	type VercelDeployProviderOptions,
 } from "./vercel-deploy-provider.js";
-import {
-	refusedEnvKeyReason,
-	refusedEnvValueReason,
-} from "./vercel-env-policy.js";
 import {
 	checkoutHeadOf,
 	findStagedBuild,
@@ -294,39 +297,36 @@ function refused(code: string, message: string): CommandResult {
 // One setting the app's `config()` schema declares, and whether it is a secret.
 interface DeclaredSetting {
 	readonly name: string;
-	readonly sensitive: boolean;
+	readonly sensitivity: ConfigSensitivity;
 }
 
-// The settings the project's Bindle module declares: the fields of the
-// `config()` schema it exports, under any name. A field that does not say it is
-// non-secret is taken as a secret. Undefined when the module exports no schema.
 async function declaredSettings(
 	projectDir: string,
-): Promise<readonly DeclaredSetting[] | undefined> {
+	definition: BindleDefinition,
+): Promise<readonly DeclaredSetting[]> {
 	for (const candidate of BINDLE_SOURCE_CANDIDATES) {
 		const absolute = path.join(projectDir, candidate);
 		if (!existsSync(absolute)) continue;
-		let module: object;
-		try {
-			module = await import(pathToFileURL(absolute).href);
-		} catch {
-			// The loader reported why, if this was the module it needed.
-			continue;
-		}
+		const module = await import(pathToFileURL(absolute).href);
+		if (module.default !== definition && module.bindle !== definition) continue;
+		const settings = new Map<string, ConfigSensitivity>();
 		for (const exported of Object.values(module)) {
-			if (
-				!isJsonObject(exported) ||
-				exported.kind !== "config-schema" ||
-				!isJsonObject(exported.fields)
-			)
+			if (!isJsonObject(exported) || exported.kind !== "config-schema")
 				continue;
-			return Object.entries(exported.fields).map(([name, field]) => ({
-				name,
-				sensitive: !isJsonObject(field) || field.sensitive !== false,
-			}));
+			validateConfigFields(exported.fields);
+			if (!isJsonObject(exported.fields))
+				throw new TypeError("invalid config schema");
+			for (const [name, field] of Object.entries(exported.fields)) {
+				const sensitivity = sensitivityForField(field);
+				const other = settings.get(name);
+				if (other !== undefined && other !== sensitivity)
+					throw new TypeError("conflicting config field classifications");
+				settings.set(name, sensitivity);
+			}
 		}
+		return [...settings].map(([name, sensitivity]) => ({ name, sensitivity }));
 	}
-	return undefined;
+	throw new TypeError("selected Bindle config declaration unavailable");
 }
 
 // `--set NAME=value`, split at the first `=`.
@@ -351,20 +351,18 @@ function settingRefusal(
 	name: string,
 	value: string,
 	bindle: string,
-	declared: readonly DeclaredSetting[] | undefined,
+	declared: readonly DeclaredSetting[],
 	placement: RelayPlacement,
 ): string | undefined {
 	if (placement.settings.has(name))
 		return `Camp ${placement.camp}'s bindings set ${name}; change the Yard, not the command`;
 	// A binding's input is a non-secret setting the Yard declares.
-	const field = placement.inputs.includes(name)
-		? { name, sensitive: false }
-		: declared?.find((candidate) => candidate.name === name);
-	if (field?.sensitive === true)
-		return `${name} is declared a secret by ${bindle}; the operator or a storage integration sets it, never this command`;
+	const field = declared.find((candidate) => candidate.name === name);
+	if (field && field.sensitivity !== "public")
+		return `${name} is declared ${field.sensitivity} by ${bindle}; the deploy command can set only public fields`;
 	const byName = refusedEnvKeyReason(name);
 	if (byName !== undefined) return `its name ${byName}`;
-	if (field === undefined)
+	if (field === undefined && !placement.inputs.includes(name))
 		return `it is not a setting ${bindle} declares (its config() schema lists the settings a deploy may set) nor an input of a binding its Yard chooses`;
 	const byValue = refusedEnvValueReason(value);
 	if (byValue !== undefined) return `the value given for ${name} ${byValue}`;
@@ -658,11 +656,6 @@ export async function runCiRelayDeploy(
 		return usage(
 			"The Vercel team must be the canonical team id (team_ and the rest), from --team, the secret store binding or VERCEL_TEAM_ID; a slug or a name selects no team.",
 		);
-	const rawSettings = values.set;
-	const given = parseSettings(Array.isArray(rawSettings) ? rawSettings : []);
-	if (isJsonString(given)) return usage(given);
-	const settings = new Map(given);
-
 	let definition: BindleDefinition | null;
 	try {
 		definition = await loadBindleDefinition(input.cwd);
@@ -671,7 +664,7 @@ export async function runCiRelayDeploy(
 	}
 	if (definition === null)
 		return usage(
-			"No Bindle found here. Run hobo ci deploy in the relay's project directory (the one with src/bindle.ts), or pass --cwd packages/providers/ci/vercel.",
+			"No Bindle found here. Run hobo ci deploy in the relay's project directory (the one with src/bindle.ts), or pass --cwd apps/relay.",
 		);
 	try {
 		assertNoBindleProviderSelection(definition);
@@ -692,13 +685,15 @@ export async function runCiRelayDeploy(
 
 	let placement: RelayPlacement;
 	let relayYard: Yard;
+	let service: ReturnType<typeof relayServiceOf>;
 	try {
 		const yard = await loadRelayYard(input.cwd);
 		if (yard === undefined)
 			return usage(
-				`No Yard found here for ${definition.name}. Its placement is declared in deploy/yard.ts (export default yard(...)): the provider, the project and the bindings each environment requires.`,
+				`No Yard found here for ${definition.name}. Default-export its configured provider Yard from deploy/yard.ts with the project and bindings each environment requires.`,
 			);
-		if (yard.providerId !== "vercel")
+		service = relayServiceOf(yard);
+		if (service === undefined)
 			return refused(
 				"HOBO_CI_DEPLOY_YARD_PROVIDER",
 				`Yard ${yard.name} places ${definition.name} on ${yard.providerId}; hobo ci deploy realizes Vercel Yards only.`,
@@ -727,7 +722,33 @@ export async function runCiRelayDeploy(
 			"hobo ci deploy needs --project <name>: the Vercel project (or a Yard whose properties name it).",
 		);
 
-	const declared = await declaredSettings(input.cwd);
+	let declared: readonly DeclaredSetting[];
+	try {
+		declared = await declaredSettings(input.cwd, definition);
+	} catch {
+		return refused(
+			"HOBO_CI_DEPLOY_SETTING_REFUSED",
+			"The Bindle declares an invalid config schema.",
+		);
+	}
+	if (
+		declared.some(
+			(field) =>
+				field.sensitivity !== "public" &&
+				(placement.settings.has(field.name) ||
+					placement.inputs.includes(field.name)),
+		)
+	) {
+		return refused(
+			"HOBO_CI_DEPLOY_SETTING_REFUSED",
+			"The Yard projects a nonpublic Bindle field into the deployment plan.",
+		);
+	}
+	const rawSettings = values.set;
+	const given = parseSettings(Array.isArray(rawSettings) ? rawSettings : []);
+	if (isJsonString(given)) return usage(given);
+	const settings = new Map(given);
+
 	let position = 0;
 	for (const [name, value] of settings) {
 		position += 1;
@@ -787,7 +808,7 @@ export async function runCiRelayDeploy(
 		(!ROOT_DIRECTORY.test(rootDirectory) || rootDirectory.includes(".."))
 	)
 		return usage(
-			"--root-directory is a directory of the repository, such as packages/providers/ci/vercel.",
+			"--root-directory is a directory of the repository, such as apps/relay.",
 		);
 	const options: Omit<VercelDeployProviderOptions, "token" | "fetch"> = {
 		projectName: project,
@@ -826,8 +847,8 @@ export async function runCiRelayDeploy(
 			},
 			createMissingProject: requests.createMissingProject,
 			settings: [...configuration].map(([key, value]) => ({ key, value })),
-			operatorSecrets: (declared ?? [])
-				.filter((field) => field.sensitive)
+			operatorSecrets: declared
+				.filter((field) => field.sensitivity === "sensitive")
 				.map((field) => field.name)
 				.sort(),
 			requests: (prebuilt
@@ -909,7 +930,7 @@ export async function runCiRelayDeploy(
 		if (target === "production" || originGiven !== "")
 			return refused(
 				"HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET",
-				`--wait verifies ${target} with probes of ${RELAY_VERIFY_PATHS[target].join(" and ")} at ${origin}, which is not set to an https origin. Set it (packages/providers/ci/vercel/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).`,
+				`--wait verifies ${target} with probes of ${RELAY_VERIFY_PATHS[target].join(" and ")} at ${origin}, which is not set to an https origin. Set it (apps/relay/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).`,
 			);
 	}
 	if (target === "preview" && wait && originGiven === "" && sha === undefined)
@@ -960,7 +981,7 @@ export async function runCiRelayDeploy(
 	input.emitProgress(
 		`delivering ${definition.name} to Vercel project ${project} (${target}, Camp ${placement.camp}) from ${org}/${repo}@${sha ?? ref} through @hobo/cd-core`,
 	);
-	const client = createVercelClient({
+	const client = service.createClient({
 		token,
 		...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
 		...(input.sleep !== undefined ? { sleep: input.sleep } : undefined),

@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { BROKER_CONNECTOR_DEFINITIONS } from "@hobo/cloud-defaults/broker-connectors";
 import type { CommandModule } from "@hobo/commands";
 import { loadProjectManifest } from "@hobo/commands";
 import { must } from "@hobo/core/total-access";
@@ -15,7 +16,6 @@ import {
 	createLocalHostPricingAuthority,
 	createOpaGatePlane,
 	defaultLocalPolicySet,
-	deliveryRouteLabel,
 	type FetchLike,
 	type GatePlane,
 	parseBrokerPolicySet,
@@ -140,7 +140,7 @@ async function assembleBroker(
 	const policies = parseBrokerPolicySet(policyDocument);
 
 	const registry = Array.isArray(connectors)
-		? createConnectorRegistry(connectors)
+		? createConnectorRegistry(connectors, BROKER_CONNECTOR_DEFINITIONS)
 		: undefined;
 
 	let gatePlane: GatePlane | undefined;
@@ -313,10 +313,7 @@ export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
 						policyHash: policyHashOf(assembled.policies),
 						placementPolicies: assembled.policies.placementPolicies.length,
 						billing: assembled.policies.billing,
-						deliveryRoute: deliveryRouteLabel(
-							assembled.policies.delivery.reconcilerMode,
-							assembled.policies.delivery.publisher,
-						),
+						delivery: assembled.policies.delivery,
 						policyEngine: assembled.engineKind,
 						catalog: assembled.catalogKind,
 						catalogHash: assembled.catalog.catalogHash,

@@ -21,6 +21,8 @@
  *   node --import tsx scripts/staging-cutover-demo.mts --provider=simple
  *   node --import tsx scripts/staging-cutover-demo.mts --provider=vercel
  */
+import { foldBudgetSignals } from "../../packages/economics/broker/src/budget-signals.js";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -44,7 +46,7 @@ import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,
 	createVercelTrafficRouting,
-} from "../../packages/fleet/connectivity/src/index.js";
+} from "../../packages/providers/runtime/connectivity/src/index.js";
 
 interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";
@@ -87,6 +89,12 @@ function requireEnv(name: string, gate: string[]): string {
 }
 
 const tenantId = parseTenantId("tenant-staging");
+const budgetScope = {
+	tenantId,
+	budgetId: "hosting",
+	periodId: "manual-1",
+	policyRevision: "r1",
+};
 
 function policyDecision(service: string): PolicyDecision {
 	return allowDecision("staging-policy", {
@@ -384,6 +392,7 @@ async function main(): Promise<void> {
 
 	const facts: { type: string; data: unknown }[] = [];
 	const loop = createRoutingControlLoop({
+		budgetScope,
 		dispatch: decideCandidateDispatch,
 		topology: binding.topology,
 		policyDecision: policyDecision(binding.topology.service),
@@ -397,12 +406,18 @@ async function main(): Promise<void> {
 		units: 100,
 		cutover: {
 			rampSteps: [10, 50, 100],
-			healthGate: async () => {
+			healthGate: async ({ backendId, plan }) => {
 				// Let live probe traffic interleave with every ramp stage.
 				await new Promise((resolve) =>
 					setTimeout(resolve, Math.max(cli.probeIntervalMs * 2, 100)),
 				);
-				return binding.healthGate();
+				return {
+					healthy: await binding.healthGate(),
+					observedAt: new Date().toISOString(),
+					observationId: randomUUID(),
+					backendId,
+					planId: plan.planId,
+				};
 			},
 		},
 		onFact: (fact) => {
@@ -421,12 +436,14 @@ async function main(): Promise<void> {
 	);
 
 	const startedAt = new Date().toISOString();
+	const [, crossing] = foldBudgetSignals(
+		[{ type: "meter.UsageRecorded", data: { ...budgetScope, costUsd: 80 } }],
+		{ budgetUsd: 100, thresholds: [0.8], identity: budgetScope },
+	).signals;
+	if (!crossing) throw new Error("expected a budget crossing");
 	const outcome = await loop.handleSignal({
 		kind: "budget",
-		fact: {
-			type: "budget.ThresholdCrossed",
-			data: { tenantId: "tenant-staging", thresholdFraction: 0.8, cycle: 1 },
-		},
+		fact: crossing,
 	});
 	// Post-swap observation window.
 	await new Promise((resolve) =>

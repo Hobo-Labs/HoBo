@@ -223,7 +223,7 @@
         "pricingCatalogHash": "sha256:5063d658902494d7fe3787743355ff3e728bdf4117fe133e938a41c587882e94",
         "capabilityCatalogHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
         "stateHash": "sha256:bce0366e297bf2e708bf90384e88559f9f02db4be523e78b3a39f148af2f076e",
-        "quoteHash": "sha256:1452ace74b12a4aee349ffe26ebc303c5b8077a1d4b0b1c8e6889490df71c102",
+        "quoteHash": "sha256:27c8cb5ae2219e8fcc573e6ddf8047b99838b9c366e051287ba1e89c81d5683e",
         "baseline": {
           "billed": {
             "decimal": "20",
@@ -365,7 +365,7 @@
         ],
         "projectedWaste": [],
         "assumptions": [
-          "allocatedEffective is advisory and is not a dispatcher v1 input",
+          "allocatedEffective is advisory for workload reporting",
           "external provider quotes are evidence only; no live provider call was made"
         ],
         "unpriced": [],
