@@ -314,34 +314,98 @@ describe("the workflow routing entry point", () => {
 		GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
 		GITHUB_TOKEN: "job-token",
 	};
-	it("refuses missing, malformed and expired slips without choosing a runner or consulting queue activity", async () => {
+	it("keeps missing, malformed and expired slips on GitHub-hosted without consulting queue activity", async () => {
 		const temp = mkdtempSync(join(tmpdir(), "hobo-route-slip-"));
+		const log = console.log;
 		try {
 			const output = join(temp, "outputs");
-			writeFileSync(output, "");
-			for (const message of [undefined, "{}", OPEN_SLIP]) {
+			for (const [message, why] of [
+				[undefined, "no routing slip"],
+				["{}", "slip malformed"],
+				[OPEN_SLIP, "slip expired"],
+			] as const) {
+				writeFileSync(output, "");
 				const requests: string[] = [];
-				await assert.rejects(
-					main(
-						[],
-						{ ...env, GITHUB_OUTPUT: output },
-						{
-							routingConfig: COMMITTED,
-							now: () => SLIP_NOW + 600000,
-							fetch: slipApi(message, requests),
-						},
-					),
-					/automatic dispatch requires a valid routing slip/,
+				const lines: string[] = [];
+				console.log = (...parts: unknown[]) => {
+					lines.push(parts.map(String).join(" "));
+				};
+				const decision = await main(
+					[],
+					{ ...env, GITHUB_OUTPUT: output },
+					{
+						routingConfig: COMMITTED,
+						now: () => SLIP_NOW + 600000,
+						fetch: slipApi(message, requests),
+					},
+				);
+				console.log = log;
+				assert.deepEqual(
+					[decision.tier, decision.runner, decision.refusedBy, decision.slip],
+					["github", "ubuntu-24.04", "slip", { kind: "fallback", why }],
 				);
 				assert.ok(
 					requests.length > 0 && requests.every((url) => url.includes("/git/")),
 				);
-				assert.equal(readFileSync(output, "utf8"), "");
+				assert.match(readFileSync(output, "utf8"), /^runner=ubuntu-24\.04$/m);
+				assert.ok(
+					lines.includes(
+						`::notice title=hobo-ci-route::${JSON.stringify({ v: 2, workflow: "", slip: "refused", why, refusedBy: "slip" })}`,
+					),
+				);
+				assert.ok(
+					lines.some((line) =>
+						line.startsWith(
+							`::warning title=hobo-ci-route-fallback::routing slip not used (${why}); using GitHub-hosted ubuntu-24.04`,
+						),
+					),
+				);
 			}
 		} finally {
+			console.log = log;
 			rmSync(temp, { recursive: true, force: true });
 		}
 	});
+
+	it("keeps a stale slip with a generic GitHub-hosted runner on GitHub-hosted", async () => {
+		const stale = JSON.stringify({
+			version: 1,
+			repository: "hobo-labs/hobo",
+			issuedAt: "2026-11-15T00:00:00.000Z",
+			expiresAt: "2026-11-15T00:10:00.000Z",
+			classes: {
+				pr: { runner: "ubuntu-24.04", tier: "github", reason: "no-capacity" },
+				fork: { runner: "ubuntu-24.04", tier: "github", reason: "no-capacity" },
+				trunk: {
+					runner: "ubuntu-24.04",
+					tier: "github",
+					reason: "no-capacity",
+				},
+			},
+			relay: { nodeId: "relay-1", commit: "26051deb" },
+		});
+		for (const event of ["push", "pull_request"]) {
+			const decision = await main(
+				[],
+				{ ...env, GITHUB_EVENT_NAME: event },
+				{
+					routingConfig: COMMITTED,
+					now: () => Date.parse("2026-12-05T17:00:00.000Z"),
+					fetch: slipApi(stale),
+				},
+			);
+			assert.deepEqual(
+				[decision.tier, decision.runner, decision.refusedBy, decision.slip],
+				[
+					"github",
+					"ubuntu-24.04",
+					"slip",
+					{ kind: "fallback", why: "slip malformed" },
+				],
+			);
+		}
+	});
+
 	it("routes from the current slip and reports the job class", async () => {
 		const decision = await main([], env, {
 			routingConfig: COMMITTED,
@@ -352,19 +416,28 @@ describe("the workflow routing entry point", () => {
 		assert.equal(decision.runner, "hobo");
 		assert.equal(decision.slip?.kind, "used");
 	});
-	it("refuses to dispatch directly when a configured fleet label is also the paid label", async () => {
+	it("never dispatches to the fleet tier when a configured fleet label is also the paid label", async () => {
 		const record = JSON.parse(OPEN_SLIP);
 		for (const name of ["pr", "fork"])
 			record.classes[name].runner = labels.github;
-		await assert.rejects(
-			main([], env, {
-				routingConfig: withRouting((policy) => {
-					policy.labels = { ...policy.labels, fleet: labels.github };
-				}),
-				now: () => SLIP_NOW,
-				fetch: slipApi(JSON.stringify(record)),
+		const decision = await main([], env, {
+			routingConfig: withRouting((policy) => {
+				policy.labels = { ...policy.labels, fleet: labels.github };
 			}),
-			/conflicts with committed automatic routing/,
+			now: () => SLIP_NOW,
+			fetch: slipApi(JSON.stringify(record)),
+		});
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy, decision.slip],
+			[
+				"github",
+				labels.github,
+				"slip",
+				{
+					kind: "fallback",
+					why: "slip conflicts with committed automatic routing",
+				},
+			],
 		);
 	});
 	it("refuses a local pin when the pull request cannot be verified as same-repository", async () => {
@@ -372,13 +445,14 @@ describe("the workflow routing entry point", () => {
 			main(["--route=local"], env, { routingConfig: COMMITTED }),
 			/cannot admit a fork/,
 		);
-		await assert.rejects(
-			main([], env, {
-				routingConfig: COMMITTED,
-				now: () => SLIP_NOW,
-				fetch: slipApi(REFUSED_SLIP),
-			}),
-			/no-node/,
+		const decision = await main([], env, {
+			routingConfig: COMMITTED,
+			now: () => SLIP_NOW,
+			fetch: slipApi(REFUSED_SLIP),
+		});
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy, decision.slip],
+			["github", "ubuntu-24.04", "slip", { kind: "fallback", why: "no-node" }],
 		);
 	});
 	it("honors all explicit pins without reading the slip and lets a run override a committed pin", async () => {
@@ -508,6 +582,7 @@ describe("the routing step without a decision", () => {
 					GITHUB_OUTPUT: output,
 					GITHUB_WORKSPACE: dir,
 					GITHUB_EVENT_NAME: "push",
+					GITHUB_API_URL: "http://127.0.0.1:9",
 					GITHUB_ACTION_PATH: actionPath,
 				},
 			});
@@ -536,13 +611,14 @@ describe("the routing step without a decision", () => {
 		}
 	});
 
-	it("fails the automatic route without producing labels when no slip can be read", () => {
+	it("keeps the automatic route on GitHub-hosted when no slip can be read", () => {
 		const result = runAction({ config: COMMITTED });
-		assert.equal(result.status, 1);
-		assert.equal(result.output, "");
+		assert.equal(result.status, 0, result.stderr);
+		assert.match(result.output, /^runner=ubuntu-24\.04$/m);
+		assert.match(result.output, /^tier=github$/m);
 		assert.match(
-			result.stderr,
-			/automatic dispatch requires a valid routing slip/,
+			result.stdout,
+			/::warning title=hobo-ci-route-fallback::routing slip not used/,
 		);
 	});
 
