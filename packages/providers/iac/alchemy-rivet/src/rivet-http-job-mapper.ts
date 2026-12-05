@@ -304,7 +304,7 @@ export function createRivetHttpJobMappers<Requirements>(
 		limitations: Object.freeze([
 			"The job shares the application's verified pool; host fencing, storage bounds and pricing coverage are required.",
 			"Job submission may be uncertain and does not report completion.",
-			"Pending attempts have no automatic reconciliation or resubmission.",
+			"Verified delivery recovers a lost receipt; other pending attempts remain unknown.",
 			"Native delivery may retry; handlers must tolerate repeated execution.",
 			"Individual submissions do not perform budget admission.",
 		]),
