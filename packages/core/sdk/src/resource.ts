@@ -23,16 +23,39 @@ import { RESOURCE_DEFINITION_SCHEMA } from "./schema.js";
 // walkthrough's authoring surface (type/engine/class/with/match) and lowers it
 // onto that target type; it invents no second definition shape.
 
+export type ResourcePricingDeclaration =
+	| {
+			pricingStatus: "unknown";
+			sku?: string;
+			unit?: string;
+			marginalPrice?: never;
+	  }
+	| {
+			pricingStatus?: "estimate" | "verified-zero";
+			sku: string;
+			unit: string;
+			marginalPrice: string;
+	  };
+
+export type SdkResourceCost =
+	| {
+			readonly pricingStatus: "unknown";
+			readonly sku: string;
+			readonly unit: string;
+			readonly marginalPrice: "";
+	  }
+	| {
+			readonly pricingStatus: "estimate" | "verified-zero";
+			readonly sku: string;
+			readonly unit: string;
+			readonly marginalPrice: string;
+	  };
+
 export interface ResourceRealization {
 	providerId?: string;
 	definitionId?: string;
 	regions?: string[];
-	cost?: {
-		sku: string;
-		unit: string;
-		marginalPrice: string;
-		pricingStatus?: "unknown" | "estimate" | "verified-zero";
-	};
+	cost?: ResourcePricingDeclaration;
 	/** Provider-specific realization properties (ha: true, consistency: …). */
 	properties?: Record<string, JsonValue>;
 }
@@ -52,6 +75,7 @@ export interface DefineResourceSpec {
 }
 
 export interface SdkResourceDefinition extends ResourceDefinition {
+	readonly cost: SdkResourceCost;
 	readonly schema: string;
 	readonly match: Readonly<Record<string, string>>;
 	readonly properties: Readonly<Record<string, JsonValue>>;
@@ -169,18 +193,35 @@ export function defineResource(
 		: "unknown";
 	const unknownSku = suppliedCost ? suppliedCost.sku : id;
 	const unknownUnit = suppliedCost?.unit;
-	const cost =
-		!suppliedCost || pricingStatus === "unknown"
-			? {
-					sku: isString(unknownSku) ? unknownSku : "",
-					unit:
-						isString(unknownUnit) && !isUnavailablePricingUnit(unknownUnit)
-							? unknownUnit
-							: "unknown",
-					marginalPrice: "",
-					pricingStatus: "unknown" as const,
-				}
-			: { ...suppliedCost, pricingStatus };
+	let cost: SdkResourceCost;
+	if (!suppliedCost || pricingStatus === "unknown") {
+		cost = {
+			sku: isString(unknownSku) ? unknownSku : "",
+			unit:
+				isString(unknownUnit) && !isUnavailablePricingUnit(unknownUnit)
+					? unknownUnit
+					: "unknown",
+			marginalPrice: "",
+			pricingStatus: "unknown",
+		};
+	} else if (
+		isString(suppliedCost.sku) &&
+		isString(suppliedCost.unit) &&
+		isString(suppliedCost.marginalPrice)
+	) {
+		cost = {
+			sku: suppliedCost.sku,
+			unit: suppliedCost.unit,
+			marginalPrice: suppliedCost.marginalPrice,
+			pricingStatus,
+		};
+	} else {
+		throw new SdkDeclarationError(
+			"defineResource",
+			"with.cost",
+			"priced terms must be complete",
+		);
+	}
 	const featureSet = new Set(features);
 
 	return deepFreeze({
