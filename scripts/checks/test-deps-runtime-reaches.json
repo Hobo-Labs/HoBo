@@ -26,6 +26,8 @@
 			"from": "packages/providers/iac/alchemy/test/core-isolation.test.ts",
 			"needs": [
 				"@hobo/bindles#build",
+				"@hobo/economics-broker#build",
+				"@hobo/economics-backend-routing#build",
 				"@hobo/control-plane#build",
 				"@hobo/core#build",
 				"@hobo/economics-dispatcher#build",
@@ -33,9 +35,14 @@
 				"@hobo/economics-pricing#build",
 				"@hobo/manifest-provider#build",
 				"@hobo/runtime-core#build",
-				"@hobo/runtime-wit#build"
+				"@hobo/runtime-wit#build",
+				"@hobo/stations#build",
+				"@hobo/identity-core#build",
+				"@hobo/ci-core#build",
+				"@hobo/cd-core#build",
+				"@hobo/data-eventstore-sqlite#build"
 			],
-			"why": "scans the shared core, bindles, cloud, policy, pricing, provider-manifest, runtime and WIT package sources on disk for Alchemy references, and dispatcher sources for the narrow @alchemy.run/domain allowance"
+			"why": "scans shared core, financial routing, identity, CI, CD, SQLite storage, runtime and WIT package sources for Alchemy references"
 		},
 		{
 			"from": "packages/runtime/core/test/durable-messaging-async-component.test.ts",
@@ -53,6 +60,22 @@
 				"@hobo/runtime-rivet#build"
 			],
 			"why": "runs a spawned bindle topic live fixture that loads the adapter and runtime through computed module paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-queue-live.mjs",
+			"needs": [
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the queue runtime through computed paths in the live Rivet fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-queue-alchemy-live.mjs",
+			"needs": [
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads queue host and actor runtimes through computed paths in the live application fixture"
 		},
 		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-topic-live.mjs",
@@ -137,7 +160,7 @@
 			"needs": [
 				"@hobo/relay#build"
 			],
-			"why": "finds the bundled relay project at ../ci-vercel beside the CI project and imports its deploy/yard.ts by URL, which imports its packages by name"
+			"why": "finds the bundled relay project at ../relay beside the CI project and imports its deploy/yard.ts by URL, which imports its packages by name"
 		},
 		{
 			"from": "apps/cli/test/ci-up-relay.test.ts",
@@ -152,14 +175,7 @@
 			"needs": [
 				"@hobo/relay#build"
 			],
-			"why": "copies apps/relay into a fixture rooted under ../../ci-vercel at run time"
-		},
-		{
-			"from": "apps/cli/src/ci-relay-source.ts",
-			"needs": [
-				"@hobo/relay#build"
-			],
-			"why": "reads the pinned relay workspace closure rooted at apps/relay at run time"
+			"why": "copies apps/relay into a fixture at run time"
 		},
 		{
 			"from": "apps/cli/test/cd-listener.test.ts",
@@ -167,13 +183,6 @@
 				"@hobo/camps#build"
 			],
 			"why": "reaches @hobo/camps at run time through a path it assembles (/v1/cd/feed/../camps)"
-		},
-		{
-			"from": "apps/cli/test/ci-relay-source.test.ts",
-			"needs": [
-				"@hobo/relay#build"
-			],
-			"why": "exercises relay source collection against apps/relay at run time"
 		},
 		{
 			"from": "apps/cli/test/evals/owner-ceremony-smoke.eval.test.ts",

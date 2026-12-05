@@ -2,7 +2,14 @@
 import { types } from "node:util";
 import type { DurableMessaging } from "@hobo/core";
 import type { CryptographyPort } from "@hobo/core/cryptography";
+import type { JobPort } from "@hobo/core/job";
 import type { NotificationPort } from "@hobo/core/notification";
+import {
+	type DocumentRecordClaim,
+	type EngineBinding,
+	inspectAtomicDocumentEngine,
+	scopeAtomicDocumentRecords,
+} from "@hobo/data-core";
 import {
 	type DurableQueue,
 	type DurableQueueLimits,
@@ -16,9 +23,14 @@ import {
 	raceBoundary,
 } from "./async-boundary.js";
 import {
+	type AwsBatchJobGrant,
+	inspectAwsBatchJobSubmitter,
+} from "./aws-batch-job.js";
+import {
 	type AwsKmsGrant,
 	inspectAwsKmsCryptography,
 } from "./aws-cryptography.js";
+import { inspectAwsDynamoDocumentExecutor } from "./aws-document-executor.js";
 import { captureAwsHttpGraph } from "./aws-http-graph.js";
 import {
 	AwsKvError,
@@ -41,6 +53,7 @@ import {
 	inspectAwsS3Store,
 } from "./aws-s3.js";
 import { scopeAwsCryptography } from "./aws-scoped-cryptography.js";
+import { scopeAwsJob } from "./aws-scoped-job.js";
 import { scopeAwsNotification } from "./aws-scoped-notification.js";
 import { scopeAwsQueue } from "./aws-scoped-queue.js";
 import {
@@ -63,6 +76,7 @@ export const AWS_HTTP_MAX_RESPONSE_BYTES = 1_048_576;
 export const AWS_HTTP_MAX_RESPONSE_HEADERS = 128;
 export const AWS_HTTP_MAX_RESPONSE_HEADER_BYTES = 16_384;
 export const AWS_HTTP_DEADLINE_MS = 10_000;
+export const AWS_JOB_DEADLINE_MS = 3_600_000;
 const maxChunks = 1024;
 const NativeResponse = Response;
 const NativeRequest = Request;
@@ -153,6 +167,8 @@ export interface AwsBindleContext extends AwsContextRef {
 	connector(binding: AwsConnectorBinding): never;
 }
 export interface AwsHttpBindings {
+	data(name: string): EngineBinding["records"];
+	job(name: string): JobPort;
 	kv(name: string): AwsKvStore;
 	bucket(name: string): AwsS3Store;
 	secret(name: string): AwsSecretStore;
@@ -167,6 +183,13 @@ export type AwsHttpEntrypoint = (
 export type AwsHttpBindingClaim = Readonly<
 	{ bindleName: string; applicationName: string; resourceName: string } & (
 		| { kind: "kv"; grant: AwsKvGrant }
+		| { kind: "job"; grant: AwsBatchJobGrant }
+		| {
+				kind: "data";
+				grant: AwsKvGrant;
+				allow: readonly ("read" | "write")[];
+				request?: DocumentRecordClaim;
+		  }
 		| {
 				kind: "topic";
 				grant: AwsKvGrant;
@@ -425,23 +448,28 @@ function samePermissions(
 	return true;
 }
 
-export function createAwsBindleApplication<Requirements>(options: {
-	readonly bindle: BindleForAlchemy<AwsHttpEntrypoint, Requirements>;
-	readonly applicationName: string;
-	readonly stores: Readonly<
-		Record<
-			string,
-			| AwsKvStore
-			| AwsS3Store
-			| AwsSecretStore
-			| DurableQueue
-			| DurableMessaging
-			| NotificationPort
-			| CryptographyPort
-		>
-	>;
-	readonly verifyBinding: (claim: AwsHttpBindingClaim) => boolean;
-}): AwsBindleApplication {
+export function createAwsBindleApplication<Requirements>(
+	options: {
+		readonly bindle: BindleForAlchemy<AwsHttpEntrypoint, Requirements>;
+		readonly applicationName: string;
+		readonly stores: Readonly<
+			Record<
+				string,
+				| AwsKvStore
+				| AwsS3Store
+				| AwsSecretStore
+				| DurableQueue
+				| DurableMessaging
+				| NotificationPort
+				| CryptographyPort
+				| JobPort
+				| EngineBinding
+			>
+		>;
+		readonly verifyBinding: (claim: AwsHttpBindingClaim) => boolean;
+	},
+	rootKind: "http" | "job" = "http",
+): AwsBindleApplication {
 	if (
 		!options ||
 		types.isProxy(options) ||
@@ -467,7 +495,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 	)
 		throw new Error("invalid AWS application options");
 	const { bindle, applicationName, verifyBinding } = options;
-	const graph = captureAwsHttpGraph(bindle, applicationName);
+	const graph = captureAwsHttpGraph(bindle, applicationName, rootKind);
 	const { entrypoint } = graph;
 	if (
 		Object.getOwnPropertySymbols(options.stores).length !== 0 ||
@@ -485,7 +513,9 @@ export function createAwsBindleApplication<Requirements>(options: {
 			| DurableQueue
 			| DurableMessaging
 			| NotificationPort
-			| CryptographyPort;
+			| CryptographyPort
+			| JobPort
+			| EngineBinding;
 	}[] = [];
 	for (let index = 0; index < graph.bindings.length; index++) {
 		const binding = graph.bindings[index];
@@ -505,106 +535,141 @@ export function createAwsBindleApplication<Requirements>(options: {
 		const topic = inspectAtomicTopicPort(field.value);
 		const topicGrant =
 			topic === undefined ? undefined : inspectAwsTopicAtomicStore(topic.store);
+		const document = inspectAtomicDocumentEngine(field.value);
+		const documentGrant = document
+			? inspectAwsDynamoDocumentExecutor(document.executor)
+			: undefined;
+		const job = inspectAwsBatchJobSubmitter(field.value);
 		const claim =
-			topic &&
-			topicGrant &&
-			binding.kind === "topic" &&
-			(binding.busTopics === undefined ||
-				(topic.topic === name &&
-					samePermissions(binding.busTopics, topic.topics))) &&
-			binding.allow.length > 0 &&
-			apply(arrayIncludes, topicGrant.allow, ["get"]) &&
-			apply(arrayIncludes, topicGrant.allow, ["set"])
+			job &&
+			binding.kind === "job" &&
+			samePermissions(binding.allow, ["submit"])
 				? Object.freeze({
 						bindleName: graph.bindleName,
 						applicationName,
 						resourceName: name,
-						kind: "topic" as const,
-						grant: topicGrant,
-						topic: topic.topic,
-						semanticDigest: topic.semanticDigest,
-						tenant: topic.tenant,
-						instance: topic.instance,
-						busTopics: binding.busTopics ?? freeze([]),
-						allow: binding.allow,
+						kind: "job" as const,
+						grant: job,
 					})
-				: kv &&
-						binding.kind === "kv" &&
-						samePermissions(binding.allow, kv.allow)
+				: document &&
+						documentGrant &&
+						binding.kind === "data" &&
+						apply(arrayIncludes, documentGrant.allow, ["get"]) &&
+						(!apply(arrayIncludes, binding.allow, ["write"]) ||
+							(apply(arrayIncludes, documentGrant.allow, ["set"]) &&
+								apply(arrayIncludes, documentGrant.allow, ["delete"])))
 					? Object.freeze({
 							bindleName: graph.bindleName,
 							applicationName,
 							resourceName: name,
-							kind: "kv" as const,
-							grant: kv,
+							kind: "data" as const,
+							grant: documentGrant,
+							allow: binding.allow as readonly ("read" | "write")[],
 						})
-					: bucket &&
-							binding.kind === "bucket" &&
-							samePermissions(binding.allow, bucket.allow)
+					: topic &&
+							topicGrant &&
+							binding.kind === "topic" &&
+							(binding.busTopics === undefined ||
+								(topic.topic === name &&
+									samePermissions(binding.busTopics, topic.topics))) &&
+							binding.allow.length > 0 &&
+							apply(arrayIncludes, topicGrant.allow, ["get"]) &&
+							apply(arrayIncludes, topicGrant.allow, ["set"])
 						? Object.freeze({
 								bindleName: graph.bindleName,
 								applicationName,
 								resourceName: name,
-								kind: "bucket" as const,
-								grant: bucket,
+								kind: "topic" as const,
+								grant: topicGrant,
+								topic: topic.topic,
+								semanticDigest: topic.semanticDigest,
+								tenant: topic.tenant,
+								instance: topic.instance,
+								busTopics: binding.busTopics ?? freeze([]),
+								allow: binding.allow,
 							})
-						: secret &&
-								binding.kind === "secret" &&
-								samePermissions(binding.allow, secret.allow)
+						: kv &&
+								binding.kind === "kv" &&
+								samePermissions(binding.allow, kv.allow)
 							? Object.freeze({
 									bindleName: graph.bindleName,
 									applicationName,
 									resourceName: name,
-									kind: "secret" as const,
-									grant: secret,
+									kind: "kv" as const,
+									grant: kv,
 								})
-							: queue &&
-									queueGrant &&
-									binding.kind === "queue" &&
-									apply(arrayIncludes, queueGrant.allow, ["get"]) &&
-									apply(arrayIncludes, queueGrant.allow, ["set"])
+							: bucket &&
+									binding.kind === "bucket" &&
+									samePermissions(binding.allow, bucket.allow)
 								? Object.freeze({
 										bindleName: graph.bindleName,
 										applicationName,
 										resourceName: name,
-										kind: "queue" as const,
-										grant: queueGrant,
-										limits: queue.limits,
-										allow: binding.allow,
+										kind: "bucket" as const,
+										grant: bucket,
 									})
-								: notification &&
-										binding.kind === "notify" &&
-										samePermissions(binding.allow, ["send"])
+								: secret &&
+										binding.kind === "secret" &&
+										samePermissions(binding.allow, secret.allow)
 									? Object.freeze({
 											bindleName: graph.bindleName,
 											applicationName,
 											resourceName: name,
-											kind: "notify" as const,
-											grant: notification,
+											kind: "secret" as const,
+											grant: secret,
 										})
-									: cryptography &&
-											binding.kind === "crypto" &&
-											samePermissions(binding.allow, cryptography.allow)
+									: queue &&
+											queueGrant &&
+											binding.kind === "queue" &&
+											apply(arrayIncludes, queueGrant.allow, ["get"]) &&
+											apply(arrayIncludes, queueGrant.allow, ["set"])
 										? Object.freeze({
 												bindleName: graph.bindleName,
 												applicationName,
 												resourceName: name,
-												kind: "crypto" as const,
-												grant: cryptography,
+												kind: "queue" as const,
+												grant: queueGrant,
+												limits: queue.limits,
+												allow: binding.allow,
 											})
-										: undefined;
+										: notification &&
+												binding.kind === "notify" &&
+												samePermissions(binding.allow, ["send"])
+											? Object.freeze({
+													bindleName: graph.bindleName,
+													applicationName,
+													resourceName: name,
+													kind: "notify" as const,
+													grant: notification,
+												})
+											: cryptography &&
+													binding.kind === "crypto" &&
+													samePermissions(binding.allow, cryptography.allow)
+												? Object.freeze({
+														bindleName: graph.bindleName,
+														applicationName,
+														resourceName: name,
+														kind: "crypto" as const,
+														grant: cryptography,
+													})
+												: undefined;
 		if (!claim)
 			throw new Error("AWS store does not match its declared dependency");
 		const identity =
-			claim.kind === "kv" || claim.kind === "queue" || claim.kind === "topic"
+			claim.kind === "kv" ||
+			claim.kind === "queue" ||
+			claim.kind === "topic" ||
+			claim.kind === "data"
 				? `kv|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.tableName}`
 				: claim.kind === "bucket"
 					? `bucket|${claim.grant.bucketName}`
-					: claim.kind === "notify"
-						? `sns|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.topicName}`
-						: claim.kind === "crypto"
-							? `kms|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.keyId}`
-							: `secret|${claim.grant.secretArn}`;
+					: claim.kind === "job"
+						? `batch|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.queueName}`
+						: claim.kind === "notify"
+							? `sns|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.topicName}`
+							: claim.kind === "crypto"
+								? `kms|${claim.grant.partition}|${claim.grant.accountId}|${claim.grant.region}|${claim.grant.keyId}`
+								: `secret|${claim.grant.secretArn}`;
 		const previous: AwsHttpBindingClaim | undefined = apply(
 			mapGet,
 			physicalIdentities,
@@ -666,7 +731,9 @@ export function createAwsBindleApplication<Requirements>(options: {
 						| "queue"
 						| "topic"
 						| "notify"
-						| "crypto";
+						| "crypto"
+						| "data"
+						| "job";
 					store:
 						| AwsKvStore
 						| AwsS3Store
@@ -674,14 +741,28 @@ export function createAwsBindleApplication<Requirements>(options: {
 						| DurableQueue
 						| DurableMessaging
 						| NotificationPort
-						| CryptographyPort;
+						| CryptographyPort
+						| EngineBinding["records"]
+						| JobPort;
 				}
 			>();
 			for (let index = 0; index < entries.length; index++) {
 				const entry = entries[index];
 				if (!entry) return unavailable();
 				const claim = entry.claim;
-				if (claim.kind === "queue") {
+				if (claim.kind === "data") {
+					const document = inspectAtomicDocumentEngine(entry.store);
+					if (!document) return unavailable();
+					const scope = scopeAtomicDocumentRecords(document.records, {
+						allow: claim.allow,
+						verify: (request) =>
+							active && verified(freeze({ ...claim, request })) && active,
+					});
+					apply(mapSet, scoped, [
+						entry.name,
+						{ kind: "data", store: scope.records },
+					]);
+				} else if (claim.kind === "queue") {
 					const store = entry.store as DurableQueue;
 					apply(mapSet, scoped, [
 						entry.name,
@@ -710,6 +791,12 @@ export function createAwsBindleApplication<Requirements>(options: {
 											active,
 							),
 						},
+					]);
+				} else if (claim.kind === "job") {
+					const store = entry.store as JobPort;
+					apply(mapSet, scoped, [
+						entry.name,
+						{ kind: "job", store: scopeAwsJob(store, () => live(claim)) },
 					]);
 				} else if (claim.kind === "notify") {
 					const store = entry.store as NotificationPort;
@@ -880,6 +967,22 @@ export function createAwsBindleApplication<Requirements>(options: {
 				},
 			});
 			const resources: AwsHttpBindings = Object.freeze({
+				job(name: string) {
+					const item = apply(mapGet, scoped, [name]) as
+						| { kind: string; store: JobPort }
+						| undefined;
+					if (!active || item?.kind !== "job")
+						throw new Error("job binding is unavailable");
+					return item.store;
+				},
+				data(name: string) {
+					const item = apply(mapGet, scoped, [name]) as
+						| { kind: string; store: EngineBinding["records"] }
+						| undefined;
+					if (!active || item?.kind !== "data")
+						throw new Error("document binding is unavailable");
+					return item.store;
+				},
 				kv(name: string) {
 					// SAFETY: scoped is the private map populated with checked entries.
 					const item:
@@ -1071,7 +1174,7 @@ export function createAwsBindleApplication<Requirements>(options: {
 			const deadline = createBoundaryDeferred<Response>();
 			const timer = schedule(
 				() => deadline.reject(new Error("deadline")),
-				AWS_HTTP_DEADLINE_MS,
+				rootKind === "job" ? AWS_JOB_DEADLINE_MS : AWS_HTTP_DEADLINE_MS,
 			);
 			observeBoundary(
 				work.promise,

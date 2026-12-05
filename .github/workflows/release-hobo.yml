@@ -280,6 +280,7 @@ jobs:
             .github/workflows/release-hobo.yml
             scripts/ci/route-runner.mts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             .hobo/ci.json
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
@@ -296,6 +297,7 @@ jobs:
             scripts/ci/route-runner.mts
             packages/ci/core/src/fleet-overflow.ts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
       - id: route
@@ -580,7 +582,7 @@ jobs:
     if: >-
       !cancelled() && needs.route.result == 'success' &&
       (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-    runs-on: ${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || (github.event_name == 'merge_group' && 'agent37' || (contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo')) }}
+    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     env:
       HOBO_RELEASE_CHECKOUT_REF: ${{ github.sha }}

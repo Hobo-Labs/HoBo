@@ -13,6 +13,13 @@ const SCHEDULE_JOB_TIMEOUT = /^hobo-ci\.yml:main-gate$/;
 type LongJob = Readonly<{ minutes: number; why: string }>;
 const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
+		"hobo-ci.yml:scripts-tests",
+		{
+			minutes: 40,
+			why: "Cold merge-group script shards exhausted the 15-minute package build window while still making progress; the 25-minute build and 40-minute job allow setup, tests and cleanup while remaining under the merge queue's 45-minute check timeout",
+		},
+	],
+	[
 		"pricing-ci.yml:pricing-gate",
 		{
 			minutes: 40,
@@ -113,8 +120,8 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
 		"fleet-enrollment.yml:strict-store",
 		{
-			minutes: 40,
-			why: "HoBo Fleet: Postgres store conformance via Testcontainers and the start-fence suite share one job; the 40-minute limit leaves time for those database tests after a slow dependency install",
+			minutes: 60,
+			why: "A cold PR runner exhausted 40 minutes while installing dependencies and building the start-fence test closure; fleet enrollment does not run on merge groups, so 60 minutes allows the conformance tests to complete without extending merge-queue checks",
 		},
 	],
 	[
@@ -214,6 +221,33 @@ describe("GitHub Actions job timeouts", () => {
 		/\.ya?ml$/i.test(name),
 	);
 	assert.ok(files.length > 0, "expected workflow files");
+
+	it("gives cold fleet conformance builds time without extending the merge queue", () => {
+		const workflow = readFileSync(
+			join(workflowDir, "fleet-enrollment.yml"),
+			"utf8",
+		);
+		const job = jobBlocks(workflow).find(({ id }) => id === "strict-store");
+		assert.ok(job);
+		assert.equal(jobTimeoutLine(job.block), "60");
+		assert.doesNotMatch(workflow, /^  merge_group:/mu);
+		assert.match(job.block, /uses: \$\/\.github\/actions\/pnpm-store/u);
+		assert.match(job.block, /uses: \$\/\.github\/actions\/turbo-cache/u);
+	});
+
+	it("runs the fleet scorecard without installing the workspace", () => {
+		const workflow = readFileSync(
+			join(workflowDir, "fleet-enrollment.yml"),
+			"utf8",
+		);
+		const job = jobBlocks(workflow).find(({ id }) => id === "scorecard");
+		assert.ok(job);
+		assert.doesNotMatch(job.block, /pnpm install/u);
+		assert.match(
+			job.block,
+			/node --experimental-strip-types --test test\/fleet-enrollment-scorecard\.eval\.test\.ts/u,
+		);
+	});
 
 	it("leaves bounded headroom for cold release image verification", () => {
 		const release = readFileSync(join(workflowDir, "release-hobo.yml"), "utf8");

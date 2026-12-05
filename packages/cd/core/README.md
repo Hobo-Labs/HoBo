@@ -44,8 +44,6 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 | `@hobo/cd-core/posture` | `src/posture/` | Policy bindings, shadow decisions, posture service (D24, D25, I22, I23) |
 | `@hobo/cd-core/compose` | `src/compose/` | Composition used by `@hobo/cli` |
 | `@hobo/cd-core/testing` | `src/testing/` | Reusable in-process doubles for CD boundaries |
-| `@hobo/cd-core/domain` | `src/domain/` | `@alchemy.run/domain` `CdRelease` command/event aggregates, fail-closed promotion saga, materialized views and projections, snapshots, and read store API (`CdReleaseApi`) |
-| `@hobo/cd-core/host` | `src/host/` | Portable runtime hosting for `CdRelease` over `Domain.InMemory`, `@hobo/data-eventstore-sqlite` event store, `@alchemy.run/domain/Rivet` Durable Objects, and RivetKit SQLite promotion gate actors |
 
 `src/adapters/` is a flat folder of single-file adapters onto other HoBo
 packages, each owned with the module that uses it: `planning`, `gatekeeper`,

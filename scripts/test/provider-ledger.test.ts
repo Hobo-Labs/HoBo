@@ -493,7 +493,10 @@ describe("provider ledger", () => {
 			maxRuns: 2,
 		});
 		assert.equal(partial.complete, false);
-		assert.equal(JSON.parse(ledgerMessage(partial, NOW)).observedAtMs, 0);
+		assert.equal(
+			JSON.parse(ledgerMessage(partial, NOW)).observedAtMs,
+			Date.parse("2026-12-15T10:00:00Z"),
+		);
 		const crowded = await scanProviderLedger({
 			read: async (path) =>
 				path.includes("created=")
@@ -790,7 +793,10 @@ describe("GitHub reads for the provider ledger", () => {
 		assert.equal(scan.interrupted, "GitHub answered 403");
 		assert.equal(scan.state.cursorRunId, 5);
 		assert.deepEqual(scan.state.settled, { [DEPOT]: 3 });
-		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
+		assert.equal(
+			JSON.parse(ledgerMessage(scan, NOW)).observedAtMs,
+			Date.parse("2026-12-15T11:05:00Z"),
+		);
 	});
 
 	it("keeps unreconciled open runs when reading one of them keeps failing", async () => {
@@ -1008,6 +1014,142 @@ describe("which runs the provider ledger reads", () => {
 		assert.equal(scan.state.cursorRunId, 9);
 		assert.deepEqual(scan.state.openRunIds, []);
 		assert.deepEqual(scan.state.settled, { [DEPOT]: 6 });
+	});
+});
+
+describe("catching the provider ledger up", () => {
+	const previous = (createdAt: string) =>
+		JSON.stringify({
+			v: 1,
+			kind: PROVIDER_LEDGER_KIND,
+			month: "2026-12",
+			observedAtMs: 0,
+			labels: {},
+			cursor: {
+				createdAtMs: Date.parse(createdAt),
+				runId: 1,
+				openRunIds: [],
+				settled: { [DEPOT]: 40 },
+				lastPickupAtMs: {},
+			},
+		});
+	const runs = Array.from({ length: 20 }, (_, index) => ({
+		id: 100 + index,
+		status: "completed",
+		created_at: new Date(
+			Date.parse("2026-12-15T11:00:00Z") + index * 60_000,
+		).toISOString(),
+	}));
+	const reader = (fail?: number) => {
+		let inFlight = 0;
+		let most = 0;
+		const read = async (path: string): Promise<JsonValue> => {
+			if (path.includes("created="))
+				return path.includes(encodeURIComponent("2026-12-15T11:00:00.000Z.."))
+					? { total_count: runs.length, workflow_runs: runs }
+					: { total_count: 0, workflow_runs: [] };
+			const id = Number(/runs\/(\d+)\/jobs/u.exec(path)?.[1]);
+			if (Number.isNaN(id)) return { workflow_runs: [] };
+			inFlight += 1;
+			most = Math.max(most, inFlight);
+			await new Promise((done) => setTimeout(done, (130 - id) % 7));
+			inFlight -= 1;
+			if (id === fail) throw new Error("GitHub answered 502");
+			return {
+				jobs: [job(DEPOT, "2026-12-15T11:00:00Z", "2026-12-15T11:02:00Z")],
+			};
+		};
+		return { read, most: () => most };
+	};
+
+	it("reads a run's jobs a few at a time and counts every run once", async () => {
+		const { read, most } = reader();
+		const scan = await scanProviderLedger({
+			read,
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: previous("2026-12-15T10:00:00Z"),
+			nowMs: NOW,
+			parallelism: 4,
+		});
+		assert.equal(scan.complete, true);
+		assert.equal(most(), 4);
+		assert.equal(scan.state.cursorRunId, 119);
+		assert.deepEqual(scan.state.settled, { [DEPOT]: 80 });
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, NOW);
+	});
+
+	it("advances the cursor only past the runs before a failed read", async () => {
+		const { read } = reader(106);
+		const scan = await scanProviderLedger({
+			read,
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: previous("2026-12-15T10:00:00Z"),
+			nowMs: NOW,
+			parallelism: 4,
+		});
+		assert.equal(scan.interrupted, "GitHub answered 502");
+		assert.equal(scan.state.cursorRunId, 105);
+		assert.deepEqual(scan.state.settled, { [DEPOT]: 52 });
+		assert.equal(
+			JSON.parse(ledgerMessage(scan, NOW)).observedAtMs,
+			Date.parse("2026-12-15T11:05:00Z"),
+		);
+	});
+
+	it("stops once its time is up and publishes what it counted as of its cursor", async () => {
+		const { read } = reader();
+		let ticks = 0;
+		const scan = await scanProviderLedger({
+			read,
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: previous("2026-12-15T10:00:00Z"),
+			nowMs: NOW,
+			parallelism: 4,
+			clock: () => NOW + 60_000 * ticks++,
+			stopAtMs: NOW + 120_000,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(scan.interrupted, undefined);
+		assert.equal(scan.state.cursorRunId, 107);
+		const message = ledgerMessage(scan, NOW);
+		const ledger = parseProviderLedger(message);
+		assert.equal(ledger?.observedAtMs, Date.parse("2026-12-15T11:07:00Z"));
+		assert.equal(ledger?.labels[DEPOT]?.minutes, 56);
+	});
+
+	it("lets routing spend a partial ledger only while its cursor is as recent as a complete scan must be", () => {
+		const depot = byProvider("depot");
+		assert.ok(depot.includedMinutesPerMonth !== undefined);
+		const partial = (cursorAt: number) => ({
+			month: "2026-12",
+			observedAtMs: cursorAt,
+			labels: { [DEPOT]: { minutes: 100 } },
+		});
+		const recent = ledgerObservation(depot, partial(NOW - 30 * 60_000), NOW);
+		assert.equal(recent.observedAtMs, NOW - 30 * 60_000);
+		assert.ok(recent.minutesRemaining > 0);
+		assert.throws(() =>
+			ledgerObservation(depot, partial(NOW - 80 * 60_000), NOW),
+		);
+	});
+
+	it("publishes no observation while reruns behind the cursor are unread", async () => {
+		const scan = await scanProviderLedger({
+			read: async (path) => {
+				if (path.includes("status=queued"))
+					throw new Error("GitHub answered 502");
+				return { total_count: 0, workflow_runs: [], jobs: [] };
+			},
+			repository: "o/r",
+			labels: [DEPOT],
+			previous: previous("2026-12-15T11:50:00Z"),
+			nowMs: NOW,
+		});
+		assert.equal(scan.complete, false);
+		assert.equal(JSON.parse(ledgerMessage(scan, NOW)).observedAtMs, 0);
 	});
 });
 

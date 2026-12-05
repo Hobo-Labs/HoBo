@@ -207,7 +207,7 @@ describe("merge-group required gate", () => {
 			'  ( export EVENT_NAME="$1" FORMAL_RESULT="$2" ROUTE_RESULT="$3" PLAN_RESULT="$4"',
 			'    export STATE_MACHINES="$5" PR_FABRIC="$6" ATTESTED=true ATTESTED_JOBS="$7"',
 			'    export AFFECTED_RESULT=$([ "$1" = pull_request ] && echo success || echo skipped)',
-			"    export VALIDATION_RESULT=success WORKSPACE_RESULT=success SCRIPTS_RESULT=success",
+			"    export VALIDATION_RESULT=success WORKSPACE_RESULT=success SCRIPTS_RESULT=success SMOKE_RESULT=skipped SMOKE_PLANNED=false",
 			script,
 			"  ) >/dev/null 2>&1",
 			"  echo $?",
@@ -229,19 +229,20 @@ describe("merge-group required gate", () => {
 			assert.equal(exits.length, cases.length);
 			let acceptedSkips = 0;
 			for (const [index, entry] of cases.entries()) {
-				const planPassed =
-					entry.plan === "success" ||
-					(entry.plan === "skipped" &&
-						entry.route === "success" &&
-						entry.jobs.includes('"pr_gate_plan"'));
-				const ruledOut =
-					entry.route === "success" &&
-					entry.plan === "success" &&
-					entry.needed === "false";
 				const reused =
 					entry.event === "merge_group" &&
 					entry.route === "success" &&
 					entry.fabric === "true";
+				const planPassed =
+					entry.plan === "success" ||
+					(entry.plan === "skipped" &&
+						((entry.route === "success" &&
+							entry.jobs.includes('"pr_gate_plan"')) ||
+							reused));
+				const ruledOut =
+					entry.route === "success" &&
+					entry.plan === "success" &&
+					entry.needed === "false";
 				const expected =
 					planPassed &&
 					(entry.result === "success" ||
@@ -269,6 +270,7 @@ describe("merge-group required gate", () => {
 			AFFECTED_RESULT: "skipped",
 			SCRIPTS_RESULT: "skipped",
 			FORMAL_RESULT: "skipped",
+			SMOKE_RESULT: "skipped",
 			ATTESTED: "",
 			ATTESTED_JOBS: "",
 			PR_FABRIC: "",
@@ -361,7 +363,7 @@ describe("merge-group required gate", () => {
 		);
 		assert.match(
 			gate,
-			/needs: \[route, pr_gate_plan, pr_gate_validation, workspace_tests, pr_affected, scripts-tests, state-machine-verification\]/u,
+			/needs: \[route, pr_gate_plan, pr_gate_validation, workspace_tests, pr_affected, scripts-tests, state-machine-verification, merge-group-smoke\]/u,
 		);
 		assert.match(gate, /if: \$\{\{ always\(\)/u);
 	});
@@ -440,6 +442,7 @@ describe("merge-group required gate", () => {
 									AFFECTED_RESULT: affectedResult,
 									SCRIPTS_RESULT: "success",
 									FORMAL_RESULT: "success",
+									SMOKE_RESULT: "skipped",
 								},
 							});
 							const expected =
@@ -519,7 +522,7 @@ describe("merge-group required gate", () => {
 			'    export AFFECTED_RESULT="$5" ROUTE_RESULT="$6" ATTESTED="$7" ATTESTED_JOBS="$8"',
 			// The scripts job's own cases: scripts-tests-job.test.ts.
 			"    export SCRIPTS_RESULT=success",
-			"    export FORMAL_RESULT=success",
+			"    export FORMAL_RESULT=success SMOKE_RESULT=skipped",
 			script,
 			"  ) >/dev/null 2>&1",
 			"  echo $?",
@@ -592,10 +595,7 @@ describe("merge-group required gate", () => {
 	});
 
 	it("skips each of the gate's jobs for an attestation that names it, and nothing else", () => {
-		for (const [block, id] of [
-			[planner, "pr_gate_plan"],
-			[affected, "pr_affected"],
-		] as const) {
+		for (const [block, id] of [[affected, "pr_affected"]] as const) {
 			const condition = block.match(/^ {4}if: (.*)$/mu)?.[1] ?? "";
 			assert.ok(
 				condition.endsWith(
@@ -605,6 +605,7 @@ describe("merge-group required gate", () => {
 			);
 		}
 		for (const [block, id] of [
+			[planner, "pr_gate_plan"],
 			[validation, "pr_gate_validation"],
 			[workspace, "workspace_tests"],
 		] as const) {
@@ -635,11 +636,6 @@ describe("merge-group required gate", () => {
 				1,
 				"a skipped job names only itself",
 			);
-		assert.doesNotMatch(
-			planner,
-			/pr-fabric-green/u,
-			"the plan job still runs for a reused merge group",
-		);
 		// The gate still always runs, and reads the route job's own result.
 		assert.match(gate, /ROUTE_RESULT: \$\{\{ needs\.route\.result \}\}/u);
 		assert.match(
@@ -697,6 +693,7 @@ describe("merge-group required gate", () => {
 			'    export WORKSPACE_RESULT="$5" SCRIPTS_RESULT="$6" PLAN_RESULT="$7"',
 			'    export AFFECTED_RESULT=$([ "$1" = pull_request ] && echo success || echo skipped)',
 			"    export ATTESTED=false ATTESTED_JOBS=[] FORMAL_RESULT=success",
+			"    export SMOKE_RESULT=skipped SMOKE_PLANNED=false",
 			script,
 			"  ) >/dev/null 2>&1",
 			"  echo $?",
@@ -725,7 +722,7 @@ describe("merge-group required gate", () => {
 				const passed = (result: string, byFabric: boolean) =>
 					result === "success" || (result === "skipped" && byFabric);
 				const expected =
-					entry.plan === "success" &&
+					passed(entry.plan, fabric) &&
 					passed(entry.validation, fabric) &&
 					passed(entry.workspace, fabric) &&
 					passed(entry.scripts, fabric) &&
@@ -741,6 +738,149 @@ describe("merge-group required gate", () => {
 					acceptedSkips += 1;
 			}
 			assert.ok(acceptedSkips > 0);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("requires the merge group smoke whenever the classifier reused the group", () => {
+		const script = shellForStep(
+			gate,
+			"Require successful validation and workspace tests",
+		);
+		type Case = Readonly<{
+			event: string;
+			route: string;
+			fabric: string;
+			planned: string;
+			smoke: string;
+		}>;
+		const cases: Case[] = [];
+		for (const event of ["pull_request", "merge_group"])
+			for (const route of ["success", "failure", ""])
+				for (const fabric of ["true", "false", ""])
+					for (const planned of ["true", "false", ""])
+						for (const smoke of [
+							"success",
+							"skipped",
+							"failure",
+							"cancelled",
+							"",
+						])
+							cases.push({ event, route, fabric, planned, smoke });
+		const quote = (text: string) => `'${text}'`;
+		const driver = [
+			"gate() {",
+			'  ( export EVENT_NAME="$1" ROUTE_RESULT="$2" PR_FABRIC="$3" SMOKE_PLANNED="$4" SMOKE_RESULT="$5"',
+			"    export PLAN_RESULT=success VALIDATION_RESULT=success WORKSPACE_RESULT=success",
+			"    export SCRIPTS_RESULT=success FORMAL_RESULT=success ATTESTED=false ATTESTED_JOBS=[]",
+			'    export AFFECTED_RESULT=$([ "$1" = pull_request ] && echo success || echo skipped)',
+			script,
+			"  ) >/dev/null 2>&1",
+			"  echo $?",
+			"}",
+			...cases.map(
+				(entry) =>
+					`gate ${[entry.event, entry.route, entry.fabric, entry.planned, entry.smoke].map(quote).join(" ")}`,
+			),
+		].join("\n");
+		const directory = mkdtempSync(join(tmpdir(), "hobo-smoke-gate-"));
+		try {
+			writeFileSync(join(directory, "table.sh"), driver);
+			const run = spawnSync("bash", [join(directory, "table.sh")], {
+				encoding: "utf8",
+				maxBuffer: 64 * 1024 * 1024,
+			});
+			assert.equal(run.status, 0, run.stderr);
+			const exits = run.stdout.trim().split("\n");
+			assert.equal(exits.length, cases.length);
+			let refusedSkips = 0;
+			for (const [index, entry] of cases.entries()) {
+				const owed =
+					entry.event === "merge_group" &&
+					entry.route === "success" &&
+					entry.fabric === "true" &&
+					entry.planned !== "false";
+				const expected =
+					entry.smoke === "success" || (entry.smoke === "skipped" && !owed);
+				assert.equal(exits[index] === "0", expected, JSON.stringify(entry));
+				if (owed && entry.smoke === "skipped") refusedSkips += 1;
+			}
+			assert.ok(refusedSkips > 0);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("runs the smoke only for a merge group the classifier reused", () => {
+		const smoke = job("merge-group-smoke");
+		assert.match(smoke, /^ {4}name: Merge group smoke$/mu);
+		assert.match(smoke, /^ {4}needs: \[route\]$/mu);
+		assert.equal(
+			smoke.match(/^ {4}if: (.*)$/mu)?.[1],
+			"${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'merge_group' && needs.route.outputs.pr-fabric-green == 'true' && needs.route.outputs.merge-group-smoke != 'false' }}",
+		);
+		assert.match(smoke, /^ {4}timeout-minutes: 15$/mu);
+		assert.match(gate, /needs: \[[^\]]*merge-group-smoke\]/u);
+		assert.match(
+			gate,
+			/SMOKE_RESULT: \$\{\{ needs\.merge-group-smoke\.result \}\}/u,
+		);
+		assert.match(
+			gate,
+			/SMOKE_PLANNED: \$\{\{ needs\.route\.outputs\.merge-group-smoke \}\}/u,
+		);
+	});
+
+	it("builds and typechecks only the packages the group changes", () => {
+		const script = shellForStep(
+			job("merge-group-smoke"),
+			"Build and typecheck the packages this group changes",
+		);
+		const base = "b".repeat(40);
+		const directory = mkdtempSync(join(tmpdir(), "hobo-merge-group-smoke-"));
+		try {
+			const calls = join(directory, "calls");
+			const stub = (name: string, body: string) =>
+				writeFileSync(join(directory, name), `#!/bin/sh\n${body}\n`, {
+					mode: 0o755,
+				});
+			const run = (parent: string, lanes: string) => {
+				writeFileSync(calls, "");
+				stub(
+					"git",
+					`case "$1" in rev-parse) echo ${parent} ;; diff) echo packages/x/src/a.ts ;; esac`,
+				);
+				stub("node", `cat >/dev/null\nprintf '%b' ${JSON.stringify(lanes)}`);
+				stub("pnpm", `echo "pnpm $*" >> ${JSON.stringify(calls)}`);
+				const child = spawnSync("bash", ["-c", script], {
+					encoding: "utf8",
+					env: {
+						...process.env,
+						PATH: `${directory}:${process.env.PATH ?? ""}`,
+						RUNNER_TEMP: directory,
+						MERGE_GROUP_BASE: base,
+					},
+				});
+				return { status: child.status, calls: readFileSync(calls, "utf8") };
+			};
+			const built = run(
+				base,
+				"--filter=./packages/core/a\\n--filter=./packages/data/b\\n",
+			);
+			assert.equal(built.status, 0);
+			assert.match(
+				built.calls,
+				/^pnpm exec turbo run build typecheck --filter=\.\/packages\/core\/a --filter=\.\/packages\/data\/b --continue=never /mu,
+			);
+			const inert = run(base, "");
+			assert.deepEqual(inert, { status: 0, calls: "" });
+			const widened = run(base, "--filter=*\\n");
+			assert.notEqual(widened.status, 0);
+			assert.equal(widened.calls, "");
+			const moved = run("c".repeat(40), "--filter=./packages/core/a\\n");
+			assert.notEqual(moved.status, 0);
+			assert.equal(moved.calls, "");
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}

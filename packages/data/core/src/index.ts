@@ -31,3 +31,5 @@ export * from "./spi.js";
 export * from "./type-mapping.js";
 
 export const HOBO_DATA_CORE_PACKAGE = "@hobo/data-core";
+
+export * from "./atomic-document-engine.js";

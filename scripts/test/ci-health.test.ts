@@ -265,6 +265,8 @@ describe("ci-health signals from recorded pages", () => {
 			"hobo-trunk picks a job up",
 			"hobo-arc picks a job up",
 			"hobo-agent37 picks a job up",
+			"blacksmith-2vcpu-ubuntu-2404 picks a job up",
+			"depot-ubuntu-24.04 picks a job up",
 			"hobo-local-host picks a job up",
 		]);
 		for (const name of selfHosted)

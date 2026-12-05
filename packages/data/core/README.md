@@ -677,3 +677,37 @@ unauthenticated PostgreSQL and MongoDB connections, and are for disposable
 test data. The suite creates and removes databases and tables. Existing
 `HOBO_TEST_POSTGRES_URL` and `HOBO_TEST_MONGODB_URL` values override the local
 defaults, so point them only at dedicated test servers.
+
+## Atomic document engine
+
+`createAtomicDocumentEngine` implements the canonical dataset and record SPI
+on an injected transactional document keyspace. A batch is validated and
+captured before any asynchronous lookup, and committed in one executor
+transaction. Keys include the dataset, tenant and canonical record key. Batches
+are limited to 100 mutations and 3 MiB of encoded values; individual records
+and schemas are limited to 256 KiB. The executor must supply linearizable reads,
+atomic insert-if-absent and atomic transactions, and must own the keyspace.
+It must also bound transport concurrency and deadlines and fence outside writers.
+
+A failed mutation reports `AtomicDocumentOutcomeUnknown`: it may have taken
+effect and requires reconciliation before retry. No snapshot, query, change
+capture, fence or migration port is claimed. The finite `AtomicDocumentEngine`
+model checks two-record atomicity, captured inputs and unknown outcomes before
+and after dispatch, assuming the executor meets its contract. The model does not
+prove this implementation or any concrete provider.
+
+Use `scopeAtomicDocumentRecords(engine.records, { allow, verify })` to give an
+application only its declared record operations. The synchronous verifier sees
+the dataset and every tenant/key before dispatch and before a result is returned;
+keep the engine's dataset administration and underlying executor with the host.
+Revoking a scope denies later calls. If a write has already been dispatched,
+revocation prevents a success response and the outcome is unknown. A read whose
+result cannot be disclosed throws `DocumentRecordReadUnavailable` rather than
+returning an absent record. The bounded `DocumentRecordScope` model checks these
+dispatch and disclosure decisions; it assumes the host verifier is truthful.
+`createBindleDocumentRecordScope` captures the named application's data edges
+and their declared read/write grants, then binds one name to a host-attested
+record port. The verifier must establish that the port belongs to that named
+resource. Other dependency kinds may coexist; missing, duplicated or unsupported
+data edges fail before binding. The bounded `BindleDocumentGrants` model covers
+two names and both operations, assuming truthful port attestation.

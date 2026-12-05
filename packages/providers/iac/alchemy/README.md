@@ -4,11 +4,13 @@ The SDK release stages this adapter as `@hobo-labs/iac-alchemy`. Examples below
 use the workspace name `@hobo/iac-alchemy`; external consumers use the
 corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
 
+Alchemy Domain models for identity, CI, CD, stations and financial routing, and their Alchemy-specific hosts, are exposed through this optional provider. The provider also owns the Alchemy SQLite domain platform. Core packages remain independent of Alchemy; the repository boundary test checks direct references and transitive workspace production dependencies.
+
 This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The
 host supplies an Alchemy stack, runtime layer, runtime directory, target scope
 and an injected financial port to `createAlchemyIacProvider`. It implements the
-`IacProvider` preview, apply, destroy and refresh port; no core package imports
-this adapter or the Alchemy library.
+`IacProvider` preview, apply, destroy and refresh port. Financial policy uses
+injected ports; this adapter owns the Alchemy stack integration.
 Each configured stack supplies its own provider layers; `runtimeLayer` supplies
 the Alchemist services. A conditional choice between stacks with different
 provider requirements can use a union of those requirement types.
@@ -44,7 +46,9 @@ require a matching attested source, exclusive pool, disabled replay and no
 resource dependencies. A source for one HTTP kind does not authorize another.
 `describeRivetPrimitiveSupport(catalog, mappers)` also explains every missing
 primitive, including why a Rivet DurableStream is not a HoBo topic and why the
-standalone JSON queue does not satisfy the byte-and-attribute queue port.
+standalone JSON queue does not satisfy the byte-and-attribute queue port. When a
+verified WIT queue mapping is supplied by `@hobo/alchemy-rivet`, pass that exact
+mapper set to the report to see its operations and limitations.
 
 ```ts
 import { CATALOG } from "@hobo/bindles";
@@ -1203,9 +1207,53 @@ The application must declare both topics and its permitted operations. The host
 verifies each subscription request, including its consumer group and dead-letter
 destination. All bus members use one table; pricing covers that table once.
 The bounded subscription model assumes the host's verification faithfully
-represents its policy; it does not prove provider or application code. A complete supplied
+represents its policy; it does not prove provider or application code. The
+bounded shared bus binding model checks that a publisher binds only when its
+table, semantics, grant epochs, bus members and topic set all match. A complete supplied
 pricing model must cover each mapped table. Otherwise, only explicitly
 authorized unpriced routing may proceed, with unbounded exposure recorded.
+
+### AWS document tables
+
+Use `withAwsDynamoDocumentTable` and `awsDynamoDocumentTableMappers` from
+`@hobo/iac-alchemy/aws/document-mapper` to select a strongly consistent
+DynamoDB table for a HoBo data resource. The corresponding
+`createAwsDynamoDocumentExecutor` from `@hobo/iac-alchemy/aws/document-executor`
+supplies the transactional keyspace for `createAtomicDocumentEngine` from
+`@hobo/data-core`. HTTP applications access explicitly declared read and write
+operations with `awsHttpBindings(context).data(name)`. The host verifies the
+mapped table and each request's dataset and tenant. Query, administration,
+change capture and migrations remain unsupported by this mapping.
+
+A complete supplied pricing model must cover the table before budget routing
+can admit it. Authorized unpriced use bypasses budget evaluation and records
+unbounded exposure. An uncertain write may have committed and requires
+reconciliation. The bounded models check atomicity, grant and response behavior
+under their stated executor and host-verifier assumptions; they do not prove
+the implementation or AWS behavior.
+
+### AWS Batch jobs
+
+Select `withAwsBatchJobs` with `awsBoundBatchJobMappers` from the Batch job
+provider exports to map a job entrypoint to an Alchemy compute environment,
+job queue and job definition. The host supplies an immutable image and verifies
+its source and runtime environment. An HTTP application can submit through
+`awsHttpBindings(context).job(name)`. For a Bindle with multiple jobs, use
+`awsBoundBatchJobsMappers([firstOptions, secondOptions])` with one separately
+attested source and image for every job, up to 32. Duplicate, missing, or
+mismatched sources are rejected. The submitter carries the attempt ID and
+payload to the mapped definition; a caller must reconcile an unknown outcome
+before retrying. The job entrypoint may bind selected dependencies; the host supplies and verifies
+a same-account job role and the exact resource identities.
+
+Financial assessment includes all three Batch resources and every mapped dependency. Complete supplied
+pricing is evaluated for budget admission; missing pricing requires explicit
+unpriced authorization and records unbounded exposure. Incomplete supplied
+pricing is rejected. The official AWS emulator tests reconcile Alchemy Batch resources and their
+DynamoDB dependency, verify their linked identities, and submit a job. A separate
+test invokes the source with the simulator’s returned environment; these tests
+do not establish that a real container starts or that IAM and network
+configuration are correct.
 
 ### AWS Fargate containers
 
@@ -1447,7 +1495,7 @@ admission predicates and does not prove the implementations or providers.
 - `Hobo.HostingerRunner` (`HostingerRunnerProvider`): enforces HoBo's fleet-only Hostinger API route guard (`GET /api/vps/v1/virtual-machines`, `POST /api/vps/v1/virtual-machines/<id>/(start|restart)`), resolves credentials exclusively through `owner://<NAME>` locators, and never persists secrets into Alchemy state.
 - `Hobo.Agent37Runner` (`Agent37RunnerProvider`): manages Agent37 sandbox creation and teardown through `owner://<NAME>` credentials with zero secret persistence.
 - `Hobo.LocalRunner` (`LocalRunnerProvider`): manages local machine runner slot registrations without network or secret requirements.
-- `createAlchemyRunnerBackend`: adapts `LocalRunner`, `HostingerRunner`, `Agent37Runner`, and GitHub-hosted runner dispatch into a unified multi-tier backend matching `@hobo/ci-core/domain`'s `RunnerBackend` contract.
+- `createAlchemyRunnerBackend`: adapts `LocalRunner`, `HostingerRunner`, `Agent37Runner`, and GitHub-hosted runner dispatch into a unified multi-tier backend matching `@hobo/iac-alchemy/domain/ci`'s `RunnerBackend` contract.
 
 ## Environments, Sandboxes & Test Harness
 
@@ -1460,3 +1508,9 @@ admission predicates and does not prove the implementations or providers.
 - `@hobo/iac-alchemy/git`: integrates `@alchemy.run/git` (self-hosted Git on R2/S3 + Durable Objects/D1) and `@alchemy.run/github` authenticated exclusively via HoBo GitHub App installation credentials (`GitHub.fromApp` + `owner://` locators) while refusing Actions secrets/variables and PAT resources.
 - `@hobo/iac-alchemy/vercel`: models Vercel service deployment as a custom Alchemy v2 cloud provider (`VercelProject`, `VercelServiceDeployment`, `VercelAlias`, `VercelCloudProviders`) enforcing unlinked Git (`gitLink: "disabled"`) alongside budget/credit-driven dual-cloud routing with Cloudflare (`selectDualCloudBudgetTarget`).
 - Redundant `@hobo/iac-terraform` and `@hobo/iac-crossplane` packages and tests were removed as `@hobo/iac-alchemy` became the primary IaC substrate.
+
+The optional `@hobo/iac-alchemy/domain/broker` and
+`@hobo/iac-alchemy/domain/backend-routing` and
+`@hobo/iac-alchemy/domain/dispatcher` exports contain the corresponding
+Alchemy Domain models. The core broker uses its own financial ports and does not
+import this adapter.

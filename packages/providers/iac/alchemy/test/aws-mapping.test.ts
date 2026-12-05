@@ -22,6 +22,10 @@ import {
 	withAwsKmsCryptography,
 } from "../src/aws-cryptography-mapper.js";
 import {
+	awsDynamoDocumentTableMappers,
+	withAwsDynamoDocumentTable,
+} from "../src/aws-document-mapper.js";
+import {
 	awsDynamoKv,
 	awsDynamoKvBindleMappers,
 	withAwsDynamoKv,
@@ -51,6 +55,100 @@ const requirements = {
 };
 
 describe("AWS Alchemy infrastructure mappings", () => {
+	it("maps an explicitly selected document table with explicit read and write operations", async () => {
+		const original = bindle("shop", (b) => ({ records: b.data() }));
+		const selected = withAwsDynamoDocumentTable(original, { records: true });
+		const mappers = awsDynamoDocumentTableMappers();
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(selected, mappers, requirements).pipe(
+				Effect.provideService(StackContext, {
+					name: "Shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+		);
+		expect(mapped.primary.records?.Type).toBe(Table.Type);
+		expect(mapped.primary.records?.Props).toMatchObject({
+			partitionKey: "pk",
+			attributes: { pk: "S" },
+			billingMode: "PAY_PER_REQUEST",
+		});
+		expect(
+			describeAwsPrimitiveSupport(CATALOG_ROWS, mappers).find(
+				(row) => row.kind === "data",
+			),
+		).toMatchObject({
+			status: "partial",
+			resourceTypes: [Table.Type],
+			supportedOperations: ["read", "write"],
+			unsupportedOperations: ["query", "admin"],
+			bindsEntrypoint: false,
+		});
+		expect(() => mapBindleToAlchemy(original, mappers, requirements)).toThrow(
+			"explicit target choice",
+		);
+		expect(() =>
+			withAwsDynamoDocumentTable(original, { missing: true }),
+		).toThrow("unknown resource");
+		const dependent = bindle("shop", (b) => {
+			const objects = b.bucket();
+			return { objects, records: b.data().dependsOn(objects) };
+		});
+		expect(() =>
+			mapBindleToAlchemy(
+				withAwsDynamoDocumentTable(dependent, { records: true }),
+				mappers,
+				requirements,
+			),
+		).toThrow("dependencies are not bound");
+		for (const operation of ["query", "admin"] as const) {
+			const requested = bindle("shop", (b) => ({
+				records: b.data().allow(operation),
+			}));
+			expect(() =>
+				mapBindleToAlchemy(
+					withAwsDynamoDocumentTable(requested, { records: true }),
+					mappers,
+					requirements,
+				),
+			).toThrow("PRIMITIVE_UNSUPPORTED");
+		}
+	});
+	it("composes the document target with independently selected KV and S3 mappings", async () => {
+		const original = bindle("shop", (b) => ({
+			records: b.data(),
+			sessions: b.kv().allow("get", "set"),
+			objects: b.bucket().allow("read"),
+		}));
+		const selected = withAwsDynamoDocumentTable(
+			withAwsS3(withAwsDynamoKv(original, { sessions: true }), {
+				objects: true,
+			}),
+			{ records: true },
+		);
+		const mappers = awsDynamoDocumentTableMappers(
+			awsS3BindleMappers(awsDynamoKvBindleMappers()),
+		);
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(selected, mappers, requirements).pipe(
+				Effect.provideService(StackContext, {
+					name: "Shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+		);
+		expect(mapped.primary.records?.Type).toBe(Table.Type);
+		expect(mapped.primary.sessions?.Type).toBe(Table.Type);
+		expect(mapped.primary.objects?.Type).toBe(Bucket.Type);
+		expect(mapped.resources).toHaveLength(3);
+	});
+
 	it("requires an explicit bounded KMS choice to map symmetric operations", async () => {
 		const definition = bindle("shop", (b) => ({
 			key: b.crypto().allow("encrypt", "decrypt"),

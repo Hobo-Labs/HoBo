@@ -295,7 +295,11 @@ bounded publication and compaction cycles.
 
 `createRivetDurableQueueActor` exposes the asynchronous HoBo queue operations as
 Rivet actor actions backed by the actor's SQLite database. The caller supplies
-queue limits, a clock, an actor name and queue key, and an authorization callback.
+queue limits, a clock, an actor name and queue key, an implementation digest,
+and an authorization callback. The binding exposes a derived `semanticDigest`
+covering the queue configuration. The explicit `allow` list controls enqueue
+and dequeue; dequeue permission also covers completing, releasing and extending
+a lease.
 The callback is checked at dispatch, before database operations, and before
 returning an outcome. An unavailable or ambiguous operation returns `unknown`;
 retry it with the same operation ID to recover a committed receipt.

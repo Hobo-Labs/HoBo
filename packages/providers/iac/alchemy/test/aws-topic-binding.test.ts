@@ -16,6 +16,29 @@ import {
 import { withAwsDynamoDurableTopicBus } from "../src/aws-topic-bus-mapper.js";
 import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";
 
+it("rejects subscription grants on a dedicated single-topic mapping", () => {
+	const definition = bindle("topic-app", (b) => {
+		const events = b.topic().allow("subscribe");
+		return {
+			events,
+			web: b
+				.web(() => () => new Response("ok"))
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(events),
+		};
+	});
+	const selected = withAwsDynamoDurableTopic(definition, { events: true });
+	expect(() =>
+		defineAwsHttpSource({
+			bindle: selected,
+			applicationName: "web",
+			environment: {},
+			resolveStores: () => ({}),
+			verifyBinding: () => true,
+		}),
+	).toThrow("AWS application operation is unsupported");
+});
+
 it("accepts only the attested topic publisher for the exact mapped table", async () => {
 	const definition = bindle("topic-app", (b) => {
 		const events = b.topic().allow("publish");

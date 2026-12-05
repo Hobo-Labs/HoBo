@@ -7,12 +7,23 @@ on:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
       - "packages/core/control-plane/**"
+      - "packages/*/core/**"
+      - "packages/core/**"
+      - "packages/**/package.json"
+      - "apps/*/package.json"
+      - "tools/*/package.json"
+      - "examples/*/package.json"
+      - "media/package.json"
+      - "external/ts-autocode"
+      - "pnpm-workspace.yaml"
       - "packages/core/kernel/**"
+      - "packages/data/core/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
       - "packages/runtime/wit/**"
       - "packages/providers/iac/alchemy/**"
+      - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
       - "packages/providers/iac/alchemy-rivet/**"
@@ -35,12 +46,23 @@ on:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
       - "packages/core/control-plane/**"
+      - "packages/*/core/**"
+      - "packages/core/**"
+      - "packages/**/package.json"
+      - "apps/*/package.json"
+      - "tools/*/package.json"
+      - "examples/*/package.json"
+      - "media/package.json"
+      - "external/ts-autocode"
+      - "pnpm-workspace.yaml"
       - "packages/core/kernel/**"
+      - "packages/data/core/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
       - "packages/runtime/wit/**"
       - "packages/providers/iac/alchemy/**"
+      - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
       - "packages/providers/iac/alchemy-rivet/**"
@@ -114,6 +136,7 @@ jobs:
             scripts/ci/route-runner.mts
             packages/ci/core/src/fleet-overflow.ts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
             .hobo/ci.json
       - id: route
         uses: ./.github/actions/route-runner
@@ -147,6 +170,8 @@ jobs:
         run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/pnpm-store
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Check core provider boundary
+        run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
       - name: Check pricing workflow coverage
         run: node --experimental-strip-types --test scripts/test/pricing-workflow-model-trigger.test.ts
       - name: Turbo cache
@@ -273,6 +298,10 @@ jobs:
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
+          node --experimental-strip-types packages/core/kernel/model/check-job-submission.mts
+          node --experimental-strip-types packages/data/core/model/check-atomic-document-engine.mts
+          node --experimental-strip-types packages/data/core/model/check-document-record-scope.mts
+          node --experimental-strip-types packages/data/core/model/check-bindle-document-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-journal.mts
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-dead-letter.mts
@@ -281,9 +310,19 @@ jobs:
           node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-topic-subscription-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-job-dependency.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-batch-job-source.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-batch-job-sources.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-job-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-dependency-groups.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-document-retry.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-document-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
+          node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
+          node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
           node --experimental-strip-types packages/core/kernel/model/check-durable-queue.mts
           node --experimental-strip-types packages/core/kernel/model/check-atomic-queue-cas.mts
           node --experimental-strip-types packages/core/kernel/model/check-queue-compaction.mts

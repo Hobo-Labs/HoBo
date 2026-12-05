@@ -17,9 +17,12 @@ export interface AwsHttpDependency {
 		| "queue"
 		| "topic"
 		| "notify"
-		| "crypto";
+		| "crypto"
+		| "data"
+		| "job";
 	readonly environment: string;
 	readonly busTopics?: readonly string[];
+	readonly definitionEnvironment?: string;
 	readonly allow: readonly string[];
 }
 export interface AwsHttpGraph {
@@ -57,7 +60,42 @@ function name(value: unknown): value is string {
 }
 function marker(
 	declaration: PrimitiveDeclaration,
-): "kv" | "bucket" | "secret" | "queue" | "topic" | "notify" | "crypto" {
+):
+	| "kv"
+	| "bucket"
+	| "secret"
+	| "queue"
+	| "topic"
+	| "notify"
+	| "crypto"
+	| "data"
+	| "job" {
+	if (declaration.kind === "job" && declaration.annotations.length === 2) {
+		const replay = declaration.annotations[0];
+		const target = declaration.annotations[1];
+		if (
+			replay?.provider === "hobo" &&
+			replay.option === "session-replay" &&
+			target?.provider === "aws" &&
+			target.option === "batch-job"
+		) {
+			const replayFields = descriptors(replay.config);
+			const targetFields = descriptors(target.config);
+			if (
+				symbols(replay.config).length === 0 &&
+				symbols(target.config).length === 0 &&
+				keys(replayFields).length === 2 &&
+				replayFields.enabled?.value === false &&
+				replayFields.defaultSupply?.value === "kit-local-on" &&
+				keys(targetFields).length === 3 &&
+				targetFields.runtime?.value === "node-js" &&
+				targetFields.payload?.value === "base64-environment" &&
+				targetFields.retries?.value === "none"
+			)
+				return "job";
+		}
+		throw new Error("AWS job requires an explicit bounded runtime choice");
+	}
 	if (declaration.annotations.length !== 1)
 		throw new Error(
 			"AWS application dependency requires an explicit runtime choice",
@@ -73,6 +111,14 @@ function marker(
 	const fields = descriptors(annotation.config);
 	if (symbols(annotation.config).length !== 0)
 		throw new Error("AWS application dependency is invalid");
+	if (
+		keys(fields).length === 1 &&
+		declaration.kind === "data" &&
+		annotation.provider === "aws" &&
+		annotation.option === "dynamodb-document-table" &&
+		fields.profile?.value === "data.document/v1"
+	)
+		return "data";
 	if (
 		keys(fields).length === 3 &&
 		declaration.kind === "kv" &&
@@ -176,6 +222,7 @@ function marker(
 export function captureAwsHttpGraph<Requirements>(
 	bindle: BindleForAlchemy<AwsHttpEntrypoint, Requirements>,
 	applicationName: string,
+	rootKind: "http" | "job" = "http",
 ): AwsHttpGraph {
 	if (
 		!bindle ||
@@ -228,16 +275,21 @@ export function captureAwsHttpGraph<Requirements>(
 	if (
 		!declaration ||
 		declaration.name !== applicationName ||
-		!apply(
-			arrayIncludes,
-			["web", "api", "service", "ui"],
-			[declaration.kind],
-		) ||
+		!(rootKind === "job"
+			? declaration.kind === "job"
+			: apply(
+					arrayIncludes,
+					["web", "api", "service", "ui"],
+					[declaration.kind],
+				)) ||
 		typeof entrypoint !== "function" ||
 		isProxy(entrypoint)
 	)
 		throw new Error("unsupported AWS HTTP application");
-	if (
+	if (rootKind === "job") {
+		if (marker(declaration) !== "job")
+			throw new Error("unsupported AWS job application");
+	} else if (
 		!isArray(declaration.annotations) ||
 		declaration.annotations.length > 1 ||
 		apply(arraySome, declaration.annotations, [
@@ -344,21 +396,25 @@ export function captureAwsHttpGraph<Requirements>(
 			}
 		}
 		const allowed =
-			kind === "kv"
-				? ["get", "set", "delete"]
-				: kind === "bucket"
-					? ["read", "write", "delete"]
-					: kind === "queue"
-						? ["enqueue", "dequeue"]
-						: kind === "topic"
-							? busTopics === undefined
-								? ["publish"]
-								: ["publish", "subscribe"]
-							: kind === "notify"
-								? ["send"]
-								: kind === "crypto"
-									? ["encrypt", "decrypt"]
-									: ["put", "access"];
+			kind === "data"
+				? ["read", "write"]
+				: kind === "kv"
+					? ["get", "set", "delete"]
+					: kind === "bucket"
+						? ["read", "write", "delete"]
+						: kind === "queue"
+							? ["enqueue", "dequeue"]
+							: kind === "topic"
+								? busTopics === undefined
+									? ["publish"]
+									: ["publish", "subscribe"]
+								: kind === "job"
+									? ["submit"]
+									: kind === "notify"
+										? ["send"]
+										: kind === "crypto"
+											? ["encrypt", "decrypt"]
+											: ["put", "access"];
 		if (
 			apply(arraySome, dependency.declaredAllow, [
 				(operation: string) => !apply(arrayIncludes, allowed, [operation]),
@@ -372,13 +428,18 @@ export function captureAwsHttpGraph<Requirements>(
 			operation++
 		)
 			apply(arrayPush, allow, [dependency.declaredAllow[operation]]);
-		const binding: AwsHttpDependency & { busTopics?: readonly string[] } = {
+		const binding: AwsHttpDependency & {
+			busTopics?: readonly string[];
+			definitionEnvironment?: string;
+		} = {
 			name: resourceName,
 			kind,
 			environment: `HOBO_RESOURCE_${index}`,
 			allow: freeze(allow),
 		};
 		if (busTopics !== undefined) binding.busTopics = busTopics;
+		if (kind === "job")
+			binding.definitionEnvironment = `HOBO_RESOURCE_${index}_DEFINITION`;
 		apply(arrayPush, bindings, [freeze(binding)]);
 		apply(arrayPush, kinds, [kind]);
 	}

@@ -280,6 +280,7 @@ describe("CI deps image push scope", () => {
 			"pr_affected",
 			"scripts-tests",
 			"state-machine-verification",
+			"merge-group-smoke",
 		]);
 		expect(workspaceTests.needs).toEqual([
 			"route",

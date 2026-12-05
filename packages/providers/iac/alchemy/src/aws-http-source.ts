@@ -2,13 +2,20 @@
 import { types } from "node:util";
 import type { DurableMessaging } from "@hobo/core";
 import type { CryptographyPort } from "@hobo/core/cryptography";
+import type { JobPort } from "@hobo/core/job";
 import type { NotificationPort } from "@hobo/core/notification";
+import {
+	type EngineBinding,
+	inspectAtomicDocumentEngine,
+} from "@hobo/data-core";
 import {
 	type DurableQueue,
 	inspectAtomicDurableQueue,
 } from "@hobo/runtime-core/atomic-durable-queue";
 import { inspectAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
+import { inspectAwsBatchJobSubmitter } from "./aws-batch-job.js";
 import { inspectAwsKmsCryptography } from "./aws-cryptography.js";
+import { inspectAwsDynamoDocumentExecutor } from "./aws-document-executor.js";
 import { type AwsHttpGraph, captureAwsHttpGraph } from "./aws-http-graph.js";
 import {
 	type AwsBindleApplication,
@@ -39,8 +46,11 @@ export interface AwsHttpResolvedDependency {
 		| "queue"
 		| "topic"
 		| "notify"
-		| "crypto";
+		| "crypto"
+		| "data"
+		| "job";
 	readonly physicalName: string;
+	readonly definitionArn?: string;
 	readonly allow: readonly string[];
 }
 export interface AwsHttpSource {
@@ -77,7 +87,7 @@ const unavailable = () => {
 	}
 };
 
-export function defineAwsHttpSource<Requirements>(options: {
+export interface AwsHttpSourceOptions<Requirements> {
 	readonly bindle: BindleForAlchemy<AwsHttpEntrypoint, Requirements>;
 	readonly applicationName: string;
 	readonly environment: Readonly<Record<string, string | undefined>>;
@@ -93,10 +103,26 @@ export function defineAwsHttpSource<Requirements>(options: {
 			| DurableMessaging
 			| NotificationPort
 			| CryptographyPort
+			| JobPort
+			| EngineBinding
 		>
 	>;
 	readonly verifyBinding: (claim: AwsHttpBindingClaim) => boolean;
-}): AwsHttpSource {
+}
+export function defineAwsHttpSource<Requirements>(
+	options: AwsHttpSourceOptions<Requirements>,
+): AwsHttpSource {
+	return defineAwsApplicationSource(options, "http");
+}
+export function defineAwsJobRuntimeSource<Requirements>(
+	options: AwsHttpSourceOptions<Requirements>,
+): AwsHttpSource {
+	return defineAwsApplicationSource(options, "job");
+}
+function defineAwsApplicationSource<Requirements>(
+	options: AwsHttpSourceOptions<Requirements>,
+	rootKind: "http" | "job",
+): AwsHttpSource {
 	if (
 		!options ||
 		typeof options !== "object" ||
@@ -130,7 +156,7 @@ export function defineAwsHttpSource<Requirements>(options: {
 		throw new Error("invalid AWS HTTP source options");
 	const { bindle, applicationName, environment, resolveStores, verifyBinding } =
 		options;
-	const graph = captureAwsHttpGraph(bindle, applicationName);
+	const graph = captureAwsHttpGraph(bindle, applicationName, rootKind);
 	let application: AwsBindleApplication | undefined;
 	let resolved: readonly AwsHttpResolvedDependency[] | undefined;
 	const readNames = (): readonly AwsHttpResolvedDependency[] => {
@@ -148,14 +174,32 @@ export function defineAwsHttpSource<Requirements>(options: {
 				/[\p{Cc}]/u.test(physicalName)
 			)
 				throw new Error("AWS resource environment is unavailable");
-			apply(arrayPush, result, [
-				freeze({
-					name: binding.name,
-					kind: binding.kind,
-					physicalName,
-					allow: binding.allow,
-				}),
-			]);
+			let definitionArn: string | undefined;
+			if (binding.kind === "job") {
+				if (!binding.definitionEnvironment)
+					throw new Error("AWS job definition is unavailable");
+				const definition = descriptor(
+					environment,
+					binding.definitionEnvironment,
+				);
+				definitionArn =
+					definition && own(definition, "value") ? definition.value : undefined;
+				if (
+					typeof definitionArn !== "string" ||
+					definitionArn.length === 0 ||
+					definitionArn.length > 1024 ||
+					/[\p{Cc}]/u.test(definitionArn)
+				)
+					throw new Error("AWS job definition is unavailable");
+			}
+			const resolved: AwsHttpResolvedDependency & { definitionArn?: string } = {
+				name: binding.name,
+				kind: binding.kind,
+				physicalName,
+				allow: binding.allow,
+			};
+			if (definitionArn !== undefined) resolved.definitionArn = definitionArn;
+			apply(arrayPush, result, [freeze(resolved)]);
 		}
 		return freeze(result);
 	};
@@ -163,7 +207,10 @@ export function defineAwsHttpSource<Requirements>(options: {
 		const current = readNames();
 		if (current.length !== expected.length) return false;
 		for (let index = 0; index < current.length; index++)
-			if (current[index]?.physicalName !== expected[index]?.physicalName)
+			if (
+				current[index]?.physicalName !== expected[index]?.physicalName ||
+				current[index]?.definitionArn !== expected[index]?.definitionArn
+			)
 				return false;
 		return true;
 	};
@@ -173,7 +220,10 @@ export function defineAwsHttpSource<Requirements>(options: {
 				const current = readNames();
 				if (resolved) {
 					for (let i = 0; i < current.length; i++)
-						if (current[i]?.physicalName !== resolved[i]?.physicalName)
+						if (
+							current[i]?.physicalName !== resolved[i]?.physicalName ||
+							current[i]?.definitionArn !== resolved[i]?.definitionArn
+						)
 							return unavailable();
 				} else {
 					const stores = resolveStores(current);
@@ -202,67 +252,90 @@ export function defineAwsHttpSource<Requirements>(options: {
 							binding.kind === "topic"
 								? inspectAtomicTopicPort(field.value)
 								: undefined;
+						const document =
+							binding.kind === "data"
+								? inspectAtomicDocumentEngine(field.value)
+								: undefined;
 						const grant =
-							binding.kind === "queue"
-								? queue
-									? inspectAwsQueueAtomicStore(queue.store)
+							binding.kind === "data"
+								? document
+									? inspectAwsDynamoDocumentExecutor(document.executor)
 									: undefined
-								: binding.kind === "topic"
-									? topic
-										? inspectAwsTopicAtomicStore(topic.store)
+								: binding.kind === "queue"
+									? queue
+										? inspectAwsQueueAtomicStore(queue.store)
 										: undefined
-									: binding.kind === "kv"
-										? inspectAwsDynamoKvStore(field.value)
-										: binding.kind === "bucket"
-											? inspectAwsS3Store(field.value)
-											: binding.kind === "notify"
-												? inspectAwsNotificationPublisher(field.value)
-												: binding.kind === "crypto"
-													? inspectAwsKmsCryptography(field.value)
-													: inspectAwsSecretStore(field.value);
+									: binding.kind === "topic"
+										? topic
+											? inspectAwsTopicAtomicStore(topic.store)
+											: undefined
+										: binding.kind === "kv"
+											? inspectAwsDynamoKvStore(field.value)
+											: binding.kind === "bucket"
+												? inspectAwsS3Store(field.value)
+												: binding.kind === "job"
+													? inspectAwsBatchJobSubmitter(field.value)
+													: binding.kind === "notify"
+														? inspectAwsNotificationPublisher(field.value)
+														: binding.kind === "crypto"
+															? inspectAwsKmsCryptography(field.value)
+															: inspectAwsSecretStore(field.value);
 						if (
 							!grant ||
 							(binding.kind === "kv" ||
 							binding.kind === "queue" ||
-							binding.kind === "topic"
+							binding.kind === "topic" ||
+							binding.kind === "data"
 								? !("tableName" in grant) ||
 									`arn:${grant.partition}:dynamodb:${grant.region}:${grant.accountId}:table/${grant.tableName}` !==
 										binding.physicalName
 								: binding.kind === "bucket"
 									? !("bucketName" in grant) ||
 										grant.bucketName !== binding.physicalName
-									: binding.kind === "notify"
-										? !("topicName" in grant) ||
-											`arn:${grant.partition}:sns:${grant.region}:${grant.accountId}:${grant.topicName}` !==
-												binding.physicalName
-										: binding.kind === "crypto"
-											? !("keyId" in grant) ||
-												`arn:${grant.partition}:kms:${grant.region}:${grant.accountId}:key/${grant.keyId}` !==
+									: binding.kind === "job"
+										? !("queueName" in grant) ||
+											`arn:${grant.partition}:batch:${grant.region}:${grant.accountId}:job-queue/${grant.queueName}` !==
+												binding.physicalName ||
+											`arn:${grant.partition}:batch:${grant.region}:${grant.accountId}:job-definition/${grant.definitionName}:${grant.definitionRevision}` !==
+												binding.definitionArn
+										: binding.kind === "notify"
+											? !("topicName" in grant) ||
+												`arn:${grant.partition}:sns:${grant.region}:${grant.accountId}:${grant.topicName}` !==
 													binding.physicalName
-											: !("secretArn" in grant) ||
-												grant.secretArn !== binding.physicalName)
+											: binding.kind === "crypto"
+												? !("keyId" in grant) ||
+													`arn:${grant.partition}:kms:${grant.region}:${grant.accountId}:key/${grant.keyId}` !==
+														binding.physicalName
+												: !("secretArn" in grant) ||
+													grant.secretArn !== binding.physicalName)
 						)
 							return unavailable();
 					}
-					const candidate = createAwsBindleApplication({
-						bindle: graph.bindle,
-						applicationName,
-						stores,
-						verifyBinding: (claim) => {
-							try {
-								return (
-									namesUnchanged(current) &&
-									acceptSynchronousTrue(verifyBinding(claim)) &&
-									namesUnchanged(current)
-								);
-							} catch {
-								return false;
-							}
+					const candidate = createAwsBindleApplication(
+						{
+							bindle: graph.bindle,
+							applicationName,
+							stores,
+							verifyBinding: (claim) => {
+								try {
+									return (
+										namesUnchanged(current) &&
+										acceptSynchronousTrue(verifyBinding(claim)) &&
+										namesUnchanged(current)
+									);
+								} catch {
+									return false;
+								}
+							},
 						},
-					});
+						rootKind,
+					);
 					const after = readNames();
 					for (let i = 0; i < current.length; i++)
-						if (current[i]?.physicalName !== after[i]?.physicalName)
+						if (
+							current[i]?.physicalName !== after[i]?.physicalName ||
+							current[i]?.definitionArn !== after[i]?.definitionArn
+						)
 							return unavailable();
 					application = candidate;
 					resolved = current;
@@ -271,7 +344,10 @@ export function defineAwsHttpSource<Requirements>(options: {
 				const response = await application.fetch(request);
 				const afterResponse = readNames();
 				for (let i = 0; i < afterResponse.length; i++)
-					if (afterResponse[i]?.physicalName !== resolved[i]?.physicalName)
+					if (
+						afterResponse[i]?.physicalName !== resolved[i]?.physicalName ||
+						afterResponse[i]?.definitionArn !== resolved[i]?.definitionArn
+					)
 						return unavailable();
 				return response;
 			} catch {
