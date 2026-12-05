@@ -122,10 +122,6 @@
 			"types": "./dist/git/index.d.ts",
 			"default": "./dist/git/index.js"
 		},
-		"./vercel": {
-			"types": "./dist/vercel/index.d.ts",
-			"default": "./dist/vercel/index.js"
-		},
 		"./better-auth": {
 			"types": "./dist/better-auth/index.d.ts",
 			"default": "./dist/better-auth/index.js"

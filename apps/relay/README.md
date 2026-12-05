@@ -589,7 +589,7 @@ separately after it is observed.
 ### Deploying the relay with Alchemy
 
 [`alchemy.run.ts`](alchemy.run.ts) declares the relay as an Alchemy v2 stack
-(`hobo-ci-relay`) of two `@hobo/iac-alchemy/vercel` resources: the Vercel
+(`hobo-ci-relay`) of two `@hobo/yard-vercel/provider` resources: the Vercel
 project (`VercelProject`, never linked to Git) and a source deployment of the
 checked-out commit (`VercelServiceDeployment`, whose artifact digest is the full
 commit SHA). From this directory, after HoBo has established the owner's store

@@ -1,3 +1,8 @@
+import {
+	type OwnerCredentialResolver,
+	parseOwnerCredentialLocator,
+	resolveOwnerCredential,
+} from "@hobo/iac-alchemy/runners";
 import { Resource } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Config from "effect/Config";
@@ -5,11 +10,6 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import {
-	type OwnerCredentialResolver,
-	parseOwnerCredentialLocator,
-	resolveOwnerCredential,
-} from "../runners/owner-credentials.js";
 
 export type VercelRuntimeKind = "nodejs22.x" | "nodejs24.x" | "edge";
 export type VercelGitLinkPolicy = "disabled";
