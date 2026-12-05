@@ -104,3 +104,69 @@ it("requires a complete independent quote for unknown catalog prices", () => {
 		rmSync(directory, { recursive: true, force: true });
 	}
 });
+
+it("requires an explicit Yard cost routing strategy", () => {
+	const root = fileURLToPath(new URL("../../../../", import.meta.url));
+	const schema = fileURLToPath(
+		new URL("../data-models/yard_placement.cue", import.meta.url),
+	);
+	const cue =
+		process.env.HOBO_CUE_BIN ||
+		join(
+			root,
+			".tools/cue/v0.14.0",
+			process.platform === "win32" ? "cue.exe" : "cue",
+		);
+	const directory = mkdtempSync(join(tmpdir(), "hobo-yard-routing-cue-"));
+	const receipt = {
+		schema_version: "yard",
+		request_id: "r",
+		broker_id: "b",
+		selected_yard_id: "y",
+		selected_provider_id: "p",
+		selected_camp_id: "c",
+		inventory_hash: "h",
+		content_hash: "h",
+		cost_routing: "catalog",
+		budget_evaluation: "not-evaluated",
+		funding_source: "local-proof",
+		local_hosting_proof: {
+			schema_version: "hobo.local-hosting-proof/v1",
+			binding_digest: `sha256:${"a".repeat(64)}`,
+			effect: "allow",
+			obligations_satisfied: true,
+			policy_hash: `sha256:${"b".repeat(64)}`,
+			evidence_ref: "policy",
+			liability_bound_micros: 0,
+		},
+	};
+	const vet = (value: JsonObject) => {
+		const file = join(directory, "receipt.json");
+		writeFileSync(file, JSON.stringify(value));
+		return spawnSync(
+			cue,
+			["vet", "-c", "-d", "#YardPlacementReceipt", schema, file],
+			{ encoding: "utf8", timeout: 15000 },
+		);
+	};
+	try {
+		const valid = vet(receipt);
+		expect(valid.status, valid.stderr || valid.error?.message).toBe(0);
+		expect(vet({ ...receipt, cost_routing: "unexplained" }).status).not.toBe(0);
+		expect(vet({ ...receipt, budget_evaluation: "evaluated" }).status).not.toBe(
+			0,
+		);
+		expect(vet({ ...receipt, funding_source: "budget" }).status).not.toBe(0);
+		expect(vet({ ...receipt, cost_routing: "whole-quote" }).status).not.toBe(0);
+		const noProof = Object.fromEntries(
+			Object.entries(receipt).filter(([key]) => key !== "local_hosting_proof"),
+		);
+		expect(vet(noProof).status).not.toBe(0);
+		const missing = Object.fromEntries(
+			Object.entries(receipt).filter(([key]) => key !== "cost_routing"),
+		);
+		expect(vet(missing).status).not.toBe(0);
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+});

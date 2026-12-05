@@ -123,6 +123,20 @@ describe("the provider-selection refusal", () => {
 describe("structural refusals", () => {
 	it.each([
 		null,
+		0,
+		true,
+		[],
+		{},
+		"",
+		"   ",
+		"x".repeat(129),
+	])("rejects malformed objective %s instead of defaulting it", (objective) => {
+		expect(() =>
+			parseBindleDeploymentRequest({ ...request(), objective }),
+		).toThrow(/objective/u);
+	});
+	it.each([
+		null,
 		undefined,
 		7,
 		"request",

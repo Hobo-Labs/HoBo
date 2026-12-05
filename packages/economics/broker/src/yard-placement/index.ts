@@ -101,6 +101,7 @@ export {
 	YARD_RUNTIME_CATALOG_SCHEMA,
 	YARD_RUNTIME_SCHEMA,
 	type YardCandidateDecision,
+	type YardFundingDisclosure,
 	type YardGenerationPlan,
 	type YardGenerationPolicy,
 	type YardGenerationResult,

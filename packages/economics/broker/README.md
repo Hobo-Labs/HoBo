@@ -1328,6 +1328,21 @@ binding, policy and durable-reservation guards; it abstracts the implementation
 and host. `YardQuoteEnumeration` checks completeness and the plan bound for two
 resources in a finite abstraction; it does not prove the TypeScript code.
 
+Yard-first routing can compare complete, independently supplied quotes for the
+enumerated plans. Each candidate requires a fresh work-bound quote; missing,
+duplicate or stale evidence stops selection before reservation. The selected
+receipt records whether resource selection used a whole quote or catalog pricing.
+Affordability includes the shared budget, provider-account limits, entitlement
+balances and active unbounded exposure; the authority rechecks these atomically
+when reserving.
+Yard receipts explicitly identify whether the shared budget was evaluated and
+whether funding came from a budget reservation or local proof. Unsupported or
+malformed Yard objectives are rejected. `YardQuoteSearch` checks a bounded
+two-plan abstraction of cost selection and authorization evidence; it does not
+prove the implementation or provider quotes.
+Pass `yardRegions` during quote preparation to restrict candidate regions to the
+Yard; an empty or omitted list applies no additional region restriction.
+
 The CLI's built-in local-host authority attests the local provider's zero service
 fee only. It does not cover charges for the underlying machine or other services.
 Registry-backed CLI composition needs a host-supplied pricing authority. The
