@@ -84,7 +84,7 @@ export interface Camp {
 }
 
 export interface CampConfig {
-	readonly envType: string;
+	readonly envType?: string;
 
 	readonly logicalId?: string;
 	/** One of `CAMP_TIERS`; stated, never inferred from the Camp's name. */

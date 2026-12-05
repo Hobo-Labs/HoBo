@@ -4,60 +4,19 @@ import {
 	compareFinancialTime,
 	validFinancialTime,
 } from "@hobo/economics-broker";
-import {
-	type Configuration,
-	ConfigurationSchema,
-	type Offer,
-} from "./_generated/ci_pb.js";
+import { type Configuration, ConfigurationSchema } from "./_generated/ci_pb.js";
 import { ciBudgetPolicy, ciRoutingObjective } from "./policy.js";
-import { hasUniqueCiOfferPayers, isCiProvider } from "./provider-account.js";
+import { hasUniqueCiOfferPayers } from "./provider-account.js";
+import type { CiProviderRegistry } from "./provider-contract.js";
 import {
 	validateSandboxAllowance,
 	validateSandboxPricing,
 } from "./sandbox-pricing.js";
 
-const offerBackends = new Set([
-	"gh-actions",
-	"dagger",
-	"cf",
-	"sandbox",
-	"ado",
-	"isolated-container",
-]);
-
-export function isCiOfferBackend(backend: string): boolean {
-	return offerBackends.has(backend);
-}
-
-export function hasMatchingCiBackend(
-	offer: Pick<Offer, "provider" | "backend" | "runsOn">,
-): boolean {
-	switch (offer.provider) {
-		case "azure-devops":
-			return offer.backend === "ado";
-		case "vercel":
-			return offer.backend === "sandbox";
-		case "hobo-box-worker":
-			return (
-				offer.backend === "isolated-container" &&
-				offer.runsOn === "hobo-isolated-worker"
-			);
-		case "kubernetes":
-			return (
-				(offer.backend === "isolated-container" ||
-					offer.backend === "gh-actions") &&
-				offer.runsOn !== "hobo-isolated-worker"
-			);
-		case "dagger":
-			return offer.backend === "dagger";
-		case "cloudflare":
-			return offer.backend === "cf";
-		default:
-			return offer.backend === "gh-actions";
-	}
-}
-
-export function parseConfiguration(json: string): Configuration {
+export function parseConfiguration(
+	json: string,
+	providers: CiProviderRegistry,
+): Configuration {
 	const config = fromJsonString(ConfigurationSchema, json);
 	const accountIds = new Set<string>();
 	const sharedPolicies = new Map<string, string>();
@@ -112,37 +71,10 @@ export function parseConfiguration(json: string): Configuration {
 			if (!/^[a-zA-Z0-9_-]{1,80}$/.test(offer.id) || ids.has(offer.id))
 				throw new Error("invalid or duplicate offer");
 			ids.add(offer.id);
-			if (!isCiOfferBackend(offer.backend))
-				throw new Error("unsupported execution backend");
-			if (!hasMatchingCiBackend(offer))
-				throw new Error(
-					"native provider requires its matching execution backend",
-				);
-			if (!isCiProvider(offer.provider))
-				throw new Error("unsupported provider");
-			if (
-				offer.provider === "local" &&
-				(offer.backend !== "gh-actions" ||
-					offer.runsOn !== "hobo-local-host" ||
-					offer.concurrency !== 1 ||
-					offer.freeMinutes !== 0 ||
-					offer.priceMicrosPerMinute !== 0)
-			)
-				throw new Error(
-					"local provider requires one zero-price gh-actions workstation on hobo-local-host without free-minute credits",
-				);
-			if (offer.backend === "isolated-container") {
-				if (
-					offer.freeMinutes !== 0 ||
-					offer.priceMicrosPerMinute !== 0 ||
-					offer.budgetMicros !== 0 ||
-					offer.sandboxPricing ||
-					offer.sandboxAllowance
-				)
-					throw new Error(
-						"isolated-container requires a zero-price runner offer without sandbox pricing",
-					);
-			}
+			if (!offer.backend) throw new Error("unsupported execution backend");
+			const provider = providers.get(offer.provider);
+			if (!provider) throw new Error("unsupported provider");
+			provider.validateOffer(offer);
 			if (offer.backend === "sandbox") {
 				if (!offer.sandboxPricing || offer.freeMinutes !== 0)
 					throw new Error(

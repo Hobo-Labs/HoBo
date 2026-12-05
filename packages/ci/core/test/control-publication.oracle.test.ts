@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import configuration from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -98,7 +99,9 @@ oracleProperty({
 	},
 	driver(scenario, observe) {
 		const db = new DatabaseSync(":memory:");
-		const store = new LeaseStore(":memory:", db);
+		const store = new LeaseStore(":memory:", db, {
+			providers: oracleProviders,
+		});
 		try {
 			const config = create(ConfigurationSchema, configuration);
 			const runtime = config.accounts[0];
@@ -254,7 +257,9 @@ oracleProperty({
 		};
 	},
 	driver({ label }, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const key = "onboarding:request";
 			const original = '{"ready":false}';
@@ -390,7 +395,7 @@ oracleProperty({
 		const dir = mkdtempSync(join(tmpdir(), "hobo-policy-recovery-"));
 		const path = join(dir, "journal.sqlite");
 		const db = new DatabaseSync(path);
-		let store = new LeaseStore(path, db);
+		let store = new LeaseStore(path, db, { providers: oracleProviders });
 		try {
 			store.putControlRecord(policyKey, account, firstRecord.bodyJson, firstAt);
 			const record = create(ControlRecordSchema, {
@@ -422,7 +427,7 @@ oracleProperty({
 					policyKey,
 				);
 			store.close();
-			store = new LeaseStore(path);
+			store = new LeaseStore(path, undefined, { providers: oracleProviders });
 			function read() {
 				try {
 					const saved = store.controlRecord(policyKey)?.bodyJson;

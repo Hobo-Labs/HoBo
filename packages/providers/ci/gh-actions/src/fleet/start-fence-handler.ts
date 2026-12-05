@@ -1,12 +1,12 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import {
 	AssignmentRejection,
-	parseStartBindingInput,
 	type StrictFleetStore,
 } from "@hobo/ci-core/fleet";
 import type { GithubTransport } from "../github.js";
 import { createGithubAssignmentLookup } from "./github-assignment.js";
 import { authorizeStartFence, parseStartFenceRequest } from "./start-fence.js";
+import { parseStartBindingInput } from "@hobo/ci-core/fleet";
 
 export type StartFencePolicy = Readonly<{
 	accountId: string;
@@ -107,7 +107,7 @@ export function createStartFenceHandler(options: {
 				return response(403, { error: "request rejected" });
 			}
 			const runnerId = Number(slot.externalRunnerId);
-			const job = body.executionKey.githubJob;
+			const job = body.executionKey.workflowJob;
 			if (
 				!/^[1-9]\d*$/u.test(slot.externalRunnerId) ||
 				!Number.isSafeInteger(runnerId) ||

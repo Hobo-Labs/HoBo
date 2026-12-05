@@ -11,7 +11,6 @@ import type {
 	Offer,
 	SandboxAllowance,
 } from "./_generated/ci_pb.js";
-import { hasMatchingCiBackend } from "./config.js";
 import { allocationQuote } from "./decimal-allocation.js";
 import {
 	ciBudgetIdentity,
@@ -24,6 +23,7 @@ import {
 	hasCiPayer,
 	hasUniqueCiOfferPayers,
 } from "./provider-account.js";
+import type { CiProviderRegistry } from "./provider-contract.js";
 import { ciRouteFromDecision } from "./route-decision.js";
 import { sandboxReservationQuote } from "./sandbox-pricing.js";
 import {
@@ -51,6 +51,7 @@ export type CiRoutingRefusal = Pick<
 	"code" | "reason" | "offerId"
 >;
 export interface CiRoutingOptions {
+	providers: CiProviderRegistry;
 	/** A plan requiring a native bound is never execution authorization. */
 	phase?: "plan" | "admit";
 	attempt?: number;
@@ -104,7 +105,7 @@ export function route(
 	account: Account,
 	leases: readonly Lease[],
 	now: string,
-	options: CiRoutingOptions = {},
+	options: CiRoutingOptions = { providers: new Map() },
 ) {
 	const refuse = (code: string, reason: string, offerId = "") => {
 		options.onRefusal?.({ code, reason, offerId });
@@ -201,8 +202,16 @@ export function route(
 	);
 	const candidates = providerAccounting.flatMap(
 		({ offer, reserved, used, providerSpent }) => {
+			const provider = options.providers.get(offer.provider);
+			if (!provider) return [];
+			try {
+				provider.validateOffer(offer);
+			} catch {
+				return [];
+			}
 			if (
-				!hasMatchingCiBackend(offer) ||
+				!options.providers.has(offer.provider) ||
+				!offer.backend ||
 				!offer.enabled ||
 				!offer.bridgeAcknowledged ||
 				!ciUsageAtOrBefore(offer.observedAt, now) ||
@@ -402,10 +411,15 @@ export function route(
 	);
 }
 
-export function providerOffer(account: Account, lease: Lease): Offer {
+export function providerOffer(
+	account: Account,
+	lease: Lease,
+	providers: CiProviderRegistry,
+): Offer {
 	const offer = account.offers.find(
 		(candidate) =>
 			candidate.id === lease.offerId &&
+			providers.has(lease.provider) &&
 			hasCiPayer(lease) &&
 			candidate.provider === lease.provider &&
 			candidate.providerAccountId === lease.providerAccountId,

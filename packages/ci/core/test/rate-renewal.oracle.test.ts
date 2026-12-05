@@ -9,6 +9,7 @@ import {
 	toJsonString,
 } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	CiEventSchema,
 	ConfigurationSchema,
@@ -36,6 +37,7 @@ const basis = parseConfiguration(
 		),
 		"utf8",
 	),
+	oracleProviders,
 );
 function unitRateCard() {
 	return create(SandboxPricingSchema, {
@@ -129,7 +131,7 @@ oracleProperty({
 		};
 	},
 	async driver({ publication, funds }, observe) {
-		const store = new SqliteCiStore(":memory:");
+		const store = new SqliteCiStore(":memory:", { providers: oracleProviders });
 		try {
 			const config = clone(ConfigurationSchema, basis);
 			const account = config.accounts[0];
@@ -440,7 +442,9 @@ oracleProperty({
 		};
 	},
 	driver({ change, clock }, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const config = clone(ConfigurationSchema, basis);
 			const account = config.accounts[0];
@@ -664,7 +668,9 @@ oracleProperty({
 	},
 	driver({ saved, submitted, renewAgain }, observe) {
 		const db = new DatabaseSync(":memory:");
-		const store = new LeaseStore(":memory:", db);
+		const store = new LeaseStore(":memory:", db, {
+			providers: oracleProviders,
+		});
 		try {
 			if (saved !== null) {
 				const config = clone(ConfigurationSchema, basis);

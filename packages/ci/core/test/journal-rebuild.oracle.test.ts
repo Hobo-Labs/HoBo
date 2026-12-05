@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import fixture from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -56,7 +57,9 @@ oracleProperty({
 	},
 	driver(history, observe) {
 		const db = new DatabaseSync(":memory:");
-		const store = new LeaseStore(":memory:", db);
+		const store = new LeaseStore(":memory:", db, {
+			providers: oracleProviders,
+		});
 		try {
 			const config = create(ConfigurationSchema, fixture);
 			const account = config.accounts[0];

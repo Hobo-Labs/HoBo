@@ -13,7 +13,7 @@ const hook = fileURLToPath(
 );
 const secret = "x".repeat(64);
 const executionKey = {
-	githubJob: {
+	workflowJob: {
 		kind: "github-job",
 		accountId: "account",
 		engineId: "gh-actions",
@@ -165,7 +165,7 @@ describe("strict runner start-hook receipts", () => {
 			status: 200,
 			body: JSON.stringify({
 				...receipt,
-				executionKey: { githubJob: { ...executionKey.githubJob, jobId: "2" } },
+				executionKey: { workflowJob: { ...executionKey.workflowJob, jobId: "2" } },
 			}),
 		},
 		{
@@ -173,7 +173,7 @@ describe("strict runner start-hook receipts", () => {
 			body: JSON.stringify({
 				...receipt,
 				executionKey: {
-					githubJob: { ...executionKey.githubJob, runAttempt: 2 },
+					workflowJob: { ...executionKey.workflowJob, runAttempt: 2 },
 				},
 			}),
 		},
@@ -182,7 +182,7 @@ describe("strict runner start-hook receipts", () => {
 			body: JSON.stringify({
 				...receipt,
 				executionKey: {
-					githubJob: { ...executionKey.githubJob, extra: "unexpected" },
+					workflowJob: { ...executionKey.workflowJob, extra: "unexpected" },
 				},
 			}),
 		},
@@ -210,7 +210,7 @@ describe("strict runner start-hook receipts", () => {
 	it("rejects an unexpected field in the requested job key before contacting the endpoint", async () => {
 		const result = await runHook(200, JSON.stringify(receipt), {
 			HOBO_EXECUTION_KEY_JSON: JSON.stringify({
-				githubJob: { ...executionKey.githubJob, extra: "unexpected" },
+				workflowJob: { ...executionKey.workflowJob, extra: "unexpected" },
 			}),
 		});
 		expect(result.code).not.toBe(0);
@@ -245,8 +245,8 @@ describe("strict runner start-hook receipts", () => {
 							? {
 									...receipt,
 									executionKey: {
-										githubJob: {
-											...executionKey.githubJob,
+										workflowJob: {
+											...executionKey.workflowJob,
 											jobId: replacement,
 										},
 									},

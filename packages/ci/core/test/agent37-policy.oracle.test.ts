@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { parseCiPolicy } from "../src/policy.js";
 
 const fixture = (kind: "valid" | "invalid", name: string) =>
 	readFileSync(
-		new URL(`../data-models/fixtures/${kind}/${name}.json`, import.meta.url),
+		new URL(
+			`../../../providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/${kind}/${name}.json`,
+			import.meta.url,
+		),
 		"utf8",
 	);
 const valid = fixture("valid", "desired-policy-agent37");
@@ -114,11 +118,7 @@ const cases = [
 const law = "agent37-pool-policy-boundaries";
 oracleProperty({
 	id: law,
-	owns: [
-		"src/policy.ts#parseCiPolicy",
-		"src/policy.ts#agent37PoolAllowed",
-		"src/policy.ts#providerKindFieldsAllowed",
-	],
+	owns: ["src/policy.ts#parseCiPolicy"],
 	law: {
 		statement:
 			"An Agent37 pool is admitted only within its authored capacity, shape, duration, network and budget bounds; valid inclusive limits remain usable.",
@@ -131,7 +131,7 @@ oracleProperty({
 	model: (h) => h.accepted,
 	driver(h, observe) {
 		try {
-			parseCiPolicy(h.text);
+			parseCiPolicy(h.text, oracleProviders);
 			observe("accepted", true);
 		} catch {
 			observe("accepted", false);

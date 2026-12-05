@@ -152,7 +152,6 @@ describe("@hobo/patterns", () => {
 
 	it.each([
 		["yard.shared-network", "web"],
-		["yard.azure", "prod"],
 		["camp.colocate", "api"],
 	])("requires a declared environment when rendering %s", (id, campName) => {
 		const pattern = catalog.patterns.find((item) => item.id === id);

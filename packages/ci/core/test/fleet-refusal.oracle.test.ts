@@ -1,15 +1,15 @@
 import { readFileSync } from "node:fs";
 import { parseBudgetPolicy } from "@hobo/core";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import type { RunnerModelId } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
+import { runnerFinancialModel } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
 import {
 	balanceRunnerProviders,
 	RUNNER_REFUSAL_CODES,
 	type RunnerBalanceInput,
 	type RunnerDemand,
-	type RunnerModelId,
 	type RunnerProviderState,
 	type RunnerRefusalCode,
-	runnerFinancialModel,
 } from "../src/runner-routing/index.js";
 
 const reference = readFileSync(

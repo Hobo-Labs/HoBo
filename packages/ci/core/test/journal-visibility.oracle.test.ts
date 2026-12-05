@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { create, fromJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { ControlRecordSchema, JobSchema } from "../src/_generated/ci_pb.js";
 import { LeaseStore } from "../src/store.js";
 
@@ -60,7 +61,9 @@ oracleProperty({
 	driver({ accountId, from, limit }, observe) {
 		let store: LeaseStore | undefined;
 		try {
-			store = new LeaseStore(":memory:");
+			store = new LeaseStore(":memory:", undefined, {
+				providers: oracleProviders,
+			});
 			const empty = store.journalHead();
 			let head = empty;
 			for (const [index, owner] of owners.entries()) {
@@ -160,7 +163,9 @@ oracleProperty({
 	driver({ ending }, observe) {
 		const db = new DatabaseSync(":memory:");
 		try {
-			const store = new LeaseStore(":memory:", db);
+			const store = new LeaseStore(":memory:", db, {
+				providers: oracleProviders,
+			});
 			const jobs = attempts.map((attempt) =>
 				create(JobSchema, {
 					...attempt,

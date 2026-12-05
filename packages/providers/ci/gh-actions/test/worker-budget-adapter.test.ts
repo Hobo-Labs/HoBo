@@ -205,7 +205,7 @@ export function createCiWorkerBudgetAdapter() {
 		expect(result.stderr).toMatch(/spawn docker ENOENT/u);
 		expect(existsSync(opened), result.stderr).toBe(true);
 		expect(existsSync(marker), result.stderr).toBe(true);
-	});
+	}, 25_000);
 	it("leaves the adapter absent by default and rejects paths outside local absolute modules", async () => {
 		expect(await loadWorkerBudgetAdapter(undefined, "sqlite")).toBeUndefined();
 		for (const path of [

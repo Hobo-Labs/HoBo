@@ -11,6 +11,10 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./yard": {
+			"types": "./dist/yard.d.ts",
+			"default": "./dist/yard.js"
 		}
 	},
 	"publishConfig": {
@@ -21,7 +25,9 @@
 		"@hobo/bindles": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/contracts": "workspace:*",
-		"@hobo/economics-broker": "workspace:*"
+		"@hobo/economics-broker": "workspace:*",
+		"@hobo/yards": "workspace:*",
+		"effect": "4.1.4"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

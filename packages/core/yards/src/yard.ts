@@ -24,6 +24,7 @@ import {
 import { isJsonObject, isJsonString, type JsonValue } from "./json.js";
 
 export const TOPOLOGY_CONTRACT_VERSION = "hobo.topology-objects/v1" as const;
+const parsedYard = Symbol.for(`${TOPOLOGY_CONTRACT_VERSION}.Yard`);
 
 /**
  * Yard is the provider-specific topology and control-plane boundary.
@@ -31,6 +32,7 @@ export const TOPOLOGY_CONTRACT_VERSION = "hobo.topology-objects/v1" as const;
  * Zero Camps are allowed (requested shape before live instance / generation).
  */
 export interface Yard {
+	readonly [parsedYard]: true;
 	readonly kind: "yard";
 	readonly contract: typeof TOPOLOGY_CONTRACT_VERSION;
 	readonly name: string;
@@ -104,8 +106,9 @@ export function yard(name: string, config: YardConfig): Yard {
 	const violations = yardBoundaryViolations(name, providerId, bindings);
 	if (violations.length > 0) throw new YardBoundaryError(violations);
 
-	return deepFreeze({
-		kind: "yard" as const,
+	const result: Yard = {
+		[parsedYard]: true,
+		kind: "yard",
 		contract: TOPOLOGY_CONTRACT_VERSION,
 		name,
 		providerId,
@@ -124,7 +127,19 @@ export function yard(name: string, config: YardConfig): Yard {
 		resolverDefaults,
 		bindings,
 		camps: Object.freeze(attachedCamps),
-	});
+	};
+	Object.defineProperty(result, parsedYard, { enumerable: false });
+	return deepFreeze(result);
+}
+
+export function isYard<T>(value: T): value is T & Yard {
+	return (
+		isPlainObject(value) &&
+		Object.getOwnPropertyDescriptor(value, parsedYard)?.value === true &&
+		value.contract === TOPOLOGY_CONTRACT_VERSION &&
+		value.kind === "yard" &&
+		Object.isFrozen(value)
+	);
 }
 
 /** Project authored Yard into a planning contract record (not a topology primitive). */

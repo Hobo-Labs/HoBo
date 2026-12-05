@@ -1,6 +1,7 @@
 import { create, type JsonObject } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { AccountSchema } from "../src/_generated/ci_pb.js";
 import {
 	ciQueueBudgetMs,
@@ -156,6 +157,7 @@ oracleProperty({
 				thresholds: shared ? (h.reverse ? profiles.reverse() : profiles) : [],
 				...(shared && { budgetPolicy: sharedPolicy }),
 			}),
+			oracleProviders,
 		);
 		let previous: JsonObject | undefined;
 		if (!["attach", "local"].includes(h.authority))

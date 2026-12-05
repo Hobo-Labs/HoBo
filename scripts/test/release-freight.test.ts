@@ -14,7 +14,7 @@ import {
 	formatReleaseFreightBlockedReason,
 	parseReleaseFreightAuthorMessage,
 	releaseFreightStructuredFromFields,
-} from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
+} from "../../packages/providers/cd/release/src/release-freight-detail.ts";
 import { RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS } from "../lib/release-contract-script-build.mts";
 import {
 	announceVerdict,

@@ -9,15 +9,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { CredentialResolver } from "@hobo/cd-core";
+import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport } from "@hobo/core";
 import { at } from "@hobo/core/total-access";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
 import { loadDeliveryFile } from "../src/cd-delivery-module.js";
 import { createCiCommand } from "../src/ci-command.js";
 import { RELAY_DELIVERY_FILE } from "../src/ci-relay-delivery.js";
@@ -27,7 +27,6 @@ import { recordVerifiedPreviewRecords } from "../src/ci-relay-verify.js";
 import { loadRelayYard } from "../src/ci-relay-yard.js";
 import { isJsonObject, type JsonObject, parseJsonObject } from "../src/json.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
-import type { VercelFetch } from "../src/vercel-client.js";
 import {
 	keepInOwnerStore,
 	ownerStoreEntries,
@@ -653,7 +652,7 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 		expect(yard).toBeDefined();
 		writeFileSync(
 			join(project, "deploy", "yard.mjs"),
-			`export default ${JSON.stringify(yard)};`,
+			`export { default } from ${JSON.stringify(pathToFileURL(join(RELAY_DIR, "deploy", "yard.ts")).href)};`,
 		);
 		const bindle = new URL(
 			"./fixtures/relay-yards/no-yard/src/bindle.ts",

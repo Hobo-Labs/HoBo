@@ -125,10 +125,6 @@ export interface ConfigureOptions {
 	/** Persists the non-secret values the person submitted. */
 	readonly store?: SettingsStore;
 	readonly known: Readonly<Record<string, string>>;
-	/**
-	 * Continue with every value (secrets only in memory). May refuse with
-	 * field errors (`errors`), e.g. a GitHub login that does not exist.
-	 */
 	readonly proceed: (
 		values: Readonly<Record<string, string>>,
 	) => Promise<

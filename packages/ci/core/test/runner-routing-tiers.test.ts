@@ -9,7 +9,7 @@ import {
 	selectRunnerTier,
 	selectRunnerVerification,
 	shouldAbortIsolatedLease,
-} from "../src/runner-routing/tiers.js";
+} from "../../../providers/ci/gh-actions/src/runner-tiers.js";
 
 function member(
 	partial: Pick<RunnerTierState, "id" | "backend"> & Partial<RunnerTierState>,
@@ -283,9 +283,7 @@ describe("fleet overflow labels", () => {
 		expect(
 			queuedDemandLabels("github", "gh-actions", "ubuntu-24.04", ["hobo"]),
 		).not.toEqual(["hobo"]);
-		expect(queuedDemandLabels("github", "", "ubuntu-24.04", ["hobo"])).toEqual([
-			"ubuntu-24.04",
-		]);
+		expect(queuedDemandLabels("github", "", "ubuntu-24.04", ["hobo"])).toEqual(["hobo"]);
 	});
 
 	it("keeps hobo labels for isolated and non-gh-actions offers", () => {

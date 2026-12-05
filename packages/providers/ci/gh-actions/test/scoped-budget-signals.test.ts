@@ -23,6 +23,7 @@ import {
 	parseCiProjectConfig,
 	selectCiEnvironment,
 } from "../src/project-config.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { commonBudget, commonCiIntent } from "./fixtures/common-budget.js";
 import { controlHttp, strictGithub } from "./fixtures/control-api-github.js";
 import { harness } from "./fixtures.js";
@@ -177,8 +178,10 @@ it("publishes real scoped Broker reset, crossing and recovery through local HTTP
 	if (!current.account) throw new Error("account missing");
 	expect(current.account.offers[0]?.enabled).toBe(true);
 	expect(
-		effectiveCiAccount(current.account, parseCiPolicy(JSON.stringify(t.intent)))
-			.offers[0]?.enabled,
+		effectiveCiAccount(
+			current.account,
+			parseCiPolicy(JSON.stringify(t.intent), githubCiProviders),
+		).offers[0]?.enabled,
 	).toBe(false);
 	expect(await t.bridge.accept(JSON.stringify(reset))).toMatchObject({
 		changed: false,
@@ -187,8 +190,10 @@ it("publishes real scoped Broker reset, crossing and recovery through local HTTP
 	current = await t.client.getSignalState();
 	if (!current.account) throw new Error("account missing");
 	expect(
-		effectiveCiAccount(current.account, parseCiPolicy(JSON.stringify(t.intent)))
-			.offers[0]?.enabled,
+		effectiveCiAccount(
+			current.account,
+			parseCiPolicy(JSON.stringify(t.intent), githubCiProviders),
+		).offers[0]?.enabled,
 	).toBe(true);
 	expect(Object.values(current.account.routingSignalCycles)).toEqual([3]);
 });
@@ -222,8 +227,10 @@ it("initializes a zero budget as crossed through an explicit reset", async () =>
 	expect(Object.values(current.account.routingSignalCycles)).toEqual([1]);
 	expect(Object.values(current.account.routingSignalCrossed)).toEqual([true]);
 	expect(
-		effectiveCiAccount(current.account, parseCiPolicy(JSON.stringify(t.intent)))
-			.offers[0]?.enabled,
+		effectiveCiAccount(
+			current.account,
+			parseCiPolicy(JSON.stringify(t.intent), githubCiProviders),
+		).offers[0]?.enabled,
 	).toBe(false);
 });
 
@@ -245,9 +252,11 @@ it("preserves common policy in local PUT and refuses removal or unscoped replace
 	expect(ciBudgetPolicyJson(replayed.account?.budgetPolicy)).toBe(
 		ciBudgetPolicyJson(t.budget),
 	);
-	expect(ciBudgetPolicyJson(parseCiPolicy(record.bodyJson).budgetPolicy)).toBe(
-		ciBudgetPolicyJson(t.budget),
-	);
+	expect(
+		ciBudgetPolicyJson(
+			parseCiPolicy(record.bodyJson, githubCiProviders).budgetPolicy,
+		),
+	).toBe(ciBudgetPolicyJson(t.budget));
 });
 
 it("keeps prior-period watermarks when an explicitly new period is configured", async () => {
@@ -275,7 +284,9 @@ it("keeps prior-period watermarks when an explicitly new period is configured", 
 it("reopens committed project and SDK policy from SQLite and rebuilds the same canonical controls", async () => {
 	const t = await setup();
 	await t.stop();
-	const reopened = new LeaseStore(t.databasePath);
+	const reopened = new LeaseStore(t.databasePath, undefined, {
+		providers: githubCiProviders,
+	});
 	try {
 		reopened.rebuild();
 		const account = reopened.configuration()?.configuration?.accounts[0];
@@ -285,7 +296,9 @@ it("reopens committed project and SDK policy from SQLite and rebuilds the same c
 			ciBudgetPolicyJson(t.budget),
 		);
 		expect(
-			ciBudgetPolicyJson(parseCiPolicy(record.bodyJson).budgetPolicy),
+			ciBudgetPolicyJson(
+				parseCiPolicy(record.bodyJson, githubCiProviders).budgetPolicy,
+			),
 		).toBe(ciBudgetPolicyJson(t.budget));
 		expect(reopened.all()).toEqual([]);
 	} finally {

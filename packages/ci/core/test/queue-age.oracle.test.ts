@@ -4,6 +4,7 @@ import {
 	BudgetReservationSchema,
 } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	AccountSchema,
 	JobSchema,
@@ -115,6 +116,7 @@ oracleProperty({
 			releaseUnused: unexpected,
 		};
 		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
 			sharedBudget: parent,
 		});
 		try {
@@ -198,6 +200,7 @@ oracleProperty({
 			uncertain: unexpected,
 		};
 		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
 			sharedBudget: parent,
 		});
 		try {

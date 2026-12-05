@@ -4,10 +4,8 @@ import {
 	QuoteEngine,
 } from "@hobo/economics-pricing";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import {
-	type RunnerFinancialModel,
-	runnerFinancialModel,
-} from "../src/runner-routing/models.js";
+import { runnerFinancialModel } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
+import type { RunnerFinancialModel } from "../src/runner-routing/models.js";
 import {
 	runnerQuoteScenario,
 	usdToMicrosCeil,

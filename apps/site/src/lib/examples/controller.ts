@@ -67,9 +67,7 @@ import { composePoolDeploySource } from "./yard-deploy-source-contract.js";
 
 export { composePoolDeploySource } from "./yard-deploy-source-contract.js";
 export {
-	providerImportForTarget,
 	yardDeployByTarget,
-	type ProviderImportSpec,
 	type YardDeploySource,
 } from "./yard-deploy-source-contract.js";
 
@@ -217,6 +215,7 @@ export async function bootExamplesConsole(): Promise<void> {
 	const paintPoolSource = () => {
 		const composed = composePoolDeploySource({
 			provision: stationPlan.provision,
+			yards: poolYards,
 		});
 		ui.poolSourcePath.textContent = composed.pathLabel;
 		ui.poolSource.textContent = composed.source;
@@ -1089,13 +1088,12 @@ export function resolveExampleStationPlan(
 			id: station.yardId,
 			targetId: station.targetId,
 			providerId: station.providerId,
-			campId: `deployed:${station.id}`,
 		}),
 	);
 	return resolveDeployPlan(candidates, policy, [...deployableYards]);
 }
 
-function targetForYard(yard: ExampleYard): StationTarget {
+function targetForYard(yard: Pick<ExampleYard, "id" | "targetId" | "providerId">): StationTarget {
 	const pack = packFor(yard.targetId);
 	return {
 		id: yard.targetId,

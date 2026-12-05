@@ -1,5 +1,6 @@
 import { clone, create, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import fixture from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -219,7 +220,9 @@ oracleProperty({
 		};
 	},
 	driver({ name, phase, initial }, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const c = configuration();
 			const before = initial ? null : canonical(c.config);

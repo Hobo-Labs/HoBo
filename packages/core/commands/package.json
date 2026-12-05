@@ -43,7 +43,8 @@
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/data-cqrs": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
-		"@hobo/runtime-core": "workspace:*"
+		"@hobo/runtime-core": "workspace:*",
+		"@hobo/fleet-core": "workspace:*"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",

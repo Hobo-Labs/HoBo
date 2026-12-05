@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { clone, create, equals } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConnectionSchema,
@@ -201,7 +202,9 @@ oracleProperty({
 		};
 	},
 	driver({ phase, action }, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const account = fundedAccount();
 			const lease =
@@ -352,6 +355,7 @@ oracleProperty({
 				verifyFinalUsage: () => true,
 			});
 			const store = new LeaseStore(join(directory, "ci.sqlite"), undefined, {
+				providers: oracleProviders,
 				sharedBudget: hooks,
 			});
 			cleanup.push(() => store.close());
@@ -446,7 +450,9 @@ oracleProperty({
 	histories: ["succeeded", "failed"] as const,
 	model: (status) => ({ status, events: 2, unchanged: true }),
 	driver(status, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const account = fundedAccount();
 			const lease = store.reservePipeline(account, pipeline, ["gh"], NOW);
@@ -540,7 +546,9 @@ oracleProperty({
 		};
 	},
 	driver(action, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const account = fundedAccount();
 			const lease = store.reservePipeline(account, pipeline, ["gh"], NOW);

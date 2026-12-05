@@ -1,9 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { formatGenerated } from "./format-generated.mjs";
 
 const result = await build({
 	entryPoints: [
@@ -59,19 +57,7 @@ const destination = new URL(
 	"../src/_generated-assets/sandbox-proxy-bundle.ts",
 	import.meta.url,
 );
-const generated = execFileSync(
-	process.execPath,
-	[
-		createRequire(import.meta.url).resolve("@biomejs/biome/bin/biome"),
-		"format",
-		`--stdin-file-path=${fileURLToPath(destination)}`,
-	],
-	{
-		cwd: new URL("../../../../../", import.meta.url),
-		input: outputSource,
-		encoding: "utf8",
-	},
-);
+const generated = await formatGenerated(outputSource, destination);
 if (process.argv.includes("--check")) {
 	if ((await readFile(destination, "utf8")) !== generated)
 		throw new Error("sandbox proxy bundle is stale; regenerate it");

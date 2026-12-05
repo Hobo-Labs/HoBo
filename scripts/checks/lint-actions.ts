@@ -714,7 +714,7 @@ function isHostedReleaseIntegrationJob(
 const acceptanceDigest =
 	"431c63f690bf69cbed136cd784200a5a257fb3abb6a8abbe1b200274f029bb1a";
 const hostingEvidenceDigest =
-	"3abab2453b37c60d449dadebe239f932381c7cfd1048f9e1554e0ee371e450e4";
+	"45a1a19a40a2e3e71662ec761cfdf92541cfc3e162dc4a89a2a53beb0f2e375e";
 const vercelEvidenceDigest =
 	"a5e58d96842e7eb80de1d5a9ca674e39cec37eff67f5953f4819e45f21de384a";
 

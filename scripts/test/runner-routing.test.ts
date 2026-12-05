@@ -3,14 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	DEFAULT_GITHUB_MACHINE_TYPE,
-	LOCAL_HOST_RUNNER_LABEL,
-} from "../../packages/ci/core/src/runner-routing/tiers.ts";
-import {
 	DEFAULT_FLEET_MIN_FREE_RUNNERS,
 	DEFAULT_ROUTING_STALL_MS,
 	DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
 	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
+	readBoxRoutingPolicy,
 } from "../../packages/providers/ci/gh-actions/src/isolated-worker/box-routing-policy.ts";
 import {
 	ROUTING_HOLD_ENTER_MS,
@@ -22,7 +19,10 @@ import { parseCiRunnerRouting } from "../../packages/providers/ci/gh-actions/src
 import { judgeRoutingSlip as judgeWithProtobuf } from "../../packages/providers/ci/gh-actions/src/routing-slip.ts";
 import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/providers/ci/gh-actions/src/runner-labels.ts";
 import { parseRunnerRouting as parseWithZod } from "../../packages/providers/ci/gh-actions/src/runner-routing.ts";
-import { readBoxRoutingPolicy } from "../../packages/providers/ci/gh-actions/src/isolated-worker/box-routing-policy.ts";
+import {
+	DEFAULT_GITHUB_MACHINE_TYPE,
+	LOCAL_HOST_RUNNER_LABEL,
+} from "../../packages/providers/ci/runner-catalog/src/runner-tiers.ts";
 import { DEFAULT_REUSE_MERGE_QUEUE } from "../ci/merge-queue-reuse.mts";
 import { mainWorkspaceParallelCap } from "../ci/plan-main-workspace-shards.mts";
 import { fleetLabelFor, parseRouteMode } from "../ci/route-runner.mts";

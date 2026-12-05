@@ -1,7 +1,0 @@
-{
-	"params": { "name": "shop", "envType": "ephemeral" },
-	"expectFiles": ["src/yard.ts"],
-	"expectContains": {
-		"src/yard.ts": ["\"azure\"", "camp(\"prod\", { envType: \"ephemeral\" })", "yard(\"shop-yard\""]
-	}
-}

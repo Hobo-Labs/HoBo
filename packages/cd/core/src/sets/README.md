@@ -89,7 +89,7 @@ secrets).
   (frozen); CUE in `data-models/sets.cue`, vetted against real bodies by
   `cue-constraints.test.ts`.
 - Upcaster corpus: `SET_EVENT_CONTRACTS` pins `set.Created` and `delta.*`
-  v1 bodies; `test/sets/fixtures/sets-corpus-baseline.json` is append-only.
+  v1 wire bodies in `v1-corpus.ts`. These are the original protobuf bytes recorded before provider extraction. Their digests remain pinned in `test/sets/fixtures/sets-corpus-baseline.json`.
 - Promoted proofs: `delta-set-apply-reconcile-contract` (apply, empty Delta,
   missing dependency, rollback-as-Delta) and
   `hobo-50-deployment-set-delta` (fold, key-order-stable addresses, diff,

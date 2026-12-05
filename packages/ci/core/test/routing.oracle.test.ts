@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	type Account,
 	AccountSchema,
@@ -80,10 +81,13 @@ function policy(objective = "min-cost") {
 function selection(
 	a: Account,
 	leases: Lease[] = [],
-	options: CiRoutingOptions = {},
+	options: Partial<CiRoutingOptions> = {},
 ) {
 	try {
-		const result = route(a, leases, now, options);
+		const result = route(a, leases, now, {
+			providers: oracleProviders,
+			...options,
+		});
 		return result
 			? {
 					id: result.offer.id,
@@ -197,7 +201,7 @@ oracleProperty({
 
 		observe("reversed", selection(account(offers.toReversed(), fields)));
 		try {
-			const result = route(a, [], now);
+			const result = route(a, [], now, { providers: oracleProviders });
 			const event = result?.decision.data;
 			observe("dispatch", {
 				objective: event?.objective,
@@ -699,7 +703,6 @@ oracleProperty({
 	owns: [
 		"src/routing.ts#route",
 		"src/provider-account.ts#ciPayerId",
-		"src/provider-account.ts#isCiProvider",
 		"src/provider-account.ts#hasCiPayer",
 		"src/provider-account.ts#hasUniqueCiOfferPayers",
 	],
@@ -778,7 +781,11 @@ oracleProperty({
 		};
 		observe(
 			"eligible",
-			Boolean(route(account(offers, { budgetPolicy }), [], now)),
+			Boolean(
+				route(account(offers, { budgetPolicy }), [], now, {
+					providers: oracleProviders,
+				}),
+			),
 		);
 	},
 	check: (_, trace, expected) =>
@@ -877,7 +884,7 @@ oracleProperty({
 		});
 		const refusals: Array<{ code: string; reason: string; offerId: string }> =
 			[];
-		const options: CiRoutingOptions = {
+		const options: Partial<CiRoutingOptions> = {
 			onRefusal: (reason) => refusals.push(reason),
 		};
 		if (h.hasQueueFacts) {
@@ -1133,7 +1140,7 @@ oracleProperty({
 				: []),
 		];
 		try {
-			const result = route(a, leases, now);
+			const result = route(a, leases, now, { providers: oracleProviders });
 			observe(
 				"reservation",
 				result
@@ -1415,6 +1422,7 @@ oracleProperty({
 		}> = [];
 		try {
 			const chosen = route(a, leases, at, {
+				providers: oracleProviders,
 				onRefusal: (r) =>
 					diagnostics.push({
 						code: r.code,
@@ -1513,6 +1521,7 @@ oracleProperty({
 								? "changed"
 								: h.selected,
 				}),
+				oracleProviders,
 			);
 			observe("offer", result.id);
 		} catch (error) {
@@ -1839,7 +1848,10 @@ oracleProperty({
 					),
 			},
 		});
-		observe("funding", !!route(a, [], precise(999, subMs)));
+		observe(
+			"funding",
+			!!route(a, [], precise(999, subMs), { providers: oracleProviders }),
+		);
 	},
 	check(_h, t, expected) {
 		return differs("funding", launchLaw, t[0]?.value, expected) ?? pass;

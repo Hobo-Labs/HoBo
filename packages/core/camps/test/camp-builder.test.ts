@@ -54,7 +54,11 @@ describe("naming a camp", () => {
 	});
 
 	it("takes the last path segment as the environment", () => {
-		expect(camp("acme/prod", { envType: "production" }).env).toBe("prod");
+		expect(camp("acme/prod").env).toBe("prod");
+	});
+
+	it("keeps the unplaced environment name", () => {
+		expect(camp("checkout-coop").id).toBe("checkout-coop");
 	});
 
 	it("keeps a name that is only a provider word", () => {

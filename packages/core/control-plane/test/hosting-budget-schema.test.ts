@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromBinary, fromJson, toBinary } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
@@ -38,14 +40,10 @@ function parse(name: string) {
 }
 
 function vetInput(input: string) {
-	const cue =
-		process.env.HOBO_CUE_BIN ??
-		fileURLToPath(
-			new URL(
-				`../../../.tools/cue/v0.14.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-				import.meta.url,
-			),
-		);
+	const cue = process.env.HOBO_CUE_BIN ?? "cue";
+	const directory = mkdtempSync(join(tmpdir(), "hobo-cue-"));
+	const inputPath = join(directory, "input.json");
+	writeFileSync(inputPath, input);
 	const result = spawnSync(
 		cue,
 		[
@@ -55,11 +53,11 @@ function vetInput(input: string) {
 			fileURLToPath(
 				new URL("../data-models/hosting_planning.cue", import.meta.url),
 			),
-			"json:",
-			"-",
+			inputPath,
 		],
-		{ input, encoding: "utf8" },
+		{ encoding: "utf8" },
 	);
+	rmSync(directory, { recursive: true, force: true });
 	if (result.error) throw result.error;
 	return result;
 }

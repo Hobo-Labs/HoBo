@@ -22,10 +22,11 @@ import {
 
 import type { RecipeId } from "./ids.js";
 import type { RecipePolicy } from "./policy.js";
-import type {
-	RecipeConnectivityChoice,
-	RecipePlacement,
-	SolutionRecipe,
+import {
+	isParsedSolutionRecipe,
+	type RecipeConnectivityChoice,
+	type RecipePlacement,
+	type SolutionRecipe,
 } from "./recipe.js";
 import type { BindleCapabilityRequest, DeploymentRequest } from "./request.js";
 import {
@@ -157,6 +158,10 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 	}
 
 	const { recipe, request, registry, policy } = input;
+	if (!isParsedSolutionRecipe(recipe))
+		throw new RecipeCompileError(
+			"compileRecipe requires a recipe parsed from imported Yards",
+		);
 	const rejections: RecipeRejection[] = [];
 	const widenings: WideningNotice[] = [];
 	const reject = (rejection: RecipeRejection): void => {
@@ -175,7 +180,9 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 		capabilityByRef.set(capability.capabilityRef, capability);
 	}
 	const placementByCapability = new Map<string, RecipePlacement>();
-	const yardById = new Map(recipe.yards.map((yard) => [yard.yardId, yard]));
+	const yardByReference = new Map(
+		recipe.yards.map((yard) => [yard.yard, yard]),
+	);
 
 	for (const placement of recipe.placements) {
 		placementByCapability.set(placement.capabilityRef, placement);
@@ -213,7 +220,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 	for (const placement of recipe.placements) {
 		const capability = capabilityByRef.get(placement.capabilityRef);
 		if (capability === undefined) continue;
-		const yard = yardById.get(placement.yardId);
+		const yard = yardByReference.get(placement.yard);
 		if (yard === undefined) continue;
 
 		if (capability.primitive !== placement.primitive) {
@@ -382,7 +389,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 		) {
 			continue;
 		}
-		const consumerYard = yardById.get(consumer.yardId);
+		const consumerYard = yardByReference.get(consumer.yard);
 		if (consumerYard === undefined) continue;
 		if (consumer.runtimeModel === undefined) {
 			reject({
@@ -446,7 +453,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 			bindingProfileRef: selected.choice.bindingProfileRef,
 			connectivityImplementationId:
 				selected.choice.connectivityImplementationId,
-			crossYard: consumer.yardId !== producer.yardId,
+			crossYard: consumer.yard !== producer.yard,
 			usedFallback: selected.index > 0,
 		});
 	}
@@ -462,7 +469,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 		if (consumer === undefined || producer === undefined) continue;
 		if (edgeByPair.has(`${consumer.placementId}\u0000${producer.placementId}`))
 			continue;
-		if (consumer.yardId === producer.yardId) continue;
+		if (consumer.yard === producer.yard) continue;
 		reject({
 			code: "BINDING_UNAVAILABLE",
 			detail: `dependency ${dependency.fromCapabilityRef} → ${dependency.toCapabilityRef} crosses yards ${consumer.yardId} → ${producer.yardId} with no declared connectivity edge`,
@@ -473,7 +480,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 	const claims = deriveClaimFacts(
 		recipe,
 		resourceByPlacement,
-		yardById,
+		yardByReference,
 		input.nowMs,
 	);
 	if (claims.actionCount > policy.maximumClaimActions) {
@@ -640,7 +647,7 @@ function buildTopology(
 	const yards: ResolvedYard[] = [];
 	for (const yard of recipe.yards) {
 		const placements = recipe.placements.filter(
-			(placement) => placement.yardId === yard.yardId,
+			(placement) => placement.yard === yard.yard,
 		);
 		const campIds = [
 			...new Set(
@@ -691,7 +698,10 @@ function buildTopology(
 function deriveClaimFacts(
 	recipe: SolutionRecipe,
 	resourceByPlacement: ReadonlyMap<string, ResolvedResource>,
-	yardById: ReadonlyMap<string, SolutionRecipe["yards"][number]>,
+	yardByReference: ReadonlyMap<
+		RecipePlacement["yard"],
+		SolutionRecipe["yards"][number]
+	>,
 	nowMs: number,
 ): DerivedClaimFacts {
 	const items: DerivedClaimItem[] = [];
@@ -702,7 +712,7 @@ function deriveClaimFacts(
 
 	for (const placement of recipe.placements) {
 		if (placement.claim.mode === "none") continue;
-		const yard = yardById.get(placement.yardId);
+		const yard = yardByReference.get(placement.yard);
 		const resource = resourceByPlacement.get(placement.placementId);
 		if (yard === undefined || resource === undefined) continue;
 		providers.add(yard.providerId);

@@ -214,7 +214,7 @@ runner consumes two base minutes for each runner minute. Convert a freshly
 measured balance before publishing the offer:
 
 ```ts
-import { providerFreeRunnerMinutes } from '@hobo/ci-core';
+import { providerFreeRunnerMinutes } from '@hobo/ci-runner-catalog';
 
 const freeMinutes = providerFreeRunnerMinutes({
   provider: 'blacksmith',
@@ -528,65 +528,6 @@ already applied fact is idempotent. Policy thresholds and enabled providers
 remain operator-owned; the signal publisher cannot change provider balances or
 operator intent. The subscriber must retain and retry failed facts.
 
-For the legacy self-hosted v1 relay, `createCiBudgetRoutingBridge()` turns tenant-scoped Broker
-`budget.ThresholdCrossed` and `budget.Recovered` facts into eligibility changes
-on a HoBo CI account. The relay selects the eligible offer with the lowest
-projected cost after applicable free allocation, within account and provider budgets.
-Offer IDs below refer to offers already configured on that account.
-
-```ts
-import type { BudgetSignal } from "@hobo/economics-broker";
-import { createCiRelayClient } from "@hobo/ci-gh-actions/client";
-import { createCiBudgetRoutingBridge } from "@hobo/ci-core";
-
-export function ciBudgetSubscriber(accountToken: () => Promise<string>) {
-  const bridge = createCiBudgetRoutingBridge({
-    client: createCiRelayClient({
-      origin: "https://ci.example.com",
-      accountToken,
-    }),
-    policy: {
-      accountId: "acme",
-      tenantId: "acme",
-      normalOfferIds: ["github", "blacksmith", "depot", "k8"],
-      thresholds: [
-        { thresholdFraction: 0.8, offerIds: ["depot", "k8"] },
-        { thresholdFraction: 1, offerIds: ["k8"] },
-      ],
-    },
-  });
-  return {
-    deliver: (signal: BudgetSignal) =>
-      bridge.accept(JSON.stringify({ type: signal.type, data: signal.data })),
-    reconcile: () => bridge.reconcile(),
-  };
-}
-```
-
-Attach `deliver` to the existing Broker budget-fact subscription, passing only
-its `{type, data}` projection. The host supplies the account-token callback from
-its secret binding. A revision conflict propagates to the subscriber; retry the
-same journal fact after rereading policy. Do not acknowledge a failed delivery.
-
-The bridge rejects malformed and foreign-tenant facts before calling the relay.
-It persists each threshold's cycle and crossed state in the account's revisioned
-policy, so restart and duplicate delivery preserve ordering. The highest active
-configured threshold selects the profile, including when different thresholds
-arrive out of order. Recovery restores the next active profile or
-`normalOfferIds`. An empty offer list explicitly pauses admission. Unknown offer
-IDs fail without a policy write.
-
-Call `reconcile()` after changing the configured profiles to apply them to the
-persisted crossing state without inventing another Broker event. Changes affect
-future execution eligibility; they do not migrate a running job. The bridge
-preserves monetary snapshots and lease accounting. Its runtime dependencies are
-the shared CI protobuf contracts and a structural policy-client port; it does
-not import the Broker or GitHub Actions runtime.
-
-Tests feed real `foldBudgetSignals()` output into the bridge and durable relay
-policy, then exercise CI routing, recovery, replay and conflict handling. The
-Pact artifact pins the policy read/write boundary. These tests require
-no live provider account.
 
 ## Runner order
 
@@ -688,6 +629,8 @@ regressed watermarks and same-cycle state changes; replay preserves ordering.
 Inclusive monetary snapshots remain independent of routing signal state.
 
 
+The relay application exposes database and bucket cache Bindles in `@hobo/ci-core/app`. Call `ciDatabaseCacheBindle(name)` or `ciBucketCacheBindle(name)` with the deployment name you want to retain. The stock relay adapter exports its existing cache Bindles from `@hobo/ci-gh-actions`.
+
 ## Author CI policy
 
 `defineCiPolicy` constructs a frozen, generated desired-policy record without
@@ -702,6 +645,7 @@ Omit unused provider controls. An empty threshold `allow` array pauses routing w
 
 ```ts
 import { defineCiPolicy } from '@hobo/ci-core';
+import { githubCiProviders } from '@hobo/ci-runner-catalog/provider-contracts';
 
 const policy = defineCiPolicy({
   accountId: 'acme', tenantId: 'acme',
@@ -720,10 +664,12 @@ const policy = defineCiPolicy({
     periodKind: 'manual', constraints: [],
   },
   thresholds: [{ fraction: 1, allow: [] }],
-});
+}, githubCiProviders);
 ```
 
 Configured runner pools in [`.hobo/ci.json`](../../../.hobo/ci.json) participate only when policy, capacity and financial admission permit them. Paid or unclassified pool capacity requires a verified, scoped funding claim; public hosted capacity is admitted only when its public repository identity is verified. The queue and pool rules are described in [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
+
+The second argument registers the adapters this Station accepts. Pass the same provider registry to the configuration parser, router and lease store; unregistered kinds fail validation.
 
 Authoring does not itself create provider Connections or publish policy. A
 managed host must authorize each Connection, store operator intent separately
@@ -1046,7 +992,7 @@ it cannot read, so a missing measurement never blocks a step.
   provider: settled leases first, at what the ledger charged; then each
   finished job no settled lease covers, at its label's list rate for the
   minutes it ran (`listPriceOfJob`). A label with no list rate adds nothing.
-- **List prices.** `HOSTED_LIST_PRICES` in `src/runner-routing/models.ts` gives every
+- **List prices.** `HOSTED_LIST_PRICES` in `@hobo/ci-runner-catalog/runner-financial-catalog` gives every
   routable hosted provider a per-minute rate for each size the runner-order
   catalog routes to, with the vendor page, the day it was read and how long it
   holds. RunsOn has none: it charges a yearly licence and AWS bills the

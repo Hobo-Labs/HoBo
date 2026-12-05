@@ -12,16 +12,7 @@ export type ScopeKind = (typeof SCOPE_KINDS)[number];
 export const PLACEMENT_OBJECTIVES = ["min-cost", "pinned"] as const;
 export type PlacementObjective = (typeof PLACEMENT_OBJECTIVES)[number];
 
-export const CONNECTOR_KINDS = [
-	"github-app",
-	"pulumi",
-	"azure",
-	"vercel",
-	"cloudflare",
-	"agent37",
-	"custom",
-] as const;
-export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
+export type ConnectorKind = string;
 
 export const REJECTION_PLANES = [
 	"policy",

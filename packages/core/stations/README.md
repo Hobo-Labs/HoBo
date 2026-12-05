@@ -274,7 +274,7 @@ EffectTS schemas and `@alchemy.run/domain` (`TrafficRoute` aggregate,
   `ProgressiveRampPlan` (strictly ascending percentages ending at 100),
   `LoweredTtlEvidence` (`loweredTtlSeconds < previousTtlSeconds` and
   `waitedSeconds >= previousTtlSeconds`), and paired `CloudBackendTarget`
-  (`provider` + `backendId`).
+  (`provider` + `backendId`). The provider is the nonempty ID supplied by the registered adapter.
 - **Discriminated tagged-union state:** `TrafficRouteState` and
   `TrafficRoutingViewState` separate `Unregistered`, `Steady`, `TtlLowering`,
   `Ramping`, `RolledBack`, and `ReconciliationRequired`, making missing

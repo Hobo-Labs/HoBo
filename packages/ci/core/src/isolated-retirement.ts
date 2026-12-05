@@ -1,8 +1,10 @@
 import { clone, toJsonString } from "@bufbuild/protobuf";
 import { type Lease, LeaseSchema } from "./_generated/ci_pb.js";
+import type { CiProviderRegistry } from "./provider-contract.js";
 import { ciUsageAtOrBefore } from "./usage-time.js";
 
 export function isIsolatedRetirementTransition(
+	providers: CiProviderRegistry,
 	before: Lease,
 	after: Lease,
 	type: string,
@@ -10,7 +12,7 @@ export function isIsolatedRetirementTransition(
 ): boolean {
 	if (
 		before.pipelineId ||
-		before.provider !== "hobo-box-worker" ||
+		!providers.get(before.provider)?.retireIsolated ||
 		!["dispatching", "dispatched", "claiming", "running", "uncertain"].includes(
 			before.state,
 		) ||
@@ -49,13 +51,14 @@ export function isIsolatedRetirementTransition(
 }
 
 export function validateIsolatedRetirementTransition(
+	providers: CiProviderRegistry,
 	before: Lease,
 	after: Lease,
 	type: string,
 	at: string,
 ): boolean {
 	if (
-		before.provider !== "hobo-box-worker" ||
+		!providers.get(before.provider)?.retireIsolated ||
 		![
 			"ci.SandboxStopRequested",
 			"ci.SandboxStopped",
@@ -63,7 +66,7 @@ export function validateIsolatedRetirementTransition(
 		].includes(type)
 	)
 		return false;
-	if (!isIsolatedRetirementTransition(before, after, type, at)) {
+	if (!isIsolatedRetirementTransition(providers, before, after, type, at)) {
 		throw new Error("invalid isolated retirement transition");
 	}
 	return true;

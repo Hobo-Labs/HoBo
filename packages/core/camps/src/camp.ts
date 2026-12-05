@@ -18,12 +18,10 @@ export const CAMP_PROVIDER_SELECTION_FORBIDDEN =
 export const CAMP_BINDLE_OWNERSHIP_FORBIDDEN =
 	"camp-bindle-ownership-forbidden" as const;
 
-export function camp(name: string, config: CampConfig): Camp {
+export function camp(name: string, config: CampConfig = {}): Camp {
 	requireName("camp name", name);
 	if (!isPlainObject(config)) {
-		throw new TypeError(
-			"camp config must be an object with an explicit envType",
-		);
+		throw new TypeError("camp config must be an object");
 	}
 	if (config.logicalId !== undefined && !validLogicalId(config.logicalId))
 		throw new TypeError("camp logicalId must be a non-empty stable identity");
@@ -53,7 +51,7 @@ export function camp(name: string, config: CampConfig): Camp {
 			{
 				code: CAMP_PROVIDER_SELECTION_FORBIDDEN,
 				remediation:
-					"Declare yard(name, { provider, camps: [camp(...)] }) and map resources within that provider.",
+					"Declare the Camp in the provider module that hosts it. Register its configured Yard with defineStation(name, { yards: [configuredYard] }) from @hobo/stations/yard.",
 			},
 		);
 	}
@@ -62,8 +60,11 @@ export function camp(name: string, config: CampConfig): Camp {
 		? must(name.split("/").pop(), "name.split('/').pop()")
 		: name;
 	requireName("camp env", env);
-	const envType = requireCampEnvironmentType(config.envType);
-
+	const id = env.replace(/-+$/gu, "") || env;
+	const envType =
+		config.envType === undefined
+			? inferEnvType(env)
+			: requireCampEnvironmentType(config.envType);
 	if (config.tier !== undefined && !isCampTier(config.tier as string)) {
 		throw Object.assign(
 			new Error(`camp tier ${JSON.stringify(config.tier)} is not a named tier`),
@@ -104,8 +105,8 @@ export function camp(name: string, config: CampConfig): Camp {
 	const result: Camp = {
 		kind: "camp",
 		contract: TOPOLOGY_CONTRACT_VERSION,
-		id: env,
-		name: env,
+		id,
+		name: id,
 		...(typeof config.logicalId === "string"
 			? { logicalId: config.logicalId }
 			: {}),
@@ -171,11 +172,15 @@ export function attachCampToYard(
 		);
 	const localId = origin
 		? campObject.id.slice(origin.length + 1)
-		: campObject.id;
-	const declaration = campObject.placementDeclaration ?? {
-		resolverConfig: campObject.resolverConfig,
-		resourceMappings: campObject.resourceMappings,
-	};
+		: campLocalId(campObject.id, options.providerId);
+	const declaration =
+		campObject.placementDeclaration ??
+		(origin
+			? undefined
+			: {
+					resolverConfig: campObject.resolverConfig,
+					resourceMappings: campObject.resourceMappings,
+				});
 	const mergedResolvers = mergeResolverConfig(
 		moving && declaration
 			? declaration.resolverConfig
@@ -195,7 +200,7 @@ export function attachCampToYard(
 		name: `${options.yardId}/${localId}`,
 		logicalId:
 			campObject.logicalId ?? `${options.yardId}/${options.yardId}/${localId}`,
-		placementDeclaration: declaration,
+		...(declaration !== undefined ? { placementDeclaration: declaration } : {}),
 		derivedProviderId: options.providerId,
 		enclosingYardId: options.yardId,
 		resolverConfig: mergedResolvers,
@@ -409,6 +414,25 @@ export function requireCampEnvironmentType(value: unknown): string {
 			"Camp envType must be an explicit, nonblank environment type",
 		);
 	return value;
+}
+
+function campLocalId(name: string, providerId: string): string {
+	const suffix = `-${providerId}`;
+	if (
+		name.length > suffix.length &&
+		name.toLowerCase().endsWith(suffix.toLowerCase())
+	) {
+		return name.slice(0, -suffix.length).replace(/-+$/gu, "") || name;
+	}
+	return name;
+}
+
+function inferEnvType(env: string): string {
+	if (/^(prod|production)$/i.test(env)) return "production";
+	if (/^staging$/i.test(env)) return "staging";
+	if (/^(preview|pr|ephemeral)$/i.test(env)) return "ephemeral";
+	if (/^(dev|development|local)$/i.test(env)) return "development";
+	return env;
 }
 
 function requireName(label: string, value: string): void {

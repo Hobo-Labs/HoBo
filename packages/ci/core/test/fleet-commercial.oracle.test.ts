@@ -1,12 +1,12 @@
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
+import { runnerFinancialModel } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
 import { AccountSchema } from "../src/_generated/ci_pb.js";
 import {
 	balanceRunnerProviders,
 	modelledOfferTerms,
 	runnerBudgetPolicy,
-	runnerFinancialModel,
 } from "../src/runner-routing/index.js";
 
 const terms = {

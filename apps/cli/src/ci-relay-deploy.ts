@@ -54,6 +54,18 @@ import {
 import type { CredentialResolver } from "@hobo/cd-core";
 import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
 import {
+	VercelApiError,
+	VercelEnvRefusal,
+	type VercelFetch,
+	VercelProductionDeploymentMissingError,
+	VercelPromotionUnconfirmedError,
+	VercelTransportError,
+} from "@hobo/cloud-vercel/deployment-client";
+import {
+	refusedEnvKeyReason,
+	refusedEnvValueReason,
+} from "@hobo/cloud-vercel/vercel-env-policy";
+import {
 	BINDLE_SOURCE_CANDIDATES,
 	type CommandResult,
 	compileProjectManifest,
@@ -72,8 +84,9 @@ import {
 import {
 	BUNDLED_SECRET_STORE_BINDING_FILE,
 	type ParsedSecretStoreBinding,
-} from "@hobo/identity-secret-store-claim";
+} from "@hobo/secrets-claim-adapters";
 import { githubActionsJwtSource } from "@hobo/secrets-infisical";
+import { relayServiceOf } from "@hobo/yard-vercel";
 import type { Yard } from "@hobo/yards";
 import {
 	type VercelGitDeploymentPlan,
@@ -130,23 +143,10 @@ import {
 	parseJsonObject,
 } from "./json.js";
 import {
-	createVercelClient,
-	VercelApiError,
-	VercelEnvRefusal,
-	type VercelFetch,
-	VercelProductionDeploymentMissingError,
-	VercelPromotionUnconfirmedError,
-	VercelTransportError,
-} from "./vercel-client.js";
-import {
 	createVercelDeployProvider,
 	planVercelGitDeployment,
 	type VercelDeployProviderOptions,
 } from "./vercel-deploy-provider.js";
-import {
-	refusedEnvKeyReason,
-	refusedEnvValueReason,
-} from "./vercel-env-policy.js";
 import {
 	checkoutHeadOf,
 	findStagedBuild,
@@ -685,13 +685,15 @@ export async function runCiRelayDeploy(
 
 	let placement: RelayPlacement;
 	let relayYard: Yard;
+	let service: ReturnType<typeof relayServiceOf>;
 	try {
 		const yard = await loadRelayYard(input.cwd);
 		if (yard === undefined)
 			return usage(
-				`No Yard found here for ${definition.name}. Its placement is declared in deploy/yard.ts (export default yard(...)): the provider, the project and the bindings each environment requires.`,
+				`No Yard found here for ${definition.name}. Default-export its configured provider Yard from deploy/yard.ts with the project and bindings each environment requires.`,
 			);
-		if (yard.providerId !== "vercel")
+		service = relayServiceOf(yard);
+		if (service === undefined)
 			return refused(
 				"HOBO_CI_DEPLOY_YARD_PROVIDER",
 				`Yard ${yard.name} places ${definition.name} on ${yard.providerId}; hobo ci deploy realizes Vercel Yards only.`,
@@ -979,7 +981,7 @@ export async function runCiRelayDeploy(
 	input.emitProgress(
 		`delivering ${definition.name} to Vercel project ${project} (${target}, Camp ${placement.camp}) from ${org}/${repo}@${sha ?? ref} through @hobo/cd-core`,
 	);
-	const client = createVercelClient({
+	const client = service.createClient({
 		token,
 		...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
 		...(input.sleep !== undefined ? { sleep: input.sleep } : undefined),

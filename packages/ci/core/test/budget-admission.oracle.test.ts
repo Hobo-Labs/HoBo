@@ -5,6 +5,7 @@ import {
 	BudgetReservationSchema,
 } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -148,11 +149,11 @@ oracleProperty({
 			settle: unexpected,
 			releaseUnused: unexpected,
 		};
-		const store = new LeaseStore(
-			":memory:",
-			undefined,
-			reply === "absent" ? {} : { sharedBudget: hooks },
-		);
+		const options: NonNullable<ConstructorParameters<typeof LeaseStore>[2]> = {
+			providers: oracleProviders,
+		};
+		if (reply !== "absent") options.sharedBudget = hooks;
+		const store = new LeaseStore(":memory:", undefined, options);
 		try {
 			const offers = ["a", "b"].map((id) =>
 				create(OfferSchema, {

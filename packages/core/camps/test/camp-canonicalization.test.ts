@@ -80,9 +80,19 @@ describe("camp() — identity and naming", () => {
 		);
 	});
 
-	it("preserves the Camp's authored id, including provider names", () => {
-		expect(camp("prod-aws", { envType: "prod-aws" }).id).toBe("prod-aws");
-		expect(camp("prod-azure", { envType: "prod-azure" }).id).toBe("prod-azure");
+	it("preserves an unplaced Camp name regardless of suffix", () => {
+		for (const provider of [
+			"local",
+			"aws",
+			"azure",
+			"gcp",
+			"cloudflare",
+			"oci",
+			"wasm-sandbox",
+		]) {
+			expect(camp(`prod-${provider}`).id, provider).toBe(`prod-${provider}`);
+		}
+		expect(camp("prod-AWS").id).toBe("prod-AWS");
 	});
 
 	it("keeps a name that is only a provider word", () => {
@@ -98,14 +108,13 @@ describe("camp() — identity and naming", () => {
 
 describe("camp() — explicit envType", () => {
 	it.each([
-		"prod",
-		"dev",
-		"pr-42",
-		"yard/custom",
-	])("requires an authored environment type for %s", (name) => {
-		expect(() => camp(name)).toThrow(/envType/);
-
-		expect(() => camp(name, {})).toThrow(/envType/);
+		["prod", "production"],
+		["dev", "development"],
+		["pr-42", "pr-42"],
+		["yard/custom", "custom"],
+	])("infers the environment type for %s", (name, expected) => {
+		expect(camp(name).envType).toBe(expected);
+		expect(camp(name, {}).envType).toBe(expected);
 	});
 	it.each([
 		"",
@@ -472,6 +481,16 @@ describe("attachCampToYard", () => {
 		expect(attached.derivedProviderId).toBe("aws");
 		expect(attached.enclosingYardId).toBe("eu");
 		expect(Object.isFrozen(attached)).toBe(true);
+	});
+
+	it("preserves canonical identities when an imported Yard names its provider", () => {
+		const yard = { yardId: "west", providerId: "cooperative" };
+		expect(attachCampToYard(camp("prod--cooperative"), yard).id).toBe(
+			"west/prod",
+		);
+		expect(attachCampToYard(camp("prod-other"), yard).id).toBe(
+			"west/prod-other",
+		);
 	});
 
 	it("is idempotent for the same provider", () => {

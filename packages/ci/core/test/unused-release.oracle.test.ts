@@ -6,6 +6,7 @@ import {
 } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { JobSchema, type Lease } from "../src/_generated/ci_pb.js";
 import {
 	ciExecutionDigest,
@@ -231,7 +232,10 @@ oracleProperty({
 					return firstCall ? alterReceipt(mode, receipt) : receipt;
 				},
 			};
-			let store = new LeaseStore(path, undefined, { sharedBudget });
+			let store = new LeaseStore(path, undefined, {
+				providers: oracleProviders,
+				sharedBudget,
+			});
 			cleanup.push(() => store.close());
 			store.configure(config, 0, NOW);
 			const lease = store.reservePipeline(account, pipeline, ["native"], NOW);
@@ -258,7 +262,7 @@ oracleProperty({
 			if (mode !== "not cancelled") cancel();
 			if (mode === "no parent") {
 				store.close();
-				store = new LeaseStore(path);
+				store = new LeaseStore(path, undefined, { providers: oracleProviders });
 			}
 			const started = Date.now();
 			const attempt = (target: string, proof: string) => {
@@ -311,7 +315,10 @@ oracleProperty({
 			);
 			firstCall = false;
 			store.close();
-			store = new LeaseStore(path, undefined, { sharedBudget });
+			store = new LeaseStore(path, undefined, {
+				providers: oracleProviders,
+				sharedBudget,
+			});
 			if (mode === "not cancelled") cancel();
 			const retried = attempt(id, "unused:verified");
 			store.rebuild();
@@ -389,8 +396,12 @@ oracleProperty({
 				offer.provider = "hobo-box-worker";
 				offer.backend = "isolated-container";
 				offer.runsOn = "hobo-isolated-worker";
+				offer.freeMinutes = 0;
+				offer.priceMicrosPerMinute = 0;
+				offer.budgetMicros = 0;
 			}
 			const store = new LeaseStore(":memory:", undefined, {
+				providers: oracleProviders,
 				sharedBudget: createCiSharedBudgetHooks({
 					authority: parent,
 					quoteLease,

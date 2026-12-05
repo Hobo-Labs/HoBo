@@ -1,9 +1,9 @@
 import { parseBudgetPolicy } from "@hobo/core";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { runnerFinancialModel } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
 import {
 	balanceRunnerProviders,
 	type RunnerProviderState,
-	runnerFinancialModel,
 } from "../src/runner-routing/index.js";
 
 const now = Date.UTC(2026, 10, 10, 12);

@@ -3,14 +3,16 @@ import { type BudgetPolicy, parseBudgetPolicy } from "@hobo/core";
 import { isQuoteVector, QuoteEngine } from "@hobo/economics-pricing";
 import { describe, expect, it } from "vitest";
 import {
-	balanceRunnerProviders,
 	RUNNER_FINANCIAL_MODELS,
 	RUNNER_PROVIDER_KINDS,
+	type RunnerModelId,
+	runnerFinancialModel,
+} from "../../../providers/ci/gh-actions/src/runner-financial-catalog.js";
+import {
+	balanceRunnerProviders,
 	type RunnerBalanceInput,
 	type RunnerDemand,
-	type RunnerModelId,
 	type RunnerProviderState,
-	runnerFinancialModel,
 	runnerQuoteScenario,
 } from "../src/runner-routing/index.js";
 

@@ -1,4 +1,33 @@
 export {
+	type CreateDeploymentInput,
+	type CreateGitDeploymentInput,
+	createVercelClient,
+	isProjectNotFound,
+	type SetProjectEnvInput,
+	VercelApiError,
+	type VercelClient,
+	type VercelClientOptions,
+	type VercelDeploymentFile,
+	type VercelDeploymentResult,
+	VercelEnvRefusal,
+	type VercelEnvTarget,
+	type VercelFetch,
+	type VercelFetchResponse,
+	type VercelGitSource,
+	type VercelPlannedRequest,
+	type VercelProjectEnvResult,
+	type VercelProjectResult,
+	VercelTransportError,
+	vercelEnvCreateRequest,
+	vercelEnvListRequest,
+	vercelGitDeploymentRequest,
+} from "@hobo/cloud-vercel/deployment-client";
+export {
+	isRefusedEnvKey,
+	refusedEnvKeyReason,
+	refusedEnvValueReason,
+} from "@hobo/cloud-vercel/vercel-env-policy";
+export {
 	type HostingCredentialScopeAttestation,
 	HostingCredentialScopeAttestationSchema,
 	type HostingCredentialScopeBinding,
@@ -539,41 +568,12 @@ export {
 	type TrailsCommandDeps,
 } from "./trails-command.js";
 export {
-	type CreateDeploymentInput,
-	type CreateGitDeploymentInput,
-	createVercelClient,
-	isProjectNotFound,
-	type SetProjectEnvInput,
-	VercelApiError,
-	type VercelClient,
-	type VercelClientOptions,
-	type VercelDeploymentFile,
-	type VercelDeploymentResult,
-	VercelEnvRefusal,
-	type VercelEnvTarget,
-	type VercelFetch,
-	type VercelFetchResponse,
-	type VercelGitSource,
-	type VercelPlannedRequest,
-	type VercelProjectEnvResult,
-	type VercelProjectResult,
-	VercelTransportError,
-	vercelEnvCreateRequest,
-	vercelEnvListRequest,
-	vercelGitDeploymentRequest,
-} from "./vercel-client.js";
-export {
 	createVercelDeployProvider,
 	planVercelGitDeployment,
 	type VercelDeployProviderOptions,
 	type VercelGitArtifact,
 	type VercelGitRequestPlan,
 } from "./vercel-deploy-provider.js";
-export {
-	isRefusedEnvKey,
-	refusedEnvKeyReason,
-	refusedEnvValueReason,
-} from "./vercel-env-policy.js";
 export {
 	createVerifyCommand,
 	type VerifyCommandDeps,

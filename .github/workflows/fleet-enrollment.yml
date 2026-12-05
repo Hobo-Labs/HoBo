@@ -60,8 +60,9 @@ jobs:
           sparse-checkout: |
             .github/actions/route-runner
             scripts/ci/route-runner.mts
-            scripts/ci/pool-routing.mts
+            packages/ci/core/src/fleet-overflow.ts
             packages/ci/core/src/pool-authorization.ts
+            scripts/ci/pool-routing.mts
             scripts/ci/runner-routing.mts
             .hobo/ci.json
       - id: route

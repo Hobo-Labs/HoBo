@@ -24,11 +24,10 @@ import {
 	type Lease,
 } from "./_generated/ci_pb.js";
 import {
-	type CiPolicyProvider,
 	type DesiredCiPolicy,
 	DesiredCiPolicySchema,
 } from "./_generated/policy_pb.js";
-import { isGithubLatestLabel } from "./runner-routing/tiers.js";
+import type { CiProviderRegistry } from "./provider-contract.js";
 
 declare const parsedCiPolicy: unique symbol;
 export type ParsedCiPolicy = DesiredCiPolicy & {
@@ -40,119 +39,6 @@ export type ParsedCiPolicy = DesiredCiPolicy & {
 const idPattern = /^[A-Za-z0-9_-]{1,80}$/;
 const connectionPattern = /^[A-Za-z0-9_.:/-]{1,200}$/;
 const labelPattern = /^[A-Za-z0-9_.-]{1,100}$/;
-const providers = new Set([
-	"github",
-	"blacksmith",
-	"depot",
-	"warpbuild",
-	"kubernetes",
-	"hobo-box-worker",
-	"local",
-	"vercel",
-	"azure-devops",
-	"dagger",
-	"cloudflare",
-	"agent37",
-]);
-
-const kubernetesName = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/;
-const vercelLocations = new Set(["vercel", "local", "remote"]);
-const agent37Template = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}@[1-9][0-9]{0,19}$/u;
-const agent37Hostname =
-	/^(?=.{1,253}$)(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}|\*\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,63})$/u;
-const agent37Sizes = new Set(["2:4", "4:8", "4:16", "4:32", "8:64"]);
-const agent37RegistryWildcard = /^\*\.[^.]+\.[a-z]{2}\.[a-z]{2}$/u;
-
-function agent37PoolAllowed(provider: CiPolicyProvider): boolean {
-	if (provider.capacity.case !== "pool") return false;
-	const pool = provider.capacity.value;
-	const size = pool.size;
-	const network = pool.network;
-	const budget = pool.budget;
-	if (!size || !network || !budget) return false;
-	if (!Number.isInteger(pool.minBoxes) || !Number.isInteger(pool.maxBoxes))
-		return false;
-	if (pool.minBoxes < 0 || pool.maxBoxes < pool.minBoxes) return false;
-	if (pool.maxBoxes <= 0 || pool.maxBoxes > 1000) return false;
-	if (!["default", "vm", "performance"].includes(pool.type)) return false;
-	if (!agent37Sizes.has(`${size.cpu}:${size.memory}`)) return false;
-	if (pool.type === "default" && (pool.region !== "us" || size.cpu === 8))
-		return false;
-	if (!pool.allowAboveFreeTier && pool.maxBoxes * size.memory > 32)
-		return false;
-	if (!Number.isInteger(size.disk) || size.disk < 1 || size.disk > 1024)
-		return false;
-	if (!["us", "eu", "ap-south"].includes(pool.region)) return false;
-	if (pool.template.length > 255 || !agent37Template.test(pool.template))
-		return false;
-	if (!Number.isInteger(pool.idleTtlSeconds)) return false;
-	if (pool.idleTtlSeconds < 60 || pool.idleTtlSeconds > 3600) return false;
-	if (!Number.isInteger(pool.jobTimeoutSeconds)) return false;
-	if (pool.jobTimeoutSeconds < 1 || pool.jobTimeoutSeconds > 19800)
-		return false;
-	if (pool.labels.length < 1 || pool.labels.length > 16) return false;
-	if (new Set(pool.labels).size !== pool.labels.length) return false;
-	if (
-		!pool.labels.every(
-			(label) => labelPattern.test(label) && label.toLowerCase() !== "hobo",
-		)
-	)
-		return false;
-	if (network.allow.length < 1 || network.allow.length > 100) return false;
-	if (new Set(network.allow).size !== network.allow.length) return false;
-	if (
-		!network.allow.every(
-			(entry) =>
-				agent37Hostname.test(entry) && !agent37RegistryWildcard.test(entry),
-		)
-	)
-		return false;
-	if (!Number.isSafeInteger(budget.limitMicros) || budget.limitMicros < 0)
-		return false;
-	if (budget.period !== "month" || !Number.isInteger(budget.maxCreatesPerHour))
-		return false;
-	return budget.maxCreatesPerHour >= 1 && budget.maxCreatesPerHour <= 10000;
-}
-
-function providerKindFieldsAllowed(provider: CiPolicyProvider): boolean {
-	const { capacity } = provider;
-	if (capacity.case === "pool")
-		return (
-			provider.kind === "agent37" &&
-			provider.location === undefined &&
-			agent37PoolAllowed(provider)
-		);
-	if (provider.kind === "agent37") return false;
-	const locationAllowed =
-		provider.kind === "vercel"
-			? vercelLocations.has(provider.location ?? "")
-			: provider.location === undefined;
-	switch (capacity.case) {
-		case "engine":
-			return (
-				locationAllowed &&
-				provider.kind === "kubernetes" &&
-				kubernetesName.test(capacity.value.name)
-			);
-		case "scaleSet": {
-			const { name, namespace, minRunners, maxRunners } = capacity.value;
-			return (
-				locationAllowed &&
-				provider.kind === "kubernetes" &&
-				kubernetesName.test(name) &&
-				kubernetesName.test(namespace) &&
-				Number.isInteger(minRunners) &&
-				Number.isInteger(maxRunners) &&
-				maxRunners >= 1 &&
-				maxRunners <= 1000 &&
-				minRunners <= maxRunners
-			);
-		}
-		default:
-			return locationAllowed && capacity.case === undefined;
-	}
-}
-
 export function ciBudgetPolicy(value: {
 	budgetPolicy?: JsonObject | undefined;
 }): BudgetPolicy | undefined {
@@ -276,6 +162,13 @@ export function ciBudgetSignalUpdate(
 	);
 }
 
+function freezeProviderSettings(value: JsonValue): void {
+	if (value !== null && Object(value) === value) {
+		for (const child of Object.values(value)) freezeProviderSettings(child);
+		Object.freeze(value);
+	}
+}
+
 function freezeBudgetPolicy(value: JsonObject): void {
 	Object.freeze(value.workloads);
 	if (Array.isArray(value.constraints))
@@ -299,9 +192,25 @@ function preservesAuthoredFields(
 	return input === decoded;
 }
 
-export function parseCiPolicy(json: string): ParsedCiPolicy {
+export function parseCiPolicy(
+	json: string,
+	providers: CiProviderRegistry,
+): ParsedCiPolicy {
 	const document = parseBudgetPolicyDocumentJson(json);
 	const policy = fromJson(DesiredCiPolicySchema, document);
+	const authoredProviders = Object.getOwnPropertyDescriptor(
+		Object(document),
+		"providers",
+	)?.value;
+	if (
+		Array.isArray(authoredProviders) &&
+		authoredProviders.some(
+			(provider) =>
+				Object.getOwnPropertyDescriptor(Object(provider), "location")?.value ===
+				"",
+		)
+	)
+		throw new Error("empty authored provider location");
 	if (
 		!preservesAuthoredFields(
 			document,
@@ -351,17 +260,15 @@ export function parseCiPolicy(json: string): ParsedCiPolicy {
 		if (
 			!idPattern.test(provider.id) ||
 			ids.has(provider.id) ||
-			!providers.has(provider.kind) ||
 			!connectionPattern.test(provider.connectionRef) ||
 			!labelPattern.test(provider.runsOn) ||
 			provider.runsOn.toLowerCase() === "hobo" ||
-			(provider.kind === "github" && isGithubLatestLabel(provider.runsOn)) ||
-			(provider.kind === "local" && provider.runsOn !== "hobo-local-host") ||
-			!providerKindFieldsAllowed(provider)
+			!providers.get(provider.kind)?.acceptsPolicy(provider)
 		)
 			throw new Error("invalid CI provider declaration");
 		ids.add(provider.id);
-		Object.freeze(provider.capacity.value);
+		if (provider.settings) freezeProviderSettings(provider.settings);
+		if (provider.capacity.value) Object.freeze(provider.capacity.value);
 		Object.freeze(provider.capacity);
 		Object.freeze(provider);
 	}
@@ -395,8 +302,9 @@ export function defineCiPolicy(
 	input: NonNullable<
 		Parameters<typeof create<typeof DesiredCiPolicySchema>>[1]
 	>,
+	providers: CiProviderRegistry,
 ): ParsedCiPolicy {
-	return parseCiPolicy(JSON.stringify(input));
+	return parseCiPolicy(JSON.stringify(input), providers);
 }
 
 export function effectiveCiAccount(

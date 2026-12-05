@@ -7,13 +7,8 @@ export {
 	memoryAdmitHeadroom,
 	memoryAdmitParallelCount,
 } from "./admission/memory.js";
-export {
-	hasMatchingCiBackend,
-	isCiOfferBackend,
-	parseConfiguration,
-	positiveId,
-} from "./config.js";
-export { allocationQuote } from "./decimal-allocation.js";
+export { parseConfiguration, positiveId } from "./config.js";
+export { allocationQuote, divideDecimalAtMost } from "./decimal-allocation.js";
 export {
 	accountEventPage,
 	accountOwnsJob,
@@ -99,7 +94,10 @@ export {
 	scopedBudgetSignalUpdate,
 } from "./policy.js";
 export { type CiPayerId, ciPayerId } from "./provider-account.js";
-export { providerFreeRunnerMinutes } from "./provider-allocation.js";
+export type {
+	CiProviderContract,
+	CiProviderRegistry,
+} from "./provider-contract.js";
 export {
 	ACTIVE_STATES,
 	type CiRoutingCandidateCost,

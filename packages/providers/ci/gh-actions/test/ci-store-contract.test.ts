@@ -37,6 +37,7 @@ import {
 } from "../src/isolated-worker/container-controller.js";
 import type { DockerDriver } from "../src/isolated-worker/docker-driver.js";
 import { openRelayCache } from "./relay-cache-fixtures.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 
 /** One behavioural contract for every engine behind the box worker and hosted runtime. */
 type ContractStore = HostedInboxStore &
@@ -874,7 +875,9 @@ afterAll(() => {
 });
 
 storeContract("SqliteCiStore", async () => {
-	const store = new SqliteCiStore(join(sqliteRoot, `${randomUUID()}.sqlite`));
+	const store = new SqliteCiStore(join(sqliteRoot, `${randomUUID()}.sqlite`), {
+		providers: githubCiProviders,
+	});
 	return { store, close: async () => store.close() };
 });
 
@@ -886,7 +889,7 @@ it.each([
 	const account = config.accounts[0];
 	if (!account) throw new Error("missing CI account");
 	const sqlite =
-		adapter === "sqlite" ? new SqliteCiStore(":memory:") : undefined;
+		adapter === "sqlite" ? new SqliteCiStore(":memory:", { providers: githubCiProviders }) : undefined;
 	try {
 		const store = sqlite ?? openRelayCache(config).store;
 		if (sqlite) await sqlite.configure(config, 0, NOW);
@@ -942,7 +945,7 @@ it.each([
 	offer.freeMinutes = 100;
 	offer.validUntil = "2026-11-02T13:00:00Z";
 	const sqlite =
-		adapter === "sqlite" ? new SqliteCiStore(":memory:") : undefined;
+		adapter === "sqlite" ? new SqliteCiStore(":memory:", { providers: githubCiProviders }) : undefined;
 	try {
 		const store = sqlite ?? openRelayCache(config).store;
 		if (store instanceof SqliteCiStore) await store.configure(config, 0, NOW);
@@ -978,7 +981,7 @@ it.each([
 
 it("reads a lease's events on SQLite through the lease index, never by walking the journal", async () => {
 	const path = join(sqliteRoot, `${randomUUID()}.sqlite`);
-	const store = new SqliteCiStore(path);
+	const store = new SqliteCiStore(path, { providers: githubCiProviders });
 	const other = new DatabaseSync(path);
 	try {
 		const { revision } = await store.configure(configuration(), 0, NOW);
@@ -1014,7 +1017,7 @@ it("reads a lease's events on SQLite through the lease index, never by walking t
 
 it("reads an account's events on SQLite through the account index, never by walking the journal", async () => {
 	const path = join(sqliteRoot, `${randomUUID()}.sqlite`);
-	const store = new SqliteCiStore(path);
+	const store = new SqliteCiStore(path, { providers: githubCiProviders });
 	const other = new DatabaseSync(path);
 	try {
 		await store.putControlRecord("first", "hobo-labs", "{}", NOW);
@@ -1061,7 +1064,7 @@ it.each([
 	const account = config.accounts[0];
 	if (!account) throw new Error("missing isolated account");
 	const sqlite =
-		adapter === "sqlite" ? new SqliteCiStore(":memory:") : undefined;
+		adapter === "sqlite" ? new SqliteCiStore(":memory:", { providers: githubCiProviders }) : undefined;
 	try {
 		const store = sqlite ?? openRelayCache(config).store;
 		if (sqlite) await sqlite.configure(config, 0, NOW);

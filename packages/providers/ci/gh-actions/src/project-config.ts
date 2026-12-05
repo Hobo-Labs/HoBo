@@ -20,6 +20,7 @@ import {
 	CiProjectDocumentSchema,
 	resolveCiProjectReferences,
 } from "./project-schema.js";
+import { githubCiProviders } from "./provider-contracts.js";
 import {
 	findRawSecrets,
 	type RunnerIntegration,
@@ -276,7 +277,10 @@ export function parseCiProjectConfig(
 								),
 							),
 						),
-						policy: parseCiPolicy(JSON.stringify(entry.policy)),
+						policy: parseCiPolicy(
+							JSON.stringify(entry.policy),
+							githubCiProviders,
+						),
 					}),
 				];
 			}),

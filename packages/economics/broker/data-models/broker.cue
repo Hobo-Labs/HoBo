@@ -52,16 +52,13 @@ import "list"
 	publisher?:             #DeliveryPublisher
 }
 
-#ConnectorKind: "github-app" | "pulumi" | "azure" | "vercel" | "cloudflare" | "agent37" | "custom"
+#ConnectorKind: string & =~"^[^[:space:]]+$"
 
 #ConnectorConfig: {
 	id:           string & !=""
 	kind:         #ConnectorKind
 	display_name: string & !=""
 	settings: {[string]: string}
-	if kind == "agent37" {
-		settings: workspaceId: string & !=""
-	}
 	// A reference into the token broker / secret store, never a raw secret.
 	credential_ref?: string
 	enabled:         bool | *true

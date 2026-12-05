@@ -109,6 +109,7 @@ reports/mutation/
 .stryker-tmp/
 # TanStack Oracles builds temporary copies of source during gap checks.
 .oracle-gaps-*/
+.oracle-tmp-*/
 
 # vitest coverage lane output (pnpm run test:coverage)
 .coverage/

@@ -24,7 +24,10 @@ import {
 } from "../src/index.js";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
-const catalog = loadPatternCatalog();
+const providerPattern = fileURLToPath(
+	new URL("../../../providers/cloud/azure/atoms/", import.meta.url),
+);
+const catalog = loadPatternCatalog({ providerAtomRoots: [providerPattern] });
 const roots: string[] = [];
 
 function setup() {
@@ -162,10 +165,10 @@ describe("yard pattern application", () => {
 			peerCamp: "api",
 		});
 		const result = readFileSync(join(root, "yard.ts"), "utf8");
-		expect(result).toContain('provider: "azure"');
+		expect(result).toContain("provider: AZURE_PROVIDER_TARGET");
 		expect(result).toContain('"private"');
 		expect(result).not.toContain('"shared"');
-		expect(result).toContain('camp("prod", { envType: "staging" })');
+		expect(result).toContain('camp("prod")');
 		expect(result).toContain('camp("api", { envType: "staging" })');
 	});
 
@@ -246,7 +249,7 @@ describe("yard pattern application", () => {
 	it("rejects dynamic topology without changing the source", () => {
 		const root = setup();
 		const source =
-			'import { yard } from "@hobo/yards";\nexport const topology = yard("shop-yard", { network: getNetworks(), camps: [] });\n';
+			'import { yard } from "@hobo/yards/catalog";\nexport const topology = yard("shop-yard", { network: getNetworks(), camps: [] });\n';
 		writeFileSync(join(root, "yard.ts"), source);
 		expect(() =>
 			apply(root, "camp.colocate", { envType: "staging", name: "shop" }),
@@ -258,7 +261,7 @@ describe("yard pattern application", () => {
 		const root = setup();
 		writeFileSync(
 			join(root, "yard.ts"),
-			'import { yard } from "@hobo/yards";\nexport const topology = yard("shop-yard", { provider: "local", regions: ["west"], labels: { team: "core" }, camps: [] });\n',
+			'import { yard } from "@hobo/yards/catalog";\nexport const topology = yard("shop-yard", { provider: "local", regions: ["west"], labels: { team: "core" }, camps: [] });\n',
 		);
 		apply(root, "camp.colocate", {
 			envType: "staging",
@@ -274,14 +277,14 @@ describe("yard pattern application", () => {
 	it("rejects conflicting bindings and imports without changing the source", () => {
 		const root = setup();
 		const source =
-			'import { yard } from "@hobo/yards";\nconst camp = () => null;\nexport const topology = yard("shop-yard", { provider: "local", network: [], camps: [] });\n';
+			'import { yard } from "@hobo/yards/catalog";\nconst camp = () => null;\nexport const topology = yard("shop-yard", { provider: "local", network: [], camps: [] });\n';
 		writeFileSync(join(root, "yard.ts"), source);
 		expect(() =>
 			apply(root, "camp.colocate", { envType: "staging", name: "shop" }),
 		).toThrow(/import camp conflicts/u);
 		expect(readFileSync(join(root, "yard.ts"), "utf8")).toBe(source);
 		const renamed =
-			'import { yard } from "@hobo/yards";\nexport const other = yard("shop-yard", { provider: "local", network: [], camps: [] });\n';
+			'import { yard } from "@hobo/yards/catalog";\nexport const other = yard("shop-yard", { provider: "local", network: [], camps: [] });\n';
 		writeFileSync(join(root, "yard.ts"), renamed);
 		expect(() =>
 			apply(root, "yard.azure", { envType: "staging", name: "shop" }),
@@ -292,7 +295,7 @@ describe("yard pattern application", () => {
 	it("rejects a dynamic provider even when the added pattern has no provider", () => {
 		const root = setup();
 		const source =
-			'import { yard } from "@hobo/yards";\nexport const topology = yard("shop-yard", { provider: getProvider(), network: [], camps: [] });\n';
+			'import { yard } from "@hobo/yards/catalog";\nexport const topology = yard("shop-yard", { provider: getProvider(), network: [], camps: [] });\n';
 		writeFileSync(join(root, "yard.ts"), source);
 		expect(() =>
 			apply(root, "camp.colocate", { envType: "staging", name: "shop" }),
@@ -300,21 +303,14 @@ describe("yard pattern application", () => {
 		expect(readFileSync(join(root, "yard.ts"), "utf8")).toBe(source);
 	});
 
-	it("adds a missing camp import when extending a simple yard", () => {
+	it("refuses an unsupported catalog import", () => {
 		const root = setup();
 		writeFileSync(
 			join(root, "yard.ts"),
 			'import { yard } from "@hobo/yards";\nexport const topology = yard("shop-yard", { provider: "local", network: [], camps: [] });\n',
 		);
-		apply(root, "camp.colocate", {
-			envType: "staging",
-			name: "shop",
-			peerCamp: "api",
-		});
-		const result = readFileSync(join(root, "yard.ts"), "utf8");
-		expect(result).toMatch(
-			/import\s*\{\s*camp\s*\}\s*from\s*["']@hobo\/camps["']/u,
-		);
-		expect(result).toContain('camp("api", { envType: "staging" })');
+		expect(() =>
+			apply(root, "camp.colocate", { envType: "staging", name: "shop" }),
+		).toThrow(/yard catalog must be imported/u);
 	});
 });

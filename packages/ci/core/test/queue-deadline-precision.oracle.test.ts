@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	CiEventSchema,
 	ConfigurationSchema,
@@ -102,6 +103,7 @@ oracleProperty({
 			config.connections = [binding];
 			let clock = first;
 			const store = new LeaseStore(":memory:", undefined, {
+				providers: oracleProviders,
 				sharedBudget: createCiSharedBudgetHooks({
 					authority: parent,
 					quoteLease,
@@ -235,7 +237,9 @@ oracleProperty({
 		try {
 			const { account } = createBudgetStoreFixture(cleanup);
 			const db = new DatabaseSync(":memory:");
-			const store = new LeaseStore(":memory:", db);
+			const store = new LeaseStore(":memory:", db, {
+				providers: oracleProviders,
+			});
 			cleanup.push(() => store.close());
 			const authoredDeadlines = new Map([
 				["invalid authored deadline", "malformed"],

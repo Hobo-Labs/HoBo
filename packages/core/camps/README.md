@@ -1,32 +1,21 @@
 # @hobo/camps
 
-`camp(name, { envType })` declares a provider-neutral environment. Set
-`envType` explicitly for placement and policy, for example
-`camp("prod-eu", { envType: "production" })`. The Yard supplies its cloud
-provider when it attaches a Camp. Set `runtimeRequirements` to name the
-runtimes a Camp needs. Use `resourceMappings` to select a class or resolver
-within the Yard provider. Bindles reach Camps through deployment requests.
-
-`resolveLocalBindings` resolves resource references in a local Camp's
-`WiringManifest` using the supplied `BindingResolverPort`. See the
-[architecture notes](./ADR.md) and the [yard-first placement ADR](../../docs/design/adr/yard-first-placement.md).
-
-Camps are provider-neutral until attached to a Yard and can move between Yards
-via Trails. The Yard owns provider selection; Camps do not own Bindles.
+`camp()` describes an environment independently of its host. When a configured Yard hosts the Camp, the placement records its provider. A Trail can move the Camp between Yards. `resolveLocalBindings` supports offline Camp development.
 
 Give a Camp a `logicalId` to identify it across independently declared Yard
 placements. Its `id` identifies the current placement, and the Yard determines
 its provider. Attaching an existing Camp to a new Yard retains its logical ID
-and its authored configuration while deriving the new Yard's provider:
+and its authored configuration. Here the imported Vercel factory configures two placements of the same production Camp. Both share its logical ID.
 
 ```ts
 import { camp } from "@hobo/camps";
-import { yard } from "@hobo/yards";
+import { defineStation } from "@hobo/stations/yard";
+import { Yard } from "@hobo/yard-vercel";
 
-const production = camp("production", { envType: "production", logicalId: "checkout/production" });
-const east = yard("east", { provider: "aws", camps: [production] });
-const west = yard("west", { provider: "gcp", camps: [production] });
-// Both placements have logicalId "checkout/production".
+const production = camp("production", { logicalId: "checkout/production" });
+const east = Yard({ name: "east", regions: ["iad1"], camps: [production] });
+const west = Yard({ name: "west", regions: ["sfo1"], camps: [production] });
+export default defineStation("checkout", { yards: [east, west] });
 ```
 
 Declare only the current placement in a CD topology. A live move additionally

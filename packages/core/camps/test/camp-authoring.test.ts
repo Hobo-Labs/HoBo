@@ -78,14 +78,15 @@ describe("a Camp may not select a provider", () => {
 		).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
 	});
 
-	it("points at yard() in the remediation", () => {
-		try {
-			camp("prod", { envType: "production", defaultProvider: {} } as never);
-		} catch (error) {
-			expect((error as { remediation?: string }).remediation).toMatch(
-				/yard\(/u,
-			);
-		}
+	it("directs placement to the configured Yard in a Station", () => {
+		expect(() => camp("prod", { defaultProvider: {} } as never)).toThrow(
+			expect.objectContaining({
+				code: CAMP_PROVIDER_SELECTION_FORBIDDEN,
+				remediation: expect.stringContaining(
+					"defineStation(name, { yards: [configuredYard] }) from @hobo/stations/yard",
+				),
+			}),
+		);
 	});
 
 	it("refuses a provider-shaped label", () => {
@@ -215,8 +216,32 @@ describe("canonicalization", () => {
 		expect(Object.isFrozen(built.require)).toBe(true);
 	});
 
-	it("keeps a provider name as the Camp id", () => {
-		expect(camp("aws", { envType: "aws" }).id).toBe("aws");
+	it("keeps the unplaced name until the Yard is known", () => {
+		const built = camp("prod-aws");
+		expect(built.id).toBe("prod-aws");
+		expect(built.env).toBe("prod-aws");
+	});
+
+	it.each([
+		"local",
+		"aws",
+		"azure",
+		"gcp",
+		"cloudflare",
+		"oci",
+		"wasm-sandbox",
+		"cooperative",
+	])("qualifies the suffix -%s with its owning Yard", (provider) => {
+		expect(
+			attachCampToYard(camp(`prod-${provider}`), {
+				yardId: "edge",
+				providerId: provider,
+			}).id,
+		).toBe("edge/prod");
+	});
+
+	it("does not strip a suffix that is the whole name", () => {
+		expect(camp("aws").id).toBe("aws");
 	});
 
 	it("leaves an unrelated suffix alone", () => {

@@ -4,10 +4,8 @@ import { test } from "vitest";
 import {
 	DATA_STORE_ENGINES,
 	DATA_STORE_OFFERING_IDS,
-	DATA_STORE_PROVIDERS,
 	type DataStoreProviderProfile,
 	dataStoreOffering,
-	engineOfDataStoreProvider,
 	matchDataStoreOfferings,
 	parseDataStoreOfferingId,
 	parseDataStoreProvider,
@@ -75,8 +73,8 @@ test("require negotiation fails closed on an offering outside native + fallbacks
 });
 
 test("resolve picks the first profile that satisfies the request", () => {
-	const supabase = parseDataStoreProviderProfile({
-		provider: "supabase-postgres",
+	const custom = parseDataStoreProviderProfile({
+		provider: "team/ledger",
 		offerings: [
 			{ id: "sql.relational" },
 			{ id: "sql.transactions" },
@@ -84,13 +82,13 @@ test("resolve picks the first profile that satisfies the request", () => {
 			{ id: "backup.pitr" },
 		],
 	});
-	const resolved = resolveDataStore([sqliteProfile(), supabase], {
+	const resolved = resolveDataStore([sqliteProfile(), custom], {
 		features: ["sql.relational", "replica.read"],
 		negotiation: "require",
 	});
 	assert.equal(resolved.kind, "resolved");
 	if (resolved.kind !== "resolved") return;
-	assert.equal(resolved.provider, "supabase-postgres");
+	assert.equal(resolved.provider, "team/ledger");
 	assert.deepEqual(resolved.strategy, ["sql.relational", "replica.read"]);
 });
 
@@ -108,45 +106,65 @@ test("dataStoreOffering helper defaults to stable + real", () => {
 	assert.equal(entry.fidelity, "real");
 });
 
-test("an engine is a different fact from a product (ADR-0177)", () => {
-	assert.equal(engineOfDataStoreProvider("sqlite-local"), "sqlite");
-	assert.equal(engineOfDataStoreProvider("cloudflare-d1"), "sqlite");
-	assert.equal(engineOfDataStoreProvider("supabase-postgres"), "postgres");
-	assert.equal(engineOfDataStoreProvider("azure-sql"), "sqlserver");
-});
-
-test("only a specific product selects its data-store engine", () => {
-	for (const family of ["aws-rds", "gcp-cloudsql"]) {
-		assert.throws(() => parseDataStoreProvider(family), /provider/u);
-	}
-	assert.equal(engineOfDataStoreProvider("aws-rds-postgres"), "postgres");
-	assert.equal(engineOfDataStoreProvider("gcp-cloudsql-postgres"), "postgres");
-	assert.equal(engineOfDataStoreProvider("other"), "other");
-});
-
 test("the engine vocabulary is closed", () => {
 	assert.deepEqual(
 		[...DATA_STORE_ENGINES],
 		["sqlite", "postgres", "sqlserver", "mysql", "mongodb", "other"],
 	);
 });
-test("every exported provider and offering id round-trips through its parser", () => {
-	for (const id of DATA_STORE_PROVIDERS) {
-		assert.equal(parseDataStoreProvider(JSON.parse(JSON.stringify(id))), id);
+
+const ORIGINAL_OFFERINGS = [
+	"sql.relational",
+	"sql.transactions",
+	"kv.point",
+	"blob.object",
+	"journal.event-stream",
+	"cdc.stream",
+	"replica.read",
+	"backup.pitr",
+	"migrate.dual-write",
+	"observe.lag",
+] as const;
+
+test("original offerings still parse in their original order", () => {
+	for (const id of ORIGINAL_OFFERINGS) {
+		assert.equal(parseDataStoreOfferingId(id), id);
 	}
+	assert.deepEqual(
+		DATA_STORE_OFFERING_IDS.slice(0, ORIGINAL_OFFERINGS.length),
+		ORIGINAL_OFFERINGS,
+	);
+});
+
+test("every exported offering id round-trips through its parser", () => {
 	for (const id of DATA_STORE_OFFERING_IDS) {
 		assert.equal(parseDataStoreOfferingId(JSON.parse(JSON.stringify(id))), id);
 	}
-	assert.equal(new Set(DATA_STORE_PROVIDERS).size, DATA_STORE_PROVIDERS.length);
 	assert.equal(
 		new Set(DATA_STORE_OFFERING_IDS).size,
 		DATA_STORE_OFFERING_IDS.length,
 	);
 });
 
-test("a product profile survives a JSON round trip", () => {
+test("accepts provider-owned identifiers and refuses malformed identities", () => {
+	for (const id of ["@team/archive", "lab:db", "team/ledger"]) {
+		assert.equal(parseDataStoreProvider(id), id);
+	}
+	for (const malformed of [
+		null,
+		5,
+		"",
+		"two words",
+		"trailing ",
+		"line\nfeed",
+	]) {
+		assert.throws(() => parseDataStoreProvider(malformed), /provider/u);
+	}
+});
+
+test("a profile written with the new ids survives a JSON round trip", () => {
 	const profile = parseDataStoreProviderProfile({
-		provider: "aws-aurora-postgres",
+		provider: "team/archive-replica",
 		offerings: [
 			{ id: "sql.relational" },
 			{ id: "auth.identity-token", features: [" iam "] },
@@ -161,9 +179,9 @@ test("a product profile survives a JSON round trip", () => {
 	assert.deepEqual(profile.offerings[1]?.features, ["iam"]);
 });
 
-test("a product profile requires evidence for each requested feature", () => {
+test("provider fallback requirements do not satisfy missing features", () => {
 	const profile = parseDataStoreProviderProfile({
-		provider: "aws-rds-postgres",
+		provider: "team/archive",
 		offerings: [{ id: "sql.relational" }, { id: "replica.read" }],
 	});
 	assert.deepEqual(profile.fallbacks, [

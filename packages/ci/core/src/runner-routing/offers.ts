@@ -13,40 +13,8 @@ import {
 } from "../provider-account.js";
 import { ACTIVE_STATES, shouldCountLocalUsage } from "../routing.js";
 import type { RunnerProviderState } from "./balance.js";
-import {
-	RUNNER_FINANCIAL_MODELS,
-	type RunnerFinancialModel,
-} from "./models.js";
+import type { RunnerFinancialModel, RunnerOfferCatalog } from "./models.js";
 import { type RunnerCommercialState, usdToMicrosCeil } from "./pricing.js";
-
-type OfferIdentity = Readonly<{
-	provider: string;
-	backend: string;
-	runsOn: string;
-}>;
-
-function isIsolatedHost(offer: OfferIdentity): boolean {
-	return (
-		offer.provider === "hobo-box-worker" &&
-		offer.backend === "isolated-container"
-	);
-}
-
-export function runnerModelForOffer(
-	offer: OfferIdentity,
-): RunnerFinancialModel | undefined {
-	if (isIsolatedHost(offer))
-		return RUNNER_FINANCIAL_MODELS.find((model) => model.id === "hobo-box");
-	// A Dagger engine or a Sandbox under the same provider hosts no runner a
-	// job's label could reach.
-	if (offer.backend !== "gh-actions") return undefined;
-	return RUNNER_FINANCIAL_MODELS.find(
-		(model) =>
-			model.provider === offer.provider &&
-			model.binding === "label" &&
-			model.runsOn === offer.runsOn,
-	);
-}
 
 export function modelledOfferTerms(model: RunnerFinancialModel) {
 	const priceMicrosPerMinute = usdToMicrosCeil(model.usdPerMinute);
@@ -71,6 +39,7 @@ function usdFromMicros(micros: number): string {
 }
 
 export type RunnerAccountFacts = Readonly<{
+	catalog: RunnerOfferCatalog;
 	poolLabel: string;
 	extraPoolLabels?: readonly string[];
 	unhealthyOfferIds?: ReadonlySet<string>;
@@ -130,9 +99,9 @@ export function runnerProvidersFromAccount(
 	)
 		return [];
 	return account.offers.flatMap((offer) => {
-		const base = runnerModelForOffer(offer);
+		const base = facts.catalog.modelForOffer(offer);
 		if (!base) return [];
-		const isolated = isIsolatedHost(offer);
+		const isolated = base.binding === "inject";
 		const payerLeases = leases.filter(
 			(lease) =>
 				lease.provider === offer.provider &&
@@ -153,14 +122,13 @@ export function runnerProvidersFromAccount(
 			concurrency: _catalogCeiling,
 			...structural
 		} = base;
-		const classes = isolated
-			? []
-			: RUNNER_FINANCIAL_MODELS.filter(
-					(candidate) =>
-						candidate.provider === base.provider &&
-						candidate.binding === base.binding &&
-						candidate.runsOn === base.runsOn,
-				);
+		const classes = facts.catalog.models.filter(
+			(candidate) =>
+				!isolated &&
+				candidate.provider === base.provider &&
+				candidate.binding === base.binding &&
+				candidate.runsOn === base.runsOn,
+		);
 		const observed: RunnerFinancialModel = {
 			...structural,
 			eligibility: {

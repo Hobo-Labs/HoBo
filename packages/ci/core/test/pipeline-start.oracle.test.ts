@@ -3,6 +3,7 @@ import { clone } from "@bufbuild/protobuf";
 import { BudgetAdmissionDeniedError } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import desired from "../data-models/fixtures/valid/desired-policy.json" with {
 	type: "json",
 };
@@ -145,13 +146,19 @@ oracleProperty({
 				}),
 			};
 			const path = join(directory, "ci.sqlite");
-			let store = new LeaseStore(path, undefined, options);
+			let store = new LeaseStore(path, undefined, {
+				providers: oracleProviders,
+				...options,
+			});
 			cleanup.push(() => store.close());
 			store.configure(config, 0, NOW);
 			const allowed = mode === "unbound offer" ? ["elsewhere"] : ["native"];
 			const lease = store.reservePipeline(account, pipeline, allowed, NOW);
 			store.close();
-			store = new LeaseStore(path, undefined, options);
+			store = new LeaseStore(path, undefined, {
+				providers: oracleProviders,
+				...options,
+			});
 			const repeated = store.reservePipeline(
 				account,
 				clone(PipelineSchema, pipeline),
@@ -503,11 +510,10 @@ oracleProperty({
 				},
 			};
 			const db = join(directory, "ci.sqlite");
-			let store = new LeaseStore(
-				db,
-				undefined,
-				setup === "no parent" ? {} : { sharedBudget: hooks },
-			);
+			const options: NonNullable<ConstructorParameters<typeof LeaseStore>[2]> =
+				{ providers: oracleProviders };
+			if (setup !== "no parent") options.sharedBudget = hooks;
+			let store = new LeaseStore(db, undefined, options);
 			cleanup.push(() => store.close());
 			if (setup !== "unconfigured") store.configure(config, 0, NOW);
 			const allowed =
@@ -528,7 +534,7 @@ oracleProperty({
 				}
 				if (command === "detach parent") {
 					store.close();
-					store = new LeaseStore(db);
+					store = new LeaseStore(db, undefined, { providers: oracleProviders });
 					return "";
 				}
 				if (command === "rebuild") {

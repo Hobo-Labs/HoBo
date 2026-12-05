@@ -12,6 +12,7 @@ import { z } from "zod";
 import { createCiRelayClient } from "../src/client.js";
 import { signIngressForward } from "../src/ingress-forward.js";
 import { startRelayFromEnvironment } from "../src/main.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { config, job, NOW, SECRET } from "./fixtures.js";
 
 async function freePort(): Promise<number> {
@@ -147,7 +148,7 @@ describe("local relay endpoint", () => {
 		const path = join(directory, "relay.sqlite");
 		try {
 			// What the previous local relay kept on disk: the lease journal only.
-			const previous = new LeaseStore(path);
+			const previous = new LeaseStore(path, undefined, { providers: githubCiProviders });
 			const configuration = config();
 			const account = configuration.accounts[0];
 			if (!account) throw new Error("fixture account missing");
@@ -159,7 +160,7 @@ describe("local relay endpoint", () => {
 			const events = previous.events().length;
 			previous.close();
 
-			const store = new SqliteCiStore(path);
+			const store = new SqliteCiStore(path, { providers: githubCiProviders });
 			try {
 				expect((await store.configuration())?.revision).toBe(1);
 				expect((await store.all()).map((entry) => entry.id)).toEqual([
@@ -192,7 +193,7 @@ describe("local relay endpoint", () => {
 				store.close();
 			}
 
-			const reopened = new LeaseStore(path);
+			const reopened = new LeaseStore(path, undefined, { providers: githubCiProviders });
 			try {
 				expect(reopened.all().map((entry) => entry.id)).toEqual([lease.id]);
 				expect(reopened.pendingJobs()).toHaveLength(1);

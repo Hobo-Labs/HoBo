@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { PipelineResultSchema } from "../src/_generated/ci_pb.js";
 import {
 	ciReservationId,
@@ -110,6 +111,7 @@ oracleProperty({
 					proof.providerAccounts[0].liabilityMicros === lease.paidMicros,
 			});
 			const store = new LeaseStore(":memory:", undefined, {
+				providers: oracleProviders,
 				sharedBudget: hooks,
 			});
 			cleanup.push(() => store.close());
@@ -313,7 +315,10 @@ oracleProperty({
 				now: () => NOW,
 			});
 			const file = join(directory, "ci.sqlite");
-			const store = new LeaseStore(file, undefined, { sharedBudget: hooks });
+			const store = new LeaseStore(file, undefined, {
+				providers: oracleProviders,
+				sharedBudget: hooks,
+			});
 			cleanup.push(() => store.close());
 			store.configure(config, 0, NOW);
 			const lease = store.reservePipeline(account, pipeline, ["native"], NOW);
@@ -328,7 +333,10 @@ oracleProperty({
 					"ci.PipelineStarted",
 					NOW,
 				);
-			const writer = mode === "no authority" ? new LeaseStore(file) : store;
+			const writer =
+				mode === "no authority"
+					? new LeaseStore(file, undefined, { providers: oracleProviders })
+					: store;
 			if (writer !== store) cleanup.push(() => writer.close());
 			const before = [store.journalHead(), parent.read(NOW).reservedMicros];
 			const amount =

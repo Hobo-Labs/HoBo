@@ -35,23 +35,7 @@ export type DataStoreOfferingId =
 	| "auth.identity-token"
 	| "tls.public-ca";
 
-export type DataStoreProvider =
-	| "sqlite-local"
-	| "cloudflare-d1"
-	| "supabase-postgres"
-	| "azure-sql"
-	| "neon-postgres"
-	| "prisma-postgres"
-	| "pgedge-cloud"
-	| "planetscale-postgres"
-	| "azure-postgres-flexible"
-	| "azure-horizondb"
-	| "aws-rds-postgres"
-	| "aws-aurora-postgres"
-	| "gcp-cloudsql-postgres"
-	| "gcp-alloydb"
-	| "self-hosted-postgres"
-	| "other";
+export type DataStoreProvider = string;
 
 export const DATA_STORE_ENGINES = Object.freeze([
 	"sqlite",
@@ -63,32 +47,6 @@ export const DATA_STORE_ENGINES = Object.freeze([
 ] as const);
 
 export type DataStoreEngine = (typeof DATA_STORE_ENGINES)[number];
-
-const PROVIDER_ENGINES: Readonly<Record<DataStoreProvider, DataStoreEngine>> =
-	Object.freeze({
-		"sqlite-local": "sqlite",
-		"cloudflare-d1": "sqlite",
-		"supabase-postgres": "postgres",
-		"azure-sql": "sqlserver",
-		"neon-postgres": "postgres",
-		"prisma-postgres": "postgres",
-		"pgedge-cloud": "postgres",
-		"planetscale-postgres": "postgres",
-		"azure-postgres-flexible": "postgres",
-		"azure-horizondb": "postgres",
-		"aws-rds-postgres": "postgres",
-		"aws-aurora-postgres": "postgres",
-		"gcp-cloudsql-postgres": "postgres",
-		"gcp-alloydb": "postgres",
-		"self-hosted-postgres": "postgres",
-		other: "other",
-	});
-
-export function engineOfDataStoreProvider(
-	provider: DataStoreProvider,
-): DataStoreEngine {
-	return PROVIDER_ENGINES[provider];
-}
 
 export type DataStoreOffering = ResourceOffering<DataStoreOfferingId>;
 
@@ -147,31 +105,8 @@ const OFFERINGS = new Set<DataStoreOfferingId>([
 	"tls.public-ca",
 ]);
 
-const PROVIDERS = new Set<DataStoreProvider>([
-	"sqlite-local",
-	"cloudflare-d1",
-	"supabase-postgres",
-	"azure-sql",
-	"neon-postgres",
-	"prisma-postgres",
-	"pgedge-cloud",
-	"planetscale-postgres",
-	"azure-postgres-flexible",
-	"azure-horizondb",
-	"aws-rds-postgres",
-	"aws-aurora-postgres",
-	"gcp-cloudsql-postgres",
-	"gcp-alloydb",
-	"self-hosted-postgres",
-	"other",
-]);
-
 export const DATA_STORE_OFFERING_IDS: readonly DataStoreOfferingId[] =
 	Object.freeze([...OFFERINGS]);
-
-export const DATA_STORE_PROVIDERS: readonly DataStoreProvider[] = Object.freeze(
-	[...PROVIDERS],
-);
 
 const STABILITIES = new Set<OfferingStability>([
 	"stable",
@@ -205,7 +140,10 @@ export function parseDataStoreProvider(
 	value: JsonValue | undefined,
 	path = "provider",
 ): DataStoreProvider {
-	return enumValue(value, PROVIDERS, path, DataStoreOfferingParseError);
+	if (!isJsonString(value) || !/^[^\p{Z}\p{Cc}\uFEFF]+$/u.test(value)) {
+		throw new DataStoreOfferingParseError(path, "provider identifier", value);
+	}
+	return value;
 }
 
 export function parseDataStoreOffering(

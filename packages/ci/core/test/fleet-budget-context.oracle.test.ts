@@ -1,10 +1,10 @@
 import { parseBudgetPolicy } from "@hobo/core";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { runnerFinancialModel } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
 import {
 	balanceRunnerProviders,
 	type RunnerBalanceInput,
 	type RunnerProviderState,
-	runnerFinancialModel,
 } from "../src/runner-routing/index.js";
 
 const now = "2026-11-10T12:00:00.000Z";

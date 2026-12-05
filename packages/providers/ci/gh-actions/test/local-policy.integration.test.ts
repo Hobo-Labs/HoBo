@@ -20,6 +20,7 @@ import {
 	ciEnvironmentPolicySha256,
 	parseCiProjectConfig,
 } from "../src/project-config.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import {
 	controlHttp,
 	initialConfiguration,
@@ -278,7 +279,9 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 		running = undefined;
 		// With the relay stopped, the read model is rebuilt from the event log of
 		// the same file: the policy revision and the desired-policy record survive.
-		const journal = new LeaseStore(db);
+		const journal = new LeaseStore(db, undefined, {
+			providers: githubCiProviders,
+		});
 		try {
 			journal.rebuild();
 			expect(journal.configuration()?.revision).toBe(before.revision);

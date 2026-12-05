@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	ConnectionSchema,
 	JobSchema,
@@ -162,7 +163,10 @@ oracleProperty({
 					},
 				},
 			};
-			let store = new LeaseStore(path, undefined, options);
+			let store = new LeaseStore(path, undefined, {
+				providers: oracleProviders,
+				...options,
+			});
 			cleanup.push(() => store.close());
 			store.configure(config, 0, NOW);
 			const reservation = store.reserve(account, job, NOW);
@@ -205,7 +209,7 @@ oracleProperty({
 			};
 			if (reply === "unavailable") {
 				store.close();
-				store = new LeaseStore(path);
+				store = new LeaseStore(path, undefined, { providers: oracleProviders });
 			}
 			let error = "";
 			try {
@@ -254,7 +258,10 @@ oracleProperty({
 			const first = snapshot();
 			firstAttempt = false;
 			store.close();
-			store = new LeaseStore(path, undefined, options);
+			store = new LeaseStore(path, undefined, {
+				providers: oracleProviders,
+				...options,
+			});
 
 			store.settle(
 				id,

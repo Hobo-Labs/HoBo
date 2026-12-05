@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	AccountSchema,
 	JobSchema,
@@ -212,7 +213,9 @@ oracleProperty({
 	},
 	model: expected,
 	driver(h, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const account = create(AccountSchema, {
 				id: "ci",
@@ -430,7 +433,7 @@ const fixture = readFileSync(
 	"utf8",
 );
 function readyRunner() {
-	const config = parseConfiguration(fixture);
+	const config = parseConfiguration(fixture, oracleProviders);
 	const a = config.accounts[0];
 	const o = a?.offers[0];
 	if (!a || !o) throw new Error("missing configured runner");
@@ -566,7 +569,9 @@ oracleProperty({
 		};
 	},
 	driver(h, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const { config, account: a } = readyRunner();
 			const connection = config.connections[0];
@@ -837,7 +842,9 @@ oracleProperty({
 	label: (field) => field,
 	model: (field) => (field === "linked" ? clock(2500) : ""),
 	driver(field, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const { config, sibling, demand } = neighboringRunners();
 			sibling.budgetPolicy = {
@@ -939,7 +946,9 @@ oracleProperty({
 		};
 	},
 	driver(state, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const { config, account, sibling, demand } = neighboringRunners();
 			store.configure(config, 0, now);
@@ -1061,7 +1070,9 @@ oracleProperty({
 					pending: 0,
 				},
 	driver(field, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			if (field === "no configuration") {
 				const demand = create(JobSchema, {
@@ -1204,7 +1215,9 @@ oracleProperty({
 		};
 	},
 	driver({ field, expired }, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const { account } = readyRunner();
 			const original = create(JobSchema, {

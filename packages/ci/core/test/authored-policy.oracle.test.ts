@@ -1,6 +1,7 @@
 import type { JsonObject } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import fixture from "../data-models/fixtures/valid/desired-policy.json" with {
 	type: "json",
 };
@@ -66,7 +67,7 @@ const validHistory = fc.record({
 });
 function checkDoc(json: string) {
 	try {
-		const parsed = parseCiPolicy(json);
+		const parsed = parseCiPolicy(json, oracleProviders);
 		const first = parsed.providers[0];
 		if (!first) return "missing provider";
 		return {
@@ -93,11 +94,7 @@ function checkDoc(json: string) {
 }
 oracleProperty({
 	id: "ci-authored-provider-forms",
-	owns: [
-		"src/policy.ts#parseCiPolicy",
-		"src/policy.ts#providerKindFieldsAllowed",
-		"src/policy.ts#freezeBudgetPolicy",
-	],
+	owns: ["src/policy.ts#parseCiPolicy", "src/policy.ts#freezeBudgetPolicy"],
 	law: {
 		statement:
 			"All declared provider forms preserve their binding, selected objective, account limit and capacity under the public parser. Parsed policy and all nested author-owned controls are immutable.",
@@ -477,10 +474,7 @@ const labels = [
 ];
 oracleProperty({
 	id: "ci-authored-policy-refusal",
-	owns: [
-		"src/policy.ts#parseCiPolicy",
-		"src/policy.ts#providerKindFieldsAllowed",
-	],
+	owns: ["src/policy.ts#parseCiPolicy"],
 	law: {
 		statement:
 			"One invalid or foreign control invalidates the entire authored policy, including duplicate declarations, coerced numbers and unsupported provider capabilities.",
@@ -542,7 +536,7 @@ oracleProperty({
 		doc.budget.currency = h.currency;
 		doc.budgetPolicy.limitMicros = h.limit;
 		try {
-			const policy = defineCiPolicy(doc);
+			const policy = defineCiPolicy(doc, oracleProviders);
 			doc.budget.limitMicros = 456;
 			observe("sdk policy", {
 				account: policy.accountId,

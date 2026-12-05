@@ -11,7 +11,6 @@ import {
 	type Lease,
 	parseCiPolicy,
 	providerOffer,
-	queuedDemandLabels,
 	route,
 } from "@hobo/ci-core";
 import {
@@ -86,12 +85,14 @@ import {
 	peerAbsorbSlotsOf,
 	peerWitnessFields,
 } from "./peer-capacity.js";
+import { githubCiProviders } from "./provider-contracts.js";
 import {
 	type RunnerLabel,
 	servedRunnerLabel,
 	TRUNK_RUNNER_LABEL,
 } from "./runner-labels.js";
 import { adoptRunnerAssignment } from "./runner-lease-adoption.js";
+import { queuedDemandLabels } from "./runner-tiers.js";
 import {
 	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
 	effectiveTrunkFleetDeferMs,
@@ -369,7 +370,7 @@ export class HostedRelay {
 			const json = byAccount.get(account.id);
 			return json === undefined
 				? account
-				: effectiveCiAccount(account, parseCiPolicy(json));
+				: effectiveCiAccount(account, parseCiPolicy(json, githubCiProviders));
 		});
 		this.options.config = configuration;
 		return state.revision;
@@ -1124,7 +1125,7 @@ export class HostedRelay {
 		return lease ? `reserved:${lease.id}` : "waiting-for-budget-or-capacity";
 	}
 	private queuedDemand(lease: Lease): Job {
-		const offer = providerOffer(this.account(lease), lease);
+		const offer = providerOffer(this.account(lease), lease, githubCiProviders);
 		return create(JobSchema, {
 			id: lease.jobId,
 			runId: lease.originalRunId,
@@ -1145,7 +1146,7 @@ export class HostedRelay {
 	}
 	private async launchEligible(lease: Lease): Promise<boolean> {
 		const account = this.account(lease);
-		const offer = providerOffer(account, lease);
+		const offer = providerOffer(account, lease, githubCiProviders);
 		const now = this.now();
 		let bound: string;
 		try {
@@ -1182,7 +1183,10 @@ export class HostedRelay {
 				(entry) => entry.id !== lease.id,
 			),
 			now,
-			heldRoutingOptions(account, lease, now),
+			{
+				...heldRoutingOptions(account, lease, now),
+				providers: githubCiProviders,
+			},
 		);
 		return (
 			repriced !== undefined &&
@@ -1197,7 +1201,7 @@ export class HostedRelay {
 	 * replace it. Already dispatched and uncertain hosts must never be moved. */
 	private async hasCheaperHost(lease: Lease): Promise<boolean> {
 		const account = this.account(lease);
-		const offer = providerOffer(account, lease);
+		const offer = providerOffer(account, lease, githubCiProviders);
 		const others = (await this.options.store.accountLeases(account.id)).filter(
 			(entry) => entry.id !== lease.id,
 		);
@@ -1213,7 +1217,7 @@ export class HostedRelay {
 			},
 			others,
 			now,
-			options,
+			{ ...options, providers: githubCiProviders },
 		);
 		const cheapest = route(
 			{
@@ -1229,7 +1233,7 @@ export class HostedRelay {
 			},
 			others,
 			now,
-			options,
+			{ ...options, providers: githubCiProviders },
 		);
 		if (!current || !cheapest) return false;
 		// A refreshed allocation for the same offer is not reflected in the
@@ -1893,7 +1897,7 @@ export class HostedRelay {
 					continue;
 				}
 				const connection = this.binding(candidate);
-				const offer = providerOffer(this.account(candidate), candidate);
+				const offer = providerOffer(this.account(candidate), candidate, githubCiProviders);
 				const isolatedHost = isIsolatedHostOffer(offer);
 				const label = servedRunnerLabel(currentJob.labels);
 				this.servedRunnerLabels.set(
@@ -2253,7 +2257,7 @@ export class HostedRelay {
 			hostRunId,
 		);
 
-		providerOffer(this.account(lease), lease);
+		providerOffer(this.account(lease), lease, githubCiProviders);
 		if (
 			host.status !== "completed" ||
 			!host.started_at ||

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	type Configuration,
@@ -113,7 +114,7 @@ function job(
 }
 
 async function configured(config = configuration()) {
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	stores.push(store);
 	await store.configure(config, 0, NOW);
 	const account = (await store.configuration())?.configuration?.accounts[0];
@@ -145,7 +146,7 @@ describe("SqliteCiStore lease journal", () => {
 		const policy = JSON.parse(
 			readFileSync(
 				new URL(
-					"../data-models/fixtures/valid/desired-policy-agent37.json",
+					"../../../providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/valid/desired-policy-agent37.json",
 					import.meta.url,
 				),
 				"utf8",

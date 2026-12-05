@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	CiEventSchema,
 	JobSchema,
@@ -54,9 +55,9 @@ function host(
 }
 function recovered(hosts: Lease[], configured = true, kubernetes = false) {
 	const db = new DatabaseSync(":memory:");
-	const store = new LeaseStore(":memory:", db);
+	const store = new LeaseStore(":memory:", db, { providers: oracleProviders });
 	if (configured) {
-		const config = parseConfiguration(fixture);
+		const config = parseConfiguration(fixture, oracleProviders);
 		if (kubernetes) {
 			const offer = config.accounts[0]?.offers[0];
 			if (!offer) throw new Error("missing offer fixture");

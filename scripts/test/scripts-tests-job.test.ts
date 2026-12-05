@@ -307,7 +307,7 @@ describe("the scripts lane is a pull-request gate", () => {
 			"@hobo/manifest-bindings",
 			"@hobo/cloud-vercel",
 			"@hobo/secrets-infisical",
-			"@hobo/identity-secret-store-claim",
+			"@hobo/secrets-claim-adapters",
 		])
 			assert.ok(imported.includes(name), `the import graph misses ${name}`);
 		const derived = spawnSync(

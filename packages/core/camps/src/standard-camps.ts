@@ -17,20 +17,6 @@ export interface StandardCampsOptions {
 	readonly labels?: Readonly<Record<string, string>>;
 }
 
-/**
- * Builds the standard Camps for one environment.
- *
- * Camp ids are `<envType>-<tier>` — `production-edge`, `production-app`,
- * `production-data`. The environment leads because that is the axis a human
- * scans for first when reading a Yard, and because it keeps every Camp of one
- * environment adjacent when ids are sorted.
- *
- * @example
- * yard(azure, "prod-eu", (y) => {
- *   y.region("westeurope");
- *   for (const c of standardCamps("production")) y.camp(c);
- * });
- */
 export function standardCamps(
 	envType: string,
 	options: StandardCampsOptions = {},

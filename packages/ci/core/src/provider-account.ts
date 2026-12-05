@@ -1,29 +1,11 @@
 import type { Offer } from "./_generated/ci_pb.js";
 
-const providers = new Set([
-	"github",
-	"blacksmith",
-	"depot",
-	"warpbuild",
-	"kubernetes",
-	"hobo-box-worker",
-	"local",
-	"dagger",
-	"cloudflare",
-	"vercel",
-	"azure-devops",
-	"agent37",
-]);
-
-export function isCiProvider(provider: string): boolean {
-	return providers.has(provider);
-}
-
 type Payer = Pick<Offer, "provider" | "providerAccountId">;
 
 export function hasCiPayer(payer: Payer): boolean {
 	return (
-		isCiProvider(payer.provider) && payer.providerAccountId.trim().length > 0
+		/^[A-Za-z0-9_-]{1,80}$/.test(payer.provider) &&
+		payer.providerAccountId.trim().length > 0
 	);
 }
 

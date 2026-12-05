@@ -3,14 +3,15 @@ import { FleetCapacitySchema } from "@hobo/fleet-core";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import {
+	runnerOfferCatalog as oracleCatalog,
+	runnerFinancialModel,
+} from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
+import {
 	AccountSchema,
 	LeaseSchema,
 	OfferSchema,
 } from "../src/_generated/ci_pb.js";
-import {
-	runnerFinancialModel,
-	runnerProvidersFromAccount,
-} from "../src/runner-routing/index.js";
+import { runnerProvidersFromAccount } from "../src/runner-routing/index.js";
 import { combinedRunnerVisibility } from "../src/runner-routing/offers.js";
 
 const histories = fc.record({
@@ -23,6 +24,8 @@ const histories = fc.record({
 	completed: fc.integer({ min: 0, max: 2 }),
 	breaker: fc.boolean(),
 	customSource: fc.boolean(),
+	observation: fc.constantFrom("2026-10-01T00:00:00Z", "2026-11-02T03:04:05Z"),
+	expiry: fc.constantFrom("2026-12-01T00:00:00Z", "2027-01-02T03:04:05Z"),
 	allowance: fc.boolean(),
 });
 
@@ -131,6 +134,8 @@ const base: History = {
 	completed: 1,
 	breaker: false,
 	customSource: true,
+	observation: "2026-10-01T00:00:00Z",
+	expiry: "2026-12-01T00:00:00Z",
 	allowance: false,
 };
 const law = "fleet-occupancy-evidence";
@@ -193,6 +198,8 @@ oracleProperty({
 				: h.isolated
 					? "https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/core/RUNNER-QUEUE.md"
 					: "https://docs.github.com/en/actions/reference/runners/github-hosted-runners",
+			observedAt: h.observation,
+			validUntil: h.expiry,
 			budget: 123,
 			allowance: h.allowance ? "1" : null,
 			remaining: h.allowance ? "1" : null,
@@ -217,6 +224,8 @@ oracleProperty({
 			runsOn: h.isolated ? "hobo-isolated-worker" : "ubuntu-24.04",
 			concurrency: h.ceiling,
 			sourceUrl: h.customSource ? "https://example.test/terms" : "",
+			observedAt: h.observation,
+			validUntil: h.expiry,
 			budgetMicros: 123,
 			freeMinutes: h.allowance ? 1 : 0,
 			enabled: true,
@@ -236,6 +245,7 @@ oracleProperty({
 		);
 		try {
 			const member = runnerProvidersFromAccount(account, leases, {
+				catalog: oracleCatalog,
 				poolLabel: "custom-hobo",
 				unhealthyOfferIds: h.breaker ? new Set(["member"]) : new Set(),
 				hoboCapacity: create(FleetCapacitySchema, {
@@ -253,6 +263,8 @@ oracleProperty({
 					binding: member.model.binding,
 					label: member.model.runsOn,
 					source: member.model.evidence.source,
+					observedAt: member.model.evidence.observedAt,
+					validUntil: member.model.evidence.validUntil,
 					budget: member.payerBudgetMicros,
 					allowance: member.model.monthlyFreeMinutes ?? null,
 					remaining: member.commercial.allowanceRemainingMinutes ?? null,

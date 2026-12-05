@@ -22,7 +22,6 @@ import {
 	type Job,
 	type Lease,
 	LeaseSchema,
-	type Offer,
 	type PipelineResult,
 	SandboxAllowanceSchema,
 	SandboxPricingSchema,
@@ -40,6 +39,7 @@ import {
 	effectiveCiAccount,
 	parseCiPolicy,
 } from "./policy.js";
+import type { CiProviderRegistry } from "./provider-contract.js";
 import { ACTIVE_STATES, route } from "./routing.js";
 import type { CiSharedBudgetHooks } from "./shared-budget.js";
 import {
@@ -68,19 +68,6 @@ const INTENT_EVENT_TYPES = [
 	"ci.RunnerClaimed",
 	"ci.SandboxCreated",
 ] as const;
-function isIsolatedCiOffer(offer: Offer | undefined): boolean {
-	return (
-		!!offer &&
-		((offer.provider === "vercel" &&
-			offer.backend === "sandbox" &&
-			offer.freeMinutes === 0) ||
-			(offer.provider === "hobo-box-worker" &&
-				offer.backend === "isolated-container" &&
-				offer.freeMinutes === 0 &&
-				offer.priceMicrosPerMinute === 0))
-	);
-}
-
 const Body = z.object({ body: z.string() });
 const SequencedBody = z.object({ seq: z.number().int(), body: z.string() });
 const RecordStatus = z.object({ status: z.string() });
@@ -102,7 +89,10 @@ export class SqliteCiStore {
 	private readonly leases: LeaseStore;
 	constructor(
 		path: string,
-		private readonly options: { sharedBudget?: CiSharedBudgetHooks } = {},
+		private readonly options: {
+			sharedBudget?: CiSharedBudgetHooks;
+			providers: CiProviderRegistry;
+		} = { providers: new Map() },
 	) {
 		this.db = new DatabaseSync(path);
 		this.leases = new LeaseStore(path, this.db, options);
@@ -403,7 +393,10 @@ export class SqliteCiStore {
 			if (!current) throw new Error("account revoked");
 			const desired = this.leases.controlRecord(`ci-policy:${current.id}`);
 			const effective = desired
-				? effectiveCiAccount(current, parseCiPolicy(desired.bodyJson))
+				? effectiveCiAccount(
+						current,
+						parseCiPolicy(desired.bodyJson, this.options.providers),
+					)
 				: current;
 			if (ciBudgetPolicy(effective) && !this.options.sharedBudget)
 				return undefined;
@@ -430,7 +423,13 @@ export class SqliteCiStore {
 						entry.id === existing.offerId &&
 						entry.provider === existing.provider,
 				);
-				if (requiresIsolation && !isIsolatedCiOffer(offer)) {
+				if (
+					requiresIsolation &&
+					!(
+						offer &&
+						this.options.providers.get(offer.provider)?.isolated(offer) === true
+					)
+				) {
 					if (existing.state === "reserved") {
 						existing.state = "cancelled";
 						this.append(existing, "ci.LeaseCancelled", at);
@@ -452,13 +451,19 @@ export class SqliteCiStore {
 								offer.enabled &&
 								!blocked.has(offer.id) &&
 								(requiresIsolation
-									? isIsolatedCiOffer(offer)
-									: offer.backend === "gh-actions"),
+									? offer &&
+										this.options.providers
+											.get(offer.provider)
+											?.isolated(offer) === true
+									: this.options.providers
+											.get(offer.provider)
+											?.workflowBridge(offer) === true),
 						})),
 					},
 					leases,
 					at,
 					{
+						providers: this.options.providers,
 						phase: this.options.sharedBudget ? "plan" : "admit",
 						attempt: job.runAttempt + history.leases.length,
 						queueDurationMs: history.durationMs,
@@ -561,7 +566,11 @@ export class SqliteCiStore {
 		evidence?: BudgetSettlementEvidence,
 	): Lease | undefined {
 		const lease = this.leases.get(id);
-		if (lease && ACTIVE_STATES.has(lease.state) && lease.provider === "vercel")
+		if (
+			lease &&
+			ACTIVE_STATES.has(lease.state) &&
+			this.options.providers.get(lease.provider)?.settlement !== "minutes"
+		)
 			throw new Error("sandbox requires native cost settlement");
 		return this.leases.settle(
 			id,

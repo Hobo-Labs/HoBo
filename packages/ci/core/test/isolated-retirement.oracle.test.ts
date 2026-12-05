@@ -1,5 +1,6 @@
 import { clone, create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { LeaseSchema } from "../src/_generated/ci_pb.js";
 import {
 	isIsolatedRetirementTransition,
@@ -161,10 +162,22 @@ oracleProperty({
 				after.reservedPaidMicros = 0;
 				break;
 		}
-		const eligible = isIsolatedRetirementTransition(before, after, event, at);
+		const eligible = isIsolatedRetirementTransition(
+			oracleProviders,
+			before,
+			after,
+			event,
+			at,
+		);
 		let handling: boolean | string;
 		try {
-			handling = validateIsolatedRetirementTransition(before, after, event, at);
+			handling = validateIsolatedRetirementTransition(
+				oracleProviders,
+				before,
+				after,
+				event,
+				at,
+			);
 		} catch (error) {
 			if (
 				!(error instanceof Error) ||

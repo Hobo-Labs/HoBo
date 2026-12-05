@@ -11,6 +11,7 @@ import {
 	ProviderAccountExposureSchema,
 } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	CiEventSchema,
 	ConfigurationSchema,
@@ -226,11 +227,10 @@ oracleProperty({
 					return quote;
 				},
 			});
-			const store = new LeaseStore(
-				":memory:",
-				undefined,
-				mode === "parent" ? { sharedBudget } : {},
-			);
+			const options: NonNullable<ConstructorParameters<typeof LeaseStore>[2]> =
+				{ providers: oracleProviders };
+			if (mode === "parent") options.sharedBudget = sharedBudget;
+			const store = new LeaseStore(":memory:", undefined, options);
 			cleanup.push(() => store.close());
 			if (situation !== "caller-funded local hold")
 				store.configure(config, 0, NOW);
@@ -453,6 +453,7 @@ oracleProperty({
 			config.connections = [connection];
 			const db = new DatabaseSync(":memory:");
 			const store = new LeaseStore(":memory:", db, {
+				providers: oracleProviders,
 				sharedBudget: createCiSharedBudgetHooks({
 					authority: parent,
 					quoteLease,
@@ -621,7 +622,7 @@ oracleProperty({
 		state: increment === 0 ? "running" : "reserved",
 	}),
 	async driver(increment, observe) {
-		const store = new SqliteCiStore(":memory:");
+		const store = new SqliteCiStore(":memory:", { providers: oracleProviders });
 		try {
 			const cfg = fromJsonString(
 				ConfigurationSchema,

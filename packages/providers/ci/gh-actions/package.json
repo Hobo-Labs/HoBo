@@ -89,6 +89,34 @@
 		"./provider-usage": {
 			"types": "./dist/provider-usage/index.d.ts",
 			"default": "./dist/provider-usage/index.js"
+		},
+		"./runner-financial-catalog": {
+			"types": "./dist/runner-financial-catalog.d.ts",
+			"default": "./dist/runner-financial-catalog.js"
+		},
+		"./provider-allocation": {
+			"types": "./dist/provider-allocation.d.ts",
+			"default": "./dist/provider-allocation.js"
+		},
+		"./provider-contracts": {
+			"types": "./dist/provider-contracts.d.ts",
+			"default": "./dist/provider-contracts.js"
+		},
+		"./runner-order-catalog": {
+			"types": "./dist/runner-order-catalog.d.ts",
+			"default": "./dist/runner-order-catalog.js"
+		},
+		"./runner-order-testing": {
+			"types": "./dist/runner-order-testing.d.ts",
+			"default": "./dist/runner-order-testing.js"
+		},
+		"./runner-tiers": {
+			"types": "./dist/runner-tiers.d.ts",
+			"default": "./dist/runner-tiers.js"
+		},
+		"./runner-usage": {
+			"types": "./dist/runner-usage.d.ts",
+			"default": "./dist/runner-usage.js"
 		}
 	},
 	"scripts": {
@@ -115,23 +143,37 @@
 		"release:build": "node --import tsx scripts/build-controller-release.mts"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/core": "workspace:*",
-		"@modelcontextprotocol/sdk": "1.30.0",
-		"zod": "^4.1.13",
 		"@alchemy.run/domain": "2.0.0-beta.87",
+		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/ci-core": "workspace:*",
+		"@hobo/iac-alchemy": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
 		"@hobo/fleet-agent": "workspace:*",
 		"@hobo/fleet-nats": "workspace:*",
 		"@hobo/redaction": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",
+		"@modelcontextprotocol/sdk": "1.30.0",
 		"effect": "4.1.4",
 		"yaml": "2.9.0",
-		"@hobo/economics-pricing": "workspace:*",
-		"@hobo/iac-alchemy": "workspace:*"
+		"zod": "^4.1.13",
+		"@hobo/secrets-locators": "workspace:*",
+		"@hobo/ci-runner-catalog": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*"
+	},
+	"peerDependencies": {
+		"@alchemy.run/rivet": "2.0.0-beta.87",
+		"rivetkit": "3.0.0"
+	},
+	"peerDependenciesMeta": {
+		"@alchemy.run/rivet": {
+			"optional": true
+		},
+		"rivetkit": {
+			"optional": true
+		}
 	},
 	"devDependencies": {
 		"@alchemy.run/rivet": "2.0.0-beta.87",
@@ -150,17 +192,5 @@
 		"pg": "8.22.0",
 		"rivetkit": "3.0.0",
 		"testcontainers": "11.8.1"
-	},
-	"peerDependencies": {
-		"@alchemy.run/rivet": "2.0.0-beta.87",
-		"rivetkit": "3.0.0"
-	},
-	"peerDependenciesMeta": {
-		"@alchemy.run/rivet": {
-			"optional": true
-		},
-		"rivetkit": {
-			"optional": true
-		}
 	}
 }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import fixture from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -73,9 +74,13 @@ oracleProperty({
 		const directory = mkdtempSync(join(tmpdir(), "hobo-ci-journal-"));
 		const path = join(directory, "partition.sqlite");
 		const writerConnection = new SavepointConnection(path);
-		const writer = new LeaseStore(path, writerConnection);
+		const writer = new LeaseStore(path, writerConnection, {
+			providers: oracleProviders,
+		});
 		const connection = new DatabaseSync(path);
-		const second = new LeaseStore(path, connection);
+		const second = new LeaseStore(path, connection, {
+			providers: oracleProviders,
+		});
 		try {
 			connection.exec("PRAGMA busy_timeout=0");
 			const config = create(ConfigurationSchema, fixture);

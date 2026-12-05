@@ -1522,6 +1522,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		"packages/providers/iac/alchemy",
 		"packages/providers/runners/agent37",
 		"packages/identity/secret-store-claim",
+		"packages/providers/secrets/claim-adapters",
 	];
 	for (const [path, full] of [
 		["vitest.config.ts", withTiered(...merging)],

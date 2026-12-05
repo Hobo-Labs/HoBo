@@ -3,6 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { type Lease, PipelineResultSchema } from "../src/_generated/ci_pb.js";
 import type { PipelineUsageObservation } from "../src/execution.js";
 import {
@@ -165,7 +166,10 @@ oracleProperty({
 				},
 			};
 			const path = join(directory, "ci.sqlite");
-			let store = new LeaseStore(path, undefined, options);
+			let store = new LeaseStore(path, undefined, {
+				providers: oracleProviders,
+				...options,
+			});
 			cleanup.push(() => store.close());
 			store.configure(config, 0, NOW);
 			const lease = store.reservePipeline(account, pipeline, ["native"], NOW);
@@ -271,7 +275,10 @@ oracleProperty({
 			const initial = snapshot();
 			first = false;
 			store.close();
-			store = new LeaseStore(path, undefined, options);
+			store = new LeaseStore(path, undefined, {
+				providers: oracleProviders,
+				...options,
+			});
 			store.settlePipelineUsage(
 				id,
 				validReplies.includes(reply) ? observation : exact,
@@ -436,19 +443,15 @@ oracleProperty({
 			offer.freeMinutes = shared ? 0 : 1;
 			offer.priceMicrosPerMinute = 10;
 			const path = join(directory, "ci.sqlite");
-			let store = new LeaseStore(
-				path,
-				undefined,
-				shared
-					? {
-							sharedBudget: createCiSharedBudgetHooks({
-								authority: parent,
-								quoteLease,
-								now: () => NOW,
-							}),
-						}
-					: {},
-			);
+			const options: NonNullable<ConstructorParameters<typeof LeaseStore>[2]> =
+				{ providers: oracleProviders };
+			if (shared)
+				options.sharedBudget = createCiSharedBudgetHooks({
+					authority: parent,
+					quoteLease,
+					now: () => NOW,
+				});
+			let store = new LeaseStore(path, undefined, options);
 			cleanup.push(() => store.close());
 			store.configure(config, 0, NOW);
 			const lease = store.reservePipeline(account, pipeline, ["native"], NOW);
@@ -477,7 +480,7 @@ oracleProperty({
 			if (initial === "estimated") store.settle(lease.id, 0, 1, at(500));
 			if (shared) {
 				store.close();
-				store = new LeaseStore(path);
+				store = new LeaseStore(path, undefined, { providers: oracleProviders });
 			}
 			const before = store.events().length;
 			const observation: PipelineUsageObservation = {

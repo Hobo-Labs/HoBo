@@ -223,7 +223,6 @@ message Lease {
   string usage_provenance = 56;
   string external_operation_id = 57;
   string usage_evidence_ref = 58;
-  // Financial admission generation, independent of a GitHub run attempt.
   uint32 budget_admission_attempt = 59;
   string budget_release_evidence_ref = 60;
 

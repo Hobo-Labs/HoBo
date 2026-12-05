@@ -1362,6 +1362,79 @@ namespace:
 | Symptom | Cause | Action |
 |---|---|---|
 | `delivery-plane-unwired` | The policy routes through an agent or publisher but the broker was built without the CD plane. | Compose `createReconcilerDeliveryPlane({ requestPromotion })` (the CD host does this), or set `reconciler_mode: conductor` for local runs. |
-| `delivery-refused` | CD refused the promotion (window, lineage, gate, policy). | Read the reasons and remediation on the error; fix the cause and deliver again (idempotent per receipt). |
-| `delivery-transport-failed` | The CD control plane was unreachable. | Check CD service health; nothing was applied. Retry. |
-| `delivery-fact-unknown` on replay | A persisted `broker.DeliverySubmitted` body has a shape the upcaster does not know. | Add the shape and a golden corpus entry before replaying. |
+| `delivery-refused` | CD refused the promotion (window, lineage, gate, policy). | Inspect the reasons and reconcile the claimed attempt before authorizing another one. |
+| `delivery-transport-failed` | The request or response failed in transit. | Reconcile with CD; the promotion may have been accepted before the response was lost. |
+
+## Budget authority verification
+
+The authority rejects mutations made from its journal commit callback.
+Configure refuses to retarget a bucket's unit or period while reserved units
+remain on that bucket or a live claim still references it. A live entitlement
+claim also keeps its bucket's unit and period stable, including when the claim
+has zero units; reconcile or settle the reservation before changing that scope.
+Replay rejects journal entries that violate the same scope rule, without
+requiring reservation identity when matching entitlement buckets.
+The journal commit path clones events before invoking the host callback so local
+schema failures do not fence the authority.
+
+The [budget-authority verification skill](../../../.agents/skills/verify-broker-budget-authority/SKILL.md)
+checks admission, held liabilities, replay, and receiver- and finance-signed
+settlement. Generated histories exercise the TypeScript authority; the finite
+TLA+ models and unbounded arithmetic abstraction state their assumptions and do
+not prove the storage adapters, cryptography, or provider effects. The
+`BrokerBudget` finite model admits a unit reserve only while `Spent + Held` stays
+under the aggregate cap; unfunded reserve transitions are omitted from `Next`,
+and the `BrokerEntitlement` config keeps claim/settle on held phases while
+`RecordZeroUnits` may run under uncertain fencing; optional Z3 scope lemmas in
+the skill mirror those same bucket rules. `BrokerCommit` does not complete after
+a rejected reentry; `BrokerEntitlement` release keeps the unused-evidence guard;
+TLC mutation runs keep the baseline cfg constraints. `Settle` updates usage without
+freezing the prior usage map, and terminal scope change is disabled for zero-unit claims.
+Pricing CI pins immutable TLC 1.7.4. Entitlement TLC settles from `uncertain` when claimed.
+The verify-broker-budget-authority skill cites TLC state counts matching BrokerBudget (81) and BrokerCommit (5).
+BrokerFence TLC stutters on a claimed uncertain hold after three invalid proof offers.
+Terminal entitlement scope retarget is cfg-gated (`AllowTerminalScopeRetarget = FALSE`).
+Fence mutation needles track `BrokerFence` release guards and thrown-commit reuse rules.
+Invalid fence offers clear the candidate instead of retaining a prior valid proof.
+
+The following is a projection of the signed-settlement model, not a production
+trace. TLC explored 129 states and 830 steps; the chart hides 723 steps that
+remain within a displayed state.
+
+```mermaid
+stateDiagram-v2
+  [*] --> NoReservation
+  NoReservation --> UnclaimedHold: admit reservation
+  UnclaimedHold --> ClaimedHold: claim admitted execution
+  UnclaimedHold --> Released: confirm unused work
+  ClaimedHold --> Settled: accept both signed proofs
+```
+
+The active entitlement-scope model follows zero-unit claims as well as claims
+that consume an allocation. TLC explored 35 states and 81 steps; this view draws
+eight states and 16 arrows and hides 38 steps within a displayed state.
+
+```mermaid
+stateDiagram-v2
+  [*] --> NoReservation
+  NoReservation --> Reserved: reserve entitlement claim
+  Reserved --> Claimed: claim execution
+  Reserved --> Uncertain: execution outcome uncertain
+  Reserved --> ScopeRefused: refuse scope change while active
+  Reserved --> Released: release unused reservation
+  Reserved --> Settled: settle final usage
+  Uncertain --> Claimed: claim execution
+  Uncertain --> ScopeRefused: refuse scope change while active
+  Uncertain --> Released: release unused reservation
+  Uncertain --> Settled: settle final usage
+  Claimed --> ClaimedScopeRefused: refuse scope change while active
+  Claimed --> Settled: settle final usage
+  ScopeRefused --> ClaimedScopeRefused: claim execution
+  ScopeRefused --> Released: release unused reservation
+  ScopeRefused --> Settled: settle final usage
+  ClaimedScopeRefused --> Settled: settle final usage
+```
+
+## Installing connector definitions
+
+Pass connector definitions to `createConnectorRegistry(configs, definitions)`. Each definition supplies its kind, required settings, and any HTTPS origin restrictions. The optional `@hobo/cloud-defaults/broker-connectors` catalog supplies the definitions used by the CLI. Yard generation and signal folding likewise accept explicit connector and resolver instances.

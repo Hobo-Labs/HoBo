@@ -11,6 +11,7 @@ import { createControlAuthenticator } from "./control-auth.js";
 import { createGithubAppTransport, type GithubAppTransport } from "./github.js";
 import { createGithubOidcVerifier } from "./oidc.js";
 import { acquirePartitionLock } from "./partition-lock.js";
+import { githubCiProviders } from "./provider-contracts.js";
 import { createRelayHost, type RelayAgent } from "./relay-host.js";
 import {
 	createRelayWiring,
@@ -128,7 +129,7 @@ export async function startRelayFromEnvironment(
 	let store: SqliteCiStore;
 	let wiring: RelayWiring | undefined;
 	try {
-		store = new SqliteCiStore(database);
+		store = new SqliteCiStore(database, { providers: githubCiProviders });
 	} catch (error) {
 		await lock.release();
 		throw error;
@@ -137,7 +138,10 @@ export async function startRelayFromEnvironment(
 		if (!(await store.configuration()))
 			await store.configure(
 				env.HOBO_CI_CONFIG
-					? parseConfiguration(readFileSync(env.HOBO_CI_CONFIG, "utf8"))
+					? parseConfiguration(
+							readFileSync(env.HOBO_CI_CONFIG, "utf8"),
+							githubCiProviders,
+						)
 					: create(ConfigurationSchema),
 				0,
 				new Date().toISOString(),

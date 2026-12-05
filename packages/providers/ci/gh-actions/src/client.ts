@@ -22,6 +22,7 @@ import {
 	OnboardingOperationSchema,
 	OnboardingPrincipalSchema,
 } from "./_generated/onboarding_pb.js";
+import { githubCiProviders } from "./provider-contracts.js";
 
 type ProtobufInput<Desc extends DescMessage> = NonNullable<
 	Parameters<typeof create<Desc>>[1]
@@ -220,6 +221,7 @@ export function createCiRelayClient(
 						isMessage(policy, DesiredCiPolicySchema)
 							? toJsonString(DesiredCiPolicySchema, policy)
 							: JSON.stringify(policy),
+						githubCiProviders,
 					),
 				);
 			} catch {

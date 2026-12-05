@@ -56,7 +56,6 @@ import {
 	SequencedCiEventSchema,
 	sandboxProxyOnlyUsageQuote,
 	sandboxUsageQuote,
-	shouldAbortIsolatedLease,
 	validateIsolatedRetirementTransition,
 	type WebhookInput,
 } from "@hobo/ci-core";
@@ -98,6 +97,8 @@ import {
 	RelayCacheSandboxEgressSchema,
 } from "../_generated/relay_cache_pb.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
+import { githubCiProviders } from "../provider-contracts.js";
+import { shouldAbortIsolatedLease } from "../runner-tiers.js";
 import {
 	isDeterministicLeaseId,
 	parseRelayJobKey,
@@ -602,7 +603,10 @@ export class RelayCacheStore {
 			(entry) => entry.accountId === account.id,
 		);
 		return desired
-			? effectiveCiAccount(account, parseCiPolicy(desired.bodyJson))
+			? effectiveCiAccount(
+					account,
+					parseCiPolicy(desired.bodyJson, githubCiProviders),
+				)
 			: account;
 	}
 
@@ -1464,6 +1468,7 @@ export class RelayCacheStore {
 				others,
 				input.at,
 				{
+					providers: githubCiProviders,
 					phase: "admit",
 					attempt: job.runAttempt + input.generation,
 					queueDurationMs: input.queueDurationMs,
@@ -1563,6 +1568,7 @@ export class RelayCacheStore {
 				if (leaseFinancialIdentity(lease) !== identity)
 					throw new Error("lease financial identity is immutable");
 				const retirement = validateIsolatedRetirementTransition(
+					githubCiProviders,
 					before,
 					lease,
 					type,
@@ -1649,6 +1655,7 @@ export class RelayCacheStore {
 			leases.filter((entry) => entry.id !== lease.id),
 			at,
 			{
+				providers: githubCiProviders,
 				phase: "admit",
 				attempt: leaseRunAttempt(lease),
 				queueDurationMs: Math.max(0, Date.parse(at) - Date.parse(firstSeenAt)),

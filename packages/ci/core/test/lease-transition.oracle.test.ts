@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone, create, equals } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import configuration from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -183,8 +184,10 @@ oracleProperty({
 	async driver({ sandbox, edit }, observe) {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-transition-"));
 		const path = join(directory, "leases.sqlite");
-		const adapter = new SqliteCiStore(path);
-		const store = new LeaseStore(path);
+		const adapter = new SqliteCiStore(path, { providers: oracleProviders });
+		const store = new LeaseStore(path, undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const account = fundedAccount(sandbox);
 			const config = create(ConfigurationSchema, configuration);
@@ -333,6 +336,7 @@ oracleProperty({
 			});
 			const path = join(directory, "ci.sqlite");
 			const store = new LeaseStore(path, undefined, {
+				providers: oracleProviders,
 				sharedBudget: {
 					...hooks,
 					claim(lease, measurements) {
@@ -363,7 +367,7 @@ oracleProperty({
 			if (!lease) throw new Error("missing financial hold");
 			clock = later;
 			const actor = operation.endsWith("disconnected")
-				? new LeaseStore(path)
+				? new LeaseStore(path, undefined, { providers: oracleProviders })
 				: store;
 			if (actor !== store) cleanup.push(() => actor.close());
 			const dispatch = operation.startsWith("dispatch");
@@ -483,7 +487,9 @@ oracleProperty({
 		};
 	},
 	driver(edit, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const account = fundedAccount(false);
 			account.budgetMicros = 10;
@@ -653,6 +659,7 @@ oracleProperty({
 			}
 			const path = join(directory, "ci.sqlite");
 			const store = new SqliteCiStore(path, {
+				providers: oracleProviders,
 				sharedBudget: {
 					...hooks,
 					claim(entry, measurements) {

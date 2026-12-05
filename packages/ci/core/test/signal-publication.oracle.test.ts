@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	CiEventSchema,
 	ConfigurationSchema,
@@ -201,7 +202,9 @@ oracleProperty({
 	},
 	driver({ baseRevision = 1, expectedRevision, incoming, accounts }, observe) {
 		const database = new DatabaseSync(":memory:");
-		const store = new LeaseStore(":memory:", database);
+		const store = new LeaseStore(":memory:", database, {
+			providers: oracleProviders,
+		});
 		try {
 			const basis = configuration(initial);
 			if (baseRevision === 1) {

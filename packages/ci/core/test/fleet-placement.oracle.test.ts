@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
+import { runnerOfferCatalog as oracleCatalog } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
 import {
 	AccountSchema,
 	LeaseSchema,
@@ -230,6 +231,7 @@ oracleProperty({
 							}),
 						];
 			const members = runnerProvidersFromAccount(account, leases, {
+				catalog: oracleCatalog,
 				poolLabel: "hobo",
 				publicRepositoryOfferIds: plan.optedIn
 					? new Set(["github"])
@@ -776,6 +778,7 @@ oracleProperty({
 				activeWork: leases.length,
 				allowNewProviderAgreements: false,
 				members: runnerProvidersFromAccount(account, leases, {
+					catalog: oracleCatalog,
 					poolLabel: "hobo",
 					extraPoolLabels: ["trusted"],
 					unhealthyOfferIds: new Set(h.healthy ? [] : ["host"]),
@@ -1120,14 +1123,15 @@ oracleProperty({
 			observe("exposure", runnerAccountExposure(account, leases));
 			observe(
 				"members",
-				runnerProvidersFromAccount(account, leases, { poolLabel: "hobo" }).map(
-					(member) => ({
-						id: member.model.id,
-						exposure: member.payerExposureMicros,
-						jobs: member.activeJobs,
-						credits: member.commercial.allowanceRemainingMinutes,
-					}),
-				),
+				runnerProvidersFromAccount(account, leases, {
+					catalog: oracleCatalog,
+					poolLabel: "hobo",
+				}).map((member) => ({
+					id: member.model.id,
+					exposure: member.payerExposureMicros,
+					jobs: member.activeJobs,
+					credits: member.commercial.allowanceRemainingMinutes,
+				})),
 			);
 		} catch (error) {
 			observe("error", String(error));

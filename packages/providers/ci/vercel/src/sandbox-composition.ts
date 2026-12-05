@@ -13,6 +13,7 @@ import {
 	getJob,
 	type HostedRelayStore,
 } from "@hobo/ci-gh-actions";
+import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import { APIError } from "@vercel/sandbox";
 import { z } from "zod";
 import {
@@ -195,7 +196,10 @@ export function createSandboxComposition(options: {
 				(entry) => entry.accountId === lease.accountId,
 			);
 			const account = desired
-				? effectiveCiAccount(original, parseCiPolicy(desired.bodyJson))
+				? effectiveCiAccount(
+						original,
+						parseCiPolicy(desired.bodyJson, githubCiProviders),
+					)
 				: original;
 			const offer = account.offers.find((entry) => entry.id === lease.offerId);
 			if (
@@ -229,6 +233,7 @@ export function createSandboxComposition(options: {
 					(entry) => entry.id !== lease.id,
 				),
 				options.now?.() ?? new Date().toISOString(),
+				{ providers: githubCiProviders },
 			);
 			if (
 				!decision ||

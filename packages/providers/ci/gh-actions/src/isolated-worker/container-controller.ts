@@ -44,6 +44,7 @@ import {
 	leaseIdFromBoxRunnerName,
 	runnerCustody,
 } from "../job-runner-custody.js";
+import { githubCiProviders } from "../provider-contracts.js";
 import {
 	jitRunnerRegistrationLabels,
 	RUNNER_LABEL,
@@ -835,7 +836,10 @@ export function createIsolatedContainerController(options: {
 			(entry) => entry.accountId === lease.accountId,
 		);
 		const account = desired
-			? effectiveCiAccount(original, parseCiPolicy(desired.bodyJson))
+			? effectiveCiAccount(
+					original,
+					parseCiPolicy(desired.bodyJson, githubCiProviders),
+				)
 			: original;
 		const offer = account.offers.find((entry) => entry.id === lease.offerId);
 		if (
@@ -861,7 +865,10 @@ export function createIsolatedContainerController(options: {
 				(entry) => entry.id !== lease.id,
 			),
 			at,
-			heldRoutingOptions(account, lease, at),
+			{
+				...heldRoutingOptions(account, lease, at),
+				providers: githubCiProviders,
+			},
 		);
 		if (
 			!decision ||

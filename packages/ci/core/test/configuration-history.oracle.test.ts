@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { clone, create, toJsonString } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import configuration from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -337,7 +338,9 @@ oracleProperty({
 		});
 	},
 	driver(h, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			for (const step of h.steps) {
 				const config = create(ConfigurationSchema, {
@@ -464,6 +467,7 @@ oracleProperty({
 					proof.sourceStoppedEvidenceRef === `stopped:${lease.id}`,
 			});
 			const store = new LeaseStore(":memory:", undefined, {
+				providers: oracleProviders,
 				sharedBudget: hooks,
 			});
 			cleanup.push(() => store.close());
@@ -621,7 +625,9 @@ oracleProperty({
 		return h.payer !== "same" || h.valid;
 	},
 	driver(h, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const target = account({ unscoped: true });
 			const worker =
@@ -734,7 +740,9 @@ oracleProperty({
 	],
 	model: (h) => h !== "active on this account",
 	driver(h, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const target = account({ unscoped: true });
 			const worker =
@@ -832,7 +840,9 @@ oracleProperty({
 				},
 	driver(h, observe) {
 		const db = new DatabaseSync(":memory:");
-		const store = new LeaseStore(":memory:", db);
+		const store = new LeaseStore(":memory:", db, {
+			providers: oracleProviders,
+		});
 		try {
 			const config = create(ConfigurationSchema, { accounts: [account({})] });
 			store.configure(config, 0, instant(2));
@@ -970,7 +980,9 @@ oracleProperty({
 		};
 	},
 	driver({ at, initial, empty, observed, native }, observe) {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: oracleProviders,
+		});
 		try {
 			const config = create(ConfigurationSchema, {
 				accounts: empty

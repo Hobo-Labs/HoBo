@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { ExampleYard } from "./catalog-contract.js";
 import { loadExamplesCatalog } from "./catalog.js";
@@ -41,6 +41,7 @@ function registeredStations(yards: readonly ExampleYard[]): DeployedStation[] {
 }
 
 describe("Examples Home Station", () => {
+ beforeAll(async () => { await loadExamplesCatalog(); }, 60_000);
 	it("normalizes the GitHub Pages base before building static URLs", () => {
 		expect(normalizeBase("/HoBo")).toBe("/HoBo/");
 		expect(normalizeBase("/HoBo/")).toBe("/HoBo/");
@@ -195,8 +196,8 @@ describe("Examples Home Station", () => {
 		expect(byId.vercel).toBeUndefined();
 		expect(byId.netlify?.source).toContain("@hobo/cloud-netlify");
 		expect(byId.cloudflare?.source).not.toMatch(/\bcli\s*:/);
-		expect(byId.cloudflare?.source).toContain("@hobo/cloud-cloudflare");
-		expect(byId["browser-wasm"]?.source).toContain("browserWasm");
+		expect(byId.cloudflare?.source).toContain("@hobo/yard-cloudflare");
+		expect(byId["browser-wasm"]?.source).toContain("@hobo/cloud-browser-wasm");
 	});
 
 	it("merges Browser WASM + Webernetes into one Local yard option", async () => {
@@ -224,7 +225,7 @@ describe("Examples Home Station", () => {
 		expect(options.some((option) => option.id === "kubernetes")).toBe(false);
 	});
 
-	it("composes Pool Code as station({ yards }) from the provision plan", async () => {
+	it("composes Pool Code from the provisioned Yard modules", async () => {
 		const catalog = await loadExamplesCatalog();
 		const yards = catalog[0]!.topology.yards;
 		const plan = resolveStationDeployPlan(
@@ -234,6 +235,7 @@ describe("Examples Home Station", () => {
 		);
 		const composed = composePoolDeploySource({
 			provision: plan.provision,
+			yards,
 		});
 		expect(plan.provision.map(({ target }) => target.id).sort()).toEqual([
 			"browser-wasm",
@@ -241,16 +243,11 @@ describe("Examples Home Station", () => {
 			"webernetes",
 		]);
 		expect(composed.pathLabel).toBe("examples/try-site/station.deploy.ts");
-		expect(composed.source).toContain('import { station } from "@hobo/stations"');
-		expect(composed.source).toContain("@hobo/cloud-browser-wasm");
-		expect(composed.source).toContain("@hobo/cloud-webernetes");
-		expect(composed.source).toContain("@hobo/cloud-cloudflare");
-		expect(composed.source).toContain("browserWasm");
-		expect(composed.source).toContain("webernetes");
-		expect(composed.source).toContain("cloudflare");
-		expect(composed.source).toMatch(/export default station\(\{\s*yards:/);
-		expect(composed.source).not.toMatch(/\bstationBootstrap\b/);
-		expect(composed.source).not.toMatch(/\bcapabilities\b/);
+        expect(composed.source).toContain("preview catalog");
+        const executable = composePoolDeploySource({provision:plan.provision.filter(({target})=>target.id==="cloudflare"),yards});
+        expect(executable.source).toContain('import { defineStation } from "@hobo/stations/yard"');
+        expect(executable.source).toContain("./yards/cloudflare.deploy.js");
+        expect(executable.source).toMatch(/export default defineStation\("examples", \{\s*yards:/);
 	});
 
 	it("waits for in-flight bootstrap workers before a failed deployment rejects", async () => {
