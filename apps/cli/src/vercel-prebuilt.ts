@@ -1,9 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-
-import { isJsonNumber } from "./json.js";
-
 import {
 	VercelApiError,
 	type VercelClient,
@@ -11,7 +8,8 @@ import {
 	type VercelProjectDeployment,
 	VercelPromotionUnconfirmedError,
 	VercelTransportError,
-} from "./vercel-client.js";
+} from "@hobo/cloud-vercel/deployment-client";
+import { isJsonNumber } from "./json.js";
 
 export const VERCEL_PREBUILT_META = Object.freeze({
 	freight: "hoboFreight",
