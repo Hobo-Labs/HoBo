@@ -1,6 +1,7 @@
 import { execFile, spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { dirname } from "node:path";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
@@ -80,9 +81,7 @@ it("routes the child process through the synthetic HTTP proxy", async () => {
 	});
 	await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
 	try {
-		const address = proxy.address();
-		if (!address || typeof address === "string")
-			throw new Error("Synthetic proxy address is unavailable.");
+		const address = proxy.address() as AddressInfo;
 		const env = ceremonyProcessEnv({
 			PATH: process.env.PATH,
 			XDG_CONFIG_HOME: "/tmp/hobo-smoke-config",
