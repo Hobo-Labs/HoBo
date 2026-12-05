@@ -71,6 +71,18 @@ export {
 	type RivetRuntimeHostOptions,
 } from "./host.js";
 export {
+	createRivetJobActor,
+	isRivetJobBinding,
+	type RivetJobBinding,
+	type RivetJobContext,
+	type RivetJobOptions,
+} from "./job-actor.js";
+export {
+	createRivetJobClient,
+	type RivetJobClientOptions,
+	type RivetJobTransport,
+} from "./job-client.js";
+export {
 	type ActorLocalJournal,
 	createActorLocalJournal,
 	type JournalFactRecord,

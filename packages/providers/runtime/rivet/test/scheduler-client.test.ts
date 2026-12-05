@@ -130,3 +130,19 @@ it("denies unsupported timing without contacting the transport", async () => {
 	});
 	expect(send).not.toHaveBeenCalled();
 });
+
+it("denies asynchronous verification without dispatching", async () => {
+	const send = vi.fn(async () => ({ tag: "unknown" as const, val: id }));
+	const client = createRivetSchedulerClient({
+		binding,
+		transport: { every: send },
+		maxInFlight: 1,
+		timeoutMs: 50,
+		verify: vi.fn().mockRejectedValue(new Error("unavailable")),
+	});
+	expect(await client.every(id, { everyMs: 5000 })).toEqual({
+		tag: "denied",
+		val: "unavailable",
+	});
+	expect(send).not.toHaveBeenCalled();
+});
