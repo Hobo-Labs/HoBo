@@ -71,7 +71,7 @@ try {
 	check("CloudflareD1DocumentInit", model, config);
 	check(
 		"CloudflareD1DocumentEarlyReadyMutation",
-		mutate("ready' = authority", "ready' = TRUE"),
+		mutate("ready' = (authority /\\ ~expired)", "ready' = TRUE"),
 		config,
 		"ReadyAfterDisclosure",
 	);
@@ -79,18 +79,70 @@ try {
 		"CloudflareD1DocumentTimeoutMutation",
 		mutate(
 			String.raw`/\ phase' = "timedout" /\ response' = "unknown"
-  /\ UNCHANGED <<pending, ready, applied, authority, started>>`,
+  /\ UNCHANGED <<pending, ready, applied, authority, started, slot, expired,
+                 dispatchInTime, disclosureInTime, blocked, wallExpired, clockReliable, dispatchBeforeWall>>`,
 			String.raw`/\ phase' = "timedout" /\ response' = "unknown" /\ pending' = FALSE
-  /\ UNCHANGED <<ready, applied, authority, started>>`,
+  /\ UNCHANGED <<ready, applied, authority, started, slot, expired,
+                 dispatchInTime, disclosureInTime, blocked, wallExpired, clockReliable, dispatchBeforeWall>>`,
 		),
 		config,
 		"TimedOutStillPending",
 	);
+	const cases = [
+		[
+			String.raw`/\ phase' = "authorizing" /\ slot' = TRUE`,
+			String.raw`/\ phase' = "authorizing" /\ slot' = FALSE`,
+			"SlotWhileActive",
+		],
+		[
+			String.raw`/\ phase = "authorizing" /\ slot /\ authority /\ ~expired`,
+			String.raw`/\ phase = "authorizing" /\ slot /\ authority`,
+			"DispatchBeforeDeadline",
+		],
+		[
+			String.raw`/\ ready' = (authority /\ ~expired)
+  /\ response' = IF authority /\ ~expired THEN "ready" ELSE "unknown"`,
+			String.raw`/\ ready' = authority
+  /\ response' = IF authority THEN "ready" ELSE "unknown"`,
+			"DisclosureBeforeDeadline",
+		],
+		[
+			`slot' = IF phase = "waiting" THEN slot ELSE FALSE`,
+			`slot' = FALSE`,
+			"SlotWhileActive",
+		],
+	] as const;
+	for (const [index, [before, after, invariant]] of cases.entries())
+		check(
+			`CloudflareD1DocumentInitMutation${index}`,
+			mutate(before, after),
+			config,
+			invariant,
+		);
 	check(
 		"CloudflareD1DocumentLateCommitWitness",
 		model,
 		`${config}\nINVARIANT NoLateCommit\n`,
 		"NoLateCommit",
+	);
+	for (const [index, invariant] of [
+		"NoBlockedReentry",
+		"NoPreDispatchExpiry",
+		"NoFrozenClockLateDispatch",
+	].entries())
+		check(
+			`CloudflareD1DocumentInitWitness${index}`,
+			model,
+			`${config}\nINVARIANT ${invariant}\n`,
+			invariant,
+		);
+	check(
+		"CloudflareD1DocumentAdvancingClock",
+		mutate(
+			"expired' = IF clockReliable THEN TRUE ELSE expired",
+			"expired' = TRUE",
+		),
+		`${config}\nINVARIANT NoFrozenClockLateDispatch\n`,
 	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });

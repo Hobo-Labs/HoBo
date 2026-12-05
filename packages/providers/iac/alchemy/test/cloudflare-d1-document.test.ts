@@ -33,6 +33,8 @@ import {
 	cloudflareD1DocumentMapper,
 	withCloudflareD1Document,
 } from "../src/cloudflare-d1-document-mapper.js";
+import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
+import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
 
 async function mappedDocument() {
 	const app = bindle("shop", (b) => ({
@@ -78,6 +80,27 @@ it("reports document operations and host binding limitations to the SDK", () => 
 	});
 	expect(support?.reason).toContain("application host");
 	expect(support?.reason).toContain("budget admission");
+	expect(support?.reason).toContain(
+		"freeze clocks during synchronous execution",
+	);
+});
+
+it("reports the Worker clock limitation for queue and topic hosts", () => {
+	const reports = describeCloudflarePrimitiveSupport(
+		[
+			{ factory: "queue", allowVerbs: ["enqueue", "dequeue"] },
+			{ factory: "topic", allowVerbs: ["publish", "subscribe"] },
+		],
+		{
+			queue: cloudflareD1DurableQueueMapper(),
+			topic: cloudflareD1TopicBusMapper(["orders", "payments"]),
+		},
+	);
+	expect(reports).toHaveLength(2);
+	for (const support of reports)
+		expect(support.reason).toContain(
+			"freeze clocks during synchronous execution",
+		);
 });
 
 it("runs the mapped document executor inside a D1-backed Worker", async () => {
@@ -124,6 +147,11 @@ it("runs the mapped document executor inside a D1-backed Worker", async () => {
 			scoped: { id: "one" },
 			outsideDenied: true,
 			revoked: true,
+			reentrantCodes: ["INITIALIZATION_PENDING", "INITIALIZATION_PENDING"],
+			deadlineCode: "INITIALIZATION_UNAVAILABLE",
+			deadlineElapsed: true,
+			deadlinePrepares: 0,
+			checksum: 299_999_995,
 		});
 	} finally {
 		await simulator?.dispose();
@@ -326,6 +354,109 @@ it("keeps a timed-out initialization occupied until the underlying request settl
 		await completed;
 		await new Promise<void>((resolve) => setImmediate(resolve));
 		await executor.initialize();
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("retains the initialization slot through reentrant dispatch and disclosure verification", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "documents" },
+	});
+	try {
+		const database: CloudflareD1DocumentDatabase =
+			await simulator.getD1Database("DB");
+		const attempted = new Set<string>();
+		const nested: Promise<void>[] = [];
+		const executor = createCloudflareD1DocumentExecutor({
+			database,
+			maxInFlight: 1,
+			timeoutMs: 1000,
+			verify: ({ operation, phase }) => {
+				if (operation === "initialize" && !attempted.has(phase)) {
+					attempted.add(phase);
+					const call = executor.initialize();
+					void call.catch(() => {});
+					nested.push(call);
+				}
+				return true;
+			},
+		});
+		await executor.initialize();
+		expect([...attempted]).toEqual(["dispatch", "disclose"]);
+		expect(nested).toHaveLength(2);
+		for (const call of nested)
+			await expect(call).rejects.toMatchObject({
+				code: "INITIALIZATION_PENDING",
+			});
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("bounds initialization authority and fences delayed D1 dispatch", async () => {
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "documents" },
+	});
+	try {
+		const actual: CloudflareD1DocumentDatabase =
+			await simulator.getD1Database("DB");
+		await actual.prepare("SELECT 1").all();
+		let prepares = 0;
+		const database: CloudflareD1DocumentDatabase = {
+			prepare(query) {
+				prepares++;
+				return actual.prepare(query);
+			},
+			batch: (statements) => actual.batch(statements),
+		};
+		const pause = new Int32Array(new SharedArrayBuffer(4));
+		let slowPhase: "dispatch" | "disclose" | "none" = "dispatch";
+		let stallBeforeWork = false;
+		const phases: string[] = [];
+		const executor = createCloudflareD1DocumentExecutor({
+			database,
+			maxInFlight: 1,
+			timeoutMs: 300,
+			verify: ({ operation, phase }) => {
+				if (operation === "initialize") phases.push(phase);
+				if (operation === "initialize" && phase === slowPhase)
+					Atomics.wait(pause, 0, 0, 400);
+				if (
+					operation === "initialize" &&
+					phase === "dispatch" &&
+					stallBeforeWork
+				)
+					queueMicrotask(() => Atomics.wait(pause, 0, 0, 400));
+				return true;
+			},
+		});
+		await expect(executor.initialize()).rejects.toMatchObject({
+			code: "INITIALIZATION_UNAVAILABLE",
+		});
+		expect(prepares).toBe(0);
+		slowPhase = "none";
+		stallBeforeWork = true;
+		await expect(executor.initialize()).rejects.toMatchObject({
+			code: "INITIALIZATION_UNAVAILABLE",
+		});
+		expect(prepares).toBe(0);
+		stallBeforeWork = false;
+		slowPhase = "disclose";
+		await expect(executor.initialize()).rejects.toBeInstanceOf(
+			AtomicDocumentOutcomeUnknown,
+		);
+		expect(prepares).toBe(1);
+		expect(phases).toEqual(["dispatch", "dispatch", "dispatch", "disclose"]);
+		await expect(executor.get("key")).rejects.toMatchObject({
+			code: "INITIALIZATION_REQUIRED",
+		});
 	} finally {
 		await simulator.dispose();
 	}
