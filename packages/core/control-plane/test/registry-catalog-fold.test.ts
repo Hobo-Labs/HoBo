@@ -47,6 +47,13 @@ function provider(
 ): RegistrableProvider {
 	const id = overrides.id ?? "acme";
 	const ports = overrides.ports ?? ["database"];
+	type TestCost = {
+		facts: Array<Record<string, JsonValue>>;
+		pricingStatus?: "unknown" | "estimate" | "verified-zero";
+	};
+	const cost: TestCost = { facts: overrides.costFacts ?? [] };
+	if (overrides.costStatus !== undefined)
+		cost.pricingStatus = overrides.costStatus;
 	return {
 		id,
 		regions: overrides.regions ?? ["us-east"],
@@ -66,12 +73,7 @@ function provider(
 				"/.well-known/capability-manifest/index.json": '{"v":1}',
 			},
 			capabilities: { capabilities: overrides.manifestCapabilities ?? [] },
-			cost: {
-				facts: overrides.costFacts ?? [],
-				...(overrides.costStatus === undefined
-					? {}
-					: { pricingStatus: overrides.costStatus }),
-			},
+			cost,
 		}),
 	};
 }
@@ -179,17 +181,21 @@ describe("definitionsFor", () => {
 			["1", "verified-zero", "verified-zero"],
 			["1", "unknown", "unknown"],
 		] as const) {
-			const item = provider({
-				costFacts: [
-					{
-						port: "database",
-						sku: "db",
-						unit: "hour",
-						marginalPrice: price,
-						...(status === undefined ? {} : { pricingStatus: status }),
-					},
-				],
-			});
+			type TestFact = {
+				port: string;
+				sku: string;
+				unit: string;
+				marginalPrice: string;
+				pricingStatus?: "unknown" | "estimate" | "verified-zero";
+			};
+			const fact: TestFact = {
+				port: "database",
+				sku: "db",
+				unit: "hour",
+				marginalPrice: price,
+			};
+			if (status !== undefined) fact.pricingStatus = status;
+			const item = provider({ costFacts: [fact] });
 			const live = definitionsFor(item)[0]?.cost;
 			const replayed = parseRegisteredDefinitions(
 				registerProviderFact(item).data,
