@@ -49,7 +49,7 @@ The name is the philosophy. A hobo travels light, works where the work is, and m
 Time to leave home. This guide takes you from an empty directory to an app that has a home — and a standing ticket to a cheaper one. You'll meet HoBo's two foundational primitives, in the order you need them:
 
 1. **[Bindle](/HoBo/primitives/bindles/)** — *pack.* Everything your app owns, rolled into one provider-agnostic bundle. The one thing you must write: no bindle, nothing to host.
-2. **[Camp](/HoBo/primitives/camps/)** — *settle.* The environment shape your app occupies (prod/staging/…). Every app lives in a camp, but **writing one is optional** — leave it out and HoBo infers a camp. **Provider selection lives on the [Yard](/HoBo/primitives/yards/)**, not inside the camp.
+2. **[Camp](/HoBo/primitives/camps/)** — *settle.* The environment shape your app occupies (prod/staging/…). Every app lives in a camp, but **writing one is optional** — leave it out and HoBo infers a camp. A Station imports the [Yards](/HoBo/primitives/yards/) eligible to host the app.
 
 **[Yards](/HoBo/primitives/yards/)** and **[Junctions](/HoBo/primitives/junctions/)** are advanced scenarios — pin a provider, multi-region, or multi-cloud. Short section [at the end](#advanced--yards-and-junctions).
 
@@ -137,17 +137,15 @@ export const prod = camp("prod", {
 });
 ```
 
-**Provider selection belongs on the Yard** (advanced — day one can skip this and use the local lane):
+To deploy across providers, register the configured Yards exported by your application's deployment modules. The checkout example supplies two working modules.
 
 ```ts
-// src/yard.ts
-import { yard } from "@hobo/yards";
-import { prod } from "./camps";
+import { defineStation } from "@hobo/stations/yard";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
 
-export default yard("aws-east", {
-  provider: "aws",
-  regions: ["us-east-1"],
-  camps: [prod],
+export default defineStation("checkout", {
+  yards: [awsCheckout, cloudflareCheckout],
 });
 ```
 
@@ -180,23 +178,11 @@ const apiSvc = b
 
 Skip this on day one. Come back when you pin a provider or go multi-cloud.
 
-### Yard: one provider, many camps
+### Configure a provider Yard
 
-```ts
-import { camp } from "@hobo/camps";
-import { yard } from "@hobo/yards";
+A provider package supplies its SDK Layer and maps Bindle primitives to resources. The checkout application configures its AWS HTTP function and Cloudflare Worker in separate modules. Its Station can consider either when routing.
 
-export default yard("aws", {
-  provider: "aws",
-  regions: ["us-east-1", "us-west-2"],
-  camps: [
-    camp("prod-east", { envType: "prod" }),
-    camp("prod-west", { envType: "prod" }),
-  ],
-});
-```
-
-One yard per provider. Multi-region = several camps under one yard. Multi-cloud = several yards under a junction.
+Team providers can declare their own Alchemy resources, implement their lifecycle and export a configured Yard with `configureYard({ name, mappings, providers })` from `@hobo/iac-alchemy/yard`. [Custom provider example](https://github.com/Hobo-Labs/HoBo/blob/main/examples/try-site/test/fixtures/team-yard.ts)
 
 ### Junction: many yards, many clouds
 
@@ -236,7 +222,7 @@ Scopes nest by breadth: **`Bindle ⊂ Camp ⊂ Yard ⊂ Junction`**. The bindle 
 |---|---|
 | **[Bindle](/HoBo/primitives/bindles/)** | The app, packed: services, resources, wiring, policies, and deployment intent. Provider-agnostic by construction — which is what makes it cheap to move. |
 | **[Camp](/HoBo/primitives/camps/)** | Environment shape (prod/staging/…) and runtime **requirements**. Does **not** own the Bindle or select the cloud provider. Durable runtime ports (EventStore, Queue, ActorHost, Clock) are provided by the Camp substrate. |
-| **[Yard](/HoBo/primitives/yards/)** | **Provider selection point** plus zero or more camps: cross-camp policy, identity, reconciliation, provider-global networking. One yard per provider. |
+| **[Yard](/HoBo/primitives/yards/)** | Implements a Bindle’s primitives using its provider’s Alchemy SDK layer. Register each eligible Yard in a Station. |
 | **[Junction](/HoBo/primitives/junctions/)** | Where yards meet: cross-yard **federation** for hybrid/multi-cloud. Peer yards, no shared mutable state — the final edge is federation, not containment. |
 
 Multi-region within a provider = several camps under one yard. Multi-cloud = several yards federated into a junction.
@@ -413,7 +399,7 @@ Ship targets stay **pre-release**: OSS public docs (this site), local-first deve
 - **Harness progressive delivery.** OpenFeature-shaped flag evaluation, delivery, and experiments in `@hobo/identity-core`; CD apply plane in `@hobo/control-plane`.
 - **Connectivity foundations.** `@hobo/fleet-connectivity` — hierarchical naming (never bare `.hobo`), overlay/DNS, secretless connectors, env isolation, PAM hooks.
 - **Messaging.** Unified `topic()` / messaging plane with Kafka and optional Dapr adapters; default remains the local in-process path.
-- **Component host scaffolds.** `@hobo/runtime-wasm` (Wasmtime), `@hobo/runtime-oci` (kubectl transport), `@hobo/runtime-cloud-native` (mock default + a **real credential-gated Cloudflare provider** proving the remote FetchHandler contract; aws/gcp/azure/vercel stay declared-unimplemented fail-closed). See [Component hosts](/HoBo/reference/component-hosts/).
+- **Component host scaffolds.** `@hobo/runtime-wasm` (Wasmtime), `@hobo/runtime-oci` (kubectl transport), `@hobo/runtime-cloud-native` (local mock default). The CLI registers the credential-gated Cloudflare FetchHandler adapter explicitly. See [Component hosts](/HoBo/reference/component-hosts/).
 - **Componentize honesty.** `@hobo/runtime-componentize` has two lanes: the offline default emits **synthetic wasm contract bytes** (`buildWasmContractBytes`) for digest/boundary proofs, and `HOBO_COMPONENTIZE_REAL=1` drives the **real jco/`componentize-js` pipeline** (toolchain-gated, fail-closed — never a silent synthetic fallback) producing genuine component-model binaries.
 - **Session Replay on every App Kit.** `@hobo/observability-replay` + default annotation on all App Kits (`api`, `web`, `service`, `ui`, `websocket`, `job`, `wasm-component`) — not only `web` (ADR-0137). Prefer **App Kit** over "membrane type" at Bindle authoring; WIT membrane stays ADR-0069. Local dual fixtures default-on; `hobo dev` wraps HTTP Kits with bootstrap + `/__hobo/replay/*`; production flag/sample gated; `hobo replay *`. See [Session Replay](/HoBo/reference/session-replay/) · [App Kits](/HoBo/primitives/app-kits/).
 - **The MCP control surface.** The `hobo-mcp` binary (`@hobo/cli`) serves the **canonical verb set** as MCP tools over stdio, dispatching through the same command registry as the CLI, with verb/tool parity contract-tested, deny-by-default auth, and audited decisions. See [the MCP surface](/HoBo/agents/mcp/).
@@ -464,7 +450,7 @@ A condensed tour of the machinery that packs, places, and — crucially — *kee
 
 ## The one-paragraph model
 
-A developer (or agent) writes a **Bindle** (app topology) and optionally `camp()`/`yard()`/`junction()` scope objects mapping ports to providers. The **Yard** — HoBo's provider-specific control plane — receives a deploy request; the **Planner** turns Bindle + mapping into a **DeploymentPlan** (a DAG of resource plans); the **Orchestrator** drives each resource to reality through **ResourceActors** that call IaC/build adapters inside sandboxed **Executors**, brokering short-lived credentials from **Identity**. Every state transition is an event in an append-only log, so the whole system is replayable, auditable, and recoverable. The app lands in a **Camp**, which also supplies the durable runtime the app's actors and workflows run on. And then the **Dispatcher** keeps watching: when a cheaper valid home appears, the same pipeline runs again as a migration.
+A developer (or agent) writes a **Bindle** (app topology) and imports the configured provider Yards into a Station. Each Yard implements the primitives its host can deploy. The **Yard** — HoBo's provider-specific control plane — receives a deploy request; the **Planner** turns Bindle + mapping into a **DeploymentPlan** (a DAG of resource plans); the **Orchestrator** drives each resource to reality through **ResourceActors** that call IaC/build adapters inside sandboxed **Executors**, brokering short-lived credentials from **Identity**. Every state transition is an event in an append-only log, so the whole system is replayable, auditable, and recoverable. The app lands in a **Camp**, which also supplies the durable runtime the app's actors and workflows run on. And then the **Dispatcher** keeps watching: when a cheaper valid home appears, the same pipeline runs again as a migration.
 
 ## Control plane vs data plane
 
@@ -1725,6 +1711,7 @@ Three families, all stable. The full list with retry guidance is in [Errors & co
 The balancer is a pure function in `@hobo/ci-core`: no I/O, no clock.
 
 ```ts
+import { runnerOfferCatalog } from "@hobo/ci-runner-catalog/runner-financial-catalog";
 import {
   balanceRunnerProviders,
   runnerAccountExposure,
@@ -1734,6 +1721,7 @@ import {
 
 const decision = balanceRunnerProviders({
   members: runnerProvidersFromAccount(account, leases, {
+    catalog: runnerOfferCatalog,
     poolLabel: "hobo",
     hoboCapacity: verdict.capacity, // optional: the hobo fleet's FleetCapacity
   }),
@@ -1963,7 +1951,7 @@ HoBo’s vocabulary is small on purpose. Learn these nouns once; every guide and
 | **Bindle** | Provider-agnostic packed app | [Bindles](/HoBo/primitives/bindles/) |
 | **App Kit** | Bindle-declared app surface (`api`/`web`/…) | [App Kits](/HoBo/primitives/app-kits/) |
 | **Camp** | Environment shape + runtime requirements | [Camps](/HoBo/primitives/camps/) |
-| **Yard** | Provider selection + camps | [Yards](/HoBo/primitives/yards/) |
+| **Yard** | Provider implementation, primitive mappings and hosted Camps | [Yards](/HoBo/primitives/yards/) |
 | **Junction** | Cross-yard federation | [Junctions](/HoBo/primitives/junctions/) |
 
 ## Control isolation & migration
@@ -2246,7 +2234,7 @@ Every running app occupies a camp, but **writing one is optional**: leave it out
 ## Authoring
 
 ```ts
-import { camp } from "hobo/camps";
+import { camp } from "@hobo/camps";
 
 // Environment shape only — no bindle, no provider.
 export const prod = camp("prod", {
@@ -2262,17 +2250,15 @@ export const staging = camp("staging", {
 });
 ```
 
-Attach camps when you author a yard:
+The Vercel Yard factory accepts the Camps it hosts. Pass its configured result to the release Station.
 
 ```ts
-import { yard } from "hobo/yards";
-import { prod, staging } from "./camps";
+import { defineStation } from "@hobo/stations/yard";
+import { Yard } from "@hobo/yard-vercel";
+import { prod, staging } from "./camps.js";
 
-export default yard("aws-east", {
-  provider: "aws",
-  regions: ["us-east-1"],
-  camps: [prod, staging],
-});
+const edge = Yard({ name: "edge", camps: [prod, staging] });
+export default defineStation("release", { yards: [edge] });
 ```
 
 Then converge with the CLI:
@@ -2314,55 +2300,29 @@ hobo up --camp prod     # converge
 
 # Yards
 
-> *The rail yard is where a line's traffic gets sorted. One company's yard, one company's rules.*
+A Yard implements application primitives for a particular host. Its provider module supplies both the functions that map a Bindle to Alchemy resources and the SDK layer that deploys them. A Station names the Yards eligible to serve the application.
 
-The **Yard** is where **provider selection** lives. It composes **one provider** with zero or more [Camps](/HoBo/primitives/camps/) and carries what is shared across those camps: policy defaults, identity scope, reconciliation, and provider-global networking. It is also, not coincidentally, where HoBo's control-plane scope shows up for that provider.
+## Give checkout two endpoints
 
-**Day one? You may not need this page.** A Bindle plus the default local lane is enough — [Getting started](/HoBo/guide/getting-started/). Come back when you pin a real provider or multi-region topology.
-
-## Building a yard
+In the checkout example, each module configures its own Yard for the same Bindle. The Station imports those objects and keeps them in declaration order.
 
 ```ts
-import { camp } from "hobo/camps";
-import { yard } from "hobo/yards";
+import { defineStation } from "@hobo/stations/yard";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
 
-const prod = camp("prod", { envType: "prod" });
-const staging = camp("staging", { envType: "staging" });
-
-// Provider is required on the Yard — never on the Camp.
-export default yard("aws-east", {
-  provider: "aws",
-  regions: ["us-east-1"],
-  camps: [prod, staging],
+export default defineStation("checkout", {
+  yards: [awsCheckout, cloudflareCheckout],
 });
 ```
 
-That's the authoring shape: a name, a **provider**, optional regions/labels/requirements, and member camps (may be empty for a requested shape before live camps exist).
+The gateway evaluates endpoint health, credits and monthly cost. With the same request URL, a change in budget can send checkout to another eligible endpoint. If no healthy endpoint fits, the gateway returns HTTP 503. [Run the routing example](https://github.com/Hobo-Labs/HoBo/tree/main/examples/try-site)
 
-## Rules yards enforce
+## Bring your own provider
 
-- **One provider, strictly.** A yard cannot mix providers. Multi-region within a provider = several camps under one yard. Multi-cloud = several yards under a [Junction](/HoBo/primitives/junctions/).
-- **Provider is required.** Camps do not carry `defaultProvider`; the yard is the only direct selection point.
-- **Camps are shapes, not Bindle owners.** Attach env camps; place Bindles via deploy/converge, not by nesting `bindle:` inside `camp(...)`.
-- **Provider-native properties are refs only** — no credentials in yard properties.
+Implement the primitives your host supports and supply their Alchemy provider layer with `configureYard` from `@hobo/iac-alchemy/yard`. Your module exports the configured object for Stations to import. The example team provider implements a web resource, serves the checkout Bindle and releases its listener when the resource is deleted. [Team provider source](https://github.com/Hobo-Labs/HoBo/blob/main/examples/try-site/test/fixtures/team-yard.ts)
 
-## When to reach for a yard
-
-- **Pin a provider** for prod/staging fleets.
-- **Multi-region:** `prod-east` and `prod-west` camps behind one policy scope.
-- **Environment fleets:** prod, staging, and ephemeral `pr-*` camps that share identity and promotion rules.
-- **Governance:** one place to enforce conformant provider builds across camps.
-- **Self-host control:** run a local/bare-metal yard (`hobo yard …`) when you own the control plane substrate.
-
-## The yard is itself a bindle
-
-HoBo's control plane ships *as a bindle*. Self-hosting is converging that bindle into a yard you operate — same tooling app teams use. No enterprise-edition fork, no second product.
-
-## Where yards go next
-
-- Crossing clouds: [Junctions](/HoBo/primitives/junctions/).
-- Environment shapes: [Camps](/HoBo/primitives/camps/).
-- Machinery: [Architecture](/HoBo/architecture/).
+A provider can host several [Camps](/HoBo/primitives/camps/) that share settings such as regions and identity. A [Junction](/HoBo/primitives/junctions/) federates Yards that need shared policy or connectivity.
 
 ---
 
@@ -2381,12 +2341,12 @@ The **Junction** is HoBo's most advanced primitive: the federation layer that co
 ## Wiring a junction
 
 ```ts
-import { junction } from "hobo/junctions";
+import { junction } from "@hobo/junctions";
 
-import awsYard from "./yards/aws";
-import azureYard from "./yards/azure";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
 
-export default junction("my-app", { yards: [awsYard, azureYard] });
+export default junction("checkout", { yards: [awsCheckout, cloudflareCheckout] });
 ```
 
 Just the members — connectivity is inferred. The junction reads the member yards' manifests and derives the cross-cloud connectivity plane (peering/tiering plus DNS), and **each yard realizes its own half**. Trust federation, signed policy packs, and signed registry bundles ride the same mechanism.
@@ -2431,7 +2391,7 @@ A **Station** is the hard control-plane isolation boundary a **Conductor** occup
 | Bootstrap Rail | Initial trusted least-privilege profile |
 | Local client state | Under `HOBO_HOME/stations/` |
 
-Authoring and ops surfaces: `station()` helpers, Rails, local client, and Privileged Access Gateway hooks.
+Use `defineStation(name, { yards })` from `@hobo/stations/yard` to register the configured provider objects eligible for placement. The checkout example registers two providers and routes requests according to a monthly budget. [Checkout Station](https://github.com/Hobo-Labs/HoBo/blob/main/examples/try-site/checkout.station.ts)
 
 ## Station CLI (ops/setup)
 
@@ -6157,7 +6117,7 @@ MCP tool parity via canonical verbs. Player surfaces are read-oriented; mutation
 |---|---|
 | **Bindle** | Provider-agnostic packed app: services, resources, wiring, policy intent |
 | **Camp** | Environment shape + runtime requirements; current home address (not provider selection) |
-| **Yard** | Provider selection point + camps; control-plane scope (policy, identity, reconciliation) |
+| **Yard** | Imported provider implementation that deploys the Bindle’s primitives and supplies its SDK layer |
 | **Junction** | Cross-yard federation; peer yards, no shared mutable state |
 | **Conductor / Broker** | Policy-governed placement authority (Conductor) |
 | **Station** | Hard control-plane isolation boundary a Conductor occupies |
@@ -6300,35 +6260,29 @@ Your grants are the security team's review surface and the platform's linking co
 
 ## Your artifacts
 
-```ts
-// Camps: environment shapes only — no bindle ownership, no provider pick
-import { camp } from "hobo/camps";
-
-export const prodEast = camp("prod-east", {
-  envType: "prod",
-  prefer: ["low-latency"],
-  runtimeRequirements: ["runtime-local"],
-  labels: { region: "us-east-1" },
-});
-
-export const staging = camp("staging", { envType: "staging" });
-```
+For a multi-cloud checkout, register both eligible hosts in a Station. Each imported module configures the checkout Bindle for its provider.
 
 ```ts
-// Yard: provider selection lives here
-import { yard } from "hobo/yards";
-import { prodEast, staging } from "./camps";
+import { defineStation } from "@hobo/stations/yard";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
 
-export const awsYard = yard("aws-east", {
-  provider: "aws",
-  regions: ["us-east-1"],
-  camps: [prodEast, staging],
+export default defineStation("checkout", {
+  yards: [awsCheckout, cloudflareCheckout],
 });
-
-// Junction: yards federated across clouds — peer to peer, no shared state
-import { junction } from "hobo/junctions";
-export default junction("acme", { yards: [awsYard, azureYard] });
 ```
+
+The same two Yard objects can participate in a Junction.
+
+```ts
+import { junction } from "@hobo/junctions";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
+
+export default junction("acme", { yards: [awsCheckout, cloudflareCheckout] });
+```
+
+[Checkout Station and provider modules](https://github.com/Hobo-Labs/HoBo/tree/main/examples/try-site)
 
 ## What you own
 
