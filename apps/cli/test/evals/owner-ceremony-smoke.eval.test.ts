@@ -63,7 +63,9 @@ function startServer(env: NodeJS.ProcessEnv) {
 	const child = spawn(launcher.command, launcher.args, {
 		cwd: REPO,
 		env: {
-			...env,
+			...Object.fromEntries(
+				Object.entries(env).filter(([name]) => !name.startsWith("ACTIONS_")),
+			),
 			XDG_STATE_HOME: path.join(config, "state"),
 			CLAUDE_CODE_REMOTE: "",
 			CODESPACES: "",
