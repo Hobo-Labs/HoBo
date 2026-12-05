@@ -1133,8 +1133,10 @@ One namespace scenario uses routing and admission fixtures. The same local
 engine test also uses HoBo's SQLite route and budget authorities:
 missing pricing and an exhausted provider budget stop namespace creation, while
 supplied pricing reserves the bounded liability before the Rivet API receives
-the creation request. Policy proofs and pricing terms are test fixtures; this
-does not establish production policy, pricing or Rivet Cloud behavior.
+the creation request. A separately authorized unpriced namespace records
+unbounded exposure before its creation request and reports budget bypass.
+Policy proofs and pricing terms are test fixtures; this does not establish
+production policy, pricing or Rivet Cloud behavior.
 
 `@hobo/iac-alchemy/rivet/queue` additionally provides an opt-in asynchronous
 JSON queue backed by a Rivet actor and an Alchemy `DurableObject`. Its runtime
