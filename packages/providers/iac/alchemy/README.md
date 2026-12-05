@@ -1135,6 +1135,8 @@ missing pricing and an exhausted provider budget stop namespace creation, while
 supplied pricing reserves the bounded liability before the Rivet API receives
 the creation request. A separately authorized unpriced namespace records
 unbounded exposure before its creation request and reports budget bypass.
+While that exposure is held, the test verifies that a later bounded deployment
+is denied before reaching Rivet.
 Policy proofs and pricing terms are test fixtures; this does not establish
 production policy, pricing or Rivet Cloud behavior.
 

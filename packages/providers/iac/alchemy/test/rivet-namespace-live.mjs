@@ -34,6 +34,7 @@ import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-
 import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.ts";
 import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.ts";
 import {
+	cloneScenario,
 	makeScenario,
 	perUnitCharge,
 	rehashScenario,
@@ -387,9 +388,15 @@ try {
 		});
 		scenario.catalog.products[0].providerId = "rivet";
 		rehashScenario(scenario);
-		const services = (maximumMicros, withPricing) => {
+		const services = (
+			maximumMicros,
+			withPricing,
+			budgetAuthority = authority,
+			pricingScenario = scenario,
+			account = "account-a",
+		) => {
 			const options = {
-				authority,
+				authority: budgetAuthority,
 				now: () => now,
 				verifyLiability: () => true,
 				issueLiability: ({ inventory, priced }) =>
@@ -406,7 +413,7 @@ try {
 						validUntil: end,
 						providerAccounts: [
 							{
-								providerAccountId: "account-a",
+								providerAccountId: account,
 								liabilityMicros: maximumMicros,
 							},
 						],
@@ -429,7 +436,7 @@ try {
 				options.pricing = {
 					modelId: "terms",
 					revision: "1",
-					scenario,
+					scenario: pricingScenario,
 					bindings: [{ resourceId, candidateIndex: 0 }],
 				};
 			return createIacFinancialServices(options);
@@ -492,7 +499,7 @@ try {
 					requestId: requestId ?? "logical",
 					operation: {
 						...testOperation,
-						operationId: `sha256:${(requestId === "budget-denied" ? "1" : requestId === "budget-allowed" ? "2" : requestId === "unpriced-allowed" ? "4" : "3").repeat(64)}`,
+						operationId: `sha256:${(requestId === "budget-denied" ? "1" : requestId === "budget-allowed" ? "2" : requestId === "unpriced-allowed" ? "4" : requestId === "blocked-priced" ? "5" : "3").repeat(64)}`,
 					},
 				}),
 				composite: {
@@ -737,6 +744,66 @@ try {
 			)
 				throw new Error(
 					"unpriced namespace was not disclosed and recorded before creation",
+				);
+			const blockedName = "hobo-bounded-blocked";
+			const blockedMappers = rivetNamespaceBindleMappers([
+				{
+					bindleName: "shop",
+					resourceName: "project",
+					endpoint: proxyEndpoint,
+					namespaceName: blockedName,
+					token: Redacted.make(token),
+				},
+			]);
+			const blockedStack = Stack(
+				"App",
+				{ providers, state: inMemoryState() },
+				mapBindleToAlchemy(bindle, blockedMappers, {
+					assessRequirements: () => ({ status: "supported" }),
+				}).pipe(Effect.map(() => ({}))),
+			);
+			const blockedScenario = cloneScenario(scenario);
+			blockedScenario.state.agreements[0].providerAccountRef = "account-b";
+			rehashScenario(blockedScenario);
+			const blockedProvider = makeProvider(
+				services(
+					1_500_000,
+					true,
+					unpricedAuthority,
+					blockedScenario,
+					"account-b",
+				),
+				blockedStack,
+				unpricedTarget,
+			);
+			const blockedProgram = {
+				...program,
+				operationGeneration: "bounded-blocked-1",
+			};
+			await blockedProvider.preview(blockedProgram);
+			try {
+				await blockedProvider.applyWithAdmission(
+					blockedProgram,
+					"blocked-priced",
+				);
+				throw new Error(
+					"bounded namespace applied while unbounded exposure was active",
+				);
+			} catch (error) {
+				if (
+					error?.code !== "budget.unbounded-exposure" ||
+					error.admission?.budget?.evaluation !== "denied"
+				)
+					throw error;
+			}
+			if (
+				mutations.length !== 2 ||
+				(await namespaces(blockedName)).length !== 0 ||
+				unpricedAuthority.read(now).unboundedExposureCount !== 1 ||
+				unpricedAuthority.read(now).reservedMicros !== 0
+			)
+				throw new Error(
+					"bounded deployment changed an unbounded budget or created a namespace",
 				);
 		} finally {
 			unpricedAuthority.close();
