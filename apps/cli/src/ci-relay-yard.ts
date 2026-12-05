@@ -24,19 +24,17 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-
-import { TOPOLOGY_CONTRACT_VERSION, type Yard } from "@hobo/yards";
-
+import {
+	refusedEnvKeyReason,
+	refusedEnvValueReason,
+} from "@hobo/cloud-vercel/vercel-env-policy";
+import { isYard, type Yard } from "@hobo/yards";
 import {
 	isJsonArray,
 	isJsonObject,
 	isJsonString,
 	type JsonValue,
 } from "./json.js";
-import {
-	refusedEnvKeyReason,
-	refusedEnvValueReason,
-} from "./vercel-env-policy.js";
 
 // Where a relay project keeps its Yard: outside `src/`, so the build the
 // platform runs does not compile it.
@@ -109,19 +107,6 @@ function refuse(code: string, message: string): never {
 	throw new RelayPlacementRefusal(code, message);
 }
 
-// A Yard as `yard()` makes it, recognized by its contract, not by its name.
-function isYard<T>(value: T): value is T & Yard {
-	return (
-		isJsonObject(value) &&
-		value.kind === "yard" &&
-		value.contract === TOPOLOGY_CONTRACT_VERSION &&
-		isJsonString(value.name) &&
-		isJsonString(value.providerId) &&
-		isJsonArray(value.bindings) &&
-		isJsonArray(value.camps)
-	);
-}
-
 export async function loadRelayJoinedYards(
 	projectDir: string,
 	relay: Yard,
@@ -174,7 +159,7 @@ export async function loadRelayYard(
 		if (!isYard(exported))
 			return refuse(
 				"HOBO_CI_DEPLOY_YARD_UNREADABLE",
-				`${candidate} does not export a Yard as its default export (export default yard(...)).`,
+				`${candidate} does not export a Yard as its default export. Default-export the configured object from the provider module.`,
 			);
 		return exported;
 	}
