@@ -1,0 +1,25 @@
+{
+	"consumer": {
+		"name": "hobo-alchemy-effect-cluster"
+	},
+	"provider": {
+		"name": "effect-cluster-database"
+	},
+	"interactions": [
+		{
+			"description": "the cluster runner reads its shard assignments from the cluster database",
+			"request": {
+				"method": "GET",
+				"path": "/cluster/shards"
+			},
+			"response": {
+				"status": 200
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
+}
