@@ -152,7 +152,7 @@ describe("the reroute sweep", () => {
 				},
 			],
 		}) as const;
-	const github = (attempt = 1) => {
+	const github = (attempt = 1, settlesOn = "/cancel") => {
 		const posts: string[] = [];
 		let cancelled = false;
 		const fetcher: typeof fetch = async (url, init) => {
@@ -162,7 +162,7 @@ describe("the reroute sweep", () => {
 			);
 			if (init?.method === "POST") {
 				posts.push(path);
-				if (path.endsWith("/cancel")) cancelled = true;
+				if (path.endsWith(settlesOn)) cancelled = true;
 				return new Response(null, { status: 202 });
 			}
 			if (path.startsWith("/actions/runs?status=queued"))
@@ -234,6 +234,23 @@ describe("the reroute sweep", () => {
 					line.startsWith("::warning title=hobo-ci-reroute::") &&
 					line.includes('"runner":"hobo-arc"') &&
 					line.includes('"action":"rerouted"'),
+			),
+			lines.join("\n"),
+		);
+	});
+
+	it("re-runs a stranded run after a force-cancel instead of leaving it cancelled", async () => {
+		const state = github(1, "/force-cancel");
+		const { code, lines } = await sweep("false", state);
+		assert.equal(code, 0);
+		assert.deepEqual(state.posts, [
+			"/actions/runs/11/cancel",
+			"/actions/runs/11/force-cancel",
+			"/actions/runs/11/rerun",
+		]);
+		assert.ok(
+			lines.some((line) =>
+				line.includes('"action":"rerouted-after-force-cancel"'),
 			),
 			lines.join("\n"),
 		);
