@@ -97,6 +97,8 @@ it("refuses duplicate offers sharing a provider account regardless of order", ()
 					create(OfferSchema, {
 						id,
 						provider: "blacksmith",
+						backend: "gh-actions",
+						runsOn: "ubuntu-24.04",
 						providerAccountId: "provider-account",
 						enabled: true,
 						bridgeAcknowledged: true,
@@ -146,6 +148,41 @@ it("refuses duplicate offers sharing a provider account regardless of order", ()
 	);
 });
 
+it("counts provider spending before admitting an offer", () => {
+	fc.assert(
+		fc.property(
+			fc.integer({ min: 0, max: 500 }),
+			fc.integer({ min: 0, max: 100 }),
+			fc.integer({ min: 1, max: 100 }),
+			(cap, spent, cost) => {
+				const offer = create(OfferSchema, {
+					id: "offer",
+					provider: "blacksmith",
+					providerAccountId: "provider-account",
+					backend: "gh-actions",
+					runsOn: "ubuntu-24.04",
+					enabled: true,
+					bridgeAcknowledged: true,
+					priceMicrosPerMinute: cost,
+					budgetMicros: cap,
+					spentMicros: spent,
+					concurrency: 2,
+					observedAt: "2026-10-26T00:00:00.000Z",
+					validUntil: "2026-11-01T00:00:00.000Z",
+				});
+				const account = create(AccountSchema, {
+					id: "account",
+					budgetMicros: 1_000_000,
+					maxRuntimeMinutes: 1,
+					offers: [offer],
+				});
+				expect(route(account, [], NOW) !== undefined).toBe(spent + cost <= cap);
+			},
+		),
+		{ seed: 614451, numRuns: 400 },
+	);
+});
+
 it("counts completed usage when the observation time is unknown", () => {
 	const lease = create(LeaseSchema, { usageCompletedAt: NOW });
 	for (const observedAt of ["", "unknown", "not-a-date"]) {
@@ -163,6 +200,8 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 					create(OfferSchema, {
 						id,
 						provider: "blacksmith",
+						backend: "gh-actions",
+						runsOn: "ubuntu-24.04",
 						providerAccountId: "provider-account",
 						enabled: true,
 						bridgeAcknowledged: true,
@@ -185,6 +224,8 @@ it("refuses duplicate account reports that can overstate free allocation", () =>
 					create(OfferSchema, {
 						id: "other-provider",
 						provider: "github",
+						backend: "gh-actions",
+						runsOn: "ubuntu-24.04",
 						providerAccountId: "other-account",
 						enabled: true,
 						bridgeAcknowledged: true,
@@ -206,6 +247,8 @@ it("counts repeated references as duplicate account reports", () => {
 	const shared = create(OfferSchema, {
 		id: "same",
 		provider: "blacksmith",
+		backend: "gh-actions",
+		runsOn: "ubuntu-24.04",
 		providerAccountId: "provider-account",
 		enabled: true,
 		bridgeAcknowledged: true,

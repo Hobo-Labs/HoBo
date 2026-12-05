@@ -166,7 +166,7 @@ describe("Examples Home Station", () => {
 		const selected = defaultSelectedStationIds(hello, stations);
 		expect([...selected].sort()).toEqual([
 			"station:browser-wasm", "station:cloudflare", "station:lakebed",
-			"station:netlify", "station:vercel", "station:webernetes",
+			"station:netlify", "station:webernetes",
 		]);
 		const plan = resolveExampleStationPlan(hello, stations, selected);
 		const helloCf = plan.skipped.find(({ target }) => target.id === "cloudflare");
@@ -178,10 +178,11 @@ describe("Examples Home Station", () => {
 			"yard:cloudflare",
 		]);
 		expect(targetPackCanHostNow("cloudflare")).toBe(true);
-		expect(targetPackCanHostNow("vercel")).toBe(false);
-		expect(plan.skipped).toContainEqual(expect.objectContaining({
-			target: expect.objectContaining({id:"vercel"}), reason:"cannot-host",
-		}));
+		expect(() => targetPackCanHostNow("vercel")).toThrow(
+			"Unknown Environment Station target: vercel",
+		);
+		expect(selected.has("station:vercel")).toBe(false);
+		expect(plan.skipped.filter(({ reason }) => reason === "cannot-host")).toEqual([]);
 	});
 
 	it("loads yard deploy surfaces for Pool Code", async () => {

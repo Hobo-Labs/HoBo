@@ -65,7 +65,7 @@ function startServer(env: NodeJS.ProcessEnv) {
 		env: {
 			...env,
 			XDG_STATE_HOME: path.join(config, "state"),
-			CLAUDE_CODE_REMOTE: "",
+			CLAUDE_CODE_REMOTE: env.CLAUDE_CODE_REMOTE ?? "",
 			CODESPACES: "",
 			GITPOD_WORKSPACE_ID: "",
 			CODER: "",
@@ -73,6 +73,7 @@ function startServer(env: NodeJS.ProcessEnv) {
 			DEVCONTAINER: "",
 			CLOUD_SHELL: "",
 			SSH_CONNECTION: "",
+			OTEL_EXPORTER_OTLP_ENDPOINT: "",
 		},
 		stdio: ["pipe", "pipe", "pipe"],
 	});

@@ -211,6 +211,7 @@ export function createCiRelayClient(
 			policy: ProtobufInput<typeof DesiredCiPolicySchema>,
 			version: { revision: number },
 		) {
+			const ifMatch = revision(version.revision);
 			let body: string;
 			try {
 				body = toJsonString(
@@ -224,13 +225,7 @@ export function createCiRelayClient(
 			} catch {
 				return invalid("invalid desired CI policy");
 			}
-			return request(
-				"policy",
-				"PUT",
-				AccountStateSchema,
-				body,
-				revision(version.revision),
-			);
+			return request("policy", "PUT", AccountStateSchema, body, ifMatch);
 		},
 		putProvider(
 			offer: ProtobufInput<typeof OfferSchema>,

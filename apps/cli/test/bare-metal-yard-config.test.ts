@@ -144,7 +144,9 @@ describe("parseBareMetalYardConfig", () => {
 				new RegExp(field),
 			);
 		}
-		expect(() => parseBareMetalYardConfig(doc({}, "name"))).toThrow(/name/);
+		expect(() => parseBareMetalYardConfig(doc({ name: undefined }))).toThrow(
+			/name/,
+		);
 	});
 
 	it("refuses a providerId that is not the bare-metal one", () => {
@@ -164,9 +166,9 @@ describe("parseBareMetalYardConfig", () => {
 				DEFAULT_DEV_PORT,
 			);
 		}
-		expect(parseBareMetalYardConfig(doc({}, "defaultPort")).defaultPort).toBe(
-			DEFAULT_DEV_PORT,
-		);
+		expect(
+			parseBareMetalYardConfig(doc({ defaultPort: undefined })).defaultPort,
+		).toBe(DEFAULT_DEV_PORT);
 		expect(
 			parseBareMetalYardConfig(doc({ defaultPort: 8080 })).defaultPort,
 		).toBe(8080);
