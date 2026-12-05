@@ -537,7 +537,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		const config = mkdtempSync(path.join(tmpdir(), "hobo-smoke-config-"));
 		const api = await startFakeInfisical("org-1");
 		const world = await startTlsWorld({ "app.infisical.com": api.handle });
-		const project = path.join(REPO, "packages/providers/ci/vercel");
+		const project = path.join(REPO, "apps/relay");
 		const server = startServer({
 			...ownerMachineEnv(),
 			XDG_CONFIG_HOME: config,

@@ -70,7 +70,7 @@ the configured timeout, SQLite closes, partition lock releases.
 Structured JSON lines are written on serve start (`serve.starting`, `serve.ready`)
 and from the relay service (`service.started`, `service.draining`, …). A request
 the relay refuses with a fixed 503 body also writes one `hobo_ci_*` JSON line to
-stderr; see the [failure log](../vercel/README.md#failure-log).
+stderr; see the [failure log](../../../../apps/relay/README.md#failure-log).
 
 ## Container image
 
