@@ -95,6 +95,7 @@ try {
 	}
 	for (const invariant of [
 		"WitnessLostAccepted",
+		"WitnessRecovered",
 		"WitnessConflict",
 		"WitnessReplay",
 	])
