@@ -31,6 +31,14 @@
 			"types": "./dist/rivet-scheduler-mapper.d.ts",
 			"default": "./dist/rivet-scheduler-mapper.js"
 		},
+		"./http-scheduler": {
+			"types": "./dist/rivet-http-scheduler.d.ts",
+			"default": "./dist/rivet-http-scheduler.js"
+		},
+		"./http-scheduler-mapper": {
+			"types": "./dist/rivet-http-scheduler-mapper.d.ts",
+			"default": "./dist/rivet-http-scheduler-mapper.js"
+		},
 		"./http-wit-queue-mapper": {
 			"types": "./dist/rivet-http-wit-queue-mapper.d.ts",
 			"default": "./dist/rivet-http-wit-queue-mapper.js"
