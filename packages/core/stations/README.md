@@ -197,8 +197,12 @@ pnpm --filter @hobo/stations build
 `createRoutingControlLoop` executes routing decisions under an explicitly declared
 `topology.costRouting` (`stateless`, `active-active-eventual`, or
 `pinned-with-replica`). A single-writer or undeclared topology cannot move on a
-price signal. A budget trigger must match the tenant, budget, period and revision bound in `budgetScope`; the fresh ledger and
-financial supervisor authorize the actual transition.
+price signal. A budget trigger must match the tenant, budget, period and revision
+bound in `budgetScope`. The host also supplies `admitBudgetSignal`, such as
+`scopedBudgetSignalUpdate` from `@hobo/economics-broker`, to verify that the
+signal is an admissible transition for that scope. Missing admission or an
+invalid signal denies the trigger. The fresh ledger and financial supervisor
+authorize the actual transition.
 
 The loop ranks healthy, cost-modelled backends through its required `dispatch`
 port (`RoutingDispatch`), so Stations carries no dispatcher implementation. The

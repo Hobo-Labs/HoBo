@@ -118,7 +118,6 @@
 		"test:oracles": "pnpm --workspace-concurrency=1 --filter @hobo/economics-dispatcher --filter @hobo/control-plane --filter @hobo/ci-core --filter @hobo/commands run test:oracles",
 		"agent-plugin:build": "pnpm exec turbo run build --filter=@hobo/cli... && HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import tsx scripts/agent/build-plugin.mts",
 		"agent-plugin:check": "pnpm exec turbo run build --filter=@hobo/agent-skills && HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import tsx scripts/agent/check-plugin.ts",
-		"ci:parity-scorecard:check": "node --import tsx scripts/ci/parity-scorecard.mts --check",
 		"docs:links": "node --import tsx scripts/checks/doc-links.ts",
 		"fleet:contracts": "test -f scripts/checks/fleet-contracts.mts || (echo 'fleet:contracts: not built yet (scripts/checks/fleet-contracts.mts)' >&2; exit 1) && node --import tsx scripts/checks/fleet-contracts.mts",
 		"fleet:docs": "test -f scripts/checks/fleet-docs.mts || (echo 'fleet:docs: not built yet (scripts/checks/fleet-docs.mts)' >&2; exit 1) && node --import tsx scripts/checks/fleet-docs.mts",

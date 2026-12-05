@@ -24,6 +24,8 @@ pools do not become available merely because a queue is empty.
 For merge-group batches, demand is based on recent workflow runs and concurrent
 batches making a decision. A pool is eligible only if its unclaimed capacity
 can absorb the demand within two waves, regardless of hosted-runner load.
+The named regressions `batch-respects-wave-limit` and
+`batch-fits-pool-while-hosted-busy` cover both hosted queue states.
 
 A saturated same-repository pull-request batch draws first by unclaimed slots:
 free slots minus jobs already waiting on a registered pool's label
