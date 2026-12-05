@@ -2369,7 +2369,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
+      # A concrete label avoids selecting a provider without runner credit.
       github: ubuntu-24.04
 
   artifact-trust:
@@ -2417,7 +2417,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
+      # A concrete label avoids selecting a provider without runner credit.
       github: ubuntu-24.04
 
   dev-cold-loop-gate:
@@ -2622,7 +2622,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
+      # A concrete label avoids selecting a provider without runner credit.
       github: ubuntu-24.04
 
   ci-guard:
@@ -2656,7 +2656,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
+      # A concrete label avoids selecting a provider without runner credit.
       github: ubuntu-24.04
 
   secret-scan:
