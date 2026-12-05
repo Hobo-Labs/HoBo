@@ -2,62 +2,8 @@ export type YardDeploySource = {
 	readonly targetId: string;
 	readonly sourcePath: string;
 	readonly source: string;
+	readonly moduleSpecifier: string;
 };
-
-export type ProviderImportSpec = {
-	readonly packageName: string;
-	readonly exportName: string;
-};
-
-const PROVIDER_IMPORTS = {
-	"browser-wasm": {
-		packageName: "@hobo/cloud-browser-wasm",
-		exportName: "browserWasm",
-	},
-	webernetes: {
-		packageName: "@hobo/cloud-webernetes",
-		exportName: "webernetes",
-	},
-	cloudflare: {
-		packageName: "@hobo/cloud-cloudflare",
-		exportName: "cloudflare",
-	},
-	netlify: {
-		packageName: "@hobo/cloud-netlify",
-		exportName: "netlify",
-	},
-	lakebed: {
-		packageName: "@hobo/cloud-lakebed",
-		exportName: "lakebed",
-	},
-	aws: { packageName: "@hobo/cloud-aws", exportName: "aws" },
-	azure: { packageName: "@hobo/cloud-azure", exportName: "azure" },
-	gcp: { packageName: "@hobo/cloud-gcp", exportName: "gcp" },
-	digitalocean: {
-		packageName: "@hobo/cloud-digitalocean",
-		exportName: "digitalocean",
-	},
-	hetzner: { packageName: "@hobo/cloud-hetzner", exportName: "hetzner" },
-	hostinger: {
-		packageName: "@hobo/cloud-hostinger",
-		exportName: "hostinger",
-	},
-	kubernetes: {
-		packageName: "@hobo/cloud-kubernetes",
-		exportName: "kubernetes",
-	},
-} as const satisfies Readonly<Record<string, ProviderImportSpec>>;
-
-export function providerImportForTarget(targetId: string): ProviderImportSpec {
-	if (Object.hasOwn(PROVIDER_IMPORTS, targetId)) {
-		return PROVIDER_IMPORTS[targetId as keyof typeof PROVIDER_IMPORTS];
-	}
-	const exportName = targetId.replace(/-([a-z])/gu, (_, c: string) => c.toUpperCase());
-	return {
-		packageName: `@hobo/cloud-${targetId}`,
-		exportName,
-	};
-}
 
 export function yardDeployByTarget(
 	sources: readonly YardDeploySource[],
@@ -72,44 +18,34 @@ export type PoolDeploySourceText = {
 
 export function composePoolDeploySource(input: {
 	readonly provision: readonly { readonly target: { readonly id: string } }[];
+	readonly yards: readonly { readonly targetId:string; readonly moduleSpecifier?:string }[];
 }): PoolDeploySourceText {
-	if (input.provision.length === 0) {
-		return {
-			pathLabel: "examples/try-site/station.deploy.ts",
-			source:
-				'import { station } from "@hobo/stations";\n' +
-				"\n" +
-				"// Select yards Policy will provision — then Deploy stations.\n" +
-				"export default station({\n" +
-				"  yards: [],\n" +
-				"});\n",
-		};
+	const pathLabel = "examples/try-site/station.deploy.ts";
+	const selected = new Set(input.provision.map(({ target }) => target.id));
+	if (selected.size === 0) {
+		return { pathLabel, source: "Select a Yard to see its Station declaration." };
 	}
-
-	const imports = input.provision.map(({ target }) => providerImportForTarget(target.id));
-	const seen = new Set<string>();
-	const uniqueImports: ProviderImportSpec[] = [];
-	for (const spec of imports) {
-		const key = `${spec.packageName}\0${spec.exportName}`;
-		if (seen.has(key)) continue;
-		seen.add(key);
-		uniqueImports.push(spec);
+	const modules = new Map(input.yards.map((yard) => [yard.targetId, yard.moduleSpecifier]));
+	const imports: string[] = [];
+	const names: string[] = [];
+	for (const id of selected) {
+		const module = modules.get(id);
+		if (!modules.has(id)) throw new Error(`No Yard module registered for ${id}`);
+        if (!module) return { pathLabel, source: `${id} supplies a preview catalog. Select targets with configured deployment modules to generate a Station.` };
+		const name = `yard${names.length + 1}`;
+		imports.push(`import ${name} from ${JSON.stringify(module)};`);
+		names.push(name);
 	}
-
-	const lines: string[] = [
-		'import { station } from "@hobo/stations";',
-		...uniqueImports.map(
-			(spec) => `import { ${spec.exportName} } from "${spec.packageName}";`,
-		),
-		"",
-		"export default station({",
-		`  yards: [${uniqueImports.map((spec) => spec.exportName).join(", ")}],`,
-		"});",
-		"",
-	];
-
 	return {
-		pathLabel: "examples/try-site/station.deploy.ts",
-		source: lines.join("\n"),
+		pathLabel,
+		source: [
+			'import { defineStation } from "@hobo/stations/yard";',
+			...imports,
+			"",
+			'export default defineStation("examples", {',
+			`  yards: [${names.join(", ")}],`,
+			"});",
+			"",
+		].join("\n"),
 	};
 }

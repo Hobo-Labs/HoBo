@@ -2,6 +2,7 @@
  * Client-side privacy masking before any network send or local persistence.
  * Default masks: password / email / tel inputs + configurable selectors.
  */
+import { EMBEDDED_ACCESS_CREDENTIAL } from "@hobo/secrets-locators/credential-patterns";
 import {
 	defaultPrivacyPolicy,
 	type PrivacyPolicy,
@@ -99,8 +100,15 @@ const HIDDEN_REASONING_KEY =
 // at every letter, and at every place a key name could end, each reading to the
 // end of the run, so a long hostile string took quadratic time to test. Each
 // accepts exactly the strings its old form did.
-export const SECRET_STRING =
-	/(?:Bearer\s+\S+|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----|(?:sk|ghp|github_pat|xox[baprs])[-_][A-Za-z0-9_-]{8,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[0-9A-Za-z_-]{35}|(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5})[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{5,}\.|(?<![A-Za-z0-9+.-])[0-9+.-]*[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s/:@]+:[^@\s/]+@|\b[A-Z](?=[A-Z0-9_]*(?:PASSWORD|PASSWD|TOKEN|SECRET|API_KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS?))[A-Z0-9_]*\s*=)/i;
+export const SECRET_STRING = new RegExp(
+	[
+		/Bearer\s+\S+|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/.source,
+		EMBEDDED_ACCESS_CREDENTIAL.source,
+		/(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5})[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{5,}\.|(?<![A-Za-z0-9+.-])[0-9+.-]*[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s/:@]+:[^@\s/]+@|\b[A-Z](?=[A-Z0-9_]*(?:PASSWORD|PASSWD|TOKEN|SECRET|API_KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS?))[A-Z0-9_]*\s*=/
+			.source,
+	].join("|"),
+	"i",
+);
 
 /** Redact generic debug payloads before every persistence path, at every level. */
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type -- SAFETY: these walk whatever debug payload a recorder hands them, which nobody has parsed, and must look at each value's representation to mask it before it is kept. */

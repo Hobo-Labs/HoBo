@@ -290,6 +290,31 @@ describe("hobo cd up delivers CD on Vercel as a prebuilt build", () => {
 		expect(deployed).toEqual(["cd-api"]);
 	});
 
+	it("refuses a foreign Yard before handing off the prepared owner credentials", async () => {
+		const dir = fileURLToPath(
+			new URL("./fixtures/relay-yards/other-provider/", import.meta.url),
+		);
+		const up = createCdVercelUpCommand({
+			credentials: preparedVault(),
+			runtime: createDefaultYardRuntime({ env: {} }),
+			resolveGitHead: async () => ({ sha: "a".repeat(40) }),
+			prebuiltProvider: () => {
+				throw new Error("received credentials");
+			},
+			upWith: () => {
+				throw new Error("unexpected convergence");
+			},
+		});
+		const result = await up.run({
+			...cdUpRunInput(),
+			context: { projectDir: dir, cwd: dir },
+		});
+		expect(result).toMatchObject({
+			ok: false,
+			code: "HOBO_CD_UP_YARD_PROVIDER",
+		});
+	});
+
 	it("refuses without the owner's store session, before any provider is made", async () => {
 		const vault = createTrustedVault();
 		vault.put("VERCEL_TOKEN", "tok_test");
