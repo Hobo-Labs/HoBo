@@ -582,3 +582,15 @@ The S3 component host exposes asynchronous blobstore operations and reports pre-
 DynamoDB-backed applications can also use the asynchronous key-value component host, which preserves denied and unknown outcomes across the component boundary.
 
 Request-scoped S3 bucket hosts can start verified asynchronous components and revoke access when the request completes. The host must reconcile mutations with unknown outcomes.
+
+`withAwsRolloutStrategies` and `awsRolloutStrategyMappers` from
+`@hobo/yard-aws/rollout-strategy` map selected rollout declarations to Alchemy
+`AWS.AppConfig.DeploymentStrategy` resources. The mapper supports a bounded
+linear strategy; the host owns the AppConfig application, configuration,
+environment, alarms and deployment. Start, step, promote and rollback operations
+are unsupported and declarations granting them are rejected. The capability
+report marks this mapping partial. Include the strategy and host-managed
+resources in the supplied pricing model; an absent model requires an explicit
+unpriced policy. Emulator tests cover strategy reconciliation and budget
+admission, while the bounded model checks selection and accounting under its
+stated assumptions.

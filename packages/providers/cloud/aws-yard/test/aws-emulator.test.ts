@@ -859,7 +859,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 						bindings: {},
 						actions: {},
 					}),
-				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			const strategy = mapped.primary.release;
 			if (!strategy || strategy.Type !== DeploymentStrategy.Type)

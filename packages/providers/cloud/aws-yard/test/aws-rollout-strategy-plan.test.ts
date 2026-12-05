@@ -3,6 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DeploymentStrategy } from "@alchemy.run/aws/AppConfig";
 import { Providers } from "@alchemy.run/aws/Providers";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	type FinancialPlan,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -24,12 +30,6 @@ import {
 	awsRolloutStrategyMappers,
 	withAwsRolloutStrategies,
 } from "../src/aws-rollout-strategy.js";
-import { mapBindleToAlchemy } from "../src/bindle.js";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-	type FinancialPlan,
-} from "../src/index.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 it("includes the mapped strategy in every pricing admission path", async () => {
