@@ -191,7 +191,7 @@ export async function run() {
 		throw new Error(`unexpected component result: ${value}`);
 	const savedKv = await kv.get("composed-key");
 	const savedObject = await bucket.read("composed-object");
-	if (!savedKv || savedKv[0] !== 7 || !savedObject || savedObject.body[0] !== 4)
+	if (savedKv?.[0] !== 7 || !savedObject || savedObject.body[0] !== 4)
 		throw new Error("component writes were not persisted");
 	await createAwsDynamoKvStore({
 		grant: { ...tableGrant, allow: ["delete"] },
