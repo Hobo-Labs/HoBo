@@ -14,6 +14,19 @@ it("represents absent provider pricing as unknown instead of a zero estimate", (
 	});
 });
 
+it("accepts an explicit unknown pricing declaration without invented cost terms", () => {
+	const resource = defineResource({
+		type: "kv",
+		with: { providerId: "example", cost: { pricingStatus: "unknown" } },
+	});
+	expect(resource.cost).toEqual({
+		sku: "",
+		unit: "unknown",
+		marginalPrice: "",
+		pricingStatus: "unknown",
+	});
+});
+
 it.each([
 	"unknown",
 	" UNKNOWN ",
@@ -58,12 +71,15 @@ it("rejects an oversized pricing unit, even when pricing is declared unknown", (
 				type: "kv",
 				with: {
 					providerId: "example",
-					cost: {
-						sku: "rate",
-						unit: "x".repeat(129),
-						marginalPrice: "1",
-						pricingStatus,
-					},
+					cost:
+						pricingStatus === "unknown"
+							? { sku: "rate", unit: "x".repeat(129), pricingStatus }
+							: {
+									sku: "rate",
+									unit: "x".repeat(129),
+									marginalPrice: "1",
+									pricingStatus,
+								},
 				},
 			}),
 		).toThrow(/with\.cost\.unit/);
