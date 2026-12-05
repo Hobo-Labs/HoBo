@@ -7,6 +7,8 @@
 		]
 	},
 	"include": [
+		"test/scheduler-actor.test.ts",
+		"test/scheduler-client.test.ts",
 		"test/document-actor.test.ts",
 		"test/durable-topic-client.test.ts",
 		"test/durable-topic-client-actor.test.ts",

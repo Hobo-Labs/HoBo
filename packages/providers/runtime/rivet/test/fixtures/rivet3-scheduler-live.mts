@@ -4,9 +4,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { parseScheduleId } from "@hobo/core";
 import { setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
 import { createRivetSchedulerActor } from "../../src/scheduler-actor.js";
+import { createRivetSchedulerClient } from "../../src/scheduler-client.js";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));
@@ -134,24 +136,23 @@ for (let attempt = 1; ; attempt++) {
 			registry,
 		);
 		const handle = client.scheduler.getOrCreate(["test"]);
-		const initial = await handle.every({
-			scheduleId: "nightly",
-			everyMs: 5000,
+		const schedulerPort = createRivetSchedulerClient({
+			binding: scheduler,
+			transport: { every: (input) => handle.every(input) },
+			maxInFlight: 2,
+			timeoutMs: 10_000,
+			verify: () => true,
 		});
+		const id = parseScheduleId("nightly");
+		const initial = await schedulerPort.every(id, { everyMs: 5000 });
 		if (initial.tag !== "ok" || initial.val.deduped)
 			throw new Error(`native registration failed: ${JSON.stringify(initial)}`);
-		const duplicate = await handle.every({
-			scheduleId: "nightly",
-			everyMs: 5000,
-		});
+		const duplicate = await schedulerPort.every(id, { everyMs: 5000 });
 		if (duplicate.tag !== "ok" || !duplicate.val.deduped)
 			throw new Error(
 				`native deduplication failed: ${JSON.stringify(duplicate)}`,
 			);
-		const conflict = await handle.every({
-			scheduleId: "nightly",
-			everyMs: 6000,
-		});
+		const conflict = await schedulerPort.every(id, { everyMs: 6000 });
 		if (conflict.tag !== "denied" || conflict.val !== "conflict")
 			throw new Error(`conflict not detected: ${JSON.stringify(conflict)}`);
 		const deadline = Date.now() + 20_000;

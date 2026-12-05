@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { ScheduleOutcome } from "@hobo/core";
-import type { ActorCron, CronJobInfo, ScheduledFireInfo } from "rivetkit";
+import type { CronJobInfo, ScheduledFireInfo } from "rivetkit";
 import type { RawAccess } from "rivetkit/db";
 import { expect, it, vi } from "vitest";
 import {
@@ -18,7 +18,7 @@ function fixture(
 ) {
 	const sqlite = new DatabaseSync(":memory:");
 	sqlite.exec(
-		"CREATE TABLE hobo_scheduler(id TEXT PRIMARY KEY, interval INTEGER NOT NULL, digest TEXT NOT NULL)",
+		"CREATE TABLE hobo_scheduler(id TEXT PRIMARY KEY, interval INTEGER NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL)",
 	);
 	let tail = Promise.resolve();
 	const execute = async (query: string, ...args: SQLInputValue[]) =>
@@ -68,7 +68,7 @@ function fixture(
 	const cron = {
 		every,
 		get: async (name: string) => jobs.get(name),
-	} as ActorCron;
+	};
 	const onFire = vi.fn();
 	const actor = createRivetSchedulerActor({
 		actorName: "scheduler",
@@ -92,7 +92,7 @@ function fixture(
 		): Promise<void>;
 	};
 	const context = { name: "scheduler", key: ["tenant"], db: raw, cron };
-	return { sqlite, jobs, every, actions, context, onFire };
+	return { sqlite, jobs, every, actions, context, onFire, binding: actor };
 }
 
 it("registers native intervals, deduplicates, and rejects conflicting or excessive requests", async () => {
@@ -129,6 +129,19 @@ it("registers native intervals, deduplicates, and rejects conflicting or excessi
 	}
 });
 
+it("binds scheduler limits into its semantic digest", () => {
+	const first = fixture({ limit: 1 });
+	const second = fixture({ limit: 2 });
+	try {
+		expect(first.binding.semanticDigest).not.toBe(
+			second.binding.semanticDigest,
+		);
+	} finally {
+		first.sqlite.close();
+		second.sqlite.close();
+	}
+});
+
 it("reconciles a lost response only if the native job is visible", async () => {
 	const f = fixture();
 	try {
@@ -161,6 +174,30 @@ it("does not retry a reservation whose dispatch outcome is uncertain", async () 
 			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
 		).toMatchObject({ tag: "unknown", val: "a" });
 		expect(f.every).toHaveBeenCalledTimes(1);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("does not claim an existing native job that lacks its durable reservation", async () => {
+	const f = fixture();
+	try {
+		f.jobs.set("hobo:a", {
+			kind: "every",
+			name: "hobo:a",
+			interval: 5000,
+			action: "fire",
+			args: ["a", f.binding.semanticDigest],
+			maxHistory: 0,
+			nextRunAt: 1_800_000_000_000,
+		});
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "unknown", val: "a" });
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "unknown", val: "a" });
+		expect(f.every).not.toHaveBeenCalled();
 	} finally {
 		f.sqlite.close();
 	}
@@ -227,10 +264,13 @@ it("delivers verified native timer events to application logic", async () => {
 			scheduledAt: 1000,
 			firedAt: 1001,
 		};
-		await f.actions.fire(f.context, "a", digest, fire);
+		await f.actions.fire(f.context, "a", f.binding.semanticDigest, fire);
 		expect(f.onFire).toHaveBeenCalledWith(f.context, "a", fire);
 		await expect(
-			f.actions.fire(f.context, "a", digest, { ...fire, name: "hobo:other" }),
+			f.actions.fire(f.context, "a", f.binding.semanticDigest, {
+				...fire,
+				name: "hobo:other",
+			}),
 		).rejects.toThrow();
 	} finally {
 		f.sqlite.close();
