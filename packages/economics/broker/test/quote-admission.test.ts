@@ -6,6 +6,7 @@ import {
 } from "@hobo/economics-pricing";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
+import { defineResource } from "../../../core/sdk/src/resource.js";
 import { ResolutionReceiptSchema } from "../src/_generated/broker_pb.js";
 import { type BrokerQuoteContext, createBroker } from "../src/broker.js";
 import { createBrokerHttpHandler } from "../src/http.js";
@@ -73,6 +74,36 @@ function quote(amount: string) {
 }
 
 describe("broker quote-backed admission", () => {
+	it("quotes an SDK resource with an incomplete price without inventing a free offer", async () => {
+		const cost = { sku: "rate", unit: "hour", marginalPrice: "1" };
+		Reflect.deleteProperty(cost, "unit");
+		const candidate = defineResource({
+			type: "service",
+			regions: ["region"],
+			with: { providerId: "example", cost },
+		});
+		const seen = vi.fn((context: BrokerQuoteContext) => {
+			expect(context.placements[0]).toMatchObject({
+				pricingStatus: "unknown",
+				unit: "unknown",
+				marginalPrice: "",
+			});
+			return quote("2");
+		});
+		const broker = createBroker({
+			...common,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [candidate],
+			},
+			pricingAuthority: {
+				quote: seen,
+				attest: () => ({ liabilityBoundUsd: "3" }),
+			},
+		});
+		expect((await broker.resolve(request)).outcome).toBe("resolved");
+		expect(seen).toHaveBeenCalledOnce();
+	});
 	it.each([
 		{
 			sku: "",
