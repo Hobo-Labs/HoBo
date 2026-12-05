@@ -198,11 +198,18 @@ export function createRivetDocumentClient(
 		};
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
-			if (!permitted("dispatch")) throw new RivetDocumentClientError("denied");
-			started = true;
+			if (!permitted("dispatch"))
+				throw new RivetDocumentClientError(
+					performance.now() >= deadline ? "unavailable" : "denied",
+				);
 			pending++;
 			const request = Promise.resolve()
-				.then(dispatch)
+				.then(() => {
+					if (performance.now() >= deadline)
+						throw new RivetDocumentClientError("unavailable");
+					started = true;
+					return dispatch();
+				})
 				.finally(() => {
 					pending--;
 					release();
@@ -212,11 +219,14 @@ export function createRivetDocumentClient(
 				new Promise<never>((_, reject) => {
 					timer = setTimeout(
 						() => reject(new RivetDocumentClientError("unavailable")),
-						timeoutMs,
+						Math.max(0, deadline - performance.now()),
 					);
 				}),
 			]);
-			if (!permitted("disclose")) throw new RivetDocumentClientError("denied");
+			if (!permitted("disclose"))
+				throw new RivetDocumentClientError(
+					performance.now() >= deadline ? "unavailable" : "denied",
+				);
 			try {
 				return parse(result);
 			} catch {
