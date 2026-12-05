@@ -826,18 +826,14 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								attributes: [],
 							};
 							return Response.json({
-								orders: await bindings
-									.topic("orders")
-									.publish({
-										operation: operation(),
-										message: { ...message, id: "app-orders" },
-									}),
-								alerts: await bindings
-									.topic("alerts")
-									.publish({
-										operation: operation(),
-										message: { ...message, id: "app-alerts" },
-									}),
+								orders: await bindings.topic("orders").publish({
+									operation: operation(),
+									message: { ...message, id: "app-orders" },
+								}),
+								alerts: await bindings.topic("alerts").publish({
+									operation: operation(),
+									message: { ...message, id: "app-alerts" },
+								}),
 							});
 						})
 						.with(sessionReplay({ enabled: false }))
