@@ -3,7 +3,7 @@ import {
 	parseSchemaIr,
 	SCHEMA_IR_CONTRACT,
 } from "@hobo/core";
-import { parseBetterAuthConfig } from "@hobo/identity-auth-adapter-contract";
+import { parseBetterAuthConfig } from "@hobo/identity-better-auth-contract";
 import { describe, expect, it } from "vitest";
 
 import { BetterAuthBundlePlanError } from "../src/errors.js";
