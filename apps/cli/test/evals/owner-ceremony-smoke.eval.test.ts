@@ -73,6 +73,8 @@ function startServer(env: NodeJS.ProcessEnv) {
 			DEVCONTAINER: "",
 			CLOUD_SHELL: "",
 			SSH_CONNECTION: "",
+			ACTIONS_ID_TOKEN_REQUEST_URL: "",
+			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "",
 		},
 		stdio: ["pipe", "pipe", "pipe"],
 	});
