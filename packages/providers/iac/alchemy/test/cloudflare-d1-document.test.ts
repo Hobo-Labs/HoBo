@@ -97,6 +97,9 @@ it("runs the mapped document executor inside a D1-backed Worker", async () => {
 			first: "one",
 			second: "two",
 			denied: true,
+			scoped: { id: "one" },
+			outsideDenied: true,
+			revoked: true,
 		});
 	} finally {
 		await simulator?.dispose();
