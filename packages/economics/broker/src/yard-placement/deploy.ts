@@ -1,11 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { clone, toJsonString } from "@bufbuild/protobuf";
 import { first } from "@hobo/core/total-access";
-import {
-	compareDecimal,
-	type Decimal,
-	parseDecimal,
-} from "@hobo/economics-pricing";
+import { compareDecimal, type Decimal } from "@hobo/economics-pricing";
 import {
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
@@ -20,6 +16,7 @@ import {
 	hostingQuoteDigest,
 	validateHostingQuote,
 } from "../budget-authority.js";
+import { assessCatalogPrice } from "../catalog-price.js";
 import {
 	cloneAsJson,
 	isJsonBoolean,
@@ -30,7 +27,11 @@ import {
 	type JsonValue,
 } from "../json.js";
 import type { GateDecision } from "../planes.js";
-import type { BrokerCatalog, PlacementDecision } from "../types.js";
+import type {
+	BrokerCatalog,
+	BrokerCatalogDefinition,
+	PlacementDecision,
+} from "../types.js";
 import { hasUnverifiedCampConstraints } from "./camp-constraints.js";
 import { defaultYardGenerationConnectors } from "./connectors.js";
 import {
@@ -2279,6 +2280,7 @@ function placeResourcesUnderYard(
 		sku: string;
 		unit: string;
 		priceText: string;
+		pricingStatus: BrokerCatalogDefinition["cost"]["pricingStatus"];
 		price: Decimal;
 		regions: string[];
 		region: string;
@@ -2302,6 +2304,7 @@ function placeResourcesUnderYard(
 					sku: d.cost.sku,
 					unit: d.cost.unit,
 					priceText: d.cost.marginalPrice,
+					pricingStatus: d.cost.pricingStatus,
 					regions: [...d.regions],
 				};
 				if (before.provider !== providerId && before.provider !== "*")
@@ -2324,6 +2327,7 @@ function placeResourcesUnderYard(
 					sku: d.cost.sku,
 					unit: d.cost.unit,
 					priceText: d.cost.marginalPrice,
+					pricingStatus: d.cost.pricingStatus,
 					regions: [...d.regions],
 				};
 				if (JSON.stringify(before) !== JSON.stringify(after))
@@ -2357,14 +2361,17 @@ function placeResourcesUnderYard(
 						"eligible yard definition identities must be distinct",
 					);
 				ids.add(before.id);
-				const price = isJsonString(before.priceText)
-					? parseDecimal(before.priceText)
-					: undefined;
-				if (!price || price.coefficient < 0n)
+				const priceResult = assessCatalogPrice(
+					before.pricingStatus,
+					before.priceText,
+					before.unit,
+				);
+				if (!priceResult.ok)
 					return invalid(
-						"catalog-price-invalid",
-						"eligible yard price must be a nonnegative decimal",
+						priceResult.code,
+						`eligible yard ${priceResult.message}`,
 					);
+				const price = priceResult.price;
 				if (unit !== undefined && unit !== before.unit)
 					return invalid(
 						"catalog-price-incomparable",
@@ -2433,6 +2440,7 @@ function placeResourcesUnderYard(
 					sku: item.source.cost.sku,
 					unit: item.source.cost.unit,
 					priceText: item.source.cost.marginalPrice,
+					pricingStatus: item.source.cost.pricingStatus,
 					regions: [...item.source.regions],
 				}) !==
 				JSON.stringify({
@@ -2441,6 +2449,7 @@ function placeResourcesUnderYard(
 					sku: item.sku,
 					unit: item.unit,
 					priceText: item.priceText,
+					pricingStatus: item.pricingStatus,
 					regions: item.regions,
 				})
 			)

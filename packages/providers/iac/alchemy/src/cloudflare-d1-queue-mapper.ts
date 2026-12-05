@@ -2,6 +2,7 @@ import { Database } from "@alchemy.run/cloudflare/D1/Database";
 import type { Providers } from "@alchemy.run/cloudflare/Providers";
 import * as Effect from "effect/Effect";
 import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
+import { CLOUDFLARE_SYNCHRONOUS_CLOCK_LIMITATION } from "./cloudflare-clock.js";
 import { AlchemyIacError } from "./plan.js";
 import { withAlchemyTargetSelection } from "./target-selection.js";
 
@@ -38,6 +39,7 @@ export function cloudflareD1DurableQueueMapper<
 		limitations: [
 			"A dedicated D1 database stores the bounded queue journal; a Worker binding requires an explicit host to verify the database and authorize operations.",
 			"The host must reconcile unknown operations and compact the bounded journal. Supplied pricing must cover D1 storage and requests; queue calls do not perform budget admission.",
+			CLOUDFLARE_SYNCHRONOUS_CLOCK_LIMITATION,
 		],
 		validate(input) {
 			const annotation = input.declaration.annotations[0];
