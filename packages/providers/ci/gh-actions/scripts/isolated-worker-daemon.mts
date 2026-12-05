@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { turboConcurrencyArg } from "../../../../../scripts/lib/turbo-concurrency.ts";
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REBUILD = "pnpm exec turbo run build --filter=@hobo/ci-gh-actions";
@@ -23,7 +24,7 @@ if (process.env.HOBO_CI_WORKER_BUILD !== "0" && !process.env.TURBO_HASH) {
 			"build",
 			"--filter=@hobo/ci-gh-actions",
 			"--output-logs=errors-only",
-			"--concurrency=100%",
+			turboConcurrencyArg(),
 		],
 		{ cwd: packageRoot, stdio: ["ignore", "inherit", "inherit"] },
 	);

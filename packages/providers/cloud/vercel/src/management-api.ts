@@ -12,7 +12,8 @@
  * version is a driver that fails in production and blames the provider. It is an
  * injected port instead ({@link SponsoredDeploymentPort}).
  */
-import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
+import { SecretValue } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import {
 	isJsonObject,
