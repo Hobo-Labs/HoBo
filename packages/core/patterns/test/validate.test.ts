@@ -316,7 +316,7 @@ describe("validateRenderedPattern", () => {
 			pattern: pattern({ id: "guidance.note" }),
 			rendered: receipt({
 				patternId: "guidance.note",
-				files: [file("src/app.ts", 'const r = "aws-us-east-1";')],
+				files: [file("src/app.ts", 'const r = {providerId: "team.host"};')],
 			}),
 		});
 		expect(report.issues.join()).toContain("prohibited provider pin or secret");

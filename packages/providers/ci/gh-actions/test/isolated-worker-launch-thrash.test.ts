@@ -16,6 +16,7 @@ import { HostedRelay } from "../src/hosted-relay.js";
 import { createIsolatedContainerController } from "../src/isolated-worker/container-controller.js";
 import type { DockerDriver } from "../src/isolated-worker/docker-driver.js";
 import type { WorkerStorageFileSystem } from "../src/isolated-worker/storage-admission.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 
 const NOW = "2026-11-04T12:00:00.000Z";
 const roots: string[] = [];
@@ -41,7 +42,9 @@ async function launchFixture(extras?: {
 }) {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-launch-thrash-"));
 	roots.push(root);
-	const store = new SqliteCiStore(join(root, "worker.sqlite"));
+	const store = new SqliteCiStore(join(root, "worker.sqlite"), {
+		providers: githubCiProviders,
+	});
 	stores.push(store);
 	const configuration = create(ConfigurationSchema, {
 		accounts: [
