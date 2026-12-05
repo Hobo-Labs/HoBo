@@ -3,7 +3,11 @@ import { types } from "node:util";
 import type { AsyncKvWitHost } from "@hobo/runtime-core/bindle-kv-host";
 import { AwsKvError, type AwsKvStore } from "./aws-kv.js";
 
-type Denial = "invalid-argument" | "forbidden" | "capacity-exhausted" | "unavailable";
+type Denial =
+	| "invalid-argument"
+	| "forbidden"
+	| "capacity-exhausted"
+	| "unavailable";
 function denial(error: unknown): Denial | undefined {
 	if (!(error instanceof AwsKvError)) return undefined;
 	if (error.code === "AWS_KV_DENIED") return "forbidden";
