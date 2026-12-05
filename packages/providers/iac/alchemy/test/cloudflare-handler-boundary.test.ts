@@ -173,6 +173,7 @@ it("observes and rejects a native Promise returned by the entrypoint factory", (
 		const compiled = spawnSync(
 			process.execPath,
 			[
+				"--max-old-space-size=4096",
 				compiler,
 				"-p",
 				join(packageDir, "tsconfig.json"),

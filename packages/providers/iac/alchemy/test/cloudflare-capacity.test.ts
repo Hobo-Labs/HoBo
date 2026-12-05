@@ -13,7 +13,14 @@ beforeAll(() => {
 	const compiler = createRequire(import.meta.url).resolve("typescript/bin/tsc");
 	const compiled = spawnSync(
 		process.execPath,
-		[compiler, "-p", join(packageDir, "tsconfig.json"), "--outDir", directory],
+		[
+			"--max-old-space-size=4096",
+			compiler,
+			"-p",
+			join(packageDir, "tsconfig.json"),
+			"--outDir",
+			directory,
+		],
 		{ encoding: "utf8", timeout: 120_000 },
 	);
 	expect(compiled.error).toBeUndefined();

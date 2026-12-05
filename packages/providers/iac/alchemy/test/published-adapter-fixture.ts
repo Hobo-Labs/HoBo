@@ -17,6 +17,7 @@ export function runPublishedAdapterFixture(
 		execFileSync(
 			process.execPath,
 			[
+				"--max-old-space-size=4096",
 				compiler,
 				"-p",
 				join(packageDir, "tsconfig.json"),

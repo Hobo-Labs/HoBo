@@ -184,7 +184,7 @@ test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners
 	);
 	assert.match(
 		preflight,
-		/Install Playwright headless shell \(hosted\)\n\s+if: inputs\.browser == 'true' && \(runner\.environment == 'github-hosted' \|\| env\.HOBO_CI_BOAT_DISPATCH == 'true'\)/u,
+		/Install Playwright headless shell \(hosted\)\n\s+if: inputs\.browser == 'true' && \(runner\.environment == 'github-hosted' \|\| env\.HOBO_CI_BOAT_DISPATCH == 'true' \|\| startsWith\(runner\.name, 'blacksmith-'\)\)/u,
 	);
 	assert.match(preflight, /install-hosted-playwright-browser\.mts/);
 	assert.doesNotMatch(preflight, /PLAYWRIGHT_BROWSERS_PATH=\/opt\/pw-browsers/);

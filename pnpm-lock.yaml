@@ -488,6 +488,9 @@ importers:
       '@hobo/policy':
         specifier: workspace:*
         version: link:../../packages/core/policy
+      '@hobo/relay':
+        specifier: workspace:*
+        version: link:../relay
       '@hobo/runners-blacksmith':
         specifier: workspace:*
         version: link:../../packages/providers/runners/blacksmith
@@ -582,9 +585,6 @@ importers:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../tools/redaction-test-harness
-      '@hobo/relay':
-        specifier: workspace:*
-        version: link:../relay
       '@hobo/runners-agent37':
         specifier: workspace:*
         version: link:../../packages/providers/runners/agent37
