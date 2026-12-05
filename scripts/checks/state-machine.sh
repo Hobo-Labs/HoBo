@@ -54,12 +54,12 @@ for test_file in "${tests[@]}"; do
 done
 check_model() {
 	local model="$1" model_dir="$scratch_dir/models/$1"
-	mkdir -p "$model_dir"
+	mkdir -p "$model_dir/tmp"
 	cp "$skill_dir/models/$model.tla" "$skill_dir/models/$model.cfg" "$model_dir/"
 	if (
 		cd "$model_dir" &&
 			timeout --kill-after=30s --signal=TERM "$FORMAL_MODEL_TIMEOUT_SEC" \
-				java -XX:+UseParallelGC -cp "$jar" tlc2.TLC \
+				java -XX:+UseParallelGC -Djava.io.tmpdir="$model_dir/tmp" -cp "$jar" tlc2.TLC \
 				-workers 1 -fp 0 -lncheck final -metadir "$model_dir/states" \
 				-config "$model.cfg" "$model.tla"
 	) >"$model_dir/log" 2>&1; then

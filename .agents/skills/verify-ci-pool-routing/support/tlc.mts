@@ -1,11 +1,15 @@
 import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
 
 export const tlcJobs = Number(process.env.FORMAL_MODEL_JOBS ?? 2);
 if (!Number.isInteger(tlcJobs) || tlcJobs < 1) throw new Error('FORMAL_MODEL_JOBS must be a positive count');
 
 export function runTlc(jar: string, cwd: string, metadir: string, config: string, model: string): Promise<string> {
+  const tmpdir = path.join(cwd, 'tmp');
+  mkdirSync(tmpdir, { recursive: true });
   return new Promise((resolve, reject) => {
-    const child = spawn('java', ['-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1', '-fp', '0', '-metadir', metadir, '-config', config, model], { cwd });
+    const child = spawn('java', ['-XX:+UseParallelGC', `-Djava.io.tmpdir=${tmpdir}`, '-cp', jar, 'tlc2.TLC', '-workers', '1', '-fp', '0', '-metadir', metadir, '-config', config, model], { cwd });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
