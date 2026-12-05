@@ -309,12 +309,27 @@ function createKvScope(
 			};
 			const failure = () =>
 				operation === "get" ? deny("unavailable") : unknown();
-			const timer = setTimer(
-				() => finish(failure()),
-				Math.max(0, deadline - monotonicNow()),
-			);
+			let dispatched = false;
+			let timer: ReturnType<typeof setTimer>;
+			try {
+				timer = setTimer(
+					() => finish(dispatched ? failure() : deny("unavailable")),
+					Math.max(0, deadline - monotonicNow()),
+				);
+			} catch {
+				release();
+				finish(deny("unavailable"));
+				return;
+			}
+			if (responded || monotonicNow() >= deadline) {
+				clearTimer(timer);
+				release();
+				finish(deny("unavailable"));
+				return;
+			}
 			let pending: unknown;
 			try {
+				dispatched = true;
 				pending = apply(
 					methods[operation],
 					port,

@@ -27,9 +27,15 @@ function mutate(before: string, after: string): string {
 	return model.replace(before, after);
 }
 
-function check(name: string, source: string, cfg: string, invariant?: string) {
+function check(
+	name: string,
+	source: string,
+	cfg: string,
+	invariant?: string,
+	moduleName = "BindleKvScope",
+) {
 	const path = join(scratch, name);
-	writeFileSync(`${path}.tla`, source.replaceAll("BindleKvScope", name));
+	writeFileSync(`${path}.tla`, source.replaceAll(moduleName, name));
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
 		jar,
@@ -64,6 +70,47 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 
 try {
 	check("BindleKvScope", model, config);
+	const deadlineModel = readFileSync(
+		join(root, "BindleKvDeadline.tla"),
+		"utf8",
+	);
+	const deadlineConfig = readFileSync(
+		join(root, "BindleKvDeadline.cfg"),
+		"utf8",
+	);
+	check(
+		"BindleKvDeadline",
+		deadlineModel,
+		deadlineConfig,
+		undefined,
+		"BindleKvDeadline",
+	);
+	const failureGuard = String.raw`TimerFailure == /\ phase = "reserved" /\ phase' = "done" /\ timerFailed' = TRUE
+                /\ result' = "unavailable" /\ occupied' = FALSE
+                /\ UNCHANGED <<op, dispatched, committed>>`;
+	if (deadlineModel.split(failureGuard).length !== 2)
+		throw new Error("deadline model mutation target changed");
+	check(
+		"BindleKvDeadlineMutation",
+		deadlineModel.replace(
+			failureGuard,
+			String.raw`TimerFailure == /\ phase = "reserved" /\ phase' = "done" /\ timerFailed' = TRUE
+                /\ result' = "unavailable" /\ occupied' = FALSE /\ dispatched' = TRUE
+                /\ UNCHANGED <<op, committed>>`,
+		),
+		deadlineConfig,
+		"NoDispatchAfterTimerFailure",
+		"BindleKvDeadline",
+	);
+	for (const witness of ["WitnessTimerFailure", "WitnessUnknownCommit"]) {
+		check(
+			`BindleKvDeadline${witness}`,
+			deadlineModel,
+			`${deadlineConfig}\nINVARIANT ${witness}\n`,
+			witness,
+			"BindleKvDeadline",
+		);
+	}
 	const cases = [
 		[
 			String.raw`/\ active /\ op \in grant`,

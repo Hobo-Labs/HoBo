@@ -1,3 +1,4 @@
+/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the deadline tests replace the platform timer. */
 import { describe, expect, it, vi } from "vitest";
 import {
 	type AsyncKvPort,
@@ -47,6 +48,51 @@ function fixture() {
 	return { data, port };
 }
 const options = { maxInFlight: 1, timeoutMs: 50, verify: () => true };
+
+it.each([
+	"setup-failure",
+	"early-fire",
+] as const)("releases capacity without dispatch when the deadline timer has %s", async (mode) => {
+	vi.resetModules();
+	const timer = vi.spyOn(globalThis, "setTimeout");
+	if (mode === "setup-failure") {
+		timer.mockImplementationOnce(() => {
+			throw new Error("timer unavailable");
+		});
+	} else {
+		timer.mockImplementationOnce((callback) => {
+			callback();
+			return 0 as never;
+		});
+	}
+	try {
+		const { createBindleKvScopeFromWit: createScope } = await import(
+			"../src/bindle-kv-host.js"
+		);
+		const set = vi.fn(async () => ({ tag: "ok" as const }));
+		const scope = createScope(
+			graph,
+			"sessions",
+			{
+				get: async () => ({ tag: "ok", val: undefined }),
+				set,
+				delete: async () => ({ tag: "ok" }),
+			},
+			options,
+		);
+		expect(await scope.wit.set("key", new Uint8Array([1]))).toEqual({
+			tag: "denied",
+			val: "unavailable",
+		});
+		expect(set).not.toHaveBeenCalled();
+		expect(await scope.wit.set("key", new Uint8Array([1]))).toEqual({
+			tag: "ok",
+		});
+		expect(set).toHaveBeenCalledTimes(1);
+	} finally {
+		timer.mockRestore();
+	}
+});
 
 it("scopes an existing asynchronous WIT host without hiding unknown mutations", async () => {
 	const host = {

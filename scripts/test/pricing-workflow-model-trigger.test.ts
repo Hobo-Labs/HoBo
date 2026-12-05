@@ -241,6 +241,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/check-bindle-kv-grants.mts",
 			"packages/runtime/core/model/BindleKvScope.tla",
 			"packages/runtime/core/model/BindleKvScope.cfg",
+			"packages/runtime/core/model/BindleKvDeadline.tla",
+			"packages/runtime/core/model/BindleKvDeadline.cfg",
 			"packages/runtime/core/model/check-bindle-kv-scope.mts",
 			"packages/runtime/core/model/BindleStorageStartup.tla",
 			"packages/runtime/core/model/BindleStorageStartup.cfg",
