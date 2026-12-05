@@ -37,6 +37,18 @@ function publishedGithubSchema(): GraphQLSchema {
 	return githubSchema;
 }
 
+type Json =
+	| string
+	| number
+	| boolean
+	| null
+	| readonly Json[]
+	| { readonly [key: string]: Json };
+type GraphqlRequestBody = {
+	query: string;
+	variables?: { readonly [name: string]: Json };
+};
+
 type RestPull = {
 	number: number;
 	node_id: string;
@@ -140,7 +152,7 @@ export async function startEmulatedGithub(options: {
 	async function rest<T>(
 		method: string,
 		path: string,
-		body?: unknown,
+		body?: Json,
 		token = MAINTAINER_TOKEN,
 	): Promise<{ status: number; json: T }> {
 		const response = await fetch(`${emulator.url}${path}`, {
@@ -205,8 +217,8 @@ export async function startEmulatedGithub(options: {
 			if (!parsed)
 				throw new Error("emulated GitHub mirrors only UTC, unsigned commits");
 			return {
-				name: parsed[1],
-				email: parsed[2],
+				name: parsed[1] ?? "",
+				email: parsed[2] ?? "",
 				date: new Date(Number(parsed[3]) * 1000)
 					.toISOString()
 					.replace(".000Z", "Z"),
@@ -509,8 +521,7 @@ export async function startEmulatedGithub(options: {
 			/^Bearer /,
 			"",
 		);
-		const body: { query: string; variables?: Record<string, unknown> } =
-			await request.json();
+		const body: GraphqlRequestBody = await request.json();
 		graphqlRequests.push(
 			/^\s*(?:query|mutation)\s+(\w+)/.exec(body.query)?.[1] ?? "",
 		);
