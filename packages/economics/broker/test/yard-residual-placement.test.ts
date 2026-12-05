@@ -72,6 +72,12 @@ describe("Yard residual placement evidence", () => {
 		expect((await resolve([candidate])).outcome).toBe("rejected");
 	});
 
+	it("rejects a yard price above the bounded decimal limit", async () => {
+		expect(
+			(await resolve([definition("too-long", `0.${"1".repeat(127)}`)])).outcome,
+		).toBe("rejected");
+	});
+
 	it("rejects an unrecognized yard pricing status", async () => {
 		const candidate = definition("invalid-status", "1");
 		Object.assign(candidate.cost, { pricingStatus: "unexpected" });
