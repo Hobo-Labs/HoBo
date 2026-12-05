@@ -17,6 +17,7 @@ import {
 	orderAutoSize,
 	orderRetryPolicy,
 	type RunnerStepKey,
+	runnerOrderCatalog,
 	skipsUnhealthy,
 	stepKey,
 } from "@hobo/ci-core/runner-order";
@@ -389,7 +390,7 @@ export function renderRouter(model: RouterModel): string {
 		"The committed runner order, walked top to bottom",
 		["#", "Step", "Limit", "Health"],
 		order.order.steps.map((step, index) => {
-			const key = stepKey(step);
+			const key = stepKey(runnerOrderCatalog(order.order), step);
 			const health = key
 				? stepHealth(key, model.routes, nowMs)
 				: { state: "faint" as const, text: "not a runner step" };

@@ -12,7 +12,7 @@ import {
 function row(overrides: Partial<YardBindingInput> = {}): YardBindingInput {
 	return {
 		profile: "data.relational/v1",
-		productId: "aws:rds-postgres",
+		productId: "atlas:managed-postgres",
 		...overrides,
 	};
 }
@@ -39,7 +39,7 @@ describe("parseYardBindings() — grammar, shape, and credential parse boundary"
 		expect(parsed).toEqual({
 			contract: YARD_BINDING_CONTRACT,
 			profile: "data.relational/v1",
-			productId: "aws:rds-postgres",
+			productId: "atlas:managed-postgres",
 			require: [],
 			properties: {},
 		});
@@ -63,10 +63,10 @@ describe("parseYardBindings() — grammar, shape, and credential parse boundary"
 
 	it("canonicalizes properties by sorted key and keeps them JSON-safe", () => {
 		const [parsed] = parseYardBindings([
-			{ ...row(), properties: { zone: "b", "aws.family": "postgres" } },
+			{ ...row(), properties: { zone: "b", "atlas.family": "postgres" } },
 		]);
 		expect(Object.keys(parsed?.properties ?? {})).toEqual([
-			"aws.family",
+			"atlas.family",
 			"zone",
 		]);
 	});
@@ -231,14 +231,14 @@ describe("parseYardBindings() — grammar, shape, and credential parse boundary"
 
 describe("parseYardBindings() — rows are a set, not an ordered list", () => {
 	const authored: readonly YardBindingInput[] = [
-		{ profile: "web.static/v1", productId: "aws:s3-website" },
-		{ profile: "data.relational/v1", productId: "aws:rds-postgres" },
+		{ profile: "web.static/v1", productId: "atlas:static-website" },
+		{ profile: "data.relational/v1", productId: "atlas:managed-postgres" },
 		{
 			profile: "data.relational/v1",
-			productId: "aws:aurora-postgres",
+			productId: "atlas:aurora-postgres",
 			connectivityId: "pg-wire/v1",
 		},
-		{ profile: "data.relational/v1", productId: "aws:aurora-postgres" },
+		{ profile: "data.relational/v1", productId: "atlas:aurora-postgres" },
 	];
 
 	const canonical = (rows: readonly YardBinding[]) =>
@@ -246,10 +246,10 @@ describe("parseYardBindings() — rows are a set, not an ordered list", () => {
 
 	it("sorts by (profile, productId, connectivityId)", () => {
 		expect(canonical(parseYardBindings(authored))).toEqual([
-			["data.relational/v1", "aws:aurora-postgres", ""],
-			["data.relational/v1", "aws:aurora-postgres", "pg-wire/v1"],
-			["data.relational/v1", "aws:rds-postgres", ""],
-			["web.static/v1", "aws:s3-website", ""],
+			["data.relational/v1", "atlas:aurora-postgres", ""],
+			["data.relational/v1", "atlas:aurora-postgres", "pg-wire/v1"],
+			["data.relational/v1", "atlas:managed-postgres", ""],
+			["web.static/v1", "atlas:static-website", ""],
 		]);
 	});
 

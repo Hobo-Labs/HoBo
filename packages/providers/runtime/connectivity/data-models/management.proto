@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package hobo.providers.connectivity.management.v1;
+
+message NetbirdPeer {
+  string id = 1;
+  string name = 2;
+  string ip = 3;
+  bool connected = 4;
+  optional string dns_label = 5;
+}
+
+message NetbirdNameserver {
+  string ip = 1;
+  optional string ns_type = 2;
+}
+
+message NetbirdDnsNameserverGroup {
+  optional string id = 1;
+  string name = 2;
+  optional string description = 3;
+  repeated NetbirdNameserver nameservers = 4;
+  repeated string domains = 5;
+  bool enabled = 6;
+  optional bool primary = 7;
+}

@@ -138,7 +138,8 @@ describe("createRolloutOrchestrator", () => {
 
 	it("Accept: required canary with no rung → progressive-unsupported (never a silent downgrade)", async () => {
 		const r = rig();
-		r.traffic.offeringsByCamp.set("prod-a", ["observe.health", "lb.lifecycle"]);
+		const privateOffering = "customer-routing.internal";
+		r.traffic.offeringsByCamp.set("prod-a", [privateOffering, "lb.lifecycle"]);
 		r.desired.promoted("prod-a", "freight-1");
 		const result = await r.orchestrator.plan(
 			{
@@ -160,13 +161,11 @@ describe("createRolloutOrchestrator", () => {
 			"ROLLOUT_STRATEGY_ALL_AT_ONCE",
 		);
 		expect(r.traffic.shifts).toHaveLength(0);
-		expect(
-			r.store.events(
-				ROLLOUT_LEDGER.stream(
-					r.store.streamIds()[0]?.slice("cd-rollout-".length) ?? "",
-				),
-			)[0]?.type,
-		).toBe("rollout.Lowered");
+		const events = r.store.streamIds().flatMap((id) => r.store.events(id));
+		expect(events[0]?.type).toBe("rollout.Lowered");
+		expect(JSON.stringify([result, events, r.telemetry.points])).not.toContain(
+			privateOffering,
+		);
 	});
 
 	it("Accept: a freeze mid-rollout holds at the next boundary and resumes when open", async () => {
@@ -636,7 +635,7 @@ describe("createRolloutOrchestrator", () => {
 		const marker = "synthetic-private-provider.invalid";
 		r.traffic.offerings = async () => {
 			if (mode === "throw") throw new Error(marker);
-			return JSON.parse(JSON.stringify([marker]));
+			return [`https://${marker}`];
 		};
 		let caught: unknown;
 		try {
