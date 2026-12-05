@@ -5,7 +5,10 @@ import type {
 	ResourceIntent,
 } from "../plan-types.js";
 import type { ResourceDefinition } from "../registry/catalog.js";
-import { classifyPriceQuality } from "./price-quality.js";
+import {
+	classifyPriceQuality,
+	compareCatalogDecimals,
+} from "./price-quality.js";
 
 export interface DecidedPlacement {
 	resource: string;
@@ -47,7 +50,15 @@ function numericCompare(
 	actual: string[],
 	operand: string | undefined,
 	satisfied: (delta: number) => boolean,
+	exactCost: boolean,
 ): boolean {
+	if (exactCost) {
+		if (operand === undefined) return false;
+		return actual.some((raw) => {
+			const comparison = compareCatalogDecimals(raw, operand);
+			return comparison !== undefined && satisfied(comparison);
+		});
+	}
 	const bound = parseNumber(operand);
 	if (bound === undefined) return false;
 	return actual.some((raw) => {
@@ -84,19 +95,39 @@ export function selectorRejection(
 				? undefined
 				: describe();
 		case "lt":
-			return numericCompare(actual, operand, (delta) => delta < 0)
+			return numericCompare(
+				actual,
+				operand,
+				(delta) => delta < 0,
+				selector.key === "cost",
+			)
 				? undefined
 				: describe();
 		case "lte":
-			return numericCompare(actual, operand, (delta) => delta <= 0)
+			return numericCompare(
+				actual,
+				operand,
+				(delta) => delta <= 0,
+				selector.key === "cost",
+			)
 				? undefined
 				: describe();
 		case "gt":
-			return numericCompare(actual, operand, (delta) => delta > 0)
+			return numericCompare(
+				actual,
+				operand,
+				(delta) => delta > 0,
+				selector.key === "cost",
+			)
 				? undefined
 				: describe();
 		case "gte":
-			return numericCompare(actual, operand, (delta) => delta >= 0)
+			return numericCompare(
+				actual,
+				operand,
+				(delta) => delta >= 0,
+				selector.key === "cost",
+			)
 				? undefined
 				: describe();
 		default:
