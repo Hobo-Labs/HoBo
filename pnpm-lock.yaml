@@ -4149,6 +4149,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../alchemy
@@ -4159,12 +4162,12 @@ importers:
         specifier: workspace:*
         version: link:../../runtime/rivet
     devDependencies:
+      '@alchemy.run/domain':
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(7c9bbf9c345aa8ecdb57cbea12fd6d22)
       '@alchemy.run/rivet':
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(ae7fe52d9f7914984027e077cc362307)
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../../core/kernel
       '@types/node':
         specifier: ^24.13.2
         version: 24.13.2
