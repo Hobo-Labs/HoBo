@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { create, fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
+import { fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { YardPlacementReceiptSchema } from "../src/_generated/yard_placement_pb.js";
@@ -15,6 +15,10 @@ import {
 	prepareYardHostingWorkCandidates,
 	resolveBindleDeployment,
 } from "../src/yard-placement/deploy.js";
+import {
+	decodeYardPlacementReceipt,
+	encodeYardPlacementReceipt,
+} from "../src/yard-placement/wire.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
 
 const definition = (id: string, price = "0"): BrokerCatalogDefinition => ({
@@ -53,13 +57,11 @@ describe("Yard residual placement evidence", () => {
 		const result = await resolve([definition("local", "1")]);
 		expect(result.outcome).toBe("resolved");
 		if (!result.receipt) throw new Error("receipt missing");
-		const wire = fromBinary(
-			YardPlacementReceiptSchema,
-			toBinary(
-				YardPlacementReceiptSchema,
-				create(YardPlacementReceiptSchema, result.receipt),
-			),
-		);
+		const bytes = encodeYardPlacementReceipt(result.receipt);
+		const decoded = decodeYardPlacementReceipt(bytes);
+		const wire = fromBinary(YardPlacementReceiptSchema, bytes);
+		expect(decoded.body.match).toEqual(result.receipt.match);
+		expect(decoded.body.executionUnits).toEqual(result.receipt.executionUnits);
 		expect(wire.budgetEvaluation).toBe("not-evaluated");
 		expect(wire.fundingSource).toBe("local-proof");
 		expect(wire.localHostingProof).toMatchObject({
@@ -72,6 +74,13 @@ describe("Yard residual placement evidence", () => {
 			result.receipt.localHostingProof?.bindingDigest,
 		);
 		expect(wire.budgetReservation).toBeUndefined();
+		if (!wire.localHostingProof) throw new Error("local proof missing");
+		wire.localHostingProof.bindingDigest = "changed";
+		expect(() =>
+			decodeYardPlacementReceipt(toBinary(YardPlacementReceiptSchema, wire)),
+		).toThrow(/local proof differs/iu);
+		wire.localHostingProof.bindingDigest =
+			result.receipt.localHostingProof?.bindingDigest ?? "";
 		const directory = mkdtempSync(join(tmpdir(), "yard-local-receipt-"));
 		try {
 			const file = join(directory, "receipt.json");

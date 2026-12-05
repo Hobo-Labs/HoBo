@@ -1,6 +1,9 @@
 package broker
 
-import "list"
+import (
+	"list"
+	"encoding/json"
+)
 
 #PlacementNonblank: string & !~"^[\\x{0009}-\\x{000D}\\x{0020}\\x{00A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]*$"
 #CampNonblank:      #PlacementNonblank
@@ -223,6 +226,20 @@ import "list"
 	funding_source!:      "budget" | "local-proof"
 	inventory_hash:       string & !=""
 	content_hash:         string & !=""
+	receipt_body_json!:   string & !=""
+	_body: json.Unmarshal(receipt_body_json) & {
+		schemaVersion:      R.schema_version
+		requestId:          R.request_id
+		brokerId:           R.broker_id
+		selectedYardId:     R.selected_yard_id
+		selectedProviderId: R.selected_provider_id
+		selectedCampId:     R.selected_camp_id
+		inventoryHash:      R.inventory_hash
+		costRouting:        R.cost_routing
+		budgetEvaluation:   R.budget_evaluation
+		fundingSource:      R.funding_source
+		...
+	}
 	(*{
 		cost_routing!:         "catalog"
 		budget_evaluation!:    "not-evaluated"

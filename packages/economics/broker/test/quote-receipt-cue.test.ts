@@ -112,6 +112,18 @@ it("requires an explicit Yard cost routing strategy", () => {
 		cost_routing: "catalog",
 		budget_evaluation: "not-evaluated",
 		funding_source: "local-proof",
+		receipt_body_json: JSON.stringify({
+			schemaVersion: "yard",
+			requestId: "r",
+			brokerId: "b",
+			selectedYardId: "y",
+			selectedProviderId: "p",
+			selectedCampId: "c",
+			inventoryHash: "h",
+			costRouting: "catalog",
+			budgetEvaluation: "not-evaluated",
+			fundingSource: "local-proof",
+		}),
 		local_hosting_proof: {
 			schema_version: "hobo.local-hosting-proof/v1",
 			binding_digest: `sha256:${"a".repeat(64)}`,

@@ -121,5 +121,8 @@ export {
 } from "./types.js";
 export {
 	decodeBindleDeploymentRequest,
+	decodeYardPlacementReceipt,
 	encodeBindleDeploymentRequest,
+	encodeYardPlacementReceipt,
+	MAX_YARD_RECEIPT_BYTES,
 } from "./wire.js";

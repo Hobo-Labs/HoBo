@@ -13,10 +13,13 @@ import {
 	contentHashOf,
 	createLocalHostCatalog,
 	createSqliteBudgetAdmissionAuthority,
+	decodeYardPlacementReceipt,
+	encodeYardPlacementReceipt,
 	HostingPolicyProofSchema,
 	HostingQuoteSchema,
 	LOCAL_HOST_PROVIDER_ID,
 	localYardInstance,
+	MAX_YARD_RECEIPT_BYTES,
 	prepareYardHostingWorkCandidates,
 	resolveBindleDeployment,
 	YARD_EVENTS,
@@ -405,10 +408,7 @@ it.each([
 	if (!result.receipt) throw new Error("receipt missing");
 	const wire = fromBinary(
 		YardPlacementReceiptSchema,
-		toBinary(
-			YardPlacementReceiptSchema,
-			create(YardPlacementReceiptSchema, result.receipt),
-		),
+		encodeYardPlacementReceipt(result.receipt),
 	);
 	expect(wire.costRouting).toBe("whole-quote");
 	expect(wire.budgetEvaluation).toBe("evaluated");
@@ -504,7 +504,10 @@ it("validates real funded wire receipts and rejects inconsistent financial evide
 	const receipt = JSON.parse(
 		toJsonString(
 			YardPlacementReceiptSchema,
-			create(YardPlacementReceiptSchema, result.receipt),
+			fromBinary(
+				YardPlacementReceiptSchema,
+				encodeYardPlacementReceipt(result.receipt),
+			),
 			{ useProtoFieldName: true, alwaysEmitImplicit: true },
 		),
 	);
@@ -584,7 +587,10 @@ it("validates real funded wire receipts and rejects inconsistent financial evide
 			const scoped = JSON.parse(
 				toJsonString(
 					YardPlacementReceiptSchema,
-					create(YardPlacementReceiptSchema, scopedResult.result.receipt),
+					fromBinary(
+						YardPlacementReceiptSchema,
+						encodeYardPlacementReceipt(scopedResult.result.receipt),
+					),
 					{ useProtoFieldName: true, alwaysEmitImplicit: true },
 				),
 			);
@@ -658,4 +664,56 @@ it("uses complete quotes when catalog prices have incomparable units", async () 
 		pricingStatus: "estimate",
 	});
 	expect(reserved).toBe(50);
+});
+
+it("verifies the full receipt body and its financial wire projection", async () => {
+	const { result } = await evaluate("complete");
+	if (!result.receipt) throw new Error("receipt missing");
+	const bytes = encodeYardPlacementReceipt(result.receipt);
+	const decoded = decodeYardPlacementReceipt(bytes);
+	expect(decoded.body.match).toEqual(result.receipt.match);
+	expect(decoded.body.executionUnits).toEqual(result.receipt.executionUnits);
+	expect(decoded.receipt.contentHash).toBe(result.receipt.contentHash);
+	const bodyChanged = fromBinary(YardPlacementReceiptSchema, bytes);
+	bodyChanged.receiptBodyJson = bodyChanged.receiptBodyJson.replace(
+		"broker:test",
+		"broker:other",
+	);
+	expect(() =>
+		decodeYardPlacementReceipt(
+			toBinary(YardPlacementReceiptSchema, bodyChanged),
+		),
+	).toThrow(/hash/iu);
+	const projectedChanged = fromBinary(YardPlacementReceiptSchema, bytes);
+	projectedChanged.selectedYardId = "other";
+	expect(() =>
+		decodeYardPlacementReceipt(
+			toBinary(YardPlacementReceiptSchema, projectedChanged),
+		),
+	).toThrow(/differs/iu);
+	const fundingChanged = fromBinary(YardPlacementReceiptSchema, bytes);
+	if (!fundingChanged.budgetReservation) throw new Error("reservation missing");
+	fundingChanged.budgetReservation.reservedMicros += 1;
+	expect(() =>
+		decodeYardPlacementReceipt(
+			toBinary(YardPlacementReceiptSchema, fundingChanged),
+		),
+	).toThrow(/evidence differs/iu);
+	const bodyMissing = fromBinary(YardPlacementReceiptSchema, bytes);
+	bodyMissing.receiptBodyJson = "";
+	expect(() =>
+		decodeYardPlacementReceipt(
+			toBinary(YardPlacementReceiptSchema, bodyMissing),
+		),
+	).toThrow(/missing/iu);
+	expect(() =>
+		encodeYardPlacementReceipt({ ...result.receipt, requestId: "changed" }),
+	).toThrow(/content hash/iu);
+	const unknownField = new Uint8Array(bytes.length + 3);
+	unknownField.set(bytes);
+	unknownField.set([0xa0, 0x06, 0x01], bytes.length);
+	expect(() => decodeYardPlacementReceipt(unknownField)).toThrow(/unknown/iu);
+	expect(() =>
+		decodeYardPlacementReceipt(new Uint8Array(MAX_YARD_RECEIPT_BYTES + 1)),
+	).toThrow(/size limit/iu);
 });

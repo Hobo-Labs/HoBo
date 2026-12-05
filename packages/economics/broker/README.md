@@ -1385,6 +1385,11 @@ list means no additional Yard region restriction. Every receipt states `costRout
 and `fundingSource: "budget"`, with its hosting quote, policy proof and
 reservation. A local-proof receipt has `budgetEvaluation: "not-evaluated"`
 and `fundingSource: "local-proof"`, with the bound proof carried on the wire.
+Use `encodeYardPlacementReceipt` and `decodeYardPlacementReceipt` for the
+bounded wire format: decoding checks the complete body hash and its financial
+projection. The hash detects changes but does not authenticate the issuer or
+verify that quoted prices are truthful; validate those through the appropriate
+authority. Encoded receipts are limited to `MAX_YARD_RECEIPT_BYTES`.
 The local proof covers the local provider's service fee only; it does not attest
 that the underlying machine or other services are free. Missing, duplicate, stale or changed
 quotes fail before reservation. The bounded `YardUnpricedQuote` model covers

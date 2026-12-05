@@ -138,6 +138,10 @@ message YardPlacementReceipt {
   string budget_evaluation = 14;
   // budget | local-proof: the authority that admitted the hosting work.
   string funding_source = 15;
+  // JSON representation of every domain receipt field except content_hash.
+  // Its canonical content hash must match content_hash; the projection above
+  // must agree with the same fields in the body.
+  string receipt_body_json = 16;
 }
 
 message LocalHostingProof {
