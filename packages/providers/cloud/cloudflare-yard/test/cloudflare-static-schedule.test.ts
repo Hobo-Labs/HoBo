@@ -2,6 +2,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+	type AlchemyBindleMapping,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
+import { alchemySourceFor } from "@hobo/iac-alchemy/adapter-support";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -11,15 +16,10 @@ import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { cadence } from "../../../../core/bindles/src/cadence.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
-	type AlchemyBindleMapping,
-	mapBindleToAlchemy,
-} from "../src/bindle.js";
-import {
 	cloudflareBindleMappers,
 	describeCloudflarePrimitiveSupport,
 } from "../src/cloudflare.js";
 import { cloudflareStaticScheduleMapper } from "../src/cloudflare-static-schedule.js";
-import { alchemySourceFor } from "../src/source-fence.js";
 import {
 	application,
 	multipleApplication,
@@ -336,4 +336,20 @@ it("rejects unverified targets and unsupported cadence or dependencies", async (
 			) as Effect.Effect<AlchemyBindleMapping>,
 		),
 	).rejects.toThrow("ENTRYPOINT_UNSUPPORTED");
+});
+
+it("rejects a target whose attestation is withdrawn while the module loads", async () => {
+	let calls = 0;
+	await expect(
+		Effect.runPromise(
+			mapBindleToAlchemy(
+				application,
+				mappers(() => ++calls === 1),
+				requirements,
+			).pipe(
+				Effect.provideService(StackContext, stack()),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		),
+	).rejects.toThrow("SOURCE_FENCE_UNVERIFIED");
+	expect(calls).toBe(2);
 });
