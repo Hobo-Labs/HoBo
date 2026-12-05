@@ -1,5 +1,6 @@
 import { Script } from "node:vm";
 import { create, toJson } from "@bufbuild/protobuf";
+import { pascalCase } from "ts-autocode-grounding";
 import ts from "typescript";
 import {
 	type CodegenFieldSchema,
@@ -11,7 +12,6 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "../json.js";
-import { pascalCase } from "./text.js";
 import { CodegenError } from "./types.js";
 
 function invalid(path: string, message: string): never {

@@ -7,12 +7,10 @@ import { loadBindleDefinition } from "@hobo/commands";
 import { must } from "@hobo/core/total-access";
 import { afterEach, describe, expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
+import { resolveEmbeddedBindlePlacement } from "../src/broker-runtime.js";
 import { createComposedHoboCli } from "../src/cli.js";
-import {
-	ensureEmbeddedBroker,
-	resolveBindlePlacement,
-	WASM_SANDBOX_PROVIDER_ID,
-} from "../src/index.js";
+import { ensureEmbeddedBroker } from "../src/index.js";
+import { RUNTIME_PROVIDER_IDS } from "../src/runtime-catalog.js";
 import { temporaryHelloBindle } from "./helpers/temporary-hello-bindle.js";
 
 const helloBindleDir = fileURLToPath(
@@ -27,7 +25,7 @@ afterEach(async () => {
 });
 
 describe("embedded broker-runtime", () => {
-	it("yard init installs a broker and prefers wasm-sandbox when available", async () => {
+	it("yard init installs a broker and uses the installed local runtime", async () => {
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-broker-init-"));
 		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
 		const cli = createComposedHoboCli();
@@ -43,9 +41,7 @@ describe("embedded broker-runtime", () => {
 		};
 		expect(envelope.ok, init.stdout).toBe(true);
 		expect(envelope.data.broker.brokerId).toMatch(/^broker:local\//);
-		expect(["wasm", "local"]).toContain(
-			envelope.data.broker.preferredComponentHost,
-		);
+		expect(envelope.data.broker.preferredComponentHost).toBe("local");
 		expect(envelope.data.config.componentHost).toBe(
 			envelope.data.broker.preferredComponentHost,
 		);
@@ -67,7 +63,7 @@ describe("embedded broker-runtime", () => {
 			await loadBindleDefinition(helloBindleDir),
 			"(await loadBindleDefinition(helloBindleDir))",
 		);
-		const placement = await resolveBindlePlacement({
+		const placement = await resolveEmbeddedBindlePlacement({
 			definition,
 			hoboHome,
 		});
@@ -101,7 +97,7 @@ describe("embedded broker-runtime", () => {
 				},
 			},
 		};
-		const placement = await resolveBindlePlacement({
+		const placement = await resolveEmbeddedBindlePlacement({
 			definition: pinned,
 			hoboHome,
 		});
@@ -155,7 +151,7 @@ describe("embedded broker-runtime", () => {
 		if (envelope.data.providerId !== undefined) {
 			expect(
 				[
-					WASM_SANDBOX_PROVIDER_ID,
+					RUNTIME_PROVIDER_IDS.wasm,
 					"@hobo/provider-local-host",
 					"local",
 				].includes(envelope.data.providerId),

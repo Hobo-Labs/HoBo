@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 export const ROUTING_SLIP_REF = "refs/hobo/routing-slip";
 export const ROUTING_SLIP_VERSION = 1;
 export const ROUTING_SLIP_LIFETIME_MS = 10 * 60_000;
-/** Both GET calls together; past this the queue decides. */
+
 export const ROUTING_SLIP_READ_TIMEOUT_MS = 3_000;
 export const ROUTING_SLIP_READ_ATTEMPTS = 3;
 export const ROUTING_SLIP_RETRY_BASE_MS = 250;
@@ -18,14 +18,19 @@ export const RUNNER_ROUTING_PATH = ".hobo/ci.json";
 
 export const ROUTING_SLIP_CLASSES = ["pr", "fork", "trunk"] as const;
 export type RoutingSlipClassName = (typeof ROUTING_SLIP_CLASSES)[number];
-export const ROUTING_SLIP_TIERS = ["fleet", "local", "github"] as const;
+export const ROUTING_SLIP_TIERS = [
+	"fleet",
+	"local",
+	"github",
+	"refused",
+] as const;
 export type RoutingSlipTier = (typeof ROUTING_SLIP_TIERS)[number];
 const OPEN_REASONS = ["fleet-open", "fleet-busy", "pinned"] as const;
 const REFUSED_REASONS = [
 	"no-node",
 	"no-capacity",
 	"stalled",
-	"pinned",
+	"local-pin-on-fork",
 ] as const;
 export type RoutingSlipReason =
 	| (typeof OPEN_REASONS)[number]
@@ -51,7 +56,6 @@ const REPOSITORY = /^[a-z0-9][a-z0-9_-]{0,38}\/[a-z0-9_.-]{1,100}$/u;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 const NODE_ID = /^[A-Za-z0-9_-]{1,64}$/u;
 const COMMIT = /^[0-9a-f]{7,40}$/u;
-const RETIRED_NAME = /^HOBO_CI_[A-Z0-9_]{1,60}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 
 /** What `JSON.parse` returns. */
@@ -203,98 +207,18 @@ export type RunnerRouting = Readonly<{
 		jobAdmission: "pull" | "push";
 	}>;
 	externalPools: readonly RunnerRoutingPool[];
-	retiredVariables: readonly string[];
 	selfUpdate: Readonly<{ enabled: boolean; intervalHours: number }>;
 }>;
-
-const retiredVar = (...parts: string[]): string =>
-	["HOBO", "CI", ...parts].join("_");
-
-const DEFAULT_RETIRED_ROUTING_VARIABLES: readonly string[] = [
-	retiredVar("FLEET", "ROUTES"),
-	retiredVar("FLEET", "CAPACITY"),
-	"HOBO_CI_ROUTE",
-	retiredVar("LOCAL", "RUNNER"),
-	"HOBO_CI_ROUTE_MAX_WAIT_SECONDS",
-	"HOBO_CI_ROUTE_MAX_QUEUED",
-	"HOBO_CI_TRUNK_RUNNER",
-	"HOBO_CI_BOX_RUNNER",
-	"HOBO_CI_MAIN_REUSE_MERGE_QUEUE",
-];
-
-function optionalWithDefault<T>(
-	value: JsonValue | undefined,
-	fallback: T,
-	parse: (entry: JsonValue) => T | undefined,
-): T | undefined {
-	return value === undefined ? fallback : parse(value);
-}
-
-function parseSelfUpdate(
-	value: JsonValue | undefined,
-): RunnerRouting["selfUpdate"] | undefined {
-	if (value === undefined) return { enabled: true, intervalHours: 3 };
-	const fields = withKeys(value, [], ["enabled", "intervalHours"]);
-	if (!fields) return undefined;
-	const enabled = optionalWithDefault(fields.enabled, true, asBoolean);
-	const intervalHours = optionalWithDefault(fields.intervalHours, 3, (entry) =>
-		whole(entry, 1, 168),
-	);
-	return enabled !== undefined && intervalHours !== undefined
-		? { enabled, intervalHours }
-		: undefined;
-}
-
-function parseQueue(
-	value: JsonValue | undefined,
-): RunnerRouting["queue"] | undefined {
-	if (value === undefined) return { maxWaitSeconds: 120, maxQueued: 32 };
-	const fields = withKeys(value, [], ["maxWaitSeconds", "maxQueued"]);
-	if (!fields) return undefined;
-	const maxWaitSeconds = optionalWithDefault(
-		fields.maxWaitSeconds,
-		120,
-		(entry) => whole(entry, 1, 3600),
-	);
-	const maxQueued = optionalWithDefault(fields.maxQueued, 32, (entry) =>
-		whole(entry, 1, 1000),
-	);
-	return maxWaitSeconds !== undefined && maxQueued !== undefined
-		? { maxWaitSeconds, maxQueued }
-		: undefined;
-}
 
 function parseLabels(
 	value: JsonValue | undefined,
 ): RunnerRouting["labels"] | undefined {
-	if (value === undefined) {
-		return {
-			fleet: "hobo",
-			trunk: "hobo-trunk",
-			local: "hobo-local-host",
-			github: "ubuntu-24.04",
-			box: "hobo-box",
-		};
-	}
-	const fields = withKeys(
-		value,
-		[],
-		["fleet", "trunk", "local", "github", "box"],
-	);
-	if (!fields) return undefined;
-	const fleet = optionalWithDefault(fields.fleet, "hobo", routingLabel);
-	const trunk = optionalWithDefault(fields.trunk, "hobo-trunk", routingLabel);
-	const local = optionalWithDefault(
-		fields.local,
-		"hobo-local-host",
-		routingLabel,
-	);
-	const github = optionalWithDefault(
-		fields.github,
-		"ubuntu-24.04",
-		routingLabel,
-	);
-	const box = optionalWithDefault(fields.box, "hobo-box", routingLabel);
+	const fields = exactly(value, ["fleet", "trunk", "local", "github", "box"]);
+	const fleet = routingLabel(fields?.fleet);
+	const trunk = routingLabel(fields?.trunk);
+	const local = routingLabel(fields?.local);
+	const github = routingLabel(fields?.github);
+	const box = routingLabel(fields?.box);
 	return fleet && trunk && local && github && box
 		? { fleet, trunk, local, github, box }
 		: undefined;
@@ -303,62 +227,25 @@ function parseLabels(
 function parseMainGate(
 	value: JsonValue | undefined,
 ): RunnerRouting["mainGate"] | undefined {
-	if (value === undefined) return { reuseMergeQueue: true };
-	const fields = withKeys(value, [], ["reuseMergeQueue"]);
-	if (!fields) return undefined;
-	const reuseMergeQueue = optionalWithDefault(
-		fields.reuseMergeQueue,
-		true,
-		asBoolean,
+	const reuseMergeQueue = asBoolean(
+		exactly(value, ["reuseMergeQueue"])?.reuseMergeQueue,
 	);
 	return reuseMergeQueue !== undefined ? { reuseMergeQueue } : undefined;
-}
-
-function parseMergeGroup(
-	value: JsonValue | undefined,
-): RunnerRouting["mergeGroup"] | undefined {
-	if (value === undefined) return { reusePrFabric: true };
-	const fields = withKeys(value, [], ["reusePrFabric"]);
-	if (!fields) return undefined;
-	const reusePrFabric = optionalWithDefault(
-		fields.reusePrFabric,
-		true,
-		asBoolean,
-	);
-	return reusePrFabric !== undefined ? { reusePrFabric } : undefined;
 }
 
 function parseVerdict(
 	value: JsonValue | undefined,
 ): RunnerRouting["verdict"] | undefined {
-	if (value === undefined) {
-		return {
-			minFreeRunners: 1,
-			enterMs: 60_000,
-			exitMs: 30_000,
-			stallMs: 600_000,
-		};
-	}
-	const fields = withKeys(
-		value,
-		[],
-		["minFreeRunners", "enterMs", "exitMs", "stallMs"],
-	);
-	if (!fields) return undefined;
-	const minFreeRunners = optionalWithDefault(
-		fields.minFreeRunners,
-		1,
-		(entry) => whole(entry, 1, 9999),
-	);
-	const enterMs = optionalWithDefault(fields.enterMs, 60_000, (entry) =>
-		whole(entry, 10_000, 3_600_000),
-	);
-	const exitMs = optionalWithDefault(fields.exitMs, 30_000, (entry) =>
-		whole(entry, 10_000, 3_600_000),
-	);
-	const stallMs = optionalWithDefault(fields.stallMs, 600_000, (entry) =>
-		whole(entry, 60_000, 3_600_000),
-	);
+	const fields = exactly(value, [
+		"minFreeRunners",
+		"enterMs",
+		"exitMs",
+		"stallMs",
+	]);
+	const minFreeRunners = whole(fields?.minFreeRunners, 1, 9999);
+	const enterMs = whole(fields?.enterMs, 10_000, 3_600_000);
+	const exitMs = whole(fields?.exitMs, 10_000, 3_600_000);
+	const stallMs = whole(fields?.stallMs, 60_000, 3_600_000);
 	return minFreeRunners !== undefined &&
 		enterMs !== undefined &&
 		exitMs !== undefined &&
@@ -370,72 +257,35 @@ function parseVerdict(
 function parseBox(
 	value: JsonValue | undefined,
 ): RunnerRouting["box"] | undefined {
-	if (value === undefined) {
-		return {
-			slots: 2,
-			trunkSlots: 1,
-			trunkLend: 0,
-			prCapWithTrunk: 1,
-			mergeGroupLeases: 1,
-			capacityVolatilityMb: 1024,
-			trunkHeadroomFleetDeferMs: 45_000,
-			jobAdmission: "pull",
-		};
-	}
-	const fields = withKeys(
-		value,
-		[],
-		[
-			"slots",
-			"trunkSlots",
-			"trunkLend",
-			"prCapWithTrunk",
-			"mergeGroupLeases",
-			"capacityVolatilityMb",
-			"trunkHeadroomFleetDeferMs",
-			"jobAdmission",
-		],
-	);
-	if (!fields) return undefined;
-	const slots = optionalWithDefault(fields.slots, 2, (entry) =>
-		whole(entry, 1, 64),
-	);
-	if (slots === undefined) return undefined;
-	const trunkSlots = optionalWithDefault(
-		fields.trunkSlots,
-		slots >= 2 ? 1 : 0,
-		(entry) => whole(entry, 0, 63),
-	);
-	const lend = optionalWithDefault(fields.trunkLend, 0, (entry) =>
-		whole(entry, 0, 1),
-	);
+	const fields = exactly(value, [
+		"slots",
+		"trunkSlots",
+		"trunkLend",
+		"prCapWithTrunk",
+		"mergeGroupLeases",
+		"capacityVolatilityMb",
+		"trunkHeadroomFleetDeferMs",
+		"jobAdmission",
+	]);
+	const slots = whole(fields?.slots, 1, 8);
+	const trunkSlots = whole(fields?.trunkSlots, 0, 7);
+	const lend = whole(fields?.trunkLend, 0, 1);
 	const trunkLend = lend === 0 || lend === 1 ? lend : undefined;
-	const prCapWithTrunk = optionalWithDefault(
-		fields.prCapWithTrunk,
-		1,
-		(entry) => whole(entry, 0, 64),
+	const prCapWithTrunk = whole(fields?.prCapWithTrunk, 0, 8);
+	const mergeGroupLeases = whole(fields?.mergeGroupLeases, 1, 8);
+	const capacityVolatilityMb = whole(
+		fields?.capacityVolatilityMb,
+		0,
+		1_048_576,
 	);
-	const mergeGroupLeases = optionalWithDefault(
-		fields.mergeGroupLeases,
-		1,
-		(entry) => whole(entry, 1, 64),
+	const trunkHeadroomFleetDeferMs = whole(
+		fields?.trunkHeadroomFleetDeferMs,
+		1000,
+		3_600_000,
 	);
-	const capacityVolatilityMb = optionalWithDefault(
-		fields.capacityVolatilityMb,
-		1024,
-		(entry) => whole(entry, 0, 1_048_576),
-	);
-	const trunkHeadroomFleetDeferMs = optionalWithDefault(
-		fields.trunkHeadroomFleetDeferMs,
-		45_000,
-		(entry) => whole(entry, 1000, 3_600_000),
-	);
-	const jobAdmission = optionalWithDefault(
-		fields.jobAdmission,
-		"pull" as const,
-		(entry) => oneOf(entry, ["pull", "push"] as const),
-	);
-	return trunkSlots !== undefined &&
+	const jobAdmission = oneOf(fields?.jobAdmission, ["pull", "push"] as const);
+	return slots !== undefined &&
+		trunkSlots !== undefined &&
 		trunkSlots < slots &&
 		trunkLend !== undefined &&
 		prCapWithTrunk !== undefined &&
@@ -471,86 +321,67 @@ function parsePool(entry: JsonValue): RunnerRoutingPool | undefined {
 		: undefined;
 }
 
-function retiredName(entry: JsonValue): string | undefined {
-	const name = asText(entry);
-	return name !== undefined && RETIRED_NAME.test(name) ? name : undefined;
-}
-
 export function parseRunnerRouting(
 	value: JsonValue | undefined,
 ): RunnerRouting | undefined {
-	const top = withKeys(
-		value,
-		[],
-		[
-			"pin",
-			"queue",
-			"labels",
-			"localRunner",
-			"boxRunner",
-			"mainWorkspaceParallelCap",
-			"mainGate",
-			"mergeGroup",
-			"verdict",
-			"box",
-			"externalPools",
-			"retiredVariables",
-			"selfUpdate",
-		],
-	);
-	if (!top) return undefined;
-	const pin = optionalWithDefault(top.pin, "auto" as const, (entry) =>
-		oneOf(entry, ["auto", "fleet", "local", "github"] as const),
-	);
-	const queue = parseQueue(top.queue);
-	const labels = parseLabels(top.labels);
-	const localRunner = optionalWithDefault(top.localRunner, false, asBoolean);
-	const boxRunner = optionalWithDefault(top.boxRunner, false, asBoolean);
-	const mainWorkspaceParallelCap = optionalWithDefault(
-		top.mainWorkspaceParallelCap,
-		8,
-		(entry) => whole(entry, 1, 32),
-	);
-	const mainGate = parseMainGate(top.mainGate);
-	const mergeGroup = parseMergeGroup(top.mergeGroup);
-	const verdict = parseVerdict(top.verdict);
-	const box = parseBox(top.box);
-	const externalPools =
-		top.externalPools === undefined
-			? []
-			: listOf(top.externalPools, 32, parsePool);
-	const retiredVariables =
-		top.retiredVariables === undefined
-			? [...DEFAULT_RETIRED_ROUTING_VARIABLES]
-			: listOf(top.retiredVariables, 32, retiredName);
-	const selfUpdate = parseSelfUpdate(top.selfUpdate);
+	const top = exactly(value, [
+		"pin",
+		"queue",
+		"labels",
+		"localRunner",
+		"boxRunner",
+		"mainWorkspaceParallelCap",
+		"mainGate",
+		"mergeGroup",
+		"selfUpdate",
+		"verdict",
+		"box",
+		"externalPools",
+	]);
+	const pin = oneOf(top?.pin, ["auto", "fleet", "local", "github"] as const);
+	const queueFields = exactly(top?.queue, ["maxWaitSeconds", "maxQueued"]);
+	const maxWaitSeconds = whole(queueFields?.maxWaitSeconds, 1, 3600);
+	const maxQueued = whole(queueFields?.maxQueued, 1, 1000);
+	const labels = parseLabels(top?.labels);
+	const localRunner = asBoolean(top?.localRunner);
+	const boxRunner = asBoolean(top?.boxRunner);
+	const mainWorkspaceParallelCap = whole(top?.mainWorkspaceParallelCap, 1, 8);
+	const mainGate = parseMainGate(top?.mainGate);
+	const mergeFields = exactly(top?.mergeGroup, ["reusePrFabric"]);
+	const reusePrFabric = asBoolean(mergeFields?.reusePrFabric);
+	const updateFields = exactly(top?.selfUpdate, ["enabled", "intervalHours"]);
+	const updateEnabled = asBoolean(updateFields?.enabled);
+	const intervalHours = whole(updateFields?.intervalHours, 1, 168);
+	const verdict = parseVerdict(top?.verdict);
+	const box = parseBox(top?.box);
+	const externalPools = listOf(top?.externalPools, 32, parsePool);
 	return pin &&
-		queue &&
+		maxWaitSeconds !== undefined &&
+		maxQueued !== undefined &&
 		labels &&
 		localRunner !== undefined &&
 		boxRunner !== undefined &&
 		mainWorkspaceParallelCap !== undefined &&
 		mainGate &&
-		mergeGroup &&
+		reusePrFabric !== undefined &&
+		updateEnabled !== undefined &&
+		intervalHours !== undefined &&
 		verdict &&
 		box &&
-		externalPools &&
-		retiredVariables &&
-		selfUpdate
+		externalPools
 		? {
 				pin,
-				queue,
+				queue: { maxWaitSeconds, maxQueued },
 				labels,
 				localRunner,
 				boxRunner,
 				mainWorkspaceParallelCap,
 				mainGate,
-				mergeGroup,
+				mergeGroup: { reusePrFabric },
+				selfUpdate: { enabled: updateEnabled, intervalHours },
 				verdict,
 				box,
 				externalPools,
-				retiredVariables,
-				selfUpdate,
 			}
 		: undefined;
 }
@@ -674,9 +505,16 @@ function wireSlip(value: JsonValue | undefined): WireSlip | undefined {
 
 function routeOf(entry: WireRoute): RoutingSlipRoute | undefined {
 	const tier = oneOf(entry.tier, ROUTING_SLIP_TIERS);
-	const reason = tier
-		? oneOf(entry.reason, tier === "fleet" ? OPEN_REASONS : REFUSED_REASONS)
-		: undefined;
+	if (tier === "refused") {
+		const reason = oneOf(entry.reason, REFUSED_REASONS);
+		return entry.runner === "" && reason
+			? { runner: "", tier, reason }
+			: undefined;
+	}
+	const reason =
+		tier === "fleet"
+			? oneOf(entry.reason, OPEN_REASONS)
+			: oneOf(entry.reason, ["pinned"] as const);
 	return tier && reason && routingLabel(entry.runner) !== undefined
 		? { runner: entry.runner, tier, reason }
 		: undefined;
@@ -711,7 +549,11 @@ export function judgeRoutingSlip(
 		!trunk
 	)
 		return refused("malformed");
-	if ([pr, fork, trunk].some((entry) => !context.labels.has(entry.runner)))
+	if (
+		[pr, fork, trunk].some(
+			(entry) => entry.tier !== "refused" && !context.labels.has(entry.runner),
+		)
+	)
 		return refused("label-not-allowed");
 	const issuedAtMs = timeOf(wire.issuedAt);
 	const expiresAtMs = timeOf(wire.expiresAt);
@@ -725,7 +567,11 @@ export function judgeRoutingSlip(
 	if (!prRoute || !forkRoute || !trunkRoute) return refused("malformed");
 	if (!NODE_ID.test(wire.relay.nodeId) || !COMMIT.test(wire.relay.commit))
 		return refused("malformed");
-	if (expiresAtMs <= issuedAtMs || expiresAtMs <= context.nowMs)
+	if (
+		issuedAtMs > context.nowMs ||
+		expiresAtMs <= issuedAtMs ||
+		expiresAtMs <= context.nowMs
+	)
 		return refused("expired");
 	return {
 		ok: true,

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const NATIVE_PRAGMAS = Object.freeze({
 	journal_mode: "WAL",
@@ -9,7 +9,7 @@ export const NATIVE_PRAGMAS = Object.freeze({
 	// recursive_triggers off by default
 });
 
-export const SCHEMA_SQL = `
+export const JOURNAL_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS streams (
   stream_id        TEXT PRIMARY KEY,
   revision         INTEGER NOT NULL CHECK (revision >= 0),

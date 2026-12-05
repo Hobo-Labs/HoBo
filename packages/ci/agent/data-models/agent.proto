@@ -1,10 +1,7 @@
 syntax = "proto3";
 package hobo.ci.agent;
 
-// The authored `agent` block of `.hobo/ci.json`. It holds references only: a
-// credential is named (`env:NAME`, `github-secret:NAME`), never written here.
 message AgentConfig {
-  // "observe" records plans and resolutions and changes nothing on GitHub.
   // "suggest" pushes candidate refs and comments; "apply" updates PR branches.
   string mode = 1;
   // Ordered: a later engine is tried only when an earlier one fails to answer.
@@ -19,20 +16,15 @@ message AgentConfig {
 message CommitPolicy {
   string name = 1;
   string email = 2;
-  // A reference ("env:NAME", "github-secret:NAME") to an unencrypted ed25519
-  // key; empty leaves commits unsigned.
   string signing_key = 3;
 }
 
 message AgentEngine {
   string id = 1;
-  // "gateway" | "openai" | "anthropic" | "google" | "openai-compatible" | "harness"
   string kind = 2;
   // Provider model id, or the harness adapter id for kind "harness".
   string model = 3;
-  // "env:NAME" or "github-secret:NAME"; empty selects the provider default.
   string credential = 4;
-  // Only for "openai-compatible": an https origin plus path.
   string base_url = 5;
 }
 

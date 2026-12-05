@@ -21,6 +21,13 @@ required for direct self-hosted execution.
   `assertPluginExports` checks the module actually implements its advertised
   extension exports.
 
+`defineResource` reports missing cost as `pricingStatus: "unknown"` with no
+numeric price. Supply cost terms for price-based placement; use
+`pricingStatus: "verified-zero"` only when a zero price is supported by the
+provider's evidence. Complete positive terms default to `"estimate"`; a zero
+without that explicit status and any incomplete terms report `"unknown"`.
+Unknown and unverified zero prices cannot be used as free offers by the broker.
+
 ## Waiver execution
 
 `waiver(decisionId, spec)` authors a time-bounded exception.
@@ -77,6 +84,7 @@ vector with no shell, only the declared child environment, an execution timeout,
 and an output bound; its result reflects the real exit status. Timeouts, signal
 termination and output overflow produce failed receipts, including when the
 operating system reports no numeric exit code.
+`runner.hosted(adapter)` uses the imported adapter’s id as the dispatcher candidate.
 `executeRemoteRunner` invokes the existing selected provider's runner port and
 checks correlated provider/job identity and terminal status. Neither path turns
 a submitted or unfinished job into a successful receipt. Duplicate execution

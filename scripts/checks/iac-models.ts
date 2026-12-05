@@ -134,6 +134,129 @@ try {
 			"IacRouting mutation did not produce an invariant counterexample",
 		);
 	process.stdout.write("IacRouting mutation: counterexample found\n");
+	const zeroPriceGuard = "IF candidate \\in PricedTargets";
+	if (routeSource.split(zeroPriceGuard).length !== 2)
+		throw new Error("IacRouting zero-price mutation target changed");
+	const zeroPriceMutation = join(scratch, "zero-price-mutation");
+	mkdirSync(zeroPriceMutation);
+	writeFileSync(
+		join(zeroPriceMutation, "IacRouting.tla"),
+		routeSource.replace(zeroPriceGuard, 'IF candidate = "priced"'),
+	);
+	writeFileSync(join(zeroPriceMutation, "IacRouting.cfg"), routeConfig);
+	const zeroPriceResult = check(
+		"IacRouting",
+		zeroPriceMutation,
+		join(zeroPriceMutation, "states"),
+	);
+	if (
+		zeroPriceResult.status === 0 ||
+		!/Invariant ZeroPriceUsesBudget is violated/u.test(zeroPriceResult.stdout)
+	)
+		throw new Error(
+			"IacRouting zero-price mutation did not violate budget routing",
+		);
+	process.stdout.write(
+		"IacRouting zero-price mutation: counterexample found\n",
+	);
+	const zeroPriceWitness = join(scratch, "zero-price-witness");
+	mkdirSync(zeroPriceWitness);
+	writeFileSync(join(zeroPriceWitness, "IacRouting.tla"), routeSource);
+	writeFileSync(
+		join(zeroPriceWitness, "IacRouting.cfg"),
+		`${routeConfig}\nINVARIANT ZeroPriceReservationNotReached\n`,
+	);
+	const zeroPriceWitnessResult = check(
+		"IacRouting",
+		zeroPriceWitness,
+		join(zeroPriceWitness, "states"),
+	);
+	if (
+		zeroPriceWitnessResult.status === 0 ||
+		!/Invariant ZeroPriceReservationNotReached is violated/u.test(
+			zeroPriceWitnessResult.stdout,
+		)
+	)
+		throw new Error("IacRouting zero-price reservation was not reached");
+	process.stdout.write("IacRouting zero-price witness: reservation reached\n");
+	const unpricedSelection =
+		'target = "unpriced" /\\ routeKind = "explicit" /\\ allowUnpriced';
+	if (routeSource.split(unpricedSelection).length !== 2)
+		throw new Error("IacRouting incomplete-model mutation target changed");
+	const policyMutation = join(scratch, "unpriced-policy-mutation");
+	mkdirSync(policyMutation);
+	writeFileSync(
+		join(policyMutation, "IacRouting.tla"),
+		routeSource.replace(
+			unpricedSelection,
+			'target = "unpriced" /\\ routeKind = "explicit"',
+		),
+	);
+	writeFileSync(join(policyMutation, "IacRouting.cfg"), routeConfig);
+	const policyResult = check(
+		"IacRouting",
+		policyMutation,
+		join(policyMutation, "states"),
+	);
+	if (
+		policyResult.status === 0 ||
+		!/Invariant UnpricedRequiresPolicy is violated/u.test(policyResult.stdout)
+	)
+		throw new Error(
+			"IacRouting unpriced-policy mutation did not violate selection",
+		);
+	process.stdout.write(
+		"IacRouting unpriced-policy mutation: counterexample found\n",
+	);
+	const incompleteMutation = join(scratch, "incomplete-model-mutation");
+	mkdirSync(incompleteMutation);
+	writeFileSync(
+		join(incompleteMutation, "IacRouting.tla"),
+		routeSource.replace(
+			unpricedSelection,
+			'routeKind = "explicit" /\\ allowUnpriced',
+		),
+	);
+	writeFileSync(join(incompleteMutation, "IacRouting.cfg"), routeConfig);
+	const incompleteResult = check(
+		"IacRouting",
+		incompleteMutation,
+		join(incompleteMutation, "states"),
+	);
+	if (
+		incompleteResult.status === 0 ||
+		!/Invariant IncompleteNeverSelected is violated/u.test(
+			incompleteResult.stdout,
+		)
+	)
+		throw new Error(
+			"IacRouting incomplete-model mutation did not violate selection",
+		);
+	process.stdout.write(
+		"IacRouting incomplete-model mutation: counterexample found\n",
+	);
+	const unpricedWitness = join(scratch, "unpriced-witness");
+	mkdirSync(unpricedWitness);
+	writeFileSync(join(unpricedWitness, "IacRouting.tla"), routeSource);
+	writeFileSync(
+		join(unpricedWitness, "IacRouting.cfg"),
+		`${routeConfig}\nINVARIANT UnpricedReservationNotReached\n`,
+	);
+	const unpricedWitnessResult = check(
+		"IacRouting",
+		unpricedWitness,
+		join(unpricedWitness, "states"),
+	);
+	if (
+		unpricedWitnessResult.status === 0 ||
+		!/Invariant UnpricedReservationNotReached is violated/u.test(
+			unpricedWitnessResult.stdout,
+		)
+	)
+		throw new Error(
+			"IacRouting authorized unpriced reservation was not reached",
+		);
+	process.stdout.write("IacRouting unpriced witness: reservation reached\n");
 	for (const name of [
 		"IacAgreementStatus",
 		"IacSharedFixedQuantity",
@@ -147,6 +270,67 @@ try {
 		if (result.status !== 0) throw new Error(`${name} model checking failed`);
 	}
 	const budgetDirectory = join(root, "packages/economics/broker/model");
+	const zeroSource = readFileSync(
+		join(budgetDirectory, "IacZeroLiability.tla"),
+		"utf8",
+	);
+	const zeroConfig = readFileSync(
+		join(budgetDirectory, "IacZeroLiability.cfg"),
+		"utf8",
+	);
+	const zeroResult = check(
+		"IacZeroLiability",
+		budgetDirectory,
+		join(scratch, "IacZeroLiability"),
+	);
+	process.stdout.write(zeroResult.stdout);
+	process.stderr.write(zeroResult.stderr);
+	if (zeroResult.status !== 0)
+		throw new Error("IacZeroLiability model checking failed");
+	const zeroGuard = '/\\ status[o] = "idle" /\\ Bounded = {}';
+	if (zeroSource.split(zeroGuard).length !== 2)
+		throw new Error("IacZeroLiability guard changed");
+	for (const [label, source, config, invariant] of [
+		[
+			"zero-hold-witness",
+			zeroSource,
+			`${zeroConfig}\nINVARIANT NoZeroHold\n`,
+			"NoZeroHold",
+		],
+		[
+			"multiple-unbounded-witness",
+			zeroSource,
+			`${zeroConfig}\nINVARIANT NoTwoUnbounded\n`,
+			"NoTwoUnbounded",
+		],
+		[
+			"zero-hold-mutation",
+			zeroSource.replace(
+				zeroGuard,
+				'/\\ status[o] = "idle" /\\ HeldLiability = 0',
+			),
+			zeroConfig,
+			"ExclusiveExposure",
+		],
+	] as const) {
+		const isolated = join(scratch, label);
+		mkdirSync(isolated);
+		writeFileSync(join(isolated, "IacZeroLiability.tla"), source);
+		writeFileSync(join(isolated, "IacZeroLiability.cfg"), config);
+		const result = check(
+			"IacZeroLiability",
+			isolated,
+			join(isolated, "states"),
+		);
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`IacZeroLiability ${label} did not violate ${invariant}`);
+		process.stdout.write(
+			`IacZeroLiability ${label}: ${invariant} counterexample found\n`,
+		);
+	}
 	const budgetSource = readFileSync(
 		join(budgetDirectory, "IacBudget.tla"),
 		"utf8",
@@ -261,6 +445,11 @@ try {
 		"two-concurrent-priced-holds",
 		budgetSource,
 		"AtMostOnePricedHold",
+	);
+	expectBudgetViolation(
+		"two-concurrent-unpriced-holds",
+		budgetSource,
+		"AtMostOneUnpricedHold",
 	);
 	expectBudgetViolation(
 		"actual-cost-overrun",
