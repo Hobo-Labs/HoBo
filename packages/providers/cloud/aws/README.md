@@ -28,6 +28,11 @@ Definitions.
 - Installable into the composed registry with `hobo add aws` (held/approve
   semantics per HOBO-710).
 
+## Deploy a Bindle over HTTP
+
+Import `Yard` from `@hobo/yard-aws`. Pass its `http` option the Lambda entrypoint, its typed source and verification policy. The Yard supplies the AWS Alchemy provider Layer and maps the HTTP primitive to a Lambda Function and Function URL. [Configured checkout Lambda](../../../../examples/try-site/checkout/aws-yard.ts)
+
+
 ## Verification
 
 ```sh
@@ -233,7 +238,7 @@ absent one.
 ### Signing, credentials, and the transport guard
 
 AWS does not accept a bearer token, so every request is signed with SigV4 by
-`@hobo/core/aws-sigv4`. That signer is pinned in `@hobo/core`'s tests against
+`@hobo/aws-sigv4`. That signer is pinned in the provider package's tests against
 the official `aws-sig-v4-test-suite` vectors (`get-vanilla`,
 `get-vanilla-query-order-key-case`, `get-header-key-duplicate`,
 `get-header-value-order`, `get-header-value-trim`, `get-unreserved`,

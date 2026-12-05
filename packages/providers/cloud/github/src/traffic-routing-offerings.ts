@@ -5,7 +5,7 @@ import type {
 
 export const GITHUB_PAGES_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	Object.freeze({
-		provider: "other",
+		provider: "github",
 		offerings: Object.freeze([]),
 		fallbacks: Object.freeze([]),
 	});

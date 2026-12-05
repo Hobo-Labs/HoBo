@@ -34,6 +34,7 @@ import {
 	type IsolatedWorkerStore,
 } from "../src/isolated-worker/container-controller.js";
 import type { DockerDriver } from "../src/isolated-worker/docker-driver.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 
 /** One behavioural contract for every engine behind the box worker and hosted runtime. */
 type ContractStore = HostedInboxStore &
@@ -826,13 +827,15 @@ afterAll(() => {
 });
 
 storeContract("SqliteCiStore", async () => {
-	const store = new SqliteCiStore(join(sqliteRoot, `${randomUUID()}.sqlite`));
+	const store = new SqliteCiStore(join(sqliteRoot, `${randomUUID()}.sqlite`), {
+		providers: githubCiProviders,
+	});
 	return { store, close: async () => store.close() };
 });
 
 it("reads a lease's events on SQLite through the lease index, never by walking the journal", async () => {
 	const path = join(sqliteRoot, `${randomUUID()}.sqlite`);
-	const store = new SqliteCiStore(path);
+	const store = new SqliteCiStore(path, { providers: githubCiProviders });
 	const other = new DatabaseSync(path);
 	try {
 		const { revision } = await store.configure(configuration(), 0, NOW);
@@ -868,7 +871,7 @@ it("reads a lease's events on SQLite through the lease index, never by walking t
 
 it("reads an account's events on SQLite through the account index, never by walking the journal", async () => {
 	const path = join(sqliteRoot, `${randomUUID()}.sqlite`);
-	const store = new SqliteCiStore(path);
+	const store = new SqliteCiStore(path, { providers: githubCiProviders });
 	const other = new DatabaseSync(path);
 	try {
 		await store.putControlRecord("first", "hobo-labs", "{}", NOW);

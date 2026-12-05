@@ -1,11 +1,13 @@
 import {
-	DEFAULT_RUNNER_ORDER,
 	type ParsedRunnerOrder,
-	parseRunnerOrder,
 	RUNNER_AUTO_SIZES,
 	RUNNER_RETRY_TARGETS,
-	RUNNER_STEP_KEYS,
 } from "@hobo/ci-core";
+import {
+	DEFAULT_RUNNER_ORDER,
+	parseRunnerOrder,
+	RUNNER_STEP_KEYS,
+} from "@hobo/ci-runner-catalog/runner-order";
 import { z } from "zod";
 
 const whole = (min: number, max: number) => z.number().int().min(min).max(max);
