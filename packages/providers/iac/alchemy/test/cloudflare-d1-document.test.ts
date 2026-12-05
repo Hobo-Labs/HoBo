@@ -30,6 +30,7 @@ import {
 } from "../src/cloudflare.js";
 import {
 	type CloudflareD1DocumentDatabase,
+	type CloudflareD1DocumentStatement,
 	createCloudflareD1DocumentExecutor,
 	createCloudflareD1DocumentScope,
 	createCloudflareD1DocumentWorkerHost,
@@ -580,7 +581,7 @@ it.each([
 	"setup-failure",
 	"early-fire",
 ] as const)("does not initialize D1 when its deadline timer has %s", async (mode) => {
-	const statement = {
+	const statement: CloudflareD1DocumentStatement = {
 		bind: () => statement,
 		all: async () => ({ success: true, results: [] }),
 	};
