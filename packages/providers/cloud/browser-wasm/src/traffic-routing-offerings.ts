@@ -3,7 +3,7 @@ import type { AbsentTrafficOffering } from "./delivery-coverage.js";
 
 export const BROWSER_WASM_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	Object.freeze({
-		provider: "other",
+		provider: "browser-wasm",
 		offerings: Object.freeze([
 			offering("inprocess.weighted", {
 				features: ["host-page-selection", "static-weights"],

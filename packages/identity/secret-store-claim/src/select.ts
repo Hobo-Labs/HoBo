@@ -1,18 +1,3 @@
-/**
- * The routing seam: which offer satisfies `secrets.config-service/v1` for
- * this deploy. Pure. Hard gates first (ADR-0151: gates, never scores), then
- * the policy's preference order; the evidence is what the deploy observed
- * when it ran, so the store is decided at deploy time, never pre-provisioned.
- *
- * Gates, in the order a skip reports them:
- *
- * 1. the deploy gathered evidence for the offer;
- * 2. the evidence says it is available (an auth.md store was discovered, the
- *    human accepted Cloudflare's terms, a fresh fleet host exists, the owner
- *    is signed in to Infisical);
- * 3. the relay can read the store (`runtimeBinding: "built"`), unless the
- *    caller asks for a store the relay cannot read yet.
- */
 import { create } from "@bufbuild/protobuf";
 import {
 	type SecretStoreEvidence,
@@ -83,7 +68,7 @@ export function selectSecretStore(input: {
 		// Secretless first: a store the relay could only read with a stored
 		// token is never its runtime store; nowhere it may live is allowed.
 		if (offer.runtimeAuth === "stored-token")
-			reason = `the relay would need a stored ${offer.provider} token on Vercel or in GitHub, which ADR-0179 forbids; ${offer.provider} serves the owner's side only`;
+			reason = `the relay would need a stored ${offer.provider} token where it runs; ${offer.provider} serves the owner's side only`;
 		else if (seen === undefined) reason = "not probed by this deploy";
 		else if (!seen.available) reason = seen.detail;
 		else if (offer.runtimeBinding !== "built" && input.allowDesigned !== true)
