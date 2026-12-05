@@ -20,6 +20,7 @@
 	},
 	"dependencies": {
 		"@hobo/ci-core": "workspace:*",
+		"@hobo/ci-runner-catalog": "workspace:*",
 		"zod": "^4.1.13"
 	},
 	"devDependencies": {
