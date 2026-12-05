@@ -12,6 +12,7 @@ export type JsonValue =
 	| JsonObject;
 
 export function isJsonString<T>(value: T): value is T & string {
+	// oxlint-disable-next-line anti-slop/no-runtime-typeof
 	return typeof value === "string";
 }
 
