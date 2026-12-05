@@ -711,6 +711,18 @@ function isHostedReleaseIntegrationJob(
 	);
 }
 
+function isHostedDepsPublishJob(
+	file: string,
+	jobLine: string,
+	runsOn: string | undefined,
+): boolean {
+	return (
+		runsOn === HOSTED_RUNS_ON &&
+		file === "ci-deps-publish.yml" &&
+		/^ {2}publish:$/.test(jobLine)
+	);
+}
+
 const acceptanceDigest =
 	"431c63f690bf69cbed136cd784200a5a257fb3abb6a8abbe1b200274f029bb1a";
 const hostingEvidenceDigest =
@@ -1301,6 +1313,7 @@ function lintWorkflowYaml(
 			runsOn,
 		);
 		const alwaysHosted = isAlwaysHostedJob(jobLine, block, runsOn);
+		const depsPublishHosted = isHostedDepsPublishJob(file, jobLine, runsOn);
 		const relayRoute =
 			runsOn === relayRunsOn(`relay-${jobLine.trim().slice(0, -1)}`);
 		const depsImageBuild = buildsDepsImage(block);
@@ -1318,6 +1331,7 @@ function lintWorkflowYaml(
 			!depsRoute &&
 			!npmOidcHosted &&
 			!releaseIntegrationHosted &&
+			!depsPublishHosted &&
 			!alwaysHosted
 		) {
 			errors.push(

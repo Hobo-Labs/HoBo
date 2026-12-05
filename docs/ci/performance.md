@@ -780,6 +780,15 @@ Its publish job has 40 minutes: after a lockfile change it waits up to five
 minutes for other isolated jobs and then builds the new deps image from scratch,
 which ran past the former 20-minute limit and left main's release jobs without
 the image.
+The publish job runs on GitHub-hosted `ubuntu-24.04`, not `hobo-trunk`. From
+2026-12-03 the trunk label was served by ARC pods with no shared pnpm store, where
+the cold build downloaded every package from the registry, ran into the 40-minute
+limit or was cancelled by the next main run, and never pushed. Release OCI builds
+on `hobo-trunk` then failed as `hobo-ci-deps-layer-unavailable` because main's
+deps tag was missing. The deps key names only the platform (`linux/amd64`), so a
+hosted build publishes the tag that trunk consumers look up. The Actions runner
+lint (`scripts/checks/lint-actions.ts`) allows `ubuntu-24.04` for that one job
+(`ci-deps-publish.yml`'s `publish`) and no other job in the workflow.
 Release OCI hand-offs compare the image's version label with the release semver
 without the tag's `v` prefix, the form the image build writes.
 Each `Build all OCI images on tag` leg pulls the published deps layer before it
