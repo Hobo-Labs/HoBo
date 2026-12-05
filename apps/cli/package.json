@@ -43,6 +43,7 @@
 	"dependencies": {
 		"@hobo/data-convex": "workspace:*",
 		"@alchemy.run/better-auth": "2.0.0-beta.87",
+		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@alchemy.run/doppler": "2.0.0-beta.87",
 		"@alchemy.run/infisical": "2.0.0-beta.87",
 		"@bufbuild/protobuf": "2.12.1",
@@ -141,7 +142,6 @@
 		"zod": "^4.1.13",
 		"@hobo/secrets-locators": "workspace:*",
 		"@hobo/cloud-defaults": "workspace:*",
-		"@hobo/identity-better-auth-onboarding": "workspace:*",
 		"@hobo/cd-source-adapters": "workspace:*",
 		"@hobo/yard-vercel": "workspace:*"
 	},

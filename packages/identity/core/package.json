@@ -18,8 +18,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet-core": "workspace:*",
-		"effect": "4.1.4"
+		"@hobo/fleet-core": "workspace:*"
 	},
 	"devDependencies": {
 		"fast-check": "^4.3.0"

@@ -4,6 +4,8 @@ The SDK release stages this adapter as `@hobo-labs/iac-alchemy`. Examples below
 use the workspace name `@hobo/iac-alchemy`; external consumers use the
 corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
 
+Alchemy Domain models for identity, CI, CD, stations and financial routing, and their Alchemy-specific hosts, are exposed through this optional provider. The provider also owns the Alchemy SQLite domain platform. Core packages remain independent of Alchemy; the repository boundary test checks direct references and transitive workspace production dependencies.
+
 This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The
 host supplies an Alchemy stack, runtime layer, runtime directory, target scope
 and an injected financial port to `createAlchemyIacProvider`. It implements the
@@ -1493,7 +1495,7 @@ admission predicates and does not prove the implementations or providers.
 - `Hobo.HostingerRunner` (`HostingerRunnerProvider`): enforces HoBo's fleet-only Hostinger API route guard (`GET /api/vps/v1/virtual-machines`, `POST /api/vps/v1/virtual-machines/<id>/(start|restart)`), resolves credentials exclusively through `owner://<NAME>` locators, and never persists secrets into Alchemy state.
 - `Hobo.Agent37Runner` (`Agent37RunnerProvider`): manages Agent37 sandbox creation and teardown through `owner://<NAME>` credentials with zero secret persistence.
 - `Hobo.LocalRunner` (`LocalRunnerProvider`): manages local machine runner slot registrations without network or secret requirements.
-- `createAlchemyRunnerBackend`: adapts `LocalRunner`, `HostingerRunner`, `Agent37Runner`, and GitHub-hosted runner dispatch into a unified multi-tier backend matching `@hobo/ci-core/domain`'s `RunnerBackend` contract.
+- `createAlchemyRunnerBackend`: adapts `LocalRunner`, `HostingerRunner`, `Agent37Runner`, and GitHub-hosted runner dispatch into a unified multi-tier backend matching `@hobo/iac-alchemy/domain/ci`'s `RunnerBackend` contract.
 
 ## Environments, Sandboxes & Test Harness
 
@@ -1506,3 +1508,19 @@ admission predicates and does not prove the implementations or providers.
 - `@hobo/iac-alchemy/git`: integrates `@alchemy.run/git` (self-hosted Git on R2/S3 + Durable Objects/D1) and `@alchemy.run/github` authenticated exclusively via HoBo GitHub App installation credentials (`GitHub.fromApp` + `owner://` locators) while refusing Actions secrets/variables and PAT resources.
 - Import `declareVercelServiceStack` and `VercelCloudProviders` from `@hobo/iac-alchemy/vercel` to deploy the artifact to a Vercel project and assign its domain. The stack creates a project with Git linking disabled and returns the project ID, deployment ID and URL.
 - Redundant `@hobo/iac-terraform` and `@hobo/iac-crossplane` packages and tests were removed as `@hobo/iac-alchemy` became the primary IaC substrate.
+
+The optional `@hobo/iac-alchemy/domain/broker` and
+`@hobo/iac-alchemy/domain/backend-routing` and
+`@hobo/iac-alchemy/domain/dispatcher` exports contain the corresponding
+Alchemy Domain models. The core broker uses its own financial ports and does not
+import this adapter.
+
+## Better Auth workspace onboarding
+
+Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorkspace` records the owner’s signing-key locator, verifies its fingerprint through `OwnerVaultPort`, and asks `BetterAuthIssuerPort` to apply issuer migrations. The bootstrap saga invalidates cached vault access if provisioning fails.
+
+`AuthSession` records expiry and revocation and checks the signing-key fingerprint before another box can resume a session. `CurrentAuthActor` and `AuthSessionMiddleware` enforce owner isolation.
+
+Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies in-memory and Rivet hosts and the signed session middleware. Existing onboarding stores use the same event and saga identifiers.
+
+The consumer Pact in `contracts/pacts/issuer-bootstrap.pact.json` records the persisted bootstrap event. The adapter tests decode that payload, reject a malformed fingerprint and exercise session recovery after a process restart.

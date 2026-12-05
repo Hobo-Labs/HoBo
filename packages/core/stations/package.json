@@ -12,10 +12,6 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
-		"./domain": {
-			"types": "./dist/domain/index.d.ts",
-			"default": "./dist/domain/index.js"
-		},
 		"./yard": {
 			"types": "./dist/yard.d.ts",
 			"default": "./dist/yard.js"
@@ -25,7 +21,6 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/core": "workspace:*",
@@ -40,7 +35,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.domain-tests.json",
+		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run"

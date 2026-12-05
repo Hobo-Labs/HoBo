@@ -146,7 +146,6 @@ const CONTRACT_PACKAGE_PATHS = new Set([
 ]);
 
 const KNOWN_PACKAGE_PATHS = new Set([
-	"packages/providers/identity/better-auth-onboarding",
 	"packages/providers/secrets/camp",
 	// HoBo.CI application SDKs compose the existing Dispatcher at layer 3.
 	"packages/ci/core",

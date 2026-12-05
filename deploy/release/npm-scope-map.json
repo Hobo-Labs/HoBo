@@ -27,7 +27,6 @@
 		"@hobo/identity-core": "@hobo-labs/identity-core",
 		"@hobo/identity-auth-adapter-contract": "@hobo-labs/identity-auth-adapter-contract",
 		"@hobo/identity-better-auth-contract": "@hobo-labs/identity-better-auth-contract",
-		"@hobo/identity-better-auth-onboarding": "@hobo-labs/identity-better-auth-onboarding",
 		"@hobo/secrets-camp": "@hobo-labs/secrets-camp",
 		"@hobo/policy": "@hobo-labs/policy",
 		"@hobo/fleet-connectivity": "@hobo-labs/fleet-connectivity",

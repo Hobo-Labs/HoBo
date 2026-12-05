@@ -1,5 +1,5 @@
 {
 	"extends": "./tsconfig.json",
 	"compilerOptions": { "noEmit": true, "rootDir": "." },
-	"include": ["src", "test/provider-yard.test.ts", "test/yard.type-tests.ts"]
+	"include": ["test/provider-yard.test.ts", "test/yard.type-tests.ts"]
 }
