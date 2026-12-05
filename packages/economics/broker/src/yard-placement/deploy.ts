@@ -111,7 +111,6 @@ export interface YardHostingWorkInput {
 	readonly catalog: BrokerCatalog;
 	readonly yardId: string;
 	readonly providerId: string;
-	/** Empty or omitted means the Yard does not restrict provider regions. */
 	readonly yardRegions?: readonly string[] | undefined;
 	readonly generationPlanHash?: ContentHash | undefined;
 }
