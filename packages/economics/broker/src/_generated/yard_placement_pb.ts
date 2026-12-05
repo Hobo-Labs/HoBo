@@ -575,15 +575,11 @@ export type YardPlacementReceipt = Message<"hobo.broker.yard.YardPlacementReceip
   localHostingProof?: LocalHostingProof | undefined;
 
   /**
-   * evaluated | not-evaluated: whether a shared budget was checked.
-   *
    * @generated from field: string budget_evaluation = 14;
    */
   budgetEvaluation: string;
 
   /**
-   * budget | local-proof: the authority that admitted the hosting work.
-   *
    * @generated from field: string funding_source = 15;
    */
   fundingSource: string;
