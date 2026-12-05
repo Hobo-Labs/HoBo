@@ -6,9 +6,9 @@ import {
 	upsertMutation,
 } from "@hobo/data-core";
 import {
+	type CloudflareD1DocumentDatabase,
 	createCloudflareD1DocumentExecutor,
 	createCloudflareD1DocumentScope,
-	type CloudflareD1DocumentDatabase,
 } from "../../src/cloudflare-d1-document.js";
 
 export default {
