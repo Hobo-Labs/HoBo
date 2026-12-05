@@ -2024,7 +2024,7 @@ describe("the script reading the slip", () => {
 		assert.equal(mergeGroupTrunkHasIdleCapacity({ ...up, queued: 1 }), false);
 	});
 
-	it("falls back to GitHub-hosted when the merge-group Fabric probe is unreadable", async () => {
+	it("asks every fleet pool, then falls back to GitHub-hosted, when the merge-group Fabric probe is unreadable", async () => {
 		const { decision, lines } = await printedBy(() =>
 			main(
 				[],
@@ -2048,9 +2048,16 @@ describe("the script reading the slip", () => {
 		);
 		assert.match(
 			decision.reason,
+			/merge-group Fabric found no healthy fleet capacity/u,
+		);
+		assert.match(
+			decision.mergeGroupHostedProbe?.summary ?? "",
 			/merge-group Fabric queue probe is unreadable/u,
 		);
-		assert.match(lines.join("\n"), /hobo-ci-route-fallback/);
+		assert.match(
+			lines.join("\n"),
+			/hobo-ci-route-fallback::merge-group Fabric queue probe is unreadable.*asking every fleet pool/u,
+		);
 	});
 
 	it("treats one queued hosted job as no merge-group hosted capacity", async () => {
@@ -2493,7 +2500,7 @@ describe("the script reading the slip", () => {
 						publicRepoRead(url) ?? new Response("unexpected", { status: 500 }),
 				},
 			),
-			/merge-group hosted fallback requires verified public compute evidence/u,
+			/merge-group Fabric found no healthy fleet capacity, and public compute evidence is unavailable/u,
 		);
 	});
 
@@ -2514,7 +2521,7 @@ describe("the script reading the slip", () => {
 						publicRepoRead(url) ?? new Response("unexpected", { status: 500 }),
 				},
 			),
-			/merge-group hosted fallback requires verified public compute evidence/u,
+			/merge-group Fabric found no healthy fleet capacity, and public compute evidence is unavailable/u,
 		);
 	});
 
@@ -4147,7 +4154,7 @@ describe("hobo pool saturation overflow", () => {
 		);
 	});
 
-	it("diverts an unclaimed saturated same-repository PR batch to agent37 overflow when the hobo pool is saturated and overflow is idle", async () => {
+	it("diverts an unclaimed saturated same-repository PR batch to idle Agent37 capacity, one pool among equals, when the hobo pool is saturated", async () => {
 		const batchFetch: typeof fetch = async (url) => {
 			const repo = publicRepo(url);
 			if (repo) return repo;
@@ -4190,10 +4197,7 @@ describe("hobo pool saturation overflow", () => {
 			/GitHub-hosted runners have no idle capacity/u,
 		);
 		assert.match(decision.reason, /capacity chose hobo-agent37/u);
-		assert.match(
-			lines.join("\n"),
-			/the hobo pool has no idle capacity \(5 of 5 online hobo runners busy\); hobo is left out of the PR batch capacity draw/u,
-		);
+		assert.ok(!warningsIn(lines).some((line) => line.includes("overflows to")));
 	});
 
 	it("keeps an unclaimed saturated PR batch hosted when the fleet ladder is unavailable despite idle hobo runners", async () => {
@@ -4783,13 +4787,15 @@ describe("the routing step without a decision", () => {
 		);
 	});
 
-	it("fails an explicit Boat dispatch when routing cannot run", () => {
-		const { stdout, output } = fallBack({ route: "boat", status: 1 });
+	it("treats an explicit Boat dispatch as auto when routing cannot run", () => {
+		const boat = fallBack({ route: "boat" });
+		const auto = fallBack({ route: "auto" });
 		assert.match(
-			stdout,
-			/::error::Boat was requested but runner routing failed/u,
+			boat.stdout,
+			/::warning title=hobo-ci-route-boat-ignored::route=boat is no longer a pin/u,
 		);
-		assert.equal(output, "");
+		assert.doesNotMatch(boat.stdout, /Boat was requested/u);
+		assert.equal(boat.output, auto.output);
 	});
 
 	it("passes what the run chose to the script as arguments, never as environment", () => {
@@ -5006,6 +5012,7 @@ describe("a slip whose reasons came from the fleet's verdict (O32)", () => {
 			for (const path of [
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
+				"scripts/ci/pool-routing.mts",
 				RUNNER_ROUTING_PATH,
 			]) {
 				mkdirSync(dirname(join(tree, path)), { recursive: true });
@@ -5077,6 +5084,7 @@ describe("the workflows that route", () => {
 	it("check out every file the routing script loads", () => {
 		const needed = loadedBy("scripts/ci/route-runner.mts");
 		assert.deepEqual([...needed].sort(), [
+			"scripts/ci/pool-routing.mts",
 			"scripts/ci/route-runner.mts",
 			"scripts/ci/runner-routing.mts",
 		]);

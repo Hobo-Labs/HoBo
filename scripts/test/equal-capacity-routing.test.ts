@@ -12,6 +12,7 @@ import {
 	externalCandidates,
 	type JsonValue,
 	PROVIDER_LEDGER_KIND,
+	type PrepaidObserver,
 	pickEqualCapacityPool,
 	providerLedgerObserver,
 	readBatchDemand,
@@ -349,40 +350,39 @@ describe("equal-capacity self-hosted selection", () => {
 		assert.equal(decision, undefined);
 	});
 
-	it("scores the local box, Agent37, hobo-trunk and Boat as equals by free slots", async () => {
+	it("scores the free pools as equals by free slots, and the prepaid pools (Agent37, Boat) as equals only when no free pool has a slot", async () => {
 		const labels = ["hobo-trunk", "hobo-local-host", "hobo-agent37", "boat"];
 		const { jobs } = timelyJobs(labels);
-		const page = runnerPage(
-			{ label: "hobo-trunk", idle: 1 },
-			{ label: "hobo-local-host", idle: 1 },
-			{ label: "hobo-agent37", idle: 1 },
-			{ label: "boat", idle: 1 },
-		);
-		const seen = new Set<string>();
-		for (let index = 0; index < 80; index += 1) {
-			const decision = await selfHostedLadder({
-				read: readQueue(page, jobs),
-				repository: "o/r",
-				ownRunId: 99,
-				now: () => NOW,
-				fleetLabel: "hobo-trunk",
-				localLabel: "hobo-local-host",
-				candidates: [boat, agent37],
-				limits: LIMITS,
-				publicRepository: true,
-				runId: `equal-${index}`,
-				admitOnDemand: true,
-			});
-			assert.ok(decision, `equal-${index} chose nothing`);
-			seen.add(decision.runner);
-			assert.match(decision.reason, /capacity chose /u);
-		}
-		assert.deepEqual([...seen].sort(), [
-			"boat",
-			"hobo-agent37",
-			"hobo-local-host",
-			"hobo-trunk",
-		]);
+		const sweep = async (freeIdle: number) => {
+			const page = runnerPage(
+				{ label: "hobo-trunk", idle: freeIdle },
+				{ label: "hobo-local-host", idle: freeIdle },
+				{ label: "hobo-agent37", idle: 1 },
+				{ label: "boat", idle: 1 },
+			);
+			const seen = new Set<string>();
+			for (let index = 0; index < 80; index += 1) {
+				const decision = await selfHostedLadder({
+					read: readQueue(page, jobs),
+					repository: "o/r",
+					ownRunId: 99,
+					now: () => NOW,
+					fleetLabel: "hobo-trunk",
+					localLabel: "hobo-local-host",
+					candidates: [boat, agent37],
+					limits: LIMITS,
+					publicRepository: true,
+					runId: `equal-${index}`,
+					admitOnDemand: true,
+				});
+				assert.ok(decision, `equal-${index} chose nothing`);
+				seen.add(decision.runner);
+				assert.match(decision.reason, /capacity chose /u);
+			}
+			return [...seen].sort();
+		};
+		assert.deepEqual(await sweep(1), ["hobo-local-host", "hobo-trunk"]);
+		assert.deepEqual(await sweep(0), ["boat", "hobo-agent37"]);
 	});
 
 	it("does not let input order prefer Boat when another healthy pool has the same slots", async () => {
@@ -729,7 +729,12 @@ describe("saturated PR batch divert across every pool (2026-12-04 14:45)", () =>
 				],
 			};
 		};
-	const divert = (jobs: readonly JsonValue[], runId: string) =>
+	const divert = (
+		jobs: readonly JsonValue[],
+		runId: string,
+		selected = candidates,
+		observer: PrepaidObserver = ledger,
+	) =>
 		quietly(() =>
 			divertSaturatedPrBatch({
 				read: read(jobs),
@@ -742,8 +747,8 @@ describe("saturated PR batch divert across every pool (2026-12-04 14:45)", () =>
 				limits: { maxWaitSeconds: 120, maxQueued: Number.MAX_SAFE_INTEGER },
 				now: () => NOW,
 				sleep: async () => {},
-				candidates,
-				observePrepaid: ledger,
+				candidates: selected,
+				observePrepaid: observer,
 				publicRepository: true,
 				runId,
 			}),
@@ -773,6 +778,45 @@ describe("saturated PR batch divert across every pool (2026-12-04 14:45)", () =>
 			const { value } = await divert(live(depotPickups), runId);
 			assert.notEqual(value?.runner, "hobo", runId);
 		}
+	});
+
+	it("samples an admitted non-metered integration without a pickup, but never a metered one", async () => {
+		const boat = candidates.find(
+			(candidate) => candidate.id === "integration:boat",
+		);
+		const depot = candidates.find(
+			(candidate) => candidate.id === "integration:depot",
+		);
+		assert.ok(boat);
+		assert.ok(depot);
+		const observed: PrepaidObserver = async () => ({
+			minutesRemaining: 1000,
+			observedAtMs: NOW,
+		});
+		const seen = new Set<string>();
+		for (const runId of runIds) {
+			seen.add(
+				(await divert(live(), runId, [boat], observed)).value?.runner ?? "",
+			);
+			assert.notEqual(
+				(await divert(live(), runId, [depot], observed)).value?.runner,
+				depot.label,
+			);
+			assert.notEqual(
+				(
+					await divert(live(), runId, [boat], async () => ({
+						minutesRemaining: 0,
+						observedAtMs: NOW,
+					}))
+				).value?.runner,
+				boat.label,
+			);
+		}
+		assert.ok(
+			seen.has(boat.label),
+			"the non-metered sample never received a job",
+		);
+		assert.ok(seen.has("hobo"), "the non-metered sample was not bounded");
 	});
 
 	it("still diverts to hobo when it has an idle slot and no integration is proven", async () => {

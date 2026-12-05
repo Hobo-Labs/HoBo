@@ -35,32 +35,36 @@ count, so shard planning reads none from it.
 
 ## Capacity order for batches
 
-Merge groups of `hobo-ci.yml` and `release-hobo.yml` pick one pool among every
-registered fleet label as equals, weighted by measured free slots:
+Merge groups of `hobo-ci.yml` and `release-hobo.yml` consider registered
+fleet labels by measured free slots, after price and health admission:
 `hobo-trunk`, the general `hobo` pool, an enrolled local box, Agent37, Boat,
 Hostinger ARC, and the other enabled external integrations in `.hobo/ci.json`.
-No pool is preferred, pinned, or tried first. A second route ask cannot
-override the first. Same-repository pull-request batches that find
+The selector prefers the cheapest available price class, then proven pools,
+then fresh completion estimates before a weighted draw. A second route ask
+cannot override the first. Same-repository pull-request batches that find
 GitHub-hosted runners saturated still keep `hobo-trunk` off-limits unless
 `runnerRouting.box.trunkLend` is set, then score the remaining pools the same
 way: `hobo` (while it is not CPU-saturated and shows an idle runner or a recent
 pickup), Agent37, Hostinger ARC and every enabled integration enter one draw
 (`divertSaturatedPrBatch`); `hobo` is no longer tried first.
 
-Every draw ranks pools by unclaimed slots: free slots minus the jobs already
-waiting on the label (an on-demand pool's open slots already leave out its
-waiting and running jobs). Proven pools with unclaimed slots are drawn first,
-then sampled pools with unclaimed slots, and only then pools whose slots are
-all claimed by a backlog, so a pool with real free slots wins over one with a
-queue.
+For a saturated PR diversion, the draw first considers unclaimed slots: free
+slots minus jobs already waiting on a registered pool's label. An on-demand
+pool's open slots already exclude its waiting and running jobs. If no admitted
+unclaimed pool is available, or the queue cannot be read, the selector uses the
+observed pools as a fallback. The same price and health rules still apply.
+An enabled non-metered integration with no recent pickup can be sampled at
+25% for this diversion after its prepaid admission succeeds; metered pools
+still require their normal pickup and ledger evidence.
 
 A pool is eligible while it has at least one free slot and is `healthy`, or
 `unproven` with an idle registered runner on the runner page (the idle runner is
 the evidence; waiting for a pickup record first would starve a quiet fleet).
 `down` and CPU-saturated or prepaid-ineligible pools get zero share. `degraded`
-pools and `unproven` pools with no idle runner on the page are only sampled
-fallbacks: they are drawn, at their traffic share, when no proven pool has a
-free slot. The route job's token lacks `administration: read`, so in production the
+pools are sampled at their traffic share when no proven pool in the same price
+class has a free slot. An `unproven` pool with no idle runner on the page is
+excluded except for the non-metered PR diversion sample described above. The
+route job's token lacks `administration: read`, so in production the
 runner list is usually unreadable. Then a fleet or peer pool that is not `down`
 counts one slot (`UNREADABLE_RUNNER_PAGE_SLOTS`) instead of zero, and the local
 box counts one only with a timely pickup on record; stuck, abandoned and
@@ -249,13 +253,15 @@ integration enabled.
 ## Nothing installed
 
 The script runs from a sparse checkout with Node only. It imports
-`scripts/ci/runner-routing.mts` and nothing else, and no package source, so a
+`scripts/ci/runner-routing.mts` and the pool-routing engine
+`scripts/ci/pool-routing.mts` and nothing else, and no package source, so a
 rename inside a package cannot stop it. Every routed workflow checks out:
 
 ```text
 .github/actions/route-runner
 scripts/ci/route-runner.mts
 scripts/ci/runner-routing.mts
+scripts/ci/pool-routing.mts
 .hobo/ci.json
 ```
 
@@ -277,3 +283,5 @@ and the NATS and mesh settings of the retired relay mesh. The retired names
 themselves are listed once, in `runnerRouting.retiredVariables` of
 `.hobo/ci.json`, which the relay deletes at cutover. The devcontainer passes
 none of them through.
+
+`route=boat` is not a pin: the action logs `hobo-ci-route-boat-ignored` and routes the run as `auto`, so no job condition keys on it and a failed route follows the normal `auto` fallback. A jobs page that cannot be read for one run is skipped as missing evidence rather than failing the whole queue read.
