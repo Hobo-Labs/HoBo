@@ -246,6 +246,8 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 			? rec.regions.filter((r): r is string => isJsonString(r))
 			: [];
 		const cost = isJsonObject(rec.cost) ? rec.cost : {};
+		const hasPrice =
+			isJsonString(cost.marginalPrice) && cost.marginalPrice.trim().length > 0;
 		parsed.push({
 			...(isJsonString(rec.productId) && rec.productId.length > 0
 				? { productId: rec.productId }
@@ -264,11 +266,13 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 				sku: isJsonString(cost.sku)
 					? cost.sku
 					: `${body.providerId}-${rec.port}`,
-				unit: isJsonString(cost.unit) ? cost.unit : "hour",
+				unit: isJsonString(cost.unit) ? cost.unit : "unknown",
 				marginalPrice: isJsonString(cost.marginalPrice)
 					? cost.marginalPrice
-					: "0",
-				pricingStatus: parsePricingStatus(cost.pricingStatus),
+					: "",
+				pricingStatus: hasPrice
+					? parsePricingStatus(cost.pricingStatus)
+					: "unknown",
 			},
 			satisfies: negotiateFromEntry(rec.port, features),
 		});

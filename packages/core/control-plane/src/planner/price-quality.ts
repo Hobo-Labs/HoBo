@@ -7,7 +7,6 @@ export interface DeclaredCost {
 	readonly unit: string;
 	readonly marginalPrice: string;
 	readonly pricingStatus?: "unknown" | "estimate" | "verified-zero";
-	readonly priceDeclared?: boolean;
 }
 
 export interface PricedCandidate {
@@ -37,22 +36,24 @@ const COST_OBJECTIVES: ReadonlySet<string> = new Set(["cost", "min-cost"]);
 
 export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
 	if (cost.pricingStatus === "unknown") return "unpriced";
-	const raw = cost.marginalPrice.trim();
-	if (raw.length === 0) return "unpriced";
-
-	if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(raw))
-		return "unparseable";
-	const value = Number(raw);
-	if (!Number.isFinite(value) || value < 0) return "unparseable";
-	if (cost.pricingStatus === "verified-zero" && value !== 0)
-		return "unparseable";
-
 	if (
-		value === 0 &&
-		cost.priceDeclared !== true &&
+		cost.pricingStatus !== undefined &&
+		cost.pricingStatus !== "estimate" &&
 		cost.pricingStatus !== "verified-zero"
 	)
-		return "unpriced";
+		return "unparseable";
+	const raw = cost.marginalPrice;
+	if (raw.length === 0) return "unpriced";
+
+	if (!/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u.test(raw)) return "unparseable";
+	const value = Number(raw);
+	if (!Number.isFinite(value) || value < 0) return "unparseable";
+	const exactZero = !/[1-9]/u.test(raw);
+	if (value === 0 && !exactZero) return "unparseable";
+	if (cost.pricingStatus === "verified-zero" && !exactZero)
+		return "unparseable";
+
+	if (exactZero && cost.pricingStatus !== "verified-zero") return "unpriced";
 	return "priced";
 }
 
