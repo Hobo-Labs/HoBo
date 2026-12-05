@@ -2077,10 +2077,8 @@ jobs:
           if [ "${#homes[@]}" -eq 0 ]; then echo "::error::no release Freight journal (oci) was downloaded"; exit 1; fi
           if [ "$NPM_RESULT" = "success" ]; then homes+=(--freight-home "$CD_ROOT/npm"); fi
           node --no-warnings scripts/release/create-github-release.mts promote-stable "${homes[@]}"
-      - name: Push signed release tag (idempotent)
+      - name: Sign release tag with a one-time key (idempotent)
         id: tag
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag='${{ needs.release-main-train-gate.outputs.release_ref }}'
@@ -2092,6 +2090,11 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: ${{ steps.tag.outputs.signer }}
+      - name: Push the attested release tag
+        if: steps.tag.outputs.signer != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --no-warnings scripts/release/push-release-git-tag.mts --tag '${{ needs.release-main-train-gate.outputs.release_ref }}' --push
       - name: Create GitHub Release (prerelease)
         # Through the REST API: the release runners have no gh CLI.
         env:

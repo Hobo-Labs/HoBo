@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,6 +12,7 @@ import {
 	ephemeralReleaseSigningKey,
 	ownerReleaseSigningKey,
 	releaseAllowedSignersLine,
+	releaseTagMessage,
 	RELEASE_TAGGER,
 	releaseSigningKey,
 	signedTagObject,
@@ -364,7 +365,7 @@ describe("signature checks", () => {
 });
 
 describe("keyless release tag signing", () => {
-	it("signs with a fresh key each time, and git's verifier accepts the result", () => {
+	it("signs with a fresh key each time, and the sshsig verifier accepts the result", () => {
 		const first = ephemeralReleaseSigningKey();
 		const second = ephemeralReleaseSigningKey();
 		expect(first.publicKey).toHaveLength(32);
@@ -424,8 +425,77 @@ describe("keyless release tag signing", () => {
 		expect(line).toBe(
 			`41898282+github-actions[bot]@users.noreply.github.com namespaces="git" ${ed25519PublicLine(key.publicKey)}`,
 		);
-		expect(line).not.toContain(key.seed.toString("base64"));
+		for (const encoding of ["base64", "base64url", "hex"] as const) {
+			expect(line).not.toContain(key.seed.toString(encoding));
+		}
+		const message = releaseTagMessage("v0.0.0-alpha.1", line);
+		expect(message.split("\n")).toContain(line);
 	});
+
+	const hasSshKeygen =
+		spawnSync("ssh-keygen", ["-?"], { encoding: "utf8" }).error === undefined;
+	it.skipIf(!hasSshKeygen)(
+		"git verify-tag accepts the tag with the published allowed_signers line",
+		() => {
+			const dir = mkdtempSync(join(tmpdir(), "hobo-keyless-verify-"));
+			const git = (...args: string[]) =>
+				spawnSync("git", args, {
+					cwd: dir,
+					encoding: "utf8",
+					env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" },
+				});
+			git("init", "-q");
+			git(
+				"-c",
+				"user.email=t@example.com",
+				"-c",
+				"user.name=t",
+				"commit",
+				"-q",
+				"--allow-empty",
+				"-m",
+				"x",
+			);
+			const commit = git("rev-parse", "HEAD").stdout.trim();
+			const key = ephemeralReleaseSigningKey();
+			const signer = releaseAllowedSignersLine(key);
+			const tag = "v0.0.0-alpha.987654";
+			const object = signedTagObject(
+				tagPayload({
+					commit,
+					tag,
+					tagger:
+						"github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+					epochSeconds: 1_700_000_000,
+					message: releaseTagMessage(tag, signer),
+				}),
+				key,
+			);
+			const made = spawnSync("git", ["mktag"], {
+				cwd: dir,
+				input: object,
+				encoding: "utf8",
+			});
+			expect(made.status, made.stderr).toBe(0);
+			git("update-ref", `refs/tags/${tag}`, made.stdout.trim());
+			const allowed = join(dir, "allowed_signers");
+			writeFileSync(allowed, `${signer}\n`);
+			const verified = git(
+				"-c",
+				`gpg.ssh.allowedSignersFile=${allowed}`,
+				"verify-tag",
+				tag,
+			);
+			expect(verified.status, verified.stderr).toBe(0);
+			const stranger = releaseAllowedSignersLine(ephemeralReleaseSigningKey());
+			writeFileSync(allowed, `${stranger}\n`);
+			expect(
+				git("-c", `gpg.ssh.allowedSignersFile=${allowed}`, "verify-tag", tag)
+					.status,
+			).not.toBe(0);
+			rmSync(dir, { recursive: true, force: true });
+		},
+	);
 
 	it("runs in the release job without an environment, attesting the signing key", () => {
 		const workflow = readFileSync(
@@ -447,6 +517,10 @@ describe("keyless release tag signing", () => {
 		expect(job).toContain("id-token: write");
 		expect(job).toContain("attestations: write");
 		expect(job).toContain('--signer-out "$signer"');
+		const attest = job.indexOf("actions/attest-build-provenance@");
+		const pushStep = job.indexOf("--push");
+		expect(attest).toBeGreaterThan(job.indexOf('--signer-out "$signer"'));
+		expect(pushStep).toBeGreaterThan(attest);
 		expect(job).toMatch(
 			/actions\/attest-build-provenance@[0-9a-f]{40}\n\s+with:\n\s+subject-path: \$\{\{ steps\.tag\.outputs\.signer \}\}/u,
 		);

@@ -23,20 +23,28 @@ function parseArgs(argv: string[]) {
 	let commit = "HEAD";
 	let dryRun = false;
 	let signerOut = "";
+	let push = false;
 	for (let i = 2; i < argv.length; i++) {
 		const arg = argv[i] ?? "";
 		if (arg === "--tag") tag = argv[++i] ?? "";
 		else if (arg === "--commit") commit = argv[++i] ?? "HEAD";
 		else if (arg === "--dry-run") dryRun = true;
 		else if (arg === "--signer-out") signerOut = argv[++i] ?? "";
+		else if (arg === "--push") push = true;
 	}
 	if (!tag.trim()) {
 		console.error(
-			"usage: push-release-git-tag.mts --tag <v0.0.0-alpha.N> [--commit <rev>] [--signer-out <allowed_signers path>] [--dry-run]",
+			"usage: push-release-git-tag.mts --tag <v0.0.0-alpha.N> [--commit <rev>] [--signer-out <allowed_signers path>] [--dry-run] | --tag <tag> --push",
 		);
 		process.exit(2);
 	}
-	return { tag: tag.trim(), commit, dryRun, signerOut: signerOut.trim() };
+	return {
+		tag: tag.trim(),
+		commit,
+		dryRun,
+		signerOut: signerOut.trim(),
+		push,
+	};
 }
 
 export function ephemeralReleaseSigningKey(): Ed25519Key {
@@ -48,6 +56,16 @@ export function ephemeralReleaseSigningKey(): Ed25519Key {
 		publicKey: Buffer.from(raw, "base64url"),
 		seed: Buffer.from(seed, "base64url"),
 	};
+}
+
+export function releaseTagMessage(tag: string, signer: string): string {
+	return [
+		`HoBo release ${tag}`,
+		"",
+		"Signed with a one-time key attested by .github/workflows/release-hobo.yml on main.",
+		"allowed_signers:",
+		signer,
+	].join("\n");
 }
 
 export function releaseAllowedSignersLine(key: Ed25519Key): string {
@@ -162,7 +180,7 @@ function writeTag(tag: string, object: string): string {
 	return sha;
 }
 
-function pushTagOverHttps(tag: string, env: NodeJS.ProcessEnv): void {
+function httpsRemote(env: NodeJS.ProcessEnv): string {
 	const token = env.GITHUB_TOKEN?.trim();
 	const repository = env.GITHUB_REPOSITORY?.trim();
 	if (!token || !repository) {
@@ -170,7 +188,16 @@ function pushTagOverHttps(tag: string, env: NodeJS.ProcessEnv): void {
 			"GITHUB_TOKEN and GITHUB_REPOSITORY are required to push tags over HTTPS (deploy keys cannot push)",
 		);
 	}
-	const url = `https://x-access-token:${token}@github.com/${repository}.git`;
+	return `https://x-access-token:${token}@github.com/${repository}.git`;
+}
+
+function remoteTagObject(tag: string, env: NodeJS.ProcessEnv): string {
+	const listed = runGit(["ls-remote", httpsRemote(env), `refs/tags/${tag}`]);
+	return listed.split(/\s+/u)[0] ?? "";
+}
+
+function pushTagOverHttps(tag: string, env: NodeJS.ProcessEnv): void {
+	const url = httpsRemote(env);
 	const result = spawnSync("git", ["push", url, `refs/tags/${tag}`], {
 		cwd: root,
 		encoding: "utf8",
@@ -183,7 +210,7 @@ function pushTagOverHttps(tag: string, env: NodeJS.ProcessEnv): void {
 }
 
 function main(): void {
-	const { tag, commit, dryRun, signerOut } = parseArgs(process.argv);
+	const { tag, commit, dryRun, signerOut, push } = parseArgs(process.argv);
 	const parsed = parseReleaseRef(tag);
 	if (parsed.npmDistTag !== "alpha") {
 		throw new Error(
@@ -193,6 +220,22 @@ function main(): void {
 	if (parsed.train !== "full") {
 		throw new Error(`refusing to create non-full train tag ${tag}`);
 	}
+	if (push) {
+		const local = runGit(["rev-parse", `refs/tags/${tag}`]).trim();
+		const remote = remoteTagObject(tag, process.env);
+		if (remote === local) {
+			console.log(`tag ${tag} is already on the remote; skip push`);
+			return;
+		}
+		if (remote) {
+			throw new Error(
+				`remote tag ${tag} is ${remote}, not the attested ${local}; refusing to replace it`,
+			);
+		}
+		pushTagOverHttps(tag, process.env);
+		console.log(`pushed signed tag ${tag} (HTTPS)`);
+		return;
+	}
 	const commitSha = runGit(["rev-parse", commit]).trim();
 	if (tagExists(tag)) {
 		const existing = runGit(["rev-parse", `${tag}^{commit}`]).trim();
@@ -201,7 +244,7 @@ function main(): void {
 				`tag ${tag} already points at ${existing}; refusing to move to ${commitSha}`,
 			);
 		}
-		console.log(`tag ${tag} already exists at ${commitSha}; skip push`);
+		console.log(`tag ${tag} already exists at ${commitSha}; nothing to sign`);
 		return;
 	}
 	if (dryRun) {
@@ -218,7 +261,7 @@ function main(): void {
 				tag,
 				tagger: process.env.HOBO_RELEASE_TAGGER?.trim() || RELEASE_TAGGER,
 				epochSeconds: Math.floor(Date.now() / 1000),
-				message: `HoBo release ${tag}`,
+				message: releaseTagMessage(tag, signer),
 			}),
 			key,
 		),
@@ -227,9 +270,8 @@ function main(): void {
 		mkdirSync(dirname(signerOut), { recursive: true });
 		writeFileSync(signerOut, `${signer}\n`, "utf8");
 	}
-	pushTagOverHttps(tag, process.env);
-	console.log(`pushed signed tag ${tag} -> ${commitSha} (HTTPS)`);
-	console.log(`signed with a one-time key; allowed_signers: ${signer}`);
+	console.log(`signed tag ${tag} -> ${commitSha} locally with a one-time key`);
+	console.log(`allowed_signers: ${signer}`);
 }
 
 export async function signAndPushReleaseTag(input: {
