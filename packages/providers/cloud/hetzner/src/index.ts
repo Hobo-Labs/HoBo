@@ -1,3 +1,15 @@
+export type {
+	Capability,
+	CapabilityManifest,
+	CapabilityPortKind,
+	CloudProvider,
+	CostSignal,
+	Match,
+	Outputs,
+	PortRequest,
+	ProviderClient,
+	ResourcePlan,
+} from "@hobo/core";
 export {
 	HETZNER_DEFAULT_BINDINGS,
 	type HetznerSlotCatalog,
@@ -112,18 +124,6 @@ export {
 	objectStorageTransportPolicy,
 	objectStorageUrl,
 } from "./transport.js";
-export type {
-	Capability,
-	CapabilityManifest,
-	CloudProvider,
-	CostSignal,
-	Match,
-	Outputs,
-	PortKind,
-	PortRequest,
-	ProviderClient,
-	ResourcePlan,
-} from "./types.js";
 export {
 	HETZNER_YARD_GENERATOR_CONNECTOR_ID,
 	HETZNER_YARD_RUNTIME_ID,

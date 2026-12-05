@@ -58,6 +58,7 @@ const conforms = (store: RelayCacheStore): HostedRelayPorts => store;
 
 describe("relay cache store: CI store contract", () => {
 	let harness: RelayCacheHarness;
+
 	it("implements the hosted relay's store ports", () => {
 		expect(conforms(openRelayCache().store)).toBeInstanceOf(RelayCacheStore);
 	});
@@ -70,6 +71,59 @@ describe("relay cache store: CI store contract", () => {
 	beforeEach(() => {
 		harness = openRelayCache();
 		revision = harness.config.revision();
+	});
+
+	it.each([
+		1, 2,
+	])("keeps the hold after GitHub assigns job %i", async (assignedId) => {
+		const { store } = harness;
+		const demand = { ...job(1), queueDeadlineAt: LATER };
+		await store.queue(demand, NOW, revision);
+		const lease = await store.reserve(account(), demand, NOW, revision);
+		if (!lease) throw new Error("missing funded host");
+		const running = {
+			...job(assignedId),
+			action: "in_progress",
+			runnerName: lease.runnerName,
+			queueDeadlineAt: LATER,
+		};
+		await store.observe(running, NOW, revision);
+		await store.queue(demand, NOW, revision);
+		expect((await store.pendingJobs()).map((job) => job.id)).toEqual(
+			assignedId === demand.id ? [] : [demand.id],
+		);
+		expect(await store.expireQueued(demand, LATER, revision)).toBe(
+			assignedId !== demand.id,
+		);
+		expect(await store.pendingJobs()).toEqual([]);
+		expect(await store.expireQueued(running, LATER, revision)).toBe(false);
+		await store.cancelAndRequeue(lease.id, demand, LATER);
+		expect((await store.get(lease.id))?.state).toBe("reserved");
+		expect((await store.assignedJob(running))?.leaseId).toBe(lease.id);
+	});
+
+	it("keeps an assigned host when GitHub gives its original demand to a different runner", async () => {
+		const { store } = harness;
+		const a = await store.reserve(account(), job(1), NOW, revision);
+		const b = await store.reserve(account(), job(2), NOW, revision);
+		if (!a || !b) throw new Error("missing funded hosts");
+		await store.observe(
+			{ ...job(3), action: "in_progress", runnerName: b.runnerName },
+			NOW,
+			revision,
+		);
+		await store.observe(
+			{ ...job(2), action: "in_progress", runnerName: a.runnerName },
+			NOW,
+			revision,
+		);
+		expect(await store.withdrawQueuedJob?.(job(2), LATER, revision, a.id)).toBe(
+			false,
+		);
+		expect(await store.get(b.id)).toMatchObject({
+			state: "reserved",
+			actualJobId: 3,
+		});
 	});
 
 	it("serves read-only configuration and refuses configuration writes", async () => {
@@ -183,7 +237,7 @@ describe("relay cache store: CI store contract", () => {
 		const lease = await store.reserve(account(), job(1), NOW, revision);
 		expect(lease).toMatchObject({
 			id: relayLeaseId({ repositoryId: 101, jobId: 1, runAttempt: 1 }),
-			provider: "kubernetes",
+			provider: "hobo-box-worker",
 			offerId: "box-isolated",
 			state: "reserved",
 			jobId: 1,
@@ -536,6 +590,17 @@ describe("relay cache store: CI store contract", () => {
 				runnerId: 0,
 			}),
 		).toBe(undefined);
+		for (const [reported, completed] of [
+			[LATER, "invalid"],
+			["invalid", NOW],
+			[NOW, LATER],
+			[NOW, "2026-01-01T00:00:00Z"],
+		] as const) {
+			await expect(
+				store.settle(second.id, 0, 1, reported, undefined, completed),
+			).rejects.toThrow("invalid settlement time");
+		}
+		expect((await store.get(second.id))?.state).toBe("reserved");
 		const settled = await store.settle(second.id, 0, 3, LATER, job(1));
 		expect(settled).toMatchObject({ state: "completed", billedMinutes: 3 });
 		expect((await store.pendingJobs()).map((entry) => entry.id)).toEqual([1]);

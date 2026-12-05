@@ -269,7 +269,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/deps/hobo-durable-messaging/hobo-durable-messaging.wit",
-      "sha256": "sha256:478beec23241a967f4b1518b16f5fd4c4ed5ae9fdc3aebcd36f18bd9d6d87ad0"
+      "sha256": "sha256:c21b696d068607b654202fca5314bb4c082f6f941aaf52a40cdccc53b2b5a41d"
     },
     {
       "id": "hobo:scheduler/scheduler@0.1.0@experimental",

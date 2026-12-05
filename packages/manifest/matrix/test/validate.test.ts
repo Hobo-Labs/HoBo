@@ -69,7 +69,7 @@ describe("validation findings", () => {
 		const expiring = findingsFor(validation.findings, "expiring-evidence-cell");
 		expect(expiring).toHaveLength(1);
 		expect(expiring[0]?.primitive).toBe("kv");
-		expect(expiring[0]?.definitionIds).toEqual(["upstash.claimable-redis/v1"]);
+		expect(expiring[0]?.definitionIds).toEqual(["upstash.temporary-redis/v1"]);
 	});
 
 	it("respects an explicit expiry horizon", () => {
