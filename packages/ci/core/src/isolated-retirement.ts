@@ -1,7 +1,9 @@
 import { clone, toJsonString } from "@bufbuild/protobuf";
 import { type Lease, LeaseSchema } from "./_generated/ci_pb.js";
+import type { CiProviderRegistry } from "./provider-contract.js";
 
 export function isIsolatedRetirementTransition(
+	providers: CiProviderRegistry,
 	before: Lease,
 	after: Lease,
 	type: string,
@@ -9,7 +11,7 @@ export function isIsolatedRetirementTransition(
 ): boolean {
 	if (
 		before.pipelineId ||
-		!["kubernetes", "hobo-box-worker"].includes(before.provider) ||
+		!providers.get(before.provider)?.retireIsolated ||
 		!["dispatching", "dispatched", "claiming", "running", "uncertain"].includes(
 			before.state,
 		) ||

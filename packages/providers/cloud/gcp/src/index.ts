@@ -50,6 +50,7 @@ export {
 	realizeResourcePlans,
 	resolveEquivalence,
 } from "./realize.js";
+export { GCP_REGION_JURISDICTIONS } from "./region-jurisdictions.js";
 export {
 	GCP_CLOUD_RUN_JOB_PRODUCT_ID,
 	GCP_CLOUD_RUN_PRODUCT_ID,
