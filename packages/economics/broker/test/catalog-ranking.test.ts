@@ -87,7 +87,20 @@ describe("broker catalog price ordering", () => {
 				cost: { sku: "zero", unit: "hour", marginalPrice: "0" },
 			},
 		});
-		for (const candidate of [unknown, unverifiedZero]) {
+		const estimatedZero = defineResource({
+			type: "service",
+			regions: ["region"],
+			with: {
+				providerId: "estimated-zero",
+				cost: {
+					sku: "zero",
+					unit: "hour",
+					marginalPrice: "0.00",
+					pricingStatus: "estimate",
+				},
+			},
+		});
+		for (const candidate of [unknown, unverifiedZero, estimatedZero]) {
 			const result = await brokerFor([candidate]).resolve(request);
 			expect(candidate.cost.pricingStatus).toBe("unknown");
 			expect(result.outcome).toBe("rejected");
