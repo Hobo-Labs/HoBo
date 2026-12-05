@@ -147,4 +147,21 @@ describe("job component host", () => {
 		expect(submit).not.toHaveBeenCalled();
 		expect(port.submit).not.toHaveBeenCalled();
 	});
+	it("quarantines asynchronous verification instead of spawning unbounded decisions", async () => {
+		const verify = vi.fn().mockRejectedValue(new Error("unavailable"));
+		const submit = vi.fn(async (input: ReturnType<typeof request>) =>
+			accepted(input.attemptId),
+		);
+		const host = createJobWitHost({ submit }, { ...options, verify });
+		expect(await host.submit(request())).toEqual({
+			tag: "rejected",
+			val: "unauthorized",
+		});
+		expect(await host.submit(request())).toEqual({
+			tag: "rejected",
+			val: "unauthorized",
+		});
+		expect(verify).toHaveBeenCalledOnce();
+		expect(submit).not.toHaveBeenCalled();
+	});
 });

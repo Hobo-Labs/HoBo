@@ -3,6 +3,11 @@ import { types } from "node:util";
 import { compileBindleDocumentGrants } from "@hobo/data-core";
 import { AlchemyIacError } from "@hobo/iac-alchemy";
 import { compileBindleBucketGrants } from "@hobo/runtime-core/bindle-bucket-grants";
+import { compileBindleJobGrants } from "@hobo/runtime-core/bindle-job-grants";
+import {
+	type BindleJobClaim,
+	createBindleJobWitHost,
+} from "@hobo/runtime-core/bindle-job-host";
 import { compileBindleKvGrants } from "@hobo/runtime-core/bindle-kv-grants";
 import {
 	type BindleRemoteQueueClaim,
@@ -12,9 +17,13 @@ import {
 import { compileBindleTopicGrants } from "@hobo/runtime-core/durable-messaging-host";
 import type { DurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import {
+	createRivetJobClient,
 	isRivetDurableQueueBinding,
 	isRivetDurableTopicBusBinding,
+	isRivetJobBinding,
 	type RivetDurableQueueBinding,
+	type RivetJobBinding,
+	type RivetJobTransport,
 } from "@hobo/runtime-rivet";
 import {
 	appendBounded,
@@ -50,9 +59,23 @@ export interface RivetBindleQueueTransport {
 	readonly maxInFlight: number;
 	readonly timeoutMs: number;
 }
+export interface RivetBindleJobTransport {
+	readonly resourceName: string;
+	readonly job: RivetJobBinding;
+	readonly transport: RivetJobTransport;
+	readonly maxInFlight: number;
+	readonly timeoutMs: number;
+}
 export interface RivetBindleMessagingOptions
 	extends Omit<RivetBindleTopicBusApplicationOptions, "application"> {
 	readonly queues: readonly RivetBindleQueueTransport[];
+	readonly jobs?: readonly RivetBindleJobTransport[];
+	readonly verifyJob?: (
+		claim: BindleJobClaim & {
+			readonly job: RivetJobBinding;
+			readonly transport: RivetJobTransport;
+		},
+	) => boolean;
 	readonly documents?: readonly RivetDocumentRecordBinding[];
 	readonly kv?: readonly RivetKvRecordBinding[];
 	readonly buckets?: readonly RivetBucketRecordBinding[];
@@ -68,6 +91,7 @@ export interface RivetBindleMessagingOptions
 		documents: RivetBindleDocumentHost,
 		kv: RivetBindleKvHost,
 		buckets: RivetBindleBucketHost,
+		jobs: ReturnType<typeof createBindleJobWitHost>,
 	) => (request: Request) => Response | Promise<Response>;
 }
 
@@ -90,6 +114,7 @@ export interface RivetBindleMessagingApplication {
 	readonly documents: RivetBindleDocumentHost;
 	readonly kv: RivetBindleKvHost;
 	readonly buckets: RivetBindleBucketHost;
+	readonly jobs: ReturnType<typeof createBindleJobWitHost>;
 }
 export interface RivetBindleMessagingCapture {
 	readonly bindleName: string;
@@ -98,6 +123,10 @@ export interface RivetBindleMessagingCapture {
 	readonly documents: readonly RivetDocumentRecordBinding[];
 	readonly kv: readonly RivetKvRecordBinding[];
 	readonly buckets: readonly RivetBucketRecordBinding[];
+	readonly jobs: readonly {
+		readonly resourceName: string;
+		readonly job: RivetJobBinding;
+	}[];
 	readonly queues: readonly {
 		readonly resourceName: string;
 		readonly queue: RivetDurableQueueBinding;
@@ -118,6 +147,7 @@ export function inspectRivetBindleMessagingApplication(
 			!everyBounded(captured.documents, isRivetDocumentRecordBinding) ||
 			!everyBounded(captured.kv, isRivetKvRecordBinding) ||
 			!everyBounded(captured.buckets, isRivetBucketRecordBinding) ||
+			!everyBounded(captured.jobs, (entry) => isRivetJobBinding(entry.job)) ||
 			!everyBounded(captured.queues, (entry) =>
 				isRivetDurableQueueBinding(entry.queue),
 			)
@@ -189,7 +219,14 @@ export function createRivetBindleMessagingApplication(
 			"now",
 			"verifyQueue",
 		],
-		["authorizationTimeoutMs", "documents", "kv", "buckets"],
+		[
+			"authorizationTimeoutMs",
+			"documents",
+			"kv",
+			"buckets",
+			"jobs",
+			"verifyJob",
+		],
 	);
 	if (
 		!Array.isArray(options.queues) ||
@@ -216,6 +253,8 @@ export function createRivetBindleMessagingApplication(
 	}
 	const {
 		queues,
+		jobs = [],
+		verifyJob,
 		documents = [],
 		kv = [],
 		buckets = [],
@@ -277,6 +316,23 @@ export function createRivetBindleMessagingApplication(
 		"edges",
 		"bindings",
 	]);
+	const jobGrants = compileBindleJobGrants(topicOptions.bindle);
+	if (
+		!Array.isArray(jobs) ||
+		types.isProxy(jobs) ||
+		Object.getPrototypeOf(jobs) !== Array.prototype ||
+		jobs.length > 256 ||
+		Reflect.ownKeys(jobs).length !== jobs.length + 1 ||
+		jobGrants.length !== jobs.length ||
+		(jobs.length > 0 &&
+			(typeof verifyJob !== "function" || types.isProxy(verifyJob)))
+	)
+		return invalid();
+	for (let i = 0; i < jobs.length; i++) {
+		const field = Object.getOwnPropertyDescriptor(jobs, String(i));
+		if (field?.enumerable !== true || !Object.hasOwn(field, "value"))
+			return invalid();
+	}
 	const grants = compileBindleQueueGrants(topicOptions.bindle);
 	const topicGrants = compileBindleTopicGrants({
 		applicationName: topicOptions.bindle.applicationName,
@@ -329,6 +385,70 @@ export function createRivetBindleMessagingApplication(
 			maxInFlight: item.maxInFlight,
 			timeoutMs: item.timeoutMs,
 		});
+	});
+	const capturedJobs = mapBounded(jobs, (item) => {
+		if (typeof item !== "object" || item === null || types.isProxy(item))
+			return invalid();
+		ownRecord(item, [
+			"resourceName",
+			"job",
+			"transport",
+			"maxInFlight",
+			"timeoutMs",
+		]);
+		if (
+			!isRivetJobBinding(item.job) ||
+			includesBounded(actors, item.job.actorName)
+		)
+			return invalid();
+		const grant = findBounded(
+			jobGrants,
+			(entry) => entry.resourceName === item.resourceName,
+		);
+		if (!grant) return invalid();
+		appendBounded(actors, item.job.actorName);
+		const port = createRivetJobClient({
+			binding: item.job,
+			transport: item.transport,
+			maxInFlight: item.maxInFlight,
+			timeoutMs: item.timeoutMs,
+			verify: () => true,
+		});
+		return Object.freeze({
+			resourceName: item.resourceName,
+			job: item.job,
+			transport: item.transport,
+			maxInFlight: item.maxInFlight,
+			timeoutMs: item.timeoutMs,
+			port,
+		});
+	});
+	const jobsHost = createBindleJobWitHost(topicOptions.bindle, capturedJobs, {
+		verify(claim) {
+			const binding = findBounded(
+				capturedJobs,
+				(item) => item.resourceName === claim.grant.resourceName,
+			);
+			if (
+				!binding ||
+				binding.port !== claim.port ||
+				!isRivetJobBinding(binding.job) ||
+				typeof verifyJob !== "function"
+			)
+				return false;
+			try {
+				const decision = verifyJob(
+					Object.freeze({
+						...claim,
+						job: binding.job,
+						transport: binding.transport,
+					}),
+				);
+				return decision === true ? isRivetJobBinding(binding.job) : decision;
+			} catch {
+				return false;
+			}
+		},
 	});
 	const capturedDocuments = mapBounded(documents, (document) => {
 		if (
@@ -478,7 +598,7 @@ export function createRivetBindleMessagingApplication(
 	const bound = createRivetBindleTopicBusApplication({
 		...topicOptions,
 		application: (topics) =>
-			application(topics, host, documentHost, kvHost, bucketHost),
+			application(topics, host, documentHost, kvHost, bucketHost, jobsHost),
 	});
 	const result = Object.freeze({
 		application: bound,
@@ -486,6 +606,7 @@ export function createRivetBindleMessagingApplication(
 		documents: documentHost,
 		kv: kvHost,
 		buckets: bucketHost,
+		jobs: jobsHost,
 	});
 	applications.set(
 		result,
@@ -496,6 +617,11 @@ export function createRivetBindleMessagingApplication(
 			documents: Object.freeze(capturedDocuments),
 			kv: Object.freeze(capturedKv),
 			buckets: Object.freeze(capturedBuckets),
+			jobs: Object.freeze(
+				mapBounded(capturedJobs, ({ resourceName, job }) =>
+					Object.freeze({ resourceName, job }),
+				),
+			),
 			queues: Object.freeze(
 				mapBounded(captured, ({ resourceName, queue }) =>
 					Object.freeze({ resourceName, queue }),

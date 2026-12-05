@@ -7,6 +7,8 @@
 	"include": [
 		"test/sqlite-atomic-queue-store.test.ts",
 		"test/job-wit-host.test.ts",
+		"test/bindle-job-grants.test.ts",
+		"test/bindle-job-host.test.ts",
 		"test/scheduler-wit-host.test.ts",
 		"test/bindle-topic-grants.test.ts",
 		"test/bindle-kv-async-component.test.ts",

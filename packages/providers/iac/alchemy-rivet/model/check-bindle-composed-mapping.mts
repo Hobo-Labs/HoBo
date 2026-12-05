@@ -111,6 +111,8 @@ try {
 		"WitnessWithoutTopic",
 		"WitnessKv",
 		"WitnessWithoutKv",
+		"WitnessJob",
+		"WitnessWithoutJob",
 		"WitnessBucket",
 		"WitnessWithoutBucket",
 	].entries())

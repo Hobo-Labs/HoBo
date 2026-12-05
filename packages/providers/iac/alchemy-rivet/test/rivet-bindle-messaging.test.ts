@@ -15,6 +15,7 @@ import {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicBusActor,
 	createRivetDurableTopicMetadataGrant,
+	createRivetJobActor,
 } from "@hobo/runtime-rivet";
 import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
@@ -56,6 +57,26 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 			timeoutMs: 1000,
 			authorize: () => true,
 		});
+		const worker = createRivetJobActor({
+			actorName: "worker",
+			semanticDigest: `sha256:${"f".repeat(64)}`,
+			maxAttempts: 4,
+			maxInFlight: 2,
+			authorize: () => true,
+			verifyRun: () => true,
+			run: () => {},
+		});
+		let submitted = 0;
+		const jobTransport = {
+			async submit(input: { attemptId: string; payload: Uint8Array }) {
+				submitted++;
+				return {
+					status: "accepted" as const,
+					attemptId: input.attemptId,
+					receipt: "worker-receipt",
+				};
+			},
+		};
 		let sent = 0;
 		const port: DurableQueue = {
 			limits: async () => ({ status: "available", value: queue.limits }),
@@ -84,13 +105,18 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 		const definition = bindle("shop", (b) => {
 			const events = b.topic().allow("publish");
 			const jobs = b.queue().allow("enqueue");
+			const worker = b
+				.job()
+				.with(sessionReplay({ enabled: false }))
+				.allow("submit");
 			return {
 				events,
 				jobs,
+				worker,
 				web: b
 					.web()
 					.with(sessionReplay({ enabled: false }))
-					.dependsOn(events, jobs),
+					.dependsOn(events, jobs, worker),
 			};
 		});
 		let queueVerified = true;
@@ -151,6 +177,16 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 					timeoutMs: 1000,
 				},
 			],
+			jobs: [
+				{
+					resourceName: "worker",
+					job: worker,
+					transport: jobTransport,
+					maxInFlight: 2,
+					timeoutMs: 1000,
+				},
+			],
+			verifyJob: () => true,
 			now: () => 1000,
 			verifyQueue: () => queueVerified,
 			application:
@@ -199,6 +235,7 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 				web: app.application.http.actor,
 				[bus.actorName]: bus.actor,
 				jobs: queue.actor,
+				worker: worker.actor,
 			},
 			noWelcome: true,
 		});
@@ -232,12 +269,14 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 		const mappers = createRivetBindleMessagingMappers(mapperOptions);
 		expect(mappers.queue?.operations).toEqual(["enqueue"]);
 		expect(mappers.topic?.operations).toEqual(["publish"]);
+		expect(mappers.job?.operations).toEqual(["submit"]);
 		const validateGraph = mappers.web.validateGraph;
 		if (
 			!validateGraph ||
 			!definition.resources.web ||
 			!definition.resources.events ||
-			!definition.resources.jobs
+			!definition.resources.jobs ||
+			!definition.resources.worker
 		)
 			throw Error("missing mapping graph");
 		const mappingGraph = {
@@ -246,10 +285,11 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 			nodes: {
 				web: {
 					declaration: definition.resources.web,
-					dependencies: ["events", "jobs"],
+					dependencies: ["events", "jobs", "worker"],
 				},
 				events: { declaration: definition.resources.events, dependencies: [] },
 				jobs: { declaration: definition.resources.jobs, dependencies: [] },
+				worker: { declaration: definition.resources.worker, dependencies: [] },
 			},
 		};
 		const everyDescriptor = Object.getOwnPropertyDescriptor(
@@ -344,6 +384,28 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 		expect(mapped.resources[0]?.Type).toBe("Rivet.DurableObject");
 		expect(mapped.primary.events).toBe(mapped.primary.jobs);
 		expect(mapped.primary.web).toBe(mapped.primary.jobs);
+		expect(mapped.primary.worker).toBe(mapped.primary.jobs);
+		expect(
+			await app.jobs.job("worker").submit({
+				attemptId: "attempt_1234567890123456",
+				payload: new Uint8Array([7]),
+			}),
+		).toEqual({
+			tag: "accepted",
+			val: { attemptId: "attempt_1234567890123456", receipt: "worker-receipt" },
+		});
+		expect(submitted).toBe(1);
+		const originalJobSubmit = jobTransport.submit;
+		jobTransport.submit = async (input) => originalJobSubmit(input);
+		expect(
+			await app.jobs.job("worker").submit({
+				attemptId: "attempt_1234567890123456",
+				payload: new Uint8Array([7]),
+			}),
+		).toEqual({ tag: "rejected", val: "unauthorized" });
+		jobTransport.submit = originalJobSubmit;
+		expect(submitted).toBe(1);
+
 		const wrongGrant = bindle("shop", (b) => {
 			const events = b.topic().allow("publish");
 			const jobs = b.queue().allow("enqueue", "dequeue");
