@@ -331,10 +331,28 @@ unresolved references. Revocation after a provider effect retains the budget
 hold as uncertain.
 The root integration test builds its HoBo host dependencies before running, so
 it can exercise the adapter from a clean checkout.
-It also checks that a cloud resource actor's durable apply and destroy
-generations reach the Rivet adapter's trusted route resolver unchanged. The
-fixture supplies a host classification and a priced settlement verifier that
-refuses every claim, so its budget holds never settle.
+Tests that run the emitted Cloudflare and Rivet adapters in a fresh Node realm
+import this package's `dist/`, which the `test` task's `build` dependency (or
+the `pretest` build check) produces; they never recompile `src/` themselves. One
+`tsc -p tsconfig.json` of the whole package uses about 2.4 GB of heap (measured
+with `--extendedDiagnostics`), above the 2 GB cap of the 2-vCPU CI test shards,
+and five test files each ran one. Run
+`pnpm --filter @hobo/iac-alchemy build` before invoking these files directly with
+`vitest run`.
+For the same reason the build and `typecheck` scripts compile three tsc projects
+rather than one: `tsconfig.aws-build.json` (the `src/aws*.ts` modules, which load
+the AWS SDK declarations, about 1.3 GB of heap), `tsconfig.build.json` (the
+other non-domain modules, about 1.3 GB) and `tsconfig.domain-build.json`
+(`src/domain` and `src/host`, about 0.6 GB). Before the AWS split the non-domain
+project needed about 2.15 GB. Together they emit the same `dist/` files. Keep
+each project under roughly 1.8 GB (`tsc --extendedDiagnostics` reports
+`Memory used`); split a project again before it approaches the 2.3 GB CI cap.
+The build-partition test checks that the three project file sets cover every
+adapter source in the full TypeScript project.
+The root integration test also checks that a cloud resource actor's durable
+apply and destroy generations reach the Rivet adapter's trusted route resolver
+unchanged. The fixture supplies a host classification and a priced settlement
+verifier that refuses every claim, so its budget holds never settle.
 Its stub RunnerPool provider does not read, build or upload `main`, so the
 fixture's empty source classification applies only to that stub. A production
 RunnerPool that builds source must list its complete source requirements and
@@ -515,8 +533,15 @@ explicit unpriced policy and exposure authority. Admission otherwise refuses
 the operation. An authorized unpriced admission bypasses budget evaluation and
 holds unbounded exposure: on that ledger, bounded admissions are refused until
 the exposure is reconciled, and unpriced admission is refused while a bounded
-reservation is active. A quoted assessment reports budget as not evaluated;
+reservation is active. Multiple authorized unpriced operations may hold
+exposure concurrently, subject to authority limits; bounded admission remains
+closed until every active unpriced exposure on the ledger is reconciled. A
+quoted assessment reports budget as not evaluated;
 financial admission checks the budget and creates the appropriate hold.
+An explicit zero quote remains priced: routing can rank it, and admission still
+evaluates the budget and holds the host-attested maximum liability. That hold
+may be zero when the verified maximum is zero; it is not unbounded exposure.
+A zero estimate alone does not establish a zero maximum liability.
 
 `mapBindleToAlchemy` accepts provider-owned primitive mappers and assesses the
 Bindle's requirements, operations, annotations, dependencies and entrypoints.
@@ -859,6 +884,24 @@ creation independently; a retained namespace may continue to incur costs. Creden
 and provider state are sensitive; use a protected Alchemy state backend.
 `model/RivetNamespace.tla` checks a finite abstraction of these decisions and
 does not prove the TypeScript implementation or the Rivet provider.
+
+The namespace integration test runs Alchemy's actual `NamespaceProvider`
+against an isolated local Rivet control plane. It checks that denied admission
+creates nothing, creation follows an allowed test admission, a later preview is
+unchanged, and HoBo rejects a destroy plan while the namespace remains present.
+One namespace scenario uses routing and admission fixtures. The same local
+engine test also uses HoBo's SQLite route and budget authorities:
+missing pricing and an exhausted provider budget stop namespace creation, while
+supplied pricing reserves the bounded liability before the Rivet API receives
+the creation request. Ranking reports partial coverage for an unpriced target
+and states that budget admission has not yet run. A separately authorized
+unpriced namespace records unbounded exposure before its creation request and
+reports budget bypass.
+While that exposure is held, the test verifies that a later bounded deployment
+is denied before reaching Rivet; it also verifies that an authorized unpriced
+deployment is denied while a bounded reservation is held.
+Policy proofs and pricing terms are test fixtures; this does not establish
+production policy, pricing or Rivet Cloud behavior.
 
 `@hobo/iac-alchemy/rivet/queue` additionally provides an opt-in asynchronous
 JSON queue backed by a Rivet actor and an Alchemy `DurableObject`. Its runtime
@@ -1216,7 +1259,8 @@ const busMappers = awsDynamoDurableTopicBusMappers(["events", "dead"]);
 
 The application must declare both topics and its permitted operations. The host
 verifies each subscription request, including its consumer group and dead-letter
-destination. All bus members use one table; pricing covers that table once.
+destination. All bus members use one table, and the HTTP source refuses members whose
+environment names different tables; pricing covers that table once.
 The bounded subscription model assumes the host's verification faithfully
 represents its policy; it does not prove provider or application code. The
 bounded shared bus binding model checks that a publisher binds only when its
@@ -1517,7 +1561,7 @@ admission predicates and does not prove the implementations or providers.
 - `@hobo/iac-alchemy/cluster`: integrates `@alchemy.run/effect-cluster` (`Cluster.Database.fromUrl` with `Config.Redacted` credentials, `Cluster.providers()`, swappable `ClusterCloudflare.DurableObjectPool` / container pool topology validation) for HoBo CI fleet coordination.
 - `@hobo/iac-alchemy/sql`: integrates `@alchemy.run/sql`, `@alchemy.run/drizzle` (priority Drizzle v1 migrations with `__alchemy_migrations` linear-history enforcement and Node SQLite executor), Postgres providers (`@alchemy.run/neon`, `@alchemy.run/planetscale`, `@alchemy.run/prisma` with stage-aware preview branching), and libSQL (`@alchemy.run/turso` groups, databases, and per-tenant fleets).
 - `@hobo/iac-alchemy/git`: integrates `@alchemy.run/git` (self-hosted Git on R2/S3 + Durable Objects/D1) and `@alchemy.run/github` authenticated exclusively via HoBo GitHub App installation credentials (`GitHub.fromApp` + `owner://` locators) while refusing Actions secrets/variables and PAT resources.
-- `@hobo/iac-alchemy/vercel`: models Vercel service deployment as a custom Alchemy v2 cloud provider (`VercelProject`, `VercelServiceDeployment`, `VercelAlias`, `VercelCloudProviders`) enforcing unlinked Git (`gitLink: "disabled"`) alongside budget/credit-driven dual-cloud routing with Cloudflare (`selectDualCloudBudgetTarget`).
+- Import `declareVercelServiceStack` and `VercelCloudProviders` from `@hobo/iac-alchemy/vercel` to deploy the artifact to a Vercel project and assign its domain. The stack creates a project with Git linking disabled and returns the project ID, deployment ID and URL.
 - Redundant `@hobo/iac-terraform` and `@hobo/iac-crossplane` packages and tests were removed as `@hobo/iac-alchemy` became the primary IaC substrate.
 
 The optional `@hobo/iac-alchemy/domain/broker` and
@@ -1525,3 +1569,13 @@ The optional `@hobo/iac-alchemy/domain/broker` and
 `@hobo/iac-alchemy/domain/dispatcher` exports contain the corresponding
 Alchemy Domain models. The core broker uses its own financial ports and does not
 import this adapter.
+
+## Better Auth workspace onboarding
+
+Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorkspace` records the owner’s signing-key locator, verifies its fingerprint through `OwnerVaultPort`, and asks `BetterAuthIssuerPort` to apply issuer migrations. The bootstrap saga invalidates cached vault access if provisioning fails.
+
+`AuthSession` records expiry and revocation and checks the signing-key fingerprint before another box can resume a session. `CurrentAuthActor` and `AuthSessionMiddleware` enforce owner isolation.
+
+Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies in-memory and Rivet hosts and the signed session middleware. Existing onboarding stores use the same event and saga identifiers.
+
+The consumer Pact in `contracts/pacts/issuer-bootstrap.pact.json` records the persisted bootstrap event. The adapter tests decode that payload, reject a malformed fingerprint and exercise session recovery after a process restart.
