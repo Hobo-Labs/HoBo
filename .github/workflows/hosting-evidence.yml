@@ -28,7 +28,7 @@ jobs:
       - name: Install reviewed dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --config.confirmModulesPurge=false
       - name: Build the existing secret-store SDK
-        run: pnpm exec turbo run build --filter=@hobo/identity-secret-store-claim... --concurrency=1 --output-logs=errors-only
+        run: pnpm exec turbo run build --filter=@hobo/secrets-claim-adapters... --concurrency=1 --output-logs=errors-only
       - name: Observe names only through the enrolled identity
         shell: bash
         run: |

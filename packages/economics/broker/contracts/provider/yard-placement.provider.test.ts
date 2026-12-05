@@ -19,6 +19,7 @@ import {
 } from "../../src/index.js";
 import type { JsonObject } from "../../src/json.js";
 import { approveLocalHosting } from "../../test/helpers/local-hosting.js";
+import { placementYard } from "../../test/support/placement-yard.js";
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const pact = JSON.parse(
@@ -50,8 +51,8 @@ describe("BrokerYardPlacement provider verification", () => {
 		});
 		const deployment = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			providerId: LOCAL_HOST_PROVIDER_ID,
-			yardId: "yard:local-main",
+
+			yard: placementYard("yard:local-main", LOCAL_HOST_PROVIDER_ID),
 			selectionMode: "compatible",
 			resources: [
 				{ resourceId: "api", port: "hobo:http-service", features: [] },
