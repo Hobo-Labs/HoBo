@@ -169,7 +169,10 @@ try {
 		route: routeFixture().port,
 		resolveRoute: ({ requestId }) => ({
 			requestId: requestId ?? "logical",
-			operation: testOperation,
+			operation: {
+				...testOperation,
+				operationId: `sha256:${(requestId === "denied" ? "e" : "f").repeat(64)}`,
+			},
 		}),
 		runtimeLayer: Alchemist.layer(),
 		runtimeDirectory: process.cwd(),
@@ -250,12 +253,13 @@ try {
 		stackName: "App",
 		operationGeneration: "create-1",
 	};
-	const plan = await provider.preview(program);
+	const deniedProgram = { ...program, operationGeneration: "denied-1" };
+	const plan = await provider.preview(deniedProgram);
 	if (plan.changes !== 1)
 		throw new Error("project did not map to one namespace");
 	let budgetDenied = false;
 	try {
-		await provider.applyWithAdmission(program, "denied");
+		await provider.applyWithAdmission(deniedProgram, "denied");
 	} catch (error) {
 		if (error?.code !== "BUDGET_DENIED") throw error;
 		budgetDenied = true;
