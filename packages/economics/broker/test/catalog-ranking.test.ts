@@ -1,5 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { matchResource } from "../../../core/control-plane/src/planner/matching.js";
+import { defineResource } from "../../../core/sdk/src/resource.js";
 import { createBroker } from "../src/broker.js";
 import type { BrokerCatalog, BrokerCatalogDefinition } from "../src/types.js";
 
@@ -71,6 +73,76 @@ function brokerFor(definitions: BrokerCatalogDefinition[]) {
 }
 
 describe("broker catalog price ordering", () => {
+	it("routes SDK declarations only when their resource price is available", async () => {
+		const unknown = defineResource({
+			type: "service",
+			regions: ["region"],
+			with: { providerId: "unknown" },
+		});
+		const unverifiedZero = defineResource({
+			type: "service",
+			regions: ["region"],
+			with: {
+				providerId: "zero",
+				cost: { sku: "zero", unit: "hour", marginalPrice: "0" },
+			},
+		});
+		for (const candidate of [unknown, unverifiedZero]) {
+			const result = await brokerFor([candidate]).resolve(request);
+			expect(candidate.cost.pricingStatus).toBe("unknown");
+			expect(result.outcome).toBe("rejected");
+			expect(result.rejection?.reasons[0]?.code).toBe(
+				"catalog-price-unavailable",
+			);
+		}
+		const priced = defineResource({
+			type: "service",
+			regions: ["region"],
+			with: {
+				providerId: "paid",
+				cost: { sku: "paid", unit: "hour", marginalPrice: "1" },
+			},
+		});
+		const free = defineResource({
+			type: "service",
+			regions: ["region"],
+			with: {
+				providerId: "free",
+				cost: {
+					sku: "free",
+					unit: "hour",
+					marginalPrice: "0",
+					pricingStatus: "verified-zero",
+				},
+			},
+		});
+		expect(priced.cost.pricingStatus).toBe("estimate");
+		expect((await brokerFor([priced]).resolve(request)).outcome).toBe(
+			"resolved",
+		);
+		expect((await brokerFor([free]).resolve(request)).outcome).toBe("resolved");
+		const plan = matchResource(
+			{
+				name: "api",
+				port: "service",
+				require: [],
+				prefer: [],
+				negotiation: "require",
+				deps: [],
+				objective: "min-cost",
+			},
+			{
+				catalogHash: "sha256:catalog",
+				definitions: () => [unknown, priced],
+				providers: () => ["unknown", "paid"],
+			},
+		);
+		expect(plan.ok).toBe(true);
+		if (plan.ok) {
+			expect(plan.definition.providerId).toBe("paid");
+			expect(plan.decision.rationale).toContain("unpriced-candidates");
+		}
+	});
 	it("refuses an explicitly unknown candidate price even if it carries a numeric placeholder", async () => {
 		const unknown = candidate("unknown", "unknown", "0");
 		unknown.cost = { ...unknown.cost, pricingStatus: "unknown" };
