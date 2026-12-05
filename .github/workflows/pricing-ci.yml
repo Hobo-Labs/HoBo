@@ -304,6 +304,7 @@ jobs:
           node --experimental-strip-types packages/economics/broker/model/check-yard-unpriced-quote.mts
           node --experimental-strip-types packages/economics/broker/model/check-yard-quote-search.mts
           node --experimental-strip-types packages/economics/broker/model/check-yard-reservation-evidence.mts
+          node --experimental-strip-types packages/economics/broker/model/check-yard-quote-finalization.mts
           node --experimental-strip-types packages/core/control-plane/model/check-catalog-provenance.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
