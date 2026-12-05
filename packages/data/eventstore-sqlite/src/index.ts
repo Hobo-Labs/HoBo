@@ -27,6 +27,7 @@ export {
 	type JournalOpenOptions,
 	type ParsedEventInput,
 	SqliteJournal,
+	type SqliteSnapshotStore,
 	type StreamHead,
 } from "./journal.js";
 export {
