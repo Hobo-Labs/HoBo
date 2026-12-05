@@ -1019,6 +1019,9 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 				status: "partial",
 				supportedOperations: ["get", "set", "delete"],
 			});
+			expect(coverage[0]?.limitations.join(" ")).toContain(
+				"freeze clocks during synchronous execution",
+			);
 			const mapped = mapBindleToAlchemy(application, mappers, {
 				assessRequirements,
 			});

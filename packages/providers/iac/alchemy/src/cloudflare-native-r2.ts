@@ -12,6 +12,7 @@ import {
 	type CloudflareBindleMappingOptions,
 	cloudflareBindleMappers,
 } from "./cloudflare.js";
+import { CLOUDFLARE_SYNCHRONOUS_CLOCK_LIMITATION } from "./cloudflare-clock.js";
 import {
 	type CloudflareKvGrantClaim,
 	type CloudflareKvNamespaceClaim,
@@ -264,6 +265,7 @@ export function cloudflareNativeR2BindleMappers<Requirements>(
 			"Opt-in bounded JavaScript objects and async HoBo blobstore host; the component runtime must support async imports.",
 			"The async component scope limits bodies to 20 KiB and requires explicit revocation.",
 			"Synchronous WASI blobstore, blob events, subscriptions, presigned URLs, ranges and multipart are unsupported.",
+			CLOUDFLARE_SYNCHRONOUS_CLOCK_LIMITATION,
 		],
 		validate(input) {
 			base.bucket.validate?.(input);

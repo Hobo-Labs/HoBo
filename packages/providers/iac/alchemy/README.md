@@ -422,7 +422,9 @@ the application only the scoped `records` port.
 Workerd tests run the canonical document conformance suite and exercise D1
 batch rollback, lost responses, initialization reentry and deadline handling
 inside a local Worker. Local workerd clocks advance during synchronous work;
-these tests do not prove a wall-clock bound on deployed Workers. The bounded
+these tests do not prove a wall-clock bound on deployed Workers. The same clock
+limitation applies to queue, topic, KV and bucket host verifiers; the host must
+independently bound their synchronous work. The bounded
 `CloudflareD1DocumentBatch` model checks a two-write batch, denial and a lost
 reply. `CloudflareD1DocumentInit` checks initialization, reentry, authorization,
 deadlines and a late commit. It also exposes the late-dispatch scenario when a

@@ -2,6 +2,7 @@ import { Database } from "@alchemy.run/cloudflare/D1/Database";
 import type { Providers } from "@alchemy.run/cloudflare/Providers";
 import * as Effect from "effect/Effect";
 import type { AlchemyPrimitiveMapper, BindleForAlchemy } from "./bindle.js";
+import { CLOUDFLARE_SYNCHRONOUS_CLOCK_LIMITATION } from "./cloudflare-clock.js";
 import { AlchemyIacError } from "./plan.js";
 import { withAlchemyTargetSelection } from "./target-selection.js";
 
@@ -38,7 +39,7 @@ export function cloudflareD1DocumentMapper<
 		limitations: [
 			"Atomic document reads and writes require an authorized D1 executor and an application host; query and administration are unsupported.",
 			"The host must reconcile unknown write outcomes. Supplied pricing must include D1 storage and requests; individual calls do not perform budget admission.",
-			"Deployed Workers freeze clocks during synchronous execution; the host must independently bound verifier work.",
+			CLOUDFLARE_SYNCHRONOUS_CLOCK_LIMITATION,
 		],
 		validate(input) {
 			const annotation = input.declaration.annotations[0];
