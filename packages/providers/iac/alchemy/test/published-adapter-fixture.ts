@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { builtDistModuleUrl } from "./published-dist.js";
 
 export function runPublishedAdapterFixture(
 	fixture: URL,
@@ -7,7 +8,10 @@ export function runPublishedAdapterFixture(
 ): string {
 	return execFileSync(
 		process.execPath,
-		[fileURLToPath(fixture), new URL(`../dist/${entry}`, import.meta.url).href],
-		{ encoding: "utf8", timeout: 15_000 },
+		[fileURLToPath(fixture), builtDistModuleUrl(entry)],
+		{
+			encoding: "utf8",
+			timeout: 15_000,
+		},
 	);
 }

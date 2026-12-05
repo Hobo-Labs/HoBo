@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
+import { builtDistModuleUrl } from "./published-dist.js";
 
 function run(program: string) {
 	const result = spawnSync(
@@ -17,7 +18,7 @@ function run(program: string) {
 }
 
 function moduleUrl(name: string): string {
-	return JSON.stringify(new URL(`../dist/${name}.js`, import.meta.url).href);
+	return JSON.stringify(builtDistModuleUrl(`${name}.js`));
 }
 
 it("retains timed-out work until native settlement, then releases capacity", () => {

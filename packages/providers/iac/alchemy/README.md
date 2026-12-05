@@ -323,6 +323,14 @@ unresolved references. Revocation after a provider effect retains the budget
 hold as uncertain.
 The root integration test builds its HoBo host dependencies before running, so
 it can exercise the adapter from a clean checkout.
+Tests that run the emitted Cloudflare and Rivet adapters in a fresh Node realm
+import this package's `dist/`, which the `test` task's `build` dependency (or
+the `pretest` build check) produces; they never recompile `src/` themselves. One
+`tsc -p tsconfig.json` of the whole package uses about 2.4 GB of heap (measured
+with `--extendedDiagnostics`), above the 2 GB cap of the 2-vCPU CI test shards,
+and five test files each ran one. Run
+`pnpm --filter @hobo/iac-alchemy build` before invoking these files directly with
+`vitest run`.
 It also checks that a cloud resource actor's durable apply and destroy
 generations reach the Rivet adapter's trusted route resolver unchanged. The
 fixture supplies a host classification and a priced settlement verifier that
@@ -1498,8 +1506,6 @@ admission predicates and does not prove the implementations or providers.
 - `createAlchemyRunnerBackend`: adapts `LocalRunner`, `HostingerRunner`, `Agent37Runner`, and GitHub-hosted runner dispatch into a unified multi-tier backend matching `@hobo/iac-alchemy/domain/ci`'s `RunnerBackend` contract.
 
 ## Environments, Sandboxes & Test Harness
-
-Run `pnpm --filter @hobo/iac-alchemy test` from the repository root. The package builds before the tests run. The Cloudflare and Rivet subprocess tests load those emitted JavaScript modules in fresh Node processes, as an installed consumer would.
 
 - `@hobo/iac-alchemy/environments`: registers HoBo's Alchemy v2 `AuthProvider` (`HoboAuthProviderLayer`, `HOBO_AUTH_PROVIDER_NAME = "HoboAuth"`, `HoboAuthCredentialsFromProviderLayer` with `lazyCredentials` caching and fail-closed `NeedsReauth`), integrates `@alchemy.run/infisical` (`createHoboInfisicalSecrets`), `@alchemy.run/doppler` (`createHoboDopplerSecrets`), and `OwnerStoreSecretProvider` through `createHoboSecretProviders` (unconditionally disabling ambient shell secrets via `Secrets.ProcessEnv({ disabled: true })` and isolating reads with `ConfigProvider.layer`), exposes `readHoboBetterAuthConfig` (`Config.Redacted("HOBO_AUTH_SECRET")` and optional GitHub App OAuth credentials), and validates Alchemy stages and profiles with redacted `ProviderDetails`.
 - `@hobo/iac-alchemy/better-auth`: wraps `@alchemy.run/better-auth` with a Node `node:sqlite` Kysely dialect (`createNodeSqliteBetterAuthDatabaseLayer`, serializing connection leases across transaction boundaries and closing the database handle on scope exit), schema migrations (`runHoboBetterAuthMigrations`), brokered `Config.Redacted("HOBO_AUTH_SECRET")` signing (`createHoboBetterAuthLayer`, `fingerprintSigningSecret`), 5-operation `SecondaryStorage` (`createMemorySecondaryStorageLayer`, `createSqliteSecondaryStorageLayer`), and fail-closed HTTP middleware (`createHoboBetterAuthHttpApp`, returning 401 when unauthenticated and 503 on session-lookup outage).

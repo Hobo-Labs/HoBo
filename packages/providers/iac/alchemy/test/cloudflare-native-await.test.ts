@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { observeCloudflareNativePromise } from "../src/cloudflare-native-promise.js";
+import { builtDistModuleUrl } from "./published-dist.js";
 
 it("refuses a native promise whose constructor was replaced", () => {
 	const pending = Promise.resolve("ok");
@@ -58,10 +59,7 @@ it("refuses a native promise whose species was replaced without invoking it", ()
 });
 
 it("keeps the exact fulfilled object boxed when Promise and Object prototypes change", () => {
-	const modulePath = new URL(
-		"../dist/cloudflare-native-await.js",
-		import.meta.url,
-	).href;
+	const modulePath = builtDistModuleUrl("cloudflare-native-await.js");
 	const program = `
 import { awaitCloudflareNative } from ${JSON.stringify(modulePath)};
 const value = {};

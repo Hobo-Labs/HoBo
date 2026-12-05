@@ -8,6 +8,7 @@ import {
 	cloudflareBindings,
 	inspectCloudflareWorker,
 } from "../src/cloudflare-runtime.js";
+import { builtDistModuleUrl } from "./published-dist.js";
 
 function workerFor(entrypoint: CloudflareBindleEntrypoint) {
 	return bindleCloudflareWorker(
@@ -160,8 +161,7 @@ it("protects a synchronous response before the Worker resolves it", async () => 
 });
 
 it("observes and rejects a native Promise returned by the entrypoint factory", () => {
-	const modulePath = new URL("../dist/cloudflare-runtime.js", import.meta.url)
-		.href;
+	const modulePath = builtDistModuleUrl("cloudflare-runtime.js");
 	const program = `
 import { bindleCloudflareWorker } from ${JSON.stringify(modulePath)};
 const declaration = { kind: 'web', name: 'web', stableId: 'web:web', declaredAllow: [], dependsOn: [], annotations: [] };
