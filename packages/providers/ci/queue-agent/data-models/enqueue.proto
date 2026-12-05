@@ -1,0 +1,8 @@
+syntax = "proto3";
+
+package hobo.provider.ci.queueagent;
+
+message GithubEnqueueRequest {
+  string pull_request = 1;
+  string head = 2;
+}
