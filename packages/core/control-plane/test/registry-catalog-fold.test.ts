@@ -23,6 +23,7 @@ import { describe, expect, test } from "vitest";
 import { CLOUD_EVENTS } from "../src/events.js";
 import {
 	approveProviderFact,
+	classifyPriceQuality,
 	createEventBackedRegistry,
 	createRegistryFromProviders,
 	definitionsFor,
@@ -169,13 +170,13 @@ describe("definitionsFor", () => {
 	test("keeps live and replayed price evidence aligned across known and unknown cases", () => {
 		for (const [price, status, expected] of [
 			["3.25", undefined, "estimate"],
-			["0", undefined, "unknown"],
-			["0", "estimate", "unknown"],
+			["0", undefined, "estimate"],
+			["0", "estimate", "estimate"],
 			["0", "verified-zero", "verified-zero"],
 			["", "verified-zero", "unknown"],
-			["not-a-price", "estimate", "unknown"],
-			["-1", "estimate", "unknown"],
-			["1", "verified-zero", "unknown"],
+			["not-a-price", "estimate", "estimate"],
+			["-1", "estimate", "estimate"],
+			["1", "verified-zero", "verified-zero"],
 			["1", "unknown", "unknown"],
 		] as const) {
 			const item = provider({
@@ -195,6 +196,35 @@ describe("definitionsFor", () => {
 			)[0]?.cost;
 			expect(live?.pricingStatus).toBe(expected);
 			expect(replayed).toEqual(live);
+		}
+	});
+
+	test("distinguishes malformed pricing from an unknown or unverified price", () => {
+		for (const [price, status, quality] of [
+			["garbage", "estimate", "unparseable"],
+			["-1", "estimate", "unparseable"],
+			["1", "verified-zero", "unparseable"],
+			["0", "estimate", "unpriced"],
+			["1", "unknown", "unpriced"],
+		] as const) {
+			const item = provider({
+				costFacts: [
+					{
+						port: "database",
+						sku: "db",
+						unit: "hour",
+						marginalPrice: price,
+						pricingStatus: status,
+					},
+				],
+			});
+			const live = definitionsFor(item)[0]?.cost;
+			const replayed = parseRegisteredDefinitions(
+				registerProviderFact(item).data,
+			)[0]?.cost;
+			expect(live).toEqual(replayed);
+			if (!live) throw new Error("missing price");
+			expect(classifyPriceQuality(live)).toBe(quality);
 		}
 	});
 
@@ -231,11 +261,12 @@ describe("definitionsFor", () => {
 			unit: "hour",
 			marginalPrice: "0",
 		};
-		expect(
-			definitionsFor(
-				provider({ costFacts: [fact], costStatus: "verified-zero" }),
-			)[0]?.cost.pricingStatus,
-		).toBe("unknown");
+		const unverified = definitionsFor(
+			provider({ costFacts: [fact], costStatus: "verified-zero" }),
+		)[0]?.cost;
+		if (!unverified) throw new Error("missing price");
+		expect(unverified.pricingStatus).toBe("estimate");
+		expect(classifyPriceQuality(unverified)).toBe("unpriced");
 		expect(
 			definitionsFor(
 				provider({ costFacts: [{ ...fact, pricingStatus: "verified-zero" }] }),
@@ -515,7 +546,7 @@ describe("parseRegisteredDefinitions", () => {
 		});
 	});
 
-	test("reports incomplete and unverified zero prices as unknown", () => {
+	test("keeps incomplete and unverified zero prices unpriced", () => {
 		const defs = parseRegisteredDefinitions(
 			fact([
 				{ port: "incomplete", cost: { marginalPrice: "1" } },
@@ -532,10 +563,13 @@ describe("parseRegisteredDefinitions", () => {
 		);
 		expect(defs.map((definition) => definition.cost.pricingStatus)).toEqual([
 			"unknown",
-			"unknown",
+			"estimate",
 			"unknown",
 			"estimate",
 		]);
+		expect(
+			defs.map((definition) => classifyPriceQuality(definition.cost)),
+		).toEqual(["unpriced", "unpriced", "unpriced", "priced"]);
 	});
 
 	test("the reconstructed satisfies negotiates from recorded features alone", () => {
