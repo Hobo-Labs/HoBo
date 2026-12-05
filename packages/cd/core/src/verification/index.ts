@@ -23,10 +23,14 @@ export {
 export {
 	cohortValue,
 	createHealthSources,
+	createHoboMeteringSource,
 	createHoboPostureSource,
+	createHttpJsonSource,
 	credentialScope,
 	informVerificationSpec,
 	POSTURE_SERIES,
+	resolvePointer,
+	type SourceDeps,
 } from "./sources/index.js";
 export {
 	BURN_RATE_UNIT,
