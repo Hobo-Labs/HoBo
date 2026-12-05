@@ -21,6 +21,14 @@ work by available capacity rather than a fixed provider priority. Waiting jobs
 and batch demand count against available capacity; unhealthy or unobserved
 pools do not become available merely because a queue is empty.
 
+A saturated same-repository pull-request batch draws first by unclaimed slots:
+free slots minus jobs already waiting on a registered pool's label
+(`divertSaturatedPrBatch`). If no admitted pool has an unclaimed slot, or the
+queue cannot be read, it uses the observed slots under the same price and
+health rules. In this diversion only, an enabled non-metered integration with
+no recorded pickup is sampled at a 25% share once its funding claim is
+verified; metered pools still need their pickup and ledger evidence.
+
 A prepaid, paid or unclassified pool needs an independently verified capacity
 and Broker funding claim scoped to the exact repository, run, attempt,
 revision, workflow, runner and decision deadline. A missing, late or failed

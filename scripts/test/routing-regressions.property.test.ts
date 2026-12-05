@@ -704,7 +704,7 @@ describe("routing regressions, one property per fixed bug", () => {
 		);
 	});
 
-	it("R29 #3492: an undeclared paid pool never enters the batch decision", async () => {
+	it("R33 #3492: an undeclared paid pool never enters the batch decision", async () => {
 		const decision = await divertSaturatedPrBatch({
 			read: readQueue(runnerPage({ label: "hobo-agent37", idle: 1 }), []),
 			repository: "o/r",
@@ -1103,7 +1103,7 @@ describe("routing regressions, one property per fixed bug", () => {
 			{ seed: SEED + 27, numRuns: 30 },
 		);
 	});
-	it("R28 paid pools need a claim bound to the selected runner", async () => {
+	it("R32 #3492: paid pools need a claim bound to the selected runner", async () => {
 		const pool = {
 			id: "agent",
 			label: "agent",
@@ -1131,7 +1131,7 @@ describe("routing regressions, one property per fixed bug", () => {
 		assert.equal(funded?.freeSlots, 2);
 	});
 
-	it("R30 #3501: a throttled repository read falls back to the event's own repository evidence instead of failing the route", async () => {
+	it("R28 #3501: a throttled repository read falls back to the event's own repository evidence instead of failing the route", async () => {
 		const repository = {
 			full_name: "Hobo-Labs/HoBo",
 			id: 1274791462,
@@ -1177,7 +1177,7 @@ describe("routing regressions, one property per fixed bug", () => {
 		);
 	});
 
-	it("R31 #3488: a saturated PR batch does not claim a busy pool's already claimed slot", async () => {
+	it("R29 #3488: a saturated PR batch does not claim a busy pool's already claimed slot", async () => {
 		const jobs: JsonValue[] = [
 			...timelyJobs(["hobo", "boat"]),
 			{
@@ -1216,7 +1216,7 @@ describe("routing regressions, one property per fixed bug", () => {
 		assert.equal(decision?.runner, "boat");
 	});
 
-	it("R32 #3488: an unreadable fleet page and no pickup never prove fleet capacity", async () => {
+	it("R30 #3488: an unreadable fleet page and no pickup never prove fleet capacity", async () => {
 		const decision = await divertSaturatedPrBatch({
 			read: readQueue(
 				{ message: "runner page unavailable" },

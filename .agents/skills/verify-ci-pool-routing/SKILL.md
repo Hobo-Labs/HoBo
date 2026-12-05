@@ -5,7 +5,7 @@ description: Verify HoBo CI pool routing — which self-hosted pool a job goes t
 
 # CI pool routing
 
-**Property:** After paid and unclassified pools without a matching funding claim are excluded, a job goes to a self-hosted pool whenever an admitted pool has a free slot, and to GitHub-hosted `ubuntu-24.04` only when none does. A pool is *proven* when it is healthy, or quiet (no job on record) with an idle registered runner on the runners page (or, for an on-demand metered pool, a pickup the provider ledger saw within 26 hours); *probational* when it is degraded and its traffic sample admits it; *excluded* when it is down, sampled out, or quiet with no evidence at all. Pools are first restricted to the cheapest price class with a free slot (free self-hosted fleet and box before prepaid Agent37, Boat, Blacksmith and Depot), never a dearer class to save time. Within the class, proven pools are chosen first; probational pools only when no proven pool has a free slot. Among those, pools with a fresh completion estimate come first and only the ones with the least estimated completion (start wait plus run time) stay. Within what is left no pool has priority: each holds exactly as many tickets as free slots, so its chance equals its share of free slots and every pool with a slot has a nonzero chance. A pick never exceeds a pool's free slots, a label observed twice counts once (worst standing, fewest slots), and an unsupported `route: boat` is refused. Paid and unclassified external capacity is excluded until a scoped funding claim authorizes its exact runner. Only declared pools enter selection (R29).
+**Property:** After paid and unclassified pools without a matching funding claim are excluded, a job goes to a self-hosted pool whenever an admitted pool has a free slot, and to GitHub-hosted `ubuntu-24.04` only when none does. A pool is *proven* when it is healthy, or quiet (no job on record) with an idle registered runner on the runners page (or, for an on-demand metered pool, a pickup the provider ledger saw within 26 hours); *probational* when it is degraded and its traffic sample admits it; *excluded* when it is down, sampled out, or quiet with no evidence at all. Pools are first restricted to the cheapest price class with a free slot (free self-hosted fleet and box before prepaid Agent37, Boat, Blacksmith and Depot), never a dearer class to save time. Within the class, proven pools are chosen first; probational pools only when no proven pool has a free slot. Among those, pools with a fresh completion estimate come first and only the ones with the least estimated completion (start wait plus run time) stay. Within what is left no pool has priority: each holds exactly as many tickets as free slots, so its chance equals its share of free slots and every pool with a slot has a nonzero chance. A pick never exceeds a pool's free slots, a label observed twice counts once (worst standing, fewest slots), and an unsupported `route: boat` is refused. Paid and unclassified external capacity is excluded until a scoped funding claim authorizes its exact runner. Only declared pools enter selection (R33).
 
 **Why:** Routing decides where every merge group runs. Past bugs sent runs to fleets that never picked jobs up, to Boat `ref-*` runners that failed at setup, to GitHub-hosted while self-hosted capacity sat idle, and (4b6fabb07) sent every merge group to `ubuntu-24.04` because a quiet fleet counted as unproven and took no share.
 
@@ -15,7 +15,7 @@ For a merge-group batch with an idle GitHub-hosted alternative, the adapter firs
 
 ## Covered code
 
-- `packages/ci/core/src/pool-authorization.ts`: excludes paid and unclassified pools without a claim for the exact runner; an Oracle law and R28 test this boundary. The TLA models assume this filtering has already happened.
+- `packages/ci/core/src/pool-authorization.ts`: excludes paid and unclassified pools without a claim for the exact runner; an Oracle law and R32 test this boundary. The TLA models assume this filtering has already happened.
 - `scripts/ci/pool-routing.mts` (`poolStanding`, `eligiblePools`, `ticketFor`, `ticketOwner`, `choosePool`, `drawFor`, `usableSlots`): the pure selection engine, deterministic given the draw.
 - `scripts/ci/route-runner.mts` (`selfHostedLadder`, `observeSelfHostedPools`, `decideAmongPools`, `divertSaturatedPrBatch`, `pickEqualCapacityPool`, the merge-group probe): the adapter that turns queue and runner-page reads into pool observations.
 - `scripts/ci/runner-routing.mts` (`poolHealth`, `takingJobs`, `runningJobs`, `trafficSample`): the observations the adapter feeds the engine.
@@ -98,16 +98,16 @@ Each property in `scripts/test/routing-regressions.property.test.ts` names the b
 | R18 | #3466 | an unreadable runner page (route token without permission) scored hobo and hobo-trunk at zero slots, so merge groups went hosted |
 | R21 | HOB-23 | a metered pool (Blacksmith, Depot) could take jobs past its included minutes |
 | R22 | HOB-23 | Boat start-cap exhaustion: a down pool still counted its listed idle runners |
-| R30 | #3501 | a rate-limited repository read (403) left the PR-batch and merge-group routes with no public-compute evidence, so the required route job failed instead of using `ubuntu-24.04`; a throttled read now falls back to the event payload's repository |
+| R28 | #3501 | a rate-limited repository read (403) left the PR-batch and merge-group routes with no public-compute evidence, so the required route job failed instead of using `ubuntu-24.04`; a throttled read now falls back to the event payload's repository |
 | R23 | HOB-23 | Boat `ref-*` runner-setup failures counted as timely pickups, so one failure made a pool healthy (found by the PoolHealth model) |
 | R24 | HOB-23 | an unreadable jobs page left a pool assignable on no evidence |
 | R25 | HOB-23 | selection by start wait alone sent a 60-minute job to the pool that starts it first |
 | R26 | HOB-23 | a faster pool in a dearer price class won over free capacity |
 | R27 | #3487 | a merge-group batch chose a pool too small to absorb it while GitHub-hosted was idle |
-| R28 | #3492 | paid pool capacity selected without a scoped funding claim for that runner |
-| R29 | #3492 | an undeclared pool entered the routing decision |
-| R31 | #3488 | a saturated PR batch chose a slot already claimed by a waiting job |
-| R32 | #3488 | an unreadable runner page and no pickup were treated as proven fleet capacity |
+| R29 | #3488 | a saturated PR batch chose a slot already claimed by a waiting job |
+| R30 | #3488 | an unreadable runner page and no pickup were treated as proven fleet capacity |
+| R32 | #3492 | paid pool capacity selected without a scoped funding claim for that runner |
+| R33 | #3492 | an undeclared pool entered the routing decision |
 
 ## Work conservation and the job matcher
 
@@ -167,7 +167,7 @@ Blacksmith (`blacksmith-2vcpu-ubuntu-2404`) and Depot (`depot-ubuntu-24.04`) are
 ## Known gaps
 
 - `main-gate-workspace-shards.test.ts` and `routing-replay.test.ts` broke on 4b6fabb07 and were repaired by #3466's test hunks; they are ordinary tests, not properties.
-- The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (R17), not model-checked. The merge-group adapter's batch-fit rule and the PR diversion's waiting-job claim and pickup-evidence rules are tested (R27, R31–R32 and `equal-capacity-routing.test.ts`), not modeled.
+- The model's `batch` mode is the same engine call as `auto`; that `divertSaturatedPrBatch` really calls the engine is tested (R17), not model-checked. The merge-group adapter's batch-fit rule and the PR diversion's waiting-job claim and pickup-evidence rules are tested (R27, R29–R30 and `equal-capacity-routing.test.ts`), not modeled.
 - The adapter's observations (`poolHealth`, `takingJobs`, runner-page parsing) are tested, not proven.
 - Completion estimates have no production data source yet (see above).
 - TLC bounds: four pools, one slot each. The model has one queued job at a time and treats every pool as eligible for it; per-pool label differences are covered by the generated tests, not the model.
