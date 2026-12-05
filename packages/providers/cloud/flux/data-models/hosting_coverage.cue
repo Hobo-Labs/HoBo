@@ -30,7 +30,7 @@ import "list"
 }
 
 #TrafficCoverage: {
-	kind: "simple" | "cloudflare" | "funnel" | "vercel" | "lakebed" | "other"
+	kind: string & =~"\\S"
 	offerings: [#TrafficOfferingId, ...#TrafficOfferingId] & list.UniqueItems()
 	fallbacks: [...#TrafficOfferingId]
 	absent: [...#AbsentTrafficOffering] & list.MinItems(17-len(offerings)) & list.MaxItems(17-len(offerings))

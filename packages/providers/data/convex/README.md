@@ -228,7 +228,7 @@ is not application health, final billing, data fencing or retirement evidence.
 | Export | What it is |
 |---|---|
 | `convexResolverRegistry(options)` | Registry with `convex.cloud-deployment/v1` (`src/cloud-deployment-resolver.ts`). It reads `GET /v1/token_details` and `GET /v1/projects/{projectId}/list_deployments`, adopts a deployment by name, and never creates or deletes one. Optional `metrics` + `nowMs` emit `hobo.cd.resolver.*`. |
-| `CONVEX_TRAFFIC_ROUTING_PROFILE` | Kind `other`; only `inprocess.weighted` (the client picks the deployment URL). |
+| `CONVEX_TRAFFIC_ROUTING_PROFILE` | Provider `convex`; only `inprocess.weighted` (the client picks the deployment URL). |
 | `CONVEX_TRAFFIC_ROUTING_ABSENT` | Every other portable offering, with its reason (ADR-0144). |
 | `CONVEX_HOSTING_COVERAGE` | The I14 document; protobuf `data-models/hosting_coverage.proto`, CUE `#HostingCoverage`. |
 | `convexProductRefusal(productId)` | Typed `RESOLVER_PRODUCT_UNSUPPORTED` for `convex.functions/v1`, `convex.selfhosted-oci/v1`, `convex.local-accountless/v1`. |
