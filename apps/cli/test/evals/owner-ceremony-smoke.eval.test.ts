@@ -65,6 +65,8 @@ function startServer(env: NodeJS.ProcessEnv) {
 		env: {
 			...env,
 			XDG_STATE_HOME: path.join(config, "state"),
+			// The synthetic ceremony must not export telemetry to the runner's collector.
+			OTEL_EXPORTER_OTLP_ENDPOINT: "",
 			CLAUDE_CODE_REMOTE: "",
 			CODESPACES: "",
 			GITPOD_WORKSPACE_ID: "",
@@ -201,6 +203,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		const server = startServer({
 			...process.env,
 			XDG_CONFIG_HOME: config,
+			OTEL_EXPORTER_OTLP_ENDPOINT: "http://telemetry.invalid:4318",
 			CLAUDE_CODE_REMOTE: "true",
 			HOBO_VERCEL_CLI: vercelCli.cli,
 			GITHUB_HEAD_REF: process.env.GITHUB_HEAD_REF || "hobo-smoke",
@@ -367,6 +370,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		const server = startServer({
 			...process.env,
 			XDG_CONFIG_HOME: config,
+			OTEL_EXPORTER_OTLP_ENDPOINT: "http://telemetry.invalid:4318",
 			CLAUDE_CODE_REMOTE: "true",
 			HTTPS_PROXY: world.proxyUrl,
 			https_proxy: world.proxyUrl,
