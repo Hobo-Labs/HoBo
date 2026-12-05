@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package hobo.yard.cloudflare.v1;
+
+message CatalogIdentity {
+  string contract = 1;
+  string name = 2;
+  string provider_id = 3;
+  repeated string regions = 4;
+}

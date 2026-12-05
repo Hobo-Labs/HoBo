@@ -47,6 +47,7 @@ async function command(
 
 it("installs a packed SDK package and resolves its original workspace import", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-npm-pack-"));
+	const npmCache = join(root, "npm-cache");
 	const core = join(root, "core");
 	const bindles = join(root, "bindles");
 	const consumer = join(root, "consumer");
@@ -82,9 +83,10 @@ it("installs a packed SDK package and resolves its original workspace import", a
 			join(consumer, "package.json"),
 			'{"name":"consumer","version":"1.0.0","private":true,"type":"module"}',
 		);
+		const pack = ["pack", "--json", "--ignore-scripts", "--cache", npmCache];
 		const [corePack, bindlesPack] = await Promise.all([
-			command(core, "npm", ["pack", "--json", "--ignore-scripts"]),
-			command(bindles, "npm", ["pack", "--json", "--ignore-scripts"]),
+			command(core, "npm", pack),
+			command(bindles, "npm", pack),
 		]);
 		const coreTar = await readFile(
 			join(core, JSON.parse(corePack)[0].filename),
@@ -130,6 +132,11 @@ it("installs a packed SDK package and resolves its original workspace import", a
 				response.end(coreTar);
 				return;
 			}
+			if (decodeURIComponent(request.url ?? "") !== `/${coreManifest.name}`) {
+				response.writeHead(404);
+				response.end();
+				return;
+			}
 			const address = server.address();
 			if (!(address instanceof Object))
 				throw new Error("missing registry address");
@@ -159,6 +166,8 @@ it("installs a packed SDK package and resolves its original workspace import", a
 				"--ignore-scripts",
 				"--no-audit",
 				"--no-fund",
+				"--cache",
+				npmCache,
 				"--registry",
 				`http://127.0.0.1:${address.port}`,
 				bindlesTar,
