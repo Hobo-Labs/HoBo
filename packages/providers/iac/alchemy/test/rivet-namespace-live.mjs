@@ -553,7 +553,29 @@ try {
 					verifyPlan: () => true,
 				},
 			});
-		const unknownProvider = makeProvider(services(1_500_000, false));
+		const unknownTarget = alchemyTarget({
+			targetId: "unpriced-target",
+			tenantId: "tenant-a",
+			stackName: "App",
+			stage: "test",
+			programResourceId: "app",
+			sourceDigest: `sha256:${"a".repeat(64)}`,
+			inventoryEvidenceRef: "inventory",
+			resources: [
+				{
+					resourceId,
+					resourceType: "Rivet.Namespace",
+					providerId: "rivet",
+					providerAccountRef: "account-a",
+					productId: "sandbox",
+				},
+			],
+		});
+		const unknownProvider = makeProvider(
+			services(1_500_000, false),
+			financialStack,
+			unknownTarget,
+		);
 		const unknownProgram = { ...program, operationGeneration: "unknown-1" };
 		const unknown = await unknownProvider.assessPricing(unknownProgram);
 		if (
@@ -620,11 +642,28 @@ try {
 			candidates: [
 				{
 					workloadRef: "workload:1",
+					inventory: unknown.inventory,
+					pricing: unknown.pricing,
+				},
+				{
+					workloadRef: "workload:1",
 					inventory: assessment.inventory,
 					pricing: assessment.pricing,
 				},
 			],
 		});
+		if (
+			ranking.coverage !== "partial" ||
+			ranking.budget.evaluation !== "not-evaluated" ||
+			ranking.budget.reservation !== "not-created" ||
+			ranking.ranking.length !== 1 ||
+			ranking.rejected.length !== 1 ||
+			ranking.rejected[0].targetId !== "unpriced-target" ||
+			ranking.rejected[0].code !== "PRICING_MODEL_UNAVAILABLE"
+		)
+			throw new Error(
+				"ranking did not disclose the unpriced target and unevaluated budget",
+			);
 		const selected = ranking.ranking[0];
 		if (!selected) throw new Error("priced namespace was not ranked");
 		const { targetId, inventoryHash, modelHash, quoteHash } = selected;
