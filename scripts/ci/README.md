@@ -101,6 +101,13 @@ free slots and health (`pickEqualCapacityPool`). A `route: boat` request or pin
 is treated as `auto`. When no healthy fleet pool has capacity it uses
 `ubuntu-24.04`. See [the route action](../../.github/actions/route-runner/README.md).
 
+## Pricing integration gate
+
+The pull request pricing gate allows 60 minutes for dependency installation,
+builds and integration tests. It enables the pnpm store cache on cold
+self-hosted runners so later runs can reuse downloaded packages. The AWS
+simulator job retains its separate 40-minute limit.
+
 ## Turbo cache prune
 
 `turbo-cache-prune.mts [repoRoot]` runs before the Turbo cache save and uses
