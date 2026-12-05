@@ -1394,7 +1394,8 @@ ties, and rejection when quote, binding, authority or policy evidence changes
 before reservation. `YardReservationEvidence` separately models matching
 reservation evidence and retaining a hold for reconciliation on rejection.
 `YardQuoteFinalization` checks quote evidence changing during reservation and
-the final freshness check before issuing a receipt.
+the final freshness check before issuing a receipt. `YardBudgetDisclosure`
+checks the disclosed budget path against complete, mutually exclusive evidence.
 These models do not prove the implementation or external quotes.
 
 The CLI's built-in local-host authority attests the local provider's zero service
