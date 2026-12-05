@@ -6,6 +6,7 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
+      - "packages/economics/backend-routing/**"
       - "packages/core/control-plane/**"
       - "packages/*/core/**"
       - "packages/core/**"
@@ -45,6 +46,7 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
+      - "packages/economics/backend-routing/**"
       - "packages/core/control-plane/**"
       - "packages/*/core/**"
       - "packages/core/**"
@@ -310,6 +312,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-dead-letter.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-messaging-budget.mts
           node --experimental-strip-types packages/core/kernel/model/check-messaging-settlement.mts
           node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts
