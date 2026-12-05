@@ -4,6 +4,7 @@ import { LOCAL_HOST_PROVIDER_ID } from "../src/local-host.js";
 import type { BrokerCatalogDefinition } from "../src/types.js";
 import {
 	buildDeploymentRequestFromParts,
+	prepareYardHostingWork,
 	resolveBindleDeployment,
 } from "../src/yard-placement/deploy.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
@@ -45,6 +46,43 @@ describe("Yard residual placement evidence", () => {
 		unknown.cost = { ...unknown.cost, pricingStatus: "unknown" };
 		const result = await resolve([unknown, definition("paid", "1")]);
 		expect(result.outcome).toBe("rejected");
+	});
+
+	it("refuses an unpriced local placement without independent hosting budget evidence", async () => {
+		const unknown = definition("unknown", "0");
+		unknown.cost.pricingStatus = "unknown";
+		const result = await resolve([unknown]);
+		expect(result.outcome).toBe("rejected");
+		expect(result.placements).toEqual([]);
+	});
+
+	it("does not choose among multiple unpriced Yard definitions by catalog order", () => {
+		const first = definition("first", "0");
+		first.cost.pricingStatus = "unknown";
+		const second = definition("second", "1");
+		const request = buildDeploymentRequestFromParts({
+			bindleName: "shop",
+			ownerTenantId: "tenant",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+			resources: [{ resourceId: "api", port: "service", features: [] }],
+		});
+		for (const definitions of [
+			[first, second],
+			[second, first],
+		]) {
+			const plan = prepareYardHostingWork({
+				request,
+				brokerId: "broker:test",
+				ownerTenantId: "tenant",
+				yardId: "yard:a",
+				providerId: LOCAL_HOST_PROVIDER_ID,
+				catalog: {
+					catalogHash: "sha256:catalog",
+					definitions: () => definitions,
+				},
+			});
+			expect(plan).toMatchObject({ code: "catalog-price-unavailable" });
+		}
 	});
 
 	it("rejects pricing status changed during capability evaluation", async () => {
