@@ -339,10 +339,12 @@ other non-domain modules, about 1.3 GB) and `tsconfig.domain-build.json`
 project needed about 2.15 GB. Together they emit the same `dist/` files. Keep
 each project under roughly 1.8 GB (`tsc --extendedDiagnostics` reports
 `Memory used`); split a project again before it approaches the 2.3 GB CI cap.
-It also checks that a cloud resource actor's durable apply and destroy
-generations reach the Rivet adapter's trusted route resolver unchanged. The
-fixture supplies a host classification and a priced settlement verifier that
-refuses every claim, so its budget holds never settle.
+The build-partition test checks that the three project file sets cover every
+adapter source in the full TypeScript project.
+The root integration test also checks that a cloud resource actor's durable
+apply and destroy generations reach the Rivet adapter's trusted route resolver
+unchanged. The fixture supplies a host classification and a priced settlement
+verifier that refuses every claim, so its budget holds never settle.
 Its stub RunnerPool provider does not read, build or upload `main`, so the
 fixture's empty source classification applies only to that stub. A production
 RunnerPool that builds source must list its complete source requirements and
