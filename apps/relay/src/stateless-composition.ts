@@ -737,10 +737,6 @@ export async function composeStatelessRelay(
 				case "manual":
 					await repair();
 					return;
-				case "wakeup":
-					// A pre-4b relay's inbox wakeup: this relay has no inbox.
-					log({ event: "hobo_ci_legacy_wakeup_acknowledged" });
-					return;
 			}
 		} finally {
 			await fleet.flushUsage().catch(() => undefined);

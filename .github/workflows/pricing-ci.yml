@@ -6,6 +6,7 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
+      - "packages/economics/backend-routing/**"
       - "packages/core/control-plane/**"
       - "packages/*/core/**"
       - "packages/core/**"
@@ -18,6 +19,7 @@ on:
       - "pnpm-workspace.yaml"
       - "packages/core/kernel/**"
       - "packages/data/core/**"
+      - "packages/data/sqlite/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
@@ -45,6 +47,7 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
+      - "packages/economics/backend-routing/**"
       - "packages/core/control-plane/**"
       - "packages/*/core/**"
       - "packages/core/**"
@@ -57,6 +60,7 @@ on:
       - "pnpm-workspace.yaml"
       - "packages/core/kernel/**"
       - "packages/data/core/**"
+      - "packages/data/sqlite/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
@@ -134,9 +138,9 @@ jobs:
           sparse-checkout: |
             .github/actions/route-runner
             scripts/ci/route-runner.mts
-            packages/ci/core/src/fleet-overflow.ts
-            scripts/ci/runner-routing.mts
             scripts/ci/pool-routing.mts
+            packages/ci/core/src/pool-authorization.ts
+            scripts/ci/runner-routing.mts
             .hobo/ci.json
       - id: route
         uses: ./.github/actions/route-runner
@@ -146,7 +150,7 @@ jobs:
   pricing-gate:
     name: "@hobo/economics-pricing affected gate"
     needs: route
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 60
     steps:
       - name: Bootstrap repo-local composite actions
@@ -303,6 +307,8 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
           node --experimental-strip-types packages/core/kernel/model/check-job-submission.mts
           node --experimental-strip-types packages/data/core/model/check-atomic-document-engine.mts
+          node --experimental-strip-types packages/data/sqlite/model/check-sqlite-document-executor.mts
+          node --experimental-strip-types packages/data/sqlite/model/check-sqlite-authority-capacity.mts
           node --experimental-strip-types packages/data/core/model/check-document-record-scope.mts
           node --experimental-strip-types packages/data/core/model/check-bindle-document-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
@@ -310,6 +316,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-dead-letter.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-messaging-budget.mts
           node --experimental-strip-types packages/core/kernel/model/check-messaging-settlement.mts
           node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts

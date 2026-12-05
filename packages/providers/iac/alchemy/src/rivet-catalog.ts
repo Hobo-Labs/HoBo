@@ -26,7 +26,7 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 	schedule:
 		"Rivet DurableObject alarms do not by themselves bind the dynamic HoBo scheduler port.",
 	project:
-		"Rivet pool ownership alone does not implement the HoBo project isolation port.",
+		"No Rivet namespace mapper was supplied. Its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
 	websocket:
 		"Rivet WebSocket is available, but HoBo websocket lifecycle, sending, broadcast and subscription are not bound.",
 	job: "HoBo job submission and completion are not bound to Rivet.",

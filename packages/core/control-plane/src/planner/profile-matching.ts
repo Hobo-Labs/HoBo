@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { BindleRequirements } from "@hobo/bindles";
 import {
 	BINDING_UNAVAILABLE_REMEDIATION,
@@ -22,11 +21,9 @@ import {
 } from "@hobo/manifest-profiles";
 import type { JsonBag, JsonObject, JsonValue } from "../json.js";
 import type { PlanRemediation } from "../plan-types.js";
-import {
-	type ResourceDefinitionVNext,
-	semanticsDigestInput,
-	toSelectionCandidate,
-} from "../registry/resource-definition-vnext.js";
+import type { ResourceDefinition } from "../registry/catalog.js";
+import { profileCatalogHash } from "../registry/profile-receipt.js";
+import { toSelectionCandidate } from "../registry/resource-definition.js";
 
 export class YardBindingParameterConflictError extends Error {
 	readonly code = "YARD_BINDING_PARAMETER_CONFLICT" as const;
@@ -97,7 +94,7 @@ export type ProfileMatchInput = {
 	readonly resourceName: string;
 	readonly requirement: CapabilityRequirement;
 	readonly profiles: CapabilityProfileRegistry;
-	readonly definitions: readonly ResourceDefinitionVNext[];
+	readonly definitions: readonly ResourceDefinition[];
 	readonly policy: TrustPolicy;
 	readonly nowMs: number;
 	readonly consumableBindingProfiles?: readonly string[];
@@ -106,7 +103,7 @@ export type ProfileMatchInput = {
 
 export type ProfileMatchAccepted = {
 	readonly ok: true;
-	readonly definition: ResourceDefinitionVNext;
+	readonly definition: ResourceDefinition;
 	readonly ranking: readonly string[];
 	readonly rejections: readonly ProfileMatchRejectionRecord[];
 	readonly catalogHash: string;
@@ -127,21 +124,6 @@ export type ProfileMatchRejected = {
 
 export type ProfileMatchOutcome = ProfileMatchAccepted | ProfileMatchRejected;
 
-export function profileCatalogHash(
-	definitions: readonly ResourceDefinitionVNext[],
-	profiles: CapabilityProfileRegistry,
-): string {
-	const entries = definitions
-		.map(semanticsDigestInput)
-		.filter((entry): entry is JsonObject => entry !== undefined)
-		.sort((a, b) => String(a.id).localeCompare(String(b.id)));
-	const payload = JSON.stringify({
-		profiles: profiles.digest,
-		definitions: entries,
-	});
-	return `sha256:${createHash("sha256").update(payload).digest("hex")}`;
-}
-
 type AttributedRejection = {
 	readonly rejection: YardBindingRejection;
 	readonly profile: string;
@@ -149,9 +131,9 @@ type AttributedRejection = {
 
 export function validateYardBindingOwnership(
 	yard: YardBindingContext,
-	definitions: readonly ResourceDefinitionVNext[],
+	definitions: readonly ResourceDefinition[],
 ): readonly AttributedRejection[] {
-	const byProduct = new Map<string, ResourceDefinitionVNext[]>();
+	const byProduct = new Map<string, ResourceDefinition[]>();
 	for (const definition of definitions) {
 		const productId = definition.semantics?.productId;
 		if (productId === undefined) continue;
@@ -217,7 +199,7 @@ type YardBindingGate = {
 function resolveYardBindingGate(
 	yard: YardBindingContext,
 	requiredProfileIds: readonly string[],
-	definitions: readonly ResourceDefinitionVNext[],
+	definitions: readonly ResourceDefinition[],
 ): YardBindingGate {
 	const wanted = new Set(requiredProfileIds);
 	const applicableRows = yard.bindings
@@ -226,7 +208,7 @@ function resolveYardBindingGate(
 		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 		.map(([, row]) => row);
 
-	const byProduct = new Map<string, ResourceDefinitionVNext[]>();
+	const byProduct = new Map<string, ResourceDefinition[]>();
 	for (const definition of definitions) {
 		const productId = definition.semantics?.productId;
 		if (productId === undefined) continue;
@@ -323,7 +305,7 @@ function pinnedConnectivity(
 }
 
 function realizationFor(
-	definition: ResourceDefinitionVNext,
+	definition: ResourceDefinition,
 	requiredProfileIds: readonly string[],
 	registry: CapabilityProfileRegistry,
 ): "native" | "pack" | "bridge" {
@@ -389,10 +371,11 @@ export function matchCapabilityRequirement(
 	input: ProfileMatchInput,
 ): ProfileMatchOutcome {
 	const catalogHash = profileCatalogHash(input.definitions, input.profiles);
-	const byId = new Map<string, ResourceDefinitionVNext>();
+	const byId = new Map<string, ResourceDefinition>();
 	const candidates: SelectionCandidate[] = [];
 	for (const definition of input.definitions) {
 		const candidate = toSelectionCandidate(definition);
+
 		if (candidate === undefined) continue;
 		byId.set(definition.id, definition);
 		candidates.push(candidate);
@@ -534,9 +517,7 @@ export function matchCapabilityRequirement(
 		};
 	}
 
-	const winner = byId.get(
-		result.winner.definitionId,
-	) as ResourceDefinitionVNext;
+	const winner = byId.get(result.winner.definitionId) as ResourceDefinition;
 	const runnerUp = result.ranked[1];
 	const tie =
 		runnerUp !== undefined &&

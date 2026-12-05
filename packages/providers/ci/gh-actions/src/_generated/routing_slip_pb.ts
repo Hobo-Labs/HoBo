@@ -13,16 +13,6 @@ export const file_routing_slip: GenFile = /*@__PURE__*/
   fileDesc("ChJyb3V0aW5nX3NsaXAucHJvdG8SEmhvYm8uY2kuZ2hfYWN0aW9ucyJAChBSb3V0aW5nU2xpcENsYXNzEg4KBnJ1bm5lchgBIAEoCRIMCgR0aWVyGAIgASgJEg4KBnJlYXNvbhgDIAEoCSIzChBSb3V0aW5nU2xpcFJlbGF5Eg8KB25vZGVfaWQYASABKAkSDgoGY29tbWl0GAIgASgJIqMCCgtSb3V0aW5nU2xpcBIPCgd2ZXJzaW9uGAEgASgNEhIKCnJlcG9zaXRvcnkYAiABKAkSEQoJaXNzdWVkX2F0GAMgASgJEhIKCmV4cGlyZXNfYXQYBCABKAkSPQoHY2xhc3NlcxgFIAMoCzIsLmhvYm8uY2kuZ2hfYWN0aW9ucy5Sb3V0aW5nU2xpcC5DbGFzc2VzRW50cnkSMwoFcmVsYXkYBiABKAsyJC5ob2JvLmNpLmdoX2FjdGlvbnMuUm91dGluZ1NsaXBSZWxheRpUCgxDbGFzc2VzRW50cnkSCwoDa2V5GAEgASgJEjMKBXZhbHVlGAIgASgLMiQuaG9iby5jaS5naF9hY3Rpb25zLlJvdXRpbmdTbGlwQ2xhc3M6AjgBYgZwcm90bzM");
 
 /**
- * Where one class of run goes. `tier` is `fleet`, `local` or `github`.
- * `reason` is one of:
- *   fleet-open   the fleet serves the class and has a free slot;
- *   fleet-busy   the fleet serves the class and every slot is taken by its
- *                own jobs (busy is never refusal);
- *   no-node      no live node serves the class's label;
- *   no-capacity  every node refuses for a reason other than its own jobs,
- *                and no external pool has a free runner;
- *   stalled      work was assigned to the label and nothing started for ten
- *                minutes;
  *   pinned       committed `runnerRouting.pin` decides.
  *
  * @generated from message hobo.ci.gh_actions.RoutingSlipClass

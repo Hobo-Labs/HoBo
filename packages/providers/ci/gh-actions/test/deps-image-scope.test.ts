@@ -160,15 +160,11 @@ describe("CI deps image push scope", () => {
 		// PR validation follows the chosen fleet or hosted runner; the publisher
 		// alone promotes the box's image after a green main run.
 		expect(depsJob.if).toContain("github.event_name == 'pull_request'");
-		expect(depsJob["runs-on"]).toContain("needs.route.outputs.tier == 'fleet'");
-		expect(depsJob["runs-on"]).toContain("needs.route.outputs.box_runner");
-		expect(depsJob["runs-on"]).toContain("needs.route.outputs.runner");
-		expect(depsJob["runs-on"]).toContain("'ubuntu-24.04'");
+		expect(depsJob["runs-on"]).toBe("${{ needs.route.outputs.runner }}");
+		expect(depsJob.if).toContain("needs.route.result == 'success'");
 		expect(job["runs-on"]).not.toContain("needs.route.outputs.runner");
 		expect(job["runs-on"]).toBe("ubuntu-24.04");
-		expect(mainPlan["runs-on"]).toBe(
-			"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}",
-		);
+		expect(mainPlan["runs-on"]).toBe("${{ needs.route.outputs.runner }}");
 		expect(JSON.stringify(mainPlan.steps)).toContain(
 			'\\"${HOBO_CI_PNPM_STORE_MOUNTED:-}\\" != \\"1\\"',
 		);
@@ -199,13 +195,11 @@ describe("CI deps image push scope", () => {
 				throw new Error(`unexpected route input: ${path}`);
 			});
 		};
-		expect(selected("fleet", "hobo", "hobo-local-host")).toBe(
-			"hobo-local-host",
-		);
+		expect(selected("fleet", "hobo", "hobo-local-host")).toBe("hobo");
 		expect(selected("fleet", "hobo", "")).toBe("hobo");
 		expect(selected("github", "ubuntu-24.04", "")).toBe("ubuntu-24.04");
-		expect(selected("local", "hobo-local-host", "")).toBe("ubuntu-24.04");
-		expect(selected("", "", "")).toBe("ubuntu-24.04");
+		expect(selected("local", "hobo-local-host", "")).toBe("hobo-local-host");
+		expect(selected("", "", "")).toBe("");
 		expect(depsJob.needs).toEqual(["route"]);
 		const build = depsJob.steps.find(
 			(step) => step.name === "Build deps image and verify offline install",

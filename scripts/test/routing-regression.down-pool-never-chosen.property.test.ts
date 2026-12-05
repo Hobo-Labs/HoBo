@@ -33,6 +33,7 @@ it("#3391: a down pool is never chosen, however many idle runners it lists (Boat
 					}),
 				);
 				const decision = await selfHostedLadder({
+					authorizePrepaid: async () => true,
 					read: readQueue(runnerPage({ label: "boat", idle }), failed),
 					repository: "o/r",
 					ownRunId: 99,

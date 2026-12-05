@@ -36,11 +36,7 @@ const pool = z
 	.meta({ id: "Pool" });
 const routing = z
 	.object({
-		strategy: z.enum([
-			"lowest-total-incremental-cost",
-			"min-cost",
-			"maximize-credits",
-		]),
+		strategy: z.enum(["min-cost", "maximize-credits"]),
 		noEligibleProvider: z.literal("queue"),
 		unknownAllocation: z.literal("zero"),
 	})
@@ -135,14 +131,18 @@ const policy = z
 		thresholds: z.array(threshold).max(100).optional(),
 	})
 	.strict()
-	.meta({ id: "Policy" });
-const partialPolicy = policy
-	.extend({
-		pool: z.union([pool.partial(), reference("pools")]).optional(),
-		routing: z.union([routing.partial(), reference("routing")]).optional(),
-		budget: z.union([budget.partial(), reference("budgets")]).optional(),
+	.refine((p) => !p.thresholds?.length || p.budgetPolicy !== undefined, {
+		message: "CI thresholds require a scoped budget policy",
 	})
-	.partial();
+	.meta({
+		id: "Policy",
+		if: {
+			required: ["thresholds"],
+			properties: { thresholds: { minItems: 1 } },
+		},
+		// biome-ignore lint/suspicious/noThenProperty: JSON Schema uses the "then" keyword with "if".
+		then: { required: ["budgetPolicy"] }, // oxlint-disable-line unicorn/no-thenable
+	});
 const jobAdmission = z.enum(["push", "pull"]);
 /** Worker lease journal: a local SQLite file, the only store. */
 const workerStore = z
@@ -199,10 +199,6 @@ const fields = z
 		secrets: z.union([secrets, reference("secrets")]).optional(),
 		policy,
 	})
-	.strict();
-const template = fields
-	.extend({ policy: partialPolicy.optional() })
-	.partial()
 	.strict();
 const registry = <T extends z.ZodType>(value: T) =>
 	z
@@ -272,16 +268,8 @@ export const CiProjectDocumentSchema = z
 		definitions: definitions.optional(),
 		/** Third-party runner providers. References only; never secret values. */
 		integrations: RunnerIntegrationsSchema.optional(),
-		templates: z
-			.record(name, template)
-			.refine((entries) => Object.keys(entries).length <= 32)
-			.meta({ maxProperties: 32 })
-			.optional(),
 		environments: z
-			.record(
-				name,
-				z.union([fields, template.extend({ extends: name }).strict()]),
-			)
+			.record(name, fields)
 			.refine((entries) => Object.keys(entries).length <= 32)
 			.meta({ maxProperties: 32 })
 			.optional(),
@@ -291,11 +279,7 @@ export const CiProjectDocumentSchema = z
 		 * and refuses credential values in it; the agent package owns its shape.
 		 */
 		agent: z.record(z.string(), z.json()).optional(),
-		/**
-		 * Committed routing policy (ADR-0181): labels, limits, the
-		 * box's slot split and the variables the relay retires. Read by the
-		 * route job and the box; never by the relay's environment selection.
-		 */
+
 		runnerRouting: RunnerRoutingSchema.optional(),
 
 		runnerOrder: RunnerOrderDocumentSchema.optional(),

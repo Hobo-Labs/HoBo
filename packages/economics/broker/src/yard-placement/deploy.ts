@@ -2141,6 +2141,15 @@ export function parseBindleDeploymentRequest(
 		validateRequestedCampLayout(raw.camp.layout, "camp.layout");
 	}
 
+	const campLayout = isJsonObject(raw.camp) ? raw.camp.layout : undefined;
+	if (
+		isJsonObject(campLayout) &&
+		campLayout.envType !== undefined &&
+		(!isJsonString(campLayout.envType) ||
+			campLayout.envType.trim().length === 0)
+	) {
+		throw new TypeError("camp layout envType must be a non-blank string");
+	}
 	return Object.freeze({
 		schemaVersion: BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
 		requestId: raw.requestId,

@@ -204,6 +204,24 @@ describe("release OCI app staging", () => {
 		}
 	});
 
+	it("resolves an explicitly configured store to pnpm's versioned path", () => {
+		const configured = mkdtempSync(join(tmpdir(), "hobo-configured-store-"));
+		try {
+			const env = { ...process.env, npm_config_store_dir: configured };
+			const storeDir = releasePnpmStore(root, env);
+			const result = spawnSync("pnpm", ["store", "path", "--silent"], {
+				cwd: root,
+				encoding: "utf8",
+				env,
+			});
+			expect(result.status, result.stderr).toBe(0);
+			expect(storeDir).toBe(result.stdout.trim());
+			expect(storeDir).not.toBe(configured);
+		} finally {
+			rmSync(configured, { recursive: true, force: true });
+		}
+	});
+
 	it("keeps in-repo staging and default imports without a store", () => {
 		expect(releaseOciStagingLocation("hobo-cli", { root, env: {} })).toEqual({
 			stagingRoot: join(root, "deploy/release/images/.staging/hobo-cli"),

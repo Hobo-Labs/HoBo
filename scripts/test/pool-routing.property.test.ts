@@ -7,7 +7,6 @@ import {
 	drawFor,
 	eligiblePools,
 	HOSTED_FALLBACK_RUNNER,
-	normalizeRouteRequest,
 	type PoolHealthState,
 	type PoolObservation,
 	poolStanding,
@@ -257,7 +256,6 @@ describe("pool-routing engine conforms to PoolRouting.tla", () => {
 			}),
 			fc.record({
 				kind: fc.constant("pick" as const),
-				mode: fc.constantFrom("auto", "boat"),
 				draw: fc.double({ min: 0, max: 1, maxExcluded: true, noNaN: true }),
 			}),
 		);
@@ -290,11 +288,6 @@ describe("pool-routing engine conforms to PoolRouting.tla", () => {
 								state.free[action.pool] = (state.free[action.pool] ?? 0) + 1;
 							}
 						} else {
-							assert.equal(
-								normalizeRouteRequest(action.mode),
-								"auto",
-								"BoatIsAuto",
-							);
 							const out = engineOutcome(state, action.draw);
 							const total = modelTotal(state, FLEET);
 							assert.equal(
@@ -321,12 +314,6 @@ describe("pool-routing engine conforms to PoolRouting.tla", () => {
 			),
 			{ seed: SEED + 2, numRuns: 150 },
 		);
-	});
-
-	it("routes a pin or dispatch of boat exactly as auto", () => {
-		assert.equal(normalizeRouteRequest("boat"), "auto");
-		for (const mode of ["auto", "fleet", "local", "github"] as const)
-			assert.equal(normalizeRouteRequest(mode), mode);
 	});
 
 	it("never counts a malformed slot count", () => {

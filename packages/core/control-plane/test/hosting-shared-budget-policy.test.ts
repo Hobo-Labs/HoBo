@@ -55,8 +55,6 @@ function quote(
 		entitlementId: "",
 		minimumQuantity: 0,
 		roundUpQuantity: false,
-		fixedCostMicros: 0,
-		transitionCostMicros: 0,
 		...changes,
 	};
 }
@@ -270,11 +268,13 @@ describe("shared hosting BudgetPolicy", () => {
 		).toBe(false);
 	});
 
-	it("applies the lower legacy/common ceiling and never treats a hard zero as missing", () => {
+	it("applies the lower cost-availability and shared ceiling and never treats a hard zero as missing", () => {
 		const shared = policy({ limitMicros: 100 });
 		expect(
 			manifestHostingPolicy(
-				manifest(shared, ["app"], { budget: { hardLimitUsd: 0.00005 } }),
+				manifest(shared, ["app"], {
+					costAvailabilityProfile: { budgetUsd: 0.00005 },
+				}),
 			).hardLimitMicros,
 		).toBe(50);
 		const zero = evidence(policy({ limitMicros: 0 }));
@@ -416,11 +416,11 @@ describe("shared hosting BudgetPolicy", () => {
 		);
 	});
 
-	it("preserves legacy manifests and financial evidence without common policy", () => {
+	it("plans from trusted financial evidence when the manifest declares no shared policy", () => {
 		const input = evidence();
-		const { budgetPolicy: _policy, ...legacy } = input;
+		const { budgetPolicy: _policy, ...funding } = input;
 		expect(
-			createHostingPlanningPass(legacy).commit("app", definition)
+			createHostingPlanningPass(funding).commit("app", definition)
 				.reservedMicros,
 		).toBe(60);
 	});

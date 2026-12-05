@@ -283,3 +283,33 @@ Gates protecting this package: TypeScript (`strict`,
 `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), the protobuf records
 and CUE invariants in `data-models/`, the Pact contract, and the conformance
 kit.
+
+The optional SQLite document executor uses a host-supplied asynchronous database
+with atomic, serialized transactions. The host initializes its schema with
+`initializeSqliteDocumentDatabase`, owns and fences the database incarnation,
+authenticates each operation synchronously, bounds its own authorization work,
+and enforces a storage quota. A promise returned by the authorization callback
+is denied; a native promise is observed to avoid an unhandled rejection. Reads
+do not create schema or mutate the database. Batch size, key and value sizes,
+in-flight work, and timeouts have explicit limits. The executor checks the
+runtime clock after synchronous authority checks, before database dispatch and
+before disclosure. A timed-out mutation or a response denied after dispatch has
+an unknown outcome and must be reconciled; its capacity slot stays occupied until
+the underlying database operation settles.
+
+The finite `SqliteDocumentExecutor` model checks concurrent capacity, dispatch
+and disclosure authorization, expiration before dispatch and disclosure, lost
+replies and late commits. It assumes the host's transaction and authorization
+implementations behave as specified; it does not prove the implementation,
+SQLite or a provider. The model assumes a clock that reflects elapsed time.
+Synchronous callbacks must return before a deadline can be observed, and some
+runtimes freeze their clock during synchronous execution. The host must bound
+callback work independently; the executor cannot preempt a blocking callback.
+
+The executor reserves capacity before calling its synchronous authority. A
+promise returned in error is denied and retains its slot until it settles; an
+unrecognized object is denied and quarantines the slot. Reentrant authority
+calls therefore cannot exceed the configured capacity. The finite
+`SqliteAuthorityCapacity` model checks slot accounting for callbacks, provider
+work and pending asynchronous decisions; it assumes the synchronous callback
+returns control to the event loop.
