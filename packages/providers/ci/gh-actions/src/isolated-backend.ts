@@ -1,4 +1,5 @@
-import { isIsolatedProvider, type Lease, type Offer } from "@hobo/ci-core";
+import type { Lease, Offer } from "@hobo/ci-core";
+import { isIsolatedProvider } from "./runner-tiers.js";
 
 export function isSandboxOffer(
 	offer: Pick<Offer, "provider" | "backend">,

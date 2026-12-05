@@ -3,6 +3,11 @@ import { clone, toJsonString } from "@bufbuild/protobuf";
 import { first } from "@hobo/core/total-access";
 import { compareDecimal, type Decimal } from "@hobo/economics-pricing";
 import {
+	isProviderYard,
+	type ProviderYard,
+	yardToContract,
+} from "@hobo/stations/yard";
+import {
 	assertBudgetQuoteCapacity,
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
@@ -276,7 +281,6 @@ export interface YardFirstPlacementDeps {
 	readonly connectors?: ReadonlyMap<string, YardGenerationConnector>;
 	/** Seed a ready local yard when inventory is empty (zero-config path). */
 	readonly seedLocalYard?: boolean;
-	/** Provider event-store fold resolvers (default: local+azure+aws+gcp). */
 	readonly foldResolvers?: readonly YardEventStoreFoldResolver[];
 	/** Prior event log for crash-resume / replay. */
 	readonly priorEvents?: readonly YardEvent[];
@@ -2638,8 +2642,7 @@ export function buildDeploymentRequestFromParts(options: {
 	readonly bindleName: string;
 	readonly manifestHash?: ContentHash;
 	readonly requirements?: BindleDeploymentRequest["bindleRequirements"];
-	readonly yardId?: string;
-	readonly providerId?: string;
+	readonly yard: ProviderYard;
 	readonly selectionMode?: YardPlacementRequest["selectionMode"];
 	readonly allowGeneration?: boolean;
 	readonly resources: BindleDeploymentRequest["resources"];
@@ -2653,20 +2656,15 @@ export function buildDeploymentRequestFromParts(options: {
 		runtimes: [],
 		labels: {},
 	};
-	const isLocal =
-		!options.providerId ||
-		options.providerId === "local" ||
-		options.providerId === "@hobo/provider-local-host";
-	const layout = parseYardLayout({
-		...(options.providerId ? { providerId: options.providerId } : undefined),
-		// Local zero-config hosts only; cloud yards declare their own substrate.
-		...(isLocal
-			? { componentHosts: ["local", "wasm", "oci"] }
-			: { componentHosts: [] }),
-	});
-	const mode =
-		options.selectionMode ??
-		(options.yardId ? "exact" : "compatible-or-generate");
+	const yard = options.yard;
+	if (!isProviderYard(yard)) {
+		throw new TypeError(
+			"Broker placement requires an imported provider Yard with executable mappings",
+		);
+	}
+	const layout = parseYardLayout(cloneAsJson(yardToContract(yard)));
+	const requestedYardId = `yard:${yard.name}`;
+	const mode = options.selectionMode ?? "exact";
 	return parseBindleDeploymentRequest(
 		cloneAsJson({
 			schemaVersion: BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
@@ -2677,7 +2675,7 @@ export function buildDeploymentRequestFromParts(options: {
 			yard: {
 				requestId: `yard-${requestId}`,
 				selectionMode: mode,
-				...(options.yardId ? { requestedYardId: options.yardId } : undefined),
+				requestedYardId,
 				requestedLayout: layout,
 				bindleManifestHash:
 					options.manifestHash ?? contentHashOf(options.bindleName),

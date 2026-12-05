@@ -24,6 +24,9 @@
 		"test": "vitest run",
 		"test:deep": "vitest run --config vitest.deep.config.ts"
 	},
+	"dependencies": {
+		"@hobo/secrets-locators": "workspace:*"
+	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",

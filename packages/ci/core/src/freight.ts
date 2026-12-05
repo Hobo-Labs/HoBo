@@ -13,6 +13,7 @@
 // contract between them, not a shared module. Parse, don't validate: nothing
 // leaves this module as a manifest without passing `writeCiFreightManifest`.
 import { createHash } from "node:crypto";
+import { containsProviderCredential } from "@hobo/secrets-locators/credential-patterns";
 import type { PipelineArtifact } from "./_generated/ci_pb.js";
 import { createArtifact } from "./execution.js";
 
@@ -202,11 +203,7 @@ const MAX_TEXT = 1024;
 // The credential shapes @hobo/cd refuses (I9). Matching refuses; nothing is redacted.
 const SECRET_PATTERNS: readonly RegExp[] = [
 	/[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i,
-	/\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
-	/\bgithub_pat_[A-Za-z0-9_]{30,}\b/,
-	/\bglpat-[A-Za-z0-9_-]{20,}\b/,
-	/\bxox[abposr]-[A-Za-z0-9-]{10,}\b/,
-	/\bAKIA[0-9A-Z]{16}\b/,
+
 	/-----BEGIN [A-Z ]*PRIVATE KEY-----/,
 	/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
 ];
@@ -241,7 +238,10 @@ function checkText(subject: string, value: string, out: CiFreightReason[]) {
 		out.push(invalid(subject, `${subject} exceeds ${MAX_TEXT} characters`));
 	else if (CONTROL.test(value))
 		out.push(invalid(subject, `${subject} contains control characters`));
-	else if (SECRET_PATTERNS.some((pattern) => pattern.test(value)))
+	else if (
+		containsProviderCredential(value) ||
+		SECRET_PATTERNS.some((pattern) => pattern.test(value))
+	)
 		out.push({
 			code: CI_FREIGHT_REASON.secretInRecord,
 			message: `${subject} carries credential material; Freight records are secret-free`,
@@ -664,11 +664,6 @@ export type CiFreightResult = Readonly<{
 	}>;
 }>;
 
-/**
- * The structural shape of a passing `ci.PipelineResultObserved` lease for
- * these outputs, for a CI system that exposes outputs as files (GitHub
- * Actions artifacts) rather than through the @hobo/ci store.
- */
 export function ciFreightResult(
 	build: CiBuild,
 	outputs: readonly CiFreightOutput[],

@@ -1,6 +1,6 @@
 # `@hobo/fleet-authority`
 
-The HoBo Fleet authority service: the HTTP API, sign-in providers,
+The HoBo Fleet authority service: the HTTP API, sign-in,
 the composition of the recorder and registry projection, operations (key
 ceremony, rotation, backup, restore), the status feed and the witness. Its
 composition roots are `hobo-fleet-authority` and `hobo-fleet-witness`.
@@ -38,7 +38,7 @@ Each part has its own README next to its code.
   profiles from one `FleetAuthorityConfig` file, the identity pieces (RS256
   token issuer carrying the incarnation, assertion verifier, directory,
   accounts, tag-based fail-closed policy engine, decision recorder), the
-  `oidc`, `github` and `atproto` sign-in providers, and the binaries
+  sign-in factories imported by the operator, and the binaries
   `hobo-fleet-authority --config <file>` and `hobo-fleet-witness --config
   <file>` (OpenBao secret store only). The witness connects with the
   witness user's credentials and publishes its co-signatures through that
@@ -52,6 +52,8 @@ Each part has its own README next to its code.
   `oci-command` job to `SUCCEEDED` in the real `S1` sandbox; it fails rather
   than skips when either is missing. `pnpm run fleet:soak` brings up the
   high-availability profile of `deploy/fleet` and writes `fleet-soak.json`.
+The shipped authority binary imports sign-in factories from `@hobo/fleet-signin` and overlay credential minters from `@hobo/fleet-connectivity`. When embedding the authority, supply your own factories through `ProfileAdapters.signInFactories` and `overlayFactories`. Each configured provider ID must match an imported factory.
+
 ## Gates
 
 - **TypeScript:** `pnpm --filter @hobo/fleet-authority run build`.
