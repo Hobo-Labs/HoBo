@@ -1,7 +1,7 @@
 import type {
 	ResourcePricingDeclaration,
 	SdkResourceDefinition,
-} from "../src/resource.js";
+} from "../src/index.js";
 
 type Assert<Condition extends true> = Condition;
 export type UnknownMayOmitTerms = Assert<
@@ -44,7 +44,7 @@ export type UnknownResultHasNoPrice = Assert<
 export const unpricedResource = {
 	type: "kv",
 	with: { providerId: "example", cost: { pricingStatus: "unknown" } },
-} satisfies import("../src/resource.js").DefineResourceSpec;
+} satisfies import("../src/index.js").DefineResourceSpec;
 
 export function exposesPricing(resource: SdkResourceDefinition): boolean {
 	if (resource.cost.pricingStatus === "unknown") {
