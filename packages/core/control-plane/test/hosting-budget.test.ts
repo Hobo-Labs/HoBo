@@ -586,6 +586,28 @@ describe("budget-aware cloud hosting planning", () => {
 			expect(outcome.decision.rationale).toContain("cost optimum unclaimed");
 		}
 	});
+	it("orders close catalog prices exactly and does not report a false tie", () => {
+		const outcome = matchResource(
+			{
+				name: "app",
+				port: "compute",
+				require: [],
+				prefer: [],
+				negotiation: "require",
+				deps: [],
+				objective: "min-cost",
+			},
+			registry([
+				definition("a", "1.00000000000000001"),
+				definition("b", "1.00000000000000000"),
+			]),
+		);
+		expect(outcome.ok).toBe(true);
+		if (outcome.ok) {
+			expect(outcome.definition.id).toBe("b");
+			expect(outcome.decision.tie).toBe(false);
+		}
+	});
 	it("reports an unknown price without treating its absent unit as a conflicting priced unit", () => {
 		const unknown = definition("a", "", "unknown");
 		unknown.cost.pricingStatus = "unknown";
