@@ -63,17 +63,11 @@ function startServer(env: NodeJS.ProcessEnv) {
 	const child = spawn(launcher.command, launcher.args, {
 		cwd: REPO,
 		env: {
+			PATH: process.env.PATH,
+			HOME: config,
+			TMPDIR: process.env.TMPDIR,
 			...env,
 			XDG_STATE_HOME: path.join(config, "state"),
-			CLAUDE_CODE_REMOTE: env.CLAUDE_CODE_REMOTE ?? "",
-			CODESPACES: "",
-			GITPOD_WORKSPACE_ID: "",
-			CODER: "",
-			REMOTE_CONTAINERS: "",
-			DEVCONTAINER: "",
-			CLOUD_SHELL: "",
-			SSH_CONNECTION: "",
-			OTEL_EXPORTER_OTLP_ENDPOINT: "",
 		},
 		stdio: ["pipe", "pipe", "pipe"],
 	});
@@ -200,7 +194,6 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			}),
 		);
 		const server = startServer({
-			...process.env,
 			XDG_CONFIG_HOME: config,
 			CLAUDE_CODE_REMOTE: "true",
 			HOBO_VERCEL_CLI: vercelCli.cli,
@@ -366,7 +359,6 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			}),
 		);
 		const server = startServer({
-			...process.env,
 			XDG_CONFIG_HOME: config,
 			CLAUDE_CODE_REMOTE: "true",
 			HTTPS_PROXY: world.proxyUrl,
@@ -457,7 +449,6 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			}),
 		);
 		const server = startServer({
-			...process.env,
 			XDG_CONFIG_HOME: config,
 			CLAUDE_CODE_REMOTE: "true",
 			HOBO_OWNER_FORM_WAIT_MS: "1",
@@ -511,7 +502,6 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		const world = await startTlsWorld({ "app.infisical.com": api.handle });
 		const project = path.join(REPO, "packages/providers/ci/vercel");
 		const server = startServer({
-			...process.env,
 			XDG_CONFIG_HOME: config,
 			HTTPS_PROXY: world.proxyUrl,
 			https_proxy: world.proxyUrl,
@@ -608,7 +598,6 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			}),
 		);
 		const server = startServer({
-			...process.env,
 			XDG_CONFIG_HOME: config,
 			HTTPS_PROXY: world.proxyUrl,
 			https_proxy: world.proxyUrl,
