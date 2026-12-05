@@ -156,8 +156,15 @@ export function definitionsFor(
 		const manifestEntry = capsArray.find(
 			(entry) => entry.port === capability.port,
 		);
-		const costFact = costFacts.find((fact) => fact.port === capability.port);
-		const estimate = capability.estimateCost({ port: capability.port });
+		const matchingCosts = costFacts.filter(
+			(fact) => fact.port === capability.port,
+		);
+		if (matchingCosts.length > 1)
+			throw new Error(
+				`registry: ${provider.id}:${capability.port} has multiple price facts; select one complete price per capability`,
+			);
+		const source =
+			matchingCosts[0] ?? capability.estimateCost({ port: capability.port });
 		const features = Array.isArray(manifestEntry?.features)
 			? manifestEntry.features.filter(isJsonString)
 			: [];
@@ -165,12 +172,17 @@ export function definitionsFor(
 			? manifestEntry.regions.filter(isJsonString)
 			: [...provider.regions];
 
-		const marginalPrice = costFact?.marginalPrice ?? estimate.marginalPrice;
-		const sku = costFact?.sku ?? estimate.sku;
-		const unit = costFact?.unit ?? estimate.unit;
+		const { marginalPrice, sku, unit } = source;
 		const safeSku = isJsonString(sku) ? sku : "";
 		const safeUnit = isJsonString(unit) ? unit : "unknown";
 		const safePrice = isJsonString(marginalPrice) ? marginalPrice : "";
+		const providerStatus = parsePricingStatus(manifest.cost.pricingStatus);
+		const status =
+			source.pricingStatus !== undefined
+				? source.pricingStatus
+				: providerStatus === "verified-zero"
+					? undefined
+					: providerStatus;
 		return {
 			id: `${provider.id}:${capability.port}`,
 			...(isJsonString(manifestEntry?.productId) &&
@@ -191,9 +203,7 @@ export function definitionsFor(
 					safeSku,
 					safeUnit,
 					safePrice,
-					costFact?.pricingStatus ??
-						estimate.pricingStatus ??
-						manifest.cost.pricingStatus,
+					status,
 				),
 			},
 			satisfies: (req) => normalizeVerdict(capability.satisfies(req)),
