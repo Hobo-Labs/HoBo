@@ -53,23 +53,17 @@ export const ciCacheBindle = bindle("hobo-ci-cache", (b) => ({
 	cache: b.kv().allow("get", "set", "delete"),
 }));
 
-/** D1 is a provider-owned database; the Junction projects its cache adapter. */
-export const ciD1CacheBindle = bindle("hobo-ci-d1-cache", (b) => ({
-	cache: b.data().allow("read", "write", "query"),
-}));
+export function ciDatabaseCacheBindle(name = "hobo-ci-database-cache") {
+	return bindle(name, (b) => ({
+		cache: b.data().allow("read", "write", "query"),
+	}));
+}
 
-/** PostgreSQL remains in its provider Yard and crosses a Junction. */
-export const ciPostgresCacheBindle = bindle("hobo-ci-postgres-cache", (b) => ({
-	cache: b.data().allow("read", "write", "query"),
-}));
-
-/** Upstash owns the private bucket; the cache adapter crosses a Junction. */
-export const ciUpstashBlobCacheBindle = bindle(
-	"hobo-ci-upstash-blob-cache",
-	(b) => ({
+export function ciBucketCacheBindle(name = "hobo-ci-bucket-cache") {
+	return bindle(name, (b) => ({
 		cache: b.bucket().allow("read", "write"),
-	}),
-);
+	}));
+}
 
 /** A separate execution target for the configured CI job runner. */
 export const ciRunnerBindle = bindle("hobo-ci-runner", (b) => ({

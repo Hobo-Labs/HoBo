@@ -35,37 +35,7 @@ export type DataStoreOfferingId =
 	| "auth.identity-token"
 	| "tls.public-ca";
 
-/**
- * Data-store provider ids.
- *
- * Two grains coexist on purpose. `aws-rds`, `gcp-cloudsql` and `azure-sql` are
- * the original engine-agnostic *family* ids and keep parsing unchanged. The
- * `<vendor>-<product>` ids name one PostgreSQL product each, because the facts
- * a connection port needs (auth mode, pooler endpoint, CA, replication
- * direction) differ per product inside one family: RDS for PostgreSQL and
- * Aurora PostgreSQL are both "AWS" and are not interchangeable.
- * {@link DATA_STORE_PROVIDER_FAMILIES} records which product refines which
- * family.
- */
-export type DataStoreProvider =
-	| "sqlite-local"
-	| "cloudflare-d1"
-	| "supabase-postgres"
-	| "aws-rds"
-	| "gcp-cloudsql"
-	| "azure-sql"
-	| "neon-postgres"
-	| "prisma-postgres"
-	| "pgedge-cloud"
-	| "planetscale-postgres"
-	| "azure-postgres-flexible"
-	| "azure-horizondb"
-	| "aws-rds-postgres"
-	| "aws-aurora-postgres"
-	| "gcp-cloudsql-postgres"
-	| "gcp-alloydb"
-	| "self-hosted-postgres"
-	| "other";
+export type DataStoreProvider = string;
 
 export const DATA_STORE_ENGINES = Object.freeze([
 	"sqlite",
@@ -77,34 +47,6 @@ export const DATA_STORE_ENGINES = Object.freeze([
 ] as const);
 
 export type DataStoreEngine = (typeof DATA_STORE_ENGINES)[number];
-
-const PROVIDER_ENGINES: Readonly<Record<DataStoreProvider, DataStoreEngine>> =
-	Object.freeze({
-		"sqlite-local": "sqlite",
-		"cloudflare-d1": "sqlite",
-		"supabase-postgres": "postgres",
-		"aws-rds": "other",
-		"gcp-cloudsql": "other",
-		"azure-sql": "sqlserver",
-		"neon-postgres": "postgres",
-		"prisma-postgres": "postgres",
-		"pgedge-cloud": "postgres",
-		"planetscale-postgres": "postgres",
-		"azure-postgres-flexible": "postgres",
-		"azure-horizondb": "postgres",
-		"aws-rds-postgres": "postgres",
-		"aws-aurora-postgres": "postgres",
-		"gcp-cloudsql-postgres": "postgres",
-		"gcp-alloydb": "postgres",
-		"self-hosted-postgres": "postgres",
-		other: "other",
-	});
-
-export function engineOfDataStoreProvider(
-	provider: DataStoreProvider,
-): DataStoreEngine {
-	return PROVIDER_ENGINES[provider];
-}
 
 export type DataStoreOffering = ResourceOffering<DataStoreOfferingId>;
 
@@ -163,38 +105,8 @@ const OFFERINGS = new Set<DataStoreOfferingId>([
 	"tls.public-ca",
 ]);
 
-const PROVIDERS = new Set<DataStoreProvider>([
-	"sqlite-local",
-	"cloudflare-d1",
-	"supabase-postgres",
-	"aws-rds",
-	"gcp-cloudsql",
-	"azure-sql",
-	"neon-postgres",
-	"prisma-postgres",
-	"pgedge-cloud",
-	"planetscale-postgres",
-	"azure-postgres-flexible",
-	"azure-horizondb",
-	"aws-rds-postgres",
-	"aws-aurora-postgres",
-	"gcp-cloudsql-postgres",
-	"gcp-alloydb",
-	"self-hosted-postgres",
-	"other",
-]);
-
 export const DATA_STORE_OFFERING_IDS: readonly DataStoreOfferingId[] =
 	Object.freeze([...OFFERINGS]);
-
-export const DATA_STORE_PROVIDERS: readonly DataStoreProvider[] = Object.freeze(
-	[...PROVIDERS],
-);
-
-export const DATA_STORE_PROVIDER_FAMILIES = Object.freeze({
-	"aws-rds-postgres": "aws-rds",
-	"gcp-cloudsql-postgres": "gcp-cloudsql",
-} as const satisfies Partial<Record<DataStoreProvider, DataStoreProvider>>);
 
 const STABILITIES = new Set<OfferingStability>([
 	"stable",
@@ -228,7 +140,10 @@ export function parseDataStoreProvider(
 	value: JsonValue | undefined,
 	path = "provider",
 ): DataStoreProvider {
-	return enumValue(value, PROVIDERS, path, DataStoreOfferingParseError);
+	if (!isJsonString(value) || !/^[^\p{Z}\p{Cc}\uFEFF]+$/u.test(value)) {
+		throw new DataStoreOfferingParseError(path, "provider identifier", value);
+	}
+	return value;
 }
 
 export function parseDataStoreOffering(
