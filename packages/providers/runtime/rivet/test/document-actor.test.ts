@@ -281,6 +281,22 @@ it("runs the document-engine contract through the actor and checked client", asy
 			now: "2026-12-02T00:00:00.000Z",
 		});
 		expect(report.outcome).toBe("pass");
+		const key = "記録-😀";
+		const value = "こんにちは 🌍 e\u0301";
+		expect(await executor.insertIfAbsent(key, value)).toBe(true);
+		expect(await executor.get(key)).toBe(value);
+		const malformed = String.fromCharCode(0xd800);
+		await expect(
+			executor.insertIfAbsent("invalid", malformed),
+		).rejects.toMatchObject({
+			code: "invalid",
+		});
+		await expect(
+			actor.insert(context, "invalid", malformed),
+		).rejects.toMatchObject({
+			code: "invalid",
+		});
+		expect(await executor.get("invalid")).toBeUndefined();
 	} finally {
 		await f.raw.close();
 	}
