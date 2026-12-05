@@ -209,7 +209,7 @@ export class StationRouting extends Domain.Model(
 	},
 	{
 		description:
-			"Budget-driven progressive traffic routing and multi-cloud cutover between Vercel, Cloudflare, Hostinger, and Local backends.",
+			"Budget-driven progressive traffic routing and cutover between registered hosting backends.",
 	},
 ) {}
 

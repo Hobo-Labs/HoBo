@@ -1,5 +1,6 @@
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	ConfigurationSchema,
 	OfferSchema,
@@ -84,7 +85,10 @@ describe("isolated-container budget fallback", () => {
 				},
 			],
 		});
-		parseConfiguration(toJsonString(ConfigurationSchema, config));
+		parseConfiguration(
+			toJsonString(ConfigurationSchema, config),
+			githubCiProviders,
+		);
 		const account = config.accounts[0];
 		if (!account) throw new Error("missing account");
 		const isolatedOffers = account.offers.filter(
@@ -93,7 +97,9 @@ describe("isolated-container budget fallback", () => {
 				(offer.provider === "kubernetes" &&
 					offer.backend === "isolated-container"),
 		);
-		const choice = route({ ...account, offers: isolatedOffers }, [], now);
+		const choice = route({ ...account, offers: isolatedOffers }, [], now, {
+			providers: githubCiProviders,
+		});
 		expect(choice?.offer.id).toBe("free-worker");
 		expect(choice?.paidMicros).toBe(0);
 	});
@@ -128,11 +134,11 @@ describe("isolated-container budget fallback", () => {
 				}),
 			);
 		expect(
-			parseConfiguration(worker("hobo-box-worker")).accounts[0]?.offers[0]
-				?.provider,
+			parseConfiguration(worker("hobo-box-worker"), githubCiProviders)
+				.accounts[0]?.offers[0]?.provider,
 		).toBe("hobo-box-worker");
-		expect(() => parseConfiguration(worker("github"))).toThrow(
-			"native provider requires its matching execution backend",
-		);
+		expect(() =>
+			parseConfiguration(worker("github"), githubCiProviders),
+		).toThrow("native provider requires its matching execution backend");
 	});
 });

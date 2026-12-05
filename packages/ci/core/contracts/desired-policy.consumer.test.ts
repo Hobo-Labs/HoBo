@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import { defineCiPolicy } from "../src/policy.js";
 
 it("fulfills every authored policy consumer interaction", () => {
@@ -11,7 +12,7 @@ it("fulfills every authored policy consumer interaction", () => {
 	);
 	expect(pact.interactions).toHaveLength(1);
 	for (const interaction of pact.interactions) {
-		const result = defineCiPolicy(interaction.request.body);
+		const result = defineCiPolicy(interaction.request.body, githubCiProviders);
 		expect({
 			accountId: result.accountId,
 			connectionRef: result.providers[0]?.connectionRef,
