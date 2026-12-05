@@ -135,9 +135,6 @@ message YardPlacementReceipt {
   LocalHostingProof local_hosting_proof = 13;
   string budget_evaluation = 14;
   string funding_source = 15;
-  // JSON representation of every domain receipt field except content_hash.
-  // Its canonical content hash must match content_hash; the projection above
-  // must agree with the same fields in the body.
   string receipt_body_json = 16;
 }
 

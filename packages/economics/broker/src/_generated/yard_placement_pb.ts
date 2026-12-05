@@ -585,10 +585,6 @@ export type YardPlacementReceipt = Message<"hobo.broker.yard.YardPlacementReceip
   fundingSource: string;
 
   /**
-   * JSON representation of every domain receipt field except content_hash.
-   * Its canonical content hash must match content_hash; the projection above
-   * must agree with the same fields in the body.
-   *
    * @generated from field: string receipt_body_json = 16;
    */
   receiptBodyJson: string;
