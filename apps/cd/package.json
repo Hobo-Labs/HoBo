@@ -30,7 +30,12 @@
 		"@hobo/ci": "workspace:*",
 		"@hobo/junctions": "workspace:*",
 		"@hobo/yards": "workspace:*",
-		"zod": "4.3.6"
+		"zod": "4.3.6",
+		"@hobo/secrets-claim-adapters": "workspace:*",
+		"@hobo/iac-alchemy": "workspace:*",
+		"effect": "4.1.4",
+		"@hobo/cloud-vercel": "workspace:*",
+		"@hobo/yard-vercel": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/economics-backend-routing": "workspace:*",

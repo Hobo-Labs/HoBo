@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
 	type CapabilityBindingInput,
-	createConnectivityRegistry,
 	parseCapabilityBinding,
 	parseSecretRef,
-	STANDARD_CONNECTIVITY,
 } from "../src/index.js";
 
 const base: CapabilityBindingInput = {
@@ -27,7 +25,7 @@ const base: CapabilityBindingInput = {
 			role: "primary",
 		},
 	],
-	credentialRef: "vault://tenant/neon/db#connection",
+	credentialRef: "hobo-secret://tenant/neon/db#connection",
 	renewable: true,
 	rotationSupported: true,
 	revocationSupported: true,
@@ -37,8 +35,40 @@ const base: CapabilityBindingInput = {
 describe("capability binding", () => {
 	it("parses a postgres binding with a referenced credential", () => {
 		const binding = parseCapabilityBinding(base, parseSecretRef);
-		expect(binding.credentialRef).toBe("vault://tenant/neon/db#connection");
+		expect(binding.credentialRef).toBe(
+			"hobo-secret://tenant/neon/db#connection",
+		);
 		expect(binding.endpoints[0]?.addressRef.tls).toBe(true);
+	});
+
+	it("accepts provider-defined protocol identifiers", () => {
+		const endpoint = {
+			protocol: "example+mesh.v2",
+			addressRef: { host: "db.example.test", tls: true },
+		};
+		const result = parseCapabilityBinding(
+			{ ...base, endpoints: [endpoint] },
+			parseSecretRef,
+		);
+		expect(result.endpoints[0]?.protocol).toBe(endpoint.protocol);
+	});
+
+	it.each([
+		"null",
+		"123",
+		'["https"]',
+		'{"toString":null,"valueOf":null}',
+	])("refuses a non-string protocol from a wire binding (%s)", (wireProtocol) => {
+		const endpoint = {
+			protocol: JSON.parse(wireProtocol),
+			addressRef: { host: "db.example.test", tls: true },
+		};
+		expect(() =>
+			parseCapabilityBinding(
+				{ ...base, endpoints: [endpoint] },
+				parseSecretRef,
+			),
+		).toThrow(/protocol identifier/u);
 	});
 
 	it("keeps credential material out of the serialized binding", () => {
@@ -130,81 +160,5 @@ describe("capability binding", () => {
 			parseSecretRef,
 		);
 		expect(JSON.stringify(a)).toBe(JSON.stringify(b));
-	});
-});
-
-describe("connectivity resolution", () => {
-	const registry = createConnectivityRegistry(STANDARD_CONNECTIVITY);
-
-	it("resolves Hyperdrive for a Worker consuming a postgres binding", () => {
-		const resolved = registry.resolve({
-			bindingProfileRef: "binding.postgresql/v1",
-			runtimeModel: "serverless_faas",
-			providerId: "cloudflare",
-		});
-		expect(resolved.map((entry) => entry.id)).toEqual([
-			"cloudflare.postgres.hyperdrive/v1",
-			"cloudflare.postgres.neon-serverless/v1",
-		]);
-	});
-
-	it("treats Hyperdrive as connectivity, not as a database", () => {
-		const hyperdrive = STANDARD_CONNECTIVITY.find(
-			(entry) => entry.id === "cloudflare.postgres.hyperdrive/v1",
-		);
-		expect(hyperdrive?.projection).toBe("provider-binding");
-		expect(hyperdrive?.consumesBindingProfiles).toEqual([
-			"binding.postgresql/v1",
-		]);
-	});
-
-	it("does not offer a Cloudflare projection inside a Vercel yard", () => {
-		const resolved = registry.resolve({
-			bindingProfileRef: "binding.postgresql/v1",
-			runtimeModel: "serverless_faas",
-			providerId: "vercel",
-		});
-		expect(resolved.map((entry) => entry.id)).toEqual([
-			"vercel.postgres.environment-ref/v1",
-		]);
-	});
-
-	it("falls back to service-binding files for an OCI workload", () => {
-		const resolved = registry.resolve({
-			bindingProfileRef: "binding.postgresql/v1",
-			runtimeModel: "oci",
-		});
-		expect(resolved.map((entry) => entry.id)).toEqual([
-			"oci.service-binding-files/v1",
-		]);
-	});
-
-	it("returns nothing when no projection exists for the runtime", () => {
-		expect(
-			registry.resolve({
-				bindingProfileRef: "binding.s3/v1",
-				runtimeModel: "vm_iaas",
-			}),
-		).toEqual([]);
-	});
-
-	it("orders results deterministically regardless of registration order", () => {
-		const reversed = createConnectivityRegistry(
-			[...STANDARD_CONNECTIVITY].reverse(),
-		);
-		expect(reversed.list().map((e) => e.id)).toEqual(
-			registry.list().map((e) => e.id),
-		);
-	});
-
-	it("rejects duplicate implementation ids", () => {
-		expect(() =>
-			createConnectivityRegistry([
-				// SAFETY: duplicate entries are intentionally supplied to test rejection.
-				STANDARD_CONNECTIVITY[0] as never,
-				// SAFETY: duplicate entries are intentionally supplied to test rejection.
-				STANDARD_CONNECTIVITY[0] as never,
-			]),
-		).toThrow(/duplicate connectivity implementation/u);
 	});
 });

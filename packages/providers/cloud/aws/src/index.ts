@@ -50,6 +50,7 @@ export {
 	realizeResourcePlans,
 	resolveEquivalence,
 } from "./realize.js";
+export { AWS_REGION_JURISDICTIONS } from "./region-jurisdictions.js";
 export {
 	AWS_DYNAMODB_PRODUCT_ID,
 	AWS_LAMBDA_PRODUCT_ID,

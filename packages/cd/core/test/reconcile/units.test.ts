@@ -151,6 +151,12 @@ describe("drift decisions", () => {
 			true,
 		);
 		expect(isDataResource({ kind: "compute", classification: "" })).toBe(false);
+		expect(
+			isDataResource({ kind: "team:opaque-resource", classification: "" }),
+		).toBe(true);
+		expect(isDataResource({ kind: "hobo:compute", classification: "" })).toBe(
+			false,
+		);
 	});
 });
 
