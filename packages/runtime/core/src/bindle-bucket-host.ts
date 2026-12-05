@@ -222,7 +222,9 @@ export function createBindleBucketScope(
 		},
 	});
 	const store: AsyncBucketPort = Object.freeze({
-		async read(name: string): Promise<KvOutcome<BindleBucketObject | undefined>> {
+		async read(
+			name: string,
+		): Promise<KvOutcome<BindleBucketObject | undefined>> {
 			if (!nameOk(name)) return denied("invalid-argument");
 			const result = await scoped.store.get(key(name));
 			if (result.status !== "ok") return result;
