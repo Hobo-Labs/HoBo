@@ -370,11 +370,12 @@ executor. Call its `initialize()` method with host authorization before use;
 operations fail with `INITIALIZATION_REQUIRED` until it succeeds, and reads do
 not create tables. Initialization reserves one in-flight slot before authority
 checks and retains it through disclosure; additional attempts fail with
-`INITIALIZATION_PENDING`. Its deadline includes authority time, and an expired
-request does not start D1 work. A timeout or lost authorization after dispatch
-has an unknown outcome. A synchronous verifier cannot be preempted while it
-blocks the event loop. Verify the physical
-database, operation, keys and both authorization
+`INITIALIZATION_PENDING`. The executor checks the runtime clock after authority
+and before D1 dispatch. In deployed Cloudflare Workers, the clock does not
+advance during synchronous execution, so the host must independently bound
+verifier work; this check cannot establish its wall-clock duration. A timeout
+or lost authorization after dispatch has an unknown outcome. Verify the
+physical database, operation, keys and both authorization
 phases in the callback. The host must bind applications and reconcile unknown
 writes. Query and administration are unsupported. Include D1 storage and
 requests in supplied pricing; individual calls do not perform budget admission.
@@ -390,12 +391,14 @@ the application only the scoped `records` port.
 
 Workerd tests run the canonical document conformance suite and exercise D1
 batch rollback, lost responses, initialization reentry and deadline handling
-inside a Worker. The bounded
+inside a local Worker. Local workerd clocks advance during synchronous work;
+these tests do not prove a wall-clock bound on deployed Workers. The bounded
 `CloudflareD1DocumentBatch` model checks a two-write batch, denial and a lost
 reply. `CloudflareD1DocumentInit` checks initialization, reentry, authorization,
-deadlines and a late commit. `CloudflareD1DocumentVerifier` checks that an
-unexpected verifier result cannot be invoked repeatedly. These models assume
-D1 batch atomicity and do not prove Cloudflare's service. The provider-neutral
+deadlines and a late commit. It also exposes the late-dispatch scenario when a
+clock freezes during a synchronous verifier. `CloudflareD1DocumentVerifier`
+checks that an unexpected verifier result cannot be invoked repeatedly. These
+models assume D1 batch atomicity and do not prove Cloudflare's service. The provider-neutral
 `BindleDocumentGrants` and
 `DocumentRecordScope` models separately check scoped dispatch and disclosure.
 
