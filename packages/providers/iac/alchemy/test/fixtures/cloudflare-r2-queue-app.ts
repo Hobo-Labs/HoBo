@@ -1,8 +1,8 @@
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
 import { createCloudflareD1QueueWorkerHost } from "../../src/cloudflare-d1-queue.js";
 import {
-	type CloudflareBindleEntrypoint,
 	bindleCloudflareWorker,
+	type CloudflareBindleEntrypoint,
 	cloudflareBindings,
 } from "../../src/cloudflare-runtime.js";
 

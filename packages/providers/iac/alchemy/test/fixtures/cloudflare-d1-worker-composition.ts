@@ -12,8 +12,8 @@ import { createCloudflareD1DocumentWorkerHost } from "../../src/cloudflare-d1-do
 import { createCloudflareD1QueueWorkerHost } from "../../src/cloudflare-d1-queue.js";
 import { createCloudflareD1TopicWorkerHost } from "../../src/cloudflare-d1-topic-bus-runtime.js";
 import {
-	type CloudflareBindleEntrypoint,
 	bindleCloudflareWorker,
+	type CloudflareBindleEntrypoint,
 	cloudflareBindings,
 } from "../../src/cloudflare-runtime.js";
 
