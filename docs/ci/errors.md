@@ -1070,7 +1070,7 @@ Message:
 
 What to do:
 
-- Put the relay's configuration in the relay folder of the owner's own secret store (packages/providers/ci/vercel/CONFIG-SERVICE.md): the GitHub App's credentials go in with hobo ci app create --via-workflow, the owner's entries as its section What the folder holds lists. Re-run this workflow once they are there.
+- Put the relay's configuration in the relay folder of the owner's own secret store (apps/relay/CONFIG-SERVICE.md): the GitHub App's credentials go in with hobo ci app create --via-workflow, the owner's entries as its section What the folder holds lists. Re-run this workflow once they are there.
 
 ### HOBO_CI_DEPLOY_RELAY_NOT_READY
 
@@ -1100,10 +1100,10 @@ Messages:
 
 What to do:
 
-- The relay identity the owner's store binding names must trust this project's Vercel production OIDC tokens (OIDC Auth; packages/providers/ci/vercel/CONFIG-SERVICE.md). hobo ci secret-store verify checks the deploy identity by name.
+- The relay identity the owner's store binding names must trust this project's Vercel production OIDC tokens (OIDC Auth; apps/relay/CONFIG-SERVICE.md). hobo ci secret-store verify checks the deploy identity by name.
 - Check the store's status; the relay retries on every request, so re-run this workflow once it answers.
 - Read the deployment's runtime log (hobo_ci_relay_init_failed names the stage).
-- cache: the cache binding (deploy/yard.ts) is not reachable; executionHost: the Sandbox execution host is not configured; configService: the store stopped answering. packages/providers/ci/vercel/README.md lists each.
+- cache: the cache binding (deploy/yard.ts) is not reachable; executionHost: the Sandbox execution host is not configured; configService: the store stopped answering. apps/relay/README.md lists each.
 - The production domain is behind protection: under Standard Deployment Protection it is public, so the origin named is not this project's production domain, or the project protects all deployments. Name the production domain, or set the project's protection to Standard.
 - The production domain does not serve the relay; check the project's domains on Vercel.
 
@@ -1261,7 +1261,7 @@ Returned from `apps/cli/src/ci-relay-deploy.ts`.
 Message:
 
 ```text
---wait verifies {target} with probes of {…} at {origin}, which is not set to an https origin. Set it (packages/providers/ci/vercel/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).
+--wait verifies {target} with probes of {…} at {origin}, which is not set to an https origin. Set it (apps/relay/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).
 ```
 
 What to do: follow the message.

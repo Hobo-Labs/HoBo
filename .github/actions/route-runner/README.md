@@ -21,6 +21,10 @@ work by available capacity rather than a fixed provider priority. Waiting jobs
 and batch demand count against available capacity; unhealthy or unobserved
 pools do not become available merely because a queue is empty.
 
+For merge-group batches, demand is based on recent workflow runs and concurrent
+batches making a decision. A pool is eligible only if its unclaimed capacity
+can absorb the demand within two waves, regardless of hosted-runner load.
+
 A saturated same-repository pull-request batch draws first by unclaimed slots:
 free slots minus jobs already waiting on a registered pool's label
 (`divertSaturatedPrBatch`). If no admitted pool has an unclaimed slot, or the

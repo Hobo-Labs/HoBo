@@ -31,6 +31,7 @@ import {
 	fakeVercelCli,
 	readStagedBuilds,
 } from "./support/fake-providers.js";
+import { ceremonyProcessEnv } from "./support/smoke-env.js";
 import { startTlsWorld } from "./support/tls-world.js";
 
 // SMOKE: the real `hobo-mcp` binary, as the owner's host runs it on a remote
@@ -69,11 +70,7 @@ function ownerMachineEnv(): NodeJS.ProcessEnv {
 }
 type Message = z.infer<typeof message>;
 
-const RUNNER_SERVICE_ENV_PREFIXES = ["ACTIONS_", "TURBO_"] as const;
-
 function startServer(env: NodeJS.ProcessEnv) {
-	const config = env.XDG_CONFIG_HOME;
-	if (!config) throw new Error("A synthetic config directory is required.");
 	const launcher = z
 		.object({
 			mcpServers: z.object({
@@ -84,25 +81,7 @@ function startServer(env: NodeJS.ProcessEnv) {
 		.mcpServers.hobo;
 	const child = spawn(launcher.command, launcher.args, {
 		cwd: REPO,
-		env: {
-			...Object.fromEntries(
-				Object.entries(env).filter(
-					([name]) =>
-						!RUNNER_SERVICE_ENV_PREFIXES.some((prefix) =>
-							name.startsWith(prefix),
-						),
-				),
-			),
-			XDG_STATE_HOME: path.join(config, "state"),
-			CLAUDE_CODE_REMOTE: env.CLAUDE_CODE_REMOTE ?? "",
-			CODESPACES: "",
-			GITPOD_WORKSPACE_ID: "",
-			CODER: "",
-			REMOTE_CONTAINERS: "",
-			DEVCONTAINER: "",
-			CLOUD_SHELL: "",
-			SSH_CONNECTION: "",
-		},
+		env: ceremonyProcessEnv(env),
 		stdio: ["pipe", "pipe", "pipe"],
 	});
 	const inbox: Message[] = [];
@@ -230,6 +209,10 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		const server = startServer({
 			...ownerMachineEnv(),
 			XDG_CONFIG_HOME: config,
+			OTEL_EXPORTER_OTLP_ENDPOINT: "http://telemetry.invalid:4318",
+			ACTIONS_ID_TOKEN_REQUEST_URL: "http://telemetry.invalid:4318/token",
+			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-runner-token",
+			TURBO_API: "http://telemetry.invalid:4318",
 			CLAUDE_CODE_REMOTE: "true",
 			HOBO_VERCEL_CLI: vercelCli.cli,
 			GITHUB_HEAD_REF: process.env.GITHUB_HEAD_REF || "hobo-smoke",
@@ -396,6 +379,10 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		const server = startServer({
 			...ownerMachineEnv(),
 			XDG_CONFIG_HOME: config,
+			OTEL_EXPORTER_OTLP_ENDPOINT: "http://telemetry.invalid:4318",
+			ACTIONS_ID_TOKEN_REQUEST_URL: "http://telemetry.invalid:4318/token",
+			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-runner-token",
+			TURBO_API: "http://telemetry.invalid:4318",
 			CLAUDE_CODE_REMOTE: "true",
 			HTTPS_PROXY: world.proxyUrl,
 			https_proxy: world.proxyUrl,
@@ -537,7 +524,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		const config = mkdtempSync(path.join(tmpdir(), "hobo-smoke-config-"));
 		const api = await startFakeInfisical("org-1");
 		const world = await startTlsWorld({ "app.infisical.com": api.handle });
-		const project = path.join(REPO, "packages/providers/ci/vercel");
+		const project = path.join(REPO, "apps/relay");
 		const server = startServer({
 			...ownerMachineEnv(),
 			XDG_CONFIG_HOME: config,

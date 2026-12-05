@@ -664,7 +664,7 @@ export async function runCiRelayDeploy(
 	}
 	if (definition === null)
 		return usage(
-			"No Bindle found here. Run hobo ci deploy in the relay's project directory (the one with src/bindle.ts), or pass --cwd packages/providers/ci/vercel.",
+			"No Bindle found here. Run hobo ci deploy in the relay's project directory (the one with src/bindle.ts), or pass --cwd apps/relay.",
 		);
 	try {
 		assertNoBindleProviderSelection(definition);
@@ -808,7 +808,7 @@ export async function runCiRelayDeploy(
 		(!ROOT_DIRECTORY.test(rootDirectory) || rootDirectory.includes(".."))
 	)
 		return usage(
-			"--root-directory is a directory of the repository, such as packages/providers/ci/vercel.",
+			"--root-directory is a directory of the repository, such as apps/relay.",
 		);
 	const options: Omit<VercelDeployProviderOptions, "token" | "fetch"> = {
 		projectName: project,
@@ -930,7 +930,7 @@ export async function runCiRelayDeploy(
 		if (target === "production" || originGiven !== "")
 			return refused(
 				"HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET",
-				`--wait verifies ${target} with probes of ${RELAY_VERIFY_PATHS[target].join(" and ")} at ${origin}, which is not set to an https origin. Set it (packages/providers/ci/vercel/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).`,
+				`--wait verifies ${target} with probes of ${RELAY_VERIFY_PATHS[target].join(" and ")} at ${origin}, which is not set to an https origin. Set it (apps/relay/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).`,
 			);
 	}
 	if (target === "preview" && wait && originGiven === "" && sha === undefined)

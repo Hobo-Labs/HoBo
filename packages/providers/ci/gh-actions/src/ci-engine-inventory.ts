@@ -25,17 +25,32 @@ export function knownEngineIds(): readonly string[] {
 	);
 }
 
+const CI_ENGINE_APPS: Readonly<Record<string, readonly string[]>> =
+	Object.freeze({ vercel: ["apps", "relay"] });
+
+async function readable(path: string): Promise<boolean> {
+	try {
+		await access(path, constants.R_OK);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export async function inventoryCiEnginesFromRepository(
 	repositoryRoot: string,
 ): Promise<readonly string[]> {
 	const packagesDir = join(repositoryRoot, "packages", "providers", "ci");
-	let entries: string[];
-	try {
-		await access(packagesDir, constants.R_OK);
-		entries = await readdir(packagesDir);
-	} catch {
-		return [DEFAULT_CI_ENGINE_ID];
+	let entries: string[] = [];
+	if (await readable(packagesDir)) {
+		try {
+			entries = await readdir(packagesDir);
+		} catch {
+			entries = [];
+		}
 	}
+	for (const [engine, path] of Object.entries(CI_ENGINE_APPS))
+		if (await readable(join(repositoryRoot, ...path))) entries.push(engine);
 	const discovered = entries
 		.filter((name) => Object.hasOwn(CI_ENGINE_PACKAGE_IDS, name))
 		.map((name) => CI_ENGINE_PACKAGE_IDS[name])

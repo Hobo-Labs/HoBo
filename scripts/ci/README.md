@@ -20,12 +20,12 @@ runners can reuse the image-baked browsers under `/opt/pw-browsers`.
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `packages/providers/ci/vercel` at run time and starts `hobo-mcp` without the runner's
+names `apps/relay` at run time and starts `hobo-mcp` without the runner's
 `ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
 Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
-`packages/providers/ci/vercel` from the repository root, so it registers both.
+`apps/relay` from the repository root, so it registers both.
 The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
 `examples/try-site/apps` from the repository root, so it registers
 `@hobo/example-try-site` and `@hobo/site#test` orders that build first.
@@ -104,6 +104,19 @@ reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
 free slots and health (`pickEqualCapacityPool`). A `route: boat` request or pin
 is treated as `auto`. When no healthy fleet pool has capacity it uses
 `ubuntu-24.04`. See [the route action](../../.github/actions/route-runner/README.md).
+
+## Pricing integration gate
+
+The pull request pricing gate allows 60 minutes for dependency installation,
+builds and integration tests. It enables the pnpm store cache on cold
+self-hosted runners so later runs can reuse downloaded packages. The AWS
+simulator job retains its separate 40-minute limit.
+Alchemy's isolated adapter fixtures compile the same bounded adapter project
+as the package build; the separate domain project is not needed by those
+fixtures.
+The CLI owner-ceremony smoke fixture passes only its required process settings
+and uses a local Turbo cache, so inherited runner endpoints do not enter its
+synthetic network.
 
 ## Turbo cache prune
 
