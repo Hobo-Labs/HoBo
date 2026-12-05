@@ -2419,6 +2419,8 @@ function placeResourcesUnderYard(
 			sku: winner.sku,
 			unit: winner.unit,
 			marginalPrice: winner.priceText,
+			pricingStatus:
+				winner.pricingStatus === "verified-zero" ? "verified-zero" : "estimate",
 		});
 	}
 	try {
