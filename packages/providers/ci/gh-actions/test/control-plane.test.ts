@@ -54,7 +54,31 @@ function headers(token = TOKEN, revision?: number) {
 	return result;
 }
 function account(id = "tenant", budgetMicros = 1_000_000) {
-	return { id, budgetMicros, maxRuntimeMinutes: 9, startupMinutes: 1 };
+	return {
+		accountId: id,
+		tenantId: id,
+		pool: { label: "hobo", os: "linux", architecture: "x64" },
+		providers: [
+			{
+				id: "github",
+				kind: "github",
+				connectionRef: id,
+				runsOn: "ubuntu-24.04",
+			},
+		],
+		budget: {
+			scope: "ci-account",
+			currency: "USD",
+			limitMicros: budgetMicros,
+			period: "manual",
+			timeZone: "UTC",
+		},
+		routing: {
+			strategy: "min-cost",
+			noEligibleProvider: "queue",
+			unknownAllocation: "zero",
+		},
+	};
 }
 const setupRequest = {
 	repository: "widget/repo",
@@ -148,7 +172,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 			expect(result.account?.budgetMicros).toBe(budget);
 			expect(result.connections).toEqual([]);
 		}
-		const denied = await fetch(`${h.base}${root}/account`, {
+		const denied = await fetch(`${h.base}/ci/accounts/self/policy`, {
 			method: "PUT",
 			headers: headers(READ_TOKEN, 1),
 			body: JSON.stringify(account()),
@@ -176,7 +200,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 			{ body: "{", revision: 1, status: 400 },
 		];
 		for (const test of cases) {
-			const response = await fetch(`${h.base}${root}/account`, {
+			const response = await fetch(`${h.base}/ci/accounts/self/policy`, {
 				method: "PUT",
 				headers: headers(TOKEN, test.revision),
 				body: test.body,
@@ -188,7 +212,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 	});
 	it("returns a bounded 413 response for oversized authenticated policy input without committing it", async () => {
 		const h = await setup();
-		const response = await fetch(`${h.base}${root}/account`, {
+		const response = await fetch(`${h.base}/ci/accounts/self/policy`, {
 			method: "PUT",
 			headers: headers(TOKEN, 1),
 			body: " ".repeat(1024 * 1024 + 1),
@@ -206,7 +230,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 		];
 		const results = await Promise.all(
 			attempted.map((entry, index) =>
-				fetch(`${h.base}${root}/account`, {
+				fetch(`${h.base}/ci/accounts/self/policy`, {
 					method: "PUT",
 					headers: headers(index === 0 ? TOKEN : OTHER_TOKEN, 1),
 					body: JSON.stringify(entry),
@@ -217,7 +241,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 			200, 409,
 		]);
 		const loser = results.findIndex((response) => response.status === 409);
-		const retry = await fetch(`${h.base}${root}/account`, {
+		const retry = await fetch(`${h.base}/ci/accounts/self/policy`, {
 			method: "PUT",
 			headers: headers(loser === 0 ? TOKEN : OTHER_TOKEN, 2),
 			body: JSON.stringify(attempted[loser]),
@@ -247,7 +271,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 		});
 		const delayed = new Promise<number>((resolve, reject) => {
 			const pending = request(
-				`${h.base}${root}/account`,
+				`${h.base}/ci/accounts/self/policy`,
 				{
 					method: "PUT",
 					headers: {
@@ -264,20 +288,18 @@ describe("authenticated account control plane over actual HTTP", () => {
 			);
 			pending.once("error", reject);
 			pending.once("continue", () => {
-				pending.write('{"id":"tenant",');
+				pending.write("{");
 				began();
 			});
 			finish = () =>
-				pending.end(
-					'"budgetMicros":1000100,"maxRuntimeMinutes":9,"startupMinutes":1}',
-				);
+				pending.end(JSON.stringify(account("tenant", 1_000_100)).slice(1));
 			pending.flushHeaders();
 		});
 		await started;
 		try {
 			expect(
 				(
-					await fetch(`${h.base}${root}/account`, {
+					await fetch(`${h.base}/ci/accounts/self/policy`, {
 						method: "PUT",
 						headers: headers(OTHER_TOKEN, 1),
 						body: JSON.stringify(account("neighbor", 2_000_200)),
@@ -573,6 +595,7 @@ describe("authenticated account control plane over actual HTTP", () => {
 				observedAt: "2026-10-27T00:00:00Z",
 				validUntil: "2026-10-28T00:00:00Z",
 				sourceUrl: "https://example.test/account-usage",
+				backend: "gh-actions",
 				bridgeAcknowledged: true,
 			}),
 		);

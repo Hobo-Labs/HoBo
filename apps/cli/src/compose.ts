@@ -151,8 +151,8 @@ function asFetchHandler(
 	return value as FetchHandler;
 }
 
-import type { VercelFetch } from "./vercel-client.js";
-import { normalizeVercelTeamId } from "./vercel-client.js";
+import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
+import { normalizeVercelTeamId } from "@hobo/cloud-vercel/deployment-client";
 
 // @hobo/hobo — the composition root (apps layer). It wires HoBo's default
 // runtimes so the composed `hobo` binary runs the cloud verbs end to end in the
@@ -701,6 +701,7 @@ function createYardRuntimeOverStore(
 			) ||
 			Boolean(environment.VERCEL_TOKEN));
 	return {
+		deployment: { kind: "cloud" },
 		hostingBudgetRequired,
 		store,
 		actorHost: createInMemoryActorHost(),

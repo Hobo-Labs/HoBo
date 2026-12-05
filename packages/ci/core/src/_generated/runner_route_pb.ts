@@ -13,11 +13,6 @@ export const file_runner_route: GenFile = /*@__PURE__*/
   fileDesc("ChJydW5uZXJfcm91dGUucHJvdG8SB2hvYm8uY2kiVgoPUnVubmVyT3JkZXJTdGVwEgsKA2tleRgBIAEoCRIdChVtaW51dGVzX2xpbWl0X3BlcmNlbnQYAiABKA0SFwoPc3BlbmRfbGltaXRfdXNkGAMgASgNIkEKEVJ1bm5lclJldHJ5UG9saWN5Eg8KB2VuYWJsZWQYASABKAgSDgoGcnVubmVyGAIgASgJEgsKA21heBgDIAEoDSKqAQoLUnVubmVyT3JkZXISJwoFc3RlcHMYASADKAsyGC5ob2JvLmNpLlJ1bm5lck9yZGVyU3RlcBIbCg5za2lwX3VuaGVhbHRoeRgCIAEoCEgAiAEBEikKBXJldHJ5GAMgASgLMhouaG9iby5jaS5SdW5uZXJSZXRyeVBvbGljeRIXCg9hdXRvX3NpemVfdmNwdXMYBCABKA1CEQoPX3NraXBfdW5oZWFsdGh5Ii8KEFJ1bm5lclJlbGF5SW5wdXQSCwoDa2V5GAEgASgJEg4KBmxhYmVscxgCIAMoCSKGAgoSUnVubmVyUm91dGVSZXF1ZXN0EhIKCnJlcG9zaXRvcnkYASABKAkSDwoHcHJpdmF0ZRgCIAEoCBIRCgRmb3JrGAMgASgISACIAQESDQoFZXZlbnQYBCABKAkSDgoGcnVuX2lkGAUgASgEEhMKC3J1bl9hdHRlbXB0GAYgASgNEgsKA2pvYhgHIAEoCRIpCgZpbnB1dHMYCCADKAsyGS5ob2JvLmNpLlJ1bm5lclJlbGF5SW5wdXQSEAoIYWN0b3JfaWQYCSABKAkSGwoTdHJpZ2dlcmluZ19hY3Rvcl9pZBgKIAEoCRIUCgx3b3JrZmxvd19yZWYYCyABKAlCBwoFX2ZvcmsiPgoPUnVubmVyUm91dGVTa2lwEgsKA2tleRgBIAEoCRIOCgZyZWFzb24YAiABKAkSDgoGZGV0YWlsGAMgASgJIsUBChNSdW5uZXJSb3V0ZURlY2lzaW9uEg8KB291dGNvbWUYASABKAkSDgoGcnVubmVyGAIgASgJEgwKBHN0ZXAYAyABKAkSEgoKbWFjaGluZV9pZBgEIAEoCRIpCgdza2lwcGVkGAUgAygLMhguaG9iby5jaS5SdW5uZXJSb3V0ZVNraXASFAoMbm90X2luX29yZGVyGAYgAygJEg4KBnJlYXNvbhgHIAEoCRIaChJ1bmhlYWx0aHlfZmFsbGJhY2sYCCABKAhiBnByb3RvMw");
 
 /**
- * One step of a runner order. `key` is `fleet` (the HoBo isolated fleet),
- * `machine` (a connected machine or an adopted self-hosted runner), `github`
- * (GitHub-hosted) or a hosted provider id. A limit of zero means the step has
- * none.
- *
  * @generated from message hobo.ci.RunnerOrderStep
  */
 export type RunnerOrderStep = Message<"hobo.ci.RunnerOrderStep"> & {
@@ -27,9 +22,6 @@ export type RunnerOrderStep = Message<"hobo.ci.RunnerOrderStep"> & {
   key: string;
 
   /**
-   * `github` only: use it while the account is under this share of the
-   * Actions minutes its plan includes.
-   *
    * @generated from field: uint32 minutes_limit_percent = 2;
    */
   minutesLimitPercent: number;

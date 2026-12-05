@@ -24,8 +24,22 @@ export {
 	inferCapabilityUsage,
 	parseCapabilityGrant,
 } from "./capability/index.js";
+export {
+	CONFIG_SENSITIVITY,
+	type ConfigSensitivity,
+	sensitivityForField,
+	validateConfigFields,
+} from "./config-sensitivity.js";
 export type { Container } from "./container.js";
 export { createContainer } from "./container.js";
+export {
+	DELIVERY_RECONCILER_MODES,
+	type DeliveryPolicy,
+	DeliveryPolicyError,
+	type DeliveryPublisher,
+	type DeliveryReconcilerMode,
+	parseDeliveryPolicy,
+} from "./delivery-policy.js";
 export type {
 	CloudEvent,
 	EventEnvelope,
@@ -124,14 +138,6 @@ export {
 	parseActorCompoundKey,
 	parseLogicalActorIdentity,
 } from "./ports/actor-identity.js";
-// `./ports/aws-sigv4.js` is deliberately NOT re-exported here. `@hobo/core`'s
-// flagship surface is provider-neutral, and `validatePublicTypeSurface` fails
-// closed on a provider symbol or a provider credential field name reaching
-// `dist/index.d.ts` — `AwsCredentials.accessKeyId` is exactly what that guard
-// exists to catch. The SigV4 primitive is reached through the narrow
-// `@hobo/core/aws-sigv4` subpath declared in this package's `exports` instead,
-// so one copy of the algorithm serves `@hobo/connectivity` and the layer-2
-// AWS adapter without widening the neutral surface.
 export type {
 	ActorCommit,
 	ActorConcurrency,
@@ -173,6 +179,7 @@ export {
 	type BudgetScopeIdentity,
 	budgetScopeIdentityKey,
 	budgetThresholdSignalKey,
+	budgetThresholdUsd,
 	canonicalBudgetPolicyJson,
 	evaluateBudgetPolicy,
 	parseBudgetPolicy,
@@ -340,13 +347,10 @@ export type {
 export {
 	DATA_STORE_ENGINES,
 	DATA_STORE_OFFERING_IDS,
-	DATA_STORE_PROVIDER_FAMILIES,
-	DATA_STORE_PROVIDERS,
 	DATA_STORE_RESOURCE_CLASS,
 	DataStoreOfferingParseError,
 	DEFAULT_DATA_STORE_FALLBACKS,
 	dataStoreOffering,
-	engineOfDataStoreProvider,
 	matchDataStoreOfferings,
 	parseDataStoreFeatures,
 	parseDataStoreFidelity,
@@ -513,16 +517,10 @@ export {
 	SqliteBusyError,
 	StaleFenceError,
 	StorageWorkerTerminatedError,
-	UNFENCED_EPOCH,
+	UNCLAIMED_STREAM_EPOCH,
 	UnsupportedSchemaVersionError,
 } from "./ports/eventstore.js";
 export { createBoundedFetchTransport } from "./ports/fetch-http-transport.js";
-export {
-	GITHUB_APP_CREDENTIAL_SCHEME,
-	type GithubAppRepository,
-	githubAppInstallationRef,
-	parseGithubAppInstallationRef,
-} from "./ports/github-app-credential.js";
 export type {
 	HttpTransport,
 	TransportGuardErrorCode,
@@ -566,7 +564,9 @@ export {
 	parseJurisdictionId,
 	parseResidencyConstraint,
 	REGION_JURISDICTIONS,
+	type RegionJurisdictionCatalog,
 	TRANSFER_MECHANISMS,
+	withRegionJurisdictions,
 } from "./ports/jurisdiction.js";
 export type {
 	ActorPlacementMode,
@@ -653,15 +653,15 @@ export {
 	resolveResourceOfferings,
 } from "./ports/offering-resolution.js";
 export type {
-	FunnelPublishOptions,
-	FunnelPublishResult,
-	MagicDnsSplitConfig,
-	MagicDnsSplitResult,
+	GatewayPublishOptions,
+	GatewayPublishResult,
 	OverlayIdentity,
 	OverlayJoinOptions,
 	OverlayJoinResult,
 	OverlayNetwork,
 	OverlayProviderKind,
+	SplitDnsConfig,
+	SplitDnsResult,
 } from "./ports/overlay.js";
 export type {
 	DeploymentPhase,
@@ -773,6 +773,7 @@ export {
 	ResolverError,
 } from "./ports/resource-resolver.js";
 export type {
+	CloudNativeHostProvider,
 	FetchHandler,
 	HoboRuntimeHost,
 	HoboRuntimeHostKind,

@@ -4,7 +4,7 @@ import { camp } from "@hobo/camps";
 import type { HoboCli, YardRuntime } from "@hobo/commands";
 import { createComposedHoboCli, createDefaultYardRuntime } from "@hobo/cli";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
-import { type Yard, yard } from "@hobo/yards";
+import { type Yard, yard } from "@hobo/yards/catalog";
 
 // Self-hosting the Yard (control scope): instead of pointing the `hobo` CLI at
 // a provider-run control plane, the OPERATOR composes the whole Yard runtime
@@ -67,6 +67,7 @@ export function selfHostTopology(runtime: YardRuntime, dataDir: string): Yard {
 		provider: providerId,
 		camps: [
 			camp("prod", {
+		envType: "production",
 				runtimeRequirements: ["runtime-local", "event-store:sqlite"],
 				labels: { "hobo.dev/event-store-data-dir": dataDir },
 			}),

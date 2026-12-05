@@ -4,9 +4,15 @@ export const SELF_UPDATE_PATHS: readonly string[] = Object.freeze([
 	".hobo/ci.json",
 	"packages/economics/backend-routing",
 	"packages/core/bindles",
+	"packages/core/camps",
+	"packages/core/stations",
+	"packages/core/yards",
 	"packages/economics/broker",
 	"packages/ci/core",
 	"packages/providers/ci/gh-actions",
+	"packages/providers/ci/runner-catalog",
+	"packages/providers/secrets/locators",
+	"packages/manifest/bindings",
 	"packages/providers/iac/alchemy",
 	"packages/core/contracts",
 	"packages/core/kernel",
@@ -26,6 +32,7 @@ export const SELF_UPDATE_PATHS: readonly string[] = Object.freeze([
 	"pnpm-lock.yaml",
 	"scripts/lib/ci-runner-contract.mts",
 	"scripts/lib/deps-key.mts",
+	"scripts/lib/turbo-concurrency.ts",
 ]);
 export const SELF_UPDATE_REFUSAL_HOLD_MS = 24 * 60 * 60_000;
 export const SELF_UPDATE_CHECK_MS = 10 * 60_000;

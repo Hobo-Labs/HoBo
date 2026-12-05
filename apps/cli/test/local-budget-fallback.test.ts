@@ -57,7 +57,7 @@ function request(
 function command(runtime: BudgetRuntimeFixture, onStart: () => never) {
 	return createBrokerAwareUpCommand({
 		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: collection returns a stub before the Yard reads any other runtime fields.
-		runtime: runtime as never,
+		runtime: Object.assign(runtime, { store: { async *read() {} } }) as never,
 		env: {},
 		persistentLocal: true,
 		startLocalDeployment: async () => onStart(),

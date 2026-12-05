@@ -395,11 +395,12 @@ export function planShardCountBalanced(
 			return false;
 		return true;
 	};
-	while (count < max) {
+	const available = Math.min(max, units.length);
+	while (count < available) {
 		if (fits(count)) return count;
 		count += 1;
 	}
-	return max;
+	return available;
 }
 
 export function planShardCount(
@@ -1228,7 +1229,9 @@ export function turboTestGraph(
 	if (options?.scmBase) env.TURBO_SCM_BASE = options.scmBase;
 	const dry = spawnTurbo(turboArgs, env);
 	if (dry.status !== 0)
-		throw new Error(`turbo --dry=json failed:\n${dry.stderr}`);
+		throw new Error(
+			`turbo --dry=json failed: ${dry.error?.message ?? dry.stderr}`,
+		);
 	const parsed: Json = JSON.parse(dry.stdout);
 	if (!isObject(parsed) || !isList(parsed.tasks))
 		throw new Error("turbo --dry=json printed no task list");
@@ -1400,9 +1403,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	const targetSecondsArg = args.find((arg) =>
 		arg.startsWith("--target-seconds="),
 	);
-	const targetSeconds = Number(
-		/^--target-seconds=(\d+(?:\.\d+)?)$/u.exec(targetSecondsArg ?? "")?.[1],
-	);
+	const targetSeconds =
+		targetSecondsArg === undefined
+			? MAIN_WORKSPACE_SHARD_TARGET_SECONDS
+			: Number(
+					/^--target-seconds=(\d+(?:\.\d+)?)$/u.exec(targetSecondsArg)?.[1],
+				);
 	const shardCap = Number(/^--plan-shards=(\d+)$/u.exec(planShards ?? "")?.[1]);
 	if (planShards !== undefined && !(shardCap >= 1 && shardCap <= 64)) {
 		console.error(
@@ -1428,12 +1434,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	);
 	plan = alignPlanWithTurboAffectedFromEnv(plan, repo.workspaces);
 	if (planShards !== undefined) {
+		const durations = loadWorkspaceDurations();
 		const count = planShardCount(
 			plan,
 			shardCap,
 			targetSecondsArg
-				? { targetSeconds, workspaces: repo.workspaces, repo }
-				: { durations: loadWorkspaceDurations(), repo },
+				? { targetSeconds, workspaces: repo.workspaces, durations, repo }
+				: { durations, repo },
 		);
 		if (targetSecondsArg) {
 			const units = expandShardUnits(
@@ -1441,14 +1448,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 				plan.mode === "all"
 					? testWorkspaceUnits(plan, repo.workspaces)
 					: planUnits(plan, repo.workspaces),
-				loadWorkspaceDurations(),
+				durations,
 				repo,
 			);
 			const peak = maxShardLoadSeconds(
 				units,
 				loadWorkspaceDurations(),
 				count,
-				(unit) => shardUnitSeconds(plan, unit, repo, loadWorkspaceDurations()),
+				(unit) => shardUnitSeconds(plan, unit, repo, durations),
 			);
 			console.error(
 				`dependent-tests: balanced ${count} shard(s), peak ${peak.toFixed(1)}s (target ${targetSeconds}s)`,

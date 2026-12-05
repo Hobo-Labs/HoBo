@@ -149,8 +149,8 @@ describe("artifacts.cue", () => {
 				name: "api",
 				kind: ArtifactKind.OCI_IMAGE,
 				digest: `sha256:${"a".repeat(64)}`,
-				coordinate: `ghcr.io/acme/api@sha256:${"a".repeat(64)}`,
-				ecosystem: "oci",
+				coordinate: `registry.example/acme/api@sha256:${"a".repeat(64)}`,
+				ecosystem: "http",
 			}),
 		);
 		expect(vets("#ArtifactRef", ok)).toBe(true);
@@ -166,8 +166,11 @@ describe("artifacts.cue", () => {
 				coordinate: "https://bot:pw@registry.example/app",
 			}),
 		).toBe(false);
-		expect(vets("#ArtifactRef", { ...objectOf(ok), ecosystem: "hex" })).toBe(
+		expect(vets("#ArtifactRef", { ...objectOf(ok), ecosystem: "bad id" })).toBe(
 			false,
+		);
+		expect(vets("#ArtifactRef", { ...objectOf(ok), ecosystem: "hex" })).toBe(
+			true,
 		);
 		expect(
 			vets("#ArtifactRef", { ...objectOf(ok), payload: "inline bytes" }),
@@ -251,14 +254,14 @@ describe("artifacts.cue", () => {
 					create(ArtifactRefSchema, {
 						name: "a",
 						digest: `sha256:${"b".repeat(64)}`,
-						coordinate: "pkg:gem/absent@1.0.0",
-						ecosystem: "rubygems",
+						coordinate: "pkg:custom/absent@1.0.0",
+						ecosystem: "custom",
 					}),
 					create(ArtifactRefSchema, {
 						name: "b",
 						digest: `sha256:${"c".repeat(64)}`,
-						coordinate: "ghcr.io/acme/api:latest",
-						ecosystem: "oci",
+						coordinate: "https://example.test/unavailable",
+						ecosystem: "http",
 					}),
 				],
 			}),

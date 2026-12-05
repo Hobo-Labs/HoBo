@@ -1,6 +1,6 @@
 {
 	"ticketId": "cap_DDDDDDDDDDDDDDDDDDDDDD",
-	"name": "VERCEL_TOKEN",
+	"name": "DEPLOY_TOKEN",
 	"target": "deploy",
 	"channel": "loopback-page",
 	"state": "awaiting-owner",

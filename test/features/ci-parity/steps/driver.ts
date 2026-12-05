@@ -1,17 +1,7 @@
-import {
-	answerRelayJob,
-	NO_ROUTE_FACTS,
-	type RelayJobAnswer,
-	type RelayJobMessage,
-	type RelayMode,
-	type RouteFacts,
-	type RunnerRouteEvent,
-} from "../../../../packages/ci/core/src/index.js";
-import {
-	InMemoryRouteFactsSource,
-	InMemoryRouteJournal,
-	InMemoryRunnerOrderSource,
-} from "../../../../packages/ci/core/src/runner-order/testing.js";
+import { NO_ROUTE_FACTS, type RelayJobAnswer, type RelayJobMessage, type RelayMode, type RouteFacts, type RunnerRouteEvent } from "../../../../packages/ci/core/src/index.js";
+import { answerRelayJob } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
+import { InMemoryRouteFactsSource, InMemoryRouteJournal } from "../../../../packages/ci/core/src/runner-order/testing.js";
+import { InMemoryRunnerOrderSource } from "../../../../packages/providers/ci/gh-actions/src/runner-order-testing.js";
 
 export interface ParityDriver {
 	commitOrder(repository: string, runnerOrderJson: string): void;
