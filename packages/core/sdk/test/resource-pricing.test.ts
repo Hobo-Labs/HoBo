@@ -32,7 +32,11 @@ it.each([
 			type: "kv",
 			with: { providerId: "example", cost },
 		});
-		expect(resource.cost.pricingStatus).toBe("unknown");
+		expect(resource.cost).toMatchObject({
+			unit: "unknown",
+			marginalPrice: "",
+			pricingStatus: "unknown",
+		});
 	}
 });
 
@@ -200,4 +204,23 @@ it("rejects an unrecognized pricing status even when its terms are incomplete", 
 	expect(() =>
 		defineResource({ type: "kv", with: { providerId: "example", cost } }),
 	).toThrow(/with\.cost\.pricingStatus/);
+});
+
+it.each([
+	"sku",
+	"unit",
+	"marginalPrice",
+] as const)("normalizes a missing %s to an explicit unpriced catalog term", (field) => {
+	const cost = { sku: "rate", unit: "hour", marginalPrice: "1" };
+	Reflect.deleteProperty(cost, field);
+	const resource = defineResource({
+		type: "kv",
+		with: { providerId: "example", cost },
+	});
+	expect(resource.cost).toMatchObject({
+		sku: field === "sku" ? "" : "rate",
+		unit: field === "unit" ? "unknown" : "hour",
+		marginalPrice: "",
+		pricingStatus: "unknown",
+	});
 });

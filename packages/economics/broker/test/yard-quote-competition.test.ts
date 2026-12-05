@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
+import { defineResource } from "../../../core/sdk/src/resource.js";
 import { YardPlacementReceiptSchema } from "../src/_generated/yard_placement_pb.js";
-import type { JsonObject } from "../src/json.js";
 import {
 	BudgetLedgerSnapshotSchema,
 	buildDeploymentRequestFromParts,
@@ -25,6 +25,7 @@ import {
 	YARD_EVENTS,
 	yardEvent,
 } from "../src/index.js";
+import type { JsonObject } from "../src/json.js";
 import { placementYard } from "./support/placement-yard.js";
 
 async function evaluate(
@@ -59,7 +60,10 @@ async function evaluate(
 		| "expire-during-reservation"
 		| "reservation-mutated-later"
 		| "incomparable-units"
-		| "unsupported-objective",
+		| "unsupported-objective"
+		| "sdk-missing-unit"
+		| "sdk-missing-sku"
+		| "sdk-missing-price",
 ) {
 	let now = "2026-10-29T12:00:00Z";
 	let financialCalls = 0;
@@ -164,6 +168,21 @@ async function evaluate(
 				},
 			},
 		];
+		if (mode.startsWith("sdk-missing-")) {
+			const cost = { sku: "rate", unit: "hour", marginalPrice: "1" };
+			const field =
+				mode === "sdk-missing-price"
+					? "marginalPrice"
+					: mode.slice("sdk-missing-".length);
+			Reflect.deleteProperty(cost, field);
+			const authored = defineResource({
+				type: "hobo:http-service",
+				with: { providerId: LOCAL_HOST_PROVIDER_ID, cost },
+			});
+			const unknown = definitions.find((entry) => entry.id === "unknown");
+			if (!unknown) throw new Error("test definition missing");
+			Object.assign(unknown.cost, authored.cost);
+		}
 		if (mode === "incomparable-units") {
 			const priced = definitions.find((entry) => entry.id === "priced");
 			if (!priced) throw new Error("test definition missing");
@@ -424,6 +443,22 @@ async function evaluate(
 		rmSync(dir, { recursive: true, force: true });
 	}
 }
+
+it.each([
+	"sdk-missing-unit",
+	"sdk-missing-sku",
+	"sdk-missing-price",
+] as const)("routes incomplete SDK pricing through an independent quote: %s", async (mode) => {
+	const { result, reserved } = await evaluate(mode);
+	expect(result.outcome).toBe("resolved");
+	expect(result.receipt?.costRouting).toBe("whole-quote");
+	expect(result.placements[0]).toMatchObject({
+		definitionId: "unknown",
+		pricingStatus: "unknown",
+		marginalPrice: "",
+	});
+	expect(reserved).toBe(50);
+});
 
 it("rejects unsupported objectives without reserving a budget", async () => {
 	const { result, reserved, financialCalls, policyCalls } = await evaluate(

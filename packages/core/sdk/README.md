@@ -30,7 +30,8 @@ provider's evidence. Complete positive terms default to `"estimate"`; a zero
 without that explicit status and any incomplete terms report `"unknown"`.
 Complete prices must be nonnegative canonical decimals of at most 128 characters;
 malformed prices and contradictory `verified-zero` declarations are rejected.
-Unknown and unverified zero prices cannot be used as free offers by the broker.
+Unknown pricing carries an empty marginal price, and unavailable units use
+`unknown`. Unknown and unverified zero prices cannot be used as free offers by the broker.
 
 ## Waiver execution
 

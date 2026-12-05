@@ -164,17 +164,23 @@ export function defineResource(
 	// every match selector and feature as specificity.
 	const specificity = Object.keys(match).length + features.length;
 	const suppliedCost = realization.cost;
-	const cost = suppliedCost
-		? {
-				...suppliedCost,
-				pricingStatus: resourcePricingStatus(suppliedCost),
-			}
-		: {
-				sku: id,
-				unit: "unknown",
-				marginalPrice: "",
-				pricingStatus: "unknown" as const,
-			};
+	const pricingStatus = suppliedCost
+		? resourcePricingStatus(suppliedCost)
+		: "unknown";
+	const unknownSku = suppliedCost ? suppliedCost.sku : id;
+	const unknownUnit = suppliedCost?.unit;
+	const cost =
+		!suppliedCost || pricingStatus === "unknown"
+			? {
+					sku: isString(unknownSku) ? unknownSku : "",
+					unit:
+						isString(unknownUnit) && !isUnavailablePricingUnit(unknownUnit)
+							? unknownUnit
+							: "unknown",
+					marginalPrice: "",
+					pricingStatus: "unknown" as const,
+				}
+			: { ...suppliedCost, pricingStatus };
 	const featureSet = new Set(features);
 
 	return deepFreeze({
