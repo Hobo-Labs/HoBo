@@ -31,9 +31,28 @@ describe("stage-sdk-artifacts", () => {
 		try {
 			const result = spawnSync(
 				"npm",
-				["pack", "--dry-run", "--json", "--ignore-scripts", "--cache", cache],
-				{ cwd: findPackageDir("@hobo/patterns"), encoding: "utf8" },
+				[
+					"pack",
+					"--dry-run",
+					"--json",
+					"--ignore-scripts",
+					"--offline",
+					"--no-workspaces",
+					"--cache",
+					cache,
+				],
+				{
+					cwd: findPackageDir("@hobo/patterns"),
+					encoding: "utf8",
+					timeout: 45_000,
+				},
 			);
+			expect(
+				result.error,
+				result.error instanceof Error
+					? result.error.message
+					: String(result.stderr),
+			).toBeUndefined();
 			expect(result.status, result.stderr).toBe(0);
 			const files = JSON.parse(result.stdout)[0].files.map(
 				(file: { path: string }) => file.path,
