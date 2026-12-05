@@ -1,9 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { answerRelayJob } from "../../../providers/ci/gh-actions/src/runner-order-catalog.js";
+import {
+	InMemoryRunnerOrderSource,
+	testRelayJobMessage,
+} from "../../../providers/ci/gh-actions/src/runner-order-testing.js";
 import { RelayJobAnswerSchema } from "../src/_generated/relay_job_pb.js";
 import {
 	type AnswerRelayJobDeps,
-	answerRelayJob,
 	NO_ROUTE_FACTS,
 	type RelayChecks,
 	type RouteFacts,
@@ -12,8 +16,6 @@ import {
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
-	InMemoryRunnerOrderSource,
-	testRelayJobMessage,
 } from "../src/runner-order/testing.js";
 
 const NOW = 1_763_337_600_000;
