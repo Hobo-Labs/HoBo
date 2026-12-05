@@ -21,7 +21,7 @@ import {
 } from "./health.js";
 import type { MinutesUsage } from "./limits.js";
 import type { MachineSharing } from "./machines.js";
-import { DEFAULT_RUNNER_ORDER, parseRunnerOrder } from "./order.js";
+import { parseRunnerOrder, runnerOrderOrDefault } from "./order.js";
 import type {
 	InsightRunQuery,
 	InsightStore,
@@ -35,7 +35,7 @@ import type {
 	RunnerOrderSource,
 	SpendReader,
 } from "./ports.js";
-import type { HostedRunnerProvider } from "./providers.js";
+import type { HostedRunnerProvider, RunnerStepCatalog } from "./providers.js";
 import { defineMachineAdvert, defineRunnerRouteEvent } from "./relay-job.js";
 
 export class PortConformanceError extends Error {
@@ -69,7 +69,7 @@ export function testRelayJobMessage(
 		triggeringActorId: "42",
 		private: true,
 		...fields,
-		inputs: (inputs ?? [["github", "ubuntu-24.04"]]).map(([name, value]) => ({
+		inputs: (inputs ?? [["fleet", "hobo"]]).map(([name, value]) => ({
 			name,
 			value,
 		})),
@@ -89,7 +89,7 @@ export function testRouteRequest(
 		runId: BigInt(runId),
 		runAttempt: 1,
 		job: "route",
-		inputs: [{ key: "github", labels: ["ubuntu-24.04"] }],
+		inputs: [{ key: "fleet", labels: ["hobo"] }],
 	});
 }
 
@@ -102,7 +102,7 @@ export function testMachineAdvert(
 			accountId: "acct-1",
 			name: "studio",
 			runsOn: `hobo-machine-${init.id ?? "m-1"}`,
-			labels: ["self-hosted", "Linux", "X64"],
+			labels: ["machine", "linux", "x64"],
 			os: "linux",
 			arch: "x64",
 			slots: 1,
@@ -123,6 +123,7 @@ export class InMemoryRunnerOrderSource implements RunnerOrderSource {
 	> = [];
 	constructor(
 		private readonly orders: ReadonlyMap<string, string> = new Map(),
+		private readonly catalog: RunnerStepCatalog = { hosted: new Map() },
 	) {}
 
 	async order(
@@ -131,12 +132,16 @@ export class InMemoryRunnerOrderSource implements RunnerOrderSource {
 	): Promise<RunnerOrderLookup> {
 		this.asked.push({ repository, ref });
 		const json = this.orders.get(repository.toLowerCase());
-		if (json === undefined) return { order: DEFAULT_RUNNER_ORDER, problem: "" };
+		if (json === undefined)
+			return {
+				order: runnerOrderOrDefault(this.catalog, undefined),
+				problem: "",
+			};
 		try {
-			return { order: parseRunnerOrder(json), problem: "" };
+			return { order: parseRunnerOrder(this.catalog, json), problem: "" };
 		} catch (error) {
 			return {
-				order: DEFAULT_RUNNER_ORDER,
+				order: runnerOrderOrDefault(this.catalog, undefined),
 				problem: error instanceof Error ? error.message : String(error),
 			};
 		}
@@ -148,7 +153,7 @@ export async function runnerOrderSourceConformance(
 		orders: ReadonlyMap<string, string>,
 	) => RunnerOrderSource | Promise<RunnerOrderSource>,
 ): Promise<void> {
-	const written = '{"steps":[{"key":"machine"},{"key":"github"}]}';
+	const written = '{"steps":[{"key":"machine"},{"key":"fleet"}]}';
 	const source = await make(
 		new Map([
 			["octo/app", written],
@@ -158,7 +163,7 @@ export async function runnerOrderSourceConformance(
 	const found = await source.order("octo/app", undefined);
 	rule(found.problem === "", "a committed order that parses has no problem");
 	rule(
-		found.order.steps.map((step) => step.key).join(",") === "machine,github",
+		found.order.steps.map((step) => step.key).join(",") === "machine,fleet",
 		"a committed order is returned as written",
 	);
 	rule(Object.isFrozen(found.order), "an order comes back parsed and frozen");
@@ -168,12 +173,14 @@ export async function runnerOrderSourceConformance(
 		"an order that does not parse comes back with the parser's sentence",
 	);
 	rule(
-		broken.order === DEFAULT_RUNNER_ORDER,
+		broken.order.steps.some((step) => step.key === "fleet"),
 		"an order that does not parse comes back as the default",
 	);
 	const none = await source.order("octo/none", undefined);
 	rule(
-		none.problem === "" && none.order === DEFAULT_RUNNER_ORDER,
+		none.problem === "" &&
+			none.order.steps.map((step) => step.key).join(",") ===
+				broken.order.steps.map((step) => step.key).join(","),
 		"a repository with no order gets the default and no problem",
 	);
 }
@@ -266,7 +273,7 @@ function routeEvent(
 		request: testRouteRequest(init.repository),
 		decision:
 			init.type === "runner.route.Decided"
-				? { outcome: "routed", runner: "ubuntu-24.04", step: "github" }
+				? { outcome: "routed", runner: "hobo", step: "fleet" }
 				: undefined,
 		mode: "relay",
 		node: "node-1",
@@ -357,7 +364,7 @@ export async function routeJournalConformance(
 	);
 	const decided = all.find((event) => event.type === "runner.route.Decided");
 	rule(
-		decided?.decision?.runner === "ubuntu-24.04",
+		decided?.decision?.runner === "hobo",
 		"a decision is kept with its entry",
 	);
 }
@@ -496,7 +503,7 @@ export async function providerHealthStoreConformance(
 	make: () => ProviderHealthStore | Promise<ProviderHealthStore>,
 ): Promise<void> {
 	const store = await make();
-	const key = "depot:depot-ubuntu-24.04";
+	const key = "custom:custom-runner";
 	const fresh = await store.get(key);
 	rule(
 		fresh.trippedAtMs === undefined && fresh.outcomes.length === 0,
@@ -506,7 +513,7 @@ export async function providerHealthStoreConformance(
 	for (const atMs of [1_000, 2_000, 3_000])
 		health = recordProviderOutcome(health, { atMs, started: false });
 	await store.put(key, health);
-	await store.put("blacksmith:x", newProviderHealth());
+	await store.put("unrelated:x", newProviderHealth());
 	const kept = await store.get(key);
 	rule(
 		kept.trippedAtMs === 3_000 && kept.outcomes.length === 3,
@@ -514,7 +521,7 @@ export async function providerHealthStoreConformance(
 	);
 	const tripped = await store.unhealthy(3_000);
 	rule(
-		tripped.has(key) && !tripped.has("blacksmith:x"),
+		tripped.has(key) && !tripped.has("unrelated:x"),
 		"a tripped type is unhealthy and a healthy one is not",
 	);
 	rule(
@@ -610,7 +617,7 @@ function testRun(
 		attempt,
 		repository,
 		workflow: "CI",
-		workflowPath: ".github/workflows/ci.yml",
+		workflowPath: "workflows/ci.yml",
 		event: "push",
 		branch: "main",
 		defaultBranch: "main",
@@ -622,7 +629,7 @@ function testRun(
 			{
 				id: id * 10,
 				name: "test",
-				labels: ["ubuntu-24.04"],
+				labels: ["runner"],
 				conclusion: "success",
 				queuedAtMs: createdAtMs,
 				startedAtMs: createdAtMs + 1_000,

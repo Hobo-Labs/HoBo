@@ -24,8 +24,6 @@ export type RealizedResourceRecord = Message<"hobo.core.RealizedResourceRecord">
   name: string;
 
   /**
-   * resource class/type token, e.g. bucket | kv | convex.function
-   *
    * @generated from field: string resource_class = 2;
    */
   resourceClass: string;

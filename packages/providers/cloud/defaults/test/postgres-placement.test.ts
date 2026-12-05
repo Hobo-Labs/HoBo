@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { type PostgresOffer, placePostgresFleet } from "../src/index.js";
+import {
+	POSTGRES_BACKEND_CATALOG,
+	type PostgresOffer,
+	placePostgresFleet,
+} from "../src/index.js";
 
 const usd = (dollars: number) => dollars * 1_000_000;
 
@@ -30,6 +34,20 @@ const SELF_HOSTED: PostgresOffer = {
 };
 
 describe("placePostgresFleet", () => {
+	it("places a backend from the caller's catalog and rejects unregistered offers", () => {
+		const [seed] = POSTGRES_BACKEND_CATALOG;
+		if (seed === undefined) throw new Error("missing fixture");
+		const provider = "lab-archive";
+		const placed = placePostgresFleet(
+			[{ provider, health: "reachable" }, NEON],
+			{ catalog: [{ ...seed, provider, vendor: "Lab" }], standbys: 0 },
+		);
+		expect(placed.writer?.provider).toBe(provider);
+		expect(placed.skipped.map(({ reason }) => reason)).toEqual([
+			"not-in-catalog",
+		]);
+	});
+
 	it("never selects an unprobed backend even if it is cheaper", () => {
 		const placement = placePostgresFleet([
 			{ ...NEON, health: "unknown" },

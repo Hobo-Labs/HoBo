@@ -88,6 +88,7 @@ vector with no shell, only the declared child environment, an execution timeout,
 and an output bound; its result reflects the real exit status. Timeouts, signal
 termination and output overflow produce failed receipts, including when the
 operating system reports no numeric exit code.
+`runner.hosted(adapter)` uses the imported adapter’s id as the dispatcher candidate.
 `executeRemoteRunner` invokes the existing selected provider's runner port and
 checks correlated provider/job identity and terminal status. Neither path turns
 a submitted or unfinished job into a successful receipt. Duplicate execution
