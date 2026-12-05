@@ -466,7 +466,7 @@ it("quarantines unexpected asynchronous verifiers after one invocation", async (
 		});
 		const executor = createCloudflareD1DocumentExecutor(executorOptions);
 		await expect(executor.initialize()).rejects.toMatchObject({
-			code: "INITIALIZATION_DENIED",
+			code: "INITIALIZATION_UNAVAILABLE",
 		});
 		await expect(executor.initialize()).rejects.toMatchObject({
 			code: "INITIALIZATION_UNAVAILABLE",
@@ -509,12 +509,12 @@ it("quarantines unexpected asynchronous verifiers after one invocation", async (
 		});
 		const scope = createCloudflareD1DocumentScope(scopeOptions);
 		const request = { dataset: "orders", tenant: "tenant-a", key: "key" };
-		await expect(scope.records.read(request)).rejects.toBeInstanceOf(
-			DocumentRecordAccessDenied,
-		);
-		await expect(scope.records.read(request)).rejects.toBeInstanceOf(
-			DocumentRecordAccessDenied,
-		);
+		await expect(scope.records.read(request)).rejects.toMatchObject({
+			code: "RECORD_AUTHORIZER_UNAVAILABLE",
+		});
+		await expect(scope.records.read(request)).rejects.toMatchObject({
+			code: "RECORD_AUTHORIZER_UNAVAILABLE",
+		});
 		expect(recordCalls).toBe(1);
 		await new Promise<void>((resolve) => setImmediate(resolve));
 	} finally {
@@ -589,7 +589,7 @@ it("reports a committed write as unknown when its record verifier becomes asynch
 		).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
 		await expect(
 			scope.records.read({ dataset: "events", tenant: "tenant-a", key }),
-		).rejects.toBeInstanceOf(DocumentRecordAccessDenied);
+		).rejects.toMatchObject({ code: "RECORD_AUTHORIZER_UNAVAILABLE" });
 		expect(calls).toBe(2);
 		const recovery = createCloudflareD1DocumentScope({
 			...settings,
