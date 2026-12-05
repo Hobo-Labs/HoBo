@@ -49,6 +49,8 @@ const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 const message = z.record(z.string(), z.json());
 type Message = z.infer<typeof message>;
 
+const RUNNER_SERVICE_ENV_PREFIXES = ["ACTIONS_", "TURBO_"] as const;
+
 function startServer(env: NodeJS.ProcessEnv) {
 	const config = env.XDG_CONFIG_HOME;
 	if (!config) throw new Error("A synthetic config directory is required.");
@@ -64,7 +66,12 @@ function startServer(env: NodeJS.ProcessEnv) {
 		cwd: REPO,
 		env: {
 			...Object.fromEntries(
-				Object.entries(env).filter(([name]) => !name.startsWith("ACTIONS_")),
+				Object.entries(env).filter(
+					([name]) =>
+						!RUNNER_SERVICE_ENV_PREFIXES.some((prefix) =>
+							name.startsWith(prefix),
+						),
+				),
 			),
 			XDG_STATE_HOME: path.join(config, "state"),
 			CLAUDE_CODE_REMOTE: "",
