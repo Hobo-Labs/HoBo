@@ -884,7 +884,9 @@ export async function resolveBindleDeployment(
 				continue;
 			if (
 				quoteSelection === "complete" ||
-				("error" in direct && direct.code === "catalog-price-unavailable")
+				("error" in direct &&
+					(direct.code === "catalog-price-unavailable" ||
+						direct.code === "catalog-price-incomparable"))
 			) {
 				const selected = selectQuotedYardWork(
 					yard.yardId,
@@ -1619,7 +1621,9 @@ export async function resolveBindleDeployment(
 		if (
 			hostingBudget &&
 			(quoteSelection === "complete" ||
-				("error" in planned && planned.code === "catalog-price-unavailable"))
+				("error" in planned &&
+					(planned.code === "catalog-price-unavailable" ||
+						planned.code === "catalog-price-incomparable")))
 		) {
 			const selected = selectQuotedYardWork(
 				genDecision.plan.expectedYardId,
@@ -2272,7 +2276,8 @@ export async function resolveBindleDeployment(
 		hostingBudget &&
 		(quoteSelection === "complete" ||
 			("error" in placements &&
-				placements.code === "catalog-price-unavailable"))
+				(placements.code === "catalog-price-unavailable" ||
+					placements.code === "catalog-price-incomparable")))
 	) {
 		const selected = selectQuotedYardWork(
 			yard.yardId,

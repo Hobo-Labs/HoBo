@@ -53,7 +53,8 @@ async function evaluate(
 		| "reservation-digest"
 		| "reservation-scope"
 		| "expire-during-reservation"
-		| "reservation-mutated-later",
+		| "reservation-mutated-later"
+		| "incomparable-units",
 ) {
 	let now = "2026-10-29T12:00:00Z";
 	const dir = mkdtempSync(join(tmpdir(), "yard-competing-quotes-"));
@@ -128,7 +129,8 @@ async function evaluate(
 				cost:
 					mode.startsWith("all-priced") ||
 					mode.startsWith("catalog-") ||
-					mode === "selection-mutated"
+					mode === "selection-mutated" ||
+					mode === "incomparable-units"
 						? {
 								sku: "expensive",
 								unit: "hour",
@@ -153,6 +155,11 @@ async function evaluate(
 				},
 			},
 		];
+		if (mode === "incomparable-units") {
+			const priced = definitions.find((entry) => entry.id === "priced");
+			if (!priced) throw new Error("test definition missing");
+			priced.cost.unit = "request";
+		}
 		if (mode === "outside-yard") {
 			for (const definition of definitions)
 				definition.regions = ["external", "local"];
@@ -639,5 +646,16 @@ it("snapshots returned reservation evidence before later host mutation", async (
 	expect(result.receipt?.budgetReservation?.quoteId).toBe(
 		result.receipt?.hostingQuote?.quoteId,
 	);
+	expect(reserved).toBe(50);
+});
+
+it("uses complete quotes when catalog prices have incomparable units", async () => {
+	const { result, reserved } = await evaluate("incomparable-units");
+	expect(result.outcome).toBe("resolved");
+	expect(result.receipt?.costRouting).toBe("whole-quote");
+	expect(result.placements[0]).toMatchObject({
+		definitionId: "unknown",
+		pricingStatus: "estimate",
+	});
 	expect(reserved).toBe(50);
 });

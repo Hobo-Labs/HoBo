@@ -1372,7 +1372,8 @@ provider-account limits, entitlement balances, and active unbounded exposure;
 financial evidence accepts at most 256 account rows, entitlement rows, or
 quote components per record, as exported by `MAX_BUDGET_FINANCIAL_ROWS`. The
 authority checks them again atomically when reserving. Complete search runs
-automatically when competing candidates include unknown prices. Set `hostingBudget.quoteSelection` to
+automatically when competing candidates include unknown prices or use
+incomparable catalog units. Set `hostingBudget.quoteSelection` to
 `"complete"` to use whole-work quote selection even when every catalog price is
 known. The default `"catalog"` mode ranks known prices within each compatible
 Yard before comparing Yard quotes. In both modes the Yard is selected using its
