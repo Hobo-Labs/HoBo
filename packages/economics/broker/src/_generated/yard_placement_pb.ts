@@ -565,8 +565,6 @@ export type YardPlacementReceipt = Message<"hobo.broker.yard.YardPlacementReceip
   hostingPolicyProof?: HostingPolicyProof | undefined;
 
   /**
-   * catalog | whole-quote: how the selected resource work was ranked.
-   *
    * @generated from field: string cost_routing = 12;
    */
   costRouting: string;
