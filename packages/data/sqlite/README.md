@@ -289,16 +289,20 @@ with atomic, serialized transactions. The host initializes its schema with
 `initializeSqliteDocumentDatabase`, owns and fences the database incarnation,
 authenticates each operation synchronously, bounds its own authorization work,
 and enforces a storage quota. A promise returned by the authorization callback
-is denied; a native promise is observed to avoid an unhandled rejection. Reads do not create
-schema or mutate the database. Batch size, key and value sizes, in-flight work,
-and timeouts have explicit limits. A timed-out mutation or a response denied
-after dispatch has an unknown outcome and must be reconciled; its capacity
-slot stays occupied until the underlying database operation settles.
+is denied; a native promise is observed to avoid an unhandled rejection. Reads
+do not create schema or mutate the database. Batch size, key and value sizes,
+in-flight work, and timeouts have explicit limits. The deadline includes
+synchronous authority checks and is rechecked before database dispatch and
+disclosure. A timed-out mutation or a response denied after dispatch has an
+unknown outcome and must be reconciled; its capacity slot stays occupied until
+the underlying database operation settles.
 
 The finite `SqliteDocumentExecutor` model checks concurrent capacity, dispatch
-and disclosure authorization, lost replies and late commits. It assumes the
-host's transaction and authorization implementations behave as specified; it
-does not prove the implementation, SQLite or a provider.
+and disclosure authorization, expiration before dispatch and disclosure, lost
+replies and late commits. It assumes the host's transaction and authorization
+implementations behave as specified; it does not prove the implementation,
+SQLite or a provider. Synchronous callbacks must return before the deadline can
+be observed; the executor cannot preempt a callback that blocks the event loop.
 
 The executor reserves capacity before calling its synchronous authority. A
 promise returned in error is denied and retains its slot until it settles; an
