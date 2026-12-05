@@ -6,7 +6,7 @@ import {
 
 export const OCI_REGISTRY_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	Object.freeze({
-		provider: "other",
+		provider: "oci-registry",
 		offerings: Object.freeze([]),
 		fallbacks: Object.freeze([]),
 	});
