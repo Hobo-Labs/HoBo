@@ -110,12 +110,12 @@ test("a source needs an https URL and a real calendar date", () => {
 	);
 });
 
-test("an entry refuses duplicate offerings, unknown ids, and unsourced stability", () => {
+test("an entry refuses duplicate offerings, empty provider ids, and unsourced stability", () => {
 	const duplicate = entry();
 	duplicate.claims.push(duplicate.claims[0]);
 	assert.throws(() => parseDataStoreCatalogEntry(duplicate), /entry\.claims/u);
 	assert.throws(
-		() => parseDataStoreCatalogEntry(entry({ provider: "aurora" })),
+		() => parseDataStoreCatalogEntry(entry({ provider: " " })),
 		/entry\.provider/u,
 	);
 	assert.throws(

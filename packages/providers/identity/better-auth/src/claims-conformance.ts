@@ -20,7 +20,7 @@ import {
 	BETTER_AUTH_CLAIMS_MAPPING_VERSION,
 	BetterAuthClaimsError,
 	type BetterAuthClaimsErrorCode,
-} from "@hobo/identity-auth-adapter-contract";
+} from "@hobo/identity-better-auth-contract";
 import {
 	BETTER_AUTH_ACCEPTED_CLAIM_KEYS,
 	type MappedPrincipal,
