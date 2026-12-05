@@ -15,7 +15,6 @@ import {
 	DEPLOYMENT_PLAN_SCHEMA,
 	type ResolvedDeploymentSet,
 } from "@hobo/control-plane";
-import type { HttpTransport } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
 	createMemoryNodeSqliteDriver,
@@ -36,6 +35,8 @@ import {
 	TaintEffect,
 	TaintRecordSchema,
 } from "../../src/_generated/cd_pb.js";
+import { ARTIFACT_REASON, reason } from "../../src/artifacts/reasons.js";
+import type { ArtifactRegistryVerifier } from "../../src/artifacts/registries.js";
 import { createCdBaselinePack } from "../../src/authz/rules.js";
 import { composeContinuousDelivery } from "../../src/compose/compose.js";
 import type {
@@ -109,29 +110,38 @@ async function sha256(text: string): Promise<string> {
 		.join("");
 }
 
-/** A registry that serves only the recorded manifests (offline). */
-async function registryOf(): Promise<HttpTransport> {
-	const byUrl = new Map<string, { digest: string; body: string }>();
+function imageAt(digest: string): string {
+	return `registry.example.test/acme/fleet@${digest}`;
+}
+
+async function fleetRegistry(): Promise<ArtifactRegistryVerifier> {
+	const manifests = new Map<string, string>();
 	for (const body of MANIFESTS.values()) {
-		const digest = `sha256:${await sha256(body)}`;
-		byUrl.set(`https://ghcr.io/v2/acme/fleet/manifests/${digest}`, {
-			digest,
-			body,
-		});
+		manifests.set(imageAt(`sha256:${await sha256(body)}`), body);
 	}
-	return async (request) => {
-		if (request.url === HEALTH) return { status: 200, headers: {}, body: "ok" };
-		const found = byUrl.get(request.url);
-		return found
-			? {
-					status: 200,
-					headers: {
-						"content-type": "application/vnd.oci.image.manifest.v1+json",
-						"docker-content-digest": found.digest,
-					},
-					body: found.body,
-				}
-			: { status: 404, headers: {}, body: "" };
+	return async (_http, artifact) => {
+		const body = manifests.get(artifact.coordinate);
+		if (body === undefined) {
+			return {
+				ok: false,
+				reason: reason(
+					ARTIFACT_REASON.registryNotFound,
+					"The fleet registry has no manifest at this coordinate.",
+					"Publish the fleet image before recording Freight.",
+					artifact.name,
+				),
+			};
+		}
+		return {
+			ok: true,
+			digests: [
+				{
+					algorithm: "sha256",
+					hex: await sha256(body),
+					source: "fleet registry",
+				},
+			],
+		};
 	};
 }
 
@@ -328,7 +338,11 @@ async function station(
 				}),
 		},
 		adapters,
-		http: await registryOf(),
+		http: async ({ url }) =>
+			url === HEALTH
+				? { status: 200, headers: {}, body: "ok" }
+				: { status: 404, headers: {}, body: "" },
+		artifactRegistries: new Map([["fleet-images", await fleetRegistry()]]),
 		credentials: {
 			async resolve() {
 				throw new Error("no credential is needed offline");
@@ -435,29 +449,31 @@ async function define(s: Station): Promise<void> {
 	if (!pipeline.ok) throw new Error(pipeline.reasons[0]?.message);
 }
 
-async function recordFreight(s: Station, release: string) {
-	const body = MANIFESTS.get(release) ?? "";
+async function freightManifest(release: string) {
+	const body = MANIFESTS.get(release);
+	if (body === undefined) throw new Error("Missing fleet manifest fixture.");
 	const digest = `sha256:${await sha256(body)}`;
-	const image = `ghcr.io/acme/fleet@${digest}`;
-	const recorded = await s.cd.ingest.manifest(
-		{
-			manifest: fromJson(FreightManifestRecordSchema, {
-				schemaVersion: "hobo.freight-manifest/v1",
-				bindle: BINDLE,
-				declarationHash: `sha256:${await sha256(`${BINDLE}@${release}`)}`,
-				artifacts: [
-					{
-						name: "fleet-agent",
-						kind: "ARTIFACT_KIND_OCI_IMAGE",
-						digest,
-						coordinate: image,
-						ecosystem: "oci",
-					},
-				],
-			}),
-		},
-		s.ctx,
-	);
+	const image = imageAt(digest);
+	const manifest = fromJson(FreightManifestRecordSchema, {
+		schemaVersion: "hobo.freight-manifest/v1",
+		bindle: BINDLE,
+		declarationHash: `sha256:${await sha256(`${BINDLE}@${release}`)}`,
+		artifacts: [
+			{
+				name: "fleet-agent",
+				kind: "ARTIFACT_KIND_OCI_IMAGE",
+				digest,
+				coordinate: image,
+				ecosystem: "fleet-images",
+			},
+		],
+	});
+	return { manifest, image };
+}
+
+async function recordFreight(s: Station, release: string) {
+	const { manifest, image } = await freightManifest(release);
+	const recorded = await s.cd.ingest.manifest({ manifest }, s.ctx);
 	if (!recorded.ok) throw new Error(recorded.reasons[0]?.message);
 	s.freightImage.set(recorded.value.freightId, image);
 	return { freight: recorded.value, image };
@@ -591,6 +607,23 @@ const COST: FanoutCostAuthority = {
 };
 
 describe("fan-out drives convergence through the composed promotion service (D20, D21)", () => {
+	it("refuses Freight when a registered coordinate serves a different release", async () => {
+		const s = await station(COST);
+		const { manifest } = await freightManifest("v2");
+		const previous = await freightManifest("v1");
+		const [candidate] = manifest.artifacts;
+		if (!candidate) throw new Error("Missing fleet artifact fixture.");
+		candidate.coordinate = previous.image;
+		const result = await s.cd.ingest.manifest({ manifest }, s.ctx);
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.reasons.map((entry) => entry.code)).toContain(
+				ARTIFACT_REASON.digestMismatch,
+			);
+		}
+		expect(s.hosts.converges).toHaveLength(0);
+	});
+
 	it("pilot converges first, the next group starts only after the pilot qualifies, a deferred host catches up", {
 		timeout: 60_000,
 	}, async () => {
