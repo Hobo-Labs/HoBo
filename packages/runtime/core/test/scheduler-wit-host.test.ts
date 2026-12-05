@@ -93,6 +93,7 @@ describe("scheduler component host", () => {
 		vi.useFakeTimers();
 		try {
 			let finish: (() => void) | undefined;
+			const mutable = { ...options };
 			const host = createSchedulerWitHost(
 				{
 					every: async () => {
@@ -102,8 +103,10 @@ describe("scheduler component host", () => {
 						return { tag: "denied", val: "conflict" };
 					},
 				},
-				options,
+				mutable,
 			);
+			mutable.maxInFlight = 1000;
+			mutable.timeoutMs = 100_000;
 			const first = host.every({ scheduleId: id, everyMs: 5000n });
 			await Promise.resolve();
 			expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
@@ -121,6 +124,20 @@ describe("scheduler component host", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it("captures authorization when the host is created", async () => {
+		const mutable = { maxInFlight: 1, timeoutMs: 20, verify: () => false };
+		const every = vi.fn(accepted().every);
+		const host = createSchedulerWitHost({ every }, mutable);
+		mutable.verify = () => true;
+		mutable.maxInFlight = 1000;
+		mutable.timeoutMs = 100_000;
+		expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
+			tag: "denied",
+			val: "unavailable",
+		});
+		expect(every).not.toHaveBeenCalled();
 	});
 	it("does not disclose a result after authorization is revoked", async () => {
 		let finish: (() => void) | undefined;
