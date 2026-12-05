@@ -361,8 +361,14 @@ describe("fleet:outcome", () => {
 	it("applies the fallback threshold only for an assumption listed in fleet-fallbacks.json", () => {
 		const dir = root(
 			new Map([
-				["packages/fleet/connectivity/test/minters/minters.test.ts", ""],
-				["packages/fleet/connectivity/test/minters/minters.pact.test.ts", ""],
+				[
+					"packages/providers/runtime/connectivity/test/minters/minters.test.ts",
+					"",
+				],
+				[
+					"packages/providers/runtime/connectivity/test/minters/minters.pact.test.ts",
+					"",
+				],
 			]),
 		);
 		const assertions: readonly Assertion[] = [
