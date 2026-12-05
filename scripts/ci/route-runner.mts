@@ -1503,7 +1503,7 @@ function idleRunnerCount(runners: FleetPoolRunners | undefined): number {
 }
 
 export const UNREADABLE_RUNNER_PAGE_SLOTS = 1;
-export const BATCH_WAVE_LIMIT = 4;
+export const BATCH_WAVE_LIMIT = 2;
 export const BATCH_DEMAND_RUNS = 5;
 export const ROUTE_JOB_NAME = "Route runners";
 
@@ -1644,9 +1644,7 @@ export async function observeSelfHostedPools(
 	const jobs: readonly SeenJob[] | undefined = view?.jobs;
 	const batchesDeciding = 1 + (view?.undecidedAhead ?? 0);
 	const batchJobs =
-		input.batch?.idleAlternative === true
-			? input.batch.jobs * batchesDeciding
-			: undefined;
+		input.batch === undefined ? undefined : input.batch.jobs * batchesDeciding;
 	const takingLabel = (label: string) =>
 		takingJobs(
 			labelLoad(jobs ?? [], label, nowMs, RECENT_PICKUP_SECONDS),
@@ -1713,7 +1711,7 @@ export async function observeSelfHostedPools(
 			available = Math.max(0, freeSlots - claimed);
 			if (available * BATCH_WAVE_LIMIT < batchJobs) {
 				console.log(
-					`${label} cannot absorb the batch while an idle alternative exists: ${freeSlots} free slot(s), ${claimed} already claimed by waiting jobs, would take more than ${BATCH_WAVE_LIMIT} waves for ${batchJobs} job(s) from ${batchesDeciding} batch(es) deciding now`,
+					`${label} cannot absorb the batch${input.batch?.idleAlternative === true ? " while an idle alternative exists" : ""}: ${freeSlots} free slot(s), ${claimed} already claimed by waiting jobs, would take more than ${BATCH_WAVE_LIMIT} waves for ${batchJobs} job(s) from ${batchesDeciding} batch(es) deciding now`,
 				);
 				available = 0;
 			} else if (claimed > 0) {
@@ -3132,15 +3130,17 @@ export async function main(
 			);
 			hostedProbe = { ...hostedProbe, summary: probeError };
 		}
-		const demand = hostedIdle
-			? await readBatchDemand({
+		const demand = await Promise.resolve()
+			.then(() =>
+				readBatchDemand({
 					read: requireRead(),
 					repository,
 					workflow: workflowFile(env),
 					event: "merge_group",
 					ownRunId,
-				}).catch(() => undefined)
-			: undefined;
+				}),
+			)
+			.catch(() => undefined);
 		let ladder: RouteDecision | undefined;
 		try {
 			ladder = await selfHostedLadder({
@@ -3164,7 +3164,7 @@ export async function main(
 				batch:
 					demand === undefined
 						? undefined
-						: { jobs: demand, idleAlternative: true },
+						: { jobs: demand, idleAlternative: hostedIdle },
 			});
 		} catch {
 			ladder = undefined;
@@ -3188,7 +3188,7 @@ export async function main(
 				{
 					tier: "github",
 					runner: githubLabel,
-					reason: `merge-group Fabric: GitHub-hosted is idle and no fleet pool has free slots for a ${demand}-job batch; public standard-runner compute was verified`,
+					reason: `merge-group Fabric: ${hostedIdle ? "GitHub-hosted is idle and " : ""}no fleet pool has free slots for a ${demand}-job batch; public standard-runner compute was verified`,
 					refusedBy: "none",
 					mergeGroupHostedProbe: hostedProbe,
 					slip: { kind: "unasked", why: "merge-group" },

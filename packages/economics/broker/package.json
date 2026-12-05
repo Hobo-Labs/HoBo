@@ -28,22 +28,23 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/contracts": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-core": "workspace:*",
+		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/economics-pricing": "workspace:*",
 		"@hobo/policy-cedar": "workspace:*",
 		"@hobo/policy-opa": "workspace:*",
+		"@hobo/yards": "workspace:*",
 		"effect": "4.1.4",
 		"pg": "8.22.0",
-		"zod": "^4.1.13",
-		"@hobo/yards": "workspace:*"
+		"zod": "^4.1.13"
 	},
 	"devDependencies": {
+		"@hobo/cloud-catalog": "workspace:*",
+		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
-		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"@tanstack/oracles": "^0.0.1",
 		"@types/node": "^22.15.29",
 		"@types/pg": "8.15.5",

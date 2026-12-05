@@ -2019,6 +2019,9 @@ importers:
         specifier: ^4.1.13
         version: 4.4.3
     devDependencies:
+      '@hobo/cloud-catalog':
+        specifier: workspace:*
+        version: link:../../providers/cloud/catalog
       '@hobo/data-eventstore-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
