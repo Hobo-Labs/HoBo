@@ -25,6 +25,8 @@ From the repository root, run `pnpm --filter @hobo/example-try-site routing:demo
 
 The price estimates and credits are test inputs, in monthly US dollars. With a $5 cap and $8 in credits, AWS has a net estimate of $0. When the credits expire, Cloudflare’s $3 estimate wins. Lower the cap to $2 and the gateway returns 503. The gateway checks endpoint health with `HEAD` before selecting an offer and forwards `GET /checkout` only on an affordable route.
 
+If a deployment URL shows `unavailable`, the gateway excludes it. For local Lambda, find the Floci container with `docker ps` and inspect `docker logs <container>`. If it reports `No space left on device`, free space on Docker’s data volume so the emulator can stage the handler, then rerun the demo.
+
 To try a different pool, remove a Yard from `checkout.station.ts` or import your own. The [team Yard fixture](test/fixtures/team-yard.ts) implements a third-party Alchemy resource. Its [integration test](test/budget-route.test.ts) deploys the resource, reads the resulting endpoint and checks how many requests arrive.
 
 The [AWS Stack](checkout/aws.alchemy.run.ts) and [Cloudflare Stack](checkout/cloudflare.alchemy.run.ts) are also Alchemy entrypoints for accounts you control. Alchemy’s `plan` previews changes and `deploy` applies them with the selected profile and stage. [Alchemy CLI](https://alchemy.run/cli) · [Profiles](https://alchemy.run/environments/profiles)

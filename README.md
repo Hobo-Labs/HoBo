@@ -35,7 +35,7 @@ pnpm install --frozen-lockfile
 pnpm --filter @hobo/example-try-site routing:demo
 ```
 
-One gateway receives three `GET /checkout` requests. With a $5 monthly cap, AWS wins while $8 in credits cover its $8 estimate. When the credits expire, the same gateway forwards checkout to Cloudflare. With a $2 cap it returns 503. These prices and credits are example inputs.
+The gateway probes each deployment with `HEAD /checkout`. With both marked `ready`, expiring the AWS credit sends the same `GET /checkout` to Cloudflare. An `unavailable` endpoint is ineligible even when credits cover its cost. These monthly prices and credits are example inputs.
 
 | Monthly cap | AWS credit | Routing decision | HTTP response |
 | --- | --- | --- | --- |
