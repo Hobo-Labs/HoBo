@@ -58,8 +58,8 @@ message GenerateProviderRequest {
 
 message RunnerDeclaration {
   string schema = 1; // hobo.sdk/v1.runner
-  string kind = 2; // self-hosted | github | depot | blacksmith
-  string provider_id = 3; // dispatcher candidate id, e.g. runner.github
+  string kind = 2;
+  string provider_id = 3;
   string category = 4; // always "runner"
   string behind = 5; // optional self-hosted transport: "relay"; omitted selects direct local execution
   double list_unit_cost = 6;

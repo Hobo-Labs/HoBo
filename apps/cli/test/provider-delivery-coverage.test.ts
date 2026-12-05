@@ -40,8 +40,6 @@ import {
 const PACKAGES_ROOT = fileURLToPath(
 	new URL("../../../packages/providers/", import.meta.url),
 );
-const PROVIDER_PACKAGE_NAME =
-	/^@hobo\/(?:cloud-(?!defaults$)|data-(?:convex|neon|prisma-postgres|turso|upstash|vercel-blob)$|policy-|training-(?:agentv|ax)$|runners-)/u;
 const PORTABLE_OFFERINGS = 17;
 const COVERAGE_CONTRACT = "hobo.provider-hosting-coverage/v1";
 const PENDING_SIBLING = "skipped until the provider package adds this export";
@@ -56,6 +54,7 @@ interface ProviderPackage {
 	readonly directory: string;
 	readonly name: string;
 	readonly entry: string;
+	readonly delivery: "resolver" | "refused";
 	readonly indexText: string;
 }
 
@@ -71,19 +70,23 @@ function packageDirectories(directory: string, depth: number): string[] {
 
 function readPackages(): readonly ProviderPackage[] {
 	return packageDirectories(PACKAGES_ROOT, 3)
-		.map((directory) => {
+		.flatMap((directory) => {
 			const manifest = JSON.parse(
 				readFileSync(join(directory, "package.json"), "utf8"),
-			) as { name: string };
+			) as { name: string; hobo?: { delivery?: "resolver" | "refused" } };
+			const delivery = manifest.hobo?.delivery;
+			if (delivery === undefined) return [];
 			const entry = join(directory, "src", "index.ts");
-			return {
-				directory,
-				name: manifest.name,
-				entry,
-				indexText: existsSync(entry) ? readFileSync(entry, "utf8") : "",
-			};
+			return [
+				{
+					directory,
+					name: manifest.name,
+					delivery,
+					entry,
+					indexText: existsSync(entry) ? readFileSync(entry, "utf8") : "",
+				},
+			];
 		})
-		.filter((entry) => PROVIDER_PACKAGE_NAME.test(entry.name))
 		.sort((left, right) => (left.name < right.name ? -1 : 1));
 }
 
@@ -139,6 +142,7 @@ describe("I14: every provider package has a delivery row", () => {
 
 	it("only sibling work packages' exports may still be missing", () => {
 		for (const row of PROVIDER_DELIVERY_COVERAGE) {
+			expect(packageFor(row).delivery).toBe(row.realization);
 			const missing = missingExports(row);
 			if (missing.length > 0)
 				expect(WP13_PACKAGES.has(row.packageName), missing.join(", ")).toBe(
@@ -248,11 +252,7 @@ describe("traffic profiles: connectivity built-ins mirror the provider packages"
 	});
 	it("Netlify's missing profile is now a built-in, equal to the package's", () => {
 		const builtin = CONNECTIVITY_BUILTINS.find(
-			(profile) =>
-				profile.provider === "other" &&
-				profile.offerings.some((entry) =>
-					entry.features.includes("deploy-permalinks"),
-				),
+			(profile) => profile === NETLIFY_PACKAGE,
 		);
 		expect(JSON.parse(JSON.stringify(builtin))).toEqual(
 			JSON.parse(JSON.stringify(NETLIFY_PACKAGE)),
