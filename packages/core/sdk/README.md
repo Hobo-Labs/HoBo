@@ -21,6 +21,12 @@ required for direct self-hosted execution.
   `assertPluginExports` checks the module actually implements its advertised
   extension exports.
 
+`defineResource` reports missing cost as `pricingStatus: "unknown"` with no
+numeric price. Supply cost terms for price-based placement; use
+`pricingStatus: "verified-zero"` only when a zero price is supported by the
+provider's evidence. Unknown and unverified zero prices cannot be used as free
+offers by the broker.
+
 ## Waiver execution
 
 `waiver(decisionId, spec)` authors a time-bounded exception.

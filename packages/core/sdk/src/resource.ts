@@ -24,7 +24,12 @@ export interface ResourceRealization {
 	/** Concrete definition id ("azure.flexiblePostgres"). */
 	definitionId?: string;
 	regions?: string[];
-	cost?: { sku: string; unit: string; marginalPrice: string };
+	cost?: {
+		sku: string;
+		unit: string;
+		marginalPrice: string;
+		pricingStatus?: "unknown" | "estimate" | "verified-zero";
+	};
 	/** Provider-specific realization properties (ha: true, consistency: …). */
 	properties?: Record<string, JsonValue>;
 }
@@ -107,8 +112,9 @@ export function defineResource(
 	const specificity = Object.keys(match).length + features.length;
 	const cost = realization.cost ?? {
 		sku: id,
-		unit: "month",
-		marginalPrice: "0",
+		unit: "unknown",
+		marginalPrice: "",
+		pricingStatus: "unknown" as const,
 	};
 	const featureSet = new Set(features);
 
