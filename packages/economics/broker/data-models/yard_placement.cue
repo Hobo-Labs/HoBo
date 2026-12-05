@@ -127,7 +127,31 @@ import "list"
 	policy_revision: string & !=""
 }
 #YardAccountExposure: {provider_account_id: string & !="", liability_micros: *0 | #YardMicros}
-#YardEntitlementClaim: {bucket_id: string & !="", unit: string & !="", units: *0 | #YardMicros, kind?: "" | "allowance" | "credit" | "commitment"}
+#YardEntitlementClaim: {bucket_id: string & !="", unit: string & !="", units: *0 | #YardMicros, kind: "allowance" | "credit" | "commitment"}
+#YardAccountRowsMatch: {
+	left: [...#YardAccountExposure]
+	right: [...#YardAccountExposure]
+	_limit:  true & (len(left) <= 256 && len(right) <= 256)
+	_length: true & (len(left) == len(right))
+	for i, row in left {
+		"matching/\(i)": true & list.Contains([for item in right {{provider_account_id: item.provider_account_id, liability_micros: item.liability_micros}}], {provider_account_id: row.provider_account_id, liability_micros: row.liability_micros})
+	}
+	for i, leftRow in left
+	for j, rightRow in left
+	if j > i {"unique/\(i)/\(j)": true & (leftRow.provider_account_id != rightRow.provider_account_id)}
+}
+#YardClaimRowsMatch: {
+	left: [...#YardEntitlementClaim]
+	right: [...#YardEntitlementClaim]
+	_limit:  true & (len(left) <= 256 && len(right) <= 256)
+	_length: true & (len(left) == len(right))
+	for i, row in left {
+		"matching/\(i)": true & list.Contains([for item in right {{kind: item.kind, bucket_id: item.bucket_id, unit: item.unit, units: item.units}}], {kind: row.kind, bucket_id: row.bucket_id, unit: row.unit, units: row.units})
+	}
+	for i, leftRow in left
+	for j, rightRow in left
+	if j > i {"unique/\(i)/\(j)": true & (leftRow.kind != rightRow.kind || leftRow.bucket_id != rightRow.bucket_id || leftRow.unit != rightRow.unit)}
+}
 #YardHostingQuote: {
 	quote_id:               string & !=""
 	yard_id:                string & !=""
@@ -142,9 +166,12 @@ import "list"
 	total_micros: list.Sum([for component in components {component.cost_micros}])
 	request_digest: string & !=""
 	work_digest:    string & =~"^sha256:[0-9a-f]{64}$"
-	provider_accounts?: [...#YardAccountExposure]
-	entitlement_claims?: [...#YardEntitlementClaim]
-	financial_plan_hash?: string
+	provider_accounts: *[] | [...#YardAccountExposure]
+	entitlement_claims: *[] | [...#YardEntitlementClaim]
+	financial_plan_hash: *"" | string
+	if len(provider_accounts) > 0 {
+		liability_bound_micros: list.Sum([for account in provider_accounts {account.liability_micros}])
+	}
 }
 #YardHostingPolicyProof: {
 	request_digest:        string & !=""
@@ -168,11 +195,11 @@ import "list"
 	ledger_seq:                   int & >=0 & <=4294967295
 	usage_evidence_ref?:          string
 	source_stopped_evidence_ref?: string
-	provider_accounts?: [...#YardAccountExposure]
-	entitlement_claims?: [...#YardEntitlementClaim]
-	execution_digest?:    string
-	financial_plan_hash?: string
-	unbounded_exposure?:  false
+	provider_accounts: *[] | [...#YardAccountExposure]
+	entitlement_claims: *[] | [...#YardEntitlementClaim]
+	execution_digest?:   string
+	financial_plan_hash: *"" | string
+	unbounded_exposure?: false
 }
 #YardPlacementReceipt: R={
 	schema_version:       string & !=""
@@ -197,11 +224,14 @@ import "list"
 			identity: tenant_id: R.hosting_quote.owner_tenant_id
 		}
 		budget_reservation: #YardHostingReservation & {
-			request_digest:  R.hosting_quote.request_digest
-			quote_id:        R.hosting_quote.quote_id
-			quote_digest:    R.hosting_policy_proof.quote_digest
-			identity:        R.hosting_policy_proof.identity
-			reserved_micros: R.hosting_quote.liability_bound_micros
+			request_digest:      R.hosting_quote.request_digest
+			quote_id:            R.hosting_quote.quote_id
+			quote_digest:        R.hosting_policy_proof.quote_digest
+			identity:            R.hosting_policy_proof.identity
+			reserved_micros:     R.hosting_quote.liability_bound_micros
+			financial_plan_hash: R.hosting_quote.financial_plan_hash
+			_accounts: #YardAccountRowsMatch & {left: R.hosting_quote.provider_accounts, right: R.budget_reservation.provider_accounts}
+			_claims: #YardClaimRowsMatch & {left: R.hosting_quote.entitlement_claims, right: R.budget_reservation.entitlement_claims}
 		}
 	})
 }

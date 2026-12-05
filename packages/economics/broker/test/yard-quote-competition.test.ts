@@ -545,6 +545,38 @@ it("validates real funded wire receipts and rejects inconsistent financial evide
 			mutate(inconsistent);
 			expect(vet(inconsistent).status).not.toBe(0);
 		}
+		for (const [mode, field, key] of [
+			["account-exhausted", "provider_accounts", "provider_account_id"],
+			["entitlement-exhausted", "entitlement_claims", "bucket_id"],
+		] as const) {
+			const scopedResult = await evaluate(mode);
+			if (!scopedResult.result.receipt)
+				throw new Error("scoped receipt missing");
+			const scoped = JSON.parse(
+				toJsonString(
+					YardPlacementReceiptSchema,
+					create(YardPlacementReceiptSchema, scopedResult.result.receipt),
+					{ useProtoFieldName: true, alwaysEmitImplicit: true },
+				),
+			);
+			const scopedValid = vet(scoped);
+			expect(scopedValid.status, scopedValid.stderr).toBe(0);
+			const reordered = structuredClone(scoped);
+			const additional = {
+				...reordered.hosting_quote[field][0],
+				[key]: "second-scope",
+			};
+			if (field === "provider_accounts") additional.liability_micros = 0;
+			reordered.hosting_quote[field].push(additional);
+			reordered.budget_reservation[field].unshift(additional);
+			expect(vet(reordered).status).toBe(0);
+			const duplicate = structuredClone(reordered);
+			duplicate.hosting_quote[field][1][key] =
+				duplicate.hosting_quote[field][0][key];
+			expect(vet(duplicate).status).not.toBe(0);
+			scoped.budget_reservation[field][0][key] = "wrong-scope";
+			expect(vet(scoped).status).not.toBe(0);
+		}
 		const zero = structuredClone(receipt);
 		zero.hosting_quote.total_micros = 0;
 		zero.hosting_quote.liability_bound_micros = 0;
