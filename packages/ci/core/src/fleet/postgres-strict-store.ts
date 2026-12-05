@@ -41,8 +41,8 @@ import {
 	type ParsedObservation,
 	type ParsedOfferAdmission,
 	type ParsedStartBindingInput,
-	type RecordJsonCodec,
-	recordJson,
+	type StrictJsonCodec,
+	strictJson,
 } from "./parse.js";
 import {
 	type CapacityGroupState,
@@ -96,7 +96,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	constructor(
 		private readonly pool: Pool,
 		private readonly partition = "default",
-		private readonly codec: RecordJsonCodec = recordJson,
+		private readonly codec: StrictJsonCodec = strictJson,
 	) {
 		if (!/^[A-Za-z0-9_-]{1,80}$/.test(partition))
 			throw new Error("invalid fleet partition");
