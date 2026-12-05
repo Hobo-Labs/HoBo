@@ -27,6 +27,7 @@ import { createServer } from "@emulators/core";
 import { durableMessagingOperation } from "@hobo/core";
 import {
 	createAtomicDocumentEngine,
+	createBindleDocumentRecordScope,
 	deleteMutation,
 	encodeRecordKey,
 	parseCanonicalRecord,
@@ -690,7 +691,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					connect: { ca: await readFile(caPath), servername: "localhost" },
 				}),
 			);
-			const definition = bindle("shop", (b) => ({ records: b.data() }));
+			const definition = bindle("shop", (b) => ({
+				records: b.data().allow("read", "write"),
+			}));
 			const mapped = await Effect.runPromise(
 				mapBindleToAlchemy(
 					withAwsDynamoDocumentTable(definition, { records: true }),
@@ -757,8 +760,27 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			});
 			const firstKey = encodeRecordKey(schema, firstRecord);
 			const secondKey = encodeRecordKey(schema, secondRecord);
+			const app = bindle("shop", (b) => {
+				const records = b.data().allow("read", "write");
+				return { records, web: b.web().dependsOn(records) };
+			});
+			const scoped = createBindleDocumentRecordScope(
+				{
+					bindleName: app.name,
+					applicationName: "web",
+					resources: app.resources,
+					edges: app.edges,
+				},
+				"records",
+				engine.records,
+				(claim) =>
+					claim.bindleName === "shop" &&
+					claim.port === engine.records &&
+					claim.request.dataset === dataset &&
+					claim.request.keys.every((entry) => entry.tenant === "tenant-a"),
+			);
 			expect(
-				await engine.records.write({
+				await scoped.records.write({
 					dataset,
 					mutations: [
 						upsertMutation("tenant-a", firstKey, firstRecord),
@@ -767,37 +789,41 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				}),
 			).toEqual({ applied: 2 });
 			expect(
-				await engine.records.read({
+				await scoped.records.read({
 					dataset,
 					tenant: "tenant-a",
 					key: firstKey,
 				}),
 			).toEqual(firstRecord);
-			expect(
-				await engine.records.read({
+			await expect(
+				scoped.records.read({
 					dataset,
 					tenant: "tenant-b",
 					key: firstKey,
 				}),
-			).toBeUndefined();
-			await engine.records.write({
+			).rejects.toThrow("document record access denied");
+			await scoped.records.write({
 				dataset,
 				mutations: [deleteMutation("tenant-a", firstKey)],
 			});
 			expect(
-				await engine.records.read({
+				await scoped.records.read({
 					dataset,
 					tenant: "tenant-a",
 					key: firstKey,
 				}),
 			).toBeUndefined();
 			expect(
-				await engine.records.read({
+				await scoped.records.read({
 					dataset,
 					tenant: "tenant-a",
 					key: secondKey,
 				}),
 			).toEqual(secondRecord);
+			scoped.revoke();
+			await expect(
+				scoped.records.read({ dataset, tenant: "tenant-a", key: secondKey }),
+			).rejects.toThrow("document record access denied");
 			const httpDefinition = bindle("shop", (b) => {
 				const records = b.data().allow("read", "write");
 				return {
@@ -837,11 +863,57 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					(claim.request.dataset === dataset &&
 						claim.request.keys.every((key) => key.tenant === "tenant-a")),
 			});
+			const httpMappers = awsHttpBindleMappers(
+				{
+					source,
+					main: fileURLToPath(import.meta.url),
+					authType: "IamAuth",
+					maxEnvironments: 2,
+					rateLimit: 100,
+					sourceFence: {
+						sourceDigest: `sha256:${"a".repeat(64)}`,
+						environmentDigest: `sha256:${"b".repeat(64)}`,
+						proofRef: "host:test",
+						verify: () => true,
+					},
+					verifySource: () => true,
+				},
+				awsDynamoDocumentTableMappers<
+					import("../src/aws-http-runtime.js").AwsHttpEntrypoint,
+					unknown
+				>(),
+			);
+			const httpMapping = await Effect.runPromise(
+				mapBindleToAlchemy(selectedHttp, httpMappers, {
+					assessRequirements: () => ({ status: "supported" as const }),
+				}).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+					Effect.provideService(Stage, "test"),
+					Effect.provideService(AlchemyContext, {
+						dotAlchemy: "/tmp",
+						dev: false,
+						adopt: false,
+					}),
+				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+			);
+			expect(httpMapping.primary.web?.Type).toBe(WebFunction.Type);
+			const httpTable = httpMapping.primary.records;
+			if (!httpTable || httpTable.Type !== Table.Type)
+				throw new Error("HTTP document table mapping missing");
+			expect((await reconcileTable(httpTable, layer)).tableArn).toBe(
+				first.tableArn,
+			);
 			const response = await source.fetch(new Request("https://app.test/"));
 			expect(response.status).toBe(200);
 			expect(await response.json()).toEqual(firstRecord);
 		},
-		30_000,
+		60_000,
 	);
 	official(
 		"provisions the mapped WebSocket API in the official AWS Emulator",

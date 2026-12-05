@@ -1,6 +1,7 @@
 // data-models/sources.cue and the TypeScript parse boundary must agree: what
 // parseFreightSource returns and what a poll journals vets clean, and the
 // structural refusals the parser makes, CUE makes too.
+
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, type JsonValue, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { registrySources } from "../../../../providers/cd/package-registries/src/sources.js";
 import {
 	ArtifactKind,
 	AssemblyRule,
@@ -91,7 +93,7 @@ const image = create(SubscriptionRecordSchema, {
 function parsedJson(
 	record: Parameters<typeof parseFreightSource>[0],
 ): JsonValue {
-	const parsed = parseFreightSource(record, "ops@acme");
+	const parsed = parseFreightSource(record, "ops@acme", registrySources);
 	if (!parsed.ok) throw new Error(JSON.stringify(parsed.reasons));
 	return toJson(FreightSourceRecordSchema, parsed.value);
 }
@@ -228,11 +230,13 @@ describe("sources.cue", () => {
 		const store = new MemoryEventStore();
 		const fixture = new FixtureTransport(OCI_FIXTURES);
 		const sources = createFreightSources({
+			registrySources,
 			store,
 			tenant: TENANT,
 			now: time.now,
 			ledger: asLedger(new FakeLedger()),
 			drivers: createSubscriptionDrivers({
+				registrySources,
 				http: fixture.http,
 				credentials: new StaticCredentials({}),
 			}),

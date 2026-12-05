@@ -9,6 +9,7 @@ import {
 	route,
 	SandboxPricingSchema,
 } from "@hobo/ci-core";
+import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createSandboxComposition,
@@ -98,7 +99,9 @@ describe("Sandbox billing team binding", () => {
 			startupMinutes: 1,
 			offers: [offer],
 		});
-		const quote = route(account, [], new Date(now).toISOString());
+		const quote = route(account, [], new Date(now).toISOString(), {
+			providers: githubCiProviders,
+		});
 		if (!quote) throw new Error("fixture quote unavailable");
 		const connection = create(ConnectionSchema, {
 			accountId: "account",

@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { registrySources } from "../../../../providers/cd/package-registries/src/sources.js";
 import {
 	SelectionStrategy,
 	SubscriptionKind,
@@ -175,7 +176,7 @@ describe("OCI driver", () => {
 	});
 
 	it("parses locators and challenges", () => {
-		expect(parseOciLocator("docker.io/nginx")).toMatchObject({
+		expect(parseOciLocator("docker.io/nginx", registrySources)).toMatchObject({
 			ok: true,
 			value: { host: "registry-1.docker.io", repository: "library/nginx" },
 		});
