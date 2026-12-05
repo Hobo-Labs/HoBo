@@ -21,14 +21,15 @@ export {
 	type QueueSource,
 } from "./agent.js";
 export {
+	AGENT_ENGINE_KINDS,
+	AGENT_HARNESSES,
 	AGENT_MODES,
-	type AgentIntegration,
+	AgentConfigDocumentSchema,
 	type AgentMode,
 	ALWAYS_PROTECTED_PATHS,
-	agentConfigBoundary,
-	agentPolicies,
 	matchesAnyPath,
 	type ParsedAgentConfig,
+	parseAgentConfig,
 } from "./config.js";
 export {
 	composeMerged,

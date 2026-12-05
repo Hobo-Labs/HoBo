@@ -12,14 +12,6 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
-		},
-		"./catalog": {
-			"types": "./dist/inventory.d.ts",
-			"default": "./dist/inventory.js"
-		},
-		"./provider-contract": {
-			"types": "./dist/provider-contract.d.ts",
-			"default": "./dist/provider-contract.js"
 		}
 	},
 	"publishConfig": {
@@ -27,8 +19,7 @@
 	},
 	"dependencies": {
 		"@hobo/camps": "workspace:*",
-		"@hobo/core": "workspace:*",
-		"effect": "4.1.4"
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
@@ -37,7 +28,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
-		"typecheck": "tsc -p tsconfig.type-tests.json",
+		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run"

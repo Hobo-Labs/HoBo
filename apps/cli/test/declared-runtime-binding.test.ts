@@ -5,7 +5,6 @@ import { type BindleBuilder, type BindleResource, bindle } from "@hobo/bindles";
 import type { HoboRuntimeHost } from "@hobo/core";
 import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
-import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
 import { initBareMetalYard, resolveBindlePlacement } from "../src/index.js";
 import { installRuntime } from "../src/installed-runtimes.js";
 
@@ -32,7 +31,7 @@ function ready(kind: HoboRuntimeHost["kind"]): HoboRuntimeHost {
 		},
 	};
 }
-const localYard = embeddedExecutionYard("local", "local");
+const providerId = "@hobo/provider-local-host";
 
 describe("declared runtime requirements", () => {
 	it("infers actual resource runtimes without inventing a host for handlers", () => {
@@ -75,7 +74,7 @@ describe("declared runtime requirements", () => {
 		const result = await resolveBindlePlacement({
 			definition,
 			hoboHome,
-			yard: localYard,
+			providerId,
 			runtimeHost: () => {
 				throw new Error("readiness must not run");
 			},
@@ -96,7 +95,7 @@ describe("declared runtime requirements", () => {
 		const result = await resolveBindlePlacement({
 			definition,
 			hoboHome,
-			yard: localYard,
+			providerId,
 			runtimeHost: ready,
 		});
 		expect(result.outcome).toBe("rejected");
@@ -120,7 +119,7 @@ describe("declared runtime requirements", () => {
 					const result = await resolveBindlePlacement({
 						definition,
 						hoboHome,
-						yard: localYard,
+						providerId,
 						runtimeHost: ready,
 					});
 					expect(result.outcome).toBe(
@@ -144,7 +143,7 @@ describe("declared runtime requirements", () => {
 		const result = await resolveBindlePlacement({
 			definition,
 			hoboHome,
-			yard: localYard,
+			providerId,
 			runtimeHost: (kind) => ({
 				...ready(kind),
 				ensure: async () => {
@@ -173,7 +172,7 @@ describe("declared runtime requirements", () => {
 		const result = await resolveBindlePlacement({
 			definition,
 			hoboHome,
-			yard: localYard,
+			providerId,
 			runtimeHost: ready,
 			emitProgress: (message) => {
 				if (message.includes("yard-first placement"))

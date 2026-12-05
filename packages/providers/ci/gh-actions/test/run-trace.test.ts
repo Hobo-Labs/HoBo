@@ -4,6 +4,7 @@ import type { InsightJob, InsightRun } from "@hobo/ci-core/insights";
 import {
 	InMemoryInsightStore,
 	InMemoryRouteJournal,
+	testRouteRequest,
 } from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import type { InsightAttemptStore } from "../src/insight-ingest.js";
@@ -20,7 +21,6 @@ import {
 	runAttemptTraceId,
 	runTraceSpans,
 } from "../src/run-trace.js";
-import { testRouteRequest } from "../src/runner-order-testing.js";
 import { verifyWebhookSignature } from "../src/webhook-signature.js";
 import { GithubSimulator } from "./support/github-simulator/index.js";
 

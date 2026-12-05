@@ -4,12 +4,13 @@ import { describe, expect, it } from "vitest";
 import {
 	CI_RELAY_REPAIR_SCHEDULE,
 	CI_RELAY_RESOURCES,
-	ciBucketCacheBindle,
 	ciCacheBindle,
 	ciConfigBindle,
-	ciDatabaseCacheBindle,
+	ciD1CacheBindle,
+	ciPostgresCacheBindle,
 	ciRelayBindle,
 	ciRunnerBindle,
+	ciUpstashBlobCacheBindle,
 } from "../src/app.js";
 
 describe("the CI SDK application", () => {
@@ -77,13 +78,15 @@ describe("the CI SDK application", () => {
 			ciRelayBindle,
 			ciCacheBindle,
 			ciConfigBindle,
-			ciDatabaseCacheBindle(),
+			ciD1CacheBindle,
+			ciPostgresCacheBindle,
 			ciRunnerBindle,
-			ciBucketCacheBindle(),
+			ciUpstashBlobCacheBindle,
 		])
 			expect(() => assertNoBindleProviderSelection(app)).not.toThrow();
-		expect(ciDatabaseCacheBindle().resources.cache?.kind).toBe("data");
-		expect(ciBucketCacheBindle().resources.cache?.kind).toBe("bucket");
+		expect(ciD1CacheBindle.resources.cache?.kind).toBe("data");
+		expect(ciPostgresCacheBindle.resources.cache?.kind).toBe("data");
+		expect(ciUpstashBlobCacheBindle.resources.cache?.kind).toBe("bucket");
 		expect(ciConfigBindle.resources.config?.kind).toBe("secret");
 		expect(ciRunnerBindle.resources.runner?.kind).toBe("job");
 	});

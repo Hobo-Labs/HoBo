@@ -28,8 +28,3 @@ package data_models
 }
 
 #AlchemyIac: #Target
-
-#IssuerBootstrapCompletedPayload: {
-	signingKeyFingerprint: =~"^sha256:[a-f0-9]{16,64}$"
-	reusableAcrossBoxes:   bool
-}

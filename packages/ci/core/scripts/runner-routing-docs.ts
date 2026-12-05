@@ -4,16 +4,14 @@ import { fileURLToPath } from "node:url";
 import { type BudgetPolicy, parseBudgetPolicy } from "@hobo/core";
 import { isQuoteVector, QuoteEngine } from "@hobo/economics-pricing";
 import {
-	RUNNER_FINANCIAL_MODELS,
-	type RunnerModelId,
-} from "../../../providers/ci/gh-actions/src/runner-financial-catalog.js";
-import {
 	balanceRunnerProviders,
+	RUNNER_FINANCIAL_MODELS,
 	RUNNER_REFUSAL_CODES,
 	type RunnerBalance,
 	type RunnerBalanceInput,
 	type RunnerDemand,
 	type RunnerFinancialModel,
+	type RunnerModelId,
 	type RunnerProviderState,
 	runnerQuoteScenario,
 } from "../src/runner-routing/index.js";

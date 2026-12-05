@@ -13,7 +13,7 @@ import {
 
 export type CiFreightCliIo = Readonly<{
 	write?: (text: string) => void;
-	outputFile?: string;
+	githubOutput?: string;
 }>;
 
 const USAGE =
@@ -121,9 +121,9 @@ export async function runCiFreightCli(
 		if (!built.some((item) => item.id === deliverable.id))
 			write(`skipped ${deliverable.id}: not built by this run\n`);
 	const bindles = emitted.manifests.map((manifest) => manifest.bindle);
-	if (io.outputFile)
+	if (io.githubOutput)
 		appendFileSync(
-			io.outputFile,
+			io.githubOutput,
 			`ci-result=${resultPath}\nfreight-bindles=${JSON.stringify(bindles)}\n`,
 		);
 	return 0;
@@ -133,9 +133,9 @@ if (
 	process.argv[1] &&
 	pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
-	const outputFile = process.env.HOBO_CI_OUTPUT;
+	const githubOutput = process.env.GITHUB_OUTPUT;
 	process.exitCode = await runCiFreightCli(
 		process.argv.slice(2),
-		outputFile ? { outputFile } : {},
+		githubOutput ? { githubOutput } : {},
 	);
 }

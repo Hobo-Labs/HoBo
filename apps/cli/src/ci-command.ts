@@ -25,8 +25,12 @@ import {
 	createCiRelayClient,
 } from "@hobo/ci-gh-actions/client";
 import type { KubernetesTlsMaterial } from "@hobo/cloud-kubernetes";
-import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
-import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
+import {
+	type CommandModule,
+	type CommandResult,
+	verbHelpText,
+	type YardRuntime,
+} from "@hobo/commands";
 import type { HttpTransport, TrustedVault } from "@hobo/core";
 import type { Outcome } from "@hobo/fleet-core";
 import { CiRepositoryLinkSchema } from "./_generated/composition_pb.js";
@@ -43,7 +47,6 @@ import {
 } from "./ci-fleet-caches.js";
 import { runGithubCeremony } from "./ci-github-connect.js";
 import { importGithubKey, storedGithubKey } from "./ci-github-keys.js";
-import { CI_HELP } from "./ci-help.js";
 import { runCiInit } from "./ci-init.js";
 import { runCiInsights } from "./ci-insights.js";
 import { CI_DEPLOY_ADOPT_OPTIONS, runCiRelayAdopt } from "./ci-relay-adopt.js";
@@ -76,6 +79,7 @@ import { loadOptionalHoboRelays } from "./hobo-config.js";
 import type { loadOwnerDeployCredentials } from "./owner-deploy-credentials.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { createFetchHttpTransport } from "./resolver-iac-provider.js";
+import type { VercelFetch } from "./vercel-client.js";
 import type { VercelBuildRunner } from "./vercel-prebuilt.js";
 
 const execute = promisify(execFile);
@@ -91,7 +95,7 @@ import { CiSetupUsage } from "./ci-command-errors.js";
 
 class CiLinkSaveError extends Error {}
 
-export { CI_HELP } from "./ci-help.js";
+export const CI_HELP = verbHelpText("ci", { implemented: true });
 
 // public-contract: the owner-store entry hobo ci reads its CI account credential from.
 export const CI_ACCOUNT_TOKEN_REF = "owner://HOBO_CI_ACCOUNT_TOKEN";
@@ -562,7 +566,6 @@ export function createCiCommand(
 	} = {},
 ): CommandModule {
 	return {
-		help: CI_HELP,
 		implemented: true,
 		async run({ args, flags, context, emitProgress }) {
 			if (args.length === 0) return { message: CI_HELP };

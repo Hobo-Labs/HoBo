@@ -7,7 +7,7 @@ import { HETZNER_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-hetzner";
 import { HOSTINGER_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-hostinger";
 import { KUBERNETES_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-kubernetes";
 import { VERCEL_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-vercel";
-import type { Yard as ParsedYard } from "@hobo/yards/catalog";
+import type { Yard as ParsedYard } from "@hobo/yards";
 
 import * as aws from "./aws.js";
 import * as azure from "./azure.js";
@@ -132,35 +132,35 @@ export interface ParitySource {
 
 export const PARITY_SOURCES: Readonly<Record<ParityProvider, ParitySource>> =
 	Object.freeze({
-		aws: { catalog: () => aws.Catalog(), resolved: AWS_RESOLVED_PRODUCT_IDS },
+		aws: { catalog: () => aws.Yard(), resolved: AWS_RESOLVED_PRODUCT_IDS },
 		azure: {
-			catalog: () => azure.Catalog(),
+			catalog: () => azure.Yard(),
 			resolved: AZURE_RESOLVED_PRODUCT_IDS,
 		},
 		cloudflare: {
-			catalog: () => cloudflare.Catalog(),
+			catalog: () => cloudflare.Yard(),
 			resolved: CLOUDFLARE_RESOLVED_PRODUCT_IDS,
 		},
 		digitalocean: {
-			catalog: () => digitalocean.Catalog(),
+			catalog: () => digitalocean.Yard(),
 			resolved: DIGITALOCEAN_RESOLVED_PRODUCT_IDS,
 		},
-		gcp: { catalog: () => gcp.Catalog(), resolved: GCP_RESOLVED_PRODUCT_IDS },
+		gcp: { catalog: () => gcp.Yard(), resolved: GCP_RESOLVED_PRODUCT_IDS },
 		hetzner: {
-			catalog: () => hetzner.Catalog(),
+			catalog: () => hetzner.Yard(),
 			resolved: HETZNER_RESOLVED_PRODUCT_IDS,
 		},
 		hostinger: {
-			catalog: () => hostinger.Catalog(),
+			catalog: () => hostinger.Yard(),
 			resolved: HOSTINGER_RESOLVED_PRODUCT_IDS,
 		},
 		kubernetes: {
-			catalog: () => kubernetes.Catalog(),
+			catalog: () => kubernetes.Yard(),
 			resolved: KUBERNETES_RESOLVED_PRODUCT_IDS,
 		},
 		vercel: {
 			catalog: () =>
-				vercel.Catalog({
+				vercel.Yard({
 					project: {},
 					gitFunction: {},
 					queue: {},

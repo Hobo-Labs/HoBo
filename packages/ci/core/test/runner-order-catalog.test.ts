@@ -2,36 +2,34 @@ import { readdirSync, readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
+	RunnerOrderSchema,
+	RunnerOrderStepSchema,
+} from "../src/_generated/runner_route_pb.js";
+import {
 	DEFAULT_RUNNER_ORDER,
 	defineRunnerOrder,
 	HOSTED_RUNNER_PROVIDERS,
 	isGithubHostedLabel,
 	isProviderLabel,
+	MAX_RUNNER_ORDER_STEPS,
+	orderAutoSize,
+	orderRetryPolicy,
 	parseRunnerOrder,
+	preferFirst,
 	RUNNER_PROVIDER_CATALOG,
+	RUNNER_SKIP_REASONS,
 	RUNNER_STEP_KEYS,
+	relayInputLabels,
 	relayInputs,
 	resolveAutoInputs,
+	retryOrder,
+	runnerAutoSize,
 	runnerLabelForSize,
 	runnerOrderOrDefault,
 	runnerProviderOfLabel,
 	runnerStepKey,
-	stepKey,
-} from "../../../providers/ci/gh-actions/src/runner-order-catalog.js";
-import {
-	RunnerOrderSchema,
-	RunnerOrderStepSchema,
-} from "../src/_generated/runner_route_pb.js";
-import {
-	MAX_RUNNER_ORDER_STEPS,
-	orderAutoSize,
-	orderRetryPolicy,
-	preferFirst,
-	RUNNER_SKIP_REASONS,
-	relayInputLabels,
-	retryOrder,
-	runnerAutoSize,
 	skipsUnhealthy,
+	stepKey,
 } from "../src/runner-order/index.js";
 
 const fixtures = new URL(
@@ -167,21 +165,12 @@ describe("runner order", () => {
 	});
 
 	it("rejects every invalid order fixture the schema rejects", () => {
-		const roots = [
-			new URL("invalid/", fixtures),
-			new URL(
-				"../../../providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/invalid/",
-				import.meta.url,
-			),
-		];
-		const invalid = roots.flatMap((root) =>
-			readdirSync(root)
-				.filter((name) => name.startsWith("order-"))
-				.map((name) => new URL(name, root)),
+		const invalid = readdirSync(new URL("invalid/", fixtures)).filter((name) =>
+			name.startsWith("order-"),
 		);
 		expect(invalid.length).toBeGreaterThanOrEqual(7);
-		for (const file of invalid)
-			expect(() => parseRunnerOrder(readFileSync(file, "utf8"))).toThrow();
+		for (const name of invalid)
+			expect(() => parseRunnerOrder(fixture(`invalid/${name}`))).toThrow();
 	});
 
 	it("enforces the cross-step rules the schema cannot", () => {
@@ -353,8 +342,8 @@ describe("schema agreement", () => {
 		new URL("../data-models/runner_route.cue", import.meta.url),
 		"utf8",
 	);
-	const quoted = (definition: string, schema = cue): string[] => {
-		const line = schema
+	const quoted = (definition: string): string[] => {
+		const line = cue
 			.split("\n")
 			.find((candidate) => candidate.startsWith(`${definition}:`));
 		return [...(line ?? "").matchAll(/"([a-z_-]+)"/gu)].flatMap(
@@ -367,17 +356,8 @@ describe("schema agreement", () => {
 	});
 
 	it("lists the same hosted providers in CUE and in code", () => {
-		expect(
-			quoted(
-				"#HostedRunnerProvider",
-				readFileSync(
-					new URL(
-						"../../../providers/ci/gh-actions/data-models/ci_provider_rules.cue",
-						import.meta.url,
-					),
-					"utf8",
-				),
-			),
-		).toEqual([...HOSTED_RUNNER_PROVIDERS]);
+		expect(quoted("#HostedRunnerProvider")).toEqual([
+			...HOSTED_RUNNER_PROVIDERS,
+		]);
 	});
 });

@@ -1,28 +1,20 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import {
 	AssignmentEventType,
-	ExecutionKeySchema,
 	parseCapacityGroup,
+	parseCiDemand,
 	parseControllerIncarnation,
 	parseEffect,
+	parseExecutionKey,
+	parseExecutionProfile,
 	parseOfferAdmission,
 	parseOutbox,
+	parseRunnerSlot,
+	SqliteStrictFleetStore,
 } from "@hobo/ci-core/fleet";
 import { expect, it } from "vitest";
 import { createStrictGithubAssignmentLookup } from "../src/fleet/github-assignment.js";
 import { createStartFenceHandler } from "../src/fleet/start-handler.js";
-import {
-	actionsFleetWire,
-	parseCiDemand,
-	parseExecutionKey,
-	parseExecutionProfile,
-	parseRunnerSlot,
-	SqliteStrictFleetStore,
-} from "../src/fleet/wire.js";
 import { createRelayHandler } from "../src/http-handler.js";
 
 const now = "2026-11-03T00:00:00Z";
@@ -365,82 +357,4 @@ it("does not delete a claim that left start-authorized during the recheck", asyn
 	} finally {
 		store.close();
 	}
-});
-
-it("reopens a demand persisted with the original workflow execution key", async () => {
-	const directory = mkdtempSync(join(tmpdir(), "hobo-fleet-key-"));
-	const path = join(directory, "fleet.sqlite");
-	try {
-		const seed = new SqliteStrictFleetStore(path);
-		await seed.initialize();
-		seed.close();
-		const database = new DatabaseSync(path);
-		const stored = {
-			key: executionKey,
-			state: "observed",
-			firstObservedAt: now,
-			lastObservedAt: now,
-			policyRevision: 1,
-			requiredProfileId: "profile",
-			source: "webhook",
-			sourceDeliveryIds: ["delivery"],
-		};
-		try {
-			database
-				.prepare(
-					"INSERT INTO fleet_demands(key,account_id,state,policy_revision,required_profile_id,body) VALUES(?,?,?,?,?,?)",
-				)
-				.run(
-					json(executionKey),
-					"account",
-					"observed",
-					1,
-					"profile",
-					json(stored),
-				);
-		} finally {
-			database.close();
-		}
-		const reopened = new SqliteStrictFleetStore(path);
-		try {
-			await reopened.initialize();
-			const key = parseExecutionKey(json(executionKey));
-			expect((await reopened.demand(key))?.key).toEqual(key);
-			expect(
-				JSON.parse(actionsFleetWire.write(ExecutionKeySchema, key)),
-			).toEqual(executionKey);
-		} finally {
-			reopened.close();
-		}
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
-});
-
-it("preserves the pipeline wire key and rejects mixed or mislabeled keys", () => {
-	const legacy = {
-		daggerPipeline: {
-			kind: "dagger-pipeline",
-			accountId: "account",
-			engineId: "dagger",
-			pipelineId: "pipeline",
-			pipelineDigest: "digest",
-		},
-	};
-	expect(
-		JSON.parse(
-			actionsFleetWire.write(
-				ExecutionKeySchema,
-				parseExecutionKey(json(legacy)),
-			),
-		),
-	).toEqual(legacy);
-	expect(() =>
-		parseExecutionKey(json({ ...executionKey, ...legacy })),
-	).toThrow();
-	expect(() =>
-		parseExecutionKey(
-			json({ githubJob: { ...executionKey.githubJob, engineId: "custom" } }),
-		),
-	).toThrow();
 });

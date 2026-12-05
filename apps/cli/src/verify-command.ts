@@ -254,7 +254,6 @@ export function createVerifyCommand(
 					decision: decision.decision,
 					reasons: decision.reasons,
 					costQuota: decision.costQuota,
-					...(residencyWarnings.length > 0 ? { residencyWarnings } : undefined),
 					canDeploy: {
 						ok: decision.canDeploy.ok,
 						summary: decision.canDeploy.summary,

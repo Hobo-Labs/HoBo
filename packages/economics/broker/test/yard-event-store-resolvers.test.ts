@@ -1,4 +1,3 @@
-import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-defaults/broker-connectors";
 /**
  * Tests for the provider-owned Yard event-store fold resolvers.
  *
@@ -18,14 +17,16 @@ import { describe, expect, it } from "vitest";
 import { isJsonObject, type JsonObject } from "../src/json.js";
 
 import {
+	createAwsYardEventStoreFoldResolver,
+	createAzureYardEventStoreFoldResolver,
+	createDefaultEventStoreFoldResolvers,
 	createEventStoreFoldResolverRegistry,
-	createGenerationSignalResolver,
+	createGcpYardEventStoreFoldResolver,
 	createLocalYardEventStoreFoldResolver,
 	createYardEventStoreFoldResolver,
 	defaultNormalize,
 	EVENT_STORE_SLOT,
 	isProviderNativeSignal,
-	createDefaultEventStoreFoldResolvers as localFoldResolvers,
 	type ProviderNativeSignal,
 } from "../src/yard-placement/event-store-resolvers.js";
 import { YARD_EVENTS } from "../src/yard-placement/events.js";
@@ -303,9 +304,7 @@ describe("cloud resolvers", () => {
 	const cases = [
 		{
 			name: "azure",
-			resolver: createGenerationSignalResolver(
-				YARD_GENERATION_CONNECTORS.azure,
-			),
+			resolver: createAzureYardEventStoreFoldResolver(),
 			started: [
 				"resourceGroup.created",
 				"Microsoft.Resources/resourceGroups/write",
@@ -317,13 +316,13 @@ describe("cloud resolvers", () => {
 		},
 		{
 			name: "aws",
-			resolver: createGenerationSignalResolver(YARD_GENERATION_CONNECTORS.aws),
+			resolver: createAwsYardEventStoreFoldResolver(),
 			started: ["vpc.created", "ec2:CreateVpc"],
 			provisioned: ["ecs.cluster.created", "ecs:CreateCluster"],
 		},
 		{
 			name: "gcp",
-			resolver: createGenerationSignalResolver(YARD_GENERATION_CONNECTORS.gcp),
+			resolver: createGcpYardEventStoreFoldResolver(),
 			started: ["network.created", "compute.networks.create"],
 			provisioned: ["cloudRun.service.created", "run.services.create"],
 		},
@@ -379,11 +378,7 @@ describe("cloud resolvers", () => {
 describe("registry", () => {
 	it("looks a resolver up by provider id", () => {
 		const registry = createEventStoreFoldResolverRegistry(
-			localFoldResolvers(
-				Object.values(YARD_GENERATION_CONNECTORS).map(
-					createGenerationSignalResolver,
-				),
-			),
+			createDefaultEventStoreFoldResolvers(),
 		);
 		expect(registry.get("aws")?.providerId).toBe("aws");
 		expect(registry.get("nonesuch")).toBeUndefined();
@@ -408,22 +403,14 @@ describe("registry", () => {
 
 	it("returns frozen collections", () => {
 		const registry = createEventStoreFoldResolverRegistry(
-			localFoldResolvers(
-				Object.values(YARD_GENERATION_CONNECTORS).map(
-					createGenerationSignalResolver,
-				),
-			),
+			createDefaultEventStoreFoldResolvers(),
 		);
 		expect(Object.isFrozen(registry.all())).toBe(true);
 		expect(Object.isFrozen(registry.descriptors())).toBe(true);
 	});
 
 	it("ships local, its alias, azure, aws and gcp by default", () => {
-		const defaults = localFoldResolvers(
-			Object.values(YARD_GENERATION_CONNECTORS).map(
-				createGenerationSignalResolver,
-			),
-		);
+		const defaults = createDefaultEventStoreFoldResolvers();
 		expect(defaults.map((r) => r.providerId)).toEqual([
 			"local",
 			"@hobo/provider-local-host",
@@ -435,11 +422,9 @@ describe("registry", () => {
 	});
 
 	it("gives every default resolver a distinct descriptor id", () => {
-		const ids = localFoldResolvers(
-			Object.values(YARD_GENERATION_CONNECTORS).map(
-				createGenerationSignalResolver,
-			),
-		).map((r) => r.descriptor.id);
+		const ids = createDefaultEventStoreFoldResolvers().map(
+			(r) => r.descriptor.id,
+		);
 		expect(new Set(ids).size).toBe(ids.length);
 	});
 });

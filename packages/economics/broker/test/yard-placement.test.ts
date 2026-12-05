@@ -1,7 +1,3 @@
-import { useProviderRegions } from "../../../../scripts/test/fixtures/provider-region-scope.js";
-
-useProviderRegions();
-
 import { describe, expect, it } from "vitest";
 import {
 	BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
@@ -20,7 +16,6 @@ import {
 } from "../src/index.js";
 import { createLocalHostCatalog } from "../src/local-host.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
-import { placementYard } from "./support/placement-yard.js";
 
 describe("yard-first placement", () => {
 	it("matches an existing ready yard before generating", async () => {
@@ -37,8 +32,8 @@ describe("yard-first placement", () => {
 
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-
-			yard: placementYard("yard:local-main", LOCAL_HOST_PROVIDER_ID),
+			providerId: LOCAL_HOST_PROVIDER_ID,
+			yardId: "yard:local-main",
 			selectionMode: "compatible",
 			resources: [
 				{ resourceId: "api", port: "hobo:http-service", features: [] },
@@ -159,8 +154,6 @@ describe("yard-first placement", () => {
 
 	it("parses deployment request schema", () => {
 		const req = buildDeploymentRequestFromParts({
-			yard: placementYard("local"),
-			selectionMode: "compatible-or-generate",
 			bindleName: "x",
 			resources: [],
 		});

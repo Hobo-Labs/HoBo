@@ -11,7 +11,7 @@ import {
 	SecretStoreBindingSchema,
 	SecretStoreError,
 	updateDeployIdentityTrust,
-} from "@hobo/secrets-claim-adapters";
+} from "@hobo/identity-secret-store-claim";
 import {
 	createInfisicalClient,
 	githubActionsJwtSource,

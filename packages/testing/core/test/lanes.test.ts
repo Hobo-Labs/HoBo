@@ -1,17 +1,14 @@
 import { parseResourceId } from "@hobo/core";
-import { yard as catalog } from "@hobo/yards/catalog";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	CAMP_CREDENTIAL_ENV_VAR,
 	createTestHarness,
-	deployEphemeralCamp,
 	deployInProcess,
 	destroyInProcess,
 	parseEphemeralCampTarget,
 	TestHarnessError,
 } from "../src/index.js";
-import { CAMP_ENV, fakeBindle } from "./fixtures.js";
-import { testYard } from "./test-yard.js";
+import { CAMP_ENV, fakeBindle, YARD_LIKE } from "./fixtures.js";
 
 describe("ephemeral-camp lane gates", () => {
 	it("names the credential environment contract", () => {
@@ -20,57 +17,29 @@ describe("ephemeral-camp lane gates", () => {
 
 	it("refuses without a Yard and does not downgrade to in-process", () => {
 		try {
-			// @ts-expect-error
 			createTestHarness({ lane: "ephemeral-camp" }, { env: CAMP_ENV });
 			expect.unreachable("expected a refusal");
 		} catch (error) {
 			if (!(error instanceof TestHarnessError)) throw error;
 			const refusal = error;
 			expect(refusal.code).toBe("HARNESS_YARD_REQUIRED");
-			expect(refusal.remediation).toContain("Import the configured Yard");
+			expect(refusal.remediation).toContain("never falls back to in-process");
 		}
 	});
 
-	it("refuses ID-only declarations and inventory-only catalogs", () => {
-		const invalid = [
-			"test-yard",
-			{ providerId: "fixture" },
-			catalog("test-yard", { provider: "fixture" }),
-		] as const;
-		expectTypeOf<
-			Extract<
-				(typeof invalid)[number],
-				Parameters<typeof parseEphemeralCampTarget>[0]
-			>
-		>().toBeNever();
-		for (const yard of invalid) {
-			expect(() =>
-				// @ts-expect-error
-				createTestHarness({ lane: "ephemeral-camp", yard }, { env: CAMP_ENV }),
-			).toThrowError(
-				expect.objectContaining({
-					code: "HARNESS_YARD_INVALID",
-					remediation: expect.stringContaining("primitive mappings"),
-				}),
-			);
+	it("refuses a value that is not a parsed Yard", () => {
+		try {
+			parseEphemeralCampTarget({ name: "yard:aws" }, CAMP_ENV);
+			expect.unreachable("expected a refusal");
+		} catch (error) {
+			if (!(error instanceof TestHarnessError)) throw error;
+			expect(error.code).toBe("HARNESS_YARD_INVALID");
 		}
-	});
-
-	it("refuses a legacy target passed directly to deployment", async () => {
-		const report = {
-			yardName: "fixture",
-			providerId: "fixture",
-			credentialRef: CAMP_ENV.HOBO_TESTING_CAMP_CREDENTIAL_REF,
-		};
-		// @ts-expect-error
-		await expect(deployEphemeralCamp(report)).rejects.toMatchObject({
-			code: "HARNESS_YARD_INVALID",
-		});
 	});
 
 	it("refuses when no brokered credential locator is present", () => {
 		try {
-			parseEphemeralCampTarget(testYard, { VITEST: "true" });
+			parseEphemeralCampTarget(YARD_LIKE, { VITEST: "true" });
 			expect.unreachable("expected a refusal");
 		} catch (error) {
 			if (!(error instanceof TestHarnessError)) throw error;
@@ -82,7 +51,7 @@ describe("ephemeral-camp lane gates", () => {
 
 	it("refuses a pasted credential value in place of a locator", () => {
 		try {
-			parseEphemeralCampTarget(testYard, {
+			parseEphemeralCampTarget(YARD_LIKE, {
 				HOBO_TESTING_CAMP_CREDENTIAL_REF: "AKIAIOSFODNN7EXAMPLE",
 			});
 			expect.unreachable("expected a refusal");
@@ -93,21 +62,18 @@ describe("ephemeral-camp lane gates", () => {
 	});
 
 	it("accepts an explicit Yard plus a brokered locator", () => {
-		const target = parseEphemeralCampTarget(testYard, CAMP_ENV);
-		expect(target.yard).toBe(testYard);
-		expectTypeOf(target.yard).toEqualTypeOf<typeof testYard>();
+		const target = parseEphemeralCampTarget(YARD_LIKE, CAMP_ENV);
 		expect(target).toEqual({
-			yard: testYard,
-			yardName: testYard.name,
-			providerId: testYard.providerId,
-			credentialRef: "hobo-secret://tenant-1/test-yard/deploy",
+			yardName: "yard:aws",
+			providerId: "aws",
+			credentialRef: "hobo-secret://tenant-1/yard-aws/deploy",
 		});
 		expect(Object.isFrozen(target)).toBe(true);
 	});
 
 	it("refuses at deploy rather than serving an in-process graph", async () => {
 		const harness = createTestHarness(
-			{ lane: "ephemeral-camp", yard: testYard },
+			{ lane: "ephemeral-camp", yard: YARD_LIKE },
 			{ env: CAMP_ENV },
 		);
 		await expect(harness.deploy(fakeBindle())()).rejects.toMatchObject({

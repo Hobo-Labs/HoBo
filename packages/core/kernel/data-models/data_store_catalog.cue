@@ -12,7 +12,12 @@ package core
 	"pool.transaction" | "auth.password" | "auth.identity-token" |
 	"tls.public-ca"
 
-#DataStoreProviderId: string & =~"^[^\\p{Z}\\p{Cc}\\x{FEFF}]+$"
+#DataStoreProviderId: "sqlite-local" | "cloudflare-d1" | "supabase-postgres" |
+	"aws-rds" | "gcp-cloudsql" | "azure-sql" | "neon-postgres" |
+	"prisma-postgres" | "pgedge-cloud" | "planetscale-postgres" |
+	"azure-postgres-flexible" | "azure-horizondb" | "aws-rds-postgres" |
+	"aws-aurora-postgres" | "gcp-cloudsql-postgres" | "gcp-alloydb" |
+	"self-hosted-postgres" | "other"
 
 #DataStoreClaimSourceRecord: {
 	url:        string & =~"^https://"

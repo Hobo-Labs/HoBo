@@ -1,7 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	CiEventSchema,
@@ -182,9 +181,7 @@ describe("account event journal", () => {
 
 describe("LeaseStore event journal", () => {
 	it("records a job event for the account that owns the repository when it is written", () => {
-		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
-		});
+		const store = new LeaseStore(":memory:");
 		try {
 			store.configure(configuration("mine"), 0, at);
 			store.queue(job(1), at);
@@ -222,9 +219,7 @@ describe("LeaseStore event journal", () => {
 
 	it("reads exactly the account's events, whoever filled the journal", () => {
 		const database = new DatabaseSync(":memory:");
-		const store = new LeaseStore(":memory:", database, {
-			providers: githubCiProviders,
-		});
+		const store = new LeaseStore(":memory:", database);
 		try {
 			store.putControlRecord("first", "mine", "{}", at);
 			const neighbour = 20_500;
@@ -290,9 +285,7 @@ describe("LeaseStore event journal", () => {
 
 	it("reads through the account index and fails without it, never by walking the journal", () => {
 		const database = new DatabaseSync(":memory:");
-		const store = new LeaseStore(":memory:", database, {
-			providers: githubCiProviders,
-		});
+		const store = new LeaseStore(":memory:", database);
 		try {
 			store.putControlRecord("first", "mine", "{}", at);
 			const mine =
@@ -329,9 +322,7 @@ describe("LeaseStore event journal", () => {
 		const insert = database.prepare("INSERT INTO events(body) VALUES (?)");
 		insert.run(`{"type":"ci.JobQueued","at":"${at}","detail":"{}"}`);
 		insert.run(`{"type":"ci.LeaseReserved","at":"${at}","accountId":"mine"}`);
-		const store = new LeaseStore(":memory:", database, {
-			providers: githubCiProviders,
-		});
+		const store = new LeaseStore(":memory:", database);
 		try {
 			expect(
 				store

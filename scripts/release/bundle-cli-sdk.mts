@@ -70,7 +70,6 @@ const expectedExternal = new Set([
 	"@hobo/contracts",
 	"@hobo/core",
 	"@hobo/data-eventstore-sqlite",
-	"@hobo/secrets-locators/credential-patterns",
 	"esbuild",
 	"typescript",
 	"typescript-patterns",
@@ -135,7 +134,6 @@ export function prepareCliSdkManifest(
 			"@hobo/contracts": "workspace:*",
 			"@hobo/core": "workspace:*",
 			"@hobo/data-eventstore-sqlite": "workspace:*",
-			"@hobo/secrets-locators": "workspace:*",
 			"@types/node": "^22.15.29",
 			esbuild: "^0.25.0",
 			typescript: "^5.9.3",
@@ -273,7 +271,7 @@ export async function bundleCliSdk(
 						const name = args.path.startsWith("@")
 							? parts.slice(0, 2).join("/")
 							: (parts[0] ?? "");
-						if (publicPackages.has(name) || expectedExternal.has(args.path))
+						if (publicPackages.has(name))
 							return { path: args.path, external: true };
 						if (name === "ts-autocode-training") {
 							if (

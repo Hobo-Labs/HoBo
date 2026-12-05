@@ -218,7 +218,7 @@ export type {
 } from "./types.js";
 export {
 	isWebAppAnnotation,
-	WEBAPP_META,
+	WASP_WEBAPP_METADATA,
 	WEBAPP_OPTION,
 	webAppAnnotationFromBinding,
 } from "./webapp.js";

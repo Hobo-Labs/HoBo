@@ -49,7 +49,6 @@ import {
 	relayMcpOauthResourceMetadataUrl,
 	reportRelayFailure,
 } from "@hobo/ci-gh-actions";
-import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import {
 	CacheQueuedJobRepairClaims,
 	CacheWebhookRepairClaims,
@@ -288,7 +287,6 @@ export async function composeStatelessRelay(
 			);
 			const configuration: Configuration = parseConfiguration(
 				config.HOBO_CI_CONFIG_JSON,
-				githubCiProviders,
 			);
 			snapshot = {
 				state: create(ConfigurationStateSchema, {

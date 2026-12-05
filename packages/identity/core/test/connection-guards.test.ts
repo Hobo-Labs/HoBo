@@ -60,7 +60,7 @@ function connected(
 ) {
 	const subject = options.subject ?? ALICE;
 	const createInput = {
-		provider: options.provider ?? "task-service",
+		provider: options.provider ?? "asana",
 		subject,
 		createdBy: subject,
 		scopes: options.scopes ?? ["tasks:read"],
@@ -99,7 +99,7 @@ describe("create refusals", () => {
 		expect(
 			codeOf(() =>
 				svc.create({
-					provider: "task-service",
+					provider: "asana",
 					subject: ALICE,
 					createdBy: ALICE,
 					stationId: "",
@@ -115,7 +115,7 @@ describe("create refusals", () => {
 		expect(
 			codeOf(() =>
 				svc.create({
-					provider: "task-service",
+					provider: "asana",
 					subject: ALICE,
 					createdBy: ALICE,
 					// SAFETY: this deliberately crosses the runtime input boundary to test refusal.
@@ -134,7 +134,7 @@ describe("create refusals", () => {
 		expect(
 			codeOf(() =>
 				svc.create({
-					provider: "task-service",
+					provider: "asana",
 					alias: "work",
 					subject: ALICE,
 					createdBy: ALICE,
@@ -152,7 +152,7 @@ describe("create refusals", () => {
 		const second = service();
 		expect(() =>
 			second.create({
-				provider: "task-service",
+				provider: "asana",
 				alias: "work",
 				subject: ALICE,
 				createdBy: ALICE,
@@ -174,7 +174,7 @@ describe("create refusals", () => {
 		expect(
 			codeOf(() =>
 				svc.create({
-					provider: "task-service",
+					provider: "asana",
 					subject: ALICE,
 					createdBy: ALICE,
 					stationId: STATION,
@@ -297,7 +297,7 @@ describe("ownership and tenancy guards", () => {
 		// subject is a service principal and must still be able to rotate it.
 		const svc = service();
 		const { connection } = svc.create({
-			provider: "task-service",
+			provider: "asana",
 			subject: BOB,
 			createdBy: ALICE,
 			stationId: STATION,
@@ -439,7 +439,7 @@ describe("authorize", () => {
 		// event it would be permanently in an append-only, never-compacted log.
 		const svc = service();
 		const { connection } = svc.create({
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			createdBy: ALICE,
 			stationId: STATION,
@@ -457,13 +457,13 @@ describe("authorize", () => {
 		// two distinct grants would collide in the vault.
 		const svc = service();
 		const first = svc.create({
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			createdBy: ALICE,
 			stationId: STATION,
 		}).connection;
 		const second = svc.create({
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			createdBy: ALICE,
 			stationId: STATION,
@@ -630,7 +630,7 @@ describe("resolveForToken", () => {
 	test("an explicit id that does not exist is denied as not-found", () => {
 		const result = service().resolveForToken({
 			idOrAlias: "ghost",
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -644,7 +644,7 @@ describe("resolveForToken", () => {
 		// The remediation array is rendered straight into the CLI error; empty or
 		// generic text there is the difference between a fixable and a dead end.
 		const result = service().resolveForToken({
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -653,7 +653,7 @@ describe("resolveForToken", () => {
 		).toBeGreaterThan(0);
 		expect(
 			result.status === "denied" && result.remediation.join(" "),
-		).toContain("task-service");
+		).toContain("asana");
 	});
 
 	test("a revoked connection is denied with the revoked code", () => {
@@ -662,7 +662,7 @@ describe("resolveForToken", () => {
 		svc.revoke({ idOrAlias: connection.id, actor: ALICE, reason: "x" });
 		const result = svc.resolveForToken({
 			idOrAlias: connection.id,
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -679,7 +679,7 @@ describe("resolveForToken", () => {
 		svc.markNeedsReauth({ idOrAlias: connection.id, reason: "expired" });
 		const result = svc.resolveForToken({
 			idOrAlias: "work",
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -698,7 +698,7 @@ describe("resolveForToken", () => {
 		const connection = connected(svc, { authorize: false });
 		const result = svc.resolveForToken({
 			idOrAlias: connection.id,
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -709,14 +709,12 @@ describe("resolveForToken", () => {
 
 	test("a provider mismatch on an explicitly named connection is denied", () => {
 		// Naming a Connection explicitly must not override which provider it is
+		// for — that would hand a Slack token to a caller asking for GitHub.
 		const svc = service();
-		const _connection = connected(svc, {
-			provider: "task-service",
-			alias: "work",
-		});
+		const _connection = connected(svc, { provider: "asana", alias: "work" });
 		const result = svc.resolveForToken({
 			idOrAlias: "work",
-			provider: "code-host",
+			provider: "github",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -735,7 +733,7 @@ describe("resolveForToken", () => {
 		});
 		const result = svc.resolveForToken({
 			idOrAlias: connection.id,
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: ["tasks:write"],
 		});
@@ -754,7 +752,7 @@ describe("resolveForToken", () => {
 		const connection = connected(svc, { scopes: [], grantedScopes: [] });
 		const result = svc.resolveForToken({
 			idOrAlias: connection.id,
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: [],
 		});
@@ -768,7 +766,7 @@ describe("resolveForToken", () => {
 		const connection = connected(svc, { scopes: [], grantedScopes: [] });
 		const result = svc.resolveForToken({
 			idOrAlias: connection.id,
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: ["tasks:read"],
 		});
@@ -782,7 +780,7 @@ describe("resolveForToken", () => {
 		const connection = connected(svc, { subject: ALICE });
 		const result = svc.resolveForToken({
 			idOrAlias: connection.id,
-			provider: "task-service",
+			provider: "asana",
 			subject: BOB,
 			scopes: SCOPES,
 		});
@@ -798,7 +796,7 @@ describe("resolveForToken", () => {
 		const connection = connected(svc, { subject: ALICE });
 		const result = svc.resolveForToken({
 			idOrAlias: connection.id,
-			provider: "task-service",
+			provider: "asana",
 			subject: SYSTEM,
 			scopes: SCOPES,
 		});
@@ -816,7 +814,7 @@ describe("resolveForToken", () => {
 		});
 		const result = foreign.resolveForToken({
 			idOrAlias: connection.id,
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -835,7 +833,7 @@ describe("resolveForToken", () => {
 		const connection = connected(svc);
 		const result = svc.resolveForToken({
 			idOrAlias: connection.id,
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -852,7 +850,7 @@ describe("resolveForToken", () => {
 		const healthy = connected(svc, { alias: "healthy" });
 
 		const result = svc.resolveForToken({
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -869,7 +867,7 @@ describe("resolveForToken", () => {
 		svc.markNeedsReauth({ idOrAlias: stale.id, reason: "expired" });
 
 		const result = svc.resolveForToken({
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -890,7 +888,7 @@ describe("resolveForToken", () => {
 			grantedScopes: ["tasks:read"],
 		});
 		const result = svc.resolveForToken({
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -906,7 +904,7 @@ describe("resolveForToken", () => {
 			authorize: false,
 		});
 		const result = svc.resolveForToken({
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -920,7 +918,7 @@ describe("resolveForToken", () => {
 		const svc = service();
 		connected(svc, { subject: BOB });
 		const result = svc.resolveForToken({
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -931,9 +929,9 @@ describe("resolveForToken", () => {
 
 	test("another provider's connection is not a candidate", () => {
 		const svc = service();
-		connected(svc, { provider: "code-host" });
+		connected(svc, { provider: "github" });
 		const result = svc.resolveForToken({
-			provider: "task-service",
+			provider: "asana",
 			subject: ALICE,
 			scopes: SCOPES,
 		});
@@ -953,18 +951,14 @@ describe("list", () => {
 
 	test("filters compose", () => {
 		const svc = service();
-		connected(svc, { provider: "task-service", subject: ALICE });
-		connected(svc, { provider: "code-host", subject: ALICE });
-		connected(svc, { provider: "task-service", subject: BOB });
+		connected(svc, { provider: "asana", subject: ALICE });
+		connected(svc, { provider: "github", subject: ALICE });
+		connected(svc, { provider: "asana", subject: BOB });
 
-		expect(svc.list({ provider: "task-service" })).toHaveLength(2);
+		expect(svc.list({ provider: "asana" })).toHaveLength(2);
 		expect(svc.list({ subjectId: BOB.id })).toHaveLength(1);
 		expect(
-			svc.list({
-				provider: "task-service",
-				subjectId: ALICE.id,
-				status: "active",
-			}),
+			svc.list({ provider: "asana", subjectId: ALICE.id, status: "active" }),
 		).toHaveLength(1);
 	});
 
@@ -997,7 +991,7 @@ describe("rebuilding from events", () => {
 		// changes who can use which credential.
 		const live = service();
 		const first = connected(live, { alias: "work", scopes: ["a", "b"] });
-		const second = connected(live, { provider: "code-host" });
+		const second = connected(live, { provider: "github" });
 		live.markNeedsReauth({ idOrAlias: second.id, reason: "expired" });
 		live.rotate({ idOrAlias: first.id, actor: ALICE });
 		live.recordTokenIssued({
@@ -1025,10 +1019,7 @@ describe("rebuilding from events", () => {
 			tenant: TENANT,
 			vault: vault(),
 		});
-		const next = connected(rebuilt, {
-			provider: "code-host",
-			authorize: false,
-		});
+		const next = connected(rebuilt, { provider: "github", authorize: false });
 		expect(next.seq).toBeGreaterThan(highest);
 	});
 
@@ -1087,7 +1078,7 @@ describe("rebuilding from events", () => {
 	test("foldConnectionEvents produces the same views as a rebuilt service", () => {
 		const live = service();
 		connected(live, { alias: "work" });
-		connected(live, { provider: "code-host", authorize: false });
+		connected(live, { provider: "github", authorize: false });
 		expect(
 			foldConnectionEvents(live.events, { tenant: TENANT, vault: vault() }),
 		).toEqual(live.list());

@@ -9,13 +9,14 @@ import {
 	repeatedTo,
 } from "@hobo/redaction-test-harness/linear-time";
 import { describe, it } from "vitest";
+
 import {
 	assertOfferIsSecretFree,
 	buildDeploymentOffer,
 	compileRecipe,
 	type DeploymentOffer,
+	findStandardRecipe,
 } from "../src/index.js";
-import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	compileInputFor,

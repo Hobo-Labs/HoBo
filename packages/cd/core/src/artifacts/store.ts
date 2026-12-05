@@ -27,6 +27,7 @@ import { createFilesystemBackend } from "./filesystem.js";
 import { createArtifactJournal } from "./journal.js";
 import { createMemoryBackend } from "./memory.js";
 import { ARTIFACT_REASON, ArtifactStoreError, corrupt } from "./reasons.js";
+import { createS3Backend } from "./s3.js";
 import { emit } from "./telemetry.js";
 
 export const ARTIFACT_STORE_COORDINATE_PREFIX = "store://";
@@ -75,13 +76,6 @@ export function createStoreOver(
 	backend: BlobBackend,
 	d: ArtifactStoreDeps,
 ): ArtifactStore {
-	if (!/^[a-z][a-z0-9-]{0,62}$/u.test(backend.name)) {
-		throw new ArtifactStoreError(
-			ARTIFACT_REASON.configInvalid,
-			"invalid artifact backend name",
-			"Use a lowercase coordinate host name for the imported backend.",
-		);
-	}
 	const journal = createArtifactJournal(d, backend.name);
 	const attributes = { backend: backend.name };
 
@@ -182,7 +176,10 @@ export function createStoreOver(
 	};
 }
 
-function backendFor(config: ArtifactStoreConfig): BlobBackend {
+function backendFor(
+	config: ArtifactStoreConfig,
+	d: ArtifactStoreDeps,
+): BlobBackend {
 	switch (config.backend) {
 		case "memory":
 			return createMemoryBackend();
@@ -194,14 +191,8 @@ function backendFor(config: ArtifactStoreConfig): BlobBackend {
 					"Set the filesystem store root to a directory the CD service owns.",
 				);
 			return createFilesystemBackend(config.root);
-		case "provider":
-			return config.driver;
-		default:
-			throw new ArtifactStoreError(
-				ARTIFACT_REASON.configInvalid,
-				"unknown artifact store backend",
-				"Import an artifact backend and pass its driver.",
-			);
+		case "s3-compatible":
+			return createS3Backend(config, d.now);
 	}
 }
 
@@ -210,5 +201,5 @@ export function createArtifactStore(
 	config: ArtifactStoreConfig,
 	d: ArtifactStoreDeps,
 ): ArtifactStore {
-	return createStoreOver(backendFor(config), d);
+	return createStoreOver(backendFor(config, d), d);
 }

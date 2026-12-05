@@ -337,7 +337,7 @@ export class MapCredentials implements CredentialResolver {
 export function query(name: string, fields: QueryInit = {}) {
 	return create(HealthQueryRecordSchema, {
 		name,
-		source: HealthSourceKind.EXTENSION_1,
+		source: HealthSourceKind.PROMETHEUS,
 		endpointRef: "https://prometheus.example.com",
 		query: `sum by (track) (${name})`,
 		cohortLabel: "track",

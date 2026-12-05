@@ -9,7 +9,6 @@ import {
 } from "../src/yard-placement/deploy.js";
 import { buildExecutionUnits } from "../src/yard-placement/resolvers.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
-import { placementYard } from "./support/placement-yard.js";
 
 const base = {
 	yardId: "yard:local",
@@ -39,8 +38,7 @@ describe("Yard resource-to-definition binding", () => {
 	it("binds each execution unit to its actual selected definition, not a substring match", async () => {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
-			selectionMode: "compatible-or-generate",
+			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [
 				{ resourceId: "api", port: "service", features: [] },
 				{ resourceId: "db", port: "storage", features: [] },
@@ -119,8 +117,7 @@ describe("Yard resource-to-definition binding", () => {
 	it("rejects duplicate resource identities before resolving", async () => {
 		const valid = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
-			selectionMode: "compatible-or-generate",
+			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [{ resourceId: "same", port: "service", features: [] }],
 		});
 		const result = await resolveBindleDeployment(
@@ -140,8 +137,7 @@ describe("Yard resource-to-definition binding", () => {
 	it("binds the original request even if a callback mutates the caller's copy", async () => {
 		const original = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
-			selectionMode: "compatible-or-generate",
+			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [{ resourceId: "api", port: "service", features: [] }],
 		});
 		const mutable = JSON.parse(JSON.stringify(original));
@@ -168,8 +164,6 @@ describe("Yard resource-to-definition binding", () => {
 	});
 	it("rejects missing, blank and duplicate resource identities while parsing", () => {
 		const valid = buildDeploymentRequestFromParts({
-			yard: placementYard("local"),
-			selectionMode: "compatible-or-generate",
 			bindleName: "shop",
 			resources: [{ resourceId: "api", port: "service", features: [] }],
 		});

@@ -1,5 +1,5 @@
 import { create, fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
-import { parseGithubAppInstallationRef } from "@hobo/secrets-locators/github-app";
+import { parseGithubAppInstallationRef } from "@hobo/core";
 import { z } from "zod";
 import {
 	createGithubInstallationAdminRecheck,

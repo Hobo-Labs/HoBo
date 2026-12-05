@@ -21,7 +21,6 @@ import {
 	listRunWorkflowJobs,
 } from "../github.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
-import { githubCiProviders } from "../provider-contracts.js";
 import { servedRunnerLabel } from "../runner-labels.js";
 import {
 	RELAY_MAX_GENERATION,
@@ -223,10 +222,7 @@ export async function rebuildLease(
 		(entry) => entry.accountId === original.id,
 	);
 	const account = policy
-		? effectiveCiAccount(
-				original,
-				parseCiPolicy(policy.bodyJson, githubCiProviders),
-			)
+		? effectiveCiAccount(original, parseCiPolicy(policy.bodyJson))
 		: original;
 	const offer = conservativeOffer(account, chosen, job);
 	const minutes = account.maxRuntimeMinutes + account.startupMinutes;

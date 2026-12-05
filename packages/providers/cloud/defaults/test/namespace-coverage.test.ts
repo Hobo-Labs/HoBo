@@ -32,7 +32,7 @@ function productIdsFrom(namespace: NamespaceObject): Set<string> {
 			return;
 		}
 		const record = produced as SlotBinding;
-		if (record?.contract !== "hobo.slot-binding/v1") return;
+		if (record.contract !== "hobo.slot-binding/v1") return;
 		if (record.productId !== undefined) found.add(record.productId);
 	};
 
@@ -63,12 +63,8 @@ describe("namespace reaches everything its catalog declares", () => {
 	for (const { name, ns } of NAMESPACES) {
 		it(`${name}: every catalog productId has a reachable factory`, () => {
 			const catalogProducts = new Set(
-				(
-					ns as {
-						Catalog: () => { bindings: readonly { productId?: string }[] };
-					}
-				)
-					.Catalog()
+				(ns as { Yard: () => { bindings: readonly { productId?: string }[] } })
+					.Yard()
 					.bindings.map((row) => row.productId)
 					.filter((id): id is string => id !== undefined),
 			);

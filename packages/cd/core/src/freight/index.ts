@@ -5,6 +5,7 @@ export {
 	type FreightLedgerDeps,
 } from "./ledger.js";
 export {
+	ARTIFACT_ECOSYSTEMS,
 	DIGEST_PATTERN,
 	FreightManifestError,
 	type FreightManifestInput,

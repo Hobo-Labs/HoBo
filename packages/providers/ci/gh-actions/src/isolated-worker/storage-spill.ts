@@ -1,10 +1,11 @@
 import type { Account, Job, Lease } from "@hobo/ci-core";
-import { providerOffer, type RunnerTierState } from "@hobo/ci-core";
 import {
 	isOverflowRunnerLabel,
+	providerOffer,
 	queuedDemandLabels,
+	type RunnerTierState,
 	selectRunnerTier,
-} from "../runner-tiers.js";
+} from "@hobo/ci-core";
 
 export type StorageSpillSelection = Readonly<{
 	memberId: string;

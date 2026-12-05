@@ -2,7 +2,7 @@ import { offering, type TrafficRoutingProviderProfile } from "@hobo/core";
 
 export const DIGITALOCEAN_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	{
-		provider: "digitalocean",
+		provider: "other",
 		offerings: [
 			offering("lb.lifecycle", {
 				stability: "preview",

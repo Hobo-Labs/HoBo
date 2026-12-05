@@ -19,7 +19,6 @@ import {
 	teardownOrder,
 } from "../src/index.js";
 import { fakeBindle } from "./fixtures.js";
-import { testYard } from "./test-yard.js";
 
 it("verifies the in-process harness consumer pact against its actual functions", async () => {
 	expect(
@@ -48,19 +47,20 @@ it("verifies the in-process harness consumer pact against its actual functions",
 					request.path === "/harness/deploy" &&
 					body.lane === "ephemeral-camp"
 				) {
-					const options =
-						body.yardModule === "./test-yard.js"
-							? { ...body, lane: "ephemeral-camp" as const, yard: testYard }
-							: { ...body, lane: "ephemeral-camp" as const };
-					const env = {
-						VITEST: "true",
-						HOBO_TESTING_CAMP_CREDENTIAL_REF: isJsonString(body.credentialRef)
-							? body.credentialRef
-							: undefined,
-					};
-					// @ts-expect-error
-					const harness = createTestHarness(options, { env });
-					await harness.deploy(fakeBindle())();
+					createTestHarness(
+						{ lane: "ephemeral-camp", yard: body.yard },
+						{
+							env: {
+								VITEST: "true",
+								...(body.yard === undefined
+									? undefined
+									: {
+											HOBO_TESTING_CAMP_CREDENTIAL_REF:
+												"synthetic-pasted-value",
+										}),
+							},
+						},
+					);
 					return { status: 200 };
 				}
 				if (

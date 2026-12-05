@@ -31,7 +31,9 @@ import { env } from "../src/env.js";
 import type { JsonValue } from "../src/json.js";
 import { secretRef } from "../src/secret-ref.js";
 import {
+	CONVEX_WEBAPP_METADATA,
 	isWebAppAnnotation,
+	WASP_WEBAPP_METADATA,
 	WEBAPP_META,
 	WEBAPP_OPTION,
 	webAppAnnotationFromBinding,
@@ -150,14 +152,11 @@ describe("webApp detection", () => {
 		});
 	});
 
-	it("reads extension-owned metadata from older bindings", () => {
+	it("reads the Wasp and Convex symbols too", () => {
 		// Framework packages stamp their own symbol as well as the neutral one,
 		// and older versions stamp only theirs. Knowing one spelling would make
 		// a correctly-annotated app invisible.
-		for (const symbol of [
-			Symbol.for("hobo.webapp.example"),
-			Symbol.for("hobo.webapp.custom"),
-		]) {
+		for (const symbol of [WASP_WEBAPP_METADATA, CONVEX_WEBAPP_METADATA]) {
 			expect(
 				webAppAnnotationFromBinding(
 					stamped(symbol, { framework: "wasp", root: "./app" }),
@@ -174,7 +173,7 @@ describe("webApp detection", () => {
 			framework: "neutral",
 			root: "./neutral",
 		});
-		binding[Symbol.for("hobo.webapp.example")] = {
+		binding[WASP_WEBAPP_METADATA] = {
 			framework: "wasp",
 			root: "./wasp",
 		};

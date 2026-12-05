@@ -51,28 +51,15 @@ export function driftFingerprint(
 	return `sha256:${createHash("sha256").update(`${setId}\n${body}`).digest("hex")}`;
 }
 
-const STATELESS_KINDS = new Set([
-	"api",
-	"component",
-	"compute",
-	"container",
-	"cron",
-	"function",
-	"job",
-	"schedule",
-	"service",
-	"web",
-	"website",
-	"worker",
-]);
+const DATA_KIND =
+	/(database|^db$|kv|queue|object|storage|bucket|blob|volume|data|cache|stream|search|vector|postgres|mysql|redis)/iu;
 
 export function isDataResource(
 	resource: Pick<ResourceObservation, "kind" | "classification">,
 ): boolean {
 	if (resource.classification !== "") return true;
-	return !STATELESS_KINDS.has(
-		resource.kind.toLowerCase().replace(/^hobo:/u, ""),
-	);
+	const last = resource.kind.split(/[:.]/u).at(-1) ?? resource.kind;
+	return DATA_KIND.test(last) || DATA_KIND.test(resource.kind);
 }
 
 const SEVERITY: Readonly<Record<DriftRoute, number>> = Object.freeze({

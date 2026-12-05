@@ -1,8 +1,5 @@
 {
 	"name": "@hobo/cloud-vercel",
-	"hobo": {
-		"delivery": "resolver"
-	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -11,10 +8,6 @@
 		"dist"
 	],
 	"exports": {
-		"./traffic-routing": {
-			"types": "./dist/traffic-routing.d.ts",
-			"default": "./dist/traffic-routing.js"
-		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
@@ -26,14 +19,6 @@
 		"./testing": {
 			"types": "./dist/testing.d.ts",
 			"default": "./dist/testing.js"
-		},
-		"./deployment-client": {
-			"types": "./dist/deployment-client.d.ts",
-			"default": "./dist/deployment-client.js"
-		},
-		"./vercel-env-policy": {
-			"types": "./dist/vercel-env-policy.d.ts",
-			"default": "./dist/vercel-env-policy.js"
 		}
 	},
 	"scripts": {
@@ -50,8 +35,7 @@
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/redaction": "workspace:*",
-		"@hobo/secrets-locators": "workspace:*"
+		"@hobo/redaction": "workspace:*"
 	},
 	"devDependencies": {
 		"@emulators/core": "0.13.1",

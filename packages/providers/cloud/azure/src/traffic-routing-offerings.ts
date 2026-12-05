@@ -1,7 +1,7 @@
 import { offering, type TrafficRoutingProviderProfile } from "@hobo/core";
 
 export const AZURE_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
-	provider: "azure",
+	provider: "other",
 	offerings: [
 		offering("lb.lifecycle", {
 			stability: "preview",

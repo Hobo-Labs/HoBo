@@ -2,7 +2,7 @@
 	"name": "@hobo/identity-auth-adapter-contract",
 	"version": "0.0.1",
 	"license": "MIT",
-	"description": "Hosting and capability requirements for imported identity adapters.",
+	"description": "Better Auth adapter planning contract: versioned ids, locator-only config parse, required ports descriptor, and runtime gate vocabulary shared by the adapter and implementation pack.",
 	"type": "module",
 	"files": [
 		"LICENSE",
@@ -20,6 +20,10 @@
 	},
 	"publishConfig": {
 		"access": "public"
+	},
+	"dependencies": {
+		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

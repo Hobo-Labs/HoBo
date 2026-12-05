@@ -16,8 +16,6 @@ import type {
 	FeatureFlagPort,
 	SecretsPort,
 } from "@hobo/identity-core";
-import type { ParsedSecretRef } from "@hobo/manifest-bindings";
-import type { ProviderYard } from "@hobo/yards";
 import type {
 	BlobStorePort,
 	BucketInspector,
@@ -39,18 +37,14 @@ export type Fidelity = "real" | "simulated" | "mocked" | "camp-only";
 export const DEFAULT_LANE: Lane = "in-process"; // public-contract: the lane authors get when none is declared
 export const DEFAULT_STAGE = "test"; // public-contract: the stage authors get when none is declared
 
-export type TestHarnessOptions = (
-	| { readonly lane?: "in-process"; readonly yard?: ProviderYard }
-	| { readonly lane: "ephemeral-camp"; readonly yard: ProviderYard }
-) & {
+export interface TestHarnessOptions {
+	readonly lane?: Lane;
 	readonly stage?: string;
-	readonly resolveCredentialRef?: (
-		input: string,
-	) => ParsedSecretRef | undefined;
+	readonly yard?: unknown;
 	readonly runner?: RunnerAdapter;
 	/** In-process overrides; each factory must return an isolated service. */
 	readonly emulators?: ServiceEmulatorFactories;
-};
+}
 
 export interface ResourceHandle {
 	readonly alias: string;

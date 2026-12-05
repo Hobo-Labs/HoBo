@@ -16,7 +16,7 @@ and no external dependency, and runs no shell (decision R2).
 |---|---|
 | `ociRegistryResolverRegistry(options)` | Resolver registry holding `oci-registry.image/v1`, instrumented with `hobo.cd.resolver.*` metrics when a sink and clock are bound. |
 | `createOciRegistryResolvers(options)` | The bare resolver list. |
-| `OCI_REGISTRY_TRAFFIC_ROUTING_PROFILE` | Provider `oci-registry`, no offerings, no fallbacks. A registry routes no workload traffic. |
+| `OCI_REGISTRY_TRAFFIC_ROUTING_PROFILE` | Kind `other`, no offerings, no fallbacks. A registry routes no workload traffic. |
 | `OCI_REGISTRY_TRAFFIC_ROUTING_ABSENT` | All 17 portable offerings, each declared absent with a reason (ADR-0144). |
 | `OCI_REGISTRY_HOSTING_COVERAGE`, `ociRegistryProductRefusal` | The I14 coverage document, and a typed `RESOLVER_PRODUCT_UNSUPPORTED` for the repository and retention products it refuses. |
 | `parseManifest`, `parseReferrers`, `parseChallenge` | Parse boundaries for manifests, referrers indexes and `WWW-Authenticate`. |

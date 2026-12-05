@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import {
+	answerRelayJob,
 	type MachineEvent,
 	type RelayJobAnswer,
 	RunnerRouteEventSchema,
@@ -13,6 +14,7 @@ import { SqliteInsightStore } from "@hobo/ci-core/insights/history-sqlite";
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
+	InMemoryRunnerOrderSource,
 } from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -35,8 +37,6 @@ import {
 	testJobRetried,
 } from "../src/auto-retry.js";
 import { InsightIngest, isRelayJob } from "../src/insight-ingest.js";
-import { answerRelayJob } from "../src/runner-order-catalog.js";
-import { InMemoryRunnerOrderSource } from "../src/runner-order-testing.js";
 import {
 	GithubSimulator,
 	simulatorTransport,

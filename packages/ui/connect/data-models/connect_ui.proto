@@ -23,6 +23,8 @@ message BrowserDirectiveRecord {
 
 // GET /s/<token>/view and the POST /action response.
 message ConnectViewRecord {
+  // The ConnectStep kind: configure | choose-secret-store |
+  // create-github-app | authorize-vercel | depositing | connected | failed
   string step = 1;
   bool terminal = 2;
   reserved 3;
@@ -33,6 +35,7 @@ message ConnectViewRecord {
 
 // A terminal step's store references (never values).
 message ConnectedReferences {
+  // github | vercel
   string provider = 1;
   string store = 2;
   repeated string references = 3;

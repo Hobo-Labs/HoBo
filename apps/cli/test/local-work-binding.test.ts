@@ -17,12 +17,8 @@ import fc from "fast-check";
 import { expect, it } from "vitest";
 import { LocalDeploymentLaunchSchema } from "../src/_generated/composition_pb.js";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
-import {
-	resolveBindlePlacement,
-	resolveEmbeddedBindlePlacement,
-} from "../src/broker-runtime.js";
+import { resolveBindlePlacement } from "../src/broker-runtime.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
-import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
 import {
 	readLocalDeployment,
 	startLocalDeployment,
@@ -77,14 +73,14 @@ it("binds the supplied project digest into the placement request", async () => {
 		const result = await resolveBindlePlacement({
 			definition,
 			hoboHome,
-			yard: embeddedExecutionYard("local", "local"),
+			providerId: "@hobo/provider-local-host",
 			workloadDigest: digest,
 		});
 		expect(result.outcome).toBe("resolved");
 		expect(result.workloadDigest).toBe(digest);
 		expect(result.yardPlacement?.localHostingProof).toBeDefined();
 		await expect(
-			resolveEmbeddedBindlePlacement({
+			resolveBindlePlacement({
 				definition,
 				hoboHome,
 				workloadDigest: "sha256:bad",

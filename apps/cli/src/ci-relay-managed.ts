@@ -1,4 +1,5 @@
 import path from "node:path";
+
 import { clone, create } from "@bufbuild/protobuf";
 import {
 	PipelineRecordSchema,
@@ -8,11 +9,9 @@ import {
 } from "@hobo/cd-core";
 import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
 import { lazyEgressFetch } from "@hobo/ci";
-import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { type CommandResult, compileProjectManifest } from "@hobo/commands";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
-import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secrets-claim-adapters";
-import { relayServiceOf } from "@hobo/yard-vercel";
+import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/identity-secret-store-claim";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
 import { relayAdoptDeadline } from "./ci-relay-adopt.js";
 import {
@@ -49,6 +48,7 @@ import {
 	createReleaseJournal,
 	findPendingLocalRelease,
 } from "./release-journal.js";
+import { createVercelClient, type VercelFetch } from "./vercel-client.js";
 import {
 	createVercelReleaseProvider,
 	resolveVercelProject,
@@ -195,14 +195,7 @@ export async function runCiRelayManaged(
 			bindingText === undefined
 				? undefined
 				: parseOwnerStoreBinding(bindingText);
-		const service = relayServiceOf(yard);
-		if (
-			yard === undefined ||
-			service === undefined ||
-			!declaration ||
-			!loaded.ok ||
-			!binding
-		)
+		if (yard?.providerId !== "vercel" || !declaration || !loaded.ok || !binding)
 			return refused(
 				"HOBO_CI_MANAGED_CONFIG_INVALID",
 				"The pinned relay needs a Vercel Yard, delivery records, Bindle and secret-store binding.",
@@ -323,7 +316,7 @@ export async function runCiRelayManaged(
 				);
 			}
 		}
-		const client = service.createClient({
+		const client = createVercelClient({
 			token,
 			teamId,
 			fetch: vercelFetch,

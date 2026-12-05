@@ -10,7 +10,7 @@ import {
 	selectRunnerTier,
 	selectRunnerVerification,
 	shouldAbortIsolatedLease,
-} from "../../../providers/ci/gh-actions/src/runner-tiers.js";
+} from "../src/runner-routing/tiers.js";
 
 function member(
 	partial: Pick<RunnerTierState, "id" | "backend"> & Partial<RunnerTierState>,

@@ -47,8 +47,8 @@ async function assertYardSurfacesStationOnly() {
 				);
 			}
 		}
-		if (!source.includes("export default")) {
-			throw new Error(`yard ${name} must export a Yard`);
+		if (!/export\s*\{[\s\S]*\bas default\b/u.test(source)) {
+			throw new Error(`yard ${name} must be a minimal provider default re-export`);
 		}
 		if (/\bcapabilities\s*:/u.test(source) || /\bstationBootstrap\b/u.test(source)) {
 			throw new Error(
@@ -56,7 +56,7 @@ async function assertYardSurfacesStationOnly() {
 			);
 		}
 	}
-	log(`✓ ${files.length} yard surfaces are Yard modules`);
+	log(`✓ ${files.length} yard surfaces are minimal provider re-exports`);
 }
 
 function examplesUrl(): string {
@@ -120,11 +120,11 @@ async function runScenario(page: Page, browser: Browser) {
 			throw new Error(`Pool Code still exposes banned field matching ${pattern}`);
 		}
 	}
-	if (!source.includes("./yards/cloudflare.deploy.js")) {
-		throw new Error("Pool Code missing the selected Yard module import");
+	if (!source.includes("@hobo/cloud-cloudflare")) {
+		throw new Error("Pool Code missing @hobo/cloud-cloudflare import");
 	}
-	if (!/export default defineStation\("examples", \{\s*yards:/u.test(source)) {
-		throw new Error("Pool Code missing the Station declaration");
+	if (!/export default station\(\{\s*yards:/u.test(source)) {
+		throw new Error("Pool Code missing export default station({ yards: … })");
 	}
 	if (/\bcapabilities\b/u.test(source) || /\bstationBootstrap\b/u.test(source)) {
 		throw new Error("Pool Code must not hand-list capabilities/stationBootstrap");

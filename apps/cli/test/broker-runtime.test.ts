@@ -7,10 +7,10 @@ import { loadBindleDefinition } from "@hobo/commands";
 import { must } from "@hobo/core/total-access";
 import { afterEach, describe, expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
-import { resolveEmbeddedBindlePlacement } from "../src/broker-runtime.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import {
 	ensureEmbeddedBroker,
+	resolveBindlePlacement,
 	WASM_SANDBOX_PROVIDER_ID,
 } from "../src/index.js";
 import { temporaryHelloBindle } from "./helpers/temporary-hello-bindle.js";
@@ -67,7 +67,7 @@ describe("embedded broker-runtime", () => {
 			await loadBindleDefinition(helloBindleDir),
 			"(await loadBindleDefinition(helloBindleDir))",
 		);
-		const placement = await resolveEmbeddedBindlePlacement({
+		const placement = await resolveBindlePlacement({
 			definition,
 			hoboHome,
 		});
@@ -101,7 +101,7 @@ describe("embedded broker-runtime", () => {
 				},
 			},
 		};
-		const placement = await resolveEmbeddedBindlePlacement({
+		const placement = await resolveBindlePlacement({
 			definition: pinned,
 			hoboHome,
 		});

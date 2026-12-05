@@ -1,3 +1,4 @@
+import { runnerProviderOfLabel } from "@hobo/ci-core";
 import {
 	type Document,
 	isAlias,
@@ -14,7 +15,6 @@ import {
 	type YAMLMap,
 	type YAMLSeq,
 } from "yaml";
-import { runnerProviderOfLabel } from "./runner-order-catalog.js";
 
 export const HOBO_RUNNER_LABELS = ["hobo", "hobo-trunk", "hobo-box"] as const;
 

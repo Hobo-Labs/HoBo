@@ -1,4 +1,4 @@
-import { isYard, type Yard } from "@hobo/yards";
+import type { Yard } from "@hobo/yards";
 
 import { deepFreeze } from "./freeze.js";
 import { isJsonString } from "./json.js";
@@ -58,10 +58,10 @@ export function junction(
 
 	const seen = new Set<string>();
 	for (const entry of yards) {
-		if (!isYard(entry)) {
+		if (entry?.kind !== "yard") {
 			throw new JunctionParseError(
 				"junction.member.invalid",
-				"junction members must be configured Yard objects imported from their provider modules",
+				"junction yards must be parsed Yard objects from @hobo/yards",
 			);
 		}
 		if (seen.has(entry.name)) {

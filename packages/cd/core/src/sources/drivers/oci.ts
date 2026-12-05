@@ -4,7 +4,9 @@
 // annotations for commit/created when assembly or selection needs them, the
 // referrers API (with the `sha256-<hex>` tag-schema fallback) for
 // attestations, and the `WWW-Authenticate` bearer-token flow.
-
+//
+// Locator: `<registry host>[:port]/<repository>`; `docker.io/x` reads
+// `registry-1.docker.io/library/x`.
 import { create } from "@bufbuild/protobuf";
 import type { HttpTransport, JsonValue, TransportResponse } from "@hobo/core";
 import {
@@ -14,12 +16,7 @@ import {
 	SubscriptionKind,
 	type SubscriptionRecord,
 } from "../../_generated/cd_pb.js";
-import type {
-	CdContext,
-	CredentialResolver,
-	Outcome,
-	RegistrySources,
-} from "../../ports.js";
+import type { CdContext, CredentialResolver, Outcome } from "../../ports.js";
 import {
 	credentialHeaders,
 	fetchSource,
@@ -74,13 +71,10 @@ export type OciLocator = Readonly<{
 	display: string;
 }>;
 
-export function parseOciLocator(
-	locator: string,
-	registrySources?: RegistrySources,
-): Outcome<OciLocator> {
+export function parseOciLocator(locator: string): Outcome<OciLocator> {
 	const slash = locator.indexOf("/");
 	const host = slash > 0 ? locator.slice(0, slash) : "";
-	const repository = slash > 0 ? locator.slice(slash + 1) : "";
+	let repository = slash > 0 ? locator.slice(slash + 1) : "";
 	if (
 		!HOST.test(host) ||
 		!host.includes(".") ||
@@ -94,13 +88,16 @@ export function parseOciLocator(
 			"locator",
 		);
 	}
+	let registry = host;
+	if (host === "docker.io" || host === "index.docker.io") {
+		registry = "registry-1.docker.io";
+		if (!repository.includes("/")) repository = `library/${repository}`;
+	}
 	return {
 		ok: true,
 		value: {
-			...(registrySources?.normalizeOci(host, repository) ?? {
-				host,
-				repository,
-			}),
+			host: registry,
+			repository,
 			display: `${host}/${slash > 0 ? locator.slice(slash + 1) : ""}`,
 		},
 	};
@@ -447,11 +444,7 @@ export function attestationOf(
 }
 
 export function createOciDriver(
-	d: Readonly<{
-		http: HttpTransport;
-		credentials?: CredentialResolver;
-		registrySources?: RegistrySources;
-	}>,
+	d: Readonly<{ http: HttpTransport; credentials?: CredentialResolver }>,
 ): AttestingDriver {
 	const tokens = new Map<string, TokenEntry>();
 	const session = (
@@ -463,7 +456,7 @@ export function createOciDriver(
 		kind: SubscriptionKind.OCI_REPOSITORY,
 		async discover(input, ctx) {
 			const { subscription } = input;
-			const locator = parseOciLocator(subscription.locator, d.registrySources);
+			const locator = parseOciLocator(subscription.locator);
 			if (!locator.ok) return locator;
 			const registry = session(subscription, locator.value, ctx);
 			const tags = await registry.tags();
@@ -551,10 +544,7 @@ export function createOciDriver(
 			return { ok: true, value: { artifacts, cursor: picked.cursor } };
 		},
 		async attestations(input, ctx) {
-			const locator = parseOciLocator(
-				input.subscription.locator,
-				d.registrySources,
-			);
+			const locator = parseOciLocator(input.subscription.locator);
 			if (!locator.ok) return locator;
 			const digest = input.artifact.artifact?.digest ?? "";
 			if (!isDigest(digest))

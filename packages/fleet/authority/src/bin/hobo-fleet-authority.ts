@@ -1,14 +1,9 @@
 #!/usr/bin/env node
-import { networkMinterFactories } from "@hobo/fleet-connectivity";
 import {
 	connectAuthorityBus,
 	createJournalEventStore,
 	startCalloutResponder,
 } from "@hobo/fleet-nats";
-import {
-	createIdentityAssertionVerifier,
-	fleetSignInFactories,
-} from "@hobo/fleet-signin";
 import {
 	createRuntimeLocalEventStore,
 	defaultDbPath,
@@ -24,9 +19,6 @@ const { config, secrets } = await boot(
 );
 const now = () => Date.now();
 const composed = await composeAuthority(config, {
-	signInFactories: fleetSignInFactories,
-	createAssertionVerifier: createIdentityAssertionVerifier,
-	overlayFactories: networkMinterFactories,
 	secrets,
 	fetch: (input, init) => fetch(input, init),
 	now,

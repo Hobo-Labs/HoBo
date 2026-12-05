@@ -21,7 +21,6 @@ import {
 	SetRecordSchema,
 } from "@hobo/cd-core";
 import { sanitizeObservation } from "@hobo/cd-core/reconcile";
-import { releaseDiagnostics } from "@hobo/cd-release";
 import { isLatin1Transport } from "@hobo/cloud-oci-registry";
 import { RESOLVER_ERROR_CODES, type TransportRequest } from "@hobo/core";
 import { describe, expect, it } from "vitest";
@@ -47,7 +46,7 @@ it.each(
 	CATALOG_REALIZER_REFUSAL_CODES,
 )("retains catalog code %s without private details", (code) => {
 	const privateDetail = "synthetic-private-resolver.invalid";
-	const input = {
+	const observation = sanitizeObservation({
 		observation: create(ReconcileObservationRecordSchema, {
 			status: ReconcileStatus.BLOCKED,
 			reasons: [
@@ -65,20 +64,8 @@ it.each(
 		nowMs: 0,
 		observeFields: [],
 		management: CampManagement.MANAGED,
-	};
-	const observation = sanitizeObservation({
-		...input,
-		diagnostics: releaseDiagnostics,
 	});
 	expect(observation.reasons[0]?.code).toBe(code);
-	if (releaseDiagnostics.remediations.has(code)) {
-		const unregistered = sanitizeObservation(input);
-		expect(unregistered.reasons[0]?.code).toBe("realizer-detail-redacted");
-		expect(JSON.stringify(unregistered)).not.toContain(privateDetail);
-		expect(observation.reasons[0]?.remediation).toBe(
-			releaseDiagnostics.remediations.get(code),
-		);
-	}
 	expect(JSON.stringify(observation)).not.toContain(privateDetail);
 });
 

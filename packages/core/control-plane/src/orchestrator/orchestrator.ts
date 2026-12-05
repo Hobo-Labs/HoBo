@@ -312,7 +312,6 @@ export async function runOrchestrator(
 			{
 				deploymentId,
 				tenant: ctx.tenant,
-				executor: deps.executor,
 				verifyResume: deps.verifyResume,
 			},
 		);

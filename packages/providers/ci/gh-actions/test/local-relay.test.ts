@@ -10,7 +10,6 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createCiRelayClient } from "../src/client.js";
 import { startRelayFromEnvironment } from "../src/main.js";
-import { githubCiProviders } from "../src/provider-contracts.js";
 import { LeaseStore } from "../src/store.js";
 import { config, job, NOW, SECRET } from "./fixtures.js";
 
@@ -132,7 +131,7 @@ describe("local relay endpoint", () => {
 			const events = previous.events().length;
 			previous.close();
 
-			const store = new SqliteCiStore(path, { providers: githubCiProviders });
+			const store = new SqliteCiStore(path);
 			try {
 				expect((await store.configuration())?.revision).toBe(1);
 				expect((await store.all()).map((entry) => entry.id)).toEqual([

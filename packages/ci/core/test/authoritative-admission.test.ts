@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone, create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	ConfigurationSchema,
 	JobSchema,
@@ -27,9 +26,7 @@ afterEach(async () => {
 	);
 });
 function store(path = ":memory:") {
-	const result = new LeaseStore(path, undefined, {
-		providers: githubCiProviders,
-	});
+	const result = new LeaseStore(path);
 	stores.push(result);
 	return result;
 }
@@ -42,7 +39,6 @@ async function configuration() {
 			),
 			"utf8",
 		),
-		githubCiProviders,
 	);
 	const account = config.accounts[0];
 	const offer = account?.offers[0];

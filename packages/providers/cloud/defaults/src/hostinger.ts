@@ -19,7 +19,7 @@ import {
 	type HostingerYardSpecOptions,
 	hostingerYardSpec,
 } from "@hobo/cloud-hostinger";
-import type { Yard as ParsedYard } from "@hobo/yards/catalog";
+import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
 	type ComposedYardOptions,
@@ -41,6 +41,7 @@ export {
 	webHosting,
 } from "@hobo/cloud-hostinger";
 
+// public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(hostinger, …).
 export const PROVIDER_ID = "hostinger";
 
 export const DEFAULT_HOSTINGER_YARD_NAME = "hostinger";
@@ -49,7 +50,7 @@ export interface HostingerYardOptions
 	extends ComposedYardOptions,
 		HostingerYardSpecOptions {}
 
-export function Catalog(options: HostingerYardOptions = {}): ParsedYard {
+export function Yard(options: HostingerYardOptions = {}): ParsedYard {
 	return composeYard(
 		DEFAULT_HOSTINGER_YARD_NAME,
 		hostingerYardSpec(regionOption(options.regions)),

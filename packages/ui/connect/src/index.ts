@@ -25,6 +25,7 @@ export {
 	type ConnectActionName,
 	type ConnectProvider,
 	type ConnectStep,
+	DEFAULT_SECRET_STORES,
 	isConnectAction,
 	isTerminalStep,
 	providerLabel,

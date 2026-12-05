@@ -68,75 +68,25 @@ describe("stage-sdk-artifacts", () => {
 	it("orders each staged runtime workspace dependency before its consumer", () => {
 		const map = loadNpmScopeMap();
 		const names: readonly string[] = SDK_PACKAGES;
-		const stagedNames = names.map((name) => map.packages[name]);
 		for (const [index, name] of names.entries()) {
 			const manifest = JSON.parse(
 				readFileSync(join(findPackageDir(name), "package.json"), "utf8"),
 			);
-			const staged = prepareSdkPackageManifest(manifest, map, "1.0.0");
 			expect(manifest.name).toBe(name);
 			expect(manifest.private).not.toBe(true);
-			expect(staged.name).toBe(stagedNames[index]);
-			for (const field of [
-				"dependencies",
-				"optionalDependencies",
-				"peerDependencies",
-			] as const) {
-				for (const [dependency, range] of Object.entries(staged[field] ?? {})) {
-					expect(dependency.startsWith("@hobo/")).toBe(false);
-					if (!dependency.startsWith("@hobo-labs/")) continue;
-					expect(range).toBe("1.0.0");
-					expect(stagedNames.indexOf(dependency)).toBeGreaterThanOrEqual(0);
-					expect(stagedNames.indexOf(dependency)).toBeLessThan(index);
+			expect(map.packages[name]).toBeDefined();
+			for (const field of ["dependencies", "optionalDependencies"] as const) {
+				for (const [dependency, range] of Object.entries(
+					manifest[field] ?? {},
+				)) {
+					if (!dependency.startsWith("@hobo/")) continue;
+					expect(range).toBe("workspace:*");
+					expect(names.indexOf(dependency)).toBeGreaterThanOrEqual(0);
+					expect(names.indexOf(dependency)).toBeLessThan(index);
+					expect(map.packages[dependency]).toBeDefined();
 				}
 			}
 		}
-	});
-
-	it("keeps private Yard inventories and hosting adapters out of published dependencies", () => {
-		const map = loadNpmScopeMap();
-		const stage = (name: string) =>
-			prepareSdkPackageManifest(
-				JSON.parse(
-					readFileSync(join(findPackageDir(name), "package.json"), "utf8"),
-				),
-				map,
-				"1.0.0",
-			);
-		const station = stage("@hobo/stations");
-		expect(station).toHaveProperty(
-			["exports", "./yard", "default"],
-			"./dist/yard.js",
-		);
-		expect(station.dependencies).not.toHaveProperty("@hobo/yards");
-		expect(station.dependencies).not.toHaveProperty("@hobo/camps");
-		expect(station.peerDependencies ?? {}).not.toHaveProperty("alchemy");
-		const adapter = stage("@hobo/iac-alchemy");
-		expect(adapter).toHaveProperty(["exports", "./yard"], {
-			types: "./dist/yard.d.ts",
-			default: "./dist/yard.js",
-		});
-		expect(adapter.dependencies).toHaveProperty(
-			["@hobo-labs/stations"],
-			"1.0.0",
-		);
-		const connectivity = stage("@hobo/fleet-connectivity");
-		for (const provider of [
-			"aws",
-			"cloudflare",
-			"lakebed",
-			"netlify",
-			"vercel",
-		]) {
-			expect(connectivity.dependencies).not.toHaveProperty(
-				`@hobo/cloud-${provider}`,
-			);
-			expect(map.packages[`@hobo/cloud-${provider}`]).toBeUndefined();
-		}
-		expect(connectivity).toHaveProperty(
-			["imports", "#cloud-netlify/traffic-routing", "default"],
-			"./dist/ports/cloud-netlify/traffic-routing-offerings.js",
-		);
 	});
 
 	it("stages the financial dependency graph in dependency order", () => {
@@ -210,12 +160,8 @@ describe("stage-sdk-artifacts", () => {
 			expect(staged.name).toBe(published);
 			for (const dependency of Object.keys(manifest.dependencies ?? {}))
 				if (dependency.startsWith("@hobo/")) {
-					const owner =
-						name === "@hobo/iac-alchemy" && dependency === "@hobo/yards"
-							? "@hobo/stations"
-							: dependency;
-					expect(map.packages[owner]).toBeDefined();
-					expect(staged.dependencies?.[map.packages[owner] ?? ""]).toBe(
+					expect(map.packages[dependency]).toBeDefined();
+					expect(staged.dependencies?.[map.packages[dependency] ?? ""]).toBe(
 						"1.0.0",
 					);
 					expect(staged.dependencies?.[dependency]).toBeUndefined();
@@ -529,9 +475,6 @@ describe("stage-sdk-artifacts", () => {
 		);
 		const stagedCli = prepareSdkPackageManifest(cli, map, "0.0.0-proof.1");
 		expect(stagedCli.dependencies?.["@hobo-labs/core"]).toBe("0.0.0-proof.1");
-		expect(stagedCli.dependencies?.["@hobo-labs/secrets-locators"]).toBe(
-			"0.0.0-proof.1",
-		);
 		expect(stagedCli.dependencies?.["@hobo/core"]).toBeUndefined();
 		expect(stagedCli.dependencies?.["@hobo/cd-core"]).toBeUndefined();
 		expect(() =>

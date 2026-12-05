@@ -90,7 +90,7 @@ const demandSources = new Set([
 const isolationModes = new Set([
 	"trusted-process",
 	"isolated-container",
-	"cluster-approved",
+	"kubernetes-approved",
 	"sandbox",
 	"operator-engine",
 ]);
@@ -179,22 +179,12 @@ function branded<T>(value: T): ParsedFleetRecord<T> {
 	return deepFreeze(value) as ParsedFleetRecord<T>;
 }
 
-export interface RecordJsonCodec {
-	read: typeof fromJsonString;
-	write: typeof toJsonString;
-}
-export const recordJson: RecordJsonCodec = {
-	read: fromJsonString,
-	write: toJsonString,
-};
-
 function message<T extends import("@bufbuild/protobuf").Message>(
 	schema: GenMessage<T>,
 	json: string,
-	codec: RecordJsonCodec = recordJson,
 ): T {
 	try {
-		return codec.read(schema, json);
+		return fromJsonString(schema, json);
 	} catch (error) {
 		throw new AssignmentRejection(
 			AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
@@ -205,64 +195,61 @@ function message<T extends import("@bufbuild/protobuf").Message>(
 
 function validateExecutionKey(key: ExecutionKey | undefined): void {
 	requireRecord(key, "execution key required");
-	if (key.key.case === "workflowJob") {
-		const job = key.key.value;
-		id(job.kind, "job kind");
-		id(job.engineId, "engine ID");
-		id(job.accountId, "account ID");
+	if (key.key.case === "githubJob") {
+		const github = key.key.value;
+		requireRecord(github.kind === "github-job", "invalid GitHub job kind");
+		requireRecord(github.engineId === "gh-actions", "invalid GitHub engine");
+		id(github.accountId, "account ID");
 		for (const [field, value] of [
-			["installation ID", job.installationId],
-			["repository ID", job.repositoryId],
-			["run ID", job.runId],
-			["job ID", job.jobId],
+			["installation ID", github.installationId],
+			["repository ID", github.repositoryId],
+			["run ID", github.runId],
+			["job ID", github.jobId],
 		] as const)
-			requireRecord(value.length > 0, `empty workflow ${field}`);
-		positive(job.runAttempt, "run attempt");
+			requireRecord(value.length > 0, `empty GitHub ${field}`);
+		positive(github.runAttempt, "run attempt");
 		return;
 	}
-	if (key.key.case === "pipelineExecution") {
-		const pipeline = key.key.value;
-		id(pipeline.kind, "pipeline kind");
-		id(pipeline.engineId, "engine ID");
-		id(pipeline.accountId, "account ID");
-		requireRecord(pipeline.pipelineId.length > 0, "empty pipeline ID");
-		requireRecord(pipeline.pipelineDigest.length > 0, "empty pipeline digest");
+	if (key.key.case === "daggerPipeline") {
+		const dagger = key.key.value;
+		requireRecord(
+			dagger.kind === "dagger-pipeline",
+			"invalid Dagger pipeline kind",
+		);
+		requireRecord(dagger.engineId === "dagger", "invalid Dagger engine");
+		id(dagger.accountId, "account ID");
+		requireRecord(dagger.pipelineId.length > 0, "empty Dagger pipeline ID");
+		requireRecord(
+			dagger.pipelineDigest.length > 0,
+			"empty Dagger pipeline digest",
+		);
 		return;
 	}
 	invalid("execution key variant required");
 }
 
-export function parseExecutionKey(
-	json: string,
-	codec: RecordJsonCodec = recordJson,
-): ParsedExecutionKey {
-	const key = message(ExecutionKeySchema, json, codec);
+export function parseExecutionKey(json: string): ParsedExecutionKey {
+	const key = message(ExecutionKeySchema, json);
 	validateExecutionKey(key);
 	return branded(key);
 }
 
-export function executionKeyId(
-	key: ExecutionKey | undefined,
-	codec: RecordJsonCodec = recordJson,
-): string {
+export function executionKeyId(key: ExecutionKey | undefined): string {
 	requireRecord(key, "execution key required");
 	validateExecutionKey(key);
-	return codec.write(ExecutionKeySchema, key);
+	return toJsonString(ExecutionKeySchema, key);
 }
 
 export function executionAccountId(key: ExecutionKey | undefined): string {
 	requireRecord(key, "execution key required");
 	validateExecutionKey(key);
-	if (key.key.case === "workflowJob" || key.key.case === "pipelineExecution")
+	if (key.key.case === "githubJob" || key.key.case === "daggerPipeline")
 		return key.key.value.accountId;
 	return invalid("execution key variant required");
 }
 
-export function parseExecutionProfile(
-	json: string,
-	codec: RecordJsonCodec = recordJson,
-): ParsedExecutionProfile {
-	const profile = message(ExecutionProfileSchema, json, codec);
+export function parseExecutionProfile(json: string): ParsedExecutionProfile {
+	const profile = message(ExecutionProfileSchema, json);
 	id(profile.id);
 	requireRecord(profile.os === "linux", "only linux profiles are supported");
 	requireRecord(
@@ -275,11 +262,8 @@ export function parseExecutionProfile(
 	return branded(profile);
 }
 
-export function parseCiDemand(
-	json: string,
-	codec: RecordJsonCodec = recordJson,
-): ParsedCiDemand {
-	const demand = message(CiDemandSchema, json, codec);
+export function parseCiDemand(json: string): ParsedCiDemand {
+	const demand = message(CiDemandSchema, json);
 	validateExecutionKey(demand.key);
 	state(demand.state, CI_DEMAND_STATES, "demand state");
 	timestamp(demand.firstObservedAt, "first observation time");
@@ -301,11 +285,8 @@ export function parseCiDemand(
 	return branded(demand);
 }
 
-export function parseRunnerSlot(
-	json: string,
-	codec: RecordJsonCodec = recordJson,
-): ParsedRunnerSlot {
-	const slot = message(RunnerSlotSchema, json, codec);
+export function parseRunnerSlot(json: string): ParsedRunnerSlot {
+	const slot = message(RunnerSlotSchema, json);
 	id(slot.id);
 	id(slot.accountId, "account ID");
 	id(slot.offerId, "Offer ID");
@@ -327,11 +308,8 @@ export function parseRunnerSlot(
 	return branded(slot);
 }
 
-export function parseExecutionClaim(
-	json: string,
-	codec: RecordJsonCodec = recordJson,
-): ParsedExecutionClaim {
-	const claim = message(ExecutionClaimSchema, json, codec);
+export function parseExecutionClaim(json: string): ParsedExecutionClaim {
+	const claim = message(ExecutionClaimSchema, json);
 	id(claim.id);
 	validateExecutionKey(claim.key);
 	if (claim.runnerSlotId) id(claim.runnerSlotId, "runner slot ID");
@@ -441,11 +419,8 @@ export function parseOfferAdmission(json: string): ParsedOfferAdmission {
 	return branded(offer);
 }
 
-export function parseFleetEvent(
-	json: string,
-	codec: RecordJsonCodec = recordJson,
-): ParsedFleetEvent {
-	const event = message(AssignmentEventSchema, json, codec);
+export function parseFleetEvent(json: string): ParsedFleetEvent {
+	const event = message(AssignmentEventSchema, json);
 	id(event.id);
 	requireRecord(
 		Number.isInteger(event.type) &&
@@ -489,10 +464,9 @@ const startBindingSchema = z
 
 export function parseStartBindingInput(
 	input: unknown,
-	codec: RecordJsonCodec = recordJson,
 ): ParsedStartBindingInput {
 	const parsed = startBindingSchema.parse(input);
-	const key = parseExecutionKey(JSON.stringify(parsed.key), codec);
+	const key = parseExecutionKey(JSON.stringify(parsed.key));
 	requireRecord(
 		executionAccountId(key) === parsed.assignment.accountId,
 		"start assignment account differs from execution key",

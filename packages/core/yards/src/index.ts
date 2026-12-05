@@ -20,12 +20,20 @@ export {
 	type BuilderErrorCode,
 	buildCamp,
 	buildStation,
+	buildYard,
 	type CampBuilder,
+	type ProviderNamespaceRef,
+	type ProviderRef,
+	providerIdOf,
 	type StationBuilder,
+	type YardBuilder,
+	type YardSlotMethods,
 } from "./builder.js";
 export {
 	type DefineStationConfig,
+	type DefineYardConfig,
 	defineStation,
+	defineYard,
 	STATION_MANIFEST_CONTRACT,
 	StationDefineError,
 	type StationDefineErrorCode,
@@ -33,6 +41,7 @@ export {
 	slotOf,
 	YardDefineError,
 	type YardDefineErrorCode,
+	type YardSlots,
 } from "./define.js";
 export {
 	LOCALHOST_PROVIDER_ID,
@@ -46,20 +55,10 @@ export {
 export {
 	type CampContract,
 	TOPOLOGY_CONTRACT_VERSION,
-	type Yard as YardCatalog,
+	type Yard,
+	type YardConfig,
+	yard,
 	yardToContract,
 } from "./yard.js";
 
 export const HOBO_YARDS_PACKAGE = "@hobo/yards";
-
-export {
-	isProviderYard,
-	isProviderYard as isYard,
-	type MappedPrimitive,
-	type PrimitiveImplementation,
-	type ProviderYard,
-	type ProviderYard as Yard,
-	registerProviderYard,
-	type YardPrimitiveMappings,
-	type YardProviderLayer,
-} from "./provider-yard.js";

@@ -2,13 +2,6 @@ import { create } from "@bufbuild/protobuf";
 import { FleetCapacitySchema } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
-	RUNNER_FINANCIAL_MODELS,
-	runnerFinancialModel,
-	runnerModelForOffer,
-	runnerOfferCatalog,
-	runnerProviderRoleOfOffer,
-} from "../../../providers/ci/gh-actions/src/runner-financial-catalog.js";
-import {
 	AccountSchema,
 	LeaseSchema,
 	OfferSchema,
@@ -16,8 +9,12 @@ import {
 import {
 	balanceRunnerProviders,
 	modelledOfferTerms,
+	RUNNER_FINANCIAL_MODELS,
 	runnerAccountExposure,
 	runnerBudgetPolicy,
+	runnerFinancialModel,
+	runnerModelForOffer,
+	runnerProviderRoleOfOffer,
 	runnerProvidersFromAccount,
 } from "../src/runner-routing/index.js";
 
@@ -131,7 +128,6 @@ describe("runner provider offers", () => {
 			lease("box", "expired"),
 		];
 		const members = runnerProvidersFromAccount(account(), leases, {
-			catalog: runnerOfferCatalog,
 			poolLabel: "hobo",
 		});
 		expect(members.map((member) => member.model.id)).toEqual([
@@ -169,7 +165,6 @@ describe("runner provider offers", () => {
 			freeSlots: 1,
 		});
 		const [box, arc] = runnerProvidersFromAccount(account(), leases, {
-			catalog: runnerOfferCatalog,
 			poolLabel: "hobo",
 			hoboCapacity: capacity,
 		});
@@ -177,7 +172,6 @@ describe("runner provider offers", () => {
 		expect(arc).toMatchObject({ activeJobs: 1, healthy: true });
 
 		const [sick] = runnerProvidersFromAccount(account(), [], {
-			catalog: runnerOfferCatalog,
 			poolLabel: "hobo",
 			hoboCapacity: create(FleetCapacitySchema, {
 				live: 1,
@@ -193,7 +187,6 @@ describe("runner provider offers", () => {
 		});
 
 		const [quiet] = runnerProvidersFromAccount(account(), [], {
-			catalog: runnerOfferCatalog,
 			poolLabel: "hobo",
 			hoboCapacity: create(FleetCapacitySchema, {}),
 		});
@@ -266,7 +259,6 @@ describe("runner provider offers", () => {
 			const current = account();
 			return balanceRunnerProviders({
 				members: runnerProvidersFromAccount(current, leases, {
-					catalog: runnerOfferCatalog,
 					poolLabel: "hobo",
 				}),
 				demand: {
@@ -304,7 +296,6 @@ describe("runner provider offers", () => {
 			}),
 		];
 		const blacksmith = runnerProvidersFromAccount(account(), leases, {
-			catalog: runnerOfferCatalog,
 			poolLabel: "hobo",
 		}).find((member) => member.model.id === "blacksmith");
 		expect(blacksmith).toMatchObject({
@@ -335,7 +326,7 @@ describe("runner provider offers", () => {
 		const members = runnerProvidersFromAccount(
 			shared,
 			[held("depot-small"), held("depot-large")],
-			{ catalog: runnerOfferCatalog, poolLabel: "hobo" },
+			{ poolLabel: "hobo" },
 		);
 		expect(members.map((member) => member.payerExposureMicros)).toEqual([
 			1_200_000, 1_200_000,
@@ -350,7 +341,6 @@ describe("runner provider offers", () => {
 			offers: [offer("github", "github", "ubuntu-24.04", { concurrency: 60 })],
 		});
 		const [github] = runnerProvidersFromAccount(raised, [], {
-			catalog: runnerOfferCatalog,
 			poolLabel: "hobo",
 		});
 		expect(github?.concurrency).toBe(60);
@@ -370,7 +360,6 @@ describe("runner provider offers", () => {
 			],
 		});
 		const members = runnerProvidersFromAccount(mixed, [], {
-			catalog: runnerOfferCatalog,
 			poolLabel: "hobo",
 			extraPoolLabels: ["hobo-trunk"],
 		});

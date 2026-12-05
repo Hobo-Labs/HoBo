@@ -33,7 +33,6 @@ import {
 } from "../src/hosted-control.js";
 import { HostedRelay } from "../src/hosted-relay.js";
 import { createRelayHandler } from "../src/http-handler.js";
-import { githubCiProviders } from "../src/provider-contracts.js";
 import { createRelayMcp, type RelayMcpOptions } from "../src/relay-mcp.js";
 import { config, NOW, SECRET } from "./fixtures.js";
 
@@ -215,7 +214,7 @@ const authenticate: RelayMcpOptions["authenticate"] = (presented) => {
 };
 
 async function relay(fleet?: RelayFleet) {
-	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
+	const store = new SqliteCiStore(":memory:");
 	await store.configure(config(), 0, NOW);
 	const github = {
 		appRequest: async () => new Response(null, { status: 500 }),

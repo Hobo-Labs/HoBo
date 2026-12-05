@@ -4,25 +4,25 @@ import {
 	YARD_BINDING_CONTRACT,
 	YardBindingError,
 	YardBoundaryError,
+	yard,
 	yardToContract,
 } from "../src/index.js";
-import { yard } from "../src/inventory.js";
 
 describe("yard() — owns provider; zero camps allowed", () => {
 	it("declares provider on the yard with zero camps", () => {
-		const birchProd = yard("birch-prod", {
-			provider: "birch",
+		const azureProd = yard("azure-prod", {
+			provider: "azure",
 			regions: ["eastus2"],
 			require: ["private-network", "managed-container-substrate"],
 			properties: {
-				"birch.subscriptionRef": "subscriptionref://platform-prod",
+				"azure.subscriptionRef": "subscriptionref://platform-prod",
 			},
 			camps: [],
 		});
 
-		expect(birchProd.providerId).toBe("birch");
-		expect(birchProd.camps).toHaveLength(0);
-		expect(birchProd.regions).toContain("eastus2");
+		expect(azureProd.providerId).toBe("azure");
+		expect(azureProd.camps).toHaveLength(0);
+		expect(azureProd.regions).toContain("eastus2");
 	});
 
 	it("attaches camps and derives their provider from the yard", () => {
@@ -46,52 +46,52 @@ describe("yard() — owns provider; zero camps allowed", () => {
 			envType: "production",
 			require: ["managed-container-substrate"],
 		});
-		const original = yard("atlas-prod", { provider: "atlas", camps: [prod] });
-		const destination = yard("birch-prod", {
-			provider: "birch",
+		const original = yard("aws-prod", { provider: "aws", camps: [prod] });
+		const destination = yard("azure-prod", {
+			provider: "azure",
 			camps: [prod],
 		});
 		expect(prod.derivedProviderId).toBeUndefined();
 		expect(original.camps[0]).toMatchObject({
-			id: "atlas-prod/prod",
-			enclosingYardId: "atlas-prod",
-			derivedProviderId: "atlas",
+			id: "aws-prod/prod",
+			enclosingYardId: "aws-prod",
+			derivedProviderId: "aws",
 		});
 		expect(destination.camps[0]).toMatchObject({
-			id: "birch-prod/prod",
-			enclosingYardId: "birch-prod",
-			derivedProviderId: "birch",
+			id: "azure-prod/prod",
+			enclosingYardId: "azure-prod",
+			derivedProviderId: "azure",
 		});
 		expect(yardToContract(original).camps).toEqual(
 			yardToContract(destination).camps,
 		);
 		const source = original.camps[0];
 		if (!source) throw new Error("source Camp missing");
-		const moved = yard("birch-moved", { provider: "birch", camps: [source] });
+		const moved = yard("azure-moved", { provider: "azure", camps: [source] });
 		expect(yardToContract(moved).camps[0]?.logicalId).toBe("shop/production");
 		expect(moved.camps[0]).toMatchObject({
-			id: "birch-moved/prod",
+			id: "azure-moved/prod",
 			logicalId: "shop/production",
-			enclosingYardId: "birch-moved",
-			derivedProviderId: "birch",
+			enclosingYardId: "azure-moved",
+			derivedProviderId: "azure",
 		});
 		expect(original.camps[0]).toMatchObject({
-			id: "atlas-prod/prod",
+			id: "aws-prod/prod",
 			logicalId: "shop/production",
-			enclosingYardId: "atlas-prod",
-			derivedProviderId: "atlas",
+			enclosingYardId: "aws-prod",
+			derivedProviderId: "aws",
 		});
 		// SAFETY: this round-trip serializes the validated Camp attached above.
 		const restored = JSON.parse(
 			JSON.stringify(original.camps[0]),
 		) as typeof prod;
 		expect(
-			yard("ridge-moved", { provider: "ridge", camps: [restored] }).camps[0],
+			yard("gcp-moved", { provider: "gcp", camps: [restored] }).camps[0],
 		).toMatchObject({
-			id: "ridge-moved/prod",
+			id: "gcp-moved/prod",
 			logicalId: "shop/production",
-			enclosingYardId: "ridge-moved",
-			derivedProviderId: "ridge",
+			enclosingYardId: "gcp-moved",
+			derivedProviderId: "gcp",
 		});
 	});
 	it("retains an explicitly named logical Camp across independently declared placements", () => {
@@ -99,49 +99,51 @@ describe("yard() — owns provider; zero camps allowed", () => {
 			logicalId: "checkout/production",
 			envType: "production",
 		});
-		const first = yard("atlas", { provider: "atlas", camps: [prod] });
-		const second = yard("birch", { provider: "birch", camps: [prod] });
+		const first = yard("aws", { provider: "aws", camps: [prod] });
+		const second = yard("azure", { provider: "azure", camps: [prod] });
 		expect(first.camps[0]).toMatchObject({
 			logicalId: "checkout/production",
-			id: "atlas/prod",
-			derivedProviderId: "atlas",
+			id: "aws/prod",
+			derivedProviderId: "aws",
 		});
 		expect(second.camps[0]).toMatchObject({
 			logicalId: "checkout/production",
-			id: "birch/prod",
-			derivedProviderId: "birch",
+			id: "azure/prod",
+			derivedProviderId: "azure",
 		});
 	});
 
 	it("rejects camps whose derived provider disagrees", () => {
-		const atlasCamp = camp("prod", { envType: "production" });
-		const attached = Object.assign({}, atlasCamp, {
-			derivedProviderId: "atlas",
-		});
+		const awsCamp = camp("prod", { envType: "production" });
+		const attached = {
+			...awsCamp,
+			derivedProviderId: "aws",
+		};
 		expect(() =>
-			yard("birch-only", {
-				provider: "birch",
-				camps: [attached],
+			yard("azure-only", {
+				provider: "azure",
+				// SAFETY: `camps: [attached as typeof awsCamp],` is required at this I/O or test boundary.
+				camps: [attached as typeof awsCamp],
 			}),
 		).toThrow(/disagrees with Yard provider/);
 	});
 
 	it("projects yard to its planning contract", () => {
-		const y = yard("ridge-edge", {
-			provider: { id: "ridge" },
-			runtimeId: "ridge-yard-runtime/v1",
+		const y = yard("gcp-edge", {
+			provider: { id: "gcp" },
+			runtimeId: "gcp-yard-runtime/v1",
 			camps: [],
 		});
 		const contract = yardToContract(y);
-		expect(contract.providerId).toBe("ridge");
-		expect(contract.runtimeId).toBe("ridge-yard-runtime/v1");
+		expect(contract.providerId).toBe("gcp");
+		expect(contract.runtimeId).toBe("gcp-yard-runtime/v1");
 		expect(contract.camps).toEqual([]);
 	});
 
 	it("rejects credential-like properties", () => {
 		expect(() =>
 			yard("bad", {
-				provider: "atlas",
+				provider: "aws",
 				properties: { apiKey: "secret" },
 			}),
 		).toThrow(/credentials/);
@@ -150,17 +152,17 @@ describe("yard() — owns provider; zero camps allowed", () => {
 
 describe("yard() — capability binding rows", () => {
 	it("defaults to an empty frozen row set", () => {
-		const y = yard("atlas-prod", { provider: "atlas" });
+		const y = yard("aws-prod", { provider: "aws" });
 		expect(y.bindings).toEqual([]);
 		expect(Object.isFrozen(y.bindings)).toBe(true);
 	});
 
 	it("canonicalizes authored rows into a sorted set", () => {
-		const y = yard("atlas-prod", {
-			provider: "atlas",
+		const y = yard("aws-prod", {
+			provider: "aws",
 			bindings: [
-				{ profile: "web.static/v1", productId: "atlas:static-website" },
-				{ profile: "data.relational/v1", productId: "atlas:managed-postgres" },
+				{ profile: "web.static/v1", productId: "aws:s3-website" },
+				{ profile: "data.relational/v1", productId: "aws:rds-postgres" },
 			],
 		});
 		expect(y.bindings.map((b) => b.profile)).toEqual([
@@ -170,12 +172,12 @@ describe("yard() — capability binding rows", () => {
 	});
 
 	it("surfaces rows in the planning contract so selection can consume them structurally", () => {
-		const y = yard("atlas-prod", {
-			provider: "atlas",
+		const y = yard("aws-prod", {
+			provider: "aws",
 			bindings: [
 				{
 					profile: "data.relational/v1",
-					productId: "atlas:managed-postgres",
+					productId: "aws:rds-postgres",
 					require: ["tls"],
 				},
 			],
@@ -185,7 +187,7 @@ describe("yard() — capability binding rows", () => {
 			{
 				contract: YARD_BINDING_CONTRACT,
 				profile: "data.relational/v1",
-				productId: "atlas:managed-postgres",
+				productId: "aws:rds-postgres",
 				require: ["tls"],
 				properties: {},
 			},
@@ -196,18 +198,15 @@ describe("yard() — capability binding rows", () => {
 	it("refuses a row whose profile is already pinned as a resolver slot", () => {
 		let code = "no-error";
 		try {
-			yard("atlas-prod", {
-				provider: "atlas",
+			yard("aws-prod", {
+				provider: "aws",
 				resolverDefaults: {
 					pins: [
-						{ slot: "data.relational/v1", resolverId: "atlas-rds-resolver/v1" },
+						{ slot: "data.relational/v1", resolverId: "aws-rds-resolver/v1" },
 					],
 				},
 				bindings: [
-					{
-						profile: "data.relational/v1",
-						productId: "atlas:managed-postgres",
-					},
+					{ profile: "data.relational/v1", productId: "aws:rds-postgres" },
 				],
 			});
 		} catch (error) {
@@ -221,55 +220,55 @@ describe("yard() — capability binding rows", () => {
 		// external. A product id names its vendor (`<vendor>.<product>/vN` or
 		// `<vendor>:<product>`), so a foreign product is refused at parse time.
 		expect(() =>
-			yard("atlas-prod", {
-				provider: "atlas",
+			yard("aws-prod", {
+				provider: "aws",
 				bindings: [
-					{ profile: "kv.key-value/v1", productId: "ridge:memorystore" },
+					{ profile: "kv.key-value/v1", productId: "gcp:memorystore" },
 				],
 			}),
 		).toThrow(YardBoundaryError);
 		try {
-			yard("atlas-prod", {
-				provider: "atlas",
+			yard("aws-prod", {
+				provider: "aws",
 				bindings: [
-					{ profile: "kv.key-value/v1", productId: "ridge:memorystore" },
+					{ profile: "kv.key-value/v1", productId: "gcp:memorystore" },
 				],
 			});
 		} catch (error) {
 			expect(error).toMatchObject({
 				code: "YARD_EXTERNAL_FORBIDDEN",
-				violations: [{ productId: "ridge:memorystore", vendor: "ridge" }],
+				violations: [{ productId: "gcp:memorystore", vendor: "gcp" }],
 			});
 		}
 	});
 
 	it("keeps a service the provider runs on our behalf (Marketplace) internal", () => {
-		const y = yard("vale-prod", {
-			provider: "vale",
+		const y = yard("vercel-prod", {
+			provider: "vercel",
 			bindings: [
 				{
 					profile: "kv.redis-compatible/v1",
 					productId: "upstash.redis/v1",
-					connectivityId: "vale.marketplace/v1",
+					connectivityId: "vercel.marketplace/v1",
 				},
 				{
 					profile: "data.postgres/v1",
 					productId: "neon.postgres/v1",
-					connectivityId: "vale.marketplace/v1",
+					connectivityId: "vercel.marketplace/v1",
 				},
 				{
 					profile: "data.postgres/v1",
 					productId: "supabase.postgres/v1",
-					connectivityId: "vale.marketplace/v1",
+					connectivityId: "vercel.marketplace/v1",
 				},
-				{ profile: "api.http/v1", productId: "vale.function/v1" },
+				{ profile: "api.http/v1", productId: "vercel.function/v1" },
 			],
 		});
 		expect(y.bindings).toHaveLength(4);
 		// The same products held directly (not via the provider) are refused.
 		expect(() =>
-			yard("vale-prod", {
-				provider: "vale",
+			yard("vercel-prod", {
+				provider: "vercel",
 				bindings: [
 					{ profile: "data.postgres/v1", productId: "neon.postgres/v1" },
 				],
@@ -279,8 +278,8 @@ describe("yard() — capability binding rows", () => {
 
 	it("accepts a provider package id as the Yard's provider", () => {
 		const y = yard("cf", {
-			provider: "@hobo/cloud-coast",
-			bindings: [{ profile: "data.sql/v1", productId: "coast.d1/v1" }],
+			provider: "@hobo/cloud-cloudflare",
+			bindings: [{ profile: "data.sql/v1", productId: "cloudflare.d1/v1" }],
 		});
 		expect(y.bindings).toHaveLength(1);
 	});

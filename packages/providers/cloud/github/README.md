@@ -11,7 +11,7 @@ GitHub REST API through the host's `HttpTransport`, wrapped in
 | Export | What it does |
 |---|---|
 | `githubResolverRegistry(options)` / `createGithubPagesResolvers(options)` | The resolver registry with the one product `github.pages-site/v1`. |
-| `GITHUB_PAGES_TRAFFIC_ROUTING_PROFILE`, `GITHUB_PAGES_TRAFFIC_ROUTING_ABSENT` | Provider `github`, no offering, no fallback; every TrafficRouting offering declared absent with its reason. |
+| `GITHUB_PAGES_TRAFFIC_ROUTING_PROFILE`, `GITHUB_PAGES_TRAFFIC_ROUTING_ABSENT` | Kind `other`, no offering, no fallback; every TrafficRouting offering declared absent with its reason. |
 | `GithubPagesRefusal`, `GITHUB_PAGES_REFUSAL_REASONS` | The typed refusal: a core `ResolverError` plus a closed `reason`. |
 | `githubProductRefusal(productId)` | The typed `RESOLVER_PRODUCT_UNSUPPORTED` refusal for any other product. |
 | `parseStaticSiteTree`, `loadSiteContent`, `gitBlobSha`, `gitTreeSha`, `parseGithubApiBinding` | The parse boundaries and the local git object-id computation, exported for hosts and tests. |
@@ -138,7 +138,7 @@ Desired state (`ResolveRequest.desired`, `GithubPagesSiteDesired` in
   reaches an outcome, an error, a record or a log; GitHub error bodies are
   never quoted. The token needs `contents: write` (branch mode) and
   `pages: write` (builds, deployments, unpublish).
-- **Traffic.** Provider `github`, no offering, no fallback: a Pages site serves one
+- **Traffic.** Kind `other`, no offering, no fallback: a Pages site serves one
   tree per repository and publishing replaces it atomically.
 
 Honest limits: the branch compare-and-swap has the re-read-to-`PATCH` window

@@ -12,61 +12,12 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
-		},
-		"./broker-connectors": {
-			"types": "./dist/broker-connectors.d.ts",
-			"default": "./dist/broker-connectors.js"
-		},
-		"./deployment-recipes": {
-			"types": "./dist/deployment-recipes.d.ts",
-			"default": "./dist/deployment-recipes.js"
-		},
-		"./connectivity": {
-			"types": "./dist/standard-connectivity.d.ts",
-			"default": "./dist/standard-connectivity.js"
-		},
-		"./aws": {
-			"types": "./dist/aws.d.ts",
-			"default": "./dist/aws.js"
-		},
-		"./azure": {
-			"types": "./dist/azure.d.ts",
-			"default": "./dist/azure.js"
-		},
-		"./cloudflare": {
-			"types": "./dist/cloudflare.d.ts",
-			"default": "./dist/cloudflare.js"
-		},
-		"./digitalocean": {
-			"types": "./dist/digitalocean.d.ts",
-			"default": "./dist/digitalocean.js"
-		},
-		"./gcp": {
-			"types": "./dist/gcp.d.ts",
-			"default": "./dist/gcp.js"
-		},
-		"./hetzner": {
-			"types": "./dist/hetzner.d.ts",
-			"default": "./dist/hetzner.js"
-		},
-		"./hostinger": {
-			"types": "./dist/hostinger.d.ts",
-			"default": "./dist/hostinger.js"
-		},
-		"./kubernetes": {
-			"types": "./dist/kubernetes.d.ts",
-			"default": "./dist/kubernetes.js"
-		},
-		"./vercel": {
-			"types": "./dist/vercel.d.ts",
-			"default": "./dist/vercel.js"
 		}
 	},
 	"publishConfig": {
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/cloud-catalog": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/cloud-aws": "workspace:*",
 		"@hobo/cloud-azure": "workspace:*",
@@ -79,11 +30,7 @@
 		"@hobo/cloud-netlify": "workspace:*",
 		"@hobo/cloud-railway": "workspace:*",
 		"@hobo/cloud-vercel": "workspace:*",
-		"@hobo/yards": "workspace:*",
-		"@hobo/manifest-bindings": "workspace:*",
-		"@hobo/yard-aws": "workspace:*",
-		"@hobo/yard-cloudflare": "workspace:*",
-		"@hobo/yard-vercel": "workspace:*"
+		"@hobo/yards": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29"

@@ -391,6 +391,7 @@ it.each([
 				status: "admitted",
 				budget: { evaluation: "allowed", reservation: "held" },
 			});
+			// A zero forecast still reserves the host-attested maximum liability.
 			expect(exposureAtEffect).toEqual({
 				reservedMicros: mode === "zero-liability" ? 0 : 1_500_000,
 				unbounded: 0,

@@ -17,7 +17,7 @@ import {
 	type DigitalOceanYardSpecOptions,
 	digitaloceanYardSpec,
 } from "@hobo/cloud-digitalocean";
-import type { Yard as ParsedYard } from "@hobo/yards/catalog";
+import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
 	type ComposedYardOptions,
@@ -55,6 +55,7 @@ export {
 	spaces,
 } from "@hobo/cloud-digitalocean";
 
+// public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(digitalocean, …).
 export const PROVIDER_ID = "digitalocean";
 
 export const DEFAULT_DIGITALOCEAN_YARD_NAME = "digitalocean";
@@ -63,7 +64,7 @@ export interface DigitalOceanYardOptions
 	extends ComposedYardOptions,
 		DigitalOceanYardSpecOptions {}
 
-export function Catalog(options: DigitalOceanYardOptions = {}): ParsedYard {
+export function Yard(options: DigitalOceanYardOptions = {}): ParsedYard {
 	return composeYard(
 		DEFAULT_DIGITALOCEAN_YARD_NAME,
 		digitaloceanYardSpec(regionOption(options.regions)),

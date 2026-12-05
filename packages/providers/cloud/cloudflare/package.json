@@ -1,8 +1,5 @@
 {
 	"name": "@hobo/cloud-cloudflare",
-	"hobo": {
-		"delivery": "resolver"
-	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -11,21 +8,9 @@
 		"dist"
 	],
 	"exports": {
-		"./dns": {
-			"types": "./dist/dns.d.ts",
-			"default": "./dist/dns.js"
-		},
-		"./traffic-routing": {
-			"types": "./dist/traffic-routing.d.ts",
-			"default": "./dist/traffic-routing.js"
-		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
-		},
-		"./cloud-native": {
-			"types": "./dist/cloud-native-host.d.ts",
-			"default": "./dist/cloud-native-host.js"
 		}
 	},
 	"scripts": {
@@ -44,8 +29,6 @@
 		"@hobo/fleet-core": "workspace:*",
 		"@hobo/redaction": "workspace:*",
 		"@hobo/data-object-r2": "workspace:*",
-		"zod": "^4.1.13",
-		"@hobo/secrets-locators": "workspace:*"
-	},
-	"devDependencies": {}
+		"zod": "^4.1.13"
+	}
 }

@@ -47,7 +47,7 @@ secrets or variables.
 
 The store is the capability `secrets.config-service/v1`. When the HoBo
 deployment runs, an agent following the [`hobo-deploy`](../../../../.claude/skills/hobo-deploy/SKILL.md)
-skill asks HoBo to route it ([`@hobo/secrets-claim-adapters`](../../../identity/secret-store-claim/README.md)):
+skill asks HoBo to route it ([`@hobo/identity-secret-store-claim`](../../../identity/secret-store-claim/README.md)):
 
 ```sh
 hobo ci secret-store plan --json        # which offer, and why the others were passed over
@@ -390,7 +390,7 @@ and membership by
 The coordinates (the store's origin, project ids, the identity ids, the
 Vercel team id, the deploy subject and the claim bundle id) are the
 `SecretStoreBinding` record of
-[`claim_adapter.proto`](../../../identity/secret-store-claim/data-models/claim_adapter.proto),
+[`secret_store_claim.proto`](../../../identity/secret-store-claim/data-models/secret_store_claim.proto),
 written to the owner's own secret store as `HOBO_CI_SECRET_STORE_BINDING`. They
 are the owner's private settings: HoBo reads them through the owner store
 session when `hobo ci` or `hobo cd` runs and never commits or prints them.

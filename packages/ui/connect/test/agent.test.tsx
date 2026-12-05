@@ -2,9 +2,14 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+
 import { StepCard } from "../src/client/step-card.js";
+import { DEFAULT_SECRET_STORES } from "../src/steps.js";
 import { stepView, type ViewAction } from "../src/view.js";
-import { consent, stores } from "./support/consent.js";
+
+// The connect page is agent-ready (vercel-labs/ui agent-ready checklist): an
+// agent finds every control by name, sets values and presses actions through
+// the same components a person uses, and a provider hand-off needs a person.
 
 beforeAll(() => {
 	HTMLElement.prototype.showPopover = () => undefined;
@@ -51,8 +56,8 @@ describe("an agent can complete each step", () => {
 		const calls = mount(
 			stepView({
 				kind: "choose-secret-store",
-				provider: "forge",
-				stores,
+				provider: "github",
+				stores: DEFAULT_SECRET_STORES,
 			}),
 		);
 		expect(labels()).toEqual(
@@ -62,25 +67,33 @@ describe("an agent can complete each step", () => {
 		await act(async () => {
 			result = await agent.act({
 				steps: [
-					{ ref: "Secret store", action: "setValue", args: ["owner-vault"] },
+					{ ref: "Secret store", action: "setValue", args: ["1password"] },
 					{ ref: "Use this store", action: "press" },
 				],
 			});
 		});
 		expect(result?.ok, result?.error?.message).toBe(true);
 		expect(calls).toEqual([
-			{ action: "connect.chooseStore", values: { store: "owner-vault" } },
+			{ action: "connect.chooseStore", values: { store: "1password" } },
 		]);
 	});
 
-	it("needs a person to hand off to Forge", async () => {
-		const calls = mount(stepView(consent("forge")));
-		expect(labels()).toEqual(expect.arrayContaining(["Continue on Forge"]));
+	it("needs a person to hand off to GitHub", async () => {
+		const calls = mount(
+			stepView({
+				kind: "create-github-app",
+				provider: "github",
+				appName: "HoBo CI",
+				owner: "octo-org",
+				store: "infisical",
+			}),
+		);
+		expect(labels()).toEqual(expect.arrayContaining(["Continue on GitHub"]));
 		approve = false;
 		let refused: Awaited<ReturnType<typeof agent.act>> | undefined;
 		await act(async () => {
 			refused = await agent.act({
-				steps: [{ ref: "Continue on Forge", action: "press" }],
+				steps: [{ ref: "Continue on GitHub", action: "press" }],
 			});
 		});
 		expect(refused?.ok).toBe(false);
@@ -88,7 +101,7 @@ describe("an agent can complete each step", () => {
 		approve = true;
 		await act(async () => {
 			await agent.act({
-				steps: [{ ref: "Continue on Forge", action: "press" }],
+				steps: [{ ref: "Continue on GitHub", action: "press" }],
 			});
 		});
 		expect(calls.map((call) => call.action)).toEqual(["connect.start"]);
@@ -140,9 +153,9 @@ describe("an agent can complete each step", () => {
 		const calls = mount(
 			stepView({
 				kind: "configure",
-				provider: "edge",
-				title: "Configure HoBo CD's Edge Integration",
-				reason: "hobo cd up needs these to connect Edge.",
+				provider: "vercel",
+				title: "Configure HoBo CD's Vercel Integration",
+				reason: "hobo cd up needs these to connect Vercel.",
 				fields: [
 					{
 						name: "slug",

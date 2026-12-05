@@ -1,6 +1,9 @@
-import { defineStation } from "@hobo/stations/yard";
-import cloudflare from "./yards/cloudflare.deploy.js";
+import { station } from "./station.js";
+import { browserWasm } from "@hobo/cloud-browser-wasm";
+import { cloudflare } from "@hobo/cloud-cloudflare";
+import { lakebed } from "@hobo/cloud-lakebed";
+import { webernetes } from "@hobo/cloud-webernetes";
 
-export default defineStation("examples", {
-	yards: [cloudflare],
+export default station({
+	yards: [browserWasm, webernetes, lakebed, cloudflare],
 });

@@ -1,7 +1,0 @@
-{
-	"params": { "name": "shop" },
-	"expectFiles": ["src/yard.ts"],
-	"expectContains": {
-		"src/yard.ts": ["provider: AZURE_PROVIDER_TARGET", "camp(\"prod\")", "yard(\"shop-yard\""]
-	}
-}

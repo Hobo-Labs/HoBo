@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import type { EventEnvelope } from "@hobo/core";
 import { CLOUD_EVENTS } from "../events.js";
-import { isJsonObject, isJsonString } from "../json.js";
+import { isJsonObject } from "../json.js";
 import type { DeploymentPlan, ResourcePlan } from "../plan-types.js";
 import { desiredSpecHash, recordedResources } from "./desired-state.js";
 import {
+	iacProgramFor,
 	pendingApplyGeneration,
 	type ResourceActorDeps,
 } from "./resource-actor.js";
@@ -43,10 +45,6 @@ export async function pendingOrchestrationBarriers(
 	ctx: {
 		readonly deploymentId: string;
 		readonly tenant: string;
-		readonly executor?: Pick<
-			ResourceActorDeps["executor"],
-			"driver" | "legacyDriver"
-		>;
 		readonly verifyResume?: ResourceActorDeps["verifyResume"];
 	},
 ): Promise<PendingResourceOperation[]> {
@@ -85,15 +83,9 @@ export async function pendingOrchestrationBarriers(
 		else {
 			const start = latestApply(events, previous.resourceId);
 			const actual = { ...resource, deploymentId: ctx.deploymentId };
-			const generation = pendingApplyGeneration(
-				events,
-				actual,
-				ctx,
-				ctx.executor,
-			);
+			const generation = pendingApplyGeneration(events, actual, ctx);
 			if (
 				!isJsonObject(start?.data) ||
-				!isJsonString(start.data.programHash) ||
 				start.data.specHash !== desiredSpecHash(resource) ||
 				generation === undefined
 			)
@@ -101,6 +93,13 @@ export async function pendingOrchestrationBarriers(
 			else if (!dependenciesStable(resource, new Set([resource.name])))
 				reason = "dependency-unverified";
 			else {
+				const program = iacProgramFor(
+					ctx.deploymentId,
+					actual,
+					"apply",
+					ctx.tenant,
+				);
+				const programHash = `sha256:${createHash("sha256").update(JSON.stringify(program)).digest("hex")}`;
 				let verified = false;
 				try {
 					verified =
@@ -110,7 +109,7 @@ export async function pendingOrchestrationBarriers(
 							resourceId: resource.name,
 							action: "apply",
 							operationGeneration: generation,
-							programHash: start.data.programHash,
+							programHash,
 							specHash: desiredSpecHash(resource),
 						})) === true;
 				} catch {

@@ -352,8 +352,8 @@ describe("Convex cloud deployment resolver (Management API)", () => {
 });
 
 describe("Convex traffic profile and coverage (I14)", () => {
-	it("preserves its provider ID, parses unchanged, in-process floor only", () => {
-		expect(CONVEX_TRAFFIC_ROUTING_PROFILE.provider).toBe("convex");
+	it("kind 'other', parses unchanged, in-process floor only", () => {
+		expect(CONVEX_TRAFFIC_ROUTING_PROFILE.provider).toBe("other");
 		expect(
 			parseTrafficRoutingProviderProfile(
 				JSON.parse(JSON.stringify(CONVEX_TRAFFIC_ROUTING_PROFILE)),

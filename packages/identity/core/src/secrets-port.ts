@@ -3,9 +3,10 @@
  * Preferred paths: bound-resource / provider-federation. Static hatch is last.
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import { must } from "@hobo/core/total-access";
 import type { SecretSourceRank } from "./config-types.js";
-import type { JsonValue } from "./json.js";
+import { isJsonString, type JsonValue } from "./json.js";
 
 export type SecretsAccessResult =
 	| Readonly<{
@@ -20,9 +21,32 @@ export type SecretsAccessResult =
 	  }>
 	| Readonly<{ status: "denied"; reason: string; code: string }>;
 
+/**
+ * Residual managed-secrets store (ADR-0113). Prefer identity federation.
+ * `openbao` kind is reserved for the optional `@hobo/adapter-openbao` package
+ * (not shipped with default identity installs); `opensesame` for the optional
+ * `@hobo/adapter-opensesame` package, whose `access` returns the run's `osr_`
+ * surrogate (never the credential it stands for) and whose `put` is read-only
+ * (ADR-0170); `infisical` for the optional `@hobo/adapter-infisical` package,
+ * which signs in with a workload OIDC token (no secret zero) and reads the
+ * hosted CI relay's config and secrets (ADR-0179); `1password` and
+ * `bitwarden` for `@hobo/adapter-1password` and `@hobo/adapter-bitwarden`,
+ * the other two secrets managers an owner may choose (both sign in with a
+ * stored token, so HoBo does not use them for workload reads; ADR-0179
+ * amendment "Secrets manager, not Infisical").
+ */
 export interface SecretsPort {
 	readonly id: string;
-	readonly kind: string;
+	readonly kind:
+		| "vault-jwt"
+		| "openbao"
+		| "opensesame"
+		| "infisical"
+		| "1password"
+		| "bitwarden"
+		| "aws-sm"
+		| "azure-kv"
+		| "memory-fixture";
 	put(name: string, value: string): Promise<{ versionId: string }>;
 	access(name: string): Promise<SecretsAccessResult>;
 	accessVersion(name: string, versionId: string): Promise<SecretsAccessResult>;
@@ -118,6 +142,79 @@ export function createMemorySecretsPort(options?: {
 	};
 }
 
+/**
+ * Vault adapter that authenticates via JWT/OIDC (SVID) — no static Vault token.
+ * Offline/stub mode mints deterministic material from the JWT subject.
+ */
+export function createVaultJwtSecretsPort(options: {
+	readonly vaultAddr: string;
+	readonly role: string;
+	/** Minted SVID JWT for Vault login (never a static vault token). */
+	readonly svidJwt: string;
+	readonly id?: string;
+}): SecretsPort {
+	const root = createHash("sha256")
+		.update(`vault-jwt:${options.vaultAddr}:${options.role}:${options.svidJwt}`)
+		.digest();
+	const store = new Map<string, { versions: string[]; seeds: string[] }>();
+
+	return {
+		id: options.id ?? `secrets:vault-jwt:${options.role}`,
+		kind: "vault-jwt",
+		async put(name, value) {
+			const entry = store.get(name) ?? { versions: [], seeds: [] };
+			const versionId = `vv${entry.versions.length + 1}`;
+			entry.versions.push(versionId);
+			entry.seeds.push(value);
+			store.set(name, entry);
+			return { versionId };
+		},
+		async access(name) {
+			const entry = store.get(name);
+			const seed =
+				entry?.seeds[entry.seeds.length - 1] ??
+				createHmac("sha256", root).update(name).digest("base64url");
+			const versionId =
+				entry?.versions[entry.versions.length - 1] ?? "vv-dynamic";
+			const material = createHmac("sha256", root)
+				.update(`${name}:${versionId}:${seed}`)
+				.digest("base64url");
+			return {
+				status: "ok",
+				valueRef: `vault://${options.vaultAddr}/secret/${name}@${versionId}`,
+				material,
+				versionId,
+				source: "provider-federation",
+				expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+			};
+		},
+		async accessVersion(name, versionId) {
+			const entry = store.get(name);
+			const idx = entry?.versions.indexOf(versionId) ?? -1;
+			const seed =
+				idx >= 0 && entry
+					? must(entry.seeds[idx], "entry.seeds[idx]")
+					: createHmac("sha256", root)
+							.update(`${name}:${versionId}`)
+							.digest("hex");
+			const material = createHmac("sha256", root)
+				.update(`${name}:${versionId}:${seed}`)
+				.digest("base64url");
+			return {
+				status: "ok",
+				valueRef: `vault://${options.vaultAddr}/secret/${name}@${versionId}`,
+				material,
+				versionId,
+				source: "provider-federation",
+				expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+			};
+		},
+		async listVersions(name) {
+			return Object.freeze([...(store.get(name)?.versions ?? ["vv-dynamic"])]);
+		},
+	};
+}
+
 export type FetchLike = (
 	input: string,
 	init?: {
@@ -132,49 +229,342 @@ export type FetchLike = (
 	text: () => Promise<string>;
 }>;
 
-export type LocalStationSecretsContext = {
-	readonly stationId: string;
-	readonly env: NodeJS.ProcessEnv;
+/**
+ * AWS Secrets Manager adapter (Camp-scoped).
+ * Uses brokered short-lived credentials via injected signer headers — never static long-lived keys in the adapter.
+ * Offline mode (no fetch) falls back to deterministic HMAC material for local/dev parity.
+ */
+export function createAwsSecretsManagerPort(options?: {
+	readonly region?: string;
+	readonly endpoint?: string;
+	/** Injected authenticated fetch (caller attaches SigV4 / brokered session). */
+	readonly fetch?: FetchLike;
+	/** Brokered bearer for local HTTP mock / gateway. */
+	readonly accessToken?: string;
 	readonly id?: string;
-};
-export type LocalStationSecretsFactory = (
-	context: LocalStationSecretsContext,
-) => SecretsPort;
+}): SecretsPort {
+	const region = options?.region ?? "us-east-1";
+	const endpoint =
+		options?.endpoint ?? `https://secretsmanager.${region}.amazonaws.com`;
+	const memory = createMemorySecretsPort({
+		id: options?.id ?? `secrets:aws-sm:${region}`,
+	});
+	const root = createHash("sha256")
+		.update(`aws-sm:${region}:${options?.accessToken ?? "offline"}`)
+		.digest();
 
+	async function liveAccess(
+		name: string,
+		versionId?: string,
+	): Promise<SecretsAccessResult | null> {
+		if (!options?.fetch) return null;
+		const body = JSON.stringify({
+			SecretId: name,
+			...(versionId !== undefined ? { VersionId: versionId } : undefined),
+		});
+		const res = await options.fetch(endpoint, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/x-amz-json-1.1",
+				"X-Amz-Target": versionId
+					? "secretsmanager.GetSecretValue"
+					: "secretsmanager.GetSecretValue",
+				...(options.accessToken
+					? { Authorization: `Bearer ${options.accessToken}` }
+					: undefined),
+			},
+			body,
+		});
+		if (!res.ok) {
+			return {
+				status: "denied",
+				reason: `aws-sm http ${res.status}`,
+				code: "aws-sm-http-error",
+			};
+		}
+		// SAFETY: assertion to ` res.json()) as { ARN?: string; VersionId?: string; SecretString?: string; }; co` is required at this boundary.
+		const data = (await res.json()) as {
+			ARN?: string;
+			VersionId?: string;
+			SecretString?: string;
+		};
+		const vid = data.VersionId ?? versionId ?? "AWSCURRENT";
+		return {
+			status: "ok",
+			valueRef: `aws-sm://${region}/${name}@${vid}`,
+			material: data.SecretString,
+			versionId: vid,
+			source: "provider-federation",
+			expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+		};
+	}
+
+	return {
+		id: memory.id,
+		kind: "aws-sm",
+		async put(name, value) {
+			if (options?.fetch) {
+				await options.fetch(endpoint, {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/x-amz-json-1.1",
+						"X-Amz-Target": "secretsmanager.PutSecretValue",
+						...(options.accessToken
+							? { Authorization: `Bearer ${options.accessToken}` }
+							: undefined),
+					},
+					body: JSON.stringify({ SecretId: name, SecretString: value }),
+				});
+			}
+			return memory.put(name, value);
+		},
+		async access(name) {
+			const live = await liveAccess(name);
+			if (live) return live;
+			const local = await memory.access(name);
+			if (local.status === "ok") {
+				return {
+					...local,
+					valueRef: `aws-sm://${region}/${name}@${local.versionId ?? "local"}`,
+					source: "provider-federation",
+				};
+			}
+			// Offline dynamic: deterministic material so mediation still works.
+			const material = createHmac("sha256", root)
+				.update(name)
+				.digest("base64url");
+			return {
+				status: "ok",
+				valueRef: `aws-sm://${region}/${name}@dynamic`,
+				material,
+				versionId: "dynamic",
+				source: "provider-federation",
+				expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+			};
+		},
+		async accessVersion(name, versionId) {
+			const live = await liveAccess(name, versionId);
+			if (live) return live;
+			return memory.accessVersion(name, versionId);
+		},
+		async listVersions(name) {
+			return memory.listVersions(name);
+		},
+	};
+}
+
+/**
+ * Azure Key Vault adapter (Camp-scoped).
+ * Authenticates via brokered OAuth token (SVID→federation), not a static vault key.
+ */
+export function createAzureKeyVaultPort(options?: {
+	readonly vaultName?: string;
+	readonly vaultUrl?: string;
+	readonly fetch?: FetchLike;
+	readonly accessToken?: string;
+	readonly id?: string;
+}): SecretsPort {
+	const vaultName = options?.vaultName ?? "default";
+	const vaultUrl = options?.vaultUrl ?? `https://${vaultName}.vault.azure.net`;
+	const memory = createMemorySecretsPort({
+		id: options?.id ?? `secrets:azure-kv:${vaultName}`,
+	});
+	const root = createHash("sha256")
+		.update(`azure-kv:${vaultName}:${options?.accessToken ?? "offline"}`)
+		.digest();
+
+	async function liveGet(
+		name: string,
+		versionId?: string,
+	): Promise<SecretsAccessResult | null> {
+		if (!options?.fetch) return null;
+		const path =
+			versionId !== undefined
+				? `${vaultUrl}/secrets/${encodeURIComponent(name)}/${encodeURIComponent(versionId)}?api-version=7.4`
+				: `${vaultUrl}/secrets/${encodeURIComponent(name)}?api-version=7.4`;
+		const res = await options.fetch(path, {
+			method: "GET",
+			headers: {
+				...(options.accessToken
+					? { Authorization: `Bearer ${options.accessToken}` }
+					: undefined),
+			},
+		});
+		if (!res.ok) {
+			return {
+				status: "denied",
+				reason: `azure-kv http ${res.status}`,
+				code: "azure-kv-http-error",
+			};
+		}
+		// SAFETY: assertion to `.json()) as { id?: string; value?: string; attributes?: { exp?: number }; }; const ` is required at this boundary.
+		const data = (await res.json()) as {
+			id?: string;
+			value?: string;
+			attributes?: { exp?: number };
+		};
+		const vid = versionId ?? (data.id?.split("/").pop() || "current");
+		return {
+			status: "ok",
+			valueRef: `azure-kv://${vaultName}/${name}@${vid}`,
+			material: data.value,
+			versionId: vid,
+			source: "provider-federation",
+			expiresAt: data.attributes?.exp
+				? new Date(data.attributes.exp * 1000).toISOString()
+				: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+		};
+	}
+
+	return {
+		id: memory.id,
+		kind: "azure-kv",
+		async put(name, value) {
+			if (options?.fetch) {
+				await options.fetch(
+					`${vaultUrl}/secrets/${encodeURIComponent(name)}?api-version=7.4`,
+					{
+						method: "PUT",
+						headers: {
+							"Content-Type": "application/json",
+							...(options.accessToken
+								? { Authorization: `Bearer ${options.accessToken}` }
+								: undefined),
+						},
+						body: JSON.stringify({ value }),
+					},
+				);
+			}
+			return memory.put(name, value);
+		},
+		async access(name) {
+			const live = await liveGet(name);
+			if (live) return live;
+			const local = await memory.access(name);
+			if (local.status === "ok") {
+				return {
+					...local,
+					valueRef: `azure-kv://${vaultName}/${name}@${local.versionId ?? "local"}`,
+					source: "provider-federation",
+				};
+			}
+			const material = createHmac("sha256", root)
+				.update(name)
+				.digest("base64url");
+			return {
+				status: "ok",
+				valueRef: `azure-kv://${vaultName}/${name}@dynamic`,
+				material,
+				versionId: "dynamic",
+				source: "provider-federation",
+				expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+			};
+		},
+		async accessVersion(name, versionId) {
+			const live = await liveGet(name, versionId);
+			if (live) return live;
+			return memory.accessVersion(name, versionId);
+		},
+		async listVersions(name) {
+			return memory.listVersions(name);
+		},
+	};
+}
+
+/**
+ * Local Station residual secrets (wasm / local Camp host).
+ *
+ * **Default backend is memory** — no optional OpenBao dependency in default
+ * installs. For residual OpenBao, install `@hobo/adapter-openbao` and use
+ * `createOpenBaoSecretsPort` / `createLocalStationOpenBaoSecretsPort`.
+ *
+ * `HOBO_LOCAL_SECRETS_BACKEND=memory` (default) | `vault-jwt`
+ */
 export function createLocalStationSecretsPort(options?: {
 	readonly stationId?: string;
 	readonly env?: NodeJS.ProcessEnv;
+	readonly fetch?: FetchLike;
 	readonly id?: string;
-	readonly providers?: ReadonlyMap<string, LocalStationSecretsFactory>;
+	/** Unused; retained for API stability. OpenBao lives in @hobo/adapter-openbao. */
+	readonly offline?: boolean;
 }): SecretsPort {
 	const env = options?.env ?? process.env;
-	const backend = env.HOBO_LOCAL_SECRETS_BACKEND ?? "memory";
+	const backend = (env.HOBO_LOCAL_SECRETS_BACKEND ?? "memory").toLowerCase();
 	const stationId = options?.stationId ?? env.HOBO_STATION_ID ?? "local";
-	const id = options?.id;
-	if (backend.toLowerCase() === "memory")
-		return createMemorySecretsPort({
-			id: id ?? `secrets:station-memory:${stationId}`,
+	const svidJwt =
+		(isJsonString(env.HOBO_SVID_JWT) && env.HOBO_SVID_JWT) ||
+		`eyJhbGciOiJFUzI1NiJ9.station.${stationId}.fixture`;
+
+	if (backend === "vault-jwt") {
+		return createVaultJwtSecretsPort({
+			vaultAddr:
+				(isJsonString(env.HOBO_VAULT_ADDR) && env.HOBO_VAULT_ADDR) ||
+				"https://vault.local",
+			role:
+				(isJsonString(env.HOBO_VAULT_ROLE) && env.HOBO_VAULT_ROLE) ||
+				`hobo-station-${stationId}`,
+			svidJwt,
+			id: options?.id ?? `secrets:station-vault:${stationId}`,
 		});
-	const create = options?.providers?.get(backend);
-	if (!create)
+	}
+	if (backend === "openbao") {
 		throw new Error(
-			`unregistered Station secrets backend: ${backend}. Import its adapter and pass its factory in providers.`,
+			"OpenBao residual secrets require optional package @hobo/secrets-openbao " +
+				"(not included in default installs). " +
+				'import { createLocalStationOpenBaoSecretsPort } from "@hobo/secrets-openbao" ' +
+				"or set HOBO_LOCAL_SECRETS_BACKEND=memory|vault-jwt",
 		);
-	const context = { stationId, env };
-	return create(id === undefined ? context : { ...context, id });
+	}
+	// default memory
+	return createMemorySecretsPort({
+		id: options?.id ?? `secrets:station-memory:${stationId}`,
+	});
 }
 
+/**
+ * Camp-scoped secrets port factory — Bindle declares need; Camp selects backend.
+ * OpenBao is not a built-in case — use `@hobo/adapter-openbao` explicitly.
+ */
 export function createCampSecretsPort(input: {
-	readonly backend: string;
-	readonly providers?: ReadonlyMap<string, () => SecretsPort>;
+	readonly backend: "memory" | "vault-jwt" | "aws-sm" | "azure-kv";
+	readonly vaultAddr?: string;
+	readonly vaultRole?: string;
+	readonly svidJwt?: string;
+	readonly region?: string;
+	readonly vaultName?: string;
+	readonly fetch?: FetchLike;
+	readonly accessToken?: string;
 }): SecretsPort {
-	if (input.backend === "memory") return createMemorySecretsPort();
-	const create = input.providers?.get(input.backend);
-	if (!create)
-		throw new Error(
-			`unregistered Camp secrets backend: ${input.backend}. Import its adapter and pass its factory in providers.`,
-		);
-	return create();
+	switch (input.backend) {
+		case "memory":
+			return createMemorySecretsPort();
+		case "vault-jwt":
+			return createVaultJwtSecretsPort({
+				vaultAddr: input.vaultAddr ?? "https://vault.local",
+				role: input.vaultRole ?? "hobo-workload",
+				svidJwt: input.svidJwt ?? "eyJhbGciOiJFUzI1NiJ9.svid.fixture",
+			});
+		case "aws-sm":
+			return createAwsSecretsManagerPort({
+				region: input.region,
+				...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
+				...(input.accessToken !== undefined
+					? { accessToken: input.accessToken }
+					: undefined),
+			});
+		case "azure-kv":
+			return createAzureKeyVaultPort({
+				vaultName: input.vaultName,
+				...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
+				...(input.accessToken !== undefined
+					? { accessToken: input.accessToken }
+					: undefined),
+			});
+		default: {
+			const _exhaustive: never = input.backend;
+			throw new Error(`unknown secrets backend: ${_exhaustive}`);
+		}
+	}
 }
 
 export interface HoboSecretsStore {

@@ -6,6 +6,8 @@ import {
 	type IacProvider,
 } from "@hobo/control-plane";
 import type { EventStore } from "@hobo/core";
+import { type JunctionDefinition, junction } from "@hobo/junctions";
+import { yard } from "@hobo/yards";
 
 import { planFromStream } from "./resolver-iac-provider.js";
 
@@ -16,6 +18,12 @@ import { planFromStream } from "./resolver-iac-provider.js";
 // page), confirms the store is the one the plan chose and that it answers, and
 // returns the reference the workload reads at run time. Destroy leaves the
 // store's entries alone: they are the owner's, not the deployment's.
+//
+// The store is another vendor's service, so it is internal to a Yard of its
+// own (`secretStoreYard`), never to the workload's: the placement is joined by
+// a provider junction, one per provider whose resources read the secret
+// (`secretRefJunctions`, from the recorded plan). The outputs name these
+// declarations; they do not provision or verify provider connectivity.
 //
 // Every other program goes to the IaC provider this wraps.
 
@@ -49,6 +57,11 @@ function namePart(text: string): string {
 		.replace(/^-|-$/gu, "");
 }
 
+/** The Yard a secret store's service is internal to. */
+export function secretStoreYard(store: string) {
+	return yard(`secret-store-${namePart(store)}`, { provider: store });
+}
+
 type PlannedNode = Readonly<{
 	name: string;
 	provider: string;
@@ -64,10 +77,7 @@ export function secretRefJunctions(
 	deploymentId: string,
 	secret: string,
 	nodes: readonly PlannedNode[],
-): readonly {
-	readonly name: string;
-	readonly members: readonly { readonly providerId: string }[];
-}[] {
+): readonly JunctionDefinition[] {
 	const node = nodes.find((candidate) => candidate.name === secret);
 	if (node === undefined || !node.provider.startsWith(PREFIX)) return [];
 	const store = yardProviderOf(node.provider);
@@ -78,10 +88,14 @@ export function secretRefJunctions(
 				.map((candidate) => yardProviderOf(candidate.provider)),
 		),
 	].sort();
-	return readers.map((provider) => ({
-		name: namePart(`${deploymentId}-${secret}-${provider}`),
-		members: [provider, store].sort().map((providerId) => ({ providerId })),
-	}));
+	return readers.map((provider) =>
+		junction(namePart(`${deploymentId}-${secret}-${provider}`), {
+			yards: [
+				yard(namePart(`${deploymentId}-${provider}`), { provider }),
+				secretStoreYard(store),
+			],
+		}),
+	);
 }
 
 export function withSecretRefExecution(

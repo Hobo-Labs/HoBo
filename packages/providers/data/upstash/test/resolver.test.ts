@@ -7,8 +7,11 @@ import {
 	type ResourceMutationJournal,
 	type ResourceRecordRepository,
 } from "@hobo/core";
-import { type SecretRef, SecretValue } from "@hobo/manifest-bindings";
-import { parseSecretRef } from "@hobo/secrets-locators";
+import {
+	parseSecretRef,
+	type SecretRef,
+	SecretValue,
+} from "@hobo/manifest-bindings";
 import { describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,

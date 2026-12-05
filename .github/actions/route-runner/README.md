@@ -213,9 +213,7 @@ The reserve is `LEDGER_RESERVE_MINUTES_PER_SLOT` (120 minutes) for a ledger up
 to `LEDGER_SCAN_INTERVAL_MS` (75 minutes, one scan and a margin) old and grows
 in proportion to its age past that, 288 minutes per slot at three hours, so a
 slot that ran without pause since the scan is still covered with the same
-margin when the hourly scan does not start on time. GitHub drops many of the
-hourly scheduled scans, so the stranded-run sweep dispatches one whenever the
-newest successful scan is more than 50 minutes old (see `scripts/ci/README.md`). A scan that stops before reaching the present (its run or
+margin when the hourly scan does not start on time. A scan that stops before reaching the present (its run or
 time budget, the request reserve, or a failed read after the re-runs behind the
 cursor were read) still publishes its totals, observed as of its cursor's
 creation time instead of the scan's own time: everything created up to the

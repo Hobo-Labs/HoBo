@@ -14,7 +14,6 @@ import {
 } from "@hobo/ci-core";
 import { SqliteRouteJournal } from "@hobo/ci-core/runner-order/journal-sqlite";
 import { InMemoryRouteJournal } from "@hobo/ci-core/runner-order/testing";
-import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -165,35 +164,32 @@ async function configuredCheckout(
 	const policy = JSON.parse(
 		toJsonString(
 			DesiredCiPolicySchema,
-			defineCiPolicy(
-				{
-					accountId: ACCOUNT,
-					tenantId: ACCOUNT,
-					pool: { label: "hobo", os: "linux", architecture: "x64" },
-					providers: [
-						{
-							id: "gh",
-							kind: "github",
-							connectionRef: "gh",
-							runsOn: "ubuntu-24.04",
-						},
-					],
-					budget: {
-						scope: "ci-account",
-						currency: "USD",
-						period: "manual",
-						timeZone: "UTC",
-						limitMicros: 1,
+			defineCiPolicy({
+				accountId: ACCOUNT,
+				tenantId: ACCOUNT,
+				pool: { label: "hobo", os: "linux", architecture: "x64" },
+				providers: [
+					{
+						id: "gh",
+						kind: "github",
+						connectionRef: "gh",
+						runsOn: "ubuntu-24.04",
 					},
-					routing: {
-						strategy: "lowest-total-incremental-cost",
-						noEligibleProvider: "queue",
-						unknownAllocation: "zero",
-					},
-					thresholds: [],
+				],
+				budget: {
+					scope: "ci-account",
+					currency: "USD",
+					period: "manual",
+					timeZone: "UTC",
+					limitMicros: 1,
 				},
-				githubCiProviders,
-			),
+				routing: {
+					strategy: "lowest-total-incremental-cost",
+					noEligibleProvider: "queue",
+					unknownAllocation: "zero",
+				},
+				thresholds: [],
+			}),
 		),
 	);
 	await mkdir(join(root, ".hobo"), { recursive: true });

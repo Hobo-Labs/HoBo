@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import { ConfigurationSchema } from "../src/_generated/ci_pb.js";
 import { parseConfiguration } from "../src/config.js";
 import { parseCiPolicy } from "../src/policy.js";
@@ -22,10 +21,8 @@ describe("Azure DevOps CI policy boundary", () => {
 	it("accepts ADO only with its matching native execution backend", async () => {
 		const config = await configuration();
 		expect(
-			parseConfiguration(
-				toJsonString(ConfigurationSchema, config),
-				githubCiProviders,
-			).accounts[0]?.offers[0]?.backend,
+			parseConfiguration(toJsonString(ConfigurationSchema, config)).accounts[0]
+				?.offers[0]?.backend,
 		).toBe("ado");
 	});
 	it.each([
@@ -38,10 +35,7 @@ describe("Azure DevOps CI policy boundary", () => {
 		offer.provider = provider;
 		offer.backend = backend;
 		expect(() =>
-			parseConfiguration(
-				toJsonString(ConfigurationSchema, config),
-				githubCiProviders,
-			),
+			parseConfiguration(toJsonString(ConfigurationSchema, config)),
 		).toThrow(/matching execution backend/);
 	});
 	it("accepts Station-owned ADO connections in desired policy", async () => {
@@ -53,7 +47,6 @@ describe("Azure DevOps CI policy boundary", () => {
 				),
 				"utf8",
 			),
-			githubCiProviders,
 		);
 		expect(policy.providers[0]).toMatchObject({
 			kind: "azure-devops",

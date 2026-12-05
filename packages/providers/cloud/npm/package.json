@@ -1,8 +1,5 @@
 {
 	"name": "@hobo/cloud-npm",
-	"hobo": {
-		"delivery": "resolver"
-	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -14,10 +11,6 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
-		},
-		"./signer": {
-			"types": "./dist/signer.d.ts",
-			"default": "./dist/signer.js"
 		}
 	},
 	"scripts": {
@@ -28,8 +21,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@hobo/core": "workspace:*",
-		"@hobo/cd-npm-signer": "workspace:*"
+		"@hobo/core": "workspace:*"
 	},
 	"description": "HoBo npm-compatible registry realizer (npmjs, GitHub Packages, Verdaccio): publishes a Freight tarball as an immutable package version, moves dist-tags as the promotion lever, attaches npm provenance, and deprecates instead of unpublishing."
 }

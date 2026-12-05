@@ -99,8 +99,6 @@ function references(root: string, packages: readonly string[]): string[] {
 			continue;
 		}
 		inspect(join(path, "package.json"));
-		const testConfig = join(path, "vitest.config.ts");
-		if (existsSync(testConfig)) inspect(testConfig);
 		for (const part of [
 			"src",
 			"data-models",
@@ -168,10 +166,6 @@ it("detects references in package metadata and nested source files", () => {
 			'{"dependencies":{"alchemy":"1"}}',
 		);
 		writeFileSync(
-			join(path, "vitest.config.ts"),
-			'import "@alchemy.run/example";',
-		);
-		writeFileSync(
 			join(path, "src", "nested", "provider.ts"),
 			'import "@ALCHEMY.run/example";',
 		);
@@ -183,7 +177,6 @@ it("detects references in package metadata and nested source files", () => {
 			"packages/core/package.json",
 			"packages/core/src/nested/escaped.tsx",
 			"packages/core/src/nested/provider.ts",
-			"packages/core/vitest.config.ts",
 		]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });

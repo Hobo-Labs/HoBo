@@ -48,7 +48,7 @@ import {
 	SecretStoreEvidenceSchema,
 	selectSecretStore,
 	verifySelfHostedInfisicalClaim,
-} from "@hobo/secrets-claim-adapters";
+} from "@hobo/identity-secret-store-claim";
 
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadRelayYard } from "./ci-relay-yard.js";

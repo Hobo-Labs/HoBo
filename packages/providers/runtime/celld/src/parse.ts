@@ -3,7 +3,7 @@ import {
 	type LogicalActorIdentity,
 	parseLogicalActorIdentity,
 } from "@hobo/core";
-import type { OverlayProvider } from "@hobo/fleet-core";
+import { OVERLAY_PROVIDERS, type OverlayProvider } from "@hobo/fleet-core";
 import {
 	cloneAsJson,
 	isJsonObject,
@@ -13,11 +13,7 @@ import {
 } from "./json.js";
 
 export type CelldOverlay = OverlayProvider;
-export const CELLD_OVERLAYS: readonly CelldOverlay[] = [
-	"tailscale",
-	"netbird",
-	"wireguard",
-];
+export const CELLD_OVERLAYS: readonly CelldOverlay[] = OVERLAY_PROVIDERS;
 
 function isCelldOverlay(value: string): value is CelldOverlay {
 	return CELLD_OVERLAYS.some((provider) => provider === value);

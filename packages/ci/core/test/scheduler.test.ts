@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { stableHash } from "@hobo/economics-dispatcher";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	type Account,
 	AccountSchema,
@@ -91,9 +90,7 @@ function backend(
 	}).port;
 }
 function setup(a: Account = account(), kinds?: Map<string, PipelineBackend>) {
-	const store = new LeaseStore(":memory:", undefined, {
-		providers: githubCiProviders,
-	});
+	const store = new LeaseStore(":memory:");
 	stores.push(store);
 	const calls: string[] = [];
 	const bindings =
@@ -184,9 +181,7 @@ describe("persistent interchangeable pipeline scheduler", () => {
 	});
 	it("reopens a durable completed execution and replays without launching", async () => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-ci-restart-"));
-		let store = new LeaseStore(join(directory, "ledger.sqlite"), undefined, {
-			providers: githubCiProviders,
-		});
+		let store = new LeaseStore(join(directory, "ledger.sqlite"));
 		const a = account();
 		const calls: string[] = [];
 		const bindings = new Map([["dag", backend("dagger", calls)]]);
@@ -199,9 +194,7 @@ describe("persistent interchangeable pipeline scheduler", () => {
 			).execute(a, pipeline());
 			const recorded = store.all();
 			store.close();
-			store = new LeaseStore(join(directory, "ledger.sqlite"), undefined, {
-				providers: githubCiProviders,
-			});
+			store = new LeaseStore(join(directory, "ledger.sqlite"));
 			store.recover(NOW);
 			const replay = await new PipelineScheduler(
 				store,
@@ -233,9 +226,7 @@ describe("persistent interchangeable pipeline scheduler", () => {
 		"running",
 	])("recovers a durable %s native lease without replaying launch intent", async (state) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-ci-intent-"));
-		let store = new LeaseStore(join(directory, "ledger.sqlite"), undefined, {
-			providers: githubCiProviders,
-		});
+		let store = new LeaseStore(join(directory, "ledger.sqlite"));
 		const a = account();
 		const p = pipeline();
 		const calls: string[] = [];
@@ -259,9 +250,7 @@ describe("persistent interchangeable pipeline scheduler", () => {
 					NOW,
 				);
 			store.close();
-			store = new LeaseStore(join(directory, "ledger.sqlite"), undefined, {
-				providers: githubCiProviders,
-			});
+			store = new LeaseStore(join(directory, "ledger.sqlite"));
 			store.rebuild();
 			store.recover(NOW);
 			const scheduler = new PipelineScheduler(

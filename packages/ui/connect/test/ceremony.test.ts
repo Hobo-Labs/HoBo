@@ -22,8 +22,8 @@ const store: CeremonySetting = {
 const onward: ConnectFlow = {
 	initial: {
 		kind: "connected",
-		provider: "forge",
-		store: "team-vault",
+		provider: "github",
+		store: "infisical",
 		references: [],
 		nextHint: "done",
 		link: undefined,
@@ -41,13 +41,8 @@ describe("saved settings", () => {
 			await writeFile(file, '{"HOBO_SECRET_STORE":');
 			await expect(settings.read()).rejects.toThrow();
 			expect(await readFile(file, "utf8")).toBe('{"HOBO_SECRET_STORE":');
-			await writeFile(
-				file,
-				JSON.stringify({ HOBO_SECRET_STORE: "local-vault" }),
-			);
-			expect(await settings.read()).toEqual({
-				HOBO_SECRET_STORE: "local-vault",
-			});
+			await writeFile(file, JSON.stringify({ HOBO_SECRET_STORE: "bitwarden" }));
+			expect(await settings.read()).toEqual({ HOBO_SECRET_STORE: "bitwarden" });
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}
@@ -99,7 +94,7 @@ describe("configureThen", () => {
 
 	it("lets the user correct a failed lookup when all settings were supplied", async () => {
 		const flow = await configureThen({
-			provider: "forge",
+			provider: "github",
 			title: "Setup",
 			reason: "Configure owner.",
 			settings: [login],
@@ -125,7 +120,7 @@ describe("configureThen", () => {
 	it("lets the user correct an invalid preconfigured value before continuing", async () => {
 		const calls: string[] = [];
 		const flow = await configureThen({
-			provider: "forge",
+			provider: "github",
 			title: "Setup",
 			reason: "Configure owner.",
 			settings: [login],
@@ -152,7 +147,7 @@ describe("configureThen", () => {
 
 	it("shows a failed lookup for a known field and accepts a correction", async () => {
 		const flow = await configureThen({
-			provider: "forge",
+			provider: "github",
 			title: "Setup",
 			reason: "Configure owner.",
 			settings: [login, store],
@@ -165,7 +160,7 @@ describe("configureThen", () => {
 		});
 		const failed = await flow.onAction(
 			"connect.submit",
-			{ store: "team-vault" },
+			{ store: "infisical" },
 			flow.initial,
 		);
 		expect(failed.step).toMatchObject({
@@ -179,7 +174,7 @@ describe("configureThen", () => {
 		});
 		const fixed = await flow.onAction(
 			"connect.submit",
-			{ store: "team-vault", login: "valid" },
+			{ store: "infisical", login: "valid" },
 			failed.step,
 		);
 		expect(fixed.step.kind).toBe("connected");

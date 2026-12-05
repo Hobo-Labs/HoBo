@@ -13,6 +13,8 @@ import {
 	BROKER_SCHEMA_VERSION,
 	type BrokerPolicySet,
 	type BrokerRequest,
+	CONNECTOR_KINDS,
+	type ConnectorKind,
 	type DeliveryPolicy,
 	type DeliveryPublisher,
 	type DeliveryRouteLabel,
@@ -270,10 +272,10 @@ export function parseBrokerPolicySet(
 		raw.requiredConnectorKinds ?? raw.required_connector_kinds,
 	);
 	for (const kind of requiredRaw) {
-		if (!/^\S+$/u.test(kind)) {
+		if (!CONNECTOR_KINDS.includes(kind as ConnectorKind)) {
 			throw new BrokerParseError(
 				"invalid-connector-kind",
-				"invalid-connector-kind: expected a connector identifier",
+				`invalid-connector-kind: ${kind} is not one of ${CONNECTOR_KINDS.join("|")}`,
 			);
 		}
 	}
@@ -295,7 +297,7 @@ export function parseBrokerPolicySet(
 		delivery: parseDeliveryPolicy(
 			raw.delivery ?? { reconcilerMode: "conductor" },
 		),
-		requiredConnectorKinds: requiredRaw,
+		requiredConnectorKinds: requiredRaw as ConnectorKind[],
 	};
 }
 

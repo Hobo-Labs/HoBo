@@ -2,20 +2,20 @@ package ci
 
 import "list"
 
-#RunnerStepKey: string & =~"^[a-z0-9][a-z0-9_-]{0,79}$"
+#HostedRunnerProvider: "blacksmith" | "depot" | "namespace" | "warpbuild" | "ubicloud" | "boat" | "runs-on"
+#RunnerStepKey:        "fleet" | "machine" | "github" | #HostedRunnerProvider
 // A `runs-on` label: one label, never a comma-separated list.
 #RunnerLabel: string & =~"^[A-Za-z0-9][A-Za-z0-9_.:=/@+-]{0,199}$"
 #ConcreteRunnerLabel: #RunnerLabel & != "auto"
 
-#RunnerOrderStep: {key: "fleet" | "machine"} | {
- key: #RunnerStepKey & !="fleet" & !="machine"
- minutesLimitPercent?: int & >=1 & <=100
- spendLimitUsd?: int & >=1 & <=100000
- if minutesLimitPercent != _|_ {spendLimitUsd?: _|_}
-}
+// A limit belongs to the kind of step that can measure it: included minutes
+// are GitHub's, a monthly spend is a hosted provider's.
+#RunnerOrderStep: {key: "fleet" | "machine"} | {key: "github", minutesLimitPercent?: int & >=1 & <=100} | {key: #HostedRunnerProvider, spendLimitUsd?: int & >=1 & <=100000}
 
 #RunnerRetryPolicy: {enabled?: bool, runner: "any" | "same" | "other", max: 1 | 2}
 
+// Step uniqueness (each key once; `github` twice only as one limited and one
+// unlimited step) is a cross-element rule the parser enforces.
 #RunnerOrder: {
 	steps: [#RunnerOrderStep, ...#RunnerOrderStep] & list.MaxItems(16)
 	skipUnhealthy?: bool

@@ -111,5 +111,3 @@ fixtures still vet against it. Its own fixtures, under
 that a job event carries no runner configuration, that a refused job names no
 runner, and that an unknown type or refusal reason is invalid.
 `src/machine-worker/records.ts` is the only place they are parsed and written.
-
-Installed runner offers identify their provider account and supply one runner label. Integration registrations take an array of labels and their own authentication shape. The schema checks both shapes against their respective rules. [Provider rules](ci_provider_rules.cue) · [Document fixtures](fixtures/)

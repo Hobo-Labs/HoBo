@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
+	HOSTED_RUNNER_PROVIDERS,
 	type ProviderHealthRecord,
 	providerHealthKey,
 	providerHealthOf,
@@ -10,7 +11,6 @@ import {
 	readProviderHealthRecords,
 	SqliteProviderHealthStore,
 } from "@hobo/ci-core/runner-order/provider-health-sqlite";
-import { HOSTED_RUNNER_PROVIDERS } from "@hobo/ci-gh-actions/runner-order-catalog";
 import type { CommandResult } from "@hobo/commands";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import { defaultHoboHome } from "./hobo-home.js";

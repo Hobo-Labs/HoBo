@@ -37,7 +37,7 @@ export type HealthWorld = Readonly<{
 
 export interface HealthSourceHarness<TQuery, TCtx> {
 	readonly subject: string;
-	readonly expectedKind: number | string;
+	readonly expectedKind: number;
 	readonly campId: string;
 	create(world: HealthWorld): Promise<HealthSourceLike<TQuery, TCtx>>;
 	query(): TQuery;

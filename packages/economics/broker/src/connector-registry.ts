@@ -7,19 +7,29 @@ import {
 	type JsonValue,
 } from "./json.js";
 import { BrokerParseError } from "./policies.js";
-import type { ConnectorConfig, ConnectorKind } from "./types.js";
+import {
+	CONNECTOR_KINDS,
+	type ConnectorConfig,
+	type ConnectorKind,
+} from "./types.js";
 
-export interface BrokerConnectorDefinition {
-	readonly kind: string;
-	readonly requiredSettings: readonly string[];
-	readonly httpsOrigins?: Readonly<Record<string, string>>;
-}
+const REQUIRED_SETTINGS = {
+	"github-app": ["appId", "installationId"],
+	pulumi: ["organization"],
+	azure: ["subscriptionId", "tenantId"],
+	vercel: ["teamId"],
+	cloudflare: ["accountId"],
+	agent37: ["workspaceId"],
+	custom: [],
+};
 
-function validateOrigins(
-	settings: JsonObject,
-	definition: BrokerConnectorDefinition,
-): void {
-	for (const [setting, host] of Object.entries(definition.httpsOrigins ?? {})) {
+const AGENT37_ORIGINS = {
+	apiOrigin: "api.agent37.com",
+	execOrigin: "sandbox.agent37.app",
+} as const;
+
+function parseAgent37Origins(settings: JsonObject): void {
+	for (const [setting, host] of Object.entries(AGENT37_ORIGINS)) {
 		const value = settings[setting];
 		if (value === undefined) continue;
 		try {
@@ -35,14 +45,13 @@ function validateOrigins(
 		} catch {}
 		throw new BrokerParseError(
 			"invalid-connector-origin",
-			`invalid-connector-origin: ${definition.kind} ${setting} must be the HTTPS origin for ${host} without credentials, a path, query, or fragment`,
+			`invalid-connector-origin: agent37 ${setting} must be the HTTPS origin for ${host} without credentials, a path, query, or fragment`,
 		);
 	}
 }
 
 export function parseConnectorConfig(
 	input: JsonValue | undefined,
-	definitions: readonly BrokerConnectorDefinition[] = [],
 ): ConnectorConfig {
 	if (input === null || !isJsonObject(input) || Array.isArray(input)) {
 		throw new BrokerParseError(
@@ -60,11 +69,14 @@ export function parseConnectorConfig(
 		);
 	}
 	const kind = raw.kind;
-	const definition = definitions.find((entry) => entry.kind === kind);
-	if (definition === undefined || !isJsonString(kind) || kind.length === 0) {
+	if (
+		!isJsonString(kind) ||
+		// SAFETY: assertion required at this I/O or test boundary.
+		!CONNECTOR_KINDS.includes(kind as ConnectorKind)
+	) {
 		throw new BrokerParseError(
 			"invalid-connector-kind",
-			`invalid-connector-kind: ${String(kind)} has no registered connector definition`,
+			`invalid-connector-kind: ${String(kind)} is not one of ${CONNECTOR_KINDS.join("|")}`,
 		);
 	}
 	const displayName = raw.displayName ?? raw.display_name;
@@ -89,7 +101,8 @@ export function parseConnectorConfig(
 	for (const [key, value] of Object.entries(settingsRaw)) {
 		if (isJsonString(value)) settings[key] = value;
 	}
-	const missing = definition.requiredSettings.filter(
+	// SAFETY: assertion required at this I/O or test boundary.
+	const missing = REQUIRED_SETTINGS[kind as ConnectorKind].filter(
 		(required) => settings[required] === undefined || settings[required] === "",
 	);
 	if (missing.length > 0) {
@@ -98,11 +111,12 @@ export function parseConnectorConfig(
 			`connector-settings-missing: ${kind} requires settings ${missing.join(", ")}`,
 		);
 	}
-	validateOrigins(settingsRaw, definition);
+	if (kind === "agent37") parseAgent37Origins(settingsRaw);
 	const credentialRef = raw.credentialRef ?? raw.credential_ref;
 	return {
 		id,
-		kind,
+		// SAFETY: assertion required at this I/O or test boundary.
+		kind: kind as ConnectorKind,
 		displayName,
 		settings,
 		...(isJsonString(credentialRef) && credentialRef.length > 0
@@ -125,16 +139,15 @@ export interface ConnectorRegistry {
 
 export function createConnectorRegistry(
 	initial: readonly unknown[] = [],
-	definitions: readonly BrokerConnectorDefinition[] = [],
 ): ConnectorRegistry {
 	const connectors = new Map<string, ConnectorConfig>();
 	for (const entry of initial) {
-		const parsed = parseConnectorConfig(cloneAsJson(entry), definitions);
+		const parsed = parseConnectorConfig(cloneAsJson(entry));
 		connectors.set(parsed.id, parsed);
 	}
 	return {
 		register(input) {
-			const connector = parseConnectorConfig(input, definitions);
+			const connector = parseConnectorConfig(input);
 			connectors.set(connector.id, connector);
 			return {
 				connector,

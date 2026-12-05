@@ -1,23 +1,17 @@
-import {
-	clone,
-	fromJson,
-	type JsonObject,
-	type JsonValue,
-} from "@bufbuild/protobuf";
+import { clone, fromJson, type JsonValue } from "@bufbuild/protobuf";
 import {
 	Aggregation,
 	Comparator,
 	Direction,
 	type HealthQueryRecord,
 	HealthSourceKind,
-	HealthSourceKindSchema,
 	Sensitivity,
 	type VerificationSpecRecord,
 	VerificationSpecRecordSchema,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS } from "../events.js";
 import type { Outcome } from "../ports.js";
-import { isJsonObject, isJsonString } from "./json.js";
+import { isJsonObject } from "./json.js";
 import { reason, refuse, type VerificationReasonCode } from "./reasons.js";
 
 export type ParsedVerificationSpec = VerificationSpecRecord & {
@@ -84,11 +78,8 @@ function checkQuery(
 		});
 	}
 	if (
-		query.sourceRef
-			? !NAME.test(query.sourceRef) ||
-				query.source !== HealthSourceKind.UNSPECIFIED
-			: !(query.source in HealthSourceKind) ||
-				query.source === HealthSourceKind.UNSPECIFIED
+		!(query.source in HealthSourceKind) ||
+		query.source === HealthSourceKind.UNSPECIFIED
 	) {
 		problems.push({
 			code: "verification-spec-invalid",
@@ -334,39 +325,6 @@ export function parseVerificationSpec(
 	return { ok: true, value: spec as ParsedVerificationSpec };
 }
 
-export function decodeVerificationSpec(
-	json: JsonValue,
-): VerificationSpecRecord {
-	if (!isJsonObject(json)) return fromJson(VerificationSpecRecordSchema, json);
-	const result: JsonObject = Object.fromEntries(Object.entries(json));
-	for (const key of ["thresholds", "comparisons"]) {
-		const checks = result[key];
-		if (!Array.isArray(checks)) continue;
-		result[key] = checks.map((check) => {
-			if (!isJsonObject(check) || !isJsonObject(check.query)) return check;
-			const query: JsonObject = Object.fromEntries(Object.entries(check.query));
-			const source = query.source;
-			if (!isJsonString(source)) return check;
-			const legacyName = /^HEALTH_SOURCE_KIND_([A-Z][A-Z0-9_]*)$/u.exec(
-				source,
-			)?.[1];
-			if (
-				!legacyName ||
-				HealthSourceKindSchema.values.some((kind) => kind.name === source)
-			)
-				return check;
-			if ("sourceRef" in query || "source_ref" in query)
-				throw new Error("conflicting health source references");
-			delete query.source;
-			return {
-				...Object.fromEntries(Object.entries(check)),
-				query: { ...query, sourceRef: legacyName },
-			};
-		});
-	}
-	return fromJson(VerificationSpecRecordSchema, result);
-}
-
 export function parseVerificationSpecJson(
 	json: JsonValue,
 ): Outcome<ParsedVerificationSpec> {
@@ -378,7 +336,7 @@ export function parseVerificationSpecJson(
 	}
 	let record: VerificationSpecRecord;
 	try {
-		record = decodeVerificationSpec(json);
+		record = fromJson(VerificationSpecRecordSchema, json);
 	} catch (error) {
 		return refuse(
 			"verification-spec-invalid",

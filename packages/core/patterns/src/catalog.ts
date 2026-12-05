@@ -1,20 +1,6 @@
 import { createHash } from "node:crypto";
-import {
-	existsSync,
-	readdirSync,
-	readFileSync,
-	realpathSync,
-	statSync,
-} from "node:fs";
-import {
-	basename,
-	dirname,
-	isAbsolute,
-	join,
-	relative,
-	resolve,
-	sep,
-} from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { PatternManifest } from "./_generated/patterns_pb.js";
@@ -23,54 +9,22 @@ import { canonicalJson, parsePatternManifest } from "./parse.js";
 
 export type PatternCatalog = {
 	readonly root: string;
-	readonly atomRoots?: readonly string[];
 	readonly digest: string;
 	readonly patterns: readonly PatternManifest[];
 };
 
-function contains(root: string, file: string): boolean {
-	const child = relative(root, file);
-	return child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child);
-}
-
-function walkNamed(root: string, fileName: string): string[] {
-	if (!existsSync(root)) return [];
-	const boundary = realpathSync(root);
-	const visited = new Set<string>();
-	const files: string[] = [];
-	function walk(dir: string): void {
-		if (visited.has(dir)) return;
-		visited.add(dir);
-		for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
-			a.name.localeCompare(b.name),
-		)) {
-			const path = join(dir, entry.name);
-			if (entry.isSymbolicLink()) {
-				const target = realpathSync(path);
-				if (!contains(boundary, target)) continue;
-				if (statSync(target).isDirectory()) walk(target);
-				else if (entry.name === fileName) files.push(path);
-			} else if (entry.isDirectory()) walk(path);
-			else if (entry.isFile() && entry.name === fileName) files.push(path);
+function walkNamed(dir: string, fileName: string): string[] {
+	const out: string[] = [];
+	if (!existsSync(dir)) return out;
+	for (const name of readdirSync(dir).sort()) {
+		const full = join(dir, name);
+		if (statSync(full).isDirectory()) {
+			out.push(...walkNamed(full, fileName));
+		} else if (name === fileName) {
+			out.push(full);
 		}
 	}
-	walk(boundary);
-	return files;
-}
-
-function renderingFile(manifest: string, sourcePath: string): string {
-	const dir = realpathSync(dirname(manifest));
-	const path = resolve(dir, sourcePath);
-	if (
-		isAbsolute(sourcePath) ||
-		!contains(dir, path) ||
-		(existsSync(path) && !contains(dir, realpathSync(path)))
-	) {
-		throw new Error(
-			`rendering source escapes catalog directory: ${sourcePath}`,
-		);
-	}
-	return path;
+	return out;
 }
 
 export function defaultCatalogRoot(): string {
@@ -85,8 +39,9 @@ function finalizePattern(
 	file: string,
 	parsed: PatternManifest,
 ): PatternManifest {
+	const dir = dirname(file);
 	for (const rendering of parsed.renderings) {
-		const body = renderingFile(file, rendering.sourcePath);
+		const body = join(dir, rendering.sourcePath);
 		if (!existsSync(body)) {
 			throw new Error(
 				`${parsed.id}: missing rendering ${rendering.sourcePath}`,
@@ -109,41 +64,27 @@ function finalizePattern(
 }
 
 export function loadPatternCatalog(
-	options: {
-		readonly root?: string;
-		readonly atomsRoot?: string;
-		readonly providerAtomRoots?: readonly string[];
-	} = {},
+	options: { readonly root?: string; readonly atomsRoot?: string } = {},
 ): PatternCatalog {
 	const root = options.root ?? defaultCatalogRoot();
-	const atomRoots = [
-		options.atomsRoot ?? defaultAtomsRoot(),
-		...(options.providerAtomRoots ?? []),
-	];
-	const entries = [
-		...walkNamed(root, "pattern.json").map((file) => ({
-			file,
-			pattern: finalizePattern(
+	const atomsRoot = options.atomsRoot ?? defaultAtomsRoot();
+	const patterns = [
+		...walkNamed(root, "pattern.json").map((file) =>
+			finalizePattern(
 				file,
 				parsePatternManifest(JSON.parse(readFileSync(file, "utf8"))),
 			),
-		})),
-		...atomRoots.flatMap((directory) =>
-			walkNamed(directory, "meta.json").map((file) => ({
-				file,
-				pattern: finalizePattern(
-					file,
-					parseAtomAsPattern(
-						JSON.parse(readFileSync(file, "utf8")),
-						relative(directory, dirname(file)),
-					),
-				),
-			})),
 		),
-	];
-	const patterns = entries
-		.map((entry) => entry.pattern)
-		.sort((a, b) => a.id.localeCompare(b.id) || b.version - a.version);
+		...walkNamed(atomsRoot, "meta.json").map((file) =>
+			finalizePattern(
+				file,
+				parseAtomAsPattern(
+					JSON.parse(readFileSync(file, "utf8")),
+					relative(atomsRoot, dirname(file)),
+				),
+			),
+		),
+	].sort((a, b) => a.id.localeCompare(b.id) || b.version - a.version);
 	const digest = createHash("sha256")
 		.update(
 			canonicalJson(
@@ -155,15 +96,7 @@ export function loadPatternCatalog(
 			),
 		)
 		.digest("hex");
-	const catalog = { root, atomRoots, digest, patterns };
-	const index = new Map<string, string>();
-	for (const { file, pattern } of entries) {
-		const key = `${pattern.id}@${pattern.version}`;
-		if (index.has(key)) throw new Error(`duplicate pattern ${key}`);
-		index.set(key, file);
-	}
-	manifestIndexes.set(catalog, index);
-	return catalog;
+	return { root, digest, patterns };
 }
 
 const manifestIndexes = new WeakMap<
@@ -175,26 +108,13 @@ function manifestIndex(catalog: PatternCatalog): ReadonlyMap<string, string> {
 	const cached = manifestIndexes.get(catalog);
 	if (cached) return cached;
 	const index = new Map<string, string>();
-	const roots = new Set([
-		catalog.root,
-		...(catalog.atomRoots ?? [defaultAtomsRoot()]),
+	const files = [catalog.root, defaultAtomsRoot()].flatMap((root) => [
+		...walkNamed(root, "pattern.json"),
+		...walkNamed(root, "meta.json"),
 	]);
-	const files = new Set(
-		[...roots].flatMap((root) => [
-			...walkNamed(root, "pattern.json"),
-			...walkNamed(root, "meta.json"),
-		]),
-	);
 	for (const file of files) {
-		const raw = JSON.parse(readFileSync(file, "utf8")) as {
-			id?: string;
-			version?: number;
-		};
-		if (!raw.id) continue;
-		const version = basename(file) === "meta.json" ? 1 : raw.version;
-		const key = `${raw.id}@${version ?? ""}`;
-		if (index.has(key)) throw new Error(`duplicate pattern ${key}`);
-		index.set(key, file);
+		const raw = JSON.parse(readFileSync(file, "utf8")) as { id?: string };
+		if (raw.id && !index.has(raw.id)) index.set(raw.id, file);
 	}
 	manifestIndexes.set(catalog, index);
 	return index;
@@ -211,13 +131,9 @@ export function readRenderingBody(
 	if (!rendering) {
 		throw new Error(`${pattern.id}: unknown rendering ${renderingId}`);
 	}
-	const index = manifestIndex(catalog);
-	const file =
-		index.get(`${pattern.id}@${pattern.version}`) ??
-		index.get(`${pattern.id}@`);
-	const body = file && renderingFile(file, rendering.sourcePath);
-	if (!body || !existsSync(body)) {
+	const file = manifestIndex(catalog).get(pattern.id);
+	if (!file || !existsSync(join(dirname(file), rendering.sourcePath))) {
 		throw new Error(`${pattern.id}: catalog file missing`);
 	}
-	return readFileSync(body, "utf8");
+	return readFileSync(join(dirname(file), rendering.sourcePath), "utf8");
 }

@@ -9,14 +9,13 @@ import {
 	resolveBindleDeployment,
 } from "../src/index.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
-import { placementYard } from "./support/placement-yard.js";
 
 const yardId = "yard:local-main";
 function input(mode: "exact" | "compatible", campId?: string) {
 	const base = buildDeploymentRequestFromParts({
 		bindleName: "shop",
-
-		yard: placementYard(yardId, LOCAL_HOST_PROVIDER_ID),
+		providerId: LOCAL_HOST_PROVIDER_ID,
+		yardId,
 		resources: [],
 	});
 	const camp = {

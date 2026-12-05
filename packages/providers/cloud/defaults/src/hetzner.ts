@@ -19,7 +19,7 @@ import {
 	type HetznerYardSpecOptions,
 	hetznerYardSpec,
 } from "@hobo/cloud-hetzner";
-import type { Yard as ParsedYard } from "@hobo/yards/catalog";
+import type { Yard as ParsedYard } from "@hobo/yards";
 
 import {
 	type ComposedYardOptions,
@@ -47,6 +47,7 @@ export {
 	volume,
 } from "@hobo/cloud-hetzner";
 
+// public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(hetzner, …).
 export const PROVIDER_ID = "hetzner";
 
 export const DEFAULT_HETZNER_YARD_NAME = "hetzner";
@@ -55,7 +56,7 @@ export interface HetznerYardOptions
 	extends ComposedYardOptions,
 		HetznerYardSpecOptions {}
 
-export function Catalog(options: HetznerYardOptions = {}): ParsedYard {
+export function Yard(options: HetznerYardOptions = {}): ParsedYard {
 	return composeYard(
 		DEFAULT_HETZNER_YARD_NAME,
 		hetznerYardSpec(regionOption(options.regions)),

@@ -80,4 +80,11 @@ export function parseKeyId(value: string, field = "key_id"): KeyId {
 	return value;
 }
 
-export type OverlayProvider = string;
+export const OVERLAY_PROVIDERS = [
+	// public-contract: overlay provider names accepted in configuration and OverlayJoin.provider.
+	"tailscale",
+	"netbird",
+	"wireguard",
+] as const;
+
+export type OverlayProvider = (typeof OVERLAY_PROVIDERS)[number];

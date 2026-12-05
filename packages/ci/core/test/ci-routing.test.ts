@@ -7,7 +7,6 @@ import {
 	type BudgetSignal,
 	foldBudgetSignals,
 } from "../../../economics/broker/src/budget-signals.js";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	type Account,
 	AccountSchema,
@@ -68,9 +67,7 @@ function originalAccount(): Account {
 	});
 }
 function storedClient(path = ":memory:") {
-	const store = new LeaseStore(path, undefined, {
-		providers: githubCiProviders,
-	});
+	const store = new LeaseStore(path);
 	if (!store.configuration())
 		store.configure(
 			create(ConfigurationSchema, { accounts: [originalAccount()] }),
@@ -133,7 +130,7 @@ function signalAt(index: number): BudgetSignal {
 async function selected(client: CiBudgetRoutingClient) {
 	const account = (await client.getPolicy()).account;
 	if (!account) throw new Error("missing test policy");
-	return route(account, [], NOW, { providers: githubCiProviders })?.offer.id;
+	return route(account, [], NOW)?.offer.id;
 }
 
 describe("Station CI budget routing bridge", () => {

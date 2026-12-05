@@ -24,12 +24,7 @@ describe("isolated-worker-daemon.mts startup imports", {
 			{
 				cwd: repoRoot,
 				encoding: "utf8",
-				env: {
-					...inherited,
-					NODE_OPTIONS: "",
-					HOBO_CI_WORKER_BUILD: "0",
-					...env,
-				},
+				env: { ...inherited, NODE_OPTIONS: "", ...env },
 			},
 		);
 		return `${result.stdout}\n${result.stderr}`;

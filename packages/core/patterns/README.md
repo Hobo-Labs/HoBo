@@ -39,9 +39,7 @@ through the package's workspace devDependencies.
 
 Programmatic use goes through `loadPatternCatalog`, `searchPatterns`,
 `renderPattern` and `applyPatternPlan`; `hobo new` reaches the CLI starters
-through `renderCliStarterFiles`. Pass a provider’s directory of atoms in
-`loadPatternCatalog({ providerAtomRoots: [directory] })` to search and render
-its patterns alongside the built-in catalog.
+through `renderCliStarterFiles`.
 
 Zero-token means **0 LLM calls / input / output tokens**, not zero CPU. Vectors
 are one ranking channel beside exact ID/alias/symbol and FTS5. Default search

@@ -2,8 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type BindleDefinition, bindle } from "@hobo/bindles";
-import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
-import { resolveEmbeddedBindlePlacement } from "../src/broker-runtime.js";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { resolveBindlePlacement } from "../src/index.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -29,17 +30,19 @@ function providerPinned(): BindleDefinition {
 
 describe("a Bindle that selects a provider", () => {
 	it("is rejected rather than thrown", async () => {
-		const placement = await resolveEmbeddedBindlePlacement({
+		const placement = await resolveBindlePlacement({
 			definition: providerPinned(),
 			hoboHome: await unconfiguredHome(),
+			yard: null,
 		});
 		expect(placement.outcome).toBe("rejected");
 	});
 
 	it("carries a machine-readable reason on the placement plane", async () => {
-		const placement = await resolveEmbeddedBindlePlacement({
+		const placement = await resolveBindlePlacement({
 			definition: providerPinned(),
 			hoboHome: await unconfiguredHome(),
+			yard: null,
 		});
 		const reasons = placement.resolution.rejection?.reasons ?? [];
 		expect(reasons).toHaveLength(1);
@@ -51,9 +54,10 @@ describe("a Bindle that selects a provider", () => {
 	});
 
 	it("tells the operator what to do instead", async () => {
-		const placement = await resolveEmbeddedBindlePlacement({
+		const placement = await resolveBindlePlacement({
 			definition: providerPinned(),
 			hoboHome: await unconfiguredHome(),
+			yard: null,
 		});
 		expect(placement.remediation?.length ?? 0).toBeGreaterThan(1);
 		expect(placement.remediation?.join(" ")).toMatch(/Yard/u);
@@ -68,9 +72,10 @@ describe("a Bindle that selects a provider", () => {
 			}),
 			provider: "aws",
 		};
-		const placement = await resolveEmbeddedBindlePlacement({
+		const placement = await resolveBindlePlacement({
 			definition,
 			hoboHome: await unconfiguredHome(),
+			yard: null,
 		});
 		expect(placement.message).not.toMatch(/runtime\(s\)/u);
 	});
@@ -81,8 +86,9 @@ describe("describing a context that does not exist yet", () => {
 		const options = {
 			definition: providerPinned(),
 			hoboHome: await unconfiguredHome(),
+			yard: null,
 		};
-		return resolveEmbeddedBindlePlacement(
+		return resolveBindlePlacement(
 			campId === undefined ? options : { ...options, campId },
 		);
 	}
@@ -119,27 +125,4 @@ describe("describing a context that does not exist yet", () => {
 	it("emits no events for a placement that never reached the broker", async () => {
 		expect((await rejectionWithNoYard()).resolution.events).toEqual([]);
 	});
-});
-
-it("requires an imported executable Yard when placing a Bindle", async () => {
-	const { resolveBindlePlacement } = await import("../src/broker-runtime.js");
-	const definition = simple();
-	const invalid = [
-		{ definition },
-		{ definition, providerId: "fixture" },
-		{ definition, yardId: "yard:fixture" },
-		{ definition, yard: { providerId: "fixture" } },
-	] as const;
-	expectTypeOf<
-		Extract<
-			(typeof invalid)[number],
-			Parameters<typeof resolveBindlePlacement>[0]
-		>
-	>().toBeNever();
-	for (const options of invalid) {
-		await expect(
-			// @ts-expect-error
-			resolveBindlePlacement(options),
-		).rejects.toThrow(/imported provider Yard/);
-	}
 });

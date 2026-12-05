@@ -12,25 +12,27 @@ export {
 	type RunnerRefusalCode,
 	type RunnerSpending,
 } from "./balance.js";
-export type {
-	HostedListPrice,
-	HostedListRate,
-	PublicRepositorySupport,
-	RunnerArchitecture,
-	RunnerBilling,
-	RunnerBinding,
-	RunnerCapabilities,
-	RunnerFinancialModel,
-	RunnerIsolation,
-	RunnerOfferCatalog,
-	RunnerOfferIdentity,
-	RunnerProviderRole,
+export {
+	type PublicRepositorySupport,
+	RUNNER_FINANCIAL_MODELS,
+	RUNNER_PROVIDER_KINDS,
+	type RunnerArchitecture,
+	type RunnerBilling,
+	type RunnerBinding,
+	type RunnerCapabilities,
+	type RunnerFinancialModel,
+	type RunnerIsolation,
+	type RunnerModelId,
+	type RunnerProviderRole,
+	runnerFinancialModel,
 } from "./models.js";
 export {
 	modelledOfferTerms,
 	type RunnerAccountFacts,
 	runnerAccountExposure,
 	runnerBudgetPolicy,
+	runnerModelForOffer,
+	runnerProviderRoleOfOffer,
 	runnerProvidersFromAccount,
 } from "./offers.js";
 export {
@@ -39,10 +41,19 @@ export {
 	runnerQuoteScenario,
 } from "./pricing.js";
 export {
+	type Agent37Capacity,
+	type Agent37PoolObservation,
+	type Agent37PoolPolicy,
+	agent37Capacity,
+	DEFAULT_GITHUB_MACHINE_TYPE,
+	isGithubLatestLabel,
+	isIsolatedProvider,
+	isOverflowRunnerLabel,
+	LOCAL_HOST_RUNNER_LABEL,
+	queuedDemandLabels,
 	type RunnerTier,
 	type RunnerTierSelection,
 	type RunnerTierState,
-	type RunnerVerificationSelection,
 	selectRunnerTier,
-	selectRunnerVerification,
+	shouldAbortIsolatedLease,
 } from "./tiers.js";

@@ -69,6 +69,7 @@ export {
 	subjectErasureRequested,
 } from "./events.js";
 export {
+	AMBIENT_CREDENTIAL_KEYS,
 	type CredentialBroker,
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -87,7 +88,6 @@ export {
 	type IacProvider,
 	type InProcessExecutorOptions,
 	iacExecutionId,
-	isAmbientCredentialKey,
 	type ScopedCredential,
 } from "./executor/executor.js";
 export {

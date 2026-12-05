@@ -130,7 +130,7 @@ describe("createGithubConnectFlow", () => {
 			{ store: "infisical" },
 			flow.initial,
 		);
-		expect(chosen.step.kind).toBe("provider-consent");
+		expect(chosen.step.kind).toBe("create-github-app");
 		const started = await flow.onAction("connect.start", {}, chosen.step);
 		expect(started.directive).toMatchObject({
 			kind: "post",
@@ -660,7 +660,6 @@ describe("prepareGithubConnection", () => {
 		let openedStore = false;
 		const outcome = await prepareGithubConnection(prepareInput(), {
 			env: { ...ENV, HOBO_CI_APP_HOST: "hosted-relay" },
-			locator: memorySettings({}),
 			openStore: async () => {
 				openedStore = true;
 				throw new Error("unexpected store access");
@@ -1022,7 +1021,7 @@ describe("prepareGithubConnection", () => {
 			"HOBO_SECRET_STORE",
 			"INFISICAL_PROJECT_ID,INFISICAL_TOKEN",
 			"HOBO_CI_PUBLIC_URL,HOBO_CI_GITHUB_OWNER",
-			"provider-consent",
+			"create-github-app",
 			"https://github.com/organizations/octo-org/settings/apps/new",
 			"connected",
 		]);
@@ -1085,7 +1084,7 @@ describe("prepareGithubConnection", () => {
 		});
 		// Only the sign-in is asked; the relay URL and owner came from the store.
 		expect(seen[0]).toBe("INFISICAL_TOKEN");
-		expect(seen[1]).toBe("provider-consent");
+		expect(seen[1]).toBe("create-github-app");
 		expect(outcome).toMatchObject({ kind: "refused" });
 	});
 

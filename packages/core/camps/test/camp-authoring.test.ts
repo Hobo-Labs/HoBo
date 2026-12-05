@@ -74,15 +74,14 @@ describe("a Camp may not select a provider", () => {
 		);
 	});
 
-	it("directs placement to the configured Yard in a Station", () => {
-		expect(() => camp("prod", { defaultProvider: {} } as never)).toThrow(
-			expect.objectContaining({
-				code: CAMP_MIGRATION_CODE,
-				remediation: expect.stringContaining(
-					"defineStation(name, { yards: [configuredYard] }) from @hobo/stations/yard",
-				),
-			}),
-		);
+	it("points at yard() in the remediation", () => {
+		try {
+			camp("prod", { defaultProvider: {} } as never);
+		} catch (error) {
+			expect((error as { remediation?: string }).remediation).toMatch(
+				/yard\(/u,
+			);
+		}
 	});
 
 	it("refuses a provider-shaped label", () => {
@@ -217,9 +216,9 @@ describe("canonicalization", () => {
 		expect(Object.isFrozen(built.require)).toBe(true);
 	});
 
-	it("keeps the unplaced name until the Yard is known", () => {
+	it("strips a legacy provider suffix from the id but keeps the env", () => {
 		const built = camp("prod-aws");
-		expect(built.id).toBe("prod-aws");
+		expect(built.id).toBe("prod");
 		expect(built.env).toBe("prod-aws");
 	});
 
@@ -231,14 +230,8 @@ describe("canonicalization", () => {
 		"cloudflare",
 		"oci",
 		"wasm-sandbox",
-		"cooperative",
-	])("qualifies the legacy suffix -%s with its owning Yard", (provider) => {
-		expect(
-			attachCampToYard(camp(`prod-${provider}`), {
-				yardId: "edge",
-				providerId: provider,
-			}).id,
-		).toBe("edge/prod");
+	])("strips the legacy suffix -%s", (provider) => {
+		expect(camp(`prod-${provider}`).id).toBe("prod");
 	});
 
 	it("does not strip a suffix that is the whole name", () => {

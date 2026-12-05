@@ -509,7 +509,7 @@ import (
 }
 
 #OverlayJoin: {
-	provider?:   string & != ""
+	provider?:   "tailscale" | "netbird"
 	credential?: #Text
 	expiresAt?:  #Timestamp
 	tags?: [...#Text]

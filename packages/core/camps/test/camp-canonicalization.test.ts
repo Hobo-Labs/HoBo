@@ -76,7 +76,7 @@ describe("camp() — identity and naming", () => {
 		);
 	});
 
-	it("preserves an unplaced Camp name regardless of suffix", () => {
+	it("strips a legacy -<provider> display suffix from the id", () => {
 		for (const provider of [
 			"local",
 			"aws",
@@ -86,9 +86,9 @@ describe("camp() — identity and naming", () => {
 			"oci",
 			"wasm-sandbox",
 		]) {
-			expect(camp(`prod-${provider}`).id, provider).toBe(`prod-${provider}`);
+			expect(camp(`prod-${provider}`).id, provider).toBe("prod");
 		}
-		expect(camp("prod-AWS").id).toBe("prod-AWS");
+		expect(camp("prod-AWS").id).toBe("prod");
 	});
 
 	it("keeps a name that is only a provider word", () => {
@@ -445,16 +445,6 @@ describe("attachCampToYard", () => {
 		expect(attached.derivedProviderId).toBe("aws");
 		expect(attached.enclosingYardId).toBe("eu");
 		expect(Object.isFrozen(attached)).toBe(true);
-	});
-
-	it("preserves canonical identities when an imported Yard names its provider", () => {
-		const yard = { yardId: "west", providerId: "cooperative" };
-		expect(attachCampToYard(camp("prod--cooperative"), yard).id).toBe(
-			"west/prod",
-		);
-		expect(attachCampToYard(camp("prod-other"), yard).id).toBe(
-			"west/prod-other",
-		);
 	});
 
 	it("is idempotent for the same provider", () => {

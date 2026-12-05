@@ -1,7 +1,3 @@
-import { useProviderRegions } from "../../../../../scripts/test/fixtures/provider-region-scope.js";
-
-useProviderRegions();
-
 // WP22 PlacementEngine over a real CampInventory: governed definitions and
 // score reports, recorded and replayable decisions, and the §10 rows owned by
 // WP22 end to end.

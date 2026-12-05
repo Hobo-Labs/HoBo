@@ -312,7 +312,6 @@ export function iacProgramFor(
 	resource: ResourcePlan,
 	action: "preview" | "apply" | "destroy",
 	tenant: string,
-	driver: string = resource.provider,
 ): IacProgram {
 	return {
 		programId: `${deploymentId}:${resource.name}`,
@@ -322,42 +321,11 @@ export function iacProgramFor(
 		driver:
 			resource.strategy && resource.strategy !== "reconcile"
 				? resource.strategy
-				: driver,
+				: "pulumi",
 		action,
 		stackName: `${tenant}/${deploymentId}/${resource.name}`,
 		resource: structuredClone(resource),
 	};
-}
-
-function iacProgramHash(program: IacProgram): string {
-	return `sha256:${createHash("sha256").update(JSON.stringify(program)).digest("hex")}`;
-}
-
-function programForOperation(
-	ctx: Pick<ReconcileContext, "deploymentId" | "tenant">,
-	resource: ResourcePlan,
-	action: "apply" | "destroy",
-	executor: Pick<Executor, "driver" | "legacyDriver"> | undefined,
-	pending: EventEnvelope | undefined,
-): IacProgram {
-	const program = iacProgramFor(
-		ctx.deploymentId,
-		resource,
-		action,
-		ctx.tenant,
-		executor?.driver,
-	);
-	if (executor?.legacyDriver !== undefined && isJsonObject(pending?.data)) {
-		const legacy = iacProgramFor(
-			ctx.deploymentId,
-			resource,
-			action,
-			ctx.tenant,
-			executor.legacyDriver,
-		);
-		if (pending.data.programHash === iacProgramHash(legacy)) return legacy;
-	}
-	return program;
 }
 
 function newOperationGeneration(events: readonly EventEnvelope[]): string {
@@ -425,21 +393,19 @@ export function pendingApplyGeneration(
 	events: readonly EventEnvelope[],
 	resource: ResourcePlan,
 	ctx: Pick<ReconcileContext, "tenant" | "deploymentId">,
-	executor?: Pick<Executor, "driver" | "legacyDriver">,
 ): string | undefined {
+	const program = iacProgramFor(
+		ctx.deploymentId,
+		resource,
+		"apply",
+		ctx.tenant,
+	);
+	const programHash = `sha256:${createHash("sha256").update(JSON.stringify(program)).digest("hex")}`;
 	const pending = latestOperation(
 		events,
 		CLOUD_EVENTS.ResourceProvisioning,
 		resource.name,
 	);
-	const program = programForOperation(
-		ctx,
-		resource,
-		"apply",
-		executor,
-		pending,
-	);
-	const programHash = iacProgramHash(program);
 	const generation = operationGeneration(pending, {
 		type: CLOUD_EVENTS.ResourceProvisioning,
 		tenant: ctx.tenant,
@@ -563,26 +529,24 @@ export async function reconcileResource(
 
 		// Transition Pending/Planning → Provisioning (durable boundary) unless we
 		// are resuming an already-in-flight Provisioning after a crash.
-		const type = CLOUD_EVENTS.ResourceProvisioning;
-		let pending = latestOperation(events, type, resource.name);
-		const resuming =
-			snapshot.state === "Provisioning" || snapshot.state === "Updating";
-		const program = programForOperation(
-			ctx,
+		const program = iacProgramFor(
+			ctx.deploymentId,
 			resource,
 			"apply",
-			deps.executor,
-			resuming ? pending : undefined,
+			ctx.tenant,
 		);
-		const programHash = iacProgramHash(program);
+		const programHash = `sha256:${createHash("sha256").update(JSON.stringify(program)).digest("hex")}`;
 		const operationScope = {
-			type,
+			type: CLOUD_EVENTS.ResourceProvisioning,
 			tenant: ctx.tenant,
 			deploymentId: ctx.deploymentId,
 			resourceId: resource.name,
 			programHash,
 			specHash,
 		};
+		let pending = latestOperation(events, operationScope.type, resource.name);
+		const resuming =
+			snapshot.state === "Provisioning" || snapshot.state === "Updating";
 		if (!resuming) {
 			const generation = newOperationGeneration(events);
 			const emitted = await emit(
@@ -623,12 +587,7 @@ export async function reconcileResource(
 			if (operationGeneration(pending, operationScope) !== generation)
 				throw new Error("operation start could not be confirmed");
 		}
-		const generation = pendingApplyGeneration(
-			events,
-			resource,
-			ctx,
-			deps.executor,
-		);
+		const generation = pendingApplyGeneration(events, resource, ctx);
 		let replaySafe = !resuming;
 		if (resuming && generation !== undefined) {
 			try {
@@ -938,26 +897,24 @@ export async function destroyResource(
 			};
 		}
 
-		const type = CLOUD_EVENTS.ResourceDestroying;
-		let pending = latestOperation(events, type, resource.name);
-		const resuming = snapshot.state === "Destroying";
-		const program = programForOperation(
-			ctx,
+		const program = iacProgramFor(
+			ctx.deploymentId,
 			resource,
 			"destroy",
-			deps.executor,
-			resuming ? pending : undefined,
+			ctx.tenant,
 		);
-		const programHash = iacProgramHash(program);
+		const programHash = `sha256:${createHash("sha256").update(JSON.stringify(program)).digest("hex")}`;
 		const specHash = desiredSpecHash(resource);
 		const operationScope = {
-			type,
+			type: CLOUD_EVENTS.ResourceDestroying,
 			tenant: ctx.tenant,
 			deploymentId: ctx.deploymentId,
 			resourceId: resource.name,
 			programHash,
 			specHash,
 		};
+		let pending = latestOperation(events, operationScope.type, resource.name);
+		const resuming = snapshot.state === "Destroying";
 		if (!resuming) {
 			const generation = newOperationGeneration(events);
 			const emitted = await emit(

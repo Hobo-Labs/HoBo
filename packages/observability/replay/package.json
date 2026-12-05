@@ -17,9 +17,7 @@
 	"publishConfig": {
 		"access": "public"
 	},
-	"dependencies": {
-		"@hobo/secrets-locators": "workspace:*"
-	},
+	"dependencies": {},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/redaction": "workspace:*",

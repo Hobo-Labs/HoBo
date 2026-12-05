@@ -1,40 +1,43 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+// Webhook receivers (D3: "webhooks only nudge"). Each receiver authenticates
+// the request first (HMAC signature or shared token, compared in constant
+// time), and only then reads the payload for repository keys. The result is a
+// set of keys to schedule polls for; a payload never becomes Freight (I15).
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { JsonValue } from "@hobo/core";
 import type { ReasonRecord } from "../../_generated/cd_pb.js";
-import type {
-	CredentialResolver,
-	FeedRequest,
-	RegistrySources,
-} from "../../ports.js";
-import { field, parseJson, text, utf8 } from "../json.js";
+import type { CredentialResolver, FeedRequest } from "../../ports.js";
+import { field, list, parseJson, text, utf8 } from "../json.js";
 import { refuse, SOURCE_REASON } from "../reasons.js";
 import { gitKey, ociKey, purlKey } from "./keys.js";
 
-export interface WebhookReceiver {
-	readonly id: string;
-	authenticate(
-		headers: ReadonlyMap<string, string>,
-		query: URLSearchParams,
-		body: Uint8Array,
-		secret: WebhookSecret,
-	): boolean | Promise<boolean>;
-	keys(
-		payload: JsonValue | undefined,
-		headers: ReadonlyMap<string, string>,
-		registrySources?: RegistrySources,
-	): readonly string[];
-}
+// public-contract: receiver ids (the last path segment of the nudge URL).
+export const WEBHOOK_RECEIVERS = Object.freeze([
+	"cloudevents",
+	"github",
+	"gitlab",
+	"bitbucket",
+	"gitea",
+	"forgejo",
+	"harbor",
+	"dockerhub",
+	"ghcr",
+	"ecr",
+	"artifact-registry",
+] as const);
+export type WebhookReceiver = (typeof WEBHOOK_RECEIVERS)[number];
+
+// public-contract: the CredentialResolver scope used for webhook secrets.
 export const WEBHOOK_SECRET_SCOPE = "cd:source:nudge";
 export const WEBHOOK_MAX_BODY_BYTES = 1_048_576;
 
-export function webhookSecretRef(receiver: string): string {
+export function webhookSecretRef(receiver: WebhookReceiver): string {
 	return `webhook/${receiver}`;
 }
 
 export type NudgeRefusalStatus = 400 | 401 | 404 | 405 | 413;
 
 export type Received = Readonly<{
-	receiver: string;
+	receiver: WebhookReceiver;
 	keys: readonly string[];
 }>;
 
@@ -61,13 +64,32 @@ export function safeEqual(left: string, right: string): boolean {
 	return timingSafeEqual(a, b) && left.length === right.length;
 }
 
+function hmacHex(secret: string, body: Uint8Array): string {
+	return createHmac("sha256", secret).update(body).digest("hex");
+}
+
+function parsePath(
+	path: string,
+): Readonly<{ receiver?: WebhookReceiver; query: URLSearchParams }> {
+	const [pathname = "", search = ""] = path.split("?", 2);
+	const last =
+		pathname
+			.split("/")
+			.filter((part) => part !== "")
+			.at(-1) ?? "";
+	const receiver = WEBHOOK_RECEIVERS.find((item) => item === last);
+	return receiver
+		? { receiver, query: new URLSearchParams(search) }
+		: { query: new URLSearchParams(search) };
+}
+
 type MutableSecret = { secret?: string; token?: string };
-export type WebhookSecret = Readonly<MutableSecret>;
+type Secret = Readonly<MutableSecret>;
 
 async function secretFor(
 	secrets: CredentialResolver,
-	receiver: string,
-): Promise<WebhookSecret | undefined> {
+	receiver: WebhookReceiver,
+): Promise<Secret | undefined> {
 	try {
 		const value = await secrets.resolve(
 			webhookSecretRef(receiver),
@@ -82,14 +104,84 @@ async function secretFor(
 	}
 }
 
+function authenticate(
+	receiver: WebhookReceiver,
+	headers: ReadonlyMap<string, string>,
+	query: URLSearchParams,
+	body: Uint8Array,
+	secret: Secret,
+): boolean {
+	const hmac = (value: string | undefined, prefix: string) =>
+		secret.secret !== undefined &&
+		value !== undefined &&
+		safeEqual(value, `${prefix}${hmacHex(secret.secret, body)}`);
+	const token = (value: string | undefined) =>
+		secret.token !== undefined &&
+		value !== undefined &&
+		safeEqual(value, secret.token);
+	switch (receiver) {
+		case "github":
+		case "ghcr":
+			return hmac(headers.get("x-hub-signature-256"), "sha256=");
+		case "bitbucket":
+			return hmac(headers.get("x-hub-signature"), "sha256=");
+		case "gitea":
+			return hmac(headers.get("x-gitea-signature"), "");
+		case "forgejo":
+			return hmac(
+				headers.get("x-forgejo-signature") ?? headers.get("x-gitea-signature"),
+				"",
+			);
+		case "gitlab":
+			return token(headers.get("x-gitlab-token"));
+		case "harbor":
+			return token(headers.get("authorization"));
+		case "cloudevents":
+		case "ecr":
+			return token(headers.get("authorization")?.replace(/^Bearer\s+/i, ""));
+		case "dockerhub":
+		case "artifact-registry":
+			return token(query.get("token") ?? undefined);
+		default:
+			return false;
+	}
+}
+
 function keys(...candidates: ReadonlyArray<string | undefined>): string[] {
 	return candidates.filter((item): item is string => item !== undefined);
+}
+
+function githubKeys(payload: JsonValue, event: string): string[] {
+	if (event === "package" || event === "registry_package") {
+		const pkg = field(
+			payload,
+			event === "package" ? "package" : "registry_package",
+		);
+		const type = (text(pkg, "package_type") ?? "").toLowerCase();
+		const url = text(field(pkg, "package_version"), "package_url");
+		if (type === "container" || type === "docker")
+			return keys(url ? ociKey(url) : undefined);
+		const name = text(pkg, "name");
+		const namespace =
+			text(field(pkg, "namespace") ?? field(payload, "repository"), "login") ??
+			text(field(payload, "organization"), "login");
+		if (type === "npm" && name)
+			return keys(
+				purlKey(`pkg:npm/${namespace ? `%40${namespace}/` : ""}${name}`),
+			);
+		return [];
+	}
+	const repository = field(payload, "repository");
+	return keys(
+		...[text(repository, "clone_url"), text(repository, "html_url")].map(
+			(url) => (url ? gitKey(url) : undefined),
+		),
+	);
 }
 
 function cloudEventKeys(
 	payload: JsonValue | undefined,
 	headers: ReadonlyMap<string, string>,
-	registrySources?: RegistrySources,
 ): string[] {
 	const data = headers.has("ce-type") ? payload : field(payload, "data");
 	const subject = field(data, "subject");
@@ -102,61 +194,96 @@ function cloudEventKeys(
 		text(field(data, "repository"), "url"),
 	].filter((item): item is string => item !== undefined);
 	return strings.flatMap((value) => {
-		if (value.startsWith("pkg:"))
-			return keys(
-				registrySources?.purlKey
-					? registrySources.purlKey(value)
-					: purlKey(value, registrySources),
-			);
+		if (value.startsWith("pkg:")) return keys(purlKey(value));
 		if (/^https?:\/\//.test(value)) return keys(gitKey(value));
-		return keys(ociKey(value, registrySources));
+		return keys(ociKey(value));
 	});
 }
 
-export const cloudEventsReceiver: WebhookReceiver = {
-	id: "cloudevents",
-	authenticate(headers, _query, _body, { token }) {
-		const bearer = headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-		return (
-			token !== undefined && bearer !== undefined && safeEqual(bearer, token)
-		);
-	},
-	keys: cloudEventKeys,
-};
-
-export function registerWebhookReceivers(
-	receivers: readonly WebhookReceiver[],
-): ReadonlyMap<string, WebhookReceiver> {
-	const registry = new Map<string, WebhookReceiver>();
-	for (const receiver of receivers) {
-		if (
-			!/^[a-z0-9][a-z0-9._-]*$/u.test(receiver.id) ||
-			registry.has(receiver.id)
-		)
-			throw new Error(`invalid or duplicate webhook receiver: ${receiver.id}`);
-		registry.set(receiver.id, receiver);
+function payloadKeys(
+	receiver: WebhookReceiver,
+	payload: JsonValue | undefined,
+	headers: ReadonlyMap<string, string>,
+): string[] {
+	switch (receiver) {
+		case "github":
+		case "ghcr":
+			return payload === undefined
+				? []
+				: githubKeys(payload, headers.get("x-github-event") ?? "");
+		case "gitlab":
+			return keys(
+				gitKey(
+					text(field(payload, "project"), "git_http_url") ??
+						text(field(payload, "repository"), "git_http_url") ??
+						"",
+				),
+			);
+		case "bitbucket":
+			return keys(
+				gitKey(
+					text(
+						field(field(field(payload, "repository"), "links"), "html"),
+						"href",
+					) ?? "",
+				),
+			);
+		case "gitea":
+		case "forgejo":
+			return keys(
+				gitKey(text(field(payload, "repository"), "clone_url") ?? ""),
+			);
+		case "harbor":
+			return list(field(payload, "event_data"), "resources").flatMap((item) =>
+				keys(ociKey(text(item, "resource_url") ?? "")),
+			);
+		case "dockerhub": {
+			const name = text(field(payload, "repository"), "repo_name");
+			return name ? keys(ociKey(`docker.io/${name}`)) : [];
+		}
+		case "ecr": {
+			const detail = field(payload, "detail");
+			const repository = text(detail, "repository-name");
+			const account = text(payload, "account");
+			const region = text(payload, "region");
+			return repository && account && region
+				? keys(
+						ociKey(`${account}.dkr.ecr.${region}.amazonaws.com/${repository}`),
+					)
+				: [];
+		}
+		case "artifact-registry": {
+			const encoded = text(field(payload, "message"), "data");
+			const message = encoded
+				? parseJson(Buffer.from(encoded, "base64").toString("utf8"))
+				: undefined;
+			return keys(
+				...[text(message, "digest"), text(message, "tag")].map((item) =>
+					item ? ociKey(item) : undefined,
+				),
+			);
+		}
+		case "cloudevents":
+			return cloudEventKeys(payload, headers);
+		default:
+			return [];
 	}
-	return registry;
 }
-const standardReceivers = registerWebhookReceivers([cloudEventsReceiver]);
+
+/** Authenticate one webhook and extract the repository keys it names. */
 export async function receiveWebhook(
 	request: FeedRequest,
 	secrets: CredentialResolver,
-	receivers: ReadonlyMap<string, WebhookReceiver> = standardReceivers,
-	registrySources?: RegistrySources,
 ): Promise<ReceiveOutcome> {
-	const [path = "", search] = request.path.split("?", 2);
-	const receiver = path.split("/").filter(Boolean).at(-1) ?? "";
-	const adapter = receivers.get(receiver);
-	const query = new URLSearchParams(search);
-	if (!adapter) {
+	const { receiver, query } = parsePath(request.path);
+	if (!receiver) {
 		return {
 			ok: false,
 			status: 404,
 			reasons: refuse(
 				SOURCE_REASON.invalid,
 				`no webhook receiver at ${request.path.split("?")[0]}`,
-				`post to .../nudge/<receiver>, one of ${[...receivers.keys()].join(", ")}`,
+				`post to .../nudge/<receiver>, one of ${WEBHOOK_RECEIVERS.join(", ")}`,
 				"path",
 			).reasons,
 		};
@@ -187,17 +314,10 @@ export async function receiveWebhook(
 	}
 	const headers = lower(request.headers);
 	const secret = await secretFor(secrets, receiver);
-	let authenticated = false;
-	if (secret) {
-		try {
-			authenticated =
-				(await adapter.authenticate(headers, query, request.body, secret)) ===
-				true;
-		} catch {
-			authenticated = false;
-		}
-	}
-	if (!authenticated) {
+	if (
+		!secret ||
+		!authenticate(receiver, headers, query, request.body, secret)
+	) {
 		return {
 			ok: false,
 			status: 401,
@@ -223,6 +343,6 @@ export async function receiveWebhook(
 			).reasons,
 		};
 	}
-	const found = adapter.keys(payload, headers, registrySources);
+	const found = payloadKeys(receiver, payload, headers);
 	return { ok: true, value: { receiver, keys: [...new Set(found)].sort() } };
 }

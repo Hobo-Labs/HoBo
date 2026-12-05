@@ -45,7 +45,6 @@ export {
 	type ReconcileFailureCode,
 	reason,
 	refuse,
-	sanitizeReasons,
 } from "./errors.js";
 export {
 	type AttributeTrim,
@@ -62,6 +61,27 @@ export {
 	RECONCILE_METRICS,
 	RECONCILE_OBSERVE_INTERVAL_MS,
 } from "./reconciler.js";
+export {
+	formatReleaseFreightBlockedDetail,
+	formatReleaseFreightBlockedReason,
+	parseReleaseFreightAuthorMessage,
+	ReleaseFreightBlockedError,
+	type ReleaseFreightDetailKind,
+	releaseFreightLogFragment,
+	releaseFreightLogLooksSensitive,
+	releaseFreightRefusalOf,
+	releaseFreightStructuredFromFields,
+	releaseFreightVerdictCodesForAnnounce,
+	sanitizeReleaseFreightVerdictCodes,
+	validateReasonStructuredDetail,
+} from "./release-freight-detail.js";
+export {
+	formatOciBlockedDetail,
+	ociStructuredScopePayload,
+	RELEASE_OCI_DETAIL_KINDS,
+	type ReleaseOciDetailKind,
+	validateOciReasonStructuredDetail,
+} from "./release-oci-detail.js";
 export {
 	applyRetained,
 	DRIFT_CLASSES,

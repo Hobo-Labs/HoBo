@@ -25,7 +25,6 @@ import {
 	isBindleRuntime,
 	parseProfileId,
 } from "@hobo/manifest-profiles";
-import { isProviderYard, type ProviderYard } from "@hobo/yards";
 
 import { isLocalRecipeId, parseRecipeId, type RecipeId } from "./ids.js";
 
@@ -78,16 +77,16 @@ export type RecipeLease = {
 };
 
 export type RecipeYardInput = {
-	readonly yard: ProviderYard;
+	readonly yardId: string;
+	readonly providerId: string;
 	/** A Yard that holds managed resources and zero Camps. Legal and supported. */
 	readonly resourceOnly: boolean;
 	readonly sponsored: boolean;
+	readonly regions?: readonly string[];
 	readonly lease: RecipeLease;
 };
 
-export type RecipeYard = RecipeYardInput & {
-	readonly yardId: string;
-	readonly providerId: string;
+export type RecipeYard = Omit<RecipeYardInput, "regions"> & {
 	readonly regions: readonly string[];
 };
 
@@ -109,7 +108,7 @@ export type RecipeClaimExpectation = Omit<
 
 export type RecipePlacementInput = {
 	readonly placementId: string;
-	readonly yard: ProviderYard;
+	readonly yardId: string;
 	/** Absent for a placement in a resource-only Yard. */
 	readonly campId?: string;
 	readonly primitive: BindlePrimitive;
@@ -117,13 +116,12 @@ export type RecipePlacementInput = {
 	readonly capabilityRef: string;
 	/** The capability profile this placement promises to satisfy. */
 	readonly satisfiesProfileId: string;
+	readonly productDefinitionId: string;
 	readonly runtimeModel?: BindleRuntime;
 	readonly claim: RecipeClaimExpectationInput;
 };
 
 export type RecipePlacement = Omit<RecipePlacementInput, "claim"> & {
-	readonly yardId: string;
-	readonly productDefinitionId: string;
 	readonly claim: RecipeClaimExpectation;
 };
 
@@ -178,10 +176,6 @@ export type SolutionRecipeInput = {
 };
 
 const solutionRecipeBrand: unique symbol = Symbol("SolutionRecipe");
-const parsedRecipes = new WeakSet<SolutionRecipe>();
-export function isParsedSolutionRecipe(recipe: SolutionRecipe): boolean {
-	return parsedRecipes.has(recipe);
-}
 
 /** Parsed recipe. Construct only through {@link parseSolutionRecipe}. */
 // parallel-type-allowed: the branded parse-don't-validate refinement of hobo.recipes.v1.SolutionRecipe — constructed only by parseSolutionRecipe, with a branded RecipeId and canonically ordered yards, placements, and edges.
@@ -318,7 +312,9 @@ function parseClaim(
  * Everything is canonically ordered so two recipes that differ only in
  * authoring order compile to byte-identical output.
  */
-export function readRecipeTerms(input: RecipeTermsInput): RecipeTerms {
+export function parseSolutionRecipe(
+	input: SolutionRecipeInput,
+): SolutionRecipe {
 	const rawId = String(input.id);
 	if (input.schemaVersion !== SOLUTION_RECIPE_SCHEMA_VERSION) {
 		throw new SolutionRecipeError(
@@ -339,7 +335,7 @@ export function readRecipeTerms(input: RecipeTermsInput): RecipeTerms {
 		);
 	}
 
-	const yards = new Map<string, Omit<RecipeYard, "yard">>();
+	const yards = new Map<string, RecipeYard>();
 	for (const yard of input.yards) {
 		if (!isLocalRecipeId(yard.yardId)) {
 			throw new SolutionRecipeError(
@@ -369,7 +365,7 @@ export function readRecipeTerms(input: RecipeTermsInput): RecipeTerms {
 		});
 	}
 
-	const placements = new Map<string, Omit<RecipePlacement, "yard">>();
+	const placements = new Map<string, RecipePlacement>();
 	const capabilityRefs = new Set<string>();
 	for (const placement of input.placements) {
 		if (!isLocalRecipeId(placement.placementId)) {
@@ -589,117 +585,6 @@ export function readRecipeTerms(input: RecipeTermsInput): RecipeTerms {
 			requiredConsents: sortedUnique(input.bootstrap.requiredConsents ?? []),
 			offerTtlMs: input.bootstrap.offerTtlMs,
 		},
+		[solutionRecipeBrand]: "SolutionRecipe",
 	};
-}
-
-export type RecipeTermsInput = Omit<
-	SolutionRecipeInput,
-	"yards" | "placements"
-> & {
-	readonly yards: readonly (Omit<RecipeYardInput, "yard"> & {
-		readonly yardId: string;
-		readonly providerId: string;
-		readonly regions?: readonly string[];
-	})[];
-	readonly placements: readonly (Omit<RecipePlacementInput, "yard"> & {
-		readonly yardId: string;
-		readonly productDefinitionId: string;
-	})[];
-};
-export type RecipeTerms = Omit<
-	SolutionRecipe,
-	"yards" | "placements" | typeof solutionRecipeBrand
-> & {
-	readonly yards: readonly Omit<RecipeYard, "yard">[];
-	readonly placements: readonly Omit<RecipePlacement, "yard">[];
-};
-export function parseSolutionRecipe(
-	input: SolutionRecipeInput,
-): SolutionRecipe {
-	const present = new Set<ProviderYard>();
-	const yards = input.yards
-		.map((entry) => {
-			if (!isProviderYard(entry.yard))
-				throw new SolutionRecipeError(
-					input.id,
-					"a recipe requires an imported provider Yard",
-				);
-			present.add(entry.yard);
-			return {
-				yard: entry.yard,
-				yardId: entry.yard.name,
-				providerId: entry.yard.providerId,
-				regions: entry.yard.regions,
-				lease: entry.lease,
-				resourceOnly: entry.resourceOnly,
-				sponsored: entry.sponsored,
-			};
-		})
-		.sort((a, b) => a.yardId.localeCompare(b.yardId));
-	const placements = input.placements
-		.map((placement) => {
-			const yard = placement.yard;
-			if (!present.has(yard))
-				throw new SolutionRecipeError(
-					input.id,
-					`placement ${placement.placementId} requires the same imported Yard declared by this recipe`,
-				);
-			const mapping = yard.mappings[placement.primitive];
-			if (!mapping)
-				throw new SolutionRecipeError(
-					input.id,
-					`yard ${yard.name} has no executable ${placement.primitive} mapping`,
-				);
-			const declared =
-				"productDefinitionId" in mapping
-					? mapping.productDefinitionId
-					: undefined;
-			const products = new Set(
-				yard.bindings
-					.filter((row) => row.profile === placement.satisfiesProfileId)
-					.flatMap((row) => (row.productId ? [row.productId] : [])),
-			);
-			const product =
-				declared ??
-				(products.size === 1 ? products.values().next().value : undefined);
-			const definitionId = String(product ?? "");
-			if (
-				definitionId !== product ||
-				!definitionId.trim() ||
-				(products.size && !products.has(definitionId))
-			)
-				throw new SolutionRecipeError(
-					input.id,
-					`yard ${yard.name} must identify its product evidence for ${placement.satisfiesProfileId}`,
-				);
-			return {
-				...placement,
-				yardId: yard.name,
-				productDefinitionId: definitionId,
-			};
-		})
-		.sort((a, b) => a.placementId.localeCompare(b.placementId));
-	const terms = readRecipeTerms({ ...input, yards, placements });
-	function missingYard(): never {
-		throw new SolutionRecipeError(
-			input.id,
-			"Yard and placement counts changed while parsing",
-		);
-	}
-	const parsed = Object.freeze({
-		...terms,
-		yards: Object.freeze(
-			terms.yards.map((term, i) =>
-				Object.freeze({ ...term, yard: yards[i]?.yard ?? missingYard() }),
-			),
-		),
-		placements: Object.freeze(
-			terms.placements.map((term, i) =>
-				Object.freeze({ ...term, yard: placements[i]?.yard ?? missingYard() }),
-			),
-		),
-		[solutionRecipeBrand]: "SolutionRecipe" as const,
-	});
-	parsedRecipes.add(parsed);
-	return parsed;
 }

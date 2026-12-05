@@ -1,5 +1,7 @@
-import type { RunnerStepKey } from "@hobo/ci-core/runner-order";
-import { RUNNER_STEP_KEYS } from "@hobo/ci-runner-catalog/runner-order";
+import {
+	RUNNER_STEP_KEYS,
+	type RunnerStepKey,
+} from "@hobo/ci-core/runner-order";
 import { loadView, type RouterState, routerWithAnswer } from "./load.js";
 import {
 	type DashboardLocation,

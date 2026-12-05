@@ -13,7 +13,15 @@ import type { TenantId } from "./tenant.js";
 
 export type DnsManagedBy = "hobo" | "cloud-provider" | "none";
 
-export type DnsProviderKind = string;
+export type DnsProviderKind =
+	| "cloudflare"
+	| "route53"
+	| "azure"
+	| "google"
+	| "dnscontrol"
+	| "octodns"
+	| "memory"
+	| "none";
 
 export type DnsRecordType = "A" | "AAAA" | "CNAME" | "TXT";
 

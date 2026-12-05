@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
-import { clone, create, type JsonValue, toJson } from "@bufbuild/protobuf";
+import { create, type JsonValue, toJson } from "@bufbuild/protobuf";
 import type { EventInput, HttpTransport } from "@hobo/core";
-import { isString } from "effect/Predicate";
 import {
 	type CheckOutcomeRecord,
 	Cohort,
@@ -12,7 +11,6 @@ import {
 	type ReasonRecord,
 	type VerificationResultRecord,
 	VerificationResultRecordSchema,
-	type VerificationSpecRecord,
 	VerificationSpecRecordSchema,
 	VerificationVerdict,
 } from "../_generated/cd_pb.js";
@@ -62,10 +60,6 @@ const PERMANENT_SOURCE_CODES: ReadonlySet<string> = new Set([
 	"health-source-query-invalid",
 	"health-source-cohort-label-missing",
 ]);
-
-function sourceName(kind: HealthSource["kind"]): string {
-	return isString(kind) ? kind : HealthSourceKind[kind];
-}
 
 function iso(ms: number): string {
 	return new Date(ms).toISOString();
@@ -131,50 +125,9 @@ function queryPlan(
 export function createVerificationEngine(
 	d: VerificationEngineDeps,
 ): VerificationEngine {
-	const sources = new Map<string | HealthSourceKind, HealthSource>();
-	const legacyNames = new Map<HealthSourceKind, string>();
-	for (const source of d.sources) {
-		if (
-			source.legacyKind !== undefined &&
-			isString(source.kind) &&
-			/^[A-Z][A-Z0-9_]*$/u.test(source.kind)
-		)
-			legacyNames.set(source.legacyKind, source.kind);
-		for (const key of [source.kind, source.legacyKind]) {
-			if (key === undefined) continue;
-			if (sources.has(key)) throw new Error(`duplicate health source: ${key}`);
-			sources.set(key, source);
-		}
-	}
-	function specJsonFor(input: VerificationSpecRecord): JsonValue {
-		const spec = clone(VerificationSpecRecordSchema, input);
-		const checks = [...spec.thresholds, ...spec.comparisons];
-		for (const { query } of checks) {
-			const adapter = query && sources.get(query.sourceRef);
-			if (
-				query &&
-				adapter?.legacyKind !== undefined &&
-				legacyNames.has(adapter.legacyKind)
-			) {
-				query.source = adapter.legacyKind;
-				query.sourceRef = "";
-			}
-		}
-		const json = toJson(VerificationSpecRecordSchema, spec);
-		if (!isJsonObject(json)) return json;
-		for (const key of ["thresholds", "comparisons"] as const) {
-			const items = json[key];
-			if (!Array.isArray(items)) continue;
-			for (const [index, item] of items.entries()) {
-				const record = spec[key][index]?.query;
-				const legacyName = record && legacyNames.get(record.source);
-				if (isJsonObject(item) && isJsonObject(item.query) && legacyName) {
-					item.query.source = `HEALTH_SOURCE_KIND_${legacyName}`;
-				}
-			}
-		}
-		return json;
-	}
+	const sources = new Map<HealthSourceKind, HealthSource>();
+	for (const source of d.sources)
+		if (!sources.has(source.kind)) sources.set(source.kind, source);
 	const running = new Map<VerificationId, VerificationState>();
 	let hydrated: Promise<void> | undefined;
 
@@ -373,13 +326,12 @@ export function createVerificationEngine(
 			}
 
 			for (const plan of queryPlan(spec, state.cohortAware)) {
-				const key = plan.query.sourceRef || plan.query.source;
-				const source = sources.get(key);
+				const source = sources.get(plan.query.source);
 				if (!source) {
 					reasons.push(
 						reason(
 							"health-source-unconfigured",
-							`no ${sourceName(key)} health source is configured`,
+							`no ${HealthSourceKind[plan.query.source]} health source is configured`,
 							plan.check,
 						),
 					);
@@ -423,7 +375,8 @@ export function createVerificationEngine(
 						"{failure}",
 						{
 							...subject(state),
-							"hobo.health_source.kind": sourceName(source.kind),
+							"hobo.health_source.kind":
+								HealthSourceKind[plan.query.source] ?? "UNKNOWN",
 							"hobo.reason.code": outcome.reasons[0]?.code ?? "",
 						},
 					);
@@ -437,7 +390,7 @@ export function createVerificationEngine(
 							healthy: Number.isFinite(value),
 							value,
 							observedAt: iso(outcome.value.toMs),
-							source: sourceName(source.kind),
+							source: HealthSourceKind[plan.query.source] ?? "",
 							cohort: plan.cohort,
 						}),
 					);
@@ -499,11 +452,15 @@ export function createVerificationEngine(
 			hydrated ??= hydrate();
 			await hydrated;
 			const parsed = parseVerificationSpec(input.spec);
-			const specJson = specJsonFor(parsed.ok ? parsed.value : input.spec);
+			const specJson = toJson(
+				VerificationSpecRecordSchema,
+				parsed.ok ? parsed.value : input.spec,
+			);
 			for (const state of running.values()) {
 				const sameSpec =
 					state.spec &&
-					JSON.stringify(specJsonFor(state.spec)) === JSON.stringify(specJson);
+					JSON.stringify(toJson(VerificationSpecRecordSchema, state.spec)) ===
+						JSON.stringify(specJson);
 				if (
 					state.freightId === input.freightId &&
 					state.campId === input.campId &&

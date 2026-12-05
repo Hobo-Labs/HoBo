@@ -1,7 +1,3 @@
-import { useProviderRegions } from "../../../../../scripts/test/fixtures/provider-region-scope.js";
-
-useProviderRegions();
-
 import { create, fromBinary } from "@bufbuild/protobuf";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

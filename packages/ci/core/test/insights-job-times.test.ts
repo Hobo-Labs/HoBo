@@ -3,7 +3,7 @@ import {
 	DEFAULT_JOB_TIME_OPTIONS,
 	DEFAULT_MISSED_AFTER_MS,
 	type JobTimes,
-	jobTimes as measureJobTimes,
+	jobTimes,
 	median,
 	percentile,
 	type RunnerTimes,
@@ -14,12 +14,6 @@ import {
 import type { InsightJob, InsightRun } from "../src/insights/types.js";
 
 const MIN = 60_000;
-function jobTimes(
-	runs: Parameters<typeof measureJobTimes>[0],
-	options: Parameters<typeof measureJobTimes>[1] = {},
-) {
-	return measureJobTimes(runs, { baselineKey: "reference-runner", ...options });
-}
 
 function ran(
 	name: string,
@@ -30,7 +24,7 @@ function ran(
 	return {
 		id: 1,
 		name,
-		labels: ["reference-runner"],
+		labels: ["ubuntu-latest"],
 		conclusion: "success",
 		queuedAtMs: 0,
 		startedAtMs: waitMs,
@@ -45,7 +39,7 @@ function queued(name: string, extra: Partial<InsightJob> = {}): InsightJob {
 	return {
 		id: 1,
 		name,
-		labels: ["reference-runner"],
+		labels: ["ubuntu-latest"],
 		conclusion: "unknown",
 		queuedAtMs: 0,
 		steps: [],
@@ -76,7 +70,7 @@ function run(partial: Partial<InsightRun> = {}): InsightRun {
 function samples(
 	count: number,
 	runMs: number,
-	label = "reference-runner",
+	label = "ubuntu-latest",
 	name = "unit",
 ): InsightJob[] {
 	return Array.from({ length: count }, () =>
@@ -156,7 +150,7 @@ describe("runnerTimes", () => {
 		]);
 		expect(times).toEqual<RunnerTimes[]>([
 			{
-				key: "reference-runner",
+				key: "ubuntu-latest",
 				jobs: 5,
 				started: 5,
 				startedShare: 1,
@@ -211,7 +205,7 @@ describe("runnerTimes", () => {
 			}),
 		]);
 		expect(times).toEqual<RunnerTimes>({
-			key: "reference-runner",
+			key: "ubuntu-latest",
 			jobs: 1,
 			started: 0,
 			startedShare: 0,
@@ -281,7 +275,7 @@ describe("jobTimes", () => {
 			sampleCap: 50,
 			enoughRuns: 20,
 			fewRuns: 5,
-			baselineKey: "",
+			baselineKey: "ubuntu-latest",
 			minSharedJobs: 3,
 		});
 	});
@@ -309,7 +303,7 @@ describe("jobTimes", () => {
 						confidence: "few",
 					},
 					{
-						key: "reference-runner",
+						key: "ubuntu-latest",
 						runs: 5,
 						medianRunMs: 4 * MIN,
 						p90RunMs: 4 * MIN,
@@ -388,7 +382,7 @@ describe("jobTimes", () => {
 		expect(times.runners.map((runner) => runner.key)).toEqual([
 			"quick-but-sparse",
 			"steady",
-			"reference-runner",
+			"ubuntu-latest",
 		]);
 		expect(times.fastest).toBe("steady");
 	});
@@ -446,7 +440,7 @@ describe("jobTimes", () => {
 			only(jobTimes(runs, { baselineKey: " hobo ", minSharedJobs: 1 })).speedup,
 		).toEqual([
 			{ key: "arc", ratio: 0.5 },
-			{ key: "reference-runner", ratio: 1 / 3 },
+			{ key: "ubuntu-latest", ratio: 1 / 3 },
 		]);
 	});
 

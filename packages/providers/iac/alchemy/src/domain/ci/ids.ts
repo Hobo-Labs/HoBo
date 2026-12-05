@@ -64,7 +64,13 @@ export const PositiveAttempts = Schema.Int.check(
 ).pipe(Schema.brand("PositiveAttempts"));
 export type PositiveAttempts = typeof PositiveAttempts.Type;
 
-export const RunnerTier = Schema.NonEmptyString;
+export const RunnerTier = Schema.Literals([
+	"local",
+	"hostinger",
+	"agent37",
+	"boat",
+	"hosted",
+]);
 export type RunnerTier = typeof RunnerTier.Type;
 
 export const PoolRole = Schema.Literals(["primary", "overflow", "last-resort"]);
@@ -95,7 +101,6 @@ export const JobDispatchStatusTag = Schema.Literals([
 export type JobDispatchStatusTag = typeof JobDispatchStatusTag.Type;
 
 export const RunnerPoolSpec = Schema.Struct({
-	priority: Schema.optional(Schema.Int),
 	poolId: RunnerPoolId,
 	tier: RunnerTier,
 	role: PoolRole,

@@ -3,7 +3,7 @@ import type { BindleDefinition } from "@hobo/bindles";
 import { loadBindleDefinition } from "@hobo/commands";
 import { sanitizeDnsLabel } from "@hobo/core";
 import { first, must } from "@hobo/core/total-access";
-import type { Yard } from "@hobo/yards/catalog";
+import type { Yard } from "@hobo/yards";
 import {
 	type BareMetalYard,
 	composeBareMetalTopology,

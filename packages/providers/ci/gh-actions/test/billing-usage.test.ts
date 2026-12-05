@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import {
+	answerRelayJob,
 	JobFactSchema,
 	type MinutesUsage,
 	NO_ROUTE_FACTS,
@@ -7,7 +8,9 @@ import {
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
+	InMemoryRunnerOrderSource,
 	minutesReaderConformance,
+	testRelayJobMessage,
 } from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -19,11 +22,6 @@ import {
 	githubBilledMinutes,
 	includedMinutesOfPlan,
 } from "../src/billing-usage.js";
-import { answerRelayJob } from "../src/runner-order-catalog.js";
-import {
-	InMemoryRunnerOrderSource,
-	testRelayJobMessage,
-} from "../src/runner-order-testing.js";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const BASE = "https://github.test";

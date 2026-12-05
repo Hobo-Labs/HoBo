@@ -9,7 +9,7 @@ export function heldRoutingOptions(
 	account: Account,
 	lease: Lease,
 	at: string,
-): Omit<CiRoutingOptions, "providers"> {
+): CiRoutingOptions {
 	const queueBound = ciQueueBudgetMs(account);
 	return {
 		phase: "plan",

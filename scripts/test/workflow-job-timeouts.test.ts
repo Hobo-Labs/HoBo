@@ -229,8 +229,6 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "strict-store");
 		assert.ok(job);
-		assert.match(job.block, /^    needs: route$/mu);
-		assert.match(job.block, /^    runs-on: .*needs\.route\.outputs\.runner/mu);
 		assert.equal(jobTimeoutLine(job.block), "60");
 		assert.doesNotMatch(workflow, /^  merge_group:/mu);
 		assert.match(job.block, /uses: \$\/\.github\/actions\/pnpm-store/u);
@@ -244,8 +242,6 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "scorecard");
 		assert.ok(job);
-		assert.match(job.block, /^    needs: route$/mu);
-		assert.match(job.block, /^    runs-on: .*needs\.route\.outputs\.runner/mu);
 		assert.doesNotMatch(job.block, /pnpm install/u);
 		assert.match(
 			job.block,

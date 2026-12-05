@@ -44,7 +44,7 @@ import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,
 	createVercelTrafficRouting,
-} from "../../packages/providers/runtime/connectivity/src/index.js";
+} from "../../packages/fleet/connectivity/src/index.js";
 
 interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";

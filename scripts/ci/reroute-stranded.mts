@@ -3,11 +3,6 @@ import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import {
-	LEDGER_WORKFLOW,
-	parseLedgerRuns,
-	refreshDecision,
-} from "./ledger-refresh.mts";
-import {
 	externalCandidates,
 	PROBE_WORKFLOW_PATH,
 	ROUTED_WORKFLOW_PATHS,
@@ -364,23 +359,6 @@ export async function main(
 			);
 		}
 	}
-	const ledgerWorkflow = `/actions/workflows/${LEDGER_WORKFLOW}`;
-	const ledgerRunsPage = await get(`${ledgerWorkflow}/runs?per_page=20`).catch(
-		() => undefined,
-	);
-	if (ledgerRunsPage !== undefined && defaultBranch !== "") {
-		const ledger = refreshDecision(parseLedgerRuns(ledgerRunsPage), io.now());
-		if (ledger.dispatch && dryRun)
-			io.log(`reroute-stranded: ${ledger.reason} (dry run)`);
-		else if (ledger.dispatch) {
-			const dispatched = await post(`${ledgerWorkflow}/dispatches`, {
-				ref: defaultBranch,
-			});
-			io.log(
-				`reroute-stranded: ${ledger.reason}; dispatching the provider ledger answered ${dispatched.status}`,
-			);
-		}
-	}
 	const probeJobs: SeenJob[] = [];
 	const probeRuns = asObject(probeRunsPage)?.workflow_runs;
 	for (const entry of anyOldEnough && Array.isArray(probeRuns)
@@ -440,28 +418,23 @@ export async function main(
 			record(`cancel-answered-${cancel.status}`);
 			continue;
 		}
-		const settles = async () => {
-			for (
-				let waited = 0;
-				waited <= CANCEL_SETTLE_SECONDS;
-				waited += CANCEL_POLL_SECONDS
-			) {
-				const state = asObject(
-					await get(`/actions/runs/${run.id}`).catch(() => null),
-				);
-				if (asText(state?.status) === "completed") return true;
-				await io.sleep(CANCEL_POLL_SECONDS);
-			}
-			return false;
-		};
-		const forced = !(await settles());
-		if (forced) {
+		let settled = false;
+		for (
+			let waited = 0;
+			waited <= CANCEL_SETTLE_SECONDS && !settled;
+			waited += CANCEL_POLL_SECONDS
+		) {
+			const state = asObject(
+				await get(`/actions/runs/${run.id}`).catch(() => null),
+			);
+			settled = asText(state?.status) === "completed";
+			if (!settled) await io.sleep(CANCEL_POLL_SECONDS);
+		}
+		if (!settled) {
 			await post(`/actions/runs/${run.id}/force-cancel`);
-			if (!(await settles())) {
-				failed += 1;
-				record("cancel-did-not-settle");
-				continue;
-			}
+			failed += 1;
+			record("cancel-did-not-settle");
+			continue;
 		}
 		const rerun = await post(`/actions/runs/${run.id}/rerun`);
 		if (!rerun.ok) {
@@ -469,7 +442,7 @@ export async function main(
 			record(`rerun-answered-${rerun.status}`);
 			continue;
 		}
-		record(forced ? "rerouted-after-force-cancel" : "rerouted");
+		record("rerouted");
 	}
 	return failed > 0 ? 1 : 0;
 }

@@ -15,7 +15,6 @@ import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import type { GithubAppTransport } from "../src/github.js";
 import { HostedRelay } from "../src/hosted-relay.js";
 import type { GithubClaims, IdentityVerifier } from "../src/oidc.js";
-import { githubCiProviders } from "../src/provider-contracts.js";
 import { LeaseStore } from "../src/store.js";
 
 export const NOW = "2026-10-26T12:00:00Z";
@@ -292,11 +291,7 @@ export function harness(path?: string, sharedBudget?: CiSharedBudgetHooks) {
 		partitions.push(directory);
 		file = join(directory, "relay.sqlite");
 	}
-	const storeOptions: NonNullable<
-		ConstructorParameters<typeof SqliteCiStore>[1]
-	> = { providers: githubCiProviders };
-	if (sharedBudget) storeOptions.sharedBudget = sharedBudget;
-	const ledger = new SqliteCiStore(file, storeOptions);
+	const ledger = new SqliteCiStore(file, sharedBudget ? { sharedBudget } : {});
 	const store = new LeaseStore(
 		file,
 		undefined,

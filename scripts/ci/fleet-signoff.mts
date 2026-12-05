@@ -9,7 +9,6 @@ import {
 	type RunnerVerificationSelection,
 	selectRunnerVerification,
 } from "../../packages/ci/core/src/runner-routing/tiers.ts";
-import { OVERFLOW_BACKEND_ORDER } from "../../packages/providers/ci/runner-catalog/src/runner-tier-order.ts";
 import { trustedGithubTarget } from "./github-target.mts";
 import {
 	askSlip,
@@ -303,7 +302,6 @@ export async function planRunnerVerification(input: {
 		};
 	});
 	const selection = selectRunnerVerification({
-		overflowOrder: OVERFLOW_BACKEND_ORDER,
 		members: [
 			member("fleet", true),
 			...overflow,

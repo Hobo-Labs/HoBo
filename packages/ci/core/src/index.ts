@@ -14,7 +14,7 @@ export {
 	createCiBudgetRoutingBridge,
 } from "./ci-routing.js";
 export { parseConfiguration, positiveId } from "./config.js";
-export { allocationQuote, divideDecimalAtMost } from "./decimal-allocation.js";
+export { allocationQuote } from "./decimal-allocation.js";
 export {
 	accountEventPage,
 	accountOwnsJob,
@@ -95,10 +95,7 @@ export {
 	type ParsedCiPolicy,
 	parseCiPolicy,
 } from "./policy.js";
-export type {
-	CiProviderContract,
-	CiProviderRegistry,
-} from "./provider-contract.js";
+export { providerFreeRunnerMinutes } from "./provider-allocation.js";
 export {
 	ACTIVE_STATES,
 	type CiRoutingCandidateCost,

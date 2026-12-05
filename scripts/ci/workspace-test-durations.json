@@ -20,7 +20,7 @@
 	"packages/data/postgres": 7,
 	"packages/core/kernel": 45,
 	"packages/core/bindles": 26,
-	"packages/providers/runtime/connectivity": 27,
+	"packages/fleet/connectivity": 27,
 	"packages/core/contracts": 30,
 	"packages/core/mcp": 35,
 	"packages/runtime-local": 32,

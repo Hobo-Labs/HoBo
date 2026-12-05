@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
+
 import {
 	type ConnectFlow,
 	type ConnectPage,
 	type ConnectStep,
+	DEFAULT_SECRET_STORES,
 	missingRequiredFields,
 	startConnectPage,
 	stepView,
 } from "../src/index.js";
-import { consent, stores } from "./support/consent.js";
 
 // The connect page: every step renders a valid spec from HoBo's own catalog,
 // composition degrades to the deterministic page instead of failing, and the
@@ -16,40 +17,51 @@ import { consent, stores } from "./support/consent.js";
 
 const STORE_STEP: ConnectStep = {
 	kind: "choose-secret-store",
-	provider: "forge",
-	stores,
+	provider: "github",
+	stores: DEFAULT_SECRET_STORES,
 };
-const APP_STEP: ConnectStep = consent("forge");
-const EDGE_STEP: ConnectStep = consent("edge");
+const APP_STEP: ConnectStep = {
+	kind: "create-github-app",
+	provider: "github",
+	appName: "HoBo CI",
+	owner: "octo-org",
+	store: "infisical",
+};
+const VERCEL_STEP: ConnectStep = {
+	kind: "authorize-vercel",
+	provider: "vercel",
+	team: "team_x",
+	store: "1password",
+};
 const DEPOSIT_STEP: ConnectStep = {
 	kind: "depositing",
-	provider: "edge",
-	store: "team-vault",
+	provider: "vercel",
+	store: "infisical",
 	done: 1,
 	total: 3,
 };
 const CONNECTED_STEP: ConnectStep = {
 	kind: "connected",
-	provider: "forge",
-	store: "team-vault",
-	references: ["team-vault://hobo-ci/HOBO_CI_FORGE_APP_ID"],
+	provider: "github",
+	store: "infisical",
+	references: ["infisical://hobo-ci/HOBO_CI_GITHUB_APP_ID"],
 	nextHint: "hobo ci up continues in your terminal.",
 	link: {
 		label: "Install the App",
-		href: "https://forge.example/apps/hobo-ci/installations/new",
+		href: "https://github.com/apps/hobo-ci/installations/new",
 	},
 };
 const FAILED_STEP: ConnectStep = {
 	kind: "failed",
-	provider: "edge",
-	message: "Edge refused the authorization",
+	provider: "vercel",
+	message: "Vercel refused the authorization",
 	remediation: ["Run hobo cd up again."],
 };
 
 const STEPS: readonly ConnectStep[] = [
 	STORE_STEP,
 	APP_STEP,
-	EDGE_STEP,
+	VERCEL_STEP,
 	DEPOSIT_STEP,
 	CONNECTED_STEP,
 	FAILED_STEP,
@@ -74,7 +86,7 @@ describe("stepView: the exact component each step needs", () => {
 			expect.objectContaining({
 				name: "store",
 				kind: "choice",
-				value: "team-vault",
+				value: "infisical",
 			}),
 		]);
 		expect(view.actions[0]).toMatchObject({
@@ -84,25 +96,25 @@ describe("stepView: the exact component each step needs", () => {
 	});
 
 	it("makes a provider hand-off need a person when an agent presses it", () => {
-		for (const step of [APP_STEP, EDGE_STEP])
+		for (const step of [APP_STEP, VERCEL_STEP])
 			expect(stepView(step).actions[0]?.confirm).toMatch(/Opens/);
 	});
 
 	it("shows only what a configure step is missing, and never echoes a secret", () => {
 		const view = stepView({
 			kind: "configure",
-			provider: "edge",
-			title: "Configure HoBo CD's Edge Integration",
-			reason: "hobo cd up needs these to connect Edge.",
+			provider: "vercel",
+			title: "Configure HoBo CD's Vercel Integration",
+			reason: "hobo cd up needs these to connect Vercel.",
 			fields: [
 				{
-					name: "HOBO_CD_EDGE_INTEGRATION",
+					name: "HOBO_CD_VERCEL_INTEGRATION",
 					label: "Integration slug",
 					kind: "text",
 					required: true,
 				},
 				{
-					name: "HOBO_CD_EDGE_CLIENT_SECRET",
+					name: "HOBO_CD_VERCEL_CLIENT_SECRET",
 					label: "Client secret",
 					kind: "secret",
 					required: true,
@@ -111,8 +123,8 @@ describe("stepView: the exact component each step needs", () => {
 			],
 		});
 		expect(view.fields.map((f) => f.name)).toEqual([
-			"HOBO_CD_EDGE_INTEGRATION",
-			"HOBO_CD_EDGE_CLIENT_SECRET",
+			"HOBO_CD_VERCEL_INTEGRATION",
+			"HOBO_CD_VERCEL_CLIENT_SECRET",
 		]);
 		expect(view.actions[0]).toMatchObject({
 			action: "connect.submit",
@@ -122,21 +134,21 @@ describe("stepView: the exact component each step needs", () => {
 		expect(JSON.stringify(view)).not.toContain("must-not-show");
 		expect(
 			missingRequiredFields(view.fields, {
-				HOBO_CD_EDGE_INTEGRATION: "hobo-cd",
+				HOBO_CD_VERCEL_INTEGRATION: "hobo-cd",
 			}),
-		).toEqual(["HOBO_CD_EDGE_CLIENT_SECRET"]);
+		).toEqual(["HOBO_CD_VERCEL_CLIENT_SECRET"]);
 	});
 
 	it("shows references, never values, once connected", () => {
 		const view = stepView(CONNECTED_STEP);
 		expect(view.tone).toBe("success");
 		expect(view.references).toEqual([
-			"team-vault://hobo-ci/HOBO_CI_FORGE_APP_ID",
+			"infisical://hobo-ci/HOBO_CI_GITHUB_APP_ID",
 		]);
 	});
 
-	it("describes stored Edge credentials and does not promise rollback on failure", () => {
-		expect(stepView(EDGE_STEP).explanation.join(" ")).toContain(
+	it("describes stored Vercel credentials and does not promise rollback on failure", () => {
+		expect(stepView(VERCEL_STEP).explanation.join(" ")).toContain(
 			"reads the token",
 		);
 		expect(stepView(FAILED_STEP).description).not.toContain("Nothing was left");
@@ -154,7 +166,6 @@ describe("startConnectPage", () => {
 
 	it("settles immediately when a flow starts in a terminal state", async () => {
 		page = await startConnectPage({
-			formPostOrigins: ["https://forge.example"],
 			flow: {
 				initial: FAILED_STEP,
 				onAction: async (_action, _params, current) => ({ step: current }),
@@ -163,9 +174,8 @@ describe("startConnectPage", () => {
 		await expect(page.done).resolves.toEqual(FAILED_STEP);
 	}, 2_000);
 
-	function forgeFlow(): ConnectFlow {
+	function githubFlow(): ConnectFlow {
 		return {
-			formPostOrigins: ["https://forge.example"],
 			initial: STORE_STEP,
 			async onAction(action, params, current) {
 				if (action === "connect.cancel")
@@ -177,14 +187,14 @@ describe("startConnectPage", () => {
 							remediation: [],
 						},
 					};
-				if (action === "connect.chooseStore" && params.store === "team-vault")
+				if (action === "connect.chooseStore" && params.store === "infisical")
 					return { step: APP_STEP };
 				if (action === "connect.start")
 					return {
 						step: current,
 						directive: {
 							kind: "post",
-							url: "https://forge.example/settings/apps/new?state=s",
+							url: "https://github.com/settings/apps/new?state=s",
 							fields: { manifest: "{}" },
 						},
 					};
@@ -197,9 +207,9 @@ describe("startConnectPage", () => {
 				return {
 					step: {
 						kind: "connected",
-						provider: "forge",
-						store: "team-vault",
-						references: ["team-vault://hobo-ci/HOBO_CI_FORGE_APP_PRIVATE_KEY"],
+						provider: "github",
+						store: "infisical",
+						references: ["infisical://hobo-ci/HOBO_CI_GITHUB_APP_PRIVATE_KEY"],
 						nextHint: "Back to your terminal.",
 						link: undefined,
 					},
@@ -208,46 +218,9 @@ describe("startConnectPage", () => {
 		};
 	}
 
-	it.each([
-		"https://*.example",
-		"http://forge.example",
-		"https://forge.example/consent",
-	])("requires an exact HTTPS form origin for %s", async (origin) => {
-		await expect(
-			startConnectPage({ flow: forgeFlow(), formPostOrigins: [origin] }),
-		).rejects.toThrow(/HTTPS origin/u);
-	});
-
-	it("rejects a form handoff to an origin the caller did not register", async () => {
-		page = await startConnectPage({
-			flow: {
-				initial: APP_STEP,
-				onAction: async () => ({
-					step: APP_STEP,
-					directive: {
-						kind: "post",
-						url: "https://outside.example/consent",
-						fields: { manifest: "private handoff data" },
-					},
-				}),
-			},
-			formPostOrigins: ["https://forge.example"],
-		});
-		const shell = await fetch(page.url);
-		expect(shell.headers.get("content-security-policy")).toContain(
-			"form-action https://forge.example;",
-		);
-		const response = await fetch(`${page.url}action`, {
-			method: "POST",
-			body: JSON.stringify({ action: "connect.start", params: {} }),
-		});
-		const body = await response.json();
-		expect(body).toMatchObject({ step: "failed", directive: { kind: "none" } });
-		expect(JSON.stringify(body)).not.toContain("private handoff data");
-	});
 	it("serves the shell with a strict CSP under an unguessable loopback path", async () => {
 		page = await startConnectPage({
-			flow: forgeFlow(),
+			flow: githubFlow(),
 			assetsDir: "dist/client",
 		});
 		expect(page.url).toMatch(
@@ -264,7 +237,7 @@ describe("startConnectPage", () => {
 
 	it("does not disclose the session path to visitors at its root", async () => {
 		page = await startConnectPage({
-			flow: forgeFlow(),
+			flow: githubFlow(),
 			assetsDir: "dist/client",
 		});
 		const origin = new URL(page.url).origin;
@@ -278,7 +251,7 @@ describe("startConnectPage", () => {
 
 	it("moves the step only through the flow and finishes on the provider callback", async () => {
 		page = await startConnectPage({
-			flow: forgeFlow(),
+			flow: githubFlow(),
 			assetsDir: "dist/client",
 		});
 		const view = await (await fetch(`${page.url}view`)).json();
@@ -298,10 +271,10 @@ describe("startConnectPage", () => {
 
 		const chosen = await (
 			await post(
-				'{"action":"connect.chooseStore","params":{"store":"team-vault"}}',
+				'{"action":"connect.chooseStore","params":{"store":"infisical"}}',
 			)
 		).json();
-		expect(chosen.step).toBe("provider-consent");
+		expect(chosen.step).toBe("create-github-app");
 		const started = await (
 			await post('{"action":"connect.start","params":{}}')
 		).json();
@@ -315,14 +288,13 @@ describe("startConnectPage", () => {
 		expect(finished.kind).toBe("connected");
 		const final = await (await fetch(`${page.url}view`)).text();
 		expect(final).toContain(
-			"team-vault://hobo-ci/HOBO_CI_FORGE_APP_PRIVATE_KEY",
+			"infisical://hobo-ci/HOBO_CI_GITHUB_APP_PRIVATE_KEY",
 		);
 		expect(final).not.toContain("PRIVATE KEY-----");
 	});
 
 	it("does not expose flow errors or claim a partial setup was rolled back", async () => {
 		page = await startConnectPage({
-			formPostOrigins: ["https://forge.example"],
 			flow: {
 				initial: STORE_STEP,
 				async onAction() {
@@ -334,7 +306,7 @@ describe("startConnectPage", () => {
 		const res = await fetch(`${page.url}action`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
-			body: '{"action":"connect.chooseStore","params":{"store":"team-vault"}}',
+			body: '{"action":"connect.chooseStore","params":{"store":"infisical"}}',
 		});
 		const view = await res.json();
 		const final = await page.done;
@@ -350,9 +322,8 @@ describe("startConnectPage", () => {
 describe("startConnectPage with a fixed callback path", () => {
 	it("routes a pre-registered redirect URL to the flow's callback", async () => {
 		const page = await startConnectPage({
-			formPostOrigins: ["https://forge.example"],
 			flow: {
-				initial: EDGE_STEP,
+				initial: VERCEL_STEP,
 				async onAction(_action, _params, current) {
 					return { step: current };
 				},
@@ -362,12 +333,12 @@ describe("startConnectPage with a fixed callback path", () => {
 						: { step: FAILED_STEP };
 				},
 			},
-			callbackPath: "/edge/callback",
+			callbackPath: "/vercel/callback",
 			assetsDir: "dist/client",
 		});
 		try {
 			expect(page.callbackUrl).toMatch(
-				/^http:\/\/127\.0\.0\.1:\d+\/edge\/callback$/,
+				/^http:\/\/127\.0\.0\.1:\d+\/vercel\/callback$/,
 			);
 			const res = await fetch(`${page.callbackUrl}?code=c`, {
 				redirect: "manual",

@@ -35,18 +35,18 @@ describe("default Yards", () => {
 	for (const { name, ns, providerId } of NAMESPACES) {
 		describe(name, () => {
 			it("builds a real Yard carrying the provider id", () => {
-				const built = ns.Catalog();
+				const built = ns.Yard();
 				expect(built.kind).toBe("yard");
 				expect(built.providerId).toBe(providerId);
 				expect(built.name).toBe(name);
 			});
 
 			it("declares a non-empty allocatable catalog", () => {
-				expect(ns.Catalog().bindings.length).toBeGreaterThan(0);
+				expect(ns.Yard().bindings.length).toBeGreaterThan(0);
 			});
 
 			it("emits rows in the canonical shape", () => {
-				for (const row of ns.Catalog().bindings) {
+				for (const row of ns.Yard().bindings) {
 					expect(row.contract).toBe("hobo.yard-binding/v1");
 					expect(row.profile).toMatch(/^[a-z][a-z0-9-]*\.[a-z0-9-]+\/v\d+$/u);
 					// A row that constrains nothing would be a portability lie.
@@ -57,21 +57,21 @@ describe("default Yards", () => {
 			});
 
 			it("is deterministic: two calls are deep-equal", () => {
-				expect(ns.Catalog()).toEqual(ns.Catalog());
+				expect(ns.Yard()).toEqual(ns.Yard());
 			});
 
 			it("honors a caller-supplied name", () => {
-				expect(ns.Catalog({ name: "custom" }).name).toBe("custom");
+				expect(ns.Yard({ name: "custom" }).name).toBe("custom");
 			});
 
 			it("narrows regions when asked, and keeps the published set otherwise", () => {
-				expect(ns.Catalog().regions.length).toBeGreaterThan(0);
-				const narrowed = ns.Catalog({ regions: ["only-one"] });
+				expect(ns.Yard().regions.length).toBeGreaterThan(0);
+				const narrowed = ns.Yard({ regions: ["only-one"] });
 				expect(narrowed.regions).toEqual(["only-one"]);
 			});
 
 			it("carries residency and label options through to the Yard", () => {
-				const built = ns.Catalog({
+				const built = ns.Yard({
 					residency: ["eu"],
 					labels: { tier: "public" },
 				});
@@ -82,13 +82,13 @@ describe("default Yards", () => {
 			it("declares no duplicate (profile, productId, connectivityId) triple", () => {
 				const seen = new Set(
 					ns
-						.Catalog()
+						.Yard()
 						.bindings.map(
 							(row) =>
 								`${row.profile}|${row.productId ?? ""}|${row.connectivityId ?? ""}`,
 						),
 				);
-				expect(seen.size).toBe(ns.Catalog().bindings.length);
+				expect(seen.size).toBe(ns.Yard().bindings.length);
 			});
 		});
 	}
@@ -97,14 +97,14 @@ describe("default Yards", () => {
 describe("catalog semantics", () => {
 	it("lets a capability hold several offerings — Azure web has at least three", () => {
 		const webRows = azure
-			.Catalog()
+			.Yard()
 			.bindings.filter((row) => row.profile.startsWith("web."));
 		expect(webRows.length).toBeGreaterThanOrEqual(3);
 	});
 
 	it("lists GCP web across more than one offering too", () => {
 		const webRows = gcp
-			.Catalog()
+			.Yard()
 			.bindings.filter((row) => row.profile.startsWith("web."));
 		expect(webRows.length).toBeGreaterThanOrEqual(2);
 	});
@@ -113,7 +113,7 @@ describe("catalog semantics", () => {
 		// Composition must not be a second selection point, so the parsed row
 		// count matches the provider's own catalog exactly.
 		for (const { ns } of NAMESPACES) {
-			const built = ns.Catalog();
+			const built = ns.Yard();
 			const distinct = new Set(built.bindings.map((row) => row.profile));
 			expect(built.bindings.length).toBeGreaterThanOrEqual(distinct.size);
 		}
@@ -140,7 +140,7 @@ describe("slot factories are re-exported for override authoring", () => {
 	});
 
 	it("passes Vercel offering settings through to the composed Yard", () => {
-		const built = vercel.Catalog({
+		const built = vercel.Yard({
 			staticDeployment: { projectId: "prj_owned" },
 			edgeFunction: { memoryMb: 512 },
 			project: { framework: "nextjs" },
@@ -161,7 +161,7 @@ describe("slot factories are re-exported for override authoring", () => {
 
 	it("rejects credential-shaped Vercel offering settings", () => {
 		const staticDeployment = JSON.parse('{"apiKey":"not-a-secret"}');
-		expect(() => vercel.Catalog({ staticDeployment })).toThrow(/credential/iu);
+		expect(() => vercel.Yard({ staticDeployment })).toThrow(/credential/iu);
 	});
 });
 

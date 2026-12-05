@@ -36,9 +36,7 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		expect(probe.componentHosts.local).toContain("Camp capability");
 		expect(probe.componentHosts.wasm).toContain("wasmtime OS-process");
 		expect(probe.componentHosts.oci).toContain("Kubernetes");
-		expect(probe.componentHosts["cloud-native"]).toContain(
-			"explicitly registered providers",
-		);
+		expect(probe.componentHosts["cloud-native"]).toContain("multi-cloud");
 	});
 
 	it("hobo yard ensure installs host runtimes under HOBO_HOME", async () => {

@@ -39,7 +39,7 @@ function policyFixture(kind: "valid" | "invalid", name: string) {
 	return JSON.parse(
 		readFileSync(
 			new URL(
-				`../data-models/fixtures/ci_provider_rules/${kind}/${name}.json`,
+				`../../../../ci/core/data-models/fixtures/${kind}/${name}.json`,
 				import.meta.url,
 			),
 			"utf8",

@@ -45,8 +45,7 @@
 		"@hobo/claims": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
-		"@hobo/manifest-trust": "workspace:*",
-		"@hobo/secrets-locators": "workspace:*"
+		"@hobo/manifest-trust": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/cloud-kafka": "workspace:*",

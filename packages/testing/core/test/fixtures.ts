@@ -78,13 +78,19 @@ export function recordingRunner() {
 			},
 		},
 		calls,
-		async run(name: string): Promise<void> {
+		async run(name): Promise<void> {
 			await registered.get(name)?.();
 		},
 	};
 }
 
 export const CAMP_ENV = Object.freeze({
-	HOBO_TESTING_CAMP_CREDENTIAL_REF: "hobo-secret://tenant-1/test-yard/deploy",
+	HOBO_TESTING_CAMP_CREDENTIAL_REF: "hobo-secret://tenant-1/yard-aws/deploy",
 	VITEST: "true",
+});
+
+export const YARD_LIKE = Object.freeze({
+	kind: "yard",
+	name: "yard:aws",
+	providerId: "aws",
 });

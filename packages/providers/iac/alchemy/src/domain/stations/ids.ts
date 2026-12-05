@@ -15,9 +15,12 @@ export const NonEmptyReason = Schema.NonEmptyString.pipe(
 );
 export type NonEmptyReason = typeof NonEmptyReason.Type;
 
-export const CloudProviderKind = Schema.NonEmptyString.check(
-	Schema.isTrimmed(),
-);
+export const CloudProviderKind = Schema.Literals([
+	"vercel",
+	"cloudflare",
+	"hostinger",
+	"local",
+]);
 export type CloudProviderKind = typeof CloudProviderKind.Type;
 
 export const CloudBackendTarget = Schema.Struct({

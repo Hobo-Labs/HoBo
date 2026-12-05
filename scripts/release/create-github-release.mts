@@ -46,8 +46,8 @@ import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
 
 // SAFETY: release-contract builds @hobo/cd before plain-node invocation; dist exports match the checked-in TypeScript module.
 const releaseFreightDetail = createRequire(import.meta.url)(
-	"../../packages/providers/cd/release/dist/release-freight-detail.js",
-) as typeof import("../../packages/providers/cd/release/src/release-freight-detail.ts");
+	"../../packages/cd/core/dist/reconcile/release-freight-detail.js",
+) as typeof import("../../packages/cd/core/src/reconcile/release-freight-detail.ts");
 
 const {
 	formatReleaseFreightBlockedReason,
@@ -61,10 +61,6 @@ const {
 // ── Release Freight ─────────────────────────────────────────────────────────
 
 const repoRoot = join(import.meta.dirname, "..", "..");
-const GITHUB_CREDENTIAL_DIST = join(
-	repoRoot,
-	"packages/providers/secrets/locators/dist/github-app.js",
-);
 const CORE_DIST = join(repoRoot, "packages/core/kernel/dist/index.js");
 
 export type ReleaseHttpTransport = (
@@ -600,9 +596,6 @@ export async function openReleaseCd(options: {
 		HOBO_USER: options.env.HOBO_USER || "hobo-release",
 	};
 	const core = await import(pathToFileURL(CORE_DIST).href);
-	const { githubAppInstallationRef } = await import(
-		pathToFileURL(GITHUB_CREDENTIAL_DIST).href
-	);
 	const baseHttp: ReleaseHttpTransport =
 		options.seams?.http ??
 		core.createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
@@ -611,7 +604,7 @@ export async function openReleaseCd(options: {
 	const probeHttp = githubApiProbeTransport(
 		await releaseGithubToken(
 			credentials,
-			githubAppInstallationRef(
+			core.githubAppInstallationRef(
 				options.env.GITHUB_REPOSITORY?.trim() || "Hobo-Labs/HoBo",
 			),
 		),

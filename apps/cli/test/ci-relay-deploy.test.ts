@@ -9,13 +9,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CredentialResolver } from "@hobo/cd-core";
-import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport } from "@hobo/core";
 import { at } from "@hobo/core/total-access";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
 import { loadDeliveryFile } from "../src/cd-delivery-module.js";
 import { createCiCommand } from "../src/ci-command.js";
 import { RELAY_DELIVERY_FILE } from "../src/ci-relay-delivery.js";
@@ -24,6 +24,7 @@ import type { VercelCliRunner } from "../src/ci-relay-provision.js";
 import { recordVerifiedPreviewRecords } from "../src/ci-relay-verify.js";
 import { isJsonObject, type JsonObject, parseJsonObject } from "../src/json.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
+import type { VercelFetch } from "../src/vercel-client.js";
 import {
 	keepInOwnerStore,
 	ownerStoreEntries,

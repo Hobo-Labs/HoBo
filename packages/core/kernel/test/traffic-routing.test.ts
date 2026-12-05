@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { create, fromBinary, toBinary, toJson } from "@bufbuild/protobuf";
+import { toJson } from "@bufbuild/protobuf";
 import { test } from "vitest";
 
-import {
-	TrafficRoutingApplyResultRecordSchema,
-	TrafficRoutingPlanRecordSchema,
-} from "../src/_generated/traffic_routing_pb.js";
+import { TrafficRoutingPlanRecordSchema } from "../src/_generated/traffic_routing_pb.js";
 import {
 	createTrafficRoutingMeteringEvent,
 	parseApplyResult,
@@ -182,7 +179,7 @@ test("port contracts expose nullable status and structured revoke results", asyn
 test("parses provider apply results and routing metering events", () => {
 	const result = parseApplyResult({
 		planId: "plan:checkout:v3",
-		provider: "@team/edge",
+		provider: "cloudflare",
 		realized: "partial",
 		notes: ["one location unavailable"],
 		appliedRules: 1,
@@ -205,7 +202,7 @@ test("parses provider apply results and routing metering events", () => {
 		quantity: 1,
 		unit: "count",
 		timestamp: "2026-08-03T15:01:00.000Z",
-		metadata: { provider: "@team/edge" },
+		metadata: { provider: "cloudflare" },
 	});
 	assert.ok(Object.isFrozen(event.metadata));
 });
@@ -244,24 +241,5 @@ test("core routing contract has no Kubernetes or mesh-client dependency", () => 
 	assert.doesNotMatch(
 		source,
 		/@kubernetes|kubernetes\/client|\b(?:istio|linkerd|cilium|gateway-api)\b/iu,
-	);
-});
-
-test("apply-result records preserve old numeric tags and round-trip new adapter IDs", () => {
-	const stored = Uint8Array.of(16, 4);
-	const legacy = fromBinary(TrafficRoutingApplyResultRecordSchema, stored);
-	assert.equal(legacy.legacyProvider, 4);
-	assert.equal(legacy.providerId, "");
-	assert.deepEqual(
-		toBinary(TrafficRoutingApplyResultRecordSchema, legacy),
-		stored,
-	);
-	const custom = create(TrafficRoutingApplyResultRecordSchema, {
-		providerId: "@team/gateway",
-	});
-	const wire = toBinary(TrafficRoutingApplyResultRecordSchema, custom);
-	assert.equal(
-		fromBinary(TrafficRoutingApplyResultRecordSchema, wire).providerId,
-		"@team/gateway",
 	);
 });

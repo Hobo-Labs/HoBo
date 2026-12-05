@@ -1,4 +1,3 @@
-import { STANDARD_CONNECTIVITY } from "@hobo/cloud-defaults/connectivity";
 /**
  * Deterministic offline fixtures.
  *
@@ -7,8 +6,10 @@ import { STANDARD_CONNECTIVITY } from "@hobo/cloud-defaults/connectivity";
  * in a year, which is the property the compiler exists to provide.
  */
 
-import { CONVEX_PROFILE_DESCRIPTOR } from "@hobo/data-convex/capability-profile";
-import { createConnectivityRegistry } from "@hobo/manifest-bindings";
+import {
+	createConnectivityRegistry,
+	STANDARD_CONNECTIVITY,
+} from "@hobo/manifest-bindings";
 import {
 	type CapabilityRequirement,
 	type CapabilityRequirementInput,
@@ -45,10 +46,9 @@ export const NOW = 1_700_000_000_000;
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export const registry = createCapabilityProfileRegistry([
-	...STANDARD_CAPABILITY_PROFILES,
-	CONVEX_PROFILE_DESCRIPTOR,
-]);
+export const registry = createCapabilityProfileRegistry(
+	STANDARD_CAPABILITY_PROFILES,
+);
 export const connectivity = createConnectivityRegistry(STANDARD_CONNECTIVITY);
 
 type ProductSeed = {

@@ -48,10 +48,7 @@ it("packs CLI assets with npm-preserved starter dotfiles and verifiable provenan
 		const { stdout } = await run(
 			"npm",
 			["pack", "--ignore-scripts", "--json"],
-			{
-				cwd: temp,
-				env: { ...process.env, npm_config_cache: join(temp, "npm-cache") },
-			},
+			{ cwd: temp },
 		);
 		const packed = JSON.parse(stdout)[0];
 		const files = new Set<string>(
@@ -134,14 +131,6 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 		await assert.rejects(
 			bundleCliSdk(output, source),
 			/unexpected external imports/,
-		);
-		await writeFile(
-			entry,
-			`import "@hobo/secrets-locators/github-app";\n${entryOriginal}`,
-		);
-		await assert.rejects(
-			bundleCliSdk(output, source),
-			/unsupported workspace import: @hobo\/secrets-locators\/github-app/u,
 		);
 		await writeFile(entry, entryOriginal);
 		const input = join(source, "packages/data/cqrs/dist/index.js");

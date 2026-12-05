@@ -2,36 +2,23 @@ import type { CommandModule } from "@hobo/commands";
 
 import {
 	listRecipeSummaries,
-	loadProjectRecipes,
 	RecipePlaneError,
-	requireRecipeTerms,
+	requireRecipe,
 	summarizeRecipe,
 } from "./recipe-plane.js";
 
 export function createRecipesCommand(): CommandModule {
 	return {
-		run: async ({ args, context, flags }) => {
+		run: async ({ args }) => {
 			const subcommand = args[0] ?? "list";
-			let installed: Awaited<ReturnType<typeof loadProjectRecipes>>;
-			try {
-				installed = await loadProjectRecipes(flags.cwd || context.cwd);
-			} catch (error) {
-				if (!(error instanceof RecipePlaneError)) throw error;
-				return {
-					ok: false,
-					status: error.code,
-					code: "HOBO_RECIPES_INVALID_MODULE",
-					message: error.message,
-				};
-			}
 
 			if (subcommand === "list") {
-				const recipes = listRecipeSummaries(installed);
+				const recipes = listRecipeSummaries();
 				return {
 					ok: true,
 					status: "listed",
 					code: "HOBO_RECIPES_LISTED",
-					message: `hobo recipes: ${installed.length} configured in this project, ${recipes.length} available to inspect`,
+					message: `hobo recipes: ${recipes.length} registered`,
 					data: { command: "recipes", recipes },
 				};
 			}
@@ -45,12 +32,12 @@ export function createRecipesCommand(): CommandModule {
 						code: "HOBO_RECIPES_USAGE",
 						message: "hobo recipes show <recipe-id>",
 						remediation: [
-							"Run `hobo recipes list` to see configured recipes and available templates.",
+							"Run `hobo recipes list` to see registered recipe ids.",
 						],
 					};
 				}
 				try {
-					const recipe = requireRecipeTerms(recipeId, installed);
+					const recipe = requireRecipe(recipeId);
 					return {
 						ok: true,
 						status: "shown",
@@ -106,7 +93,7 @@ export function createRecipesCommand(): CommandModule {
 							code: "HOBO_RECIPES_UNKNOWN",
 							message: error.message,
 							remediation: [
-								"Run `hobo recipes list` to see configured recipes and available templates.",
+								"Run `hobo recipes list` to see registered recipe ids.",
 							],
 						};
 					}

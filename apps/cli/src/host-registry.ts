@@ -1,4 +1,3 @@
-import { createCloudflareCloudNativeProvider } from "@hobo/cloud-cloudflare/cloud-native";
 import type {
 	FetchHandler,
 	HoboRuntimeHost,
@@ -7,10 +6,7 @@ import type {
 	PrivateServeResult,
 	RuntimeEnsureResult,
 } from "@hobo/core";
-import {
-	createCloudNativeRuntimeHost,
-	createMockCloudNativeProvider,
-} from "@hobo/runtime-cloud-native";
+import { createCloudNativeRuntimeHost } from "@hobo/runtime-cloud-native";
 import { createLocalRuntimeHost } from "@hobo/runtime-local";
 import { createOciRuntimeHost } from "@hobo/runtime-oci";
 import {
@@ -38,15 +34,7 @@ export function getRuntimeHost(kind: ComponentHostKind): HoboRuntimeHost {
 		case "oci":
 			return createOciRuntimeHost();
 		case "cloud-native":
-			return createCloudNativeRuntimeHost({
-				providers: [
-					createMockCloudNativeProvider(),
-					createCloudflareCloudNativeProvider({
-						accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
-					}),
-				],
-				defaultProvider: "mock",
-			});
+			return createCloudNativeRuntimeHost({ defaultProvider: "mock" });
 		default: {
 			const _exhaustive: never = normalized;
 			throw new Error(`unknown component host: ${String(_exhaustive)}`);

@@ -1124,6 +1124,8 @@ export type Lease = Message<"hobo.ci.Lease"> & {
   usageEvidenceRef: string;
 
   /**
+   * Financial admission generation, independent of a GitHub run attempt.
+   *
    * @generated from field: uint32 budget_admission_attempt = 59;
    */
   budgetAdmissionAttempt: number;

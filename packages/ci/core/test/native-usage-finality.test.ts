@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -70,9 +69,7 @@ function pipeline(id = "build") {
 	);
 }
 function store(path = ":memory:") {
-	const result = new LeaseStore(path, undefined, {
-		providers: githubCiProviders,
-	});
+	const result = new LeaseStore(path);
 	stores.add(result);
 	return result;
 }

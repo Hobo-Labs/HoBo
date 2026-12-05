@@ -10,6 +10,8 @@ import {
 	InMemorySpendReader,
 	routeFactsSourceConformance,
 	runnerOrderSourceConformance,
+	testMachineAdvert,
+	testRouteRequest,
 } from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -24,10 +26,6 @@ import {
 	StoreRouteFacts,
 	type StoreRouteFactsDeps,
 } from "../src/relay-answer/store-facts.js";
-import {
-	testMachineAdvert,
-	testRouteRequest,
-} from "../src/runner-order-testing.js";
 import {
 	GithubSimulator,
 	simulatorTransport,

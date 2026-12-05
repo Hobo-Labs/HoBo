@@ -37,12 +37,12 @@ export const CD_RECONCILE_STATUS = Object.freeze({
 } as const);
 
 export const CD_HEALTH_SOURCE_KIND = Object.freeze({
-	EXTENSION_1: 1,
+	PROMETHEUS: 1,
 	HOBO_METERING: 2,
 	HTTP_JSON: 3,
-	EXTENSION_4: 4,
-	EXTENSION_5: 5,
-	EXTENSION_6: 6,
+	DATADOG: 4,
+	NEW_RELIC: 5,
+	CLOUDWATCH: 6,
 	HOBO_POSTURE: 7,
 } as const);
 
@@ -190,7 +190,7 @@ export type HealthSamplesLike = Readonly<{
 }>;
 
 export interface HealthSourceLike<TQuery, TCtx> {
-	readonly kind: number | string;
+	readonly kind: number;
 	query(
 		input: Readonly<{
 			query: TQuery;

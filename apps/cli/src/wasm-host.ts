@@ -46,7 +46,7 @@ export function probeWasmHostInstall(
 		wasm: "wasmtime OS-process sandboxes for private components" as const,
 		oci: "WASM-on-OCI scheduled on Kubernetes" as const,
 		"cloud-native":
-			"cloud-native host registry with explicitly registered providers" as const,
+			"multi-cloud host registry (aws/gcp/azure/vercel/cloudflare)" as const,
 	};
 
 	let lastError = "wasmtime not found";

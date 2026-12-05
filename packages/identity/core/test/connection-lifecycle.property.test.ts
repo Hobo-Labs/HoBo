@@ -37,7 +37,7 @@ describe("connection revocation histories", () => {
 					};
 					let service = new ConnectionService(options);
 					service.create({
-						provider: "task-service",
+						provider: "asana",
 						alias: "work",
 						subject: actor,
 						createdBy: actor,
@@ -98,7 +98,7 @@ describe("connection revocation histories", () => {
 						expect(
 							service.resolveForToken({
 								idOrAlias: "work",
-								provider: "task-service",
+								provider: "asana",
 								subject: actor,
 								scopes: ["tasks:read"],
 							}),

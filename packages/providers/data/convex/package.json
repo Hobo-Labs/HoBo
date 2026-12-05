@@ -1,8 +1,5 @@
 {
 	"name": "@hobo/data-convex",
-	"hobo": {
-		"delivery": "resolver"
-	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -11,10 +8,6 @@
 		"dist"
 	],
 	"exports": {
-    "./capability-profile": {
-      "types": "./dist/capability-profile.d.ts",
-      "default": "./dist/capability-profile.js"
-    },
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"

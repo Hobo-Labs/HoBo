@@ -29,8 +29,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/core": "workspace:*",
-		"@hobo/secrets-locators": "workspace:*"
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29"

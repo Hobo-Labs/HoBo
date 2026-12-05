@@ -10,6 +10,7 @@ import {
 } from "../lib/pnpm-lockfile.mts";
 import type { ReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import { OCI_IMAGES_MANIFEST } from "../lib/release-oci-contract.mts";
+import { SDK_PACKAGES } from "./sdk-package-list.mts";
 import { RELEASE_OCI_STAGE_SPECS } from "./stage-release-oci-app.mts";
 
 const RELEASE_IMAGE_ORDER = [
@@ -53,8 +54,6 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 			"scripts/release/financial-sdk-acceptance-child.mts",
 			"scripts/release/fixtures/financial-sdk-scenario.json",
 			"scripts/release/bundle-sqlite-sdk.mts",
-			"scripts/release/bundle-connectivity-sdk.mts",
-			"scripts/release/bundle-station-yard-sdk.mts",
 			"scripts/ci/vendor-runtime-grounding.mts",
 			"scripts/release/bundle-cli-sdk.mts",
 			"scripts/release/bundle-cli-declarations.mts",
@@ -251,44 +250,7 @@ export type ImageInputs = {
 	readonly from: string;
 };
 
-const sdkListPaths = [
-	"scripts/release/sdk-package-list.mts",
-	"scripts/ci/sdk-package-list.mts",
-	"scripts/ci/stage-sdk-artifacts.mts",
-] as const;
-
-function revisionSdkPackages(roots: ReadonlyMap<string, string>): string[] {
-	const path = sdkListPaths.find((candidate) => roots.has(candidate));
-	if (!path)
-		throw new Error(
-			"release image hobo-sdk: this revision has no SDK package list",
-		);
-	const source = roots
-		.get(path)
-		?.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu, "");
-	const entries = source?.match(
-		/\bexport\s+const\s+SDK_PACKAGES\s*=\s*\[([^\]]*)\]/u,
-	)?.[1];
-	if (!entries)
-		throw new Error(
-			`release image hobo-sdk: expected an explicit SDK package list in ${path}`,
-		);
-	const names = new Set<string>();
-	for (const entry of entries.trim().replace(/,$/u, "").split(",")) {
-		const name = /^(["'])(@hobo\/[a-z0-9-]+)\1$/u.exec(entry.trim())?.[2];
-		if (!name || names.has(name))
-			throw new Error(
-				`release image hobo-sdk: invalid or duplicate SDK package in ${path}`,
-			);
-		names.add(name);
-	}
-	return [...names];
-}
-
-function imagePackages(
-	id: string,
-	roots: ReadonlyMap<string, string>,
-): readonly string[] {
+function imagePackages(id: string): readonly string[] {
 	const spec = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
 		([key]) => key === id,
 	)?.[1];
@@ -297,7 +259,7 @@ function imagePackages(
 		case "deploy":
 			return [spec.packageName];
 		case "sdk":
-			return revisionSdkPackages(roots);
+			return SDK_PACKAGES;
 		case "site":
 			return ["@hobo/site"];
 		case "mcp":
@@ -307,10 +269,9 @@ function imagePackages(
 
 export function imageInputs(
 	tree: RepoTree,
-	packagesOf?: (id: string) => readonly string[],
+	packagesOf: (id: string) => readonly string[] = imagePackages,
 ): Map<string, ImageInputs> {
 	const roots = tree.read([
-		...sdkListPaths,
 		"pnpm-lock.yaml",
 		"package.json",
 		"turbo.json",
@@ -364,14 +325,8 @@ export function imageInputs(
 	}
 
 	const neededDirs = new Set<string>();
-	const imageClosures = new Map<
-		(typeof manifest.images)[number],
-		Set<string>
-	>();
 	for (const image of manifest.images) {
-		const rootDirs = (
-			packagesOf?.(image.id) ?? imagePackages(image.id, roots)
-		).map((name) => {
+		const rootDirs = packagesOf(image.id).map((name) => {
 			const dir = dirByName.get(name);
 			if (!dir)
 				throw new Error(
@@ -379,9 +334,8 @@ export function imageInputs(
 				);
 			return dir;
 		});
-		const closure = importerClosure(lockfile, [".", ...rootDirs]);
-		imageClosures.set(image, closure);
-		for (const dir of closure) if (dir !== ".") neededDirs.add(dir);
+		for (const dir of importerClosure(lockfile, [".", ...rootDirs]))
+			if (dir !== ".") neededDirs.add(dir);
 	}
 
 	const filesByDir = new Map<string, [string, string][]>();
@@ -411,7 +365,16 @@ export function imageInputs(
 	}
 
 	const inputs = new Map<string, ImageInputs>();
-	for (const [image, closure] of imageClosures) {
+	for (const image of manifest.images) {
+		const rootDirs = packagesOf(image.id).map((name) => {
+			const dir = dirByName.get(name);
+			if (!dir)
+				throw new Error(
+					`release image ${image.id}: ${name} is not a pnpm-lock.yaml importer`,
+				);
+			return dir;
+		});
+		const closure = importerClosure(lockfile, [".", ...rootDirs]);
 		const packageDirs = [...closure].filter((dir) => dir !== ".").sort();
 		inputs.set(image.id, {
 			layer: sha256(

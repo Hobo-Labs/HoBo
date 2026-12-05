@@ -55,7 +55,6 @@ export interface CommandRunInput {
 }
 
 export interface CommandModule {
-	readonly help?: string;
 	readonly run: (input: CommandRunInput) => Promise<CommandResult>;
 
 	readonly implemented?: boolean;

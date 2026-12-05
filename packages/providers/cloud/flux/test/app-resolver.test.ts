@@ -378,8 +378,8 @@ describe("Flux app resolver (public FluxOS API, observation only)", () => {
 });
 
 describe("Flux traffic profile and coverage (I14)", () => {
-	it("preserves its provider ID, parses unchanged, in-process floor only", () => {
-		expect(FLUX_TRAFFIC_ROUTING_PROFILE.provider).toBe("flux");
+	it("kind 'other', parses unchanged, in-process floor only", () => {
+		expect(FLUX_TRAFFIC_ROUTING_PROFILE.provider).toBe("other");
 		expect(
 			parseTrafficRoutingProviderProfile(
 				JSON.parse(JSON.stringify(FLUX_TRAFFIC_ROUTING_PROFILE)),

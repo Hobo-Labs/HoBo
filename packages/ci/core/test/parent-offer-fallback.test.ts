@@ -12,7 +12,6 @@ import {
 	HostingQuoteSchema,
 } from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -276,7 +275,6 @@ async function sqliteScenario(
 		now: () => NOW,
 	});
 	const store = new LeaseStore(join(directory, "ci.sqlite"), undefined, {
-		providers: githubCiProviders,
 		sharedBudget: {
 			...actual,
 			reserve(lease, measurements) {

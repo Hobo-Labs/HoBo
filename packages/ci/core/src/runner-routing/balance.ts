@@ -70,6 +70,11 @@ export type RunnerDemand = Readonly<{
 	 * for public repositories, pull requests and isolated-only connections.
 	 */
 	isolationRequired: boolean;
+	/**
+	 * The label the job is already queued on. GitHub does not let a queued job
+	 * change `runs-on`, so only a member serving that label can still take it.
+	 * Absent for a job that has not been queued yet.
+	 */
 	queuedOnLabel?: string;
 	queueDurationMs?: number;
 	attempt?: number;

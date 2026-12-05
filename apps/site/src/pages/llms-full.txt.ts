@@ -1,6 +1,5 @@
 import type { APIRoute } from "astro";
 import { nav } from "../nav";
-import deploymentRuntime from "../reference/deployment-runtime.md?raw";
 
 const pages = import.meta.glob<string>("./**/*.md", {
 	query: "?raw",
@@ -11,7 +10,6 @@ const pages = import.meta.glob<string>("./**/*.md", {
 const SITE = "https://tyler-r-kendrick.github.io/HoBo";
 
 const slugToFile = (slug: string) => {
-	if (slug === "/architecture/") return deploymentRuntime;
 	const trimmed = slug.replace(/^\/|\/$/g, "");
 	const index = `./${trimmed}/index.md`.replace(/^\.\/\/index/, "./index");
 	return pages[`./${trimmed}.md`] ?? pages[index];

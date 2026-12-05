@@ -55,8 +55,8 @@ describe("naming a camp", () => {
 		expect(camp("acme/prod").env).toBe("prod");
 	});
 
-	it("keeps the unplaced environment name", () => {
-		expect(camp("checkout-coop").id).toBe("checkout-coop");
+	it("strips a legacy provider suffix from the id", () => {
+		expect(camp("checkout-aws").id).toBe("checkout");
 	});
 
 	it("keeps a name that is only a provider word", () => {

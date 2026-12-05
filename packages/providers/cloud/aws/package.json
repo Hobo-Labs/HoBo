@@ -1,8 +1,5 @@
 {
 	"name": "@hobo/cloud-aws",
-	"hobo": {
-		"delivery": "resolver"
-	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -11,14 +8,6 @@
 		"dist"
 	],
 	"exports": {
-		"./route53": {
-			"types": "./dist/route53.d.ts",
-			"default": "./dist/route53.js"
-		},
-		"./route53-signing": {
-			"types": "./dist/route53-signing.d.ts",
-			"default": "./dist/route53-signing.js"
-		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
@@ -35,8 +24,6 @@
 		"test:deep": "vitest run --config vitest.deep.config.ts"
 	},
 	"dependencies": {
-		"@hobo/cloud-catalog": "workspace:*",
-		"@hobo/aws-sigv4": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	},

@@ -30,7 +30,7 @@ import "list"
 }
 
 #TrafficCoverage: {
-	kind: string & =~"\\S"
+	kind: "other"
 	offerings: []
 	fallbacks: []
 	absent: [...#AbsentTrafficOffering] & list.MinItems(17) & list.MaxItems(17)

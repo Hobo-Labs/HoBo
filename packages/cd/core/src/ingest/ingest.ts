@@ -11,7 +11,6 @@
 //
 // Every path authorizes `freight.record` for the effective principal before
 // the ledger records anything.
-
 import { clone, create, type JsonObject } from "@bufbuild/protobuf";
 import type { PrincipalRef } from "@hobo/core";
 import { parseProvenanceStatement } from "@hobo/registry";
@@ -43,7 +42,6 @@ import type {
 	Outcome,
 	ProvenanceVerifier,
 	Refusal,
-	RegistrySources,
 	TelemetrySink,
 	TrustedPublisherVerifier,
 } from "../ports.js";
@@ -57,7 +55,6 @@ export type FreightIngestDeps = CdBase & {
 	readonly publishers: TrustedPublisherVerifier;
 	readonly provenance: ProvenanceVerifier;
 	readonly sources: FreightSources;
-	readonly registrySources?: RegistrySources;
 	readonly authorizer: CdAuthorizer;
 	readonly telemetry?: TelemetrySink;
 };
@@ -246,7 +243,7 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 		if (!principal.ok) return principal;
 		const actx: CdContext = { ...ctx, principal: principal.value };
 		const artifacts = parsed.statement.subject.map((subject) =>
-			artifactFromSubject(subject.name, subject.sha256, deps.registrySources),
+			artifactFromSubject(subject.name, subject.sha256),
 		);
 		const pinned = (await deps.sources.list()).filter(
 			(source) => source.bindle === input.bindle,
@@ -365,11 +362,7 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 				return event;
 			}
 			const sources = await deps.sources.list();
-			const scheduledPolls = sourcesForPurl(
-				event.value.purl,
-				sources,
-				deps.registrySources,
-			);
+			const scheduledPolls = sourcesForPurl(event.value.purl, sources);
 			if (scheduledPolls.length > 0) {
 				await deps.sources.schedule(scheduledPolls, ctx);
 				emit(

@@ -1,6 +1,6 @@
 import type { TenantId } from "./tenant.js";
 
-export type OverlayProviderKind = string;
+export type OverlayProviderKind = "tailscale" | "netbird";
 
 export interface OverlayIdentity {
 	readonly nodeId: string;
@@ -26,19 +26,19 @@ export interface OverlayJoinResult {
 	readonly notes: readonly string[];
 }
 
-export interface SplitDnsConfig {
+export interface MagicDnsSplitConfig {
 	readonly domains: readonly string[];
 	readonly nameservers: readonly string[];
 	readonly tenantId: TenantId;
 }
 
-export interface SplitDnsResult {
+export interface MagicDnsSplitResult {
 	readonly applied: boolean;
 	readonly notes: readonly string[];
 	readonly domains: readonly string[];
 }
 
-export interface GatewayPublishOptions {
+export interface FunnelPublishOptions {
 	readonly tenantId: TenantId;
 	readonly backendUrl: string;
 	readonly localPort?: number;
@@ -46,7 +46,7 @@ export interface GatewayPublishOptions {
 	readonly emitProgress?: (message: string) => void;
 }
 
-export interface GatewayPublishResult {
+export interface FunnelPublishResult {
 	readonly enabled: boolean;
 	readonly confirmed?: boolean;
 	readonly gatewayHostname: string | null;
@@ -65,8 +65,6 @@ export interface OverlayNetwork {
 		readonly cloud?: string;
 		readonly overlayNetworkId?: string;
 	}): readonly string[];
-	configureSplitDns?(config: SplitDnsConfig): Promise<SplitDnsResult>;
-	publishGateway?(
-		options: GatewayPublishOptions,
-	): Promise<GatewayPublishResult>;
+	configureMagicDns?(config: MagicDnsSplitConfig): Promise<MagicDnsSplitResult>;
+	publishFunnel?(options: FunnelPublishOptions): Promise<FunnelPublishResult>;
 }

@@ -6,7 +6,6 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import { resolveBindlePlacement } from "../src/broker-runtime.js";
-import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
 
 describe("embedded Camp binding", () => {
 	async function place(campId: string) {
@@ -16,7 +15,7 @@ describe("embedded Camp binding", () => {
 			return await resolveBindlePlacement({
 				definition: bindle("camp-test", (b) => ({ api: b.api() })),
 				hoboHome,
-				yard: embeddedExecutionYard("local", "local"),
+				providerId: "@hobo/provider-local-host",
 				campId,
 			});
 		} finally {
@@ -47,7 +46,7 @@ describe("embedded Camp binding", () => {
 			const options = {
 				definition: bindle("camp-test", (b) => ({ api: b.api() })),
 				hoboHome,
-				yard: embeddedExecutionYard("local", "local"),
+				providerId: "@hobo/provider-local-host",
 				campId: "camp:blue",
 				emitProgress: () => {
 					changed = true;
@@ -73,7 +72,7 @@ describe("embedded Camp binding", () => {
 			const options = {
 				definition: bindle("camp-test", (b) => ({ api: b.api() })),
 				hoboHome,
-				yard: embeddedExecutionYard("local", "local"),
+				providerId: "@hobo/provider-local-host",
 				campId: "yard:foreign/camp:prod",
 				emitProgress: () => {
 					options.campId = "camp:blue";
@@ -105,7 +104,7 @@ describe("embedded Camp binding", () => {
 						const result = await resolveBindlePlacement({
 							definition,
 							hoboHome,
-							yard: embeddedExecutionYard("local", "local"),
+							providerId: "@hobo/provider-local-host",
 							campId,
 						});
 						expect(result.outcome).toBe("resolved");

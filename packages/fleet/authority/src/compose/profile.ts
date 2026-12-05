@@ -2,16 +2,18 @@ import { randomBytes } from "node:crypto";
 import { create, fromBinary } from "@bufbuild/protobuf";
 import { createMeteringBus } from "@hobo/core";
 import {
+	createNetbirdCredentialMinter,
+	createTailscaleCredentialMinter,
+} from "@hobo/fleet-connectivity";
+import {
 	type AuthorityBus,
 	type AuthorityDeps,
 	type Clock,
 	type FleetEventStore,
 	type FleetLog,
-	type IdentityAssertionVerifier,
 	type Outcome,
 	type OverlayCredentialMinter,
 	type SignInProvider,
-	type SignInProviderFactory,
 	type Subscription,
 	type TrustRecord,
 	TrustRecordSchema,
@@ -27,6 +29,7 @@ import {
 	type SecretsPort,
 } from "@hobo/identity-core";
 import { createAccountVerifier, parsePrincipal } from "../identity/accounts.js";
+import { createIdentityAssertionVerifier } from "../identity/assertions.js";
 import { createPolicyDecisionRecorder } from "../identity/decisions.js";
 import {
 	combineDirectories,
@@ -35,6 +38,9 @@ import {
 } from "../identity/directory.js";
 import { createJwtCredentialIssuer } from "../identity/issuer.js";
 import { createTagPolicyEngine } from "../identity/policy.js";
+import { createAtprotoSignInProvider } from "../signin/atproto.js";
+import { createGithubSignInProvider } from "../signin/github.js";
+import { createOidcSignInProvider } from "../signin/oidc.js";
 import { type AuthorityRuntime, assembleAuthority } from "./assemble.js";
 import type { AuthorityConfig } from "./config.js";
 import {
@@ -48,28 +54,6 @@ import {
 const KEY_REFRESH_MS = 60_000;
 
 export type ProfileAdapters = Readonly<{
-	signInFactories?: ReadonlyMap<string, SignInProviderFactory>;
-	createAssertionVerifier: (
-		options: Readonly<{
-			issuers: readonly Readonly<{
-				issuer: string;
-				jwksUri?: string | undefined;
-			}>[];
-			fetch: typeof fetch;
-			now: Clock;
-		}>,
-	) => IdentityAssertionVerifier;
-	overlayFactories?: ReadonlyMap<
-		string,
-		(
-			input: Readonly<{
-				apiBase: string;
-				organisation: string;
-				credential: () => Promise<string>;
-				fetch: typeof fetch;
-			}>,
-		) => OverlayCredentialMinter
-	>;
 	secrets: SecretsPort;
 	fetch: typeof fetch;
 	now: Clock;
@@ -112,47 +96,49 @@ async function secretOrEmpty(
 function signInProviders(
 	config: AuthorityConfig,
 	adapters: ProfileAdapters,
-): Outcome<readonly SignInProvider[]> {
-	const providers: SignInProvider[] = [];
-	for (const entry of config.record.signIn) {
-		const factory = adapters.signInFactories?.get(entry.id);
-		if (!factory)
-			return failure(`no sign-in provider imported for ${entry.id}`);
-		providers.push(
-			factory({
+): readonly SignInProvider[] {
+	const secret = (name: string) => async () => {
+		const value = await requireSecret(adapters.secrets, name);
+		if (!value.ok) throw new Error(value.error.message);
+		return value.value;
+	};
+	return config.record.signIn.map((entry): SignInProvider => {
+		if (entry.id === "github")
+			return createGithubSignInProvider({
 				clientId: entry.clientId,
-				issuer: entry.issuer,
-				clientSecret: entry.clientSecretSecret.length
-					? async () => {
-							const value = await requireSecret(
-								adapters.secrets,
-								entry.clientSecretSecret,
-							);
-							if (!value.ok) throw new Error(value.error.message);
-							return value.value;
-						}
-					: undefined,
-				scopes: entry.scopes.length ? entry.scopes : undefined,
-				principalClaim: entry.principalClaim || undefined,
-				webBase: entry.webBase || undefined,
-				apiBase: entry.apiBase || undefined,
+				clientSecret: secret(entry.clientSecretSecret),
+				webBase: entry.webBase.length > 0 ? entry.webBase : undefined,
+				apiBase: entry.apiBase.length > 0 ? entry.apiBase : undefined,
+				fetch: adapters.fetch,
+			});
+		if (entry.id === "atproto")
+			return createAtprotoSignInProvider({
+				authorizationServer: entry.issuer,
+				clientId: entry.clientId,
 				fetch: adapters.fetch,
 				now: adapters.now,
-			}),
-		);
-	}
-	return { ok: true, value: providers };
+			});
+		return createOidcSignInProvider({
+			issuer: entry.issuer,
+			clientId: entry.clientId,
+			clientSecret:
+				entry.clientSecretSecret.length > 0
+					? secret(entry.clientSecretSecret)
+					: undefined,
+			scopes: entry.scopes.length > 0 ? entry.scopes : undefined,
+			principalClaim:
+				entry.principalClaim.length > 0 ? entry.principalClaim : undefined,
+			fetch: adapters.fetch,
+			now: adapters.now,
+		});
+	});
 }
 
 function overlayMinters(
 	config: AuthorityConfig,
 	adapters: ProfileAdapters,
-): Outcome<readonly OverlayCredentialMinter[]> {
-	const minters: OverlayCredentialMinter[] = [];
-	for (const entry of config.record.overlay) {
-		const factory = adapters.overlayFactories?.get(entry.provider);
-		if (!factory)
-			return failure(`no overlay provider imported for ${entry.provider}`);
+): readonly OverlayCredentialMinter[] {
+	return config.record.overlay.map((entry) => {
 		const options = {
 			apiBase: entry.apiBase,
 			organisation: entry.organisation,
@@ -166,9 +152,10 @@ function overlayMinters(
 			},
 			fetch: adapters.fetch,
 		};
-		minters.push(factory(options));
-	}
-	return { ok: true, value: minters };
+		return entry.provider === "tailscale"
+			? createTailscaleCredentialMinter(options)
+			: createNetbirdCredentialMinter(options);
+	});
 }
 
 export async function composeAuthority(
@@ -176,10 +163,6 @@ export async function composeAuthority(
 	adapters: ProfileAdapters,
 ): Promise<Outcome<ComposedAuthority>> {
 	const { secrets, now, log } = adapters;
-	const signIn = signInProviders(config, adapters);
-	if (!signIn.ok) return signIn;
-	const minters = overlayMinters(config, adapters);
-	if (!minters.ok) return minters;
 	const credentials = await requireSecret(
 		secrets,
 		config.natsCredentialsSecret,
@@ -274,8 +257,8 @@ export async function composeAuthority(
 			),
 		]),
 		accounts: createAccountVerifier(config.tenant, accounts),
-		signIn: signIn.value,
-		assertions: adapters.createAssertionVerifier({
+		signIn: signInProviders(config, adapters),
+		assertions: createIdentityAssertionVerifier({
 			issuers: config.record.oidcIssuers.map((entry) => ({
 				issuer: entry.issuer,
 				jwksUri: entry.jwksUri.length > 0 ? entry.jwksUri : undefined,
@@ -285,7 +268,7 @@ export async function composeAuthority(
 		}),
 		recordSigner: followingSigner(record.value),
 		metering: createMeteringBus(),
-		overlayMinters: minters.value,
+		overlayMinters: overlayMinters(config, adapters),
 		incarnation: incarnation(),
 		now,
 		log,

@@ -1,15 +1,12 @@
 import { create } from "@bufbuild/protobuf";
-import { RelayJobAnswerSchema } from "@hobo/ci-core";
+import { answerRelayJob, RelayJobAnswerSchema } from "@hobo/ci-core";
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
-} from "@hobo/ci-core/runner-order/testing";
-import { describe, expect, it } from "vitest";
-import { answerRelayJob } from "../src/runner-order-catalog.js";
-import {
 	InMemoryRunnerOrderSource,
 	testRelayJobMessage,
-} from "../src/runner-order-testing.js";
+} from "@hobo/ci-core/runner-order/testing";
+import { describe, expect, it } from "vitest";
 import {
 	InMemoryRunnerService,
 	runnerServiceClientConformance,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import {
 	acceptOffer,
 	assertOfferIsSecretFree,
@@ -6,6 +7,7 @@ import {
 	canonicalOfferBytes,
 	compileRecipe,
 	type DeploymentOffer,
+	findStandardRecipe,
 	OfferSecretLeakError,
 	offerDigest,
 	parseDeploymentRequest,
@@ -14,7 +16,6 @@ import {
 	type SolutionRecipe,
 	verifyAcceptance,
 } from "../src/index.js";
-import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	capabilityFor,

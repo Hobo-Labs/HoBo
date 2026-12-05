@@ -1,6 +1,5 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	LeaseSchema,
@@ -58,7 +57,7 @@ function account() {
 describe("Sandbox composite costs", () => {
 	it("reserves the full CPU, memory, creation, proxy, network and host charges", () => {
 		expect(sandboxReservationMicros(pricing(), 60, 10)).toBe(9_096_771);
-		const picked = route(account(), [], at, { providers: githubCiProviders });
+		const picked = route(account(), [], at);
 		expect(picked?.paidMicros).toBe(9_096_771);
 		expect(picked?.freeMinutes).toBe(0);
 	});
@@ -97,26 +96,26 @@ describe("Sandbox composite costs", () => {
 		const o = a.offers[0];
 		if (!o) throw new Error("missing fixture");
 		o.sandboxPricing = undefined;
-		expect(route(a, [], at, { providers: githubCiProviders })).toBeUndefined();
+		expect(route(a, [], at)).toBeUndefined();
 		o.sandboxPricing = pricing();
 		o.sandboxPricing.memoryMb = 1024;
-		expect(route(a, [], at, { providers: githubCiProviders })).toBeUndefined();
+		expect(route(a, [], at)).toBeUndefined();
 		o.sandboxPricing = pricing();
 		o.freeMinutes = 60;
-		expect(route(a, [], at, { providers: githubCiProviders })).toBeUndefined();
+		expect(route(a, [], at)).toBeUndefined();
 		o.freeMinutes = 0;
 		o.validUntil = "2026-10-26T12:30:00Z";
-		expect(route(a, [], at, { providers: githubCiProviders })).toBeUndefined();
+		expect(route(a, [], at)).toBeUndefined();
 	});
 	it("applies the total composite reservation to the account and provider budgets", () => {
 		const a = account();
 		a.budgetMicros = 9_096_770;
-		expect(route(a, [], at, { providers: githubCiProviders })).toBeUndefined();
+		expect(route(a, [], at)).toBeUndefined();
 		a.budgetMicros = 20_000_000;
 		const offer = a.offers[0];
 		if (!offer) throw new Error("missing fixture");
 		offer.budgetMicros = 9_096_770;
-		expect(route(a, [], at, { providers: githubCiProviders })).toBeUndefined();
+		expect(route(a, [], at)).toBeUndefined();
 	});
 	it("requires evidence to cover the extra proxy VM duration", () => {
 		const a = account();
@@ -136,11 +135,9 @@ describe("Sandbox composite costs", () => {
 		});
 		offer.priceMicrosPerMinute = 0;
 		offer.validUntil = "2026-10-26T13:00:59.999Z";
-		expect(route(a, [], at, { providers: githubCiProviders })).toBeUndefined();
+		expect(route(a, [], at)).toBeUndefined();
 		offer.validUntil = "2026-10-26T13:01:00Z";
-		expect(route(a, [], at, { providers: githubCiProviders })?.offer.id).toBe(
-			"sandbox",
-		);
+		expect(route(a, [], at)?.offer.id).toBe("sandbox");
 	});
 	it("rejects values whose total cannot be represented as safe integer micros", () => {
 		const p = pricing();
@@ -163,7 +160,7 @@ describe("Sandbox composite costs", () => {
 			proxyBytes: 1_000_000_000,
 			proxySessions: 1,
 		});
-		const first = route(a, [], at, { providers: githubCiProviders });
+		const first = route(a, [], at);
 		expect(first?.paidMicros).toBe(20);
 		expect(first?.sandboxReservedAllowance?.cpuVcpuMs).toBe(7_200_000);
 		const active = create(LeaseSchema, {
@@ -173,7 +170,7 @@ describe("Sandbox composite costs", () => {
 			state: "reserved",
 			sandboxReservedAllowance: first?.sandboxReservedAllowance,
 		});
-		const second = route(a, [active], at, { providers: githubCiProviders });
+		const second = route(a, [active], at);
 		expect(second?.paidMicros).toBe(9_096_171);
 		expect(second?.sandboxReservedAllowance?.cpuVcpuMs).toBe(0);
 		const settlement = sandboxUsageQuote(
@@ -198,7 +195,7 @@ describe("Sandbox composite costs", () => {
 			sandboxUsedAllowance: settlement.usedAllowance,
 			usageCompletedAt: "2026-10-26T11:30:00Z",
 		});
-		const after = route(a, [complete], at, { providers: githubCiProviders });
+		const after = route(a, [complete], at);
 		expect(after?.sandboxReservedAllowance?.cpuVcpuMs).toBe(3_600_000);
 		expect(after?.sandboxReservedAllowance?.creations).toBe(0);
 	});
@@ -210,9 +207,9 @@ describe("Sandbox composite costs", () => {
 			cpuVcpuMs: 7_200_000,
 		});
 		a.offers.push(create(OfferSchema, { ...offer, id: "second" }));
-		expect(route(a, [], at, { providers: githubCiProviders })).toBeUndefined();
+		expect(route(a, [], at)).toBeUndefined();
 		a.offers.reverse();
-		expect(route(a, [], at, { providers: githubCiProviders })).toBeUndefined();
+		expect(route(a, [], at)).toBeUndefined();
 	});
 	it("never consumes free units beyond the reservation or an absent snapshot", () => {
 		const quote = sandboxUsageQuote(
@@ -262,7 +259,7 @@ describe("Sandbox composite costs", () => {
 			proxySessions: 1,
 			proxyControlCalls: 100,
 		});
-		const first = route(a, [], at, { providers: githubCiProviders });
+		const first = route(a, [], at);
 		expect(first?.paidMicros).toBe(20);
 		expect(first?.sandboxReservedAllowance?.creations).toBe(2);
 		expect(first?.sandboxReservedAllowance?.proxyControlCalls).toBe(100);
@@ -274,7 +271,7 @@ describe("Sandbox composite costs", () => {
 			sandboxReservedAllowance: first?.sandboxReservedAllowance,
 			reservedPaidMicros: 20,
 		});
-		const second = route(a, [active], at, { providers: githubCiProviders });
+		const second = route(a, [active], at);
 		expect(second?.paidMicros).toBe(14_195_372);
 		expect(second?.sandboxReservedAllowance?.creations).toBe(0);
 		expect(second?.sandboxReservedAllowance?.proxyControlCalls).toBe(0);
@@ -315,7 +312,7 @@ describe("Sandbox composite costs", () => {
 				validUntil: "2026-10-26T14:00:00Z",
 			}),
 		);
-		const first = route(a, [], at, { providers: githubCiProviders });
+		const first = route(a, [], at);
 		expect(first?.offer.id).toBe("sandbox");
 		expect(first?.sandboxReservedAllowance?.proxyControlCalls).toBe(100);
 		const held = create(LeaseSchema, {
@@ -325,9 +322,7 @@ describe("Sandbox composite costs", () => {
 			sandboxReservedAllowance: first?.sandboxReservedAllowance,
 			reservedPaidMicros: first?.paidMicros,
 		});
-		expect(
-			route(a, [held], at, { providers: githubCiProviders })?.offer.id,
-		).toBe("paid");
+		expect(route(a, [held], at)?.offer.id).toBe("paid");
 	});
 	it("settles both sessions and refuses missing proxy usage", () => {
 		const p = pricing();

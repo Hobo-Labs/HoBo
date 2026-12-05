@@ -1,5 +1,4 @@
 import { clone } from "@bufbuild/protobuf";
-import { containsProviderCredential } from "@hobo/secrets-locators/credential-patterns";
 import {
 	ArtifactKind,
 	AssemblyRule,
@@ -12,10 +11,11 @@ import {
 	SubscriptionRecordSchema,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS, SOURCE_SCHEMA } from "../events.js";
-import type { Outcome, RegistrySources } from "../ports.js";
+import type { Outcome } from "../ports.js";
 import { gitSelectionAllowed } from "./drivers/git.js";
 import { safeHttpsUrl } from "./drivers/http-index.js";
 import { parseOciLocator } from "./drivers/oci.js";
+import { parsePackageLocator } from "./drivers/packages.js";
 import { reason, SOURCE_REASON } from "./reasons.js";
 import { compilePattern, parseSemverRange } from "./selection.js";
 
@@ -29,6 +29,10 @@ const MAX_TEXT = 1024;
 // Credential shapes that must never enter a record (I9): refused, not redacted.
 const SECRET_PATTERNS: readonly RegExp[] = [
 	/[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i,
+	/\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
+	/\bgithub_pat_[A-Za-z0-9_]{30,}\b/,
+	/\bglpat-[A-Za-z0-9_-]{20,}\b/,
+	/\bAKIA[0-9A-Z]{16}\b/,
 	/-----BEGIN [A-Z ]*PRIVATE KEY-----/,
 	/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
 ];
@@ -73,10 +77,7 @@ function checkText(
 		reasons.push(
 			invalid(subject, `${subject} contains control characters`, "remove them"),
 		);
-	else if (
-		containsProviderCredential(value) ||
-		SECRET_PATTERNS.some((pattern) => pattern.test(value))
-	) {
+	else if (SECRET_PATTERNS.some((pattern) => pattern.test(value))) {
 		reasons.push(
 			invalid(
 				subject,
@@ -128,11 +129,10 @@ function checkLocator(
 	at: string,
 	item: SubscriptionRecord,
 	reasons: ReasonRecord[],
-	registrySources?: RegistrySources,
 ): void {
 	switch (item.kind) {
 		case SubscriptionKind.OCI_REPOSITORY: {
-			const parsed = parseOciLocator(item.locator, registrySources);
+			const parsed = parseOciLocator(item.locator);
 			if (!parsed.ok)
 				reasons.push(
 					...parsed.reasons.map((r) => ({ ...r, subject: `${at}.locator` })),
@@ -140,16 +140,8 @@ function checkLocator(
 			break;
 		}
 		case SubscriptionKind.PACKAGE_REGISTRY: {
-			if (registrySources)
-				reasons.push(...registrySources.validatePackage(item));
-			else
-				reasons.push(
-					invalid(
-						at,
-						"No package registry adapter is configured.",
-						"Import the registry adapter for this subscription.",
-					),
-				);
+			const parsed = parsePackageLocator(item);
+			if (!parsed.ok) reasons.push(...parsed.reasons);
 			break;
 		}
 		case SubscriptionKind.GIT_REPOSITORY:
@@ -186,7 +178,6 @@ function normalizeSubscription(
 	input: SubscriptionRecord,
 	index: number,
 	reasons: ReasonRecord[],
-	registrySources?: RegistrySources,
 ): SubscriptionRecord {
 	const item = clone(SubscriptionRecordSchema, input);
 	const at = `subscriptions[${index}]`;
@@ -233,7 +224,7 @@ function normalizeSubscription(
 	}
 	checkText(`${at}.locator`, item.locator, reasons);
 	checkText(`${at}.artifactName`, item.artifactName, reasons);
-	checkLocator(at, item, reasons, registrySources);
+	checkLocator(at, item, reasons);
 	checkSelection(at, item, reasons);
 	if (item.branch !== "" && item.kind !== SubscriptionKind.GIT_REPOSITORY) {
 		reasons.push(
@@ -309,7 +300,7 @@ function normalizeSubscription(
 			invalid(
 				`${at}.credentialRef`,
 				"credentialRef must be a reference name, not a credential",
-				"name the credential (e.g. registry/read-only)",
+				"name the credential (e.g. registry/ghcr-ro)",
 			),
 		);
 	}
@@ -377,7 +368,6 @@ function normalizeSubscription(
 export function parseFreightSource(
 	input: FreightSourceRecord,
 	definedBy: string,
-	registrySources?: RegistrySources,
 ): Outcome<FreightSourceRecord> {
 	const reasons: ReasonRecord[] = [];
 	const source = clone(FreightSourceRecordSchema, input);
@@ -414,7 +404,7 @@ export function parseFreightSource(
 		);
 	}
 	source.subscriptions = source.subscriptions.map((item, index) =>
-		normalizeSubscription(source, item, index, reasons, registrySources),
+		normalizeSubscription(source, item, index, reasons),
 	);
 	const names = source.subscriptions.map((item) => item.name);
 	if (new Set(names).size !== names.length) {

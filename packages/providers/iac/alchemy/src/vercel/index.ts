@@ -1,4 +1,13 @@
 export {
+	type BudgetRoutingDecision,
+	DualCloudBudgetRouterError,
+	type DualCloudEdgeProvider,
+	type DualCloudServiceOffer,
+	declareVercelServiceStack,
+	selectDualCloudBudgetTarget,
+	type VercelServiceStackInput,
+} from "./dual-cloud.js";
+export {
 	VercelAlias,
 	type VercelAliasAttr,
 	type VercelAliasProps,
@@ -19,7 +28,3 @@ export {
 	type VercelServiceDeploymentProps,
 	VercelServiceDeploymentProvider,
 } from "./provider.js";
-export {
-	declareVercelServiceStack,
-	type VercelServiceStackInput,
-} from "./service-stack.js";

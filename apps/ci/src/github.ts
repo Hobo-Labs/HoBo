@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
+
 import {
 	createGithubAppManifest,
 	githubAppManifestJson,
@@ -7,15 +8,11 @@ import {
 } from "@hobo/ci-gh-actions";
 import type { TrustedVault } from "@hobo/core";
 import {
+	type ConnectFlow,
+	type ConnectStep,
 	DEFAULT_SECRET_STORES,
-	GITHUB_APP_FORM_ORIGIN,
-	githubConsent,
-} from "@hobo/secrets-claim-adapters/connect";
-import type {
-	ConnectFlow,
-	ConnectStep,
-	FlowTransition,
-	SecretStoreOption,
+	type FlowTransition,
+	type SecretStoreOption,
 } from "@hobo/ui-connect";
 import { z } from "zod";
 
@@ -81,15 +78,7 @@ function failed(
 	message: string,
 	remediation: readonly string[],
 ): FlowTransition {
-	return {
-		step: {
-			kind: "failed",
-			provider: "github",
-			providerLabel: "GitHub",
-			message,
-			remediation,
-		},
-	};
+	return { step: { kind: "failed", provider: "github", message, remediation } };
 }
 
 export type GithubAppExpectation = Readonly<{
@@ -177,7 +166,6 @@ function connected(
 	return {
 		kind: "connected",
 		provider: "github",
-		providerLabel: "GitHub",
 		store: store.id,
 		references: GITHUB_APP_CREDENTIAL_KEYS.map((key) => store.reference(key)),
 		nextHint: "hobo ci up continues in your terminal.",
@@ -211,11 +199,9 @@ export function createGithubConnectFlow(
 	let outcome: "created" | "unchanged" | undefined;
 
 	return {
-		formPostOrigins: [GITHUB_APP_FORM_ORIGIN],
 		initial: {
 			kind: "choose-secret-store",
 			provider: "github",
-			providerLabel: "GitHub",
 			stores: options.stores ?? DEFAULT_SECRET_STORES,
 		},
 		outcome: () => outcome,
@@ -265,11 +251,17 @@ export function createGithubConnectFlow(
 					return { step: connected(store, undefined) };
 				}
 				return {
-					step: githubConsent(appName, options.owner.login, store.id),
+					step: {
+						kind: "create-github-app",
+						provider: "github",
+						appName,
+						owner: options.owner.login,
+						store: store.id,
+					},
 				};
 			}
 			// connect.start: post the reviewed manifest to GitHub.
-			if (current.kind !== "provider-consent" || store === undefined)
+			if (current.kind !== "create-github-app" || store === undefined)
 				return { step: current };
 			state = (
 				options.randomState ?? (() => randomBytes(32).toString("base64url"))
@@ -286,8 +278,8 @@ export function createGithubConnectFlow(
 			// organization's (the person must be able to manage its Apps).
 			const action_ = new URL(
 				options.owner.kind === "Organization"
-					? `${GITHUB_APP_FORM_ORIGIN}/organizations/${encodeURIComponent(options.owner.login)}/settings/apps/new`
-					: `${GITHUB_APP_FORM_ORIGIN}/settings/apps/new`,
+					? `https://github.com/organizations/${encodeURIComponent(options.owner.login)}/settings/apps/new`
+					: "https://github.com/settings/apps/new",
 			);
 			action_.searchParams.set("state", state);
 			return {
@@ -302,7 +294,7 @@ export function createGithubConnectFlow(
 
 		async onCallback(query, current) {
 			if (
-				current.kind !== "provider-consent" ||
+				current.kind !== "create-github-app" ||
 				store === undefined ||
 				state === undefined
 			)

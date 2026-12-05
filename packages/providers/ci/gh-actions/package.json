@@ -89,38 +89,6 @@
     "./provider-usage": {
       "types": "./dist/provider-usage/index.d.ts",
       "default": "./dist/provider-usage/index.js"
-    },
-    "./runner-financial-catalog": {
-      "types": "./dist/runner-financial-catalog.d.ts",
-      "default": "./dist/runner-financial-catalog.js"
-    },
-    "./provider-allocation": {
-      "types": "./dist/provider-allocation.d.ts",
-      "default": "./dist/provider-allocation.js"
-    },
-    "./provider-contracts": {
-      "types": "./dist/provider-contracts.d.ts",
-      "default": "./dist/provider-contracts.js"
-    },
-    "./runner-order-catalog": {
-      "types": "./dist/runner-order-catalog.d.ts",
-      "default": "./dist/runner-order-catalog.js"
-    },
-    "./runner-order-testing": {
-      "types": "./dist/runner-order-testing.d.ts",
-      "default": "./dist/runner-order-testing.js"
-    },
-    "./runner-tiers": {
-      "types": "./dist/runner-tiers.d.ts",
-      "default": "./dist/runner-tiers.js"
-    },
-    "./fleet/wire": {
-      "types": "./dist/fleet/wire.d.ts",
-      "default": "./dist/fleet/wire.js"
-    },
-    "./runner-usage": {
-      "types": "./dist/runner-usage.d.ts",
-      "default": "./dist/runner-usage.js"
     }
   },
   "scripts": {
@@ -162,9 +130,7 @@
     "@modelcontextprotocol/sdk": "1.30.0",
     "effect": "4.1.4",
     "yaml": "2.9.0",
-    "zod": "^4.1.13",
-    "@hobo/secrets-locators": "workspace:*",
-    "@hobo/ci-runner-catalog": "workspace:*"
+    "zod": "^4.1.13"
   },
   "peerDependencies": {
     "@alchemy.run/rivet": "2.0.0-beta.87",

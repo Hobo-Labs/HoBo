@@ -80,6 +80,8 @@ export const CdTopologyCampSchema: GenMessage<CdTopologyCamp> = /*@__PURE__*/
   messageDesc(file_cd_topology, 0);
 
 /**
+ * The part of a @hobo/yards Camp the topology reads.
+ *
  * @generated from message hobo.hobo.CdTopologyYardCamp
  */
 export type CdTopologyYardCamp = Message<"hobo.hobo.CdTopologyYardCamp"> & {
@@ -114,6 +116,8 @@ export const CdTopologyYardCampSchema: GenMessage<CdTopologyYardCamp> = /*@__PUR
   messageDesc(file_cd_topology, 1);
 
 /**
+ * The part of a @hobo/yards Yard the topology reads.
+ *
  * @generated from message hobo.hobo.CdTopologyYard
  */
 export type CdTopologyYard = Message<"hobo.hobo.CdTopologyYard"> & {

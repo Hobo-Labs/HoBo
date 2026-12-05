@@ -1,7 +1,12 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-conditional-empty-object-spread -- SQL row shape is validated before each cast; conformance tests cover transitions */
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { clone, create } from "@bufbuild/protobuf";
+import {
+	clone,
+	create,
+	fromJsonString,
+	toJsonString,
+} from "@bufbuild/protobuf";
 import { z } from "zod";
 import {
 	type AssignmentEvent,
@@ -33,8 +38,6 @@ import {
 import {
 	executionAccountId,
 	executionKeyId,
-	type RecordJsonCodec,
-	recordJson,
 	type ParsedCiDemand,
 	type ParsedControllerIncarnation,
 	type ParsedExecutionProfile,
@@ -90,10 +93,7 @@ function leaseDuration(value: number): void {
 export class SqliteStrictFleetStore implements StrictFleetStore {
 	private readonly db: DatabaseSync;
 
-	constructor(
-		path: string,
-		private readonly codec: RecordJsonCodec = recordJson,
-	) {
+	constructor(path: string) {
 		this.db = new DatabaseSync(path);
 		this.db.exec(`
 			PRAGMA foreign_keys = ON;
@@ -233,86 +233,82 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		});
 		this.db
 			.prepare("INSERT INTO fleet_events(id,body) VALUES(?,?)")
-			.run(id, this.codec.write(AssignmentEventSchema, event));
+			.run(id, toJsonString(AssignmentEventSchema, event));
 	}
 
 	private demandInside(key: string): CiDemand | undefined {
 		const row = this.db
 			.prepare("SELECT body FROM fleet_demands WHERE key=?")
 			.get(key);
-		return row ? this.codec.read(CiDemandSchema, body(row)) : undefined;
+		return row ? fromJsonString(CiDemandSchema, body(row)) : undefined;
 	}
 
 	private slotInside(id: string): RunnerSlot | undefined {
 		const row = this.db
 			.prepare("SELECT body FROM fleet_runner_slots WHERE id=?")
 			.get(id);
-		return row ? this.codec.read(RunnerSlotSchema, body(row)) : undefined;
+		return row ? fromJsonString(RunnerSlotSchema, body(row)) : undefined;
 	}
 
 	private claimInside(key: string): ExecutionClaim | undefined {
 		const row = this.db
 			.prepare("SELECT body FROM fleet_execution_claims WHERE key=?")
 			.get(key);
-		return row ? this.codec.read(ExecutionClaimSchema, body(row)) : undefined;
+		return row ? fromJsonString(ExecutionClaimSchema, body(row)) : undefined;
 	}
 
 	private claimByIdInside(id: string): ExecutionClaim | undefined {
 		const row = this.db
 			.prepare("SELECT body FROM fleet_execution_claims WHERE id=?")
 			.get(id);
-		return row ? this.codec.read(ExecutionClaimSchema, body(row)) : undefined;
+		return row ? fromJsonString(ExecutionClaimSchema, body(row)) : undefined;
 	}
 
 	private capacityInside(id: string): CapacityGroup | undefined {
 		const row = this.db
 			.prepare("SELECT body FROM fleet_capacity_groups WHERE id=?")
 			.get(id);
-		return row ? this.codec.read(CapacityGroupSchema, body(row)) : undefined;
+		return row ? fromJsonString(CapacityGroupSchema, body(row)) : undefined;
 	}
 
 	private effectInside(id: string): Effect | undefined {
 		const row = this.db
 			.prepare("SELECT body FROM fleet_effects WHERE id=?")
 			.get(id);
-		return row ? this.codec.read(EffectSchema, body(row)) : undefined;
+		return row ? fromJsonString(EffectSchema, body(row)) : undefined;
 	}
 
 	private offerInside(id: string): OfferAdmission | undefined {
 		const row = this.db
 			.prepare("SELECT body FROM fleet_offers WHERE offer_id=?")
 			.get(id);
-		return row ? this.codec.read(OfferAdmissionSchema, body(row)) : undefined;
+		return row ? fromJsonString(OfferAdmissionSchema, body(row)) : undefined;
 	}
 
 	private profileInside(id: string): ExecutionProfile | undefined {
 		const row = this.db
 			.prepare("SELECT body FROM fleet_profiles WHERE id=?")
 			.get(id);
-		return row ? this.codec.read(ExecutionProfileSchema, body(row)) : undefined;
+		return row ? fromJsonString(ExecutionProfileSchema, body(row)) : undefined;
 	}
 
 	private saveDemand(demand: CiDemand): void {
-		const key = executionKeyId(demand.key, this.codec);
+		const key = executionKeyId(demand.key);
 		this.db
 			.prepare("UPDATE fleet_demands SET state=?,body=? WHERE key=?")
-			.run(demand.state, this.codec.write(CiDemandSchema, demand), key);
+			.run(demand.state, toJsonString(CiDemandSchema, demand), key);
 	}
 
 	private saveSlot(slot: RunnerSlot): void {
 		this.db
 			.prepare("UPDATE fleet_runner_slots SET state=?,body=? WHERE id=?")
-			.run(slot.state, this.codec.write(RunnerSlotSchema, slot), slot.id);
+			.run(slot.state, toJsonString(RunnerSlotSchema, slot), slot.id);
 	}
 
 	private saveClaim(claim: ExecutionClaim): void {
 		this.db
 			.prepare("UPDATE fleet_execution_claims SET state=?,body=? WHERE id=?")
-			.run(
-				claim.state,
-				this.codec.write(ExecutionClaimSchema, claim),
-				claim.id,
-			);
+			.run(claim.state, toJsonString(ExecutionClaimSchema, claim), claim.id);
 	}
 
 	private saveCapacity(group: CapacityGroup): void {
@@ -325,7 +321,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				group.reservedUnits,
 				group.seq,
 				group.state,
-				this.codec.write(CapacityGroupSchema, group),
+				toJsonString(CapacityGroupSchema, group),
 				group.id,
 			);
 	}
@@ -333,24 +329,20 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	private saveEffect(effect: Effect): void {
 		this.db
 			.prepare("UPDATE fleet_effects SET state=?,body=? WHERE id=?")
-			.run(effect.state, this.codec.write(EffectSchema, effect), effect.id);
+			.run(effect.state, toJsonString(EffectSchema, effect), effect.id);
 	}
 
 	private saveOutbox(outbox: Outbox): void {
 		this.db
 			.prepare("UPDATE fleet_outbox SET state=?,body=? WHERE effect_id=?")
-			.run(
-				outbox.state,
-				this.codec.write(OutboxSchema, outbox),
-				outbox.effectId,
-			);
+			.run(outbox.state, toJsonString(OutboxSchema, outbox), outbox.effectId);
 	}
 
 	private outboxInside(effectId: string): Outbox | undefined {
 		const row = this.db
 			.prepare("SELECT body FROM fleet_outbox WHERE effect_id=?")
 			.get(effectId);
-		return row ? this.codec.read(OutboxSchema, body(row)) : undefined;
+		return row ? fromJsonString(OutboxSchema, body(row)) : undefined;
 	}
 
 	createIncarnation(incarnation: ParsedControllerIncarnation): Promise<void> {
@@ -362,7 +354,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				)
 				.run(
 					incarnation.id,
-					this.codec.write(ControllerIncarnationSchema, incarnation),
+					toJsonString(ControllerIncarnationSchema, incarnation),
 				);
 			this.event(
 				AssignmentEventType.FLEET_EVENT_TYPE_CONTROLLER_INCARNATION_CREATED,
@@ -382,7 +374,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				.prepare("SELECT body FROM fleet_incarnations WHERE current=1")
 				.get();
 			return row
-				? this.codec.read(ControllerIncarnationSchema, body(row))
+				? fromJsonString(ControllerIncarnationSchema, body(row))
 				: undefined;
 		});
 	}
@@ -392,8 +384,8 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			const existing = this.profileInside(profile.id);
 			if (
 				existing &&
-				this.codec.write(ExecutionProfileSchema, existing) !==
-					this.codec.write(ExecutionProfileSchema, profile)
+				toJsonString(ExecutionProfileSchema, existing) !==
+					toJsonString(ExecutionProfileSchema, profile)
 			)
 				rejectFleet(
 					AssignmentRejectionCode.FLEET_REJECTION_CODE_PROFILE_INCOMPATIBLE,
@@ -403,7 +395,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				.prepare(
 					"INSERT INTO fleet_profiles(id,body) VALUES(?,?) ON CONFLICT(id) DO NOTHING",
 				)
-				.run(profile.id, this.codec.write(ExecutionProfileSchema, profile));
+				.run(profile.id, toJsonString(ExecutionProfileSchema, profile));
 		});
 	}
 
@@ -424,7 +416,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					offer.observationHash,
 					offer.policyRevision,
 					offer.state,
-					this.codec.write(OfferAdmissionSchema, offer),
+					toJsonString(OfferAdmissionSchema, offer),
 				);
 		});
 	}
@@ -451,7 +443,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 						group.reservedUnits,
 						group.seq,
 						group.state,
-						this.codec.write(CapacityGroupSchema, group),
+						toJsonString(CapacityGroupSchema, group),
 					);
 				return group;
 			}
@@ -477,7 +469,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				.run(
 					updated.approvedUnits,
 					updated.state,
-					this.codec.write(CapacityGroupSchema, updated),
+					toJsonString(CapacityGroupSchema, updated),
 					group.id,
 					group.seq,
 					group.reservedUnits,
@@ -503,7 +495,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		demand: ParsedCiDemand,
 	): Promise<{ demand: CiDemand; duplicate: boolean }> {
 		return this.tx(() => {
-			const key = executionKeyId(demand.key, this.codec);
+			const key = executionKeyId(demand.key);
 			for (const deliveryId of demand.sourceDeliveryIds) {
 				const row = this.db
 					.prepare(
@@ -528,7 +520,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 						demand.state,
 						demand.policyRevision,
 						demand.requiredProfileId,
-						this.codec.write(CiDemandSchema, demand),
+						toJsonString(CiDemandSchema, demand),
 					);
 				for (const deliveryId of demand.sourceDeliveryIds)
 					this.db
@@ -597,7 +589,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
 					"invalid capacity sequence",
 				);
-			const key = executionKeyId(input.demandKey, this.codec);
+			const key = executionKeyId(input.demandKey);
 			const demand = this.demandInside(key);
 			if (!demand)
 				rejectFleet(
@@ -746,7 +738,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					slot.bindingSecretHash,
 					slot.incarnationId,
 					key,
-					this.codec.write(RunnerSlotSchema, slot),
+					toJsonString(RunnerSlotSchema, slot),
 				);
 			this.db
 				.prepare(
@@ -762,7 +754,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					effect.state,
 					effect.idempotencyKey,
 					effect.providerScope,
-					this.codec.write(EffectSchema, effect),
+					toJsonString(EffectSchema, effect),
 				);
 			this.db
 				.prepare(
@@ -772,7 +764,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					outbox.id,
 					outbox.effectId,
 					outbox.state,
-					this.codec.write(OutboxSchema, outbox),
+					toJsonString(OutboxSchema, outbox),
 				);
 			const updatedGroup = clone(CapacityGroupSchema, group);
 			updatedGroup.reservedUnits += slot.capacityCostUnits;
@@ -812,7 +804,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			.prepare("SELECT body FROM fleet_incarnations WHERE current=1")
 			.get();
 		return row
-			? this.codec.read(ControllerIncarnationSchema, body(row))
+			? fromJsonString(ControllerIncarnationSchema, body(row))
 			: undefined;
 	}
 
@@ -922,7 +914,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				)
 				.get(effect.id);
 			if (activeRow) {
-				const active = this.codec.read(WorkerDeliverySchema, body(activeRow));
+				const active = fromJsonString(WorkerDeliverySchema, body(activeRow));
 				if (active.expiresAt > now) {
 					if (
 						active.workerId === input.workerId &&
@@ -939,7 +931,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					.prepare(
 						"UPDATE fleet_deliveries SET state='expired',body=? WHERE id=? AND state='claimed'",
 					)
-					.run(this.codec.write(WorkerDeliverySchema, active), active.id);
+					.run(toJsonString(WorkerDeliverySchema, active), active.id);
 				if (effect.state !== "planned")
 					rejectFleet(
 						AssignmentRejectionCode.FLEET_REJECTION_CODE_EFFECT_NOT_CLAIMABLE,
@@ -981,7 +973,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					delivery.fence,
 					delivery.expiresAt,
 					delivery.state,
-					this.codec.write(WorkerDeliverySchema, delivery),
+					toJsonString(WorkerDeliverySchema, delivery),
 				);
 			this.db
 				.prepare("UPDATE fleet_effects SET next_fence=? WHERE id=?")
@@ -1026,7 +1018,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		const full = this.db
 			.prepare("SELECT body FROM fleet_deliveries WHERE id=?")
 			.get(fence.id);
-		return this.codec.read(WorkerDeliverySchema, body(full));
+		return fromJsonString(WorkerDeliverySchema, body(full));
 	}
 
 	renewEffectDelivery(
@@ -1043,7 +1035,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				)
 				.run(
 					delivery.expiresAt,
-					this.codec.write(WorkerDeliverySchema, delivery),
+					toJsonString(WorkerDeliverySchema, delivery),
 					delivery.id,
 					input.effectId,
 					input.workerId,
@@ -1121,7 +1113,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				.prepare("UPDATE fleet_deliveries SET state=?,body=? WHERE id=?")
 				.run(
 					delivery.state,
-					this.codec.write(WorkerDeliverySchema, delivery),
+					toJsonString(WorkerDeliverySchema, delivery),
 					delivery.id,
 				);
 			const outbox = this.outboxInside(effect.id);
@@ -1216,7 +1208,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
 					"runner slot not found",
 				);
-			const key = executionKeyId(input.key, this.codec);
+			const key = executionKeyId(input.key);
 			const existing = this.claimInside(key);
 			if (existing) {
 				if (
@@ -1298,7 +1290,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					slot.id,
 					claim.state,
 					at,
-					this.codec.write(ExecutionClaimSchema, claim),
+					toJsonString(ExecutionClaimSchema, claim),
 				);
 			transitionRunnerSlot("registered", "bound");
 			slot.state = "bound";
@@ -1325,11 +1317,11 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	releaseUnacceptedStart(input: ReleaseUnacceptedStartInput): Promise<boolean> {
 		return this.tx(() => {
 			const claim = this.claimByIdInside(input.claimId);
-			const key = executionKeyId(input.key, this.codec);
+			const key = executionKeyId(input.key);
 			if (
 				claim?.state !== "start-authorized" ||
 				claim.runnerSlotId !== input.slotId ||
-				executionKeyId(claim.key, this.codec) !== key
+				executionKeyId(claim.key) !== key
 			)
 				return false;
 			const slot = this.slotInside(input.slotId);
@@ -1353,7 +1345,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				const parsed = z
 					.object({ id: z.string(), body: z.string() })
 					.parse(row);
-				const event = this.codec.read(AssignmentEventSchema, parsed.body);
+				const event = fromJsonString(AssignmentEventSchema, parsed.body);
 				if (
 					event.type ===
 						AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED &&
@@ -1526,7 +1518,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				.run(
 					observation.workerId,
 					observation.sequence,
-					this.codec.write(WorkerObservationSchema, observation),
+					toJsonString(WorkerObservationSchema, observation),
 				);
 			this.db
 				.prepare(
@@ -1547,7 +1539,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	demand(
 		key: import("./parse.js").ParsedExecutionKey,
 	): Promise<CiDemand | undefined> {
-		return this.read(() => this.demandInside(executionKeyId(key, this.codec)));
+		return this.read(() => this.demandInside(executionKeyId(key)));
 	}
 
 	runnerSlot(id: string): Promise<RunnerSlot | undefined> {
@@ -1557,7 +1549,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	executionClaim(
 		key: import("./parse.js").ParsedExecutionKey,
 	): Promise<ExecutionClaim | undefined> {
-		return this.read(() => this.claimInside(executionKeyId(key, this.codec)));
+		return this.read(() => this.claimInside(executionKeyId(key)));
 	}
 
 	executionClaimById(id: string): Promise<ExecutionClaim | undefined> {
@@ -1583,7 +1575,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					"SELECT body FROM fleet_deliveries WHERE effect_id=? ORDER BY fence",
 				)
 				.all(effectId)
-				.map((row) => this.codec.read(WorkerDeliverySchema, body(row))),
+				.map((row) => fromJsonString(WorkerDeliverySchema, body(row))),
 		);
 	}
 
@@ -1603,7 +1595,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 			this.db
 				.prepare("SELECT body FROM fleet_events ORDER BY seq")
 				.all()
-				.map((row) => this.codec.read(AssignmentEventSchema, body(row))),
+				.map((row) => fromJsonString(AssignmentEventSchema, body(row))),
 		);
 	}
 }

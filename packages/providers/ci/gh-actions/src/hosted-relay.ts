@@ -11,6 +11,7 @@ import {
 	type Lease,
 	parseCiPolicy,
 	providerOffer,
+	queuedDemandLabels,
 	route,
 } from "@hobo/ci-core";
 import {
@@ -81,14 +82,12 @@ import {
 	peerAbsorbSlotsOf,
 	peerWitnessFields,
 } from "./peer-capacity.js";
-import { githubCiProviders } from "./provider-contracts.js";
 import {
 	type RunnerLabel,
 	servedRunnerLabel,
 	TRUNK_RUNNER_LABEL,
 } from "./runner-labels.js";
 import { adoptRunnerAssignment } from "./runner-lease-adoption.js";
-import { queuedDemandLabels } from "./runner-tiers.js";
 import {
 	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
 	effectiveTrunkFleetDeferMs,
@@ -366,7 +365,7 @@ export class HostedRelay {
 			const json = byAccount.get(account.id);
 			return json === undefined
 				? account
-				: effectiveCiAccount(account, parseCiPolicy(json, githubCiProviders));
+				: effectiveCiAccount(account, parseCiPolicy(json));
 		});
 		this.options.config = configuration;
 		return state.revision;
@@ -1177,10 +1176,7 @@ export class HostedRelay {
 				(entry) => entry.id !== lease.id,
 			),
 			now,
-			{
-				...heldRoutingOptions(account, lease, now),
-				providers: githubCiProviders,
-			},
+			heldRoutingOptions(account, lease, now),
 		);
 		return (
 			repriced !== undefined &&
@@ -1215,7 +1211,7 @@ export class HostedRelay {
 			},
 			others,
 			now,
-			{ ...options, providers: githubCiProviders },
+			options,
 		);
 		const cheapest = route(
 			{
@@ -1231,7 +1227,7 @@ export class HostedRelay {
 			},
 			others,
 			now,
-			{ ...options, providers: githubCiProviders },
+			options,
 		);
 		if (!current || !cheapest) return false;
 		// A refreshed allocation for the same offer is not reflected in the

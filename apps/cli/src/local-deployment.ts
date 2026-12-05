@@ -154,12 +154,9 @@ export async function startLocalDeployment(
 	input: Omit<
 		LocalDeploymentLaunch,
 		"$typeName" | "$unknown" | "leaseId" | "contentFingerprint"
-	> & {
-		readonly expectedContentFingerprint?: string;
-		readonly expectedLeaseId?: string | null;
-	},
+	> & { readonly expectedContentFingerprint?: string },
 ): Promise<{ receipt: LocalDeploymentReceipt; reused: boolean }> {
-	const { expectedContentFingerprint, expectedLeaseId, ...launch } = input;
+	const { expectedContentFingerprint, ...launch } = input;
 	const projectDir = resolve(launch.projectDir);
 	const hoboHome = resolve(launch.hoboHome);
 	const dir = directory(projectDir);
@@ -181,14 +178,6 @@ export async function startLocalDeployment(
 			contentFingerprint,
 		);
 		const existing = await readLocalDeployment(projectDir);
-		if (
-			existing &&
-			expectedLeaseId !== undefined &&
-			existing.leaseId !== expectedLeaseId
-		)
-			throw new Error(
-				"This project already has a deployment owned by a different lease",
-			);
 		if (existing) {
 			let healthy = false;
 			try {
@@ -339,20 +328,6 @@ export async function startLocalDeployment(
 	}
 }
 
-export async function stopLocalDeploymentLease(
-	projectDir: string,
-	leaseId: string,
-): Promise<void> {
-	const current = await readLocalDeployment(projectDir);
-	if (!current || current.leaseId !== leaseId) return;
-	try {
-		await controlRequest(current, true);
-	} catch (error) {
-		if (processAlive(current.pid)) throw error;
-		await clearLocalDeployment(current, "process-exited");
-	}
-}
-
 export function createLocalDeploymentDownCommand(
 	fallback?: CommandModule,
 ): CommandModule {
@@ -384,7 +359,12 @@ export function createLocalDeploymentDownCommand(
 						wouldDestroy: [receipt.bindleName],
 					},
 				};
-			await stopLocalDeploymentLease(projectDir, receipt.leaseId);
+			try {
+				await controlRequest(receipt, true);
+			} catch (error) {
+				if (processAlive(receipt.pid)) throw error;
+				await clearLocalDeployment(receipt, "process-exited");
+			}
 			return {
 				ok: true,
 				status: "destroyed",

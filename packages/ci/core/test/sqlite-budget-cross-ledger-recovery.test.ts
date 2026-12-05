@@ -8,7 +8,6 @@ import {
 	HostingQuoteSchema,
 } from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -155,7 +154,6 @@ function setup() {
 			proof.sourceStoppedEvidenceRef === "stopped",
 	});
 	const store = new SqliteCiStore(join(dir, "ci.sqlite"), {
-		providers: githubCiProviders,
 		sharedBudget: hooks,
 	});
 	cleanup.push(() => store.close());

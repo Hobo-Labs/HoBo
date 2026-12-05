@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
-import { testRouteRequest } from "../../../providers/ci/gh-actions/src/runner-order-testing.js";
 import {
 	type RunnerRouteEvent,
 	RunnerRouteEventSchema,
@@ -13,7 +12,10 @@ import {
 	ROUTE_JOURNAL_RETENTION_MS,
 	SqliteRouteJournal,
 } from "../src/runner-order/journal-sqlite.js";
-import { routeJournalConformance } from "../src/runner-order/testing.js";
+import {
+	routeJournalConformance,
+	testRouteRequest,
+} from "../src/runner-order/testing.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 

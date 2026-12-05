@@ -40,7 +40,13 @@ import {
 import { createUsageEvent, type UsageEvent } from "./metering.js";
 import { parseTenantId, type TenantId } from "./tenant.js";
 
-export type TrafficRoutingProviderKind = string;
+export type TrafficRoutingProviderKind =
+	| "simple"
+	| "cloudflare"
+	| "funnel"
+	| "vercel"
+	| "lakebed"
+	| "other";
 export type TrafficRoutingProvider = TrafficRoutingProviderKind;
 
 export type RoutingWeightStrategy = "static" | "prefer-healthy" | "locality";
@@ -164,7 +170,13 @@ export type RoutingPlan = RefinedWire<
 
 export type ApplyResult = RefinedWire<
 	TrafficRoutingApplyResultRecord,
-	"planId" | "realized" | "notes" | "appliedRules" | "unmet" | "capabilities",
+	| "planId"
+	| "provider"
+	| "realized"
+	| "notes"
+	| "appliedRules"
+	| "unmet"
+	| "capabilities",
 	{
 		readonly planId: RoutingPlanId;
 		readonly provider: TrafficRoutingProvider;
@@ -225,6 +237,14 @@ export class TrafficRoutingParseError extends CoreParseError {
 	}
 }
 
+const PROVIDERS = new Set<TrafficRoutingProvider>([
+	"simple",
+	"cloudflare",
+	"funnel",
+	"vercel",
+	"lakebed",
+	"other",
+]);
 const STRATEGIES = new Set<RoutingWeightStrategy>([
 	"static",
 	"prefer-healthy",
@@ -265,10 +285,7 @@ export function parseRoutingProvider(
 	value: JsonValue | undefined,
 	path = "provider",
 ): TrafficRoutingProvider {
-	const provider = text(value, path);
-	if (provider !== value)
-		fail(path, "provider ID without surrounding whitespace", value);
-	return provider;
+	return enumValue(value, PROVIDERS, path, TrafficRoutingParseError);
 }
 
 export function parseRoutingWeight(

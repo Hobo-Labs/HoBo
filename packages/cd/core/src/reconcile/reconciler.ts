@@ -23,7 +23,6 @@ import type {
 	OtelMetricPoint,
 	RealizeInput,
 	Realizer,
-	ReconcileDiagnostics,
 	ReconcilerId,
 	ReconcilerLease,
 	ReconcilerTransport,
@@ -59,7 +58,6 @@ export const RECONCILE_METRICS = Object.freeze({
 } as const);
 
 export type CampReconcilerDeps = CdBase & {
-	readonly diagnostics?: ReconcileDiagnostics;
 	readonly reconcilerId: ReconcilerId;
 	readonly mode: ReconcilerMode;
 	readonly campIds: readonly CampId[];
@@ -169,7 +167,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 		raw: ReconcileObservationRecord,
 		input?: RealizeInput,
 	): ReconcileObservationRecord {
-		let request: SanitizeInput = {
+		const request: SanitizeInput = {
 			observation: raw,
 			campId: lease.campId,
 			reconcilerId: d.reconcilerId,
@@ -178,7 +176,6 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 			observeFields: change.observeFields,
 			management: change.management,
 		};
-		if (d.diagnostics) request = { ...request, diagnostics: d.diagnostics };
 		return sanitizeObservation(
 			input ? { ...request, resolved: input.resolved } : request,
 		);
@@ -231,7 +228,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 		if (out.ok) return observation;
 		return withReasons(
 			observation,
-			sanitizeReasons(out.reasons, lease.campId, "transport", d.diagnostics),
+			sanitizeReasons(out.reasons, lease.campId, "transport"),
 			ReconcileStatus.BLOCKED,
 		);
 	}
@@ -280,12 +277,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 				reconcilerId: d.reconcilerId,
 				fence: lease.fence,
 				nowMs: d.now(),
-				reasons: sanitizeReasons(
-					renewed.reasons,
-					lease.campId,
-					"transport",
-					d.diagnostics,
-				),
+				reasons: sanitizeReasons(renewed.reasons, lease.campId, "transport"),
 			});
 		}
 		held.set(lease.campId, renewed.value);
@@ -370,12 +362,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 		if (!committed.ok)
 			return withReasons(
 				observation,
-				sanitizeReasons(
-					committed.reasons,
-					lease.campId,
-					"transport",
-					d.diagnostics,
-				),
+				sanitizeReasons(committed.reasons, lease.campId, "transport"),
 				ReconcileStatus.BLOCKED,
 			);
 		return observation;
@@ -398,12 +385,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 					reconcilerId: d.reconcilerId,
 					fence: lease.fence,
 					nowMs: d.now(),
-					reasons: sanitizeReasons(
-						resolved.reasons,
-						lease.campId,
-						"transport",
-						d.diagnostics,
-					),
+					reasons: sanitizeReasons(resolved.reasons, lease.campId, "transport"),
 				}),
 			);
 		}
@@ -488,12 +470,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 					reconcilerId: d.reconcilerId,
 					fence: lease.fence,
 					nowMs: d.now(),
-					reasons: sanitizeReasons(
-						resolved.reasons,
-						lease.campId,
-						"transport",
-						d.diagnostics,
-					),
+					reasons: sanitizeReasons(resolved.reasons, lease.campId, "transport"),
 				}),
 			);
 		if (ctx.signal?.aborted)
@@ -637,12 +614,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 			ttlMs: CD_DEFAULTS.leaseTtlMs,
 		});
 		if (!claimed.ok)
-			return sanitizeReasons(
-				claimed.reasons,
-				campId,
-				"transport",
-				d.diagnostics,
-			);
+			return sanitizeReasons(claimed.reasons, campId, "transport");
 		held.set(campId, claimed.value);
 		return claimed.value;
 	}

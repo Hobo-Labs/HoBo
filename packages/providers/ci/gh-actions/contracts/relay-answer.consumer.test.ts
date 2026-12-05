@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { RelayJobAnswerSchema } from "@hobo/ci-core";
+import { testRelayJobMessage } from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import {
@@ -8,7 +9,6 @@ import {
 	type QueuedRelayJob,
 	type RelayAnswerer,
 } from "../src/relay-answer/index.js";
-import { testRelayJobMessage } from "../src/runner-order-testing.js";
 import {
 	InMemoryRunnerService,
 	testJitConfig,

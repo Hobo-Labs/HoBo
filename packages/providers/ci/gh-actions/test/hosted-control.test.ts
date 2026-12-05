@@ -45,7 +45,6 @@ import {
 	OnboardingPlanSchema,
 	parseOnboardingPlan,
 } from "../src/onboarding.js";
-import { githubCiProviders } from "../src/provider-contracts.js";
 import type { LeaseStore } from "../src/store.js";
 import { commonBudget, commonCiIntent } from "./fixtures/common-budget.js";
 import { harness, job, NOW } from "./fixtures.js";
@@ -906,7 +905,6 @@ describe("hosted asynchronous account control", () => {
 		expect(saved?.offers[0]?.enabled).toBe(true);
 		const policy = parseCiPolicy(
 			(await t.store.controlRecord("ci-policy:account-a"))?.bodyJson ?? "",
-			githubCiProviders,
 		);
 		if (!saved) throw new Error("missing account");
 		expect(effectiveCiAccount(saved, policy).offers[0]?.enabled).toBe(false);
@@ -1013,7 +1011,6 @@ describe("hosted asynchronous account control", () => {
 		const saved = (await t.store.configuration())?.configuration?.accounts[0];
 		const compiled = parseCiPolicy(
 			(await t.store.controlRecord("ci-policy:account-a"))?.bodyJson ?? "",
-			githubCiProviders,
 		);
 		if (!saved) throw new Error("missing account");
 		expect(effectiveCiAccount(saved, compiled).offers[1]?.enabled).toBe(true);
@@ -1120,9 +1117,7 @@ describe("hosted asynchronous account control", () => {
 			?.accounts[0];
 		if (!savedAccount || !next) throw new Error("missing saved account");
 		const policyAccount = { ...savedAccount, offers: [next] };
-		const withoutHistory = route(policyAccount, [], NOW, {
-			providers: githubCiProviders,
-		});
+		const withoutHistory = route(policyAccount, [], NOW);
 		if (!withoutHistory) throw new Error("missing Sandbox quote");
 		const settled = create(LeaseSchema, {
 			accountId: account.id,
@@ -1132,9 +1127,7 @@ describe("hosted asynchronous account control", () => {
 			usageCompletedAt: "2026-10-26T01:00:00Z",
 			sandboxUsedAllowance: create(SandboxAllowanceSchema, { cpuVcpuMs: 3000 }),
 		});
-		const withHistory = route(policyAccount, [settled], NOW, {
-			providers: githubCiProviders,
-		});
+		const withHistory = route(policyAccount, [settled], NOW);
 		expect(withoutHistory.sandboxReservedAllowance?.cpuVcpuMs).toBe(3000);
 		expect(withHistory?.sandboxReservedAllowance?.cpuVcpuMs ?? 0).toBe(0);
 		const cap = withoutHistory.paidMicros + settled.paidMicros - 1;
@@ -1143,12 +1136,8 @@ describe("hosted asynchronous account control", () => {
 			budgetMicros: cap,
 			offers: [{ ...next, budgetMicros: cap }],
 		};
-		expect(
-			route(capped, [], NOW, { providers: githubCiProviders }),
-		).toBeDefined();
-		expect(
-			route(capped, [settled], NOW, { providers: githubCiProviders }),
-		).toBeUndefined();
+		expect(route(capped, [], NOW)).toBeDefined();
+		expect(route(capped, [settled], NOW)).toBeUndefined();
 		expect((await t.store.configuration())?.revision).toBe(3);
 		// An equal estimate is allowed, but lowering it needs a fresh observation.
 		expect(
@@ -1573,7 +1562,7 @@ describe("hosted asynchronous account control", () => {
 			).status,
 		).toBe(200);
 		const record = await t.store.controlRecord("ci-policy:account-a");
-		const compiled = parseCiPolicy(record?.bodyJson ?? "", githubCiProviders);
+		const compiled = parseCiPolicy(record?.bodyJson ?? "");
 		const crossed = (await t.store.configuration())?.configuration?.accounts[0];
 		if (!crossed) throw new Error("missing account");
 		expect(crossed.offers[0]?.enabled).toBe(true);
@@ -1713,10 +1702,8 @@ describe("hosted asynchronous account control", () => {
 		let account = (await t.store.configuration())?.configuration?.accounts[0];
 		if (!account) throw new Error("missing account");
 		expect(
-			effectiveCiAccount(
-				account,
-				parseCiPolicy(JSON.stringify(policy), githubCiProviders),
-			).offers[0]?.enabled,
+			effectiveCiAccount(account, parseCiPolicy(JSON.stringify(policy)))
+				.offers[0]?.enabled,
 		).toBe(false);
 		expect(await bridge.accept(JSON.stringify(recovered))).toEqual({
 			changed: true,
@@ -1725,10 +1712,8 @@ describe("hosted asynchronous account control", () => {
 		account = (await t.store.configuration())?.configuration?.accounts[0];
 		if (!account) throw new Error("missing account");
 		expect(
-			effectiveCiAccount(
-				account,
-				parseCiPolicy(JSON.stringify(policy), githubCiProviders),
-			).offers[0]?.enabled,
+			effectiveCiAccount(account, parseCiPolicy(JSON.stringify(policy)))
+				.offers[0]?.enabled,
 		).toBe(true);
 		expect(await bridge.accept(JSON.stringify(crossed))).toEqual({
 			changed: false,
@@ -1897,10 +1882,8 @@ it("accepts real scoped Broker reset and crossing and never replays reset over t
 	if (!current) throw new Error("fixture account missing");
 	expect(Object.values(current.routingSignalCycles)).toEqual([2]);
 	expect(
-		effectiveCiAccount(
-			current,
-			parseCiPolicy(JSON.stringify(intent), githubCiProviders),
-		).offers[0]?.enabled,
+		effectiveCiAccount(current, parseCiPolicy(JSON.stringify(intent))).offers[0]
+			?.enabled,
 	).toBe(false);
 	expect(t.h.store.configuration()?.revision).toBe(4);
 });
@@ -1977,9 +1960,7 @@ it("refuses generic native backend inventory that this GitHub runner control can
 	account.offers.push(native);
 	t.h.store.configure(t.h.configuration, 1, NOW);
 	const policy = commonCiIntent(account);
-	expect(() =>
-		parseCiPolicy(JSON.stringify(policy), githubCiProviders),
-	).not.toThrow();
+	expect(() => parseCiPolicy(JSON.stringify(policy))).not.toThrow();
 	expect(
 		(await t.request("/ci/accounts/self/policy", "PUT", "admin", policy, 2))
 			.status,

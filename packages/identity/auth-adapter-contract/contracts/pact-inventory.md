@@ -1,3 +1,5 @@
-# Auth adapter descriptor contract
+# PACT inventory
 
-`test/descriptor.test.ts` decodes the custom issuer descriptor in `pacts/adapter-descriptor.pact.json` and exercises rejection of incompatible contract versions and malformed port requirements.
+- `packages/providers/identity/better-auth/contracts/pacts/better-auth-issuer-boundary.pact.json` — claims mapping conformance boundary on the adapter implementation.
+- `contracts/pacts/auth-adapter-config-boundary.pact.json` — config parse boundary exercised by `test/contract.test.ts`.
+- `test/config.test.ts` — executable expectations for `parseBetterAuthConfig` and `parseBetterAuthSecretRef`.

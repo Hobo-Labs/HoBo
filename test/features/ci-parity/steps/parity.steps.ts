@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import { type MachineCandidate, NO_ROUTE_FACTS, type RelayJobAnswer, type RelayJobMessage, type RunnerFleetState } from "../../../../packages/ci/core/src/index.js";
-import { HOSTED_RUNNER_PROVIDERS, runnerProviderOfLabel } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
-import { testRelayJobMessage } from "../../../../packages/providers/ci/gh-actions/src/runner-order-testing.js";
+import {
+	HOSTED_RUNNER_PROVIDERS,
+	type MachineCandidate,
+	NO_ROUTE_FACTS,
+	type RelayJobAnswer,
+	type RelayJobMessage,
+	type RunnerFleetState,
+	runnerProviderOfLabel,
+} from "../../../../packages/ci/core/src/index.js";
+import { testRelayJobMessage } from "../../../../packages/ci/core/src/runner-order/testing.js";
 import {
 	RUNNER_SHA256,
 	RUNNER_SHA256_ARM64,

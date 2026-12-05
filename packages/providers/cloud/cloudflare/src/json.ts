@@ -55,7 +55,3 @@ export function parseJsonValue(text: string): JsonValue {
 		return null;
 	}
 }
-
-export function cloneAsJson<T>(value: T): JsonValue {
-	return parseJsonValue(JSON.stringify(value ?? null));
-}

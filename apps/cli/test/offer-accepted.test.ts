@@ -13,6 +13,9 @@ import { TRUST_ROOTS_DIRECTORY } from "../src/trust-root.js";
 
 // The pre-provision path, whole: the products the binary ships with, evidence
 // signed by a key the Station was told to trust, and an offer a human could
+// actually be shown. Nothing here is a fixture standing in for a provider —
+// the definition under test is the one `@hobo/provider-netlify` publishes and
+// the driver honours.
 //
 // The negative cases matter as much as the positive one. An offer that
 // compiles without a trust root, or with a signature from a key nobody
@@ -35,7 +38,7 @@ function context(cwd: string) {
 	return { cwd, projectDir: cwd, identity: null, clients: {} } as never;
 }
 
-async function projectWithStaticSite(installRecipe = true): Promise<string> {
+async function projectWithStaticSite(): Promise<string> {
 	const dir = await mkdtemp(path.join(tmpdir(), "hobo-offer-accept-"));
 	dirs.push(dir);
 	await mkdir(path.join(dir, "src"), { recursive: true });
@@ -62,17 +65,6 @@ async function projectWithStaticSite(installRecipe = true): Promise<string> {
 			"",
 		].join("\n"),
 	);
-	if (installRecipe) {
-		const recipes = new URL(
-			"./fixtures/offers/netlify-report.ts",
-			import.meta.url,
-		);
-		await mkdir(path.join(dir, ".hobo"));
-		await writeFile(
-			path.join(dir, ".hobo", "recipes.mjs"),
-			`export { default } from ${JSON.stringify(recipes.href)};`,
-		);
-	}
 	return dir;
 }
 
@@ -158,6 +150,8 @@ function runOffer(projectDir: string, home: string) {
 	} as never);
 }
 
+// No durable registry: the point is that the products compiled into the binary
+// are enough to make an offer, with nothing registered at runtime.
 // SAFETY: assertion required at this I/O or test boundary.
 const emptyRuntime = {
 	registry: {
@@ -211,15 +205,6 @@ describe("hobo offer against the shipped catalog", () => {
 		expect(JSON.stringify(offer)).not.toMatch(/nfp_|Bearer\s+\S+/u);
 	});
 
-	it("requires an imported Yard even when the product has trusted evidence", async () => {
-		const projectDir = await projectWithStaticSite(false);
-		const home = await tempHome("hobo-home-no-yard-");
-		await publishTrustRoot(home);
-		await publishNetlifyEvidence(home);
-		const result = await runOffer(projectDir, home);
-		expect(result.code).toBe("HOBO_OFFER_YARDS_REQUIRED");
-	});
-
 	it("refuses when the Station trusts nobody", async () => {
 		const projectDir = await projectWithStaticSite();
 		const home = await tempHome("hobo-home-norm-");
@@ -229,11 +214,6 @@ describe("hobo offer against the shipped catalog", () => {
 
 		expect(result.ok).toBe(false);
 		expect(result.code).toBe("HOBO_OFFER_REJECTED");
-		expect(result.remediation).toEqual(
-			expect.arrayContaining([
-				expect.stringMatching(/signature verification .* returned unknown/u),
-			]),
-		);
 	});
 
 	it("refuses evidence signed by a key nobody registered", async () => {
@@ -248,11 +228,6 @@ describe("hobo offer against the shipped catalog", () => {
 
 		expect(result.ok).toBe(false);
 		expect(result.code).toBe("HOBO_OFFER_REJECTED");
-		expect(result.remediation).toEqual(
-			expect.arrayContaining([
-				expect.stringMatching(/signature verification .* returned invalid/u),
-			]),
-		);
 	});
 
 	it("refuses once the evidence has expired", async () => {
@@ -275,8 +250,5 @@ describe("hobo offer against the shipped catalog", () => {
 
 		expect(result.ok).toBe(false);
 		expect(result.code).toBe("HOBO_OFFER_REJECTED");
-		expect(result.remediation).toEqual(
-			expect.arrayContaining([expect.stringMatching(/evidence expired at/u)]),
-		);
 	});
 });

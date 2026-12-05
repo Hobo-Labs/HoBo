@@ -85,7 +85,7 @@ describe("CI fleet capacity generated properties", () => {
 						for (let index = 0; index < jobs; index++) {
 							const jobId = `${index + 1}`;
 							const key = {
-								workflowJob: {
+								githubJob: {
 									kind: "github-job",
 									accountId: "account",
 									engineId: "gh-actions",

@@ -3,7 +3,7 @@ import type { AbsentTrafficOffering } from "./delivery-coverage.js";
 
 export const NETLIFY_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	Object.freeze({
-		provider: "netlify",
+		provider: "other",
 		offerings: Object.freeze([
 			offering("inprocess.weighted", {
 				features: ["deploy-permalinks", "static-weights"],

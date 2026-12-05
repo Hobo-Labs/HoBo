@@ -117,7 +117,6 @@ import {
 	workerAdmissionPaused,
 	workerHostFiles,
 } from "@hobo/ci-gh-actions";
-import { githubCiProviders } from "@hobo/ci-runner-catalog/provider-contracts";
 import type { FleetView, MemberId } from "@hobo/fleet-core";
 import { z } from "zod";
 import { ciRunnerImageVersion } from "../../../../../scripts/lib/ci-runner-contract.mts";
@@ -327,7 +326,6 @@ const localConfiguration = process.env.HOBO_CI_CONFIG
 	: process.env.HOBO_CI_CONFIG_JSON;
 const configuration = parseConfiguration(
 	localConfiguration ?? required("HOBO_CI_CONFIG_JSON"),
-	githubCiProviders,
 );
 const workerAccountId = required("HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID");
 // No ingress in pull mode, so the origin is informational (runner container env).

@@ -5,8 +5,6 @@ import { bindle, collectRequiredRuntimes } from "@hobo/bindles";
 import type { HoboRuntimeHost } from "@hobo/core";
 import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveEmbeddedBindlePlacement } from "../src/broker-runtime.js";
-import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
 
 import { initBareMetalYard, resolveBindlePlacement } from "../src/index.js";
 import { installRuntime } from "../src/installed-runtimes.js";
@@ -38,7 +36,7 @@ describe("required runtimes + broker hard-fail", () => {
 			return { redis, api };
 		});
 
-		const placement = await resolveEmbeddedBindlePlacement({
+		const placement = await resolveBindlePlacement({
 			definition,
 			hoboHome,
 		});
@@ -60,7 +58,7 @@ describe("required runtimes + broker hard-fail", () => {
 			const api = b.api().withReference(redis);
 			return { redis, api };
 		});
-		const placement = await resolveEmbeddedBindlePlacement({
+		const placement = await resolveBindlePlacement({
 			definition,
 			hoboHome,
 			runtimeHost: (kind): HoboRuntimeHost => {
@@ -95,7 +93,7 @@ describe("required runtimes + broker hard-fail", () => {
 		const placement = await resolveBindlePlacement({
 			definition,
 			hoboHome,
-			yard: embeddedExecutionYard("local", "local"),
+			providerId: "@hobo/provider-local-host",
 			runtimeHost: (kind): HoboRuntimeHost => {
 				if (kind !== "oci") throw new Error(`unexpected ${kind} host`);
 				return {
@@ -125,7 +123,7 @@ describe("required runtimes + broker hard-fail", () => {
 			const placement = await resolveBindlePlacement({
 				definition,
 				hoboHome,
-				yard: embeddedExecutionYard("local", "local"),
+				providerId: "@hobo/provider-local-host",
 				runtimeHost: (kind): HoboRuntimeHost => {
 					if (kind !== "oci") throw new Error(`unexpected ${kind} host`);
 					return {
@@ -166,7 +164,7 @@ describe("required runtimes + broker hard-fail", () => {
 		const placement = await resolveBindlePlacement({
 			definition,
 			hoboHome,
-			yard: embeddedExecutionYard("local", "local"),
+			providerId: "@hobo/provider-local-host",
 			runtimeHost: (kind): HoboRuntimeHost => {
 				if (kind !== "oci") throw new Error(`unexpected ${kind} host`);
 				return {
@@ -196,7 +194,7 @@ describe("required runtimes + broker hard-fail", () => {
 		const placement = await resolveBindlePlacement({
 			definition,
 			hoboHome,
-			yard: embeddedExecutionYard("local", "local"),
+			providerId: "@hobo/provider-local-host",
 			emitProgress(message) {
 				if (message.includes("yard-first placement"))
 					queueMicrotask(() =>
@@ -223,7 +221,7 @@ describe("required runtimes + broker hard-fail", () => {
 		const placement = await resolveBindlePlacement({
 			definition,
 			hoboHome,
-			yard: embeddedExecutionYard("local", "local"),
+			providerId: "@hobo/provider-local-host",
 			runtimeHost: (kind): HoboRuntimeHost => {
 				if (kind !== "oci") throw new Error(`unexpected ${kind} host`);
 				return {
@@ -259,7 +257,7 @@ describe("required runtimes + broker hard-fail", () => {
 			return { plugin, api };
 		});
 
-		const placement = await resolveEmbeddedBindlePlacement({
+		const placement = await resolveBindlePlacement({
 			definition,
 			hoboHome,
 		});

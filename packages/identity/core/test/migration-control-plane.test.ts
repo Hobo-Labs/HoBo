@@ -88,11 +88,11 @@ describe("IdentityMigrationControlPlane (hands-off continuous path)", () => {
 			tenant: "t",
 			port: "auth",
 			previousProviderId: "clerk",
-			winnerProviderId: "target-issuer",
+			winnerProviderId: "auth0",
 		});
 		expect(sig).toMatchObject({
 			sourceAdapter: "clerk",
-			targetAdapter: "target-issuer",
+			targetAdapter: "auth0",
 		});
 		expect(
 			matchingSignalsFromResourceDecision({

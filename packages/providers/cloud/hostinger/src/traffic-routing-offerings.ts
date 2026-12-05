@@ -2,7 +2,7 @@ import { offering, type TrafficRoutingProviderProfile } from "@hobo/core";
 
 export const HOSTINGER_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	{
-		provider: "hostinger",
+		provider: "other",
 		offerings: [
 			offering("dns.weighted", {
 				stability: "preview",

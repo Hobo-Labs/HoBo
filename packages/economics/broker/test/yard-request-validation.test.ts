@@ -9,12 +9,11 @@ import {
 } from "../src/index.js";
 import { cloneAsJson } from "../src/json.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
-import { placementYard } from "./support/placement-yard.js";
 
 const base = buildDeploymentRequestFromParts({
 	bindleName: "shop",
-
-	yard: placementYard("yard:local-main", LOCAL_HOST_PROVIDER_ID),
+	providerId: LOCAL_HOST_PROVIDER_ID,
+	yardId: "yard:local-main",
 	resources: [],
 });
 
@@ -24,7 +23,13 @@ describe("Yard deployment request validation", () => {
 		expect(() =>
 			parseBindleDeploymentRequest(cloneAsJson({ ...base, yard })),
 		).toThrow(/exact.*requestedYardId/i);
-
+		expect(() =>
+			buildDeploymentRequestFromParts({
+				bindleName: "shop",
+				selectionMode: "exact",
+				resources: [],
+			}),
+		).toThrow(/exact.*requestedYardId/i);
 		let authorizations = 0;
 		const result = await resolveBindleDeployment(
 			{ ...base, yard },

@@ -1,5 +1,4 @@
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
-import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import type { CommandModule, YardRuntime } from "@hobo/commands";
 import {
 	DEFAULT_TENANT,
@@ -25,6 +24,7 @@ import {
 } from "./compose.js";
 import { describeDeployTarget } from "./deploy-preflight.js";
 import type { PulumiAutomationAdapter } from "./pulumi-iac-provider.js";
+import type { VercelFetch } from "./vercel-client.js";
 
 export interface DriftCommandDeps {
 	readonly runtime?: YardRuntime;

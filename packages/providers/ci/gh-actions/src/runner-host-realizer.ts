@@ -53,9 +53,15 @@ const DIGEST_HEX = /^[0-9a-f]{64}$/u;
 const IMAGE_BY_DIGEST =
 	/^(?<repository>[a-z0-9][a-z0-9._/:-]{0,254})@sha256:(?<hex>[0-9a-f]{64})$/u;
 
+/**
+ * Traffic routing on a runner host: none. Which host takes a job is decided
+ * by the route job and the relay (`ci/RUNNER-QUEUE.md`), not by CD, so every
+ * offering is declared absent rather than preview. `provider` is `other`: the
+ * core union has no member for a self-hosted runner host.
+ */
 export const RUNNER_HOST_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	Object.freeze({
-		provider: RUNNER_HOST_PROVIDER_ID,
+		provider: "other",
 		offerings: Object.freeze([]),
 		fallbacks: Object.freeze([]),
 	});

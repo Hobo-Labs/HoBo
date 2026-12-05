@@ -120,7 +120,7 @@ describe("createVercelConnectFlow", () => {
 			{ store: "infisical" },
 			flow.initial,
 		);
-		expect(chosen.step.kind).toBe("provider-consent");
+		expect(chosen.step.kind).toBe("authorize-vercel");
 		const started = await flow.onAction("connect.start", {}, chosen.step);
 		expect(started.directive).toEqual({
 			kind: "navigate",
@@ -779,7 +779,6 @@ describe("prepareVercelConnection", () => {
 	])("refuses an invalid redirect URL before opening setup: %s", async (url) => {
 		const { store } = await memoryStore();
 		const outcome = await prepareVercelConnection(prepareInput(), {
-			locator: memorySettings(),
 			env: {
 				HOBO_CD_VERCEL_INTEGRATION: "hobo-cd",
 				HOBO_CD_VERCEL_CLIENT_ID: "oac_test",
@@ -1217,7 +1216,7 @@ describe("prepareVercelConnection", () => {
 		await browsing;
 		expect(seen).toEqual([
 			"HOBO_CD_VERCEL_INTEGRATION,HOBO_CD_VERCEL_CLIENT_ID,HOBO_CD_VERCEL_CLIENT_SECRET",
-			"provider-consent",
+			"authorize-vercel",
 			"connected",
 		]);
 		expect(outcome).toMatchObject({

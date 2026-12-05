@@ -1,8 +1,5 @@
 {
 	"name": "@hobo/runners-github",
-	"hobo": {
-		"delivery": "refused"
-	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -24,8 +21,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@hobo/core": "workspace:*",
-		"@hobo/secrets-locators": "workspace:*"
+		"@hobo/core": "workspace:*"
 	},
 	"description": "HoBo GitHub Actions execution-host adapter: real RunnerProvider (hobo:runner) + BuildMachineProvider (hobo:build-machine) with Dispatcher cost routing over declared free-minute facts (HOBO-718, ADR-0071)."
 }

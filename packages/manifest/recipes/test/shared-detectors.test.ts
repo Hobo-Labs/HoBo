@@ -9,14 +9,15 @@
  * growth measurements and the full-size differential (`pnpm run test:deep`).
  */
 import { describe, expect, it } from "vitest";
+
 import {
 	assertOfferIsSecretFree,
 	buildDeploymentOffer,
 	compileRecipe,
 	type DeploymentOffer,
+	findStandardRecipe,
 	OfferSecretLeakError,
 } from "../src/index.js";
-import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	compileInputFor,

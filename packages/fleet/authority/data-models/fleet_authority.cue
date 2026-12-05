@@ -9,7 +9,7 @@ import (
 #SecretName: string & =~"^[A-Za-z0-9_./#-]{1,256}$"
 
 #SignInProviderConfig: {
-	id:                  string & !=""
+	id:                  "oidc" | "github" | "atproto"
 	issuer?:             #Https
 	clientId:            string & !=""
 	clientSecretSecret?: #SecretName
@@ -44,14 +44,14 @@ import (
 }
 
 #OverlayProviderConfig: {
-	provider:         string & !=""
+	provider:         "tailscale" | "netbird"
 	apiBase:          #Https
 	organisation?:    string
 	credentialSecret: #SecretName
 }
 
 #SecretStoreConfig: {
-	kind:       string & !=""
+	kind:       "openbao"
 	address:    #Https
 	role:       string & !=""
 	tokenFile:  string & =~"^/[^\\s]+$"

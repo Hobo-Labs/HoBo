@@ -21,8 +21,7 @@
 		"@hobo/bindles": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",
-		"typescript": "^6.0.3",
-		"@hobo/secrets-locators": "workspace:*"
+		"typescript": "^6.0.3"
 	},
 	"scripts": {
 		"codegen": "pnpm --dir ../../.. exec node --import tsx tools/schema-tools/src/cli.ts --packages-root packages --filter packages/core/patterns",

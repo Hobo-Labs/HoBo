@@ -291,6 +291,7 @@ try {
 	let exposureAtReconcile;
 	let reconciliations = 0;
 	let reconciledResource;
+	// Observe Alchemy's real resource provider; the local pool is started below.
 	const providers = Layer.effect(
 		Providers,
 		Provider.collection([DurableObjectResource]),

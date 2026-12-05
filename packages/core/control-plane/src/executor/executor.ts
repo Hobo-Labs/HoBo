@@ -2,6 +2,18 @@ import { createHash } from "node:crypto";
 import { isJsonString, type JsonObject } from "../json.js";
 import type { ResourcePlan } from "../plan-types.js";
 
+// The Executor (control-plane.md "Executor sandbox model"): the sandboxed apply
+// step. IaC apply runs untrusted-ish provider code, so it is isolated — no
+// ambient cloud creds, a short-lived capability-scoped token injected per exec,
+// and egress bounded to an allowlist. Full Firecracker isolation is out of scope
+// (S2-03b models the *sandbox contract*); this in-process implementation is the
+// CI-friendly backend that enforces the same invariants deterministically.
+//
+// The Executor drives an injected IacProvider (adapter boundary — the concrete
+// pulumi/terraform adapter is never imported by this kernel; it is passed in),
+// runs `preview` then `apply`, streams exec.Output/exec.Diff, and finishes with a
+// terminal exec.Succeeded/exec.Failed.
+
 // Parse, don't validate: the domain-view types below narrow the protobuf wire
 // records in data-models/cloud.proto (IacProgram, ScopedCredential, Exec*).
 
@@ -29,6 +41,9 @@ export interface ScopedCredential {
 	readonly ambient: false;
 }
 
+// The IacProvider *mechanism* port (control-plane.md "IacProvider"). Concrete
+// adapters (pulumi/terraform/crossplane) implement it; the kernel only depends
+// on this shape and receives an implementation by injection.
 export interface IacDiff {
 	summary: string;
 	changes: number;
@@ -130,8 +145,6 @@ export interface ExecRunOptions {
 
 // The Executor port (S2-03a): typed interface `run(program, scopedCreds) => …`.
 export interface Executor {
-	readonly driver?: string;
-	readonly legacyDriver?: string;
 	run(
 		program: IacProgram,
 		credential: ScopedCredential,
@@ -139,14 +152,24 @@ export interface Executor {
 	): Promise<ExecResult>;
 }
 
-export function isAmbientCredentialKey(name: string): boolean {
-	return /(?:^|_)(?:CREDENTIALS?|(?:[A-Z]+_)?KEY(?:_ID)?|TOKEN|SECRET|PASSWORD|PASSPHRASE)(?:_|$)/iu.test(
-		name,
-	);
-}
+// Cloud-provider ambient credential env vars the sandbox must never carry
+// (control-plane.md "no ambient cloud creds"). Presence in the injected env
+// snapshot is a hard sandbox violation.
+export const AMBIENT_CREDENTIAL_KEYS: readonly string[] = Object.freeze([
+	"AWS_ACCESS_KEY_ID",
+	"AWS_SECRET_ACCESS_KEY",
+	"AWS_SESSION_TOKEN",
+	"CLOUDFLARE_API_TOKEN",
+	"CLOUDFLARE_API_KEY",
+	"GOOGLE_APPLICATION_CREDENTIALS",
+	"GCP_SERVICE_ACCOUNT_KEY",
+	"AZURE_CLIENT_SECRET",
+	"PULUMI_ACCESS_TOKEN",
+	"HCLOUD_TOKEN",
+	"DIGITALOCEAN_TOKEN",
+]);
 
 export interface InProcessExecutorOptions {
-	legacyDriver?: string;
 	iac: IacProvider;
 	allowedEgress?: string[];
 	now?: () => string;
@@ -181,10 +204,6 @@ export function createInProcessExecutor(
 	const allowed = new Set(allowedEgress);
 
 	return {
-		driver: iac.id,
-		...(options.legacyDriver !== undefined
-			? { legacyDriver: options.legacyDriver }
-			: undefined),
 		async run(program, credential, runOptions = {}) {
 			const execId = iacExecutionId(program);
 			const events: ExecEvent[] = [];
@@ -220,14 +239,9 @@ export function createInProcessExecutor(
 				);
 			}
 			const ambientEnv = runOptions.ambientEnv ?? {};
-			const leaked = Object.entries(ambientEnv)
-				.filter(
-					([key, value]) =>
-						isAmbientCredentialKey(key) &&
-						isJsonString(value) &&
-						value.length > 0,
-				)
-				.map(([key]) => key);
+			const leaked = AMBIENT_CREDENTIAL_KEYS.filter(
+				(key) => isJsonString(ambientEnv[key]) && ambientEnv[key].length > 0,
+			);
 			if (leaked.length > 0) {
 				return fail(
 					events,

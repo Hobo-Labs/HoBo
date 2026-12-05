@@ -1,7 +1,6 @@
 // Package URLs (purl spec) at the ingest boundary: attestation subjects and
 // CDEvent artifact ids are purls. Parsing is total: anything that is not a
 // purl returns undefined, never a partial value.
-
 import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
@@ -10,7 +9,6 @@ import {
 	type FreightSourceRecord,
 	SubscriptionKind,
 } from "../_generated/cd_pb.js";
-import type { RegistrySources } from "../ports.js";
 
 export type Purl = Readonly<{
 	type: string;
@@ -76,28 +74,45 @@ export function parsePurl(value: string): Purl | undefined {
 	});
 }
 
-function purlFormat(type: string, registrySources?: RegistrySources) {
-	if (type === "oci") return { kind: ArtifactKind.OCI_IMAGE, ecosystem: "oci" };
-	return registrySources?.classifyPurl(type);
-}
+const PACKAGE_ECOSYSTEMS: Readonly<Record<string, string>> = Object.freeze({
+	npm: "npm",
+	nuget: "nuget",
+	pypi: "pypi",
+	maven: "maven",
+	cargo: "cargo",
+	gem: "rubygems",
+});
+const GIT_HOSTS: ReadonlySet<string> = new Set([
+	"github",
+	"gitlab",
+	"bitbucket",
+]);
 
 /** One attestation subject as an artifact. The subject name is the coordinate. */
 export function artifactFromSubject(
 	name: string,
 	sha256Hex: string,
-	registrySources?: RegistrySources,
 ): ArtifactRef {
 	const purl = parsePurl(name);
 	const wasm = (purl?.name ?? name).endsWith(".wasm");
-	const format = purl && purlFormat(purl.type, registrySources);
+	let kind = wasm ? ArtifactKind.WASM_COMPONENT : ArtifactKind.PACKAGE;
+	let ecosystem = "";
+	if (purl && (purl.type === "oci" || purl.type === "docker")) {
+		kind = ArtifactKind.OCI_IMAGE;
+		ecosystem = "oci";
+	} else if (purl && PACKAGE_ECOSYSTEMS[purl.type]) {
+		kind = ArtifactKind.PACKAGE;
+		ecosystem = PACKAGE_ECOSYSTEMS[purl.type] ?? "";
+	} else if (purl && GIT_HOSTS.has(purl.type)) {
+		kind = ArtifactKind.SOURCE_TREE;
+		ecosystem = "git";
+	}
 	return create(ArtifactRefSchema, {
 		name,
-		kind:
-			format?.kind ??
-			(wasm ? ArtifactKind.WASM_COMPONENT : ArtifactKind.PACKAGE),
+		kind,
 		digest: `sha256:${sha256Hex}`,
 		coordinate: name,
-		ecosystem: format?.ecosystem ?? "",
+		ecosystem,
 	});
 }
 
@@ -115,29 +130,28 @@ function stripLocator(locator: string): string {
 export function sourcesForPurl(
 	purl: Purl,
 	sources: readonly FreightSourceRecord[],
-	registrySources?: RegistrySources,
 ): readonly string[] {
 	const fullName = (
 		purl.namespace ? `${purl.namespace}/${purl.name}` : purl.name
 	).toLowerCase();
 	const repositoryUrl = stripLocator(purl.qualifiers.repository_url ?? "");
 	const names = new Set<string>();
-	const format = purlFormat(purl.type, registrySources);
 	for (const source of sources) {
 		for (const subscription of source.subscriptions) {
 			const locator = stripLocator(subscription.locator);
+			const ecosystem = PACKAGE_ECOSYSTEMS[purl.type];
 			const matched =
 				(subscription.kind === SubscriptionKind.OCI_REPOSITORY &&
-					format?.kind === ArtifactKind.OCI_IMAGE &&
+					(purl.type === "oci" || purl.type === "docker") &&
 					(repositoryUrl !== ""
 						? locator === repositoryUrl
 						: locator === fullName || locator.endsWith(`/${fullName}`))) ||
 				(subscription.kind === SubscriptionKind.PACKAGE_REGISTRY &&
-					format?.kind === ArtifactKind.PACKAGE &&
-					subscription.ecosystem === format.ecosystem &&
+					ecosystem !== undefined &&
+					subscription.ecosystem === ecosystem &&
 					subscription.locator.toLowerCase() === fullName) ||
 				(subscription.kind === SubscriptionKind.GIT_REPOSITORY &&
-					format?.kind === ArtifactKind.SOURCE_TREE &&
+					GIT_HOSTS.has(purl.type) &&
 					locator.endsWith(`/${fullName}`));
 			if (matched) names.add(source.name);
 		}

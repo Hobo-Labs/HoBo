@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { type ConnectStep, startConnectPage } from "../src/index.js";
-import { consent } from "./support/consent.js";
 
 describe("provider handoff", () => {
 	it.each([
 		false,
 		true,
 	])("reuses a pending authorization when start is submitted twice (new step object: %s)", async (copyStep) => {
-		const initial: ConnectStep = consent("forge");
+		const initial: ConnectStep = {
+			kind: "create-github-app",
+			provider: "github",
+			appName: "HoBo CI",
+			owner: "octo",
+			store: "infisical",
+		};
 		let starts = 0;
 		const page = await startConnectPage({
-			formPostOrigins: ["https://forge.example"],
 			flow: {
 				initial,
 				async onAction(_action, _params, current) {
@@ -20,7 +24,7 @@ describe("provider handoff", () => {
 						step: copyStep ? { ...current } : current,
 						directive: {
 							kind: "post",
-							url: `https://forge.example/settings/apps/new?state=${starts}`,
+							url: `https://github.com/settings/apps/new?state=${starts}`,
 							fields: { manifest: "{}" },
 						},
 					};
@@ -31,15 +35,15 @@ describe("provider handoff", () => {
 							query.get("state") === String(starts)
 								? {
 										kind: "connected",
-										provider: "forge",
-										store: "team-vault",
+										provider: "github",
+										store: "infisical",
 										references: [],
 										nextHint: "Done.",
 										link: undefined,
 									}
 								: {
 										kind: "failed",
-										provider: "forge",
+										provider: "github",
 										message: "State changed",
 										remediation: [],
 									},
@@ -70,21 +74,20 @@ describe("provider handoff", () => {
 	it("ignores a stale submit after the flow has advanced", async () => {
 		const first: ConnectStep = {
 			kind: "configure",
-			provider: "forge",
+			provider: "github",
 			title: "First",
 			reason: "First step",
 			fields: [],
 		};
 		const second: ConnectStep = {
 			kind: "configure",
-			provider: "forge",
+			provider: "github",
 			title: "Second",
 			reason: "Second step",
 			fields: [],
 		};
 		let calls = 0;
 		const page = await startConnectPage({
-			formPostOrigins: ["https://forge.example"],
 			flow: {
 				initial: first,
 				async onAction(_action, _params, current) {
@@ -111,10 +114,14 @@ describe("provider handoff", () => {
 	});
 
 	it("ignores an action not offered by the current step", async () => {
-		const initial: ConnectStep = consent("edge");
+		const initial: ConnectStep = {
+			kind: "authorize-vercel",
+			provider: "vercel",
+			team: undefined,
+			store: "infisical",
+		};
 		let calls = 0;
 		const page = await startConnectPage({
-			formPostOrigins: ["https://forge.example"],
 			flow: {
 				initial,
 				async onAction(_action, _params, current) {

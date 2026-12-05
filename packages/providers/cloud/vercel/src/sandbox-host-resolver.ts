@@ -10,7 +10,7 @@ import {
 	ResolverError,
 	type ResourceResolver,
 } from "@hobo/core";
-import { parseSecretRef } from "@hobo/secrets-locators";
+import { parseSecretRef } from "@hobo/manifest-bindings";
 import {
 	isJsonArray,
 	isJsonObject,

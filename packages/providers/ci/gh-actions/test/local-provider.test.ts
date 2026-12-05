@@ -6,7 +6,6 @@ import {
 	parseCiProjectConfig,
 	selectCiEnvironment,
 } from "../src/project-config.js";
-import { githubCiProviders } from "../src/provider-contracts.js";
 import { harness, queued, reserve, signed } from "./fixtures.js";
 
 const active: ReturnType<typeof harness>[] = [];
@@ -28,10 +27,7 @@ function local() {
 		budgetMicros: 0,
 	});
 	h.api.hostLabel = "hobo-local-host";
-	parseConfiguration(
-		toJsonString(ConfigurationSchema, h.configuration),
-		githubCiProviders,
-	);
+	parseConfiguration(toJsonString(ConfigurationSchema, h.configuration));
 	return h;
 }
 afterEach(() => {

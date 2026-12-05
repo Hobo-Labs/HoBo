@@ -113,10 +113,10 @@ const RELAY = {
 };
 
 describe("topology files (parse once with the generated schemas)", () => {
-	it("projects a serialized Yard's Camps, Yard-scoped", () => {
+	it("projects a @hobo/yards Yard's Camps, Yard-scoped", () => {
 		const parsed = parseTopologyExports(
 			{ default: RELAY },
-			{ stationId: "local", source: "yard.json" },
+			{ stationId: "local", source: "yard.ts" },
 		);
 		expect(parsed.ok, parsed.ok ? "" : parsed.message).toBe(true);
 		if (!parsed.ok) return;
@@ -128,14 +128,6 @@ describe("topology files (parse once with the generated schemas)", () => {
 		expect(production?.regions).toEqual(["iad1"]);
 		expect(production?.management).toBe(CampManagement.MANAGED);
 		expect(production?.stationId).toBe("local");
-	});
-
-	it("refuses a serialized Yard masquerading as a module-authored Yard", () => {
-		const result = parseTopologyExports(
-			{ default: RELAY },
-			{ stationId: "local", source: "yard.ts" },
-		);
-		expect(result).toMatchObject({ ok: false, code: "cd-topology-invalid" });
 	});
 
 	it("parses a runner fleet Camp record (runnerFleetTopology's form)", () => {

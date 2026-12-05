@@ -20,7 +20,6 @@ import {
 } from "@hobo/ci-core";
 import { PipelineScheduler } from "@hobo/ci-core/scheduler";
 import { LeaseStore } from "@hobo/ci-core/store";
-import { githubCiProviders } from "@hobo/ci-runner-catalog/provider-contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import artifactPact from "../contracts/pipeline.pact.json" with {
@@ -559,11 +558,10 @@ it("routes ADO through durable CI reservations and replays completion without ru
 			ConfigurationSchema,
 			create(ConfigurationSchema, { accounts: [account], connections: [] }),
 		),
-		githubCiProviders,
 	);
 	expect(configuration.accounts[0]?.offers[0]?.backend).toBe("ado");
 	const path = join(f.root, "ledger.sqlite");
-	let store = new LeaseStore(path, undefined, { providers: githubCiProviders });
+	let store = new LeaseStore(path);
 	try {
 		store.configure(configuration, 0, now);
 		const scheduler = new PipelineScheduler(
@@ -576,7 +574,7 @@ it("routes ADO through durable CI reservations and replays completion without ru
 		expect(first.status).toBe("succeeded");
 		expect(first.backend).toBe("ado");
 		store.close();
-		store = new LeaseStore(path, undefined, { providers: githubCiProviders });
+		store = new LeaseStore(path);
 		store.recover(now);
 		const replay = new PipelineScheduler(
 			store,

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { InMemoryRunnerOrderSource } from "../../../providers/ci/gh-actions/src/runner-order-testing.js";
 import type { RouteJournal } from "../src/runner-order/ports.js";
 import {
 	InMemoryInsightStore,
@@ -8,6 +7,7 @@ import {
 	InMemoryProviderHealthStore,
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
+	InMemoryRunnerOrderSource,
 	InMemorySpendReader,
 	insightStoreConformance,
 	machineRegistryConformance,

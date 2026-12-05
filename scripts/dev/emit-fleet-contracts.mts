@@ -20,12 +20,8 @@ const FLEET_CONTRACT_PACKAGES: readonly Readonly<{
 		entries: ["src/fleet/index.ts", "src/attestation.ts"],
 	},
 	{
-		dir: "packages/providers/runtime/connectivity",
-		entries: ["src/minters/index.ts"],
-	},
-	{
-		dir: "packages/fleet/network",
-		entries: ["src/overlay-transport.ts"],
+		dir: "packages/fleet/connectivity",
+		entries: ["src/overlay-transport.ts", "src/minters/index.ts"],
 	},
 	{
 		dir: "packages/providers/ci/gh-actions",

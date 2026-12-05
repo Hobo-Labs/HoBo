@@ -1,15 +1,16 @@
-import { isProviderYard } from "@hobo/yards";
 import { describe, expect, it } from "vitest";
+
 import {
 	buildDeploymentOffer,
 	type CompileRecipeInput,
 	canonicalOfferBytes,
 	compileRecipe,
+	findStandardRecipe,
 	parseSolutionRecipe,
 	type RecipeCompilationAccepted,
 	type SolutionRecipe,
+	STANDARD_SOLUTION_RECIPES,
 } from "../src/index.js";
-import { findStandardRecipe, STANDARD_SOLUTION_RECIPES } from "./catalog.js";
 import {
 	CATALOG,
 	CATALOG_DIGEST,
@@ -57,7 +58,6 @@ function isJsonObject(value: JsonValue): value is JsonObject {
 }
 
 function reverseKeyOrder(value: JsonValue): JsonValue {
-	if (isProviderYard(value)) return value;
 	if (Array.isArray(value)) return value.map(reverseKeyOrder);
 	if (isJsonObject(value)) {
 		const rebuilt: { [key: string]: JsonValue } = {};
@@ -129,11 +129,11 @@ describe("determinism", () => {
 		).toEqual(baseline);
 	});
 
-	it("recompiles cloned evidence to the same bytes with the original imported Yards", () => {
+	it("ignores object identity: a deep clone compiles to the same bytes", () => {
 		const baseline = compileInputFor(sqlApi);
 		const cloned: CompileRecipeInput = {
 			...baseline,
-			recipe: parseSolutionRecipe(baseline.recipe),
+			recipe: structuredClone(baseline.recipe),
 			request: structuredClone(baseline.request),
 			catalog: structuredClone(baseline.catalog),
 			evidence: structuredClone(baseline.evidence),

@@ -2,11 +2,13 @@ import {
 	type DataStoreCatalogEntry,
 	type DataStorePortRequest,
 	type DataStoreProvider,
-	dataStoreProfileOf,
 	matchDataStoreOfferings,
 } from "@hobo/core";
 
-import { POSTGRES_BACKEND_CATALOG } from "./postgres-backends.js";
+import {
+	POSTGRES_BACKEND_CATALOG,
+	postgresBackendProfiles,
+} from "./postgres-backends.js";
 
 export interface PostgresOffer {
 	readonly provider: DataStoreProvider;
@@ -19,7 +21,6 @@ export interface PostgresOffer {
 
 export interface PostgresPlacementRequest {
 	readonly request?: DataStorePortRequest;
-	readonly catalog?: readonly DataStoreCatalogEntry[];
 	readonly standbys?: number;
 }
 
@@ -144,7 +145,7 @@ export function placePostgresFleet(
 	const wantedStandbys = options.standbys ?? 1;
 	if (!Number.isInteger(wantedStandbys) || wantedStandbys < 0)
 		throw new RangeError("standbys must be a non-negative integer");
-	const catalog = options.catalog ?? POSTGRES_BACKEND_CATALOG;
+	const profiles = postgresBackendProfiles();
 	const skipped: SkippedPostgresBackend[] = [];
 	const candidates: Candidate[] = [];
 	const seen = new Set<string>();
@@ -154,11 +155,12 @@ export function placePostgresFleet(
 		validateOffer(offer, id);
 		if (seen.has(id)) throw new RangeError(`duplicate Postgres offer id ${id}`);
 		seen.add(id);
-		const catalogIndex = catalog.findIndex(
+		const catalogIndex = POSTGRES_BACKEND_CATALOG.findIndex(
 			(entry) => entry.provider === offer.provider,
 		);
-		const entry = catalog[catalogIndex];
-		if (entry === undefined) {
+		const entry = POSTGRES_BACKEND_CATALOG[catalogIndex];
+		const profile = profiles[catalogIndex];
+		if (entry === undefined || profile === undefined) {
 			skipped.push({
 				id,
 				provider: offer.provider,
@@ -167,10 +169,7 @@ export function placePostgresFleet(
 			});
 			continue;
 		}
-		const match = matchDataStoreOfferings(
-			dataStoreProfileOf(entry),
-			options.request ?? {},
-		);
+		const match = matchDataStoreOfferings(profile, options.request ?? {});
 		if (match.kind !== "full") {
 			skipped.push({
 				id,

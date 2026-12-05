@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
-import { registrySources } from "../../../../providers/cd/package-registries/src/sources.js";
 import {
 	type ArtifactRef,
 	FreightSourceRecordSchema,
@@ -254,7 +253,6 @@ export async function ingestHarness() {
 	const provenance = new FakeProvenanceVerifier();
 	const sources = new FakeSources(SOURCES);
 	const ingest = createFreightIngest({
-		registrySources,
 		store,
 		tenant: TENANT,
 		now: time.now,

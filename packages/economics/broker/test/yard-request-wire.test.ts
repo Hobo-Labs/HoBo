@@ -30,7 +30,6 @@ import {
 } from "../src/index.js";
 import { cloneAsJson } from "../src/json.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
-import { placementYard } from "./support/placement-yard.js";
 
 const YARD_LAYOUT_FIELD = "requestedShape";
 
@@ -111,8 +110,8 @@ it("preserves Yard placement inputs through a protobuf round trip", () => {
 
 const base = buildDeploymentRequestFromParts({
 	bindleName: "shop",
-
-	yard: placementYard("yard:local-main", LOCAL_HOST_PROVIDER_ID),
+	providerId: LOCAL_HOST_PROVIDER_ID,
+	yardId: "yard:local-main",
 	resources: [{ resourceId: "api", port: "hobo:http-service", features: [] }],
 });
 

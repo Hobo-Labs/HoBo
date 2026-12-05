@@ -18,6 +18,7 @@
 
 import { existsSync } from "node:fs";
 import path from "node:path";
+import type { ParsedSecretStoreBinding } from "@hobo/identity-secret-store-claim";
 import {
 	type ParsedSecretCaptureSpec,
 	type SecretStoreConnector,
@@ -25,7 +26,6 @@ import {
 	type SecretStoreStatus,
 	secretCaptureSpec,
 } from "@hobo/mcp";
-import type { ParsedSecretStoreBinding } from "@hobo/secrets-claim-adapters";
 import {
 	createInfisicalClient,
 	type InfisicalClient,

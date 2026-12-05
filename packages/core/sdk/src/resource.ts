@@ -20,7 +20,9 @@ import { RESOURCE_DEFINITION_SCHEMA } from "./schema.js";
 // onto that target type; it invents no second definition shape.
 
 export interface ResourceRealization {
+	/** Owning provider id ("azure"); inferred from definitionId when omitted. */
 	providerId?: string;
+	/** Concrete definition id ("azure.flexiblePostgres"). */
 	definitionId?: string;
 	regions?: string[];
 	cost?: {

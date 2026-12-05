@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { type SecretRef, SecretValue } from "@hobo/manifest-bindings";
-import { parseSecretRef } from "@hobo/secrets-locators";
+import {
+	parseSecretRef,
+	type SecretRef,
+	SecretValue,
+} from "@hobo/manifest-bindings";
 import type {
 	SecretCustodyPort,
 	SecretCustodyScope,

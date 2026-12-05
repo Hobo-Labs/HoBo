@@ -16,7 +16,6 @@ import {
 	type StationManifest,
 } from "./define.js";
 import { isJsonString, type StringBag } from "./json.js";
-import { isProviderYard, type ProviderYard } from "./provider-yard.js";
 import type { Yard } from "./yard.js";
 
 export type BuilderErrorCode =
@@ -59,7 +58,7 @@ export function providerIdOf(provider: ProviderRef): string {
 	throw new BuilderError(
 		"PROVIDER_REF_UNRESOLVED",
 		`cannot resolve a provider id from ${JSON.stringify(provider)} — a provider is stated, never inferred`,
-		"Supply the provider identity for this inventory record. To register a deployment target, import a configured Yard and pass it to the Station.",
+		'Pass the provider as the first argument to yard(): yard(azure, "prod-eu", …). A namespace object is preferred; a provider id string or { id } is accepted for providers with no namespace package.',
 	);
 }
 
@@ -99,7 +98,12 @@ export interface StationBuilder {
 	residency(residency: string): StationBuilder;
 	trustDomain(trustDomain: string): StationBuilder;
 	airgap(airgap?: boolean): StationBuilder;
-	yard(existing: ProviderYard): StationBuilder;
+	yard(
+		provider: ProviderRef,
+		name: string,
+		build: (builder: YardBuilder) => void,
+	): StationBuilder;
+	yard(existing: Yard): StationBuilder;
 }
 
 export function buildCamp(
@@ -271,7 +275,7 @@ class YardDraft implements YardBuilder {
 			throw new BuilderError(
 				"SLOT_CALL_EMPTY",
 				`slot ${slot} was declared with no offerings — a slot that names nothing constrains nothing`,
-				`Pass at least one offering (y.${slot}(provider.offering())) or omit the call.`,
+				`Pass at least one offering (y.${slot}(azure.…())) or omit the call.`,
 			);
 		}
 		const existing = this.#slots.get(slot);
@@ -370,7 +374,7 @@ class StationDraft implements StationBuilder {
 	#residency: string | undefined;
 	#trustDomain: string | undefined;
 	#airgap = false;
-	readonly #yards: ProviderYard[] = [];
+	readonly #yards: Yard[] = [];
 
 	tenant(tenant: string): StationBuilder {
 		this.#tenant = tenant;
@@ -392,12 +396,22 @@ class StationDraft implements StationBuilder {
 		return this;
 	}
 
-	yard(existing: ProviderYard): StationBuilder {
-		if (!isProviderYard(existing))
-			throw new TypeError(
-				"Station registration requires a configured provider Yard with executable mappings.",
-			);
-		this.#yards.push(existing);
+	yard(
+		providerOrYard: ProviderRef | Yard,
+		name?: string,
+		build?: (builder: YardBuilder) => void,
+	): StationBuilder {
+		if (name === undefined) {
+			this.#yards.push(providerOrYard as Yard);
+			return this;
+		}
+		this.#yards.push(
+			buildYard(
+				providerOrYard as ProviderRef,
+				name,
+				build ?? (() => undefined),
+			),
+		);
 		return this;
 	}
 

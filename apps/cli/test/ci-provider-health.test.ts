@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { JobFactSchema } from "@hobo/ci-core";
-import { SqliteProviderHealthStore } from "@hobo/ci-core/runner-order/provider-health-sqlite";
-import { feedProviderHealth } from "@hobo/ci-gh-actions/runner-order-catalog";
+import {
+	feedProviderHealth,
+	SqliteProviderHealthStore,
+} from "@hobo/ci-core/runner-order/provider-health-sqlite";
 import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";

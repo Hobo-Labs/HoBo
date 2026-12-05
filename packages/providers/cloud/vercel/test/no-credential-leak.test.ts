@@ -8,8 +8,7 @@
  */
 
 import { attachBundle, initialState, reduce } from "@hobo/claims";
-import { SecretValue } from "@hobo/manifest-bindings";
-import { parseSecretRef } from "@hobo/secrets-locators";
+import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
 import { describe, expect, it } from "vitest";
 
 import {

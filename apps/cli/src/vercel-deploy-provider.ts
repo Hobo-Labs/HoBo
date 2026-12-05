@@ -1,6 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import type {
+	IacDiff,
+	IacDriftReport,
+	IacOutputs,
+	IacProgram,
+	IacProvider,
+} from "@hobo/control-plane";
+import { isJsonString } from "./json.js";
+
 import {
 	afterConflict,
 	type CreateDeploymentInput,
@@ -19,15 +28,7 @@ import {
 	vercelEnvCreateRequest,
 	vercelEnvListRequest,
 	vercelGitDeploymentRequest,
-} from "@hobo/cloud-vercel/deployment-client";
-import type {
-	IacDiff,
-	IacDriftReport,
-	IacOutputs,
-	IacProgram,
-	IacProvider,
-} from "@hobo/control-plane";
-import { isJsonString } from "./json.js";
+} from "./vercel-client.js";
 
 // Explicit committed-fixture helper. Production composition deploys the exact
 // approved ResourceResolver artifact and uses a durable mutation journal.

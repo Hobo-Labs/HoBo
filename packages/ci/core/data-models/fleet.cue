@@ -4,35 +4,35 @@ package ci
 #FleetHash: string & =~"^[a-f0-9]{64}$"
 #FleetTime: string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$"
 
-#WorkflowJobKey: {
- kind: #FleetId
+#GitHubJobKey: {
+ kind: "github-job"
  accountId: #FleetId
- engineId: #FleetId
+ engineId: "gh-actions"
  installationId: string & !=""
  repositoryId: string & !=""
  runId: string & !=""
  jobId: string & !=""
  runAttempt: int & >=1 & <=4294967295
 }
-#PipelineExecutionKey: {
- kind: #FleetId
+#DaggerPipelineKey: {
+ kind: "dagger-pipeline"
  accountId: #FleetId
- engineId: #FleetId
+ engineId: "dagger"
  pipelineId: string & !=""
  pipelineDigest: string & !=""
 }
 #ExecutionKey: {
- workflowJob: #WorkflowJobKey
- pipelineExecution?: _|_
+ githubJob: #GitHubJobKey
+ daggerPipeline?: _|_
 } | {
- workflowJob?: _|_
- pipelineExecution: #PipelineExecutionKey
+ githubJob?: _|_
+ daggerPipeline: #DaggerPipelineKey
 }
 #ExecutionProfile: {
  id: #FleetId
  os: "linux"
  architecture: "x64"
- isolation: "trusted-process" | "isolated-container" | "cluster-approved" | "sandbox" | "operator-engine"
+ isolation: "trusted-process" | "isolated-container" | "kubernetes-approved" | "sandbox" | "operator-engine"
  lifecycle: "persistent-capacity" | "ephemeral-environment"
  guarantee: "start-fenced" | "external-assignment"
 }
@@ -62,7 +62,7 @@ package ci
  quoteHash?: #FleetHash
  bindingSecretHash?: #FleetHash
  externalRunnerId?: string
- clusterUid?: string
+ kubernetesUid?: string
  incarnationId: #FleetId
  createdAt: #FleetTime
 }
@@ -150,5 +150,5 @@ package ci
  rejectionCode?: #AssignmentRejectionCode
 }
 
-#FleetRecord: #WorkflowJobKey | #PipelineExecutionKey | #ExecutionKey | #ExecutionProfile | #CiDemand | #RunnerSlot | #ExecutionClaim | #Effect | #WorkerDelivery | #CapacityGroup | #ControllerIncarnation | #Outbox | #WorkerObservation | #OfferAdmission | #AssignmentEvent
+#FleetRecord: #GitHubJobKey | #DaggerPipelineKey | #ExecutionKey | #ExecutionProfile | #CiDemand | #RunnerSlot | #ExecutionClaim | #Effect | #WorkerDelivery | #CapacityGroup | #ControllerIncarnation | #Outbox | #WorkerObservation | #OfferAdmission | #AssignmentEvent
 #Fleet: *#FleetRecord | #Ci

@@ -1,6 +1,5 @@
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	type Configuration,
@@ -112,7 +111,7 @@ function job(
 }
 
 async function configured(config = configuration()) {
-	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
+	const store = new SqliteCiStore(":memory:");
 	stores.push(store);
 	await store.configure(config, 0, NOW);
 	const account = (await store.configuration())?.configuration?.accounts[0];

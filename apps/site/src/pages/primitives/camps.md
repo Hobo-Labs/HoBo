@@ -26,7 +26,7 @@ Every running app occupies a camp, but **writing one is optional**: leave it out
 ## Authoring
 
 ```ts
-import { camp } from "@hobo/camps";
+import { camp } from "hobo/camps";
 
 // Environment shape only — no bindle, no provider.
 export const prod = camp("prod", {
@@ -42,15 +42,17 @@ export const staging = camp("staging", {
 });
 ```
 
-The Vercel Yard factory accepts the Camps it hosts. Pass its configured result to the release Station.
+Attach camps when you author a yard:
 
 ```ts
-import { defineStation } from "@hobo/stations/yard";
-import { Yard } from "@hobo/yard-vercel";
-import { prod, staging } from "./camps.js";
+import { yard } from "hobo/yards";
+import { prod, staging } from "./camps";
 
-const edge = Yard({ name: "edge", camps: [prod, staging] });
-export default defineStation("release", { yards: [edge] });
+export default yard("aws-east", {
+  provider: "aws",
+  regions: ["us-east-1"],
+  camps: [prod, staging],
+});
 ```
 
 Then converge with the CLI:
