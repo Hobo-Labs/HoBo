@@ -298,6 +298,7 @@ jobs:
           JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
         run: |
           node --experimental-strip-types scripts/checks/iac-models.ts
+          node --experimental-strip-types packages/core/control-plane/model/check-catalog-provenance.mts
           node --experimental-strip-types packages/economics/broker/model/check-catalog-pricing.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
