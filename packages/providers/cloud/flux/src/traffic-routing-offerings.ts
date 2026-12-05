@@ -3,7 +3,7 @@ import type { AbsentTrafficOffering } from "./delivery-coverage.js";
 
 export const FLUX_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	Object.freeze({
-		provider: "other",
+		provider: "flux",
 		offerings: Object.freeze([
 			offering("inprocess.weighted", {
 				features: ["fallback-floor", "caller-owned-router"],

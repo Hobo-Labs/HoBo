@@ -475,8 +475,6 @@ export function validateHostingQuote(quote: HostingQuote, now: string): void {
 		throw new TypeError("hosting quote is stale or future-dated");
 }
 
-/** Check all budget scopes against one immutable snapshot before attempting a
- * reservation. The authority repeats this check atomically when it reserves. */
 export function assertBudgetQuoteCapacity(
 	snapshot: BudgetLedgerSnapshot,
 	quote: HostingQuote,

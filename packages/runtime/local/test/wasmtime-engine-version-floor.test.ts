@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { delimiter, dirname, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createInProcessWasmtimeEngine,
 	createWasmtimeCliEngine,
@@ -12,6 +12,7 @@ const dirs: string[] = [];
 const originalBin = process.env.HOBO_WASMTIME_BIN;
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	if (originalBin === undefined) delete process.env.HOBO_WASMTIME_BIN;
 	else process.env.HOBO_WASMTIME_BIN = originalBin;
 	for (const dir of dirs.splice(0))
@@ -152,7 +153,9 @@ describe("choosing the binary", () => {
 
 	it("falls back to `wasmtime` on PATH when neither is set", () => {
 		delete process.env.HOBO_WASMTIME_BIN;
-		expect(() => createWasmtimeCliEngine()).toThrow(/wasmtime_version_floor/);
+		const directory = dirname(standIn("wasmtime 47.2.0\n"));
+		vi.stubEnv("PATH", [directory, process.env.PATH].join(delimiter));
+		expect(createWasmtimeCliEngine().version).toBe("wasmtime@47.2.0");
 	});
 });
 
