@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
@@ -110,6 +111,9 @@ describe("stage-sdk-artifacts", () => {
 		);
 		expect(station.dependencies).not.toHaveProperty("@hobo/yards");
 		expect(station.dependencies).not.toHaveProperty("@hobo/camps");
+		expect(station.dependencies).not.toHaveProperty(
+			"@hobo-labs/economics-broker",
+		);
 		expect(station.peerDependencies ?? {}).not.toHaveProperty("alchemy");
 		const adapter = stage("@hobo/iac-alchemy");
 		expect(adapter).toHaveProperty(["exports", "./yard"], {
@@ -137,6 +141,50 @@ describe("stage-sdk-artifacts", () => {
 			["imports", "#cloud-netlify/traffic-routing", "default"],
 			"./dist/ports/cloud-netlify/traffic-routing-offerings.js",
 		);
+	});
+
+	it("shares Broker delivery parsing with the Station without a Broker dependency", async () => {
+		const station = JSON.parse(
+			readFileSync(
+				join(findPackageDir("@hobo/stations"), "package.json"),
+				"utf8",
+			),
+		);
+		expect(station.dependencies).not.toHaveProperty("@hobo/economics-broker");
+		const kernel = await import(
+			pathToFileURL(join(findPackageDir("@hobo/core"), "dist", "index.js")).href
+		);
+		const broker = await import(
+			pathToFileURL(
+				join(findPackageDir("@hobo/economics-broker"), "dist", "index.js"),
+			).href
+		);
+		type DeliveryPolicyInput = {
+			readonly [field: string]: string | boolean | { readonly target: string };
+		};
+		type ParsedDeliveryPolicy = { readonly reconcilerMode: string };
+		const outcome = (
+			parse: (policy: DeliveryPolicyInput) => ParsedDeliveryPolicy,
+			policy: DeliveryPolicyInput,
+		) => {
+			try {
+				return { policy: parse(policy) };
+			} catch (error) {
+				return {
+					code: error instanceof Error && "code" in error ? error.code : error,
+				};
+			}
+		};
+		for (const policy of [
+			{ reconcilerMode: "conductor" },
+			{ reconcilerMode: "agent", syncMode: "auto", prune: true },
+			{ reconcilerMode: "publisher", publisher: { target: "flux" } },
+			{ reconcilerMode: "agent", engine: "argo" },
+			{ reconcilerMode: "publisher" },
+		])
+			expect(outcome(kernel.parseDeliveryPolicy, policy)).toEqual(
+				outcome(broker.parseDeliveryPolicy, policy),
+			);
 	});
 
 	it("stages the financial dependency graph in dependency order", () => {

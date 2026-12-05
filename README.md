@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/site/public/worlds/scrapbook.webp" width="560" alt="Bo walking through paper-cut hills, carrying his bindle">
+  <img src="apps/site/public/favicon.svg" width="110" alt="Bo, HoBo’s soot-sprite mascot carrying a bindle">
 </p>
 
 # HoBo

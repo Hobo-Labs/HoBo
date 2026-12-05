@@ -134,14 +134,11 @@ export {
 } from "./receipt.js";
 export { createPrismaClaimableResolver } from "./resolver.js";
 export {
-	type CatalogDefinitionFields,
 	createPrismaClaimablePostgresSemantics,
 	createPrismaResourceDefinition,
 	type PlacementConstraint,
 	PRISMA_ASSOCIATED_RESOURCE_KIND,
 	PRISMA_BOOTSTRAP_STRATEGY_REF,
-	PRISMA_CATALOG_FEATURES,
-	PRISMA_CATALOG_PORT,
 	PRISMA_CLAIM_STRATEGY_REF,
 	PRISMA_CLAIMABLE_POSTGRES_SEMANTICS,
 	PRISMA_COMPILER_REF,
@@ -156,7 +153,7 @@ export {
 	type PrismaResourceDefinition,
 	type PrismaSemanticsOverrides,
 	type ProductSemantics,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
 	type RemediationHint,
 } from "./semantics.js";
 export {

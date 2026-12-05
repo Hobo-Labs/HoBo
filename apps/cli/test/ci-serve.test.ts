@@ -73,7 +73,7 @@ const policyJson = () =>
 						limitMicros: 1,
 					},
 					routing: {
-						strategy: "lowest-total-incremental-cost",
+						strategy: "min-cost",
 						noEligibleProvider: "queue",
 						unknownAllocation: "zero",
 					},
@@ -101,7 +101,7 @@ async function projectRoot(projectJson = JSON.stringify(minimalProject)) {
 	const root = await mkdtemp(join(tmpdir(), "hobo-ci-serve-"));
 	directories.push(root);
 	await mkdir(join(root, ".hobo"), { recursive: true });
-	await mkdir(join(root, "packages", "providers", "ci", "vercel"), {
+	await mkdir(join(root, "apps", "relay"), {
 		recursive: true,
 	});
 	await mkdir(join(root, "packages", "providers", "ci", "gh-actions"), {

@@ -1,25 +1,14 @@
-/**
- * Planning with Yard binding authority (ADR-0157).
- *
- * The point of these tests is the wire that did not exist: the ADR-0151
- * capability-profile pipeline computed a winning product and its Yard-scoped
- * realization parameters, and nothing carried them onto the plan, so a
- * deployment driver could never act on a Yard's declared configuration. These
- * assert that the product and parameters now reach both the decision (the audit
- * trail) and the plan node (what gets built), and — just as important — that
- * omitting the authority leaves the legacy path byte-for-byte unchanged.
- */
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	canonicalPlanJson,
 	createRegistryFromProviders,
 	type PlanBindingAuthority,
-	parseResourceDefinitionVNext,
+	parseProfileDefinition,
 	plan,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
+	type ResourceDefinition,
 	type ResourceDefinitionSemantics,
-	type ResourceDefinitionVNext,
 	type YardBindingContext,
 } from "@hobo/control-plane";
 import {
@@ -55,7 +44,7 @@ function semantics(
 	},
 ): ResourceDefinitionSemantics {
 	return {
-		schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
+		schemaVersion: RESOURCE_DEFINITION_SCHEMA,
 		displayName: overrides.productId,
 		runtimeModels: ["paas"],
 		structuredCapabilities: {},
@@ -96,8 +85,8 @@ function definition(
 	productId: string,
 	profileId: string,
 	port = "kv",
-): ResourceDefinitionVNext {
-	return parseResourceDefinitionVNext({
+): ResourceDefinition {
+	return parseProfileDefinition({
 		id,
 		providerId,
 		port,
@@ -421,7 +410,7 @@ describe("plan() with Yard binding authority", () => {
 });
 
 describe("plan() without binding authority", () => {
-	it("leaves the legacy path untouched — no productId, no parameters", () => {
+	it("leaves product and realization parameters absent for a port-only entry", () => {
 		const result = plan(helloBindle(), { deploymentId: "d-6" }, registry());
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
@@ -432,7 +421,7 @@ describe("plan() without binding authority", () => {
 		expect(node?.realizationParameters).toBeUndefined();
 	});
 
-	it("a resource with no requirement entry keeps its legacy decision", () => {
+	it("uses manifest placement for a resource outside the Yard requirements", () => {
 		// The authority covers `sessions` only; a manifest resource outside
 		// `requirements` must not be refused for lacking an entry.
 		const manifest = parseManifest({

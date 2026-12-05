@@ -49,6 +49,6 @@
     }
   ],
   "budget": { "scope": "ci-account", "currency": "USD", "limitMicros": 2000000, "period": "manual", "timeZone": "UTC" },
-  "routing": { "strategy": "lowest-total-incremental-cost", "noEligibleProvider": "queue", "unknownAllocation": "zero" },
+  "routing": { "strategy": "min-cost", "noEligibleProvider": "queue", "unknownAllocation": "zero" },
   "thresholds": []
 }

@@ -199,6 +199,7 @@ export async function runAcceptance(options: {
 			observedAt: "2026-10-26T00:00:00Z",
 			validUntil: "2026-10-27T00:00:00Z",
 			sourceUrl: "https://example.test/local-meter-contract",
+			backend: "gh-actions",
 			bridgeAcknowledged: true,
 		}),
 	);

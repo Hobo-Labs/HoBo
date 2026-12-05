@@ -205,6 +205,5 @@ export function withAnalysisWebhooks(d: AnalysisWebhookDeps): HealthSource {
 			}
 		},
 	};
-	const legacyKind = d.base?.legacyKind;
-	return legacyKind === undefined ? source : { ...source, legacyKind };
+	return source;
 }

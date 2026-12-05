@@ -171,9 +171,7 @@ function withExecutorRun(
 ): OrchestratorDeps["executor"] {
 	const wrapped =
 		executor.driver === undefined ? { run } : { run, driver: executor.driver };
-	return executor.legacyDriver === undefined
-		? wrapped
-		: { ...wrapped, legacyDriver: executor.legacyDriver };
+	return wrapped;
 }
 
 export function failFastExecutor(

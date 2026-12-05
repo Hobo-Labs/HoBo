@@ -11,6 +11,17 @@ import { lazyEgressFetch } from "@hobo/ci";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { type CommandResult, compileProjectManifest } from "@hobo/commands";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
+import {
+	createReleaseJournal,
+	createVercelReleaseProvider,
+	deployVercelSource,
+	findPendingLocalRelease,
+	promoteVerifiedRelease,
+	RELAY_BUILD_SETTINGS,
+	type ReleaseOutcome,
+	readRelaySource,
+	resolveVercelProject,
+} from "@hobo/relay/ship";
 import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secrets-claim-adapters";
 import { relayServiceOf } from "@hobo/yard-vercel";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
@@ -22,7 +33,6 @@ import {
 	type RelayTargetName,
 } from "./ci-relay-delivery.js";
 import { relayCommitSnapshot } from "./ci-relay-snapshot.js";
-import { readRelaySource } from "./ci-relay-source.js";
 import {
 	loadRelayJoinedYards,
 	loadRelayYard,
@@ -41,19 +51,6 @@ import {
 import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonString } from "./json.js";
 import { loadOwnerDeployCredentials } from "./owner-deploy-credentials.js";
-import {
-	promoteVerifiedRelease,
-	type ReleaseOutcome,
-} from "./release-controller.js";
-import {
-	createReleaseJournal,
-	findPendingLocalRelease,
-} from "./release-journal.js";
-import {
-	createVercelReleaseProvider,
-	resolveVercelProject,
-} from "./vercel-release-provider.js";
-import { deployVercelSource } from "./vercel-source-upload.js";
 
 export const CI_DEPLOY_MANAGED_OPTIONS = [
 	"managed",
@@ -215,7 +212,7 @@ export async function runCiRelayManaged(
 		if (
 			!project ||
 			!repository ||
-			rootDirectory !== "packages/providers/ci/vercel" ||
+			rootDirectory !== "apps/relay" ||
 			!productionOrigin ||
 			!teamId ||
 			preview.project !== project ||
@@ -446,11 +443,7 @@ export async function runCiRelayManaged(
 									}
 								: source,
 						target,
-						buildSettings: {
-							installCommand: "pnpm install --frozen-lockfile --ignore-scripts",
-							buildCommand:
-								"cd ../.. && pnpm exec turbo run build --filter=@hobo/ci-vercel... --concurrency=1",
-						},
+						buildSettings: RELAY_BUILD_SETTINGS,
 						deadline: limit.at - 60_000,
 						fetch: boundedFetch,
 					});

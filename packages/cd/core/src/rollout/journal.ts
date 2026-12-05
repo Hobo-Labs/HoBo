@@ -46,16 +46,36 @@ export const ROLLOUT_LEDGER = Object.freeze({
 	engineCommanded: "rollout.EngineCommanded",
 } as const);
 
-export type RolloutLedgerType = Exclude<
-	(typeof ROLLOUT_LEDGER)[keyof typeof ROLLOUT_LEDGER],
-	(rolloutId: string) => string
->;
+const {
+	stream: _stream,
+	engineCommanded: _command,
+	...ROLLOUT_FACTS
+} = ROLLOUT_LEDGER;
+const CURRENT_FACTS: ReadonlySet<string> = new Set(
+	Object.values(ROLLOUT_FACTS),
+);
 
-const { stream: _stream, ...LEDGER_TYPES } = ROLLOUT_LEDGER;
-const CURRENT: ReadonlySet<string> = new Set(Object.values(LEDGER_TYPES));
+export class UnsupportedRolloutEvent extends Error {
+	readonly code = "rollout-journal-unsupported";
+	constructor(
+		readonly streamId: string,
+		readonly seq: number,
+		readonly eventType: string,
+	) {
+		super(
+			`Unsupported rollout event ${eventType} at ${streamId} sequence ${seq}. Preserve the journal and inspect an offline copy before resuming.`,
+		);
+		this.name = "UnsupportedRolloutEvent";
+	}
+}
 
-export function ledgerType(type: string): RolloutLedgerType | undefined {
-	return CURRENT.has(type) ? (type as RolloutLedgerType) : undefined;
+export function rolloutEngineStream(rolloutId: string): string {
+	return `cd-rollout-engine-${rolloutId}`;
+}
+
+export function requireRolloutCommand(event: EventEnvelope): void {
+	if (event.type !== ROLLOUT_LEDGER.engineCommanded)
+		throw new UnsupportedRolloutEvent(event.streamId, event.seq, event.type);
 }
 
 export type ShiftPhase = "stage" | "rollback";
@@ -418,7 +438,7 @@ function step(
 	const campId = text(data.campId);
 	const stageIndex = num(data.stageIndex) ?? 0;
 	const next = ((): RolloutLedgerState => {
-		switch (ledgerType(event.type)) {
+		switch (event.type) {
 			case ROLLOUT_LEDGER.started:
 				return { ...state, startedAtMs: atMs };
 			case ROLLOUT_LEDGER.capacityReserved: {
@@ -560,6 +580,8 @@ export function foldRollout(
 			if (!state && data) state = decodeLowered(data, rolloutId, event.seq);
 			continue;
 		}
+		if (!CURRENT_FACTS.has(event.type))
+			throw new UnsupportedRolloutEvent(event.streamId, event.seq, event.type);
 		if (state) state = step(state, event);
 	}
 	return state;

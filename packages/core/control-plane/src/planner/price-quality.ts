@@ -1,3 +1,8 @@
+import {
+	compareDecimal,
+	type Decimal,
+	parseDecimal,
+} from "@hobo/economics-pricing";
 import type { ResourceDefinition } from "../registry/catalog.js";
 
 export type PriceQuality = "priced" | "unpriced" | "unparseable";
@@ -15,6 +20,7 @@ export interface PricedCandidate {
 }
 
 export type CostClaimReason =
+	| "unsupported-objective"
 	| "no-candidates"
 	| "unpriced-candidates"
 	| "unparseable-prices";
@@ -32,7 +38,12 @@ export interface CostObjectiveVerdict {
 	readonly coverage: number;
 }
 
-const COST_OBJECTIVES: ReadonlySet<string> = new Set(["cost", "min-cost"]);
+const NON_COST_OBJECTIVES: ReadonlySet<string> = new Set([
+	"latency",
+	"carbon",
+	"single-provider",
+	"maximize-credits",
+]);
 const CATALOG_DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u;
 const MAX_CATALOG_DECIMAL_LENGTH = 128;
 
@@ -58,31 +69,54 @@ export function compareCatalogDecimals(
 	return leftPadded === rightPadded ? 0 : leftPadded < rightPadded ? -1 : 1;
 }
 
-export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
-	if (cost.pricingStatus === "unknown") return "unpriced";
+type CatalogPrice =
+	| { quality: "priced"; amount: Decimal }
+	| { quality: "unpriced" | "unparseable" };
+
+function catalogPrice(cost: DeclaredCost): CatalogPrice {
+	if (cost.pricingStatus === "unknown") return { quality: "unpriced" };
 	if (
 		cost.pricingStatus !== undefined &&
 		cost.pricingStatus !== "estimate" &&
 		cost.pricingStatus !== "verified-zero"
 	)
-		return "unparseable";
+		return { quality: "unparseable" };
 	if (
 		cost.sku.trim().length === 0 ||
 		cost.unit.trim().length === 0 ||
-		cost.unit === "unknown"
+		cost.unit === "unknown" ||
+		cost.marginalPrice.length === 0
 	)
-		return "unpriced";
-	const raw = cost.marginalPrice;
-	if (raw.length === 0) return "unpriced";
+		return { quality: "unpriced" };
+	const amount =
+		cost.marginalPrice.length > MAX_CATALOG_DECIMAL_LENGTH ||
+		!CATALOG_DECIMAL.test(cost.marginalPrice)
+			? undefined
+			: parseDecimal(cost.marginalPrice);
+	if (amount === undefined) return { quality: "unparseable" };
+	if (amount.coefficient === 0n) {
+		return cost.pricingStatus === "verified-zero"
+			? { quality: "priced", amount }
+			: { quality: "unpriced" };
+	}
+	return cost.pricingStatus === "verified-zero"
+		? { quality: "unparseable" }
+		: { quality: "priced", amount };
+}
 
-	if (raw.length > MAX_CATALOG_DECIMAL_LENGTH || !CATALOG_DECIMAL.test(raw))
-		return "unparseable";
-	const exactZero = !/[1-9]/u.test(raw);
-	if (cost.pricingStatus === "verified-zero" && !exactZero)
-		return "unparseable";
+export function classifyPriceQuality(cost: DeclaredCost): PriceQuality {
+	return catalogPrice(cost).quality;
+}
 
-	if (exactZero && cost.pricingStatus !== "verified-zero") return "unpriced";
-	return "priced";
+export function compareCatalogPrices(
+	left: DeclaredCost,
+	right: DeclaredCost,
+): number {
+	const a = catalogPrice(left);
+	const b = catalogPrice(right);
+	if (a.quality === "priced" && b.quality === "priced")
+		return compareDecimal(a.amount, b.amount);
+	return Number(b.quality === "priced") - Number(a.quality === "priced");
 }
 
 export function definitionPriceQuality(
@@ -111,17 +145,19 @@ export function assessCostObjective(
 	const coverage =
 		input.candidates.length === 0 ? 0 : priced / input.candidates.length;
 
-	if (!COST_OBJECTIVES.has(input.objective))
+	if (NON_COST_OBJECTIVES.has(input.objective))
 		return { claimable: true, unpriced, unparseable, coverage };
 
 	const reason: CostClaimReason | undefined =
-		input.candidates.length === 0
-			? "no-candidates"
-			: unparseable.length > 0
-				? "unparseable-prices"
-				: unpriced.length > 0
-					? "unpriced-candidates"
-					: undefined;
+		input.objective !== "min-cost"
+			? "unsupported-objective"
+			: input.candidates.length === 0
+				? "no-candidates"
+				: unparseable.length > 0
+					? "unparseable-prices"
+					: unpriced.length > 0
+						? "unpriced-candidates"
+						: undefined;
 
 	return {
 		claimable: reason === undefined,

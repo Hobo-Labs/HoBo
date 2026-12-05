@@ -21,6 +21,7 @@ import type { Yard } from "./yard.js";
 
 export type BuilderErrorCode =
 	| "CAMP_TIER_UNKNOWN"
+	| "ENV_TYPE_REQUIRED"
 	| "ENV_TYPE_UNKNOWN"
 	| "PROVIDER_REF_UNRESOLVED"
 	| "SLOT_CALL_EMPTY";
@@ -73,7 +74,8 @@ export interface YardBuilder extends YardSlotMethods {
 	componentHost(...hosts: string[]): YardBuilder;
 	label(key: string, value: string): YardBuilder;
 	slot(slot: CapabilitySlot, ...bindings: SlotBinding[]): YardBuilder;
-	camp(name: string, build?: (builder: CampBuilder) => void): YardBuilder;
+
+	camp(name: string, build: (builder: CampBuilder) => void): YardBuilder;
 	camp(existing: Camp): YardBuilder;
 	standardCamps(envType: EnvType, tiers?: readonly CampTier[]): YardBuilder;
 	readonly providerId: string;
@@ -104,7 +106,7 @@ export interface StationBuilder {
 
 export function buildCamp(
 	name: string,
-	build?: (builder: CampBuilder) => void,
+	build: (builder: CampBuilder) => void,
 ): Camp {
 	const draft = new CampDraft();
 	build?.(draft);
@@ -211,14 +213,21 @@ class CampDraft implements CampBuilder {
 	}
 
 	compile(name: string): Camp {
+		if (this.#envType === undefined)
+			throw new BuilderError(
+				"ENV_TYPE_REQUIRED",
+				`Camp ${name} needs an explicit envType`,
+				"Call production(), staging(), preview(), development(), or envType() on the Camp builder.",
+			);
+
 		const pins = [...this.#pins.entries()]
 			.sort(([a], [b]) => (a === b ? 0 : a < b ? -1 : 1))
 			.map(([slot, resolverId]) => ({ slot, resolverId }));
 		return camp(name, {
+			envType: this.#envType,
 			...(this.#logicalId !== undefined
 				? { logicalId: this.#logicalId }
 				: undefined),
-			...(this.#envType !== undefined ? { envType: this.#envType } : undefined),
 			...(this.#tier !== undefined ? { tier: this.#tier } : undefined),
 			require: [...this.#require],
 			prefer: [...this.#prefer],
@@ -342,7 +351,9 @@ class YardDraft implements YardBuilder {
 		build?: (builder: CampBuilder) => void,
 	): this {
 		this.#camps.push(
-			isJsonString(nameOrCamp) ? buildCamp(nameOrCamp, build) : nameOrCamp,
+			isJsonString(nameOrCamp)
+				? buildCamp(nameOrCamp, (builder) => build?.(builder))
+				: nameOrCamp,
 		);
 		return this;
 	}

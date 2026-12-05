@@ -5,7 +5,13 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { JsonObject, JsonValue } from "./json.js";
+import type {
+	FeatureFlagStore,
+	FlagDefinition,
+	FlagDefinitionInput,
+	FlagState,
+} from "./feature-flag-store.js";
+import type { JsonObject } from "./json.js";
 
 // public-contract: flag mutation action for PolicyEngine.
 export const FLAG_CHANGE_ACTION = "hobo:flag:change" as const;
@@ -35,7 +41,7 @@ export type FlagMutationRequest = Readonly<{
 	toPercent?: number;
 	fromPercent?: number;
 	killSwitch?: boolean;
-	enabled?: boolean;
+	state?: FlagState;
 	actor?: string;
 	tenant?: string;
 }>;
@@ -77,7 +83,7 @@ export function classifyFlagMutationRisk(
 		return Object.freeze(reasons);
 	}
 	if (req.killSwitch === true) reasons.push("prod-kill-switch");
-	if (req.enabled === true) reasons.push("prod-enable");
+	if (req.state === "ENABLED") reasons.push("prod-enable");
 	const from = req.fromPercent ?? 0;
 	const to = req.toPercent ?? from;
 	const jump = Math.abs(to - from);
@@ -179,35 +185,23 @@ export function gateFlagMutation(
 	});
 }
 
-export interface FlagDefineInput {
-	readonly key: string;
-	readonly percentage?: number;
-	readonly enabled?: boolean;
-	readonly killSwitch?: boolean;
-	readonly state?: "ENABLED" | "DISABLED";
-	readonly [k: string]: JsonValue | undefined;
-}
-
-export interface FlagPolicyDefineInput extends FlagDefineInput {
+export type FlagPolicyDefineInput = FlagDefinitionInput & {
 	readonly environment: string;
 	readonly actor?: string;
 	readonly tenant?: string;
 	readonly approvalSatisfied?: boolean;
-}
+};
 
 export interface FlagPolicyDefineResult {
 	readonly decision: FlagMutationDecision;
-	readonly defined: JsonValue | null;
+	readonly defined: FlagDefinition | null;
 }
 
 /**
  * Apply store.define only when policy allows (or approval already satisfied).
  */
 export function applyPolicyGatedDefine(
-	store: {
-		define: (input: FlagDefineInput) => JsonValue;
-		get: (key: string) => { percentage?: number } | undefined;
-	},
+	store: Pick<FeatureFlagStore, "define" | "get">,
 	input: FlagPolicyDefineInput,
 ): FlagPolicyDefineResult {
 	const existing = store.get(input.key);
@@ -218,7 +212,7 @@ export function applyPolicyGatedDefine(
 		toPercent: input.percentage,
 		fromPercent: existing?.percentage,
 		killSwitch: input.killSwitch,
-		enabled: input.enabled,
+		state: input.state,
 		actor: input.actor,
 		tenant: input.tenant,
 	});
@@ -237,8 +231,7 @@ export function applyPolicyGatedDefine(
 		approvalSatisfied: _ap,
 		...rest
 	} = input;
-	// SAFETY: assertion to `st as Parameters<typeof store.define>[0]);` is required at this boundary.
-	const defined = store.define(rest as Parameters<typeof store.define>[0]);
+	const defined = store.define(rest);
 	return { decision, defined };
 }
 

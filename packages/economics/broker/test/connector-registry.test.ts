@@ -1,4 +1,4 @@
-import { BROKER_CONNECTOR_DEFINITIONS } from "@hobo/cloud-defaults/broker-connectors";
+import { BROKER_CONNECTOR_DEFINITIONS } from "@hobo/cloud-catalog/broker";
 import { describe, expect, it } from "vitest";
 
 import { createBroker } from "../src/broker.js";

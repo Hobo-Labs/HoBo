@@ -59,15 +59,12 @@ describe("kill-switch restoration", () => {
 		const store = new FeatureFlagStore();
 		store.define({
 			key: "flag",
-			enabled: false,
 			state: "DISABLED",
 			percentage: 0,
 		});
 		store.activateKillSwitch("flag");
-		expect(store.get("flag")?.enabled).toBe(false);
 		expect(store.get("flag")?.state).toBe("DISABLED");
 		store.clearKillSwitch("flag");
-		expect(store.get("flag")?.enabled).toBe(false);
 		expect(store.get("flag")?.percentage).toBe(0);
 	});
 
@@ -87,7 +84,7 @@ describe("kill-switch restoration", () => {
 		expect(restored.clearKillSwitch("flag")?.percentage).toBe(45);
 	});
 
-	it("keeps a legacy killed snapshot at 0% when its prior ramp is unavailable", () => {
+	it("keeps a killed snapshot at 0% when its prior ramp is unavailable", () => {
 		const restored = new FeatureFlagStore();
 		restored.loadDefinitions([
 			{ key: "flag", percentage: 0, killSwitch: true },
@@ -99,7 +96,6 @@ describe("kill-switch restoration", () => {
 		const store = new FeatureFlagStore();
 		store.define({
 			key: "flag",
-			enabled: false,
 			state: "DISABLED",
 			percentage: 0,
 		});
@@ -114,7 +110,6 @@ describe("kill-switch restoration", () => {
 		for (const percentage of [0, 25, 100]) {
 			if (percentage !== 0) delivery.step(rollout.id);
 			expect(store.get("flag")).toMatchObject({
-				enabled: false,
 				state: "DISABLED",
 				percentage,
 			});
@@ -131,7 +126,6 @@ describe("kill-switch restoration", () => {
 		});
 		expect(fresh.percent).toBe(10);
 		expect(store.get("new-flag")).toMatchObject({
-			enabled: true,
 			state: "ENABLED",
 		});
 	});

@@ -65,7 +65,7 @@ function configuration(owner: "mine" | "theirs" = "mine") {
 			offers: [
 				create(OfferSchema, {
 					id: `box-${id}`,
-					provider: "kubernetes",
+					provider: "hobo-box-worker",
 					providerAccountId: `box-${id}`,
 					enabled: true,
 					runsOn: "hobo-isolated-worker",
@@ -321,7 +321,7 @@ describe("LeaseStore event journal", () => {
 		}
 	});
 
-	it("builds the account index on a journal written before it existed", () => {
+	it("indexes existing journal rows and excludes events without an owner", () => {
 		const database = new DatabaseSync(":memory:");
 		database.exec(
 			"CREATE TABLE events (seq INTEGER PRIMARY KEY, body TEXT NOT NULL)",

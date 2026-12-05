@@ -32,8 +32,8 @@ describe("secretless connector mediation", () => {
 		const connector = createSecretlessConnector();
 		const lease = connector.openLease({
 			protocol: "tcp",
-			targetRef: "tcp://legacy:9000",
-			credentialMaterial: "legacy-token",
+			targetRef: "tcp://service:9000",
+			credentialMaterial: "service-token",
 		});
 		const renewed = connector.renewLease(lease.leaseId);
 		expect(renewed?.leaseId).toBe(lease.leaseId);

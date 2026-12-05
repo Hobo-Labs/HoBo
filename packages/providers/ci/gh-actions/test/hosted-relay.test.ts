@@ -13,6 +13,7 @@ import {
 	type HostedInboxStore,
 } from "../src/hosted-runtime.js";
 import type { WorkerStorageLease } from "../src/isolated-worker/storage-admission.js";
+import { commonBudget } from "./fixtures/common-budget.js";
 import { harness, job, NOW, queued, SECRET, signed } from "./fixtures.js";
 
 const fixtures: ReturnType<typeof harness>[] = [];
@@ -764,6 +765,7 @@ it("runs a durable async reservation through provider dispatch, JIT and settleme
 		encodedJitConfig: "c2VjcmV0",
 	});
 	h.api.host.status = "completed";
+	h.clock.now = h.api.host.updated_at;
 	h.api.jobStatus = "completed";
 	h.clock.now = h.api.host.updated_at;
 	await h.relay.reconcile(lease.id, 22);
@@ -866,7 +868,7 @@ function desiredPolicy(enabled: boolean, blockedByThreshold = false) {
 			timeZone: "UTC",
 		},
 		routing: {
-			strategy: "lowest-total-incremental-cost",
+			strategy: "min-cost",
 			noEligibleProvider: "queue",
 			unknownAllocation: "zero",
 		},
@@ -879,6 +881,7 @@ function desiredPolicy(enabled: boolean, blockedByThreshold = false) {
 				enabled,
 			},
 		],
+		budgetPolicy: blockedByThreshold ? commonBudget() : undefined,
 		thresholds: blockedByThreshold ? [{ fraction: 0.8, allow: [] }] : [],
 	});
 }
@@ -904,8 +907,10 @@ it("applies an active budget threshold again after a lease is reserved", async (
 	const next = clone(ConfigurationSchema, h.configuration);
 	const account = next.accounts[0];
 	if (!account) throw new Error("fixture");
-	account.routingSignalCrossed["broker:tenant-a:0.8"] = true;
-	account.routingSignalCycles["broker:tenant-a:0.8"] = 1;
+	const key =
+		'broker:v2:["tenant-a","shared-budget","period-a","revision-a"]:0.8';
+	account.routingSignalCrossed[key] = true;
+	account.routingSignalCycles[key] = 2;
 	h.store.putControlRecord(
 		"ci-policy:account-a",
 		"account-a",
@@ -1477,4 +1482,31 @@ it("launches reserved trunk leases before pull-request leases", async () => {
 	expect(h.store.all().find((lease) => lease.jobId === 1)?.state).toBe(
 		"dispatched",
 	);
+});
+
+it.each([
+	0, 1,
+])("rechecks the pinned offer expiry at preflight with a %i ns amendment", async (amendment) => {
+	const h = setup();
+	const lease = await reserve(h);
+	const revised = clone(ConfigurationSchema, h.configuration);
+	const selected = revised.accounts[0]?.offers.find(
+		(offer) => offer.id === lease.offerId,
+	);
+	if (!selected) throw new Error("missing reserved offer");
+	const millis = new Date(Date.parse(selected.validUntil))
+		.toISOString()
+		.slice(0, -1);
+	selected.validUntil = `${millis}${String(amendment).padStart(6, "0")}Z`;
+	h.clock.now = new Date(Date.parse(NOW) + 1000).toISOString();
+	selected.observedAt = h.clock.now;
+	h.store.configure(revised, 1, h.clock.now);
+	await h.relay.dispatchPending();
+	expect(h.store.get(lease.id)?.state).toBe(
+		amendment ? "cancelled" : "dispatched",
+	);
+	expect(h.api.dispatches).toBe(amendment ? 0 : 1);
+	expect(
+		h.store.pendingJobs().filter((entry) => entry.id === lease.jobId),
+	).toHaveLength(amendment ? 1 : 0);
 });

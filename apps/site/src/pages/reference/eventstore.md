@@ -54,7 +54,7 @@ Revision and `owner_epoch` live on a **streams** head row. Append algorithm:
 7. CAS-update head
 8. Commit → then live wake-ups
 
-New streams start with `owner_epoch = 0` (unfenced); first fenced append enters fenced mode permanently.
+A newly created stream starts at `owner_epoch = 0`. Its first successful write with a positive token claims the stream. Subsequent writes require the stored epoch or a higher one.
 
 ## Transactional effects
 

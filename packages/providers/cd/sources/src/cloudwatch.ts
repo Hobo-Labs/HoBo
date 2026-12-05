@@ -1,6 +1,5 @@
 import { create } from "@bufbuild/protobuf";
 import type { HealthSource } from "@hobo/cd-core";
-import { HealthSourceKind } from "@hobo/cd-core";
 import {
 	cohortSelector,
 	credentialFor,
@@ -61,7 +60,7 @@ function parseMetricStat(text: string): CloudWatchMetricStat | undefined {
 export function createCloudWatchSource(deps: SourceDeps): HealthSource {
 	return {
 		kind: healthSourceIds.CLOUDWATCH,
-		legacyKind: HealthSourceKind.EXTENSION_6,
+
 		async query(input, ctx) {
 			const { query } = input;
 			const endpoint = httpsEndpoint(query);
