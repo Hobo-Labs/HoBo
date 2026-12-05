@@ -204,8 +204,9 @@ describe("Yard residual placement evidence", () => {
 		candidate.cost.unit = " UNKNOWN ";
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
+			yard: placementYard("a", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
 			resources: [{ resourceId: "api", port: "service", features: [] }],
 		});
 		const input = {
