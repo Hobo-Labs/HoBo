@@ -44,7 +44,7 @@ async function record(name: string): Promise<readonly GoldenEvent[]> {
 	const time = clock();
 	const ctx = context(time.now);
 	const source = new ScriptedHealthSource(
-		HealthSourceKind.PROMETHEUS,
+		HealthSourceKind.EXTENSION_1,
 		({ cohort }) => {
 			if (name === "no-data") return samples([]);
 			if (name === "deadline") return samples([0.01]);
@@ -59,7 +59,13 @@ async function record(name: string): Promise<readonly GoldenEvent[]> {
 		store,
 		tenant: TENANT,
 		now: time.now,
-		sources: [source],
+		sources: [
+			{
+				kind: "PROMETHEUS",
+				legacyKind: HealthSourceKind.EXTENSION_1,
+				query: (input) => source.query(input),
+			},
+		],
 		suites: new RecordingVerifyPort(),
 		http: new ScriptedTransport(() => json(200, {})).transport,
 	});

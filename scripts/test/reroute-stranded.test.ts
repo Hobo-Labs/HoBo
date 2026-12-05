@@ -152,7 +152,7 @@ describe("the reroute sweep", () => {
 				},
 			],
 		}) as const;
-	const github = (attempt = 1) => {
+	const github = (attempt = 1, settlesOn = "/cancel") => {
 		const posts: string[] = [];
 		let cancelled = false;
 		const fetcher: typeof fetch = async (url, init) => {
@@ -162,7 +162,7 @@ describe("the reroute sweep", () => {
 			);
 			if (init?.method === "POST") {
 				posts.push(path);
-				if (path.endsWith("/cancel")) cancelled = true;
+				if (path.endsWith(settlesOn)) cancelled = true;
 				return new Response(null, { status: 202 });
 			}
 			if (path.startsWith("/actions/runs?status=queued"))
@@ -239,6 +239,23 @@ describe("the reroute sweep", () => {
 		);
 	});
 
+	it("re-runs a stranded run after a force-cancel instead of leaving it cancelled", async () => {
+		const state = github(1, "/force-cancel");
+		const { code, lines } = await sweep("false", state);
+		assert.equal(code, 0);
+		assert.deepEqual(state.posts, [
+			"/actions/runs/11/cancel",
+			"/actions/runs/11/force-cancel",
+			"/actions/runs/11/rerun",
+		]);
+		assert.ok(
+			lines.some((line) =>
+				line.includes('"action":"rerouted-after-force-cancel"'),
+			),
+			lines.join("\n"),
+		);
+	});
+
 	it("stops rerouting a run that has already been re-run too often", async () => {
 		const state = github(MAX_REROUTE_ATTEMPT);
 		const { lines } = await sweep("false", state);
@@ -308,7 +325,17 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 		assert.deepEqual(waits, []);
 	});
 
-	const sweepWithProbe = async (agoSeconds: number) => {
+	const ledgerPage = (agoSeconds: number) => ({
+		workflow_runs: [
+			{
+				status: "completed",
+				conclusion: "success",
+				created_at: new Date(NOW - agoSeconds * 1000).toISOString(),
+			},
+		],
+	});
+
+	const sweepWithProbe = async (agoSeconds: number, ledgerAgoSeconds = 60) => {
 		const posts: { path: string; body: string | undefined }[] = [];
 		await main(
 			{
@@ -334,6 +361,8 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 					}
 					if (path.startsWith("/actions/workflows/fleet-probe.yml/runs"))
 						return Response.json(probePage(agoSeconds));
+					if (path.startsWith("/actions/workflows/provider-ledger.yml/runs"))
+						return Response.json(ledgerPage(ledgerAgoSeconds));
 					if (path.includes("/jobs")) return Response.json({ jobs: [] });
 					return Response.json({ workflow_runs: [] });
 				},
@@ -357,6 +386,15 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 
 	it("dispatches nothing while a recent probe run exists", async () => {
 		assert.deepEqual(await sweepWithProbe(60), []);
+	});
+
+	it("dispatches the provider ledger when its last successful run is past the refresh age", async () => {
+		assert.deepEqual(await sweepWithProbe(60, 51 * 60), [
+			{
+				path: "/actions/workflows/provider-ledger.yml/dispatches",
+				body: JSON.stringify({ ref: "main" }),
+			},
+		]);
 	});
 });
 

@@ -155,7 +155,7 @@ that exits first, or does not start within `HOBO_CI_WORKER_START_TIMEOUT_MS`
 The relay shuts down gracefully on SIGINT/SIGTERM.
 
 When `.hobo/ci.json` has an `agent` block, `hobo ci serve` also starts the
-[CI agent](../../packages/ci/agent/README.md) beside the relay: it plans the merge queue
+[CI agent](../../packages/providers/ci/queue-agent/README.md) beside the relay: it plans the merge queue
 and resolves merge conflicts with the configured model, in the mode the block
 sets (`observe` writes nothing to GitHub). The agent keeps its journal and
 clones under `<HOBO_HOME>/ci/serve/agent`, and reads each model credential
