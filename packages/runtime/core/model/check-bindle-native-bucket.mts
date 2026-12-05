@@ -19,9 +19,7 @@ if (
 const root = dirname(fileURLToPath(import.meta.url));
 const model = readFileSync(join(root, "BindleNativeBucket.tla"), "utf8");
 const config = readFileSync(join(root, "BindleNativeBucket.cfg"), "utf8");
-const scratch = mkdtempSync(
-	join(tmpdir(), "hobo-bindle-native-bucket-model-"),
-);
+const scratch = mkdtempSync(join(tmpdir(), "hobo-bindle-native-bucket-model-"));
 
 function mutate(before: string, after: string): string {
 	if (model.split(before).length !== 2)
