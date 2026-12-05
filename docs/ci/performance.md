@@ -642,7 +642,8 @@ runs whole, and that `packages/economics/broker`, `packages/core/contracts` and 
 `@hobo/core` and name nothing wider, are skipped. Adding a package changes none of that. The same
 file's root-config cases list by name the packages whose vitest config merges the root one
 (`packages/core/commands`, `apps/cli`, and `packages/providers/cloud/aws-yard` and
-`packages/providers/cloud/cloudflare-yard`, which took over the Alchemy provider tests); that list changes when such a package is added, and the failure
+`packages/providers/cloud/cloudflare-yard`, which took over the Alchemy provider tests, and
+`packages/providers/iac/alchemy-rivet`); that list changes when such a package is added, and the failure
 says which list to edit. Nothing in CI runs this test file: `test:root` runs only `test/`, the unit
 lanes skip `node:test` files, `scripts/dev/relevant-check-policy.ts` selects `read-stdin.test.ts` and
 `job-scope.test.ts` for a planner change but not this file, and `test:scripts` is in no workflow. Run
