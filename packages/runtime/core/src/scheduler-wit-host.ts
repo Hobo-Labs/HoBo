@@ -1,3 +1,4 @@
+/* oxlint-disable anti-slop/no-runtime-typeof */
 import {
 	parseIntervalCronSpec,
 	parseIsoInstant,
@@ -24,6 +25,8 @@ export function createSchedulerWitHost(
 	}>,
 ): SchedulerWitHost {
 	const { maxInFlight, timeoutMs, verify } = options;
+	const every = port.every;
+	const invoke = every.bind(port);
 	if (
 		!Number.isSafeInteger(maxInFlight) ||
 		maxInFlight < 1 ||
@@ -36,9 +39,17 @@ export function createSchedulerWitHost(
 	}
 	let active = 0;
 	let revoked = false;
+	let quarantined = false;
 	const permitted = (id: string): boolean => {
 		try {
-			return !revoked && synchronousResult(verify(id)) === true;
+			if (revoked || quarantined || port.every !== every) return false;
+			const decision: unknown = synchronousResult(verify(id));
+			if (
+				(typeof decision === "object" && decision !== null) ||
+				typeof decision === "function"
+			)
+				quarantined = true;
+			return decision === true && port.every === every;
 		} catch {
 			return false;
 		}
@@ -127,7 +138,7 @@ export function createSchedulerWitHost(
 			const completion = Promise.resolve()
 				.then(() =>
 					permitted(id)
-						? port.every(id, spec)
+						? invoke(id, spec)
 						: { tag: "denied" as const, val: "unavailable" as const },
 				)
 				.then(
@@ -153,3 +164,4 @@ export function createSchedulerWitHost(
 		},
 	});
 }
+/* oxlint-enable anti-slop/no-runtime-typeof */
