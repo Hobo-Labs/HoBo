@@ -21,6 +21,7 @@
           "observedAt": "2000-01-01T00:00:00Z",
           "validUntil": "2000-01-02T00:00:00Z",
           "sourceUrl": "https://example.invalid/replace-with-account-usage-evidence",
+          "backend": "gh-actions",
           "bridgeAcknowledged": false
         },
         {
@@ -37,6 +38,7 @@
           "observedAt": "2000-01-01T00:00:00Z",
           "validUntil": "2000-01-02T00:00:00Z",
           "sourceUrl": "https://example.invalid/replace-with-account-usage-evidence",
+          "backend": "gh-actions",
           "bridgeAcknowledged": false
         },
         {
@@ -53,6 +55,7 @@
           "observedAt": "2000-01-01T00:00:00Z",
           "validUntil": "2000-01-02T00:00:00Z",
           "sourceUrl": "https://example.invalid/replace-with-account-usage-evidence",
+          "backend": "gh-actions",
           "bridgeAcknowledged": false
         },
         {
@@ -69,6 +72,7 @@
           "observedAt": "2000-01-01T00:00:00Z",
           "validUntil": "2000-01-02T00:00:00Z",
           "sourceUrl": "https://example.invalid/replace-with-account-usage-evidence",
+          "backend": "gh-actions",
           "bridgeAcknowledged": false
         },
         {
@@ -85,6 +89,7 @@
           "observedAt": "2000-01-01T00:00:00Z",
           "validUntil": "2000-01-02T00:00:00Z",
           "sourceUrl": "https://example.invalid/replace-with-account-usage-evidence",
+          "backend": "gh-actions",
           "bridgeAcknowledged": false
         }
       ]

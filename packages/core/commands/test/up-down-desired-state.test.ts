@@ -15,6 +15,8 @@ import {
 	createRegistryFromProviders,
 	type IacProgram,
 	type IacProvider,
+	resourceDestroyed,
+	resourceProvisioned,
 } from "@hobo/control-plane";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
@@ -23,6 +25,7 @@ import {
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
+import { deploymentIdFor } from "../src/cloud/manifest.js";
 import { DELIVERY_REFUSAL, FREIGHT_FILE } from "../src/cloud/yard-client.js";
 import {
 	createDownCommand,
@@ -30,6 +33,7 @@ import {
 	createHoboCli,
 	createUpCommand,
 	persistSession,
+	type YardDelivery,
 	type YardRuntime,
 } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
@@ -97,7 +101,7 @@ type Harness = {
 
 function harness(
 	knobs: Partial<FakeKnobs> = {},
-	overrides: Partial<NonNullable<YardRuntime["delivery"]>> = {},
+	overrides: Partial<YardDelivery> = {},
 ): Harness {
 	const store = createRuntimeLocalEventStore({
 		dataDir: path.join(
@@ -127,7 +131,8 @@ function harness(
 		fake,
 		runtime: {
 			...base,
-			delivery: {
+			deployment: {
+				kind: "cd",
 				cd: fake.cd,
 				freightManifest: fakeFreightManifestCodec,
 				telemetry: fake.telemetry,
@@ -180,6 +185,7 @@ type Envelope = {
 		deploymentId: string;
 		provisioned: string[];
 		destroyed: string[];
+		unverifiedResources?: string[];
 		wouldDestroy: string[];
 		identity: string;
 		progress: Array<{ type: string; resourceId?: string; detail: string }>;
@@ -549,12 +555,15 @@ describe("hobo up stays bounded and fail-closed", () => {
 	it("refuses --to and --rollback without CD delivery instead of ignoring them", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime } = harness();
-			const { delivery: _delivery, ...legacy } = runtime;
+			const directDeployment: YardRuntime = {
+				...runtime,
+				deployment: { kind: "cloud" },
+			};
 			for (const argv of [
 				["up", "--rollback", "--json"],
 				["up", "--to", "some-alias", "--json"],
 			]) {
-				const result = await cliFor(legacy).run(argv, { cwd });
+				const result = await cliFor(directDeployment).run(argv, { cwd });
 				expect(result.exitCode).toBe(1);
 				const envelope = envelopeOf(result.stdout);
 				expect(envelope.code).toBe(DELIVERY_REFUSAL.deliveryUnavailable);
@@ -681,6 +690,167 @@ describe("hobo down is a teardown Delta", () => {
 			expect(promote?.input).toMatchObject({ intent: "down" });
 			const sets = await campSets(store, up.data.delivery?.campId ?? "");
 			expect(sets.at(-1)?.origin).toBe(SetOrigin.TEARDOWN);
+		});
+	});
+
+	it.each([
+		"no desired Set",
+		"a different CD estate",
+		"an empty teardown Set",
+	] as const)("reports the active journaled resources when the Camp has %s", async (campState) => {
+		await withProject(HELLO_BINDLE, async (cwd) => {
+			const { runtime, store, fake } = harness(
+				{},
+				{ campFor: () => "dest-camp" },
+			);
+			const directRuntime: YardRuntime = {
+				...runtime,
+				deployment: { kind: "cloud" },
+			};
+			const direct = cliFor(directRuntime);
+			const composed = cliFor(runtime);
+			if (campState !== "no desired Set") {
+				expect((await composed.run(["up", "--json"], { cwd })).exitCode).toBe(
+					0,
+				);
+				if (campState === "an empty teardown Set") {
+					expect(
+						(await composed.run(["down", "--json"], { cwd })).exitCode,
+					).toBe(0);
+				}
+			}
+			expect((await direct.run(["up", "--json"], { cwd })).exitCode).toBe(0);
+			const before = await journal(store);
+			const previousPromotions = fake.calls.filter(
+				(call) => call.port === "promotions.promote",
+			).length;
+			const result = await composed.run(["down", "--json"], { cwd });
+			const envelope = envelopeOf(result.stdout);
+			expect(result.exitCode).toBe(1);
+			expect(envelope).toMatchObject({
+				ok: false,
+				status: "needs-human",
+				code: DELIVERY_REFUSAL.teardownUnverified,
+				data: {
+					destroyed: [],
+					unverifiedResources: ["assets", "service", "sessions"],
+					delivery: { refusal: DELIVERY_REFUSAL.teardownUnverified, passes: 0 },
+				},
+			});
+			expect(
+				envelope.data.progress
+					.filter((e) => e.type === "deployment.TeardownBlocked")
+					.map((e) => e.resourceId),
+			).toEqual(["assets", "service", "sessions"]);
+			expect(await journal(store)).toEqual(before);
+			expect(
+				fake.calls.filter((call) => call.port === "promotions.promote"),
+			).toHaveLength(previousPromotions);
+
+			const tornDown = await direct.run(["down", "--json"], { cwd });
+			expect(tornDown.exitCode).toBe(0);
+			expect(envelopeOf(tornDown.stdout).data.destroyed.sort()).toEqual([
+				"assets",
+				"service",
+				"sessions",
+			]);
+			expect((await composed.run(["down", "--json"], { cwd })).exitCode).toBe(
+				0,
+			);
+		});
+	});
+
+	it("reports only outstanding physical resources belonging to this tenant", async () => {
+		await withProject(HELLO_BINDLE, async (cwd) => {
+			const { runtime, store } = harness();
+			const deploymentId = deploymentIdFor(cwd);
+			const stream = `deployment:${deploymentId}`;
+			const session = createFixtureSession();
+			const createResource = (name: string) =>
+				resourceProvisioned({
+					deploymentId,
+					resourceId: name,
+					execId: name,
+					outputs: {},
+				});
+			const destroyResource = (name: string) =>
+				resourceDestroyed({
+					deploymentId,
+					resourceId: name,
+					finalStateHash: "empty",
+				});
+			await store.append(
+				stream,
+				[
+					createResource("active"),
+					createResource("retired"),
+					destroyResource("retired"),
+				],
+				{ actor: session.principal, tenant: session.tenant, expectedSeq: 0 },
+			);
+			await store.append(
+				stream,
+				[destroyResource("active"), createResource("another-tenant")],
+				{ actor: session.principal, tenant: "other", expectedSeq: 3 },
+			);
+			const before = await journal(store);
+			const result = await cliFor(runtime).run(["down", "--json"], { cwd });
+			expect(result.exitCode).toBe(1);
+			expect(envelopeOf(result.stdout).data.unverifiedResources).toEqual([
+				"active",
+			]);
+			expect(await journal(store)).toEqual(before);
+		});
+	});
+
+	it("checks the original journal after CD reports teardown convergence", async () => {
+		await withProject(HELLO_BINDLE, async (cwd) => {
+			const { runtime, store, fake } = harness();
+			const directRuntime: YardRuntime = {
+				...runtime,
+				deployment: { kind: "cloud" },
+			};
+			const composed = cliFor(runtime);
+			const deployed = envelopeOf(
+				(await composed.run(["up", "--json"], { cwd })).stdout,
+			);
+			expect(deployed.status).toBe("deployed");
+			expect(
+				(await cliFor(directRuntime).run(["up", "--json"], { cwd })).exitCode,
+			).toBe(0);
+
+			const before = count(await journal(store), "resource.Destroyed");
+			const result = await composed.run(["down", "--json"], { cwd });
+			expect(result.exitCode).toBe(1);
+			const envelope = envelopeOf(result.stdout);
+			expect(envelope.data.unverifiedResources).toEqual([
+				"assets",
+				"service",
+				"sessions",
+			]);
+			expect(envelope.data.destroyed).toEqual([]);
+			expect(
+				envelope.data.progress.some(
+					(step) => step.type === "resource.Destroyed",
+				),
+			).toBe(false);
+			expect(
+				envelope.data.progress
+					.filter((step) => step.type === "deployment.TeardownBlocked")
+					.every((step) => step.detail.includes("still records")),
+			).toBe(true);
+			expect(fake.calls.some((call) => call.port === "reconcileOnce")).toBe(
+				true,
+			);
+			expect(count(await journal(store), "resource.Destroyed")).toBe(
+				before + 3,
+			);
+			const directFacts = [];
+			for await (const event of store.read(
+				`deployment:${deployed.data.deploymentId}`,
+			))
+				directFacts.push(event.type);
+			expect(directFacts).not.toContain("resource.Destroyed");
 		});
 	});
 

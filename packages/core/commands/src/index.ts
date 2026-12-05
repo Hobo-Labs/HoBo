@@ -28,6 +28,7 @@ export {
 	validateContainerArchive,
 } from "./build/container-build.js";
 export { externalBoundaryRefusal } from "./cloud/boundaries.js";
+export { hasHostingCustody } from "./cloud/hosting-custody.js";
 export {
 	BINDLE_SOURCE_CANDIDATES,
 	type BindleLoaderOptions,
@@ -57,6 +58,8 @@ export {
 	planHostingAuthoritatively,
 	type UpResult,
 	type YardClient,
+	type YardDelivery,
+	type YardDeployment,
 	type YardPreflightRuntime,
 	type YardRuntime,
 	type YardSession,

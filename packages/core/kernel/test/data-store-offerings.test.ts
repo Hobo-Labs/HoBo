@@ -179,17 +179,17 @@ test("a profile written with the new ids survives a JSON round trip", () => {
 	assert.deepEqual(profile.offerings[1]?.features, ["iam"]);
 });
 
-test("a legacy family profile matches exactly as before the extension", () => {
-	const legacy = parseDataStoreProviderProfile({
+test("provider fallback requirements do not satisfy missing features", () => {
+	const profile = parseDataStoreProviderProfile({
 		provider: "team/archive",
 		offerings: [{ id: "sql.relational" }, { id: "replica.read" }],
 	});
-	assert.deepEqual(legacy.fallbacks, [
+	assert.deepEqual(profile.fallbacks, [
 		"journal.event-stream",
 		"cdc.stream",
 		"migrate.dual-write",
 	]);
-	const match = matchDataStoreOfferings(legacy, {
+	const match = matchDataStoreOfferings(profile, {
 		features: ["sql.relational", "auth.identity-token"],
 		negotiation: "require",
 	});

@@ -25,6 +25,7 @@ const EVENT_PAGE_LIMIT = 500;
 
 const JOB_EVENT_TYPES: ReadonlySet<string> = new Set([
 	"ci.JobQueued",
+	"ci.JobWithdrawn",
 	"ci.JobExpired",
 	"ci.JobCompleted",
 	"ci.JobAssignmentCleared",

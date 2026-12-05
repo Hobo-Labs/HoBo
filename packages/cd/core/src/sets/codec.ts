@@ -206,7 +206,14 @@ export const STATUS_ENVELOPE_SCHEMA = "hobo.cd.reconcile-status/v1" as const;
 export function parseStatusBody<T>(
 	data: T,
 ): ReconcileObservationRecord | undefined {
-	if (member(data, "schema") !== STATUS_ENVELOPE_SCHEMA) return undefined;
+	const schema = member(data, "schema");
+	if (schema === undefined)
+		return fail(
+			"journal-invalid",
+			"status event is missing its schema envelope",
+			"status",
+		);
+	if (schema !== STATUS_ENVELOPE_SCHEMA) return undefined;
 	const observation = member(data, "observation");
 	if (!isJsonObject(observation))
 		return fail(

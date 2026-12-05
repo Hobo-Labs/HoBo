@@ -3,6 +3,8 @@ package hobo
 // CUE constraints for the Yard control-plane kernel (S2-01) and Planner (S2-02)
 // wire records. One constraint per protobuf message in cloud.proto.
 
+#CloudPlanObjective: "min-cost" | "maximize-credits"
+
 #ResourceIntent: {
 	name:        string & !=""
 	port:        string & !=""
@@ -66,14 +68,14 @@ package hobo
 }
 
 #RankedCandidate: {
-	definition_id: string & !=""
-	provider_id:   string & !=""
+	definitionId: string & !=""
+	providerId:   string & !=""
 	specificity:   uint
 	priority:      uint
 }
 
 #RejectedCandidate: {
-	definition_id: string & !=""
+	definitionId: string & !=""
 	reason:        string & !=""
 }
 
@@ -93,7 +95,7 @@ package hobo
 	rejectedCandidates: [...#RejectedCandidate]
 	tie:          bool
 	catalogContentHash: string & !=""
-	objective:    string & !=""
+	objective:    #CloudPlanObjective
 	region?:      string
 	rationale:    string
 	// ADR-0157 Yard binding authority. Absent means no Yard constrained the
@@ -127,7 +129,7 @@ package hobo
 	schema: "hobo.deployment-plan/v1"
 	resources: [...#ResourcePlan]
 	dependencyOrder: [...string]
-	objective: string & !=""
+	objective: #CloudPlanObjective
 }
 
 #DeploymentPlanned: {

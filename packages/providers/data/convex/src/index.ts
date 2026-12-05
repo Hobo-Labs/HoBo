@@ -244,11 +244,11 @@ export {
 export type {
 	Capability,
 	CapabilityManifest,
+	CapabilityPortKind,
 	CloudProvider,
 	CostSignal,
 	Match,
 	Outputs,
-	PortKind,
 	PortRequest,
 	ProviderClient,
 	ResourcePlan,

@@ -2,7 +2,7 @@
 import { camp } from "@hobo/camps";
 import { configureYard } from "@hobo/iac-alchemy/yard";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
-import { hostedCache } from "../../../../../../../packages/providers/ci/vercel/deploy/connections.js";
+import { hostedCache } from "../../../../../../relay/deploy/connections.js";
 
 export default configureYard(
 	yardCatalog("relay-fixture", {

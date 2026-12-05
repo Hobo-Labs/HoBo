@@ -286,7 +286,7 @@
 				"end_line": 1,
 				"annotation_level": "notice",
 				"title": "hobo-ci-route",
-				"message": "{\"v\":2,\"workflow\":\"hobo-ci.yml\",\"tier\":\"github\",\"runner\":\"ubuntu-24.04\",\"slip\":\"used\",\"why\":\"no-capacity\",\"refusedBy\":\"slip\"}",
+				"message": "{\"v\":2,\"workflow\":\"hobo-ci.yml\",\"tier\":\"github\",\"runner\":\"ubuntu-24.04\",\"slip\":\"unasked\",\"why\":\"pinned\",\"refusedBy\":\"none\"}",
 				"raw_details": ""
 			}
 		],

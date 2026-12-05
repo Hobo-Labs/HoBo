@@ -115,7 +115,6 @@ export function createRelayHost(options: {
 				publicOrigin: options.publicOrigin,
 				assets: options.assets,
 				// This host's operator owns its provider inventory.
-				fullAccountUpdates: true,
 			})(request),
 		onLeaseFailure: (leaseId) =>
 			log({ level: "error", event: "worker.lease_failed", leaseId }),

@@ -67,6 +67,7 @@ export function selfHostTopology(runtime: YardRuntime, dataDir: string): Yard {
 		provider: providerId,
 		camps: [
 			camp("prod", {
+		envType: "production",
 				runtimeRequirements: ["runtime-local", "event-store:sqlite"],
 				labels: { "hobo.dev/event-store-data-dir": dataDir },
 			}),

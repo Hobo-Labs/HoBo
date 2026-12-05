@@ -13,9 +13,12 @@ import {
 	type RoutingTopology,
 } from "@hobo/stations";
 import { test } from "vitest";
+import { observation } from "../../../core/stations/test/fixtures/cutover-health.js";
 import { decideCandidateDispatch } from "../src/dispatcher.js";
+import { routingBudget } from "./fixtures/routing-budget.js";
 
 const tenantId = parseTenantId("tenant-a");
+const budget = routingBudget(tenantId);
 
 function policyDecision(effect: "allow" | "deny" = "allow"): PolicyDecision {
 	const request = {
@@ -54,20 +57,14 @@ const COST_MODEL = [
 	{ backendId: "backend:lakebed", listUnitCost: 0.01 },
 ];
 
-function budgetSignal(cycle = 1) {
-	return {
-		kind: "budget" as const,
-		fact: {
-			type: "budget.ThresholdCrossed",
-			data: { tenantId: "tenant-a", thresholdFraction: 0.8, cycle },
-		},
-	};
-}
+const budgetSignal = budget.transition;
 
 test("milestone: a budget signal re-dispatches to the cheaper backend and re-applies the plan in full", async () => {
 	const port = createSimpleTrafficRouting();
 	const facts: { type: string }[] = [];
 	const loop = createRoutingControlLoop({
+		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
@@ -76,7 +73,7 @@ test("milestone: a budget signal re-dispatches to the cheaper backend and re-app
 		}),
 		persistState: async () => {},
 		beforeApply: async () => {},
-		healthGate: () => true,
+		healthGate: (input) => observation(input, true, "2026-08-03T00:00:00.000Z"),
 		topology: TOPOLOGY,
 		policyDecision: policyDecision(),
 		costModel: COST_MODEL,
@@ -120,10 +117,12 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 	let seq = 1;
 	let nowIso = "2026-08-03T00:00:00.000Z";
 	const loop = createRoutingControlLoop({
+		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		persistState: async () => {},
 		beforeApply: async () => {},
-		healthGate: () => true,
+		healthGate: (input) => observation(input, true, nowIso),
 		topology: TOPOLOGY,
 		policyDecision: policyDecision(),
 		costModel: COST_MODEL,
@@ -164,6 +163,8 @@ test("milestone: two rapid signals produce exactly one swap — the second is he
 test("milestone: an unhealthy-backend observation refuses the replan with availability-unsatisfied", async () => {
 	const port = createSimpleTrafficRouting();
 	const loop = createRoutingControlLoop({
+		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
@@ -172,7 +173,7 @@ test("milestone: an unhealthy-backend observation refuses the replan with availa
 		}),
 		persistState: async () => {},
 		beforeApply: async () => {},
-		healthGate: () => true,
+		healthGate: (input) => observation(input, true, "2026-08-03T00:00:00.000Z"),
 		topology: TOPOLOGY,
 		availability: parseMinAvailabilitySpec({ minHealthyBackends: 2 }),
 		policyDecision: policyDecision(),
@@ -213,6 +214,8 @@ test("policy deny fails the loop closed before any apply", async () => {
 		},
 	};
 	const loop = createRoutingControlLoop({
+		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		ledgerView: () => ({
 			view: "CreditLedgerView" as const,
@@ -221,7 +224,7 @@ test("policy deny fails the loop closed before any apply", async () => {
 		}),
 		persistState: async () => {},
 		beforeApply: async () => {},
-		healthGate: () => true,
+		healthGate: (input) => observation(input, true, "2026-08-03T00:00:00.000Z"),
 		topology: TOPOLOGY,
 		policyDecision: policyDecision("deny"),
 		costModel: COST_MODEL,
@@ -247,10 +250,12 @@ test("flip limit holds a swap even after cooldown has expired", async () => {
 	let seq = 1;
 	let nowIso = "2026-08-03T00:00:00.000Z";
 	const loop = createRoutingControlLoop({
+		budgetScope: budget.identity,
+		admitBudgetSignal: budget.admitSignal,
 		dispatch: decideCandidateDispatch,
 		persistState: async () => {},
 		beforeApply: async () => {},
-		healthGate: () => true,
+		healthGate: (input) => observation(input, true, nowIso),
 		topology: TOPOLOGY,
 		policyDecision: policyDecision(),
 		costModel: COST_MODEL,

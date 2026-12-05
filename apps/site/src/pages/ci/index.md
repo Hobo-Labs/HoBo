@@ -16,8 +16,7 @@ Which host is a **standing decision**: the same idea as [continuous migration](/
 |---|---|
 | [Providers](/HoBo/ci/providers/) | What each provider costs, who it serves, how to connect it |
 | [Fleet balancing](/HoBo/ci/fleet-balancing/) | Eligibility → price → policy, on worked decisions |
-| [Route table](/HoBo/ci/route-table/) | The routing slip: how the box relay hands each run its label |
-| [Runner order](/HoBo/ci/runner-order/) | A committed list of runner types, walked first-fit when HoBo CI decides for a job |
+| [Route table](/HoBo/ci/route-table/) | Previewing the runner label for each job class |
 | [Host health](/HoBo/ci/host-health/) | The box watching its own CPU, memory and disk |
 | [Errors & codes](/HoBo/reference/errors/#ci-fleet) | Stable refusal codes (reference) |
 
@@ -61,7 +60,7 @@ Pre-release, like the rest of HoBo; the [Trail map](/HoBo/guide/status/) lists w
 |---|---|
 | Box admission on `hobo` and `hobo-trunk` | A workflow that reads the route table |
 | Provider models, pricing and fleet balancing | Counting label-routed jobs against the budget |
-| Route table publishing (off by default) | Host drivers for the eleven sandbox providers, from Agent37 to Runloop |
+| Routing slips for fleet, local and GitHub-hosted capacity | Host drivers for the eleven sandbox providers, from Agent37 to Runloop |
 | Box host health | Health for rented providers |
 
 ## Related

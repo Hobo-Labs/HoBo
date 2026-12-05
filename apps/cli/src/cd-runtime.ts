@@ -90,6 +90,7 @@ import {
 } from "@hobo/ci-gh-actions/runner-host";
 import { GithubPagesRefusal } from "@hobo/cloud-github";
 import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
+import type { YardDeployment } from "@hobo/commands";
 import type { PolicyPack } from "@hobo/contracts";
 import {
 	createRegistryFromProviders,
@@ -1423,18 +1424,14 @@ export function agentReconciler(
 	});
 }
 
-/**
- * The `hobo up` delivery seam (D13): the slice of the composed facade that
- * `hobo up`/`down`/`build` drive, with the Freight manifest codec. It is
- * structurally the `YardDelivery` of `@hobo/cli` (WP15); `attachCdDelivery`
- * puts it on a YardRuntime so `up` records LOCAL_BUILD Freight, promotes it
- * into the deployment Camp and an in-process conductor converges it.
- */
-export async function cdYardDelivery(runtime: CdRuntime) {
+export async function cdYardDeployment(
+	runtime: CdRuntime,
+): Promise<Extract<YardDeployment, { kind: "cd" }>> {
 	const { parseFreightManifest, writeFreightManifest } = await import(
 		"@hobo/cd-core/freight"
 	);
 	return Object.freeze({
+		kind: "cd",
 		cd: {
 			freight: runtime.cd.freight,
 			artifacts: runtime.cd.artifacts,
@@ -1449,14 +1446,6 @@ export async function cdYardDelivery(runtime: CdRuntime) {
 		telemetry: runtime.cd.sink,
 		now: runtime.ctx.now,
 	});
-}
-
-/** Attach CD delivery to a Yard runtime (D13). The Yard and CD share one journal. */
-export function attachCdDelivery<R extends object, D>(
-	yardRuntime: R,
-	delivery: D,
-): R & Readonly<{ delivery: D }> {
-	return Object.freeze({ ...yardRuntime, delivery });
 }
 
 export const CD_KUBE_FLEET_ENV = "HOBO_CD_KUBE_FLEET";

@@ -22,14 +22,17 @@ import {
 import { createServer } from "node:net";
 import { pathToFileURL } from "node:url";
 import {
+	CliError,
 	type CommandModule,
 	createUpCommand,
+	deploymentIdFor,
 	externalBoundaryRefusal,
+	hasHostingCustody,
 	loadBindleDefinition,
 	loadProjectManifest,
 	type YardRuntime,
 } from "@hobo/commands";
-import { manifestHostingPolicy } from "@hobo/control-plane";
+import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
 import {
 	type ComponentHostKind,
 	defaultHoboHome,
@@ -64,6 +67,7 @@ import {
 	fingerprintLocalDeployment,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
+import { importTypeScriptModule } from "./typescript-module-import.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
 async function freePort(): Promise<number> {
@@ -86,9 +90,8 @@ async function freePort(): Promise<number> {
 async function importApprovedBindleModule(path: string): Promise<object> {
 	const url = pathToFileURL(path).href;
 	if (/\.(?:ts|mts)$/u.test(path)) {
-		const { tsImport } = await import("tsx/esm/api");
 		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: an ESM namespace loaded from the verified execution tree.
-		return (await tsImport(url, import.meta.url)) as object;
+		return (await importTypeScriptModule(path)) as object;
 	}
 	// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: an ESM namespace loaded from the verified execution tree.
 	return (await import(url)) as object;
@@ -116,6 +119,8 @@ export interface BrokerAwareUpCommandDeps {
 	 * offline bindle-source path when no runtime is wired.
 	 */
 	readonly runtime?: YardRuntime;
+
+	readonly localYardReady?: boolean;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;
 	/** Starts the persistent local deployment (default: the real worker process). */
@@ -128,7 +133,7 @@ export function createBrokerAwareUpCommand(
 ): CommandModule {
 	const presenter = deps.presenter ?? createCredentialPresenter();
 	const yardUp =
-		deps.runtime !== undefined
+		deps.runtime !== undefined && deps.localYardReady !== false
 			? createUpCommand({ runtime: deps.runtime })
 			: null;
 
@@ -171,8 +176,17 @@ export function createBrokerAwareUpCommand(
 				const boundary = await externalBoundaryRefusal(projectDir, "up");
 				if (boundary !== undefined) return boundary;
 				const financialManifest = await loadProjectManifest(projectDir);
+				const recorded =
+					deps.runtime &&
+					hasHostingCustody(
+						await collectStream(
+							deps.runtime.store,
+							`deployment:${deploymentIdFor(projectDir)}`,
+						),
+					);
 				const financialRequired = Boolean(
-					deps.runtime?.hostingBudgetRequired ||
+					recorded ||
+						deps.runtime?.hostingBudgetRequired ||
 						flags.budgetId ||
 						deps.runtime?.defaultHostingBudgetId ||
 						(financialManifest &&
@@ -185,7 +199,10 @@ export function createBrokerAwareUpCommand(
 							deps.runtime?.defaultHostingBudgetId ||
 							flags.budgetId,
 					);
-				if (budgetRequiredNow() && (target.kind !== "local" || !yardUp))
+				if (
+					budgetRequiredNow() &&
+					(target.kind !== "local" || !yardUp || !financialManifest)
+				)
 					return refuseBudgetFallback();
 				const localInputsCurrent = async () => {
 					if (!localInputsHash) return false;
@@ -277,10 +294,7 @@ export function createBrokerAwareUpCommand(
 					if (yardUp) {
 						const yardResult = await yardUp.run(input);
 						// Only fall through when the Yard path is a pure stub (no manifest).
-						const isStub =
-							yardResult.code === "HOBO_CLI_STUB" ||
-							(yardResult.ok === false && yardResult.status === "stub");
-						if (!isStub) {
+						if (yardResult.code !== "HOBO_CLI_STUB") {
 							return {
 								...yardResult,
 								data: {
@@ -573,6 +587,7 @@ export function createBrokerAwareUpCommand(
 					},
 				};
 			} catch (error) {
+				if (error instanceof CliError) throw error;
 				if (error instanceof RemoteBrokerClientError) {
 					return {
 						ok: false,
@@ -599,7 +614,7 @@ export function createBrokerAwareUpCommand(
 					code: "HOBO_UP_FAILED",
 					message: `hobo up: ${message}`,
 					remediation: [
-						"Run `hobo yard ensure` if isolated-wasm tooling is missing.",
+						"Run `hobo yard ensure` if wasm tooling is missing.",
 						"Use `hobo dev` for a long-lived serve on a free port.",
 						"Re-run with --verbose for progress lines.",
 					],

@@ -24,7 +24,7 @@ const deployedContract = createBoundaryContract({
 });
 
 const plan = {
-	objective: "cost",
+	objective: "min-cost",
 	resources: [{ name: "checkout-api", port: "hobo:http/handler" }],
 };
 

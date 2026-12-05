@@ -20,12 +20,12 @@ runners can reuse the image-baked browsers under `/opt/pw-browsers`.
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `packages/providers/ci/vercel` at run time and starts `hobo-mcp` without the runner's
+names `apps/relay` at run time and starts `hobo-mcp` without the runner's
 `ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
 Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
-`packages/providers/ci/vercel` from the repository root, so it registers both.
+`apps/relay` from the repository root, so it registers both.
 The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
 `examples/try-site/apps` from the repository root, so it registers
 `@hobo/example-try-site` and `@hobo/site#test` orders that build first.
@@ -256,6 +256,40 @@ node scripts/ci/routing-replay.mts replay --recording \
 | Job-minutes those batches waited | 680 | n/a | n/a |
 | GitHub-hosted pickups within 120 s in the window | 83 of 93 | n/a | n/a |
 
+`--ledger <file>` replays the merge-group decisions against a provider ledger
+snapshot (the `refs/hobo/provider-ledger` commit message): its minutes stand
+for the month so far, it is observed at each decision, and each label's last
+pickup is read from the recording at that time. Without it a metered pool is
+refused as `observer-failed`, so Depot and Blacksmith never appear.
+
+The 2026-12-05 recording (`2026-12-05-merge-group-busy-hosted.json.gz`, config
+at `5b008fcf4`, with `2026-12-05-provider-ledger.json`) holds run 47452986766,
+which was sent to `hobo` on its one idle runner while GitHub-hosted was busy;
+the batch fit then ran only while GitHub-hosted was idle:
+
+```sh
+node scripts/ci/routing-replay.mts replay --recording \
+  scripts/test/fixtures/routing-replay/2026-12-05-merge-group-busy-hosted.json.gz \
+  --ledger scripts/test/fixtures/routing-replay/2026-12-05-provider-ledger.json \
+  --baseline-ref 5b008fcf4
+```
+
+| Measure | Production | Baseline replay (`5b008fcf4`) | This engine |
+| --- | --- | --- | --- |
+| Merge-group batches on a self-hosted or prepaid label, GitHub-hosted busy | 4 of 4 | 4 of 4 (3 of 4 agree with production) | 0 of 4 |
+| Their jobs that waited past 120 s for a runner | 17 (325 job-minutes) | n/a | 0 on those labels |
+| Run 47452986766: route and jobs past 120 s | `hobo`, 15 of 15 (268 job-minutes) | `hobo-trunk` | `ubuntu-24.04` |
+| GitHub-hosted pickups within 120 s in the window | 149 of 178 | n/a | n/a |
+
+Over the wider 2026-12-04 18:30 to 2026-12-05 00:50 capture (20 merge-group
+decisions, same ledger), this engine sends the two 5-job release batches that
+fit to `depot-ubuntu-24.04` and `blacksmith-2vcpu-ubuntu-2404` and the 15- and
+16-job Fabric batches to `ubuntu-24.04`; with four waves instead of two it
+would also have sent a 16-job Fabric batch to Depot's four slots. The cost:
+run 47455358091, a Fabric batch that ran 8 jobs on Blacksmith with no job past
+120 s, goes to `ubuntu-24.04` too, because the demand is the most jobs a recent
+batch ran (15), not the jobs this one will run.
+
 ## Merge queue reaper
 
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub
@@ -320,7 +354,8 @@ and the stable job's `Promote the Pages stable channel` step, pass
 token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
 packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
 `scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts can load release diagnostics from the compiled `@hobo/cd-release` package.
+checkouts can load release diagnostics from the compiled `@hobo/cd-release` package
+and compare the broker and core delivery policies using the built broker package.
 When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
 `attestation.mts` to the git blob id
 `scripts/test/attested-jobs.test.ts` asserts. When
