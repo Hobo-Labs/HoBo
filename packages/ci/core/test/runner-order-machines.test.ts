@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { machineLabels } from "../../../providers/ci/gh-actions/src/runner-order-catalog.js";
 import { RunnerRetryPolicySchema } from "../src/_generated/runner_route_pb.js";
 import {
 	admits,
@@ -9,7 +10,6 @@ import {
 	MACHINE_DISCONNECT_SLACK_MS,
 	type MachineCandidate,
 	type MachineWant,
-	machineLabels,
 	minutesVerdict,
 	newProviderHealth,
 	PROVIDER_HEALTH_DEFAULTS,

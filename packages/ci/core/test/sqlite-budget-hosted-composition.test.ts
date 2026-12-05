@@ -9,6 +9,7 @@ import {
 	ProviderAccountExposureSchema,
 } from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -157,10 +158,11 @@ function setup(withHooks = true, ownedLimit = 300) {
 			proof.usageEvidenceRef === "final" &&
 			proof.sourceStoppedEvidenceRef === "stopped",
 	});
-	const store = new SqliteCiStore(
-		join(dir, "ci.sqlite"),
-		withHooks ? { sharedBudget: hooks } : {},
-	);
+	const storeOptions: NonNullable<
+		ConstructorParameters<typeof SqliteCiStore>[1]
+	> = { providers: githubCiProviders };
+	if (withHooks) storeOptions.sharedBudget = hooks;
+	const store = new SqliteCiStore(join(dir, "ci.sqlite"), storeOptions);
 	cleanup.push(() => store.close());
 	return { store, parent, account, config, job, dir };
 }
@@ -311,7 +313,9 @@ describe("hosted SQLite store shared budget admission", () => {
 		await store.queue(job, NOW);
 		const lease = await store.reserve(account, job, NOW);
 		if (!lease) throw new Error("missing lease");
-		const reopened = new SqliteCiStore(join(dir, "ci.sqlite"));
+		const reopened = new SqliteCiStore(join(dir, "ci.sqlite"), {
+			providers: githubCiProviders,
+		});
 		cleanup.push(() => reopened.close());
 		await expect(
 			reopened.transition(

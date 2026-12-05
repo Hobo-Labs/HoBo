@@ -1,22 +1,20 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-
 import { describe, expect, it } from "vitest";
-
 import {
 	acceptOffer,
 	assertOfferIsSecretFree,
 	buildDeploymentOffer,
 	compileRecipe,
 	DEFAULT_RECIPE_POLICY,
-	findStandardRecipe,
 	parseDeploymentRequest,
 	type RealtimeGrade,
 	type RecipePolicy,
 	type SolutionRecipe,
 	verifyAcceptance,
 } from "../src/index.js";
+import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	compileInputFor,

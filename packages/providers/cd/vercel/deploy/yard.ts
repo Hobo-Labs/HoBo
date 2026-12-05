@@ -1,9 +1,8 @@
 import { camp } from "@hobo/camps";
 import { CD_PLACEMENT_YARDS } from "@hobo/cd";
-import { project } from "@hobo/cloud-vercel";
 import { capability } from "@hobo/core";
 import { junction } from "@hobo/junctions";
-import { yard } from "@hobo/yards";
+import { project, Yard as VercelYard } from "@hobo/yard-vercel";
 
 export const CD_PLACEMENT = Object.freeze({
 	project: "hobo-cd",
@@ -31,8 +30,8 @@ const REQUIREMENTS = [
 	PROJECT.profile,
 ];
 
-const CD_YARD = yard("hobo-cd", {
-	provider: "vercel",
+const CD_YARD = VercelYard({
+	name: "hobo-cd",
 	regions: ["iad1"],
 	properties: {
 		project: CD_PLACEMENT.project,
