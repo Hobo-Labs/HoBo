@@ -14,8 +14,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { it } from "vitest";
-import * as originalRuntime from "../../packages/runtime/core/src/index.js";
 import * as originalSqlite from "../../packages/data/eventstore-sqlite/src/index.js";
+import * as originalRuntime from "../../packages/runtime/core/src/index.js";
 import {
 	bundleSqliteSdk,
 	prepareSqliteSdkManifest,
@@ -131,15 +131,11 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			),
 		);
 		assert.deepEqual(stagedManifest.exports, originalManifest.exports);
-		assert.deepEqual(stagedManifest.peerDependencies, {
-			"@alchemy.run/domain":
-				originalManifest.dependencies["@alchemy.run/domain"],
-			effect: originalManifest.dependencies.effect,
-		});
-		assert.deepEqual(stagedManifest.peerDependenciesMeta, {
-			"@alchemy.run/domain": { optional: true },
-			effect: { optional: true },
-		});
+		assert.equal(
+			stagedManifest.peerDependencies?.["@alchemy.run/domain"],
+			undefined,
+		);
+		assert.equal(stagedManifest.peerDependencies?.effect, undefined);
 		assert.equal(stagedManifest.dependencies["@alchemy.run/domain"], undefined);
 		assert.equal(stagedManifest.dependencies.effect, undefined);
 		bundleSqliteSdk(

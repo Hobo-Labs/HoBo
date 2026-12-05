@@ -13,12 +13,6 @@ import {
 	runHoboBetterAuthMigrations,
 } from "@hobo/iac-alchemy/better-auth";
 import {
-	createOwnerStoreConfigLayer,
-	HOBO_AUTH_PROVIDER_NAME,
-	readHoboBetterAuthConfig,
-	Stage,
-} from "@hobo/iac-alchemy/environments";
-import {
 	AlchemyProfileName,
 	AlchemyStageName,
 	AuthBasePath,
@@ -42,12 +36,18 @@ import {
 	VaultAccessDenied,
 	type VaultProviderKind,
 	WorkspaceAuthId,
-} from "@hobo/identity-core/domain";
+} from "@hobo/iac-alchemy/domain/identity";
+import {
+	createOwnerStoreConfigLayer,
+	HOBO_AUTH_PROVIDER_NAME,
+	readHoboBetterAuthConfig,
+	Stage,
+} from "@hobo/iac-alchemy/environments";
 import {
 	createAuthOnboardingSqliteLayer,
 	createSignedAuthSessionMiddlewareLayer,
 	signAuthActorProof,
-} from "@hobo/identity-core/host/sqlite";
+} from "@hobo/iac-alchemy/host/identity/sqlite";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
