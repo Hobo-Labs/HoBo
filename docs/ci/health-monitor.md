@@ -43,7 +43,7 @@ relay freshness reads and the issue calls, a run makes at most 315 requests agai
 
 **Relay freshness.** `GET /healthz` on the same origin names the commit the relay serves; the repository's
 default branch is compared with it (`GET /repos/{owner}/{repo}` and one `compare`), and the files changed since
-are matched against the relay's source directories in `relay-inputs.json` (`packages/providers/ci/vercel` and every
+are matched against the relay's source directories in `relay-inputs.json` (`apps/relay` and every
 workspace package in its pnpm-lock closure). The relay deploys only through HoBo with the owner's store session,
 never from a workflow, so nothing else notices a relay left behind its sources. A `/healthz` without a commit,
 an unreadable comparison, or a comparison past GitHub's 300-file list with no relay file in it reads `unknown`.

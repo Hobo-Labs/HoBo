@@ -64,6 +64,7 @@ import {
 	fingerprintLocalDeployment,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
+import { importTypeScriptModule } from "./typescript-module-import.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
 async function freePort(): Promise<number> {
@@ -86,9 +87,8 @@ async function freePort(): Promise<number> {
 async function importApprovedBindleModule(path: string): Promise<object> {
 	const url = pathToFileURL(path).href;
 	if (/\.(?:ts|mts)$/u.test(path)) {
-		const { tsImport } = await import("tsx/esm/api");
 		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: an ESM namespace loaded from the verified execution tree.
-		return (await tsImport(url, import.meta.url)) as object;
+		return (await importTypeScriptModule(path)) as object;
 	}
 	// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: an ESM namespace loaded from the verified execution tree.
 	return (await import(url)) as object;

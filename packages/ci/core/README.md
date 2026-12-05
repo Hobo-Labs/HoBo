@@ -12,7 +12,7 @@ from changing that metadata.
 | --- | --- |
 | `@hobo/ci-core` | Portable pipelines, allocation routing and durable budget reservations |
 | [`@hobo/ci-gh-actions`](../../providers/ci/gh-actions/README.md) | The relay (one core, with its Node service host for `hobo ci serve` and the container image), tenant API, repository installer and JIT-runner host |
-| [`@hobo/ci-vercel`](../../providers/ci/vercel/README.md) | The Vercel host of that same relay, and local execution of Vercel CI-tagged Turbo checks |
+| [`@hobo/relay`](../../../apps/relay/README.md) | The Vercel host of that same relay, and local execution of Vercel CI-tagged Turbo checks |
 | [`@hobo/ci-dagger`](../../providers/ci/dagger/README.md) | Native Dagger CI checks on local/self-hosted engines and portable SDK adapter |
 | [`@hobo/ci-cf`](../../providers/ci/cf/README.md) | Implemented native Cloudflare CI adapter |
 | [`@hobo/ci-ado`](../../providers/ci/ado/README.md) | Local command checks and self-hosted Azure Pipelines configuration |

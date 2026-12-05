@@ -31,7 +31,7 @@ import {
 } from "./support/owner-store-stand-in.js";
 
 const RELAY_DIR = fileURLToPath(
-	new URL("../../../packages/providers/ci/vercel/", import.meta.url),
+	new URL("../../../apps/relay/", import.meta.url),
 );
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const TOKEN = "synthetic-token-prebuilt-0123";

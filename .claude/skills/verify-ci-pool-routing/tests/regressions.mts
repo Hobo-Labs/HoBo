@@ -44,6 +44,7 @@ export const REGRESSIONS: Row[] = [
   { id: 'R28', pr: '#3501', bug: 'a rate-limited repository read (403) left PR-batch and merge-group routes without public compute evidence, so the required route job failed instead of using ubuntu-24.04', edits: [{ file: 'route-runner.mts', find: '\t\tif (THROTTLED_STATUSES.has(response.status)) {', replace: '\t\tif (false) {' }] },
   { id: 'R29', pr: '#3488', bug: 'a saturated PR batch chose a pool whose idle slot was already claimed', edits: [{ file: 'route-runner.mts', find: 'freeSlots: Math.max(0, pool.freeSlots - claimed),', replace: 'freeSlots: pool.freeSlots,' }] },
   { id: 'R30', pr: '#3488', bug: 'an unreadable runner page and no pickup were treated as proven fleet capacity', edits: [{ file: 'route-runner.mts', find: 'evidence === undefined', replace: 'false' }] },
+  { id: 'R31', pr: '#3500', bug: 'a batch was sent to a pool too small to absorb it while GitHub-hosted was busy', edits: [{ file: 'route-runner.mts', find: '\t\tinput.batch === undefined ? undefined : input.batch.jobs * batchesDeciding;', replace: '\t\tinput.batch?.idleAlternative === true\n\t\t\t? input.batch.jobs * batchesDeciding\n\t\t\t: undefined;' }] },
 ];
 
 const repo = path.resolve('.');

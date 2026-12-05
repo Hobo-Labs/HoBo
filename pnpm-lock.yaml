@@ -524,6 +524,9 @@ importers:
       '@hobo/policy':
         specifier: workspace:*
         version: link:../../packages/core/policy
+      '@hobo/relay':
+        specifier: workspace:*
+        version: link:../relay
       '@hobo/runners-blacksmith':
         specifier: workspace:*
         version: link:../../packages/providers/runners/blacksmith
@@ -621,9 +624,6 @@ importers:
       '@hobo/ci-agent':
         specifier: workspace:*
         version: link:../../packages/providers/ci/queue-agent
-      '@hobo/ci-vercel':
-        specifier: workspace:*
-        version: link:../../packages/providers/ci/vercel
       '@hobo/data-events':
         specifier: workspace:*
         version: link:../../packages/data/events
@@ -666,6 +666,115 @@ importers:
       undici:
         specifier: 7.29.0
         version: 7.29.0
+
+  apps/relay:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.12.1
+        version: 2.12.1
+      '@hobo/ci':
+        specifier: workspace:*
+        version: link:../ci
+      '@hobo/ci-core':
+        specifier: workspace:*
+        version: link:../../packages/ci/core
+      '@hobo/ci-gh-actions':
+        specifier: workspace:*
+        version: link:../../packages/providers/ci/gh-actions
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/core/kernel
+      '@hobo/data-kv':
+        specifier: workspace:*
+        version: link:../../packages/data/kv
+      '@hobo/data-turso':
+        specifier: workspace:*
+        version: link:../../packages/providers/data/turso
+      '@hobo/data-upstash':
+        specifier: workspace:*
+        version: link:../../packages/providers/data/upstash
+      '@hobo/data-vercel-blob':
+        specifier: workspace:*
+        version: link:../../packages/providers/data/vercel-blob
+      '@hobo/economics-backend-routing':
+        specifier: workspace:*
+        version: link:../../packages/economics/backend-routing
+      '@hobo/fleet-core':
+        specifier: workspace:*
+        version: link:../../packages/fleet/core
+      '@hobo/junctions':
+        specifier: workspace:*
+        version: link:../../packages/core/junctions
+      '@hobo/secrets-claim-adapters':
+        specifier: workspace:*
+        version: link:../../packages/providers/secrets/claim-adapters
+      '@hobo/secrets-infisical':
+        specifier: workspace:*
+        version: link:../../packages/providers/secrets/infisical
+      '@hobo/yard-vercel':
+        specifier: workspace:*
+        version: link:../../packages/providers/cloud/vercel-yard
+      '@vercel/oidc':
+        specifier: 4.0.0
+        version: 4.0.0
+      '@vercel/queue':
+        specifier: 0.10.0
+        version: 0.10.0(@opentelemetry/api@1.9.1)
+      '@vercel/sandbox':
+        specifier: 3.9.0
+        version: 3.9.0
+      zod:
+        specifier: ^4.1.13
+        version: 4.6.7
+    devDependencies:
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../packages/core/bindles
+      '@hobo/camps':
+        specifier: workspace:*
+        version: link:../../packages/core/camps
+      '@hobo/cloud-vercel':
+        specifier: workspace:*
+        version: link:../../packages/providers/cloud/vercel
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../packages/economics/pricing
+      '@hobo/iac-alchemy':
+        specifier: workspace:*
+        version: link:../../packages/providers/iac/alchemy
+      '@hobo/manifest-provider':
+        specifier: workspace:*
+        version: link:../../packages/manifest/provider
+      '@hobo/runners-agent37':
+        specifier: workspace:*
+        version: link:../../packages/providers/runners/agent37
+      '@hobo/testing-core':
+        specifier: workspace:*
+        version: link:../../packages/testing/core
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../packages/core/yards
+      '@types/node':
+        specifier: ^24.13.2
+        version: 24.13.2
+      alchemy:
+        specifier: 2.0.0-beta.87
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.4(effect@4.1.4)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.1.4)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))(ws@8.21.0)
+      effect:
+        specifier: ^4.1.4
+        version: 4.1.4
+      esbuild:
+        specifier: 0.28.1
+        version: 0.28.1
+      jose:
+        specifier: 6.2.4
+        version: 6.2.4
+      vercel:
+        specifier: 65.2.0
+        version: 65.2.0(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)(encoding@0.1.13)(rollup@4.62.2)
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
 
   apps/rift:
     dependencies:
@@ -3109,100 +3218,6 @@ importers:
       vitest:
         specifier: ^4.1.9
         version: 4.1.9(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.20.0)(@vitest/coverage-v8@4.1.9)(jsdom@26.1.0)(vite@8.1.2(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  packages/providers/ci/vercel:
-    dependencies:
-      '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
-      '@hobo/ci-core':
-        specifier: workspace:*
-        version: link:../../../ci/core
-      '@hobo/ci-gh-actions':
-        specifier: workspace:*
-        version: link:../gh-actions
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../../core/kernel
-      '@hobo/data-kv':
-        specifier: workspace:*
-        version: link:../../../data/kv
-      '@hobo/data-turso':
-        specifier: workspace:*
-        version: link:../../data/turso
-      '@hobo/data-upstash':
-        specifier: workspace:*
-        version: link:../../data/upstash
-      '@hobo/data-vercel-blob':
-        specifier: workspace:*
-        version: link:../../data/vercel-blob
-      '@hobo/economics-backend-routing':
-        specifier: workspace:*
-        version: link:../../../economics/backend-routing
-      '@hobo/fleet-core':
-        specifier: workspace:*
-        version: link:../../../fleet/core
-      '@hobo/junctions':
-        specifier: workspace:*
-        version: link:../../../core/junctions
-      '@hobo/secrets-infisical':
-        specifier: workspace:*
-        version: link:../../secrets/infisical
-      '@hobo/yard-vercel':
-        specifier: workspace:*
-        version: link:../../cloud/vercel-yard
-      '@vercel/oidc':
-        specifier: 4.0.0
-        version: 4.0.0
-      '@vercel/queue':
-        specifier: 0.10.0
-        version: 0.10.0(@opentelemetry/api@1.9.1)
-      '@vercel/sandbox':
-        specifier: 3.9.0
-        version: 3.9.0
-      zod:
-        specifier: ^4.1.13
-        version: 4.4.3
-    devDependencies:
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../../core/bindles
-      '@hobo/camps':
-        specifier: workspace:*
-        version: link:../../../core/camps
-      '@hobo/cloud-vercel':
-        specifier: workspace:*
-        version: link:../../cloud/vercel
-      '@hobo/economics-pricing':
-        specifier: workspace:*
-        version: link:../../../economics/pricing
-      '@hobo/iac-alchemy':
-        specifier: workspace:*
-        version: link:../../iac/alchemy
-      '@hobo/manifest-provider':
-        specifier: workspace:*
-        version: link:../../../manifest/provider
-      '@hobo/runners-agent37':
-        specifier: workspace:*
-        version: link:../../runners/agent37
-      '@hobo/testing-core':
-        specifier: workspace:*
-        version: link:../../../testing/core
-      '@hobo/yards':
-        specifier: workspace:*
-        version: link:../../../core/yards
-      effect:
-        specifier: 4.1.4
-        version: 4.1.4
-      esbuild:
-        specifier: 0.28.1
-        version: 0.28.1
-      jose:
-        specifier: 6.2.4
-        version: 6.2.4
-      vercel:
-        specifier: 65.2.0
-        version: 65.2.0(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)(encoding@0.1.13)(rollup@4.62.2)
 
   packages/providers/cloud/aws:
     dependencies:
@@ -19718,10 +19733,10 @@ snapshots:
       '@ast-grep/cli-win32-ia32-msvc': 0.44.0
       '@ast-grep/cli-win32-x64-msvc': 0.44.0
 
-  '@asteasolutions/zod-to-openapi@9.1.0(zod@4.4.3)':
+  '@asteasolutions/zod-to-openapi@9.1.0(zod@4.6.7)':
     dependencies:
       openapi3-ts: 4.6.1
-      zod: 4.4.3
+      zod: 4.6.7
 
   '@astrojs/check@0.9.10(prettier@3.9.6)(typescript@6.0.3)':
     dependencies:
@@ -21052,7 +21067,7 @@ snapshots:
   '@cloudflare/ci@0.2.0':
     dependencies:
       '@cloudflare/sandbox': 0.12.1
-      zod: 4.4.3
+      zod: 4.6.7
     transitivePeerDependencies:
       - '@openai/agents'
       - '@opencode-ai/sdk'
@@ -22209,18 +22224,18 @@ snapshots:
     dependencies:
       hono: 4.12.27
 
-  '@hono/zod-openapi@1.6.0(hono@4.12.27)(zod@4.4.3)':
+  '@hono/zod-openapi@1.6.0(hono@4.12.27)(zod@4.6.7)':
     dependencies:
-      '@asteasolutions/zod-to-openapi': 9.1.0(zod@4.4.3)
-      '@hono/zod-validator': 0.9.0(hono@4.12.27)(zod@4.4.3)
+      '@asteasolutions/zod-to-openapi': 9.1.0(zod@4.6.7)
+      '@hono/zod-validator': 0.9.0(hono@4.12.27)(zod@4.6.7)
       hono: 4.12.27
       openapi3-ts: 4.6.1
-      zod: 4.4.3
+      zod: 4.6.7
 
-  '@hono/zod-validator@0.9.0(hono@4.12.27)(zod@4.4.3)':
+  '@hono/zod-validator@0.9.0(hono@4.12.27)(zod@4.6.7)':
     dependencies:
       hono: 4.12.27
-      zod: 4.4.3
+      zod: 4.6.7
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -27988,8 +28003,8 @@ snapshots:
       '@babel/parser': 7.29.7
       eslint: 10.8.1(jiti@2.7.0)
       hermes-parser: 0.25.1
-      zod: 4.4.3
-      zod-validation-error: 4.0.2(zod@4.4.3)
+      zod: 4.6.7
+      zod-validation-error: 4.0.2(zod@4.6.7)
     transitivePeerDependencies:
       - supports-color
 
@@ -31386,7 +31401,7 @@ snapshots:
 
   rivetkit@3.0.0(@cloudflare/workers-types@5.20260730.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.15.5)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.0):
     dependencies:
-      '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.4.3)
+      '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.6.7)
       '@opentelemetry/api': 1.9.1
       '@rivetkit/bare-ts': 0.6.2
       '@rivetkit/engine-api-full': 3.0.0(encoding@0.1.13)
@@ -31406,7 +31421,7 @@ snapshots:
       pino: 9.14.0
       uuid: 12.0.1
       vbare: 0.0.4
-      zod: 4.4.3
+      zod: 4.6.7
     optionalDependencies:
       drizzle-kit: 0.31.11
       ws: 8.23.0
@@ -31443,7 +31458,7 @@ snapshots:
 
   rivetkit@3.0.0(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.15.5)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.21.0):
     dependencies:
-      '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.4.3)
+      '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.6.7)
       '@opentelemetry/api': 1.9.1
       '@rivetkit/bare-ts': 0.6.2
       '@rivetkit/engine-api-full': 3.0.0(encoding@0.1.13)
@@ -31463,7 +31478,7 @@ snapshots:
       pino: 9.14.0
       uuid: 12.0.1
       vbare: 0.0.4
-      zod: 4.4.3
+      zod: 4.6.7
     optionalDependencies:
       drizzle-kit: 0.31.11
       ws: 8.21.0
@@ -31500,7 +31515,7 @@ snapshots:
 
   rivetkit@3.0.0(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.15.5)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.0):
     dependencies:
-      '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.4.3)
+      '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.6.7)
       '@opentelemetry/api': 1.9.1
       '@rivetkit/bare-ts': 0.6.2
       '@rivetkit/engine-api-full': 3.0.0(encoding@0.1.13)
@@ -31520,7 +31535,7 @@ snapshots:
       pino: 9.14.0
       uuid: 12.0.1
       vbare: 0.0.4
-      zod: 4.4.3
+      zod: 4.6.7
     optionalDependencies:
       drizzle-kit: 0.31.11
       ws: 8.23.0
@@ -31557,7 +31572,7 @@ snapshots:
 
   rivetkit@3.0.0(drizzle-kit@0.31.11)(pg@8.22.0)(ws@8.21.0):
     dependencies:
-      '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.4.3)
+      '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.6.7)
       '@opentelemetry/api': 1.9.1
       '@rivetkit/bare-ts': 0.6.2
       '@rivetkit/engine-api-full': 3.0.0(encoding@0.1.13)
@@ -31577,7 +31592,7 @@ snapshots:
       pino: 9.14.0
       uuid: 12.0.1
       vbare: 0.0.4
-      zod: 4.4.3
+      zod: 4.6.7
     optionalDependencies:
       drizzle-kit: 0.31.11
       ws: 8.21.0
@@ -33917,9 +33932,9 @@ snapshots:
       typescript: 6.0.3
       zod: 3.25.76
 
-  zod-validation-error@4.0.2(zod@4.4.3):
+  zod-validation-error@4.0.2(zod@4.6.7):
     dependencies:
-      zod: 4.4.3
+      zod: 4.6.7
 
   zod@3.22.4: {}
 
