@@ -387,8 +387,6 @@ export type Account = Message<"hobo.ci.Account"> & {
   routingSignalCrossed: { [key: string]: boolean };
 
   /**
-   * Defaults to min-cost. Set maximize-credits to prefer usable free allocation.
-   *
    * @generated from field: string routing_strategy = 10;
    */
   routingStrategy: string;
@@ -1135,8 +1133,6 @@ export type Lease = Message<"hobo.ci.Lease"> & {
   budgetReleaseEvidenceRef: string;
 
   /**
-   * Selected execution runner label. Uncertain recovery may lack native label evidence.
-   *
    * @generated from field: string runs_on = 61;
    */
   runsOn: string;

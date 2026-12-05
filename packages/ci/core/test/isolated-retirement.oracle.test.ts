@@ -1,4 +1,3 @@
-/** The worker and the relay share a wire-level contract for one-way container retirement. */
 import { clone, create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { LeaseSchema } from "../src/_generated/ci_pb.js";

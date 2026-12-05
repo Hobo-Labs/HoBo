@@ -128,9 +128,7 @@ export class SqliteJournal implements SqliteSnapshotStore {
 		this.clock = options.clock ?? { now: () => new Date().toISOString() };
 
 		openJournal(this.db, options.nativePragmas !== false);
-		// A deterministic clock can restart at the same instant after reopen.
-		// Seed from durable state, then check under the append transaction so
-		// independent handles and clock rewinds cannot reuse an existing ID.
+
 		const existing = this.db
 			.prepare("SELECT COUNT(*) AS count FROM events")
 			.get();
@@ -546,7 +544,6 @@ export class SqliteJournal implements SqliteSnapshotStore {
 	}
 
 	private readOrCreateStreamHead(streamId: string, now: string): StreamHead {
-		// Only a truly empty current stream gets an unclaimed epoch.
 		this.db
 			.prepare(`INSERT OR IGNORE INTO streams (stream_id, revision, owner_epoch, created_at, updated_at)
 			SELECT ?, 0, 0, ?, ?

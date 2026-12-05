@@ -45,7 +45,6 @@ describe("the declared local products", () => {
 	});
 
 	it("parses as a vNext semantics block", () => {
-		// The same refusal rules as `parseProfileDefinition` in
 		// `@hobo/cloud`, restated here because a provider package must not
 		// depend on the catalog that consumes it.
 		for (const definition of LOCAL_DEFINITIONS) {

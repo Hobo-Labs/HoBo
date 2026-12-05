@@ -1,4 +1,3 @@
-/** A funded native attempt has one command result and one provider operation. */
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { clone, create, equals } from "@bufbuild/protobuf";

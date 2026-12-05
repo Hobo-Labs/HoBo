@@ -1,9 +1,5 @@
 export const SCHEMA_VERSION = 2;
 
-/**
- * Native connection pragmas. Browser adapters must NOT copy WAL blindly —
- * use the OPFS VFS journal/locking mode documented for that VFS.
- */
 export const NATIVE_PRAGMAS = Object.freeze({
 	journal_mode: "WAL",
 	synchronous: "FULL",
@@ -13,10 +9,6 @@ export const NATIVE_PRAGMAS = Object.freeze({
 	// recursive_triggers off by default
 });
 
-/**
- * Current schema for stream heads, positioned events, durable journal tables.
- * STRICT tables when the runtime supports them; applied after version check.
- */
 export const JOURNAL_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS streams (
   stream_id        TEXT PRIMARY KEY,

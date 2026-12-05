@@ -1,4 +1,3 @@
-/** A rate publisher can renew a price, while existing holds and usage remain charged. */
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
@@ -144,7 +143,7 @@ oracleProperty({
 				spentMicros: 3,
 				budgetMicros: funds === "account short" ? 16 : 17,
 			});
-			// One micro each for CPU, RAM, creation, egress, proxy traffic, proxy session and bootstrap.
+
 			Object.assign(offer, {
 				id: "sandbox",
 				provider: "vercel",
@@ -684,7 +683,6 @@ oracleProperty({
 				if (saved === 1) {
 					store.configure(config, 0, at(0));
 				} else {
-					// Replay boundary revisions that a short publication history cannot reach.
 					const detail = toJsonString(
 						ConfigurationStateSchema,
 						create(ConfigurationStateSchema, {

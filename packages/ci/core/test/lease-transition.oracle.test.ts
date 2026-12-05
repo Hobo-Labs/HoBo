@@ -1,4 +1,3 @@
-/** A progress callback cannot revise the financial contract it is executing. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -471,7 +470,7 @@ oracleProperty({
 		limits:
 			"An account with a ten-microdollar budget and one GitHub offer. The first job costs ten micros and exhausts it. Each proposed update is made through the public lease callback and replayed before admitting a second job.",
 	},
-	// SAFETY: receiptEdits is a module-local literal whose only own keys are ReceiptEdit values.
+
 	histories: Object.keys(receiptEdits) as ReceiptEdit[],
 	model(edit) {
 		const allowed = edit === "record provider metadata";

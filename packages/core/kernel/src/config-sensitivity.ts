@@ -1,10 +1,8 @@
 import { isJsonObject } from "./json.js";
 
-/** ADR-0142 config materialization classes, from agent-visible to host-mediated. */
 export const CONFIG_SENSITIVITY = ["public", "internal", "sensitive"] as const;
 export type ConfigSensitivity = (typeof CONFIG_SENSITIVITY)[number];
 
-/** Read the classification before using or reporting any value. */
 export function sensitivityForField<T>(field: T): ConfigSensitivity {
 	if (
 		!isJsonObject(field) ||
@@ -23,7 +21,6 @@ export function sensitivityForField<T>(field: T): ConfigSensitivity {
 	return sensitivity;
 }
 
-/** Validate the whole declaration before resolution can make calls or read values. */
 export function validateConfigFields<T>(fields: T): void {
 	if (!isJsonObject(fields))
 		throw new TypeError("config fields must be an object");

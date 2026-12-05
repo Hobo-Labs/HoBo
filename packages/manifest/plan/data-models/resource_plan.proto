@@ -60,8 +60,8 @@ message ResourcePlan {
   optional string region = 6;
   optional string deployment_id = 7;
 
-  // Native product selected by the approved provider manifest or Yard binding.
-  // An exact-product driver refuses a node without this ID (ADR-0144).
+
+
   optional string product_id = 8;
 
   // Yard-scoped, provider-native realization parameters merged from the

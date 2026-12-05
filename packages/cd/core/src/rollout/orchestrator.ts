@@ -200,7 +200,7 @@ export function createRolloutOrchestrator(
 		for await (const event of d.store.read(ROLLOUT_LEDGER.stream(rolloutId)))
 			events.push(event);
 		const state = foldRollout(rolloutId, events);
-		// The paired engine ledger must also be readable before rollback, capacity or traffic effects.
+
 		const checked = checkedEngineSeq.get(rolloutId) ?? 0;
 		for await (const event of d.store.read(
 			rolloutEngineStream(rolloutId),
@@ -1481,7 +1481,7 @@ export function createRolloutOrchestrator(
 		async tick(ctx) {
 			const ids = new Set<RolloutId>();
 			const prefix = ROLLOUT_LEDGER.stream("");
-			// Lowered identifies every recorded plan, including work whose next step cannot be read.
+
 			const filter = { type: CD_EVENTS.RolloutLowered };
 			let after: EventPosition | undefined;
 			for (;;) {
@@ -1493,7 +1493,6 @@ export function createRolloutOrchestrator(
 				for await (const entry of d.store.readAll(page)) {
 					after = entry.position;
 					if (entry.event.streamId.startsWith(prefix))
-						// SAFETY: this stream is the plan for the rollout identified by its suffix.
 						ids.add(entry.event.streamId.slice(prefix.length) as RolloutId);
 				}
 				if (after === previous) break;

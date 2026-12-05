@@ -141,7 +141,7 @@ const policy = z
 			properties: { thresholds: { minItems: 1 } },
 		},
 		// biome-ignore lint/suspicious/noThenProperty: JSON Schema uses the "then" keyword with "if".
-		then: { required: ["budgetPolicy"] }, // oxlint-disable-line unicorn/no-thenable -- JSON Schema conditional.
+		then: { required: ["budgetPolicy"] },
 	});
 const jobAdmission = z.enum(["push", "pull"]);
 /** Worker lease journal: a local SQLite file, the only store. */
@@ -279,11 +279,7 @@ export const CiProjectDocumentSchema = z
 		 * and refuses credential values in it; the agent package owns its shape.
 		 */
 		agent: z.record(z.string(), z.json()).optional(),
-		/**
-		 * Committed routing policy (ADR-0181): labels, limits, the
-		 * box's slot split. Read by the
-		 * route job and the box; never by the relay's environment selection.
-		 */
+
 		runnerRouting: RunnerRoutingSchema.optional(),
 
 		runnerOrder: RunnerOrderDocumentSchema.optional(),

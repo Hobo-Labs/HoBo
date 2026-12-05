@@ -77,12 +77,6 @@ export interface RecipeCatalogSnapshot {
 	readonly catalogDigest: string;
 }
 
-/**
- * Project the live registry into selection shape.
- *
- * Recipe selection requires a provider's product semantics. Port manifest
- * entries remain available to the deployment planner.
- */
 export function projectCatalog(
 	definitions: readonly ResourceDefinition[],
 	profiles: ReturnType<typeof createCapabilityProfileRegistry>,

@@ -1,8 +1,3 @@
-/**
- * A held workflow job must still be funded for the same payer when the host
- * dispatches it, claims it or starts it. A refusal keeps the previous lease
- * state and the original reservation in both journals.
- */
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -346,9 +341,7 @@ oracleProperty({
 					clock,
 					"ci.HeldExecutionChecked",
 				);
-			} catch {
-				// A refused effect must leave the previous durable state and its money intact.
-			}
+			} catch {}
 			store.rebuild();
 			const receipt =
 				mode === "parent" ? parent.lookup(ciReservationId(lease)) : undefined;
@@ -552,8 +545,7 @@ oracleProperty({
 					break;
 				}
 			}
-			// Replay an imported lease fact alongside the independently stored original
-			// configuration and parent admission. Do not manufacture a new parent hold.
+
 			db.prepare("INSERT INTO events(body) VALUES (?)").run(
 				toJsonString(
 					CiEventSchema,

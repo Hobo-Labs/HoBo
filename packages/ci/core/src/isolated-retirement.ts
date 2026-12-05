@@ -48,7 +48,6 @@ export function isIsolatedRetirementTransition(
 	);
 }
 
-/** Reject a malformed isolated stop before it can be treated as another execution transition. */
 export function validateIsolatedRetirementTransition(
 	before: Lease,
 	after: Lease,

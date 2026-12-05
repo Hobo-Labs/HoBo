@@ -420,7 +420,7 @@ import "list"
 	source?:         string
 	target?:         string
 	dataset?:        #Identifier
-	// A native realization names its profile.
+
 	*{realization?: "hub"} | {realization!: "native", profile!: #NativeProfileId}
 }
 

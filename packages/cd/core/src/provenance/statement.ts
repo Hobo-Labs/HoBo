@@ -1,4 +1,3 @@
-// Decode the signed payload as received. Registry owns the SLSA statement contract.
 import {
 	type ProvenanceStatement,
 	parseProvenanceStatement,

@@ -74,7 +74,7 @@ describe.skipIf(!MERGED)(
 				env: {},
 				dataDir: join(home, "yard"),
 			});
-			// SAFETY: the default Yard opens the concrete durable runtime-local store.
+
 			const store = base.store as RuntimeLocalEventStore;
 			try {
 				await mkdir(join(home, ".hobo"));

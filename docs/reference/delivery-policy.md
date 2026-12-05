@@ -1,8 +1,8 @@
 ---
-type: Design
+type: Reference
 title: "Broker delivery policy"
 description: "Configure how CD delivers a resolved Broker receipt to a Camp."
-tags: [hobo, design, cd, broker, delivery]
+tags: [hobo, reference, cd, broker, delivery]
 ---
 
 # Broker delivery policy

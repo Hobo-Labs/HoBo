@@ -1,23 +1,3 @@
-/**
- * A CI host reservation takes its full startup and runtime from the available
- * minutes and money. The next job must see that hold. Closing the host replaces
- * the hold with its actual bill, even after rebuilding the lease projections.
- *
- *     store.reserve(account, jobA, now)   // holds a two-minute host
- *     store.reserve(account, jobA, now)   // same active lease
- *     store.settle(id, run, 0, now)       // releases both held minutes
- *     store.rebuild()                    // next job can still use them
- *
- * Every reserve, duplicate, settlement and replay in this history must leave
- * exactly one charge per admitted host. A completed host may cost more than
- * its reservation. Its overrun contributes to the next admission's ceiling.
- * See the CI README, “Lease stores” and “Apply routing and budgets”.
- *
- * The model keeps a balance of minutes, money and machine slots. The driver
- * compares the full set of persisted reservations and charges after each call.
- * One payer with a fixed snapshot isolates settlement from objective ranking,
- * shared-authority admission, and snapshot refresh.
- */
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { create } from "@bufbuild/protobuf";
@@ -86,7 +66,6 @@ function row(lease: Lease) {
 }
 
 function expected(h: History) {
-	// Money has two independent ceilings. Every debit reduces both equally.
 	let money = Math.min(
 		h.accountCap - h.accountSpent,
 		h.providerCap - h.providerSpent,
@@ -291,8 +270,7 @@ oracleProperty({
 						at: e.at,
 					})),
 				});
-			// Aborting a nested operation must release its financial hold while
-			// allowing the surrounding transaction to commit.
+
 			const abort = new Error("abandon tentative hold");
 			store.atomic(() => {
 				try {
@@ -318,7 +296,7 @@ oracleProperty({
 			snapshot("duplicate reserve");
 			const second = reserve(2);
 			snapshot("reserve second");
-			// A rejected report cannot release the hold or poison its eventual charge.
+
 			let invalidCharge = "skipped";
 			if (first && h.rate > 1) {
 				try {
@@ -447,9 +425,6 @@ oracleProperty({
 	],
 });
 
-// Two jobs share a funded account and seek the same machine. A later deadline
-// belongs only to its job. Replaying their queue, expiry and assignment events
-// must preserve which job can still consume a reservation.
 const fixture = readFileSync(
 	new URL("../data-models/fixtures/valid/configuration.json", import.meta.url),
 	"utf8",
@@ -667,7 +642,7 @@ oracleProperty({
 			const earlyExpiry = store.expireQueued(earlier, clock(h.separation - 1));
 			const firstExpired = store.expireQueued(earlier, clock(h.separation));
 			const at = clock(h.separation + Number(h.atSecondDeadline));
-			// A redelivery asks for a longer window than the accepted queue event.
+
 			const selected = store.reserve(
 				a,
 				{ ...later, queueDeadlineAt: clock(60000) },
@@ -695,8 +670,7 @@ oracleProperty({
 					{ ...actual, runnerName: selected.runnerName, action: "in_progress" },
 					at,
 				);
-			// The original demand is eligible to wait again only if another job
-			// took its runner. A redelivery of that assignment leaves it queued.
+
 			if (selected) store.queue(later, at);
 			if (selected && h.assignment === "different")
 				store.observe(
@@ -706,8 +680,7 @@ oracleProperty({
 			const waitingBeforeExpiry = store.pendingJobs().map((job) => job.id);
 			store.rebuild();
 			const replayedBeforeExpiry = store.pendingJobs().map((job) => job.id);
-			// GitHub can report the actual job before the host-state update arrives.
-			// The actual assignment keeps its hold while unrelated demand expires.
+
 			const originalDemandExpired = selected
 				? store.expireQueued(later, clock(h.separation + 1), 1)
 				: null;
@@ -810,9 +783,6 @@ oracleProperty({
 	],
 });
 
-// An unstarted host may be cancelled without creating a new queue event. Its
-// first deadline still pins retries after replay. Neighboring identities on
-// the same account start with their own deadline and admission attempt.
 const retryLaw = "only the same demand inherits lease history";
 const retryFields = ["same", "repository", "job", "attempt"] as const;
 function neighboringRunners() {
@@ -1170,7 +1140,7 @@ oracleProperty({
 				clock(10),
 			);
 			const redelivered = store.expireQueued(demand, clock(11));
-			// A job arriving exactly at its deadline is terminal immediately.
+
 			store.queue({ ...demand, id: 90 }, clock(10));
 			store.rebuild();
 			observe("expiry", {

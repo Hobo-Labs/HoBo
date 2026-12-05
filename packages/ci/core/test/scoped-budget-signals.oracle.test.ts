@@ -1,15 +1,3 @@
-/**
- * The Broker publishes an initial state and every threshold crossing for one
- * financial scope. CI must recover the same eligibility from the wire facts and
- * must refuse a recovery or reset carrying another scope or inconsistent spend.
- * See docs/design/shared-budget-policy.md, Signals, observations and replay.
- *
- *     ciBudgetSignalUpdate(reset, policy) // watermark one in the active period
- *
- * This model works from signed accounting entries in whole dollars. It predicts
- * each edge directly and compares it with the Broker-to-CI projection, including
- * the facts emitted when the same accounting and signal journal is replayed.
- */
 import { fromJsonString } from "@bufbuild/protobuf";
 import { foldBudgetSignals } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";

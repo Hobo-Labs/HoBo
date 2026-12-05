@@ -1,16 +1,3 @@
-/**
- * A CI request brings four local measurements to the parent budget authority.
- * The authority counts this request once, includes other active work sharing
- * its funding partition, and reserves the complete paid lifetime. Waiting and
- * retry limits apply to the original demand (docs/design/shared-budget-policy.md,
- * “Extensible constraints”).
- *
- *     ciLeasePolicyMeasurements(lease, all, 300) // reports 300 ms of queue age
- *
- * Generate neighboring partitions with overlapping account IDs and providers.
- * The model counts only the tagged same-partition neighbors and predicts the
- * metrics from the caller's demand, independent of how leases are filtered.
- */
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
@@ -177,8 +164,6 @@ oracleProperty({
 	],
 });
 
-// Redelivery can tighten a deadline. The earliest limit from the job, history,
-// or CI queue-duration policy always wins; elapsed time cannot renew it.
 const instant = 1793016000000;
 const deadline = fc.constantFrom(
 	"",

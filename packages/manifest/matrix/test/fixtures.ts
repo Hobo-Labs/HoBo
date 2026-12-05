@@ -1,12 +1,3 @@
-/**
- * A small but honest catalog: one definition for each of the five buckets, one
- * whose evidence is about to lapse, one that names no conformance suite, one
- * port-only entry, and one claiming a profile nobody registered.
- *
- * Everything is built through the real parsers in `@hobo/capability-profiles`
- * and `@hobo/trust`, so a fixture that would be rejected in production is
- * rejected here too.
- */
 import {
 	type CapabilityProfileDescriptor,
 	type CapabilityProfileRegistry,
@@ -247,7 +238,6 @@ export const GHOST = definition({
 	runtimeModels: ["oci"],
 });
 
-/** A port-only definition carries no profile capability claim. */
 export const PORT_ONLY: RegisteredDefinition = {
 	id: "ports.database",
 	providerId: "ports",

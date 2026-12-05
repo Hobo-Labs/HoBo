@@ -6,12 +6,10 @@ function subMillis(instant: string): string {
 	return /\.\d{3}(\d+)/u.exec(instant)?.[1] ?? "";
 }
 
-/** First whole epoch millisecond at or after a provider instant. */
 export function ciUsageCeilingMs(instant: string): number {
 	return Date.parse(instant) + Number(/[1-9]/u.test(subMillis(instant)));
 }
 
-/** Shift by a whole number of milliseconds while retaining the source precision. */
 export function shiftCiUsageInstant(
 	instant: string,
 	offsetMs: number,
@@ -23,7 +21,6 @@ export function shiftCiUsageInstant(
 	return `${shifted.toISOString().slice(0, -1)}${fraction}Z`;
 }
 
-/** Compare provider instants without losing their fractional seconds or timezone offsets. */
 export function compareCiUsageInstants(
 	instant: string,
 	limit: string,
@@ -38,8 +35,6 @@ export function compareCiUsageInstants(
 	const bound = Date.parse(limit);
 	if (time !== bound) return time - bound;
 
-	// The first three fractional digits are already included in the millisecond
-	// comparison. Compare the remaining digits at a common precision.
 	const fraction = subMillis(instant);
 	const boundFraction = subMillis(limit);
 	const precision = Math.max(fraction.length, boundFraction.length);
@@ -57,7 +52,6 @@ export function ciUsageAtOrBefore(
 	return order !== undefined && order <= 0;
 }
 
-/** Provider completion must fall between admission and receipt of the usage report. */
 export function validCiUsageWindow(
 	createdAt: string,
 	completedAt: string,

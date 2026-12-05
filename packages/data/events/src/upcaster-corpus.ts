@@ -1,4 +1,3 @@
-/** Current wire schemas and golden bodies for the migration event family. */
 import { migrationFactSchema } from "@hobo/data-core";
 import {
 	type CorpusBaseline,

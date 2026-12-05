@@ -146,7 +146,6 @@ it.each([
 		});
 		expect(readFileSync(receiptPath, "utf8")).toBe(receipt);
 	} finally {
-		// SAFETY: the default Yard constructor returns this concrete local SQLite store.
 		(runtime.store as RuntimeLocalEventStore).close();
 		rmSync(cwd, { recursive: true, force: true });
 	}

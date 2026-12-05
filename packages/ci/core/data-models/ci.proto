@@ -80,7 +80,7 @@ message Account {
   string usage_observed_at = 7;
   map<string, uint32> routing_signal_cycles = 8;
   map<string, bool> routing_signal_crossed = 9;
-  // Defaults to min-cost. Set maximize-credits to prefer usable free allocation.
+
   string routing_strategy = 10;
   google.protobuf.Struct budget_policy = 11;
 }
@@ -226,7 +226,7 @@ message Lease {
   // Financial admission generation, independent of a GitHub run attempt.
   uint32 budget_admission_attempt = 59;
   string budget_release_evidence_ref = 60;
-  // Selected execution runner label. Uncertain recovery may lack native label evidence.
+
   string runs_on = 61;
 }
 message CiEvent {

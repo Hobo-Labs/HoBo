@@ -51,7 +51,7 @@ void _coreCloudProviderIsRegistrable;
 
 export interface ResourceDefinition {
 	id: string;
-	/** Provider-owned evidence used for placement against capability profiles. */
+
 	readonly semantics?: ResourceDefinitionSemantics;
 	productId?: string;
 	providerId: string;

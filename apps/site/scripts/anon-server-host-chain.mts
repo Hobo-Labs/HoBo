@@ -1,13 +1,4 @@
-/**
- * Anon OpenSaaS server host chain (zero project API keys).
- *
- * 1) OpenPouch HTTP Instant Lane — one-shot; 429 → cooldown
- * 2) Clawdship Docker (zero-signup competitor) — one-shot; cooldown
- * 3) Cloudflare Temporary Worker + Neon HTTP shim — last resort
- *
- * Never loops/retries free anon hosts (avoids DDoS).
- * Instanode blacklisted (dead 404 API) — never probed here.
- */
+
 import { rm } from "node:fs/promises";
 
 import {
@@ -124,9 +115,7 @@ const defaultHosts = {
 	cloudflare: provisionCloudflareTempNeonServer,
 };
 
-/**
- * Prefer OpenPouch → Clawdship competitor → CF Temporary Neon shim.
- */
+
 export async function provisionAnonOpenSaasServer(
 	input: ProvisionAnonOpenSaasServerInput,
 	hosts = defaultHosts,

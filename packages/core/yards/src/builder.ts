@@ -73,7 +73,7 @@ export interface YardBuilder extends YardSlotMethods {
 	componentHost(...hosts: string[]): YardBuilder;
 	label(key: string, value: string): YardBuilder;
 	slot(slot: CapabilitySlot, ...bindings: SlotBinding[]): YardBuilder;
-	/** Declares a Camp inside this Yard; yardId and providerId are derived. */
+
 	camp(name: string, build: (builder: CampBuilder) => void): YardBuilder;
 	camp(existing: Camp): YardBuilder;
 	standardCamps(envType: EnvType, tiers?: readonly CampTier[]): YardBuilder;
@@ -224,8 +224,6 @@ class CampDraft implements CampBuilder {
 				"Call production(), staging(), preview(), development(), or envType() on the Camp builder.",
 			);
 
-		// Pins are sorted so the pin list cannot record call order; every other
-		// list is canonicalized by camp() itself.
 		const pins = [...this.#pins.entries()]
 			.sort(([a], [b]) => (a === b ? 0 : a < b ? -1 : 1))
 			.map(([slot, resolverId]) => ({ slot, resolverId }));

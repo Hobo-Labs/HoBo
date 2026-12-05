@@ -1,4 +1,3 @@
-/** The SQLite writer publishes the budget revision and its account-bound intent together. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -262,7 +261,7 @@ oracleProperty({
 			store.putControlRecord(key, account, original, firstAt);
 			const large =
 				label === "maximum UTF-8 document" || label === "one excess UTF-8 byte";
-			// {"s":""} is eight ASCII bytes. é occupies two UTF-8 bytes.
+
 			const data = large
 				? JSON.stringify({
 						s:

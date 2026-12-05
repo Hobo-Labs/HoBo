@@ -205,7 +205,7 @@ message ConfigResolvedEventData {
   string value_ref = 3;
   string subject = 4;
   bool redacted = 5;
-  string sensitivity = 6; // public | internal | sensitive
+  string sensitivity = 6;
 }
 
 message SecretAccessedEventData {
@@ -225,7 +225,7 @@ message ConfigFieldRecord {
   string type = 2; // string | boolean | int | json
   bool required = 3;
   reserved 4;
-  string sensitivity = 8; // public | internal | sensitive
+  string sensitivity = 8;
   string source = 5;
   string ttl = 6;
   string rotation = 7;

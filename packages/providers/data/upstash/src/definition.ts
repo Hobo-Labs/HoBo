@@ -246,17 +246,6 @@ export type RemediationHint = {
 	readonly message: string;
 };
 
-/**
- * The semantics block of a `hobo.resource-definition`.
- *
- * Structurally the `ResourceDefinitionSemantics` exported by `@hobo/cloud`.
- * It is restated here rather than imported because `@hobo/cloud` already
- * depends on provider packages, and a provider depending back on it would
- * close a cycle. The shared enums come from `@hobo/capability-profiles`, which
- * is where `@hobo/cloud` gets them too, so the fields that carry meaning are
- * the same types rather than lookalikes. `test/definition.test.ts` pins the
- * assignability.
- */
 // public-contract: resource-definition schema version shared with @hobo/cloud.
 export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
@@ -395,12 +384,6 @@ export function createUpstashResourceSemantics(
 export const UPSTASH_RESOURCE_SEMANTICS: UpstashResourceSemantics =
 	createUpstashResourceSemantics();
 
-/**
- * The manifest port and feature declaration used for product placement.
- *
- * `satisfies` is a pure function of the declared feature list — no clock, no
- * network, no ambient state — so the definition as a whole stays data.
- */
 export type UpstashResourceDefinition = {
 	readonly id: string;
 	readonly providerId: string;

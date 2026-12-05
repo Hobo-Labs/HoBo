@@ -1,8 +1,3 @@
-/**
- * GitHub can give a runner to a different workflow job or send its last
- * observation after it stopped. Replay the durable reservation facts before
- * acting on those deliveries. A host's payer and charge follow that host.
- */
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";

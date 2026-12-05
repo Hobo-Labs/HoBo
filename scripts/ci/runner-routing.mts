@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 export const ROUTING_SLIP_REF = "refs/hobo/routing-slip";
 export const ROUTING_SLIP_VERSION = 1;
 export const ROUTING_SLIP_LIFETIME_MS = 10 * 60_000;
-/** Both GET calls together; past this the read reports a timeout. */
+
 export const ROUTING_SLIP_READ_TIMEOUT_MS = 3_000;
 export const ROUTING_SLIP_READ_ATTEMPTS = 3;
 export const ROUTING_SLIP_RETRY_BASE_MS = 250;
@@ -321,7 +321,6 @@ function parsePool(entry: JsonValue): RunnerRoutingPool | undefined {
 		: undefined;
 }
 
-/** The `runnerRouting` block, or nothing when it is not one. */
 export function parseRunnerRouting(
 	value: JsonValue | undefined,
 ): RunnerRouting | undefined {

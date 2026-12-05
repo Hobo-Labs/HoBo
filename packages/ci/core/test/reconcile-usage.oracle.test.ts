@@ -1,4 +1,3 @@
-/** A delayed provider invoice must identify the same stopped work on every delivery. */
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";

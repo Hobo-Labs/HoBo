@@ -148,12 +148,6 @@ export interface DriveHooks {
 	readonly held?: (hold: MigrationHold) => Awaitable<void>;
 }
 
-/**
- * The token a resumed cutover acts with. The engine or writer owner reads its
- * standing grant without changing it. That grant is accepted only when it is
- * the token the journaled decision's digest names. Anything else means the
- * fence was lifted and raised again behind the migration's back.
- */
 export function decidedFenceToken(
 	decided: JsonObject,
 	held: string | undefined,
@@ -215,10 +209,6 @@ export class MigrationRun {
 			);
 		}
 		if (run.current.status !== "new" && details.realization !== undefined) {
-			// The realization is part of the plan. A run planned one way is
-			// never continued the other: that would be a downgrade (or an
-			// upgrade) nobody decided, with the first transport's objects
-			// still in place.
 			const planned = run.current.realization;
 			if (
 				planned !== details.realization ||

@@ -465,8 +465,6 @@ export type MatchDecided = Message<"hobo.cloud.MatchDecided"> & {
   catalogContentHash: string;
 
   /**
-   * Native product selected by the approved provider manifest or the Yard.
-   *
    * @generated from field: string product_id = 16;
    */
   productId: string;
@@ -541,9 +539,6 @@ export type ResourcePlan = Message<"hobo.cloud.ResourcePlan"> & {
   deploymentId: string;
 
   /**
-   * Native product selected by the approved provider manifest or Yard binding.
-   * An exact-product driver refuses a node without this ID (ADR-0144).
-   *
    * @generated from field: string product_id = 8;
    */
   productId: string;

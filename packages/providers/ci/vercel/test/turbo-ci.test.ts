@@ -106,7 +106,7 @@ async function fixture() {
 			build: { tags: ["!ci"] },
 		},
 	});
-	// Package labels must not select tasks; Vercel uses task-level ci tags.
+
 	await json(cwd, "packages/unrelated/turbo.json", {
 		extends: ["//"],
 		tags: ["ci"],
@@ -312,8 +312,7 @@ it("stops a running task's process group on cancellation", async () => {
 		expect(await taskIsRunning(pid)).toBe(true);
 		controller.abort(new Error("stop fixture"));
 		await stopped;
-		// A container init can leave an exited child in the process table. It
-		// has stopped executing even though kill(pid, 0) still finds its PID.
+
 		await expect
 			.poll(
 				() => {

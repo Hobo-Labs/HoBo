@@ -1,7 +1,4 @@
-/**
- * Ordered anon container/host chain — one-shot per host + cooldown.
- * Never loops. Never re-probes blacklisted dead APIs (Instanode).
- */
+
 import {
 	isRateLimitMessage,
 	readHostCooldown,

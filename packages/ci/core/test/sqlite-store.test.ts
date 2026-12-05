@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	AccountSchema,
@@ -141,16 +142,27 @@ describe("SqliteCiStore lease journal", () => {
 		const { store } = await configured();
 		expect(await store.ready()).toBe(true);
 		expect((await store.configuration())?.revision).toBe(1);
+		const policy = JSON.parse(
+			readFileSync(
+				new URL(
+					"../data-models/fixtures/valid/desired-policy-agent37.json",
+					import.meta.url,
+				),
+				"utf8",
+			),
+		);
+		policy.accountId = "account-a";
+		const policyJson = JSON.stringify(policy);
 		await store.putControlRecord(
 			"ci-policy:account-a",
 			"account-a",
-			JSON.stringify({ status: "draft" }),
+			policyJson,
 			NOW,
 		);
 		const snapshot = await store.policySnapshot();
 		expect(snapshot.state?.revision).toBe(1);
 		expect(snapshot.policies).toEqual([
-			{ accountId: "account-a", bodyJson: JSON.stringify({ status: "draft" }) },
+			{ accountId: "account-a", bodyJson: policyJson },
 		]);
 		expect((await store.controlRecord("ci-policy:account-a"))?.accountId).toBe(
 			"account-a",

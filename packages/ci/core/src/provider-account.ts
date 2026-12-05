@@ -36,7 +36,6 @@ export function hasUniqueCiOfferPayers(offers: readonly Offer[]): boolean {
 
 export type CiPayerId = `${string}:${string}`;
 
-/** A provider kind contains no colon. Its native account ID is opaque. */
 export function ciPayerId(account: Payer): CiPayerId {
 	return `${account.provider}:${account.providerAccountId}`;
 }

@@ -172,7 +172,7 @@ export interface DownResult {
 	readonly status: "destroyed" | "needs-human";
 	readonly deploymentId: string;
 	readonly destroyed: string[];
-	/** Journaled resources whose teardown CD could not establish. */
+
 	readonly unverifiedResources?: readonly string[];
 	readonly progress: ProgressEvent[];
 }
@@ -1414,8 +1414,7 @@ function createDesiredStateDriver(
 				tornDown &&
 				status?.setId === before.setId &&
 				status.status === ReconcileStatus.CONVERGED;
-			// The orchestrator realizer identifies the physical resource by the
-			// deployment that provisioned it. Another Set can use the same logical name.
+
 			const inventory = new Set(
 				status?.resources
 					.filter(

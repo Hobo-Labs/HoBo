@@ -25,7 +25,6 @@ type OfferIdentity = Readonly<{
 	runsOn: string;
 }>;
 
-/** Only the box worker provides the Docker isolated-container runner. */
 function isIsolatedHost(offer: OfferIdentity): boolean {
 	return (
 		offer.provider === "hobo-box-worker" &&
@@ -217,11 +216,6 @@ export function runnerProvidersFromAccount(
 	});
 }
 
-/**
- * The policy the balancer evaluates for an account. An authored shared budget
- * policy is used as written. An account without one still goes through the
- * same evaluator, with the account's own ceiling and objective.
- */
 export function runnerBudgetPolicy(account: Account): BudgetPolicy {
 	return (
 		ciBudgetPolicy(account) ??

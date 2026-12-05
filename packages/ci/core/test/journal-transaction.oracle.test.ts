@@ -1,4 +1,3 @@
-/** A budget edit and the first lease funded by it share one partition write transaction. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +26,6 @@ class SavepointConnection extends DatabaseSync {
 	canRollbackFailedScope(): boolean {
 		if (!this.latestSavepoint) throw new Error("no nested scope observed");
 		try {
-			// Ask SQLite whether the failed scope still exists before its outer commit.
 			super.exec(`ROLLBACK TO SAVEPOINT ${this.latestSavepoint}`);
 			return true;
 		} catch (error) {
@@ -79,7 +77,6 @@ oracleProperty({
 		const connection = new DatabaseSync(path);
 		const second = new LeaseStore(path, connection);
 		try {
-			// A synchronous second writer cannot wait for the surrounding callback to return.
 			connection.exec("PRAGMA busy_timeout=0");
 			const config = create(ConfigurationSchema, fixture);
 			const account = config.accounts[0];
@@ -113,7 +110,6 @@ oracleProperty({
 			const openAfterNestedFailure: boolean[] = [];
 			try {
 				writer.atomic(() => {
-					// Start the budget decision BEFORE the first connection writes any projection.
 					const revision = writer.configuration()?.revision ?? 0;
 					try {
 						second.putControlRecord("competitor", "other", "{}", time);
@@ -126,8 +122,7 @@ oracleProperty({
 							throw error;
 						competitor = "busy";
 					}
-					// A successful competitor changed the budget snapshot. Do not
-					// attempt an admission using that stale read.
+
 					if (competitor === "committed") return;
 					for (let i = 0; i < 3; i++) {
 						try {
@@ -137,7 +132,7 @@ oracleProperty({
 						} catch (error) {
 							if (error !== abort) throw error;
 						}
-						// ROLLBACK TO retains a savepoint until its owner releases it.
+
 						openAfterNestedFailure.push(
 							writerConnection.canRollbackFailedScope(),
 						);

@@ -1,14 +1,3 @@
-/**
- * A manifest names intent for a CI account. Runtime balance, credentials and
- * eligibility remain owned by the relay. See data-models/ci.cue and the pooled
- * runner contract in the CI README.
- *
- *     parseCiPolicy('{"accountId": ...}') // immutable operator intent
- *
- * Generate combinations of declared provider forms, objectives and caps. A
- * separate matrix changes one coordinate of a valid document at a time,
- * including inputs that a general-purpose Protobuf JSON reader can coerce.
- */
 import type { JsonObject } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";

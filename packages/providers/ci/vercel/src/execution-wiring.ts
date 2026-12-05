@@ -5,7 +5,6 @@ type RuntimeBinding = RelayBinding & {
 	isolatedRecoveryHost?: Pick<IsolatedRunnerHost, "reconcile">;
 };
 
-/** Sandbox egress is served by the identity-bound proxy VM. */
 export function denyDirectSandboxEgress(
 	request: Request,
 ): Response | undefined {

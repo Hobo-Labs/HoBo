@@ -2252,7 +2252,7 @@ export class HostedRelay {
 			lease.repository,
 			hostRunId,
 		);
-		// Verify that the configured account still owns the payer before accepting usage.
+
 		providerOffer(this.account(lease), lease);
 		if (
 			host.status !== "completed" ||

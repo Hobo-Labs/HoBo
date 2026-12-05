@@ -326,8 +326,7 @@ describe.skipIf(!URL)(
 			const { snapshot } = setup();
 			const pool = new Pool({ connectionString: URL, max: 1 });
 			pools.push(pool);
-			// Start with an open connection so the short acquisition deadline
-			// measures contention for the sole client, independently of TCP startup.
+
 			await pool.query("SELECT 1");
 			let expired = false;
 			const lateSql: string[] = [];

@@ -1,28 +1,3 @@
-// The rollout ledger: stream `cd-rollout-<rolloutId>`, its event bodies and the
-// pure fold that rebuilds a rollout from it. The stream is the whole truth; the
-// orchestrator's memory is a cache, so replay reads exactly what the live
-// orchestrator decided from (I8) and a crash anywhere resumes by observation.
-//
-//   rollout.Lowered                 plan, Freight, windows, obligations (D7)
-//   rollout.RampStarted             run() accepted the plan; the ramp engine started
-//   rollout.CapacityReserved        canary capacity reserved for one Camp
-//   rollout.ShiftRequested          intent recorded BEFORE the Station cutover
-//   rollout.Shifted                 the cutover's acknowledgement (never convergence)
-//   rollout.TrafficObserved         observed routing is the requested split
-//   rollout.VerificationStarted / StageVerified
-//   rollout.StageApprovalRequested  a stage-boundary approval request
-//   rollout.Held / Released         a boundary hold (window, experiment, approval)
-//   rollout.Advanced                the ramp engine accepted a stage outcome
-//   rollout.RollbackStarted / RollbackDeltaOpened (D12)
-//   rollout.Finished                promoted | rolled-back | failed
-//   rollout.EngineCommanded         the Harness engine's command ledger
-//                                   (`cd-rollout-engine-<id>`, adapters/harness)
-//
-// Every name is `family.PastTenseFact` in the frozen CD_EVENTS `rollout`
-// family, so a durable journal (@hobo/storage-sqlite, @hobo/storage-postgres)
-// accepts it. `rollout.Started` and `rollout.ApprovalRequested` belong to the
-// OpenDelivery port (@hobo/identity) with other bodies, hence RampStarted and
-// StageApprovalRequested here. An unsupported fact stops replay before effects.
 import {
 	create,
 	fromJson,
@@ -80,7 +55,6 @@ const CURRENT_FACTS: ReadonlySet<string> = new Set(
 	Object.values(ROLLOUT_FACTS),
 );
 
-/** The caller must inspect the recorded stream before issuing another rollout command. */
 export class UnsupportedRolloutEvent extends Error {
 	readonly code = "rollout-journal-unsupported";
 	constructor(

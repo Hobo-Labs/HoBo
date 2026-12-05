@@ -95,7 +95,6 @@ export function probeWasmHostInstall(
 	};
 }
 
-/** Place a Bindle on the local Yard using the configured Camp component host. */
 export async function serveProjectOnLocalYard(options: {
 	readonly projectDir: string;
 	readonly definition?: BindleDefinition;
@@ -148,7 +147,6 @@ export async function serveProjectOnLocalYard(options: {
 		};
 	};
 
-	// The local runtime owns the lifecycle of both public and private components.
 	if (componentHost === "local") {
 		const result = await serveBindleOnLocalYard({
 			...options,

@@ -1,4 +1,3 @@
-/** Current wire fields for migration journal facts. Tags are stable event-body tags. */
 import { DataCoreError } from "./errors.js";
 import {
 	isJsonArray,

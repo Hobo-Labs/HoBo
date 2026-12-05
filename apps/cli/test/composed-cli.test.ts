@@ -70,7 +70,7 @@ describe("composed hobo CLI runs the default local/mocked runtime end to end", (
 		try {
 			await mkdir(path.join(cwd, ".hobo"));
 			const runtime = createDefaultYardRuntime();
-			// SAFETY: the default Yard opens a local event store which this suite closes.
+
 			openStores.push(runtime.store as RuntimeLocalEventStore);
 			const cli = createComposedHoboCli({ yardRuntime: runtime });
 			const result = await cli.run(["up", "--json"], { cwd, env: {} });

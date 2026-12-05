@@ -13,8 +13,6 @@ export function namedFinancialField(value: string): boolean {
 	return isJsonString(value) && value.trim().length > 0;
 }
 
-// Unknown financial fields can change a quote's liability, including wire
-// fields retained by the protobuf decoder. Only budget a complete record.
 function hasUnknownField(
 	record: HostingChargeComponent | HostingPriceQuote,
 	fields:
@@ -22,7 +20,6 @@ function hasUnknownField(
 		| typeof HostingPriceQuoteSchema.field,
 ): boolean {
 	return Object.keys(record).some((key) => {
-		// Buf may retain an empty list after clearing unknown wire fields.
 		if (key === "$unknown")
 			return !Array.isArray(record.$unknown) || record.$unknown.length > 0;
 		return key !== "$typeName" && !Object.hasOwn(fields, key);

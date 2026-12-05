@@ -51,7 +51,7 @@ describe("resolveLocalBindings — provider gate", () => {
 	it("accepts a bare Camp with no derived provider", async () => {
 		// A Camp that was never attached to a Yard is bare metal, which this
 		// function treats as local. Requiring an explicit `local` would make
-		// bare local development fail.
+
 		const env = await resolveLocalBindings(
 			manifest({ api: { kind: "api", name: "api", env: { A: "1" } } }),
 			camp("dev", { envType: "development" }),

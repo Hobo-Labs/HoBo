@@ -1,9 +1,3 @@
-/**
- * A receipt supplies three provider timestamps. A charge can settle only
- * when the completion lies within the closed admission/report interval.
- * Generated coordinates use a common origin and independently counted
- * nanoseconds. The driver also supplies alternate spellings for that instant.
- */
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { validCiUsageWindow } from "../src/store.js";
 

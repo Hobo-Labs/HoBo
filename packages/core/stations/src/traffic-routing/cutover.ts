@@ -92,7 +92,7 @@ export type CutoverHealthObservation = Readonly<
 		"healthy" | "observedAt" | "observationId" | "backendId" | "planId"
 	>
 >;
-/** Report a fresh observation for the applied plan and backend. */
+
 export type CutoverHealthGate = (input: {
 	percent: number;
 	phase: "ramp" | "restore";

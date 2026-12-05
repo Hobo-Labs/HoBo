@@ -1421,16 +1421,9 @@ export function agentReconciler(
 	});
 }
 
-/**
- * The `hobo up` delivery seam (D13): the slice of the composed facade that
- * `hobo up`/`down`/`build` drive, with the Freight manifest codec. It is
- * installed as the Yard deployment authority so `up` records LOCAL_BUILD Freight, promotes it
- * into the deployment Camp and an in-process conductor converges it.
- */
 export async function cdYardDeployment(
 	runtime: CdRuntime,
 ): Promise<Extract<YardDeployment, { kind: "cd" }>> {
-	// binds at merge (plan 0024): the manifest codec is WP1.
 	const { parseFreightManifest, writeFreightManifest } = await import(
 		"@hobo/cd-core/freight"
 	);
@@ -1452,7 +1445,6 @@ export async function cdYardDeployment(
 	});
 }
 
-// public-contract: env var naming the @hobo/cd-kube-fleet config file (D26).
 export const CD_KUBE_FLEET_ENV = "HOBO_CD_KUBE_FLEET";
 
 /**

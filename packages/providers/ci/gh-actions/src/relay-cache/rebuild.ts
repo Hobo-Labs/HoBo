@@ -42,12 +42,12 @@ export type RelayGithubJobView = Readonly<{
 export interface RelayDiscoveryPort {
 	job(job: Job): Promise<RelayGithubJobView | undefined>;
 	runner(job: Job, name: string): Promise<{ id: number } | undefined>;
-	/** A workflow-bridge run with this display title, if any. */
+
 	bridgeRun(
 		job: Job,
 		title: string,
 	): Promise<{ id: number; runsOn?: string | undefined } | undefined>;
-	/** A Vercel Sandbox with this name, if any (bound in phase 4b to `discoverIsolatedSandbox`). */
+
 	sandbox(
 		name: string,
 	): Promise<{ sessionId: string; providerAccountId: string } | undefined>;
@@ -132,8 +132,6 @@ async function gatherEvidence(
 	);
 }
 
-/** Native Sandbox discovery is scoped to the payer. Runner names and bridge
- * titles only identify the job and cannot attribute a reservation to a payer. */
 function recoveredSandboxOffer(
 	account: Account,
 	evidence: RelayEvidence,
@@ -515,7 +513,6 @@ export function githubRelayDiscovery(
 				const runs = RunList.parse(await response.json()).workflow_runs;
 				const match = runs.find((run) => run.display_title === title);
 				if (match) {
-					// The run is evidence of work even before its host job or labels are visible.
 					const host = await getHostJob(
 						github,
 						job.installationId,

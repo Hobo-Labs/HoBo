@@ -1,23 +1,3 @@
-/**
- * The embedded broker's catalog, policy set, and persisted state.
- *
- * The embedded broker is what makes `hobo up` work with no account and no
- * network: it offers the host runtimes this machine actually has, prices them
- * so the cheapest capable one wins, and remembers the choice in
- * `broker-runtime.json` so later commands agree with the deploy that just ran.
- *
- * **The catalog reflects what is installed, not what is possible.** A wasm or
- * oci entry offered on a machine without the toolchain would win on price and
- * then fail at serve time, after the user was told placement succeeded. That
- * is why `includeWasmSandbox` and `includeOci` are inputs rather than probes
- * made here.
- *
- * **Pricing is the placement policy.** `min-cost` picks among whatever the
- * catalog offers, so the prices *are* the preference order: wasm and local free, oci a cent. A pricing change is a placement change.
- *
- * A missing state file permits bootstrap. A malformed file or an unsupported
- * saved host must be reported before a deployment can use that preference.
- */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

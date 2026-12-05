@@ -312,10 +312,8 @@ function lintHealthWorkflow(errors: string[], text: string): void {
 const TRUNK_RUNS_ON =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
-/** Routed jobs run on the label selected by their route job. */
 const ROUTED_RUNS_ON = "${{ needs.route.outputs.runner }}";
 
-/** Main shards use the plan's second decision or the run's authorized shard runner. */
 const SHARD_RUNS_ON =
 	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
 
@@ -411,7 +409,6 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 const HOSTED_RUNS_ON = "ubuntu-24.04";
 const LIGHT_HOSTED_RUNS_ON = "ubuntu-slim";
 
-/** The deps image runs on the authorized route. */
 const DEPS_IMAGE_RUNS_ON = ROUTED_RUNS_ON;
 
 const DEPS_IMAGE_BUILD_SCRIPT =

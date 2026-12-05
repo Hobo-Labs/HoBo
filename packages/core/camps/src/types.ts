@@ -1,5 +1,3 @@
-// public-contract: version tag for the topology object model shared across bindle/camp/yard parsing.
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: Camp configuration accepts structured labels and resource properties. */
 export const TOPOLOGY_CONTRACT_VERSION = "hobo.topology-objects/v1" as const;
 
 /** Provider-neutral JSON value for resolver/resource config (no secrets). */
@@ -59,12 +57,7 @@ export interface Camp {
 	readonly name: string;
 	readonly env: string;
 	readonly envType: string;
-	/**
-	 * Which segment of the workload this Camp is, when it is one of the named
-	 * tiers. Optional because a
-	 * workload may segment on an axis the standard tiers do not name; absent
-	 * means "untiered", never "app".
-	 */
+
 	readonly tier?: string;
 	readonly require: readonly string[];
 	readonly prefer: readonly string[];
@@ -91,9 +84,8 @@ export interface Camp {
 }
 
 export interface CampConfig {
-	/** Declared environment class for policy and placement, independent of the Camp name. */
 	readonly envType: string;
-	/** Stable identity across Yard placements. */
+
 	readonly logicalId?: string;
 	/** One of `CAMP_TIERS`; stated, never inferred from the Camp's name. */
 	readonly tier?: string;
@@ -105,7 +97,6 @@ export interface CampConfig {
 	readonly runtimeRequirements?: readonly string[];
 }
 
-/** Provider-neutral Camp fields used by placement policy. */
 export interface CampContract {
 	readonly id: string;
 	readonly env: string;

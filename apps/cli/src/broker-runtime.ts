@@ -404,12 +404,6 @@ export async function ensureEmbeddedBroker(
 	return { state, broker, catalog, wasmAvailable: preferWasm, pins };
 }
 
-/**
- * Resolve deployment placement through the embedded broker (Yard-first).
- * Bindle is provider-agnostic; Yard selection owns provider context.
- * Creates a Camp id inside the selected Yard when none is named.
- * Rejects Bindle provider selection annotations.
- */
 export async function resolveBindlePlacement(options: {
 	readonly definition: BindleDefinition;
 	readonly hoboHome?: string;

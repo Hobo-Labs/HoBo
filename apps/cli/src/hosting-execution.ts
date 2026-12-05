@@ -26,8 +26,6 @@ export interface ProductionHostingExecutionOptions
 	readonly budgetId?: string;
 }
 
-/** Production application composition over the durable coordinator. The same
- * worker checks the hold for up, down and operator resume. */
 export function createProductionHostingExecution(
 	options: ProductionHostingExecutionOptions,
 ) {

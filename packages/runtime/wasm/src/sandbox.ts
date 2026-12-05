@@ -1,17 +1,3 @@
-/**
- * Real Wasmtime OS-process sandboxes for private Camp components.
- *
- * Framework-agnostic (no Hono / Express / etc. in this package):
- *   - Bundles the app module (e.g. `src/api.ts` exporting `{ app }` with `.fetch`)
- *     into a wasi:http/proxy component — no hand-written guest required
- *   - Optional override: prebuilt `dist/wasm/<name>.wasm` or `src/wasm/<name>-guest.mjs`
- *   - HTTP frameworks live in `packages/adapters/*` (e.g. `@hobo/adapter-hono`), never core
- *
- * Driven through HoBo CLI (Yard component host = wasm):
- *   - `hobo yard ensure` / `init --host wasm` / `doctor` → toolchain under HOBO_HOME
- *   - Camp mesh injects bindle env on every hop (`x-hobo-env-*` / `x-hobo-bindle-env`)
- */
-
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -32,7 +18,6 @@ import { isJsonString } from "./json.js";
 
 export type FetchHandler = (input: Request) => Response | Promise<Response>;
 
-// public-contract: the wasmtime version the wasm toolchain pins to.
 export const PINNED_WASMTIME_VERSION = "46.0.1";
 
 // public-contract: wire prefix for per-key bindle env injected over mesh hops.
@@ -343,10 +328,6 @@ function resolveJcoTool(): JcoTool {
 	return { binPath, version, source: "package" };
 }
 
-/**
- * Ensure the wasm Camp component host can run: wasmtime + jco.
- * Called from `hobo yard ensure|init|doctor` and automatically from `hobo dev`.
- */
 export async function ensureIsolatedWasmToolchain(
 	options: {
 		readonly hoboHome?: string;
@@ -668,12 +649,6 @@ export async function componentizePrivateGuest(options: {
 	};
 }
 
-/**
- * Resolve + componentize **any** private bindle resource for wasm.
- *
- * Default: bundle `src/<resourceName>.ts` (export app|default|handler|fetch).
- * Optional: `modulePath`, prebuilt `.wasm`, or explicit `-guest.mjs`.
- */
 export async function preparePrivateWasmComponent(options: {
 	readonly projectDir: string;
 	readonly resourceName: string;

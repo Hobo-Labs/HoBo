@@ -16,7 +16,6 @@ export class JournalFormatError extends EventStoreError {
 	}
 }
 
-// SQLite saves CREATE statements without IF NOT EXISTS in sqlite_schema.
 function catalogSql(sql: string): string {
 	return sql
 		.trim()
@@ -32,7 +31,6 @@ for (const statement of JOURNAL_SCHEMA_SQL.split(";")) {
 	objects.set(name, sql);
 }
 
-/** A version stamp alone cannot establish the actual table constraints or indexes. */
 export function inspectJournalSchema(db: SqliteDriver): "empty" | "current" {
 	const version = asNumber(
 		db.prepare("PRAGMA user_version").get()?.user_version,
@@ -72,7 +70,6 @@ export function openJournal(db: SqliteDriver, nativePragmas: boolean): void {
 	if (state === "current") return;
 	db.beginImmediate();
 	try {
-		// Another opener may have completed initialization before this writer acquired its lock.
 		if (inspectJournalSchema(db) === "empty") {
 			db.exec(JOURNAL_SCHEMA_SQL);
 			db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);

@@ -23,7 +23,9 @@ const valid = {
 		crossed: true,
 	},
 };
-const withData = (data: { [K in keyof typeof valid.data]?: (typeof valid.data)[K] | undefined }) => ({
+const withData = (
+	data: { [K in keyof typeof valid.data]?: (typeof valid.data)[K] | undefined },
+) => ({
 	...valid,
 	data: { ...valid.data, ...data },
 });
@@ -255,46 +257,47 @@ oracleProperty({
 				},
 			};
 		}
-		const errors = new Map(Object.entries({
-			"null signal": "invalid budget signal",
-			"missing data": "invalid budget signal",
-			"missing identity": "invalid or foreign budget signal identity",
-			"foreign tenant": "invalid or foreign budget signal identity",
-			"foreign scope tenant": "invalid or foreign budget signal identity",
-			"foreign budget": "invalid or foreign budget signal identity",
-			"foreign period": "invalid or foreign budget signal identity",
-			"foreign revision": "invalid or foreign budget signal identity",
-			"missing fraction": "invalid budget signal threshold",
-			"nonfinite fraction": "invalid budget signal threshold",
-			"zero fraction": "invalid budget signal threshold",
-			"excess fraction": "invalid budget signal threshold",
-			"missing cap": "invalid budget signal limit",
-			"nonfinite cap": "invalid budget signal limit",
-			"negative cap": "invalid budget signal limit",
-			"missing threshold": "invalid budget signal threshold amount",
-			"nonfinite threshold": "invalid budget signal threshold amount",
-			"wrong threshold": "invalid budget signal threshold amount",
-			"missing spend": "invalid budget signal spend",
-			"nonfinite spend": "invalid budget signal spend",
-			"missing cycle": "invalid budget signal cycle",
-			"negative cycle": "invalid budget signal cycle",
-			"fractional cycle": "invalid budget signal cycle",
-			"overflow cycle": "invalid budget signal cycle",
-			"missing key": "invalid budget signal evidence",
-			"missing digest": "invalid budget signal evidence",
-			"missing crossed": "invalid budget signal evidence",
-			"wrong key": "budget signal identity, revision or reset mismatch",
-			"bad digest": "budget signal identity, revision or reset mismatch",
-			"wrong crossed": "budget signal state disagrees with threshold",
-			"below threshold": "budget signal state disagrees with threshold",
-			unsupported: "unsupported CI budget signal transition",
-		}));
+		const errors = new Map(
+			Object.entries({
+				"null signal": "invalid budget signal",
+				"missing data": "invalid budget signal",
+				"missing identity": "invalid or foreign budget signal identity",
+				"foreign tenant": "invalid or foreign budget signal identity",
+				"foreign scope tenant": "invalid or foreign budget signal identity",
+				"foreign budget": "invalid or foreign budget signal identity",
+				"foreign period": "invalid or foreign budget signal identity",
+				"foreign revision": "invalid or foreign budget signal identity",
+				"missing fraction": "invalid budget signal threshold",
+				"nonfinite fraction": "invalid budget signal threshold",
+				"zero fraction": "invalid budget signal threshold",
+				"excess fraction": "invalid budget signal threshold",
+				"missing cap": "invalid budget signal limit",
+				"nonfinite cap": "invalid budget signal limit",
+				"negative cap": "invalid budget signal limit",
+				"missing threshold": "invalid budget signal threshold amount",
+				"nonfinite threshold": "invalid budget signal threshold amount",
+				"wrong threshold": "invalid budget signal threshold amount",
+				"missing spend": "invalid budget signal spend",
+				"nonfinite spend": "invalid budget signal spend",
+				"missing cycle": "invalid budget signal cycle",
+				"negative cycle": "invalid budget signal cycle",
+				"fractional cycle": "invalid budget signal cycle",
+				"overflow cycle": "invalid budget signal cycle",
+				"missing key": "invalid budget signal evidence",
+				"missing digest": "invalid budget signal evidence",
+				"missing crossed": "invalid budget signal evidence",
+				"wrong key": "budget signal identity, revision or reset mismatch",
+				"bad digest": "budget signal identity, revision or reset mismatch",
+				"wrong crossed": "budget signal state disagrees with threshold",
+				"below threshold": "budget signal state disagrees with threshold",
+				unsupported: "unsupported CI budget signal transition",
+			}),
+		);
 		return { error: errors.get(history.name) };
 	},
 	driver(history, observe) {
 		try {
 			observe("admitted", {
-				// SAFETY: histories deliberately include malformed values at the input boundary.
 				result: scopedBudgetSignalUpdate(history.fact as never, identity),
 			});
 		} catch (error) {

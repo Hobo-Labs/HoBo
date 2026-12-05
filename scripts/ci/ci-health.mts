@@ -59,11 +59,7 @@ export const HOSTED_LABEL = "ubuntu-24.04";
 
 export const NOTICE_TITLE = "hobo-ci-route";
 export const FALLBACK_TITLE = "hobo-ci-route-fallback";
-/**
- * The refusal reasons that mean the relay has no current slip (`ABSENT_SLIP_WHYS`
- * in `route-runner.mts`): H3. Other unusable slips trigger H2 when the slip was there
- * and could not be used, or could not be read: H2.
- */
+
 export const ABSENT_SLIP_WHYS: ReadonlySet<string> = new Set([
 	"no routing slip",
 	"slip expired",
@@ -215,14 +211,12 @@ export type SignalResult = Readonly<{
 	evidence: readonly string[];
 }>;
 
-/** A route notice (v2): what became of the slip (`used`, `refused`, `unasked`) and why. */
 export type RouteNotice = Readonly<{
 	slip: "used" | "refused" | "unasked";
 	why: string;
 	refusedBy: "slip" | "none";
 }>;
 
-/** What took a run off the fleet, for the paid-minutes split. */
 export type Refusal = "pin" | "fleet" | "fallback" | "unrouted";
 
 export type RefusalMinutes = {
@@ -404,7 +398,6 @@ function describeRefusals(refusals: SlipRefusals): string {
 		.join(", ");
 }
 
-/** Automatic routes refused because the relay has no current slip: none written, or expired. */
 export function signalH3(evidence: readonly RouteEvidence[]): SignalResult {
 	const hits = evidence.filter((entry) =>
 		entry.notices.some(

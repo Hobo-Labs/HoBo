@@ -86,7 +86,7 @@ package cloud
 	usages: [...#HostingUsageBound]
 	entitlements: [...#HostingEntitlement]
 	providerBudgets: [...#HostingBudgetSnapshot & {providerAccountId: #HostingFinancialName}]
-	// Struct contents additionally pass core #BudgetPolicyRecord and parseBudgetPolicy.
+
 	budgetPolicy?: {...}
 }
 #HostingResourceCommitment: {

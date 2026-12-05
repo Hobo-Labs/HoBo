@@ -13,7 +13,7 @@ export default defineConfig({
 				find: /^@hobo\/policy$/,
 				replacement: fromContracts.resolve("@hobo/policy"),
 			},
-			// Keep the financial authority and clients on their installed workspace exports.
+
 			{
 				find: /^@hobo\/bindles$/,
 				replacement: fromCli.resolve("@hobo/bindles"),

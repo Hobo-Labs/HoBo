@@ -1,16 +1,3 @@
-/**
- * Quoted dispatch ranks comparable incremental invoices, then ranks projected
- * unused commitments on ties. All candidates in these histories cost ten
- * currency units, fully covered in advance. Their remaining balances differ
- * by integral cents, which the model can compare without the rating engine.
- *
- *   decideQuotedDispatch({ ..., candidates: [usd, eur] }) // refuse automatic ranking
- *   decideQuotedDispatch({ ..., candidates: [a, b] })     // minimize same-currency waste
- *
- * Sections 7.4, 10.9 and 10.11 of provider-pricing-commercial-terms.md require
- * comparable currencies, waste and expiry. Provider ID resolves an exact tie.
- * The driver supplies actual agreements to the quote engine through dispatch.
- */
 import { developerPricing, pricingUnavailable } from "@hobo/economics-pricing";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
@@ -210,7 +197,6 @@ oracleProperty({
 	],
 });
 
-// Ten minutes billed per unit give an independent invoice in tenths of a unit.
 const invoiceCases = [
 	"paid pair",
 	"stale peer",
@@ -348,7 +334,6 @@ oracleProperty({
 							: candidates,
 			};
 			if (h.kind === "bad objective") {
-				// The runtime boundary also receives requests from untyped callers.
 				Reflect.set(request, "objective", "bad");
 			}
 			const result = decideQuotedDispatch(request);

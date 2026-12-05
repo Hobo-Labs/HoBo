@@ -85,7 +85,7 @@ export type MemoryAdmissionRequest = Readonly<{
 	rank: number;
 	activeLeases: readonly MemoryLease[];
 	generalLeaseIds: ReadonlySet<string>;
-	/** Active leases classified at rank zero by the admission order. */
+
 	trunkLeaseIds: ReadonlySet<string>;
 }>;
 

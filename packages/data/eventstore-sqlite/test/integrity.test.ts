@@ -60,8 +60,6 @@ describe("assertIntegrity", () => {
 	});
 
 	it("refuses when integrity_check returns no row at all", () => {
-		// Empty string is not "ok". A pragma that answered nothing means the
-		// check did not run, which is not the same as it passing.
 		const db = stubDriver({ get: () => undefined });
 		expect(() => assertIntegrity(db)).toThrowError(/integrity_check failed/u);
 	});
@@ -79,8 +77,6 @@ describe("assertIntegrity", () => {
 	});
 
 	it("runs the foreign key check even when integrity passes", () => {
-		// Two independent checks. Short-circuiting after the first would let a
-		// structurally sound file with dangling references through.
 		const seen: string[] = [];
 		const db = stubDriver({
 			get: (sql) => {

@@ -1,8 +1,3 @@
-/**
- * Audited runner plans differ in visibility, capacity, paid agreements and
- * maximum runtime. Exercise the planner before any account rewrites catalog
- * terms, including the last slot, minute and microdollar of the commitment.
- */
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
@@ -14,8 +9,6 @@ import {
 	runnerFinancialModel,
 } from "../src/runner-routing/index.js";
 
-// Each row records the published terms, independent of the catalog's runtime
-// objects. Jog's included minutes have already been used in these histories.
 const terms = {
 	"boat-sandbox": {
 		rate: 600,
@@ -60,7 +53,7 @@ const plans = fc.record({
 	public: fc.boolean(),
 	subscribed: fc.boolean(),
 	canOpenPlan: fc.boolean(),
-	authoredSlots: fc.constantFrom(0, 1, 2, 100), // Zero means no authored limit.
+	authoredSlots: fc.constantFrom(0, 1, 2, 100),
 	running: fc.constantFrom(0, 1, 2, 9, 10, 19, 20, 99, 100),
 	minutes: fc.constantFrom(1, 59, 60, 61),
 	ceilingOffset: fc.constantFrom(-1, 0, 1),
@@ -247,8 +240,6 @@ oracleProperty({
 	],
 });
 
-// Operators can seed an offer from a model. The public terms retain the
-// published evidence; an unusable price cannot turn into a funded runner.
 const scenarios = fc.record({
 	id: fc.constantFrom("boat-sandbox" as const, "jog-4vcpu" as const),
 	kind: fc.constantFrom(

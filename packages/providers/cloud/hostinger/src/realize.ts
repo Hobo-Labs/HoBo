@@ -19,7 +19,6 @@ export interface BuildSpec {
 	artifacts: Array<{ id: string; source: string; target: string }>;
 }
 
-// Reverse of EQUIVALENCE_CLASSES: capability CapabilityPortKind -> equivalence class key.
 const PORT_TO_CLASS = {
 	compute: "web/service",
 	database: "database/mysql",

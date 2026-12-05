@@ -1,7 +1,3 @@
-// Golden journal corpus for every event body WP10 appends: rollout.Lowered and
-// the rollout.* ledger on cd-rollout-<id>, plus the engine command ledger on
-// cd-rollout-engine-<id>. Each stream must replay to its recorded outcome. New writes match
-// the canonical corpus. Refresh it deliberately using UPDATE_GOLDEN=1.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,7 +23,7 @@ import { rig } from "./rig.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusPath = resolve(here, "golden/rollout-journal.json");
-// The durable journal's event-type rule (@hobo/core EVENT_TYPE_PATTERN).
+
 const STORABLE = /^[a-z][a-z0-9]*\.[A-Z][A-Za-z0-9]*$/;
 
 type GoldenEvent = Readonly<{

@@ -28,14 +28,6 @@ export const BARE_METAL_YARD_KIND = "bare-metal" as const;
 export const DEFAULT_BARE_METAL_YARD_NAME = "local";
 export const DEFAULT_DEV_PORT = 4000;
 
-/**
- * Camp **component host** backend for a local Yard (glossary: Component host
- * is a Camp capability, not the Yard itself).
- * - local: process-local mesh + in-process private components (`@hobo/runtime-local`)
- * - wasm: Wasmtime OS-process sandboxes (`@hobo/runtime-wasm`)
- * - oci: WASM-on-OCI scheduled on Kubernetes (`@hobo/runtime-oci`)
- * - cloud-native: multi-cloud host registry (`@hobo/runtime-cloud-native`)
- */
 export const COMPONENT_HOST_KINDS = [
 	"local",
 	"wasm",

@@ -1,8 +1,3 @@
-// The second review's findings against the copy executors, each reproduced:
-// a late authority move, a rollback under a negative verdict, a rollback with
-// the target gone, fences nobody proved they own, the erasure that lands
-// between the ledger read and the flip back, a native transfer that kept
-// copying while held.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {

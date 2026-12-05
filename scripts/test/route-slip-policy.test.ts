@@ -51,7 +51,7 @@ describe("the run's slip class", () => {
 			routeClass("pull_request", pullRequest("someone/HoBo", "Hobo-Labs/HoBo")),
 			"fork",
 		);
-		// A fork whose repository was deleted is still not this repository.
+
 		assert.equal(
 			routeClass("pull_request", pullRequest(null, "Hobo-Labs/HoBo")),
 			"fork",
@@ -61,7 +61,6 @@ describe("the run's slip class", () => {
 	});
 });
 
-/** The routing slip fixtures `packages/ci-gh-actions` holds valid. */
 const slipFixture = (name: string): JsonValue =>
 	JSON.parse(
 		readFileSync(
@@ -72,15 +71,12 @@ const slipFixture = (name: string): JsonValue =>
 			"utf8",
 		),
 	);
-/** A minute after the fixtures' slips were issued: they are current. */
+
 const SLIP_NOW = Date.parse("2026-11-13T16:01:00.000Z");
 const OPEN_SLIP = JSON.stringify(slipFixture("routing-slip.json"));
 const REFUSED_SLIP = JSON.stringify(slipFixture("routing-slip-refused.json"));
 const SLIP_SHA = "5".repeat(40);
-/**
- * GitHub's Git API with the slip's commit behind `refs/hobo/routing-slip`, or
- * no such ref when `message` is undefined. Records every URL it was asked.
- */
+
 const slipApi =
 	(
 		message: string | undefined,
@@ -105,7 +101,7 @@ const COMMITTED = readFileSync(
 	new URL("../../.hobo/ci.json", import.meta.url),
 	"utf8",
 );
-/** `.hobo/ci.json` with its `runnerRouting` changed. */
+
 const withRouting = (
 	change: (
 		routing: { -readonly [K in keyof RunnerRouting]: RunnerRouting[K] },
@@ -193,7 +189,6 @@ describe("the routing slip", () => {
 	});
 
 	it("is never used expired, for another repository, naming a label the policy does not allow, or malformed", async () => {
-		/** The fields of the slip's wire record these cases change. */
 		type SlipRecord = {
 			version: number;
 			extra?: boolean;
@@ -463,7 +458,7 @@ describe("the route notice", () => {
 
 describe("the routing step without a decision", () => {
 	const root = resolve(import.meta.dirname, "..", "..");
-	/** The route step's shell script, as the action runs it. */
+
 	const script = (() => {
 		const lines = readFileSync(
 			join(root, ".github/actions/route-runner/action.yml"),
@@ -479,7 +474,7 @@ describe("the routing step without a decision", () => {
 		}
 		return body.join("\n");
 	})();
-	/** Run the action's shell with a real route entry point and an isolated checkout policy. */
+
 	const runAction = (chosen: { route?: string; config?: string }) => {
 		const expressions = script
 			.replace(/^route='\$\{\{.*\}\}'$/m, `route='${chosen.route ?? "auto"}'`)
@@ -562,7 +557,7 @@ describe("the routing step without a decision", () => {
 			script,
 			/scripts\/ci\/route-runner\.mts" \\\n\s+--route "\$\{route\}"/,
 		);
-		// Only a fixed literal can come out of each expression.
+
 		assert.ok(
 			script.includes(
 				`route='\${{ contains(fromJSON('["auto","fleet","local","github"]'), inputs.route) && inputs.route || 'INVALID' }}'`,
@@ -575,7 +570,7 @@ describe("the routing step without a decision", () => {
 describe("the workflows that route", () => {
 	const root = resolve(import.meta.dirname, "..", "..");
 	const read = (path: string) => readFileSync(join(root, path), "utf8");
-	/** The files a script loads, itself included, as repository paths. */
+
 	const loadedBy = (path: string, seen = new Set<string>()): Set<string> => {
 		if (seen.has(path)) return seen;
 		seen.add(path);
@@ -603,8 +598,6 @@ describe("the workflows that route", () => {
 			/uses: [^\n]*\.github\/actions\/route-runner/u.test(read(path)),
 		);
 
-	// A file the script loads and a workflow does not check out stops the
-	// script before it can authorize a runner.
 	it("check out every file the routing script loads", () => {
 		const needed = loadedBy("scripts/ci/route-runner.mts");
 		assert.deepEqual([...needed].sort(), [
@@ -645,8 +638,6 @@ describe("the workflows that route", () => {
 	});
 
 	it("hand the routing step nothing about routing but what the run chose", () => {
-		// The script reads the slip and runnerRouting at decision time; no
-		// repository variable, input or environment variable carries them.
 		const action = read(".github/actions/route-runner/action.yml");
 		for (const path of [".github/actions/route-runner/action.yml", ...routed])
 			assert.doesNotMatch(

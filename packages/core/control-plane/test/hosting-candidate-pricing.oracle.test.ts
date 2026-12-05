@@ -1,4 +1,3 @@
-/** Reconcile each hosting candidate with its own bounded bill and payer-specific credits. */
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import example from "../contracts/hosting-budget-fixtures/valid-input.json" with {
@@ -162,7 +161,6 @@ function prices(h: Price) {
 	} satisfies HostingPlanningInput;
 }
 function expected(h: Price) {
-	// All billing quantities are represented by independent integer quarter-units.
 	const ticks = (n: number) => {
 		const floor = Math.max(n, h.minimumTicks);
 		return h.round ? 4 * Math.ceil(floor / 4) : floor;

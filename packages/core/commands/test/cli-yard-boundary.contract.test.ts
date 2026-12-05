@@ -144,7 +144,6 @@ describe("CLI <-> Yard boundary pact", () => {
 	])("rejects an unconfigured deployment authority before a Yard can execute", (deployment) => {
 		const runtime = makeRuntime();
 		expect(() => {
-			// @ts-expect-error JavaScript consumers can omit or misspell an authority.
 			createYardClient({ ...runtime, deployment });
 		}).toThrow(/deployment (authority|requires)/);
 	});

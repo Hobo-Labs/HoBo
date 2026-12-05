@@ -1,18 +1,3 @@
-/**
- * Pooled → siloed tenant move over real stores (ADR-0080 §2).
- *
- * Engine-neutral: it drives any `LiveDataDualPort` — `@hobo/data-sqlite`'s is
- * the one with a live lane today — and Trails itself imports no engine
- * (ADR-0177 decision 3).
- *
- * Adapts the live dual-run port to the identity spectrum-cutover protocol's
- * `FencePort` / `TenantExportImportPort` shapes, replacing the memory stubs:
- * suspend/fence refuses tenant writes at the store's single write entry
- * point, drain replicates the CDC tail to lag 0 (the quiescent seq), export
- * reads the tenant's rows at that seq, import lands them in the silo, and the
- * zero-loss conformance is `source quiescent seq == silo head`. Reap deletes
- * the pooled copy only after fence + zero lag + checksum equality.
- */
 import type { MigrationEventType } from "@hobo/data-core";
 import type { LiveDataDualPort } from "./data-dual-port.js";
 import type { JsonObject } from "./json.js";

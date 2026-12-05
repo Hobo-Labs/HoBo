@@ -1,4 +1,3 @@
-/** Each refusal in the operator reference can be triggered and resolved through balanceRunnerProviders. */
 import { readFileSync } from "node:fs";
 import { parseBudgetPolicy } from "@hobo/core";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";

@@ -245,7 +245,6 @@ oracleProperty({
 			const options = { deploymentId: "project", session };
 			const before = fx.counts();
 			for (let retry = 0; retry < h.retries; retry++) {
-				// The deliberately incomplete ordinary request probes teardown routing.
 				if (h.phase === "ordinary request") break;
 				const result = await createYardClient(switched)
 					.up(manifest, options)

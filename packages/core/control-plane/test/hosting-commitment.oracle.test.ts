@@ -1,4 +1,3 @@
-/** Three real placements share the same monetary headroom and promotional credit. */
 import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";

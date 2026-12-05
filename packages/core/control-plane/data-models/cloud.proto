@@ -113,7 +113,7 @@ message MatchDecided {
   repeated RejectedCandidate rejected_candidates = 13;
   bool tie = 14;
   string catalog_content_hash = 15;
-  // Native product selected by the approved provider manifest or the Yard.
+
   string product_id = 16;
   repeated string applied_rows = 17;
   // Provider-native realization parameters merged from the applied rows.
@@ -133,8 +133,8 @@ message ResourcePlan {
   string strategy = 5;
   string region = 6;
   string deployment_id = 7;
-  // Native product selected by the approved provider manifest or Yard binding.
-  // An exact-product driver refuses a node without this ID (ADR-0144).
+
+
   string product_id = 8;
   // Yard-scoped, provider-native realization parameters. Non-string JSON
   // values are carried as canonical JSON text in this wire form. Never carries

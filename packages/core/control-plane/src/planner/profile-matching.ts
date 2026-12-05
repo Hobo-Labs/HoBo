@@ -1,35 +1,3 @@
-/**
- * Profile-aware matching.
- *
- * This is the same Matching step the Planner already runs, widened from
- * port/feature comparison to semantic capability profiles with hard gates and
- * a lexicographic order. It composes with {@link matchResource}: a resource
- * that declares a capability profile resolves here. The port matcher handles
- * manifest port and feature requirements.
- *
- * Yard binding rows (ADR-0157) enter as an *additional hard gate* in front of
- * the ADR-0151 gate sequence. They filter definitions and never reorder them:
- * ordering stays hard gates then lexicographic comparison (ADR-0151 decision
- * 11, "never a weighted score"), so a row can remove a candidate but can never
- * promote one, and can never admit a candidate another gate already refused.
- * Rows arrive **structurally** — `@hobo/cloud` must not import `@hobo/yards`,
- * which would invert the dependency direction.
- *
- * Provider coherence is checked here rather than at `yard()` parse time: only
- * the catalog knows which provider publishes a product, and inferring it from
- * an id prefix would make a naming convention load-bearing (forbidden by
- * ADR-0144).
- *
- * HONEST SCOPE: this step resolves the *product*, not the connectivity
- * implementation — that needs the connectivity registry plus the consuming
- * workload's runtime model, neither of which selection holds. A complete
- * `binding.Resolved` fact is therefore emitted only when the applied rows pin
- * exactly one `connectivityId`; otherwise the accepted outcome carries
- * `appliedRows` for the audit trail and the fact is emitted downstream, where
- * connectivity is actually resolved. `binding.Unavailable` has no such
- * dependency and is always emitted on a Yard-scoped refusal.
- */
-
 import type { BindleRequirements } from "@hobo/bindles";
 import {
 	BINDING_UNAVAILABLE_REMEDIATION,
@@ -72,15 +40,6 @@ export class YardBindingParameterConflictError extends Error {
 	}
 }
 
-/**
- * Bridge a Bindle's provider-neutral requirement block into a capability
- * requirement.
- *
- * Bindle authors write profile ids in `require`/`prefer`; anything that is not
- * a well-formed profile id (a plain port name like `data`) is left to the
- * port matcher. Returning `undefined` is how a
- * resource says "I have no profile intent" — it is not an error.
- */
 export function capabilityRequirementFromBindleRequirements(
 	requirements: BindleRequirements,
 ): CapabilityRequirement | undefined {
@@ -416,7 +375,7 @@ export function matchCapabilityRequirement(
 	const candidates: SelectionCandidate[] = [];
 	for (const definition of input.definitions) {
 		const candidate = toSelectionCandidate(definition);
-		// A manifest port entry supplies no evidence for a capability profile.
+
 		if (candidate === undefined) continue;
 		byId.set(definition.id, definition);
 		candidates.push(candidate);
@@ -558,7 +517,6 @@ export function matchCapabilityRequirement(
 		};
 	}
 
-	// SAFETY: `const winner = byId.get(` is required at this I/O or test boundary.
 	const winner = byId.get(result.winner.definitionId) as ResourceDefinition;
 	const runnerUp = result.ranked[1];
 	const tie =

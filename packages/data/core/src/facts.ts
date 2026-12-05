@@ -82,7 +82,6 @@ export interface MigrationFact {
 	readonly data: JsonObject;
 }
 
-/** The one accepted body version for each journal event. */
 export const MIGRATION_FACT_VERSIONS: Readonly<Record<string, number>> =
 	Object.freeze(
 		Object.fromEntries(
@@ -174,7 +173,6 @@ function assertJournalFacts(id: string, facts: readonly MigrationFact[]): void {
 	for (const fact of facts) assertJournalFact(id, fact);
 }
 
-/** Validate loaded evidence before a driver can append or perform a provider effect. */
 export function assertMigrationFacts(
 	migrationId: string,
 	facts: readonly MigrationFact[],
@@ -319,7 +317,7 @@ export function evolveMigration(
 		}
 		case MIGRATION_EVENTS.PhaseApplied: {
 			const phase = data.phase;
-			// The in-place executor folds expand/backfill/contract in its own state machine.
+
 			if (!isPhase(phase)) return state;
 			const checkpoint = isJsonObject(data.checkpoint) ? data.checkpoint : {};
 			const { heldAt: _heldAt, heldReason: _heldReason, ...rest } = state;

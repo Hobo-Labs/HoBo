@@ -1,8 +1,3 @@
-/**
- * Every non-usage charge has a unique item, an actual payer with a ceiling,
- * and an expected amount no larger than its funded bound. The reservation
- * charges that payer. An aggregate-only fee cannot stand in for this evidence.
- */
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";

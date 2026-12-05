@@ -296,8 +296,7 @@ describe("claims that reach no cell", () => {
 			expect(exclusion.definitionId.length).toBeGreaterThan(0);
 			expect(exclusion.detail.length).toBeGreaterThan(0);
 		}
-		// The port-only entry is the one case with an empty profile id, because it
-		// made no profile claim at all.
+
 		const portOnly = matrix.excluded.find(
 			(entry) => entry.code === "no-declared-semantics",
 		);

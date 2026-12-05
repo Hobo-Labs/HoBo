@@ -386,8 +386,7 @@ export function route(
 				providerId: candidate.offer.id,
 				dimension: "runner.minutes",
 				freeHeadroom: candidate.free,
-				// Sandbox pricing covers the whole reservation, including resources,
-				// proxy, and network. Report its equivalent cost per runner minute.
+
 				listUnitCost:
 					candidate.offer.backend === "sandbox"
 						? candidate.paid / minutes

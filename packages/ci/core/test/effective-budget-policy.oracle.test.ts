@@ -1,13 +1,3 @@
-/**
- * CI combines operator budgets with the runtime offer inventory. A higher
- * active threshold replaces the lower profile, and previous periods do not
- * participate. See packages/ci-gh-actions/README.md, budget routing.
- *
- *     effectiveCiAccount(runtime, intent) // the current eligible inventory
- *
- * Model the binding rules using one labelled mismatch per provider. Generate
- * profiles, input order, caps and crossed states independently of the parser.
- */
 import { create, type JsonObject } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
@@ -331,7 +321,7 @@ oracleProperty({
 						},
 					]),
 		];
-		// With no wildcard-ms row, the unit alone excludes this unbound entry.
+
 		if (h.wildcard === null)
 			constraints.push({
 				workload: "*",

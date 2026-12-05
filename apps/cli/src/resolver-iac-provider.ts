@@ -56,9 +56,7 @@ import {
 //   4. call the REAL resolver's `reconcile`/`delete`/`read` over the injected,
 //      already-guarded `HttpTransport`.
 //
-// An approved manifest entry or a Yard binding can select the exact product.
-// Yard bindings may also supply realization parameters. The driver requires a
-// product ID before dispatching to a resolver.
+
 //
 // PREVIEW NEVER LIES. `IacDiff.changes` is a bare count with no "unknown", so a
 // preview that could not look reports {@link RESOLVER_PREVIEW_UNDETERMINED} and

@@ -789,7 +789,6 @@ describe("a run holds on a verdict that does not cover the copies it creates", (
 				staged,
 				{},
 				{
-					// SAFETY: simulate external policy evidence that omits required roles.
 					policy: () => incompleteVerdict as PolicyVerdict,
 				},
 			),

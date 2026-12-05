@@ -27,11 +27,6 @@ export type StationIsolation = Readonly<{
 
 export type RailReconcilerMode = "conductor" | "agent" | "publisher";
 
-/**
- * Neutral delivery policy. `publisher` names a `@hobo/cd-gitops` publisher
- * target (for example `argo-cd` or `flux`) and is present only in
- * `publisher` mode.
- */
 export type RailDeliveryPolicy = Readonly<{
 	reconcilerMode: RailReconcilerMode;
 	publisher?: string;

@@ -66,7 +66,7 @@ export type ProvenanceParseResult =
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 // Parse an untrusted in-toto/SLSA provenance document (parse, don't validate):
-// require named sha256 subjects, a SLSA v1 builder ID and a build type.
+
 export function parseProvenanceStatement(
 	raw: JsonValue,
 ): ProvenanceParseResult {

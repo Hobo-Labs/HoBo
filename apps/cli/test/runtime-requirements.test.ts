@@ -95,10 +95,7 @@ describe("required runtimes + broker hard-fail", () => {
 				};
 			},
 		});
-		// Past the runtime check, whatever placement then decides. Today a fresh
-		// HOBO_HOME seeds only a local-provider yard, so an oci bindle (which asks
-		// for @hobo/runtime-oci) is refused for the yard inventory; that is
-		// placement's to change, and this case does not pin it.
+
 		expect(placement.message).not.toMatch(/not installed/i);
 		expect(placement.requiredRuntimes).toEqual(["oci"]);
 	}, 300_000);

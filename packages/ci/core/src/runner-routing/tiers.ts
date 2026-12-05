@@ -125,12 +125,6 @@ export type RunnerVerificationSelection =
 	| Readonly<{ kind: "local-signoff" }>
 	| Readonly<{ kind: "wait"; reason: "availability-unknown" | "no-capacity" }>;
 
-/**
- * Use a routing decision when its chosen runner is available. Offer local
- * signoff only when all enabled runners were observed unavailable and the operator enabled it.
- * Unknown capacity is not evidence of an outage. This selects an independent
- * verification path; it never moves or completes an already queued job.
- */
 export function selectRunnerVerification(input: {
 	members: readonly RunnerTierState[];
 	unknownMembers: readonly string[];

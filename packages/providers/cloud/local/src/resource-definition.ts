@@ -1,13 +1,3 @@
-/**
- * The vNext semantics block, declared locally on purpose.
- *
- * `@hobo/cloud` owns the catalog and already consumes provider packages, so
- * a provider package must not depend on it — that edge would close a cycle.
- * This type mirrors `ResourceDefinitionSemantics` from
- * `packages/cloud/src/registry/resource-definition.ts` field for
- * field, so the catalog can register these blocks as
- * `ResourceDefinition.semantics` without translation.
- */
 import type {
 	BindleRuntime,
 	ClaimAtomicity,
@@ -86,18 +76,6 @@ export type LocalResourceDefinition = {
 	readonly semantics: LocalResourceSemantics;
 };
 
-/**
- * The same projection `@hobo/cloud` performs, kept here so this package can
- * be selected against without the catalog in the loop.
- * Source of the semantics: `toSelectionCandidate` in
- * `packages/cloud/src/registry/resource-definition.ts` (registry
- * semantics: `hasRegisteredDriver` is "executorRef nonempty"). Provider
- * packages do not depend on `@hobo/cloud` (every other provider keeps its
- * own copy for the same reason); keep this in step with the registry.
- * `hasRegisteredDriver` follows the executor reference, as it does there:
- * for local products the executor is the `@hobo/runtime-local` engine the
- * ref names, never a driver in this package.
- */
 export function semanticsToSelectionCandidate(
 	definition: LocalResourceDefinition,
 ): SelectionCandidate {

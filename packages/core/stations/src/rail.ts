@@ -19,7 +19,6 @@ import {
 
 const RECONCILER_MODES = ["conductor", "agent", "publisher"] as const;
 
-/** Parse the reconciler mode and, for publisher delivery, its target. */
 export function neutralRailDeliveryPolicy<T>(value: T): RailDeliveryPolicy {
 	const json = cloneAsJson(value);
 	if (!isJsonObject(json)) {
@@ -191,7 +190,7 @@ export function createRail(input: {
 	readonly placementDefaults?: Rail["placementDefaults"];
 	readonly billingPolicy?: Rail["billingPolicy"];
 	readonly deliveryPolicy?: RailDeliveryPolicy;
-	/** Opaque delivery object (D20); hashed into the content digest. */
+
 	readonly delivery?: RailDeliveryObject;
 	readonly requiredConnectorKinds?: readonly string[];
 	readonly catalogSnapshotPin?: string;
@@ -295,7 +294,6 @@ export function createBootstrapRail(stationId: string, now?: string): Rail {
 	});
 }
 
-/** Import a hobo.broker.json policy document as a Rail body under a Station. */
 export function railFromBrokerConfig(
 	stationId: string,
 	brokerConfig: JsonObject,

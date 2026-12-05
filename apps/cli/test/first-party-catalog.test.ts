@@ -27,16 +27,6 @@ import {
 	firstPartyEvidenceRefs,
 } from "../src/first-party-catalog.js";
 
-/**
- * Ids whose provider declared semantics only, asked of the declarations.
- *
- * The catalog does not record which shape an entry arrived in, and inferring it
- * from the rendered result would make these tests circular -- "entries with
- * specificity 10 have specificity 10". Asking the source declarations instead
- * keeps the assertions independent of the code under test, and means a provider
- * that later starts declaring its own placement moves to the other set automatically rather
- * than silently failing an assertion that no longer applies to it.
- */
 const SEMANTICS_ONLY_IDS = new Set(
 	[
 		UPSTASH_RESOURCE_DEFINITION,
@@ -185,8 +175,6 @@ describe("port placement derived from product semantics", () => {
 	});
 
 	it("ranks above an unranked port entry but below a self-pinned one", () => {
-		// specificity 10, priority 0: more specific than an unranked port
-		// entry, never outranking a product that stated its own numbers.
 		for (const definition of semanticsOnly) {
 			expect(definition.specificity).toBe(10);
 			expect(definition.priority).toBe(0);

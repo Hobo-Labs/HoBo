@@ -1,5 +1,3 @@
-/** SQLite INTEGER heads carry the exact revision and owner epoch of a stream.
- * A malformed stored head must refuse reads and transactional writes. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

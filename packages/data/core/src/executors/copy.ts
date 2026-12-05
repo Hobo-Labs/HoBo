@@ -608,17 +608,6 @@ function channelOf(context: CopyContext): ForwardChannel {
 		: nativeChannel(context, context.native);
 }
 
-/**
- * The token of the fence a cutover was decided under.
- *
- * The journal holds only the token's digest — a fence token is a credential
- * and a journal is evidence. So a later phase, or a resumed run, asks the
- * store for its standing grant through heldToken. The digest then says
- * whether that fence is still the one the decision was made under.
- *
- * A read-only lookup also distinguishes a released fence. Re-raising there
- * would block writes on the old authority with an entirely different token.
- */
 async function cutOverFenceToken(
 	context: CopyContext,
 	recorded: JsonObject,
@@ -664,29 +653,6 @@ export const FENCE_NOT_OWNED = "FENCE_NOT_OWNED";
 
 export const ROLLBACK_TARGET_UNREACHABLE = "ROLLBACK_TARGET_UNREACHABLE";
 
-/**
- * Raise this migration's fence on a side and answer its token — or hold,
- * when a fence is already standing there that the journal cannot show to be
- * this migration's own.
- *
- * The port can recover a standing grant but does not identify who raised it.
- * Ownership is proven from the journal: the digest of
- * every token a raise answered is recorded (`FenceRaised`), and a standing
- * fence is this migration's when its token digests to the last one recorded
- * for the side. Three cases follow from what the journal holds:
- *
- * - **No request on record** — the fence is somebody else's. Hold.
- * - **A request whose answer was never recorded** — the run died between the
- *   raise and its record. The fence went up after this migration's journaled
- *   request, so it is taken to be the one requested and its digest is recorded
- *   now. (A fence someone else raised in that same instant cannot be told
- *   apart; the port offers nothing to tell them apart with.)
- * - **A recorded digest** — a match is this migration's fence; anything else
- *   is somebody else's, and the run holds. A matching fence that a hold was
- *   journaled against is not decided under again: the driver that held may
- *   still have its release in flight. It is released and raised afresh, so
- *   that late release names a token that no longer opens anything.
- */
 async function raiseOwnedFence(
 	context: CopyContext,
 	side: FenceSide,
@@ -855,8 +821,6 @@ async function releaseStrandedTargetFence(context: CopyContext): Promise<void> {
 	const standing = await fence.heldToken(targetScope);
 	if (standing === undefined) return;
 	if (!claim.pending && fenceTokenDigest(standing) !== claim.digest) {
-		// Fenced, but not by the fence this migration recorded raising: it is
-		// someone else's, and is left exactly as it stands.
 		throw new MigrationHold(
 			"soak",
 			`${FENCE_NOT_OWNED}: the new authority is fenced, and not by a fence this migration can prove it raised; it was not released`,

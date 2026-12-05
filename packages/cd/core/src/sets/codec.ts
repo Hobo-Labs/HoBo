@@ -203,13 +203,6 @@ export function parseObservation<T>(data: T): ReconcileObservationRecord {
 
 export const STATUS_ENVELOPE_SCHEMA = "hobo.cd.reconcile-status/v1" as const;
 
-/**
- * The observation a status-stream body carries. The reconcile transport
- * writes `{ schema, observation }` (#ReconcileStatusEvent in reconcile.cue).
- * An unframed body cannot establish its status contract. A body naming a schema this module does not know is undefined: it
- * cannot prove what it observed, so it never becomes the Camp's status. A
- * known envelope whose observation does not decode is `journal-invalid`.
- */
 export function parseStatusBody<T>(
 	data: T,
 ): ReconcileObservationRecord | undefined {

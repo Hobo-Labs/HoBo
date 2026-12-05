@@ -1,8 +1,3 @@
-/**
- * The shared parent measures a queued GitHub demand from its first observation,
- * even when its first local record was a lease and the worker later requeued it.
- * The repository, job and workflow attempt together identify that demand.
- */
 import { create } from "@bufbuild/protobuf";
 import {
 	BudgetAdmissionDeniedError,

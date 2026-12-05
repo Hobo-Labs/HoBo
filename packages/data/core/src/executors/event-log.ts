@@ -715,15 +715,9 @@ export interface StreamHandoffOptions {
 	readonly runtime: MigrationRuntime;
 	readonly source: LogReader;
 	readonly target: HandoffTarget;
-	/**
-	 * Stop the single writer of the source partition. Partition ownership is
-	 * the runtime's to hand over; this executor only asks for it.
-	 *
-	 * Idempotent: quiescing a quiesced partition answers the same token. The
-	 * journal records only the token's digest.
-	 */
+
 	readonly quiesce: () => Awaitable<{ readonly fenceToken: string }>;
-	/** Read the currently held writer grant without stopping or changing the writer. */
+
 	readonly heldWriterToken: () => Awaitable<string | undefined>;
 	readonly unquiesce: (fenceToken: string) => Awaitable<void>;
 	/**

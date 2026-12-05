@@ -41,30 +41,14 @@ import {
 	type YardBindingContext,
 } from "./profile-matching.js";
 
-// The Planner: a pure function `plan(bindle, config, registry) -> DeploymentPlan`
-// (control-plane.md "The Planner"). Easy to test, replayable, deterministic. It
-// never provisions anything — it emits the content-addressed plan (or a precise,
-// machine-readable rejection) and the per-resource match.Decided decisions.
-
-/**
- * Yard binding authority for a planning pass (ADR-0157).
- *
- * The operator supplies the accepted profiles, policy and Yard rows for each
- * governed resource. The selected product and its realization parameters are
- * recorded on the plan. Other resources use their approved provider manifest,
- * which may specify an exact product for the driver.
- */
 export interface PlanBindingAuthority {
 	readonly yard: YardBindingContext;
 	readonly profiles: CapabilityProfileRegistry;
-	/** Product declarations for profile selection. */
+
 	readonly definitions: readonly ResourceDefinition[];
 	readonly policy: TrustPolicy;
 	readonly nowMs: number;
-	/**
-	 * Per-resource capability requirements, keyed by resource name.
-	 * Resources outside this binding use provider manifest placement.
-	 */
+
 	readonly requirements: Readonly<Record<string, CapabilityRequirement>>;
 	readonly consumableBindingProfiles?: readonly string[];
 }
@@ -96,7 +80,7 @@ export interface PlanConfig {
 	objective?: string;
 	region?: string;
 	placement?: Record<string, PlacementCriteria>;
-	/** Operator-approved profile and product bindings for this planning pass. */
+
 	binding?: PlanBindingAuthority;
 	hostingBudget?: HostingPlanningInput;
 	unavailableProviders?: readonly string[];

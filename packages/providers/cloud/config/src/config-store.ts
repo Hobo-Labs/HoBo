@@ -85,8 +85,6 @@ export function createMemoryConfigStore(options?: {
 			});
 		},
 		materialize(valueRef) {
-			// Resolve only current bindings. A sensitive alias protects the ref
-			// regardless of which key a caller used to obtain it.
 			let value: string | undefined;
 			for (const entry of values.values()) {
 				if (entry.valueRef !== valueRef) continue;

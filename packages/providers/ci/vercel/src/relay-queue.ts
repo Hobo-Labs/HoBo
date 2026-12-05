@@ -52,7 +52,6 @@ export type RelayQueueMessage =
 			source: "static" | "hobo-ci";
 			platformSchedule: boolean;
 	  }>
-	/** `null`: an authenticated manual tick. */
 	| Readonly<{ kind: "manual" }>;
 
 const DELIVERY_ID = /^[A-Za-z0-9-]{1,100}$/u;
@@ -79,7 +78,7 @@ const Repair = z.object({
 	source: z.enum(["static", "hobo-ci"]),
 	name: z.literal("hobo-ci-repair"),
 });
-/** The platform schedule sends its repair message without a kind tag. */
+
 const Untagged = z.record(z.string(), z.json());
 
 function isStepKind(value: string): value is HostedLeaseStepKind {

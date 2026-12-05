@@ -1,4 +1,3 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-conditional-empty-object-spread, anti-slop/no-known-value-widening, anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type -- SAFETY: Camp authoring accepts untyped input at the package boundary. */
 import { type CampTier, isCampTier } from "@hobo/core";
 import { must } from "@hobo/core/total-access";
 import {
@@ -18,10 +17,6 @@ export const CAMP_PROVIDER_SELECTION_FORBIDDEN =
 export const CAMP_BINDLE_OWNERSHIP_FORBIDDEN =
 	"camp-bindle-ownership-forbidden" as const;
 
-/**
- * Author a provider-neutral Camp. Camps do not own Bindles and do not select
- * cloud providers — those belong on Yard attachment / Bindle deployment requests.
- */
 export function camp(name: string, config: CampConfig): Camp {
 	requireName("camp name", name);
 	if (!isPlainObject(config)) {
@@ -67,7 +62,7 @@ export function camp(name: string, config: CampConfig): Camp {
 		: name;
 	requireName("camp env", env);
 	const envType = requireCampEnvironmentType(config.envType);
-	// A Camp names its tier explicitly.
+
 	if (config.tier !== undefined && !isCampTier(config.tier as string)) {
 		throw Object.assign(
 			new Error(`camp tier ${JSON.stringify(config.tier)} is not a named tier`),

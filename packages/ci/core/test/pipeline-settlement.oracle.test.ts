@@ -1,4 +1,3 @@
-/** A provider's final invoice settles one native operation, even across a lost parent acknowledgement. */
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";
@@ -316,7 +315,6 @@ oracleProperty({
 	],
 });
 
-/** A local funding account still requires a native invoice for its exact execution. */
 const identityFields = [
 	"leaseId",
 	"pipelineId",

@@ -86,7 +86,6 @@ export interface PlanRemediation {
 	remediation: string;
 }
 
-/** Objectives a current Cloud plan or matching decision can record after successful placement. */
 export function isCloudPlanObjective(objective: string): boolean {
 	return objective === "min-cost" || objective === "maximize-credits";
 }

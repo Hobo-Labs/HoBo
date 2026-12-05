@@ -1,26 +1,3 @@
-/**
- * The installable runtime catalog: `hobo add runtime-*` and what it registers.
- *
- * This module is three lookup tables and a set of catalog-entry factories, and
- * the tables are the interesting part. They translate between three
- * vocabularies that name the same four things — the install id an operator
- * types (`runtime-wasm`), the component-host kind a Yard config stores
- * (`wasm`), and the provider id the broker registry addresses
- * (`@hobo/runtime-wasm`). Every hop between them is a place the four can drift
- * apart, and nothing downstream would report the drift as such: a bad mapping
- * surfaces as a yard that installed one runtime and serves with another.
- *
- * **The install-id/host round trip is the invariant worth having.** It is
- * checked over `RUNTIME_INSTALL_IDS` itself rather than a hand-written list, so
- * adding a fifth runtime without extending both tables fails here rather than
- * at whatever point a Camp tries to serve on it.
- *
- * Each installable runtime registers one provider ID for its component host.
- *
- * **The factory's fallback is total, and that is a hazard.** Anything it does
- * not recognise becomes cloud-native rather than an error, so the tests state
- * that plainly rather than leaving it to be discovered.
- */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -69,7 +46,6 @@ describe("install ids and component hosts", () => {
 
 	it("refuses an unsupported input to hostToRuntimeInstallId", () => {
 		expect(() => {
-			// @ts-expect-error exercise invalid input from an untyped caller
 			hostToRuntimeInstallId("something-else");
 		}).toThrow(TypeError);
 	});
@@ -179,7 +155,6 @@ describe("selecting a factory by install id", () => {
 
 	it("refuses an unsupported input to createRuntimeInstallableFactory", () => {
 		expect(() => {
-			// @ts-expect-error exercise invalid input from an untyped caller
 			createRuntimeInstallableFactory("runtime-nonesuch");
 		}).toThrow(TypeError);
 	});

@@ -121,7 +121,7 @@ describeLive(
 				expectedSeq: 0,
 				fenceToken: 5n,
 			});
-			// This schema belongs exclusively to this test. Remove the FK to model a damaged restore.
+
 			await adminQuery(
 				`ALTER TABLE "${store.schema}".events DROP CONSTRAINT events_stream_id_fkey`,
 			);

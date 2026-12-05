@@ -1,11 +1,3 @@
-// Trails sequencing for data-shape changes (D11). A promotion whose Freight
-// changes data shape runs Trails `expand` before apply and `contract` after
-// soak; rollback past a completed `contract` is refused naming the
-// compensating `expand`. `@hobo/trails` is bound by composition (WP18): its
-// `executeDataMigration` resumes from its journal, so the expand pass runs
-// with a gate that still names the predecessor as a reader of the source
-// schema (the run stops at `contract-blocked` with the dual window open),
-// and the contract pass runs with an empty one.
 import type { FreightRecord } from "../_generated/cd_pb.js";
 import type { CampId, CdContext, Outcome } from "../ports.js";
 import { reason } from "../promotion/reasons.js";

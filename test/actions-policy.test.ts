@@ -534,7 +534,7 @@ ${routeWithDraftGate}  ci-deps-image:
 			/box-label-routing: a job that runs deps\/build-deps\.sh must use the deps-image runner expression/,
 		);
 	}
-	// Routed labels are shared by ordinary jobs; a bare box label remains forbidden.
+
 	const borrowed = await lint(
 		await fixture({ "hobo-ci.yml": workflow(depsImageRunsOn, "true") }),
 	);

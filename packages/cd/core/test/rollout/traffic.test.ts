@@ -1,6 +1,3 @@
-// adapters/traffic.ts: TrafficShifter over the real Station cutover
-// (executeRoutingCutover), against an in-memory TrafficRoutingPort.
-
 import {
 	type ApplyResult,
 	allowDecision,

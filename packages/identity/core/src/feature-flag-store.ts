@@ -231,7 +231,6 @@ export class FeatureFlagStore implements FeatureFlagPort {
 		return this.define(input);
 	}
 
-	/** Define or replace a flag (emits flag.Defined or flag.Changed). */
 	define(input: FlagDefinitionInput): FlagDefinition {
 		const existing = this.flags.get(input.key);
 		for (const field of Object.keys(input)) {

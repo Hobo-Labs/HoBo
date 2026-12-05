@@ -269,7 +269,7 @@ describe("ci-health signals from recorded pages", () => {
 	it("H8 is clear under the paid-minutes limit, leaving out the route job and the gates", () => {
 		assert.equal(clearReport.signals.H8.state, "clear");
 		assert.equal(clearReport.paidMinutes.total, 38);
-		// The explicit pin sent this run to GitHub-hosted.
+
 		assert.equal(clearReport.paidMinutes.byRefusal.pin, 38);
 	});
 	it("H8 breaches over the limit, split by what refused the fleet", () => {

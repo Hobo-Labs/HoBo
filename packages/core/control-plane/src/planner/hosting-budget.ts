@@ -106,7 +106,6 @@ interface ManifestHostingPolicy {
 	budgetPolicy: BudgetPolicy | undefined;
 }
 
-/** Any declared hosting budget requires a placement with verified financial evidence. */
 export function manifestHostingPolicy(
 	manifest: HoboManifest,
 ): ManifestHostingPolicy {
@@ -229,8 +228,6 @@ function fraction(value: number): Fraction {
 	];
 }
 function subtract(left: Fraction, right: Fraction): Fraction {
-	// Keep repeated reservations in a common unit instead of multiplying the
-	// denominator on every debit of the same allowance.
 	let divisor = left[1],
 		remainder = right[1];
 	while (remainder !== 0n)
@@ -527,9 +524,6 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 	}
 
 	function claimQuantity(value: Fraction): number {
-		// The shortest decimal spelling of a finite double uses at most 324
-		// fractional digits (Number.MIN_VALUE is 5e-324). Convert the ratio
-		// once so rounding its numerator and denominator cannot corrupt a claim.
 		const scaled = (value[0] * 10n ** 324n) / value[1];
 		const result = Number(`${scaled}e-324`);
 		const represented = fraction(result);
@@ -577,7 +571,7 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 					quote.liabilityEndsAtMs <= input.budget.periodEndMs,
 				"liability extends beyond funded period or omits the horizon",
 			);
-			// checkPolicy validates the latest liability against a shared fixed window.
+
 			const liabilityEnd = quote.liabilityEndsAtMs;
 			const components = quote.components ?? [];
 			const chargeProblem = hostingChargeProblem(quote, providerBudgets);

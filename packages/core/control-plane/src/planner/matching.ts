@@ -32,8 +32,6 @@ export interface MatchRejected {
 
 export type MatchOutcome = MatchAccepted | MatchRejected;
 
-// Objective ranking: default is min-cost within constraints, then a stable
-// tiebreak on definition id (control-plane.md step 5).
 function rankByCost(a: ResourceDefinition, b: ResourceDefinition): number {
 	if (a.specificity !== b.specificity) return b.specificity - a.specificity;
 	if (a.priority !== b.priority) return b.priority - a.priority;

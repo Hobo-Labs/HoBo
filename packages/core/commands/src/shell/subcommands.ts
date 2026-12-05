@@ -205,7 +205,6 @@ const featureSubcommands = table({
 	defaultSubcommand: "list",
 });
 
-// public-contract: the verbs whose subcommands declare their own options.
 export const VERB_SUBCOMMANDS: ReadonlyMap<string, VerbSubcommandTable> =
 	new Map([
 		["deploy", DEPLOY_SUBCOMMANDS],

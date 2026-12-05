@@ -1,8 +1,3 @@
-/**
- * Node.js node:sqlite DatabaseSync adapter.
- * Production callers should use this only behind a serialized storage worker.
- */
-
 import {
 	constants,
 	copyFileSync,
@@ -86,8 +81,6 @@ function inspectReadonly(path: string, immutable: boolean): void {
 	}
 }
 
-/** Opening a WAL normally can create or change its shared-memory file, even for a read.
- * Inspect rejected layouts without acquiring any SQLite handle on their sidecars. */
 function previewNativeJournal(path: string): void {
 	const wal = `${path}-wal`;
 	for (let attempt = 0; attempt < 3; attempt++) {
@@ -103,8 +96,6 @@ function previewNativeJournal(path: string): void {
 			);
 		try {
 			if (walBefore) {
-				// An immutable handle ignores the WAL. Let SQLite replay a private, stable
-				// copy instead, including commits that exist only in a crash-closed WAL.
 				const directory = mkdtempSync(
 					join(tmpdir(), "hobo-schema-inspection-"),
 				);

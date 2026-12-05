@@ -1,7 +1,3 @@
-/**
- * Funding belongs to one pipeline invocation. The approved provider's whole
- * bounded runtime must fit the payer and funding window at admission and start.
- */
 import { join } from "node:path";
 import { clone } from "@bufbuild/protobuf";
 import { BudgetAdmissionDeniedError } from "@hobo/economics-broker";
@@ -50,8 +46,7 @@ const instant = (offset: number) =>
 
 oracleProperty({
 	id: "pipeline-start-funding",
-	// A denial by the last eligible payer ends the search. Another routing pass
-	// exceeded this work bound on the single-payer, one-micro-short history.
+
 	work: { ratio: 1.08 },
 	owns: [
 		"src/store.ts#pipelineInputDigest",

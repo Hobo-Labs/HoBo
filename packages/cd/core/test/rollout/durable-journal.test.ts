@@ -317,8 +317,7 @@ describe("rollout on a durable SQLite journal", () => {
 		const journal = openJournal(join(dir, "journal.sqlite"), time.now);
 		try {
 			const p = await pilot(time, journal);
-			// The engine case appends an unrecognized command after its current
-			// start, including the case where this reader already cached the start.
+
 			if (which === "engine") await p.w.orchestrator.run(p.planned, p.ctx);
 			const streamId =
 				which === "engine"

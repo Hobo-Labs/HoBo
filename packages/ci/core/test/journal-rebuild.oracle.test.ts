@@ -1,4 +1,3 @@
-/** Recover the CI partition solely from durable events, even when materialized rows have drifted. */
 import { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
@@ -128,8 +127,6 @@ oracleProperty({
 			);
 			store.queue(job(2), at);
 
-			// Simulate an incomplete restore: durable records survive, while cached
-			// policy, holds and work are missing and two unjournaled rows remain.
 			db.exec(
 				"DELETE FROM configuration_state; DELETE FROM leases; DELETE FROM pending_jobs; DELETE FROM control_records;",
 			);

@@ -2410,6 +2410,19 @@ describe("the relay client", () => {
 		expect(r.sent[2]?.headers.get("content-type")).toBe("application/json");
 	});
 
+	it("sends provider updates with their revision", async () => {
+		const r = recording();
+		await client(r.fetch).putProvider({ id: "offer-a" }, { revision: 4 });
+		expect(r.sent).toHaveLength(1);
+		expect(r.sent[0]?.method).toBe("PUT");
+		expect(r.sent[0]?.url).toBe(
+			"https://relay.example/ci/accounts/self/providers",
+		);
+		expect(r.sent[0]?.headers.get("if-match")).toBe('"4"');
+		expect(r.sent[0]?.headers.get("authorization")).toBe("Bearer admin");
+		expect(JSON.parse(r.sent[0]?.body ?? "")).toEqual({ id: "offer-a" });
+	});
+
 	it("signs an owner session with its header, not a bearer token", async () => {
 		const r = recording();
 		await createCiRelayClient({

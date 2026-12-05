@@ -46,7 +46,7 @@ describe("bare-metal yard e2e", () => {
 		expect(envelope.data.config.kind).toBe("bare-metal");
 		expect(envelope.data.config.name).toBe("local");
 		expect(envelope.data.config.defaultPort).toBe(4100);
-		// A new Yard starts with the local runtime installed.
+
 		expect(
 			(envelope.data.config as { componentHost?: string }).componentHost,
 		).toMatch(/^(local|wasm|oci|cloud-native)$/);
@@ -105,7 +105,6 @@ describe("bare-metal yard e2e", () => {
 			`http://hello-bindle.${INTERNAL_ROUTER_HOST}/api`,
 		);
 
-		// The private API must not bind a public TCP port.
 		await expect(
 			fetch(`http://127.0.0.1:${basePort + 1}/hello?name=Yard`, {
 				signal: AbortSignal.timeout(500),

@@ -306,8 +306,6 @@ export function budgetScopeIdentityKey(identity: BudgetScopeIdentity): string {
 	return JSON.stringify(values);
 }
 
-/** Broker signal balances use nine decimal places in USD. A positive threshold
- * starts at the smallest positive balance the journal can express. */
 export function budgetThresholdUsd(
 	budgetUsd: number,
 	fraction: number,

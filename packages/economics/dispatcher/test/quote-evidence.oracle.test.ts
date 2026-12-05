@@ -1,9 +1,3 @@
-/**
- * Quoted dispatch consumes an eligibility decision and exact monetary evidence
- * from @hobo/pricing. Missing evidence must refuse the candidate even when it
- * is the only offer. Start with an independently rated commitment and vary one
- * protobuf field at the package boundary.
- */
 import {
 	formatDecimal,
 	isQuoteVector,

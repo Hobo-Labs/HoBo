@@ -1,7 +1,6 @@
 import type { decideDispatch } from "@hobo/economics-dispatcher";
 import type { Offer, SandboxAllowance } from "./_generated/ci_pb.js";
 
-/** Bind the dispatcher's decision to the offer and financial quote actually evaluated by CI. */
 export function ciRouteFromDecision(
 	decision: ReturnType<typeof decideDispatch>,
 	eligible: readonly {

@@ -15,7 +15,7 @@ export function heldRoutingOptions(
 	return {
 		phase: "plan",
 		attempt: leaseRunAttempt(lease),
-		// A pinned earlier deadline is conservatively older than the policy horizon.
+
 		queueDurationMs: Math.max(
 			0,
 			queueBound !== undefined && lease.queueDeadlineAt

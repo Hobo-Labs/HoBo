@@ -1,13 +1,3 @@
-/**
- * The catalog record.
- *
- * Two jobs here. First, hold the structural mirror of
- * `ResourceDefinitionSemantics` honest — `src/semantics.ts` re-declares that
- * shape locally so a provider stays a leaf, and a re-declaration that drifts is
- * worse than an import. Second, pin the parse rules `parseProfileDefinition`
- * enforces, so a definition that would be rejected at catalog load is rejected
- * here instead, where the message is about this package.
- */
 import { describe, expect, it } from "vitest";
 import {
 	isJsonArray,
@@ -25,11 +15,6 @@ import {
 	RESOURCE_DEFINITION_SCHEMA,
 } from "../src/semantics.js";
 
-/**
- * The field list `@hobo/cloud` requires, transcribed from
- * `packages/cloud/src/registry/resource-definition.ts`. If that type
- * grows a required field, this list is where the mirror gets updated.
- */
 const REQUIRED_SEMANTICS_FIELDS = [
 	"schemaVersion",
 	"productId",

@@ -1,13 +1,3 @@
-/**
- * The vNext semantics block, declared locally on purpose.
- *
- * `@hobo/cloud` owns the catalog and already consumes provider packages, so a
- * provider package must not depend on it — that edge would close a cycle. This
- * type mirrors `ResourceDefinitionSemantics` from
- * `packages/cloud/src/registry/resource-definition.ts` field for field, so
- * the catalog can register these blocks as `ResourceDefinition.semantics`
- * without translation. Registration itself is a catalog-side change.
- */
 import type {
 	BindleRuntime,
 	ClaimAtomicity,
@@ -18,7 +8,6 @@ import type {
 	SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
-// public-contract: schema identity shared with Resource Definition consumers.
 export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
 export type PlacementConstraint = {

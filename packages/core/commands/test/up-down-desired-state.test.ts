@@ -746,8 +746,7 @@ describe("hobo down is a teardown Delta", () => {
 			expect(
 				fake.calls.filter((call) => call.port === "promotions.promote"),
 			).toHaveLength(previousPromotions);
-			// The owning Yard can still tear down its own resources. Their destruction
-			// then makes a repeat down through CD safe.
+
 			const tornDown = await direct.run(["down", "--json"], { cwd });
 			expect(tornDown.exitCode).toBe(0);
 			expect(envelopeOf(tornDown.stdout).data.destroyed.sort()).toEqual([
@@ -819,8 +818,7 @@ describe("hobo down is a teardown Delta", () => {
 			expect(
 				(await cliFor(directRuntime).run(["up", "--json"], { cwd })).exitCode,
 			).toBe(0);
-			// This realizer reports matching physical ids, but tears down only the
-			// CD-managed deployment. The original deployment journal still records all three.
+
 			const before = count(await journal(store), "resource.Destroyed");
 			const result = await composed.run(["down", "--json"], { cwd });
 			expect(result.exitCode).toBe(1);

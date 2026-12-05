@@ -1,8 +1,3 @@
-/**
- * A provider manifest publishes ports and features. Profiles additionally require
- * a provider-owned product declaration with evidence, permissions and an executor.
- * The catalog may hold both kinds of record.
- */
 import type {
 	BindleRuntime,
 	ClaimAtomicity,
@@ -14,7 +9,6 @@ import type {
 } from "@hobo/manifest-profiles";
 import type { ResourceDefinition } from "./catalog.js";
 
-// public-contract: identifies the portable resource-definition schema.
 export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
 export type PlacementConstraint = {
@@ -99,7 +93,6 @@ function declaredSemantics(definition: ResourceDefinition) {
 	return semantics;
 }
 
-/** Admit a product to the profile catalog only when its provider declares semantics. */
 export function parseProfileDefinition(
 	definition: ResourceDefinition,
 ): ResourceDefinition {
@@ -141,11 +134,6 @@ export function parseProfileDefinition(
 	return definition;
 }
 
-/**
- * Project a definition into the shape profile-aware selection consumes.
- *
- * Port manifest entries contribute no product to profile selection.
- */
 export function toSelectionCandidate(
 	definition: ResourceDefinition,
 ): SelectionCandidate | undefined {

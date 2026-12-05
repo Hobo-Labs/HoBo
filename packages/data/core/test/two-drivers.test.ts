@@ -140,7 +140,7 @@ describe("the journal is a compare-and-set on the head a run loaded", () => {
 				(await journal.load("m1")).map((entry) => entry.data.resumedAt),
 				[undefined, "1", "2"],
 			);
-			// Another migration's stream is another head.
+
 			await journal.append("m2", planned("m2"), 0);
 		});
 

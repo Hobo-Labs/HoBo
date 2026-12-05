@@ -33,7 +33,7 @@ export type RoutingSlipClasses = Readonly<{
 
 export type RoutingSlipDecisionInput = Readonly<{
 	policy: Pick<RunnerRouting, "pin" | "labels">;
-	/** Labels at least one live node (this box or a mesh peer) serves. */
+
 	served: ReadonlySet<string>;
 	refused: ReadonlySet<string>;
 	stalled: ReadonlySet<string>;

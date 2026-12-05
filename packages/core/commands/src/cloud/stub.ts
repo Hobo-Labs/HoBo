@@ -1,6 +1,5 @@
 import type { CommandResult } from "../types/envelope.js";
 
-/** Unwired commands carry the same failure through human, quiet and JSON output. */
 export function stubResult(verb: string): CommandResult {
 	return {
 		ok: false,

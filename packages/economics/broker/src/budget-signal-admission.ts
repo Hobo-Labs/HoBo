@@ -12,7 +12,10 @@ import {
 	type JsonValue,
 } from "./json.js";
 
-function sameIdentity(value: JsonValue | undefined, identity: BudgetScopeIdentity): boolean {
+function sameIdentity(
+	value: JsonValue | undefined,
+	identity: BudgetScopeIdentity,
+): boolean {
 	return (
 		isJsonObject(value) &&
 		value.tenantId === identity.tenantId &&
@@ -22,7 +25,6 @@ function sameIdentity(value: JsonValue | undefined, identity: BudgetScopeIdentit
 	);
 }
 
-/** Validate a transition against the active budget before acting on it. */
 export function scopedBudgetSignalUpdate(
 	signal: JsonValue | undefined,
 	identity: BudgetScopeIdentity,

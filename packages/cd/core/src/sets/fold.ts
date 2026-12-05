@@ -200,14 +200,6 @@ function fenceOf(observation: ReconcileObservationRecord): bigint | undefined {
 		: undefined;
 }
 
-/**
- * Latest observation on a status stream. An observation carrying a fence lower
- * than one already seen came from a superseded lease holder and is ignored (I4).
- * An observation whose fence is not a decimal FenceToken is ignored too
- * (fail-closed): it cannot prove it holds the lease. Bodies are read through
- * parseStatusBody: the reconcile transport's `{ schema, observation }`
- * envelope is required. An unknown schema is skipped.
- */
 export function foldCampStatus(
 	events: Iterable<EventEnvelope>,
 ): ReconcileObservationRecord | undefined {

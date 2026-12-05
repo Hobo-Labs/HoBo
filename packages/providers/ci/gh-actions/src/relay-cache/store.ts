@@ -1929,7 +1929,7 @@ export class RelayCacheStore {
 				if (record?.state === "terminal") return "terminal" as const;
 				if (record?.assigned && record.assigned.leaseId !== lease.id)
 					throw new Error("job assigned to another runner");
-				// A newer verified observation invalidates earlier queue-recovery checks.
+
 				const version = randomUUID();
 				known = create(RelayCacheJobSchema, {
 					jobKey: key,

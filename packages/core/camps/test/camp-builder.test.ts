@@ -1,26 +1,3 @@
-/**
- * The Camp builder and the architectural rules it enforces.
- *
- * A Camp is a segment inside a Yard. The rules it refuses are the interesting
- * part, because each one is a boundary somebody will eventually try to cross by
- * accident:
- *
- * - **A Camp must not own a Bindle.** Ownership belongs to a deployment request
- *   against a Yard/Camp. Letting a Camp hold one would put deployment topology
- *   inside a segment definition, where nothing that decides placement can see it.
- * - **A Camp must not select a cloud provider.** Provider selection belongs on
- *   the Yard. A Camp that picked its own would let one Yard span two clouds
- *   without anything in the Yard's own declaration saying so.
- * - **Environment types and tiers are explicitly authored.**
- *
- * Each refusal carries a `code` and a `remediation`. Those are what a caller
- * branches on and what a user reads, so they are asserted rather than assumed —
- * an error whose code changed would silently stop being handled.
- *
- * Everything the builder returns is deep-frozen. That is load-bearing rather
- * than defensive: Camps are shared across a topology graph, and one caller
- * mutating a `require` array would change what every other reader sees.
- */
 /* oxlint-disable anti-slop/no-shape-in-symbol-names, anti-slop/no-unknown-returns, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unsafe-dictionary-type -- SAFETY: test helpers intentionally inspect controlled Camp builder fixtures. */
 import { describe, expect, it } from "vitest";
 
@@ -59,8 +36,6 @@ describe("naming a camp", () => {
 	});
 
 	it("refuses an empty name", () => {
-		// An unnamed Camp cannot be addressed by a deployment request, so it would
-		// exist in the topology and be unreachable.
 		expect(() => camp("", { envType: "development" })).toThrow(
 			/camp name must be a non-empty string/u,
 		);
@@ -79,14 +54,10 @@ describe("naming a camp", () => {
 	});
 
 	it("takes the last path segment as the environment", () => {
-		// Camps arrive namespaced from a Yard. Keeping the whole path as the env
-		// would make the same Camp under two Yards look like two environments.
 		expect(camp("acme/prod", { envType: "production" }).env).toBe("prod");
 	});
 
 	it("keeps a name that is only a provider word", () => {
-		// Stripping here would leave an empty id. The fallback is what stops a
-		// Camp legitimately named "local" from becoming nameless.
 		expect(camp("local", { envType: "development" }).id).toBe("local");
 	});
 
@@ -105,14 +76,10 @@ describe("the tier is stated, never inferred", () => {
 	});
 
 	it("omits tier entirely when none is given", () => {
-		// An `undefined` tier key would serialise into the topology and read as a
-		// Camp that declared no tier, which is different from one that has none.
 		expect("tier" in camp("seg", { envType: "seg" })).toBe(false);
 	});
 
 	it("refuses a tier that is not a named one", () => {
-		// The named set is what policy rules match on. An unrecognised tier would
-		// silently match nothing and the Camp would be governed by no rule at all.
 		expect(() => camp("seg", { envType: "seg", tier: "middleware" })).toThrow(
 			/is not a named tier/u,
 		);
@@ -139,17 +106,12 @@ describe("the tier is stated, never inferred", () => {
 
 describe("refusing to own a bindle", () => {
 	it("refuses a camp carrying a bindle", () => {
-		// Ownership belongs to a deployment request. A Camp holding one puts
-		// deployment topology inside a segment definition, where nothing that
-		// decides placement can see it.
 		expect(() => camp("seg", { envType: "seg", bindle: {} } as never)).toThrow(
 			/must not own a Bindle/u,
 		);
 	});
 
 	it("codes the refusal distinctly from the provider one", () => {
-		// Two different architectural rules, two different fixes. A shared code
-		// would send the caller to the wrong remediation.
 		expect(
 			codeOf(() => camp("seg", { envType: "seg", bindle: {} } as never)),
 		).toBe(CAMP_BINDLE_OWNERSHIP_FORBIDDEN);
@@ -165,8 +127,6 @@ describe("refusing to own a bindle", () => {
 describe("refusing to select a provider", () => {
 	for (const key of ["defaultProvider", "tiers", "bindings"]) {
 		it(`refuses a camp carrying ${key}`, () => {
-			// All three are provider-selection surfaces from the old model. Missing
-			// any one of them would leave a way to smuggle a provider into a Camp.
 			expect(() => camp("seg", { envType: "seg", [key]: {} } as never)).toThrow(
 				/must not select a cloud provider/u,
 			);
@@ -180,8 +140,6 @@ describe("refusing to select a provider", () => {
 	});
 
 	it("refuses a provider-specific label", () => {
-		// Labels are free-form, which makes them the obvious place to hide a
-		// provider once the explicit fields are closed off.
 		expect(() =>
 			camp("seg", { envType: "seg", labels: { provider: "aws" } }),
 		).toThrow(/provider-specific label forbidden/u);
@@ -196,8 +154,6 @@ describe("refusing to select a provider", () => {
 	}
 
 	it("refuses a non-string label value", () => {
-		// Labels are matched as strings. A number would compare false against
-		// every rule and the Camp would quietly match nothing.
 		expect(() =>
 			camp("seg", { envType: "seg", labels: { size: 3 } as never }),
 		).toThrow(/must be a string/u);
@@ -206,9 +162,6 @@ describe("refusing to select a provider", () => {
 
 describe("canonicalising the lists", () => {
 	it("sorts and dedupes require", () => {
-		// Two Camps declaring the same requirements in different orders must
-		// produce the same Camp, or content hashes over the topology differ for
-		// no reason.
 		expect(
 			camp("seg", { envType: "seg", require: ["b", "a", "b"] }).require,
 		).toEqual(["a", "b"]);
@@ -249,16 +202,11 @@ describe("canonicalising the lists", () => {
 
 describe("freezing", () => {
 	it("freezes the camp itself", () => {
-		// Camps are shared across a topology graph. One caller mutating a shared
-		// Camp changes what every other reader sees, and the change is invisible
-		// at the point it is later observed.
 		const built = camp("seg", { envType: "seg" });
 		expect(Object.isFrozen(built)).toBe(true);
 	});
 
 	it("freezes the nested lists too", () => {
-		// A shallow freeze would leave `require` mutable, which is the array most
-		// likely to be pushed into by a caller building up requirements.
 		const built = camp("seg", { envType: "seg", require: ["a"] });
 		expect(Object.isFrozen(built.require)).toBe(true);
 		expect(Object.isFrozen(built.labels)).toBe(true);
@@ -267,9 +215,6 @@ describe("freezing", () => {
 
 describe("attaching a camp to a yard", () => {
 	it("namespaces the id under the yard", () => {
-		// The same Camp definition can be attached to two Yards. Without the
-		// namespace both would answer to one id and the second would shadow the
-		// first wherever Camps are looked up.
 		const attached = attachCampToYard(
 			camp("checkout", { envType: "checkout" }),
 			{
@@ -321,9 +266,6 @@ describe("attaching a camp to a yard", () => {
 	});
 
 	it("refuses to re-attach under a different provider", () => {
-		// A Camp already derived from one provider cannot be moved under another
-		// by re-attaching: its resolvers and mappings were resolved against the
-		// first, so the result would be internally inconsistent.
 		const attached = attachCampToYard(camp("c", { envType: "c" }), {
 			yardId: "acme",
 			providerId: "aws",
@@ -334,8 +276,6 @@ describe("attaching a camp to a yard", () => {
 	});
 
 	it("allows re-attaching under the same provider", () => {
-		// Idempotent re-attachment happens when a topology is rebuilt. Refusing it
-		// would make a rebuild fail on unchanged input.
 		const attached = attachCampToYard(camp("c", { envType: "c" }), {
 			yardId: "acme",
 			providerId: "aws",
@@ -396,9 +336,6 @@ describe("resolver pins", () => {
 	});
 
 	it("refuses two pins for one slot", () => {
-		// A slot with two resolvers has no defined winner, and picking one
-		// silently would resolve a resource against a provider the author did not
-		// choose.
 		const pinned = withResolvers(camp("c", { envType: "c" }), {
 			db: "postgres",
 		});
@@ -451,8 +388,6 @@ describe("resolver pins", () => {
 
 describe("the public shape", () => {
 	it("strips the yard namespace back off the id", () => {
-		// The shape is what a Camp author sees. Showing them `acme/checkout` when
-		// they wrote `checkout` would make the two look like different things.
 		const attached = attachCampToYard(
 			camp("checkout", { envType: "checkout" }),
 			{
@@ -470,8 +405,6 @@ describe("the public shape", () => {
 	});
 
 	it("does not expose the derived provider", () => {
-		// The shape is the provider-agnostic view. Leaking the derived provider
-		// through it would let authoring code start depending on it.
 		const attached = attachCampToYard(
 			camp("checkout", { envType: "checkout" }),
 			{

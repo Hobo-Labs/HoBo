@@ -170,7 +170,7 @@ describe("Examples Home Station", () => {
 		]);
 		const plan = resolveExampleStationPlan(hello, stations, selected);
 		const helloCf = plan.skipped.find(({ target }) => target.id === "cloudflare");
-		// Cloudflare is hostable; may still be skipped for budget/role reasons, never cannot-host.
+
 		if (helloCf) expect(helloCf.reason).not.toBe("cannot-host");
 		expect(saas.topology.allowedYardIds).toEqual([
 			"yard:webernetes",

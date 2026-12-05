@@ -1,4 +1,3 @@
-/** Financial evidence for a capacity observation must name the selected runner. */
 type ObservedPool = Readonly<{
 	label: string;
 	tier: string;
@@ -7,7 +6,6 @@ type ObservedPool = Readonly<{
 	freeSlots: number;
 }>;
 
-/** Exclude unknown or paid capacity until a scoped claim authorizes its label. */
 export async function authorizeObservedPools<Pool extends ObservedPool>(
 	pools: readonly Pool[],
 	authorize: ((runner: string) => Promise<boolean>) | undefined,
@@ -20,9 +18,7 @@ export async function authorizeObservedPools<Pool extends ObservedPool>(
 			if (!paid) return pool;
 			try {
 				if (authorize && (await authorize(pool.label))) return pool;
-			} catch {
-				// Unavailable evidence cannot authorize a paid placement.
-			}
+			} catch {}
 			return { ...pool, health: "down" as const, freeSlots: 0 };
 		}),
 	);

@@ -300,8 +300,6 @@ interface DeclaredSetting {
 	readonly sensitivity: ConfigSensitivity;
 }
 
-// Read the schema exported alongside the selected Bindle. Unclassified fields
-// cannot authorize configuration values in a deploy plan.
 async function declaredSettings(
 	projectDir: string,
 	definition: BindleDefinition,

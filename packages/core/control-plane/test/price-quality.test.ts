@@ -1,8 +1,3 @@
-/**
- * ADR-0167 requires usable marginal-price evidence from every eligible candidate
- * before a placement may claim to be cheapest. This suite verifies how missing,
- * malformed, positive, and explicitly verified zero prices contribute to that claim.
- */
 import { describe, expect, it } from "vitest";
 
 import {

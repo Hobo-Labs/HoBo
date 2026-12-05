@@ -1,8 +1,3 @@
-// Promoted domain-cutover-saga-contract invariants, re-expressed over the
-// routing port: fail-closed preconditions refuse before any traffic moves,
-// TTL/RTO evidence rides the event ladder, and rollback hysteresis absorbs
-// single-sample health flaps.
-
 import assert from "node:assert/strict";
 import {
 	allowDecision,
@@ -243,7 +238,7 @@ test("hysteresis: one health flap below the threshold holds and re-probes instea
 			healthGate: (input) => {
 				const { percent } = input;
 				probes += 1;
-				// Single flap at 50%; healthy on the re-probe.
+
 				return observation(input, !(percent === 50 && probes === 2));
 			},
 		}),

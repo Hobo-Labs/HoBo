@@ -1,7 +1,7 @@
 name: Fleet probe
 
-# Manually check pickup times for the repository's enrolled runner labels.
-# These observations are available to operators investigating capacity.
+
+
 on:
   schedule:
     - cron: "*/5 * * * *"

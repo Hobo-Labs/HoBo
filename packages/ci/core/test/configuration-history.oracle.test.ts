@@ -1,14 +1,3 @@
-/**
- * Each configuration change is a transaction. Renaming or temporarily removing
- * an account must preserve the period and policy content bound to its funding.
- * docs/design/shared-budget-policy.md, Signals, observations and replay.
- *
- *     store.configure(nextConfig, currentRevision, publishedAt)
- *
- * The histories below contain independently specified commit/refusal decisions.
- * Real SQLite observations include the current revision and the journal head
- * after EACH proposal, then the projection rebuilt from that journal.
- */
 import { DatabaseSync } from "node:sqlite";
 import { clone, create, toJsonString } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";

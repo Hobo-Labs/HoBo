@@ -80,7 +80,7 @@ describe("Dispatcher cost routing over registered execution hosts (ADR-0071)", (
 						category: "runner",
 						dispatchId: "unknown-objective",
 						units: 1,
-						// @ts-expect-error Exercise the untyped request boundary.
+
 						objective: "cost",
 						ledgerView: emptyLedgerView(),
 					},

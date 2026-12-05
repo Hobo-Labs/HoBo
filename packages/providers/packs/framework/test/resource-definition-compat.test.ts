@@ -1,14 +1,3 @@
-/**
- * The projection is only useful if the real catalog accepts it.
- *
- * `@hobo/cloud` is a dev dependency here, not a runtime one: the framework
- * publishes a structural projection rather than importing the catalog package,
- * so a pack can be described without pulling the control plane in. This test is
- * what keeps that structural claim honest — it assigns the projection to the
- * real `ResourceDefinitionSemantics`, runs the real
- * `parseProfileDefinition` over it, and re-derives a candidate with the
- * real `toSelectionCandidate`. If either type drifts, this file stops compiling.
- */
 import assert from "node:assert/strict";
 import {
 	parseProfileDefinition,

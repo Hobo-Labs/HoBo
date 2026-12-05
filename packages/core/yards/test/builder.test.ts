@@ -485,14 +485,13 @@ describe("camp builder", () => {
 	it("rejects an external Camp with no environment type on attachment", () => {
 		const { envType, ...missingType } = buildCamp("prod", (c) => c.preview());
 		expect(envType).toBe("ephemeral");
-		// @ts-expect-error An untyped caller can supply an incomplete Camp record.
+
 		expect(() => buildYard("aws", "shop", (y) => y.camp(missingType))).toThrow(
 			/envType/,
 		);
 	});
 
 	it("requires an environment declaration on named and nested Camps", () => {
-		// @ts-expect-error A JavaScript caller can omit the declaration callback.
 		expect(() => buildCamp("prod")).toThrow(/envType/);
 		expect(() => buildCamp("prod", (c) => c.label("owner", "shop"))).toThrow(
 			/envType/,

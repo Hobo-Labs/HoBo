@@ -309,7 +309,7 @@ jobs:
     # Pull requests only. On main this was a fourth trunk pickup for a check that
     # takes seconds, so Main workspace plan now runs it as steps (finding 154).
     if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
-    # The deps check uses the runner authorized by the route decision.
+
     runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 20
     # A PR that changes the deps image inputs builds the image and runs the contract;

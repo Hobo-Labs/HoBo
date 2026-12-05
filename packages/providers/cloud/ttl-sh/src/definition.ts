@@ -345,16 +345,6 @@ export type RemediationHint = {
 	readonly message: string;
 };
 
-/**
- * The semantics block of a `hobo.resource-definition`.
- *
- * Structurally the `ResourceDefinitionSemantics` exported by `@hobo/cloud`. It
- * is restated here rather than imported because `@hobo/cloud` already depends
- * on provider packages, and a provider depending back on it would close a
- * cycle. The fields that carry meaning are the same types from
- * `@hobo/capability-profiles` that `@hobo/cloud` uses, and
- * `test/definition.test.ts` pins the assignability.
- */
 // public-contract: the schema tag `@hobo/cloud` dispatches on when it reads a definition.
 export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
@@ -506,12 +496,6 @@ export function createTtlShResourceSemantics(
 export const TTL_SH_RESOURCE_SEMANTICS: TtlShResourceSemantics =
 	createTtlShResourceSemantics();
 
-/**
- * The manifest port and feature declaration used for product placement.
- *
- * `satisfies` is a pure function of the declared feature list — no clock, no
- * network, no ambient state — so the definition as a whole stays data.
- */
 export type TtlShResourceDefinition = {
 	readonly id: string;
 	readonly providerId: string;

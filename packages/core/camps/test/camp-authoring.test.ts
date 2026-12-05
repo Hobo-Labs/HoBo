@@ -1,21 +1,3 @@
-/**
- * Camp authoring, and the two things a Camp is forbidden to do.
- *
- * `camp.test.ts` covers the shape; this covers the refusals and the
- * canonicalization, which are where the topology model is actually enforced.
- *
- * **A Camp does not own a Bindle and does not choose a provider.** Both are
- * refused with their own error code and a remediation naming the correct call,
- * because the failure they prevent is architectural: a Camp that pinned a
- * provider would make the Bindle→Camp→Yard layering a suggestion rather than a
- * rule, and the whole portability story rests on it being a rule.
- *
- * The environment type is stated, and the optional tier is independent of the name.
- *
- * Canonicalization — sorted, de-duplicated lists and sorted labels — is what
- * lets two Camps written in different orders hash the same, so it is asserted
- * rather than assumed.
- */
 /* oxlint-disable anti-slop/no-shape-in-symbol-names, anti-slop/no-unknown-returns, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: test helpers intentionally inspect controlled Camp compatibility fixtures. */
 import { describe, expect, it } from "vitest";
 
@@ -91,8 +73,6 @@ describe("a Camp may not select a provider", () => {
 		"tiers",
 		"bindings",
 	])("refuses %s in the config", (key) => {
-		// The layering the whole portability story rests on: a Camp that
-		// pinned a provider would make Bindle→Camp→Yard a suggestion.
 		expect(
 			codeOf(() => camp("prod", { envType: "production", [key]: {} } as never)),
 		).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
@@ -195,7 +175,6 @@ describe("tier is never inferred", () => {
 
 describe("canonicalization", () => {
 	it("sorts and de-duplicates the require list", () => {
-		// Two Camps written in different orders must hash the same.
 		expect(
 			camp("prod", { envType: "production", require: ["b", "a", "b"] }).require,
 		).toEqual(["a", "b"]);
@@ -344,7 +323,6 @@ describe("campToContract", () => {
 	});
 
 	it("strips the yard prefix from an attached Camp", () => {
-		// A shape is Yard-relative, so carrying the Yard id would double it.
 		const attached = attachCampToYard(camp("prod", { envType: "production" }), {
 			yardId: "y1",
 			providerId: "aws",
@@ -364,8 +342,6 @@ describe("campToContract", () => {
 	});
 
 	it("does not leak the derived provider into the shape", () => {
-		// A shape is the provider-neutral projection; including the derivation
-		// would put provider detail back where it was refused.
 		const attached = attachCampToYard(camp("prod", { envType: "production" }), {
 			yardId: "y1",
 			providerId: "aws",

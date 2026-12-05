@@ -118,7 +118,7 @@ export interface BrokerAwareUpCommandDeps {
 	 * offline bindle-source path when no runtime is wired.
 	 */
 	readonly runtime?: YardRuntime;
-	/** Keep the journal available to financial checks when local cloud execution is offline. */
+
 	readonly localYardReady?: boolean;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;

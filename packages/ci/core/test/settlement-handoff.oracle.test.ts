@@ -1,8 +1,3 @@
-/**
- * A completed host run can arrive before the provider's final invoice, or the
- * parent may commit a charge whose acknowledgement CI cannot accept. A retry
- * with the exact invoice must converge both SQLite journals to one charge.
- */
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";
@@ -260,7 +255,7 @@ oracleProperty({
 			firstAttempt = false;
 			store.close();
 			store = new LeaseStore(path, undefined, options);
-			// A final invoice can follow the run result in a separate delivery.
+
 			store.settle(
 				id,
 				8,

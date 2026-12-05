@@ -155,7 +155,6 @@ export function ciBudgetPolicy(value: {
 	return value.budgetPolicy ? parseBudgetPolicy(value.budgetPolicy) : undefined;
 }
 
-/** Shared charges follow their financial period across logical CI accounts. */
 export function ciBudgetLeaseScope(
 	accountId: string,
 	common: BudgetPolicy | undefined,
@@ -168,7 +167,6 @@ export function ciBudgetLeaseScope(
 			: lease.accountId === accountId;
 }
 
-/** Exact canonical content identity; it is never a caller-supplied digest. */
 export function ciBudgetPolicyJson(value?: JsonObject): string {
 	return value ? canonicalBudgetPolicyJson(parseBudgetPolicy(value)) : "";
 }
@@ -279,17 +277,11 @@ function freezeBudgetPolicy(value: JsonObject): void {
 	Object.freeze(value);
 }
 
-/** Protobuf JSON also accepts alternate field spellings, numeric strings and
- * null as an omitted value. A policy document must preserve every authored
- * field and value when decoded into its published JSON representation. */
 function preservesAuthoredFields(
 	input: JsonValue,
 	decoded: JsonValue | undefined,
 ): boolean {
 	if (input instanceof Object && decoded instanceof Object) {
-		// The wire decoder has checked the container types and array lengths.
-		// Walk only supplied keys, including array indices. Implicit defaults
-		// may add fields. The comparison reads only the decoded object's own data.
 		return Object.entries(input).every(([key, item]) =>
 			preservesAuthoredFields(
 				item,
@@ -300,7 +292,6 @@ function preservesAuthoredFields(
 	return input === decoded;
 }
 
-/** Parse a data manifest; provider/Station authority is resolved by the host. */
 export function parseCiPolicy(json: string): ParsedCiPolicy {
 	const document = parseBudgetPolicyDocumentJson(json);
 	const policy = fromJson(DesiredCiPolicySchema, document);

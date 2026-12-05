@@ -47,7 +47,6 @@ import { isJsonObject, isJsonString } from "./json.js";
 //   - services__* + bindle env injection
 //
 // Process-local mesh is intentional (not sealed isolation). For isolate-per-
-// component privacy with real Wasmtime sandboxes, use componentHost=wasm.
 
 export type LocalYardServeResult = BareMetalServeResult & {
 	/** Camp component-host backend used for this serve. */

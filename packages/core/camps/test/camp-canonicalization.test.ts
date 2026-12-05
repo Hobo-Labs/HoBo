@@ -33,9 +33,7 @@ function expectMigrationRefusal(run: () => unknown, match: RegExp): void {
 		run();
 	} catch (error) {
 		expect((error as Error).message).toMatch(match);
-		// The code is what a codemod and the CLI's remediation hint key on. A
-		// bare TypeError would satisfy `toThrow()` and tell an author nothing
-		// about how to migrate.
+
 		expect(codeOf(error)).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
 		return;
 	}
@@ -53,8 +51,6 @@ describe("camp() — identity and naming", () => {
 	});
 
 	it("takes the last path segment of a slashed name as the env", () => {
-		// A Camp authored as `acme/prod` is the `prod` Camp; keeping the whole
-		// string would give the Camp an empty local name.
 		const result = camp("acme/prod", { envType: "production" });
 		expect(result.env).toBe("prod");
 		expect(result.id).toBe("prod");
@@ -62,8 +58,6 @@ describe("camp() — identity and naming", () => {
 	});
 
 	it("keeps id and name identical", () => {
-		// They are the same string by construction. A consumer that displays one
-		// and keys on the other must not be able to see them diverge.
 		const result = camp("staging", { envType: "staging" });
 		expect(result.id).toBe(result.name);
 	});
@@ -92,9 +86,6 @@ describe("camp() — identity and naming", () => {
 	});
 
 	it("keeps a name that is only a provider word", () => {
-		// A Camp can be named for a local environment.
-		// Stripping it would leave an empty id, so the whole-match case is
-		// deliberately preserved.
 		expect(camp("local", { envType: "development" }).id).toBe("local");
 		expect(camp("aws", { envType: "aws" }).id).toBe("aws");
 	});
@@ -112,9 +103,8 @@ describe("camp() — explicit envType", () => {
 		"pr-42",
 		"yard/custom",
 	])("requires an authored environment type for %s", (name) => {
-		// @ts-expect-error A JavaScript caller can omit the required options.
 		expect(() => camp(name)).toThrow(/envType/);
-		// @ts-expect-error A JavaScript caller can omit the required envType.
+
 		expect(() => camp(name, {})).toThrow(/envType/);
 	});
 	it.each([
@@ -123,7 +113,6 @@ describe("camp() — explicit envType", () => {
 		null,
 		7,
 	])("refuses an invalid environment type %j", (value) => {
-		// @ts-expect-error A JavaScript caller can pass a malformed envType.
 		expect(() => camp("prod", { envType: value })).toThrow(/envType/);
 	});
 	it("keeps the declared type, including custom types and qualified Camp names", () => {
@@ -148,8 +137,7 @@ describe("camp() — tier", () => {
 			"untrusted",
 			"ops",
 		]);
-		// Absent, not null: a Camp that segments on some other axis has no tier,
-		// and a null would read as a tier value to anything doing a key check.
+
 		expect(Object.hasOwn(camp("prod", { envType: "production" }), "tier")).toBe(
 			false,
 		);
@@ -273,8 +261,6 @@ describe("camp() — canonicalization", () => {
 	});
 
 	it("ignores a non-array require or prefer rather than throwing", () => {
-		// Tolerated because these arrive from hand-written topology files; the
-		// canonical empty list is a safer read than a crash mid-parse.
 		const result = camp("prod", {
 			envType: "production",
 			require: "a",
@@ -708,8 +694,7 @@ describe("campToContract", () => {
 			yardId: "eu",
 			providerId: "aws",
 		});
-		// `eu/prod` is an identity within one topology. Carrying it into a shape
-		// would make the shape unusable in a topology with a different Yard.
+
 		expect(campToContract(attached).id).toBe("prod");
 	});
 });

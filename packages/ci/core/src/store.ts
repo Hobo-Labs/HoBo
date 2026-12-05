@@ -97,12 +97,10 @@ function preservesObservedSandboxPricing(
 	);
 }
 
-/** A GitHub assignment can arrive before the host's dispatch state catches up. */
 export function isUnassignedCiReservation(lease: Lease): boolean {
 	return lease.state === "reserved" && lease.actualJobId === 0;
 }
 
-/** Requeue callbacks can restore only the workflow demand that funded this host. */
 export function isOriginalCiWorkflowDemand(lease: Lease, job: Job): boolean {
 	return (
 		!lease.pipelineId &&
@@ -115,12 +113,10 @@ export function isOriginalCiWorkflowDemand(lease: Lease, job: Job): boolean {
 	);
 }
 
-/** One complete input identity for reservation, start authorization and result replay. */
 export function pipelineInputDigest(pipeline: Pipeline): string {
 	return stableHash(toJson(PipelineSchema, pipeline));
 }
 
-/** A command can resolve uncertainty, but publishing or charging cannot replace its final result. */
 function nativeCommandResult(
 	lease: Lease,
 	result: PipelineResult,
@@ -134,7 +130,7 @@ function nativeCommandResult(
 	}
 	return result;
 }
-/** Progress callbacks cannot revise the original reservation or post and amend usage. */
+
 export function leaseFinancialIdentity(lease: Lease): string {
 	return JSON.stringify([
 		lease.id,
@@ -158,8 +154,7 @@ export function leaseFinancialIdentity(lease: Lease): string {
 			? toJsonString(SandboxAllowanceSchema, lease.sandboxUsedAllowance)
 			: "",
 		lease.settledAt,
-		// Isolated retirement can record the provider stop before financial settlement.
-		// Once posted, both the period attribution and the charged state stay fixed.
+
 		lease.settledAt && lease.usageCompletedAt,
 		lease.settledAt && lease.state,
 		lease.accountId,
@@ -279,7 +274,6 @@ function historicalBudgetIdentity(account: Account) {
 		: { budgetId: "" };
 }
 
-/** An invalid receipt cannot participate in queue-time ordering. */
 function earlierQueueInstant(left: string, right: string): boolean | undefined {
 	const order = compareCiUsageInstants(left, right);
 	return order === undefined ? undefined : order < 0;
@@ -298,7 +292,6 @@ function earliestCiReceipt(
 	return earliest;
 }
 
-/** Queue funding covers the half-open interval ending at the pinned instant. */
 export function ciQueueDeadlineOpen(deadline: string, at: string): boolean {
 	return !deadline || earlierQueueInstant(at, deadline) === true;
 }
@@ -399,7 +392,6 @@ function sequenced(row: Record<string, SQLOutputValue>): SequencedCiEvent {
 	});
 }
 
-/** Reserved routing policy keys, publishers and desired policy bodies name one account. */
 function validatePolicyControlRecord(
 	key: string,
 	accountId: string,
@@ -412,11 +404,6 @@ function validatePolicyControlRecord(
 		throw new Error("control record belongs to another account");
 }
 
-/**
- * One account's events, through the index on the account each event names.
- * Partition events and jobs without a connected repository and installation
- * name no account, so they fall outside every account's range.
- */
 const ACCOUNT_EVENTS =
 	"SELECT seq, body FROM events INDEXED BY events_account_seq WHERE json_extract(body,'$.accountId')=?";
 
@@ -701,7 +688,7 @@ export class LeaseStore {
 			const previous = this.configuration();
 			if ((previous?.revision ?? 0) !== expectedRevision)
 				throw new Error("configuration revision conflict");
-			// CAS matched a stored uint32 (or the initial zero). Its successor must fit too.
+
 			if (expectedRevision === 0xffff_ffff)
 				throw new Error("invalid configuration revision");
 			const parsed = parseConfiguration(
@@ -715,8 +702,7 @@ export class LeaseStore {
 					const nextCrossed = next?.routingSignalCrossed[key];
 					if (nextCycle < cycle)
 						throw new Error("routing signal watermark cannot move backwards");
-					// The Broker increments this scoped cycle once per crossing or recovery.
-					// Delayed publications may skip edges, but their parity still determines the state.
+
 					const oddEdges = (nextCycle - cycle) % 2 === 1;
 					const changed = nextCrossed !== old.routingSignalCrossed[key];
 					if (oddEdges !== changed)
@@ -864,7 +850,7 @@ export class LeaseStore {
 			const previous = this.configuration();
 			if ((previous?.revision ?? 0) !== expectedRevision)
 				throw new Error("configuration revision conflict");
-			// CAS has matched a uint32. Renewal requires a published revision and a successor.
+
 			if (!previous?.revision || expectedRevision === 0xffff_ffff)
 				throw new Error("invalid configuration revision");
 			if (
@@ -883,7 +869,7 @@ export class LeaseStore {
 				(entry) => entry.id === input.accountId,
 			);
 			const offer = account?.offers.find((entry) => entry.id === input.offerId);
-			// Configuration validation pins Vercel to a complete Sandbox card with zero free minutes.
+
 			if (
 				offer?.provider !== "vercel" ||
 				offer.sandboxAllowance !== undefined ||
@@ -1260,7 +1246,7 @@ export class LeaseStore {
 			const effective = desired
 				? effectiveCiAccount(current, parseCiPolicy(desired.bodyJson))
 				: current;
-			// Local funding needs no parent. A shared policy requires its authority.
+
 			const authority = ciBudgetPolicy(effective)
 				? this.options.sharedBudget
 				: null;
@@ -1512,7 +1498,7 @@ export class LeaseStore {
 	queue(job: Job, at: string): void {
 		this.transaction(() => this.queueInside(job, at));
 	}
-	/** The earliest queue or reservation for this job attempt bounds every later admission. */
+
 	queueHistory(job: Job, at: string, account?: Account) {
 		const prior = this.events()
 			.filter((event) => event.type === "ci.JobQueued")
@@ -2054,8 +2040,7 @@ export class LeaseStore {
 				lease.state = "completed";
 				lease.settledAt = at;
 			}
-			// The parent owns the original provider allocation and retirement proof.
-			// Its idempotent settlement verifies both on a repeated invoice.
+
 			assertCiParentSettlement(
 				lease,
 				this.options.sharedBudget.settle(lease, evidence),

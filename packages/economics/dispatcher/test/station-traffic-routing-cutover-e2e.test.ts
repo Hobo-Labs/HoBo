@@ -1,9 +1,3 @@
-// Phase-4 milestone E2E: a budget signal drives a progressive backend swap
-// behind a live HTTP proxy while a continuous request stream observes ZERO
-// failed requests — the end user never notices the cutover. Second test:
-// a health-gate failure mid-ramp rolls back automatically, still zero failed
-// requests.
-
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -222,8 +216,7 @@ test("milestone: budget-pressured swap from A to B with zero failed requests acr
 				incumbentPlan,
 			},
 			rampSteps: [10, 50, 100],
-			// Health gate: probe the target backend between ramp steps; the
-			// pause lets live traffic interleave with every ramp stage.
+
 			healthGate: async (input) => {
 				await sleep(40);
 				const probe = await fetch(backendBUrl);
@@ -314,7 +307,7 @@ test("milestone: health-gate failure at 50% rolls back automatically with zero f
 			rampSteps: [10, 50, 100],
 			healthGate: async (input) => {
 				await sleep(40);
-				return observation(input, input.percent < 50); // target turns unhealthy mid-ramp
+				return observation(input, input.percent < 50);
 			},
 		},
 		onFact: (fact) => facts.push(fact.type),

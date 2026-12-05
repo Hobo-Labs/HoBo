@@ -1,16 +1,3 @@
-/**
- * CI may finalize its local charge only with a matching receipt from the shared
- * Budget authority. The parent can acknowledge another job or policy revision
- * with exactly the same charge. Matching the amount alone would release the
- * wrong job's hold. See docs/design/shared-budget-policy.md, reservation lifecycle.
- *
- *     assertCiParentSettlement(lease, receipt, evidence) // accepts the exact settlement
- *
- * Start from a fully matched receipt and vary the identity, journal position,
- * amount, and evidence references. The model checks the coordinates shared by
- * the two records. The rules producing the identity hashes belong to the
- * shared-budget implementation, which supplies the identities for this driver.
- */
 import { create } from "@bufbuild/protobuf";
 import { BudgetReservationSchema } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";

@@ -1,20 +1,3 @@
-/**
- * CI admission chooses an offer and quotes the complete reservation on every call to route.
- * A cheaper GitHub offer can beat an ARC offer under the same objective.
- *
- *   route(account, [], now)                   // lowest projected paid cost by default
- *   route(maximizeCreditsAccount, [], now)    // prefer usable credits, then paid cost
- *   route(accountAtItsCap, [], now)           // a fully free job still qualifies
- *   route(account, [settledLease], now)       // count usage until the snapshot covers it
- *   route(strictAccount, [], now, {phase: "plan"}) // report the native bound still required
- *
- * The CI README specifies reservation of startup plus runtime, duration of evidence,
- * admissible cost and concurrency, and the two objectives. The shared budget policy design
- * defines payer ceilings and strict admission. The same-tick settlement contract is recorded
- * in routing.test.ts. Each property below isolates one promise at the route return boundary.
- * Generated histories vary host-minute and sandbox allocation, exposure and the order
- * of competing offers. Durable execution has a separate lease-budget oracle.
- */
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
@@ -132,9 +115,6 @@ const rankHistory = fc.record({
 type Generated<A> = A extends fc.Arbitrary<infer H> ? H : never;
 type RankHistory = Generated<typeof rankHistory>;
 
-// Use an integer count of quarter-minutes and compare complete invoices. At
-// equal objective scores the dispatcher breaks ties deterministically. Two offer
-// orders witness that promise without prescribing an undocumented winning ID.
 function bestQuotes(h: RankHistory) {
 	const minutes = h.runtime + 1;
 	const quotes = (["github", "arc", "blacksmith"] as const).map((id) => {
@@ -309,8 +289,6 @@ function reservation(
 	return { id, minutes, freeMinutes, paidMicros, requiresNativeBound };
 }
 
-// An exact boundary may admit or queue, depending on the other controls. Each
-// calibration substitutes the opposite public decision at a funded boundary.
 function admissionLaw<H>(
 	id: string,
 	statement: string,
@@ -941,9 +919,7 @@ const sandbox = fc.record({
 	creationFee: fc.integer({ min: 1, max: 10 }),
 });
 type SandboxHistory = Generated<typeof sandbox>;
-// The rate card charges one microdollar for each rounded CPU, memory and
-// network component. Apart from these fixed charges only creation units,
-// bounded proxy calls, and the separately priced host can vary here.
+
 function sandboxInvoice(h: SandboxHistory) {
 	const priorCompletion = h.completed && h.completionTime >= 0;
 	const unknownUsage =

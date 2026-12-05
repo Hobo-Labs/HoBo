@@ -1,4 +1,3 @@
-/** A CI policy publication must preserve the Broker transition history it has observed. */
 import { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
@@ -216,8 +215,6 @@ oracleProperty({
 					return;
 				}
 			} else {
-				// A valid saved revision close to the uint32 ceiling can be replayed
-				// directly without publishing billions of intervening snapshots.
 				const detail = toJsonString(
 					ConfigurationStateSchema,
 					create(ConfigurationStateSchema, {
@@ -271,7 +268,6 @@ oracleProperty({
 						eventCount: store.events().length,
 					});
 				} catch (error) {
-					// A saved revision must remain readable even after its writer has returned.
 					observe(stage, {
 						unreadable:
 							error instanceof Error ? error.message : "invalid journal",

@@ -1,4 +1,3 @@
-/** A queue reservation remains funded up to the original, exclusive instant. */
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";

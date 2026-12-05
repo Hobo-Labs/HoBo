@@ -21,7 +21,6 @@ export interface MigrationFact {
 	readonly data: JsonObject;
 }
 
-/** The contract phase can drop a source schema once all its readers have moved. */
 export interface CompatGateEvidence {
 	readonly gateId: string;
 	readonly consumersOnSourceSchema: readonly string[];

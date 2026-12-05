@@ -1,16 +1,3 @@
-/**
- * When a CI account requires a parent budget, only a definitively denied
- * candidate can be skipped. A missing authority leaves the demand queued.
- * A failed authority call retains its error. A successful reservation writes
- * one local hold for the candidate the parent accepted.
- *
- *     store.reserve(account, job, now) // cheapest available and funded offer
- *
- * The model enumerates replies from the authority for two differently priced
- * hosts. It predicts the candidate sequence and resulting money and minutes.
- * LeaseStore owns the handoff; the Budget authority owns its ledger.
- * See docs/design/shared-budget-policy.md, admission and reservation lifecycle.
- */
 import { readFileSync } from "node:fs";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import {
@@ -81,7 +68,7 @@ function charges(lease: Lease) {
 
 oracleProperty({
 	id: "ci-authoritative-candidate-admission",
-	// Once the parent denies the final payer, scanning every offer again is wasted work.
+
 	work: { ratio: 1.01 },
 	owns: [
 		"src/store.ts#LeaseStore.reserve",
@@ -204,8 +191,7 @@ oracleProperty({
 				...policy,
 				budgetPolicy: { ...policy.budgetPolicy, enforcement },
 			});
-			// These older demands share two identity fields with this job. None
-			// contributes to its one-second queue age or exhausts its deadline.
+
 			const older = "2026-10-26T11:59:00Z";
 			for (const neighbor of [
 				{ ...job, id: job.id + 1 },

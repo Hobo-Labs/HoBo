@@ -360,9 +360,6 @@ export function shardTestPlan(
 
 const SUITES_PER_SHARD = 4;
 
-/**
- * How many shards a plan needs so no shard exceeds `targetSeconds` wall budget.
- */
 export function planShardCountBalanced(
 	plan: TestPlan,
 	workspaces: readonly Workspace[],

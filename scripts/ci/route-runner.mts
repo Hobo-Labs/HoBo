@@ -1,9 +1,5 @@
 #!/usr/bin/env node
-/**
- * Route workflow jobs using committed policy and current capacity evidence.
- * Normal automatic routing requires a valid relay slip. A prepaid pool must
- * also carry an independently verified capacity and Broker funding claim.
- */
+
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -2174,7 +2170,6 @@ export const TRUNK_EVENTS: ReadonlySet<string> = new Set([
 	"schedule",
 ]);
 
-/** The explicit committed routing policy used by the route job. */
 export type RouteSettings = Readonly<{
 	pin: RunnerRouting["pin"];
 	limits: RouteLimits;
@@ -2442,8 +2437,7 @@ export async function askSlip(input: {
 	const route = slip.classes[input.routeClass];
 	if (route.tier === "refused")
 		return { ok: false, why: route.reason, usableSlip: true };
-	// A pin is read from this checkout before asking the relay. Automatic
-	// placement submits work only to the class's fleet label for priced admission.
+
 	const label =
 		input.routeClass === "trunk" ? input.labels.trunk : input.labels.fleet;
 	if (
@@ -2485,7 +2479,6 @@ function readCheckoutFile(
 	}
 }
 
-/** Read policy beside the trusted routing script, not from a candidate checkout. */
 function readRoutingPolicy(): string | undefined {
 	try {
 		return readFileSync(

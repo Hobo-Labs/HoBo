@@ -1,19 +1,3 @@
-/**
- * The feature-flag store is the single evaluation path for both continuous
- * identity cohorts and ordinary application flags (ADR-0044 / ADR-0083), which
- * means a wrong answer here does not stay local: it either exposes a tenant's
- * users to another tenant's rollout, or it silently keeps a kill switch from
- * taking effect. The existing suites drive it through the migration harness and
- * staged rollout, which exercises the paths those features happen to use and
- * leaves the precedence order, the fail-closed edges, and the sampling rule
- * untested.
- *
- * So this file tests the store directly, and specifically the decisions it makes
- * when inputs disagree: how a partial update preserves a disabled state, which
- * targeting mechanism runs first, and which evaluations are always recorded
- * regardless of the sample rate. Each of those is a branch that a refactor could
- * quietly invert while every happy-path test kept passing.
- */
 import { describe, expect, test } from "vitest";
 
 import {

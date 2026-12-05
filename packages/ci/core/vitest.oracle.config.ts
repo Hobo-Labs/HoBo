@@ -7,8 +7,6 @@ const fromContracts = createRequire(
 const fromCi = createRequire(import.meta.url);
 
 export default defineConfig({
-	// Oracles bundles workspace dependencies in a temporary directory. Resolve
-	// unbundled package roots there with the same exports the application uses.
 	resolve: {
 		alias: [
 			{

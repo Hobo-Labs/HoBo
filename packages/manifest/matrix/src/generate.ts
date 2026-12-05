@@ -1,18 +1,3 @@
-/**
- * Derivation of the capability matrix from registry facts.
- *
- * There is no coverage table in this package. `generateCapabilityMatrix` walks
- * the definitions it is handed, asks `@hobo/manifest-profiles` which
- * primitive each claimed profile belongs to, asks `@hobo/trust` whether the
- * evidence behind each definition holds at the supplied instant, and fills the
- * grid with whatever survives. Hand nothing in and the matrix is honestly
- * empty; let evidence expire and cells regress on their own.
- *
- * The function is pure: no clock, no filesystem, no network, no randomness.
- * `nowMs` is an argument so a coverage claim can be re-derived years later and
- * come out byte-identical.
- */
-
 import type { ResourceDefinition } from "@hobo/control-plane";
 import {
 	type BindleRuntime,
@@ -55,21 +40,12 @@ import {
 	type MatrixExclusionCode,
 } from "./matrix.js";
 
-/**
- * The registry view the matrix reads: identity plus declared semantics.
- *
- * Derived from `@hobo/control-plane`'s `ResourceDefinition` with `Pick` rather
- * than restated, so a change to the catalog's semantics block is a compile
- * error here instead of a silently divergent second definition of the same
- * facts. Any `ResourceDefinition` is a `RegisteredDefinition`.
- */
 export type RegisteredDefinition = Pick<
 	ResourceDefinition,
 	"id" | "providerId" | "semantics"
 >;
 
 export type CapabilityMatrixInput = {
-	/** Registered definitions. A profile entry requires declared product semantics. */
 	readonly definitions: readonly RegisteredDefinition[];
 	readonly profileRegistry: CapabilityProfileRegistry;
 	readonly trustEvidence: ReadonlyMap<string, TrustEvidence>;
@@ -254,7 +230,6 @@ export function generateCapabilityMatrix(
 	for (const definition of definitions) {
 		const semantics = definition.semantics;
 		if (semantics === undefined) {
-			// Expose the reason a port-only definition supplies no capability claim.
 			exclude(
 				definition.id,
 				"",

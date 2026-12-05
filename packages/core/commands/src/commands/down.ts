@@ -17,11 +17,6 @@ export interface DownCommandDeps {
 	readonly session?: YardSession;
 }
 
-// Under CD, `hobo down` promotes a teardown Delta through the
-// same gate, converged by the in-process conductor, with progress streamed.
-// Cloud deployments reconstruct the DeploymentPlan from the Bindle and
-// drive the @hobo/cloud compensation path.
-
 function progressLine(step: ProgressEvent): string {
 	return step.resourceId
 		? `${step.type} ${step.resourceId}: ${step.detail}`

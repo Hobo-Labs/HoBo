@@ -1,5 +1,3 @@
-// One service actor owns routing. Persist the in-flight intent before external
-// effects; replay consumes snapshots/facts and does not repeat provider writes.
 import { create } from "@bufbuild/protobuf";
 import type {
 	ApplyResult,
@@ -100,7 +98,7 @@ export type RoutingControlOutcome =
 	  }>;
 export interface RoutingControlLoopOptions {
 	topology: RoutingTopology;
-	/** Financial identity whose transitions may trigger this loop. */
+
 	budgetScope?: BudgetScopeIdentity;
 	availability?: MinAvailabilitySpec;
 	resiliency?: ResiliencySpec;

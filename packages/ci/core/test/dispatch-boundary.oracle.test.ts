@@ -1,8 +1,3 @@
-/**
- * A refusal from the dispatcher cannot authorize CI work. A dispatcher that
- * returns an offer outside the eligible shortlist violates the integration
- * contract. Report that error before returning an execution decision.
- */
 import { create } from "@bufbuild/protobuf";
 import {
 	createDispatcherRegistry,

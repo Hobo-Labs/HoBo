@@ -180,7 +180,7 @@ describeConcern("profile-aware matching", {
 		) =>
 			profileCatalogHash(a.map(resolve), profiles) !==
 			profileCatalogHash(b.map(resolve), profiles),
-		/** A bare port name declares a port requirement. */
+
 		bindleRequirement: (input: JsonObject) =>
 			// SAFETY: `capabilityRequirementFromBindleRequirements(input as never) ?? null,` is required at this I/O or test boundary.
 			capabilityRequirementFromBindleRequirements(input as never) ?? null,

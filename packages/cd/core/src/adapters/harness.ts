@@ -36,7 +36,6 @@ import {
 import { jsonOf, objectOf, text } from "../rollout/json.js";
 import { reason } from "../rollout/reasons.js";
 
-// public-contract: engine commands use the rollout ledger's durable event type.
 export const HARNESS_LEDGER = Object.freeze({
 	stream: rolloutEngineStream,
 	commanded: ROLLOUT_LEDGER.engineCommanded,

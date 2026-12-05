@@ -46,17 +46,16 @@ export const RunnerRoutingSchema = z
 				trunk: RunnerRoutingLabelSchema,
 				local: RunnerRoutingLabelSchema,
 				github: RunnerRoutingLabelSchema,
-				/** The box's own label, for the one job that builds in its Docker context. */
+
 				box: RunnerRoutingLabelSchema,
 			})
 			.strict(),
 		localRunner: z.boolean(),
-		/** Pull requests' deps-image job asks for `labels.box` (else the fleet label). */
+
 		boxRunner: z.boolean(),
 		mainWorkspaceParallelCap: whole(1, 8),
 		mainGate: z
 			.object({
-				/** `false`: a push to main runs its full gate even when the merge queue passed its tree. */
 				reuseMergeQueue: z.boolean(),
 			})
 			.strict(),

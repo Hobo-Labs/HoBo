@@ -150,8 +150,8 @@ import "list"
 #MeshCapacitySummary: {nodes?: int & >=0, healthy?: int & >=0, available?: int & >=0, totalSlots?: int & >=0, freeSlots?: int & >=0, freeMemoryMb?: int & >=0, largestFreeMemoryMb?: int & >=0, freeDiskMb?: int & >=0}
 #MeshNodeReports: {mesh: "configured" | "not-configured" | "unreachable", nodes?: [...#MeshNodeReport], capacity?: #MeshCapacitySummary, readAt?: string, requireTrusted?: bool, truncated?: bool}
 
-// The hosted relay publishes the labels its enrolled reporters agree are
-// blocked. It stamps the times and applies each label's allowance.
+
+
 #FleetVerdictReason: "no-node" | "no-capacity"
 #FleetVerdictBlock: {reason: #FleetVerdictReason}
 #FleetVerdictBlocked: {[=~"^[a-z0-9][a-z0-9_.-]{0,79}$"]: #FleetVerdictBlock}
@@ -160,8 +160,8 @@ import "list"
 #FleetVerdictMode: "shadow" | "report"
 #FleetVerdictReport: {blocked?: #FleetVerdictBlocked, ttlSeconds: int & >=1 & <=180, mode: #FleetVerdictMode}
 
-// Who may report (public keys only), what the relay remembers of each, and
-// what the status route shows. No record here carries a private key.
+
+
 #FleetReporterId:   string & =~"^[A-Za-z0-9_-]{1,64}$"
 #FleetVerdictLabel: string & =~"^[a-z0-9][a-z0-9_.-]{0,79}$"
 #FleetReporterEnrollment: {id: #FleetReporterId, publicKey: string & =~"^[A-Za-z0-9_-]{43}$", accountId: string & =~"^[A-Za-z0-9_-]{1,80}$", labels: [#FleetVerdictLabel, ...#FleetVerdictLabel] & list.MaxItems(16)}
@@ -199,7 +199,7 @@ import "list"
 }
 
 // Committed routing policy: `runnerRouting` in `.hobo/ci.json` (ADR-0181,
-// "Routing list"). Queue thresholds and all other values are explicit.
+
 #RunnerRoutingPool: {labels: [#RunnerRoutingLabel, ...#RunnerRoutingLabel] & list.MaxItems(16), runnerNamePrefix: string & =~"^.{1,128}$", maxRunners: int & >=0 & <=10000}
 #RunnerRouting: {
 	pin: "auto" | "fleet" | "local" | "github"

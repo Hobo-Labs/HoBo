@@ -1,19 +1,3 @@
-/**
- * Fleet placement ranks every eligible connected runner by the account objective.
- * It reserves a price for the whole job, including the last millisecond.
- *
- *   balanceRunnerProviders(jobWithCheaperGitHub).selected // GitHub when ARC costs more
- *   balanceRunnerProviders(jobWithExpiredPrices).ranking // empty
- *
- * Every enabled, acknowledged runner with capacity, evidence covering the
- * reservation and sufficient funding belongs in the ranked list. Min-cost
- * minimizes the complete charge. Maximize-credits prefers consuming included
- * minutes. A tie on both uses offer order (docs/design/ci-fleet-balancing.md).
- * The model buys runner minutes directly from two measured rate cards. These
- * offers serve a private organization repository, have established agreements,
- * and each own a distinct provider account. A fixed queue-age limit, a GitHub
- * payer ceiling and any already-bound label restrict eligible offers.
- */
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
@@ -418,10 +402,6 @@ oracleProperty({
 	],
 });
 
-// Four documented runner classes differ on Docker, public opt-in, forks,
-// isolation and machine size. For each generated demand the model lists all
-// constraints that independently rule out that machine. A caller can rely on
-// any applicable refusal without coupling the law to the order of the gates.
 const classes = {
 	box: {
 		provider: "hobo-box-worker",
@@ -900,9 +880,6 @@ oracleProperty({
 	],
 });
 
-// A provider account can be renamed or used by multiple CI accounts. Shared
-// financial identity determines which debts belong to the planner's budget.
-// Standalone admissions carry only the logical account identity.
 const liability = fc.record({
 	scope: fc.constantFrom(
 		"current",

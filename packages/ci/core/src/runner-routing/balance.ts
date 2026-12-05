@@ -84,10 +84,7 @@ export type RunnerBalanceInput = Readonly<{
 	exposureMicros: number;
 	/** CI work already held by the admitting authority. */
 	activeWork: number;
-	/**
-	 * The account's ceiling. Admission intersects it with an authored
-	 * policy's limit, so the lower of the two applies here too.
-	 */
+
 	ceilingMicros?: number;
 	now: string;
 	/** Opening a new provider account to place this job is permitted. */
@@ -439,7 +436,7 @@ export function balanceRunnerProviders(
 	const quotes = new Map(
 		decision.ranking.map((entry) => [entry.providerId, entry]),
 	);
-	// Preserve authored offer order for equal scores in the stable sort.
+
 	for (const member of eligible) {
 		const entry = quotes.get(member.model.id);
 		if (!entry) continue;
@@ -465,8 +462,7 @@ export function balanceRunnerProviders(
 			continue;
 		}
 		const payerSpent = payerExposure.get(member.payer) ?? 0;
-		// As in admission: a payer or account already past its ceiling takes
-		// no more work, free or not.
+
 		if (
 			member.payerBudgetMicros !== undefined &&
 			payerSpent + micros > member.payerBudgetMicros
@@ -513,9 +509,7 @@ export function balanceRunnerProviders(
 			quoteHash: entry.quote.quoteHash,
 		});
 	}
-	// The dispatcher orders by billed amount. Under `maximize-credits`,
-	// included minutes are spent before money; equal choices keep the order
-	// the operator authored the members in.
+
 	ranking.sort((left, right) => {
 		if (
 			input.policy.objective === "maximize-credits" &&

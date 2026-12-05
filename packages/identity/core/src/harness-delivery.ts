@@ -1,18 +1,3 @@
-/**
- * OpenDelivery port (hobo:delivery) — canary / staged rollouts / auto-rollback.
- * Built-in default reuses flag percentage + gateway-weighted traffic signal.
- * External Argo/Flagger adapters are ranked optionals (not required).
- *
- * Staged progressive strategies (ADR-0083 extension):
- * a stage may carry ordered target `groups` executed with bounded `concurrency`,
- * a `maxFailures` halt threshold, `approval` barriers (stage- or group-scoped),
- * and deterministic resume-from-halt (`resumeFrom` on `RolloutState`).
- * Percent-only stages advance the flag and gateway weights directly.
- * Every transition is an event in the engine journal and state is computed by
- * the pure `applyRolloutEvent` reducer, so `replayRolloutJournal` reconstructs
- * identical state from the journal by construction.
- */
-
 import { createHash, randomUUID } from "node:crypto";
 import { first, must } from "@hobo/core/total-access";
 import type { FeatureFlagPort } from "./feature-flag-store.js";
@@ -69,7 +54,7 @@ export type RolloutStage = Readonly<{
 		golden?: boolean;
 		guardrailMetric?: string;
 	}>;
-	/** Ordered target groups. An empty list defines a percent-only stage. */
+
 	groups?: readonly RolloutTargetGroup[];
 	/** Stage-default max parallel targets per group. */
 	concurrency?: number;

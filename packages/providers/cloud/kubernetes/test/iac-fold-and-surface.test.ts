@@ -1,32 +1,3 @@
-/**
- * The Kubernetes provider's capability surface, its yard spec rows and the
- * programs realize() emits. The local IaC-program check is in
- * `iac-program-local.test.ts` and the event-store fold's payload handling in
- * `yard-event-fold-payloads.test.ts`.
- *
- * The property that shapes this whole package is the **honest count of one
- * equivalence class**. Kubernetes natively provides compute — a Deployment
- * behind a Service — and nothing else. No database, no object store, no queue,
- * no cache. Those arrive through operators, which are third-party software
- * somebody installed into a cluster rather than something the Kubernetes API
- * offers. A row for one of them would make Matching answer `full` for a
- * capability that depends on software this provider cannot see, let alone
- * install; the deploy would then fail against a cluster that never had it.
- *
- * The Yard catalog is deliberately wider than that table, and that is not a
- * contradiction: a Job, a CronJob and a PersistentVolumeClaim are real
- * allocatable Kubernetes objects, they are simply not rows of the *cross-cloud*
- * equivalence table, which maps HoBo's ports onto a provider's headline
- * products. These tests pin both halves so neither gets "corrected" into the
- * other.
- *
- * The other property worth naming: **unresolved output references are caught at
- * emit time.** A program whose `${resources.x.outputs.y}` names a resource that
- * does not exist is one the engine fails to apply halfway through — after it has
- * created whatever came first. Rejecting it here makes that a refused program
- * rather than a partial deploy somebody has to reconcile by hand.
- */
-
 import type { ResourcePlan } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import { kubernetesYardSpec } from "../src/default-yard.js";

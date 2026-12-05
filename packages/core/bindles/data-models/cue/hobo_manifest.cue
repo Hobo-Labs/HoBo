@@ -62,7 +62,7 @@ import (
 	event?:           string
 }
 
-// @hobo/core validates the complete scoped policy before hosting admission.
+
 #ScopedBudgetPolicy: {
 	schemaVersion: "hobo.budget-policy/v1"
 	tenantId:      string & !=""

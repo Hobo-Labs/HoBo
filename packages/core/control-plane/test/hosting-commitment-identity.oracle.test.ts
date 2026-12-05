@@ -1,4 +1,3 @@
-/** The signed payload is the domain document written to the binding, at every nesting level. */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {

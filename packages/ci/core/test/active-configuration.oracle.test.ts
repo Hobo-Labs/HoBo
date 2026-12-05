@@ -1,4 +1,3 @@
-/** A live reservation keeps its payer and execution binding across policy edits. */
 import { clone, create, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fixture from "../data-models/fixtures/valid/configuration.json" with {

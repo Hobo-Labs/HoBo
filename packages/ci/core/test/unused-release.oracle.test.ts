@@ -1,8 +1,3 @@
-/**
- * An unclaimed, cancelled pipeline can return its bound to the shared ledger.
- * A parent commit can survive a lost or inconsistent acknowledgement. Retrying
- * the proof must converge the two journals to one release, even after restart.
- */
 import { join } from "node:path";
 import { clone, create } from "@bufbuild/protobuf";
 import {
@@ -418,8 +413,7 @@ oracleProperty({
 					? store.reserve(account, workflow, NOW)
 					: store.reservePipeline(account, pipeline, ["native"], NOW);
 			if (!lease) throw new Error("fixture did not acquire its shared hold");
-			// A workflow recovery worker reconstructing demand from a native lease
-			// would copy empty GitHub fields. This still cannot turn it into a job.
+
 			const job =
 				h === "workflow cancel"
 					? workflow

@@ -1,14 +1,3 @@
-/**
- * Planning with Yard binding authority (ADR-0157).
- *
- * The point of these tests is the wire that did not exist: the ADR-0151
- * capability-profile pipeline computed a winning product and its Yard-scoped
- * realization parameters, and nothing carried them onto the plan, so a
- * deployment driver could never act on a Yard's declared configuration. These
- * assert that the product and parameters now reach both the decision (the audit
- * trail) and the plan node (what gets built), and — just as important — that
- * a manifest with only a port leaves the native product undecided.
- */
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {

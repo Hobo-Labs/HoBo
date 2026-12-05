@@ -254,7 +254,6 @@ export type SandboxDiscoveryScope = Readonly<{
 	projectId: string;
 }>;
 
-/** Billing recovery queries the named resource under the intended team and project. */
 export async function discoverIsolatedSandbox(
 	name: string,
 	scope?: SandboxDiscoveryScope,

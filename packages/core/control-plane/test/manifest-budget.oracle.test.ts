@@ -1,4 +1,3 @@
-/** Only the typed, tenant-scoped manifest declaration can authorize a shared hosting budget. */
 import { readFileSync } from "node:fs";
 import { fromJsonString } from "@bufbuild/protobuf";
 import { ManifestParseError, parseManifest } from "@hobo/bindles";

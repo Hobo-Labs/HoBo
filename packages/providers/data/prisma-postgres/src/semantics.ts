@@ -1,24 +1,3 @@
-/**
- * The catalog record: a data-only Resource Definition.
- *
- * The `ResourceDefinitionSemantics` and `ResourceDefinition` shapes are
- * **mirrored structurally** here rather than imported from `@hobo/cloud`. This
- * follows the direction `@hobo/cloud` itself already sets — it declares
- * `RegistrableProvider` locally "so `src/` never imports the provider adapter"
- * — and keeps the dependency arrow pointing one way: a provider is a leaf, the
- * control plane consumes it. Importing the control plane from a provider would
- * make every provider transitively depend on the event store, the planner, and
- * identity, and it would make a provider unbuildable without them.
- *
- * The mirror is not a hope. `test/semantics.test.ts` asserts field-for-field
- * that this block satisfies the exported `ResourceDefinitionSemantics` contract
- * as `@hobo/cloud` documents it, and the same test walks
- * `RESOURCE_DEFINITION_SCHEMA` and the parse rules
- * `parseProfileDefinition` enforces.
- *
- * Everything below is data. No clock, no environment, no I/O — a definition is
- * something you can hash into a catalog digest.
- */
 import type {
 	BindleRuntime,
 	ClaimAtomicity,
@@ -43,7 +22,6 @@ import {
 	PRISMA_PROVIDER_ID,
 } from "./driver.js";
 
-/** Mirrors `@hobo/cloud`'s `RESOURCE_DEFINITION_SCHEMA`. */
 // public-contract: schema identity shared with Resource Definition consumers.
 export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
@@ -233,7 +211,6 @@ export function createPrismaClaimablePostgresSemantics(
 export const PRISMA_CLAIMABLE_POSTGRES_SEMANTICS: ProductSemantics =
 	createPrismaClaimablePostgresSemantics();
 
-/** Product declaration for manifest placement and capability-profile selection. */
 export type PrismaResourceDefinition = {
 	readonly id: string;
 	readonly providerId: string;
@@ -264,9 +241,6 @@ const POSTGRES_FEATURES: readonly string[] = [
 	"temporary",
 ];
 
-/**
- * The provider's Postgres port contract and its selection evidence.
- */
 export function createPrismaResourceDefinition(
 	overrides: PrismaSemanticsOverrides = {},
 ): PrismaResourceDefinition {

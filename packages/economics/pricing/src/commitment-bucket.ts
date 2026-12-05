@@ -66,7 +66,6 @@ export type AgreementCalendar = {
 	period: BillingPeriod | undefined;
 };
 
-// One balance can be scoped to multiple agreements only if they identify the same open bucket.
 export function commitmentBucket(
 	commitment: Commitment,
 	calendars: readonly AgreementCalendar[],

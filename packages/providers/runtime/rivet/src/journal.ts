@@ -244,7 +244,7 @@ export function createActorLocalJournal(
 		`INSERT OR IGNORE INTO hobo_actor_head(stream_id, revision, owner_epoch)
      SELECT ?, 0, 0 WHERE NOT EXISTS (SELECT 1 FROM hobo_events WHERE stream_id = ?)`,
 	);
-	// Native SQLite INTEGER values may use the full signed 64-bit range.
+
 	getHead.setReadBigInts(true);
 	function streamHead(streamId: string) {
 		insertHead.run(streamId, streamId);

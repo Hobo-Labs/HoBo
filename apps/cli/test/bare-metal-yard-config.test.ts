@@ -1,23 +1,3 @@
-/**
- * The local Yard's `yard.json` — parse, scaffold, init, open.
- *
- * `yard.json` is the first thing HoBo writes on a machine and the thing every
- * later command reads to learn where the durable log lives and which component
- * host to serve on. It is small, hand-editable, and load-bearing.
- *
- * **The parser refuses rather than defaults on identity fields.** Schema
- * version, kind, name, dataDir, and providerId all throw when wrong or
- * missing. A config that silently defaulted its `dataDir` would point a second
- * install at a different durable log than the one holding the user's
- * deployments — data loss that reads as "my deployments disappeared".
- *
- * Freshly scaffolded yards can default to the local runtime. Every saved
- * document must name its componentHost explicitly.
- *
- * **`init` refuses to overwrite without `--force`.** An existing `yard.json`
- * means first-run already happened, and re-scaffolding would point the machine
- * at a fresh empty dataDir while the old one still holds everything.
- */
 import {
 	existsSync,
 	mkdtempSync,

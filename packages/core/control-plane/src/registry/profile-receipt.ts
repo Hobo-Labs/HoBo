@@ -7,7 +7,6 @@ import {
 	ResourceDefinitionError,
 } from "./resource-definition.js";
 
-/** The selector's wire record plus the provider references used to authorize and realize its product. */
 export function semanticsDigestInput(definition: ResourceDefinition) {
 	const product = profileProduct(definition);
 	if (!product) return undefined;
@@ -25,7 +24,6 @@ export function semanticsDigestInput(definition: ResourceDefinition) {
 	};
 }
 
-/** Hash the profile graph and attributable products in registration-independent order. */
 export function profileCatalogHash(
 	definitions: readonly ResourceDefinition[],
 	profiles: CapabilityProfileRegistry,

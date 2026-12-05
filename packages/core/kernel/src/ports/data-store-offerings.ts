@@ -35,7 +35,6 @@ export type DataStoreOfferingId =
 	| "auth.identity-token"
 	| "tls.public-ca";
 
-/** Provider product IDs used to resolve engine and connection requirements. */
 export type DataStoreProvider =
 	| "sqlite-local"
 	| "cloudflare-d1"

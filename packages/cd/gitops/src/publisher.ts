@@ -280,7 +280,6 @@ export interface PublisherRegistry {
 	names(): readonly string[];
 }
 
-/** Look up the GitOps publisher by its configured target name. */
 export function createPublisherRegistry(
 	publishers: readonly Readonly<{
 		config: PublisherConfig;
