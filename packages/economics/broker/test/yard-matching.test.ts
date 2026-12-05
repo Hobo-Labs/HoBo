@@ -1,25 +1,3 @@
-/**
- * Deterministic Yard matching.
- *
- * `yard-placement.test.ts` covers the outcomes; this goes after the hard-filter
- * predicates individually, because they are what decides where a workload can
- * legally run and each one fails silently if it inverts.
- *
- * Two design properties are asserted directly rather than inferred:
- *
- * **Registration order never decides anything.** The whole point of
- * lexicographic specificity plus a stable-id tiebreak is that two brokers with
- * the same inventory reach the same answer. A matcher that quietly depended on
- * insertion order would still pass any test that fed the yards in one order, so
- * the ordering tests feed them both ways.
- *
- * **A capability may be declared on the yard *or* in its layout.** Every
- * requirement check consults both, and the fallbacks differ per predicate —
- * regions use a `region:` prefix, component hosts a `host:` prefix, plain
- * requirements neither. Those prefixes are easy to get wrong and impossible to
- * notice, so each is pinned on its own.
- */
-
 import { describe, expect, it } from "vitest";
 import { matchYard } from "../src/yard-placement/matching.js";
 import type {
