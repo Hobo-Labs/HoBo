@@ -8,17 +8,21 @@ import {
 } from "../../src/artifacts/filesystem.js";
 import { createArtifactStore } from "../../src/artifacts/index.js";
 import { createMemoryBackend } from "../../src/artifacts/memory.js";
-import { ARTIFACT_REASON, ArtifactStoreError } from "../../src/artifacts/reasons.js";
+import {
+	ARTIFACT_REASON,
+	ArtifactStoreError,
+} from "../../src/artifacts/reasons.js";
 import { createStoreOver } from "../../src/artifacts/store.js";
 import {
 	artifactStoreTests,
- collect,
+	collect,
+	rejection as expectRejection,
 	type Harness,
 	META,
-	rejection as expectRejection,
 } from "./backend-suite.js";
 
-const rejection = (promise: Promise<unknown>) => expectRejection(promise, ArtifactStoreError);
+const rejection = (promise: Promise<unknown>) =>
+	expectRejection(promise, ArtifactStoreError);
 artifactStoreTests("memory", memoryHarness, ArtifactStoreError);
 artifactStoreTests("filesystem", filesystemHarness, ArtifactStoreError);
 

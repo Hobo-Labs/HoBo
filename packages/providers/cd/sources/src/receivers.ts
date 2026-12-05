@@ -1,5 +1,5 @@
-import type { RegistrySources } from "@hobo/cd-core";
 import { createHmac } from "node:crypto";
+import type { RegistrySources } from "@hobo/cd-core";
 import {
 	field,
 	gitKey,

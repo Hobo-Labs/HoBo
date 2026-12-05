@@ -43,12 +43,13 @@ export function createFileInvoiceLedger(dataDir: string): InvoiceLedger {
 	if (existsSync(path)) {
 		const lines = readFileSync(path, "utf8").split("\n").filter(Boolean);
 		for (const line of lines) {
+			let invoice: Invoice;
 			try {
-
-				cache.push(JSON.parse(line) as Invoice);
+				invoice = JSON.parse(line);
 			} catch {
 				continue;
 			}
+			cache.push(invoice);
 		}
 	}
 	return {

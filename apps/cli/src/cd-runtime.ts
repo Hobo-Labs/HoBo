@@ -71,6 +71,7 @@ import {
 } from "@hobo/cd-core/promotion";
 import { createDriftPolicy } from "@hobo/cd-core/reconcile";
 import { definitionDigest } from "@hobo/cd-core/sources";
+import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
 import { registrySources } from "@hobo/cd-package-registries/sources";
 import {
 	ociStructuredScopePayload,
@@ -78,7 +79,6 @@ import {
 	releaseFreightRefusalOf,
 	releaseFreightStructuredFromFields,
 } from "@hobo/cd-release";
-import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
 import { readS3ArtifactSelection } from "@hobo/cd-s3";
 import {
 	RUNNER_FLEET_BINDLE,
@@ -89,7 +89,6 @@ import {
 	runnerHostRealizationParameters,
 } from "@hobo/ci-gh-actions/runner-host";
 import { GithubPagesRefusal } from "@hobo/cloud-github";
-import { GITHUB_APP_CREDENTIAL_SCHEME } from "@hobo/secrets-locators/github-app";
 import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
 import type { PolicyPack } from "@hobo/contracts";
 import {
@@ -107,6 +106,7 @@ import {
 	type PrincipalRef,
 	ResolverError,
 } from "@hobo/core";
+import { GITHUB_APP_CREDENTIAL_SCHEME } from "@hobo/secrets-locators/github-app";
 import type { Yard } from "@hobo/yards";
 import { agentRealizer } from "./cd-agent.js";
 import {

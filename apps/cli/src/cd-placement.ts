@@ -14,7 +14,6 @@ import {
 	type VercelClient,
 	type VercelFetch,
 } from "@hobo/cloud-vercel/deployment-client";
-import { relayServiceOf } from "@hobo/yard-vercel";
 import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
 import {
 	createInProcessExecutor,
@@ -28,6 +27,7 @@ import {
 import type { TrustedVault } from "@hobo/core";
 import { PULUMI_PROGRAM_DRIVER } from "@hobo/iac-pulumi";
 import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secrets-claim-adapters";
+import { relayServiceOf } from "@hobo/yard-vercel";
 import type { Yard } from "@hobo/yards";
 import { relayYardRegistryProvider } from "./ci-relay-delivery.js";
 import {

@@ -38,7 +38,7 @@ export async function collect(store: ArtifactStore): Promise<Digest[]> {
 
 export async function rejection(
 	promise: Promise<unknown>,
- ErrorType: typeof ArtifactStoreError = ArtifactStoreError,
+	ErrorType: typeof ArtifactStoreError = ArtifactStoreError,
 ): Promise<ArtifactStoreError> {
 	try {
 		await promise;
@@ -49,8 +49,13 @@ export async function rejection(
 	throw new Error("expected an ArtifactStoreError");
 }
 
-export function artifactStoreTests(backend: string, harness: () => Harness, ErrorType: typeof ArtifactStoreError = ArtifactStoreError) {
- const checkRejection = (promise: Promise<unknown>) => rejection(promise, ErrorType);
+export function artifactStoreTests(
+	backend: string,
+	harness: () => Harness,
+	ErrorType: typeof ArtifactStoreError = ArtifactStoreError,
+) {
+	const checkRejection = (promise: Promise<unknown>) =>
+		rejection(promise, ErrorType);
 	describe(`artifact store (${backend} backend)`, () => {
 		it("addresses bytes by their sha256 digest and returns them intact", async () => {
 			const h = harness();
@@ -155,8 +160,11 @@ export function artifactStoreTests(backend: string, harness: () => Harness, Erro
 			const h = harness();
 			const ref = await h.store.put(bytesOf("x"), META, context());
 			expect(
-				(await checkRejection(h.store.delete(pinned(ref.digest), " ", context())))
-					.code,
+				(
+					await checkRejection(
+						h.store.delete(pinned(ref.digest), " ", context()),
+					)
+				).code,
 			).toBe(ARTIFACT_REASON.configInvalid);
 			const unparsed: Digest = "sha256:XYZ";
 			expect((await checkRejection(h.store.get(unparsed))).code).toBe(

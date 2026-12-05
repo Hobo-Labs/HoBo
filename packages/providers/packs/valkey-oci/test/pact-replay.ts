@@ -16,12 +16,12 @@
  * contract.
  */
 import { SecretRefError, SecretValue } from "@hobo/manifest-bindings";
-import { parseSecretRef } from "@hobo/secrets-locators";
 import {
 	isPackError,
 	type PackSecretResolverPort,
 	type ProcessRunner,
 } from "@hobo/packs-framework";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import {
 	buildValkeyBinding,

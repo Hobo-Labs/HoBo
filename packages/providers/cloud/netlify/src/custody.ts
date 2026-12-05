@@ -7,10 +7,10 @@
  * on this package carries a {@link SecretRef} — no record, receipt, fact, event,
  * or error is ever offered the URL itself.
  */
-import {
-	type ParsedSecretRef,
-	type SecretRef,
-	type SecretValue,
+import type {
+	ParsedSecretRef,
+	SecretRef,
+	SecretValue,
 } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
 

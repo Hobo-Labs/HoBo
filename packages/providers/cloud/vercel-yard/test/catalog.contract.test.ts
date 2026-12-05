@@ -10,7 +10,7 @@ for (const interaction of pact.interactions) {
 			interaction.request.contents.content,
 		);
 		expect([{ name, providerId, regions, contract }]).toEqual(
-			interaction.response.map(message => message.contents.content),
+			interaction.response.map((message) => message.contents.content),
 		);
 	});
 }

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { providerFreeRunnerMinutes } from "../../../providers/ci/runner-catalog/src/provider-allocation.js";
 import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
+import { providerFreeRunnerMinutes } from "../../../providers/ci/runner-catalog/src/provider-allocation.js";
 import { AccountSchema, OfferSchema } from "../src/_generated/ci_pb.js";
 import { route } from "../src/routing.js";
 

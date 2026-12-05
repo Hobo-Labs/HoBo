@@ -45,7 +45,10 @@ export const NOW = 1_700_000_000_000;
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export const registry = createCapabilityProfileRegistry([...STANDARD_CAPABILITY_PROFILES, CONVEX_PROFILE_DESCRIPTOR]);
+export const registry = createCapabilityProfileRegistry([
+	...STANDARD_CAPABILITY_PROFILES,
+	CONVEX_PROFILE_DESCRIPTOR,
+]);
 export const connectivity = createConnectivityRegistry(STANDARD_CONNECTIVITY);
 
 type ProductSeed = {

@@ -1,5 +1,7 @@
 import { useProviderRegions } from "../../../../scripts/test/fixtures/provider-region-scope.js";
+
 useProviderRegions();
+
 import assert from "node:assert/strict";
 import type { PrincipalRef } from "@hobo/core";
 import { describe, test } from "vitest";

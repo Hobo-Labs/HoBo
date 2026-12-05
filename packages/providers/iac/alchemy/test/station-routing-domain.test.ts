@@ -152,9 +152,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 			flipWindowMs: decodeNonNegativeMs(86_400_000),
 			maxSwapsPerWindow: decodePositiveSwapLimit(1),
 		};
-		const budgetReason = NonEmptyReason.make(
-			"incumbent-credits-exhausted",
-		);
+		const budgetReason = NonEmptyReason.make("incumbent-credits-exhausted");
 		const healthy10 = NonEmptyReason.make("p99 18ms, 0% 5xx");
 		const healthy50 = NonEmptyReason.make("p99 20ms, 0% 5xx");
 		const healthy100 = NonEmptyReason.make("p99 21ms, 0% 5xx");

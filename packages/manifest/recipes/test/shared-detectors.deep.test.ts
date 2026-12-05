@@ -1,4 +1,3 @@
-import { findStandardRecipe } from "./catalog.js";
 /**
  * The deep tier of this package's redaction tests (`pnpm run test:deep`): the
  * differential against what it replaced at full size, every pattern it adds
@@ -10,13 +9,13 @@ import {
 	repeatedTo,
 } from "@hobo/redaction-test-harness/linear-time";
 import { describe, it } from "vitest";
-
 import {
 	assertOfferIsSecretFree,
 	buildDeploymentOffer,
 	compileRecipe,
 	type DeploymentOffer,
 } from "../src/index.js";
+import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	compileInputFor,

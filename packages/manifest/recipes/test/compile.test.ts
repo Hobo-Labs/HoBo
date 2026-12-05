@@ -1,6 +1,4 @@
-import { findStandardRecipe, STANDARD_SOLUTION_RECIPES } from "./catalog.js";
 import { describe, expect, it } from "vitest";
-
 import {
 	compileRecipe,
 	DEFAULT_RECIPE_POLICY,
@@ -10,6 +8,7 @@ import {
 	type RecipeCompilationAccepted,
 	type SolutionRecipe,
 } from "../src/index.js";
+import { findStandardRecipe, STANDARD_SOLUTION_RECIPES } from "./catalog.js";
 import {
 	CATALOG,
 	CATALOG_DIGEST,

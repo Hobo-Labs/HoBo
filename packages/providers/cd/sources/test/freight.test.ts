@@ -1,6 +1,6 @@
 // FreightSources end to end over recorded fixtures: every Accept bullet of
 // WP2 and the §10 rows WP2 owns are named tests here.
-import { registrySources } from "@hobo/cd-package-registries/sources";
+
 import { createHmac } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import type {
@@ -29,6 +29,7 @@ import {
 	SOURCE_METRIC,
 	webhookSecretRef,
 } from "@hobo/cd-core/sources";
+import { registrySources } from "@hobo/cd-package-registries/sources";
 import type { HttpTransport, JsonObject } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import { encode, isRecord } from "../../../../cd/core/src/sources/json.js";

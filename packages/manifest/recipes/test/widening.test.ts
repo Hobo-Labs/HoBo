@@ -1,4 +1,3 @@
-import { findStandardRecipe } from "./catalog.js";
 /**
  * No silent widening. Every case is a line in `widening.cases.jsonl`.
  *
@@ -23,6 +22,7 @@ import {
 	type SolutionRecipeInput,
 	WIDENING_KINDS,
 } from "../src/index.js";
+import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG,
 	CATALOG_DIGEST,

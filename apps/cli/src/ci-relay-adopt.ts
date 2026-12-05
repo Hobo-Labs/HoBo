@@ -19,13 +19,13 @@
 // and a temporary journal; no live Vercel or GitHub lane runs here.
 
 import type { VercelAdoptedDeployment } from "@hobo/cloud-vercel";
-import { relayServiceOf } from "@hobo/yard-vercel";
 import { type CommandResult, compileProjectManifest } from "@hobo/commands";
 import {
 	createBoundedFetchTransport,
 	guardTransport,
 	type HttpTransport,
 } from "@hobo/core";
+import { relayServiceOf } from "@hobo/yard-vercel";
 import type { DeliveryModule } from "./cd-delivery-module.js";
 import { loadDeliveryFile } from "./cd-delivery-module.js";
 import { envCredentials } from "./cd-runtime.js";

@@ -7,10 +7,12 @@ import {
 	isForbiddenSecretEnvKey,
 	looksLikeSecretEnvValue,
 } from "@hobo/secrets-locators/env-delivery";
+
 export {
 	isForbiddenSecretEnvKey,
 	looksLikeSecretEnvValue,
 } from "@hobo/secrets-locators/env-delivery";
+
 import { isJsonString } from "./json.js";
 
 export type BindingDeliveryReason = Readonly<{

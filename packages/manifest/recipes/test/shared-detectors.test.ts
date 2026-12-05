@@ -1,4 +1,3 @@
-import { findStandardRecipe } from "./catalog.js";
 /**
  * The offer scan's JWT and private-key detectors are the shared ones
  * (`@hobo/provider-redaction`). Its own JWT detector started again at
@@ -10,7 +9,6 @@ import { findStandardRecipe } from "./catalog.js";
  * growth measurements and the full-size differential (`pnpm run test:deep`).
  */
 import { describe, expect, it } from "vitest";
-
 import {
 	assertOfferIsSecretFree,
 	buildDeploymentOffer,
@@ -18,6 +16,7 @@ import {
 	type DeploymentOffer,
 	OfferSecretLeakError,
 } from "../src/index.js";
+import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	compileInputFor,

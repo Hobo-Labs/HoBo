@@ -65,7 +65,6 @@ import {
 	refusedEnvKeyReason,
 	refusedEnvValueReason,
 } from "@hobo/cloud-vercel/vercel-env-policy";
-import { relayServiceOf } from "@hobo/yard-vercel";
 import {
 	BINDLE_SOURCE_CANDIDATES,
 	type CommandResult,
@@ -84,6 +83,7 @@ import {
 	type ParsedSecretStoreBinding,
 } from "@hobo/secrets-claim-adapters";
 import { githubActionsJwtSource } from "@hobo/secrets-infisical";
+import { relayServiceOf } from "@hobo/yard-vercel";
 import type { Yard } from "@hobo/yards";
 import {
 	type VercelGitDeploymentPlan,

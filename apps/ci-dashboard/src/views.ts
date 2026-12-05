@@ -17,8 +17,8 @@ import {
 	orderAutoSize,
 	orderRetryPolicy,
 	type RunnerStepKey,
-	skipsUnhealthy,
 	runnerOrderCatalog,
+	skipsUnhealthy,
 	stepKey,
 } from "@hobo/ci-core/runner-order";
 import { ago, duration, escapeHtml, minutes, percent, utc } from "./format.js";

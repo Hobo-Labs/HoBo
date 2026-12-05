@@ -6,9 +6,7 @@
 import { create } from "@bufbuild/protobuf";
 import type { HttpTransport, TransportRequest } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-import {
-	createPackageRegistryDriver,
-} from "../../../providers/cd/package-registries/src/sources.js";
+import { createPackageRegistryDriver } from "../../../providers/cd/package-registries/src/sources.js";
 import {
 	ArtifactKind,
 	SubscriptionKind as Kind,

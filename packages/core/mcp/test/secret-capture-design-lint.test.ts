@@ -11,8 +11,7 @@ const PAGE = renderSecretCaptureHtml({
 	ticket: {
 		ticketId: "cap_AAAAAAAAAAAAAAAAAAAAAA",
 		name: "DEPLOY_TOKEN",
-		label:
-			"Deployment token </script><script>alert(1)</script>&>\u2028\u2029",
+		label: "Deployment token </script><script>alert(1)</script>&>\u2028\u2029",
 		purpose: "The deploy workflow deploys the relay with it.",
 		charset: "printable-line",
 		maxBytes: 4096,

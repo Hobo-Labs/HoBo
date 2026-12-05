@@ -1,4 +1,3 @@
-
 // public-contract: the closed HTTP method vocabulary a resolver may issue.
 import { isJsonNumber, isJsonString, type JsonValue } from "../json.js";
 

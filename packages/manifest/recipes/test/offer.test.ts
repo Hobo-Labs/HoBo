@@ -1,6 +1,4 @@
-import { findStandardRecipe } from "./catalog.js";
 import { describe, expect, it } from "vitest";
-
 import {
 	acceptOffer,
 	assertOfferIsSecretFree,
@@ -16,6 +14,7 @@ import {
 	type SolutionRecipe,
 	verifyAcceptance,
 } from "../src/index.js";
+import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	capabilityFor,

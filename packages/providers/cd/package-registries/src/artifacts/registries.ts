@@ -1,4 +1,3 @@
-
 import type { ArtifactRef, ReasonRecord } from "@hobo/cd-core";
 import {
 	ARTIFACT_REASON,

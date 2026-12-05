@@ -166,7 +166,9 @@ describe("artifacts.cue", () => {
 				coordinate: "https://bot:pw@registry.example/app",
 			}),
 		).toBe(false);
-		expect(vets("#ArtifactRef", { ...objectOf(ok), ecosystem: "bad id" })).toBe(false);
+		expect(vets("#ArtifactRef", { ...objectOf(ok), ecosystem: "bad id" })).toBe(
+			false,
+		);
 		expect(vets("#ArtifactRef", { ...objectOf(ok), ecosystem: "hex" })).toBe(
 			true,
 		);

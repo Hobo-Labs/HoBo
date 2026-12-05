@@ -8,7 +8,12 @@ import {
 	createArtifactStore,
 	createArtifactVerifier,
 } from "@hobo/cd-core/artifacts";
-import { context, MemoryEventStore, T0, TENANT } from "@hobo/cd-core/testing/artifacts";
+import {
+	context,
+	MemoryEventStore,
+	T0,
+	TENANT,
+} from "@hobo/cd-core/testing/artifacts";
 import { describe, expect, it } from "vitest";
 import {
 	type HttpInteraction,

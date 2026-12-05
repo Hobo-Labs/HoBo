@@ -6,7 +6,11 @@ import {
 	type Decimal,
 	parseDecimal,
 } from "@hobo/economics-pricing";
-import { isProviderYard, type ProviderYard, yardToContract } from "@hobo/stations/yard";
+import {
+	isProviderYard,
+	type ProviderYard,
+	yardToContract,
+} from "@hobo/stations/yard";
 import {
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,

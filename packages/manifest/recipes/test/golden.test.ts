@@ -1,10 +1,7 @@
-import { STANDARD_SOLUTION_RECIPES } from "./catalog.js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-
 import { describe, expect, it } from "vitest";
-
 import {
 	buildDeploymentOffer,
 	compileRecipe,
@@ -12,6 +9,7 @@ import {
 	type RecipeCompilationAccepted,
 	type SolutionRecipe,
 } from "../src/index.js";
+import { STANDARD_SOLUTION_RECIPES } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	compileInputFor,

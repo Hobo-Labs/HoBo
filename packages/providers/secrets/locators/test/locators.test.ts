@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSecretRef, redactSecretRef } from "../src/index.js";
+
 describe("provider secret locators", () => {
 	it.each([
 		"vault://tenant/database/primary#password",

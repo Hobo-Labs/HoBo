@@ -91,9 +91,9 @@ import {
 	promotionIdFor,
 } from "@hobo/cd-core/promotion";
 import { createInProcessTransport } from "@hobo/cd-core/reconcile";
+import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
 import { registrySources } from "@hobo/cd-package-registries/sources";
 import { releaseDiagnostics } from "@hobo/cd-release";
-import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
 import { readS3ArtifactSelection } from "@hobo/cd-s3";
 import { VERCEL_GIT_BLOCKED_STATES } from "@hobo/cloud-vercel";
 import {

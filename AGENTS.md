@@ -25,6 +25,11 @@ over conflicting repository workflow guidance.
   green, the pull request may enter the merge queue. Any gate failure sends it
   back to draft for in-place fixes on the same branch; mark it ready again to
   re-run CI—do not open a new pull request to fix that branch's failing gates.
+- When a pull request moves or removes a workspace package, check the CI scope
+  with `git diff --name-only origin/main...HEAD | node scripts/ci/affected-lanes.mts --base=origin/main`.
+  An output of `--filter=*` selects every workspace for build, typecheck, lint,
+  unit, schema, and consumer contract checks. The full command lives in the
+  [CI Fabric workflow](.github/workflows/hobo-ci.yml).
 - Before ending an action request, compare the current user goal with the
   actual result and evidence. Continue any known, safe, authorized action that
   advances essential unfinished work; a partial merge, a failed approach,

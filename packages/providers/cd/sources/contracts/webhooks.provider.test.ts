@@ -1,4 +1,3 @@
-import { registrySources } from "@hobo/cd-package-registries/sources";
 import { create } from "@bufbuild/protobuf";
 import {
 	FreightSourceRecordSchema,
@@ -12,6 +11,7 @@ import {
 	createSubscriptionDrivers,
 	webhookSecretRef,
 } from "@hobo/cd-core/sources";
+import { registrySources } from "@hobo/cd-package-registries/sources";
 import { describe, expect, it } from "vitest";
 import {
 	encode,

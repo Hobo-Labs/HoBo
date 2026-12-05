@@ -9,10 +9,10 @@ import {
 import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
 import { lazyEgressFetch } from "@hobo/ci";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
-import { relayServiceOf } from "@hobo/yard-vercel";
 import { type CommandResult, compileProjectManifest } from "@hobo/commands";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secrets-claim-adapters";
+import { relayServiceOf } from "@hobo/yard-vercel";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
 import { relayAdoptDeadline } from "./ci-relay-adopt.js";
 import {

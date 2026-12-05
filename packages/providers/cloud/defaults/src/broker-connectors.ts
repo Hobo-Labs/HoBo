@@ -1,1 +1,4 @@
-export { YARD_GENERATION_CONNECTORS, BROKER_CONNECTOR_DEFINITIONS } from "@hobo/cloud-catalog/broker";
+export {
+	BROKER_CONNECTOR_DEFINITIONS,
+	YARD_GENERATION_CONNECTORS,
+} from "@hobo/cloud-catalog/broker";
