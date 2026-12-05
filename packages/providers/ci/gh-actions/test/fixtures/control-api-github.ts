@@ -17,6 +17,7 @@ import {
 	type OnboardingGithubPort,
 	parseOnboardingPlan,
 } from "../../src/onboarding.js";
+import { githubCiProviders } from "../../src/provider-contracts.js";
 import { LeaseStore } from "../../src/store.js";
 
 const Interaction = z.object({
@@ -249,7 +250,7 @@ export async function controlHttp(
 			directory = mkdtempSync(join(tmpdir(), "hobo-ci-control-"));
 			file = join(directory, "relay.sqlite");
 		}
-		ledger = new SqliteCiStore(file);
+		ledger = new SqliteCiStore(file, { providers: githubCiProviders });
 		store = new LeaseStore(file);
 	}
 	if (!store.configuration())

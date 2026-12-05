@@ -802,8 +802,6 @@ export type IacProgram = Message<"hobo.cloud.IacProgram"> & {
   provider: string;
 
   /**
-   * iac driver: pulumi | terraform | container | ...
-   *
    * @generated from field: string driver = 5;
    */
   driver: string;

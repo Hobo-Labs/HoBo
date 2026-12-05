@@ -1,17 +1,4 @@
-/**
- * Portable capability bindings.
- *
- * Provisioning a database does not decide how a Worker, a Vercel function, an
- * OCI container, a VM, a WASM component, or a local process consumes it. The
- * product emits a binding; a runtime-specific connectivity implementation
- * projects that binding into the workload. Those are separate decisions, and
- * keeping them separate is what makes Hyperdrive a connectivity implementation
- * rather than a database provider.
- *
- * Shape borrows from the Service Binding specification (servicebinding.io)
- * without its Kubernetes CRD model: abstract binding type plus optional
- * concrete provider, many bindings per workload, indirect secret locators.
- */
+import { isString } from "./resolution.js";
 import type { ParsedSecretRef, SecretRef } from "./secret-ref.js";
 
 export const BINDING_PROTOCOLS = [
@@ -24,15 +11,13 @@ export const BINDING_PROTOCOLS = [
 	"amqp",
 	"nats",
 	"mqtt",
-	"convex",
 ] as const;
 
-export type BindingProtocol = (typeof BINDING_PROTOCOLS)[number];
+export type BindingProtocol = string;
 
 /** First-party binding profile identifiers. Open for extension. */
 export const STANDARD_BINDING_PROFILES = [
 	"binding.postgresql/v1",
-	"binding.neon-serverless/v1",
 	"binding.redis-rest/v1",
 	"binding.redis-protocol/v1",
 	"binding.http/v1",
@@ -40,7 +25,6 @@ export const STANDARD_BINDING_PROFILES = [
 	"binding.s3/v1",
 	"binding.service-files/v1",
 	"binding.wasi-config/v1",
-	"binding.convex/v1",
 ] as const;
 
 /** Non-secret address metadata. A hostname is not a credential. */
@@ -123,6 +107,15 @@ export function parseCapabilityBinding(
 		);
 	}
 	for (const endpoint of input.endpoints) {
+		if (
+			!isString(endpoint.protocol) ||
+			!/^[a-z][a-z0-9+.-]*$/u.test(endpoint.protocol)
+		) {
+			throw new CapabilityBindingError(
+				"INVALID_CAPABILITY_BINDING",
+				`binding ${input.id} endpoint protocol must be a protocol identifier`,
+			);
+		}
 		if (CREDENTIAL_IN_HOSTNAME.test(endpoint.addressRef.host)) {
 			throw new CapabilityBindingError(
 				"INVALID_CAPABILITY_BINDING",
@@ -175,12 +168,6 @@ export function parseCapabilityBinding(
 	return parsed;
 }
 
-/**
- * A runtime-specific projection of a binding into a workload.
- *
- * `cloudflare.postgres.hyperdrive/v1` and `vercel.postgres.environment-ref/v1`
- * consume the same `binding.postgresql/v1`; only the projection differs.
- */
 export type ConnectivityImplementation = {
 	readonly id: string;
 	/** Binding profiles this implementation can consume. */
