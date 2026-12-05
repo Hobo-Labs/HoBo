@@ -1,6 +1,5 @@
 import type { HealthSource } from "@hobo/cd-core";
 
-import { HealthSourceKind } from "@hobo/cd-core";
 import {
 	byKey,
 	cohortSelector,
@@ -31,7 +30,7 @@ export function prometheusStepSeconds(fromMs: number, toMs: number): number {
 export function createPrometheusSource(deps: SourceDeps): HealthSource {
 	return {
 		kind: healthSourceIds.PROMETHEUS,
-		legacyKind: HealthSourceKind.EXTENSION_1,
+
 		async query(input) {
 			const { query } = input;
 			const endpoint = httpsEndpoint(query);

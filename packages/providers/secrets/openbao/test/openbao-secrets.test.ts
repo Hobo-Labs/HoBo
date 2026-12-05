@@ -131,7 +131,7 @@ describe("@hobo/secrets-openbao residual SecretsPort", () => {
 		await port.put("API_KEY", "broker-only-secret");
 		const result = await resolveConfigEntry({
 			name: "API_KEY",
-			sensitive: true,
+			sensitivity: "sensitive" as const,
 			preferredSource: "provider-federation",
 			allowedSources: ["provider-federation"],
 			secretsPort: port,

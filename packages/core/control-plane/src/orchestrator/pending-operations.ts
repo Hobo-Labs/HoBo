@@ -43,10 +43,7 @@ export async function pendingOrchestrationBarriers(
 	ctx: {
 		readonly deploymentId: string;
 		readonly tenant: string;
-		readonly executor?: Pick<
-			ResourceActorDeps["executor"],
-			"driver" | "legacyDriver"
-		>;
+		readonly executor?: Pick<ResourceActorDeps["executor"], "driver">;
 		readonly verifyResume?: ResourceActorDeps["verifyResume"];
 	},
 ): Promise<PendingResourceOperation[]> {

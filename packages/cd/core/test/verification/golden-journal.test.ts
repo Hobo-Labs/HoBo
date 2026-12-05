@@ -62,7 +62,6 @@ async function record(name: string): Promise<readonly GoldenEvent[]> {
 		sources: [
 			{
 				kind: "PROMETHEUS",
-				legacyKind: HealthSourceKind.EXTENSION_1,
 				query: (input) => source.query(input),
 			},
 		],
@@ -70,6 +69,12 @@ async function record(name: string): Promise<readonly GoldenEvent[]> {
 		http: new ScriptedTransport(() => json(200, {})).transport,
 	});
 	const spec = name === "canary-worse" ? comparisonSpec() : thresholdSpec();
+	for (const check of [...spec.thresholds, ...spec.comparisons]) {
+		if (check.query?.source === HealthSourceKind.EXTENSION_1) {
+			check.query.source = HealthSourceKind.UNSPECIFIED;
+			check.query.sourceRef = "PROMETHEUS";
+		}
+	}
 	const id = await engine.start(
 		{
 			spec,

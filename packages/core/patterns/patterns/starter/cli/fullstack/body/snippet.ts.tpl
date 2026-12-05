@@ -1,1 +1,2 @@
-export const template = "fullstack";
+
+export const template = "starter.cli.fullstack";

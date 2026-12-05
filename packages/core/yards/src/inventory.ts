@@ -1,3 +1,4 @@
+export type { CampContract } from "@hobo/camps";
 export {
 	BuilderError,
 	type BuilderErrorCode,
@@ -25,7 +26,6 @@ export {
 	type YardSlots,
 } from "./define.js";
 export {
-	type CampContract,
 	isYard,
 	TOPOLOGY_CONTRACT_VERSION,
 	type Yard,

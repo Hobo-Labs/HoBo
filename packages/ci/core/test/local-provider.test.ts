@@ -63,6 +63,8 @@ describe("local workstation offers", () => {
 		const lease = create(LeaseSchema, {
 			accountId: account.id,
 			offerId: "dev-machine",
+			provider: "local",
+			providerAccountId: "developer-workstation",
 			state: "uncertain",
 			reservedMinutes: 10,
 		});
@@ -139,7 +141,7 @@ describe("local workstation offers", () => {
 					timeZone: "UTC",
 				},
 				routing: {
-					strategy: "lowest-total-incremental-cost",
+					strategy: "min-cost",
 					noEligibleProvider: "queue",
 					unknownAllocation: "zero",
 				},

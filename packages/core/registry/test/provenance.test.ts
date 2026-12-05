@@ -81,8 +81,8 @@ function statementFor(digest: string) {
 		],
 		predicateType: "https://slsa.dev/provenance/v1",
 		predicate: {
-			builder: { id: "https://builder.example/hobo" },
-			buildType: "https://builder.example/hobo/bundle@v1",
+			runDetails: { builder: { id: "https://builder.example/hobo" } },
+			buildDefinition: { buildType: "https://builder.example/hobo/bundle@v1" },
 		},
 	};
 }
@@ -201,7 +201,28 @@ describe("parseProvenanceStatement", () => {
 		expect(parsed.statement.predicate.builderId).toBe(
 			"https://builder.example/hobo",
 		);
+		expect(parsed.statement.predicate.buildType).toBe(
+			"https://builder.example/hobo/bundle@v1",
+		);
 		expect(parsed.statement.subject[0]?.sha256).toBe("a".repeat(64));
+	});
+
+	const statement = statementFor(`sha256:${"a".repeat(64)}`);
+	const { buildDefinition, runDetails } = statement.predicate;
+	it.each([
+		{ buildDefinition },
+		{ runDetails },
+		{ runDetails: { builder: { id: " " } }, buildDefinition },
+		{ runDetails, buildDefinition: { buildType: false } },
+		{ runDetails, buildDefinition: { buildType: "" } },
+		{ builder: runDetails.builder, buildType: buildDefinition.buildType },
+		{ ...statement.predicate, builder: runDetails.builder },
+		{ ...statement.predicate, buildType: "https://other.example/build" },
+	])("rejects missing, malformed, and ambiguous SLSA v1 build fields", (predicate) => {
+		expect(parseProvenanceStatement({ ...statement, predicate })).toEqual({
+			ok: false,
+			errors: [{ code: "invalid-predicate", message: expect.any(String) }],
+		});
 	});
 
 	it("rejects unsupported types, missing subjects, and builder-less predicates", () => {

@@ -1,4 +1,3 @@
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-shape-in-symbol-names, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: these are the established legacy provider-selection and public CampShape compatibility contracts. */
 export const TOPOLOGY_CONTRACT_VERSION = "hobo.topology-objects/v1" as const;
 
 /** Provider-neutral JSON value for resolver/resource config (no secrets). */
@@ -58,12 +57,7 @@ export interface Camp {
 	readonly name: string;
 	readonly env: string;
 	readonly envType: string;
-	/**
-	 * Which segment of the workload this Camp is, when it is one of the named
-	 * tiers. Optional because a Camp predates the vocabulary and because a
-	 * workload may segment on an axis the standard tiers do not name; absent
-	 * means "untiered", never "app".
-	 */
+
 	readonly tier?: string;
 	readonly require: readonly string[];
 	readonly prefer: readonly string[];
@@ -90,10 +84,9 @@ export interface Camp {
 }
 
 export interface CampConfig {
-	/** Optional stable identity when a Camp is independently declared in
-	 * multiple Yards. Otherwise the first placement assigns one. */
-	readonly logicalId?: string;
 	readonly envType?: string;
+
+	readonly logicalId?: string;
 	/** One of `CAMP_TIERS`; stated, never inferred from the Camp's name. */
 	readonly tier?: string;
 	readonly require?: readonly string[];
@@ -104,11 +97,11 @@ export interface CampConfig {
 	readonly runtimeRequirements?: readonly string[];
 }
 
-export interface CampShape {
-	readonly id?: string;
+export interface CampContract {
+	readonly id: string;
+	readonly env: string;
+	readonly envType: string;
 	readonly logicalId?: string;
-	readonly env?: string;
-	readonly envType?: string;
 	readonly require: readonly string[];
 	readonly prefer: readonly string[];
 	readonly labels: Readonly<Record<string, string>>;

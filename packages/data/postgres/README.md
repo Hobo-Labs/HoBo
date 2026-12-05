@@ -828,7 +828,7 @@ nearly spent until its period resets, so it is not a place to go back to.
 
 **The budget is not decided here.** `checkBudget` is injected and is asked,
 only when every fact is known, whether a period with a given cost bound and
-projected use is affordable. `@hobo/ci-vercel` wires it to
+projected use is affordable. `@hobo/relay` wires it to
 `evaluateBudgetPolicy` from `@hobo/core`. This package cannot import it: the
 neutrality test pins its one runtime dependency.
 
@@ -1067,7 +1067,7 @@ pnpm --filter @hobo/data-postgres run test
 
 Offline and deterministic by default; no database is started and no clock is
 read (the fleet takes `nowMs` as an argument; its SQL runs against real
-PostgreSQL in `@hobo/ci-vercel`'s gated tests). The lanes pin, among other
+PostgreSQL in `@hobo/relay`'s gated tests). The lanes pin, among other
 things: a SQLite/D1-shaped candidate never satisfies `data.postgres/v1` while
 Neon-shaped and Prisma-shaped candidates do; every argv builder rejects each
 injection class in every interpolated field; the

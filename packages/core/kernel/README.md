@@ -190,10 +190,7 @@ Traffic routing follows the same boundary: `parseRoutingPlan` produces a deeply
 frozen `RoutingPlan` with branded plan/backend/Station identifiers, while
 `TrafficRoutingParseError` rejects malformed plans before adapters see them.
 The routing port carries the ID supplied by each installed adapter. Apply-result
-protobuf records write `provider_id` as a string at tag 8. Tag 2 preserves the
-numeric provider value on older records. For those records and older ProtoJSON
-enum names, `resolveLegacyRoutingProvider(record)` in `@hobo/cloud-defaults`
-recovers the original ID.
+protobuf records write `provider_id` as a string at tag 8.
 `parseTrafficRoutingPlanRecord` and `toTrafficRoutingPlanRecord` reconcile the
 generated protobuf record/JSON enums with that frozen domain view; protobuf's
 absent scalar/list defaults normalize optional `degraded`/`notes` to `false`/`[]`.

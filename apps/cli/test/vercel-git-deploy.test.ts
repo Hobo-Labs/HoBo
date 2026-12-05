@@ -425,11 +425,11 @@ describe("createVercelClient.createDeployment from a git reference (scripted tra
 	it("sends project settings for a git deployment only when given", async () => {
 		const { fetch, sent } = scripted({ [POST_DEPLOY]: [DEPLOYED] });
 		await gitProvider(fetch, {
-			gitArtifact: { ...GIT, rootDirectory: "packages/providers/ci/vercel" },
+			gitArtifact: { ...GIT, rootDirectory: "apps/relay" },
 		}).apply(programFor("dep-root"));
 
 		expect(first(sent).init.body).toBe(
-			'{"name":"hobo-ci","project":"hobo-ci","gitSource":{"type":"github","org":"example","repo":"hobo","ref":"main"},"projectSettings":{"rootDirectory":"packages/providers/ci/vercel"}}',
+			'{"name":"hobo-ci","project":"hobo-ci","gitSource":{"type":"github","org":"example","repo":"hobo","ref":"main"},"projectSettings":{"rootDirectory":"apps/relay"}}',
 		);
 	});
 

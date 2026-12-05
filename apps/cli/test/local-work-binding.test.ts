@@ -102,7 +102,7 @@ it("refuses startup when a budget manifest appears after initial admission", asy
 		const manifest = {
 			schema: "hobo.manifest/v1",
 			componentHost: { kind: "wasm", version: "1" },
-			policy: { budget: { hardLimitUsd: 1 } },
+			policy: { spendCapUsd: 1 },
 			resources: {
 				app: {
 					type: "component.v1",

@@ -1,4 +1,4 @@
-import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-defaults/broker-connectors";
+import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-catalog/broker";
 /**
  * Tests for the provider-owned Yard event-store fold resolvers.
  *

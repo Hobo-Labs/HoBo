@@ -14,6 +14,10 @@ import {
 	route,
 } from "@hobo/ci-core";
 import {
+	ciQueueDeadlineOpen,
+	compareCiUsageInstants,
+} from "@hobo/ci-core/store";
+import {
 	addFinancialMilliseconds,
 	ceilFinancialMinutes,
 	compareFinancialTime,
@@ -1121,7 +1125,7 @@ export class HostedRelay {
 		return lease ? `reserved:${lease.id}` : "waiting-for-budget-or-capacity";
 	}
 	private queuedDemand(lease: Lease): Job {
-		const offer = providerOffer(this.account(lease), lease);
+		const offer = providerOffer(this.account(lease), lease, githubCiProviders);
 		return create(JobSchema, {
 			id: lease.jobId,
 			runId: lease.originalRunId,
@@ -1132,7 +1136,7 @@ export class HostedRelay {
 			name: lease.jobName,
 			memoryClass: lease.memoryClass,
 			memoryMb: lease.memoryMb,
-			labels: queuedDemandLabels(lease.provider, offer.backend, offer.runsOn, [
+			labels: queuedDemandLabels(lease.provider, offer.backend, lease.runsOn, [
 				"hobo",
 			]),
 			action: "queued",
@@ -1142,7 +1146,7 @@ export class HostedRelay {
 	}
 	private async launchEligible(lease: Lease): Promise<boolean> {
 		const account = this.account(lease);
-		const offer = providerOffer(account, lease);
+		const offer = providerOffer(account, lease, githubCiProviders);
 		const now = this.now();
 		let bound: string;
 		try {
@@ -1151,14 +1155,16 @@ export class HostedRelay {
 			return false;
 		}
 		if (
-			this.queueExpired(lease.queueDeadlineAt) ||
+			!ciQueueDeadlineOpen(lease.queueDeadlineAt, now) ||
 			!offer.enabled ||
-			(offer.backend !== "" && offer.backend !== "gh-actions") ||
+			offer.backend !== "gh-actions" ||
 			!offer.bridgeAcknowledged ||
 			offer.provider !== lease.provider ||
+			offer.runsOn !== lease.runsOn ||
 			offer.priceMicrosPerMinute !== lease.priceMicrosPerMinute ||
 			account.maxRuntimeMinutes + account.startupMinutes !==
 				lease.reservedMinutes ||
+			compareCiUsageInstants(offer.validUntil, lease.freeValidUntil) !== 0 ||
 			(lease.reservedFreeMinutes > 0 &&
 				(!validFinancialTime(lease.freeValidUntil) ||
 					compareFinancialTime(lease.freeValidUntil, bound) < 0))
@@ -1189,17 +1195,13 @@ export class HostedRelay {
 		);
 	}
 	private queueExpired(deadline: string): boolean {
-		return (
-			deadline !== "" &&
-			(!Number.isFinite(Date.parse(deadline)) ||
-				Date.parse(deadline) <= Date.parse(this.now()))
-		);
+		return !ciQueueDeadlineOpen(deadline, this.now());
 	}
 	/** A reserved host has no external side effect yet, so a preferred host can
 	 * replace it. Already dispatched and uncertain hosts must never be moved. */
 	private async hasCheaperHost(lease: Lease): Promise<boolean> {
 		const account = this.account(lease);
-		const offer = providerOffer(account, lease);
+		const offer = providerOffer(account, lease, githubCiProviders);
 		const others = (await this.options.store.accountLeases(account.id)).filter(
 			(entry) => entry.id !== lease.id,
 		);
@@ -1226,7 +1228,7 @@ export class HostedRelay {
 						entry.enabled &&
 						(isIsolatedHostOffer(offer)
 							? isIsolatedHostOffer(entry)
-							: !entry.backend || entry.backend === "gh-actions"),
+							: entry.backend === "gh-actions"),
 				})),
 			},
 			others,
@@ -1895,7 +1897,11 @@ export class HostedRelay {
 					continue;
 				}
 				const connection = this.binding(candidate);
-				const offer = providerOffer(this.account(candidate), candidate);
+				const offer = providerOffer(
+					this.account(candidate),
+					candidate,
+					githubCiProviders,
+				);
 				const isolatedHost = isIsolatedHostOffer(offer);
 				const label = servedRunnerLabel(currentJob.labels);
 				this.servedRunnerLabels.set(
@@ -2001,7 +2007,7 @@ export class HostedRelay {
 							ref: connection.bridgeRef,
 							inputs: {
 								lease_id: lease.id,
-								runs_on: offer.runsOn,
+								runs_on: candidate.runsOn,
 								timeout_minutes: String(lease.reservedMinutes),
 							},
 						}),
@@ -2102,8 +2108,7 @@ export class HostedRelay {
 		if (
 			host.status !== "in_progress" ||
 			host.labels.length !== 1 ||
-			host.labels[0]?.toLowerCase() !==
-				providerOffer(this.account(lease), lease).runsOn.toLowerCase()
+			host.labels[0]?.toLowerCase() !== lease.runsOn.toLowerCase()
 		)
 			throw new Error("unexpected provider host");
 		if (!(await this.launchEligible(lease)) || lease.hostRunId !== 0)
@@ -2255,13 +2260,14 @@ export class HostedRelay {
 			lease.repository,
 			hostRunId,
 		);
-		const offer = providerOffer(this.account(lease), lease);
+
+		providerOffer(this.account(lease), lease, githubCiProviders);
 		if (
 			host.status !== "completed" ||
 			!host.started_at ||
 			!host.completed_at ||
 			host.labels.length !== 1 ||
-			host.labels[0]?.toLowerCase() !== offer.runsOn.toLowerCase()
+			host.labels[0]?.toLowerCase() !== lease.runsOn.toLowerCase()
 		)
 			throw new Error("host shutdown not established");
 		const checkedAt = this.now();

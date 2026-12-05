@@ -44,6 +44,7 @@ import "list"
  if engine != _|_ {kind: "kubernetes", pool?: _|_}
  if kind == "agent37" {pool: #CiPolicyAgent37Pool}
  if kind != "agent37" {pool?: _|_}
+ if kind == "vercel" {location: "vercel" | "local" | "remote"}
  if kind != "vercel" {location?: _|_}
  ...
 }

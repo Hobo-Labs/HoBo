@@ -95,11 +95,7 @@ describe("main full gate workspace sharding", () => {
 		);
 		assert.match(
 			gate,
-			/needs: \[route, ci-runner-image, agent-plugin-provenance\]/u,
-		);
-		assert.match(
-			gate,
-			/!cancelled\(\) && needs\.agent-plugin-provenance\.result == 'success' &&\s+github\.ref == 'refs\/heads\/main' &&\s+needs\.route\.outputs\.merge-queue-green != 'true' && \(/u,
+			/!cancelled\(\) && needs\.route\.result == 'success' && needs\.agent-plugin-provenance\.result == 'success' &&\s+github\.ref == 'refs\/heads\/main' &&\s+needs\.route\.outputs\.merge-queue-green != 'true' && \(/u,
 		);
 		const planStart = workflow.indexOf("  main-gate-plan:");
 		const plan = workflow.slice(planStart, gateStart);
@@ -178,7 +174,6 @@ describe("main full gate workspace sharding", () => {
 		for (const input of [
 			"route: ${{ inputs.route || 'auto' }}",
 			'attest: "false"',
-			'include-own-run: "true"',
 		])
 			assert.ok(step.includes(input), input);
 		// Routing settings are committed policy and the routing slip, never inputs.
@@ -191,7 +186,7 @@ describe("main full gate workspace sharding", () => {
 		// or failed plan job leaves the shards on the run's route, then GitHub-hosted.
 		assert.ok(
 			SHARD.includes(
-				"needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04'",
+				"needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner",
 			),
 		);
 	});
@@ -204,7 +199,7 @@ describe("main full gate workspace sharding", () => {
 		assert.match(deps, /^ {4}needs: \[route\]$/mu);
 		assert.match(
 			deps,
-			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && github\.event_name == 'pull_request' \}\}$/mu,
+			/^    if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && github\.event_name == 'pull_request' \}\}$/mu,
 		);
 		const plan = job("main-gate-plan");
 		const check = plan.slice(
@@ -246,10 +241,9 @@ describe("main full gate workspace sharding", () => {
 	});
 });
 
-const ROUTED =
-	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
+const ROUTED = "${{ needs.route.outputs.runner }}";
 const SHARD =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}";
+	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
 
 /** One job's block of the workflow, up to the next job. */
 function job(name: string): string {

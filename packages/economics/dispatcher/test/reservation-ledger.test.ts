@@ -205,16 +205,6 @@ describe("reserve", () => {
 		expect(result.reservation?.reservedCost).toBe(0.08);
 	});
 
-	it("reserves against an account that does not exist in the ledger", () => {
-		const ledger = createReservationLedger(ledgerView([]));
-		const result = reserveOn(ledger);
-		expect(result.ok).toBe(true);
-		expect(result.reservation?.consumption).toEqual({
-			freeHeadroom: 0,
-			credits: [],
-		});
-	});
-
 	it("defaults units to 1", () => {
 		const ledger = createReservationLedger(ledgerView([account()]));
 		const result = ledger.reserve({
@@ -455,10 +445,12 @@ describe("release", () => {
 		).toBe("job cancelled");
 	});
 
-	it("releases cleanly when the account has since vanished from the ledger", () => {
-		const ledger = createReservationLedger(ledgerView([]));
+	it("rejects a restored ledger with an outstanding reservation whose account disappeared", () => {
+		const ledger = createReservationLedger(ledgerView([account()]));
 		reserveOn(ledger);
-		expect(ledger.release({ reservationId: "r-1" }).ok).toBe(true);
+		expect(() =>
+			createReservationLedger({ ...ledger.snapshot(), accounts: [] }),
+		).toThrow("outstanding reservation has no matching provider account");
 	});
 
 	it("marks the reservation released rather than expired", () => {

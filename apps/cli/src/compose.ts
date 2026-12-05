@@ -110,7 +110,6 @@ import {
 	createPulumiAutomationAdapter,
 	createPulumiAutomationApiEngine,
 	createPulumiCliAutomationEngine,
-	PULUMI_PROGRAM_DRIVER,
 } from "@hobo/iac-pulumi";
 import {
 	createLocalStreamer,
@@ -702,11 +701,11 @@ function createYardRuntimeOverStore(
 			) ||
 			Boolean(environment.VERCEL_TOKEN));
 	return {
+		deployment: { kind: "cloud" },
 		hostingBudgetRequired,
 		store,
 		actorHost: createInMemoryActorHost(),
 		executor: createInProcessExecutor({
-			legacyDriver: PULUMI_PROGRAM_DRIVER,
 			// Env-gated backend selection (see `selectIacProvider`): REAL Vercel when
 			// `VERCEL_TOKEN` is set, in-memory Pulumi-backed provider otherwise.
 			iac: selectIacProvider({
