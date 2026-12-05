@@ -13,8 +13,8 @@ import {
 	type TrustRecord,
 	TrustRecordSchema,
 	type WitnessedEnvelope,
-} from "@hobo/fleet";
-import { signEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { signEnvelope } from "@hobo/fleet-core/keys";
 
 // public-contract: the journal event of a trust-record change (§7.5).
 const TRUST_ROTATED = "fleet.TrustRotated";

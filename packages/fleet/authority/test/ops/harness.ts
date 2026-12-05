@@ -17,11 +17,11 @@ import {
 	TrustRecordSchema,
 	type WitnessedEnvelope,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { createAuditChain, createWitness } from "@hobo/fleet/audit";
-import { signEnvelope } from "@hobo/fleet/keys";
-import { createMemoryBus } from "@hobo/fleet/testing";
-import type { SecretsPort } from "@hobo/identity";
+} from "@hobo/fleet-core";
+import { createAuditChain, createWitness } from "@hobo/fleet-core/audit";
+import { signEnvelope } from "@hobo/fleet-core/keys";
+import { createMemoryBus } from "@hobo/fleet-core/testing";
+import type { SecretsPort } from "@hobo/identity-core";
 import type { RotatableKey } from "../../src/ops/index.js";
 import { signWithSeed } from "../../src/ops/nkeys.js";
 import {

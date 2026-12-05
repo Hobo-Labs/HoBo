@@ -1,4 +1,4 @@
-# Observation (`@hobo/fleet/observation`, lane L03)
+# Observation (`@hobo/fleet-core/observation`, lane L03)
 
 Signed observations, fit, one-active eligibility, ranking and claim turns,
 fleet views and verdicts, and the reliability ledger (observations, capacity and reliability). Moved
@@ -43,7 +43,7 @@ current, active member as serving when it is `LIVE`, or `UNHEALTHY` with a
 `PRESSURE`, `STORAGE` or `DRAINING` refusal; a refusing member's slots never
 count.
 
-`packages/fleet/core/src/verdict-wire.ts` (`@hobo/fleet/verdict-wire`) parses the
+`packages/fleet/core/src/verdict-wire.ts` (`@hobo/fleet-core/verdict-wire`) parses the
 verdict route's protobuf JSON for the route job. It has no imports and loads
 with `node --experimental-strip-types` before anything is installed; a
 missing, stale, overlong or unreadable verdict is `undefined`.

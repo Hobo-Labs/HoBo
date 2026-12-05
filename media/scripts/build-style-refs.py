@@ -24,7 +24,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-PARALLAX = ROOT / "site" / "public" / "parallax"
+PARALLAX = ROOT / "apps" / "site" / "public" / "parallax"
 GROUND = (0, 255, 0, 255)
 
 

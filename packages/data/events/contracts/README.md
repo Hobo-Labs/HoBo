@@ -1,4 +1,4 @@
-# @hobo/events — contract evidence
+# @hobo/data-events — contract evidence
 
 Executable PACT boundary for the reactive-streams gateway, lifted from the
 data-plane epic proof:

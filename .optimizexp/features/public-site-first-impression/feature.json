@@ -13,7 +13,7 @@
   ],
   "driver": "web",
   "surfaces": [
-    "site/src/pages/index.astro",
+    "apps/site/src/pages/index.astro",
     "/guide/getting-started/"
   ],
   "tags": [

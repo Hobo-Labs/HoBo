@@ -1,6 +1,6 @@
-# `@hobo/cd/boundary` — CDEvents, CloudEvents webhooks, notifications
+# `@hobo/cd-core/boundary` — CDEvents, CloudEvents webhooks, notifications
 
-Owner: WP16 (ADR-0182: C6, D17). Export: `@hobo/cd/boundary`.
+Owner: WP16 (ADR-0182: C6, D17). Export: `@hobo/cd-core/boundary`.
 
 Status leaves HoBo CD as open standards, so no CI, observability vendor or
 chat tool is required to follow a delivery.
@@ -51,7 +51,7 @@ chat tool is required to follow a delivery.
 ## Architecture
 
 - **Parse, don't validate.** Journal bodies are parsed into the generated
-  protobuf records (`fromJson` with the `@hobo/cd` schemas); only those parsed
+  protobuf records (`fromJson` with the `@hobo/cd-core` schemas); only those parsed
   derived types reach the projector, and a body that does not parse is
   skipped. Every outgoing event is a `CdEvent` that has passed
   `assertCdEvent`, so an event the pinned schema would refuse cannot be
@@ -105,7 +105,7 @@ chat tool is required to follow a delivery.
 - PACT: `test/boundary/cdevents-webhook.pact.json` (consumer `HoboCdBoundary`,
   provider `CloudEventsWebhookReceiver`): accepted, rejected signature,
   overloaded then accepted.
-- I11: `test/boundary/neutral-core.test.ts` scans every `@hobo/cd` source
+- I11: `test/boundary/neutral-core.test.ts` scans every `@hobo/cd-core` source
   outside `adapters/` and `verification/sources/` for forbidden imports and
   vendor-named types.
 

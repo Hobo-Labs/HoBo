@@ -4,14 +4,14 @@ import {
 	createResolvedDeploymentSet,
 	DEPLOYMENT_PLAN_SCHEMA,
 	type ResolvedDeploymentSet,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type {
 	ActorLeaseHost,
 	EventEnvelope,
 	EventPosition,
 	ReadAllOptions,
 } from "@hobo/core";
-import { createSagaStepEmittedEvent, defineSaga } from "@hobo/events";
+import { createSagaStepEmittedEvent, defineSaga } from "@hobo/data-events";
 import {
 	type DeltaRecord,
 	DeltaRecordSchema,

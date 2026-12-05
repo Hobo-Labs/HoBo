@@ -5,7 +5,7 @@ import {
 	OptimisticSequenceConflictError,
 	StaleFenceError,
 } from "@hobo/core";
-import { runJournalConformance } from "@hobo/fleet/testing";
+import { runJournalConformance } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { runEventStoreConformance } from "../../../../testing/conformance/src/suites/eventstore.js";
 import {

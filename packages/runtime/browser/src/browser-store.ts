@@ -16,7 +16,7 @@ import { PersistenceUnavailableError } from "@hobo/core";
 import {
 	createMemoryNodeSqliteDriver,
 	SqliteJournal,
-} from "@hobo/storage-sqlite";
+} from "@hobo/data-eventstore-sqlite";
 import { detectBrowserPersistence, hasOpfs } from "./detect.js";
 import type { JsonValue } from "./json.js";
 import type {

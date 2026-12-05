@@ -50,7 +50,7 @@ Negotiation: `prefer` → partial with `missing`/`fallbacks`; `require` → none
 
 Provider packages export `*_TRAFFIC_ROUTING_PROFILE` for Matching.
 
-Built-in profiles: `BUILTIN_TRAFFIC_ROUTING_PROFILES` from `@hobo/connectivity`.
+Built-in profiles: `BUILTIN_TRAFFIC_ROUTING_PROFILES` from `@hobo/fleet-connectivity`.
 
 ## Custom provider checklist
 
@@ -81,7 +81,7 @@ import {
   resolveTrafficRouting,
   type TrafficRoutingProviderProfile,
 } from "@hobo/core";
-import { BUILTIN_TRAFFIC_ROUTING_PROFILES } from "@hobo/connectivity";
+import { BUILTIN_TRAFFIC_ROUTING_PROFILES } from "@hobo/fleet-connectivity";
 
 const result = resolveTrafficRouting(BUILTIN_TRAFFIC_ROUTING_PROFILES, {
   features: ["lb.weighted", "lb.lifecycle"],

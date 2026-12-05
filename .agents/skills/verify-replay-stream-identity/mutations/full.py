@@ -41,7 +41,7 @@ for name, filename, before, after, count, index in cases:
   start = offset - len(before)
   target.write_text(original[:start] + after + original[offset:])
   env = {**os.environ, 'REPLAY_STREAM_VERIFY_PACKAGE_ROOT': str(scratch)}
-  result = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
+  result = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
   output = result.stdout
   if (result.returncode == 0 or 'FAIL  test/replay/stream-identity.test.ts >' not in output
       or 'AssertionError' not in output or 'Failed Suites' in output
@@ -49,6 +49,6 @@ for name, filename, before, after, count, index in cases:
    raise RuntimeError(f'{name}: expected a real-code assertion failure:\n{output[:10000]}\n...\n{output[-3000:]}')
   print(f'Expected full-skill real-code failure: {name}', flush=True)
 
-restored = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, timeout=900)
+restored = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, timeout=900)
 if restored.returncode: raise SystemExit(f'restored skill failed: {restored.returncode}')
 print('Restored full skill passed', flush=True)

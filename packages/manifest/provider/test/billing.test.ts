@@ -1,5 +1,5 @@
 import { toJson } from "@bufbuild/protobuf";
-import { catalogHashOf, PricingCatalogSchema } from "@hobo/pricing";
+import { catalogHashOf, PricingCatalogSchema } from "@hobo/economics-pricing";
 import { describe, expect, it } from "vitest";
 import { describePricingSupport, toPricingCatalog } from "../src/index.js";
 import { example, mustParse } from "./support/example.js";
@@ -120,7 +120,7 @@ auth:
 	});
 });
 
-describe("lowered catalogs rate through @hobo/pricing", () => {
+describe("lowered catalogs rate through @hobo/economics-pricing", () => {
 	it("hardware, metered: 2.5 GPU-hours at 1.80/hour", () => {
 		expect(
 			billed(lowering(), "gpu-a1", "on-demand", {

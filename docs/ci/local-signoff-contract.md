@@ -97,7 +97,7 @@ reported both unknown and available are malformed.
 
 `--policy-current` is the operator's assertion that the enabled live offers,
 their execution backends, desired policy, and running routing configuration
-match the trusted base. The [local guide](../../packages/ci/gh-actions/LOCAL-DEVELOPMENT.md#local-signoff-in-fleet-routing)
+match the trusted base. The [local guide](../../packages/providers/ci/gh-actions/LOCAL-DEVELOPMENT.md#local-signoff-in-fleet-routing)
 explains the separate sources to inspect; an account status or offer response
 alone does not establish the full comparison. If it cannot be verified, omit
 the flag and local signoff waits. The base SHA used for this decision must also

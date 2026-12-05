@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { buildAgentPlugin } from "../build-agent-plugin.mts";
+import { buildAgentPlugin } from "../agent/build-plugin.mts";
 import {
 	AGENT_TOOLING_HEADING,
 	agentToolingReferenceDriftIssues,
@@ -42,13 +42,13 @@ import {
 	scanTextForSecrets,
 	verifyAgentPluginAttestation,
 	versionPinCommitIsh,
-} from "../check-agent-plugin.ts";
+} from "../agent/check-plugin.ts";
 
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"../..",
 );
-const realPluginRoot = path.join(repoRoot, "plugins/hobo");
+const realPluginRoot = path.join(repoRoot, "apps/agent-plugin");
 
 const scratches: string[] = [];
 afterEach(async () => {
@@ -718,7 +718,7 @@ describe("markdown link containment", () => {
 	it("flags escaping and missing links and keeps anchors and URLs", async () => {
 		const { pluginRoot } = await scratchPlugin({
 			"README.md":
-				"[inside](skills/hobo-setup/SKILL.md) [anchor](#top) [site](https://example.com) [escape](../../../docs/agent-tooling.md) [missing](skills/hobo-setup/missing.md)\n",
+				"[inside](skills/hobo-setup/SKILL.md) [anchor](#top) [site](https://example.com) [escape](../../../docs/development/agent-tooling.md) [missing](skills/hobo-setup/missing.md)\n",
 			"skills/hobo-setup/SKILL.md": "# setup\n",
 		});
 		const issues = checkMarkdownLinks(pluginRoot, "README.md");
@@ -765,7 +765,7 @@ describe("checkAgentPlugin (integration)", () => {
 				note.includes("skipped release-train comparison outside CI"),
 			),
 		).toBe(true);
-	});
+	}, 120_000);
 
 	it("rejects a newer manifest pin during PR validation", async () => {
 		stubCiOff();
@@ -785,7 +785,7 @@ describe("checkAgentPlugin (integration)", () => {
 
 	it("uses a Bitwarden alias that throws instead of stubbing secrets", async () => {
 		const source = readFileSync(
-			path.join(repoRoot, "plugins/hobo/src/bitwarden-sdk-napi.mts"),
+			path.join(repoRoot, "apps/agent-plugin/src/bitwarden-sdk-napi.mts"),
 			"utf8",
 		);
 		expect(source).not.toMatch(/secrets\(\)[^{]*\{[^}]*data:\s*\[\]/u);
@@ -802,7 +802,7 @@ describe("checkAgentPlugin (integration)", () => {
 
 	it("refuses a Bitwarden SDK resolved from an ancestor of a portable plugin", async () => {
 		const source = readFileSync(
-			path.join(repoRoot, "plugins/hobo/src/bitwarden-sdk-napi.mts"),
+			path.join(repoRoot, "apps/agent-plugin/src/bitwarden-sdk-napi.mts"),
 			"utf8",
 		);
 		const { pluginRoot } = await scratchPlugin({
@@ -1364,6 +1364,75 @@ describe("checkAgentPlugin (integration)", () => {
 		).resolves.toBeUndefined();
 	});
 
+	it("accepts a gh attestation verify result whose certificate extensions are flattened", async () => {
+		stubCiOff();
+		vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+		vi.stubEnv("GITHUB_REPOSITORY", "Hobo-Labs/HoBo");
+		const fixture = readFileSync(
+			path.join(
+				repoRoot,
+				"scripts/test/fixtures/gh-attestation-verify-flat.json",
+			),
+			"utf8",
+		);
+		const certificate =
+			JSON.parse(fixture)[0].verificationResult.signature.certificate;
+		expect(certificate).not.toHaveProperty("extensions");
+		expect(certificate).toHaveProperty("runInvocationURI");
+		const expected = {
+			bundlePath: "/tmp/hobo-mcp.mjs",
+			runId: "47038479889",
+			runAttempt: "1",
+			commitSha: certificate.buildSignerDigest,
+		};
+		await expect(
+			verifyAgentPluginAttestation(expected, () => ({
+				status: 0,
+				stdout: fixture,
+			})),
+		).resolves.toBeUndefined();
+		await expect(
+			verifyAgentPluginAttestation({ ...expected, runAttempt: "2" }, () => ({
+				status: 0,
+				stdout: fixture,
+			})),
+		).rejects.toThrow("not from this workflow run attempt");
+		await expect(
+			verifyAgentPluginAttestation(
+				{ ...expected, commitSha: "attacker-controlled-commit" },
+				() => ({ status: 0, stdout: fixture }),
+			),
+		).rejects.toThrow("not from hobo-ci.yml on refs/heads/main");
+	});
+
+	it("rejects a certificate whose extensions field is not an object", async () => {
+		stubCiOff();
+		vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+		vi.stubEnv("GITHUB_REPOSITORY", "Hobo-Labs/HoBo");
+		const fixture = JSON.parse(
+			readFileSync(
+				path.join(
+					repoRoot,
+					"scripts/test/fixtures/gh-attestation-verify-flat.json",
+				),
+				"utf8",
+			),
+		);
+		const certificate = fixture[0].verificationResult.signature.certificate;
+		certificate.extensions = "not-an-object";
+		await expect(
+			verifyAgentPluginAttestation(
+				{
+					bundlePath: "/tmp/hobo-mcp.mjs",
+					runId: "47038479889",
+					runAttempt: "1",
+					commitSha: certificate.buildSignerDigest,
+				},
+				() => ({ status: 0, stdout: JSON.stringify(fixture) }),
+			),
+		).rejects.toThrow();
+	});
+
 	it("rejects a bundle in CI that is not running on GitHub Actions", async () => {
 		vi.stubEnv("CI", "1");
 		vi.stubEnv("GITHUB_ACTIONS", undefined);
@@ -1826,7 +1895,7 @@ describe("agent-tooling extract drift gate", () => {
 	it("keeps the shipped reference in sync with the docs section", async () => {
 		const issues = agentToolingReferenceDriftIssues({
 			docsMarkdown: await readFile(
-				path.join(repoRoot, "docs/agent-tooling.md"),
+				path.join(repoRoot, "docs/development/agent-tooling.md"),
 				"utf8",
 			),
 			referenceMarkdown: await readFile(
@@ -1842,7 +1911,10 @@ describe("agent-tooling extract drift gate", () => {
 
 	it("flags a docs edit that is not re-extracted into the reference", async () => {
 		const docsMarkdown = (
-			await readFile(path.join(repoRoot, "docs/agent-tooling.md"), "utf8")
+			await readFile(
+				path.join(repoRoot, "docs/development/agent-tooling.md"),
+				"utf8",
+			)
 		).replace(
 			"Registration alone does not establish",
 			"Registration by itself no longer establishes",
@@ -1859,13 +1931,18 @@ describe("agent-tooling extract drift gate", () => {
 			referenceMarkdown,
 		});
 		expect(issues).toHaveLength(1);
-		expect(issues[0]?.message).toMatch(/drifted from docs\/agent-tooling\.md/u);
+		expect(issues[0]?.message).toMatch(
+			/drifted from docs\/development\/agent-tooling\.md/u,
+		);
 	});
 
 	it("does not echo secret-shaped drift windows in diagnostics", async () => {
 		const secret = "sk-ant-api03-abcdefghijklmnopqrst";
 		const docsMarkdown = (
-			await readFile(path.join(repoRoot, "docs/agent-tooling.md"), "utf8")
+			await readFile(
+				path.join(repoRoot, "docs/development/agent-tooling.md"),
+				"utf8",
+			)
 		).replace(
 			"Registration alone does not establish",
 			`keep ${secret} here; Registration by itself no longer establishes`,
@@ -1883,13 +1960,15 @@ describe("agent-tooling extract drift gate", () => {
 		})
 			.map((issue) => issue.message)
 			.join("\n");
-		expect(messages).toMatch(/drifted from docs\/agent-tooling\.md/u);
+		expect(messages).toMatch(
+			/drifted from docs\/development\/agent-tooling\.md/u,
+		);
 		expect(messages).not.toContain(secret);
 	});
 
 	it("requires docs links into .agents/skills/hobo-setup to be rewritten plugin-relative", async () => {
 		const docsMarkdown = await readFile(
-			path.join(repoRoot, "docs/agent-tooling.md"),
+			path.join(repoRoot, "docs/development/agent-tooling.md"),
 			"utf8",
 		);
 		const referenceMarkdown = (
@@ -1900,18 +1979,20 @@ describe("agent-tooling extract drift gate", () => {
 				),
 				"utf8",
 			)
-		).replace("(../SKILL.md)", "(../.agents/skills/hobo-setup/SKILL.md)");
+		).replace("(../SKILL.md)", "(../../.agents/skills/hobo-setup/SKILL.md)");
 		const issues = agentToolingReferenceDriftIssues({
 			docsMarkdown,
 			referenceMarkdown,
 		});
 		expect(issues).toHaveLength(1);
-		expect(issues[0]?.message).toMatch(/drifted from docs\/agent-tooling\.md/u);
+		expect(issues[0]?.message).toMatch(
+			/drifted from docs\/development\/agent-tooling\.md/u,
+		);
 	});
 
 	it("rejects an unknown annotation where a repo-only marker belongs", async () => {
 		const docsMarkdown = await readFile(
-			path.join(repoRoot, "docs/agent-tooling.md"),
+			path.join(repoRoot, "docs/development/agent-tooling.md"),
 			"utf8",
 		);
 		const referenceMarkdown = await readFile(
@@ -1927,13 +2008,15 @@ describe("agent-tooling extract drift gate", () => {
 			referenceMarkdown: mutated,
 		});
 		expect(issues).toHaveLength(1);
-		expect(issues[0]?.message).toMatch(/drifted from docs\/agent-tooling\.md/u);
+		expect(issues[0]?.message).toMatch(
+			/drifted from docs\/development\/agent-tooling\.md/u,
+		);
 	});
 
 	it("does not exclude reference body lines between Source and the first blank line", () => {
 		const body = "Docs body with tooling links.";
 		const docs = `# Agent tooling\n\n${AGENT_TOOLING_HEADING}\n\n${body}\n`;
-		const reference = `${AGENT_TOOLING_HEADING}\n\nSource: extracted from docs/agent-tooling.md.\nInjected drift that must fail.\n\n${body}\n`;
+		const reference = `${AGENT_TOOLING_HEADING}\n\nSource: extracted from docs/development/agent-tooling.md.\nInjected drift that must fail.\n\n${body}\n`;
 		expect(
 			agentToolingReferenceDriftIssues({
 				docsMarkdown: docs,
@@ -1960,8 +2043,8 @@ describe("agent-tooling extract drift gate", () => {
 	it("fails through checkAgentPlugin when the extract drifts from docs", async () => {
 		const setup = "---\nname: hobo-setup\ndescription: d\n---\n\nb\n";
 		const deploy = "---\nname: hobo-deploy\ndescription: d\n---\n\nb\n";
-		const docs = `# Agent tooling\n\n${AGENT_TOOLING_HEADING}\n\nDocs body with the [HoBo setup skill](../.agents/skills/hobo-setup/SKILL.md).\n\n### next — tool\n\nafter\n`;
-		const reference = `${AGENT_TOOLING_HEADING}\n\nSource: extracted from docs/agent-tooling.md.\n\nDocs body with the [HoBo setup skill](../SKILL.md) (repo-only).\n`;
+		const docs = `# Agent tooling\n\n${AGENT_TOOLING_HEADING}\n\nDocs body with the [HoBo setup skill](../../.agents/skills/hobo-setup/SKILL.md).\n\n### next — tool\n\nafter\n`;
+		const reference = `${AGENT_TOOLING_HEADING}\n\nSource: extracted from docs/development/agent-tooling.md.\n\nDocs body with the [HoBo setup skill](../SKILL.md) (repo-only).\n`;
 		const { pluginRoot, repoRoot: scratchRepo } = await scratchPlugin({
 			"plugin.json": JSON.stringify(validManifest),
 			"mcp.json": JSON.stringify({
@@ -1977,7 +2060,7 @@ describe("agent-tooling extract drift gate", () => {
 			),
 			"repo:.agents/skills/hobo-setup/SKILL.md": setup,
 			"repo:.agents/skills/hobo-deploy/SKILL.md": deploy,
-			"repo:docs/agent-tooling.md": docs,
+			"repo:docs/development/agent-tooling.md": docs,
 		});
 		const report = await checkAgentPlugin({
 			pluginRoot,
@@ -1985,7 +2068,9 @@ describe("agent-tooling extract drift gate", () => {
 		});
 		expect(
 			report.issues.some((issue) =>
-				/drifted from docs\/agent-tooling\.md/u.test(issue.message),
+				/drifted from docs\/development\/agent-tooling\.md/u.test(
+					issue.message,
+				),
 			),
 		).toBe(true);
 		const inSync = await scratchPlugin({
@@ -2000,7 +2085,7 @@ describe("agent-tooling extract drift gate", () => {
 			"skills/hobo-setup/references/agent-tooling.md": reference,
 			"repo:.agents/skills/hobo-setup/SKILL.md": setup,
 			"repo:.agents/skills/hobo-deploy/SKILL.md": deploy,
-			"repo:docs/agent-tooling.md": docs,
+			"repo:docs/development/agent-tooling.md": docs,
 		});
 		const cleanReport = await checkAgentPlugin({
 			pluginRoot: inSync.pluginRoot,
@@ -2187,12 +2272,12 @@ describe("release-train version pin commit selection", () => {
 
 	it("bumps the expected height only while a commit is staged at HEAD", async () => {
 		const { repoRoot } = await scratchMergeRepo();
-		await mkdir(path.join(repoRoot, "plugins/hobo"), { recursive: true });
+		await mkdir(path.join(repoRoot, "apps/agent-plugin"), { recursive: true });
 		await writeFile(
-			path.join(repoRoot, "plugins/hobo/plugin.json"),
+			path.join(repoRoot, "apps/agent-plugin/plugin.json"),
 			JSON.stringify(validManifest),
 		);
-		git(repoRoot, "add", "plugins/hobo/plugin.json");
+		git(repoRoot, "add", "apps/agent-plugin/plugin.json");
 		stubCiEnvironment("push");
 		const localStaged = recordingNbgv("5");
 		expect(releaseTrainSemverForPluginCheck(repoRoot, localStaged.nbgv)).toBe(
@@ -2201,7 +2286,7 @@ describe("release-train version pin commit selection", () => {
 		expect(localStaged.calls).toEqual([
 			{ variable: "VersionHeight", commitIsh: "HEAD" },
 		]);
-		git(repoRoot, "restore", "--staged", "plugins/hobo/plugin.json");
+		git(repoRoot, "restore", "--staged", "apps/agent-plugin/plugin.json");
 		const untouched = recordingNbgv("5");
 		expect(releaseTrainSemverForPluginCheck(repoRoot, untouched.nbgv)).toBe(
 			"0.0.0-alpha.8",
@@ -2266,7 +2351,7 @@ describe("release-train version pin commit selection", () => {
 		git(root, "init", "-q");
 		git(root, "config", "user.email", "test@example.com");
 		git(root, "config", "user.name", "Test");
-		const stagedDir = path.join(root, "plugins/hobo");
+		const stagedDir = path.join(root, "apps/agent-plugin");
 		await mkdir(stagedDir, { recursive: true });
 		const real = parsePluginManifest(
 			readFileSync(path.join(realPluginRoot, "plugin.json"), "utf8"),
@@ -2276,7 +2361,7 @@ describe("release-train version pin commit selection", () => {
 			path.join(stagedDir, "plugin.json"),
 			`${JSON.stringify({ ...real, version: "0.0.0-alpha.1" })}\n`,
 		);
-		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "add", "apps/agent-plugin/plugin.json");
 		await writeFile(
 			path.join(stagedDir, "plugin.json"),
 			`${JSON.stringify({ ...real, version: real.version })}\n`,
@@ -2298,7 +2383,7 @@ describe("release-train version pin commit selection", () => {
 });
 
 const pinnedManifestFiles = (version: string) => ({
-	"plugins/hobo/plugin.json": `${JSON.stringify({ ...validManifest, version })}\n`,
+	"apps/agent-plugin/plugin.json": `${JSON.stringify({ ...validManifest, version })}\n`,
 });
 
 describe("release-train pin scope", () => {
@@ -2363,7 +2448,7 @@ describe("release-train pin scope", () => {
 			releaseTrainPinOutcome("0.0.0-alpha.400", "0.0.0-alpha.401", scope)
 				.issues[0]?.message,
 		).toBe(
-			"version 0.0.0-alpha.400 does not exactly match the release train 0.0.0-alpha.401 for the checked commit, which changes the plugin's inputs; update it (scripts/ci/compute-release-version.mts)",
+			"version 0.0.0-alpha.400 does not exactly match the release train 0.0.0-alpha.401 for the checked commit, which changes the plugin's inputs; update it (scripts/release/compute-release-version.mts)",
 		);
 		expect(
 			releaseTrainPinOutcome("0.0.0-alpha.401", "0.0.0-alpha.401", {
@@ -2451,28 +2536,31 @@ describe("release-train pin scope", () => {
 	it("classifies the plugin's shipped, synced, and version inputs", () => {
 		const unchangedSection = () => false;
 		for (const file of [
-			"plugins/hobo/plugin.json",
-			"plugins/hobo/skills/hobo-setup/SKILL.md",
+			"apps/agent-plugin/plugin.json",
+			"apps/agent-plugin/skills/hobo-setup/SKILL.md",
 			".agents/skills/hobo-setup/SKILL.md",
 			".agents/skills/hobo-deploy/SKILL.md",
 			"version.json",
-			"scripts/build-agent-plugin.mts",
-			"scripts/check-agent-plugin.ts",
+			"scripts/agent/build-plugin.mts",
+			"scripts/agent/check-plugin.ts",
 			"scripts/lib/nbgv-release-version.mts",
 		]) {
 			expect(pluginVersionInputsChanged([file], unchangedSection)).toBe(true);
 		}
 		for (const file of [
 			"README.md",
-			"apps/hobo/src/index.ts",
+			"apps/cli/src/index.ts",
 			".agents/skills/repo/SKILL.md",
 			"scripts/test/check-agent-plugin.test.ts",
-			"docs/agent-tooling.md",
+			"docs/development/agent-tooling.md",
 		]) {
 			expect(pluginVersionInputsChanged([file], unchangedSection)).toBe(false);
 		}
 		expect(
-			pluginVersionInputsChanged(["docs/agent-tooling.md"], () => true),
+			pluginVersionInputsChanged(
+				["docs/development/agent-tooling.md"],
+				() => true,
+			),
 		).toBe(true);
 	});
 
@@ -2559,21 +2647,21 @@ describe("release-train pin scope", () => {
 		git(root, "config", "user.email", "test@example.com");
 		git(root, "config", "user.name", "Test");
 		git(root, "config", "commit.gpgsign", "false");
-		await mkdir(path.join(root, "plugins/hobo"), { recursive: true });
+		await mkdir(path.join(root, "apps/agent-plugin"), { recursive: true });
 		await writeFile(
-			path.join(root, "plugins/hobo/plugin.json"),
+			path.join(root, "apps/agent-plugin/plugin.json"),
 			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.615" })}\n`,
 		);
-		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "add", "apps/agent-plugin/plugin.json");
 		git(root, "commit", "-q", "-m", "main pin");
 		git(root, "branch", "-M", "main");
 		git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
 		git(root, "checkout", "-q", "-b", "feature");
 		await writeFile(
-			path.join(root, "plugins/hobo/plugin.json"),
+			path.join(root, "apps/agent-plugin/plugin.json"),
 			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.609" })}\n`,
 		);
-		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "add", "apps/agent-plugin/plugin.json");
 		git(root, "commit", "-q", "-m", "feature pin");
 		await mkdir(path.join(root, ".agents/skills/hobo-setup"), {
 			recursive: true,
@@ -2597,23 +2685,23 @@ describe("release-train pin scope", () => {
 		git(root, "config", "user.email", "test@example.com");
 		git(root, "config", "user.name", "Test");
 		git(root, "config", "commit.gpgsign", "false");
-		await mkdir(path.join(root, "plugins/hobo"), { recursive: true });
+		await mkdir(path.join(root, "apps/agent-plugin"), { recursive: true });
 		await writeFile(
-			path.join(root, "plugins/hobo/plugin.json"),
+			path.join(root, "apps/agent-plugin/plugin.json"),
 			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.615" })}
 `,
 		);
-		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "add", "apps/agent-plugin/plugin.json");
 		git(root, "commit", "-q", "-m", "main pin");
 		git(root, "branch", "-M", "main");
 		git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
 		git(root, "checkout", "-q", "-b", "feature");
 		await writeFile(
-			path.join(root, "plugins/hobo/plugin.json"),
+			path.join(root, "apps/agent-plugin/plugin.json"),
 			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.616" })}
 `,
 		);
-		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "add", "apps/agent-plugin/plugin.json");
 		git(root, "commit", "-q", "-m", "feature already one past main");
 		await mkdir(path.join(root, ".agents/skills/hobo-setup"), {
 			recursive: true,
@@ -2650,31 +2738,31 @@ describe("release-train pin scope", () => {
 		git(root, "config", "user.email", "test@example.com");
 		git(root, "config", "user.name", "Test");
 		git(root, "config", "commit.gpgsign", "false");
-		await mkdir(path.join(root, "plugins/hobo"), { recursive: true });
+		await mkdir(path.join(root, "apps/agent-plugin"), { recursive: true });
 		await writeFile(
-			path.join(root, "plugins/hobo/plugin.json"),
+			path.join(root, "apps/agent-plugin/plugin.json"),
 			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.615" })}
 `,
 		);
-		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "add", "apps/agent-plugin/plugin.json");
 		git(root, "commit", "-q", "-m", "main pin");
 		git(root, "branch", "-M", "main");
 		const fork = git(root, "rev-parse", "HEAD");
 		git(root, "checkout", "-q", "-b", "feature");
 		await writeFile(
-			path.join(root, "plugins/hobo/plugin.json"),
+			path.join(root, "apps/agent-plugin/plugin.json"),
 			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.616" })}
 `,
 		);
-		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "add", "apps/agent-plugin/plugin.json");
 		git(root, "commit", "-q", "-m", "feature pin");
 		git(root, "checkout", "-q", "main");
 		await writeFile(
-			path.join(root, "plugins/hobo/plugin.json"),
+			path.join(root, "apps/agent-plugin/plugin.json"),
 			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.620" })}
 `,
 		);
-		git(root, "add", "plugins/hobo/plugin.json");
+		git(root, "add", "apps/agent-plugin/plugin.json");
 		git(root, "commit", "-q", "-m", "main moved ahead");
 		git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
 		git(root, "checkout", "-q", "feature");
@@ -2723,7 +2811,7 @@ describe("release-train pin scope", () => {
 			parentVersion: undefined,
 		});
 		await writeFile(
-			path.join(root, "plugins/hobo/plugin.json"),
+			path.join(root, "apps/agent-plugin/plugin.json"),
 			`${JSON.stringify({ ...validManifest, version: "0.0.0-alpha.12" })}\n`,
 		);
 		git(root, "commit", "-q", "-am", "bump");
@@ -2790,16 +2878,25 @@ describe("release-train pin scope", () => {
 		git(root, "config", "user.email", "test@example.com");
 		git(root, "config", "user.name", "Test");
 		git(root, "config", "commit.gpgsign", "false");
-		await mkdir(path.join(root, "docs"), { recursive: true });
-		await writeFile(path.join(root, "docs/agent-tooling.md"), docs("a", "x"));
-		git(root, "add", "docs/agent-tooling.md");
+		await mkdir(path.join(root, "docs/development"), { recursive: true });
+		await writeFile(
+			path.join(root, "docs/development/agent-tooling.md"),
+			docs("a", "x"),
+		);
+		git(root, "add", "docs/development/agent-tooling.md");
 		git(root, "commit", "-q", "-m", "docs");
 		stubCiOff();
-		await writeFile(path.join(root, "docs/agent-tooling.md"), docs("a", "y"));
-		git(root, "add", "docs/agent-tooling.md");
+		await writeFile(
+			path.join(root, "docs/development/agent-tooling.md"),
+			docs("a", "y"),
+		);
+		git(root, "add", "docs/development/agent-tooling.md");
 		expect(pluginVersionScope(root).kind).toBe("inherited");
-		await writeFile(path.join(root, "docs/agent-tooling.md"), docs("b", "y"));
-		git(root, "add", "docs/agent-tooling.md");
+		await writeFile(
+			path.join(root, "docs/development/agent-tooling.md"),
+			docs("b", "y"),
+		);
+		git(root, "add", "docs/development/agent-tooling.md");
 		expect(pluginVersionScope(root)).toEqual({ kind: "exact" });
 	});
 

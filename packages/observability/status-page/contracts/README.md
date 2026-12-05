@@ -1,4 +1,4 @@
-# @hobo/status-page contracts
+# @hobo/observability-status-page contracts
 
 `pacts/status-page-projection.pact.json` records the consumer expectations of
 the status-page read model as PACT interactions:
@@ -13,5 +13,5 @@ the status-page read model as PACT interactions:
 Honesty note: these pacts document the projection/publish contract executed by
 the unit tests in `test/`; they are consumer evidence, not proof of a live
 HTTP provider. The projection is in-process (`defineProjection` from
-`@hobo/data`), and the HTTP shapes here describe the equivalent control-api
+`@hobo/data-cqrs`), and the HTTP shapes here describe the equivalent control-api
 surface a provider would expose.

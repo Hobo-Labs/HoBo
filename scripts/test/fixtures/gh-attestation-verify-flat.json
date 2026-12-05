@@ -1,0 +1,57 @@
+[
+  {
+    "attestation": {
+      "bundle": {
+        "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json"
+      }
+    },
+    "verificationResult": {
+      "mediaType": "application/vnd.dev.sigstore.verificationresult+json;version=0.1",
+      "signature": {
+        "certificate": {
+          "certificateIssuer": "CN=sigstore-intermediate,O=sigstore.dev",
+          "subjectAlternativeName": "https://github.com/Hobo-Labs/HoBo/.github/workflows/hobo-ci.yml@refs/heads/main",
+          "issuer": "https://token.actions.githubusercontent.com",
+          "githubWorkflowTrigger": "workflow_dispatch",
+          "githubWorkflowSHA": "a4a3aeb512bf229e8743c5b016574ddd0c42a515",
+          "githubWorkflowName": "HoBo CI Fabric",
+          "githubWorkflowRepository": "Hobo-Labs/HoBo",
+          "githubWorkflowRef": "refs/heads/main",
+          "buildSignerURI": "https://github.com/Hobo-Labs/HoBo/.github/workflows/hobo-ci.yml@refs/heads/main",
+          "buildSignerDigest": "a4a3aeb512bf229e8743c5b016574ddd0c42a515",
+          "runnerEnvironment": "self-hosted",
+          "sourceRepositoryURI": "https://github.com/Hobo-Labs/HoBo",
+          "sourceRepositoryDigest": "a4a3aeb512bf229e8743c5b016574ddd0c42a515",
+          "sourceRepositoryRef": "refs/heads/main",
+          "sourceRepositoryIdentifier": "1274791462",
+          "sourceRepositoryOwnerURI": "https://github.com/Hobo-Labs",
+          "sourceRepositoryOwnerIdentifier": "344805935",
+          "buildConfigURI": "https://github.com/Hobo-Labs/HoBo/.github/workflows/hobo-ci.yml@refs/heads/main",
+          "buildConfigDigest": "a4a3aeb512bf229e8743c5b016574ddd0c42a515",
+          "buildTrigger": "workflow_dispatch",
+          "runInvocationURI": "https://github.com/Hobo-Labs/HoBo/actions/runs/47038479889/attempts/1",
+          "sourceRepositoryVisibilityAtSigning": "public"
+        }
+      },
+      "verifiedTimestamps": [
+        {
+          "type": "Tlog",
+          "uri": "https://rekor.sigstore.dev",
+          "timestamp": "2026-12-03T05:04:56Z"
+        }
+      ],
+      "statement": {
+        "_type": "https://in-toto.io/Statement/v1",
+        "subject": [
+          {
+            "name": "hobo-mcp.mjs",
+            "digest": {
+              "sha256": "6826ad404af8a3bf951f804bc733660e5b9fc69018e276395c387fe0b959beba"
+            }
+          }
+        ],
+        "predicateType": "https://slsa.dev/provenance/v1"
+      }
+    }
+  }
+]

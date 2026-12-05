@@ -54,11 +54,11 @@ describe("parseCodegenArgv flags", () => {
 
 	it("resolves --filter relative to the repo root", () => {
 		const invocation = parseCodegenArgv(
-			["--filter", "packages/foundation/core"],
+			["--filter", "packages/core/kernel"],
 			REPO_ROOT,
 		);
 		expect(invocation.filter).toBe(
-			join(REPO_ROOT, "packages", "foundation", "core"),
+			join(REPO_ROOT, "packages", "core", "kernel"),
 		);
 	});
 

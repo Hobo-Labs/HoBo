@@ -10,7 +10,7 @@ describe("release image bootstrap", () => {
 	it("starts in a checkout without installed workspace dependencies", () => {
 		const fixture = mkdtempSync(join(tmpdir(), "hobo-oci-bootstrap-"));
 		try {
-			for (const dir of ["ci", "lib"]) {
+			for (const dir of ["ci", "lib", "release"]) {
 				cpSync(join(root, "scripts", dir), join(fixture, "scripts", dir), {
 					recursive: true,
 				});
@@ -19,13 +19,13 @@ describe("release image bootstrap", () => {
 				process.execPath,
 				[
 					"--no-warnings",
-					join(fixture, "scripts/ci/build-release-oci-image.mts"),
+					join(fixture, "scripts/release/build-release-oci-image.mts"),
 				],
 				{ cwd: fixture, encoding: "utf8", timeout: 30_000 },
 			);
 			expect(result.status, result.stderr).toBe(2);
 			expect(result.stderr).toContain(
-				"usage: node scripts/ci/build-release-oci-image.mts",
+				"usage: node scripts/release/build-release-oci-image.mts",
 			);
 		} finally {
 			rmSync(fixture, { recursive: true, force: true });

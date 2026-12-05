@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, fromBinary, toJsonString } from "@bufbuild/protobuf";
 import { type JsonObject, parseTenantId } from "@hobo/core";
+import { createEgressProxyFactory, sandboxDrivers } from "@hobo/fleet-agent";
 import {
 	type AgentDeps,
 	ApprovalMode,
@@ -40,19 +41,18 @@ import {
 	TokenCreateRequestSchema,
 	WorkOfferSchema,
 	WorkSubmissionRequestSchema,
-} from "@hobo/fleet";
-import { createFleetAgent } from "@hobo/fleet/agent";
+} from "@hobo/fleet-core";
+import { createFleetAgent } from "@hobo/fleet-core/agent";
 import {
 	createMemoryKeyStore,
 	generateDpopKey,
 	jwkThumbprint,
 	mintDpopProof,
-} from "@hobo/fleet/keys";
+} from "@hobo/fleet-core/keys";
 import {
 	createOciCommandRunner,
 	createOciCommandSource,
-} from "@hobo/fleet/work";
-import { createEgressProxyFactory, sandboxDrivers } from "@hobo/fleet-agent";
+} from "@hobo/fleet-core/work";
 import {
 	createJournalEventStore,
 	createNatsBusConnector,

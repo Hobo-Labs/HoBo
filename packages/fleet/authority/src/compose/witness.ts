@@ -7,10 +7,10 @@ import {
 	type SignedEnvelope,
 	type TrustRecord,
 	TrustRecordSchema,
-} from "@hobo/fleet";
-import { createWitness } from "@hobo/fleet/audit";
+} from "@hobo/fleet-core";
+import { createWitness } from "@hobo/fleet-core/audit";
 import type { connectAuthorityBus } from "@hobo/fleet-nats";
-import type { SecretsPort } from "@hobo/identity";
+import type { SecretsPort } from "@hobo/identity-core";
 import type { AuthorityConfig } from "./config.js";
 import { followingSigner, requireSecret, slotSigner } from "./keys.js";
 import { pollRegistryChanges } from "./registry-changes.js";

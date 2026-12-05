@@ -44,7 +44,7 @@ package conformance
 }
 
 #ComponentHostConformanceReport: {
-	schema: "@hobo/conformance/component-host/v1"
+	schema: "@hobo/testing-conformance/component-host/v1"
 	status: "pass" | "fail"
 	non_covered_divergences: [
 		"wall-clock scheduling jitter",

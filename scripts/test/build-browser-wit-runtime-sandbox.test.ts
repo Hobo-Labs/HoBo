@@ -32,7 +32,7 @@ describe("browser WIT componentize sandbox", () => {
 
 	it("build script uses inline witWorld for splicer (no witPath file read)", () => {
 		const source = readFileSync(
-			path.join(repoRoot, "site/scripts/build-browser-wit-runtime.mts"),
+			path.join(repoRoot, "apps/site/scripts/build-browser-wit-runtime.mts"),
 			"utf8",
 		);
 		expect(source).toMatch(/readInlineComponentizeWit/);

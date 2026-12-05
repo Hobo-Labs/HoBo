@@ -5,7 +5,7 @@ import {
 	type QuoteScenario,
 	quoteScenarioToJson,
 	stateHashOf,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 
 const AT = "2026-01-01T00:00:00Z";
 const INTERVAL = {

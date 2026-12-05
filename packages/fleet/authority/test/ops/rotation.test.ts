@@ -1,4 +1,4 @@
-import type { SecretsPort } from "@hobo/identity";
+import type { SecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { rotateKey } from "../../src/ops/index.js";
 import { type Reached, rotate } from "../../src/ops/rotation.js";

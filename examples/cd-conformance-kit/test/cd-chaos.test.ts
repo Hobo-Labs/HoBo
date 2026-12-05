@@ -1,4 +1,4 @@
-import { CD_CHAOS_FAULTS, runCdChaos } from "@hobo/conformance";
+import { CD_CHAOS_FAULTS, runCdChaos } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import { type ChaosMutant, refChaosHarness } from "../src/index.js";
 import { failed, summary } from "./report.js";

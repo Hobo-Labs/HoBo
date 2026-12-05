@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-unknown-returns, anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-known-value-widening, anti-slop/no-reflect-apply -- The data boundary snapshots and validates structural requests and captures port methods. */
+/* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-unknown-returns, anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-known-value-widening, anti-slop/no-reflect-apply */
 import { types } from "node:util";
 import {
 	CANONICAL_TYPES,
@@ -29,11 +29,6 @@ export type AtomicDocumentChange =
 	| Readonly<{ key: string; value: string }>
 	| Readonly<{ key: string; value: undefined }>;
 
-/**
- * A provider must implement linearizable reads and insert-if-absent, and apply
- * a batch atomically in order. It must not share this keyspace with another
- * owner. A thrown mutation may have committed; callers must reconcile it.
- */
 export interface AtomicDocumentExecutor {
 	get(key: string): Promise<string | undefined>;
 	insertIfAbsent(key: string, value: string): Promise<boolean>;
@@ -211,7 +206,6 @@ export function inspectAtomicDocumentEngine(
 	return captured;
 }
 
-/** Adapts an atomic document keyspace to HoBo's canonical data-engine SPI. */
 export function createAtomicDocumentEngine(
 	executor: AtomicDocumentExecutor,
 ): EngineBinding {
@@ -439,7 +433,6 @@ export class DocumentRecordReadUnavailable extends Error {
 	}
 }
 
-/** Restrict the record port presented to an application; keep datasets with the host. */
 export function scopeAtomicDocumentRecords(
 	port: EngineBinding["records"],
 	options: {
@@ -654,7 +647,6 @@ function graphList(value: unknown, maximum: number): readonly unknown[] {
 	return result;
 }
 
-/** Capture the named document grants for one application, independent of provider. */
 export function compileBindleDocumentGrants(
 	graph: BindleDocumentGraph,
 ): readonly BindleDocumentGrant[] {
@@ -768,7 +760,6 @@ export function compileBindleDocumentGrants(
 	return Object.freeze(grants);
 }
 
-/** Bind one declared document dependency to a host-attested record port. */
 export function createBindleDocumentRecordScope(
 	graph: BindleDocumentGraph,
 	resourceName: string,

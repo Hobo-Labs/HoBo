@@ -5,7 +5,7 @@ import {
 	npmWorkflowCredentials,
 	publishNpmSdkArtifacts,
 	SIGSTORE_BUNDLE_MEDIA_TYPE,
-} from "../ci/publish-npm-sdk.mts";
+} from "../release/publish-npm-sdk.mts";
 
 describe("release-hobo release-npm hosted runner contract", () => {
 	it("signs and publishes on ubuntu-24.04 with the job's OIDC identity", async () => {
@@ -108,7 +108,7 @@ describe("npm publishes only through release Freight and hobo deploy", () => {
 		expect(signed).toEqual([]);
 	});
 
-	it("fails when @hobo/cd blocks the candidate Freight (nothing else publishes)", async () => {
+	it("fails when @hobo/cd-core blocks the candidate Freight (nothing else publishes)", async () => {
 		await expect(
 			publishNpmSdkArtifacts(base, {
 				stage: () => staged,

@@ -26,7 +26,7 @@ export const FULL_SCAN_TIMEOUT_SECONDS = 600;
 export const RANGE_WAIT_SECONDS = 105;
 export const FULL_WAIT_SECONDS = 720;
 export const PULL_REQUEST_SCAN_TIMEOUT_SECONDS = 300;
-export const BETTERLEAKS_BASELINE_REL = "docs/ci/betterleaks-main-baseline.sha";
+export const BETTERLEAKS_BASELINE_REL = ".github/betterleaks-main-baseline.sha";
 
 export type BetterleaksScanPlan =
 	| {
@@ -151,7 +151,15 @@ export function betterleaksArgs(plan: BetterleaksScanPlan): readonly string[] {
 export const SECRET_SCAN_GIT_OUTPUT_LIMIT_BYTES = 1024 * 1024 * 1024;
 
 export function gitFetchBlobArgs(): readonly string[] {
-	return ["fetch", "--refetch", "--no-filter"];
+	return [
+		"fetch",
+		"--refetch",
+		"--no-filter",
+		"--prune",
+		"origin",
+		"+refs/heads/*:refs/remotes/origin/*",
+		"+refs/tags/*:refs/tags/*",
+	];
 }
 
 /** Fetch both sides of every change, including files deleted within the range. */

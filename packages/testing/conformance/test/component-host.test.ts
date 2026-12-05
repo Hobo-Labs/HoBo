@@ -19,7 +19,7 @@ describe("component-host portability suite", () => {
 			],
 		});
 
-		expect(report.schema).toBe("@hobo/conformance/component-host/v1");
+		expect(report.schema).toBe("@hobo/testing-conformance/component-host/v1");
 		expect(report.status).toBe("pass");
 		expect(
 			report.hosts.map((host) => [host.kind, host.version, host.status]),

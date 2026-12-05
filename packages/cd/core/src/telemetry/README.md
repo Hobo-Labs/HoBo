@@ -1,6 +1,6 @@
-# `@hobo/cd/telemetry` — DORA, CI/CD semconv, fleet metrics, OTLP export
+# `@hobo/cd-core/telemetry` — DORA, CI/CD semconv, fleet metrics, OTLP export
 
-Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd/telemetry`.
+Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
 
 ## What is here
 
@@ -84,7 +84,7 @@ DORA gauges `hobo.cd.dora.{deployment_frequency, lead_time, change_failure_rate,
 fleet and policy gauges above, `hobo.cd.telemetry.export_failures`,
 `cicd.pipeline.run.duration` and `cicd.pipeline.run.errors`.
 Authorization metrics (`hobo.cd.authz.*`) are named here and emitted by
-`@hobo/cd/authz`.
+`@hobo/cd-core/authz`.
 
 ## Alert rules and SLOs
 

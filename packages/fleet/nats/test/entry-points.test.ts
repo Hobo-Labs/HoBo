@@ -1,7 +1,7 @@
 import { createServer as listen } from "node:net";
 import { create } from "@bufbuild/protobuf";
 import { parseTenantId } from "@hobo/core";
-import { DiscoverySchema, type FleetLog, Role } from "@hobo/fleet";
+import { DiscoverySchema, type FleetLog, Role } from "@hobo/fleet-core";
 import {
 	type Account,
 	Algorithms,

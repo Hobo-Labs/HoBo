@@ -468,7 +468,7 @@ const slipFixture = (name: string): JsonValue =>
 	JSON.parse(
 		readFileSync(
 			new URL(
-				`../../packages/ci/gh-actions/data-models/fixtures/valid/${name}`,
+				`../../packages/providers/ci/gh-actions/data-models/fixtures/valid/${name}`,
 				import.meta.url,
 			),
 			"utf8",
@@ -2024,7 +2024,7 @@ describe("the script reading the slip", () => {
 		assert.equal(mergeGroupTrunkHasIdleCapacity({ ...up, queued: 1 }), false);
 	});
 
-	it("falls back to GitHub-hosted when the merge-group Fabric probe is unreadable", async () => {
+	it("asks every fleet pool, then falls back to GitHub-hosted, when the merge-group Fabric probe is unreadable", async () => {
 		const { decision, lines } = await printedBy(() =>
 			main(
 				[],
@@ -2048,9 +2048,16 @@ describe("the script reading the slip", () => {
 		);
 		assert.match(
 			decision.reason,
+			/merge-group Fabric found no healthy fleet capacity/u,
+		);
+		assert.match(
+			decision.mergeGroupHostedProbe?.summary ?? "",
 			/merge-group Fabric queue probe is unreadable/u,
 		);
-		assert.match(lines.join("\n"), /hobo-ci-route-fallback/);
+		assert.match(
+			lines.join("\n"),
+			/hobo-ci-route-fallback::merge-group Fabric queue probe is unreadable.*asking every fleet pool/u,
+		);
 	});
 
 	it("treats one queued hosted job as no merge-group hosted capacity", async () => {
@@ -2493,7 +2500,7 @@ describe("the script reading the slip", () => {
 						publicRepoRead(url) ?? new Response("unexpected", { status: 500 }),
 				},
 			),
-			/merge-group hosted fallback requires verified public compute evidence/u,
+			/merge-group Fabric found no healthy fleet capacity, and public compute evidence is unavailable/u,
 		);
 	});
 
@@ -2514,7 +2521,7 @@ describe("the script reading the slip", () => {
 						publicRepoRead(url) ?? new Response("unexpected", { status: 500 }),
 				},
 			),
-			/merge-group hosted fallback requires verified public compute evidence/u,
+			/merge-group Fabric found no healthy fleet capacity, and public compute evidence is unavailable/u,
 		);
 	});
 
@@ -2908,6 +2915,46 @@ describe("the script reading the slip", () => {
 			[decision.tier, decision.runner, decision.refusedBy],
 			["fleet", "hobo-trunk", "none"],
 		);
+	});
+
+	it("sends a merge-group batch to idle GitHub-hosted when the fleet's only slot is assumed from an unreadable runner page", async () => {
+		const priorBatch = Array.from({ length: 31 }, (_, index) => ({
+			run_id: 30,
+			name: `lane ${index}`,
+			status: "completed",
+			conclusion: "success",
+			labels: ["hobo"],
+			runner_name: "hobo-1",
+			created_at: new Date(SLIP_NOW - 3_600_000).toISOString(),
+			started_at: new Date(SLIP_NOW - 3_590_000).toISOString(),
+			completed_at: new Date(SLIP_NOW - 3_000_000).toISOString(),
+		}));
+		const answer =
+			(history: boolean) =>
+			(path: string): JsonValue => {
+				if (path.includes("/actions/runners"))
+					return { message: "Resource not accessible by integration" };
+				if (path.includes("/workflows/hobo-ci.yml/runs"))
+					return {
+						workflow_runs: history ? [{ id: 30, event: "merge_group" }] : [],
+					};
+				if (path.includes("/runs/30/jobs")) return { jobs: priorBatch };
+				return observed([pickup("hobo-trunk"), pickup("hobo")])(path);
+			};
+		const fit = await mergeGroupRoute(answer(true));
+		assert.deepEqual(
+			[fit.decision.tier, fit.decision.runner, fit.decision.refusedBy],
+			["github", "ubuntu-24.04", "none"],
+		);
+		assert.match(
+			fit.decision.reason,
+			/GitHub-hosted is idle and no fleet pool has free slots for a 31-job batch/u,
+		);
+		assert.equal(fit.decision.mergeGroupHostedProbe?.idle, true);
+		assert.deepEqual(warningsIn(fit.lines), []);
+		assert.match(fit.lines.join("\n"), /hobo-trunk cannot absorb the batch/u);
+		const unknownDemand = await mergeGroupRoute(answer(false));
+		assert.equal(unknownDemand.decision.tier, "fleet");
 	});
 
 	it("falls back to GitHub-hosted while trunk has an old waiter and runs are choosing", async () => {
@@ -4107,7 +4154,7 @@ describe("hobo pool saturation overflow", () => {
 		);
 	});
 
-	it("diverts an unclaimed saturated same-repository PR batch to agent37 overflow when the hobo pool is saturated and overflow is idle", async () => {
+	it("diverts an unclaimed saturated same-repository PR batch to idle Agent37 capacity, one pool among equals, when the hobo pool is saturated", async () => {
 		const batchFetch: typeof fetch = async (url) => {
 			const repo = publicRepo(url);
 			if (repo) return repo;
@@ -4143,22 +4190,15 @@ describe("hobo pool saturation overflow", () => {
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner],
-			["fleet", AGENT37_OVERFLOW_RUNNER_LABEL],
+			["agent37", AGENT37_OVERFLOW_RUNNER_LABEL],
 		);
 		assert.match(
 			decision.reason,
 			/GitHub-hosted runners have no idle capacity/u,
 		);
-		assert.match(
-			decision.reason,
-			/the hobo pool has no idle capacity \(5 of 5 online hobo runners busy\)/u,
-		);
+		assert.match(decision.reason, /capacity chose hobo-agent37/u);
 		assert.ok(
-			warningsIn(lines).some(
-				(line) =>
-					line.startsWith("::warning title=hobo-ci-route-fallback::") &&
-					line.includes("overflows to hobo-agent37"),
-			),
+			!warningsIn(lines).some((line) => line.includes("overflows to")),
 			lines.join("\n"),
 		);
 	});
@@ -4750,13 +4790,15 @@ describe("the routing step without a decision", () => {
 		);
 	});
 
-	it("fails an explicit Boat dispatch when routing cannot run", () => {
-		const { stdout, output } = fallBack({ route: "boat", status: 1 });
+	it("treats an explicit Boat dispatch as auto when routing cannot run", () => {
+		const boat = fallBack({ route: "boat" });
+		const auto = fallBack({ route: "auto" });
 		assert.match(
-			stdout,
-			/::error::Boat was requested but runner routing failed/u,
+			boat.stdout,
+			/::warning title=hobo-ci-route-boat-ignored::route=boat is no longer a pin/u,
 		);
-		assert.equal(output, "");
+		assert.doesNotMatch(boat.stdout, /Boat was requested/u);
+		assert.equal(boat.output, auto.output);
 	});
 
 	it("passes what the run chose to the script as arguments, never as environment", () => {
@@ -4973,6 +5015,7 @@ describe("a slip whose reasons came from the fleet's verdict (O32)", () => {
 			for (const path of [
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
+				"scripts/ci/pool-routing.mts",
 				RUNNER_ROUTING_PATH,
 			]) {
 				mkdirSync(dirname(join(tree, path)), { recursive: true });
@@ -5044,6 +5087,7 @@ describe("the workflows that route", () => {
 	it("check out every file the routing script loads", () => {
 		const needed = loadedBy("scripts/ci/route-runner.mts");
 		assert.deepEqual([...needed].sort(), [
+			"scripts/ci/pool-routing.mts",
 			"scripts/ci/route-runner.mts",
 			"scripts/ci/runner-routing.mts",
 		]);

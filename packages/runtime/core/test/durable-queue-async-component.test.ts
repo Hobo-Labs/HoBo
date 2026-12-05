@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 
 const execFileAsync = promisify(execFile);
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const witRoot = join(packageRoot, "../../wasm/wit");
+const witRoot = join(packageRoot, "../wit");
 const requireFromWit = createRequire(join(witRoot, "package.json"));
 const componentize = requireFromWit.resolve("componentize-qjs");
 const jcoTranspile = requireFromWit.resolve("@bytecodealliance/jco-transpile");

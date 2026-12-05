@@ -34,11 +34,13 @@ jobs:
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            .github/workflows/
             .hobo/ci.json
             scripts/ci/provider-ledger.mts
             scripts/ci/route-runner.mts
             scripts/ci/routing-slip-probe.mts
             scripts/ci/runner-routing.mts
+            scripts/ci/pool-routing.mts
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"

@@ -139,7 +139,7 @@ and `sleep` (the init process).
   fallback stays possible and is kept in `fleet-fallbacks.json`. One O10
   check still fails on runsc for a reason outside this package: gVisor
   always mounts its own `/dev` file system, of type `dev`, which the
-  isolation probe's list of pseudo file systems (`@hobo/fleet` testing) does
+  isolation probe's list of pseudo file systems (`@hobo/fleet-core` testing) does
   not name yet.
 - **A11** — Kata is not provisioned; its driver fails closed, because the
   forwarder reaches a container through its network's loopback, which a

@@ -5,7 +5,7 @@ import {
 	parseKeyId,
 	parseMemberId,
 	type Signer,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 
 export function createTestDeviceKeys(): DeviceKeys {
 	const memberId = parseMemberId(`dev_${randomBytes(16).toString("hex")}`);

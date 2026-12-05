@@ -24,7 +24,7 @@ admission).
 
 HoBo CI chooses a runner in two ways. Relay admission ranks the offers an
 account has published by what the job would cost and reserves budget for the
-winner (`route` in `@hobo/ci`). The route job picks one label for a run from a
+winner (`route` in `@hobo/ci-core`). The route job picks one label for a run from a
 fixed tier order: the fleet, a local box, GitHub-hosted (`selectFleetBackend`).
 Neither is a preference a person writes down. An owner cannot say "my machines,
 then Blacksmith while it is under $100 this month, then GitHub-hosted", a job
@@ -70,7 +70,7 @@ reason when nothing fits. The cases are scored on the generated [parity scorecar
 7. **Nothing is ranked here.** Cost ranking and budget reservation stay with
    allocation routing. A runner order is a preference; the ledger still
    reserves and settles what the chosen runner costs.
-8. **Insight reports are pure.** `@hobo/ci/insights` computes signals, runner
+8. **Insight reports are pure.** `@hobo/ci-core/insights` computes signals, runner
    and job times, and a failed job's diagnosis from plain run values. The
    diagnosis uses fixed, exported pattern tables; no log text is sent to a
    model, and a re-run is called likely to pass only for a runner or network
@@ -95,9 +95,10 @@ reason when nothing fits. The cases are scored on the generated [parity scorecar
   and answers no routing question.
 - **Routing happens in HoBo CI, never in a workflow.** The only HoBo CI change
   a workflow gets is `runs-on` set to a HoBo label; HoBo CI routes the job when
-  it claims it. No workflow job routes another through its outputs: HoBo ships
-  no workflow that runs a routing or evaluator job, no command that writes one
-  into a repository, and relay mode fails a job that asks it to route.
+  it claims it. HoBo ships no workflow that runs a routing or evaluator job, no
+  command that writes one into a repository, and relay mode fails a job that
+  asks it to route. This repository's own workflows are the one exception: the
+  RelayRunner relays below hand their job a runner label through an output.
 - **Two routing vocabularies exist.** Offers and budgets for admission; steps
   and limits for the order. The order's `fleet` step is where they meet.
 - **Hosted provider labels are facts with a date.** The label catalog names
@@ -115,6 +116,60 @@ check job claimed with no billed minute (case R01), and that run has not been
 made. Turning it on for this repository on the deployed relay changes
 production state, so it was not done from the build session.
 
+## Jobs routed through RelayRunner
+
+Ten jobs ask RelayRunner for their runner instead of waiting in the
+GitHub-hosted queue: `ci-guard`, `artifact-trust`, `dev-cold-loop-gate`,
+`main_build_cache` and `secret-scan` in `hobo-ci.yml`; `aws-emulator` and
+`pricing-models` in `pricing-ci.yml`; `actions-lock`; `reroute` in
+`merge-queue-reaper.yml`; and `supersession` in `pr-supersession.yml`. Each
+has its own `relay-<job>` job, pinned by commit SHA:
+
+```yaml
+relay-aws-emulator:
+  needs: route
+  permissions: {}
+  uses: relayrunner/actions/.github/workflows/relay.yml@<sha>
+  with:
+    os: linux
+    github: ubuntu-24.04
+aws-emulator:
+  needs: [relay-aws-emulator, route]
+  if: ${{ !cancelled() && needs.relay-aws-emulator.result != 'skipped' }}
+  runs-on: ${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}
+```
+
+- RelayRunner's gateway answers the relay on its `relayrunner` label, so the
+  relay takes no GitHub-hosted slot. The workspace's runner order on the
+  RelayRunner dashboard decides where the job runs.
+- A relay has exactly its job's `needs` and `if`, so it is decided only when
+  the job would start, and is skipped when the job would be. The job then
+  runs only if its relay was not skipped.
+- A relay that fails or is cancelled never leaves a job without a runner:
+  the job falls back to `ubuntu-24.04`. `github: ubuntu-24.04` is also the
+  relay's own fallback, because RelayRunner documents that public
+  repositories never run on self-hosted machines.
+- A relay holds no token (`permissions: {}`).
+- `actions:lint` checks every relay and its job: the pinned `uses`, the
+  empty permissions, the fallback, the copied `needs` and `if`, and the
+  exact `runs-on`. The local-signoff rule reads `relay-<job>` as `<job>`, so
+  a relay carries only its own job's attestation skip. The relay workflow's
+  pin is listed in `scripts/checks/action-pin-allowlist.json`, like every other
+  third-party action pinned by SHA.
+
+Left on their labels: both **Route runners** jobs, whose outputs every other
+job trusts; jobs whose steps depend on the tier the route job chose or that
+need a browser (`pr-gate`, `pr_gate_plan`, `main-gate-plan`, `main-gate`,
+`ci-deps-image`, `ci-runner-image`); `agent-plugin-provenance`, which signs;
+`data-live`, which uses the Boat environment; `fleet-enrollment`, which is
+self-hosted already; `state-machine-verification` and `pricing-gate`, which
+read a Turbo token; the fleet probes and the routing slip probe, which must
+ask for one pool by name (ADR-0181); the health monitor, which watches the
+fleet from GitHub-hosted; and the matrix test shards, because one relay
+answers one job. `.github/relayrunner.yml` turns on RelayRunner's
+runner-less PR title (Conventional Commits) and PR description checks. They
+read the file from `main`.
+
 ## Not built or not proven
 
 The [parity scorecard](parity-scorecard.md) is the record; on
@@ -127,7 +182,7 @@ one met differently. In short:
   reader and provider usage sync have run only against the GitHub simulator
   and their pacts.
 - **Owed gauntlet scenarios.** Twenty-six cases have package tests, but
-  their scenario under `features/hobo-ci-parity` is still pending, so the
+  their scenario under `test/features/ci-parity` is still pending, so the
   scorecard keeps the state they had before the build.
 - **Not wired.** `adoptRunner` exists, but no `hobo ci runners` command calls
   it (case M10's bar names that command).
@@ -172,7 +227,7 @@ reports another job's result has no pattern of its own yet.
 - **Events:** the command `runner.route.Requested` and the event
   `runner.route.Decided` name the boundary a host implements; the decision
   record is the event payload and the read model's row.
-- **PACT:** `apps/hobo/contracts/ci-insights-github.pact.json` pins the
+- **PACT:** `apps/cli/contracts/ci-insights-github.pact.json` pins the
   GitHub reads of the insight commands. The relay's GitHub boundary is pinned
-  by the pacts under `packages/ci/gh-actions/contracts/` (relay answer,
+  by the pacts under `packages/providers/ci/gh-actions/contracts/` (relay answer,
   webhooks, billing, runner labels, read API, MCP tools).

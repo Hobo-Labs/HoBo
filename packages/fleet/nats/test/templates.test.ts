@@ -4,7 +4,7 @@ import {
 	MemberState,
 	MembershipSchema,
 	Role,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	expandTemplate,

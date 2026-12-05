@@ -19,7 +19,7 @@ function vitestFiles(workflowRel: string): string[] {
 }
 
 describe("release contract vitest scope", () => {
-	it("keeps full @hobo/hobo deploy integration out of release workflows", () => {
+	it("keeps full @hobo/cli deploy integration out of release workflows", () => {
 		const blocked =
 			"scripts/test/stage-release-oci-app.deploy-integration.test.ts";
 		for (const workflow of [".github/workflows/release-hobo.yml"]) {

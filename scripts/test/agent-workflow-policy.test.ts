@@ -17,13 +17,13 @@ import { test } from "node:test";
 test("agent setup preserves existing harness instructions and checked-in skills", () => {
 	const directory = mkdtempSync(join(tmpdir(), "hobo-agent-setup-"));
 	try {
-		const scripts = join(directory, "scripts");
+		const scripts = join(directory, "scripts", "agent");
 		const binaries = join(directory, "bin");
-		mkdirSync(scripts);
+		mkdirSync(scripts, { recursive: true });
 		mkdirSync(binaries);
 		copyFileSync(
-			resolve("scripts/setup-agent-tools.sh"),
-			join(scripts, "setup-agent-tools.sh"),
+			resolve("scripts/agent/setup-tools.sh"),
+			join(scripts, "setup-tools.sh"),
 		);
 		for (const name of [".github", ".windsurf", ".clinerules", ".opencode"])
 			mkdirSync(join(directory, name));
@@ -54,7 +54,7 @@ test("agent setup preserves existing harness instructions and checked-in skills"
 		const result = spawnSync(
 			"bash",
 			[
-				join(scripts, "setup-agent-tools.sh"),
+				join(scripts, "setup-tools.sh"),
 				"--agent",
 				"codex",
 				"--no-gbrain",

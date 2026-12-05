@@ -22,7 +22,7 @@ import {
 	ResourceObservationSchema,
 	type SetRecord,
 	type TelemetrySink,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import type { HttpTransport } from "@hobo/core";
 import { GitHost, GitopsEngine } from "./_generated/gitops_pb.js";
 import type { PublisherConfig } from "./config.js";

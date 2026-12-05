@@ -13,20 +13,20 @@ description: Check GitHub runner-job correlation and teardown decisions when cha
 
 ## Covered code
 
-- `packages/ci/gh-actions/src/jit-runner-correlation.ts`: `correlateRunnerOnRun`, `resolveRunnerAssignedJob`, and `assignmentBlocksRunnerTeardown`.
-- `packages/ci/gh-actions/src/github.ts`: bounded, validated run and job pagination.
-- `packages/ci/gh-actions/src/runner-lease-adoption.ts`: custody transfer and reserved-job withdrawal.
-- `packages/ci/gh-actions/test/runner-correlation-priority.test.ts`: real-code tests and generated matching job lists.
-- `packages/ci/gh-actions/test/runner-cross-run-safety.test.ts`: real-code cross-run, incomplete lookup, grace-period, and force-stop cases.
-- `packages/ci/gh-actions/test/runner-pagination-safety.test.ts`: later pages, scan limits, duplicate or invalid pages, and partial results.
-- `packages/ci/gh-actions/test/runner-unknown-status-safety.test.ts`: unfamiliar statuses, priority, partial observations, and custody decisions.
-- `packages/ci/gh-actions/test/runner-identity-safety.test.ts`: ID precedence, name fallback, and custody on conflicting IDs.
-- `packages/ci/gh-actions/test/runner-queued-clock-safety.test.ts`: scanned and direct queued observations, invalid timing, and grace boundaries.
+- `packages/providers/ci/gh-actions/src/jit-runner-correlation.ts`: `correlateRunnerOnRun`, `resolveRunnerAssignedJob`, and `assignmentBlocksRunnerTeardown`.
+- `packages/providers/ci/gh-actions/src/github.ts`: bounded, validated run and job pagination.
+- `packages/providers/ci/gh-actions/src/runner-lease-adoption.ts`: custody transfer and reserved-job withdrawal.
+- `packages/providers/ci/gh-actions/test/runner-correlation-priority.test.ts`: real-code tests and generated matching job lists.
+- `packages/providers/ci/gh-actions/test/runner-cross-run-safety.test.ts`: real-code cross-run, incomplete lookup, grace-period, and force-stop cases.
+- `packages/providers/ci/gh-actions/test/runner-pagination-safety.test.ts`: later pages, scan limits, duplicate or invalid pages, and partial results.
+- `packages/providers/ci/gh-actions/test/runner-unknown-status-safety.test.ts`: unfamiliar statuses, priority, partial observations, and custody decisions.
+- `packages/providers/ci/gh-actions/test/runner-identity-safety.test.ts`: ID precedence, name fallback, and custody on conflicting IDs.
+- `packages/providers/ci/gh-actions/test/runner-queued-clock-safety.test.ts`: scanned and direct queued observations, invalid timing, and grace boundaries.
 
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-ci-runner-correlation
+bash scripts/checks/state-machine.sh .agents/skills/verify-ci-runner-correlation
 ```
 
 The command runs the focused TypeScript tests with fast-check, TLC 1.7.4, and Z3 4.15.4. It requires installed workspace dependencies, Node, Java 11+, Python, and the pinned tools available through `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH`, or network access to install them. Use `/statechart` with the `models/*-view.mts` projections to inspect results and regenerate the charts.

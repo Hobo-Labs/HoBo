@@ -3,9 +3,9 @@
 What a HoBo Fleet device needs beyond the domain: key stores, sandbox
 drivers, the per-order egress proxy, host capacity and service installers. A
 library; it has no binary. `hobo fleet run` and the box worker compose it with
-`createFleetAgent` from `@hobo/fleet/agent`.
+`createFleetAgent` from `@hobo/fleet-core/agent`.
 
-Operating it: [the fleet runbooks](../../../docs/maintenance/fleet/index.md).
+Operating it: [the fleet runbooks](../../../docs/runbooks/fleet/index.md).
 
 ## Entry points
 
@@ -56,12 +56,12 @@ Each part has its own README next to its code.
   needed. `fleet-agent-sandbox-provision [--cache <dir>] [--probe]` runs the
   same provisioning and privilege probe for CI and operators, and prints the
   mode (`rootful`, `rootless` or `unavailable`). O10's fallback (A10) names this
-  runtime in `scripts/fleet-outcome.mts`.
+  runtime in `scripts/ops/fleet-outcome.mts`.
 
 ## Architecture placement
 
 A library at layer 3. It handles no command and emits no events: the agent
-(`@hobo/fleet/agent`) is the actor and the authority's event store holds the
+(`@hobo/fleet-core/agent`) is the actor and the authority's event store holds the
 history. Its only state is the device's key store and agent state file, written
 by atomic replace; it keeps no projection, materialized view, snapshot or read
 store.

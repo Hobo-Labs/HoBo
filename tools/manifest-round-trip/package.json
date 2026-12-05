@@ -18,7 +18,7 @@
 		"@hobo/manifest-plan": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/capability-profiles": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^4.1.9"
 	},
@@ -26,7 +26,7 @@
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../scripts/ensure-built.mts",
+		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run test/",
 		"test:unit": "vitest run test/"
 	}

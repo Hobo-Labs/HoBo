@@ -1,4 +1,4 @@
-# `@hobo/cd/windows`: change windows
+# `@hobo/cd-core/windows`: change windows
 
 Change windows say when a Camp may change (D10, I17). A window is `ALLOW` or
 `FREEZE`, with a selector, an RFC 5545 RRULE subset, an IANA time zone and a

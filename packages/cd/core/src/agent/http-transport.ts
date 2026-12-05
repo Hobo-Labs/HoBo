@@ -17,7 +17,10 @@ import {
 	type JsonValue as PbJsonValue,
 	toJson,
 } from "@bufbuild/protobuf";
-import { RESOLVED_SET_SCHEMA, type ResolvedDeploymentSet } from "@hobo/cloud";
+import {
+	RESOLVED_SET_SCHEMA,
+	type ResolvedDeploymentSet,
+} from "@hobo/control-plane";
 import {
 	type EventPosition,
 	type HttpTransport,
@@ -26,7 +29,7 @@ import {
 	type TransportMethod,
 	type TransportRequest,
 } from "@hobo/core";
-import { mintDpopProof } from "@hobo/fleet/keys";
+import { mintDpopProof } from "@hobo/fleet-core/keys";
 import {
 	type DeliveryFeedFrame,
 	DeliveryFeedFrameSchema,

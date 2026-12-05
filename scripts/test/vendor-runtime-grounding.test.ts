@@ -16,7 +16,7 @@ const grounding = {
 	dependencies: { typescript: "^5.9.3" },
 };
 const runtime = {
-	name: "@hobo/runtime",
+	name: "@hobo/runtime-core",
 	dependencies: {
 		"@hobo/core": "workspace:*",
 		"ts-autocode-grounding": "workspace:*",

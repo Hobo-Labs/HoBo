@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ComponentizeToolchainError } from "@hobo/componentize";
+import { ComponentizeToolchainError } from "@hobo/runtime-componentize";
 import { afterAll, describe, expect, it } from "vitest";
 import {
 	buildResolverComponent,

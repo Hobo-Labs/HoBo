@@ -23,12 +23,12 @@ import { parseRoundTripReport } from "@hobo/manifest-round-trip";
 | `contracts/pacts/selection-candidate-codec.pact.json` | The one boundary the decomposition actually cut, verified by replay. |
 | `test/` | Single-owner identity, upstream parity, the cross-manifest round trip, the `ResourceIntent` question, and the boundary's refusals. |
 
-## Why it does not depend on `@hobo/cloud`
+## Why it does not depend on `@hobo/control-plane`
 
-`@hobo/cloud` is a layer-3 application package. An edge to it from here is an
+`@hobo/control-plane` is a layer-3 application package. An edge to it from here is an
 `outward-dependency` and the boundary gate refuses it. So cloud's committed
 fixtures and its pinned digests are read as **data** — the JSON out of
-`packages/cloud/core/test/fixtures/`, the digest constants out of the text of cloud's
+`packages/core/control-plane/test/fixtures/`, the digest constants out of the text of cloud's
 own test files.
 
 Reading is also the stronger choice. `HELLO_BINDLE_PLAN_HASH` is transcribed
@@ -42,7 +42,7 @@ other test in the repository compares them.
 ### 1. One declaration per shape, checked by identity
 
 `test/single-owner.test.ts` compares the runtime bindings
-`@hobo/capability-profiles` re-exports against `@hobo/manifest-capability`'s
+`@hobo/manifest-profiles` re-exports against `@hobo/manifest-capability`'s
 originals with `toBe`, not `toEqual`. Thirteen of them.
 
 Two copies of a *structural* type are merely untidy. Two copies of these are
@@ -67,13 +67,13 @@ were deleted rather than kept in sync, and the suite asserts they are gone.
 `test/upstream-parity.test.ts`.
 
 `ResourceIntent` and the placement vocabulary moved into
-`@hobo/manifest-declaration`, and `packages/cloud/core/src/plan-types.ts` re-exports
+`@hobo/manifest-declaration`, and `packages/core/control-plane/src/plan-types.ts` re-exports
 them. Nothing is left to drift.
 
 `ResourcePlan` and `DeploymentPlan` did **not** move. The re-export is blocked,
 and the blocker is a real divergence rather than a typing artifact:
 
-| | `@hobo/cloud` | `@hobo/manifest-plan` |
+| | `@hobo/control-plane` | `@hobo/manifest-plan` |
 |---|---|---|
 | `ResourcePlan.deps` | `string[]` | `readonly string[]` |
 | `ResourcePlan.realizationParameters` | `Readonly<Record<string, unknown>>` | `Readonly<Record<string, PlanParameterValue>>` |
@@ -85,7 +85,7 @@ narrowing with a reason: a `Date`, a function or an `undefined` inside
 `realizationParameters` canonicalizes to something other than itself, and a
 `DeploymentPlan` is content-addressed, so admitting one means the parsed value
 and the hashed bytes disagree. `@hobo/manifest-plan` refuses them;
-`@hobo/cloud` types the same field `unknown`, and carries that `unknown` back
+`@hobo/control-plane` types the same field `unknown`, and carries that `unknown` back
 through `planner/profile-matching.ts` to `@hobo/yards`' `BindingRow.properties`
 — whose sibling authoring surface in `yards/src/yard.ts` already says
 `JsonValue`, so `binding.ts` is the outlier and not the standard.
@@ -104,7 +104,7 @@ re-export.
 
 - **The plan digest.** All four transcriptions of `HELLO_BINDLE_PLAN_HASH` are
   read out of source and must agree, and `@hobo/manifest-plan` must reproduce
-  the digest from `@hobo/cloud`'s committed `golden-plan.json`, byte-identically
+  the digest from `@hobo/control-plane`'s committed `golden-plan.json`, byte-identically
   against an independently written canonicalizer.
 - **The declaration and the plan describe the same graph.**
   `hello-bindle.manifest.json` is lowered to `ResourceIntent`s and compared
@@ -115,7 +115,7 @@ re-export.
   plan is content-addressed and its ordering is load-bearing while the
   declaration's is not.
 - **The candidate codec is decision-preserving.** Every candidate
-  `@hobo/capability-profiles`' own selection suite exercises (35 of them, read
+  `@hobo/manifest-profiles`' own selection suite exercises (35 of them, read
   out of `selection.cases.jsonl`) is put through
   `toSelectionCandidateRecord` → JSON → `fromSelectionCandidateRecord` and back
   through `selectCapabilityImplementation`, and must reach the same verdict —
@@ -127,7 +127,7 @@ re-export.
 `contracts/pacts/selection-candidate-codec.pact.json` names the boundary the
 decomposition actually cut: `SelectionCandidate` and its wire codec moved into
 `@hobo/manifest-request`, while every gate that reads a candidate stayed in
-`@hobo/capability-profiles`.
+`@hobo/manifest-profiles`.
 
 It is verified by **replay**, not by being read. Each interaction's records are
 decoded and run through the gates, and the winner plus the rejection codes must
@@ -168,7 +168,7 @@ defect this package exists to catch.
 `placement.spread` constrain a node relative to *another node in the same plan*.
 `SelectionInput` is exactly `requirement`, `registry`, `candidates`, `policy`,
 `nowMs`, `consumableBindingProfiles` — a catalog and nothing about the rest of
-the graph — while `@hobo/cloud`'s `matchResource` takes the decided placements
+the graph — while `@hobo/control-plane`'s `matchResource` takes the decided placements
 as a separate `PlacementContext` argument. Projecting a relational constraint
 onto a per-capability requirement means inventing that channel, which is a
 change to the request manifest rather than a projection of the declaration.
@@ -217,7 +217,7 @@ the path rather than that something threw.
 
 ## Dependencies
 
-The four manifest packages, and `@hobo/capability-profiles` as a
+The four manifest packages, and `@hobo/manifest-profiles` as a
 **devDependency** — the selection gates are what the codec has to keep
 agreeing with, and they are only needed in `test/`.
 

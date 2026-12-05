@@ -1,4 +1,4 @@
-# `@hobo/fleet/audit`
+# `@hobo/fleet-core/audit`
 
 The tamper-evident audit log of audit, metering and observability: the authority's hash chain, its verification, and the witness that co-signs checkpoints and trust records.
 

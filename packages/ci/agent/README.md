@@ -1,6 +1,6 @@
 # HoBo CI agent
 
-`@hobo/ci-agent` is an optional agent for the [HoBo CI relay](../gh-actions/README.md).
+`@hobo/ci-agent` is an optional agent for the [HoBo CI relay](../../providers/ci/gh-actions/README.md).
 It watches the pull requests waiting to merge, plans the order they should go
 in, and resolves merge conflicts with a language model you configure. It is
 off unless a repository adds an `agent` block to `.hobo/ci.json`.

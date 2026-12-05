@@ -1,4 +1,4 @@
-import { FleetParseError } from "@hobo/fleet";
+import { FleetParseError } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import { parseRelayUrls } from "../src/config.js";
 import { createP2pTransport } from "../src/index.js";

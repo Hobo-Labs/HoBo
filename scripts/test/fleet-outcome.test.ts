@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkFleetContracts } from "../check-fleet-contracts.mts";
+import { checkFleetContracts } from "../checks/fleet-contracts.mts";
 import {
 	type CommandRunner,
 	namedFiles,
@@ -12,7 +12,7 @@ import {
 	type OutcomeSpec,
 	readFallbacks,
 	runOutcome,
-} from "../fleet-outcome.mts";
+} from "../ops/fleet-outcome.mts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const made: string[] = [];
@@ -58,7 +58,7 @@ function repository(): string {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-fleet-contracts-"));
 	made.push(dir);
 	git(dir, "init", "-q", "-b", "main");
-	put(dir, "scripts/emit-fleet-contracts.mts", STUB);
+	put(dir, "scripts/dev/emit-fleet-contracts.mts", STUB);
 	put(
 		dir,
 		"packages/fleet/core/contracts/api.snapshot.d.ts",
@@ -163,7 +163,7 @@ describe("checkFleetContracts", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-fleet-contracts-"));
 		made.push(dir);
 		git(dir, "init", "-q", "-b", "main");
-		put(dir, "scripts/emit-fleet-contracts.mts", STUB);
+		put(dir, "scripts/dev/emit-fleet-contracts.mts", STUB);
 		commit(dir, "chore: no contract yet");
 		const report = checkFleetContracts(dir);
 		expect(report.pass).toBe(false);
@@ -184,7 +184,7 @@ describe("fleet:contracts command", () => {
 			[
 				"--import",
 				"tsx",
-				join(repoRoot, "scripts/check-fleet-contracts.mts"),
+				join(repoRoot, "scripts/checks/fleet-contracts.mts"),
 				`--root=${dir}`,
 				"--no-build",
 			],
@@ -422,9 +422,9 @@ describe("fleet:outcome", () => {
 		).toEqual(["packages/fleet/core/test/assignment", "packages/x/y.test.ts"]);
 		expect(
 			namedFiles(
-				"pnpm run test:behavior -- features/fleet/enroll-and-run.feature",
+				"pnpm run test:behavior -- test/features/fleet/enroll-and-run.feature",
 			),
-		).toEqual(["features/fleet/enroll-and-run.feature"]);
+		).toEqual(["test/features/fleet/enroll-and-run.feature"]);
 		expect(
 			namedFiles("docker compose -f deploy/fleet/compose.ha.yml config -q"),
 		).toEqual(["deploy/fleet/compose.ha.yml"]);
@@ -433,9 +433,9 @@ describe("fleet:outcome", () => {
 				"test ! -d packages/ci/core/src/mesh && test ! -d packages/ci/core/src/fleet",
 			),
 		).toEqual([]);
-		expect(namedFiles("pnpm exec turbo run test --filter @hobo/ci")).toEqual(
-			[],
-		);
+		expect(
+			namedFiles("pnpm exec turbo run test --filter @hobo/ci-core"),
+		).toEqual([]);
 	});
 
 	it("reads fleet-fallbacks.json, and none when it is absent", () => {
@@ -450,7 +450,12 @@ describe("fleet:outcome command", () => {
 	function cli(...args: string[]) {
 		return spawnSync(
 			process.execPath,
-			["--import", "tsx", join(repoRoot, "scripts/fleet-outcome.mts"), ...args],
+			[
+				"--import",
+				"tsx",
+				join(repoRoot, "scripts/ops/fleet-outcome.mts"),
+				...args,
+			],
 			{ cwd: repoRoot, encoding: "utf8" },
 		);
 	}

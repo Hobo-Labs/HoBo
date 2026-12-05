@@ -13,7 +13,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const script = join(root, "scripts/check-docs-freshness.ts");
+const script = join(root, "scripts/checks/docs-freshness.ts");
 const tsx = import.meta.resolve("tsx");
 
 function write(path: string, contents: string): void {

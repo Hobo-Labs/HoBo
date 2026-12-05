@@ -17,7 +17,7 @@ describe("the CI SDK application", () => {
 	it("describes the repair schedule that the relay actually deploys", () => {
 		const vercel: unknown = JSON.parse(
 			readFileSync(
-				new URL("../../vercel/vercel.json", import.meta.url),
+				new URL("../../../providers/ci/vercel/vercel.json", import.meta.url),
 				"utf8",
 			),
 		);

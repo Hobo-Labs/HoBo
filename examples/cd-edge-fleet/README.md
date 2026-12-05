@@ -20,7 +20,7 @@ without ever hitting every store at once (ADR-0182: D20, D21, D23).
   saga: the source store is purged only after its replacement qualifies.
   Nothing fails back automatically.
 
-The 400-Camp journey (`features/hobo-cd-fleet.feature`) and the fan-out
+The 400-Camp journey (`test/features/cd-fleet.feature`) and the fan-out
 conformance suite exercise exactly these semantics.
 
 ## Run

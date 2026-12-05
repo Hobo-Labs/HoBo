@@ -12,7 +12,7 @@ import {
 } from "../fixtures/runtime-ports/time-travel-replay.js";
 import { runQueueClockConformance } from "../src/queue-clock.js";
 
-describe("@hobo/conformance Queue + Clock suite", () => {
+describe("@hobo/testing-conformance Queue + Clock suite", () => {
 	it("reports pass for every runtime-local assertion", async () => {
 		const report = await runQueueClockConformance(
 			createRuntimeLocalQueueClock,

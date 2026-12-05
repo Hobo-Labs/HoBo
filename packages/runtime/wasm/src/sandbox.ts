@@ -310,7 +310,7 @@ function resolveJcoBin(): string {
 		dir = parent;
 	}
 	throw new Error(
-		"@bytecodealliance/jco not found; reinstall @hobo/hobo dependencies, then run `hobo yard ensure`",
+		"@bytecodealliance/jco not found; reinstall @hobo/cli dependencies, then run `hobo yard ensure`",
 	);
 }
 

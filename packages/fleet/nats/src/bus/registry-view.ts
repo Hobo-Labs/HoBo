@@ -23,8 +23,12 @@ import {
 	TrustRecordSchema,
 	type WitnessedEnvelope,
 	WitnessedEnvelopeSchema,
-} from "@hobo/fleet";
-import { acceptTrust, parsePublicJwk, verifyEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import {
+	acceptTrust,
+	parsePublicJwk,
+	verifyEnvelope,
+} from "@hobo/fleet-core/keys";
 import { BUCKETS, keys } from "./names.js";
 import type { BusWire } from "./wire.js";
 

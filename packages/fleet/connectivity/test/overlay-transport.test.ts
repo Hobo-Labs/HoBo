@@ -13,9 +13,9 @@ import {
 	type SessionGrant,
 	SessionPurpose,
 	type SignedEnvelope,
-} from "@hobo/fleet";
-import { createMemoryKeyStore, signEnvelope } from "@hobo/fleet/keys";
-import { runTransportConformance } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core";
+import { createMemoryKeyStore, signEnvelope } from "@hobo/fleet-core/keys";
+import { runTransportConformance } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import { createOverlayTransport } from "../src/index.js";
 import {

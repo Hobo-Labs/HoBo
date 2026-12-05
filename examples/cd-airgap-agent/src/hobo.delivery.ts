@@ -26,7 +26,7 @@ import {
 	SubscriptionKind,
 	SubscriptionRecordSchema,
 	VerificationSpecRecordSchema,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 
 /** Every host CD or the agent may reach. Nothing else is routable. */
 export const YARD_HOSTS = Object.freeze(["registry.plant.internal", "station.plant.internal"] as const);

@@ -1,4 +1,8 @@
-import { isQuoteVector, QuoteEngine, stateHashOf } from "@hobo/pricing";
+import {
+	isQuoteVector,
+	QuoteEngine,
+	stateHashOf,
+} from "@hobo/economics-pricing";
 import { expect, it } from "vitest";
 import { hasDispatchEligibility } from "../src/quote-admission.js";
 import { decideQuotedDispatch } from "../src/quoted-dispatch.js";

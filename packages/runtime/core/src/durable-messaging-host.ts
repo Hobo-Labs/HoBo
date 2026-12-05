@@ -12,7 +12,7 @@ import {
 	type DurableMessagingSubscription,
 	parseDurableMessagingOperation,
 } from "@hobo/core";
-import type * as Wit from "@hobo/wit/durable-messaging";
+import type * as Wit from "@hobo/runtime-wit/durable-messaging";
 import { synchronousResult } from "./synchronous-result.js";
 
 const intrinsicApply = Reflect.apply;

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
-import { RESOLVED_SET_SCHEMA } from "@hobo/cloud";
+import { RESOLVED_SET_SCHEMA } from "@hobo/control-plane";
 import { type HttpTransport, parseFenceToken } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import { SetRecordSchema } from "../../src/_generated/cd_pb.js";

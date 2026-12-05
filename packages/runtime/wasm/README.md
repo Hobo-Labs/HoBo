@@ -4,7 +4,7 @@ Camp **component host** backend for `componentHost=wasm`.
 
 Private bindle components are componentized to wasi:http/proxy `.wasm` and run in
 real **Wasmtime OS-process sandboxes**. Public web stays process-local (wired by
-`@hobo/hobo`).
+`@hobo/cli`).
 
 ```ts
 import { createWasmRuntimeHost, ensureWasmRuntime } from "@hobo/runtime-wasm";
@@ -42,7 +42,7 @@ the host never passes raw descriptor DTOs into the runtime core.
 
 The generated WASI entry parses the `x-hobo-bindle-env` JSON object with
 self-contained guards; it cannot reference TypeScript host-only helper names.
-`apps/hobo/test/wasm-guest-generic.test.ts` componentizes and executes a guest
+`apps/cli/test/wasm-guest-generic.test.ts` componentizes and executes a guest
 in Wasmtime and checks tenant environment injection. This is an execution gate
 beyond the runtime's TypeScript build: template contents are compiled separately
 by esbuild and jco. No Protobuf, CUE, or WIT record changes are introduced.

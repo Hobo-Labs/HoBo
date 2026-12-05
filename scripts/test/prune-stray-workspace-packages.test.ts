@@ -14,7 +14,7 @@ import { pruneStrayWorkspacePackages } from "../ci/prune-stray-workspace-package
 
 const FLAT_LAYOUT = 'packages:\n  - "packages/*"\n  - "packages/providers/*"\n';
 const FAMILY_LAYOUT =
-	'packages:\n  - "packages/*/*"\n  - "apps/*"\n  - "tools/*"\n';
+	'packages:\n  - "packages/*/*"\n  - "packages/providers/*/*"\n  - "apps/*"\n  - "tools/*"\n';
 
 const gitEnvironment = Object.fromEntries(
 	Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
@@ -71,17 +71,19 @@ describe("pruneStrayWorkspacePackages", () => {
 	it("keeps family directories of a packages/<family>/<member> layout", () => {
 		withWorkspace(FAMILY_LAYOUT, (root) => {
 			writeFile(root, "packages/ci/core/package.json", "{}\n");
-			writeFile(root, "packages/ci/vercel/package.json", "{}\n");
-			writeFile(root, "packages/ci/ado/node_modules/.keep", "\n");
-			writeFile(root, "apps/hobo/package.json", "{}\n");
+			writeFile(root, "packages/providers/ci/vercel/package.json", "{}\n");
+			writeFile(root, "packages/providers/ci/ado/node_modules/.keep", "\n");
+			writeFile(root, "apps/cli/package.json", "{}\n");
 			writeFile(root, "apps/retired/dist/index.js", "\n");
 			const removed = pruneStrayWorkspacePackages(root).sort();
 			assert.deepEqual(removed, [
 				join(root, "apps", "retired"),
-				join(root, "packages", "ci", "ado"),
+				join(root, "packages", "providers", "ci", "ado"),
 			]);
 			assert.ok(existsSync(join(root, "packages", "ci", "core")));
-			assert.ok(existsSync(join(root, "packages", "ci", "vercel")));
+			assert.ok(
+				existsSync(join(root, "packages", "providers", "ci", "vercel")),
+			);
 		});
 	});
 

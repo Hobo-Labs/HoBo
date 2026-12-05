@@ -1,5 +1,5 @@
 {
-  "consumer": { "name": "@hobo/conformance" },
+  "consumer": { "name": "@hobo/testing-conformance" },
   "provider": { "name": "runtime-backend-under-test" },
   "interactions": [
     {

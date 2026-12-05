@@ -9,6 +9,8 @@
 			"scripts/**",
 			"test/**",
 			"!test/output/**",
+			"!test/features/**",
+			"!apps/site/**",
 			"!**/dist/**",
 			"!**/node_modules/**",
 			"!**/generated/**",

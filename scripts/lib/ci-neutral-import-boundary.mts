@@ -20,11 +20,7 @@ export function hostLayerEscapeSpecifier(specifier: string): boolean {
 	if (!specifier.includes("..")) return false;
 	const parts = resolveImportSegments(specifier);
 	if (parts[0] === "host") return true;
-	return (
-		parts[0] === "gh-actions" ||
-		parts[0] === "ci-gh-actions" ||
-		parts.includes("ci-gh-actions")
-	);
+	return parts.includes("gh-actions") || parts.includes("ci-gh-actions");
 }
 
 function packageFolderFromPath(
@@ -95,7 +91,7 @@ export function buildCiNeutralImportAllowlist(
 	repoRoot: string,
 ): ReadonlySet<string> {
 	const nameByFolder = loadPackageNameByFolder(repoRoot);
-	const seedName = "@hobo/ci";
+	const seedName = "@hobo/ci-core";
 	if (![...nameByFolder.values()].includes(seedName)) {
 		return new Set();
 	}
@@ -147,7 +143,7 @@ export function neutralCiCrossPackageImportViolation(
 		return `forbidden import of ${pkgName}`;
 	}
 	if (!allowlist.has(pkgName)) {
-		return `cross-package import of "${pkgName}" via "${specifier}" is outside the @hobo/ci dependency closure`;
+		return `cross-package import of "${pkgName}" via "${specifier}" is outside the @hobo/ci-core dependency closure`;
 	}
 	return null;
 }

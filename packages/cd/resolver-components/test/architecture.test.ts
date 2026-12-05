@@ -54,7 +54,9 @@ describe("resolver-components architecture", () => {
 
 	it("never imports a provider, IaC, CI, CLI or app package", () => {
 		const offenders = files.filter((file) =>
-			/from "@hobo\/(?:provider-|iac-|ci|cli|hobo"|broker)/u.test(file.text),
+			/from "@hobo\/(?:cloud-(?!defaults")|data-(?:convex|neon|prisma-postgres|turso|upstash|vercel-blob)|iac-|ci|cli"|commands"|economics-broker)/u.test(
+				file.text,
+			),
 		);
 		expect(offenders.map((file) => file.path)).toEqual([]);
 	});

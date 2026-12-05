@@ -15,7 +15,7 @@ import type {
 	PrincipalRef,
 	ReadAllOptions,
 } from "@hobo/core";
-import { verifyJwtWithJwks } from "@hobo/identity";
+import { verifyJwtWithJwks } from "@hobo/identity-core";
 import {
 	type TrustedPublisherRecord,
 	TrustedPublisherRecordSchema,

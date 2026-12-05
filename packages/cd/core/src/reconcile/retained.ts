@@ -1,5 +1,5 @@
 import { clone, create } from "@bufbuild/protobuf";
-import type { ResolvedDeploymentSet } from "@hobo/cloud";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import {
 	type ResourceObservation,
 	ResourceObservationSchema,

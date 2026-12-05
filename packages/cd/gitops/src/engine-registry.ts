@@ -1,10 +1,10 @@
-import type { PublisherPort } from "@hobo/cd";
+import type { PublisherPort } from "@hobo/cd-core";
 import {
 	type CdEngineRegistration,
 	type CdEngineRegistry,
 	createCdEngineRegistry,
 	gitopsPublisherRegistration,
-} from "@hobo/cd/compose";
+} from "@hobo/cd-core/compose";
 import type { PublisherRegistry } from "./publisher.js";
 
 export function cdEngineRegistrations(

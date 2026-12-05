@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { releaseOciInputSparseCones } from "../ci/release-oci-affected.mts";
+import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
 import { depsContextPaths } from "./deps-key.mts";
 import { loadReleaseOciManifest } from "./release-oci-contract.mts";
 
@@ -27,7 +27,7 @@ export const PINS_REQUIRED_FILES = ["tools/pins/siblings.json"] as const;
 /** Paths `pnpm run pins:fetch` reads before submodule checkout. */
 export const PINS_FETCH_REQUIRED_FILES = [
 	...PINS_REQUIRED_FILES,
-	"scripts/bootstrap-siblings.mts",
+	"scripts/dev/bootstrap-siblings.mts",
 ] as const;
 
 /** Parse root vitest.config.ts globalSetup + setupFiles (release jobs use root vitest). */
@@ -98,9 +98,7 @@ const HOBO_RELEASE_DIR_CONES = [
 	"packages",
 	"apps",
 	"tools",
-	"release",
 	"deploy",
-	"site",
 	"external",
 ] as const;
 
@@ -131,12 +129,11 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 	return Object.freeze([
 		".github",
 		"scripts",
-		"site",
 		"packages",
 		"apps",
 		"tools",
 		"docs",
-		"release",
+		"deploy",
 		"external",
 		"examples",
 		"media",
@@ -187,9 +184,9 @@ export const RELEASE_CONTRACT_VITEST_FILES = [
 export function filePathsRequiredByReleaseOciContractTests(
 	repoRoot: string,
 ): readonly string[] {
-	const paths = new Set<string>(["release/npm-scope-map.json"]);
+	const paths = new Set<string>(["deploy/release/npm-scope-map.json"]);
 	const manifest = loadReleaseOciManifest(repoRoot);
-	paths.add(join("release", "oci-images.json").replace(/\\/g, "/"));
+	paths.add(join("deploy", "release", "oci-images.json").replace(/\\/g, "/"));
 	for (const image of manifest.images) {
 		paths.add(image.dockerfile.replace(/\\/g, "/"));
 	}
@@ -197,7 +194,7 @@ export function filePathsRequiredByReleaseOciContractTests(
 		...RELEASE_CONTRACT_VITEST_FILES.filter(
 			(f) => f !== "scripts/test/release-sparse-cone.test.ts",
 		),
-		"release/npm-scope-map.json",
+		"deploy/release/npm-scope-map.json",
 	]) {
 		const src = readFileSync(join(repoRoot, rel), "utf8");
 		for (const match of src.matchAll(
@@ -277,8 +274,8 @@ export function requiredPathsForHoboReleasePages(
 	return Object.freeze([
 		...PINS_FETCH_REQUIRED_FILES,
 		...depsContextPaths(repoRoot),
-		"site/package.json",
-		"site/scripts/build-browser-wit-runtime.mts",
+		"apps/site/package.json",
+		"apps/site/scripts/build-browser-wit-runtime.mts",
 		"examples/try-site/yards.json",
 		"examples/browser-runtime/wit/station.wit",
 		"packages/runtime/wasm/package.json",

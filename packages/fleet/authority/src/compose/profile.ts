@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { create, fromBinary } from "@bufbuild/protobuf";
+import { createMeteringBus } from "@hobo/core";
 import {
 	createNetbirdCredentialMinter,
 	createTailscaleCredentialMinter,
-} from "@hobo/connectivity";
-import { createMeteringBus } from "@hobo/core";
+} from "@hobo/fleet-connectivity";
 import {
 	type AuthorityBus,
 	type AuthorityDeps,
@@ -17,7 +17,7 @@ import {
 	type Subscription,
 	type TrustRecord,
 	TrustRecordSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import type {
 	connectAuthorityBus,
 	createJournalEventStore,
@@ -27,7 +27,7 @@ import {
 	type KmsLike,
 	loadSecretStoreKms,
 	type SecretsPort,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import { createAccountVerifier, parsePrincipal } from "../identity/accounts.js";
 import { createIdentityAssertionVerifier } from "../identity/assertions.js";
 import { createPolicyDecisionRecorder } from "../identity/decisions.js";

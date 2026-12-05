@@ -1,4 +1,4 @@
-# Health sources (`@hobo/cd/verification`, WP9)
+# Health sources (`@hobo/cd-core/verification`, WP9)
 
 Implementations of the frozen `HealthSource` port. `createHealthSources({ http,
 credentials, posture? })` returns one per kind; vendor names live only in this

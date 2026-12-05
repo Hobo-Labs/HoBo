@@ -4,7 +4,7 @@ import {
 	parseQuoteScenario,
 	type QuoteScenario,
 	stateHashOf,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import type { RunnerFinancialModel } from "./models.js";
 
 const RUNNER_MINUTE = "runner-minute";

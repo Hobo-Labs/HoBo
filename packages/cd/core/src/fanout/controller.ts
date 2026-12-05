@@ -1,6 +1,6 @@
 import { create, type JsonObject } from "@bufbuild/protobuf";
 import type { ActorLeaseHost, EventInput } from "@hobo/core";
-import { defineSaga } from "@hobo/events";
+import { defineSaga } from "@hobo/data-events";
 import {
 	type CampStatusRecord,
 	DepartureAction,

@@ -1,5 +1,5 @@
 import { fromJsonString, type JsonObject } from "@bufbuild/protobuf";
-import { foldBudgetSignals } from "@hobo/broker";
+import { foldBudgetSignals } from "@hobo/economics-broker";
 import { describe, expect, it } from "vitest";
 import { BudgetSignalSchema } from "../src/_generated/ci_pb.js";
 import { ciBudgetSignalKey, ciBudgetSignalUpdate } from "../src/policy.js";

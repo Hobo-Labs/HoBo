@@ -1,4 +1,4 @@
-# `@hobo/connectivity`
+# `@hobo/fleet-connectivity`
 
 Multi-tenant connectivity foundations for HoBo: **DNS-valid hierarchical naming**, optional **local named HTTPS** (portless), **cross-cloud overlay** (Tailscale primary / Netbird alternative), **pluggable public DNS**, **PolicyEngine**, and **metering/usage events**.
 
@@ -11,7 +11,7 @@ continue to own Tailscale/overlay configuration.
 
 ```ts
 import { parseRoutingPlan } from "@hobo/core";
-import { createSimpleTrafficRouting } from "@hobo/connectivity";
+import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 
 const routing = createSimpleTrafficRouting();
 const result = await routing.apply(parseRoutingPlan({
@@ -29,6 +29,9 @@ const result = await routing.apply(parseRoutingPlan({
 }));
 // result.realized === "full"
 ```
+
+The `station-*` tests run Station routing cutover sagas and offering negotiation
+from `@hobo/stations` against this simple adapter and the built-in profiles.
 
 | Adapter | Offerings (declared) | V1 realization |
 |---------|----------------------|----------------|
@@ -58,7 +61,7 @@ conflicting content fails closed.
 ### 1. Hierarchical naming (pure)
 
 ```ts
-import { getNamedEndpoint } from "@hobo/connectivity";
+import { getNamedEndpoint } from "@hobo/fleet-connectivity";
 
 getNamedEndpoint({ resource: "web", app: "myapp", env: "local", mode: "local" });
 // → https://web.myapp.local.hobo.localhost  (canonical name)
@@ -105,7 +108,7 @@ import {
   createTagAclPolicyEngine,
   createMeteringBus,
   createInMemoryMeteringSink,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 
 const sink = createInMemoryMeteringSink();
 const metering = createMeteringBus([sink]);
@@ -113,7 +116,7 @@ const policy = createTagAclPolicyEngine({ metering });
 const overlay = createTailscaleOverlay({ metering, policy });
 
 // A junction is a HoBo Fleet device with role JUNCTION. The host
-// composes createFleetAgent (@hobo/fleet/agent) over its own deps; the junction
+// composes createFleetAgent (@hobo/fleet-core/agent) over its own deps; the junction
 // asks for one agent to enroll and one to run with the overlay transport.
 const agent = createJunctionAgent({
   config: { tenantId: "acme", name: "junction-aws-1", role: "junction", env: "dev", cloud: "aws" },
@@ -201,7 +204,7 @@ import {
   createPublicDnsManager,
   createDnsControlProvider,
   createMemoryDnsProvider,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 
 // cloud-provider / none → applied:false, returns suggested CNAME to gateway only
 // hobo + provider → upserts CNAME; refuses raw overlay IPs
@@ -212,7 +215,7 @@ DNSControl is preferred for TypeScript ecosystems; octoDNS is a valid alternativ
 ### 5. Multi-tenant sketch
 
 ```ts
-import { parseTenantId, getNamedEndpoint } from "@hobo/connectivity";
+import { parseTenantId, getNamedEndpoint } from "@hobo/fleet-connectivity";
 
 const tenant = parseTenantId("acme");
 // Control-plane resources carry tenantId; policy denies cross-tenant by default.
@@ -227,7 +230,7 @@ Set `HOBO_TENANT`, optional `HOBO_PROJECT` / `HOBO_BRANCH` / `HOBO_ENV` for loca
 ## Overlay credential minters (HoBo Fleet)
 
 `createTailscaleCredentialMinter` and `createNetbirdCredentialMinter`
-implement the `OverlayCredentialMinter` port of `@hobo/fleet`: the fleet
+implement the `OverlayCredentialMinter` port of `@hobo/fleet-core`: the fleet
 authority calls one per `ACTIVE` device to mint a single-use overlay join
 credential through the provider's API, with the `fetch` it is given. They do
 not use or change the overlay clients in `src/overlay/`. Details, request
@@ -255,8 +258,8 @@ shapes and failure handling are in
 
 ```bash
 pnpm --filter @hobo/core test
-pnpm --filter @hobo/connectivity test
-pnpm --filter @hobo/hobo test   # local yard parity still offline
+pnpm --filter @hobo/fleet-connectivity test
+pnpm --filter @hobo/cli test   # local yard parity still offline
 ```
 
 | Scenario | Expectation |
@@ -292,7 +295,7 @@ import {
   createTailscaleOverlay,
   createTenantIsolationRegistry,
   tenantFromSlug,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 
 // Hard isolation: the host passes the overlays it has joined.
 const isolation = createTenantIsolationRegistry({
@@ -338,8 +341,8 @@ const invoice = billing.closePeriod({
 | Surface | Implementation |
 |---------|----------------|
 | Route53 | Built-in **AWS SigV4** (no SDK); list + change RR sets |
-| DPoP | Not here: `@hobo/fleet/keys` is the one DPoP implementation (ES256 and EdDSA, RFC 9449) |
-| JWT-SVID | Not here: `@hobo/identity` `JwtSvidIssuer` and `verifyJwtWithJwks` are the one SVID implementation; elevated capabilities are minted and verified through them (no shared secret, no HS256) |
+| DPoP | Not here: `@hobo/fleet-core/keys` is the one DPoP implementation (ES256 and EdDSA, RFC 9449) |
+| JWT-SVID | Not here: `@hobo/identity-core` `JwtSvidIssuer` and `verifyJwtWithJwks` are the one SVID implementation; elevated capabilities are minted and verified through them (no shared secret, no HS256) |
 | Overlay transport | `createOverlayTransport(overlay)`: the HoBo Fleet `overlay` `FleetTransport` (below) |
 | Tailscale MagicDNS | Control-plane **API** split DNS when the caller passes `apiKey` resolved from the owner's store (`owner://TS_API_KEY`; the environment is not read) + local `--accept-dns` |
 | Netbird | Management HTTP: enroll, peers, DNS nameserver groups |
@@ -363,7 +366,7 @@ import {
   EnvMembershipService,
   mintElevatedAccessCapability,
   DEFAULT_ENV_NETWORK_ISOLATION_POLICY_PACK,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 
 // Memberships bound to a device (nodeId: a fleet MemberId) count only while
 // that member is ACTIVE in the fleet registry passed here.
@@ -381,7 +384,7 @@ const engine = createTagAclPolicyEngine({
 
 Policy pack id: `hobo.env-network-isolation/v1` (Rail `policyPacks`).
 
-Conformance: `pnpm --filter @hobo/connectivity exec vitest run test/pure/env-network-isolation.test.ts`
+Conformance: `pnpm --filter @hobo/fleet-connectivity exec vitest run test/pure/env-network-isolation.test.ts`
 
 Elevated access CLI: `hobo access request --env production --reason "..." --duration 30m`
 
@@ -394,9 +397,9 @@ Local-dev is air-gapped: `hobo dev` does not join remote overlays.
 import {
   createTeleportPamGateway,
   mintElevatedAccessCapability,
-} from "@hobo/connectivity";
+} from "@hobo/fleet-connectivity";
 
-// issuer: @hobo/identity JwtSvidIssuer (offline: over createInMemoryKms()).
+// issuer: @hobo/identity-core JwtSvidIssuer (offline: over createInMemoryKms()).
 const elev = await mintElevatedAccessCapability({
   subject: "user:alice",
   isolationClass: "production",

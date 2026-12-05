@@ -126,7 +126,7 @@ export function createBillingPlane(): BillingPlane {
 export const DELIVERY_FAILURES = Object.freeze({
 	"delivery-plane-unwired": {
 		remediation:
-			"This policy routes through an agent or a GitOps publisher, which only @hobo/cd can drive. Compose the broker with createReconcilerDeliveryPlane({ requestPromotion }), or set delivery.reconcilerMode to conductor for the in-process executor.",
+			"This policy routes through an agent or a GitOps publisher, which only @hobo/cd-core can drive. Compose the broker with createReconcilerDeliveryPlane({ requestPromotion }), or set delivery.reconcilerMode to conductor for the in-process executor.",
 	},
 	"delivery-refused": {
 		remediation:

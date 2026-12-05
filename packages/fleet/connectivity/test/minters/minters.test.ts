@@ -1,5 +1,5 @@
 import { parseTenantId } from "@hobo/core";
-import { type MemberId, parseMemberId } from "@hobo/fleet";
+import { type MemberId, parseMemberId } from "@hobo/fleet-core";
 import { describe, expect, it, vi } from "vitest";
 import { type JsonObject, parseJsonObject } from "../../src/json.js";
 import {

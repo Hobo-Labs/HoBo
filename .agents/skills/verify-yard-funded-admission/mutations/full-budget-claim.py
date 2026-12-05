@@ -46,7 +46,7 @@ def run(name,mutate,expected):
   env={**os.environ,'BROKER_YARD_FUNDED_VERIFY_PACKAGE_ROOT':str(scratch)}
   log=out/f'{name}.log'; print('Checking:',name,flush=True)
   with log.open('w') as f:
-   result=subprocess.run(['bash','scripts/verify-state-machine.sh','.agents/skills/verify-yard-funded-admission'],cwd=repo,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=600)
+   result=subprocess.run(['bash','scripts/checks/state-machine.sh','.agents/skills/verify-yard-funded-admission'],cwd=repo,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=600)
   text=log.read_text()
   if expected:
    if result.returncode==0 or f'FAIL  test/{expected} >' not in text or 'AssertionError' not in text or 'Failed Suites' in text or 'Parsing or semantic analysis failed' in text:

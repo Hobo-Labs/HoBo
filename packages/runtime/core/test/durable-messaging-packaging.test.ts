@@ -11,9 +11,14 @@ const execFileAsync = promisify(execFile);
 const runtime = dirname(dirname(fileURLToPath(import.meta.url)));
 const packages = dirname(dirname(runtime));
 const PACKAGE_DIRS = {
-	core: join(packages, "foundation", "core"),
-	wit: join(packages, "wasm", "wit"),
+	core: join(packages, "core", "kernel"),
+	wit: join(packages, "runtime", "wit"),
 	runtime,
+} as const;
+const SCOPED_NAMES = {
+	core: "core",
+	wit: "runtime-wit",
+	runtime: "runtime-core",
 } as const;
 const requireFromRuntime = createRequire(join(runtime, "package.json"));
 
@@ -45,7 +50,7 @@ it("typechecks packed runtime and WIT packages in a hoisted consumer", async () 
 			const parsed = JSON.parse(stdout) as { filename: string }[];
 			const archive = parsed[0]?.filename;
 			if (archive === undefined) throw new Error("missing package archive");
-			const target = join(scope, name);
+			const target = join(scope, SCOPED_NAMES[name]);
 			await mkdir(target);
 			await execFileAsync("tar", [
 				"-xzf",
@@ -86,8 +91,8 @@ it("typechecks packed runtime and WIT packages in a hoisted consumer", async () 
 		);
 		await writeFile(
 			join(dir, "consumer.ts"),
-			`import { createDurableMessagingWitHost, type DurableMessagingWitHost } from "@hobo/runtime/durable-messaging-host";
-import type { TopicOutcome } from "@hobo/wit/durable-messaging";
+			`import { createDurableMessagingWitHost, type DurableMessagingWitHost } from "@hobo/runtime-core/durable-messaging-host";
+import type { TopicOutcome } from "@hobo/runtime-wit/durable-messaging";
 type IsAny<T> = 0 extends (1 & T) ? true : false;
 const noAny: IsAny<Awaited<ReturnType<DurableMessagingWitHost["ensureTopic"]>>> = false;
 const typed: TopicOutcome = { tag: "committed", val: { topic: "orders" } };

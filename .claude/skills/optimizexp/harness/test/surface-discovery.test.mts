@@ -366,17 +366,17 @@ describe("persona experience selection", () => {
 	it("surface validation refuses stale maps", () => {
 		fixture((root) => {
 			mkdirSync(path.join(root, ".git"));
-			const dir = path.join(root, "apps/hobo");
+			const dir = path.join(root, "apps/cli");
 			mkdirSync(dir, { recursive: true });
 			const hobo = {
 				id: "hobo",
-				path: "apps/hobo",
+				path: "apps/cli",
 				kind: "package" as const,
 				label: "hobo",
 			};
 			writeFileSync(
 				path.join(dir, "package.json"),
-				JSON.stringify({ name: "@hobo/hobo" }),
+				JSON.stringify({ name: "@hobo/cli" }),
 			);
 			const map = buildSurfaceMap({ project: hobo, root, skipProbes: true });
 			writeSurfaceMap(map, hobo, root);
@@ -453,7 +453,7 @@ describe("discovery evidence boundaries", () => {
 	it("requires explicit CLI opt-in before running project code", () => {
 		fixture((root) => {
 			mkdirSync(path.join(root, ".git"));
-			const dir = path.join(root, "apps/hobo");
+			const dir = path.join(root, "apps/cli");
 			mkdirSync(path.join(dir, "bin"), { recursive: true });
 			writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "hobo", bin: { hobo: "bin/hobo.mjs" } }));
 			const marker = path.join(root, "cli-probe-ran");
@@ -522,7 +522,7 @@ describe("discovery evidence boundaries", () => {
 	it("exposes the primary-only scope through exploration and doctor", () => {
 		fixture((root) => {
 			mkdirSync(path.join(root, ".git"));
-			const dir = path.join(root, "apps/hobo");
+			const dir = path.join(root, "apps/cli");
 			mkdirSync(path.join(dir, "bin"), { recursive: true });
 			mkdirSync(path.join(root, ".optimizexp/personas"), { recursive: true });
 			writeFileSync(path.join(root, ".optimizexp/personas/developer.md"), '---\nid: developer\nexperiences: [dx]\ninterfaces: [cli]\n---\nInspect the CLI.\n');
@@ -542,7 +542,7 @@ describe("discovery evidence boundaries", () => {
 			assert.equal(run(["--mode", "validate"]).status, 1);
 			assert.equal(run(["--mode", "validate", `--confirm-surface-current=${confirmation}`]).status, 0);
 			assert.equal(run(["--mode", "validate", "--primary-bin-only"]).status, 2);
-			const hobo = { id: "hobo", path: "apps/hobo", kind: "package" as const, label: "hobo" };
+			const hobo = { id: "hobo", path: "apps/cli", kind: "package" as const, label: "hobo" };
 			const report = runDoctorCheck({ root, selection: { allProjects: false, projects: [hobo], requested: ["hobo"], unknown: [] }, confirmedSurfaces: [confirmation] });
 			assert.ok(report.findings.some((finding) => finding.id === "surface-scope" && finding.severity === "warn" && /secondary binaries/.test(finding.message)));
 			const doctor = fileURLToPath(new URL("../doctor.mts", import.meta.url));
@@ -620,9 +620,9 @@ describe("discovery evidence boundaries", () => {
 	it("rejects an old catalog after a previously observed command disappears", () => {
 		fixture((root) => {
 			mkdirSync(path.join(root, ".git"));
-			const dir = path.join(root, "apps/hobo");
+			const dir = path.join(root, "apps/cli");
 			mkdirSync(path.join(dir, "bin"), { recursive: true });
-			const hobo = { id: "hobo", path: "apps/hobo", kind: "package" as const, label: "hobo" };
+			const hobo = { id: "hobo", path: "apps/cli", kind: "package" as const, label: "hobo" };
 			writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "hobo", bin: { hobo: "bin/hobo.mjs" } }));
 			const personaDir = path.join(root, ".optimizexp/personas");
 			mkdirSync(personaDir, { recursive: true });
@@ -661,9 +661,9 @@ describe("discovery evidence boundaries", () => {
 	it("preserves independently documented web and script experiences in a no-bin package", () => {
 		fixture((root) => {
 			mkdirSync(path.join(root, ".git"));
-			const dir = path.join(root, "apps/hobo");
+			const dir = path.join(root, "apps/cli");
 			mkdirSync(dir, { recursive: true });
-			const hobo = { id: "hobo", path: "apps/hobo", kind: "package" as const, label: "hobo" };
+			const hobo = { id: "hobo", path: "apps/cli", kind: "package" as const, label: "hobo" };
 			writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "sample", scripts: { start: "node server.js" } }));
 			const personaDir = path.join(root, ".optimizexp/personas");
 			mkdirSync(personaDir, { recursive: true });

@@ -1,9 +1,12 @@
 import { resolve } from "node:path";
-import { expect, it } from "vitest";
 import ts from "typescript";
+import { expect, it } from "vitest";
 
 it("builds every adapter source in one of the bounded TypeScript projects", () => {
-	const root = resolve(import.meta.dirname, "../../packages/iac/alchemy");
+	const root = resolve(
+		import.meta.dirname,
+		"../../packages/providers/iac/alchemy",
+	);
 	const files = (name: string): string[] => {
 		const path = resolve(root, name);
 		const config = ts.readConfigFile(path, ts.sys.readFile);
@@ -13,10 +16,12 @@ it("builds every adapter source in one of the bounded TypeScript projects", () =
 		return parsed.fileNames.sort();
 	};
 	const original = files("tsconfig.json");
-	const split = [...new Set([
-		...files("tsconfig.build.json"),
-		...files("tsconfig.domain-build.json"),
-	])].sort();
+	const split = [
+		...new Set([
+			...files("tsconfig.build.json"),
+			...files("tsconfig.domain-build.json"),
+		]),
+	].sort();
 	expect(original.length).toBeGreaterThan(0);
 	expect(split).toEqual(original);
 });

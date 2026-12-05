@@ -3,7 +3,7 @@
 // sha256 of the exact statement bytes — the same binding convention
 // `@hobo/registry` uses for bundle manifests. Verified with the registry
 // `SignatureVerifier` key material through `@hobo/identity`.
-import { verifyJwtWithJwks } from "@hobo/identity";
+import { verifyJwtWithJwks } from "@hobo/identity-core";
 import type { SignatureVerifier } from "@hobo/registry";
 import { isJsonObject, isJsonString } from "../artifacts/json.js";
 

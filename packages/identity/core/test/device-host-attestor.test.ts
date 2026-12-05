@@ -2,8 +2,8 @@ import {
 	HOST_ATTESTATION_CONTEXT,
 	KeyAlgorithm,
 	type Signer,
-} from "@hobo/fleet";
-import { createMemoryKeyStore } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { createMemoryKeyStore } from "@hobo/fleet-core/keys";
 import { describe, expect, it } from "vitest";
 import {
 	type AttestationDocument,

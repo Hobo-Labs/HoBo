@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import {
 	createRegistryFromProviders,
 	type RegistrableProvider,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { JsonObject } from "@hobo/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ChangeKind } from "../../src/_generated/cd_pb.js";
@@ -20,7 +20,7 @@ import { camp, context, MemoryEventStore, T0, TENANT } from "./store.js";
 
 let parseManifest: (raw: JsonObject) => Declaration;
 beforeAll(async () => {
-	const cloudEntry = fileURLToPath(import.meta.resolve("@hobo/cloud"));
+	const cloudEntry = fileURLToPath(import.meta.resolve("@hobo/control-plane"));
 	const bindles = await import(
 		createRequire(cloudEntry).resolve("@hobo/bindles")
 	);

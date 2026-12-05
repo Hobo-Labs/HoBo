@@ -28,7 +28,7 @@ const FORBIDDEN_RESOURCES =
 	/"[^"\n]*\b(manifestworkreplicasets|placements|placementdecisions|addonplacementscores|overridepolicies|clusteroverridepolicies|clusterpropagationpolicies|workloadrebalancers)\b[^"\n]*"|`[^`\n]*\b(manifestworkreplicasets|placements|placementdecisions|overridepolicies|clusteroverridepolicies)\b[^`\n]*`/u;
 
 describe("I11 neutral core and D26 transport-only", () => {
-	it("No Kubernetes type crosses into @hobo/cd (I11 scan)", () => {
+	it("No Kubernetes type crosses into @hobo/cd-core (I11 scan)", () => {
 		const scanned = files(join(cdRoot, "src"), (path) => {
 			const rel = relative(join(cdRoot, "src"), path);
 			return (
@@ -46,7 +46,7 @@ describe("I11 neutral core and D26 transport-only", () => {
 		expect(KUBE_TYPES.test(proto)).toBe(false);
 	});
 
-	it("@hobo/cd does not depend on this adapter; this adapter depends on @hobo/cd, @hobo/core and @hobo/fleet (TARGET declaration) only", () => {
+	it("@hobo/cd-core does not depend on this adapter; this adapter depends on @hobo/cd-core, @hobo/core and @hobo/fleet-core (TARGET declaration) only", () => {
 		const cd = JSON.parse(
 			readFileSync(join(cdRoot, "package.json"), "utf8"),
 		) as { dependencies?: Record<string, string> };
@@ -61,9 +61,9 @@ describe("I11 neutral core and D26 transport-only", () => {
 		};
 		expect(Object.keys(own.dependencies ?? {}).sort()).toEqual([
 			"@bufbuild/protobuf",
-			"@hobo/cd",
+			"@hobo/cd-core",
 			"@hobo/core",
-			"@hobo/fleet",
+			"@hobo/fleet-core",
 		]);
 		expect(own.devDependencies).toBeUndefined();
 	});
@@ -75,7 +75,7 @@ describe("I11 neutral core and D26 transport-only", () => {
 				/@kubernetes\/client-node|kubernetes-client|\bfetch\(|KUBECONFIG|process\.env|node:https?"/u,
 			);
 			expect(source, relative(packageRoot, path)).not.toMatch(
-				/from "@hobo\/(?!cd"|cd\/inventory"|core"|fleet")/u,
+				/from "@hobo\/(?!cd-core"|cd-core\/inventory"|core"|fleet-core")/u,
 			);
 		}
 	});

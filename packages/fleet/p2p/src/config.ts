@@ -1,4 +1,4 @@
-import { FleetParseError } from "@hobo/fleet";
+import { FleetParseError } from "@hobo/fleet-core";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 

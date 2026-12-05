@@ -28,7 +28,7 @@ yard.close(); // the event log stays in /var/lib/my-yard/eventstore.sqlite
 
 ## What "self-hosting the Yard" means here
 
-`openSelfHostedYard` reuses `createDefaultYardRuntime` from `@hobo/hobo` — the
+`openSelfHostedYard` reuses `createDefaultYardRuntime` from `@hobo/cli` — the
 same composition root the composed `hobo` binary uses — and pins one thing:
 `dataDir`. The runtime-local **event store** persists every deployment fact to
 `<dataDir>/eventstore.sqlite` on the operator's machine. The tests prove the
@@ -94,7 +94,7 @@ The self-hosted control plane is genuinely event-driven: `hobo up` is a
 (`resource.*` facts) with no central coordinator; teardown folds the same
 stream into per-resource **snapshots** of actor state to walk
 reverse-dependency order. Honest scope: the deployment-view **projection**
-(the **materialized view** in `@hobo/cloud` that folds the stream into a
+(the **materialized view** in `@hobo/control-plane` that folds the stream into a
 **read store** for `hobo inspect`) exists in the production packages but is
 not exercised by this example's tests — `collectStream` over the deployment
 stream is the only read surface asserted here. The operator ⇄ Yard boundary

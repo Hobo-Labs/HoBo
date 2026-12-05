@@ -1,4 +1,4 @@
-# `@hobo/replay`
+# `@hobo/observability-replay`
 
 Privacy-first **Session Replay** for HoBo web apps and Stations (ADR-0137).
 
@@ -10,7 +10,7 @@ Harness/OpenFeature, continuous identity, and the control-plane event log.
 > **Naming.** Control-plane “replay” means replaying the durable event log for
 > projections/audit. **Session Replay** is DOM/session reconstruction. Auth
 > still owns `session.Started|Refreshed|Revoked`. This package uses the
-> `replay.*` event family and package id `@hobo/replay`.
+> `replay.*` event family and package id `@hobo/observability-replay`.
 
 ## Default local path
 
@@ -55,7 +55,7 @@ Kill switch: `HOBO_REPLAY=0`.
 import {
   createReplayService,
   createFixtureRecordEngine,
-} from "@hobo/replay";
+} from "@hobo/observability-replay";
 
 const replay = createReplayService({ stationId: "station:local", memory: true });
 const tracker = replay.startRecording({
@@ -120,7 +120,7 @@ via `createReplayHttpSurface` and listed by `REPLAY_BOUNDARIES` /
 `service.doctor().boundaries`.
 
 ```ts
-import { createReplayHttpSurface, REPLAY_BOUNDARIES } from "@hobo/replay";
+import { createReplayHttpSurface, REPLAY_BOUNDARIES } from "@hobo/observability-replay";
 
 const surface = createReplayHttpSurface({ stationId: "station:local" });
 await surface.handle({
@@ -132,7 +132,7 @@ console.log(REPLAY_BOUNDARIES.map((b) => b.id));
 ```
 
 Full inventory: [`contracts/pact-inventory.md`](./contracts/pact-inventory.md).
-Provider verification: `pnpm --filter @hobo/replay test` runs
+Provider verification: `pnpm --filter @hobo/observability-replay test` runs
 `test/pacts/provider-verify.pact.test.ts` (contract-harness `verifyPact` against
 real modules + dual fixtures).
 

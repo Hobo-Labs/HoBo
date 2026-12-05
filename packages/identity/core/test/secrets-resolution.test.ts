@@ -170,7 +170,7 @@ describe("secretless resolution ladder", () => {
 			createLocalStationSecretsPort({
 				env: { HOBO_LOCAL_SECRETS_BACKEND: "openbao" },
 			}),
-		).toThrow(/@hobo\/adapter-openbao/);
+		).toThrow(/@hobo\/secrets-openbao/);
 	});
 
 	it("static-escape forbidden when policy forbids", async () => {

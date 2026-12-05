@@ -9,7 +9,7 @@ import {
 import {
 	BudgetAdmissionDeniedError,
 	type BudgetSettlementEvidence,
-} from "@hobo/broker";
+} from "@hobo/economics-broker";
 import { z } from "zod";
 import {
 	type Account,

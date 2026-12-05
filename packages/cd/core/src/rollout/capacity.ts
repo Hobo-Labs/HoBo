@@ -1,7 +1,7 @@
 import type {
 	HostingPlanCommitment,
 	SharedHostingBudgetAuthority,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import type { CampId, CdContext, Outcome, RolloutId } from "../ports.js";
 import { refuse } from "./reasons.js";
 

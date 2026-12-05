@@ -4,7 +4,7 @@ import type {
 	FleetBusConnector,
 	SignedEnvelope,
 	Subscription,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 
 export type MemoryConnector = FleetBusConnector &
 	Readonly<{

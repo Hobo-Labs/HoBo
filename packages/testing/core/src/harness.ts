@@ -6,7 +6,7 @@ import type {
 	ExperimentPort,
 	FeatureFlagPort,
 	SecretsPort,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import {
 	assertNotInScheduleHandler,
 	type BlobStorePort,

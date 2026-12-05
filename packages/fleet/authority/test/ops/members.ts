@@ -32,15 +32,15 @@ import {
 	parseFleetId,
 	Role,
 	type SignedEnvelope,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	createMemoryCredentialIssuer,
 	createMemoryKeyStore,
 	jwkThumbprint,
 	parsePublicJwk,
 	signEnvelope,
-} from "@hobo/fleet/keys";
-import { createEnrollmentAuthority } from "@hobo/fleet/membership";
+} from "@hobo/fleet-core/keys";
+import { createEnrollmentAuthority } from "@hobo/fleet-core/membership";
 import { type Deployment, ISSUER } from "./harness.js";
 
 export const OWNER: PrincipalRef = { kind: "user", id: "owner" };

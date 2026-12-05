@@ -425,7 +425,7 @@ const KV: readonly CapabilityProfileDescriptor[] = [
 		],
 		sourceRefs: [
 			hoboSource(
-				"packages/storage/sqlite/README.md",
+				"packages/data/eventstore-sqlite/README.md",
 				"Actor-local journal mirrors ADR-0135 stream-head CAS; not a global EventStore",
 			),
 		],

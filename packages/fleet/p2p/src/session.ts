@@ -3,7 +3,7 @@ import {
 	type FleetStream,
 	type SignedEnvelope,
 	SignedEnvelopeSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import type { DuplexStream, EndpointConnection } from "./endpoint.js";
 
 export const ACCEPTED = 0x01;

@@ -491,12 +491,12 @@ describe("ci-runner image contract (repo manifests)", () => {
 		);
 		expect(ignore).toBeGreaterThan(-1);
 		expect(ignore).toBeLessThan(build.indexOf("mise trust ./mise.toml"));
-		expect(build).toContain("scripts/ci-runner-preflight.mts");
+		expect(build).toContain("scripts/ci/runner-preflight.mts");
 		expect(build).toContain("HOBO_CI_RUNNER_CONTRACT=live");
 		const fallback = readFileSync(
 			join(
 				root,
-				"packages/ci/gh-actions/deploy/ci-runner/Dockerfile.monolithic",
+				"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile.monolithic",
 			),
 			"utf8",
 		);
@@ -844,7 +844,7 @@ describe("ci-runner image contract (host smoke)", () => {
 		expect(action).toMatch(/if: inputs\.install-toolchain == 'true'/);
 		expect(action).not.toContain("HOBO_CI_PREFLIGHT_SKIP_MISE_INSTALL");
 		expect(action).toContain(
-			"node --no-warnings scripts/ci-runner-preflight.mts",
+			"node --no-warnings scripts/ci/runner-preflight.mts",
 		);
 		expect(action).toContain(
 			"node --experimental-strip-types scripts/ci/memory-env.mts",
@@ -871,7 +871,7 @@ describe("ci-runner image contract (host smoke)", () => {
 	it("image version script runs without tsx", () => {
 		const result = spawnSync(
 			process.execPath,
-			["--no-warnings", "scripts/ci-runner-image-version.mts"],
+			["--no-warnings", "scripts/ci/runner-image-version.mts"],
 			{
 				cwd: root,
 				env: {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { it } from "node:test";
+import { z } from "zod";
 import { workflowDocument } from "../scripts/lib/workflow-job-steps.mts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -19,10 +20,17 @@ function files(directory: string): string[] {
 }
 
 function neutralDirectories(): string[] {
-	const core = readdirSync(packages, { withFileTypes: true })
-		.filter((entry) => entry.isDirectory())
-		.map((entry) => join(packages, entry.name, "core"))
-		.filter((directory) => existsSync(join(directory, "package.json")));
+	const workspaces = (directory: string, name?: string) =>
+		readdirSync(directory, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map((entry) =>
+				name ? join(directory, entry.name, name) : join(directory, entry.name),
+			)
+			.filter((path) => existsSync(join(path, "package.json")));
+	const core = [
+		...workspaces(packages, "core"),
+		...workspaces(join(packages, "core")),
+	];
 	const neutral = [
 		...core,
 		join(packages, "economics", "broker"),
@@ -34,13 +42,21 @@ function neutralDirectories(): string[] {
 
 it("keeps Alchemy references and dependencies outside core and financial policy packages", () => {
 	const neutral = neutralDirectories();
-	assert.ok(neutral.includes(join(packages, "foundation", "core")));
+	assert.ok(neutral.includes(join(packages, "core", "kernel")));
+	assert.ok(neutral.includes(join(packages, "core", "stations")));
 	assert.ok(neutral.includes(join(packages, "runtime", "core")));
 	assert.ok(neutral.includes(join(packages, "data", "core")));
 	const references = neutral.flatMap((directory) => {
 		const inspected = [
 			join(directory, "package.json"),
-			...["src", "data-models", "contracts"].flatMap((part) => {
+			...[
+				"src",
+				"data-models",
+				"contracts",
+				"wit",
+				"patterns",
+				"scripts",
+			].flatMap((part) => {
 				const path = join(directory, part);
 				return existsSync(path) ? files(path) : [];
 			}),
@@ -91,12 +107,9 @@ it("keeps Alchemy out of the transitive production workspace dependency graph", 
 	const config = workflowDocument(
 		readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"),
 	);
-	if (
-		!Array.isArray(config.packages) ||
-		!config.packages.every((value) => typeof value === "string")
-	)
-		throw new Error("invalid workspace package patterns");
-	const candidates = workspaceDirectories(config.packages as string[]);
+	const patterns = z.array(z.string()).safeParse(config.packages);
+	if (!patterns.success) throw new Error("invalid workspace package patterns");
+	const candidates = workspaceDirectories(patterns.data);
 	const manifests = new Map<string, Manifest>();
 	for (const directory of candidates) {
 		const manifest = JSON.parse(

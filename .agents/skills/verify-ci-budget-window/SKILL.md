@@ -20,7 +20,7 @@ description: Verify CI shared-budget reservation and claim timing at fixed-windo
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-ci-budget-window
+bash scripts/checks/state-machine.sh .agents/skills/verify-ci-budget-window
 ```
 
 The command runs the CI shared-budget tests, TLC 1.7.4, and Z3 4.15.4. To exercise PostgreSQL cases, set `HOBO_TEST_POSTGRES_URL` to an isolated test database. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to pinned installations for offline runs. Java 11+, Python, Node, Vitest, fast-check, and workspace dependencies are required. Use `/statechart` with `models/view.mts` or `models/reserve-view.mts` to regenerate the projections.

@@ -3,7 +3,10 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "vitest";
-import { bundleCliSdk, prepareCliSdkManifest } from "../ci/bundle-cli-sdk.mts";
+import {
+	bundleCliSdk,
+	prepareCliSdkManifest,
+} from "../release/bundle-cli-sdk.mts";
 
 const root = join(import.meta.dirname, "../..");
 const readJson = async (path: string) =>
@@ -13,7 +16,7 @@ it("rejects changed CLI dependencies and training contracts", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-cli-guard-"));
 	try {
 		const manifest = await readJson(
-			join(root, "packages/surfaces/cli/package.json"),
+			join(root, "packages/core/commands/package.json"),
 		);
 		const prepared = prepareCliSdkManifest(manifest, root);
 		assert.equal(prepared.dependencies?.["@hobo/core"], "workspace:*");
@@ -21,7 +24,7 @@ it("rejects changed CLI dependencies and training contracts", async () => {
 			prepared.dependencies?.["typescript-patterns"],
 			"npm:typescript@6.0.3",
 		);
-		assert.equal(prepared.dependencies?.["@hobo/cd"], undefined);
+		assert.equal(prepared.dependencies?.["@hobo/cd-core"], undefined);
 		assert.throws(
 			() =>
 				prepareCliSdkManifest(
@@ -47,7 +50,7 @@ it("rejects changed CLI dependencies and training contracts", async () => {
 				),
 			/unsupported export map/,
 		);
-		await mkdir(join(temp, "packages/surfaces/cli/dist/codegen"), {
+		await mkdir(join(temp, "packages/core/commands/dist/codegen"), {
 			recursive: true,
 		});
 		await mkdir(join(temp, "external/ts-autocode/packages/training/dist"), {
@@ -71,7 +74,7 @@ it("rejects changed CLI dependencies and training contracts", async () => {
 			'export { discoverInSource } from "./source.js";\n',
 		);
 		await writeFile(
-			join(temp, "packages/surfaces/cli/dist/codegen/trainables.js"),
+			join(temp, "packages/core/commands/dist/codegen/trainables.js"),
 			'export async function scan() { return (await import("ts-autocode-training")).other; }\n',
 		);
 		await assert.rejects(

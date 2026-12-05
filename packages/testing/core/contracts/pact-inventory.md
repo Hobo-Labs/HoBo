@@ -1,4 +1,4 @@
-# @hobo/testing PACT inventory
+# @hobo/testing-core PACT inventory
 
 The harness boundary is in-process function calls, documented in HTTP shape so
 it can be expressed as a pact. The interactions below are exercised against the

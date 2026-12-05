@@ -1,4 +1,4 @@
-import type { BusStart, Subscription } from "@hobo/fleet";
+import type { BusStart, Subscription } from "@hobo/fleet-core";
 import type { BucketName, StreamName } from "./names.js";
 
 export type WireMessage = Readonly<{

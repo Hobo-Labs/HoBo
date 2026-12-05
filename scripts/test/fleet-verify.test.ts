@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { OUTCOMES, type VerificationRecord } from "../fleet-outcome.mts";
-import { outcomeIds, verifyOutcomes } from "../fleet-verify.mts";
+import { OUTCOMES, type VerificationRecord } from "../ops/fleet-outcome.mts";
+import { outcomeIds, verifyOutcomes } from "../ops/fleet-verify.mts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const made: string[] = [];
@@ -84,7 +84,7 @@ describe("fleet:verify command", () => {
 			[
 				"--import",
 				"tsx",
-				join(repoRoot, "scripts/fleet-verify.mts"),
+				join(repoRoot, "scripts/ops/fleet-verify.mts"),
 				`--root=${dir}`,
 				"--ids=O6,O7",
 			],

@@ -20,7 +20,7 @@ const repo = join(root, "..", "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 const yamlPath = createRequire(import.meta.url).resolve("yaml", {
-	paths: [join(repo, "packages/ci/gh-actions")],
+	paths: [join(repo, "packages/providers/ci/gh-actions")],
 });
 const yaml: {
 	parse(source: string, options: { merge: boolean }): Plain;
@@ -521,7 +521,7 @@ describe("service definitions", () => {
 
 const dockerfile = (image: string) =>
 	readFileSync(
-		join(repo, "deploy/release-images", image, "Dockerfile"),
+		join(repo, "deploy/release/images", image, "Dockerfile"),
 		"utf8",
 	);
 

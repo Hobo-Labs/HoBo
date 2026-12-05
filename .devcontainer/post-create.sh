@@ -4,12 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 export PATH="${HOME}/.local/bin:${PATH}"
-bash scripts/bootstrap-dev.sh
+bash scripts/dev/bootstrap.sh
 
 eval "$(mise activate bash)" 2>/dev/null || true
 
 mkdir -p .tools/ci
 pnpm install --frozen-lockfile --config.confirmModulesPurge=false
 pnpm exec turbo run build --filter=@hobo/ci-gh-actions --concurrency=100%
-node --import tsx packages/ci/gh-actions/scripts/act-install.ts --directory .tools/ci
-bash scripts/setup-agent-tools.sh --common-only --no-gbrain
+node --import tsx packages/providers/ci/gh-actions/scripts/act-install.ts --directory .tools/ci
+bash scripts/agent/setup-tools.sh --common-only --no-gbrain

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	createNodeSqliteDriver,
 	SqliteJournal,
-} from "../../../../storage/sqlite/src/index.js";
+} from "../../../../data/eventstore-sqlite/src/index.js";
 import {
 	type DeltaRecord,
 	DeltaRecordSchema,

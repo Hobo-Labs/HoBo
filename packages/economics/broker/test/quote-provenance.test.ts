@@ -4,7 +4,7 @@ import {
 	QuoteVectorSchema,
 	quoteHashOf,
 	RATING_ALGORITHM_VERSION,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { authorizeBillingSpend } from "../src/pricing-authorization.js";

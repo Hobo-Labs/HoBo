@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { CdOutcomeLike, CdReasonLike } from "@hobo/conformance";
+import type { CdOutcomeLike, CdReasonLike } from "@hobo/testing-conformance";
 
 export type RefCtx = Readonly<{
 	tenant: string;

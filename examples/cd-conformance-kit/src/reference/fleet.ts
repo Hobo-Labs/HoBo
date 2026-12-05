@@ -22,7 +22,7 @@ import {
 	type PostureRuleLike,
 	type ScenarioCamp,
 	cdCanonicalText,
-} from "@hobo/conformance";
+} from "@hobo/testing-conformance";
 import { ManualClock, ok, type RefCtx, refCtx, refuse, sha256 } from "./common.js";
 
 export type PlacementMutant = "order-sensitive" | "claims-grant" | "extrapolates-scores";

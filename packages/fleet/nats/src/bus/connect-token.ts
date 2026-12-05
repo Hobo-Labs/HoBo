@@ -7,8 +7,8 @@ import {
 	NATS_CONNECT_CONTEXT,
 	SessionTicketSchema,
 	type SignedEnvelope,
-} from "@hobo/fleet";
-import { signEnvelope } from "@hobo/fleet/keys";
+} from "@hobo/fleet-core";
+import { signEnvelope } from "@hobo/fleet-core/keys";
 
 export function encodeConnectToken(token: ConnectToken): string {
 	return Buffer.from(toBinary(ConnectTokenSchema, token)).toString("base64url");

@@ -6,7 +6,7 @@ import {
 	CapacitySchema,
 	Health,
 	type HostSignals,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 
 export const MEMORY_RESERVE_MB = 2_048;
 const UINT32_MAX = 0xffff_ffff;

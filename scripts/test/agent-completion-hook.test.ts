@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const hook = fileURLToPath(
-	new URL("../agent_completion_hook.py", import.meta.url),
+	new URL("../agent/completion_hook.py", import.meta.url),
 );
 const python = process.platform === "win32" ? "python" : "python3";
 

@@ -47,7 +47,7 @@ def check(case):
             raise RuntimeError(f'{name}: expected one mutation site, found {original.count(before)}')
         target.write_text(original.replace(before, after, 1))
         env = {**os.environ, 'BUILD_EPOCH_COMPONENT_ROOT': str(roots['componentize']), 'BUILD_EPOCH_CLI_ROOT': str(roots['cli']), 'HOBO_TEST_MAX_WORKERS': '1'}
-        result = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
+        result = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
         output = result.stdout
         expected = 'FAIL  test/container-build.test.ts >' if package == 'cli' else 'FAIL  test/source-date-epoch.test.ts >'
         if (result.returncode == 0 or expected not in output or 'AssertionError' not in output
@@ -59,7 +59,7 @@ with ThreadPoolExecutor(max_workers=int(os.environ.get('BUILD_EPOCH_MUTATION_WOR
     for _ in pool.map(check, cases):
         pass
 
-restored = subprocess.run(['bash', 'scripts/verify-state-machine.sh', skill], cwd=repo, timeout=900)
+restored = subprocess.run(['bash', 'scripts/checks/state-machine.sh', skill], cwd=repo, timeout=900)
 if restored.returncode:
     raise SystemExit(f'restored skill failed: {restored.returncode}')
 print('Restored full skill passed', flush=True)

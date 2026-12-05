@@ -7,7 +7,7 @@ import {
 	loadedImageRef,
 	loadVerifiedReleaseOciCandidate,
 	type ReleaseOciLayoutExec,
-} from "../ci/load-release-oci-layout.mts";
+} from "../release/load-release-oci-layout.mts";
 
 const IMAGE = "hobo-sdk";
 const VERSION = "0.0.0-alpha.149";

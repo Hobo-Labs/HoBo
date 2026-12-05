@@ -22,7 +22,7 @@ description: Verify primitive replay identifiers and workflow journal stream bin
 From the repository root with dependencies installed, run:
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-replay-stream-identity
+bash scripts/checks/state-machine.sh .agents/skills/verify-replay-stream-identity
 ```
 
 The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations for offline runs. Java 11+, Python, Node and the repository dependencies are required. This separate command checks fifteen deliberately broken scratch implementations with the full skill, then reruns the restored code:

@@ -1,7 +1,7 @@
 import {
 	createMemoryNodeSqliteDriver,
 	SqliteJournal,
-} from "@hobo/storage-sqlite";
+} from "@hobo/data-eventstore-sqlite";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {

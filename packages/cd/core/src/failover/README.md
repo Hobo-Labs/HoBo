@@ -1,4 +1,4 @@
-# `@hobo/cd/failover` — governed failover and rebalance (WP23)
+# `@hobo/cd-core/failover` — governed failover and rebalance (WP23)
 
 Implements `createFailoverController` (frozen `FailoverController` port) for
 ADR-0182 D23 and invariant I21. A failover is a saga that moves

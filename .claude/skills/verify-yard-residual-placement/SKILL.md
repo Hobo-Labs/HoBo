@@ -19,7 +19,7 @@ description: Verify capability, region, provider and catalog-price evidence for 
 ## Run
 
 ```sh
-bash scripts/verify-state-machine.sh .agents/skills/verify-yard-residual-placement
+bash scripts/checks/state-machine.sh .agents/skills/verify-yard-residual-placement
 ```
 
 The shared runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations or allow the runner to obtain them. Java 11+, Python, Node, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` to inspect each model and its view and to read any counterexample.

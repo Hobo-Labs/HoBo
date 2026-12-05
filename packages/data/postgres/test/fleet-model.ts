@@ -3,8 +3,8 @@ import type {
 	AssignmentEntry,
 	AssignmentReplica,
 	MemberName,
-} from "@hobo/fleet";
-import { assignmentKey, fleetMajority } from "@hobo/fleet/assignment";
+} from "@hobo/fleet-core";
+import { assignmentKey, fleetMajority } from "@hobo/fleet-core/assignment";
 
 export function seededRandom(seed: number): () => number {
 	let state = seed >>> 0;

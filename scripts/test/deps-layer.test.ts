@@ -60,7 +60,7 @@ describe("deps layer linking", () => {
 			);
 			write(
 				join(checkout, "packages", "ci", "package.json"),
-				'{"name":"@hobo/ci","private":true}\n',
+				'{"name":"@hobo/ci-core","private":true}\n',
 			);
 			write(join(payload, ".hobo-ci-deps-key"), `${key}\n`);
 			write(
@@ -88,7 +88,7 @@ describe("deps layer linking", () => {
 					"ci-gh-actions",
 					"node_modules",
 					"@hobo",
-					"ci",
+					"ci-core",
 				),
 				"../../../ci",
 			);
@@ -136,7 +136,7 @@ describe("deps layer linking", () => {
 						"ci-gh-actions",
 						"node_modules",
 						"@hobo",
-						"ci",
+						"ci-core",
 					),
 				),
 				join(checkout, "packages", "ci"),
@@ -263,7 +263,7 @@ describe("deps layer linking", () => {
 			);
 			write(
 				join(checkout, "packages", "ci", "package.json"),
-				'{"name":"@hobo/ci","private":true}\n',
+				'{"name":"@hobo/ci-core","private":true}\n',
 			);
 			write(join(payload, ".hobo-ci-deps-key"), `${key}\n`);
 			write(
@@ -291,7 +291,7 @@ describe("deps layer linking", () => {
 					"ci-gh-actions",
 					"node_modules",
 					"@hobo",
-					"ci",
+					"ci-core",
 				),
 				"../../../ci",
 			);

@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseTenantId } from "@hobo/core";
-import { createMemoryEventStore } from "@hobo/fleet/testing";
+import { createMemoryEventStore } from "@hobo/fleet-core/testing";
 import { describe, expect, it } from "vitest";
 import {
 	backupArchive,

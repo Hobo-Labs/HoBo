@@ -5,7 +5,10 @@
 // fields are applied, claims are attributed, and handover outputs are scanned.
 import { createHash } from "node:crypto";
 import { clone, create } from "@bufbuild/protobuf";
-import { type ResolvedDeploymentSet, toSecretFreeOutputs } from "@hobo/cloud";
+import {
+	type ResolvedDeploymentSet,
+	toSecretFreeOutputs,
+} from "@hobo/control-plane";
 import {
 	CampManagement,
 	type ReasonRecord,

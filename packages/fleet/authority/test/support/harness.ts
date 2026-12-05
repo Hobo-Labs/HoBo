@@ -30,7 +30,7 @@ import {
 	type Signer,
 	type SignInProvider,
 	TokenCreateRequestSchema,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	createMemoryCredentialIssuer,
 	createMemoryKeyStore,
@@ -39,8 +39,8 @@ import {
 	mintDpopProof,
 	parsePublicJwk,
 	signEnvelope,
-} from "@hobo/fleet/keys";
-import { createTestAuthority } from "@hobo/fleet/testing";
+} from "@hobo/fleet-core/keys";
+import { createTestAuthority } from "@hobo/fleet-core/testing";
 import { assembleAuthority } from "../../src/compose/assemble.js";
 import { createPolicyDecisionRecorder } from "../../src/identity/decisions.js";
 import { createStaticPrincipalDirectory } from "../../src/identity/directory.js";

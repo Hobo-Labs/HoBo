@@ -7,6 +7,6 @@ Feature: Source-based visual token checks
 
   Scenario: Unreadable text is reported with its source file
     When I run palette validation with unreadable text
-    Then palette validation reports "site/src/styles/global.css"
+    Then palette validation reports "apps/site/src/styles/global.css"
     And palette validation reports "contrast"
     And palette validation reports "minimum is 4.5"

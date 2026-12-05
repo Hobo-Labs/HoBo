@@ -4,7 +4,7 @@ export const SEMCONV = Object.freeze({
 } as const);
 
 export const CD_INSTRUMENTATION_SCOPE = Object.freeze({
-	name: "@hobo/cd",
+	name: "@hobo/cd-core",
 	version: "0.0.1",
 } as const);
 

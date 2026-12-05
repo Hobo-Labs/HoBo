@@ -1,4 +1,4 @@
-Executable PACT consumer evidence for `@hobo/identity` service boundaries.
+Executable PACT consumer evidence for `@hobo/identity-core` service boundaries.
 
 | Pact | Boundary |
 |---|---|
@@ -7,5 +7,5 @@ Executable PACT consumer evidence for `@hobo/identity` service boundaries.
 Run consumer tests:
 
 ```sh
-pnpm --filter @hobo/identity test:contract:consumer
+pnpm --filter @hobo/identity-core test:contract:consumer
 ```

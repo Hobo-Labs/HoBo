@@ -3,7 +3,7 @@
 The **capability manifest**: what a workload asks for, and the catalog of
 semantic profiles it asks in terms of.
 
-Decomposed out of `@hobo/capability-profiles`, which keeps the registry and the
+Decomposed out of `@hobo/manifest-profiles`, which keeps the registry and the
 selection algorithm and re-exports these shapes so no consumer changes.
 
 Nothing here names a provider, a product, a region, or an account.
@@ -72,7 +72,7 @@ with bare repeated         sha256:f9bc1245949ca12f026dda5677f16168f36903cf3349bf
 ```
 
 The first value is what twelve committed golden offers under
-`packages/capability/recipes/test/golden/` carry as `profileRegistryDigest`, and it is
+`packages/manifest/recipes/test/golden/` carry as `profileRegistryDigest`, and it is
 what `test/round-trip.test.ts` asserts — after a full trip through the wire.
 The second is measured, not argued: a test pins it, so deleting the wrapper
 fails something that explains itself rather than producing sixty mysterious
@@ -101,7 +101,7 @@ so the schema was not widened to preserve the anomaly. `test/round-trip.test.ts`
 pins both halves, the defect and the repair, so neither regresses unnoticed.
 
 The blast radius today is latent: digests that matter are computed through
-`canonicalize()` in `@hobo/trust`, which sorts keys, and no production code
+`canonicalize()` in `@hobo/manifest-trust`, which sorts keys, and no production code
 digests a `CapabilityRequirement` with raw `JSON.stringify`. It is a trap for
 whoever adds the first one.
 
@@ -156,16 +156,16 @@ distinguish from a duplicate.
 Where each of those responsibilities actually lives:
 
 - **Command / event.** The decision this shape feeds produces `binding.Resolved`
-  and `binding.Unavailable` in `@hobo/bindings` (ADR-0157). That is where a
+  and `binding.Unavailable` in `@hobo/manifest-bindings` (ADR-0157). That is where a
   capability ask becomes a fact worth recording — because that is where a choice
   was made, and a choice is the only thing an event log is for.
-- **Actor and event store.** `@hobo/storage-sqlite` and the runtime packages own
+- **Actor and event store.** `@hobo/data-eventstore-sqlite` and the runtime packages own
   the durable EventStore behind ports, one partition and one writer, with
   stream-head CAS and fencing (ADR-0135). This package has no writer and no
   stream.
-- **Materialized view / projection / read store.** `@hobo/cloud`'s planner
+- **Materialized view / projection / read store.** `@hobo/control-plane`'s planner
   projects resolutions into plans; the catalog side of that read model is
-  `@hobo/capability-profiles`'s registry, which is rebuilt in memory from the
+  `@hobo/manifest-profiles`'s registry, which is rebuilt in memory from the
   descriptors this package publishes rather than being read out of a store.
 - **Snapshot.** The closest thing here is the profile registry digest
   (`sha256:34d2dba5…`), which is a content digest a consumer pins — a snapshot of

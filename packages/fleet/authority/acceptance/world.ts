@@ -50,16 +50,16 @@ import {
 	WitnessedEnvelopeSchema,
 	type WorkRunner,
 	type WorkSource,
-} from "@hobo/fleet";
-import { createFleetAgent } from "@hobo/fleet/agent";
-import { createWitness } from "@hobo/fleet/audit";
+} from "@hobo/fleet-core";
+import { createFleetAgent } from "@hobo/fleet-core/agent";
+import { createWitness } from "@hobo/fleet-core/audit";
 import {
 	createMemoryCredentialIssuer,
 	createMemoryKeyStore,
 	generateDpopKey,
 	jwkThumbprint,
 	signEnvelope,
-} from "@hobo/fleet/keys";
+} from "@hobo/fleet-core/keys";
 import {
 	createFakeSandboxDriver,
 	createMemoryBus,

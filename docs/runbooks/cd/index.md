@@ -1,6 +1,6 @@
 # HoBo.CD runbooks
 
-Operator procedures for `@hobo/cd`. Each page is
+Operator procedures for `@hobo/cd-core`. Each page is
 assembled from the **Runbook** section of the owning module's README, which
 stays the source of truth. Every refusal HoBo.CD returns
 carries a `ReasonRecord` with a `code` and a `remediation`; start from the code

@@ -84,7 +84,7 @@ describe("dev-env bootstrap", () => {
 						"bash",
 						[
 							...withoutStartupFiles,
-							"scripts/bootstrap-dev.sh",
+							"scripts/dev/bootstrap.sh",
 							"--project-only",
 						],
 						{
@@ -245,8 +245,8 @@ describe("dev-env bootstrap", () => {
 			const text = read(doc);
 			assert.match(
 				text,
-				/bootstrap-dev\.sh/u,
-				`${doc} mentions bootstrap-dev.sh`,
+				/scripts\/dev\/bootstrap\.sh/u,
+				`${doc} mentions scripts/dev/bootstrap.sh`,
 			);
 			assert.match(text, /mise/u, `${doc} mentions mise`);
 		}

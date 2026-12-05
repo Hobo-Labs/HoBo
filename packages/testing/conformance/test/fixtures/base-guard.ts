@@ -3,7 +3,7 @@
  * script with only the declarations it reaches, as the oracle the differential
  * test holds the shared detectors to. Not edited by hand; do not import it from src.
  */
-import type { TrustEvidence } from "@hobo/trust";
+import type { TrustEvidence } from "@hobo/manifest-trust";
 
 // public-contract: versions portable anonymous-provider trust evidence.
 const ANONYMOUS_EVIDENCE_ARTIFACT_SCHEMA =

@@ -8,7 +8,7 @@ import {
 	MemberState,
 	Role,
 	type Subscription,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	credsAuthenticator,
 	type NatsConnection,

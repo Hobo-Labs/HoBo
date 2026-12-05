@@ -25,7 +25,7 @@ const DEFINITION = new Map<string, string>([
 ]);
 
 describe.skipIf(cue === undefined)(
-	"failover.cue agrees with the failover controller (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"failover.cue agrees with the failover controller (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it("vets every failover and rebalance body the scenario journals", async () => {
 			const s = await failoverScenario();

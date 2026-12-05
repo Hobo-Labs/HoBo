@@ -31,7 +31,7 @@ import {
 	TRUST_RECORD_CONTEXT,
 	WitnessedEnvelopeSchema,
 	type WorkDigest,
-} from "@hobo/fleet";
+} from "@hobo/fleet-core";
 import {
 	AUDIT_SUBJECTS,
 	BUCKETS,

@@ -1,11 +1,11 @@
 import { create } from "@bufbuild/protobuf";
-import type { ResolvedDeploymentSet } from "@hobo/cloud";
 import {
 	type BoundaryContract,
 	createBoundaryContract,
 	definePolicyRule,
 	type PolicyPack,
 } from "@hobo/contracts";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
 import {
 	ChangeKind,

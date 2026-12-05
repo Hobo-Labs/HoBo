@@ -1,5 +1,5 @@
 import { create, fromJson } from "@bufbuild/protobuf";
-import type { BudgetSettlementEvidence } from "@hobo/broker";
+import type { BudgetSettlementEvidence } from "@hobo/economics-broker";
 import {
 	type Pipeline,
 	type PipelineArtifact,

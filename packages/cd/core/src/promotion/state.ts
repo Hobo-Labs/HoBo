@@ -5,7 +5,7 @@ import {
 	createSagaCompletedEvent,
 	createSagaStartedEvent,
 	createSagaStepEmittedEvent,
-} from "@hobo/events";
+} from "@hobo/data-events";
 import {
 	type PreviewEnvironmentRecord,
 	PreviewEnvironmentRecordSchema,

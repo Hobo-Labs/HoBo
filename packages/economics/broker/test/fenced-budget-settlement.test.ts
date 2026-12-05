@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone, create, toJsonString } from "@bufbuild/protobuf";
 import { canonicalFenceOperationReceipt } from "@hobo/data-core";
-import { stableHash } from "@hobo/pricing";
+import { stableHash } from "@hobo/economics-pricing";
 import fc from "fast-check";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";

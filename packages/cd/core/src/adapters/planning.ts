@@ -7,7 +7,7 @@ import {
 	type PlannerRegistry,
 	plan,
 	type ResolvedDeploymentSet,
-} from "@hobo/cloud";
+} from "@hobo/control-plane";
 import {
 	ChangeKind,
 	type DeltaRecord,

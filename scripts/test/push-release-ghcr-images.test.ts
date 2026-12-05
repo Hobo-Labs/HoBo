@@ -5,7 +5,7 @@ describe("push-release-ghcr-images wiring", () => {
 		const { readFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
 		const source = readFileSync(
-			join(import.meta.dirname, "..", "ci/push-release-ghcr-images.mts"),
+			join(import.meta.dirname, "..", "release/push-release-ghcr-images.mts"),
 			"utf8",
 		);
 		expect(source).not.toMatch(/runDockerPushWithRetry/u);
@@ -20,7 +20,7 @@ describe("push-release-ghcr-images wiring", () => {
 describe("releaseImagesToPublish", () => {
 	it("publishes one named image of the main train", async () => {
 		const { releaseImagesToPublish } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(releaseImagesToPublish("v0.0.0-alpha.149", "hobo-cli")).toEqual([
 			"hobo-cli",
@@ -30,7 +30,7 @@ describe("releaseImagesToPublish", () => {
 
 	it("publishes nothing for an image the train does not ship", async () => {
 		const { releaseImagesToPublish } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(releaseImagesToPublish("sdk-v1.2.3", "hobo-cli")).toEqual([]);
 		expect(releaseImagesToPublish("sdk-v1.2.3", "hobo-sdk")).toEqual([
@@ -40,7 +40,7 @@ describe("releaseImagesToPublish", () => {
 
 	it("refuses an image id it does not know", async () => {
 		const { releaseImagesToPublish } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(() => releaseImagesToPublish("v0.0.0-alpha.149", "hobo-cl")).toThrow(
 			/unknown release image id: hobo-cl/u,
@@ -141,13 +141,13 @@ describe("release-hobo publish and attest, one image per job", () => {
 		const { readFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
 		const { mainTrainReleasePhase } = await import(
-			"../../packages/ci/gh-actions/src/admission-order.ts"
+			"../../packages/providers/ci/gh-actions/src/admission-order.ts"
 		);
 		const { storageClassForJob } = await import(
-			"../../packages/ci/gh-actions/src/isolated-worker/storage-job-classes.ts"
+			"../../packages/providers/ci/gh-actions/src/isolated-worker/storage-job-classes.ts"
 		);
 		const { workflowJobTimeoutMinutes } = await import(
-			"../../packages/ci/gh-actions/src/isolated-worker/workflow-job-timeout.ts"
+			"../../packages/providers/ci/gh-actions/src/isolated-worker/workflow-job-timeout.ts"
 		);
 		const workflow = readFileSync(
 			join(
@@ -269,7 +269,7 @@ describe("ociReleaseArtifacts", () => {
 
 	it("names each pushed GHCR image by digest for registry-verified Freight", async () => {
 		const { ociReleaseArtifacts } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(
 			ociReleaseArtifacts([`ghcr.io/hobo-labs/hobo/hobo-sdk@${digest}`]),
@@ -288,7 +288,7 @@ describe("ociReleaseArtifacts", () => {
 
 	it("refuses a digest line that is not <repo>@sha256:<hex>", async () => {
 		const { ociReleaseArtifacts } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(() =>
 			ociReleaseArtifacts(["ghcr.io/hobo-labs/hobo/hobo-sdk:v1"]),
@@ -299,7 +299,7 @@ describe("ociReleaseArtifacts", () => {
 describe("releaseTagsOf (the tag the oci-candidate realizer owns)", () => {
 	it("is the release ref's one GHCR tag, the tag docker push wrote, for the recorded digest", async () => {
 		const { releaseTagsOf } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		const digest = `sha256:${"b".repeat(64)}`;
 		expect(
@@ -432,7 +432,7 @@ describe("verified OCI handoff", () => {
 	};
 	it("verifies each platform and requires labels", async () => {
 		const { verifyReleaseOciHandoff } = await import(
-			"../ci/release-oci-handoff.mts"
+			"../release/release-oci-handoff.mts"
 		);
 		const { rmSync } = await import("node:fs");
 		const multi = await layoutFixture({
@@ -453,7 +453,7 @@ describe("verified OCI handoff", () => {
 	});
 	it("rejects a reused registry tag whose digest differs from the verified image", async () => {
 		const { buildReleaseGhcrImages } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		const { rmSync } = await import("node:fs");
 		const fixture = await layoutFixture({ labels });
@@ -494,7 +494,7 @@ describe("verified OCI handoff", () => {
 	});
 	it("accepts the verified gate image and rejects altered inputs", async () => {
 		const { verifyReleaseOciHandoff } = await import(
-			"../ci/release-oci-handoff.mts"
+			"../release/release-oci-handoff.mts"
 		);
 		const fixture = await layoutFixture({ labels });
 		try {
@@ -529,7 +529,9 @@ describe("verified OCI handoff", () => {
 
 describe("readOciLayout (the image the oci-candidate realizer pushes)", () => {
 	it("reads a single-platform image: root manifest first, then config and layers, each re-hashed", async () => {
-		const { readOciLayout } = await import("../ci/build-release-oci-image.mts");
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
 		const { root, dir } = await layoutFixture({});
 		const layout = readOciLayout(dir);
 		expect(layout.digest).toBe(root?.digest);
@@ -540,7 +542,9 @@ describe("readOciLayout (the image the oci-candidate realizer pushes)", () => {
 	});
 
 	it("publishes a complete index as the index", async () => {
-		const { readOciLayout } = await import("../ci/build-release-oci-image.mts");
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
 		const { root, dir } = await layoutFixture({
 			platforms: ["amd64", "arm64"],
 			index: true,
@@ -552,7 +556,9 @@ describe("readOciLayout (the image the oci-candidate realizer pushes)", () => {
 	});
 
 	it("publishes the one complete platform of an index saved from one platform, never the attestation", async () => {
-		const { readOciLayout } = await import("../ci/build-release-oci-image.mts");
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
 		const { children, dir } = await layoutFixture({
 			platforms: ["amd64", "arm64"],
 			present: ["amd64"],
@@ -563,7 +569,9 @@ describe("readOciLayout (the image the oci-candidate realizer pushes)", () => {
 	});
 
 	it("refuses a missing layer or a blob that does not hash to its name (nothing substituted)", async () => {
-		const { readOciLayout } = await import("../ci/build-release-oci-image.mts");
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
 		const { rmSync, writeFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
 		const missing = await layoutFixture({});
@@ -581,7 +589,7 @@ describe("readOciLayout (the image the oci-candidate realizer pushes)", () => {
 describe("dockerOciSaveSupport (the host docker save must run on)", () => {
 	it("refuses a daemon older than Docker 25, whose save is not an OCI layout", async () => {
 		const { dockerOciSaveSupport } = await import(
-			"../ci/build-release-oci-image.mts"
+			"../release/build-release-oci-image.mts"
 		);
 		expect(() => dockerOciSaveSupport("24.0.9", "[]")).toThrow(
 			/Docker 25 or later.*24\.0\.9/u,
@@ -591,7 +599,7 @@ describe("dockerOciSaveSupport (the host docker save must run on)", () => {
 
 	it("reports whether the containerd image store compresses the saved layers", async () => {
 		const { dockerOciSaveSupport } = await import(
-			"../ci/build-release-oci-image.mts"
+			"../release/build-release-oci-image.mts"
 		);
 		expect(
 			dockerOciSaveSupport(
@@ -609,9 +617,11 @@ describe("dockerOciSaveSupport (the host docker save must run on)", () => {
 
 describe("publishReleaseGhcrImages (release Freight for hobo deploy)", () => {
 	it("records a built image from the artifact store at its GHCR coordinate, with every blob, the release tag and the mount source", async () => {
-		const { readOciLayout } = await import("../ci/build-release-oci-image.mts");
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
 		const { publishReleaseGhcrImages, releaseMountFrom } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		const { dir } = await layoutFixture({});
 		const layout = readOciLayout(dir);
@@ -664,7 +674,7 @@ describe("publishReleaseGhcrImages (release Freight for hobo deploy)", () => {
 
 	it("refuses a digest line that does not name the layout root", async () => {
 		const { storedOciReleaseArtifact } = await import(
-			"../ci/push-release-ghcr-images.mts"
+			"../release/push-release-ghcr-images.mts"
 		);
 		expect(() =>
 			storedOciReleaseArtifact(

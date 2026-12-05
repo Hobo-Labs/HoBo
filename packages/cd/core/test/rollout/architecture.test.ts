@@ -59,7 +59,7 @@ describe("WP10 architecture", () => {
 	it("I11: the rollout core imports no provider, runtime, CI, broker, CLI or host package and names no vendor", () => {
 		for (const { file, text } of sources()) {
 			expect(text, file).not.toMatch(
-				/from "@hobo\/(provider-|iac-|runtime-|ci|broker|cli|hobo|resolver-components)/,
+				/from "@hobo\/(cloud-(?!defaults)|data-(?:convex|neon|prisma-postgres|turso|upstash|vercel-blob)|iac-|runtime-(?!core|wit|componentize)|ci|economics-broker|cli|commands|cd-resolver-components)/,
 			);
 			if (file.includes(`${join("src", "rollout")}`))
 				expect(code(text), file).not.toMatch(

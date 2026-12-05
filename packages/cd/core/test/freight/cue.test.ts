@@ -70,7 +70,7 @@ function vets(definition: string, value: JsonValue): boolean {
 }
 
 describe.skipIf(cue === undefined)(
-	"freight.cue agrees with the parse boundary (skips with no cue binary: run scripts/bootstrap-dev.sh)",
+	"freight.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
 		it("vets what writeFreightManifest emits and what the ledger records", async () => {
 			const parsed = parseFreightManifest(manifest());

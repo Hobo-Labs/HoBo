@@ -43,7 +43,7 @@
 					"apiVersion": "work.open-cluster-management.io/v1",
 					"kind": "ManifestWork",
 					"metadata": {
-						"name": "hobo-store-paris-8c6f962d",
+						"name": "hobo-store-paris-a1b1b37e",
 						"namespace": "edge-paris-01",
 						"labels": {
 							"hobo.dev/camp": "store-paris"
@@ -86,7 +86,7 @@
 					"apiVersion": "work.open-cluster-management.io/v1",
 					"kind": "ManifestWork",
 					"metadata": {
-						"name": "hobo-store-paris-8c6f962d",
+						"name": "hobo-store-paris-a1b1b37e",
 						"namespace": "edge-paris-01",
 						"labels": {
 							"app.kubernetes.io/managed-by": "hobo",
@@ -94,8 +94,8 @@
 						},
 						"annotations": {
 							"hobo.dev/camp-id": "store-paris",
-							"hobo.dev/set-id": "set_e40220f01ebc",
-							"hobo.dev/content-hash": "sha256:8c6f962d211461f08ef75c0c0a7418806db53e0e34796ec233d6ab629eca5fc9",
+							"hobo.dev/set-id": "set_0519aa1ccdbb",
+							"hobo.dev/content-hash": "sha256:a1b1b37e35be6a2b9b006739c118743aa8ce7af7cc1938386cdc2cb09323fb93",
 							"hobo.dev/manifests-digest": "sha256:3641d55af201b632ef877175d43b576d0b0acb3a2ef0c0f15287197aed9724f2",
 							"hobo.dev/fence": "7",
 							"hobo.dev/reconciler": "rec-1",
@@ -198,7 +198,7 @@
 							"apiVersion": "work.open-cluster-management.io/v1",
 							"kind": "ManifestWork",
 							"metadata": {
-								"name": "hobo-store-paris-8c6f962d",
+								"name": "hobo-store-paris-a1b1b37e",
 								"namespace": "edge-paris-01",
 								"labels": {
 									"app.kubernetes.io/managed-by": "hobo",
@@ -206,8 +206,8 @@
 								},
 								"annotations": {
 									"hobo.dev/camp-id": "store-paris",
-									"hobo.dev/set-id": "set_e40220f01ebc",
-									"hobo.dev/content-hash": "sha256:8c6f962d211461f08ef75c0c0a7418806db53e0e34796ec233d6ab629eca5fc9",
+									"hobo.dev/set-id": "set_0519aa1ccdbb",
+									"hobo.dev/content-hash": "sha256:a1b1b37e35be6a2b9b006739c118743aa8ce7af7cc1938386cdc2cb09323fb93",
 									"hobo.dev/manifests-digest": "sha256:3641d55af201b632ef877175d43b576d0b0acb3a2ef0c0f15287197aed9724f2",
 									"hobo.dev/fence": "7",
 									"hobo.dev/reconciler": "rec-1",
@@ -405,7 +405,7 @@
 							"apiVersion": "work.open-cluster-management.io/v1",
 							"kind": "ManifestWork",
 							"metadata": {
-								"name": "hobo-store-paris-8c6f962d",
+								"name": "hobo-store-paris-a1b1b37e",
 								"namespace": "edge-paris-01",
 								"labels": {
 									"app.kubernetes.io/managed-by": "hobo",
@@ -413,8 +413,8 @@
 								},
 								"annotations": {
 									"hobo.dev/camp-id": "store-paris",
-									"hobo.dev/set-id": "set_e40220f01ebc",
-									"hobo.dev/content-hash": "sha256:8c6f962d211461f08ef75c0c0a7418806db53e0e34796ec233d6ab629eca5fc9",
+									"hobo.dev/set-id": "set_0519aa1ccdbb",
+									"hobo.dev/content-hash": "sha256:a1b1b37e35be6a2b9b006739c118743aa8ce7af7cc1938386cdc2cb09323fb93",
 									"hobo.dev/manifests-digest": "sha256:3641d55af201b632ef877175d43b576d0b0acb3a2ef0c0f15287197aed9724f2",
 									"hobo.dev/fence": "7",
 									"hobo.dev/reconciler": "rec-1",
@@ -580,7 +580,7 @@
 							"apiVersion": "work.open-cluster-management.io/v1",
 							"kind": "ManifestWork",
 							"metadata": {
-								"name": "hobo-store-paris-8c6f962d",
+								"name": "hobo-store-paris-a1b1b37e",
 								"namespace": "edge-paris-01",
 								"labels": {
 									"app.kubernetes.io/managed-by": "hobo",
@@ -588,8 +588,8 @@
 								},
 								"annotations": {
 									"hobo.dev/camp-id": "store-paris",
-									"hobo.dev/set-id": "set_e40220f01ebc",
-									"hobo.dev/content-hash": "sha256:8c6f962d211461f08ef75c0c0a7418806db53e0e34796ec233d6ab629eca5fc9",
+									"hobo.dev/set-id": "set_0519aa1ccdbb",
+									"hobo.dev/content-hash": "sha256:a1b1b37e35be6a2b9b006739c118743aa8ce7af7cc1938386cdc2cb09323fb93",
 									"hobo.dev/manifests-digest": "sha256:3641d55af201b632ef877175d43b576d0b0acb3a2ef0c0f15287197aed9724f2",
 									"hobo.dev/fence": "7",
 									"hobo.dev/reconciler": "rec-1",

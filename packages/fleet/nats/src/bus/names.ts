@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { FleetId, MemberId, WorkDigest } from "@hobo/fleet";
+import type { FleetId, MemberId, WorkDigest } from "@hobo/fleet-core";
 
 export const BUCKETS = {
 	registry: "fleet-registry",

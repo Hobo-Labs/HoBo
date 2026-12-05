@@ -2,19 +2,19 @@ import * as TestRunner from "effect/cluster/TestRunner";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
+import { PositiveMinutes } from "../src/cluster/ids.js";
 import {
 	createFleetHealthSweepCron,
 	createFleetLeaseReaperSingleton,
 	StationFleetCoordinator,
 	StationFleetCoordinatorLive,
 } from "../src/cluster/index.js";
-import { PositiveMinutes } from "../src/cluster/ids.js";
 
 const clusterTestLayer = StationFleetCoordinatorLive.pipe(
 	Layer.provideMerge(TestRunner.layer),
 );
 
-describe("@hobo/ci/cluster StationFleetCoordinator (Effect Cluster)", () => {
+describe("@hobo/ci-core/cluster StationFleetCoordinator (Effect Cluster)", () => {
 	it("balances jobs across local, hostinger, agent37, boat, and hosted tiers without double allocation under concurrency", async () => {
 		const outcome = await Effect.runPromise(
 			Effect.gen(function* () {

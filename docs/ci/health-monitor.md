@@ -22,7 +22,7 @@ computed and their numbers are not reused.
 | Script (node builtins only, runs straight from a checkout) | [`scripts/ci/ci-health.mts`](../../scripts/ci/ci-health.mts) |
 | Tests and recorded fixtures | `scripts/test/ci-health.test.ts`, `scripts/test/fixtures/ci-health/` |
 | Workflow (every two hours and on dispatch; a push to `main` runs only the transport probe) | [`.github/workflows/ci-health.yml`](../../.github/workflows/ci-health.yml) |
-| Lint allowance: one GitHub-hosted job, `ci-health`, that runs the monitor and nothing else, beside the pinned `routing-slip-probe` job | `scripts/lint-actions.ts` (`lintHealthWorkflow`) |
+| Lint allowance: one GitHub-hosted job, `ci-health`, that runs the monitor and nothing else, beside the pinned `routing-slip-probe` job | `scripts/checks/lint-actions.ts` (`lintHealthWorkflow`) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
 checkout of the monitor, `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
@@ -43,7 +43,7 @@ relay freshness reads and the issue calls, a run makes at most 315 requests agai
 
 **Relay freshness.** `GET /healthz` on the same origin names the commit the relay serves; the repository's
 default branch is compared with it (`GET /repos/{owner}/{repo}` and one `compare`), and the files changed since
-are matched against the relay's source directories in `relay-inputs.json` (`packages/ci/vercel` and every
+are matched against the relay's source directories in `relay-inputs.json` (`packages/providers/ci/vercel` and every
 workspace package in its pnpm-lock closure). The relay deploys only through HoBo with the owner's store session,
 never from a workflow, so nothing else notices a relay left behind its sources. A `/healthz` without a commit,
 an unreadable comparison, or a comparison past GitHub's 300-file list with no relay file in it reads `unknown`.
@@ -70,7 +70,7 @@ fails the route job before it can emit a route notice or public-compute claim. F
 | **H3** no routing slip | route notices with `slip: fallback` and `why` `no routing slip` or `slip expired` | any | The box relay: down, not restarted onto code that writes slips, not the mesh leader, or refused (`hobo_ci_slip_write_refused`, whose `scope` says whether that repository or the whole installation is paused and `retryAt` when it tries again) again on the retry it makes a minute before its last slip expires |
 | **H6** stall | jobs on `hobo` or `hobo-trunk` that waited, or have been queued, more than `CI_HEALTH_STALL_MINUTES` (default 30) for a runner; **Main full gate** is left out (it waits on its concurrency group), and so are the fleet probe's `<label> picks a job up` jobs, which wait on a down label by design so route jobs keep runs off it (issue 2027) | any | The box and ARC: a fleet that was refusing work its routing slip did not refuse |
 | **H8** paid minutes | per job on `ubuntu-24.04`, started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the gates, this monitor and its `Routing slip transport` job; split by what refused the fleet (`slip`, `queue`, `none`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | Which split carries the minutes |
-| **H11** relay stale | `/healthz` commit against the default branch, filtered to the relay's source directories | any relay source changed since the served commit | Deploy the relay from an owner store session: `hobo ci deploy --build prebuilt` after HoBo MCP's `choose_secret_store` ([CI.md](../../apps/hobo/CI.md#deploying-the-hosted-relay-with-hobo)) |
+| **H11** relay stale | `/healthz` commit against the default branch, filtered to the relay's source directories | any relay source changed since the served commit | Deploy the relay from an owner store session: `hobo ci deploy --build prebuilt` after HoBo MCP's `choose_secret_store` ([CI.md](../../apps/cli/CI.md#deploying-the-hosted-relay-with-hobo)) |
 
 `unrouted` minutes belong to runs with no route notice: workflows without a route job, and every run before
 the route step printed notices.

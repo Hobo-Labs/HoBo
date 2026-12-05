@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
-import type { AssignmentAcceptOutcome, AssignmentEntry } from "@hobo/fleet";
-import { assignmentKey } from "@hobo/fleet/assignment";
+import type {
+	AssignmentAcceptOutcome,
+	AssignmentEntry,
+} from "@hobo/fleet-core";
+import { assignmentKey } from "@hobo/fleet-core/assignment";
 import { describe, expect, it } from "vitest";
 import {
 	createImmutableJournal,

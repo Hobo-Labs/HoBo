@@ -1,7 +1,7 @@
 // Metrics for resolver-component invocations, emitted through the @hobo/cd
 // `TelemetrySink`. Attributes are bounded and secret-free: component id,
 // operation, outcome and denial code only.
-import type { OtelMetricPoint } from "@hobo/cd";
+import type { OtelMetricPoint } from "@hobo/cd-core";
 import {
 	type ComponentInvocationRecord,
 	EgressDenialCode,

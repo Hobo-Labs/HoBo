@@ -1,4 +1,4 @@
-import type { ResolvedDeploymentSet } from "@hobo/cloud";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import {
 	evaluateClause,

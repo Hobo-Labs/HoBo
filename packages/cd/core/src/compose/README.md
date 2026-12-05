@@ -1,6 +1,6 @@
-# `@hobo/cd/compose` — the CD composition root (WP18)
+# `@hobo/cd-core/compose` — the CD composition root (WP18)
 
-One composition of `@hobo/cd` that every surface uses: `hobo up`/`down`,
+One composition of `@hobo/cd-core` that every surface uses: `hobo up`/`down`,
 `hobo deploy *`, `hobo serve cd`, broker `deliver`, MCP and agents (ADR-0182: C2). It binds the frozen factories (`CdFactories` in `../ports.ts`) in
 dependency order and returns the `ContinuousDelivery` facade. It makes no
 delivery decision: every decision stays in the module that owns it.
@@ -83,11 +83,11 @@ qualifies and soaks, defers a tainted host and catches it up once it recovers.
   (below); SQLite is for a single conductor process (R6).
 - **Journal fleet** — `HOBO_CD_POSTGRES_FLEET=neon-eu:neon-claimable,supabase`
   names a writer and standbys, each optionally with its vendor plan (the
-  member's cost model, `@hobo/hobo-cd` `CD_JOURNAL_MEMBER_PLANS`); each
+  member's cost model, `@hobo/cd` `CD_JOURNAL_MEMBER_PLANS`); each
   member's URL is a secret-store entry (`HOBO_CD_POSTGRES_URL_NEON_EU`), not an
   environment variable. `HOBO_CD_POSTGRES_WITNESSES` names register-only
   members the same way; the first also keeps the scheduled backups. The fleet
-  runs by the journal's declared continuity policy (`@hobo/hobo-cd`
+  runs by the journal's declared continuity policy (`@hobo/cd`
   `CD_CONTINUITY`). Planned moves fence writes at the commit boundary; an
   unplanned failover cannot fence a partitioned writer it cannot reach, so
   acknowledged writes there may be absent from the new writer. Safe failover
@@ -116,7 +116,7 @@ qualifies and soaks, defers a tainted host and catches it up once it recovers.
   fan-out's first Camp (and `hobo.cd.compose.unconfigured_refusals` with
   `hobo.cd.port` = `fanout-quote` or `station-budget`) — no pricing or Station
   budget authority is composed. Bind the host's authorities through the
-  `fanoutCost` adapter (`openCdRuntime({ fanoutCost })` in `@hobo/hobo`).
+  `fanoutCost` adapter (`openCdRuntime({ fanoutCost })` in `@hobo/cli`).
 - **`fanout-budget-exceeded`** — the fan-out reaches more Camps than the Rail's
   `max_fanout_camps` (or the Station entitlement) allows, or costs more than the
   Station budget has left. Narrow the placement, or raise the limit through a

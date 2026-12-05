@@ -18,7 +18,7 @@
 		"access": "public"
 	},
 	"devDependencies": {
-		"@hobo/componentize": "workspace:*",
+		"@hobo/runtime-componentize": "workspace:*",
 		"@types/node": "^22.19.11",
 		"vitest": "^4.1.9"
 	},

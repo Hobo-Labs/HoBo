@@ -8,7 +8,7 @@ import {
 	ReconcileStatus,
 	type ResourceObservation,
 	ResourceObservationSchema,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import type { RealizerConfig } from "../config.js";
 import { KubeFleetError, reason, reasonOf } from "../errors.js";
 import { type KubeObject, renderObjects } from "./objects.js";

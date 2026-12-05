@@ -3,7 +3,7 @@ import {
 	createCorpusBaseline,
 	runCanDeployUpcasterGate,
 	validateEventBody,
-} from "@hobo/events";
+} from "@hobo/data-events";
 import { describe, expect, it } from "vitest";
 import { VerificationVerdict } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS } from "../../src/events.js";

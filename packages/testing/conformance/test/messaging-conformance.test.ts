@@ -2,7 +2,7 @@ import {
 	createInMemoryKafkaTransport,
 	createKafkaMessaging,
 	localRedpandaCluster,
-} from "@hobo/provider-kafka";
+} from "@hobo/cloud-kafka";
 import {
 	createDaprMessaging,
 	createInMemoryDaprClient,

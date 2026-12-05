@@ -15,7 +15,7 @@ import type {
 	ExperimentPort,
 	FeatureFlagPort,
 	SecretsPort,
-} from "@hobo/identity";
+} from "@hobo/identity-core";
 import type {
 	BlobStorePort,
 	BucketInspector,

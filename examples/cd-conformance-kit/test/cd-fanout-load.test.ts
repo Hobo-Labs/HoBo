@@ -1,4 +1,4 @@
-import { CD_FANOUT_LOAD_DEFAULTS, cdPercentile, runFanoutLoad } from "@hobo/conformance";
+import { CD_FANOUT_LOAD_DEFAULTS, cdPercentile, runFanoutLoad } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import { refLoadHarness } from "../src/index.js";
 import { failed, summary } from "./report.js";

@@ -88,7 +88,7 @@ function recipeProducer(scenario: RealizationResultScenario): JsonValue {
 	return fromRecipeOutputs(base);
 }
 
-describe("@hobo/conformance realization-result suite", () => {
+describe("@hobo/testing-conformance realization-result suite", () => {
 	it("passes for the fromIacOutputs reference lane", async () => {
 		const report = await runRealizationResultConformance(iacProducer, {
 			producer: "iac-outputs-reference",

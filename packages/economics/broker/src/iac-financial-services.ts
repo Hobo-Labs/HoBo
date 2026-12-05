@@ -15,7 +15,7 @@ import {
 	type TargetPricingQuote,
 	targetPricingModel,
 	targetPricingUnavailable,
-} from "@hobo/pricing";
+} from "@hobo/economics-pricing";
 import {
 	IacTargetAdmissionDecisionSchema,
 	IacUnpricedPolicyProofSchema,

@@ -12,9 +12,9 @@ import {
 	isRealLookingCoordinate,
 	isSecretFile,
 	secretStorageViolations,
-} from "../check-secret-storage.mts";
+} from "../checks/secret-storage.mts";
 
-const script = resolve("scripts/check-secret-storage.mts");
+const script = resolve("scripts/checks/secret-storage.mts");
 const scratch: string[] = [];
 const env = {
 	...process.env,
@@ -327,7 +327,7 @@ describe("secrets:guard patterns", () => {
 		assert.deepEqual(
 			messages([
 				change(
-					"packages/ci/project/src/store.ts",
+					"packages/ci/core/src/store.ts",
 					`run("${words("infisical", "secrets", "set")}")`,
 				),
 			]),
@@ -443,7 +443,7 @@ describe("secrets:guard store coordinates", () => {
 		assert.match(
 			messages([
 				change(
-					"packages/ci/vercel/deploy/secret-store.binding.json",
+					"packages/providers/ci/vercel/deploy/secret-store.binding.json",
 					JSON.stringify({ projectId: syntheticUuid }),
 					true,
 				),

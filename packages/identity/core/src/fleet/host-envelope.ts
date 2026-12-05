@@ -1,4 +1,4 @@
-import { KeyAlgorithm } from "@hobo/fleet";
+import { KeyAlgorithm } from "@hobo/fleet-core";
 import type { LaunchMeasurement } from "../attestation.js";
 import type { JsonObject } from "../json.js";
 

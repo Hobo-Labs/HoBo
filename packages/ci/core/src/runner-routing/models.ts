@@ -192,7 +192,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 			isolated: false,
 		},
 		evidence: evidence(
-			"https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/gh-actions/README.md",
+			"https://github.com/Hobo-Labs/HoBo/blob/main/packages/providers/ci/gh-actions/README.md",
 			"The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.",
 		),
 		concurrency: 1,

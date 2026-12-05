@@ -17,7 +17,7 @@ import {
 	ConditionStatus,
 	type ReasonRecord,
 	SignalSource,
-} from "@hobo/cd";
+} from "@hobo/cd-core";
 import type { JsonObject } from "@hobo/core";
 import {
 	type ImportedClusterRecord,

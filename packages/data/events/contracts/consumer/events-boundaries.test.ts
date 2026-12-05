@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createInMemoryActorHost, defineAggregate } from "@hobo/data";
+import { createInMemoryActorHost, defineAggregate } from "@hobo/data-cqrs";
 import {
 	createLocalStreamer,
 	createManualClock,
@@ -45,7 +45,7 @@ const orders = defineAggregate<{ placed: boolean }, { id: string }>({
 	},
 });
 
-describe("@hobo/events subscription-gateway boundary consumer contract", () => {
+describe("@hobo/data-events subscription-gateway boundary consumer contract", () => {
 	it("pushes a recomputed materialization at a monotonic seq", async () => {
 		const store = freshStore();
 		try {

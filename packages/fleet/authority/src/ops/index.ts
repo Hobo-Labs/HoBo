@@ -1,5 +1,5 @@
-import type { Clock, FleetLog, Outcome } from "@hobo/fleet";
-import type { SecretsPort } from "@hobo/identity";
+import type { Clock, FleetLog, Outcome } from "@hobo/fleet-core";
+import type { SecretsPort } from "@hobo/identity-core";
 import { backupArchive, restoreArchive } from "./archive.js";
 import { ceremony } from "./ceremony.js";
 import { type Composed, compose } from "./compose.js";

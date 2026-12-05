@@ -8,7 +8,7 @@
 // decision is authorized as the governed `approve` action (D15).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { DurableEventStore, HttpTransport, JsonObject } from "@hobo/core";
-import { createSagaStepEmittedEvent } from "@hobo/events";
+import { createSagaStepEmittedEvent } from "@hobo/data-events";
 import { CD_STREAMS } from "../events.js";
 import type {
 	ApprovalPort,
