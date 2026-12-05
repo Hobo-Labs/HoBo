@@ -17,7 +17,6 @@ enum FleetUsageUnit {
   // Rows a libSQL database bills as read and written.
   FLEET_USAGE_UNIT_ROWS_READ = 5;
   FLEET_USAGE_UNIT_ROWS_WRITTEN = 6;
-  // The operation classes an object store such as Vercel Blob bills.
   FLEET_USAGE_UNIT_SIMPLE_OPERATIONS = 7;
   FLEET_USAGE_UNIT_ADVANCED_OPERATIONS = 8;
 }

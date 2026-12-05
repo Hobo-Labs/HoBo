@@ -13,11 +13,13 @@ import {
 import { DEFAULT_YARD_GENERATION_POLICY } from "../src/yard-placement/generation.js";
 import { createYardRuntimeCatalog } from "../src/yard-placement/inventory.js";
 import { contentHashOf } from "../src/yard-placement/types.js";
+import { placementYard } from "./support/placement-yard.js";
 
 const request = () =>
 	buildDeploymentRequestFromParts({
 		bindleName: "shop",
-		providerId: LOCAL_HOST_PROVIDER_ID,
+		yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+		selectionMode: "compatible-or-generate",
 		resources: [{ resourceId: "api", port: "hobo:http-service", features: [] }],
 	});
 const common = () => ({
@@ -281,7 +283,7 @@ describe("explicit local hosting authority", () => {
 		};
 		const req = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			providerId: "local",
+			yard: placementYard("local", "local"),
 			selectionMode: "compatible-or-generate",
 			allowGeneration: true,
 			resources: [],

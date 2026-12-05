@@ -77,12 +77,12 @@ describe("npm-publish-scope", () => {
 					applyScopeToManifest(
 						{
 							name: "@hobo/commands",
-							[section]: { "@hobo/camps": "workspace:*" },
+							[section]: { "@hobo/private-fixture": "workspace:*" },
 						},
 						map,
 						{ version: "0.0.0-alpha.1" },
 					),
-				/runtime workspace dependency @hobo\/camps has no public package mapping/,
+				/runtime workspace dependency @hobo\/private-fixture has no public package mapping/,
 			);
 		}
 	});
