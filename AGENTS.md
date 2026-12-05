@@ -21,7 +21,9 @@ over conflicting repository workflow guidance.
 - Do not run GitHub Actions validation on draft pull requests. The first routing
   job on every `pull_request` workflow skips draft events, so no Fabric runners
   start until the pull request is marked ready for review. Review and validate
-  work locally while it stays draft. When every required ready-state gate is
+  work locally while it stays draft. As soon as that local review and
+  validation pass, mark the pull request ready for review yourself; do not
+  leave it in draft waiting for the owner to ask. When every required ready-state gate is
   green, the pull request may enter the merge queue. Any gate failure sends it
   back to draft for in-place fixes on the same branch; mark it ready again to
   re-run CI—do not open a new pull request to fix that branch's failing gates.
