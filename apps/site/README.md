@@ -11,7 +11,7 @@ Most pages are prerendered HTML plus `src/styles/global.css`; the `/examples/`
 ship console is the deliberate exception, using a small TypeScript client and
 build-generated browser Component Model assets. The console is a three-board
 strip: **Pool** (dropdown multi-select yards — Local merges Browser WASM +
-Webernetes; All/None; Code shows `station({ yards })` provider imports for the
+Webernetes; All/None; Code shows the imported Yard modules in `defineStation` for the
 station provision plan), **Ship** (app Bindle
 source), **Live** (Preview ↔ Logs + claim URLs when anonymous deploys issue
 them — no Claim CTA). Temporary/agent station stamps (zero permanent API tokens) under `astro
@@ -42,15 +42,15 @@ Site tests load native app modules and may compile TypeScript. Their bounded
 timeout follows `HOBO_TEST_TIMEOUT` (10 seconds by default), matching the other
 owning-package lanes; broader affected checks can supply a larger machine budget.
 
-The site is a workspace package (`@hobo/site`) in the root pnpm workspace — the repo's
-architecture guard requires a single root `pnpm-lock.yaml`. It stays out of the repo's
-turbo build/test filters (those target `./packages/*`), so site dependencies only affect
-the root install step.
+From the repository root, build the site and its workspace dependencies once before starting
+the dev server. The site reads the apps and Yard modules in `@hobo/example-try-site` while
+it builds the Examples catalog. Turbo builds the provider packages those modules import
+before Astro renders the pages.
 
 ```sh
-pnpm install                        # from the repo root
+pnpm install --frozen-lockfile
+pnpm exec turbo run build --filter='@hobo/site...'  # writes apps/site/dist/
 pnpm --filter @hobo/site dev        # http://localhost:4321/HoBo/
-pnpm --filter @hobo/site build      # writes apps/site/dist/
 pnpm --filter @hobo/site preview    # serve the built dist/
 pnpm --filter @hobo/site typecheck  # check Astro templates and TypeScript scripts
 pnpm --filter @hobo/site codegen    # regenerate protobuf TS and vet CUE
@@ -354,39 +354,18 @@ step's 21-minute timeout), so an overrun exits with a
 cancelled.
 See [release channels](../cli/CD.md#hobo-releases-through-hobo-cd).
 
-"Merged" is not "live": check the `gh-pages` commit message for the sha it was built
-from before saying a site change has shipped. **Agents must not** wait on, cancel, or
-re-request Action runners for gates or promote. Checkin gates stay local: `.githooks`
-+ `pnpm agent:check`.
+The `gh-pages` commit message identifies the source revision that was published.
+For a pull request, run the local checks and the ready-state Pages build before
+entering the merge queue. [Repository workflow](../../AGENTS.md)
 
 ```sh
 GITHUB_TOKEN=... pnpm run site:deploy  # build deps + site, verify dist, publish
 pnpm run site:deploy -- --dry-run      # same, but stop before publishing
 ```
 
-[`scripts/release/deploy-site.mts`](../../scripts/release/deploy-site.mts) automates the steps below and
-adds two guards the manual version lacked: it **refuses to publish when `apps/site/` has
-uncommitted changes** — otherwise the deploy commit's `deploy: <sha>` names a commit
-that does not describe what shipped — and it stages the build in a throwaway
-directory, which the Pages realizer publishes (no git in your working tree).
-
-That mattered: this was a manual procedure with nothing to run, and the live site sat
-on a stale commit long after `main` had moved.
-
-<details>
-<summary>The equivalent manual steps</summary>
-
-```sh
-pnpm --filter @hobo/site run build
-cd apps/site/dist
-git init -b gh-pages
-git add -A
-git commit -m "deploy: site @ $(git -C ../.. rev-parse --short HEAD)"
-git push --force git@github.com:Tyler-R-Kendrick/HoBo.git gh-pages
-cd .. && rm -rf dist/.git
-```
-
-</details>
+The deploy script requires a clean `apps/site/` tree so the published commit identifies
+the source revision. It stages the verified build in a temporary directory and passes
+it to the Pages realizer. [Deploy script](../../scripts/release/deploy-site.mts)
 
 The build generates the Examples catalog and real browser WIT component assets
 from `examples/try-site/apps/` before Astro writes `apps/site/dist/`; do not hand-edit
