@@ -68,6 +68,7 @@ describe("Cloudflare container mapping", () => {
 		{ image, endpoints: { metrics: { port: 8080, external: true } } },
 		{ image, endpoints: { one: { port: 80 }, two: { port: 81 } } },
 		{ image, endpoints: { BAD: { port: 80 } } },
+		{ image, endpoints: { metrics: { port: 65536 } } },
 		{
 			image,
 			endpoints: { metrics: { port: 8080 } },
@@ -77,6 +78,11 @@ describe("Cloudflare container mapping", () => {
 			image,
 			endpoints: { metrics: { port: 8080 } },
 			env: { INVALID: "\ud800" },
+		},
+		{
+			image,
+			endpoints: { metrics: { port: 8080 } },
+			env: { TOO_LARGE: "x".repeat(4097) },
 		},
 		{ image },
 	])("rejects unsupported declarations without silently dropping their meaning", (options) => {

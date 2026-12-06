@@ -81,6 +81,17 @@ try {
 			config,
 			"SafeMapping",
 		);
+	for (const field of ["imagePreserved", "portPreserved", "envPreserved"]) {
+		const assignment = `${field}' = TRUE`;
+		if (model.split(assignment).length !== 2)
+			throw new Error("model preservation target changed");
+		check(
+			`CloudflareContainer${field}Mutation`,
+			model.replace(assignment, `${field}' = FALSE`),
+			config,
+			"SafeMapping",
+		);
+	}
 	check(
 		"CloudflareContainerWitness",
 		model,
