@@ -1122,12 +1122,30 @@ export function selectRelevantChecks(
 				"run",
 				"build",
 				"typecheck",
-				"lint",
 				"test",
 				"--filter=[HEAD^...HEAD]",
 				turboConcurrencyArg(),
 			],
 			reason: "explicit build-impact check requested",
+		});
+		checks.push({
+			command: "pnpm",
+			args: ["run", "lint:all", "--", "--engine=biome", "--base=HEAD^"],
+			reason:
+				"Biome check on the build-impact commit, served from the per-file lint cache",
+		});
+		checks.push({
+			command: "pnpm",
+			args: [
+				"exec",
+				"turbo",
+				"run",
+				"lint",
+				"--filter={./examples/*}[HEAD^...HEAD]",
+				turboConcurrencyArg(),
+			],
+			reason:
+				"examples keep their own lint scripts (ESLint in convex-swaghaus), outside the root Biome scope",
 		});
 	}
 
