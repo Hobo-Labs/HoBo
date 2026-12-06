@@ -38,5 +38,8 @@ BoundRequiresAdmission == bound => admitted /\ checked /\ checkedIdentity
 CheckWasAuthorized == checked => admitted /\ available /\ checkedIdentity
 DeniedWitness == decision # "deny"
 SuccessWitness == ~bound
+UnpricedWitness == ~(bound /\ decision = "unpriced")
+PartialDeniedWitness == ~(pricing = "partial" /\ decision = "deny")
+UnavailableWitness == ~(admitted /\ ~available /\ ~checked)
 RevokedAfterCheckWitness == ~(bound /\ ~identityCurrent)
 =============================================================================

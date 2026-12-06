@@ -267,7 +267,7 @@ jobs:
       - name: Exercise external Worker bindings in workerd
         run: |
           pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
-          pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-external-runtime.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-mapper.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-budget.test.ts
+          pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-external-runtime.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-mapper.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-budget.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-routing.test.ts
       - name: Exercise a mapped Cloudflare container through workerd
         run: |
           docker pull postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e

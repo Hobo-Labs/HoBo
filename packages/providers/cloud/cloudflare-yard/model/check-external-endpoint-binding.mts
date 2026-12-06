@@ -89,6 +89,9 @@ try {
 	for (const witness of [
 		"DeniedWitness",
 		"SuccessWitness",
+		"UnpricedWitness",
+		"PartialDeniedWitness",
+		"UnavailableWitness",
 		"RevokedAfterCheckWitness",
 	])
 		check(
