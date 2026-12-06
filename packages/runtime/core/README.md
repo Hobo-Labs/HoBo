@@ -758,7 +758,11 @@ is denied, or a response cannot be trusted. Work that outlives a timeout keeps
 its per-host capacity slot until it settles; a repeated in-flight operation is
 not dispatched again by that host. Deadline observation and the in-flight guard
 use captured intrinsics; result variants have no inherited `then` property. The
-provider must durably bind operation IDs to exact requests, fence leases, and
+host does not dispatch if its timer cannot be armed or has already expired, and
+releases that unused capacity. A timer cancellation failure does not discard a
+completed result. The finite `DurableQueueTimer` model checks these cases and
+capacity retention after dispatch; it does not prove the host or its provider.
+The provider must durably bind operation IDs to exact requests, fence leases, and
 supply idempotent replay across hosts and
 restarts. The host creator must authenticate and scope the queue binding, attest
 the limits, supply a trusted clock and authorization callback, and bound the
