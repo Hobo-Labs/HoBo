@@ -57,9 +57,14 @@ it("checks an existing external bucket through the Vercel Labs AWS emulator", as
 			});
 		}
 		await deploy(existingUrl);
+		// HoBo observes this resource; destroying the mapping must not own it.
+		expect((await fetch(existingUrl, { method: "HEAD" })).status).toBe(200);
+		await deploy(existingUrl);
+		expect((await fetch(existingUrl, { method: "HEAD" })).status).toBe(200);
 		await expect(deploy(`${origin}/missing-bucket`)).rejects.toThrow(
 			/connection could not be verified/i,
 		);
+		expect((await fetch(existingUrl, { method: "HEAD" })).status).toBe(200);
 	} finally {
 		if (server.listening)
 			await new Promise<void>((resolve, reject) =>
