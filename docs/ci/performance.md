@@ -266,7 +266,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   stay scoped by comparing root files with the diff base; `globalDependencies` additions and removals
   run the whole workspace because they change every task's hash inputs. Missing or invalid base content
   fails closed. A lockfile-only diff runs everything, but lockfile plus package
-  paths stay scoped to those packages. Workflows and root scripts are covered by the
+  paths stay scoped to those packages. `apps/agent-plugin` has no manifest, so its paths run the
+  `apps/cli` lane, whose tests build and import that bundle, instead of the whole workspace. Workflows and root scripts are covered by the
   root checks in the same gate. `scripts/test/affected-lanes.test.ts` pins the skip logic. Dependents are
   not added yet: several packages carry pre-existing biome lint debt that a dependents sweep would surface.
   The impact job and its merge-group S0 step have a 20-minute limit so large affected sets can finish
