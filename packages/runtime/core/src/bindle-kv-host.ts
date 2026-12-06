@@ -556,6 +556,24 @@ export async function instantiateBindleKvAsync<T>(
 		lifecycle.unresolved = true;
 		lifecycle.fail();
 	};
+	let finished = false;
+	let rejectTimeout: (error: Error) => void = () => {};
+	const timedOut = new Promise<never>((_resolve, reject) => {
+		rejectTimeout = reject;
+	});
+	let timer: ReturnType<typeof setTimeout>;
+	try {
+		timer = setTimer(() => {
+			if (finished) return;
+			fail();
+			rejectTimeout(new Error("bindle_kv.start_timeout"));
+		}, timeout);
+	} catch {
+		finished = true;
+		fail();
+		lifecycle.starting = false;
+		return { status: "unknown" };
+	}
 	const work = Promise.resolve().then(async () => {
 		if (!lifecycle.available() || monotonicNow() >= lifecycle.deadline)
 			throw new Error("bindle_kv.start_timeout");
@@ -568,13 +586,6 @@ export async function instantiateBindleKvAsync<T>(
 			throw new Error("bindle_kv.start_unresolved");
 		return value;
 	});
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timedOut = new Promise<never>((_resolve, reject) => {
-		timer = setTimer(() => {
-			fail();
-			reject(new Error("bindle_kv.start_timeout"));
-		}, timeout);
-	});
 	try {
 		const value = await Promise.race([work, timedOut]);
 		if (!lifecycle.available() || monotonicNow() >= lifecycle.deadline) {
@@ -586,8 +597,11 @@ export async function instantiateBindleKvAsync<T>(
 		fail();
 		return { status: "unknown" };
 	} finally {
+		finished = true;
 		lifecycle.starting = false;
-		if (timer !== undefined) clearTimer(timer);
+		try {
+			clearTimer(timer);
+		} catch {}
 	}
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof */
