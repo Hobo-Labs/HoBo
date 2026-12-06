@@ -18,6 +18,7 @@
 		"test/fixtures/cloudflare-kv-component-app.ts",
 		"test/fixtures/cloudflare-r2-app.ts",
 		"test/fixtures/cloudflare-r2-component-app.ts",
-		"test/cloudflare-secret.test.ts"
+		"test/cloudflare-secret.test.ts",
+		"test/cloudflare-native-cancel-timer.test.ts"
 	]
 }
