@@ -229,6 +229,16 @@ function matchesQueueAllow(
 }
 
 export {
+	bindRivetBindleKvEntrypoint,
+	createRivetBindleKvApplication,
+	type RivetBindleKvApplication,
+	type RivetBindleKvApplicationOptions,
+} from "./rivet-bindle-kv.js";
+export {
+	createRivetBindleKvMappers,
+	type RivetBindleKvMapperOptions,
+} from "./rivet-bindle-kv-mapper.js";
+export {
 	bindRivetDocumentSource,
 	createRivetDocumentMapper,
 	type RivetDocumentSource,
