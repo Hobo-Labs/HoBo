@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
+import { depsContextPaths } from "../lib/deps-key.mts";
 
 const WORKER_STORAGE_FS =
 	"packages/providers/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts";
@@ -351,8 +352,13 @@ describe("CI deps image build contract", () => {
 			...linkScript.matchAll(/from "(\.\.?\/[^"]+\.mts)"/gu),
 		].map((match) => join("scripts/ci", match[1] ?? ""));
 		assert.ok(imports.length > 0);
-		for (const path of imports)
+		for (const path of imports) {
 			includes(build, `cp ${path} "$verification/${path}"`);
+			assert.ok(
+				depsContextPaths(root).includes(path),
+				`${path} is staged for the mounted-job contract`,
+			);
+		}
 	});
 
 	it("requires an up-to-date offline contract before promoting a new build", () => {
