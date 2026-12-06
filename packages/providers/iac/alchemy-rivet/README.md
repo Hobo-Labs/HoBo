@@ -486,8 +486,19 @@ The namespace integration test runs Alchemy's actual `NamespaceProvider`
 against an isolated local Rivet control plane. It checks that denied admission
 creates nothing, creation follows an allowed test admission, a later preview is
 unchanged, and HoBo rejects a destroy plan while the namespace remains present.
-Routing and admission in this test use fixtures; it does not establish production
-budget enforcement or Rivet Cloud behavior.
+One namespace scenario uses routing and admission fixtures. The same local
+engine test also uses HoBo's SQLite route and budget authorities:
+missing pricing and an exhausted provider budget stop namespace creation, while
+supplied pricing reserves the bounded liability before the Rivet API receives
+the creation request. Ranking reports partial coverage for an unpriced target
+and states that budget admission has not yet run. A separately authorized
+unpriced namespace records unbounded exposure before its creation request and
+reports budget bypass.
+While that exposure is held, the test verifies that a later bounded deployment
+is denied before reaching Rivet; it also verifies that an authorized unpriced
+deployment is denied while a bounded reservation is held.
+Policy proofs and pricing terms are test fixtures; this does not establish
+production policy, pricing or Rivet Cloud behavior.
 
 `@hobo/iac-alchemy-rivet/queue` additionally provides an opt-in asynchronous
 JSON queue backed by a Rivet actor and an Alchemy `DurableObject`. Its runtime
