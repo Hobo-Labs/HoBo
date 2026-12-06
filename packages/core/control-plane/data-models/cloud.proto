@@ -124,7 +124,7 @@ message MatchDecided {
   bool tie = 14;
   string catalog_content_hash = 15;
 
-  string product_id = 16;
+  optional string product_id = 16;
   repeated string applied_rows = 17;
   // Provider-native realization parameters merged from the applied rows.
   // Non-string JSON values are carried as canonical JSON text in this wire

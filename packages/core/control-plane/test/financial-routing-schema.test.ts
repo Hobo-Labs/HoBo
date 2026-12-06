@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
-import { FinancialRoutingDisclosureSchema } from "../src/_generated/cloud_pb.js";
+import {
+	FinancialRoutingDisclosureSchema,
+	MatchDecidedSchema,
+} from "../src/_generated/cloud_pb.js";
+import { matchDecided } from "../src/events.js";
 
 const cue = process.env.HOBO_CUE_BIN ?? "cue";
 const schema = fileURLToPath(
@@ -121,4 +125,60 @@ it("requires the disclosure on a match decision", () => {
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+it.each([
+	undefined,
+	"product/v1",
+])("serializes a protobuf match event with product %s", (productId) => {
+	const wire = create(MatchDecidedSchema, {
+		deploymentId: "deployment",
+		resource: "app",
+		winner: "provider.compute",
+		providerId: "provider",
+		port: "compute",
+		specificity: 1,
+		ranking: [
+			{
+				definitionId: "definition",
+				providerId: "provider",
+				specificity: 1,
+				priority: 0,
+			},
+		],
+		rejectedCandidates: [],
+		tie: false,
+		catalogContentHash: "sha256:catalog",
+		objective: "min-cost",
+		rationale: "catalog ordering",
+		financialRouting: catalog,
+		productId,
+	});
+	const event = matchDecided(wire);
+	if (productId === undefined)
+		expect(event.data).not.toHaveProperty("productId");
+	else expect(event.data).toHaveProperty("productId", productId);
+	const dir = mkdtempSync(join(tmpdir(), "hobo-match-wire-"));
+	try {
+		const path = join(dir, "record.json");
+		writeFileSync(path, JSON.stringify(event.data));
+		const result = spawnSync(
+			cue,
+			["vet", "-c", "-d", "#MatchDecided", schema, path],
+			{ encoding: "utf8" },
+		);
+		if (result.error) throw result.error;
+		expect(result.status, result.stderr).toBe(0);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+it("rejects an explicitly empty product ID at the event boundary", () => {
+	const wire = create(MatchDecidedSchema, {
+		objective: "min-cost",
+		productId: "",
+		financialRouting: catalog,
+	});
+	expect(() => matchDecided(wire)).toThrow("Invalid match.Decided product ID");
 });
