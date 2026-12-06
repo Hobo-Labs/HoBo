@@ -144,8 +144,16 @@ try {
 	]) {
 		const a = await baseline.createHoboCli().run(args, { cwd: before });
 		const b = await cli.createHoboCli().run(args, { cwd: after });
-		assert.equal(a.exitCode, 0);
-		assert.equal(b.exitCode, 0);
+		assert.equal(
+			a.exitCode,
+			0,
+			`workspace codegen failed: ${a.stderr || a.stdout}`,
+		);
+		assert.equal(
+			b.exitCode,
+			0,
+			`staged codegen failed: ${b.stderr || b.stdout}`,
+		);
 		assert.equal(
 			a.stdout.replaceAll(before, "<root>"),
 			b.stdout.replaceAll(after, "<root>"),
