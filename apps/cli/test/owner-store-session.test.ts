@@ -201,6 +201,24 @@ describe("owner store session", () => {
 		await sessions.close();
 	});
 
+	it("says what failed when a sign-in throws, without its links or identifiers", async () => {
+		const sessions = createOwnerStoreSessions({
+			signIn: async () => {
+				throw new TypeError(
+					`fetch failed for https://vault.bitwarden.com/api/auth-requests/${PRIVATE_PROJECT}`,
+				);
+			},
+		});
+		const state = await sessions.establish(CWD);
+		expect(state).toMatchObject({
+			status: "sign-in-needed",
+			code: "HOBO_OWNER_STORE_UNAVAILABLE",
+			reason: "TypeError: fetch failed for <link>",
+		});
+		expect(JSON.stringify(state)).not.toContain(PRIVATE_PROJECT);
+		await sessions.close();
+	});
+
 	it("discards a selected store and refuses an older sign-in that finishes later", async () => {
 		const owner = ownerStoreFor({
 			chosen: true,

@@ -438,12 +438,17 @@ export function createOwnerStoreSessions(options: {
 						? undefined
 						: { infisicalSession: signIn.INFISICAL_CLI_SESSION }),
 				});
-			} catch {
+			} catch (error) {
 				vault.clear();
 				return {
 					status: "sign-in-needed",
 					store: "Infisical",
 					code: "HOBO_OWNER_STORE_UNAVAILABLE",
+					reason: publicReason(
+						error instanceof Error
+							? `${error.name}: ${error.message}`
+							: "The store sign-in failed.",
+					),
 				};
 			}
 			if (closed || (revisions.get(key) ?? 0) !== revision) {
