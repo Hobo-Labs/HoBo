@@ -121,6 +121,12 @@ priority, then price. With hosting budget evidence it uses expected incremental
 cost after shared entitlements; without it, it uses available catalog prices and
 states that budget was not evaluated. The decision rationale reports this order.
 Budget eligibility during planning does not itself create a reservation.
+Each `match.Decided` event exposes `financialRouting` with the pricing source,
+the ordered ranking criteria, and the IDs of unpriced or unparseable catalog
+candidates. `budgetEvaluation` is `eligibility-checked` for hosting quotes and
+`not-evaluated` for catalog-only routing; `budgetReservation` is `not-created`
+at this stage. `costOptimumClaimed` is false because specificity and priority
+precede price. Admission and durable reservation are separate deployment steps.
 `CatalogRoutingDisclosure` checks a bounded abstraction of that ordering and
 disclosure; it does not prove the TypeScript implementation.
 

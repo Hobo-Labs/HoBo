@@ -1,5 +1,8 @@
+import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import { parseManifest } from "@hobo/bindles";
 import { describe, expect, it } from "vitest";
+import { MatchDecidedSchema } from "../src/_generated/cloud_pb.js";
+import { matchDecided } from "../src/events.js";
 import {
 	createHostingPlanningPass,
 	type HostingPlanningInput,
@@ -14,6 +17,9 @@ const HOUR = 3_600_000;
 const END = NOW + HOUR;
 const PERIOD_END = 31 * 24 * HOUR;
 function evidence() {
+	const quotes: HostingPriceQuote[] = [];
+	const entitlements: HostingPlanningInput["entitlements"][number][] = [];
+	const providerBudgets: HostingPlanningInput["providerBudgets"][number][] = [];
 	return {
 		nowMs: NOW,
 		horizonEndMs: END,
@@ -37,7 +43,7 @@ function evidence() {
 			validUntilMs: PERIOD_END,
 			providerAccountId: "",
 		},
-		quotes: [],
+		quotes,
 		usages: [
 			{
 				resourceName: "app",
@@ -46,8 +52,8 @@ function evidence() {
 				boundedQuantity: HOUR,
 			},
 		],
-		entitlements: [],
-		providerBudgets: [],
+		entitlements,
+		providerBudgets,
 	} satisfies HostingPlanningInput;
 }
 function quote(
@@ -599,6 +605,92 @@ describe("budget-aware cloud hosting planning", () => {
 		expect(outcome.ok).toBe(true);
 		if (outcome.ok) {
 			expect(outcome.definition.id).toBe("a");
+			expect(outcome.decision.financialRouting).toEqual({
+				budgetEvaluation: "not-evaluated",
+				budgetReservation: "not-created",
+				pricingSource: "catalog",
+				rankingOrder: ["specificity", "priority", "price", "definition-id"],
+				unpricedCandidates: [],
+				unparseableCandidates: [],
+				costOptimumClaimed: false,
+			});
+			const event = matchDecided({
+				...outcome.decision,
+				deploymentId: "deployment",
+			});
+			expect(event.data).toMatchObject({
+				financialRouting: outcome.decision.financialRouting,
+			});
+			const mutable = {
+				...outcome.decision,
+				financialRouting: {
+					...outcome.decision.financialRouting,
+					rankingOrder: [
+						...outcome.decision.financialRouting.rankingOrder,
+					] as typeof outcome.decision.financialRouting.rankingOrder,
+					unpricedCandidates: [
+						...outcome.decision.financialRouting.unpricedCandidates,
+					],
+					unparseableCandidates: [
+						...outcome.decision.financialRouting.unparseableCandidates,
+					],
+				},
+			};
+			const snapshot = matchDecided(mutable);
+			Reflect.set(
+				mutable.financialRouting,
+				"budgetEvaluation",
+				"eligibility-checked",
+			);
+			mutable.financialRouting.unpricedCandidates.push("late-change");
+			expect(snapshot.data).toMatchObject({
+				financialRouting: {
+					budgetEvaluation: "not-evaluated",
+					unpricedCandidates: [],
+				},
+			});
+			const invalid = {
+				...outcome.decision,
+				financialRouting: { ...outcome.decision.financialRouting },
+			};
+			Reflect.set(
+				invalid.financialRouting,
+				"budgetEvaluation",
+				"eligibility-checked",
+			);
+			expect(() => matchDecided(invalid)).toThrow(
+				"Invalid financial routing disclosure",
+			);
+			const extra = {
+				...outcome.decision,
+				financialRouting: { ...outcome.decision.financialRouting },
+			};
+			Reflect.set(extra.financialRouting, "unexpected", true);
+			expect(() => matchDecided(extra)).toThrow(
+				"Invalid financial routing disclosure",
+			);
+			const wire = create(MatchDecidedSchema, {
+				deploymentId: outcome.decision.deploymentId,
+				resource: outcome.decision.resource,
+				winner: outcome.decision.winner,
+				providerId: outcome.decision.providerId,
+				port: outcome.decision.port,
+				specificity: outcome.decision.specificity,
+				objective: outcome.decision.objective,
+				rationale: outcome.decision.rationale,
+				ranking: outcome.decision.ranking,
+				rejectedCandidates: outcome.decision.rejectedCandidates,
+				tie: outcome.decision.tie,
+				catalogContentHash: outcome.decision.catalogContentHash,
+				financialRouting: outcome.decision.financialRouting,
+			});
+			const decoded = fromJson(
+				MatchDecidedSchema,
+				toJson(MatchDecidedSchema, wire),
+			);
+			expect(decoded.financialRouting).toMatchObject(
+				outcome.decision.financialRouting,
+			);
 			expect(outcome.decision.rationale).toBe(
 				"specificity, priority, then catalog price; budget not evaluated; stable tiebreak=definition-id",
 			);
@@ -627,6 +719,15 @@ describe("budget-aware cloud hosting planning", () => {
 		expect(outcome.ok).toBe(true);
 		if (outcome.ok) {
 			expect(outcome.definition.id).toBe("a");
+			expect(outcome.decision.financialRouting).toEqual({
+				budgetEvaluation: "not-evaluated",
+				budgetReservation: "not-created",
+				pricingSource: "catalog",
+				rankingOrder: ["specificity", "priority", "price", "definition-id"],
+				unpricedCandidates: ["a"],
+				unparseableCandidates: [],
+				costOptimumClaimed: false,
+			});
 			expect(outcome.decision.rationale).toBe(
 				"cost optimum unclaimed: unpriced-candidates; specificity, priority, then available catalog price; budget not evaluated; stable tiebreak=definition-id",
 			);
@@ -660,6 +761,15 @@ describe("budget-aware cloud hosting planning", () => {
 		expect(outcome.ok).toBe(true);
 		if (outcome.ok) {
 			expect(outcome.definition.id).toBe("a");
+			expect(outcome.decision.financialRouting).toEqual({
+				budgetEvaluation: "eligibility-checked",
+				budgetReservation: "not-created",
+				pricingSource: "hosting-quote",
+				rankingOrder: ["specificity", "priority", "price", "definition-id"],
+				unpricedCandidates: [],
+				unparseableCandidates: [],
+				costOptimumClaimed: false,
+			});
 			expect(outcome.decision.rationale).toBe(
 				"bounded budget eligibility; specificity, priority, then expected incremental cost after shared entitlements; stable tiebreak=definition-id",
 			);
