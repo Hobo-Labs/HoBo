@@ -86,6 +86,21 @@ try {
 			"SelectionCorrect",
 		],
 		["globalClaim' = FALSE", "globalClaim' = TRUE", "GlobalClaimSound"],
+		[
+			'source\' = IF hosted THEN "hosting-quote" ELSE "catalog"',
+			'source\' = "catalog"',
+			"SourceDisclosure",
+		],
+		[
+			'reservation\' = "not-created"',
+			'reservation\' = "held"',
+			"ReservationDisclosure",
+		],
+		[
+			String.raw`unpriced' = Candidates \ known`,
+			"unpriced' = {}",
+			"UnpricedDisclosure",
+		],
 	] as const;
 	for (const [index, [before, after, invariant]] of cases.entries())
 		check(

@@ -326,6 +326,15 @@ export function matchResource(
 			: !priceQuality.claimable
 				? `cost optimum unclaimed: ${priceQuality.reason}; specificity, priority, then available catalog price; budget not evaluated; stable tiebreak=definition-id`
 				: "specificity, priority, then catalog price; budget not evaluated; stable tiebreak=definition-id",
+		financialRouting: {
+			budgetEvaluation: hosting ? "eligibility-checked" : "not-evaluated",
+			budgetReservation: "not-created",
+			pricingSource: hosting ? "hosting-quote" : "catalog",
+			rankingOrder: ["specificity", "priority", "price", "definition-id"],
+			unpricedCandidates: hosting ? [] : [...priceQuality.unpriced],
+			unparseableCandidates: hosting ? [] : [...priceQuality.unparseable],
+			costOptimumClaimed: false,
+		},
 		catalogContentHash: registry.catalogHash,
 	};
 	if (region) decision.region = region;

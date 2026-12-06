@@ -7,10 +7,14 @@
 
 import { isMessage, toJson } from "@bufbuild/protobuf";
 import type { EventInput } from "@hobo/core";
-import { MatchDecidedSchema } from "./_generated/cloud_pb.js";
+import {
+	FinancialRoutingDisclosureSchema,
+	MatchDecidedSchema,
+} from "./_generated/cloud_pb.js";
 import { isJsonString, type JsonObject, type JsonValue } from "./json.js";
 import {
 	type DeploymentPlan,
+	type FinancialRoutingDisclosure,
 	isCloudPlanObjective,
 	type MatchDecided,
 	type PlanRemediation,
@@ -165,9 +169,60 @@ export function deploymentRequested(data: DeploymentRequestedData): EventInput {
 	return { type: CLOUD_EVENTS.DeploymentRequested, data };
 }
 
+/* oxlint-disable anti-slop/no-runtime-typeof -- Event data crosses a runtime boundary and must contain JSON primitives. */
+function validFinancialRouting(value: FinancialRoutingDisclosure): boolean {
+	if (!value || typeof value !== "object") return false;
+	const wire = isMessage(value, FinancialRoutingDisclosureSchema);
+	for (const field of Object.keys(value)) {
+		if (Object.hasOwn(FinancialRoutingDisclosureSchema.field, field)) continue;
+		if (
+			wire &&
+			(field === "$typeName" ||
+				(field === "$unknown" && value.$unknown?.length === 0))
+		)
+			continue;
+		return false;
+	}
+	if (
+		value.budgetReservation !== "not-created" ||
+		value.costOptimumClaimed !== false ||
+		!Array.isArray(value.rankingOrder) ||
+		value.rankingOrder.length !== 4 ||
+		value.rankingOrder[0] !== "specificity" ||
+		value.rankingOrder[1] !== "priority" ||
+		value.rankingOrder[2] !== "price" ||
+		value.rankingOrder[3] !== "definition-id" ||
+		!Array.isArray(value.unpricedCandidates) ||
+		!value.unpricedCandidates.every(
+			(name) => typeof name === "string" && name.length > 0,
+		) ||
+		!Array.isArray(value.unparseableCandidates) ||
+		!value.unparseableCandidates.every(
+			(name) => typeof name === "string" && name.length > 0,
+		)
+	)
+		return false;
+	if (value.pricingSource === "catalog")
+		return value.budgetEvaluation === "not-evaluated";
+	return (
+		value.pricingSource === "hosting-quote" &&
+		value.budgetEvaluation === "eligibility-checked" &&
+		value.unpricedCandidates.length === 0 &&
+		value.unparseableCandidates.length === 0
+	);
+}
+/* oxlint-enable anti-slop/no-runtime-typeof */
+
 export function matchDecided(data: MatchDecided): EventInput {
 	if (!isCloudPlanObjective(data.objective))
 		throw new TypeError("Unsupported Cloud match objective");
+	let valid = false;
+	try {
+		valid = validFinancialRouting(data.financialRouting);
+	} catch {
+		valid = false;
+	}
+	if (!valid) throw new TypeError("Invalid financial routing disclosure");
 	const wire = isMessage(data, MatchDecidedSchema);
 	for (const field of Object.keys(data)) {
 		if (Object.hasOwn(MatchDecidedSchema.field, field)) continue;
@@ -179,11 +234,20 @@ export function matchDecided(data: MatchDecided): EventInput {
 			continue;
 		throw new TypeError(`Unknown match.Decided field: ${field}`);
 	}
+	const financialRouting = data.financialRouting;
+	const disclosure = Object.freeze({
+		...financialRouting,
+		rankingOrder: Object.freeze([...financialRouting.rankingOrder]),
+		unpricedCandidates: Object.freeze([...financialRouting.unpricedCandidates]),
+		unparseableCandidates: Object.freeze([
+			...financialRouting.unparseableCandidates,
+		]),
+	});
 	return {
 		type: CLOUD_EVENTS.MatchDecided,
 		data: wire
 			? toJson(MatchDecidedSchema, data, { alwaysEmitImplicit: true })
-			: data,
+			: Object.freeze({ ...data, financialRouting: disclosure }),
 	};
 }
 
