@@ -28,7 +28,7 @@ function isAllPackageTurbo(check: Check) {
 	return (
 		check.command === "pnpm" &&
 		check.args.join(" ") ===
-			"exec turbo run build typecheck lint test --filter=[HEAD^...HEAD] --concurrency=100%"
+			"exec turbo run build typecheck test --filter=[HEAD^...HEAD] --concurrency=100%"
 	);
 }
 
