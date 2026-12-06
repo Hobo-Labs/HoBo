@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
+import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -162,9 +163,48 @@ async function requestAnonymousToken(
 		await tokenResponse.body?.cancel().catch(() => undefined);
 		if (tokenResponse.status !== 401) break;
 	}
-	throw new Error(
-		`Anonymous GHCR token request failed with HTTP ${lastStatus}`,
+	throw new AnonymousTokenDenied(lastStatus);
+}
+
+class AnonymousTokenDenied extends Error {
+	readonly status: number;
+	constructor(status: number) {
+		super(`Anonymous GHCR token request failed with HTTP ${status}`);
+		this.status = status;
+	}
+}
+
+const CREDENTIAL = /^[\x21-\x7e]{1,4096}$/u;
+
+async function requestCredentialToken(
+	repository: string,
+	credential: string,
+	fetcher: typeof fetch,
+): Promise<string> {
+	if (!CREDENTIAL.test(credential))
+		throw new Error("GHCR pull credential is invalid");
+	const url = new URL("https://ghcr.io/token");
+	url.searchParams.set("service", "ghcr.io");
+	url.searchParams.set("scope", `repository:${repository}:pull`);
+	const response = await fetchSafely(
+		fetcher,
+		url,
+		{
+			headers: {
+				authorization: `Basic ${Buffer.from(`x-access-token:${credential}`).toString("base64")}`,
+			},
+			redirect: "error",
+			signal: AbortSignal.timeout(15_000),
+		},
+		"token",
 	);
+	if (!response.ok) {
+		await response.body?.cancel().catch(() => undefined);
+		throw new Error(
+			`Authenticated GHCR token request failed with HTTP ${response.status}`,
+		);
+	}
+	return readAnonymousToken(response);
 }
 
 async function fetchSafely(
@@ -277,17 +317,71 @@ async function verifyBlob(
 		throw new Error("Anonymous GHCR blob digest or size mismatch");
 }
 
+export type GhcrPullAccess = "anonymous" | "authenticated";
+
 export async function verifyPublicGhcrImage(
 	ref: string,
 	fetcher: typeof fetch = fetch,
-): Promise<{ manifestCount: number; blobCount: number; bytes: number }> {
+	options: { readonly credential?: string } = {},
+): Promise<{
+	manifestCount: number;
+	blobCount: number;
+	bytes: number;
+	access: GhcrPullAccess;
+}> {
 	const match = PUBLIC_IMAGE.exec(ref);
 	if (!match) throw new Error("Expected a digest-pinned GHCR image reference");
 	const repository = match[1];
 	const root = match[2];
 	if (!repository || !root)
 		throw new Error("Expected a digest-pinned GHCR image reference");
-	const token = await requestAnonymousToken(repository, root, fetcher);
+	let access: GhcrPullAccess = "anonymous";
+	let token: string;
+	try {
+		token = await requestAnonymousToken(repository, root, fetcher);
+	} catch (error) {
+		if (
+			!(error instanceof AnonymousTokenDenied) ||
+			error.status !== 401 ||
+			!options.credential
+		)
+			throw error;
+		access = "authenticated";
+		try {
+			token = await requestCredentialToken(
+				repository,
+				options.credential,
+				fetcher,
+			);
+		} catch (failure) {
+			if (failure instanceof Error) throw authenticatedFailure(failure);
+			throw failure;
+		}
+	}
+	try {
+		return {
+			...(await verifyClosure(repository, root, token, fetcher)),
+			access,
+		};
+	} catch (error) {
+		if (access === "authenticated" && error instanceof Error)
+			throw authenticatedFailure(error);
+		throw error;
+	}
+}
+
+function authenticatedFailure(error: Error): Error {
+	return new Error(
+		error.message.replace(/^Anonymous GHCR/u, "Authenticated GHCR"),
+	);
+}
+
+async function verifyClosure(
+	repository: string,
+	root: string,
+	token: string,
+	fetcher: typeof fetch,
+): Promise<{ manifestCount: number; blobCount: number; bytes: number }> {
 	const visited = new Map<
 		string,
 		{
@@ -493,10 +587,23 @@ async function main(): Promise<void> {
 	if (process.argv.length !== 3)
 		throw new Error("Usage: verify-ghcr-public <ghcr-image@sha256:digest>");
 	const started = Date.now();
-	const result = await verifyPublicGhcrImage(process.argv[2] ?? "");
-	console.log(
-		`Anonymous GHCR image verified: ${result.manifestCount} manifests, ${result.blobCount} blobs, ${result.bytes} bytes in ${Date.now() - started}ms`,
+	const ref = process.argv[2] ?? "";
+	const credential = process.env.GITHUB_TOKEN?.trim();
+	const result = await verifyPublicGhcrImage(
+		ref,
+		fetch,
+		credential ? { credential } : {},
 	);
+	const label = result.access === "anonymous" ? "Anonymous" : "Authenticated";
+	console.log(
+		`${label} GHCR image verified: ${result.manifestCount} manifests, ${result.blobCount} blobs, ${result.bytes} bytes in ${Date.now() - started}ms`,
+	);
+	if (result.access === "authenticated") {
+		const notice = `GHCR refuses anonymous pulls of ${ref}: the package is private. The digest closure was verified with the workflow token; set the package visibility to public in its GitHub package settings so consumers can pull it anonymously.`;
+		console.log(`::warning title=GHCR package is private::${notice}`);
+		const summary = process.env.GITHUB_STEP_SUMMARY;
+		if (summary) appendFileSync(summary, `- ${notice}\n`);
+	}
 }
 
 if (
