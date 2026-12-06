@@ -1249,6 +1249,22 @@ const requestOverHttp: ReleaseApiRequest = async (url, init) => {
 	return { status: response.status, text: await response.text() };
 };
 
+export const RELEASE_BODY_LIMIT = 125_000;
+
+export function releaseNotesWithinLimit(
+	notes: string,
+	limit = RELEASE_BODY_LIMIT,
+): string {
+	if (notes.length <= limit) return notes;
+	const changelog = /\n\*\*Full Changelog\*\*: \S+\s*$/u.exec(notes)?.[0] ?? "";
+	const marker =
+		"\n\n_Earlier changes are left out: GitHub caps release notes at 125,000 characters._\n";
+	const room = limit - marker.length - changelog.length;
+	const kept = notes.slice(0, room);
+	const cut = kept.lastIndexOf("\n");
+	return `${cut > 0 ? kept.slice(0, cut) : kept}${marker}${changelog}`;
+}
+
 export async function ensureGitHubRelease(options: {
 	readonly repository: string;
 	readonly token: string;
@@ -1297,7 +1313,40 @@ export async function ensureGitHubRelease(options: {
 				if (made.status === 422 && made.text.includes("already_exists")) {
 					return "exists";
 				}
-				failure = `POST release: HTTP ${made.status} ${made.text.slice(0, 300)}`;
+				if (made.status === 422 && made.text.includes("body is too long")) {
+					const notes = await request(`${base}/generate-notes`, {
+						method: "POST",
+						headers,
+						body: JSON.stringify({ tag_name: options.tag }),
+					});
+					if (notes.status !== 200) {
+						failure = `POST release notes: HTTP ${notes.status} ${notes.text.slice(0, 300)}`;
+					} else {
+						const generated: { readonly body?: string } = JSON.parse(
+							notes.text,
+						);
+						const shortened = await request(base, {
+							method: "POST",
+							headers,
+							body: JSON.stringify({
+								tag_name: options.tag,
+								name: options.tag,
+								prerelease: options.prerelease,
+								body: releaseNotesWithinLimit(generated.body ?? ""),
+							}),
+						});
+						if (shortened.status === 201) return "created";
+						if (
+							shortened.status === 422 &&
+							shortened.text.includes("already_exists")
+						) {
+							return "exists";
+						}
+						failure = `POST release: HTTP ${shortened.status} ${shortened.text.slice(0, 300)}`;
+					}
+				} else {
+					failure = `POST release: HTTP ${made.status} ${made.text.slice(0, 300)}`;
+				}
 			}
 		} catch (error) {
 			failure = error instanceof Error ? error.message : String(error);

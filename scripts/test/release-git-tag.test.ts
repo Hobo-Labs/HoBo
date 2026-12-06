@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	ensureGitHubRelease,
+	RELEASE_BODY_LIMIT,
 	type ReleaseApiRequest,
+	releaseNotesWithinLimit,
 } from "../release/create-github-release.mts";
 import {
 	ephemeralReleaseSigningKey,
@@ -278,6 +280,75 @@ describe("GitHub Release", () => {
 		await expect(
 			ensureGitHubRelease({ ...base, prerelease: false, request }),
 		).resolves.toBe("exists");
+	});
+
+	it("trims generated notes that are over GitHub's limit and keeps the changelog link", async () => {
+		const changelog =
+			"\n**Full Changelog**: https://github.com/Hobo-Labs/HoBo/compare/v0.0.0-alpha.2...v0.0.0-alpha.122";
+		const lines = Array.from(
+			{ length: 4000 },
+			(_, i) => `* change ${i} by @someone in #${i}`,
+		);
+		const notes = `## What's Changed\n${lines.join("\n")}\n${changelog}`;
+		const { calls, request } = api([
+			{ status: 404 },
+			{
+				status: 422,
+				text: '{"errors":[{"field":"body","message":"body is too long (maximum is 125000 characters)"}]}',
+			},
+			{ status: 200, text: JSON.stringify({ name: "x", body: notes }) },
+			{ status: 201 },
+		]);
+		await expect(
+			ensureGitHubRelease({ ...base, prerelease: true, request }),
+		).resolves.toBe("created");
+		expect(calls.map((c) => c.url)).toEqual([
+			"https://api.github.com/repos/Hobo-Labs/HoBo/releases/tags/v0.0.0-alpha.122",
+			"https://api.github.com/repos/Hobo-Labs/HoBo/releases",
+			"https://api.github.com/repos/Hobo-Labs/HoBo/releases/generate-notes",
+			"https://api.github.com/repos/Hobo-Labs/HoBo/releases",
+		]);
+		expect(JSON.parse(calls[2]?.body ?? "{}")).toEqual({
+			tag_name: "v0.0.0-alpha.122",
+		});
+		const sent = JSON.parse(calls[3]?.body ?? "{}");
+		expect(sent).toMatchObject({
+			tag_name: "v0.0.0-alpha.122",
+			name: "v0.0.0-alpha.122",
+			prerelease: true,
+		});
+		expect(sent.generate_release_notes).toBeUndefined();
+		expect(sent.body.length).toBeLessThanOrEqual(RELEASE_BODY_LIMIT);
+		expect(sent.body.startsWith("## What's Changed\n* change 0 ")).toBe(true);
+		expect(sent.body.endsWith(changelog)).toBe(true);
+	});
+
+	it("leaves notes under the limit as GitHub wrote them", () => {
+		expect(releaseNotesWithinLimit("short notes")).toBe("short notes");
+	});
+
+	it("cuts over-limit notes at a line break", () => {
+		const trimmed = releaseNotesWithinLimit(
+			`${"a".repeat(60)}\n${"x".repeat(60)}\n${"x".repeat(60)}\n${"z".repeat(60)}`,
+			200,
+		);
+		expect(trimmed.length).toBeLessThanOrEqual(200);
+		expect(trimmed.startsWith(`${"a".repeat(60)}\n`)).toBe(true);
+		expect(trimmed).not.toMatch(/[xz]/u);
+	});
+
+	it("names a failed notes request", async () => {
+		const { request } = api([
+			{ status: 404 },
+			{ status: 422, text: "body is too long" },
+			{ status: 500 },
+			{ status: 404 },
+			{ status: 422, text: "body is too long" },
+			{ status: 500 },
+		]);
+		await expect(
+			ensureGitHubRelease({ ...base, prerelease: true, request, attempts: 2 }),
+		).rejects.toThrow(/POST release notes: HTTP 500/);
 	});
 
 	it("retries a server error, then names it", async () => {
