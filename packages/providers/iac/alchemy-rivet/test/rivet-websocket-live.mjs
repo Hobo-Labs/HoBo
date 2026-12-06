@@ -166,7 +166,7 @@ try {
 }
 if (failure) {
 	await new Promise((resolve) =>
-		process.stderr.write(`${String(failure)}\n`, resolve),
+		process.stderr.write(`${String(failure)}\n${workerLog}\n`, resolve),
 	);
 	process.exit(1);
 }

@@ -1133,3 +1133,12 @@ dispatches its exported callbacks with bounded concurrency and deadlines. An
 uncertain callback retires the host: it can no longer admit connections or
 perform host operations, and the caller must clean up any native sockets. A
 callback may have produced side effects before its outcome became uncertain.
+
+`bindRivetWebSocketComponent(host, handler, callbackLimits)` connects the
+started component's handler to the native Rivet lifecycle. Use its `accept`
+in `fetch`, `message` in `webSocketMessage`, and `close` in both
+`webSocketClose` and `webSocketError`. `accept` returns the native admission
+and, when attached, the component callback outcome. An attached or unknown
+admission has already upgraded the socket; the caller must handle rejected or
+uncertain callbacks and clean up that socket. `close` dispatches at most one
+close callback and releases the session after the callback settles or times out.
