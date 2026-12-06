@@ -11,6 +11,8 @@ import { isJsonString } from "@hobo/core/json";
 import {
 	FinancialRoutingDisclosureSchema,
 	MatchDecidedSchema,
+	type FinancialRoutingDisclosure as WireFinancialRoutingDisclosure,
+	type MatchDecided as WireMatchDecided,
 } from "./_generated/cloud_pb.js";
 import {
 	type DeploymentPlan,
@@ -170,7 +172,12 @@ export function deploymentRequested(data: DeploymentRequestedData): EventInput {
 }
 
 /* oxlint-disable anti-slop/no-runtime-typeof -- Event data crosses a runtime boundary and must contain JSON primitives. */
-function validFinancialRouting(value: FinancialRoutingDisclosure): boolean {
+function validFinancialRouting(
+	value:
+		| FinancialRoutingDisclosure
+		| WireFinancialRoutingDisclosure
+		| undefined,
+): value is FinancialRoutingDisclosure | WireFinancialRoutingDisclosure {
 	if (!value || typeof value !== "object") return false;
 	const wire = isMessage(value, FinancialRoutingDisclosureSchema);
 	for (const field of Object.keys(value)) {
@@ -213,9 +220,13 @@ function validFinancialRouting(value: FinancialRoutingDisclosure): boolean {
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */
 
-export function matchDecided(data: MatchDecided): EventInput {
+export function matchDecided(
+	data: MatchDecided | WireMatchDecided,
+): EventInput {
 	if (!isCloudPlanObjective(data.objective))
 		throw new TypeError("Unsupported Cloud match objective");
+	if (data.productId !== undefined && data.productId.length === 0)
+		throw new TypeError("Invalid match.Decided product ID");
 	let valid = false;
 	try {
 		valid = validFinancialRouting(data.financialRouting);
@@ -235,6 +246,8 @@ export function matchDecided(data: MatchDecided): EventInput {
 		throw new TypeError(`Unknown match.Decided field: ${field}`);
 	}
 	const financialRouting = data.financialRouting;
+	if (!financialRouting)
+		throw new TypeError("Invalid financial routing disclosure");
 	const disclosure = Object.freeze({
 		...financialRouting,
 		rankingOrder: Object.freeze([...financialRouting.rankingOrder]),
