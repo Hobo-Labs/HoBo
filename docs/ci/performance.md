@@ -995,6 +995,10 @@ GitHub's native `.github/workflows/actions.lock` must be regenerated with
 `gh actions-lock` when verify fails: apply the CI `actions-lock-patch` artifact
 (do not hand-add `actions/cache/restore` or `actions/cache/save` lock keys;
 composites pin restore/save in YAML under the existing `actions/cache@` entry).
+The relay can route the `actions lock` job to a hobo-local runner that has no
+`gh` (the 2026-12-05 merge group for #3525 failed with `gh: command not found`),
+so the job installs the checksum-pinned `gh` 2.106.0 the main gate uses before
+it installs the extension, and skips that when `gh` is already on PATH.
 
 Hosted Fabric workspace shards pass `save-playwright-cache: true` on
 `matrix.shard == 0` only so parallel shards do not race on a cold Playwright
