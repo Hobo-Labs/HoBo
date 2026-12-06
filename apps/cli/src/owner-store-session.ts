@@ -65,25 +65,8 @@ export function publicReason(message: string): string {
 		.slice(0, 300);
 }
 
-export type OwnerPageSignIn = Readonly<
-	Partial<
-		Record<
-			| "INFISICAL_CLI_SESSION"
-			| "INFISICAL_TOKEN"
-			| "OP_CONNECT_TOKEN"
-			| "BW_CLIENTID"
-			| "BW_CLIENTSECRET",
-			string
-		>
-	>
->;
-
 export interface OwnerStoreSessions {
-	establish(
-		cwd: string,
-		signIn?: OwnerPageSignIn,
-		family?: "ci" | "cd",
-	): Promise<OwnerSessionState>;
+	establish(cwd: string, family?: "ci" | "cd"): Promise<OwnerSessionState>;
 	invalidate?(cwd: string, family?: "ci" | "cd"): void;
 	status(cwd: string, family?: "ci" | "cd"): OwnerSessionStatus;
 	credentials(cwd: string, family?: "ci" | "cd"): CredentialResolver;
@@ -186,48 +169,20 @@ export type OwnerSignIn = (input: {
 	readonly cwd: string;
 	readonly vault: TrustedVault;
 	readonly family?: "ci" | "cd";
-	readonly infisicalSession?: string;
 }) => Promise<OwnerSignInOutcome>;
-
-export function ownerWithPageSession(
-	owner: OwnerChannel,
-	session: string | undefined,
-): OwnerChannel {
-	let copiedSession = session;
-	return {
-		...owner,
-		async openUrl(url, message, name) {
-			if (name === "INFISICAL_CLI_SESSION" && copiedSession !== undefined)
-				return;
-			return owner.openUrl(url, message, name);
-		},
-		async captureSecret(request) {
-			if (
-				request.name === "INFISICAL_CLI_SESSION" &&
-				copiedSession !== undefined
-			) {
-				const value = copiedSession;
-				copiedSession = undefined;
-				return value;
-			}
-			return owner.captureSecret(request);
-		},
-	};
-}
 
 export function ownerChannelSignIn(options: {
 	readonly owner: OwnerChannel;
 	readonly env?: Readonly<Record<string, string | undefined>>;
 	readonly deps?: Omit<OwnerStoreDeps, "env" | "cwd" | "ownerChannel">;
 }): OwnerSignIn {
-	return async ({ cwd, vault, infisicalSession, family = "cd" }) => {
+	return async ({ cwd, vault, family = "cd" }) => {
 		const plainEnv = withoutSecretEnv(options.env ?? process.env);
-		const owner = ownerWithPageSession(options.owner, infisicalSession);
 		const deps: OwnerStoreDeps = {
 			...options.deps,
 			env: plainEnv,
 			cwd,
-			ownerChannel: owner,
+			ownerChannel: options.owner,
 			noBrowser: true,
 		};
 		return signInOwnerStore({
@@ -322,6 +277,22 @@ async function mintInstallationToken(input: {
 	});
 }
 
+function keepForNextSignIn(
+	keptVault: () => TrustedVault | undefined,
+	vault: TrustedVault,
+	code: string,
+): void {
+	try {
+		const kept = keptVault();
+		const rejected = /_(?:API_KEY|STORE_SIGN_IN)_REJECTED$/u.test(code);
+		for (const name of KEPT_STORE_SIGN_INS) {
+			const value = vault.reveal(name);
+			if (rejected) kept?.drop(name);
+			else if (value !== undefined) kept?.put(name, value);
+		}
+	} catch {}
+}
+
 export function createOwnerStoreSessions(options: {
 	readonly signIn: OwnerSignIn;
 	readonly relayFolder?: OwnerRelayFolder;
@@ -375,7 +346,7 @@ export function createOwnerStoreSessions(options: {
 				})
 			: undefined;
 	return {
-		async establish(cwd, signIn, family = "cd") {
+		async establish(cwd, family = "cd") {
 			const project = projectOf(cwd);
 			const key = keyOf(project, family);
 			const revision = revisions.get(key) ?? 0;
@@ -386,14 +357,22 @@ export function createOwnerStoreSessions(options: {
 					store: "Infisical",
 					code: "HOBO_OWNER_SESSION_CLOSED",
 				};
-			for (const name of [
-				"INFISICAL_TOKEN",
-				"OP_CONNECT_TOKEN",
-				"BW_CLIENTID",
-				"BW_CLIENTSECRET",
-			] as const) {
-				const value = signIn?.[name];
-				if (value !== undefined) vault.put(name, value);
+			const keptVault = () =>
+				options.keptFor?.(project, family) ?? options.kept;
+			try {
+				const kept = keptVault();
+				for (const name of KEPT_STORE_SIGN_INS) {
+					const value = kept?.reveal(name);
+					if (value !== undefined && vault.reveal(name) === undefined)
+						vault.put(name, value);
+				}
+			} catch {
+				vault.clear();
+				return {
+					status: "sign-in-needed",
+					store: "Infisical",
+					code: "HOBO_OWNER_SESSION_CHANGED",
+				};
 			}
 			let outcome: OwnerSignInOutcome;
 			try {
@@ -401,9 +380,6 @@ export function createOwnerStoreSessions(options: {
 					cwd: project,
 					vault,
 					family,
-					...(signIn?.INFISICAL_CLI_SESSION === undefined
-						? undefined
-						: { infisicalSession: signIn.INFISICAL_CLI_SESSION }),
 				});
 			} catch (error) {
 				vault.clear();
@@ -427,6 +403,7 @@ export function createOwnerStoreSessions(options: {
 				};
 			}
 			if (outcome.kind === "refused") {
+				keepForNextSignIn(keptVault, vault, outcome.code);
 				vault.clear();
 				const current = held.get(key);
 				return {
@@ -451,7 +428,7 @@ export function createOwnerStoreSessions(options: {
 				};
 			}
 			try {
-				const kept = options.keptFor?.(project, family) ?? options.kept;
+				const kept = keptVault();
 				for (const name of KEPT_STORE_SIGN_INS) {
 					const value = vault.reveal(name);
 					if (value !== undefined) kept?.put(name, value);

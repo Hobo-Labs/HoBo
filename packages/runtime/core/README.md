@@ -770,6 +770,33 @@ denies later dispatch and disclosure, but cannot undo a dispatched operation.
 An unknown outcome must be reconciled using its original operation ID.
 Queue grant capture and lookup use bounded indexed traversal and captured
 intrinsics, so changes to array helpers cannot broaden a declared grant.
+`compileBindleKvGrants` in `@hobo/runtime-core/bindle-kv-grants` captures the
+named key-value dependencies and their declared get, set and delete operations
+using the same graph validation. It rejects missing or duplicate edges, empty
+or unsupported grants, and resource dependencies on a key-value declaration.
+It does not provide a key-value transport, enforce the grants at runtime, or
+implement the synchronous WASI key-value store.
+The bounded `BindleKvGrants` model checks two stores and all combinations of
+the three operations, with counterexamples for missing, broadened and extra
+grants. It models graph capture and does not prove the TypeScript implementation.
+`createBindleKvScope` in `@hobo/runtime-core/bindle-kv-host` wraps one
+host-attested asynchronous byte store with the named grant. It checks authority
+at dispatch and disclosure, copies byte values, limits outstanding calls, and
+returns an unknown outcome for a mutation that may have been dispatched when a
+reply is lost, malformed, delayed or no longer authorized. A timeout retains
+capacity until the underlying call settles. A synchronous exception, invalid
+promise or nonsynchronous authority quarantines that slot for the life of the
+scope because the host cannot observe whether associated work has stopped.
+Provider calls must return same-realm native promises without an own
+constructor override; other promise implementations are refused and quarantine
+the slot.
+The host must verify the port's identity and storage isolation and reconcile
+unknown mutations before retrying. A provider's bounded reconciliation identity
+is preserved when supplied; a host timeout may have no identity. The scope
+does not interrupt synchronous callbacks or implement a WASI component host.
+The finite `BindleKvScope` model checks one call with all three operations,
+revocation, timeout, late settlement and quarantined capacity. It does not prove
+the implementation, provider, callback authority or storage isolation.
 `createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
 local queue ports. It checks the remote limits and verifies the actual transport
 as well as the named grant before dispatch, and validates remote responses.

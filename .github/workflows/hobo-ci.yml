@@ -2489,7 +2489,7 @@ jobs:
     needs: route
     if: >-
       (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
-    runs-on: ${{ needs.route.outputs.runner }}
+    runs-on: ${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
