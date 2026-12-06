@@ -962,7 +962,7 @@ jobs:
           compression-level: 0
 
   release-toolchain-image:
-    name: Resolve the release toolchain image once
+    name: Resolve the release toolchain OCI image once
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
@@ -1394,7 +1394,7 @@ jobs:
           echo "images=${images}" >> "$GITHUB_OUTPUT"
 
   release-publish:
-    name: Publish GHCR images (tagged release)
+    name: Publish GHCR OCI images (tagged release)
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
@@ -1592,7 +1592,7 @@ jobs:
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
 
   release-service-images:
-    name: Fleet service images (build, provenance, bill of materials)
+    name: Fleet service OCI images (build, provenance, bill of materials)
     if: >-
       !cancelled() &&
       needs.release-main-train-gate.result == 'success' &&
