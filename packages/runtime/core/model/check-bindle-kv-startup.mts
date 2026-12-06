@@ -67,11 +67,26 @@ try {
 	check(
 		"BindleKvStartupFenceMutation",
 		mutate(
-			String.raw`start' = "unknown" /\ active' = FALSE`,
-			String.raw`start' = "unknown" /\ active' = TRUE`,
+			String.raw`Fail == /\ start = "pending" /\ start' = "unknown" /\ active' = FALSE`,
+			String.raw`Fail == /\ start = "pending" /\ start' = "unknown" /\ active' = TRUE`,
 		),
 		config,
 		"FailureFences",
+	);
+	check(
+		"BindleKvStartupUnarmedMutation",
+		mutate(
+			String.raw`Invoke == /\ start = "pending"`,
+			String.raw`Invoke == /\ start \in {"arming", "pending"}`,
+		),
+		config,
+		"NoUnarmedStart",
+	);
+	check(
+		"BindleKvStartupWitnessArmFailure",
+		model,
+		`${config}\nINVARIANT WitnessArmFailure\n`,
+		"WitnessArmFailure",
 	);
 	check(
 		"BindleKvStartupWitnessStarted",
