@@ -20,6 +20,9 @@ Complete(h) == /\ stage[h] = "running" /\ h \notin revoked
                /\ stage' = [stage EXCEPT ![h] = "started"]
                /\ badComplete' = (badComplete \/ h \in revoked)
                /\ UNCHANGED <<revoked, badBegin, badInvoke, metadataRead, badMetadata, independentMetadata, independentBegin, pendingMetadata, deniedMetadata>>
+RejectStart(h) == /\ stage[h] \in {"idle", "pending", "running"} /\ h \in revoked
+                  /\ stage' = [stage EXCEPT ![h] = "unknown"]
+                  /\ UNCHANGED <<revoked, badBegin, badInvoke, badComplete, metadataRead, badMetadata, independentMetadata, independentBegin, pendingMetadata, deniedMetadata>>
 Revoke(h) == /\ h \notin revoked /\ revoked' = revoked \cup {h}
              /\ UNCHANGED <<stage, badBegin, badInvoke, badComplete, metadataRead, badMetadata, independentMetadata, independentBegin, pendingMetadata, deniedMetadata>>
 BeginMetadata(h) == /\ h \notin revoked /\ h \notin pendingMetadata
@@ -35,9 +38,9 @@ DenyMetadata(h) == /\ h \in revoked /\ h \in pendingMetadata
                    /\ pendingMetadata' = pendingMetadata \ {h}
                    /\ deniedMetadata' = deniedMetadata \cup {h}
                    /\ UNCHANGED <<revoked, stage, badBegin, badInvoke, badComplete, metadataRead, badMetadata, independentMetadata, independentBegin>>
-Next == \E h \in Hosts: Begin(h) \/ Invoke(h) \/ Complete(h) \/ Revoke(h) \/ BeginMetadata(h) \/ ReadMetadata(h) \/ DenyMetadata(h)
+Next == \E h \in Hosts: Begin(h) \/ Invoke(h) \/ Complete(h) \/ RejectStart(h) \/ Revoke(h) \/ BeginMetadata(h) \/ ReadMetadata(h) \/ DenyMetadata(h)
 Spec == Init /\ [][Next]_vars
-TypeOK == /\ revoked \subseteq Hosts /\ stage \in [Hosts -> {"idle", "pending", "running", "started"}]
+TypeOK == /\ revoked \subseteq Hosts /\ stage \in [Hosts -> {"idle", "pending", "running", "started", "unknown"}]
           /\ badBegin \in BOOLEAN /\ badInvoke \in BOOLEAN /\ badComplete \in BOOLEAN
           /\ metadataRead \subseteq Hosts /\ badMetadata \in BOOLEAN /\ independentMetadata \in BOOLEAN /\ independentBegin \in BOOLEAN
           /\ pendingMetadata \subseteq Hosts /\ deniedMetadata \subseteq Hosts
@@ -48,4 +51,5 @@ NoRevokedMetadata == ~badMetadata
 WitnessIndependentStart == ~(independentBegin /\ stage[B] = "started")
 WitnessIndependentMetadata == ~independentMetadata
 WitnessDeniedMetadata == A \notin deniedMetadata
+WitnessRejectedStart == stage[A] # "unknown"
 =============================================================================

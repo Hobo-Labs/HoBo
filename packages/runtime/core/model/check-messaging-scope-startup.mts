@@ -123,6 +123,12 @@ try {
 		`${config}\nINVARIANT WitnessDeniedMetadata\n`,
 		"WitnessDeniedMetadata",
 	);
+	check(
+		"MessagingScopeStartupWitnessRejectedStart",
+		model,
+		`${config}\nINVARIANT WitnessRejectedStart\n`,
+		"WitnessRejectedStart",
+	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }
