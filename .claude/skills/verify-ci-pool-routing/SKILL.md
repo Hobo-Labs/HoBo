@@ -89,7 +89,7 @@ Where a pool's job matcher lived outside the engine, it could silently match not
 
 ### Controllers
 
-The three controllers are box-side scripts: `/workspace/hob21/local-runner.sh`, `/workspace/shared/hobo/bin/boat-overflow.sh` and `/workspace/shared/hobo/bin/agent37-runner-controller.sh`. They call a copy of the engine at `/workspace/shared/hobo/lib/pool-routing/` (override with `POOL_ROUTING_DIR`); refresh it from `scripts/ci/` after any engine change. The local pool has no Docker daemon: `scripts/test/local-pool-docker-jobs.test.ts` fails when a Docker-dependent job that can queue on `ubuntu-24.04` is eligible for it, and release jobs keep `OCI image` in their names so a box whose copy predates the `image`, `deps layer`, `Strict v2 store` and `workspace plan` fragments still skips them.
+The three controllers are box-side scripts: `/workspace/hob21/local-runner.sh`, `/workspace/shared/hobo/bin/boat-overflow.sh` and `/workspace/shared/hobo/bin/agent37-runner-controller.sh`. They call a copy of the engine at `/workspace/shared/hobo/lib/pool-routing/` (override with `POOL_ROUTING_DIR`); refresh it from `scripts/ci/` after any engine change. The local pool has no Docker daemon: `scripts/test/local-pool-docker-jobs.test.ts` fails when a Docker-dependent job that can queue on `ubuntu-24.04` is eligible for it, and release jobs keep `OCI image` in their names so a box whose copy predates the `image`, `deps layer` and `Strict v2 store` fragments still skips them.
 
 | Controller | What calls the engine | Starvation signal |
 | --- | --- | --- |
