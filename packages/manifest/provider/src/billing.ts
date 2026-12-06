@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import {
 	catalogHashOf,
 	EffectiveIntervalSchema,
@@ -9,15 +9,20 @@ import {
 	parseDecimal,
 	TierSchema,
 } from "@hobo/economics-pricing";
-import type {
-	BillableDefinition,
-	BillingPlan,
-	BillingProduct,
-	Charge,
-	MeteredCharge,
-	TierList,
+import {
+	type BillableDefinition,
+	type BillingPlan,
+	type BillingProduct,
+	type Charge,
+	type MeteredCharge,
+	ProviderManifestSchema,
+	type TierList,
 } from "./_generated/provider_manifest_pb.js";
-import { type ParsedProviderManifest, perUnitPrice } from "./parse.js";
+import {
+	type ParsedProviderManifest,
+	parseProviderManifestJson,
+	perUnitPrice,
+} from "./parse.js";
 
 export type UnratedPlan = {
 	readonly productId: string;
@@ -225,8 +230,13 @@ function externalCharge(plan: BillingPlan): Charge | undefined {
 export function toPricingCatalog(
 	manifest: ParsedProviderManifest,
 ): BillingLowering | undefined {
-	const billing = manifest.billing;
-	const providerId = manifest.provider?.id;
+	const checked = parseProviderManifestJson(
+		toJson(ProviderManifestSchema, manifest),
+	);
+	if (!checked.ok)
+		throw new Error("provider manifest is no longer valid for pricing");
+	const billing = checked.manifest.billing;
+	const providerId = checked.manifest.provider?.id;
 	if (billing === undefined || providerId === undefined) return undefined;
 
 	const billables = new Map(
