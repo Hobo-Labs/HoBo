@@ -2349,6 +2349,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const deadPort = makeMember("dead", "events");
 			const ackOperation = freshOp();
 			let ackChecks = 0;
+			let retainedTopicHost:
+				| ReturnType<ReturnType<typeof awsHttpBindings>["topicWit"]>
+				| undefined;
 			const sharedDefinition = bindle("topic-app", (b) => {
 				const events = b.topic().allow("publish", "subscribe");
 				const dead = b.topic().allow("publish", "subscribe");
@@ -2458,6 +2461,32 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								maxMessages: 1,
 								visibilityTimeoutMs: 100,
 							});
+							const wit = binding.topicWit("events");
+							retainedTopicHost = wit;
+							const witCached = binding.topicWit("events") === wit;
+							const witOperation = () => {
+								const value = freshOp();
+								return { id: value.id, expiresAtMs: BigInt(value.expiresAtMs) };
+							};
+							const witPublished = await wit.publish({
+								operation: witOperation(),
+								topic: "events",
+								message: { ...message, id: "wit-event" },
+							});
+							const witDenied = await wit.consume({
+								operation: witOperation(),
+								topic: "events",
+								consumerGroup: "other",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100n,
+							});
+							const witConsumed = await wit.consume({
+								operation: witOperation(),
+								topic: "events",
+								consumerGroup: "workers",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100n,
+							});
 							return Response.json({
 								first,
 								second,
@@ -2471,6 +2500,10 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								publishedAgain,
 								rejected,
 								deadDelivery,
+								witPublished: witPublished.tag,
+								witDenied: witDenied.tag,
+								witConsumed: witConsumed.tag,
+								witCached,
 							});
 						})
 						.with(sessionReplay({ enabled: false }))
@@ -2558,7 +2591,13 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 						},
 					],
 				},
+				witPublished: "committed",
+				witDenied: "unknown",
+				witConsumed: "committed",
+				witCached: true,
 			});
+			expect(retainedTopicHost).toBeDefined();
+			expect(await retainedTopicHost?.limits()).toEqual({ tag: "unavailable" });
 			expect(ackChecks).toBe(4);
 		},
 	);
