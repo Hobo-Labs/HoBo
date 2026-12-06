@@ -57,8 +57,10 @@ import {
 } from "../../../../economics/pricing/test/fixtures.js";
 import { createSqliteBusConformanceHost } from "../../../runtime/rivet/test/fixtures/durable-topic-bus-conformance.js";
 import {
+	bindRivetBindleMessagingEntrypoint,
 	createRivetBindleMessagingApplication,
 	inspectRivetBindleMessagingApplication,
+	type RivetTopiclessMessagingOptions,
 } from "../src/rivet-bindle-messaging.js";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.js";
 import { createRivetBucketRecordBinding } from "../src/rivet-bucket-record.js";
@@ -302,6 +304,88 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			authorizeRecord: ({ request }) =>
 				request.keys.every((item) => item.tenant === "tenant-a"),
 		});
+		const topiclessDefinition = bindle("shop", (b) => {
+			const jobs = b.queue().allow("enqueue");
+			const documents = b.data().allow("read", "write");
+			return {
+				jobs,
+				documents,
+				web: b
+					.web()
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(jobs, documents),
+			};
+		});
+		let topiclessVerified = true;
+		const topiclessOptions = {
+			mode: "topicless",
+			actorName: "web",
+			environmentDigest: bus.semanticDigest,
+			verifyScope: () => topiclessVerified,
+			authorize: ({ actorKey }) => actorKey[0] === "tenant-a",
+			bindle: {
+				bindleName: topiclessDefinition.name,
+				applicationName: "web",
+				resources: topiclessDefinition.resources,
+				edges: topiclessDefinition.edges,
+				bindings: [],
+			},
+			queues: [
+				{
+					resourceName: "jobs",
+					queue,
+					transport,
+					maxInFlight: 2,
+					timeoutMs: 1000,
+				},
+			],
+			documents: [doc],
+			now: () => 1000,
+			verifyQueue: () => true,
+			application: (queues, documents) => async () => {
+				const found = await documents
+					.document("documents")
+					.read({ dataset: "orders", tenant: "tenant-a", key });
+				return Response.json({
+					missing: found === undefined,
+					queue: Boolean(queues.queue("jobs")),
+				});
+			},
+		} satisfies RivetTopiclessMessagingOptions;
+		const topicless = createRivetBindleMessagingApplication(topiclessOptions);
+		expect(() =>
+			createRivetBindleMessagingApplication({
+				...topiclessOptions,
+				verifyScope: () => false,
+			}),
+		).toThrow();
+		expect(() =>
+			createRivetBindleMessagingApplication({
+				...topiclessOptions,
+				environmentDigest: "invalid",
+			}),
+		).toThrow();
+		expect(() =>
+			createRivetBindleMessagingApplication({
+				...topiclessOptions,
+				bindle: options.bindle,
+			}),
+		).toThrow();
+		expect("bus" in topicless.application).toBe(false);
+		const topiclessHandler = (tenant: string) =>
+			topicless.application.http.handle(
+				{ name: "web", key: [tenant], vars: {} },
+				new Request("https://example.test"),
+			);
+		expect(await (await topiclessHandler("tenant-a")).json()).toEqual({
+			missing: true,
+			queue: true,
+		});
+		expect((await topiclessHandler("tenant-b")).status).toBe(403);
+		topiclessVerified = false;
+		expect(inspectRivetBindleMessagingApplication(topicless)).toBeUndefined();
+		expect((await topiclessHandler("tenant-a")).status).not.toBe(200);
+		topiclessVerified = true;
 		const duplicateDefinition = bindle("shop", (b) => {
 			const events = b.topic().allow("publish");
 			const jobs = b.queue().allow("enqueue");
@@ -478,7 +562,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			},
 			verifyPool: (claim: {
 				readonly documentBindings: readonly (typeof doc)[];
-				readonly topicBus: typeof bus;
+				readonly topicBus: typeof bus | undefined;
 				readonly topicBindings: readonly { readonly resourceName: string }[];
 				readonly queueBindings: readonly {
 					readonly resourceName: string;
@@ -628,6 +712,73 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 					delete: () => Effect.void,
 				}),
 			),
+		);
+		const topiclessRegistry = setup({
+			use: {
+				web: topicless.application.http.actor,
+				jobs: queue.actor,
+				documents: document.actor,
+			},
+			noWelcome: true,
+		});
+		const topiclessMappers = createRivetBindleMessagingMappers({
+			...mapperOptions,
+			application: topicless,
+			source: {
+				...mapperOptions.source,
+				registry: topiclessRegistry,
+				binding: topicless.application.http,
+			},
+			verifyPool: ({
+				topicBus,
+				topicBindings,
+				queueBindings,
+				documentBindings,
+			}) =>
+				topicBus === undefined &&
+				topicBindings.length === 0 &&
+				queueBindings[0]?.queue === queue &&
+				documentBindings[0] === doc,
+		});
+		expect(() =>
+			createRivetBindleMessagingMappers({
+				...mapperOptions,
+				application: topicless,
+				source: {
+					...mapperOptions.source,
+					registry: topiclessRegistry,
+					binding: topicless.application.http,
+					sourceFence: {
+						...mapperOptions.source.sourceFence,
+						environmentDigest: digest("f"),
+					},
+				},
+				verifyPool: () => true,
+			}),
+		).toThrow();
+		const topiclessDeployed = bindRivetBindleMessagingEntrypoint(
+			topiclessDefinition,
+			topicless,
+		);
+		const topiclessMapped = await Effect.runPromise(
+			mapBindleToAlchemy(topiclessDeployed, topiclessMappers, {
+				assessRequirements: () => ({ status: "supported" }),
+			}).pipe(
+				Effect.provideService(StackContext, {
+					name: "Topicless",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+				Effect.provide(providers),
+			),
+		);
+		expect(topiclessMapped.resources).toHaveLength(1);
+		expect(topiclessMapped.resources[0]?.Type).toBe("Rivet.DurableObject");
+		expect(topiclessMapped.primary.web).toBe(topiclessMapped.primary.jobs);
+		expect(topiclessMapped.primary.documents).toBe(
+			topiclessMapped.primary.jobs,
 		);
 		const deployed = bindRivetBindleTopicEntrypoint(
 			definition,

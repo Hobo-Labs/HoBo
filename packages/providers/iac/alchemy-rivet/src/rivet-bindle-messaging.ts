@@ -1,7 +1,7 @@
-/* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof */
+/* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */
 import { types } from "node:util";
 import { compileBindleDocumentGrants } from "@hobo/data-core";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+import { AlchemyIacError, type BindleForAlchemy } from "@hobo/iac-alchemy";
 import { compileBindleBucketGrants } from "@hobo/runtime-core/bindle-bucket-grants";
 import { compileBindleJobGrants } from "@hobo/runtime-core/bindle-job-grants";
 import {
@@ -47,6 +47,10 @@ import {
 	type RivetBucketRecordBinding,
 } from "./rivet-bucket-record.js";
 import {
+	isRivetAsyncResult,
+	isRivetSynchronousTrue,
+} from "./rivet-composition-support.js";
+import {
 	isRivetDocumentRecordBinding,
 	type RivetDocumentRecordBinding,
 } from "./rivet-http-document.js";
@@ -54,12 +58,20 @@ import {
 	createRivetBindleTopicBusApplication,
 	isRivetHttpTopicBusApplication,
 	type RivetBindleTopicBusApplicationOptions,
+	type RivetHttpHandlerEntrypoint,
 	type RivetHttpTopicBusApplication,
 } from "./rivet-http-topic-bus.js";
 import {
 	isRivetKvRecordBinding,
 	type RivetKvRecordBinding,
 } from "./rivet-kv-record.js";
+import {
+	createRivetHttpActor,
+	isRivetHttpBinding,
+	type RivetHttpBinding,
+	type RivetHttpEntrypoint,
+	type RivetHttpRequestObservation,
+} from "./rivet-runtime.js";
 
 export interface RivetBindleQueueTransport {
 	readonly resourceName: string;
@@ -119,6 +131,35 @@ export interface RivetBindleMessagingOptions
 	) => (request: Request) => Response | Promise<Response>;
 }
 
+export interface RivetTopiclessMessagingOptions
+	extends Omit<
+		RivetBindleMessagingOptions,
+		| "bus"
+		| "clientOptions"
+		| "operations"
+		| "hostOptions"
+		| "verifyScope"
+		| "authorize"
+		| "application"
+	> {
+	readonly mode: "topicless";
+	readonly environmentDigest: string;
+	readonly verifyScope: (
+		claim: Readonly<{ actorName: string; environmentDigest: string }>,
+	) => boolean;
+	readonly authorize: (
+		claim: RivetHttpRequestObservation,
+	) => boolean | Promise<boolean>;
+	readonly application: (
+		queues: ReturnType<typeof createBindleRemoteQueueWitHost>,
+		documents: RivetBindleDocumentHost,
+		kv: RivetBindleKvHost,
+		buckets: RivetBindleBucketHost,
+		jobs: ReturnType<typeof createBindleJobWitHost>,
+		schedules: ReturnType<typeof createBindleSchedulerWitHost>,
+	) => (request: Request) => Response | Promise<Response>;
+}
+
 export interface RivetBindleDocumentHost {
 	readonly document: (
 		resourceName: string,
@@ -132,8 +173,13 @@ export interface RivetBindleBucketHost {
 	readonly bucket: (resourceName: string) => RivetBucketRecordBinding["store"];
 	readonly wit: (resourceName: string) => RivetBucketRecordBinding["wit"];
 }
-export interface RivetBindleMessagingApplication {
-	readonly application: RivetHttpTopicBusApplication;
+export interface RivetTopiclessHttpApplication {
+	readonly http: RivetHttpBinding<RivetHttpHandlerEntrypoint>;
+}
+export interface RivetBindleMessagingApplication<
+	A = RivetHttpTopicBusApplication,
+> {
+	readonly application: A;
 	readonly queues: ReturnType<typeof createBindleRemoteQueueWitHost>;
 	readonly documents: RivetBindleDocumentHost;
 	readonly kv: RivetBindleKvHost;
@@ -144,6 +190,7 @@ export interface RivetBindleMessagingApplication {
 export interface RivetBindleMessagingCapture {
 	readonly bindleName: string;
 	readonly applicationName: string;
+	readonly environmentDigest?: string;
 	readonly topics: ReturnType<typeof compileBindleTopicGrants>;
 	readonly documents: readonly RivetDocumentRecordBinding[];
 	readonly kv: readonly RivetKvRecordBinding[];
@@ -162,17 +209,30 @@ export interface RivetBindleMessagingCapture {
 	}[];
 }
 const applications = new WeakMap<
-	RivetBindleMessagingApplication,
+	RivetBindleMessagingApplication<
+		RivetHttpTopicBusApplication | RivetTopiclessHttpApplication
+	>,
 	RivetBindleMessagingCapture
 >();
+const topiclessApplications = new WeakMap<
+	RivetTopiclessHttpApplication,
+	() => boolean
+>();
 export function inspectRivetBindleMessagingApplication(
-	input: RivetBindleMessagingApplication,
+	input: RivetBindleMessagingApplication<
+		RivetHttpTopicBusApplication | RivetTopiclessHttpApplication
+	>,
 ): RivetBindleMessagingCapture | undefined {
 	try {
 		const captured = applications.get(input);
 		if (
 			!captured ||
-			!isRivetHttpTopicBusApplication(input.application) ||
+			!(
+				isRivetHttpTopicBusApplication(input.application) ||
+				(topiclessApplications.get(input.application) !== undefined &&
+					isRivetHttpBinding(input.application.http) &&
+					topiclessApplications.get(input.application)?.() === true)
+			) ||
 			!everyBounded(captured.documents, isRivetDocumentRecordBinding) ||
 			!everyBounded(captured.kv, isRivetKvRecordBinding) ||
 			!everyBounded(captured.buckets, isRivetBucketRecordBinding) ||
@@ -189,6 +249,70 @@ export function inspectRivetBindleMessagingApplication(
 	} catch {
 		return undefined;
 	}
+}
+
+export function bindRivetBindleMessagingEntrypoint<Requirements>(
+	bindle: BindleForAlchemy<RivetHttpEntrypoint, Requirements>,
+	application: RivetBindleMessagingApplication<
+		RivetHttpTopicBusApplication | RivetTopiclessHttpApplication
+	>,
+): BindleForAlchemy<RivetHttpEntrypoint, Requirements> {
+	const captured = inspectRivetBindleMessagingApplication(application);
+	if (
+		!captured ||
+		typeof bindle !== "object" ||
+		bindle === null ||
+		types.isProxy(bindle)
+	)
+		return invalid();
+	const property = (key: string, required = true): unknown => {
+		const descriptor = Object.getOwnPropertyDescriptor(bindle, key);
+		if (descriptor === undefined && !required) return undefined;
+		if (!descriptor || !Object.hasOwn(descriptor, "value")) return invalid();
+		return descriptor.value;
+	};
+	const name = property("name");
+	const resources = property("resources");
+	const edges = property("edges");
+	const requirements = property("requirements");
+	const connectors = property("connectors", false);
+	const entrypoint = property("entrypoint");
+	if (
+		name !== captured.bindleName ||
+		typeof entrypoint !== "function" ||
+		types.isProxy(entrypoint)
+	)
+		return invalid();
+	const previous: unknown = Reflect.apply(entrypoint, bindle, [
+		captured.applicationName,
+	]);
+	if (
+		isRivetAsyncResult(previous) ||
+		(previous !== undefined &&
+			previous !== application.application.http.entrypoint)
+	)
+		return invalid();
+	const result = {
+		name,
+		resources,
+		edges,
+		requirements,
+		entrypoint: (resourceName: string) =>
+			resourceName === captured.applicationName
+				? application.application.http.entrypoint
+				: Reflect.apply(entrypoint, bindle, [resourceName]),
+	};
+	if (connectors !== undefined)
+		Object.defineProperty(result, "connectors", {
+			value: connectors,
+			enumerable: true,
+		});
+	if (inspectRivetBindleMessagingApplication(application) !== captured)
+		return invalid();
+	return Object.freeze(result) as BindleForAlchemy<
+		RivetHttpEntrypoint,
+		Requirements
+	>;
 }
 
 function invalid(): never {
@@ -231,21 +355,34 @@ function ownRecord(
 }
 
 export function createRivetBindleMessagingApplication(
+	options: RivetTopiclessMessagingOptions,
+): RivetBindleMessagingApplication<RivetTopiclessHttpApplication>;
+export function createRivetBindleMessagingApplication(
 	options: RivetBindleMessagingOptions,
-): RivetBindleMessagingApplication {
-	if (typeof options !== "object" || options === null || types.isProxy(options))
+): RivetBindleMessagingApplication;
+export function createRivetBindleMessagingApplication(
+	input: RivetBindleMessagingOptions | RivetTopiclessMessagingOptions,
+): RivetBindleMessagingApplication<
+	RivetHttpTopicBusApplication | RivetTopiclessHttpApplication
+> {
+	if (typeof input !== "object" || input === null || types.isProxy(input))
 		return invalid();
+	const options = input as RivetBindleMessagingOptions &
+		Partial<RivetTopiclessMessagingOptions>;
+	const mode = Object.getOwnPropertyDescriptor(input, "mode");
+	const topicless =
+		mode !== undefined &&
+		Object.hasOwn(mode, "value") &&
+		mode.value === "topicless";
 	ownRecord(
 		options,
 		[
 			"actorName",
-			"bus",
-			"clientOptions",
+			...(topicless ? ["mode", "environmentDigest"] : ["bus", "clientOptions"]),
 			"verifyScope",
 			"authorize",
 			"bindle",
-			"operations",
-			"hostOptions",
+			...(topicless ? [] : ["operations", "hostOptions"]),
 			"application",
 			"queues",
 			"now",
@@ -299,6 +436,11 @@ export function createRivetBindleMessagingApplication(
 		application,
 		...topicOptions
 	} = options;
+	const topiclessSnapshot =
+		topicOptions as Partial<RivetTopiclessMessagingOptions>;
+	const environmentDigest = topicless
+		? topiclessSnapshot.environmentDigest
+		: undefined;
 	if (
 		!Array.isArray(documents) ||
 		types.isProxy(documents) ||
@@ -338,7 +480,8 @@ export function createRivetBindleMessagingApplication(
 		if (field?.enumerable !== true || !Object.hasOwn(field, "value"))
 			return invalid();
 	}
-	if (!isRivetDurableTopicBusBinding(topicOptions.bus)) return invalid();
+	if (!topicless && !isRivetDurableTopicBusBinding(topicOptions.bus))
+		return invalid();
 	if (
 		typeof topicOptions.bindle !== "object" ||
 		topicOptions.bindle === null ||
@@ -393,6 +536,13 @@ export function createRivetBindleMessagingApplication(
 		edges: topicOptions.bindle.edges,
 		bindings: topicOptions.bindle.bindings,
 	});
+	if (
+		topicless &&
+		(topicGrants.length !== 0 ||
+			typeof environmentDigest !== "string" ||
+			!/^sha256:[a-f0-9]{64}$/u.test(environmentDigest))
+	)
+		return invalid();
 	if (grants.length !== queues.length) return invalid();
 	const documentGrants = compileBindleDocumentGrants(topicOptions.bindle);
 	if (documentGrants.length !== documents.length) return invalid();
@@ -401,7 +551,9 @@ export function createRivetBindleMessagingApplication(
 	const bucketGrants = compileBindleBucketGrants(topicOptions.bindle);
 	if (bucketGrants.length !== buckets.length) return invalid();
 
-	const actors = [topicOptions.actorName, topicOptions.bus.actorName];
+	const actors = topicless
+		? [topicOptions.actorName]
+		: [topicOptions.actorName, topicOptions.bus.actorName];
 	const captured = mapBounded(queues, (item) => {
 		if (typeof item !== "object" || item === null || types.isProxy(item))
 			return invalid();
@@ -718,19 +870,94 @@ export function createRivetBindleMessagingApplication(
 			}
 		},
 	});
-	const bound = createRivetBindleTopicBusApplication({
-		...topicOptions,
-		application: (topics) =>
-			application(
-				topics,
-				host,
-				documentHost,
-				kvHost,
-				bucketHost,
-				jobsHost,
-				schedulesHost,
-			),
-	});
+	let bound: RivetHttpTopicBusApplication | RivetTopiclessHttpApplication;
+	if (topicless) {
+		const verifyScope = topiclessSnapshot.verifyScope;
+		const authorizeHttp = topiclessSnapshot.authorize;
+		if (
+			topicOptions.actorName !== topicOptions.bindle.applicationName ||
+			typeof verifyScope !== "function" ||
+			types.isProxy(verifyScope) ||
+			typeof authorizeHttp !== "function" ||
+			types.isProxy(authorizeHttp) ||
+			environmentDigest === undefined
+		)
+			return invalid();
+		const claim = Object.freeze({
+			actorName: topicOptions.actorName,
+			environmentDigest,
+		});
+		const resourcesValid = () =>
+			everyBounded(capturedDocuments, isRivetDocumentRecordBinding) &&
+			everyBounded(capturedKv, isRivetKvRecordBinding) &&
+			everyBounded(capturedBuckets, isRivetBucketRecordBinding) &&
+			everyBounded(captured, (item) =>
+				isRivetDurableQueueBinding(item.queue),
+			) &&
+			everyBounded(capturedJobs, (item) => isRivetJobBinding(item.job)) &&
+			everyBounded(capturedSchedules, (item) =>
+				isRivetSchedulerBinding(item.scheduler),
+			);
+		const verify = () => {
+			try {
+				return (
+					resourcesValid() &&
+					isRivetSynchronousTrue(
+						Reflect.apply(verifyScope, undefined, [claim]),
+					) &&
+					resourcesValid()
+				);
+			} catch {
+				return false;
+			}
+		};
+		if (!verify()) return invalid();
+		const httpOptions = {
+			actorName: topicOptions.actorName,
+			authorize: authorizeHttp,
+			authorizationCoverage: "admission-and-response" as const,
+			verifyEntrypoint: verify,
+			entrypoint: () => {
+				const handler: unknown = Reflect.apply(application, undefined, [
+					host,
+					documentHost,
+					kvHost,
+					bucketHost,
+					jobsHost,
+					schedulesHost,
+				]);
+				if (
+					isRivetAsyncResult(handler) ||
+					typeof handler !== "function" ||
+					types.isProxy(handler)
+				)
+					return invalid();
+				return handler as (request: Request) => Response | Promise<Response>;
+			},
+		};
+		if (topicOptions.authorizationTimeoutMs !== undefined)
+			Object.defineProperty(httpOptions, "authorizationTimeoutMs", {
+				value: topicOptions.authorizationTimeoutMs,
+				enumerable: true,
+			});
+		const http = createRivetHttpActor(httpOptions);
+		bound = Object.freeze({ http });
+		topiclessApplications.set(bound, verify);
+	} else {
+		bound = createRivetBindleTopicBusApplication({
+			...topicOptions,
+			application: (topics) =>
+				application(
+					topics,
+					host,
+					documentHost,
+					kvHost,
+					bucketHost,
+					jobsHost,
+					schedulesHost,
+				),
+		});
+	}
 	const result = Object.freeze({
 		application: bound,
 		queues: host,
@@ -740,32 +967,35 @@ export function createRivetBindleMessagingApplication(
 		jobs: jobsHost,
 		schedules: schedulesHost,
 	});
-	applications.set(
-		result,
-		Object.freeze({
-			bindleName: topicOptions.bindle.bindleName,
-			applicationName: topicOptions.bindle.applicationName,
-			topics: topicGrants,
-			documents: Object.freeze(capturedDocuments),
-			kv: Object.freeze(capturedKv),
-			buckets: Object.freeze(capturedBuckets),
-			jobs: Object.freeze(
-				mapBounded(capturedJobs, ({ resourceName, job }) =>
-					Object.freeze({ resourceName, job }),
-				),
+	const capture = {
+		bindleName: topicOptions.bindle.bindleName,
+		applicationName: topicOptions.bindle.applicationName,
+		topics: topicGrants,
+		documents: Object.freeze(capturedDocuments),
+		kv: Object.freeze(capturedKv),
+		buckets: Object.freeze(capturedBuckets),
+		jobs: Object.freeze(
+			mapBounded(capturedJobs, ({ resourceName, job }) =>
+				Object.freeze({ resourceName, job }),
 			),
-			schedules: Object.freeze(
-				mapBounded(capturedSchedules, ({ resourceName, scheduler }) =>
-					Object.freeze({ resourceName, scheduler }),
-				),
+		),
+		schedules: Object.freeze(
+			mapBounded(capturedSchedules, ({ resourceName, scheduler }) =>
+				Object.freeze({ resourceName, scheduler }),
 			),
-			queues: Object.freeze(
-				mapBounded(captured, ({ resourceName, queue }) =>
-					Object.freeze({ resourceName, queue }),
-				),
+		),
+		queues: Object.freeze(
+			mapBounded(captured, ({ resourceName, queue }) =>
+				Object.freeze({ resourceName, queue }),
 			),
-		}),
-	);
+		),
+	};
+	if (environmentDigest !== undefined)
+		Object.defineProperty(capture, "environmentDigest", {
+			value: environmentDigest,
+			enumerable: true,
+		});
+	applications.set(result, Object.freeze(capture));
 	return result;
 }
-/* oxlint-enable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof */
+/* oxlint-enable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */
