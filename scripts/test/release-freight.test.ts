@@ -21,12 +21,14 @@ import {
 	awaitReleasePagesWall,
 	classifyRelease,
 	githubApiProbeTransport,
+	isRetryableReleaseBlock,
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
 	promoteReleaseFreight,
 	RELEASE_DRIVE_PAGES,
 	RELEASE_PAGES_WALL_BUDGET_MS_DEFAULT,
 	RELEASE_PROMOTION_TIMEOUT,
+	RELEASE_RETRYABLE_BLOCK_PASSES,
 	type ReleaseCd,
 	type ReleaseDriveState,
 	type ReleaseHttpTransport,
@@ -908,6 +910,139 @@ describe("Pages wall budget", () => {
 		} finally {
 			error.mockRestore();
 			rmSync(home, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("transient realizer blocks", () => {
+	const blocked = (code: string): ReleaseDriveState => ({
+		state: "PROMOTION_STATE_VERIFYING",
+		reasons: [],
+		observed: "RECONCILE_STATUS_BLOCKED",
+		observedReasons: [{ code, message: "GitHub read failed in transport" }],
+	});
+	const promoted: ReleaseDriveState = {
+		state: "PROMOTION_STATE_PROMOTED",
+		reasons: [],
+	};
+	const drivenBy = (states: readonly ReleaseDriveState[]) => {
+		let calls = 0;
+		const cd: ReleaseCd = {
+			home: mkdtempSync(join(tmpdir(), "hobo-release-retry-")),
+			run: async () => ({
+				ok: true,
+				data: {
+					promotion: {
+						promotionId: "promo-1",
+						state: "PROMOTION_STATE_ROLLING_OUT",
+					},
+				},
+			}),
+			drive: async () => {
+				const at = states[Math.min(calls, states.length - 1)];
+				calls += 1;
+				if (!at) throw new Error("no state");
+				return at;
+			},
+			store: async () => {
+				throw new Error("unused");
+			},
+			declaration: async () => {
+				throw new Error("unused");
+			},
+			close: async () => {},
+		};
+		return { cd, calls: () => calls };
+	};
+
+	it("counts only a non-terminal provider rejection as retryable", () => {
+		expect(isRetryableReleaseBlock(blocked("RESOLVER_PROVIDER_REJECTED"))).toBe(
+			true,
+		);
+		expect(
+			isRetryableReleaseBlock(blocked("RESOLVER_CREDENTIAL_MISSING")),
+		).toBe(false);
+		expect(
+			isRetryableReleaseBlock({
+				...blocked("RESOLVER_PROVIDER_REJECTED"),
+				state: "PROMOTION_STATE_FAILED",
+			}),
+		).toBe(false);
+		expect(
+			isRetryableReleaseBlock({
+				...blocked("RESOLVER_PROVIDER_REJECTED"),
+				observedReasons: [],
+			}),
+		).toBe(false);
+		expect(isRetryableReleaseBlock(promoted)).toBe(false);
+	});
+
+	it("reconciles again through a short provider rejection and qualifies", async () => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const { cd, calls } = drivenBy([
+			blocked("RESOLVER_PROVIDER_REJECTED"),
+			blocked("RESOLVER_PROVIDER_REJECTED"),
+			promoted,
+		]);
+		try {
+			const verdict = await promoteReleaseFreight(cd, {
+				family: "pages",
+				channel: "candidate",
+				freightId: "freight-1",
+				drive: { passes: 20, intervalMs: 1 },
+			});
+			expect(verdict.outcome).toBe("qualified");
+			expect(calls()).toBe(3);
+			expect(
+				error.mock.calls.some((call) =>
+					String(call[0]).includes("reconciling again (2/"),
+				),
+			).toBe(true);
+		} finally {
+			error.mockRestore();
+			rmSync(cd.home, { recursive: true, force: true });
+		}
+	});
+
+	it("blocks once the provider rejection persists", async () => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const { cd, calls } = drivenBy([blocked("RESOLVER_PROVIDER_REJECTED")]);
+		try {
+			const verdict = await promoteReleaseFreight(cd, {
+				family: "pages",
+				channel: "candidate",
+				freightId: "freight-1",
+				drive: { passes: 20, intervalMs: 1 },
+			});
+			expect(verdict).toMatchObject({
+				outcome: "blocked",
+				codes: ["RESOLVER_PROVIDER_REJECTED"],
+			});
+			expect(calls()).toBe(RELEASE_RETRYABLE_BLOCK_PASSES);
+		} finally {
+			error.mockRestore();
+			rmSync(cd.home, { recursive: true, force: true });
+		}
+	});
+
+	it("blocks at once on a refusal that another reconcile cannot fix", async () => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const { cd, calls } = drivenBy([blocked("RESOLVER_CREDENTIAL_MISSING")]);
+		try {
+			const verdict = await promoteReleaseFreight(cd, {
+				family: "pages",
+				channel: "candidate",
+				freightId: "freight-1",
+				drive: { passes: 20, intervalMs: 1 },
+			});
+			expect(verdict).toMatchObject({
+				outcome: "blocked",
+				codes: ["RESOLVER_CREDENTIAL_MISSING"],
+			});
+			expect(calls()).toBe(1);
+		} finally {
+			error.mockRestore();
+			rmSync(cd.home, { recursive: true, force: true });
 		}
 	});
 });
