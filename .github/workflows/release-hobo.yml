@@ -1834,6 +1834,7 @@ jobs:
       - name: Require the SDK publication unless npm publication is switched off
         env:
           NPM_RESULT: ${{ needs.release-npm.result }}
+          SDK_TAG: ${{ startsWith(github.ref, 'refs/tags/sdk-v') }}
           PREREQUISITES: >-
             ${{ needs.route.result }}
             ${{ needs.release-main-train-gate.result }}
@@ -1852,7 +1853,7 @@ jobs:
           met=true
           [ "${#results[@]}" -eq 8 ] || met=false
           for result in "${results[@]}"; do [ "$result" = "success" ] || met=false; done
-          if [ "${NPM_RESULT:-}" = "skipped" ] && [ "$met" = true ]; then
+          if [ "${NPM_RESULT:-}" = "skipped" ] && [ "$met" = true ] && [ "${SDK_TAG:-}" = "false" ]; then
             msg="npm publication is switched off (repository variable HOBO_NPM_PUBLISH is not 'true'): this release ships without npm packages."
             echo "::notice title=npm not published::$msg"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "- $msg" >> "$GITHUB_STEP_SUMMARY"; fi

@@ -346,13 +346,42 @@ export async function verifyPublicGhcrImage(
 			!options.credential
 		)
 			throw error;
-		token = await requestCredentialToken(
-			repository,
-			options.credential,
-			fetcher,
-		);
 		access = "authenticated";
+		try {
+			token = await requestCredentialToken(
+				repository,
+				options.credential,
+				fetcher,
+			);
+		} catch (failure) {
+			if (failure instanceof Error) throw authenticatedFailure(failure);
+			throw failure;
+		}
 	}
+	try {
+		return {
+			...(await verifyClosure(repository, root, token, fetcher)),
+			access,
+		};
+	} catch (error) {
+		if (access === "authenticated" && error instanceof Error)
+			throw authenticatedFailure(error);
+		throw error;
+	}
+}
+
+function authenticatedFailure(error: Error): Error {
+	return new Error(
+		error.message.replace(/^Anonymous GHCR/u, "Authenticated GHCR"),
+	);
+}
+
+async function verifyClosure(
+	repository: string,
+	root: string,
+	token: string,
+	fetcher: typeof fetch,
+): Promise<{ manifestCount: number; blobCount: number; bytes: number }> {
 	const visited = new Map<
 		string,
 		{
@@ -549,7 +578,6 @@ export async function verifyPublicGhcrImage(
 		manifestCount: visited.size,
 		blobCount: blobs.size,
 		bytes: totalBytes,
-		access,
 	};
 }
 
