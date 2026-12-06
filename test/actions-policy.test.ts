@@ -730,6 +730,10 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			if (
 				runsOn === routedRunsOn ||
 				(file === "hobo-ci.yml" &&
+					lines[start] === "  data-live:" &&
+					runsOn ===
+						"${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}") ||
+				(file === "hobo-ci.yml" &&
 					(lines[start] === "  scripts-tests:" ||
 						lines[start] === "  pr_gate_plan:") &&
 					runsOn ===
