@@ -1,13 +1,8 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { releaseImageCandidateRef } from "../release/build-release-oci-image.mts";
-import {
-	assertNpmScopeMapAllowlist,
-	loadNpmScopeMap,
-	mapPackageName,
-} from "../release/npm-publish-scope.mts";
 import {
 	type DockerInspectConfig,
 	evaluateImageConfig,
@@ -15,6 +10,12 @@ import {
 	loadReleaseOciManifest,
 	releaseOciLabelVersion,
 } from "../lib/release-oci-contract.mts";
+import { releaseImageCandidateRef } from "../release/build-release-oci-image.mts";
+import {
+	assertNpmScopeMapAllowlist,
+	loadNpmScopeMap,
+	mapPackageName,
+} from "../release/npm-publish-scope.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -101,21 +102,46 @@ function dockerInspectConfig(tag: string): DockerInspectConfig {
 		["inspect", "--format", "{{json .Config}}", tag],
 		{ encoding: "utf8", timeout: DOCKER_COMMAND_TIMEOUT_MS },
 	);
-	if (result.status !== 0) {
-		throw new Error(result.stderr || "docker inspect failed");
+	if (result.status !== 0 || result.error) {
+		throw new Error(
+			[result.stderr, result.error?.message].filter(Boolean).join("\n") ||
+				"docker inspect failed",
+		);
 	}
 	const raw: unknown = JSON.parse(result.stdout);
 	return raw as DockerInspectConfig;
 }
 
 function dockerRunVersion(tag: string, probe: string[]) {
+	const name = `hobo-release-probe-${process.pid}-${randomUUID()}`;
 	const result = spawnSync(
 		"docker",
-		["run", "--rm", "--entrypoint", "", tag, ...probe],
-		{ encoding: "utf8", timeout: DOCKER_COMMAND_TIMEOUT_MS },
+		[
+			"run",
+			"--rm",
+			"--init",
+			"--sig-proxy=false",
+			"--name",
+			name,
+			"--entrypoint",
+			"",
+			tag,
+			...probe,
+		],
+		{
+			encoding: "utf8",
+			timeout: DOCKER_COMMAND_TIMEOUT_MS,
+			killSignal: "SIGKILL",
+		},
 	);
+	if (result.error)
+		spawnSync("docker", ["rm", "--force", name], {
+			encoding: "utf8",
+			timeout: DOCKER_COMMAND_TIMEOUT_MS,
+			killSignal: "SIGKILL",
+		});
 	return {
-		ok: result.status === 0,
+		ok: result.status === 0 && !result.error,
 		out: `${result.stdout ?? ""}${result.stderr ?? ""}${result.error ? `\n${result.error.message}` : ""}`,
 	} as const;
 }
