@@ -1,12 +1,28 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
 
-const WORKFLOWS = join(import.meta.dirname, "../../.github/workflows");
+const ROOT = join(import.meta.dirname, "../..");
+const WORKFLOWS = join(ROOT, ".github/workflows");
 const NEEDS_DOCKER =
 	/\bdocker (?:login|pull|push|build|buildx|image|manifest|run|tag|info|load|save)\b|docker\.sock|docker\/(?:setup-buildx|login|build-push)-action|ensure-ci-worker-image\.mts|testcontainers/iu;
+const LOCAL_ACTION = /\.github\/actions\/([\w-]+)/gu;
+const SHELL_SCRIPT =
+	/(?:^|[\s"'])((?:scripts|packages|\.github)\/[\w./-]+\.sh)\b/gmu;
+
+const DOCKER_OPTIONAL = {
+	"hobo-ci.yml#main-gate-plan":
+		"its Docker steps run only when HOBO_CI_PNPM_STORE_MOUNTED=1, which only the isolated-worker daemon sets",
+	"hobo-ci.yml#dev-cold-loop-gate":
+		"without the worker image it isolates the network with sudo unshare --net instead of docker run",
+} satisfies Readonly<Record<string, string>>;
+
+const DOCKER_GUARDED_ACTIONS = {
+	"ci-runner-preflight":
+		"prunes images only when /var/run/docker.sock exists, so it passes on a Docker-less runner",
+} satisfies Readonly<Record<string, string>>;
 
 type WorkflowJob = Readonly<{
 	workflow: string;
@@ -29,44 +45,105 @@ function jobsOf(workflow: string, text: string): WorkflowJob[] {
 		.filter((job) => job.id !== "");
 }
 
-function hostedFallback(runsOn: string): boolean {
-	return runsOn === "ubuntu-24.04" || runsOn.includes("route.outputs.runner");
+function expanded(text: string, seen = new Set<string>()): string {
+	const parts = [text];
+	for (const [, action] of text.matchAll(LOCAL_ACTION)) {
+		const key = `action:${action}`;
+		if (
+			action === undefined ||
+			seen.has(key) ||
+			Object.hasOwn(DOCKER_GUARDED_ACTIONS, action)
+		)
+			continue;
+		seen.add(key);
+		const dir = join(ROOT, ".github/actions", action);
+		const file = ["action.yml", "action.yaml"]
+			.map((name) => join(dir, name))
+			.find((path) => existsSync(path));
+		if (file) parts.push(expanded(readFileSync(file, "utf8"), seen));
+	}
+	for (const [, script] of text.matchAll(SHELL_SCRIPT)) {
+		const key = `script:${script}`;
+		if (script === undefined || seen.has(key)) continue;
+		seen.add(key);
+		const path = join(ROOT, script);
+		if (existsSync(path))
+			parts.push(expanded(readFileSync(path, "utf8"), seen));
+	}
+	return parts.join("\n");
+}
+
+function mayQueueOnHostedLabel(runsOn: string): boolean {
+	return (
+		runsOn.includes("ubuntu-24.04") ||
+		runsOn.includes("outputs.runner") ||
+		runsOn.includes("outputs.shard_runner")
+	);
 }
 
 const dockerJobs = readdirSync(WORKFLOWS)
 	.filter((file) => /\.ya?ml$/u.test(file))
 	.flatMap((file) => jobsOf(file, readFileSync(join(WORKFLOWS, file), "utf8")))
-	.filter((job) => hostedFallback(job.runsOn) && NEEDS_DOCKER.test(job.body));
+	.filter(
+		(job) =>
+			mayQueueOnHostedLabel(job.runsOn) &&
+			NEEDS_DOCKER.test(expanded(job.body)),
+	);
+const requiredDockerJobs = dockerJobs.filter(
+	(job) => !Object.hasOwn(DOCKER_OPTIONAL, `${job.workflow}#${job.id}`),
+);
+
+function takenByLocalPool(job: WorkflowJob): boolean {
+	return jobEligible(
+		{
+			id: 1,
+			name: `${job.name} (matrix-leg)`,
+			labels: ["ubuntu-24.04"],
+			createdAtMs: 0,
+		},
+		JOB_MATCHERS.local,
+		Date.now(),
+	);
+}
 
 describe("local pool and Docker-dependent jobs", () => {
-	it("finds the Docker-dependent jobs that can queue on ubuntu-24.04", () => {
-		const ids = dockerJobs.map((job) => `${job.workflow}#${job.id}`);
+	it("finds the Docker-dependent jobs that can queue on ubuntu-24.04, through composite actions and scripts", () => {
+		const ids = requiredDockerJobs.map((job) => `${job.workflow}#${job.id}`);
 		for (const expected of [
 			"release-hobo.yml#release-publish",
+			"release-hobo.yml#release-attest",
 			"release-hobo.yml#release-service-images",
 			"release-hobo.yml#release-toolchain-image",
-			"hobo-ci.yml#main-gate-plan",
 			"hobo-ci.yml#ci-deps-image",
 			"fleet-enrollment.yml#strict-store",
+			"ci-deps-publish.yml#publish",
 		])
 			assert.ok(ids.includes(expected), `${expected} not detected`);
 	});
 
-	it("never lets the Docker-less local pool take a Docker-dependent hosted job", () => {
-		const taken = dockerJobs.filter((job) =>
-			jobEligible(
-				{
-					id: 1,
-					name: `${job.name} (matrix-leg)`,
-					labels: ["ubuntu-24.04"],
-					createdAtMs: 0,
-				},
-				JOB_MATCHERS.local,
-				Date.now(),
-			),
+	it("names a reason only for jobs that really reach Docker", () => {
+		const detected = new Set(
+			dockerJobs.map((job) => `${job.workflow}#${job.id}`),
 		);
+		for (const id of Object.keys(DOCKER_OPTIONAL))
+			assert.ok(detected.has(id), `${id} no longer reaches Docker; drop it`);
+	});
+
+	it("keeps every guarded composite action guarded", () => {
+		for (const action of Object.keys(DOCKER_GUARDED_ACTIONS)) {
+			const text = readFileSync(
+				join(ROOT, ".github/actions", action, "action.yml"),
+				"utf8",
+			);
+			assert.match(text, /\[ -S \/var\/run\/docker\.sock \]/u);
+		}
+	});
+
+	it("never lets the Docker-less local pool take a Docker-dependent hosted job", () => {
 		assert.deepEqual(
-			taken.map((job) => `${job.workflow}#${job.id}: ${job.name}`),
+			requiredDockerJobs
+				.filter(takenByLocalPool)
+				.map((job) => `${job.workflow}#${job.id}: ${job.name}`),
 			[],
 		);
 	});
@@ -80,7 +157,7 @@ describe("local pool and Docker-dependent jobs", () => {
 			"live data engines",
 			"testcontainers",
 		];
-		const exposed = dockerJobs
+		const exposed = requiredDockerJobs
 			.filter((job) => job.workflow === "release-hobo.yml")
 			.filter(
 				(job) =>
@@ -90,6 +167,48 @@ describe("local pool and Docker-dependent jobs", () => {
 			);
 		assert.deepEqual(
 			exposed.map((job) => `${job.id}: ${job.name}`),
+			[],
+		);
+	});
+
+	it("keeps release jobs that attest or exchange an OIDC token on GitHub-hosted runners", () => {
+		const boxCopyFragments = [
+			"emulator",
+			"docker",
+			"oci image",
+			"container",
+			"live data engines",
+			"testcontainers",
+		];
+		const boxCopyExposure = {
+			"release-npm":
+				"npm publishing is off; refresh the box's engine copy before HOBO_NPM_PUBLISH is turned on",
+		} satisfies Readonly<Record<string, string>>;
+		const releaseJobs = jobsOf(
+			"release-hobo.yml",
+			readFileSync(join(WORKFLOWS, "release-hobo.yml"), "utf8"),
+		).filter(
+			(job) =>
+				job.runsOn === "ubuntu-24.04" &&
+				/^ {6}(?:attestations|id-token): write$/mu.test(job.body),
+		);
+		assert.ok(releaseJobs.some((job) => job.id === "release-tag"));
+		assert.deepEqual(
+			releaseJobs
+				.filter(takenByLocalPool)
+				.map((job) => `${job.id}: ${job.name}`),
+			[],
+		);
+		assert.deepEqual(
+			releaseJobs
+				.filter((job) => !Object.hasOwn(boxCopyExposure, job.id))
+				.filter(
+					(job) =>
+						!boxCopyFragments.some((fragment) =>
+							job.name.toLowerCase().includes(fragment),
+						),
+				)
+				.map((job) => `${job.id}: ${job.name}`),
 			[],
 		);
 	});

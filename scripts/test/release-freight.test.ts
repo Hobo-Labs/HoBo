@@ -1358,6 +1358,15 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(workflow).not.toMatch(/secrets\.HOBO_RELEASE_CD/u);
 	});
 
+	it("lets the tag and Release jobs read the private GHCR images they re-observe", () => {
+		for (const name of ["release-tag", "release-github"]) {
+			expect(job(name)).toMatch(
+				/permissions:\n(?:\s+[a-z-]+: \w+\n)*?\s+packages: read\n/u,
+			);
+			expect(job(name)).not.toMatch(/packages: write/u);
+		}
+	});
+
 	it("binds Pages deploy to the job GITHUB_TOKEN with contents:write", () => {
 		const block = job("release-pages");
 		expect(block).toMatch(

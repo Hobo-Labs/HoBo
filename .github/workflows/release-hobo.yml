@@ -1534,7 +1534,7 @@ jobs:
           if-no-files-found: error
 
   release-attest:
-    name: Attest GHCR images
+    name: Attest GHCR OCI images
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
@@ -2123,7 +2123,7 @@ jobs:
         run: node --no-warnings scripts/release/deploy-site.mts --stable-only
 
   release-tag:
-    name: Signed git tag + GitHub Release (main train)
+    name: Promote OCI images, signed git tag + GitHub Release (main train)
     # Pages has its own gate now. The tag must not wait on this run's publish:
     # it is skipped when gh-pages already holds a newer commit, and cancelled
     # when a newer run's publish takes its place in the hobo-release-pages
@@ -2147,6 +2147,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -2249,6 +2250,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
