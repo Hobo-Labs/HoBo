@@ -233,6 +233,7 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 			rejectTimeout(new Error(`${prefix}.start_timeout`));
 		}, timeout);
 	} catch {
+		void timedOut.catch(() => {});
 		finished = true;
 		fail();
 		for (const scope of scopes) scope.starting = false;
