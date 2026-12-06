@@ -165,3 +165,111 @@ it("does not dispatch when the deadline expires while arming the timer", async (
 		vi.resetModules();
 	}
 });
+
+it.each([
+	"throws",
+	"fires synchronously",
+	"fires then throws",
+] as const)("does not start a component when its startup timer %s", async (mode) => {
+	vi.resetModules();
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	const timer = vi.spyOn(globalThis, "setTimeout");
+	timer.mockImplementationOnce((callback) => {
+		if (mode === "throws") throw new Error("timer unavailable");
+		callback();
+		if (mode === "fires then throws") throw new Error("timer unavailable");
+		return 0 as never;
+	});
+	try {
+		const {
+			createBindleKvScope,
+			instantiateBindleKvAsync,
+			BINDLE_KV_WIT_INTERFACE,
+		} = await import("../src/bindle-kv-host.js");
+		const scope = createBindleKvScope(
+			graph,
+			"cache",
+			{
+				get: async () => ({ status: "ok", value: undefined }),
+				set: async () => ({ status: "ok", value: undefined }),
+				delete: async () => ({ status: "ok", value: undefined }),
+			},
+			{ maxInFlight: 1, timeoutMs: 1000, verify: () => true },
+		);
+		const instantiate = vi.fn(() => "ready");
+		const component = {
+			digest: `sha256:${"a".repeat(64)}`,
+			imports: [BINDLE_KV_WIT_INTERFACE],
+			instantiate,
+		};
+		expect(
+			await instantiateBindleKvAsync(scope.wit, {
+				component,
+				verify: () => true,
+			}),
+		).toEqual({ status: "unknown" });
+		expect(instantiate).not.toHaveBeenCalled();
+		expect(
+			await instantiateBindleKvAsync(scope.wit, {
+				component,
+				verify: () => true,
+			}),
+		).toEqual({ status: "unknown" });
+	} finally {
+		timer.mockRestore();
+		vi.unstubAllGlobals();
+		vi.resetModules();
+	}
+});
+
+it("keeps a started component usable when startup timer cancellation throws", async () => {
+	vi.resetModules();
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	let fire: () => void = () => {
+		throw new Error("startup timer was not armed");
+	};
+	const timer = vi.spyOn(globalThis, "setTimeout");
+	timer.mockImplementationOnce((callback) => {
+		fire = callback;
+		return 0 as never;
+	});
+	const cancel = vi.spyOn(globalThis, "clearTimeout").mockImplementation(() => {
+		throw new Error("timer cancellation unavailable");
+	});
+	try {
+		const {
+			createBindleKvScope,
+			instantiateBindleKvAsync,
+			BINDLE_KV_WIT_INTERFACE,
+		} = await import("../src/bindle-kv-host.js");
+		const scope = createBindleKvScope(
+			graph,
+			"cache",
+			{
+				get: async () => ({ status: "ok", value: undefined }),
+				set: async () => ({ status: "ok", value: undefined }),
+				delete: async () => ({ status: "ok", value: undefined }),
+			},
+			{ maxInFlight: 1, timeoutMs: 1000, verify: () => true },
+		);
+		const component = {
+			digest: `sha256:${"a".repeat(64)}`,
+			imports: [BINDLE_KV_WIT_INTERFACE],
+			instantiate: () => "ready",
+		};
+		expect(
+			await instantiateBindleKvAsync(scope.wit, {
+				component,
+				verify: () => true,
+				timeoutMs: 1000,
+			}),
+		).toEqual({ status: "started", value: "ready" });
+		fire();
+		expect(await scope.wit.get("key")).toEqual({ tag: "ok", val: undefined });
+	} finally {
+		cancel.mockRestore();
+		timer.mockRestore();
+		vi.unstubAllGlobals();
+		vi.resetModules();
+	}
+});
