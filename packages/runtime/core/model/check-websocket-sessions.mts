@@ -88,12 +88,21 @@ try {
 		"WebSocketSessionsTimeoutSlot",
 		mutate(
 			String.raw`/\ phase = "pending" /\ phase' = "unknown"
-           /\ UNCHANGED <<active, used, subscribed, owner, slot, dispatched, settled, misrouted, badDetach>>`,
+           /\ UNCHANGED <<active, used, subscribed, owner, slot, dispatched, settled, misrouted, badDetach, confirmed>>`,
 			String.raw`/\ phase = "pending" /\ phase' = "unknown" /\ slot' = FALSE
-           /\ UNCHANGED <<active, used, subscribed, owner, dispatched, settled, misrouted, badDetach>>`,
+           /\ UNCHANGED <<active, used, subscribed, owner, dispatched, settled, misrouted, badDetach, confirmed>>`,
 		),
 		config,
 		"TimeoutRetainsSlot",
+	);
+	check(
+		"WebSocketSessionsUnconfirmedMutation",
+		mutate(
+			String.raw`IF phase = "pending" /\ confirmed THEN "accepted" ELSE "unknown"`,
+			String.raw`IF phase = "pending" THEN "accepted" ELSE "unknown"`,
+		),
+		config,
+		"AcceptedWithConfirmation",
 	);
 	for (const witness of ["WitnessReuse", "WitnessTimeout", "WitnessAccepted"]) {
 		check(

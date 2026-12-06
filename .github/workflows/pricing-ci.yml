@@ -370,6 +370,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-messaging-scope-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-storage-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-websocket-sessions.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-admission.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-bucket-objects.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-interface-outcome.mts
