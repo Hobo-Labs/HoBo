@@ -311,6 +311,10 @@ bus; calls for undeclared topics are denied. It checks the same publish and
 subscription grants as `topic(...)`, including subscription details before
 dispatch and disclosure. Provisioning and instance-wide administration remain
 host responsibilities. The host is revoked when the HTTP request finishes.
+A priced infrastructure apply uses budget admission; an explicitly authorized
+unpriced apply bypasses the budget and records unbounded exposure. Individual
+topic calls are neither routed nor admitted against the budget; the supplied
+pricing scenario must include the expected table and request usage.
 An `unknown` operation outcome can include a committed journal mutation;
 reconcile it with the same operation ID and request before issuing a new ID.
 An `unknown` component startup fences the application's shared topic lifecycle.
