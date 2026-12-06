@@ -262,6 +262,54 @@ describe("forward/reverse surface parity", () => {
 		}
 	});
 
+	it("generates an asynchronous WebSocket contract with explicit outcomes", async () => {
+		const { readFile } = await import("node:fs/promises");
+		for (const world of ["sdk", "websocket-guest", "websocket-provider"]) {
+			const types = await readFile(
+				join(
+					PACKAGE_ROOT,
+					"src/generated",
+					world,
+					"interfaces/hobo-websocket-sockets.d.ts",
+				),
+				"utf8",
+			);
+			for (const method of [
+				"limits",
+				"connect",
+				"send",
+				"subscribe",
+				"unsubscribe",
+				"broadcast",
+				"close",
+			])
+				expect(types).toMatch(
+					new RegExp(`export function ${method}\\([^\\n]*\\): Promise<`, "u"),
+				);
+			for (const state of [
+				"SendOutcomeAccepted",
+				"SendOutcomeRejected",
+				"SendOutcomeUnknown",
+				"ConnectOutcomeUnknown",
+				"BroadcastOutcomeCompleted",
+			])
+				expect(types).toContain(`interface ${state}`);
+			expect(types).toContain("generation: bigint");
+			expect(types).toContain("scope: string");
+		}
+		const handler = await readFile(
+			join(
+				PACKAGE_ROOT,
+				"src/generated/websocket-guest/interfaces/hobo-websocket-handler.d.ts",
+			),
+			"utf8",
+		);
+		for (const method of ["onOpen", "onMessage", "onClose"])
+			expect(handler).toMatch(
+				new RegExp(`export function ${method}\\([^\\n]*\\): Promise<`, "u"),
+			);
+	});
+
 	it("refuses drifted imports with parity drifted", () => {
 		const forward = extractComponentSurface({
 			imports: ["workflow", "data"],

@@ -14,3 +14,4 @@ export type * as HoboRuntimeSubscribe010 from './interfaces/hobo-runtime-subscri
 export type * as HoboRuntimeTypes010 from './interfaces/hobo-runtime-types.js'; // import hobo:runtime/types@0.1.0
 export type * as HoboRuntimeWorkflow010 from './interfaces/hobo-runtime-workflow.js'; // import hobo:runtime/workflow@0.1.0
 export type * as HoboSchedulerScheduler010 from './interfaces/hobo-scheduler-scheduler.js'; // import hobo:scheduler/scheduler@0.1.0
+export type * as HoboWebsocketSockets010 from './interfaces/hobo-websocket-sockets.js'; // import hobo:websocket/sockets@0.1.0
