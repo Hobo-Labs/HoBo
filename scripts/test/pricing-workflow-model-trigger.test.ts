@@ -209,6 +209,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/ExternalAdmission.tla",
 			"packages/providers/iac/alchemy/model/ExternalAdmission.cfg",
 			"packages/providers/iac/alchemy/model/check-external-admission.mts",
+			"packages/manifest/provider/model/ManifestPricingSnapshot.tla",
+			"packages/manifest/provider/model/ManifestPricingSnapshot.cfg",
+			"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.tla",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.cfg",
 			"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
@@ -501,6 +504,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
 		"packages/providers/iac/alchemy/model/check-container-ports.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
+		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 	])
 		assert.ok(
 			modelSteps?.some((step) =>
