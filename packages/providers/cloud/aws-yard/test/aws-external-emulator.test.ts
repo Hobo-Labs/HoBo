@@ -59,7 +59,6 @@ it("checks an existing external bucket through the Vercel Labs AWS emulator", as
 			});
 		}
 		await deploy(existingUrl);
-		// HoBo observes this resource; destroying the mapping must not own it.
 		expect(checks).toBe(1);
 		expect((await fetch(existingUrl, { method: "HEAD" })).status).toBe(200);
 		await deploy(existingUrl);
