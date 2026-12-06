@@ -421,6 +421,25 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		simulatorBuild >= 0 && simulatorTest > simulatorBuild,
 		"official AWS emulator tests must run after their dependencies build",
 	);
+	const storageTypechecks = (simulatorSteps ?? [])
+		.map((step) => asText(asObject(step)?.run) ?? "")
+		.filter((run) =>
+			run.includes(
+				"tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json",
+			),
+		);
+	assert.equal(
+		storageTypechecks.length,
+		1,
+		"Cloudflare test types must be checked once",
+	);
+	const storageTypecheck = storageTypechecks[0];
+	assert.ok(storageTypecheck);
+	assert.ok(
+		storageTypecheck.indexOf("tsc --noEmit") <
+			storageTypecheck.indexOf("vitest run"),
+		"Cloudflare test types must be checked before the first suite",
+	);
 	for (const file of [
 		"cloudflare-external-runtime.test.ts",
 		"cloudflare-external-mapper.test.ts",
