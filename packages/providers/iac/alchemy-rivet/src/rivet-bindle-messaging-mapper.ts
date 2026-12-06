@@ -28,13 +28,12 @@ import {
 	inspectRivetRegistry,
 	isRivetSynchronousTrue,
 } from "./rivet-composition-support.js";
+import { hasDisabledJobReplay } from "./rivet-job-mapper.js";
 import {
 	createRivetMultiPoolPrimitiveMappers,
 	type RivetPoolSource,
 } from "./rivet-multi.js";
 import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
-
-import { hasDisabledJobReplay } from "./rivet-job-mapper.js";
 
 export interface RivetBindleMessagingMapperOptions
 	extends RivetPoolSource<RivetHttpEntrypoint> {
