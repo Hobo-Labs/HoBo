@@ -317,9 +317,10 @@ topic calls are neither routed nor admitted against the budget; the supplied
 pricing scenario must include the expected table and request usage.
 An `unknown` operation outcome can include a committed journal mutation;
 reconcile it with the same operation ID and request before issuing a new ID.
-An `unknown` component startup fences the application's shared topic lifecycle.
-Resolve any possibly running component before restarting the application to
-create a new lifecycle.
+If an attempted component startup becomes unresolved, the application's shared
+topic lifecycle is fenced. Resolve any possibly running component before
+restarting the application to create a new lifecycle. An `unknown` result from
+an already-revoked scope alone does not fence other scopes.
 The bounded component-routing model checks topic selection, per-topic grants,
 member revalidation, and request closure; it abstracts the implementation and
 the provider's journal.

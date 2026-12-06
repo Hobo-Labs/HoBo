@@ -147,9 +147,10 @@ unpriced apply bypasses the budget and records unbounded exposure. Individual
 topic calls are neither routed nor admitted against the budget; the supplied
 pricing scenario must include the expected database and request usage.
 An `unknown` operation may have committed; reconcile it with the same operation
-ID and request before issuing a new ID. An `unknown` component startup fences
-the supplied messaging lifecycle. Resolve any possibly running component before
-creating a new lifecycle.
+ID and request before issuing a new ID. If an attempted component startup
+becomes unresolved, it fences the supplied messaging lifecycle. Resolve any
+possibly running component before creating a new lifecycle. An `unknown` result
+from an already-revoked scope alone does not fence other scopes.
 The document binding must be initialized before use, and dataset schemas are
 provisioned separately. The host verifies physical database identity and grants;
 request scopes are revoked when the handler settles. Shared capacity remains
