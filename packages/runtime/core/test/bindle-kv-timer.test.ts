@@ -169,6 +169,7 @@ it("does not dispatch when the deadline expires while arming the timer", async (
 it.each([
 	"throws",
 	"fires synchronously",
+	"fires then throws",
 ] as const)("does not start a component when its startup timer %s", async (mode) => {
 	vi.resetModules();
 	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
@@ -176,6 +177,7 @@ it.each([
 	timer.mockImplementationOnce((callback) => {
 		if (mode === "throws") throw new Error("timer unavailable");
 		callback();
+		if (mode === "fires then throws") throw new Error("timer unavailable");
 		return 0 as never;
 	});
 	try {
