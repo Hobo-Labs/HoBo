@@ -10,6 +10,11 @@ export interface BindleKvGrant {
 	readonly resourceName: string;
 	readonly allow: readonly BindleKvOperation[];
 }
+export type BindleBucketOperation = "read" | "write" | "delete";
+export interface BindleBucketGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleBucketOperation[];
+}
 export interface BindleResourceGraph {
 	readonly bindleName: string;
 	readonly applicationName: string;
@@ -135,6 +140,21 @@ export function compileBindleKvGrants(
 		);
 	} catch {
 		throw new TypeError("bindle_kv.invalid_binding");
+	}
+}
+
+export function compileBindleBucketGrants(
+	graph: BindleResourceGraph,
+): readonly BindleBucketGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"bucket",
+			(operation): operation is BindleBucketOperation =>
+				operation === "read" || operation === "write" || operation === "delete",
+		);
+	} catch {
+		throw new TypeError("bindle_bucket.invalid_binding");
 	}
 }
 
