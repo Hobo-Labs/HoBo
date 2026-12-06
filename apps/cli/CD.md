@@ -440,7 +440,11 @@ How each family publishes:
   exports it as an OCI layout and records it; the realizer runs on a byte
   transport (`ociLatin1Transport`: binary bodies bypass the UTF-8 host
   transport) and pushes config and layers (monolithic up to 32 MiB, `CATALOG_OCI_CHUNK_BYTES`, chunked
-  past it), the manifest by digest with its exact bytes, then the tag. A
+  past it), the manifest by digest with its exact bytes, then the tag. GHCR
+  answers a ranged chunk `PATCH` over 4 MiB with HTTP 416 and serves no
+  upload-status `GET` (it answers 303 to its package page), so GHCR chunks
+  are 4 MiB (`CATALOG_OCI_GHCR_CHUNK_BYTES`; other registries keep 32 MiB)
+  and a 416 there restarts the upload session. A
   cross-repository mount from the toolchain image's repository is tried
   first; a mount GHCR or the token declines is uploaded. The digest recorded
   as Freight is the digest GHCR serves: the registry recomputes it from the
