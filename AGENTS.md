@@ -407,7 +407,9 @@ compiler per package. `scripts/dev/build-workspace.mts` reads the package graph
 writes one composite wrapper per build tsconfig under the package's
 `node_modules/.cache/hobo-build/`, and runs a single `tsrs -b` over all of
 them. Script steps around the compile run where the script puts them: a
-generator before it (after its dependencies are compiled), a bundler after,
+generator before it (after its dependencies are compiled, including those
+reached through a package with no build of its own, as `apps/site` reaches
+`@hobo/cloud-browser-wasm` through `@hobo/example-try-site`), a bundler after,
 plus any `prebuild` / `postbuild`.
 
 On a four-core box, the `@hobo/cli` closure (141 tasks) measured: 329s for

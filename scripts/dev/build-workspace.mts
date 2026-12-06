@@ -375,8 +375,12 @@ function compile(
 	run("tsrs", ["-b", ...projects, ...flags], root, root);
 }
 
-export function dependencyClosure(plan: BuildPlan, name: string): Project[] {
-	const byName = new Map(plan.packages.map((pkg) => [pkg.name, pkg]));
+export function dependencyClosure(
+	plan: BuildPlan,
+	name: string,
+	workspace: readonly WorkspacePackage[] = plan.packages,
+): Project[] {
+	const byName = new Map(workspace.map((pkg) => [pkg.name, pkg]));
 	const seen = new Set<string>();
 	const walk = (current: string): void => {
 		for (const dep of byName.get(current)?.dependencies ?? []) {
@@ -404,10 +408,8 @@ export function buildWorkspace(
 		String(options.builders ?? availableParallelism()),
 		...(options.noCheck ? ["--noCheck"] : []),
 	];
-	const plan = planBuild(
-		root,
-		selectBuild(readWorkspace(root), options.packages ?? []),
-	);
+	const workspace = readWorkspace(root);
+	const plan = planBuild(root, selectBuild(workspace, options.packages ?? []));
 	const all = [...plan.projects.values()].flat();
 	for (const path of options.clean
 		? all.map((project) => project.buildInfo)
@@ -418,7 +420,9 @@ export function buildWorkspace(
 		if (pkg.steps.pre.length === 0) continue;
 		compile(
 			root,
-			dependencyClosure(plan, pkg.name).map((project) => project.wrapper),
+			dependencyClosure(plan, pkg.name, workspace).map(
+				(project) => project.wrapper,
+			),
 			flags,
 		);
 		for (const step of pkg.steps.pre) run(step, [], join(root, pkg.dir), root);

@@ -257,6 +257,24 @@ describe("planBuild", () => {
 			["cf:tsconfig.json", "cf:tsconfig.worker.json", "core:tsconfig.json"],
 		);
 	});
+
+	it("follows dependencies through packages that have no build", () => {
+		const workspace = [
+			...packages,
+			pkg("site", ["example"], parseBuildScript("astro build"), "apps/site"),
+			pkg("example", ["core"], parseBuildScript(""), "examples/x"),
+		];
+		const sitePlan = planBuild(
+			ROOT,
+			selectBuild(workspace, ["site"]),
+			resolveFn,
+		);
+		assert.deepEqual(
+			dependencyClosure(sitePlan, "site", workspace).map((p) => p.pkg),
+			["core"],
+		);
+		assert.deepEqual(dependencyClosure(sitePlan, "site"), []);
+	});
 });
 
 describe("staleBuildInfo", () => {
