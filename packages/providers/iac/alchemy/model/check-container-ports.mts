@@ -22,10 +22,7 @@ const config = readFileSync(join(root, "ContainerPorts.cfg"), "utf8");
 const scratch = mkdtempSync(join(tmpdir(), "hobo-container-ports-"));
 function check(name: string, source: string, cfg: string, invariant?: string) {
 	const path = join(scratch, name);
-	writeFileSync(
-		`${path}.tla`,
-		source.replaceAll("ContainerPorts", name),
-	);
+	writeFileSync(`${path}.tla`, source.replaceAll("ContainerPorts", name));
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
 		jar,
