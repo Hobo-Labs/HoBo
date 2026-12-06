@@ -6,6 +6,7 @@ import {
 import {
 	createWebSocketSessions,
 	type WebSocketConnection,
+	type WebSocketSessionRegistry,
 	type WebSocketSessionLimits,
 } from "@hobo/runtime-core/websocket-sessions";
 import * as Effect from "effect/Effect";
@@ -21,7 +22,10 @@ function transportFor(socket: RivetWebSocket) {
 }
 
 export function createRivetWebSocketSessions(limits: WebSocketSessionLimits) {
-	const sessions = createWebSocketSessions(limits);
+	return bindRivetWebSocketSessions(createWebSocketSessions(limits));
+}
+
+export function bindRivetWebSocketSessions(sessions: WebSocketSessionRegistry) {
 	const sockets = new WeakMap<RivetWebSocket, WebSocketConnection>();
 	function bind(id: string, socket: RivetWebSocket) {
 		if (sockets.has(socket)) return { kind: "duplicate-socket" } as const;

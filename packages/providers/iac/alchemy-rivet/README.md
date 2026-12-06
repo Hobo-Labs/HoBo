@@ -1124,3 +1124,7 @@ outcome as `unknown`, including when the effect completes successfully.
 
 This adapter is not yet a Bindle WebSocket mapper or a component ABI. It does
 not provide outbound connections, application event dispatch, or session replay.
+
+Use `bindRivetWebSocketSessions(host)` with a `createWebSocketWitHost` registry
+to share the same connections with a component. The caller supplies the unique
+activation scope, starts the component and dispatches its exported callbacks.

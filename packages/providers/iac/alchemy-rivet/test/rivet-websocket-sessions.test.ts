@@ -1,7 +1,11 @@
 import type { WebSocket as RivetWebSocket } from "@alchemy.run/rivet";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { createRivetWebSocketSessions } from "../src/rivet-websocket-sessions.js";
+import { createWebSocketWitHost } from "../../../../runtime/core/src/websocket-wit-host.js";
+import {
+	bindRivetWebSocketSessions,
+	createRivetWebSocketSessions,
+} from "../src/rivet-websocket-sessions.js";
 
 const limits = {
 	connections: 2,
@@ -27,6 +31,34 @@ function nativeSocket(fail = false) {
 }
 
 describe("Alchemy Rivet WebSocket session binding", () => {
+	it("routes the portable WIT host through a bound Rivet socket", async () => {
+		const host = createWebSocketWitHost({
+			scope: "activation",
+			limits,
+			allow: ["send", "subscribe", "broadcast"],
+		});
+		const sessions = bindRivetWebSocketSessions(host);
+		const native = nativeSocket();
+		const attached = sessions.bind("peer", native.socket);
+		if (attached.kind !== "attached") throw new Error("bind failed");
+		const peer = host.connectionRef(attached.connection);
+		if (!peer) throw new Error("missing reference");
+		expect(await host.wit.subscribe(peer, "room")).toEqual({
+			tag: "committed",
+		});
+		expect(
+			await host.wit.broadcast("room", { tag: "text", val: "hello" }),
+		).toEqual({
+			tag: "completed",
+			val: [{ connection: peer, outcome: { tag: "unknown" } }],
+		});
+		expect(native.sent).toEqual(["hello"]);
+		expect(sessions.closed(native.socket)).toBe(true);
+		expect(await host.wit.send(peer, { tag: "text", val: "late" })).toEqual({
+			tag: "rejected",
+			val: "closed",
+		});
+	});
 	it("rejects invalid and full admission before upgrade and releases failed upgrades", async () => {
 		const sessions = createRivetWebSocketSessions({
 			...limits,

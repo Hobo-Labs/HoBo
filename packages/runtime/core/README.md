@@ -1077,3 +1077,11 @@ Broadcast takes a subscription snapshot and returns a separate outcome for every
 recipient; concurrent sends have no ordering guarantee. The session registry
 alone does not implement an HTTP upgrade, an outbound connection, or a provider
 binding.
+
+`createWebSocketWitHost` binds those sessions to the asynchronous component
+interface. Its caller supplies an activation scope that is unique across host
+restarts and an explicit set of allowed operations. Each admission consumes a
+fresh generation, including an admission that is later abandoned. Stale and
+foreign references are rejected. The current host explicitly reports outbound
+connect and close as unsupported when granted; it does not start a component or
+invoke its callbacks by itself.

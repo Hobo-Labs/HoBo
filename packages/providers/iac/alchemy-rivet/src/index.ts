@@ -34,7 +34,10 @@ import {
 	rivetStandaloneResource,
 } from "./rivet-standalone.js";
 
-export { createRivetWebSocketSessions } from "./rivet-websocket-sessions.js";
+export {
+	bindRivetWebSocketSessions,
+	createRivetWebSocketSessions,
+} from "./rivet-websocket-sessions.js";
 
 export type {
 	RivetDurableQueueBinding,

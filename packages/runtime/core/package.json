@@ -20,6 +20,10 @@
 			"types": "./dist/websocket-sessions.d.ts",
 			"default": "./dist/websocket-sessions.js"
 		},
+		"./websocket-wit-host": {
+			"types": "./dist/websocket-wit-host.d.ts",
+			"default": "./dist/websocket-wit-host.js"
+		},
 		"./durable-messaging-host": {
 			"types": "./dist/durable-messaging-host.d.ts",
 			"default": "./dist/durable-messaging-host.js"

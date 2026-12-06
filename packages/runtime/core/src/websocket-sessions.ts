@@ -199,3 +199,7 @@ export function createWebSocketSessions(limits: WebSocketSessionLimits) {
 		broadcast,
 	});
 }
+
+export type WebSocketSessionRegistry = ReturnType<
+	typeof createWebSocketSessions
+>;

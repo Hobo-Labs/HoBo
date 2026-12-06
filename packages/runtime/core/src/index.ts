@@ -54,10 +54,17 @@ export {
 	type WebSocketReservation,
 	type WebSocketReserveOutcome,
 	type WebSocketSendOutcome,
+	type WebSocketSessionRegistry,
 	type WebSocketSessionLimits,
 	type WebSocketSubscribeOutcome,
 	type WebSocketTransport,
 } from "./websocket-sessions.js";
+export {
+	createWebSocketWitHost,
+	type WebSocketWitHost,
+	type WebSocketWitHostOptions,
+	type WebSocketWitOperation,
+} from "./websocket-wit-host.js";
 export {
 	type PlacementResolved,
 	type ResolveActorPlacementInput,

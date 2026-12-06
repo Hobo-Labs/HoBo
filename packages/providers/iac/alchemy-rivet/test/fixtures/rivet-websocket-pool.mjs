@@ -4,7 +4,8 @@ import { pathToFileURL } from "node:url";
 import { createHostRuntimeContext } from "alchemy/Runtime/Process";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { createRivetWebSocketSessions } from "../../src/rivet-websocket-sessions.js";
+import { createWebSocketWitHost } from "../../../../../runtime/core/src/websocket-wit-host.js";
+import { bindRivetWebSocketSessions } from "../../src/rivet-websocket-sessions.js";
 
 const require = createRequire(import.meta.url);
 const root = dirname(require.resolve("@alchemy.run/rivet/package.json"));
@@ -13,27 +14,38 @@ const { runDurableObjects } = await import(
 );
 let next = 0;
 const instance = Effect.sync(() => {
-	const sessions = createRivetWebSocketSessions({
-		connections: 4,
-		topicsPerConnection: 2,
-		frameBytes: 100,
-		inFlight: 4,
-		sendTimeoutMs: 2000,
+	const host = createWebSocketWitHost({
+		scope: "local-activation",
+		limits: {
+			connections: 4,
+			topicsPerConnection: 2,
+			frameBytes: 100,
+			inFlight: 4,
+			sendTimeoutMs: 2000,
+		},
+		allow: ["send", "subscribe", "broadcast"],
 	});
+	const sessions = bindRivetWebSocketSessions(host);
 	return {
 		fetch: Effect.gen(function* () {
 			const accepted = yield* sessions.accept(`connection-${++next}`);
 			if (accepted.result.kind === "attached") {
-				sessions.subscribe(accepted.result.connection, "room");
+				const peer = host.connectionRef(accepted.result.connection);
+				if (!peer) throw new Error("missing connection reference");
+				yield* Effect.promise(() => host.wit.subscribe(peer, "room"));
 				yield* Effect.promise(() =>
-					sessions.send(accepted.result.connection, "ready"),
+					host.wit.send(peer, { tag: "text", val: "ready" }),
 				);
 			}
 			return accepted.response;
 		}),
 		webSocketMessage: (_socket, message) =>
 			Effect.promise(async () => {
-				await sessions.broadcast("room", message);
+				const frame =
+					message instanceof Uint8Array
+						? { tag: "binary", val: message }
+						: { tag: "text", val: message };
+				await host.wit.broadcast("room", frame);
 			}),
 		webSocketClose: (socket) =>
 			Effect.sync(() => {
