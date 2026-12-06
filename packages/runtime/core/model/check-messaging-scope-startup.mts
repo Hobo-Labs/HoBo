@@ -97,10 +97,25 @@ try {
 		"NoRevokedComplete",
 	);
 	check(
+		"MessagingScopeStartupMetadataMutation",
+		mutate(
+			String.raw`ReadMetadata(h) == /\ h \notin revoked`,
+			String.raw`ReadMetadata(h) == /\ h \in Hosts`,
+		),
+		config,
+		"NoRevokedMetadata",
+	);
+	check(
 		"MessagingScopeStartupWitnessIndependentStart",
 		model,
 		`${config}\nINVARIANT WitnessIndependentStart\n`,
 		"WitnessIndependentStart",
+	);
+	check(
+		"MessagingScopeStartupWitnessIndependentMetadata",
+		model,
+		`${config}\nINVARIANT WitnessIndependentMetadata\n`,
+		"WitnessIndependentMetadata",
 	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
