@@ -59,8 +59,7 @@ export interface ExistingExternalClaim {
 	}>;
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type -- SAFETY: the external declaration is snapshotted and validated at this provider boundary. */
-/** Bind an existing external dependency only when the host verifies its exact declaration. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 export function existingExternalConnection<const Type extends string, Services>(
 	type: Type,
 	options: {
