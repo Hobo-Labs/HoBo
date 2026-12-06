@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createWebSocketSessions,
 	type WebSocketConnection,
+	type WebSocketTransport,
 } from "../src/websocket-sessions.js";
 
 const limits = {
@@ -12,12 +13,12 @@ const limits = {
 	sendTimeoutMs: 50,
 };
 const transport = () => ({
-	send: vi.fn(async (_frame: string | Uint8Array) => {}),
+	send: vi.fn(async (_frame: string | Uint8Array) => "accepted" as const),
 });
 function attach(
 	hub: ReturnType<typeof createWebSocketSessions>,
 	id: string,
-	socket = transport(),
+	socket: WebSocketTransport = transport(),
 ): WebSocketConnection {
 	const result = hub.attach(id, socket);
 	if (result.kind !== "attached")
@@ -26,6 +27,24 @@ function attach(
 }
 afterEach(() => vi.useRealTimers());
 describe("bounded WebSocket sessions", () => {
+	it("counts reservations against capacity and rejects stale reservation handles", () => {
+		const hub = createWebSocketSessions({ ...limits, connections: 1 });
+		const first = hub.reserve("one");
+		if (first.kind !== "reserved") throw new Error("reservation failed");
+		expect(hub.reserve("one")).toEqual({ kind: "duplicate-id" });
+		expect(hub.reserve("two")).toEqual({ kind: "capacity-exceeded" });
+		expect(hub.release(first.reservation)).toBe(true);
+		const replacement = hub.reserve("one");
+		if (replacement.kind !== "reserved") throw new Error("replacement failed");
+		expect(hub.release(first.reservation)).toBe(false);
+		expect(hub.activate(first.reservation, transport())).toEqual({
+			kind: "invalid-reservation",
+		});
+		const attached = hub.activate(replacement.reservation, transport());
+		expect(attached.kind).toBe("attached");
+		expect(hub.release(replacement.reservation)).toBe(false);
+		expect(hub.reserve("two")).toEqual({ kind: "capacity-exceeded" });
+	});
 	it("rejects zero, fractional and out-of-range limits", () => {
 		for (const invalid of [
 			{ connections: 0 },
@@ -104,6 +123,11 @@ describe("bounded WebSocket sessions", () => {
 		expect(await pending).toBe("accepted");
 		expect(socket.send).toHaveBeenCalledWith(new Uint8Array([1, 2]));
 	});
+	it("preserves unknown transport results without claiming acceptance", async () => {
+		const hub = createWebSocketSessions(limits);
+		const connection = attach(hub, "one", { send: async () => "unknown" });
+		expect(await hub.send(connection, "hi")).toBe("unknown");
+	});
 	it("reports timeouts as unknown and bounds unresolved transport work", async () => {
 		vi.useFakeTimers();
 		const hub = createWebSocketSessions({ ...limits, inFlight: 1 });
@@ -111,8 +135,8 @@ describe("bounded WebSocket sessions", () => {
 		const socket = {
 			send: vi.fn(
 				() =>
-					new Promise<void>((resolve) => {
-						finish = resolve;
+					new Promise<"accepted">((resolve) => {
+						finish = () => resolve("accepted");
 					}),
 			),
 		};

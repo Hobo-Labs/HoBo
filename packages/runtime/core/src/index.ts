@@ -51,6 +51,8 @@ export {
 	type WebSocketAttachOutcome,
 	type WebSocketConnection,
 	type WebSocketFrame,
+	type WebSocketReservation,
+	type WebSocketReserveOutcome,
 	type WebSocketSendOutcome,
 	type WebSocketSessionLimits,
 	type WebSocketSubscribeOutcome,

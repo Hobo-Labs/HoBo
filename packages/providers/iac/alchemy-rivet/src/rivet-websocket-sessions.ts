@@ -9,15 +9,23 @@ import {
 	type WebSocketSessionLimits,
 } from "@hobo/runtime-core/websocket-sessions";
 import * as Effect from "effect/Effect";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+
+function transportFor(socket: RivetWebSocket) {
+	return {
+		send: async (frame: string | Uint8Array) => {
+			await Effect.runPromise(socket.send(frame));
+			return "unknown" as const;
+		},
+	};
+}
 
 export function createRivetWebSocketSessions(limits: WebSocketSessionLimits) {
 	const sessions = createWebSocketSessions(limits);
 	const sockets = new WeakMap<RivetWebSocket, WebSocketConnection>();
 	function bind(id: string, socket: RivetWebSocket) {
 		if (sockets.has(socket)) return { kind: "duplicate-socket" } as const;
-		const result = sessions.attach(id, {
-			send: (frame) => Effect.runPromise(socket.send(frame)),
-		});
+		const result = sessions.attach(id, transportFor(socket));
 		if (result.kind === "attached") sockets.set(socket, result.connection);
 		return result;
 	}
@@ -36,11 +44,38 @@ export function createRivetWebSocketSessions(limits: WebSocketSessionLimits) {
 		id: string,
 		options?: UpgradeOptions,
 	) {
-		const [response, socket] = yield* upgrade(options);
-		const result = bind(id, socket);
-		if (result.kind !== "attached")
-			yield* socket.close(1013, "Session unavailable");
-		return { response, socket, result };
+		const admission = sessions.reserve(id);
+		if (admission.kind !== "reserved") {
+			const status =
+				admission.kind === "invalid-id"
+					? 400
+					: admission.kind === "duplicate-id"
+						? 409
+						: 503;
+			return {
+				response: HttpServerResponse.empty({ status }),
+				result: admission,
+			};
+		}
+		return yield* Effect.gen(function* () {
+			const [response, socket] = yield* upgrade(options);
+			if (sockets.has(socket))
+				throw new Error("Rivet returned an already bound socket");
+			const result = sessions.activate(
+				admission.reservation,
+				transportFor(socket),
+			);
+			if (result.kind !== "attached")
+				throw new Error("WebSocket reservation disappeared");
+			sockets.set(socket, result.connection);
+			return { response, socket, result };
+		}).pipe(
+			Effect.ensuring(
+				Effect.sync(() => {
+					sessions.release(admission.reservation);
+				}),
+			),
+		);
 	});
 	return Object.freeze({
 		accept,

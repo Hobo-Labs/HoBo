@@ -1064,11 +1064,13 @@ permission. It covers both permission subsets and all supported queue actions.
 `createWebSocketSessions` manages bounded, process-local connection handles and
 subscriptions over an injected transport. An adapter attaches a transport after
 its provider accepts an upgrade and detaches the handle on close or failure.
+An adapter can reserve a connection slot before an upgrade and release it if
+the upgrade fails; pending reservations count against the connection limit.
 Reusing an ID creates a new handle; a stale handle cannot act on the replacement.
 The host must re-establish sessions after a process restart.
 
-A send reports `accepted` when the transport accepts a frame, not when the peer
-receives it. Rejection or a deadline after dispatch is `unknown`: the frame may
+A send reports `accepted` only when the transport confirms it accepted a frame,
+not when the peer receives it. Rejection or a deadline after dispatch is `unknown`: the frame may
 have been sent, so a caller cannot assume a retry is safe. An unresolved send
 continues to occupy its bounded in-flight slot until the transport settles.
 Broadcast takes a subscription snapshot and returns a separate outcome for every

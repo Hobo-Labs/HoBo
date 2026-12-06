@@ -1112,13 +1112,15 @@ individual schedule registrations do not perform budget admission.
 
 `createRivetWebSocketSessions(limits)` connects the provider-neutral session
 registry to Alchemy's Rivet `WebSocket`. Call `accept(id, options)` from a Rivet
-Durable Object `fetch` handling an upgrade and return its `response`. The result
-includes the native socket and either an attached HoBo connection handle or an
-explicit rejection; a rejected socket is closed after the upgrade. Use
+Durable Object `fetch` handling an upgrade and return its `response`. Admission
+reserves capacity before upgrading; an invalid ID, duplicate ID or full registry
+returns an HTTP error without accepting the socket. A successful result includes
+the native socket and its HoBo connection handle. Use
 `connectionFor(socket)` in `webSocketMessage` and call `closed(socket)` in both
 `webSocketClose` and `webSocketError`. `send`, `subscribe`, `unsubscribe` and
-`broadcast` operate on the returned handles. The adapter's send outcome reports
-transport acceptance, not peer delivery.
+`broadcast` operate on the returned handles. Rivet's send effect does not
+confirm that an open socket accepted the frame, so the adapter reports its
+outcome as `unknown`, including when the effect completes successfully.
 
 This adapter is not yet a Bindle WebSocket mapper or a component ABI. It does
 not provide outbound connections, application event dispatch, or session replay.

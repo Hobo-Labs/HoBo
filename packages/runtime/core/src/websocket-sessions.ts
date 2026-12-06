@@ -3,9 +3,12 @@ import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 
 export type WebSocketFrame = string | Uint8Array;
 export interface WebSocketTransport {
-	send(frame: WebSocketFrame): Promise<void>;
+	send(frame: WebSocketFrame): Promise<"accepted" | "unknown">;
 }
 export interface WebSocketConnection {
+	readonly id: string;
+}
+export interface WebSocketReservation {
 	readonly id: string;
 }
 export interface WebSocketSessionLimits {
@@ -23,6 +26,9 @@ export type WebSocketSendOutcome =
 	| "unknown";
 export type WebSocketAttachOutcome =
 	| { readonly kind: "attached"; readonly connection: WebSocketConnection }
+	| { readonly kind: "invalid-id" | "duplicate-id" | "capacity-exceeded" };
+export type WebSocketReserveOutcome =
+	| { readonly kind: "reserved"; readonly reservation: WebSocketReservation }
 	| { readonly kind: "invalid-id" | "duplicate-id" | "capacity-exceeded" };
 export type WebSocketSubscribeOutcome =
 	| "subscribed"
@@ -65,21 +71,47 @@ export function createWebSocketSessions(limits: WebSocketSessionLimits) {
 	)
 		throw new TypeError("Invalid WebSocket session limits");
 	const sessions = new Map<string, Session>();
+	const reservations = new Map<string, WebSocketReservation>();
 	const sendBoundary = createTimedOperationBoundary(inFlight, sendTimeoutMs);
 	function current(connection: WebSocketConnection): Session | undefined {
 		const session = sessions.get(connection.id);
 		return session?.connection === connection ? session : undefined;
 	}
+	function reserve(id: string): WebSocketReserveOutcome {
+		if (!validName(id)) return { kind: "invalid-id" };
+		if (sessions.has(id) || reservations.has(id))
+			return { kind: "duplicate-id" };
+		if (sessions.size + reservations.size >= connections)
+			return { kind: "capacity-exceeded" };
+		const reservation = Object.freeze({ id });
+		reservations.set(id, reservation);
+		return { kind: "reserved", reservation };
+	}
+	function release(reservation: WebSocketReservation): boolean {
+		if (reservations.get(reservation.id) !== reservation) return false;
+		return reservations.delete(reservation.id);
+	}
+	function activate(
+		reservation: WebSocketReservation,
+		transport: WebSocketTransport,
+	):
+		| { readonly kind: "attached"; readonly connection: WebSocketConnection }
+		| { readonly kind: "invalid-reservation" } {
+		if (!release(reservation)) return { kind: "invalid-reservation" };
+		const connection = Object.freeze({ id: reservation.id });
+		sessions.set(reservation.id, { connection, transport, topics: new Set() });
+		return { kind: "attached", connection };
+	}
 	function attach(
 		id: string,
 		transport: WebSocketTransport,
 	): WebSocketAttachOutcome {
-		if (!validName(id)) return { kind: "invalid-id" };
-		if (sessions.has(id)) return { kind: "duplicate-id" };
-		if (sessions.size >= connections) return { kind: "capacity-exceeded" };
-		const connection = Object.freeze({ id });
-		sessions.set(id, { connection, transport, topics: new Set() });
-		return { kind: "attached", connection };
+		const result = reserve(id);
+		if (result.kind !== "reserved") return result;
+		const attached = activate(result.reservation, transport);
+		if (attached.kind !== "attached")
+			throw new Error("WebSocket reservation disappeared");
+		return attached;
 	}
 	function detach(connection: WebSocketConnection): boolean {
 		if (!current(connection)) return false;
@@ -125,8 +157,8 @@ export function createWebSocketSessions(limits: WebSocketSessionLimits) {
 			"unknown",
 			async () => {
 				if (!current(connection)) return "closed";
-				await session.transport.send(snapshot);
-				return "accepted";
+				const outcome = await session.transport.send(snapshot);
+				return outcome === "accepted" ? "accepted" : "unknown";
 			},
 		);
 	}
@@ -156,6 +188,9 @@ export function createWebSocketSessions(limits: WebSocketSessionLimits) {
 		return { kind: "completed", outcomes };
 	}
 	return Object.freeze({
+		reserve,
+		release,
+		activate,
 		attach,
 		detach,
 		subscribe,

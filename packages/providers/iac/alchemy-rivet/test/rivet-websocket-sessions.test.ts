@@ -27,6 +27,23 @@ function nativeSocket(fail = false) {
 }
 
 describe("Alchemy Rivet WebSocket session binding", () => {
+	it("rejects invalid and full admission before upgrade and releases failed upgrades", async () => {
+		const sessions = createRivetWebSocketSessions({
+			...limits,
+			connections: 1,
+		});
+		expect((await Effect.runPromise(sessions.accept(""))).response.status).toBe(
+			400,
+		);
+		await expect(Effect.runPromise(sessions.accept("one"))).rejects.toThrow();
+		expect(sessions.bind("one", nativeSocket().socket).kind).toBe("attached");
+		expect(
+			(await Effect.runPromise(sessions.accept("one"))).response.status,
+		).toBe(409);
+		expect(
+			(await Effect.runPromise(sessions.accept("two"))).response.status,
+		).toBe(503);
+	});
 	it("binds native socket effects to scoped broadcasts and retires closed sockets", async () => {
 		const sessions = createRivetWebSocketSessions(limits);
 		const first = nativeSocket();
@@ -44,7 +61,7 @@ describe("Alchemy Rivet WebSocket session binding", () => {
 		expect(await sessions.broadcast("room", "hello")).toEqual({
 			kind: "completed",
 			outcomes: [
-				{ connection: a.connection, outcome: "accepted" },
+				{ connection: a.connection, outcome: "unknown" },
 				{ connection: b.connection, outcome: "unknown" },
 			],
 		});
