@@ -70,7 +70,11 @@ const application = createRivetHttpSchedulerApplication({
 	application: (_port, wit) => async (request) => {
 		const everyMs = request.url.includes("conflict") ? 6000n : 5000n;
 		const result = await wit.every({ scheduleId: "nightly", everyMs });
-		return Response.json(result.tag === "ok" ? { tag: result.tag, deduped: result.val.deduped } : result);
+		return Response.json(
+			result.tag === "ok"
+				? { tag: result.tag, deduped: result.val.deduped }
+				: result,
+		);
 	},
 });
 
