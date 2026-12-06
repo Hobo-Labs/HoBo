@@ -1,3 +1,4 @@
+import { performance } from "node:perf_hooks";
 import { expect, it, vi } from "vitest";
 
 const graph = {
@@ -120,6 +121,48 @@ it("returns an explicit WIT denial when a timer cannot be armed", async () => {
 		expect(set).not.toHaveBeenCalled();
 	} finally {
 		timer.mockRestore();
+		vi.resetModules();
+	}
+});
+
+it("does not dispatch when the deadline expires while arming the timer", async () => {
+	vi.resetModules();
+	let now = 0;
+	const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+	const timer = vi.spyOn(globalThis, "setTimeout");
+	timer.mockImplementationOnce(() => {
+		now = 1000;
+		return 0 as never;
+	});
+	try {
+		const { createBindleKvScope } = await import("../src/bindle-kv-host.js");
+		const set = vi.fn(async () => ({
+			status: "ok" as const,
+			value: undefined,
+		}));
+		const scope = createBindleKvScope(
+			graph,
+			"cache",
+			{
+				get: async () => ({ status: "ok", value: undefined }),
+				set,
+				delete: async () => ({ status: "ok", value: undefined }),
+			},
+			{ maxInFlight: 1, timeoutMs: 1000, verify: () => true },
+		);
+		expect(await scope.store.set("key", new Uint8Array([1]))).toEqual({
+			status: "denied",
+			code: "unavailable",
+		});
+		expect(set).not.toHaveBeenCalled();
+		expect(await scope.store.set("key", new Uint8Array([1]))).toEqual({
+			status: "ok",
+			value: undefined,
+		});
+		expect(set).toHaveBeenCalledTimes(1);
+	} finally {
+		timer.mockRestore();
+		clock.mockRestore();
 		vi.resetModules();
 	}
 });
