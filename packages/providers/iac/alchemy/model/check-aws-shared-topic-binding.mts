@@ -67,6 +67,13 @@ try {
 		`${config}\nINVARIANT WitnessBound\n`,
 		"WitnessBound",
 	);
+	for (const witness of ["WitnessSource", "WitnessDirect"])
+		check(
+			`AwsSharedTopicBinding${witness}`,
+			model,
+			`${config}\nINVARIANT ${witness}\n`,
+			witness,
+		);
 	const target = String.raw`/\ ~bound /\ tableMatch /\ semanticsMatch /\ epochsMatch /\ membersMatch /\ topicsMatch`;
 	if (model.split(target).length !== 2)
 		throw new Error("model mutation target changed");

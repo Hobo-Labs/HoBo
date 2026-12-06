@@ -271,4 +271,18 @@ it("permits only matching members of the same attested shared bus", async () => 
 				).fetch(request())
 			).status,
 		).toBe(503);
+	for (const other of [
+		{ tableName: "split" },
+		{ partition: "aws-us-gov" },
+		{ accountId: "111111111111" },
+		{ region: "us-west-2" },
+	])
+		expect(() =>
+			createAwsBindleApplication({
+				bindle: selected,
+				applicationName: "web",
+				stores: { orders: make("orders", "dead", "c", other), dead },
+				verifyBinding: () => true,
+			}),
+		).toThrow("AWS topic bus tables must match");
 });

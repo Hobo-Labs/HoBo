@@ -716,6 +716,22 @@ export function createAwsBindleApplication<Requirements>(
 		apply(mapSet, physicalIdentities, [identity, claim]);
 		apply(arrayPush, entries, [{ name, claim, store: field.value }]);
 	}
+	for (let left = 0; left < entries.length; left++) {
+		const first = entries[left]?.claim;
+		if (first?.kind !== "topic" || first.busTopics.length === 0) continue;
+		for (let right = left + 1; right < entries.length; right++) {
+			const second = entries[right]?.claim;
+			if (
+				second?.kind === "topic" &&
+				samePermissions(first.busTopics, second.busTopics) &&
+				(first.grant.tableName !== second.grant.tableName ||
+					first.grant.partition !== second.grant.partition ||
+					first.grant.accountId !== second.grant.accountId ||
+					first.grant.region !== second.grant.region)
+			)
+				throw new Error("AWS topic bus tables must match");
+		}
+	}
 
 	const verified = (claim: AwsHttpBindingClaim) => {
 		try {
