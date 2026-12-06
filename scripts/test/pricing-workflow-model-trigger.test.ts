@@ -401,6 +401,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"cloudflare-r2-queue-composition.test.ts",
 		"cloudflare-r2-queue-financial.test.ts",
 		"cloudflare-http-workerd-compat.test.ts",
+		"cloudflare-static-schedule.test.ts",
+		"cloudflare-static-schedule-plan.test.ts",
 	]) {
 		const index =
 			simulatorSteps?.findIndex((step) =>
