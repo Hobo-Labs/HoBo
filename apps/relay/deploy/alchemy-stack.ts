@@ -5,7 +5,7 @@ import {
 	VercelCloudProviders,
 	VercelProject,
 	VercelServiceDeployment,
-} from "@hobo/iac-alchemy/vercel";
+} from "@hobo/yard-vercel/provider";
 import * as Effect from "effect/Effect";
 import {
 	createRelayVercelClient,

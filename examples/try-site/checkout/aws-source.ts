@@ -1,4 +1,4 @@
-import { defineAwsHttpSource } from "@hobo/iac-alchemy/aws/http-source";
+import { defineAwsHttpSource } from "@hobo/yard-aws/http-source";
 import { checkoutApplication } from "./application.js";
 
 export const checkoutSource = defineAwsHttpSource({

@@ -20,7 +20,6 @@ import {
 	type FinancialPlan,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
-import { inspectRivetRegistry } from "@hobo/iac-alchemy/rivet/composition";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
@@ -62,6 +61,7 @@ import {
 	inspectRivetBindleMessagingApplication,
 } from "../src/rivet-bindle-messaging.js";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.js";
+import { inspectRivetRegistry } from "../src/rivet-composition-support.js";
 import {
 	createRivetDocumentRecordBinding,
 	isRivetDocumentRecordBinding,
