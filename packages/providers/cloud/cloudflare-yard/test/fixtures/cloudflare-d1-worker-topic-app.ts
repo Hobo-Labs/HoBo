@@ -4,8 +4,8 @@ import {
 } from "@hobo/runtime-core/durable-messaging-host";
 import { createCloudflareD1TopicWorkerHost } from "../../src/cloudflare-d1-topic-bus-runtime.js";
 import {
-	type CloudflareBindleEntrypoint,
 	bindleCloudflareWorker,
+	type CloudflareBindleEntrypoint,
 	cloudflareBindings,
 } from "../../src/cloudflare-runtime.js";
 

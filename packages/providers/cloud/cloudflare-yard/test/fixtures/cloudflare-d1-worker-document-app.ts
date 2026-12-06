@@ -5,8 +5,8 @@ import {
 } from "@hobo/data-core";
 import { createCloudflareD1DocumentWorkerHost } from "../../src/cloudflare-d1-document.js";
 import {
-	type CloudflareBindleEntrypoint,
 	bindleCloudflareWorker,
+	type CloudflareBindleEntrypoint,
 	cloudflareBindings,
 } from "../../src/cloudflare-runtime.js";
 
