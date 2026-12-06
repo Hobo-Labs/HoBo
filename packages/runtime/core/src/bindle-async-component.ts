@@ -35,6 +35,12 @@ const now = performance.now.bind(performance);
 const schedule = setTimeout;
 const cancel = clearTimeout;
 const startsWith = String.prototype.startsWith;
+const knownAliases = Object.freeze([
+	"hobo:keyvalue/store",
+	"hobo:blobstore/store",
+	"hobo:queue/queue",
+	"hobo:durable-messaging/messaging",
+]);
 function own(value: unknown, key: string): unknown {
 	if (typeof value !== "object" || value === null || types.isProxy(value))
 		return undefined;
@@ -148,6 +154,13 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 		const item = own(declared, String(index));
 		if (typeof item !== "string" || item.length === 0 || item.length > 256)
 			throw new TypeError(`${prefix}.invalid_component`);
+		for (const alias of knownAliases) {
+			if (
+				(item === alias || apply(startsWith, item, [`${alias}@`])) &&
+				!bindings.some((binding) => binding.alias === alias)
+			)
+				throw new Error(`${prefix}.async_interface_unverified`);
+		}
 		for (let previous = 0; previous < imports.length; previous++)
 			if (imports[previous] === item)
 				throw new TypeError(`${prefix}.invalid_component`);
