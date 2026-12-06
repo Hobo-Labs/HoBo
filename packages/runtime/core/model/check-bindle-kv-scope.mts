@@ -76,8 +76,8 @@ try {
 			"RetainsCapacity",
 		],
 		[
-			"<<grant, active, dispatched, occupied, settled, disclosed>>",
-			"<<grant, active, dispatched, settled, disclosed>>",
+			"<<grant, active, dispatched, occupied, settled, disclosed, quarantined>>",
+			"<<grant, active, dispatched, settled, disclosed, quarantined>>",
 			"RetainsCapacity",
 		],
 		[
@@ -89,6 +89,11 @@ try {
 			String.raw`disclosed' = active /\ ~timedOut`,
 			"disclosed' = active",
 			"DisclosureAfterDispatch",
+		],
+		[
+			String.raw`Settle == /\ occupied /\ ~settled /\ ~quarantined`,
+			String.raw`Settle == /\ occupied /\ ~settled`,
+			"QuarantineRetainsCapacity",
 		],
 	] as const;
 	if (model.split(cases[2][0]).length !== 2)
@@ -102,6 +107,7 @@ try {
 		cases[0],
 		cases[3],
 		cases[4],
+		cases[5],
 	].entries()) {
 		check(
 			`BindleKvScopeMutation${index}`,
@@ -110,7 +116,11 @@ try {
 			invariant,
 		);
 	}
-	for (const witness of ["WitnessTimeout", "WitnessDisclosure"]) {
+	for (const witness of [
+		"WitnessTimeout",
+		"WitnessDisclosure",
+		"WitnessQuarantine",
+	]) {
 		check(
 			`BindleKvScope${witness}`,
 			model,
