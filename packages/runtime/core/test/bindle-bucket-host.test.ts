@@ -295,3 +295,44 @@ describe("scoped bucket objects backed by an asynchronous byte store", () => {
 		).toBe(true);
 	});
 });
+
+it.each([
+	"throws",
+	"fires synchronously",
+] as const)("does not start a bucket component when its timer %s", async (mode) => {
+	vi.resetModules();
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	const timer = vi.spyOn(globalThis, "setTimeout");
+	timer.mockImplementationOnce((callback) => {
+		if (mode === "throws") throw new Error("timer unavailable");
+		if (typeof callback !== "function") throw new Error("invalid callback");
+		callback();
+		return 0 as never;
+	});
+	try {
+		const bucket = await import("../src/bindle-bucket-host.js");
+		const scope = bucket.createBindleBucketScope(
+			graph,
+			"images",
+			fixture().port,
+			options,
+		);
+		const instantiate = vi.fn(() => "ready");
+		const component = {
+			digest: `sha256:${"a".repeat(64)}`,
+			imports: [bucket.BINDLE_BUCKET_WIT_INTERFACE],
+			instantiate,
+		};
+		expect(
+			await bucket.instantiateBindleBucketAsync(scope.wit, {
+				component,
+				verify: () => true,
+			}),
+		).toEqual({ status: "unknown" });
+		expect(instantiate).not.toHaveBeenCalled();
+	} finally {
+		timer.mockRestore();
+		vi.unstubAllGlobals();
+		vi.resetModules();
+	}
+});
