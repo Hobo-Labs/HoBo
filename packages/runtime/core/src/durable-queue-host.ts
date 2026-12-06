@@ -42,6 +42,11 @@ function variant<Tag extends string, Value>(
 	nativeDefine(result, "val", { value, enumerable: true });
 	return nativeFreeze(result);
 }
+function invalidRequest(): { tag: "invalid-request" } {
+	const result = nativeCreate(null) as { tag: "invalid-request" };
+	nativeDefine(result, "tag", { value: "invalid-request", enumerable: true });
+	return nativeFreeze(result);
+}
 function unavailable(): { tag: "unavailable" } {
 	const result = nativeCreate(null) as { tag: "unavailable" };
 	nativeDefine(result, "tag", { value: "unavailable", enumerable: true });
@@ -324,11 +329,13 @@ export function createDurableQueueWitHost(
 			return operationResult("unknown", op);
 		}
 	}
-	const fromInput = <T>(start: () => Promise<T>): Promise<T> => {
+	const fromInput = <T>(
+		start: () => Promise<T>,
+	): Promise<T | { tag: "invalid-request" }> => {
 		try {
 			return start();
-		} catch (error) {
-			return new NativePromise((_resolve, reject) => reject(error));
+		} catch {
+			return new NativePromise((resolve) => resolve(invalidRequest()));
 		}
 	};
 	const host: DurableQueueWitHost = {
