@@ -122,9 +122,9 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		service:
 			"HTTP Worker requires an exported bindle module and disabled session replay.",
 		external:
-			"No external mapper is selected by default. @hobo/iac-alchemy/existing-connection can verify an existing connection, but application binding must be supplied separately.",
+			"No external mapper is selected by default. @hobo-labs/iac-alchemy/existing-connection (workspace: @hobo/iac-alchemy/existing-connection) can verify an existing connection, but application binding must be supplied separately.",
 		container:
-			"No container mapper is selected by default. @hobo/yard-cloudflare/container-mapper maps an image and private ports; application binding, service discovery and ingress remain unsupported.",
+			"No container mapper is selected by default. @hobo-labs/yard-cloudflare/container-mapper (workspace: @hobo/yard-cloudflare/container-mapper) maps an image and private ports; application binding, service discovery and ingress remain unsupported.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",
 		flag: "Flagship.App and Flag infrastructure requires explicit boolean settings; HoBo flag evaluation and mutation runtime are not bound.",
 		auth: "Auth.OAuthClient and AuthProvider are available, but HoBo identity verification and sessions are not bound.",

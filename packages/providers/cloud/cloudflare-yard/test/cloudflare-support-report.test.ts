@@ -8,9 +8,15 @@ it("identifies opt-in container and external mappers without claiming runtime bi
 		{ factory: "external", allowVerbs: [] },
 	]);
 	expect(container).toMatchObject({ status: "unsupported" });
+	expect(container?.reason).toContain(
+		"@hobo-labs/yard-cloudflare/container-mapper",
+	);
 	expect(container?.reason).toContain("@hobo/yard-cloudflare/container-mapper");
 	expect(container?.reason).toContain("application binding");
 	expect(external).toMatchObject({ status: "unsupported" });
+	expect(external?.reason).toContain(
+		"@hobo-labs/iac-alchemy/existing-connection",
+	);
 	expect(external?.reason).toContain("@hobo/iac-alchemy/existing-connection");
 	expect(external?.reason).toContain("application binding");
 });
