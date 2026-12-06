@@ -311,6 +311,9 @@ bus; calls for undeclared topics are denied. It checks the same publish and
 subscription grants as `topic(...)`, including subscription details before
 dispatch and disclosure. Provisioning and instance-wide administration remain
 host responsibilities. The host is revoked when the HTTP request finishes.
+The bounded component-routing model checks topic selection, per-topic grants,
+member revalidation, and request closure; it abstracts the implementation and
+the provider's journal.
 The bounded subscription model covers captured consumer groups, subscription
 dead-letter destinations, all four subscriber operations, and authorization at
 dispatch and disclosure. It assumes the host's verification faithfully
