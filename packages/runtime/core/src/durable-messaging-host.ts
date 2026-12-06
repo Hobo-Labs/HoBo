@@ -1748,6 +1748,27 @@ export function createDurableMessagingWitHost(
 }
 
 const composedTopicHosts = new WeakMap<object, true>();
+const composedLimitFieldSet = Object.freeze({
+	nameBytes: true,
+	reasonBytes: true,
+	payloadBytes: true,
+	attributeCount: true,
+	attributeBytes: true,
+	batchSize: true,
+	leaseMs: true,
+	operationWindowMs: true,
+	deliveryAttempts: true,
+	retainedMessages: true,
+	retainedReceipts: true,
+	retainedEvents: true,
+	topics: true,
+	subscriptions: true,
+	eventPageSize: true,
+} satisfies Record<keyof Wit.MessagingLimits, true>);
+// SAFETY: the frozen literal is checked exhaustively against the WIT limits fields.
+const composedLimitFields = Object.keys(
+	composedLimitFieldSet,
+) as (keyof Wit.MessagingLimits)[];
 
 export function composeDurableMessagingWitHosts(
 	input: readonly {
@@ -1841,9 +1862,8 @@ export function composeDurableMessagingWitHosts(
 						!current() ||
 						performance.now() >= deadline ||
 						outcome.tag !== "available" ||
-						Object.keys(first.val).some(
-							(key) =>
-								Reflect.get(outcome.val, key) !== Reflect.get(first.val, key),
+						composedLimitFields.some(
+							(key) => outcome.val[key] !== first.val[key],
 						)
 					)
 						return unavailable;
