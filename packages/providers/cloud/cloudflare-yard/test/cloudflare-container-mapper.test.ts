@@ -6,7 +6,11 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { describeCloudflarePrimitiveSupport } from "../src/cloudflare.js";
+import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import {
+	cloudflareBindleMappers,
+	describeCloudflarePrimitiveSupport,
+} from "../src/cloudflare.js";
 import { cloudflareContainerMapper } from "../src/cloudflare-container-mapper.js";
 import type { CloudflareBindleEntrypoint } from "../src/cloudflare-runtime.js";
 
@@ -59,6 +63,31 @@ describe("Cloudflare container mapping", () => {
 			bindsEntrypoint: false,
 		});
 		expect(report[0]?.limitations.join(" ")).toContain("application bindings");
+	});
+	it("refuses to map an application that depends on the unbound container", () => {
+		const app = bindle("shop", (b) => {
+			const worker = b.container({
+				image,
+				endpoints: { http: { port: 8080 } },
+			});
+			return {
+				worker,
+				web: b
+					.web(() => () => new Response("ok"))
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(worker),
+			};
+		});
+		expect(() =>
+			mapBindleToAlchemy(
+				app,
+				{
+					...cloudflareBindleMappers({ workerModules: { web: "./worker.ts" } }),
+					container: mapper,
+				},
+				requirements,
+			),
+		).toThrow("Cloudflare dependency kind is unsupported: container");
 	});
 	it.each([
 		{
