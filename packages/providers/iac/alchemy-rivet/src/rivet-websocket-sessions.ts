@@ -32,15 +32,16 @@ export function createRivetWebSocketSessions(limits: WebSocketSessionLimits) {
 		sockets.delete(socket);
 		return sessions.detach(connection);
 	}
-	function accept(id: string, options?: UpgradeOptions) {
-		return Effect.gen(function* () {
-			const [response, socket] = yield* upgrade(options);
-			const result = bind(id, socket);
-			if (result.kind !== "attached")
-				yield* socket.close(1013, "Session unavailable");
-			return { response, socket, result };
-		});
-	}
+	const accept = Effect.fnUntraced(function* (
+		id: string,
+		options?: UpgradeOptions,
+	) {
+		const [response, socket] = yield* upgrade(options);
+		const result = bind(id, socket);
+		if (result.kind !== "attached")
+			yield* socket.close(1013, "Session unavailable");
+		return { response, socket, result };
+	});
 	return Object.freeze({
 		accept,
 		bind,
