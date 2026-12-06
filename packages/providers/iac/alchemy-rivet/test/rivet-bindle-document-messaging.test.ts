@@ -353,6 +353,16 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			},
 		} satisfies RivetTopiclessMessagingOptions;
 		const topicless = createRivetBindleMessagingApplication(topiclessOptions);
+		const mutableOptions = { ...topiclessOptions };
+		const stableCallbacks =
+			createRivetBindleMessagingApplication(mutableOptions);
+		mutableOptions.verifyScope = () => false;
+		mutableOptions.application = () => async () => new Response("changed");
+		const stableResponse = await stableCallbacks.application.http.handle(
+			{ name: "web", key: ["tenant-a"], vars: {} },
+			new Request("https://example.test"),
+		);
+		expect(await stableResponse.json()).toEqual({ missing: true, queue: true });
 		const changedGraph = { ...topiclessOptions.bindle };
 		const capturedIdentity = createRivetBindleMessagingApplication({
 			...topiclessOptions,
