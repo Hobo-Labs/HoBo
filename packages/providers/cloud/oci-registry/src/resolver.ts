@@ -121,6 +121,7 @@ export interface OciRegistryResolverOptions extends ResolverTelemetryOptions {
 	readonly maxBlobBytes?: number;
 	/** Upload chunk size; larger blobs use chunked upload (latin1 only). Default 8 MiB. */
 	readonly chunkBytes?: number;
+	readonly monolithicBytes?: number;
 }
 
 const DESIRED_KEYS = new Set([
@@ -276,6 +277,11 @@ export function createOciRegistryResolvers(
 		"maxBlobBytes",
 	);
 	const chunkBytes = bounded(options.chunkBytes, 8 * 1024 * 1024, "chunkBytes");
+	const monolithicBytes = bounded(
+		options.monolithicBytes,
+		chunkBytes,
+		"monolithicBytes",
+	);
 	const limits = {
 		timeoutMs,
 		maxResponseBytes: Math.max(maxBlobBytes, MAX_MANIFEST_BYTES),
@@ -680,7 +686,7 @@ export function createOciRegistryResolvers(
 		const scopes = push(copy.repository);
 		let location = session;
 		if (location === undefined) location = await startBlobUpload(copy);
-		if (bytes.byteLength <= chunkBytes) {
+		if (bytes.byteLength <= monolithicBytes) {
 			await monolithicBlobUpload(copy, blob, bytes, location);
 			return;
 		}
@@ -735,7 +741,10 @@ export function createOciRegistryResolvers(
 			if (patched.status === 416 && !restarted) {
 				if (
 					bytes.byteLength <=
-					Math.min(2 * chunkBytes, MAX_MONOLITHIC_FALLBACK_BYTES)
+					Math.min(
+						Math.max(2 * chunkBytes, monolithicBytes),
+						MAX_MONOLITHIC_FALLBACK_BYTES,
+					)
 				) {
 					await monolithicBlobUpload(copy, blob, bytes, undefined);
 					return;
