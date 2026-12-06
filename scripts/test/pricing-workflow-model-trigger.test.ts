@@ -47,6 +47,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/broker/src/iac-target.ts",
 			"packages/economics/backend-routing/src/index.ts",
 			"packages/core/control-plane/model/IacTransitions.tla",
+			"packages/core/control-plane/model/CatalogRoutingDisclosure.tla",
+			"packages/core/control-plane/model/CatalogRoutingDisclosure.cfg",
+			"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 			"packages/core/control-plane/src/orchestrator/recovery.ts",
 			"packages/core/kernel/model/JobSubmission.tla",
 			"packages/core/kernel/model/JobSubmission.cfg",
@@ -509,6 +512,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	for (const checker of [
 		"scripts/test/bounded-tlc.test.ts",
 		"scripts/checks/iac-models.ts",
+		"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 		"packages/economics/broker/model/check-catalog-pricing.mts",
 		"packages/economics/broker/model/check-quoted-catalog.mts",
 		"packages/economics/broker/model/check-yard-unpriced-quote.mts",

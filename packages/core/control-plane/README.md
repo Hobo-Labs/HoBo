@@ -116,6 +116,13 @@ Cost selectors require a valid, available price. Without hosting budget evidence
 unpriced candidates are not ranked as free and the decision states that its cost
 optimum is unclaimed; this planning result does not reserve a budget. Catalog
 prices use canonical decimal strings of at most 128 characters and compare exactly.
+After eligibility filtering, the planner orders candidates by specificity, then
+priority, then price. With hosting budget evidence it uses expected incremental
+cost after shared entitlements; without it, it uses available catalog prices and
+states that budget was not evaluated. The decision rationale reports this order.
+Budget eligibility during planning does not itself create a reservation.
+`CatalogRoutingDisclosure` checks a bounded abstraction of that ordering and
+disclosure; it does not prove the TypeScript implementation.
 
 Effectful `deploy()` accepts `config.budgetId` and requires an injected
 `SharedHostingBudgetAuthority` with `persistence: "durable-cas"`. The authority resolves
