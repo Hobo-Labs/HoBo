@@ -683,6 +683,27 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				);
 				continue;
 			}
+			if (
+				file === "release-hobo.yml" &&
+				[
+					"  release-toolchain-image:",
+					"  release-oci-build-tag:",
+					"  release-oci-build-cli:",
+					"  release-oci-build-mcp:",
+					"  release-publish:",
+					"  release-attest:",
+					"  release-service-images:",
+					"  release-tag:",
+					"  release-github:",
+				].includes(lines[start] ?? "")
+			) {
+				assert.equal(
+					runsOn,
+					"ubuntu-24.04",
+					`${file}:${lines[start]} pulls GHCR images or attests, which trunk pods were too slow for`,
+				);
+				continue;
+			}
 			const condition =
 				block.match(/^ {4}if:([^\n]*(?:\n {6}[^\n]*)*)/m)?.[1] ?? "";
 			if (
