@@ -127,6 +127,7 @@ function relayFixture({
 	relayNeeds = "route",
 	runsOn = "${{ needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
 	condition = "    if: ${{ !cancelled() && needs.relay-build.result != 'skipped' }}\n",
+	osRequest = "",
 }: {
 	relay?: string;
 	permissions?: string;
@@ -135,8 +136,9 @@ function relayFixture({
 	relayNeeds?: string;
 	runsOn?: string;
 	condition?: string;
+	osRequest?: string;
 }): string {
-	return `${routeJob}  ${relay}:\n    needs: ${relayNeeds}\n${permissions}    uses: ${uses}\n    with:\n      os: linux\n${github}  build:\n    needs: [relay-build, route]\n${condition}    runs-on: ${runsOn}\n    steps:\n      - run: echo ok\n`;
+	return `${routeJob}  ${relay}:\n    needs: ${relayNeeds}\n${permissions}    uses: ${uses}\n    with:\n${osRequest}${github}  build:\n    needs: [relay-build, route]\n${condition}    runs-on: ${runsOn}\n    steps:\n      - run: echo ok\n`;
 }
 
 describe("Actions runner policy", () => {
@@ -307,6 +309,7 @@ describe("Actions runner policy", () => {
 			{ runsOn: "${{ needs.relay-build.outputs.runner }}" },
 			{ condition: "" },
 			{ relay: "relay-other" },
+			{ osRequest: "      os: linux\n" },
 		])
 			assert.notEqual(
 				lintJobs(relayFixture(broken)),
