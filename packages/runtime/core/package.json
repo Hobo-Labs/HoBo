@@ -80,6 +80,10 @@
 			"types": "./dist/bindle-kv-grants.d.ts",
 			"default": "./dist/bindle-kv-grants.js"
 		},
+		"./bindle-websocket-grants": {
+			"types": "./dist/bindle-websocket-grants.d.ts",
+			"default": "./dist/bindle-websocket-grants.js"
+		},
 		"./bindle-kv-host": {
 			"types": "./dist/bindle-kv-host.d.ts",
 			"default": "./dist/bindle-kv-host.js"

@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { createHostRuntimeContext } from "alchemy/Runtime/Process";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { createWebSocketWitHost } from "../../../../../runtime/core/src/websocket-wit-host.js";
+import { createBindleWebSocketWitHost } from "../../../../../runtime/core/src/websocket-wit-host.js";
 import { instantiateBindleWebSocketAsync } from "../../../../../runtime/core/src/bindle-websocket-component.js";
 import { bindRivetWebSocketComponent } from "../../src/rivet-websocket-component.js";
 
@@ -22,17 +22,31 @@ const { instantiate } = await import(
 	pathToFileURL(join(componentDirectory, "guest.js")).href
 );
 const instance = Effect.promise(async () => {
-	const host = createWebSocketWitHost({
-		scope: "local-activation",
-		limits: {
-			connections: 4,
-			topicsPerConnection: 2,
-			frameBytes: 100,
-			inFlight: 4,
-			sendTimeoutMs: 2000,
+	const host = createBindleWebSocketWitHost(
+		{
+			bindleName: "chat",
+			applicationName: "websocket",
+			resources: {
+				websocket: {
+					kind: "websocket",
+					name: "websocket",
+					declaredAllow: ["accept", "send", "subscribe", "broadcast"],
+					dependsOn: [],
+				},
+			},
+			edges: [],
 		},
-		allow: ["accept", "send", "subscribe", "broadcast"],
-	});
+		{
+			scope: "local-activation",
+			limits: {
+				connections: 4,
+				topicsPerConnection: 2,
+				frameBytes: 100,
+				inFlight: 4,
+				sendTimeoutMs: 2000,
+			},
+		},
+	);
 	const factory = (imports) =>
 		instantiate(
 			async (name) =>

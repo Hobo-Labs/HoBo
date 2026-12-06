@@ -5,6 +5,10 @@ import {
 	revokeAsyncComponentHost,
 } from "./bindle-async-component.js";
 import {
+	type BindleResourceGraph,
+	compileBindleWebSocketGrant,
+} from "./bindle-websocket-grants.js";
+import {
 	createWebSocketSessions,
 	type WebSocketAttachOutcome,
 	type WebSocketConnection,
@@ -39,6 +43,13 @@ export interface WebSocketWitHost {
 
 const maxGeneration = (1n << 64n) - 1n;
 const encoder = new TextEncoder();
+export function createBindleWebSocketWitHost(
+	graph: BindleResourceGraph,
+	options: Omit<WebSocketWitHostOptions, "allow">,
+) {
+	const grant = compileBindleWebSocketGrant(graph);
+	return createWebSocketWitHost({ ...options, allow: grant.allow });
+}
 function sendOutcome(outcome: WebSocketSendOutcome): Wit.SendOutcome {
 	if (outcome === "accepted" || outcome === "unknown") return { tag: outcome };
 	return {

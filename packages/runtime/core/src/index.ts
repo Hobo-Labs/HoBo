@@ -61,6 +61,7 @@ export {
 } from "./websocket-sessions.js";
 export {
 	createWebSocketWitHost,
+	createBindleWebSocketWitHost,
 	type WebSocketWitHost,
 	type WebSocketWitHostOptions,
 	type WebSocketWitOperation,

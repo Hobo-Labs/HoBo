@@ -6,6 +6,7 @@ import {
 } from "@hobo/runtime-core/websocket-component-callbacks";
 import type { createWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
 import * as Effect from "effect/Effect";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { bindRivetWebSocketSessions } from "./rivet-websocket-sessions.js";
 
 type Host = ReturnType<typeof createWebSocketWitHost>;
@@ -29,6 +30,13 @@ export function bindRivetWebSocketComponent(
 		metadata: OpenMetadata,
 		options?: UpgradeOptions,
 	) {
+		if (!host.hasGrant("accept"))
+			return {
+				admission: {
+					response: HttpServerResponse.empty({ status: 403 }),
+					result: { kind: "forbidden" } as const,
+				},
+			};
 		const admission = yield* sessions.accept(id, options);
 		if (admission.result.kind !== "attached") return { admission };
 		const peer = host.connectionRef(admission.result.connection);

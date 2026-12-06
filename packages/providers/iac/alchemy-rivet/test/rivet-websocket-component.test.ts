@@ -61,13 +61,11 @@ it("dispatches one close callback, fences late messages, and releases admission"
 	);
 	const accept = (id: string, native: WebSocket) =>
 		Effect.runPromise(
-			component
-				.accept(id, { path: "/" })
-				.pipe(
-					Effect.provideService(PendingWebSocket, {
-						accept: () => Effect.succeed(native),
-					}),
-				),
+			component.accept(id, { path: "/" }).pipe(
+				Effect.provideService(PendingWebSocket, {
+					accept: () => Effect.succeed(native),
+				}),
+			),
 		);
 	const accepted = await accept("first", first);
 	expect(accepted.admission.result.kind).toBe("attached");
@@ -92,4 +90,35 @@ it("dispatches one close callback, fences late messages, and releases admission"
 	expect(await closing).toEqual({ tag: "handled" });
 	expect(onClose).toHaveBeenCalledTimes(1);
 	expect((await accept("next", next)).admission.result.kind).toBe("attached");
+});
+
+it("rejects an undeclared accept before the native upgrade", async () => {
+	const host = createWebSocketWitHost({
+		scope: "instance",
+		limits: {
+			connections: 1,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 1,
+			sendTimeoutMs: 1000,
+		},
+		allow: ["send"],
+	});
+	const onOpen = vi.fn(async () => ({ tag: "handled" }) as const);
+	const component = bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen,
+			onMessage: async () => ({ tag: "handled" }),
+			onClose: async () => ({ tag: "handled" }),
+		},
+		{ inFlight: 1, timeoutMs: 1000 },
+	);
+	const admitted = await Effect.runPromise(
+		component.accept("first", { path: "/" }),
+	);
+	expect(admitted.admission.result).toEqual({ kind: "forbidden" });
+	expect(admitted.admission.response.status).toBe(403);
+	expect(onOpen).not.toHaveBeenCalled();
+	expect(host.occupied()).toBe(false);
 });

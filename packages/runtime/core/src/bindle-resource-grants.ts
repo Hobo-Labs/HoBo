@@ -25,6 +25,16 @@ export interface BindleBucketGrant {
 	readonly resourceName: string;
 	readonly allow: readonly BindleBucketOperation[];
 }
+export type BindleWebSocketOperation =
+	| "accept"
+	| "connect"
+	| "send"
+	| "broadcast"
+	| "subscribe";
+export interface BindleWebSocketGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleWebSocketOperation[];
+}
 export interface BindleResourceGraph {
 	readonly bindleName: string;
 	readonly applicationName: string;
@@ -194,6 +204,55 @@ export function compileBindleBucketGrants(
 		);
 	} catch {
 		throw new TypeError("bindle_bucket.invalid_binding");
+	}
+}
+
+export function compileBindleWebSocketGrant(
+	graph: BindleResourceGraph,
+): BindleWebSocketGrant {
+	try {
+		const root = record(graph);
+		name(field(root, "bindleName"));
+		const applicationName = name(field(root, "applicationName"));
+		const resources = record(field(root, "resources"));
+		const keys = ownKeys(resources);
+		if (keys.length > 256) return invalid();
+		for (let i = 0; i < keys.length; i++) {
+			const key = keys[i];
+			if (typeof key !== "string") return invalid();
+			name(key);
+			const resource = record(field(resources, key));
+			if (field(resource, "name") !== key) return invalid();
+			name(field(resource, "kind"));
+			names(field(resource, "declaredAllow"));
+			names(field(resource, "dependsOn"));
+		}
+		const edges = list(field(root, "edges"), 1024);
+		for (let i = 0; i < edges.length; i++) {
+			const edge = record(edges[i]);
+			name(field(edge, "from"));
+			name(field(edge, "to"));
+		}
+		const application = record(field(resources, applicationName));
+		if (field(application, "kind") !== "websocket") return invalid();
+		const operations = names(field(application, "declaredAllow"));
+		const allow: BindleWebSocketOperation[] = [];
+		for (let i = 0; i < operations.length; i++) {
+			const operation = operations[i];
+			if (
+				operation !== "accept" &&
+				operation !== "connect" &&
+				operation !== "send" &&
+				operation !== "broadcast" &&
+				operation !== "subscribe"
+			)
+				return invalid();
+			if (contains(allow, operation)) return invalid();
+			append(allow, operation);
+		}
+		return freeze({ resourceName: applicationName, allow: freeze(allow) });
+	} catch {
+		throw new TypeError("bindle_websocket.invalid_binding");
 	}
 }
 
