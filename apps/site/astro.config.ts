@@ -1,4 +1,5 @@
 import type { AstroIntegration } from "astro";
+import { unified } from "@astrojs/markdown-remark";
 import { defineConfig } from "astro/config";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeSlug from "rehype-slug";
@@ -37,17 +38,19 @@ export default defineConfig({
 		},
 	},
 	markdown: {
-		rehypePlugins: [
-			rehypeSlug,
-			[
-				rehypeAutolinkHeadings,
-				{
-					behavior: "append",
-					properties: { class: "heading-anchor", ariaHidden: "true", tabIndex: -1 },
-					content: { type: "text", value: "#" },
-				},
+		processor: unified({
+			rehypePlugins: [
+				rehypeSlug,
+				[
+					rehypeAutolinkHeadings,
+					{
+						behavior: "append",
+						properties: { class: "heading-anchor", ariaHidden: "true", tabIndex: -1 },
+						content: { type: "text", value: "#" },
+					},
+				],
 			],
-		],
+		}),
 		shikiConfig: {
 			themes: {
 				light: "github-light-high-contrast",
