@@ -25,6 +25,7 @@ CompleteBindings == mapped => bound = {"application"} \cup declared
 ClaimAgreement == mapped => claim = captured
 TopiclessExcludesTopics == mapped /\ mode = "topicless" => "topic" \notin bound
 WitnessTopicless == ~(mapped /\ mode = "topicless" /\ {"queue", "data"} \subseteq bound)
+WitnessTopiclessKv == ~(mapped /\ mode = "topicless" /\ {"queue", "kv"} \subseteq bound)
 WitnessData == ~(mapped /\ "data" \in bound)
 WitnessWithoutTopic == ~(mapped /\ "topic" \notin bound)
 WitnessWithoutQueue == ~(mapped /\ "queue" \notin bound)

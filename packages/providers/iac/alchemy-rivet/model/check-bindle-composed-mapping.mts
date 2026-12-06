@@ -122,6 +122,7 @@ try {
 	for (const [index, invariant] of [
 		"WitnessData",
 		"WitnessTopicless",
+		"WitnessTopiclessKv",
 		"WitnessWithoutData",
 		"WitnessWithoutQueue",
 		"WitnessWithoutTopic",
