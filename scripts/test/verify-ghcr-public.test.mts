@@ -630,3 +630,183 @@ test("rejects manifests containing invalid UTF-8 bytes", async () => {
 		/manifest JSON is invalid/u,
 	);
 });
+
+function privateRegistry(f: ReturnType<typeof fixture>) {
+	const base = registry(f);
+	const tokenAuth: (string | null)[] = [];
+	const fetcher: typeof fetch = async (input, init) => {
+		const url = new URL(String(input));
+		if (url.hostname === "ghcr.io" && url.pathname === "/token") {
+			const auth = requestAuthorization(init);
+			tokenAuth.push(auth);
+			base.calls.push({ url: url.href, options: init });
+			return auth === null
+				? new Response("", { status: 401 })
+				: Response.json({ token: "private-token" });
+		}
+		if (
+			url.hostname === "ghcr.io" &&
+			requestAuthorization(init) !== "Bearer private-token"
+		)
+			return new Response("", { status: 401 });
+		return base.fetcher(input, init);
+	};
+	return { fetcher, calls: base.calls, tokenAuth };
+}
+
+test("verifies a private package with the workflow credential after anonymous denial", async () => {
+	const f = fixture();
+	const prev = process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS;
+	process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS = "0";
+	try {
+		const mock = privateRegistry(f);
+		const result = await verifyPublicGhcrImage(f.ref, mock.fetcher, {
+			credential: "ghs_workflowtoken",
+		});
+		assert.equal(result.access, "authenticated");
+		assert.equal(result.manifestCount, 3);
+		assert.equal(result.blobCount, 4);
+		assert.equal(mock.tokenAuth.at(0), null);
+		assert.equal(
+			mock.tokenAuth.at(-1),
+			`Basic ${Buffer.from("x-access-token:ghs_workflowtoken").toString("base64")}`,
+		);
+		for (const call of mock.calls.filter(
+			(c) => new URL(c.url).hostname === "pkg-containers.githubusercontent.com",
+		))
+			assert.equal(
+				new Headers(call.options?.headers).has("authorization"),
+				false,
+			);
+	} finally {
+		if (prev === undefined) delete process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS;
+		else process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS = prev;
+	}
+});
+
+test("still rejects a private package when no credential is supplied or it is refused", async () => {
+	const f = fixture();
+	const prev = process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS;
+	process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS = "0";
+	try {
+		await assert.rejects(
+			verifyPublicGhcrImage(f.ref, privateRegistry(f).fetcher),
+			/Anonymous GHCR token request failed with HTTP 401/u,
+		);
+		await assert.rejects(
+			verifyPublicGhcrImage(
+				f.ref,
+				async () => new Response("", { status: 401 }),
+				{ credential: "ghs_workflowtoken" },
+			),
+			/Authenticated GHCR token request failed with HTTP 401/u,
+		);
+		await assert.rejects(
+			verifyPublicGhcrImage(f.ref, privateRegistry(f).fetcher, {
+				credential: "bad token",
+			}),
+			/credential is invalid/u,
+		);
+	} finally {
+		if (prev === undefined) delete process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS;
+		else process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS = prev;
+	}
+});
+
+test("does not fall back to the credential when the anonymous token fails with a non-401 status", async () => {
+	const f = fixture();
+	const prev = process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS;
+	process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS = "0";
+	try {
+		await assert.rejects(
+			verifyPublicGhcrImage(
+				f.ref,
+				async () => new Response("", { status: 503 }),
+				{ credential: "ghs_workflowtoken" },
+			),
+			/Anonymous GHCR token request failed with HTTP 503/u,
+		);
+	} finally {
+		if (prev === undefined) delete process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS;
+		else process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS = prev;
+	}
+});
+
+test("falls back after GHCR's bearer challenge and never sends the credential to the challenge realm", async () => {
+	const f = fixture();
+	const prev = process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS;
+	process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS = "0";
+	try {
+		const mock = privateRegistry(f);
+		const realmCalls: (string | null)[] = [];
+		const fetcher: typeof fetch = async (input, init) => {
+			const url = new URL(String(input));
+			if (url.hostname === "realm.example") {
+				realmCalls.push(requestAuthorization(init));
+				return new Response("", { status: 401 });
+			}
+			if (
+				url.hostname === "ghcr.io" &&
+				url.pathname.includes("/manifests/") &&
+				requestAuthorization(init) === null
+			)
+				return new Response("", {
+					status: 401,
+					headers: {
+						"www-authenticate":
+							'Bearer realm="https://realm.example/token",service="ghcr.io",scope="repository:hobo-labs/hobo/hobo-sdk:pull"',
+					},
+				});
+			return mock.fetcher(input, init);
+		};
+		const result = await verifyPublicGhcrImage(f.ref, fetcher, {
+			credential: "ghs_workflowtoken",
+		});
+		assert.equal(result.access, "authenticated");
+		assert.deepEqual(realmCalls, [null]);
+		const basic = mock.calls.filter((call) =>
+			requestAuthorization(call.options)?.startsWith("Basic "),
+		);
+		assert.equal(basic.length, 1);
+		assert.equal(new URL(basic[0]?.url ?? "").origin, "https://ghcr.io");
+	} finally {
+		if (prev === undefined) delete process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS;
+		else process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS = prev;
+	}
+});
+
+test("names the authenticated pull in failures after the fallback", async () => {
+	const f = fixture();
+	const prev = process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS;
+	process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS = "0";
+	try {
+		const mock = privateRegistry(f);
+		const fetcher: typeof fetch = async (input, init) => {
+			const url = new URL(String(input));
+			if (url.hostname === "pkg-containers.githubusercontent.com")
+				return new Response("", { status: 404 });
+			return mock.fetcher(input, init);
+		};
+		await assert.rejects(
+			verifyPublicGhcrImage(f.ref, fetcher, {
+				credential: "ghs_workflowtoken",
+			}),
+			/^Error: Authenticated GHCR blob request failed with HTTP 404$/u,
+		);
+		const broken: typeof fetch = async (input, init) => {
+			const url = new URL(String(input));
+			if (url.pathname === "/token" && requestAuthorization(init) !== null)
+				throw new Error("offline");
+			return mock.fetcher(input, init);
+		};
+		await assert.rejects(
+			verifyPublicGhcrImage(f.ref, broken, {
+				credential: "ghs_workflowtoken",
+			}),
+			/^Error: Authenticated GHCR token request failed$/u,
+		);
+	} finally {
+		if (prev === undefined) delete process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS;
+		else process.env.HOBO_GHCR_PUBLIC_VERIFY_RETRY_MS = prev;
+	}
+});

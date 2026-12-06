@@ -221,6 +221,24 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 			scope.fail();
 		}
 	};
+	let finished = false;
+	let rejectTimeout: (error: Error) => void = () => {};
+	const timedOut = new Promise<never>((_resolve, reject) => {
+		rejectTimeout = reject;
+	});
+	let timer: ReturnType<typeof setTimeout>;
+	try {
+		timer = schedule(() => {
+			if (finished) return;
+			fail();
+			rejectTimeout(new Error(`${prefix}.start_timeout`));
+		}, timeout);
+	} catch {
+		finished = true;
+		fail();
+		for (const scope of scopes) scope.starting = false;
+		return { status: "unknown" };
+	}
 	const work = Promise.resolve().then(async () => {
 		if (scopes.some((scope) => !scope.available()) || now() >= deadline)
 			throw new Error(`${prefix}.start_timeout`);
@@ -231,13 +249,6 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 		)
 			throw new Error(`${prefix}.start_unresolved`);
 		return value;
-	});
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timedOut = new Promise<never>((_resolve, reject) => {
-		timer = schedule(() => {
-			fail();
-			reject(new Error(`${prefix}.start_timeout`));
-		}, timeout);
 	});
 	try {
 		const value = await Promise.race([work, timedOut]);
@@ -250,8 +261,11 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 		fail();
 		return { status: "unknown" };
 	} finally {
+		finished = true;
 		for (const scope of scopes) scope.starting = false;
-		if (timer !== undefined) cancel(timer);
+		try {
+			cancel(timer);
+		} catch {}
 	}
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-object-parameters */
