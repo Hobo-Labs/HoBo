@@ -65,8 +65,7 @@ export interface ExistingExternalClaim {
 
 const verifiedExternalMappings = new WeakSet<object>();
 
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type -- SAFETY: the external declaration is snapshotted and validated at this provider boundary. */
-/** Bind an existing external dependency only when the host verifies its exact declaration. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 export function existingExternalConnection<const Type extends string, Services>(
 	type: Type,
 	options: {
@@ -255,7 +254,6 @@ export function existingExternalConnection<const Type extends string, Services>(
 	return connection;
 }
 
-/** Compose independently verified external resources by Bindle declaration name. */
 type ComposableExternalMapping = Readonly<{
 	resourceTypes: readonly string[];
 	validate(input: AlchemyPrimitiveInput<unknown, unknown>): void;
@@ -273,7 +271,7 @@ type ExternalServices<T> =
 		? Services
 		: never;
 
-/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: mapping names are validated at this provider boundary. */
+/* oxlint-disable anti-slop/no-runtime-typeof */
 export function composeExternalConnections<
 	const Entries extends readonly Readonly<{
 		name: string;
