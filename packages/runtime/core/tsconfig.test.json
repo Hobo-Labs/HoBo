@@ -14,6 +14,7 @@
 		"test/scheduler-wit-host.test.ts",
 		"test/bindle-topic-grants.test.ts",
 		"test/bindle-kv-async-component.test.ts",
+		"test/bindle-kv-timer.test.ts",
 		"test/fixtures/todo-api.ts",
 		"test/durable-messaging-host.test.ts",
 		"test/durable-topic-reducer-model.test.ts",
