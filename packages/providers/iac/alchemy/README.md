@@ -185,7 +185,9 @@ receives the exact Bindle name, resource name, Alchemy type and frozen connectio
 metadata; it must bind those values to the actual connection and be safe to call
 before and after the bounded check. A rejected, asynchronous or throwing
 verification and a failed or timed-out check report an unavailable connection.
-The resource persists only reachability, not connection metadata. The host
+Alchemy planning and refresh read cached state without probing the service. A
+`reachable` output records the last successful reconciliation check; it does not
+guarantee current availability. The resource persists only reachability, not connection metadata. The host
 remains responsible for the connection, its runtime binding and a complete
 pricing model; an absent pricing model requires explicit unpriced routing. A
 synchronous verifier cannot be preempted while it blocks the event loop, and a
