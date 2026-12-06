@@ -4,8 +4,8 @@ import path from "node:path";
 import {
 	isOwnerStoreSetting,
 	type OwnerSettingsStore,
-	parseHttpsOrigin,
 	parseBitwardenServer,
+	parseHttpsOrigin,
 	parseOnePasswordVaultId,
 	SettingParseError,
 } from "@hobo/ci";
