@@ -311,6 +311,11 @@ bus; calls for undeclared topics are denied. It checks the same publish and
 subscription grants as `topic(...)`, including subscription details before
 dispatch and disclosure. Provisioning and instance-wide administration remain
 host responsibilities. The host is revoked when the HTTP request finishes.
+An `unknown` operation outcome can include a committed journal mutation;
+reconcile it with the same operation ID and request before issuing a new ID.
+An `unknown` component startup fences the application's shared topic lifecycle.
+Resolve any possibly running component before restarting the application to
+create a new lifecycle.
 The bounded component-routing model checks topic selection, per-topic grants,
 member revalidation, and request closure; it abstracts the implementation and
 the provider's journal.

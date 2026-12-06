@@ -142,6 +142,10 @@ For an asynchronous component, `.topicWit(name)` exposes the scoped topic bus
 host for `instantiateDurableMessagingAsync` from
 `@hobo/runtime-core/durable-messaging-host`. Its operations remain limited to
 the application's declared topic grants and expire with the request.
+An `unknown` operation may have committed; reconcile it with the same operation
+ID and request before issuing a new ID. An `unknown` component startup fences
+the supplied messaging lifecycle. Resolve any possibly running component before
+creating a new lifecycle.
 The document binding must be initialized before use, and dataset schemas are
 provisioned separately. The host verifies physical database identity and grants;
 request scopes are revoked when the handler settles. Shared capacity remains
