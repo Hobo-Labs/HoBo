@@ -20,6 +20,7 @@ import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
+import { createCloudflareD1QueueStore } from "../src/cloudflare-d1-queue.js";
 import {
 	cloudflareD1TopicBusesMapper,
 	cloudflareD1TopicBusMapper,
@@ -30,7 +31,6 @@ import {
 	createCloudflareD1TopicBusPort,
 	createCloudflareD1TopicWorkerHost,
 } from "../src/cloudflare-d1-topic-bus-runtime.js";
-import { createCloudflareD1QueueStore } from "../src/cloudflare-d1-queue.js";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,
