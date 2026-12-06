@@ -160,12 +160,7 @@ export async function run() {
 	if (value !== "ok:ok:4:denied:forbidden")
 		throw new Error(`unexpected component result: ${value}`);
 	const stored = await store.read("component-object");
-	if (
-		!stored ||
-		stored.body.length !== 2 ||
-		stored.body[0] !== 4 ||
-		stored.body[1] !== 5
-	)
+	if (stored?.body.length !== 2 || stored.body[0] !== 4 || stored.body[1] !== 5)
 		throw new Error("component object was not persisted");
 	const cleanup = createAwsS3Store({
 		grant: { ...grant, allow: ["delete"] },
