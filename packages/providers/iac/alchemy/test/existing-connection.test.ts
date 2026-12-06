@@ -149,7 +149,7 @@ describe("existing external dependency mapping", () => {
 			() => {
 				throw Error("secret-connection");
 			},
-			() => Promise.resolve(true) as unknown as boolean,
+			() => Promise.resolve(true) as never,
 		]) {
 			const external = existingExternalConnection("Example.External", {
 				check: Effect.void,
