@@ -21,8 +21,8 @@ import { Bucket, BucketProvider } from "@alchemy.run/aws/S3";
 import { Secret, SecretProvider } from "@alchemy.run/aws/SecretsManager";
 import { Topic, TopicProvider } from "@alchemy.run/aws/SNS";
 import { Queue, QueueProvider } from "@alchemy.run/aws/SQS";
-import * as KMS from "@distilled.cloud/aws/kms";
 import * as AppConfig from "@distilled.cloud/aws/appconfig";
+import * as KMS from "@distilled.cloud/aws/kms";
 import * as AwsRetry from "@distilled.cloud/aws/Retry";
 import * as SecretsManager from "@distilled.cloud/aws/secrets-manager";
 import * as SNS from "@distilled.cloud/aws/sns";
@@ -105,13 +105,13 @@ import {
 	awsDynamoDurableQueueMappers,
 	withAwsDynamoDurableQueue,
 } from "../src/aws-queue-mapper.js";
-import { createAwsS3Store } from "../src/aws-s3.js";
-import { awsS3BindleMappers, withAwsS3 } from "../src/aws-s3-mapper.js";
-import { createAwsS3WitHost } from "../src/aws-s3-wit.js";
 import {
 	awsRolloutStrategyMappers,
 	withAwsRolloutStrategies,
 } from "../src/aws-rollout-strategy.js";
+import { createAwsS3Store } from "../src/aws-s3.js";
+import { awsS3BindleMappers, withAwsS3 } from "../src/aws-s3-mapper.js";
+import { createAwsS3WitHost } from "../src/aws-s3-wit.js";
 import {
 	type AwsSecretStore,
 	createAwsSecretStore,
