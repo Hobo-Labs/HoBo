@@ -108,7 +108,10 @@ for (const stream of [engine.stdout, engine.stderr]) {
 }
 const engineDone = once(engine, "exit");
 const callbacks: Array<Parameters<TestContext["onTestFinished"]>[0]> = [];
-async function shutdownWithin(name: string, action: () => Promise<unknown>) {
+async function shutdownWithin<T>(
+	name: string,
+	action: () => Promise<T>,
+): Promise<void> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		await Promise.race([
