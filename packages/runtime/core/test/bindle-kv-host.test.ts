@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	type AsyncKvPort,
 	BINDLE_KV_WIT_INTERFACE,
+	type BindleKvAsyncImports,
 	createBindleKvScope,
 	instantiateBindleKvAsync,
 } from "../src/bindle-kv-host.js";
@@ -53,7 +54,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 			fixture().port,
 			options,
 		);
-		const factory = vi.fn(() => "ready");
+		const factory = vi.fn((_imports: BindleKvAsyncImports) => "ready");
 		const component = {
 			digest: `sha256:${"a".repeat(64)}`,
 			imports: [BINDLE_KV_WIT_INTERFACE],
@@ -123,7 +124,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
 		let settle: (value: { status: "ok"; value: undefined }) => void = () => {};
 		const port = fixture().port;
-		port.set = vi.fn(
+		port.set = vi.fn<AsyncKvPort["set"]>(
 			() =>
 				new Promise((resolve) => {
 					settle = resolve;
@@ -178,7 +179,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
 		let settle: (value: { status: "ok"; value: undefined }) => void = () => {};
 		const port = fixture().port;
-		port.set = vi.fn(
+		port.set = vi.fn<AsyncKvPort["set"]>(
 			() =>
 				new Promise((resolve) => {
 					settle = resolve;
