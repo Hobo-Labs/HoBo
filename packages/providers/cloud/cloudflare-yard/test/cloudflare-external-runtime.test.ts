@@ -56,4 +56,44 @@ describe("external Worker endpoint binding", () => {
 			}),
 		).toThrow();
 	});
+
+	it("accepts marketplace ownership but rejects connection strings and missing endpoints", () => {
+		const declaration = application.resources.catalog;
+		if (!declaration) throw new Error("missing declaration");
+		const annotation = declaration.annotations[0];
+		if (!annotation) throw new Error("missing annotation");
+		const withConfig = (config: typeof annotation.config) => ({
+			...declaration,
+			annotations: [{ ...annotation, config }],
+		});
+		const config = {
+			runtime: "none",
+			kind: "external",
+			endpoints: { api: "https://catalog.example/v1" },
+		};
+		expect(
+			cloudflareExternalEndpoints(
+				withConfig({
+					...config,
+					managedBy: { provider: "marketplace", via: "marketplace" },
+				}),
+			),
+		).toEqual([{ name: "api", url: "https://catalog.example/v1" }]);
+		expect(() =>
+			cloudflareExternalEndpoints(
+				withConfig({ ...config, connectionString: "secret" }),
+			),
+		).toThrow();
+		expect(() =>
+			cloudflareExternalEndpoints(withConfig({ ...config, endpoints: {} })),
+		).toThrow();
+		expect(() =>
+			cloudflareExternalEndpoints(
+				withConfig({
+					...config,
+					managedBy: { provider: "marketplace", via: "other" },
+				}),
+			),
+		).toThrow();
+	});
 });
