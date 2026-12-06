@@ -346,6 +346,8 @@ describe("external Alchemy pricing with the HoBo budget authority", () => {
 				unbounded: 0,
 			});
 			expect(f.authority.read(NOW).reservedMicros).toBe(1_500_000);
+			await f.provider.refresh(program);
+			expect(f.effects()).toBe(1);
 		} finally {
 			f.authority.close();
 			f.routeAuthority.close();
