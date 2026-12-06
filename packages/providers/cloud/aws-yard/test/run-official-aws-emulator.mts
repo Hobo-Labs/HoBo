@@ -193,6 +193,7 @@ try {
 			"test/aws-secret.test.ts",
 			"test/aws-http-secret.test.ts",
 			"test/aws-http-runtime.test.ts",
+			"test/aws-runtime-boundary-timer.test.ts",
 			"test/aws-http-ingress.test.ts",
 			"test/aws-http-mapper.test.ts",
 			"test/aws-http-plan.test.ts",
