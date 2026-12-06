@@ -7,7 +7,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { validateAlchemyStage } from "../environments/index.js";
 
-// Alchemy providers are invariant in their resource type.
 // biome-ignore lint/suspicious/noExplicitAny: The harness accepts providers for any resource.
 type AnyProvider = Provider.Provider<any>;
 
