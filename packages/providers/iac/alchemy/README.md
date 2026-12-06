@@ -174,7 +174,8 @@ The resource persists only reachability, not connection metadata. The host
 remains responsible for the connection, its runtime binding and a complete
 pricing model; an absent pricing model requires explicit unpriced routing. A
 synchronous verifier cannot be preempted while it blocks the event loop, and a
-timed-out check cannot guarantee cancellation of external work. Only one check
+timeout requests interruption but cannot guarantee cancellation of external work.
+Only one check
 per mapper may run at a time; retries fail until an outstanding check finishes.
 A check that never finishes therefore keeps that mapper unavailable.
 

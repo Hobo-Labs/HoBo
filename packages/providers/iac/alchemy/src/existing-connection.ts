@@ -95,7 +95,17 @@ export function existingExternalConnection<const Type extends string, Services>(
 				),
 				Effect.forkDetach({ uninterruptible: false }),
 			);
-			return yield* restore(Fiber.join(fiber).pipe(Effect.timeout(timeoutMs)));
+			return yield* restore(
+				Fiber.join(fiber).pipe(
+					Effect.timeout(timeoutMs),
+					Effect.ensuring(
+						Fiber.interrupt(fiber).pipe(
+							Effect.forkDetach({ uninterruptible: false }),
+							Effect.asVoid,
+						),
+					),
+				),
+			);
 		}),
 	);
 	if (typeof verify !== "function")
