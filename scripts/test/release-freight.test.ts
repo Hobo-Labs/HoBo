@@ -1122,10 +1122,21 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			const block = job(name);
 			expect(block).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
 		}
-		const oci = job("release-oci-build-tag");
-		expect(oci).toMatch(
-			/contains\(fromJSON\('\["push","workflow_dispatch","merge_group","workflow_run"\]'\), github\.event_name\) && 'hobo-trunk' \|\| 'hobo'/u,
-		);
+		for (const name of [
+			"release-toolchain-image",
+			"release-oci-build-tag",
+			"release-oci-build-cli",
+			"release-oci-build-mcp",
+			"release-publish",
+			"release-attest",
+			"release-service-images",
+			"release-tag",
+			"release-github",
+		] as const) {
+			const block = job(name);
+			expect(block).toContain("    runs-on: ubuntu-24.04\n");
+			expect(block).not.toContain("hobo-trunk");
+		}
 		const pages = job("release-pages");
 		expect(pages).toContain("needs.route.result == 'success'");
 		expect(pages).toContain("runs-on: ${{ needs.route.outputs.runner }}");

@@ -789,6 +789,7 @@ deps tag was missing. The deps key names only the platform (`linux/amd64`), so a
 hosted build publishes the tag that trunk consumers look up. The Actions runner
 lint (`scripts/checks/lint-actions.ts`) allows `ubuntu-24.04` for that one job
 (`ci-deps-publish.yml`'s `publish`) and no other job in the workflow.
+The main-train release jobs that consume that image left `hobo-trunk` for the same reason: those pods pulled it for 15 minutes and failed every image leg at the 900-second materialize budget, so they run on `ubuntu-24.04` too (see the [release pipelines](../release/pipelines.md)).
 Before tagging, `build-deps.sh` runs `scripts/ci/deps-layer.mts link` in the new
 image with only the deps context and the files it stages. It stages that script and
 every local module it imports (`scripts/lib/workspace-packages.mts`). Without that
