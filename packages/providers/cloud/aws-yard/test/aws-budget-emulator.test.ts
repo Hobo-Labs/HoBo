@@ -770,6 +770,40 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 			f.routeAuthority.close();
 		}
 	});
+	it.each([
+		{
+			priced: true,
+			unpriced: false,
+			expected: { reservedMicros: 1_500_000, unbounded: 0 },
+		},
+		{
+			priced: false,
+			unpriced: true,
+			expected: { reservedMicros: 0, unbounded: 1 },
+		},
+	])("retains admission when an external emulator check fails: $priced", async ({
+		priced,
+		unpriced,
+		expected,
+	}) => {
+		const f = fixture(priced, unpriced, false, "external");
+		try {
+			const selected = priced ? await pricedSelection(f) : undefined;
+			if (!priced) await f.provider.assessPricing(program);
+			await expect(
+				f.provider.applyWithAdmission(program, "request-1", selected),
+			).rejects.toMatchObject({ code: "APPLY_OUTCOME_UNKNOWN" });
+			expect(f.exposuresAtEffects()).toEqual([expected]);
+			const snapshot = f.authority.read(NOW);
+			expect({
+				reservedMicros: snapshot.reservedMicros,
+				unbounded: snapshot.unboundedExposureCount,
+			}).toEqual(expected);
+		} finally {
+			f.authority.close();
+			f.routeAuthority.close();
+		}
+	});
 	official(
 		"reserves supplied pricing before creating and using a mapped document table",
 		async () => {
