@@ -353,6 +353,10 @@ configuration are correct.
 
 ### AWS Fargate containers
 
+The bounded `ContainerPorts` model checks the shared abstract acceptance and
+preservation rules for two names and two port numbers. It does not prove the
+mapper implementation or AWS behavior.
+
 The opt-in container mapper creates an Alchemy ECS cluster, task definition,
 and service for a digest-pinned container with one to sixteen named internal
 TCP endpoints with distinct ports. It uses an existing VPC, subnet, security
