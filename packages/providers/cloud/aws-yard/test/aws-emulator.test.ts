@@ -848,7 +848,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 						bindings: {},
 						actions: {},
 					}),
-				) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			const first = mapped.primary.orders;
 			const second = mapped.primary.alerts;
@@ -972,18 +972,14 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								attributes: [],
 							};
 							return Response.json({
-								orders: await bindings
-									.topic("orders")
-									.publish({
-										operation: operation(),
-										message: { ...message, id: "app-orders" },
-									}),
-								alerts: await bindings
-									.topic("alerts")
-									.publish({
-										operation: operation(),
-										message: { ...message, id: "app-alerts" },
-									}),
+								orders: await bindings.topic("orders").publish({
+									operation: operation(),
+									message: { ...message, id: "app-orders" },
+								}),
+								alerts: await bindings.topic("alerts").publish({
+									operation: operation(),
+									message: { ...message, id: "app-alerts" },
+								}),
 							});
 						})
 						.with(sessionReplay({ enabled: false }))

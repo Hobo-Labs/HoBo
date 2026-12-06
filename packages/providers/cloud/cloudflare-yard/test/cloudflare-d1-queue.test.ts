@@ -234,7 +234,7 @@ it("routes each queue to its mapped D1 database and rejects a swapped binding", 
 			resources: {},
 			bindings: {},
 			actions: {},
-		}) as Effect.Effect<import("../src/bindle.js").AlchemyBindleMapping>,
+		}) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 	);
 	const ordersResource = mapped.primary.orders;
 	const emailsResource = mapped.primary.emails;
