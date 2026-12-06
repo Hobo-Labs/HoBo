@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { types } from "node:util";
 import type { DurableQueueLimits } from "@hobo/core";
 import type { AtomicQueueRequest } from "./atomic-queue-transition.js";
@@ -390,4 +391,3 @@ export function decodeAtomicQueueLog(
 }
 
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
-import { Buffer } from "node:buffer";

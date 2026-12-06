@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 import { types } from "node:util";
 import {

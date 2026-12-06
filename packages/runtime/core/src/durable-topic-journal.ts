@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { types as utilTypes } from "node:util";
 import {
@@ -600,4 +601,5 @@ export async function runDurableTopicJournalWithStore(
 		return uncertain();
 	}
 }
+
 /* oxlint-enable anti-slop/no-runtime-typeof */
