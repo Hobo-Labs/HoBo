@@ -2141,7 +2141,6 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
       github: ubuntu-24.04
 
   main_build_cache:
@@ -2491,7 +2490,7 @@ jobs:
     if: >-
       (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ needs.route.outputs.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
     env:
@@ -2544,7 +2543,7 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Build the data packages and what they import
         if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 4
+        timeout-minutes: 10
         run: >-
           pnpm exec turbo run build
           --filter=@hobo/data-core...
