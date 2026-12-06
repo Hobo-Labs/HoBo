@@ -337,11 +337,15 @@ describe("existing external dependency mapping", () => {
 	});
 	it("bounds an uninterruptible check and refuses overlapping retries", async () => {
 		let checks = 0;
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
 		const external = existingExternalConnection("Example.External", {
 			check: Effect.suspend(() => {
 				checks++;
 				return checks === 1
-					? Effect.uninterruptible(Effect.sleep(250))
+					? Effect.uninterruptible(Effect.promise(() => gate))
 					: Effect.void;
 			}),
 			timeoutMs: 20,
@@ -369,15 +373,23 @@ describe("existing external dependency mapping", () => {
 				() => "success",
 				() => "unavailable",
 			);
-			expect(
-				await Promise.race([
-					first,
-					new Promise((resolve) => setTimeout(() => resolve("stalled"), 150)),
-				]),
-			).toBe("unavailable");
-			await expect(deploy("overlap")).rejects.toBeDefined();
-			expect(checks).toBe(1);
-			await new Promise((resolve) => setTimeout(resolve, 300));
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			try {
+				expect(
+					await Promise.race([
+						first,
+						new Promise((resolve) => {
+							timer = setTimeout(() => resolve("stalled"), 2000);
+						}),
+					]),
+				).toBe("unavailable");
+				await expect(deploy("overlap")).rejects.toBeDefined();
+				expect(checks).toBe(1);
+			} finally {
+				if (timer !== undefined) clearTimeout(timer);
+				release();
+			}
+			await new Promise<void>((resolve) => setImmediate(resolve));
 			const recovered = await deploy("recovered");
 			await recovered.destroy();
 			expect(checks).toBeGreaterThan(1);
