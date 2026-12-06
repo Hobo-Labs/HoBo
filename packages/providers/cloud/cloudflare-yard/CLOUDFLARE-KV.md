@@ -1,11 +1,12 @@
 # Cloudflare eventual KV for JavaScript Workers
 
 This opt-in target mapping supports a limited, eventual-consistency subset of
-KV for JavaScript Worker entrypoints. It does not implement HoBo's WASI guest
-store or the `kv.key-value/v1` conformance profile. A target cannot accept a
-Bindle that requires WASI or the complete KV profile on the strength of this
-mapping. In particular, HoBo's inferred HTTP requirement includes `wasm`; use
-explicit requirements that a trusted host can assess truthfully.
+KV for JavaScript Workers and supplies an asynchronous WIT host for a separately
+verified component runtime. It does not instantiate components or implement the
+complete `kv.key-value/v1` conformance profile. A target cannot accept a Bindle
+that requires the complete profile on the strength of this mapping. In
+particular, HoBo's inferred HTTP requirement includes `wasm`; use explicit
+requirements that a trusted host can assess truthfully.
 
 An application can declare a provider-neutral Bindle and construct a
 Cloudflare-specific adapter view. Apply the choice with
