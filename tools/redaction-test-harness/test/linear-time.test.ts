@@ -21,6 +21,7 @@ import {
 	type Growth,
 	grewLinearly,
 	HANG_BACKSTOP_MS,
+	holdToBackstop,
 	logLogSlope,
 	MAX_REPEAT,
 	MissingCpuClockError,
@@ -211,16 +212,31 @@ describe("measureGrowth", () => {
 	});
 
 	it("stops at the first run past the backstop", () => {
-		let now = 0;
-		vi.spyOn(performance, "now").mockImplementation(() => {
-			now += HANG_BACKSTOP_MS + 1;
-			return now;
+		let cpu = 0;
+		vi.spyOn(process, "threadCpuUsage").mockImplementation(() => {
+			cpu += (HANG_BACKSTOP_MS + 1) * 1000;
+			return { user: cpu, system: 0 };
 		});
 		const run = vi.fn();
 		expect(() => measureGrowth(run, repeatedTo("a"))).toThrow(
 			OperationHangError,
 		);
 		expect(run).toHaveBeenCalledTimes(1);
+	});
+
+	it("holds a call's CPU time, not its wall time, to the backstop", () => {
+		expect(() => holdToBackstop(4096, HANG_BACKSTOP_MS)).not.toThrow();
+		expect(() => holdToBackstop(4096, HANG_BACKSTOP_MS + 1)).toThrow(
+			/4096 characters took 20001 ms of CPU/u,
+		);
+		let now = 0;
+		vi.spyOn(performance, "now").mockImplementation(() => {
+			now += HANG_BACKSTOP_MS + 1;
+			return now;
+		});
+		expect(() => measureGrowth(() => {}, repeatedTo("a"))).not.toThrow(
+			OperationHangError,
+		);
 	});
 });
 
