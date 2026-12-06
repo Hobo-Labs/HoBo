@@ -201,6 +201,8 @@ dispatch, disclosure and check decisions. It abstracts the host verifier and
 provider behavior and does not prove the TypeScript implementation. The
 `ExternalCheckCapacity` model separately checks the single outstanding check
 slot across dispatch, timeout and completion; it abstracts the effect runtime.
+`ExternalAdmission` checks a bounded budget or explicitly authorized unpriced
+decision before a check, assuming the host and admission authority act as modeled.
 
 Create a target with `alchemyTarget({ targetId, tenantId, stackName, stage,
 programResourceId, sourceDigest, inventoryEvidenceRef, resources })`. Each
