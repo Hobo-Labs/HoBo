@@ -196,7 +196,7 @@ export function createRivetBindleBucketMappers<Requirements>(
 			bindsEntrypoint: true,
 			limitations: Object.freeze([
 				"Only the captured application and its one asynchronous bucket dependency share this verified pool.",
-				"Blob events, presigned URLs, streaming and the synchronous WASI blobstore are not implemented.",
+				"Blob events, presigned URLs and streaming are not implemented.",
 			]),
 			validateGraph,
 			validate: (
@@ -231,7 +231,7 @@ export function createRivetBindleBucketMappers<Requirements>(
 		limitations: Object.freeze([
 			"Bucket objects share the application's verified DurableObject pool; host namespace isolation, storage bounds and pricing coverage are required.",
 			"Object bodies are limited to 20,480 bytes; names and content types are limited to 512 bytes.",
-			"Blob events, presigned URLs, streaming and the synchronous WASI blobstore are not implemented; reconcile unknown mutations before retrying.",
+			"Blob events, presigned URLs and streaming are not implemented; reconcile unknown mutations before retrying.",
 		]),
 		validateGraph,
 		validate: validateBucket,

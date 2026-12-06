@@ -15,7 +15,7 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 	service: "No attested Rivet service source was supplied.",
 	kv: "No verified Rivet key-value mapper was supplied; the standalone actor alone does not bind a scoped Bindle dependency.",
 	bucket:
-		"No verified Rivet bucket mapper was supplied. The optional bounded object mapper does not provide blob events, presigned URLs or the synchronous WASI blobstore.",
+		"No verified Rivet bucket mapper was supplied. The optional bounded object mapper does not provide blob events, presigned URLs or streaming.",
 	queue:
 		"No verified Rivet byte-and-attribute WIT queue mapper was supplied. The standalone JSON queue alone does not provide that binding.",
 	topic:

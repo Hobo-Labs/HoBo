@@ -226,7 +226,7 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 			supportedOperations: ["get", "set"],
 			unsupportedOperations: ["delete"],
 		});
-		expect(support?.reason).toContain("synchronous WASI");
+		expect(support?.reason).toContain("async-capable host");
 		const invalidAllow = ["get", "delete"];
 		Object.defineProperty(invalidAllow, "every", { value: () => true });
 		Object.defineProperty(invalidAllow, "includes", { value: () => true });
