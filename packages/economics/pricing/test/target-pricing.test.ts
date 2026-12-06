@@ -253,6 +253,35 @@ describe("whole-target pricing contract", () => {
 		).toEqual(result);
 	});
 
+	it("reports a supplied zero-price model as quoted and absent pricing as unavailable", () => {
+		const target = inventory();
+		const zero = assessTargetPricing(target, fixedTargetModel(fixedModel("0")));
+		const unknown = assessTargetPricing(
+			target,
+			targetPricingUnavailable("no model"),
+		);
+		expect(zero).toMatchObject({
+			quote: { ok: true, quote: { incremental: { billed: { decimal: "0" } } } },
+			providerCoverage: {
+				basis: "declared-inventory",
+				providers: [
+					{
+						providerId: "sandbox",
+						status: "quoted",
+						model: { source: "developer-supplied" },
+					},
+				],
+			},
+		});
+		expect(unknown).toMatchObject({
+			quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
+			providerCoverage: {
+				basis: "declared-inventory",
+				providers: [{ providerId: "sandbox", status: "unavailable" }],
+			},
+		});
+	});
+
 	it("identifies missing and ambiguous bindings without claiming a partial provider quote", () => {
 		const target = inventory();
 		const baseResource = target.resources[0];
