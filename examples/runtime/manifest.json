@@ -1,7 +1,7 @@
 {
   "schemaVersion": "hobo.browser-wit-runtime/v1",
   "entryModule": "station.js",
-  "componentDigest": "sha256:14580f48fe04ec062a520c18a8f38badca31df16ef66514797c8582b95e5aefd",
+  "componentDigest": "sha256:5b191115ab5434ef0a1deee3dc67435b9aa1cfcee72978512b9b3621f138bf32",
   "witWorld": "hobo:try/browser-station@0.1.0",
   "toolchain": {
     "jco": "1.24.3",
@@ -16,8 +16,8 @@
     "station.js"
   ],
   "assetDigests": {
-    "station.core.wasm": "sha256:59d9d2acd808a08ea3ed3b04fb5683baad23b346178acbf7e0fa7bdce86040f1",
+    "station.core.wasm": "sha256:88eedb91d27a1bc5365d858e8ecbc4595824bd2acc0dc25d9dd0666771419927",
     "station.js": "sha256:2a216981017ed695776273f4ba090153b3327210552b1eb699d05bb05e56cc56",
-    "station.component.wasm": "sha256:14580f48fe04ec062a520c18a8f38badca31df16ef66514797c8582b95e5aefd"
+    "station.component.wasm": "sha256:5b191115ab5434ef0a1deee3dc67435b9aa1cfcee72978512b9b3621f138bf32"
   }
 }
