@@ -391,15 +391,45 @@ them.
 
 `pnpm run build` covers `./packages/**`, `./apps/*` and `./tools/*` — every
 `packages/<family>/<member>` library, every deployable app and every internal
-tool. `pnpm run test` / `test:unit` is one turbo graph over
+tool — in one compiler process (see "One compiler pass" below). `pnpm run test` / `test:unit` is one turbo graph over
 exactly the root `test/` Vitest set: four root shards hashed by file, with a
 shared turbo dependency on the builds the root tests import. Production `packages/**` suites stay in Workspace
 tests, and `scripts/test/` stays in `test:scripts`. An unchanged unit run pays
 only turbo's hashing and log replay.
 
+### One compiler pass
+
+Every package `build` script compiles with `tsrs -p <tsconfig>`: tsrs is the
+Rust port of the TypeScript 7 compiler (Oxc project), type-checks like `tsc`,
+and emits the same JavaScript byte for byte. `pnpm run build` does not start a
+compiler per package. `scripts/dev/build-workspace.mts` reads the package graph
+(workspace dependencies plus the explicit `<pkg>#build` edges in `turbo.json`),
+writes one composite wrapper per build tsconfig under the package's
+`node_modules/.cache/hobo-build/`, and runs a single `tsrs -b` over all of
+them. Script steps around the compile run where the script puts them: a
+generator before it (after its dependencies are compiled, including those
+reached through a package with no build of its own, as `apps/site` reaches
+`@hobo/cloud-browser-wasm` through `@hobo/example-try-site`), a bundler after,
+plus any `prebuild` / `postbuild`.
+
+On a four-core box, the `@hobo/cli` closure (141 tasks) measured: 329s for
+the former `turbo run build --concurrency=1` with `tsc`; 36s through turbo
+with `tsrs` per package, where pnpm and process start-up dominate; 6.7s for
+`pnpm run build -- --filter @hobo/cli` cold, type-checked; about 2s when
+nothing changed, nearly all of it the packages' own generator and bundler
+steps (the compile alone is 0.3s). `--no-check` skips type checking for a dev
+loop; `typecheck` remains the gate. `--clean` drops the incremental state.
+A build whose output directory was deleted has its build info discarded first,
+since `tsrs -b` otherwise trusts it and emits nothing.
+
+tsrs reports declarations it cannot name portably (TS2883) that `tsc` and
+`tsgo` emit silently with a path into another package's `node_modules`. Fix
+the cause — two resolutions of one dependency, or a missing dependency — or
+annotate the export with a type its package can name.
+
 ### One build graph, not two
 
-Turbo owns the build graph. `tasks.build.dependsOn` is `["^build"]`, so a
+Turbo owns the per-package build graph and its cache. `tasks.build.dependsOn` is `["^build"]`, so a
 package's workspace dependencies are already built — and cached — before its
 own build runs, and `tasks.test.dependsOn` is `["build"]`, so a package's own
 dist is there before its tests run.
