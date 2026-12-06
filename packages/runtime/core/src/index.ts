@@ -47,6 +47,16 @@ export {
 } from "./errors.js";
 export type { JsonBag, JsonObject, JsonValue } from "./json.js";
 export {
+	createWebSocketSessions,
+	type WebSocketAttachOutcome,
+	type WebSocketConnection,
+	type WebSocketFrame,
+	type WebSocketSendOutcome,
+	type WebSocketSessionLimits,
+	type WebSocketSubscribeOutcome,
+	type WebSocketTransport,
+} from "./websocket-sessions.js";
+export {
 	type PlacementResolved,
 	type ResolveActorPlacementInput,
 	resolveActorPlacement,

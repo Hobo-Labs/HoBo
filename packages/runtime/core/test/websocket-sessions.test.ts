@@ -1,0 +1,130 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	createWebSocketSessions,
+	type WebSocketConnection,
+} from "../src/websocket-sessions.js";
+
+const limits = {
+	connections: 2,
+	topicsPerConnection: 1,
+	frameBytes: 4,
+	inFlight: 2,
+	sendTimeoutMs: 50,
+};
+const transport = () => ({
+	send: vi.fn(async (_frame: string | Uint8Array) => {}),
+});
+function attach(
+	hub: ReturnType<typeof createWebSocketSessions>,
+	id: string,
+	socket = transport(),
+): WebSocketConnection {
+	const result = hub.attach(id, socket);
+	if (result.kind !== "attached")
+		throw new Error(`attach failed: ${result.kind}`);
+	return result.connection;
+}
+afterEach(() => vi.useRealTimers());
+describe("bounded WebSocket sessions", () => {
+	it("enforces connection and topic bounds and invalidates stale handles", () => {
+		const hub = createWebSocketSessions(limits);
+		const first = attach(hub, "one");
+		expect(hub.attach("one", transport())).toEqual({ kind: "duplicate-id" });
+		const second = attach(hub, "two");
+		expect(hub.attach("three", transport())).toEqual({
+			kind: "capacity-exceeded",
+		});
+		expect(hub.subscribe(first, "room")).toBe("subscribed");
+		expect(hub.subscribe(first, "room")).toBe("subscribed");
+		expect(hub.subscribe(first, "other")).toBe("capacity-exceeded");
+		expect(hub.unsubscribe(first, "room")).toBe("unsubscribed");
+		expect(hub.unsubscribe(first, "room")).toBe("unsubscribed");
+		expect(hub.subscribe(first, "other")).toBe("subscribed");
+		expect(hub.subscribe(second, "")).toBe("invalid-topic");
+		expect(hub.detach(first)).toBe(true);
+		const replacement = attach(hub, "one");
+		expect(hub.detach(first)).toBe(false);
+		expect(hub.subscribe(first, "room")).toBe("closed");
+		expect(hub.subscribe(replacement, "room")).toBe("subscribed");
+	});
+	it("captures limits at construction and measures UTF-8 frame bytes", async () => {
+		const mutable = { ...limits };
+		const hub = createWebSocketSessions(mutable);
+		mutable.frameBytes = 100;
+		const socket = transport();
+		const connection = attach(hub, "one", socket);
+		expect(await hub.send(connection, "😀a")).toBe("invalid-frame");
+		expect(await hub.send(connection, "😀")).toBe("accepted");
+		expect(socket.send).toHaveBeenCalledWith("😀");
+	});
+	it("broadcasts to the subscription snapshot and reports each transport result", async () => {
+		const hub = createWebSocketSessions(limits);
+		const firstSocket = transport();
+		const secondSocket = {
+			send: vi.fn(async () => {
+				throw new Error("socket closed");
+			}),
+		};
+		const first = attach(hub, "one", firstSocket);
+		const second = attach(hub, "two", secondSocket);
+		hub.subscribe(first, "room");
+		hub.subscribe(second, "room");
+		expect(await hub.broadcast("room", "hi")).toEqual({
+			kind: "completed",
+			outcomes: [
+				{ connection: first, outcome: "accepted" },
+				{ connection: second, outcome: "unknown" },
+			],
+		});
+		expect(await hub.broadcast("missing", "hi")).toEqual({
+			kind: "completed",
+			outcomes: [],
+		});
+		expect(await hub.broadcast("", "hi")).toEqual({ kind: "invalid-topic" });
+	});
+	it("copies binary frames before dispatch", async () => {
+		const hub = createWebSocketSessions(limits);
+		const socket = transport();
+		const connection = attach(hub, "one", socket);
+		const bytes = new Uint8Array([1, 2]);
+		const pending = hub.send(connection, bytes);
+		bytes[0] = 9;
+		expect(await pending).toBe("accepted");
+		expect(socket.send).toHaveBeenCalledWith(new Uint8Array([1, 2]));
+	});
+	it("reports timeouts as unknown and bounds unresolved transport work", async () => {
+		vi.useFakeTimers();
+		const hub = createWebSocketSessions({ ...limits, inFlight: 1 });
+		let finish: () => void = () => {};
+		const socket = {
+			send: vi.fn(
+				() =>
+					new Promise<void>((resolve) => {
+						finish = resolve;
+					}),
+			),
+		};
+		const connection = attach(hub, "one", socket);
+		const pending = hub.send(connection, "hi");
+		await Promise.resolve();
+		expect(await hub.send(connection, "hi")).toBe("capacity-exceeded");
+		await vi.advanceTimersByTimeAsync(50);
+		expect(await pending).toBe("unknown");
+		expect(await hub.send(connection, "hi")).toBe("capacity-exceeded");
+		finish();
+		await vi.advanceTimersByTimeAsync(0);
+		const next = hub.send(connection, "hi");
+		await Promise.resolve();
+		finish();
+		expect(await next).toBe("accepted");
+	});
+	it("does not dispatch a frame after the connection is detached", async () => {
+		const hub = createWebSocketSessions(limits);
+		const socket = transport();
+		const connection = attach(hub, "one", socket);
+		const pending = hub.send(connection, "hi");
+		hub.detach(connection);
+		expect(await pending).toBe("closed");
+		expect(socket.send).not.toHaveBeenCalled();
+	});
+});
