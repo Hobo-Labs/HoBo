@@ -18,15 +18,55 @@ import type { AwsTopicSubscriptionRequest } from "./aws-scoped-topic.js";
 const apply = Reflect.apply;
 const includes = Array.prototype.includes;
 const freeze = Object.freeze;
+const mapGet = Map.prototype.get;
+const mapSet = Map.prototype.set;
 
 export function createAwsTopicWitScope(options: {
-	readonly port: DurableMessaging;
-	readonly topic: string;
-	readonly allow: readonly string[];
+	readonly members: readonly {
+		readonly port: DurableMessaging;
+		readonly topic: string;
+		readonly allow: readonly string[];
+		readonly current: (request?: AwsTopicSubscriptionRequest) => boolean;
+	}[];
 	readonly lifecycle: DurableMessagingLifecycle;
-	readonly current: (request?: AwsTopicSubscriptionRequest) => boolean;
 }) {
-	const { port, topic, allow, lifecycle, current } = options;
+	const { members, lifecycle } = options;
+	const first = members[0];
+	if (!first) throw new Error("topic bus is empty");
+	const byTopic = new Map<string, (typeof members)[number]>();
+	for (let index = 0; index < members.length; index++) {
+		const member = members[index];
+		if (!member || apply(mapGet, byTopic, [member.topic]))
+			throw new Error("topic bus is invalid");
+		apply(mapSet, byTopic, [member.topic, member]);
+	}
+	const select = (topic: string) => {
+		const member: (typeof members)[number] | undefined = apply(
+			mapGet,
+			byTopic,
+			[topic],
+		);
+		if (!member) throw new Error("topic is unavailable");
+		return member.port;
+	};
+	const port: DurableMessaging = {
+		limits: first.port.limits,
+		ensureTopic: (input) => select(input.topic).ensureTopic(input),
+		ensureSubscription: (input) =>
+			select(input.subscription.topic).ensureSubscription(input),
+		publish: (input) => select(input.topic).publish(input),
+		consume: (input) => select(input.topic).consume(input),
+		ack: (input) => select(input.topic).ack(input),
+		nack: (input) => select(input.topic).nack(input),
+		compact: (input) => select(input.topic).compact(input),
+		events: (input) => first.port.events(input),
+	};
+	freeze(port);
+	const current = () => {
+		for (let index = 0; index < members.length; index++)
+			if (!members[index]?.current()) return false;
+		return true;
+	};
 	const limitsGrant = createDurableMessagingLimitsGrant();
 	const portMetadataGrant = createDurableMessagingPortMetadataGrant({
 		port,
@@ -34,9 +74,15 @@ export function createAwsTopicWitScope(options: {
 		verify: () => current(),
 	});
 	const authorize = (request: DurableMessagingAuthorization): boolean => {
-		if (request.topic !== topic) return false;
+		const member: (typeof members)[number] | undefined = apply(
+			mapGet,
+			byTopic,
+			[request.topic],
+		);
+		if (!member) return false;
+		const { topic, allow } = member;
 		if (request.method === "publish")
-			return apply(includes, allow, ["publish"]) && current();
+			return apply(includes, allow, ["publish"]) && member.current();
 		if (!apply(includes, allow, ["subscribe"])) return false;
 		if (request.operation === undefined || request.consumerGroup === undefined)
 			return false;
@@ -133,7 +179,7 @@ export function createAwsTopicWitScope(options: {
 				default:
 					return false;
 			}
-			return current(freeze(scoped));
+			return member.current(freeze(scoped));
 		} catch {
 			return false;
 		}

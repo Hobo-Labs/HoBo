@@ -306,7 +306,8 @@ destination. All bus members use one table, and the HTTP source refuses members 
 environment names different tables; pricing covers that table once.
 For an asynchronous Wasm component, use
 `awsHttpBindings(context).topicWit("events")` as its messaging host. Each host
-is scoped to the selected topic and request; it checks the same publish and
+is scoped to the request and the application's declared members of the selected
+bus; calls for undeclared topics are denied. It checks the same publish and
 subscription grants as `topic(...)`, including subscription details before
 dispatch and disclosure. Provisioning and instance-wide administration remain
 host responsibilities. The host is revoked when the HTTP request finishes.

@@ -2463,7 +2463,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 							});
 							const wit = binding.topicWit("events");
 							retainedTopicHost = wit;
-							const witCached = binding.topicWit("events") === wit;
+							const witCached =
+								binding.topicWit("events") === wit &&
+								binding.topicWit("dead") === wit;
 							const witOperation = () => {
 								const value = freshOp();
 								return { id: value.id, expiresAtMs: BigInt(value.expiresAtMs) };
@@ -2472,6 +2474,16 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								operation: witOperation(),
 								topic: "events",
 								message: { ...message, id: "wit-event" },
+							});
+							const witPublishedDead = await wit.publish({
+								operation: witOperation(),
+								topic: "dead",
+								message: { ...message, id: "wit-dead" },
+							});
+							const witMissing = await wit.publish({
+								operation: witOperation(),
+								topic: "missing",
+								message: { ...message, id: "wit-missing" },
 							});
 							const witDenied = await wit.consume({
 								operation: witOperation(),
@@ -2501,6 +2513,8 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								rejected,
 								deadDelivery,
 								witPublished: witPublished.tag,
+								witPublishedDead: witPublishedDead.tag,
+								witMissing: witMissing.tag,
 								witDenied: witDenied.tag,
 								witConsumed: witConsumed.tag,
 								witCached,
@@ -2592,6 +2606,8 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					],
 				},
 				witPublished: "committed",
+				witPublishedDead: "committed",
+				witMissing: "unknown",
 				witDenied: "unknown",
 				witConsumed: "committed",
 				witCached: true,

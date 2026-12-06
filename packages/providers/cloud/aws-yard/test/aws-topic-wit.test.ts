@@ -56,20 +56,24 @@ it("checks the complete subscription claim before dispatch and disclosure", asyn
 	};
 	const checks: string[] = [];
 	const scope = createAwsTopicWitScope({
-		port,
-		topic: "orders",
-		allow: ["publish", "subscribe"],
 		lifecycle: createDurableMessagingLifecycle(),
-		current: (request) => {
-			if (!request) return true;
-			checks.push(request.kind);
-			return (
-				request.kind === "ensure-subscription" &&
-				request.input.subscription.consumerGroup === "workers" &&
-				request.input.subscription.deadLetterTopic === "dead" &&
-				allowDisclosure
-			);
-		},
+		members: [
+			{
+				port,
+				topic: "orders",
+				allow: ["publish", "subscribe"],
+				current: (request) => {
+					if (!request) return true;
+					checks.push(request.kind);
+					return (
+						request.kind === "ensure-subscription" &&
+						request.input.subscription.consumerGroup === "workers" &&
+						request.input.subscription.deadLetterTopic === "dead" &&
+						allowDisclosure
+					);
+				},
+			},
+		],
 	});
 	expect(
 		(await scope.host.ensureSubscription({ operation, subscription })).tag,
@@ -152,17 +156,21 @@ it("passes consume, acknowledgement and rejection details to the verifier", asyn
 	};
 	const requests: AwsTopicSubscriptionRequest[] = [];
 	const scope = createAwsTopicWitScope({
-		port,
-		topic: "orders",
-		allow: ["subscribe"],
 		lifecycle: createDurableMessagingLifecycle(),
-		current: (request) => {
-			if (request) {
-				requests.push(request);
-				return false;
-			}
-			return true;
-		},
+		members: [
+			{
+				port,
+				topic: "orders",
+				allow: ["subscribe"],
+				current: (request) => {
+					if (request) {
+						requests.push(request);
+						return false;
+					}
+					return true;
+				},
+			},
+		],
 	});
 	const receipt = {
 		operation,
@@ -220,5 +228,101 @@ it("passes consume, acknowledgement and rejection details to the verifier", asyn
 		},
 	]);
 	expect(unsupported).not.toHaveBeenCalled();
+	scope.revoke();
+});
+
+it("routes each bus member with its own grants and withdraws the shared scope", async () => {
+	const unsupported = async () => {
+		throw new Error("unexpected call");
+	};
+	const makePort = () => {
+		const publish = vi.fn<DurableMessaging["publish"]>(async ({ message }) => ({
+			status: "committed",
+			value: { messageId: message.id, sequence: 1 },
+		}));
+		const consume = vi.fn<DurableMessaging["consume"]>(async () => ({
+			status: "committed",
+			value: [],
+		}));
+		const port: DurableMessaging = {
+			limits: DURABLE_MESSAGING_LIMITS,
+			ensureTopic: unsupported,
+			ensureSubscription: unsupported,
+			publish,
+			consume,
+			ack: unsupported,
+			nack: unsupported,
+			compact: unsupported,
+			events: unsupported,
+		};
+		return { port, publish, consume };
+	};
+	const orders = makePort();
+	const dead = makePort();
+	let active = true;
+	const scope = createAwsTopicWitScope({
+		lifecycle: createDurableMessagingLifecycle(),
+		members: [
+			{
+				port: orders.port,
+				topic: "orders",
+				allow: ["publish"],
+				current: () => true,
+			},
+			{
+				port: dead.port,
+				topic: "dead",
+				allow: ["subscribe"],
+				current: () => active,
+			},
+		],
+	});
+	const message = {
+		id: "message-1",
+		subject: "created",
+		payload: new Uint8Array([1]),
+		attributes: [],
+	};
+	expect(
+		(await scope.host.publish({ operation, topic: "orders", message })).tag,
+	).toBe("committed");
+	expect(
+		(await scope.host.publish({ operation, topic: "dead", message })).tag,
+	).toBe("unknown");
+	expect(
+		(await scope.host.publish({ operation, topic: "missing", message })).tag,
+	).toBe("unknown");
+	expect(
+		(
+			await scope.host.consume({
+				operation,
+				topic: "dead",
+				consumerGroup: "workers",
+				maxMessages: 1,
+				visibilityTimeoutMs: 10n,
+			})
+		).tag,
+	).toBe("committed");
+	expect(
+		(
+			await scope.host.consume({
+				operation,
+				topic: "orders",
+				consumerGroup: "workers",
+				maxMessages: 1,
+				visibilityTimeoutMs: 10n,
+			})
+		).tag,
+	).toBe("unknown");
+	expect(orders.publish).toHaveBeenCalledTimes(1);
+	expect(dead.publish).not.toHaveBeenCalled();
+	expect(dead.consume).toHaveBeenCalledTimes(1);
+	expect(orders.consume).not.toHaveBeenCalled();
+	active = false;
+	expect(await scope.host.limits()).toEqual({ tag: "unavailable" });
+	expect(
+		(await scope.host.publish({ operation, topic: "orders", message })).tag,
+	).toBe("unknown");
+	expect(orders.publish).toHaveBeenCalledTimes(1);
 	scope.revoke();
 });

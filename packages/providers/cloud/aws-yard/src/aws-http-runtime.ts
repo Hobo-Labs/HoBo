@@ -1301,21 +1301,43 @@ export function createAwsBindleApplication<Requirements>(
 					}
 					if (selected?.claim.kind !== "topic")
 						throw new Error("topic binding is unavailable");
-					const claim = selected.claim;
+					const group = selected.claim.busTopics;
+					const members: Parameters<
+						typeof createAwsTopicWitScope
+					>[0]["members"][number][] = [];
+					const memberNames: string[] = [];
+					for (let index = 0; index < entries.length; index++) {
+						const entry = entries[index];
+						if (
+							entry?.claim.kind !== "topic" ||
+							(group.length === 0
+								? entry !== selected
+								: !samePermissions(group, entry.claim.busTopics))
+						)
+							continue;
+						const claim = entry.claim;
+						apply(arrayPush, members, [
+							{
+								port: entry.store as DurableMessaging,
+								topic: claim.topic,
+								allow: claim.allow,
+								current: (request?: AwsTopicSubscriptionRequest) =>
+									active &&
+									verifiedAll() &&
+									(request === undefined
+										? verified(claim)
+										: verified(freeze({ ...claim, request }))) &&
+									active,
+							},
+						]);
+						apply(arrayPush, memberNames, [entry.name]);
+					}
 					const scope = createAwsTopicWitScope({
-						port: selected.store as DurableMessaging,
-						topic: claim.topic,
-						allow: claim.allow,
+						members,
 						lifecycle: topicLifecycle,
-						current: (request) =>
-							active &&
-							verifiedAll() &&
-							(request === undefined
-								? verified(claim)
-								: verified(freeze({ ...claim, request }))) &&
-							active,
 					});
-					apply(mapSet, topicScopes, [name, scope]);
+					for (let index = 0; index < memberNames.length; index++)
+						apply(mapSet, topicScopes, [memberNames[index], scope]);
 					apply(arrayPush, topicScopeList, [scope]);
 					return scope.host;
 				},
