@@ -412,6 +412,35 @@ describe("multiple external dependencies", () => {
 		expect(checked).toContain("customer");
 		expect(checked).toContain("payment");
 	});
+	it("rejects swapped connections before either check is dispatched", () => {
+		let checks = 0;
+		const customer = existingExternalConnection("Example.Customer", {
+			check: Effect.sync(() => {
+				checks++;
+			}),
+			timeoutMs: 1000,
+			verify: (claim) => claim.resourceName === "customer",
+		});
+		const payment = existingExternalConnection("Example.Payment", {
+			check: Effect.sync(() => {
+				checks++;
+			}),
+			timeoutMs: 1000,
+			verify: (claim) => claim.resourceName === "payment",
+		});
+		const mapping = composeExternalConnections([
+			{ name: "customer", mapping: payment.mapping },
+			{ name: "payment", mapping: customer.mapping },
+		]);
+		const app = bindle("shop", (b) => ({
+			customer: b.external(),
+			payment: b.external(),
+		}));
+		expect(() =>
+			mapBindleToAlchemy(app, { external: mapping }, externalRequirements),
+		).toThrow("external declaration was not verified");
+		expect(checks).toBe(0);
+	});
 	it("rejects duplicate names or provider resource types and missing declarations", () => {
 		const one = existingExternalConnection("Example.One", {
 			check: Effect.void,
