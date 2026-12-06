@@ -613,6 +613,10 @@ try {
 		denied.status !== 403 ||
 		first.tag !== "committed" ||
 		first.queueTag !== "committed" ||
+		first.ordersSequence !== "1" ||
+		first.auditTag !== "committed" ||
+		first.auditMessageId !== "audit-1" ||
+		first.auditSequence !== "1" ||
 		first.messageId !== "order-1" ||
 		JSON.stringify(second) !== JSON.stringify(first)
 	)

@@ -70,12 +70,14 @@ const transport = {
 const shop = bindle("shop", (b) => {
 	const jobs = b.queue().allow("enqueue");
 	const orders = b.topic().allow("publish");
+	const audit = b.topic().allow("publish");
 	return {
 		orders,
+		audit,
 		jobs,
 		web: b[applicationKind]()
 			.with(sessionReplay({ enabled: false }))
-			.dependsOn(orders, jobs),
+			.dependsOn(orders, audit, jobs),
 	};
 });
 const binding = {
@@ -112,12 +114,19 @@ export const composition = createRivetBindleMessagingApplication({
 		applicationName: "web",
 		resources: shop.resources,
 		edges: shop.edges,
-		bindings: [{ resourceName: "orders", topic: "orders", subscriptions: [] }],
+		bindings: [
+			{ resourceName: "orders", topic: "orders", subscriptions: [] },
+			{ resourceName: "audit", topic: "audit", subscriptions: [] },
+		],
 	},
 	operations: [
 		{
 			topic: "orders",
 			operation: durableMessagingOperation(expiry, "topicorders12345"),
+		},
+		{
+			topic: "audit",
+			operation: durableMessagingOperation(expiry, "topicaudit123456"),
 		},
 	],
 	hostOptions: (port) => {
@@ -161,6 +170,22 @@ export const composition = createRivetBindleMessagingApplication({
 				attributes: [],
 			},
 		});
+		const auditOperation = durableMessagingOperation(
+			expiry,
+			"publishaudit1234",
+		);
+		const audit = await topics.topic("audit").publish({
+			operation: {
+				id: auditOperation.id,
+				expiresAtMs: BigInt(auditOperation.expiresAtMs),
+			},
+			message: {
+				id: "audit-1",
+				subject: "recorded",
+				payload: new Uint8Array([8]),
+				attributes: [],
+			},
+		});
 		const enqueued = await queues.queue("jobs").enqueue({
 			operation: {
 				id: `v1.${expiry}.queuenonce123456`,
@@ -176,6 +201,12 @@ export const composition = createRivetBindleMessagingApplication({
 			queueTag: enqueued.tag,
 			tag: result.tag,
 			messageId: result.tag === "committed" ? result.val.messageId : null,
+			ordersSequence:
+				result.tag === "committed" ? String(result.val.sequence) : null,
+			auditTag: audit.tag,
+			auditMessageId: audit.tag === "committed" ? audit.val.messageId : null,
+			auditSequence:
+				audit.tag === "committed" ? String(audit.val.sequence) : null,
 		});
 	},
 });
