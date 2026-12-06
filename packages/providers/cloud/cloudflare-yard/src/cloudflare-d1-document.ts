@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type */
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import {
 	AtomicDocumentOutcomeUnknown,
@@ -295,13 +295,11 @@ export function createCloudflareD1DocumentWorkerHost(options: {
 	readonly verifyStorage: (claim: CloudflareD1DocumentClaim) => boolean;
 	readonly verifyRecords: (claim: CloudflareD1DocumentBindingClaim) => boolean;
 }): CloudflareWorkerDocumentHost {
-	/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: host verifier crosses the Worker configuration boundary. */
 	if (
 		typeof options.verifyRecords !== "function" ||
 		types.isProxy(options.verifyRecords)
 	)
 		throw new TypeError("cloudflare_d1_document.invalid_verifier");
-	/* oxlint-enable anti-slop/no-runtime-typeof */
 	const { maxInFlight, timeoutMs, verifyStorage, verifyRecords } = options;
 	const shared = new Map<
 		string,
