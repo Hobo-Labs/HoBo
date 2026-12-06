@@ -353,6 +353,18 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			},
 		} satisfies RivetTopiclessMessagingOptions;
 		const topicless = createRivetBindleMessagingApplication(topiclessOptions);
+		const changedGraph = { ...topiclessOptions.bindle };
+		const capturedIdentity = createRivetBindleMessagingApplication({
+			...topiclessOptions,
+			bindle: changedGraph,
+			verifyScope: () => {
+				changedGraph.bindleName = "other";
+				return true;
+			},
+		});
+		expect(
+			inspectRivetBindleMessagingApplication(capturedIdentity)?.bindleName,
+		).toBe("shop");
 		expect(() =>
 			createRivetBindleMessagingApplication({
 				...topiclessOptions,

@@ -495,6 +495,8 @@ export function createRivetBindleMessagingApplication(
 		"edges",
 		"bindings",
 	]);
+	const bindleName = topicOptions.bindle.bindleName;
+	const applicationName = topicOptions.bindle.applicationName;
 	const scheduleGrants = compileBindleScheduleGrants(topicOptions.bindle);
 	if (
 		!Array.isArray(schedules) ||
@@ -531,7 +533,7 @@ export function createRivetBindleMessagingApplication(
 	}
 	const grants = compileBindleQueueGrants(topicOptions.bindle);
 	const topicGrants = compileBindleTopicGrants({
-		applicationName: topicOptions.bindle.applicationName,
+		applicationName,
 		resources: topicOptions.bindle.resources,
 		edges: topicOptions.bindle.edges,
 		bindings: topicOptions.bindle.bindings,
@@ -729,7 +731,7 @@ export function createRivetBindleMessagingApplication(
 		if (
 			!isRivetDocumentRecordBinding(document) ||
 			document.actorName !== topicOptions.actorName ||
-			document.bindleName !== topicOptions.bindle.bindleName ||
+			document.bindleName !== bindleName ||
 			includesBounded(actors, document.document.actorName)
 		)
 			return invalid();
@@ -753,7 +755,7 @@ export function createRivetBindleMessagingApplication(
 		if (
 			!isRivetKvRecordBinding(binding) ||
 			binding.actorName !== topicOptions.actorName ||
-			binding.bindleName !== topicOptions.bindle.bindleName ||
+			binding.bindleName !== bindleName ||
 			includesBounded(actors, binding.storage.actorName)
 		)
 			return invalid();
@@ -779,7 +781,7 @@ export function createRivetBindleMessagingApplication(
 		if (
 			!isRivetBucketRecordBinding(binding) ||
 			binding.actorName !== topicOptions.actorName ||
-			binding.bindleName !== topicOptions.bindle.bindleName ||
+			binding.bindleName !== bindleName ||
 			includesBounded(actors, binding.storage.actorName)
 		)
 			return invalid();
@@ -875,7 +877,7 @@ export function createRivetBindleMessagingApplication(
 		const verifyScope = topiclessSnapshot.verifyScope;
 		const authorizeHttp = topiclessSnapshot.authorize;
 		if (
-			topicOptions.actorName !== topicOptions.bindle.applicationName ||
+			topicOptions.actorName !== applicationName ||
 			typeof verifyScope !== "function" ||
 			types.isProxy(verifyScope) ||
 			typeof authorizeHttp !== "function" ||
@@ -968,8 +970,8 @@ export function createRivetBindleMessagingApplication(
 		schedules: schedulesHost,
 	});
 	const capture = {
-		bindleName: topicOptions.bindle.bindleName,
-		applicationName: topicOptions.bindle.applicationName,
+		bindleName,
+		applicationName,
 		topics: topicGrants,
 		documents: Object.freeze(capturedDocuments),
 		kv: Object.freeze(capturedKv),
