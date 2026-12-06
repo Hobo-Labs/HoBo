@@ -8,6 +8,7 @@ import {
 	ensureGitHubRelease,
 	previousSeriesTag,
 	RELEASE_BODY_LIMIT,
+	releaseTagSeriesPrefix,
 	type ReleaseApiRequest,
 	releaseNotesWithinLimit,
 } from "../release/create-github-release.mts";
@@ -283,7 +284,7 @@ describe("GitHub Release", () => {
 		).resolves.toBe("created");
 		expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
 			"GET https://api.github.com/repos/Hobo-Labs/HoBo/releases/tags/v0.0.0-alpha.122",
-			"GET https://api.github.com/repos/Hobo-Labs/HoBo/git/matching-refs/tags/v0.0.0-alpha.",
+			"GET https://api.github.com/repos/Hobo-Labs/HoBo/git/matching-refs/tags/v",
 			"POST https://api.github.com/repos/Hobo-Labs/HoBo/releases/generate-notes",
 			"POST https://api.github.com/repos/Hobo-Labs/HoBo/releases",
 		]);
@@ -335,7 +336,7 @@ describe("GitHub Release", () => {
 		const sent = JSON.parse(calls[3]?.body ?? "{}").body as string;
 		expect(sent.length).toBeLessThanOrEqual(RELEASE_BODY_LIMIT);
 		expect(
-			sent.startsWith("## What's Changed\n_Older changes are left out"),
+			sent.startsWith("## What's Changed\n_Older changes are left out to fit"),
 		).toBe(true);
 		expect(sent).toContain("* change 3999 by @someone in #3999\n");
 		expect(sent).not.toContain("* change 0 by");
@@ -351,6 +352,56 @@ describe("GitHub Release", () => {
 		const trimmed = releaseNotesWithinLimit("x".repeat(500), 200);
 		expect(trimmed.length).toBeLessThanOrEqual(200);
 		expect(releaseNotesWithinLimit("x".repeat(500), 10).length).toBe(10);
+	});
+
+	it("keeps New Contributors whole while dropping older changes", () => {
+		const notes = [
+			"## What's Changed",
+			...Array.from({ length: 20 }, (_, i) => `* change ${i}`),
+			"",
+			"## New Contributors",
+			"* @first made their first contribution in #1",
+			"",
+			"**Full Changelog**: https://example.test/compare",
+		].join("\n");
+		const trimmed = releaseNotesWithinLimit(notes, notes.length - 20);
+		expect(trimmed.length).toBeLessThanOrEqual(notes.length - 20);
+		expect(trimmed).toContain("* @first made their first contribution in #1");
+		expect(trimmed).toContain("* change 19");
+		expect(trimmed).not.toContain("* change 0\n");
+	});
+
+	it("keeps the end of notes it cannot shorten by whole entries", () => {
+		const notes = `${"q".repeat(300)}\n* x\n${"n".repeat(300)}`;
+		const trimmed = releaseNotesWithinLimit(notes, 200);
+		expect(trimmed.length).toBeLessThanOrEqual(200);
+		expect(trimmed.startsWith("_Older changes are left out")).toBe(true);
+		expect(trimmed.endsWith("n".repeat(50))).toBe(true);
+		expect(trimmed).not.toContain("q");
+	});
+
+	it("never starts the kept end inside a character", () => {
+		const trimmed = releaseNotesWithinLimit("😀".repeat(200), 101);
+		expect(trimmed.length).toBeLessThanOrEqual(101);
+		expect(() => encodeURIComponent(trimmed)).not.toThrow();
+	});
+
+	it("finds the previous stable or SDK release", () => {
+		expect(
+			previousSeriesTag("v1.3.0", [
+				"v1.2.9",
+				"v1.2.10",
+				"v1.3.0",
+				"v1.3.0-rc.1",
+				"v1.4.0",
+			]),
+		).toBe("v1.2.10");
+		expect(previousSeriesTag("sdk-v0.4.0", ["sdk-v0.3.2", "cli-v0.3.9"])).toBe(
+			"sdk-v0.3.2",
+		);
+		expect(releaseTagSeriesPrefix("sdk-v0.4.0")).toBe("sdk-v");
+		expect(releaseTagSeriesPrefix("v0.0.0-alpha.731")).toBe("v");
+		expect(releaseTagSeriesPrefix("latest")).toBe(undefined);
 	});
 
 	it("picks the previous tag in the same series", () => {

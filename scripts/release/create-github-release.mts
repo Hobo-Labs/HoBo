@@ -1251,22 +1251,35 @@ const requestOverHttp: ReleaseApiRequest = async (url, init) => {
 
 export const RELEASE_BODY_LIMIT = 125_000;
 
+export function releaseTagSeriesPrefix(tag: string): string | undefined {
+	return /^(\D*)\d/u.exec(tag)?.[1];
+}
+
 export function previousSeriesTag(
 	tag: string,
 	tags: readonly string[],
 ): string | undefined {
-	const own = /^(.*\D)(\d+)$/u.exec(tag);
-	if (!own) return undefined;
-	const [, prefix = "", number = ""] = own;
-	let best: { readonly tag: string; readonly n: number } | undefined;
+	const tagPattern = (name: string) => name.replace(/\d+/gu, "#");
+	const numbers = (name: string) =>
+		(name.match(/\d+/gu) ?? []).map((digits) => Number(digits));
+	const before = (a: readonly number[], b: readonly number[]) => {
+		for (let i = 0; i < Math.max(a.length, b.length); i++) {
+			const x = a[i] ?? 0;
+			const y = b[i] ?? 0;
+			if (x !== y) return x < y;
+		}
+		return false;
+	};
+	const own = numbers(tag);
+	if (own.length === 0) return undefined;
+	let best: string | undefined;
 	for (const other of tags) {
-		if (!other.startsWith(prefix)) continue;
-		const rest = other.slice(prefix.length);
-		if (!/^\d+$/u.test(rest)) continue;
-		const n = Number(rest);
-		if (n < Number(number) && (!best || n > best.n)) best = { tag: other, n };
+		if (tagPattern(other) !== tagPattern(tag)) continue;
+		const theirs = numbers(other);
+		if (!before(theirs, own)) continue;
+		if (best === undefined || before(numbers(best), theirs)) best = other;
 	}
-	return best?.tag;
+	return best;
 }
 
 export function releaseNotesWithinLimit(
@@ -1275,16 +1288,20 @@ export function releaseNotesWithinLimit(
 ): string {
 	if (notes.length <= limit) return notes;
 	const marker =
-		"_Older changes are left out: GitHub caps release notes at 125,000 characters._";
+		"_Older changes are left out to fit GitHub's limit on release notes._";
 	const lines = notes.split("\n");
-	const items = lines.flatMap((line, index) =>
-		line.startsWith("* ") ? [index] : [],
-	);
-	const first = items[0];
+	let section = "";
+	const changes: number[] = [];
+	for (const [index, line] of lines.entries()) {
+		if (line.startsWith("## ")) section = line;
+		else if (line.startsWith("* ") && section !== "## New Contributors")
+			changes.push(index);
+	}
+	const first = changes[0];
 	if (first !== undefined) {
 		const dropped = new Set<number>();
 		let length = notes.length + marker.length + 1;
-		for (const index of items) {
+		for (const index of changes) {
 			if (length <= limit) break;
 			dropped.add(index);
 			length -= (lines[index]?.length ?? 0) + 1;
@@ -1301,11 +1318,10 @@ export function releaseNotesWithinLimit(
 				.join("\n");
 		}
 	}
-	const tail = `\n\n${marker}`;
-	return `${notes.slice(0, Math.max(0, limit - tail.length))}${tail}`.slice(
-		0,
-		limit,
-	);
+	const head = `${marker}\n\n`;
+	if (head.length >= limit) return marker.slice(0, limit);
+	const tail = notes.slice(notes.length - (limit - head.length));
+	return `${head}${/^[\uDC00-\uDFFF]/u.test(tail) ? tail.slice(1) : tail}`;
 }
 
 export async function ensureGitHubRelease(options: {
@@ -1330,7 +1346,7 @@ export async function ensureGitHubRelease(options: {
 		"x-github-api-version": "2022-11-28",
 	};
 	const base = `${api}/repos/${options.repository}/releases`;
-	const series = /^(.*\D)\d+$/u.exec(options.tag)?.[1];
+	const series = releaseTagSeriesPrefix(options.tag);
 	let failure = "";
 	for (let attempt = 1; attempt <= attempts; attempt++) {
 		try {
