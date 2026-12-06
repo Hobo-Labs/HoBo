@@ -962,6 +962,7 @@ describe("transient realizer blocks", () => {
 		expect(
 			isRetryableReleaseBlock(blocked("RESOLVER_CREDENTIAL_MISSING")),
 		).toBe(false);
+		expect(isRetryableReleaseBlock(blocked("reconcile-cancelled"))).toBe(true);
 		expect(
 			isRetryableReleaseBlock({
 				...blocked("RESOLVER_PROVIDER_REJECTED"),

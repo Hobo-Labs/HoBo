@@ -393,6 +393,11 @@ export function classifyRelease(
 
 export const RELEASE_RETRYABLE_BLOCK_PASSES = 5;
 
+export const RELEASE_RETRYABLE_BLOCK_CODES: ReadonlySet<string> = new Set([
+	"RESOLVER_PROVIDER_REJECTED",
+	"reconcile-cancelled",
+]);
+
 export function isRetryableReleaseBlock(
 	at: ReleaseDriveState | undefined,
 ): boolean {
@@ -401,7 +406,7 @@ export function isRetryableReleaseBlock(
 	const codes = codesOf(at.observedReasons);
 	return (
 		codes.length > 0 &&
-		codes.every((code) => code === "RESOLVER_PROVIDER_REJECTED")
+		codes.every((code) => RELEASE_RETRYABLE_BLOCK_CODES.has(code))
 	);
 }
 
