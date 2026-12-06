@@ -60,17 +60,8 @@ the owner's `HOSTINGER_API_TOKEN` only in their request header. `choose_secret_s
 `established`, an optional agent-vault summary, and an optional relay session hint —
 never which third-party vault is selected. `doctor`'s `ownerStoreSession` follows the
 same opaque shape. A host
-without form elicitation or MCP Apps (a Claude Code cloud session, for one) gets
-`owner-page`: HoBo's own page (`mcp-owner-page.ts`), which the agent publishes as a
-claude.ai Artifact with the `db` capability. The page encrypts the owner's answer in
-their browser (ECDH P-256, HKDF-SHA256, AES-256-GCM) to a one-use key that only this
-server holds, saves the sealed text to `hobo-owner-page/<page>` in the artifact's
-database, and the agent passes that text unchanged to `submit_owner_page`. HoBo opens
-it once, within 30 minutes, records the store choice and hands the store's sign-in to
-the waiting run. The agent carries only ciphertext. `choose_secret_store` with
-`channel: "page"` returns the page even where the host declares form elicitation,
-for hosts that declare it but never show the form. The page takes the store choice and
-the store's sign-in only. Successful sign-ins are sealed on disk beside the owner's
+without form elicitation or MCP Apps gets `secure-form-unavailable`: nothing is asked
+or saved. Successful sign-ins are sealed on disk beside the owner's
 write guard and restored into the next HoBo MCP, CI, or CD run for the same project
 scope. A `sign-in-needed` result carries only a refusal code, not a vendor-specific
 message.
@@ -339,8 +330,6 @@ the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
-An owner page passes its sign-in only to the selected project's store session,
-after the choice is recorded. It cannot fill another project's pending handoff.
 Changing the selection invalidates the old session and prevents an earlier
 sign-in from restoring it after the change.
 An MCP server seals that kept sign-in in the same private state directory as

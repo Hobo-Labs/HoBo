@@ -349,6 +349,23 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		simulatorBuild >= 0 && simulatorTest > simulatorBuild,
 		"official AWS emulator tests must run after their dependencies build",
 	);
+	for (const file of [
+		"cloudflare-kv-wit.test.ts",
+		"cloudflare-kv-workerd.test.ts",
+		"cloudflare-native-kv.test.ts",
+		"cloudflare-r2-wit.test.ts",
+		"cloudflare-r2-workerd.test.ts",
+		"cloudflare-storage-component-workerd.test.ts",
+	]) {
+		const index =
+			simulatorSteps?.findIndex((step) =>
+				asText(asObject(step)?.run)?.includes(file),
+			) ?? -1;
+		assert.ok(
+			index > simulatorBuild,
+			`${file} must run after dependencies build`,
+		);
+	}
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
