@@ -17,17 +17,20 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import type { BindleEntrypoint } from "../../../../core/bindles/src/types.js";
 import {
 	awsHttpBindings,
 	createAwsBindleApplication,
 } from "../src/aws-http-runtime.js";
 import { createAwsDynamoKvStore } from "../src/aws-kv.js";
 import { createAwsTopicAtomicStore } from "../src/aws-queue-atomic-store.js";
+import { withAwsDynamoDurableTopicBus } from "../src/aws-topic-bus-mapper.js";
 import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";
 
 const endpoint = process.env.HOBO_ALCHEMY_AWS_ENDPOINT;
 const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
 const tableName = process.argv[2];
+const shared = process.argv[3] === "bus";
 if (!endpoint || !caPath || !tableName)
 	throw new Error("emulator settings missing");
 const emulator = new URL(endpoint);
@@ -57,14 +60,16 @@ try {
 		`${original}\nworld bridge-test { import messaging; export run: async func() -> string; }\n`,
 	);
 	const expires = Date.now() + 600_000;
+	const primary = shared ? "events" : "orders";
 	const guest = `import { limits, publish } from '${DURABLE_MESSAGING_WIT_INTERFACE}';
 const expires = ${expires}n;
 const op = (nonce) => ({ id:'v1.${expires}.' + nonce, expiresAtMs:expires });
 export async function run() {
  const bounds = await limits();
- const allowed = await publish({operation:op('abcdefghijklmn01'),topic:'orders',message:{id:'component-event',subject:'created',payload:new Uint8Array([4,7]),attributes:[]}});
+ const allowed = await publish({operation:op('abcdefghijklmn01'),topic:'${primary}',message:{id:'component-event',subject:'created',payload:new Uint8Array([4,7]),attributes:[]}});
+ const second = ${shared ? "await publish({operation:op('abcdefghijklmn03'),topic:'dead',message:{id:'component-dead',subject:'created',payload:new Uint8Array([8]),attributes:[]}})" : "null"};
  const denied = await publish({operation:op('abcdefghijklmn02'),topic:'other',message:{id:'forbidden',subject:'created',payload:new Uint8Array([9]),attributes:[]}});
- return bounds.tag + ':' + allowed.tag + ':' + denied.tag;
+ return bounds.tag + ':' + allowed.tag + (second ? ':' + second.tag : '') + ':' + denied.tag;
 }`;
 	const built = await componentize({
 		witPath,
@@ -115,16 +120,36 @@ export async function run() {
 		store,
 		scope: { tenant: "tenant", instance: "app" },
 		semanticDigest: `sha256:${"c".repeat(64)}`,
-		topic: "orders",
+		topic: primary,
+		additionalTopics: shared ? ["dead"] : [],
 		now: Date.now,
 		authorize: () => true,
 	});
 	const provision = await port.ensureTopic({
 		operation: { id: `v1.${expires}.abcdefghijklmn00`, expiresAtMs: expires },
-		topic: "orders",
+		topic: primary,
 	});
 	if (provision.status !== "committed")
 		throw new Error("topic provisioning failed");
+	const deadPort = shared
+		? createAtomicTopicPort({
+				store,
+				scope: { tenant: "tenant", instance: "app" },
+				semanticDigest: `sha256:${"c".repeat(64)}`,
+				topic: "dead",
+				additionalTopics: ["events"],
+				now: Date.now,
+				authorize: () => true,
+			})
+		: undefined;
+	if (deadPort) {
+		const dead = await deadPort.ensureTopic({
+			operation: { id: `v1.${expires}.abcdefghijklmn04`, expiresAtMs: expires },
+			topic: "dead",
+		});
+		if (dead.status !== "committed")
+			throw new Error("dead-letter topic provisioning failed");
+	}
 	const before = await store.load();
 	const factory = (imports: DurableMessagingAsyncImports) =>
 		instantiate(
@@ -138,46 +163,77 @@ export async function run() {
 		imports: [DURABLE_MESSAGING_WIT_INTERFACE],
 		instantiate: factory,
 	};
-	const definition = bindle("topic-app", (b) => {
-		const events = b.topic().allow("publish");
-		const web = b
-			.web((context) => async () => {
-				const host = awsHttpBindings(context).topicWit("events");
-				const started = await instantiateDurableMessagingAsync(host, {
-					component,
-					verify: (candidate, selected) =>
-						candidate.digest === digest &&
-						candidate.instantiate === factory &&
-						selected === host,
-				});
-				if (started.status !== "started")
-					throw new Error(`component startup: ${started.status}`);
-				return new Response(await started.value.run());
-			})
-			.with(sessionReplay({ enabled: false }))
-			.dependsOn(events);
-		return { events, web };
-	});
-	const app = createAwsBindleApplication({
-		bindle: withAwsDynamoDurableTopic(definition, { events: true }),
-		applicationName: "web",
-		stores: { events: port },
-		verifyBinding: () => true,
-	});
+	const entrypoint: BindleEntrypoint = (context) => async () => {
+		const host = awsHttpBindings(context).topicWit("events");
+		const started = await instantiateDurableMessagingAsync(host, {
+			component,
+			verify: (candidate, selected) =>
+				candidate.digest === digest &&
+				candidate.instantiate === factory &&
+				selected === host,
+		});
+		if (started.status !== "started")
+			throw new Error(`component startup: ${started.status}`);
+		return new Response(await started.value.run());
+	};
+	const app =
+		shared && deadPort
+			? (() => {
+					const definition = bindle("topic-app", (b) => {
+						const events = b.topic().allow("publish");
+						const dead = b.topic().allow("publish");
+						const web = b
+							.web(entrypoint)
+							.with(sessionReplay({ enabled: false }))
+							.dependsOn(events, dead);
+						return { events, dead, web };
+					});
+					return createAwsBindleApplication({
+						bindle: withAwsDynamoDurableTopicBus(definition, [
+							"events",
+							"dead",
+						]),
+						applicationName: "web",
+						stores: { events: port, dead: deadPort },
+						verifyBinding: () => true,
+					});
+				})()
+			: (() => {
+					const definition = bindle("topic-app", (b) => {
+						const events = b.topic().allow("publish");
+						const web = b
+							.web(entrypoint)
+							.with(sessionReplay({ enabled: false }))
+							.dependsOn(events);
+						return { events, web };
+					});
+					return createAwsBindleApplication({
+						bindle: withAwsDynamoDurableTopic(definition, { events: true }),
+						applicationName: "web",
+						stores: { events: port },
+						verifyBinding: () => true,
+					});
+				})();
 	const response = await app.fetch(new Request("https://app.test/"));
 	const value = await response.text();
-	if (response.status !== 200 || value !== "available:committed:unknown")
+	if (
+		response.status !== 200 ||
+		value !==
+			(shared
+				? "available:committed:committed:unknown"
+				: "available:committed:unknown")
+	)
 		throw new Error(`topic component response: ${response.status}: ${value}`);
 	const after = await store.load();
 	if (
 		before.status !== "available" ||
 		after.status !== "available" ||
-		after.revision !== before.revision + 1
+		after.revision !== before.revision + (shared ? 2 : 1)
 	)
 		throw new Error("denied topic publication changed the journal");
 	const replay = await port.publish({
 		operation: { id: `v1.${expires}.abcdefghijklmn01`, expiresAtMs: expires },
-		topic: "orders",
+		topic: primary,
 		message: {
 			id: "component-event",
 			subject: "created",

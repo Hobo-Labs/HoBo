@@ -2956,6 +2956,69 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		30_000,
 	);
 	official(
+		"runs a verified multi-topic component on the mapped shared bus",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const infrastructure = bindle("topic-bus", (b) => ({
+				events: b.topic(),
+				dead: b.topic(),
+			}));
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(
+					withAwsDynamoDurableTopicBus(infrastructure, ["events", "dead"]),
+					awsDynamoDurableTopicBusMappers(["events", "dead"]),
+					{ assessRequirements: () => ({ status: "supported" as const }) },
+				).pipe(
+					Effect.provideService(StackContext, {
+						name: "topic-bus",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+			);
+			const table = mapped.primary.dead;
+			if (
+				!table ||
+				table.Type !== Table.Type ||
+				mapped.primary.events !== table ||
+				mapped.resources.length !== 1
+			)
+				throw new Error("shared topic table mapping missing");
+			const target = await reconcileTable(table, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-topic-component-live.mts", import.meta.url),
+					),
+					target.tableName,
+					"bus",
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-topic-component-ok");
+		},
+		180_000,
+	);
+	official(
 		"runs a verified topic component on the mapped DynamoDB table",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
