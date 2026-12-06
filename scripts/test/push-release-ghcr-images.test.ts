@@ -71,7 +71,7 @@ describe("release-hobo publish and attest, one image per job", () => {
 		const resolver = job("release-toolchain-image", "release-oci-build-tag");
 		const build = job("release-oci-build-tag", "release-images");
 		expect(resolver).toContain(
-			"name: Resolve the release toolchain image once",
+			"name: Resolve the release toolchain OCI image once",
 		);
 		expect(resolver).toContain(
 			"image_ref: ${{ steps.resolve.outputs.image_ref }}",
