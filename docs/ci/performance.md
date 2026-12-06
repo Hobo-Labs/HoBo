@@ -794,6 +794,10 @@ image with only the deps context and the files it stages. It stages that script 
 every local module it imports (`scripts/lib/workspace-packages.mts`). Without that
 module the check failed with `ERR_MODULE_NOT_FOUND` on 2026-12-05, after the first
 hosted build finished, so no tag was pushed.
+The mounted-job check that follows stages the deps context from
+`depsContextPaths` (`scripts/ci/deps-key.mts --stage`), so that list carries the
+same imports (`DEPS_LAYER_SCRIPT_IMPORT_PATHS`). They are staged, not hashed, and
+the deps key is unchanged.
 Release OCI hand-offs compare the image's version label with the release semver
 without the tag's `v` prefix, the form the image build writes.
 Each `Build all OCI images on tag` leg pulls the published deps layer before it
