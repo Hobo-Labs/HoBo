@@ -66,8 +66,18 @@ try {
 		"BindleKvTimerDispatchMutation",
 		replace(
 			model,
-			'Dispatch == /\\ phase = "armed"',
-			'Dispatch == /\\ phase \\in {"armed", "done"}',
+			'\nDispatch == /\\ phase = "armed"',
+			'\nDispatch == /\\ phase \\in {"armed", "done"}',
+		),
+		config,
+		"PreflightSafe",
+	);
+	check(
+		"BindleKvTimerExpiredDispatchMutation",
+		replace(
+			model,
+			'/\\ ~expired /\\ phase\' = "inflight"',
+			'/\\ phase\' = "inflight"',
 		),
 		config,
 		"PreflightSafe",
@@ -79,8 +89,8 @@ try {
 	);
 	capacity = replace(
 		capacity,
-		"<<operation, fault, dispatched, occupied>>",
-		"<<operation, fault, dispatched>>",
+		"<<operation, fault, dispatched, occupied, expired>>",
+		"<<operation, fault, dispatched, expired>>",
 	);
 	check(
 		"BindleKvTimerCapacityMutation",
