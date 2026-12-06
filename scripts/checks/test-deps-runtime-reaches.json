@@ -337,6 +337,14 @@
 				"@hobo/runtime-wit#build"
 			],
 			"why": "loads worker boundary sources and component tooling through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-composed-storage-component.test.ts",
+			"needs": [
+				"@hobo/core#build",
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component and starts the Rivet fixture using computed workspace paths"
 		}
 	]
 }
