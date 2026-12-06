@@ -69,6 +69,7 @@ try {
 		"WitnessRevokedPending",
 		"WitnessUnknown",
 		"WitnessLimits",
+		"WitnessTimeout",
 		"WitnessRejectedLifecycle",
 		"WitnessRejectedRoutes",
 		"WitnessRejectedNesting",
@@ -108,8 +109,13 @@ try {
 			config,
 			"ValidDisclosure",
 		);
-	const limit = String.raw`/\ decision = "accepted" /\ Current /\ checked = 2 /\ sameLimits /\ ~limitsAvailable`;
-	for (const guard of ["Current", "checked = 2", "sameLimits"])
+	const limit = String.raw`/\ decision = "accepted" /\ Current /\ checked = 2 /\ sameLimits /\ ~limitsExpired /\ ~limitsAvailable`;
+	for (const guard of [
+		"Current",
+		"checked = 2",
+		"sameLimits",
+		"~limitsExpired",
+	])
 		check(
 			`TopicHostLimits${guard.replaceAll(/[^A-Za-z0-9]/gu, "")}`,
 			mutate(limit, limit.replace(` /\\ ${guard}`, "")),

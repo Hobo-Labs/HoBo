@@ -245,11 +245,14 @@ original hosts in a single flat list; nested compositions are rejected so
 revocation of every source remains visible. Requests
 still pass through the selected host's authorization. Revocation of any source
 withholds in-flight results and disables the combined host. Limits are available
-only when all sources report the same bounds. Instance-wide event reads and
+only when all sources report the same bounds within the 30-second combined
+deadline. Timed-out checks retain their capacity until in-flight source work
+settles. Instance-wide event reads and
 administration are unavailable. The caller supplies the mapping and must bind
 each topic to its verified source.
 The bounded `TopicHostComposition` model covers two sources, construction
-checks, revocation, in-flight disclosure, and sequential limits checks. It
+checks, revocation, in-flight disclosure, and one sequential limits check with
+a timeout. It
 abstracts source implementations and is not a proof of the TypeScript code.
 
 For JCO components, `instantiateDurableMessagingAsync` links the native
