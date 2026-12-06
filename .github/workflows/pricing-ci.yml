@@ -256,6 +256,7 @@ jobs:
         run: |
           pnpm exec turbo run build \
             --filter=@hobo/yard-aws \
+            --filter=@hobo/yard-cloudflare \
             --filter=@hobo/economics-pricing \
             --filter=@hobo/economics-broker \
             --filter=@hobo/economics-dispatcher \
@@ -263,6 +264,22 @@ jobs:
             --concurrency=1
       - name: Exercise mapped resources and budget routing in AWS emulators
         run: pnpm --filter @hobo/yard-aws run test:aws-emulator
+      - name: Exercise Cloudflare R2 component bindings in workerd
+        run: |
+          pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
+          pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
+      - name: Exercise Cloudflare KV component bindings in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
+      - name: Exercise scoped Cloudflare storage components in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts
+      - name: Exercise Cloudflare D1 queue mapping in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-component.test.ts
+      - name: Exercise Cloudflare D1 topic mapping in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-bus.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-bus-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-component.test.ts
+      - name: Exercise Cloudflare D1 document mapping in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-document.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-document-plan.test.ts
+      - name: Exercise composed Cloudflare Worker bindings and budgets
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-composed-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-composition.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-financial.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-http-workerd-compat.test.ts
 
   relay-pricing-models:
     needs: route

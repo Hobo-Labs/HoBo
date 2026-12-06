@@ -320,7 +320,7 @@ describe("EVAL choose_secret_store: a private owner ceremony", () => {
 				"/synthetic/project",
 				"cd",
 			);
-			expect(establish).toHaveBeenCalledWith("/synthetic/project");
+			expect(establish).toHaveBeenCalledWith("/synthetic/project", "cd");
 
 			const reused = toolResult.parse(
 				(await client.answer(client.choose({ cwd: "/synthetic/project" })))
