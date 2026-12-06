@@ -228,6 +228,17 @@ try {
 	const boundedArray = fileURLToPath(
 		new URL("../src/rivet-bounded-array.ts", import.meta.url),
 	);
+	const kvSources = topicless
+		? [
+				"../src/rivet-kv.ts",
+				"../src/rivet-kv-runtime.ts",
+				"../src/rivet-kv-protocol.ts",
+				"../src/rivet-kv-boundary.ts",
+				"../src/rivet-kv-record.ts",
+				"../../../../runtime/core/dist/bindle-kv-host.js",
+				"../../../../runtime/core/dist/bindle-kv-grants.js",
+			].map((path) => fileURLToPath(new URL(path, import.meta.url)))
+		: [];
 	const hashSources = () => {
 		const hash = createHash("sha256");
 		for (const path of [
@@ -245,6 +256,7 @@ try {
 			remoteQueueHost,
 			compositionSource,
 			boundedArray,
+			...kvSources,
 		]) {
 			const bytes = readFileSync(path);
 			hash.update(`${bytes.length}:`);
@@ -286,11 +298,12 @@ try {
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,
 		poolHost,
-		verifyPool: ({ topicBus, topicBindings, queueBindings }) =>
+		verifyPool: ({ topicBus, topicBindings, queueBindings, kvBindings }) =>
 			(topicless
 				? topicBus === undefined && topicBindings.length === 0
 				: topicBus !== undefined && topicBindings.length === 2) &&
-			queueBindings.length === 1,
+			queueBindings.length === 1 &&
+			kvBindings.length === (topicless ? 1 : 0),
 	});
 	let exposureAtReconcile;
 	let reconciliations = 0;
@@ -618,6 +631,7 @@ try {
 		secondResponse.status !== 200 ||
 		denied.status !== 403 ||
 		first.queueTag !== "committed" ||
+		(topicless && first.kvValue !== "hello") ||
 		(!topicless &&
 			(first.tag !== "committed" ||
 				first.ordersSequence !== "1" ||

@@ -8,6 +8,8 @@ import {
 	bindRivetBindleMessagingEntrypoint,
 	createRivetBindleMessagingApplication,
 } from "../../src/rivet-bindle-messaging.ts";
+import { createRivetAsyncKvActor } from "../../src/rivet-kv.ts";
+import { createRivetKvRecordBinding } from "../../src/rivet-kv-record.ts";
 
 export const testRivetToken = "local-test-token";
 export const environmentDigest = `sha256:${"d".repeat(64)}`;
@@ -26,6 +28,12 @@ export const queue = createRivetDurableQueueActor({
 	now: Date.now,
 	maxInFlight: 2,
 	timeoutMs: 5000,
+	authorize: ({ actorKey }) => actorKey[0] === "tenant-a",
+});
+export const kvActor = createRivetAsyncKvActor({
+	actorName: "settings-actor",
+	semanticDigest: environmentDigest,
+	verifyIngress: ({ actorKey }) => actorKey[0] === "tenant-a",
 	authorize: ({ actorKey }) => actorKey[0] === "tenant-a",
 });
 let queueClient;
@@ -47,12 +55,44 @@ const transport = {
 };
 const shop = bindle("shop", (b) => {
 	const jobs = b.queue().allow("enqueue");
+	const settings = b.kv().allow("get", "set");
 	return {
 		jobs,
+		settings,
 		web: b[applicationKind]()
 			.with(sessionReplay({ enabled: false }))
-			.dependsOn(jobs),
+			.dependsOn(jobs, settings),
 	};
+});
+const kvTransport = {
+	actorName: kvActor.actorName,
+	actorId: "settings-id",
+	actorKey: ["tenant-a", "settings"],
+	semanticDigest: kvActor.semanticDigest,
+	verifyTransport: () => true,
+	fetch: (path, init) => {
+		queueHandle();
+		return queueClient["settings-actor"]
+			.getOrCreate(["tenant-a", "settings"])
+			.fetch(path, init);
+	},
+};
+const kvBinding = createRivetKvRecordBinding({
+	actorName: "web",
+	resourceName: "settings",
+	graph: {
+		bindleName: shop.name,
+		applicationName: "web",
+		resources: shop.resources,
+		edges: shop.edges,
+	},
+	storage: kvActor,
+	transport: kvTransport,
+	maxInFlight: 2,
+	timeoutMs: 5000,
+	verifyScope: ({ storage, transport: selected }) =>
+		storage === kvActor && selected.fetch === kvTransport.fetch,
+	verifyKv: () => true,
 });
 export const composition = createRivetBindleMessagingApplication({
 	mode: "topicless",
@@ -70,10 +110,19 @@ export const composition = createRivetBindleMessagingApplication({
 	queues: [
 		{ resourceName: "jobs", queue, transport, maxInFlight: 2, timeoutMs: 5000 },
 	],
+	kv: [kvBinding],
 	now: Date.now,
 	verifyQueue: ({ queue: actor, port }) =>
 		actor === queue && port === transport,
-	application: (queues) => async () => {
+	application: (queues, _documents, kv) => async () => {
+		const store = kv.wit("settings");
+		const written = await store.set(
+			"greeting",
+			new TextEncoder().encode("hello"),
+		);
+		const read = await store.get("greeting");
+		if (written.tag !== "ok" || read.tag !== "ok" || !read.val)
+			throw new Error("KV operation failed");
 		const outcome = await queues.queue("jobs").enqueue({
 			operation: {
 				id: `v1.${expiry}.queuenonce123456`,
@@ -85,13 +134,20 @@ export const composition = createRivetBindleMessagingApplication({
 				attributes: [],
 			},
 		});
-		return Response.json({ queueTag: outcome.tag });
+		return Response.json({
+			queueTag: outcome.tag,
+			kvValue: new TextDecoder().decode(read.val),
+		});
 	},
 });
 export const application = composition.application;
 export const deployed = bindRivetBindleMessagingEntrypoint(shop, composition);
 export const registry = setup({
-	use: { web: application.http.actor, jobs: queue.actor },
+	use: {
+		web: application.http.actor,
+		jobs: queue.actor,
+		[kvActor.actorName]: kvActor.actor,
+	},
 	noWelcome: true,
 	startEngine: false,
 	token: testRivetToken,
