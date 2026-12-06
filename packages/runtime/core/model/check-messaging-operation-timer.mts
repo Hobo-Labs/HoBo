@@ -136,6 +136,7 @@ try {
 		"WitnessSchedule",
 		"WitnessSqlite",
 		"WitnessAws",
+		"WitnessCloudflare",
 		"WitnessLate",
 	])
 		check(

@@ -2,7 +2,7 @@
 VARIABLES phase, operation, fault, dispatched, occupied, timedOut, outcome, expired, clockLate
 vars == <<phase, operation, fault, dispatched, occupied, timedOut, outcome, expired, clockLate>>
 
-Init == /\ phase = "preflight" /\ operation \in {"queue", "topic", "job", "schedule", "sqlite", "aws"}
+Init == /\ phase = "preflight" /\ operation \in {"queue", "topic", "job", "schedule", "sqlite", "aws", "cloudflare"}
         /\ fault = "none" /\ dispatched = FALSE /\ occupied = TRUE
         /\ timedOut = FALSE /\ outcome = "pending" /\ expired = FALSE /\ clockLate = FALSE
 SetupFailure == /\ phase = "preflight"
@@ -45,7 +45,7 @@ CancelFailure == /\ phase = "inflight" /\ ~clockLate /\ phase' = "done"
 Next == SetupFailure \/ EarlyFire \/ EarlyFireThenFailure \/ Arm \/ ExpireBeforeDispatch \/ ArmExpired \/ Dispatch \/ Timeout \/ ExpireInFlight \/ Settle \/ LateSettle \/ CancelFailure
 Spec == Init /\ [][Next]_vars
 TypeOK == /\ phase \in {"preflight", "armed", "inflight", "timedout", "done"}
-          /\ operation \in {"queue", "topic", "job", "schedule", "sqlite", "aws"} /\ fault \in {"none", "setup", "early", "early-throw", "elapsed", "cancel"}
+          /\ operation \in {"queue", "topic", "job", "schedule", "sqlite", "aws", "cloudflare"} /\ fault \in {"none", "setup", "early", "early-throw", "elapsed", "cancel"}
           /\ dispatched \in BOOLEAN /\ occupied \in BOOLEAN /\ timedOut \in BOOLEAN /\ expired \in BOOLEAN /\ clockLate \in BOOLEAN
           /\ outcome \in {"pending", "unavailable", "unknown", "ok"}
 PreflightSafe == /\ (fault \in {"setup", "early", "early-throw", "elapsed"} => ~dispatched /\ ~occupied /\ outcome = "unknown")
@@ -55,6 +55,7 @@ TimeoutRetainsCapacity == phase = "timedout" => occupied
 TimeoutMutationUnknown == timedOut => outcome = "unknown"
 LateOutcomeSafe == (clockLate /\ phase = "done") => outcome = "unknown"
 WitnessLate == ~(clockLate /\ phase = "done")
+WitnessCloudflare == operation # "cloudflare"
 WitnessAws == operation # "aws"
 WitnessSetupFailure == fault # "setup"
 WitnessEarlyFire == fault # "early"
