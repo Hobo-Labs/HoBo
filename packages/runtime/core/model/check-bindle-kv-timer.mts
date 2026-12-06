@@ -101,6 +101,7 @@ try {
 	for (const witness of [
 		"WitnessSetupFailure",
 		"WitnessEarlyFire",
+		"WitnessArmExpired",
 		"WitnessCancelFailure",
 		"WitnessTimeout",
 	])
