@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire, stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -125,7 +125,6 @@ export async function run() {
 		const proxyNames = [
 			`cloudflare-${scenario.kind}-proxy`,
 			`cloudflare-${scenario.kind}-protocol`,
-			"async-boundary",
 			"cloudflare-capacity",
 			"cloudflare-native-promise",
 			"cloudflare-native-await",
@@ -137,11 +136,29 @@ export async function run() {
 				type: "ESModule" as const,
 				path: `${name}.js`,
 				contents: stripTypeScriptTypes(
-					await readFile(join(root, "src", `${name}.ts`), "utf8"),
+					(await readFile(join(root, "src", `${name}.ts`), "utf8")).replaceAll(
+						"@hobo/iac-alchemy/worker-boundary",
+						"./worker-boundary.js",
+					),
 					{ mode: "transform" },
 				),
 			})),
 		);
+		const boundaryRoot = resolve(root, "../../iac/alchemy/src");
+		for (const name of [
+			"worker-boundary",
+			"async-boundary",
+			"code-unit-order",
+		]) {
+			proxyModules.push({
+				type: "ESModule",
+				path: `${name}.js`,
+				contents: stripTypeScriptTypes(
+					await readFile(join(boundaryRoot, `${name}.ts`), "utf8"),
+					{ mode: "transform" },
+				),
+			});
+		}
 		const workerd = new Miniflare({
 			compatibilityDate: "2026-01-01",
 			workers: [
