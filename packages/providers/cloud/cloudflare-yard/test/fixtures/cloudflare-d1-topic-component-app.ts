@@ -26,7 +26,7 @@ let dependencies:
 const entrypoint: CloudflareBindleEntrypoint = (context) => async () => {
 	if (!dependencies) throw new Error("component dependencies missing");
 	const { instantiate, modules, digest } = dependencies;
-	const host = cloudflareBindings(context).topicWit("orders");
+	const bindings = cloudflareBindings(context);
 	const factory = (imports: DurableMessagingAsyncImports) =>
 		instantiate((name) => {
 			const module = modules[name];
@@ -38,16 +38,21 @@ const entrypoint: CloudflareBindleEntrypoint = (context) => async () => {
 		imports: [DURABLE_MESSAGING_WIT_INTERFACE],
 		instantiate: factory,
 	};
-	const started = await instantiateDurableMessagingAsync(host, {
-		component,
-		verify: (candidate, actual) =>
-			candidate.digest === digest &&
-			candidate.instantiate === factory &&
-			actual === host,
-	});
-	if (started.status !== "started")
-		throw new Error(`component startup: ${started.status}`);
-	return new Response(await started.value.run());
+	const outputs: string[] = [];
+	for (const name of ["orders", "alerts"]) {
+		const host = bindings.topicWit(name);
+		const started = await instantiateDurableMessagingAsync(host, {
+			component,
+			verify: (candidate, actual) =>
+				candidate.digest === digest &&
+				candidate.instantiate === factory &&
+				actual === host,
+		});
+		if (started.status !== "started")
+			throw new Error(`component startup: ${started.status}`);
+		outputs.push(await started.value.run());
+	}
+	return new Response(outputs.join("|"));
 };
 const annotation = {
 	provider: "cloudflare",
@@ -58,9 +63,34 @@ const annotation = {
 		topics: ["dead", "orders"],
 	},
 };
+const alertAnnotation = {
+	provider: "cloudflare",
+	option: "d1-durable-topic-bus",
+	config: {
+		consistency: "primary",
+		maxSnapshotBytes: 262_144,
+		topics: ["alerts", "discard"],
+	},
+};
 export const application = {
 	name: "shop",
 	resources: {
+		alerts: {
+			kind: "topic",
+			name: "alerts",
+			stableId: "topic:alerts",
+			declaredAllow: ["publish"],
+			dependsOn: [],
+			annotations: [alertAnnotation],
+		},
+		discard: {
+			kind: "topic",
+			name: "discard",
+			stableId: "topic:discard",
+			declaredAllow: ["publish"],
+			dependsOn: [],
+			annotations: [alertAnnotation],
+		},
 		orders: {
 			kind: "topic",
 			name: "orders",
@@ -82,7 +112,7 @@ export const application = {
 			name: "web",
 			stableId: "web:web",
 			declaredAllow: [],
-			dependsOn: ["topic", "topic"],
+			dependsOn: ["topic", "topic", "topic", "topic"],
 			annotations: [
 				{
 					provider: "hobo",
@@ -95,6 +125,8 @@ export const application = {
 	edges: [
 		{ from: "web", to: "orders" },
 		{ from: "web", to: "dead" },
+		{ from: "web", to: "alerts" },
+		{ from: "web", to: "discard" },
 	],
 	requirements: {},
 	entrypoint: (name: string) => (name === "web" ? entrypoint : undefined),
