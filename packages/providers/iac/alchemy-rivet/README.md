@@ -667,6 +667,32 @@ composed mapper. Its pool verification claim has an undefined `topicBus` and no
 topic bindings. The registry, source fence and pricing must cover every actor
 that is actually present. Topic declarations are rejected in topicless mode.
 
+```ts
+const application = createRivetBindleMessagingApplication({
+  mode: "topicless",
+  actorName: "web",
+  environmentDigest: host.environmentDigest,
+  verifyScope: (claim) => host.verifyScope(claim),
+  authorize: (request) => host.authorize(request),
+  bindle: { ...host.graph, bindings: [] },
+  queues: host.queues,
+  kv: host.kvBindings,
+  now: Date.now,
+  verifyQueue: (claim) => host.verifyQueue(claim),
+  application: (queues, _documents, kv) => async (request) => {
+    const settings = await kv.store("settings").get("greeting");
+    const job = await queues.queue("jobs").enqueue({
+      operation: host.operationFor(request),
+      message: { idempotencyKey: host.jobKey(request), body: new Uint8Array(), attributes: [] },
+    });
+    return Response.json({ settings: settings.status, job: job.tag });
+  },
+});
+const deployed = bindRivetBindleMessagingEntrypoint(bindle, application);
+```
+
+An `unknown` queue outcome requires reconciliation before retrying.
+
 ## Rivet mappings, actor runtimes and hosts
 
 This package owns the Alchemy Rivet mappers (`@hobo/iac-alchemy-rivet/mappers`, `/namespace`, `/queue`, `/kv`, `/http-kv`, `/http-queue`, `/multi`, `/standalone`, `/composition`), the actor runtimes (`/runtime`, `/queue/runtime`, `/kv/runtime`) and the Rivet hosts for the CD, CI and identity Alchemy Domain models (`/host/cd`, `/host/ci`, `/host/identity`). The provider-neutral in-memory, HTTP and SQLite hosts remain in `@hobo/iac-alchemy/host/*`. The bounded TLA+ models referenced below live in `@hobo/iac-alchemy`.
