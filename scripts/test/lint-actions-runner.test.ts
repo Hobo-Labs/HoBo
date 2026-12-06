@@ -248,6 +248,33 @@ describe("Actions runner policy", () => {
 		);
 	});
 
+	it("allows the main-train release jobs that pull images or sign on GitHub-hosted, and only there", () => {
+		for (const id of [
+			"release-toolchain-image",
+			"release-oci-build-tag",
+			"release-oci-build-cli",
+			"release-oci-build-mcp",
+			"release-publish",
+			"release-attest",
+			"release-service-images",
+			"release-tag",
+			"release-github",
+		])
+			assert.equal(lintRunner("release-hobo.yml", id, "ubuntu-24.04"), 0, id);
+		assert.notEqual(
+			lintRunner("release-hobo-pr.yml", "release-tag", "ubuntu-24.04"),
+			0,
+		);
+		assert.notEqual(
+			lintRunner("release-hobo.yml", "release-tag", "ubuntu-22.04"),
+			0,
+		);
+		assert.notEqual(
+			lintRunner("release-hobo.yml", "release-pages", "ubuntu-24.04"),
+			0,
+		);
+	});
+
 	it("allows the deps image publisher on GitHub-hosted, and only that job", () => {
 		assert.equal(
 			lintRunner("ci-deps-publish.yml", "publish", "ubuntu-24.04"),

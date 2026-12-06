@@ -711,6 +711,31 @@ function isHostedReleaseIntegrationJob(
 	);
 }
 
+export const HOSTED_RELEASE_TRAIN_JOBS: ReadonlySet<string> = new Set([
+	"release-toolchain-image",
+	"release-oci-build-tag",
+	"release-oci-build-cli",
+	"release-oci-build-mcp",
+	"release-publish",
+	"release-attest",
+	"release-service-images",
+	"release-tag",
+	"release-github",
+]);
+
+function isHostedReleaseTrainJob(
+	file: string,
+	jobLine: string,
+	runsOn: string | undefined,
+): boolean {
+	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1] ?? "";
+	return (
+		runsOn === HOSTED_RUNS_ON &&
+		file === "release-hobo.yml" &&
+		HOSTED_RELEASE_TRAIN_JOBS.has(jobId)
+	);
+}
+
 function isHostedDepsPublishJob(
 	file: string,
 	jobLine: string,
@@ -1315,6 +1340,7 @@ function lintWorkflowYaml(
 		);
 		const alwaysHosted = isAlwaysHostedJob(jobLine, block, runsOn);
 		const depsPublishHosted = isHostedDepsPublishJob(file, jobLine, runsOn);
+		const releaseTrainHosted = isHostedReleaseTrainJob(file, jobLine, runsOn);
 		const relayRoute =
 			runsOn === relayRunsOn(`relay-${jobLine.trim().slice(0, -1)}`);
 		const depsImageBuild = buildsDepsImage(block);
@@ -1333,6 +1359,7 @@ function lintWorkflowYaml(
 			!npmOidcHosted &&
 			!releaseIntegrationHosted &&
 			!depsPublishHosted &&
+			!releaseTrainHosted &&
 			!alwaysHosted
 		) {
 			errors.push(
