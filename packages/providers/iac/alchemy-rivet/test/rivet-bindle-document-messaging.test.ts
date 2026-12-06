@@ -408,6 +408,23 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 		expect(inspectRivetBindleMessagingApplication(topicless)).toBeUndefined();
 		expect((await topiclessHandler("tenant-a")).status).not.toBe(200);
 		topiclessVerified = true;
+		const revokedDuringRequest = createRivetBindleMessagingApplication({
+			...topiclessOptions,
+			application: () => async () => {
+				topiclessVerified = false;
+				return new Response("must-not-be-disclosed");
+			},
+		});
+		const withheld = await revokedDuringRequest.application.http.handle(
+			{ name: "web", key: ["tenant-a"], vars: {} },
+			new Request("https://example.test"),
+		);
+		expect(withheld.status).toBe(503);
+		expect(await withheld.json()).toEqual({
+			error: "authorization-unavailable",
+			execution: "possibly-completed",
+		});
+		topiclessVerified = true;
 		const duplicateDefinition = bindle("shop", (b) => {
 			const events = b.topic().allow("publish");
 			const jobs = b.queue().allow("enqueue");
