@@ -566,6 +566,7 @@ it("shares startup and fencing across topic, queue and both storage scopes", asy
 it.each([
 	"throws",
 	"fires synchronously",
+	"fires then throws",
 ] as const)("fences every selected scope when the shared startup timer %s", async (mode) => {
 	vi.resetModules();
 	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
@@ -573,6 +574,7 @@ it.each([
 	timer.mockImplementationOnce((callback) => {
 		if (mode === "throws") throw new Error("timer unavailable");
 		callback();
+		if (mode === "fires then throws") throw new Error("timer unavailable");
 		return 0 as never;
 	});
 	try {
