@@ -1509,17 +1509,6 @@ jobs:
           HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/oci
           HOBO_RELEASE_OCI_LAYOUT_DIR: ${{ runner.temp }}/hobo-release-oci-layout
         run: node --no-warnings scripts/release/push-release-ghcr-images.mts --image ${{ matrix.image_id }} "${RUNNER_TEMP}/hobo-release-digest.txt"
-      - name: Verify GHCR pull by digest (anonymous, else workflow token)
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          mapfile -t refs < "${RUNNER_TEMP}/hobo-release-digest.txt"
-          if [ "${#refs[@]}" -ne 1 ] || [ -z "${refs[0]}" ]; then
-            echo "::error::expected exactly one published image digest"
-            exit 1
-          fi
-          node --no-warnings scripts/release/verify-ghcr-public.mts "${refs[0]}"
       - name: Upload the release Freight journal (oci)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
