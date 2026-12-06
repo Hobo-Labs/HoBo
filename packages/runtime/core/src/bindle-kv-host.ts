@@ -279,25 +279,44 @@ export function createBindleKvScope(
 			};
 			const failure = () =>
 				operation === "get" ? deny("unavailable") : unknown();
-			const timer = setTimer(
-				() => finish(failure()),
-				Math.max(0, deadline - monotonicNow()),
-			);
+			let dispatched = false;
+			let timer: ReturnType<typeof setTimer>;
+			try {
+				timer = setTimer(
+					() => finish(dispatched ? failure() : deny("unavailable")),
+					Math.max(0, deadline - monotonicNow()),
+				);
+			} catch {
+				release();
+				finish(deny("unavailable"));
+				return;
+			}
+			const cancelTimer = () => {
+				try {
+					clearTimer(timer);
+				} catch {}
+			};
+			if (responded) {
+				cancelTimer();
+				release();
+				return;
+			}
 			let pending: unknown;
 			try {
+				dispatched = true;
 				pending = apply(
 					methods[operation],
 					port,
 					operation === "set" ? [key, bytes] : [key],
 				);
 			} catch {
-				clearTimer(timer);
+				cancelTimer();
 				quarantined = true;
 				finish(failure());
 				return;
 			}
 			if (!observablePromise(pending)) {
-				clearTimer(timer);
+				cancelTimer();
 				quarantined = true;
 				finish(failure());
 				return;
@@ -305,7 +324,7 @@ export function createBindleKvScope(
 			try {
 				apply(then, pending, [
 					(result: unknown) => {
-						clearTimer(timer);
+						cancelTimer();
 						if (responded) {
 							release();
 							return;
@@ -378,13 +397,13 @@ export function createBindleKvScope(
 						finish(failure());
 					},
 					() => {
-						clearTimer(timer);
+						cancelTimer();
 						release();
 						finish(failure());
 					},
 				]);
 			} catch {
-				clearTimer(timer);
+				cancelTimer();
 				quarantined = true;
 				finish(failure());
 			}
