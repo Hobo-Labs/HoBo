@@ -8,7 +8,6 @@ import {
 	type FinancialPlan,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
-import { describeRivetPrimitiveSupport } from "@hobo/iac-alchemy/rivet";
 import { createRivetSchedulerActor } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -30,6 +29,7 @@ import {
 	usage,
 	workload,
 } from "../../../../economics/pricing/test/fixtures.js";
+import { describeRivetPrimitiveSupport } from "../src/rivet.js";
 import {
 	bindRivetSchedulerSource,
 	createRivetSchedulerMapper,

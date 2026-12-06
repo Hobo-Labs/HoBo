@@ -2,16 +2,6 @@
 import { types } from "node:util";
 import { AlchemyIacError } from "@hobo/iac-alchemy";
 import {
-	isRivetAsyncResult,
-	isRivetSynchronousTrue,
-} from "@hobo/iac-alchemy/rivet/composition";
-import {
-	createRivetHttpActor,
-	isRivetHttpBinding,
-	type RivetHttpBinding,
-	type RivetHttpRequestObservation,
-} from "@hobo/iac-alchemy/rivet/runtime";
-import {
 	createSchedulerWitHost,
 	type SchedulerWitHost,
 } from "@hobo/runtime-core/scheduler-wit-host";
@@ -22,6 +12,16 @@ import {
 	type RivetSchedulerClientOptions,
 	type RivetSchedulerTransport,
 } from "@hobo/runtime-rivet";
+import {
+	isRivetAsyncResult,
+	isRivetSynchronousTrue,
+} from "./rivet-composition-support.js";
+import {
+	createRivetHttpActor,
+	isRivetHttpBinding,
+	type RivetHttpBinding,
+	type RivetHttpRequestObservation,
+} from "./rivet-runtime.js";
 
 type SchedulerPort = ReturnType<typeof createRivetSchedulerClient>;
 

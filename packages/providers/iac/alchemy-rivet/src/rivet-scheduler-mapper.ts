@@ -5,15 +5,15 @@ import {
 	type AlchemyPrimitiveMapper,
 } from "@hobo/iac-alchemy";
 import {
-	bindRivetStandaloneSource,
-	type RivetStandaloneSource,
-	rivetStandaloneResource,
-} from "@hobo/iac-alchemy/rivet/standalone";
-import {
 	isRivetSchedulerBinding,
 	type RivetSchedulerBinding,
 } from "@hobo/runtime-rivet";
 import * as Effect from "effect/Effect";
+import {
+	bindRivetStandaloneSource,
+	type RivetStandaloneSource,
+	rivetStandaloneResource,
+} from "./rivet-standalone.js";
 
 export type RivetSchedulerSource = RivetStandaloneSource<RivetSchedulerBinding>;
 export function bindRivetSchedulerSource(
