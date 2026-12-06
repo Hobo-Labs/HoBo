@@ -44,7 +44,9 @@ describe("storage job classes", () => {
 				"Build all OCI images on tag (gate publish) (hobo-mcp)",
 			),
 		).toBe("runner_image");
-		expect(storageClassForJob("Attest GHCR images (hobo-sdk)")).toBe("light");
+		expect(storageClassForJob("Attest GHCR OCI images (hobo-sdk)")).toBe(
+			"light",
+		);
 		expect(storageClassForJob("Publish GitHub Pages (site/)")).toBe(
 			"release_trunk",
 		);
