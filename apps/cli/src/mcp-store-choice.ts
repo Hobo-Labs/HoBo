@@ -5,6 +5,7 @@ import {
 	isOwnerStoreSetting,
 	type OwnerSettingsStore,
 	parseHttpsOrigin,
+	parseBitwardenServer,
 	parseOnePasswordVaultId,
 	SettingParseError,
 } from "@hobo/ci";
@@ -102,7 +103,7 @@ export const STORE_OPTIONS = [
 		id: "bitwarden",
 		label: "Bitwarden",
 		needs: "nothing to look up",
-		form: "Bitwarden: leave the server empty if your account is on bitwarden.com. You give HoBo your personal API key in the next step.",
+		form: "Bitwarden: choose where your account lives, and leave the server empty unless you host your own. You give HoBo your personal API key in the next step.",
 	},
 ] as const;
 
@@ -118,6 +119,7 @@ const STORE_CHOICE_FIELD_NAMES = [
 	"INFISICAL_PROJECT_ID",
 	"OP_VAULT_ID",
 	"OP_CONNECT_HOST",
+	"BWS_SERVER",
 	"BITWARDEN_SERVER_URL",
 ] as const;
 
@@ -146,6 +148,17 @@ const STORE_FIELDS = {
 			"The https address of your 1Password Connect server, for example https://connect.example.com. Leave empty to use the 1Password app on this machine.",
 		format: "uri",
 		maxLength: 2048,
+	},
+	BWS_SERVER: {
+		type: "string",
+		title: "Bitwarden cloud",
+		description:
+			"Where your Bitwarden account lives; its API key works only there.",
+		oneOf: [
+			{ const: "us", title: "United States (bitwarden.com)" },
+			{ const: "eu", title: "European Union (bitwarden.eu)" },
+		],
+		default: "us",
 	},
 	BITWARDEN_SERVER_URL: {
 		type: "string",
@@ -195,8 +208,8 @@ export function storeFieldsSchema(
 		case "bitwarden":
 			return {
 				type: "object",
-				properties: pick(["BITWARDEN_SERVER_URL"]),
-				required: [],
+				properties: pick(["BWS_SERVER", "BITWARDEN_SERVER_URL"]),
+				required: ["BWS_SERVER"],
 			};
 	}
 }
@@ -216,7 +229,11 @@ export type StoreChoice =
 			readonly vaultId: string;
 			readonly connectHost: string | undefined;
 	  }
-	| { readonly store: "bitwarden"; readonly serverUrl: string | undefined };
+	| {
+			readonly store: "bitwarden";
+			readonly region: "us" | "eu";
+			readonly serverUrl: string | undefined;
+	  };
 
 const field = z
 	.string()
@@ -230,6 +247,7 @@ const answerSchema = z.object({
 	INFISICAL_PROJECT_ID: field,
 	OP_VAULT_ID: field,
 	OP_CONNECT_HOST: field,
+	BWS_SERVER: field,
 	BITWARDEN_SERVER_URL: field,
 });
 
@@ -254,6 +272,7 @@ export function parseStoreChoice(answer: JsonValue | undefined): StoreChoice {
 			};
 		return {
 			store: "bitwarden",
+			region: parseBitwardenServer(a.BWS_SERVER),
 			serverUrl:
 				a.BITWARDEN_SERVER_URL === undefined
 					? undefined
@@ -287,6 +306,7 @@ export function locatorSettings(choice: StoreChoice) {
 		case "bitwarden":
 			return {
 				HOBO_SECRET_STORE: choice.store,
+				BWS_SERVER: choice.region,
 				...(choice.serverUrl !== undefined
 					? { BITWARDEN_SERVER_URL: choice.serverUrl }
 					: undefined),
@@ -829,7 +849,7 @@ body{margin:0;padding:16px;font:15px/1.4 system-ui,sans-serif;color:var(--ink);b
 h1{font-size:17px;margin:0 0 12px}.opt{display:block;padding:10px;border:2px solid var(--line);border-radius:8px;margin:0 0 8px}
 .opt span{color:var(--muted);font-size:13px}.ids label{display:block;margin:8px 0 2px;font-size:13px}
 [data-for][hidden]{display:none}
-input[type=text]{width:100%;box-sizing:border-box;padding:8px;border:2px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
+input[type=text],select{width:100%;box-sizing:border-box;padding:8px;border:2px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
 button{margin-top:12px;padding:10px 16px;border:2px solid var(--line);border-radius:8px;background:var(--ink);color:var(--paper);font-weight:600}
 button:disabled{opacity:.45;cursor:not-allowed}
 button:not(:disabled){cursor:pointer}
@@ -841,6 +861,7 @@ button:not(:disabled){cursor:pointer}
 <label for="p" data-for="infisical">Infisical project ID</label><input type="text" id="p" name="INFISICAL_PROJECT_ID" data-for="infisical">
 <label for="v" data-for="1password">1Password vault ID</label><input type="text" id="v" name="OP_VAULT_ID" data-for="1password">
 <label for="c" data-for="1password">Connect server (https)</label><input type="text" id="c" name="OP_CONNECT_HOST" data-for="1password">
+<label for="r" data-for="bitwarden">Bitwarden cloud</label><select id="r" name="BWS_SERVER" data-for="bitwarden"><option value="us">United States (bitwarden.com)</option><option value="eu">European Union (bitwarden.eu)</option></select>
 <label for="b" data-for="bitwarden">Self-hosted server (optional)</label><input type="text" id="b" name="BITWARDEN_SERVER_URL" data-for="bitwarden">
 </div>
 <button type="submit" disabled>Use this store</button><div id="say" role="status"></div></form>
