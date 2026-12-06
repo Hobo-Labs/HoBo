@@ -67,6 +67,8 @@ function mutate(before: string, after: string): string {
 try {
 	check("AwsTopicComponentRouting", model, config);
 	for (const witness of [
+		"WitnessOrdersTable",
+		"WitnessDeadTable",
 		"WitnessOrders",
 		"WitnessDead",
 		"WitnessUnknown",
@@ -94,6 +96,15 @@ try {
 		mutate(String.raw`/\ effect' = routed`, String.raw`/\ effect' = "orders"`),
 		config,
 		"AuthorizedRoute",
+	);
+	check(
+		"AwsTopicComponentWrongTable",
+		mutate(
+			String.raw`/\ routedTable' = TableOf(captured)`,
+			String.raw`/\ routedTable' = "orders-table"`,
+		),
+		config,
+		"PhysicalRoute",
 	);
 	const disclose = String.raw`/\ phase = "pending" /\ active /\ membersCurrent /\ Allowed`;
 	for (const guard of ["active", "membersCurrent", "Allowed"])
