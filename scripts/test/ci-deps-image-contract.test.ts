@@ -896,7 +896,8 @@ describe("CI deps publisher contract", () => {
 		includes(workflow, "workflow_dispatch:");
 		includes(workflow, "timeout-minutes: 40");
 		includes(workflow, "timeout-minutes: 20");
-		includes(workflow, "cancel-in-progress: true");
+		includes(workflow, "cancel-in-progress: false");
+		assert.equal(workflow.includes("cancel-in-progress: true"), false);
 		includes(
 			workflow,
 			`contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)`,
