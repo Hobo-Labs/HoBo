@@ -10,13 +10,15 @@ import {
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
+	DURABLE_MESSAGING_WIT_INTERFACE,
+	instantiateDurableMessagingAsync,
 } from "@hobo/runtime-core/durable-messaging-host";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { Miniflare } from "miniflare";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
@@ -94,6 +96,9 @@ it("binds an isolated topic bus to a Worker and revokes it after the request", a
 	let retained:
 		| ReturnType<ReturnType<typeof cloudflareBindings>["topic"]>
 		| undefined;
+	let retainedWit:
+		| ReturnType<ReturnType<typeof cloudflareBindings>["topicWit"]>
+		| undefined;
 	const app = bindle("shop", (b) => {
 		const orders = b.topic().allow("publish", "subscribe");
 		const dead = b.topic().allow("publish");
@@ -102,7 +107,11 @@ it("binds an isolated topic bus to a Worker and revokes it after the request", a
 			dead,
 			web: b
 				.web((context) => async () => {
-					retained = cloudflareBindings(context).topic("orders");
+					const bindings = cloudflareBindings(context);
+					retained = bindings.topic("orders");
+					retainedWit = bindings.topicWit("orders");
+					expect(bindings.topicWit("dead")).toBe(retainedWit);
+					expect(() => bindings.topicWit("missing")).toThrow();
 					const result = await retained.publish({
 						operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
 						message: {
@@ -242,6 +251,25 @@ it("binds an isolated topic bus to a Worker and revokes it after the request", a
 			received: "committed",
 			count: 1,
 		});
+		if (!retainedWit) throw new Error("topic host missing");
+		expect(await retainedWit.limits()).toEqual({ tag: "unavailable" });
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		try {
+			const instantiate = vi.fn(() => "ready");
+			expect(
+				await instantiateDurableMessagingAsync(retainedWit, {
+					component: {
+						digest: `sha256:${"a".repeat(64)}`,
+						imports: [DURABLE_MESSAGING_WIT_INTERFACE],
+						instantiate,
+					},
+					verify: () => true,
+				}),
+			).toEqual({ status: "unknown" });
+			expect(instantiate).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+		}
 		expect(
 			await retained?.publish({
 				operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
