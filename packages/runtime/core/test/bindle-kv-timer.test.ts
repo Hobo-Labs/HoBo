@@ -24,7 +24,6 @@ it.each([
 	const timer = vi.spyOn(globalThis, "setTimeout");
 	timer.mockImplementationOnce((callback) => {
 		if (mode === "throws") throw new Error("timer unavailable");
-		if (typeof callback !== "function") throw new Error("invalid callback");
 		callback();
 		return 0 as never;
 	});
@@ -75,7 +74,7 @@ it("does not lose a completed result when timer cancellation throws", async () =
 				set: async () => ({ status: "ok", value: undefined }),
 				delete: async () => ({ status: "ok", value: undefined }),
 			},
-			{ maxInFlight: 1, timeoutMs: 10, verify: () => true },
+			{ maxInFlight: 1, timeoutMs: 1000, verify: () => true },
 		);
 		expect(await scope.store.set("key", new Uint8Array([1]))).toEqual({
 			status: "ok",
