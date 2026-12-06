@@ -321,7 +321,14 @@ export function releaseBlockedRealizerMessage(
 	const parts = (reasons ?? []).map((reason) => {
 		const code = reason.code?.trim() || "unknown";
 		const structured = cdReasonStructured(reason);
-		if (structured) return formatReleaseFreightBlockedReason(code, structured);
+		if (structured) {
+			const formatted = formatReleaseFreightBlockedReason(code, structured);
+			const oci =
+				code === "RESOLVER_PROVIDER_REJECTED"
+					? ociRegistryFailure(reason.message ?? "")
+					: undefined;
+			return oci ? `${formatted} (${oci})` : formatted;
+		}
 		if (
 			code === "RESOLVER_PROVIDER_REJECTED" ||
 			code === "RESOLVER_OUTPUT_UNPARSEABLE"
