@@ -313,6 +313,8 @@ const TRUNK_RUNS_ON =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
 const ROUTED_RUNS_ON = "${{ needs.route.outputs.runner }}";
+const DATA_LIVE_RUNS_ON =
+	"${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}";
 
 const SHARD_RUNS_ON =
 	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
@@ -1317,6 +1319,10 @@ function lintWorkflowYaml(
 		const depsPublishHosted = isHostedDepsPublishJob(file, jobLine, runsOn);
 		const relayRoute =
 			runsOn === relayRunsOn(`relay-${jobLine.trim().slice(0, -1)}`);
+		const dataLiveRoute =
+			file === "hobo-ci.yml" &&
+			jobLine.trim() === "data-live:" &&
+			runsOn === DATA_LIVE_RUNS_ON;
 		const depsImageBuild = buildsDepsImage(block);
 		const depsRoute =
 			runsOn === DEPS_IMAGE_RUNS_ON &&
@@ -1330,6 +1336,7 @@ function lintWorkflowYaml(
 			runsOn !== SHARD_RUNS_ON &&
 			!relayRoute &&
 			!depsRoute &&
+			!dataLiveRoute &&
 			!npmOidcHosted &&
 			!releaseIntegrationHosted &&
 			!depsPublishHosted &&
@@ -1346,7 +1353,10 @@ function lintWorkflowYaml(
 			);
 		}
 		if (
-			(runsOn === ROUTED_RUNS_ON || runsOn === SHARD_RUNS_ON || depsRoute) &&
+			(runsOn === ROUTED_RUNS_ON ||
+				runsOn === SHARD_RUNS_ON ||
+				depsRoute ||
+				dataLiveRoute) &&
 			!needsRoute(block)
 		) {
 			errors.push(
@@ -1363,7 +1373,8 @@ function lintWorkflowYaml(
 			runsOn === TRUNK_RUNS_ON ||
 			runsOn === ROUTED_RUNS_ON ||
 			runsOn === SHARD_RUNS_ON ||
-			depsRoute
+			depsRoute ||
+			dataLiveRoute
 		) {
 			for (const [index, line] of block.entries()) {
 				if (!/^\s*- uses: actions\/checkout@/.test(line)) continue;
