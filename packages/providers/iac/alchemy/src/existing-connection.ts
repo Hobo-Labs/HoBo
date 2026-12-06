@@ -65,6 +65,7 @@ export interface ExistingExternalClaim {
 
 const verifiedExternalMappings = new WeakSet<object>();
 
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type -- SAFETY: the external declaration is snapshotted and validated at this provider boundary. */
 /** Bind an existing external dependency only when the host verifies its exact declaration. */
 export function existingExternalConnection<const Type extends string, Services>(
 	type: Type,
@@ -272,6 +273,7 @@ type ExternalServices<T> =
 		? Services
 		: never;
 
+/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: mapping names are validated at this provider boundary. */
 export function composeExternalConnections<
 	const Entries extends readonly Readonly<{
 		name: string;
@@ -333,3 +335,5 @@ export function composeExternalConnections<
 		},
 	});
 }
+/* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
+/* oxlint-enable anti-slop/no-runtime-typeof */
