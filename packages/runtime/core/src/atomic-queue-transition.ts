@@ -500,3 +500,5 @@ export function transitionAtomicQueue(
 		changed: true,
 	};
 }
+
+import { Buffer } from "node:buffer";

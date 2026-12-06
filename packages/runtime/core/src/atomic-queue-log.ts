@@ -388,4 +388,6 @@ export function decodeAtomicQueueLog(
 	}
 	return checkpoint === undefined ? { events } : { events, checkpoint };
 }
+
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
+import { Buffer } from "node:buffer";

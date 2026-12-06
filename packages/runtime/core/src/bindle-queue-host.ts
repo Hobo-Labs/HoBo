@@ -261,4 +261,6 @@ function createQueueHosts<Port extends DurableQueue | DurableQueueWitHost>(
 		},
 	});
 }
+
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-object-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */
+import { Buffer } from "node:buffer";

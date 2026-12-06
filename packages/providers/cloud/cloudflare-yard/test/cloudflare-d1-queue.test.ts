@@ -231,10 +231,15 @@ it("runs the durable queue in workerd against its D1 binding across requests", a
 		);
 		simulator = new Miniflare({
 			compatibilityDate: "2026-01-01",
-			compatibilityFlags: ["nodejs_compat"],
-			modules: true,
-			script: await readFile(join(directory, "main.js"), "utf8"),
-			d1Databases: { DB: databaseId },
+			workers: [
+				{
+					name: "app",
+					compatibilityFlags: ["nodejs_compat"],
+					modules: true,
+					script: await readFile(join(directory, "main.js"), "utf8"),
+					d1Databases: { DB: databaseId },
+				},
+			],
 		});
 		expect(
 			await (await simulator.dispatchFetch("http://test/denied")).json(),

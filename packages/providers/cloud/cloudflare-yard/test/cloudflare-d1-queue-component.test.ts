@@ -127,22 +127,30 @@ export async function run() {
 		);
 		simulator = new Miniflare({
 			compatibilityDate: "2026-01-01",
-			compatibilityFlags: ["nodejs_compat"],
-			modules: [
-				{ type: "ESModule", path: "entry.js", contents: entry },
+			workers: [
 				{
-					type: "ESModule",
-					path: "application.js",
-					contents: await readFile(join(bundleDirectory, "main.js"), "utf8"),
+					name: "app",
+					compatibilityFlags: ["nodejs_compat"],
+					modules: [
+						{ type: "ESModule", path: "entry.js", contents: entry },
+						{
+							type: "ESModule",
+							path: "application.js",
+							contents: await readFile(
+								join(bundleDirectory, "main.js"),
+								"utf8",
+							),
+						},
+						{
+							type: "ESModule",
+							path: "probe.js",
+							contents: await readFile(join(output, "probe.js"), "utf8"),
+						},
+						...wasm,
+					],
+					d1Databases: { DB: databaseId },
 				},
-				{
-					type: "ESModule",
-					path: "probe.js",
-					contents: await readFile(join(output, "probe.js"), "utf8"),
-				},
-				...wasm,
 			],
-			d1Databases: { DB: databaseId },
 		});
 		const response = await simulator.dispatchFetch("http://test/");
 		expect(response.status).toBe(200);
