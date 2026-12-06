@@ -43,7 +43,7 @@ export function existingConnection<const Type extends string, Services>(
 		}),
 		providers: () =>
 			Provider.succeed(Connection, {
-				read: () => verify,
+				read: ({ output }) => Effect.succeed(output),
 				reconcile: () => verify,
 				delete: () => Effect.void,
 			}),
