@@ -601,6 +601,34 @@ describe("budget-aware cloud hosting planning", () => {
 			);
 		}
 	});
+	it("discloses when a higher-specificity unpriced offer wins without budget evaluation", () => {
+		const intent = {
+			name: "app",
+			port: "compute",
+			require: [],
+			prefer: [],
+			negotiation: "require" as const,
+			deps: [],
+			objective: "min-cost",
+		};
+		const declared = definition("a", "0");
+		const unpriced = {
+			...declared,
+			specificity: 2,
+			cost: { ...declared.cost, pricingStatus: "unknown" as const },
+		};
+		const outcome = matchResource(
+			intent,
+			registry([unpriced, definition("b", "1")]),
+		);
+		expect(outcome.ok).toBe(true);
+		if (outcome.ok) {
+			expect(outcome.definition.id).toBe("a");
+			expect(outcome.decision.rationale).toBe(
+				"cost optimum unclaimed: unpriced-candidates; specificity, priority, then available catalog price; budget not evaluated; stable tiebreak=definition-id",
+			);
+		}
+	});
 	it("discloses budget eligibility and the ranking order for hosted routing", () => {
 		const intent = {
 			name: "app",

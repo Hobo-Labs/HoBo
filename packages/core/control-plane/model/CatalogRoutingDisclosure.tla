@@ -40,5 +40,6 @@ GlobalClaimSound == phase = "done" /\ globalClaim =>
                     /\ prices[winner] <= prices[IF winner = "a" THEN "b" ELSE "a"]
 WitnessPriorityBeatsPrice == ~(phase = "done" /\ winner = "a" /\ known = Candidates /\ prices["a"] > prices["b"])
 WitnessUnpriced == ~(phase = "done" /\ ~hosted /\ known # Candidates)
+WitnessUnpricedWinner == ~(phase = "done" /\ ~hosted /\ winner = "a" /\ "a" \notin known /\ "b" \in known)
 WitnessBudgeted == ~(phase = "done" /\ hosted)
 =============================================================================

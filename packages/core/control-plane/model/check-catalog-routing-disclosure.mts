@@ -97,6 +97,7 @@ try {
 	for (const [index, invariant] of [
 		"WitnessPriorityBeatsPrice",
 		"WitnessUnpriced",
+		"WitnessUnpricedWinner",
 		"WitnessBudgeted",
 	].entries())
 		check(
