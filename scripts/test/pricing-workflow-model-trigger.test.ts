@@ -206,6 +206,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.tla",
 			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
+			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
+			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
+			"packages/providers/iac/alchemy/model/check-existing-external.mts",
 			"packages/providers/iac/alchemy/model/ContainerPorts.tla",
 			"packages/providers/iac/alchemy/model/ContainerPorts.cfg",
 			"packages/providers/iac/alchemy/model/check-container-ports.mts",
@@ -491,6 +494,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
 		"packages/providers/iac/alchemy/model/check-container-ports.mts",
+		"packages/providers/iac/alchemy/model/check-existing-external.mts",
 	])
 		assert.ok(
 			modelSteps?.some((step) =>
