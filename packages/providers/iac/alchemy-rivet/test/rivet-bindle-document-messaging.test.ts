@@ -782,6 +782,18 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			topiclessDefinition,
 			topicless,
 		);
+		expect(
+			bindRivetBindleMessagingEntrypoint(
+				topiclessDeployed,
+				topicless,
+			).entrypoint("web"),
+		).toBe(topicless.application.http.entrypoint);
+		expect(() =>
+			bindRivetBindleMessagingEntrypoint(
+				{ ...topiclessDeployed, entrypoint: () => () => new Response("other") },
+				topicless,
+			),
+		).toThrow();
 		const topiclessMapped = await Effect.runPromise(
 			mapBindleToAlchemy(topiclessDeployed, topiclessMappers, {
 				assessRequirements: () => ({ status: "supported" }),
