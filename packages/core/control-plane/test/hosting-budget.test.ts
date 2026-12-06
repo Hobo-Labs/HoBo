@@ -561,7 +561,7 @@ describe("budget-aware cloud hosting planning", () => {
 			second = run({ ...input, quotes: [...input.quotes].reverse() });
 		expect(first).toEqual(second);
 	});
-	it("withholds a legacy cost-optimal claim when zero was never declared as a price", () => {
+	it("withholds a cost-optimal claim when zero was never declared as a price", () => {
 		const outcome = matchResource(
 			{
 				name: "app",
@@ -575,8 +575,61 @@ describe("budget-aware cloud hosting planning", () => {
 			registry([definition("a", "0")]),
 		);
 		expect(outcome.ok).toBe(true);
-		if (outcome.ok)
+		if (outcome.ok) {
 			expect(outcome.decision.rationale).toContain("cost optimum unclaimed");
+			expect(outcome.decision.rationale).toContain("budget not evaluated");
+		}
+	});
+	it("discloses that unbudgeted catalog routing ranks specificity and priority before price", () => {
+		const intent = {
+			name: "app",
+			port: "compute",
+			require: [],
+			prefer: [],
+			negotiation: "require" as const,
+			deps: [],
+			objective: "min-cost",
+		};
+		const moreSpecific = { ...definition("a", "10"), specificity: 2 };
+		const cheaper = definition("b", "1");
+		const outcome = matchResource(intent, registry([moreSpecific, cheaper]));
+		expect(outcome.ok).toBe(true);
+		if (outcome.ok) {
+			expect(outcome.definition.id).toBe("a");
+			expect(outcome.decision.rationale).toBe(
+				"specificity, priority, then catalog price; budget not evaluated; stable tiebreak=definition-id",
+			);
+		}
+	});
+	it("discloses budget eligibility and the ranking order for hosted routing", () => {
+		const intent = {
+			name: "app",
+			port: "compute",
+			require: [],
+			prefer: [],
+			negotiation: "require" as const,
+			deps: [],
+			objective: "min-cost",
+		};
+		const input = evidence();
+		input.quotes = [
+			quote("a", { rateMicros: 1000 }),
+			quote("b", { rateMicros: 100 }),
+		];
+		const moreSpecific = { ...definition("a"), specificity: 2 };
+		const outcome = matchResource(
+			intent,
+			registry([moreSpecific, definition("b")]),
+			undefined,
+			createHostingPlanningPass(input),
+		);
+		expect(outcome.ok).toBe(true);
+		if (outcome.ok) {
+			expect(outcome.definition.id).toBe("a");
+			expect(outcome.decision.rationale).toBe(
+				"bounded budget eligibility; specificity, priority, then expected incremental cost after shared entitlements; stable tiebreak=definition-id",
+			);
+		}
 	});
 	it("does not rank an unverified zero placeholder ahead of a known price", () => {
 		const outcome = matchResource(
