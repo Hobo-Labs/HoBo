@@ -1225,6 +1225,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				permissions === undefined ||
 				Object.keys(permissions).length > 0 ||
 				asText(asObject(job.with)?.github) !== "ubuntu-24.04" ||
+				Object.keys(asObject(job.with) ?? {}).join(",") !== "github" ||
 				needsList(job.needs).join(",") !==
 					needsList(target.needs)
 						.filter((need) => need !== id)
@@ -1233,7 +1234,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				asText(target.if) !== relayIf(id)
 			) {
 				errors.push(
-					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {} and github: ubuntu-24.04, for job ${id.slice("relay-".length)} with the same needs, which runs on ${relayRunsOn(id)} if ${relayIf(id)}`,
+					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {} and only github: ubuntu-24.04 (a general os request can pick a provider with no credit), for job ${id.slice("relay-".length)} with the same needs, which runs on ${relayRunsOn(id)} if ${relayIf(id)}`,
 				);
 			}
 			continue;
