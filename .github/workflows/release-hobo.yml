@@ -2123,7 +2123,7 @@ jobs:
         run: node --no-warnings scripts/release/deploy-site.mts --stable-only
 
   release-tag:
-    name: Signed git tag + GitHub Release (main train)
+    name: Promote OCI images, signed git tag + GitHub Release (main train)
     # Pages has its own gate now. The tag must not wait on this run's publish:
     # it is skipped when gh-pages already holds a newer commit, and cancelled
     # when a newer run's publish takes its place in the hobo-release-pages

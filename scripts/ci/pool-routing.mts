@@ -291,11 +291,13 @@ const SETUP_HEAVY_NAMES = [
 	"Strict v2 store",
 ] as const;
 
+const HOSTED_ONLY_NAMES = ["git tag", "npm publish"] as const;
+
 export const JOB_MATCHERS = {
 	local: {
 		labelsAny: ["ubuntu-24.04", "boat"],
 		singleLabelOnly: true,
-		excludeNames: SETUP_HEAVY_NAMES,
+		excludeNames: [...SETUP_HEAVY_NAMES, ...HOSTED_ONLY_NAMES],
 		minAgeSeconds: 45,
 	},
 	boat: {

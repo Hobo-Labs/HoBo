@@ -171,6 +171,48 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 	});
 
+	it("keeps release jobs that attest or exchange an OIDC token on GitHub-hosted runners", () => {
+		const boxCopyFragments = [
+			"emulator",
+			"docker",
+			"oci image",
+			"container",
+			"live data engines",
+			"testcontainers",
+		];
+		const boxCopyExposure = {
+			"release-npm":
+				"npm publishing is off; refresh the box's engine copy before HOBO_NPM_PUBLISH is turned on",
+		} satisfies Readonly<Record<string, string>>;
+		const releaseJobs = jobsOf(
+			"release-hobo.yml",
+			readFileSync(join(WORKFLOWS, "release-hobo.yml"), "utf8"),
+		).filter(
+			(job) =>
+				job.runsOn === "ubuntu-24.04" &&
+				/^ {6}(?:attestations|id-token): write$/mu.test(job.body),
+		);
+		assert.ok(releaseJobs.some((job) => job.id === "release-tag"));
+		assert.deepEqual(
+			releaseJobs
+				.filter(takenByLocalPool)
+				.map((job) => `${job.id}: ${job.name}`),
+			[],
+		);
+		assert.deepEqual(
+			releaseJobs
+				.filter((job) => !Object.hasOwn(boxCopyExposure, job.id))
+				.filter(
+					(job) =>
+						!boxCopyFragments.some((fragment) =>
+							job.name.toLowerCase().includes(fragment),
+						),
+				)
+				.map((job) => `${job.id}: ${job.name}`),
+			[],
+		);
+	});
+
 	it("leaves ordinary single-label hosted jobs to the local pool", () => {
 		assert.equal(
 			jobEligible(
