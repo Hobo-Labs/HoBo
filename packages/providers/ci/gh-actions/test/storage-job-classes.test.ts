@@ -37,7 +37,7 @@ describe("storage job classes", () => {
 
 	it("classes a matrix leg by its job's name", () => {
 		expect(
-			storageClassForJob("Publish GHCR images (tagged release) (hobo-cli)"),
+			storageClassForJob("Publish GHCR OCI images (tagged release) (hobo-cli)"),
 		).toBe("release_trunk");
 		expect(
 			storageClassForJob(
