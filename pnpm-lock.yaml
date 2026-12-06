@@ -4204,6 +4204,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../../data/core
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../alchemy
@@ -4630,15 +4633,15 @@ importers:
 
   packages/providers/runtime/rivet:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
       '@hobo/data-core':
         specifier: workspace:*
         version: link:../../../data/core
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../../../data/sqlite
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../../core/kernel
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../../runtime/core
