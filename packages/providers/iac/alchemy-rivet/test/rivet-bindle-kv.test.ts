@@ -11,11 +11,6 @@ import {
 	type FinancialPlan,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
-import { describeRivetPrimitiveSupport } from "../src/rivet.js";
-import {
-	createRivetAsyncKvActor,
-	migrateRivetAsyncKv,
-} from "../src/rivet-kv-runtime.js";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -38,11 +33,16 @@ import {
 	usage,
 	workload,
 } from "../../../../economics/pricing/test/fixtures.js";
+import { describeRivetPrimitiveSupport } from "../src/rivet.js";
 import {
 	bindRivetBindleKvEntrypoint,
 	createRivetBindleKvApplication,
 } from "../src/rivet-bindle-kv.js";
 import { createRivetBindleKvMappers } from "../src/rivet-bindle-kv-mapper.js";
+import {
+	createRivetAsyncKvActor,
+	migrateRivetAsyncKv,
+} from "../src/rivet-kv-runtime.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 const digest = (letter: string) => `sha256:${letter.repeat(64)}`;

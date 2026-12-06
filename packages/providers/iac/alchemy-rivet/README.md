@@ -65,7 +65,7 @@ Rivet actor in the same Alchemy `Rivet.DurableObject` pool:
 ```ts
 import { bindle, sessionReplay } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
-import { createRivetAsyncKvActor } from "@hobo/iac-alchemy/rivet/kv";
+import { createRivetAsyncKvActor } from "@hobo/iac-alchemy-rivet/kv";
 import { bindRivetBindleKvEntrypoint, createRivetBindleKvApplication } from "@hobo/iac-alchemy-rivet/bindle-kv";
 import { createRivetBindleKvMappers } from "@hobo/iac-alchemy-rivet/bindle-kv-mapper";
 import { setup } from "rivetkit";

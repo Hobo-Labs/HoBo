@@ -4,7 +4,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer, type Server } from "node:net";
 import { join } from "node:path";
-import { createRivetAsyncKvActor } from "../src/rivet-kv.js";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { createClient } from "rivetkit/client";
@@ -12,6 +11,7 @@ import { setupTest } from "rivetkit/test";
 import type { TestContext } from "vitest";
 import { createRivetBindleKvApplication } from "../src/rivet-bindle-kv.ts";
 import { createRivetBindleKvMappers } from "../src/rivet-bindle-kv-mapper.ts";
+import { createRivetAsyncKvActor } from "../src/rivet-kv.js";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));
