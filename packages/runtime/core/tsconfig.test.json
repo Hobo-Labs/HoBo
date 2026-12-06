@@ -18,6 +18,7 @@
 		"test/fixtures/todo-api.ts",
 		"test/durable-messaging-host.test.ts",
 		"test/durable-messaging-startup-timer.test.ts",
+		"test/durable-messaging-operation-timer.test.ts",
 		"test/messaging-scope-start.test.ts",
 		"test/durable-topic-reducer-model.test.ts",
 		"test/durable-topic-journal.test.ts",

@@ -1,8 +1,8 @@
------------------------------ MODULE DurableQueueTimer -----------------------------
+----------------------------- MODULE MessagingOperationTimer -----------------------------
 VARIABLES phase, operation, fault, dispatched, occupied, timedOut, outcome, expired
 vars == <<phase, operation, fault, dispatched, occupied, timedOut, outcome, expired>>
 
-Init == /\ phase = "preflight" /\ operation = "queue"
+Init == /\ phase = "preflight" /\ operation \in {"queue", "topic"}
         /\ fault = "none" /\ dispatched = FALSE /\ occupied = TRUE
         /\ timedOut = FALSE /\ outcome = "pending" /\ expired = FALSE
 SetupFailure == /\ phase = "preflight"
@@ -40,18 +40,20 @@ CancelFailure == /\ phase = "inflight" /\ phase' = "done"
 Next == SetupFailure \/ EarlyFire \/ EarlyFireThenFailure \/ Arm \/ ExpireBeforeDispatch \/ ArmExpired \/ Dispatch \/ Timeout \/ Settle \/ CancelFailure
 Spec == Init /\ [][Next]_vars
 TypeOK == /\ phase \in {"preflight", "armed", "inflight", "timedout", "done"}
-          /\ operation = "queue" /\ fault \in {"none", "setup", "early", "early-throw", "elapsed", "cancel"}
+          /\ operation \in {"queue", "topic"} /\ fault \in {"none", "setup", "early", "early-throw", "elapsed", "cancel"}
           /\ dispatched \in BOOLEAN /\ occupied \in BOOLEAN /\ timedOut \in BOOLEAN /\ expired \in BOOLEAN
           /\ outcome \in {"pending", "unavailable", "unknown", "ok"}
 PreflightSafe == /\ (fault \in {"setup", "early", "early-throw", "elapsed"} => ~dispatched /\ ~occupied /\ outcome = "unknown")
                  /\ (expired => ~dispatched)
 CancelSafe == fault = "cancel" => dispatched /\ ~occupied /\ outcome = "ok"
 TimeoutRetainsCapacity == phase = "timedout" => occupied
-TimeoutMutationUnknown == timedOut /\ operation = "queue" => outcome = "unknown"
+TimeoutMutationUnknown == timedOut => outcome = "unknown"
 WitnessSetupFailure == fault # "setup"
 WitnessEarlyFire == fault # "early"
 WitnessEarlyFireThenFailure == fault # "early-throw"
 WitnessArmExpired == fault # "elapsed"
 WitnessCancelFailure == fault # "cancel"
 WitnessTimeout == ~timedOut
+WitnessQueue == operation # "queue"
+WitnessTopic == operation # "topic"
 =============================================================================

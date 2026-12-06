@@ -17,9 +17,11 @@ if (
 )
 	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = dirname(fileURLToPath(import.meta.url));
-const model = readFileSync(join(root, "DurableQueueTimer.tla"), "utf8");
-const config = readFileSync(join(root, "DurableQueueTimer.cfg"), "utf8");
-const scratch = mkdtempSync(join(tmpdir(), "hobo-durable-queue-timer-model-"));
+const model = readFileSync(join(root, "MessagingOperationTimer.tla"), "utf8");
+const config = readFileSync(join(root, "MessagingOperationTimer.cfg"), "utf8");
+const scratch = mkdtempSync(
+	join(tmpdir(), "hobo-messaging-operation-timer-model-"),
+);
 
 function replace(source: string, before: string, after: string) {
 	if (source.split(before).length !== 2)
@@ -28,7 +30,10 @@ function replace(source: string, before: string, after: string) {
 }
 function check(name: string, source: string, cfg: string, invariant?: string) {
 	const path = join(scratch, name);
-	writeFileSync(`${path}.tla`, source.replaceAll("DurableQueueTimer", name));
+	writeFileSync(
+		`${path}.tla`,
+		source.replaceAll("MessagingOperationTimer", name),
+	);
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
 		jar,
@@ -61,9 +66,9 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 	process.stdout.write(`${name}: ${invariant} counterexample found\n`);
 }
 try {
-	check("DurableQueueTimer", model, config);
+	check("MessagingOperationTimer", model, config);
 	check(
-		"DurableQueueTimerDispatchMutation",
+		"MessagingOperationTimerDispatchMutation",
 		replace(
 			model,
 			'\nDispatch == /\\ phase = "armed"',
@@ -73,7 +78,7 @@ try {
 		"PreflightSafe",
 	);
 	check(
-		"DurableQueueTimerExpiredDispatchMutation",
+		"MessagingOperationTimerExpiredDispatchMutation",
 		replace(
 			model,
 			'/\\ ~expired /\\ phase\' = "inflight"',
@@ -93,13 +98,13 @@ try {
 		"<<operation, fault, dispatched, expired>>",
 	);
 	check(
-		"DurableQueueTimerCapacityMutation",
+		"MessagingOperationTimerCapacityMutation",
 		capacity,
 		config,
 		"TimeoutRetainsCapacity",
 	);
 	check(
-		"DurableQueueTimerCancelMutation",
+		"MessagingOperationTimerCancelMutation",
 		replace(
 			model,
 			'/\\ fault\' = "cancel" /\\ occupied\' = FALSE /\\ outcome\' = "ok"',
@@ -115,9 +120,11 @@ try {
 		"WitnessArmExpired",
 		"WitnessCancelFailure",
 		"WitnessTimeout",
+		"WitnessQueue",
+		"WitnessTopic",
 	])
 		check(
-			`DurableQueueTimer${witness}`,
+			`MessagingOperationTimer${witness}`,
 			model,
 			`${config}\nINVARIANT ${witness}\n`,
 			witness,
