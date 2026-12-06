@@ -264,6 +264,10 @@ jobs:
             --concurrency=1
       - name: Exercise mapped resources and budget routing in AWS emulators
         run: pnpm --filter @hobo/yard-aws run test:aws-emulator
+      - name: Exercise external Worker bindings in workerd
+        run: |
+          pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
+          pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-external-runtime.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-mapper.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-budget.test.ts
       - name: Exercise a mapped Cloudflare container through workerd
         run: |
           docker pull postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
@@ -324,6 +328,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
+          node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-container-ports.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
