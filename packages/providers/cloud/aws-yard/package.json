@@ -2,8 +2,8 @@
 	"name": "@hobo/yard-aws",
 	"version": "0.0.1",
 	"license": "MIT",
+	"publishConfig": { "access": "public" },
 	"type": "module",
-	"private": true,
 	"description": "Alchemy Yard configuration and resource mappings for aws.",
 	"files": [
 		"LICENSE",
