@@ -269,7 +269,7 @@ jobs:
           pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
           pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
       - name: Exercise Cloudflare KV component bindings in workerd
-        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-deadlines.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
       - name: Exercise scoped Cloudflare storage components in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts
       - name: Exercise Cloudflare D1 queue mapping in workerd
@@ -347,6 +347,8 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-interface-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-object-wit-outcome.mts
+          node --experimental-strip-types packages/providers/cloud/aws-yard/model/check-aws-s3-wit-outcome.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-timer.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
