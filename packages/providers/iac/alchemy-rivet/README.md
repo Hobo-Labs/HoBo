@@ -644,11 +644,13 @@ const composition = createRivetBindleMessagingApplication({
 
 The shared mapper validates each captured grant and the exact registry, then
 emits one `Rivet.DurableObject` for the pool. Its `verifyPool` claim includes
-`documentBindings`, `kvBindings` and `bucketBindings`, so the host can attest each actor and its
-semantic digest as well as the topic bus. The source fence must cover the entire
+`topicBus`, `topicBindings`, `queueBindings`, `documentBindings`, `kvBindings`,
+`bucketBindings`, `jobBindings` and `scheduleBindings`, so the host can attest
+each captured grant and actor. The source fence must cover the entire
 executable closure, and the pricing model must cover the shared pool and all of
 its storage and requests. The bounded `BindleComposedMapping` model checks
-one-resource accounting and agreement of grants, registry, graph and bindings;
+one-resource accounting and agreement of grants, registry, graph, bindings and
+the captured resource claim;
 it is an abstract model of those decisions, not a proof of the Rivet runtime.
 
 The `queues` list may be empty when the Bindle has no queue dependency. The

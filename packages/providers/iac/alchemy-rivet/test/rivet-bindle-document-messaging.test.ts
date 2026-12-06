@@ -478,9 +478,21 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			},
 			verifyPool: (claim: {
 				readonly documentBindings: readonly (typeof doc)[];
+				readonly topicBus: typeof bus;
+				readonly topicBindings: readonly { readonly resourceName: string }[];
+				readonly queueBindings: readonly {
+					readonly resourceName: string;
+					readonly queue: typeof queue;
+				}[];
 			}) =>
 				claim.documentBindings.length === 1 &&
-				claim.documentBindings[0] === doc,
+				claim.documentBindings[0] === doc &&
+				claim.topicBus === bus &&
+				claim.topicBindings.length === 1 &&
+				claim.topicBindings[0]?.resourceName === "events" &&
+				claim.queueBindings.length === 1 &&
+				claim.queueBindings[0]?.resourceName === "jobs" &&
+				claim.queueBindings[0]?.queue === queue,
 		};
 		const inspected = inspectRivetRegistry(registry);
 		expect(inspected?.names).toHaveLength(4);
@@ -497,6 +509,18 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 		expect(inspectRivetBindleMessagingApplication(app)?.documents).toHaveLength(
 			1,
 		);
+		expect(() =>
+			createRivetBindleMessagingMappers({
+				...mapperOptions,
+				verifyPool: ({ queueBindings }) => queueBindings[0]?.queue !== queue,
+			}),
+		).toThrow();
+		expect(() =>
+			createRivetBindleMessagingMappers({
+				...mapperOptions,
+				verifyPool: ({ topicBus }) => topicBus !== bus,
+			}),
+		).toThrow();
 		const mappers = createRivetBindleMessagingMappers(mapperOptions);
 		expect(mappers.queue?.operations).toEqual(["enqueue"]);
 		expect(mappers.topic?.operations).toEqual(["publish"]);

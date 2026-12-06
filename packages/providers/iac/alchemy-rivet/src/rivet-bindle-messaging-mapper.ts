@@ -13,6 +13,7 @@ import { bindRivetHttpSource } from "./rivet.js";
 import {
 	inspectRivetBindleMessagingApplication,
 	type RivetBindleMessagingApplication,
+	type RivetBindleMessagingCapture,
 } from "./rivet-bindle-messaging.js";
 import {
 	appendBounded,
@@ -41,6 +42,9 @@ export interface RivetBindleMessagingMapperOptions
 	readonly verifyPool: (
 		claim: RivetPoolSource<RivetHttpEntrypoint> & {
 			readonly application: RivetBindleMessagingApplication;
+			readonly topicBus: RivetBindleMessagingApplication["application"]["bus"];
+			readonly topicBindings: RivetBindleMessagingCapture["topics"];
+			readonly queueBindings: RivetBindleMessagingCapture["queues"];
 			readonly documentBindings: readonly import("./rivet-http-document.js").RivetDocumentRecordBinding[];
 			readonly kvBindings: readonly import("./rivet-kv-record.js").RivetKvRecordBinding[];
 			readonly bucketBindings: readonly import("./rivet-bucket-record.js").RivetBucketRecordBinding[];
@@ -262,6 +266,9 @@ export function createRivetBindleMessagingMappers<Requirements>(
 						Object.freeze({
 							...entry,
 							application,
+							topicBus: application.application.bus,
+							topicBindings: captured.topics,
+							queueBindings: captured.queues,
 							documentBindings: captured.documents,
 							kvBindings: captured.kv,
 							bucketBindings: captured.buckets,
