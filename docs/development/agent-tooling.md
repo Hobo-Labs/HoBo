@@ -158,9 +158,9 @@ wired the same way in Claude Code, Codex, Cursor, Gemini and Copilot, also appli
   driver: `kill`, `pkill`, `killall` or `taskkill` aimed at `hobo-mcp`,
   `hobo mcp`, `hobo.js mcp` or the owner page, including through `pgrep … |
   xargs kill`, and `pkill`/`killall` of every `node` or `tsx` process. The
-  server keeps an open owner page's one-use key and any sealed submission
-  only in memory, so no file says whether a form is open; the hook therefore
-  refuses these commands outright and tells the agent to let the form finish.
+  server keeps an open owner form and the owner's answer only in memory, so
+  no file says whether a form is open; the hook therefore refuses these
+  commands outright and tells the agent to let the form finish.
   A `kill <pid>` with a bare number cannot be attributed and is not refused.
 - It refuses creating a pull request (the GitHub MCP `create_pull_request`
   tool, `gh pr create`, and `gh api …/pulls` with `POST` or `-f`/`-F`
@@ -298,7 +298,7 @@ HoBo CD pipeline deploys the relay to): `.mcp.json` (Claude Code),
 and `.codex/config.toml` (Codex). The client signs the owner in once through
 the relay's standard MCP OAuth flow and keeps the relay-issued tokens itself,
 so the session lives with the relay and the client, not with one agent session,
-and no owner page or pasted token is involved. `node scripts/ci/harness-mcp.mts`
+and no pasted token is involved. `node scripts/ci/harness-mcp.mts`
 rewrites the four entries from `.hobo/hobo.json` and `--check` fails when any of
 them points elsewhere; `scripts/test/harness-mcp.test.ts` runs that check. The
 local `hobo` server stays registered beside it for the CLI verbs.
@@ -412,14 +412,8 @@ only that store's non-secret IDs) when the host declares
 (`ui://hobo/store-choice`, whose app-only `submit_store_choice` the model does
 not call) when the host renders MCP Apps; that tool accepts the answer only
 with the picker's 10-minute ticket and only while the selection revision is
-unchanged. A host with neither (a Claude Code cloud session) gets `owner-page`:
-HoBo's own page, which the agent publishes as a claude.ai Artifact with the
-`db` capability so it renders in the session. The owner's answer, including
-the store's sign-in, is encrypted in their browser to a one-use key only the
-HoBo server holds; the agent reads the sealed text from the artifact's
-database and passes it unchanged to `submit_owner_page`, and never sees the
-values. That answer is recorded only against the page's own 30-minute ticket
-and only while the selection revision is unchanged. Without a verified, scoped
+unchanged. A host with neither gets `secure-form-unavailable` (reason
+`no-private-owner-form`); nothing is asked or saved. Without a verified, scoped
 owner session for that project `cwd` and family, the tool refuses with
 `secure-form-unavailable` (reason `owner-setup-unavailable`). The choice is
 kept in that owner session, which reads an earlier choice from the owner's
@@ -430,8 +424,8 @@ Infisical session, 1Password or Bitwarden hand-offs) and keeps the store's
 sign-in in the server's memory. The sign-in completes inside the call on a
 remote box whose host shows form elicitation; elsewhere the result is
 `sign-in-needed`. Every result the agent sees carries only a
-status (`established`, `sign-in-needed` with a code, `shown`, `owner-page`,
-`decline`, `invalid`, `refused`, `secure-form-unavailable`) and the store's name, never project or
+status (`established`, `sign-in-needed` with a code, `shown`,
+`decline`, `invalid`, `secure-form-unavailable`) and the store's name, never project or
 vault IDs, hosts, or references. Once established, `store_owner_entries` asks the owner, in one private host form per entry, for the Hostinger entries and HoBo CI relay credential HoBo needs (`HOSTINGER_API_TOKEN`, `HOSTINGER_ARC_KUBECONFIG` as one base64 line, `HOBO_CI_ACCOUNT_TOKEN`) and writes each straight into the connected store; it keeps entries already there unless `replace: true`, and returns entry names only. Once established, `hobo deploy` resolves
 credential locators `owner://<NAME>` (`env://<NAME>` is refused) from that session's CD location (Infisical folder `/hobo-cd`), so provider resolvers such as Hostinger's get
 `HOSTINGER_API_TOKEN` from the owner's store without the value reaching the
