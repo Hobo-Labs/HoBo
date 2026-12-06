@@ -1,10 +1,10 @@
-import type { AsyncBucketWitHost } from "@hobo/runtime-core/bindle-bucket-host";
 import type { BindleForAlchemy, PrimitiveDeclaration } from "@hobo/iac-alchemy";
 import {
 	compareCodeUnits,
 	createBoundaryDeferred,
 	observeBoundary,
 } from "@hobo/iac-alchemy/worker-boundary";
+import type { AsyncBucketWitHost } from "@hobo/runtime-core/bindle-bucket-host";
 import {
 	quarantineCloudflareNative,
 	releaseCloudflareNative,
