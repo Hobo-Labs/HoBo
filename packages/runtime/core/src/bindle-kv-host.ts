@@ -569,6 +569,7 @@ export async function instantiateBindleKvAsync<T>(
 			rejectTimeout(new Error("bindle_kv.start_timeout"));
 		}, timeout);
 	} catch {
+		void timedOut.catch(() => {});
 		finished = true;
 		fail();
 		lifecycle.starting = false;
