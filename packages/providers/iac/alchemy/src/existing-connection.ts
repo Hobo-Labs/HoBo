@@ -2,6 +2,7 @@ import { Resource } from "alchemy";
 import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import type { ResourceLike } from "alchemy/Resource";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import {
@@ -11,6 +12,13 @@ import {
 } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
 import { acceptSynchronousTrue } from "./synchronous-result.js";
+
+class ExternalCheckRunning extends Data.TaggedError(
+	"ExternalCheckRunning",
+)<{}> {}
+class ExternalVerificationUnavailable extends Data.TaggedError(
+	"ExternalVerificationUnavailable",
+)<{}> {}
 
 export function existingConnection<const Type extends string, Services>(
 	type: Type,
@@ -99,8 +107,7 @@ export function existingExternalConnection<const Type extends string, Services>(
 	let checkRunning = false;
 	const check = Effect.uninterruptibleMask((restore) =>
 		Effect.gen(function* () {
-			if (checkRunning)
-				return yield* Effect.fail(new Error("external check still running"));
+			if (checkRunning) return yield* new ExternalCheckRunning();
 			checkRunning = true;
 			const fiber = yield* checkEffect.pipe(
 				Effect.ensuring(
@@ -142,12 +149,12 @@ export function existingExternalConnection<const Type extends string, Services>(
 		Effect.suspend(() => {
 			const claim = captured;
 			if (claim === undefined || !isVerified(claim))
-				return Effect.fail(new Error("external verification unavailable"));
+				return Effect.fail(new ExternalVerificationUnavailable());
 			return check.pipe(
 				Effect.flatMap(() =>
 					captured === claim && isVerified(claim)
 						? Effect.void
-						: Effect.fail(new Error("external verification unavailable")),
+						: Effect.fail(new ExternalVerificationUnavailable()),
 				),
 			);
 		}),
