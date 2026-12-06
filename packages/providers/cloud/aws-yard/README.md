@@ -310,7 +310,9 @@ is scoped to the selected topic and request; it checks the same publish and
 subscription grants as `topic(...)`, including subscription details before
 dispatch and disclosure. Provisioning and instance-wide administration remain
 host responsibilities. The host is revoked when the HTTP request finishes.
-The bounded subscription model assumes the host's verification faithfully
+The bounded subscription model covers captured consumer groups, subscription
+dead-letter destinations, all four subscriber operations, and authorization at
+dispatch and disclosure. It assumes the host's verification faithfully
 represents its policy; it does not prove provider or application code. The
 bounded shared bus binding model checks that a publisher binds only when its
 table, semantics, grant epochs, bus members and topic set all match. A complete supplied
