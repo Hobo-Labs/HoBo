@@ -540,6 +540,9 @@ it("maps disjoint topic buses to separate D1 databases and isolates their journa
 			}),
 		).toMatchObject({ status: "committed" });
 		expect(await first.store.load()).toEqual(before);
+		let combinedHost:
+			| ReturnType<ReturnType<typeof cloudflareBindings>["topicsWit"]>
+			| undefined;
 		const application = bindle("shop", (b) => {
 			const orders = b.topic().allow("publish");
 			const dead = b.topic().allow("publish");
@@ -555,6 +558,7 @@ it("maps disjoint topic buses to separate D1 databases and isolates their journa
 						const bindings = cloudflareBindings(context);
 						const ordersHost = bindings.topicWit("orders");
 						const alertsHost = bindings.topicWit("alerts");
+						combinedHost = bindings.topicsWit();
 						const op = (id: string) => ({
 							id: `v1.10000.${id.padStart(16, "0")}`,
 							expiresAtMs: 10000n,
@@ -593,6 +597,21 @@ it("maps disjoint topic buses to separate D1 databases and isolates their journa
 							topic: "discard",
 							message: { ...message, id: "wit-discard" },
 						});
+						const combinedOrders = await combinedHost.publish({
+							operation: op("7"),
+							topic: "orders",
+							message: { ...message, id: "combined-orders" },
+						});
+						const combinedAlerts = await combinedHost.publish({
+							operation: op("8"),
+							topic: "alerts",
+							message: { ...message, id: "combined-alerts" },
+						});
+						const combinedMissing = await combinedHost.publish({
+							operation: op("9"),
+							topic: "missing",
+							message: { ...message, id: "combined-missing" },
+						});
 						return Response.json({
 							crossed: crossed.tag,
 							unchanged,
@@ -602,6 +621,10 @@ it("maps disjoint topic buses to separate D1 databases and isolates their journa
 							distinct: ordersHost !== alertsHost,
 							witDead: witDead.tag,
 							witDiscard: witDiscard.tag,
+							combinedOrders: combinedOrders.tag,
+							combinedAlerts: combinedAlerts.tag,
+							combinedMissing: combinedMissing.tag,
+							combinedCached: combinedHost === bindings.topicsWit(),
 						});
 					})
 					.with(sessionReplay({ enabled: false }))
@@ -643,7 +666,12 @@ it("maps disjoint topic buses to separate D1 databases and isolates their journa
 			distinct: true,
 			witDead: "committed",
 			witDiscard: "committed",
+			combinedOrders: "committed",
+			combinedAlerts: "committed",
+			combinedMissing: "unknown",
+			combinedCached: true,
 		});
+		expect(await combinedHost?.limits()).toEqual({ tag: "unavailable" });
 	} finally {
 		await simulator.dispose();
 	}

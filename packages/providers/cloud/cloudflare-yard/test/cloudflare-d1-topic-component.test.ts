@@ -218,9 +218,7 @@ export async function run() {
 		]);
 		const response = await simulator.dispatchFetch("http://test/");
 		expect(response.status).toBe(200);
-		expect(await response.text()).toBe(
-			"available:committed:unknown|available:unknown:committed",
-		);
+		expect(await response.text()).toBe("available:committed:committed");
 		const after = await Promise.all([
 			provisioner.store.load(),
 			alertsProvisioner.store.load(),

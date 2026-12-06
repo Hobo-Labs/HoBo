@@ -38,21 +38,17 @@ const entrypoint: CloudflareBindleEntrypoint = (context) => async () => {
 		imports: [DURABLE_MESSAGING_WIT_INTERFACE],
 		instantiate: factory,
 	};
-	const outputs: string[] = [];
-	for (const name of ["orders", "alerts"]) {
-		const host = bindings.topicWit(name);
-		const started = await instantiateDurableMessagingAsync(host, {
-			component,
-			verify: (candidate, actual) =>
-				candidate.digest === digest &&
-				candidate.instantiate === factory &&
-				actual === host,
-		});
-		if (started.status !== "started")
-			throw new Error(`component startup: ${started.status}`);
-		outputs.push(await started.value.run());
-	}
-	return new Response(outputs.join("|"));
+	const host = bindings.topicsWit();
+	const started = await instantiateDurableMessagingAsync(host, {
+		component,
+		verify: (candidate, actual) =>
+			candidate.digest === digest &&
+			candidate.instantiate === factory &&
+			actual === host,
+	});
+	if (started.status !== "started")
+		throw new Error(`component startup: ${started.status}`);
+	return new Response(await started.value.run());
 };
 const annotation = {
 	provider: "cloudflare",
