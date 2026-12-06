@@ -6,12 +6,14 @@ import { expect, it, vi } from "vitest";
 it.each([
 	"throws",
 	"fires synchronously",
+	"fires then throws",
 ] as const)("does not dispatch when timer setup %s", async (mode) => {
 	vi.resetModules();
 	const timer = vi.spyOn(globalThis, "setTimeout");
 	timer.mockImplementationOnce((callback) => {
 		if (mode === "throws") throw new Error("timer unavailable");
 		callback();
+		if (mode === "fires then throws") throw new Error("timer unavailable");
 		return 0 as never;
 	});
 	try {
