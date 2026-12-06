@@ -311,6 +311,9 @@ bus; calls for undeclared topics are denied. It checks the same publish and
 subscription grants as `topic(...)`, including subscription details before
 dispatch and disclosure. Provisioning and instance-wide administration remain
 host responsibilities. The host is revoked when the HTTP request finishes.
+Looking up an unbound name or looking up a host after the request throws. A
+retained host reports limits as unavailable; valid mutation requests return
+unknown, and valid event reads are rejected with `unavailable` after revocation.
 A priced infrastructure apply uses budget admission; an explicitly authorized
 unpriced apply bypasses the budget and records unbounded exposure. Individual
 topic calls are neither routed nor admitted against the budget; the supplied

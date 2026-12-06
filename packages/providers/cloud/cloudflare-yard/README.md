@@ -142,6 +142,9 @@ For an asynchronous component, `.topicWit(name)` exposes the scoped topic bus
 host for `instantiateDurableMessagingAsync` from
 `@hobo/runtime-core/durable-messaging-host`. Its operations remain limited to
 the application's declared topic grants and expire with the request.
+Looking up an unbound name or looking up a host after the request throws. A
+retained host reports limits as unavailable; valid mutation requests return
+unknown, and valid event reads are rejected with `unavailable` after revocation.
 A priced infrastructure apply uses budget admission; an explicitly authorized
 unpriced apply bypasses the budget and records unbounded exposure. Individual
 topic calls are neither routed nor admitted against the budget; the supplied
