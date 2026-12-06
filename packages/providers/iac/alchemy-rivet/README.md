@@ -139,6 +139,12 @@ object name, content type, byte body, byte size and SHA-256 digest. Use
 `bindRivetBindleBucketEntrypoint` and `createRivetBindleBucketMappers` to map
 the Bindle; these exports are available from the `bindle-bucket` and
 `bindle-bucket-mapper` package subpaths.
+The factory's second argument is the scoped asynchronous
+`hobo:blobstore/store@0.1.0` host; a composed application obtains it with
+`buckets.wit("assets")`. `instantiateBindleBucketAsync` can connect one such
+host after the caller verifies the component digest, import list and factory.
+It requires asynchronous suspension and fences the scope after unresolved
+startup. A component with additional imports requires verified composition.
 
 This mapping limits a body to 20,480 bytes and requires the host to attest
 exclusive access to the bucket's byte-store namespace and tenant isolation.
