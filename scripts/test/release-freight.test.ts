@@ -505,6 +505,24 @@ describe("releaseBlockedRealizerMessage", () => {
 		);
 	});
 
+	it("names the refused registry operation next to a structured oci-registry refusal", () => {
+		expect(
+			releaseBlockedRealizerMessage([
+				{
+					code: "RESOLVER_PROVIDER_REJECTED",
+					message: "read blob upload status answered HTTP 303",
+					structured: {
+						credentialRef: "github-app://Hobo-Labs/HoBo",
+						requestedScope: "GET:303",
+						detailKind: "oci-http-status",
+					},
+				},
+			]),
+		).toBe(
+			"RESOLVER_PROVIDER_REJECTED: provider=oci-registry oci-reason=oci-http-status credential=github-app://Hobo-Labs/HoBo http=GET:303 (oci operation=read blob upload status http=303)",
+		);
+	});
+
 	it("does not echo an upload location when oci detail is not a closed scope", () => {
 		const token = `npm_${randomBytes(8).toString("hex")}`;
 		const session = randomBytes(8).toString("hex");
