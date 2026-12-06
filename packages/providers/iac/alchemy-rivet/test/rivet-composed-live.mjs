@@ -221,10 +221,10 @@ try {
 		"../../../../runtime/core/dist/bindle-storage-component.js",
 		"../../../../runtime/core/dist/durable-messaging-host.js",
 		"../../../../runtime/core/dist/bindle-resource-grants.js",
-		"../../alchemy/dist/rivet-kv.js",
-		"../../alchemy/dist/rivet-kv-runtime.js",
-		"../../alchemy/dist/rivet-kv-protocol.js",
-		"../../alchemy/dist/rivet-kv-boundary.js",
+		"../src/rivet-kv.ts",
+		"../src/rivet-kv-runtime.ts",
+		"../src/rivet-kv-protocol.ts",
+		"../src/rivet-kv-boundary.ts",
 	].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 	if (process.env.HOBO_TEST_COMPONENT_DIR) {
 		const collect = (directory) => {
