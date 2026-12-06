@@ -1,6 +1,5 @@
 export const MAX_PRICING_UNIT_LENGTH = 128;
 
-/** Whether a unit fails to identify a bounded, known pricing unit. */
 export function isUnavailablePricingUnit(unit: string): boolean {
 	if (unit.length > MAX_PRICING_UNIT_LENGTH) return true;
 	const normalized = unit.trim();

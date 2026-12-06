@@ -324,7 +324,6 @@ export interface LocalHostingProof {
 	readonly liabilityBoundMicros: 0;
 }
 
-/** Exactly one admission path backs a resolved Yard receipt. */
 export type YardFundingDisclosure =
 	| {
 			readonly fundingSource: "budget";
