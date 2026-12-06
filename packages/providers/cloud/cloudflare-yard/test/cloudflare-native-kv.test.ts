@@ -1505,12 +1505,16 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 				workers: [
 					{
 						name: appWorker.fqn,
+						compatibilityDate: "2026-01-01",
+						compatibilityFlags: ["nodejs_compat"],
 						modules: true,
-						script: readFileSync(join(writerBundle, "main.js"), "utf8"),
+						modulesRoot: writerBundle,
+						scriptPath: join(writerBundle, "main.js"),
 						serviceBindings: { HOBO_RESOURCE_0: writerProxy.fqn },
 					},
 					{
 						name: writerProxy.fqn,
+						compatibilityDate: "2026-01-01",
 						modules,
 						kvNamespaces: { HOBO_KV_NAMESPACE: physicalNamespace.fqn },
 						bindings: { HOBO_KV_MODE: "write-only", HOBO_KV_ALLOW: "set" },
