@@ -13,11 +13,9 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import {
-	cloudflareD1DurableQueueMapper,
-	withCloudflareD1DurableQueue,
-} from "../src/cloudflare-d1-queue-mapper.js";
+import { cloudflareBindleMappers } from "../src/cloudflare.js";
+import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
+import { application } from "./fixtures/cloudflare-d1-queue-component-app.js";
 
 it("runs a verified async queue component against D1 in workerd", async () => {
 	const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -32,10 +30,24 @@ it("runs a verified async queue component against D1 in workerd", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-d1-queue-component-"));
 	let simulator: Miniflare | undefined;
 	try {
-		const app = bindle("shop", (b) => ({ jobs: b.queue().allow("enqueue") }));
+		const source = join(
+			root,
+			"test/fixtures/cloudflare-d1-queue-component-app.ts",
+		);
 		const mapping = mapBindleToAlchemy(
-			withCloudflareD1DurableQueue(app, { jobs: true }),
-			{ queue: cloudflareD1DurableQueueMapper() },
+			application,
+			{
+				...cloudflareBindleMappers({
+					workerModules: { web: source },
+					sourceFence: {
+						sourceDigest: `sha256:${"a".repeat(64)}`,
+						environmentDigest: `sha256:${"b".repeat(64)}`,
+						proofRef: "test:queue-component",
+						verify: () => true,
+					},
+				}),
+				queue: cloudflareD1DurableQueueMapper(),
+			},
 			{ assessRequirements: () => ({ status: "supported" }) },
 		);
 		const mapped = await Effect.runPromise(
@@ -48,7 +60,13 @@ it("runs a verified async queue component against D1 in workerd", async () => {
 			}) as Effect.Effect<AlchemyBindleMapping>,
 		);
 		const databaseId = mapped.primary.jobs?.FQN;
-		if (!databaseId) throw new Error("mapped D1 database missing");
+		const worker = mapped.primary.web;
+		expect(worker).toMatchObject({
+			Type: "Cloudflare.Worker",
+			Props: { env: { HOBO_RESOURCE_0: mapped.primary.jobs } },
+		});
+		if (!databaseId || !worker?.FQN)
+			throw new Error("mapped resources missing");
 		const original = await readFile(
 			join(witRoot, "wit/deps/hobo-queue/hobo-queue.wit"),
 			"utf8",
@@ -129,7 +147,7 @@ export async function run() {
 			compatibilityDate: "2026-01-01",
 			workers: [
 				{
-					name: "app",
+					name: worker.FQN,
 					compatibilityFlags: ["nodejs_compat"],
 					modules: [
 						{ type: "ESModule", path: "entry.js", contents: entry },
@@ -148,13 +166,24 @@ export async function run() {
 						},
 						...wasm,
 					],
-					d1Databases: { DB: databaseId },
+					d1Databases: { HOBO_RESOURCE_0: databaseId },
 				},
 			],
 		});
 		const response = await simulator.dispatchFetch("http://test/");
 		expect(response.status).toBe(200);
 		expect(await response.text()).toBe("available:committed:unknown");
+		const database = await simulator.getD1Database(
+			"HOBO_RESOURCE_0",
+			worker.FQN,
+		);
+		expect(
+			(
+				await database
+					.prepare("SELECT queue_key FROM hobo_atomic_queue_state")
+					.all()
+			).results,
+		).toEqual([{ queue_key: "jobs" }]);
 	} finally {
 		await simulator?.dispose();
 		await rm(directory, { recursive: true, force: true });
