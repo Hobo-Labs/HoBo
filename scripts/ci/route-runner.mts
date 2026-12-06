@@ -1983,7 +1983,24 @@ export async function divertSaturatedPrBatch(input: {
 	authorizePrepaid?: ((runner: string) => Promise<boolean>) | undefined;
 	publicRepository?: boolean | undefined;
 	runId?: string | undefined;
+	batchJobs?: number | undefined;
 }): Promise<RouteDecision | undefined> {
+	const absorbing = (
+		observed: readonly PoolObservation<RouteTier>[],
+	): PoolObservation<RouteTier>[] =>
+		observed.map((pool) => {
+			const batchJobs = input.batchJobs;
+			if (
+				batchJobs === undefined ||
+				pool.freeSlots === 0 ||
+				pool.freeSlots * BATCH_WAVE_LIMIT >= batchJobs
+			)
+				return pool;
+			console.log(
+				`${pool.label} cannot absorb the PR batch: ${pool.freeSlots} free slot(s) would take more than ${BATCH_WAVE_LIMIT} waves for ${batchJobs} job(s)`,
+			);
+			return { ...pool, freeSlots: 0 };
+		});
 	const mergeGroupLimits = {
 		...input.limits,
 		maxQueued: Number.MAX_SAFE_INTEGER,
@@ -2135,9 +2152,10 @@ export async function divertSaturatedPrBatch(input: {
 		}
 	};
 	const trunk = input.trunkLend ? await trunkPool() : undefined;
-	const pools: PoolObservation<RouteTier>[] = [];
-	if (trunk !== undefined) pools.push(trunk);
-	pools.push(...(await fleetPools()), ...(await externalPools()));
+	const observedPools: PoolObservation<RouteTier>[] = [];
+	if (trunk !== undefined) observedPools.push(trunk);
+	observedPools.push(...(await fleetPools()), ...(await externalPools()));
+	const pools = absorbing(observedPools);
 	const runKey = input.runId ?? String(input.ownRunId);
 	if (choosePool(pools, drawFor(runKey)).kind === "hosted") return undefined;
 	const nowMs = input.now();
@@ -2154,23 +2172,25 @@ export async function divertSaturatedPrBatch(input: {
 	const unclaimed =
 		queue?.jobs === undefined
 			? []
-			: pools.map((pool) => {
-					const claimsAlreadyDeducted = (input.candidates ?? []).some(
-						(candidate) =>
-							candidate.id === pool.id && candidate.concurrency !== undefined,
-					);
-					const claimed = claimsAlreadyDeducted
-						? 0
-						: labelLoad(queue.jobs, pool.label, nowMs).queued;
-					return {
-						...pool,
-						freeSlots: Math.max(0, pool.freeSlots - claimed),
-						reason:
-							claimed > 0
-								? `${pool.reason}, ${claimed} claimed by waiting jobs`
-								: pool.reason,
-					};
-				});
+			: absorbing(
+					observedPools.map((pool) => {
+						const claimsAlreadyDeducted = (input.candidates ?? []).some(
+							(candidate) =>
+								candidate.id === pool.id && candidate.concurrency !== undefined,
+						);
+						const claimed = claimsAlreadyDeducted
+							? 0
+							: labelLoad(queue.jobs, pool.label, nowMs).queued;
+						return {
+							...pool,
+							freeSlots: Math.max(0, pool.freeSlots - claimed),
+							reason:
+								claimed > 0
+									? `${pool.reason}, ${claimed} claimed by waiting jobs`
+									: pool.reason,
+						};
+					}),
+				);
 	const useUnclaimed = choosePool(unclaimed, drawFor(runKey)).kind === "pool";
 	const decision = decideAmongPools(
 		await authorizeObservedPools(
@@ -2923,6 +2943,13 @@ export async function main(
 				const hostedSummary = describeLoad("GitHub-hosted", hostedLoad);
 				if (!hostedIdle) {
 					const hostedSaturation = `GitHub-hosted runners have no idle capacity${hostedSummary ? ` (${hostedSummary})` : ""}`;
+					const batchJobs = await readBatchDemand({
+						read: probeRead,
+						repository,
+						workflow: workflowFile(env),
+						event: "pull_request",
+						ownRunId,
+					}).catch(() => undefined);
 					const diversion = await divertSaturatedPrBatch({
 						read: probeRead,
 						repository,
@@ -2939,6 +2966,7 @@ export async function main(
 						authorizePrepaid,
 						publicRepository: true,
 						runId: env.GITHUB_RUN_ID,
+						batchJobs,
 					});
 					if (diversion)
 						return publish(
