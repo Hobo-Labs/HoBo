@@ -122,6 +122,8 @@ try {
 		"WitnessTimeout",
 		"WitnessQueue",
 		"WitnessTopic",
+		"WitnessJob",
+		"WitnessSchedule",
 	])
 		check(
 			`MessagingOperationTimer${witness}`,
