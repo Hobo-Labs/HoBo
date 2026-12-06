@@ -132,7 +132,10 @@ export const application = createRivetBindleTopicBusApplication({
 				attributes: [],
 			},
 		});
-		const auditOperation = durableMessagingOperation(expiry, "publishaudit1234");
+		const auditOperation = durableMessagingOperation(
+			expiry,
+			"publishaudit1234",
+		);
 		const audit = await topics.topic("audit").publish({
 			operation: {
 				id: auditOperation.id,
@@ -148,7 +151,8 @@ export const application = createRivetBindleTopicBusApplication({
 		const receipt = (outcome) => ({
 			tag: outcome.tag,
 			messageId: outcome.tag === "committed" ? outcome.val.messageId : null,
-			sequence: outcome.tag === "committed" ? String(outcome.val.sequence) : null,
+			sequence:
+				outcome.tag === "committed" ? String(outcome.val.sequence) : null,
 		});
 		return Response.json({ orders: receipt(result), audit: receipt(audit) });
 	},
