@@ -190,6 +190,24 @@ describe("durable messaging WIT host boundary", () => {
 		).toThrow();
 	});
 
+	it("rejects nested compositions so source revocation remains explicit", () => {
+		const lifecycle = createDurableMessagingLifecycle();
+		const source = createDurableMessagingWitHost(fixture().port, {
+			lifecycle,
+			limitsGrant: createDurableMessagingLimitsGrant(),
+			authorize: () => true,
+		});
+		const combined = composeDurableMessagingWitHosts([
+			{ topic: "orders", host: source },
+		]);
+		expect(() =>
+			composeDurableMessagingWitHosts([
+				{ topic: "orders", host: combined.host },
+			]),
+		).toThrow();
+		combined.revoke();
+	});
+
 	it("withholds a result if another source is revoked while it is in flight", async () => {
 		const lifecycle = createDurableMessagingLifecycle();
 		let complete: (() => void) | undefined;

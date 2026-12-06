@@ -1746,6 +1746,8 @@ export function createDurableMessagingWitHost(
 	return host;
 }
 
+const composedTopicHosts = new WeakMap<object, true>();
+
 export function composeDurableMessagingWitHosts(
 	input: readonly {
 		readonly topic: string;
@@ -1770,6 +1772,7 @@ export function composeDurableMessagingWitHosts(
 		const state = readPrivate(hostLifecycles, data.host);
 		if (
 			state === undefined ||
+			readPrivate(composedTopicHosts, data.host) === true ||
 			(lifecycle !== undefined && lifecycle !== state) ||
 			isAsyncComponentHostRevoked(data.host)
 		)
@@ -1911,6 +1914,7 @@ export function composeDurableMessagingWitHosts(
 		},
 	});
 	writePrivate(hostLifecycles, host, state);
+	writePrivate(composedTopicHosts, host, true);
 	registerAsyncComponentHost(host, {
 		available: () => !state.unresolved && current(),
 		occupied: () => state.active !== 0,
