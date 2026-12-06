@@ -47,7 +47,7 @@ it.skipIf(process.env.HOBO_CLOUDFLARE_CONTAINER_EMULATOR !== "1")(
 		const props = mapped.primary.worker?.Props;
 		if (
 			!props ||
-			typeof props.image !== "string" ||
+			props.image !== image ||
 			!Array.isArray(props.ports) ||
 			!Array.isArray(props.environmentVariables)
 		)
