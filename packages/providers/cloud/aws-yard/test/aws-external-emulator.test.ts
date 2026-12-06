@@ -14,6 +14,7 @@ it("checks an existing external bucket through the Vercel Labs AWS emulator", as
 	try {
 		await once(server, "listening");
 		const address = server.address();
+		/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
 		if (address === null || typeof address === "string")
 			throw new Error("emulator endpoint missing");
 		const origin = `http://127.0.0.1:${address.port}`;
