@@ -1,5 +1,7 @@
 import { Resource } from "alchemy";
+import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
+import type { ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import {
@@ -64,6 +66,13 @@ export interface ExistingExternalClaim {
 }
 
 const verifiedExternalMappings = new WeakSet<object>();
+const verifiedExternalResources = new WeakMap<
+	object,
+	{
+		readonly type: string;
+		readonly validate: (input: AlchemyPrimitiveInput<unknown, unknown>) => void;
+	}
+>();
 
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 export function existingExternalConnection<const Type extends string, Services>(
@@ -256,13 +265,40 @@ export function existingExternalConnection<const Type extends string, Services>(
 			validate,
 			build(input: AlchemyPrimitiveInput<unknown, unknown>) {
 				validate(input);
-				return owner.mapping.build(input);
+				return owner.mapping.build(input).pipe(
+					Effect.map((mapped) => {
+						verifiedExternalResources.set(mapped.primary, { type, validate });
+						return mapped;
+					}),
+				);
 			},
 		}),
 	});
 	verifiedExternalMappings.add(connection.mapping);
 	return connection;
 }
+
+/* oxlint-disable anti-slop/no-reflect-get */
+export function existingExternalReachability(
+	resource: ResourceLike,
+	input: AlchemyPrimitiveInput<unknown, unknown>,
+): Output.Output<boolean> {
+	const binding = verifiedExternalResources.get(resource);
+	if (!binding || resource.Type !== binding.type)
+		throw new AlchemyIacError(
+			"BINDLE_GRAPH_UNSUPPORTED",
+			"external dependency has no verified connection mapping",
+		);
+	binding.validate(input);
+	const reachable: unknown = Reflect.get(resource, "reachable");
+	if (!Output.isOutput(reachable))
+		throw new AlchemyIacError(
+			"BINDLE_GRAPH_UNSUPPORTED",
+			"external connection reachability is unavailable",
+		);
+	return reachable;
+}
+/* oxlint-enable anti-slop/no-reflect-get */
 
 type ComposableExternalMapping = Readonly<{
 	resourceTypes: readonly string[];
