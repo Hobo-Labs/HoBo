@@ -276,6 +276,8 @@ jobs:
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-component.test.ts
       - name: Exercise Cloudflare D1 topic mapping in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-bus.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-bus-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-component.test.ts
+      - name: Exercise Cloudflare D1 document mapping in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-document.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-document-plan.test.ts
 
   relay-pricing-models:
     needs: route
