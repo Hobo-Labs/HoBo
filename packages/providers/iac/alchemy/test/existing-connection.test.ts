@@ -335,6 +335,54 @@ describe("existing external dependency mapping", () => {
 			}),
 		).rejects.toThrow(/connection could not be verified/i);
 	});
+	it("bounds an uninterruptible check and refuses overlapping retries", async () => {
+		let checks = 0;
+		const external = existingExternalConnection("Example.External", {
+			check: Effect.suspend(() => {
+				checks++;
+				return checks === 1
+					? Effect.uninterruptible(Effect.sleep(250))
+					: Effect.void;
+			}),
+			timeoutMs: 20,
+			verify: () => true,
+		});
+		const app = bindle("shop", (b) => ({ upstream: b.external() }));
+		const program = mapBindleToAlchemy(
+			app,
+			{ external: external.mapping },
+			externalRequirements,
+		);
+		const harness = createAlchemyTestHarness({
+			providers: external.providers(),
+		});
+		await harness.withProviderSession(async (session) => {
+			const deploy = (name: string) =>
+				session.deploy(
+					name,
+					Effect.gen(function* () {
+						yield* program;
+						return {};
+					}),
+				);
+			const first = deploy("slow").then(
+				() => "success",
+				() => "unavailable",
+			);
+			expect(
+				await Promise.race([
+					first,
+					new Promise((resolve) => setTimeout(() => resolve("stalled"), 150)),
+				]),
+			).toBe("unavailable");
+			await expect(deploy("overlap")).rejects.toBeDefined();
+			expect(checks).toBe(1);
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			const recovered = await deploy("recovered");
+			await recovered.destroy();
+			expect(checks).toBeGreaterThan(1);
+		});
+	});
 	it("bounds an unresponsive external check", async () => {
 		const external = existingExternalConnection("Example.External", {
 			check: Effect.never,
