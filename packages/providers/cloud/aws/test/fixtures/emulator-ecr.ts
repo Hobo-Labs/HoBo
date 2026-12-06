@@ -1,11 +1,11 @@
 /** Seed a synthetic image through the suite's loopback-only emulator transport. */
 import { gzipSync } from "node:zlib";
-import type { HttpTransport } from "@hobo/core";
 import {
 	type AwsCredentials,
 	sha256Hex,
 	signAwsRequest,
-} from "@hobo/core/aws-sigv4";
+} from "@hobo/aws-sigv4";
+import type { HttpTransport } from "@hobo/core";
 import {
 	isJsonObject,
 	isJsonString,

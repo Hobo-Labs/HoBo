@@ -1,7 +1,7 @@
 import { offering, type TrafficRoutingProviderProfile } from "@hobo/core";
 
 export const AWS_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
-	provider: "other",
+	provider: "aws",
 	offerings: [
 		offering("lb.lifecycle", {
 			stability: "preview",

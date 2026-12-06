@@ -1,22 +1,6 @@
 /**
  * The price feed, resourced from published data.
  *
- * N5's open half was a resourcing decision — build price data, license it, or
- * consume someone else's — and it looked like a purchase. It is not, because
- * the third option has a free form: AWS publishes a Price List Bulk API, Azure
- * a Retail Prices API, GCP a billing catalog, and Vantage publishes its data
- * openly. All are reachable without authentication and without a contract.
- *
- * Choosing published data is what makes the rest of this module's shape
- * inevitable, so the shape is the decision made concrete:
- *
- * **No credentials, by construction.** This core takes already-fetched
- * records. Adapters do the fetching, and nothing here can open a socket. That
- * is not a stylistic preference: Infracost's constraint — price the plan
- * without touching the customer's cloud account — removes the largest adoption
- * objection a cost tool faces, and the only reliable way to keep that property
- * is to make the credential-free part the part that cannot fetch.
- *
  * **A stale price is not a price.** Published prices move, and a feed fetched
  * once is a feed that decays. Past a caller-declared age a lookup reports
  * `stale` and hands back the figure *labelled as stale* rather than returning

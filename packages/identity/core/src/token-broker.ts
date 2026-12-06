@@ -56,7 +56,6 @@ export function createInMemoryVault(options: {
 // Keyless-by-default preference order (oidc-federation > … > api-key): rather than
 // derive a token from the vaulted static key, the broker mints an OIDC assertion
 // (aud = provider) for the attested SVID and exchanges it at the provider's STS
-// (AssumeRoleWithWebIdentity / GCP WIF / Azure federated credential / RFC 8693)
 // for a short-lived, resource-scoped provider token. The vaulted static key is a
 // bounded escape hatch, used only when federation is unavailable (NFR-005: the
 // brokered ratio must stay ≥99%).
@@ -393,7 +392,6 @@ export class TokenBroker {
 		connectionId?: string;
 		/** Opaque vault ref from an authorized Connection (never the secret). */
 		connectionCredentialRef?: string;
-		/** Provider name when using a Connection (e.g. asana). */
 		connectionProvider?: string;
 	}): GrantTokenResult {
 		if (!svidAuthorizesScope(input.svid, input.scope)) {

@@ -1,5 +1,8 @@
 {
 	"name": "@hobo/cloud-vercel",
+	"hobo": {
+		"delivery": "resolver"
+	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -8,6 +11,10 @@
 		"dist"
 	],
 	"exports": {
+		"./traffic-routing": {
+			"types": "./dist/traffic-routing.d.ts",
+			"default": "./dist/traffic-routing.js"
+		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
@@ -19,10 +26,18 @@
 		"./testing": {
 			"types": "./dist/testing.d.ts",
 			"default": "./dist/testing.js"
+		},
+		"./deployment-client": {
+			"types": "./dist/deployment-client.d.ts",
+			"default": "./dist/deployment-client.js"
+		},
+		"./vercel-env-policy": {
+			"types": "./dist/vercel-env-policy.d.ts",
+			"default": "./dist/vercel-env-policy.js"
 		}
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
@@ -35,7 +50,8 @@
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/redaction": "workspace:*"
+		"@hobo/redaction": "workspace:*",
+		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
 		"@emulators/core": "0.13.1",

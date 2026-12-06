@@ -350,7 +350,7 @@ describe("createBroker.scale — spin resources up and down", () => {
 });
 
 describe("createBroker.deliver — delivers through CD (D14)", () => {
-	it("legacy Argo policy still delivers via the publisher", async () => {
+	it("delivers receipts through the configured Argo CD publisher", async () => {
 		const requests: DeliveryPromotionRequest[] = [];
 		const broker = createBroker({
 			trustCallerEstimates: true,
@@ -395,7 +395,7 @@ describe("createBroker.deliver — delivers through CD (D14)", () => {
 	});
 
 	it("the default plane only runs the in-process conductor and refuses publisher mode", async () => {
-		const legacy = createBroker({
+		const broker = createBroker({
 			trustCallerEstimates: true,
 			policies: basePolicies,
 			catalog,
@@ -403,10 +403,10 @@ describe("createBroker.deliver — delivers through CD (D14)", () => {
 			railHash:
 				"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		});
-		const resolved = await legacy.resolve(baseRequest);
+		const resolved = await broker.resolve(baseRequest);
 		const receipt = resolved.receipt;
 		if (receipt === undefined) throw new Error("expected a receipt");
-		await expect(legacy.deliver(receipt)).rejects.toMatchObject({
+		await expect(broker.deliver(receipt)).rejects.toMatchObject({
 			code: "delivery-plane-unwired",
 		});
 

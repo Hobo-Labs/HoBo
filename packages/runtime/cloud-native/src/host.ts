@@ -1,28 +1,13 @@
 import type {
+	CloudNativeHostProvider,
 	FetchHandler,
 	HoboRuntimeHost,
-	PrivateServeResult,
 	RuntimeEnsureContext,
 	RuntimeEnsureResult,
-	ServePrivateContext,
 } from "@hobo/core";
 
-import { createCloudflareCloudNativeProvider } from "./cloudflare-provider.js";
-
-export type CloudNativeProviderId =
-	| "aws"
-	| "gcp"
-	| "azure"
-	| "vercel"
-	| "cloudflare"
-	| "mock"
-	| (string & {});
-
-export interface CloudNativeHostProvider {
-	readonly id: CloudNativeProviderId;
-	ensure(ctx: RuntimeEnsureContext): Promise<RuntimeEnsureResult>;
-	servePrivate(ctx: ServePrivateContext): Promise<PrivateServeResult>;
-}
+export type { CloudNativeHostProvider } from "@hobo/core";
+export type CloudNativeProviderId = string;
 
 export interface CloudNativeRuntimeHostOptions {
 	readonly providers?: readonly CloudNativeHostProvider[];
@@ -75,49 +60,23 @@ export function createMockCloudNativeProvider(): CloudNativeHostProvider {
 	};
 }
 
-function stubProvider(id: CloudNativeProviderId): CloudNativeHostProvider {
-	return {
-		id,
-		async ensure() {
-			return {
-				kind: "cloud-native",
-				ready: true,
-				notes: [
-					`cloud-native provider '${id}' registered (implementation pending)`,
-				],
-				details: { provider: id, implemented: false },
-			};
-		},
-		async servePrivate() {
-			throw new Error(
-				`HOBO_CLOUD_NATIVE_UNIMPLEMENTED: provider '${id}' is not implemented yet. ` +
-					`Use defaultProvider: "mock" for local parity, or implement @hobo/runtime-cloud-native/${id}.`,
-			);
-		},
-	};
-}
-
-export function defaultCloudNativeProviders(
-	cloudflare: Readonly<{ accountId?: string; apiToken?: string }> = {},
-): CloudNativeHostProvider[] {
-	return [
-		createMockCloudNativeProvider(),
-		stubProvider("aws"),
-		stubProvider("gcp"),
-		stubProvider("azure"),
-		stubProvider("vercel"),
-		createCloudflareCloudNativeProvider({
-			accountId: cloudflare.accountId ?? process.env.CLOUDFLARE_ACCOUNT_ID,
-			apiToken: cloudflare.apiToken,
-		}),
-	];
+export function defaultCloudNativeProviders(): CloudNativeHostProvider[] {
+	return [createMockCloudNativeProvider()];
 }
 
 export function createCloudNativeRuntimeHost(
 	options: CloudNativeRuntimeHostOptions = {},
 ): HoboRuntimeHost {
 	const providers = [...(options.providers ?? defaultCloudNativeProviders())];
-	const byId = new Map(providers.map((p) => [p.id, p]));
+	const byId = new Map<string, CloudNativeHostProvider>();
+	for (const provider of providers) {
+		if (!provider.id.trim() || byId.has(provider.id)) {
+			throw new Error(
+				`cloud-native: empty or duplicate provider ID '${provider.id}'`,
+			);
+		}
+		byId.set(provider.id, provider);
+	}
 	const defaultProvider = options.defaultProvider ?? "mock";
 
 	function pick(): CloudNativeHostProvider {
@@ -135,14 +94,18 @@ export function createCloudNativeRuntimeHost(
 		async ensure(ctx) {
 			const emit = ctx.emitProgress ?? (() => {});
 			const notes: string[] = [];
-			let ready = true;
+			let ready = byId.has(defaultProvider);
 			for (const provider of providers) {
 				const result = await provider.ensure(ctx);
 				notes.push(...result.notes.map((n) => `[${provider.id}] ${n}`));
 				// Credential-gated providers fail closed at the provider level, but do
 				// not block registry readiness: the registry's default serving path is
 				// `mock`, and the gate is surfaced honestly in notes + provider details.
-				if (!result.ready && result.details?.credentialGated !== true)
+				if (
+					!result.ready &&
+					(provider.id === defaultProvider ||
+						result.details?.credentialGated !== true)
+				)
 					ready = false;
 			}
 			emit(

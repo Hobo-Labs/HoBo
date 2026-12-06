@@ -1,2 +1,1 @@
-export const RESOURCE_DEFINITION_VNEXT_SCHEMA =
-	"hobo.resource-definition/vNext" as const;
+export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;

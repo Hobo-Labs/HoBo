@@ -1,5 +1,5 @@
 import { type AzureYardSpecOptions, azureYardSpec } from "@hobo/cloud-azure";
-import type { Yard as ParsedYard } from "@hobo/yards";
+import type { Yard as ParsedYard } from "@hobo/yards/catalog";
 
 import {
 	type ComposedYardOptions,
@@ -65,7 +65,6 @@ export {
 	virtualMachine,
 } from "@hobo/cloud-azure";
 
-// public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(azure, …).
 export const PROVIDER_ID = "azure";
 
 export const DEFAULT_AZURE_YARD_NAME = "azure";
@@ -74,7 +73,7 @@ export interface AzureYardOptions
 	extends ComposedYardOptions,
 		AzureYardSpecOptions {}
 
-export function Yard(options: AzureYardOptions = {}): ParsedYard {
+export function Catalog(options: AzureYardOptions = {}): ParsedYard {
 	return composeYard(
 		DEFAULT_AZURE_YARD_NAME,
 		azureYardSpec(regionOption(options.regions)),

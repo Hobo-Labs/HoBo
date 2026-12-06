@@ -7,6 +7,15 @@ import {
 } from "../../src/compose/config.js";
 import { CD_DEFAULTS } from "../../src/events.js";
 
+const readCampusStorage = () => ({
+	ok: true as const,
+	value: {
+		backend: "campus-storage",
+		open() {
+			throw new Error("parsing must not open the store");
+		},
+	},
+});
 const home = "/home/u/.hobo";
 
 describe("parseCdComposeConfig (store selection, R6)", () => {
@@ -29,14 +38,11 @@ describe("parseCdComposeConfig (store selection, R6)", () => {
 
 	it("selects a Postgres fleet whose connection strings stay in the secret store", () => {
 		const out = parseCdComposeConfig({
+			readArtifactBackend: readCampusStorage,
 			env: {
 				[CD_COMPOSE_ENV.postgresFleet]: "neon-eu:neon-claimable, supabase",
 				[CD_COMPOSE_ENV.postgresWitnesses]: "prisma",
 				[CD_COMPOSE_ENV.replicas]: "2",
-				[CD_COMPOSE_ENV.s3Endpoint]: "https://s3.example.test",
-				[CD_COMPOSE_ENV.s3Bucket]: "fixture",
-				[CD_COMPOSE_ENV.s3Region]: "fixture",
-				[CD_COMPOSE_ENV.s3CredentialRef]: "fixture",
 			},
 			home,
 			simulate: false,
@@ -146,27 +152,6 @@ describe("parseCdComposeConfig (store selection, R6)", () => {
 		expect(sim.ok && isSimulated(sim.value)).toBe(true);
 	});
 
-	it("parses s3-compatible artifacts and refuses an incomplete or plaintext one", () => {
-		const ok = parseCdComposeConfig({
-			env: {
-				[CD_COMPOSE_ENV.s3Endpoint]: "https://s3.example",
-				[CD_COMPOSE_ENV.s3Bucket]: "b",
-				[CD_COMPOSE_ENV.s3Region]: "r",
-				[CD_COMPOSE_ENV.s3CredentialRef]: "secret://cd/s3",
-			},
-			home,
-			simulate: false,
-		});
-		expect(ok.ok && ok.value.artifacts.backend).toBe("s3-compatible");
-		const bad = parseCdComposeConfig({
-			env: { [CD_COMPOSE_ENV.s3Endpoint]: "http://s3.example" },
-			home,
-			simulate: false,
-		});
-		expect(bad.ok).toBe(false);
-		if (!bad.ok) expect(bad.reasons[0]?.code).toBe("compose-artifacts-invalid");
-	});
-
 	it("requires shared artifact storage for multiple replicas", () => {
 		const env = {
 			[CD_COMPOSE_ENV.replicas]: "2",
@@ -177,16 +162,13 @@ describe("parseCdComposeConfig (store selection, R6)", () => {
 		if (!local.ok)
 			expect(local.reasons[0]?.code).toBe("compose-artifacts-invalid");
 		const shared = parseCdComposeConfig({
+			readArtifactBackend: readCampusStorage,
 			env: {
 				...env,
-				[CD_COMPOSE_ENV.s3Endpoint]: "https://s3.example.test",
-				[CD_COMPOSE_ENV.s3Bucket]: "fixture",
-				[CD_COMPOSE_ENV.s3Region]: "fixture",
-				[CD_COMPOSE_ENV.s3CredentialRef]: "fixture",
 			},
 			home,
 			simulate: false,
 		});
-		expect(shared.ok && shared.value.artifacts.backend).toBe("s3-compatible");
+		expect(shared.ok && shared.value.artifacts.backend).toBe("campus-storage");
 	});
 });

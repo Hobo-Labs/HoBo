@@ -3,7 +3,7 @@
 	"version": "0.0.1",
 	"license": "MIT",
 	"private": true,
-	"description": "Provider-connection ceremonies for HoBo lifecycles (hobo ci up, hobo cd up, hobo up): each step of a flow is generated as exactly the component it needs and rendered with vercel-labs/ui (UI SDK) on a loopback page, agent-ready through createAgent and WebMCP; every action is a transition the flow on the server decides.",
+	"description": "Provider-connection ceremonies for HoBo lifecycles (hobo ci up, hobo cd up, hobo up): each step of a flow is generated as exactly the component it needs and rendered with the UI SDK on a loopback page, agent-ready through createAgent and WebMCP; every action is a transition the flow on the server decides.",
 	"type": "module",
 	"files": [
 		"LICENSE",
@@ -36,7 +36,7 @@
 		"vitest": "^4.1.9"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json && node scripts/build-client.mjs",
+		"build": "tsrs -p tsconfig.json && node scripts/build-client.mjs",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.client.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",

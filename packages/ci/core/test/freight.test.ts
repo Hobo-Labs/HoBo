@@ -266,11 +266,11 @@ describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
 	it("writes the outputs and ci-result.json, and names every deliverable it did not build", async () => {
 		const { sdk, out, dir } = workspace();
 		const lines: string[] = [];
-		const githubOutput = join(dir, "github-output");
-		writeFileSync(githubOutput, "");
+		const outputFile = join(dir, "github-output");
+		writeFileSync(outputFile, "");
 		const code = await runCiFreightCli(
 			[...args(out), "--deliverable", `sdk=${sdk}`],
-			{ write: (text) => lines.push(text), githubOutput },
+			{ write: (text) => lines.push(text), outputFile },
 		);
 		expect(code).toBe(0);
 		const result = JSON.parse(
@@ -292,7 +292,7 @@ describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
 		const text = lines.join("");
 		for (const skipped of ["cli", "relay", "runnerImage", "site"])
 			expect(text).toContain(`skipped ${skipped}: not built by this run`);
-		const outputs = readFileSync(githubOutput, "utf8");
+		const outputs = readFileSync(outputFile, "utf8");
 		expect(outputs).toContain(`ci-result=${join(out, "ci-result.json")}`);
 		expect(outputs).toContain('freight-bindles=["hobo-sdk"]');
 	});

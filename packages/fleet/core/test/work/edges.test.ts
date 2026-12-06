@@ -1,3 +1,7 @@
+import { useProviderRegions } from "../../../../../scripts/test/fixtures/provider-region-scope.js";
+
+useProviderRegions();
+
 import { createHash } from "node:crypto";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

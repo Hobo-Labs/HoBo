@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { toJsonString } from "@bufbuild/protobuf";
 import { DesiredCiPolicySchema, defineCiPolicy } from "@hobo/ci-core";
+import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveCiServePlan } from "../src/ci-serve.js";
 
@@ -19,32 +20,35 @@ const policyJson = (accountId: string) =>
 	JSON.parse(
 		toJsonString(
 			DesiredCiPolicySchema,
-			defineCiPolicy({
-				accountId,
-				tenantId: accountId,
-				pool: { label: "hobo", os: "linux", architecture: "x64" },
-				providers: [
-					{
-						id: "gh",
-						kind: "github",
-						connectionRef: "gh",
-						runsOn: "ubuntu-24.04",
+			defineCiPolicy(
+				{
+					accountId,
+					tenantId: accountId,
+					pool: { label: "hobo", os: "linux", architecture: "x64" },
+					providers: [
+						{
+							id: "gh",
+							kind: "github",
+							connectionRef: "gh",
+							runsOn: "ubuntu-24.04",
+						},
+					],
+					budget: {
+						scope: "ci-account",
+						currency: "USD",
+						period: "manual",
+						timeZone: "UTC",
+						limitMicros: 1,
 					},
-				],
-				budget: {
-					scope: "ci-account",
-					currency: "USD",
-					period: "manual",
-					timeZone: "UTC",
-					limitMicros: 1,
+					routing: {
+						strategy: "min-cost",
+						noEligibleProvider: "queue",
+						unknownAllocation: "zero",
+					},
+					thresholds: [],
 				},
-				routing: {
-					strategy: "lowest-total-incremental-cost",
-					noEligibleProvider: "queue",
-					unknownAllocation: "zero",
-				},
-				thresholds: [],
-			}),
+				githubCiProviders,
+			),
 		),
 	);
 

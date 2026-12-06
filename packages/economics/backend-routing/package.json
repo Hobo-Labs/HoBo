@@ -28,8 +28,8 @@
 		"vitest": "^4.1.9"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
+		"typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.test.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run test/",

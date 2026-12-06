@@ -20,7 +20,7 @@ jobs:
     needs: [runner-image]
     concurrency:
       group: ci-deps-publish-${{ github.repository }}-${{ github.event.workflow_run.conclusion == 'cancelled' && 'cancelled' || github.event_name }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     # Runs when the runner-image job succeeded, failed or skipped, but not when it was cancelled:
     # a waiting runner-image job that a newer run replaced is cancelled, and this run's deps
     # build would then race the build still running (the newer run publishes deps instead).
@@ -30,7 +30,7 @@ jobs:
       github.repository == 'Hobo-Labs/HoBo' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' && contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)))
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
       contents: read

@@ -1,13 +1,13 @@
 import type { Lease } from "../_generated/ci_pb.js";
 import type { JobFact } from "../_generated/relay_job_pb.js";
-import {
-	hostedListRate,
-	type RunnerBilling,
+import type {
+	HostedListRate,
+	RunnerBilling,
 } from "../runner-routing/models.js";
 import type { SpendReader } from "./ports.js";
 import {
-	HOSTED_RUNNER_PROVIDERS,
 	type HostedRunnerProvider,
+	type RunnerStepCatalog,
 	runnerProviderOfLabel,
 } from "./providers.js";
 
@@ -22,6 +22,8 @@ export type FinishedJobSource = (
 
 export type LedgerSpendReaderDeps = Readonly<{
 	ledger: SpendLedger;
+	catalog: RunnerStepCatalog;
+	rate: (provider: string, label: string) => HostedListRate | undefined;
 	finishedJobs: FinishedJobSource | undefined;
 }>;
 
@@ -39,29 +41,39 @@ export function billedMinutes(
 	return billing === "per-minute-ceil" ? Math.ceil(minutes) : minutes;
 }
 
-function hostedProvider(text: string): HostedRunnerProvider | undefined {
+function hostedProvider(
+	catalog: RunnerStepCatalog,
+	text: string,
+): HostedRunnerProvider | undefined {
 	const lower = text.trim().toLowerCase();
-	return HOSTED_RUNNER_PROVIDERS.find((provider) => provider === lower);
+	return [...catalog.hosted.keys()].find((provider) => provider === lower);
 }
 
-function hostedProvidersOfJob(job: JobFact): readonly HostedRunnerProvider[] {
+function hostedProvidersOfJob(
+	catalog: RunnerStepCatalog,
+	job: JobFact,
+): readonly HostedRunnerProvider[] {
 	if (job.startedAtMs === undefined || job.completedAtMs === undefined)
 		return [];
 	return job.labels.flatMap((label) => {
-		const provider = runnerProviderOfLabel(label);
-		return provider === undefined || provider === "github" ? [] : [provider];
+		const provider = runnerProviderOfLabel(catalog, label);
+		return provider === undefined || !catalog.hosted.has(provider)
+			? []
+			: [provider];
 	});
 }
 
 export function listPriceOfJob(
+	catalog: RunnerStepCatalog,
 	job: JobFact,
+	rateForLabel: LedgerSpendReaderDeps["rate"],
 ): Readonly<{ provider: HostedRunnerProvider; usd: number }> | undefined {
 	if (job.startedAtMs === undefined || job.completedAtMs === undefined)
 		return undefined;
 	for (const label of job.labels) {
-		const provider = runnerProviderOfLabel(label);
-		if (provider === undefined || provider === "github") continue;
-		const rate = hostedListRate(provider, label);
+		const provider = runnerProviderOfLabel(catalog, label);
+		if (provider === undefined || !catalog.hosted.has(provider)) continue;
+		const rate = rateForLabel(provider, label);
 		if (!rate) return undefined;
 		const minutes = billedMinutes(
 			job.completedAtMs - job.startedAtMs,
@@ -86,7 +98,7 @@ export class LedgerSpendReader implements SpendReader {
 		monthStartMs: number,
 	): Promise<ReadonlyMap<HostedRunnerProvider, number>> {
 		const spent = new Map<HostedRunnerProvider, number>(
-			HOSTED_RUNNER_PROVIDERS.map((provider) => [provider, 0]),
+			[...this.deps.catalog.hosted.keys()].map((provider) => [provider, 0]),
 		);
 		const add = (provider: HostedRunnerProvider, usd: number): void => {
 			if (!(usd >= 0) || !Number.isFinite(usd)) return;
@@ -98,7 +110,7 @@ export class LedgerSpendReader implements SpendReader {
 			.catch(() => undefined);
 		if (!leases) return new Map();
 		for (const lease of leases) {
-			const provider = hostedProvider(lease.provider);
+			const provider = hostedProvider(this.deps.catalog, lease.provider);
 			const at = settledAtMs(lease);
 			if (!provider || at === undefined || at < monthStartMs) continue;
 			add(provider, lease.paidMicros / 1_000_000);
@@ -116,10 +128,10 @@ export class LedgerSpendReader implements SpendReader {
 			if (covered.has(job.id) || seen.has(job.id)) continue;
 			seen.add(job.id);
 			if ((job.completedAtMs ?? 0) < monthStartMs) continue;
-			const priced = listPriceOfJob(job);
+			const priced = listPriceOfJob(this.deps.catalog, job, this.deps.rate);
 			if (priced) add(priced.provider, priced.usd);
 			else
-				for (const provider of hostedProvidersOfJob(job))
+				for (const provider of hostedProvidersOfJob(this.deps.catalog, job))
 					unpriced.add(provider);
 		}
 		for (const provider of unpriced) spent.delete(provider);

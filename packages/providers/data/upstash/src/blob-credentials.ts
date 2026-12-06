@@ -9,8 +9,9 @@
  * @upstash/blob 0.0.13 credential response. The injected transport must not
  * follow redirects; the shared guard refuses redirect responses.
  */
+
+import type { AwsCredentials } from "@hobo/aws-sigv4";
 import { guardTransport, type HttpTransport } from "@hobo/core";
-import type { AwsCredentials } from "@hobo/core/aws-sigv4";
 import {
 	isJsonNumber,
 	isJsonObject,

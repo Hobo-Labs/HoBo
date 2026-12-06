@@ -7,10 +7,10 @@
   },
   "interactions": [
     {
-      "description": "read account policy before applying a tenant budget crossing",
+      "description": "read current account signal state",
       "request": {
         "method": "GET",
-        "path": "/ci/accounts/self/policy",
+        "path": "/ci/accounts/self/budget-signals",
         "headers": {
           "Authorization": "Bearer station-ci-budget-token-with-at-least-32-characters"
         }
@@ -21,132 +21,55 @@
           "revision": 1,
           "account": {
             "id": "account-a",
-            "budgetMicros": 1000000,
-            "spentMicros": 100,
-            "maxRuntimeMinutes": 1,
-            "startupMinutes": 1,
-            "offers": [
-              {
-                "id": "github",
-                "provider": "github",
-                "providerAccountId": "github-owned",
-                "runsOn": "github-native",
-                "freeMinutes": 20,
-                "priceMicrosPerMinute": 100,
-                "budgetMicros": 1000000,
-                "spentMicros": 20,
-                "concurrency": 2,
-                "observedAt": "2026-10-27T10:00:00Z",
-                "validUntil": "2026-10-28T12:00:00Z",
-                "sourceUrl": "https://provider.example/usage",
-                "bridgeAcknowledged": true,
-                "enabled": true
-              },
-              {
-                "id": "depot",
-                "provider": "depot",
-                "providerAccountId": "depot-owned",
-                "runsOn": "depot-native",
-                "freeMinutes": 20,
-                "priceMicrosPerMinute": 100,
-                "budgetMicros": 1000000,
-                "spentMicros": 20,
-                "concurrency": 2,
-                "observedAt": "2026-10-27T10:00:00Z",
-                "validUntil": "2026-10-28T12:00:00Z",
-                "sourceUrl": "https://provider.example/usage",
-                "bridgeAcknowledged": true
-              },
-              {
-                "id": "k8",
-                "provider": "kubernetes",
-                "providerAccountId": "kubernetes-owned",
-                "runsOn": "k8-native",
-                "freeMinutes": 20,
-                "priceMicrosPerMinute": 100,
-                "budgetMicros": 1000000,
-                "spentMicros": 20,
-                "concurrency": 2,
-                "observedAt": "2026-10-27T10:00:00Z",
-                "validUntil": "2026-10-28T12:00:00Z",
-                "sourceUrl": "https://provider.example/usage",
-                "bridgeAcknowledged": true
-              }
-            ]
+            "budgetPolicy": {
+              "schemaVersion": "hobo.budget-policy/v1",
+              "tenantId": "tenant-a",
+              "budgetId": "ci",
+              "periodId": "manual-1",
+              "revision": "r1",
+              "workloads": [
+                "ci"
+              ],
+              "currency": "USD",
+              "limitMicros": 100000000,
+              "objective": "min-cost",
+              "enforcement": "conservative",
+              "periodKind": "manual",
+              "constraints": []
+            }
           },
           "updatedAt": "2026-10-27T12:00:00Z"
         }
       }
     },
     {
-      "description": "compare-and-swap eligibility and durable threshold ordering without changing usage snapshots",
+      "description": "publish a scoped crossing at the observed revision",
       "request": {
-        "method": "PUT",
-        "path": "/ci/accounts/self/account",
+        "method": "POST",
+        "path": "/ci/accounts/self/budget-signals",
         "headers": {
           "Authorization": "Bearer station-ci-budget-token-with-at-least-32-characters",
           "Content-Type": "application/json",
           "If-Match": "\"1\""
         },
         "body": {
-          "id": "account-a",
-          "budgetMicros": 1000000,
-          "spentMicros": 100,
-          "maxRuntimeMinutes": 1,
-          "startupMinutes": 1,
-          "offers": [
-            {
-              "id": "github",
-              "provider": "github",
-              "providerAccountId": "github-owned",
-              "runsOn": "github-native",
-              "freeMinutes": 20,
-              "priceMicrosPerMinute": 100,
-              "budgetMicros": 1000000,
-              "spentMicros": 20,
-              "concurrency": 2,
-              "observedAt": "2026-10-27T10:00:00Z",
-              "validUntil": "2026-10-28T12:00:00Z",
-              "sourceUrl": "https://provider.example/usage",
-              "bridgeAcknowledged": true
+          "type": "budget.ThresholdCrossed",
+          "data": {
+            "tenantId": "tenant-a",
+            "thresholdFraction": 0.8,
+            "thresholdUsd": 80.0,
+            "budgetUsd": 100,
+            "netSpentUsd": 80.0,
+            "cycle": 1,
+            "signalKey": "budget:v2:%5B%22tenant-a%22%2C%22ci%22%2C%22manual-1%22%2C%22r1%22%5D:0.8:crossed:1",
+            "identity": {
+              "tenantId": "tenant-a",
+              "budgetId": "ci",
+              "periodId": "manual-1",
+              "policyRevision": "r1"
             },
-            {
-              "id": "depot",
-              "provider": "depot",
-              "providerAccountId": "depot-owned",
-              "runsOn": "depot-native",
-              "freeMinutes": 20,
-              "priceMicrosPerMinute": 100,
-              "budgetMicros": 1000000,
-              "spentMicros": 20,
-              "concurrency": 2,
-              "observedAt": "2026-10-27T10:00:00Z",
-              "validUntil": "2026-10-28T12:00:00Z",
-              "sourceUrl": "https://provider.example/usage",
-              "bridgeAcknowledged": true,
-              "enabled": true
-            },
-            {
-              "id": "k8",
-              "provider": "kubernetes",
-              "providerAccountId": "kubernetes-owned",
-              "runsOn": "k8-native",
-              "freeMinutes": 20,
-              "priceMicrosPerMinute": 100,
-              "budgetMicros": 1000000,
-              "spentMicros": 20,
-              "concurrency": 2,
-              "observedAt": "2026-10-27T10:00:00Z",
-              "validUntil": "2026-10-28T12:00:00Z",
-              "sourceUrl": "https://provider.example/usage",
-              "bridgeAcknowledged": true
-            }
-          ],
-          "routingSignalCycles": {
-            "broker:tenant-a:0.8": 1
-          },
-          "routingSignalCrossed": {
-            "broker:tenant-a:0.8": true
+            "policyDigest": "89986ebc6222ba318e91564f8f19f59bf240f6b1806341b7317bb42b33d093b1",
+            "crossed": true
           }
         }
       },
@@ -156,63 +79,27 @@
           "revision": 2,
           "account": {
             "id": "account-a",
-            "budgetMicros": 1000000,
-            "spentMicros": 100,
-            "maxRuntimeMinutes": 1,
-            "startupMinutes": 1,
-            "offers": [
-              {
-                "id": "github",
-                "provider": "github",
-                "providerAccountId": "github-owned",
-                "runsOn": "github-native",
-                "freeMinutes": 20,
-                "priceMicrosPerMinute": 100,
-                "budgetMicros": 1000000,
-                "spentMicros": 20,
-                "concurrency": 2,
-                "observedAt": "2026-10-27T10:00:00Z",
-                "validUntil": "2026-10-28T12:00:00Z",
-                "sourceUrl": "https://provider.example/usage",
-                "bridgeAcknowledged": true
-              },
-              {
-                "id": "depot",
-                "provider": "depot",
-                "providerAccountId": "depot-owned",
-                "runsOn": "depot-native",
-                "freeMinutes": 20,
-                "priceMicrosPerMinute": 100,
-                "budgetMicros": 1000000,
-                "spentMicros": 20,
-                "concurrency": 2,
-                "observedAt": "2026-10-27T10:00:00Z",
-                "validUntil": "2026-10-28T12:00:00Z",
-                "sourceUrl": "https://provider.example/usage",
-                "bridgeAcknowledged": true,
-                "enabled": true
-              },
-              {
-                "id": "k8",
-                "provider": "kubernetes",
-                "providerAccountId": "kubernetes-owned",
-                "runsOn": "k8-native",
-                "freeMinutes": 20,
-                "priceMicrosPerMinute": 100,
-                "budgetMicros": 1000000,
-                "spentMicros": 20,
-                "concurrency": 2,
-                "observedAt": "2026-10-27T10:00:00Z",
-                "validUntil": "2026-10-28T12:00:00Z",
-                "sourceUrl": "https://provider.example/usage",
-                "bridgeAcknowledged": true
-              }
-            ],
-            "routingSignalCycles": {
-              "broker:tenant-a:0.8": 1
+            "budgetPolicy": {
+              "schemaVersion": "hobo.budget-policy/v1",
+              "tenantId": "tenant-a",
+              "budgetId": "ci",
+              "periodId": "manual-1",
+              "revision": "r1",
+              "workloads": [
+                "ci"
+              ],
+              "currency": "USD",
+              "limitMicros": 100000000,
+              "objective": "min-cost",
+              "enforcement": "conservative",
+              "periodKind": "manual",
+              "constraints": []
             },
             "routingSignalCrossed": {
-              "broker:tenant-a:0.8": true
+              "broker:v2:[\"tenant-a\",\"ci\",\"manual-1\",\"r1\"]:0.8": true
+            },
+            "routingSignalCycles": {
+              "broker:v2:[\"tenant-a\",\"ci\",\"manual-1\",\"r1\"]:0.8": 2
             }
           },
           "updatedAt": "2026-10-27T12:00:01Z"

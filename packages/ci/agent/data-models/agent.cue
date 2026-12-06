@@ -12,20 +12,15 @@ import "list"
 #Path: string & !="" & !~"^/|\\x00|(^|/)\\.\\.(/|$)"
 
 // A credential is a reference. A value that is not one of these names fails.
-#CredentialRef: =~"^(env|github-secret):[A-Z][A-Z0-9_]{0,63}$"
+#CredentialRef: =~"^[a-z][a-z0-9-]{0,62}:[A-Z][A-Z0-9_]{0,63}$"
 
 #AgentEngine: {
 	id:    string & =~"^[a-z][a-z0-9-]{0,62}$"
-	kind:  "gateway" | "openai" | "anthropic" | "google" | "openai-compatible" | "harness"
+	kind: string & =~"^[a-z][a-z0-9-]{0,62}$"
 	model: string & =~"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
 	credential?: #CredentialRef
 	baseUrl?:    string & =~"^https://[^\\s?#]+$"
-	if kind == "openai-compatible" {baseUrl: string}
-	if kind != "openai-compatible" {baseUrl?: ""}
-	if kind == "harness" {
-		model:       "claude-code" | "codex" | "pi" | "opencode" | "grok-build"
-		credential?: ""
-	}
+
 }
 
 #QueuePolicy: {

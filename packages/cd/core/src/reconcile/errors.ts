@@ -3,8 +3,7 @@ import { RESOLVER_ERROR_CODES } from "@hobo/core";
 import { type ReasonRecord, ReasonRecordSchema } from "../_generated/cd_pb.js";
 import { AGENT_FAILURES } from "../agent/errors.js";
 import { FEED_FAILURES } from "../feed/errors.js";
-import type { Refusal } from "../ports.js";
-import { validateReasonStructuredDetail } from "./release-freight-detail.js";
+import type { ReconcileDiagnostics, Refusal } from "../ports.js";
 
 export const RECONCILE_FAILURES = Object.freeze({
 	"lease-held":
@@ -128,21 +127,6 @@ const SAFE_REALIZER_REMEDIATIONS: ReadonlyMap<string, string> = new Map([
 				"Inspect the runner-host runbook and host state before retrying.",
 			] as const,
 	),
-	...[
-		"HOBO_CLI_USAGE",
-		"HOBO_CI_DEPLOY_FAILED",
-		"HOBO_CI_DEPLOY_NO_ANSWER",
-		"HOBO_CI_DEPLOY_NOT_READY",
-		"HOBO_CI_DEPLOY_SETTING_REFUSED",
-		"HOBO_CI_DEPLOY_SOURCE_UNPINNED",
-		"HOBO_CI_DEPLOY_VERCEL_REFUSED",
-		"HOBO_CI_DEPLOY_VERIFICATION_FAILED",
-		"relay-not-deployed",
-		"relay-readiness-unobserved",
-	].map(
-		(code) =>
-			[code, "Check the relay deployment and its configuration."] as const,
-	),
 	["catalog-camp-unknown", "Declare the Camp in the topology."],
 	[
 		"compose-realizer-missing",
@@ -154,14 +138,6 @@ const SAFE_REALIZER_REMEDIATIONS: ReadonlyMap<string, string> = new Map([
 		"Record the artifacts this Camp publishes in the Freight.",
 	],
 	["catalog-binding-invalid", "Check the Camp binding and Freight artifacts."],
-	[
-		"npm-oidc-scoped-unsupported",
-		"Bind token authentication for scoped packages.",
-	],
-	[
-		"npm-provenance-bundle-missing",
-		"Record the package's Sigstore bundle in the Freight.",
-	],
 ]);
 
 const GENERIC_REALIZER_CONDITION = "The realizer reported a condition.";
@@ -170,18 +146,20 @@ export function sanitizeReasons(
 	entries: readonly ReasonRecord[],
 	subject: string,
 	source: "realizer" | "transport",
+	diagnostics?: ReconcileDiagnostics,
 ): ReasonRecord[] {
 	return entries.map((entry) => {
 		const remediation =
 			source === "realizer"
 				? (SAFE_REMEDIATIONS.get(entry.code) ??
-					SAFE_REALIZER_REMEDIATIONS.get(entry.code))
+					SAFE_REALIZER_REMEDIATIONS.get(entry.code) ??
+					diagnostics?.remediations.get(entry.code))
 				: SAFE_TRANSPORT_REMEDIATIONS.get(entry.code);
 		const fallback =
 			source === "realizer"
 				? "realizer-detail-redacted"
 				: "transport-detail-redacted";
-		const structured = validateReasonStructuredDetail(entry.structured);
+		const structured = diagnostics?.validateDetail(entry.structured);
 		const message =
 			source === "realizer"
 				? GENERIC_REALIZER_CONDITION

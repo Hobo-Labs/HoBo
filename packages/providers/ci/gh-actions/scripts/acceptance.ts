@@ -21,6 +21,7 @@ import { relayInstallAssets } from "../src/assets.js";
 import { runHostProcess, runnerEnvironment } from "../src/bootstrap.js";
 import type { GithubAppTransport } from "../src/github.js";
 import { createGithubOidcVerifier } from "../src/oidc.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { createRelayHost } from "../src/relay-host.js";
 import {
 	config,
@@ -198,6 +199,7 @@ export async function runAcceptance(options: {
 			observedAt: "2026-10-26T00:00:00Z",
 			validUntil: "2026-10-27T00:00:00Z",
 			sourceUrl: "https://example.test/local-meter-contract",
+			backend: "gh-actions",
 			bridgeAcknowledged: true,
 		}),
 	);
@@ -467,7 +469,7 @@ export async function runAcceptance(options: {
 		() => Date.parse(now),
 	);
 	const database = join(root, "relay.sqlite");
-	let store = new SqliteCiStore(database);
+	let store = new SqliteCiStore(database, { providers: githubCiProviders });
 	await store.configure(configuration, 0, now);
 	let ticks = 0;
 	let drains = 0;
@@ -777,7 +779,7 @@ export async function runAcceptance(options: {
 			"service did not drain before reopen",
 		);
 		drains++;
-		store = new SqliteCiStore(database);
+		store = new SqliteCiStore(database, { providers: githubCiProviders });
 		invariant(
 			(await store.pendingJobs()).length === 1,
 			"durable reopen lost denied demand",

@@ -113,9 +113,8 @@ const repair = b.schedule().dependsOn(queue).with(cadence("*/15 * * * *"));
 ```
 
 The planner carries it on the intent (`ResourceIntent.cadence`) to the plan
-node's realization parameters (`{ cron, target }`), where the provider runs it:
-a Cloudflare Cron Trigger on the Worker, or the `schedules` entry a Vercel
-deployment's `vercel.json` declares for a queue. `cadenceViolations` reports a
+node's realization parameters (`{ cron, target }`). The Yard's provider
+uses those parameters to configure its scheduler. `cadenceViolations` reports a
 cadence on anything but a schedule, or a schedule that does not run exactly one
 resource.
 

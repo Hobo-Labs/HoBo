@@ -68,7 +68,7 @@ function requeueJob(lease: Lease) {
 
 function hasUnregisteredCreateIdentity(lease: Lease): boolean {
 	return (
-		(lease.provider === "kubernetes" || lease.provider === "hobo-box-worker") &&
+		lease.provider === "hobo-box-worker" &&
 		!lease.pipelineId &&
 		!!lease.sandboxName &&
 		lease.sandboxName === `hobo-${lease.id}` &&
@@ -99,7 +99,7 @@ export function isUnregisteredDispatchingCreate(lease: Lease): boolean {
 
 export function hasIsolatedStopIntent(lease: Lease): boolean {
 	return (
-		(lease.provider === "kubernetes" || lease.provider === "hobo-box-worker") &&
+		lease.provider === "hobo-box-worker" &&
 		!lease.pipelineId &&
 		!!lease.sandboxName &&
 		!!lease.sandboxSessionId &&
@@ -123,10 +123,7 @@ export function leaseHoldDuringWorkerDrain(lease: Lease): boolean {
 
 export function createWorkerLeaseReconciler(options: {
 	store: WorkerLeaseReconciliationStore;
-	docker: Pick<
-		DockerDriver,
-		"list" | "listWorkerContainers" | "stop" | "remove"
-	>;
+	docker: Pick<DockerDriver, "list" | "stop" | "remove">;
 	workerAccountId: string;
 	workerMemoryMb: number;
 	orphanGraceMs?: number;
@@ -247,17 +244,14 @@ export function createWorkerLeaseReconciler(options: {
 		);
 		const owned = leases.filter(
 			(lease) =>
-				(lease.provider === "kubernetes" ||
-					lease.provider === "hobo-box-worker") &&
+				lease.provider === "hobo-box-worker" &&
 				workerOffers.has(workerOfferKey(lease.accountId, lease.offerId)),
 		);
 		let containers: readonly DockerContainer[];
 		try {
-			if (options.docker.listWorkerContainers)
-				containers = await options.docker.listWorkerContainers();
-			else if (options.docker.list)
-				containers = await options.docker.list("hobo.ci/isolated=1");
-			else throw new Error("docker container listing unavailable");
+			if (!options.docker.list)
+				throw new Error("docker container listing unavailable");
+			containers = await options.docker.list("hobo.ci/isolated=1");
 		} catch (error) {
 			options.log?.("hobo_ci_lease_reconciliation_failed", {
 				message: error instanceof Error ? error.message : "unknown",

@@ -20,7 +20,7 @@ import {
 	SqliteBusyError,
 	StaleFenceError,
 	StorageWorkerTerminatedError,
-	UNFENCED_EPOCH,
+	UNCLAIMED_STREAM_EPOCH,
 	UnsupportedSchemaVersionError,
 } from "../src/ports/eventstore.js";
 
@@ -309,8 +309,8 @@ describe("constants", () => {
 		expect(EVENTSTORE_LIMITS.defaultBusyTimeoutMs).toBe(5_000);
 	});
 
-	it("pins the unfenced epoch as a bigint zero", () => {
-		expect(UNFENCED_EPOCH).toBe(0n);
-		expect(UNFENCED_EPOCH).toBeTypeOf("bigint");
+	it("represents an unclaimed stream as a bigint zero", () => {
+		expect(UNCLAIMED_STREAM_EPOCH).toBe(0n);
+		expect(UNCLAIMED_STREAM_EPOCH).toBeTypeOf("bigint");
 	});
 });

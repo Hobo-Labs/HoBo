@@ -1,5 +1,8 @@
 {
 	"name": "@hobo/cloud-digitalocean",
+	"hobo": {
+		"delivery": "resolver"
+	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -14,13 +17,14 @@
 		}
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "pnpm run build",
 		"test": "vitest run"
 	},
 	"dependencies": {
+		"@hobo/aws-sigv4": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	},

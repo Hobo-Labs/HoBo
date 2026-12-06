@@ -961,7 +961,7 @@ describe("release-hobo pages jobs", () => {
 		expect(tag).toContain("!cancelled() &&");
 		expect(tag).not.toContain("always()");
 		expect(tag).toContain(
-			"needs: [route, release-main-train-gate, release-publish, release-npm, release-attest, release-pages-gate, release-pages, release-pages-stable, release-hobo-cli]",
+			"needs: [route, release-main-train-gate, release-publish, release-npm, release-npm-required, release-attest, release-pages-gate, release-pages, release-pages-stable, release-hobo-cli]",
 		);
 		expect(tag).toContain(
 			`contains(fromJSON('["success","skipped"]'), needs.release-pages-gate.result)`,

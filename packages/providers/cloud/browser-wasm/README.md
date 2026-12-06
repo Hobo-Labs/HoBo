@@ -194,7 +194,7 @@ resolver tests replay its recorded interactions.
 
 `BROWSER_WASM_HOSTING_COVERAGE` (`data-models/hosting_coverage.{proto,cue}`)
 refuses `browser-wasm.kv/v1` and `browser-wasm.queue/v1` with remediation, and
-declares the traffic profile (`kind: "other"`): only `inprocess.weighted`
+declares the traffic profile (`kind: "browser-wasm"`): only `inprocess.weighted`
 (host-page selection between published guest versions); the other sixteen
 portable offerings are absent with a reason. Metrics: with `metrics` and an
 injected `nowMs`, each call emits `hobo.cd.resolver.operations` and

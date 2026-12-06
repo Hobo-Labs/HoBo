@@ -34,7 +34,7 @@ export interface ArtifactStoreHarness<TCtx> {
 	ctx(): TCtx;
 }
 
-const BACKENDS = new Set(["filesystem", "s3-compatible", "memory"]);
+const BACKEND_NAME = /^[a-z][a-z0-9-]{0,62}$/u;
 
 export function sha256Digest(bytes: Uint8Array): `sha256:${string}` {
 	return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
@@ -65,9 +65,9 @@ export async function runArtifactStoreConformance<TCtx>(
 			backendIsDeclared: async () => {
 				const { store } = await harness.create();
 				check(
-					BACKENDS.has(store.backend),
+					BACKEND_NAME.test(store.backend),
 					`backend ${store.backend} is not a declared backend`,
-					"declare filesystem, s3-compatible or memory",
+					"declare a lowercase backend coordinate name",
 				);
 			},
 			putIsContentAddressed: async () => {

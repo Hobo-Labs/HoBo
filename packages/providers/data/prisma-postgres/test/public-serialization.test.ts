@@ -1,5 +1,5 @@
 import { createClaimableOperationKeyDeriver } from "@hobo/core";
-import { parseSecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 import { describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,

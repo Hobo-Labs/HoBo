@@ -1,7 +1,7 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import type { OwnerStore } from "@hobo/ci";
-import { githubAppInstallationRef } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
+import { githubAppInstallationRef } from "@hobo/secrets-locators/github-app";
 import { describe, expect, it } from "vitest";
 
 import { hostCredentials } from "../src/cd-runtime.js";

@@ -1,7 +1,7 @@
 # @hobo/cloud-local
 
 Definitions for the localhost Yard. This package declares
-`ResourceDefinition` semantics (`hobo.resource-definition/vNext`) for the
+`ResourceDefinition` semantics (`hobo.resource-definition`) for the
 seeded `yard:local` products that have a real engine in
 `@hobo/runtime-local`, so a composed local deploy can *select* local
 products with no cloud account, key, or call in reach.

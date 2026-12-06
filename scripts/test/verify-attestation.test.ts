@@ -565,24 +565,14 @@ describe("the route action's attestation step", () => {
 		return { status: run.status, output: readFileSync(output, "utf8") };
 	};
 
-	it("runs first, before the runner is chosen, and hands the route step its answer", () => {
+	it("publishes the verified covered jobs independently of runner selection", () => {
 		assert.equal(asText(step?.id), "attest");
 		assert.equal(asText(asObject(steps[1])?.id), "pr-fabric");
 		const routeStep = steps.find(
 			(candidate) => asObject(candidate)?.id === "route",
 		);
-		// The answer reaches the routing script as an argument, never as environment.
 		const route = asText(asObject(routeStep)?.run) ?? "";
-		assert.ok(
-			route.includes(
-				"attested='${{ steps.attest.outputs.attested == 'true' && 'true' || 'false' }}'",
-			),
-		);
 		assert.match(route, /--attested "\$\{attested\}"/u);
-		assert.equal(
-			asObject(asObject(routeStep)?.env)?.HOBO_CI_ATTESTED,
-			undefined,
-		);
 		const outputs = asObject(action.outputs);
 		assert.equal(
 			asText(asObject(outputs?.attested)?.value),

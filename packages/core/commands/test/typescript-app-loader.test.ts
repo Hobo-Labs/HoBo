@@ -114,7 +114,7 @@ describe("TypeScript HTTP application deployment loader", () => {
 	it("refuses tampered packaged code and stale available sources before loading a real built starter", async () => {
 		const root = await mkdtemp(join(tmpdir(), "hobo-loader-build-"));
 		try {
-			const project = await copyBuiltStarter("api", root);
+			const project = await copyBuiltStarter("starter.cli.api", root);
 			await rm(join(project, "src"), { recursive: true, force: true });
 			const bundle = join(project, ".hobo/build/node-app/app.mjs");
 			const original = await readFile(bundle, "utf8");

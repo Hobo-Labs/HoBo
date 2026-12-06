@@ -20,6 +20,7 @@ import {
 	readRunnerOverflowPolicy,
 	SIGNOFF_CLOCK_SKEW_MS,
 } from "../ci/fleet-signoff.mts";
+import { readRunnerRouting } from "../ci/runner-routing.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
 	type QueueView,
@@ -124,7 +125,14 @@ const inventoryWith = (
 };
 
 const now = Date.parse("2026-11-16T18:00:00Z");
-const settings = { ...routeSettings(undefined), localRunner: true };
+const settings = {
+	...routeSettings(
+		readRunnerRouting(
+			readFileSync(new URL("../../.hobo/ci.json", import.meta.url), "utf8"),
+		),
+	),
+	localRunner: true,
+};
 const noSlip: SlipReading = { ok: false, why: "no routing slip" };
 const picked = (label: string): SeenJob => ({
 	runId: 1,
@@ -192,16 +200,8 @@ describe("local signoff in the fleet decision", () => {
 									{ id: "ci:arc", runsOn: "hobo-arc", observable: true },
 								],
 							});
-							const firstAvailable = tiers.find(
-								(_, index) => observations[index] === "available",
-							);
-							if (firstAvailable) {
-								assert.deepEqual(choice, {
-									kind: "runner",
-									tier: firstAvailable.tier,
-									runner: firstAvailable.label,
-								});
-							} else if (observations.includes("unknown")) {
+							const firstAvailable = observations.includes("available");
+							if (firstAvailable || observations.includes("unknown")) {
 								assert.deepEqual(choice, {
 									kind: "wait",
 									reason: "availability-unknown",
@@ -236,18 +236,20 @@ describe("local signoff in the fleet decision", () => {
 		assert.equal(cases, 162);
 	});
 
-	it("keeps the existing order when fleet, local, or GitHub capacity is available", async () => {
+	it("waits for an explicit decision when runners are available", async () => {
 		const fleet = "hobo";
 		const local = "hobo-local-host";
 		const github = "ubuntu-24.04";
-		for (const [jobs, tier] of [
+		for (const [jobs] of [
 			[[picked(fleet), picked(local), picked(github)], "fleet"],
 			[[waiting(fleet), picked(local), picked(github)], "local"],
 			[[waiting(fleet), waiting(local), picked(github)], "github"],
 		] as const) {
 			const choice = await plan(queue(jobs));
-			assert.equal(choice.kind, "runner");
-			if (choice.kind === "runner") assert.equal(choice.tier, tier);
+			assert.deepEqual(choice, {
+				kind: "wait",
+				reason: "availability-unknown",
+			});
 		}
 	});
 
@@ -297,11 +299,7 @@ describe("local signoff in the fleet decision", () => {
 			});
 			assert.deepEqual(
 				await plan(queue([invalid, picked("ubuntu-24.04")]), assertions),
-				{
-					kind: "runner",
-					tier: "github",
-					runner: "ubuntu-24.04",
-				},
+				{ kind: "wait", reason: "availability-unknown" },
 			);
 		}
 	});
@@ -313,9 +311,8 @@ describe("local signoff in the fleet decision", () => {
 			startedAtMs: now + SIGNOFF_CLOCK_SKEW_MS,
 		};
 		assert.deepEqual(await plan(queue([withinSkew])), {
-			kind: "runner",
-			tier: "fleet",
-			runner: "hobo",
+			kind: "wait",
+			reason: "availability-unknown",
 		});
 		const pinned: SlipReading = {
 			ok: true,
@@ -353,16 +350,15 @@ describe("local signoff in the fleet decision", () => {
 		};
 		const options = { slip: githubSlip, overflow, githubUnavailable: true };
 		assert.deepEqual(await plan(queue([picked("hobo-arc")]), options), {
-			kind: "runner",
-			tier: "overflow",
-			runner: "hobo-arc",
+			kind: "wait",
+			reason: "availability-unknown",
 		});
 		assert.deepEqual(
 			await plan(
 				queue([waiting("hobo-arc"), picked("depot-ubuntu-24.04")]),
 				options,
 			),
-			{ kind: "runner", tier: "overflow", runner: "depot-ubuntu-24.04" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		assert.deepEqual(await plan(queue([waiting("hobo-arc")]), options), {
 			kind: "wait",
@@ -509,14 +505,14 @@ describe("local signoff in the fleet decision", () => {
 				overflow,
 				providerUnavailable: assertions,
 			}),
-			{ kind: "runner", tier: "fleet", runner: "hobo" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		assert.deepEqual(
 			await plan(queue([waiting("hobo"), picked("hobo-local-host")]), {
 				overflow,
 				providerUnavailable: assertions,
 			}),
-			{ kind: "runner", tier: "local", runner: "hobo-local-host" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		const arc = { id: "ci:arc", runsOn: "hobo-arc", observable: true };
 		assert.deepEqual(
@@ -524,7 +520,7 @@ describe("local signoff in the fleet decision", () => {
 				overflow: [...overflow, arc],
 				providerUnavailable: assertions,
 			}),
-			{ kind: "runner", tier: "overflow", runner: "hobo-arc" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		const pinned: SlipReading = {
 			ok: true,
@@ -556,7 +552,7 @@ describe("local signoff in the fleet decision", () => {
 				overflow: observable,
 				providerUnavailable: ["ci:arc"],
 			}),
-			{ kind: "runner", tier: "overflow", runner: "hobo-arc" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		assert.deepEqual(
 			await plan(queue([...down, picked("sandbox")]), {
@@ -597,22 +593,14 @@ describe("local signoff in the fleet decision", () => {
 				githubUnavailable: true,
 				runnerUnavailable: both,
 			}),
-			{
-				kind: "runner",
-				tier: "fleet",
-				runner: "hobo",
-			},
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		assert.deepEqual(
 			await plan(queue([picked("hobo-local-host")]), {
 				githubUnavailable: true,
 				runnerUnavailable: both,
 			}),
-			{
-				kind: "runner",
-				tier: "local",
-				runner: "hobo-local-host",
-			},
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		assert.deepEqual(
 			await plan(queue([picked("hobo")], 1), {
@@ -663,11 +651,7 @@ describe("local signoff in the fleet decision", () => {
 				githubUnavailable: true,
 				runnerUnavailable: ["fleet"],
 			}),
-			{
-				kind: "runner",
-				tier: "fleet",
-				runner: "hobo",
-			},
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 	});
 
@@ -752,19 +736,18 @@ describe("local signoff in the fleet decision", () => {
 		assert.deepEqual(overflow, COMMITTED_INVENTORY);
 		assert.ok(overflow);
 		assert.deepEqual(await plan(queue([picked("hobo")]), { overflow }), {
-			kind: "runner",
-			tier: "fleet",
-			runner: "hobo",
+			kind: "wait",
+			reason: "availability-unknown",
 		});
 		assert.deepEqual(
 			await plan(queue([waiting("hobo"), picked("hobo-arc")]), { overflow }),
-			{ kind: "runner", tier: "overflow", runner: "hobo-arc" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		assert.deepEqual(
 			await plan(queue([waiting("hobo"), picked("ubuntu-24.04")]), {
 				overflow,
 			}),
-			{ kind: "runner", tier: "github", runner: "ubuntu-24.04" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		const down = [
 			"hobo",
@@ -869,7 +852,7 @@ describe("local signoff in the fleet decision", () => {
 				]),
 				{ overflow },
 			),
-			{ kind: "runner", tier: "local", runner: "hobo-local-host" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		hosted.runsOn = "ubuntu-24.04";
 		const equalLabel = readRunnerOverflowPolicy(JSON.stringify(source));
@@ -917,7 +900,7 @@ describe("local signoff in the fleet decision", () => {
 					githubUnavailable: true,
 				},
 			),
-			{ kind: "runner", tier: "overflow", runner: "ubuntu-24.04" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 	});
 
@@ -929,15 +912,11 @@ describe("local signoff in the fleet decision", () => {
 		const hosted = await plan(queue([...down, picked("ubuntu-24.04")]), {
 			githubUnavailable: true,
 		});
-		assert.deepEqual(hosted, {
-			kind: "runner",
-			tier: "github",
-			runner: "ubuntu-24.04",
-		});
+		assert.deepEqual(hosted, { kind: "wait", reason: "availability-unknown" });
 		const fleet = await plan(queue([picked("hobo")]), {
 			githubUnavailable: true,
 		});
-		assert.deepEqual(fleet, { kind: "runner", tier: "fleet", runner: "hobo" });
+		assert.deepEqual(fleet, { kind: "wait", reason: "availability-unknown" });
 	});
 
 	it("waits when capacity is unknown, a prior run holds the turn, or the queue cannot be read", async () => {
@@ -1020,7 +999,7 @@ describe("local signoff in the fleet decision", () => {
 			await plan(queue([picked("hobo-local-host"), waiting("ubuntu-24.04")]), {
 				slip: githubSlip,
 			}),
-			{ kind: "runner", tier: "local", runner: "hobo-local-host" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		assert.deepEqual(
 			await plan(queue([waiting("hobo-local-host"), waiting("ubuntu-24.04")]), {
@@ -1047,9 +1026,8 @@ describe("local signoff in the fleet decision", () => {
 				},
 			};
 			assert.deepEqual(await plan(queue([picked("hobo")]), { slip }), {
-				kind: "runner",
-				tier: "fleet",
-				runner: "hobo",
+				kind: "wait",
+				reason: "availability-unknown",
 			});
 		}
 	});
@@ -1094,11 +1072,7 @@ describe("local signoff in the fleet decision", () => {
 		])
 			assert.deepEqual(
 				await plan(queue([picked("hobo")]), { overflow, slip }),
-				{
-					kind: "runner",
-					tier: "fleet",
-					runner: "hobo",
-				},
+				{ kind: "wait", reason: "availability-unknown" },
 			);
 		assert.deepEqual(
 			await plan(queue([picked("hobo")]), {
@@ -1112,7 +1086,7 @@ describe("local signoff in the fleet decision", () => {
 				],
 				slip: pinned("agent37", "hobo-agent37"),
 			}),
-			{ kind: "runner", tier: "fleet", runner: "hobo" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 	});
 
@@ -1140,7 +1114,7 @@ describe("local signoff in the fleet decision", () => {
 			await plan(queue([waiting("hobo-local-host"), picked("ubuntu-24.04")]), {
 				slip: localSlip,
 			}),
-			{ kind: "runner", tier: "github", runner: "ubuntu-24.04" },
+			{ kind: "wait", reason: "availability-unknown" },
 		);
 		assert.deepEqual(
 			await planRunnerVerification({
@@ -1233,9 +1207,8 @@ describe("local signoff in the fleet decision", () => {
 				nowMs: now,
 			});
 		assert.deepEqual(await decide(async () => queue([picked("hobo")])), {
-			kind: "runner",
-			tier: "fleet",
-			runner: "hobo",
+			kind: "wait",
+			reason: "availability-unknown",
 		});
 		assert.deepEqual(
 			await decide(async () => {
@@ -1567,6 +1540,26 @@ exec /usr/bin/git "$@"
 					env: commandEnv,
 					stdio: "ignore",
 				}).status === 0;
+			const fleetSlip = join(root, "fleet-slip.json");
+			const fleetRoute = {
+				runner: "hobo",
+				tier: "fleet",
+				reason: "fleet-open",
+			};
+			writeFileSync(
+				fleetSlip,
+				JSON.stringify({
+					sha: "5".repeat(40),
+					message: JSON.stringify({
+						version: 1,
+						repository: "acme/app",
+						issuedAt: at(60),
+						expiresAt: new Date(Date.now() + 4 * 60_000).toISOString(),
+						classes: { pr: fleetRoute, fork: fleetRoute, trunk: fleetRoute },
+						relay: { nodeId: "fixture", commit: "a".repeat(40) },
+					}),
+				}),
+			);
 			const command = (
 				extra: NodeJS.ProcessEnv = {},
 				flags: string[] = [],
@@ -1604,7 +1597,7 @@ exec /usr/bin/git "$@"
 					],
 				}),
 			);
-			const available = command();
+			const available = command({ HOBO_FLEET_SLIP: fleetSlip });
 			assert.equal(available.status, 0, available.stderr);
 			assert.match(available.stdout, /fleet runner hobo/u);
 			assert.doesNotMatch(readFileSync(calls, "utf8"), /signoff create/u);
@@ -1618,7 +1611,7 @@ exec /usr/bin/git "$@"
 				.toString()
 				.trim();
 			git(repo, ["replace", observedBase, replacementBase]);
-			const replacedPolicy = command();
+			const replacedPolicy = command({ HOBO_FLEET_SLIP: fleetSlip });
 			assert.equal(replacedPolicy.status, 0, replacedPolicy.stderr);
 			assert.match(replacedPolicy.stdout, /fleet runner hobo/u);
 			git(repo, ["replace", "-d", observedBase]);
@@ -1627,7 +1620,7 @@ exec /usr/bin/git "$@"
 				assert.notEqual(invalidPr.status, 0);
 				assert.match(invalidPr.stderr, /--pr must be specified once/u);
 			}
-			const assertionWithRunner = command({}, [
+			const assertionWithRunner = command({ HOBO_FLEET_SLIP: fleetSlip }, [
 				"--base=origin/opaque-policy",
 				"--provider-unavailable=ci:vercel-sandbox",
 				"--provider-unavailable=production:vercel-sandbox",
@@ -1638,7 +1631,7 @@ exec /usr/bin/git "$@"
 				["--provider-unavailable=ci:typo"],
 				["--runner-unavailable=local"],
 			]) {
-				const result = command({}, flags);
+				const result = command({ HOBO_FLEET_SLIP: fleetSlip }, flags);
 				assert.equal(result.status, 0, result.stderr);
 				assert.match(result.stdout, /fleet runner hobo/u);
 			}
@@ -1687,17 +1680,20 @@ exec /usr/bin/git "$@"
 			const pinnedMalformed = command({ HOBO_FLEET_SLIP: pinnedSlip }, [
 				"--base=origin/malformed-policy",
 			]);
-			assert.equal(pinnedMalformed.status, 0, pinnedMalformed.stderr);
-			assert.match(pinnedMalformed.stdout, /github runner ubuntu-24\.04/u);
+			assert.notEqual(pinnedMalformed.status, 0);
+			assert.match(pinnedMalformed.stdout, /waiting \(availability-unknown\)/u);
 			assert.doesNotMatch(
 				readFileSync(calls, "utf8").slice(beforePin),
-				/actions\/runs|signoff/u,
+				/signoff/u,
 			);
 			const pinnedWithTypo = command({ HOBO_FLEET_SLIP: pinnedSlip }, [
 				"--provider-unavailable=ci:typo",
 			]);
-			assert.equal(pinnedWithTypo.status, 0, pinnedWithTypo.stderr);
-			assert.match(pinnedWithTypo.stdout, /github runner ubuntu-24\.04/u);
+			assert.notEqual(pinnedWithTypo.status, 0);
+			assert.match(
+				pinnedWithTypo.stderr,
+				/does not name one enabled inventory member/u,
+			);
 			const configuredPin = command({}, [
 				"--base=origin/pinned-policy",
 				"--runner-unavailable=fleet",
@@ -1890,9 +1886,8 @@ exec /usr/bin/git "$@"
 			};
 			writeFileSync(jobs, JSON.stringify(healthyArc));
 			assert.deepEqual(await observeInventory(), {
-				kind: "runner",
-				tier: "overflow",
-				runner: "hobo-arc",
+				kind: "wait",
+				reason: "availability-unknown",
 			});
 			const multiArc = {
 				jobs: [
@@ -2111,10 +2106,16 @@ exec /usr/bin/git "$@"
 				{ HOBO_FLEET_SLIP: pinnedSlip },
 				runnerFlags,
 			);
-			assert.equal(pinnedWithFuture.status, 0, pinnedWithFuture.stderr);
-			assert.match(pinnedWithFuture.stdout, /github runner ubuntu-24\.04/u);
+			assert.notEqual(pinnedWithFuture.status, 0);
+			assert.match(
+				pinnedWithFuture.stdout,
+				/waiting \(availability-unknown\)/u,
+			);
 			writeFileSync(jobs, JSON.stringify({ jobs: [futureQueue[0], jobBase] }));
-			const healthyWithFuture = command({}, runnerFlags);
+			const healthyWithFuture = command(
+				{ HOBO_FLEET_SLIP: fleetSlip },
+				runnerFlags,
+			);
 			assert.equal(healthyWithFuture.status, 0, healthyWithFuture.stderr);
 			assert.match(healthyWithFuture.stdout, /fleet runner hobo/u);
 			writeFileSync(
@@ -2123,7 +2124,10 @@ exec /usr/bin/git "$@"
 					jobs: [{ ...jobBase, created_at: at(-5), started_at: at(-10) }],
 				}),
 			);
-			const healthyWithClockSkew = command({}, runnerFlags);
+			const healthyWithClockSkew = command(
+				{ HOBO_FLEET_SLIP: fleetSlip },
+				runnerFlags,
+			);
 			assert.equal(healthyWithClockSkew.status, 0, healthyWithClockSkew.stderr);
 			assert.match(healthyWithClockSkew.stdout, /fleet runner hobo/u);
 			writeFileSync(
@@ -2138,7 +2142,10 @@ exec /usr/bin/git "$@"
 					],
 				}),
 			);
-			const healthyWithNanoseconds = command({}, runnerFlags);
+			const healthyWithNanoseconds = command(
+				{ HOBO_FLEET_SLIP: fleetSlip },
+				runnerFlags,
+			);
 			assert.equal(
 				healthyWithNanoseconds.status,
 				0,
@@ -2149,7 +2156,10 @@ exec /usr/bin/git "$@"
 				jobs,
 				JSON.stringify({ jobs: [{ ...jobBase, labels: "hobo" }, jobBase] }),
 			);
-			const healthyWithMalformedJob = command({}, runnerFlags);
+			const healthyWithMalformedJob = command(
+				{ HOBO_FLEET_SLIP: fleetSlip },
+				runnerFlags,
+			);
 			assert.equal(
 				healthyWithMalformedJob.status,
 				0,
@@ -2167,7 +2177,7 @@ exec /usr/bin/git "$@"
 				assert.notEqual(noCapacity.status, 0);
 				assert.match(noCapacity.stdout, /waiting \(availability-unknown\)/u);
 				writeFileSync(jobs, JSON.stringify({ jobs: [uncertain, jobBase] }));
-				const healthy = command({}, runnerFlags);
+				const healthy = command({ HOBO_FLEET_SLIP: fleetSlip }, runnerFlags);
 				assert.equal(healthy.status, 0, healthy.stderr);
 				assert.match(healthy.stdout, /fleet runner hobo/u);
 			}
@@ -2218,7 +2228,10 @@ exec /usr/bin/git "$@"
 				}),
 			);
 			writeFileSync(jobs, JSON.stringify({ jobs: [jobBase] }));
-			const healthyWithMalformedRun = command({}, runnerFlags);
+			const healthyWithMalformedRun = command(
+				{ HOBO_FLEET_SLIP: fleetSlip },
+				runnerFlags,
+			);
 			assert.equal(
 				healthyWithMalformedRun.status,
 				0,
@@ -2234,7 +2247,10 @@ exec /usr/bin/git "$@"
 					],
 				}),
 			);
-			const healthyWithBackwardsRun = command({}, runnerFlags);
+			const healthyWithBackwardsRun = command(
+				{ HOBO_FLEET_SLIP: fleetSlip },
+				runnerFlags,
+			);
 			assert.equal(
 				healthyWithBackwardsRun.status,
 				0,
@@ -2320,14 +2336,10 @@ exec /usr/bin/git "$@"
 				{ HOBO_FLEET_SLIP: pinnedSlip },
 				runnerFlags,
 			);
-			assert.equal(
-				pinWithMalformedQueue.status,
-				0,
-				`${pinWithMalformedQueue.stderr}\n${pinWithMalformedQueue.stdout}`,
-			);
+			assert.notEqual(pinWithMalformedQueue.status, 0);
 			assert.match(
 				pinWithMalformedQueue.stdout,
-				/github runner ubuntu-24\.04/u,
+				/waiting \(availability-unknown\)/u,
 			);
 			writeFileSync(runs, JSON.stringify({ workflow_runs: [validRun] }));
 			writeFileSync(

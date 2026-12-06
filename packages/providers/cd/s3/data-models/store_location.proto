@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package hobo.providers.s3;
+
+message S3StoreLocation {
+  string endpoint = 1;
+  string bucket = 2;
+  string region = 3;
+  string credential_ref = 4;
+}

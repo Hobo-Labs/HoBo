@@ -12,7 +12,7 @@ import {
 } from "./errors.js";
 import { DISPATCHER_DECLARATION_SCHEMA, RUNNER_SCHEMA } from "./schema.js";
 
-export type RunnerKind = "self-hosted" | "github" | "depot" | "blacksmith";
+export type RunnerKind = string;
 
 // domain-view: authored CI-runner declaration; wire form is RunnerDeclaration in data-models/sdk.proto.
 export interface RunnerDeclaration {
@@ -111,12 +111,17 @@ export const runner = Object.freeze({
 		}
 		return makeRunner("self-hosted", options, options.behind);
 	},
-	github: (options: RunnerOptions = {}): RunnerDeclaration =>
-		makeRunner("github", options),
-	depot: (options: RunnerOptions = {}): RunnerDeclaration =>
-		makeRunner("depot", options),
-	blacksmith: (options: RunnerOptions = {}): RunnerDeclaration =>
-		makeRunner("blacksmith", options),
+	hosted(
+		provider: { readonly id: string },
+		options: RunnerOptions = {},
+	): RunnerDeclaration {
+		const id = requireNonEmptyString(
+			"runner.hosted",
+			"provider.id",
+			provider?.id,
+		);
+		return makeRunner(id, { ...options, id: options.id ?? id });
+	},
 });
 
 export function dispatcher(

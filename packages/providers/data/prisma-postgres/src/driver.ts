@@ -14,12 +14,12 @@ import {
 	type ResourceLifecycleContext,
 	type ResourceLifecycleObservation,
 } from "@hobo/core";
-import {
-	type CapabilityBinding,
-	type NonSecretEndpointRef,
-	parseSecretRef,
-	type SecretRef,
+import type {
+	CapabilityBinding,
+	NonSecretEndpointRef,
+	SecretRef,
 } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import type {
 	PrismaAssociatedResourceRef as PrismaAssociatedResourceRefWire,

@@ -89,11 +89,14 @@ export function createGitWorkspace(options: {
 	 */
 	auth?: () => Promise<string>;
 	authHost?: string;
+	authUser?: string;
 	/** Author and committer of the agent's commits. */
 	identity?: CommitIdentity | undefined;
 	/** When set, every commit the agent writes carries an SSH signature by this key. */
 	signer?: CommitSigningKey | undefined;
 }): MergeWorkspace {
+	if (options.auth && (!options.authHost || !options.authUser))
+		throw new Error("Git authentication needs a host and user");
 	const identity = options.identity ?? DEFAULT_COMMIT_IDENTITY;
 	if (
 		/[<>\n\0]/.test(identity.name) ||
@@ -147,14 +150,14 @@ export function createGitWorkspace(options: {
 	async function remoteAuth(): Promise<Readonly<Record<string, string>>> {
 		if (!options.auth) return {};
 		const basic = Buffer.from(
-			`x-access-token:${await options.auth()}`,
+			`${options.authUser}:${await options.auth()}`,
 		).toString("base64");
 		// Added after whatever the host already passes this way (a proxy, a CA).
 		const count = Number(process.env.GIT_CONFIG_COUNT ?? "0");
 		const index = Number.isInteger(count) && count > 0 ? count : 0;
 		return {
 			GIT_CONFIG_COUNT: String(index + 1),
-			[`GIT_CONFIG_KEY_${index}`]: `http.${options.authHost ?? "https://github.com/"}.extraheader`,
+			[`GIT_CONFIG_KEY_${index}`]: `http.${options.authHost}.extraheader`,
 			[`GIT_CONFIG_VALUE_${index}`]: `AUTHORIZATION: basic ${basic}`,
 		};
 	}

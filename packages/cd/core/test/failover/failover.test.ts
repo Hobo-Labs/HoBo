@@ -1,3 +1,7 @@
+import { useProviderRegions } from "../../../../../scripts/test/fixtures/provider-region-scope.js";
+
+useProviderRegions();
+
 // WP23 failover and rebalance acceptance (D23, I21; §10 rows "Provider region
 // dies", "Failover when the database lives in the failing Camp", "Tainted
 // Camp recovers").

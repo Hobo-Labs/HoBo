@@ -13,11 +13,8 @@ import type {
 	OneTimeActionRef,
 	OneTimeActionStore,
 } from "@hobo/claims";
-import {
-	parseSecretRef,
-	redactSecretRef,
-	SecretValue,
-} from "@hobo/manifest-bindings";
+import { SecretValue } from "@hobo/manifest-bindings";
+import { parseSecretRef, redactSecretRef } from "@hobo/secrets-locators";
 
 import { VERCEL_CLAIM_DEPLOYMENT_URL } from "./management-api.js";
 import { VercelProviderError } from "./provider-errors.js";

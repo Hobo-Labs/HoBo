@@ -11,16 +11,19 @@ import {
 	type Offer,
 	parseCiPolicy,
 	SandboxPricingSchema,
+	sandboxReservationMicros,
 } from "@hobo/ci-core";
 import { pinCiQueueDeadline } from "@hobo/ci-core/store";
 import { z } from "zod";
 import { RelayCacheJobSchema } from "../_generated/relay_cache_pb.js";
 import {
 	type GithubTransport,
+	getHostJob,
 	getJob,
 	listRunWorkflowJobs,
 } from "../github.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
+import { githubCiProviders } from "../provider-contracts.js";
 import { servedRunnerLabel } from "../runner-labels.js";
 import {
 	RELAY_MAX_GENERATION,
@@ -40,8 +43,15 @@ export type RelayGithubJobView = Readonly<{
 export interface RelayDiscoveryPort {
 	job(job: Job): Promise<RelayGithubJobView | undefined>;
 	runner(job: Job, name: string): Promise<{ id: number } | undefined>;
-	bridgeRun(job: Job, title: string): Promise<{ id: number } | undefined>;
-	sandbox(name: string): Promise<{ sessionId: string } | undefined>;
+
+	bridgeRun(
+		job: Job,
+		title: string,
+	): Promise<{ id: number; runsOn?: string | undefined } | undefined>;
+
+	sandbox(
+		name: string,
+	): Promise<{ sessionId: string; providerAccountId: string } | undefined>;
 }
 
 export type RelayEvidence = Readonly<{
@@ -51,7 +61,9 @@ export type RelayEvidence = Readonly<{
 	runnerAssigned: boolean;
 	runnerId: number;
 	hostRunId: number;
+	runsOn: string;
 	sandboxSessionId: string;
+	sandboxProviderAccountId: string;
 }>;
 
 export type RelayRebuildOutcome =
@@ -109,7 +121,9 @@ async function gatherEvidence(
 			runnerAssigned,
 			runnerId: runner?.id ?? 0,
 			hostRunId: bridge?.id ?? 0,
+			runsOn: !sandbox && bridge?.runsOn ? bridge.runsOn : "",
 			sandboxSessionId: sandbox?.sessionId ?? "",
+			sandboxProviderAccountId: sandbox?.providerAccountId ?? "",
 		});
 	}
 	return found.sort(
@@ -119,23 +133,31 @@ async function gatherEvidence(
 	);
 }
 
-function conservativeOffer(
+function recoveredSandboxOffer(
 	account: Account,
 	evidence: RelayEvidence,
-	job: Job,
+	jobCreatedAt: string | undefined,
+	minutes: number,
 ): Offer | undefined {
-	const kind = (offer: Offer) =>
-		evidence.from === "sandbox"
-			? offer.backend === "sandbox"
-			: evidence.from === "bridge-run"
-				? !offer.backend || offer.backend === "gh-actions"
-				: job.isolatedRequired
-					? offer.backend === "isolated-container" ||
-						offer.backend === "sandbox"
-					: true;
-	return account.offers
-		.filter(kind)
-		.sort((a, b) => b.priceMicrosPerMinute - a.priceMicrosPerMinute)[0];
+	if (
+		evidence.from !== "sandbox" ||
+		!evidence.sandboxProviderAccountId.trim() ||
+		!jobCreatedAt
+	)
+		return undefined;
+	const matches = account.offers.filter(
+		(offer) =>
+			offer.provider === "vercel" &&
+			offer.backend === "sandbox" &&
+			offer.providerAccountId === evidence.sandboxProviderAccountId &&
+			offer.sandboxPricing &&
+			Date.parse(offer.observedAt) <= Date.parse(jobCreatedAt) &&
+			Date.parse(offer.validUntil) >=
+				Date.parse(jobCreatedAt) +
+					minutes * 60_000 +
+					offer.sandboxPricing.proxyVmExtraMs,
+	);
+	return matches.length === 1 ? matches[0] : undefined;
 }
 
 export async function rebuildLease(
@@ -222,10 +244,18 @@ export async function rebuildLease(
 		(entry) => entry.accountId === original.id,
 	);
 	const account = policy
-		? effectiveCiAccount(original, parseCiPolicy(policy.bodyJson))
+		? effectiveCiAccount(
+				original,
+				parseCiPolicy(policy.bodyJson, githubCiProviders),
+			)
 		: original;
-	const offer = conservativeOffer(account, chosen, job);
 	const minutes = account.maxRuntimeMinutes + account.startupMinutes;
+	const offer = recoveredSandboxOffer(
+		account,
+		chosen,
+		github.createdAt,
+		minutes,
+	);
 	const firstSeenAt = github.createdAt ?? at;
 	const pinned = pinCiQueueDeadline(job, firstSeenAt, account);
 	const names = relayLeaseNames(chosen.leaseId);
@@ -236,6 +266,7 @@ export async function rebuildLease(
 		offerId: offer?.id ?? "",
 		provider: offer?.provider ?? "",
 		providerAccountId: offer?.providerAccountId ?? "",
+		runsOn: chosen.runsOn,
 		queueDeadlineAt: pinned.queueDeadlineAt,
 		jobId: job.id,
 		originalRunId: job.runId,
@@ -251,7 +282,13 @@ export async function rebuildLease(
 			? create(SandboxPricingSchema, offer.sandboxPricing)
 			: undefined,
 		reservedMinutes: minutes,
-		reservedPaidMicros: (offer?.priceMicrosPerMinute ?? 0) * minutes,
+		reservedPaidMicros: offer?.sandboxPricing
+			? sandboxReservationMicros(
+					offer.sandboxPricing,
+					minutes,
+					offer.priceMicrosPerMinute,
+				)
+			: 0,
 		runnerName: names.runner,
 		hostRunId: chosen.hostRunId,
 		actualJobId: chosen.runnerAssigned ? job.id : 0,
@@ -431,7 +468,7 @@ export function githubRelayDiscovery(
 	github: GithubTransport,
 	options: Readonly<{
 		bridgeWorkflow: (job: Job) => string | undefined;
-		sandbox: (name: string) => Promise<{ sessionId: string } | undefined>;
+		sandbox: RelayDiscoveryPort["sandbox"];
 		maxBridgePages?: number;
 	}>,
 ): RelayDiscoveryPort {
@@ -479,7 +516,18 @@ export function githubRelayDiscovery(
 				if (!response.ok) throw new Error("host discovery unavailable");
 				const runs = RunList.parse(await response.json()).workflow_runs;
 				const match = runs.find((run) => run.display_title === title);
-				if (match) return { id: match.id };
+				if (match) {
+					const host = await getHostJob(
+						github,
+						job.installationId,
+						job.repository,
+						match.id,
+					).catch(() => undefined);
+					return {
+						id: match.id,
+						runsOn: host?.labels.length === 1 ? host.labels[0] : undefined,
+					};
+				}
 				if (runs.length < 100) return undefined;
 			}
 			throw new Error(

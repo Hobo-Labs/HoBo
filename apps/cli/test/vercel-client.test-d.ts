@@ -1,6 +1,5 @@
+import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { describe, expectTypeOf, it } from "vitest";
-
-import type { VercelFetch } from "../src/vercel-client.js";
 
 type SentInit = Parameters<VercelFetch>[1];
 

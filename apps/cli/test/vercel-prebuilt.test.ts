@@ -1,9 +1,8 @@
-import { describe, expect, it } from "vitest";
-
 import type {
 	VercelClient,
 	VercelProjectDeployment,
-} from "../src/vercel-client.js";
+} from "@hobo/cloud-vercel/deployment-client";
+import { describe, expect, it } from "vitest";
 import {
 	promoteStagedBuild,
 	servesProduction,

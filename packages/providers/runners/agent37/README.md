@@ -50,7 +50,7 @@ console.log(fake.state.instances, created.id);
 await fake.close();
 ```
 
-The `./fake` export is compiled from `src/fake.ts` and `src/fake/server.ts`, not re-exported from a test directory. Other workspaces such as `@hobo/ci-vercel` can consume it without reaching into this package's tests. Tests in this package import that same subpath.
+The `./fake` export is compiled from `src/fake.ts` and `src/fake/server.ts`, not re-exported from a test directory. Other workspaces such as `@hobo/relay` can consume it without reaching into this package's tests. Tests in this package import that same subpath.
 
 The in-process HTTP fake covers:
 
@@ -92,3 +92,11 @@ pnpm --filter @hobo/runners-agent37 build
 Reconcile `pnpm-lock.yaml` with `origin/main` before CI runs on the PR merge tree; HoBo CI Fabric installs with `--frozen-lockfile` against that merge ref.
 
 CD never delivers to Agent37: `PROVIDER_DELIVERY_COVERAGE` in `@hobo/cli` lists it as a refused row, like the CI runner packages, because its sandboxes only supply overflow runner capacity.
+
+## Alchemy sandboxes
+
+`@hobo/runners-agent37/alchemy` provides Boat-shaped Alchemy resources for Agent37
+(`Agent37Snapshot`, `Agent37Sandbox` and their providers), resolving the API key
+through an `owner://<NAME>` locator so no secret reaches Alchemy state.
+`declareAgent37CiCdSnapshotAndSandbox` builds a golden snapshot and forks a CI/CD
+sandbox from it. The package root does not load Alchemy.

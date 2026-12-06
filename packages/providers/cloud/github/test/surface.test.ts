@@ -60,6 +60,7 @@ describe("package surface", () => {
 			"@alchemy.run/github",
 			"@bufbuild/protobuf",
 			"@hobo/core",
+			"@hobo/secrets-locators",
 			"alchemy",
 			"effect",
 		]);
@@ -101,11 +102,11 @@ describe("protobuf wire view", () => {
 });
 
 describe("GitHub Pages traffic routing profile", () => {
-	it("is kind other, declares no offering and no fallback, and every offering absent", () => {
+	it("preserves its provider ID, declares no offering and no fallback, and every offering absent", () => {
 		const profile = parseTrafficRoutingProviderProfile(
 			JSON.parse(JSON.stringify(GITHUB_PAGES_TRAFFIC_ROUTING_PROFILE)),
 		);
-		expect(profile.provider).toBe("other");
+		expect(profile.provider).toBe("github");
 		expect(profile.offerings).toEqual([]);
 		expect(profile.fallbacks).toEqual([]);
 		expect(

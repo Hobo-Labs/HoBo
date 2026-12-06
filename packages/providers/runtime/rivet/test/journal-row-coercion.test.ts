@@ -96,75 +96,64 @@ describe("optional fact fields", () => {
 	});
 });
 
-describe("a revision the driver did not return as a number", () => {
-	function headWith(revision: string | number) {
+describe("stored stream heads", () => {
+	it("initializes an unclaimed head and preserves a 64-bit owner epoch on read", () => {
 		const { journal, raw } = journalOnDisk();
-		journal.head("stream-1");
+		expect(journal.head("stream-1")).toEqual({ revision: 0, ownerEpoch: 0n });
+		const epoch = 9007199254740993n;
 		raw
-			.prepare(`UPDATE hobo_actor_head SET revision = ? WHERE stream_id = ?`)
-			.run(revision, "stream-1");
-		return journal;
-	}
-
-	it("reads a numeric string as its number", () => {
-		expect(headWith("5").head("stream-1").revision).toBe(5);
-	});
-
-	it("falls back to zero for text that is not a number", () => {
-		expect(headWith("garbage").head("stream-1").revision).toBe(0);
-	});
-
-	it("falls back to zero for an empty string", () => {
-		expect(headWith("").head("stream-1").revision).toBe(0);
-	});
-
-	it("falls back to zero when there is no head row at all", () => {
-		const { journal } = journalOnDisk();
-		expect(journal.head("never-written").revision).toBe(0);
-	});
-
-	it("degrades downward, never upward", () => {
-		const journal = headWith("garbage");
-		expect(() => journal.append("stream-1", 9, [fact()])).toThrow(
-			/expected revision 9, found 0/,
-		);
-	});
-});
-
-describe("an owner epoch the driver did not return as a bigint", () => {
-	function epochWith(epoch: string | number) {
-		const { journal, raw } = journalOnDisk();
-		journal.head("stream-1");
-		raw
-			.prepare(`UPDATE hobo_actor_head SET owner_epoch = ? WHERE stream_id = ?`)
+			.prepare("UPDATE hobo_actor_head SET owner_epoch = ? WHERE stream_id = ?")
 			.run(epoch, "stream-1");
-		return journal;
+		expect(journal.head("stream-1")).toEqual({
+			revision: 0,
+			ownerEpoch: epoch,
+		});
+	});
+
+	it("refuses an existing journal whose ownership head is missing", () => {
+		const { journal, raw } = journalOnDisk();
+		journal.append("stream-1", 0, [fact()]);
+		raw
+			.prepare("DELETE FROM hobo_actor_head WHERE stream_id = ?")
+			.run("stream-1");
+		expect(() => journal.head("stream-1")).toThrow(RivetJournalError);
+		expect(() =>
+			journal.append("stream-1", 0, [fact({ eventId: "another" })]),
+		).toThrow(RivetJournalError);
+		expect(journal.readFacts("stream-1")).toHaveLength(1);
+		expect(
+			raw
+				.prepare("SELECT 1 FROM hobo_actor_head WHERE stream_id=?")
+				.get("stream-1"),
+		).toBeUndefined();
+	});
+
+	for (const column of ["revision", "owner_epoch"] as const) {
+		it.each([
+			"invalid",
+			-1,
+			7.5,
+		])(`refuses a malformed ${column} before a write (%s)`, (value) => {
+			const { journal, raw } = journalOnDisk();
+			journal.head("stream-1");
+			raw
+				.prepare(`UPDATE hobo_actor_head SET ${column} = ? WHERE stream_id = ?`)
+				.run(value, "stream-1");
+			expect(() => journal.head("stream-1")).toThrow(RivetJournalError);
+			expect(() => journal.append("stream-1", 0, [fact()])).toThrow(
+				RivetJournalError,
+			);
+			expect(() =>
+				journal.commitCommand({
+					streamId: "stream-1",
+					commandId: "c",
+					expectedRevision: 0,
+					facts: [fact()],
+				}),
+			).toThrow(RivetJournalError);
+			expect(journal.readFacts("stream-1")).toEqual([]);
+		});
 	}
-
-	it("reads an integer as a bigint", () => {
-		expect(epochWith(7).head("stream-1").ownerEpoch).toBe(7n);
-	});
-
-	it("reads a digit string as a bigint", () => {
-		expect(epochWith("7").head("stream-1").ownerEpoch).toBe(7n);
-	});
-
-	it("reads a negative digit string as a bigint", () => {
-		expect(epochWith("-7").head("stream-1").ownerEpoch).toBe(-7n);
-	});
-
-	it("falls back to zero for text that is not an integer", () => {
-		expect(epochWith("7.5").head("stream-1").ownerEpoch).toBe(0n);
-	});
-
-	it("falls back to zero for a float stored in the column", () => {
-		expect(epochWith(7.5).head("stream-1").ownerEpoch).toBe(0n);
-	});
-
-	it("reports zero for a stream that was never written", () => {
-		const { journal } = journalOnDisk();
-		expect(journal.head("fresh").ownerEpoch).toBe(0n);
-	});
 });
 
 describe("a payload that is not a blob", () => {

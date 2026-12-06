@@ -1,5 +1,8 @@
 {
 	"name": "@hobo/data-vercel-blob",
+	"hobo": {
+		"delivery": "refused"
+	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "HoBo Vercel Blob binding of the ephemeral-state port: one private blob per key holding a protobuf-JSON record (value, incarnation, revision, expiry), compare-and-set through ETag-conditional writes (ifMatch), putIfAbsent through create-only writes, conditional deletes, increment as a bounded read-and-CAS loop, lazy TTL expiry with a bounded list-and-purge, a meter of Blob's simple and advanced operations, and the BLOB_STORE_ID + Vercel OIDC environment helper.",
@@ -28,7 +31,7 @@
 		"vitest": "^4.1.9"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",

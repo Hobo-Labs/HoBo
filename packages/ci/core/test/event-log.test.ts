@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	CiEventSchema,
@@ -64,7 +65,7 @@ function configuration(owner: "mine" | "theirs" = "mine") {
 			offers: [
 				create(OfferSchema, {
 					id: `box-${id}`,
-					provider: "kubernetes",
+					provider: "hobo-box-worker",
 					providerAccountId: `box-${id}`,
 					enabled: true,
 					runsOn: "hobo-isolated-worker",
@@ -181,7 +182,9 @@ describe("account event journal", () => {
 
 describe("LeaseStore event journal", () => {
 	it("records a job event for the account that owns the repository when it is written", () => {
-		const store = new LeaseStore(":memory:");
+		const store = new LeaseStore(":memory:", undefined, {
+			providers: githubCiProviders,
+		});
 		try {
 			store.configure(configuration("mine"), 0, at);
 			store.queue(job(1), at);
@@ -219,7 +222,9 @@ describe("LeaseStore event journal", () => {
 
 	it("reads exactly the account's events, whoever filled the journal", () => {
 		const database = new DatabaseSync(":memory:");
-		const store = new LeaseStore(":memory:", database);
+		const store = new LeaseStore(":memory:", database, {
+			providers: githubCiProviders,
+		});
 		try {
 			store.putControlRecord("first", "mine", "{}", at);
 			const neighbour = 20_500;
@@ -285,7 +290,9 @@ describe("LeaseStore event journal", () => {
 
 	it("reads through the account index and fails without it, never by walking the journal", () => {
 		const database = new DatabaseSync(":memory:");
-		const store = new LeaseStore(":memory:", database);
+		const store = new LeaseStore(":memory:", database, {
+			providers: githubCiProviders,
+		});
 		try {
 			store.putControlRecord("first", "mine", "{}", at);
 			const mine =
@@ -314,7 +321,7 @@ describe("LeaseStore event journal", () => {
 		}
 	});
 
-	it("builds the account index on a journal written before it existed", () => {
+	it("indexes existing journal rows and excludes events without an owner", () => {
 		const database = new DatabaseSync(":memory:");
 		database.exec(
 			"CREATE TABLE events (seq INTEGER PRIMARY KEY, body TEXT NOT NULL)",
@@ -322,7 +329,9 @@ describe("LeaseStore event journal", () => {
 		const insert = database.prepare("INSERT INTO events(body) VALUES (?)");
 		insert.run(`{"type":"ci.JobQueued","at":"${at}","detail":"{}"}`);
 		insert.run(`{"type":"ci.LeaseReserved","at":"${at}","accountId":"mine"}`);
-		const store = new LeaseStore(":memory:", database);
+		const store = new LeaseStore(":memory:", database, {
+			providers: githubCiProviders,
+		});
 		try {
 			expect(
 				store

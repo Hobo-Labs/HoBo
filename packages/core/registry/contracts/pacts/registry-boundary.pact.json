@@ -61,10 +61,14 @@
 					],
 					"predicateType": "https://slsa.dev/provenance/v1",
 					"predicate": {
-						"builder": {
-							"id": "https://builder.example/hobo"
+						"buildDefinition": {
+							"buildType": "https://builder.example/hobo/bundle@v1"
 						},
-						"buildType": "https://builder.example/hobo/bundle@v1"
+						"runDetails": {
+							"builder": {
+								"id": "https://builder.example/hobo"
+							}
+						}
 					}
 				}
 			}

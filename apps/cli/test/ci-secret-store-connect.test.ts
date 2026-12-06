@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { readSecretStoreBinding } from "@hobo/identity-secret-store-claim";
+import { readSecretStoreBinding } from "@hobo/secrets-claim-adapters";
 import { jwtOidcClaimHints } from "@hobo/secrets-infisical";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 

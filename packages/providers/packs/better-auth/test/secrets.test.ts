@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
-import { parseBetterAuthConfig } from "@hobo/identity-auth-adapter-contract";
+import { parseBetterAuthConfig } from "@hobo/identity-better-auth-contract";
 import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 

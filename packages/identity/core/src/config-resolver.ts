@@ -3,6 +3,7 @@
  * Agents receive schemaOnlyView placeholders only.
  */
 
+import { validateConfigFields } from "@hobo/core";
 import type { ConfigSchema, SecretSourceRank } from "./config-types.js";
 import type { JsonObject } from "./json.js";
 import {
@@ -54,6 +55,7 @@ const DEFAULT_ALLOWED: readonly SecretSourceRank[] = Object.freeze([
 export async function resolveConfigSchema(
 	options: ConfigResolverOptions,
 ): Promise<ConfigResolutionResult> {
+	validateConfigFields(options.schema.fields);
 	let allowed = options.allowedSources ?? DEFAULT_ALLOWED;
 	if (options.forbidStaticEscape) {
 		allowed = allowed.filter((s) => s !== "static-escape");
@@ -70,7 +72,7 @@ export async function resolveConfigSchema(
 		}
 		const result = await resolveConfigEntry({
 			name,
-			sensitive: field.sensitive,
+			sensitivity: field.sensitivity,
 			preferredSource: field.source,
 			allowedSources: allowed,
 			campValue: options.campValues?.[name] ?? field.defaultValue,
@@ -105,7 +107,7 @@ export async function resolveConfigSchema(
 		assertNoPlaintextInEvent(resolvedEvt);
 		events.push(resolvedEvt);
 
-		if (field.sensitive && result.entry.valueRef) {
+		if (result.entry.sensitivity === "sensitive" && result.entry.valueRef) {
 			seq += 1;
 			const accessEvt = createSecretAccessedEvent({
 				name,

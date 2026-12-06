@@ -1,12 +1,13 @@
 package cloud
 
+#HostingFinancialName: =~#"[^[:space:]\p{Z}\x{FEFF}]"#
 #HostingMoney: int & >=0 & <=9007199254740991
 #HostingBudgetSnapshot: {
-	budgetId: string & !=""
-	tenantId: string & !=""
-	scopeId: string & !=""
-	periodId: string & !=""
-	policyRevision: string & !=""
+	budgetId: #HostingFinancialName
+	tenantId: #HostingFinancialName
+	scopeId: #HostingFinancialName
+	periodId: #HostingFinancialName
+	policyRevision: #HostingFinancialName
 	ledgerSeq: #HostingMoney
 	currency: =~"^[A-Z]{3}$"
 	periodStartMs: #HostingMoney
@@ -22,36 +23,34 @@ package cloud
 	periodKind?: string & !=""
 }
 #HostingUsageBound: {
-	resourceName: string & !=""
-	unit: string & !=""
+	resourceName: #HostingFinancialName
+	unit: #HostingFinancialName
 	expectedQuantity: number & >=0
 	boundedQuantity: number & >=expectedQuantity
 }
 #HostingPriceQuote: {
-	id: string & !=""
+	id: #HostingFinancialName
 	resourceName: string & !=""
 	definitionId: string & !=""
 	providerId: string & !=""
-	providerAccountId: string & !=""
+	providerAccountId: #HostingFinancialName
 	currency: =~"^[A-Z]{3}$"
 	rateMicros: #HostingMoney
 	billingUnit: string & !=""
 	billingPeriodMs: #HostingMoney
 	minimumQuantity: number & >=0
 	roundUpQuantity: bool
-	source: string & !=""
+	source: #HostingFinancialName
 	observedAtMs: #HostingMoney
 	validUntilMs: #HostingMoney & >observedAtMs
 	liabilityEndsAtMs: #HostingMoney
-	fixedCostMicros: #HostingMoney
 	entitlementId?: string
-	transitionCostMicros: #HostingMoney
 	components?: [...#HostingChargeComponent]
 }
 #HostingChargeComponent: {
-	id: string & !=""
-	providerAccountId: string & !=""
-	costClass: string & !=""
+	id: #HostingFinancialName
+	providerAccountId: #HostingFinancialName
+	costClass: #HostingFinancialName
 	expectedMicros: #HostingMoney
 	boundedMicros: #HostingMoney & >=expectedMicros
 	entitlementId?: string
@@ -68,15 +67,15 @@ package cloud
 	costClass: string & !=""
 }
 #HostingEntitlement: {
-	id: string & !=""
-	providerAccountId: string & !=""
+	id: #HostingFinancialName
+	providerAccountId: #HostingFinancialName
 	currency: =~"^[A-Z]{3}$"
-	unit: string & !=""
+	unit: #HostingFinancialName
 	remainingQuantity: number & >=0
 	validUntilMs: #HostingMoney
 	definitionIds: [...string]
-	costClasses?: [...string & !=""]
-	periodId: string & !=""
+	costClasses?: [...#HostingFinancialName]
+	periodId: #HostingFinancialName
 }
 #HostingPlanningInput: {
 	budget: #HostingBudgetSnapshot
@@ -86,7 +85,8 @@ package cloud
 	quotes: [...#HostingPriceQuote]
 	usages: [...#HostingUsageBound]
 	entitlements: [...#HostingEntitlement]
-	providerBudgets: [...#HostingBudgetSnapshot]
+	providerBudgets: [...#HostingBudgetSnapshot & {providerAccountId: #HostingFinancialName}]
+
 	budgetPolicy?: {...}
 }
 #HostingResourceCommitment: {
@@ -102,11 +102,11 @@ package cloud
 	entitlementClaims: [...#HostingEntitlementClaim]
 }
 #HostingPlanCommitment: {
-	budgetId: string & !=""
-	tenantId: string & !=""
-	scopeId: string & !=""
-	periodId: string & !=""
-	policyRevision: string & !=""
+	budgetId: #HostingFinancialName
+	tenantId: #HostingFinancialName
+	scopeId: #HostingFinancialName
+	periodId: #HostingFinancialName
+	policyRevision: #HostingFinancialName
 	ledgerSeq: #HostingMoney
 	currency: =~"^[A-Z]{3}$"
 	expectedMicros: #HostingMoney

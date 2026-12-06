@@ -370,7 +370,7 @@ function configServiceFromEnv(
 		return {
 			ok: false,
 			message:
-				"Sign in to Infisical first: set INFISICAL_UNIVERSAL_AUTH_CLIENT_ID and INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET for an identity that may write the relay's folder, or INFISICAL_TOKEN from `infisical login --method=universal-auth --silent --plain`. See packages/providers/ci/vercel/CONFIG-SERVICE.md.",
+				"Sign in to Infisical first: set INFISICAL_UNIVERSAL_AUTH_CLIENT_ID and INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET for an identity that may write the relay's folder, or INFISICAL_TOKEN from `infisical login --method=universal-auth --silent --plain`. See apps/relay/CONFIG-SERVICE.md.",
 		};
 	try {
 		const client = createInfisicalClient({

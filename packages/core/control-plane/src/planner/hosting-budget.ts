@@ -3,7 +3,6 @@ import type { HoboManifest } from "@hobo/bindles";
 import { canonicalJson } from "@hobo/contracts";
 import {
 	type BudgetPolicy,
-	canonicalBudgetPolicyJson,
 	evaluateBudgetPolicy,
 	parseBudgetPolicy,
 } from "@hobo/core";
@@ -23,11 +22,14 @@ import {
 	cloneAsJson,
 	isJsonNumber,
 	isJsonObject,
-	isJsonString,
 	type JsonObject,
 	type JsonValue,
 } from "../json.js";
 import type { ResourceDefinition } from "../registry/catalog.js";
+import {
+	hostingChargeProblem,
+	namedFinancialField,
+} from "./hosting-charges.js";
 
 export type HostingBudgetSnapshot = Readonly<Omit<BudgetWire, "$typeName">>;
 export type HostingChargeComponent = Readonly<Omit<ComponentWire, "$typeName">>;
@@ -101,7 +103,6 @@ interface ManifestHostingPolicy {
 	required: boolean;
 	hardLimitMicros: number | undefined;
 	spendCapMicros: number | undefined;
-	period: string | undefined;
 	budgetPolicy: BudgetPolicy | undefined;
 }
 
@@ -111,11 +112,10 @@ export function manifestHostingPolicy(
 	let required = false;
 	let hardLimitMicros: number | undefined;
 	let spendCapMicros: number | undefined;
-	let period: string | undefined;
 	let budgetPolicy: BudgetPolicy | undefined;
 	function usd(value: JsonValue, name: string): number {
 		requireEvidence(
-			isJsonNumber(value) && Number.isFinite(value) && value >= 0,
+			isJsonNumber(value) && value >= 0,
 			`${name} must be a nonnegative USD number`,
 		);
 		const amount = fraction(value),
@@ -126,19 +126,17 @@ export function manifestHostingPolicy(
 		);
 		return checkedMicros(micros / amount[1]);
 	}
-	function inspect(value: JsonValue): void {
+	function inspect(value: JsonValue, scope: "manifest" | "nested"): void {
 		if (!isJsonObject(value)) return;
 		const policy = value.policy;
 		if (isJsonObject(policy)) {
 			if (policy.budgetPolicy !== undefined) {
 				required = true;
-				const shared = readBudgetPolicy(policy.budgetPolicy);
 				requireEvidence(
-					budgetPolicy === undefined ||
-						canonicalBudgetPolicyJson(shared) ===
-							canonicalBudgetPolicyJson(budgetPolicy),
-					"conflicting shared budget policy declarations",
+					scope === "manifest",
+					"declare the scoped budget at manifest.policy.budgetPolicy",
 				);
+				const shared = readBudgetPolicy(policy.budgetPolicy);
 				budgetPolicy = shared;
 				hardLimitMicros = Math.min(
 					hardLimitMicros ?? Infinity,
@@ -146,8 +144,8 @@ export function manifestHostingPolicy(
 				);
 			}
 			requireEvidence(
-				policy.budget === undefined || isJsonObject(policy.budget),
-				"declared financial budget must be an object",
+				policy.budget === undefined,
+				"declare the scoped budget at manifest.policy.budgetPolicy",
 			);
 			requireEvidence(
 				policy.costAvailabilityProfile === undefined ||
@@ -155,24 +153,10 @@ export function manifestHostingPolicy(
 				"declared cost/availability profile must be an object",
 			);
 			if (
-				policy.budget !== undefined ||
 				policy.costAvailabilityProfile !== undefined ||
 				policy.spendCapUsd !== undefined
 			)
 				required = true;
-			const budget = policy.budget;
-			if (isJsonObject(budget) && budget.hardLimitUsd !== undefined) {
-				const limit = usd(budget.hardLimitUsd, "declared hard budget");
-				hardLimitMicros = Math.min(hardLimitMicros ?? Infinity, limit);
-			}
-			if (isJsonObject(budget) && budget.period !== undefined) {
-				requireEvidence(
-					isJsonString(budget.period) &&
-						(period === undefined || period === budget.period),
-					"mixed budget periods need separately funded scope bindings",
-				);
-				period = budget.period;
-			}
 			if (policy.spendCapUsd !== undefined)
 				spendCapMicros = Math.min(
 					spendCapMicros ?? Infinity,
@@ -180,8 +164,7 @@ export function manifestHostingPolicy(
 				);
 			if (
 				isJsonObject(policy.costAvailabilityProfile) &&
-				policy.costAvailabilityProfile.budgetUsd !== undefined &&
-				!(isJsonObject(budget) && budget.hardLimitUsd !== undefined)
+				policy.costAvailabilityProfile.budgetUsd !== undefined
 			)
 				hardLimitMicros = Math.min(
 					hardLimitMicros ?? Infinity,
@@ -193,21 +176,22 @@ export function manifestHostingPolicy(
 		}
 		for (const [key, child] of Object.entries(value))
 			if (key !== "policy") {
-				if (Array.isArray(child)) child.forEach(inspect);
-				else inspect(child);
+				if (Array.isArray(child)) {
+					for (const entry of child) inspect(entry, "nested");
+				} else inspect(child, "nested");
 			}
 	}
-	inspect(cloneAsJson(manifest.value));
-	return { required, hardLimitMicros, spendCapMicros, period, budgetPolicy };
+	inspect(cloneAsJson(manifest.value), "manifest");
+	return { required, hardLimitMicros, spendCapMicros, budgetPolicy };
 }
 
 function readBudgetPolicy(value: JsonValue): BudgetPolicy {
 	try {
 		return parseBudgetPolicy(value);
 	} catch (error) {
-		if (!(error instanceof Error)) throw error;
 		throw new HostingPlanningError(
-			`invalid shared budget policy: ${error.message}`,
+			`invalid shared budget policy: ${String(error)}`,
+			{ cause: error },
 		);
 	}
 }
@@ -219,20 +203,18 @@ function requireEvidence(
 	if (!condition) throw new HostingPlanningError(message);
 }
 
-function money(value: number, field: string): number {
+function money(value: number, field: string): void {
 	requireEvidence(
 		Number.isSafeInteger(value) && value >= 0,
 		`${field} must be a nonnegative safe integer`,
 	);
-	return value;
 }
 
-function quantity(value: number, field: string): number {
+function quantity(value: number, field: string): void {
 	requireEvidence(
 		Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER,
 		`${field} must be a finite nonnegative quantity`,
 	);
-	return value;
 }
 
 function fraction(value: number): Fraction {
@@ -240,18 +222,28 @@ function fraction(value: number): Fraction {
 	const [integer, decimals = ""] = mantissa.split(".");
 	const exponent = Number(exponentText ?? 0) - decimals.length;
 	const numerator = BigInt(integer + decimals);
-	return exponent >= 0
-		? [numerator * 10n ** BigInt(exponent), 1n]
-		: [numerator, 10n ** BigInt(-exponent)];
+	return [
+		numerator * 10n ** BigInt(Math.max(0, exponent)),
+		10n ** BigInt(Math.max(0, -exponent)),
+	];
 }
 function subtract(left: Fraction, right: Fraction): Fraction {
-	return [left[0] * right[1] - right[0] * left[1], left[1] * right[1]];
+	let divisor = left[1],
+		remainder = right[1];
+	while (remainder !== 0n)
+		[divisor, remainder] = [remainder, divisor % remainder];
+	const leftScale = right[1] / divisor,
+		rightScale = left[1] / divisor;
+	return [left[0] * leftScale - right[0] * rightScale, left[1] * leftScale];
+}
+function lessThan(left: Fraction, right: Fraction): boolean {
+	return left[0] * right[1] < right[0] * left[1];
 }
 function minimum(left: Fraction, right: Fraction): Fraction {
-	return left[0] * right[1] <= right[0] * left[1] ? left : right;
+	return lessThan(right, left) ? right : left;
 }
 function positive(value: Fraction): Fraction {
-	return value[0] > 0n ? value : ZERO;
+	return lessThan(ZERO, value) ? value : ZERO;
 }
 function ceil(value: Fraction): bigint {
 	return (value[0] + value[1] - 1n) / value[1];
@@ -284,14 +276,26 @@ export function canonicalHostingEvidence<T>(value: T): string {
 	return canonicalJson(withoutProtobufMetadata(cloneAsJson(value)));
 }
 
-export function hostingBudgetHeadroom(budget: HostingBudgetSnapshot): number {
-	const used = sumMoney(
+function hostingBudgetExposure(budget: HostingBudgetSnapshot): number {
+	for (const name of [
+		"settledMicros",
+		"committedMicros",
+		"unresolvedMicros",
+		"recoveryReserveMicros",
+	]) {
+		money(budget[name], `budget.${name}`);
+	}
+	return sumMoney(
 		budget.settledMicros,
 		budget.committedMicros,
 		budget.unresolvedMicros,
 		budget.recoveryReserveMicros,
 	);
-	return Math.max(0, budget.capMicros - used);
+}
+
+export function hostingBudgetHeadroom(budget: HostingBudgetSnapshot): number {
+	money(budget.capMicros, "budget.capMicros");
+	return Math.max(0, budget.capMicros - hostingBudgetExposure(budget));
 }
 
 function validateBudget(
@@ -305,16 +309,14 @@ function validateBudget(
 		"periodId",
 		"policyRevision",
 	])
-		requireEvidence(budget[name].length > 0, `budget.${name} is required`);
+		requireEvidence(
+			namedFinancialField(budget[name]),
+			`budget.${name} is required`,
+		);
 	for (const name of [
 		"ledgerSeq",
 		"periodStartMs",
 		"periodEndMs",
-		"capMicros",
-		"settledMicros",
-		"committedMicros",
-		"unresolvedMicros",
-		"recoveryReserveMicros",
 		"observedAtMs",
 		"validUntilMs",
 	])
@@ -325,7 +327,6 @@ function validateBudget(
 	);
 	requireEvidence(
 		budget.periodStartMs <= input.nowMs &&
-			input.nowMs < budget.periodEndMs &&
 			input.horizonEndMs <= budget.periodEndMs,
 		"planning horizon must stay within the funded budget period",
 	);
@@ -339,22 +340,23 @@ function validateBudget(
 }
 
 export function createHostingPlanningPass(incoming: HostingPlanningInput) {
-	const input: HostingPlanningInput = {
-		...structuredClone(incoming),
-		quotes: incoming.quotes.map((quote) => ({
-			...structuredClone(quote),
+	const snapshot = structuredClone(incoming);
+	const input = {
+		...snapshot,
+		quotes: snapshot.quotes.map((quote) => ({
+			...quote,
 			components: (quote.components ?? []).map((component) => ({
 				...component,
 				entitlementId: component.entitlementId ?? "",
 			})),
 		})),
-		entitlements: incoming.entitlements.map((entitlement) => ({
-			...structuredClone(entitlement),
-			costClasses: [...(entitlement.costClasses ?? [])],
+		entitlements: snapshot.entitlements.map((entitlement) => ({
+			...entitlement,
+			costClasses: entitlement.costClasses ?? [],
 		})),
 	};
 	requireEvidence(
-		input.budget !== undefined,
+		isJsonObject(input.budget),
 		"a pinned budget snapshot is required",
 	);
 	money(input.nowMs, "nowMs");
@@ -374,17 +376,11 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 			budgetPolicy.currency === input.budget.currency,
 			"shared policy currency differs from the financial authority",
 		);
-	if (budgetPolicy?.periodKind === "fixed-window")
-		requireEvidence(
-			input.nowMs >= (budgetPolicy.periodStartsAtMs ?? Infinity) &&
-				input.horizonEndMs <= (budgetPolicy.periodEndsAtMs ?? -Infinity),
-			"planning horizon must stay within the shared policy's funded window",
-		);
 	const providerBudgets = new Map<string, HostingBudgetSnapshot>();
 	for (const budget of input.providerBudgets) {
 		validateBudget(budget, input);
 		requireEvidence(
-			budget.providerAccountId.length > 0 &&
+			namedFinancialField(budget.providerAccountId) &&
 				!providerBudgets.has(budget.providerAccountId),
 			"provider budget accounts must be unique",
 		);
@@ -398,8 +394,8 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 	const usages = new Map<string, HostingUsageBound>();
 	for (const usage of input.usages) {
 		requireEvidence(
-			usage.resourceName.length > 0 &&
-				usage.unit.length > 0 &&
+			namedFinancialField(usage.resourceName) &&
+				namedFinancialField(usage.unit) &&
 				!usages.has(usage.resourceName),
 			"resource usage bounds must be unique and named",
 		);
@@ -415,13 +411,15 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 	const available = new Map<string, Fraction>();
 	for (const entitlement of input.entitlements) {
 		requireEvidence(
-			entitlement.id.length > 0 &&
-				entitlement.providerAccountId.length > 0 &&
-				entitlement.unit.length > 0 &&
+			namedFinancialField(entitlement.id) &&
+				namedFinancialField(entitlement.providerAccountId) &&
+				namedFinancialField(entitlement.unit) &&
 				!entitlements.has(entitlement.id),
 			"entitlement IDs must be unique and account scoped",
 		);
-		quantity(entitlement.remainingQuantity, "remaining entitlement");
+		if (entitlement.unit === "micros")
+			money(entitlement.remainingQuantity, "monetary entitlement");
+		else quantity(entitlement.remainingQuantity, "remaining entitlement");
 		money(entitlement.validUntilMs, "entitlement expiry");
 		requireEvidence(
 			entitlement.currency === input.budget.currency,
@@ -432,19 +430,14 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 			"entitlement belongs to a different financial period",
 		);
 		requireEvidence(
-			(entitlement.costClasses ?? []).every(
-				(costClass) => isJsonString(costClass) && costClass.length > 0,
-			),
+			entitlement.costClasses.every(namedFinancialField),
 			"entitlement cost classes must be named",
 		);
-		if (entitlement.unit === "micros")
-			money(entitlement.remainingQuantity, "monetary entitlement");
 		entitlements.set(entitlement.id, entitlement);
 		available.set(entitlement.id, fraction(entitlement.remainingQuantity));
 	}
 	const quotes = new Map<string, HostingPriceQuote>();
 	const quoteIds = new Set<string>();
-	const providerAccounts = new Set(providerBudgets.keys());
 	for (const quote of input.quotes) {
 		const key = JSON.stringify([quote.resourceName, quote.definitionId]);
 		requireEvidence(
@@ -453,39 +446,46 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 		);
 		quotes.set(key, quote);
 		quoteIds.add(quote.id);
-		providerAccounts.add(quote.providerAccountId);
-		for (const component of quote.components ?? [])
-			providerAccounts.add(component.providerAccountId);
 	}
 	const allocations: HostingResourceCommitment[] = [];
 	const accountReserved = new Map<string, number>();
 	let reservedMicros = 0;
 	let expectedMicros = 0;
-	let validUntilMs = input.budget.validUntilMs;
-	let liabilityEndsAtMs = input.horizonEndMs;
-	const existingExposure = sumMoney(
-		input.budget.settledMicros,
-		input.budget.committedMicros,
-		input.budget.unresolvedMicros,
-		input.budget.recoveryReserveMicros,
+	let validUntilMs = Math.min(
+		input.budget.validUntilMs,
+		input.budget.periodEndMs,
 	);
+	function pinProviderWindow(payer: string) {
+		const snapshot = providerBudgets.get(payer);
+		if (snapshot)
+			validUntilMs = Math.min(
+				validUntilMs,
+				snapshot.validUntilMs,
+				snapshot.periodEndMs,
+			);
+	}
+	let liabilityEndsAtMs = input.horizonEndMs;
+	const existingExposure = hostingBudgetExposure(input.budget);
 	function checkPolicy(
 		costBoundMicros: number,
 		charges: readonly HostingProviderCharge[],
 		candidateEndMs = input.horizonEndMs,
 	) {
 		if (!budgetPolicy) return;
-		const projectedAccounts = new Map(accountReserved);
-		for (const account of providerAccounts)
-			if (!projectedAccounts.has(account)) projectedAccounts.set(account, 0);
-		for (const charge of charges)
+		const projectedAccounts = new Map<string, number>();
+		for (const [payer, snapshot] of providerBudgets) {
+			const candidate = charges.find(
+				(charge) => charge.providerAccountId === payer,
+			);
 			projectedAccounts.set(
-				charge.providerAccountId,
+				payer,
 				sumMoney(
-					projectedAccounts.get(charge.providerAccountId) ?? 0,
-					charge.reservedMicros,
+					hostingBudgetExposure(snapshot),
+					accountReserved.get(payer) ?? 0,
+					candidate?.reservedMicros ?? 0,
 				),
 			);
+		}
 		const result = evaluateBudgetPolicy(budgetPolicy, {
 			workload: "hosting",
 			tenantId: input.budget.tenantId,
@@ -498,7 +498,6 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 			boundKind: "conservative",
 			phase: "plan",
 			measurements: [
-				{ key: "work.cost", unit: "USD.micros", value: costBoundMicros },
 				{
 					key: "work.duration",
 					unit: "ms",
@@ -515,13 +514,18 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 		requireEvidence(result.ok, `${result.code}: ${result.reason}`);
 	}
 	checkPolicy(0, []);
+	for (const constraint of budgetPolicy?.constraints ?? []) {
+		if (
+			constraint.key === "provider.cost" &&
+			(constraint.workload === "*" || constraint.workload === "hosting")
+		) {
+			pinProviderWindow(constraint.target);
+		}
+	}
 
 	function claimQuantity(value: Fraction): number {
-		const result = Number(value[0]) / Number(value[1]);
-		requireEvidence(
-			Number.isFinite(result) && result >= 0,
-			"entitlement claim cannot be represented as a finite quantity",
-		);
+		const scaled = (value[0] * 10n ** 324n) / value[1];
+		const result = Number(`${scaled}e-324`);
 		const represented = fraction(result);
 		requireEvidence(
 			represented[0] * value[1] === value[0] * represented[1],
@@ -538,9 +542,9 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 				"fresh quote and bounded usage are required for every resource",
 			);
 			requireEvidence(
-				quote.id.length > 0 &&
-					quote.providerAccountId.length > 0 &&
-					quote.source.length > 0 &&
+				quote.id.trim().length > 0 &&
+					quote.providerAccountId.trim().length > 0 &&
+					quote.source.trim().length > 0 &&
 					quote.providerId === definition.providerId,
 				"quote is missing provenance or has a foreign provider",
 			);
@@ -550,8 +554,6 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 			);
 			for (const name of [
 				"rateMicros",
-				"fixedCostMicros",
-				"transitionCostMicros",
 				"observedAtMs",
 				"validUntilMs",
 				"liabilityEndsAtMs",
@@ -569,46 +571,12 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 					quote.liabilityEndsAtMs <= input.budget.periodEndMs,
 				"liability extends beyond funded period or omits the horizon",
 			);
-			if (budgetPolicy?.periodKind === "fixed-window")
-				requireEvidence(
-					quote.liabilityEndsAtMs <= (budgetPolicy.periodEndsAtMs ?? -Infinity),
-					"quoted liability extends beyond the shared policy's funded window",
-				);
+
+			const liabilityEnd = quote.liabilityEndsAtMs;
 			const components = quote.components ?? [];
-			const componentIds = new Set<string>();
-			for (const component of components) {
-				requireEvidence(
-					component.id.length > 0 &&
-						component.providerAccountId.length > 0 &&
-						component.costClass.length > 0 &&
-						!componentIds.has(component.id),
-					"charge component needs a unique identity, billing owner and cost class",
-				);
-				componentIds.add(component.id);
-				money(component.expectedMicros, "component expected cost");
-				money(component.boundedMicros, "component bounded cost");
-				requireEvidence(
-					component.expectedMicros <= component.boundedMicros,
-					"charge component lacks a conservative bound",
-				);
-				requireEvidence(
-					providerBudgets.has(component.providerAccountId),
-					"every additional charge requires its billing account ceiling",
-				);
-			}
-			requireEvidence(
-				quote.transitionCostMicros === 0 ||
-					(components.length > 0 &&
-						sumMoney(
-							...components.map((component) => component.expectedMicros),
-						) === quote.transitionCostMicros),
-				"legacy transition cost requires a complete owned component breakdown",
-			);
-			requireEvidence(
-				quote.fixedCostMicros === 0 ||
-					!components.some((component) => component.costClass === "fixed"),
-				"fixed charges must be represented once; use an explicit component for creditable fixed charges",
-			);
+			const chargeProblem = hostingChargeProblem(quote, providerBudgets);
+			if (chargeProblem !== undefined)
+				throw new HostingPlanningError(chargeProblem);
 			let expected = fraction(usage.expectedQuantity),
 				bounded = fraction(usage.boundedQuantity);
 			if (usage.unit === "time-ms") {
@@ -627,10 +595,8 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 					"quote and usage units are incomparable",
 				);
 			const minimumBill = fraction(quote.minimumQuantity);
-			if (expected[0] * minimumBill[1] < minimumBill[0] * expected[1])
-				expected = minimumBill;
-			if (bounded[0] * minimumBill[1] < minimumBill[0] * bounded[1])
-				bounded = minimumBill;
+			if (lessThan(expected, minimumBill)) expected = minimumBill;
+			if (lessThan(bounded, minimumBill)) bounded = minimumBill;
 			if (quote.roundUpQuantity) {
 				expected = [ceil(expected), 1n];
 				bounded = [ceil(bounded), 1n];
@@ -641,6 +607,7 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 			const entitlementClaims: HostingEntitlementClaim[] = [];
 			const charges = new Map<string, HostingProviderCharge>();
 			let primaryConsumed: Fraction = ZERO;
+			let allocationValidUntilMs = quote.validUntilMs;
 			function useEntitlement(
 				id: string,
 				accountId: string,
@@ -653,7 +620,8 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 					entitlement !== undefined &&
 						entitlement.providerAccountId === accountId &&
 						entitlement.periodId === input.budget.periodId &&
-						entitlement.validUntilMs >= input.horizonEndMs &&
+						entitlement.validUntilMs >=
+							(primary ? input.horizonEndMs : liabilityEnd) &&
 						(entitlement.definitionIds.length === 0 ||
 							entitlement.definitionIds.includes(definition.id)),
 					"entitlement is expired, foreign, wrong-period or does not cover the offering",
@@ -680,14 +648,19 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 					previous[0] * consumed[1] + consumed[0] * previous[1],
 					previous[1] * consumed[1],
 				]);
-				if (quantityValue > 0)
+				if (lessThan(ZERO, consumed)) {
+					allocationValidUntilMs = Math.min(
+						allocationValidUntilMs,
+						entitlement.validUntilMs,
+					);
 					entitlementClaims.push({
 						entitlementId: id,
 						unit: entitlement.unit,
 						quantity: quantityValue,
 						costClass,
 					});
-				return { entitlement, consumed };
+				}
+				return consumed;
 			}
 			function charge(
 				accountId: string,
@@ -710,14 +683,13 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 					"primary entitlement does not exist",
 				);
 				if (entitlement.unit === "micros") {
-					const result = useEntitlement(
+					primaryConsumed = useEntitlement(
 						entitlement.id,
 						quote.providerAccountId,
 						"usage",
 						[BigInt(usageBounded), 1n],
 						true,
 					);
-					primaryConsumed = result.consumed;
 					const credit = checkedMicros(ceil(primaryConsumed));
 					usageExpected = Math.max(0, usageExpected - credit);
 					usageBounded -= credit;
@@ -726,14 +698,13 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 						entitlement.unit === quote.billingUnit,
 						"entitlement and quote units differ",
 					);
-					const result = useEntitlement(
+					primaryConsumed = useEntitlement(
 						entitlement.id,
 						quote.providerAccountId,
 						"usage",
 						bounded,
 						true,
 					);
-					primaryConsumed = result.consumed;
 					usageExpected = multiplyRate(
 						positive(subtract(expected, primaryConsumed)),
 						quote.rateMicros,
@@ -744,23 +715,19 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 					);
 				}
 			}
-			charge(
-				quote.providerAccountId,
-				sumMoney(usageExpected, quote.fixedCostMicros),
-				sumMoney(usageBounded, quote.fixedCostMicros),
-			);
+			charge(quote.providerAccountId, usageExpected, usageBounded);
 			for (const component of components) {
 				let expectedCost = component.expectedMicros,
 					boundedCost = component.boundedMicros;
 				if (component.entitlementId) {
-					const result = useEntitlement(
+					const consumed = useEntitlement(
 						component.entitlementId,
 						component.providerAccountId,
 						component.costClass,
 						[BigInt(boundedCost), 1n],
 						false,
 					);
-					const credit = checkedMicros(ceil(result.consumed));
+					const credit = checkedMicros(ceil(consumed));
 					expectedCost = Math.max(0, expectedCost - credit);
 					boundedCost -= credit;
 				}
@@ -791,7 +758,11 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 					input.providerBudgets.length === 0 || providerBudget !== undefined,
 					"charge billing account has no pinned ceiling",
 				);
-				if (providerBudget)
+				if (providerBudget) {
+					requireEvidence(
+						quote.liabilityEndsAtMs <= providerBudget.periodEndMs,
+						"liability extends beyond the funded provider account period",
+					);
 					requireEvidence(
 						sumMoney(
 							accountReserved.get(entry.providerAccountId) ?? 0,
@@ -799,6 +770,7 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 						) <= hostingBudgetHeadroom(providerBudget),
 						"provider account budget is exhausted",
 					);
+				}
 			}
 			const allocation: HostingResourceCommitment = {
 				resourceName,
@@ -812,7 +784,13 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 				providerCharges,
 				entitlementClaims,
 			};
-			return { ok: true as const, allocation, quote, deductions };
+			return {
+				ok: true as const,
+				allocation,
+				quote,
+				deductions,
+				allocationValidUntilMs,
+			};
 		} catch (error) {
 			if (!(error instanceof HostingPlanningError)) throw error;
 			return { ok: false as const, reason: error.message };
@@ -834,7 +812,8 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 		allocations.push(allocation);
 		reservedMicros = sumMoney(reservedMicros, allocation.reservedMicros);
 		expectedMicros = sumMoney(expectedMicros, allocation.expectedMicros);
-		for (const charge of allocation.providerCharges)
+		for (const charge of allocation.providerCharges) {
+			pinProviderWindow(charge.providerAccountId);
 			accountReserved.set(
 				charge.providerAccountId,
 				sumMoney(
@@ -842,14 +821,15 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 					charge.reservedMicros,
 				),
 			);
+		}
 		for (const [id, consumed] of deductions)
 			available.set(
 				id,
 				positive(subtract(available.get(id) ?? ZERO, consumed)),
 			);
-		validUntilMs = Math.min(validUntilMs, quote.validUntilMs);
+		validUntilMs = Math.min(validUntilMs, result.allocationValidUntilMs);
 		liabilityEndsAtMs = Math.max(liabilityEndsAtMs, quote.liabilityEndsAtMs);
-		return allocation;
+		return structuredClone(allocation);
 	}
 	function commitment(): HostingPlanCommitment {
 		const budget = input.budget;
@@ -882,9 +862,18 @@ export function createHostingPlanningPass(incoming: HostingPlanningInput) {
 		const commitmentHash = `sha256:${createHash("sha256")
 			.update(canonicalHostingEvidence({ ...body, evidence: canonicalInput }))
 			.digest("hex")}`;
-		return { ...body, evidence: canonicalInput, commitmentHash };
+		return structuredClone({
+			...body,
+			evidence: canonicalInput,
+			commitmentHash,
+		});
 	}
-	return { evaluate, commit, commitment };
+	return {
+		evaluate: (name: string, definition: ResourceDefinition) =>
+			structuredClone(evaluate(name, definition)),
+		commit,
+		commitment,
+	};
 }
 
 export type HostingPlanningPass = ReturnType<typeof createHostingPlanningPass>;

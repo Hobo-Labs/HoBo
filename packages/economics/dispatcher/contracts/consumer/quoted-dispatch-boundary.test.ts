@@ -11,13 +11,10 @@ import {
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const pact = JSON.parse(
-	readFileSync(
-		join(packageRoot, "../pacts/quoted_dispatch_decision.pact.json"),
-		"utf8",
-	),
+	readFileSync(join(packageRoot, "../pacts/quoted_dispatch.pact.json"), "utf8"),
 );
 
-describe("quoted dispatcher decision boundary consumer", () => {
+describe("quote-based dispatch decision boundary consumer", () => {
 	it("selects the minimum incremental billed quote", () => {
 		const decision = decideQuotedDispatch({
 			dispatchId: "quoted-dispatch-pact",

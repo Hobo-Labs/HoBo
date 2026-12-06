@@ -15,7 +15,7 @@ import {
 	formatReleaseFreightBlockedReason,
 	ReleaseFreightBlockedError,
 	validateReasonStructuredDetail,
-} from "@hobo/cd-core/reconcile";
+} from "@hobo/cd-release";
 import { describe, expect, it } from "vitest";
 import { SITE_V1 } from "../../../packages/providers/cloud/github/test/support/world.js";
 import {

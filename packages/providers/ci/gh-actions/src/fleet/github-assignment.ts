@@ -147,7 +147,7 @@ export function createStrictGithubAssignmentLookup(
 				runnerName: trusted.runnerName,
 				accountId: trusted.accountId,
 				executionKey: {
-					githubJob: {
+					workflowJob: {
 						kind: "github-job",
 						accountId: trusted.accountId,
 						engineId: trusted.engineId,
@@ -305,7 +305,7 @@ export function createGithubAssignmentLookup(
 				runnerName,
 				accountId: scope.accountId,
 				executionKey: {
-					githubJob: {
+					workflowJob: {
 						kind: "github-job",
 						accountId: scope.accountId,
 						engineId: scope.engineId,

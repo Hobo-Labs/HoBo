@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	BATCH_WAVE_LIMIT,
 	batchJobCount,
+	divertSaturatedPrBatch,
 	type EqualCapacityPool,
 	type ExternalCandidate,
+	externalCandidates,
 	type JsonValue,
+	PROVIDER_LEDGER_KIND,
+	type PrepaidObserver,
 	pickEqualCapacityPool,
+	providerLedgerObserver,
 	readBatchDemand,
 	selfHostedLadder,
 	trafficSample,
@@ -239,6 +246,7 @@ describe("equal-capacity self-hosted selection", () => {
 			...failedAtStart("boat", 2),
 		];
 		const downBoat = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "hobo-trunk", idle: 1 },
@@ -261,6 +269,7 @@ describe("equal-capacity self-hosted selection", () => {
 		assert.match(downBoat?.reason ?? "", /capacity chose hobo-trunk/u);
 
 		const noRecord = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(runnerPage({ label: "hobo-trunk", idle: 3 }), []),
 			repository: "o/r",
 			ownRunId: 99,
@@ -276,6 +285,7 @@ describe("equal-capacity self-hosted selection", () => {
 		assert.match(noRecord?.reason ?? "", /3 idle runner/u);
 
 		const noRunners = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(runnerPage(), []),
 			repository: "o/r",
 			ownRunId: 99,
@@ -293,6 +303,7 @@ describe("equal-capacity self-hosted selection", () => {
 		const healthy = timelyJobs(["hobo-trunk"]);
 		const jobs = [...healthy.jobs, ...failedAtStart("boat", 2)];
 		const decision = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "hobo-trunk", idle: 2 },
@@ -321,6 +332,7 @@ describe("equal-capacity self-hosted selection", () => {
 			...failedAtStart("hobo-agent37", 2, 94, 80),
 		];
 		const decision = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "hobo-trunk", idle: 2 },
@@ -355,6 +367,7 @@ describe("equal-capacity self-hosted selection", () => {
 			const seen = new Set<string>();
 			for (let index = 0; index < 80; index += 1) {
 				const decision = await selfHostedLadder({
+					authorizePrepaid: async () => true,
 					read: readQueue(page, jobs),
 					repository: "o/r",
 					ownRunId: 99,
@@ -384,6 +397,7 @@ describe("equal-capacity self-hosted selection", () => {
 			{ label: "boat", idle: 2 },
 		);
 		const first = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(page, jobs),
 			repository: "o/r",
 			ownRunId: 99,
@@ -396,6 +410,7 @@ describe("equal-capacity self-hosted selection", () => {
 			admitOnDemand: true,
 		});
 		const second = await selfHostedLadder({
+			authorizePrepaid: async () => true,
 			read: readQueue(
 				runnerPage(
 					{ label: "boat", idle: 2 },
@@ -428,6 +443,7 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 	) =>
 		quietly(() =>
 			selfHostedLadder({
+				authorizePrepaid: async () => true,
 				read: uniqueRuns(readQueue(page, jobs)),
 				repository: "o/r",
 				ownRunId: 99,
@@ -501,7 +517,7 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 			{ jobs: FABRIC_BATCH_JOBS, idleAlternative: true },
 		);
 		assert.equal(value?.runner, "hobo");
-		assert.match(value?.reason ?? "", /0 claimed by waiting jobs/u);
+		assert.doesNotMatch(value?.reason ?? "", /claimed by waiting jobs/u);
 	});
 
 	it("counts jobs already waiting on a label as claimed slots", async () => {
@@ -520,7 +536,7 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 	});
 
 	it("counts batches deciding alongside this one against the same slots", async () => {
-		const page = runnerPage({ label: "hobo", idle: 4 });
+		const page = runnerPage({ label: "hobo", idle: 6 });
 		const timely = timelyJobs(["hobo"]);
 		const own = {
 			id: 99,
@@ -550,6 +566,7 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 		const decide = (runs: readonly JsonValue[]) =>
 			quietly(() =>
 				selfHostedLadder({
+					authorizePrepaid: async () => true,
 					read: read(runs),
 					repository: "o/r",
 					ownRunId: 99,
@@ -569,14 +586,38 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 		assert.match(burst.lines.join("\n"), /36 job\(s\) from 3 batch\(es\)/u);
 	});
 
-	it("keeps the assumed slot when no idle alternative exists, so a saturated GitHub-hosted queue still overflows to the fleet", async () => {
+	it("refuses one free slot for a 14-job batch while GitHub-hosted is busy (2026-12-05 run 47452986766)", async () => {
+		const { value, lines } = await mergeGroupLadder(
+			runnerPage({ label: "hobo", idle: 1 }),
+			timelyJobs(["hobo"]).jobs,
+			"47452986766",
+			{ jobs: 14, idleAlternative: false },
+		);
+		assert.equal(value, undefined);
+		assert.match(
+			lines.join("\n"),
+			/^hobo cannot absorb the batch: 1 free slot\(s\), 0 already claimed by waiting jobs, would take more than 2 waves for 14 job\(s\) from 1 batch\(es\)/mu,
+		);
+	});
+
+	it("still admits a pool that absorbs the batch while GitHub-hosted is busy", async () => {
+		const { value } = await mergeGroupLadder(
+			runnerPage({ label: "hobo", idle: Math.ceil(14 / BATCH_WAVE_LIMIT) }),
+			timelyJobs(["hobo"]).jobs,
+			"busy-hosted",
+			{ jobs: 14, idleAlternative: false },
+		);
+		assert.equal(value?.runner, "hobo");
+	});
+
+	it("refuses the assumed slot of an unreadable runner page while GitHub-hosted is busy", async () => {
 		const { value } = await mergeGroupLadder(
 			UNREADABLE,
 			timelyJobs(["hobo-trunk", "hobo"]).jobs,
 			"saturated",
 			{ jobs: FABRIC_BATCH_JOBS, idleAlternative: false },
 		);
-		assert.ok(value?.runner === "hobo" || value?.runner === "hobo-trunk");
+		assert.equal(value, undefined);
 	});
 
 	it("reads batch demand as the most jobs a recent batch of the workflow ran, the route job and skipped jobs left out", async () => {
@@ -639,6 +680,193 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 			}),
 			undefined,
 		);
+	});
+});
+
+describe("saturated PR batch divert across every pool (2026-12-04 14:45)", () => {
+	const config = readFileSync(
+		join(import.meta.dirname, "../../.hobo/ci.json"),
+		"utf8",
+	);
+	const candidates = externalCandidates(config, [
+		{ labels: ["hobo-agent37"], runnerNamePrefix: "hobo-a37-", maxRunners: 8 },
+		{ labels: ["hobo-arc"], runnerNamePrefix: "hobo-arc-", maxRunners: 4 },
+	]);
+	const metered = ["blacksmith-2vcpu-ubuntu-2404", "depot-ubuntu-24.04"];
+	const ledger = providerLedgerObserver({
+		now: () => NOW,
+		readLedger: async () =>
+			JSON.stringify({
+				v: 1,
+				kind: PROVIDER_LEDGER_KIND,
+				month: new Date(NOW).toISOString().slice(0, 7),
+				observedAtMs: NOW - 60_000,
+				labels: Object.fromEntries(
+					metered.map((label) => [
+						label,
+						{ minutes: 100, lastPickupAtMs: NOW - 3_600_000 },
+					]),
+				),
+			}),
+	});
+	const job = (
+		id: number,
+		label: string,
+		state: "queued" | "in_progress" | "completed",
+		createdAgo: number,
+		startedAgo?: number,
+	): JsonValue => ({
+		id,
+		run_id: 40,
+		labels: [label],
+		status: state,
+		conclusion: state === "completed" ? "success" : null,
+		runner_name: startedAgo === undefined ? null : `${label}-runner`,
+		created_at: new Date(NOW - createdAgo * 1000).toISOString(),
+		started_at:
+			startedAgo === undefined
+				? null
+				: new Date(NOW - startedAgo * 1000).toISOString(),
+	});
+	const live = (extra: readonly JsonValue[] = []): JsonValue[] => [
+		...Array.from({ length: 20 }, (_, index) =>
+			job(100 + index, "ubuntu-24.04", "in_progress", 400, 300),
+		),
+		...Array.from({ length: 39 }, (_, index) =>
+			job(200 + index, "ubuntu-24.04", "queued", 308 - index),
+		),
+		...Array.from({ length: 3 }, (_, index) =>
+			job(300 + index, "hobo", "in_progress", 160, 150),
+		),
+		...Array.from({ length: 6 }, (_, index) =>
+			job(400 + index, "hobo", "queued", 98 - index),
+		),
+		...extra,
+	];
+	const read =
+		(jobs: readonly JsonValue[]) =>
+		async (path: string): Promise<JsonValue> => {
+			if (path.includes("/actions/runners"))
+				return { message: "Resource not accessible by integration" };
+			if (path.includes("/actions/variables/")) return { message: "Not Found" };
+			if (path.includes("/jobs")) return { jobs: [...jobs] };
+			return {
+				workflow_runs: [
+					{
+						id: 40,
+						path: ".github/workflows/hobo-ci.yml",
+						status: "in_progress",
+						created_at: new Date(NOW - 400_000).toISOString(),
+						updated_at: new Date(NOW - 10_000).toISOString(),
+					},
+				],
+			};
+		};
+	const divert = (
+		jobs: readonly JsonValue[],
+		runId: string,
+		selected = candidates,
+		observer: PrepaidObserver = ledger,
+	) =>
+		quietly(() =>
+			divertSaturatedPrBatch({
+				read: read(jobs),
+				repository: "o/r",
+				ownRunId: 41,
+				labels: {
+					fleet: "hobo",
+					trunk: "hobo-trunk",
+					local: "hobo-local-host",
+					github: "ubuntu-24.04",
+					box: "hobo-box",
+				},
+				fleetLabel: "hobo",
+				localEnrolled: false,
+				trunkLend: false,
+				limits: { maxWaitSeconds: 120, maxQueued: Number.MAX_SAFE_INTEGER },
+				now: () => NOW,
+				sleep: async () => {},
+				candidates: selected,
+				observePrepaid: observer,
+				authorizePrepaid: async () => true,
+				publicRepository: true,
+				runId,
+			}),
+		);
+	const runIds = Array.from({ length: 200 }, (_, index) => `4735683${index}`);
+
+	it("scores the enabled integrations instead of always diverting to the backlogged hobo pool", async () => {
+		const runners = new Map<string, number>();
+		for (const runId of runIds) {
+			const { value } = await divert(live(), runId);
+			const runner = value?.runner ?? "ubuntu-24.04";
+			runners.set(runner, (runners.get(runner) ?? 0) + 1);
+		}
+		const toIntegrations = [...runners]
+			.filter(([runner]) => runner !== "hobo" && runner !== "ubuntu-24.04")
+			.reduce((sum, [, count]) => sum + count, 0);
+		assert.ok(toIntegrations > 0, JSON.stringify([...runners]));
+		assert.ok((runners.get("hobo") ?? 0) < runIds.length);
+		assert.equal(runners.get("jog"), undefined);
+	});
+
+	it("prefers an integration with proven open slots over hobo's backlog on every run", async () => {
+		const depotPickups = [0, 1, 2].map((index) =>
+			job(500 + index, "depot-ubuntu-24.04", "completed", 600 + index, 595),
+		);
+		for (const runId of runIds.slice(0, 40)) {
+			const { value } = await divert(live(depotPickups), runId);
+			assert.notEqual(value?.runner, "hobo", runId);
+		}
+	});
+
+	it("samples an admitted non-metered integration without a pickup, but never a metered one", async () => {
+		const boat = candidates.find(
+			(candidate) => candidate.id === "integration:boat",
+		);
+		const depot = candidates.find(
+			(candidate) => candidate.id === "integration:depot",
+		);
+		assert.ok(boat);
+		assert.ok(depot);
+		const observed: PrepaidObserver = async () => ({
+			minutesRemaining: 1000,
+			observedAtMs: NOW,
+		});
+		const seen = new Set<string>();
+		for (const runId of runIds) {
+			seen.add(
+				(await divert(live(), runId, [boat], observed)).value?.runner ?? "",
+			);
+			assert.notEqual(
+				(await divert(live(), runId, [depot], observed)).value?.runner,
+				depot.label,
+			);
+			assert.notEqual(
+				(
+					await divert(live(), runId, [boat], async () => ({
+						minutesRemaining: 0,
+						observedAtMs: NOW,
+					}))
+				).value?.runner,
+				boat.label,
+			);
+		}
+		assert.ok(
+			seen.has(boat.label),
+			"the non-metered sample never received a job",
+		);
+		assert.ok(seen.has("hobo"), "the non-metered sample was not bounded");
+	});
+
+	it("still diverts to hobo when it has an idle slot and no integration is proven", async () => {
+		const quietHobo = live().filter(
+			(entry) => !(entry as { id: number }).id.toString().startsWith("4"),
+		);
+		const runners = new Set<string>();
+		for (const runId of runIds.slice(0, 40))
+			runners.add((await divert(quietHobo, runId)).value?.runner ?? "");
+		assert.ok(runners.has("hobo"), [...runners].join(","));
 	});
 });
 

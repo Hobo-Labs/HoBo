@@ -125,9 +125,8 @@ non-secret settings:
 | `HOBO_CI_WORKER_MEMORY_LIGHT_RESERVE_MB` | `1024` | Unmeasured light reservation; integer 512 through the light class limit |
 | `HOBO_CI_WORKER_MEMORY_CLASS_STANDARD_MB` | `4096` | Unlisted jobs and the pre-warmed container hard limit |
 | `HOBO_CI_WORKER_MEMORY_STANDARD_RESERVE_MB` | `2048` | Unmeasured standard reservation; integer 512 through the standard class limit |
-| `HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB` | `HOBO_CI_WORKER_MEMORY_MB` or `6144` | Turbo build/test and image job hard limits; OOM/rollback reservation |
+| `HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB` | `6144` | Turbo build/test and image job hard limits; OOM/rollback reservation |
 | `HOBO_CI_WORKER_MEMORY_HEAVY_RESERVE_MB` | `4096` | Unmeasured heavy and trunk reservation; integer 512 through the heavy class limit |
-| `HOBO_CI_WORKER_MEMORY_MB` | unset | Backward-compatible heavy-class override; the startup check still applies |
 | `HOBO_CI_WORKER_MEMORY_LEARN` | `1` | `0` disables unmeasured and learned reservations, restoring full class admission |
 | `HOBO_CI_WORKER_MEMORY_HOL_MS` | `60000` | Time smaller same-rank jobs may backfill behind a non-fitting head job |
 | `HOBO_CI_JOB_POLL_MS` | `2000` | GitHub list-poll interval; minimum 2000, maximum 300000; every list uses its cached ETag and unchanged 304 responses do not consume primary rate limit |
@@ -149,12 +148,8 @@ non-secret settings:
 The box's routing settings are not environment variables. The slot split (`slots`, `trunkSlots`,
 `trunkLend`), `prCapWithTrunk`, `mergeGroupLeases`, `capacityVolatilityMb`, `trunkHeadroomFleetDeferMs` and
 `jobAdmission` are committed in the `runnerRouting.box` block of `.hobo/ci.json`, which the daemon reads
-from its own checkout once at start (ADR-0181, decision 4).
-`HOBO_CI_WORKER_SLOTS`, `HOBO_CI_WORKER_TRUNK_SLOTS`, `HOBO_CI_WORKER_TRUNK_LEND`,
-`HOBO_CI_WORKER_PR_CAP_WITH_TRUNK`, `HOBO_CI_WORKER_MERGE_GROUP_LEASES`, `HOBO_CI_FLEET_CAPACITY_VOLATILITY_MB`,
-`HOBO_CI_TRUNK_HEADROOM_FLEET_DEFER_MS`, `HOBO_CI_JOB_ADMISSION`, `HOBO_CI_FLEET_ROUTES` and every
-`HOBO_CI_FLEET_VERDICT_*` setting are no longer read; the daemon logs `hobo_ci_routing_environment_ignored`
-once at start with the names (never the values) of any still set. The box's own isolated offer takes
+from its own checkout once at start ([ADR-0181](../../../docs/design/adr/routing-slips.md#adr-0181), decision 4).
+The box's own isolated offer takes
 `runnerRouting.box.slots` as its `concurrency`, whatever `HOBO_CI_CONFIG` says. See
 [the runner queue guide](../../../../ci/core/RUNNER-QUEUE.md) for the table.
 

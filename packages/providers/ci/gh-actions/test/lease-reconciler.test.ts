@@ -26,6 +26,7 @@ import {
 import { createWorkerMemoryAdmission } from "../src/isolated-worker/memory-admission.js";
 import { resolveWorkerMemoryConfig } from "../src/isolated-worker/memory-classes.js";
 import { createOrphanJobTracker } from "../src/isolated-worker/orphan-jobs.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 
 const NOW = Date.parse("2026-11-04T12:00:00.000Z");
 const configuration: Configuration = create(ConfigurationSchema, {
@@ -355,6 +356,7 @@ describe("worker lease reconciliation", () => {
 			memoryMb: 3_072,
 			rank: 1,
 			generalLeaseIds: new Set(active.map((lease) => lease.id)),
+			trunkLeaseIds: new Set<string>(),
 		} as const;
 		expect(admission.admit({ ...request, activeLeases: active }).admitted).toBe(
 			false,
@@ -368,6 +370,7 @@ describe("worker lease reconciliation", () => {
 			admission.admit({
 				...request,
 				generalLeaseIds: new Set<string>(),
+				trunkLeaseIds: new Set<string>(),
 				activeLeases: active,
 			}).admitted,
 		).toBe(true);
@@ -1102,10 +1105,10 @@ describe("worker lease reconciliation", () => {
 		expect(remove).not.toHaveBeenCalled();
 	});
 
-	it("protects a legacy adopted container name tied to an active lease", async () => {
+	it("protects the labeled container of an active lease during reconciliation", async () => {
 		const lease = staleLease("00000000-0000-4000-8000-000000000099", 1);
-		lease.sandboxName = "hobo-90c3a3e3";
-		lease.runnerName = "hobo-90c3a3e3";
+		lease.sandboxName = `hobo-${lease.id}`;
+		lease.runnerName = `hobo-${lease.id}`;
 		lease.state = "running";
 		const stop = vi.fn(async () => undefined);
 		const remove = vi.fn(async () => undefined);
@@ -1114,8 +1117,8 @@ describe("worker lease reconciliation", () => {
 			docker: {
 				list: vi.fn(async () => [
 					{
-						name: "hobo-90c3a3e3",
-						containerId: "legacy",
+						name: `hobo-${lease.id}`,
+						containerId: "active",
 						state: "running" as const,
 						createdAtMs: NOW - 3 * 60_000,
 					},
@@ -1127,7 +1130,7 @@ describe("worker lease reconciliation", () => {
 			workerMemoryMb: 6_144,
 			now: () => NOW,
 			containerCustody: async ({ container }) =>
-				container.name === "hobo-90c3a3e3",
+				container.name === `hobo-${lease.id}`,
 		});
 		await reconciler.reconcile();
 		expect(stop).not.toHaveBeenCalled();
@@ -1189,7 +1192,7 @@ describe("worker lease reconciliation", () => {
 	it("recovers a restarted SQLite journal full of stale leases on the first reconciliation", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-ci-lease-restart-"));
 		const path = join(root, "worker.sqlite");
-		let store = new SqliteCiStore(path);
+		let store = new SqliteCiStore(path, { providers: githubCiProviders });
 		let open = true;
 		try {
 			await store.configure(
@@ -1231,7 +1234,7 @@ describe("worker lease reconciliation", () => {
 			expect(await store.activeLeases()).toHaveLength(2);
 			store.close();
 			open = false;
-			store = new SqliteCiStore(path);
+			store = new SqliteCiStore(path, { providers: githubCiProviders });
 			open = true;
 			const reconciler = createWorkerLeaseReconciler({
 				store,

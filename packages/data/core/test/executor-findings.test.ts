@@ -517,6 +517,7 @@ describe("a hold after fence-and-flip is a fact", () => {
 				),
 				source,
 				target,
+				heldWriterToken: () => (source.quiesced ? "epoch-2" : undefined),
 				quiesce: () => {
 					source.quiesced = true;
 					return { fenceToken: "epoch-2" };
@@ -548,9 +549,30 @@ describe("a hold after fence-and-flip is a fact", () => {
 	});
 
 	test("the fold's terminal states are absorbing: nothing appended later reopens a finished migration", () => {
-		const fact = (type: string, data: Record<string, string> = {}) => ({
+		const bodies = {
+			[MIGRATION_EVENTS.Held]: { heldAt: NOW },
+			[MIGRATION_EVENTS.PhaseApplied]: { appliedAt: NOW },
+			[MIGRATION_EVENTS.Failed]: { failedAt: NOW, reason: "Error" },
+			[MIGRATION_EVENTS.Resumed]: { resumedAt: NOW },
+			[MIGRATION_EVENTS.CutOver]: { cutOverAt: NOW },
+			[MIGRATION_EVENTS.RollbackDecided]: { lossless: true, decidedAt: NOW },
+			[MIGRATION_EVENTS.Planned]: {
+				pattern: "in-place-evolve",
+				phases: ["expand", "backfill", "contract"],
+				plannedAt: NOW,
+			},
+			[MIGRATION_EVENTS.Completed]: {
+				pattern: "in-place-evolve",
+				completedAt: NOW,
+			},
+			[MIGRATION_EVENTS.RolledBack]: { reason: "test", rolledBackAt: NOW },
+		};
+		const fact = (
+			type: keyof typeof bodies,
+			data: MigrationFact["data"] = {},
+		) => ({
 			type,
-			data: { migrationId: "m", ...data },
+			data: { migrationId: "m", ...bodies[type], ...data },
 		});
 		const late = [
 			fact(MIGRATION_EVENTS.Held, { phase: "soak", reason: "late" }),
@@ -559,14 +581,14 @@ describe("a hold after fence-and-flip is a fact", () => {
 			fact(MIGRATION_EVENTS.Resumed, { phase: "seed" }),
 			fact(MIGRATION_EVENTS.CutOver),
 			fact(MIGRATION_EVENTS.RollbackDecided),
-			fact(MIGRATION_EVENTS.Planned, { pattern: "offline-copy" }),
+			fact(MIGRATION_EVENTS.Planned),
 		];
 		for (const terminal of [
 			MIGRATION_EVENTS.Completed,
 			MIGRATION_EVENTS.RolledBack,
 		]) {
 			const finished = foldMigration("m", [
-				fact(MIGRATION_EVENTS.Planned, { pattern: "snapshot-and-tail" }),
+				fact(MIGRATION_EVENTS.Planned),
 				fact(MIGRATION_EVENTS.PhaseApplied, { phase: "gate" }),
 				fact(terminal),
 			]);
@@ -759,15 +781,15 @@ describe("a run holds on a verdict that does not cover the copies it creates", (
 		});
 	}
 
-	test("a verdict that predates the roles member names none, and covers nothing", async () => {
+	test("a verdict without roles holds the operation before provisioning", async () => {
 		const staged = await stage("hub");
-		const { roles: _roles, ...legacy } = ALLOW;
+		const { roles: _roles, ...incompleteVerdict } = ALLOW;
 		const result = await runSnapshotAndTail(
 			copyOptions(
 				staged,
 				{},
 				{
-					policy: () => legacy as PolicyVerdict,
+					policy: () => incompleteVerdict as PolicyVerdict,
 				},
 			),
 		);

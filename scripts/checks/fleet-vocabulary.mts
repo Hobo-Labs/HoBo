@@ -80,8 +80,8 @@ const RULE_6 = new RegExp(
 );
 
 const RULE_7_DELETES = [
-	"packages/fleet/connectivity/src/crypto/dpop.ts",
-	"packages/fleet/connectivity/src/crypto/jwt-svid.ts",
+	"packages/providers/runtime/connectivity/src/crypto/dpop.ts",
+	"packages/providers/runtime/connectivity/src/crypto/jwt-svid.ts",
 	"packages/ci/core/src/mesh/**",
 	"packages/ci/core/src/fleet-overflow.ts",
 	"packages/ci/core/scripts/fleet-docs.ts",

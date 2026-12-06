@@ -49,24 +49,29 @@ Est(p) ==
       [] OTHER -> start[p] + run[p]
 Best == {p \in Cand : \A q \in Cand : Est(p) <= Est(q)}
 
-Weight == [p \in Pools |-> IF p \in Best THEN free[p] ELSE 0]
-
 RECURSIVE SumOver(_, _, _)
 SumOver(W, O, k) == IF k = 0 THEN 0 ELSE SumOver(W, O, k - 1) + W[O[k]]
-Total == SumOver(Weight, Order, 3)
-Tickets == 0..(IF Total = 0 THEN 0 ELSE Total - 1)
+TicketsUpTo(total) == 0..(IF total = 0 THEN 0 ELSE total - 1)
 
-OwnerIn(O, t) ==
-    LET w == Weight IN
-    O[CHOOSE k \in 1..3 : t < SumOver(w, O, k) /\ \A j \in 1..(k - 1) : ~(t < SumOver(w, O, j))]
+\* The engine's decision for ticket t in pool order O, given the best pools,
+\* the total and the prefix sums pre of the weights in that order.
+ChooseWith(best, total, O, pre, t) ==
+    IF total = 0 THEN "hosted"
+    ELSE IF Mutation = "priority" THEN CHOOSE p \in best : \A q \in best : p = A \/ q # A
+    ELSE O[CHOOSE k \in 1..3 : t < pre[k] /\ \A j \in 1..(k - 1) : ~(t < pre[j])]
 
-ChooseIn(O, t) ==
-    IF Total = 0 THEN "hosted"
-    ELSE IF Mutation = "priority" THEN CHOOSE p \in Best : \A q \in Best : p = A \/ q # A
-    ELSE OwnerIn(O, t)
+\* Every ticket's decision in pool order O. A pool's weight is its free
+\* slots when it is among the best, otherwise zero; the weights and their
+\* prefix sums are computed once per state.
+ChoicesIn(O) ==
+    LET best == Best
+        w == [p \in Pools |-> IF p \in best THEN free[p] ELSE 0]
+        total == SumOver(w, Order, 3)
+        pre == [k \in 0..3 |-> SumOver(w, O, k)]
+    IN [t \in TicketsUpTo(total) |-> ChooseWith(best, total, O, pre, t)]
 
-Choices == {ChooseIn(Order, t) : t \in Tickets}
-CountIn(O, p) == Cardinality({t \in Tickets : ChooseIn(O, t) = p})
+Choices == LET c == ChoicesIn(Order) IN {c[t] : t \in DOMAIN c}
+CountOf(c, p) == Cardinality({t \in DOMAIN c : c[t] = p})
 
 Init ==
     /\ health \in [Pools -> {"healthy", "down"}]
@@ -86,12 +91,20 @@ Next ==
 
 Spec == Init /\ [][Next]_vars
 
-ChosenMinimal == \A out \in Choices \cap Pools : \A q \in SpecCand : SpecEst(out) <= SpecEst(q)
-PriceClassKept == \A out \in Choices \cap Pools : Class[out] = SpecClass
+ChosenMinimal ==
+    LET cand == SpecCand IN
+    \A out \in Choices \cap Pools : \A q \in cand : SpecEst(out) <= SpecEst(q)
+PriceClassKept == LET class == SpecClass IN \A out \in Choices \cap Pools : Class[out] = class
 UnhealthyExcluded == \A out \in Choices \cap Pools : health[out] = "healthy" /\ free[out] > 0
 FreshFirst == SpecFresh # {} => \A out \in Choices \cap Pools : fresh[out]
 NoStarvation == (\E p \in Pools : SpecAdmitted(p)) => Choices \subseteq elig
 HostedOnlyWhenNoCapacity == "hosted" \in Choices => \A p \in Pools : ~SpecAdmitted(p)
-TieShare == \A p \in Pools : CountIn(Order, p) = IF p \in SpecBest THEN free[p] ELSE 0
-OrderIndependent == \A p \in Pools : CountIn(Order, p) = CountIn(Reversed, p)
+TieShare ==
+    LET c == ChoicesIn(Order)
+        best == SpecBest
+    IN \A p \in Pools : CountOf(c, p) = IF p \in best THEN free[p] ELSE 0
+OrderIndependent ==
+    LET forward == ChoicesIn(Order)
+        backward == ChoicesIn(Reversed)
+    IN \A p \in Pools : CountOf(forward, p) = CountOf(backward, p)
 =============================================================================

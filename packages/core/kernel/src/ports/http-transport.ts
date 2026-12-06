@@ -1,49 +1,8 @@
-/**
- * The credentialed HTTPS boundary every provider resolver runs over.
- *
- * HoBo's default deployment path talks to provider REST APIs directly — no IaC
- * engine sits in the middle — so this is the single place a deploy leaves the
- * process. Nothing here reaches for a global `fetch`: a host supplies an
- * `HttpTransport`, and `guardTransport` is what makes any supplied transport
- * safe to hand a credential. The request headers on this path carry the
- * sponsoring provider token, so a driver that trusts its transport can be
- * pointed at an attacker's origin by one bad config value.
- *
- * The guard generalizes the hardened Vercel boundary: HTTPS only, allowlisted
- * hosts — exact by default, optionally plus a dot-anchored parent domain for a
- * provider whose per-tenant origin is minted at deploy time — allowlisted path
- * prefixes, no redirect chasing, bounded body, bounded time. Every violation is
- * a `TransportGuardError` carrying its own code — the guard never clamps, never
- * falls back, and never silently downgrades a request into a weaker one,
- * because a downgrade that still reaches the network has already spent the
- * credential.
- *
- * - Host comparison is **exact** against the policy strings. WHATWG URL
- *   parsing already lowercases an ASCII authority and punycodes a non-ASCII
- *   one, so `https://API.Example.com` and `https://api.example.com` are the
- *   same host and both match an `api.example.com` entry. What the guard will
- *   not do is case-fold the *policy*: a mixed-case allowlist entry matches
- *   nothing. Repairing a policy typo is widening reach on a guess, and this
- *   guard fails closed instead.
- * Purity: no clock, no randomness, no ambient environment reads. The guard is
- * a pure function of the request, the policy, and the inner transport's reply.
- */
-
 // public-contract: the closed HTTP method vocabulary a resolver may issue.
 import { isJsonNumber, isJsonString, type JsonValue } from "../json.js";
 
 export const TRANSPORT_METHODS = Object.freeze([
 	"GET",
-	// HEAD is a GET that stops before the body, and two independent surfaces
-	// need exactly that. The OCI distribution spec uses it to ask whether a
-	// manifest exists without transferring it, so a registry transport cannot
-	// be expressed without it — `provider-ttl-sh` kept its own method list for
-	// that reason. S3 uses it the same way: `HeadBucket` is the documented
-	// existence check, which the S3-compatible providers (DigitalOcean Spaces,
-	// Hetzner Object Storage) inherit, and a resolver forced to probe with a
-	// bodied GET would transfer a listing it does not want to learn one bit.
-	// It is also the safest method here: nothing is sent and nothing comes
-	// back but headers.
 	"HEAD",
 	"POST",
 	"PUT",
@@ -85,37 +44,12 @@ export interface TransportGuardPolicy {
 	readonly allowedPathPrefixes: readonly string[];
 	readonly maxTimeoutMs: number;
 	readonly maxResponseBytes: number;
-	/**
-	 * Dot-anchored parent domains, for providers whose per-tenant origins are
-	 * minted at deploy time and therefore cannot be written down in advance.
-	 * Upstash is the case that forced it: the data plane lives at
-	 * `<name>-<id>.upstash.io`, a host nobody knows until the database exists.
-	 *
-	 * Optional and empty by default, so every policy that does not set it is
-	 * evaluated exactly as before — the host must still match `allowedHosts`
-	 * exactly. When it is set the two are a union, never a replacement: an
-	 * entry here widens reach to one parent domain and nothing else.
-	 *
-	 * Each entry must start with `.` and carry at least one further dot, and an
-	 * entry that does not is refused before any URL is judged rather than
-	 * quietly narrowing or widening the policy. That check is the whole point
-	 * of the field being separate from `allowedHosts`: written as
-	 * `"upstash.io"`, the same `endsWith` test admits `evilupstash.io`, and
-	 * written as `".com"` it admits the registry. Both were reachable in the
-	 * hand-rolled copy this field replaces.
-	 */
 	readonly allowedHostSuffixes?: readonly string[];
 	/**
 	 * Ports the policy admits, as strings, alongside the implicit default.
 	 * Omitted means 443 only, which is what every SaaS provider wants and what
 	 * this guard enforced before the field existed.
 	 *
-	 * It exists for the self-hosted case, and the Kubernetes apiserver is the
-	 * one that forced it: a cluster's control plane listens on 6443, not 443,
-	 * so without this a provider talking to an operator's own control plane
-	 * would have to re-implement the whole guard to change one number — and a
-	 * second copy of a security rule set drifts from the first. Widening is
-	 * explicit, per policy, and visible in review; the default stays closed.
 	 */
 	readonly allowedPorts?: readonly string[];
 	readonly allowedEncodedPaths?: readonly string[];
@@ -265,17 +199,6 @@ export function assertAllowedEndpoint(
 	return parsed;
 }
 
-/**
- * An entry in `allowedHostSuffixes` is usable only if it is dot-anchored and
- * names something below a registry level: `.upstash.io` yes, `.com` no,
- * `upstash.io` no.
- *
- * This runs before any host is compared, so an unusable entry refuses every
- * request rather than silently changing what the policy reaches. The two
- * rejected forms are not hypothetical — `endsWith("upstash.io")` matches
- * `evilupstash.io`, and `endsWith(".com")` matches the whole registry — and
- * both were expressible in the per-provider copies that predate this field.
- */
 function assertUsableHostSuffixes(suffixes: readonly string[]): void {
 	for (const suffix of suffixes) {
 		const labels = suffix.split(".");
@@ -286,40 +209,18 @@ function assertUsableHostSuffixes(suffixes: readonly string[]): void {
 		if (!usable) {
 			throw new TransportGuardError(
 				"TRANSPORT_HOST_FORBIDDEN",
-				`policy allowedHostSuffixes entry ${JSON.stringify(suffix)} must start with "." and carry at least one further dot: "upstash.io" would also match evilupstash.io, and ".com" would match the registry`,
+				`policy allowedHostSuffixes entry ${JSON.stringify(suffix)} must start with "." and carry at least one further dot: "example.test" would also match evilexample.test, and ".com" would match the registry`,
 			);
 		}
 	}
 }
 
-/**
- * True when `host` sits under `suffix` as a real child label.
- *
- * `endsWith` on its own is not that test, and the gap is reachable: WHATWG
- * parses `https://.upstash.io/` to the hostname `.upstash.io` and
- * `https://..upstash.io/` to `..upstash.io`, both of which end with
- * `.upstash.io`. Neither names a child of the parent domain — they carry an
- * empty label where the child should be — so what is required is that the part
- * in front of the suffix exists and does not itself end in a dot.
- *
- * (The bare `upstash.io` never reaches this: it does not end with the
- * dot-anchored suffix at all.)
- */
 function isUnderParentDomain(host: string, suffix: string): boolean {
 	if (!host.endsWith(suffix)) return false;
 	const child = host.slice(0, host.length - suffix.length);
 	return child.length > 0 && !child.endsWith(".");
 }
 
-/**
- * Exact match against `allowedHosts`, or a dot-anchored match against
- * `allowedHostSuffixes`. The suffix arm requires a real child label, so
- * `.upstash.io` admits neither the bare `upstash.io` nor the empty-label
- * `.upstash.io`.
- *
- * The refusal message stays byte-identical to the pre-suffix one whenever no
- * suffixes are configured; provider suites pin it anchored.
- */
 function assertAllowedHost(parsed: URL, policy: TransportGuardPolicy): void {
 	const suffixes = policy.allowedHostSuffixes ?? [];
 	assertUsableHostSuffixes(suffixes);
@@ -338,30 +239,6 @@ function assertAllowedHost(parsed: URL, policy: TransportGuardPolicy): void {
 /**
  * True when a pathname percent-encodes a separator or dot segment.
  *
- * Exported as a predicate rather than folded into `assertAllowedEndpoint`
- * because two transports still cannot use `assertAllowedEndpoint` at all, but
- * both need *this*. Sharing the rule is what keeps the copies from drifting
- * again.
- *
- * The two, and what actually blocks them — measured, because an earlier
- * version of this comment named the wrong reasons:
- *
- * - `provider-kubernetes` talks to the operator's own apiserver, so it has no
- *   host allowlist to write down at all and reaches it on the cluster's port
- *   (`:6443`, or `:8001` through `kubectl proxy`). `assertAllowedEndpoint`
- *   refuses a non-443 port before it ever consults a host rule. Giving it an
- *   `allowAnyHost` and an `allowedPorts` escape would delete the two checks
- *   this guard exists for, for the benefit of one caller.
- * - `provider-browser-wasm` fetches WebAssembly, so its response body is a
- *   `Uint8Array`. `TransportResponse.body` here is a `string`, and routing
- *   bundle bytes through it corrupts them: `0xff 0xfe 0x80` decodes to three
- *   U+FFFD and re-encodes as nine bytes, which is also what the byte cap would
- *   then be measuring.
- *
- * `provider-upstash` was the third and is no longer: `allowedHostSuffixes`
- * expresses its data plane, and its URL check now runs here. Its response half
- * stays local because it clamps an over-asking caller down to the policy where
- * this guard refuses — a difference its own suite pins.
  */
 export function encodesPathSeparator(pathname: string): boolean {
 	return /%2e|%2f|%5c/iu.test(pathname);

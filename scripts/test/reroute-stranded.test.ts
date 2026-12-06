@@ -6,6 +6,7 @@ import {
 	BACKLOG_STRANDED_AFTER_SECONDS,
 	MAX_REROUTE_ATTEMPT,
 	main,
+	mayHoldStrandedJobs,
 	PROBE_REFRESH_SECONDS,
 	probeIsStale,
 	STRANDED_AFTER_SECONDS,
@@ -13,6 +14,8 @@ import {
 	strandedRuns,
 	sweptLabels,
 	sweptRuns,
+	SWEEP_WINDOW_SECONDS,
+	sweepsThisWindow,
 } from "../ci/reroute-stranded.mts";
 import type { SeenJob } from "../ci/route-runner.mts";
 
@@ -149,7 +152,7 @@ describe("the reroute sweep", () => {
 				},
 			],
 		}) as const;
-	const github = (attempt = 1) => {
+	const github = (attempt = 1, settlesOn = "/cancel") => {
 		const posts: string[] = [];
 		let cancelled = false;
 		const fetcher: typeof fetch = async (url, init) => {
@@ -159,7 +162,7 @@ describe("the reroute sweep", () => {
 			);
 			if (init?.method === "POST") {
 				posts.push(path);
-				if (path.endsWith("/cancel")) cancelled = true;
+				if (path.endsWith(settlesOn)) cancelled = true;
 				return new Response(null, { status: 202 });
 			}
 			if (path.startsWith("/actions/runs?status=queued"))
@@ -236,6 +239,23 @@ describe("the reroute sweep", () => {
 		);
 	});
 
+	it("re-runs a stranded run after a force-cancel instead of leaving it cancelled", async () => {
+		const state = github(1, "/force-cancel");
+		const { code, lines } = await sweep("false", state);
+		assert.equal(code, 0);
+		assert.deepEqual(state.posts, [
+			"/actions/runs/11/cancel",
+			"/actions/runs/11/force-cancel",
+			"/actions/runs/11/rerun",
+		]);
+		assert.ok(
+			lines.some((line) =>
+				line.includes('"action":"rerouted-after-force-cancel"'),
+			),
+			lines.join("\n"),
+		);
+	});
+
 	it("stops rerouting a run that has already been re-run too often", async () => {
 		const state = github(MAX_REROUTE_ATTEMPT);
 		const { lines } = await sweep("false", state);
@@ -305,7 +325,17 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 		assert.deepEqual(waits, []);
 	});
 
-	const sweepWithProbe = async (agoSeconds: number) => {
+	const ledgerPage = (agoSeconds: number) => ({
+		workflow_runs: [
+			{
+				status: "completed",
+				conclusion: "success",
+				created_at: new Date(NOW - agoSeconds * 1000).toISOString(),
+			},
+		],
+	});
+
+	const sweepWithProbe = async (agoSeconds: number, ledgerAgoSeconds = 60) => {
 		const posts: { path: string; body: string | undefined }[] = [];
 		await main(
 			{
@@ -331,6 +361,8 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 					}
 					if (path.startsWith("/actions/workflows/fleet-probe.yml/runs"))
 						return Response.json(probePage(agoSeconds));
+					if (path.startsWith("/actions/workflows/provider-ledger.yml/runs"))
+						return Response.json(ledgerPage(ledgerAgoSeconds));
 					if (path.includes("/jobs")) return Response.json({ jobs: [] });
 					return Response.json({ workflow_runs: [] });
 				},
@@ -354,5 +386,154 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 
 	it("dispatches nothing while a recent probe run exists", async () => {
 		assert.deepEqual(await sweepWithProbe(60), []);
+	});
+
+	it("dispatches the provider ledger when its last successful run is past the refresh age", async () => {
+		assert.deepEqual(await sweepWithProbe(60, 51 * 60), [
+			{
+				path: "/actions/workflows/provider-ledger.yml/dispatches",
+				body: JSON.stringify({ ref: "main" }),
+			},
+		]);
+	});
+});
+
+describe("keeping the sweep inside the shared GITHUB_TOKEN budget", () => {
+	const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+	const windowStart =
+		Math.floor(NOW / (SWEEP_WINDOW_SECONDS * 1000)) *
+		SWEEP_WINDOW_SECONDS *
+		1000;
+	const inWindow = (seconds: number) =>
+		new Date(windowStart + seconds * 1000).toISOString();
+
+	it("lets only the earliest uncancelled run of a window sweep", () => {
+		const page = {
+			workflow_runs: [
+				{ id: 30, created_at: inWindow(200), conclusion: null },
+				{ id: 20, created_at: inWindow(100), conclusion: "cancelled" },
+				{ id: 10, created_at: inWindow(10), conclusion: null },
+			],
+		};
+		assert.equal(sweepsThisWindow(page, 10), true);
+		assert.equal(sweepsThisWindow(page, 20), false);
+		assert.equal(sweepsThisWindow(page, 30), false);
+		const withoutFirst = {
+			workflow_runs: page.workflow_runs.filter((run) => run.id !== 10),
+		};
+		assert.equal(sweepsThisWindow(withoutFirst, 30), true);
+	});
+
+	it("sweeps in a new window and when it cannot find its own run", () => {
+		const page = {
+			workflow_runs: [
+				{ id: 2, created_at: inWindow(SWEEP_WINDOW_SECONDS + 1) },
+				{ id: 1, created_at: inWindow(1), conclusion: "success" },
+			],
+		};
+		assert.equal(sweepsThisWindow(page, 2), true);
+		assert.equal(sweepsThisWindow(page, 3), true);
+		assert.equal(sweepsThisWindow(null, 3), true);
+	});
+
+	it("reads no jobs while every reroutable run is younger than the stranding threshold", () => {
+		const young = { ...run(1), startedAtMs: NOW - 60_000 };
+		const old = {
+			...run(2),
+			startedAtMs: NOW - (STRANDED_AFTER_SECONDS + 1) * 1000,
+		};
+		const oldMergeGroup = { ...old, id: 3, event: "merge_group" };
+		assert.equal(mayHoldStrandedJobs([young], NOW), false);
+		assert.equal(mayHoldStrandedJobs([young, oldMergeGroup], NOW), false);
+		assert.equal(mayHoldStrandedJobs([young, old], NOW), true);
+		assert.equal(mayHoldStrandedJobs([run(4)], NOW), true);
+		assert.equal(
+			sweptRuns({
+				workflow_runs: [
+					{
+						id: 5,
+						path: ".github/workflows/hobo-ci.yml",
+						event: "push",
+						status: "queued",
+						run_started_at: at(-30),
+					},
+				],
+			})[0]?.startedAtMs,
+			NOW - 30_000,
+		);
+	});
+
+	type RunsPage = {
+		workflow_runs: { id: number; created_at: string; conclusion?: string }[];
+	};
+	const reads = async (env: NodeJS.ProcessEnv, gatePage: RunsPage) => {
+		const paths: string[] = [];
+		const lines: string[] = [];
+		await main(
+			{
+				GITHUB_TOKEN: "token",
+				GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+				GITHUB_RUN_ID: "30",
+				REROUTE_STRANDED_GATE_WORKFLOW: "merge-queue-reaper.yml",
+				...env,
+			},
+			{
+				fetch: async (url) => {
+					const path = String(url).replace(
+						"https://api.github.com/repos/Hobo-Labs/HoBo",
+						"",
+					);
+					paths.push(path);
+					if (path.startsWith("/actions/workflows/merge-queue-reaper.yml"))
+						return Response.json(gatePage);
+					if (path.startsWith("/actions/runs?status="))
+						return Response.json({
+							workflow_runs: [
+								{
+									id: 11,
+									path: ".github/workflows/hobo-ci.yml",
+									event: "pull_request",
+									status: "in_progress",
+									run_started_at: at(-60),
+								},
+							],
+						});
+					return Response.json({ workflow_runs: [], jobs: [] });
+				},
+				now: () => NOW,
+				sleep: async () => {},
+				log: (line) => lines.push(line),
+				config: COMMITTED,
+			},
+		);
+		return { paths, lines };
+	};
+	const gatePage = {
+		workflow_runs: [
+			{ id: 30, created_at: inWindow(200) },
+			{ id: 10, created_at: inWindow(10), conclusion: "success" },
+		],
+	};
+
+	it("stops after one read when an earlier workflow_run event already sweeps the window", async () => {
+		const { paths, lines } = await reads(
+			{ GITHUB_EVENT_NAME: "workflow_run" },
+			gatePage,
+		);
+		assert.deepEqual(paths, [
+			"/actions/workflows/merge-queue-reaper.yml/runs?event=workflow_run&per_page=30",
+		]);
+		assert.ok(lines.some((line) => line.includes("already sweeps")));
+	});
+
+	it("always sweeps a scheduled or dispatched run, without reading a jobs page for young runs", async () => {
+		const { paths } = await reads({ GITHUB_EVENT_NAME: "schedule" }, gatePage);
+		assert.ok(
+			!paths.some((path) =>
+				path.startsWith("/actions/workflows/merge-queue-reaper.yml"),
+			),
+		);
+		assert.ok(paths.some((path) => path.startsWith("/actions/runs?status=")));
+		assert.ok(!paths.some((path) => path.includes("/jobs")), paths.join("\n"));
 	});
 });

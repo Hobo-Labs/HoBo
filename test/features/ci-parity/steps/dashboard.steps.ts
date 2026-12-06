@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
 import type { RunnerOrderLookup, RunnerOrderSource } from "../../../../packages/ci/core/src/runner-order/ports.js";
-import {
-	DEFAULT_RUNNER_ORDER,
-	parseRunnerOrder,
-} from "../../../../packages/ci/core/src/runner-order/order.js";
+import { DEFAULT_RUNNER_ORDER, parseRunnerOrder } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
 import {
 	InMemoryInsightStore,
 	InMemoryMachineRegistry,

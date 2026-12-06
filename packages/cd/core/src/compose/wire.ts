@@ -59,8 +59,10 @@ import type {
 	RailDeliveryReader,
 	RailEventReader,
 	Realizer,
+	ReconcileDiagnostics,
 	ReconcilerId,
 	ReconcilerTransport,
+	RegistrySources,
 	RolloutEngine,
 	RunbookExecutor,
 	SetResolver,
@@ -132,6 +134,8 @@ export type FanoutCostAuthority = Pick<
 >;
 
 export type CdComposeAdapters = Readonly<{
+	diagnostics?: ReconcileDiagnostics;
+	registrySources?: RegistrySources;
 	gate: Builder<DeployGate>;
 	resolver: Builder<SetResolver>;
 	approvals: Builder<ApprovalPort>;
@@ -162,7 +166,12 @@ export type CdComposeInput = Readonly<{
 	credentials: CredentialResolver;
 	/** Webhook HMAC secrets for nudges; defaults to `credentials`. */
 	webhookSecrets?: CredentialResolver;
+	webhookReceivers?: readonly import("../sources/webhooks/receivers.js").WebhookReceiver[];
 	artifactStore: ArtifactStoreConfig;
+	artifactRegistries?: ReadonlyMap<
+		string,
+		import("../artifacts/registries.js").ArtifactRegistryVerifier
+	>;
 	/** Provenance trust policy (builder ids, signer identities, Sigstore roots). */
 	trustPolicy: JsonObject;
 	/** The delivery authorization pack (D15). */
@@ -260,11 +269,12 @@ export function wireContinuousDelivery(
 		"artifacts",
 		f.createArtifactStore(input.artifactStore, base),
 	);
-	const artifactVerifier = f.createArtifactVerifier({
-		...base,
-		artifacts,
-		http: input.http,
-	});
+	const artifactVerifierDeps = { ...base, artifacts, http: input.http };
+	const artifactVerifier = f.createArtifactVerifier(
+		input.artifactRegistries
+			? { registries: input.artifactRegistries, ...artifactVerifierDeps }
+			: artifactVerifierDeps,
+	);
 	const freight = put(
 		"freight",
 		f.createFreightLedger({
@@ -282,7 +292,11 @@ export function wireContinuousDelivery(
 		http: input.http,
 		trustPolicy: input.trustPolicy,
 	});
+	let registryAdapter: Pick<CdComposeAdapters, "registrySources"> = {};
+	if (a.registrySources)
+		registryAdapter = { registrySources: a.registrySources };
 	const drivers = f.createSubscriptionDrivers({
+		...registryAdapter,
 		http: input.http,
 		credentials: input.credentials,
 		...(input.readCiEvents ? { readCiEvents: input.readCiEvents } : undefined),
@@ -293,15 +307,22 @@ export function wireContinuousDelivery(
 			? { readRailEvents: input.readRailEvents }
 			: undefined),
 	});
-	const sources = f.createFreightSources({
+	const freightSourceDeps = {
+		...registryAdapter,
 		...base,
 		ledger: freight,
 		drivers,
 		provenance,
 		authorizer,
 		webhookSecrets: input.webhookSecrets ?? input.credentials,
-	});
+	};
+	const sources = f.createFreightSources(
+		input.webhookReceivers
+			? { ...freightSourceDeps, webhookReceivers: input.webhookReceivers }
+			: freightSourceDeps,
+	);
 	const ingest = f.createFreightIngest({
+		...registryAdapter,
 		...base,
 		ledger: freight,
 		publishers,
@@ -536,7 +557,7 @@ export function wireContinuousDelivery(
 				posture,
 				topology: input.topology,
 			});
-		return f.createCampReconciler({
+		const reconcilerDeps = {
 			...base,
 			reconcilerId: r.reconcilerId,
 			mode: r.mode,
@@ -546,7 +567,12 @@ export function wireContinuousDelivery(
 			realizer,
 			drift,
 			telemetry: sink,
-		});
+		};
+		return f.createCampReconciler(
+			a.diagnostics
+				? { diagnostics: a.diagnostics, ...reconcilerDeps }
+				: reconcilerDeps,
+		);
 	}
 
 	emitMetrics(sink, [

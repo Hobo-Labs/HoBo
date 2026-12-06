@@ -5,12 +5,12 @@
  * before anything else is done with it, and the driver carries only the
  * locator afterwards.
  */
-import {
-	type ParsedSecretRef,
-	parseSecretRef,
-	type SecretRef,
-	type SecretValue,
+import type {
+	ParsedSecretRef,
+	SecretRef,
+	SecretValue,
 } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import { PrismaProviderError } from "./errors.js";
 

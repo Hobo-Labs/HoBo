@@ -54,6 +54,7 @@ describe("tier and environment are orthogonal axes", () => {
 
 	it("refuses to guess an environment", () => {
 		expect(() => standardCamps("")).toThrowError(/environment type/u);
+		expect(() => standardCamps(" \t")).toThrowError(/environment type/u);
 		expect(() => standardCamps(undefined as never)).toThrowError(
 			/environment type/u,
 		);
@@ -62,22 +63,22 @@ describe("tier and environment are orthogonal axes", () => {
 
 describe("tier is stated, never inferred", () => {
 	it("does not read a tier out of the Camp's name", () => {
-		// envType IS inferred from the name for backwards compatibility. Doing
-		// the same for tier would make a Camp called "data-migration" silently a
-		// data-tier segment, which is a naming convention carrying security
-		// meaning — the load-bearing-convention trap ADR-0144 names.
-		expect(camp("data-migration").tier).toBeUndefined();
-		expect(camp("edge-cases").tier).toBeUndefined();
+		expect(
+			camp("data-migration", { envType: "data-migration" }).tier,
+		).toBeUndefined();
+		expect(camp("edge-cases", { envType: "edge-cases" }).tier).toBeUndefined();
 	});
 
 	it("keeps an explicitly stated tier", () => {
-		expect(camp("gateway", { tier: "edge" }).tier).toBe("edge");
+		expect(camp("gateway", { envType: "gateway", tier: "edge" }).tier).toBe(
+			"edge",
+		);
 	});
 
 	it("refuses a tier outside the vocabulary", () => {
 		let raised: unknown;
 		try {
-			camp("x", { tier: "dmz" });
+			camp("x", { envType: "x", tier: "dmz" });
 		} catch (error) {
 			raised = error;
 		}

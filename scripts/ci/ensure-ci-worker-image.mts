@@ -152,7 +152,16 @@ function pullLogHasFetchedLayers(logPath: string): boolean {
 type TimedDockerPull = Readonly<{
 	status: number | null;
 	downloaded: boolean;
+	output: string;
 }>;
+
+function readPullLog(logPath: string): string {
+	try {
+		return readFileSync(logPath, "utf8");
+	} catch {
+		return "";
+	}
+}
 
 function runTimedDockerPull(
 	remote: string,
@@ -176,6 +185,7 @@ function runTimedDockerPull(
 		return {
 			status,
 			downloaded: status === 124 && pullLogHasFetchedLayers(logPath),
+			output: readPullLog(logPath),
 		};
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -391,17 +401,13 @@ function probeWorkerPull(
 	remote: string,
 	budgetSec: number,
 ): "pullable" | "missing" | "unknown" {
-	const result = spawnSync(
-		"timeout",
-		[String(budgetSec), "docker", "pull", remote],
-		{ cwd: root, encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] },
-	);
-	if (result.status === 0) return "pullable";
-	return classifyWorkerManifestInspect(
-		result.status,
-		result.stderr ?? "",
-		remote,
-	) === "missing"
+	const pull = runTimedDockerPull(remote, budgetSec);
+	if (pull.status === 0) return "pullable";
+	if (pull.status === 124 && pull.downloaded) {
+		if (resumeLeftoverWorkerLayers(remote)) return "pullable";
+	}
+	return classifyWorkerManifestInspect(pull.status, pull.output, remote) ===
+		"missing"
 		? "missing"
 		: "unknown";
 }
@@ -597,13 +603,14 @@ export function resolveWorkerDigestRefWhenPullable(
 			lastLoginFailure = false;
 			try {
 				const imageRef = resolveWorkerDigestRefFromPulledImage(repo, version);
-				const digestBudgetSec = Math.min(
-					WORKER_PUBLISH_PROBE_BUDGET_SEC,
-					Math.max(
-						WORKER_DIGEST_CONFIRM_MIN_SEC,
-						Math.floor((deadline - now()) / 1000),
-					),
-				);
+				const remainingSec = Math.floor((deadline - now()) / 1000);
+				const digestBudgetSec =
+					remainingSec <= 0
+						? WORKER_PULL_EXTRACT_BUDGET_SEC
+						: Math.min(
+								WORKER_PUBLISH_PROBE_BUDGET_SEC,
+								Math.max(WORKER_DIGEST_CONFIRM_MIN_SEC, remainingSec),
+							);
 				if (
 					pullWorkerFromGhcr(imageRef, {
 						attempts: 1,

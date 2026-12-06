@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import {
 	AssignmentEventType,
+	ExecutionKeySchema,
 	parseCapacityGroup,
 	parseCiDemand,
 	parseControllerIncarnation,
@@ -11,6 +16,7 @@ import {
 	parseOutbox,
 	parseRunnerSlot,
 	SqliteStrictFleetStore,
+	strictJson,
 } from "@hobo/ci-core/fleet";
 import { expect, it } from "vitest";
 import { createStrictGithubAssignmentLookup } from "../src/fleet/github-assignment.js";
@@ -20,7 +26,7 @@ import { createRelayHandler } from "../src/http-handler.js";
 const now = "2026-11-03T00:00:00Z";
 const secret = "x".repeat(64);
 const executionKey = {
-	githubJob: {
+	workflowJob: {
 		kind: "github-job",
 		accountId: "account",
 		engineId: "gh-actions",
@@ -289,7 +295,7 @@ it("removes a start binding when the assignment changes after commit", async () 
 					return {
 						...verified,
 						executionKey: {
-							githubJob: { ...executionKey.githubJob, jobId: "2" },
+							workflowJob: { ...executionKey.workflowJob, jobId: "2" },
 						},
 					};
 				},
@@ -357,4 +363,79 @@ it("does not delete a claim that left start-authorized during the recheck", asyn
 	} finally {
 		store.close();
 	}
+});
+
+it("reopens a demand persisted with the original workflow execution key", async () => {
+	const directory = mkdtempSync(join(tmpdir(), "hobo-fleet-key-"));
+	const path = join(directory, "fleet.sqlite");
+	try {
+		const seed = new SqliteStrictFleetStore(path);
+		await seed.initialize();
+		seed.close();
+		const database = new DatabaseSync(path);
+		const stored = {
+			key: executionKey,
+			state: "observed",
+			firstObservedAt: now,
+			lastObservedAt: now,
+			policyRevision: 1,
+			requiredProfileId: "profile",
+			source: "webhook",
+			sourceDeliveryIds: ["delivery"],
+		};
+		try {
+			database
+				.prepare(
+					"INSERT INTO fleet_demands(key,account_id,state,policy_revision,required_profile_id,body) VALUES(?,?,?,?,?,?)",
+				)
+				.run(
+					json(executionKey),
+					"account",
+					"observed",
+					1,
+					"profile",
+					json(stored),
+				);
+		} finally {
+			database.close();
+		}
+		const reopened = new SqliteStrictFleetStore(path);
+		try {
+			await reopened.initialize();
+			const key = parseExecutionKey(json(executionKey));
+			expect((await reopened.demand(key))?.key).toEqual(key);
+			expect(JSON.parse(strictJson.write(ExecutionKeySchema, key))).toEqual(
+				executionKey,
+			);
+		} finally {
+			reopened.close();
+		}
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+});
+
+it("preserves the pipeline wire key and rejects mixed or incomplete keys", () => {
+	const pipeline = {
+		pipelineExecution: {
+			kind: "dagger-pipeline",
+			accountId: "account",
+			engineId: "dagger",
+			pipelineId: "pipeline",
+			pipelineDigest: "digest",
+		},
+	};
+	expect(
+		JSON.parse(
+			strictJson.write(ExecutionKeySchema, parseExecutionKey(json(pipeline))),
+		),
+	).toEqual(pipeline);
+	expect(() =>
+		parseExecutionKey(json({ ...executionKey, ...pipeline })),
+	).toThrow();
+	expect(() =>
+		parseExecutionKey(
+			json({ workflowJob: { ...executionKey.workflowJob, engineId: "" } }),
+		),
+	).toThrow();
 });

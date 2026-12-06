@@ -16,7 +16,7 @@ import {
 	resolveLocalBindings,
 } from "../src/resolve-local-bindings.js";
 
-const LOCAL = attachCampToYard(camp("dev"), {
+const LOCAL = attachCampToYard(camp("dev", { envType: "development" }), {
 	yardId: "local",
 	providerId: "local",
 });
@@ -51,11 +51,10 @@ describe("resolveLocalBindings — provider gate", () => {
 	it("accepts a bare Camp with no derived provider", async () => {
 		// A Camp that was never attached to a Yard is bare metal, which this
 		// function treats as local. Requiring an explicit `local` would make
-		// `resolveLocalBindings(manifest, camp("dev"), …)` fail for the simplest
-		// case there is.
+
 		const env = await resolveLocalBindings(
 			manifest({ api: { kind: "api", name: "api", env: { A: "1" } } }),
-			camp("dev"),
+			camp("dev", { envType: "development" }),
 			recordingResolver().port,
 		);
 		expect(env.A).toBe("1");
@@ -63,10 +62,13 @@ describe("resolveLocalBindings — provider gate", () => {
 
 	it("refuses any non-local provider with a typed error naming the field", async () => {
 		for (const providerId of ["aws", "azure", "gcp"]) {
-			const attached = attachCampToYard(camp("prod"), {
-				yardId: "y",
-				providerId,
-			});
+			const attached = attachCampToYard(
+				camp("prod", { envType: "production" }),
+				{
+					yardId: "y",
+					providerId,
+				},
+			);
 			try {
 				await resolveLocalBindings(
 					manifest({}),
@@ -93,7 +95,10 @@ describe("resolveLocalBindings — provider gate", () => {
 				manifest({
 					api: { kind: "api", name: "api", env: { A: "{cache.url}" } },
 				}),
-				attachCampToYard(camp("prod"), { yardId: "y", providerId: "aws" }),
+				attachCampToYard(camp("prod", { envType: "production" }), {
+					yardId: "y",
+					providerId: "aws",
+				}),
 				resolver.port,
 			),
 		).rejects.toThrow(/requires local provider/u);

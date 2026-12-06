@@ -20,9 +20,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ReleaseFreightBlockedError } from "../../packages/cd/core/src/reconcile/release-freight-detail.ts";
 import { slow } from "../../apps/cli/test/support/slow.js";
 import { camps } from "../../deploy/release/train.delivery.ts";
+import { ReleaseFreightBlockedError } from "../../packages/providers/cd/release/src/release-freight-detail.ts";
 import {
 	HOBO_CLI_DIST,
 	openReleaseCd,
@@ -77,7 +77,7 @@ type Fixtures = Readonly<{
 	githubWorld: typeof import("../../packages/providers/cloud/github/test/support/world.ts").githubWorld;
 	TOKEN: string;
 	npm: typeof import("../../packages/providers/cloud/npm/test/support/world.ts");
-	signer: typeof import("../../packages/cd/core/src/provenance/signer.ts");
+	signer: typeof import("../../packages/providers/cd/npm-signer/src/index.ts");
 	sigstore: typeof import("../../packages/cd/core/test/provenance/sigstore-fixture.ts");
 }>;
 let fx: Fixtures;
@@ -219,7 +219,9 @@ describe.skipIf(!built)(
 				npm: await import(
 					"../../packages/providers/cloud/npm/test/support/world.ts"
 				),
-				signer: await import("../../packages/cd/core/src/provenance/signer.ts"),
+				signer: await import(
+					"../../packages/providers/cd/npm-signer/src/index.ts"
+				),
 				sigstore: await import(
 					"../../packages/cd/core/test/provenance/sigstore-fixture.ts"
 				),

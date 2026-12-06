@@ -44,7 +44,7 @@ const base = {
 	organization: "Hobo-Labs",
 	repository: "HoBo",
 	revision,
-	rootDirectory: "packages/providers/ci/vercel",
+	rootDirectory: "apps/relay",
 	environment: "production",
 } as const;
 const queue = { topic: "hobo-ci", entry: "api/queue.ts" };
@@ -201,7 +201,7 @@ function fixture(
 					id: "prj_123",
 					name: "hobo-ci",
 					accountId: options.wrongProject ? "team_wrong" : "team_123",
-					rootDirectory: "packages/providers/ci/vercel",
+					rootDirectory: "apps/relay",
 					...(options.productionTrack
 						? {
 								targets: {

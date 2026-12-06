@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
 import type { DataTable } from "@cucumber/cucumber";
 import { monthStartMs } from "../../../../packages/ci/core/src/runner-order/spend.js";
-import {
-	type HostedRunnerProvider,
-	isHostedRunnerProvider,
-} from "../../../../packages/ci/core/src/runner-order/providers.js";
+import { type HostedRunnerProvider } from "../../../../packages/ci/core/src/runner-order/providers.js";
+import { isHostedRunnerProvider } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
 import { InMemorySpendReader } from "../../../../packages/ci/core/src/runner-order/testing.js";
 import {
 	DepotUsageReader,

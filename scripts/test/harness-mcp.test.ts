@@ -26,10 +26,7 @@ describe("harness MCP configs", () => {
 	});
 
 	it("default the general relay to the production origin the HoBo CD pipeline deploys the relay to", () => {
-		const yard = readFileSync(
-			join(root, "packages/providers/ci/vercel/deploy/yard.ts"),
-			"utf8",
-		);
+		const yard = readFileSync(join(root, "apps/relay/deploy/yard.ts"), "utf8");
 		const deployed = yard.match(/productionOrigin: "([^"]+)"/u)?.[1];
 		assert.ok(deployed);
 		assert.equal(

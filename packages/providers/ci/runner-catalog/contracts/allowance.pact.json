@@ -1,0 +1,67 @@
+{
+	"consumer": {
+		"name": "HoBo CI allocation policy"
+	},
+	"provider": {
+		"name": "Hosted runner catalog"
+	},
+	"interactions": [
+		{
+			"type": "Synchronous/Messages",
+			"description": "scale a Blacksmith 8-vCPU runner against base minutes",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"provider": "blacksmith",
+						"runsOn": "blacksmith-8vcpu-ubuntu-2404",
+						"remainingBaseMinutes": 120
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"runnerMinutes": 30
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "leave a 2-vCPU Depot allowance at its base rate",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"provider": "depot",
+						"runsOn": "depot-ubuntu-24.04",
+						"remainingBaseMinutes": 120
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"runnerMinutes": 120
+						}
+					}
+				}
+			]
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "4.0"
+		}
+	}
+}

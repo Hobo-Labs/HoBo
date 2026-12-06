@@ -2,12 +2,15 @@ import { readFileSync } from "node:fs";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
+	DEFAULT_RUNNER_ORDER,
+	parseRunnerOrder,
+} from "../../../providers/ci/gh-actions/src/runner-order-catalog.js";
+import {
 	RunnerRouteDecisionSchema,
 	type RunnerRouteRequest,
 	RunnerRouteRequestSchema,
 } from "../src/_generated/runner_route_pb.js";
 import {
-	DEFAULT_RUNNER_ORDER,
 	decideRunnerRoute,
 	describeDecision,
 	describeSkip,
@@ -15,7 +18,6 @@ import {
 	NO_ROUTE_FACTS,
 	noRunnerReason,
 	type ParsedRunnerOrder,
-	parseRunnerOrder,
 	providerHealthKey,
 	type RouteFacts,
 	RUNNER_SKIP_REASONS,

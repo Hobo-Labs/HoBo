@@ -18,6 +18,9 @@
 		"./wasi-keyvalue-store": {
 			"types": "./src/generated/local-services/interfaces/wasi-keyvalue-store.d.ts"
 		},
+		"./keyvalue": {
+			"types": "./src/generated/keyvalue-guest/interfaces/hobo-keyvalue-store.d.ts"
+		},
 		"./wasi-blobstore": {
 			"types": "./src/generated/local-services/interfaces/wasi-blobstore-blobstore.d.ts"
 		},
@@ -35,7 +38,7 @@
 		"access": "public"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"codegen": "tsx scripts/generate-bindings.ts",

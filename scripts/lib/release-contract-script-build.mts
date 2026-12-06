@@ -1,6 +1,7 @@
 export const RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS = [
 	"@hobo/redaction",
-	"@hobo/cd-core",
+	"@hobo/cd-release",
+	"@hobo/economics-broker",
 ] as const;
 
 export function releaseContractScriptTurboFilters(): readonly string[] {

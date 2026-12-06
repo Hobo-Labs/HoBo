@@ -4,24 +4,6 @@ package hobo.manifest.capability;
 
 import "capability_requirement.proto";
 
-// Capability profile descriptors — the semantic layer between a Bindle
-// primitive (`data`) and a hosted product (`Neon Claimable Postgres`).
-//
-// The first-party catalog serialized against this schema is
-// STANDARD_CAPABILITY_PROFILES. Its identity is checkable: the registry digest
-// computed over the parsed catalog is
-// sha256:34d2dba5a7e4f8808307e26150b4291a62b76181c9964e911500de50e7ddced1,
-// and twelve golden offers under packages/recipes/test/golden/ carry that
-// value as `profileRegistryDigest`. test/round-trip.test.ts round-trips this
-// catalog through this schema and recomputes it.
-//
-// That digest is computed with JSON.stringify, which omits an `undefined`
-// property and emits `[]` for an empty array. So for this schema an absent
-// enum_values and an empty enum_values are DIFFERENT VALUES with DIFFERENT
-// DIGESTS. A bare `repeated string enum_values` here would decode absent as
-// empty and change the digest of a catalog nobody edited. That is why
-// enum_values, conflicts_with and requires are StringList and not repeated.
-
 // Maturity and value kinds travel as strings whose vocabulary is closed in
 // capability_profile.cue, matching the rest of this repo's data-models. A
 // proto3 enum would add an "unspecified" zero value, and a descriptor whose

@@ -269,6 +269,13 @@ describe("hobo broker — the Conductor on the CLI", () => {
 		} as never);
 		expect(init.ok).toBe(true);
 		expect(init.code).toBe("HOBO_BROKER_CONFIG_INIT");
+		expect(
+			initStation({
+				hoboHome: project,
+				name: "local",
+				importRailDocPath: join(project, "hobo.broker.json"),
+			}).activatedRailHash,
+		).toBeTruthy();
 
 		// SAFETY: assertion required at this I/O or test boundary.
 		const summary = await command.run({

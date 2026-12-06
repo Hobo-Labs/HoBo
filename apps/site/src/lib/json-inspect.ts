@@ -15,17 +15,6 @@ export type JsonValue =
 
 export type JsonObject = { readonly [key: string]: JsonValue };
 
-export interface DebugFields {
-	readonly [key: string]:
-		| string
-		| number
-		| boolean
-		| null
-		| readonly string[]
-		| DebugFields
-		| undefined;
-}
-
 export type Inspectable =
 	| JsonValue
 	| bigint

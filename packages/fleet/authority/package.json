@@ -23,8 +23,8 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/secrets-infisical": "workspace:*",
 		"@hobo/secrets-openbao": "workspace:*",
+		"@hobo/fleet-signin": "workspace:*",
 		"@hobo/fleet-connectivity": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
@@ -41,7 +41,7 @@
 		"vitest": "^4.1.9"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",

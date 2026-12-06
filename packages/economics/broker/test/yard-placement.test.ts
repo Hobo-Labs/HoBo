@@ -1,3 +1,7 @@
+import { useProviderRegions } from "../../../../scripts/test/fixtures/provider-region-scope.js";
+
+useProviderRegions();
+
 import { describe, expect, it } from "vitest";
 import {
 	BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
@@ -9,6 +13,7 @@ import {
 	LOCAL_HOST_PROVIDER_ID,
 	localYardInstance,
 	matchYard,
+	parseBindleDeploymentRequest,
 	planYardGeneration,
 	resolveBindleDeployment,
 	YARD_EVENTS,
@@ -16,8 +21,29 @@ import {
 } from "../src/index.js";
 import { createLocalHostCatalog } from "../src/local-host.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
+import { placementYard } from "./support/placement-yard.js";
 
 describe("yard-first placement", () => {
+	it("uses the declared environment in a parsed deployment request", async () => {
+		const request = parseBindleDeploymentRequest({
+			schemaVersion: BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
+			requestId: "place-canary",
+			bindleName: "shop",
+			spendEstimateUsd: 0,
+			yard: { selectionMode: "compatible" },
+			camp: { layout: { env: "prod", envType: "canary" } },
+		});
+		const result = await resolveBindleDeployment(request, {
+			brokerId: "broker:test",
+			authorizeLocalHosting: approveLocalHosting,
+			catalog: createLocalHostCatalog(),
+		});
+		expect(result.outcome).toBe("resolved");
+		expect(result.receipt?.selectedCampId).toBe(
+			`${result.receipt?.selectedYardId}/camp:canary`,
+		);
+	});
+
 	it("matches an existing ready yard before generating", async () => {
 		const catalog = createLocalHostCatalog();
 		const yard = localYardInstance({
@@ -32,8 +58,8 @@ describe("yard-first placement", () => {
 
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			providerId: LOCAL_HOST_PROVIDER_ID,
-			yardId: "yard:local-main",
+
+			yard: placementYard("yard:local-main", LOCAL_HOST_PROVIDER_ID),
 			selectionMode: "compatible",
 			resources: [
 				{ resourceId: "api", port: "hobo:http-service", features: [] },
@@ -154,6 +180,8 @@ describe("yard-first placement", () => {
 
 	it("parses deployment request schema", () => {
 		const req = buildDeploymentRequestFromParts({
+			yard: placementYard("local"),
+			selectionMode: "compatible-or-generate",
 			bindleName: "x",
 			resources: [],
 		});

@@ -1,11 +1,19 @@
 import type { z } from "zod";
 import {
-	type AgentConfigDocumentSchema,
 	type AgentMode,
+	agentConfigBoundary,
 	agentPolicies,
-	parseAgentConfig,
+	DEFAULT_COMMIT_IDENTITY,
 } from "../../src/config.js";
 
+const { schema: AgentConfigDocumentSchema, parse: parseAgentConfig } =
+	agentConfigBoundary({
+		engineKinds: ["test"],
+		credentialRef: /^env:[A-Z][A-Z0-9_]*$/,
+		protectedPaths: [".github/**"],
+		identity: DEFAULT_COMMIT_IDENTITY,
+		checkEngine() {},
+	});
 type Document = z.input<typeof AgentConfigDocumentSchema>;
 /** The policy blocks a test may override; everything else takes its default. */
 export type PolicyOverrides = Pick<Document, "queue" | "resolution" | "budget">;
@@ -14,7 +22,7 @@ export function testConfig(mode: AgentMode, overrides: PolicyOverrides = {}) {
 	return parseAgentConfig(
 		JSON.stringify({
 			mode,
-			engines: [{ id: "m", kind: "gateway", model: "openai/gpt-5.1" }],
+			engines: [{ id: "m", kind: "test", model: "test-model" }],
 			...overrides,
 		}),
 	);

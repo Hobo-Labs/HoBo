@@ -17,7 +17,7 @@ export function hashBindingSecret(secret: string): string {
 	return createHash("sha256").update(secret, "utf8").digest("hex");
 }
 
-const githubJobKeySchema = z.strictObject({
+const workflowJobKeySchema = z.strictObject({
 	kind: z.literal("github-job"),
 	accountId: z.string().min(1),
 	engineId: z.string().min(1),
@@ -36,7 +36,7 @@ export const startFenceRequestSchema = z.strictObject({
 	runnerName: z.string().min(1),
 	profileId: z.string().min(1),
 	executionKey: z.strictObject({
-		githubJob: githubJobKeySchema,
+		workflowJob: workflowJobKeySchema,
 	}),
 });
 
@@ -49,7 +49,7 @@ export function parseStartFenceRequest(input: unknown) {
 export type VerifiedGithubAssignment = {
 	runnerName: string;
 	accountId: string;
-	executionKey: { githubJob: z.infer<typeof githubJobKeySchema> };
+	executionKey: { workflowJob: z.infer<typeof workflowJobKeySchema> };
 };
 
 export type GithubAssignmentLookup = {
@@ -87,8 +87,8 @@ export async function authorizeStartFence(
 		return { ok: false, reason: "runner name mismatch" };
 	if (verified.accountId !== body.accountId)
 		return { ok: false, reason: "assignment account mismatch" };
-	const claimed = body.executionKey.githubJob;
-	const actual = verified.executionKey.githubJob;
+	const claimed = body.executionKey.workflowJob;
+	const actual = verified.executionKey.workflowJob;
 	if (
 		claimed.accountId !== actual.accountId ||
 		claimed.engineId !== actual.engineId ||

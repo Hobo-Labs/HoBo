@@ -12,7 +12,7 @@ const exec = promisify(execFile);
 const bin = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
 
 describe("canonical starter through real self-hosted deployment", () => {
-	it.for(["fullstack"])(
+	it.for(["starter.cli.fullstack"])(
 		"new → codegen → build → packaged up → HTTP → down for %s",
 		{ timeout: 300_000 },
 		async (template, { expect }) => {

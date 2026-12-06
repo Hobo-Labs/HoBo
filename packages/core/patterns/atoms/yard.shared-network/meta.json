@@ -8,9 +8,10 @@
 	"requires": [],
 	"provides": ["yard.topology", "yard.network"],
 	"params": {
-		"required": ["name"],
+		"required": ["name", "envType"],
 		"properties": {
 			"name": { "type": "string", "minLength": 1 },
+			"envType": { "type": "string", "minLength": 1 },
 			"provider": { "type": "string", "default": "local" },
 			"campName": { "type": "string", "default": "web" },
 			"network": { "type": "string", "default": "shared" }

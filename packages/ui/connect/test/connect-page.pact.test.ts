@@ -1,12 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-
-import {
-	type ConnectFlow,
-	DEFAULT_SECRET_STORES,
-	startConnectPage,
-} from "../src/index.js";
+import { type ConnectFlow, startConnectPage } from "../src/index.js";
+import { consent, stores } from "./support/consent.js";
 
 // Provider verification for contracts/pacts/connect-page.pact.json: each
 // interaction is replayed against a real connect page server in the stated
@@ -31,24 +27,17 @@ const pact: { readonly interactions: readonly Interaction[] } = JSON.parse(
 	),
 );
 
-// Provider state "a GitHub connection waiting for a secret store".
 function waitingForStore(): ConnectFlow {
 	return {
 		initial: {
 			kind: "choose-secret-store",
-			provider: "github",
-			stores: DEFAULT_SECRET_STORES,
+			provider: "forge",
+			stores,
 		},
 		async onAction(action, params) {
-			if (action === "connect.chooseStore" && params.store === "infisical")
+			if (action === "connect.chooseStore" && params.store === "team-vault")
 				return {
-					step: {
-						kind: "create-github-app",
-						provider: "github",
-						appName: "HoBo CI",
-						owner: "octo-org",
-						store: "infisical",
-					},
+					step: consent("forge"),
 				};
 			throw new Error(`unexpected ${action}`);
 		},

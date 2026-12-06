@@ -77,7 +77,7 @@ Usage:
 
 Start here:
   hobo doctor             Check local readiness and next steps
-  hobo new my-app -t api  Scaffold an offline app
+  hobo new my-app -t starter.cli.api  Scaffold an offline app
   cd my-app && hobo dev --once
 
 Global flags:
@@ -219,6 +219,19 @@ describe("HoBo CLI shell", () => {
 			expect((envelope.context as { cwd: string }).cwd).toBe(cwd);
 			// SAFETY: `expect((envelope.context as { projectDir: string }).projectDir).toBe(cwd);` is required at this I/O or test boundary.
 			expect((envelope.context as { projectDir: string }).projectDir).toBe(cwd);
+		});
+	});
+
+	it("reports the missing plan runtime in human and quiet output", async () => {
+		await withBindle(async (cwd) => {
+			const human = await runHobo(["plan"], { cwd });
+			expect(human.exitCode).toBe(1);
+			expect(human.stdout).toContain("not_implemented");
+
+			const quiet = await runHobo(["plan", "-q"], { cwd });
+			expect(quiet.exitCode).toBe(1);
+			expect(quiet.stdout).toBe("");
+			expect(quiet.stderr).toContain("composed @hobo/cli binary");
 		});
 	});
 
@@ -399,9 +412,9 @@ describe("HoBo CLI shell", () => {
 							injectedContext = context as { buildId: string };
 							return {
 								ok: true,
-								status: "not_implemented",
-								code: "HOBO_CLI_STUB",
-								message: "plan is not yet implemented",
+								status: "ok",
+								code: "HOBO_OK",
+								message: "Resolved the plan context",
 								data: {
 									// SAFETY: `contextBuildId: (context as { buildId: string }).buildId,` is required at this I/O or test boundary.
 									contextBuildId: (context as { buildId: string }).buildId,

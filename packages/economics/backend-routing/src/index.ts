@@ -5,6 +5,12 @@ export {
 	createAtomicObjectJournalReplica,
 } from "./atomic-object-journal.js";
 export {
+	BudgetRouterError,
+	type BudgetRoutingDecision,
+	type BudgetServiceOffer,
+	selectBudgetTarget,
+} from "./budget-target.js";
+export {
 	type ContinuityFleetPlan,
 	type ContinuityRequest,
 	type ContinuityShortfall,

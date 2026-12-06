@@ -19,6 +19,7 @@ import { z } from "zod";
 import { createControlAuthenticator } from "../src/control-auth.js";
 import { createRelayHandler } from "../src/http-handler.js";
 import { createNodeRelayHandler } from "../src/node-http.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import {
 	createRelayMcp,
 	isRelayMcpPath,
@@ -159,7 +160,7 @@ async function setup(
 	overrides: Partial<RelayMcpOptions> & Pick<RelayMcpOptions, "sessions">,
 	hooks: StoreHooks = {},
 ) {
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	const configuration = twoAccounts();
 	const { revision } = await store.configure(configuration, 0, NOW);
 	const [accountA, accountB] = configuration.accounts;

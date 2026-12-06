@@ -23,7 +23,7 @@ import {
 	BETTER_AUTH_CLAIMS_MAPPING_VERSION,
 	BetterAuthClaimsError,
 	type BetterAuthClaimsErrorCode,
-} from "@hobo/identity-auth-adapter-contract";
+} from "@hobo/identity-better-auth-contract";
 import {
 	isJsonBoolean,
 	isJsonNumber,

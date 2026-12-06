@@ -13,14 +13,10 @@ export const file_agent: GenFile = /*@__PURE__*/
   fileDesc("CgthZ2VudC5wcm90bxINaG9iby5jaS5hZ2VudCKBAgoLQWdlbnRDb25maWcSDAoEbW9kZRgBIAEoCRIrCgdlbmdpbmVzGAIgAygLMhouaG9iby5jaS5hZ2VudC5BZ2VudEVuZ2luZRIpCgVxdWV1ZRgDIAEoCzIaLmhvYm8uY2kuYWdlbnQuUXVldWVQb2xpY3kSMwoKcmVzb2x1dGlvbhgEIAEoCzIfLmhvYm8uY2kuYWdlbnQuUmVzb2x1dGlvblBvbGljeRIqCgZidWRnZXQYBSABKAsyGi5ob2JvLmNpLmFnZW50LkFnZW50QnVkZ2V0EisKBmNvbW1pdBgGIAEoCzIbLmhvYm8uY2kuYWdlbnQuQ29tbWl0UG9saWN5IkAKDENvbW1pdFBvbGljeRIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhMKC3NpZ25pbmdfa2V5GAMgASgJIlwKC0FnZW50RW5naW5lEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDQoFbW9kZWwYAyABKAkSEgoKY3JlZGVudGlhbBgEIAEoCRIQCghiYXNlX3VybBgFIAEoCSKKAQoLUXVldWVQb2xpY3kSEQoJbWF4X2RlcHRoGAEgASgNEhYKDm1heF9iYXRjaF9zaXplGAIgASgNEhgKEG1heF93YWl0X21pbnV0ZXMYAyABKA0SFwoPcHJpb3JpdHlfbGFiZWxzGAQgAygJEg4KBnJvbGx1cBgFIAEoCBINCgVsYWJlbBgGIAEoCSLdAQoQUmVzb2x1dGlvblBvbGljeRIXCg9wcm90ZWN0ZWRfcGF0aHMYASADKAkSHAoUbWF4X2NvbmZsaWN0ZWRfZmlsZXMYAiABKA0SHAoUbWF4X2NvbmZsaWN0X3JlZ2lvbnMYAyABKA0SFgoObWF4X2ZpbGVfYnl0ZXMYBCABKA0SFgoObWluX2NvbmZpZGVuY2UYBSABKAESFQoNY29udGV4dF9saW5lcxgGIAEoDRITCgttYXhfcmVwYWlycxgHIAEoDRIYChBzdHJ1Y3R1cmVkX21lcmdlGAggASgIIpkBCgtBZ2VudEJ1ZGdldBIYChBtYXhfaW5wdXRfdG9rZW5zGAEgASgNEhkKEW1heF9vdXRwdXRfdG9rZW5zGAIgASgNEhoKEm1heF90b2tlbnNfcGVyX2RheRgDIAEoBBIXCg90aW1lb3V0X3NlY29uZHMYBCABKA0SIAoYbWF4X3Jlc29sdXRpb25zX3Blcl90aWNrGAUgASgNItMBCgpRdWV1ZUVudHJ5Eg4KBm51bWJlchgBIAEoDRIQCghoZWFkX3NoYRgCIAEoCRIQCghoZWFkX3JlZhgDIAEoCRIQCghiYXNlX3JlZhgEIAEoCRIQCghwb3NpdGlvbhgFIAEoDRITCgtlbnF1ZXVlZF9hdBgGIAEoCRIOCgZsYWJlbHMYByADKAkSEgoKZGVwZW5kc19vbhgIIAMoDRIVCg1jaGFuZ2VkX3BhdGhzGAkgAygJEgwKBGZvcmsYCiABKAgSDwoHc3RhcnRlZBgLIAEoCCKIAQoNUXVldWVTbmFwc2hvdBISCgpyZXBvc2l0b3J5GAEgASgJEhAKCGJhc2VfcmVmGAIgASgJEhAKCGJhc2Vfc2hhGAMgASgJEhMKC29ic2VydmVkX2F0GAQgASgJEioKB2VudHJpZXMYBSADKAsyGS5ob2JvLmNpLmFnZW50LlF1ZXVlRW50cnkiTAoLUGFpclZlcmRpY3QSDQoFZmlyc3QYASABKA0SDgoGc2Vjb25kGAIgASgNEg8KB3ZlcmRpY3QYAyABKAkSDQoFcGF0aHMYBCADKAkiHAoJUGxhbkJhdGNoEg8KB251bWJlcnMYASADKA0iQAoOUGxhblJlc29sdXRpb24SDgoGbnVtYmVyGAEgASgNEg8KB2FnYWluc3QYAiADKA0SDQoFcGF0aHMYAyADKAkivgEKCVF1ZXVlUGxhbhISCgpyZXBvc2l0b3J5GAEgASgJEhAKCGJhc2Vfc2hhGAIgASgJEg0KBW9yZGVyGAMgAygNEikKB2JhdGNoZXMYBCADKAsyGC5ob2JvLmNpLmFnZW50LlBsYW5CYXRjaBIyCgtyZXNvbHV0aW9ucxgFIAMoCzIdLmhvYm8uY2kuYWdlbnQuUGxhblJlc29sdXRpb24SDQoFbW92ZWQYBiADKA0SDgoGZGlnZXN0GAcgASgJIjkKClRva2VuVXNhZ2USFAoMaW5wdXRfdG9rZW5zGAEgASgEEhUKDW91dHB1dF90b2tlbnMYAiABKAQibQoMUmVzb2x2ZWRGaWxlEgwKBHBhdGgYASABKAkSDwoHcmVnaW9ucxgCIAEoDRISCgpjb25maWRlbmNlGAMgASgBEhYKDmNvbnRlbnRfc2hhMjU2GAQgASgJEhIKCnN0cnVjdHVyZWQYBSABKAgi+QIKClJlc29sdXRpb24SCwoDa2V5GAEgASgJEhIKCnJlcG9zaXRvcnkYAiABKAkSDgoGbnVtYmVyGAMgASgNEhAKCG91cnNfc2hhGAQgASgJEhIKCnRoZWlyc19zaGEYBSABKAkSDwoHb3V0Y29tZRgGIAEoCRIOCgZyZWFzb24YByABKAkSKgoFZmlsZXMYCCADKAsyGy5ob2JvLmNpLmFnZW50LlJlc29sdmVkRmlsZRIRCgllbmdpbmVfaWQYCSABKAkSDQoFbW9kZWwYCiABKAkSKAoFdXNhZ2UYCyABKAsyGS5ob2JvLmNpLmFnZW50LlRva2VuVXNhZ2USEgoKY29tbWl0X3NoYRgMIAEoCRIVCg1wdWJsaXNoZWRfcmVmGA0gASgJEg8KB3JlcGFpcnMYDiABKAkSDwoHYXR0ZW1wdBgPIAEoDRIuCgdyZWdpb25zGBAgAygLMh0uaG9iby5jaS5hZ2VudC5SZWNvcmRlZFJlZ2lvbiI9Cg5SZWNvcmRlZFJlZ2lvbhIXCg9jb25mbGljdF9zaGEyNTYYASABKAkSEgoKcmVzb2x1dGlvbhgCIAEoCSLWAQoKQWdlbnRFdmVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEgoKAmF0GAMgASgJEhIKCnJlcG9zaXRvcnkYBCABKAkSJgoEcGxhbhgFIAEoCzIYLmhvYm8uY2kuYWdlbnQuUXVldWVQbGFuEi0KCnJlc29sdXRpb24YBiABKAsyGS5ob2JvLmNpLmFnZW50LlJlc29sdXRpb24SDwoHbnVtYmVycxgHIAMoDRIQCghoZWFkX3NoYRgIIAEoCRIUCgxjaGVja3Nfc3RhdGUYCSABKAliBnByb3RvMw");
 
 /**
- * The authored `agent` block of `.hobo/ci.json`. It holds references only: a
- * credential is named (`env:NAME`, `github-secret:NAME`), never written here.
- *
  * @generated from message hobo.ci.agent.AgentConfig
  */
 export type AgentConfig = Message<"hobo.ci.agent.AgentConfig"> & {
   /**
-   * "observe" records plans and resolutions and changes nothing on GitHub.
    * "suggest" pushes candidate refs and comments; "apply" updates PR branches.
    *
    * @generated from field: string mode = 1;
@@ -79,9 +75,6 @@ export type CommitPolicy = Message<"hobo.ci.agent.CommitPolicy"> & {
   email: string;
 
   /**
-   * A reference ("env:NAME", "github-secret:NAME") to an unencrypted ed25519
-   * key; empty leaves commits unsigned.
-   *
    * @generated from field: string signing_key = 3;
    */
   signingKey: string;
@@ -104,8 +97,6 @@ export type AgentEngine = Message<"hobo.ci.agent.AgentEngine"> & {
   id: string;
 
   /**
-   * "gateway" | "openai" | "anthropic" | "google" | "openai-compatible" | "harness"
-   *
    * @generated from field: string kind = 2;
    */
   kind: string;
@@ -118,15 +109,11 @@ export type AgentEngine = Message<"hobo.ci.agent.AgentEngine"> & {
   model: string;
 
   /**
-   * "env:NAME" or "github-secret:NAME"; empty selects the provider default.
-   *
    * @generated from field: string credential = 4;
    */
   credential: string;
 
   /**
-   * Only for "openai-compatible": an https origin plus path.
-   *
    * @generated from field: string base_url = 5;
    */
   baseUrl: string;

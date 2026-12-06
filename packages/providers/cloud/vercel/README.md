@@ -227,14 +227,9 @@ means absent, and the Resource Definition decides what an unset `framework` or
 
 ### The default Yard
 
-A Yard declares what **can** be allocated on a provider. It is not a mapping,
-not a pool, and not a record of what an app uses, which is why the catalog holds
-an array per slot: a slot may list several offerings and selection (ADR-0151)
-picks among them later. `vercelYardSpec()` returns
-`{ provider: "vercel", regions, bindings }` where `bindings` is the flat row
-array sorted by `(profile, productId, connectivityId)` — the same canonical
-order `@hobo/yards` imposes, so the hand-off is byte-stable. This is a layer-2
-adapter: it emits raw rows and never imports `@hobo/yards`.
+Import `Yard` from `@hobo/yard-vercel` to add a Vercel deployment target to a Station. It carries Alchemy mappings for a service or API deployment, a project, and a domain alias. Supply `runtime: { client, resolveCredential }` when constructing the Yard or provide the `VercelYardRuntime` Effect service to its provider layer. The service mapper receives the project, artifact digest and credential locator in `VercelServiceDeploymentProps`. The provider resolves credentials at deployment time.
+
+`Catalog()` from the same entry point returns the inventory of offered slots. `vercelYardSpec()` returns its regions and rows sorted by profile, product and connectivity. A slot can advertise several offerings for later selection.
 
 `regions` defaults to Vercel's documented default function region (`iad1`). An
 empty or malformed region list is refused (`VERCEL_YARD_REGIONS_EMPTY`,

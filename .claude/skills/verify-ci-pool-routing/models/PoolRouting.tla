@@ -18,7 +18,7 @@
 (* in use every pool is an equal: a pick                                   *)
 (* draws a ticket out of the tier's free slots, every ticket being a       *)
 (* possible draw. With no admissible free slot the job goes to             *)
-(* GitHub-hosted. A dispatch or pin of `boat` routes exactly as `auto`.    *)
+(* GitHub-hosted. Only current auto and batch modes are modeled.          *)
 (*                                                                         *)
 (* Between picks any observation can change, free slots can change, and    *)
 (* jobs finish. Mutation names a deliberately broken engine; the shipped   *)
@@ -37,10 +37,10 @@ CONSTANTS Agent37, Boat, Box, Trunk,  \* the registered pools, by runner label
 Order == IF Size = 4 THEN <<Agent37, Boat, Box, Trunk>> ELSE <<Boat, Box, Trunk>>
 Pools == {Order[i] : i \in 1..Len(Order)}
 Observations == {"healthy", "unproven-idle", "sampled-in", "sampled-out", "down"}
-\* auto, a dispatch or pin of boat, and a saturated PR batch's diversion.
-Modes == {"auto", "boat", "batch"}
+\* Current auto routing and a saturated PR batch's diversion.
+Modes == {"auto", "batch"}
 Mutations == {"none", "admit-down", "admit-sampled-out", "unproven-zero",
-              "probational-equal", "priority", "boat-pin", "double-count",
+              "probational-equal", "priority", "double-count",
               "off-by-one", "drop-box", "no-decrement", "batch-ladder", "matcher-always-empty",
               "cross-class"}
 
@@ -78,20 +78,19 @@ CheapestOf(standingOf(_)) ==
 RECURSIVE SumOver(_, _)
 SumOver(W, k) == IF k = 0 THEN 0 ELSE SumOver(W, k - 1) + W[Order[k]]
 
-InClass(p) == Mutation = "cross-class" \/ Class(p) = CheapestOf(Standing)
-
 SlotsIn(standingOf(_), inClass(_), tier) ==
     SumOver([p \in Pools |-> IF standingOf(p) = tier /\ inClass(p) THEN free[p] ELSE 0], Len(Order))
 
-Tier == IF SlotsIn(Standing, InClass, "proven") > 0 THEN "proven" ELSE "probational"
-
-\* Tickets a pool holds. "double-count" is Boat observed twice under one label.
+\* Tickets a pool holds, with the engine's cheapest class and tier computed
+\* once per state. "double-count" is Boat observed twice under one label.
 Weight ==
-    LET tier == Tier IN
-    [p \in Pools |->
-        IF Standing(p) # tier \/ ~InClass(p) \/ free[p] <= 0 THEN 0
-        ELSE IF Mutation = "double-count" /\ p = Boat THEN 2 * free[p]
-        ELSE free[p]]
+    LET cheapest == CheapestOf(Standing)
+        inClass(p) == Mutation = "cross-class" \/ Class(p) = cheapest
+        tier == IF SlotsIn(Standing, inClass, "proven") > 0 THEN "proven" ELSE "probational"
+    IN [p \in Pools |->
+            IF Standing(p) # tier \/ ~inClass(p) \/ free[p] <= 0 THEN 0
+            ELSE IF Mutation = "double-count" /\ p = Boat THEN 2 * free[p]
+            ELSE free[p]]
 
 \* Prefix sums of the weights, PrefixOf(w)[k] for the first k pools.
 PrefixOf(w) == [k \in 0..Len(Order) |-> SumOver(w, k)]
@@ -107,9 +106,7 @@ FirstIn(w) == Order[CHOOSE k \in 1..Len(Order) :
 \* The engine's decision for a request mode and a ticket, given the weights
 \* and their prefix sums (computed once per state by the callers below).
 ChooseIn(w, pre, m, t) ==
-    IF Mutation = "boat-pin" /\ m = "boat"
-        THEN IF free[Boat] > 0 THEN Boat ELSE "hosted"
-    ELSE IF pre[Len(Order)] = 0 THEN "hosted"
+    IF pre[Len(Order)] = 0 THEN "hosted"
     ELSE IF Mutation = "priority" THEN FirstIn(w)
     ELSE IF Mutation = "batch-ladder" /\ m = "batch" THEN FirstIn(w)
     ELSE OwnerIn(pre, t)
@@ -226,7 +223,6 @@ ProvenFirst == SpecSlots("proven") > 0 => LET c == Choices IN \A out \in c : out
 WithinCapacity == \A p \in Pools : free[p] >= 0 /\ free[p] + running[p] <= Cap
 HostedOnlyWhenNoCapacity == "hosted" \in Choices => ~SpecCapacity
 SelfHostedWhenCapacity == SpecCapacity => Choices \subseteq Pools
-BoatIsAuto == ChoicesFor("boat") = ChoicesFor("auto")
 PriceClassKept == LET c == Choices IN \A out \in c \cap Pools : Class(out) = SpecClass
 BatchIsAuto == ChoicesFor("batch") = ChoicesFor("auto")
 

@@ -34,8 +34,8 @@ Camps are declared where the repository declares them, and a CD command reads
 them from the files it is given (`--yard`, `HOBO_CD_TOPOLOGY`; both take a
 comma-separated list, the environment's first):
 
-- a **Yard module**: `export default yard(...)` from `@hobo/yards`, such as the
-  CI relay's [`packages/providers/ci/vercel/deploy/yard.ts`](../../packages/providers/ci/vercel/deploy/yard.ts)
+- a **Yard module** that default-exports its configured provider Yard, such as the
+  CI relay's [`apps/relay/deploy/yard.ts`](../../apps/relay/deploy/yard.ts)
   (Camps `hobo-ci-relay/hobo-ci-relay/preview` and
   `hobo-ci-relay/hobo-ci-relay/production`);
 - a **delivery module** that also exports `yards` (Yards) and/or `camps`
@@ -97,7 +97,7 @@ declaration by `canonicalManifestHash`, the digest the build records (`hobo` bui
 
 `pipeline apply --file <module>` also reads the module it applies as topology.
 Every export is parsed once with the generated `cd_topology.proto` schemas
-(`data-models/`); a malformed record, a Yard that is not a `@hobo/yards` Yard,
+(`data-models/`); a malformed record, a Yard export without the configured provider implementation,
 a Camp declared for another Station or the same Camp declared twice refuses
 the whole command before the journal opens. Other exports of a Yard module are
 not topology and are ignored here.
@@ -157,10 +157,10 @@ hobo deploy freight show hobo-ci-relay@1
 hobo deploy freight timeline hobo-ci-relay@1
 hobo deploy freight yank hobo-ci-relay@1 --reason cve-2026-0001
 hobo deploy freight approve hobo-ci-relay@1 --camp hobo-ci-relay/hobo-ci-relay/production --reason hotfix --ttl-ms 3600000
-hobo deploy source define --file packages/providers/ci/vercel/deploy/delivery.ts
+hobo deploy source define --file apps/relay/deploy/delivery.ts
 hobo deploy source list
 hobo deploy source poll hobo-ci-relay
-hobo deploy pipeline apply --file packages/providers/ci/vercel/deploy/delivery.ts --yard packages/providers/ci/vercel/deploy/yard.ts
+hobo deploy pipeline apply --file apps/relay/deploy/delivery.ts --yard apps/relay/deploy/yard.ts
 hobo deploy pipeline apply --file packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy pipeline show hobo-ci-relay
 hobo deploy pipeline graph hobo-ci-relay
@@ -168,12 +168,12 @@ hobo deploy pipeline list
 hobo deploy window define --file change-window.json
 hobo deploy window list
 hobo deploy window override weekend-freeze --camp hobo-ci-relay/hobo-ci-relay/production --reason incident-fix --ttl-ms 3600000
-hobo deploy promote hobo-ci-relay@1 --camp hobo-ci-relay/hobo-ci-relay/preview --pipeline hobo-ci-relay --node preview --strategy all-at-once --yard packages/providers/ci/vercel/deploy/yard.ts
-hobo deploy promote hobo-ci-relay@1 --camp hobo-ci-relay/hobo-ci-relay/production --source-camp hobo-ci-relay/hobo-ci-relay/preview --propose --idempotency-key relay-production-1 --yard packages/providers/ci/vercel/deploy/yard.ts
-hobo deploy status --camp hobo-ci-relay/hobo-ci-relay/preview --limit 10 --yard packages/providers/ci/vercel/deploy/yard.ts
+hobo deploy promote hobo-ci-relay@1 --camp hobo-ci-relay/hobo-ci-relay/preview --pipeline hobo-ci-relay --node preview --strategy all-at-once --yard apps/relay/deploy/yard.ts
+hobo deploy promote hobo-ci-relay@1 --camp hobo-ci-relay/hobo-ci-relay/production --source-camp hobo-ci-relay/hobo-ci-relay/preview --propose --idempotency-key relay-production-1 --yard apps/relay/deploy/yard.ts
+hobo deploy status --camp hobo-ci-relay/hobo-ci-relay/preview --limit 10 --yard apps/relay/deploy/yard.ts
 hobo deploy logs --camp hobo-ci-relay/hobo-ci-relay/preview --limit 50
-hobo deploy rollback --camp hobo-ci-relay/hobo-ci-relay/production --reason slo-burn --to set-1 --idempotency-key rollback-1 --yard packages/providers/ci/vercel/deploy/yard.ts
-hobo deploy reconcile --camp hobo-ci-relay/hobo-ci-relay/preview --yard packages/providers/ci/vercel/deploy/yard.ts
+hobo deploy rollback --camp hobo-ci-relay/hobo-ci-relay/production --reason slo-burn --to set-1 --idempotency-key rollback-1 --yard apps/relay/deploy/yard.ts
+hobo deploy reconcile --camp hobo-ci-relay/hobo-ci-relay/preview --yard apps/relay/deploy/yard.ts
 hobo deploy preview create hobo-ci-relay@1 --source-camp hobo-ci-relay/hobo-ci-relay/preview --ttl-ms 86400000 --pipeline hobo-ci-relay --node preview --idempotency-key preview-42
 hobo deploy preview list
 hobo deploy verify show verification-1
@@ -188,7 +188,7 @@ hobo deploy publisher define --file trusted-publisher.json
 hobo deploy campset define --file packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy campset list
 hobo deploy camp list --campset hobo-ci-runner-fleet --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
-hobo deploy camp list --yard packages/providers/ci/vercel/deploy/yard.ts
+hobo deploy camp list --yard apps/relay/deploy/yard.ts
 hobo deploy camp show hobo-ci-runners/box --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy camp taint hobo-ci-runners/box --key maintenance --value disk-swap --effect no-place --reason disk-swap --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy camp untaint hobo-ci-runners/box --key maintenance --effect no-place --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
@@ -204,13 +204,13 @@ hobo deploy fanout rollback fanout-1 --reason pilot-failed
 hobo deploy failover list --camp hobo-ci-relay/hobo-ci-relay/production --limit 10
 hobo deploy failover approve failover-1
 hobo deploy rebalance --pipeline hobo-ci-runner-fleet --node fleet --reason drain-box --idempotency-key rebalance-1
-hobo deploy compliance show hobo-ci-relay/hobo-ci-relay/production --yard packages/providers/ci/vercel/deploy/yard.ts
+hobo deploy compliance show hobo-ci-relay/hobo-ci-relay/production --yard apps/relay/deploy/yard.ts
 hobo deploy hosting-status deployment-1
 hobo deploy hosting-resume deployment-1
 hobo deploy hosting-cancel deployment-1
 hobo deploy hosting-resume-mutation deployment-1
 hobo incident status --camp hobo-ci-relay/hobo-ci-relay/production
-hobo incident open --camp hobo-ci-relay/hobo-ci-relay/production --signal slo-burn --reason error-budget --yard packages/providers/ci/vercel/deploy/yard.ts
+hobo incident open --camp hobo-ci-relay/hobo-ci-relay/production --signal slo-burn --reason error-budget --yard apps/relay/deploy/yard.ts
 hobo serve cd --port 8791 --host 127.0.0.1 --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 ```
 
@@ -425,7 +425,7 @@ publisher: no `npm publish`, no `docker push`.
 How each family publishes:
 
 - **npm.** `scripts/release/publish-npm-sdk.mts` signs each staged tarball's
-  provenance keyless in the `release-npm` job (`@hobo/cd-core/provenance`
+  provenance keyless in the `release-npm` job (`@hobo/cd-npm-signer`
   `signNpmProvenance`: npm's GitHub Actions in-toto statement with the
   tarball's sha512 and sha256, a Fulcio certificate for the job's OIDC
   identity, a Rekor entry). The bundle is recorded next to its tarball as
@@ -440,7 +440,11 @@ How each family publishes:
   exports it as an OCI layout and records it; the realizer runs on a byte
   transport (`ociLatin1Transport`: binary bodies bypass the UTF-8 host
   transport) and pushes config and layers (monolithic up to 32 MiB, `CATALOG_OCI_CHUNK_BYTES`, chunked
-  past it), the manifest by digest with its exact bytes, then the tag. A
+  past it), the manifest by digest with its exact bytes, then the tag. GHCR
+  answers a ranged chunk `PATCH` over 4 MiB with HTTP 416 and serves no
+  upload-status `GET` (it answers 303 to its package page), so GHCR chunks
+  are 4 MiB (`CATALOG_OCI_GHCR_CHUNK_BYTES`; other registries keep 32 MiB)
+  and a 416 there restarts the upload session. A
   cross-repository mount from the toolchain image's repository is tried
   first; a mount GHCR or the token declines is uploaded. The digest recorded
   as Freight is the digest GHCR serves: the registry recomputes it from the
@@ -452,7 +456,10 @@ Remaining gaps and limits:
 - **Not yet run live.** Both publishers are proven offline against the
   providers' recorded registry worlds (`scripts/test/release-freight-realize.test.ts`);
   the first live npm publish still waits on `HOBO_NPM_PUBLISH` and the
-  hobodev `NPM_TOKEN`. The export refuses a Docker daemon older than 25
+  hobodev `NPM_TOKEN`. Until then the main train releases without npm: the
+  SDK publication gate passes only when `release-npm` was skipped with every
+  job it depends on green, and says so in the run summary
+  ([pipelines](../../docs/release/pipelines.md)). The export refuses a Docker daemon older than 25
   (`dockerOciSaveSupport`: older `docker save` writes no OCI layout). On a
   runner without the containerd image store, `docker save` writes
   uncompressed layers, so the pushed image is larger and its layers are not
@@ -526,7 +533,7 @@ Remaining gaps and limits:
   releases. Until a release index is published, a process host is adopted
   by hand once (`HOBO_CI_CONTROLLER_RELEASE` under the controller supervisor,
   packages/providers/ci/gh-actions/README.md); there is no `--adopt` for a runner
-  host's first Set (unlike the relay's `--adopt`, packages/providers/ci/vercel/README.md), so a
+  host's first Set (unlike the relay's `--adopt`, apps/relay/README.md), so a
   fresh host stays unplaced until its agent reports against one.
 - **`planning-declaration-missing`** on a runner fleet promotion: the Freight
   was ingested by hand, or the fleet's source was redefined after it

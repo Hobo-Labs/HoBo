@@ -17,6 +17,11 @@ import { it } from "vitest";
 import * as originalSqlite from "../../packages/data/eventstore-sqlite/src/index.js";
 import * as originalRuntime from "../../packages/runtime/core/src/index.js";
 import {
+	prepareRuntimeGroundingManifest,
+	vendorRuntimeGrounding,
+} from "../ci/vendor-runtime-grounding.mts";
+import { packageDirForName } from "../lib/workspace-packages.mts";
+import {
 	bundleSqliteSdk,
 	prepareSqliteSdkManifest,
 	SQLITE_SDK_BUNDLED_DIRS,
@@ -25,11 +30,6 @@ import {
 	applyScopeToManifest,
 	loadNpmScopeMap,
 } from "../release/npm-publish-scope.mts";
-import {
-	prepareRuntimeGroundingManifest,
-	vendorRuntimeGrounding,
-} from "../ci/vendor-runtime-grounding.mts";
-import { packageDirForName } from "../lib/workspace-packages.mts";
 
 const run = promisify(execFile);
 const root = join(import.meta.dirname, "../..");
@@ -37,6 +37,7 @@ const root = join(import.meta.dirname, "../..");
 it("packs SQLite and runtime SDKs with shared identity and usable declarations", async () => {
 	const temp = await mkdtemp(join(tmpdir(), "hobo-sqlite-sdk-"));
 	const consumer = join(temp, "consumer");
+	const npmEnv = { ...process.env, npm_config_cache: join(temp, "npm-cache") };
 	const version = "0.0.0-proof.1";
 	const packages = [
 		"core",
@@ -189,6 +190,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			);
 			const result = await run("npm", ["pack", "--json", "--ignore-scripts"], {
 				cwd: dir,
+				env: npmEnv,
 			});
 			const file = join(dir, JSON.parse(result.stdout)[0].filename);
 			packed.set(manifest.name, { data: await readFile(file), manifest });
@@ -251,7 +253,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 					archive.get("@hobo-labs/runtime-core")!,
 					archive.get("@types/node")!,
 				],
-				{ cwd: consumer, timeout: 30_000 },
+				{ cwd: consumer, timeout: 30_000, env: npmEnv },
 			);
 			const installed = await run(
 				"node",
@@ -267,7 +269,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 				import { ImmutableJournalError as CoreError, EventStoreError } from "@hobo/core";
 				import { ImmutableJournalError as RoutingError } from "@hobo/economics-backend-routing";
 				assert.equal(CoreError, RoutingError);
-				assert(new sqlite.MigrationFailureError("proof") instanceof EventStoreError);
+				assert(new sqlite.JournalFormatError("proof") instanceof EventStoreError);
 				const db = sqlite.createMemoryNodeSqliteDriver();
 				db.exec("create table t (v integer); insert into t values (42)");
 				assert.equal(db.prepare("select v from t").get().v, 42n);

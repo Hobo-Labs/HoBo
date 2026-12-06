@@ -252,8 +252,8 @@ describeResolverConformance("oci-registry.image/v1", () => {
 });
 
 describe("I14 coverage and traffic profile", () => {
-	it("kind 'other', no offering, no fallback, every portable offering declared absent", () => {
-		expect(OCI_REGISTRY_TRAFFIC_ROUTING_PROFILE.provider).toBe("other");
+	it("preserves its provider ID, no offering, no fallback, every portable offering declared absent", () => {
+		expect(OCI_REGISTRY_TRAFFIC_ROUTING_PROFILE.provider).toBe("oci-registry");
 		expect(
 			parseTrafficRoutingProviderProfile(
 				JSON.parse(JSON.stringify(OCI_REGISTRY_TRAFFIC_ROUTING_PROFILE)),

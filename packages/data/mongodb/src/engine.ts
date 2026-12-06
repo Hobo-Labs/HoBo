@@ -705,6 +705,17 @@ export function createMongoEngine(options: MongoEngineOptions): EngineBinding {
 				),
 		},
 		fence: {
+			heldToken: (scope) =>
+				mapped(async () => {
+					await requireDataset(scope.dataset);
+					return textField(
+						await entry(
+							executor,
+							metadataId("fence", scope.dataset, scope.tenant),
+						),
+						"token",
+					);
+				}),
 			raise: (request) =>
 				mapped(async () => {
 					const { dataset, tenant } = request.scope;

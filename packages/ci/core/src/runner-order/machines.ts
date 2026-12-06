@@ -40,15 +40,6 @@ export type MachineChoice =
 			machine: MachineCandidate | undefined;
 	  }>;
 
-export function machineLabels(
-	os: "linux" | "macos" | "windows",
-	arch: "x64" | "arm64" | "arm",
-): readonly string[] {
-	const osLabel =
-		os === "linux" ? "Linux" : os === "macos" ? "macOS" : "Windows";
-	return ["self-hosted", osLabel, arch.toUpperCase()];
-}
-
 function fits(machine: MachineCandidate, want: MachineWant): boolean {
 	if (!machine.online) return false;
 	if (

@@ -1,0 +1,25 @@
+export {
+	VercelAlias,
+	type VercelAliasAttr,
+	type VercelAliasProps,
+	VercelAliasProvider,
+	type VercelCloudApiClient,
+	VercelCloudProviderError,
+	type VercelCloudProviderOptions,
+	VercelCloudProviders,
+	type VercelDeploymentState,
+	type VercelGitLinkPolicy,
+	VercelProject,
+	type VercelProjectAttr,
+	type VercelProjectProps,
+	VercelProjectProvider,
+	type VercelRuntimeKind,
+	VercelServiceDeployment,
+	type VercelServiceDeploymentAttr,
+	type VercelServiceDeploymentProps,
+	VercelServiceDeploymentProvider,
+} from "./provider.js";
+export {
+	declareVercelServiceStack,
+	type VercelServiceStackInput,
+} from "./service-stack.js";

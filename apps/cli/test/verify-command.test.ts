@@ -1,11 +1,20 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { AWS_REGION_JURISDICTIONS } from "@hobo/cloud-aws";
 import type { CliContext } from "@hobo/commands";
-
 import { definePolicyRule, type PolicyPack } from "@hobo/contracts";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { withRegionJurisdictions } from "@hobo/core";
+import {
+	afterEach,
+	aroundEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+} from "vitest";
 
+import { createComposedHoboCli } from "../src/cli.js";
 import { createVerifyCommand } from "../src/verify-command.js";
 
 const HELLO_BINDLE = {
@@ -130,6 +139,7 @@ describe("createVerifyCommand", () => {
 });
 
 describe("residency dimension (ADR-0146)", () => {
+	aroundEach((run) => withRegionJurisdictions(AWS_REGION_JURISDICTIONS, run));
 	const euPii = {
 		classifications: ["pii" as const],
 		allowedJurisdictions: ["eu" as const],
@@ -204,10 +214,14 @@ describe("residency from the environment (C9: the shipped CLI runs the dimension
 		process.env.HOBO_RESIDENCY_CLASSIFICATIONS = "pii";
 		process.env.HOBO_REGION = "us-east-1";
 		await withProject(async (cwd) => {
-			const result = await createVerifyCommand().run(runInput(cwd));
+			const result = await createComposedHoboCli().dispatchCommand(
+				runInput(cwd),
+			);
 			expect(result.ok).toBe(false);
 			expect(
-				result.remediation?.some((entry) => entry.includes("[residency]")),
+				result.remediation?.some((entry) =>
+					entry.includes("[residency] jurisdiction-not-allowed"),
+				),
 			).toBe(true);
 		});
 	});
@@ -217,16 +231,44 @@ describe("residency from the environment (C9: the shipped CLI runs the dimension
 		process.env.HOBO_RESIDENCY_CLASSIFICATIONS = "internal";
 		process.env.HOBO_REGION = "us-east-1";
 		await withProject(async (cwd) => {
-			const result = await createVerifyCommand().run(runInput(cwd));
+			const result = await createComposedHoboCli().dispatchCommand(
+				runInput(cwd),
+			);
 			expect(result.ok).toBe(true);
 			expect(result.status).toBe("allow");
+			expect(result.data).toMatchObject({
+				residencyWarnings: [
+					expect.stringContaining("residency warning for 'internal' data"),
+				],
+			});
+		});
+	});
+
+	it("requires a jurisdiction attestation for a custom provider's region", async () => {
+		process.env.HOBO_RESIDENCY_ALLOW = "eu";
+		process.env.HOBO_RESIDENCY_CLASSIFICATIONS = "pii";
+		process.env.HOBO_REGION = "team-region";
+		await withProject(async (cwd) => {
+			const missing = await createComposedHoboCli().dispatchCommand(
+				runInput(cwd),
+			);
+			expect(missing.status).toBe("deny");
+			expect(missing.remediation).toContainEqual(
+				expect.stringContaining("[residency] region-unmapped"),
+			);
+			const cli = createComposedHoboCli({
+				regionJurisdictions: { "team-region": ["eu"] },
+			});
+			expect((await cli.dispatchCommand(runInput(cwd))).status).toBe("allow");
 		});
 	});
 
 	it("fails closed with a typed config error on an invalid jurisdiction id", async () => {
 		process.env.HOBO_RESIDENCY_ALLOW = "atlantis";
 		await withProject(async (cwd) => {
-			const result = await createVerifyCommand().run(runInput(cwd));
+			const result = await createComposedHoboCli().dispatchCommand(
+				runInput(cwd),
+			);
 			expect(result.ok).toBe(false);
 			expect(result.code).toBe("HOBO_RESIDENCY_CONFIG");
 		});

@@ -9,6 +9,7 @@ import {
 	ConfigurationSchema,
 	ConnectionSchema,
 	ciFinancialPlanHash,
+	ciPayerId,
 	ciRequestDigest,
 	ciReservationId,
 	createCiSharedBudgetHooks,
@@ -30,6 +31,7 @@ import type {
 	DockerImageInspection,
 	IsolatedContainerSpec,
 } from "../src/isolated-worker/docker-driver.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { commonBudget } from "./fixtures/common-budget.js";
 
 const NOW = "2026-11-02T12:00:00Z";
@@ -142,10 +144,11 @@ describe("isolated worker deps image selection", () => {
 		shared?: { hooks: CiSharedBudgetHooks; policy: JsonObject },
 	) {
 		const path = join(root, `${randomUUID()}.sqlite`);
-		store = new SqliteCiStore(
-			path,
-			shared ? { sharedBudget: shared.hooks } : {},
-		);
+		const storeOptions: NonNullable<
+			ConstructorParameters<typeof SqliteCiStore>[1]
+		> = { providers: githubCiProviders };
+		if (shared) storeOptions.sharedBudget = shared.hooks;
+		store = new SqliteCiStore(path, storeOptions);
 		await store.configure(
 			create(ConfigurationSchema, {
 				accounts: [
@@ -157,7 +160,7 @@ describe("isolated worker deps image selection", () => {
 						offers: [
 							create(OfferSchema, {
 								id: "box-isolated",
-								provider: "kubernetes",
+								provider: "hobo-box-worker",
 								providerAccountId: "box",
 								enabled: true,
 								runsOn: "hobo-isolated-worker",
@@ -355,7 +358,7 @@ describe("isolated worker deps image selection", () => {
 					key: "provider.cost",
 					workload: "ci",
 					unit: "USD.micros",
-					target: "other-account",
+					target: "hobo-box-worker:other-account",
 					maximum: 0,
 				},
 			],
@@ -403,7 +406,10 @@ describe("isolated worker deps image selection", () => {
 				observedAt: NOW,
 				validUntil: "2026-12-31T23:59:59Z",
 				providerAccounts: [
-					{ providerAccountId: "box", limitMicros: policy.limitMicros },
+					{
+						providerAccountId: "hobo-box-worker:box",
+						limitMicros: policy.limitMicros,
+					},
 				],
 			}),
 		});
@@ -433,7 +439,7 @@ describe("isolated worker deps image selection", () => {
 					financialPlanHash: ciFinancialPlanHash(lease),
 					providerAccounts: [
 						{
-							providerAccountId: lease.providerAccountId,
+							providerAccountId: ciPayerId(lease),
 							liabilityMicros: lease.reservedPaidMicros,
 						},
 					],

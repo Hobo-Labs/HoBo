@@ -860,6 +860,17 @@ describe("ci-runner image contract (host smoke)", () => {
 				HOME: process.env.HOME ?? "",
 				USER: process.env.USER ?? "",
 				LANG: process.env.LANG ?? "C.UTF-8",
+				...Object.fromEntries(
+					[
+						"MISE_DATA_DIR",
+						"MISE_CACHE_DIR",
+						"XDG_CONFIG_HOME",
+						"XDG_DATA_HOME",
+						"XDG_CACHE_HOME",
+					].flatMap((key) =>
+						process.env[key] === undefined ? [] : [[key, process.env[key]]],
+					),
+				),
 			},
 			encoding: "utf8",
 		});

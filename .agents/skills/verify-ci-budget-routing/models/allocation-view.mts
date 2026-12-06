@@ -1,9 +1,7 @@
-export const title = 'Protect a shared provider allocation';
+export const title = 'Refuse duplicate payer inventory';
 export const state = (v) => ({
   unrouted: 'Job awaits routing',
-  admitted: 'Job admitted without shared credits',
-  refused: 'Conflicting allocation cannot be used',
+  admitted: 'Duplicate inventory admitted',
+  refused: 'Duplicate inventory refused',
 })[v.phase];
-export const step = (_action, _from, to) => to.phase === 'admitted'
-  ? 'reports contain no free allocation'
-  : 'duplicate reports include free allocation';
+export const step = () => 'two offers name one payer';

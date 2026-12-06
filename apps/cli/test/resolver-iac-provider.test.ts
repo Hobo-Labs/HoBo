@@ -780,12 +780,6 @@ describe("selectIacProvider: exact artifacts for live providers", () => {
 		expect(selectIacProvider(deps({})).id).toMatch(/^pulumi-backed:/u);
 	});
 
-	it("keeps the in-memory Pulumi default when the opt-in is set but no cloud credential is", () => {
-		expect(selectIacProvider(deps({ HOBO_DEPLOY_RESOLVERS: "1" })).id).toMatch(
-			/^pulumi-backed:/u,
-		);
-	});
-
 	it("selects exact Cloudflare resources by default", () => {
 		expect(
 			selectIacProvider(
@@ -827,7 +821,6 @@ describe("selectIacProvider: exact artifacts for live providers", () => {
 		expect(
 			selectIacProvider({
 				...deps({
-					HOBO_DEPLOY_RESOLVERS: "1",
 					CLOUDFLARE_API_TOKEN: FAKE_TOKEN,
 					CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID,
 				}),
@@ -873,7 +866,7 @@ describe("selectIacProvider: the Vercel resolver lane's team", () => {
 		const provider = selectIacProvider({
 			store,
 			providers: [],
-			env: { HOBO_DEPLOY_RESOLVERS: "1", VERCEL_TOKEN: FAKE_TOKEN, ...env },
+			env: { VERCEL_TOKEN: FAKE_TOKEN, ...env },
 			resolverTransport: vercel.transport,
 		});
 		await expect(
@@ -922,7 +915,6 @@ describe("selectIacProvider: the Vercel resolver lane's team", () => {
 				store,
 				providers: [],
 				env: {
-					HOBO_DEPLOY_RESOLVERS: "1",
 					VERCEL_TOKEN: FAKE_TOKEN,
 					VERCEL_TEAM_ID: teamId,
 				},
@@ -944,7 +936,6 @@ describe("selectIacProvider: the Vercel resolver lane's team", () => {
 				store,
 				providers: [],
 				env: {
-					HOBO_DEPLOY_RESOLVERS: "1",
 					VERCEL_TOKEN: FAKE_TOKEN,
 					VERCEL_ORG_ID: orgId,
 				},

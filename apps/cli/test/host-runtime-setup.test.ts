@@ -44,6 +44,8 @@ describe("host runtime packages setup", () => {
 			"oci",
 			"cloud-native",
 		]);
+		for (const host of COMPONENT_HOST_KINDS)
+			expect(normalizeComponentHostKind(host)).toBe(host);
 	});
 
 	it("ensureAllRuntimeHosts marks each kind ready", async () => {

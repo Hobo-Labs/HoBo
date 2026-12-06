@@ -1,4 +1,4 @@
-import { answerRelayJob, NO_ROUTE_FACTS } from "@hobo/ci-core";
+import { NO_ROUTE_FACTS } from "@hobo/ci-core";
 import type { InsightRun } from "@hobo/ci-core/insights";
 import {
 	InMemoryInsightStore,
@@ -6,9 +6,6 @@ import {
 	InMemoryMinutesReader,
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
-	InMemoryRunnerOrderSource,
-	testMachineAdvert,
-	testRelayJobMessage,
 } from "@hobo/ci-core/runner-order/testing";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -19,6 +16,12 @@ import {
 	type RepositoryVisibility,
 	registerRelayMcpInsightTools,
 } from "../../src/relay-mcp-insights.js";
+import { answerRelayJob } from "../../src/runner-order-catalog.js";
+import {
+	InMemoryRunnerOrderSource,
+	testMachineAdvert,
+	testRelayJobMessage,
+} from "../../src/runner-order-testing.js";
 
 export const WORLD_NOW = Date.parse("2026-11-17T12:00:00Z");
 export const HOUR = 3_600_000;

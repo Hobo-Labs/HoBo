@@ -11,11 +11,8 @@
  * The environment arrives as a parameter. This module never touches
  * `process.env`, so it is as testable as the pure suites.
  */
-import {
-	parseSecretRef,
-	redactSecretRef,
-	type SecretRef,
-} from "@hobo/manifest-bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef, redactSecretRef } from "@hobo/secrets-locators";
 
 export const LIVE_ENV_KEYS = {
 	enable: "HOBO_CONFORMANCE_LIVE",
@@ -109,7 +106,7 @@ export function parseLiveRunGrant(input: LiveRunGrantInput): LiveRunGrant {
 		throw new LiveRunRefusedError(
 			"LIVE_LANE_PROVIDER_ID_INVALID",
 			`provider id ${JSON.stringify(input.providerId)} is not a lowercase dns-style label`,
-			"pass a provider id such as 'neon' or 'cloudflare-workers'",
+			"pass the lowercase DNS-style label for the provider under test",
 		);
 	}
 

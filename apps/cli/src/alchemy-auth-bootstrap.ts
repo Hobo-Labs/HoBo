@@ -4,15 +4,6 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
 import {
-	createHoboBetterAuthLayer,
-	createNodeSqliteBetterAuthDatabaseLayer,
-	createSqliteSecondaryStorageLayer,
-	fingerprintSigningSecret,
-	HoboBetterAuth,
-	RuntimeContext,
-	runHoboBetterAuthMigrations,
-} from "@hobo/iac-alchemy/better-auth";
-import {
 	AlchemyProfileName,
 	AlchemyStageName,
 	AuthBasePath,
@@ -34,13 +25,11 @@ import {
 	SigningKeyFingerprint,
 	TtlSeconds,
 	VaultAccessDenied,
-	type VaultProviderKind,
 	WorkspaceAuthId,
 } from "@hobo/iac-alchemy/domain/identity";
 import {
 	createOwnerStoreConfigLayer,
 	HOBO_AUTH_PROVIDER_NAME,
-	readHoboBetterAuthConfig,
 	Stage,
 } from "@hobo/iac-alchemy/environments";
 import {
@@ -48,6 +37,16 @@ import {
 	createSignedAuthSessionMiddlewareLayer,
 	signAuthActorProof,
 } from "@hobo/iac-alchemy/host/identity/sqlite";
+import {
+	createHoboBetterAuthLayer,
+	createNodeSqliteBetterAuthDatabaseLayer,
+	createSqliteSecondaryStorageLayer,
+	fingerprintSigningSecret,
+	HoboBetterAuth,
+	RuntimeContext,
+	readHoboBetterAuthConfig,
+	runHoboBetterAuthMigrations,
+} from "@hobo/identity-better-auth/alchemy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -559,8 +558,7 @@ function buildLiveDomainPorts(input: {
 export async function runHoboAlchemySetup(
 	options: HoboAlchemySetupOptions,
 ): Promise<HoboAlchemySetupResult> {
-	const vaultProvider: VaultProviderKind =
-		options.vaultProvider ?? "owner-store";
+	const vaultProvider = options.vaultProvider ?? "owner-store";
 	const profileName = AlchemyProfileName.make(options.profileName ?? "default");
 	const stage = AlchemyStageName.make(options.stage ?? "dev");
 	const issuerOrigin = IssuerOrigin.make(
@@ -940,7 +938,7 @@ export async function resumeHoboAlchemySession(
 	const stage = AlchemyStageName.make(
 		options.stage ?? existingProfile?.stage ?? "dev",
 	);
-	const vaultProvider: VaultProviderKind =
+	const vaultProvider =
 		options.vaultProvider ?? existingProfile?.vaultProvider ?? "owner-store";
 	const issuerOrigin = IssuerOrigin.make(
 		options.issuerOrigin ??

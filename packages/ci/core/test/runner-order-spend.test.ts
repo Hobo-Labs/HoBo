@@ -1,32 +1,30 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { type Lease, LeaseSchema } from "../src/_generated/ci_pb.js";
-import { type JobFact, JobFactSchema } from "../src/_generated/relay_job_pb.js";
-import {
-	answerRelayJob,
-	HOSTED_RUNNER_PROVIDERS,
-	NO_ROUTE_FACTS,
-	type RouteFacts,
-	RUNNER_PROVIDER_CATALOG,
-} from "../src/runner-order/index.js";
-import {
-	billedMinutes,
-	LedgerSpendReader,
-	listPriceOfJob,
-	monthStartMs,
-} from "../src/runner-order/spend.js";
-import {
-	InMemoryRouteFactsSource,
-	InMemoryRouteJournal,
-	InMemoryRunnerOrderSource,
-	spendReaderConformance,
-	testRelayJobMessage,
-} from "../src/runner-order/testing.js";
 import {
 	HOSTED_LIST_PRICES,
 	hostedListRate,
 	RUNNER_FINANCIAL_MODELS,
-} from "../src/runner-routing/models.js";
+} from "../../../providers/ci/gh-actions/src/runner-financial-catalog.js";
+import {
+	answerRelayJob,
+	HOSTED_RUNNER_PROVIDERS,
+	LedgerSpendReader,
+	listPriceOfJob,
+	RUNNER_PROVIDER_CATALOG,
+} from "../../../providers/ci/gh-actions/src/runner-order-catalog.js";
+import {
+	InMemoryRunnerOrderSource,
+	testRelayJobMessage,
+} from "../../../providers/ci/gh-actions/src/runner-order-testing.js";
+import { type Lease, LeaseSchema } from "../src/_generated/ci_pb.js";
+import { type JobFact, JobFactSchema } from "../src/_generated/relay_job_pb.js";
+import { NO_ROUTE_FACTS, type RouteFacts } from "../src/runner-order/index.js";
+import { billedMinutes, monthStartMs } from "../src/runner-order/spend.js";
+import {
+	InMemoryRouteFactsSource,
+	InMemoryRouteJournal,
+	spendReaderConformance,
+} from "../src/runner-order/testing.js";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const MONTH = monthStartMs(NOW);
@@ -60,6 +58,7 @@ function reader(
 	jobs: readonly JobFact[] | undefined,
 ): LedgerSpendReader {
 	return new LedgerSpendReader({
+		rate: hostedListRate,
 		ledger: { accountLeases: async () => leases },
 		finishedJobs: jobs === undefined ? undefined : async () => jobs,
 	});
@@ -179,6 +178,7 @@ describe("LedgerSpendReader (R08)", () => {
 
 	it("never throws when a source fails", async () => {
 		const failing = new LedgerSpendReader({
+			rate: hostedListRate,
 			ledger: { accountLeases: async () => Promise.reject(new Error("down")) },
 			finishedJobs: async () => Promise.reject(new Error("down")),
 		});
@@ -187,7 +187,10 @@ describe("LedgerSpendReader (R08)", () => {
 
 	it("leaves a label without a list rate unpriced", () => {
 		expect(
-			listPriceOfJob(job({ labels: ["depot-ubuntu-22.04-arm"] })),
+			listPriceOfJob(
+				job({ labels: ["depot-ubuntu-22.04-arm"] }),
+				hostedListRate,
+			),
 		).toBeUndefined();
 	});
 

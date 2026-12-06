@@ -4,9 +4,16 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
-import { type JobFact, JobFactSchema } from "../src/_generated/relay_job_pb.js";
 import {
 	answerRelayJob,
+	feedProviderHealth,
+} from "../../../providers/ci/gh-actions/src/runner-order-catalog.js";
+import {
+	InMemoryRunnerOrderSource,
+	testRelayJobMessage,
+} from "../../../providers/ci/gh-actions/src/runner-order-testing.js";
+import { type JobFact, JobFactSchema } from "../src/_generated/relay_job_pb.js";
+import {
 	NO_ROUTE_FACTS,
 	newProviderHealth,
 	PROVIDER_HEALTH_DEFAULTS,
@@ -14,7 +21,6 @@ import {
 	recordProviderOutcome,
 } from "../src/runner-order/index.js";
 import {
-	feedProviderHealth,
 	providerOutcomeOfJob,
 	readProviderHealthRecords,
 	SqliteProviderHealthStore,
@@ -22,9 +28,7 @@ import {
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
-	InMemoryRunnerOrderSource,
 	providerHealthStoreConformance,
-	testRelayJobMessage,
 } from "../src/runner-order/testing.js";
 
 const MINUTE = 60_000;

@@ -689,6 +689,11 @@ export async function openSecretStore(
 			}
 		}
 	}
+	return {
+		ok: false,
+		message: "No adapter is configured for this secret store.",
+		remediation: ["Choose a configured store or supply its opening adapter."],
+	};
 }
 
 /** The Bitwarden-compatible vault store, when this run holds its sign-in. */

@@ -9,7 +9,7 @@ description: "Pack your first Bindle, pitch a Camp (or let HoBo pitch it for you
 Time to leave home. This guide takes you from an empty directory to an app that has a home — and a standing ticket to a cheaper one. You'll meet HoBo's two foundational primitives, in the order you need them:
 
 1. **[Bindle](/HoBo/primitives/bindles/)** — *pack.* Everything your app owns, rolled into one provider-agnostic bundle. The one thing you must write: no bindle, nothing to host.
-2. **[Camp](/HoBo/primitives/camps/)** — *settle.* The environment shape your app occupies (prod/staging/…). Every app lives in a camp, but **writing one is optional** — leave it out and HoBo infers a camp. **Provider selection lives on the [Yard](/HoBo/primitives/yards/)**, not inside the camp.
+2. **[Camp](/HoBo/primitives/camps/)** — *settle.* The environment shape your app occupies (prod/staging/…). Every app lives in a camp, but **writing one is optional** — leave it out and HoBo infers a camp. A Station imports the [Yards](/HoBo/primitives/yards/) eligible to host the app.
 
 **[Yards](/HoBo/primitives/yards/)** and **[Junctions](/HoBo/primitives/junctions/)** are advanced scenarios — pin a provider, multi-region, or multi-cloud. Short section [at the end](#advanced--yards-and-junctions).
 
@@ -97,17 +97,15 @@ export const prod = camp("prod", {
 });
 ```
 
-**Provider selection belongs on the Yard** (advanced — day one can skip this and use the local lane):
+To deploy across providers, register the configured Yards exported by your application's deployment modules. The checkout example supplies two working modules.
 
 ```ts
-// src/yard.ts
-import { yard } from "@hobo/yards";
-import { prod } from "./camps";
+import { defineStation } from "@hobo/stations/yard";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
 
-export default yard("aws-east", {
-  provider: "aws",
-  regions: ["us-east-1"],
-  camps: [prod],
+export default defineStation("checkout", {
+  yards: [awsCheckout, cloudflareCheckout],
 });
 ```
 
@@ -140,23 +138,11 @@ const apiSvc = b
 
 Skip this on day one. Come back when you pin a provider or go multi-cloud.
 
-### Yard: one provider, many camps
+### Configure a provider Yard
 
-```ts
-import { camp } from "@hobo/camps";
-import { yard } from "@hobo/yards";
+A provider package supplies its SDK Layer and maps Bindle primitives to resources. The checkout application configures its AWS HTTP function and Cloudflare Worker in separate modules. Its Station can consider either when routing.
 
-export default yard("aws", {
-  provider: "aws",
-  regions: ["us-east-1", "us-west-2"],
-  camps: [
-    camp("prod-east", { envType: "prod" }),
-    camp("prod-west", { envType: "prod" }),
-  ],
-});
-```
-
-One yard per provider. Multi-region = several camps under one yard. Multi-cloud = several yards under a junction.
+Team providers can declare their own Alchemy resources, implement their lifecycle and export a configured Yard with `configureYard({ name, mappings, providers })` from `@hobo/iac-alchemy/yard`. [Custom provider example](https://github.com/Hobo-Labs/HoBo/blob/main/examples/try-site/test/fixtures/team-yard.ts)
 
 ### Junction: many yards, many clouds
 

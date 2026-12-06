@@ -20,12 +20,6 @@
  * milliseconds is not integrity, it is a typo detector. Three runner packages
  * had already reached the same conclusion independently and used SHA-256.
  *
- * The reason given for keeping FNV — that changing it would invalidate
- * published references — did not survive being checked. Nothing in the repo
- * verifies these values (`runner-github` checks only that the field is a
- * non-empty string), and no manifest has ever been published from here to a
- * live provider. The cost of converging was zero and the cost of not
- * converging was two algorithms behind one name.
  */
 
 import { createHash } from "node:crypto";

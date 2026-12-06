@@ -1,7 +1,6 @@
 import type { InsightRun } from "@hobo/ci-core/insights";
 import { signalBreakdown } from "@hobo/ci-core/insights/breakdown";
 import { SqliteInsightStore } from "@hobo/ci-core/insights/history-sqlite";
-import { usageReport } from "@hobo/ci-core/insights/usage";
 import {
 	InMemoryInsightStore,
 	InMemoryMinutesReader,
@@ -15,6 +14,7 @@ import {
 	parseInsightWebhook,
 	UNKNOWN_EVENT,
 } from "../src/insight-ingest.js";
+import { usageReport } from "../src/runner-usage.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const T0 = Date.parse("2026-11-10T09:00:00Z");

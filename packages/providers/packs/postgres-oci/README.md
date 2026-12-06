@@ -26,7 +26,7 @@ is `0`, and there is no provider account in the story at all.
 - `binding.ts` — `buildPostgresBinding`: produces `binding.postgresql/v1`.
 - `operations.ts` — `buildPgDumpArgv`, `buildPgRestoreArgv`,
   `buildPgDumpMigrationPlan`, `buildVacuumAnalyzeArgv`, `runPostgresCommand`.
-- `catalog.ts` — `postgresPackCandidate`: the Resource Definition vNext / selection
+- `catalog.ts` — `postgresPackCandidate`: the Resource Definition / selection
   projection.
 - `conformance.ts` — `POSTGRES_CONFORMANCE_CASES`.
 

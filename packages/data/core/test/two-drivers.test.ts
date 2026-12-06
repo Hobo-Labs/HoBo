@@ -86,6 +86,7 @@ function watchingFence(staged: Stage) {
 	const source: EngineBinding = {
 		...staged.source,
 		fence: {
+			heldToken: (scope) => fence.heldToken(scope),
 			raise: (request) => fence.raise(request),
 			status: (scope) => fence.status(scope),
 			release: async (request) => {
@@ -111,7 +112,16 @@ describe("the journal is a compare-and-set on the head a run loaded", () => {
 				type: MIGRATION_EVENTS.Resumed,
 				data: { migrationId: "m1", phase: "seed", resumedAt: `${n}` },
 			});
-			await journal.append("m1", fact(0), 0);
+			const planned = (migrationId: string) => ({
+				type: MIGRATION_EVENTS.Planned,
+				data: {
+					migrationId,
+					pattern: "in-place-evolve",
+					phases: ["expand", "backfill", "contract"],
+					plannedAt: NOW,
+				},
+			});
+			await journal.append("m1", planned("m1"), 0);
 			await journal.append("m1", fact(1), 1);
 			await assert.rejects(
 				async () => journal.append("m1", fact(2), 1),
@@ -128,9 +138,10 @@ describe("the journal is a compare-and-set on the head a run loaded", () => {
 			await journal.append("m1", fact(2), 2);
 			assert.deepEqual(
 				(await journal.load("m1")).map((entry) => entry.data.resumedAt),
-				["0", "1", "2"],
+				[undefined, "1", "2"],
 			);
-			await journal.append("m2", fact(0), 0);
+
+			await journal.append("m2", planned("m2"), 0);
 		});
 
 		test(`${kind}: two runs opening the same new migration — one plans it, the other is refused`, async () => {

@@ -4,13 +4,12 @@ import {
 	isGithubLatestLabel,
 	isIsolatedProvider,
 	isOverflowRunnerLabel,
-	LOCAL_HOST_RUNNER_LABEL,
 	queuedDemandLabels,
 	type RunnerTierState,
 	selectRunnerTier,
 	selectRunnerVerification,
 	shouldAbortIsolatedLease,
-} from "../src/runner-routing/tiers.js";
+} from "../../../providers/ci/gh-actions/src/runner-tiers.js";
 
 function member(
 	partial: Pick<RunnerTierState, "id" | "backend"> & Partial<RunnerTierState>,
@@ -67,136 +66,37 @@ const github = (
 	});
 
 describe("selectRunnerTier", () => {
-	it("stays on hobo when overflow providers are disabled and hobo has slots", () => {
-		const sel = selectRunnerTier({
-			members: [
-				hobo(2),
-				arc(5, { enabled: false }),
-				github(10, { enabled: false }),
-			],
-			currentLabels: ["hobo"],
-		});
-		expect(sel).toEqual({
-			backend: "hobo",
-			runsOn: "hobo",
-			memberId: "hobo-1",
-			spilled: false,
-		});
-	});
-
-	it("does not spill to GitHub when overflow is disabled and hobo has no slots", () => {
-		const sel = selectRunnerTier({
-			members: [
-				hobo(0),
-				arc(5, { enabled: false }),
-				github(10, { enabled: false }),
-			],
-			currentLabels: ["hobo"],
-		});
-		expect(sel).toBeUndefined();
-	});
-
-	it("prefers hobo over an enabled github overflow member while hobo has slots", () => {
-		const sel = selectRunnerTier({
-			members: [hobo(1), github(8, { enabled: true })],
-			currentLabels: ["hobo"],
-		});
-		expect(sel).toEqual({
-			backend: "hobo",
-			runsOn: "hobo",
-			memberId: "hobo-1",
-			spilled: false,
-		});
-	});
-
-	it("spills to github ubuntu-24.04 when hobo is full and github overflow is enabled", () => {
-		const sel = selectRunnerTier({
-			members: [hobo(0), github(3, { enabled: true, runsOn: "ubuntu-24.04" })],
-			currentLabels: ["hobo"],
-		});
-		expect(sel).toEqual({
-			backend: "github",
-			runsOn: "ubuntu-24.04",
-			memberId: "gh-1",
-			spilled: true,
-		});
-	});
-
-	it("spills to arc before github when hobo is full and arc has slots", () => {
-		const sel = selectRunnerTier({
-			members: [
-				hobo(0),
-				github(4, { enabled: true }),
-				arc(2, { enabled: true, runsOn: "hobo-arc" }),
-			],
-			currentLabels: ["hobo"],
-		});
-		expect(sel).toEqual({
-			backend: "arc",
-			runsOn: "hobo-arc",
-			memberId: "arc-1",
-			spilled: true,
-		});
-	});
-
-	it("spills to an enrolled local box before github, and after arc", () => {
-		const local = (freeSlots: number, enabled = true): RunnerTierState =>
-			member({
-				id: "local-1",
-				backend: "local",
-				runsOn: LOCAL_HOST_RUNNER_LABEL,
-				freeSlots,
-				enabled,
-			});
-		const pick = (members: RunnerTierState[]) =>
-			selectRunnerTier({ members, currentLabels: ["hobo"] })?.backend;
-		expect(pick([hobo(0), github(4), local(1)])).toBe("local");
-		expect(pick([hobo(0), github(4), local(1), arc(1)])).toBe("arc");
-		expect(pick([hobo(0), github(4), local(0)])).toBe("github");
-		expect(pick([hobo(0), github(4), local(3, false)])).toBe("github");
-		expect(pick([hobo(1), github(4), local(1)])).toBe("hobo");
+	it("requires an explicit routing selection for a new runner", () => {
+		const members = [hobo(1), arc(2), github(3)];
 		expect(
-			selectRunnerTier({
-				members: [hobo(0), local(1)],
+			selectRunnerTier({ members, currentLabels: ["hobo"] }),
+		).toBeUndefined();
+		for (const selectedMemberId of ["hobo-1", "arc-1", "gh-1"]) {
+			const result = selectRunnerTier({
+				members,
 				currentLabels: ["hobo"],
-			}),
-		).toEqual({
-			backend: "local",
-			runsOn: "hobo-local-host",
-			memberId: "local-1",
-			spilled: true,
-		});
+				selectedMemberId,
+			});
+			expect(result?.memberId).toBe(selectedMemberId);
+		}
 	});
-
-	it("stays on github when current labels are already ubuntu-24.04", () => {
-		const sel = selectRunnerTier({
-			members: [hobo(5), github(1, { enabled: true, runsOn: "ubuntu-24.04" })],
+	it("does not choose a disabled or unavailable selection", () => {
+		const members = [hobo(0), arc(1, { enabled: false }), github(1)];
+		for (const selectedMemberId of ["hobo-1", "arc-1", "missing"])
+			expect(
+				selectRunnerTier({
+					members,
+					currentLabels: ["hobo"],
+					selectedMemberId,
+				}),
+			).toBeUndefined();
+	});
+	it("preserves a job already bound to a concrete runner label", () => {
+		const result = selectRunnerTier({
+			members: [hobo(5), github(0)],
 			currentLabels: ["ubuntu-24.04"],
 		});
-		expect(sel).toEqual({
-			backend: "github",
-			runsOn: "ubuntu-24.04",
-			memberId: "gh-1",
-			spilled: true,
-		});
-		expect(sel?.backend).not.toBe("hobo");
-	});
-
-	it("stays on arc when current labels are already hobo-arc", () => {
-		const sel = selectRunnerTier({
-			members: [
-				hobo(5),
-				arc(1, { enabled: true, runsOn: "hobo-arc" }),
-				github(4, { enabled: true }),
-			],
-			currentLabels: ["hobo-arc"],
-		});
-		expect(sel).toEqual({
-			backend: "arc",
-			runsOn: "hobo-arc",
-			memberId: "arc-1",
-			spilled: true,
-		});
+		expect(result).toMatchObject({ memberId: "gh-1", spilled: true });
 	});
 });
 
@@ -223,12 +123,13 @@ describe("runner verification selection", () => {
 				.filter(({ state }) => state === "unknown")
 				.map(({ backend }) => backend);
 			for (const localSignoffEnabled of [false, true]) {
+				const firstUp = observed.find(({ state }) => state === "up");
 				const selection = selectRunnerVerification({
 					members,
 					unknownMembers,
 					localSignoffEnabled,
+					selectedMemberId: firstUp?.backend,
 				});
-				const firstUp = observed.find(({ state }) => state === "up");
 				if (firstUp) {
 					expect(selection.kind, JSON.stringify(observed)).toBe("runner");
 					if (selection.kind === "runner")
@@ -304,19 +205,25 @@ describe("runner verification selection", () => {
 			).toEqual(unknown);
 	});
 
-	it("keeps the normal runner order when local signoff is enabled", () => {
-		for (const [members, backend] of [
-			[[hobo(1), arc(1), github(1)], "hobo"],
-			[[hobo(0), arc(1), github(1)], "arc"],
-			[[hobo(0), arc(0), github(1)], "github"],
-		] as const) {
-			const choice = selectRunnerVerification({
+	it("requires a routing selection even when several runners are available", () => {
+		const members = [hobo(1), arc(1), github(1)];
+		expect(
+			selectRunnerVerification({
 				members,
 				unknownMembers: [],
 				localSignoffEnabled: true,
+			}),
+		).toEqual({ kind: "wait", reason: "availability-unknown" });
+		for (const selectedMemberId of ["hobo-1", "arc-1", "gh-1"]) {
+			const result = selectRunnerVerification({
+				members,
+				unknownMembers: [],
+				localSignoffEnabled: true,
+				selectedMemberId,
 			});
-			expect(choice.kind).toBe("runner");
-			if (choice.kind === "runner") expect(choice.runner.backend).toBe(backend);
+			expect(result.kind).toBe("runner");
+			if (result.kind === "runner")
+				expect(result.runner.memberId).toBe(selectedMemberId);
 		}
 	});
 
@@ -377,7 +284,7 @@ describe("fleet overflow labels", () => {
 			queuedDemandLabels("github", "gh-actions", "ubuntu-24.04", ["hobo"]),
 		).not.toEqual(["hobo"]);
 		expect(queuedDemandLabels("github", "", "ubuntu-24.04", ["hobo"])).toEqual([
-			"ubuntu-24.04",
+			"hobo",
 		]);
 	});
 
@@ -418,16 +325,20 @@ describe("isIsolatedProvider", () => {
 		).toBe(true);
 	});
 
-	it("treats kubernetes isolated-container on the isolated worker label as isolated", () => {
+	it("recognizes a distinct Kubernetes isolated-container label", () => {
+		expect(
+			isIsolatedProvider(
+				"kubernetes",
+				"isolated-container",
+				"kubernetes-isolated",
+			),
+		).toBe(true);
 		expect(
 			isIsolatedProvider(
 				"kubernetes",
 				"isolated-container",
 				"hobo-isolated-worker",
 			),
-		).toBe(true);
-		expect(
-			isIsolatedProvider("kubernetes", "isolated-container", "hobo-arc"),
 		).toBe(false);
 		expect(isIsolatedProvider("github", "gh-actions", "ubuntu-24.04")).toBe(
 			false,
@@ -448,7 +359,7 @@ describe("isIsolatedProvider", () => {
 		expect(
 			shouldAbortIsolatedLease("kubernetes", {
 				backend: "isolated-container",
-				runsOn: "hobo-isolated-worker",
+				runsOn: "kubernetes-isolated",
 			}),
 		).toBe(true);
 	});

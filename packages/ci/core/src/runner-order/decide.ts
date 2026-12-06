@@ -23,16 +23,16 @@ import {
 	preferFirst,
 	type RunnerRetryTarget,
 	retryOrder,
+	runnerOrderCatalog,
 	skipsUnhealthy,
 	stepKey,
 } from "./order.js";
 import {
 	type HostedRunnerProvider,
-	isGithubHostedLabel,
 	isProviderLabel,
-	RUNNER_PROVIDER_CATALOG,
-	RUNNER_STEP_KEYS,
+	type RunnerStepCatalog,
 	type RunnerStepKey,
+	runnerStepKeys,
 } from "./providers.js";
 
 export const RUNNER_SKIP_REASONS = [
@@ -183,7 +183,8 @@ function machineStep(
 	};
 }
 
-function githubStep(
+function includedMinutesStep(
+	catalog: RunnerStepCatalog,
 	step: RunnerOrderStep,
 	labels: readonly string[],
 	facts: RouteFacts,
@@ -191,12 +192,13 @@ function githubStep(
 	const one = singleLabel(labels);
 	if ("refused" in one) return one.refused;
 	const { label } = one;
-	if (!isGithubHostedLabel(label)) return skip("not_provider_label", label);
+	if (!catalog.minutes?.acceptsLabel(label))
+		return skip("not_provider_label", label);
 	if (step.minutesLimitPercent > 0) {
 		const verdict = minutesVerdict(step.minutesLimitPercent, facts.minutes);
 		if (!verdict.allowed) return skip(verdict.reason, verdict.detail);
 	}
-	return take("github", label);
+	return take(step.key, label);
 }
 
 function hostedStep(
@@ -210,14 +212,15 @@ function hostedStep(
 	}>,
 ): StepResult {
 	const { order, request, facts } = context;
-	const stance = RUNNER_PROVIDER_CATALOG.get(key)?.publicRepositories;
+	const stance = runnerOrderCatalog(order).hosted.get(key)?.publicRepositories;
 	if (!request.private && stance !== "yes" && !facts.publicOptIn.has(key))
 		return skip("public_repository");
 	if (request.fork) return skip("fork_pull_request");
 	const one = singleLabel(labels);
 	if ("refused" in one) return one.refused;
 	const { label } = one;
-	if (!isProviderLabel(key, label)) return skip("not_provider_label", label);
+	if (!isProviderLabel(runnerOrderCatalog(order), key, label))
+		return skip("not_provider_label", label);
 	if (step.spendLimitUsd > 0) {
 		const verdict = spendVerdict(step.spendLimitUsd, facts.spendUsd.get(key));
 		if (!verdict.allowed) return skip(verdict.reason, verdict.detail);
@@ -251,25 +254,32 @@ export function effectiveRelayInputs(
 	order: ParsedRunnerOrder,
 	request: RunnerRouteRequest,
 ): RelayInputs {
-	const inputs = relayInputs(request.inputs);
+	const inputs = relayInputs(runnerOrderCatalog(order), request.inputs);
 	if (request.inputs.length > 0 && inputs.size === 0) return inputs;
 	const requested =
 		request.inputs.length === 0
 			? new Map<RunnerStepKey, readonly string[]>(
-					RUNNER_STEP_KEYS.map((key) => [key, [RUNNER_INPUT_AUTO]] as const),
+					runnerStepKeys(runnerOrderCatalog(order)).map(
+						(key) => [key, [RUNNER_INPUT_AUTO]] as const,
+					),
 				)
 			: inputs;
-	return resolveAutoInputs(requested, orderAutoSize(order), request.runId);
+	return resolveAutoInputs(
+		runnerOrderCatalog(order),
+		requested,
+		orderAutoSize(order),
+		request.runId,
+	);
 }
 
 function namedButNotOrdered(
 	order: ParsedRunnerOrder,
 	request: RunnerRouteRequest,
 ): readonly RunnerStepKey[] {
-	const ordered = new Set(order.steps.map(stepKey));
-	return [...relayInputs(request.inputs).keys()].filter(
-		(key) => !ordered.has(key),
-	);
+	const ordered = new Set(order.steps.map((step) => step.key));
+	return [
+		...relayInputs(runnerOrderCatalog(order), request.inputs).keys(),
+	].filter((key) => !ordered.has(key));
 }
 
 const SKIP_TEXT: ReadonlyMap<RunnerSkipReason, string> = new Map<
@@ -350,7 +360,7 @@ export function decideRunnerRoute(
 	let busy: Target | undefined;
 	let unhealthy: Target | undefined;
 	for (const step of walked.steps) {
-		const key = stepKey(step);
+		const key = stepKey(runnerOrderCatalog(order), step);
 		if (!key) throw new Error(`unknown runner step "${step.key}"`);
 		const labels = inputs.get(key);
 		const result: StepResult = !labels
@@ -359,8 +369,13 @@ export function decideRunnerRoute(
 				? fleetStep(labels, request, facts)
 				: key === "machine"
 					? machineStep(labels, request, facts)
-					: key === "github"
-						? githubStep(step, labels, facts)
+					: key === runnerOrderCatalog(order).minutes?.key
+						? includedMinutesStep(
+								runnerOrderCatalog(order),
+								step,
+								labels,
+								facts,
+							)
 						: hostedStep(key, step, labels, { order, request, facts });
 		if (result.kind === "take")
 			return create(RunnerRouteDecisionSchema, {

@@ -96,6 +96,12 @@ it.each([
 	reservation.unitCost = 0;
 	snapshot.accounts[0].reservedCost = 0;
 	snapshot.accounts[0].reservedUnits = 0;
+	if (problem === "wrong-dimension" && status !== "confirmed") {
+		expect(() => createReservationLedger(snapshot)).toThrow(
+			/matching provider account/u,
+		);
+		return;
+	}
 	const imported = createReservationLedger(snapshot);
 	const before = imported.snapshot();
 	const retry = decideAndReserveDispatch({

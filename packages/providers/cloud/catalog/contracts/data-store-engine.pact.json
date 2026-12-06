@@ -1,0 +1,19 @@
+{
+  "consumer": { "name": "HoBo data store placement" },
+  "provider": { "name": "HoBo cloud catalog" },
+  "interactions": [
+    {
+      "type": "Synchronous/Messages",
+      "description": "A known data store product resolves to its engine",
+      "request": { "contents": { "contentType": "application/json", "encoded": false, "content": { "provider": "neon-postgres" } } },
+      "response": [{ "contents": { "contentType": "application/json", "encoded": false, "content": { "engine": "postgres" } } }]
+    },
+    {
+      "type": "Synchronous/Messages",
+      "description": "An unknown product remains unclassified",
+      "request": { "contents": { "contentType": "application/json", "encoded": false, "content": { "provider": "unregistered-provider" } } },
+      "response": [{ "contents": { "contentType": "application/json", "encoded": false, "content": { "engine": "other" } } }]
+    }
+  ],
+  "metadata": { "pactSpecification": { "version": "4.0" } }
+}

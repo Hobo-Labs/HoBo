@@ -87,8 +87,7 @@ function step(entry: Job, name: string): Step {
 }
 
 /** The routed `runs-on` expression, as the route job's other consumers use it. */
-const ROUTED =
-	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
+const ROUTED = "${{ needs.route.outputs.runner }}";
 
 const scripts = job("scripts-tests");
 const gate = job("pr-gate");
@@ -217,20 +216,17 @@ describe("the scripts lane is a pull-request gate", () => {
 		}
 	});
 
-	it("runs the queue lanes on a focused Boat dispatch", () => {
-		const probe = /inputs\.route == 'boat' && inputs\.boat_queue_probe/u;
-		assert.match(job("pr_gate_plan").if, probe);
-		assert.match(scripts.if, probe);
+	it("does not enable a retired route dispatch", () => {
+		const probe = /inputs\.route == 'boat'|inputs\.boat_queue_probe/u;
+		assert.doesNotMatch(job("pr_gate_plan").if, probe);
+		assert.doesNotMatch(scripts.if, probe);
 		for (const id of [
 			"ci-runner-image",
 			"data-live",
 			"main-gate-plan",
 			"main_gate_finish",
 		]) {
-			assert.match(
-				job(id).if,
-				/!\(inputs\.route == 'boat' && inputs\.boat_queue_probe\)/u,
-			);
+			assert.doesNotMatch(job(id).if, probe);
 		}
 	});
 
@@ -311,7 +307,7 @@ describe("the scripts lane is a pull-request gate", () => {
 			"@hobo/manifest-bindings",
 			"@hobo/cloud-vercel",
 			"@hobo/secrets-infisical",
-			"@hobo/identity-secret-store-claim",
+			"@hobo/secrets-claim-adapters",
 		])
 			assert.ok(imported.includes(name), `the import graph misses ${name}`);
 		const derived = spawnSync(

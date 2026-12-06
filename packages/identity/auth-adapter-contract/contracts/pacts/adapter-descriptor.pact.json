@@ -1,0 +1,36 @@
+{
+  "consumer": {
+    "name": "IdentityHost"
+  },
+  "provider": {
+    "name": "CustomIssuer"
+  },
+  "interactions": [
+    {
+      "description": "reads the declared identity ports",
+      "request": {
+        "method": "GET",
+        "path": "/descriptor"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "contract": "hobo.auth-adapter/v1",
+          "id": "team-issuer",
+          "displayName": "Team",
+          "hosting": "hosted",
+          "requiredPorts": [
+            "hobo:http"
+          ],
+          "claimsMappingVersion": "team/v2",
+          "supportsOrganizations": false
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "2.0.0"
+    }
+  }
+}

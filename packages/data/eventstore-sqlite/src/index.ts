@@ -23,6 +23,7 @@ export {
 	type SqliteValue,
 } from "./driver.js";
 export { createDeterministicId, createUlidGenerator } from "./ids.js";
+export { assertIntegrity } from "./integrity.js";
 export {
 	type JournalOpenOptions,
 	type ParsedEventInput,
@@ -31,16 +32,11 @@ export {
 	type StreamHead,
 } from "./journal.js";
 export {
-	assertIntegrity,
-	MigrationFailureError,
-	type MigrationReport,
-	migrateToCurrent,
-} from "./migrate.js";
-export {
 	createMemoryNodeSqliteDriver,
 	createNodeSqliteDriver,
 	type NodeSqliteDriverOptions,
 } from "./node-driver.js";
+export { JournalFormatError } from "./open.js";
 export {
 	assertQuorumEventStore,
 	assertQuorumEventStoreJournal,
@@ -55,8 +51,8 @@ export {
 	quorumEventStoreIdentity,
 } from "./quorum-eventstore.js";
 export {
+	JOURNAL_SCHEMA_SQL,
 	NATIVE_PRAGMAS,
-	SCHEMA_SQL,
 	SCHEMA_VERSION,
 } from "./schema.js";
 

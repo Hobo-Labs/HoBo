@@ -2,7 +2,7 @@ import { offering, type TrafficRoutingProviderProfile } from "@hobo/core";
 
 export const KUBERNETES_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	{
-		provider: "other",
+		provider: "kubernetes",
 		offerings: [
 			offering("lb.lifecycle", {
 				stability: "preview",

@@ -5,18 +5,22 @@ import {
 	SubscriptionKind,
 	type SubscriptionRecord,
 } from "../../_generated/cd_pb.js";
+import { parsePurl } from "../../ingest/purl.js";
+import type { RegistrySources } from "../../ports.js";
 import { parseOciLocator } from "../drivers/oci.js";
-import { packagePurl, parsePackageLocator } from "../drivers/packages.js";
 
 /** `oci:<registry>/<repository>` for an image reference with or without tag/digest. */
-export function ociKey(reference: string): string | undefined {
+export function ociKey(
+	reference: string,
+	registrySources?: RegistrySources,
+): string | undefined {
 	const withoutScheme = reference.replace(/^[a-z]+:\/\//i, "");
 	const withoutDigest = withoutScheme.split("@")[0] ?? "";
 	const lastSlash = withoutDigest.lastIndexOf("/");
 	const colon = withoutDigest.lastIndexOf(":");
 	const repository =
 		colon > lastSlash ? withoutDigest.slice(0, colon) : withoutDigest;
-	const parsed = parseOciLocator(repository.toLowerCase());
+	const parsed = parseOciLocator(repository.toLowerCase(), registrySources);
 	return parsed.ok
 		? `oci:${parsed.value.host}/${parsed.value.repository}`
 		: undefined;
@@ -45,31 +49,30 @@ export function urlKey(url: string): string | undefined {
 }
 
 /** `pkg:<type>/<name>` from a purl (version, qualifiers and subpath dropped). */
-export function purlKey(purl: string): string | undefined {
-	const match = /^pkg:([a-z0-9.+-]+)\/([^@?#]+)/i.exec(purl);
-	if (!match?.[1] || !match[2]) return undefined;
-	const type = match[1].toLowerCase();
-	if (type === "oci" || type === "docker") {
-		const repositoryUrl = /[?&]repository_url=([^&#]+)/.exec(purl)?.[1];
-		if (repositoryUrl) return ociKey(decodeURIComponent(repositoryUrl));
-		if (type === "docker")
-			return ociKey(`docker.io/${decodeURIComponent(match[2])}`);
-		return undefined;
+export function purlKey(
+	value: string,
+	registrySources?: RegistrySources,
+): string | undefined {
+	const parsed = parsePurl(value);
+	if (!parsed) return undefined;
+	if (parsed.type === "oci") {
+		const repository = parsed.qualifiers.repository_url;
+		return repository ? ociKey(repository, registrySources) : undefined;
 	}
-	const name = match[2]
-		.split("/")
-		.map((part) => decodeURIComponent(part))
-		.join("/");
-	return `pkg:${type}/${type === "pypi" ? name.toLowerCase().replace(/[-_.]+/g, "-") : name.toLowerCase()}`;
+	const name = parsed.namespace
+		? `${parsed.namespace}/${parsed.name}`
+		: parsed.name;
+	return `pkg:${parsed.type}/${name.toLowerCase()}`;
 }
 
 /** Keys of one subscription; HOBO_CI and HOBO_RAIL are never nudged from outside. */
 export function subscriptionKeys(
 	subscription: SubscriptionRecord,
+	registrySources?: RegistrySources,
 ): readonly string[] {
 	switch (subscription.kind) {
 		case SubscriptionKind.OCI_REPOSITORY: {
-			const key = ociKey(subscription.locator);
+			const key = ociKey(subscription.locator, registrySources);
 			return key ? [key] : [];
 		}
 		case SubscriptionKind.GIT_REPOSITORY: {
@@ -81,11 +84,7 @@ export function subscriptionKeys(
 			return key ? [key] : [];
 		}
 		case SubscriptionKind.PACKAGE_REGISTRY: {
-			const locator = parsePackageLocator(subscription);
-			if (!locator.ok) return [];
-			const key = purlKey(
-				packagePurl(locator.value.ecosystem, locator.value.name, "0"),
-			);
+			const key = registrySources?.packageKey(subscription);
 			return key ? [key] : [];
 		}
 		default:

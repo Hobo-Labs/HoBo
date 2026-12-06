@@ -44,6 +44,7 @@ describe("base-controlled attestation verification", () => {
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
 				"scripts/ci/pool-routing.mts",
+				"packages/ci/core/src/pool-authorization.ts",
 				"scripts/ci/attestation.mts",
 				"scripts/ci/verify-attestation.mts",
 			])
@@ -213,6 +214,7 @@ describe("base-controlled attestation verification", () => {
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
 				"scripts/ci/pool-routing.mts",
+				"packages/ci/core/src/pool-authorization.ts",
 			]) {
 				const dest = join(trusted, path);
 				mkdirSync(join(dest, ".."), { recursive: true });
@@ -326,13 +328,8 @@ describe("base-controlled attestation verification", () => {
 					},
 				);
 				const result = readFileSync(output, "utf8");
-				if (event === "workflow_dispatch") {
-					assert.equal(child.status, 0, child.stderr);
-					assert.match(result, /^runner=hobo-trunk$/mu);
-				} else {
-					assert.notEqual(child.status, 0, event);
-					assert.doesNotMatch(result, /^runner=/mu);
-				}
+				assert.notEqual(child.status, 0, event);
+				assert.doesNotMatch(result, /^runner=/mu);
 			}
 			writeFileSync(
 				join(workspace, "scripts/ci/route-runner.mts"),
@@ -571,7 +568,7 @@ describe("base-controlled attestation verification", () => {
 		}
 		assert.equal(
 			asObject(jobs?.workspace_tests)?.["runs-on"],
-			"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}",
+			"${{ needs.route.outputs.runner }}",
 		);
 	});
 

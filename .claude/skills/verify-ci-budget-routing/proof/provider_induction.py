@@ -1,23 +1,17 @@
-"""Inductively verify conservative provider observation aggregation."""
+"""Verify provider spending and held funds are included in exposure."""
 import os
 import sys
-from z3 import And, Bool, BoolVal, If, Implies, Int, Not, Or, Real, Solver, get_version_string, sat, unsat
+from z3 import And, Not, Real, Solver, get_version_string, sat, unsat
 
 if get_version_string() != "4.15.4":
     raise SystemExit(f"expected Z3 4.15.4, got {get_version_string()}")
 
-seen, maximum, new_report, cost, cap = [
-    Real(name) for name in ("seen", "maximum", "new_report", "cost", "cap")
-]
-updated = If(new_report > maximum, new_report, maximum)
-if os.environ.get("CI_PROVIDER_PROOF_MUTATION") == "first-only":
-    updated = maximum
-previous_has_allocation = Bool("previous_has_allocation")
-allocation_flag = Or(previous_has_allocation, new_report > 0)
-report_count = Int("report_count")
-allows_allocation = Or(report_count <= 1, Not(allocation_flag))
-if os.environ.get("CI_PROVIDER_PROOF_MUTATION") == "allow-duplicate-allocation":
-    allows_allocation = BoolVal(True)
+observed, held, cost, cap = [Real(name) for name in ("observed", "held", "cost", "cap")]
+exposure = observed + held
+if os.environ.get("CI_PROVIDER_PROOF_MUTATION") == "ignore-observed":
+    exposure = held
+if os.environ.get("CI_PROVIDER_PROOF_MUTATION") == "ignore-held":
+    exposure = observed
 
 
 def prove(name, assumptions, conclusion):
@@ -37,24 +31,13 @@ def prove(name, assumptions, conclusion):
     return True
 
 
-valid = [seen >= 0, maximum >= seen, new_report >= 0]
+valid = [observed >= 0, held >= 0]
 checks = [
-    prove("empty aggregate starts at zero", [new_report >= 0],
-          And(If(new_report > 0, new_report, 0) >= 0,
-              If(new_report > 0, new_report, 0) >= new_report)),
-    prove("maximum covers earlier and new observations", valid,
-          And(updated >= seen, updated >= new_report)),
-    prove("admission covers every observation", [*valid, cost >= 0, cap >= 0,
-          updated + cost <= cap],
-          And(seen + cost <= cap, new_report + cost <= cap)),
-    prove("allocation flag covers earlier and new reports",
-          [seen >= 0, new_report >= 0, Implies(seen > 0, previous_has_allocation)],
-          And(Implies(seen > 0, allocation_flag),
-              Implies(new_report > 0, allocation_flag))),
-    prove("duplicate reports cannot authorize free allocation",
-          [seen >= 0, new_report >= 0, Implies(seen > 0, previous_has_allocation),
-           report_count >= 2, allows_allocation],
-          And(seen == 0, new_report == 0)),
+    prove("observed spending is included", valid, exposure >= observed),
+    prove("held funds are included", valid, exposure >= held),
+    prove("admission covers observed spending and held funds",
+          [*valid, cost >= 0, cap >= 0, exposure + cost <= cap],
+          And(observed + cost <= cap, held + cost <= cap)),
 ]
-print("SCOPE: exact-real aggregation and allocation flags with nonnegative truthful observations; not TypeScript refinement or external billing")
+print("SCOPE: exact-real exposure with nonnegative truthful observations; not TypeScript refinement or external billing")
 sys.exit(0 if all(checks) else 1)

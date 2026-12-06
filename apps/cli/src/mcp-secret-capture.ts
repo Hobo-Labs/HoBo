@@ -18,7 +18,6 @@
 
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { ParsedSecretStoreBinding } from "@hobo/identity-secret-store-claim";
 import {
 	type ParsedSecretCaptureSpec,
 	type SecretStoreConnector,
@@ -26,6 +25,7 @@ import {
 	type SecretStoreStatus,
 	secretCaptureSpec,
 } from "@hobo/mcp";
+import type { ParsedSecretStoreBinding } from "@hobo/secrets-claim-adapters";
 import {
 	createInfisicalClient,
 	type InfisicalClient,
@@ -111,7 +111,7 @@ export function secretCaptureProjectDir(
 ): string {
 	const named = env.HOBO_SECRET_STORE_PROJECT;
 	if (named !== undefined && named !== "") return path.resolve(cwd, named);
-	const relay = path.join(cwd, "packages", "providers", "ci", "vercel");
+	const relay = path.join(cwd, "apps", "relay");
 	return existsSync(path.join(relay, "deploy", "yard.ts")) ? relay : cwd;
 }
 

@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone } from "@bufbuild/protobuf";
 import { OfferSchema } from "@hobo/ci-core";
+import { LeaseStore } from "@hobo/ci-core/store";
 import { afterEach, describe, expect, it } from "vitest";
-import { LeaseStore } from "../src/store.js";
 import {
 	harness,
 	job,

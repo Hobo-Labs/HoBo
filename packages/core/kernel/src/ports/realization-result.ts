@@ -1,20 +1,3 @@
-/**
- * Typed realization output contract (`hobo.realization-result/v1`, Plan 25
- * Driver surface).
- *
- * What a realization engine — an IaC program (terraform/pulumi/crossplane
- * adapters, which already converge on `{resources, stackOutputs, bindings}`)
- * or a provider recipe/driver program (Radius-semantics
- * `{values, secrets, resources}`) — reports back after apply. Parse, don't
- * validate: `parseRealizationResult` returns the frozen, canonically ordered
- * derived type or throws a typed error. The ref-only secret rule is
- * fail-closed: `secrets` carries URI-shaped references (e.g.
- * `secretRef: "broker://tenant/db"`) and NEVER values, and a raw
- * secret-looking value anywhere in `values`, `bindings`, or resource
- * `outputs` is a parse error — engines do not launder credentials through
- * this record.
- */
-
 import { CoreParseError } from "../errors.js";
 import {
 	cloneAsJson,
@@ -64,7 +47,6 @@ export class RealizationResultParseError extends CoreParseError {
 // domain-view: parsed derived type; wire form is RealizedResourceRecord in data-models/realization_result.proto (outputs JSON-encoded on the wire).
 export interface RealizedResourceRecord {
 	readonly name: string;
-	/** Resource class/type token (e.g. `bucket`, `kv`, `convex.function`). */
 	readonly resourceClass: string;
 	readonly providerId: string;
 	/** Non-sensitive outputs of this resource; secret values never ride here. */
@@ -352,13 +334,6 @@ export interface IacOutputsLike {
 	readonly bindings?: JsonObject;
 }
 
-/**
- * Map the IaC engine output triple (`terraform-adapter.ts` / the pulumi and
- * crossplane mirrors) onto a parsed `RealizationResult`. Binding or stack
- * output entries whose key looks secret-like AND whose value already is a
- * ref string are hoisted into `secrets`; raw secret values are left in place
- * so the parse rejects them (fail-closed — the adapter never launders).
- */
 export function fromIacOutputs(
 	outputs: IacOutputsLike,
 	options: { readonly defaultResourceClass?: string } = {},

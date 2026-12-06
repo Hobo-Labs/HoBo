@@ -123,7 +123,7 @@ export function lowerCamp(
 			[],
 			reason(
 				PROGRESSIVE_UNSUPPORTED,
-				`no traffic rung realizes ${RolloutStrategy[input.strategy]} on Camp ${input.campId} (declared: ${[...input.offerings].sort().join(", ") || "none"})`,
+				`no traffic rung realizes ${RolloutStrategy[input.strategy]} on Camp ${input.campId}`,
 				input.campId,
 			),
 		);

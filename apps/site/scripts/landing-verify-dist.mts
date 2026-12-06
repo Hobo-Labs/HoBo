@@ -432,17 +432,14 @@ async function focusAndLinks(page: Page, origin: string): Promise<void> {
 	check("scroll: past the last stop the wheel reaches the footer", below > 100, `scrollY ${below}`);
 	await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
 
-	await page.evaluate(() => {
-		document.documentElement.dataset.design = "broadsheet";
-	});
-	await until(page, () => !document.querySelector("[data-trail-page]")?.classList.contains("is-staged"));
-	await page.evaluate(() => document.dispatchEvent(new CustomEvent("hobo:motion")));
-	await frames(page);
-	const leftover = await page.evaluate(() => ({
-		pause: document.querySelector<HTMLElement>("[data-pause]")?.hidden,
-		staged: document.querySelector("[data-trail-page]")?.classList.contains("is-staged"),
+	await page.evaluate(() => localStorage.setItem("hobo-design", "cutout"));
+	await page.reload();
+	await until(page, () => document.querySelector("[data-trail-page]")?.classList.contains("is-staged") === true);
+	const currentDesign = await page.evaluate(() => ({
+		design: document.documentElement.dataset.design,
+		picker: document.querySelector("[data-set-design]"),
 	}));
-	check("teardown: no pause button or trail survives another design", leftover.pause === true && leftover.staged === false, JSON.stringify(leftover));
+	check("legacy design preference keeps the approved landing page", !currentDesign.design && !currentDesign.picker, JSON.stringify(currentDesign));
 }
 
 const server = await serve(DIST, PORT);

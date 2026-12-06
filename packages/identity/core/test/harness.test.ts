@@ -129,7 +129,7 @@ describe("Harness · Feature flags · progressive delivery", () => {
 		store.define({
 			key: "risky",
 			percentage: 100,
-			defaultValue: true,
+
 			variants: { treatment: true, control: false },
 			defaultVariant: "control",
 		});
@@ -232,7 +232,7 @@ describe("Harness · Feature flags · progressive delivery", () => {
 		const def = store.define({
 			key: "identity-migration.abc",
 			percentage: 10,
-			enabled: true,
+			state: "ENABLED",
 			migrationId: "mig_1",
 			autoAbortOnDualFailure: true,
 		});
@@ -250,7 +250,7 @@ describe("Harness · Feature flags · progressive delivery", () => {
 		store.define({
 			key: "tenant-a-only",
 			percentage: 100,
-			defaultValue: true,
+
 			variants: { treatment: true, control: false },
 			defaultVariant: "treatment",
 			metadata: { tenant: "tenant-a" },
@@ -274,7 +274,7 @@ describe("Harness · Feature flags · progressive delivery", () => {
 		store.define({
 			key: "tenant-bound",
 			percentage: 100,
-			defaultValue: true,
+
 			variants: { treatment: true, control: false },
 			defaultVariant: "treatment",
 			metadata: { tenant: "tenant-a" },
@@ -303,7 +303,7 @@ describe("Harness · Feature flags · progressive delivery", () => {
 			key: "risky-flag",
 			percentage: 0,
 			state: "ENABLED",
-			defaultValue: false,
+
 			variants: { control: false, treatment: true },
 			defaultVariant: "control",
 		});
@@ -381,6 +381,13 @@ describe("Harness · Feature flags · progressive delivery", () => {
 		});
 		expect(blocked.defined).toBeNull();
 		expect(store.get("prod-kill")).toBeUndefined();
+		const enabled = applyPolicyGatedDefine(store, {
+			key: "prod-flag",
+			state: "ENABLED",
+			environment: "production",
+		});
+		expect(enabled.decision.riskReasons).toContain("prod-enable");
+		expect(enabled.defined?.state).toBe("ENABLED");
 
 		const ok = applyPolicyGatedDefine(store, {
 			key: "local-flag",
@@ -428,7 +435,7 @@ describe("Harness · Feature flags · progressive delivery", () => {
 				key: "new-checkout-flow",
 				state: "ENABLED",
 				percentage: 100,
-				defaultValue: true,
+
 				variants: { control: false, treatment: true },
 				defaultVariant: "treatment",
 			},
@@ -525,7 +532,7 @@ describe("Harness · Feature flags · progressive delivery", () => {
 
 	it("ranked mediated evaluator defaults local; residual OFREP fails closed", async () => {
 		const store = new FeatureFlagStore();
-		store.define({ key: "f", percentage: 100, defaultValue: true });
+		store.define({ key: "f", percentage: 100, defaultVariant: "treatment" });
 		const local = createMediatedFlagEvaluator({ store });
 		expect(local.backend).toBe("local-builtin");
 		const v = local.evaluate("f", { targetingKey: "u" }, false);
@@ -603,7 +610,7 @@ describe("Harness · Feature flags · progressive delivery", () => {
 		store.define({
 			key: "s",
 			percentage: 100,
-			defaultValue: true,
+
 			variants: { treatment: true, control: false },
 			defaultVariant: "control",
 		});

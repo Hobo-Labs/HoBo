@@ -370,8 +370,12 @@ export function createTestHarness(
 	else requireRunner(env);
 
 	const campTarget =
-		lane === "ephemeral-camp"
-			? parseEphemeralCampTarget(options.yard, env)
+		options.lane === "ephemeral-camp"
+			? parseEphemeralCampTarget(
+					options.yard,
+					env,
+					options.resolveCredentialRef,
+				)
 			: undefined;
 
 	const probe = internals.probe ?? createFetchReadinessProbe();

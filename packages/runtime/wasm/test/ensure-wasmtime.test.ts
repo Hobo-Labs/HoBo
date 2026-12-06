@@ -2,6 +2,7 @@ import {
 	chmodSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -63,6 +64,65 @@ describe("the pinned floor", () => {
 	it("is an exact three-part version", () => {
 		expect(PINNED_WASMTIME_VERSION).toMatch(/^\d+\.\d+\.\d+$/u);
 	});
+});
+
+describe("download staging", () => {
+	it
+		.skipIf(process.platform !== "linux" && process.platform !== "darwin")
+		.each(["download", "extract", "install", "success"] as const)(
+		"removes temporary files after %s",
+		async (failure) => {
+			const root = scratch();
+			const staging = join(root, "staging");
+			const commands = join(root, "commands");
+			mkdirSync(staging);
+			mkdirSync(commands);
+			const command = (name: string, script: string) =>
+				writeFileSync(join(commands, name), `#!/bin/sh\n${script}\n`, {
+					mode: 0o755,
+				});
+			command("curl", failure === "download" ? "exit 1" : ': > "$3"');
+			command(
+				"tar",
+				failure === "extract"
+					? "exit 1"
+					: `archive=\${2##*/}; name=\${archive%.tar.xz}; /bin/mkdir -p "$4/$name"; printf '#!/bin/sh\\necho wasmtime ${PINNED_WASMTIME_VERSION}\\n' > "$4/$name/wasmtime"`,
+			);
+			const home = join(root, "home");
+			if (failure === "install") writeFileSync(home, "file");
+			const oldPath = process.env.PATH;
+			const oldTmp = process.env.TMPDIR;
+			process.env.PATH = commands;
+			process.env.TMPDIR = staging;
+			try {
+				const result = ensureWasmtimeBinary({
+					hoboHome: home,
+					env: {},
+					download: true,
+				});
+				if (failure === "success")
+					await expect(result).resolves.toMatchObject({
+						source: "downloaded",
+						binPath: toolsPath(home),
+						version: PINNED_WASMTIME_VERSION,
+					});
+				else
+					await expect(result).rejects.toThrow(
+						failure === "download"
+							? /failed to download/u
+							: failure === "extract"
+								? /failed to extract/u
+								: /ENOTDIR/u,
+					);
+				expect(readdirSync(staging)).toEqual([]);
+			} finally {
+				if (oldPath === undefined) delete process.env.PATH;
+				else process.env.PATH = oldPath;
+				if (oldTmp === undefined) delete process.env.TMPDIR;
+				else process.env.TMPDIR = oldTmp;
+			}
+		},
+	);
 });
 
 describe("defaultHoboHome", () => {

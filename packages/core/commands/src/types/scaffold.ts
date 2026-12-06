@@ -1,8 +1,13 @@
+import {
+	CLI_STARTER_IDS,
+	type CliStarterId,
+	isCliStarterId,
+	resolveCliStarterId,
+} from "@hobo/patterns";
 import { isJsonString } from "../json.js";
 import { UsageError } from "../shell/errors.js";
 
-export const VALID_TEMPLATES = ["todo", "api", "agent", "fullstack"] as const;
-export type TemplateId = (typeof VALID_TEMPLATES)[number];
+export { CLI_STARTER_IDS as VALID_TEMPLATES };
 
 const RESERVED_WINDOWS_NAMES = new Set([
 	"CON",
@@ -30,7 +35,6 @@ const RESERVED_WINDOWS_NAMES = new Set([
 ]);
 
 export type ProjectName = string & { readonly __brand: "ProjectName" };
-export type ParsedTemplateId = TemplateId & { readonly __brand: "TemplateId" };
 
 export function parseProjectName(raw: string): ProjectName {
 	if (!isJsonString(raw) || raw.trim() === "") {
@@ -67,20 +71,25 @@ export function parseProjectName(raw: string): ProjectName {
 	return raw as ProjectName;
 }
 
-export function parseTemplateId(raw: string): ParsedTemplateId {
-	if (!VALID_TEMPLATES.includes(raw as TemplateId)) {
-		throw new UsageError(
-			`Unknown template "${raw}". Valid templates: ${VALID_TEMPLATES.join(", ")}.`,
-			[`Pass -t with one of: ${VALID_TEMPLATES.join(", ")}.`],
-		);
-	}
-	return raw as ParsedTemplateId;
+export function parseTemplateId(raw: string): CliStarterId {
+	if (isCliStarterId(raw)) return raw;
+	throw new UsageError(`Unknown starter ID "${raw}".`, [
+		`Use one of: ${CLI_STARTER_IDS.join(", ")}.`,
+	]);
+}
+
+export function parseStarterSelector(raw: string): CliStarterId {
+	const id = resolveCliStarterId(raw);
+	if (id) return id;
+	throw new UsageError(`Unknown or ambiguous starter "${raw}".`, [
+		`Use one of: ${CLI_STARTER_IDS.join(", ")}.`,
+	]);
 }
 
 // domain-view:
 export interface ScaffoldRequest {
 	readonly name: ProjectName;
-	readonly template: ParsedTemplateId;
+	readonly template: CliStarterId;
 	readonly force: boolean;
 }
 
@@ -88,7 +97,7 @@ export interface ScaffoldRequest {
 export interface ScaffoldResult {
 	readonly projectDir: string;
 	readonly name: ProjectName;
-	readonly template: ParsedTemplateId;
+	readonly template: CliStarterId;
 	readonly createdFiles: readonly string[];
 	readonly offline: true;
 	readonly nextSteps: readonly string[];

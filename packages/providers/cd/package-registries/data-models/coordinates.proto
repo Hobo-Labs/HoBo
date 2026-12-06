@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package hobo.providers.cd.registries;
+
+message OciReference {
+  string registry = 1;
+  string repository = 2;
+  string tag = 3;
+  string digest = 4;
+}

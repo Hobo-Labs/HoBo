@@ -1,5 +1,8 @@
 {
 	"name": "@hobo/data-upstash",
+	"hobo": {
+		"delivery": "resolver"
+	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"description": "Upstash temporary Redis provider and scoped, budget-aware private Blob credential and pricing primitives.",
@@ -18,6 +21,7 @@
 		"access": "public"
 	},
 	"dependencies": {
+		"@hobo/aws-sigv4": "workspace:*",
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/manifest-bindings": "workspace:*",
@@ -27,7 +31,8 @@
 		"@hobo/data-kv": "workspace:*",
 		"@hobo/redaction": "workspace:*",
 		"@hobo/data-object-r2": "workspace:*",
-		"zod": "^4.1.13"
+		"zod": "^4.1.13",
+		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/redaction-test-harness": "workspace:*",
@@ -35,7 +40,7 @@
 		"vitest": "^4.1.9"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",

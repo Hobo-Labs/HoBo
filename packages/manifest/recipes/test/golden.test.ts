@@ -1,17 +1,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-
 import { describe, expect, it } from "vitest";
-
 import {
 	buildDeploymentOffer,
 	compileRecipe,
 	type DeploymentOffer,
 	type RecipeCompilationAccepted,
 	type SolutionRecipe,
-	STANDARD_SOLUTION_RECIPES,
 } from "../src/index.js";
+import { STANDARD_SOLUTION_RECIPES } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	compileInputFor,

@@ -46,8 +46,8 @@ import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
 
 // SAFETY: release-contract builds @hobo/cd before plain-node invocation; dist exports match the checked-in TypeScript module.
 const releaseFreightDetail = createRequire(import.meta.url)(
-	"../../packages/cd/core/dist/reconcile/release-freight-detail.js",
-) as typeof import("../../packages/cd/core/src/reconcile/release-freight-detail.ts");
+	"../../packages/providers/cd/release/dist/release-freight-detail.js",
+) as typeof import("../../packages/providers/cd/release/src/release-freight-detail.ts");
 
 const {
 	formatReleaseFreightBlockedReason,
@@ -61,6 +61,10 @@ const {
 // ── Release Freight ─────────────────────────────────────────────────────────
 
 const repoRoot = join(import.meta.dirname, "..", "..");
+const GITHUB_CREDENTIAL_DIST = join(
+	repoRoot,
+	"packages/providers/secrets/locators/dist/github-app.js",
+);
 const CORE_DIST = join(repoRoot, "packages/core/kernel/dist/index.js");
 
 export type ReleaseHttpTransport = (
@@ -317,7 +321,14 @@ export function releaseBlockedRealizerMessage(
 	const parts = (reasons ?? []).map((reason) => {
 		const code = reason.code?.trim() || "unknown";
 		const structured = cdReasonStructured(reason);
-		if (structured) return formatReleaseFreightBlockedReason(code, structured);
+		if (structured) {
+			const formatted = formatReleaseFreightBlockedReason(code, structured);
+			const oci =
+				code === "RESOLVER_PROVIDER_REJECTED"
+					? ociRegistryFailure(reason.message ?? "")
+					: undefined;
+			return oci ? `${formatted} (${oci})` : formatted;
+		}
 		if (
 			code === "RESOLVER_PROVIDER_REJECTED" ||
 			code === "RESOLVER_OUTPUT_UNPARSEABLE"
@@ -385,6 +396,25 @@ export function classifyRelease(
 			promotionId,
 		};
 	return undefined;
+}
+
+export const RELEASE_RETRYABLE_BLOCK_PASSES = 5;
+
+export const RELEASE_RETRYABLE_BLOCK_CODES: ReadonlySet<string> = new Set([
+	"RESOLVER_PROVIDER_REJECTED",
+	"reconcile-cancelled",
+]);
+
+export function isRetryableReleaseBlock(
+	at: ReleaseDriveState | undefined,
+): boolean {
+	if (!at || at.observed !== "RECONCILE_STATUS_BLOCKED") return false;
+	if (TERMINAL.has(at.state)) return false;
+	const codes = codesOf(at.observedReasons);
+	return (
+		codes.length > 0 &&
+		codes.every((code) => RELEASE_RETRYABLE_BLOCK_CODES.has(code))
+	);
 }
 
 /** The `hobo deploy` composition opened on one HOBO_HOME with the release topology. */
@@ -596,6 +626,9 @@ export async function openReleaseCd(options: {
 		HOBO_USER: options.env.HOBO_USER || "hobo-release",
 	};
 	const core = await import(pathToFileURL(CORE_DIST).href);
+	const { githubAppInstallationRef } = await import(
+		pathToFileURL(GITHUB_CREDENTIAL_DIST).href
+	);
 	const baseHttp: ReleaseHttpTransport =
 		options.seams?.http ??
 		core.createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
@@ -604,7 +637,7 @@ export async function openReleaseCd(options: {
 	const probeHttp = githubApiProbeTransport(
 		await releaseGithubToken(
 			credentials,
-			core.githubAppInstallationRef(
+			githubAppInstallationRef(
 				options.env.GITHUB_REPOSITORY?.trim() || "Hobo-Labs/HoBo",
 			),
 		),
@@ -966,6 +999,7 @@ export async function promoteReleaseFreight(
 		} else {
 			const drivePasses = async (): Promise<ReleaseVerdict | undefined> => {
 				let settled: ReleaseVerdict | undefined;
+				let retryableBlocks = 0;
 				for (let pass = 0; pass < drive.passes && !settled; pass++) {
 					const at = await cd.drive(promotionId, camp);
 					if (pages && pass % logEveryPasses === 0)
@@ -973,6 +1007,20 @@ export async function promoteReleaseFreight(
 							`${camp} pass ${pass + 1}/${drive.passes}: ${at.state}`,
 						);
 					settled = classifyRelease(promotionId, at);
+					retryableBlocks = isRetryableReleaseBlock(at)
+						? retryableBlocks + 1
+						: 0;
+					if (
+						settled &&
+						retryableBlocks > 0 &&
+						retryableBlocks < RELEASE_RETRYABLE_BLOCK_PASSES &&
+						pass + 1 < drive.passes
+					) {
+						console.error(
+							`release Freight ${input.family} -> ${camp}: reconcile blocked (${settled.codes.join(", ")}), reconciling again (${retryableBlocks}/${RELEASE_RETRYABLE_BLOCK_PASSES})`,
+						);
+						settled = undefined;
+					}
 					if (!settled && pass + 1 < drive.passes)
 						await delay(drive.intervalMs);
 				}

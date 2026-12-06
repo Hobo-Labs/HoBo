@@ -97,7 +97,7 @@ describe("Prisma public projection CUE", () => {
 				vet(parseJsonValue(JSON.stringify(fact)), "#PrismaProviderFact"),
 			).not.toThrow();
 	});
-	it("rejects legacy native identities and plaintext claim URLs", async () => {
+	it("rejects raw native identities and plaintext claim URLs", async () => {
 		const { receipt } = await example();
 		expect(() =>
 			vet(

@@ -24,19 +24,11 @@ import {
 	storeOwnerEntries,
 } from "./mcp-owner-entries.js";
 import {
-	type OpenedOwnerPage,
-	OWNER_PAGE_COLLECTION,
-	OWNER_PAGE_SECRET_FIELDS,
-	OwnerPageRefused,
-	type OwnerPages,
-} from "./mcp-owner-page.js";
-import {
 	RELAY_LOGIN_DEFINITION,
 	RELAY_LOGIN_TOOL,
 	type RelayLoginTool,
 } from "./mcp-relay-login.js";
 import type {
-	OwnerPageSignIn,
 	OwnerSessionState,
 	OwnerStoreSessions,
 } from "./owner-store-session.js";
@@ -46,8 +38,6 @@ import { OwnerWriteGuardUnavailableError } from "./owner-write-guard.js";
 export const CHOOSE_SECRET_STORE_TOOL = "choose_secret_store";
 // public-contract: the MCP App-only tool that records the owner's store choice from the picker widget.
 export const SUBMIT_STORE_CHOICE_TOOL = "submit_store_choice";
-// public-contract: the MCP tool that takes the sealed answer of HoBo's owner page.
-export const SUBMIT_OWNER_PAGE_TOOL = "submit_owner_page";
 // public-contract: the MCP App resource of the store picker.
 export const STORE_CHOICE_RESOURCE_URI = "ui://hobo/store-choice";
 // public-contract: the JSON-RPC method that pushes the store picker's choice ticket to the owner widget.
@@ -59,7 +49,6 @@ const MCP_APPS_EXTENSION_ID = "io.modelcontextprotocol/ui";
 export const STORE_CHOICE_TOOL_NAMES: readonly string[] = Object.freeze([
 	CHOOSE_SECRET_STORE_TOOL,
 	SUBMIT_STORE_CHOICE_TOOL,
-	SUBMIT_OWNER_PAGE_TOOL,
 	STORE_OWNER_ENTRIES_TOOL,
 	RELAY_LOGIN_TOOL,
 ]);
@@ -101,16 +90,19 @@ export const STORE_OPTIONS = [
 		id: "infisical",
 		label: "Infisical",
 		needs: "nothing to look up; HoBo finds or creates its project",
+		form: "Infisical: leave the project ID empty and HoBo finds or creates its project. You sign in to Infisical in the next step.",
 	},
 	{
 		id: "1password",
 		label: "1Password",
 		needs: "the vault ID and, from a remote box, your Connect server",
+		form: "1Password: enter the vault HoBo should use. You give HoBo your Connect token in the next step.",
 	},
 	{
 		id: "bitwarden",
 		label: "Bitwarden",
 		needs: "nothing to look up",
+		form: "Bitwarden: leave the server empty if your account is on bitwarden.com. You give HoBo your personal API key in the next step.",
 	},
 ] as const;
 
@@ -134,18 +126,34 @@ type StoreFieldName = (typeof STORE_CHOICE_FIELD_NAMES)[number];
 const STORE_FIELDS = {
 	INFISICAL_PROJECT_ID: {
 		type: "string",
-		title: "Infisical project ID (optional; HoBo finds or creates its project)",
+		title: "Infisical project ID (optional)",
+		description:
+			"Only to use an existing project: its ID from Project Settings in Infisical. Leave empty and HoBo finds or creates its own project.",
+		maxLength: 64,
 	},
-	OP_VAULT_ID: { type: "string", title: "1Password vault ID (1Password only)" },
+	OP_VAULT_ID: {
+		type: "string",
+		title: "1Password vault ID",
+		description:
+			"26 lowercase letters and digits, shown in the vault's URL or by `op vault list`.",
+		minLength: 26,
+		maxLength: 26,
+	},
 	OP_CONNECT_HOST: {
 		type: "string",
-		title: "1Password Connect server (1Password only)",
+		title: "1Password Connect server (optional)",
+		description:
+			"The https address of your 1Password Connect server, for example https://connect.example.com. Leave empty to use the 1Password app on this machine.",
 		format: "uri",
+		maxLength: 2048,
 	},
 	BITWARDEN_SERVER_URL: {
 		type: "string",
-		title: "Self-hosted server (Bitwarden only, optional)",
+		title: "Self-hosted Bitwarden server (optional)",
+		description:
+			"Only if you run your own Bitwarden or Vaultwarden server: its https address, for example https://vault.example.com. Leave empty for bitwarden.com.",
 		format: "uri",
+		maxLength: 2048,
 	},
 } satisfies Readonly<Record<StoreFieldName, JsonObject>>;
 
@@ -332,7 +340,6 @@ const callArgs = z
 	.object({
 		cwd: z.string().trim().min(1).optional().catch(undefined),
 		reselect: z.boolean().optional().catch(undefined),
-		channel: z.enum(["form", "page"]).optional().catch(undefined),
 	})
 	.loose();
 
@@ -359,28 +366,6 @@ const entriesDefinition: StoreChoiceToolDefinition = {
 	inputSchema: STORE_OWNER_ENTRIES_INPUT,
 };
 
-const sealedArg = z.object({ sealed: z.string().min(1) });
-
-function ownerPage(opened: OpenedOwnerPage): CallToolResult {
-	return result(
-		[
-			"This host shows neither MCP forms nor MCP Apps, so HoBo made its own owner page.",
-			`1. Publish structuredContent.html unchanged as an Artifact with capabilities {"db":{}} and show it to the owner. Its key fingerprint is ${opened.fingerprint}.`,
-			"2. Wait until the owner says they sent it.",
-			`3. Read the document ${OWNER_PAGE_COLLECTION}/${opened.page} from that artifact's database and call ${SUBMIT_OWNER_PAGE_TOOL} with its "sealed" field, unchanged.`,
-			"The answer is encrypted to this HoBo server; you carry it but cannot read it. Do not ask the owner for any of it in chat.",
-		].join("\n"),
-		{
-			status: "owner-page",
-			page: opened.page,
-			fingerprint: opened.fingerprint,
-			document: `${OWNER_PAGE_COLLECTION}/${opened.page}`,
-			capabilities: { db: {} },
-			html: opened.html,
-		},
-	);
-}
-
 const UNAVAILABLE = result(
 	"This host renders neither MCP form elicitation nor MCP Apps, so HoBo cannot ask the owner privately. Nothing was collected or saved. Report that this host cannot provide a secure HoBo owner hand-off; do not ask for store coordinates in conversation.",
 	{
@@ -396,6 +381,12 @@ const NOT_SAVED = result(
 	{ status: "unavailable" },
 	true,
 );
+
+const STORE_NAMES = /\b(?:Infisical|1Password|Bitwarden)\b/giu;
+
+function withoutStoreName(reason: string): string {
+	return reason.replace(STORE_NAMES, "the store");
+}
 
 function sessionResult(
 	state: OwnerSessionState | undefined,
@@ -415,10 +406,13 @@ function sessionResult(
 			);
 		case "sign-in-needed":
 			return result(
-				`The owner chose the selected store, and its sign-in has not completed (${state.code}). Call choose_secret_store again when the owner is ready; their choice is kept.`,
+				`The owner chose the selected store, and its sign-in has not completed (${state.code}${state.reason === undefined ? "" : `: ${withoutStoreName(state.reason)}`}). Call choose_secret_store again when the owner is ready; their choice is kept.`,
 				{
 					status: "sign-in-needed",
 					code: state.code,
+					...(state.reason === undefined
+						? undefined
+						: { reason: withoutStoreName(state.reason) }),
 				},
 				!recorded,
 			);
@@ -452,12 +446,6 @@ const chooseArgs: JsonObject = {
 		description:
 			"Ask the owner to choose again even when a store is already chosen.",
 	},
-	channel: {
-		type: "string",
-		enum: ["form", "page"],
-		description:
-			"page: HoBo's sealed owner page (an Artifact), also for the store's sign-in; use it when the host declares forms but the owner never sees them.",
-	},
 };
 
 export function createStoreChoiceApp(
@@ -468,7 +456,6 @@ export function createStoreChoiceApp(
 			family: "ci" | "cd",
 		) => OwnerSettingsStore;
 		readonly sessions?: OwnerStoreSessions;
-		readonly pages?: OwnerPages;
 		readonly relayLogin?: RelayLoginTool;
 	} = {},
 ): StoreChoiceApp {
@@ -511,7 +498,6 @@ export function createStoreChoiceApp(
 	};
 	const revisions = new Map<string, number>();
 	const tickets = new Map<string, ChoiceTicket>();
-	const pageTickets = new Map<string, ChoiceTicket>();
 	const cwdOf = (args: JsonObject) =>
 		path.resolve(callArgs.parse(args).cwd ?? options.cwd ?? process.cwd());
 	const stale = () =>
@@ -525,21 +511,16 @@ export function createStoreChoiceApp(
 		cwd: string,
 		family: "ci" | "cd",
 		recorded = false,
-		signIn?: OwnerPageSignIn,
-	) => {
-		const state =
-			family === "ci"
-				? await options.sessions?.establish(cwd, signIn, family)
-				: signIn === undefined
-					? await options.sessions?.establish(cwd)
-					: await options.sessions?.establish(cwd, signIn);
-		return sessionResult(state, family, recorded);
-	};
+	) =>
+		sessionResult(
+			await options.sessions?.establish(cwd, family),
+			family,
+			recorded,
+		);
 
 	const record = async (
 		ticket: ChoiceTicket,
 		answer: JsonValue | undefined,
-		signIn?: OwnerPageSignIn,
 	): Promise<CallToolResult> => {
 		let choice: StoreChoice;
 		try {
@@ -599,7 +580,7 @@ export function createStoreChoiceApp(
 		} catch {
 			return NOT_SAVED;
 		}
-		return establish(ticket.cwd, ticket.family, true, signIn);
+		return establish(ticket.cwd, ticket.family, true);
 	};
 
 	const savedChoice = async (locator: OwnerSettingsStore) => {
@@ -632,7 +613,7 @@ export function createStoreChoiceApp(
 		const second = elicitResult.safeParse(
 			await request("elicitation/create", {
 				mode: "form",
-				message: `${option?.label ?? store}: ${option?.needs ?? ""}. Only HoBo reads this.`,
+				message: option?.form ?? `${store}: only HoBo reads this.`,
 				requestedSchema: storeFieldsSchema(store),
 			}),
 		);
@@ -645,73 +626,6 @@ export function createStoreChoiceApp(
 		);
 	};
 
-	const submitOwnerPage = async (
-		args: JsonObject,
-		pages: OwnerPages,
-	): Promise<CallToolResult> => {
-		const sealed = sealedArg.safeParse(args);
-		if (!sealed.success)
-			return result(
-				"Pass the page's `sealed` text exactly as the artifact database holds it.",
-				{ status: "invalid", rule: "sealed-missing" },
-				true,
-			);
-		let opened: Awaited<ReturnType<OwnerPages["unseal"]>>;
-		try {
-			opened = await pages.unseal(sealed.data.sealed);
-		} catch (error) {
-			if (!(error instanceof OwnerPageRefused)) throw error;
-			return result(
-				`HoBo could not open the page's answer (${error.reason}); nothing was recorded. Call choose_secret_store for a new page.`,
-				{ status: "refused", reason: error.reason },
-				true,
-			);
-		}
-		const ticket = pageTickets.get(opened.page);
-		pageTickets.delete(opened.page);
-		if (ticket === undefined || ticket.cwd !== opened.cwd)
-			return ownerSetupUnavailable();
-		if (
-			(revisions.get(ticket.key) ?? 0) !== ticket.revision ||
-			Date.now() >= ticket.expires
-		)
-			return stale();
-		const { answers } = opened;
-		const allowed = {
-			infisical: ["INFISICAL_CLI_SESSION", "INFISICAL_TOKEN"],
-			"1password": ["OP_CONNECT_TOKEN"],
-			bitwarden: ["BW_CLIENTID", "BW_CLIENTSECRET"],
-		} as const;
-		const names: readonly string[] = allowed[answers.store];
-		const signIn: Record<string, string> = {};
-		for (const name of OWNER_PAGE_SECRET_FIELDS) {
-			const value = answers[name]?.trim();
-			if (names.includes(name) && value !== undefined && value !== "")
-				signIn[name] = value;
-		}
-		const choice: JsonObject = Object.fromEntries([
-			["store", answers.store],
-			...STORE_CHOICE_FIELD_NAMES.flatMap((name) => {
-				const value = answers[name];
-				return value === undefined ? [] : [[name, value]];
-			}),
-		]);
-		return record(ticket, choice, signIn);
-	};
-
-	const openPage = async (
-		ticket: ChoiceTicket,
-		pages: OwnerPages,
-	): Promise<CallToolResult> => {
-		const opened = await pages.open(ticket.cwd);
-		for (const [page, pending] of pageTickets)
-			if (pending.expires <= Date.now()) pageTickets.delete(page);
-		if (pageTickets.size >= 32)
-			pageTickets.delete(pageTickets.keys().next().value ?? "");
-		pageTickets.set(opened.page, ticket);
-		return ownerPage(opened);
-	};
-
 	const baseTools = (
 		support: StoreChoiceSupport,
 		owned: boolean,
@@ -720,7 +634,7 @@ export function createStoreChoiceApp(
 			name: CHOOSE_SECRET_STORE_TOOL,
 			title: "Connect the owner's secret store",
 			description:
-				"Connect the owner's secret store to this HoBo session: reuse an established session, or ask the owner privately (a host form, HoBo's widget or HoBo's sealed owner page) which store to use (Infisical, 1Password or Bitwarden) and sign in, including when hobo ci|cd up stops with HOBO_*_STORE_CHOICE. Takes no store settings; returns only a status for the selected store.",
+				"Connect the owner's secret store to this HoBo session: reuse an established session, or ask the owner privately (a host form or HoBo's widget) which store to use (Infisical, 1Password or Bitwarden) and sign in, including when hobo ci|cd up stops with HOBO_*_STORE_CHOICE. Takes no store settings; returns only a status for the selected store.",
 			inputSchema: {
 				type: "object",
 				properties: chooseArgs,
@@ -735,32 +649,7 @@ export function createStoreChoiceApp(
 					}
 				: undefined),
 		};
-		if (!owned) return [choose];
-		if (!support.apps)
-			return support.formElicitation || options.pages === undefined
-				? [choose]
-				: [
-						choose,
-						{
-							name: SUBMIT_OWNER_PAGE_TOOL,
-							title: "Hand HoBo the owner page's sealed answer",
-							description:
-								"Pass the `sealed` text the owner's page saved, exactly as read from the artifact database. It is encrypted to this HoBo server; only HoBo can open it.",
-							inputSchema: {
-								type: "object",
-								properties: {
-									sealed: { type: "string" },
-									cwd: {
-										type: "string",
-										description:
-											"The project directory; the server's working directory by default.",
-									},
-								},
-								required: ["sealed"],
-								additionalProperties: false,
-							},
-						},
-					];
+		if (!owned || !support.apps) return [choose];
 		return [
 			choose,
 			{
@@ -849,10 +738,6 @@ export function createStoreChoiceApp(
 				});
 				return result(outcome.text, outcome.structured, outcome.isError);
 			}
-			if (tool === SUBMIT_OWNER_PAGE_TOOL) {
-				if (options.pages === undefined) return UNAVAILABLE;
-				return submitOwnerPage(args, options.pages);
-			}
 			if (tool === SUBMIT_STORE_CHOICE_TOOL) {
 				if (verifiedLocator(cwd, family) === undefined)
 					return ownerSetupUnavailable();
@@ -869,17 +754,7 @@ export function createStoreChoiceApp(
 			const locator = verifiedLocator(cwd, family);
 			if (locator === undefined) return ownerSetupUnavailable();
 			const key = `${family}\u0000${cwd}`;
-			const ticketFor = (minutes: number): ChoiceTicket => ({
-				cwd,
-				family,
-				key,
-				revision: revisions.get(key) ?? 0,
-				locator,
-				expires: Date.now() + minutes * 60_000,
-			});
 			const parsedCall = callArgs.parse(args);
-			if (parsedCall.channel === "page" && options.pages !== undefined)
-				return openPage(ticketFor(30), options.pages);
 			const canAskOwner =
 				(support.formElicitation && request !== undefined) || support.apps;
 			if (
@@ -905,7 +780,14 @@ export function createStoreChoiceApp(
 					return establish(cwd, family);
 				}
 			}
-			const ticket = ticketFor(10);
+			const ticket: ChoiceTicket = {
+				cwd,
+				family,
+				key,
+				revision: revisions.get(key) ?? 0,
+				locator,
+				expires: Date.now() + 10 * 60_000,
+			};
 			if (support.formElicitation && request !== undefined)
 				return elicitChoice(ticket, request);
 			if (support.apps) {
@@ -928,8 +810,7 @@ export function createStoreChoiceApp(
 					_meta: meta,
 				};
 			}
-			if (options.pages === undefined) return UNAVAILABLE;
-			return openPage(ticketFor(30), options.pages);
+			return UNAVAILABLE;
 		},
 	};
 }

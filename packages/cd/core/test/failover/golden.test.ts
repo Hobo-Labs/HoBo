@@ -1,3 +1,7 @@
+import { useProviderRegions } from "../../../../../scripts/test/fixtures/provider-region-scope.js";
+
+useProviderRegions();
+
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonValue } from "@bufbuild/protobuf";

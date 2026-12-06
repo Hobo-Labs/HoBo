@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
-import { readSecretStoreBinding } from "../../packages/identity/secret-store-claim/dist/index.js";
+import { readSecretStoreBinding } from "../../packages/providers/secrets/claim-adapters/dist/index.js";
 import {
 	createInfisicalClient,
 	githubActionsJwtSource,

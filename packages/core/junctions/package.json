@@ -24,10 +24,11 @@
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
 		"@hobo/camps": "workspace:*",
-		"@types/node": "^22.15.29"
+		"@types/node": "^22.15.29",
+		"effect": "4.1.4"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",

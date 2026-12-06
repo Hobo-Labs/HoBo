@@ -21,6 +21,7 @@ import {
 	SetRecordSchema,
 } from "@hobo/cd-core";
 import { sanitizeObservation } from "@hobo/cd-core/reconcile";
+import { releaseDiagnostics } from "@hobo/cd-release";
 import { isLatin1Transport } from "@hobo/cloud-oci-registry";
 import { RESOLVER_ERROR_CODES, type TransportRequest } from "@hobo/core";
 import { describe, expect, it } from "vitest";
@@ -29,8 +30,10 @@ import {
 	createCatalogResolverRealizer,
 } from "../src/cd-runtime.js";
 import {
+	CATALOG_OCI_CHUNK_BYTES,
 	CATALOG_REALIZER_REFUSAL_CODES,
 	catalogCampBinding,
+	catalogOciChunkBytes,
 	catalogRealizedProvider,
 	GHCR_BLOB_REDIRECT_HOSTS,
 	gitBlobDedupeTransport,
@@ -46,7 +49,7 @@ it.each(
 	CATALOG_REALIZER_REFUSAL_CODES,
 )("retains catalog code %s without private details", (code) => {
 	const privateDetail = "synthetic-private-resolver.invalid";
-	const observation = sanitizeObservation({
+	const input = {
 		observation: create(ReconcileObservationRecordSchema, {
 			status: ReconcileStatus.BLOCKED,
 			reasons: [
@@ -64,8 +67,20 @@ it.each(
 		nowMs: 0,
 		observeFields: [],
 		management: CampManagement.MANAGED,
+	};
+	const observation = sanitizeObservation({
+		...input,
+		diagnostics: releaseDiagnostics,
 	});
 	expect(observation.reasons[0]?.code).toBe(code);
+	if (releaseDiagnostics.remediations.has(code)) {
+		const unregistered = sanitizeObservation(input);
+		expect(unregistered.reasons[0]?.code).toBe("realizer-detail-redacted");
+		expect(JSON.stringify(unregistered)).not.toContain(privateDetail);
+		expect(observation.reasons[0]?.remediation).toBe(
+			releaseDiagnostics.remediations.get(code),
+		);
+	}
 	expect(JSON.stringify(observation)).not.toContain(privateDetail);
 });
 
@@ -196,6 +211,16 @@ describe("catalogCampBinding", () => {
 			tags: ["v1.2.3"],
 			copyReferrers: false,
 		});
+	});
+
+	it("keeps GHCR upload chunks within its 4 MiB ranged PATCH body and other registries at the default", () => {
+		expect(catalogOciChunkBytes("ghcr.io")).toBeLessThanOrEqual(
+			4 * 1024 * 1024,
+		);
+		expect(catalogOciChunkBytes("registry.example")).toBe(
+			CATALOG_OCI_CHUNK_BYTES,
+		);
+		expect(CATALOG_OCI_CHUNK_BYTES).toBe(32 * 1024 * 1024);
 	});
 
 	it("allowlists GHCR blob redirects for cross-repository mounts", () => {

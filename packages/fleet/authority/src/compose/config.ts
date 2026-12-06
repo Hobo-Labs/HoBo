@@ -78,20 +78,13 @@ export function parseAuthorityConfig(
 	const port = Number(listen.slice(colon + 1));
 	if (colon <= 0 || !Number.isSafeInteger(port) || port <= 0 || port > 65_535)
 		return invalid("listen must be host:port");
-	for (const provider of record.signIn)
-		if (
-			provider.id !== "oidc" &&
-			provider.id !== "github" &&
-			provider.id !== "atproto"
-		)
-			return invalid(
-				`sign-in provider ${provider.id} is not oidc, github or atproto`,
-			);
-	for (const overlay of record.overlay)
-		if (overlay.provider !== "tailscale" && overlay.provider !== "netbird")
-			return invalid(
-				`overlay provider ${overlay.provider} is not tailscale or netbird`,
-			);
+	for (const provider of record.signIn) {
+		if (!provider.id.trim()) return invalid("sign-in provider id is required");
+	}
+	for (const overlay of record.overlay) {
+		if (!overlay.provider.trim())
+			return invalid("overlay provider id is required");
+	}
 	const prefix =
 		record.secretPrefix.length > 0
 			? record.secretPrefix

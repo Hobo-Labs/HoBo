@@ -1,16 +1,12 @@
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import {
-	DEFAULT_RUNNER_ORDER,
 	decideRunnerRoute,
 	machineCandidate,
 	NO_ROUTE_FACTS,
 	RunnerRouteRequestSchema,
 } from "@hobo/ci-core";
-import {
-	InMemoryMachineRegistry,
-	testRouteRequest,
-} from "@hobo/ci-core/runner-order/testing";
+import { InMemoryMachineRegistry } from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
 import {
 	ADOPTED_RUNNER_SIGNER,
@@ -24,6 +20,8 @@ import {
 	releaseRunner,
 	runnerAdopter,
 } from "../src/runner-adoption.js";
+import { DEFAULT_RUNNER_ORDER } from "../src/runner-order-catalog.js";
+import { testRouteRequest } from "../src/runner-order-testing.js";
 
 type FakeRunner = {
 	id: number;

@@ -15,10 +15,10 @@
 import {
 	type CapabilityBinding,
 	parseCapabilityBinding,
-	parseSecretRef,
 	type SecretRef,
 } from "@hobo/manifest-bindings";
 import { PackError, type VerifiedPackManifest } from "@hobo/packs-framework";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import { VALKEY_PORT, VALKEY_SERVER_VERSION } from "./image.js";
 import { VALKEY_PACK_ID } from "./manifest.js";

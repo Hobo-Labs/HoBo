@@ -45,7 +45,8 @@
 		"@hobo/claims": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
-		"@hobo/manifest-trust": "workspace:*"
+		"@hobo/manifest-trust": "workspace:*",
+		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/cloud-kafka": "workspace:*",
@@ -55,7 +56,7 @@
 		"tsx": "^4.20.3"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",

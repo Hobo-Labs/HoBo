@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const hook = resolve("templates/fleet-pre-job-hook.sh");
 const secret = "fixture-binding-secret-0123456789abcdef";
-const githubJob = {
+const workflowJob = {
 	kind: "github-job",
 	accountId: "account-1",
 	engineId: "github",
@@ -25,7 +25,7 @@ const env = {
 	HOBO_BINDING_SECRET: secret,
 	HOBO_ACCOUNT_ID: "account-1",
 	HOBO_PROFILE_ID: "isolated-linux",
-	HOBO_EXECUTION_KEY_JSON: JSON.stringify({ githubJob }),
+	HOBO_EXECUTION_KEY_JSON: JSON.stringify({ workflowJob }),
 	GITHUB_REPOSITORY: "owner/repository",
 	GITHUB_RUN_ID: "900",
 	GITHUB_RUN_ATTEMPT: "2",
@@ -40,7 +40,7 @@ type RequestBody = {
 	profileId: string;
 	runnerName: string;
 	bindingSecret: string;
-	executionKey: { githubJob: typeof githubJob };
+	executionKey: { workflowJob: typeof workflowJob };
 };
 
 type Handler = (body: RequestBody, response: ServerResponse) => void;
@@ -160,7 +160,7 @@ describe("strict pre-job hook", () => {
 		expect(result.output).not.toContain(secret);
 		expect(received).toHaveLength(1);
 		expect(received[0]?.bindingSecret).toBe(secret);
-		expect(received[0]?.executionKey.githubJob).toEqual(githubJob);
+		expect(received[0]?.executionKey.workflowJob).toEqual(workflowJob);
 	});
 
 	it.each([
@@ -183,7 +183,7 @@ describe("strict pre-job hook", () => {
 		handler = (body, response) =>
 			sendJson(response, {
 				...receipt(body),
-				executionKey: { githubJob: { ...githubJob, jobId: "other" } },
+				executionKey: { workflowJob: { ...workflowJob, jobId: "other" } },
 			});
 		expect((await runHook()).code).not.toBe(0);
 	});

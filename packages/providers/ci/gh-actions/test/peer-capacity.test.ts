@@ -39,10 +39,20 @@ describe("peer capacity witness", () => {
 		).toBe(0);
 	});
 
-	it("treats a fleet count without this box's own as all peers", () => {
+	it("requires this box's count before claiming peer capacity", () => {
 		expect(peerWitnessFields({ fleetFreeSlots: 2 })).toEqual({
 			fleetFreeSlots: 2,
-			peerAbsorbSlots: 2,
+			peerAbsorbSlots: 0,
 		});
+	});
+
+	it("rejects malformed capacity evidence", () => {
+		for (const own of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY])
+			expect(
+				peersCanAbsorbUnlaunchedRelease({
+					hoboFreeSlots: own,
+					fleetFreeSlots: 2,
+				}),
+			).toBe(false);
 	});
 });

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readPinnedGitSource } from "./pinned-git-source.js";
+import { readPinnedGitSource } from "@hobo/relay/ship";
 import { archiveVercelSource } from "./vercel-source-archive.js";
 
 const MAX_REQUEST_BYTES = 32 * 1024 * 1024;

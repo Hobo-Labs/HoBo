@@ -35,7 +35,7 @@ choose them for you.
 - `binding.ts` — `buildValkeyBinding`: produces `binding.redis-protocol/v1`.
 - `operations.ts` — `buildValkeyRdbBackupArgv`, `buildValkeyRewriteAofArgv`,
   `buildValkeyReplicaHandoffPlan`, `runValkeyCommand`.
-- `catalog.ts` — `valkeyPackCandidate`: the Resource Definition vNext / selection
+- `catalog.ts` — `valkeyPackCandidate`: the Resource Definition / selection
   projection, computed from the deployment's retention rather than hard-coded.
 - `conformance.ts` — `valkeyConformanceCases(durabilityMode)`.
 

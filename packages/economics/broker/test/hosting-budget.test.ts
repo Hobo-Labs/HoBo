@@ -27,6 +27,7 @@ import {
 	type YardFirstPlacementDeps,
 	yardEvent,
 } from "../src/index.js";
+import { placementYard } from "./support/placement-yard.js";
 import { bindTestYardWork } from "./yard-hosting-fixtures.js";
 
 const NOW = "2026-10-29T12:00:00Z";
@@ -523,7 +524,8 @@ describe("Yard-first economic gate", () => {
 			const request = buildDeploymentRequestFromParts({
 				bindleName: "shop",
 				ownerTenantId: "tenant",
-				providerId: LOCAL_HOST_PROVIDER_ID,
+				yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+				selectionMode: "compatible-or-generate",
 				resources: [
 					{ resourceId: "api", port: "hobo:http-service", features: [] },
 				],
@@ -593,7 +595,8 @@ describe("Yard-first economic gate", () => {
 	it("does not fabricate a remote Yard from the local zero-config seed", async () => {
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
-			providerId: "aws",
+			yard: placementYard("local", "aws", []),
+			selectionMode: "compatible-or-generate",
 			allowGeneration: false,
 			resources: [],
 		});

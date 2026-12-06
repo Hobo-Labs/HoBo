@@ -80,8 +80,7 @@ message Account {
   string usage_observed_at = 7;
   map<string, uint32> routing_signal_cycles = 8;
   map<string, bool> routing_signal_crossed = 9;
-  // min-cost (including the legacy lowest-total-incremental-cost spelling)
-  // or an explicit maximize-credits objective.
+
   string routing_strategy = 10;
   google.protobuf.Struct budget_policy = 11;
 }
@@ -224,9 +223,10 @@ message Lease {
   string usage_provenance = 56;
   string external_operation_id = 57;
   string usage_evidence_ref = 58;
-  // Financial admission generation, independent of a GitHub run attempt.
   uint32 budget_admission_attempt = 59;
   string budget_release_evidence_ref = 60;
+
+  string runs_on = 61;
 }
 message CiEvent {
   string type = 1;
@@ -317,14 +317,3 @@ message CiBudgetIdentity {
   string policy_revision = 4;
 }
 message BudgetSignal { string type = 1; BudgetSignalData data = 2; }
-message BudgetRoutingRule {
-  double threshold_fraction = 1;
-  repeated string offer_ids = 2;
-}
-message BudgetRoutingPolicy {
-  string account_id = 1;
-  string tenant_id = 2;
-  repeated string normal_offer_ids = 3;
-  repeated BudgetRoutingRule thresholds = 4;
-  google.protobuf.Struct budget_policy = 5;
-}

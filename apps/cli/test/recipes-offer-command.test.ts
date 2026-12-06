@@ -13,7 +13,7 @@ import {
 	listRecipeSummaries,
 	loadTrustEvidence,
 	projectCatalog,
-	requireRecipe,
+	requireRecipeTerms,
 	summarizeRecipe,
 } from "../src/recipe-plane.js";
 import { createRecipesCommand } from "../src/recipes-command.js";
@@ -106,13 +106,17 @@ describe("recipe summaries", () => {
 	});
 
 	it("counts one human ownership action for the single-provider default", () => {
-		const inbox = requireRecipe("recipe.cloudflare.claimable-webhook-inbox/v1");
+		const inbox = requireRecipeTerms(
+			"recipe.cloudflare.claimable-webhook-inbox/v1",
+		);
 		expect(summarizeRecipe(inbox).claimActionCount).toBe(1);
 		expect(summarizeRecipe(inbox).providerIds).toEqual(["cloudflare"]);
 	});
 
 	it("counts two ownership boundaries for the cross-provider SQL recipe", () => {
-		const sql = requireRecipe("recipe.cloudflare-neon.portable-sql-api/v1");
+		const sql = requireRecipeTerms(
+			"recipe.cloudflare-neon.portable-sql-api/v1",
+		);
 		const summary = summarizeRecipe(sql);
 		expect(summary.providerIds).toEqual(["cloudflare", "neon"]);
 		expect(summary.claimActionCount).toBe(2);
@@ -280,7 +284,7 @@ describe("hobo offer", () => {
 		expect(result.code).toBe("HOBO_OFFER_UNKNOWN_RECIPE");
 	});
 
-	it("reports a missing Bindle instead of inventing a deployment", async () => {
+	it("requires project Yards before offering a catalog template", async () => {
 		const dir = await tempDir("hobo-offer-empty-");
 		// SAFETY: assertion required at this I/O or test boundary.
 		const result = await createOfferCommand({ runtime }).run({
@@ -290,10 +294,10 @@ describe("hobo offer", () => {
 			context: context(dir),
 		} as never);
 		expect(result.ok).toBe(false);
-		expect(result.code).toBe("HOBO_OFFER_NO_BINDLE");
+		expect(result.code).toBe("HOBO_OFFER_YARDS_REQUIRED");
 	});
 
-	it("fails closed with inspectable rejections when the catalog is empty", async () => {
+	it("keeps a project Bindle from activating a template without imported Yards", async () => {
 		const dir = await tempDir("hobo-offer-bindle-");
 		await writeFile(
 			path.join(dir, "hobo.bindle.json"),
@@ -314,11 +318,44 @@ describe("hobo offer", () => {
 		};
 		// SAFETY: test fixture matches the CLI command runner contract.
 		const result = await command.run(input as never);
-		// Either no Bindle source loads from JSON alone, or the empty catalog
-		// rejects — both are honest refusals, and neither provisions anything.
 		expect(result.ok).toBe(false);
-		expect(["HOBO_OFFER_NO_BINDLE", "HOBO_OFFER_REJECTED"]).toContain(
-			result.code,
-		);
+		expect(result.code).toBe("HOBO_OFFER_YARDS_REQUIRED");
 	});
+});
+
+it("lists a project recipe installed with a native Yard and refuses a serialized copy", async () => {
+	const dir = await tempDir("hobo-project-recipes-");
+	const authored = path.join(dir, ".hobo");
+	await mkdir(authored, { recursive: true });
+	const example = new URL(
+		"../../../packages/manifest/recipes/examples/edge-cache.mjs",
+		import.meta.url,
+	);
+	await writeFile(
+		path.join(authored, "recipes.mjs"),
+		`export {default} from ${JSON.stringify(example.href)};`,
+	);
+	const input = {
+		verb: "recipes" as const,
+		args: ["show", "recipe.reports.edge-cache/v1"],
+		flags: NO_FLAGS,
+		context: context(dir),
+	};
+	const shown = await createRecipesCommand().run(input);
+	expect(shown.code).toBe("HOBO_RECIPES_SHOWN");
+	expect(shown.data).toMatchObject({
+		yards: [{ yardId: "reports", providerId: "cloudflare" }],
+	});
+	const bad = await tempDir("hobo-project-recipes-invalid-");
+	await mkdir(path.join(bad, ".hobo"));
+	await writeFile(
+		path.join(bad, ".hobo", "recipes.mjs"),
+		`import recipes from ${JSON.stringify(example.href)}; export default JSON.parse(JSON.stringify(recipes));`,
+	);
+	const rejected = await createRecipesCommand().run({
+		...input,
+		context: context(bad),
+	});
+	expect(rejected.code).toBe("HOBO_RECIPES_INVALID_MODULE");
+	expect(rejected.message).toMatch(/imported provider Yard/);
 });

@@ -22,6 +22,7 @@ import { cloneAsJson } from "../src/json.js";
 import { rejectionMatrixRow } from "../src/rejections.js";
 import { layoutSubsetCompatible } from "../src/yard-placement/matching.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
+import { placementYard } from "./support/placement-yard.js";
 
 const kinds = [
 	"require",
@@ -34,8 +35,8 @@ type Kind = (typeof kinds)[number];
 function request(kind?: Kind, value = "special") {
 	const base = buildDeploymentRequestFromParts({
 		bindleName: "shop",
-		providerId: LOCAL_HOST_PROVIDER_ID,
-		yardId: "yard:local-main",
+
+		yard: placementYard("yard:local-main", LOCAL_HOST_PROVIDER_ID),
 		resources: [],
 	});
 	const campLayout =

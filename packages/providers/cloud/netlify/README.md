@@ -324,8 +324,7 @@ URLs are not accepted as immutable deployment bindings.
 ## Delivery coverage (ADR-0182: I14)
 
 The traffic audit found no Netlify profile and no Netlify routing adapter.
-`NETLIFY_TRAFFIC_ROUTING_PROFILE` (kind `other`; mirrored as
-`NETLIFY_TRAFFIC_ROUTING_PROFILE` in `@hobo/fleet-connectivity`'s profiles) declares
+`NETLIFY_TRAFFIC_ROUTING_PROFILE` identifies its provider as `netlify` and declares
 the one realized offering: `inprocess.weighted` between immutable deploy
 permalinks. Netlify's split testing splits by git branch, which HoBo does not
 deliver, so the edge offerings and the other fourteen are declared absent with a

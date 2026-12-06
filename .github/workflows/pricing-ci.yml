@@ -6,6 +6,7 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
+      - "packages/economics/backend-routing/**"
       - "packages/core/control-plane/**"
       - "packages/*/core/**"
       - "packages/core/**"
@@ -18,11 +19,14 @@ on:
       - "pnpm-workspace.yaml"
       - "packages/core/kernel/**"
       - "packages/data/core/**"
+      - "packages/data/sqlite/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
       - "packages/runtime/wit/**"
       - "packages/providers/iac/alchemy/**"
+      - "packages/providers/cloud/aws-yard/**"
+      - "packages/providers/cloud/cloudflare-yard/**"
       - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
@@ -45,6 +49,7 @@ on:
     paths:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
+      - "packages/economics/backend-routing/**"
       - "packages/core/control-plane/**"
       - "packages/*/core/**"
       - "packages/core/**"
@@ -57,11 +62,14 @@ on:
       - "pnpm-workspace.yaml"
       - "packages/core/kernel/**"
       - "packages/data/core/**"
+      - "packages/data/sqlite/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
       - "packages/runtime/wit/**"
       - "packages/providers/iac/alchemy/**"
+      - "packages/providers/cloud/aws-yard/**"
+      - "packages/providers/cloud/cloudflare-yard/**"
       - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "test/iac-alchemy-cloudflare-catalog.test.ts"
@@ -134,20 +142,21 @@ jobs:
           sparse-checkout: |
             .github/actions/route-runner
             scripts/ci/route-runner.mts
-            packages/ci/core/src/fleet-overflow.ts
-            scripts/ci/runner-routing.mts
             scripts/ci/pool-routing.mts
+            packages/ci/core/src/pool-authorization.ts
+            scripts/ci/runner-routing.mts
             .hobo/ci.json
       - id: route
         uses: ./.github/actions/route-runner
         with:
           token: ${{ github.token }}
+          route: github
 
   pricing-gate:
     name: "@hobo/economics-pricing affected gate"
     needs: route
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 40
+    runs-on: ${{ needs.route.outputs.runner }}
+    timeout-minutes: 60
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -169,6 +178,8 @@ jobs:
       - name: Fetch pinned ts-autocode
         run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/pnpm-store
+        with:
+          cold-self-hosted-cache: "true"
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
       - name: Check core provider boundary
         run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
@@ -222,7 +233,6 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
       github: ubuntu-24.04
 
   aws-emulator:
@@ -245,21 +255,20 @@ jobs:
       - name: Build simulator test dependencies
         run: |
           pnpm exec turbo run build \
-            --filter=@hobo/iac-alchemy \
+            --filter=@hobo/yard-aws \
             --filter=@hobo/economics-pricing \
             --filter=@hobo/economics-broker \
             --filter=@hobo/economics-dispatcher \
             --filter=@hobo/bindles \
             --concurrency=1
       - name: Exercise mapped resources and budget routing in AWS emulators
-        run: pnpm --filter @hobo/iac-alchemy run test:aws-emulator
+        run: pnpm --filter @hobo/yard-aws run test:aws-emulator
 
   relay-pricing-models:
     needs: route
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
       github: ubuntu-24.04
 
   pricing-models:
@@ -293,19 +302,35 @@ jobs:
           JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
         run: |
           node --experimental-strip-types scripts/checks/iac-models.ts
+          node --experimental-strip-types packages/economics/broker/model/check-catalog-pricing.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-grants.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-scope.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-startup.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-bucket-objects.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-timer.mts
+          node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
+          node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
           node --experimental-strip-types packages/core/kernel/model/check-job-submission.mts
           node --experimental-strip-types packages/data/core/model/check-atomic-document-engine.mts
+          node --experimental-strip-types packages/data/sqlite/model/check-sqlite-document-executor.mts
+          node --experimental-strip-types packages/data/sqlite/model/check-sqlite-authority-capacity.mts
           node --experimental-strip-types packages/data/core/model/check-document-record-scope.mts
           node --experimental-strip-types packages/data/core/model/check-bindle-document-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-journal.mts
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-dead-letter.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-composed-mapping.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-messaging-budget.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-document-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-kv-binding.mts
           node --experimental-strip-types packages/core/kernel/model/check-messaging-settlement.mts
           node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts

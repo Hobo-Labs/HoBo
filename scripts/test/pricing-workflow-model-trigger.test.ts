@@ -27,9 +27,13 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/pricing/src/quote.ts",
 			"packages/economics/pricing/src/fixed-charge-coverage.ts",
 			"packages/economics/broker/model/IacBudget.tla",
+			"packages/economics/broker/model/CatalogPricing.tla",
+			"packages/economics/broker/model/CatalogPricing.cfg",
+			"packages/economics/broker/model/check-catalog-pricing.mts",
 			"packages/economics/broker/model/IacPricedReceipt.tla",
 			"packages/economics/broker/model/IacPricedReceipt.cfg",
 			"packages/economics/broker/src/iac-target.ts",
+			"packages/economics/backend-routing/src/index.ts",
 			"packages/core/control-plane/model/IacTransitions.tla",
 			"packages/core/control-plane/src/orchestrator/recovery.ts",
 			"packages/core/kernel/model/JobSubmission.tla",
@@ -49,8 +53,26 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/TopicProvisioning.tla",
 			"packages/runtime/core/model/TopicProvisioning.cfg",
 			"packages/runtime/core/model/check-topic-provisioning.mts",
+			"packages/providers/iac/alchemy-rivet/model/RivetDocumentBinding.tla",
+			"packages/providers/iac/alchemy-rivet/model/RivetDocumentBinding.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-rivet-document-binding.mts",
+			"packages/providers/iac/alchemy-rivet/model/RivetKvBinding.tla",
+			"packages/providers/iac/alchemy-rivet/model/RivetKvBinding.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-rivet-kv-binding.mts",
+			"packages/providers/iac/alchemy-rivet/model/RivetMessagingBudget.tla",
+			"packages/providers/iac/alchemy-rivet/model/RivetMessagingBudget.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-rivet-messaging-budget.mts",
+			"packages/providers/iac/alchemy-rivet/model/BindleComposedMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/BindleComposedMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-composed-mapping.mts",
+			"packages/providers/iac/alchemy-rivet/model/BindleMessagingMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/BindleMessagingMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-rivet-messaging-budget.mts",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts",
 			"packages/providers/iac/alchemy-rivet/model/BindleTopicMapping.tla",
 			"packages/providers/iac/alchemy-rivet/model/BindleTopicMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-rivet-messaging-budget.mts",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts",
 			"packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts",
 			"packages/data/core/model/DocumentRecordScope.tla",
 			"packages/data/core/model/DocumentRecordScope.cfg",
@@ -58,8 +80,15 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/data/core/model/BindleDocumentGrants.tla",
 			"packages/data/core/model/BindleDocumentGrants.cfg",
 			"packages/data/core/model/check-bindle-document-grants.mts",
+			"packages/data/sqlite/model/SqliteAuthorityCapacity.tla",
+			"packages/data/sqlite/model/SqliteAuthorityCapacity.cfg",
+			"packages/data/sqlite/model/check-sqlite-authority-capacity.mts",
+			"packages/data/sqlite/model/SqliteDocumentExecutor.tla",
+			"packages/data/sqlite/model/SqliteDocumentExecutor.cfg",
+			"packages/data/sqlite/model/check-sqlite-document-executor.mts",
 			"packages/data/core/model/AtomicDocumentEngine.tla",
 			"packages/data/core/model/AtomicDocumentEngine.cfg",
+			"packages/data/sqlite/model/check-sqlite-document-executor.mts",
 			"packages/data/core/model/check-atomic-document-engine.mts",
 			"packages/runtime/core/model/TopicPolicy.tla",
 			"packages/runtime/core/model/TopicPolicy.cfg",
@@ -151,10 +180,32 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/core/kernel/model/MessagingSettlement.tla",
 			"packages/core/kernel/model/MessagingSettlement.cfg",
 			"packages/core/kernel/model/check-messaging-settlement.mts",
+			"packages/runtime/core/model/QueueActorCapacity.tla",
+			"packages/runtime/core/model/QueueActorCapacity.cfg",
+			"packages/runtime/core/model/check-queue-actor-capacity.mts",
+			"packages/runtime/core/model/BindleQueueHost.tla",
+			"packages/runtime/core/model/BindleKvGrants.tla",
+			"packages/runtime/core/model/BindleKvGrants.cfg",
+			"packages/runtime/core/model/check-bindle-kv-grants.mts",
+			"packages/runtime/core/model/BindleKvScope.tla",
+			"packages/runtime/core/model/BindleKvScope.cfg",
+			"packages/runtime/core/model/check-bindle-kv-scope.mts",
+			"packages/runtime/core/model/BindleKvStartup.tla",
+			"packages/runtime/core/model/BindleKvStartup.cfg",
+			"packages/runtime/core/model/check-bindle-kv-startup.mts",
+			"packages/runtime/core/model/BindleBucketObjects.tla",
+			"packages/runtime/core/model/BindleBucketObjects.cfg",
+			"packages/runtime/core/model/check-bindle-bucket-objects.mts",
+			"packages/runtime/core/model/BindleKvTimer.tla",
+			"packages/runtime/core/model/BindleKvTimer.cfg",
+			"packages/runtime/core/model/check-bindle-kv-timer.mts",
+			"packages/runtime/core/model/BindleQueueHost.cfg",
+			"packages/runtime/core/model/check-bindle-queue-host.mts",
+			"packages/runtime/core/model/QueueGrantMapping.tla",
+			"packages/runtime/core/model/QueueGrantMapping.cfg",
+			"packages/runtime/core/model/check-queue-grant-mapping.mts",
 			"packages/core/kernel/model/DurableQueue.tla",
 			"packages/core/kernel/model/DurableQueue.cfg",
-			"packages/runtime/core/model/check-queue-grant-mapping.mts",
-			"packages/runtime/core/model/check-queue-actor-capacity.mts",
 			"packages/core/kernel/model/check-durable-queue.mts",
 			"packages/core/kernel/model/AtomicQueueCas.tla",
 			"packages/core/kernel/model/AtomicQueueCas.cfg",
@@ -197,6 +248,10 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			);
 	}
 	const jobs = asObject(workflow.jobs);
+	const routeStep = asList(asObject(jobs?.route)?.steps)?.find(
+		(step) => asText(asObject(step)?.uses) === "./.github/actions/route-runner",
+	);
+	assert.equal(asText(asObject(asObject(routeStep)?.with)?.route), "github");
 	const pricingSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
 	assert.ok(
 		pricingSteps?.some((step) =>
@@ -275,7 +330,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	const simulatorTest =
 		simulatorSteps?.findIndex((step) =>
 			asText(asObject(step)?.run)?.includes(
-				"pnpm --filter @hobo/iac-alchemy run test:aws-emulator",
+				"pnpm --filter @hobo/yard-aws run test:aws-emulator",
 			),
 		) ?? -1;
 	assert.ok(
@@ -295,15 +350,27 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	for (const checker of [
 		"scripts/test/bounded-tlc.test.ts",
 		"scripts/checks/iac-models.ts",
+		"packages/economics/broker/model/check-catalog-pricing.mts",
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
+		"packages/runtime/core/model/check-bindle-kv-grants.mts",
+		"packages/runtime/core/model/check-bindle-kv-scope.mts",
+		"packages/runtime/core/model/check-bindle-kv-startup.mts",
+		"packages/runtime/core/model/check-bindle-bucket-objects.mts",
+		"packages/runtime/core/model/check-bindle-kv-timer.mts",
 		"packages/data/core/model/check-document-record-scope.mts",
 		"packages/data/core/model/check-bindle-document-grants.mts",
 		"packages/core/kernel/model/check-job-submission.mts",
 		"packages/data/core/model/check-atomic-document-engine.mts",
+		"packages/data/sqlite/model/check-sqlite-authority-capacity.mts",
 		"packages/runtime/core/model/check-topic-journal.mts",
 		"packages/runtime/core/model/check-atomic-topic-journal.mts",
 		"packages/runtime/core/model/check-atomic-topic-dead-letter.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-rivet-document-binding.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-rivet-kv-binding.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-rivet-messaging-budget.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-bindle-composed-mapping.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts",
 		"packages/core/kernel/model/check-messaging-settlement.mts",
 		"packages/core/kernel/model/check-notification-submission.mts",
@@ -342,4 +409,45 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			),
 			checker,
 		);
+});
+
+it("runs the core provider-boundary check when source or workspace dependencies change", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
+	);
+	const events = asObject(workflow.on);
+	for (const event of [
+		asObject(events?.pull_request),
+		asObject(events?.push),
+	]) {
+		const patterns = asList(event?.paths)?.map(asText);
+		assert.ok(patterns?.every((pattern) => pattern !== undefined));
+		for (const path of [
+			"packages/testing/core/src/json.ts",
+			"packages/manifest/trust/package.json",
+			"packages/economics/broker/src/iac-target.ts",
+			"packages/economics/backend-routing/src/index.ts",
+			"apps/cli/package.json",
+			"tools/schema-tools/package.json",
+			"examples/durable-agent/package.json",
+			"apps/site/package.json",
+			"media/package.json",
+			"external/ts-autocode",
+			"pnpm-workspace.yaml",
+			"test/iac-alchemy-core-boundary.test.ts",
+		])
+			assert.ok(
+				patterns.some((pattern) => matchesGlob(path, pattern)),
+				path,
+			);
+	}
+	const jobs = asObject(workflow.jobs);
+	const steps = asList(asObject(jobs?.["pricing-gate"])?.steps);
+	assert.ok(
+		steps?.some((step) =>
+			asText(asObject(step)?.run)?.includes(
+				"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
+			),
+		),
+	);
 });

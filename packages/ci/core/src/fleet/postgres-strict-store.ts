@@ -1,11 +1,6 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-conditional-empty-object-spread -- PostgreSQL row shape is validated before each cast; conformance tests cover transitions */
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import {
-	clone,
-	create,
-	fromJsonString,
-	toJsonString,
-} from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import {
@@ -46,6 +41,8 @@ import {
 	type ParsedObservation,
 	type ParsedOfferAdmission,
 	type ParsedStartBindingInput,
+	type StrictJsonCodec,
+	strictJson,
 } from "./parse.js";
 import {
 	type CapacityGroupState,
@@ -99,6 +96,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	constructor(
 		private readonly pool: Pool,
 		private readonly partition = "default",
+		private readonly codec: StrictJsonCodec = strictJson,
 	) {
 		if (!/^[A-Za-z0-9_-]{1,80}$/.test(partition))
 			throw new Error("invalid fleet partition");
@@ -297,7 +295,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		});
 		await client.query(
 			"INSERT INTO hobo_ci_fleet_events(partition_id,id,body) VALUES($1,$2,$3)",
-			[this.partition, id, toJsonString(AssignmentEventSchema, event)],
+			[this.partition, id, this.codec.write(AssignmentEventSchema, event)],
 		);
 	}
 
@@ -311,7 +309,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			[this.partition, key],
 		);
 		return result.rows[0]
-			? fromJsonString(CiDemandSchema, body(result.rows[0]))
+			? this.codec.read(CiDemandSchema, body(result.rows[0]))
 			: undefined;
 	}
 
@@ -325,7 +323,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			[this.partition, id],
 		);
 		return result.rows[0]
-			? fromJsonString(RunnerSlotSchema, body(result.rows[0]))
+			? this.codec.read(RunnerSlotSchema, body(result.rows[0]))
 			: undefined;
 	}
 
@@ -339,7 +337,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			[this.partition, key],
 		);
 		return result.rows[0]
-			? fromJsonString(ExecutionClaimSchema, body(result.rows[0]))
+			? this.codec.read(ExecutionClaimSchema, body(result.rows[0]))
 			: undefined;
 	}
 
@@ -353,7 +351,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			[this.partition, id],
 		);
 		return result.rows[0]
-			? fromJsonString(ExecutionClaimSchema, body(result.rows[0]))
+			? this.codec.read(ExecutionClaimSchema, body(result.rows[0]))
 			: undefined;
 	}
 
@@ -366,7 +364,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			[this.partition, id],
 		);
 		return result.rows[0]
-			? fromJsonString(CapacityGroupSchema, body(result.rows[0]))
+			? this.codec.read(CapacityGroupSchema, body(result.rows[0]))
 			: undefined;
 	}
 
@@ -380,7 +378,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			[this.partition, id],
 		);
 		return result.rows[0]
-			? fromJsonString(EffectSchema, body(result.rows[0]))
+			? this.codec.read(EffectSchema, body(result.rows[0]))
 			: undefined;
 	}
 
@@ -393,7 +391,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			[this.partition, id],
 		);
 		return result.rows[0]
-			? fromJsonString(OfferAdmissionSchema, body(result.rows[0]))
+			? this.codec.read(OfferAdmissionSchema, body(result.rows[0]))
 			: undefined;
 	}
 
@@ -406,7 +404,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			[this.partition, id],
 		);
 		return result.rows[0]
-			? fromJsonString(ExecutionProfileSchema, body(result.rows[0]))
+			? this.codec.read(ExecutionProfileSchema, body(result.rows[0]))
 			: undefined;
 	}
 
@@ -419,7 +417,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			[this.partition, effectId],
 		);
 		return result.rows[0]
-			? fromJsonString(OutboxSchema, body(result.rows[0]))
+			? this.codec.read(OutboxSchema, body(result.rows[0]))
 			: undefined;
 	}
 
@@ -431,7 +429,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			[this.partition],
 		);
 		return result.rows[0]
-			? fromJsonString(ControllerIncarnationSchema, body(result.rows[0]))
+			? this.codec.read(ControllerIncarnationSchema, body(result.rows[0]))
 			: undefined;
 	}
 
@@ -443,9 +441,9 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			"UPDATE hobo_ci_fleet_demands SET state=$3,body=$4 WHERE partition_id=$1 AND key=$2",
 			[
 				this.partition,
-				executionKeyId(demand.key),
+				executionKeyId(demand.key, this.codec),
 				demand.state,
-				toJsonString(CiDemandSchema, demand),
+				this.codec.write(CiDemandSchema, demand),
 			],
 		);
 	}
@@ -457,7 +455,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				this.partition,
 				slot.id,
 				slot.state,
-				toJsonString(RunnerSlotSchema, slot),
+				this.codec.write(RunnerSlotSchema, slot),
 			],
 		);
 	}
@@ -472,7 +470,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				this.partition,
 				claim.id,
 				claim.state,
-				toJsonString(ExecutionClaimSchema, claim),
+				this.codec.write(ExecutionClaimSchema, claim),
 			],
 		);
 	}
@@ -491,7 +489,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				group.reservedUnits,
 				group.seq,
 				group.state,
-				toJsonString(CapacityGroupSchema, group),
+				this.codec.write(CapacityGroupSchema, group),
 			],
 		);
 	}
@@ -503,7 +501,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				this.partition,
 				effect.id,
 				effect.state,
-				toJsonString(EffectSchema, effect),
+				this.codec.write(EffectSchema, effect),
 			],
 		);
 	}
@@ -515,7 +513,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				this.partition,
 				outbox.effectId,
 				outbox.state,
-				toJsonString(OutboxSchema, outbox),
+				this.codec.write(OutboxSchema, outbox),
 			],
 		);
 	}
@@ -531,7 +529,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				[
 					this.partition,
 					incarnation.id,
-					toJsonString(ControllerIncarnationSchema, incarnation),
+					this.codec.write(ControllerIncarnationSchema, incarnation),
 				],
 			);
 			await this.event(
@@ -556,8 +554,8 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 			const existing = await this.profileInside(client, profile.id);
 			if (
 				existing &&
-				toJsonString(ExecutionProfileSchema, existing) !==
-					toJsonString(ExecutionProfileSchema, profile)
+				this.codec.write(ExecutionProfileSchema, existing) !==
+					this.codec.write(ExecutionProfileSchema, profile)
 			)
 				rejectFleet(
 					AssignmentRejectionCode.FLEET_REJECTION_CODE_PROFILE_INCOMPATIBLE,
@@ -568,7 +566,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				[
 					this.partition,
 					profile.id,
-					toJsonString(ExecutionProfileSchema, profile),
+					this.codec.write(ExecutionProfileSchema, profile),
 				],
 			);
 		});
@@ -587,7 +585,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					offer.observationHash,
 					offer.policyRevision,
 					offer.state,
-					toJsonString(OfferAdmissionSchema, offer),
+					this.codec.write(OfferAdmissionSchema, offer),
 				],
 			);
 		});
@@ -613,7 +611,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 						group.reservedUnits,
 						group.seq,
 						group.state,
-						toJsonString(CapacityGroupSchema, group),
+						this.codec.write(CapacityGroupSchema, group),
 					],
 				);
 				return group;
@@ -641,7 +639,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					group.id,
 					updated.approvedUnits,
 					updated.state,
-					toJsonString(CapacityGroupSchema, updated),
+					this.codec.write(CapacityGroupSchema, updated),
 					group.seq,
 					group.reservedUnits,
 				],
@@ -668,7 +666,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		demand: ParsedCiDemand,
 	): Promise<{ demand: CiDemand; duplicate: boolean }> {
 		return this.tx(async (client) => {
-			const key = executionKeyId(demand.key);
+			const key = executionKeyId(demand.key, this.codec);
 			for (const deliveryId of demand.sourceDeliveryIds) {
 				const result = await client.query(
 					"SELECT demand_key FROM hobo_ci_fleet_demand_deliveries WHERE partition_id=$1 AND delivery_id=$2",
@@ -695,7 +693,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 						demand.state,
 						demand.policyRevision,
 						demand.requiredProfileId,
-						toJsonString(CiDemandSchema, demand),
+						this.codec.write(CiDemandSchema, demand),
 					],
 				);
 				for (const deliveryId of demand.sourceDeliveryIds)
@@ -765,7 +763,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
 					"invalid capacity sequence",
 				);
-			const key = executionKeyId(input.demandKey);
+			const key = executionKeyId(input.demandKey, this.codec);
 			const demand = await this.demandInside(client, key, true);
 			if (!demand)
 				rejectFleet(
@@ -914,7 +912,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					slot.bindingSecretHash,
 					slot.incarnationId,
 					key,
-					toJsonString(RunnerSlotSchema, slot),
+					this.codec.write(RunnerSlotSchema, slot),
 				],
 			);
 			await client.query(
@@ -930,7 +928,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					effect.state,
 					effect.idempotencyKey,
 					effect.providerScope,
-					toJsonString(EffectSchema, effect),
+					this.codec.write(EffectSchema, effect),
 				],
 			);
 			await client.query(
@@ -940,7 +938,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					outbox.id,
 					outbox.effectId,
 					outbox.state,
-					toJsonString(OutboxSchema, outbox),
+					this.codec.write(OutboxSchema, outbox),
 				],
 			);
 			const updatedGroup = clone(CapacityGroupSchema, group);
@@ -1087,7 +1085,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				[this.partition, effect.id],
 			);
 			if (activeResult.rows[0]) {
-				const active = fromJsonString(
+				const active = this.codec.read(
 					WorkerDeliverySchema,
 					body(activeResult.rows[0]),
 				);
@@ -1108,7 +1106,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					[
 						this.partition,
 						active.id,
-						toJsonString(WorkerDeliverySchema, active),
+						this.codec.write(WorkerDeliverySchema, active),
 					],
 				);
 				if (effect.state !== "planned")
@@ -1150,7 +1148,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					delivery.fence,
 					delivery.expiresAt,
 					delivery.state,
-					toJsonString(WorkerDeliverySchema, delivery),
+					this.codec.write(WorkerDeliverySchema, delivery),
 				],
 			);
 			await client.query(
@@ -1197,7 +1195,10 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				AssignmentRejectionCode.FLEET_REJECTION_CODE_STALE_DELIVERY_FENCE,
 				"worker, owner epoch or fence is stale",
 			);
-		const delivery = fromJsonString(WorkerDeliverySchema, body(result.rows[0]));
+		const delivery = this.codec.read(
+			WorkerDeliverySchema,
+			body(result.rows[0]),
+		);
 		if (delivery.expiresAt <= (await this.now(client)))
 			rejectFleet(
 				AssignmentRejectionCode.FLEET_REJECTION_CODE_STALE_DELIVERY_FENCE,
@@ -1223,7 +1224,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					input.workerId,
 					input.ownerEpoch,
 					delivery.expiresAt,
-					toJsonString(WorkerDeliverySchema, delivery),
+					this.codec.write(WorkerDeliverySchema, delivery),
 					input.fence,
 				],
 			);
@@ -1295,7 +1296,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					this.partition,
 					delivery.id,
 					delivery.state,
-					toJsonString(WorkerDeliverySchema, delivery),
+					this.codec.write(WorkerDeliverySchema, delivery),
 				],
 			);
 			const outbox = await this.outboxInside(client, effect.id);
@@ -1392,7 +1393,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
 					"runner slot not found",
 				);
-			const key = executionKeyId(input.key);
+			const key = executionKeyId(input.key, this.codec);
 			const existing = await this.claimInside(client, key, true);
 			if (existing) {
 				if (
@@ -1473,7 +1474,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					slot.id,
 					claim.state,
 					at,
-					toJsonString(ExecutionClaimSchema, claim),
+					this.codec.write(ExecutionClaimSchema, claim),
 				],
 			);
 			transitionRunnerSlot("registered", "bound");
@@ -1499,11 +1500,11 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	releaseUnacceptedStart(input: ReleaseUnacceptedStartInput): Promise<boolean> {
 		return this.tx(async (client) => {
 			const claim = await this.claimByIdInside(client, input.claimId, true);
-			const key = executionKeyId(input.key);
+			const key = executionKeyId(input.key, this.codec);
 			if (
 				claim?.state !== "start-authorized" ||
 				claim.runnerSlotId !== input.slotId ||
-				executionKeyId(claim.key) !== key
+				executionKeyId(claim.key, this.codec) !== key
 			)
 				return false;
 			const slot = await this.slotInside(client, input.slotId, true);
@@ -1529,7 +1530,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				const parsed = z
 					.object({ id: z.string(), body: z.string() })
 					.parse(row);
-				const event = fromJsonString(AssignmentEventSchema, parsed.body);
+				const event = this.codec.read(AssignmentEventSchema, parsed.body);
 				if (
 					event.type ===
 						AssignmentEventType.FLEET_EVENT_TYPE_EXECUTION_START_AUTHORIZED &&
@@ -1705,7 +1706,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 					this.partition,
 					observation.workerId,
 					observation.sequence,
-					toJsonString(WorkerObservationSchema, observation),
+					this.codec.write(WorkerObservationSchema, observation),
 				],
 			);
 			await client.query(
@@ -1730,7 +1731,9 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	}
 
 	demand(key: ParsedExecutionKey): Promise<CiDemand | undefined> {
-		return this.tx((client) => this.demandInside(client, executionKeyId(key)));
+		return this.tx((client) =>
+			this.demandInside(client, executionKeyId(key, this.codec)),
+		);
 	}
 
 	runnerSlot(id: string): Promise<RunnerSlot | undefined> {
@@ -1738,7 +1741,9 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 	}
 
 	executionClaim(key: ParsedExecutionKey): Promise<ExecutionClaim | undefined> {
-		return this.tx((client) => this.claimInside(client, executionKeyId(key)));
+		return this.tx((client) =>
+			this.claimInside(client, executionKeyId(key, this.codec)),
+		);
 	}
 
 	executionClaimById(id: string): Promise<ExecutionClaim | undefined> {
@@ -1764,7 +1769,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				[this.partition, effectId],
 			);
 			return result.rows.map((row) =>
-				fromJsonString(WorkerDeliverySchema, body(row)),
+				this.codec.read(WorkerDeliverySchema, body(row)),
 			);
 		});
 	}
@@ -1788,7 +1793,7 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				[this.partition],
 			);
 			return result.rows.map((row) =>
-				fromJsonString(AssignmentEventSchema, body(row)),
+				this.codec.read(AssignmentEventSchema, body(row)),
 			);
 		});
 	}

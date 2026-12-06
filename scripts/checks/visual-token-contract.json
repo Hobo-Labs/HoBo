@@ -12,15 +12,7 @@
 		],
 		"themes": [
 			{ "selector": ":root[data-theme=\"light\"]" },
-			{ "selector": ":root[data-theme=\"dark\"]" },
-			{ "selector": ":root[data-design=\"cutout\"]" },
-			{ "selector": ":root[data-design=\"cutout\"][data-theme=\"dark\"]" },
-			{ "selector": ":root[data-design=\"broadsheet\"]" },
-			{ "selector": ":root[data-design=\"broadsheet\"][data-theme=\"dark\"]" },
-			{ "selector": ":root[data-design=\"titlecard\"]" },
-			{ "selector": ":root[data-design=\"titlecard\"][data-theme=\"dark\"]" },
-			{ "selector": ":root[data-design=\"ledger\"]" },
-			{ "selector": ":root[data-design=\"ledger\"][data-theme=\"dark\"]" }
+			{ "selector": ":root[data-theme=\"dark\"]" }
 		]
 	},
 	"connect-ui": {

@@ -1,7 +1,7 @@
 {
-	"params": { "name": "shop" },
+	"params": { "name": "shop", "envType": "staging" },
 	"expectFiles": ["src/yard.ts"],
 	"expectContains": {
-		"src/yard.ts": ["camp(\"api\")"]
+		"src/yard.ts": ["camp(\"api\", { envType: \"staging\" })"]
 	}
 }

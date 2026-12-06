@@ -11,6 +11,7 @@ import { createControlAuthenticator } from "./control-auth.js";
 import { createGithubAppTransport, type GithubAppTransport } from "./github.js";
 import { createGithubOidcVerifier } from "./oidc.js";
 import { acquirePartitionLock } from "./partition-lock.js";
+import { githubCiProviders } from "./provider-contracts.js";
 import { createRelayHost, type RelayAgent } from "./relay-host.js";
 import {
 	createRelayWiring,
@@ -24,9 +25,12 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 	if (!value) throw new Error(`missing configuration: ${name}`);
 	return value;
 }
-function secret(env: NodeJS.ProcessEnv, name: string): string {
-	const file = env[`${name}_FILE`];
-	return file ? readFileSync(file, "utf8").trimEnd() : required(env, name);
+function secretFile(env: NodeJS.ProcessEnv, name: string): string {
+	const value = readFileSync(required(env, name), "utf8").trimEnd();
+	if (Buffer.byteLength(value, "utf8") < 32) {
+		throw new Error(`${name} must contain a secret of at least 32 bytes`);
+	}
+	return value;
 }
 
 /** Relay secrets a host hands over in memory (see `startRelayFromEnvironment`). */
@@ -98,20 +102,34 @@ export async function startRelayFromEnvironment(
 	const authenticate = createControlAuthenticator(
 		readFileSync(required(env, "HOBO_CI_CONTROL_TOKENS_FILE"), "utf8"),
 	);
+	for (const name of [
+		"HOBO_CI_WEBHOOK_SECRET",
+		"HOBO_CI_INGRESS_FORWARD_SECRET",
+	]) {
+		if (env[name] !== undefined)
+			throw new Error(`Set ${name}_FILE to a mounted secret file`);
+	}
 	const webhookSecret =
-		ports.secrets?.webhookSecret ?? secret(env, "HOBO_CI_WEBHOOK_SECRET");
+		ports.secrets?.webhookSecret ??
+		secretFile(env, "HOBO_CI_WEBHOOK_SECRET_FILE");
 	const ingressForwardSecret =
 		ports.secrets?.ingressForwardSecret ??
-		(env.HOBO_CI_INGRESS_FORWARD_SECRET
-			? secret(env, "HOBO_CI_INGRESS_FORWARD_SECRET")
-			: undefined);
+		(env.HOBO_CI_INGRESS_FORWARD_SECRET_FILE === undefined
+			? undefined
+			: secretFile(env, "HOBO_CI_INGRESS_FORWARD_SECRET_FILE"));
+	if (
+		Buffer.byteLength(webhookSecret, "utf8") < 32 ||
+		(ingressForwardSecret !== undefined &&
+			Buffer.byteLength(ingressForwardSecret, "utf8") < 32)
+	)
+		throw new Error("relay secrets must contain at least 32 bytes");
 	const assets = relayInstallAssets();
 	const database = required(env, "HOBO_CI_DB");
 	const lock = await acquirePartitionLock(database);
 	let store: SqliteCiStore;
 	let wiring: RelayWiring | undefined;
 	try {
-		store = new SqliteCiStore(database);
+		store = new SqliteCiStore(database, { providers: githubCiProviders });
 	} catch (error) {
 		await lock.release();
 		throw error;
@@ -120,7 +138,10 @@ export async function startRelayFromEnvironment(
 		if (!(await store.configuration()))
 			await store.configure(
 				env.HOBO_CI_CONFIG
-					? parseConfiguration(readFileSync(env.HOBO_CI_CONFIG, "utf8"))
+					? parseConfiguration(
+							readFileSync(env.HOBO_CI_CONFIG, "utf8"),
+							githubCiProviders,
+						)
 					: create(ConfigurationSchema),
 				0,
 				new Date().toISOString(),

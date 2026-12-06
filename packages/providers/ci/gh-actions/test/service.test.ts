@@ -13,6 +13,7 @@ import {
 	createRelayHandler,
 	type HostedRelayApplication,
 } from "../src/http-handler.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { createRelayHost } from "../src/relay-host.js";
 import {
 	admitWhenReady,
@@ -201,7 +202,9 @@ it("times out unavailable permissions with an abort signal and leaks no failure 
 it("isolates failed leases, discovers unknown hosts and never overlaps worker ticks", async () => {
 	const directory = mkdtempSync(join(tmpdir(), "hobo-ci-service-"));
 	directories.push(directory);
-	const store = new SqliteCiStore(join(directory, "relay.sqlite"));
+	const store = new SqliteCiStore(join(directory, "relay.sqlite"), {
+		providers: githubCiProviders,
+	});
 	const configuration = config();
 	const account = configuration.accounts[0];
 	const offer = account?.offers[0];
@@ -492,7 +495,9 @@ it("answers 503 and logs when the handler itself throws, without the reason", as
 it("starts from an empty configuration and reports the engine map", async () => {
 	const directory = mkdtempSync(join(tmpdir(), "hobo-ci-service-"));
 	directories.push(directory);
-	const store = new SqliteCiStore(join(directory, "relay.sqlite"));
+	const store = new SqliteCiStore(join(directory, "relay.sqlite"), {
+		providers: githubCiProviders,
+	});
 	await store.configure(create(ConfigurationSchema), 0, NOW);
 	const { service } = createRelayHost({
 		store,

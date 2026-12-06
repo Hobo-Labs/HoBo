@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
-
 import {
 	compileRecipe,
 	DEFAULT_RECIPE_POLICY,
-	findStandardRecipe,
 	parseDeploymentRequest,
 	parseSolutionRecipe,
 	type RecipeCompilation,
 	type RecipeCompilationAccepted,
 	type SolutionRecipe,
-	STANDARD_SOLUTION_RECIPES,
 } from "../src/index.js";
+import { findStandardRecipe, STANDARD_SOLUTION_RECIPES } from "./catalog.js";
 import {
 	CATALOG,
 	CATALOG_DIGEST,

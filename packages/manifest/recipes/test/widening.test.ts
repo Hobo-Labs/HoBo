@@ -14,7 +14,6 @@ import {
 	buildDeploymentOffer,
 	compileRecipe,
 	type DeploymentRequest,
-	findStandardRecipe,
 	parseDeploymentRequest,
 	parseSolutionRecipe,
 	type RecipePolicyInput,
@@ -23,6 +22,7 @@ import {
 	type SolutionRecipeInput,
 	WIDENING_KINDS,
 } from "../src/index.js";
+import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG,
 	CATALOG_DIGEST,

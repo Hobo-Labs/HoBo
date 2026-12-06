@@ -20,6 +20,7 @@ import { createIsolatedContainerController } from "../src/isolated-worker/contai
 import type { DockerDriver } from "../src/isolated-worker/docker-driver.js";
 import type { MemoryPeaks } from "../src/isolated-worker/memory-peaks.js";
 import type { WorkerStorageFileSystem } from "../src/isolated-worker/storage-admission.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { NOW } from "./fixtures.js";
 import {
 	jitRunnerDeregisterGithub,
@@ -70,7 +71,7 @@ function runningLease(overrides: {
 	return create(LeaseSchema, {
 		id: overrides.id ?? "00000000-0000-4000-8000-000000000001",
 		accountId: "account-a",
-		provider: "kubernetes",
+		provider: "hobo-box-worker",
 		repository: "org/repo",
 		repositoryId: 101,
 		installationId: 10,
@@ -103,7 +104,7 @@ function transitionFor(lease: Lease) {
 
 const fixtureStores = new Set<SqliteCiStore>();
 function mockedLeaseStore(lease: Lease) {
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	fixtureStores.add(store);
 	vi.spyOn(store, "get").mockResolvedValue(lease);
 	const transition = vi
@@ -371,7 +372,7 @@ describe("isolated container controller reconcile", () => {
 	it("preserves the isolated capacity hold across restart until a removed worker is settled", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-ci-stop-recovery-"));
 		const path = join(root, "journal.sqlite");
-		let store = new SqliteCiStore(path);
+		let store = new SqliteCiStore(path, { providers: githubCiProviders });
 		let open = true;
 		try {
 			const at = "2026-10-26T12:00:00.000Z";
@@ -508,7 +509,7 @@ describe("isolated container controller reconcile", () => {
 			expect(await store.reserve(account, next, clock, 1)).toBeUndefined();
 			store.close();
 			open = false;
-			store = new SqliteCiStore(path);
+			store = new SqliteCiStore(path, { providers: githubCiProviders });
 			open = true;
 			clock = "2026-10-26T12:20:00.000Z";
 			controller = createIsolatedContainerController({
@@ -671,7 +672,7 @@ describe("isolated container controller reconcile", () => {
 		const stuck = create(LeaseSchema, {
 			id: "00000000-0000-4000-8000-000000000001",
 			accountId: "account-a",
-			provider: "kubernetes",
+			provider: "hobo-box-worker",
 			repository: "org/repo",
 			repositoryId: 101,
 			installationId: 10,

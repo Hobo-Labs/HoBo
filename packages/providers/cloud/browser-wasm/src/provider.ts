@@ -1,3 +1,4 @@
+import type { CapabilityPortKind } from "@hobo/core";
 import {
 	EQUIVALENCE_CLASSES,
 	INITIAL_CAPABILITY_PORTS,
@@ -11,7 +12,6 @@ import type {
 	CostSignal,
 	Match,
 	Outputs,
-	PortKind,
 	PortRequest,
 	ProviderClient,
 	ResourcePlan,
@@ -94,7 +94,7 @@ export function createBrowserWasmProvider(): CloudProvider {
 				cost: { facts: [] },
 			};
 		},
-		client(port: PortKind, outputs: Outputs): ProviderClient {
+		client(port: CapabilityPortKind, outputs: Outputs): ProviderClient {
 			const classKey = classForPort(port);
 			if (!classKey) throw new Error(`no client for port ${port}`);
 			const mapping = EQUIVALENCE_CLASSES[classKey];

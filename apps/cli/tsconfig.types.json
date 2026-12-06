@@ -6,6 +6,7 @@
 	},
 	"include": [
 		"test/feature-command.test.ts",
+		"test/placement-fail-fast.test.ts",
 		"test/vercel-client.test-d.ts",
 		"test/vercel-project.test.ts",
 		"test/vercel-deploy.test.ts",

@@ -11,12 +11,24 @@ import {
 
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 
+const providerNames = [
+	"Aws",
+	"Azure",
+	"Gcp",
+	"GoogleCloud",
+	"Cloudflare",
+	"Hetzner",
+	"Fly",
+	"Vercel",
+	"ExampleHost",
+];
+
 describe("public type surface guard", () => {
 	it("pins the API snapshot and validates the built declaration file", () => {
 		const declaration = readFileSync(join(distDir, "index.d.ts"), "utf8");
 
 		expect(assertCoreApiSnapshot(CORE_API_SNAPSHOT)).toEqual(CORE_API_SNAPSHOT);
-		expect(validatePublicTypeSurface(declaration).ok).toBe(true);
+		expect(validatePublicTypeSurface(declaration, providerNames).ok).toBe(true);
 	});
 
 	it("detects snapshot drift", () => {
@@ -33,6 +45,7 @@ describe("public type surface guard", () => {
 	it("detects provider symbol leaks including AwsS3Options", () => {
 		const result = validatePublicTypeSurface(
 			"export interface AwsS3Options { region: string }",
+			providerNames,
 		);
 
 		expect(result.ok).toBe(false);

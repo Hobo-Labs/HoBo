@@ -10,12 +10,12 @@ import {
 	type MachineIsolation,
 	type MachineRegistry,
 	type MachineSharing,
-	machineLabels,
 	receiveMachineAdvert,
 	type SignedMachineAdvert,
 	setMachinePaused,
 	signMachineAdvert,
 } from "@hobo/ci-core";
+import { machineLabels } from "../runner-order-catalog.js";
 
 export const MACHINE_ADVERT_EVERY_MS = 30_000;
 

@@ -22,8 +22,8 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
 		"pricing-ci.yml:pricing-gate",
 		{
-			minutes: 40,
-			why: "Routed Agent37 workers ran the broker and dispatcher property tests 8 to 14 times slower than GitHub-hosted runners and timed out twice at 20 minutes on 2026-12-03; the job sets HOBO_TEST_TIMEOUT=120000 and 40 minutes stays under the merge queue's 45-minute check timeout",
+			minutes: 60,
+			why: "A cold self-hosted runner spent sixteen minutes installing and exhausted forty minutes while building the pricing integration cone on 2026-12-04; the gate restores the pnpm store cache and does not run on merge groups, so sixty minutes covers cold setup and the bounded tests",
 		},
 	],
 	[
@@ -87,6 +87,13 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		{
 			minutes: 30,
 			why: "The cold CLI image includes a prerequisite build, live verification and artifact handoff; it exhausted 20 minutes just after its contract passed, while other image legs retain the standard limit",
+		},
+	],
+	[
+		"release-hobo.yml:release-oci-build-mcp",
+		{
+			minutes: 30,
+			why: "On a GitHub-hosted runner the MCP leg loads the SDK and CLI layouts, copies the 2.3 GB CLI app again and gzips it into the containerd store; the CLI leg alone took 12 minutes to reach export in release run 47619175403",
 		},
 	],
 	[
@@ -229,6 +236,8 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "strict-store");
 		assert.ok(job);
+		assert.match(job.block, /^    needs: route$/mu);
+		assert.match(job.block, /^    runs-on: .*needs\.route\.outputs\.runner/mu);
 		assert.equal(jobTimeoutLine(job.block), "60");
 		assert.doesNotMatch(workflow, /^  merge_group:/mu);
 		assert.match(job.block, /uses: \$\/\.github\/actions\/pnpm-store/u);
@@ -242,11 +251,38 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "scorecard");
 		assert.ok(job);
+		assert.match(job.block, /^    needs: route$/mu);
+		assert.match(job.block, /^    runs-on: .*needs\.route\.outputs\.runner/mu);
 		assert.doesNotMatch(job.block, /pnpm install/u);
 		assert.match(
 			job.block,
 			/node --experimental-strip-types --test test\/fleet-enrollment-scorecard\.eval\.test\.ts/u,
 		);
+	});
+
+	it("routes fleet enrollment jobs through the trusted runner decision", () => {
+		const workflow = readFileSync(
+			join(workflowDir, "fleet-enrollment.yml"),
+			"utf8",
+		);
+		const jobs = jobBlocks(workflow);
+		const route = jobs.find(({ id }) => id === "route");
+		assert.ok(route);
+		assert.match(route.block, /runs-on: ubuntu-24\.04/u);
+		assert.match(
+			route.block,
+			/ref: \$\{\{ steps\.routing-base\.outputs\.sha \}\}/u,
+		);
+		assert.match(route.block, /uses: \.\/\.github\/actions\/route-runner/u);
+		for (const id of ["scorecard", "strict-store"]) {
+			const job = jobs.find((candidate) => candidate.id === id);
+			assert.ok(job);
+			assert.match(job.block, /needs: route/u);
+			assert.match(
+				job.block,
+				/runs-on: \$\{\{ needs\.route\.outputs\.runner \}\}/u,
+			);
+		}
 	});
 
 	it("leaves bounded headroom for cold release image verification", () => {
@@ -260,8 +296,8 @@ describe("GitHub Actions job timeouts", () => {
 		assert.ok(mcp, "missing release-oci-build-mcp");
 		assert.equal(
 			jobTimeoutLine(mcp.block),
-			"20",
-			"the MCP job keeps 20 minutes",
+			"30",
+			"the MCP job re-copies and compresses the CLI app on a hosted runner",
 		);
 		const tag = jobs.find((entry) => entry.id === "release-oci-build-tag");
 		assert.ok(tag, "missing release-oci-build-tag");
@@ -326,6 +362,18 @@ describe("GitHub Actions job timeouts", () => {
 		assert.doesNotThrow(() => assertJobTimeout("pricing-ci.yml", job.id, "60"));
 		assert.throws(() => assertJobTimeout("pricing-ci.yml", job.id, "61"));
 		assert.throws(() => assertJobTimeout("pricing-ci.yml", "pricing", "21"));
+	});
+
+	it("gives the pricing integration gate a cold store cache and bounded setup time", () => {
+		const workflow = readFileSync(join(workflowDir, "pricing-ci.yml"), "utf8");
+		const job = jobBlocks(workflow).find(({ id }) => id === "pricing-gate");
+		assert.ok(job);
+		assert.equal(jobTimeoutLine(job.block), "60");
+		assert.match(
+			job.block,
+			/uses: \$\/\.github\/actions\/pnpm-store\s+with:\s+cold-self-hosted-cache: "true"/u,
+		);
+		assert.doesNotMatch(workflow, /^  merge_group:/mu);
 	});
 
 	for (const file of files) {

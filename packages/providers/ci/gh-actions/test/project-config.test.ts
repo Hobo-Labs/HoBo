@@ -12,6 +12,7 @@ import {
 	requiredCiSecrets,
 	selectCiEnvironment,
 } from "../src/project-config.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 
 const policy = JSON.parse(
 	readFileSync(
@@ -29,6 +30,11 @@ function profile(relayOrigin: string, accountId: string, limitMicros: number) {
 			...structuredClone(policy),
 			accountId,
 			tenantId: accountId,
+			budgetPolicy: {
+				...policy.budgetPolicy,
+				tenantId: accountId,
+				limitMicros,
+			},
 			budget: { ...policy.budget, limitMicros },
 		},
 	};
@@ -276,7 +282,10 @@ describe("repository CI environment configuration", () => {
 
 	it("composes an SDK-authored policy without accepting extra runtime fields", () => {
 		const source = input();
-		const authored = defineCiPolicy(source.environments.integration.policy);
+		const authored = defineCiPolicy(
+			source.environments.integration.policy,
+			githubCiProviders,
+		);
 		const config = defineCiProjectConfig({
 			defaultEnvironment: "integration",
 			environments: {

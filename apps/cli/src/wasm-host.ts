@@ -7,6 +7,7 @@ import {
 import { PINNED_WASMTIME_VERSION } from "@hobo/runtime-wasm";
 import type { BareMetalServeResult } from "./bare-metal-host.js";
 import {
+	assertComponentHostField,
 	type BareMetalYard,
 	type ComponentHostKind,
 	normalizeComponentHostKind,
@@ -46,7 +47,7 @@ export function probeWasmHostInstall(
 		wasm: "wasmtime OS-process sandboxes for private components" as const,
 		oci: "WASM-on-OCI scheduled on Kubernetes" as const,
 		"cloud-native":
-			"multi-cloud host registry (aws/gcp/azure/vercel/cloudflare)" as const,
+			"cloud-native host registry with explicitly registered providers" as const,
 	};
 
 	let lastError = "wasmtime not found";
@@ -101,7 +102,7 @@ export async function serveProjectOnLocalYard(options: {
 	readonly port?: number;
 	readonly hoboHome?: string;
 	readonly emitProgress?: (message: string) => void;
-	readonly componentHost?: ComponentHostKind | string;
+	readonly componentHost?: ComponentHostKind;
 }): Promise<
 	BareMetalServeResult & {
 		readonly componentHost: string;
@@ -116,6 +117,11 @@ export async function serveProjectOnLocalYard(options: {
 		};
 	}
 > {
+	assertComponentHostField(options);
+	const requestedHost =
+		options.componentHost === undefined
+			? undefined
+			: normalizeComponentHostKind(options.componentHost);
 	const owned =
 		options.yard === undefined
 			? (await import("./bare-metal-yard.js")).openBareMetalYard({
@@ -125,9 +131,7 @@ export async function serveProjectOnLocalYard(options: {
 				})
 			: null;
 	const yard = options.yard ?? must(owned);
-	const componentHost = normalizeComponentHostKind(
-		options.componentHost ?? yard.config.componentHost,
-	);
+	const componentHost = requestedHost ?? yard.config.componentHost;
 
 	const wrapClose = <T extends { close: () => Promise<void> }>(
 		result: T,

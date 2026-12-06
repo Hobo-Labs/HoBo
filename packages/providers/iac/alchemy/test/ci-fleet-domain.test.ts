@@ -63,6 +63,7 @@ const station = StationFleet.ref(StationId.make("station-main"));
 const LOCAL_POOL = {
 	poolId: RunnerPoolId.make("local-devbox"),
 	tier: "local" as const,
+	priority: 0,
 	role: "primary" as const,
 	runnerLabel: RunnerLabel.make("hobo-local-host"),
 	concurrency: PositiveConcurrency.make(2),
@@ -77,6 +78,7 @@ const LOCAL_POOL = {
 const HOSTINGER_POOL = {
 	poolId: RunnerPoolId.make("hostinger-vps-1"),
 	tier: "hostinger" as const,
+	priority: 1,
 	role: "primary" as const,
 	runnerLabel: RunnerLabel.make("hobo-hostinger"),
 	concurrency: PositiveConcurrency.make(2),
@@ -91,6 +93,7 @@ const HOSTINGER_POOL = {
 const AGENT37_POOL = {
 	poolId: RunnerPoolId.make("agent37-vm"),
 	tier: "agent37" as const,
+	priority: 2,
 	role: "overflow" as const,
 	runnerLabel: RunnerLabel.make("hobo-agent37"),
 	concurrency: PositiveConcurrency.make(2),
@@ -105,6 +108,7 @@ const AGENT37_POOL = {
 const HOSTED_POOL = {
 	poolId: RunnerPoolId.make("hosted-fallback"),
 	tier: "hosted" as const,
+	priority: 3,
 	role: "last-resort" as const,
 	runnerLabel: RunnerLabel.make("hosted-linux"),
 	concurrency: PositiveConcurrency.make(10),

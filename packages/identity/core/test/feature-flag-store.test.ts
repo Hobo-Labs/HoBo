@@ -1,19 +1,3 @@
-/**
- * The feature-flag store is the single evaluation path for both continuous
- * identity cohorts and ordinary application flags (ADR-0044 / ADR-0083), which
- * means a wrong answer here does not stay local: it either exposes a tenant's
- * users to another tenant's rollout, or it silently keeps a kill switch from
- * taking effect. The existing suites drive it through the migration harness and
- * staged rollout, which exercises the paths those features happen to use and
- * leaves the precedence order, the fail-closed edges, and the sampling rule
- * untested.
- *
- * So this file tests the store directly, and specifically the decisions it makes
- * when inputs disagree: which of two conflicting `enabled` signals wins, which
- * targeting mechanism runs first, and which evaluations are always recorded
- * regardless of the sample rate. Each of those is a branch that a refactor could
- * quietly invert while every happy-path test kept passing.
- */
 import { describe, expect, test } from "vitest";
 
 import {
@@ -44,6 +28,37 @@ function store(
 const CTX: FlagEvalContext = { targetingKey: "user-1" };
 
 describe("define", () => {
+	test("a retired definition field cannot silently enable a disabled rollout", () => {
+		const s = store();
+		const input = { key: "unsafe", enabled: false };
+		expect(() => s.define(input)).toThrow(/enabled/u);
+		expect(s.get("unsafe")).toBeUndefined();
+		expect(s.events).toEqual([]);
+	});
+
+	test("a missing targeting variant resolves the declared named default", () => {
+		const s = store();
+		s.define({
+			key: "colour",
+			variants: { blue: "ocean" },
+			defaultVariant: "blue",
+			targeting: {
+				rules: [{ attribute: "region", equals: "east", variant: "green" }],
+			},
+		});
+		expect(
+			s.evaluate(
+				"colour",
+				{ targetingKey: "me", attributes: { region: "east" } },
+				"grey",
+			),
+		).toMatchObject({
+			variant: "blue",
+			value: "ocean",
+			reason: "default",
+		});
+	});
+
 	test("the first define emits Defined and a redefine emits Changed", () => {
 		// The distinction is what a downstream projection uses to tell a new flag
 		// from a ramp change. If both emitted the same type, an audit log could
@@ -85,45 +100,28 @@ describe("define", () => {
 		// The no-argument shape is what a Bindle declaration reduces to when it
 		// only names a flag. Defaulting it to 0% would make declared flags dead.
 		const def = store().define({ key: "f" });
-		expect(def.enabled).toBe(true);
 		expect(def.state).toBe("ENABLED");
 		expect(def.percentage).toBe(100);
 	});
 
-	test("state DISABLED with no explicit enabled defaults the ramp to zero", () => {
+	test("disabled flags default to a zero-percent ramp", () => {
 		const def = store().define({ key: "f", state: "DISABLED" });
-		expect(def.enabled).toBe(false);
 		expect(def.percentage).toBe(0);
 	});
 
-	test("an explicit enabled:true cannot override state:DISABLED", () => {
-		// The two inputs disagree, and the store resolves it as
-		// `state === "ENABLED" && enabled` — state wins. This is the fail-closed
-		// direction: a config that says DISABLED anywhere leaves the flag off.
-		const def = store().define({ key: "f", enabled: true, state: "DISABLED" });
-		expect(def.enabled).toBe(false);
-		expect(def.state).toBe("DISABLED");
-	});
-
-	test("an explicit enabled:false with no state produces DISABLED", () => {
-		const def = store().define({ key: "f", enabled: false });
-		expect(def.state).toBe("DISABLED");
-		expect(def.enabled).toBe(false);
-	});
-
-	test("state ENABLED alone turns a previously disabled flag back on", () => {
+	test("a partial update preserves the flag state until it is explicitly enabled", () => {
 		const s = store();
-		s.define({ key: "f", enabled: false });
-		const def = s.define({ key: "f", state: "ENABLED" });
-		expect(def.enabled).toBe(true);
-	});
-
-	test("a redefine inherits the previous enabled when neither field is given", () => {
-		// Otherwise a ramp bump would silently re-enable a flag someone turned off.
-		const s = store();
-		s.define({ key: "f", enabled: false });
-		const def = s.define({ key: "f", percentage: 40 });
-		expect(def.enabled).toBe(false);
+		s.define({ key: "f", state: "DISABLED" });
+		s.define({ key: "f", percentage: 100 });
+		expect(s.evaluate("f", CTX)).toMatchObject({
+			reason: "disabled",
+			value: false,
+		});
+		s.define({ key: "f", state: "ENABLED" });
+		expect(s.evaluate("f", CTX)).toMatchObject({
+			reason: "targeting-match",
+			value: true,
+		});
 	});
 
 	test("percentage is clamped into 0-100 and floored", () => {
@@ -145,26 +143,10 @@ describe("define", () => {
 		).toBe(0);
 	});
 
-	test("the default variant map covers both boolean naming conventions", () => {
-		// Migration flags speak treatment/control; OpenFeature app flags speak
-		// on/off. The store answers to both so neither needs a shim.
+	test("boolean ramps use the same variants as a Bindle declaration", () => {
 		const def = store().define({ key: "f" });
-		expect(def.variants).toEqual({
-			control: false,
-			treatment: true,
-			on: true,
-			off: false,
-		});
-	});
-
-	test("defaultVariant follows defaultValue when it is not given", () => {
-		const s = store();
-		expect(s.define({ key: "a", defaultValue: true }).defaultVariant).toBe(
-			"treatment",
-		);
-		expect(s.define({ key: "b", defaultValue: false }).defaultVariant).toBe(
-			"control",
-		);
+		expect(def.variants).toEqual({ control: false, treatment: true });
+		expect(def.defaultVariant).toBe("control");
 	});
 
 	test("a redefine inherits variants, targeting and migrationId", () => {
@@ -391,26 +373,6 @@ describe("targeting precedence", () => {
 		).toBe(1);
 	});
 
-	test("a rule naming an undefined variant falls back to defaultValue", () => {
-		// A typo'd variant name must not resolve to undefined — a consumer that
-		// reads `.value` would get a crash rather than a flag decision.
-		const s = store();
-		s.define({
-			key: "f",
-			defaultValue: true,
-			variants: { known: "K" },
-			targeting: {
-				rules: [{ attribute: "env", equals: "prod", variant: "missing" }],
-			},
-		});
-		const result = s.evaluate("f", {
-			targetingKey: "u",
-			attributes: { env: "prod" },
-		});
-		expect(result.value).toBe(true);
-		expect(result.variant).toBe("missing");
-	});
-
 	test("a non-matching rule set falls through to the percentage ramp", () => {
 		const s = store();
 		s.define({
@@ -502,14 +464,11 @@ describe("the percentage ramp", () => {
 		expect(hits).toBeLessThan(600);
 	});
 
-	test("the in-cohort arm prefers 'treatment' then 'on' then defaultVariant", () => {
+	test("the in-cohort arm prefers 'treatment' then defaultVariant", () => {
 		const s = store();
 		s.define({ key: "a", percentage: 100 });
 		expect(s.evaluate("a", CTX).variant).toBe("treatment");
 
-		s.define({ key: "b", percentage: 100, variants: { on: "ON", off: "OFF" } });
-		expect(s.evaluate("b", CTX).variant).toBe("on");
-
 		s.define({
 			key: "c",
 			percentage: 100,
@@ -519,14 +478,11 @@ describe("the percentage ramp", () => {
 		expect(s.evaluate("c", CTX).variant).toBe("alpha");
 	});
 
-	test("the out-of-cohort arm prefers 'control' then 'off' then defaultVariant", () => {
+	test("the out-of-cohort arm prefers 'control' then defaultVariant", () => {
 		const s = store();
 		s.define({ key: "a", percentage: 0 });
 		expect(s.evaluate("a", CTX).variant).toBe("control");
 
-		s.define({ key: "b", percentage: 0, variants: { on: "ON", off: "OFF" } });
-		expect(s.evaluate("b", CTX).variant).toBe("off");
-
 		s.define({
 			key: "c",
 			percentage: 0,
@@ -536,30 +492,21 @@ describe("the percentage ramp", () => {
 		expect(s.evaluate("c", CTX).variant).toBe("alpha");
 	});
 
-	test("an in-cohort key with an unresolvable variant reads true", () => {
-		// The two arms differ deliberately: being in the cohort means the feature
-		// is on, so the fallback is `true` rather than the flag's defaultValue.
+	test.each([
+		0, 100,
+	])("a %i percent ramp with an unresolvable default returns the caller's fallback", (percentage) => {
 		const s = store();
 		s.define({
 			key: "f",
-			percentage: 100,
-			defaultValue: false,
+			percentage,
 			variants: { only: "O" },
 			defaultVariant: "absent",
 		});
-		expect(s.evaluate("f", CTX).value).toBe(true);
-	});
-
-	test("an out-of-cohort key with an unresolvable variant reads defaultValue", () => {
-		const s = store();
-		s.define({
-			key: "f",
-			percentage: 0,
-			defaultValue: "fallback",
-			variants: { only: "O" },
-			defaultVariant: "absent",
+		expect(s.evaluate("f", CTX, "fallback")).toMatchObject({
+			value: "fallback",
+			variant: "default",
+			reason: "fail-safe-default",
 		});
-		expect(s.evaluate("f", CTX).value).toBe("fallback");
 	});
 
 	test("a configured stickyKey attribute drives the ramp instead of targetingKey", () => {
@@ -669,18 +616,18 @@ describe("the fractional split", () => {
 		expect(counts.a).toBeGreaterThan(counts.b * 4);
 	});
 
-	test("a split variant absent from the variant map reads defaultValue", () => {
+	test("a split variant absent from the variant map reads the named default", () => {
 		const s = store();
 		s.define({
 			key: "f",
-			defaultValue: true,
-			variants: {},
+			defaultVariant: "stable",
+			variants: { stable: true },
 			targeting: {
 				fractional: { key: ["targetingKey"], variants: [{ ghost: 100 }] },
 			},
 		});
 		const result = s.evaluate("f", CTX);
-		expect(result.variant).toBe("ghost");
+		expect(result.variant).toBe("stable");
 		expect(result.value).toBe(true);
 	});
 });

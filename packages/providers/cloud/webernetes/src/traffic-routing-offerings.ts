@@ -3,7 +3,7 @@ import type { AbsentTrafficOffering } from "./delivery-coverage.js";
 
 export const WEBERNETES_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	Object.freeze({
-		provider: "other",
+		provider: "webernetes",
 		offerings: Object.freeze([
 			offering("inprocess.weighted", {
 				features: ["fallback-floor", "local-router"],

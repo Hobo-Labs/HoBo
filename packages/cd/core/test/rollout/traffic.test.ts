@@ -15,6 +15,7 @@ import {
 	type TrafficShifterLike,
 } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
+import { observation } from "../../../../core/stations/test/fixtures/cutover-health.js";
 import { RolloutStrategy } from "../../src/_generated/cd_pb.js";
 import { createHarnessRolloutEngine } from "../../src/adapters/harness.js";
 import {
@@ -134,8 +135,10 @@ async function setup(overrides: Partial<CampRoutingContext> = {}) {
 		candidateBackendId: "green",
 		precondition: { validation: { status: "validated", changeId: "chg-1" } },
 		incumbentPlan: live.plan,
-		healthGate: () => true,
-		restorationHealthGate: () => true,
+		healthGate: (input) =>
+			observation(input, true, new Date(time.now()).toISOString()),
+		restorationHealthGate: (input) =>
+			observation(input, true, new Date(time.now()).toISOString()),
 		beforeApply: async (plan, phase, percent) => {
 			checkpoints.push(`${phase}:${percent}:${plan.planId}`);
 		},
@@ -179,9 +182,9 @@ describe("createCutoverTrafficShifter", () => {
 	it("preserves structured acknowledgement fields for the health gate and caller", async () => {
 		const observed: ApplyResult[] = [];
 		const { port, shifter, cdctx } = await setup({
-			healthGate: ({ applyResult }) => {
-				observed.push(applyResult);
-				return true;
+			healthGate: (input) => {
+				observed.push(input.applyResult);
+				return observation(input, true, new Date(T0).toISOString());
 			},
 		});
 		const marker = "synthetic-private-provider.invalid";
@@ -209,10 +212,15 @@ describe("createCutoverTrafficShifter", () => {
 		const marker = "synthetic-private-provider-warning";
 		let restorationSawWarning = false;
 		const { port, shifter, cdctx, factDetails } = await setup({
-			healthGate: ({ applyResult }) => !applyResult.notes.includes(marker),
-			restorationHealthGate: ({ applyResult }) => {
-				restorationSawWarning = applyResult.notes.includes(marker);
-				return true;
+			healthGate: (input) =>
+				observation(
+					input,
+					!input.applyResult.notes.includes(marker),
+					new Date(T0).toISOString(),
+				),
+			restorationHealthGate: (input) => {
+				restorationSawWarning = input.applyResult.notes.includes(marker);
+				return observation(input, true, new Date(T0).toISOString());
 			},
 		});
 		const original = port.apply.bind(port);
@@ -580,7 +588,10 @@ describe("createCutoverTrafficShifter", () => {
 	});
 
 	it("a failing destination health gate restores the exact last-known-good plan", async () => {
-		const { port, shifter, cdctx } = await setup({ healthGate: () => false });
+		const { port, shifter, cdctx } = await setup({
+			healthGate: (input) =>
+				observation(input, false, new Date(T0).toISOString()),
+		});
 		const result = await shifter.shift(
 			{ campId: camp("prod-a"), plan: stage(5), signal },
 			cdctx,
@@ -593,9 +604,12 @@ describe("createCutoverTrafficShifter", () => {
 	it("destination health gate is invoked only for a plan applied and acknowledged in the same shift", async () => {
 		const gated: { planId: string; acknowledgedId: string }[] = [];
 		const { port, shifter, cdctx } = await setup({
-			healthGate: ({ plan, applyResult }) => {
-				gated.push({ planId: plan.planId, acknowledgedId: applyResult.planId });
-				return true;
+			healthGate: (input) => {
+				gated.push({
+					planId: input.plan.planId,
+					acknowledgedId: input.applyResult.planId,
+				});
+				return observation(input, true, new Date(T0).toISOString());
 			},
 		});
 		const result = await shifter.shift(
@@ -614,10 +628,14 @@ describe("createCutoverTrafficShifter", () => {
 	it("restoration health gate is invoked only for the restoration plan applied in the same shift", async () => {
 		const gated: { planId: string; acknowledgedId: string }[] = [];
 		const { port, shifter, cdctx } = await setup({
-			healthGate: () => false,
-			restorationHealthGate: ({ plan, applyResult }) => {
-				gated.push({ planId: plan.planId, acknowledgedId: applyResult.planId });
-				return true;
+			healthGate: (input) =>
+				observation(input, false, new Date(T0).toISOString()),
+			restorationHealthGate: (input) => {
+				gated.push({
+					planId: input.plan.planId,
+					acknowledgedId: input.applyResult.planId,
+				});
+				return observation(input, true, new Date(T0).toISOString());
 			},
 		});
 		const result = await shifter.shift(
@@ -659,7 +677,8 @@ describe("createCutoverTrafficShifter", () => {
 
 	it("financial checkpoints run before every provider write, including restoration", async () => {
 		const { shifter, checkpoints, cdctx } = await setup({
-			healthGate: () => false,
+			healthGate: (input) =>
+				observation(input, false, new Date(T0).toISOString()),
 		});
 		await shifter.shift(
 			{ campId: camp("prod-a"), plan: stage(5), signal },
@@ -792,7 +811,8 @@ describe("promoted: domain-cutover-saga-contract", () => {
 		const answers = [false, true];
 		const { shifter, port, cdctx } = await setup({
 			consecutiveFailuresToRollback: 2,
-			healthGate: () => answers.shift() ?? true,
+			healthGate: (input) =>
+				observation(input, answers.shift() ?? true, new Date(T0).toISOString()),
 		});
 		const result = await shifter.shift(
 			{ campId: camp("prod-a"), plan: stage(10), signal },

@@ -43,44 +43,33 @@ relay freshness reads and the issue calls, a run makes at most 315 requests agai
 
 **Relay freshness.** `GET /healthz` on the same origin names the commit the relay serves; the repository's
 default branch is compared with it (`GET /repos/{owner}/{repo}` and one `compare`), and the files changed since
-are matched against the relay's source directories in `relay-inputs.json` (`packages/providers/ci/vercel` and every
+are matched against the relay's source directories in `relay-inputs.json` (`apps/relay` and every
 workspace package in its pnpm-lock closure). The relay deploys only through HoBo with the owner's store session,
 never from a workflow, so nothing else notices a relay left behind its sources. A `/healthz` without a commit,
 an unreadable comparison, or a comparison past GitHub's 300-file list with no relay file in it reads `unknown`.
 
-**Route notices.** Each route decision prints one `hobo-ci-route` notice, version 2:
-`{"v":2,"workflow","tier","runner","slip","why","refusedBy"}`, optionally with
-`mergeGroupHostedProbe` (`idle`, `summary`, and on saturated hosted probes `trunkIdle`, `trunkSummary`, `runnerPageIdleTrunk`) on merge-group Fabric decisions; unknown fields are ignored. `runnerPageIdleTrunk` is observability only: it says the fetched runner page showed an online, unbusy `hobo-trunk` runner, but it never admits the batch to the trunk. Merge-group Fabric requires a verified Broker claim before any `hobo-trunk` route; without it the batch stays on `ubuntu-24.04`. The `fleet-probe` job named `hobo picks a job up` asks for plain `hobo` while the online trunk runners carry `hobo-trunk`, so a stuck `hobo` probe is not evidence those runners are busy. `slip` is `used` (the routing slip was consulted;
-`why` is the relay's reason, such as `fleet-open` or `no-capacity`; `refusedBy: queue` shows a fleet slip
-overruled because GitHub did not confirm timely pickup), `fallback` (no slip could be used and the
-queue rule decided; `why` says which: `no routing slip`, `slip expired`, `slip malformed`, `slip names another
-repository`, `slip names a label not in runnerRouting.labels`, or the Git API failure) or `unasked` (`why`:
-`pinned`, `batch`, or `merge-group` on HoBo CI Fabric `merge_group` route jobs that skip the slip). `refusedBy` is `slip`, `queue` or `none`. A slip fallback also prints a
-`hobo-ci-route-fallback` warning that starts `routing slip not used`; the monitor reads the notice for it, and
-counts under H1 only the warnings that say the route did not run at all. An unreadable PR-batch hosted queue
-fails the route job before it can emit a route notice or public-compute claim. For a saturated same-repository batch, the route job tries the fleet ladder before falling back to `ubuntu-24.04`, skipping `hobo-trunk` unless `runnerRouting.box.trunkLend` is `1`, then the external rung, where each on-demand pool (Agent37 and Hostinger ARC) counts as capacity only while its `maxRunners` exceeds the jobs waiting for and running on its label (a coarse admission gate for the whole batch; a recent pickup does not lift it) and its label is not refusing jobs, and then takes only its health share of batches (`hobo-ci-pool-health` notices: `down` 0, `degraded` its timely-pickup fraction, `unproven` 25%, `healthy` all; see the route action's README); when no fleet tier can be verified, the warning records the explicit hosted reason. Version-1 notices (the hosted relay's
-`relay`/`verdict` fields) are no longer read.
+**Route notices.** A `hobo-ci-route` notice records the workflow, slip status and reason. A valid slip is `used` whether it admits the class or declines it. A declined class records `refusedBy: slip`. An unusable or absent slip is `refused`. A declined class and an unusable or absent slip both keep the run on the committed GitHub-hosted label, with a second notice recording `slip: fallback`, `refusedBy: slip` and that label, and a `hobo-ci-route-fallback` warning. An explicit pin is `unasked` with reason `pinned`. Admitted jobs record their tier, label and `refusedBy: none`. H1 counts a shell failure warning when that job has no structured refusal.
 
 ## Signals
 
 | Signal | Computed from | Breach | First thing to check |
 | --- | --- | --- | --- |
-| **H1** routing did not run | `hobo-ci-route-fallback` warnings that do not start `routing slip not used` | any | The route job's log: the route script or its sparse checkout failed |
-| **H2** routing slip unusable | route notices with `slip: fallback` for any reason but `no routing slip` or `slip expired`, over those plus `slip: used` | more than 5% of at least 20, or all of at least 5 | The `why` in the evidence: a malformed slip or an unknown label points at the box relay's writer; an HTTP status or `not read in time` at the Git API |
-| **H3** no routing slip | route notices with `slip: fallback` and `why` `no routing slip` or `slip expired` | any | The box relay: down, not restarted onto code that writes slips, not the mesh leader, or refused (`hobo_ci_slip_write_refused`, whose `scope` says whether that repository or the whole installation is paused and `retryAt` when it tries again) again on the retry it makes a minute before its last slip expires |
-| **H6** stall | jobs on `hobo` or `hobo-trunk` that waited, or have been queued, more than `CI_HEALTH_STALL_MINUTES` (default 30) for a runner; **Main full gate** is left out (it waits on its concurrency group), and so are the fleet probe's `<label> picks a job up` jobs, which wait on a down label by design so route jobs keep runs off it (issue 2027) | any | The box and ARC: a fleet that was refusing work its routing slip did not refuse |
-| **H8** paid minutes | per job on `ubuntu-24.04`, started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the gates, this monitor and its `Routing slip transport` job; split by what refused the fleet (`slip`, `queue`, `none`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | Which split carries the minutes |
-| **H11** relay stale | `/healthz` commit against the default branch, filtered to the relay's source directories | any relay source changed since the served commit | Deploy the relay from an owner store session: `hobo ci deploy --build prebuilt` after HoBo MCP's `choose_secret_store` ([CI.md](../../apps/cli/CI.md#deploying-the-hosted-relay-with-hobo)) |
+| **H1** routing did not run | `hobo-ci-route-fallback` warnings in jobs without a structured refusal | any | The route job's log: the route script or its sparse checkout failed |
+| **H2** routing slip unusable | route notices with `slip: refused` for any reason but `no routing slip` or `slip expired`, over those plus `slip: used` | more than 5% of at least 20, or all of at least 5 | The `why` in the evidence: a malformed slip or an unknown label points at the box relay's writer; an HTTP status or `not read in time` at the Git API |
+| **H3** no routing slip | route notices with `slip: refused` and `why` `no routing slip` or `slip expired` | any | The box relay: down, not restarted onto code that writes slips, or not the mesh leader |
+| **H6** stall | jobs on `hobo` or `hobo-trunk` that waited, or have been queued, more than `CI_HEALTH_STALL_MINUTES` (default 30) for a runner; **Main full gate** is left out (it waits on its concurrency group) | any | The fleet and the slip that assigned the queued job |
+| **H8** paid minutes | per job on `ubuntu-24.04`, started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the gates and this monitor; split by the route (`pin`, `fleet`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | Which split carries the minutes |
+| **H11** relay stale | `/healthz` commit against the default branch, filtered to the relay's source directories | any relay source changed since the served commit | Deploy the relay from an owner store session |
 
-`unrouted` minutes belong to runs with no route notice: workflows without a route job, and every run before
+`unrouted` minutes belong to runs without an authorized runner, including workflows without a route job, and every run before
 the route step printed notices.
 
-**Route fallbacks by reason.** Besides the signals, every report counts the route decisions of the window
-that fell back to the queue rule because no routing slip could be used, by the `why` the route job gave
+**Routing slip refusals by reason.** Besides the signals, every report counts route decisions of the window
+that were refused because no routing slip could be used, by the `why` the route job gave
 (`no routing slip`, `slip expired`, `slip names a label not in runnerRouting.labels`, `slip names another
 repository`, `slip malformed`, an HTTP status, `the routing slip was not read in time`): the report's
-`slipFallbacks` (`total`, `byReason`, most frequent first), a `Route fallbacks to the queue rule` line in the
-step summary, and the absent-slip counts in H3's summary, for example `3 runs routed with no current routing
+`slipRefusals` (`total`, `byReason`, most frequent first), a `Routing slip refusals` line in the
+step summary, and the absent-slip counts in H3's summary, for example `3 runs refused with no current routing
 slip (no routing slip 2, slip expired 1)`. A box relay that stopped writing shows as `no routing slip` or
 `slip expired` climbing from one report to the next.
 

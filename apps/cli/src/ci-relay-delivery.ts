@@ -1,3 +1,4 @@
+import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
 // HoBo delivering its own CI relay through `@hobo/cd` (ADR-0179 phase
 // 6).
 //
@@ -73,6 +74,7 @@ import {
 } from "@hobo/cd-core";
 import { createCdBaselinePack } from "@hobo/cd-core/authz";
 import {
+	artifactStoreConfig,
 	composeContinuousDelivery,
 	conductorFor,
 	createJournalRailCatalog,
@@ -89,6 +91,10 @@ import {
 	promotionIdFor,
 } from "@hobo/cd-core/promotion";
 import { createInProcessTransport } from "@hobo/cd-core/reconcile";
+import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
+import { registrySources } from "@hobo/cd-package-registries/sources";
+import { releaseDiagnostics } from "@hobo/cd-release";
+import { readS3ArtifactSelection } from "@hobo/cd-s3";
 import { VERCEL_GIT_BLOCKED_STATES } from "@hobo/cloud-vercel";
 import {
 	createRegistryFromProviders,
@@ -743,6 +749,7 @@ export async function deliverRelay(
 		((ms: number) => new Promise((done) => setTimeout(done, ms)));
 	const emit = input.emitProgress ?? (() => {});
 	const parsed = parseCdComposeConfig({
+		readArtifactBackend: readS3ArtifactSelection,
 		env: input.env,
 		home: input.home,
 		simulate: false,
@@ -871,6 +878,7 @@ async function deliverWith(
 		base: { store, tenant: config.tenant, now },
 		factories: {
 			...defaultCdFactories,
+			...sourceAdapterFactories,
 			createPromotionService(deps) {
 				const runner = createHookRunner(deps);
 				return createPromotionService({
@@ -911,6 +919,8 @@ async function deliverWith(
 			},
 		},
 		adapters: {
+			registrySources,
+			diagnostics: releaseDiagnostics,
 			...defaultCdAdapters({
 				store,
 				railCatalog,
@@ -960,20 +970,12 @@ async function deliverWith(
 		},
 		http,
 		credentials,
-		artifactStore:
-			config.artifacts.backend === "filesystem"
-				? { backend: "filesystem", root: config.artifacts.root }
-				: config.artifacts.backend === "s3-compatible"
-					? {
-							backend: "s3-compatible",
-							endpoint: config.artifacts.endpoint,
-							bucket: config.artifacts.bucket,
-							region: config.artifacts.region,
-							credentialRef: config.artifacts.credentialRef,
-							credentials,
-							http,
-						}
-					: { backend: "memory" },
+		artifactRegistries: artifactRegistryVerifiers,
+		artifactStore: artifactStoreConfig(config.artifacts, {
+			credentials,
+			http,
+			now,
+		}),
 		trustPolicy: {},
 		policyPack,
 		topology,

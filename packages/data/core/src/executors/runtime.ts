@@ -10,8 +10,8 @@ import {
 	type FenceSide,
 	fenceTokenDigest,
 	foldMigration,
-	liftMigrationFacts,
 	MIGRATION_EVENTS,
+	type MigrationEventType,
 	type MigrationFact,
 	type MigrationJournal,
 	type MigrationRealization,
@@ -148,12 +148,17 @@ export interface DriveHooks {
 	readonly held?: (hold: MigrationHold) => Awaitable<void>;
 }
 
-export function decidedFenceToken(decided: JsonObject, held: string): string {
-	if (fenceTokenDigest(held) !== decided.fenceTokenDigest) {
-		throw new DataCoreError(
-			"FENCE_TOKEN_MISMATCH",
-			"the fence in place is not the one the cutover was decided under",
-			{ detail: { phase: "fence-and-flip" } },
+export function decidedFenceToken(
+	decided: JsonObject,
+	held: string | undefined,
+): string {
+	if (
+		held === undefined ||
+		fenceTokenDigest(held) !== decided.fenceTokenDigest
+	) {
+		throw new MigrationHold(
+			"verify",
+			"the source no longer holds the fence that authorized the cutover; the journaled decision cannot be retried",
 		);
 	}
 	return held;
@@ -193,9 +198,7 @@ export class MigrationRun {
 		pattern: MigrationPatternId,
 		details: PlannedDetails = {},
 	): Promise<MigrationRun> {
-		const facts = liftMigrationFacts(
-			await runtime.journal.load(runtime.migrationId),
-		);
+		const facts = await runtime.journal.load(runtime.migrationId);
 		const run = new MigrationRun(runtime, pattern, facts);
 		run.reverseTail = details.reverseTail;
 		if (run.current.pattern !== undefined && run.current.pattern !== pattern) {
@@ -206,7 +209,7 @@ export class MigrationRun {
 			);
 		}
 		if (run.current.status !== "new" && details.realization !== undefined) {
-			const planned = run.current.realization ?? "hub";
+			const planned = run.current.realization;
 			if (
 				planned !== details.realization ||
 				run.current.profile !== details.profile
@@ -218,7 +221,7 @@ export class MigrationRun {
 						detail: {
 							migrationId: runtime.migrationId,
 							pattern,
-							realization: planned,
+							...(planned === undefined ? undefined : { realization: planned }),
 						},
 					},
 				);
@@ -292,10 +295,7 @@ export class MigrationRun {
 			if (type === MIGRATION_EVENTS.FenceRequested && data.side === side) {
 				requested = true;
 				pending = true;
-			} else if (
-				(type === MIGRATION_EVENTS.FenceRaised && data.side === side) ||
-				(type === MIGRATION_EVENTS.CutOver && side === "source")
-			) {
+			} else if (type === MIGRATION_EVENTS.FenceRaised && data.side === side) {
 				if (isJsonString(data.fenceTokenDigest)) {
 					requested = true;
 					pending = false;
@@ -401,7 +401,7 @@ export class MigrationRun {
 		return String(value);
 	}
 
-	async emit(type: string, data: JsonObject): Promise<void> {
+	async emit(type: MigrationEventType, data: JsonObject): Promise<void> {
 		const fact: MigrationFact = Object.freeze({
 			type,
 			data: Object.freeze({ ...data }),

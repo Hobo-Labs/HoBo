@@ -126,7 +126,7 @@ export function secretStoreClaimItem(input: {
 		creatorAuthorityAfterClaim: input.creatorAuthorityAfterClaim,
 		verificationRef: input.verificationRef,
 		// Revocation of HoBo's own bootstrap authority is part of verification
-		// (`verifySelfHostedInfisicalClaim`), so finalize cannot pass without it.
+
 		postClaimActions: [],
 		completedPostClaimActions: [],
 		status: "pending",

@@ -9,8 +9,8 @@ if env.get("BUDGET_Z3_PYTHONPATH"):
     env["PYTHONPATH"] = env["BUDGET_Z3_PYTHONPATH"]
 proof = Path(__file__).resolve().parent.parent / "proof/provider_induction.py"
 for mutation, failure in [
-    ("first-only", "maximum covers earlier and new observations"),
-    ("allow-duplicate-allocation", "duplicate reports cannot authorize free allocation"),
+    ("ignore-observed", "observed spending is included"),
+    ("ignore-held", "held funds are included"),
 ]:
     env["CI_PROVIDER_PROOF_MUTATION"] = mutation
     result = subprocess.run(["python3", str(proof)], env=env, text=True, capture_output=True, check=False)

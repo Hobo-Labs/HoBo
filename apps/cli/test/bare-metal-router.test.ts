@@ -1,27 +1,3 @@
-/**
- * The internal mesh: how a private component is reachable without a listener.
- *
- * Components that are not `external` get no TCP port at all. Instead the host
- * installs a process-wide `fetch` interceptor that routes
- * `http://<bindle>.hobo.internal/<name>/...` straight to the component's
- * handler. That gives one addressing scheme for public and private components
- * alike, without ever opening a socket for something that should not be
- * reachable from outside.
- *
- * Two properties carry the weight.
- *
- * **Camp config reaches a guest over the mesh, not through the process.** A
- * private hop carries the bindle's env as `x-hobo-env-*` headers, because an
- * isolated-wasm sandbox cannot see the host's `process.env` — and baking config
- * into a `.wasm` artifact would make the artifact environment-specific, which is
- * the whole thing the Camp model avoids.
- *
- * **The interceptor must be exactly as narrow as its hostname.** It replaces the
- * global `fetch` for the entire process, so anything it fails to delegate is a
- * request that silently never leaves the machine. Every non-mesh URL — including
- * a string that is not a URL at all, and a mesh hostname belonging to a
- * *different* bindle — has to fall through to the previous fetch untouched.
- */
 import type { BindleDefinition, ProviderAnnotation } from "@hobo/bindles";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -360,7 +336,6 @@ describe("installInternalRouter", () => {
 	});
 
 	it("injects bindle env onto the private hop", async () => {
-		// The property the mesh exists to provide. An isolated-wasm sandbox
 		// cannot read the host's process.env, and baking config into the .wasm
 		// would make the artifact environment-specific.
 		const api = echo();

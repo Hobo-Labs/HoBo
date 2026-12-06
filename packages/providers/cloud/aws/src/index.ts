@@ -1,3 +1,15 @@
+export type {
+	Capability,
+	CapabilityManifest,
+	CapabilityPortKind,
+	CloudProvider,
+	CostSignal,
+	Match,
+	Outputs,
+	PortRequest,
+	ProviderClient,
+	ResourcePlan,
+} from "@hobo/core";
 export {
 	AWS_DEFAULT_BINDINGS,
 	type AwsSlotCatalog,
@@ -50,6 +62,7 @@ export {
 	realizeResourcePlans,
 	resolveEquivalence,
 } from "./realize.js";
+export { AWS_REGION_JURISDICTIONS } from "./region-jurisdictions.js";
 export {
 	AWS_DYNAMODB_PRODUCT_ID,
 	AWS_LAMBDA_PRODUCT_ID,
@@ -150,18 +163,6 @@ export {
 	guardedAwsTransport,
 	parseAwsRegion,
 } from "./transport.js";
-export type {
-	Capability,
-	CapabilityManifest,
-	CloudProvider,
-	CostSignal,
-	Match,
-	Outputs,
-	PortKind,
-	PortRequest,
-	ProviderClient,
-	ResourcePlan,
-} from "./types.js";
 export {
 	AWS_YARD_GENERATOR_CONNECTOR_ID,
 	AWS_YARD_RUNTIME_ID,

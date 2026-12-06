@@ -151,34 +151,6 @@ export async function deployOpenSaasTemporaryClient(input: {
 		webClientUrl: placeholderClient,
 		mock: mockServer,
 	});
-	fetch("http://127.0.0.1:7655/ingest/eac23247-0462-43c4-8e6e-14b2a6cecba6", {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			"X-Debug-Session-Id": "2dc295",
-		},
-		body: JSON.stringify({
-			sessionId: "2dc295",
-			runId: process.env.HOBO_DEBUG_RUN_ID ?? "pre-fix",
-			hypothesisId: "E",
-			location: "deploy-opensaas-temporary-lib.mts:server",
-			message: "anon server provisioned for OpenSaaS Temporary",
-			data: {
-				mode: server.mode,
-				mocked: server.mocked,
-				fallbackFrom:
-					"fallbackFrom" in server ? (server.fallbackFrom ?? null) : null,
-				host: (() => {
-					try {
-						return new URL(server.serverUrl).hostname;
-					} catch {
-						return "invalid";
-					}
-				})(),
-			},
-			timestamp: Date.now(),
-		}),
-	}).catch(() => {});
 	env.REACT_APP_API_URL = server.serverUrl;
 	env.WASP_SERVER_URL = server.serverUrl;
 	env.WASP_WEB_CLIENT_URL = placeholderClient;

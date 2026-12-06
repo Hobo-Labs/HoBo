@@ -5,7 +5,7 @@ HoBo's CI as a HoBo project. It is three things:
 - **A Bindle** (`src/bindle.ts`): what CI deploys, the hosted CI relay (an
   HTTP entry, three private queues, a repair schedule, a cache it may lose, a
   read-only config service). The relay's declaration lives beside the code that
-  serves it (`packages/providers/ci/vercel/src/bindle.ts`) and this project deploys it
+  serves it (`apps/relay/src/bindle.ts`) and this project deploys it
   unchanged. It names no provider.
 - **A lifecycle**: `hobo ci up|down|plan` (and `hobo up` in this directory)
   converge it through the one HoBo engine, so re-running `up` is idempotent, a
@@ -137,7 +137,7 @@ environment is refused before the store or App page is opened.
 ## Where `hobo ci up` places the relay
 
 `hobo ci plan` and `hobo ci up --what-if` plan against the relay's own Yards
-(`packages/providers/ci/vercel/deploy/yard.ts`): the Vercel project `hobo-ci` (Functions,
+(`apps/relay/deploy/yard.ts`): the Vercel project `hobo-ci` (Functions,
 Queues, Cron Jobs, the Marketplace cache) and the Yards its junction joins (the
 config service's secret projection, the non-Vercel caches). Every relay resource
 places there, whatever providers this machine has registered. `hobo ci up`
@@ -149,7 +149,7 @@ sign-in. Production is `hobo ci deploy --target production --sha <commit>`.
 ## Continuity
 
 The relay this project deploys declares a `continuity` policy on every
-stateful resource (`RELAY_CONTINUITY`, `packages/providers/ci/vercel`). Everything it
+stateful resource (`RELAY_CONTINUITY`, `apps/relay`). Everything it
 keeps is rebuilt from GitHub, so every policy is `rebuildable` and nothing is
 copied. HoBo CD, which does keep a ledger, runs it on a PostgreSQL fleet
 (`apps/cd` README, "Continuity").

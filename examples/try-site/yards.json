@@ -7,31 +7,26 @@
 		{
 			"id": "yard:browser-wasm",
 			"targetId": "browser-wasm",
-			"providerId": "browser-wasm",
 			"campId": "try-browser-wasm"
 		},
 		{
 			"id": "yard:webernetes",
 			"targetId": "webernetes",
-			"providerId": "webernetes",
 			"campId": "try-webernetes"
 		},
 		{
 			"id": "yard:cloudflare",
 			"targetId": "cloudflare",
-			"providerId": "cloudflare",
 			"campId": "try-cloudflare"
 		},
 		{
 			"id": "yard:netlify",
 			"targetId": "netlify",
-			"providerId": "netlify",
 			"campId": "try-netlify"
 		},
 		{
 			"id": "yard:lakebed",
 			"targetId": "lakebed",
-			"providerId": "lakebed",
 			"campId": "try-lakebed"
 		}
 	]

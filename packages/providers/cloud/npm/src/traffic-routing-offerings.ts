@@ -5,7 +5,7 @@ import type {
 
 export const NPM_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile =
 	Object.freeze({
-		provider: "other",
+		provider: "npm",
 		offerings: Object.freeze([]),
 		fallbacks: Object.freeze([]),
 	});

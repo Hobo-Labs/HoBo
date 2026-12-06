@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { parseConfiguration } from "@hobo/ci-core";
 import { SqliteCiStore } from "@hobo/ci-core/sqlite";
+import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createControlAuthenticator } from "../../../packages/providers/ci/gh-actions/src/control-auth.js";
 import { createHostedControlPlane } from "../../../packages/providers/ci/gh-actions/src/hosted-control.js";
@@ -85,7 +86,9 @@ const github: OnboardingGithubPort = {
 };
 
 async function compose() {
-	store = new SqliteCiStore(join(temporary, "relay.sqlite"));
+	store = new SqliteCiStore(join(temporary, "relay.sqlite"), {
+		providers: githubCiProviders,
+	});
 	const configuration = parseConfiguration(
 		await readFile(
 			new URL(
@@ -94,6 +97,7 @@ async function compose() {
 			),
 			"utf8",
 		),
+		githubCiProviders,
 	);
 	configuration.connections = [];
 	if (!(await store.configuration()))

@@ -11,8 +11,8 @@ import {
 	type NonSecretEndpointRef,
 	type ParsedSecretRef,
 	parseCapabilityBinding,
-	parseSecretRef,
 } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import { UPSTASH_PROVIDER_ID } from "./definition.js";
 import { UpstashProviderError } from "./errors.js";

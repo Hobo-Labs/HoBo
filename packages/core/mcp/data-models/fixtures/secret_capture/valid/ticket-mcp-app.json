@@ -1,6 +1,6 @@
 {
 	"ticketId": "cap_CCCCCCCCCCCCCCCCCCCCCC",
-	"name": "HOBO_CI_GITHUB_APP_PRIVATE_KEY",
+	"name": "HOBO_CI_WEBHOOK_PRIVATE_KEY",
 	"target": "runtime",
 	"channel": "mcp-app",
 	"state": "awaiting-owner",

@@ -6,6 +6,7 @@ import { ResourceUpdatedNotificationSchema } from "@modelcontextprotocol/sdk/typ
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
 import { relayInstallAssets } from "../src/assets.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { createRelayHost } from "../src/relay-host.js";
 import { config, job, NOW, SECRET } from "./fixtures.js";
 
@@ -15,7 +16,7 @@ afterEach(async () => {
 });
 
 it("serves MCP sessions from the Node host and ends their streams when it drains", async () => {
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	const { revision } = await store.configure(config(), 0, NOW);
 	const authorization = `Bearer ${randomBytes(24).toString("base64url")}`;
 	const { service } = createRelayHost({

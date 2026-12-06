@@ -53,6 +53,8 @@ async function relay(flags: Readonly<{ [name: string]: string }>) {
 	const keyPath = join(directory, "app-key.pem");
 	const tokenPath = join(directory, "tokens.json");
 	const configPath = join(directory, "config.json");
+	const webhookPath = join(directory, "webhook-secret");
+	writeFileSync(webhookPath, SECRET, { mode: 0o600 });
 	const pair = generateKeyPairSync("rsa", {
 		modulusLength: 2048,
 		privateKeyEncoding: { type: "pkcs8", format: "pem" },
@@ -87,7 +89,7 @@ async function relay(flags: Readonly<{ [name: string]: string }>) {
 			HOBO_CI_GITHUB_APP_ID: "123",
 			HOBO_CI_GITHUB_APP_KEY_FILE: keyPath,
 			HOBO_CI_CONTROL_TOKENS_FILE: tokenPath,
-			HOBO_CI_WEBHOOK_SECRET: SECRET,
+			HOBO_CI_WEBHOOK_SECRET_FILE: webhookPath,
 			HOBO_CI_DB: join(directory, "relay.sqlite"),
 			HOBO_CI_CONFIG: configPath,
 			...flags,

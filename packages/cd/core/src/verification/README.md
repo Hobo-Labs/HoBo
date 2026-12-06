@@ -89,8 +89,7 @@ failing sink never fails a tick.
 
 TypeScript (`tsc`), protobuf (`cd.proto`, generated `cd_pb.ts`), CUE
 (`data-models/verification.cue`, agreement test `test/verification/cue.test.ts`),
-PACT (`test/verification/pacts/*.pact.json`, verified by
-`test/verification/sources/pacts.test.ts`), golden journal corpus
+[metric source contracts](../../../../providers/cd/sources/contracts), golden journal corpus
 (`test/verification/golden/`), replay tests.
 
 ## Runbook

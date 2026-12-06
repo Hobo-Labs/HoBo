@@ -25,6 +25,7 @@ import {
 	type PositionedEvent,
 	parseEventEnvelope,
 	parseEventPosition,
+	parseFenceToken,
 	type ReadAllOptions,
 	type ResetCheckpointOptions,
 	SnapshotAheadError,
@@ -36,7 +37,7 @@ import {
 	type Subscription,
 	type SubscriptionCheckpoint,
 	type SubscriptionLease,
-	UNFENCED_EPOCH,
+	UNCLAIMED_STREAM_EPOCH,
 } from "@hobo/core";
 import {
 	type PostgresStoreConfig,
@@ -838,7 +839,7 @@ SELECT EXISTS (
 			return Object.freeze({
 				streamId: id,
 				revision: int4(row, "revision"),
-				ownerEpoch: int8(row, "owner_epoch"),
+				ownerEpoch: parseFenceToken(int8(row, "owner_epoch"), "owner_epoch"),
 			});
 		});
 	}
@@ -848,7 +849,7 @@ SELECT EXISTS (
 		stored: bigint,
 		fence: bigint | undefined,
 	): bigint {
-		if (stored > UNFENCED_EPOCH) {
+		if (stored > UNCLAIMED_STREAM_EPOCH) {
 			if (fence === undefined) throw new MissingFenceError(streamId, stored);
 			if (fence < stored) throw new StaleFenceError(streamId, fence, stored);
 			return fence;
@@ -888,6 +889,21 @@ SELECT EXISTS (
 			data: input.data,
 			meta,
 		});
+	}
+
+	async function createEmptyStreamHead(
+		client: PgClientLike,
+		streamId: string,
+		at: string,
+	): Promise<void> {
+		await client.query(
+			`INSERT INTO ${s}.streams (stream_id, revision, owner_epoch, created_at, updated_at)
+			 SELECT $1, 0, 0, $2, $2
+			 WHERE NOT EXISTS (SELECT 1 FROM ${s}.events WHERE stream_id = $1)
+			 AND NOT EXISTS (SELECT 1 FROM ${s}.snapshots WHERE stream_id = $1)
+			 ON CONFLICT (stream_id) DO NOTHING`,
+			[streamId, at],
+		);
 	}
 
 	/**
@@ -952,11 +968,7 @@ SELECT EXISTS (
 			});
 		const now = clock.now();
 		const actorPolicy = await lockedActorPolicy(client);
-		await client.query(
-			`INSERT INTO ${s}.streams (stream_id, revision, owner_epoch, created_at, updated_at)
-       VALUES ($1, 0, 0, $2, $2) ON CONFLICT (stream_id) DO NOTHING`,
-			[streamId, now],
-		);
+		await createEmptyStreamHead(client, streamId, now);
 		const head = await client.query(
 			`SELECT revision, owner_epoch FROM ${s}.streams WHERE stream_id = $1 FOR UPDATE`,
 			[streamId],
@@ -969,7 +981,10 @@ SELECT EXISTS (
 			);
 		}
 		const revision = int4(headRow, "revision");
-		const ownerEpoch = int8(headRow, "owner_epoch");
+		const ownerEpoch = parseFenceToken(
+			int8(headRow, "owner_epoch"),
+			"owner_epoch",
+		);
 
 		const keys = inputs.flatMap((input) =>
 			input.idempotencyKey === undefined ? [] : [input.idempotencyKey],
@@ -1278,11 +1293,7 @@ SELECT EXISTS (
 		const encoded = stateText;
 		await tx(async (client) => {
 			const actorPolicy = await lockedActorPolicy(client);
-			await client.query(
-				`INSERT INTO ${s}.streams (stream_id, revision, owner_epoch, created_at, updated_at)
-         VALUES ($1, 0, 0, $2, $2) ON CONFLICT (stream_id) DO NOTHING`,
-				[id, savedAt],
-			);
+			await createEmptyStreamHead(client, id, savedAt);
 			const head = await client.query(
 				`SELECT revision, owner_epoch FROM ${s}.streams WHERE stream_id = $1 FOR UPDATE`,
 				[id],

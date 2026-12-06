@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "kind": "hobo-provider-ledger",
+  "month": "2026-12",
+  "observedAtMs": 1796429206631,
+  "labels": {
+    "blacksmith-2vcpu-ubuntu-2404": {
+      "minutes": 326,
+      "lastPickupAtMs": 1796429258000
+    },
+    "depot-ubuntu-24.04": {
+      "minutes": 903,
+      "lastPickupAtMs": 1796429251000
+    }
+  }
+}

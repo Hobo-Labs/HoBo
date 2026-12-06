@@ -10,14 +10,14 @@ const PRIOR = {
 	resource: "web",
 	region: "us-east-1",
 	catalogContentHash: "sha256:catalog-v1",
-	objective: "cost",
+	objective: "min-cost",
 } as const;
 
 function inputs(overrides: Partial<ReplacementInputs> = {}): ReplacementInputs {
 	return {
 		prior: { ...PRIOR },
 		catalogContentHash: "sha256:catalog-v1",
-		objective: "cost",
+		objective: "min-cost",
 		interruptible: false,
 		...overrides,
 	};
@@ -185,7 +185,7 @@ describe("defaults", () => {
 		const verdict = evaluateReplacement({
 			prior: { ...PRIOR },
 			catalogContentHash: "sha256:catalog-v2",
-			objective: "cost",
+			objective: "min-cost",
 		});
 		expect(verdict.action).toBe("hold");
 		expect(verdict.deferred).toBe(true);

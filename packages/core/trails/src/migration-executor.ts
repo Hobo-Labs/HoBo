@@ -1,6 +1,7 @@
 import {
 	type MigrationJournal as EngineMigrationJournal,
 	type SchemaApplyPort as EngineSchemaApplyPort,
+	MIGRATION_EVENTS as migrationEvents,
 	runInPlaceEvolve,
 } from "@hobo/data-core";
 import type { JsonObject } from "./json.js";
@@ -13,24 +14,7 @@ import type {
 
 export const MIGRATION_EXECUTOR_SCHEMA = "hobo.migration-executor/v1";
 
-export const MIGRATION_EVENTS = Object.freeze({
-	Planned: "migration.Planned",
-	SnapshotTaken: "migration.SnapshotTaken",
-	PhaseApplied: "migration.PhaseApplied",
-	Verified: "migration.Verified",
-	CutOver: "migration.CutOver",
-	RolledBack: "migration.RolledBack",
-	Failed: "migration.Failed",
-	Exported: "migration.Exported",
-	Imported: "migration.Imported",
-	Held: "migration.Held",
-	Resumed: "migration.Resumed",
-	Completed: "migration.Completed",
-	FenceRequested: "migration.FenceRequested",
-	RollbackDecided: "migration.RollbackDecided",
-	FenceRaised: "migration.FenceRaised",
-	PhaseIntended: "migration.PhaseIntended",
-} as const);
+export const MIGRATION_EVENTS = migrationEvents;
 
 export interface MigrationFact {
 	readonly type: string;
@@ -39,7 +23,7 @@ export interface MigrationFact {
 
 export interface CompatGateEvidence {
 	readonly gateId: string;
-	readonly consumersOnLegacySchema: readonly string[];
+	readonly consumersOnSourceSchema: readonly string[];
 	readonly verifiedAt: string;
 }
 

@@ -3,8 +3,6 @@ import type { ComponentBinding, ProviderAnnotation } from "./types.js";
 
 export const WEBAPP_OPTION = "webapp" as const;
 export const WEBAPP_META = Symbol.for("hobo.webapp.meta");
-export const WASP_WEBAPP_METADATA = Symbol.for("hobo.webapp.wasp");
-export const CONVEX_WEBAPP_METADATA = Symbol.for("hobo.webapp.convex");
 
 type WebAppMeta = { framework?: JsonValue; root?: JsonValue };
 
@@ -33,8 +31,10 @@ export function webAppAnnotationFromBinding(
 	if (!(binding instanceof Function)) return undefined;
 	const meta =
 		readMeta(binding, WEBAPP_META) ??
-		readMeta(binding, WASP_WEBAPP_METADATA) ??
-		readMeta(binding, CONVEX_WEBAPP_METADATA);
+		Object.getOwnPropertySymbols(binding)
+			.filter((symbol) => Symbol.keyFor(symbol)?.startsWith("hobo.webapp."))
+			.map((symbol) => readMeta(binding, symbol))
+			.find((value) => value !== undefined);
 	if (!meta) return undefined;
 	if (!isJsonString(meta.framework) || meta.framework.length === 0) {
 		return undefined;

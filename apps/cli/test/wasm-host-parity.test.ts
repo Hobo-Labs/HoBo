@@ -4,18 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { first, must } from "@hobo/core/total-access";
+import {
+	ensureIsolatedWasmToolchain,
+	PINNED_WASMTIME_VERSION,
+	resolvePrivateWasmGuest,
+} from "@hobo/runtime-wasm";
 import { afterEach, describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 import {
-	ensureIsolatedWasmToolchain,
 	HOBO_ENV_HEADER_PREFIX,
 	INTERNAL_ROUTER_HOST,
 	initBareMetalYard,
-	PINNED_WASMTIME_VERSION,
 	probeWasmHostInstall,
-	resolvePrivateWasmGuest,
 	serveBindleOnLocalYard,
-	serveProjectOnIsolatedWasm,
+	serveProjectOnHost,
 } from "../src/index.js";
 
 const helloBindleDir = fileURLToPath(
@@ -30,13 +32,15 @@ afterEach(async () => {
 });
 
 describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
-	it("probes component-host tiers on the local Yard", () => {
+	it("probes the four component hosts on the local Yard", () => {
 		const probe = probeWasmHostInstall();
 		expect(probe.engineKind).toBe("wasmtime");
 		expect(probe.componentHosts.local).toContain("Camp capability");
 		expect(probe.componentHosts.wasm).toContain("wasmtime OS-process");
 		expect(probe.componentHosts.oci).toContain("Kubernetes");
-		expect(probe.componentHosts["cloud-native"]).toContain("multi-cloud");
+		expect(probe.componentHosts["cloud-native"]).toContain(
+			"explicitly registered providers",
+		);
 	});
 
 	it("hobo yard ensure installs host runtimes under HOBO_HOME", async () => {
@@ -85,6 +89,7 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		};
 		expect(envelope.ok).toBe(true);
 		expect(envelope.data.config.componentHost).toBe("wasm");
+		expect(envelope.data.config).not.toHaveProperty("host");
 		expect(envelope.message).toContain("componentHost=wasm");
 		expect(envelope.data.hostEnsure?.ready).toBe(true);
 		expect(envelope.data.hostEnsure?.details?.wasmtimeVersion).toMatch(
@@ -130,7 +135,8 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		initBareMetalYard({ hoboHome, componentHost: "wasm" });
 
 		const port = 24000 + Math.floor(Math.random() * 500);
-		const serve = await serveProjectOnIsolatedWasm({
+		const serve = await serveProjectOnHost({
+			componentHost: "wasm",
 			projectDir: helloBindleDir,
 			hoboHome,
 			port,
@@ -138,15 +144,16 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		cleanups.push(() => serve.close());
 
 		expect(serve.componentHost).toBe("wasm");
-		expect(serve.isolation.isolateBoundary).toBe("wasmtime_process");
-		expect(serve.isolation.privateSandboxes).toBe(1);
-		expect(serve.isolation.wasmtimeVersion).toMatch(/^\d+\.\d+\.\d+$/);
-		expect(serve.isolation.wasmPaths?.length).toBe(1);
+		const isolation = must(serve.isolation, "wasm host isolation");
+		expect(isolation.isolateBoundary).toBe("wasmtime_process");
+		expect(isolation.privateSandboxes).toBe(1);
+		expect(isolation.wasmtimeVersion).toMatch(/^\d+\.\d+\.\d+$/);
+		expect(isolation.wasmPaths?.length).toBe(1);
 		expect(
 			existsSync(
 				first(
-					must(serve.isolation.wasmPaths, "serve.isolation.wasmPaths"),
-					"serve.isolation.wasmPaths",
+					must(isolation.wasmPaths, "isolation.wasmPaths"),
+					"isolation.wasmPaths",
 				),
 			),
 		).toBe(true);
@@ -160,6 +167,19 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		const html = await (await fetch(`${serve.primaryUrl}/?name=Iso`)).text();
 		expect(html).toContain("howdy, Iso");
 	}, 180_000);
+
+	it("refuses an unsupported --host without initializing a Yard", async () => {
+		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-invalid-host-"));
+		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
+		const result = await createComposedHoboCli().run(
+			["yard", "init", "--home", hoboHome, "--host", "isolated-wasm", "--json"],
+			{ cwd: hoboHome },
+		);
+		expect(JSON.parse(result.stdout)).toMatchObject({
+			ok: false,
+			code: "HOBO_YARD_USAGE",
+		});
+	});
 
 	it("pins wasmtime floor for sandboxes", () => {
 		expect(PINNED_WASMTIME_VERSION).toBe("46.0.1");

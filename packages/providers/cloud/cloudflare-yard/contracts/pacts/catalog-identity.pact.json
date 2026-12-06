@@ -1,0 +1,47 @@
+{
+	"consumer": {
+		"name": "@hobo/cloud-defaults"
+	},
+	"provider": {
+		"name": "@hobo/yard-cloudflare"
+	},
+	"interactions": [
+		{
+			"type": "Synchronous/Messages",
+			"description": "Project the Cloudflare catalog identity for the configured region",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"name": "primary",
+						"regions": [
+							"weur"
+						]
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"contract": "hobo.topology-objects/v1",
+							"name": "primary",
+							"providerId": "cloudflare",
+							"regions": [
+								"weur"
+							]
+						}
+					}
+				}
+			]
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "4.0"
+		}
+	}
+}

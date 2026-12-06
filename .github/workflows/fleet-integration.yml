@@ -172,7 +172,7 @@ jobs:
       - name: Every fleet integration test
         run: |
           set -euo pipefail
-          mapfile -t tests < <(git ls-files 'packages/fleet/core*/**/*.integration.test.ts' 'packages/providers/ci/gh-actions/test/fleet-*.integration.test.ts' 'packages/fleet/connectivity/**/*.integration.test.ts')
+          mapfile -t tests < <(git ls-files 'packages/fleet/core*/**/*.integration.test.ts' 'packages/providers/ci/gh-actions/test/fleet-*.integration.test.ts' 'packages/providers/runtime/connectivity/**/*.integration.test.ts')
           if [ "${#tests[@]}" -eq 0 ]; then
             echo "no fleet integration tests yet"
             exit 0

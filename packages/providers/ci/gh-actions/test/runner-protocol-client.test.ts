@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { RelayJobAnswerSchema } from "@hobo/ci-core";
-import { testRelayJobMessage } from "@hobo/ci-core/runner-order/testing";
 import { describe, expect, it } from "vitest";
+import { testRelayJobMessage } from "../src/runner-order-testing.js";
 import {
 	GithubRunnerServiceClient,
 	RelayModeOffError,

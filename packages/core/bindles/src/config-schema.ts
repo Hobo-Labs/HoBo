@@ -4,11 +4,14 @@
  */
 
 import { createHash } from "node:crypto";
-import type { ConfigSensitivity } from "./config-sensitivity.js";
-import { sensitivityForField } from "./config-sensitivity.js";
+import type { ConfigSensitivity } from "@hobo/core/config-sensitivity";
+import {
+	sensitivityForField,
+	validateConfigFields,
+} from "@hobo/core/config-sensitivity";
 import { isJsonObject, isJsonString, type JsonValue } from "./json.js";
 
-export type { ConfigSensitivity } from "./config-sensitivity.js";
+export type { ConfigSensitivity } from "@hobo/core/config-sensitivity";
 
 /** Preferred resolution source ranking (highest first). */
 export const SECRET_SOURCE_RANKS = [
@@ -27,9 +30,7 @@ export type ConfigFieldDef = Readonly<{
 	name?: string;
 	type: ConfigFieldKind;
 	required: boolean;
-	sensitive: boolean;
-	/** ADR-0142 classification; defaults from sensitive boolean. */
-	sensitivity?: ConfigSensitivity;
+	sensitivity: ConfigSensitivity;
 	defaultValue?: unknown;
 	enumValues?: readonly string[];
 	min?: number;
@@ -60,7 +61,7 @@ type FieldBuilder = {
 	ttl(spec: string): FieldBuilder;
 	rotation(policy: "required" | "optional"): FieldBuilder;
 	docs(text: string): FieldBuilder;
-	sensitive(): FieldBuilder;
+	sensitivity(level: ConfigSensitivity): FieldBuilder;
 	/** Materialize the field definition (internal). */
 	_build(): ConfigFieldDef;
 };
@@ -77,10 +78,10 @@ function toConfigFieldDef(raw: FieldBuilder | ConfigFieldDef): ConfigFieldDef {
 
 function createFieldBuilder(
 	type: ConfigFieldKind,
-	defaults: { sensitive?: boolean; source?: SecretSourceRank } = {},
+	defaults: { sensitivity?: ConfigSensitivity; source?: SecretSourceRank } = {},
 ): FieldBuilder {
 	let required = false;
-	let sensitive = defaults.sensitive === true;
+	let sensitivity: ConfigSensitivity = defaults.sensitivity ?? "public";
 	let defaultValue: unknown;
 	let enumValues: readonly string[] | undefined;
 	let min: number | undefined;
@@ -135,12 +136,14 @@ function createFieldBuilder(
 			docs = text;
 			return builder;
 		},
-		sensitive() {
-			sensitive = true;
+		sensitivity(level) {
+			if (defaults.sensitivity === "sensitive" && level !== "sensitive")
+				throw new TypeError("secret fields require sensitive classification");
+			sensitivity = sensitivityForField({ sensitivity: level });
 			return builder;
 		},
 		_build() {
-			if (sensitive && source === "camp-value") {
+			if (sensitivity === "sensitive" && source === "camp-value") {
 				// Sensitive fields must not default to camp-value (would embed secrets).
 				source = "bound-resource";
 			}
@@ -153,7 +156,7 @@ function createFieldBuilder(
 				kind: "config-field" as const,
 				type,
 				required,
-				sensitive,
+				sensitivity,
 				source,
 				...(defaultValue !== undefined ? { defaultValue } : undefined),
 				...(enumValues !== undefined ? { enumValues } : undefined),
@@ -193,7 +196,7 @@ export const envField = Object.freeze({
 export const secretField = Object.freeze({
 	string: () =>
 		createFieldBuilder("string", {
-			sensitive: true,
+			sensitivity: "sensitive",
 			source: "bound-resource",
 		}),
 });
@@ -204,20 +207,17 @@ export const secretField = Object.freeze({
 export function config(
 	fields: Readonly<Record<string, FieldBuilder | ConfigFieldDef>>,
 ): ConfigSchema {
-	const built: Record<string, ConfigFieldDef> = {};
-	for (const [name, raw] of Object.entries(fields)) {
-		if (!isJsonString(name) || name.length === 0) {
-			throw new TypeError("config field names must be non-empty");
-		}
-		const def = toConfigFieldDef(raw);
-		// Forbid sensitive defaults (plaintext in schema).
-		if (def.sensitive && def.defaultValue !== undefined) {
-			throw new Error(
-				`config field ${name}: sensitive fields cannot have default values (secretless-first)`,
-			);
-		}
-		built[name] = Object.freeze({ ...def, name });
-	}
+	const definitions = Object.fromEntries(
+		Object.entries(fields).map(
+			([name, raw]) => [name, toConfigFieldDef(raw)] as const,
+		),
+	);
+	validateConfigFields(definitions);
+	const built = Object.fromEntries(
+		Object.entries(definitions).map(
+			([name, field]) => [name, Object.freeze({ ...field, name })] as const,
+		),
+	);
 	const sortedKeys = Object.keys(built).sort();
 	const canonical = JSON.stringify(
 		Object.fromEntries(sortedKeys.map((k) => [k, built[k]])),
@@ -242,7 +242,6 @@ export function schemaOnlyView(schema: ConfigSchema): Readonly<{
 			{
 				type: string;
 				required: boolean;
-				sensitive: boolean;
 				sensitivity: ConfigSensitivity;
 				source: string;
 				docs?: string;
@@ -250,12 +249,12 @@ export function schemaOnlyView(schema: ConfigSchema): Readonly<{
 		>
 	>;
 }> {
+	validateConfigFields(schema.fields);
 	const fields: Record<
 		string,
 		{
 			type: string;
 			required: boolean;
-			sensitive: boolean;
 			sensitivity: ConfigSensitivity;
 			source: string;
 			docs?: string;
@@ -265,8 +264,7 @@ export function schemaOnlyView(schema: ConfigSchema): Readonly<{
 		fields[name] = {
 			type: f.type,
 			required: f.required,
-			sensitive: f.sensitive,
-			sensitivity: sensitivityForField(f),
+			sensitivity: f.sensitivity,
 			source: f.source,
 			...(f.docs !== undefined ? { docs: f.docs } : undefined),
 		};
@@ -308,7 +306,6 @@ export function fromBinding(resourceName: string): ConfigFieldDef {
 		kind: "config-field",
 		type: "string",
 		required: true,
-		sensitive: true,
 		sensitivity: "sensitive" as const,
 		source: "bound-resource",
 		docs: `bound to resource ${resourceName}`,

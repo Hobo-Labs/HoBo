@@ -1,5 +1,8 @@
 {
 	"name": "@hobo/data-convex",
+	"hobo": {
+		"delivery": "resolver"
+	},
 	"version": "0.0.1",
 	"license": "MIT",
 	"type": "module",
@@ -8,13 +11,17 @@
 		"dist"
 	],
 	"exports": {
+    "./capability-profile": {
+      "types": "./dist/capability-profile.d.ts",
+      "default": "./dist/capability-profile.js"
+    },
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		}
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",

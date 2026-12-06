@@ -113,7 +113,7 @@ describe("late owner forms", () => {
 		apps.push(app);
 		const form = app.callTool(
 			CAPTURE_SECRET_TOOL,
-			{ name: "INFISICAL_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
+			{ name: "STORE_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
 			FORM_ONLY,
 		);
 		await waiting;
@@ -405,7 +405,7 @@ describe("the MCP App channel", () => {
 		const ticket = ticketOf(
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
-				{ name: "HOBO_CI_GITHUB_APP_PRIVATE_KEY" },
+				{ name: "HOBO_CI_WEBHOOK_PRIVATE_KEY" },
 				APPS,
 			),
 		);
@@ -420,7 +420,7 @@ describe("the MCP App channel", () => {
 			),
 		);
 		expect(result(answer).isError).toBe(false);
-		const read = await store.runtime.access("HOBO_CI_GITHUB_APP_PRIVATE_KEY");
+		const read = await store.runtime.access("HOBO_CI_WEBHOOK_PRIVATE_KEY");
 		expect(read.status === "ok" && read.material).toBe(pem);
 		watch.record(app.events());
 		watch.assertNever(pem.split("\n")[3] ?? pem);
@@ -437,7 +437,7 @@ describe("the MCP App channel", () => {
 			),
 		);
 		const second = ticketOf(
-			await app.callTool(CAPTURE_SECRET_TOOL, { name: "VERCEL_TOKEN" }, APPS),
+			await app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, APPS),
 		);
 		const sealed = await sealAsTheFormDoes(first, value);
 		const replayed = watch.outcome(
@@ -518,7 +518,7 @@ describe("size and charset checks", () => {
 		const ticket = ticketOf(
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
-				{ name: "HOBO_CI_GITHUB_APP_PRIVATE_KEY" },
+				{ name: "HOBO_CI_WEBHOOK_PRIVATE_KEY" },
 				APPS,
 			),
 		);
@@ -558,7 +558,7 @@ describe("size and charset checks", () => {
 		expect(store.runtime.names()).toEqual(["HOBO_CI_WEBHOOK_SECRET"]);
 
 		const other = ticketOf(
-			await app.callTool(CAPTURE_SECRET_TOOL, { name: "VERCEL_TOKEN" }, APPS),
+			await app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, APPS),
 		);
 		let last: JsonValue = null;
 		for (let i = 0; i < 5; i++)
@@ -607,7 +607,7 @@ describe("refusals before anything is opened", () => {
 	it("asks for the writer credential first when writes are not authorized", async () => {
 		const { app } = setup({ writable: false });
 		const refusal = result(
-			await app.callTool(CAPTURE_SECRET_TOOL, { name: "VERCEL_TOKEN" }, APPS),
+			await app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, APPS),
 		);
 		expect(refusal.structuredContent).toMatchObject({
 			code: "SECRET_STORE_WRITER_REQUIRED",
@@ -617,7 +617,7 @@ describe("refusals before anything is opened", () => {
 			result(
 				await app.callTool(
 					CAPTURE_SECRET_TOOL,
-					{ name: "INFISICAL_WRITER_CLIENT_SECRET" },
+					{ name: "STORE_WRITER_CLIENT_SECRET" },
 					APPS,
 				),
 			).structuredContent,
@@ -728,7 +728,7 @@ describe("the writer session", () => {
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
 				{
-					name: "INFISICAL_WRITER_CLIENT_SECRET",
+					name: "STORE_WRITER_CLIENT_SECRET",
 					writerClientId: "writer-client",
 				},
 				APPS,
@@ -746,20 +746,20 @@ describe("the writer session", () => {
 		);
 		expect(result(authorized).structuredContent).toEqual({
 			ticketId: writer.ticketId,
-			name: "INFISICAL_WRITER_CLIENT_SECRET",
+			name: "STORE_WRITER_CLIENT_SECRET",
 			stored: false,
 			status: "authorized",
 		});
 		expect(result(authorized).content[0]?.text).toBe(
-			"INFISICAL_WRITER_CLIENT_SECRET authorized writes.",
+			"STORE_WRITER_CLIENT_SECRET authorized writes.",
 		);
 		expect(JSON.stringify(authorized)).not.toContain("hobo-writer-session://");
 		expect(
 			app.events().find((event) => event.type === "secret.CaptureAuthorized"),
 		).not.toHaveProperty("ref");
-		const token = synthetic("SYNTHETIC-vercel", 16);
+		const token = synthetic("SYNTHETIC-deploy", 16);
 		const ticket = ticketOf(
-			await app.callTool(CAPTURE_SECRET_TOOL, { name: "VERCEL_TOKEN" }, APPS),
+			await app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, APPS),
 		);
 		await app.callTool(
 			SUBMIT_SECRET_VALUE_TOOL,
@@ -769,9 +769,9 @@ describe("the writer session", () => {
 			},
 			APPS,
 		);
-		expect(store.deploy.names()).toEqual(["VERCEL_TOKEN"]);
+		expect(store.deploy.names()).toEqual(["DEPLOY_TOKEN"]);
 		expect([...store.runtime.names(), ...store.deploy.names()]).not.toContain(
-			"INFISICAL_WRITER_CLIENT_SECRET",
+			"STORE_WRITER_CLIENT_SECRET",
 		);
 		const end = watch.outcome(
 			await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS),
@@ -805,7 +805,7 @@ describe("the writer session", () => {
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
 				{
-					name: "INFISICAL_WRITER_CLIENT_SECRET",
+					name: "STORE_WRITER_CLIENT_SECRET",
 					writerClientId: "writer-client",
 				},
 				APPS,
@@ -990,7 +990,7 @@ describe("the fallback: a host with neither", () => {
 		const answer = result(
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
-				{ name: "VERCEL_TOKEN" },
+				{ name: "DEPLOY_TOKEN" },
 				NEITHER,
 			),
 		);
@@ -1012,7 +1012,7 @@ describe("the fallback: a host with neither", () => {
 		const ticket = ticketOf(
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
-				{ name: "VERCEL_TOKEN", channel: "loopback-page" },
+				{ name: "DEPLOY_TOKEN", channel: "loopback-page" },
 				APPS,
 			),
 		);
@@ -1052,7 +1052,7 @@ describe("expiry and closing", () => {
 		const ticket = ticketOf(
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
-				{ name: "VERCEL_TOKEN" },
+				{ name: "DEPLOY_TOKEN" },
 				NEITHER,
 			),
 		);
@@ -1119,7 +1119,7 @@ describe("CapturedSecret redaction", () => {
 		apps.push(app);
 		const form = app.callTool(
 			CAPTURE_SECRET_TOOL,
-			{ name: "INFISICAL_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
+			{ name: "STORE_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
 			FORM_ONLY,
 		);
 		await waiting;

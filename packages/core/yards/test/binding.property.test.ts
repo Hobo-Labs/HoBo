@@ -186,7 +186,7 @@ describe("parseYardBindings treats rows as a set", () => {
 		fc.assert(
 			fc.property(profileArb, (profile) => {
 				const { code, message } = refusalOf(() =>
-					parseYardBindings([{ profile, productId: "aws:rds-postgres" }]),
+					parseYardBindings([{ profile, productId: "atlas:managed-postgres" }]),
 				);
 				if (grammarAccepts(profile)) {
 					acceptedCount += 1;

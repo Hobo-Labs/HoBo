@@ -1,36 +1,6 @@
 import type { TenantId } from "./tenant.js";
 
-export type UsageEventType =
-	| "junction.join"
-	| "junction.leave"
-	| "tunnel.up"
-	| "tunnel.heartbeat"
-	| "tunnel.down"
-	| "name.resolve"
-	| "named_endpoint.register"
-	| "named_endpoint.unregister"
-	| "dns.record_upsert"
-	| "dns.record_delete"
-	| "dns.suggest"
-	| "dns.dynamic_register"
-	| "policy.evaluate"
-	| "overlay.join"
-	| "overlay.leave"
-	| "overlay.magicdns"
-	| "overlay.funnel"
-	| "routing.plan.apply"
-	| "routing.plan.degraded"
-	| "routing.plan.deny"
-	| "billing.invoice_line"
-	| "billing.period_close"
-	| "messaging.publish"
-	| "messaging.consume"
-	| "messaging.actor.activate"
-	| "messaging.dapr.sidecar_lifetime"
-	| "fleet.member.active"
-	| "fleet.work.sandbox"
-	| "fleet.transport.relay"
-	| "fleet.transport.direct";
+export type UsageEventType = `${string}.${string}`;
 
 export interface UsageEvent {
 	readonly tenantId: TenantId;

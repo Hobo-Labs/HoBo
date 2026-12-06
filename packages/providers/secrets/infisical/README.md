@@ -7,7 +7,7 @@ the relay reads its configuration and secrets from one Infisical folder, signing
 in with the Vercel OIDC token it already has, so it keeps no secret to fetch its
 secrets.
 
-Not a default dependency of `@hobo/identity-core`; `@hobo/ci-vercel` and `@hobo/cli`
+Not a default dependency of `@hobo/identity-core`; `@hobo/relay` and `@hobo/cli`
 take it explicitly.
 
 ## What it does
@@ -156,4 +156,13 @@ echoes a token, JWT, or value contains none of them.
   pact against the local Infisical stand-in every unit test uses.
 
 No test contacts Infisical. The owner's one-time setup is in
-[`packages/providers/ci/vercel/CONFIG-SERVICE.md`](../../ci/vercel/CONFIG-SERVICE.md).
+[`apps/relay/CONFIG-SERVICE.md`](../../../../apps/relay/CONFIG-SERVICE.md).
+
+## Alchemy stacks
+
+`@hobo/secrets-infisical/alchemy` builds an Alchemy stack's secrets list from
+Infisical: `createHoboInfisicalSecrets({ project, path })` returns
+`Secrets.ProcessEnv({ disabled: true })` followed by `Infisical.Secrets`.
+`mapStageToInfisicalEnvironment` maps `prod`/`production` to `prod`,
+`staging`/`stage` to `staging` and other stages to `dev`; `stageEnvironmentMap`
+overrides individual stages. The package root does not load Alchemy.

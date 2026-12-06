@@ -1,34 +1,3 @@
-/**
- * Capability slots and the typed slot-binding record (ADR-0157).
- *
- * Today an operator authors a Yard binding row by typing the planner's IR
- * directly — `{ profile: "data.postgres/v1", productId: "aws.rds-postgres/v1",
- * properties: { … } }`. That row shape is a *compile target*: magic strings,
- * no autocomplete, and no type checking on the property bag. This module is
- * the authoring surface that compiles into it. A provider package emits
- * `SlotBinding` records; `@hobo/yards` turns them into rows.
- *
- * It lives in `@hobo/core` because provider packages are layer-2 adapters that
- * may import core and nothing else — they cannot reach `@hobo/yards` (layer 3).
- * Putting the record here is what lets a provider declare "this product
- * satisfies the `data` slot" without the layering inversion.
- *
- * The parse boundary is `slotBinding()`. It fails closed on five things, each
- * with its own code so a refusal names the fix rather than a generic "invalid":
- * an unknown slot, a profile that does not match the ADR-0151 grammar, a row
- * that constrains nothing (no product and no connectivity — a binding that
- * cannot narrow selection is a portability lie, not a permissive default), a
- * credential-shaped property key, and a property value that is not JSON-safe.
- *
- * Credential screening is recursive here, unlike the top-level screen in
- * `@hobo/yards`: a secret nested one level down is exactly as leaked as one at
- * the root, and this record is the surface a provider author actually types.
- *
- * Determinism: the result is deep-frozen and its property keys are sorted by
- * code unit, so two authorings of the same configuration are deep-equal. No
- * clock, no randomness, no ambient environment reads.
- */
-
 import {
 	isJsonBoolean,
 	isJsonNumber,

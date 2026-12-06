@@ -8,10 +8,10 @@ import {
 	prepareGithubConnection,
 	whichOnPath,
 } from "@hobo/ci";
-import { createAwsProvider } from "@hobo/cloud-aws";
+import { AWS_REGION_JURISDICTIONS, createAwsProvider } from "@hobo/cloud-aws";
 import { createAzureProvider } from "@hobo/cloud-azure";
 import { createDigitalOceanProvider } from "@hobo/cloud-digitalocean";
-import { createGcpProvider } from "@hobo/cloud-gcp";
+import { createGcpProvider, GCP_REGION_JURISDICTIONS } from "@hobo/cloud-gcp";
 import { createHetznerProvider } from "@hobo/cloud-hetzner";
 import { createHostingerProvider } from "@hobo/cloud-hostinger";
 import { createKubernetesProvider } from "@hobo/cloud-kubernetes";
@@ -30,6 +30,11 @@ import {
 	type YardRuntime,
 } from "@hobo/commands";
 import type { SharedHostingBudgetAuthority } from "@hobo/control-plane";
+import {
+	REGION_JURISDICTIONS,
+	type RegionJurisdictionCatalog,
+	withRegionJurisdictions,
+} from "@hobo/core";
 import { createBlacksmithCatalogEntry } from "@hobo/runners-blacksmith";
 import { createDepotCatalogEntry } from "@hobo/runners-depot";
 import { createGithubRunnerCatalogEntry } from "@hobo/runners-github";
@@ -41,6 +46,7 @@ import {
 } from "./add-command.js";
 import { createAttestCommand } from "./attest-command.js";
 import { createAuthMdIdentityCommand } from "./auth-md-command.js";
+import { normalizeComponentHostKind } from "./bare-metal-yard.js";
 import { createBrokerCommand } from "./broker-command.js";
 import { createBrokerAwareUpCommand } from "./broker-up-command.js";
 import { createCanDeployCommand } from "./can-deploy-command.js";
@@ -118,6 +124,7 @@ import { createYardCommand } from "./yard-command.js";
 export { removeOwnedDirsOnSignals } from "./owned-temp-dir.js";
 
 export interface ComposedHoboCliOptions {
+	readonly regionJurisdictions?: RegionJurisdictionCatalog;
 	/**
 	 * How a ceremony reaches an owner who is not at this machine (the HoBo MCP
 	 * server's channel); without it, a remote run says where to run instead.
@@ -259,7 +266,9 @@ export function createComposedHoboCli(
 				deployEnv.VERCEL_TOKEN,
 		);
 	const deployRuntime =
-		explicitFixture || cloudConfigured ? runtime : undefined;
+		explicitFixture || cloudConfigured || runtime.deployment.kind === "cd"
+			? runtime
+			: undefined;
 	// `sandbox` and its `test` alias share one command; each run() boots its OWN
 	// fresh runtime-local Camp (isolation), so no shared runtime is threaded here.
 	const sandbox = createSandboxCommand();
@@ -283,6 +292,7 @@ export function createComposedHoboCli(
 		{ add, candidates: installableProvidersFor },
 	);
 	const down = createLocalDeploymentDownCommand(
+		runtime.store,
 		deployRuntime ? createDownCommand({ runtime: deployRuntime }) : undefined,
 	);
 	// Delivery and hosting supervisors own their own executors, so wrapping the
@@ -301,7 +311,9 @@ export function createComposedHoboCli(
 		run: async () => cdUnavailableResult(action),
 	});
 	const cdDownFallback =
-		!deployRuntime || deployRuntime.delivery || deployRuntime.hostingExecution
+		!deployRuntime ||
+		deployRuntime.deployment.kind === "cd" ||
+		deployRuntime.hostingExecution
 			? cdUnavailable("down")
 			: createDownCommand({
 					runtime: {
@@ -309,7 +321,10 @@ export function createComposedHoboCli(
 						executor: retainPreparedOnDown(deployRuntime.executor),
 					},
 				});
-	const cdDown = createLocalDeploymentDownCommand(cdDownFallback);
+	const cdDown = createLocalDeploymentDownCommand(
+		runtime.store,
+		cdDownFallback,
+	);
 	// `plan` (and every `--what-if`) never opens a page, but a rejection for a
 	// missing provider says which `hobo add` would satisfy each resource.
 	const plan = createProviderCeremonyUp(createPlanCommand({ runtime }), {
@@ -366,7 +381,7 @@ export function createComposedHoboCli(
 			: undefined),
 	});
 
-	return createHoboCli({
+	const cli = createHoboCli({
 		commands: {
 			// `hobo ci up|down|plan` converge the CI project; `hobo ci status`
 			// keeps inspecting the relay connection; every other subcommand is
@@ -443,7 +458,10 @@ export function createComposedHoboCli(
 				// resolved from the owner's secret store for this run only.
 				// hobo cd up also provisions the CD journal's fleet.
 				prepare: (input) => {
-					if (!input.whatIf && (runtime.delivery || runtime.hostingExecution))
+					if (
+						!input.whatIf &&
+						(runtime.deployment.kind === "cd" || runtime.hostingExecution)
+					)
 						return Promise.resolve({
 							kind: "refused" as const,
 							result: cdUnavailableResult("up"),
@@ -461,7 +479,7 @@ export function createComposedHoboCli(
 					});
 				},
 				upWith: (credentials) =>
-					runtime.delivery || runtime.hostingExecution
+					runtime.deployment.kind === "cd" || runtime.hostingExecution
 						? cdUnavailable("up")
 						: createCdVercelUpCommand({
 								credentials,
@@ -496,11 +514,8 @@ export function createComposedHoboCli(
 									...(isJsonString(hoboHome) && hoboHome.length > 0
 										? { hoboHome }
 										: undefined),
-									...(hostEnv === "local" ||
-									hostEnv === "wasm" ||
-									hostEnv === "oci" ||
-									hostEnv === "cloud-native"
-										? { componentHost: hostEnv }
+									...(hostEnv !== undefined
+										? { componentHost: normalizeComponentHostKind(hostEnv) }
 										: undefined),
 									emitProgress,
 								});
@@ -609,4 +624,15 @@ export function createComposedHoboCli(
 			test: sandbox,
 		},
 	});
+	const catalog = Object.freeze({
+		...REGION_JURISDICTIONS,
+		...AWS_REGION_JURISDICTIONS,
+		...GCP_REGION_JURISDICTIONS,
+		...options.regionJurisdictions,
+	});
+	return {
+		run: (...args) => withRegionJurisdictions(catalog, () => cli.run(...args)),
+		dispatchCommand: (...args) =>
+			withRegionJurisdictions(catalog, () => cli.dispatchCommand(...args)),
+	};
 }

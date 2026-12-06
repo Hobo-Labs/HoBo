@@ -145,7 +145,7 @@ describe("CI deps image push scope", () => {
 		// the CI run's conclusion (finding 113): a skipped completion must not
 		// cancel a publish a green run started.
 		expect(publisher.concurrency).toBeUndefined();
-		expect(job.concurrency["cancel-in-progress"]).toBe(true);
+		expect(job.concurrency["cancel-in-progress"]).toBe(false);
 		expect(job.concurrency.group).toContain("ci-deps-publish-");
 		expect(job.concurrency.group).toContain("github.repository");
 		expect(publisherGroup(job.concurrency.group, "cancelled")).not.toBe(
@@ -154,20 +154,17 @@ describe("CI deps image push scope", () => {
 		expect(job.concurrency).toEqual({
 			group:
 				"ci-deps-publish-${{ github.repository }}-${{ github.event.workflow_run.conclusion == 'cancelled' && 'cancelled' || github.event_name }}",
-			"cancel-in-progress": true,
+			"cancel-in-progress": false,
 		});
 		expect(job["timeout-minutes"]).toBe(40);
 		// PR validation follows the chosen fleet or hosted runner; the publisher
 		// alone promotes the box's image after a green main run.
 		expect(depsJob.if).toContain("github.event_name == 'pull_request'");
-		expect(depsJob["runs-on"]).toContain("needs.route.outputs.tier == 'fleet'");
-		expect(depsJob["runs-on"]).toContain("needs.route.outputs.box_runner");
-		expect(depsJob["runs-on"]).toContain("needs.route.outputs.runner");
-		expect(depsJob["runs-on"]).toContain("'ubuntu-24.04'");
+		expect(depsJob["runs-on"]).toBe("${{ needs.route.outputs.runner }}");
+		expect(depsJob.if).toContain("needs.route.result == 'success'");
 		expect(job["runs-on"]).not.toContain("needs.route.outputs.runner");
-		expect(mainPlan["runs-on"]).toBe(
-			"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}",
-		);
+		expect(job["runs-on"]).toBe("ubuntu-24.04");
+		expect(mainPlan["runs-on"]).toBe("${{ needs.route.outputs.runner }}");
 		expect(JSON.stringify(mainPlan.steps)).toContain(
 			'\\"${HOBO_CI_PNPM_STORE_MOUNTED:-}\\" != \\"1\\"',
 		);
@@ -198,13 +195,11 @@ describe("CI deps image push scope", () => {
 				throw new Error(`unexpected route input: ${path}`);
 			});
 		};
-		expect(selected("fleet", "hobo", "hobo-local-host")).toBe(
-			"hobo-local-host",
-		);
+		expect(selected("fleet", "hobo", "hobo-local-host")).toBe("hobo");
 		expect(selected("fleet", "hobo", "")).toBe("hobo");
 		expect(selected("github", "ubuntu-24.04", "")).toBe("ubuntu-24.04");
-		expect(selected("local", "hobo-local-host", "")).toBe("ubuntu-24.04");
-		expect(selected("", "", "")).toBe("ubuntu-24.04");
+		expect(selected("local", "hobo-local-host", "")).toBe("hobo-local-host");
+		expect(selected("", "", "")).toBe("");
 		expect(depsJob.needs).toEqual(["route"]);
 		const build = depsJob.steps.find(
 			(step) => step.name === "Build deps image and verify offline install",
@@ -227,7 +222,9 @@ describe("CI deps image push scope", () => {
 		);
 		expect(job.if).not.toContain('cancelled"');
 		expect(job.concurrency["cancel-in-progress"]).toBe(false);
-		expect(job["runs-on"]).toBe(publisher.jobs.publish["runs-on"]);
+		expect(job["runs-on"]).toBe(
+			'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}',
+		);
 		expect(job.permissions).toEqual({ contents: "read", packages: "write" });
 		expect(job.steps[0].with.ref).toContain(
 			"github.event.workflow_run.head_sha",

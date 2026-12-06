@@ -37,7 +37,7 @@ const REPOSITORY = path.resolve(
 	fileURLToPath(new URL("../../../", import.meta.url)),
 );
 const CI_PROJECT = path.join(REPOSITORY, "apps", "ci");
-const RELAY = path.join(REPOSITORY, "packages", "providers", "ci", "vercel");
+const RELAY = path.join(REPOSITORY, "apps", "relay");
 
 let stores: RuntimeLocalEventStore[] = [];
 afterEach(() => {

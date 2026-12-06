@@ -11,29 +11,8 @@ artifact store and registry-digest verifier live in
 | `parseTrustPolicy`, `ProvenanceTrustPolicyError` | The trust-policy parse boundary; a malformed policy throws at construction. |
 | `PROVENANCE_REASON` | Refusal codes (wire contract). |
 | `SIGSTORE_PUBLIC_GOOD_SEED` | `"public-good-seed"`: use the public-good trusted root shipped with `sigstore@5.0.1`. |
-| `signNpmProvenance`, `npmProvenanceStatement`, `githubActionsBuild`, `sigstoreKeylessSigner` | The signing counterpart for HoBo's own npm releases (below). |
 
-## Signing npm provenance
-
-`signNpmProvenance(pkg, build, signer)` builds the in-toto statement npm's
-client builds for a GitHub Actions publish (Statement v1, SLSA provenance
-v1, the GitHub Actions workflow build type, the run as builder), with the
-tarball's sha512 (what npm checks) and sha256 (the Freight artifact digest,
-what this verifier checks) as the one subject, has `signer` sign it, and
-refuses a bundle that is not a DSSE envelope over exactly that statement.
-npm's own check of an externally signed bundle (libnpmpublish 11.2.0
-`verifyProvenance`: one subject, its purl name, `digest.sha512`) reads no
-other digest key, and `test/provenance/signer.test.ts` runs a port of it on
-the signed bundle; that the npmjs registry accepts the extra sha256 too is
-shown only by the first live publish.
-`githubActionsBuild(env)` reads the run from the job's env and fails closed
-on any gap. `sigstoreKeylessSigner()` signs keyless with `sigstore@5.0.1`:
-the job's GitHub OIDC token (audience `sigstore`, requested from the Actions
-runtime at signing time, never returned or recorded) gets a Fulcio
-certificate, and Rekor logs the signature. Signing reaches Fulcio and Rekor
-through `sigstore`'s own client, so it runs in the build job, never in a
-resolver or a decision. `test/provenance/signer.test.ts` signs under a
-per-run trust root and verifies the bundle with `createProvenanceVerifier`.
+A release job can attach a signed statement to a tarball using the [npm provenance signer](../../../../providers/cd/npm-signer/README.md).
 
 ## Trust policy
 
@@ -81,9 +60,8 @@ per-run trust root and verifies the bundle with `createProvenanceVerifier`.
    `sigstore.issuers` (`provenance-issuer-untrusted`); sigstore's identity
    policy is re-run for the matched pin.
 4. The statement parses through `@hobo/registry` `parseProvenanceStatement`
-   (`provenance-statement-invalid`). SLSA v1 puts the builder at
-   `predicate.runDetails.builder.id`; the adapter lifts it into the field the
-   registry parser reads and refuses a document that names two builders.
+   (`provenance-statement-invalid`). Registry reads the SLSA v1 builder ID and build type directly from
+   `predicate.runDetails.builder.id` and `predicate.buildDefinition.buildType`.
 5. The builder is pinned (`provenance-builder-untrusted`).
 6. Statement subject digests equal the artifact digests exactly
    (`provenance-subject-mismatch`).

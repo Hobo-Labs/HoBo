@@ -1,0 +1,8 @@
+---
+import Docs from "../../layouts/Docs.astro";
+import { Content, frontmatter, rawContent } from "../../reference/deployment-runtime.md";
+---
+
+<Docs frontmatter={{ title: frontmatter.title, description: frontmatter.description }} rawContent={rawContent}>
+	<Content />
+</Docs>

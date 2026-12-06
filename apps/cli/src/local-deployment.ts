@@ -5,7 +5,12 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
-import type { CommandModule } from "@hobo/commands";
+import {
+	type CommandModule,
+	deploymentIdFor,
+	hasHostingCustody,
+	type YardRuntime,
+} from "@hobo/commands";
 import { collectStream } from "@hobo/control-plane";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import {
@@ -154,9 +159,12 @@ export async function startLocalDeployment(
 	input: Omit<
 		LocalDeploymentLaunch,
 		"$typeName" | "$unknown" | "leaseId" | "contentFingerprint"
-	> & { readonly expectedContentFingerprint?: string },
+	> & {
+		readonly expectedContentFingerprint?: string;
+		readonly expectedLeaseId?: string | null;
+	},
 ): Promise<{ receipt: LocalDeploymentReceipt; reused: boolean }> {
-	const { expectedContentFingerprint, ...launch } = input;
+	const { expectedContentFingerprint, expectedLeaseId, ...launch } = input;
 	const projectDir = resolve(launch.projectDir);
 	const hoboHome = resolve(launch.hoboHome);
 	const dir = directory(projectDir);
@@ -178,6 +186,14 @@ export async function startLocalDeployment(
 			contentFingerprint,
 		);
 		const existing = await readLocalDeployment(projectDir);
+		if (
+			existing &&
+			expectedLeaseId !== undefined &&
+			existing.leaseId !== expectedLeaseId
+		)
+			throw new Error(
+				"This project already has a deployment owned by a different lease",
+			);
 		if (existing) {
 			let healthy = false;
 			try {
@@ -328,17 +344,58 @@ export async function startLocalDeployment(
 	}
 }
 
+export async function stopLocalDeploymentLease(
+	projectDir: string,
+	leaseId: string,
+): Promise<void> {
+	const current = await readLocalDeployment(projectDir);
+	if (!current || current.leaseId !== leaseId) return;
+	try {
+		await controlRequest(current, true);
+	} catch (error) {
+		if (processAlive(current.pid)) throw error;
+		await clearLocalDeployment(current, "process-exited");
+	}
+}
+
 export function createLocalDeploymentDownCommand(
-	fallback?: CommandModule,
+	store: YardRuntime["store"],
+	yardDown?: CommandModule,
 ): CommandModule {
 	return {
 		implemented: true,
 		async run(input) {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
 			const receipt = await readLocalDeployment(projectDir);
+			const deploymentId = deploymentIdFor(projectDir);
+			const recorded = hasHostingCustody(
+				await collectStream(store, `deployment:${deploymentId}`),
+			);
+			if (recorded) {
+				if (yardDown && !receipt) {
+					const result = await yardDown.run(input);
+					if (result.code !== "HOBO_CLI_STUB") return result;
+				}
+				return {
+					ok: false,
+					status: "needs-human",
+					code: "HOBO_HOSTING_AUTHORITY_REQUIRED",
+					message: receipt
+						? "The Yard has a budgeted deployment and this project also records a local process."
+						: "This deployment has recorded hosting custody and requires its owning supervisor.",
+					remediation: [
+						"Reconnect the hosting supervisor with the original project manifest and verify the recorded resources before teardown.",
+					],
+					data: {
+						command: "down",
+						deploymentId,
+						localLeaseId: receipt?.leaseId,
+					},
+				};
+			}
 			if (!receipt)
-				return fallback
-					? fallback.run(input)
+				return yardDown
+					? yardDown.run(input)
 					: {
 							ok: true,
 							status: "not_deployed",
@@ -359,12 +416,7 @@ export function createLocalDeploymentDownCommand(
 						wouldDestroy: [receipt.bindleName],
 					},
 				};
-			try {
-				await controlRequest(receipt, true);
-			} catch (error) {
-				if (processAlive(receipt.pid)) throw error;
-				await clearLocalDeployment(receipt, "process-exited");
-			}
+			await stopLocalDeploymentLease(projectDir, receipt.leaseId);
 			return {
 				ok: true,
 				status: "destroyed",

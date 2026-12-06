@@ -87,12 +87,6 @@ export function poolStanding(
 		: "excluded";
 }
 
-export function normalizeRouteRequest<Mode extends string>(
-	mode: Mode,
-): Exclude<Mode, "boat"> | "auto" {
-	return mode === "boat" ? "auto" : (mode as Exclude<Mode, "boat">);
-}
-
 export function usableSlots(freeSlots: number): number {
 	return Number.isSafeInteger(freeSlots) && freeSlots > 0 ? freeSlots : 0;
 }
@@ -292,13 +286,18 @@ const SETUP_HEAVY_NAMES = [
 	"container",
 	"Live data engines",
 	"Testcontainers",
+	"image",
+	"deps layer",
+	"Strict v2 store",
 ] as const;
+
+const HOSTED_ONLY_NAMES = ["git tag", "npm publish"] as const;
 
 export const JOB_MATCHERS = {
 	local: {
 		labelsAny: ["ubuntu-24.04", "boat"],
 		singleLabelOnly: true,
-		excludeNames: SETUP_HEAVY_NAMES,
+		excludeNames: [...SETUP_HEAVY_NAMES, ...HOSTED_ONLY_NAMES],
 		minAgeSeconds: 45,
 	},
 	boat: {

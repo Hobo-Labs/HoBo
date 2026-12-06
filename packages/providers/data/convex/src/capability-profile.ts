@@ -61,6 +61,24 @@ export const DATA_CONVEX_CAPABILITY_PROFILE: CapabilityProfile = Object.freeze({
 	]),
 } satisfies CapabilityProfile);
 
+export const CONVEX_PROFILE_DESCRIPTOR = Object.freeze({
+	schemaVersion: "hobo.capability-profile/v1",
+	id: DATA_CONVEX_PROFILE_ID,
+	primitive: "data",
+	displayName: "Convex backend",
+	description:
+		"Documents, HTTP actions, realtime WebSockets, scheduled work and file storage over the Convex protocol.",
+	refines: DATA_CONVEX_CAPABILITY_PROFILE.refines,
+	requirementSchemaRef: "hobo.capability-requirement/data-convex-v1",
+	conformanceSuiteRef: `conformance.${DATA_CONVEX_PROFILE_ID}`,
+	features: [],
+	guarantees: [],
+	maturity: "preview",
+	sourceRefs: [
+		{ url: "https://docs.convex.dev/self-hosting", checkedAt: "2026-08-08" },
+	],
+} as const);
+
 export const DATA_CONVEX_NON_REFINEMENTS: readonly ProfileNonRefinement[] =
 	Object.freeze([
 		Object.freeze({

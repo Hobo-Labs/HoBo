@@ -95,7 +95,7 @@ parsed once into derived types and never re-checked downstream:
    | Class (`drift_kind`) | Default route |
    |---|---|
    | `modified[:fields]` | `reconcile` (re-apply the current Set) |
-   | `deleted` | `reconcile`; a data resource `escalate`s |
+   | `deleted` | `reconcile`; a data resource or an unrecognized kind `escalate`s |
    | `orphan` (owned, undeclared) | `reconcile` (swept) |
    | `external` (not ours) | `propose`; never re-applied |
    | anything else | `escalate` |
@@ -119,16 +119,15 @@ parsed once into derived types and never re-checked downstream:
   reason, a value that no longer fits is dropped with `attribute-dropped`),
   `retained`, `claims` (attributed to the reconciler) and `handover`
   (secret-scanned).
-- **Realizer reasons** retain the stable codes of built-in catalog, relay,
-  runner-host and resolver failures, with fixed remediations. Release Freight and
-  OCI registry refusals may also carry a validated `ReasonStructuredDetail`
-  (`detailKind` plus credential ref and scope) for release logs. Other codes become
-  `realizer-detail-redacted`; provider-supplied messages, remediations and
-  subjects are never reported. A transport cannot use realizer-only codes.
+- **Realizer reasons** retain known codes and fixed remediations. A host can
+  register additional codes and a structured detail validator through
+  `ReconcileDiagnostics`. Unregistered codes become `realizer-detail-redacted`.
+  The reconciler replaces provider messages and subjects before recording
+  an observation. Transports have their own list of accepted codes.
 - **`OBSERVE_ONLY`** Camps are read and reported (`OBSERVED`), drift is
   recorded, nothing is applied (architecture-tested).
 - **Departure** (`SET_ORIGIN_DEPARTURE`) follows the `DepartureAction`
-  (default `ORPHAN_DATA`): kept resources are passed to the realizer as `keep`,
+  (default `ORPHAN_DATA`): unrecognized resource kinds receive the same protection as data. Kept resources are passed to the realizer as `keep`,
   recorded in `camp.Departed`, and verified afterwards
   (`departure-keep-violated` if a realizer removed one).
 - **`topology` Deltas** are ordinary Sets.

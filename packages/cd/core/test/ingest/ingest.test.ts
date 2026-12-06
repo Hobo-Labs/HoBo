@@ -241,6 +241,20 @@ describe("FreightIngest.attestation (in-toto v1 + SLSA v1)", () => {
 		expect(await h.ledger.list()).toEqual([]);
 	});
 
+	it("refuses a signed statement with two builder locations before verification or recording", async () => {
+		const h = await ingestHarness();
+		const raw = JSON.parse(new TextDecoder().decode(statement(SUBJECTS)));
+		raw.predicate.builder = { id: "https://other.example/builder" };
+		const bytes = new TextEncoder().encode(JSON.stringify(raw));
+		const outcome = await h.ingest.attestation(
+			{ bindle: "shop", statement: bytes, bundle: bundleFor(bytes) },
+			h.ctx,
+		);
+		expect(code(outcome)).toBe(INGEST_REASON.attestationInvalid);
+		expect(h.provenance.calls).toHaveLength(0);
+		expect(await h.ledger.list()).toEqual([]);
+	});
+
 	it("an unsigned statement is refused", async () => {
 		const h = await ingestHarness();
 		const outcome = await h.ingest.attestation(

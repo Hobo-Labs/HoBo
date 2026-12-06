@@ -453,8 +453,8 @@ describe("Webernetes real local HTTP lane", () => {
 });
 
 describe("Webernetes traffic profile and coverage (I14)", () => {
-	it("kind 'other', parses unchanged, in-process floor only", () => {
-		expect(WEBERNETES_TRAFFIC_ROUTING_PROFILE.provider).toBe("other");
+	it("preserves its provider ID, parses unchanged, in-process floor only", () => {
+		expect(WEBERNETES_TRAFFIC_ROUTING_PROFILE.provider).toBe("webernetes");
 		expect(
 			parseTrafficRoutingProviderProfile(
 				JSON.parse(JSON.stringify(WEBERNETES_TRAFFIC_ROUTING_PROFILE)),

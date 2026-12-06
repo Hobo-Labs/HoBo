@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
+import { depsContextPaths } from "../lib/deps-key.mts";
 
 const WORKER_STORAGE_FS =
 	"packages/providers/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts";
@@ -333,13 +334,31 @@ describe("CI deps image build contract", () => {
 		includes(build, 'verification="$(mktemp -d)"');
 		includes(build, 'rm -rf "$context" "$verification" "$contract_log"');
 		includes(build, 'cp -a "$context/." "$verification/"');
-		includes(build, 'mkdir -p "$verification/scripts/ci"');
+		includes(
+			build,
+			'mkdir -p "$verification/scripts/ci" "$verification/scripts/lib"',
+		);
 		includes(
 			build,
 			'cp scripts/ci/deps-layer.mts "$verification/scripts/ci/deps-layer.mts"',
 		);
 		includes(build, 'tar -C "$verification" -cf - .');
 		assert.ok(!build.includes('tar -C "$context" -cf - .'));
+	});
+
+	it("stages every local module the link verification script imports", () => {
+		const linkScript = read("scripts/ci/deps-layer.mts");
+		const imports = [
+			...linkScript.matchAll(/from "(\.\.?\/[^"]+\.mts)"/gu),
+		].map((match) => join("scripts/ci", match[1] ?? ""));
+		assert.ok(imports.length > 0);
+		for (const path of imports) {
+			includes(build, `cp ${path} "$verification/${path}"`);
+			assert.ok(
+				depsContextPaths(root).includes(path),
+				`${path} is staged for the mounted-job contract`,
+			);
+		}
 	});
 
 	it("requires an up-to-date offline contract before promoting a new build", () => {
@@ -517,12 +536,7 @@ describe("CI deps workflow contract", () => {
 			job,
 			"if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}",
 		);
-		// Use an enrolled box when the fleet is selected. A GitHub-hosted fallback
-		// validates the candidate in its own Docker context without publishing it.
-		includes(
-			job,
-			"    runs-on: ${{ (needs.route.outputs.tier == 'fleet' && (needs.route.outputs.box_runner || needs.route.outputs.runner)) || (needs.route.outputs.tier == 'github' && needs.route.outputs.runner) || 'ubuntu-24.04' }}",
-		);
+		includes(job, "    runs-on: ${{ needs.route.outputs.runner }}");
 		includes(workflow, "box_runner: ${{ steps.route.outputs.box_runner }}");
 		includes(
 			job,
@@ -875,6 +889,23 @@ describe("CI deps publisher contract", () => {
 		"packages/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
 	);
 
+	it("frees hosted runner disk before building, and only on GitHub-hosted runners", () => {
+		const hosted = publish.indexOf(
+			'if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then',
+		);
+		const build = publish.indexOf("build-deps.sh");
+		assert.ok(hosted > -1);
+		assert.ok(build > hosted);
+		for (const path of [
+			"/usr/share/dotnet",
+			"/usr/local/lib/android",
+			"/opt/ghc",
+			"/opt/hostedtoolcache/CodeQL",
+		])
+			includes(publish.slice(hosted, build), path);
+		includes(publish, "df -h /");
+	});
+
 	it("runs after a finished main fabric run, green or failed, or manually", () => {
 		includes(workflow, 'workflows: ["HoBo CI Fabric"]');
 		includes(workflow, "types: [completed]");
@@ -882,7 +913,8 @@ describe("CI deps publisher contract", () => {
 		includes(workflow, "workflow_dispatch:");
 		includes(workflow, "timeout-minutes: 40");
 		includes(workflow, "timeout-minutes: 20");
-		includes(workflow, "cancel-in-progress: true");
+		includes(workflow, "cancel-in-progress: false");
+		assert.equal(workflow.includes("cancel-in-progress: true"), false);
 		includes(
 			workflow,
 			`contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)`,

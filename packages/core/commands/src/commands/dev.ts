@@ -6,6 +6,7 @@ import {
 	type DevRuntime,
 } from "../dev/local-camp.js";
 import { isJsonNumber, isJsonString } from "../json.js";
+import { NoBindleError } from "../shell/errors.js";
 import type { CommandModule } from "../shell/registry.js";
 
 export interface DevServeResult {
@@ -122,7 +123,7 @@ export function createDevCommand(deps: DevCommandDeps = {}): CommandModule {
 							componentHost: serve.componentHost ?? "local",
 							deploymentId: deploymentIdFor(projectDir),
 							localUrl: serve.primaryUrl,
-							runtime: serve.componentHost === "wasm" ? "wasm" : "local",
+							runtime: serve.componentHost ?? "local",
 							yard: serve.yardName,
 							campId: serve.campId,
 							providerId: serve.providerId,
@@ -153,8 +154,9 @@ export function createDevCommand(deps: DevCommandDeps = {}): CommandModule {
 						},
 					};
 				} catch (error) {
+					if (!(error instanceof NoBindleError)) throw error;
 					emitProgress(
-						`hobo dev: bare-metal serve unavailable (${error instanceof Error ? error.message : String(error)}); falling back to runtime-local probe`,
+						"hobo dev: no loadable project Bindle; running the runtime-local probe",
 					);
 				}
 			}

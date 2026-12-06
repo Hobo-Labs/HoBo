@@ -33,12 +33,11 @@ export const BUDGET_EVENTS = Object.freeze({
 export interface BudgetSignalPolicy {
 	budgetUsd: number;
 	thresholds?: readonly number[];
-	tenantId?: string;
-	identity?: BudgetScopeIdentity;
+	identity: BudgetScopeIdentity;
 }
 
 export interface BudgetSignalState {
-	tenantId: string | null;
+	tenantId: string;
 	budgetUsd: number;
 	spentUsd: number;
 	creditUsd: number;
@@ -48,16 +47,16 @@ export interface BudgetSignalState {
 }
 
 export interface BudgetSignalData {
-	tenantId: string | null;
+	tenantId: string;
 	thresholdFraction: number;
 	thresholdUsd: number;
 	budgetUsd: number;
 	netSpentUsd: number;
 	cycle: number;
 	signalKey: string;
-	identity?: BudgetScopeIdentity;
-	policyDigest?: string | undefined;
-	crossed?: boolean;
+	identity: BudgetScopeIdentity;
+	policyDigest: string;
+	crossed: boolean;
 }
 
 export interface BudgetSignal {
@@ -103,9 +102,7 @@ function matchesSignal(data: JsonObject, expected: BudgetSignalData): boolean {
 		data.signalKey === expected.signalKey &&
 		data.policyDigest === expected.policyDigest &&
 		data.crossed === expected.crossed &&
-		(expected.identity
-			? sameIdentity(data.identity, expected.identity)
-			: data.identity === undefined)
+		sameIdentity(data.identity, expected.identity)
 	);
 }
 
@@ -164,35 +161,17 @@ export function foldBudgetSignals(
 			] as const;
 		}),
 	);
-	const identity = policy.identity
-		? {
-				tenantId: policy.identity.tenantId,
-				budgetId: policy.identity.budgetId,
-				periodId: policy.identity.periodId,
-				policyRevision: policy.identity.policyRevision,
-			}
-		: undefined;
-	if (identity) budgetScopeIdentityKey(identity);
-	if (
-		identity &&
-		policy.tenantId !== undefined &&
-		identity.tenantId !== policy.tenantId
-	)
-		throw new TypeError("budget tenant identity mismatch");
-	const tenantId = identity?.tenantId ?? policy.tenantId ?? null;
-	const policyDigest = identity
-		? createHash("sha256")
-				.update(JSON.stringify({ budgetUsd, thresholds }))
-				.digest("hex")
-		: undefined;
+	const { tenantId, budgetId, periodId, policyRevision } = policy.identity;
+	const identity = { tenantId, budgetId, periodId, policyRevision };
+	budgetScopeIdentityKey(identity);
+	const policyDigest = createHash("sha256")
+		.update(JSON.stringify({ budgetUsd, thresholds }))
+		.digest("hex");
 	const signalKey = (
 		threshold: number,
 		transition: "crossed" | "recovered" | "reset",
 		cycle: number,
-	) =>
-		identity
-			? budgetThresholdSignalKey(identity, threshold, transition, cycle)
-			: `budget:${tenantId ?? "*"}:${threshold}:${transition}:${cycle}`;
+	) => budgetThresholdSignalKey(identity, threshold, transition, cycle);
 
 	const state: BudgetSignalState = {
 		tenantId,
@@ -225,16 +204,14 @@ export function foldBudgetSignals(
 			: undefined;
 		const entry: RecordedEntry = { type: event.type, data, metadataKey };
 		if (isSignal && isJsonObject(data)) {
-			const belongsToPolicy = identity
-				? sameIdentity(data.identity, identity)
-				: data.tenantId === tenantId && data.identity === undefined;
+			const belongsToPolicy = sameIdentity(data.identity, identity);
 			if (belongsToPolicy) {
 				unmatched.add(entry);
 				if (data.tenantId !== tenantId)
 					throw new TypeError(
 						"budget signal scope conflicts with its identity; reconcile the journal",
 					);
-				if (identity && data.policyDigest !== policyDigest)
+				if (data.policyDigest !== policyDigest)
 					throw new TypeError(
 						"budget cap or thresholds changed without a policy revision",
 					);
@@ -280,25 +257,24 @@ export function foldBudgetSignals(
 		emitted.add(key);
 		signals.push(signal);
 	}
-	if (identity)
-		for (const threshold of thresholds) {
-			const key = signalKey(threshold, "reset", 0);
-			emitOrCheck({
-				type: BUDGET_EVENTS.StateReset,
-				data: {
-					tenantId,
-					identity,
-					policyDigest,
-					thresholdFraction: threshold,
-					thresholdUsd: budgetSignalThresholdUsd(budgetUsd, threshold),
-					budgetUsd,
-					netSpentUsd: 0,
-					cycle: 0,
-					crossed: budgetUsd === 0,
-					signalKey: key,
-				},
-			});
-		}
+	for (const threshold of thresholds) {
+		const key = signalKey(threshold, "reset", 0);
+		emitOrCheck({
+			type: BUDGET_EVENTS.StateReset,
+			data: {
+				tenantId,
+				identity,
+				policyDigest,
+				thresholdFraction: threshold,
+				thresholdUsd: budgetSignalThresholdUsd(budgetUsd, threshold),
+				budgetUsd,
+				netSpentUsd: 0,
+				cycle: 0,
+				crossed: budgetUsd === 0,
+				signalKey: key,
+			},
+		});
+	}
 
 	let exactSpent = DECIMAL_ZERO;
 	let exactCredit = DECIMAL_ZERO;
@@ -318,27 +294,23 @@ export function foldBudgetSignals(
 		const data = event.data;
 		if (!isJsonObject(data))
 			throw new TypeError("financial fact scope and amount are required");
-		if (tenantId !== null) {
-			if (!isJsonString(data.tenantId) || !data.tenantId)
-				throw new TypeError("financial fact tenant scope is required");
-			if (data.tenantId !== tenantId) continue;
-		}
-		if (identity) {
-			if (
-				!isJsonString(data.budgetId) ||
-				!data.budgetId ||
-				!isJsonString(data.periodId) ||
-				!data.periodId
-			)
-				throw new TypeError(
-					"financial fact budget and period scope are required",
-				);
-			if (
-				data.budgetId !== identity.budgetId ||
-				data.periodId !== identity.periodId
-			)
-				continue;
-		}
+		if (!isJsonString(data.tenantId) || !data.tenantId)
+			throw new TypeError("financial fact tenant scope is required");
+		if (data.tenantId !== tenantId) continue;
+		if (
+			!isJsonString(data.budgetId) ||
+			!data.budgetId ||
+			!isJsonString(data.periodId) ||
+			!data.periodId
+		)
+			throw new TypeError(
+				"financial fact budget and period scope are required",
+			);
+		if (
+			data.budgetId !== identity.budgetId ||
+			data.periodId !== identity.periodId
+		)
+			continue;
 
 		if (event.type === METER_USAGE_RECORDED_EVENT) {
 			const cost = data.costUsd;
@@ -389,6 +361,9 @@ export function foldBudgetSignals(
 					budgetUsd,
 					netSpentUsd: state.netSpentUsd,
 					cycle,
+					identity,
+					policyDigest,
+					crossed: crossedNow,
 					signalKey: signalKey(
 						threshold,
 						crossedNow ? "crossed" : "recovered",
@@ -396,11 +371,6 @@ export function foldBudgetSignals(
 					),
 				},
 			};
-			if (identity) {
-				signal.data.identity = identity;
-				signal.data.policyDigest = policyDigest;
-				signal.data.crossed = crossedNow;
-			}
 			emitOrCheck(signal);
 		}
 	}

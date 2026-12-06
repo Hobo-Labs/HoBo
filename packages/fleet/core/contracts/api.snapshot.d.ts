@@ -1171,12 +1171,7 @@ export type WorkDigest = string & {
 export type KeyId = string & {
     readonly __brand: "KeyId";
 };
-export declare const OVERLAY_PROVIDERS: readonly [
-    "tailscale",
-    "netbird",
-    "wireguard"
-];
-export type OverlayProvider = (typeof OVERLAY_PROVIDERS)[number];
+export type OverlayProvider = string;
 export type Outcome<T> = Readonly<{
     ok: true;
     value: T;
@@ -1326,6 +1321,17 @@ export interface AccountCredentialVerifier {
         scopes: readonly string[];
     }>>>;
 }
+export type SignInProviderFactory = (options: Readonly<{
+    clientId: string;
+    issuer: string;
+    scopes?: readonly string[] | undefined;
+    principalClaim?: string | undefined;
+    apiBase?: string | undefined;
+    webBase?: string | undefined;
+    clientSecret?: (() => Promise<string>) | undefined;
+    fetch: typeof fetch;
+    now: Clock;
+}>) => SignInProvider;
 export interface SignInProvider {
     readonly id: string;
     begin(input: Readonly<{
@@ -1362,7 +1368,7 @@ export interface IdentityAssertionVerifier {
     }>>;
 }
 export interface OverlayCredentialMinter {
-    readonly provider: "tailscale" | "netbird";
+    readonly provider: string;
     mint(input: Readonly<{
         tenant: TenantId;
         memberId: MemberId;

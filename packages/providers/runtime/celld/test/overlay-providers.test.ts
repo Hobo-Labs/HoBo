@@ -1,4 +1,3 @@
-import { OVERLAY_PROVIDERS } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -18,12 +17,8 @@ const valid = {
 	svidBindingRef: "svid://camp/celld",
 };
 
-describe("celld overlay list is the fleet's OVERLAY_PROVIDERS", () => {
-	it("is the same list, not a copy", () => {
-		expect(CELLD_OVERLAYS).toBe(OVERLAY_PROVIDERS);
-	});
-
-	it.each([...OVERLAY_PROVIDERS])("accepts %s", (overlay) => {
+describe("celld supported overlay transports", () => {
+	it.each([...CELLD_OVERLAYS])("accepts %s", (overlay) => {
 		expect(parseCelldRuntimeConfig({ ...valid, overlay }).overlay).toBe(
 			overlay,
 		);

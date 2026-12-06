@@ -8,6 +8,7 @@ import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { afterEach, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import { HostedRelay } from "../src/hosted-relay.js";
+import { githubCiProviders } from "../src/provider-contracts.js";
 import { job, NOW, queued, run, SECRET } from "./fixtures.js";
 
 const stores: SqliteCiStore[] = [];
@@ -16,7 +17,7 @@ afterEach(() => {
 });
 
 async function isolatedRelay(github: GithubTransport) {
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	stores.push(store);
 	const configuration = create(ConfigurationSchema, {
 		accounts: [
@@ -206,7 +207,7 @@ it("does not yield custody while the JIT runner is serving another active job", 
 });
 
 it("does not queue again when dispatching lease already owns the JIT runner", async () => {
-	const store = new SqliteCiStore(":memory:");
+	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
 	stores.push(store);
 	const configuration = create(ConfigurationSchema, {
 		accounts: [

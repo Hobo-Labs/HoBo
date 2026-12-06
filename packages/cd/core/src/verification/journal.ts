@@ -10,12 +10,15 @@ import {
 	EvidenceObservationRecordSchema,
 	type VerificationResultRecord,
 	VerificationResultRecordSchema,
-	VerificationSpecRecordSchema,
 } from "../_generated/cd_pb.js";
 import { CD_EVENTS } from "../events.js";
 import type { CampId, FreightId, VerificationId } from "../ports.js";
 import { isJsonObject, isJsonString, jsonOf } from "./json.js";
-import { type ParsedVerificationSpec, parseVerificationSpec } from "./spec.js";
+import {
+	decodeVerificationSpec,
+	type ParsedVerificationSpec,
+	parseVerificationSpec,
+} from "./spec.js";
 
 export type VerificationState = Readonly<{
 	id: VerificationId;
@@ -71,7 +74,7 @@ function decodeStarted<D>(
 	let spec: ParsedVerificationSpec | undefined;
 	try {
 		const parsed = isJsonObject(data.spec)
-			? parseVerificationSpec(fromJson(VerificationSpecRecordSchema, data.spec))
+			? parseVerificationSpec(decodeVerificationSpec(data.spec))
 			: undefined;
 		spec = parsed?.ok ? parsed.value : undefined;
 	} catch {

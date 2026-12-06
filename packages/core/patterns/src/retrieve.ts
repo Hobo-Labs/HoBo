@@ -10,6 +10,7 @@ import {
 	SearchDecision,
 } from "./_generated/patterns_pb.js";
 import type { PatternCatalog } from "./catalog.js";
+import { exactPatternMatches } from "./catalog.js";
 import {
 	cosineSimilarity,
 	decodeVectorBlob,
@@ -22,7 +23,6 @@ import {
 	type PatternIndex,
 	searchIndexLexical,
 } from "./sqlite-index.js";
-import { catalogStarterId, isCliStarterAlias } from "./starters.js";
 import { type HoboVocabulary, normalizePatternQuery } from "./vocabulary.js";
 
 const RRF_K = 60;
@@ -109,12 +109,11 @@ export function searchPatterns(input: {
 		return true;
 	});
 
+	const name = request.exactId || request.query;
+	const exact = exactPatternMatches(filtered, name);
 	const ranked = filtered.map((pattern) => {
-		const exactId =
-			request.exactId === pattern.id || request.query === pattern.id;
-		const exactAlias = pattern.aliases.some(
-			(alias) => alias === request.query || alias === request.exactId,
-		);
+		const exactId = pattern.id === name;
+		const exactAlias = !exactId && exact.includes(pattern);
 		const exactSymbol = pattern.apiSymbols.some((symbol) =>
 			(request.query || "").includes(symbol),
 		);
@@ -213,26 +212,19 @@ export function searchPatterns(input: {
 	const top = fused.slice(0, request.maxResults || 8);
 	const best = top[0];
 	const second = top[1];
-	const uniqueExact = byExact.length === 1 ? byExact[0] : undefined;
-	const compatKey = (request.exactId || request.query).trim().toLowerCase();
-	const compatPattern = isCliStarterAlias(compatKey)
-		? ranked.find((row) => row.pattern.id === catalogStarterId(compatKey))
-		: undefined;
+	const uniqueExact = exact.length === 1 ? exact[0] : undefined;
 	let decision = SearchDecision.ABSTAINED;
 	let selected: PatternManifest | undefined;
 	let reason = "below-threshold";
-	if (compatPattern) {
-		decision = SearchDecision.SELECTED;
-		selected = compatPattern.pattern;
-		reason = "compatibility-alias";
+	if (exact.length > 1) {
+		decision = SearchDecision.CANDIDATES;
+		reason = "ambiguous";
 	} else if (
 		uniqueExact &&
-		(request.autoSelect ||
-			request.exactId ||
-			request.query === uniqueExact.pattern.id)
+		(request.autoSelect || request.exactId || request.query === uniqueExact.id)
 	) {
 		decision = SearchDecision.SELECTED;
-		selected = uniqueExact.pattern;
+		selected = uniqueExact;
 		reason = "exact-id-or-alias";
 	} else if (
 		best &&
@@ -277,7 +269,6 @@ export function searchPatterns(input: {
 			SearchChannel.EXACT_ID,
 			SearchChannel.EXACT_ALIAS,
 			SearchChannel.EXACT_SYMBOL,
-			SearchChannel.COMPATIBILITY,
 			SearchChannel.ONTOLOGY_VECTOR,
 			...(ftsAvailable ? [SearchChannel.FTS5] : []),
 		],

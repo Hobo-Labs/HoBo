@@ -1,12 +1,19 @@
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SOURCE_ROOT = new URL("../src/", import.meta.url);
-const ENTRIES = ["relay-answer/index.ts"];
+const ENTRIES = [new URL("relay-answer/index.ts", SOURCE_ROOT)];
+const RUNNER_ORDER_ENTRY = "@hobo/ci-runner-catalog/runner-order";
+const RUNNER_ORDER_SOURCE = new URL(
+	"../../runner-catalog/src/runner-order.ts",
+	import.meta.url,
+);
 
 const ALLOWED = new Set([
 	"@bufbuild/protobuf",
 	"@hobo/ci-core",
+	"@hobo/ci-core/runner-order",
 	"zod",
 	"node:buffer",
 	"node:crypto",
@@ -25,17 +32,17 @@ function closure(): ReadonlyMap<string, string> {
 	const seen = new Map<string, string>();
 	const pending = [...ENTRIES];
 	while (pending.length > 0) {
-		const path = pending.pop() ?? "";
+		const source = pending.pop();
+		if (!source) continue;
+		const path = posix.relative(SOURCE_ROOT.pathname, source.pathname);
 		if (seen.has(path)) continue;
-		const text = readFileSync(new URL(path, SOURCE_ROOT), "utf8");
+		const text = readFileSync(source, "utf8");
 		seen.set(path, text);
-		for (const specifier of imports(text))
-			if (specifier.startsWith("."))
-				pending.push(
-					new URL(specifier, new URL(path, SOURCE_ROOT)).href
-						.slice(SOURCE_ROOT.href.length)
-						.replace(/\.js$/u, ".ts"),
-				);
+		for (const specifier of imports(text)) {
+			if (specifier === RUNNER_ORDER_ENTRY) pending.push(RUNNER_ORDER_SOURCE);
+			else if (specifier.startsWith("."))
+				pending.push(new URL(specifier.replace(/\.js$/u, ".ts"), source));
+		}
 	}
 	return seen;
 }
@@ -52,6 +59,7 @@ describe("relay mode safety (X03)", () => {
 				"runner-protocol/jit-config.ts",
 				"runner-protocol/wire.ts",
 				"github.ts",
+				"../../runner-catalog/src/runner-order.ts",
 			]),
 		);
 	});
@@ -63,6 +71,7 @@ describe("relay mode safety (X03)", () => {
 			expect(
 				specifier.startsWith("./") ||
 					specifier.startsWith("../") ||
+					specifier === RUNNER_ORDER_ENTRY ||
 					ALLOWED.has(specifier),
 				`imports ${specifier}`,
 			).toBe(true);

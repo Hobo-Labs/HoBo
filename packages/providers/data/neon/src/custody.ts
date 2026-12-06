@@ -6,12 +6,12 @@
  * SecretRef. Nothing downstream — plan, receipt, fact, binding, error — is
  * given the option of holding the material.
  */
-import {
-	type ParsedSecretRef,
-	parseSecretRef,
-	type SecretRef,
-	type SecretValue,
+import type {
+	ParsedSecretRef,
+	SecretRef,
+	SecretValue,
 } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import { NeonProviderError } from "./errors.js";
 

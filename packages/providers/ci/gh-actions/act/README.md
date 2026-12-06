@@ -8,8 +8,8 @@ original `runs-on: hobo` workflow with act's native host executor.
 
 Six provider fixtures use the same workflow bytes: GitHub, Blacksmith, Depot,
 WarpBuild, Kubernetes, and the local workstation. The workstation case runs with
-zero monetary budget without inventing free-minute credits. Additional scenarios exercise free-before-paid,
-cheapest-paid-after-exhaustion, and provider-budget fallback. A zero account
+zero monetary budget without inventing free-minute credits. Additional scenarios compare identical partially funded offers under `min-cost` and
+`maximize-credits`. They also cover exhausted credits and provider-account ceilings. A zero account
 budget explicitly refuses admission and launches zero workflows. Prices and
 allocations are synthetic contract data, not vendor price facts.
 

@@ -4,8 +4,8 @@
   "kind": "starter",
   "maturity": "stable",
   "title": "Agent starter",
-  "intent": "hobo new -t agent",
-  "description": "hobo new -t agent",
+  "intent": "hobo new my-app -t starter.cli.agent",
+  "description": "hobo new my-app -t starter.cli.agent",
   "aliases": [
     "agent"
   ],

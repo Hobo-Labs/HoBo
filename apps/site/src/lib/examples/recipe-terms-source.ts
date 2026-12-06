@@ -1,7 +1,10 @@
+import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
 import {
-	type SolutionRecipe,
-	STANDARD_SOLUTION_RECIPES,
+	type RecipeTerms,
+	readRecipeTerms,
 } from "@hobo/manifest-recipes";
+
+const recipes = STANDARD_RECIPE_TERMS.map(readRecipeTerms);
 
 export const RECIPE_TERMS_SCHEMA = "hobo.site.recipe-terms/v1";
 
@@ -49,7 +52,7 @@ function unique(values: readonly string[]): readonly string[] {
 	return [...new Set(values)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-export function termsFor(recipe: SolutionRecipe): RecipeTerm {
+export function termsFor(recipe: RecipeTerms): RecipeTerm {
 	const deadlines = recipe.placements
 		.map((placement) => placement.claim.deadlineMsFromStart)
 		.filter((value): value is number => Number.isFinite(value));
@@ -95,7 +98,7 @@ export function termsFor(recipe: SolutionRecipe): RecipeTerm {
 export function deriveRecipeTerms(): RecipeTermsArtifact {
 	return {
 		schema: RECIPE_TERMS_SCHEMA,
-		recipes: [...STANDARD_SOLUTION_RECIPES]
+		recipes: [...recipes]
 			.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 			.map(termsFor),
 	};

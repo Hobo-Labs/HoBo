@@ -1,11 +1,6 @@
 # `@hobo/ui-connect`
 
-The ceremony page a lifecycle opens when something must be connected or
-configured before it can converge: `hobo ci up` connects GitHub, `hobo cd up`
-connects Vercel, and `hobo up` connects the providers a resource needs. Each
-step is generated as exactly the component it needs and rendered with
-[vercel-labs/ui](https://github.com/vercel-labs/ui) (UI SDK: `@ui-sdk/core`,
-`@ui-sdk/react`). Every action is a transition the flow on the server decides.
+Lifecycle commands open a loopback page when a provider needs credentials or configuration. The installed adapter supplies its label, store options and consent text. The UI SDK renders the current step. The flow on the server decides which action can happen next.
 
 ## The generated component
 
@@ -27,7 +22,7 @@ renders the view from UI SDK parts:
 through `onValueChange`, so a person and an agent drive the same page.
 `createAgent` and `registerTools` (WebMCP) publish `snapshot`, `query` and
 `act`.
-- A provider hand-off ("Continue on GitHub", "Continue on Vercel") and giving
+- A provider hand-off and giving
   a secret carry `data-agent-confirm`: an agent's press asks the person first.
 - Password fields are secret to the bridge. An agent may fill them, never
   read them.
@@ -73,10 +68,9 @@ locator, for example).
 
 ## Secretless by construction
 
-A provider's credentials are written to the owner's secret store (Infisical or
-1Password). A `configure` step submits secrets to its flow; some, such as a
+The flow writes provider credentials to the owner's configured secret store. A `configure` step submits secrets to its flow; some, such as a
 session token, are used only for that run. Views blank secret field values,
-and finished steps show references (`infisical://…`, `op://…`).
+and finished steps show references from that store.
 
 ## The loopback server
 
@@ -95,8 +89,7 @@ the pending provider handoff until its callback or another transition. A flow
 error becomes a `failed` step, and `close({ graceMs })` waits until the browser
 has seen the finished step.
 
-CSP: scripts and connections are `'self'` only and forms post only to
-`https://github.com`. Images may be `data:` because `web.css` draws its icons
+Adapters register exact HTTPS destinations in `ConnectFlow.formPostOrigins`. A composed page can set its own `formPostOrigins` when it opens. Images may be `data:` because `web.css` draws its icons
 as inline SVG masks, and inline styles are allowed for component positioning.
 
 ## Architecture rules (AGENTS.md)
@@ -126,7 +119,7 @@ Tests:
 - `test/connect-ui.test.ts`: views, server, CSP and secrets.
 - `test/connect-page.pact.test.ts`: the PACT.
 - `test/agent.test.tsx`: an agent finds every control by name, completes the
-  store choice and a `configure` step, and a GitHub hand-off is refused until
+  store choice and a `configure` step, and a provider hand-off is refused until
   a person approves. Run in jsdom with Testing Library, as UI SDK's agent-ready
   checklist asks.
 

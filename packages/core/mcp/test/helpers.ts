@@ -78,6 +78,7 @@ export function makeRuntime(): YardRuntime {
 	});
 	openStores.push(store);
 	return {
+		deployment: { kind: "cloud" },
 		store,
 		actorHost: createInMemoryActorHost(),
 		executor: createInProcessExecutor({ iac: inMemoryIac() }),

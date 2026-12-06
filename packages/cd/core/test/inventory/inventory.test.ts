@@ -1,3 +1,7 @@
+import { useProviderRegions } from "../../../../../scripts/test/fixtures/provider-region-scope.js";
+
+useProviderRegions();
+
 // WP22 CampInventory: Station-derived conditions, automatic taints, the NO_RUN
 // rule, claims that narrow but never grant, Camp sets and a digest-stable
 // snapshot (D19, D20, I18, I19; §10 rows owned by WP22).

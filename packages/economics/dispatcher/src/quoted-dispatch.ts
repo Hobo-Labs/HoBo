@@ -4,16 +4,15 @@ import {
 	isQuoteVector,
 	type Money,
 	type PricingAvailability,
-	parseDecimal,
 	QuoteEngine,
 	type QuoteScenario,
 	type QuoteVector,
 	quoteAvailablePricing,
 } from "@hobo/economics-pricing";
 import { compareCodeUnits } from "./order.js";
-import { hasDispatchEligibility } from "./quote-admission.js";
+import { type RankingEvidence, rankingEvidence } from "./quote-evidence.js";
 
-export const QUOTED_DISPATCH_SCHEMA_VERSION = "hobo.dispatcher.quoted/v1";
+export const QUOTED_DISPATCH_SCHEMA_VERSION = "hobo.dispatcher/quote";
 export const QUOTED_DISPATCH_OBJECTIVE = "min-incremental-billed" as const;
 
 export type QuotedDispatchCategory =
@@ -101,29 +100,6 @@ function withoutAllocatedEffective(quote: QuoteVector): DispatchCostQuote {
 	return dispatchQuote;
 }
 
-function wasteScore(quote: QuoteVector): number {
-	let total = 0n;
-	for (const waste of quote.projectedWaste) {
-		const amount = waste.amount?.value;
-		if (amount?.case === "money" && amount.value?.decimal !== undefined) {
-			const parsed = parseDecimal(amount.value.decimal);
-			if (parsed !== undefined) total += parsed.coefficient;
-		}
-	}
-	return total === 0n ? 0 : Number(total);
-}
-
-function earliestExpiryMs(quote: QuoteVector): number {
-	let earliest = Number.POSITIVE_INFINITY;
-	for (const waste of quote.projectedWaste) {
-		const end = waste.bucketEnd;
-		if (end.length === 0) continue;
-		const parsed = Date.parse(end);
-		if (Number.isFinite(parsed) && parsed < earliest) earliest = parsed;
-	}
-	return earliest;
-}
-
 function reject(
 	candidate: QuotedDispatchCandidate,
 	code: string,
@@ -134,6 +110,7 @@ function reject(
 
 export function decideQuotedDispatch(
 	request: QuotedDispatchRequest,
+	quoteEngine: Pick<typeof QuoteEngine, "quote"> = QuoteEngine,
 ): QuotedDispatchDecision {
 	if (
 		request.objective !== undefined &&
@@ -145,9 +122,7 @@ export function decideQuotedDispatch(
 		throw new TypeError("dispatchId must be a non-empty string");
 	}
 	const objective = QUOTED_DISPATCH_OBJECTIVE;
-	const candidates = [...request.candidates].sort((left, right) =>
-		compareCodeUnits(left.providerId, right.providerId),
-	);
+	const candidates = [...request.candidates];
 	if (
 		new Set(candidates.map((candidate) => candidate.providerId)).size !==
 		candidates.length
@@ -157,14 +132,17 @@ export function decideQuotedDispatch(
 	if (candidates.some((candidate) => candidate.providerId.length === 0)) {
 		throw new TypeError("candidate providerId must be a non-empty string");
 	}
+	candidates.sort((left, right) =>
+		compareCodeUnits(left.providerId, right.providerId),
+	);
 
 	const rejectedCandidates: QuotedDispatchRejection[] = [];
-	const priced: {
+	const priced: ({
 		candidate: QuotedDispatchCandidate;
 		quote: QuoteVector;
-		incrementalBilled: Money;
+		scenario: QuoteScenario;
 		pricingModel?: QuotedDispatchRanking["pricingModel"];
-	}[] = [];
+	} & RankingEvidence)[] = [];
 	for (const candidate of candidates) {
 		if (candidate.pricing !== undefined && candidate.scenario !== undefined) {
 			rejectedCandidates.push(
@@ -178,6 +156,7 @@ export function decideQuotedDispatch(
 		}
 		let result: ReturnType<typeof QuoteEngine.quote>;
 		let pricingModel: QuotedDispatchRanking["pricingModel"];
+		let scenario: QuoteScenario;
 		if (candidate.pricing !== undefined) {
 			const available = quoteAvailablePricing(
 				candidate.providerId,
@@ -190,6 +169,7 @@ export function decideQuotedDispatch(
 				continue;
 			}
 			result = available.quote;
+			scenario = available.scenario;
 			pricingModel = {
 				source: available.source,
 				modelId: available.modelId,
@@ -209,7 +189,8 @@ export function decideQuotedDispatch(
 				);
 				continue;
 			}
-			result = QuoteEngine.quote(candidate.scenario);
+			scenario = candidate.scenario;
+			result = quoteEngine.quote(scenario);
 		} else {
 			rejectedCandidates.push(
 				reject(
@@ -224,19 +205,13 @@ export function decideQuotedDispatch(
 			rejectedCandidates.push(reject(candidate, result.code, result.message));
 			continue;
 		}
-		const billed = result.incremental?.billed;
-		const parsed =
-			billed === undefined ? undefined : parseDecimal(billed.decimal);
-		if (
-			billed === undefined ||
-			parsed === undefined ||
-			!hasDispatchEligibility(result)
-		) {
+		const evidence = rankingEvidence(result, scenario);
+		if (!evidence) {
 			rejectedCandidates.push(
 				reject(
 					candidate,
 					"INCOMPLETE_FINANCIAL_STATE",
-					"quote has no completely priced incremental billed amount",
+					"quote has incomplete or incomparable financial evidence",
 				),
 			);
 			continue;
@@ -244,42 +219,55 @@ export function decideQuotedDispatch(
 		const entry: (typeof priced)[number] = {
 			candidate,
 			quote: result,
-			incrementalBilled: billed,
+			scenario,
+			pricingModel,
+			...evidence,
 		};
-		if (pricingModel !== undefined) entry.pricingModel = pricingModel;
 		priced.push(entry);
 	}
 
-	const currency = priced[0]?.incrementalBilled.currency;
-	const comparable = priced.filter((entry) => {
-		if (entry.incrementalBilled.currency === currency) return true;
-		rejectedCandidates.push(
-			reject(
-				entry.candidate,
-				"CROSS_CURRENCY",
-				"candidate quote currencies cannot be compared",
-			),
-		);
-		return false;
-	});
+	const currencies = new Set(
+		priced.map((entry) => entry.incrementalBilled.currency),
+	);
+	const windows = new Set(
+		priced.map(({ scenario, tenantId }) =>
+			JSON.stringify([
+				scenario.action,
+				Date.parse(scenario.at),
+				Date.parse(scenario.horizon),
+				tenantId,
+			]),
+		),
+	);
+	const comparisonFailure =
+		currencies.size > 1
+			? {
+					code: "CROSS_CURRENCY",
+					reason: "candidate quote currencies cannot be compared",
+				}
+			: windows.size > 1
+				? {
+						code: "INCOMPARABLE_SCENARIOS",
+						reason:
+							"candidate quotes must share a tenant, action and time window",
+					}
+				: undefined;
+	if (comparisonFailure)
+		for (const entry of priced)
+			rejectedCandidates.push(
+				reject(
+					entry.candidate,
+					comparisonFailure.code,
+					comparisonFailure.reason,
+				),
+			);
+	const comparable = comparisonFailure ? [] : priced;
 	comparable.sort((left, right) => {
-		const leftDecimal = parseDecimal(left.incrementalBilled.decimal);
-		const rightDecimal = parseDecimal(right.incrementalBilled.decimal);
-		if (leftDecimal === undefined || rightDecimal === undefined) {
-			throw new TypeError("priced quote returned an invalid decimal");
-		}
-		const billedCompare = compareDecimal(leftDecimal, rightDecimal);
-		if (billedCompare !== 0) return billedCompare;
-		const leftWaste = wasteScore(left.quote);
-		const rightWaste = wasteScore(right.quote);
-		if (leftWaste !== rightWaste) return leftWaste - rightWaste;
-		const leftExpiry = earliestExpiryMs(left.quote);
-		const rightExpiry = earliestExpiryMs(right.quote);
-		if (leftExpiry !== rightExpiry) return leftExpiry - rightExpiry;
-		return compareCodeUnits(
-			left.candidate.providerId,
-			right.candidate.providerId,
-		);
+		const billed = compareDecimal(left.billedDecimal, right.billedDecimal);
+		if (billed !== 0) return billed;
+		const waste = compareDecimal(left.wasteTotal, right.wasteTotal);
+		if (waste !== 0) return waste;
+		return left.earliestExpiry - right.earliestExpiry || 0;
 	});
 	const ranking = comparable.map((entry, index) => {
 		const ranked: QuotedDispatchRanking = {
@@ -303,9 +291,10 @@ export function decideQuotedDispatch(
 			objective,
 			budget: BUDGET_DISCLOSURE,
 			reason:
-				candidates.length === 0
+				comparisonFailure?.reason ??
+				(candidates.length === 0
 					? "no dispatch candidates"
-					: "no completely priced dispatch candidates",
+					: "no completely priced dispatch candidates"),
 			ranking: [],
 			rejectedCandidates,
 		};

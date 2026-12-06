@@ -19,7 +19,10 @@ import {
 	type SetRecord,
 	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
-import { createHarnessRolloutEngine } from "../../src/adapters/harness.js";
+import {
+	createHarnessRolloutEngine,
+	HARNESS_LEDGER,
+} from "../../src/adapters/harness.js";
 import { CD_EVENTS, CD_STREAMS, DELTA_SCHEMA } from "../../src/events.js";
 import type {
 	CampId,
@@ -268,20 +271,18 @@ describe("rollout on a durable SQLite journal", () => {
 		const ctx = context(time.now);
 		const previous = await promote(w, "d-previous", PREVIOUS, SHOP_V1, ctx);
 		const promoted = await promote(w, "d-promote", FREIGHT, SHOP_V2, ctx);
-		const planned = await w.orchestrator.plan(
-			{
-				promotion: promotion({
-					targets: [CAMP],
-					freight: FREIGHT,
-					strategy: RolloutStrategy.CANARY,
-				}),
-				obligations: [],
-				verification: spec({ deadlineMs: 3 * 60 * MINUTE }),
-				stagePercents: [],
-				windows: ["prod"],
-			},
-			ctx,
-		);
+		const planInput = {
+			promotion: promotion({
+				targets: [CAMP],
+				freight: FREIGHT,
+				strategy: RolloutStrategy.CANARY,
+			}),
+			obligations: [],
+			verification: spec({ deadlineMs: 3 * 60 * MINUTE }),
+			stagePercents: [],
+			windows: ["prod"],
+		};
+		const planned = await w.orchestrator.plan(planInput, ctx);
 		if (!planned.ok) throw new Error("plan refused");
 		const rolloutId = planned.value.rolloutId as RolloutId;
 		const drive = async (minutes: number) => {
@@ -299,11 +300,73 @@ describe("rollout on a durable SQLite journal", () => {
 			ctx,
 			previous,
 			promoted,
+			planInput,
 			planned: planned.value,
 			rolloutId,
 			drive,
 		};
 	}
+
+	it.each([
+		"rollout",
+		"engine",
+	] as const)("refuses an unsupported %s history before resuming or compensating", async (which) => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-cd-unsupported-"));
+		dirs.push(dir);
+		const time = clock();
+		const journal = openJournal(join(dir, "journal.sqlite"), time.now);
+		try {
+			const p = await pilot(time, journal);
+
+			if (which === "engine") await p.w.orchestrator.run(p.planned, p.ctx);
+			const streamId =
+				which === "engine"
+					? HARNESS_LEDGER.stream(p.rolloutId)
+					: ROLLOUT_LEDGER.stream(p.rolloutId);
+			const eventType =
+				which === "engine" ? "cdrollout.EngineCommanded" : "cdrollout.Started";
+			const { appended } = await journal.append(
+				streamId,
+				[{ type: eventType, data: { at: new Date(time.now()).toISOString() } }],
+				{
+					expectedSeq: (await types(journal, streamId)).length,
+					actor: p.ctx.principal,
+					tenant: TENANT,
+				},
+			);
+			const refusal = {
+				code: "rollout-journal-unsupported",
+				streamId,
+				eventType,
+				seq: appended[0]?.seq,
+			};
+			const history = async () =>
+				Array.fromAsync(journal.readAll({ tenant: TENANT }));
+			const recorded = await history();
+			const { orchestrator, traffic, verification } = p.w;
+			await expect(orchestrator.get(p.rolloutId)).rejects.toMatchObject(
+				refusal,
+			);
+			await expect(orchestrator.plan(p.planInput, p.ctx)).rejects.toMatchObject(
+				refusal,
+			);
+			await expect(orchestrator.run(p.planned, p.ctx)).rejects.toMatchObject(
+				refusal,
+			);
+			await expect(
+				orchestrator.rollback(
+					{ rolloutId: p.rolloutId, reason: "operator recovery" },
+					p.ctx,
+				),
+			).rejects.toMatchObject(refusal);
+			await expect(orchestrator.tick(p.ctx)).rejects.toMatchObject(refusal);
+			expect(await history()).toEqual(recorded);
+			expect(traffic.shifts).toEqual([]);
+			expect(verification.started).toEqual([]);
+		} finally {
+			journal.close();
+		}
+	});
 
 	it("a failed pilot's compensation restores the predecessor Set instead of refusing delta-overlap", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-cd-durable-"));

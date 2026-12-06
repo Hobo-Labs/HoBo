@@ -136,6 +136,28 @@ describe("affected-lanes", () => {
 		assert.equal(gone.mode, "all");
 	});
 
+	it("routes agent-plugin edits to the CLI lane that tests the bundle", () => {
+		const manifests = new Set([
+			"apps/cli/package.json",
+			"apps/relay/package.json",
+		]);
+		const isFile = (path: string) => manifests.has(path);
+		assert.deepEqual(
+			affectedLanes(
+				["apps/agent-plugin/plugin.json", "apps/relay/src/a.ts"],
+				isFile,
+			),
+			{
+				mode: "filtered",
+				filters: ["--filter=./apps/cli", "--filter=./apps/relay"],
+			},
+		);
+		assert.deepEqual(
+			affectedLanes(["apps/agent-plugin/src/bitwarden-sdk-napi.mts"], isFile),
+			{ mode: "filtered", filters: ["--filter=./apps/cli"] },
+		);
+	});
+
 	it("resolves the nearest package of a packages/<family>/<member> layout", () => {
 		const familyLayout = packageLaneGlobs(
 			parseWorkspaceGlobs(
@@ -149,7 +171,7 @@ describe("affected-lanes", () => {
 		assert.deepEqual(
 			affectedLanes(
 				[
-					"packages/providers/ci/vercel/src/a.ts",
+					"apps/relay/src/a.ts",
 					"packages/ci/core/test/a.test.ts",
 					"apps/cli/src/main.ts",
 					"tools/schema-tools/src/cli.ts",
@@ -164,8 +186,8 @@ describe("affected-lanes", () => {
 				mode: "filtered",
 				filters: [
 					"--filter=./apps/cli",
+					"--filter=./apps/relay",
 					"--filter=./packages/ci/core",
-					"--filter=./packages/providers/ci/vercel",
 					"--filter=./tools/schema-tools",
 				],
 			},

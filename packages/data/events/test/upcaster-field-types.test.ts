@@ -91,7 +91,7 @@ test("each type refuses what it is not", () => {
 	);
 });
 
-test("the migration contracts that changed are versioned, each with one upcaster per step and a pinned body per version", () => {
+test("each migration type exposes a single current wire contract and a matching pinned body", () => {
 	const versions = Object.fromEntries(
 		MIGRATION_EVENT_CONTRACTS.map((contract) => [
 			contract.type,
@@ -117,7 +117,11 @@ test("the migration contracts that changed are versioned, each with one upcaster
 		"migration.PhaseIntended": 1,
 	});
 	for (const contract of MIGRATION_EVENT_CONTRACTS) {
-		assert.equal(contract.upcasters.length, contract.currentVersion - 1);
+		assert.deepEqual(contract.upcasters, []);
+		assert.deepEqual(
+			contract.schemas.map((schema) => schema.version),
+			[contract.currentVersion],
+		);
 		for (const schema of contract.schemas) {
 			assert.ok(
 				contract.goldenCorpus.some((entry) => entry.version === schema.version),
@@ -125,47 +129,4 @@ test("the migration contracts that changed are versioned, each with one upcaster
 			);
 		}
 	}
-});
-
-test("migration.Planned v1 lifts to the list the executors emit, named as the in-place plan it was; RolledBack and a statement-count PhaseApplied v1 lift unchanged", () => {
-	const lift = (type: string, body: Record<string, string | number>) => {
-		const contract = MIGRATION_EVENT_CONTRACTS.find(
-			(entry) => entry.type === type,
-		);
-		assert.ok(contract);
-		const upcaster = contract.upcasters[0];
-		assert.ok(upcaster);
-		const lifted = upcaster.upcast(body);
-		const target = contract.schemas.find((schema) => schema.version === 2);
-		assert.ok(target);
-		assert.deepEqual(validateEventBody(target, lifted).errors, []);
-		return lifted;
-	};
-	assert.deepEqual(
-		lift("migration.Planned", {
-			migrationId: "m",
-			phases: "expand,backfill,contract",
-			plannedAt: "t",
-		}),
-		{
-			migrationId: "m",
-			plannedAt: "t",
-			phases: ["expand", "backfill", "contract"],
-			pattern: "in-place-evolve",
-		},
-	);
-	const rolled = {
-		migrationId: "m",
-		reason: "r",
-		snapshotRef: "snap-1",
-		rolledBackAt: "t",
-	};
-	assert.deepEqual(lift("migration.RolledBack", rolled), rolled);
-	const applied = {
-		migrationId: "m",
-		phase: "expand",
-		statements: 2,
-		appliedAt: "t",
-	};
-	assert.deepEqual(lift("migration.PhaseApplied", applied), applied);
 });

@@ -21,7 +21,6 @@ import {
 	type RunnerRouteRequest,
 	retryKind,
 	retryVerdict,
-	runnerStepKey,
 	workflowGitRef,
 } from "@hobo/ci-core";
 import {
@@ -31,6 +30,7 @@ import {
 } from "@hobo/ci-core/insights";
 import { z } from "zod";
 import { type GithubTransport, rerunWorkflowJob } from "./github.js";
+import { runnerStepKey } from "./runner-order-catalog.js";
 
 export const JOB_RETRIED_EVENT = "job.retried";
 

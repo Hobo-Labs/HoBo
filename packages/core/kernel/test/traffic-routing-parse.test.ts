@@ -55,10 +55,17 @@ describe("parseRoutingWeight", () => {
 });
 
 describe("parseRoutingProvider", () => {
-	it("rejects an unknown provider rather than passing it through", () => {
-		expect(() => parseRoutingProvider("myproxy")).toThrow(
-			TrafficRoutingParseError,
-		);
+	it("preserves the ID supplied by an independent routing adapter", () => {
+		expect(parseRoutingProvider("@example/myproxy")).toBe("@example/myproxy");
+	});
+
+	it.each([
+		"",
+		" ",
+		" leading",
+		"trailing ",
+	])("refuses malformed ID %j", (id) => {
+		expect(() => parseRoutingProvider(id)).toThrow(TrafficRoutingParseError);
 	});
 
 	it("rejects a non-string", () => {

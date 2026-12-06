@@ -1,6 +1,6 @@
 import type { JobFact, MinutesReader, MinutesUsage } from "@hobo/ci-core";
-import { isGithubHostedLabel } from "@hobo/ci-core";
 import { z } from "zod";
+import { isGithubHostedLabel } from "./runner-order-catalog.js";
 
 export const GITHUB_INCLUDED_COMPUTE_SOURCE =
 	"https://docs.github.com/en/billing/concepts/product-billing/github-actions";

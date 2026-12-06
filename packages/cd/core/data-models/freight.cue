@@ -34,7 +34,7 @@ import (
 	coordinate: string & !="" & #Text
 	sizeBytes?: =~"^[0-9]+$"
 	mediaType?: #Text
-	ecosystem?: "oci" | "npm" | "nuget" | "pypi" | "maven" | "cargo" | "rubygems" | "git" | "http" | "store"
+	ecosystem?: =~"^[a-z][a-z0-9.+-]{0,63}$"
 }
 
 #SourceRef: {

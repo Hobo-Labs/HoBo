@@ -12,7 +12,7 @@ from changing that metadata.
 | --- | --- |
 | `@hobo/ci-core` | Portable pipelines, allocation routing and durable budget reservations |
 | [`@hobo/ci-gh-actions`](../../providers/ci/gh-actions/README.md) | The relay (one core, with its Node service host for `hobo ci serve` and the container image), tenant API, repository installer and JIT-runner host |
-| [`@hobo/ci-vercel`](../../providers/ci/vercel/README.md) | The Vercel host of that same relay, and local execution of Vercel CI-tagged Turbo checks |
+| [`@hobo/relay`](../../../apps/relay/README.md) | The Vercel host of that same relay, and local execution of Vercel CI-tagged Turbo checks |
 | [`@hobo/ci-dagger`](../../providers/ci/dagger/README.md) | Native Dagger CI checks on local/self-hosted engines and portable SDK adapter |
 | [`@hobo/ci-cf`](../../providers/ci/cf/README.md) | Implemented native Cloudflare CI adapter |
 | [`@hobo/ci-ado`](../../providers/ci/ado/README.md) | Local command checks and self-hosted Azure Pipelines configuration |
@@ -30,8 +30,7 @@ it through a Junction; the Bindles do not choose a provider or authorize a
 deployment. The repair schedule's declared cadence publishes to the relay's
 repair queue, not a separate endpoint.
 
-Exact decimal allocation lives in `src/decimal-allocation.ts` and sandbox
-quotes in `src/sandbox-pricing.ts`.
+CI quotes runner-minute allocations using `@hobo/economics-pricing/allocation`; sandbox reservations and usage use generated CI records.
 
 A Sandbox offer requires a trusted current rate card for CPU, provisioned
 memory, creation, network, proxy, bootstrap and any host charges. The quote reserves
@@ -83,14 +82,13 @@ Both are projections over the journal, not a second bus.
   an event.
 - **Scope.** An event belongs to the account it names, and the query selects
   by that name. A job event recorded before or apart from a lease
-  (`ci.JobQueued`, `ci.JobExpired`, `ci.JobCompleted`,
+  (`ci.JobQueued`, `ci.JobWithdrawn`, `ci.JobExpired`, `ci.JobCompleted`,
   `ci.JobAssignmentCleared`) is written with the account whose connection
   holds the job's repository and installation at that moment (`jobAccountId`
   in `src/event-log.ts`), so it stays that account's however the connection
-  moves later. Writing the owner costs admission no extra read: it comes
-  from the configuration the transaction has already read.
-  Job events journalled before this was recorded name no account and are in
-  nobody's feed: nothing guesses an owner for them. `isJobEvent` tells them
+  moves later. The journal transaction captures that ownership.
+  When a job has no connected repository and installation, its event has no
+  account and appears in no account feed. `isJobEvent` tells job events
   apart for a reader, such as the account API's snapshot, that lists lease
   events only. Partition events such as `ci.ConfigurationChanged` name no
   account and are never returned.
@@ -145,8 +143,6 @@ payload; different payload bytes remain distinct. At ingress, the event header
 must agree with the authenticated body shape before this check. The first
 accepted delivery retains its ID and fingerprint, including for an authenticated
 but unconnected installation; a duplicate alias is not stored as a new ID.
-Completed legacy snapshots whose raw payload was already erased cannot acquire
-a body hash retroactively.
 
 Admission is limited to 600 distinct bodies per installation per rolling minute
 10,000 outstanding deliveries and 64 MiB of outstanding payloads per installation. A limit refusal does not
@@ -174,10 +170,7 @@ since that observation. Each lease freezes its reserved quantities; settlement
 records measured consumption no greater than those quantities, so a later job
 cannot reuse the same credits. Missing allowance evidence counts as zero free
 units. An observation is only as reliable as its publisher; this accounting
-alone does not verify vendor entitlements or billed usage. Exact decimal
-allocation helpers (`allocationQuote`, `divideDecimalAtMost`) are implemented in
-`src/decimal-allocation.ts`.
-The package root also exports `allocationQuote`, the isolated-retirement
+alone does not verify vendor entitlements or billed usage. The package root exports the isolated-retirement
 transition check (`isIsolatedRetirementTransition`) and the webhook envelope
 parser (`parseWebhookEnvelope`, `isWebhookDeliveryId`), so a store outside this
 package, such as the hosted relay's
@@ -221,7 +214,7 @@ runner consumes two base minutes for each runner minute. Convert a freshly
 measured balance before publishing the offer:
 
 ```ts
-import { providerFreeRunnerMinutes } from '@hobo/ci-core';
+import { providerFreeRunnerMinutes } from '@hobo/ci-runner-catalog';
 
 const freeMinutes = providerFreeRunnerMinutes({
   provider: 'blacksmith',
@@ -243,12 +236,13 @@ SKUs requires replacing that offer after its active leases have settled.
 Depot measures usage by the second; the host's whole-minute settlement is a
 conservative estimate, not a replacement for a vendor invoice.
 
-Usage snapshots are inclusive. `Account.spentMicros` must include all completed
-usage through `Account.usageObservedAt`; each `Offer.spentMicros` and remaining
-`freeMinutes` must include consumption through that offer's `observedAt`.
-Publish the amount/balance and its watermark together. Routing adds only local
-usage completed after the corresponding watermark and always holds outstanding
-reservations. A late settlement uses its actual completion time. If the account
+Publish each usage balance together with its observation time. The router adds
+local completions at or after `Account.usageObservedAt` to `Account.spentMicros`.
+It applies the same rule to each offer's paid spend and remaining free minutes
+using `Offer.observedAt`. A completion on the same clock tick counts locally
+until a strictly newer observation covers it. Outstanding reservations continue
+to hold their full allocation. Settlement uses the provider’s actual completion time,
+including fractional seconds, to check the receipt window and credit expiry. If the account
 watermark is omitted, its spend is an external-only baseline and every local
 settlement is added; do not combine that mode with an inclusive account total.
 
@@ -331,11 +325,9 @@ Validation: `pnpm --filter @hobo/ci-core build`, `pnpm --filter @hobo/ci-core te
 
 ## Local development machines
 
-A local box is also a tier in runner routing: when the fleet is not taking
-jobs, a run's jobs ask an enrolled local box (`hobo-local-host`) before they
-ask GitHub-hosted runners. `selectRunnerTier` orders the hobo fleet, ARC, the
-local box, then GitHub-hosted; see "Runner routing" in
-[RUNNER-QUEUE.md](RUNNER-QUEUE.md).
+A relay slip can select an enrolled local box (`hobo-local-host`) for a workflow.
+Automatic dispatch requires a current slip. Operators can pin a runner for a run
+or in committed policy. [RUNNER-QUEUE.md](RUNNER-QUEUE.md).
 
 `selectRunnerVerification` keeps that runner order and can select an opt-in
 local signoff only after all enabled runner tiers are known unavailable. It
@@ -412,6 +404,21 @@ a different source directory/revision while reusing an old ID does not request
 a new run. Relative workspace paths are portable; host absolute paths and
 provider-specific toolchain/environment defaults are not part of this contract.
 
+## Test routing and budget decisions
+
+From the repository root, build with `pnpm --filter @hobo/ci-core... --filter @hobo/commands... build`, then
+run `pnpm test:oracles`. This checks routing objectives, quote comparison,
+fleet eligibility, payer identity, lease accounting, budget signals, hosting
+charges, settlement receipts, catalog price ranking, profile decision receipts
+and the deployment authority for an existing hosting reservation. A failing
+generated case prints a seed for replay.
+The package test suites run the generated laws alongside their examples.
+Run `pnpm lint:oracles` to check the oracle tests and hand-written package sources
+with the TanStack presets. The root `verify:extended` command runs the lint and gap checks. A failed baseline,
+a reported gap or a mutation without an owning oracle fails the command.
+The gap check mutates temporary copies of the source and reports which changes
+the tests detected. To run a repeatable sample, use
+`pnpm test:oracles --sample 5 --seed 4728`.
 `@hobo/ci-core/testing` provides `createScriptedPipelineBackend` for tests of the
 same `PipelineBackend` interface. Supply a backend kind and optional handlers
 for opening a session, running steps, producing artifact bytes, closing, and
@@ -438,22 +445,36 @@ pipelines cannot spend the same balance.
 Bind eligible account offer IDs to real, account-scoped backend contexts;
 construct `new PipelineScheduler(store, account.id, bindings)` for that account.
 The scheduler rejects another account even if its offer IDs are identical.
-`Offer.backend` is `gh-actions` (the legacy empty default), `dagger`, or `cf`.
+Every offer declares its execution backend. Native pipeline bindings support
+`gh-actions`, `dagger`, `cf`, and `ado`. Sandbox and isolated-container offers
+run through their respective hosts.
 The scheduler excludes missing/incompatible backend bindings from selection while
 retaining their payer measurements for all-of budget constraints. Ranking follows
 the authored objective. Native reservations cover the bounded runtime rounded to a
 minute plus account startup allowance, within the account maximum.
+The store derives the reservation digest from the complete pipeline input.
+Starting work requires the same account and input. A mismatched start leaves
+the original reservation available to its owner.
 
 Admission, reservation, execution intent, completed results and replay commit
 through the actor journal. A completed identical request returns the stored
 result without another charge. A changed command plan with the same ID is
-rejected. Only a definitive `BackendUnavailableError` before allocation permits
+rejected. After launch, exact native bindings and command results are idempotent.
+A final command result fixes its status, steps and artifacts; resolving an uncertain
+result or posting a native invoice preserves that command history. Only a definitive `BackendUnavailableError` before allocation permits
 automatic fallback; unknown launch, interrupted execution or unconfirmed stop
 retains an `uncertain` reservation. Ordinary command failure never retries
 side effects on another provider. On process startup call `store.recover()`
 with current ISO time before accepting commands.
 Recovery cancels native reservations that never recorded launch intent so they
 can be admitted against current policy; interrupted running leases remain uncertain.
+The persisted queue deadline is exclusive. Allocation can proceed one nanosecond
+before the cutoff and is refused at the cutoff, including after asynchronous
+provider preflight. Both stores retain the fractional precision of the original
+receipt and any earlier authored deadline. A claimed financial hold
+is retained until native final usage or valid unused-release evidence resolves it. Once GitHub reports a job running on a host,
+that host keeps its reservation even if the original demand expires or is assigned
+to a different runner.
 The persisted queue deadline is exclusive: allocation is refused at or after that
 instant, including after asynchronous provider preflight. A claimed financial hold
 is retained until native final usage or valid unused-release evidence resolves it.
@@ -507,65 +528,6 @@ already applied fact is idempotent. Policy thresholds and enabled providers
 remain operator-owned; the signal publisher cannot change provider balances or
 operator intent. The subscriber must retain and retry failed facts.
 
-For the legacy self-hosted v1 relay, `createCiBudgetRoutingBridge()` turns tenant-scoped Broker
-`budget.ThresholdCrossed` and `budget.Recovered` facts into eligibility changes
-on a HoBo CI account. The relay selects the eligible offer with the lowest
-projected cost after applicable free allocation, within account and provider budgets.
-Offer IDs below refer to offers already configured on that account.
-
-```ts
-import type { BudgetSignal } from "@hobo/economics-broker";
-import { createCiRelayClient } from "@hobo/ci-gh-actions/client";
-import { createCiBudgetRoutingBridge } from "@hobo/ci-core";
-
-export function ciBudgetSubscriber(accountToken: () => Promise<string>) {
-  const bridge = createCiBudgetRoutingBridge({
-    client: createCiRelayClient({
-      origin: "https://ci.example.com",
-      accountToken,
-    }),
-    policy: {
-      accountId: "acme",
-      tenantId: "acme",
-      normalOfferIds: ["github", "blacksmith", "depot", "k8"],
-      thresholds: [
-        { thresholdFraction: 0.8, offerIds: ["depot", "k8"] },
-        { thresholdFraction: 1, offerIds: ["k8"] },
-      ],
-    },
-  });
-  return {
-    deliver: (signal: BudgetSignal) =>
-      bridge.accept(JSON.stringify({ type: signal.type, data: signal.data })),
-    reconcile: () => bridge.reconcile(),
-  };
-}
-```
-
-Attach `deliver` to the existing Broker budget-fact subscription, passing only
-its `{type, data}` projection. The host supplies the account-token callback from
-its secret binding. A revision conflict propagates to the subscriber; retry the
-same journal fact after rereading policy. Do not acknowledge a failed delivery.
-
-The bridge rejects malformed and foreign-tenant facts before calling the relay.
-It persists each threshold's cycle and crossed state in the account's revisioned
-policy, so restart and duplicate delivery preserve ordering. The highest active
-configured threshold selects the profile, including when different thresholds
-arrive out of order. Recovery restores the next active profile or
-`normalOfferIds`. An empty offer list explicitly pauses admission. Unknown offer
-IDs fail without a policy write.
-
-Call `reconcile()` after changing the configured profiles to apply them to the
-persisted crossing state without inventing another Broker event. Changes affect
-future execution eligibility; they do not migrate a running job. The bridge
-preserves monetary snapshots and lease accounting. Its runtime dependencies are
-the shared CI protobuf contracts and a structural policy-client port; it does
-not import the Broker or GitHub Actions runtime.
-
-Tests feed real `foldBudgetSignals()` output into the bridge and durable relay
-policy, then exercise CI routing, recovery, replay and conflict handling. The
-Pact artifact pins the policy read/write boundary. These tests require
-no live provider account.
 
 ## Runner order
 
@@ -628,17 +590,19 @@ before reports group them.
 `LeaseStore.configure(configuration, expectedRevision, at)` commits generated
 `ConfigurationState` and its audit event with compare-and-swap semantics. Active
 leases prevent destructive provider or repository identity changes. Configuration
-and generated control-operation records are replayed with the lease projections.
+publication must preserve the selected payer and runner label, including the first
+publication after a standalone reservation. GitHub repository names match without
+regard to case. Configuration and generated control-operation records are replayed
+with the lease projections.
 While leases are active, the same transaction rejects expanding a connection's
 event or branch allowlists or enabling all pull requests. Narrowing these
 allowlists remains available to revoke authority during in-flight checks.
 The GitHub relay exposes account-scoped policy/repository APIs over this actor.
 
-`Account.usageObservedAt` and `Offer.observedAt` are inclusive usage-snapshot
-watermarks. Published spent amounts include all completed usage through the
-watermark; free minutes are the remaining allocation then. Only later completed
-local usage is added. `Lease.usageCompletedAt` separates actual completion from
-late reconciliation, so refresh does not charge already-observed jobs twice.
+Publish account and offer usage snapshots with separate observation times.
+Each snapshot covers local usage whose completion time is strictly earlier.
+`Lease.usageCompletedAt` records actual completion independently of late
+reconciliation, so a refresh recognizes which local charges it already covers.
 Snapshots must be complete, fresh and from the account's trusted platform
 publisher; this SDK does not invent vendor balances or invoice accuracy.
 
@@ -659,12 +623,13 @@ after that cancellation is durable; an unknown or claimed effect cannot be
 released merely because the local lease was cancelled.
 
 
-Broker-to-CI routing contracts include `BudgetSignal` and `BudgetRoutingPolicy`.
-The Station adapter changes offer eligibility through the account API and stores
+The Station adapter publishes each scoped Broker `BudgetSignal` through the signal API. The relay stores
 per-threshold cycle/crossed maps on `Account`. The journal rejects discarded or
 regressed watermarks and same-cycle state changes; replay preserves ordering.
 Inclusive monetary snapshots remain independent of routing signal state.
 
+
+The relay application exposes database and bucket cache Bindles in `@hobo/ci-core/app`. Call `ciDatabaseCacheBindle(name)` or `ciBucketCacheBindle(name)` with the deployment name you want to retain. The stock relay adapter exports its existing cache Bindles from `@hobo/ci-gh-actions`.
 
 ## Author CI policy
 
@@ -675,10 +640,12 @@ apply time. The policy cannot contain spent amounts, free balances, signal
 watermarks or lease records. The parser accepts only the existing trusted Linux
 x64 `hobo` pool, explicit runner labels, USD microdollar account caps and a
 manual budget period; it rejects automatic rollover until that is implemented.
-Empty threshold `allow` arrays mean pause when the threshold is active.
+Use camelCase field names and JSON numbers for limits, capacities, and thresholds.
+Omit unused provider controls. An empty threshold `allow` array pauses routing while the threshold is active.
 
 ```ts
 import { defineCiPolicy } from '@hobo/ci-core';
+import { githubCiProviders } from '@hobo/ci-runner-catalog/provider-contracts';
 
 const policy = defineCiPolicy({
   accountId: 'acme', tenantId: 'acme',
@@ -686,25 +653,28 @@ const policy = defineCiPolicy({
   providers: [
     { id: 'github', kind: 'github', connectionRef: 'github-ci', runsOn: 'ubuntu-24.04', enabled: true },
     { id: 'blacksmith', kind: 'blacksmith', connectionRef: 'blacksmith-ci', runsOn: 'blacksmith-2vcpu-ubuntu-2404', enabled: true },
-    { id: 'isolated', kind: 'vercel', connectionRef: 'vercel-ci', runsOn: 'sandbox', enabled: true },
+    { id: 'isolated', kind: 'vercel', location: 'vercel', connectionRef: 'vercel-ci', runsOn: 'sandbox', enabled: true },
   ],
   budget: { scope: 'ci-account', currency: 'USD', limitMicros: 100_000_000, period: 'manual', timeZone: 'UTC' },
-  routing: { strategy: 'lowest-total-incremental-cost', noEligibleProvider: 'queue', unknownAllocation: 'zero' },
+  routing: { strategy: 'min-cost', noEligibleProvider: 'queue', unknownAllocation: 'zero' },
+  budgetPolicy: {
+    schemaVersion: 'hobo.budget-policy/v1', tenantId: 'acme', budgetId: 'ci',
+    periodId: 'manual-1', revision: 'r1', workloads: ['ci'], currency: 'USD',
+    limitMicros: 100_000_000, objective: 'min-cost', enforcement: 'conservative',
+    periodKind: 'manual', constraints: [],
+  },
   thresholds: [{ fraction: 1, allow: [] }],
-});
+}, githubCiProviders);
 ```
 
-Every provider in [`.hobo/ci.json`](../../../.hobo/ci.json) is `enabled: true`, in every environment, and `scripts/test/runner-integrations-enabled.test.ts` fails when one is not or when an enabled direct runner label has no route-job candidate. When the hobo fleet is full, overflow spills to Hostinger ARC (`hostinger-arc`, kubernetes scale set `hobo-arc` in `arc-runners`, `runsOn: hobo-arc`), then GitHub-hosted (`github-hosted`, `ubuntu-24.04`). The route job reaches ARC through a second `runnerRouting.externalPools` entry (`hobo-arc`, prefix `hobo-arc-` for the scale set's runner names, `maxRunners` 4, the scale set's own `maxRunners`). A pool whose label is a policy provider's kubernetes scale set routes as provider `arc` with spend basis `prepaid-host`: the VPS is paid up front, so it needs no wallet observer and never draws metered credit. It gets the same fail-closed slot rules as Agent37: waiting and running jobs both hold a slot, a job that waited past `queue.maxWaitSeconds` refuses the pool, and a recent pickup never admits beyond the free slots. Eligible pools rank by free slots, so work spreads across Agent37 and ARC as each fills. The fleet probe's `hobo-arc picks a job up` job gives route jobs and fleet signoff ARC pickup or refusal evidence. The default machine type is `ubuntu-24.04`. Policy and `#CiPolicyProvider` CUE both reject `ubuntu-latest` (invalid fixture `desired-policy-github-latest.json`). Bound overflow labels are not re-relayed to hobo, and ARC leases are not aborted as isolated hosts. See [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
+Configured runner pools in [`.hobo/ci.json`](../../../.hobo/ci.json) participate only when policy, capacity and financial admission permit them. Paid or unclassified pool capacity requires a verified, scoped funding claim; public hosted capacity is admitted only when its public repository identity is verified. The queue and pool rules are described in [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
 
-The `agent37-runners` provider is enabled with its own `runnerRouting.externalPools` entry (`hobo-agent37`, prefix `hobo-a37-`, `maxRunners` 8, the provider pool's own `maxBoxes`). A PR batch whose verified fleet claim fails spills to the Agent37 pool (the observer is asked about Agent37 pools only, never the ARC pool) before public hosted compute only when both head and base repositories match the caller and a host-installed observer (`observeAgent37Pool`) reports free capacity. Fork, missing, or malformed pull-request evidence never reaches the observer and uses the verified public fallback instead. The route job's own token cannot read the pool, so an absent or failing observer leaves the batch on that fallback and first emits a structured `hobo-ci-agent37-refusal` warning with the pool label, run ID, run attempt and refusal reason, without provider error text. Provider and external-pool declarations are unobservable to generic signoff selection, so an Actions queue pickup alone cannot stand in for the trusted pool observer. The pure `agent37Capacity` helper turns a committed pool plus an observation into that spill target and refuses off, saturated or malformed ones. The merge-group batch and every trunk event stay off agent37: the merge batch keeps its public-compute path, and trunk runs use the queue rule, which weighs only fleet, local and hosted members.
-
-Agent37 pools support `default`, `vm` and `performance` boxes; documented shapes are 2 vCPU/4 GB, 4/8, 4/16 and 4/32, plus 8/64 for VM and performance boxes. Disk is 1–1024 whole GB. Non-US regions require `vm` or `performance`. Templates require a positive numeric `@revision`, idle TTL is 60–3600 seconds, and concurrent memory above 32 GB requires `allowAboveFreeTier: true`. Network allowlists contain 1–100 unique lowercase DNS hostnames or leading-label wildcards; IP addresses, wildcard bases with fewer than three DNS labels, and registry-style wildcards such as `*.k12.ak.us` are rejected, while specific service wildcards such as `*.actions.githubusercontent.com` remain valid. Monthly USD-microdollar budgets and create-per-hour limits are required. Agent37 offers use the `gh-actions` backend and the injected `agent37-vm-4vcpu` financial model. Zod, CUE, protobuf round-trips and runtime parsers share valid/invalid fixtures for these rules. The declaration is configuration only: it does not provision boxes or capture credentials.
+The second argument registers the adapters this Station accepts. Pass the same provider registry to the configuration parser, router and lease store; unregistered kinds fail validation.
 
 Authoring does not itself create provider Connections or publish policy. A
 managed host must authorize each Connection, store operator intent separately
 from dynamic budget/health eligibility, and expose a server-side desired-policy
-write boundary; `putPolicy(Account)` is a legacy full-state API and must not be
-treated as a safe desired-only write. Policy contracts, CUE fixtures, the
+write boundary. Policy contracts, CUE fixtures, the
 `desired-policy` Pact and `test/policy.test.ts` cover authoring.
 The `vercel` declaration must match a separately provisioned Sandbox offer; its
 `runsOn` value identifies that offer and is not a GitHub runner label. Public
@@ -1022,7 +992,7 @@ it cannot read, so a missing measurement never blocks a step.
   provider: settled leases first, at what the ledger charged; then each
   finished job no settled lease covers, at its label's list rate for the
   minutes it ran (`listPriceOfJob`). A label with no list rate adds nothing.
-- **List prices.** `HOSTED_LIST_PRICES` in `src/runner-routing/models.ts` gives every
+- **List prices.** `HOSTED_LIST_PRICES` in `@hobo/ci-runner-catalog/runner-financial-catalog` gives every
   routable hosted provider a per-minute rate for each size the runner-order
   catalog routes to, with the vendor page, the day it was read and how long it
   holds. RunsOn has none: it charges a yearly licence and AWS bills the
@@ -1086,8 +1056,8 @@ yet, and no relay writes the provider-health file today. The wiring, in
 
 `@hobo/iac-alchemy/host/ci` composes `CiFleet` onto portable runtime platforms outside `src/domain/`:
 
-- **Rivet Durable Objects**: `createCiFleetRivetLayer` hosts every `CiFleet` aggregate, view, policy, and saga instance on `@alchemy.run/domain/Rivet` (`DomainRivet.layerDurableObjects`) with per-actor SQLite event store and alarm scheduling.
-- **RivetKit Lease Actor**: `createCiStationLeaseRegistry` defines the `stationLease` RivetKit actor backed by embedded SQLite, live `leaseUpdated` event broadcasts, and scheduled lease expiry verified via `rivetkit/test` (`setupTest`).
+- **Rivet Durable Objects** (from `@hobo/iac-alchemy-rivet/host/ci`): `createCiFleetRivetLayer` hosts every `CiFleet` aggregate, view, policy, and saga instance on `@alchemy.run/domain/Rivet` (`DomainRivet.layerDurableObjects`) with per-actor SQLite event store and alarm scheduling.
+- **RivetKit Lease Actor** (from `@hobo/iac-alchemy-rivet/host/ci`): `createCiStationLeaseRegistry` defines the `stationLease` RivetKit actor backed by embedded SQLite, live `leaseUpdated` event broadcasts, and scheduled lease expiry verified via `rivetkit/test` (`setupTest`).
 - **Portable Hosts**: `createCiFleetInMemoryLayer` (`Domain.InMemory`) and `createCiFleetSqliteLayer` (`@hobo/data-eventstore-sqlite` `createSqliteDomainPlatform`) run identical command/event, snapshot, and materialized view behavior locally and over HTTP (`Domain.protocolHttp`).
 
 ## Effect Cluster Fleet Coordination (`@hobo/ci-core/cluster`)

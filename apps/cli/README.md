@@ -60,17 +60,8 @@ the owner's `HOSTINGER_API_TOKEN` only in their request header. `choose_secret_s
 `established`, an optional agent-vault summary, and an optional relay session hint —
 never which third-party vault is selected. `doctor`'s `ownerStoreSession` follows the
 same opaque shape. A host
-without form elicitation or MCP Apps (a Claude Code cloud session, for one) gets
-`owner-page`: HoBo's own page (`mcp-owner-page.ts`), which the agent publishes as a
-claude.ai Artifact with the `db` capability. The page encrypts the owner's answer in
-their browser (ECDH P-256, HKDF-SHA256, AES-256-GCM) to a one-use key that only this
-server holds, saves the sealed text to `hobo-owner-page/<page>` in the artifact's
-database, and the agent passes that text unchanged to `submit_owner_page`. HoBo opens
-it once, within 30 minutes, records the store choice and hands the store's sign-in to
-the waiting run. The agent carries only ciphertext. `choose_secret_store` with
-`channel: "page"` returns the page even where the host declares form elicitation,
-for hosts that declare it but never show the form. The page takes the store choice and
-the store's sign-in only. Successful sign-ins are sealed on disk beside the owner's
+without form elicitation or MCP Apps gets `secure-form-unavailable`: nothing is asked
+or saved. Successful sign-ins are sealed on disk beside the owner's
 write guard and restored into the next HoBo MCP, CI, or CD run for the same project
 scope. A `sign-in-needed` result carries only a refusal code, not a vendor-specific
 message.
@@ -92,7 +83,7 @@ optionally a relay of HoBo CI's own (`relay.ci`) and of HoBo CD's own
 (`relay.cd`); each defaults to the general relay. Every value is a bare https
 origin. The committed general relay is the production origin the HoBo CD
 pipeline deploys the relay to (`RELAY_PLACEMENT.productionOrigin` in
-`packages/providers/ci/vercel/deploy/yard.ts`), and `scripts/test/harness-mcp.test.ts`
+`apps/relay/deploy/yard.ts`), and `scripts/test/harness-mcp.test.ts`
 fails when the two differ. `loadHoboRelays` in `src/hobo-config.ts` resolves
 all three (`loadOptionalHoboRelays` reads none from a checkout without the
 file); the schema is `data-models/hobo_config.{cue,proto}`. `hobo ci` takes
@@ -264,8 +255,7 @@ session discovery may use a separate HTTPS host, but placement credentials and
 claim tokens cannot be forwarded there. Session, placement, and claim POSTs
 refuse redirects. `test/broker-remote-*.test.ts` pins this HTTP boundary.
 Cloudflare/Vercel credentials select exact-resource resolvers unless an explicit
-Pulumi adapter or live Pulumi setting takes precedence. `HOBO_DEPLOY_RESOLVERS`
-is retained as a compatibility spelling and no longer selects fixture uploads.
+Pulumi adapter or live Pulumi setting takes precedence.
 
 `identity agent discover|register|status|claim|poll|token|rotate|revoke` exposes
 `@hobo/identity-auth-md` in the composed CLI. An explicitly selected broker can advertise
@@ -340,8 +330,6 @@ the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
-An owner page passes its sign-in only to the selected project's store session,
-after the choice is recorded. It cannot fill another project's pending handoff.
 Changing the selection invalidates the old session and prevents an earlier
 sign-in from restoring it after the change.
 An MCP server seals that kept sign-in in the same private state directory as
@@ -563,7 +551,7 @@ the reference. Every `deploy`/`incident`/`serve cd` subcommand takes exactly
 the flags it declares (typed by `@hobo/commands`'s subcommand table; anything else
 is `Unknown option`) and runs without a Bindle in the working directory. Camps
 come from topology files: `--yard <file,...>` or `HOBO_CD_TOPOLOGY` name a
-Yard module (`packages/providers/ci/vercel/deploy/yard.ts`) or a delivery module
+Yard module (`apps/relay/deploy/yard.ts`) or a delivery module
 exporting `yards`/`camps` (the runner fleet's `hobo.delivery.ts`), parsed once
 with `data-models/cd_topology.proto` (`src/cd-topology.ts`); `pipeline apply
 --file <module>` reads the module it applies too. Telemetry is exported only
@@ -571,12 +559,12 @@ when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. `test/cd-md-examples.test.ts` runs
 every CD.md example against `dist/bin/hobo.js`.
 
 **`hobo ci deploy`: HoBo deploys its own CI relay.** The hosted relay
-(`packages/providers/ci/vercel`) is a HoBo app: its Bindle is
-[`packages/providers/ci/vercel/src/bindle.ts`](../../packages/providers/ci/vercel/src/bindle.ts). `hobo ci
+(`apps/relay`) is a HoBo app: its Bindle is
+[`apps/relay/src/bindle.ts`](../../apps/relay/src/bindle.ts). `hobo ci
 deploy` (`src/ci-relay-deploy.ts`, a subcommand of the `ci` verb beside `hobo ci
 serve`) loads that Bindle from the project directory, checks it names no
 provider (`assertNoBindleProviderSelection`), places it with the relay's Yard
-(`packages/providers/ci/vercel/deploy/yard.ts`, loaded and resolved by
+(`apps/relay/deploy/yard.ts`, loaded and resolved by
 `src/ci-relay-yard.ts`: the Yard names the provider, the project and repository;
 the target names a Camp, and the binding rows that Camp requires project the
 non-secret settings), and realizes it as one git-source Vercel deployment
@@ -594,12 +582,12 @@ verified; the changed cross-Yard path still needs that evidence.
 
 ```sh
 # From the repository root. Nothing is sent; no token is read.
-hobo ci deploy --cwd packages/providers/ci/vercel --ref main \
+hobo ci deploy --cwd apps/relay --ref main \
   --team team_… --set HOBO_CI_PUBLIC_URL=https://… --dry-run
 
 # With the owner's store session (HoBo MCP's choose_secret_store): production,
 # built by HoBo with the store coordinates bundled in, the cache attached first.
-hobo ci deploy --cwd packages/providers/ci/vercel --ref main \
+hobo ci deploy --cwd apps/relay --ref main \
   --sha <40-hex commit> --target production --build prebuilt --provision --wait
 ```
 
@@ -625,7 +613,7 @@ committed); a token preloaded in an embedding
 caller's vault never bypasses that reader. A `VERCEL_TOKEN` supplied in the
 command's environment is ignored. When `--provision` runs the Vercel CLI, HoBo
 passes that child the token from the run's fresh vault. The target project must
-build `packages/providers/ci/vercel` (or the chosen `--root-directory`), and Vercel's
+build `apps/relay` (or the chosen `--root-directory`), and Vercel's
 GitHub integration must be able to read the
 repository.
 
@@ -797,7 +785,7 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 | local component host | bindle entrypoint as `(Request) => Response` | `@hobo/runtime-local` + `packages/providers/bindles/hono` |
 | wasm host | bundles `src/<name>.ts` to wasi:http in Wasmtime sandboxes | `@hobo/runtime-wasm` |
 | oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
-| cloud-native host | multi-cloud registry (mock plus aws/gcp/azure/vercel/cloudflare stubs) | `@hobo/runtime-cloud-native` |
+| cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
 
 Bindle dependencies declare the runtime they need:
@@ -1181,7 +1169,7 @@ and off. Built, not proven: no serve has claimed a check job from GitHub yet.
 
 `@hobo/cli` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/cli` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
 
-`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `readHoboBetterAuthConfig`), `@hobo/iac-alchemy/better-auth` (Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/iac-alchemy/domain/identity` + `@hobo/iac-alchemy/host/identity` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
+`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `Stage`), `@hobo/identity-better-auth/alchemy` (`readHoboBetterAuthConfig`, Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/iac-alchemy/domain/identity` + `@hobo/iac-alchemy/host/identity` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.

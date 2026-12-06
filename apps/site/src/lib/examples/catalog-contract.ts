@@ -19,6 +19,7 @@ export type ExampleUiKind = "counter" | "hello" | "notes" | "todos" | "queue" | 
 export type ExamplePolicy = SparseBudgetPolicy;
 
 export interface ExampleYard {
+	readonly moduleSpecifier?: string;
 	readonly id: string;
 	readonly targetId: string;
 	readonly providerId: string;
@@ -234,12 +235,15 @@ function parseTopology(value: JsonValue | undefined, label: string): ExampleTopo
 	}
 	const yards = input.yards.map((value, index) => {
 		const yard = record(value, `${label}.yards[${index}]`);
-		return {
+		const row = {
 			id: string(yard.id, `${label}.yards[${index}].id`),
+
 			targetId: string(yard.targetId, `${label}.yards[${index}].targetId`),
 			providerId: string(yard.providerId, `${label}.yards[${index}].providerId`),
 			campId: string(yard.campId, `${label}.yards[${index}].campId`),
 		};
+        if (yard.moduleSpecifier === undefined) return row;
+        return {...row,moduleSpecifier:string(yard.moduleSpecifier, `${label}.yards[${index}].moduleSpecifier`)};
 	});
 	if (new Set(yards.map(({ id }) => id)).size !== yards.length) {
 		throw new TypeError(`${label}.yards must have unique ids`);

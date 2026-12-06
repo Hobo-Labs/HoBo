@@ -22,7 +22,6 @@ import {
 	type Account,
 	AccountSchema,
 	accountEventPage,
-	allocationQuote,
 	type CiEvent,
 	type CiEventPage,
 	CiEventSchema,
@@ -35,7 +34,6 @@ import {
 	type EventCursor,
 	effectiveCiAccount,
 	eventCursorBounds,
-	isIsolatedRetirementTransition,
 	isWebhookDeliveryId,
 	type Job,
 	JobSchema,
@@ -58,12 +56,19 @@ import {
 	SequencedCiEventSchema,
 	sandboxProxyOnlyUsageQuote,
 	sandboxUsageQuote,
-	shouldAbortIsolatedLease,
+	validateIsolatedRetirementTransition,
 	type WebhookInput,
 } from "@hobo/ci-core";
 import {
+	ciQueueDeadlineOpen,
+	ciUsageAtOrBefore,
+	compareCiUsageInstants,
+	isOriginalCiWorkflowDemand,
+	isUnassignedCiReservation,
 	leaseFinancialIdentity,
+	leaseRunAttempt,
 	pinCiQueueDeadline,
+	validCiUsageWindow,
 } from "@hobo/ci-core/store";
 import {
 	createEphemeralRing,
@@ -73,6 +78,7 @@ import {
 	type EphemeralTtlMs,
 	type EphemeralVersion,
 } from "@hobo/core";
+import { allocationQuote } from "@hobo/economics-pricing/allocation";
 import {
 	RelayCacheAssignmentSchema,
 	RelayCacheDeliverySchema,
@@ -91,6 +97,8 @@ import {
 	RelayCacheSandboxEgressSchema,
 } from "../_generated/relay_cache_pb.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
+import { githubCiProviders } from "../provider-contracts.js";
+import { shouldAbortIsolatedLease } from "../runner-tiers.js";
 import {
 	isDeterministicLeaseId,
 	parseRelayJobKey,
@@ -253,8 +261,7 @@ function isIsolatedCiOffer(offer: Offer | undefined): boolean {
 		((offer.provider === "vercel" &&
 			offer.backend === "sandbox" &&
 			offer.freeMinutes === 0) ||
-			((offer.provider === "kubernetes" ||
-				offer.provider === "hobo-box-worker") &&
+			(offer.provider === "hobo-box-worker" &&
 				offer.backend === "isolated-container" &&
 				offer.freeMinutes === 0 &&
 				offer.priceMicrosPerMinute === 0))
@@ -316,7 +323,7 @@ function earliest(...values: (string | undefined)[]): string | undefined {
 	let best: string | undefined;
 	for (const value of values) {
 		if (!value || !Number.isFinite(Date.parse(value))) continue;
-		if (!best || Date.parse(value) < Date.parse(best)) best = value;
+		if (!best || ciUsageAtOrBefore(value, best)) best = value;
 	}
 	return best;
 }
@@ -596,7 +603,10 @@ export class RelayCacheStore {
 			(entry) => entry.accountId === account.id,
 		);
 		return desired
-			? effectiveCiAccount(account, parseCiPolicy(desired.bodyJson))
+			? effectiveCiAccount(
+					account,
+					parseCiPolicy(desired.bodyJson, githubCiProviders),
+				)
 			: account;
 	}
 
@@ -757,6 +767,7 @@ export class RelayCacheStore {
 			offerId: entry.offerId,
 			provider: entry.provider,
 			providerAccountId: entry.providerAccountId,
+			runsOn: entry.runsOn,
 			reservedPaidMicros: entry.reservedPaidMicros,
 			reservedFreeMinutes: entry.reservedFreeMinutes,
 			reservedMinutes: entry.reservedMinutes,
@@ -781,6 +792,7 @@ export class RelayCacheStore {
 			offerId: lease.offerId,
 			provider: lease.provider,
 			providerAccountId: lease.providerAccountId,
+			runsOn: lease.runsOn,
 			reservedPaidMicros: lease.reservedPaidMicros,
 			reservedFreeMinutes: lease.reservedFreeMinutes,
 			reservedMinutes: lease.reservedMinutes,
@@ -1064,9 +1076,7 @@ export class RelayCacheStore {
 				this.bindingAccount(snapshot, job),
 				[record?.queueDeadlineAt ?? "", held?.queueDeadlineAt ?? ""],
 			);
-			const expired =
-				!!pinned.queueDeadlineAt &&
-				Date.parse(pinned.queueDeadlineAt) <= Date.parse(at);
+			const expired = !ciQueueDeadlineOpen(pinned.queueDeadlineAt, at);
 			const next = create(RelayCacheJobSchema, {
 				jobKey: key,
 				state: expired ? "terminal" : "pending",
@@ -1140,31 +1150,38 @@ export class RelayCacheStore {
 			slot?.record.state === "pending" && slot.record.pendingJobJson
 				? decodeRecord(JobSchema, slot.record.pendingJobJson)
 				: job;
-		if (
-			!pending.queueDeadlineAt ||
-			!Number.isFinite(Date.parse(pending.queueDeadlineAt)) ||
-			!Number.isFinite(Date.parse(at)) ||
-			Date.parse(pending.queueDeadlineAt) > Date.parse(at)
-		)
-			return false;
+		if (!ciUsageAtOrBefore(pending.queueDeadlineAt, at)) return false;
 		const leases = (
 			await this.jobLeases(
 				{ ...job, jobId: job.id },
 				slot?.record.generation ?? 0,
 			)
-		).filter((entry) => ACTIVE_STATES.has(entry.lease.state));
-		if (leases.some((entry) => entry.lease.state !== "reserved")) return false;
+		).filter(
+			({ lease }) =>
+				ACTIVE_STATES.has(lease.state) &&
+				(lease.actualJobId === 0 || lease.actualJobId === job.id),
+		);
+		if (
+			slot?.record.assigned ||
+			leases.some(({ lease }) => !isUnassignedCiReservation(lease))
+		)
+			return false;
 		for (const entry of leases)
-			await this.transition(
-				entry.lease.id,
-				["reserved"],
-				(lease) => {
-					lease.state = "cancelled";
-				},
-				"ci.LeaseExpired",
-				at,
-			);
+			if (
+				!(await this.cancelMatching(
+					entry.lease.id,
+					isUnassignedCiReservation,
+					"ci.LeaseExpired",
+					at,
+				))
+			)
+				return false;
+		let assigned = false;
 		const changed = await this.settleJobRecord(key, (record) => {
+			if (record?.assigned) {
+				assigned = true;
+				return undefined;
+			}
 			if (record?.state === "terminal") return undefined;
 			const next =
 				record ?? create(RelayCacheJobSchema, { jobKey: key, firstSeenAt: at });
@@ -1180,7 +1197,7 @@ export class RelayCacheStore {
 				encodeRecord(JobSchema, pending),
 				this.owner(snapshot, pending),
 			);
-		return true;
+		return !assigned;
 	}
 
 	// -------------------------------------------------------------------------
@@ -1256,11 +1273,7 @@ export class RelayCacheStore {
 			const demand = pinCiQueueDeadline(job, firstSeenAt, effective, [
 				record?.queueDeadlineAt ?? "",
 			]);
-			if (
-				demand.queueDeadlineAt &&
-				Date.parse(demand.queueDeadlineAt) <= Date.parse(at)
-			)
-				return undefined;
+			if (!ciQueueDeadlineOpen(demand.queueDeadlineAt, at)) return undefined;
 			if (record?.state === "terminal" || record?.assigned) return undefined;
 			const prior = record?.leaseId
 				? await this.readLease(record.leaseId)
@@ -1449,12 +1462,13 @@ export class RelayCacheStore {
 							(own.record.holdsKnown || !isPricedOffer(offer)) &&
 							(input.requiresIsolation
 								? isIsolatedCiOffer(offer)
-								: !offer.backend || offer.backend === "gh-actions"),
+								: offer.backend === "gh-actions"),
 					})),
 				},
 				others,
 				input.at,
 				{
+					providers: githubCiProviders,
 					phase: "admit",
 					attempt: job.runAttempt + input.generation,
 					queueDurationMs: input.queueDurationMs,
@@ -1468,6 +1482,7 @@ export class RelayCacheStore {
 				offerId: selected.offer.id,
 				provider: selected.offer.provider,
 				providerAccountId: selected.offer.providerAccountId,
+				runsOn: selected.offer.runsOn,
 				...ciBudgetIdentity(effective, input.at),
 				queueDeadlineAt: input.queueDeadlineAt,
 				jobId: job.id,
@@ -1511,9 +1526,27 @@ export class RelayCacheStore {
 	// Transitions
 	// -------------------------------------------------------------------------
 
-	async transition(
+	transition(
 		id: string,
 		expected: readonly string[],
+		update: (lease: Lease) => void,
+		type: string,
+		at: string,
+		expectedRevision?: number,
+	): Promise<Lease | undefined> {
+		return this.transitionMatching(
+			id,
+			(lease) => expected.includes(lease.state),
+			update,
+			type,
+			at,
+			expectedRevision,
+		);
+	}
+
+	private async transitionMatching(
+		id: string,
+		matches: (lease: Lease) => boolean,
 		update: (lease: Lease) => void,
 		type: string,
 		at: string,
@@ -1524,8 +1557,7 @@ export class RelayCacheStore {
 			const { slot, remembered } = await this.leaseForWrite(id);
 			// A remembered slot is only a guess at the current record: whatever
 			// it rejects is decided again on a fresh read.
-			if (!slot || !expected.includes(slot.lease.state))
-				return remembered ? RETRY : undefined;
+			if (!slot || !matches(slot.lease)) return remembered ? RETRY : undefined;
 			const before = clone(LeaseSchema, slot.lease);
 			const lease = clone(LeaseSchema, slot.lease);
 			try {
@@ -1535,7 +1567,8 @@ export class RelayCacheStore {
 					lease.dispatchingAt = at;
 				if (leaseFinancialIdentity(lease) !== identity)
 					throw new Error("lease financial identity is immutable");
-				const retirement = isIsolatedRetirementTransition(
+				const retirement = validateIsolatedRetirementTransition(
+					githubCiProviders,
 					before,
 					lease,
 					type,
@@ -1571,11 +1604,7 @@ export class RelayCacheStore {
 		lease: Lease,
 		at: string,
 	): Promise<boolean> {
-		if (
-			lease.queueDeadlineAt &&
-			Date.parse(lease.queueDeadlineAt) <= Date.parse(at)
-		)
-			return false;
+		if (!ciQueueDeadlineOpen(lease.queueDeadlineAt, at)) return false;
 		const config = snapshot.state.configuration;
 		const account = config?.accounts.find(
 			(entry) => entry.id === lease.accountId,
@@ -1619,18 +1648,16 @@ export class RelayCacheStore {
 						offer.enabled &&
 						offer.id === lease.offerId &&
 						offer.provider === lease.provider &&
-						(lease.providerAccountId
-							? offer.providerAccountId === lease.providerAccountId
-							: !lease.budgetId),
+						offer.providerAccountId === lease.providerAccountId &&
+						offer.runsOn === lease.runsOn,
 				})),
 			},
 			leases.filter((entry) => entry.id !== lease.id),
 			at,
 			{
+				providers: githubCiProviders,
 				phase: "admit",
-				attempt: lease.pipelineId
-					? lease.budgetAdmissionAttempt || 1
-					: lease.runAttempt + (lease.budgetAdmissionAttempt || 1) - 1,
+				attempt: leaseRunAttempt(lease),
 				queueDurationMs: Math.max(0, Date.parse(at) - Date.parse(firstSeenAt)),
 			},
 		);
@@ -1639,24 +1666,48 @@ export class RelayCacheStore {
 			selected.paidMicros <= lease.reservedPaidMicros &&
 			selected.freeMinutes >= lease.reservedFreeMinutes &&
 			selected.offer.priceMicrosPerMinute === lease.priceMicrosPerMinute &&
-			selected.offer.validUntil === lease.freeValidUntil
+			compareCiUsageInstants(
+				selected.offer.validUntil,
+				lease.freeValidUntil,
+			) === 0
+		);
+	}
+
+	private cancelMatching(
+		id: string,
+		matches: (lease: Lease) => boolean,
+		type: string,
+		at: string,
+	) {
+		return this.transitionMatching(
+			id,
+			matches,
+			(lease) => {
+				lease.state = "cancelled";
+			},
+			type,
+			at,
 		);
 	}
 
 	private cancel(id: string, expected: readonly string[], at: string) {
-		return this.transition(
+		return this.cancelMatching(
 			id,
-			expected,
-			(lease) => {
-				lease.state = "cancelled";
-			},
+			(lease) => expected.includes(lease.state),
 			"ci.LeaseCancelled",
 			at,
 		);
 	}
 
 	async cancelAndRequeue(id: string, job: Job, at: string): Promise<void> {
-		const cancelled = await this.cancel(id, ["reserved"], at);
+		const cancelled = await this.cancelMatching(
+			id,
+			(lease) =>
+				isUnassignedCiReservation(lease) &&
+				isOriginalCiWorkflowDemand(lease, job),
+			"ci.LeaseCancelled",
+			at,
+		);
 		if (!cancelled) return;
 		await this.queueInside(await this.snapshot(), job, at);
 	}
@@ -1668,7 +1719,6 @@ export class RelayCacheStore {
 		exceptLeaseId?: string,
 	): Promise<boolean> {
 		const snapshot = await this.checkRevision(expectedRevision);
-		const configuration = snapshot.state.configuration;
 		const identity = {
 			repositoryId: job.repositoryId,
 			jobId: job.id,
@@ -1683,7 +1733,8 @@ export class RelayCacheStore {
 		)) {
 			if (!ACTIVE_STATES.has(lease.state)) continue;
 			if (exceptLeaseId && lease.id === exceptLeaseId) continue;
-			const offer = configuration?.accounts
+
+			const offer = snapshot.state.configuration?.accounts
 				.find((account) => account.id === lease.accountId)
 				?.offers.find((candidate) => candidate.id === lease.offerId);
 			if (
@@ -1693,7 +1744,17 @@ export class RelayCacheStore {
 				)
 			)
 				continue;
-			if (await this.cancel(lease.id, [lease.state], at)) changed = true;
+			if (
+				await this.cancelMatching(
+					lease.id,
+					(current) =>
+						current.state === lease.state &&
+						(current.actualJobId === 0 || current.actualJobId === job.id),
+					"ci.LeaseCancelled",
+					at,
+				)
+			)
+				changed = true;
 		}
 		const withdrawn = await this.settleJobRecord(key, (record) => {
 			if (record?.state !== "pending") return undefined;
@@ -1701,6 +1762,13 @@ export class RelayCacheStore {
 			record.pendingJobJson = "";
 			return record;
 		});
+		if (withdrawn)
+			await this.emit(
+				"ci.JobWithdrawn",
+				at,
+				encodeRecord(JobSchema, job),
+				this.owner(snapshot, job),
+			);
 		return changed || !!withdrawn;
 	}
 
@@ -1709,16 +1777,10 @@ export class RelayCacheStore {
 		job: Job,
 		at: string,
 	): Promise<void> {
+		const abortable = (lease: Lease) =>
+			ACTIVE_STATES.has(lease.state) && isOriginalCiWorkflowDemand(lease, job);
 		const lease = await this.get(id);
-		const recoverable = [
-			"reserved",
-			"dispatching",
-			"claiming",
-			"dispatched",
-			"running",
-			"uncertain",
-		];
-		if (!lease || !recoverable.includes(lease.state)) return;
+		if (!lease || !abortable(lease)) return;
 		const snapshot = await this.snapshot();
 		const offer = snapshot.state.configuration?.accounts
 			.find((account) => account.id === lease.accountId)
@@ -1730,7 +1792,12 @@ export class RelayCacheStore {
 			)
 		)
 			return;
-		const cancelled = await this.cancel(id, recoverable, at);
+		const cancelled = await this.cancelMatching(
+			id,
+			abortable,
+			"ci.LeaseCancelled",
+			at,
+		);
 		if (!cancelled) return;
 		await this.queueInside(snapshot, job, at);
 	}
@@ -1869,9 +1936,7 @@ export class RelayCacheStore {
 				if (record?.state === "terminal") return "terminal" as const;
 				if (record?.assigned && record.assigned.leaseId !== lease.id)
 					throw new Error("job assigned to another runner");
-				known = record;
-				// A redelivered in-progress observation keeps the assignment it made.
-				if (record?.assigned) return record.assigned.version;
+
 				const version = randomUUID();
 				known = create(RelayCacheJobSchema, {
 					jobKey: key,
@@ -1897,9 +1962,14 @@ export class RelayCacheStore {
 			if (
 				duplicate.lease.id !== lease.id &&
 				duplicate.lease.accountId === lease.accountId &&
-				duplicate.lease.state === "reserved"
+				isUnassignedCiReservation(duplicate.lease)
 			)
-				await this.cancel(duplicate.lease.id, ["reserved"], at);
+				await this.cancelMatching(
+					duplicate.lease.id,
+					isUnassignedCiReservation,
+					"ci.LeaseCancelled",
+					at,
+				);
 	}
 
 	/** Clear only after fresh GitHub queued proof and a terminal owner, with an exact token fence. */
@@ -1963,6 +2033,8 @@ export class RelayCacheStore {
 					current.runnerId !== observed.runnerId)
 			)
 				return remembered ? RETRY : undefined;
+			if (!current.provider || !current.providerAccountId.trim())
+				throw new Error("settlement requires an identified provider payer");
 			if (current.provider === "vercel")
 				throw new Error("sandbox requires native cost settlement");
 			if (current.hostRunId !== 0 && current.hostRunId !== hostRunId)
@@ -1973,6 +2045,8 @@ export class RelayCacheStore {
 				billedMinutes > Number.MAX_SAFE_INTEGER
 			)
 				throw new Error("invalid settlement");
+			if (!validCiUsageWindow(current.createdAt, completedAt, at))
+				throw new Error("invalid settlement time");
 			if (current.budgetId)
 				throw new Error("shared CI budget authority unavailable");
 			const lease = clone(LeaseSchema, current);
@@ -1980,7 +2054,7 @@ export class RelayCacheStore {
 			lease.state = "completed";
 			lease.billedMinutes = billedMinutes;
 			const quote = allocationQuote(
-				Date.parse(completedAt) <= Date.parse(lease.freeValidUntil)
+				ciUsageAtOrBefore(completedAt, lease.freeValidUntil)
 					? lease.reservedFreeMinutes
 					: 0,
 				[],
@@ -2523,6 +2597,8 @@ export class RelayCacheStore {
 				current.sandboxStage !== observed.sandboxStage
 			)
 				return remembered ? RETRY : undefined;
+			if (!validCiUsageWindow(current.createdAt, completedAt, at))
+				throw new Error("invalid sandbox settlement time");
 			const lease = clone(LeaseSchema, current);
 			try {
 				await this.checkSandboxSettlement(
@@ -2580,7 +2656,11 @@ export class RelayCacheStore {
 		chargedMicros: number,
 		usedAllowance: SandboxAllowance | undefined,
 	): Promise<void> {
-		if (lease.provider !== "vercel" || !lease.sandboxPricing)
+		if (
+			lease.provider !== "vercel" ||
+			!lease.providerAccountId.trim() ||
+			!lease.sandboxPricing
+		)
 			throw new Error("sandbox pricing identity missing");
 		if (
 			lease.runnerId &&
@@ -2648,12 +2728,8 @@ export class RelayCacheStore {
 				);
 			}
 			if (
-				Date.parse(completedAt) <
-					Math.max(
-						Date.parse(proxy.stoppedAt),
-						guest ? Date.parse(guest.stoppedAt) : 0,
-					) ||
-				Date.parse(completedAt) > Date.parse(at)
+				!ciUsageAtOrBefore(proxy.stoppedAt, completedAt) ||
+				(guest && !ciUsageAtOrBefore(guest.stoppedAt, completedAt))
 			)
 				throw new Error("sandbox completion time mismatch");
 			const meters = await this.meters(
@@ -2684,10 +2760,9 @@ export class RelayCacheStore {
 				bytes = meters.binding ? (meters.used ?? 0) : 0;
 			}
 			bytes = Math.max(bytes, report?.bytes ?? 0);
-			const free =
-				Date.parse(completedAt) <= Date.parse(lease.freeValidUntil)
-					? lease.sandboxReservedAllowance
-					: undefined;
+			const free = ciUsageAtOrBefore(completedAt, lease.freeValidUntil)
+				? lease.sandboxReservedAllowance
+				: undefined;
 			const proxyVm = {
 				cpuVcpuMs: proxy.durationMs * proxy.vcpus,
 				memoryMb: proxy.memoryMb,
@@ -2747,8 +2822,7 @@ export class RelayCacheStore {
 				throw new Error("invalid sandbox usage allowance");
 		if (
 			SANDBOX_FIELDS.some((field) => used[field] > 0) &&
-			(!Number.isFinite(Date.parse(lease.freeValidUntil)) ||
-				Date.parse(completedAt) > Date.parse(lease.freeValidUntil))
+			!ciUsageAtOrBefore(completedAt, lease.freeValidUntil)
 		)
 			throw new Error("sandbox free allowance expired");
 	}

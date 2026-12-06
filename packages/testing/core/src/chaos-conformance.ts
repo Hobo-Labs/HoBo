@@ -2,12 +2,6 @@
  * A chaos suite every provider's resolvers must survive, not just the one that
  * happened to get a test written for it.
  *
- * The existing chaos coverage drove Cloudflare R2 through injected faults and
- * proved the property that matters. But "R2 converges under a lost response"
- * says nothing about whether Azure, GCP, AWS or Vercel do, and those resolvers
- * were written by different hands against different API shapes. A convergence
- * bug is exactly the kind that hides until a real deploy retries.
- *
  * ## The property
  *
  * Every fault here has the same shape: **the caller does not learn whether the
@@ -37,11 +31,6 @@
  * The suite tells them apart by observing whether the create actually landed,
  * rather than by assuming which faults do what — so a transport that changes
  * when a fault fires cannot silently weaken the check.
- *
- * A resolver that POSTs to a collection endpoint and lets the provider mint an
- * id cannot satisfy (1) at all, which is precisely why
- * `vercel.edge-function/v1` and `aws.api-gateway/v1` ship no resolver rather
- * than a convergent-looking one.
  *
  * ## Why this returns results instead of asserting
  *

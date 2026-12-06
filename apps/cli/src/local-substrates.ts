@@ -7,9 +7,8 @@ import {
 	type SeedFidelity,
 	type SeedProvenance,
 	seedLocalhostYard,
-	type Yard,
-	yard,
 } from "@hobo/yards";
+import { type Yard, yard } from "@hobo/yards/catalog";
 import {
 	isJsonObject,
 	isJsonString,

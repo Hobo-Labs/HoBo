@@ -219,7 +219,7 @@ traffic profile; nothing here is new provider-port surface (D6).
 | Export | What it is |
 |---|---|
 | `railwayResolverRegistry(options)` | Registry of every Railway hosting product with a resolver: `railway.service/v1`. Pass `metrics` (structurally the `@hobo/cd-core` `TelemetrySink`) and `nowMs` to emit `hobo.cd.resolver.operations` and `hobo.cd.resolver.duration`. |
-| `RAILWAY_TRAFFIC_ROUTING_PROFILE` | Kind `other` (the core union has no Railway member). Only `inprocess.weighted`: Railway routes a domain to one active deployment, so canary, weighted and DNS steering are absent. |
+| `RAILWAY_TRAFFIC_ROUTING_PROFILE` | Provider `railway`. Only `inprocess.weighted`: Railway routes a domain to one active deployment, so canary, weighted and DNS steering are absent. |
 | `RAILWAY_TRAFFIC_ROUTING_ABSENT` | Every other portable offering, each with the reason it is absent (ADR-0144). |
 | `RAILWAY_HOSTING_COVERAGE` | The I14 document (`hobo.provider-hosting-coverage/v1`; protobuf `data-models/hosting_coverage.proto`, CUE `#HostingCoverage`). |
 | `railwayProductRefusal(productId)` | Typed `RESOLVER_PRODUCT_UNSUPPORTED` with remediation for `railway.redis/v1`, `railway.queue/v1` and any uncatalogued id. |

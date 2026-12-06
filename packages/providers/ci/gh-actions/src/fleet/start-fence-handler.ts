@@ -107,7 +107,7 @@ export function createStartFenceHandler(options: {
 				return response(403, { error: "request rejected" });
 			}
 			const runnerId = Number(slot.externalRunnerId);
-			const job = body.executionKey.githubJob;
+			const job = body.executionKey.workflowJob;
 			if (
 				!/^[1-9]\d*$/u.test(slot.externalRunnerId) ||
 				!Number.isSafeInteger(runnerId) ||

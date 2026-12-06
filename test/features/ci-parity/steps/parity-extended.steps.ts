@@ -1,3 +1,4 @@
+import {testMachineAdvert} from "../../../../packages/providers/ci/gh-actions/src/runner-order-testing.js";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -9,43 +10,21 @@ import { create } from "@bufbuild/protobuf";
 import { After, Before, Given, Then, When } from "@cucumber/cucumber";
 import * as Effect from "effect/Effect";
 import { z } from "zod";
-import {
-	answerRelayJob,
-	HOSTED_RUNNER_PROVIDERS,
-	JobFactSchema,
-	LeaseSchema,
-	NO_ROUTE_FACTS,
-	type RelayJobAnswer,
-	registryMachineCandidates,
-	removeMachine,
-	RunnerRouteEventSchema,
-	RunnerRouteRequestSchema,
-	type SpendReader,
-} from "../../../../packages/ci/core/src/index.js";
+import { JobFactSchema, LeaseSchema, NO_ROUTE_FACTS, type RelayJobAnswer, registryMachineCandidates, removeMachine, RunnerRouteEventSchema, RunnerRouteRequestSchema, type SpendReader } from "../../../../packages/ci/core/src/index.js";
+import { answerRelayJob, HOSTED_RUNNER_PROVIDERS } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
 import {
 	ciSignals,
 	type InsightRun,
 } from "../../../../packages/ci/core/src/insights/index.js";
 import { generateMachineIdentity } from "../../../../packages/ci/core/src/runner-order/machine-identity.js";
 import { SqliteMachineRegistry } from "../../../../packages/ci/core/src/runner-order/machine-registry-sqlite.js";
-import {
-	feedProviderHealth,
-	SqliteProviderHealthStore,
-} from "../../../../packages/ci/core/src/runner-order/provider-health-sqlite.js";
-import {
-	LedgerSpendReader,
-	monthStartMs,
-} from "../../../../packages/ci/core/src/runner-order/spend.js";
-import {
-	InMemoryInsightStore,
-	InMemoryMachineRegistry,
-	InMemoryRouteFactsSource,
-	InMemoryRouteJournal,
-	InMemoryRunnerOrderSource,
-	testMachineAdvert,
-	testRelayJobMessage,
-} from "../../../../packages/ci/core/src/runner-order/testing.js";
-import { HOSTED_LIST_PRICES } from "../../../../packages/ci/core/src/runner-routing/models.js";
+import { SqliteProviderHealthStore } from "../../../../packages/ci/core/src/runner-order/provider-health-sqlite.js";
+import { feedProviderHealth } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
+import { monthStartMs } from "../../../../packages/ci/core/src/runner-order/spend.js";
+import { LedgerSpendReader } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
+import { InMemoryInsightStore, InMemoryMachineRegistry, InMemoryRouteFactsSource, InMemoryRouteJournal, } from "../../../../packages/ci/core/src/runner-order/testing.js";
+import { InMemoryRunnerOrderSource, testRelayJobMessage } from "../../../../packages/providers/ci/gh-actions/src/runner-order-testing.js";
+import { HOSTED_LIST_PRICES } from "../../../../packages/providers/ci/gh-actions/src/runner-financial-catalog.js";
 import {
 	autoRetryRun,
 	InMemoryRetryLedger,

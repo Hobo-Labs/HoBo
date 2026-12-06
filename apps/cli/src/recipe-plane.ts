@@ -1,16 +1,18 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { BindleDefinition } from "@hobo/bindles";
+import { STANDARD_CONNECTIVITY } from "@hobo/cloud-defaults/connectivity";
+import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
 import type { YardRuntime } from "@hobo/commands";
 import {
 	profileCatalogHash,
-	type ResourceDefinitionVNext,
+	type ResourceDefinition,
 	toSelectionCandidate,
 } from "@hobo/control-plane";
-import {
-	createConnectivityRegistry,
-	STANDARD_CONNECTIVITY,
-} from "@hobo/manifest-bindings";
+import { CONVEX_PROFILE_DESCRIPTOR } from "@hobo/data-convex/capability-profile";
+import { createConnectivityRegistry } from "@hobo/manifest-bindings";
 import type {
 	BindlePrimitive,
 	SelectionCandidate,
@@ -27,14 +29,15 @@ import {
 	type BindleCapabilityRequest,
 	type CapabilityDependency,
 	compileRecipe,
+	createRecipeCatalog,
 	DEFAULT_RECIPE_POLICY,
 	type DeploymentRequest,
-	findStandardRecipe,
 	parseDeploymentRequest,
 	type RecipeCompilationAccepted,
 	type RecipeSemantics,
+	type RecipeTerms,
+	readRecipeTerms,
 	type SolutionRecipe,
-	STANDARD_SOLUTION_RECIPES,
 } from "@hobo/manifest-recipes";
 import {
 	DEFAULT_TRUST_REQUIREMENT,
@@ -62,6 +65,8 @@ import { stationEvidenceVerifier } from "./trust-root.js";
 /** Where published trust evidence lives, relative to `HOBO_HOME`. */
 export const EVIDENCE_DIRECTORY = "evidence";
 
+const templateTerms = STANDARD_RECIPE_TERMS.map(readRecipeTerms);
+
 export class RecipePlaneError extends Error {
 	readonly code: string;
 
@@ -77,15 +82,8 @@ export interface RecipeCatalogSnapshot {
 	readonly catalogDigest: string;
 }
 
-/**
- * Project the live registry into selection shape.
- *
- * A definition without a `semantics` block is not promoted: a legacy product
- * keeps matching through its original port path and never silently becomes
- * claimable or profile-conformant.
- */
 export function projectCatalog(
-	definitions: readonly ResourceDefinitionVNext[],
+	definitions: readonly ResourceDefinition[],
 	profiles: ReturnType<typeof createCapabilityProfileRegistry>,
 ): RecipeCatalogSnapshot {
 	const candidates: SelectionCandidate[] = [];
@@ -182,7 +180,7 @@ export interface RecipeContext {
 }
 
 export interface BuildRecipeContextInput {
-	readonly definitions: readonly ResourceDefinitionVNext[];
+	readonly definitions: readonly ResourceDefinition[];
 	readonly evidenceDirectory: string;
 	/** Station home holding `trust-roots/`. */
 	readonly home: string;
@@ -191,9 +189,10 @@ export interface BuildRecipeContextInput {
 export async function buildRecipeContext(
 	input: BuildRecipeContextInput,
 ): Promise<RecipeContext> {
-	const registry = createCapabilityProfileRegistry(
-		STANDARD_CAPABILITY_PROFILES,
-	);
+	const registry = createCapabilityProfileRegistry([
+		...STANDARD_CAPABILITY_PROFILES,
+		CONVEX_PROFILE_DESCRIPTOR,
+	]);
 	return {
 		catalog: projectCatalog(input.definitions, registry),
 		evidence: await loadTrustEvidence(input.evidenceDirectory),
@@ -214,11 +213,9 @@ export async function buildRecipeContext(
  */
 export function definitionsOf(
 	runtime: YardRuntime,
-): readonly ResourceDefinitionVNext[] {
-	const registered =
-		// SAFETY: assertion required at this I/O or test boundary.
-		runtime.registry.definitions() as readonly ResourceDefinitionVNext[];
-	const byId = new Map<string, ResourceDefinitionVNext>();
+): readonly ResourceDefinition[] {
+	const registered = runtime.registry.definitions();
+	const byId = new Map<string, ResourceDefinition>();
 	for (const definition of FIRST_PARTY_DEFINITIONS)
 		byId.set(definition.id, definition);
 	for (const definition of registered) byId.set(definition.id, definition);
@@ -240,7 +237,7 @@ export interface RecipeSummary {
 }
 
 /** The read-only view `hobo recipes list` renders. */
-export function summarizeRecipe(recipe: SolutionRecipe): RecipeSummary {
+export function summarizeRecipe(recipe: RecipeTerms): RecipeSummary {
 	const providerIds = [
 		...new Set(recipe.yards.map((yard) => yard.providerId)),
 	].sort();
@@ -263,26 +260,71 @@ export function summarizeRecipe(recipe: SolutionRecipe): RecipeSummary {
 	};
 }
 
-export function listRecipeSummaries(): readonly RecipeSummary[] {
-	return STANDARD_SOLUTION_RECIPES.map(summarizeRecipe);
+export function listRecipeSummaries(installed: readonly SolutionRecipe[] = []) {
+	const terms = new Map(templateTerms.map((entry) => [entry.id, entry]));
+	for (const recipe of installed) terms.set(recipe.id, recipe);
+	const active = new Set<string>(installed.map((recipe) => recipe.id));
+	return [...terms.values()]
+		.sort((a, b) => a.id.localeCompare(b.id))
+		.map((recipe) => ({
+			...summarizeRecipe(recipe),
+			configured: active.has(recipe.id),
+		}));
 }
 
-/**
- * Re-exported so callers that must name the type — a `let` awaiting a
- * `requireRecipe` call inside a try, for instance — can do so without
- * reaching past this plane into `@hobo/recipes` directly.
- */
 export type { SolutionRecipe };
 
-export function requireRecipe(recipeId: string): SolutionRecipe {
-	const recipe = findStandardRecipe(recipeId);
-	if (recipe === undefined) {
+export function requireRecipeTerms(
+	id: string,
+	installed: readonly SolutionRecipe[] = [],
+): RecipeTerms {
+	const terms =
+		installed.find((entry) => entry.id === id) ??
+		templateTerms.find((entry) => entry.id === id);
+	if (!terms)
 		throw new RecipePlaneError(
 			"unknown-recipe",
-			`unknown-recipe: no standard recipe is registered as ${recipeId}`,
+			`unknown-recipe: no recipe or template is registered as ${id}`,
+		);
+	return terms;
+}
+
+export async function loadProjectRecipes(
+	projectDir: string,
+): Promise<readonly SolutionRecipe[]> {
+	const file = join(projectDir, ".hobo", "recipes.mjs");
+	if (!existsSync(file)) return [];
+	try {
+		const authored = await import(pathToFileURL(file).href);
+		if (!Array.isArray(authored.default))
+			throw new RecipePlaneError(
+				"invalid-recipe-module",
+				"`.hobo/recipes.mjs` must default-export an array of recipes authored with imported Yards",
+			);
+		return createRecipeCatalog(authored.default).recipes;
+	} catch (cause) {
+		if (cause instanceof RecipePlaneError) throw cause;
+		const reason = cause instanceof Error ? cause.message : String(cause);
+		throw new RecipePlaneError(
+			"invalid-recipe-module",
+			`Could not load ${file}: ${reason}`,
+			{ cause },
 		);
 	}
-	return recipe;
+}
+
+export async function requireRecipe(
+	id: string,
+	projectDir: string,
+): Promise<SolutionRecipe> {
+	const installed = await loadProjectRecipes(projectDir);
+	const active = installed.find((entry) => entry.id === id);
+	if (active) return active;
+	requireRecipeTerms(id, installed);
+	throw new RecipePlaneError(
+		"recipe-yards-required",
+		`Configure ${id} with imported provider Yards in .hobo/recipes.mjs before requesting an offer.`,
+	);
 }
 
 /**

@@ -233,27 +233,29 @@ product's usage against that agreement.
   zero additional economic basis; purchased-credit basis is allocated pro rata.
 - Upfront provider-actual commitments support billing-period and single-UTC-hour
   buckets; cross-hour consumption fails closed.
-- No wall clock, network, environment, or live provider calls. Ordering
-  does not depend on locale.
-- New agreements are denied unless explicitly enabled. Cancellation also
-  requires explicit permission; pricing currently refuses it even when permitted.
+- No wall clock, network, environment, locale, or live provider calls.
+- New agreements and cancellation are denied unless explicitly enabled.
+
+CI and its hosted relay use `@hobo/economics-pricing/allocation` to quote runner minutes
+with exact decimal accounting. `@hobo/ci-core` owns sandbox rating and uses its
+generated `SandboxPricing` and `SandboxAllowance` records directly.
 
 `ExternalProviderQuote` is an evidence record, not an executable pricing model.
 `external-quote.ts` always rejects attempts to turn one into a rating engine.
-Quote-ranked dispatch lives in `@hobo/economics-dispatcher` as `decideQuotedDispatch`.
-Broker quote authorization and cloud commercial catalog hashes integrate without
-changing `decideDispatch` replay.
+The dispatcher's `decideQuotedDispatch` ranks commercial scenarios. Broker
+authorization compares the selected incremental USD quote with its budget and
+per-resolution spending limits.
 
-## Phases 2–5 surface
+## Routing and settlement
 
-- **`decideQuotedDispatch`**: ranks registered providers by minimum incremental
-  billed amount from `quoteScenario`; `decideDispatch` is byte-identical on
-  the pinned replay fixture.
+- `@hobo/economics-pricing/allocation` exports `allocationQuote` and `divideDecimalAtMost`.
+- `decideQuotedDispatch` ranks providers by exact incremental billed amount.
+
 - **Adversarial §13**: fixtures 10.1–10.11 (including stale observation,
   cross-currency, and zero-incremental tie cases).
 - **`pricing.*` events**: pinned v1 corpus entry for `pricing.QuoteCreated` in
   `@hobo/data-events`.
-- **Broker / cloud**: `authorizeBillingSpend` prefers quote incremental USD;
+- **Broker / cloud**: `authorizeBillingSpend` checks the exact incremental USD quote;
   `pricingCatalogHashFromCommercialRefs` hashes commercial product refs without
   altering resource `catalogHashOf`.
 - **`@hobo/economics-pricing/sync`**: offline provider billing sync adapter (§12 Phase 5).

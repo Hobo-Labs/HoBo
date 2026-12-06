@@ -3,7 +3,6 @@ import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
 import "../styles/global.css";
 import "../styles/native-chrome.css";
-import "../styles/worlds.css";
 
 interface Props {
 	title: string;
@@ -51,10 +50,6 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 							? "dark"
 							: "light";
 				document.documentElement.dataset.theme = theme;
-				const dsn = localStorage.getItem("hobo-design");
-				if (dsn && ["broadsheet", "titlecard", "ledger", "cutout"].includes(dsn)) {
-					document.documentElement.dataset.design = dsn;
-				}
 			})();
 		</script>
 	</head>
@@ -79,36 +74,6 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 				root.dataset.theme = next;
 				localStorage.setItem("hobo-theme", next);
 				syncPressed();
-			});
-			const markCurrent = () => {
-				const cur = document.documentElement.dataset.design ?? "ink";
-				for (const b of document.querySelectorAll("[data-set-design]"))
-					if (b.dataset.setDesign === cur) b.setAttribute("aria-current", "true");
-					else b.removeAttribute("aria-current");
-			};
-			markCurrent();
-			for (const b of document.querySelectorAll("[data-set-design]")) {
-				b.addEventListener("click", () => {
-					const p = b.dataset.setDesign;
-					const root = document.documentElement;
-					if (p === "ink") {
-						delete root.dataset.design;
-						localStorage.removeItem("hobo-design");
-					} else {
-						root.dataset.design = p;
-						localStorage.setItem("hobo-design", p);
-					}
-					markCurrent();
-					b.closest("details")?.removeAttribute("open");
-				});
-			}
-			document.addEventListener("click", (e) => {
-				const d = document.querySelector(".palette-picker[open]");
-				if (d && !d.contains(e.target)) d.removeAttribute("open");
-			});
-			document.addEventListener("keydown", (e) => {
-				if (e.key === "Escape")
-					document.querySelector(".palette-picker[open]")?.removeAttribute("open");
 			});
 			for (const [btn, target] of [
 				[".nav-toggle", ".site-nav"],

@@ -46,7 +46,7 @@ const policy: StartFencePolicy = {
 	requiredLabels: ["self-hosted", "trusted-linux-x64"],
 	repositories: [{ id: 101, name: "owner/repository" }],
 };
-const githubJob = {
+const workflowJob = {
 	kind: "github-job",
 	accountId: "hobo-labs",
 	engineId: "gh-actions",
@@ -56,7 +56,7 @@ const githubJob = {
 	jobId: "1",
 	runAttempt: 1,
 };
-const executionKey = { githubJob };
+const executionKey = { workflowJob };
 const payload = {
 	slotId: "slot-1",
 	claimId: "claim-1",
@@ -192,7 +192,7 @@ async function reserve(
 	jobId: string,
 	sequence: number,
 ) {
-	const key = { githubJob: { ...githubJob, jobId } };
+	const key = { workflowJob: { ...workflowJob, jobId } };
 	const parsedKey = parseExecutionKey(JSON.stringify(key));
 	await store.intake(
 		parseCiDemand(
@@ -470,7 +470,7 @@ describe("strict start-fence controller", () => {
 		jobs = [{ ...assignedJob }];
 		const forged = {
 			...payload,
-			executionKey: { githubJob: { ...githubJob, jobId: "2" } },
+			executionKey: { workflowJob: { ...workflowJob, jobId: "2" } },
 		};
 		expect((await relay()(request(JSON.stringify(forged)))).status).toBe(403);
 		expect((await relay([])(request(JSON.stringify(payload)))).status).toBe(

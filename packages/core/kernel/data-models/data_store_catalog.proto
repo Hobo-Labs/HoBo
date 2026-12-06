@@ -24,7 +24,7 @@ message DataStoreCatalogClaimRecord {
 }
 
 message DataStoreCatalogEntryRecord {
-  string provider = 1;   // a data-store provider id, e.g. aws-aurora-postgres
+  string provider = 1;
   string vendor = 2;
   string product = 3;
   string management = 4; // managed | self-hosted

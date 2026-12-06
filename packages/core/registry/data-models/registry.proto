@@ -4,7 +4,7 @@ package hobo.registry;
 
 // Wire shapes for the @hobo/registry catalog service:
 // the untrusted bundle manifest the ingest boundary parses, the
-// registry.BundleImported fact body it produces, the SLSA-shaped provenance
+
 // statement the verifier consumes, and the search-index entry the pure
 // in-memory index ranks. Design-time contract artifacts.
 
@@ -42,7 +42,7 @@ message ProvenancePredicate {
   string build_type = 2;
 }
 
-// SLSA-shaped in-toto statement: subject digests + provenance predicate.
+
 message ProvenanceStatement {
   string statement_type = 1; // https://in-toto.io/Statement/v1 (wire field `_type`)
   repeated ProvenanceSubject subject = 2;

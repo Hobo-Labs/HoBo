@@ -18,29 +18,12 @@ import {
 } from "./steps.js";
 import { stepView } from "./view.js";
 
-// The connect page a lifecycle opens (`hobo ci up`, `hobo cd up`): a loopback
-// server that renders the current step's composed spec and turns the page's
-// actions into flow transitions. The flow is the authority: the page can only
-// ask for one of three actions, and only the flow moves the step.
-//
-// - Bound to 127.0.0.1 on an ephemeral port, under an unguessable per-session
-//   path (`/s/<token>/`). A request outside it is a 404.
-// - A provider redirect (GitHub's App manifest POST, Vercel's authorize URL)
-//   is a *directive* the flow returns; the browser follows it and the provider
-//   sends the browser back to `/s/<token>/callback`, which the flow handles.
-// - No secret value is ever in a response: steps carry store references only.
-// - CSP: scripts and connections are 'self' only. Inline *styles* are allowed
-//   for component positioning, and images may be data: URIs because
-//   vercel-labs/ui's web.css draws its icons as inline SVG masks; the page
-//   renders no untrusted content.
-
 /** What a flow asks the browser to do next, beside the new step. */
 // domain-view: narrowed union of BrowserDirectiveRecord in data-models/connect_ui.proto.
 export type BrowserDirective =
 	| { readonly kind: "none" }
 	| { readonly kind: "navigate"; readonly url: string }
 	| {
-			/** An auto-submitting form POST (GitHub's App manifest flow). */
 			readonly kind: "post";
 			readonly url: string;
 			readonly fields: Readonly<Record<string, string>>;
@@ -52,6 +35,7 @@ export interface FlowTransition {
 }
 
 export interface ConnectFlow {
+	readonly formPostOrigins?: readonly string[];
 	readonly initial: ConnectStep;
 	/** Decide a page action. Unknown params must be refused by the flow. */
 	readonly onAction: (
@@ -72,12 +56,7 @@ export interface ConnectPageOptions {
 	readonly assetsDir?: string;
 	readonly host?: "127.0.0.1";
 	readonly port?: number;
-	/**
-	 * A provider that only redirects to a pre-registered URL (a Vercel
-	 * Integration's Redirect URL) cannot reach the per-session path. This
-	 * fixed path (`/vercel/callback`) is routed to the same callback, so the
-	 * flow's own state check is what protects it; use it with a fixed `port`.
-	 */
+	readonly formPostOrigins?: readonly string[];
 	readonly callbackPath?: string;
 }
 
@@ -108,14 +87,14 @@ function send(
 	status: number,
 	type: string,
 	body: string | Buffer,
+	formAction = "'none'",
 ): void {
 	res.writeHead(status, {
 		"content-type": type,
 		"cache-control": "no-store",
 		"x-content-type-options": "nosniff",
 		"referrer-policy": "no-referrer",
-		"content-security-policy":
-			"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action https://github.com; frame-ancestors 'none'",
+		"content-security-policy": `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action ${formAction}; frame-ancestors 'none'`,
 	});
 	res.end(body);
 }
@@ -181,6 +160,20 @@ export function renderConnectPageShell(base: string): string {
 export async function startConnectPage(
 	options: ConnectPageOptions,
 ): Promise<ConnectPage> {
+	const formOrigins = new Set(
+		(options.formPostOrigins ?? options.flow.formPostOrigins ?? []).map(
+			(configured) => {
+				const url = new URL(configured);
+				if (
+					url.protocol !== "https:" ||
+					configured !== url.origin ||
+					!/^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])$/u.test(url.hostname)
+				)
+					throw new Error("A form destination must be an HTTPS origin.");
+				return url.origin;
+			},
+		),
+	);
 	const token = randomBytes(24).toString("base64url");
 	const base = `/s/${token}/`;
 	const assetsDir = options.assetsDir ?? DEFAULT_ASSETS;
@@ -209,6 +202,15 @@ export async function startConnectPage(
 			if (isTerminalStep(step)) return;
 			try {
 				const result = await run();
+				if (result.directive?.kind === "post") {
+					const target = new URL(result.directive.url);
+					if (
+						!formOrigins.has(target.origin) ||
+						target.username ||
+						target.password
+					)
+						throw new Error("Unregistered form destination.");
+				}
 				step = result.step;
 				directive = result.directive ?? { kind: "none" };
 			} catch {
@@ -255,6 +257,7 @@ export async function startConnectPage(
 					200,
 					"text/html; charset=utf-8",
 					renderConnectPageShell(base),
+					[...formOrigins].join(" ") || "'none'",
 				);
 			if (
 				req.method === "GET" &&

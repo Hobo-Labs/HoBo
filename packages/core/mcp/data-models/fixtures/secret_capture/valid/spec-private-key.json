@@ -1,7 +1,7 @@
 {
-	"name": "HOBO_CI_GITHUB_APP_PRIVATE_KEY",
+	"name": "HOBO_CI_WEBHOOK_PRIVATE_KEY",
 	"target": "runtime",
-	"label": "GitHub App private key (PEM)",
+	"label": "Webhook private key (PEM)",
 	"purpose": "The relay signs GitHub App installation tokens with it.",
 	"minBytes": 1500,
 	"maxBytes": 32768,

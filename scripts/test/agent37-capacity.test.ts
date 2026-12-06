@@ -11,7 +11,7 @@ import {
 	type RunnerTierState,
 	selectRunnerTier,
 	selectRunnerVerification,
-} from "../../packages/ci/core/src/runner-routing/tiers.ts";
+} from "../../packages/providers/ci/runner-catalog/src/runner-tiers.ts";
 import {
 	planRunnerVerification,
 	readRunnerOverflowPolicy,
@@ -149,34 +149,20 @@ describe("agent37 pool capacity, pure", () => {
 });
 
 describe("the agent37 fleet overflow backend", () => {
-	it("spills to arc and a local box before the rented pool, and to it before hosted", () => {
-		const arc: RunnerTierState = {
-			id: "ci:arc",
-			backend: "arc",
-			enabled: true,
-			runsOn: "hobo-arc",
-			freeSlots: 1,
-		};
-		const local: RunnerTierState = {
-			id: "local",
-			backend: "local",
-			enabled: true,
-			runsOn: "hobo-local-host",
-			freeSlots: 1,
-		};
-		const github: RunnerTierState = {
-			id: "github",
-			backend: "github",
-			enabled: true,
-			runsOn: "ubuntu-24.04",
-			freeSlots: 1,
-		};
-		const choose = (candidates: readonly RunnerTierState[]) =>
-			selectRunnerTier({ members: candidates, currentLabels: [] });
-		assert.deepEqual(choose([pool(), arc, local, github])?.backend, "arc");
-		assert.deepEqual(choose([pool(), local, github])?.backend, "local");
-		assert.deepEqual(choose([pool(), github])?.backend, "agent37");
-		assert.deepEqual(choose([github])?.backend, "github");
+	it("requires the routing decision to select an available member", () => {
+		const available = pool();
+		assert.equal(
+			selectRunnerTier({ members: [available], currentLabels: [] }),
+			undefined,
+		);
+		assert.equal(
+			selectRunnerTier({
+				members: [available],
+				currentLabels: [],
+				selectedMemberId: available.id,
+			})?.memberId,
+			available.id,
+		);
 	});
 
 	it("keeps a job already bound to the pool's label on it, never re-relayed to hobo", () => {
@@ -199,7 +185,7 @@ describe("the agent37 fleet overflow backend", () => {
 		);
 	});
 
-	it("offers a healthy agent37 member for verification before hosted compute", () => {
+	it("uses the explicitly selected healthy agent37 member for verification", () => {
 		const choice = selectRunnerVerification({
 			members: [
 				{
@@ -220,6 +206,7 @@ describe("the agent37 fleet overflow backend", () => {
 			],
 			unknownMembers: [],
 			localSignoffEnabled: false,
+			selectedMemberId: "ci:agent37-runners",
 		});
 		assert.equal(choice.kind, "runner");
 		assert.deepEqual(
@@ -291,13 +278,13 @@ describe("the PR batch spill to agent37", () => {
 		return observer;
 	};
 
-	it("takes the batch on the committed pool when the fleet claim fails", async () => {
+	it("takes the batch on the committed pool only with its own claim", async () => {
 		const observed: Parameters<Agent37PoolObserver>[0][] = [];
 		const decision = await main([], env, {
 			routingConfig: committedText,
 			eventPayload: sameRepositoryPullRequest,
 			fetch: refusesEverything,
-			verifyPrBatchCapacity: async () => false,
+			verifyPrBatchCapacity: async (scope) => scope.runner === "hobo-agent37",
 			observeAgent37Pool: observerOf({ activeRunners: 1 }, observed),
 		});
 		assert.deepEqual(
@@ -307,7 +294,7 @@ describe("the PR batch spill to agent37", () => {
 		assert.equal(decision.slip?.kind, "unasked");
 		assert.match(
 			decision.reason,
-			/no verified fleet capacity and Broker claim; the agent37 external pool hobo-agent37 reports 7 free runner\(s\)/u,
+			/agent37 pool hobo-agent37 has 7 free runner\(s\) and an independently verified Broker claim/u,
 		);
 		assert.deepEqual(observed, [
 			{
@@ -318,7 +305,7 @@ describe("the PR batch spill to agent37", () => {
 		]);
 	});
 
-	it("spills without any verifier installed, and writes runner, tier and shard outputs", async () => {
+	it("uses verified public compute when no funding verifier is installed", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "agent37-spill-"));
 		try {
 			const output = join(dir, "output");
@@ -329,14 +316,14 @@ describe("the PR batch spill to agent37", () => {
 				{
 					routingConfig: committedText,
 					eventPayload: sameRepositoryPullRequest,
-					fetch: refusesEverything,
+					fetch: readPublic,
 					observeAgent37Pool: observerOf(idle),
 				},
 			);
-			assert.equal(decision.runner, "hobo-agent37");
+			assert.equal(decision.runner, "ubuntu-24.04");
 			assert.equal(
 				readFileSync(output, "utf8"),
-				"box_runner=\nrunner=hobo-agent37\ntier=agent37\nshard_runner=hobo-agent37\n",
+				"box_runner=\nrunner=ubuntu-24.04\ntier=github\nshard_runner=ubuntu-24.04\n",
 			);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
@@ -413,12 +400,12 @@ describe("the PR batch spill to agent37", () => {
 		}
 	});
 
-	it("still spills when a fleet answer arrives after the decision expires", async () => {
+	it("does not admit a pool when its claim expires during verification", async () => {
 		let clock = 1_000;
 		const decision = await main([], env, {
 			routingConfig: committedText,
 			eventPayload: sameRepositoryPullRequest,
-			fetch: refusesEverything,
+			fetch: readPublic,
 			now: () => clock,
 			verifyPrBatchCapacity: async (scope) => {
 				clock = scope.decisionDeadlineMs;
@@ -428,7 +415,7 @@ describe("the PR batch spill to agent37", () => {
 		});
 		assert.deepEqual(
 			[decision.tier, decision.runner],
-			["agent37", "hobo-agent37"],
+			["github", "ubuntu-24.04"],
 		);
 	});
 
@@ -466,7 +453,7 @@ describe("the PR batch spill to agent37", () => {
 		assert.deepEqual([decision.tier, decision.runner], ["fleet", "hobo"]);
 	});
 
-	it("leaves trunk events on the queue rule, which weighs no external pool", async () => {
+	it("keeps ordinary trunk routing without a current slip on GitHub-hosted", async () => {
 		const lines: string[] = [];
 		const log = console.log;
 		console.log = (...parts: unknown[]) => {
@@ -492,14 +479,18 @@ describe("the PR batch spill to agent37", () => {
 				},
 			);
 			assert.deepEqual(
-				[decision.tier, decision.runner, fleetLabelFor("push")],
-				["github", "ubuntu-24.04", "hobo-trunk"],
+				[decision.tier, decision.runner, decision.refusedBy],
+				["github", "ubuntu-24.04", "slip"],
+			);
+			assert.equal(
+				fleetLabelFor("push", committedRouting!.labels),
+				"hobo-trunk",
 			);
 		} finally {
 			console.log = log;
 		}
 		assert.equal(observed, 0);
-		assert.ok(lines.some((line) => line.includes("hobo-ci-route-fallback")));
+		assert.ok(lines.some((line) => line.includes("hobo-ci-route")));
 	});
 
 	it("does not re-ask the batch path when the run asks again with its own jobs", async () => {
@@ -520,7 +511,10 @@ describe("the PR batch spill to agent37", () => {
 				},
 			},
 		);
-		assert.notEqual(decision.tier, "agent37");
+		assert.deepEqual(
+			[decision.tier, decision.runner],
+			["github", "ubuntu-24.04"],
+		);
 		assert.equal(observed, 0);
 	});
 
@@ -539,8 +533,13 @@ describe("the PR batch spill to agent37", () => {
 		);
 	});
 
-	it("spills only through committed external pools, in committed order", async () => {
+	it("chooses an available committed pool with a matching claim", async () => {
 		const project = JSON.parse(committedText);
+		project.environments.ci.policy.providers.push({
+			kind: "agent37",
+			runsOn: "hobo-agent37-fast",
+			enabled: true,
+		});
 		project.runnerRouting.externalPools = [
 			{
 				labels: ["hobo-agent37"],
@@ -557,14 +556,62 @@ describe("the PR batch spill to agent37", () => {
 			routingConfig: JSON.stringify(project),
 			eventPayload: sameRepositoryPullRequest,
 			fetch: refusesEverything,
-			verifyPrBatchCapacity: async () => false,
+			verifyPrBatchCapacity: async (scope) =>
+				scope.runner === "hobo-agent37-fast",
 			observeAgent37Pool: observerOf({ activeRunners: 1 }),
 		});
 		assert.deepEqual(
 			[decision.tier, decision.runner],
 			["agent37", "hobo-agent37-fast"],
 		);
-		assert.match(decision.reason, /reports 1 free runner\(s\)/u);
+		assert.match(decision.reason, /has 1 free runner\(s\)/u);
+	});
+
+	it("chooses between funded pools independently of configuration order", async () => {
+		const project = JSON.parse(committedText);
+		project.environments.ci.policy.providers.push({
+			kind: "agent37",
+			runsOn: "hobo-agent37-fast",
+			enabled: true,
+		});
+		project.runnerRouting.externalPools = [
+			{ labels: ["hobo-agent37"], runnerNamePrefix: "a-", maxRunners: 8 },
+			{ labels: ["hobo-agent37-fast"], runnerNamePrefix: "b-", maxRunners: 4 },
+		];
+		const pick = () =>
+			main([], env, {
+				routingConfig: JSON.stringify(project),
+				eventPayload: sameRepositoryPullRequest,
+				fetch: refusesEverything,
+				verifyPrBatchCapacity: async (scope) =>
+					scope.runner.startsWith("hobo-agent37"),
+				observeAgent37Pool: observerOf(idle),
+			});
+		const first = await pick();
+		project.runnerRouting.externalPools.reverse();
+		const second = await pick();
+		assert.equal(first.runner, second.runner);
+		assert.equal(first.tier, "agent37");
+	});
+
+	it("does not infer a provider for an undeclared external pool", async () => {
+		const project = JSON.parse(committedText);
+		project.runnerRouting.externalPools = [
+			{ labels: ["unlisted"], runnerNamePrefix: "u-", maxRunners: 2 },
+		];
+		let observed = false;
+		const decision = await main([], env, {
+			routingConfig: JSON.stringify(project),
+			eventPayload: sameRepositoryPullRequest,
+			fetch: readPublic,
+			verifyPrBatchCapacity: async (scope) => scope.runner === "unlisted",
+			observeAgent37Pool: async () => {
+				observed = true;
+				return idle;
+			},
+		});
+		assert.equal(decision.tier, "github");
+		assert.equal(observed, false);
 	});
 
 	it("uses verified public compute for fork, missing, or malformed PR evidence", async () => {
@@ -723,7 +770,7 @@ describe("the signoff inventory over the agent37 provider", () => {
 
 describe("the signoff plan over agent37 inventory", () => {
 	const now = Date.parse("2026-11-16T18:00:00Z");
-	const settings = { ...routeSettings(undefined), localRunner: true };
+	const settings = { ...routeSettings(committedRouting), localRunner: true };
 	const members = readRunnerOverflowPolicy(committedText);
 	assert.ok(members);
 	const seenJob = (
@@ -766,9 +813,8 @@ describe("the signoff plan over agent37 inventory", () => {
 			{ labels: ["ubuntu-24.04"], started: true },
 		]);
 		assert.deepEqual(choice, {
-			kind: "runner",
-			tier: "github",
-			runner: "ubuntu-24.04",
+			kind: "wait",
+			reason: "availability-unknown",
 		});
 	});
 
@@ -816,6 +862,7 @@ describe("the route notice records the spill", () => {
 				fetch: async () => {
 					throw new Error("unexpected read");
 				},
+				verifyPrBatchCapacity: async (scope) => scope.runner === "hobo-agent37",
 				observeAgent37Pool: async () => ({ activeRunners: 0 }),
 			});
 			assert.equal(decision.tier, "agent37");

@@ -3,18 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
 	createCloudNativeRuntimeCatalogEntry,
 	createLocalRuntimeCatalogEntry,
-	createOciProviderCatalogEntry,
 	createOciRuntimeCatalogEntry,
 	createRuntimeInstallableFactory,
 	createWasmRuntimeCatalogEntry,
-	createWasmSandboxCatalogEntry,
 	hostToRuntimeInstallId,
-	OCI_PROVIDER_ID,
 	providerIdToHost,
 	RUNTIME_INSTALL_IDS,
 	RUNTIME_PROVIDER_IDS,
 	runtimeInstallIdToHost,
-	WASM_SANDBOX_PROVIDER_ID,
 } from "../src/runtime-catalog.js";
 
 const portsOf = (entry: { capabilities: readonly { port: string }[] }) =>
@@ -48,12 +44,10 @@ describe("install ids and component hosts", () => {
 		}
 	});
 
-	it("falls through to cloud-native for an unrecognised host", () => {
-		// SAFETY: deliberately outside ComponentHostKind; only a value that
-		// bypassed the type reaches the last arm, and this pins what it does.
-		expect(hostToRuntimeInstallId("something-else" as never)).toBe(
-			"runtime-cloud-native",
-		);
+	it("refuses an unsupported input to hostToRuntimeInstallId", () => {
+		expect(() => {
+			hostToRuntimeInstallId("something-else");
+		}).toThrow(TypeError);
 	});
 });
 
@@ -67,14 +61,13 @@ describe("provider ids and component hosts", () => {
 		);
 	});
 
-	it("accepts the broker's wasm sandbox and oci provider ids", () => {
-		expect(providerIdToHost(WASM_SANDBOX_PROVIDER_ID)).toBe("wasm");
-		expect(providerIdToHost(OCI_PROVIDER_ID)).toBe("oci");
-	});
-
-	it("accepts the bare and broker spellings of local", () => {
-		expect(providerIdToHost("local")).toBe("local");
-		expect(providerIdToHost("@hobo/provider-local-host")).toBe("local");
+	it.each([
+		"@hobo/provider-wasm-sandbox",
+		"@hobo/provider-oci",
+		"local",
+		"@hobo/provider-local-host",
+	])("ignores identities outside the runtime catalog (%s)", (provider) => {
+		expect(providerIdToHost(provider)).toBeUndefined();
 	});
 
 	it("answers undefined for a provider that is not a runtime host", () => {
@@ -96,18 +89,11 @@ describe("the catalog entries themselves", () => {
 		);
 	});
 
-	it("registers the broker provider entries under their own ids", () => {
-		expect(createWasmSandboxCatalogEntry().id).toBe(WASM_SANDBOX_PROVIDER_ID);
-		expect(createOciProviderCatalogEntry().id).toBe(OCI_PROVIDER_ID);
-	});
-
 	it("round-trips every entry id back to a host", () => {
 		for (const entry of [
 			createLocalRuntimeCatalogEntry(),
 			createWasmRuntimeCatalogEntry(),
-			createWasmSandboxCatalogEntry(),
 			createOciRuntimeCatalogEntry(),
-			createOciProviderCatalogEntry(),
 			createCloudNativeRuntimeCatalogEntry(),
 		]) {
 			expect(providerIdToHost(entry.id)).toBeDefined();
@@ -136,12 +122,6 @@ describe("the catalog entries themselves", () => {
 			"hobo:runtime-host",
 			"*",
 		]);
-	});
-
-	it("gives the sandbox alias the same ports as the wasm runtime", () => {
-		expect(portsOf(createWasmSandboxCatalogEntry())).toEqual(
-			portsOf(createWasmRuntimeCatalogEntry()),
-		);
 	});
 
 	it("builds a fresh entry each call", () => {
@@ -173,10 +153,9 @@ describe("selecting a factory by install id", () => {
 		}
 	});
 
-	it("silently yields cloud-native for an id it does not recognise", () => {
-		// SAFETY: deliberately outside RuntimeInstallId, for the reason above.
-		expect(
-			createRuntimeInstallableFactory("runtime-nonesuch" as never)().id,
-		).toBe(RUNTIME_PROVIDER_IDS["cloud-native"]);
+	it("refuses an unsupported input to createRuntimeInstallableFactory", () => {
+		expect(() => {
+			createRuntimeInstallableFactory("runtime-nonesuch");
+		}).toThrow(TypeError);
 	});
 });

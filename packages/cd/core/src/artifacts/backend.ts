@@ -1,4 +1,4 @@
-import type { ArtifactStoreConfig, Digest } from "../ports.js";
+import type { Digest } from "../ports.js";
 
 export type BlobMeta = Readonly<{
 	mediaType: string;
@@ -8,7 +8,7 @@ export type BlobMeta = Readonly<{
 export type WriteOutcome = "created" | "exists";
 
 export interface BlobBackend {
-	readonly name: ArtifactStoreConfig["backend"];
+	readonly name: string;
 	readonly maxBlobBytes: number;
 	write(
 		digest: Digest,

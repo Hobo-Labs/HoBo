@@ -29,6 +29,7 @@ export type AvailabilityQuote =
 	| {
 			readonly ok: true;
 			readonly quote: QuoteVector;
+			readonly scenario: QuoteScenario;
 			readonly source: "developer-supplied";
 			readonly modelId: string;
 			readonly revision: string;
@@ -348,6 +349,7 @@ export function quoteAvailablePricing(
 	return {
 		ok: true,
 		quote,
+		scenario,
 		source: "developer-supplied",
 		modelId: scope.modelId,
 		revision: scope.revision,

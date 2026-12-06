@@ -1,0 +1,7 @@
+{
+	"id": "peer-1",
+	"name": "j1",
+	"ip": "100.64.0.5",
+	"connected": true,
+	"dnsLabel": "j1.nb.local"
+}

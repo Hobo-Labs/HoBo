@@ -11,15 +11,12 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file policy.proto.
  */
 export const file_policy: GenFile = /*@__PURE__*/
-  fileDesc("Cgxwb2xpY3kucHJvdG8SB2hvYm8uY2kiZwoaQ2lQb2xpY3lLdWJlcm5ldGVzU2NhbGVTZXQSDAoEbmFtZRgBIAEoCRITCgttaW5fcnVubmVycxgCIAEoDRITCgttYXhfcnVubmVycxgDIAEoDRIRCgluYW1lc3BhY2UYBCABKAkiJAoUQ2lQb2xpY3lEYWdnZXJFbmdpbmUSDAoEbmFtZRgBIAEoCSJAChNDaVBvbGljeUFnZW50MzdTaXplEgsKA2NwdRgBIAEoDRIOCgZtZW1vcnkYAiABKA0SDAoEZGlzaxgDIAEoDSInChZDaVBvbGljeUFnZW50MzdOZXR3b3JrEg0KBWFsbG93GAEgAygJIlsKFUNpUG9saWN5QWdlbnQzN0J1ZGdldBIUCgxsaW1pdF9taWNyb3MYASABKAESDgoGcGVyaW9kGAIgASgJEhwKFG1heF9jcmVhdGVzX3Blcl9ob3VyGAMgASgNIt8CChNDaVBvbGljeUFnZW50MzdQb29sEhEKCW1pbl9ib3hlcxgBIAEoDRIRCgltYXhfYm94ZXMYAiABKA0SDAoEdHlwZRgDIAEoCRIqCgRzaXplGAQgASgLMhwuaG9iby5jaS5DaVBvbGljeUFnZW50MzdTaXplEg4KBnJlZ2lvbhgFIAEoCRIQCgh0ZW1wbGF0ZRgGIAEoCRIYChBpZGxlX3R0bF9zZWNvbmRzGAcgASgNEhsKE2pvYl90aW1lb3V0X3NlY29uZHMYCCABKA0SDgoGbGFiZWxzGAkgAygJEjAKB25ldHdvcmsYCiABKAsyHy5ob2JvLmNpLkNpUG9saWN5QWdlbnQzN05ldHdvcmsSLgoGYnVkZ2V0GAsgASgLMh4uaG9iby5jaS5DaVBvbGljeUFnZW50MzdCdWRnZXQSHQoVYWxsb3dfYWJvdmVfZnJlZV90aWVyGAwgASgIIp0CChBDaVBvbGljeVByb3ZpZGVyEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSFgoOY29ubmVjdGlvbl9yZWYYAyABKAkSDwoHcnVuc19vbhgEIAEoCRIPCgdlbmFibGVkGAUgASgIEjgKCXNjYWxlX3NldBgGIAEoCzIjLmhvYm8uY2kuQ2lQb2xpY3lLdWJlcm5ldGVzU2NhbGVTZXRIABIvCgZlbmdpbmUYByABKAsyHS5ob2JvLmNpLkNpUG9saWN5RGFnZ2VyRW5naW5lSAASLAoEcG9vbBgJIAEoCzIcLmhvYm8uY2kuQ2lQb2xpY3lBZ2VudDM3UG9vbEgAEhAKCGxvY2F0aW9uGAggASgJQgoKCGNhcGFjaXR5Ij8KDENpUG9saWN5UG9vbBINCgVsYWJlbBgBIAEoCRIKCgJvcxgCIAEoCRIUCgxhcmNoaXRlY3R1cmUYAyABKAkiagoOQ2lQb2xpY3lCdWRnZXQSDQoFc2NvcGUYASABKAkSEAoIY3VycmVuY3kYAiABKAkSFAoMbGltaXRfbWljcm9zGAMgASgBEg4KBnBlcmlvZBgEIAEoCRIRCgl0aW1lX3pvbmUYBSABKAkiNAoRQ2lQb2xpY3lUaHJlc2hvbGQSEAoIZnJhY3Rpb24YASABKAESDQoFYWxsb3cYAiADKAkiXQoPQ2lQb2xpY3lSb3V0aW5nEhAKCHN0cmF0ZWd5GAEgASgJEhwKFG5vX2VsaWdpYmxlX3Byb3ZpZGVyGAIgASgJEhoKEnVua25vd25fYWxsb2NhdGlvbhgDIAEoCSK/AgoPRGVzaXJlZENpUG9saWN5EhIKCmFjY291bnRfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEiMKBHBvb2wYAyABKAsyFS5ob2JvLmNpLkNpUG9saWN5UG9vbBIsCglwcm92aWRlcnMYBCADKAsyGS5ob2JvLmNpLkNpUG9saWN5UHJvdmlkZXISJwoGYnVkZ2V0GAUgASgLMhcuaG9iby5jaS5DaVBvbGljeUJ1ZGdldBIpCgdyb3V0aW5nGAYgASgLMhguaG9iby5jaS5DaVBvbGljeVJvdXRpbmcSLgoKdGhyZXNob2xkcxgHIAMoCzIaLmhvYm8uY2kuQ2lQb2xpY3lUaHJlc2hvbGQSLgoNYnVkZ2V0X3BvbGljeRgIIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3RiBnByb3RvMw", [file_google_protobuf_struct]);
+  fileDesc("Cgxwb2xpY3kucHJvdG8SB2hvYm8uY2kiXwoSQ2lQcm92aWRlclNjYWxlU2V0EgwKBG5hbWUYASABKAkSEwoLbWluX3J1bm5lcnMYAiABKA0SEwoLbWF4X3J1bm5lcnMYAyABKA0SEQoJbmFtZXNwYWNlGAQgASgJIiAKEENpUHJvdmlkZXJFbmdpbmUSDAoEbmFtZRgBIAEoCSI/ChJDaVByb3ZpZGVyUG9vbFNpemUSCwoDY3B1GAEgASgNEg4KBm1lbW9yeRgCIAEoDRIMCgRkaXNrGAMgASgNIiYKFUNpUHJvdmlkZXJQb29sTmV0d29yaxINCgVhbGxvdxgBIAMoCSJaChRDaVByb3ZpZGVyUG9vbEJ1ZGdldBIUCgxsaW1pdF9taWNyb3MYASABKAESDgoGcGVyaW9kGAIgASgJEhwKFG1heF9jcmVhdGVzX3Blcl9ob3VyGAMgASgNIt0CChRDaVByb3ZpZGVyV29ya2VyUG9vbBIRCgltaW5fYm94ZXMYASABKA0SEQoJbWF4X2JveGVzGAIgASgNEgwKBHR5cGUYAyABKAkSKQoEc2l6ZRgEIAEoCzIbLmhvYm8uY2kuQ2lQcm92aWRlclBvb2xTaXplEg4KBnJlZ2lvbhgFIAEoCRIQCgh0ZW1wbGF0ZRgGIAEoCRIYChBpZGxlX3R0bF9zZWNvbmRzGAcgASgNEhsKE2pvYl90aW1lb3V0X3NlY29uZHMYCCABKA0SDgoGbGFiZWxzGAkgAygJEi8KB25ldHdvcmsYCiABKAsyHi5ob2JvLmNpLkNpUHJvdmlkZXJQb29sTmV0d29yaxItCgZidWRnZXQYCyABKAsyHS5ob2JvLmNpLkNpUHJvdmlkZXJQb29sQnVkZ2V0Eh0KFWFsbG93X2Fib3ZlX2ZyZWVfdGllchgMIAEoCCK9AgoQQ2lQb2xpY3lQcm92aWRlchIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhYKDmNvbm5lY3Rpb25fcmVmGAMgASgJEg8KB3J1bnNfb24YBCABKAkSDwoHZW5hYmxlZBgFIAEoCBIwCglzY2FsZV9zZXQYBiABKAsyGy5ob2JvLmNpLkNpUHJvdmlkZXJTY2FsZVNldEgAEisKBmVuZ2luZRgHIAEoCzIZLmhvYm8uY2kuQ2lQcm92aWRlckVuZ2luZUgAEi0KBHBvb2wYCSABKAsyHS5ob2JvLmNpLkNpUHJvdmlkZXJXb3JrZXJQb29sSAASEAoIbG9jYXRpb24YCCABKAkSKQoIc2V0dGluZ3MYCiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0QgoKCGNhcGFjaXR5Ij8KDENpUG9saWN5UG9vbBINCgVsYWJlbBgBIAEoCRIKCgJvcxgCIAEoCRIUCgxhcmNoaXRlY3R1cmUYAyABKAkiagoOQ2lQb2xpY3lCdWRnZXQSDQoFc2NvcGUYASABKAkSEAoIY3VycmVuY3kYAiABKAkSFAoMbGltaXRfbWljcm9zGAMgASgBEg4KBnBlcmlvZBgEIAEoCRIRCgl0aW1lX3pvbmUYBSABKAkiNAoRQ2lQb2xpY3lUaHJlc2hvbGQSEAoIZnJhY3Rpb24YASABKAESDQoFYWxsb3cYAiADKAkiXQoPQ2lQb2xpY3lSb3V0aW5nEhAKCHN0cmF0ZWd5GAEgASgJEhwKFG5vX2VsaWdpYmxlX3Byb3ZpZGVyGAIgASgJEhoKEnVua25vd25fYWxsb2NhdGlvbhgDIAEoCSK/AgoPRGVzaXJlZENpUG9saWN5EhIKCmFjY291bnRfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEiMKBHBvb2wYAyABKAsyFS5ob2JvLmNpLkNpUG9saWN5UG9vbBIsCglwcm92aWRlcnMYBCADKAsyGS5ob2JvLmNpLkNpUG9saWN5UHJvdmlkZXISJwoGYnVkZ2V0GAUgASgLMhcuaG9iby5jaS5DaVBvbGljeUJ1ZGdldBIpCgdyb3V0aW5nGAYgASgLMhguaG9iby5jaS5DaVBvbGljeVJvdXRpbmcSLgoKdGhyZXNob2xkcxgHIAMoCzIaLmhvYm8uY2kuQ2lQb2xpY3lUaHJlc2hvbGQSLgoNYnVkZ2V0X3BvbGljeRgIIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3RiBnByb3RvMw", [file_google_protobuf_struct]);
 
 /**
- * Kubernetes only: an ARC AutoscalingRunnerSet that HoBo thinly reconciles.
- * `name` is the AutoscalingRunnerSet `runnerScaleSetName`. HoBo never installs ARC.
- *
- * @generated from message hobo.ci.CiPolicyKubernetesScaleSet
+ * @generated from message hobo.ci.CiProviderScaleSet
  */
-export type CiPolicyKubernetesScaleSet = Message<"hobo.ci.CiPolicyKubernetesScaleSet"> & {
+export type CiProviderScaleSet = Message<"hobo.ci.CiProviderScaleSet"> & {
   /**
    * @generated from field: string name = 1;
    */
@@ -42,18 +39,16 @@ export type CiPolicyKubernetesScaleSet = Message<"hobo.ci.CiPolicyKubernetesScal
 };
 
 /**
- * Describes the message hobo.ci.CiPolicyKubernetesScaleSet.
- * Use `create(CiPolicyKubernetesScaleSetSchema)` to create a new message.
+ * Describes the message hobo.ci.CiProviderScaleSet.
+ * Use `create(CiProviderScaleSetSchema)` to create a new message.
  */
-export const CiPolicyKubernetesScaleSetSchema: GenMessage<CiPolicyKubernetesScaleSet> = /*@__PURE__*/
+export const CiProviderScaleSetSchema: GenMessage<CiProviderScaleSet> = /*@__PURE__*/
   messageDesc(file_policy, 0);
 
 /**
- * Kubernetes only: a Dagger Engine HoBo checks for readiness. HoBo never installs it.
- *
- * @generated from message hobo.ci.CiPolicyDaggerEngine
+ * @generated from message hobo.ci.CiProviderEngine
  */
-export type CiPolicyDaggerEngine = Message<"hobo.ci.CiPolicyDaggerEngine"> & {
+export type CiProviderEngine = Message<"hobo.ci.CiProviderEngine"> & {
   /**
    * @generated from field: string name = 1;
    */
@@ -61,16 +56,16 @@ export type CiPolicyDaggerEngine = Message<"hobo.ci.CiPolicyDaggerEngine"> & {
 };
 
 /**
- * Describes the message hobo.ci.CiPolicyDaggerEngine.
- * Use `create(CiPolicyDaggerEngineSchema)` to create a new message.
+ * Describes the message hobo.ci.CiProviderEngine.
+ * Use `create(CiProviderEngineSchema)` to create a new message.
  */
-export const CiPolicyDaggerEngineSchema: GenMessage<CiPolicyDaggerEngine> = /*@__PURE__*/
+export const CiProviderEngineSchema: GenMessage<CiProviderEngine> = /*@__PURE__*/
   messageDesc(file_policy, 1);
 
 /**
- * @generated from message hobo.ci.CiPolicyAgent37Size
+ * @generated from message hobo.ci.CiProviderPoolSize
  */
-export type CiPolicyAgent37Size = Message<"hobo.ci.CiPolicyAgent37Size"> & {
+export type CiProviderPoolSize = Message<"hobo.ci.CiProviderPoolSize"> & {
   /**
    * @generated from field: uint32 cpu = 1;
    */
@@ -88,16 +83,16 @@ export type CiPolicyAgent37Size = Message<"hobo.ci.CiPolicyAgent37Size"> & {
 };
 
 /**
- * Describes the message hobo.ci.CiPolicyAgent37Size.
- * Use `create(CiPolicyAgent37SizeSchema)` to create a new message.
+ * Describes the message hobo.ci.CiProviderPoolSize.
+ * Use `create(CiProviderPoolSizeSchema)` to create a new message.
  */
-export const CiPolicyAgent37SizeSchema: GenMessage<CiPolicyAgent37Size> = /*@__PURE__*/
+export const CiProviderPoolSizeSchema: GenMessage<CiProviderPoolSize> = /*@__PURE__*/
   messageDesc(file_policy, 2);
 
 /**
- * @generated from message hobo.ci.CiPolicyAgent37Network
+ * @generated from message hobo.ci.CiProviderPoolNetwork
  */
-export type CiPolicyAgent37Network = Message<"hobo.ci.CiPolicyAgent37Network"> & {
+export type CiProviderPoolNetwork = Message<"hobo.ci.CiProviderPoolNetwork"> & {
   /**
    * @generated from field: repeated string allow = 1;
    */
@@ -105,16 +100,16 @@ export type CiPolicyAgent37Network = Message<"hobo.ci.CiPolicyAgent37Network"> &
 };
 
 /**
- * Describes the message hobo.ci.CiPolicyAgent37Network.
- * Use `create(CiPolicyAgent37NetworkSchema)` to create a new message.
+ * Describes the message hobo.ci.CiProviderPoolNetwork.
+ * Use `create(CiProviderPoolNetworkSchema)` to create a new message.
  */
-export const CiPolicyAgent37NetworkSchema: GenMessage<CiPolicyAgent37Network> = /*@__PURE__*/
+export const CiProviderPoolNetworkSchema: GenMessage<CiProviderPoolNetwork> = /*@__PURE__*/
   messageDesc(file_policy, 3);
 
 /**
- * @generated from message hobo.ci.CiPolicyAgent37Budget
+ * @generated from message hobo.ci.CiProviderPoolBudget
  */
-export type CiPolicyAgent37Budget = Message<"hobo.ci.CiPolicyAgent37Budget"> & {
+export type CiProviderPoolBudget = Message<"hobo.ci.CiProviderPoolBudget"> & {
   /**
    * @generated from field: double limit_micros = 1;
    */
@@ -132,16 +127,16 @@ export type CiPolicyAgent37Budget = Message<"hobo.ci.CiPolicyAgent37Budget"> & {
 };
 
 /**
- * Describes the message hobo.ci.CiPolicyAgent37Budget.
- * Use `create(CiPolicyAgent37BudgetSchema)` to create a new message.
+ * Describes the message hobo.ci.CiProviderPoolBudget.
+ * Use `create(CiProviderPoolBudgetSchema)` to create a new message.
  */
-export const CiPolicyAgent37BudgetSchema: GenMessage<CiPolicyAgent37Budget> = /*@__PURE__*/
+export const CiProviderPoolBudgetSchema: GenMessage<CiProviderPoolBudget> = /*@__PURE__*/
   messageDesc(file_policy, 4);
 
 /**
- * @generated from message hobo.ci.CiPolicyAgent37Pool
+ * @generated from message hobo.ci.CiProviderWorkerPool
  */
-export type CiPolicyAgent37Pool = Message<"hobo.ci.CiPolicyAgent37Pool"> & {
+export type CiProviderWorkerPool = Message<"hobo.ci.CiProviderWorkerPool"> & {
   /**
    * @generated from field: uint32 min_boxes = 1;
    */
@@ -158,9 +153,9 @@ export type CiPolicyAgent37Pool = Message<"hobo.ci.CiPolicyAgent37Pool"> & {
   type: string;
 
   /**
-   * @generated from field: hobo.ci.CiPolicyAgent37Size size = 4;
+   * @generated from field: hobo.ci.CiProviderPoolSize size = 4;
    */
-  size?: CiPolicyAgent37Size | undefined;
+  size?: CiProviderPoolSize | undefined;
 
   /**
    * @generated from field: string region = 5;
@@ -188,14 +183,14 @@ export type CiPolicyAgent37Pool = Message<"hobo.ci.CiPolicyAgent37Pool"> & {
   labels: string[];
 
   /**
-   * @generated from field: hobo.ci.CiPolicyAgent37Network network = 10;
+   * @generated from field: hobo.ci.CiProviderPoolNetwork network = 10;
    */
-  network?: CiPolicyAgent37Network | undefined;
+  network?: CiProviderPoolNetwork | undefined;
 
   /**
-   * @generated from field: hobo.ci.CiPolicyAgent37Budget budget = 11;
+   * @generated from field: hobo.ci.CiProviderPoolBudget budget = 11;
    */
-  budget?: CiPolicyAgent37Budget | undefined;
+  budget?: CiProviderPoolBudget | undefined;
 
   /**
    * @generated from field: bool allow_above_free_tier = 12;
@@ -204,10 +199,10 @@ export type CiPolicyAgent37Pool = Message<"hobo.ci.CiPolicyAgent37Pool"> & {
 };
 
 /**
- * Describes the message hobo.ci.CiPolicyAgent37Pool.
- * Use `create(CiPolicyAgent37PoolSchema)` to create a new message.
+ * Describes the message hobo.ci.CiProviderWorkerPool.
+ * Use `create(CiProviderWorkerPoolSchema)` to create a new message.
  */
-export const CiPolicyAgent37PoolSchema: GenMessage<CiPolicyAgent37Pool> = /*@__PURE__*/
+export const CiProviderWorkerPoolSchema: GenMessage<CiProviderWorkerPool> = /*@__PURE__*/
   messageDesc(file_policy, 5);
 
 /**
@@ -246,30 +241,33 @@ export type CiPolicyProvider = Message<"hobo.ci.CiPolicyProvider"> & {
    */
   capacity: {
     /**
-     * @generated from field: hobo.ci.CiPolicyKubernetesScaleSet scale_set = 6;
+     * @generated from field: hobo.ci.CiProviderScaleSet scale_set = 6;
      */
-    value: CiPolicyKubernetesScaleSet;
+    value: CiProviderScaleSet;
     case: "scaleSet";
   } | {
     /**
-     * @generated from field: hobo.ci.CiPolicyDaggerEngine engine = 7;
+     * @generated from field: hobo.ci.CiProviderEngine engine = 7;
      */
-    value: CiPolicyDaggerEngine;
+    value: CiProviderEngine;
     case: "engine";
   } | {
     /**
-     * @generated from field: hobo.ci.CiPolicyAgent37Pool pool = 9;
+     * @generated from field: hobo.ci.CiProviderWorkerPool pool = 9;
      */
-    value: CiPolicyAgent37Pool;
+    value: CiProviderWorkerPool;
     case: "pool";
   } | { case: undefined; value?: undefined };
 
   /**
-   * Vercel only: "vercel", "local" or "remote".
-   *
    * @generated from field: string location = 8;
    */
   location: string;
+
+  /**
+   * @generated from field: google.protobuf.Struct settings = 10;
+   */
+  settings?: JsonObject | undefined;
 };
 
 /**

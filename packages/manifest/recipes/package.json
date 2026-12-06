@@ -22,16 +22,22 @@
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
 		"@hobo/redaction": "workspace:*",
-		"@hobo/manifest-trust": "workspace:*"
+		"@hobo/manifest-trust": "workspace:*",
+		"@hobo/yards": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/data-convex": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@types/node": "^22.15.29",
-		"vitest": "^4.1.9"
+		"vitest": "^4.1.9",
+		"@hobo/cloud-defaults": "workspace:*",
+		"effect": "4.1.4",
+		"@hobo/cloud-cloudflare": "workspace:*",
+		"@hobo/yard-cloudflare": "workspace:*"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",

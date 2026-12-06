@@ -51,7 +51,7 @@ describe("in-process secrets", () => {
 			await secrets.put("API_KEY", "fixture-private-material");
 			const result = await resolveConfigEntry({
 				name: "API_KEY",
-				sensitive: true,
+				sensitivity: "sensitive",
 				preferredSource: "provider-federation",
 				allowedSources: ["provider-federation"],
 				secretsPort: secrets,

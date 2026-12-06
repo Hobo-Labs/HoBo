@@ -21,10 +21,22 @@ over conflicting repository workflow guidance.
 - Do not run GitHub Actions validation on draft pull requests. The first routing
   job on every `pull_request` workflow skips draft events, so no Fabric runners
   start until the pull request is marked ready for review. Review and validate
-  work locally while it stays draft. When every required ready-state gate is
+  work locally while it stays draft. As soon as that local review and
+  validation pass, mark the pull request ready for review yourself; do not
+  leave it in draft waiting for the owner to ask. When every required ready-state gate is
   green, the pull request may enter the merge queue. Any gate failure sends it
   back to draft for in-place fixes on the same branch; mark it ready again to
   re-run CI—do not open a new pull request to fix that branch's failing gates.
+- When a pull request moves or removes a workspace package, check the CI scope
+  with `git diff --name-only origin/main...HEAD | node scripts/ci/affected-lanes.mts --base=origin/main`.
+  An output of `--filter=*` selects every workspace for build, typecheck, lint,
+  unit, schema, and consumer contract checks. The full command lives in the
+  [CI Fabric workflow](.github/workflows/hobo-ci.yml).
+- When changing a wire format or moving a provider package, check the formal
+  fixtures that exercise it. Run
+  `bash scripts/checks/state-machine.sh .agents/skills/<skill>` from the root.
+  Keep matching files in
+  `.agents/skills` and `.claude/skills` identical.
 - Before ending an action request, compare the current user goal with the
   actual result and evidence. Continue any known, safe, authorized action that
   advances essential unfinished work; a partial merge, a failed approach,
@@ -122,6 +134,21 @@ Kotlin, Ruby, Lua, and Swift, including source templates; the same rule applies 
 
 # Agent tooling for this repo
 
+HoBo is pre-release. When an internal API changes, update its producers,
+consumers, fixtures, and documentation together. Remove the superseded input,
+export, or routing path. The current contract is the source of truth.
+
+For routing and budget changes, update the applicable `*.oracle.test.ts` law
+alongside its producers. Base the expected decision on the documented
+financial contract, exercise the public entry point, and inspect admission,
+spend and held funds after retries. From the repository root,
+`pnpm test:oracles --sample 5 --seed 4728` replays a small fixed sample.
+`pnpm test:oracles` checks every mutation in the configured sources and
+requires an owning law for each one. Run `pnpm lint:oracles` after editing an
+oracle or the production code it covers. Read the installed
+`@tanstack/oracles/skills/oracles-design/SKILL.md` when adding or changing a
+law. Keep a reproducible case for every defect the oracle exposes.
+
 This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub Copilot CLI** for Superpowers) with the installable agent tools listed in the [`docs/development/agent-tooling.md`](docs/development/agent-tooling.md) table plus repo-local `repo`, `sdlc`, `alchemy-domain`, and `optimizexp` skills. Full reference + risks: [`docs/development/agent-tooling.md`](docs/development/agent-tooling.md). Auth/keys summary: [`AUTH.md`](AUTH.md). One-time binary install: [`scripts/agent/setup-tools.sh`](scripts/agent/setup-tools.sh). `pnpm run doctor` also checks agent-tooling (AUTH, MCP configs, setup `--help`, fail-closed launchers, optional PATH tools). In devcontainers, start with the common layer before agent-specific shims.
 
 | Tool | Type | What it does | Invoke |
@@ -200,7 +227,7 @@ Prefer changes inside one package, app, feature folder, or test folder.
 ### Portable SQLite EventStore / durable actor journal (ADR-0135)
 
 - SQLite is the **default durable engine** behind HoBo-owned ports — **not** the public portability boundary. Managed stores remain adapters.
-- Package map: `@hobo/core` (`EventStore` / `DurableEventStore`, positions, fences, errors) · `@hobo/data-eventstore-sqlite` (schema v2, migrations, `SqliteJournal`, codecs) · `@hobo/runtime-local` (Node `node:sqlite` + storage worker) · `@hobo/runtime-browser` (WASM/OPFS policy; fail-closed without real OPFS) · WIT `hobo:storage@0.1.0`.
+- Package map: `@hobo/core` (`EventStore` / `DurableEventStore`, positions, fences, errors) · `@hobo/data-eventstore-sqlite` (current schema initialization, `SqliteJournal`, codecs) · `@hobo/runtime-local` (Node `node:sqlite` + storage worker) · `@hobo/runtime-browser` (WASM/OPFS policy; fail-closed without real OPFS) · WIT `hobo:storage@0.1.0`.
 - **One SQLite partition, one active writer.** Scale by partitions; never multi-writer WAL over shared NFS/SMB.
 - Stream revision via **stream-head row** (not `COUNT(*)`); append CAS + `fenceToken`/`owner_epoch` inside one write transaction; database-local `global_position` for catch-up (not domain envelope identity).
 - Durable commit can stage queue / actor-signal / timer / cron / outbox effects atomically with domain events; network I/O stays **outside** the SQLite transaction.
@@ -220,7 +247,7 @@ Prefer changes inside one package, app, feature folder, or test folder.
 
 - Prefer identity federation / `fromBinding` / ranked `bound-resource` over any stored secret. `hobo:secrets` and catalog `secret(name)` are **residual** Nitric-parity only.
 - Authoring: `@hobo/bindles` `config({ ... })` with `env.string()` / `secret.string().source(...)` / `secretRef` / `fromBinding`. Dual surfaces: `env({...})` annotations + `env.string()` fields; `secret(name)` resource + `secret.string()` fields. Codegen: `generateCtxConfigSource`. Gate: `evaluateSecretlessConfigGate` (wired into Gatekeeper via `secretlessConfig`).
-- Resolution: `@hobo/identity-core` `resolveConfigSchema` ladder (`bound-resource` → `provider-federation` → `camp-value` → `static-escape` ≤7d). Camp adapters via `createCampSecretsPort` (Vault JWT/OIDC, AWS SM, Azure KV with brokered fetch). Events `config.Resolved` / `secret.Accessed` are refs-only (never-compact CredentialAudit). Conformance: `requireNoPlaintextConformance`. Local non-sensitive overrides: `encryptLocalOverrides` / `decryptLocalOverrides`.
+- Resolution: `@hobo/identity-core` `resolveConfigSchema` ladder (`bound-resource` → `provider-federation` → `camp-value` → `static-escape` ≤7d). The core Camp secret port supplies memory storage and accepts injected factories. Import the Vault JWT/OIDC, AWS Secrets Manager and Azure Key Vault factories from `@hobo/secrets-camp` at composition. Events `config.Resolved` / `secret.Accessed` are refs-only (never-compact CredentialAudit). Conformance: `requireNoPlaintextConformance`. Local non-sensitive overrides: `encryptLocalOverrides` / `decryptLocalOverrides`.
 - Continuous Identity Migration: dual-path PrincipalRef continuity is Matching/policy-driven with **zero required Bindle config**; dual fixtures extend ADR-0070 offline; observe via `hobo identity status` / `hobo doctor`; never invent a parallel IdP or Bindle migration DSL.
 - HoBo Trails (ADR-0134, `@hobo/trails`): app-owned continuous migration recipes (schema/data dual, junction rebind, cutover) that **compose** continuous identity as `identity.continuous`. Pure identity continuous still requires **zero Trail authoring**. Observe via `hobo trails status|plan|inspect`; progressive via existing Harness; do not invent parallel progressive/ETL planes.
 - **Live migration executors** (`@hobo/trails`, upgrade-migration-engine): upgrade preflight/compatibility evidence (`upgrade-preflight.ts`, fail-closed scope-boundary guard), expand→backfill→contract over a real SQLite store (`migration-executor.ts`, snapshot-before-mutation, compat-gated destructive contract), pooled→siloed zero-loss tenant move (`tenant-move-port.ts`: fence → drain → export/import → checksum-gated reap), live CDC data-dual ports. Emit the `migration.*` event family only.
@@ -244,7 +271,7 @@ Avoid shared/global files unless the task explicitly requires them:
 
 Do not hand-edit generated files. Avoid manual barrel-file edits; prefer direct imports or generated barrels. Split shared fixtures into scenario/domain-local files when a task needs fixture changes. Change `package.json` or lockfiles only for dependency-related tasks.
 
-The generated-files pre-commit guard (`scripts/checks/generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/runtime/wit` codegen + `wit-lock.json`). A regenerated `@hobo/ci-vercel` relay-assets snapshot or sandbox proxy bundle committed alone passes when its generator's `--check` confirms it matches its sources. Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/runtime-wit run wit:gen`) rather than editing outputs.
+The generated-files pre-commit guard (`scripts/checks/generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/runtime/wit` codegen + `wit-lock.json`). A regenerated `@hobo/relay` relay-assets snapshot or sandbox proxy bundle committed alone passes when its generator's `--check` confirms it matches its sources. Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/runtime-wit run wit:gen`) rather than editing outputs.
 
 ## Generated-art rules (Spriterrific, Higgsfield, any image/video model)
 
@@ -318,7 +345,7 @@ If there are conflicts, resolve them before finalizing.
 These rules are harness-neutral and apply to Claude Code, Cursor, Codex, Copilot CLI, and any other agent editing this repo:
 
 - Prefer compile-time feedback over runtime error discovery. Treat typecheck, generated-contract, CUE, conformance, and PACT failures as design feedback, not cleanup.
-- Use the latest stable TypeScript toolchain for new JavaScript-family implementation, executable contract, and proof code. Do not add new vanilla JavaScript modules when TypeScript can provide static feedback; migrate touched legacy JS opportunistically.
+- Use the latest stable TypeScript toolchain for new JavaScript-family implementation, executable contract, and proof code. Do not add new vanilla JavaScript modules when TypeScript can provide static feedback; convert existing JavaScript to TypeScript as you touch it when practical.
 - Use Protobuf for data contracts at integration and persistence boundaries. Keep WIT, Protobuf, TypeScript, runtime guard, and documentation views generated from one source family or explicitly reconciled in proof fixtures.
 - Use CUE for invariants and dependent constraints: ranges, formats, cross-field relationships, state transitions, capability predicates, policy obligations, and compatibility rules.
 - Implement "Parse, don't validate": untrusted input crosses one parser boundary and becomes a refined/derivative object definition. Core functions should accept parsed/refined domain types, not raw DTOs plus repeated boolean checks.
@@ -364,15 +391,45 @@ them.
 
 `pnpm run build` covers `./packages/**`, `./apps/*` and `./tools/*` — every
 `packages/<family>/<member>` library, every deployable app and every internal
-tool. `pnpm run test` / `test:unit` is one turbo graph over
+tool — in one compiler process (see "One compiler pass" below). `pnpm run test` / `test:unit` is one turbo graph over
 exactly the root `test/` Vitest set: four root shards hashed by file, with a
 shared turbo dependency on the builds the root tests import. Production `packages/**` suites stay in Workspace
 tests, and `scripts/test/` stays in `test:scripts`. An unchanged unit run pays
 only turbo's hashing and log replay.
 
+### One compiler pass
+
+Every package `build` script compiles with `tsrs -p <tsconfig>`: tsrs is the
+Rust port of the TypeScript 7 compiler (Oxc project), type-checks like `tsc`,
+and emits the same JavaScript byte for byte. `pnpm run build` does not start a
+compiler per package. `scripts/dev/build-workspace.mts` reads the package graph
+(workspace dependencies plus the explicit `<pkg>#build` edges in `turbo.json`),
+writes one composite wrapper per build tsconfig under the package's
+`node_modules/.cache/hobo-build/`, and runs a single `tsrs -b` over all of
+them. Script steps around the compile run where the script puts them: a
+generator before it (after its dependencies are compiled, including those
+reached through a package with no build of its own, as `apps/site` reaches
+`@hobo/cloud-browser-wasm` through `@hobo/example-try-site`), a bundler after,
+plus any `prebuild` / `postbuild`.
+
+On a four-core box, the `@hobo/cli` closure (141 tasks) measured: 329s for
+the former `turbo run build --concurrency=1` with `tsc`; 36s through turbo
+with `tsrs` per package, where pnpm and process start-up dominate; 6.7s for
+`pnpm run build -- --filter @hobo/cli` cold, type-checked; about 2s when
+nothing changed, nearly all of it the packages' own generator and bundler
+steps (the compile alone is 0.3s). `--no-check` skips type checking for a dev
+loop; `typecheck` remains the gate. `--clean` drops the incremental state.
+A build whose output directory was deleted has its build info discarded first,
+since `tsrs -b` otherwise trusts it and emits nothing.
+
+tsrs reports declarations it cannot name portably (TS2883) that `tsc` and
+`tsgo` emit silently with a path into another package's `node_modules`. Fix
+the cause — two resolutions of one dependency, or a missing dependency — or
+annotate the export with a type its package can name.
+
 ### One build graph, not two
 
-Turbo owns the build graph. `tasks.build.dependsOn` is `["^build"]`, so a
+Turbo owns the per-package build graph and its cache. `tasks.build.dependsOn` is `["^build"]`, so a
 package's workspace dependencies are already built — and cached — before its
 own build runs, and `tasks.test.dependsOn` is `["build"]`, so a package's own
 dist is there before its tests run.
@@ -471,6 +528,8 @@ All HoBo implementation work must preserve these architectural contracts:
 - Keep internal thresholds and defaults private. Generate schema identifiers and enums from their contracts; give exported constants that are themselves contracts descriptive names.
 
 - **Bindle + abstract ports is the path of least resistance for app authoring.** Declare resources with the provider-neutral bindle kinds (`data`, `bucket`, `queue`, `api`, …) and let Matching select providers; `assertNoBindleProviderSelection` rejects provider pins on Bindles by construction — provider-specific `.with(...)` options belong at Camp/Yard scope and are scored as lock-in by the PortabilityReport (ADR-0024). Before claiming a thin SaaS adapter (Convex-class) covers a capability, check its impedance boundaries (typed limits exported by the provider package + the competitor doc's "Impedance boundaries" section) — never over-claim fidelity (ADR-0144).
+- **Station declarations import Yard objects.** Import an executable Yard from the provider package or from a local module that configures it. Provider packages use `configureYard` from `@hobo/iac-alchemy/yard` to supply Alchemy resource mappings and their provider layer. Station registration lives in `@hobo/stations/yard`. Pass the same Yard object through the budget decision to its deployment output. Third-party identifiers, runner labels, pricing, authentication rules, and vendor protocol implementations belong in the provider package. A delivery provider declares its coverage in its package manifest with `"hobo": { "delivery": "resolver" }` or `"refused"`.
+
 
 - Enforce every service boundary with PACT contracts. A boundary is not implemented until consumer/provider expectations, headers, payloads, and error envelopes are executable.
 - Define records, messages, data shapes, and domain objects in protobuf first. Runtime record types must be the **generated** ones: a package opts into codegen by adding `data-models/buf.yaml`, runs `pnpm run codegen` (`@hobo/schema-tools` → buf/protoc-gen-es), and imports its types from the checked-in `src/_generated/**_pb.ts` (reference consumer: `packages/core/kernel`). Hand-declaring a TS interface that duplicates a proto message is a violation; derived types must be brands/narrowings **of** the generated types. `pnpm run codegen:check` is the drift gate.
@@ -955,7 +1014,7 @@ Run the smallest sufficient lane through `pnpm agent:check`; no-arg mode validat
 
 ## Main train release versioning (repo + CI)
 
-Do **not** pick `@hobo-labs/*` semver or push `v0.0.0-alpha.N` tags by hand for the main train. [`version.json`](version.json) + **[Nerdbank.GitVersioning](https://dotnet.github.io/Nerdbank.GitVersioning/)** (`nerdbank-gitversioning` via `pnpm exec nbgv` under **`deploy/release/mise.toml`** dotnet only — not root [`mise.toml`](mise.toml)) compute **`0.0.0-alpha.{height+offset}`** from git. After green **`HoBo CI Fabric`** on a release-relevant **`main`** push, [`.github/workflows/release-hobo.yml`](.github/workflows/release-hobo.yml) (`workflow_run`) publishes npm (**`alpha`** dist-tag only), GHCR, and Pages, then **`release-tag`** ( **`environment: production`** ) SSH-signs the tag and pushes it over **HTTPS** with **`GITHUB_TOKEN`**. Use [`scripts/release/compute-release-version.mts`](scripts/release/compute-release-version.mts) locally after [`scripts/release/ensure-nbgv-toolchain.mts`](scripts/release/ensure-nbgv-toolchain.mts), which runs `mise -C deploy/release install --locked dotnet` and sets `MISE_IGNORED_CONFIG_PATHS` to the absolute path of the repo-root `mise.toml`, appending any value already set (the same append preflight uses for `/etc/mise/config.toml`).
+Do **not** pick `@hobo-labs/*` semver or push `v0.0.0-alpha.N` tags by hand for the main train. [`version.json`](version.json) + **[Nerdbank.GitVersioning](https://dotnet.github.io/Nerdbank.GitVersioning/)** (`nerdbank-gitversioning` via `pnpm exec nbgv` under **`deploy/release/mise.toml`** dotnet only — not root [`mise.toml`](mise.toml)) compute **`0.0.0-alpha.{height+offset}`** from git. After green **`HoBo CI Fabric`** on a release-relevant **`main`** push, [`.github/workflows/release-hobo.yml`](.github/workflows/release-hobo.yml) (`workflow_run`) publishes npm (**`alpha`** dist-tag only), GHCR, and Pages, then **`release-tag`** SSH-signs the tag with a one-time key, attests that key with Sigstore keyless provenance, and pushes the tag over **HTTPS** with **`GITHUB_TOKEN`**; no environment approval and no stored key (see [`docs/release/pipelines.md`](docs/release/pipelines.md)). Use [`scripts/release/compute-release-version.mts`](scripts/release/compute-release-version.mts) locally after [`scripts/release/ensure-nbgv-toolchain.mts`](scripts/release/ensure-nbgv-toolchain.mts), which runs `mise -C deploy/release install --locked dotnet` and sets `MISE_IGNORED_CONFIG_PATHS` to the absolute path of the repo-root `mise.toml`, appending any value already set (the same append preflight uses for `/etc/mise/config.toml`).
 
 ## Cursor Cloud specific instructions
 
@@ -965,8 +1024,9 @@ Durable, non-obvious notes for this environment. The startup update script runs 
 
 - **No sudo.** `sudo` is never available and never allowed. Do not run it, do not ask the user to run it, do not suggest root apt/system Docker installs. Prefer `$HOME/.local/bin`, npx/pnpm, remote anon APIs. Host is **aarch64** — download ARM64 binaries only. No `/var/run/docker.sock` here.
 - **Examples Temporary = browser-only.** End users never run CLI setup (docker/wrangler/openpouch/crane). Ship is browser → same-origin `/api/cf-temp/*` → remote HTTPS APIs. Do not treat local CLI image push/deploy as a product fallback.
-- **No server/GUI.** This is a packages + executable contract repo (see README "Current state"). "Running the app" means the validation/lint/test tooling, not a web/backend service. Verify the environment with `pnpm run doctor`, `pnpm run lint`, `pnpm run standards:check`, `pnpm test`, and the doc validators listed in `README.md` "How to work in this repo".
-- **Node version.** Local Node 22 satisfies `engines` (`>=22`); CI uses Node 24. Optional native packages are installed for the current OS and CPU only (`pnpm.supportedArchitectures` is `current` for both).
+- **Run the documented workflow.** The [root quickstart](README.md#quickstart) deploys the checkout Bindle through Alchemy’s local providers and routes HTTP requests to the returned endpoints. Check the selected URL and the greeting received from each endpoint when changing the example or GIF. Station examples import configured Yard objects. Each Yard carries callable mappings from HoBo primitives to provider resources and the Alchemy provider layer that implements those resources. Pass the original Yard through placement. Resolve its deployment outputs before routing traffic. Reusable packages accept provider contracts and keep provider IDs, labels, catalogs, and vendor integration code in the optional provider packages. Follow the [README writing guidelines](docs/index.md#writing-and-maintaining-docs) and run the checks that cover the changed files.
+- **Toolchain.** Use the repository’s Node.js and pnpm pins in [mise.toml](mise.toml).
+
 - **Developer inner loop for a single package:** `pnpm exec turbo run test --filter ./packages/<family>/<member>`. The turbo "no output files found" warning on `test` is expected (no build outputs) and not a failure.
 - **`test:smoke` runs Vitest** (`vitest run --no-isolate`), same engine as `test:file`; there is no bun dependency. Both are single-target tools — see "Which command is the repo-wide gate" above before reading a bare root run as a regression.
 - **`tgrep` is not installed**, so `pnpm run search` falls back to `rg`. Always pass explicit path args (e.g. `pnpm run search "pattern" src docs`); running it with no path scope over the full worktree can be very slow.

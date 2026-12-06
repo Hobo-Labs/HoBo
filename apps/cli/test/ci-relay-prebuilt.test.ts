@@ -9,10 +9,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport } from "@hobo/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
 import { createCiCommand } from "../src/ci-command.js";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
 import {
@@ -23,7 +23,6 @@ import {
 	type JsonValue,
 	parseJsonObject,
 } from "../src/json.js";
-import type { VercelFetch } from "../src/vercel-client.js";
 import type { VercelBuildRunner } from "../src/vercel-prebuilt.js";
 import {
 	keepInOwnerStore,
@@ -32,7 +31,7 @@ import {
 } from "./support/owner-store-stand-in.js";
 
 const RELAY_DIR = fileURLToPath(
-	new URL("../../../packages/providers/ci/vercel/", import.meta.url),
+	new URL("../../../apps/relay/", import.meta.url),
 );
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const TOKEN = "synthetic-token-prebuilt-0123";

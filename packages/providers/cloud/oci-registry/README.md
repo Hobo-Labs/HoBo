@@ -16,7 +16,7 @@ and no external dependency, and runs no shell (decision R2).
 |---|---|
 | `ociRegistryResolverRegistry(options)` | Resolver registry holding `oci-registry.image/v1`, instrumented with `hobo.cd.resolver.*` metrics when a sink and clock are bound. |
 | `createOciRegistryResolvers(options)` | The bare resolver list. |
-| `OCI_REGISTRY_TRAFFIC_ROUTING_PROFILE` | Kind `other`, no offerings, no fallbacks. A registry routes no workload traffic. |
+| `OCI_REGISTRY_TRAFFIC_ROUTING_PROFILE` | Provider `oci-registry`, no offerings, no fallbacks. A registry routes no workload traffic. |
 | `OCI_REGISTRY_TRAFFIC_ROUTING_ABSENT` | All 17 portable offerings, each declared absent with a reason (ADR-0144). |
 | `OCI_REGISTRY_HOSTING_COVERAGE`, `ociRegistryProductRefusal` | The I14 coverage document, and a typed `RESOLVER_PRODUCT_UNSUPPORTED` for the repository and retention products it refuses. |
 | `parseManifest`, `parseReferrers`, `parseChallenge` | Parse boundaries for manifests, referrers indexes and `WWW-Authenticate`. |
@@ -62,8 +62,12 @@ Anything else is refused by name rather than ignored.
 
    When a chunk receives HTTP 416, the uploader reads the registry's current
    offset and resumes from it, with at most three status recoveries per blob.
-   Further 416 responses open a fresh upload session. Blobs up to two chunks and
-   64 MiB use one PUT; larger blobs retry in bounded chunks once. A repeated
+   Further 416 responses open a fresh upload session, as does a registry that
+   does not serve upload status (a 3xx, 404 or 405 on the status `GET`; GHCR
+   answers 303 to its package page). Blobs up to `monolithicBytes` (default
+   `chunkBytes`) upload in one PUT; past it, in `chunkBytes` chunks. After a
+   416, blobs up to two chunks or `monolithicBytes`, and at most 64 MiB, use
+   one PUT; larger blobs retry in bounded chunks once. A repeated
    conflict, invalid offset, or invalid upload location fails closed; the
    closing digest check and subsequent observation still apply.
    Changes to this provider run the release workflow on ready pull requests and

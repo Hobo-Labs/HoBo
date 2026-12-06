@@ -67,21 +67,9 @@ import { composePoolDeploySource } from "./yard-deploy-source-contract.js";
 
 export { composePoolDeploySource } from "./yard-deploy-source-contract.js";
 export {
-	providerImportForTarget,
 	yardDeployByTarget,
-	type ProviderImportSpec,
 	type YardDeploySource,
 } from "./yard-deploy-source-contract.js";
-
-interface TargetPack {
-	readonly label: string;
-	readonly resourceClass: StationTarget["resourceClass"];
-	readonly canHostNow: boolean;
-	readonly unavailableReason?: string;
-	readonly native: readonly string[];
-	readonly lowers: Readonly<Record<string, string>>;
-	readonly environment: string;
-}
 
 interface StationHostRuntime {
 	readonly url: string;
@@ -167,27 +155,7 @@ export function preferShipExampleId(
 	return catalog[0]?.id;
 }
 
-function toTargetPack(pack: TargetCapabilityPack): TargetPack {
-	const mapped: TargetPack = {
-		label: pack.label,
-		resourceClass: pack.resourceClass,
-		canHostNow: pack.canHostNow,
-		native: pack.native,
-		lowers: pack.preferDegrades,
-		environment: pack.environment,
-	};
-	if (pack.unavailableReason) {
-		return { ...mapped, unavailableReason: pack.unavailableReason };
-	}
-	return mapped;
-}
-
-const TARGET_PACKS: Readonly<Record<string, TargetPack>> = Object.fromEntries(
-	Object.entries(TARGET_CAPABILITY_PACKS).map(([id, pack]) => [
-		id,
-		toTargetPack(pack),
-	]),
-);
+const packsByTarget: Readonly<Record<string, TargetCapabilityPack>> = TARGET_CAPABILITY_PACKS;
 
 let bridgeOnline = false;
 let witRuntimeReady: boolean | null = null;
@@ -247,6 +215,7 @@ export async function bootExamplesConsole(): Promise<void> {
 	const paintPoolSource = () => {
 		const composed = composePoolDeploySource({
 			provision: stationPlan.provision,
+			yards: poolYards,
 		});
 		ui.poolSourcePath.textContent = composed.pathLabel;
 		ui.poolSource.textContent = composed.source;
@@ -1119,13 +1088,12 @@ export function resolveExampleStationPlan(
 			id: station.yardId,
 			targetId: station.targetId,
 			providerId: station.providerId,
-			campId: `deployed:${station.id}`,
 		}),
 	);
 	return resolveDeployPlan(candidates, policy, [...deployableYards]);
 }
 
-function targetForYard(yard: ExampleYard): StationTarget {
+function targetForYard(yard: Pick<ExampleYard, "id" | "targetId" | "providerId">): StationTarget {
 	const pack = packFor(yard.targetId);
 	return {
 		id: yard.targetId,
@@ -1138,8 +1106,8 @@ function targetForYard(yard: ExampleYard): StationTarget {
 	};
 }
 
-function packFor(id: string): TargetPack {
-	const pack = TARGET_PACKS[id];
+function packFor(id: string): TargetCapabilityPack {
+	const pack = packsByTarget[id];
 	if (!pack) throw new Error(`Unknown Environment Station target: ${id}`);
 	return pack;
 }
@@ -1244,15 +1212,6 @@ export function yardSelectionSummary(
 			: `${labels.join(", ")} · ${selected.size} stations`;
 	}
 	return `${selected.size} stations · ${labels.slice(0, 2).join(", ")}…`;
-}
-
-export function defaultSelectedTargetIds(example: ExampleCatalogEntry): Set<string> {
-	const allowed = deployableYardIds(example);
-	return new Set(
-		example.topology.yards
-			.filter((yard) => allowed.has(yard.id))
-			.map((yard) => yard.targetId),
-	);
 }
 
 export function defaultSelectedStationIds(

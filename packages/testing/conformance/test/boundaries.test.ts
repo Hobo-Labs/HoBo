@@ -170,7 +170,7 @@ describe("workspace-skeleton-boundary pact", () => {
 		const edges = ["provider-cloudflare", "provider-upstash"].map((provider) =>
 			parseWorkspaceEdge({
 				from: `packages/providers/${provider}`,
-				to: "packages/data/object-r2",
+				to: "packages/providers/data/object-r2",
 			}),
 		);
 		expect(validateBoundaryImports(edges).errors).toEqual([]);
@@ -399,7 +399,7 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 			"packages/providers/secrets/opensesame",
 			"packages/providers/cloud/vercel",
 		],
-		["packages/providers/secrets/infisical", "packages/providers/ci/vercel"],
+		["packages/providers/secrets/infisical", "apps/relay"],
 		["packages/providers/secrets/infisical", "apps/cli"],
 		[
 			"packages/providers/secrets/infisical",
@@ -410,7 +410,7 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 			"packages/providers/secrets/1password",
 			"packages/providers/secrets/infisical",
 		],
-		["packages/providers/secrets/bitwarden", "packages/providers/ci/vercel"],
+		["packages/providers/secrets/bitwarden", "apps/relay"],
 		[
 			"packages/providers/secrets/bitwarden",
 			"packages/providers/secrets/1password",

@@ -9,9 +9,8 @@
 `agent.cue` constrains them, with `#Agent` as the union schema-tools vets
 fixtures against. Beyond field ranges it holds the cross-field rules:
 
-- A credential is a reference (`env:NAME`, `github-secret:NAME`), never a value.
-- `baseUrl` belongs to `openai-compatible` engines only, and must be `https`.
-- A `harness` engine names a known adapter and carries no credential.
+- An engine has an identifier, kind and model. Its adapter validates its credential
+  reference, model and optional HTTPS endpoint before it can run.
 - `apply` mode cannot enable `rollup`.
 - A resolution has a commit only when its outcome is `resolved`, and only a
   commit can have a published ref; any other outcome carries a reason code.
@@ -29,9 +28,9 @@ fixtures against. Beyond field ranges it holds the cross-field rules:
   the commit.
 
 `fixtures/valid` and `fixtures/invalid` exercise those rules.
-`test/config.test.ts` runs every `config-*` fixture through `parseAgentConfig`
-as well, so the CUE schema and the runtime parser accept and reject the same
-documents.
+The [queue integration tests](../../../providers/ci/queue-agent/test/config.test.ts)
+run the configuration fixtures with the engine kinds and credential locators
+that relay accepts.
 
 `parseAgentConfig` applies defaults and the always-protected paths and
 returns a frozen `ParsedAgentConfig`. `observeQueue` checks a snapshot's

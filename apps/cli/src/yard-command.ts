@@ -18,7 +18,7 @@ function parseComponentHostFlag(
 ): ComponentHostKind | undefined {
 	if (raw === undefined || raw === null) return undefined;
 	try {
-		return normalizeComponentHostKind(String(raw));
+		return normalizeComponentHostKind(raw);
 	} catch {
 		return undefined;
 	}

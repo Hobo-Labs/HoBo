@@ -7,7 +7,7 @@ import {
 	ResolverError,
 	type TransportRequest,
 } from "@hobo/core";
-import { parseSecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 import {
 	type VercelBillingPlan,
 	type VercelDeploymentComponent,

@@ -85,7 +85,8 @@ export type MemoryAdmissionRequest = Readonly<{
 	rank: number;
 	activeLeases: readonly MemoryLease[];
 	generalLeaseIds: ReadonlySet<string>;
-	trunkLeaseIds?: ReadonlySet<string>;
+
+	trunkLeaseIds: ReadonlySet<string>;
 }>;
 
 export function createWorkerMemoryAdmission(
@@ -155,10 +156,8 @@ export function createWorkerMemoryAdmission(
 	const waiting = new Map<number, { sinceMs: number; signature: string }>();
 	let warmMb = 0;
 
-	function leaseMemoryMb(lease: MemoryLease): number {
-		return Number.isInteger(lease.memoryMb) && lease.memoryMb >= 512
-			? lease.memoryMb
-			: config.classes.heavy;
+	function validReservationMb(mb: number): boolean {
+		return Number.isSafeInteger(mb) && mb >= 512;
 	}
 
 	function trunkReservationMb(): number {
@@ -217,11 +216,7 @@ export function createWorkerMemoryAdmission(
 
 	function leaseIsRunning(lease: MemoryLease): boolean {
 		return leaseCpuLoadAccountedInLoad1(
-			trunkCpuLeaseSignal(
-				leaseMemoryMb(lease),
-				lease.state,
-				lease.sandboxStage,
-			),
+			trunkCpuLeaseSignal(lease.memoryMb, lease.state, lease.sandboxStage),
 		);
 	}
 
@@ -236,7 +231,7 @@ export function createWorkerMemoryAdmission(
 			const share = leaseIsRunning(lease)
 				? memoryShareNotYetResident(lease.dispatchingAt, nowMs, memoryRampMs)
 				: 1;
-			committedMb += leaseMemoryMb(lease) * share;
+			committedMb += lease.memoryMb * share;
 		}
 		return Math.ceil(committedMb);
 	}
@@ -264,7 +259,7 @@ export function createWorkerMemoryAdmission(
 	): number {
 		return unlaunchedReservedLeases(activeLeases)
 			.filter((lease) => generalLeaseIds.has(lease.id))
-			.reduce((total, lease) => total + leaseMemoryMb(lease), 0);
+			.reduce((total, lease) => total + lease.memoryMb, 0);
 	}
 
 	function inUseMb(
@@ -275,16 +270,16 @@ export function createWorkerMemoryAdmission(
 		const launching = launchingLeases(activeLeases);
 		const reserved = unlaunchedReservedLeases(activeLeases);
 		const leasesMb = launching.reduce(
-			(total, lease) => total + leaseMemoryMb(lease),
+			(total, lease) => total + lease.memoryMb,
 			0,
 		);
 		const reservedMb = reserved.reduce(
-			(total, lease) => total + leaseMemoryMb(lease),
+			(total, lease) => total + lease.memoryMb,
 			0,
 		);
 		const trunkMb = launching
 			.filter((lease) => !generalLeaseIds.has(lease.id))
-			.reduce((total, lease) => total + leaseMemoryMb(lease), 0);
+			.reduce((total, lease) => total + lease.memoryMb, 0);
 		return (
 			leasesMb +
 			reservedMb +
@@ -301,7 +296,7 @@ export function createWorkerMemoryAdmission(
 		const nowMs = now();
 		let cpus = 0;
 		for (const lease of admittedLeases) {
-			if (leaseMemoryMb(lease) < config.classes.standard) continue;
+			if (lease.memoryMb < config.classes.standard) continue;
 			if (lease.sandboxStage === "stopping" || !leaseIsRunning(lease)) continue;
 			cpus +=
 				trunkJobCpuRequest * cpuShareNotYetInLoad1(lease.dispatchingAt, nowMs);
@@ -312,23 +307,20 @@ export function createWorkerMemoryAdmission(
 	function admit(request: MemoryAdmissionRequest): MemoryAdmissionDecision {
 		const admittedLeases = admittedMemoryLeases(request.activeLeases);
 		noteReleasedLeases(admittedLeases);
+		if (!validReservationMb(request.memoryMb))
+			return { admitted: false, blockRank: false, reason: "memory-budget" };
+		if (admittedLeases.some((lease) => !validReservationMb(lease.memoryMb)))
+			return { admitted: false, blockRank: true, reason: "memory-budget" };
 		const inUse = inUseMb(
-			request.activeLeases,
+			admittedLeases,
 			request.generalLeaseIds,
 			request.rank !== 0,
 		);
-		const trunkLeaseIds =
-			request.trunkLeaseIds ??
-			new Set(
-				admittedLeases
-					.filter((lease) => !request.generalLeaseIds.has(lease.id))
-					.map((lease) => lease.id),
-			);
 		const trunkActive = admittedLeases.some((lease) =>
-			trunkLeaseIds.has(lease.id),
+			request.trunkLeaseIds.has(lease.id),
 		);
 		const activeNonTrunk = admittedLeases.filter(
-			(lease) => !trunkLeaseIds.has(lease.id),
+			(lease) => !request.trunkLeaseIds.has(lease.id),
 		).length;
 		const capBlocked =
 			request.rank !== 0 && trunkActive && activeNonTrunk >= prCapWithTrunk;
@@ -339,11 +331,7 @@ export function createWorkerMemoryAdmission(
 		const pressureBlocked =
 			pressure !== undefined && hostPressureBlocksAdmission(pressure);
 		const trunkCpuSignals = admittedLeases.map((lease) =>
-			trunkCpuLeaseSignal(
-				leaseMemoryMb(lease),
-				lease.state,
-				lease.sandboxStage,
-			),
+			trunkCpuLeaseSignal(lease.memoryMb, lease.state, lease.sandboxStage),
 		);
 		const standardTrunkLeases = trunkCpuSignals.filter(
 			(lease) => lease.memoryMb >= config.classes.standard,
@@ -375,10 +363,7 @@ export function createWorkerMemoryAdmission(
 			!hostCpuAdmitFits(cpuInput);
 		const trunkBudgetBiasMb =
 			request.rank === 0
-				? unlaunchedGeneralReservedMb(
-						request.activeLeases,
-						request.generalLeaseIds,
-					)
+				? unlaunchedGeneralReservedMb(admittedLeases, request.generalLeaseIds)
 				: 0;
 		const budgetFits =
 			inUse - trunkBudgetBiasMb + request.memoryMb <= config.budgetMb;
@@ -485,7 +470,8 @@ export function createWorkerMemoryAdmission(
 	}
 
 	function releaseWarm(requestMb: number) {
-		if (requestMb > warmMb) throw new Error("warm memory accounting mismatch");
+		if (!validReservationMb(requestMb) || requestMb > warmMb)
+			throw new Error("warm memory accounting mismatch");
 		warmMb -= requestMb;
 	}
 
@@ -497,10 +483,16 @@ export function createWorkerMemoryAdmission(
 			requestMb: number,
 			generalLeaseIds: ReadonlySet<string>,
 		) {
+			const leases = admittedMemoryLeases(activeLeases);
+			if (
+				!validReservationMb(requestMb) ||
+				leases.some((lease) => !validReservationMb(lease.memoryMb))
+			)
+				return false;
 			const availableMb = lowWaterAvailableMb();
 			const pressure = options.hostPressure?.();
 			const budgetFits =
-				inUseMb(activeLeases, generalLeaseIds) + requestMb <= config.budgetMb;
+				inUseMb(leases, generalLeaseIds) + requestMb <= config.budgetMb;
 			const hostFits = hostMemoryAdmitFits(
 				availableMb,
 				requestMb,
@@ -508,7 +500,7 @@ export function createWorkerMemoryAdmission(
 				volatilityMb,
 				pressure,
 				undefined,
-				committedHostMb(admittedMemoryLeases(activeLeases)),
+				committedHostMb(leases),
 			);
 			if (
 				!budgetFits ||

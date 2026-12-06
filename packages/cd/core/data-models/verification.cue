@@ -27,7 +27,7 @@ import (
 	subject?:    #Text
 }
 
-#HealthSourceKind: "HEALTH_SOURCE_KIND_PROMETHEUS" | "HEALTH_SOURCE_KIND_HOBO_METERING" | "HEALTH_SOURCE_KIND_HTTP_JSON" | "HEALTH_SOURCE_KIND_DATADOG" | "HEALTH_SOURCE_KIND_NEW_RELIC" | "HEALTH_SOURCE_KIND_CLOUDWATCH" | "HEALTH_SOURCE_KIND_HOBO_POSTURE"
+#HealthSourceKind: =~"^HEALTH_SOURCE_KIND_[A-Z][A-Z0-9_]*$" & !="HEALTH_SOURCE_KIND_UNSPECIFIED"
 #Cohort:           "COHORT_UNSPECIFIED" | "COHORT_CANARY" | "COHORT_BASELINE" | "COHORT_ALL"
 #Comparator:       "COMPARATOR_LT" | "COMPARATOR_LTE" | "COMPARATOR_GT" | "COMPARATOR_GTE"
 #Aggregation:      "AGGREGATION_MEAN" | "AGGREGATION_P50" | "AGGREGATION_P95" | "AGGREGATION_P99" | "AGGREGATION_MAX" | "AGGREGATION_SUM"
@@ -37,17 +37,20 @@ import (
 #VerificationVerdict: "VERIFICATION_VERDICT_UNSPECIFIED" | "VERIFICATION_VERDICT_PASS" | "VERIFICATION_VERDICT_FAIL" | "VERIFICATION_VERDICT_INCONCLUSIVE"
 
 #HealthQueryRecord: {
+	_posture: bool
 	name:          #Name
-	source:        #HealthSourceKind
+	{source: #HealthSourceKind & !="HEALTH_SOURCE_KIND_HOBO_POSTURE", sourceRef?: _|_, _posture: false} |
+		{source: "HEALTH_SOURCE_KIND_HOBO_POSTURE", sourceRef?: _|_, _posture: true} |
+		{source?: _|_, sourceRef: #Name, _posture: false}
 	query:         string & !="" & strings.MaxRunes(4096)
 	unit?:         #Text
 	credentialRef?: #Text
 	cohortLabel?:  =~"^[A-Za-z_.][A-Za-z0-9_.:/-]{0,127}$"
 	// Posture reads the journal: endpoint_ref is empty or a Rail digest.
-	if source == "HEALTH_SOURCE_KIND_HOBO_POSTURE" {
+	if _posture {
 		endpointRef?: =~"^sha256:[0-9a-f]{64}$"
 	}
-	if source != "HEALTH_SOURCE_KIND_HOBO_POSTURE" {
+	if !_posture {
 		endpointRef: #Https
 	}
 }
@@ -64,7 +67,7 @@ import (
 	direction:    #Direction
 	sensitivity?: #Sensitivity
 	minSamples?:  int & >=0 & <=10000
-	if query.source != "HEALTH_SOURCE_KIND_HOBO_POSTURE" {
+	if !query._posture {
 		query: cohortLabel: string
 	}
 }

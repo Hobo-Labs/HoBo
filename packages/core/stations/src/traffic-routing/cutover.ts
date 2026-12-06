@@ -24,7 +24,13 @@ import type {
 	CutoverTtlPrecondition as CutoverTtlWire,
 	CutoverValidation,
 } from "../_generated/traffic_cutover_pb.js";
-import { cloneAsJson, type JsonBag } from "../json.js";
+import {
+	cloneAsJson,
+	isJsonBoolean,
+	isJsonObject,
+	isJsonString,
+	type JsonBag,
+} from "../json.js";
 import type { RoutingFact } from "./dispatch.js";
 import {
 	type RoutingSynthesisDenial,
@@ -86,26 +92,16 @@ export type CutoverHealthObservation = Readonly<
 		"healthy" | "observedAt" | "observationId" | "backendId" | "planId"
 	>
 >;
-/** The callback is an observation boundary; structured evidence is mandatory
- * when minObservationSeconds is declared. It must not replay provider writes. */
+
 export type CutoverHealthGate = (input: {
 	percent: number;
 	phase: "ramp" | "restore";
 	backendId: string;
 	plan: RoutingPlan;
 	applyResult: ApplyResult;
-}) =>
-	| boolean
-	| CutoverHealthObservation
-	| Promise<boolean | CutoverHealthObservation>;
-function isBooleanHealthObservation(
-	observation: boolean | CutoverHealthObservation,
-): observation is boolean {
-	// oxlint-disable-next-line anti-slop/no-runtime-typeof
-	return typeof observation === "boolean";
-}
+}) => CutoverHealthObservation | Promise<CutoverHealthObservation>;
 export function routingHealthObservationReady(
-	observation: boolean | CutoverHealthObservation,
+	observation: CutoverHealthObservation,
 	context: {
 		backendId: string;
 		planId: string;
@@ -127,11 +123,15 @@ export function routingHealthObservationReady(
 		maximumAgeSeconds <= 0
 	)
 		return false;
-	if (isBooleanHealthObservation(observation))
-		return context.minimumSeconds === 0 && observation;
+	if (
+		!isJsonObject(observation) ||
+		!isJsonString(observation.observationId) ||
+		!isJsonString(observation.observedAt)
+	)
+		return false;
 	const observedAt = Date.parse(observation.observedAt);
 	return (
-		observation.healthy &&
+		observation.healthy === true &&
 		observation.backendId === context.backendId &&
 		observation.planId === context.planId &&
 		observation.observationId !== "" &&
@@ -675,9 +675,7 @@ export async function executeRoutingCutover(
 				nowMs: Date.parse(clock()),
 				minimumSeconds: minObservationSeconds,
 				maximumAgeSeconds: maxObservationAgeSeconds,
-			}) &&
-			(isBooleanHealthObservation(recoveryHealth) ||
-				!seenObservations.has(recoveryHealth.observationId));
+			}) && !seenObservations.has(recoveryHealth.observationId);
 		if (!recovered)
 			return pending(
 				"restoration-health-unconfirmed",
@@ -685,8 +683,7 @@ export async function executeRoutingCutover(
 				percent,
 				synthesis.plan,
 			);
-		if (!isBooleanHealthObservation(recoveryHealth))
-			seenObservations.add(recoveryHealth.observationId);
+		seenObservations.add(recoveryHealth.observationId);
 		emit({
 			type: CUTOVER_EVENTS.Observed,
 			data: {
@@ -805,41 +802,30 @@ export async function executeRoutingCutover(
 					synthesis.plan,
 				);
 			}
-			let healthy: boolean;
-			if (isBooleanHealthObservation(observation)) {
-				if (minObservationSeconds > 0)
-					return pending(
-						"health-evidence-missing",
-						"timed health gate requires timestamped distinct observations",
-						percent,
-						synthesis.plan,
-					);
-				healthy = observation;
-			} else {
-				if (
-					seenObservations.has(observation.observationId) ||
-					!routingHealthObservationReady(
-						{ ...observation, healthy: true },
-						{
-							backendId: to.id,
-							planId: synthesis.plan.planId,
-							appliedAtMs: appliedAt,
-							nowMs: Date.parse(clock()),
-							minimumSeconds: minObservationSeconds,
-							maximumAgeSeconds: maxObservationAgeSeconds,
-						},
-					)
+			if (
+				!isJsonObject(observation) ||
+				!isJsonBoolean(observation.healthy) ||
+				seenObservations.has(observation.observationId) ||
+				!routingHealthObservationReady(
+					{ ...observation, healthy: true },
+					{
+						backendId: to.id,
+						planId: synthesis.plan.planId,
+						appliedAtMs: appliedAt,
+						nowMs: Date.parse(clock()),
+						minimumSeconds: minObservationSeconds,
+						maximumAgeSeconds: maxObservationAgeSeconds,
+					},
 				)
-					return pending(
-						"health-evidence-stale",
-						"health evidence is duplicated, stale, or outside the declared observation window",
-						percent,
-						synthesis.plan,
-					);
-				seenObservations.add(observation.observationId);
-				healthy = observation.healthy;
-			}
-			if (!healthy) {
+			)
+				return pending(
+					"health-evidence-stale",
+					"health evidence is duplicated, stale, or outside the declared observation window",
+					percent,
+					synthesis.plan,
+				);
+			seenObservations.add(observation.observationId);
+			if (!observation.healthy) {
 				consecutiveFailures++;
 				if (consecutiveFailures >= failuresToRollback)
 					return rollback(

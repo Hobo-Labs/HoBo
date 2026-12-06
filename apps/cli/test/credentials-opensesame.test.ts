@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
+import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { createHoboCli } from "@hobo/commands";
 import {
 	type EventStore,
@@ -28,7 +29,6 @@ import {
 } from "../src/compose.js";
 import {
 	CREDENTIAL_BINDINGS_FILE,
-	CREDENTIALS_BESIDE_SURROGATE,
 	OPENSESAME_PASS_ENV,
 	OpenSesameCredentialsError,
 	type RelaunchInput,
@@ -43,7 +43,6 @@ import {
 	workingDirOf,
 } from "../src/credentials-opensesame.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "../src/json.js";
-import type { VercelFetch } from "../src/vercel-client.js";
 
 // HOBO_CREDENTIALS=opensesame (ADR-0170): the composed hobo relaunches itself
 // once under `opensesame dev --agent run` and exits as the run did, and
@@ -456,29 +455,26 @@ describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
 
 	it("refuses a placeholder token before any request", () => {
 		for (const VERCEL_TOKEN of [placeholder, plainToken, "", undefined]) {
-			for (const resolvers of [undefined, "1"]) {
-				const { fetch, calls } = countingFetch();
-				let refusal: unknown;
-				try {
-					selectIacProvider({
-						...selectionDeps,
-						env: {
-							HOBO_CREDENTIALS: "opensesame",
-							VERCEL_TOKEN,
-							HOBO_DEPLOY_RESOLVERS: resolvers,
-						},
-						vercelFetch: fetch,
-					});
-				} catch (error) {
-					refusal = error;
-				}
-				expect(refusal).toBeInstanceOf(OpenSesameCredentialsError);
-				if (refusal instanceof OpenSesameCredentialsError) {
-					expect(refusal.code).toBe("OPENSESAME_PLACEHOLDERS_ONLY");
-					if (VERCEL_TOKEN) expect(refusal.message).not.toContain(VERCEL_TOKEN);
-				}
-				expect(calls()).toBe(0);
+			const { fetch, calls } = countingFetch();
+			let refusal: unknown;
+			try {
+				selectIacProvider({
+					...selectionDeps,
+					env: {
+						HOBO_CREDENTIALS: "opensesame",
+						VERCEL_TOKEN,
+					},
+					vercelFetch: fetch,
+				});
+			} catch (error) {
+				refusal = error;
 			}
+			expect(refusal).toBeInstanceOf(OpenSesameCredentialsError);
+			if (refusal instanceof OpenSesameCredentialsError) {
+				expect(refusal.code).toBe("OPENSESAME_PLACEHOLDERS_ONLY");
+				if (VERCEL_TOKEN) expect(refusal.message).not.toContain(VERCEL_TOKEN);
+			}
+			expect(calls()).toBe(0);
 		}
 	});
 
@@ -563,16 +559,21 @@ describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
 			expect(refusal.message).not.toContain(stray.CLOUDFLARE_API_TOKEN);
 			expect(calls).toBe(0);
 		}
-		// Every listed name is refused on its own; an empty or surrogate-shaped value is not a credential.
-		expect(CREDENTIALS_BESIDE_SURROGATE).toEqual(
-			expect.arrayContaining([
-				"CLOUDFLARE_API_TOKEN",
-				"AWS_ACCESS_KEY_ID",
-				"PULUMI_ACCESS_TOKEN",
-				"VERCEL_API_TOKEN",
-			]),
-		);
-		for (const name of CREDENTIALS_BESIDE_SURROGATE) {
+		for (const name of [
+			"CLOUDFLARE_API_TOKEN",
+			"AWS_ACCESS_KEY_ID",
+			"AWS_SECRET_ACCESS_KEY",
+			"AWS_SESSION_TOKEN",
+			"CLOUDFLARE_API_KEY",
+			"GOOGLE_APPLICATION_CREDENTIALS",
+			"GCP_SERVICE_ACCOUNT_KEY",
+			"AZURE_CLIENT_SECRET",
+			"PULUMI_ACCESS_TOKEN",
+			"HCLOUD_TOKEN",
+			"DIGITALOCEAN_TOKEN",
+			"VERCEL_API_TOKEN",
+			"CUSTOM_HOST_PASSWORD",
+		]) {
 			const base = { HOBO_OPENSESAME_CHILD: "1", VERCEL_TOKEN: surrogate };
 			expect(() =>
 				requireOpenSesameSurrogate({ ...base, [name]: "real-looking" }),

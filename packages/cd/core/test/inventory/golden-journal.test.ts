@@ -1,3 +1,7 @@
+import { useProviderRegions } from "../../../../../scripts/test/fixtures/provider-region-scope.js";
+
+useProviderRegions();
+
 import type { JsonObject } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {

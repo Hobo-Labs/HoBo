@@ -18,11 +18,12 @@ import {
 	type JsonValue,
 	parseJsonObject,
 } from "../src/json.js";
+import { placementYard } from "./support/placement-yard.js";
 
 const base = buildDeploymentRequestFromParts({
 	bindleName: "shop",
-	yardId: "yard:main",
-	providerId: LOCAL_HOST_PROVIDER_ID,
+	yard: placementYard("yard:main", LOCAL_HOST_PROVIDER_ID),
+
 	resources: [],
 });
 

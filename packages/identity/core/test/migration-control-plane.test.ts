@@ -79,7 +79,7 @@ describe("IdentityMigrationControlPlane (hands-off continuous path)", () => {
 		});
 		const r = plane.advanceRamp(25);
 		expect(r.migration?.state).toBe("compensated");
-		expect(r.flag?.enabled).toBe(false);
+		expect(r.flag?.state).toBe("DISABLED");
 		expect(r.flag?.percentage).toBe(0);
 	});
 
@@ -88,11 +88,11 @@ describe("IdentityMigrationControlPlane (hands-off continuous path)", () => {
 			tenant: "t",
 			port: "auth",
 			previousProviderId: "clerk",
-			winnerProviderId: "auth0",
+			winnerProviderId: "target-issuer",
 		});
 		expect(sig).toMatchObject({
 			sourceAdapter: "clerk",
-			targetAdapter: "auth0",
+			targetAdapter: "target-issuer",
 		});
 		expect(
 			matchingSignalsFromResourceDecision({
@@ -173,7 +173,7 @@ describe("Spectrum cutover composition (Plan 50 + dual identity)", () => {
 describe("FeatureFlagStore OpenFeature evaluation", () => {
 	it("is deterministic for fixed targeting key", () => {
 		const store = new FeatureFlagStore();
-		store.define({ key: "f1", percentage: 50, enabled: true });
+		store.define({ key: "f1", percentage: 50, state: "ENABLED" });
 		const a = store.evaluateBoolean("f1", { targetingKey: "principal:x" });
 		const b = store.evaluateBoolean("f1", { targetingKey: "principal:x" });
 		expect(a.value).toBe(b.value);

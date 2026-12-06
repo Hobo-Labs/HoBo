@@ -39,3 +39,11 @@ export function parseJsonObject(text: string): JsonObject {
 	}
 	return isJsonObject(value) ? value : {};
 }
+
+export function parseJsonValue(text: string): JsonValue {
+	return JSON.parse(text) as JsonValue;
+}
+
+export function cloneAsJson<T>(value: T): JsonValue {
+	return parseJsonValue(JSON.stringify(value ?? null));
+}

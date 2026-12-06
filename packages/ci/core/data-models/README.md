@@ -9,12 +9,19 @@ position orders a catch-up read and is not part of the stored event. A page
 holds exactly the account's events; its `more` and `truncated` say when the
 page was full and the account has events after it, or older than it.
 
-Lease prices and free-allocation validity are pinned when capacity is reserved.
+Lease prices, runner labels and free-allocation validity are pinned when capacity
+is reserved. Recovery of an uncertain relay lease uses the runner label observed
+on its GitHub host job. When that evidence is unavailable the label stays unknown.
+Only settlement and reconciliation can post or amend a charge. Later progress
+events preserve the billed minutes, paid amount, consumed credits and timestamps
+that determine when to count the charge against provider observations.
 Settled free consumption is recorded separately from reserved free minutes so a
 host finishing beyond the evidence window cannot be accounted as free. Jobs carry
 the exact GitHub job name and their admitted memory class/request; leases persist
-that request so active and reserved memory survives worker restarts. A legacy lease
-without a request is accounted at the heavy class by the box worker.
+that request so active and reserved memory survives worker restarts. For a job
+without an explicit memory request, the worker applies its configured job-name
+classification and reservation limits. If an admitted lease lacks a valid memory
+reservation, the worker blocks new memory admission until the commitment is known.
 
 
 `policy.proto` defines SDK-authored desired policy separately from the runtime
@@ -22,21 +29,13 @@ Account, leases and observed usage. `ci.cue` constrains policy fixtures.
 `parseCiPolicy` enforces cross-reference and duplicate checks at the protobuf
 JSON boundary; provider/Station authorization requires an external resolver.
 Only manual budget periods are accepted until automatic rollover is implemented.
-`CiPolicyProvider.capacity` is a oneof of a kubernetes-only ARC `scale_set`,
-Dagger `engine`, or Agent37 `pool`; `location` is vercel-only. CUE and
-`parseCiPolicy` reject either on another kind. Agent37 fixtures pin documented
-CPU/memory/disk shapes, region/type compatibility, immutable template revisions,
-idle TTL, the 32 GB memory ceiling and its explicit opt-in, 1–100 unique
-lowercase DNS network hostnames or leading-label wildcards (never IP addresses
-or wildcard bases with fewer than three DNS labels, including `*.com`, `*.co.uk`,
-and `*.github.io`), labels, and monthly budget/create limits.
-Agent37 offers pair with `backend: "gh-actions"`. Existing kubernetes fixtures
-cover the ARC/Dagger rules.
-
-Azure DevOps offers pair `provider: "azure-devops"` with `backend: "ado"`;
-desired policy accepts the same provider kind. CUE and runtime configuration
-parsers reject mismatched backend/provider pairs. This authorizes an explicitly
-host-bound adapter and does not infer a provider entitlement or remote agent.
+`CiPolicyProvider.capacity` supports a scale set, execution engine or machine pool.
+A provider may also accept its own JSON object in `settings`. The registry passed
+to `parseCiPolicy` and `parseConfiguration` checks which shapes, locations and
+execution backends each installed provider supports. The
+[GitHub Actions relay rules](../../../providers/ci/gh-actions/data-models/ci_provider_rules.cue)
+and [provider fixtures](../../../providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/)
+cover the adapters shipped with that relay.
 
 Portable Pipeline environment maps reject `__proto__` before protobuf JSON
 parsing can discard that declared binding. The CUE fixture and runtime constructor
@@ -50,9 +49,9 @@ Execution claims, offers, orders and receipts are not CI records: they are
 `runner_route.proto` owns the runner order (`RunnerOrder`, its steps and retry
 policy), one relay job's question (`RunnerRouteRequest`) and the answer
 (`RunnerRouteDecision` with every step passed over). `runner_route.cue`
-constrains them: a minutes limit only on `github`, a spend limit only on a
-hosted provider, and a decision whose fields agree with its outcome. Step
-uniqueness is a cross-element rule `parseRunnerOrder` enforces. Fixtures are
+checks monetary and minute limits and the fields required by each decision.
+`parseRunnerOrder` also checks that steps are unique and uses the installed
+runner catalog to check each step and its supported limit. Shared fixtures are
 under `fixtures/runner_route/`.
 
 `relay_job.proto` owns what a relay job carries between its parts:

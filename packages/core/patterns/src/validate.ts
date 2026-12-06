@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { EMBEDDED_ACCESS_CREDENTIAL } from "@hobo/secrets-locators/credential-patterns";
 import * as ts from "typescript";
 
 import {
@@ -113,9 +114,8 @@ export function validateRenderedPattern(input: {
 				issues.push(`${file.path}: missing Bindle authoring surface`);
 			}
 			if (
-				file.contents.includes("aws-") ||
-				file.contents.includes("provider:") ||
-				/sk-[A-Za-z0-9]{16,}/u.test(file.contents)
+				/\b(?:provider(?:Id)?|resolverId)\s*["']?\s*:/u.test(file.contents) ||
+				EMBEDDED_ACCESS_CREDENTIAL.test(file.contents)
 			) {
 				issues.push(`${file.path}: prohibited provider pin or secret`);
 			}

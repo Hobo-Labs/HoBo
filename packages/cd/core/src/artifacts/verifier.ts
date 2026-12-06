@@ -1,17 +1,3 @@
-// `createArtifactVerifier` (WP3, D3): every artifact in a Freight manifest is
-// checked at its coordinate before the ledger records it.
-//
-// - `store` (or no ecosystem): the bytes must be in the HoBo artifact store
-//   and re-hash to the digest (the store verifies on read).
-// - Registry ecosystems: the registry's own published digest for exactly the
-//   pinned version must equal the manifest digest. When the registry publishes
-//   only a different algorithm (npm sha512 integrity, NuGet SHA512, Maven
-//   .sha1), the verifier hashes the store's verified copy with that algorithm
-//   and compares; without a stored copy it refuses (`…-incomparable`).
-// - `git` and `http`: verified only through a stored copy; otherwise refused.
-//
-// Unknown ecosystems are refused, never "skipped". The verifier is fail-closed:
-// the result is ok only when every artifact verified.
 import { clone } from "@bufbuild/protobuf";
 import type { HttpTransport } from "@hobo/core";
 import {
@@ -36,16 +22,17 @@ import {
 	reason,
 	refusal,
 } from "./reasons.js";
-import {
-	isRegistryEcosystem,
-	lookupRegistryDigest,
-	type RegistryDigest,
+import type {
+	ArtifactRegistryVerifier,
+	LookupResult,
+	RegistryDigest,
 } from "./registries.js";
 import { ARTIFACT_STORE_COORDINATE_PREFIX } from "./store.js";
 import { ARTIFACT_METRICS, emit } from "./telemetry.js";
 
 export type ArtifactVerifierDeps = CdBase & {
 	readonly artifacts: ArtifactStore;
+	readonly registries?: ReadonlyMap<string, ArtifactRegistryVerifier>;
 	readonly http: HttpTransport;
 	readonly telemetry?: TelemetrySink;
 };
@@ -214,15 +201,33 @@ async function verifyOne(
 			);
 		return sizeCheck(artifact, copy.bytes);
 	}
-	if (!isRegistryEcosystem(ecosystem))
+	const lookup = d.registries?.get(ecosystem);
+	if (!lookup)
 		return reason(
 			ARTIFACT_REASON.ecosystemUnsupported,
 			`ecosystem ${ecosystem} has no registered verifier`,
-			"Use one of oci, npm, nuget, pypi, maven, cargo, rubygems, git, http or store.",
+			"Import a verifier for the artifact ecosystem or publish a verified copy to the artifact store.",
 			artifact.name,
 		);
-	const looked = await lookupRegistryDigest(d.http, ecosystem, artifact);
+	let looked: LookupResult;
+	try {
+		looked = await lookup(d.http, artifact);
+	} catch {
+		return reason(
+			ARTIFACT_REASON.registryUnavailable,
+			`the registered verifier for ${ecosystem} could not check the artifact`,
+			"Check the verifier and registry, then retry.",
+			artifact.name,
+		);
+	}
 	if (!looked.ok) return looked.reason;
+	if (!looked.digests.length)
+		return reason(
+			ARTIFACT_REASON.registryMalformed,
+			"the registry returned no digest",
+			"Check the digest published for the pinned version.",
+			artifact.name,
+		);
 	return compare(d.artifacts, artifact, digest, looked.digests);
 }
 

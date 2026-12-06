@@ -3,7 +3,7 @@
  * with only the declarations it reaches, as the oracle the differential test
  * holds the shared redactor to. Not edited by hand; do not import it from src.
  */
-import type { AwsCredentials } from "@hobo/core/aws-sigv4";
+import type { AwsCredentials } from "@hobo/aws-sigv4";
 
 /** Anything long and token-shaped is scrubbed out of provider error text. */
 const TOKEN_PATTERN = /[A-Za-z0-9/+=_-]{20,}/gu;

@@ -64,9 +64,6 @@ export const CORE_API_SNAPSHOT = deepFreeze({
 	],
 });
 
-const PROVIDER_LEAK_PATTERN =
-	/(Aws|AWS|Azure|Gcp|GCP|GoogleCloud|Cloudflare|Hetzner|Fly|Vercel)/;
-
 export interface PublicTypeSurfaceResult {
 	ok: boolean;
 	errors: string[];
@@ -91,10 +88,20 @@ export function assertCoreApiSnapshot(
 
 export function validatePublicTypeSurface(
 	declarationText: JsonValue,
+	providerNames: readonly string[] = [],
 ): PublicTypeSurfaceResult {
 	const errors: string[] = [];
 	const text = String(declarationText ?? "");
-	if (PROVIDER_LEAK_PATTERN.test(text)) {
+	const symbols = text.match(/[$A-Za-z_][$A-Za-z_0-9]*/gu) ?? [];
+	const prefixes = providerNames
+		.map((name) => name.toLowerCase())
+		.filter(Boolean);
+	if (
+		symbols.some((symbol) =>
+			prefixes.some((prefix) => symbol.toLowerCase().startsWith(prefix)),
+		) ||
+		/\bfrom\s+["'](?:@[^"']+|[^."'][^"']*)["']/u.test(text)
+	) {
 		errors.push(
 			"provider-specific symbol leak in @hobo/core public type surface",
 		);

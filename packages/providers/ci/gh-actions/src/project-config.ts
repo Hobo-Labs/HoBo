@@ -20,6 +20,7 @@ import {
 	CiProjectDocumentSchema,
 	resolveCiProjectReferences,
 } from "./project-schema.js";
+import { githubCiProviders } from "./provider-contracts.js";
 import {
 	findRawSecrets,
 	type RunnerIntegration,
@@ -46,7 +47,6 @@ const ProtobufPolicyProvider = z
 	.loose();
 const JsonValue = z.json();
 const JsonObject = z.record(z.string(), JsonValue);
-type JsonData = z.infer<typeof JsonValue>;
 const JobAdmission = z.enum(["push", "pull"]);
 const WorkerStore = z.object({ kind: z.literal("sqlite") }).strict();
 const CiEngineId = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/);
@@ -77,22 +77,10 @@ const EnvironmentFields = z
 		policy: JsonValue,
 	})
 	.strict();
-const EnvironmentTemplate = EnvironmentFields.partial();
 const ProjectInput = z
 	.object({
-		defaultEnvironment: z.string().regex(environmentName).optional(),
-		templates: z
-			.record(z.string().regex(environmentName), EnvironmentTemplate)
-			.refine((templates) => Object.keys(templates).length <= 32)
-			.optional(),
-		environments: z
-			.record(
-				z.string().regex(environmentName),
-				EnvironmentTemplate.extend({
-					extends: ExplicitEnvironment.optional(),
-				}).strict(),
-			)
-			.optional(),
+		defaultEnvironment: ExplicitEnvironment.optional(),
+		environments: z.record(ExplicitEnvironment, EnvironmentFields).optional(),
 	})
 	.strict();
 
@@ -129,67 +117,18 @@ export interface CiProjectConfig {
 	readonly environments: Readonly<Record<string, CiProjectEnvironment>>;
 }
 
-interface CiProjectSdkInput {
-	defaultEnvironment?: string;
-	templates?: Record<string, CiProjectEnvironmentTemplate>;
-	environments?: Record<string, CiProjectEnvironmentInput>;
-}
+type ProjectDocument = z.input<typeof CiProjectDocumentSchema>;
+type AuthoredEnvironment = NonNullable<ProjectDocument["environments"]>[string];
+type SdkEnvironment = Omit<AuthoredEnvironment, "policy" | "secrets"> & {
+	policy: AuthoredEnvironment["policy"] | ParsedCiPolicy;
+	secrets?:
+		| AuthoredEnvironment["secrets"]
+		| Readonly<Record<string, CiSecretRequirement>>;
+};
 
-export type CiProjectConfigInput =
-	| CiProjectSdkInput
-	| z.input<typeof CiProjectDocumentSchema>;
-
-type DeepPartial<T> = T extends readonly unknown[]
-	? T
-	: T extends object
-		? { [K in keyof T]?: DeepPartial<T[K]> }
-		: T;
-export interface CiProjectEnvironmentTemplate {
-	relayOrigin?: string;
-	githubWebhookOrigin?: string;
-	allowInsecureLoopback?: boolean;
-	jobAdmission?: "push" | "pull";
-	store?: CiWorkerStore;
-	secrets?: Readonly<
-		Record<string, { readonly requiredFor: readonly CiSecretPhase[] }>
-	>;
-	policy?: DeepPartial<
-		Parameters<typeof import("@hobo/ci-core").defineCiPolicy>[0]
-	>;
-}
-export type CiProjectEnvironmentInput = CiProjectEnvironmentTemplate &
-	(
-		| { extends: string }
-		| {
-				extends?: never;
-				policy: Parameters<typeof import("@hobo/ci-core").defineCiPolicy>[0];
-		  }
-	);
-
-/** Merge data only; arrays and primitives replace the inherited value. */
-function mergeTemplate(
-	base: JsonData,
-	override: JsonData,
-	depth = 0,
-): JsonData {
-	if (depth > 32) throw new Error("template nesting too deep");
-	const baseObject = JsonObject.safeParse(base);
-	const overrideObject = JsonObject.safeParse(override);
-	if (!baseObject.success || !overrideObject.success) return override;
-	const entries = new Map(Object.entries(baseObject.data));
-	for (const [key, value] of Object.entries(overrideObject.data)) {
-		if (key === "__proto__" || key === "constructor" || key === "prototype")
-			throw new Error("invalid template key");
-		const inherited = entries.get(key);
-		entries.set(
-			key,
-			inherited === undefined || key === "budgetPolicy"
-				? value
-				: mergeTemplate(inherited, value, depth + 1),
-		);
-	}
-	return Object.fromEntries(entries);
-}
+export type CiProjectConfigInput = Omit<ProjectDocument, "environments"> & {
+	environments?: Record<string, SdkEnvironment>;
+};
 
 function projectConfig(
 	defaultEnvironment: string,
@@ -309,14 +248,7 @@ export function parseCiProjectConfig(
 		const input = ProjectInput.parse(resolveCiProjectReferences(documentBody));
 		const entries = Object.entries(input.environments ?? {});
 		const environments = Object.fromEntries(
-			entries.map(([name, rawEntry]) => {
-				const { extends: templateName, ...overrides } = rawEntry;
-				if (templateName && !Object.hasOwn(input.templates ?? {}, templateName))
-					throw new Error("unknown environment template");
-				const template = templateName ? input.templates?.[templateName] : {};
-				const entry = EnvironmentFields.parse(
-					mergeTemplate(JsonValue.parse(template), JsonValue.parse(overrides)),
-				);
+			entries.map(([name, entry]) => {
 				const allowInsecureLoopback = entry.allowInsecureLoopback ?? false;
 				const origin = entry.relayOrigin ?? hoboCiRelay;
 				if (origin === undefined) throw new CiRelayUnresolved(name);
@@ -345,7 +277,10 @@ export function parseCiProjectConfig(
 								),
 							),
 						),
-						policy: parseCiPolicy(JSON.stringify(entry.policy)),
+						policy: parseCiPolicy(
+							JSON.stringify(entry.policy),
+							githubCiProviders,
+						),
 					}),
 				];
 			}),

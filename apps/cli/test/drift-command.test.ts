@@ -92,7 +92,10 @@ afterEach(() => {
 	openStores = [];
 });
 
-async function recordLegacyUnboundPlan(runtime: YardRuntime, cwd: string) {
+async function recordPlanWithoutManifestBinding(
+	runtime: YardRuntime,
+	cwd: string,
+) {
 	const deploymentId = deploymentIdFor(cwd);
 	const stream = `deployment:${deploymentId}`;
 	const snapshot = await deploymentViewProjection.rebuildFromZero(
@@ -120,7 +123,7 @@ async function recordLegacyUnboundPlan(runtime: YardRuntime, cwd: string) {
 		],
 		{
 			expectedSeq: events.at(-1)?.seq ?? 0,
-			actor: { kind: "system", id: "legacy-plan-fixture" },
+			actor: { kind: "system", id: "unbound-plan-fixture" },
 			tenant: DEFAULT_TENANT,
 			...(fenceToken !== undefined ? { fenceToken } : undefined),
 		},
@@ -337,7 +340,7 @@ describe("createDriftCommand", () => {
 			openStores.push(runtime.store as RuntimeLocalEventStore);
 			const cli = createComposedHoboCli({ yardRuntime: runtime });
 			await cli.run(["up", "--json"], { cwd });
-			await recordLegacyUnboundPlan(runtime, cwd);
+			await recordPlanWithoutManifestBinding(runtime, cwd);
 			const nativeFetch = vi
 				.spyOn(globalThis, "fetch")
 				.mockRejectedValue(
@@ -363,7 +366,7 @@ describe("createDriftCommand", () => {
 			openStores.push(runtime.store as RuntimeLocalEventStore);
 			const cli = createComposedHoboCli({ yardRuntime: runtime });
 			await cli.run(["up", "--json"], { cwd });
-			await recordLegacyUnboundPlan(runtime, cwd);
+			await recordPlanWithoutManifestBinding(runtime, cwd);
 			const nativeFetch = vi
 				.spyOn(globalThis, "fetch")
 				.mockRejectedValue(

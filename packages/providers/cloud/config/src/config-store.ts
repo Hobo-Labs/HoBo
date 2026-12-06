@@ -3,7 +3,9 @@
  * get() returns value-ref + sensitivity only — materialization is host-only.
  */
 
-export type ConfigSensitivity = "public" | "internal" | "sensitive";
+import { type ConfigSensitivity, sensitivityForField } from "@hobo/core";
+
+export type { ConfigSensitivity } from "@hobo/core";
 
 export type ConfigValue = Readonly<{
 	key: string;
@@ -23,7 +25,7 @@ export type ConfigStore = {
 		key: string,
 		input: {
 			readonly valueRef?: string;
-			readonly sensitivity?: ConfigSensitivity;
+			readonly sensitivity: ConfigSensitivity;
 			/** Only allowed when sensitivity is public|internal. */
 			readonly value?: string;
 		},
@@ -46,7 +48,6 @@ export function createMemoryConfigStore(options?: {
 		string,
 		{ valueRef: string; sensitivity: ConfigSensitivity; value?: string }
 	>();
-	const byRef = new Map<string, string>();
 
 	return {
 		id: options?.id ?? "config:memory",
@@ -63,8 +64,8 @@ export function createMemoryConfigStore(options?: {
 			};
 		},
 		put(key, input) {
-			const sensitivity = input.sensitivity ?? "public";
-			if (sensitivity === "sensitive" && input.value !== undefined) {
+			const sensitivity = sensitivityForField(input);
+			if (sensitivity === "sensitive" && Object.hasOwn(input, "value")) {
 				throw Object.assign(
 					new Error(
 						`config store refuses sensitive plaintext for ${key} — store a value-ref only (ADR-0142)`,
@@ -78,16 +79,21 @@ export function createMemoryConfigStore(options?: {
 			values.set(key, {
 				valueRef,
 				sensitivity,
-				...(input.value !== undefined && sensitivity !== "sensitive"
+				...(sensitivity !== "sensitive" && input.value !== undefined
 					? { value: input.value }
 					: undefined),
 			});
-			if (input.value !== undefined && sensitivity !== "sensitive") {
-				byRef.set(valueRef, input.value);
-			}
 		},
 		materialize(valueRef) {
-			return byRef.get(valueRef);
+			let value: string | undefined;
+			for (const entry of values.values()) {
+				if (entry.valueRef !== valueRef) continue;
+				if (entry.sensitivity === "sensitive") return undefined;
+				if (entry.value === undefined) continue;
+				if (value !== undefined && value !== entry.value) return undefined;
+				value = entry.value;
+			}
+			return value;
 		},
 		listKeys() {
 			return Object.freeze([...values.keys()]);

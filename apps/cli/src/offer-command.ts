@@ -72,7 +72,7 @@ export function createOfferCommand(deps: OfferCommandDeps): CommandModule {
 					code: "HOBO_OFFER_USAGE",
 					message: "hobo offer <recipe-id>",
 					remediation: [
-						"Run `hobo recipes list` to see registered recipe ids.",
+						"Run `hobo recipes list` to see configured recipes and available templates.",
 					],
 				};
 			}
@@ -98,16 +98,21 @@ export function createOfferCommand(deps: OfferCommandDeps): CommandModule {
 
 			let recipe: SolutionRecipe;
 			try {
-				recipe = requireRecipe(recipeId);
+				recipe = await requireRecipe(recipeId, projectDir);
 			} catch (error) {
 				if (error instanceof RecipePlaneError) {
 					return {
 						ok: false,
-						status: "unknown-recipe",
-						code: "HOBO_OFFER_UNKNOWN_RECIPE",
+						status: error.code,
+						code:
+							error.code === "recipe-yards-required"
+								? "HOBO_OFFER_YARDS_REQUIRED"
+								: error.code === "invalid-recipe-module"
+									? "HOBO_OFFER_INVALID_RECIPE_MODULE"
+									: "HOBO_OFFER_UNKNOWN_RECIPE",
 						message: error.message,
 						remediation: [
-							"Run `hobo recipes list` to see registered recipe ids.",
+							"Run `hobo recipes list` to see configured recipes and available templates.",
 						],
 					};
 				}

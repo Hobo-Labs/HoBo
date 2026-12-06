@@ -5,12 +5,12 @@ import { readFile } from "node:fs/promises";
 import { request as httpsRequest } from "node:https";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import type { AwsCredentials } from "@hobo/aws-sigv4";
 import type {
 	HttpTransport,
 	ResolveRequest,
 	TransportRequest,
 } from "@hobo/core";
-import type { AwsCredentials } from "@hobo/core/aws-sigv4";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {

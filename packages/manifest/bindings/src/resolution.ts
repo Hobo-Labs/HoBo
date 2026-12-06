@@ -128,8 +128,8 @@ function assertNoSecretValue(field: string, value: string): void {
  */
 type ParsedScalar = string | number | null | undefined;
 
-function isString(value: ParsedScalar): value is string {
-	return value === String(value);
+export function isString(value: ParsedScalar): value is string {
+	return Object(value) !== value && value === String(value);
 }
 
 function isNumber(value: ParsedScalar): value is number {

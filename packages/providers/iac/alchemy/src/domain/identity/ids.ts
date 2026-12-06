@@ -45,11 +45,9 @@ export const OwnerKeyLocator = Schema.NonEmptyString.check(
 ).pipe(Schema.brand("OwnerKeyLocator"));
 export type OwnerKeyLocator = typeof OwnerKeyLocator.Type;
 
-export const VaultProviderKind = Schema.Literals([
-	"owner-store",
-	"infisical",
-	"doppler",
-]);
+export const VaultProviderKind = Schema.NonEmptyString.check(
+	Schema.isTrimmed(),
+);
 export type VaultProviderKind = typeof VaultProviderKind.Type;
 
 export const BetterAuthStorageKind = Schema.Literals([

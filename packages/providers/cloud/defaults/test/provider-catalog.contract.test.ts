@@ -9,22 +9,6 @@
  * stays green. This file closes that hole for the provider -> composition
  * catalog hand-off.
  *
- * The pact is the *input*, not the inspiration. Every assertion below reads the
- * JSON at runtime and drives the real code — `awsYardSpec()`/`azureYardSpec()`
- * and friends, `aws.Yard()`/`azure.Yard()`, and `composeYard` — against the
- * interaction's own request and response bodies. Nothing here restates an
- * expectation the file does not carry, because a second copy of an expectation
- * drifts exactly as silently as no copy at all.
- *
- * These are not HTTP services; the pact describes a logical boundary, so
- * requests cannot be replayed over a transport. Each interaction is therefore
- * mapped to a real call **by its `description`**, and the final test refuses
- * any interaction in the file that has no mapped assertion. That guard is the
- * load-bearing line: an unmapped interaction is precisely the drift this file
- * exists to catch.
- *
- * Determinism: no clock, no randomness, no network, no environment reads —
- * every provider catalog is a pure function of its options.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -93,32 +77,32 @@ const PROVIDERS: Readonly<
 	Record<
 		string,
 		{
-			readonly Yard: () => { readonly bindings: readonly CatalogRow[] };
+			readonly Catalog: () => { readonly bindings: readonly CatalogRow[] };
 			readonly spec: () => YardSpecLike;
 		}
 	>
 > = {
-	aws: { Yard: () => aws.Yard(), spec: () => awsYardSpec() },
-	azure: { Yard: () => azure.Yard(), spec: () => azureYardSpec() },
+	aws: { Catalog: () => aws.Catalog(), spec: () => awsYardSpec() },
+	azure: { Catalog: () => azure.Catalog(), spec: () => azureYardSpec() },
 	cloudflare: {
-		Yard: () => cloudflare.Yard(),
+		Catalog: () => cloudflare.Catalog(),
 		spec: () => cloudflareYardSpec(),
 	},
 	digitalocean: {
-		Yard: () => digitalocean.Yard(),
+		Catalog: () => digitalocean.Catalog(),
 		spec: () => digitaloceanYardSpec(),
 	},
-	gcp: { Yard: () => gcp.Yard(), spec: () => gcpYardSpec() },
-	hetzner: { Yard: () => hetzner.Yard(), spec: () => hetznerYardSpec() },
+	gcp: { Catalog: () => gcp.Catalog(), spec: () => gcpYardSpec() },
+	hetzner: { Catalog: () => hetzner.Catalog(), spec: () => hetznerYardSpec() },
 	hostinger: {
-		Yard: () => hostinger.Yard(),
+		Catalog: () => hostinger.Catalog(),
 		spec: () => hostingerYardSpec(),
 	},
 	kubernetes: {
-		Yard: () => kubernetes.Yard(),
+		Catalog: () => kubernetes.Catalog(),
 		spec: () => kubernetesYardSpec(),
 	},
-	vercel: { Yard: () => vercel.Yard(), spec: () => vercelYardSpec() },
+	vercel: { Catalog: () => vercel.Catalog(), spec: () => vercelYardSpec() },
 };
 
 /** The ordering the pact names: `(profile, productId, connectivityId)`. */
@@ -208,7 +192,7 @@ describe("provider-catalog pact (consumer: @hobo/cloud-defaults)", () => {
 					published.map(normalizeRow),
 					`${providerId} publishes rows out of (profile, productId, connectivityId) order`,
 				).toEqual([...published].sort(compareRows).map(normalizeRow));
-				const parsed = [...provider.Yard().bindings];
+				const parsed = [...provider.Catalog().bindings];
 				expect(
 					parsed.map(normalizeRow),
 					`${providerId} rows lose their order through composition`,
@@ -257,7 +241,7 @@ describe("provider-catalog pact (consumer: @hobo/cloud-defaults)", () => {
 			if (named === undefined) return;
 
 			const rows = named
-				.Yard()
+				.Catalog()
 				.bindings.filter((row) => row.profile === body.profile);
 			const productIds = [
 				...new Set(
@@ -310,7 +294,7 @@ describe("provider-catalog pact (consumer: @hobo/cloud-defaults)", () => {
 			expect(built.bindings.length).toBe(request.spec.bindings.length);
 			for (const [providerId, provider] of Object.entries(PROVIDERS)) {
 				expect(
-					provider.Yard().bindings.length,
+					provider.Catalog().bindings.length,
 					`${providerId} lost catalog rows during composition`,
 				).toBe(provider.spec().bindings.length);
 			}

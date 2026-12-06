@@ -295,23 +295,10 @@ describe("guardTransport refusals", () => {
 	});
 });
 
-/**
- * `allowedHostSuffixes` exists for one shape: a provider whose per-tenant
- * origin is minted at deploy time, so the exact host cannot be written down.
- * Upstash's data plane is the case — `<name>-<id>.upstash.io`.
- *
- * The risk it carries is that a suffix is a *weakening* of the exact-match
- * rule, so what matters is not that the happy path works but that everything
- * around it stays as strict as it was. Hence a table: the same suffix policy,
- * probed against each of the guard's other rules in turn. A suffix match must
- * not waive the scheme, the port, the userinfo ban, the path prefix, or the
- * percent-encoded-separator refusal — and it must not admit the bare parent
- * domain or a sibling that merely ends with the same letters.
- */
 describe("allowedHostSuffixes", () => {
 	const suffixPolicy: TransportGuardPolicy = {
-		allowedHosts: ["upstash.com"],
-		allowedHostSuffixes: [".upstash.io"],
+		allowedHosts: ["control.example.com"],
+		allowedHostSuffixes: [".example.test"],
 		allowedPathPrefixes: ["/get/"],
 		maxTimeoutMs: 15_000,
 		maxResponseBytes: 1_024,
@@ -333,11 +320,11 @@ describe("allowedHostSuffixes", () => {
 	const admitted = [
 		[
 			"a per-tenant host under the parent domain",
-			"https://fake-mallard-000000.upstash.io/get/key",
+			"https://fake-mallard-000000.example.test/get/key",
 		],
 		[
 			"a deeper label under the parent domain",
-			"https://a.b.upstash.io/get/key",
+			"https://a.b.example.test/get/key",
 		],
 	] as const;
 
@@ -357,46 +344,43 @@ describe("allowedHostSuffixes", () => {
 	const refused = [
 		[
 			"the bare parent domain, with no label in front of the dot",
-			"https://upstash.io/get/key",
+			"https://example.test/get/key",
 			"TRANSPORT_HOST_FORBIDDEN",
-			/is not under an allowlisted parent domain \(\.upstash\.io\)$/u,
+			/is not under an allowlisted parent domain \(\.example\.test\)$/u,
 		],
 		[
 			"a host that is the parent domain with an empty child label",
-			"https://.upstash.io/get/key",
+			"https://.example.test/get/key",
 			"TRANSPORT_HOST_FORBIDDEN",
-			/^host \.upstash\.io is not exactly one of the allowlisted/u,
+			/^host \.example\.test is not exactly one of the allowlisted/u,
 		],
 		[
 			"a host carrying a doubled dot in front of the parent domain",
-			"https://..upstash.io/get/key",
+			"https://..example.test/get/key",
 			"TRANSPORT_HOST_FORBIDDEN",
-			/^host \.\.upstash\.io is not exactly one of the allowlisted/u,
+			/^host \.\.example\.test is not exactly one of the allowlisted/u,
 		],
 		[
 			"a sibling registration that merely ends with the same letters",
-			"https://evilupstash.io/get/key",
+			"https://evilexample.test/get/key",
 			"TRANSPORT_HOST_FORBIDDEN",
-			/^host evilupstash\.io is not exactly one of the allowlisted/u,
+			/^host evilexample\.test is not exactly one of the allowlisted/u,
 		],
 		[
-			// The end-anchoring, specifically: this host *contains*
-			// `.upstash.io`, so a containment test would admit an origin the
-			// attacker owns outright.
 			"the parent domain appearing in the middle of an attacker's name",
-			"https://db.upstash.io.evil.example/get/key",
+			"https://db.example.test.evil.example/get/key",
 			"TRANSPORT_HOST_FORBIDDEN",
-			/^host db\.upstash\.io\.evil\.example is not exactly/u,
+			/^host db\.example\.test\.evil\.example is not exactly/u,
 		],
 		[
 			"a name that merely begins with the parent domain",
-			"https://upstash.io.evil.example/get/key",
+			"https://example.test.evil.example/get/key",
 			"TRANSPORT_HOST_FORBIDDEN",
-			/^host upstash\.io\.evil\.example is not exactly/u,
+			/^host example\.test\.evil\.example is not exactly/u,
 		],
 		[
 			"cleartext to a host the suffix does match: a host rule is not a scheme waiver",
-			"http://fake-mallard-000000.upstash.io/get/key",
+			"http://fake-mallard-000000.example.test/get/key",
 			"TRANSPORT_SCHEME_FORBIDDEN",
 			/^request url must use https, got http$/u,
 		],
@@ -406,25 +390,25 @@ describe("allowedHostSuffixes", () => {
 			// port so it cannot pass on the generic host refusal, and on the
 			// allowed set so it cannot pass if the policy silently widens.
 			"a non-default port on a host the suffix does match",
-			"https://fake-mallard-000000.upstash.io:8443/get/key",
+			"https://fake-mallard-000000.example.test:8443/get/key",
 			"TRANSPORT_HOST_FORBIDDEN",
 			/^request url must use the default https port or one this policy allows \(443\), got 8443$/u,
 		],
 		[
 			"userinfo on a host the suffix does match",
-			"https://user:pw@fake-mallard-000000.upstash.io/get/key",
+			"https://user:pw@fake-mallard-000000.example.test/get/key",
 			"TRANSPORT_HOST_FORBIDDEN",
 			/^request url must not embed userinfo/u,
 		],
 		[
 			"a percent-encoded separator on a host the suffix does match",
-			"https://fake-mallard-000000.upstash.io/get/%2f%2e%2e%2fadmin",
+			"https://fake-mallard-000000.example.test/get/%2f%2e%2e%2fadmin",
 			"TRANSPORT_PATH_FORBIDDEN",
 			/percent-encodes a path separator or dot segment/u,
 		],
 		[
 			"an off-prefix path on a host the suffix does match",
-			"https://fake-mallard-000000.upstash.io/admin",
+			"https://fake-mallard-000000.example.test/admin",
 			"TRANSPORT_PATH_FORBIDDEN",
 			/^path \/admin is outside the allowlisted prefixes \(\/get\/\)$/u,
 		],
@@ -440,29 +424,20 @@ describe("allowedHostSuffixes", () => {
 
 	it("still admits an exact allowlisted host: the suffix list is a union with allowedHosts, never a replacement", () => {
 		expect(
-			assertAllowedEndpoint("https://upstash.com/get/key", suffixPolicy)
+			assertAllowedEndpoint("https://control.example.com/get/key", suffixPolicy)
 				.hostname,
-		).toBe("upstash.com");
+		).toBe("control.example.com");
 	});
 });
 
-/**
- * The suffix list is validated before any URL is judged, so an unusable entry
- * refuses every request rather than quietly changing what the policy reaches.
- *
- * Both rejected forms are the ones that were reachable in the per-provider
- * copy this field replaces: written without the leading dot, `endsWith`
- * admits `evilupstash.io`; written as a bare registry level, it admits the
- * registry.
- */
 describe("allowedHostSuffixes policy validation", () => {
 	const unusable = [
-		["a missing leading dot", "upstash.io"],
+		["a missing leading dot", "example.test"],
 		["a bare registry level", ".com"],
 		["an empty entry", ""],
 		["a lone dot", "."],
 		["an empty first label", "..com"],
-		["a trailing dot", ".upstash.io."],
+		["a trailing dot", ".example.test."],
 	] as const;
 
 	for (const [label, suffix] of unusable) {
@@ -490,32 +465,27 @@ describe("allowedHostSuffixes policy validation", () => {
 			);
 			// SAFETY: assertion required at this I/O or test boundary.
 			expect((thrown as TransportGuardError).message).toBe(
-				`policy allowedHostSuffixes entry ${JSON.stringify(suffix)} must start with "." and carry at least one further dot: "upstash.io" would also match evilupstash.io, and ".com" would match the registry`,
+				`policy allowedHostSuffixes entry ${JSON.stringify(suffix)} must start with "." and carry at least one further dot: "example.test" would also match evilexample.test, and ".com" would match the registry`,
 			);
 		});
 	}
 
 	it("accepts a usable entry, so the validation is not refusing everything", () => {
 		expect(
-			assertAllowedEndpoint("https://db.upstash.io/v1/x", {
+			assertAllowedEndpoint("https://db.example.test/v1/x", {
 				allowedHosts: [],
-				allowedHostSuffixes: [".upstash.io"],
+				allowedHostSuffixes: [".example.test"],
 				allowedPathPrefixes: ["/v1/"],
 				maxTimeoutMs: 15_000,
 				maxResponseBytes: 1_024,
 			}).hostname,
-		).toBe("db.upstash.io");
+		).toBe("db.example.test");
 	});
 });
 
-/**
- * The field is additive, and "additive" has to be asserted rather than assumed:
- * eight provider policies in this repo omit it, and one of them
- * (`provider-netlify`) pins the host refusal message anchored at both ends.
- */
 describe("a policy without allowedHostSuffixes behaves exactly as before", () => {
 	const legacy: TransportGuardPolicy = {
-		allowedHosts: ["api.netlify.com"],
+		allowedHosts: ["api.example.test"],
 		allowedPathPrefixes: ["/api/v1/sites/"],
 		maxTimeoutMs: 15_000,
 		maxResponseBytes: 1_024,
@@ -529,7 +499,7 @@ describe("a policy without allowedHostSuffixes behaves exactly as before", () =>
 			let thrown: unknown;
 			try {
 				assertAllowedEndpoint(
-					"https://api.netlify.com.attacker.example/api/v1/sites/x",
+					"https://api.example.test.attacker.example/api/v1/sites/x",
 					p,
 				);
 			} catch (error) {
@@ -537,15 +507,15 @@ describe("a policy without allowedHostSuffixes behaves exactly as before", () =>
 			}
 			// SAFETY: assertion required at this I/O or test boundary.
 			expect((thrown as TransportGuardError).message).toBe(
-				"host api.netlify.com.attacker.example is not exactly one of the allowlisted provider hosts (api.netlify.com)",
+				"host api.example.test.attacker.example is not exactly one of the allowlisted provider hosts (api.example.test)",
 			);
 		});
 
 		it(`admits the exact host with ${label}`, () => {
 			expect(
-				assertAllowedEndpoint("https://api.netlify.com/api/v1/sites/abc", p)
+				assertAllowedEndpoint("https://api.example.test/api/v1/sites/abc", p)
 					.hostname,
-			).toBe("api.netlify.com");
+			).toBe("api.example.test");
 		});
 	}
 });

@@ -57,7 +57,7 @@ describe("main workspace shard capacity", () => {
 			full: [
 				"packages/ci/core",
 				"packages/providers/ci/gh-actions",
-				"packages/providers/ci/vercel",
+				"apps/relay",
 				"apps/cli",
 				"packages/data/postgres",
 			],

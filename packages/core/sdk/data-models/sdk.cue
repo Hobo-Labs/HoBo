@@ -51,7 +51,7 @@ package sdk
 
 #RunnerDeclaration: {
 	schema:      "hobo.sdk/v1.runner"
-	kind:        "self-hosted" | "github" | "depot" | "blacksmith"
+	kind:        string & !=""
 	provider_id: string & !=""
 	category:    "runner"
 	behind?:     "relay"

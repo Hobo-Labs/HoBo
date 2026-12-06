@@ -1,7 +1,13 @@
 import type { OpenedSecretStore } from "@hobo/ci";
 import type { TrustedVault } from "@hobo/core";
+import {
+	type AlchemyProviderYard,
+	configureYard,
+} from "@hobo/iac-alchemy/yard";
 import { type JunctionDefinition, junction } from "@hobo/junctions";
-import { yard } from "@hobo/yards";
+import { Yard as VercelYard } from "@hobo/yard-vercel";
+import { yard as yardCatalog } from "@hobo/yards/catalog";
+import { cdConfigYard } from "./placement.js";
 import { readVercelConnection, type StoredVercelConnection } from "./vercel.js";
 
 // The Vercel provider junction (docs/design/control-plane.md "Yard scope &
@@ -16,14 +22,17 @@ import { readVercelConnection, type StoredVercelConnection } from "./vercel.js";
 // carries: resolved from the store for one convergence, held in memory,
 // never written to a file, an environment file or a result.
 
-export const cdYard = yard("hobo-cd", {
-	provider: "local",
-	labels: { project: "hobo-cd" },
-});
+export const cdYard: AlchemyProviderYard = configureYard(
+	yardCatalog("hobo-cd", {
+		provider: "local",
+		labels: { project: "hobo-cd" },
+	}),
+	{ mappings: cdConfigYard.mappings, providers: cdConfigYard.providers },
+);
 
-export function vercelYard(teamId?: string) {
-	return yard("hobo-cd-vercel", {
-		provider: "vercel",
+export function vercelYard(teamId?: string): ReturnType<typeof VercelYard> {
+	return VercelYard({
+		name: "hobo-cd-vercel",
 		labels: { project: "hobo-cd" },
 		...(teamId !== undefined ? { properties: { teamId } } : undefined),
 	});

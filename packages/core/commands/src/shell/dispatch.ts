@@ -164,9 +164,10 @@ export function createHoboCli(options: CreateHoboCliOptions = {}): HoboCli {
 
 				if (request.help) {
 					return okText(
-						verbHelpText(request.verb, {
-							implemented: registry.isImplemented(request.verb),
-						}),
+						registry.get(request.verb).help ??
+							verbHelpText(request.verb, {
+								implemented: registry.isImplemented(request.verb),
+							}),
 					);
 				}
 

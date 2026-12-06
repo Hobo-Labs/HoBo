@@ -99,7 +99,11 @@ function harness(): BuildHarness {
 		telemetry: fake.telemetry,
 		now: () => 1_700_000_000_000,
 	};
-	return { fake, delivery, runtime: { ...base, delivery } };
+	return {
+		fake,
+		delivery,
+		runtime: { ...base, deployment: { kind: "cd", ...delivery } },
+	};
 }
 
 function fieldOf(

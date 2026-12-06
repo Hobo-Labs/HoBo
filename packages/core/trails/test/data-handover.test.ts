@@ -7,7 +7,6 @@ import {
 	createEventStoreMigrationJournal,
 	encodeRecordKey,
 	evaluateCustodyPath,
-	fenceTokenDigest,
 	parseCanonicalRecord,
 	parseCustodyPath,
 	parseDatasetSchema,
@@ -29,6 +28,7 @@ import {
 	type FencedHandoverFlip,
 } from "../src/data-handover-router.js";
 import type { DataMigrationJournal } from "../src/migration-executor.js";
+import { recordCutover } from "./support/handover-journal.js";
 
 const NOW = "2026-11-10T00:00:00.000Z";
 const routeScope = {
@@ -475,20 +475,10 @@ describe("Trails durable data handover", () => {
 				scope: scopeOf("orders"),
 				reason: "successor",
 			});
-			await journal.append(
-				"newer-migration",
-				{
-					type: "migration.CutOver",
-					data: {
-						migrationId: "newer-migration",
-						fenceTokenDigest: fenceTokenDigest(nextFence.fenceToken),
-					},
-				},
-				0,
-			);
+			await recordCutover(journal, "newer-migration", nextFence.fenceToken);
 			await next({
 				migrationId: "newer-migration",
-				head: 1,
+				head: 4,
 				direction: "to-target",
 				fenceToken: nextFence.fenceToken,
 			});
@@ -551,20 +541,10 @@ describe("Trails durable data handover", () => {
 					target: { ...targetRoute, resourceId: "other" },
 				}),
 			).rejects.toThrow();
-			await journal.append(
-				"migration",
-				{
-					type: "migration.CutOver",
-					data: {
-						migrationId: "migration",
-						fenceTokenDigest: fenceTokenDigest("fence"),
-					},
-				},
-				0,
-			);
+			await recordCutover(journal, "migration", "fence");
 			await flip({
 				migrationId: "migration",
-				head: 1,
+				head: 4,
 				direction: "to-target",
 				fenceToken: "fence",
 			});

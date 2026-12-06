@@ -1,3 +1,15 @@
+export type {
+	Capability,
+	CapabilityManifest,
+	CapabilityPortKind,
+	CloudProvider,
+	CostSignal,
+	Match,
+	Outputs,
+	PortRequest,
+	ProviderClient,
+	ResourcePlan,
+} from "@hobo/core";
 export {
 	type BootstrapCorsRelayInput,
 	type BootstrapCorsRelayResult,
@@ -280,18 +292,6 @@ export {
 	cloudflareTransportPolicy,
 	guardedCloudflareTransport,
 } from "./transport.js";
-export type {
-	Capability,
-	CapabilityManifest,
-	CloudProvider,
-	CostSignal,
-	Match,
-	Outputs,
-	PortKind,
-	PortRequest,
-	ProviderClient,
-	ResourcePlan,
-} from "./types.js";
 export {
 	deployTemporaryWithWrangler,
 	parseWranglerTemporaryOutput,

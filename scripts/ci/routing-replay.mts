@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { strandedRuns, sweptLabels, sweptRuns } from "./reroute-stranded.mts";
 import {
+	type divertSaturatedPrBatch,
 	type ExternalCandidate,
 	externalCandidates,
 	labelLoad,
@@ -21,7 +22,13 @@ import {
 	mergeGroupHostedHasIdleCapacity,
 	observeQueue,
 	PROBE_WORKFLOW_PATH,
+	PROVIDER_LEDGER_KIND,
+	type PrepaidObserver,
+	type ProviderLedger,
+	parseProviderLedger,
 	poolHealth,
+	prBatchHostedHasIdleCapacity,
+	providerLedgerObserver,
 	ROUTED_WORKFLOW_PATHS,
 	readBatchDemand,
 	type SeenJob,
@@ -29,6 +36,7 @@ import {
 	type selfHostedLadder,
 	trafficSample,
 	UNPROVEN_POOL_TRAFFIC_SHARE,
+	utcMonth,
 } from "./route-runner.mts";
 import {
 	asNumber,
@@ -329,6 +337,7 @@ export function labelTruth(
 }
 
 type Ladder = typeof selfHostedLadder;
+type Divert = typeof divertSaturatedPrBatch;
 
 export type DecisionReplay = Readonly<{
 	runId: number;
@@ -345,6 +354,65 @@ const PRODUCTION_PREPAID = async (candidate: ExternalCandidate) => {
 		throw new Error("no provider ledger observer in the route job");
 	return undefined;
 };
+
+type Engines = Readonly<{
+	candidate: Ladder;
+	baseline?: Ladder | undefined;
+	divert?: Divert | undefined;
+	baselineDivert?: Divert | undefined;
+	ledger?: ProviderLedger | undefined;
+}>;
+
+function lastPickupAtMs(
+	recording: Recording,
+	label: string,
+	atMs: number,
+): number | undefined {
+	let last: number | undefined;
+	for (const run of recording.runs)
+		for (const attempt of run.attempts)
+			for (const job of attempt.jobs) {
+				const started = ms(job.startedAt);
+				if (
+					job.runnerName !== null &&
+					job.labels.length === 1 &&
+					job.labels[0] === label &&
+					started <= atMs &&
+					(last === undefined || started > last)
+				)
+					last = started;
+			}
+	return last;
+}
+
+export function recordedLedgerObserver(
+	recording: Recording,
+	ledger: ProviderLedger,
+	atMs: number,
+): PrepaidObserver {
+	const labels = Object.fromEntries(
+		Object.entries(ledger.labels).map(([label, entry]) => {
+			const pickup = lastPickupAtMs(recording, label, atMs);
+			return [
+				label,
+				pickup === undefined
+					? { minutes: entry.minutes }
+					: { minutes: entry.minutes, lastPickupAtMs: pickup },
+			];
+		}),
+	);
+	const text = JSON.stringify({
+		v: 1,
+		kind: PROVIDER_LEDGER_KIND,
+		month: utcMonth(atMs),
+		observedAtMs: atMs,
+		labels,
+	});
+	return providerLedgerObserver({
+		readLedger: async () => text,
+		now: () => atMs,
+	});
+}
 
 async function quietly<T>(
 	work: () => Promise<T>,
@@ -472,7 +540,7 @@ function routedJobsOf(
 
 export async function replayMergeGroupDecisions(
 	recording: Recording,
-	engines: Readonly<{ candidate: Ladder; baseline?: Ladder | undefined }>,
+	engines: Engines,
 ): Promise<MergeGroupReplay[]> {
 	const candidates = externalCandidatesOf(recording);
 	const limits = limitsOf(recording);
@@ -497,15 +565,13 @@ export async function replayMergeGroupDecisions(
 		const hostedIdle = mergeGroupHostedHasIdleCapacity(
 			labelLoad(hostedView.jobs, github, atMs),
 		);
-		const batchJobs = hostedIdle
-			? await readBatchDemand({
-					read,
-					repository: recording.repository,
-					workflow: decision.workflow,
-					event: "merge_group",
-					ownRunId: decision.runId,
-				})
-			: undefined;
+		const batchJobs = await readBatchDemand({
+			read,
+			repository: recording.repository,
+			workflow: decision.workflow,
+			event: "merge_group",
+			ownRunId: decision.runId,
+		});
 		const input = {
 			read,
 			repository: recording.repository,
@@ -517,13 +583,15 @@ export async function replayMergeGroupDecisions(
 			candidates,
 			limits,
 			publicRepository: true,
-			observePrepaid: PRODUCTION_PREPAID,
+			observePrepaid: engines.ledger
+				? recordedLedgerObserver(recording, engines.ledger, atMs)
+				: PRODUCTION_PREPAID,
 			runId: String(decision.runId),
 			admitOnDemand: !hostedIdle,
 			batch:
 				batchJobs === undefined
 					? undefined
-					: { jobs: batchJobs, idleAlternative: true },
+					: { jobs: batchJobs, idleAlternative: hostedIdle },
 		};
 		const candidate = await quietly(() => engines.candidate(input));
 		const baseline = engines.baseline
@@ -563,6 +631,107 @@ export async function replayMergeGroupDecisions(
 			),
 			baseline: engines.baseline ? (baseline?.runner ?? github) : undefined,
 			candidate: candidate.value?.runner ?? github,
+		});
+	}
+	return replays;
+}
+
+export type PrBatchReplay = Readonly<{
+	runId: number;
+	decidedAt: string;
+	recorded: string;
+	recordedJobsPastLimit: number;
+	recordedWaitMinutes: number;
+	baseline: string | undefined;
+	candidate: string;
+}>;
+
+export async function replayPrBatchDivert(
+	recording: Recording,
+	engines: Readonly<{ divert: Divert; baselineDivert?: Divert | undefined }>,
+): Promise<PrBatchReplay[]> {
+	const candidates = externalCandidatesOf(recording);
+	const limits = limitsOf(recording);
+	const routing = readRunnerRouting(recording.config);
+	const labels = routing?.labels ?? {
+		fleet: "hobo",
+		trunk: "hobo-trunk",
+		local: "hobo-local-host",
+		github: "ubuntu-24.04",
+		box: "hobo-box",
+	};
+	const toMs = ms(recording.to);
+	const replays: PrBatchReplay[] = [];
+	for (const decision of recording.decisions.filter(
+		(entry) => entry.notice.why === "batch",
+	)) {
+		const atMs = ms(decision.decidedAt);
+		const read = projectedReader(recording, atMs);
+		const hosted = await observeQueue({
+			read,
+			repository: recording.repository,
+			ownRunId: decision.runId,
+			labels: [labels.github],
+			limits: MERGE_GROUP_HOSTED_LIMITS,
+			exhaustLookups: true,
+			nowMs: atMs,
+		});
+		if (
+			prBatchHostedHasIdleCapacity(labelLoad(hosted.jobs, labels.github, atMs))
+		)
+			continue;
+		const input = {
+			read,
+			repository: recording.repository,
+			ownRunId: decision.runId,
+			labels,
+			fleetLabel: labels.fleet,
+			localEnrolled: false,
+			trunkLend: routing?.box.trunkLend === 1,
+			limits,
+			now: () => atMs,
+			sleep: async () => {},
+			candidates,
+			observePrepaid: PRODUCTION_PREPAID,
+			publicRepository: true,
+			runId: String(decision.runId),
+		};
+		const candidate = await quietly(() => engines.divert(input));
+		const baseline = engines.baselineDivert
+			? (
+					await quietly(
+						() => engines.baselineDivert?.(input) ?? Promise.resolve(undefined),
+					)
+				).value
+			: undefined;
+		const routed = routedJobsOf(recording, decision);
+		const waits = routed.map(
+			(job) =>
+				(Math.min(
+					job.startedAt !== null && job.runnerName !== null
+						? ms(job.startedAt)
+						: job.completedAt === null
+							? toMs
+							: ms(job.completedAt),
+					toMs,
+				) -
+					ms(job.createdAt)) /
+				1000,
+		);
+		replays.push({
+			runId: decision.runId,
+			decidedAt: decision.decidedAt,
+			recorded: decision.notice.runner,
+			recordedJobsPastLimit: waits.filter(
+				(wait) => wait >= limits.maxWaitSeconds,
+			).length,
+			recordedWaitMinutes: Math.round(
+				waits.reduce((sum, wait) => sum + Math.max(0, wait), 0) / 60,
+			),
+			baseline: engines.baselineDivert
+				? (baseline?.runner ?? labels.github)
+				: undefined,
+			candidate: candidate.value?.runner ?? labels.github,
 		});
 	}
 	return replays;
@@ -794,6 +963,15 @@ export type ReplayReport = Readonly<{
 		hostedTruth: LabelTruth;
 		replays: readonly MergeGroupReplay[];
 	}>;
+	prBatch: Readonly<{
+		saturatedDecisions: number;
+		recorded: Readonly<Record<string, number>>;
+		recordedJobsPastLimit: number;
+		recordedWaitMinutes: number;
+		baseline: Readonly<Record<string, number>> | undefined;
+		candidate: Readonly<Record<string, number>>;
+		replays: readonly PrBatchReplay[];
+	}>;
 	sweep: Readonly<{
 		triggers: number;
 		longestTriggerGapMinutes: number;
@@ -812,7 +990,7 @@ export type ReplayReport = Readonly<{
 
 export async function replay(
 	recording: Recording,
-	engines: Readonly<{ candidate: Ladder; baseline?: Ladder | undefined }>,
+	engines: Engines,
 ): Promise<ReplayReport> {
 	const limits = limitsOf(recording);
 	const truth = externalCandidatesOf(recording).map((candidate) =>
@@ -851,6 +1029,25 @@ export async function replay(
 					{ candidate: engines.candidate },
 				);
 	const mergeGroup = await replayMergeGroupDecisions(recording, engines);
+	const prBatch = engines.divert
+		? await replayPrBatchDivert(recording, {
+				divert: engines.divert,
+				baselineDivert: engines.baselineDivert,
+			})
+		: [];
+	const countBy = (pick: (entry: PrBatchReplay) => string | undefined) =>
+		Object.fromEntries(
+			[...new Set(prBatch.map(pick))].flatMap((runner) =>
+				runner === undefined
+					? []
+					: [
+							[
+								runner,
+								prBatch.filter((entry) => pick(entry) === runner).length,
+							],
+						],
+			),
+		);
 	const github =
 		readRunnerRouting(recording.config)?.labels.github ?? "ubuntu-24.04";
 	const detections = replaySweep(recording);
@@ -914,6 +1111,23 @@ export async function replay(
 			).length,
 			hostedTruth: labelTruth(recording, github, limits.maxWaitSeconds),
 			replays: mergeGroup,
+		},
+		prBatch: {
+			saturatedDecisions: prBatch.length,
+			recorded: countBy((entry) => entry.recorded),
+			recordedJobsPastLimit: prBatch.reduce(
+				(sum, entry) => sum + entry.recordedJobsPastLimit,
+				0,
+			),
+			recordedWaitMinutes: prBatch.reduce(
+				(sum, entry) => sum + entry.recordedWaitMinutes,
+				0,
+			),
+			baseline: engines.baselineDivert
+				? countBy((entry) => entry.baseline)
+				: undefined,
+			candidate: countBy((entry) => entry.candidate),
+			replays: prBatch,
 		},
 		sweep: {
 			triggers: sweepTicks(recording).length,
@@ -1256,6 +1470,12 @@ export function capture(input: {
 }
 
 export async function baselineLadder(ref: string): Promise<Ladder> {
+	return (await baselineEngines(ref)).selfHostedLadder;
+}
+
+export async function baselineEngines(
+	ref: string,
+): Promise<{ selfHostedLadder: Ladder; divertSaturatedPrBatch: Divert }> {
 	const dir = mkdtempSync(join(tmpdir(), "routing-baseline-"));
 	for (const file of [
 		"route-runner.mts",
@@ -1274,10 +1494,9 @@ export async function baselineLadder(ref: string): Promise<Ladder> {
 		}
 		writeFileSync(join(dir, file), text);
 	}
-	const module: { selfHostedLadder: Ladder } = await import(
-		pathToFileURL(join(dir, "route-runner.mts")).href
-	);
-	return module.selfHostedLadder;
+	const module: { selfHostedLadder: Ladder; divertSaturatedPrBatch: Divert } =
+		await import(pathToFileURL(join(dir, "route-runner.mts")).href);
+	return module;
 }
 
 function flag(argv: readonly string[], name: string): string | undefined {
@@ -1314,11 +1533,25 @@ export async function main(
 	}
 	if (command === "replay") {
 		const recording = readRecording(flag(argv, "recording") ?? "");
-		const { selfHostedLadder } = await import("./route-runner.mts");
+		const { selfHostedLadder, divertSaturatedPrBatch } = await import(
+			"./route-runner.mts"
+		);
 		const baselineRef = flag(argv, "baseline-ref");
+		const ledgerFile = flag(argv, "ledger");
+		const ledger = ledgerFile
+			? parseProviderLedger(readFileSync(ledgerFile, "utf8"))
+			: undefined;
+		if (ledgerFile && !ledger)
+			throw new Error(`${ledgerFile} is not a provider ledger`);
+		const baseline = baselineRef
+			? await baselineEngines(baselineRef)
+			: undefined;
 		const report = await replay(recording, {
 			candidate: selfHostedLadder,
-			baseline: baselineRef ? await baselineLadder(baselineRef) : undefined,
+			baseline: baseline?.selfHostedLadder,
+			divert: divertSaturatedPrBatch,
+			baselineDivert: baseline?.divertSaturatedPrBatch,
+			ledger,
 		});
 		const out = flag(argv, "out");
 		if (out) writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
@@ -1329,6 +1562,7 @@ export async function main(
 					decisions: { ...report.decisions, replays: undefined },
 					modeledProbes: { ...report.modeledProbes, replays: undefined },
 					mergeGroup: { ...report.mergeGroup, replays: undefined },
+					prBatch: { ...report.prBatch, replays: undefined },
 					sweep: { ...report.sweep, detections: undefined },
 				},
 				null,

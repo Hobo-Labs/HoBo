@@ -73,7 +73,7 @@ describe("pins wiring", () => {
 			assert.ok(install > status, `${name}: status precedes pnpm install`);
 			assert.match(
 				job,
-				/runs-on:\s*\$\{\{ needs\.route\.result == 'success' && \(needs\.route\.outputs\.runner \|\| 'ubuntu-24\.04'\) \|\| 'ubuntu-24\.04' \}\}/u,
+				/runs-on:\s*\$\{\{ needs\.route\.outputs\.runner \}\}/u,
 			);
 		}
 	});

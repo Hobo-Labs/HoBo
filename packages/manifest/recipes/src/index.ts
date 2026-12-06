@@ -1,3 +1,4 @@
+export { createRecipeCatalog } from "./catalog.js";
 export {
 	type CompileRecipeInput,
 	compileRecipe,
@@ -46,7 +47,6 @@ export {
 	type VerifyAcceptanceInput,
 	verifyAcceptance,
 } from "./offer.js";
-
 export {
 	DEFAULT_RECIPE_POLICY,
 	parseRecipePolicy,
@@ -79,8 +79,11 @@ export {
 	type RecipePlacement,
 	type RecipePlacementInput,
 	type RecipeSemantics,
+	type RecipeTerms,
+	type RecipeTermsInput,
 	type RecipeYard,
 	type RecipeYardInput,
+	readRecipeTerms,
 	SOLUTION_RECIPE_SCHEMA_VERSION,
 	type SolutionRecipe,
 	SolutionRecipeError,
@@ -95,11 +98,6 @@ export {
 	type DeploymentRequestInput,
 	parseDeploymentRequest,
 } from "./request.js";
-export {
-	findStandardRecipe,
-	STANDARD_SOLUTION_RECIPE_INPUTS,
-	STANDARD_SOLUTION_RECIPES,
-} from "./standard-recipes.js";
 export {
 	claimFactsBody,
 	type DerivedClaimFacts,

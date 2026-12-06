@@ -298,9 +298,9 @@ refused when it finally lands. A router that ignores `head` still serves a
 single driver; it does not protect against a late one.
 
 **A fence is used only by the migration that can prove it raised it.** The
-fence port cannot say who raised a fence — raising a raised one answers its
-token to anyone — so ownership is proven from the journal. Before raising,
-the run asks `status`; a fence already standing is written through, adopted
+journal identifies the migration that raised a fence by the digest of its
+grant. The run reads the exact scope's current grant with `heldToken`.
+A fence already standing is written through, adopted
 or released only when its token digests to the last `FenceRaised` this
 migration journaled for that side (for the source after the cutover, to
 `CutOver.fenceTokenDigest`). Anything else holds with `FENCE_NOT_OWNED`, and
@@ -468,13 +468,10 @@ two cannot drift apart unnoticed.
   when the error is this package's own. The bodies are pinned in
   `@hobo/data-events` (`MIGRATION_EVENT_CONTRACTS`); `MIGRATION_FACT_VERSIONS` is
   the version each is journaled at, and a test in `@hobo/data-events` runs every
-  executor and holds each emitted fact to its contract. A journal outlives
-  the code that wrote it, so every run lifts what it loads before it folds
-  (`liftMigrationFact`): a plan that named no pattern and planned expand,
-  backfill and contract is `in-place-evolve`, and a fence token an earlier
-  release journaled in `CutOver` or in a `PhaseApplied` checkpoint is replaced
-  by its digest. A resume is therefore always checked against the pattern the
-  journal was planned as, and no token reaches a fold or a result.
+  executor and holds each emitted fact to its contract. Each reader validates the current body and wire version.
+  Unsupported evidence raises `UNSUPPORTED_MIGRATION_EVIDENCE` before a driver
+  can perform a store or authority effect. A copy cutover must name the digest
+  of its recorded source-fence grant and the start of its recorded fence window.
 - **Actor.** A migration is an aggregate keyed by its id: a single-writer
   **actor** whose state is `foldMigration` over its facts. The executor is the
   only writer of that stream.
@@ -596,14 +593,11 @@ and the peer is the target.
 - A failed native run leaves its transfer in place, because that is what lets
   it be resumed. Abandoning it instead takes one `nativeTransfer.stop` on each
   side, under `nativeTransferName(migrationId)`.
-- The journal records a digest of the fence token, never the token. A later
-  phase, or a resumed run, gets the token back by raising the fence again —
-  raising a raised fence answers its token — and holds if the digest no longer
-  matches. It asks `fence.status` first and "raises" only a fence that is up:
-  one that is down was lifted behind the migration's back, and the run holds
-  for a person instead of putting a fresh fence on a store that may be the
-  authority. An engine whose fence does not survive a restart therefore
-  cannot resume a cutover.
+- A cutover records the digest of its fence grant. Copy and log-pivot resume
+  read the engine's standing grant using `fence.heldToken(scope)`. Stream
+  handoff reads the writer owner's `heldWriterToken()`. Each operation is
+  read-only. A missing or changed grant holds the run for verification and
+  preserves the source's current ability to accept writes.
 - A `to-snapshot` rollback needs the `erasures` ledger, and
   `in-place-evolve` needs `replayErasures` to restore. Without one the run
   holds: no ledger is not the same as no erasures. The ledger is asked from
@@ -668,6 +662,8 @@ Offline and deterministic. Gates protecting this package: TypeScript (`strict`,
 and CUE invariants in `data-models/`, and the two Pact contracts in
 `contracts/pacts/`, both replayed against the code by `test/pact.test.ts`.
 `test/second-review.test.ts` holds the late authority move, the rollback
+exceptions, fence ownership, the erasure window, and the paused transfer.
+`test/native-realization.test.ts` checks that unsupported authority evidence stops a resume.
 exceptions, fence ownership, the erasure window, the paused transfer and a
 journal recorded from an earlier release (`test/fixtures/journal-65a46a72.json`).
 

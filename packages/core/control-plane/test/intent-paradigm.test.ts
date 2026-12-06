@@ -38,4 +38,12 @@ describe("lowering a Bindle's backing resources", () => {
 			journal: "database",
 		});
 	});
+	it("preserves an opaque port whose name resembles a storage product", () => {
+		const manifest = parseManifest({
+			schema: "hobo.manifest/v1",
+			componentHost: { kind: "wasmtime", version: "1.0.0" },
+			resources: { renderer: { type: "data.v1", port: "vendor:render2" } },
+		});
+		expect(lowerManifest(manifest)[0]?.port).toBe("render2");
+	});
 });

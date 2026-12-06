@@ -90,8 +90,6 @@ export const UnresolvedHostingProductSchema: GenMessage<UnresolvedHostingProduct
  */
 export type TrafficCoverage = Message<"hobo.provider.railway.TrafficCoverage"> & {
   /**
-   * TrafficRoutingProviderKind; "other" when the core union has no member.
-   *
    * @generated from field: string kind = 1;
    */
   kind: string;

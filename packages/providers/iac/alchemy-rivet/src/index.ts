@@ -1,14 +1,10 @@
+import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
 import {
 	AlchemyIacError,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
 } from "@hobo/iac-alchemy";
-import {
-	bindRivetStandaloneSource,
-	type RivetStandaloneSource,
-	rivetStandaloneResource,
-} from "@hobo/iac-alchemy/rivet/standalone";
 import {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
@@ -25,6 +21,12 @@ import {
 	type RivetDurableTopicBusBinding,
 } from "@hobo/runtime-rivet";
 import * as Effect from "effect/Effect";
+import { everyBounded, includesBounded } from "./rivet-bounded-array.js";
+import {
+	bindRivetStandaloneSource,
+	type RivetStandaloneSource,
+	rivetStandaloneResource,
+} from "./rivet-standalone.js";
 
 export type {
 	RivetDurableQueueBinding,
@@ -154,13 +156,9 @@ export function createRivetDurableQueueMapper<Entrypoint, Requirements>(
 			value.declaration.name !== source.resourceName ||
 			value.declaration.dependsOn.length !== 0 ||
 			value.declaration.annotations.length !== 0 ||
-			value.declaration.declaredAllow.length !== source.binding.allow.length ||
-			value.declaration.declaredAllow.some(
-				(operation) =>
-					!source.binding.allow.some((allowed) => allowed === operation),
-			) ||
-			source.binding.allow.some(
-				(allowed) => !value.declaration.declaredAllow.includes(allowed),
+			!matchesQueueAllow(
+				value.declaration.declaredAllow,
+				source.binding.allow,
 			) ||
 			Object.keys(value.dependencyDeclarations).length !== 0
 		)
@@ -200,6 +198,83 @@ export function createRivetDurableQueueMapper<Entrypoint, Requirements>(
 	return Object.freeze(mapper);
 }
 
+function matchesQueueAllow(
+	declared: readonly string[],
+	allowed: readonly string[],
+): boolean {
+	if (
+		!Array.isArray(declared) ||
+		types.isProxy(declared) ||
+		Object.getPrototypeOf(declared) !== Array.prototype ||
+		declared.length !== allowed.length ||
+		declared.length > 2 ||
+		Reflect.ownKeys(declared).length !== declared.length + 1
+	)
+		return false;
+	for (let index = 0; index < declared.length; index++) {
+		const field = Object.getOwnPropertyDescriptor(declared, String(index));
+		if (
+			field?.enumerable !== true ||
+			!Object.hasOwn(field, "value") ||
+			!includesBounded(allowed, field.value)
+		)
+			return false;
+	}
+	return (
+		everyBounded(declared, (operation) =>
+			includesBounded(allowed, operation),
+		) &&
+		everyBounded(allowed, (operation) => includesBounded(declared, operation))
+	);
+}
+
+export {
+	bindRivetBindleBucketEntrypoint,
+	createRivetBindleBucketApplication,
+	type RivetBindleBucketApplication,
+	type RivetBindleBucketApplicationOptions,
+} from "./rivet-bindle-bucket.js";
+export {
+	createRivetBindleBucketMappers,
+	type RivetBindleBucketMapperOptions,
+} from "./rivet-bindle-bucket-mapper.js";
+export {
+	bindRivetBindleKvEntrypoint,
+	createRivetBindleKvApplication,
+	type RivetBindleKvApplication,
+	type RivetBindleKvApplicationOptions,
+} from "./rivet-bindle-kv.js";
+export {
+	createRivetBindleKvMappers,
+	type RivetBindleKvMapperOptions,
+} from "./rivet-bindle-kv-mapper.js";
+export {
+	createRivetBucketRecordBinding,
+	isRivetBucketRecordBinding,
+	type RivetBucketRecordBinding,
+	type RivetBucketRecordOptions,
+} from "./rivet-bucket-record.js";
+export {
+	bindRivetDocumentSource,
+	createRivetDocumentMapper,
+	type RivetDocumentSource,
+	rivetDocumentResource,
+} from "./rivet-document-mapper.js";
+export type {
+	RivetDocumentHttpEntrypoint,
+	RivetDocumentRecordBinding,
+	RivetDocumentRecordOptions,
+	RivetHttpDocumentApplication,
+	RivetHttpDocumentOptions,
+} from "./rivet-http-document.js";
+export {
+	createRivetDocumentRecordBinding,
+	createRivetHttpDocumentApplication,
+	isRivetDocumentRecordBinding,
+	isRivetHttpDocumentApplication,
+} from "./rivet-http-document.js";
+export type { RivetHttpDocumentMapperOptions } from "./rivet-http-document-mapper.js";
+export { createRivetHttpDocumentMappers } from "./rivet-http-document-mapper.js";
 export {
 	createRivetHttpWitQueueApplication,
 	isRivetHttpWitQueueApplication,
@@ -207,8 +282,13 @@ export {
 	type RivetHttpWitQueueOptions,
 	type RivetQueueHttpEntrypoint,
 } from "./rivet-http-wit-queue.js";
-
 export {
 	createRivetHttpWitQueueMappers,
 	type RivetHttpWitQueueMapperOptions,
 } from "./rivet-http-wit-queue-mapper.js";
+export {
+	createRivetKvRecordBinding,
+	isRivetKvRecordBinding,
+	type RivetKvRecordBinding,
+	type RivetKvRecordOptions,
+} from "./rivet-kv-record.js";

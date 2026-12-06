@@ -18,6 +18,7 @@ import {
 	YARD_EVENTS,
 	yardEvent,
 } from "../src/index.js";
+import { placementYard } from "./support/placement-yard.js";
 import { bindTestYardWork } from "./yard-hosting-fixtures.js";
 
 describe("funded Yard quote and policy context", () => {
@@ -59,7 +60,8 @@ describe("funded Yard quote and policy context", () => {
 			const request = buildDeploymentRequestFromParts({
 				bindleName: "shop",
 				ownerTenantId: "tenant",
-				providerId: LOCAL_HOST_PROVIDER_ID,
+				yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+				selectionMode: "compatible-or-generate",
 				resources: [
 					{ resourceId: "api", port: "hobo:http-service", features: [] },
 				],
@@ -181,7 +183,8 @@ describe("funded Yard hold races", () => {
 			const request = buildDeploymentRequestFromParts({
 				bindleName: "shop",
 				ownerTenantId: "tenant",
-				providerId: LOCAL_HOST_PROVIDER_ID,
+				yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+				selectionMode: "compatible-or-generate",
 				resources: [
 					{ resourceId: "api", port: "hobo:http-service", features: [] },
 				],
@@ -288,7 +291,8 @@ it("admits only unchanged, policy-approved funded quotes across generated cases"
 					const request = buildDeploymentRequestFromParts({
 						bindleName: "shop",
 						ownerTenantId: "tenant",
-						providerId: LOCAL_HOST_PROVIDER_ID,
+						yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+						selectionMode: "compatible-or-generate",
 						resources: [
 							{ resourceId: "api", port: "hobo:http-service", features: [] },
 						],
@@ -386,7 +390,8 @@ it("retains the hold if the final freshness clock changes hosting context", asyn
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			resources: [
 				{ resourceId: "api", port: "hobo:http-service", features: [] },
 			],
@@ -476,7 +481,8 @@ it("retains the hold if context changes after funded admission and before the re
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			resources: [
 				{ resourceId: "api", port: "hobo:http-service", features: [] },
 			],
@@ -566,7 +572,8 @@ it("rejects instead of throwing when budget lookup is unavailable", async () => 
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			resources: [],
 		});
 		const broken = {
@@ -611,7 +618,8 @@ it("refuses a quote for a different Yard or provider before reservation", async 
 		const request = buildDeploymentRequestFromParts({
 			bindleName: "shop",
 			ownerTenantId: "tenant",
-			providerId: LOCAL_HOST_PROVIDER_ID,
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
 			resources: [
 				{ resourceId: "api", port: "hobo:http-service", features: [] },
 			],

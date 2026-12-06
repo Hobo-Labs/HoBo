@@ -3,13 +3,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { CommandRunInput, PrepareInput } from "@hobo/commands";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ownerLocator } from "../src/owner-store.js";
 import { prepareGithubConnection } from "../src/prepare.js";
 
 const homes: string[] = [];
 afterEach(() => {
+	vi.unstubAllEnvs();
 	for (const home of homes.splice(0))
 		rmSync(home, { recursive: true, force: true });
 });
@@ -17,6 +18,7 @@ afterEach(() => {
 function box() {
 	const home = mkdtempSync(path.join(tmpdir(), "hobo-ci-locator-"));
 	homes.push(home);
+	vi.stubEnv("XDG_STATE_HOME", path.join(home, "state"));
 	return {
 		env: { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") },
 		project: path.join(home, "project"),

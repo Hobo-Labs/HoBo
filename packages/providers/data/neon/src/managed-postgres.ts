@@ -16,11 +16,11 @@ import {
 	type ResourceResolver,
 	slotBinding,
 } from "@hobo/core";
-import { parseSecretRef } from "@hobo/manifest-bindings";
 import type {
 	ProfileImplementation,
 	SelectionCandidate,
 } from "@hobo/manifest-profiles";
+import { parseSecretRef } from "@hobo/secrets-locators";
 import pg from "pg";
 import {
 	isJsonArray,

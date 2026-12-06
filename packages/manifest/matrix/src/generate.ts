@@ -1,19 +1,4 @@
-/**
- * Derivation of the capability matrix from registry facts.
- *
- * There is no coverage table in this package. `generateCapabilityMatrix` walks
- * the definitions it is handed, asks `@hobo/capability-profiles` which
- * primitive each claimed profile belongs to, asks `@hobo/trust` whether the
- * evidence behind each definition holds at the supplied instant, and fills the
- * grid with whatever survives. Hand nothing in and the matrix is honestly
- * empty; let evidence expire and cells regress on their own.
- *
- * The function is pure: no clock, no filesystem, no network, no randomness.
- * `nowMs` is an argument so a coverage claim can be re-derived years later and
- * come out byte-identical.
- */
-
-import type { ResourceDefinitionVNext } from "@hobo/control-plane";
+import type { ResourceDefinition } from "@hobo/control-plane";
 import {
 	type BindleRuntime,
 	type CapabilityProfileRegistry,
@@ -56,7 +41,7 @@ import {
 } from "./matrix.js";
 
 export type RegisteredDefinition = Pick<
-	ResourceDefinitionVNext,
+	ResourceDefinition,
 	"id" | "providerId" | "semantics"
 >;
 

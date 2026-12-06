@@ -106,6 +106,7 @@ function makeDeps(executor: Executor): OrchestratorDeps {
 // a targeted resource, AFTER resource.Provisioning is already durable on the log.
 function crashOn(inner: Executor, resourceId: string): Executor {
 	return {
+		...inner,
 		async run(program: IacProgram, credential, options) {
 			if (program.action === "apply" && program.resourceId === resourceId) {
 				throw new Error(`simulated crash provisioning ${resourceId}`);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { selfHostedLadder } from "../ci/route-runner.mts";
+import { parseProviderLedger, selfHostedLadder } from "../ci/route-runner.mts";
 import {
 	labelTruth,
 	measureTrafficShares,
@@ -179,7 +179,10 @@ describe("replaying the 2026-12-01 hobo-arc incident from recorded GitHub histor
 		import.meta.dirname,
 		"fixtures/routing-replay/2026-12-01-hobo-arc.json.gz",
 	);
-	const recording = readRecording(fixture);
+	const original = readRecording(fixture);
+	const projectedConfig = JSON.parse(original.config);
+	delete projectedConfig.runnerRouting.retiredVariables;
+	const recording = { ...original, config: JSON.stringify(projectedConfig) };
 	const measured = () => replay(recording, { candidate: selfHostedLadder });
 
 	it("records both on-demand pools as never picking a job up in the window", async () => {
@@ -320,5 +323,51 @@ describe("pool health evidence", () => {
 				label,
 			);
 		}
+	});
+});
+
+describe("replaying the 2026-12-05 merge-queue batch admitted to one free slot while GitHub-hosted was busy", () => {
+	const fixtures = join(import.meta.dirname, "fixtures/routing-replay");
+	const recording = readRecording(
+		join(fixtures, "2026-12-05-merge-group-busy-hosted.json.gz"),
+	);
+	const ledger = parseProviderLedger(
+		readFileSync(join(fixtures, "2026-12-05-provider-ledger.json"), "utf8"),
+	);
+	const measured = () =>
+		replay(recording, { candidate: selfHostedLadder, ledger });
+	const incident = async () =>
+		(await measured()).mergeGroup.replays.find(
+			(entry) => entry.runId === 47452986766,
+		);
+
+	it("records run 47452986766 on hobo with GitHub-hosted busy and every one of its jobs past the wait limit", async () => {
+		const entry = await incident();
+		assert.equal(entry?.hostedIdle, false);
+		assert.equal(entry?.recorded, "hobo");
+		assert.equal(entry?.batchJobs, 16);
+		assert.equal(entry?.recordedJobs, 15);
+		assert.equal(entry?.recordedJobsPastLimit, 15);
+	});
+
+	it("sends that batch to GitHub-hosted, and no batch of the window to a pool that cannot absorb it", async () => {
+		const { mergeGroup } = await measured();
+		assert.equal((await incident())?.candidate, "ubuntu-24.04");
+		assert.equal(mergeGroup.decisions, 4);
+		assert.equal(mergeGroup.recordedToFleet, 4);
+		assert.equal(mergeGroup.recordedJobsPastLimit, 17);
+		assert.equal(mergeGroup.candidateToFleet, 0);
+	});
+
+	it("replays against the committed provider ledger snapshot", () => {
+		assert.ok(ledger);
+		assert.deepEqual(Object.keys(ledger.labels).sort(), [
+			"blacksmith-2vcpu-ubuntu-2404",
+			"depot-ubuntu-24.04",
+		]);
+	});
+
+	it("measures the same numbers on every replay", async () => {
+		assert.deepEqual(await measured(), await measured());
 	});
 });

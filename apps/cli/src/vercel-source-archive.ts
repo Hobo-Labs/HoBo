@@ -1,8 +1,8 @@
 import { Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
+import type { PinnedGitFile } from "@hobo/relay/ship";
 import { pack } from "tar-stream";
-import type { PinnedGitFile } from "./pinned-git-source.js";
 
 export async function archiveVercelSource(
 	files: readonly PinnedGitFile[],

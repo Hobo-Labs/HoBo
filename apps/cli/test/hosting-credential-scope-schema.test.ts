@@ -5,15 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const root = fileURLToPath(new URL("../../../", import.meta.url));
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
-const cue =
-	process.env.HOBO_CUE_BIN ||
-	join(
-		root,
-		".tools/cue/v0.14.0",
-		process.platform === "win32" ? "cue.exe" : "cue",
-	);
+const cue = process.env.HOBO_CUE_BIN || "cue";
 const schema = join(packageRoot, "data-models/hosting_credential_scope.cue");
 const fixture = readFileSync(
 	join(packageRoot, "contracts/hosting-credentials/valid.json"),

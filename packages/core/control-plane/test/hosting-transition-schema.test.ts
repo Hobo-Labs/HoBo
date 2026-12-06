@@ -39,14 +39,7 @@ describe("hosting transition protobuf/CUE record corpus", () => {
 		"invalid-movement",
 		"invalid-adoption-artifact",
 	])("checks the actual transition record %s with CUE", (name) => {
-		const cue =
-			process.env.HOBO_CUE_BIN ??
-			fileURLToPath(
-				new URL(
-					`../../../.tools/cue/v0.14.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-					import.meta.url,
-				),
-			);
+		const cue = process.env.HOBO_CUE_BIN ?? "cue";
 		const result = spawnSync(
 			cue,
 			[

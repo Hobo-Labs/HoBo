@@ -2,43 +2,42 @@ syntax = "proto3";
 package hobo.ci;
 import "google/protobuf/struct.proto";
 
-// Kubernetes only: an ARC AutoscalingRunnerSet that HoBo thinly reconciles.
-// `name` is the AutoscalingRunnerSet `runnerScaleSetName`. HoBo never installs ARC.
-message CiPolicyKubernetesScaleSet {
+
+message CiProviderScaleSet {
   string name = 1;
   uint32 min_runners = 2;
   uint32 max_runners = 3;
   string namespace = 4;
 }
-// Kubernetes only: a Dagger Engine HoBo checks for readiness. HoBo never installs it.
-message CiPolicyDaggerEngine {
+
+message CiProviderEngine {
   string name = 1;
 }
-message CiPolicyAgent37Size {
+message CiProviderPoolSize {
   uint32 cpu = 1;
   uint32 memory = 2;
   uint32 disk = 3;
 }
-message CiPolicyAgent37Network {
+message CiProviderPoolNetwork {
   repeated string allow = 1;
 }
-message CiPolicyAgent37Budget {
+message CiProviderPoolBudget {
   double limit_micros = 1;
   string period = 2;
   uint32 max_creates_per_hour = 3;
 }
-message CiPolicyAgent37Pool {
+message CiProviderWorkerPool {
   uint32 min_boxes = 1;
   uint32 max_boxes = 2;
   string type = 3;
-  CiPolicyAgent37Size size = 4;
+  CiProviderPoolSize size = 4;
   string region = 5;
   string template = 6;
   uint32 idle_ttl_seconds = 7;
   uint32 job_timeout_seconds = 8;
   repeated string labels = 9;
-  CiPolicyAgent37Network network = 10;
-  CiPolicyAgent37Budget budget = 11;
+  CiProviderPoolNetwork network = 10;
+  CiProviderPoolBudget budget = 11;
   bool allow_above_free_tier = 12;
 }
 // Authored intent only. Financial observations and leases live in separate records.
@@ -49,12 +48,13 @@ message CiPolicyProvider {
   string runs_on = 4;
   bool enabled = 5;
   oneof capacity {
-    CiPolicyKubernetesScaleSet scale_set = 6;
-    CiPolicyDaggerEngine engine = 7;
-    CiPolicyAgent37Pool pool = 9;
+    CiProviderScaleSet scale_set = 6;
+    CiProviderEngine engine = 7;
+    CiProviderWorkerPool pool = 9;
   }
-  // Vercel only: "vercel", "local" or "remote".
+
   string location = 8;
+  google.protobuf.Struct settings = 10;
 }
 message CiPolicyPool {
   string label = 1;

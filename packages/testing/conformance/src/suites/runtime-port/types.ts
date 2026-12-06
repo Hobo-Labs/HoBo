@@ -1,6 +1,5 @@
 import type {
 	ActorHost,
-	ActorStateHandle,
 	EventEnvelope,
 	EventStore,
 	FoldHandlers,
@@ -8,14 +7,9 @@ import type {
 	Queue,
 	VirtualClock,
 } from "@hobo/core";
-import type { JsonValue } from "../../json.js";
 
 export const RUNTIME_PORT_CONFORMANCE_VERSION =
 	"hobo.runtime-port-conformance/v1";
-
-export type { ActorLease as ActorHostLease } from "@hobo/core";
-export type ActorHostState<S = JsonValue> = ActorStateHandle<S>;
-export type { ActorHost as ActorHostPort } from "@hobo/core";
 
 export interface ConformanceEventStore extends EventStore {
 	fold<S>(

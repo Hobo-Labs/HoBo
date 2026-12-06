@@ -1,8 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { first } from "@hobo/core/total-access";
+import { LOCAL_HOST_PROVIDER_ID } from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
-
 import {
 	createYardBrokerCatalog,
 	defaultComponentHostFromBroker,
@@ -10,12 +11,10 @@ import {
 	describeBrokerRuntime,
 	EMBEDDED_BROKER_SCHEMA,
 	type EmbeddedBrokerState,
-	LOCAL_PROCESS_PROVIDER_ID,
 	loadEmbeddedBrokerState,
-	OCI_PROVIDER_ID,
 	saveEmbeddedBrokerState,
-	WASM_SANDBOX_PROVIDER_ID,
 } from "../src/broker-runtime.js";
+import { RUNTIME_PROVIDER_IDS } from "../src/runtime-catalog.js";
 
 const dirs: string[] = [];
 
@@ -52,7 +51,7 @@ describe("createYardBrokerCatalog", () => {
 		const catalog = createYardBrokerCatalog({ includeWasmSandbox: false });
 		const ports = catalog
 			.definitions()
-			.filter((d) => d.providerId === LOCAL_PROCESS_PROVIDER_ID)
+			.filter((d) => d.providerId === LOCAL_HOST_PROVIDER_ID)
 			.map((d) => d.port);
 		expect(ports).toEqual(
 			expect.arrayContaining(["hobo:http-service", "hobo:web-app", "*"]),
@@ -61,12 +60,12 @@ describe("createYardBrokerCatalog", () => {
 
 	it("offers no wasm or oci entries when neither is installed", () => {
 		const catalog = createYardBrokerCatalog({ includeWasmSandbox: false });
-		expect(providers(catalog)).toEqual(new Set([LOCAL_PROCESS_PROVIDER_ID]));
+		expect(providers(catalog)).toEqual(new Set([LOCAL_HOST_PROVIDER_ID]));
 	});
 
-	it("adds the wasm sandbox and its component host when wasm is installed", () => {
+	it("adds the Wasm component host when wasm is installed", () => {
 		const catalog = createYardBrokerCatalog({ includeWasmSandbox: true });
-		expect(providers(catalog).has(WASM_SANDBOX_PROVIDER_ID)).toBe(true);
+		expect(providers(catalog).has(RUNTIME_PROVIDER_IDS.wasm)).toBe(true);
 		const componentHosts = catalog
 			.definitions()
 			.filter((d) => d.features.includes("component-host"));
@@ -80,7 +79,7 @@ describe("createYardBrokerCatalog", () => {
 					includeWasmSandbox: false,
 					includeOci: true,
 				}),
-			).has(OCI_PROVIDER_ID),
+			).has(RUNTIME_PROVIDER_IDS.oci),
 		).toBe(true);
 		expect(
 			providers(
@@ -88,7 +87,7 @@ describe("createYardBrokerCatalog", () => {
 					includeWasmSandbox: false,
 					includeOci: false,
 				}),
-			).has(OCI_PROVIDER_ID),
+			).has(RUNTIME_PROVIDER_IDS.oci),
 		).toBe(false);
 	});
 
@@ -102,9 +101,16 @@ describe("createYardBrokerCatalog", () => {
 				catalog.definitions().find((d) => d.providerId === providerId)?.cost
 					.marginalPrice,
 			);
-		expect(priceOf(WASM_SANDBOX_PROVIDER_ID)).toBe(0);
-		expect(priceOf(LOCAL_PROCESS_PROVIDER_ID)).toBe(0);
-		expect(priceOf(OCI_PROVIDER_ID)).toBeGreaterThan(0);
+		expect(priceOf(RUNTIME_PROVIDER_IDS.wasm)).toBe(0);
+		expect(priceOf(LOCAL_HOST_PROVIDER_ID)).toBe(0);
+		expect(priceOf(RUNTIME_PROVIDER_IDS.oci)).toBeGreaterThan(0);
+		for (const definition of catalog.definitions()) {
+			expect(definition.cost.pricingStatus).toBe(
+				definition.providerId === RUNTIME_PROVIDER_IDS.oci
+					? "estimate"
+					: "verified-zero",
+			);
+		}
 	});
 
 	it("matches a definition to its own port and refuses another", () => {
@@ -142,10 +148,7 @@ describe("createYardBrokerCatalog", () => {
 
 	it("hands out copies so a caller cannot mutate the catalog", () => {
 		const catalog = createYardBrokerCatalog({ includeWasmSandbox: true });
-		const first = catalog.definitions();
-		const firstDefinition = first[0];
-		if (!firstDefinition) throw new Error("catalog fixture is empty");
-		firstDefinition.providerId = "tampered";
+		first(catalog.definitions(), "catalog definitions").providerId = "tampered";
 		expect(catalog.definitions().some((d) => d.providerId === "tampered")).toBe(
 			false,
 		);
@@ -157,14 +160,14 @@ describe("defaultEmbeddedPolicySet", () => {
 		expect(
 			defaultEmbeddedPolicySet("b", { preferWasmSandbox: false })
 				.placementPolicies[0]?.deniedProviders,
-		).toEqual([WASM_SANDBOX_PROVIDER_ID]);
+		).toEqual([RUNTIME_PROVIDER_IDS.wasm]);
 		expect(
 			defaultEmbeddedPolicySet("b", { preferWasmSandbox: true })
 				.placementPolicies[0]?.deniedProviders,
 		).toEqual([]);
 	});
 
-	it("prefers the wasm sandbox by default", () => {
+	it("permits an offered wasm runtime by default", () => {
 		expect(
 			defaultEmbeddedPolicySet("b").placementPolicies[0]?.deniedProviders,
 		).toEqual([]);
@@ -210,21 +213,21 @@ describe("persisted broker state", () => {
 		expect(loadEmbeddedBrokerState(dir)?.brokerId).toBe("broker:local/test");
 	});
 
-	it("reports no state for a document from another schema version", () => {
+	it("rejects an unsupported broker document", () => {
 		const dir = home();
-		saveEmbeddedBrokerState(
-			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: This fixture deliberately represents an unsupported schema.
-			state({ schemaVersion: "hobo.broker-runtime/v0" as never }),
-			dir,
+		const saved = saveEmbeddedBrokerState(state(), dir);
+		writeFileSync(
+			saved,
+			JSON.stringify({ ...state(), schemaVersion: "unknown" }),
 		);
-		expect(loadEmbeddedBrokerState(dir)).toBeNull();
+		expect(() => loadEmbeddedBrokerState(dir)).toThrow();
 	});
 
-	it("reports no state for a truncated file", () => {
+	it("rejects a truncated broker document", () => {
 		const dir = home();
-		const path = saveEmbeddedBrokerState(state(), dir);
-		writeFileSync(path, "{ broken", "utf8");
-		expect(loadEmbeddedBrokerState(dir)).toBeNull();
+		const saved = saveEmbeddedBrokerState(state(), dir);
+		writeFileSync(saved, "{");
+		expect(() => loadEmbeddedBrokerState(dir)).toThrow();
 	});
 });
 
@@ -253,16 +256,18 @@ describe("defaultComponentHostFromBroker", () => {
 		expect(defaultComponentHostFromBroker(dir)).toBe("wasm");
 	});
 
-	it("falls back to the default host for an unrecognisable preference", () => {
+	it.each([
+		"isolated-wasm",
+		"frobnicate",
+		null,
+	])("refuses invalid saved host %s", (preferredComponentHost) => {
 		const dir = home();
-		saveEmbeddedBrokerState(
-			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: This fixture deliberately represents a corrupt host value.
-			state({ preferredComponentHost: "frobnicate" as never }),
-			dir,
+		const saved = saveEmbeddedBrokerState(state(), dir);
+		writeFileSync(
+			saved,
+			JSON.stringify({ ...state(), preferredComponentHost }),
 		);
-		expect(["local", "wasm", "oci", "cloud-native"]).toContain(
-			defaultComponentHostFromBroker(dir),
-		);
+		expect(() => defaultComponentHostFromBroker(dir)).toThrow(/componentHost/);
 	});
 
 	it("falls back to the default host when no state exists at all", () => {

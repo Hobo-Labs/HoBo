@@ -1,13 +1,5 @@
 import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
-
-import type { IacProgram } from "@hobo/control-plane";
-import { at, first } from "@hobo/core/total-access";
-import { parsePactDocument } from "@hobo/testing-contract-harness";
-import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
-import { describe, expect, it, vi } from "vitest";
-
-import type { JsonObject } from "../src/json.js";
 import {
 	createVercelClient,
 	VercelApiError,
@@ -15,17 +7,23 @@ import {
 	type VercelFetch,
 	type VercelFetchResponse,
 	VercelTransportError,
-} from "../src/vercel-client.js";
+} from "@hobo/cloud-vercel/deployment-client";
+import {
+	isRefusedEnvKey,
+	refusedEnvKeyReason,
+	refusedEnvValueReason,
+} from "@hobo/cloud-vercel/vercel-env-policy";
+import type { IacProgram } from "@hobo/control-plane";
+import { at, first } from "@hobo/core/total-access";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
+import { describe, expect, it, vi } from "vitest";
+import type { JsonObject } from "../src/json.js";
 import {
 	createVercelDeployProvider,
 	planVercelGitDeployment,
 	type VercelDeployProviderOptions,
 } from "../src/vercel-deploy-provider.js";
-import {
-	isRefusedEnvKey,
-	refusedEnvKeyReason,
-	refusedEnvValueReason,
-} from "../src/vercel-env-policy.js";
 
 // Git-source deployments and non-secret project configuration, against a fake
 // transport only. The contract half replays `contracts/vercel-git-deploy.pact.json`
@@ -427,11 +425,11 @@ describe("createVercelClient.createDeployment from a git reference (scripted tra
 	it("sends project settings for a git deployment only when given", async () => {
 		const { fetch, sent } = scripted({ [POST_DEPLOY]: [DEPLOYED] });
 		await gitProvider(fetch, {
-			gitArtifact: { ...GIT, rootDirectory: "packages/providers/ci/vercel" },
+			gitArtifact: { ...GIT, rootDirectory: "apps/relay" },
 		}).apply(programFor("dep-root"));
 
 		expect(first(sent).init.body).toBe(
-			'{"name":"hobo-ci","project":"hobo-ci","gitSource":{"type":"github","org":"example","repo":"hobo","ref":"main"},"projectSettings":{"rootDirectory":"packages/providers/ci/vercel"}}',
+			'{"name":"hobo-ci","project":"hobo-ci","gitSource":{"type":"github","org":"example","repo":"hobo","ref":"main"},"projectSettings":{"rootDirectory":"apps/relay"}}',
 		);
 	});
 

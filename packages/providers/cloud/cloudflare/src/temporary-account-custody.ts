@@ -9,7 +9,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { parseSecretRef, type SecretRef } from "@hobo/manifest-bindings";
+import { type SecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 
 import { TemporaryAccountError } from "./temporary-account-errors.js";
 

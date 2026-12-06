@@ -1,5 +1,4 @@
 import type { MinutesUsage } from "../runner-order/limits.js";
-import { isGithubHostedLabel } from "../runner-order/providers.js";
 import { compareText } from "./order.js";
 import {
 	type InsightJob,
@@ -16,7 +15,9 @@ export type MinuteRate = Readonly<{
 }>;
 
 export type UsageOptions = Readonly<{
-	githubRate: MinuteRate;
+	rate: MinuteRate;
+	billed: (job: InsightJob) => boolean;
+	hosted: (job: InsightJob) => boolean;
 	included: MinutesUsage | undefined;
 	shortJobMs?: number;
 	publicRepositories: ReadonlySet<string>;
@@ -103,58 +104,16 @@ function zero(): Counts {
 	};
 }
 
-export const GITHUB_HOSTED_RUNNER_GROUP = "GitHub Actions";
-
-const STANDARD_HOSTED_LABEL =
-	/^(?:ubuntu-(?:latest|\d+\.\d+)(?:-arm)?|ubuntu-slim|windows-(?:latest|\d{4})|windows-11-arm|macos-(?:latest|\d+)(?:-intel)?)$/u;
-const MACOS_LARGER_LABEL = /^macos-(?:latest|\d+)(?:-intel)?-x?large$/u;
-
-type RunnerOf = Pick<InsightJob, "labels" | "runnerGroup">;
-
-const lower = (label: string): string => label.trim().toLowerCase();
-
-export function isLargerRunnerJob(job: RunnerOf): boolean {
-	const labels = job.labels.map(lower);
-	return (
-		labels.some((label) => MACOS_LARGER_LABEL.test(label)) ||
-		(job.runnerGroup === GITHUB_HOSTED_RUNNER_GROUP &&
-			labels.some((label) => !STANDARD_HOSTED_LABEL.test(label)))
-	);
-}
-
-function onGithubRunner(job: RunnerOf): boolean {
-	return (
-		job.runnerGroup === GITHUB_HOSTED_RUNNER_GROUP ||
-		job.labels.some((label) => MACOS_LARGER_LABEL.test(lower(label))) ||
-		(job.labels.length > 0 && job.labels.every(isGithubHostedLabel))
-	);
-}
-
-export function githubBillsJob(
-	job: RunnerOf,
-	repositoryPrivate: boolean,
-): boolean {
-	return onGithubRunner(job) && (repositoryPrivate || isLargerRunnerJob(job));
-}
-
-function billedJob(job: InsightJob): boolean {
-	return job.billed || isLargerRunnerJob(job);
-}
-
-function hostedJob(job: InsightJob): boolean {
-	return job.billed || onGithubRunner(job) || isLargerRunnerJob(job);
-}
-
 function count(
 	slices: readonly Counts[],
-	job: InsightJob,
+	billed: boolean,
+	hosted: boolean,
+	relay: boolean,
 	runMs: number,
 	priced: boolean,
 	shortJobMs: number,
 ): void {
 	const minutes = Math.max(1, Math.ceil(runMs / MS_PER_MINUTE));
-	const hosted = hostedJob(job);
-	const billed = billedJob(job);
 	for (const slice of slices) {
 		slice.jobs += 1;
 		if (billed) {
@@ -165,7 +124,7 @@ function count(
 			}
 		}
 		if (hosted) continue;
-		if (job.relay === true) {
+		if (relay) {
 			slice.relayJobsAnswered += 1;
 			slice.relaySavedMinutes += minutes;
 			if (priced) slice.relayPricedMinutes += minutes;
@@ -228,7 +187,7 @@ export function usageReport(
 	runs: readonly InsightRun[],
 	options: UsageOptions,
 ): UsageReport {
-	const rate = options.githubRate;
+	const rate = options.rate;
 	checkRate(rate);
 	const shortJobMs = options.shortJobMs ?? DEFAULT_SHORT_JOB_MS;
 	const publicRepositories = new Set(
@@ -249,11 +208,17 @@ export function usageReport(
 			const dayCounts = byDay.get(day) ?? zero();
 			byRunner.set(runner, runnerCounts);
 			byDay.set(day, dayCounts);
-			hostedRunners.set(
-				runner,
-				(hostedRunners.get(runner) ?? false) || hostedJob(job),
+			const hosted = options.hosted(job);
+			hostedRunners.set(runner, (hostedRunners.get(runner) ?? false) || hosted);
+			count(
+				[all, runnerCounts, dayCounts],
+				options.billed(job),
+				hosted,
+				job.relay === true,
+				runMs,
+				priced,
+				shortJobMs,
 			);
-			count([all, runnerCounts, dayCounts], job, runMs, priced, shortJobMs);
 		}
 	}
 	const runners = [...byRunner.entries()]

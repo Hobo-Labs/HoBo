@@ -8,7 +8,7 @@
 	"interactions": [
 		{
 			"description": "the page reads the current step's composed view",
-			"providerState": "a GitHub connection waiting for a secret store",
+			"providerState": "a Forge connection waiting for a secret store",
 			"request": {
 				"method": "GET",
 				"path": "/view"
@@ -24,16 +24,16 @@
 		},
 		{
 			"description": "choosing a store moves the flow to the provider's consent step",
-			"providerState": "a GitHub connection waiting for a secret store",
+			"providerState": "a Forge connection waiting for a secret store",
 			"request": {
 				"method": "POST",
 				"path": "/action",
-				"body": { "action": "connect.chooseStore", "params": { "store": "infisical" } }
+				"body": { "action": "connect.chooseStore", "params": { "store": "team-vault" } }
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"step": "create-github-app",
+					"step": "provider-consent",
 					"terminal": false,
 					"directive": { "kind": "none" }
 				}
@@ -41,7 +41,7 @@
 		},
 		{
 			"description": "an action outside the catalog is refused without reaching the flow",
-			"providerState": "a GitHub connection waiting for a secret store",
+			"providerState": "a Forge connection waiting for a secret store",
 			"request": {
 				"method": "POST",
 				"path": "/action",

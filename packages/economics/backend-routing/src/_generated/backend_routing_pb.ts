@@ -518,8 +518,6 @@ export enum FleetUsageUnit {
   ROWS_WRITTEN = 6,
 
   /**
-   * The operation classes an object store such as Vercel Blob bills.
-   *
    * @generated from enum value: FLEET_USAGE_UNIT_SIMPLE_OPERATIONS = 7;
    */
   SIMPLE_OPERATIONS = 7,

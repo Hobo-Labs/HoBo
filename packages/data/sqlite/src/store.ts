@@ -1200,13 +1200,17 @@ export class SqliteDatasetStore {
 		});
 	}
 
+	heldFenceToken(scope: DatasetScope): string | undefined {
+		return this.fences(scope.dataset).find(
+			(fence) => fence.tenant === scope.tenant,
+		)?.fenceToken;
+	}
+
 	raiseFence(scope: DatasetScope): string {
 		this.schema(scope.dataset);
 		return this.transaction(() => {
-			const existing = this.fences(scope.dataset).find(
-				(fence) => fence.tenant === scope.tenant,
-			);
-			if (existing !== undefined) return existing.fenceToken;
+			const existing = this.heldFenceToken(scope);
+			if (existing !== undefined) return existing;
 			this.assertNoFenceOperation(scope);
 			// Random, never derived: a token built from the scope, the head and
 			// the clock repeats when a fence is released and raised again, and
@@ -1245,9 +1249,7 @@ export class SqliteDatasetStore {
 	}
 
 	isFenced(scope: DatasetScope): boolean {
-		return this.fences(scope.dataset).some(
-			(fence) => fence.tenant === scope.tenant,
-		);
+		return this.heldFenceToken(scope) !== undefined;
 	}
 
 	retire(

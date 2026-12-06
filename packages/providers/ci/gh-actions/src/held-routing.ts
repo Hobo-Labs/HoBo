@@ -4,16 +4,18 @@ import {
 	ciQueueBudgetMs,
 	type Lease,
 } from "@hobo/ci-core";
+import { leaseRunAttempt } from "@hobo/ci-core/store";
 
 export function heldRoutingOptions(
 	account: Account,
 	lease: Lease,
 	at: string,
-): CiRoutingOptions {
+): Omit<CiRoutingOptions, "providers"> {
 	const queueBound = ciQueueBudgetMs(account);
 	return {
 		phase: "plan",
-		attempt: lease.runAttempt + (lease.budgetAdmissionAttempt || 1) - 1,
+		attempt: leaseRunAttempt(lease),
+
 		queueDurationMs: Math.max(
 			0,
 			queueBound !== undefined && lease.queueDeadlineAt

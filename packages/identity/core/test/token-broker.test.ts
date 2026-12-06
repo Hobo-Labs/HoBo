@@ -259,10 +259,10 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 				reference: "tokenref://vault/root-1",
 				rootSecret: FIXTURE_ROOT_SECRET,
 			}),
-			audience: "aws",
+			audience: "object-host",
 			sts: createInMemoryProviderStsExchange({
-				provider: "aws",
-				audience: "aws",
+				provider: "object-host",
+				audience: "object-host",
 				ttlSeconds: options.ttlSeconds ?? 600,
 				available: options.available ?? true,
 			}),
@@ -286,7 +286,7 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 		expect(granted.grant.token.startsWith("providertok_")).toBe(true);
 		expect(granted.grant.token.startsWith("hobotok_")).toBe(false);
 		expect(granted.grant.providerTokenRef).toBe(
-			"tokenref://provider/aws/shop.db/write/0",
+			"tokenref://provider/object-host/shop.db/write/0",
 		);
 		expect(broker.brokeredCounts).toEqual({ federated: 1, fallback: 0 });
 
@@ -337,8 +337,8 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 
 	it("the STS itself rejects a stale OIDC assertion (no token minted from expired input)", () => {
 		const sts = createInMemoryProviderStsExchange({
-			provider: "aws",
-			audience: "aws",
+			provider: "object-host",
+			audience: "object-host",
 			ttlSeconds: 600,
 		});
 		const scope = {
@@ -350,7 +350,7 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 		const assertion = mintOidcFederationAssertion({
 			issuer: "https://identity.yard.example",
 			subject,
-			audience: "aws",
+			audience: "object-host",
 			scope,
 			now: NOW,
 			ttlSeconds: 120,
@@ -358,7 +358,7 @@ describe("S3-03: keyless provider-STS token exchange (oidc-federation)", () => {
 		const stale = new Date(Date.parse(NOW) + 121 * 1000).toISOString();
 		const result = sts.exchange({
 			oidcToken: assertion.token,
-			audience: "aws",
+			audience: "object-host",
 			subject,
 			scope,
 			now: stale,

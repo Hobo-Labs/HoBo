@@ -91,8 +91,8 @@ const convergedRequest: ResolveRequest = {
 };
 
 describe("Railway traffic routing profile (I14, ADR-0144)", () => {
-	it("kind is 'other' because the core union has no railway member", () => {
-		expect(RAILWAY_TRAFFIC_ROUTING_PROFILE.provider).toBe("other");
+	it("advertises the provider package's own ID", () => {
+		expect(RAILWAY_TRAFFIC_ROUTING_PROFILE.provider).toBe("railway");
 	});
 	it("parses unchanged through the core profile boundary", () => {
 		expect(

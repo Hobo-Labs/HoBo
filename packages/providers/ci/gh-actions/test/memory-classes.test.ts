@@ -98,7 +98,7 @@ describe("worker memory config", () => {
 		);
 	});
 
-	it("honours explicit budget, reserve, class, heavy alias, and HOL overrides", () => {
+	it("honours explicit budget, reserve, class, and HOL overrides", () => {
 		const config = resolveWorkerMemoryConfig(
 			{
 				HOBO_CI_WORKER_MEMORY_BUDGET_MB: "20000",
@@ -106,7 +106,6 @@ describe("worker memory config", () => {
 				HOBO_CI_WORKER_MEMORY_CLASS_LIGHT_MB: "4096",
 				HOBO_CI_WORKER_MEMORY_CLASS_STANDARD_MB: "4096",
 				HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB: "7000",
-				HOBO_CI_WORKER_MEMORY_MB: "9000",
 				HOBO_CI_WORKER_MEMORY_LIGHT_RESERVE_MB: "1536",
 				HOBO_CI_WORKER_MEMORY_STANDARD_RESERVE_MB: "2048",
 				HOBO_CI_WORKER_MEMORY_HEAVY_RESERVE_MB: "6500",
@@ -122,12 +121,6 @@ describe("worker memory config", () => {
 			trunkReservationMb: 6_500,
 			holMs: 5_000,
 		});
-		expect(
-			resolveWorkerMemoryConfig(
-				{ HOBO_CI_WORKER_MEMORY_MB: "6000" },
-				{ totalMemoryMb: 16_384, trunkSlots: 0 },
-			).classes.heavy,
-		).toBe(6_000);
 	});
 
 	it("uses the lower cgroup limit for the default budget", () => {
@@ -187,7 +180,7 @@ describe("worker memory config", () => {
 				{ totalMemoryMb: 15_989, trunkSlots: 1 },
 			),
 		).toThrow(
-			"worker memory budget 10000 MiB cannot admit every class on an idle host: budget - trunk reservation = 5904 MiB, largest class = 6144 MiB, heavy trunk class = 6144 MiB; adjust HOBO_CI_WORKER_MEMORY_BUDGET_MB, HOBO_CI_WORKER_MEMORY_RESERVE_MB, HOBO_CI_WORKER_MEMORY_CLASS_LIGHT_MB, HOBO_CI_WORKER_MEMORY_CLASS_STANDARD_MB, HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB, HOBO_CI_WORKER_MEMORY_MB, or HOBO_CI_WORKER_TRUNK_SLOTS",
+			"worker memory budget 10000 MiB cannot admit every class on an idle host: budget - trunk reservation = 5904 MiB, largest class = 6144 MiB, heavy trunk class = 6144 MiB; adjust HOBO_CI_WORKER_MEMORY_BUDGET_MB, HOBO_CI_WORKER_MEMORY_RESERVE_MB, HOBO_CI_WORKER_MEMORY_CLASS_LIGHT_MB, HOBO_CI_WORKER_MEMORY_CLASS_STANDARD_MB, HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB, or HOBO_CI_WORKER_TRUNK_SLOTS",
 		);
 	});
 });

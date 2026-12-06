@@ -101,12 +101,12 @@ function camp(
 
 export function referenceFleet(): readonly ScenarioCamp[] {
 	return [
-		camp("camp-a1", "aws", "eu-west"),
-		camp("camp-a2", "aws", "us-east"),
-		camp("camp-g1", "gcp", "eu-west"),
-		camp("camp-g2", "gcp", "us-east"),
-		camp("camp-h1", "hetzner", "eu-central"),
-		camp("camp-h2", "hetzner", "eu-central"),
+		camp("camp-a1", "provider-a", "eu-west"),
+		camp("camp-a2", "provider-a", "us-east"),
+		camp("camp-g1", "provider-b", "eu-west"),
+		camp("camp-g2", "provider-b", "us-east"),
+		camp("camp-h1", "provider-c", "eu-central"),
+		camp("camp-h2", "provider-c", "eu-central"),
 	];
 }
 
@@ -256,13 +256,15 @@ export async function runPlacementEngineConformance(
 			missingRequiredClaimExcludes: async () => {
 				const scenario: PlacementScenario = {
 					...withCamps((c) =>
-						c.provider === "gcp" ? { ...c, claims: { gpu: "a100" } } : c,
+						c.campId === "camp-g1" || c.campId === "camp-h2"
+							? { ...c, claims: { gpu: "available" } }
+							: c,
 					),
 					placement: { count: 0, requiredClaims: ["gpu"] },
 				};
 				const decision = await decided(scenario);
 				check(
-					selected(decision).join(",") === "camp-g1,camp-g2",
+					selected(decision).join(",") === "camp-g1,camp-h2",
 					`selected ${selected(decision).join(",")}`,
 					"required_claims exclude Camps without the claim",
 				);
@@ -287,7 +289,7 @@ export async function runPlacementEngineConformance(
 			unsatisfiableSpreadIsRefused: async () => {
 				const scenario: PlacementScenario = {
 					...base,
-					camps: base.camps.filter((c) => c.provider !== "hetzner"),
+					camps: base.camps.filter((c) => c.provider !== "provider-c"),
 					placement: {
 						count: 0,
 						spread: [{ topologyKey: "provider", minGroups: 3 }],

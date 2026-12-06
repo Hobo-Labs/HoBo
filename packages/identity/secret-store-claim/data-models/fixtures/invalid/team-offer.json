@@ -1,0 +1,12 @@
+{
+	"kind": "wrong id",
+	"provider": "team",
+	"preference": 1,
+	"claimMechanism": "owner-sign-in",
+	"runtimeBinding": "built",
+	"cost": "Covered by plan",
+	"availability": "Healthy",
+	"sourceUrl": "https://example.org/",
+	"checkedAt": "2026-11-12",
+	"runtimeAuth": "workload-identity"
+}

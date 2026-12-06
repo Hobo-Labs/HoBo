@@ -15,18 +15,8 @@ afterEach(async () => {
 });
 
 describe("@hobo/runtime-cloud-native", () => {
-	it("registers mock + cloud provider stubs", () => {
-		const ids = defaultCloudNativeProviders().map((p) => p.id);
-		expect(ids).toEqual(
-			expect.arrayContaining([
-				"mock",
-				"aws",
-				"gcp",
-				"azure",
-				"vercel",
-				"cloudflare",
-			]),
-		);
+	it("only registers the local provider by default", () => {
+		expect(defaultCloudNativeProviders().map((p) => p.id)).toEqual(["mock"]);
 	});
 
 	it("ensure is ready for the full registry", async () => {
@@ -76,17 +66,32 @@ describe("@hobo/runtime-cloud-native", () => {
 		expect(body).toEqual({ message: "howdy, world", greetingPrefix: "howdy" });
 	});
 
-	it("stub providers refuse servePrivate", async () => {
+	it("selects a registered user provider and refuses an unregistered ID", async () => {
+		const custom = { ...createMockCloudNativeProvider(), id: "workshop" };
 		const host = createCloudNativeRuntimeHost({
-			providers: defaultCloudNativeProviders().filter((p) => p.id === "aws"),
-			defaultProvider: "aws",
+			providers: [custom],
+			defaultProvider: custom.id,
 		});
+		expect(
+			(await host.ensure({ hoboHome: "/tmp" })).details?.providers,
+		).toEqual([custom.id]);
+		const unavailable = createCloudNativeRuntimeHost({
+			defaultProvider: custom.id,
+		});
+		expect((await unavailable.ensure({ hoboHome: "/tmp" })).ready).toBe(false);
 		await expect(
-			host.servePrivate({
+			unavailable.servePrivate({
 				hoboHome: "/tmp",
 				projectDir: "/tmp",
 				privateComponents: [],
 			}),
-		).rejects.toThrow(/HOBO_CLOUD_NATIVE_UNIMPLEMENTED/);
+		).rejects.toThrow(/unknown default provider/);
+	});
+
+	it("rejects duplicate provider registration", () => {
+		const mock = createMockCloudNativeProvider();
+		expect(() =>
+			createCloudNativeRuntimeHost({ providers: [mock, mock] }),
+		).toThrow(/duplicate/);
 	});
 });

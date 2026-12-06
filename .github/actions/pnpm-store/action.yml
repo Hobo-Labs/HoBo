@@ -28,6 +28,21 @@ runs:
         CACHE_MODE: ${{ inputs.mode }}
       run: |
         set -euo pipefail
+        use_actions_cache() {
+          local store_path
+          store_path="$(pnpm store path --silent)"
+          echo "use-cache=true" >> "$GITHUB_OUTPUT"
+          echo "path=$store_path" >> "$GITHUB_OUTPUT"
+          node --input-type=module -e '
+            import { createHash } from "node:crypto";
+            import { readFileSync } from "node:fs";
+            import { join } from "node:path";
+            const lockfile = readFileSync(join(process.env.GITHUB_WORKSPACE, "pnpm-lock.yaml"));
+            const digest = createHash("sha256").update(lockfile).digest();
+            const key = createHash("sha256").update(digest).digest("hex");
+            console.log("lockfile-hash=" + key);
+          ' >> "$GITHUB_OUTPUT"
+        }
         # Read the process env here: an `if: env.X` expression only sees
         # workflow-level and GITHUB_ENV values, never the variables the box
         # worker sets on the job container.
@@ -43,23 +58,21 @@ runs:
           echo "pnpm store is the node's shared store (${HOBO_CI_PNPM_STORE_DIR}); skipping actions/cache"
         elif [ "${RUNNER_ENVIRONMENT}" != "github-hosted" ]; then
           if [ "${COLD_SELF_HOSTED_CACHE}" = "true" ] && [ "${CACHE_MODE}" = "restore" ]; then
-            echo "use-cache=true" >> "$GITHUB_OUTPUT"
-            echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+            use_actions_cache
             echo "self-hosted runner without a shared pnpm store; attempting the Actions cache"
           else
             echo "use-cache=false" >> "$GITHUB_OUTPUT"
             echo "::warning title=hobo-ci-cold-pnpm-store::self-hosted runner without a shared pnpm store; every package downloads from the registry (hobo ci fleet caches --apply mounts one)"
           fi
         else
-          echo "use-cache=true" >> "$GITHUB_OUTPUT"
-          echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+          use_actions_cache
         fi
     - name: Restore pnpm store seeded by main
       if: steps.store.outputs.use-cache == 'true' && inputs.mode == 'restore'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ steps.store.outputs.path }}
-        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        key: pnpm-store-${{ runner.os }}-${{ steps.store.outputs.lockfile-hash }}
         restore-keys: |
           pnpm-store-${{ runner.os }}-
     - name: Save pnpm store from main
@@ -67,4 +80,4 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ steps.store.outputs.path }}
-        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        key: pnpm-store-${{ runner.os }}-${{ steps.store.outputs.lockfile-hash }}

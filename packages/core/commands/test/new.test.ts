@@ -50,9 +50,12 @@ async function assertFile(root: string, relativePath: string) {
 describe("hobo new scaffold", () => {
 	it("scaffolds an api project through the CLI shell and stays offline", async () => {
 		await withScratch(async (cwd) => {
-			const result = await runHobo(["new", "snapshop", "-t", "api", "--json"], {
-				cwd,
-			});
+			const result = await runHobo(
+				["new", "snapshop", "-t", "starter.cli.api", "--json"],
+				{
+					cwd,
+				},
+			);
 
 			expect(result.exitCode).toBe(0);
 			expect(result.stderr).toBe("");
@@ -72,7 +75,7 @@ describe("hobo new scaffold", () => {
 			expect(envelope.ok).toBe(true);
 			expect(envelope.verb).toBe("new");
 			expect(envelope.data.name).toBe("snapshop");
-			expect(envelope.data.template).toBe("api");
+			expect(envelope.data.template).toBe("starter.cli.api");
 			expect(envelope.data.offline).toBe(true);
 			expect(envelope.data.nextSteps).toEqual([
 				"cd snapshop",
@@ -98,7 +101,7 @@ describe("hobo new scaffold", () => {
 			const { projectDir } = await scaffoldHoboProject({
 				cwd,
 				name: parseProjectName("missing-bindings"),
-				template: parseTemplateId("api"),
+				template: parseTemplateId("starter.cli.api"),
 			});
 			await writeFile(
 				path.join(projectDir, "src/_generated/index.ts"),
@@ -122,7 +125,7 @@ describe("hobo new scaffold", () => {
 			const { projectDir } = await scaffoldHoboProject({
 				cwd,
 				name: parseProjectName("arrow-bindings"),
-				template: parseTemplateId("api"),
+				template: parseTemplateId("starter.cli.api"),
 			});
 			const generatedPath = path.join(projectDir, "src/_generated/index.ts");
 			const generated = await readFile(generatedPath, "utf8");
@@ -147,7 +150,12 @@ describe("hobo new scaffold", () => {
 		{ timeout: 120_000 },
 		async () => {
 			await withScratch(async (cwd) => {
-				expect(VALID_TEMPLATES).toEqual(["todo", "api", "agent", "fullstack"]);
+				expect(VALID_TEMPLATES).toEqual([
+					"starter.cli.todo",
+					"starter.cli.api",
+					"starter.cli.agent",
+					"starter.cli.fullstack",
+				]);
 
 				for (const template of VALID_TEMPLATES) {
 					const { projectDir, createdFiles } = await scaffoldHoboProject({
@@ -179,6 +187,11 @@ describe("hobo new scaffold", () => {
 			expect(result.exitCode).toBe(0);
 			expect(result.stderr).toBe("");
 			expect(result.stdout).toMatch(/Created HoBo project snapshop/);
+			const metadata = JSON.parse(
+				await readFile(path.join(cwd, "snapshop/hobo.bindle.json"), "utf8"),
+			);
+			expect(metadata.template).toBe("starter.cli.todo");
+			expect(metadata.resources[0].name).toBe("todoStore");
 			expect(result.stdout).toMatch(
 				/cd snapshop\nnpm install\nnpm run typecheck\nnpm test\nhobo dev/,
 			);
@@ -214,9 +227,12 @@ describe("hobo new scaffold", () => {
 			await mkdir(projectDir);
 			await writeFile(path.join(projectDir, "README.md"), "existing\n");
 
-			const result = await runHobo(["new", "snapshop", "-t", "api", "--json"], {
-				cwd,
-			});
+			const result = await runHobo(
+				["new", "snapshop", "-t", "starter.cli.api", "--json"],
+				{
+					cwd,
+				},
+			);
 			expect(result.exitCode).toBe(2);
 			expect(result.stderr).toBe("");
 
@@ -239,7 +255,9 @@ describe("hobo new scaffold", () => {
 			});
 			expect(invalidTemplate.exitCode).toBe(2);
 			expect(invalidTemplate.stdout).toBe("");
-			expect(invalidTemplate.stderr).toMatch(/Unknown template "nope"/);
+			expect(invalidTemplate.stderr).toMatch(
+				/Unknown or ambiguous starter "nope"/,
+			);
 
 			for (const name of [
 				"../snapshop",

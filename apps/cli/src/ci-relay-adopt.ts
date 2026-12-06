@@ -18,18 +18,14 @@
 // HONEST SCOPE: exercised against recorded-shape GitHub answers, fake probes
 // and a temporary journal; no live Vercel or GitHub lane runs here.
 
-import {
-	type VercelAdoptedDeployment,
-	vercelAdoptionVerdict,
-	vercelGitDeploymentRecords,
-	vercelGitDeploymentStatus,
-} from "@hobo/cloud-vercel";
+import type { VercelAdoptedDeployment } from "@hobo/cloud-vercel";
 import { type CommandResult, compileProjectManifest } from "@hobo/commands";
 import {
 	createBoundedFetchTransport,
 	guardTransport,
 	type HttpTransport,
 } from "@hobo/core";
+import { relayServiceOf } from "@hobo/yard-vercel";
 import type { DeliveryModule } from "./cd-delivery-module.js";
 import { loadDeliveryFile } from "./cd-delivery-module.js";
 import { envCredentials } from "./cd-runtime.js";
@@ -292,13 +288,15 @@ export async function runCiRelayAdopt(
 		};
 	let yard: Awaited<ReturnType<typeof loadRelayYard>>;
 	let placement: ReturnType<typeof resolveRelayPlacement>;
+	let service: ReturnType<typeof relayServiceOf>;
 	try {
 		yard = await loadRelayYard(input.cwd);
 		if (yard === undefined)
 			return usage(
-				"No Yard found here. Run hobo ci deploy --adopt in the relay's project directory (deploy/yard.ts), or pass --cwd packages/providers/ci/vercel.",
+				"No Yard found here. Run hobo ci deploy --adopt in the relay's project directory (deploy/yard.ts), or pass --cwd apps/relay.",
 			);
-		if (yard.providerId !== "vercel")
+		service = relayServiceOf(yard);
+		if (service === undefined)
 			return {
 				ok: false,
 				status: "rejected",
@@ -390,7 +388,7 @@ export async function runCiRelayAdopt(
 			const listing = await read(`?sha=${sha}&per_page=50`);
 			if (!listing.ok)
 				return lookupFailed(`listing deployments answered ${listing.status}`);
-			for (const record of vercelGitDeploymentRecords(listing.body, {
+			for (const record of service.deploymentRecords(listing.body, {
 				project,
 				target: "production",
 				commit: sha,
@@ -400,7 +398,7 @@ export async function runCiRelayAdopt(
 					return lookupFailed(
 						`reading deployment ${record.id}'s statuses answered ${statuses.status}`,
 					);
-				const status = vercelGitDeploymentStatus(statuses.body);
+				const status = service.deploymentStatus(statuses.body);
 				if (status.url === undefined) continue;
 				adopted = {
 					deploymentId: record.id,
@@ -465,10 +463,10 @@ export async function runCiRelayAdopt(
 					isJsonObject(record.body) && isJsonString(record.body.sha)
 						? record.body.sha
 						: "";
-				lastReadyState = vercelAdoptionVerdict(
+				lastReadyState = service.adoptionVerdict(
 					{
 						commit,
-						readyState: vercelGitDeploymentStatus(statuses.body).readyState,
+						readyState: service.deploymentStatus(statuses.body).readyState,
 					},
 					{ commit: found.commit },
 				).readyState;

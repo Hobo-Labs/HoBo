@@ -3,11 +3,11 @@
 The hosted relay keeps no database and does
 not create the GitHub App: `hobo ci` creates it through GitHub's manifest flow
 and writes its credentials to the relay's config service, which the relay only
-reads ([Config service](../vercel/CONFIG-SERVICE.md)). The relay's
+reads ([Config service](../../../../apps/relay/CONFIG-SERVICE.md)). The relay's
 App-creation routes answer 410. What the relay still serves is the owner's
 invitation (`POST /ci/app-bootstrap/start` with the invitation the config
 service holds, redeemed once) and the OAuth and installation flow below, all on
-its cache ([Helpers on the cache](../vercel/README.md#helpers-on-the-cache)).
+its cache ([Helpers on the cache](../../../../apps/relay/README.md#helpers-on-the-cache)).
 The App's manifest subscribes to `workflow_job` and `workflow_run`, requests
 organization Members read access for administrator verification, and registers
 the OAuth callback used below.
@@ -65,7 +65,7 @@ same browser and origin can create the SDK client with
 the owner session delegates `getPolicy`, `getInstallations`, `putDesiredPolicy`,
 `putProvider`, and `connectIsolatedRepository`, without exposing the account
 token to the browser. Other SDK methods require their normal account credentials;
-the hosted control plane disables the legacy `putPolicy` method.
+the control plane accepts desired policy and validates it against provisioned offers.
 To update an existing provider, copy its offer from `getPolicy()` and call
 `putProvider(offer, { revision })` with that response's revision. The operation
 can change the provider budget and concurrency and conservatively increase the

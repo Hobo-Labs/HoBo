@@ -1,8 +1,6 @@
 export {
-	createAwsYardGenerationConnector,
-	createAzureYardGenerationConnector,
-	createGcpYardGenerationConnector,
 	createLocalYardGenerationConnector,
+	createSimulatedYardConnector,
 	defaultYardGenerationConnectors,
 } from "./connectors.js";
 export {
@@ -16,11 +14,9 @@ export {
 	type YardHostingWorkInput,
 } from "./deploy.js";
 export {
-	createAwsYardEventStoreFoldResolver,
-	createAzureYardEventStoreFoldResolver,
 	createDefaultEventStoreFoldResolvers,
 	createEventStoreFoldResolverRegistry,
-	createGcpYardEventStoreFoldResolver,
+	createGenerationSignalResolver,
 	createLocalYardEventStoreFoldResolver,
 	createYardEventStoreFoldResolver,
 	defaultNormalize,
@@ -28,6 +24,7 @@ export {
 	isProviderNativeSignal,
 	type ProviderNativeSignal,
 	type YardEventStoreFoldResolver,
+	type YardGenerationSignals,
 } from "./event-store-resolvers.js";
 export {
 	isYardEventType,

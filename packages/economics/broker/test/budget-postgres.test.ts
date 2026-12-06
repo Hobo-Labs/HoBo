@@ -326,6 +326,8 @@ describe.skipIf(!URL)(
 			const { snapshot } = setup();
 			const pool = new Pool({ connectionString: URL, max: 1 });
 			pools.push(pool);
+
+			await pool.query("SELECT 1");
 			let expired = false;
 			const lateSql: string[] = [];
 			const observedPool = new Proxy(pool, {

@@ -53,6 +53,43 @@ function reserve(
 }
 
 describe("hard budget admission", () => {
+	it("applies the chosen objective when a partially free runner costs more", () => {
+		const registry = createDispatcherRegistry([
+			{ providerId: "credit", category: "runner" },
+			{ providerId: "paid", category: "runner" },
+		]);
+		const ledgerView = snapshot([
+			{
+				providerId: "credit",
+				dimension: "runner.minutes",
+				freeHeadroom: 1,
+				listUnitCost: 1000,
+			},
+			{
+				providerId: "paid",
+				dimension: "runner.minutes",
+				freeHeadroom: 0,
+				listUnitCost: 100,
+			},
+		]);
+		for (const [objective, expected] of [
+			["min-cost", "paid"],
+			["maximize-credits", "credit"],
+		]) {
+			const decision = decideDispatch({
+				registry,
+				ledgerView,
+				dispatchId: "credit-choice",
+				category: "runner",
+				units: 10,
+				objective,
+			});
+			expect(decision.selectedProvider).toBe(expected);
+			expect(
+				replayDispatchDecision(decision.replayInput).dispatchEvent,
+			).toEqual(decision.dispatchEvent);
+		}
+	});
 	it("fails dispatch and placement when every candidate exceeds the hard cap", () => {
 		const ledgerView = snapshot([account({ budgetCap: 0.5 })]);
 		expect(dispatch(ledgerView).ok).toBe(false);
@@ -94,6 +131,36 @@ describe("hard budget admission", () => {
 });
 
 describe("reservation financial and occupancy invariants", () => {
+	it("requires a matching account even when the quote is free", () => {
+		const ledger = createReservationLedger(snapshot([]));
+		expect(reserve(ledger, "unfunded", { unitCost: 0 })).toMatchObject({
+			ok: false,
+			status: "ineligible",
+			reason: "missing-provider-account",
+		});
+		expect(ledger.snapshot().seq).toBe(0);
+		expect(ledger.events()).toEqual([]);
+	});
+
+	it("reserves the cheapest provider for which the ledger has an account", () => {
+		const ledger = createReservationLedger(snapshot());
+		const decision = decideAndReserveDispatch({
+			registry: createDispatcherRegistry([
+				{
+					providerId: "unfunded",
+					category: "traffic-backend",
+					listUnitCost: 0,
+				},
+				{ providerId: "cloud", category: "traffic-backend", listUnitCost: 1 },
+			]),
+			category: "traffic-backend",
+			dispatchId: "funded",
+			reservationLedger: ledger,
+		});
+		expect(decision.selectedProvider).toBe("cloud");
+		expect(ledger.snapshot().accounts[0]?.reservedCost).toBe(1);
+	});
+
 	it("keeps the reservation and its holds unchanged when confirmed spend overflows", () => {
 		for (const budgetCap of [Number.MAX_VALUE, undefined]) {
 			for (const running of [false, true]) {

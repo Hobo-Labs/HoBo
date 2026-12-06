@@ -1,10 +1,10 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof -- SAFETY: this module parses untrusted GitHub JSON and validates each field before using a checkpoint. */
-import { readBoundedJsonResponse } from "./bounded-json-response.js";
+import {
+	type ReleaseCheckpoint,
+	type ReleaseJournal,
+	readBoundedJsonResponse,
+} from "@hobo/relay/ship";
 import { validRepository } from "./ci-repository.js";
-import type {
-	ReleaseCheckpoint,
-	ReleaseJournal,
-} from "./release-controller.js";
 
 function object(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

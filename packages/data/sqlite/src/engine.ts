@@ -341,6 +341,7 @@ export function createSqliteEngine(options: SqliteEngineOptions): SqliteEngine {
 			},
 		},
 		fence: {
+			heldToken: (scope) => store.heldFenceToken(scope),
 			...(receivers.size
 				? {
 						operation: {

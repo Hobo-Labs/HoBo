@@ -345,22 +345,11 @@ export type RemediationHint = {
 	readonly message: string;
 };
 
-/**
- * The semantics block of a `hobo.resource-definition/vNext`.
- *
- * Structurally the `ResourceDefinitionSemantics` exported by `@hobo/cloud`. It
- * is restated here rather than imported because `@hobo/cloud` already depends
- * on provider packages, and a provider depending back on it would close a
- * cycle. The fields that carry meaning are the same types from
- * `@hobo/capability-profiles` that `@hobo/cloud` uses, and
- * `test/definition.test.ts` pins the assignability.
- */
 // public-contract: the schema tag `@hobo/cloud` dispatches on when it reads a definition.
-export const RESOURCE_DEFINITION_VNEXT_SCHEMA =
-	"hobo.resource-definition/vNext" as const;
+export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
 
 export type TtlShResourceSemantics = {
-	readonly schemaVersion: typeof RESOURCE_DEFINITION_VNEXT_SCHEMA;
+	readonly schemaVersion: typeof RESOURCE_DEFINITION_SCHEMA;
 	readonly productId: string;
 	readonly displayName: string;
 	readonly implementsProfiles: readonly ProfileImplementation[];
@@ -439,7 +428,7 @@ export function createTtlShResourceSemantics(
 ): TtlShResourceSemantics {
 	const candidate = createTtlShArtifactTransportCandidate(overrides);
 	return {
-		schemaVersion: RESOURCE_DEFINITION_VNEXT_SCHEMA,
+		schemaVersion: RESOURCE_DEFINITION_SCHEMA,
 		productId: TTL_SH_DEFINITION_ID,
 		displayName: "ttl.sh ephemeral OCI artifact transport",
 		implementsProfiles: candidate.implementsProfiles,
@@ -507,12 +496,6 @@ export function createTtlShResourceSemantics(
 export const TTL_SH_RESOURCE_SEMANTICS: TtlShResourceSemantics =
 	createTtlShResourceSemantics();
 
-/**
- * The legacy half of a `ResourceDefinitionVNext`.
- *
- * `satisfies` is a pure function of the declared feature list — no clock, no
- * network, no ambient state — so the definition as a whole stays data.
- */
 export type TtlShResourceDefinition = {
 	readonly id: string;
 	readonly providerId: string;
@@ -533,8 +516,8 @@ export type TtlShResourceDefinition = {
 	readonly semantics: TtlShResourceSemantics;
 };
 
-const CATALOG_PORT = "bucket";
-const CATALOG_FEATURES: readonly string[] = [
+const MANIFEST_PORT = "bucket";
+const MANIFEST_FEATURES: readonly string[] = [
 	"digestAddressed",
 	"anonymousPush",
 	"ephemeral",
@@ -547,8 +530,8 @@ export function createTtlShResourceDefinition(
 	return {
 		id: TTL_SH_DEFINITION_ID,
 		providerId: TTL_SH_PROVIDER_ID,
-		port: CATALOG_PORT,
-		features: CATALOG_FEATURES,
+		port: MANIFEST_PORT,
+		features: MANIFEST_FEATURES,
 		// The service publishes no region and reports none back. Claiming one
 		// we cannot observe would be a residency fact invented out of nothing.
 		regions: [],
@@ -561,9 +544,9 @@ export function createTtlShResourceDefinition(
 			marginalPrice: "0",
 		},
 		satisfies(req) {
-			if (req.port !== CATALOG_PORT) return { kind: "none" };
+			if (req.port !== MANIFEST_PORT) return { kind: "none" };
 			const missing = (req.features ?? []).filter(
-				(feature) => !CATALOG_FEATURES.includes(feature),
+				(feature) => !MANIFEST_FEATURES.includes(feature),
 			);
 			return missing.length === 0
 				? { kind: "full" }

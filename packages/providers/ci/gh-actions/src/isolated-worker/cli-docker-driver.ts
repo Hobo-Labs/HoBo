@@ -372,46 +372,6 @@ export function createCliDockerDriver(options: {
 			);
 			return parseDockerPsJson(stdout);
 		},
-		async listWorkerContainers() {
-			const merged = new Map<string, DockerContainer>();
-			const { stdout: labeled } = await exec(
-				docker,
-				[
-					"ps",
-					"-a",
-					"--no-trunc",
-					"--filter",
-					"label=hobo.ci/isolated=1",
-					"--format",
-					"json",
-				],
-				{ env, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
-			);
-			for (const container of parseDockerPsJson(labeled))
-				merged.set(container.containerId, container);
-			try {
-				const { stdout } = await exec(
-					docker,
-					[
-						"ps",
-						"-a",
-						"--no-trunc",
-						"--filter",
-						"name=hobo-",
-						"--format",
-						"json",
-					],
-					{ env, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
-				);
-				for (const container of parseDockerPsJson(stdout)) {
-					if (container.name.startsWith("hobo-"))
-						merged.set(container.containerId, container);
-				}
-			} catch {
-				/* legacy worker containers may lack the isolated label */
-			}
-			return [...merged.values()];
-		},
 		async create(spec: IsolatedContainerSpec) {
 			return withBlkioFallback(spec, async (includeBlkio) => {
 				const args = [

@@ -36,13 +36,6 @@ function asNumber(value: SqliteValue | undefined): number {
 	return 0;
 }
 
-function asBigInt(value: SqliteValue | undefined): bigint {
-	if (isJsonBigInt(value)) return value;
-	if (isJsonNumber(value) && Number.isSafeInteger(value)) return BigInt(value);
-	if (isJsonString(value) && /^-?\d+$/.test(value)) return BigInt(value);
-	return 0n;
-}
-
 function parseInboxStatus(value: SqliteValue | undefined): RivetInboxStatus {
 	if (
 		value === "persisted" ||
@@ -249,8 +242,38 @@ export function createActorLocalJournal(
 	);
 	const insertHead = db.prepare(
 		`INSERT OR IGNORE INTO hobo_actor_head(stream_id, revision, owner_epoch)
-     VALUES (?, 0, 0)`,
+     SELECT ?, 0, 0 WHERE NOT EXISTS (SELECT 1 FROM hobo_events WHERE stream_id = ?)`,
 	);
+
+	getHead.setReadBigInts(true);
+	function streamHead(streamId: string) {
+		insertHead.run(streamId, streamId);
+		const row = getHead.get(streamId);
+		if (!row)
+			throw new RivetJournalError(
+				"PARSE",
+				"actor stream has events without an ownership head",
+			);
+		const revision = row.revision;
+		const ownerEpoch = row.owner_epoch;
+		if (
+			!isJsonBigInt(revision) ||
+			revision < 0n ||
+			revision > BigInt(Number.MAX_SAFE_INTEGER)
+		) {
+			throw new RivetJournalError(
+				"PARSE",
+				"invalid stored actor stream revision",
+			);
+		}
+		if (!isJsonBigInt(ownerEpoch) || ownerEpoch < 0n) {
+			throw new RivetJournalError(
+				"PARSE",
+				"invalid stored actor stream owner epoch",
+			);
+		}
+		return { revision: Number(revision), ownerEpoch };
+	}
 	const getLease = db.prepare(
 		`SELECT holder_id, owner_epoch, expires_at_ms FROM hobo_actor_lease WHERE stream_id = ?`,
 	);
@@ -386,9 +409,7 @@ export function createActorLocalJournal(
 		expectedRevision: number,
 		facts: readonly JournalFact[],
 	) {
-		insertHead.run(streamId);
-		const head = getHead.get(streamId);
-		const current = asNumber(head?.revision);
+		const current = streamHead(streamId).revision;
 		if (current !== expectedRevision)
 			throw new RivetJournalError(
 				"STALE_REVISION",
@@ -448,15 +469,7 @@ export function createActorLocalJournal(
 				throw error;
 			}
 		},
-		head(streamId) {
-			insertHead.run(streamId);
-
-			const row = getHead.get(streamId);
-			return {
-				revision: asNumber(row?.revision),
-				ownerEpoch: asBigInt(row?.owner_epoch),
-			};
-		},
+		head: streamHead,
 		acquireLease(streamId, holderId, nowMs, ttlMs) {
 			if (
 				!streamId.trim() ||
@@ -468,11 +481,10 @@ export function createActorLocalJournal(
 			)
 				throw new RivetJournalError("PARSE", "invalid actor lease request");
 			return this.transaction(() => {
-				insertHead.run(streamId);
+				const head = streamHead(streamId);
 				const held = getLease.get(streamId);
 				if (held && asNumber(held.expires_at_ms) > nowMs) return undefined;
-				const head = getHead.get(streamId);
-				const fenceToken = leaseEpoch(head?.owner_epoch) + 1n;
+				const fenceToken = leaseEpoch(head.ownerEpoch) + 1n;
 				if (fenceToken > BigInt(Number.MAX_SAFE_INTEGER))
 					throw new RivetJournalError(
 						"PARSE",
@@ -494,17 +506,16 @@ export function createActorLocalJournal(
 				throw new RivetJournalError("PARSE", "invalid actor lease clock");
 			return this.transaction(() => {
 				const held = getLease.get(streamId);
-				const head = getHead.get(streamId);
+				if (!held || !getHead.get(streamId)) return undefined;
+				const head = streamHead(streamId);
 				if (
-					!held ||
-					!head ||
 					held.holder_id !== holderId ||
 					leaseEpoch(held.owner_epoch) !== fenceToken ||
-					leaseEpoch(head.owner_epoch) !== fenceToken ||
+					leaseEpoch(head.ownerEpoch) !== fenceToken ||
 					asNumber(held.expires_at_ms) <= nowMs
 				)
 					return undefined;
-				return appendAtRevision(streamId, asNumber(head.revision), facts);
+				return appendAtRevision(streamId, head.revision, facts);
 			});
 		},
 		append(streamId, expectedRevision, facts) {
@@ -567,7 +578,7 @@ export function createActorLocalJournal(
 				const commandId = String(row.command_id);
 				const status = parseInboxStatus(row.status);
 				if (status !== "committed") {
-					const current = asNumber(getHead.get(streamId)?.revision);
+					const current = streamHead(streamId).revision;
 					if (asNumber(row.expected_revision) > current) {
 						if (status === "processing") releaseInbox.run(streamId, commandId);
 						return undefined;
@@ -616,10 +627,7 @@ export function createActorLocalJournal(
 						"INBOX_CONFLICT",
 						`command ${input.commandId} expected revision does not match its inbox entry`,
 					);
-				insertHead.run(input.streamId);
-
-				const commitHead = getHead.get(input.streamId);
-				const current = asNumber(commitHead?.revision);
+				const current = streamHead(input.streamId).revision;
 				if (current !== input.expectedRevision) {
 					throw new RivetJournalError(
 						"STALE_REVISION",

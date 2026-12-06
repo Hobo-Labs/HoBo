@@ -6,7 +6,7 @@ import {
 } from "../src/dispatcher.js";
 
 const BASELINE_HASH =
-	"sha256:ab78fd17a3e0700b932f9c3272f327594c0a9cbd7935db0057a7ee823bbf4bd9";
+	"sha256:8d1edc829adcd1013c0c458a4b96a5f80e778fc428b0b31000b977e10c90944c";
 
 describe("dispatcher golden decision", () => {
 	it("keeps the complete fixed-fixture decision byte-identical", () => {
@@ -76,14 +76,14 @@ describe("dispatcher golden decision", () => {
 		expect(stableHash(decision)).toBe(BASELINE_HASH);
 	});
 
-	it("retains legacy reservations in replay inputs when they contain no nested decisions", () => {
+	it("omits reservation histories while retaining the ledger balance identity", () => {
 		const ledgerView = {
 			view: "CreditLedgerView",
 			seq: 1,
 			accounts: [{ providerId: "runner", dimension: "runner.minutes" }],
 			reservations: [
 				{
-					reservationId: "legacy",
+					reservationId: "previous",
 					providerId: "runner",
 					dimension: "runner.minutes",
 					units: 1,
@@ -98,9 +98,15 @@ describe("dispatcher golden decision", () => {
 				{ providerId: "runner", category: "runner", listUnitCost: 1 },
 			]),
 			category: "runner",
-			dispatchId: "legacy-reservation",
+			dispatchId: "previous-reservation",
 			ledgerView,
 		});
-		expect(decision.replayInput.ledgerView).toEqual(ledgerView);
+		expect(decision.replayInput.ledgerView).toMatchObject({
+			view: "CreditLedgerView",
+			seq: 1,
+			accounts: ledgerView.accounts,
+			reservations: [],
+			balanceHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/u),
+		});
 	});
 });

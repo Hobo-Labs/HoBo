@@ -86,6 +86,10 @@ export interface PlanRemediation {
 	remediation: string;
 }
 
+export function isCloudPlanObjective(objective: string): boolean {
+	return objective === "min-cost" || objective === "maximize-credits";
+}
+
 export type PlanHash = `sha256:${string}`;
 
 function sortKeys(value: JsonValue | DeploymentPlan): JsonValue {

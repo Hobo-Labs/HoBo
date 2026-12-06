@@ -1,45 +1,73 @@
-# HoBo
-
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="apps/site/public/worlds/photoplay2.webp">
-    <img src="apps/site/public/worlds/scrapbook.webp" width="640" alt="Bo, HoBo’s soot-sprite mascot, carrying his bindle down the trail.">
-  </picture>
+  <img src="apps/site/public/favicon.svg" width="110" alt="Bo, HoBo’s soot-sprite mascot carrying a bindle">
 </p>
 
-**Bo carries his home in a bindle. Your app can travel the same way.** HoBo is a pre-release meta-cloud for developers and coding agents. Describe your app once. When prices change or a region no longer meets your policy, HoBo can plan a move using the same app definition.
+# HoBo
 
-- **[HoBo](#quickstart)** places an application on infrastructure that meets your cost, region, and reliability rules.
-- **[HoBo CI](#hobo-ci)** finds a runner for a build. Use your machines, a runner provider, or GitHub-hosted capacity.
-- **[HoBo CD](#hobo-cd)** promotes a release. Each environment pulls the same artifact and reports what actually arrived.
+Run the same app on more than one host and route requests to the deployment your budget allows. When a credit runs out, HoBo can switch the upstream behind the same URL. HoBo is pre-release.
+
+- **[HoBo](#quickstart)** maps application primitives to the infrastructure your providers offer.
+- **[HoBo CI](#hobo-ci)** runs builds on your fleet and explains when a job needs a hosted runner.
+- **[HoBo CD](#hobo-cd)** promotes a release from candidate to stable and verifies the artifact’s digest.
 
 ## Quickstart
 
-Run a web service and its private API locally. Start with Git, Node.js 24 and pnpm 10.33.4. Installation configures repository Git hooks. First use builds the CLI. [Toolchain setup](docs/development/mise.md)
+Checkout has one route, `/checkout`, and two eligible deployments. A **Yard** supplies the provider’s mappings from HoBo primitives to Alchemy resources. A **Station** takes the configured Yard objects. This is the complete [checkout Station](examples/try-site/checkout.station.ts).
+
+```ts
+import { defineStation } from "@hobo/stations/yard";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
+
+export default defineStation("checkout", {
+  yards: [awsCheckout, cloudflareCheckout],
+});
+```
+
+The [AWS configuration](examples/try-site/checkout/aws-yard.ts) imports `Yard` from `@hobo/yard-aws` and maps checkout’s HTTP primitive to Lambda. The [Cloudflare configuration](examples/try-site/checkout/cloudflare-yard.ts) uses `@hobo/yard-cloudflare` to map it to a Worker. Each supplies its Alchemy provider layer. After deployment, the Stack returns the resolved URL for each endpoint. HoBo routes to those URLs. [How Alchemy composes providers](https://alchemy.run/infrastructure-as-code/stack)
+
+Run the example from a checkout with Git, Node.js 24, pnpm 10.33.4, and Docker running. The first run builds the packages and downloads local emulator images. The example uses Alchemy’s local providers. Installation configures the repository’s Git hooks. [Toolchain setup](docs/development/mise.md) · [Alchemy local development](https://alchemy.run/environments/local-development)
 
 ```sh
 git clone --recurse-submodules https://github.com/Hobo-Labs/HoBo.git
 cd HoBo
 pnpm install --frozen-lockfile
-pnpm hobo dev --cwd examples/hello-bindle --serve
+pnpm --filter @hobo/example-try-site routing:demo
 ```
 
-Open `http://127.0.0.1:4000/?name=HoBo` (use the printed port if it differs). The web service asks the private API for its greeting and returns **`howdy, HoBo`**. Try your name, then press **Ctrl-C** to stop.
+The gateway probes each deployment with `HEAD /checkout`. With both marked `ready`, expiring the AWS credit sends the same `GET /checkout` to Cloudflare. An `unavailable` endpoint is ineligible even when credits cover its cost. These monthly prices and credits are example inputs.
+
+| Monthly cap | AWS credit | Routing decision | HTTP response |
+| --- | --- | --- | --- |
+| $5 | $8 | AWS costs $0 net (`credits-preferred`) | `200 Hello from AWS Lambda!` |
+| $5 | $0 | Cloudflare costs $3 (`lowest-cost-within-budget`) | `200 Hello from Cloudflare Workers!` |
+| $2 | $0 | Both offers exceed the cap | `503 budget-exhausted` |
+
+These are the upstream URLs and bodies from the recording. Hostnames and ports can change between runs.
+
+```text
+Upstream https://6ue7rrlf141nj7lw.001.lambda-web.us-east-1.localhost:4566/checkout
+GET /checkout -> 200 Hello from AWS Lambda!
+Upstream http://localhost:1337/checkout
+GET /checkout -> 200 Hello from Cloudflare Workers!
+```
 
 <details>
-<summary>Watch the local run</summary>
+<summary>Watch the same checkout URL route to both deployments</summary>
 
-![Condensed terminal replay of starting hello-bindle and fetching its greeting](docs/assets/hello-bindle.gif)
-
-[View the still frame](docs/assets/hello-bindle.png) · [Open the example](examples/hello-bindle/README.md)
+![Terminal recording of the Station importing two Yards, showing both deployments’ URLs, both HTTP greetings and the budget refusal](docs/assets/budget-routing.gif)
 
 </details>
 
+Remove the Cloudflare Yard and rerun. AWS still serves the first request. After its credits expire, the $5 cap now returns 503.
+
+To add your own Yard, use `configureYard` from `@hobo/iac-alchemy/yard` in your provider module. Export the configured object and import it into the Station. The [team Yard example](examples/try-site/test/fixtures/team-yard.ts) does this with a custom Alchemy resource. Its [routing test](examples/try-site/test/budget-route.test.ts) reads the URL from the applied Stack, verifies the service’s greeting, and checks that an over-budget request returns 503 without forwarding.
+
+[Budget selector](packages/economics/backend-routing/src/budget-target.ts) · [Gateway source](examples/try-site/budget-route.ts) · [Deployment instructions](examples/try-site/README.md#route-checkout-by-budget)
+
 ## Why HoBo exists
 
-A **Bindle** keeps application code independent of its destination. The web service declares its dependency on the API with `.dependsOn(a)`. HoBo supplies its address at runtime. A **Camp** is the deployment target. Its **Yard** supplies the infrastructure, whether that’s your machine or a cloud provider. WebAssembly Interface Types (WIT) describe the capabilities each component needs. Provider adapters expose cloud-specific options. [Read the Bindle](examples/hello-bindle/src/bindle.ts)
-
-This example serves real HTTP locally. The default infrastructure path uses an in-memory Pulumi stand-in. Live provisioning needs credentials and varies by adapter. [Check live provider support](docs/reference/live-provider-matrix.md)
+A free credit changes what it costs to serve the next month. Switching hosts by hand can also mean changing the application, its build and the URL clients use. In HoBo, the Bindle expresses what the app needs, a Yard maps those needs to a provider, and the Station sets the eligible pool. The budget policy can change the destination while clients keep calling the same route.
 
 ## HoBo CI
 

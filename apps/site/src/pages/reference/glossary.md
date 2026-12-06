@@ -10,7 +10,7 @@ description: "Site-facing definitions for HoBo primitives, ports, contracts, eff
 |---|---|
 | **Bindle** | Provider-agnostic packed app: services, resources, wiring, policy intent |
 | **Camp** | Environment shape + runtime requirements; current home address (not provider selection) |
-| **Yard** | Provider selection point + camps; control-plane scope (policy, identity, reconciliation) |
+| **Yard** | Imported provider implementation that deploys the Bindle’s primitives and supplies its SDK layer |
 | **Junction** | Cross-yard federation; peer yards, no shared mutable state |
 | **Conductor / Broker** | Policy-governed placement authority (Conductor) |
 | **Station** | Hard control-plane isolation boundary a Conductor occupies |

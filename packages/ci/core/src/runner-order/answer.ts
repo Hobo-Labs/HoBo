@@ -16,7 +16,11 @@ import {
 	type RunnerRouteRequest,
 } from "../_generated/runner_route_pb.js";
 import { decideRunnerRoute, describeDecision } from "./decide.js";
-import { defineRunnerOrder, type ParsedRunnerOrder } from "./order.js";
+import {
+	defineRunnerOrder,
+	type ParsedRunnerOrder,
+	runnerOrderCatalog,
+} from "./order.js";
 import type {
 	RelayChecks,
 	RouteFactsSource,
@@ -25,10 +29,11 @@ import type {
 } from "./ports.js";
 import {
 	RUNNER_AUTO_SIZES,
-	RUNNER_STEP_KEYS,
+	type RunnerStepCatalog,
 	type RunnerStepKey,
 	runnerAutoSize,
 	runnerStepKey,
+	runnerStepKeys,
 } from "./providers.js";
 import {
 	defineRelayJobAnswer,
@@ -45,6 +50,7 @@ import {
 
 export type AnswerRelayJobDeps = Readonly<{
 	order: RunnerOrderSource;
+	catalog: RunnerStepCatalog;
 	facts: RouteFactsSource;
 	journal: RouteJournal;
 	nowMs: number;
@@ -68,7 +74,10 @@ type JobChoices =
 	  }>
 	| Readonly<{ ok: false; problem: string }>;
 
-function jobChoices(message: RelayJobMessage): JobChoices {
+function jobChoices(
+	catalog: RunnerStepCatalog,
+	message: RelayJobMessage,
+): JobChoices {
 	const sizeText = relayJobInput(message, "size")?.trim() ?? "";
 	const firstText = relayJobInput(message, "first")?.trim() ?? "";
 	const size = sizeText === "" ? undefined : runnerAutoSize(Number(sizeText));
@@ -77,11 +86,12 @@ function jobChoices(message: RelayJobMessage): JobChoices {
 			ok: false,
 			problem: `the relay input size is ${RUNNER_AUTO_SIZES.slice(0, -1).join(", ")} or ${RUNNER_AUTO_SIZES.at(-1)} vCPUs, not "${sizeText}"`,
 		};
-	const first = firstText === "" ? undefined : runnerStepKey(firstText);
+	const first =
+		firstText === "" ? undefined : runnerStepKey(catalog, firstText);
 	if (firstText !== "" && first === undefined)
 		return {
 			ok: false,
-			problem: `the relay input first names a runner type (${RUNNER_STEP_KEYS.join(", ")}), not "${firstText}"`,
+			problem: `the relay input first names a runner type (${runnerStepKeys(catalog).join(", ")}), not "${firstText}"`,
 		};
 	return { ok: true, size, first };
 }
@@ -92,6 +102,7 @@ function sized(
 ): ParsedRunnerOrder {
 	if (size === undefined) return order;
 	return defineRunnerOrder(
+		runnerOrderCatalog(order),
 		create(RunnerOrderSchema, {
 			...clone(RunnerOrderSchema, order),
 			autoSizeVcpus: size,
@@ -182,7 +193,7 @@ export async function answerRelayJob(
 				"No relay check handler answered this job; its checks did not run.",
 			),
 		);
-	const request = relayRouteRequest(read);
+	const request = relayRouteRequest(deps.catalog, read);
 	await journal(deps, read, request, undefined);
 	const decision = await decide(read, request, deps);
 	await journal(deps, read, request, decision);
@@ -199,7 +210,7 @@ async function decide(
 		workflowGitRef(message.workflowRef),
 	);
 	if (lookup.problem !== "") return refusal(lookup.problem);
-	const choices = jobChoices(message);
+	const choices = jobChoices(runnerOrderCatalog(lookup.order), message);
 	if (!choices.ok) return refusal(choices.problem);
 	const facts = await deps.facts.facts(request, deps.nowMs);
 	return decideRunnerRoute(sized(lookup.order, choices.size), request, {

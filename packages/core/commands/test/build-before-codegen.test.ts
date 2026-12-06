@@ -43,7 +43,7 @@ describe("hobo build on a project codegen has not generated", {
 		args,
 	}) => {
 		const project = await copyBuiltStarter(
-			"api",
+			"starter.cli.api",
 			await mkdtemp(join(root, "clone-")),
 		);
 		await rm(join(project, ".hobo"), { recursive: true, force: true });

@@ -5,16 +5,16 @@ import {
 	sessionReplay,
 } from "../packages/core/bindles/dist/index.js";
 import { CATALOG_ROWS } from "../packages/core/bindles/dist/types.js";
-import { mapBindleToAlchemy } from "../packages/providers/iac/alchemy/src/bindle.js";
 import {
 	cloudflareBindleMappers,
 	cloudflareViteApp,
 	describeCloudflarePrimitiveSupport,
-} from "../packages/providers/iac/alchemy/src/cloudflare.js";
+} from "../packages/providers/cloud/cloudflare-yard/src/cloudflare.js";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,
-} from "../packages/providers/iac/alchemy/src/cloudflare-runtime.js";
+} from "../packages/providers/cloud/cloudflare-yard/src/cloudflare-runtime.js";
+import { mapBindleToAlchemy } from "../packages/providers/iac/alchemy/src/bindle.js";
 
 const sourceFence = {
 	sourceDigest: `sha256:${"a".repeat(64)}`,

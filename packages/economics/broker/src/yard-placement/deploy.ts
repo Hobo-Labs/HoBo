@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { clone, toJsonString } from "@bufbuild/protobuf";
 import { first } from "@hobo/core/total-access";
+import { compareDecimal, type Decimal } from "@hobo/economics-pricing";
 import {
-	compareDecimal,
-	type Decimal,
-	parseDecimal,
-} from "@hobo/economics-pricing";
+	isProviderYard,
+	type ProviderYard,
+	yardToContract,
+} from "@hobo/stations/yard";
 import {
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
@@ -20,6 +21,7 @@ import {
 	hostingQuoteDigest,
 	validateHostingQuote,
 } from "../budget-authority.js";
+import { assessCatalogPrice } from "../catalog-price.js";
 import {
 	cloneAsJson,
 	isJsonBoolean,
@@ -30,7 +32,11 @@ import {
 	type JsonValue,
 } from "../json.js";
 import type { GateDecision } from "../planes.js";
-import type { BrokerCatalog, PlacementDecision } from "../types.js";
+import type {
+	BrokerCatalog,
+	BrokerCatalogDefinition,
+	PlacementDecision,
+} from "../types.js";
 import { hasUnverifiedCampConstraints } from "./camp-constraints.js";
 import { defaultYardGenerationConnectors } from "./connectors.js";
 import {
@@ -191,7 +197,6 @@ export interface YardFirstPlacementDeps {
 	readonly connectors?: ReadonlyMap<string, YardGenerationConnector>;
 	/** Seed a ready local yard when inventory is empty (zero-config path). */
 	readonly seedLocalYard?: boolean;
-	/** Provider event-store fold resolvers (default: local+azure+aws+gcp). */
 	readonly foldResolvers?: readonly YardEventStoreFoldResolver[];
 	/** Prior event log for crash-resume / replay. */
 	readonly priorEvents?: readonly YardEvent[];
@@ -2137,6 +2142,15 @@ export function parseBindleDeploymentRequest(
 		validateRequestedCampLayout(raw.camp.layout, "camp.layout");
 	}
 
+	const campLayout = isJsonObject(raw.camp) ? raw.camp.layout : undefined;
+	if (
+		isJsonObject(campLayout) &&
+		campLayout.envType !== undefined &&
+		(!isJsonString(campLayout.envType) ||
+			campLayout.envType.trim().length === 0)
+	) {
+		throw new TypeError("camp layout envType must be a non-blank string");
+	}
 	return Object.freeze({
 		schemaVersion: BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
 		requestId: raw.requestId,
@@ -2173,8 +2187,7 @@ export function buildDeploymentRequestFromParts(options: {
 	readonly bindleName: string;
 	readonly manifestHash?: ContentHash;
 	readonly requirements?: BindleDeploymentRequest["bindleRequirements"];
-	readonly yardId?: string;
-	readonly providerId?: string;
+	readonly yard: ProviderYard;
 	readonly selectionMode?: YardPlacementRequest["selectionMode"];
 	readonly allowGeneration?: boolean;
 	readonly resources: BindleDeploymentRequest["resources"];
@@ -2188,20 +2201,15 @@ export function buildDeploymentRequestFromParts(options: {
 		runtimes: [],
 		labels: {},
 	};
-	const isLocal =
-		!options.providerId ||
-		options.providerId === "local" ||
-		options.providerId === "@hobo/provider-local-host";
-	const layout = parseYardLayout({
-		...(options.providerId ? { providerId: options.providerId } : undefined),
-		// Local zero-config hosts only; cloud yards declare their own substrate.
-		...(isLocal
-			? { componentHosts: ["local", "wasm", "oci"] }
-			: { componentHosts: [] }),
-	});
-	const mode =
-		options.selectionMode ??
-		(options.yardId ? "exact" : "compatible-or-generate");
+	const yard = options.yard;
+	if (!isProviderYard(yard)) {
+		throw new TypeError(
+			"Broker placement requires an imported provider Yard with executable mappings",
+		);
+	}
+	const layout = parseYardLayout(cloneAsJson(yardToContract(yard)));
+	const requestedYardId = `yard:${yard.name}`;
+	const mode = options.selectionMode ?? "exact";
 	return parseBindleDeploymentRequest(
 		cloneAsJson({
 			schemaVersion: BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
@@ -2212,7 +2220,7 @@ export function buildDeploymentRequestFromParts(options: {
 			yard: {
 				requestId: `yard-${requestId}`,
 				selectionMode: mode,
-				...(options.yardId ? { requestedYardId: options.yardId } : undefined),
+				requestedYardId,
 				requestedLayout: layout,
 				bindleManifestHash:
 					options.manifestHash ?? contentHashOf(options.bindleName),
@@ -2279,6 +2287,7 @@ function placeResourcesUnderYard(
 		sku: string;
 		unit: string;
 		priceText: string;
+		pricingStatus: BrokerCatalogDefinition["cost"]["pricingStatus"];
 		price: Decimal;
 		regions: string[];
 		region: string;
@@ -2302,6 +2311,7 @@ function placeResourcesUnderYard(
 					sku: d.cost.sku,
 					unit: d.cost.unit,
 					priceText: d.cost.marginalPrice,
+					pricingStatus: d.cost.pricingStatus,
 					regions: [...d.regions],
 				};
 				if (before.provider !== providerId && before.provider !== "*")
@@ -2324,6 +2334,7 @@ function placeResourcesUnderYard(
 					sku: d.cost.sku,
 					unit: d.cost.unit,
 					priceText: d.cost.marginalPrice,
+					pricingStatus: d.cost.pricingStatus,
 					regions: [...d.regions],
 				};
 				if (JSON.stringify(before) !== JSON.stringify(after))
@@ -2357,14 +2368,17 @@ function placeResourcesUnderYard(
 						"eligible yard definition identities must be distinct",
 					);
 				ids.add(before.id);
-				const price = isJsonString(before.priceText)
-					? parseDecimal(before.priceText)
-					: undefined;
-				if (!price || price.coefficient < 0n)
+				const priceResult = assessCatalogPrice(
+					before.pricingStatus,
+					before.priceText,
+					before.unit,
+				);
+				if (!priceResult.ok)
 					return invalid(
-						"catalog-price-invalid",
-						"eligible yard price must be a nonnegative decimal",
+						priceResult.code,
+						`eligible yard ${priceResult.message}`,
 					);
+				const price = priceResult.price;
 				if (unit !== undefined && unit !== before.unit)
 					return invalid(
 						"catalog-price-incomparable",
@@ -2433,6 +2447,7 @@ function placeResourcesUnderYard(
 					sku: item.source.cost.sku,
 					unit: item.source.cost.unit,
 					priceText: item.source.cost.marginalPrice,
+					pricingStatus: item.source.cost.pricingStatus,
 					regions: [...item.source.regions],
 				}) !==
 				JSON.stringify({
@@ -2441,6 +2456,7 @@ function placeResourcesUnderYard(
 					sku: item.sku,
 					unit: item.unit,
 					priceText: item.priceText,
+					pricingStatus: item.pricingStatus,
 					regions: item.regions,
 				})
 			)

@@ -1,7 +1,7 @@
 syntax = "proto3";
 package hobo.ci;
 
-message GitHubJobKey {
+message WorkflowJobKey {
   string kind = 1;
   string account_id = 2;
   string engine_id = 3;
@@ -12,7 +12,7 @@ message GitHubJobKey {
   uint32 run_attempt = 8;
 }
 
-message DaggerPipelineKey {
+message PipelineExecutionKey {
   string kind = 1;
   string account_id = 2;
   string engine_id = 3;
@@ -22,8 +22,8 @@ message DaggerPipelineKey {
 
 message ExecutionKey {
   oneof key {
-    GitHubJobKey github_job = 1;
-    DaggerPipelineKey dagger_pipeline = 2;
+    WorkflowJobKey workflow_job = 1;
+    PipelineExecutionKey pipeline_execution = 2;
   }
 }
 
@@ -63,7 +63,7 @@ message RunnerSlot {
   string quote_hash = 13;
   string binding_secret_hash = 14;
   string external_runner_id = 15;
-  string kubernetes_uid = 16;
+  string cluster_uid = 16;
   string incarnation_id = 17;
   string created_at = 18;
 }

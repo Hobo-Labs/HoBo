@@ -54,27 +54,32 @@ afterEach(() => {
 		rmSync(path, { recursive: true, force: true });
 });
 
-function fixture() {
+function fixture(driver = "local") {
 	const path = mkdtempSync(join(tmpdir(), "hobo-pending-effects-"));
 	paths.push(path);
 	const store = createRuntimeLocalEventStore({ dataDir: path });
 	const calls: string[] = [];
+	const drivers: string[] = [];
 	const provider: IacProvider = {
-		id: "local",
+		id: driver,
 		preview: async () => ({ summary: "preview", changes: 1 }),
 		apply: async (program) => {
 			calls.push(`apply:${program.resourceId}`);
+			drivers.push(program.driver);
 			return {};
 		},
 		destroy: async (program) => {
 			calls.push(`destroy:${program.resourceId}`);
+			drivers.push(program.driver);
 		},
 		refresh: async () => ({ drift: false, observed: {} }),
 	};
 	const deps = {
 		store,
 		actorHost: createInMemoryActorHost(),
-		executor: createInProcessExecutor({ iac: provider }),
+		executor: createInProcessExecutor({
+			iac: provider,
+		}),
 		broker: createInProcessCredentialBroker(),
 	};
 	const context = { tenant, actor };
@@ -87,15 +92,16 @@ function fixture() {
 		});
 		seq = result.seq;
 	};
-	return { store, calls, deps, context, append };
+	return { store, calls, drivers, deps, context, append };
 }
 
-function pending(action: "apply" | "destroy"): EventInput {
+function pending(action: "apply" | "destroy", driver?: string): EventInput {
 	const program = iacProgramFor(
 		deploymentId,
 		{ ...child, deploymentId },
 		action,
 		tenant,
+		driver,
 	);
 	const operationGeneration = randomUUID();
 	const programHash = `sha256:${createHash("sha256").update(JSON.stringify(program)).digest("hex")}`;
@@ -117,6 +123,7 @@ function pending(action: "apply" | "destroy"): EventInput {
 async function seedPending(
 	f: ReturnType<typeof fixture>,
 	action: "apply" | "update" | "destroy",
+	driver?: string,
 ) {
 	await f.append([
 		deploymentPlanned({ deploymentId, planHash: "sha256:test", plan }),
@@ -138,7 +145,7 @@ async function seedPending(
 						specHash: desiredSpecHash(child),
 					}),
 				]),
-		pending(action === "destroy" ? "destroy" : "apply"),
+		pending(action === "destroy" ? "destroy" : "apply", driver),
 	]);
 }
 
@@ -337,6 +344,42 @@ describe("orchestration with pending provider effects", () => {
 				operation: "destroy",
 				reason: "opposite-operation",
 			});
+			expect(f.calls).toEqual([]);
+		} finally {
+			f.store.close();
+		}
+	});
+
+	it("uses the installed engine for a new deployment with the default strategy", async () => {
+		const f = fixture("custom-engine");
+		try {
+			const result = await runOrchestrator(
+				f.deps,
+				plan,
+				deploymentId,
+				f.context,
+			);
+			expect(result.status).toBe("deployed");
+			expect(f.drivers).toEqual(["custom-engine", "custom-engine"]);
+		} finally {
+			f.store.close();
+		}
+	});
+
+	it("refuses a pending digest from an unconfigured engine before running it", async () => {
+		const f = fixture("custom-engine");
+		try {
+			await seedPending(f, "apply", "unconfigured-engine");
+			const result = await runOrchestrator(
+				{ ...f.deps, verifyResume: () => true },
+				plan,
+				deploymentId,
+				f.context,
+			);
+			expect(result.status).toBe("needs-human");
+			expect(result.pendingOperations?.[0]?.reason).toBe(
+				"apply-spec-unverified",
+			);
 			expect(f.calls).toEqual([]);
 		} finally {
 			f.store.close();

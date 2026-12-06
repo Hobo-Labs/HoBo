@@ -5,13 +5,11 @@ import {
 	decideRunnerRoute,
 	describeDecision,
 	describeSkip,
-	HOSTED_RUNNER_PROVIDERS,
 	MACHINE_SHARING,
 	NO_ROUTE_FACTS,
 	type ParsedRunnerOrder,
 	type RouteFacts,
 	RUNNER_RETRY_TARGETS,
-	RUNNER_STEP_KEYS,
 	RunnerOrderSchema,
 	RunnerRouteDecisionSchema,
 	type RunnerRouteRequest,
@@ -19,6 +17,10 @@ import {
 	relayInputLabels,
 } from "@hobo/ci-core";
 import { parseCiRunnerOrder } from "@hobo/ci-gh-actions/cli-serve";
+import {
+	HOSTED_RUNNER_PROVIDERS,
+	RUNNER_STEP_KEYS,
+} from "@hobo/ci-gh-actions/runner-order-catalog";
 import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 

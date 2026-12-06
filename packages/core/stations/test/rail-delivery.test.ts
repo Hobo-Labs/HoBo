@@ -48,43 +48,26 @@ describe("Rail delivery object (D20)", () => {
 		expect(parsed.contentHash).toBe(rail.contentHash);
 	});
 
-	it("a Rail without a delivery key parses unchanged with the same digest", () => {
-		const stored = {
-			schemaVersion: "hobo.rail/v1",
-			id: "rail-stored",
-			name: "stored",
-			version: "1.0.0",
-			contentHash:
-				"sha256:1111111111111111111111111111111111111111111111111111111111111111",
-			stationId: "station-a",
-			activationStatus: "active",
-			isBootstrap: false,
-			policyPacks: ["pack-a"],
-			policyEngine: { kind: "ts" },
+	it("preserves the explicitly selected delivery policy when a Rail is parsed", () => {
+		const rail = createRail({
+			...base,
 			deliveryPolicy: {
-				reconcilerMode: "conductor",
-				syncMode: "auto",
-				prune: false,
+				reconcilerMode: "publisher",
+				publisher: "flux",
+				syncMode: "manual",
+				prune: true,
 			},
-			requiredConnectorKinds: [],
-			approvedProviders: ["local"],
-			obligationDefaults: [],
-			guardrailEnvelope: {},
-			metadata: {},
-			publishedAt: "2026-01-01T00:00:00.000Z",
-		};
-		const parsed = parseRail(stored);
-		expect("delivery" in parsed).toBe(false);
-		expect(parsed.contentHash).toBe(stored.contentHash);
-		expect(parsed.id).toBe("rail-stored");
-		expect(parsed.policyPacks).toEqual(["pack-a"]);
-		expect(parsed.activationStatus).toBe("active");
-		expect(parsed.publishedAt).toBe(stored.publishedAt);
+		});
+		expect(parseRail(JSON.parse(JSON.stringify(rail))).deliveryPolicy).toEqual(
+			rail.deliveryPolicy,
+		);
+		expect(() =>
+			parseRail({ ...rail, deliveryPolicy: { engine: "argo" } }),
+		).toThrow(/delivery-policy-invalid/);
 	});
 
-	it("a Rail created without delivery has no delivery key", () => {
-		const rail = createRail(base);
-		expect("delivery" in rail).toBe(false);
+	it("omits the delivery object on a Rail that has none", () => {
+		expect("delivery" in createRail(base)).toBe(false);
 	});
 
 	it("refuses a non-object delivery", () => {
@@ -103,6 +86,18 @@ describe("neutral delivery policy (D14)", () => {
 			prune: false,
 		});
 		expect(JSON.stringify(rail.deliveryPolicy)).not.toMatch(/argo|in-proc/);
+	});
+
+	it("requires a single explicit reconciler mode", () => {
+		expect(() => neutralRailDeliveryPolicy({ engine: "argo" })).toThrow(
+			/delivery-policy-invalid/,
+		);
+		expect(() =>
+			neutralRailDeliveryPolicy({
+				reconcilerMode: "conductor",
+				engine: "argo",
+			}),
+		).toThrow(/delivery-policy-invalid/);
 	});
 
 	it("keeps a neutral policy as-is and refuses an unknown mode", () => {
@@ -127,7 +122,18 @@ describe("neutral delivery policy (D14)", () => {
 		).toThrow(/publisher/);
 	});
 
-	it("imports a broker document's publisher delivery policy", () => {
+	it("imports Broker wire spellings with manual synchronization by default", () => {
+		const rail = railFromBrokerConfig("station-a", {
+			delivery: { reconciler_mode: "agent" },
+		});
+		expect(rail.deliveryPolicy).toEqual({
+			reconcilerMode: "agent",
+			syncMode: "manual",
+			prune: false,
+		});
+	});
+
+	it("imports the configured publisher target from a Broker document", () => {
 		const rail = railFromBrokerConfig("station-a", {
 			brokerId: "acme",
 			delivery: {

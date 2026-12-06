@@ -17,6 +17,7 @@ import { packageDirsByName } from "../lib/workspace-packages.mts";
 const workspacePackages = [
 	"economics-backend-routing",
 	"manifest-bindings",
+	"secrets-locators",
 	"bindles",
 	"manifest-profiles",
 	"cd-core",

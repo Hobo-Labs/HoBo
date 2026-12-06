@@ -1,20 +1,3 @@
-/**
- * The local Yard's `yard.json` — parse, scaffold, init, open.
- *
- * `yard.json` is the first thing HoBo writes on a machine and the thing every
- * later command reads to learn where the durable log lives and which component
- * host to serve on. It is small, hand-editable, and load-bearing.
- *
- * **The parser refuses rather than defaults on identity fields.** Schema
- * version, kind, name, dataDir, and providerId all throw when wrong or
- * missing. A config that silently defaulted its `dataDir` would point a second
- * install at a different durable log than the one holding the user's
- * deployments — data loss that reads as "my deployments disappeared".
- *
- * **`init` refuses to overwrite without `--force`.** An existing `yard.json`
- * means first-run already happened, and re-scaffolding would point the machine
- * at a fresh empty dataDir while the old one still holds everything.
- */
 import {
 	existsSync,
 	mkdtempSync,
@@ -25,7 +8,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-
 import {
 	BARE_METAL_YARD_KIND,
 	BARE_METAL_YARD_SCHEMA,
@@ -43,7 +25,7 @@ import {
 	scaffoldBareMetalYardConfig,
 	yardConfigPath,
 } from "../src/bare-metal-yard.js";
-import type { JsonObject } from "../src/json.js";
+import { type JsonValue, parseJsonValue } from "../src/json.js";
 
 const dirs: string[] = [];
 const closers: Array<() => void> = [];
@@ -61,20 +43,18 @@ function home(): string {
 }
 
 /** A config document that parses, for tests that vary one field at a time. */
-function doc(overrides: JsonObject = {}, omitted?: string): JsonObject {
-	const base: JsonObject = {
-		schemaVersion: BARE_METAL_YARD_SCHEMA,
-		kind: BARE_METAL_YARD_KIND,
-		name: "local",
-		dataDir: "/tmp/yards/local",
-		providerId: "local",
-		defaultPort: 4000,
-		componentHost: "local",
-	};
-	return Object.fromEntries(
-		Object.entries({ ...base, ...overrides }).filter(
-			([key]) => key !== omitted,
-		),
+function doc(overrides: Record<string, JsonValue | undefined> = {}) {
+	return parseJsonValue(
+		JSON.stringify({
+			schemaVersion: BARE_METAL_YARD_SCHEMA,
+			kind: BARE_METAL_YARD_KIND,
+			name: "local",
+			dataDir: "/tmp/yards/local",
+			providerId: "local",
+			defaultPort: 4000,
+			componentHost: "local",
+			...overrides,
+		}),
 	);
 }
 
@@ -85,10 +65,15 @@ describe("normalizeComponentHostKind", () => {
 		}
 	});
 
-	it("defaults an absent value rather than throwing", () => {
-		// A config that predates the field is not a broken config.
-		expect(normalizeComponentHostKind(undefined)).toBe(DEFAULT_COMPONENT_HOST);
-		expect(normalizeComponentHostKind(null)).toBe(DEFAULT_COMPONENT_HOST);
+	it.each([
+		"isolated-wasm",
+		"bare-metal",
+		"runtime-local",
+		undefined,
+		null,
+		["local"],
+	])("rejects unsupported component hosts (%j)", (value) => {
+		expect(() => normalizeComponentHostKind(value)).toThrow(/componentHost/);
 	});
 
 	it("refuses a host it does not recognise", () => {
@@ -159,7 +144,9 @@ describe("parseBareMetalYardConfig", () => {
 				new RegExp(field),
 			);
 		}
-		expect(() => parseBareMetalYardConfig(doc({}, "name"))).toThrow(/name/);
+		expect(() => parseBareMetalYardConfig(doc({ name: undefined }))).toThrow(
+			/name/,
+		);
 	});
 
 	it("refuses a providerId that is not the bare-metal one", () => {
@@ -179,23 +166,33 @@ describe("parseBareMetalYardConfig", () => {
 				DEFAULT_DEV_PORT,
 			);
 		}
-		expect(parseBareMetalYardConfig(doc({}, "defaultPort")).defaultPort).toBe(
-			DEFAULT_DEV_PORT,
-		);
+		expect(
+			parseBareMetalYardConfig(doc({ defaultPort: undefined })).defaultPort,
+		).toBe(DEFAULT_DEV_PORT);
 		expect(
 			parseBareMetalYardConfig(doc({ defaultPort: 8080 })).defaultPort,
 		).toBe(8080);
 	});
 
-	it("ignores a host field and reads only componentHost", () => {
-		expect(
-			parseBareMetalYardConfig(doc({ componentHost: "oci", host: "local" }))
-				.componentHost,
-		).toBe("oci");
-		expect(
-			parseBareMetalYardConfig(doc({ host: "wasm" }, "componentHost"))
-				.componentHost,
-		).toBe(DEFAULT_COMPONENT_HOST);
+	it("requires componentHost on disk", () => {
+		expect(() =>
+			parseBareMetalYardConfig(doc({ componentHost: undefined })),
+		).toThrow(/componentHost/);
+		expect(() =>
+			parseBareMetalYardConfig(doc({ componentHost: undefined, host: "wasm" })),
+		).toThrow(/host/);
+	});
+
+	it("refuses conflicting host fields", () => {
+		expect(() =>
+			parseBareMetalYardConfig(doc({ componentHost: "local", host: "wasm" })),
+		).toThrow(/host/);
+	});
+
+	it("serializes only the canonical host field", () => {
+		const config = parseBareMetalYardConfig(doc({ componentHost: "oci" }));
+		expect(config.componentHost).toBe("oci");
+		expect(config).not.toHaveProperty("host");
 	});
 });
 
@@ -221,6 +218,11 @@ describe("scaffoldBareMetalYardConfig", () => {
 				dataDir: "/elsewhere",
 			}).dataDir,
 		).toBe("/elsewhere");
+	});
+
+	it("refuses a host option outside the scaffold contract", () => {
+		const options = { hoboHome: "/h", host: "wasm" };
+		expect(() => scaffoldBareMetalYardConfig(options)).toThrow(/host/);
 	});
 
 	it("produces a document its own parser accepts", () => {
@@ -265,6 +267,12 @@ describe("initBareMetalYard", () => {
 		});
 		expect(second.config.defaultPort).toBe(5000);
 		expect(loadBareMetalYardConfig(dir)?.defaultPort).toBe(5000);
+	});
+
+	it("refuses a host option before writing the Yard", () => {
+		const options = { hoboHome: home(), host: "wasm" };
+		expect(() => initBareMetalYard(options)).toThrow(/host/);
+		expect(loadBareMetalYardConfig(options.hoboHome)).toBeNull();
 	});
 
 	it("round-trips through load", () => {

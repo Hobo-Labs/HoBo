@@ -27,7 +27,7 @@ expired session, with the generated `relay_owner_login.proto` JSON of
 client, session holder, `hobo login --relay` and `relay_login`, and checks each
 request HoBo sent against the pact. The provider side verifies the same file
 against the composed stateless relay in
-`../../../packages/providers/ci/vercel/contracts/relay-owner-login.provider.test.ts`. GitHub's device
+`../../../apps/relay/contracts/relay-owner-login.provider.test.ts`. GitHub's device
 flow and a live owner confirmation remain release checks.
 
 `test/ci-runs.test.ts` exercises the GitHub REST contract of `hobo ci list`,
@@ -80,7 +80,7 @@ in the same file.
 
 `hobo ci deploy` adds no endpoint to that pact: `test/ci-relay-deploy.test.ts`
 drives the real CLI against the real relay declaration
-(`../../../packages/providers/ci/vercel/src/bindle.ts`) and the same pact-backed transport, and
+(`../../../apps/relay/src/bindle.ts`) and the same pact-backed transport, and
 checks the request sequence, the outputs, and that a second run writes nothing.
 Its dry-run record is `data-models/vercel_git_deployment.proto`
 (`VercelGitDeploymentPlan`), constrained by `vercel_git_deployment.cue` with

@@ -18,7 +18,7 @@ const maximumBytes = 1024 * 1024;
 
 export function createWorkspaceBackend(options: {
 	workspace: string;
-	kind: "gh-actions" | "ado";
+	kind: string;
 }): PipelineBackend {
 	let leased = false;
 	return {

@@ -17,12 +17,12 @@ The **Junction** is HoBo's most advanced primitive: the federation layer that co
 ## Wiring a junction
 
 ```ts
-import { junction } from "hobo/junctions";
+import { junction } from "@hobo/junctions";
 
-import awsYard from "./yards/aws";
-import azureYard from "./yards/azure";
+import { awsCheckout } from "./checkout/aws-yard.js";
+import { cloudflareCheckout } from "./checkout/cloudflare-yard.js";
 
-export default junction("my-app", { yards: [awsYard, azureYard] });
+export default junction("checkout", { yards: [awsCheckout, cloudflareCheckout] });
 ```
 
 Just the members — connectivity is inferred. The junction reads the member yards' manifests and derives the cross-cloud connectivity plane (peering/tiering plus DNS), and **each yard realizes its own half**. Trust federation, signed policy packs, and signed registry bundles ride the same mechanism.

@@ -15,12 +15,12 @@ try {
  await store.putOfferAdmission(parse(p.parseOfferAdmission,{offerId:'offer',accountId:'account',observationHash:hashes.offer,policyRevision:1,state:'active'}));
  await store.putCapacityGroup(parse(p.parseCapacityGroup,{id:'capacity',accountId:'account',approvedUnits:2,reservedUnits:0,seq:0,state:'active'}));
  function input(jobId:string) {
-  const key={githubJob:{kind:'github-job',accountId:'account',engineId:'gh-actions',installationId:'10',repositoryId:'101',runId:'900',jobId,runAttempt:1}};
+  const key={workflowJob:{kind:'workflow-job',accountId:'account',engineId:'team-ci',installationId:'10',repositoryId:'101',runId:'900',jobId,runAttempt:1}};
   const demandKey=parse(p.parseExecutionKey,key);
   const demand=parse(p.parseCiDemand,{key,state:'observed',firstObservedAt:now,lastObservedAt:now,policyRevision:1,requiredProfileId:'linux',source:'webhook',sourceDeliveryIds:[`webhook-${jobId}`]});
   const bindingSecretHash=createHash('sha256').update(`binding-${jobId}`).digest('hex');
   const slot=parse(p.parseRunnerSlot,{id:`slot-${jobId}`,accountId:'account',offerId:'offer',workerBindingId:`worker-${jobId}`,profileId:'linux',runnerName:`hobo-runner-${jobId}`,state:'reserved',capacityGroupId:'capacity',capacityCostUnits:1,policyHash:hashes.policy,offerObservationHash:hashes.offer,quoteHash:hashes.quote,bindingSecretHash,incarnationId:'incarnation-1',createdAt:now});
-  const effect=parse(p.parseEffect,{id:`effect-${jobId}`,subjectType:'runner-slot',subjectId:slot.id,kind:'github.provision-runner',sequence:1,state:'planned',idempotencyKey:`provision-${jobId}`,externalLocator:slot.runnerName,createdAt:now,providerScope:'github:10:101'});
+  const effect=parse(p.parseEffect,{id:`effect-${jobId}`,subjectType:'runner-slot',subjectId:slot.id,kind:'team.provision-runner',sequence:1,state:'planned',idempotencyKey:`provision-${jobId}`,externalLocator:slot.runnerName,createdAt:now,providerScope:'team:10:101'});
   const outbox=parse(p.parseOutbox,{id:`outbox-${jobId}`,effectId:effect.id,state:'pending',availableAt:now,createdAt:now});
   return {demand,reservation:{demandKey,slot,effect,outbox,expectedCapacitySeq:0,expectedPolicyRevision:1}};
  }

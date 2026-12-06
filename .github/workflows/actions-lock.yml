@@ -10,9 +10,6 @@ name: Actions lock
 # the fix is `git apply` of a patch the real tool wrote; the job still fails
 # until that patch is committed.
 #
-# GitHub-hosted on purpose: it reads only public action repositories through
-# the GitHub API and runs no repository code.
-#
 # A required status check on main, so it runs on every pull request and merge
 # group with no path filter: a required check that never reports blocks the PR,
 # and one missing from the merge queue times the entry out. It also catches a
@@ -50,7 +47,6 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
       github: ubuntu-24.04
 
   actions-lock:
@@ -64,10 +60,37 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+      - name: Provide the GitHub CLI
+        env:
+          GH_VERSION: "2.106.0"
+          GH_LINUX_AMD64_SHA256: a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033
+        run: |
+          set -euo pipefail
+          if command -v gh >/dev/null 2>&1; then exit 0; fi
+          if [ "$(uname -m)" != "x86_64" ]; then
+            echo "gh is missing and no pinned build exists for $(uname -m)" >&2
+            exit 1
+          fi
+          dir="${RUNNER_TEMP}/gh-cli"
+          mkdir -p "$dir"
+          archive="${dir}/gh.tar.gz"
+          curl --fail --silent --show-error --location --retry 5 --retry-delay 3 --retry-all-errors \
+            --output "$archive" "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz"
+          echo "${GH_LINUX_AMD64_SHA256}  ${archive}" | sha256sum --check --status
+          tar -xzf "$archive" -C "$dir" --strip-components=1
+          echo "${dir}/bin" >> "$GITHUB_PATH"
       - name: Install gh actions-lock
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh extension install github/gh-actions-lock --pin "$GH_ACTIONS_LOCK_VERSION"
+        run: |
+          set -uo pipefail
+          for wait in 20 40 80 120 0; do
+            out="$(gh extension install github/gh-actions-lock --pin "$GH_ACTIONS_LOCK_VERSION" 2>&1)" && { printf '%s\n' "$out"; exit 0; }
+            printf '%s\n' "$out"
+            grep -Eqi 'rate limit|HTTP 5[0-9][0-9]' <<<"$out" && [ "$wait" -gt 0 ] || exit 1
+            echo "::warning::gh extension install was throttled; retrying in ${wait}s"
+            sleep "$wait"
+          done
       - name: Verify the lockfile
         id: verify
         env:
@@ -77,8 +100,14 @@ jobs:
           set -uo pipefail
           status=0
           if [ -z "$RELOCK" ]; then
-            gh actions-lock --verify || status=$?
-            [ "$status" -eq 0 ] && exit 0
+            for wait in 30 60 0; do
+              status=0
+              gh actions-lock --verify 2>&1 | tee "$RUNNER_TEMP/verify.log" || status=$?
+              [ "$status" -eq 0 ] && exit 0
+              grep -Eqi 'rate limit|HTTP 5[0-9][0-9]' "$RUNNER_TEMP/verify.log" && [ "$wait" -gt 0 ] || break
+              echo "::warning::gh actions-lock --verify was throttled; retrying in ${wait}s"
+              sleep "$wait"
+            done
           fi
           # Keep full-SHA uses intact; the default narrowing rewrites them to tags.
           gh actions-lock --migrate-local-actions --no-interactive --no-narrow ${RELOCK:+--relock} || true

@@ -1,13 +1,14 @@
 {
-  "name": "@hobo/ci-agent",
+  "name": "@hobo/ci-agent-core",
   "version": "0.0.1",
-  "description": "HoBo CI agent: an optional merge-queue planner and model-backed conflict resolver for the relay",
+  "description": "Merge-queue planning and resolution policies for registered agent integrations",
   "license": "MIT",
   "private": true,
   "type": "module",
   "files": [
     "LICENSE",
-    "dist"
+    "dist",
+    "contracts/resolution-engine.pact.json"
   ],
   "exports": {
     ".": {
@@ -18,107 +19,63 @@
       "types": "./dist/config.d.ts",
       "default": "./dist/config.js"
     },
-    "./ai-sdk": {
-      "types": "./dist/ai-sdk-engine.d.ts",
-      "default": "./dist/ai-sdk-engine.js"
-    },
     "./git": {
       "types": "./dist/git-workspace.d.ts",
       "default": "./dist/git-workspace.js"
-    },
-    "./github": {
-      "types": "./dist/github-queue.d.ts",
-      "default": "./dist/github-queue.js"
     },
     "./sqlite": {
       "types": "./dist/sqlite-journal.d.ts",
       "default": "./dist/sqlite-journal.js"
     },
-    "./relay": {
-      "types": "./dist/relay.d.ts",
-      "default": "./dist/relay.js"
+    "./records": {
+      "types": "./dist/_generated/agent_pb.d.ts",
+      "default": "./dist/_generated/agent_pb.js"
     },
-    "./relay-main": {
-      "types": "./dist/relay-main.d.ts",
-      "default": "./dist/relay-main.js"
+    "./signing": {
+      "types": "./dist/signing.d.ts",
+      "default": "./dist/signing.js"
     },
-    "./daemon": {
-      "types": "./dist/daemon-main.d.ts",
-      "default": "./dist/daemon-main.js"
-    }
+    "./structured-merge": {
+      "types": "./dist/structured-merge.d.ts",
+      "default": "./dist/structured-merge.js"
+    },
+    "./agent": {
+      "types": "./dist/agent.d.ts",
+      "default": "./dist/agent.js"
+    },
+    "./resolver": {
+      "types": "./dist/resolver.d.ts",
+      "default": "./dist/resolver.js"
+    },
+    "./planner": {
+      "types": "./dist/planner.d.ts",
+      "default": "./dist/planner.js"
+    },
+    "./journal": {
+      "types": "./dist/journal.d.ts",
+      "default": "./dist/journal.js"
+    },
+    "./verify": {
+      "types": "./dist/verify.d.ts",
+      "default": "./dist/verify.js"
+    },
+    "./conflict": {
+      "types": "./dist/conflict.d.ts",
+      "default": "./dist/conflict.js"
+    },
+    "./contracts/resolution-engine.pact.json": "./contracts/resolution-engine.pact.json"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsrs -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "biome check .",
     "test": "vitest run",
-    "test:live": "vitest run --config vitest.live.config.ts",
-    "pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-    "start": "node dist/relay-main.js",
-    "agent": "node dist/daemon-main.js",
-    "acceptance:live": "node dist/daemon-main.js --once",
-    "contracts:github-schema": "curl -fsSL https://docs.github.com/public/fpt/schema.docs.graphql | gzip -9n > contracts/github-schema.graphql.gz"
+    "pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.12.1",
-    "@hobo/ci-gh-actions": "workspace:*",
-    "ai": "7.0.169",
     "typescript": "^6.0.3",
     "yaml": "2.9.0",
     "zod": "^4.1.13"
-  },
-  "peerDependencies": {
-    "@ai-sdk/anthropic": "^4.0.102",
-    "@ai-sdk/google": "^4.0.117",
-    "@ai-sdk/harness": "^1.0.180",
-    "@ai-sdk/harness-claude-code": "^1.0.184",
-    "@ai-sdk/harness-codex": "^1.0.182",
-    "@ai-sdk/harness-opencode": "^1.0.183",
-    "@ai-sdk/harness-pi": "^1.0.183",
-    "@ai-sdk/openai": "^4.0.114",
-    "@ai-sdk/openai-compatible": "^3.0.90",
-    "@ai-sdk/sandbox-just-bash": "^1.0.180"
-  },
-  "peerDependenciesMeta": {
-    "@ai-sdk/anthropic": {
-      "optional": true
-    },
-    "@ai-sdk/google": {
-      "optional": true
-    },
-    "@ai-sdk/harness": {
-      "optional": true
-    },
-    "@ai-sdk/harness-claude-code": {
-      "optional": true
-    },
-    "@ai-sdk/harness-codex": {
-      "optional": true
-    },
-    "@ai-sdk/harness-opencode": {
-      "optional": true
-    },
-    "@ai-sdk/harness-pi": {
-      "optional": true
-    },
-    "@ai-sdk/openai": {
-      "optional": true
-    },
-    "@ai-sdk/openai-compatible": {
-      "optional": true
-    },
-    "@ai-sdk/sandbox-just-bash": {
-      "optional": true
-    }
-  },
-  "devDependencies": {
-    "@ai-sdk/anthropic": "4.0.102",
-    "@ai-sdk/google": "4.0.117",
-    "@ai-sdk/harness": "1.0.180",
-    "@ai-sdk/harness-claude-code": "1.0.184",
-    "@ai-sdk/openai": "4.0.114",
-    "@ai-sdk/openai-compatible": "3.0.90",
-    "@ai-sdk/sandbox-just-bash": "1.0.180",
-    "graphql": "16.14.2"
   }
 }

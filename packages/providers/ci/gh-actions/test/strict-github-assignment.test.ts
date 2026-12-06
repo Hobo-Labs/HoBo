@@ -76,7 +76,7 @@ it("derives a current assignment from centrally authenticated GitHub responses",
 		runnerName: scope.runnerName,
 		accountId: scope.accountId,
 		executionKey: {
-			githubJob: {
+			workflowJob: {
 				kind: "github-job",
 				accountId: "account",
 				engineId: "gh-actions",
@@ -98,7 +98,7 @@ it("rejects a hook claim that disagrees with the GitHub-derived job", async () =
 		runnerName: scope.runnerName,
 		profileId: "profile",
 		executionKey: {
-			githubJob: {
+			workflowJob: {
 				kind: "github-job",
 				accountId: "account",
 				engineId: "gh-actions",
@@ -120,7 +120,9 @@ it("rejects a hook claim that disagrees with the GitHub-derived job", async () =
 	});
 	const matching = {
 		...body,
-		executionKey: { githubJob: { ...body.executionKey.githubJob, jobId: "1" } },
+		executionKey: {
+			workflowJob: { ...body.executionKey.workflowJob, jobId: "1" },
+		},
 	};
 	await expect(
 		authorizeStartFence(
@@ -227,7 +229,7 @@ it("binds generated GitHub job and run identities to the verified response", asy
 				api,
 				scope,
 			).lookupAssignment(scope.runnerName);
-			expect(actual?.executionKey.githubJob.jobId).toBe(String(id));
+			expect(actual?.executionKey.workflowJob.jobId).toBe(String(id));
 		}),
 		{ seed: 614477, numRuns: 50 },
 	);

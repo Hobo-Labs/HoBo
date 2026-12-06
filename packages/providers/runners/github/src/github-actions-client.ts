@@ -1,4 +1,4 @@
-import { githubAppInstallationRef } from "@hobo/core";
+import { githubAppInstallationRef } from "@hobo/secrets-locators/github-app";
 
 import {
 	isJsonArray,

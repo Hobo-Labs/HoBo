@@ -4,7 +4,7 @@ export {
 	createTtlShResourceSemantics,
 	type PlacementConstraint,
 	type ProviderSourceRef,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
 	type RemediationHint,
 	TTL_SH_ARTIFACT_TRANSPORT_CANDIDATE,
 	TTL_SH_ARTIFACT_TRANSPORT_PROFILE,

@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import type {
 	ApplyResult,
+	BudgetScopeIdentity,
 	MinAvailabilitySpec,
 	PolicyDecision,
 	ResiliencySpec,
@@ -12,7 +13,7 @@ import {
 	type RoutingControlStateRecord,
 	RoutingControlStateRecordSchema,
 } from "../_generated/routing_control_pb.js";
-import { isJsonObject, parseJsonValue } from "../json.js";
+import { cloneAsJson, type JsonValue, parseJsonValue } from "../json.js";
 import {
 	type CutoverHealthGate,
 	type CutoverPrecondition,
@@ -96,6 +97,9 @@ export type RoutingControlOutcome =
 	  }>;
 export interface RoutingControlLoopOptions {
 	topology: RoutingTopology;
+
+	budgetScope?: BudgetScopeIdentity;
+	admitBudgetSignal?: (signal: JsonValue, scope: BudgetScopeIdentity) => void;
 	availability?: MinAvailabilitySpec;
 	resiliency?: ResiliencySpec;
 	policyDecision: PolicyDecision;
@@ -278,23 +282,32 @@ export function createRoutingControlLoop(
 				facts,
 				"an earlier provider effect must be reconciled before new routing",
 			);
-		if (
-			signal.kind === "budget" &&
-			((signal.fact.type !== "budget.ThresholdCrossed" &&
-				signal.fact.type !== "budget.Recovered") ||
-				!isJsonObject(signal.fact.data) ||
-				signal.fact.data.tenantId !== state.tenantId)
-		)
-			return {
-				action: "denied",
-				reasons: [
-					{
-						code: "budget-signal-scope-mismatch",
-						message: "budget signal does not belong to this routing tenant",
-					},
-				],
-				facts,
-			};
+		if (signal.kind === "budget") {
+			try {
+				const scope = options.budgetScope;
+				const admit = options.admitBudgetSignal;
+				if (
+					!scope ||
+					!admit ||
+					scope.tenantId !== state.tenantId ||
+					signal.fact.type === "budget.StateReset"
+				)
+					throw new Error("expected an active routing budget transition");
+				admit(cloneAsJson(signal.fact), scope);
+			} catch {
+				return {
+					action: "denied",
+					reasons: [
+						{
+							code: "budget-signal-scope-mismatch",
+							message:
+								"routing requires a valid transition from the active budget scope",
+						},
+					],
+					facts,
+				};
+			}
+		}
 		const now = clock();
 		const nowMs = Date.parse(now);
 		if (!Number.isFinite(nowMs))

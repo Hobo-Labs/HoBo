@@ -7,6 +7,7 @@ import {
 	type CiSharedBudgetHooks,
 	ConfigurationSchema,
 	ciFinancialPlanHash,
+	ciPayerId,
 	ciRequestDigest,
 	ciReservationId,
 	createCiSharedBudgetHooks,
@@ -152,7 +153,7 @@ function sharedSetup(hosted: boolean) {
 				key: "provider.cost",
 				workload: "ci",
 				unit: "USD.micros",
-				target: "other-account",
+				target: "blacksmith:other-account",
 				maximum: 0,
 			},
 		],
@@ -172,10 +173,13 @@ function sharedSetup(hosted: boolean) {
 			validUntil: "2026-10-27T00:00:00Z",
 			providerAccounts: [
 				{
-					providerAccountId: "owned-blacksmith-account",
+					providerAccountId: "blacksmith:owned-blacksmith-account",
 					limitMicros: policy.limitMicros,
 				},
-				{ providerAccountId: "other-account", limitMicros: policy.limitMicros },
+				{
+					providerAccountId: "blacksmith:other-account",
+					limitMicros: policy.limitMicros,
+				},
 			],
 		}),
 	});
@@ -206,7 +210,7 @@ function sharedSetup(hosted: boolean) {
 				financialPlanHash: ciFinancialPlanHash(lease),
 				providerAccounts: [
 					{
-						providerAccountId: lease.providerAccountId,
+						providerAccountId: ciPayerId(lease),
 						liabilityMicros: lease.reservedPaidMicros,
 					},
 				],

@@ -112,6 +112,7 @@ describe("production Yard runtime composition", () => {
 	it("shares persistent SQLite facts with the gateway and supervisor and preserves them on close", async () => {
 		const fx = fixture();
 		const runtime = await createProductionYardRuntime(fx.options);
+		expect(runtime.deployment).toEqual({ kind: "cloud" });
 		expect(runtime.hostingBudgetRequired).toBe(true);
 		expect(runtime.hostingExecution).toBe(runtime.hostingController.execution);
 		const events = [];

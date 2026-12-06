@@ -9,17 +9,17 @@ import {
 } from "../_generated/runner_route_pb.js";
 import {
 	DEFAULT_RUNNER_AUTO_SIZE,
-	isHostedRunnerProvider,
 	type RunnerAutoSize,
+	type RunnerStepCatalog,
 	type RunnerStepKey,
 	runnerAutoSize,
 	runnerStepKey,
 } from "./providers.js";
 
-declare const parsedRunnerOrder: unique symbol;
+const parsedRunnerOrder = Symbol.for("@hobo/ci-core/runnerOrderCatalog");
 
 export type ParsedRunnerOrder = RunnerOrder & {
-	readonly [parsedRunnerOrder]: true;
+	readonly [parsedRunnerOrder]: RunnerStepCatalog;
 };
 
 export const MAX_RUNNER_ORDER_STEPS = 16;
@@ -29,27 +29,39 @@ export const DEFAULT_SPEND_LIMIT_USD = 100;
 export const RUNNER_RETRY_TARGETS = ["any", "same", "other"] as const;
 export type RunnerRetryTarget = (typeof RUNNER_RETRY_TARGETS)[number];
 
-export function stepKey(step: RunnerOrderStep): RunnerStepKey | undefined {
-	return runnerStepKey(step.key);
+export function runnerOrderCatalog(
+	order: ParsedRunnerOrder,
+): RunnerStepCatalog {
+	return order[parsedRunnerOrder];
 }
 
-function stepSlot(step: RunnerOrderStep): string {
-	return step.key === "github" && step.minutesLimitPercent > 0
-		? "github:limited"
+export function stepKey(
+	catalog: RunnerStepCatalog,
+	step: RunnerOrderStep,
+): RunnerStepKey | undefined {
+	return runnerStepKey(catalog, step.key);
+}
+
+function stepSlot(catalog: RunnerStepCatalog, step: RunnerOrderStep): string {
+	return step.key === catalog.minutes?.key && step.minutesLimitPercent > 0
+		? `${step.key}:limited`
 		: step.key;
 }
 
-function stepProblem(step: RunnerOrderStep): string | undefined {
-	const key = runnerStepKey(step.key);
+function stepProblem(
+	catalog: RunnerStepCatalog,
+	step: RunnerOrderStep,
+): string | undefined {
+	const key = runnerStepKey(catalog, step.key);
 	if (!key) return `unknown runner step "${step.key}"`;
 	if (step.minutesLimitPercent > 0) {
-		if (key !== "github")
-			return `a minutes limit belongs to the github step, not ${key}`;
+		if (key !== catalog.minutes?.key)
+			return `a minutes limit belongs to the ${catalog.minutes?.key ?? "included-minutes"} step, not ${key}`;
 		if (step.minutesLimitPercent > 100)
 			return "a minutes limit is a percentage from 1 to 100";
 	}
 	if (step.spendLimitUsd > 0) {
-		if (!isHostedRunnerProvider(key))
+		if (!catalog.hosted.has(key))
 			return `a spend limit belongs to a hosted provider step, not ${key}`;
 		if (step.spendLimitUsd > 100_000)
 			return "a spend limit is at most 100000 US dollars";
@@ -67,18 +79,21 @@ function retryProblem(
 	return undefined;
 }
 
-function orderProblem(order: RunnerOrder): string | undefined {
+function orderProblem(
+	catalog: RunnerStepCatalog,
+	order: RunnerOrder,
+): string | undefined {
 	if (order.steps.length === 0) return "a runner order needs at least one step";
 	if (order.steps.length > MAX_RUNNER_ORDER_STEPS)
 		return `a runner order holds at most ${MAX_RUNNER_ORDER_STEPS} steps`;
 	const seen = new Set<string>();
 	for (const step of order.steps) {
-		const problem = stepProblem(step);
+		const problem = stepProblem(catalog, step);
 		if (problem) return problem;
-		const slot = stepSlot(step);
+		const slot = stepSlot(catalog, step);
 		if (seen.has(slot))
-			return step.key === "github"
-				? "github may appear twice only as one limited and one unlimited step"
+			return step.key === catalog.minutes?.key
+				? `${step.key} may appear twice only as one limited and one unlimited step`
 				: `the ${step.key} step appears more than once`;
 		seen.add(slot);
 	}
@@ -95,33 +110,48 @@ function frozen(order: ParsedRunnerOrder): ParsedRunnerOrder {
 }
 
 function assertRunnerOrderValid(
+	catalog: RunnerStepCatalog,
 	order: RunnerOrder,
 ): asserts order is ParsedRunnerOrder {
-	const problem = orderProblem(order);
+	const problem = orderProblem(catalog, order);
 	if (problem) throw new Error(`invalid runner order: ${problem}`);
 }
 
-export function defineRunnerOrder(order: RunnerOrder): ParsedRunnerOrder {
-	assertRunnerOrderValid(order);
+export function defineRunnerOrder(
+	catalog: RunnerStepCatalog,
+	order: RunnerOrder,
+): ParsedRunnerOrder {
+	assertRunnerOrderValid(catalog, order);
+	if (order[parsedRunnerOrder] === catalog) return order;
+	if (Object.isFrozen(order))
+		return defineRunnerOrder(catalog, create(RunnerOrderSchema, order));
+	Object.defineProperty(order, parsedRunnerOrder, { value: catalog });
 	return frozen(order);
 }
 
-export function parseRunnerOrder(json: string): ParsedRunnerOrder {
-	return defineRunnerOrder(fromJsonString(RunnerOrderSchema, json));
+export function parseRunnerOrder(
+	catalog: RunnerStepCatalog,
+	json: string,
+): ParsedRunnerOrder {
+	return defineRunnerOrder(catalog, fromJsonString(RunnerOrderSchema, json));
 }
 
-export const DEFAULT_RUNNER_ORDER: ParsedRunnerOrder = defineRunnerOrder(
-	create(RunnerOrderSchema, {
-		steps: [{ key: "fleet" }, { key: "machine" }, { key: "github" }],
-	}),
-);
-
 export function runnerOrderOrDefault(
+	catalog: RunnerStepCatalog,
 	json: string | undefined,
 ): ParsedRunnerOrder {
 	if (json === undefined || json.trim().length === 0)
-		return DEFAULT_RUNNER_ORDER;
-	return parseRunnerOrder(json);
+		return defineRunnerOrder(
+			catalog,
+			create(RunnerOrderSchema, {
+				steps: [
+					{ key: "fleet" },
+					{ key: "machine" },
+					...(catalog.minutes ? [{ key: catalog.minutes.key }] : []),
+				],
+			}),
+		);
+	return parseRunnerOrder(catalog, json);
 }
 
 export function skipsUnhealthy(order: ParsedRunnerOrder): boolean {
@@ -144,6 +174,7 @@ function reordered(
 	steps: readonly RunnerOrderStep[],
 ): ParsedRunnerOrder {
 	return defineRunnerOrder(
+		runnerOrderCatalog(order),
 		create(RunnerOrderSchema, {
 			...order,
 			steps: steps.map((step) => create(RunnerOrderStepSchema, step)),

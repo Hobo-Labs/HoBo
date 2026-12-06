@@ -16,6 +16,13 @@
 			"why": "builds an asynchronous queue component using WIT tools and sources reached through a computed path"
 		},
 		{
+			"from": "packages/runtime/core/test/bindle-kv-async-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
 			"from": "packages/providers/runtime/rivet/test/durable-topic-async-live.test.ts",
 			"needs": [
 				"@hobo/runtime-wit#build"
@@ -148,9 +155,16 @@
 			"why": "loads ../../../packages/core/bindles/dist/index.js by URL"
 		},
 		{
+			"from": "apps/cli/test/ci-relay-delivery.test.ts",
+			"needs": [
+				"@hobo/relay#build"
+			],
+			"why": "imports the CI relay’s provider-owned delivery module from its project directory for each test environment"
+		},
+		{
 			"from": "apps/cli/test/ci-relay-deploy.test.ts",
 			"needs": [
-				"@hobo/ci-vercel#build",
+				"@hobo/relay#build",
 				"@hobo/contracts#build"
 			],
 			"why": "loads the relay's bindle and delivery declarations by URL and exercises the Vercel deployment pact"
@@ -158,31 +172,24 @@
 		{
 			"from": "apps/cli/src/ci-up-relay.ts",
 			"needs": [
-				"@hobo/ci-vercel#build"
+				"@hobo/relay#build"
 			],
-			"why": "finds the bundled relay project at ../ci-vercel beside the CI project and imports its deploy/yard.ts by URL, which imports its packages by name"
+			"why": "finds the bundled relay project at ../relay beside the CI project and imports its deploy/yard.ts by URL, which imports its packages by name"
 		},
 		{
 			"from": "apps/cli/test/ci-up-relay.test.ts",
 			"needs": [
-				"@hobo/ci-vercel#build",
+				"@hobo/relay#build",
 				"@hobo/ci#build"
 			],
-			"why": "joins apps/ci and packages/providers/ci/vercel from the repository root at run time and builds fixture repositories under the relay project"
+			"why": "joins apps/ci and apps/relay from the repository root at run time and builds fixture repositories under the relay project"
 		},
 		{
 			"from": "apps/cli/test/ci-relay-prebuilt.test.ts",
 			"needs": [
-				"@hobo/ci-vercel#build"
+				"@hobo/relay#build"
 			],
-			"why": "copies packages/providers/ci/vercel into a fixture rooted under ../../ci-vercel at run time"
-		},
-		{
-			"from": "apps/cli/src/ci-relay-source.ts",
-			"needs": [
-				"@hobo/ci-vercel#build"
-			],
-			"why": "reads the pinned relay workspace closure rooted at packages/providers/ci/vercel at run time"
+			"why": "copies apps/relay into a fixture at run time"
 		},
 		{
 			"from": "apps/cli/test/cd-listener.test.ts",
@@ -192,18 +199,11 @@
 			"why": "reaches @hobo/camps at run time through a path it assembles (/v1/cd/feed/../camps)"
 		},
 		{
-			"from": "apps/cli/test/ci-relay-source.test.ts",
-			"needs": [
-				"@hobo/ci-vercel#build"
-			],
-			"why": "exercises relay source collection against packages/providers/ci/vercel at run time"
-		},
-		{
 			"from": "apps/cli/test/evals/owner-ceremony-smoke.eval.test.ts",
 			"needs": [
-				"@hobo/ci-vercel#build"
+				"@hobo/relay#build"
 			],
-			"why": "names packages/providers/ci/vercel as the owner ceremony project at run time"
+			"why": "names apps/relay as the owner ceremony project at run time"
 		},
 		{
 			"from": "apps/site/src/lib/examples/catalog.ts",
@@ -211,6 +211,52 @@
 				"@hobo/example-try-site#build"
 			],
 			"why": "reads the example apps under examples/try-site/apps from the repository root at run time to build the site catalog"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-messaging-live.mjs",
+			"needs": [
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the topic journal and Rivet runtime through computed paths in the live bindle messaging fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-document-alchemy-live.mjs",
+			"needs": [
+				"@hobo/data-core#build",
+				"@hobo/data-sqlite#build",
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the document actor and runtime sources through computed paths in the live application fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-composed-live.mjs",
+			"needs": [
+				"@hobo/data-core#build",
+				"@hobo/data-sqlite#build",
+				"@hobo/iac-alchemy#build",
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the document and messaging runtime sources through computed paths in the composed Rivet fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-document-live.mjs",
+			"needs": [
+				"@hobo/data-core#build",
+				"@hobo/data-sqlite#build",
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads document actor and runtime sources through computed paths in the live Rivet fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-kv-live.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		}
 	]
 }

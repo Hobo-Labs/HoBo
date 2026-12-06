@@ -1,7 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
+import { providerFreeRunnerMinutes } from "../../../providers/ci/runner-catalog/src/provider-allocation.js";
 import { AccountSchema, OfferSchema } from "../src/_generated/ci_pb.js";
-import { providerFreeRunnerMinutes } from "../src/provider-allocation.js";
 import { route } from "../src/routing.js";
 
 describe("provider allocation conversion", () => {
@@ -39,6 +40,7 @@ describe("provider allocation conversion", () => {
 	});
 	it("uses the converted balance in the actual provider comparison", () => {
 		const common = {
+			backend: "gh-actions",
 			enabled: true,
 			bridgeAcknowledged: true,
 			budgetMicros: 100000,
@@ -50,6 +52,7 @@ describe("provider allocation conversion", () => {
 			...common,
 			id: "blacksmith",
 			provider: "blacksmith",
+			providerAccountId: "team-blacksmith",
 			runsOn: "blacksmith-8vcpu-ubuntu-2404",
 			freeMinutes: providerFreeRunnerMinutes({
 				provider: "blacksmith",
@@ -62,6 +65,7 @@ describe("provider allocation conversion", () => {
 			...common,
 			id: "depot",
 			provider: "depot",
+			providerAccountId: "team-depot",
 			freeMinutes: 0,
 			priceMicrosPerMinute: 500,
 		});
@@ -73,7 +77,9 @@ describe("provider allocation conversion", () => {
 			startupMinutes: 1,
 			offers: [blacksmith, depot],
 		});
-		const choice = route(account, [], "2026-10-26T12:00:00Z");
+		const choice = route(account, [], "2026-10-26T12:00:00Z", {
+			providers: githubCiProviders,
+		});
 		expect(choice?.offer.id).toBe("blacksmith");
 		expect(choice?.freeMinutes).toBe(2);
 		expect(choice?.paidMicros).toBe(8000);

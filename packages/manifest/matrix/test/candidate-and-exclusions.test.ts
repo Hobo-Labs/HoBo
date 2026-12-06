@@ -296,10 +296,11 @@ describe("claims that reach no cell", () => {
 			expect(exclusion.definitionId.length).toBeGreaterThan(0);
 			expect(exclusion.detail.length).toBeGreaterThan(0);
 		}
-		const legacy = matrix.excluded.find(
+
+		const portOnly = matrix.excluded.find(
 			(entry) => entry.code === "no-declared-semantics",
 		);
-		expect(legacy?.profileId).toBe("");
+		expect(portOnly?.profileId).toBe("");
 	});
 });
 
@@ -377,14 +378,14 @@ describe("candidate availability", () => {
 		);
 		const key = cellKey("kv", "serverless_faas");
 		expect(cellOf(before, key)?.buckets.native.available).toContain(
-			"upstash.claimable-redis/v1",
+			"upstash.temporary-redis/v1",
 		);
 		expect(cellOf(after, key)?.buckets.native.unavailable).toContain(
-			"upstash.claimable-redis/v1",
+			"upstash.temporary-redis/v1",
 		);
 		expect(
 			cellOf(after, key)?.candidates.some(
-				(c) => c.definitionId === "upstash.claimable-redis/v1",
+				(c) => c.definitionId === "upstash.temporary-redis/v1",
 			),
 		).toBe(true);
 	});

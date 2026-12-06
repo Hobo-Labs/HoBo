@@ -18,6 +18,8 @@
     "access": "public"
   },
   "dependencies": {
+    "@hobo/manifest-bindings": "workspace:*",
+    "@hobo/yards": "workspace:*",
     "@hobo/testing-contract-harness": "workspace:*",
     "@hobo/core": "workspace:*",
     "@hobo/data-core": "workspace:*",
@@ -28,11 +30,12 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.29",
+    "effect": "4.1.4",
     "vitest": "^4.1.9"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsrs -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.lanes-tests.json",
     "lint": "biome check .",
     "pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
     "test": "vitest run test/",

@@ -113,9 +113,7 @@ message MatchDecided {
   repeated RejectedCandidate rejected_candidates = 13;
   bool tie = 14;
   string catalog_content_hash = 15;
-  // ADR-0157 Yard binding authority. Present only when a Yard's rows
-  // constrained this decision; absent means no Yard supplied a catalog to
-  // select from, never "any product will do".
+
   string product_id = 16;
   repeated string applied_rows = 17;
   // Provider-native realization parameters merged from the applied rows.
@@ -135,10 +133,8 @@ message ResourcePlan {
   string strategy = 5;
   string region = 6;
   string deployment_id = 7;
-  // The provider offering this node resolves to (ADR-0157). A deployment
-  // driver keys its resolver lookup on this. Absent on the legacy port-only
-  // planning path; absent means "not decided here", so a driver that cannot
-  // find a product must fail closed rather than infer one from the port.
+
+
   string product_id = 8;
   // Yard-scoped, provider-native realization parameters. Non-string JSON
   // values are carried as canonical JSON text in this wire form. Never carries
@@ -212,7 +208,7 @@ message IacProgram {
   string deployment_id = 2;
   string resource_id = 3;
   string provider = 4;
-  string driver = 5;               // iac driver: pulumi | terraform | container | ...
+  string driver = 5;
   string action = 6;               // "preview" | "apply" | "destroy"
   string stack_name = 7;           // per-resource stack key: tenant/deployment/resource
   ResourcePlan resource = 8;       // desired declaration to realize, when supplied

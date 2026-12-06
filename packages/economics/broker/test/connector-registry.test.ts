@@ -1,16 +1,41 @@
+import { BROKER_CONNECTOR_DEFINITIONS } from "@hobo/cloud-catalog/broker";
 import { describe, expect, it } from "vitest";
 
 import { createBroker } from "../src/broker.js";
 import {
-	createConnectorRegistry,
+	createConnectorRegistry as createRegistry,
 	foldConnectorRegistry,
-	parseConnectorConfig,
+	parseConnectorConfig as parseConfig,
 } from "../src/connector-registry.js";
 import { BROKER_EVENTS } from "../src/events.js";
 import { BrokerParseError } from "../src/policies.js";
 import type { BrokerCatalog } from "../src/types.js";
 
+const parseConnectorConfig = (config: Parameters<typeof parseConfig>[0]) =>
+	parseConfig(config, BROKER_CONNECTOR_DEFINITIONS);
+const createConnectorRegistry = (initial: readonly unknown[] = []) =>
+	createRegistry(initial, BROKER_CONNECTOR_DEFINITIONS);
 describe("parseConnectorConfig", () => {
+	it("accepts an independent connector only when its definition is installed", () => {
+		const input = {
+			id: "lab",
+			kind: "team-runner",
+			displayName: "Team runner",
+			settings: { region: "north" },
+		};
+		expect(() => createRegistry().register(input)).toThrow(
+			/no registered connector definition/u,
+		);
+		const registry = createRegistry(
+			[],
+			[{ kind: "team-runner", requiredSettings: ["region"] }],
+		);
+		expect(registry.register(input).connector.kind).toBe("team-runner");
+		expect(() => registry.register({ ...input, settings: {} })).toThrow(
+			/connector-settings-missing/u,
+		);
+	});
+
 	it("parses each well-known connector kind with its required settings", () => {
 		const githubApp = parseConnectorConfig({
 			id: "conn-github",

@@ -312,22 +312,12 @@ function lintHealthWorkflow(errors: string[], text: string): void {
 const TRUNK_RUNS_ON =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
-const MERGE_GROUP_SCRIPTS_RUNS_ON =
-	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
+const ROUTED_RUNS_ON = "${{ needs.route.outputs.runner }}";
+const DATA_LIVE_RUNS_ON =
+	"${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}";
 
-const ROUTED_RUNS_ON =
-	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
-
-const RELEASE_PAGES_RUNS_ON =
-	"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}";
-
-/**
- * What the main gate's shards and finish job ask for: the plan job's second
- * ask (`shard_runner`), then the run's route, then GitHub-hosted, so a failed
- * or skipped plan job never leaves `runs-on` empty.
- */
 const SHARD_RUNS_ON =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}";
+	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
 
 /**
  * No repository variable reaches a workflow, an action or a template as
@@ -421,14 +411,7 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 const HOSTED_RUNS_ON = "ubuntu-24.04";
 const LIGHT_HOSTED_RUNS_ON = "ubuntu-slim";
 
-/**
- * For the PR-only job that validates a deps image without promoting it. Use
- * the enrolled box when the fleet is selected, otherwise its selected fleet
- * or GitHub-hosted runner. A local runner has no verified Docker capability,
- * so the job uses GitHub-hosted for that fallback.
- */
-const DEPS_IMAGE_RUNS_ON =
-	"${{ (needs.route.outputs.tier == 'fleet' && (needs.route.outputs.box_runner || needs.route.outputs.runner)) || (needs.route.outputs.tier == 'github' && needs.route.outputs.runner) || 'ubuntu-24.04' }}";
+const DEPS_IMAGE_RUNS_ON = ROUTED_RUNS_ON;
 
 const DEPS_IMAGE_BUILD_SCRIPT =
 	"packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh";
@@ -730,10 +713,47 @@ function isHostedReleaseIntegrationJob(
 	);
 }
 
+export const HOSTED_RELEASE_TRAIN_JOBS: ReadonlySet<string> = new Set([
+	"release-toolchain-image",
+	"release-oci-build-tag",
+	"release-oci-build-cli",
+	"release-oci-build-mcp",
+	"release-publish",
+	"release-attest",
+	"release-service-images",
+	"release-tag",
+	"release-github",
+]);
+
+function isHostedReleaseTrainJob(
+	file: string,
+	jobLine: string,
+	runsOn: string | undefined,
+): boolean {
+	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1] ?? "";
+	return (
+		runsOn === HOSTED_RUNS_ON &&
+		file === "release-hobo.yml" &&
+		HOSTED_RELEASE_TRAIN_JOBS.has(jobId)
+	);
+}
+
+function isHostedDepsPublishJob(
+	file: string,
+	jobLine: string,
+	runsOn: string | undefined,
+): boolean {
+	return (
+		runsOn === HOSTED_RUNS_ON &&
+		file === "ci-deps-publish.yml" &&
+		/^ {2}publish:$/.test(jobLine)
+	);
+}
+
 const acceptanceDigest =
 	"431c63f690bf69cbed136cd784200a5a257fb3abb6a8abbe1b200274f029bb1a";
 const hostingEvidenceDigest =
-	"3abab2453b37c60d449dadebe239f932381c7cfd1048f9e1554e0ee371e450e4";
+	"45a1a19a40a2e3e71662ec761cfdf92541cfc3e162dc4a89a2a53beb0f2e375e";
 const vercelEvidenceDigest =
 	"a5e58d96842e7eb80de1d5a9ca674e39cec37eff67f5953f4819e45f21de384a";
 
@@ -1232,6 +1252,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				permissions === undefined ||
 				Object.keys(permissions).length > 0 ||
 				asText(asObject(job.with)?.github) !== "ubuntu-24.04" ||
+				Object.keys(asObject(job.with) ?? {}).join(",") !== "github" ||
 				needsList(job.needs).join(",") !==
 					needsList(target.needs)
 						.filter((need) => need !== id)
@@ -1240,7 +1261,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				asText(target.if) !== relayIf(id)
 			) {
 				errors.push(
-					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {} and github: ubuntu-24.04, for job ${id.slice("relay-".length)} with the same needs, which runs on ${relayRunsOn(id)} if ${relayIf(id)}`,
+					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {} and only github: ubuntu-24.04 (a general os request can pick a provider with no credit), for job ${id.slice("relay-".length)} with the same needs, which runs on ${relayRunsOn(id)} if ${relayIf(id)}`,
 				);
 			}
 			continue;
@@ -1320,12 +1341,14 @@ function lintWorkflowYaml(
 			runsOn,
 		);
 		const alwaysHosted = isAlwaysHostedJob(jobLine, block, runsOn);
-		const mergeGroupScripts =
-			file === "hobo-ci.yml" &&
-			(jobLine === "  scripts-tests:" || jobLine === "  pr_gate_plan:") &&
-			runsOn === MERGE_GROUP_SCRIPTS_RUNS_ON;
+		const depsPublishHosted = isHostedDepsPublishJob(file, jobLine, runsOn);
+		const releaseTrainHosted = isHostedReleaseTrainJob(file, jobLine, runsOn);
 		const relayRoute =
 			runsOn === relayRunsOn(`relay-${jobLine.trim().slice(0, -1)}`);
+		const dataLiveRoute =
+			file === "hobo-ci.yml" &&
+			jobLine.trim() === "data-live:" &&
+			runsOn === DATA_LIVE_RUNS_ON;
 		const depsImageBuild = buildsDepsImage(block);
 		const depsRoute =
 			runsOn === DEPS_IMAGE_RUNS_ON &&
@@ -1336,13 +1359,14 @@ function lintWorkflowYaml(
 			runsOn !== "hobo" &&
 			runsOn !== TRUNK_RUNS_ON &&
 			runsOn !== ROUTED_RUNS_ON &&
-			!mergeGroupScripts &&
-			runsOn !== RELEASE_PAGES_RUNS_ON &&
 			runsOn !== SHARD_RUNS_ON &&
 			!relayRoute &&
 			!depsRoute &&
+			!dataLiveRoute &&
 			!npmOidcHosted &&
 			!releaseIntegrationHosted &&
+			!depsPublishHosted &&
+			!releaseTrainHosted &&
 			!alwaysHosted
 		) {
 			errors.push(
@@ -1358,8 +1382,8 @@ function lintWorkflowYaml(
 		if (
 			(runsOn === ROUTED_RUNS_ON ||
 				runsOn === SHARD_RUNS_ON ||
-				mergeGroupScripts ||
-				depsRoute) &&
+				depsRoute ||
+				dataLiveRoute) &&
 			!needsRoute(block)
 		) {
 			errors.push(
@@ -1374,10 +1398,10 @@ function lintWorkflowYaml(
 		if (
 			runsOn === "hobo" ||
 			runsOn === TRUNK_RUNS_ON ||
-			mergeGroupScripts ||
 			runsOn === ROUTED_RUNS_ON ||
 			runsOn === SHARD_RUNS_ON ||
-			depsRoute
+			depsRoute ||
+			dataLiveRoute
 		) {
 			for (const [index, line] of block.entries()) {
 				if (!/^\s*- uses: actions\/checkout@/.test(line)) continue;

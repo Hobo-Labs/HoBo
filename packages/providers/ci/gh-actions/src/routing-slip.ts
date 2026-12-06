@@ -13,13 +13,19 @@ export const ROUTING_SLIP_HEARTBEAT_MS = 3 * 60_000;
 
 export const ROUTING_SLIP_CLASSES = ["pr", "fork", "trunk"] as const;
 export type RoutingSlipClassName = (typeof ROUTING_SLIP_CLASSES)[number];
-export const ROUTING_SLIP_TIERS = ["fleet", "local", "github"] as const;
+export const ROUTING_SLIP_TIERS = [
+	"fleet",
+	"local",
+	"github",
+	"refused",
+] as const;
 export type RoutingSlipTier = (typeof ROUTING_SLIP_TIERS)[number];
 export const ROUTING_SLIP_OPEN_REASONS = ["fleet-open", "fleet-busy"] as const;
 export const ROUTING_SLIP_REFUSED_REASONS = [
 	"no-node",
 	"no-capacity",
 	"stalled",
+	"local-pin-on-fork",
 ] as const;
 export type RoutingSlipReason =
 	| (typeof ROUTING_SLIP_OPEN_REASONS)[number]
@@ -78,10 +84,34 @@ function reasonFor(
 	tier: RoutingSlipTier,
 	value: string,
 ): RoutingSlipReason | undefined {
+	if (tier === "refused")
+		return ROUTING_SLIP_REFUSED_REASONS.find((reason) => reason === value);
 	if (value === "pinned") return value;
 	return tier === "fleet"
 		? ROUTING_SLIP_OPEN_REASONS.find((reason) => reason === value)
-		: ROUTING_SLIP_REFUSED_REASONS.find((reason) => reason === value);
+		: undefined;
+}
+
+const LEGACY_REFUSED_TIERS: ReadonlySet<string> = new Set(["local", "github"]);
+const LEGACY_REFUSED_REASONS: ReadonlySet<string> = new Set([
+	"no-node",
+	"no-capacity",
+	"stalled",
+]);
+
+function currentEntry(entry: {
+	runner: string;
+	tier: string;
+	reason: string;
+}): { runner: string; tier: string; reason: string } | undefined {
+	if (
+		!LEGACY_REFUSED_TIERS.has(entry.tier) ||
+		!LEGACY_REFUSED_REASONS.has(entry.reason)
+	)
+		return entry;
+	if (!LABEL.test(entry.runner) || GENERIC_RUNNER_LABELS.has(entry.runner))
+		return undefined;
+	return { runner: "", tier: "refused", reason: entry.reason };
 }
 
 const RoutingSlipWire = z
@@ -129,7 +159,12 @@ export function judgeRoutingSlip(
 	const entries = ROUTING_SLIP_CLASSES.map(
 		(name) => [name, message.classes[name]] as const,
 	);
-	if (entries.some(([, entry]) => !context.labels.has(entry?.runner ?? "")))
+	if (
+		entries.some(
+			([, entry]) =>
+				entry?.tier !== "refused" && !context.labels.has(entry?.runner ?? ""),
+		)
+	)
 		return refused("label-not-allowed");
 	const issuedAtMs = timeOf(message.issuedAt);
 	const expiresAtMs = timeOf(message.expiresAt);
@@ -138,15 +173,18 @@ export function judgeRoutingSlip(
 	if (expiresAtMs - issuedAtMs > ROUTING_SLIP_LIFETIME_MS)
 		return refused("malformed");
 	const classes = new Map<RoutingSlipClassName, RoutingSlipRoute>();
-	for (const [name, entry] of entries) {
-		const tier = tierOf(entry?.tier ?? "");
-		const reason = tier && reasonFor(tier, entry?.reason ?? "");
-		const runner = entry?.runner ?? "";
+	for (const [name, wireEntry] of entries) {
+		const entry = wireEntry && currentEntry(wireEntry);
+		if (!entry) return refused("malformed");
+		const tier = tierOf(entry.tier);
+		const reason = tier && reasonFor(tier, entry.reason);
+		const runner = entry.runner;
 		if (
 			!tier ||
 			!reason ||
-			!LABEL.test(runner) ||
-			GENERIC_RUNNER_LABELS.has(runner)
+			(tier === "refused"
+				? runner !== ""
+				: !LABEL.test(runner) || GENERIC_RUNNER_LABELS.has(runner))
 		)
 			return refused("malformed");
 		classes.set(name, Object.freeze({ runner, tier, reason }));
@@ -154,7 +192,11 @@ export function judgeRoutingSlip(
 	const relay = message.relay;
 	if (!relay || !NODE_ID.test(relay.nodeId) || !COMMIT.test(relay.commit))
 		return refused("malformed");
-	if (expiresAtMs <= issuedAtMs || expiresAtMs <= context.nowMs)
+	if (
+		issuedAtMs > context.nowMs ||
+		expiresAtMs <= issuedAtMs ||
+		expiresAtMs <= context.nowMs
+	)
 		return refused("expired");
 	const route = (name: RoutingSlipClassName): RoutingSlipRoute => {
 		const entry = classes.get(name);

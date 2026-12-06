@@ -15,7 +15,7 @@ import {
 } from "../src/isolated-worker/box-offers.js";
 import {
 	boxFleetLabels,
-	DEFAULT_RUNNER_ROUTING,
+	readBoxRoutingPolicy,
 } from "../src/isolated-worker/box-routing-policy.js";
 
 const repoRoot = new URL("../../../../../", import.meta.url).pathname;
@@ -135,7 +135,9 @@ describe("the box's offers take routing from committed configuration (ADR-0181, 
 	});
 
 	it("leaves an offer no committed provider names as configured, and says so (R3)", () => {
-		const config = configuration([{ id: "unnamed", runsOn: "custom" }]);
+		const config = configuration([
+			{ id: "unnamed", provider: "kubernetes", runsOn: "custom" },
+		]);
 		const report = applyCommittedBoxProviders(config, "oracle-free-vm", []);
 		expect(config.accounts[0]?.offers[0]?.runsOn).toBe("custom");
 		expect(report).toEqual({
@@ -152,7 +154,9 @@ describe("the box's offers take routing from committed configuration (ADR-0181, 
 			connectionRef: "oracle-free-vm",
 			enabled: true,
 		};
-		const config = configuration([{ id: "box", runsOn: "custom" }]);
+		const config = configuration([
+			{ id: "box", provider: "kubernetes", runsOn: "custom" },
+		]);
 		const report = applyCommittedBoxProviders(config, "oracle-free-vm", [
 			{ ...provider, runsOn: "a", environment: "ci" },
 			{ ...provider, runsOn: "b", environment: "local" },
@@ -162,9 +166,10 @@ describe("the box's offers take routing from committed configuration (ADR-0181, 
 	});
 
 	it("serves the committed fleet labels, never a constant", () => {
+		const committed = readBoxRoutingPolicy(repoRoot).policy;
 		const policy = {
-			...DEFAULT_RUNNER_ROUTING,
-			labels: { ...DEFAULT_RUNNER_ROUTING.labels, fleet: "f", trunk: "t" },
+			...committed,
+			labels: { ...committed.labels, fleet: "f", trunk: "t" },
 		};
 		expect(boxFleetLabels(policy, 1)).toEqual(["f", "t"]);
 		expect(boxFleetLabels(policy, 0)).toEqual(["f"]);

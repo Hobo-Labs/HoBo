@@ -1,0 +1,45 @@
+{
+	"consumer": {
+		"name": "npm release Freight"
+	},
+	"provider": {
+		"name": "npm provenance signer"
+	},
+	"interactions": [
+		{
+			"type": "Synchronous/Messages",
+			"description": "bind the npm package URL and both registry and Freight digests",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"name": "@example/demo",
+						"version": "1.0.0",
+						"tarball": "tarball fixture"
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"name": "pkg:npm/%40example/demo@1.0.0",
+							"digest": {
+								"sha256": "024fb6a65490570eb9da02af5959edf4db73ea6586d96e56154cba62409d69bf",
+								"sha512": "2aa1dbf2dc961a5af106c72a6a4cbabcacc43f944134230c7b039ce79d223b017fb5e849ef209c1c1c85f77ef5eb271fa87759228e429ba377f4d90cb1b92579"
+							}
+						}
+					}
+				}
+			]
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "4.0"
+		}
+	}
+}

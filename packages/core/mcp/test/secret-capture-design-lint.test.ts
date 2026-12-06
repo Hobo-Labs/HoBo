@@ -10,9 +10,8 @@ const PAGE = renderSecretCaptureHtml({
 	nonce: "fixture-nonce",
 	ticket: {
 		ticketId: "cap_AAAAAAAAAAAAAAAAAAAAAA",
-		name: "VERCEL_TOKEN",
-		label:
-			"Vercel deploy token </script><script>alert(1)</script>&>\u2028\u2029",
+		name: "DEPLOY_TOKEN",
+		label: "Deployment token </script><script>alert(1)</script>&>\u2028\u2029",
 		purpose: "The deploy workflow deploys the relay with it.",
 		charset: "printable-line",
 		maxBytes: 4096,
@@ -138,7 +137,7 @@ describe("secret-capture form design lint (HoBo Rubberhose)", () => {
 		expect(PAGE).not.toContain("</script><script>alert(1)");
 		expect(PAGE).toContain("\\u003c/script\\u003e");
 		expect(config).toContain(
-			"Vercel deploy token \\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\\u0026\\u003e\\u2028\\u2029",
+			"Deployment token \\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\\u0026\\u003e\\u2028\\u2029",
 		);
 		expect(PAGE).toContain('<script nonce="fixture-nonce">');
 		expect(PAGE).toContain('<style nonce="fixture-nonce">');

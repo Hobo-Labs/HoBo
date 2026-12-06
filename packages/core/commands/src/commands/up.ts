@@ -94,10 +94,10 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 			if (flags.region) config.region = flags.region;
 			if (flags.mode === "incremental" || flags.mode === "complete")
 				config.mode = flags.mode;
-			const streamed = runtime.delivery !== undefined;
-			const freightManifest = streamed
-				? await readFreightFile(projectDir)
-				: undefined;
+			const freightManifest =
+				runtime.deployment.kind === "cd"
+					? await readFreightFile(projectDir)
+					: undefined;
 			const options: DeliverOptions = {
 				deploymentId,
 				session,
@@ -129,7 +129,7 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 				};
 			}
 
-			if (!streamed)
+			if (!receipt)
 				for (const step of result.progress) emitProgress(progressLine(step));
 
 			const deployed = result.status === "deployed";

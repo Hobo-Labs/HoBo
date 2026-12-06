@@ -1,0 +1,37 @@
+{
+	"consumer": {
+		"name": "HoBo Fleet OIDC sign-in adapter"
+	},
+	"provider": {
+		"name": "Enrolled OpenID Provider"
+	},
+	"interactions": [
+		{
+			"description": "Discover authorization, token and key endpoints for the enrolled issuer",
+			"request": {
+				"method": "GET",
+				"path": "/.well-known/openid-configuration",
+				"headers": {
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"issuer": "https://login.example",
+					"authorization_endpoint": "https://login.example/authorize",
+					"token_endpoint": "https://login.example/token",
+					"jwks_uri": "https://login.example/jwks"
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
+}

@@ -105,19 +105,22 @@ describe("TS bindle loader (3-1)", () => {
 export default {
 	name: "loader-dev-e2e",
 	resources: {
-		api: { kind: "api", name: "api", stableId: "api:api", declaredAllow: [], annotations: [], dependsOn: [] },
+		web: { kind: "web", name: "web", stableId: "web:web", declaredAllow: [], annotations: [], dependsOn: [] },
 	},
 	edges: [],
-	entrypoint: (name) => (name === "api" ? handler : undefined),
+	entrypoint: (name) => (name === "web" ? handler : undefined),
 };
 `,
 		);
 		const cli = createComposedHoboCli();
-		const result = await cli.run(["dev", "--once", "--json"], {
-			cwd: projectDir,
-		});
+		const result = await cli.run(
+			["dev", "--once", "--port", "0", "--json", "--verbose"],
+			{
+				cwd: projectDir,
+			},
+		);
 
-		expect(result.exitCode).toBe(0);
+		expect(result.exitCode, result.stderr || result.stdout).toBe(0);
 		const envelope = JSON.parse(result.stdout) as {
 			code: string;
 			data: {

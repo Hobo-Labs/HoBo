@@ -4,7 +4,7 @@ package data_models
 // represented by ApplyResult rather than weakening these boundary invariants.
 #WeightStrategy: "static" | "prefer-healthy" | "locality"
 
-#ProviderKind: "simple" | "cloudflare" | "funnel" | "vercel" | "lakebed" | "other"
+#ProviderKind: string & =~"^\\S(.*\\S)?$"
 
 #Realization: "full" | "partial" | "none"
 

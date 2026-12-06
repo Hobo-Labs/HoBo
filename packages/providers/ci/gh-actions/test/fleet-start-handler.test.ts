@@ -12,7 +12,7 @@ import { createStartFenceHandler } from "../src/fleet/start-handler.js";
 
 const secret = "x".repeat(64);
 const executionKey = {
-	githubJob: {
+	workflowJob: {
 		kind: "github-job",
 		accountId: "account",
 		engineId: "gh-actions",
@@ -176,7 +176,7 @@ it("does not bind when the assignment changes before the commit", async () => {
 	const f = fixture();
 	f.lookupAssignment.mockResolvedValueOnce(assignment).mockResolvedValueOnce({
 		...assignment,
-		executionKey: { githubJob: { ...executionKey.githubJob, jobId: "2" } },
+		executionKey: { workflowJob: { ...executionKey.workflowJob, jobId: "2" } },
 	});
 	const response = await f.handle(request(body));
 	expect(response.status).toBe(503);
@@ -191,7 +191,9 @@ it("rolls back a start binding committed by this request when the assignment the
 		.mockResolvedValueOnce(assignment)
 		.mockResolvedValueOnce({
 			...assignment,
-			executionKey: { githubJob: { ...executionKey.githubJob, jobId: "2" } },
+			executionKey: {
+				workflowJob: { ...executionKey.workflowJob, jobId: "2" },
+			},
 		});
 	const response = await f.handle(request(body));
 	expect(response.status).toBe(503);
@@ -207,7 +209,9 @@ it("does not roll back a previously accepted binding when a retry's assignment c
 		.mockResolvedValueOnce(assignment)
 		.mockResolvedValueOnce({
 			...assignment,
-			executionKey: { githubJob: { ...executionKey.githubJob, jobId: "2" } },
+			executionKey: {
+				workflowJob: { ...executionKey.workflowJob, jobId: "2" },
+			},
 		});
 	const response = await f.handle(request(body));
 	expect(response.status).toBe(503);

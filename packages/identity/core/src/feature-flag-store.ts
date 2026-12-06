@@ -67,12 +67,9 @@ export type FlagTargeting = Readonly<{
 
 export type FlagDefinition = Readonly<{
 	key: string;
-	/** Boolean default (migration + simple flags). */
-	defaultValue: boolean;
 	/** 0–100 progressive ramp for boolean treatment (OpenFeature percentage). */
 	percentage: number;
 	suspendedPercentage?: number;
-	enabled: boolean;
 	state: FlagState;
 	/** Named variants (OpenFeature). Values are the resolved flag values. */
 	variants: Readonly<Record<string, FlagValue>>;
@@ -128,10 +125,8 @@ export type DetailEvaluation<T = FlagValue> = Readonly<{
 
 export interface FlagDefinitionInput {
 	readonly key: string;
-	readonly defaultValue?: boolean;
 	readonly percentage?: number;
 	readonly suspendedPercentage?: number;
-	readonly enabled?: boolean;
 	readonly state?: FlagState;
 	readonly variants?: Readonly<Record<string, FlagValue>>;
 	readonly defaultVariant?: string;
@@ -142,6 +137,21 @@ export interface FlagDefinitionInput {
 	readonly autoAbortOnDualFailure?: boolean;
 	readonly metadata?: Readonly<Record<string, string>>;
 }
+
+const definitionFields = {
+	key: true,
+	percentage: true,
+	suspendedPercentage: true,
+	state: true,
+	variants: true,
+	defaultVariant: true,
+	targeting: true,
+	experimentAllocation: true,
+	killSwitch: true,
+	migrationId: true,
+	autoAbortOnDualFailure: true,
+	metadata: true,
+} satisfies Record<keyof FlagDefinitionInput, true>;
 
 /** The shared flag boundary used by local services and replacement adapters. */
 export interface FeatureFlagPort {
@@ -221,36 +231,23 @@ export class FeatureFlagStore implements FeatureFlagPort {
 		return this.define(input);
 	}
 
-	/**
-	 * Define or replace a flag (emits flag.Defined or flag.Changed).
-	 * Backward compatible with migration-harness fields.
-	 */
 	define(input: FlagDefinitionInput): FlagDefinition {
 		const existing = this.flags.get(input.key);
-		const enabled =
-			input.enabled ??
-			(input.state !== undefined
-				? input.state === "ENABLED"
-				: (existing?.enabled ?? true));
-		const state: FlagState = input.state ?? (enabled ? "ENABLED" : "DISABLED");
-		const defaultValue = input.defaultValue ?? existing?.defaultValue ?? false;
-		const variants =
-			input.variants ??
-			existing?.variants ??
-			Object.freeze({
-				// SAFETY: assertion to ` FlagValue, //` is required at this boundary.
-				control: false as FlagValue,
-				// SAFETY: assertion to `FlagValue, //` is required at this boundary.
-				treatment: true as FlagValue,
-				// SAFETY: assertion to `FlagValue, //` is required at this boundary.
-				on: true as FlagValue,
-				// SAFETY: assertion to ` FlagValue, });` is required at this boundary.
-				off: false as FlagValue,
-			});
+		for (const field of Object.keys(input)) {
+			if (!Object.hasOwn(definitionFields, field))
+				throw new TypeError(`Unknown flag definition field: ${field}`);
+		}
+		if (
+			input.state !== undefined &&
+			input.state !== "ENABLED" &&
+			input.state !== "DISABLED"
+		)
+			throw new TypeError("Flag state must be ENABLED or DISABLED");
+		const state = input.state ?? existing?.state ?? "ENABLED";
+		const variants = input.variants ??
+			existing?.variants ?? { control: false, treatment: true };
 		const defaultVariant =
-			input.defaultVariant ??
-			existing?.defaultVariant ??
-			(defaultValue ? "treatment" : "control");
+			input.defaultVariant ?? existing?.defaultVariant ?? "control";
 		const allocation =
 			input.experimentAllocation === undefined
 				? existing?.experimentAllocation
@@ -304,7 +301,7 @@ export class FeatureFlagStore implements FeatureFlagPort {
 						(existing?.killSwitch
 							? existing.suspendedPercentage
 							: existing?.percentage) ??
-						(enabled ? 100 : 0),
+						(state === "ENABLED" ? 100 : 0),
 				)
 			: undefined;
 		const percentage = killed
@@ -313,16 +310,14 @@ export class FeatureFlagStore implements FeatureFlagPort {
 				(existing?.killSwitch
 					? (existing.suspendedPercentage ?? existing.percentage)
 					: existing?.percentage) ??
-				(enabled ? 100 : 0));
+				(state === "ENABLED" ? 100 : 0));
 
 		const def: FlagDefinition = Object.freeze({
 			key: input.key,
-			defaultValue,
 			percentage,
 			...(suspendedPercentage === undefined
 				? undefined
 				: { suspendedPercentage }),
-			enabled: state === "ENABLED" && enabled,
 			state,
 			variants: Object.freeze({ ...variants }),
 			defaultVariant,
@@ -362,12 +357,10 @@ export class FeatureFlagStore implements FeatureFlagPort {
 				time: t,
 				data: Object.freeze({
 					key: def.key,
-					defaultValue: def.defaultValue,
 					percentage: def.percentage,
 					...(def.suspendedPercentage === undefined
 						? undefined
 						: { suspendedPercentage: def.suspendedPercentage }),
-					enabled: def.enabled,
 					state: def.state,
 					defaultVariant: def.defaultVariant,
 					killSwitch: def.killSwitch,
@@ -392,7 +385,16 @@ export class FeatureFlagStore implements FeatureFlagPort {
 	loadDefinitions(
 		defs: readonly FlagDefinitionInput[],
 	): readonly FlagDefinition[] {
-		return Object.freeze(defs.map((d) => this.define(d)));
+		return Object.freeze(
+			defs.map((d) => {
+				const {
+					seq: _seq,
+					updatedAt: _updatedAt,
+					...input
+				} = d as FlagDefinition;
+				return this.define(input);
+			}),
+		);
 	}
 
 	/**
@@ -432,7 +434,7 @@ export class FeatureFlagStore implements FeatureFlagPort {
 		const contextDigest = digestContext(context);
 		const contextBinding = flagContextBinding(context);
 
-		if (!def || def.state === "DISABLED" || !def.enabled) {
+		if (!def || def.state === "DISABLED") {
 			const evaluation: DetailEvaluation = Object.freeze({
 				flagKey: key,
 				value: defaultValue,
@@ -471,47 +473,46 @@ export class FeatureFlagStore implements FeatureFlagPort {
 			return evaluation;
 		}
 
-		if (def.killSwitch) {
-			const variant = def.defaultVariant;
-			const value = def.variants[variant] ?? def.defaultValue;
+		const resolve = (
+			requested: string,
+			reason: FlagEvaluation["reason"],
+		): DetailEvaluation => {
+			const matched = Object.hasOwn(def.variants, requested);
+			const variant = matched ? requested : def.defaultVariant;
+			const value = Object.hasOwn(def.variants, variant)
+				? def.variants[variant]
+				: undefined;
 			const evaluation: DetailEvaluation = Object.freeze({
 				flagKey: key,
-				value,
-				variant,
-				reason: "kill-switch",
-				rulesetSeq: this.rulesetSeq,
+				value: value ?? defaultValue,
+				variant: value === undefined ? "default" : variant,
+				reason:
+					value === undefined
+						? "fail-safe-default"
+						: matched
+							? reason
+							: "default",
+				rulesetSeq: def.killSwitch ? this.rulesetSeq : def.seq,
 				contextDigest,
 				contextBinding,
 			});
 			this.sampleEval(evaluation);
 			return evaluation;
-		}
+		};
 
-		// Attribute rules first
-		if (def.targeting?.rules) {
-			const attrs = context.attributes ?? {};
-			for (const rule of def.targeting.rules) {
-				if (attrs[rule.attribute] === rule.equals) {
-					const value = def.variants[rule.variant] ?? def.defaultValue;
-					const evaluation: DetailEvaluation = Object.freeze({
-						flagKey: key,
-						value,
-						variant: rule.variant,
-						reason: "targeting-match",
-						rulesetSeq: def.seq,
-						contextDigest,
-						contextBinding,
-					});
-					this.sampleEval(evaluation);
-					return evaluation;
-				}
+		if (def.killSwitch) return resolve(def.defaultVariant, "kill-switch");
+
+		for (const rule of def.targeting?.rules ?? []) {
+			if (context.attributes?.[rule.attribute] === rule.equals) {
+				return resolve(rule.variant, "targeting-match");
 			}
 		}
-
 		if (def.experimentAllocation !== undefined) {
+			const allocation = def.experimentAllocation;
+			const subject = experimentSubjectKey(def, context);
 			const gateKey =
-				def.experimentAllocation.strategy === "fractional"
-					? experimentSubjectKey(def, context)
+				allocation.strategy === "fractional"
+					? subject
 					: stickyKeyFromContext(
 							context,
 							def.targeting?.stickyKey
@@ -520,104 +521,34 @@ export class FeatureFlagStore implements FeatureFlagPort {
 							def.targeting?.stickyKey,
 						);
 			const gate =
-				def.experimentAllocation.strategy === "fractional"
-					? experimentRampBucket(def.experimentAllocation, gateKey)
+				allocation.strategy === "fractional"
+					? experimentRampBucket(allocation, gateKey)
 					: bucket(gateKey);
-			const inCohort = gate < def.percentage;
-			const variant = inCohort
-				? pickExperimentVariant(
-						def.experimentAllocation,
-						experimentSubjectKey(def, context),
-					)
-				: def.variants.control !== undefined
-					? "control"
-					: def.variants.off !== undefined
-						? "off"
-						: def.defaultVariant;
-			const evaluation: DetailEvaluation = Object.freeze({
-				flagKey: key,
-				value: def.variants[variant] ?? def.defaultValue,
-				variant,
-				reason: inCohort ? "split" : "default",
-				rulesetSeq: def.seq,
-				contextDigest,
-				contextBinding,
-			});
-			this.sampleEval(evaluation);
-			return evaluation;
+			return gate < def.percentage
+				? resolve(pickExperimentVariant(allocation, subject), "split")
+				: resolve(def.defaultVariant, "default");
 		}
 
-		// Fractional multi-variant split
 		if (def.targeting?.fractional) {
 			const sticky = stickyKeyFromContext(
 				context,
 				def.targeting.fractional.key,
 				def.targeting.stickyKey,
 			);
-			const variant = pickFractionalVariant(
-				sticky,
-				def.targeting.fractional.variants,
+			return resolve(
+				pickFractionalVariant(sticky, def.targeting.fractional.variants),
+				"split",
 			);
-			const value = def.variants[variant] ?? def.defaultValue;
-			const evaluation: DetailEvaluation = Object.freeze({
-				flagKey: key,
-				value,
-				variant,
-				reason: "split",
-				rulesetSeq: def.seq,
-				contextDigest,
-				contextBinding,
-			});
-			this.sampleEval(evaluation);
-			return evaluation;
 		}
-
-		// Boolean percentage ramp (migration + simple canary)
+		const stickyKey = def.targeting?.stickyKey;
 		const sticky = stickyKeyFromContext(
 			context,
-			def.targeting?.stickyKey ? [def.targeting.stickyKey] : ["targetingKey"],
-			def.targeting?.stickyKey,
+			[stickyKey ?? "targetingKey"],
+			stickyKey,
 		);
-		const inCohort = bucket(sticky) < def.percentage;
-		if (inCohort) {
-			const treatment =
-				def.variants.treatment !== undefined
-					? "treatment"
-					: def.variants.on !== undefined
-						? "on"
-						: def.defaultVariant;
-			const value = def.variants[treatment] ?? true;
-			const evaluation: DetailEvaluation = Object.freeze({
-				flagKey: key,
-				value,
-				variant: treatment,
-				reason: "targeting-match",
-				rulesetSeq: def.seq,
-				contextDigest,
-				contextBinding,
-			});
-			this.sampleEval(evaluation);
-			return evaluation;
-		}
-
-		const control =
-			def.variants.control !== undefined
-				? "control"
-				: def.variants.off !== undefined
-					? "off"
-					: def.defaultVariant;
-		const value = def.variants[control] ?? def.defaultValue;
-		const evaluation: DetailEvaluation = Object.freeze({
-			flagKey: key,
-			value,
-			variant: control,
-			reason: "default",
-			rulesetSeq: def.seq,
-			contextDigest,
-			contextBinding,
-		});
-		this.sampleEval(evaluation);
-		return evaluation;
+		return bucket(sticky) < def.percentage
+			? resolve("treatment", "targeting-match")
+			: resolve("control", "default");
 	}
 
 	/**
@@ -634,11 +565,9 @@ export class FeatureFlagStore implements FeatureFlagPort {
 		const def = this.define({
 			key,
 			killSwitch: true,
-			enabled: existing.enabled,
 			state: existing.state,
 			defaultVariant: existing.defaultVariant,
 			variants: existing.variants,
-			defaultValue: existing.defaultValue,
 			...(existing.migrationId !== undefined
 				? { migrationId: existing.migrationId }
 				: undefined),
@@ -667,11 +596,9 @@ export class FeatureFlagStore implements FeatureFlagPort {
 		return this.define({
 			key,
 			killSwitch: false,
-			enabled: existing.enabled,
 			state: existing.state,
 			defaultVariant: existing.defaultVariant,
 			variants: existing.variants,
-			defaultValue: existing.defaultValue,
 			...(existing.migrationId !== undefined
 				? { migrationId: existing.migrationId }
 				: undefined),

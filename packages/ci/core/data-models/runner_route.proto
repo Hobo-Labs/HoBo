@@ -1,14 +1,8 @@
 syntax = "proto3";
 package hobo.ci;
 
-// One step of a runner order. `key` is `fleet` (the HoBo isolated fleet),
-// `machine` (a connected machine or an adopted self-hosted runner), `github`
-// (GitHub-hosted) or a hosted provider id. A limit of zero means the step has
-// none.
 message RunnerOrderStep {
   string key = 1;
-  // `github` only: use it while the account is under this share of the
-  // Actions minutes its plan includes.
   uint32 minutes_limit_percent = 2;
   // Hosted providers only: use it while the account has spent less than this
   // many whole US dollars on it this calendar month.

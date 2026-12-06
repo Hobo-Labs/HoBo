@@ -16,7 +16,7 @@ Live public probes fail closed: unsigned `GET /apps/appregister` must be HTTP â‰
 | Export | What it is |
 |---|---|
 | `fluxResolverRegistry(options?)` | Registry with `flux.app/v1` (`src/app-resolver.ts`): reads `GET /apps/appspecifications/{name}` and `GET /apps/location/{name}` on `api.runonflux.io`, adopts an app whose owner and digest-pinned compose images match, and reports ready only when enough distinct nodes run it. It never registers, updates or removes an app: each needs the owner's wallet signature. Optional `metrics` + `nowMs` emit `hobo.cd.resolver.*`. |
-| `FLUX_TRAFFIC_ROUTING_PROFILE` | Kind `other`; only `inprocess.weighted` (FluxOS balances instances evenly; one app runs one image set). |
+| `FLUX_TRAFFIC_ROUTING_PROFILE` | Provider `flux`; only `inprocess.weighted` (FluxOS balances instances evenly; one app runs one image set). |
 | `FLUX_TRAFFIC_ROUTING_ABSENT` | Every other portable offering, with its reason (ADR-0144). |
 | `FLUX_HOSTING_COVERAGE` | The I14 document; protobuf `data-models/hosting_coverage.proto`, CUE `#HostingCoverage`. |
 | `fluxProductRefusal(productId)` | Typed `RESOLVER_PRODUCT_UNSUPPORTED` for `flux.orbit-git/v1` (Orbit rebuilds from Git on the node, which breaks promote-never-rebuild). |

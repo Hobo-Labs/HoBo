@@ -32,6 +32,22 @@ const manifest = parseManifest({
 		},
 	},
 });
+function scopedBudget(limitMicros = 1000, periodId = "month") {
+	return {
+		schemaVersion: "hobo.budget-policy/v1",
+		tenantId: "tenant",
+		budgetId: "hosting",
+		periodId,
+		revision: "r1",
+		workloads: ["hosting"],
+		currency: "USD",
+		limitMicros,
+		objective: "maximize-credits",
+		enforcement: "strict",
+		periodKind: "manual",
+		constraints: [],
+	};
+}
 function evidence(): HostingPlanningInput {
 	return {
 		nowMs: 1000,
@@ -74,8 +90,6 @@ function evidence(): HostingPlanningInput {
 				entitlementId: "",
 				minimumQuantity: 0,
 				roundUpQuantity: false,
-				fixedCostMicros: 0,
-				transitionCostMicros: 0,
 			},
 		],
 		usages: [
@@ -181,9 +195,6 @@ describe("gateway financial admission boundary", () => {
 	});
 
 	it.each([
-		{ policy: { budget: null } },
-		{ policy: { budget: [] } },
-		{ policy: { budget: "monthly" } },
 		{ policy: { costAvailabilityProfile: null } },
 		{ policy: { costAvailabilityProfile: [] } },
 		{ policy: { costAvailabilityProfile: "cheap" } },
@@ -204,11 +215,16 @@ describe("gateway financial admission boundary", () => {
 	});
 	it("enforces authored ceilings, accounting periods and per-action caps before reservation", async () => {
 		for (const policy of [
-			{ budget: { hardLimitUsd: 0.0005 } },
-			{ budget: { hardLimitUsd: 0.001, period: "monthly" } },
+			{ budgetPolicy: scopedBudget(500) },
+			{ budgetPolicy: scopedBudget(1000, "different-period") },
 			{ spendCapUsd: 0.0005 },
 		]) {
-			const fx = fixtures();
+			const input = evidence();
+			const fx = fixtures(
+				policy.budgetPolicy
+					? { ...input, budgetPolicy: policy.budgetPolicy }
+					: input,
+			);
 			const result = await deploy(
 				fx.deps,
 				{
@@ -229,7 +245,7 @@ describe("gateway financial admission boundary", () => {
 				deploymentId: "no-budget-id",
 				bindle: parseManifest({
 					...manifest.value,
-					policy: { budget: { hardLimitUsd: 1 } },
+					policy: { budgetPolicy: scopedBudget() },
 				}),
 			},
 			context,

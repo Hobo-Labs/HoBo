@@ -99,9 +99,8 @@ still need `choose_secret_store`. Refusals: `HOBO_RELAY_LOGIN_UNREACHABLE`,
 `login` tool, `HOBO_RELAY_LOGIN_USE_MCP_TOOL`.
 
 In HoBo MCP, `relay_login` asks the owner for the relay address in a host form,
-or on HoBo's sealed owner page when the host shows no forms (`relay_login` again
-with the page's `sealed` text), then shows the GitHub code in a second host form
-or on a confirmation page the agent publishes. Its results carry a status only,
+then shows the GitHub code in a second host form; a host without form elicitation
+gets `secure-form-unavailable`. Its results carry a status only,
 never the address, the code or the session. `hobo ci` and `hobo cd` verbs in that
 server resolve through the relay session while no store session is established
 for the project (`withRelaySession` in `src/owner-store-session.ts`); `doctor`
@@ -155,7 +154,7 @@ that exits first, or does not start within `HOBO_CI_WORKER_START_TIMEOUT_MS`
 The relay shuts down gracefully on SIGINT/SIGTERM.
 
 When `.hobo/ci.json` has an `agent` block, `hobo ci serve` also starts the
-[CI agent](../../packages/ci/agent/README.md) beside the relay: it plans the merge queue
+[CI agent](../../packages/providers/ci/queue-agent/README.md) beside the relay: it plans the merge queue
 and resolves merge conflicts with the configured model, in the mode the block
 sets (`observe` writes nothing to GitHub). The agent keeps its journal and
 clones under `<HOBO_HOME>/ci/serve/agent`, and reads each model credential
@@ -646,16 +645,16 @@ Secrets never pass through HoBo:
 
 ## Deploying the hosted relay with HoBo
 
-`hobo ci deploy` deploys the hosted relay (`packages/providers/ci/vercel`, declared as a
+`hobo ci deploy` deploys the hosted relay (`apps/relay`, declared as a
 HoBo app in its `src/bindle.ts`) to Vercel from a git ref. Where it goes comes
-from the relay's Yard, `packages/providers/ci/vercel/deploy/yard.ts` (ADR-0179 phase 6):
+from the relay's Yard, `apps/relay/deploy/yard.ts` (ADR-0179 phase 6):
 the Yard names the provider, the project and repository, and the binding rows;
 the target names a Camp (`production` or `preview`), and the rows that Camp
 requires project the non-secret settings. Run it in the relay's project
-directory or pass `--cwd packages/providers/ci/vercel`:
+directory or pass `--cwd apps/relay`:
 
 ```sh
-hobo ci deploy --cwd packages/providers/ci/vercel --ref main --team team_… --dry-run
+hobo ci deploy --cwd apps/relay --ref main --team team_… --dry-run
 ```
 
 `--dry-run` prints the placement, the chosen bindings and every request it
@@ -678,7 +677,7 @@ qualify, so it is refused, in a dry run too, with
 `HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT`:
 
 ```sh
-hobo ci deploy --cwd packages/providers/ci/vercel --ref main --sha <commit> \
+hobo ci deploy --cwd apps/relay --ref main --sha <commit> \
   --target production --build prebuilt --provision --wait --dry-run
 ```
 
@@ -703,7 +702,7 @@ shared preview origin cannot substitute for that attestation. Protected probing
 is enabled by `HOBO_CI_RELAY_PREVIEW_PROBE_OIDC=true`, and
 `HOBO_CI_RELAY_STAGED_PRODUCTION=true` uses the same probe on a staged
 production deployment before promoting it ([staged
-production](../../packages/providers/ci/vercel/README.md#deploying-the-relay-with-hobo)). Each opt-in
+production](../../apps/relay/README.md#deploying-the-relay-with-hobo)). Each opt-in
 accepts only `true` or `false` when its path is used; a malformed value does not
 reject a dry run or an unrelated deploy path. The
 token is minted only inside a GitHub Actions job, so from an owner store session
@@ -715,7 +714,7 @@ not durably fence it across lease expiry, processes or restarts; inspect the
 provider and CD journal to establish its outcome before another deploy.
 
 Production deploys only through HoBo with the owner's store session (the
-[relay bootstrap](../../packages/providers/ci/vercel/BOOTSTRAP.md) gives the two commands):
+[relay bootstrap](../../apps/relay/BOOTSTRAP.md) gives the two commands):
 `hobo ci deploy` run where HoBo MCP's `choose_secret_store` established the
 session, or `hobo ci up`, which hands the same session to the deploy. Without
 a session the deploy refuses with `HOBO_CI_SECRET_STORE_SESSION_REQUIRED`
@@ -725,7 +724,7 @@ the `app-credentials` job `app-credentials.yml` calls. A relay left behind its
 sources does not go unnoticed: the [CI health monitor](../../docs/ci/health-monitor.md)
 raises H11 when the commit the relay's `/healthz` serves lags a later commit
 on the default branch that touched the relay's sources. See
-[`CONFIG-SERVICE.md`](../../packages/providers/ci/vercel/CONFIG-SERVICE.md#the-deploy-workflow-on-main)
+[`CONFIG-SERVICE.md`](../../apps/relay/CONFIG-SERVICE.md#the-deploy-workflow-on-main)
 and [the README](README.md) for the plan record and its gates. It has been
 exercised against fakes only; a live deploy from an owner session is the
 evidence still owed.
@@ -738,7 +737,7 @@ HoBo routes `secrets.config-service/v1` when the deployment runs, provisions
 the store, and hands it to the owner through a HoBo claim:
 
 ```sh
-cd packages/providers/ci/vercel
+cd apps/relay
 hobo ci secret-store plan --json --fleet-host https://<fresh Infisical on the fleet>
 hobo ci secret-store provision --team team_… --vercel-team-slug <slug> \
   --vercel-project-id prj_… --fleet-host https://… --owner-email <owner>
@@ -791,15 +790,15 @@ writer identity: a missing one refuses with
 before:
 
 ```sh
-hobo ci secret-store connect --cwd packages/providers/ci/vercel --repo <owner/name>
-hobo ci secret-store connect --cwd packages/providers/ci/vercel \
+hobo ci secret-store connect --cwd apps/relay --repo <owner/name>
+hobo ci secret-store connect --cwd apps/relay \
   --repo <owner/name> --project-id <hobo-ci> --deploy-project-id <hobo-ci-deploy> \
   --relay-identity-id <hobo-ci-relay> \
   --deploy-identity-id <hobo-ci-writer> \
   --deploy-credential-identity-id <hobo-ci-deploy-reader> --team team_… \
   [--site-url https://<self-hosted Infisical>] [--yes]
-hobo ci secret-store verify --cwd packages/providers/ci/vercel --identity reader --json
-hobo ci secret-store verify --cwd packages/providers/ci/vercel --identity writer --json
+hobo ci secret-store verify --cwd apps/relay --identity reader --json
+hobo ci secret-store verify --cwd apps/relay --identity writer --json
 ```
 
 Before installation or OIDC sign-in,
@@ -940,5 +939,5 @@ tells you to delete the App (`https://github.com/settings/apps/<slug>/advanced`)
 and run it again. The same applies when the converted App fails verification.
 
 Owner setup (projects, identities, roles) is in
-[the relay's config service](../../packages/providers/ci/vercel/CONFIG-SERVICE.md). Tested with
+[the relay's config service](../../apps/relay/CONFIG-SERVICE.md). Tested with
 local fakes of GitHub and Infisical only (`test/ci-app-create.test.ts`).

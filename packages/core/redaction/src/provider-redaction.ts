@@ -15,6 +15,10 @@
  * provider credential shapes.
  */
 
+import {
+	DATABASE_CREDENTIAL_URL,
+	PREFIXED_ACCESS_TOKEN,
+} from "@hobo/secrets-locators/credential-patterns";
 import { anyCase, SECRET_KEY_NAMES } from "./any-case.js";
 import { LOCATOR, LOCATOR_END, LOCATOR_PATH } from "./locator.js";
 /** What a redacted span becomes. */
@@ -106,12 +110,6 @@ export const JWT_PATTERN = redactionPattern(
 	/(?<![\u017F\u212AA-Za-z0-9_-])(?=[\u017F\u212AA-Za-z0-9_-]*\.[\u017F\u212AA-Za-z0-9_-]{10,}\.)(?<lead>(?:[A-Za-z0-9_]*[-\u017F\u212A])*?)ey[\u017F\u212AA-Za-z0-9_-]{10,}\.[\u017F\u212AA-Za-z0-9_-]{10,}\.\S*/gi,
 );
 
-/**
- * A compact JWS with a JSON header, `eyJ`, and three segments of eight
- * characters or more after it (the Kubernetes and browser copies' minimums),
- * searched the same linear way. With JWT_PATTERN it covers both, and a
- * hostname such as `my-eyewear-store.myshopify.com` is neither.
- */
 export const JSON_JWT_PATTERN = redactionPattern(
 	/(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8})(?<lead>(?:[A-Za-z0-9_]*-)*?)eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/gu,
 );
@@ -150,17 +148,13 @@ export const CREDENTIAL_PATTERNS: readonly RedactionPattern[] = Object.freeze([
 	redactionPattern(
 		/\b(?:Basic|Token)\s+(?![Rr]equired\b|[Aa]uthentication\b|[Ee]xpired\b|[Ii]nvalid\b|[Mm]issing\b)(?=[A-Za-z]*[0-9+/._~=-]|[A-Za-z][a-z]*[A-Z])[A-Za-z0-9+/._~-]{8,}={0,2}/gu,
 	),
-	// Connection strings, whole: the password sits in the authority section,
-	// and Prisma Postgres hands out prisma+postgres://…?api_key=…. Found inside
-	// a run too (`…WWWredis://…`), as the provider copies found them.
-	redactionPattern(/(?:prisma\+)?postgres(?:ql)?:\/\/\S+/gi),
+	redactionPattern(DATABASE_CREDENTIAL_URL),
 	redactionPattern(/rediss?:\/\/\S+/gi),
 	redactionPattern(/(?:mysql|mongodb(?:\+srv)?|amqps?):\/\/\S+/gi),
 	// Any other URL with inline credentials, whole, from the start of its run of
 	// scheme characters (`-x-redis://…` from its `-`, as the provider copies'
 	// `\b` took it). It starts only there, so `a.a.a.…` is one search. A user
 	// alone is a credential too: a token is often the user
-	// (`https://ghp_…@github.com/…`), and `Token ://…@host` is one with no scheme.
 	redactionPattern(
 		/(?<![\u017F\u212Aa-z0-9+.-])[\u017F\u212Aa-z0-9+.-]*:\/\/[^\s"':/@]+(?::[^\s"'/@]*)?@\S+/gi,
 	),
@@ -168,7 +162,6 @@ export const CREDENTIAL_PATTERNS: readonly RedactionPattern[] = Object.freeze([
 	redactionPattern(/\/\/[^/\s:@]+:[^/\s:@]+@/gu),
 	redactionPattern(/<password>[^<]+<\/password>/giu),
 	// A secret-named key and its value. The name may be prefixed
-	// (`NETLIFY_AUTH_TOKEN`, `pgpassword`, `x-api-key`), so the match starts
 	// where a run of name characters starts and reads it once. Quotes and
 	// markdown emphasis around the separator (`"token": "…"`, `**Token:** …`)
 	// do not stand in for the value. A locator is a reference, not a secret,
@@ -206,12 +199,7 @@ export const CREDENTIAL_PATTERNS: readonly RedactionPattern[] = Object.freeze([
 			"gu",
 		),
 	),
-	// Prefixed keys: Stripe-style sk_/pk_, GitHub, GitLab, Slack. Like the JWT
-	// shapes it starts where a run starts and takes the run's start before a
-	// `-` with it: starting at the prefix left `AAAA…-` behind, part of the key.
-	redactionPattern(
-		/(?<![\u017F\u212AA-Za-z0-9_-])(?:[A-Za-z0-9_]*[-\u017F\u212A])*?(?:sk|pk|ghp|gho|ghs|glpat|github_pat|xox[abprs])[-_][\u017F\u212AA-Za-z0-9_-]{8,}/gi,
-	),
+	redactionPattern(PREFIXED_ACCESS_TOKEN),
 ]);
 
 /**
@@ -235,12 +223,6 @@ export const SIGNED_JWT_PATTERN = JSON_JWT_PATTERN;
 /** A private key's BEGIN line. */
 export const PRIVATE_KEY_DETECTOR: RegExp = /-----BEGIN[^-]*PRIVATE KEY-----/u;
 
-/**
- * The profile of a provider whose only rule of its own was that any run of
- * twenty or more token characters is a credential (Azure, Cloudflare,
- * DigitalOcean, GCP, Hetzner, Hostinger): that rule as a fallback, searched
- * after the shared shapes. One object, so its tests run once, here.
- */
 export const LONG_TOKEN_RUN_PROFILE: ProviderRedactionProfile = Object.freeze({
 	fallbacks: Object.freeze([redactionPattern(/[A-Za-z0-9_-]{20,}/gu)]),
 });

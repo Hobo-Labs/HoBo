@@ -4,10 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { GET } from "../../pages/examples/yards-deploy.json.js";
-import {
-	composePoolDeploySource,
-	providerImportForTarget,
-} from "./yard-deploy-source-contract.js";
+import { composePoolDeploySource } from "./yard-deploy-source-contract.js";
 import { loadYardDeploySources, yardDeployByTarget } from "./yard-deploy-source.js";
 
 describe("Yard deploy sources", () => {
@@ -24,7 +21,7 @@ describe("Yard deploy sources", () => {
 		expect(contract).not.toContain("node:fs");
 	});
 
-	it("keeps yard deploy surfaces as minimal provider re-exports", async () => {
+	it("keeps yard deploy surfaces as modules that export a Yard", async () => {
 		const sources = await loadYardDeploySources();
 		for (const entry of sources) {
 			expect(entry.source, entry.targetId).not.toMatch(/\bwaspApp\b/u);
@@ -36,8 +33,7 @@ describe("Yard deploy sources", () => {
 			expect(entry.source, entry.targetId).not.toMatch(/\bstationBootstrap\b/u);
 			expect(entry.source, entry.targetId).not.toMatch(/\bcapabilities\s*:/u);
 			expect(entry.source, entry.targetId).not.toMatch(/\bresourceClass\s*:/u);
-			expect(entry.source, entry.targetId).toMatch(/export\s*\{/u);
-			expect(entry.source, entry.targetId).toMatch(/\bas default\b/u);
+			expect(entry.source, entry.targetId).toContain("export default");
 		}
 	});
 
@@ -47,39 +43,34 @@ describe("Yard deploy sources", () => {
 		expect(map.has("cloudflare")).toBe(true);
 		expect(map.has("railway")).toBe(false);
 		expect(map.has("vercel")).toBe(false);
-		expect(map.get("cloudflare")?.source).toContain("@hobo/cloud-cloudflare");
+		expect(map.get("cloudflare")?.source).toContain("@hobo/yard-cloudflare");
 		expect(map.get("netlify")?.source).toContain("@hobo/cloud-netlify");
 	});
 
-	it("maps Pool targets to provider extension package imports", () => {
-		expect(providerImportForTarget("cloudflare")).toEqual({
-			packageName: "@hobo/cloud-cloudflare",
-			exportName: "cloudflare",
-		});
-		expect(providerImportForTarget("browser-wasm")).toEqual({
-			packageName: "@hobo/cloud-browser-wasm",
-			exportName: "browserWasm",
-		});
-	});
-
-	it("synthesizes station({ yards }) authoring for the provision plan", () => {
+	it("imports each registered module even when the target and package names differ", () => {
 		const composed = composePoolDeploySource({
 			provision: [
-				{ target: { id: "browser-wasm" } },
-				{ target: { id: "cloudflare" } },
+				{ target: { id: "campus" } },
+				{ target: { id: "overflow" } },
+				{ target: { id: "campus" } },
+			],
+			yards: [
+				{ targetId: "campus", moduleSpecifier: "@example/compute/production" },
+				{ targetId: "overflow", moduleSpecifier: "./yards/overflow.deploy.js" },
 			],
 		});
 		expect(composed.pathLabel).toBe("examples/try-site/station.deploy.ts");
-		expect(composed.source).toContain('import { station } from "@hobo/stations"');
-		expect(composed.source).toContain(
-			'import { browserWasm } from "@hobo/cloud-browser-wasm"',
-		);
-		expect(composed.source).toContain(
-			'import { cloudflare } from "@hobo/cloud-cloudflare"',
-		);
-		expect(composed.source).toContain("yards: [browserWasm, cloudflare]");
-		expect(composed.source).not.toMatch(/\bcapabilities\b/u);
-		expect(composed.source).not.toMatch(/\bstationBootstrap\b/u);
+		expect(composed.source).toContain('import { defineStation } from "@hobo/stations/yard"');
+		expect(composed.source).toContain('import yard1 from "@example/compute/production"');
+		expect(composed.source).toContain('import yard2 from "./yards/overflow.deploy.js"');
+		expect(composed.source).toContain("yards: [yard1, yard2]");
+		expect(composed.source).not.toContain("yard3");
+	});
+
+	it("requires a registered module for every target in the provision plan", () => {
+		expect(() => composePoolDeploySource({ provision: [{ target: { id: "unknown" } }], yards: [] }))
+			.toThrow(/No Yard module registered/u);
+		expect(composePoolDeploySource({ provision: [], yards: [] }).source).toContain("Select a Yard");
 	});
 
 	it("prerenders yards-deploy.json for the console", async () => {

@@ -27,7 +27,7 @@
       "kind": "resource-factory",
       "signature": "kv(name: string): ResourceHandle<\"kv\", \"delete\" | \"get\" | \"set\">",
       "portRef": [
-        "wasi:keyvalue"
+        "hobo:keyvalue"
       ],
       "allowVerbs": [
         "get",
@@ -721,9 +721,9 @@
       "signature": "const WEBAPP_OPTION: \"webapp\""
     },
     {
-      "name": "WASP_WEBAPP_METADATA",
+      "name": "WEBAPP_META",
       "kind": "webapp-metadata-symbol",
-      "signature": "const WASP_WEBAPP_METADATA: symbol"
+      "signature": "const WEBAPP_META: symbol"
     },
     {
       "name": "webAppAnnotationFromBinding",

@@ -181,7 +181,7 @@ const DATA: readonly CapabilityProfileDescriptor[] = [
 		primitive: "data",
 		displayName: "Relational database",
 		description:
-			"SQL tables, schema/DDL, and transactions. Satisfied by SQLite-class, D1, MySQL, or PostgreSQL implementations.",
+			"SQL tables, schema/DDL, and transactions. Satisfied by SQLite, MySQL or PostgreSQL implementations.",
 		features: [
 			bool("jsonDocuments", "Stores and queries JSON document columns."),
 			bool("preparedStatements", "Supports server-side prepared statements."),
@@ -197,7 +197,7 @@ const DATA: readonly CapabilityProfileDescriptor[] = [
 		primitive: "data",
 		displayName: "PostgreSQL",
 		description:
-			"Actual PostgreSQL wire protocol and behaviour. Cloudflare D1 satisfies data.relational/v1 but never this profile.",
+			"The PostgreSQL wire protocol and behaviour. A different relational engine satisfies the parent profile.",
 		refines: ["data.relational/v1"],
 		features: [
 			{
@@ -316,7 +316,7 @@ const DATA: readonly CapabilityProfileDescriptor[] = [
 		primitive: "data",
 		displayName: "Wide-column store",
 		description:
-			"Row-keyed sparse columns at scale: a partition key selects a row, columns within it are addressed individually, and the column set varies per row. DynamoDB, Bigtable and Cassandra-class engines.",
+			"Row-keyed sparse columns at scale: a partition key selects a row, columns within it are addressed individually, and the column set varies per row.",
 		refines: ["data.nosql/v1"],
 		features: [
 			bool("secondaryIndexes", "Supports secondary indexes."),
@@ -344,18 +344,6 @@ const DATA: readonly CapabilityProfileDescriptor[] = [
 		requires: ["data.postgres/v1"],
 		sourceRefs: [
 			{ url: "https://github.com/pgvector/pgvector", checkedAt: CHECKED },
-		],
-	}),
-	profile({
-		id: "data.convex/v1",
-		primitive: "data",
-		displayName: "Convex backend",
-		description:
-			"A Convex application backend: documents, HTTP actions, realtime WebSockets, scheduled work, and file storage over the Convex protocol. Not a generic SQL or document store.",
-		refines: ["data.document/v1"],
-		maturity: "preview",
-		sourceRefs: [
-			{ url: "https://docs.convex.dev/self-hosting", checkedAt: CHECKED },
 		],
 	}),
 ];

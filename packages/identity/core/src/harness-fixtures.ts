@@ -29,7 +29,6 @@ export function createContractAssertedHarnessFixtures(input?: {
 		key: "example-feature",
 		state: "ENABLED",
 		percentage: 50,
-		defaultValue: false,
 		variants: { control: false, treatment: true },
 		defaultVariant: "control",
 		targeting: {

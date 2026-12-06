@@ -12,10 +12,8 @@ import {
 	signMachineAdvert,
 } from "@hobo/ci-core";
 import { SqliteMachineRegistry } from "@hobo/ci-core/runner-order/machine-registry-sqlite";
-import {
-	InMemoryMachineRegistry,
-	testMachineAdvert,
-} from "@hobo/ci-core/runner-order/testing";
+import { InMemoryMachineRegistry } from "@hobo/ci-core/runner-order/testing";
+import { testMachineAdvert } from "@hobo/ci-gh-actions/runner-order-testing";
 import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";

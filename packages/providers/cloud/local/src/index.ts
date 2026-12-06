@@ -26,7 +26,7 @@ export {
 	type LocalResourceDefinition,
 	type LocalResourceSemantics,
 	type PlacementConstraint,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA,
 	type RemediationHint,
 	semanticsToSelectionCandidate,
 } from "./resource-definition.js";

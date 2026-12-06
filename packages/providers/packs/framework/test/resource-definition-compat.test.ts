@@ -1,26 +1,15 @@
-/**
- * The projection is only useful if the real catalog accepts it.
- *
- * `@hobo/cloud` is a dev dependency here, not a runtime one: the framework
- * publishes a structural projection rather than importing the catalog package,
- * so a pack can be described without pulling the control plane in. This test is
- * what keeps that structural claim honest — it assigns the projection to the
- * real `ResourceDefinitionSemantics`, runs the real
- * `parseResourceDefinitionVNext` over it, and re-derives a candidate with the
- * real `toSelectionCandidate`. If either type drifts, this file stops compiling.
- */
 import assert from "node:assert/strict";
 import {
-	parseResourceDefinitionVNext,
-	RESOURCE_DEFINITION_VNEXT_SCHEMA,
+	parseProfileDefinition,
+	RESOURCE_DEFINITION_SCHEMA,
+	type ResourceDefinition,
 	type ResourceDefinitionSemantics,
-	type ResourceDefinitionVNext,
 	toSelectionCandidate,
 } from "@hobo/control-plane";
 import { describe, it } from "vitest";
 
 import {
-	RESOURCE_DEFINITION_VNEXT_SCHEMA as FRAMEWORK_SCHEMA,
+	RESOURCE_DEFINITION_SCHEMA as FRAMEWORK_SCHEMA,
 	type PackSemanticsOptions,
 	parsePackManifest,
 	toPackResourceSemantics,
@@ -54,7 +43,7 @@ const OPTIONS: PackSemanticsOptions = {
 
 function definitionFor(
 	semantics: ResourceDefinitionSemantics,
-): ResourceDefinitionVNext {
+): ResourceDefinition {
 	return {
 		id: OPTIONS.definitionId,
 		providerId: OPTIONS.providerId,
@@ -76,9 +65,9 @@ describe("pack semantics against the real catalog types", () => {
 			verified,
 			OPTIONS,
 		);
-		assert.equal(semantics.schemaVersion, RESOURCE_DEFINITION_VNEXT_SCHEMA);
-		assert.equal(FRAMEWORK_SCHEMA, RESOURCE_DEFINITION_VNEXT_SCHEMA);
-		const definition = parseResourceDefinitionVNext(definitionFor(semantics));
+		assert.equal(semantics.schemaVersion, RESOURCE_DEFINITION_SCHEMA);
+		assert.equal(FRAMEWORK_SCHEMA, RESOURCE_DEFINITION_SCHEMA);
+		const definition = parseProfileDefinition(definitionFor(semantics));
 		assert.equal(definition.semantics?.productId, "pack.example.oci/v1");
 	});
 

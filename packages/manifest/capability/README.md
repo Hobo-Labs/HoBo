@@ -59,24 +59,9 @@ distinction unless you ask for presence explicitly. Two rules follow:
 - optional *repeated* fields are wrapped in `StringList`, because a bare
   `repeated` cannot tell an absent list from an empty one.
 
-The second rule is not hygiene. Every descriptor in the first-party catalog
-omits `enumValues` — no profile declares an `enum` valueKind. The registry
-digest is computed with `JSON.stringify`, which omits an `undefined` property
-and emits `[]` for an empty array. So a bare `repeated string enum_values`
-would decode all sixty descriptors' absent `enumValues` as `[]` and move the
-digest:
+The profile registry hashes a canonical representation of its descriptors. A feature with no declared `enumValues` omits that property from the hash input. Serializing it as an empty array would change the catalog digest.
 
-```
-with StringList (correct)  sha256:4ad6cb0f734c95599f3863736d8da56eae97f43534e257af11f9ed7beb1480ca
-with bare repeated         sha256:f9bc1245949ca12f026dda5677f16168f36903cf3349bfe3e89a09aada87a636
-```
-
-The first value is what twelve committed golden offers under
-`packages/manifest/recipes/test/golden/` carry as `profileRegistryDigest`, and it is
-what `test/round-trip.test.ts` asserts — after a full trip through the wire.
-The second is measured, not argued: a test pins it, so deleting the wrapper
-fails something that explains itself rather than producing sixty mysterious
-mismatches.
+The neutral catalog’s round-trip test pins its digest before encoding and after decoding. It also checks that materializing missing lists changes the digest. The recipe tests check each golden offer against its own registry, which includes profiles supplied by the configured providers. [Capability round-trip tests](test/round-trip.test.ts) · [Recipe offer tests](../recipes/test/golden.test.ts)
 
 ## A shape that does not survive byte-identically, and why that is correct
 
@@ -167,10 +152,7 @@ Where each of those responsibilities actually lives:
   projects resolutions into plans; the catalog side of that read model is
   `@hobo/manifest-profiles`'s registry, which is rebuilt in memory from the
   descriptors this package publishes rather than being read out of a store.
-- **Snapshot.** The closest thing here is the profile registry digest
-  (`sha256:34d2dba5…`), which is a content digest a consumer pins — a snapshot of
-  *identity*, not of accumulated state. It is recomputed from the catalog every
-  time and is never restored from.
+- **Snapshot.** Consumers pin the digest of the profile registry they compose. The registry recomputes that digest from its descriptors each time it is built.
 
 If this package ever grows a mutable catalog — profiles registered at runtime
 rather than compiled in — that changes, and the registration would become the

@@ -69,6 +69,7 @@
  *     (`YARD_BINDING_PRODUCT_UNKNOWN`), not here.
  */
 
+import { type AwsCredentials, signAwsRequest } from "@hobo/aws-sigv4";
 import {
 	createResolverRegistry,
 	type HttpTransport,
@@ -82,7 +83,6 @@ import {
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
-import { type AwsCredentials, signAwsRequest } from "@hobo/core/aws-sigv4";
 import {
 	createProviderRedactor,
 	LONG_TOKEN_RUN_PROFILE,

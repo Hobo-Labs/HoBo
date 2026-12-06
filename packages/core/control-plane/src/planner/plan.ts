@@ -22,8 +22,10 @@ import {
 	type ResourceIntent,
 	type ResourcePlan,
 } from "../plan-types.js";
-import type { PlannerRegistry } from "../registry/catalog.js";
-import type { ResourceDefinitionVNext } from "../registry/resource-definition-vnext.js";
+import type {
+	PlannerRegistry,
+	ResourceDefinition,
+} from "../registry/catalog.js";
 import {
 	createHostingPlanningPass,
 	type HostingPlanCommitment,
@@ -31,7 +33,7 @@ import {
 	type HostingPlanningInput,
 	manifestHostingPolicy,
 } from "./hosting-budget.js";
-import { matchResource } from "./matching.js";
+import { matchResource, placementObjectiveProblem } from "./matching.js";
 import { emptyPlacementContext } from "./placement.js";
 import {
 	matchCapabilityRequirement,
@@ -42,9 +44,11 @@ import {
 export interface PlanBindingAuthority {
 	readonly yard: YardBindingContext;
 	readonly profiles: CapabilityProfileRegistry;
-	readonly definitions: readonly ResourceDefinitionVNext[];
+
+	readonly definitions: readonly ResourceDefinition[];
 	readonly policy: TrustPolicy;
 	readonly nowMs: number;
+
 	readonly requirements: Readonly<Record<string, CapabilityRequirement>>;
 	readonly consumableBindingProfiles?: readonly string[];
 }
@@ -76,6 +80,7 @@ export interface PlanConfig {
 	objective?: string;
 	region?: string;
 	placement?: Record<string, PlacementCriteria>;
+
 	binding?: PlanBindingAuthority;
 	hostingBudget?: HostingPlanningInput;
 	unavailableProviders?: readonly string[];
@@ -162,6 +167,17 @@ export function plan(
 		authored.budgetPolicy?.objective ??
 		pinnedPolicy?.objective ??
 		"min-cost";
+	const unsupported = placementObjectiveProblem(
+		objective,
+		config.hostingBudget !== undefined,
+	);
+	if (unsupported)
+		return {
+			ok: false,
+			deploymentId: config.deploymentId,
+			reason: unsupported.remediation,
+			remediations: [unsupported],
+		};
 	const lowerOptions: LowerOptions = { objective };
 	if (config.region !== undefined) lowerOptions.region = config.region;
 	const intents = lowerManifest(bindle, lowerOptions);
@@ -231,10 +247,7 @@ export function plan(
 					"trusted financial evidence does not pin the authored shared budget policy",
 				);
 			const policy = authored.budgetPolicy ?? pinnedPolicy;
-			if (
-				policy &&
-				(objective === "cost" ? "min-cost" : objective) !== policy.objective
-			)
+			if (policy && objective !== policy.objective)
 				throw new HostingPlanningError(
 					"requested objective conflicts with the shared budget policy",
 				);
@@ -245,13 +258,6 @@ export function plan(
 			)
 				throw new HostingPlanningError(
 					"resolved budget widens the authored hard ceiling",
-				);
-			if (
-				authored.period !== undefined &&
-				config.hostingBudget.budget.periodKind !== authored.period
-			)
-				throw new HostingPlanningError(
-					"resolved budget does not attest the authored accounting period",
 				);
 			hosting = createHostingPlanningPass(config.hostingBudget);
 		}

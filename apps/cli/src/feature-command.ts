@@ -5,7 +5,7 @@ import {
 	enrichEvaluationContext,
 	type FeatureFlagPort,
 } from "@hobo/identity-core";
-import { isJsonString, type JsonObject } from "./json.js";
+import { isJsonString } from "./json.js";
 
 export interface FeatureCommandDeps {
 	readonly store?: FeatureFlagPort;
@@ -27,7 +27,7 @@ export function createFeatureCommand(
 ): CommandModule {
 	return {
 		run: async ({ args, flags, emitProgress }) => {
-			const f = flags as JsonObject;
+			const f = flags.subcommandOptions ?? {};
 			const fixtures = createContractAssertedHarnessFixtures({
 				tenant:
 					(isJsonString(f.tenant) && f.tenant) ||
@@ -69,7 +69,7 @@ export function createFeatureCommand(
 						subcommand: sub,
 						flags: flagsList.map((x) => ({
 							key: x.key,
-							enabled: x.enabled,
+							state: x.state,
 							percentage: x.percentage,
 							killSwitch: x.killSwitch,
 							defaultVariant: x.defaultVariant,
@@ -158,13 +158,27 @@ export function createFeatureCommand(
 			}
 
 			if (sub === "set") {
-				const percent = Number(f.percent ?? f.percentage ?? 100);
-				const enabled = f.enabled !== "false" && f.enabled !== false;
+				const state = f.state;
+				const percent = f.percent === undefined ? undefined : Number(f.percent);
+				if (
+					(state !== undefined &&
+						state !== "ENABLED" &&
+						state !== "DISABLED") ||
+					(percent !== undefined &&
+						(!Number.isFinite(percent) || percent < 0 || percent > 100))
+				) {
+					return {
+						ok: false,
+						status: "usage",
+						code: "HOBO_FEATURE_USAGE",
+						message:
+							"Feature state must be ENABLED or DISABLED and percent must be between 0 and 100.",
+					};
+				}
 				const def = store.define({
 					key,
-					percentage: Number.isFinite(percent) ? percent : 100,
-					enabled: Boolean(enabled),
-					state: enabled ? "ENABLED" : "DISABLED",
+					...(percent === undefined ? undefined : { percentage: percent }),
+					...(state === undefined ? undefined : { state }),
 				});
 				emitProgress(`set ${key} percent=${def.percentage}`);
 				return {
@@ -178,7 +192,7 @@ export function createFeatureCommand(
 						flag: {
 							key: def.key,
 							percentage: def.percentage,
-							enabled: def.enabled,
+							state: def.state,
 						},
 						note: "production mutations are policy-gated",
 					},

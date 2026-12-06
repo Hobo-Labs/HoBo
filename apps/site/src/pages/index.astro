@@ -2,7 +2,6 @@
 import { Code } from "astro:components";
 import Base from "../layouts/Base.astro";
 import TrailStage from "../components/TrailStage.astro";
-import WorldHero from "../components/WorldHero.astro";
 import { href } from "../lib/url";
 import "../styles/trail.css";
 
@@ -26,9 +25,7 @@ const hobits = ["tuck", "cog", "mags", "pip"];
 	title="HoBo — pack your bindle, we'll find your app a home"
 	description="HoBo describes your app once, finds it the cheapest home that passes your policies, and keeps it moving with continuous, zero-drama migrations — across any provider, any mix, or your own metal."
 >
-	<WorldHero />
-
-	<div class="trail-page ink-world" data-trail-page>
+	<div class="trail-page" data-trail-page>
 		<div class="trail-stops" data-trail-stops>
 			<section
 				class="hero stop stop-hero"

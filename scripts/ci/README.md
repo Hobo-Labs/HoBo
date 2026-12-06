@@ -4,31 +4,36 @@ Scripts the GitHub workflows under `.github/workflows/` run. Each script's
 header comment is its reference; this page collects the ones whose contract
 spans several files.
 
-## Hosted Playwright (Fabric overflow)
+## Playwright on Fabric runners
 
-When a Fabric workspace test shard lands on `ubuntu-24.04`, `ci-runner-preflight`
-with `browser: true` always restores or installs the lockfile-pinned chromium
-headless shell. The zip is cached under `actions/cache/restore` and
+When a Fabric workspace test shard needs a browser, `ci-runner-preflight`
+reuses the pinned headless shell on a self-hosted runner if it is present.
+GitHub-hosted and Boat runners, and self-hosted runners missing that revision,
+restore or install it. The zip is cached under `actions/cache/restore` and
 `actions/cache/save` keyed by the lockfile, ci-runner contract, and install
 scripts, then unpacked into `${RUNNER_TEMP}/hobo-pw-browsers` with
-`PLAYWRIGHT_BROWSERS_PATH` pointing at that directory (never `/opt/pw-browsers`).
-Self-hosted `hobo` runners keep the image-baked browsers under `/opt/pw-browsers`.
+`PLAYWRIGHT_BROWSERS_PATH` pointing at that directory. Self-hosted `hobo`
+runners can reuse the image-baked browsers under `/opt/pw-browsers`.
 
 ## Runtime test reaches
 
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `packages/providers/ci/vercel` at run time; `ceremony-explorer` uses the fake Vercel
+names `apps/relay` at run time and starts `hobo-mcp` without the runner's
+`ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
+Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
-`packages/providers/ci/vercel` from the repository root, so it registers both.
+`apps/relay` from the repository root, so it registers both.
 The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
 `examples/try-site/apps` from the repository root, so it registers
 `@hobo/example-try-site` and `@hobo/site#test` orders that build first.
 The routing-name guard (`scripts/test/routing-name-guard.test.ts`) scans
 `scripts`, `.github`, `apps/ci`, `packages/providers/ci` and the `packages/ci*`
 and `packages/fleet*` directories.
+The Alchemy Rivet queue and bindle messaging live fixtures register their
+`@hobo/runtime-core` and `@hobo/runtime-rivet` reaches there.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the
@@ -100,6 +105,19 @@ free slots and health (`pickEqualCapacityPool`). A `route: boat` request or pin
 is treated as `auto`. When no healthy fleet pool has capacity it uses
 `ubuntu-24.04`. See [the route action](../../.github/actions/route-runner/README.md).
 
+## Pricing integration gate
+
+The pull request pricing gate allows 60 minutes for dependency installation,
+builds and integration tests. It enables the pnpm store cache on cold
+self-hosted runners so later runs can reuse downloaded packages. The AWS
+simulator job retains its separate 40-minute limit.
+Alchemy's isolated adapter fixtures compile the same bounded adapter project
+as the package build; the separate domain project is not needed by those
+fixtures.
+The CLI owner-ceremony smoke fixture passes only its required process settings
+and uses a local Turbo cache, so inherited runner endpoints do not enter its
+synthetic network.
+
 ## Turbo cache prune
 
 `turbo-cache-prune.mts [repoRoot]` runs before the Turbo cache save and uses
@@ -142,7 +160,13 @@ plus the fleet probe's newest runs. When the newest fleet probe run is more
 than five minutes old it dispatches one on the default branch
 (`workflow_dispatch`, which the probe workflow's lint allows), so pool health
 evidence stays fresh at no more than one probe per five minutes and never one
-per pull request. Its reads of the Actions API retry up to four attempts, waiting 1, 2 and
+per pull request. It does the same for the provider ledger
+(`ledger-refresh.mts`): when no ledger run is queued or running and the newest
+successful one started more than 50 minutes ago, it dispatches
+`provider-ledger.yml` on the default branch. Routing refuses a ledger older
+than `LEDGER_MAX_AGE_MS`, and between 18:24 and 00:06 UTC on 2026-12-04 GitHub
+started no hourly ledger run, so Blacksmith and Depot were refused for most of
+that time. Its reads of the Actions API retry up to four attempts, waiting 1, 2 and
 4 seconds, on a 5xx or 429 answer or a dropped connection, so one 502 does not fail the job;
 any other 4xx answer fails at once, and writes are never retried. A run is stranded when a job of it has
 waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
@@ -232,6 +256,40 @@ node scripts/ci/routing-replay.mts replay --recording \
 | Job-minutes those batches waited | 680 | n/a | n/a |
 | GitHub-hosted pickups within 120 s in the window | 83 of 93 | n/a | n/a |
 
+`--ledger <file>` replays the merge-group decisions against a provider ledger
+snapshot (the `refs/hobo/provider-ledger` commit message): its minutes stand
+for the month so far, it is observed at each decision, and each label's last
+pickup is read from the recording at that time. Without it a metered pool is
+refused as `observer-failed`, so Depot and Blacksmith never appear.
+
+The 2026-12-05 recording (`2026-12-05-merge-group-busy-hosted.json.gz`, config
+at `5b008fcf4`, with `2026-12-05-provider-ledger.json`) holds run 47452986766,
+which was sent to `hobo` on its one idle runner while GitHub-hosted was busy;
+the batch fit then ran only while GitHub-hosted was idle:
+
+```sh
+node scripts/ci/routing-replay.mts replay --recording \
+  scripts/test/fixtures/routing-replay/2026-12-05-merge-group-busy-hosted.json.gz \
+  --ledger scripts/test/fixtures/routing-replay/2026-12-05-provider-ledger.json \
+  --baseline-ref 5b008fcf4
+```
+
+| Measure | Production | Baseline replay (`5b008fcf4`) | This engine |
+| --- | --- | --- | --- |
+| Merge-group batches on a self-hosted or prepaid label, GitHub-hosted busy | 4 of 4 | 4 of 4 (3 of 4 agree with production) | 0 of 4 |
+| Their jobs that waited past 120 s for a runner | 17 (325 job-minutes) | n/a | 0 on those labels |
+| Run 47452986766: route and jobs past 120 s | `hobo`, 15 of 15 (268 job-minutes) | `hobo-trunk` | `ubuntu-24.04` |
+| GitHub-hosted pickups within 120 s in the window | 149 of 178 | n/a | n/a |
+
+Over the wider 2026-12-04 18:30 to 2026-12-05 00:50 capture (20 merge-group
+decisions, same ledger), this engine sends the two 5-job release batches that
+fit to `depot-ubuntu-24.04` and `blacksmith-2vcpu-ubuntu-2404` and the 15- and
+16-job Fabric batches to `ubuntu-24.04`; with four waves instead of two it
+would also have sent a 16-job Fabric batch to Depot's four slots. The cost:
+run 47455358091, a Fabric batch that ran 8 jobs on Blacksmith with no job past
+120 s, goes to `ubuntu-24.04` too, because the demand is the most jobs a recent
+batch ran (15), not the jobs this one will run.
+
 ## Merge queue reaper
 
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub
@@ -296,7 +354,8 @@ and the stable job's `Promote the Pages stable channel` step, pass
 token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
 packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
 `scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts have `dist/` without pulling `@hobo/cd-core` source into the scripts lane.
+checkouts can load release diagnostics from the compiled `@hobo/cd-release` package
+and compare the broker and core delivery policies using the built broker package.
 When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
 `attestation.mts` to the git blob id
 `scripts/test/attested-jobs.test.ts` asserts. When
@@ -356,9 +415,14 @@ resolution contracts are exercised in
 [`scripts/test/ensure-ci-worker-image.test.ts`](../test/ensure-ci-worker-image.test.ts).
 Release `--resolve-digest` pins the worker only when `docker image inspect` lists
 exactly one matching `RepoDigests` entry for `ghcr.io/<repo>/hobo-ci-worker@sha256:<64 lowercase hex>`.
-The publisher gives a confirmed manifest up to nine minutes to pull. It rebuilds
-only when both the manifest inspection and pull explicitly report a missing image;
-timeouts and network errors stop the publisher without overwriting the tag.
+The publisher gives a confirmed manifest up to nine minutes to pull. If a tag
+pull is killed after layers have already been fetched, leftover extraction is
+resumed for 150s before the digest is pinned; a stall with no downloaded layers
+does not resume. When that confirmation starts at or past the deadline, the
+digest pull uses the same 150s extract budget rather than a one-second clamp.
+It rebuilds only when both the manifest inspection and pull explicitly report a
+missing image; timeouts and network errors stop the publisher without
+overwriting the tag.
 
 
 ## SDK release artifacts

@@ -26,7 +26,7 @@ Every running app occupies a camp, but **writing one is optional**: leave it out
 ## Authoring
 
 ```ts
-import { camp } from "hobo/camps";
+import { camp } from "@hobo/camps";
 
 // Environment shape only — no bindle, no provider.
 export const prod = camp("prod", {
@@ -42,17 +42,15 @@ export const staging = camp("staging", {
 });
 ```
 
-Attach camps when you author a yard:
+The Vercel Yard factory accepts the Camps it hosts. Pass its configured result to the release Station.
 
 ```ts
-import { yard } from "hobo/yards";
-import { prod, staging } from "./camps";
+import { defineStation } from "@hobo/stations/yard";
+import { Yard } from "@hobo/yard-vercel";
+import { prod, staging } from "./camps.js";
 
-export default yard("aws-east", {
-  provider: "aws",
-  regions: ["us-east-1"],
-  camps: [prod, staging],
-});
+const edge = Yard({ name: "edge", camps: [prod, staging] });
+export default defineStation("release", { yards: [edge] });
 ```
 
 Then converge with the CLI:
@@ -68,7 +66,7 @@ hobo up --camp prod     # converge
 
 - **One home at a time.** Mixing providers in one camp is invalid — that's what [Yards](/HoBo/primitives/yards/) (one provider) and [Junctions](/HoBo/primitives/junctions/) (many providers) are for.
 - **Runtime is a requirement, not a vendor SDK.** Camps declare substrate needs (`runtimeRequirements`); engines that satisfy them plug in behind Camp ports (EventStore, Queue, ActorHost, Clock). The **local runtime** ships today; alternate engines (Postgres-backed, Temporal, Restate, …) are on the roadmap.
-- **Environment comes from the name.** `prod`, `staging`, `preview`/`pr-*`, and `dev` get sensible `envType` inference; override when your naming is more creative.
+- **Declare the environment type.** Placement and policy use `envType`. A Camp named `prod-eu` can declare `envType: "production"`, and a preview Camp can declare `envType: "ephemeral"`.
 - **Rejected at parse:** `bindle`, `defaultProvider`, `tiers`, and `bindings` on `camp(...)` — those belonged to an older model. Prefer Yard provider + Bindle deploy.
 
 ## Writing a camp is optional

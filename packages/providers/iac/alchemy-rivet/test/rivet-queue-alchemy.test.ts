@@ -7,6 +7,7 @@ import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	describeAlchemyPrimitiveSupport,
+	type FinancialPlan,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
@@ -17,6 +18,18 @@ import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, test } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
+import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "../../../../economics/broker/src/iac-financial-services.js";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "../../../../economics/pricing/test/fixtures.js";
+
 import {
 	bindRivetDurableQueueSource,
 	createRivetDurableQueueActor,
@@ -188,6 +201,7 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 	const previous = process.env.ALCHEMY_HOME;
 	process.env.ALCHEMY_HOME = join(directory, "auth");
 	const observed: unknown[] = [];
+	const financialPlans: FinancialPlan[] = [];
 	try {
 		const provider = createAlchemyIacProvider({
 			stateOwnership: testStateOwnership,
@@ -218,7 +232,7 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 			},
 			target: alchemyTarget({
 				targetId: "yard",
-				tenantId: "tenant",
+				tenantId: "tenant-a",
 				stackName: "Queue",
 				stage: "test",
 				programResourceId: "queue",
@@ -229,13 +243,16 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 						resourceId: "jobs",
 						resourceType: "Rivet.DurableObject",
 						providerId: "rivet",
-						providerAccountRef: "account",
+						providerAccountRef: "account-a",
 						productId: "actor",
 					},
 				],
 			}),
 			financial: {
-				assess: (inventory) => ({ inventory }),
+				assess: (inventory) => {
+					financialPlans.push(inventory);
+					return { inventory };
+				},
 				admit: async () => {
 					throw new Error("unexpected admission");
 				},
@@ -253,6 +270,80 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 			stackName: "Queue",
 		});
 		expect(result.changes).toBe(1);
+
+		const plan = financialPlans[0];
+		if (!plan) throw new Error("financial preview missing");
+		expect(plan.resources.map((resource) => resource.resourceId)).toEqual([
+			"jobs",
+		]);
+		const base = {
+			authority: {} as IacFinancialServicesOptions["authority"],
+			now: () => "2026-01-02T00:00:00Z",
+			verifyLiability: () => false,
+			authorize: () => {
+				throw new Error("unexpected authorization");
+			},
+			issueLiability: () => {
+				throw new Error("unexpected liability request");
+			},
+		};
+		expect(createIacFinancialServices(base).assess(plan)).toMatchObject({
+			quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
+			budget: { evaluation: "not-evaluated" },
+		});
+		const unpriced = {
+			authorize: () => {
+				throw new Error("unexpected authorization");
+			},
+		};
+		expect(
+			createIacFinancialServices({ ...base, unpriced }).assess(plan),
+		).toMatchObject({
+			admissionPath: {
+				kind: "unpriced-policy",
+				budget: "bypassed-if-authorized",
+			},
+			budget: { evaluation: "not-evaluated", reservation: "not-created" },
+		});
+		const scenario = makeScenario({
+			charges: [perUnitCharge("runtime", "minute", "0.25")],
+			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+		});
+		const product = scenario.catalog?.products[0];
+		const agreement = scenario.state?.agreements[0];
+		const candidate = scenario.candidate[0];
+		if (!product || !agreement || !candidate)
+			throw new Error("pricing fixture incomplete");
+		product.id = "actor";
+		product.providerId = "rivet";
+		agreement.productId = "actor";
+		candidate.productRef = "actor";
+		rehashScenario(scenario);
+		const pricing = { modelId: "terms", revision: "1", scenario };
+		expect(
+			createIacFinancialServices({
+				...base,
+				unpriced,
+				pricing: { ...pricing, bindings: [] },
+			}).assess(plan),
+		).toMatchObject({
+			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
+			admissionPath: { kind: "unavailable", code: "TARGET_PRICING_INCOMPLETE" },
+		});
+		expect(
+			createIacFinancialServices({
+				...base,
+				pricing: {
+					...pricing,
+					bindings: [{ resourceId: "jobs", candidateIndex: 0 }],
+				},
+			}).assess(plan),
+		).toMatchObject({
+			quote: { ok: true },
+			admissionPath: { kind: "bounded-budget", budget: "evaluation-required" },
+			budget: { evaluation: "not-evaluated" },
+		});
+
 		expect(f.calls).toEqual([f.source.main]);
 		expect(observed).toContainEqual(
 			expect.objectContaining({
@@ -318,6 +409,31 @@ test("the queue mapper refuses unsupported verbs and unbound dependencies", () =
 		dependencyDeclarations: {},
 	};
 	expect(() => mapper.validate?.(input)).toThrow("PRIMITIVE_UNSUPPORTED");
+	const forged = ["purge", "purge"];
+	Object.defineProperty(forged, "some", { value: () => false });
+	Object.defineProperty(forged, "includes", { value: () => true });
+	expect(() =>
+		mapper.validate?.({
+			...input,
+			declaration: { ...input.declaration, declaredAllow: forged },
+		}),
+	).toThrow("PRIMITIVE_UNSUPPORTED");
+	let invoked = false;
+	const accessor = ["enqueue", "dequeue"];
+	Object.defineProperty(accessor, "0", {
+		enumerable: true,
+		get() {
+			invoked = true;
+			return "enqueue";
+		},
+	});
+	expect(() =>
+		mapper.validate?.({
+			...input,
+			declaration: { ...input.declaration, declaredAllow: accessor },
+		}),
+	).toThrow("PRIMITIVE_UNSUPPORTED");
+	expect(invoked).toBe(false);
 	expect(() =>
 		mapper.validate?.({
 			...input,

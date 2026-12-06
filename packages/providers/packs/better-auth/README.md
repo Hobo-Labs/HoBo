@@ -47,7 +47,7 @@ infrastructure inside the adapter.
 ## Parse, don't validate
 
 Untrusted JSON crosses one boundary: `parseBetterAuthConfig` in
-`@hobo/identity-auth-adapter-contract` and `parseBetterAuthBundlePortRefs` in this
+`@hobo/identity-better-auth-contract` and `parseBetterAuthBundlePortRefs` in this
 package mint **parsed domain types** (`BetterAuthConfig`,
 `BetterAuthBundlePortRefs`, `BetterAuthBundlePlan`). Downstream code never
 re-checks primitive strings; an invalid locator or base path is unrepresentable

@@ -758,6 +758,84 @@ by the deadline. The bounded queue model describes a single-dispatch abstraction
 it does not prove this host or the provider's replay and durability assumptions.
 The host does not itself implement or map a cloud queue.
 
+`createBindleQueueWitHost` in `@hobo/runtime-core/bindle-queue-host` binds the
+named queues used by one application in a captured Bindle graph. Each queue
+requires a distinct supplied port, limits and a bounded host configuration. The
+host enforces that queue's declared enqueue and dequeue grants; lease settlement
+requires dequeue. Other resource kinds can coexist in the graph. Its verifier
+receives the Bindle, application, grant, actual port and operation at dispatch
+and disclosure. The caller must attest that each named port really addresses the
+intended queue; different wrappers may still alias the same backend. Revocation
+denies later dispatch and disclosure, but cannot undo a dispatched operation.
+An unknown outcome must be reconciled using its original operation ID.
+Queue grant capture and lookup use bounded indexed traversal and captured
+intrinsics, so changes to array helpers cannot broaden a declared grant.
+`compileBindleKvGrants` in `@hobo/runtime-core/bindle-kv-grants` captures the
+named key-value dependencies and their declared get, set and delete operations
+using the same graph validation. It rejects missing or duplicate edges, empty
+or unsupported grants, and resource dependencies on a key-value declaration.
+It does not provide a key-value transport, enforce the grants at runtime, or
+implement the synchronous WASI key-value store.
+The bounded `BindleKvGrants` model checks two stores and all combinations of
+the three operations, with counterexamples for missing, broadened and extra
+grants. It models graph capture and does not prove the TypeScript implementation.
+`compileBindleBucketGrants` uses the same bounded graph capture for named bucket
+dependencies and their read, write and delete grants. It does not itself provide
+object storage, blob events, presigned URLs, or an application binding. The
+`BindleKvGrants` model has the same three-operation capture structure; it does
+not prove bucket storage behavior.
+`createBindleBucketScope` in `@hobo/runtime-core/bindle-bucket-host` builds an
+asynchronous object store on a host-supplied byte store. It scopes named read,
+write and delete operations, checks content digests and metadata, and preserves
+unknown mutation outcomes. Bodies are limited to 20,480 bytes, names to 512
+UTF-8 bytes, and content types to 512 ASCII bytes. Object keys include the
+bindle and bucket identity. The host must attest that this byte-store namespace
+is isolated from raw key-value clients and other tenants; prefixes alone do not
+provide authority or tenant isolation. The underlying store must atomically
+replace a single value and support at least 32,768 bytes per value. Blob events,
+presigned URLs, streaming and the synchronous WASI blobstore interface are not
+implemented. The bounded `BindleBucketObjects` model checks abstract two-bucket
+key separation; it does not prove the hash, byte encoding, implementation or
+provider behavior.
+`createBindleKvScope` in `@hobo/runtime-core/bindle-kv-host` wraps one
+host-attested asynchronous byte store with the named grant. It checks authority
+at dispatch and disclosure, copies byte values, limits outstanding calls, and
+returns an unknown outcome for a mutation that may have been dispatched when a
+reply is lost, malformed, delayed or no longer authorized. A timeout retains
+capacity until the underlying call settles. A synchronous exception, invalid
+promise or nonsynchronous authority quarantines that slot for the life of the
+scope because the host cannot observe whether associated work has stopped.
+Provider calls must return same-realm native promises without an own
+constructor override; other promise implementations are refused and quarantine
+the slot.
+The host must verify the port's identity and storage isolation and reconcile
+unknown mutations before retrying. A provider's bounded reconciliation identity
+is preserved when supplied; a host timeout may have no identity. The scope
+does not interrupt synchronous callbacks or implement a WASI component host.
+The finite `BindleKvScope` model checks one call with all three operations,
+revocation, timeout, late settlement and quarantined capacity. It does not prove
+the implementation, provider, callback authority or storage isolation. The scope also exposes a
+`wit` host for `hobo:keyvalue/store@0.1.0`; its async operations preserve denied
+outcomes and explicit unknown mutation outcomes. `instantiateBindleKvAsync`
+connects this host to a factory after the caller independently verifies the
+captured component digest, import list and factory. It requires JavaScript
+Promise Integration, serializes startup with the scope's outstanding calls, and
+returns `unknown` and revokes the scope if startup times out, fails, or returns
+with operations still outstanding. The host must reconcile uncertain mutations
+and create a new scope before retrying. A caller must not use the scope from
+another component during startup. The bounded `BindleKvStartup` model describes
+startup fencing, not component identity, provider behavior or a proof of the
+implementation. This helper connects one key-value interface; applications
+with additional imports must provide their own verified composition.
+`createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
+local queue ports. It checks the remote limits and verifies the actual transport
+as well as the named grant before dispatch, and validates remote responses.
+
+The finite `BindleQueueHost` model checks two queues and all queue operations,
+assuming correct port attestation. It checks dispatch grants and binding
+identity, and uses counterexamples to test the strength of its invariants. It
+does not prove the TypeScript implementation or the port attestation.
+
 The atomic queue transition function records bounded operation receipts, message
 idempotency, lease generations, and explicit capacity, identifier exhaustion and
 delivery exhaustion outcomes. Exhausted messages remain retained until a trusted

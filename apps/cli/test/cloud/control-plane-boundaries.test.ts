@@ -147,18 +147,12 @@ describe("ResourceDefinitionCatalog boundary (consumer contract)", () => {
 	it("returns a stable catalog snapshot + a matching winner", () => {
 		const pact = loadPact("resource-definition-catalog.pact.json");
 		expect(pact.provider.name).toBe("ResourceDefinitionCatalog");
-		const body = pact.interactions[0].response.body;
-		expect(Object.keys(body).sort()).toEqual([
-			"candidates",
-			"catalogHash",
-			"winner",
-		]);
-
+		const { request, response } = pact.interactions[0];
 		const reg = registry();
 		const intent: ResourceIntent = {
 			name: "service",
-			port: "compute",
-			require: ["http"],
+			port: request.body.port,
+			require: request.body.require,
 			prefer: [],
 			negotiation: "require",
 			deps: [],
@@ -168,6 +162,7 @@ describe("ResourceDefinitionCatalog boundary (consumer contract)", () => {
 		expect(outcome.ok).toBe(true);
 		if (!outcome.ok) return;
 		expect(outcome.decision.catalogContentHash).toBe(reg.catalogHash);
+		expect(outcome.decision).toMatchObject(response.body);
 		expect(outcome.decision.winner).toBe("@hobo/cloud-cloudflare.compute");
 	});
 });
@@ -176,13 +171,13 @@ describe("CapabilityRegistry boundary (consumer contract)", () => {
 	it("rejects an unsatisfiable require with a remediation code", () => {
 		const pact = loadPact("capability-registry.pact.json");
 		expect(pact.provider.name).toBe("CapabilityRegistry");
-		const body = pact.interactions[0].response.body;
-		expect(body.decision).toBe("reject");
+		const { request, response } = pact.interactions[0];
+		expect(response.body.decision).toBe("reject");
 
 		const intent: ResourceIntent = {
 			name: "checkout-api",
-			port: "compute",
-			require: ["gpu"],
+			port: request.body.port,
+			require: request.body.require,
 			prefer: [],
 			negotiation: "require",
 			deps: [],
@@ -191,8 +186,15 @@ describe("CapabilityRegistry boundary (consumer contract)", () => {
 		const outcome = matchResource(intent, registry());
 		expect(outcome.ok).toBe(false);
 		if (outcome.ok) return;
-		expect(outcome.remediation.code).toBe(body.code);
-		expect(outcome.remediation.remediation).toContain("prefer");
+		expect(outcome.remediation.code).toBe(response.body.code);
+		expect(outcome.remediation.missing).toEqual(request.body.require);
+		expect(outcome.remediation.suggestedProvider).toBeUndefined();
+		expect(outcome.remediation.remediation).toContain(
+			response.body.remediation,
+		);
+		expect(
+			matchResource({ ...intent, negotiation: "prefer" }, registry()).ok,
+		).toBe(true);
 	});
 });
 

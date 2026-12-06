@@ -12,30 +12,30 @@
         "method": "POST",
         "path": "/yards/bindings/parse",
         "body": {
-          "name": "aws-prod",
-          "provider": "aws",
+          "name": "atlas-prod",
+          "provider": "atlas",
           "bindings": [
-            { "profile": "web.static/v1", "productId": "aws:s3-website" },
-            { "profile": "data.relational/v1", "productId": "aws:rds-postgres" }
+            { "profile": "web.static/v1", "productId": "atlas:static-website" },
+            { "profile": "data.relational/v1", "productId": "atlas:managed-postgres" }
           ]
         }
       },
       "response": {
         "status": 200,
         "body": {
-          "providerId": "aws",
+          "providerId": "atlas",
           "bindings": [
             {
               "contract": "hobo.yard-binding/v1",
               "profile": "data.relational/v1",
-              "productId": "aws:rds-postgres",
+              "productId": "atlas:managed-postgres",
               "require": [],
               "properties": {}
             },
             {
               "contract": "hobo.yard-binding/v1",
               "profile": "web.static/v1",
-              "productId": "aws:s3-website",
+              "productId": "atlas:static-website",
               "require": [],
               "properties": {}
             }
@@ -49,8 +49,8 @@
         "method": "POST",
         "path": "/yards/bindings/parse",
         "body": {
-          "name": "aws-prod",
-          "provider": "aws",
+          "name": "atlas-prod",
+          "provider": "atlas",
           "bindings": [{ "profile": "kv.key-value/v1" }]
         }
       },
@@ -68,11 +68,11 @@
         "method": "POST",
         "path": "/yards/bindings/parse",
         "body": {
-          "name": "aws-prod",
-          "provider": "aws",
+          "name": "atlas-prod",
+          "provider": "atlas",
           "bindings": [
-            { "profile": "data.relational/v1", "productId": "aws:rds-postgres" },
-            { "profile": "data.relational/v1", "productId": "aws:rds-postgres" }
+            { "profile": "data.relational/v1", "productId": "atlas:managed-postgres" },
+            { "profile": "data.relational/v1", "productId": "atlas:managed-postgres" }
           ]
         }
       },

@@ -10,10 +10,8 @@ import {
 	registryMachineCandidates,
 } from "../../../../packages/ci/core/src/index.js";
 import { generateMachineIdentity } from "../../../../packages/ci/core/src/runner-order/machine-identity.js";
-import {
-	InMemoryMachineRegistry,
-	testRelayJobMessage,
-} from "../../../../packages/ci/core/src/runner-order/testing.js";
+import { InMemoryMachineRegistry } from "../../../../packages/ci/core/src/runner-order/testing.js";
+import { testRelayJobMessage } from "../../../../packages/providers/ci/gh-actions/src/runner-order-testing.js";
 import {
 	machineRunsOnLabel,
 	registryAdvertSink,

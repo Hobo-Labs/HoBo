@@ -28,12 +28,16 @@ import type {
 	RolloutSnapshot,
 	RolloutStatus,
 } from "../ports.js";
-import { ledgerType, ROLLOUT_LEDGER } from "../rollout/journal.js";
+import {
+	ROLLOUT_LEDGER,
+	requireRolloutCommand,
+	rolloutEngineStream,
+} from "../rollout/journal.js";
 import { jsonOf, objectOf, text } from "../rollout/json.js";
 import { reason } from "../rollout/reasons.js";
 
 export const HARNESS_LEDGER = Object.freeze({
-	stream: (rolloutId: string) => `cd-rollout-engine-${rolloutId}`,
+	stream: rolloutEngineStream,
 	commanded: ROLLOUT_LEDGER.engineCommanded,
 } as const);
 
@@ -245,15 +249,18 @@ export function createHarnessRolloutEngine(
 
 	async function hydrate(rolloutId: string): Promise<Instance | undefined> {
 		const cached = instances.get(rolloutId);
-		if (cached) return cached;
 		const events: EventEnvelope[] = [];
-		for await (const event of d.store.read(HARNESS_LEDGER.stream(rolloutId)))
-			events.push(event);
-		if (events.length === 0) return undefined;
-		const instance = fresh();
+		for await (const event of d.store.read(
+			HARNESS_LEDGER.stream(rolloutId),
+			cached?.seq,
+		)) {
+			requireRolloutCommand(event);
+			if (!cached || event.seq > cached.seq) events.push(event);
+		}
+		if (events.length === 0) return cached;
+		const instance = cached ?? fresh();
 		for (const event of events) {
 			instance.seq = event.seq;
-			if (ledgerType(event.type) !== HARNESS_LEDGER.commanded) continue;
 			const command = decodeCommand(jsonOf(event.data));
 			if (command) apply(instance, command);
 		}
@@ -404,9 +411,10 @@ export function createHarnessRolloutEngine(
 					);
 				return snapshot(rolloutId, instance);
 			}),
-		get: async (rolloutId) => {
-			const instance = await hydrate(rolloutId);
-			return instance ? snapshot(rolloutId, instance) : undefined;
-		},
+		get: (rolloutId) =>
+			exclusive(rolloutId, async () => {
+				const instance = await hydrate(rolloutId);
+				return instance ? snapshot(rolloutId, instance) : undefined;
+			}),
 	};
 }

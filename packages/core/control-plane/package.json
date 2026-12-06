@@ -18,24 +18,29 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/bindles": "workspace:*",
-		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/contracts": "workspace:*",
-		"@hobo/data-cqrs": "workspace:*",
 		"@hobo/manifest-declaration": "workspace:*",
-		"@hobo/manifest-plan": "workspace:*"
+		"@hobo/manifest-plan": "workspace:*",
+		"@hobo/manifest-request": "workspace:*",
+		"@hobo/manifest-bindings": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/data-cqrs": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*"
 	},
 	"devDependencies": {
+		"@tanstack/oracles": "^0.0.1",
+		"fast-check": "^4.9.0",
 		"@hobo/testing-contract-harness": "workspace:*"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
+		"typecheck": "tsc --noEmit -p tsconfig.check.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run"
+		"test": "vitest run",
+		"test:oracles": "node --experimental-strip-types ../../../scripts/ci/check-oracles.mts --partition-sources --package . --source src/planner/hosting-charges.ts,src/planner/hosting-budget.ts,src/planner/price-quality.ts,src/registry/profile-receipt.ts --pool forks --contexts 2 --config vitest.oracle.config.ts"
 	}
 }

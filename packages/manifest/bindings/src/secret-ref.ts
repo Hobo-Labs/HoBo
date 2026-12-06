@@ -11,19 +11,14 @@ declare const secretRefBrand: unique symbol;
 
 export type SecretRef = string & { readonly [secretRefBrand]: "SecretRef" };
 
-/** Registered locator schemes. Open for extension, closed to arbitrary input. */
-export const SECRET_REF_SCHEMES = [
-	"vault",
-	"azure-kv",
-	"aws-sm",
-	"gcp-sm",
-	"op",
-	"infisical",
-	"hobo-secret",
-	"hobo-token",
-] as const;
+const defaultSchemes: ReadonlyMap<string, boolean> = new Map([
+	["hobo-secret", true],
+	["hobo-token", false],
+]);
 
-export type SecretRefScheme = (typeof SECRET_REF_SCHEMES)[number];
+export const SECRET_REF_SCHEMES = Object.freeze([...defaultSchemes.keys()]);
+
+export type SecretRefScheme = string;
 
 export type ParsedSecretRef = {
 	readonly ref: SecretRef;
@@ -63,14 +58,6 @@ export class SecretRefError extends Error {
 	}
 }
 
-/** Schemes whose specification permits a `#field` selector. */
-const FIELD_SCHEMES = new Set<SecretRefScheme>([
-	"vault",
-	"op",
-	"infisical",
-	"hobo-secret",
-]);
-
 /** Shapes that indicate a plaintext credential was passed where a ref belongs. */
 const PLAINTEXT_MARKERS: readonly RegExp[] = [
 	/^postgres(?:ql)?:\/\//iu,
@@ -107,7 +94,10 @@ function assertNoPlaintext(input: string): void {
  * log-forging sequences, path traversal, empty paths, and fragments on schemes
  * whose specification does not define one.
  */
-export function parseSecretRef(input: string): ParsedSecretRef {
+export function parseSecretRef(
+	input: string,
+	schemes: ReadonlyMap<string, boolean> = defaultSchemes,
+): ParsedSecretRef {
 	if (input.length === 0) {
 		throw new SecretRefError(
 			"SECRET_REFERENCE_INVALID",
@@ -136,16 +126,14 @@ export function parseSecretRef(input: string): ParsedSecretRef {
 		);
 	}
 	const scheme = input.slice(0, separator);
-	if (scheme !== scheme.toLowerCase()) {
+	if (!/^[a-z][a-z0-9+.-]*$/u.test(scheme)) {
 		throw new SecretRefError(
 			"SECRET_REFERENCE_INVALID",
-			"secret reference scheme must be lowercase",
+			"secret reference scheme must be a lowercase URI scheme",
 		);
 	}
-	const typedScheme = SECRET_REF_SCHEMES.find(
-		(candidate) => candidate === scheme,
-	);
-	if (typedScheme === undefined) {
+	const supportsField = schemes.get(scheme);
+	if (supportsField === undefined) {
 		throw new SecretRefError(
 			"SECRET_REFERENCE_FORBIDDEN_SCHEME",
 			`secret reference scheme ${JSON.stringify(scheme)} is not registered`,
@@ -157,7 +145,7 @@ export function parseSecretRef(input: string): ParsedSecretRef {
 	if (hash >= 0) {
 		field = remainder.slice(hash + 1);
 		remainder = remainder.slice(0, hash);
-		if (!FIELD_SCHEMES.has(typedScheme)) {
+		if (!supportsField) {
 			throw new SecretRefError(
 				"SECRET_REFERENCE_INVALID",
 				`scheme ${scheme} does not define a fragment selector`,
@@ -221,7 +209,7 @@ export function parseSecretRef(input: string): ParsedSecretRef {
 	// SAFETY: scheme, authority, path, and ref were all established by the checks above.
 	const parsed = {
 		ref: canonical,
-		scheme: typedScheme,
+		scheme,
 		authority,
 		path,
 	} as MutableParsedSecretRef;
@@ -229,9 +217,12 @@ export function parseSecretRef(input: string): ParsedSecretRef {
 	return parsed;
 }
 
-export function tryParseSecretRef(input: string): ParsedSecretRef | undefined {
+export function tryParseSecretRef(
+	input: string,
+	schemes: ReadonlyMap<string, boolean> = defaultSchemes,
+): ParsedSecretRef | undefined {
 	try {
-		return parseSecretRef(input);
+		return parseSecretRef(input, schemes);
 	} catch {
 		return undefined;
 	}
@@ -245,8 +236,9 @@ export function tryParseSecretRef(input: string): ParsedSecretRef | undefined {
  */
 export function redactSecretRef(
 	ref: ParsedSecretRef | SecretRef | string,
+	schemes: ReadonlyMap<string, boolean> = defaultSchemes,
 ): string {
-	const parsed = isParsedSecretRef(ref) ? ref : tryParseSecretRef(ref);
+	const parsed = isParsedSecretRef(ref) ? ref : tryParseSecretRef(ref, schemes);
 	if (parsed === undefined) return "<redacted-secret-ref>";
 	const head = parsed.path[0] ?? "";
 	const tail = parsed.path.length > 1 ? "/…" : "";

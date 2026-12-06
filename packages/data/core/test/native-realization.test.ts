@@ -855,37 +855,80 @@ describe("the journal carries no fence token", () => {
 		assert.equal(await count(stage.source), 3, "nothing was retired");
 	});
 
-	test("a journal written before tokens were kept out of it still resumes", async () => {
+	test("a resume refuses unverified fence evidence before changing either authority", async () => {
 		const stage = await hubPair();
 		const held = await runSnapshotAndTail(
 			hub(stage, { soakDecision: () => "hold" }),
 		);
 		assert.equal(held.status, "held");
-		const token = await raw(stage.source);
-		const legacy = createMemoryMigrationJournal();
-		for (const [index, fact] of (await stage.journal.load("m1")).entries()) {
-			const { fenceTokenDigest: digest, ...rest } = fact.data;
-			const carried =
-				fact.type === MIGRATION_EVENTS.CutOver ||
-				(fact.type === MIGRATION_EVENTS.PhaseApplied &&
-					fact.data.phase === "fence-and-flip");
-			let data = fact.data;
-			if (fact.type === MIGRATION_EVENTS.CutOver) {
-				data = digest === undefined ? rest : { ...rest, fenceToken: token };
-			} else if (carried) {
-				data = {
-					...fact.data,
-					checkpoint: {
-						...Object(fact.data.checkpoint),
-						fenceToken: token,
-						fenceTokenDigest: "sha256:ignored-when-the-token-is-there",
+		const current = await stage.journal.load("m1");
+		const before = await count(stage.source);
+		for (const problem of [
+			"credential",
+			"missing grant",
+			"missing bound window",
+			"wrong grant",
+			"foreign checkpoint",
+		] as const) {
+			const facts = current
+				.filter(
+					(f) =>
+						problem !== "missing grant" ||
+						f.type !== MIGRATION_EVENTS.FenceRaised,
+				)
+				.map((f) => {
+					if (f.type === MIGRATION_EVENTS.CutOver) {
+						const data = { ...f.data };
+						if (problem === "credential")
+							data.fenceToken = "synthetic-unsupported-token";
+						if (problem === "missing bound window") delete data.fencedFrom;
+						if (problem === "wrong grant")
+							data.fenceTokenDigest = fenceTokenDigest(
+								"synthetic-unrelated-grant",
+							);
+						return { ...f, data };
+					}
+					if (
+						problem === "foreign checkpoint" &&
+						f.type === MIGRATION_EVENTS.PhaseApplied &&
+						f.data.phase === "fence-and-flip"
+					)
+						return {
+							...f,
+							data: {
+								...f.data,
+								checkpoint: {
+									...Object(f.data.checkpoint),
+									fenceTokenDigest: fenceTokenDigest(
+										"synthetic-unrelated-grant",
+									),
+								},
+							},
+						};
+					return f;
+				});
+			let effects = 0;
+			const journal = {
+				load: () => facts,
+				append: () => {
+					effects++;
+				},
+			};
+			await assert.rejects(
+				runSnapshotAndTail({
+					...hub({ ...stage, journal }),
+					flipAuthority: () => {
+						effects++;
 					},
-				};
-			}
-			await legacy.append("m1", { type: fact.type, data }, index);
+				}),
+				(error) =>
+					error instanceof DataCoreError &&
+					error.code === "UNSUPPORTED_MIGRATION_EVIDENCE" &&
+					!error.message.includes("synthetic"),
+			);
+			assert.equal(effects, 0);
+			assert.equal(await count(stage.source), before);
 		}
-		const done = await runSnapshotAndTail(hub({ ...stage, journal: legacy }));
-		assert.equal(done.status, "completed", done.reason);
 	});
 });
 

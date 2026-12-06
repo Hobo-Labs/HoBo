@@ -1,0 +1,6 @@
+syntax = "proto3";
+package hobo.identity.onboarding;
+message IssuerBootstrapCompletedPayload {
+  string signing_key_fingerprint = 1;
+  bool reusable_across_boxes = 2;
+}

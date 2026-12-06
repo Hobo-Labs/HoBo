@@ -41,6 +41,7 @@
 		"access": "public"
 	},
 	"dependencies": {
+		"@hobo/data-convex": "workspace:*",
 		"@alchemy.run/better-auth": "2.0.0-beta.87",
 		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@alchemy.run/doppler": "2.0.0-beta.87",
@@ -56,7 +57,10 @@
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/camps": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/cd-s3": "workspace:*",
 		"@hobo/cd-core": "workspace:*",
+		"@hobo/cd-package-registries": "workspace:*",
+		"@hobo/cd-release": "workspace:*",
 		"@hobo/cd-kube-fleet": "workspace:*",
 		"@hobo/ci-core": "workspace:*",
 		"@hobo/ci-dashboard": "workspace:*",
@@ -78,6 +82,7 @@
 		"@hobo/fleet-p2p": "workspace:*",
 		"@hobo/cd": "workspace:*",
 		"@hobo/ci": "workspace:*",
+		"@hobo/relay": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/iac-pulumi": "workspace:*",
 		"@hobo/junctions": "workspace:*",
@@ -119,7 +124,7 @@
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/runtime-oci": "workspace:*",
 		"@hobo/runtime-wasm": "workspace:*",
-		"@hobo/identity-secret-store-claim": "workspace:*",
+		"@hobo/secrets-claim-adapters": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@hobo/data-eventstore-postgres": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",
@@ -135,13 +140,18 @@
 		"tsx": "4.22.4",
 		"typescript": "^5.9.3",
 		"typescript-patterns": "npm:typescript@6.0.3",
-		"zod": "^4.1.13"
+		"zod": "^4.1.13",
+		"@hobo/secrets-locators": "workspace:*",
+		"@hobo/cloud-defaults": "workspace:*",
+		"@hobo/cd-source-adapters": "workspace:*",
+		"@hobo/yard-vercel": "workspace:*",
+		"@hobo/identity-better-auth": "workspace:*"
 	},
 	"devDependencies": {
+		"@anthropic-ai/claude-agent-sdk": "0.3.337",
 		"@antithesishq/bombadil": "0.7.10",
 		"@hobo/agent-skills": "workspace:*",
 		"@hobo/ci-agent": "workspace:*",
-		"@hobo/ci-vercel": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/data-events": "workspace:*",
 		"@hobo/runners-agent37": "workspace:*",
@@ -158,7 +168,7 @@
 		"undici": "7.29.0"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.types.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",

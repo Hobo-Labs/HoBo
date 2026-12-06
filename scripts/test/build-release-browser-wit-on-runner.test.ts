@@ -36,9 +36,8 @@ describe("release browser-wit runner smoke", () => {
 			workflow.indexOf("\n  release-pages-browser-wit-smoke:\n"),
 			workflow.indexOf("\n  # The offline proof of the release realizer path"),
 		);
-		expect(block).toContain(
-			"runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}",
-		);
+		expect(block).toContain("runs-on: ${{ needs.route.outputs.runner }}");
+		expect(block).toContain("needs.route.result == 'success'");
 		expect(block).not.toContain("'agent37'");
 		expect(block.slice(0, block.indexOf("    env:"))).toContain(
 			"timeout-minutes: 45",

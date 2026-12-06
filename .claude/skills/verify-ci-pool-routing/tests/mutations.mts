@@ -1,9 +1,9 @@
 import { strict as assert } from 'node:assert';
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { bounded, runTlc, tlcJobs } from '../support/tlc.mts';
 
 const engine = await import(pathToFileURL(path.resolve(process.env.POOL_ROUTING_ENGINE ?? 'scripts/ci/pool-routing.mts')).href);
 const models = fileURLToPath(new URL('../models/', import.meta.url));
@@ -17,7 +17,6 @@ const MUTATIONS: Record<string, readonly string[]> = {
   'unproven-zero': ['IdleRegisteredEligible', 'HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'ProvenFirst', 'ProportionalShare', 'NonzeroChance'],
   'probational-equal': ['ProvenFirst', 'ProportionalShare'],
   'priority': ['ProportionalShare'],
-  'boat-pin': ['NeverExcluded', 'PickedFreeSlot', 'ProvenFirst', 'HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'BoatIsAuto'],
   'double-count': ['ProportionalShare'],
   'off-by-one': ['NeverExcluded', 'PickedFreeSlot', 'ProvenFirst', 'ProportionalShare'],
   'drop-box': ['HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'ProvenFirst', 'ProportionalShare', 'NonzeroChance'],
@@ -26,7 +25,7 @@ const MUTATIONS: Record<string, readonly string[]> = {
   'matcher-always-empty': ['WorkConservation'],
   'cross-class': ['PriceClassKept', 'ProvenFirst', 'ProportionalShare', 'NonzeroChance'],
 };
-const INVARIANTS = ['TypeOK', 'NeverExcluded', 'PickedFreeSlot', 'ProvenFirst', 'WithinCapacity', 'HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'BoatIsAuto', 'PriceClassKept', 'BatchIsAuto', 'IdleRegisteredEligible', 'DownGetsNothing', 'ProportionalShare', 'NonzeroChance', 'Placeable', 'WorkConservation'];
+const INVARIANTS = ['TypeOK', 'NeverExcluded', 'PickedFreeSlot', 'ProvenFirst', 'WithinCapacity', 'HostedOnlyWhenNoCapacity', 'SelfHostedWhenCapacity', 'PriceClassKept', 'BatchIsAuto', 'IdleRegisteredEligible', 'DownGetsNothing', 'ProportionalShare', 'NonzeroChance', 'Placeable', 'WorkConservation'];
 
 type State = { obs: Record<string, string>; free: Record<string, number>; running: Record<string, number>; qd: number; idle: Record<string, number> };
 
@@ -81,8 +80,7 @@ function engineViolations(state: State): string[] {
   const healthyWithSlot = order.some((p) => state.obs[p] === 'healthy' && state.free[p] > 0);
   if (healthyWithSlot && queue.length > 0 && engine.pickJob(queue, engine.JOB_MATCHERS.local, 3_600_000) === undefined) bad.add('WorkConservation');
   const counts = new Map<string, number>();
-  for (const mode of ['auto', 'boat']) {
-    if (engine.normalizeRouteRequest(mode) !== 'auto') bad.add('BoatIsAuto');
+  for (const mode of ['auto']) {
     for (let ticket = 0; ticket < Math.max(total, 1); ticket += 1) {
       const choice = engine.choosePool(observations, total === 0 ? 0 : (ticket + 0.5) / total);
       const out = choice.kind === 'pool' ? choice.pool.label : 'hosted';
@@ -104,11 +102,16 @@ const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-pool-routing-mutants-')
 const recorded: { mutation: string; violated: string; state: State }[] = [];
 let failed = false;
 try {
-  copyFileSync(path.join(models, 'PoolRouting.tla'), path.join(scratch, 'PoolRouting.tla'));
-  for (const [mutation, expected] of Object.entries(MUTATIONS)) {
-    writeFileSync(path.join(scratch, 'Mutant.cfg'), `CONSTANTS\n    Agent37 = "agent37"\n    Boat = "boat"\n    Box = "box"\n    Trunk = "hobo-trunk"\n    Size = 4\n    Cap = 1\n    Mutation = "${mutation}"\nINIT Init\nNEXT Next\nINVARIANTS\n${INVARIANTS.map((name) => `    ${name}`).join('\n')}\n`);
-    const run = spawnSync('java', ['-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1', '-fp', '0', '-config', 'Mutant.cfg', 'PoolRouting.tla'], { cwd: scratch, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    const log = `${run.stdout}\n${run.stderr}`;
+  const mutations = Object.entries(MUTATIONS);
+  const logs = await bounded(mutations, tlcJobs, ([mutation]) => {
+    const dir = path.join(scratch, mutation);
+    mkdirSync(dir);
+    copyFileSync(path.join(models, 'PoolRouting.tla'), path.join(dir, 'PoolRouting.tla'));
+    writeFileSync(path.join(dir, 'Mutant.cfg'), `CONSTANTS\n    Agent37 = "agent37"\n    Boat = "boat"\n    Box = "box"\n    Trunk = "hobo-trunk"\n    Size = 4\n    Cap = 1\n    Mutation = "${mutation}"\nINIT Init\nNEXT Next\nINVARIANTS\n${INVARIANTS.map((name) => `    ${name}`).join('\n')}\n`);
+    return runTlc(jar, dir, path.join(dir, 'states'), 'Mutant.cfg', 'PoolRouting.tla');
+  });
+  for (const [index, [mutation, expected]] of mutations.entries()) {
+    const log = logs[index];
     const violated = log.match(/Invariant (\w+) is violated/u)?.[1];
     if (!violated || !expected.includes(violated)) {
       failed = true;

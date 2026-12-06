@@ -145,7 +145,7 @@ function assertFabricShardHostedPlaywrightPreflight(
 	);
 }
 
-test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners", async () => {
+test("Fabric workspace shards use a pinned Chromium or install one", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -163,9 +163,9 @@ test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners
 		assertFabricShardHostedPlaywrightPreflight(workflow, job);
 	assert.match(
 		preflight,
-		/Save Playwright headless shell \(hosted\)[\s\S]*inputs\.save-playwright-cache == 'true'/u,
+		/Save Playwright headless shell \(fallback\)[\s\S]*inputs\.save-playwright-cache == 'true'/u,
 	);
-	assert.match(preflight, /Restore Playwright headless shell \(hosted\)/);
+	assert.match(preflight, /Restore Playwright headless shell \(fallback\)/);
 	assert.match(
 		preflight,
 		/actions\/cache\/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9/,
@@ -184,8 +184,9 @@ test("Fabric workspace shards install pinned Chromium on GitHub and Boat runners
 	);
 	assert.match(
 		preflight,
-		/Install Playwright headless shell \(hosted\)\n\s+if: inputs\.browser == 'true' && \(runner\.environment == 'github-hosted' \|\| env\.HOBO_CI_BOAT_DISPATCH == 'true'\)/u,
+		/Install Playwright headless shell \(fallback\)\n\s+if: inputs\.browser == 'true' && steps\.playwright_browser_select\.outputs\.install == 'true'/u,
 	);
+	assert.match(preflight, /scripts\/ci\/select-playwright-browser\.mts/u);
 	assert.match(preflight, /install-hosted-playwright-browser\.mts/);
 	assert.doesNotMatch(preflight, /PLAYWRIGHT_BROWSERS_PATH=\/opt\/pw-browsers/);
 });
@@ -306,13 +307,11 @@ ${routeWithDraftGate}  pr-lane:
 });
 const trunkRunsOn =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
-const depsImageRunsOn =
-	"${{ (needs.route.outputs.tier == 'fleet' && (needs.route.outputs.box_runner || needs.route.outputs.runner)) || (needs.route.outputs.tier == 'github' && needs.route.outputs.runner) || 'ubuntu-24.04' }}";
-const routedRunsOn =
-	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
+const routedRunsOn = "${{ needs.route.outputs.runner }}";
 /** The main gate's shards: the plan job's second ask, then the run's route, then GitHub-hosted. */
 const shardRunsOn =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}";
+	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
+const depsImageRunsOn = routedRunsOn;
 const mergeShardRunsOn =
 	"${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
 const releasePagesRunsOn =
@@ -457,7 +456,7 @@ ${routeWithDraftGate}  pr-lane:
 	assert.equal(rejectedTrunkOnPr.status, 1);
 	assert.match(rejectedTrunkOnPr.stderr, /PR-only jobs must use plain hobo/);
 	for (const runsOn of [
-		"${{ needs.route.outputs.runner }}",
+		"${{ needs.route.outputs.runner || 'ubuntu-24.04' }}",
 		trunkRunsOn.replace("'hobo-trunk'", "'ubuntu-latest'"),
 		"ubuntu-latest",
 	]) {
@@ -536,12 +535,11 @@ ${routeWithDraftGate}  ci-deps-image:
 			/box-label-routing: a job that runs deps\/build-deps\.sh must use the deps-image runner expression/,
 		);
 	}
-	// This expression is for that build alone, and the box label is never bare.
+
 	const borrowed = await lint(
 		await fixture({ "hobo-ci.yml": workflow(depsImageRunsOn, "true") }),
 	);
-	assert.equal(borrowed.status, 1);
-	assert.match(borrowed.stderr, /runs-on must be hobo or the trunk label/);
+	assert.equal(borrowed.status, 0, borrowed.stderr);
 	const bare = await lint(
 		await fixture({ "hobo-ci.yml": workflow("hobo-box", build) }),
 	);
@@ -685,6 +683,27 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				);
 				continue;
 			}
+			if (
+				file === "release-hobo.yml" &&
+				[
+					"  release-toolchain-image:",
+					"  release-oci-build-tag:",
+					"  release-oci-build-cli:",
+					"  release-oci-build-mcp:",
+					"  release-publish:",
+					"  release-attest:",
+					"  release-service-images:",
+					"  release-tag:",
+					"  release-github:",
+				].includes(lines[start] ?? "")
+			) {
+				assert.equal(
+					runsOn,
+					"ubuntu-24.04",
+					`${file}:${lines[start]} pulls GHCR images or attests, which trunk pods were too slow for`,
+				);
+				continue;
+			}
 			const condition =
 				block.match(/^ {4}if:([^\n]*(?:\n {6}[^\n]*)*)/m)?.[1] ?? "";
 			if (
@@ -731,6 +750,10 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			// trunk label for trunk events when the fleet is taking jobs.
 			if (
 				runsOn === routedRunsOn ||
+				(file === "hobo-ci.yml" &&
+					lines[start] === "  data-live:" &&
+					runsOn ===
+						"${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}") ||
 				(file === "hobo-ci.yml" &&
 					(lines[start] === "  scripts-tests:" ||
 						lines[start] === "  pr_gate_plan:") &&

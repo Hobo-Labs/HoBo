@@ -8,12 +8,14 @@ keeps those two things apart: a product emits a portable **binding**, and a
 runtime-specific **connectivity implementation** projects that binding into a
 workload. Cloudflare Hyperdrive is connectivity, not a database provider.
 
+Store authors can pass a map of allowed URI schemes to `parseSecretRef`. Set a scheme’s value to `true` when it supports a field selector. The default accepts HoBo's own schemes. Shipped store adapters import the configured parser from `@hobo/secrets-locators`. CUE consumers can refine `#BindingWithLocatorPolicy.#AcceptedLocator` with the same allowed schemes.
+
 ## What is in here
 
 - `secret-ref.ts` — `SecretRef` parsing, redaction, and the `SecretValue`
   wrapper that refuses to serialize.
 - `binding.ts` — `CapabilityBinding` parsing and the connectivity registry.
-- `standard-connectivity.ts` — first-party connectivity implementations
+- `@hobo/cloud-defaults/connectivity` — first-party connectivity implementations
   (Hyperdrive, the Neon serverless driver, Upstash REST, Vercel/Netlify
   environment refs, OCI/VM service-binding files, WASI config).
 

@@ -1,0 +1,73 @@
+{
+	"name": "@hobo/relay",
+	"version": "0.0.1",
+	"description": "The hosted HoBo CI relay: a deployable app shipped by HoBo CD (deploy/delivery.ts, deploy/yard.ts) or by Alchemy IaC (alchemy.run.ts).",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": "24.x"
+	},
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./turbo-ci": {
+			"types": "./dist/turbo-ci.d.ts",
+			"default": "./dist/turbo-ci.js"
+		},
+		"./ship": {
+			"types": "./dist/ship/index.d.ts",
+			"default": "./dist/ship/index.js"
+		}
+	},
+	"dependencies": {
+		"@bufbuild/protobuf": "2.12.1",
+		"@hobo/ci": "workspace:*",
+		"@hobo/ci-core": "workspace:*",
+		"@hobo/ci-gh-actions": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/data-kv": "workspace:*",
+		"@hobo/data-turso": "workspace:*",
+		"@hobo/data-upstash": "workspace:*",
+		"@hobo/data-vercel-blob": "workspace:*",
+		"@hobo/economics-backend-routing": "workspace:*",
+		"@hobo/fleet-core": "workspace:*",
+		"@hobo/secrets-claim-adapters": "workspace:*",
+		"@hobo/junctions": "workspace:*",
+		"@hobo/secrets-infisical": "workspace:*",
+		"@hobo/yard-vercel": "workspace:*",
+		"@vercel/oidc": "4.0.0",
+		"@vercel/queue": "0.10.0",
+		"@vercel/sandbox": "3.9.0",
+		"zod": "^4.1.13"
+	},
+	"devDependencies": {
+		"@hobo/bindles": "workspace:*",
+		"@hobo/camps": "workspace:*",
+		"@hobo/cloud-vercel": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*",
+		"@hobo/iac-alchemy": "workspace:*",
+		"@hobo/manifest-provider": "workspace:*",
+		"@hobo/runners-agent37": "workspace:*",
+		"@hobo/testing-core": "workspace:*",
+		"@hobo/yards": "workspace:*",
+		"@types/node": "^24.13.2",
+		"alchemy": "2.0.0-beta.87",
+		"effect": "^4.1.4",
+		"esbuild": "0.28.1",
+		"jose": "6.2.4",
+		"vercel": "65.2.0",
+		"ws": "8.21.0"
+	},
+	"scripts": {
+		"build": "node --import tsx scripts/generate-assets.mts && node --import tsx scripts/generate-proxy-bundle.mts && node --import tsx scripts/generate-offers.mts && tsrs -p tsconfig.json",
+		"ci:local": "node dist/turbo-ci-cli.js",
+		"typecheck": "tsc --noEmit -p tsconfig.check.json",
+		"lint": "biome check .",
+		"test": "node --import tsx scripts/generate-assets.mts --check && node --import tsx scripts/generate-proxy-bundle.mts --check && node --import tsx scripts/generate-offers.mts --check && vitest run",
+		"deploy:alchemy": "alchemy deploy --stage preview",
+		"deploy:alchemy:production": "alchemy deploy --stage production"
+	}
+}

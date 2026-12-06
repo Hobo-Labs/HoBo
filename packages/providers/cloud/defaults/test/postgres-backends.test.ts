@@ -18,6 +18,11 @@ import {
 	resolveDataStore,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import {
+	DATA_STORE_PROVIDER_FAMILIES,
+	DATA_STORE_PROVIDERS,
+	engineOfDataStoreProvider,
+} from "../src/data-store-engines.js";
 
 import {
 	PARITY_SOURCES,
@@ -105,8 +110,8 @@ describe("catalog coverage", () => {
 		}
 	});
 
-	it("records Aurora DSQL as a sourced exclusion, not as a provider id", () => {
-		expect(() => parseDataStoreProvider("aws-aurora-dsql")).toThrow();
+	it("keeps Aurora DSQL out of the catalog and records the reason", () => {
+		expect(postgresBackend("aws-aurora-dsql")).toBeUndefined();
 		const [dsql] = POSTGRES_BACKEND_EXCLUSIONS;
 		expect(dsql?.product).toBe("Amazon Aurora DSQL");
 		expect(dsql?.sources.length).toBeGreaterThan(0);
@@ -308,5 +313,25 @@ describe("resolving the relay's request", () => {
 		for (const offering of horizon.offerings) {
 			expect(offering.stability).toBe("preview");
 		}
+	});
+});
+
+describe("registered store engines", () => {
+	it("preserves engines and product families from the shipped provider catalog", () => {
+		for (const entry of POSTGRES_BACKEND_CATALOG) {
+			expect(engineOfDataStoreProvider(entry.provider)).toBe("postgres");
+			expect(DATA_STORE_PROVIDERS).toContain(entry.provider);
+		}
+		expect(engineOfDataStoreProvider("sqlite-local")).toBe("sqlite");
+		expect(engineOfDataStoreProvider("cloudflare-d1")).toBe("sqlite");
+		expect(engineOfDataStoreProvider("azure-sql")).toBe("sqlserver");
+		for (const [product, family] of Object.entries(
+			DATA_STORE_PROVIDER_FAMILIES,
+		)) {
+			expect(engineOfDataStoreProvider(product)).toBe("postgres");
+			expect(engineOfDataStoreProvider(family)).toBe("other");
+		}
+		expect(engineOfDataStoreProvider("toString")).toBe("other");
+		expect(engineOfDataStoreProvider("unlisted-engine")).toBe("other");
 	});
 });

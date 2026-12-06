@@ -8,9 +8,9 @@ import {
 	TOPOLOGY_CONTRACT_VERSION,
 	YARD_BINDING_CONTRACT,
 	YARD_BINDING_PROFILE_PATTERN,
-	yard,
 	yardToContract,
 } from "../src/index.js";
+import { yard } from "../src/inventory.js";
 
 const NODE: LocalhostCapabilityObservation = {
 	capabilityId: "capability:runtime:node",

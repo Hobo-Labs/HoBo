@@ -2,14 +2,28 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { BUDGET_EVENTS, foldBudgetSignals } from "../src/budget-signals.js";
 
-const policy = { budgetUsd: 100, thresholds: [0.5, 1], tenantId: "tenant-a" };
+const policy = {
+	budgetUsd: 100,
+	thresholds: [0.5, 1],
+	identity: {
+		tenantId: "tenant-a",
+		budgetId: "ci",
+		periodId: "manual-1",
+		policyRevision: "r1",
+	},
+};
 const usage = (costUsd: number) => ({
 	type: "meter.UsageRecorded",
-	data: { tenantId: "tenant-a", costUsd },
+	data: { tenantId: "tenant-a", budgetId: "ci", periodId: "manual-1", costUsd },
 });
 const credit = (amountUsd: number) => ({
 	type: BUDGET_EVENTS.CreditApplied,
-	data: { tenantId: "tenant-a", amountUsd },
+	data: {
+		tenantId: "tenant-a",
+		budgetId: "ci",
+		periodId: "manual-1",
+		amountUsd,
+	},
 });
 
 describe("budget signal history correspondence", () => {
@@ -36,7 +50,11 @@ describe("budget signal history correspondence", () => {
 		const facts = [usage(60)];
 		const matching = foldBudgetSignals(facts, policy).signals;
 		const all = foldBudgetSignals([usage(120)], policy).signals;
-		const orphan = all.find((signal) => signal.data.thresholdFraction === 1);
+		const orphan = all.find(
+			(signal) =>
+				signal.type === BUDGET_EVENTS.ThresholdCrossed &&
+				signal.data.thresholdFraction === 1,
+		);
 		if (!orphan) throw new Error("fixture signal missing");
 		expect(() =>
 			foldBudgetSignals([...facts, ...matching, orphan], policy),
@@ -75,10 +93,15 @@ describe("budget signal history correspondence", () => {
 			[
 				{
 					type: "meter.UsageRecorded",
-					data: { tenantId: "tenant-b", costUsd: 120 },
+					data: {
+						tenantId: "tenant-b",
+						budgetId: "ci",
+						periodId: "manual-1",
+						costUsd: 120,
+					},
 				},
 			],
-			{ ...policy, tenantId: "tenant-b" },
+			{ ...policy, identity: { ...policy.identity, tenantId: "tenant-b" } },
 		).signals;
 		expect(foldBudgetSignals([usage(60), ...foreign], policy).signals).toEqual(
 			foldBudgetSignals([usage(60)], policy).signals,

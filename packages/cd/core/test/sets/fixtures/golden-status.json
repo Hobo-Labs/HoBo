@@ -1,16 +1,19 @@
 {
-  "description": "Recorded status stream cd-camp-status-prod-aws. Seq 1 is a bare ReconcileObservationRecord body without the envelope schema, which the fold skips; seq 2-5 are the { schema, observation } envelope the reconcile transport writes (reconcile.cue #ReconcileStatusEvent), including the resource.DriftDetected companion it appends, which is not a status fact; seq 6 is a stale-fence report from a superseded lease holder; seq 7 names a schema this fold does not know. Pinned; folding it must always yield `expected`.",
+  "description": "Recorded status-stream fixture for cd-camp-status-prod-aws. The reconcile transport writes the versioned observation envelope from reconcile.cue. A companion drift event does not update status, a stale fence cannot supersede its holder, and an unknown schema is skipped.",
   "campId": "prod-aws",
   "events": [
     {
       "type": "deployment.StatusObserved",
       "data": {
-        "campId": "prod-aws",
-        "setId": "set_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "reconcilerId": "rec-1",
-        "fenceToken": "1",
-        "status": "RECONCILE_STATUS_CONVERGED",
-        "observedAt": "2026-11-12T00:00:00.000Z"
+        "schema": "hobo.cd.reconcile-status/v1",
+        "observation": {
+          "campId": "prod-aws",
+          "setId": "set_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "reconcilerId": "rec-1",
+          "fenceToken": "1",
+          "status": "RECONCILE_STATUS_CONVERGED",
+          "observedAt": "2026-11-12T00:00:00.000Z"
+        }
       }
     },
     {

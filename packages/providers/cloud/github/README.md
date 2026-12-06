@@ -11,7 +11,7 @@ GitHub REST API through the host's `HttpTransport`, wrapped in
 | Export | What it does |
 |---|---|
 | `githubResolverRegistry(options)` / `createGithubPagesResolvers(options)` | The resolver registry with the one product `github.pages-site/v1`. |
-| `GITHUB_PAGES_TRAFFIC_ROUTING_PROFILE`, `GITHUB_PAGES_TRAFFIC_ROUTING_ABSENT` | Kind `other`, no offering, no fallback; every TrafficRouting offering declared absent with its reason. |
+| `GITHUB_PAGES_TRAFFIC_ROUTING_PROFILE`, `GITHUB_PAGES_TRAFFIC_ROUTING_ABSENT` | Provider `github`, no offering, no fallback; every TrafficRouting offering declared absent with its reason. |
 | `GithubPagesRefusal`, `GITHUB_PAGES_REFUSAL_REASONS` | The typed refusal: a core `ResolverError` plus a closed `reason`. |
 | `githubProductRefusal(productId)` | The typed `RESOLVER_PRODUCT_UNSUPPORTED` refusal for any other product. |
 | `parseStaticSiteTree`, `loadSiteContent`, `gitBlobSha`, `gitTreeSha`, `parseGithubApiBinding` | The parse boundaries and the local git object-id computation, exported for hosts and tests. |
@@ -138,7 +138,7 @@ Desired state (`ResolveRequest.desired`, `GithubPagesSiteDesired` in
   reaches an outcome, an error, a record or a log; GitHub error bodies are
   never quoted. The token needs `contents: write` (branch mode) and
   `pages: write` (builds, deployments, unpublish).
-- **Traffic.** Kind `other`, no offering, no fallback: a Pages site serves one
+- **Traffic.** Provider `github`, no offering, no fallback: a Pages site serves one
   tree per repository and publishing replaces it atomically.
 
 Honest limits: the branch compare-and-swap has the re-read-to-`PATCH` window
@@ -201,3 +201,12 @@ The live lane is read-only and skips visibly unless
 | "GitHub built tree … not the locally computed Freight tree" | GitHub and the local git object computation disagree. | Do not retry blindly; capture the tree index and file a bug — the realizer refuses rather than publish a tree it cannot predict. |
 | Outcome stays `lifecycleStatus: "building"` | Content is published; the Pages build has not finished. | Reconcile again later; a pass with no build of the head requests one. |
 | Rollout refused for traffic routing on a Pages Camp | The profile declares no TrafficRouting offering. | Express staged release as separate Pages sites (repositories) per stage instead. |
+
+## Alchemy repositories
+
+`@hobo/cloud-github/alchemy` exposes the GitHub App-only `GitHub` resources and
+`declareHoboGitHubRepositoryStack`, which declares a repository with an optional
+webhook and branch protection. `createHoboGitHubAppCredentialsLayer` reads the
+App private key through an `owner://<NAME>` locator, and
+`assertAllowedGitHubResourceKind` refuses Actions secrets, variables and personal
+access tokens.

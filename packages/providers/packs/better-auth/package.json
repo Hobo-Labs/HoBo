@@ -21,7 +21,9 @@
 		"@hobo/identity-auth-adapter-contract": "workspace:*",
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/identity-core": "workspace:*"
+		"@hobo/identity-core": "workspace:*",
+		"@hobo/secrets-locators": "workspace:*",
+		"@hobo/identity-better-auth-contract": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/manifest-profiles": "workspace:*",
@@ -29,7 +31,7 @@
 		"vitest": "^4.1.9"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"typecheck:test": "tsc -p tsconfig.test.json",
 		"lint": "biome check .",

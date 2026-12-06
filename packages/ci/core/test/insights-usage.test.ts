@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { InsightJob, InsightRun } from "../src/insights/types.js";
 import {
 	githubBillsJob,
 	isLargerRunnerJob,
-	type MinuteRate,
 	usageReport,
-} from "../src/insights/usage.js";
+} from "../../../providers/ci/gh-actions/src/runner-usage.js";
+import type { InsightJob, InsightRun } from "../src/insights/types.js";
+import type { MinuteRate } from "../src/insights/usage.js";
 
 const DAY = 86_400_000;
 const MIN = 60_000;

@@ -1,0 +1,67 @@
+{
+	"consumer": {
+		"name": "HoBo CD reconciler"
+	},
+	"provider": {
+		"name": "release diagnostic adapter"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "4.0"
+		}
+	},
+	"interactions": [
+		{
+			"type": "Synchronous/Messages",
+			"description": "preserve the request method and response status after a registry refusal",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"detailKind": "oci-http-status",
+						"requestedScope": "POST:403",
+						"credentialRef": "owner://PUBLISH"
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": {
+							"detailKind": "oci-http-status",
+							"requestedScope": "POST:403",
+							"credentialRef": "owner://PUBLISH"
+						}
+					}
+				}
+			]
+		},
+		{
+			"type": "Synchronous/Messages",
+			"description": "discard an unexpected upload location before it reaches the CD observation",
+			"request": {
+				"contents": {
+					"contentType": "application/json",
+					"encoded": false,
+					"content": {
+						"detailKind": "oci-upload-foreign-host",
+						"requestedScope": "https://registry.example/private/redirect",
+						"credentialRef": "owner://PUBLISH"
+					}
+				}
+			},
+			"response": [
+				{
+					"contents": {
+						"contentType": "application/json",
+						"encoded": false,
+						"content": null
+					}
+				}
+			]
+		}
+	]
+}

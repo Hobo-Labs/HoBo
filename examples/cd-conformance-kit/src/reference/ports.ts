@@ -363,7 +363,10 @@ function statement(digest: string, builderId: string): Uint8Array {
 		_type: "https://in-toto.io/Statement/v1",
 		subject: [{ name: "app", digest: { sha256: digest.slice(7) } }],
 		predicateType: "https://slsa.dev/provenance/v1",
-		predicate: { runDetails: { builder: { id: builderId } } },
+		predicate: {
+			buildDefinition: { buildType: "https://hobo.example/buildtypes/conformance/v1" },
+			runDetails: { builder: { id: builderId } },
+		},
 	}));
 }
 
@@ -375,11 +378,18 @@ type ParsedStatement = Readonly<{ subjects: readonly string[]; builderId: string
 
 function parseStatement(bytes: Uint8Array): ParsedStatement | undefined {
 	try {
-		const parsed: { _type?: string; subject?: { digest?: { sha256?: string } }[]; predicate?: { runDetails?: { builder?: { id?: string } } } } = JSON.parse(new TextDecoder().decode(bytes));
-		if (parsed._type !== "https://in-toto.io/Statement/v1") return undefined;
+		const parsed: {
+			_type?: string;
+			predicateType?: string;
+			subject?: { digest?: { sha256?: string } }[];
+			predicate?: { buildDefinition?: { buildType?: string }; runDetails?: { builder?: { id?: string } } };
+		} = JSON.parse(new TextDecoder().decode(bytes));
+		if (parsed._type !== "https://in-toto.io/Statement/v1" || parsed.predicateType !== "https://slsa.dev/provenance/v1") return undefined;
+		const predicate = parsed.predicate;
+		if (!predicate?.buildDefinition?.buildType?.trim() || Object.hasOwn(predicate, "builder") || Object.hasOwn(predicate, "buildType")) return undefined;
 		const builderId = parsed.predicate?.runDetails?.builder?.id;
 		const subjects = (parsed.subject ?? []).map((s) => `sha256:${s.digest?.sha256 ?? ""}`);
-		return builderId ? { subjects, builderId } : undefined;
+		return builderId?.trim() ? { subjects, builderId } : undefined;
 	} catch {
 		return undefined;
 	}

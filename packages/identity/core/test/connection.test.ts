@@ -26,7 +26,7 @@ describe("first-class Connection aggregate", () => {
 	it("create → authorize → list → get lifecycle", () => {
 		const svc = service();
 		const { connection: created } = svc.create({
-			provider: "asana",
+			provider: "task-service",
 			alias: "work",
 			subject: USER,
 			createdBy: USER,
@@ -39,7 +39,7 @@ describe("first-class Connection aggregate", () => {
 		const { connection: active } = svc.authorize({
 			idOrAlias: "work",
 			actor: USER,
-			installationId: "asana-ws-1",
+			installationId: "task-service-ws-1",
 		});
 		expect(active.status).toBe("active");
 		expect(active.credentialRef).toMatch(/^vaultref:\/\/connection\//);
@@ -51,7 +51,7 @@ describe("first-class Connection aggregate", () => {
 			expect(json).not.toMatch(/client_secret|refresh_token|password/i);
 		}
 
-		expect(svc.list({ provider: "asana" })).toHaveLength(1);
+		expect(svc.list({ provider: "task-service" })).toHaveLength(1);
 		expect(svc.get("work")?.id).toBe(created.id);
 		expect(svc.get(created.id)?.alias).toBe("work");
 	});
@@ -59,7 +59,7 @@ describe("first-class Connection aggregate", () => {
 	it("rebuilds from events (event-sourced)", () => {
 		const svc = service();
 		svc.create({
-			provider: "slack",
+			provider: "team-chat",
 			alias: "ops",
 			subject: USER,
 			createdBy: USER,
@@ -78,7 +78,7 @@ describe("first-class Connection aggregate", () => {
 	it("revocation is enforced for token resolution", () => {
 		const svc = service();
 		svc.create({
-			provider: "asana",
+			provider: "task-service",
 			alias: "work",
 			subject: USER,
 			createdBy: USER,
@@ -89,7 +89,7 @@ describe("first-class Connection aggregate", () => {
 		svc.revoke({ idOrAlias: "work", actor: USER, reason: "compromised" });
 		const resolved = svc.resolveForToken({
 			idOrAlias: "work",
-			provider: "asana",
+			provider: "task-service",
 			subject: USER,
 			scopes: ["tasks:read"],
 		});
@@ -102,7 +102,7 @@ describe("first-class Connection aggregate", () => {
 	it("keeps revocation terminal when older late events are replayed", () => {
 		const svc = service();
 		svc.create({
-			provider: "asana",
+			provider: "task-service",
 			alias: "work",
 			subject: USER,
 			createdBy: USER,
@@ -133,7 +133,7 @@ describe("first-class Connection aggregate", () => {
 		expect(
 			rebuilt.resolveForToken({
 				idOrAlias: "work",
-				provider: "asana",
+				provider: "task-service",
 				subject: USER,
 				scopes: ["tasks:read"],
 			}),
@@ -143,7 +143,7 @@ describe("first-class Connection aggregate", () => {
 	it("needs-reauth is actionable", () => {
 		const svc = service();
 		svc.create({
-			provider: "asana",
+			provider: "task-service",
 			alias: "work",
 			subject: USER,
 			createdBy: USER,
@@ -156,7 +156,7 @@ describe("first-class Connection aggregate", () => {
 			reason: "provider-consent-expired",
 		});
 		const resolved = svc.resolveForToken({
-			provider: "asana",
+			provider: "task-service",
 			subject: USER,
 			scopes: ["tasks:read"],
 		});
@@ -172,7 +172,7 @@ describe("first-class Connection aggregate", () => {
 	it("rejects scope escalation beyond granted ceiling", () => {
 		const svc = service();
 		svc.create({
-			provider: "asana",
+			provider: "task-service",
 			alias: "work",
 			subject: USER,
 			createdBy: USER,
@@ -186,7 +186,7 @@ describe("first-class Connection aggregate", () => {
 		});
 		const resolved = svc.resolveForToken({
 			idOrAlias: "work",
-			provider: "asana",
+			provider: "task-service",
 			subject: USER,
 			scopes: ["tasks:read", "tasks:write"],
 		});
@@ -199,7 +199,7 @@ describe("first-class Connection aggregate", () => {
 	it("rejects cross-subject confused-deputy use", () => {
 		const svc = service();
 		svc.create({
-			provider: "asana",
+			provider: "task-service",
 			alias: "work",
 			subject: USER,
 			createdBy: USER,
@@ -209,7 +209,7 @@ describe("first-class Connection aggregate", () => {
 		svc.authorize({ idOrAlias: "work", actor: USER });
 		const resolved = svc.resolveForToken({
 			idOrAlias: "work",
-			provider: "asana",
+			provider: "task-service",
 			subject: { kind: "agent", id: "agent:evil" },
 			scopes: ["tasks:read"],
 		});
@@ -222,7 +222,7 @@ describe("first-class Connection aggregate", () => {
 	it("token broker mints connection-obo tokens with connectionId on grant", () => {
 		const svc = service();
 		svc.create({
-			provider: "asana",
+			provider: "task-service",
 			alias: "work",
 			subject: USER,
 			createdBy: USER,
@@ -233,7 +233,7 @@ describe("first-class Connection aggregate", () => {
 
 		const broker = new TokenBroker({
 			vault: vault(),
-			audience: "asana",
+			audience: "task-service",
 		});
 		const svidBag = {
 			identityId: "id-1",
@@ -242,7 +242,7 @@ describe("first-class Connection aggregate", () => {
 			scope: [
 				{
 					port: "hobo:connector",
-					resource: "asana",
+					resource: "task-service",
 					verbs: ["call", "read", "write"],
 				},
 			],
@@ -256,7 +256,7 @@ describe("first-class Connection aggregate", () => {
 			svid,
 			scope: {
 				port: "hobo:connector",
-				resource: "asana",
+				resource: "task-service",
 				action: "call",
 			},
 			deployId: "deploy-1",
@@ -265,7 +265,7 @@ describe("first-class Connection aggregate", () => {
 				connection.credentialRef,
 				"connection.credentialRef",
 			),
-			connectionProvider: "asana",
+			connectionProvider: "task-service",
 		});
 		expect(grant.status).toBe("granted");
 		if (grant.status === "granted") {

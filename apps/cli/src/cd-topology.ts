@@ -9,7 +9,7 @@ import {
 	type CampTopology,
 	type TopologyReader,
 } from "@hobo/cd-core";
-import type { Yard } from "@hobo/yards";
+import { isYard, TOPOLOGY_CONTRACT_VERSION, type Yard } from "@hobo/yards";
 import {
 	type CdTopologyCamp,
 	CdTopologyCampSchema,
@@ -22,8 +22,6 @@ import {
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
 import { isJsonObject, isJsonString, type JsonObject } from "./json.js";
-
-const TOPOLOGY_CONTRACT_VERSION: Yard["contract"] = "hobo.topology-objects/v1";
 
 export const CD_MANAGEMENT_LABEL = "hobo.cd/management";
 
@@ -205,7 +203,7 @@ function invalid(at: string, error: unknown): TopologyParseError {
 	);
 }
 
-function parseYard(item: unknown, at: string): CdTopologyYard {
+function parseSerializedYard(item: unknown, at: string): CdTopologyYard {
 	let parsed: CdTopologyYard;
 	try {
 		parsed = fromJson(
@@ -221,7 +219,9 @@ function parseYard(item: unknown, at: string): CdTopologyYard {
 		parsed.contract !== TOPOLOGY_CONTRACT_VERSION ||
 		parsed.name === "" ||
 		parsed.providerId === "" ||
-		parsed.camps.some((c) => c.kind !== "camp" || c.id === "")
+		parsed.camps.some(
+			(c) => c.kind !== "camp" || c.id === "" || c.envType.trim() === "",
+		)
 	)
 		throw new TopologyParseError(
 			"cd-topology-invalid",
@@ -243,7 +243,7 @@ function parseCamp(item: unknown, at: string, stationId: string): CampTopology {
 		!parsed.campId.startsWith(`${parsed.yardId}/`) ||
 		local === "" ||
 		parsed.provider === "" ||
-		parsed.envType === ""
+		parsed.envType.trim() === ""
 	)
 		throw new TopologyParseError(
 			"cd-topology-invalid",
@@ -311,9 +311,17 @@ export function parseTopologyExports(
 			yards.push(...arrayExport("yards", root.yards));
 			camps.push(...arrayExport("camps", root.camps));
 		}
-		const declared = yards.map((yard, i) =>
-			parseYard(yard, `${options.source}: yards[${i}]`),
-		);
+		const serialized = extname(options.source) === ".json";
+		const declared = yards.map((yard, i) => {
+			const at = `${options.source}: yards[${i}]`;
+			if (serialized) return parseSerializedYard(yard, at);
+			if (!isYard(yard))
+				throw new TopologyParseError(
+					"cd-topology-invalid",
+					`${at} must export an imported Yard`,
+				);
+			return yard;
+		});
 		return {
 			ok: true,
 			value: [

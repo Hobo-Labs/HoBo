@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone, create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	ConfigurationSchema,
 	JobSchema,
@@ -26,7 +27,9 @@ afterEach(async () => {
 	);
 });
 function store(path = ":memory:") {
-	const result = new LeaseStore(path);
+	const result = new LeaseStore(path, undefined, {
+		providers: githubCiProviders,
+	});
 	stores.push(result);
 	return result;
 }
@@ -39,6 +42,7 @@ async function configuration() {
 			),
 			"utf8",
 		),
+		githubCiProviders,
 	);
 	const account = config.accounts[0];
 	const offer = account?.offers[0];
@@ -107,7 +111,7 @@ describe("authoritative durable CI admission", () => {
 		current.budgetMicros = 0;
 		s.configure(revoked, 1, NOW);
 		expect(
-			s.reservePipeline(account, pipeline(), "digest", [offer.id], NOW),
+			s.reservePipeline(account, pipeline(), [offer.id], NOW),
 		).toBeUndefined();
 		current.budgetMicros = 1000;
 		const disabled = current.offers[0];
@@ -115,7 +119,7 @@ describe("authoritative durable CI admission", () => {
 		disabled.enabled = false;
 		s.configure(revoked, 2, NOW);
 		expect(
-			s.reservePipeline(account, pipeline(), "digest", [offer.id], NOW),
+			s.reservePipeline(account, pipeline(), [offer.id], NOW),
 		).toBeUndefined();
 		expect(s.all()).toEqual([]);
 	});
@@ -132,7 +136,7 @@ describe("authoritative durable CI admission", () => {
 		current.budgetMicros = 0;
 		b.configure(changed, 1, NOW);
 		expect(
-			a.reservePipeline(account, pipeline(), "digest", [offer.id], NOW),
+			a.reservePipeline(account, pipeline(), [offer.id], NOW),
 		).toBeUndefined();
 	});
 	it("checks policy again in the open microtask after reservation", async () => {

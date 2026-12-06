@@ -55,7 +55,7 @@ export async function runExperimentFlagPortConformance(
 		const update = (percentage: number) => {
 			const definition = port.get(key);
 			if (!definition) throw new Error("missing fixture flag");
-			port.define({ ...definition, percentage });
+			port.define({ key, percentage });
 		};
 		update(0);
 		if (
@@ -73,7 +73,7 @@ export async function runExperimentFlagPortConformance(
 		const current = port.get(key);
 		if (!current) throw new Error("missing fixture flag");
 		port.define({
-			...current,
+			key,
 			percentage: 0,
 			targeting: {
 				rules: [
@@ -96,7 +96,7 @@ export async function runExperimentFlagPortConformance(
 		const restored = port.get(key);
 		if (!restored) throw new Error("missing fixture flag");
 		port.define({
-			...restored,
+			key,
 			metadata: { ...restored.metadata, tenant: "contract-tenant" },
 		});
 		if (

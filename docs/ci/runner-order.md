@@ -118,8 +118,7 @@ production state, so it was not done from the build session.
 
 ## Jobs routed through RelayRunner
 
-Ten jobs ask RelayRunner for their runner instead of waiting in the
-GitHub-hosted queue: `ci-guard`, `artifact-trust`, `dev-cold-loop-gate`,
+Ten jobs ask RelayRunner for their runner: `ci-guard`, `artifact-trust`, `dev-cold-loop-gate`,
 `main_build_cache` and `secret-scan` in `hobo-ci.yml`; `aws-emulator` and
 `pricing-models` in `pricing-ci.yml`; `actions-lock`; `reroute` in
 `merge-queue-reaper.yml`; and `supersession` in `pr-supersession.yml`. Each
@@ -131,7 +130,6 @@ relay-aws-emulator:
   permissions: {}
   uses: relayrunner/actions/.github/workflows/relay.yml@<sha>
   with:
-    os: linux
     github: ubuntu-24.04
 aws-emulator:
   needs: [relay-aws-emulator, route]
@@ -140,8 +138,16 @@ aws-emulator:
 ```
 
 - RelayRunner's gateway answers the relay on its `relayrunner` label, so the
-  relay takes no GitHub-hosted slot. The workspace's runner order on the
-  RelayRunner dashboard decides where the job runs.
+  relay takes no GitHub-hosted slot. The workspace's runner order decides
+  among the providers requested by a relay. Every relay requests only
+  `github`, and `actions:lint` refuses any other input: a general Linux
+  request (`os: linux`) let the runner order pick a provider with no
+  remaining credit, which refused the job before it started. The relay
+  itself succeeds in that case, so the job's `ubuntu-24.04` fallback never
+  applies. `main_build_cache` kept that request after the PR checks dropped
+  it and failed every main CI run from 2026-12-05 22:43 UTC ("your
+  organization has no free minutes or Checklane credit left"); a red main run
+  starts no release. `reroute` and `supersession` dropped it at the same time.
 - A relay has exactly its job's `needs` and `if`, so it is decided only when
   the job would start, and is skipped when the job would be. The job then
   runs only if its relay was not skipped.

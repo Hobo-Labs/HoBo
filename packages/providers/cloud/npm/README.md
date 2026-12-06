@@ -12,7 +12,7 @@ registry.
 | Export | What it does |
 |---|---|
 | `npmResolverRegistry(options)` / `createNpmResolvers(options)` | The resolver registry with the one product `npm.package-version/v1`. |
-| `NPM_TRAFFIC_ROUTING_PROFILE`, `NPM_TRAFFIC_ROUTING_ABSENT` | Kind `other`, no offering, no fallback; every TrafficRouting offering declared absent with its reason. |
+| `NPM_TRAFFIC_ROUTING_PROFILE`, `NPM_TRAFFIC_ROUTING_ABSENT` | Provider `npm`, no offering, no fallback; every TrafficRouting offering declared absent with its reason. |
 | `NpmVersionConflictError`, `NPM_CONFLICT_REASONS` | The typed immutable-version conflict (`RESOLVER_PROVIDER_REJECTED` plus a closed `reason`). |
 | `NpmOtpRequiredError`, `NPM_OTP_REMEDIATION` | The typed 2FA refusal (`RESOLVER_CREDENTIAL_MISSING`) for a `401` with `www-authenticate: OTP`. |
 | `npmProductRefusal(productId)` | The typed `RESOLVER_PRODUCT_UNSUPPORTED` refusal for any other product, including `npm.package-unpublish/v1` (refused by policy). |
@@ -87,7 +87,7 @@ Desired state (`ResolveRequest.desired`, `NpmPackageVersionDesired` in
   in-toto statement must name `pkg:npm/<name>@<version>` with this tarball's
   sha512, else the reconcile is refused locally instead of by the registry.
   Signatures are verified by the registry. HoBo's own releases produce the
-  bundle with `signNpmProvenance` from `@hobo/cd-core/provenance` (keyless
+  bundle with `signNpmProvenance` from `@hobo/cd-npm-signer` (keyless
   Sigstore in the release job; the statement npm's client builds) and record
   it in the Freight as `<package>@<version>.sigstore`. Only npmjs accepts
   provenance; elsewhere it is `RESOLVER_PRODUCT_UNSUPPORTED`.

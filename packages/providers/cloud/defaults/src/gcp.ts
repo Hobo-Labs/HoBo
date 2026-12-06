@@ -1,5 +1,5 @@
 import { type GcpYardSpecOptions, gcpYardSpec } from "@hobo/cloud-gcp";
-import type { Yard as ParsedYard } from "@hobo/yards";
+import type { Yard as ParsedYard } from "@hobo/yards/catalog";
 
 import {
 	type ComposedYardOptions,
@@ -54,7 +54,6 @@ export {
 	secretManager,
 } from "@hobo/cloud-gcp";
 
-// public-contract: the provider id the authoring surface reads off this namespace; changing it repoints every Yard opened with yard(gcp, …).
 export const PROVIDER_ID = "gcp";
 
 export const DEFAULT_GCP_YARD_NAME = "gcp";
@@ -63,7 +62,7 @@ export interface GcpYardOptions
 	extends ComposedYardOptions,
 		GcpYardSpecOptions {}
 
-export function Yard(options: GcpYardOptions = {}): ParsedYard {
+export function Catalog(options: GcpYardOptions = {}): ParsedYard {
 	return composeYard(
 		DEFAULT_GCP_YARD_NAME,
 		gcpYardSpec(regionOption(options.regions)),

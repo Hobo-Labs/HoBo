@@ -4,6 +4,12 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
+import { answerRelayJob } from "../../../providers/ci/gh-actions/src/runner-order-catalog.js";
+import {
+	InMemoryRunnerOrderSource,
+	testRelayJobMessage,
+	testRouteRequest,
+} from "../../../providers/ci/gh-actions/src/runner-order-testing.js";
 import {
 	type RunnerRouteEvent,
 	RunnerRouteEventSchema,
@@ -15,7 +21,6 @@ import {
 	activityFeed,
 	journalActivity,
 } from "../src/runner-order/activity.js";
-import { answerRelayJob } from "../src/runner-order/answer.js";
 import { NO_ROUTE_FACTS, type RouteFacts } from "../src/runner-order/decide.js";
 import { SqliteRouteJournal } from "../src/runner-order/journal-sqlite.js";
 import type { MachineCandidate } from "../src/runner-order/machines.js";
@@ -23,9 +28,6 @@ import type { RouteJournal } from "../src/runner-order/ports.js";
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
-	InMemoryRunnerOrderSource,
-	testRelayJobMessage,
-	testRouteRequest,
 } from "../src/runner-order/testing.js";
 
 const NOW = 1_763_337_600_000;

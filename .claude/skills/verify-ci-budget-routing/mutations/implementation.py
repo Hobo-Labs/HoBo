@@ -12,21 +12,21 @@ config = root / ".agents/skills/verify-ci-budget-routing/models/vitest.config.mt
 source_name = "src/routing.ts"
 cases = [
     (
-        "duplicate provider allocation",
-        "providerAccount.reports > 1 && providerAccount.hasAllocation",
-        "false",
-        "refuses duplicate account reports",
+        "duplicate payer inventory",
+        "if (!hasUniqueCiOfferPayers(account.offers)) {",
+        "if (false) {",
+        "refuses duplicate offers sharing a provider account",
     ),
     (
-        "first provider observation",
-        "Math.max(previous?.spent ?? 0, accounting.providerSpent)",
-        "previous?.spent ?? accounting.providerSpent",
-        "uses the highest exposure",
+        "provider observation",
+        "const providerSpent =\n\t\t\toffer.spentMicros +",
+        "const providerSpent =\n\t\t\t0 +",
+        "counts provider spending before admitting an offer",
     ),
     (
         "unknown observation time",
-        "!validFinancialTime(observedAt) ||\n\t\tcompareFinancialTime(completed, observedAt) >= 0",
-        "compareFinancialTime(completed, observedAt) >= 0",
+        "return order === undefined || order >= 0;",
+        "return order !== undefined && order >= 0;",
         "counts completed usage when the observation time is unknown",
     ),
     (

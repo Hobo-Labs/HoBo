@@ -44,13 +44,13 @@ export function preferDegradesFromNative(
 ): Readonly<Record<string, string>> {
 	const nativeSet = new Set(native);
 	if (nativeSet.has("compute")) nativeSet.add("http");
-	const lowers: Record<string, string> = {};
+	const degrades: Record<string, string> = {};
 	for (const port of EXAMPLES_BINDLE_PORTS) {
 		if (nativeSet.has(port)) continue;
 		const degrade = preferDegradeForMissingPort(port);
-		if (degrade) lowers[port] = degrade;
+		if (degrade) degrades[port] = degrade;
 	}
-	return Object.freeze(lowers);
+	return Object.freeze(degrades);
 }
 
 export function packFromNative(input: {
@@ -121,9 +121,3 @@ export const TARGET_CAPABILITY_PACKS = {
 		supportsAnonymousTemporaryDeploy: true,
 	}),
 } as const satisfies Readonly<Record<string, TargetCapabilityPack>>;
-
-export function lowersAlias(
-	pack: TargetCapabilityPack,
-): Readonly<Record<string, string>> {
-	return pack.preferDegrades;
-}

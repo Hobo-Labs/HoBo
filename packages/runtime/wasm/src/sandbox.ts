@@ -18,7 +18,6 @@ import { isJsonString } from "./json.js";
 
 export type FetchHandler = (input: Request) => Response | Promise<Response>;
 
-// public-contract: the wasmtime version the isolated-wasm toolchain pins to.
 export const PINNED_WASMTIME_VERSION = "46.0.1";
 
 // public-contract: wire prefix for per-key bindle env injected over mesh hops.
@@ -195,7 +194,7 @@ export async function ensureWasmtimeBinary(
 
 	if (!download) {
 		throw new Error(
-			`wasmtime >= ${PINNED_WASMTIME_VERSION} not found; run \`hobo yard ensure\` (or \`hobo yard init --host isolated-wasm\`)`,
+			`wasmtime >= ${PINNED_WASMTIME_VERSION} not found; run \`hobo yard ensure\` (or \`hobo yard init --host wasm\`)`,
 		);
 	}
 
@@ -215,42 +214,53 @@ export async function ensureWasmtimeBinary(
 	);
 	mkdirSync(staging, { recursive: true });
 	const archivePath = join(staging, archiveName);
-
-	emit(
-		`hobo: downloading wasmtime ${version} (${triple}) into ${toolsDir(hoboHome)}`,
-	);
-	const curl = spawnSync("curl", ["-fsSL", "-o", archivePath, url], {
-		encoding: "utf8",
-		timeout: 120_000,
-	});
-	if (curl.status !== 0) {
-		throw new Error(
-			`failed to download wasmtime ${version} from ${url}: ${curl.stderr || curl.stdout}`,
+	let tmpTarget: string | undefined;
+	try {
+		emit(
+			`hobo: downloading wasmtime ${version} (${triple}) into ${toolsDir(hoboHome)}`,
 		);
-	}
+		const curl = spawnSync("curl", ["-fsSL", "-o", archivePath, url], {
+			encoding: "utf8",
+			timeout: 120_000,
+		});
+		if (curl.status !== 0) {
+			throw new Error(
+				`failed to download wasmtime ${version} from ${url}: ${curl.stderr || curl.stdout}`,
+			);
+		}
 
-	const tar = spawnSync("tar", ["-xJf", archivePath, "-C", staging], {
-		encoding: "utf8",
-		timeout: 60_000,
-	});
-	if (tar.status !== 0) {
-		throw new Error(`failed to extract wasmtime archive: ${tar.stderr}`);
-	}
+		const tar = spawnSync("tar", ["-xJf", archivePath, "-C", staging], {
+			encoding: "utf8",
+			timeout: 60_000,
+		});
+		if (tar.status !== 0) {
+			throw new Error(`failed to extract wasmtime archive: ${tar.stderr}`);
+		}
 
-	const extracted = join(staging, `wasmtime-v${version}-${triple}`, "wasmtime");
-	if (!existsSync(extracted)) {
-		throw new Error(`wasmtime binary missing after extract: ${extracted}`);
-	}
+		const extracted = join(
+			staging,
+			`wasmtime-v${version}-${triple}`,
+			"wasmtime",
+		);
+		if (!existsSync(extracted)) {
+			throw new Error(`wasmtime binary missing after extract: ${extracted}`);
+		}
 
-	mkdirSync(toolsDir(hoboHome), { recursive: true });
-	const tmpTarget = join(
-		toolsDir(hoboHome),
-		`.wasmtime-${process.pid}-${randomUUID()}.tmp`,
-	);
-	writeFileSync(tmpTarget, readFileSync(extracted));
-	chmodSync(tmpTarget, 0o755);
-	renameSync(tmpTarget, toolsPath);
-	rmSync(staging, { recursive: true, force: true });
+		mkdirSync(toolsDir(hoboHome), { recursive: true });
+		tmpTarget = join(
+			toolsDir(hoboHome),
+			`.wasmtime-${process.pid}-${randomUUID()}.tmp`,
+		);
+		writeFileSync(tmpTarget, readFileSync(extracted));
+		chmodSync(tmpTarget, 0o755);
+		renameSync(tmpTarget, toolsPath);
+	} finally {
+		try {
+			if (tmpTarget !== undefined) rmSync(tmpTarget, { force: true });
+		} finally {
+			rmSync(staging, { recursive: true, force: true });
+		}
+	}
 
 	const verified = tryWasmtime(toolsPath);
 	if (!verified) {
@@ -355,7 +365,7 @@ export async function ensureIsolatedWasmToolchain(
 	const jco = resolveJcoTool();
 	notes.push(`jco ${jco.version} at ${jco.binPath}`);
 	emit(
-		`hobo: isolated-wasm toolchain ready (wasmtime ${wasmtime.version}, jco ${jco.version})`,
+		`hobo: wasm toolchain ready (wasmtime ${wasmtime.version}, jco ${jco.version})`,
 	);
 
 	return {
@@ -389,7 +399,7 @@ export function resolvePrivateWasmGuest(options: {
 			: join(projectDir, options.modulePath);
 		if (!existsSync(absolute)) {
 			throw new Error(
-				`isolated-wasm: modulePath not found for resource '${name}': ${absolute}`,
+				`wasm: modulePath not found for resource '${name}': ${absolute}`,
 			);
 		}
 		return {
@@ -703,7 +713,7 @@ export async function preparePrivateWasmComponent(options: {
 			writeFileSync(bundledGuest, readFileSync(resolved.guestSourcePath));
 		} else {
 			throw new Error(
-				`isolated-wasm: no source for private resource '${options.resourceName}' in ${options.projectDir}. ` +
+				`wasm: no source for private resource '${options.resourceName}' in ${options.projectDir}. ` +
 					`Add src/${options.resourceName}.ts exporting app|default|handler|fetch ` +
 					`(function or { fetch }), or ${join("dist", "wasm", `${options.resourceName}.wasm`)}.`,
 			);

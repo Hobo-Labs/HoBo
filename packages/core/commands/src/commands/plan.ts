@@ -146,7 +146,9 @@ export function createPlanCommand(deps: PlanCommandDeps = {}): CommandModule {
 						deploymentId,
 						rendered.plan,
 						mode,
-						hosted ? undefined : journaledRuntime.delivery,
+						hosted || journaledRuntime.deployment.kind !== "cd"
+							? undefined
+							: journaledRuntime.deployment,
 					);
 				} catch (error) {
 					return {

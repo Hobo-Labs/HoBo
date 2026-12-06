@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { toJsonString } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
-	type CiPolicyAgent37Pool,
+	type CiProviderWorkerPool,
 	DesiredCiPolicySchema,
 } from "../src/_generated/policy_pb.js";
 import { parseConfiguration } from "../src/config.js";
@@ -10,13 +11,16 @@ import { parseCiPolicy } from "../src/policy.js";
 
 function fixture(kind: "valid" | "invalid", name: string): string {
 	return readFileSync(
-		new URL(`../data-models/fixtures/${kind}/${name}.json`, import.meta.url),
+		new URL(
+			`../../../providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/${kind}/${name}.json`,
+			import.meta.url,
+		),
 		"utf8",
 	);
 }
 
 function agent37PolicyWithPoolPatch(
-	poolPatch: Partial<CiPolicyAgent37Pool>,
+	poolPatch: Partial<CiProviderWorkerPool>,
 ): string {
 	const input = JSON.parse(fixture("valid", "desired-policy-agent37"));
 	Object.assign(input.providers[0].pool, poolPatch);
@@ -27,6 +31,7 @@ describe("kind-specific CI policy provider shapes", () => {
 	it("parses scale set, engine, disposable-pod and located vercel providers", () => {
 		const policy = parseCiPolicy(
 			fixture("valid", "desired-policy-kubernetes-shapes"),
+			githubCiProviders,
 		);
 		const [arc, dagger, pods, vercel] = policy.providers;
 		expect(arc?.capacity).toMatchObject({
@@ -45,13 +50,19 @@ describe("kind-specific CI policy provider shapes", () => {
 		});
 		expect(pods?.capacity.case).toBeUndefined();
 		expect(vercel?.location).toBe("remote");
-		expect(parseCiPolicy(toJsonString(DesiredCiPolicySchema, policy))).toEqual(
-			policy,
-		);
+		expect(
+			parseCiPolicy(
+				toJsonString(DesiredCiPolicySchema, policy),
+				githubCiProviders,
+			),
+		).toEqual(policy);
 	});
 
 	it("parses and round-trips an Agent37 pool", () => {
-		const policy = parseCiPolicy(fixture("valid", "desired-policy-agent37"));
+		const policy = parseCiPolicy(
+			fixture("valid", "desired-policy-agent37"),
+			githubCiProviders,
+		);
 		expect(policy.providers[0]?.capacity).toMatchObject({
 			case: "pool",
 			value: {
@@ -67,9 +78,12 @@ describe("kind-specific CI policy provider shapes", () => {
 			},
 		});
 		expect(Object.isFrozen(policy.providers[0]?.capacity.value)).toBe(true);
-		expect(parseCiPolicy(toJsonString(DesiredCiPolicySchema, policy))).toEqual(
-			policy,
-		);
+		expect(
+			parseCiPolicy(
+				toJsonString(DesiredCiPolicySchema, policy),
+				githubCiProviders,
+			),
+		).toEqual(policy);
 	});
 
 	it.each([
@@ -85,6 +99,7 @@ describe("kind-specific CI policy provider shapes", () => {
 				size: { cpu, memory, disk: 20 },
 				allowAboveFreeTier: memory > 32,
 			}),
+			githubCiProviders,
 		);
 		expect(policy.providers[0]?.capacity.value).toMatchObject({
 			size: { cpu, memory, disk: 20 },
@@ -93,7 +108,10 @@ describe("kind-specific CI policy provider shapes", () => {
 
 	it("accepts a pool above the free-tier ceiling only with explicit opt-in", () => {
 		expect(() =>
-			parseCiPolicy(agent37PolicyWithPoolPatch({ maxBoxes: 9 })),
+			parseCiPolicy(
+				agent37PolicyWithPoolPatch({ maxBoxes: 9 }),
+				githubCiProviders,
+			),
 		).toThrow("invalid CI provider declaration");
 		expect(
 			parseCiPolicy(
@@ -101,6 +119,7 @@ describe("kind-specific CI policy provider shapes", () => {
 					maxBoxes: 9,
 					allowAboveFreeTier: true,
 				}),
+				githubCiProviders,
 			).providers[0]?.capacity.value,
 		).toMatchObject({ maxBoxes: 9, allowAboveFreeTier: true });
 	});
@@ -113,7 +132,10 @@ describe("kind-specific CI policy provider shapes", () => {
 		"agent37-ubuntu@0",
 	])("rejects an unpinned or mutable Agent37 template: %s", (template) => {
 		expect(() =>
-			parseCiPolicy(agent37PolicyWithPoolPatch({ template })),
+			parseCiPolicy(
+				agent37PolicyWithPoolPatch({ template }),
+				githubCiProviders,
+			),
 		).toThrow("invalid CI provider declaration");
 	});
 
@@ -130,9 +152,9 @@ describe("kind-specific CI policy provider shapes", () => {
 		"desired-policy-agent37-network-registry-wildcard",
 		"desired-policy-agent37-memory-ceiling",
 	])("rejects invalid Agent37 fixture %s through the policy parser", (name) => {
-		expect(() => parseCiPolicy(fixture("invalid", name))).toThrow(
-			"invalid CI provider declaration",
-		);
+		expect(() =>
+			parseCiPolicy(fixture("invalid", name), githubCiProviders),
+		).toThrow("invalid CI provider declaration");
 	});
 
 	it.each([
@@ -187,9 +209,9 @@ describe("kind-specific CI policy provider shapes", () => {
 			},
 		],
 	])("rejects an Agent37 pool with %s", (_label, patch) => {
-		expect(() => parseCiPolicy(agent37PolicyWithPoolPatch(patch))).toThrow(
-			"invalid CI provider declaration",
-		);
+		expect(() =>
+			parseCiPolicy(agent37PolicyWithPoolPatch(patch), githubCiProviders),
+		).toThrow("invalid CI provider declaration");
 	});
 
 	it.each([
@@ -205,35 +227,43 @@ describe("kind-specific CI policy provider shapes", () => {
 		expect(() =>
 			parseCiPolicy(
 				agent37PolicyWithPoolPatch({ network: { allow: [entry] } }),
+				githubCiProviders,
 			),
 		).toThrow("invalid CI provider declaration");
 	});
 
 	it("accepts an Agent37 offer only with the GitHub Actions backend", () => {
-		const configuration = JSON.parse(fixture("valid", "configuration"));
+		const configuration = JSON.parse(
+			readFileSync(
+				new URL(
+					"../data-models/fixtures/valid/configuration.json",
+					import.meta.url,
+				),
+				"utf8",
+			),
+		);
 		const agent37 = JSON.parse(fixture("valid", "agent37-offer"));
 		configuration.accounts[0].offers = [agent37];
 		expect(
-			parseConfiguration(JSON.stringify(configuration)).accounts[0]?.offers[0],
+			parseConfiguration(JSON.stringify(configuration), githubCiProviders)
+				.accounts[0]?.offers[0],
 		).toMatchObject({ provider: "agent37", backend: "gh-actions" });
 		agent37.backend = "sandbox";
-		expect(() => parseConfiguration(JSON.stringify(configuration))).toThrow(
-			"native provider requires its matching execution backend",
-		);
+		expect(() =>
+			parseConfiguration(JSON.stringify(configuration), githubCiProviders),
+		).toThrow("native provider requires its matching execution backend");
 	});
 
 	it.each([
 		"desired-policy-scale-set-wrong-kind",
 		"desired-policy-scale-set-and-engine",
 		"desired-policy-location-wrong-kind",
+		"desired-policy-vercel-missing-location",
 		"desired-policy-github-latest",
 	])("rejects %s", (name) => {
-		expect(() => parseCiPolicy(fixture("invalid", name))).toThrow();
-	});
-
-	it("keeps persisted vercel policies without a location readable", () => {
-		const policy = parseCiPolicy(fixture("valid", "desired-policy-sandbox"));
-		expect(policy.providers[0]?.location).toBe("");
+		expect(() =>
+			parseCiPolicy(fixture("invalid", name), githubCiProviders),
+		).toThrow();
 	});
 
 	it.each([
@@ -246,9 +276,9 @@ describe("kind-specific CI policy provider shapes", () => {
 			fixture("valid", "desired-policy-kubernetes-shapes"),
 		);
 		Object.assign(input.providers[0].scaleSet, patch);
-		expect(() => parseCiPolicy(JSON.stringify(input))).toThrow(
-			"invalid CI provider declaration",
-		);
+		expect(() =>
+			parseCiPolicy(JSON.stringify(input), githubCiProviders),
+		).toThrow("invalid CI provider declaration");
 	});
 
 	it("rejects an unknown vercel location", () => {
@@ -256,8 +286,8 @@ describe("kind-specific CI policy provider shapes", () => {
 			fixture("valid", "desired-policy-kubernetes-shapes"),
 		);
 		input.providers[3].location = "edge";
-		expect(() => parseCiPolicy(JSON.stringify(input))).toThrow(
-			"invalid CI provider declaration",
-		);
+		expect(() =>
+			parseCiPolicy(JSON.stringify(input), githubCiProviders),
+		).toThrow("invalid CI provider declaration");
 	});
 });

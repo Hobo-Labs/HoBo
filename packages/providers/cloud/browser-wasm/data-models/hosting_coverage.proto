@@ -23,7 +23,6 @@ message UnresolvedHostingProduct {
 }
 
 message TrafficCoverage {
-  // TrafficRoutingProviderKind; "other" when the core union has no member.
   string kind = 1;
   repeated string offerings = 2;
   repeated string fallbacks = 3;

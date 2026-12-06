@@ -2,11 +2,11 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
+import { renderCliStarterFiles } from "@hobo/patterns";
+import { stableStringify } from "ts-autocode-grounding";
 import { isJsonObject, isJsonString } from "../json.js";
-import { buildProjectFiles } from "../templates/index.js";
 import { parseProjectName, parseTemplateId } from "../types/scaffold.js";
 import { createProjectCodegenEngine } from "./engine.js";
-import { stableStringify } from "./text.js";
 import { recoverGeneratedTree } from "./tree.js";
 import {
 	CodegenArtifactSchema,
@@ -49,7 +49,7 @@ export async function selectProjectCodegenEngine(
 	try {
 		if (!isJsonString(metadata.name))
 			throw new Error("starter name must be a string");
-		const files = buildProjectFiles({
+		const files = renderCliStarterFiles({
 			name: parseProjectName(metadata.name),
 			template: parseTemplateId(metadata.template),
 		});

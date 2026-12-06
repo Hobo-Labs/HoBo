@@ -60,7 +60,7 @@ async function verify(
 		store,
 		tenant: TENANT,
 		now: time.now,
-		sources: [new ScriptedHealthSource(HealthSourceKind.PROMETHEUS, answer)],
+		sources: [new ScriptedHealthSource(HealthSourceKind.EXTENSION_1, answer)],
 		suites: new RecordingVerifyPort(() => suiteOk),
 		http: new ScriptedTransport(() => json(200, {})).transport,
 	});

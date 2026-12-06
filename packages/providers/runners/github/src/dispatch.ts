@@ -11,7 +11,7 @@ import {
 export const DISPATCH_DECIDED = "dispatch.Decided";
 
 export const OBJECTIVES = [
-	"cost",
+	"min-cost",
 	"latency",
 	"single-provider",
 	"carbon",

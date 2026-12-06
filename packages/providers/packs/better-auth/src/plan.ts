@@ -4,7 +4,7 @@ import {
 	BETTER_AUTH_DESCRIPTOR,
 	type BetterAuthConfig,
 	parseBetterAuthConfig,
-} from "@hobo/identity-auth-adapter-contract";
+} from "@hobo/identity-better-auth-contract";
 
 import { BETTER_AUTH_PACK_ID } from "./catalog.js";
 import { BetterAuthBundlePlanError } from "./errors.js";

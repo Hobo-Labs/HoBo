@@ -7,7 +7,12 @@ import { copyBuiltStarter } from "./support/built-starter.js";
 import { slow } from "./support/slow.js";
 
 describe("starter to executable application", () => {
-	it.each(["todo", "api", "agent", "fullstack"] as const)(
+	it.each([
+		"starter.cli.todo",
+		"starter.cli.api",
+		"starter.cli.agent",
+		"starter.cli.fullstack",
+	] as const)(
 		"scaffolds, generates, builds and executes %s in plain Node",
 		async (template) => {
 			const root = await mkdtemp(join(tmpdir(), "hobo-starter-e2e-"));

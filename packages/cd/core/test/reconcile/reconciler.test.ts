@@ -13,7 +13,11 @@ import {
 	SetOrigin,
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS } from "../../src/events.js";
-import type { DriftPolicy, Realizer } from "../../src/ports.js";
+import type {
+	DriftPolicy,
+	Realizer,
+	ReconcileDiagnostics,
+} from "../../src/ports.js";
 import { sanitizeReasons } from "../../src/reconcile/errors.js";
 import {
 	createCampReconciler,
@@ -43,6 +47,7 @@ const CAMP = asCamp("camp-eu-1");
 
 function harness(
 	opts: {
+		diagnostics?: ReconcileDiagnostics;
 		observeFields?: readonly string[];
 		realizer?: FakeRealizer;
 		drift?: DriftPolicy;
@@ -73,6 +78,7 @@ function harness(
 		t = transport,
 	) =>
 		createCampReconciler({
+			...(opts.diagnostics ? { diagnostics: opts.diagnostics } : {}),
 			store,
 			tenant: TENANT,
 			now: clock.now,
@@ -358,15 +364,11 @@ describe("createCampReconciler", () => {
 		["observe", "realize-blocked", "realize-blocked"],
 		["converge", "realize-blocked", "realize-blocked"],
 		["observe", "catalog-binding-invalid", "catalog-binding-invalid"],
-		[
-			"converge",
-			"npm-provenance-bundle-missing",
-			"npm-provenance-bundle-missing",
-		],
-		["observe", "npm-oidc-scoped-unsupported", "npm-oidc-scoped-unsupported"],
+		["converge", "bundle-missing", "bundle-missing"],
+		["observe", "scope-unsupported", "scope-unsupported"],
 		["converge", "runner-host-verify-failed", "runner-host-verify-failed"],
 		["observe", "runner-host-rollback-failed", "runner-host-rollback-failed"],
-		["converge", "HOBO_CI_DEPLOY_NOT_READY", "HOBO_CI_DEPLOY_NOT_READY"],
+		["converge", "host-unavailable", "host-unavailable"],
 		[
 			"observe",
 			"synthetic-private-provider.invalid",
@@ -383,7 +385,16 @@ describe("createCampReconciler", () => {
 			"realizer-detail-redacted",
 		],
 	] as const)("sanitizes %s realizer reason %s", async (phase, code, expected) => {
-		const h = harness();
+		const h = harness({
+			diagnostics: {
+				remediations: new Map([
+					["bundle-missing", "Record the bundle."],
+					["scope-unsupported", "Check the credential scope."],
+					["host-unavailable", "Check connectivity."],
+				]),
+				validateDetail: () => undefined,
+			},
+		});
 		const marker = "synthetic-private-provider.invalid";
 		h.realizer[phase] = async () =>
 			create(ReconcileObservationRecordSchema, {

@@ -516,7 +516,12 @@ describe("ensure-ci-worker-image", () => {
 	function resolveDigestWithStub(
 		stub: {
 			manifest?: "present" | "missing" | "unreadable";
-			pull?: "ok" | "fail" | "fail-once" | "stall-once";
+			pull?:
+				| "ok"
+				| "fail"
+				| "fail-once"
+				| "stall-once"
+				| "stall-after-download";
 			login?: "ok" | "fail" | "fail-once";
 			budgetSec?: number;
 			sleep?: "instant" | "short";
@@ -536,7 +541,10 @@ describe("ensure-ci-worker-image", () => {
 			const pullOnce = join(bin, "pull-once");
 			const digest = `sha256:${"d".repeat(64)}`;
 			const inspectOk =
-				pull === "ok" || pull === "fail-once" || pull === "stall-once";
+				pull === "ok" ||
+				pull === "fail-once" ||
+				pull === "stall-once" ||
+				pull === "stall-after-download";
 			writeFileSync(out, "");
 			writeFileSync(calls, "");
 			writeFileSync(
@@ -554,7 +562,16 @@ describe("ensure-ci-worker-image", () => {
 								"  exit 124",
 								"fi",
 							].join("\n")
-						: "",
+						: pull === "stall-after-download"
+							? [
+									`if [ "$1 $2" = "docker pull" ] && [ ! -f "${stalled}" ]; then`,
+									`  : > "${stalled}"`,
+									'  echo "Download complete"',
+									'  echo "Pull complete"',
+									"  exit 124",
+									"fi",
+								].join("\n")
+							: "",
 					'exec "$@"',
 					"",
 				].join("\n"),
@@ -681,6 +698,26 @@ describe("ensure-ci-worker-image", () => {
 		assert.match(resolved.result.stdout, /worker image wait attempt 1/u);
 	});
 
+	it("resumes leftover layers when a resolve-digest tag pull is cut after downloads", () => {
+		const resolved = resolveDigestWithStub({
+			pull: "stall-after-download",
+			budgetSec: 30,
+		});
+		assert.equal(resolved.result.status, 0, resolved.result.stderr);
+		assert.match(resolved.result.stdout, /resuming leftover layers/u);
+		assert.doesNotMatch(resolved.result.stdout, /worker image wait attempt/u);
+		const extractPulls =
+			resolved.calls.match(
+				new RegExp(
+					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker:v`,
+					"gu",
+				),
+			)?.length ?? 0;
+		assert.equal(extractPulls, 1);
+		const ref = `ghcr.io/hobo-labs/hobo/hobo-ci-worker@${resolved.digest}`;
+		assert.match(resolved.output, new RegExp(`^image_ref=${ref}\\n`, "u"));
+	});
+
 	it("resolves when the manifest probe is unreadable but the tag still pulls", () => {
 		const resolved = resolveDigestWithStub({
 			manifest: "unreadable",
@@ -804,6 +841,101 @@ describe("ensure-ci-worker-image", () => {
 			assert.equal(imageRef, `ghcr.io/hobo-labs/hobo/hobo-ci-worker@${digest}`);
 			assert.match(
 				readFileSync(calls, "utf8"),
+				new RegExp(
+					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
+					"u",
+				),
+			);
+		} finally {
+			process.env.PATH = previousPath;
+			if (previousRepo === undefined) delete process.env.GITHUB_REPOSITORY;
+			else process.env.GITHUB_REPOSITORY = previousRepo;
+			if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
+			else process.env.GITHUB_TOKEN = previousToken;
+			rmSync(bin, { recursive: true, force: true });
+		}
+	});
+
+	it("confirms the digest with the extract budget after a past-deadline resume", () => {
+		const bin = mkdtempSync(join(tmpdir(), "hobo-worker-digest-resume-"));
+		const calls = join(bin, "calls");
+		const marker = join(bin, "tag-cut");
+		const digest = `sha256:${"f".repeat(64)}`;
+		const start = 10_000_000;
+		const budgetSec = 10;
+		const deadline = start + budgetSec * 1000;
+		const now = () => (existsSync(marker) ? deadline : start);
+		writeFileSync(calls, "");
+		writeFileSync(
+			join(bin, "timeout"),
+			[
+				"#!/bin/sh",
+				`echo "timeout $*" >> "${calls}"`,
+				"shift",
+				'exec "$@"',
+				"",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		writeFileSync(join(bin, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		writeFileSync(
+			join(bin, "docker"),
+			[
+				"#!/bin/sh",
+				`echo "docker $*" >> "${calls}"`,
+				'if [ "$1" = login ]; then cat >/dev/null; exit 0; fi',
+				'if [ "$1 $2" = "manifest inspect" ]; then exit 0; fi',
+				'if [ "$1" = pull ]; then',
+				'  case "$2" in',
+				"    *@sha256:*) exit 0 ;;",
+				"  esac",
+				`  if [ ! -f "${marker}" ]; then`,
+				`    : > "${marker}"`,
+				'    echo "Download complete"',
+				'    echo "Pull complete"',
+				"    exit 124",
+				"  fi",
+				"  exit 0",
+				"fi",
+				'if [ "$1 $2" = "image inspect" ]; then',
+				`  printf '%s\\n' '["ghcr.io/hobo-labs/hobo/hobo-ci-worker@${digest}"]'`,
+				"  exit 0",
+				"fi",
+				"exit 1",
+				"",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		const previousPath = process.env.PATH;
+		const previousRepo = process.env.GITHUB_REPOSITORY;
+		const previousToken = process.env.GITHUB_TOKEN;
+		try {
+			process.env.PATH = `${bin}:/usr/bin:/bin`;
+			process.env.GITHUB_REPOSITORY = "Hobo-Labs/HoBo";
+			process.env.GITHUB_TOKEN = "token-for-test";
+			const imageRef = resolveWorkerDigestRefWhenPullable(
+				"Hobo-Labs/HoBo",
+				"vtestversion1",
+				{ budgetSec, now, random: () => 0 },
+			);
+			assert.equal(imageRef, `ghcr.io/hobo-labs/hobo/hobo-ci-worker@${digest}`);
+			const recorded = readFileSync(calls, "utf8");
+			assert.match(
+				recorded,
+				new RegExp(
+					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker:vtestversion1`,
+					"u",
+				),
+			);
+			assert.match(
+				recorded,
+				new RegExp(
+					`timeout ${WORKER_PULL_EXTRACT_BUDGET_SEC} docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
+					"u",
+				),
+			);
+			assert.doesNotMatch(
+				recorded,
 				new RegExp(
 					`timeout 1 docker pull ghcr\\.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
 					"u",

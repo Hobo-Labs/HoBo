@@ -90,8 +90,6 @@ export const UnresolvedHostingProductSchema: GenMessage<UnresolvedHostingProduct
  */
 export type TrafficCoverage = Message<"hobo.provider.vercel.TrafficCoverage"> & {
   /**
-   * TrafficRoutingProviderKind; "vercel" is a core union member.
-   *
    * @generated from field: string kind = 1;
    */
   kind: string;

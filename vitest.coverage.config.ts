@@ -260,7 +260,7 @@ export default defineConfig({
 				"packages/core/control-plane/**": { statements: 90, branches: 79, functions: 92, lines: 91 },
 				"packages/runtime/componentize/**": { statements: 91, branches: 83, functions: 93, lines: 91 },
 				"packages/testing/conformance/**": { statements: 89, branches: 78, functions: 92, lines: 89 },
-				"packages/fleet/connectivity/**": { statements: 85, branches: 78, functions: 87, lines: 87 },
+				"packages/providers/runtime/connectivity/**": { statements: 85, branches: 78, functions: 87, lines: 87 },
 				"packages/{connectors,swe}/**": { statements: 88, branches: 80, functions: 88, lines: 88 },
 				"packages/testing/contract-harness/**": { statements: 86, branches: 85, functions: 98, lines: 85 },
 				"packages/core/contracts/**": { statements: 87, branches: 79, functions: 86, lines: 87 },

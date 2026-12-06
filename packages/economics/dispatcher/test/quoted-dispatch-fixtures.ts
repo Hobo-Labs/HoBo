@@ -23,6 +23,7 @@ const EVIDENCE = {
 export function dispatchQuoteScenario(
 	agreementRef: string,
 	unitPrice: string,
+	currency = "USD",
 ): QuoteScenario {
 	const scenario = parseQuoteScenario({
 		action: "dispatch",
@@ -43,7 +44,7 @@ export function dispatchQuoteScenario(
 				{
 					id: "card-v1",
 					version: "1",
-					currency: "USD",
+					currency,
 					effective: INTERVAL,
 					charges: [
 						{
@@ -56,7 +57,7 @@ export function dispatchQuoteScenario(
 							usage: {
 								dimension: "minute",
 								timing: "advance",
-								perUnit: { decimal: unitPrice, currency: "USD" },
+								perUnit: { decimal: unitPrice, currency },
 							},
 						},
 					],
@@ -91,7 +92,7 @@ export function dispatchQuoteScenario(
 					cancellation: {
 						allowed: false,
 						refund: "none",
-						fee: { decimal: "0", currency: "USD" },
+						fee: { decimal: "0", currency },
 						notice: "",
 					},
 					evidence: EVIDENCE,
@@ -153,29 +154,47 @@ export function staleDispatchQuoteScenario(
 	return rehash(scenario);
 }
 
+export function partialDispatchQuoteScenario(
+	agreementRef: string,
+): QuoteScenario {
+	const scenario = dispatchQuoteScenario(agreementRef, "0");
+	if (!scenario.state || !scenario.options)
+		throw new Error("missing state fixture");
+	scenario.state.completeness = "partial";
+	scenario.options.allowPartialFinancialState = true;
+	return rehash(scenario);
+}
+
 export function zeroCostCommitmentDispatchScenario(
 	agreementRef: string,
-	horizon: string,
+	expiresAt: string,
+	balances = { remaining: "60", used: "40", total: "100" },
+	currency = "USD",
+	tenantId = "tenant-a",
 ): QuoteScenario {
-	const base = dispatchQuoteScenario(agreementRef, "1");
+	const base = dispatchQuoteScenario(agreementRef, "1", currency);
 	const json = quoteScenarioToJson(base);
 	if (!isJsonObject(json)) {
 		throw new Error("invalid dispatch fixture json");
 	}
-	json.horizon = horizon;
+	json.horizon = "2026-01-01T00:30:00Z";
 	const state = json.state;
 	if (!isJsonObject(state)) {
 		throw new Error("missing state fixture");
 	}
+	state.tenantId = tenantId;
+	if (!Array.isArray(state.agreements) || !isJsonObject(state.agreements[0]))
+		throw new Error("missing agreement fixture");
+	state.agreements[0].tenantId = tenantId;
 	state.commitments = [
 		{
 			commitment: {
 				id: "commitment-a",
-				tenantId: "tenant-a",
+				tenantId,
 				kind: "spend",
-				amount: { money: { decimal: "100", currency: "USD" } },
+				amount: { money: { decimal: balances.total, currency } },
 				bucketGranularity: "billing-period",
-				term: INTERVAL,
+				term: { ...INTERVAL, end: expiresAt },
 				payment: "upfront",
 				underuse: "forfeit",
 				amortization: "provider-actual",
@@ -187,8 +206,8 @@ export function zeroCostCommitmentDispatchScenario(
 				},
 				evidence: EVIDENCE,
 			},
-			remaining: { money: { decimal: "60", currency: "USD" } },
-			used: { money: { decimal: "40", currency: "USD" } },
+			remaining: { money: { decimal: balances.remaining, currency } },
+			used: { money: { decimal: balances.used, currency } },
 		},
 	];
 	const scenario = parseQuoteScenario(json);

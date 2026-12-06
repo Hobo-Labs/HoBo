@@ -11,7 +11,7 @@ import {
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
-import { parseSecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 import { vercelPreviewBranch } from "./git-branch.js";
 import { parseVercelGitEnvironment } from "./git-deployment-environment.js";
 import {

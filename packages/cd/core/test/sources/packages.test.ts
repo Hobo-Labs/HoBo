@@ -1,12 +1,12 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { createPackageRegistryDriver } from "../../../../providers/cd/package-registries/src/sources.js";
 import {
 	ArtifactKind,
 	SelectionStrategy,
 	SubscriptionKind,
 	SubscriptionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
-import { createPackageRegistryDriver } from "../../src/sources/drivers/packages.js";
 import {
 	integrity,
 	PACKAGE_FIXTURES,

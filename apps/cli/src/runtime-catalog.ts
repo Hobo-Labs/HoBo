@@ -1,6 +1,9 @@
 import type { RegistrableProvider } from "@hobo/control-plane";
 
-import type { ComponentHostKind } from "./bare-metal-yard.js";
+import {
+	COMPONENT_HOST_KINDS,
+	type ComponentHostKind,
+} from "./bare-metal-yard.js";
 import { createProviderFromPorts } from "./local-provider.js";
 
 export const RUNTIME_PROVIDER_IDS = {
@@ -40,7 +43,8 @@ export function hostToRuntimeInstallId(
 	if (host === "local") return "runtime-local";
 	if (host === "wasm") return "runtime-wasm";
 	if (host === "oci") return "runtime-oci";
-	return "runtime-cloud-native";
+	if (host === "cloud-native") return "runtime-cloud-native";
+	throw new TypeError(`unknown component host: ${String(host)}`);
 }
 
 const RUNTIME_PORTS = [
@@ -64,16 +68,8 @@ export function createWasmRuntimeCatalogEntry(): RegistrableProvider {
 	return createProviderFromPorts(RUNTIME_PROVIDER_IDS.wasm, [...RUNTIME_PORTS]);
 }
 
-export function createWasmSandboxCatalogEntry(): RegistrableProvider {
-	return createProviderFromPorts(WASM_SANDBOX_PROVIDER_ID, [...RUNTIME_PORTS]);
-}
-
 export function createOciRuntimeCatalogEntry(): RegistrableProvider {
 	return createProviderFromPorts(RUNTIME_PROVIDER_IDS.oci, [...RUNTIME_PORTS]);
-}
-
-export function createOciProviderCatalogEntry(): RegistrableProvider {
-	return createProviderFromPorts(OCI_PROVIDER_ID, [...RUNTIME_PORTS]);
 }
 
 export function createCloudNativeRuntimeCatalogEntry(): RegistrableProvider {
@@ -89,33 +85,15 @@ export function createRuntimeInstallableFactory(
 	if (id === "runtime-local") return createLocalRuntimeCatalogEntry;
 	if (id === "runtime-wasm") return createWasmRuntimeCatalogEntry;
 	if (id === "runtime-oci") return createOciRuntimeCatalogEntry;
-	return createCloudNativeRuntimeCatalogEntry;
+	if (id === "runtime-cloud-native")
+		return createCloudNativeRuntimeCatalogEntry;
+	throw new TypeError(`unknown runtime install id: ${String(id)}`);
 }
 
 export function providerIdToHost(
 	providerId: string,
 ): ComponentHostKind | undefined {
-	if (
-		providerId === RUNTIME_PROVIDER_IDS.local ||
-		providerId === "local" ||
-		providerId === "@hobo/provider-local-host"
-	) {
-		return "local";
-	}
-	if (
-		providerId === RUNTIME_PROVIDER_IDS.wasm ||
-		providerId === WASM_SANDBOX_PROVIDER_ID
-	) {
-		return "wasm";
-	}
-	if (
-		providerId === RUNTIME_PROVIDER_IDS.oci ||
-		providerId === OCI_PROVIDER_ID
-	) {
-		return "oci";
-	}
-	if (providerId === RUNTIME_PROVIDER_IDS["cloud-native"]) {
-		return "cloud-native";
-	}
-	return undefined;
+	return COMPONENT_HOST_KINDS.find(
+		(kind) => RUNTIME_PROVIDER_IDS[kind] === providerId,
+	);
 }

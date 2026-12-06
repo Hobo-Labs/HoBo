@@ -59,7 +59,8 @@ import {
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
-import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
+import { SecretValue } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 import {
 	instrumentResolvers,
 	type ResolverTelemetryOptions,
