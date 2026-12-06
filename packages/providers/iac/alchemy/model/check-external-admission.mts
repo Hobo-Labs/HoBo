@@ -76,6 +76,23 @@ try {
 		config,
 		"AuthorizedAdmission",
 	);
+	for (const [name, replacement] of [
+		[
+			"Budget",
+			String.raw`IF (pricing = "priced" /\ TRUE) \/ (pricing = "unpriced" /\ authorized)`,
+		],
+		[
+			"Unpriced",
+			String.raw`IF (pricing = "priced" /\ budgetAllowed) \/ (pricing = "unpriced" /\ TRUE)`,
+		],
+	] as const) {
+		check(
+			`ExternalAdmission${name}Mutation`,
+			model.replace(authorization, replacement),
+			config,
+			"AuthorizedAdmission",
+		);
+	}
 	check(
 		"ExternalAdmissionWitness",
 		model,
