@@ -168,7 +168,7 @@
 		"undici": "7.29.0"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.types.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
