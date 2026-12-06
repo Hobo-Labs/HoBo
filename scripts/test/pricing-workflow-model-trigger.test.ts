@@ -438,6 +438,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"cloudflare-http-workerd-compat.test.ts",
 		"cloudflare-static-schedule.test.ts",
 		"cloudflare-static-schedule-plan.test.ts",
+		"cloudflare-support-report.test.ts",
 	]) {
 		const index =
 			simulatorSteps?.findIndex((step) =>

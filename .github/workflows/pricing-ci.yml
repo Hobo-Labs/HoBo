@@ -287,6 +287,8 @@ jobs:
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-composed-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-composition.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-financial.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-http-workerd-compat.test.ts
       - name: Exercise Cloudflare schedule mappings in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule-plan.test.ts
+      - name: Check Cloudflare capability reporting
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-support-report.test.ts
 
   relay-pricing-models:
     needs: route
