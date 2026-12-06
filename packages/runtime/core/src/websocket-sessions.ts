@@ -26,10 +26,22 @@ export type WebSocketSendOutcome =
 	| "unknown";
 export type WebSocketAttachOutcome =
 	| { readonly kind: "attached"; readonly connection: WebSocketConnection }
-	| { readonly kind: "invalid-id" | "duplicate-id" | "capacity-exceeded" };
+	| {
+			readonly kind:
+				| "invalid-id"
+				| "duplicate-id"
+				| "capacity-exceeded"
+				| "unavailable";
+	  };
 export type WebSocketReserveOutcome =
 	| { readonly kind: "reserved"; readonly reservation: WebSocketReservation }
-	| { readonly kind: "invalid-id" | "duplicate-id" | "capacity-exceeded" };
+	| {
+			readonly kind:
+				| "invalid-id"
+				| "duplicate-id"
+				| "capacity-exceeded"
+				| "unavailable";
+	  };
 export type WebSocketSubscribeOutcome =
 	| "subscribed"
 	| "closed"
@@ -188,6 +200,8 @@ export function createWebSocketSessions(limits: WebSocketSessionLimits) {
 		return { kind: "completed", outcomes };
 	}
 	return Object.freeze({
+		occupied: () =>
+			sessions.size > 0 || reservations.size > 0 || sendBoundary.occupied(),
 		reserve,
 		release,
 		activate,

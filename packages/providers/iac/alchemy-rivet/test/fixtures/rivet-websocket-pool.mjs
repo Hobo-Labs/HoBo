@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -6,6 +7,7 @@ import { createHostRuntimeContext } from "alchemy/Runtime/Process";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { createWebSocketWitHost } from "../../../../../runtime/core/src/websocket-wit-host.js";
+import { instantiateBindleWebSocketAsync } from "../../../../../runtime/core/src/bindle-websocket-component.js";
 import { bindRivetWebSocketSessions } from "../../src/rivet-websocket-sessions.js";
 
 const require = createRequire(import.meta.url);
@@ -32,14 +34,29 @@ const instance = Effect.promise(async () => {
 		allow: ["send", "subscribe", "broadcast"],
 	});
 	const sessions = bindRivetWebSocketSessions(host);
-	const component = await instantiate(
-		async (name) =>
-			WebAssembly.compile(await readFile(join(componentDirectory, name))),
-		{
-			"hobo:websocket/sockets@0.1.0": host.wit,
-			"hobo:websocket/sockets": host.wit,
+	const factory = (imports) =>
+		instantiate(
+			async (name) =>
+				WebAssembly.compile(await readFile(join(componentDirectory, name))),
+			imports,
+		);
+	const digest = `sha256:${createHash("sha256")
+		.update(await readFile(join(dirname(componentDirectory), "guest.wasm")))
+		.digest("hex")}`;
+	const started = await instantiateBindleWebSocketAsync(host.wit, {
+		component: {
+			digest,
+			imports: ["hobo:websocket/sockets@0.1.0"],
+			instantiate: factory,
 		},
-	);
+		verify: (candidate, selected) =>
+			candidate.digest === digest &&
+			candidate.instantiate === factory &&
+			selected === host.wit,
+	});
+	if (started.status !== "started")
+		throw new Error(`WebSocket component startup: ${started.status}`);
+	const component = started.value;
 	const handler =
 		component["hobo:websocket/handler@0.1.0"] ?? component.handler;
 	if (!handler) throw new Error("WebSocket component handler is missing");

@@ -9,6 +9,7 @@ export const handler = {
 	},
 	async onMessage(_peer, message) {
 		const result = await broadcast("room", message);
+		if (result.tag === "unknown") return { tag: "unknown" };
 		return result.tag === "completed"
 			? { tag: "handled" }
 			: { tag: "rejected", val: result.val };

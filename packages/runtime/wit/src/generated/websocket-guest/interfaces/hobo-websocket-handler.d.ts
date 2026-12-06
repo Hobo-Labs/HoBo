@@ -14,11 +14,14 @@ export interface CloseMetadata {
   reason: string,
   clean: boolean,
 }
-export type CallbackOutcome = CallbackOutcomeHandled | CallbackOutcomeRejected;
+export type CallbackOutcome = CallbackOutcomeHandled | CallbackOutcomeRejected | CallbackOutcomeUnknown;
 export interface CallbackOutcomeHandled {
   tag: 'handled',
 }
 export interface CallbackOutcomeRejected {
   tag: 'rejected',
   val: RejectionCode,
+}
+export interface CallbackOutcomeUnknown {
+  tag: 'unknown',
 }

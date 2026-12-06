@@ -86,7 +86,7 @@ export interface RecipientOutcome {
   connection: Connection,
   outcome: SendOutcome,
 }
-export type BroadcastOutcome = BroadcastOutcomeCompleted | BroadcastOutcomeRejected;
+export type BroadcastOutcome = BroadcastOutcomeCompleted | BroadcastOutcomeRejected | BroadcastOutcomeUnknown;
 export interface BroadcastOutcomeCompleted {
   tag: 'completed',
   val: Array<RecipientOutcome>,
@@ -94,6 +94,9 @@ export interface BroadcastOutcomeCompleted {
 export interface BroadcastOutcomeRejected {
   tag: 'rejected',
   val: RejectionCode,
+}
+export interface BroadcastOutcomeUnknown {
+  tag: 'unknown',
 }
 export type CloseOutcome = CloseOutcomeAccepted | CloseOutcomeRejected | CloseOutcomeUnknown;
 export interface CloseOutcomeAccepted {

@@ -1,5 +1,9 @@
 import type * as Wit from "@hobo/runtime-wit/websocket";
 import {
+	type AsyncComponentLifecycle,
+	registerAsyncComponentHost,
+} from "./bindle-async-component.js";
+import {
 	createWebSocketSessions,
 	type WebSocketAttachOutcome,
 	type WebSocketConnection,
@@ -70,7 +74,22 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 		{ connection: WebSocketConnection; reference: Wit.Connection }
 	>();
 	let generation = 0n;
+	let enabled = true;
+	const lifecycle: AsyncComponentLifecycle = {
+		available: () => enabled,
+		occupied: sessions.occupied,
+		fail: () => {
+			enabled = false;
+		},
+		starting: false,
+		unresolved: false,
+		deadline: 0,
+	};
+	const available = () =>
+		enabled && (!lifecycle.starting || performance.now() < lifecycle.deadline);
 	function reserve(id: string) {
+		if (!available() || lifecycle.starting)
+			return { kind: "unavailable" } as const;
 		if (generation === maxGeneration)
 			return { kind: "capacity-exceeded" } as const;
 		const result = sessions.reserve(id);
@@ -140,36 +159,51 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 		return undefined;
 	}
 	const wit: WebSocketWitHost = {
-		limits: async () => ({
-			tag: "available",
-			val: { ...limits, sendTimeoutMs: BigInt(limits.sendTimeoutMs) },
-		}),
+		limits: async () =>
+			available()
+				? {
+						tag: "available",
+						val: { ...limits, sendTimeoutMs: BigInt(limits.sendTimeoutMs) },
+					}
+				: { tag: "unavailable" },
 		connect: async () => ({
 			tag: "rejected",
-			val: allowed.has("connect") ? "unsupported" : "forbidden",
+			val: !available()
+				? "unavailable"
+				: allowed.has("connect")
+					? "unsupported"
+					: "forbidden",
 		}),
 		close: async () => ({
 			tag: "rejected",
-			val: allowed.has("close") ? "unsupported" : "forbidden",
+			val: !available()
+				? "unavailable"
+				: allowed.has("close")
+					? "unsupported"
+					: "forbidden",
 		}),
 		send: async (peer, message) => {
+			if (!available()) return { tag: "rejected", val: "unavailable" };
 			if (!allowed.has("send")) return { tag: "rejected", val: "forbidden" };
 			const connection = resolve(peer);
 			if (!connection) return { tag: "rejected", val: "closed" };
 			const value = frame(message);
 			if (value === undefined)
 				return { tag: "rejected", val: "invalid-argument" };
-			return sendOutcome(await sessions.send(connection, value));
+			const outcome = await sessions.send(connection, value);
+			return available() ? sendOutcome(outcome) : { tag: "unknown" };
 		},
 		subscribe: async (peer, topic) => membership(peer, topic, true),
 		unsubscribe: async (peer, topic) => membership(peer, topic, false),
 		broadcast: async (topic, message) => {
+			if (!available()) return { tag: "rejected", val: "unavailable" };
 			if (!allowed.has("broadcast"))
 				return { tag: "rejected", val: "forbidden" };
 			const value = frame(message);
 			if (value === undefined)
 				return { tag: "rejected", val: "invalid-argument" };
 			const result = await sessions.broadcast(topic, value);
+			if (!available()) return { tag: "unknown" };
 			if (result.kind === "invalid-topic")
 				return { tag: "rejected", val: "invalid-argument" };
 			const outcomes: Wit.RecipientOutcome[] = [];
@@ -189,6 +223,7 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 		topic: string,
 		subscribe: boolean,
 	): Wit.MembershipOutcome {
+		if (!available()) return { tag: "rejected", val: "unavailable" };
 		if (!allowed.has("subscribe")) return { tag: "rejected", val: "forbidden" };
 		const connection = resolve(peer);
 		if (!connection) return { tag: "rejected", val: "closed" };
@@ -202,12 +237,14 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 			val: result === "invalid-topic" ? "invalid-argument" : result,
 		};
 	}
+	registerAsyncComponentHost(wit, lifecycle);
 	return Object.freeze({
 		reserve,
 		release,
 		activate,
 		attach,
 		detach,
+		occupied: sessions.occupied,
 		subscribe: sessions.subscribe,
 		unsubscribe: sessions.unsubscribe,
 		send: sessions.send,

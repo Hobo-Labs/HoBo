@@ -24,7 +24,7 @@ it("runs asynchronous guest callbacks through the portable WebSocket host", asyn
 		const guest = `import { subscribe, send, broadcast } from '${socketInterface}';
 export const handler = {
   async onOpen(peer) { const result = await subscribe(peer, 'room'); if (result.tag !== 'committed') return { tag: 'rejected', val: result.val }; await send(peer, { tag: 'text', val: 'ready' }); return { tag: 'handled' }; },
-  async onMessage(peer, frame) { const result = await broadcast('room', frame); return result.tag === 'completed' ? { tag: 'handled' } : { tag: 'rejected', val: result.val }; },
+  async onMessage(peer, frame) { const result = await broadcast('room', frame); return result.tag === 'completed' ? { tag: 'handled' } : result.tag === 'unknown' ? { tag: 'unknown' } : { tag: 'rejected', val: result.val }; },
   async onClose() { return { tag: 'handled' }; }
 };`;
 		const binary = join(directory, "probe.wasm");
@@ -52,15 +52,21 @@ await writeFiles(result.files, { baseDir: ${JSON.stringify(output)} });
 		await writeFile(
 			driver,
 			`import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { createWebSocketWitHost } from ${JSON.stringify(pathToFileURL(join(root, "src/websocket-wit-host.ts")).href)};
+import { instantiateBindleWebSocketAsync } from ${JSON.stringify(pathToFileURL(join(root, "src/bindle-websocket-component.ts")).href)};
 import { instantiate } from ${JSON.stringify(pathToFileURL(join(output, "probe.js")).href)};
 const host = createWebSocketWitHost({scope:'activation',limits:{connections:2,topicsPerConnection:2,frameBytes:100,inFlight:2,sendTimeoutMs:1000},allow:['send','subscribe','broadcast']});
+const factory = imports => instantiate(async name => WebAssembly.compile(await readFile(new URL('./compiled/' + name, import.meta.url))), imports);
+const digest = 'sha256:' + createHash('sha256').update(await readFile(new URL('./probe.wasm', import.meta.url))).digest('hex');
+const started = await instantiateBindleWebSocketAsync(host.wit, { component:{digest, imports:[${JSON.stringify(socketInterface)}], instantiate:factory}, verify:(component, selected)=>component.digest===digest && component.instantiate===factory && selected===host.wit });
+if(started.status!=='started') throw new Error('component did not start: '+started.status);
+const component = started.value;
 const messages = [];
 const first = host.attach('first', {send: async frame => { messages.push(['first',frame]); return 'accepted'; }});
 const second = host.attach('second', {send: async frame => { messages.push(['second',frame]); return 'unknown'; }});
 if(first.kind !== 'attached' || second.kind !== 'attached') throw new Error('attach failed');
 const a = host.connectionRef(first.connection), b = host.connectionRef(second.connection);
-const component = await instantiate(async name => WebAssembly.compile(await readFile(new URL('./compiled/' + name, import.meta.url))), { ${JSON.stringify(socketInterface)}: host.wit, 'hobo:websocket/sockets': host.wit });
 const handler = component[${JSON.stringify(handlerInterface)}] ?? component.handler;
 if(!handler) throw new Error('missing handler: '+Object.keys(component));
 const openA = await handler.onOpen(a,{path:'/',protocol:undefined});

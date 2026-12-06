@@ -60,6 +60,7 @@ interface sockets {
   variant broadcast-outcome {
     completed(list<recipient-outcome>),
     rejected(rejection-code),
+    unknown,
   }
 
   variant close-outcome {
@@ -95,6 +96,7 @@ interface handler {
   variant callback-outcome {
     handled,
     rejected(rejection-code),
+    unknown,
   }
 
   on-open: async func(peer: connection, metadata: open-metadata) -> callback-outcome;

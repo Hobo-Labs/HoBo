@@ -292,6 +292,7 @@ describe("forward/reverse surface parity", () => {
 				"SendOutcomeUnknown",
 				"ConnectOutcomeUnknown",
 				"BroadcastOutcomeCompleted",
+				"BroadcastOutcomeUnknown",
 			])
 				expect(types).toContain(`interface ${state}`);
 			expect(types).toContain("generation: bigint");
@@ -308,6 +309,7 @@ describe("forward/reverse surface parity", () => {
 			expect(handler).toMatch(
 				new RegExp(`export function ${method}\\([^\\n]*\\): Promise<`, "u"),
 			);
+		expect(handler).toContain("interface CallbackOutcomeUnknown");
 	});
 
 	it("refuses drifted imports with parity drifted", () => {

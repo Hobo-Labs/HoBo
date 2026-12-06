@@ -1083,5 +1083,9 @@ interface. Its caller supplies an activation scope that is unique across host
 restarts and an explicit set of allowed operations. Each admission consumes a
 fresh generation, including an admission that is later abandoned. Stale and
 foreign references are rejected. The current host explicitly reports outbound
-connect and close as unsupported when granted; it does not start a component or
-invoke its callbacks by itself.
+connect and close as unsupported when granted. `instantiateBindleWebSocketAsync`
+starts a verified component against this host, and `instantiateBindleAsync`
+can compose it with selected storage and messaging hosts. Startup refuses
+occupied hosts, blocks new admissions while starting and retires the host if
+startup times out or fails. The provider invokes the guest callbacks when socket
+events arrive.

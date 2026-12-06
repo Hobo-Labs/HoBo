@@ -359,7 +359,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/deps/hobo-websocket/hobo-websocket.wit",
-      "sha256": "sha256:0987a210c45f7d178a4a5065b848705aff2c2a0bf090e4ee5480e35f50be0457"
+      "sha256": "sha256:374011cc4d38327000bdb41af836df351ac644e2c7a98b6c87ca0e6eece4c904"
     },
     {
       "id": "hobo:websocket/handler@0.1.0@experimental",
@@ -369,7 +369,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/deps/hobo-websocket/hobo-websocket.wit",
-      "sha256": "sha256:0987a210c45f7d178a4a5065b848705aff2c2a0bf090e4ee5480e35f50be0457"
+      "sha256": "sha256:374011cc4d38327000bdb41af836df351ac644e2c7a98b6c87ca0e6eece4c904"
     }
   ],
   "guards": [
