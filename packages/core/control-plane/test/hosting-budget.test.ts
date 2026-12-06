@@ -669,6 +669,23 @@ describe("budget-aware cloud hosting planning", () => {
 			expect(() => matchDecided(extra)).toThrow(
 				"Invalid financial routing disclosure",
 			);
+			for (const field of [
+				"unpricedCandidates",
+				"unparseableCandidates",
+			] as const) {
+				const sparse: string[] = [];
+				sparse.length = 1;
+				const invalidList = {
+					...outcome.decision,
+					financialRouting: {
+						...outcome.decision.financialRouting,
+						[field]: sparse,
+					},
+				};
+				expect(() => matchDecided(invalidList)).toThrow(
+					"Invalid financial routing disclosure",
+				);
+			}
 			const wire = create(MatchDecidedSchema, {
 				deploymentId: outcome.decision.deploymentId,
 				resource: outcome.decision.resource,

@@ -200,15 +200,13 @@ function validFinancialRouting(
 		value.rankingOrder[2] !== "price" ||
 		value.rankingOrder[3] !== "definition-id" ||
 		!Array.isArray(value.unpricedCandidates) ||
-		!value.unpricedCandidates.every(
-			(name) => typeof name === "string" && name.length > 0,
-		) ||
-		!Array.isArray(value.unparseableCandidates) ||
-		!value.unparseableCandidates.every(
-			(name) => typeof name === "string" && name.length > 0,
-		)
+		!Array.isArray(value.unparseableCandidates)
 	)
 		return false;
+	for (const name of value.unpricedCandidates)
+		if (typeof name !== "string" || name.length === 0) return false;
+	for (const name of value.unparseableCandidates)
+		if (typeof name !== "string" || name.length === 0) return false;
 	if (value.pricingSource === "catalog")
 		return value.budgetEvaluation === "not-evaluated";
 	return (
