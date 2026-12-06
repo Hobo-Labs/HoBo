@@ -653,6 +653,13 @@ describe("release OCI app staging", () => {
 			"@hobo/cd-source-adapters",
 			"@hobo/runtime-componentize",
 			"@hobo/patterns",
+			"@hobo/camps",
+			"@hobo/yards",
+			"@hobo/data-object-r2",
+			"@hobo/cloud-aws",
+			"@hobo/cloud-cloudflare",
+			"@hobo/yard-aws",
+			"@hobo/yard-cloudflare",
 			"@hobo/commands",
 		]);
 	});
