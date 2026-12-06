@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	ensureGitHubRelease,
+	previousSeriesTag,
 	RELEASE_BODY_LIMIT,
 	type ReleaseApiRequest,
 	releaseNotesWithinLimit,
@@ -247,6 +248,14 @@ describe("GitHub Release", () => {
 		tag: "v0.0.0-alpha.122",
 		sleep: async () => {},
 	};
+	const refs = (...tags: string[]) => ({
+		status: 200,
+		text: JSON.stringify(tags.map((tag) => ({ ref: `refs/tags/${tag}` }))),
+	});
+	const notes = (body: string) => ({
+		status: 200,
+		text: JSON.stringify({ name: "x", body }),
+	});
 
 	it("leaves an existing release alone", async () => {
 		const { calls, request } = api([{ status: 200 }]);
@@ -256,25 +265,114 @@ describe("GitHub Release", () => {
 		expect(calls.map((c) => c.method)).toEqual(["GET"]);
 	});
 
-	it("creates a prerelease with generated notes when there is none", async () => {
-		const { calls, request } = api([{ status: 404 }, { status: 201 }]);
+	it("creates a prerelease with notes since the previous tag in the series", async () => {
+		const { calls, request } = api([
+			{ status: 404 },
+			refs(
+				"v0.0.0-alpha.2",
+				"v0.0.0-alpha.12",
+				"v0.0.0-alpha.120",
+				"v0.0.0-alpha.122",
+				"v0.0.0-alpha.1220",
+			),
+			notes("## What's Changed\n* one by @a in #1\n"),
+			{ status: 201 },
+		]);
 		await expect(
 			ensureGitHubRelease({ ...base, prerelease: true, request }),
 		).resolves.toBe("created");
-		expect(calls[1]?.url).toBe(
-			"https://api.github.com/repos/Hobo-Labs/HoBo/releases",
-		);
-		expect(JSON.parse(calls[1]?.body ?? "{}")).toEqual({
+		expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+			"GET https://api.github.com/repos/Hobo-Labs/HoBo/releases/tags/v0.0.0-alpha.122",
+			"GET https://api.github.com/repos/Hobo-Labs/HoBo/git/matching-refs/tags/v0.0.0-alpha.",
+			"POST https://api.github.com/repos/Hobo-Labs/HoBo/releases/generate-notes",
+			"POST https://api.github.com/repos/Hobo-Labs/HoBo/releases",
+		]);
+		expect(JSON.parse(calls[2]?.body ?? "{}")).toEqual({
+			tag_name: "v0.0.0-alpha.122",
+			previous_tag_name: "v0.0.0-alpha.120",
+		});
+		expect(JSON.parse(calls[3]?.body ?? "{}")).toEqual({
 			tag_name: "v0.0.0-alpha.122",
 			name: "v0.0.0-alpha.122",
 			prerelease: true,
-			generate_release_notes: true,
+			body: "## What's Changed\n* one by @a in #1\n",
 		});
+	});
+
+	it("lets GitHub pick the range for the first tag in a series", async () => {
+		const { calls, request } = api([
+			{ status: 404 },
+			refs("v0.0.0-alpha.122"),
+			notes("notes"),
+			{ status: 201 },
+		]);
+		await expect(
+			ensureGitHubRelease({ ...base, prerelease: true, request }),
+		).resolves.toBe("created");
+		expect(JSON.parse(calls[2]?.body ?? "{}")).toEqual({
+			tag_name: "v0.0.0-alpha.122",
+		});
+	});
+
+	it("keeps the newest changes when the notes are over GitHub's limit", async () => {
+		const changelog =
+			"**Full Changelog**: https://github.com/Hobo-Labs/HoBo/compare/v0.0.0-alpha.2...v0.0.0-alpha.122";
+		const items = Array.from(
+			{ length: 4000 },
+			(_, i) => `* change ${i} by @someone in #${i}`,
+		);
+		const long = `## What's Changed\n${items.join("\n")}\n\n## New Contributors\n* @someone made their first contribution in #0\n\n${changelog}`;
+		expect(long.length).toBeGreaterThan(RELEASE_BODY_LIMIT);
+		const { calls, request } = api([
+			{ status: 404 },
+			refs("v0.0.0-alpha.2", "v0.0.0-alpha.122"),
+			notes(long),
+			{ status: 201 },
+		]);
+		await expect(
+			ensureGitHubRelease({ ...base, prerelease: true, request }),
+		).resolves.toBe("created");
+		const sent = JSON.parse(calls[3]?.body ?? "{}").body as string;
+		expect(sent.length).toBeLessThanOrEqual(RELEASE_BODY_LIMIT);
+		expect(
+			sent.startsWith("## What's Changed\n_Older changes are left out"),
+		).toBe(true);
+		expect(sent).toContain("* change 3999 by @someone in #3999\n");
+		expect(sent).not.toContain("* change 0 by");
+		expect(sent).toContain("## New Contributors");
+		expect(sent.endsWith(changelog)).toBe(true);
+	});
+
+	it("leaves notes under the limit as GitHub wrote them", () => {
+		expect(releaseNotesWithinLimit("short notes")).toBe("short notes");
+	});
+
+	it("stays within the limit when there is no list to shorten", () => {
+		const trimmed = releaseNotesWithinLimit("x".repeat(500), 200);
+		expect(trimmed.length).toBeLessThanOrEqual(200);
+		expect(releaseNotesWithinLimit("x".repeat(500), 10).length).toBe(10);
+	});
+
+	it("picks the previous tag in the same series", () => {
+		expect(
+			previousSeriesTag("v0.0.0-alpha.731", [
+				"v0.0.0-alpha.0",
+				"v0.0.0-alpha.2",
+				"v0.0.0-alpha.731",
+				"v0.0.0-alpha.73x",
+			]),
+		).toBe("v0.0.0-alpha.2");
+		expect(previousSeriesTag("v0.0.0-alpha.0", ["v0.0.0-alpha.0"])).toBe(
+			undefined,
+		);
+		expect(previousSeriesTag("latest", ["latest"])).toBe(undefined);
 	});
 
 	it("treats a release another run just made as there", async () => {
 		const { request } = api([
 			{ status: 404 },
+			refs(),
+			notes(""),
 			{ status: 422, text: '{"errors":[{"code":"already_exists"}]}' },
 		]);
 		await expect(
@@ -282,73 +380,25 @@ describe("GitHub Release", () => {
 		).resolves.toBe("exists");
 	});
 
-	it("trims generated notes that are over GitHub's limit and keeps the changelog link", async () => {
-		const changelog =
-			"\n**Full Changelog**: https://github.com/Hobo-Labs/HoBo/compare/v0.0.0-alpha.2...v0.0.0-alpha.122";
-		const lines = Array.from(
-			{ length: 4000 },
-			(_, i) => `* change ${i} by @someone in #${i}`,
-		);
-		const notes = `## What's Changed\n${lines.join("\n")}\n${changelog}`;
-		const { calls, request } = api([
-			{ status: 404 },
-			{
-				status: 422,
-				text: '{"errors":[{"field":"body","message":"body is too long (maximum is 125000 characters)"}]}',
-			},
-			{ status: 200, text: JSON.stringify({ name: "x", body: notes }) },
-			{ status: 201 },
-		]);
-		await expect(
-			ensureGitHubRelease({ ...base, prerelease: true, request }),
-		).resolves.toBe("created");
-		expect(calls.map((c) => c.url)).toEqual([
-			"https://api.github.com/repos/Hobo-Labs/HoBo/releases/tags/v0.0.0-alpha.122",
-			"https://api.github.com/repos/Hobo-Labs/HoBo/releases",
-			"https://api.github.com/repos/Hobo-Labs/HoBo/releases/generate-notes",
-			"https://api.github.com/repos/Hobo-Labs/HoBo/releases",
-		]);
-		expect(JSON.parse(calls[2]?.body ?? "{}")).toEqual({
-			tag_name: "v0.0.0-alpha.122",
-		});
-		const sent = JSON.parse(calls[3]?.body ?? "{}");
-		expect(sent).toMatchObject({
-			tag_name: "v0.0.0-alpha.122",
-			name: "v0.0.0-alpha.122",
-			prerelease: true,
-		});
-		expect(sent.generate_release_notes).toBeUndefined();
-		expect(sent.body.length).toBeLessThanOrEqual(RELEASE_BODY_LIMIT);
-		expect(sent.body.startsWith("## What's Changed\n* change 0 ")).toBe(true);
-		expect(sent.body.endsWith(changelog)).toBe(true);
-	});
-
-	it("leaves notes under the limit as GitHub wrote them", () => {
-		expect(releaseNotesWithinLimit("short notes")).toBe("short notes");
-	});
-
-	it("cuts over-limit notes at a line break", () => {
-		const trimmed = releaseNotesWithinLimit(
-			`${"a".repeat(60)}\n${"x".repeat(60)}\n${"x".repeat(60)}\n${"z".repeat(60)}`,
-			200,
-		);
-		expect(trimmed.length).toBeLessThanOrEqual(200);
-		expect(trimmed.startsWith(`${"a".repeat(60)}\n`)).toBe(true);
-		expect(trimmed).not.toMatch(/[xz]/u);
-	});
-
 	it("names a failed notes request", async () => {
 		const { request } = api([
 			{ status: 404 },
-			{ status: 422, text: "body is too long" },
+			refs(),
 			{ status: 500 },
 			{ status: 404 },
-			{ status: 422, text: "body is too long" },
-			{ status: 500 },
+			refs(),
+			{ status: 200, text: "<html>" },
 		]);
 		await expect(
 			ensureGitHubRelease({ ...base, prerelease: true, request, attempts: 2 }),
-		).rejects.toThrow(/POST release notes: HTTP 500/);
+		).rejects.toThrow(/POST release notes: response is not JSON/);
+	});
+
+	it("names a failed tag listing", async () => {
+		const { request } = api([{ status: 404 }, { status: 503 }]);
+		await expect(
+			ensureGitHubRelease({ ...base, prerelease: true, request, attempts: 1 }),
+		).rejects.toThrow(/GET tags: HTTP 503/);
 	});
 
 	it("retries a server error, then names it", async () => {

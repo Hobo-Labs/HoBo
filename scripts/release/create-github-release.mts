@@ -1251,18 +1251,61 @@ const requestOverHttp: ReleaseApiRequest = async (url, init) => {
 
 export const RELEASE_BODY_LIMIT = 125_000;
 
+export function previousSeriesTag(
+	tag: string,
+	tags: readonly string[],
+): string | undefined {
+	const own = /^(.*\D)(\d+)$/u.exec(tag);
+	if (!own) return undefined;
+	const [, prefix = "", number = ""] = own;
+	let best: { readonly tag: string; readonly n: number } | undefined;
+	for (const other of tags) {
+		if (!other.startsWith(prefix)) continue;
+		const rest = other.slice(prefix.length);
+		if (!/^\d+$/u.test(rest)) continue;
+		const n = Number(rest);
+		if (n < Number(number) && (!best || n > best.n)) best = { tag: other, n };
+	}
+	return best?.tag;
+}
+
 export function releaseNotesWithinLimit(
 	notes: string,
 	limit = RELEASE_BODY_LIMIT,
 ): string {
 	if (notes.length <= limit) return notes;
-	const changelog = /\n\*\*Full Changelog\*\*: \S+\s*$/u.exec(notes)?.[0] ?? "";
 	const marker =
-		"\n\n_Earlier changes are left out: GitHub caps release notes at 125,000 characters._\n";
-	const room = limit - marker.length - changelog.length;
-	const kept = notes.slice(0, room);
-	const cut = kept.lastIndexOf("\n");
-	return `${cut > 0 ? kept.slice(0, cut) : kept}${marker}${changelog}`;
+		"_Older changes are left out: GitHub caps release notes at 125,000 characters._";
+	const lines = notes.split("\n");
+	const items = lines.flatMap((line, index) =>
+		line.startsWith("* ") ? [index] : [],
+	);
+	const first = items[0];
+	if (first !== undefined) {
+		const dropped = new Set<number>();
+		let length = notes.length + marker.length + 1;
+		for (const index of items) {
+			if (length <= limit) break;
+			dropped.add(index);
+			length -= (lines[index]?.length ?? 0) + 1;
+		}
+		if (length <= limit) {
+			return lines
+				.flatMap((line, index) =>
+					index === first
+						? [marker, ...(dropped.has(index) ? [] : [line])]
+						: dropped.has(index)
+							? []
+							: [line],
+				)
+				.join("\n");
+		}
+	}
+	const tail = `\n\n${marker}`;
+	return `${notes.slice(0, Math.max(0, limit - tail.length))}${tail}`.slice(
+		0,
+		limit,
+	);
 }
 
 export async function ensureGitHubRelease(options: {
@@ -1287,6 +1330,7 @@ export async function ensureGitHubRelease(options: {
 		"x-github-api-version": "2022-11-28",
 	};
 	const base = `${api}/repos/${options.repository}/releases`;
+	const series = /^(.*\D)\d+$/u.exec(options.tag)?.[1];
 	let failure = "";
 	for (let attempt = 1; attempt <= attempts; attempt++) {
 		try {
@@ -1298,6 +1342,44 @@ export async function ensureGitHubRelease(options: {
 			if (found.status !== 404) {
 				failure = `GET release: HTTP ${found.status}`;
 			} else {
+				let previous: string | undefined;
+				if (series !== undefined) {
+					const refs = await request(
+						`${api}/repos/${options.repository}/git/matching-refs/tags/${encodeURIComponent(series)}`,
+						{ method: "GET", headers },
+					);
+					if (refs.status !== 200) {
+						throw new Error(`GET tags: HTTP ${refs.status}`);
+					}
+					const listed: ReadonlyArray<{ readonly ref?: string }> = JSON.parse(
+						refs.text,
+					);
+					previous = previousSeriesTag(
+						options.tag,
+						listed.map((entry) =>
+							(entry.ref ?? "").replace(/^refs\/tags\//u, ""),
+						),
+					);
+				}
+				const notes = await request(`${base}/generate-notes`, {
+					method: "POST",
+					headers,
+					body: JSON.stringify({
+						tag_name: options.tag,
+						previous_tag_name: previous,
+					}),
+				});
+				if (notes.status !== 200) {
+					throw new Error(
+						`POST release notes: HTTP ${notes.status} ${notes.text.slice(0, 300)}`,
+					);
+				}
+				let generated: { readonly body?: string };
+				try {
+					generated = JSON.parse(notes.text);
+				} catch {
+					throw new Error("POST release notes: response is not JSON");
+				}
 				const made = await request(base, {
 					method: "POST",
 					headers,
@@ -1305,7 +1387,7 @@ export async function ensureGitHubRelease(options: {
 						tag_name: options.tag,
 						name: options.tag,
 						prerelease: options.prerelease,
-						generate_release_notes: true,
+						body: releaseNotesWithinLimit(generated.body ?? ""),
 					}),
 				});
 				if (made.status === 201) return "created";
@@ -1313,40 +1395,7 @@ export async function ensureGitHubRelease(options: {
 				if (made.status === 422 && made.text.includes("already_exists")) {
 					return "exists";
 				}
-				if (made.status === 422 && made.text.includes("body is too long")) {
-					const notes = await request(`${base}/generate-notes`, {
-						method: "POST",
-						headers,
-						body: JSON.stringify({ tag_name: options.tag }),
-					});
-					if (notes.status !== 200) {
-						failure = `POST release notes: HTTP ${notes.status} ${notes.text.slice(0, 300)}`;
-					} else {
-						const generated: { readonly body?: string } = JSON.parse(
-							notes.text,
-						);
-						const shortened = await request(base, {
-							method: "POST",
-							headers,
-							body: JSON.stringify({
-								tag_name: options.tag,
-								name: options.tag,
-								prerelease: options.prerelease,
-								body: releaseNotesWithinLimit(generated.body ?? ""),
-							}),
-						});
-						if (shortened.status === 201) return "created";
-						if (
-							shortened.status === 422 &&
-							shortened.text.includes("already_exists")
-						) {
-							return "exists";
-						}
-						failure = `POST release: HTTP ${shortened.status} ${shortened.text.slice(0, 300)}`;
-					}
-				} else {
-					failure = `POST release: HTTP ${made.status} ${made.text.slice(0, 300)}`;
-				}
+				failure = `POST release: HTTP ${made.status} ${made.text.slice(0, 300)}`;
 			}
 		} catch (error) {
 			failure = error instanceof Error ? error.message : String(error);
