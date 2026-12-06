@@ -9,7 +9,7 @@
 	},
 	"scripts": {
 		"dev": "astro dev",
-		"prebuild": "pnpm run examples:runtime && pnpm run generate:recipe-terms",
+		"prebuild": "pnpm run generate:recipe-terms",
 		"build": "astro build",
 		"codegen": "pnpm --dir ../.. exec node --import tsx tools/schema-tools/src/cli.ts --packages-root . --filter apps/site",
 		"codegen:check": "pnpm --dir ../.. exec node --import tsx tools/schema-tools/src/cli.ts --check --packages-root . --filter apps/site",

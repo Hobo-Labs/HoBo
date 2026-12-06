@@ -427,13 +427,16 @@ since `tsrs -b` otherwise trusts it and emits nothing.
 
 All apps and their dependencies (147 tasks), cold, on the same box: 677s for
 `turbo run build --filter './apps/*...' --concurrency=1` with `tsc` and tsx
-4.22, 250s of it the site build; 23s for `pnpm run build`. The site's 208s
+4.22, 250s of it the site build; about 18s for `pnpm run build`. The site's 208s
 prebuild was tsx 4.22 under Node 24: every `.js` import of a `.ts` file failed
 ESM resolution first, Node then ran a CommonJS resolution to suggest a fix, and
 tsx tried every extension in it — 7.4 million resolutions to load the examples
-catalog. tsx 4.23 loads it in 4.5s. The remaining 23s is the site lane
-(catalog, browser runtime, `astro build`); the 191 TypeScript projects compile,
-type-checked, in about 6s.
+catalog. tsx 4.23 loads it in 4.5s, and it loads once: the site's
+`astro build` builds the browser runtime from an `astro:build:start` hook, and
+page generation reuses the same catalog through a process-wide cache. The
+remaining time is mostly the site lane (catalog plus toolchain about 4s, Vite's
+SSR bundle about 6s); the 191 TypeScript projects compile, type-checked, in
+about 6s.
 
 tsrs reports declarations it cannot name portably (TS2883) that `tsc` and
 `tsgo` emit silently with a path into another package's `node_modules`. Fix
