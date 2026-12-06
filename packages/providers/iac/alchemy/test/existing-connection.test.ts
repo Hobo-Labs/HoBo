@@ -37,6 +37,34 @@ describe("existing connection resource", () => {
 		});
 		expect(checks).toBeGreaterThan(0);
 	});
+	it("redacts unexpected check defects", async () => {
+		const owner = existingConnection(
+			"Owner.DefectiveConnection",
+			Effect.sync(() => {
+				throw new Error("private upstream detail");
+			}),
+		);
+		const harness = createAlchemyTestHarness({ providers: owner.providers() });
+		let caught: unknown;
+		try {
+			await harness.withProviderSession(async (session) => {
+				await session.deploy(
+					"defect",
+					Effect.gen(function* () {
+						yield* owner.mapping.build({ declaration: { name: "connection" } });
+						return {};
+					}),
+				);
+			});
+		} catch (error) {
+			caught = error;
+		}
+		expect(caught).toMatchObject({
+			_tag: "ConnectionUnavailable",
+			message: "The declared connection could not be verified",
+		});
+		expect(JSON.stringify(caught)).not.toContain("private upstream detail");
+	});
 	it("reports an unreachable provider without including the underlying error", async () => {
 		const owner = existingConnection(
 			"Owner.UnavailableConnection",

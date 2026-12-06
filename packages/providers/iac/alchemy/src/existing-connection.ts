@@ -16,6 +16,7 @@ export function existingConnection<const Type extends string, Services>(
 	>;
 	const Connection = Resource<Connection>(type);
 	const verify = check.pipe(
+		Effect.catchDefect(() => Effect.fail(undefined)),
 		Effect.mapError(() => ({
 			_tag: "ConnectionUnavailable",
 			message: "The declared connection could not be verified",
