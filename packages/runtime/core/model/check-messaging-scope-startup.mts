@@ -117,6 +117,12 @@ try {
 		`${config}\nINVARIANT WitnessIndependentMetadata\n`,
 		"WitnessIndependentMetadata",
 	);
+	check(
+		"MessagingScopeStartupWitnessDeniedMetadata",
+		model,
+		`${config}\nINVARIANT WitnessDeniedMetadata\n`,
+		"WitnessDeniedMetadata",
+	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }
