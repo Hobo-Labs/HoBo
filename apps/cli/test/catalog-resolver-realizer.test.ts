@@ -30,6 +30,7 @@ import {
 	createCatalogResolverRealizer,
 } from "../src/cd-runtime.js";
 import {
+	CATALOG_OCI_CHUNK_BYTES,
 	CATALOG_REALIZER_REFUSAL_CODES,
 	catalogCampBinding,
 	catalogRealizedProvider,
@@ -209,6 +210,10 @@ describe("catalogCampBinding", () => {
 			tags: ["v1.2.3"],
 			copyReferrers: false,
 		});
+	});
+
+	it("keeps upload chunks within GHCR's 4 MiB ranged PATCH body", () => {
+		expect(CATALOG_OCI_CHUNK_BYTES).toBeLessThanOrEqual(4 * 1024 * 1024);
 	});
 
 	it("allowlists GHCR blob redirects for cross-repository mounts", () => {

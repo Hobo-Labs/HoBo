@@ -179,6 +179,10 @@ type ManifestState =
 	| { readonly present: true; readonly digest: string }
 	| { readonly present: false };
 
+function uploadStatusUnserved(status: number): boolean {
+	return (status >= 300 && status < 400) || status === 404 || status === 405;
+}
+
 /** An HTTP status the realizer did not expect, as a typed refusal. */
 function unexpected(
 	response: TransportResponse,
@@ -711,20 +715,22 @@ export function createOciRegistryResolvers(
 					path: location,
 					scopes,
 				});
-				if (status.status !== 204)
+				if (status.status === 204) {
+					const range = /^0-(\d+)$/u.exec(header(status, "range") ?? "");
+					const end = Number(range?.[1]);
+					if (
+						!range ||
+						!Number.isSafeInteger(end) ||
+						end >= bytes.byteLength ||
+						end >= start + chunk.byteLength
+					)
+						unparseable("blob upload status has an invalid Range");
+					location = repositoryUploadLocation(copy, status);
+					start = end + 1;
+					continue;
+				}
+				if (!uploadStatusUnserved(status.status))
 					unexpected(status, "GET", "read blob upload status");
-				const range = /^0-(\d+)$/u.exec(header(status, "range") ?? "");
-				const end = Number(range?.[1]);
-				if (
-					!range ||
-					!Number.isSafeInteger(end) ||
-					end >= bytes.byteLength ||
-					end >= start + chunk.byteLength
-				)
-					unparseable("blob upload status has an invalid Range");
-				location = repositoryUploadLocation(copy, status);
-				start = end + 1;
-				continue;
 			}
 			if (patched.status === 416 && !restarted) {
 				if (

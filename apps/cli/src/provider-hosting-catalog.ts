@@ -1468,7 +1468,7 @@ export const GHCR_BLOB_REDIRECT_HOSTS = Object.freeze([
 ] as const);
 
 export const CATALOG_OCI_MAX_BLOB_BYTES = 2 * 1024 * 1024 * 1024;
-export const CATALOG_OCI_CHUNK_BYTES = 32 * 1024 * 1024;
+export const CATALOG_OCI_CHUNK_BYTES = 4 * 1024 * 1024;
 
 export const CATALOG_REALIZED_PRODUCTS = Object.freeze({
 	npm: NPM_PACKAGE_VERSION_PRODUCT_ID,
