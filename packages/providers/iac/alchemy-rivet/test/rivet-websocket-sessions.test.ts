@@ -1,0 +1,60 @@
+import type { WebSocket as RivetWebSocket } from "@alchemy.run/rivet";
+import * as Effect from "effect/Effect";
+import { describe, expect, it } from "vitest";
+import { createRivetWebSocketSessions } from "../src/rivet-websocket-sessions.js";
+
+const limits = {
+	connections: 2,
+	topicsPerConnection: 2,
+	frameBytes: 100,
+	inFlight: 2,
+	sendTimeoutMs: 100,
+};
+function nativeSocket(fail = false) {
+	const sent: (string | Uint8Array)[] = [];
+	const socket: RivetWebSocket = {
+		tags: [],
+		send: (frame) =>
+			Effect.sync(() => {
+				if (fail) throw new Error("native socket failed");
+				sent.push(frame);
+			}),
+		close: () => Effect.void,
+		serializeAttachment: () => {},
+		deserializeAttachment: () => null,
+	};
+	return { socket, sent };
+}
+
+describe("Alchemy Rivet WebSocket session binding", () => {
+	it("binds native socket effects to scoped broadcasts and retires closed sockets", async () => {
+		const sessions = createRivetWebSocketSessions(limits);
+		const first = nativeSocket();
+		const second = nativeSocket(true);
+		const a = sessions.bind("a", first.socket);
+		const b = sessions.bind("b", second.socket);
+		if (a.kind !== "attached" || b.kind !== "attached")
+			throw new Error("bind failed");
+		expect(sessions.bind("other", first.socket)).toEqual({
+			kind: "duplicate-socket",
+		});
+		expect(sessions.connectionFor(first.socket)).toBe(a.connection);
+		expect(sessions.subscribe(a.connection, "room")).toBe("subscribed");
+		expect(sessions.subscribe(b.connection, "room")).toBe("subscribed");
+		expect(await sessions.broadcast("room", "hello")).toEqual({
+			kind: "completed",
+			outcomes: [
+				{ connection: a.connection, outcome: "accepted" },
+				{ connection: b.connection, outcome: "unknown" },
+			],
+		});
+		expect(first.sent).toEqual(["hello"]);
+		expect(sessions.closed(first.socket)).toBe(true);
+		expect(sessions.closed(first.socket)).toBe(false);
+		expect(sessions.connectionFor(first.socket)).toBeUndefined();
+		expect(await sessions.send(a.connection, "after-close")).toBe("closed");
+		const replacement = sessions.bind("a", nativeSocket().socket);
+		expect(replacement.kind).toBe("attached");
+		expect(await sessions.send(a.connection, "old")).toBe("closed");
+	});
+});

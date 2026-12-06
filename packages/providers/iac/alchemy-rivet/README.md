@@ -1107,3 +1107,18 @@ Schedule registration returns `ok`, `denied`, or `unknown`. The Rivet adapter
 requires an interval of at least five seconds and explicitly denies jitter and
 an explicit start time. The pool pricing model must cover scheduled activity;
 individual schedule registrations do not perform budget admission.
+
+### Native WebSocket session adapter
+
+`createRivetWebSocketSessions(limits)` connects the provider-neutral session
+registry to Alchemy's Rivet `WebSocket`. Call `accept(id, options)` from a Rivet
+Durable Object `fetch` handling an upgrade and return its `response`. The result
+includes the native socket and either an attached HoBo connection handle or an
+explicit rejection; a rejected socket is closed after the upgrade. Use
+`connectionFor(socket)` in `webSocketMessage` and call `closed(socket)` in both
+`webSocketClose` and `webSocketError`. `send`, `subscribe`, `unsubscribe` and
+`broadcast` operate on the returned handles. The adapter's send outcome reports
+transport acceptance, not peer delivery.
+
+This adapter is not yet a Bindle WebSocket mapper or a component ABI. It does
+not provide outbound connections, application event dispatch, or session replay.
