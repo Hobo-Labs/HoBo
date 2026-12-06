@@ -572,7 +572,6 @@ it.each([
 	const timer = vi.spyOn(globalThis, "setTimeout");
 	timer.mockImplementationOnce((callback) => {
 		if (mode === "throws") throw new Error("timer unavailable");
-		if (typeof callback !== "function") throw new Error("invalid callback");
 		callback();
 		return 0 as never;
 	});
