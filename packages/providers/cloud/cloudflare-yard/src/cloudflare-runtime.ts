@@ -961,7 +961,9 @@ export function cloudflareExternalEndpoints(declaration: PrimitiveDeclaration) {
 		!fields.endpoints?.enumerable ||
 		!("value" in fields.endpoints)
 	)
-		throw new Error("external binding requires public HTTPS endpoints only");
+		throw new Error(
+			"external binding requires HTTPS endpoints without credentials, query or fragment",
+		);
 	if (fields.managedBy !== undefined) {
 		const owner = fields.managedBy;
 		if (
@@ -1016,10 +1018,12 @@ export function cloudflareExternalEndpoints(declaration: PrimitiveDeclaration) {
 			!url.hostname ||
 			url.username ||
 			url.password ||
-			url.search ||
-			url.hash
+			field.value.includes("?") ||
+			field.value.includes("#")
 		)
-			throw new Error("external binding requires public HTTPS endpoints only");
+			throw new Error(
+				"external binding requires HTTPS endpoints without credentials, query or fragment",
+			);
 		endpoints.push(Object.freeze({ name: key, url: field.value }));
 	}
 	return Object.freeze(endpoints);

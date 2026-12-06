@@ -34,6 +34,8 @@ describe("external Worker endpoint binding", () => {
 		"https://user:password@example.test/",
 		"https://example.test/?token=secret",
 		"https://example.test/#secret",
+		"https://example.test/?",
+		"https://example.test/#",
 		"not a URL",
 	])("rejects an unsafe endpoint %s", (url) => {
 		const declaration = application.resources.catalog;
