@@ -82,6 +82,29 @@ try {
 		config,
 		"NoUnarmedStart",
 	);
+	let late = mutate(
+		String.raw`/\ lateFired' = TRUE`,
+		String.raw`/\ lateFired' = TRUE /\ active' = FALSE`,
+	);
+	const lateUnchanged = String.raw`<<start, active, occupied, dispatchedAfterFailure, disclosedAfterFailure, value, armed, invoked, revoked>>`;
+	if (late.split(lateUnchanged).length !== 2)
+		throw new Error("late timer mutation target changed");
+	late = late.replace(
+		lateUnchanged,
+		String.raw`<<start, occupied, dispatchedAfterFailure, disclosedAfterFailure, value, armed, invoked, revoked>>`,
+	);
+	check(
+		"BindleKvStartupLateTimerMutation",
+		late,
+		config,
+		"LateTimerPreservesHost",
+	);
+	check(
+		"BindleKvStartupWitnessLateTimer",
+		model,
+		`${config}\nINVARIANT WitnessLateTimer\n`,
+		"WitnessLateTimer",
+	);
 	check(
 		"BindleKvStartupWitnessArmFailure",
 		model,
