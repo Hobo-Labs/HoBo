@@ -1,0 +1,125 @@
+import { expect, it, vi } from "vitest";
+
+const graph = {
+	bindleName: "shop",
+	applicationName: "web",
+	resources: {
+		web: { name: "web", kind: "web", declaredAllow: [], dependsOn: ["kv"] },
+		cache: {
+			name: "cache",
+			kind: "kv",
+			declaredAllow: ["get", "set"],
+			dependsOn: [],
+		},
+	},
+	edges: [{ from: "web", to: "cache" }],
+};
+
+it.each([
+	"throws",
+	"fires synchronously",
+] as const)("does not dispatch or retain capacity when timer setup %s", async (mode) => {
+	vi.resetModules();
+	const timer = vi.spyOn(globalThis, "setTimeout");
+	timer.mockImplementationOnce((callback) => {
+		if (mode === "throws") throw new Error("timer unavailable");
+		if (typeof callback !== "function") throw new Error("invalid callback");
+		callback();
+		return 0 as never;
+	});
+	try {
+		const { createBindleKvScope } = await import("../src/bindle-kv-host.js");
+		const set = vi.fn(async () => ({
+			status: "ok" as const,
+			value: undefined,
+		}));
+		const scope = createBindleKvScope(
+			graph,
+			"cache",
+			{
+				get: async () => ({ status: "ok", value: undefined }),
+				set,
+				delete: async () => ({ status: "ok", value: undefined }),
+			},
+			{ maxInFlight: 1, timeoutMs: 1000, verify: () => true },
+		);
+		expect(await scope.store.set("key", new Uint8Array([1]))).toEqual({
+			status: "denied",
+			code: "unavailable",
+		});
+		expect(set).not.toHaveBeenCalled();
+		expect(await scope.store.set("key", new Uint8Array([1]))).toEqual({
+			status: "ok",
+			value: undefined,
+		});
+		expect(set).toHaveBeenCalledTimes(1);
+	} finally {
+		timer.mockRestore();
+		vi.resetModules();
+	}
+});
+
+it("does not lose a completed result when timer cancellation throws", async () => {
+	vi.resetModules();
+	const cancel = vi.spyOn(globalThis, "clearTimeout").mockImplementation(() => {
+		throw new Error("timer cancellation unavailable");
+	});
+	try {
+		const { createBindleKvScope } = await import("../src/bindle-kv-host.js");
+		const scope = createBindleKvScope(
+			graph,
+			"cache",
+			{
+				get: async () => ({ status: "ok", value: undefined }),
+				set: async () => ({ status: "ok", value: undefined }),
+				delete: async () => ({ status: "ok", value: undefined }),
+			},
+			{ maxInFlight: 1, timeoutMs: 10, verify: () => true },
+		);
+		expect(await scope.store.set("key", new Uint8Array([1]))).toEqual({
+			status: "ok",
+			value: undefined,
+		});
+		expect(await scope.store.set("key", new Uint8Array([1]))).toEqual({
+			status: "ok",
+			value: undefined,
+		});
+	} finally {
+		cancel.mockRestore();
+		vi.resetModules();
+	}
+});
+
+it("returns an explicit WIT denial when a timer cannot be armed", async () => {
+	vi.resetModules();
+	const timer = vi
+		.spyOn(globalThis, "setTimeout")
+		.mockImplementationOnce(() => {
+			throw new Error("timer unavailable");
+		});
+	try {
+		const { createBindleKvScope } = await import("../src/bindle-kv-host.js");
+		const set = vi.fn(async () => ({
+			status: "ok" as const,
+			value: undefined,
+		}));
+		const scope = createBindleKvScope(
+			graph,
+			"cache",
+			{
+				get: async () => ({ status: "ok", value: undefined }),
+				set,
+				delete: async () => ({ status: "ok", value: undefined }),
+			},
+			{ maxInFlight: 1, timeoutMs: 1000, verify: () => true },
+		);
+		expect(await scope.wit.set("key", new Uint8Array([1]))).toEqual({
+			tag: "denied",
+			val: "unavailable",
+		});
+		expect(set).not.toHaveBeenCalled();
+	} finally {
+		timer.mockRestore();
+		vi.resetModules();
+	}
+});
