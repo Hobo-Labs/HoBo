@@ -1,6 +1,7 @@
 import { Resource } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import {
 	type AlchemyMappedPrimitive,
 	type AlchemyPrimitiveInput,
@@ -85,7 +86,24 @@ export function existingExternalConnection<const Type extends string, Services>(
 			"PRIMITIVE_UNSUPPORTED",
 			"external check is invalid",
 		);
-	const check = options.check.pipe(Effect.timeout(timeoutMs));
+	const checkEffect = options.check;
+	let checkRunning = false;
+	const check = Effect.uninterruptibleMask((restore) =>
+		Effect.gen(function* () {
+			if (checkRunning)
+				return yield* Effect.fail(new Error("external check still running"));
+			checkRunning = true;
+			const fiber = yield* checkEffect.pipe(
+				Effect.ensuring(
+					Effect.sync(() => {
+						checkRunning = false;
+					}),
+				),
+				Effect.forkDetach({ uninterruptible: false }),
+			);
+			return yield* restore(Fiber.join(fiber).pipe(Effect.timeout(timeoutMs)));
+		}),
+	);
 	if (typeof verify !== "function")
 		throw new AlchemyIacError(
 			"PRIMITIVE_UNSUPPORTED",
