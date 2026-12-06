@@ -12,11 +12,6 @@ import {
 	type FinancialPlan,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
-import { describeRivetPrimitiveSupport } from "@hobo/iac-alchemy/rivet";
-import {
-	createRivetAsyncKvActor,
-	migrateRivetAsyncKv,
-} from "@hobo/iac-alchemy/rivet/kv/runtime";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -27,11 +22,16 @@ import type { RawAccess } from "rivetkit/db";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import { describeRivetPrimitiveSupport } from "../src/rivet.js";
 import {
 	bindRivetBindleBucketEntrypoint,
 	createRivetBindleBucketApplication,
 } from "../src/rivet-bindle-bucket.js";
 import { createRivetBindleBucketMappers } from "../src/rivet-bindle-bucket-mapper.js";
+import {
+	createRivetAsyncKvActor,
+	migrateRivetAsyncKv,
+} from "../src/rivet-kv-runtime.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 const digest = (letter: string) => `sha256:${letter.repeat(64)}`;

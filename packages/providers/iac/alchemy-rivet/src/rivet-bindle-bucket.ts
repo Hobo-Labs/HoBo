@@ -1,13 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import { AlchemyIacError, type BindleForAlchemy } from "@hobo/iac-alchemy";
-import { isRivetAsyncResult } from "@hobo/iac-alchemy/rivet/composition";
-import {
-	createRivetHttpKvApplication,
-	type RivetHttpKvApplication,
-	type RivetHttpKvApplicationOptions,
-} from "@hobo/iac-alchemy/rivet/http-kv";
-import type { RivetHttpEntrypoint } from "@hobo/iac-alchemy/rivet/runtime";
 import {
 	type BindleBucketGrant,
 	type BindleResourceGraph,
@@ -19,6 +12,13 @@ import {
 	createBindleBucketScope,
 } from "@hobo/runtime-core/bindle-bucket-host";
 import { includesBounded } from "./rivet-bounded-array.js";
+import { isRivetAsyncResult } from "./rivet-composition-support.js";
+import {
+	createRivetHttpKvApplication,
+	type RivetHttpKvApplication,
+	type RivetHttpKvApplicationOptions,
+} from "./rivet-http-kv.js";
+import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 
 export interface RivetBindleBucketApplicationOptions
 	extends Omit<RivetHttpKvApplicationOptions, "application"> {

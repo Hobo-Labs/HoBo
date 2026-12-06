@@ -8,18 +8,18 @@ import {
 	type AlchemyPrimitiveMapper,
 	type PrimitiveDeclaration,
 } from "@hobo/iac-alchemy";
-import { bindRivetHttpSource } from "@hobo/iac-alchemy/rivet";
-import {
-	createRivetHttpKvMappers,
-	type RivetHttpKvMapperOptions,
-} from "@hobo/iac-alchemy/rivet/http-kv";
-import type { RivetHttpEntrypoint } from "@hobo/iac-alchemy/rivet/runtime";
 import * as Effect from "effect/Effect";
+import { bindRivetHttpSource } from "./rivet.js";
 import {
 	inspectRivetBindleBucketApplication,
 	type RivetBindleBucketApplication,
 } from "./rivet-bindle-bucket.js";
 import { everyBounded, includesBounded } from "./rivet-bounded-array.js";
+import {
+	createRivetHttpKvMappers,
+	type RivetHttpKvMapperOptions,
+} from "./rivet-http-kv.js";
+import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 
 export interface RivetBindleBucketMapperOptions
 	extends Omit<RivetHttpKvMapperOptions, "application"> {
