@@ -666,6 +666,8 @@ Bind the entrypoint with `bindRivetBindleMessagingEntrypoint` and use the same
 composed mapper. Its pool verification claim has an undefined `topicBus` and no
 topic bindings. The registry, source fence and pricing must cover every actor
 that is actually present. Topic declarations are rejected in topicless mode.
+The composed mapper requires at least one captured dependency; use
+`createRivetPrimitiveMappers` for a standalone app with no dependencies.
 
 ```ts
 const application = createRivetBindleMessagingApplication({
