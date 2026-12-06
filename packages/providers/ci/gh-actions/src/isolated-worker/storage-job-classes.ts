@@ -66,7 +66,7 @@ const JOB_STORAGE_CLASS = {
 	"CI fabric contract guard": "light",
 	"Secret scan": "light",
 	"Pricing release contract (static)": "light",
-	"Attest GHCR images": "light",
+	"Attest GHCR OCI images": "light",
 	"Attest hobo-code GHCR image": "light",
 	"CI runner image (mise oci)": "runner_image",
 	"Main workspace plan": "light",

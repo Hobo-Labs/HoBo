@@ -1534,7 +1534,7 @@ jobs:
           if-no-files-found: error
 
   release-attest:
-    name: Attest GHCR images
+    name: Attest GHCR OCI images
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&

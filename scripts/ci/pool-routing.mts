@@ -289,7 +289,6 @@ const SETUP_HEAVY_NAMES = [
 	"image",
 	"deps layer",
 	"Strict v2 store",
-	"workspace plan",
 ] as const;
 
 export const JOB_MATCHERS = {
