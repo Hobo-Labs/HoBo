@@ -38,7 +38,8 @@ SelectionCorrect == phase = "done" => winner = IF Before("a", "b") THEN "a" ELSE
 GlobalClaimSound == phase = "done" /\ globalClaim =>
                     /\ known = Candidates
                     /\ prices[winner] <= prices[IF winner = "a" THEN "b" ELSE "a"]
-WitnessPriorityBeatsPrice == ~(phase = "done" /\ winner = "a" /\ known = Candidates /\ prices["a"] > prices["b"])
+WitnessSpecificityBeatsPrice == ~(phase = "done" /\ winner = "a" /\ known = Candidates /\ specificity["a"] > specificity["b"] /\ prices["a"] > prices["b"])
+WitnessPriorityBeatsPrice == ~(phase = "done" /\ winner = "a" /\ known = Candidates /\ specificity["a"] = specificity["b"] /\ priority["a"] > priority["b"] /\ prices["a"] > prices["b"])
 WitnessUnpriced == ~(phase = "done" /\ ~hosted /\ known # Candidates)
 WitnessUnpricedWinner == ~(phase = "done" /\ ~hosted /\ winner = "a" /\ "a" \notin known /\ "b" \in known)
 WitnessBudgeted == ~(phase = "done" /\ hosted)

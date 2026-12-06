@@ -95,6 +95,7 @@ try {
 			invariant,
 		);
 	for (const [index, invariant] of [
+		"WitnessSpecificityBeatsPrice",
 		"WitnessPriorityBeatsPrice",
 		"WitnessUnpriced",
 		"WitnessUnpricedWinner",

@@ -580,7 +580,10 @@ describe("budget-aware cloud hosting planning", () => {
 			expect(outcome.decision.rationale).toContain("budget not evaluated");
 		}
 	});
-	it("discloses that unbudgeted catalog routing ranks specificity and priority before price", () => {
+	it.each([
+		"specificity",
+		"priority",
+	] as const)("discloses that unbudgeted catalog routing ranks %s before price", (field) => {
 		const intent = {
 			name: "app",
 			port: "compute",
@@ -590,9 +593,9 @@ describe("budget-aware cloud hosting planning", () => {
 			deps: [],
 			objective: "min-cost",
 		};
-		const moreSpecific = { ...definition("a", "10"), specificity: 2 };
+		const preferred = { ...definition("a", "10"), [field]: 2 };
 		const cheaper = definition("b", "1");
-		const outcome = matchResource(intent, registry([moreSpecific, cheaper]));
+		const outcome = matchResource(intent, registry([preferred, cheaper]));
 		expect(outcome.ok).toBe(true);
 		if (outcome.ok) {
 			expect(outcome.definition.id).toBe("a");
@@ -629,7 +632,10 @@ describe("budget-aware cloud hosting planning", () => {
 			);
 		}
 	});
-	it("discloses budget eligibility and the ranking order for hosted routing", () => {
+	it.each([
+		"specificity",
+		"priority",
+	] as const)("discloses budget eligibility and that hosted routing ranks %s before price", (field) => {
 		const intent = {
 			name: "app",
 			port: "compute",
@@ -644,10 +650,10 @@ describe("budget-aware cloud hosting planning", () => {
 			quote("a", { rateMicros: 1000 }),
 			quote("b", { rateMicros: 100 }),
 		];
-		const moreSpecific = { ...definition("a"), specificity: 2 };
+		const preferred = { ...definition("a"), [field]: 2 };
 		const outcome = matchResource(
 			intent,
-			registry([moreSpecific, definition("b")]),
+			registry([preferred, definition("b")]),
 			undefined,
 			createHostingPlanningPass(input),
 		);
