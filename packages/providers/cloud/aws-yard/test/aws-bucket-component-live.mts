@@ -12,9 +12,9 @@ import {
 	type BindleBucketAsyncImports,
 	instantiateBindleBucketAsync,
 } from "@hobo/runtime-core/bindle-bucket-host";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import {
