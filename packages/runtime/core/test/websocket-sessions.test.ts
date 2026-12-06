@@ -26,6 +26,18 @@ function attach(
 }
 afterEach(() => vi.useRealTimers());
 describe("bounded WebSocket sessions", () => {
+	it("rejects zero, fractional and out-of-range limits", () => {
+		for (const invalid of [
+			{ connections: 0 },
+			{ topicsPerConnection: 257 },
+			{ frameBytes: 1.5 },
+			{ inFlight: 10_001 },
+			{ sendTimeoutMs: Number.POSITIVE_INFINITY },
+		])
+			expect(() => createWebSocketSessions({ ...limits, ...invalid })).toThrow(
+				"Invalid WebSocket session limits",
+			);
+	});
 	it("enforces connection and topic bounds and invalidates stale handles", () => {
 		const hub = createWebSocketSessions(limits);
 		const first = attach(hub, "one");
