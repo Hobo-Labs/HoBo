@@ -209,6 +209,8 @@ it("fences only the revoked topic scope when lifecycle capacity is shared", asyn
 		const revoked = createBindleTopicWitHost(topics, topicGraph, options);
 		const other = createBindleTopicWitHost(topics, topicGraph, options);
 		revoked.revoke();
+		expect(await revoked.host.limits()).toEqual({ tag: "unavailable" });
+		expect(await other.host.limits()).toMatchObject({ tag: "available" });
 		const instantiate = vi.fn(() => "ready");
 		const component = {
 			digest,

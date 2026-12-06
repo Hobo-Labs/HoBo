@@ -15,6 +15,7 @@ import {
 import type * as Wit from "@hobo/runtime-wit/durable-messaging";
 import {
 	type AsyncComponentLifecycle,
+	isAsyncComponentHostRevoked,
 	registerAsyncComponentHost,
 	revokeAsyncComponentHost,
 	startAsyncComponent,
@@ -1208,7 +1209,8 @@ export function createDurableMessagingWitHost(
 			? limits(portField(port, "limits"))
 			: metadata.claim.limits;
 	const metadataCurrent = () =>
-		metadata === undefined || portMetadataVerified(metadata);
+		!isAsyncComponentHostRevoked(host) &&
+		(metadata === undefined || portMetadataVerified(metadata));
 	const guardedOutcome = <T>(
 		op: DurableMessagingOperation,
 		run: () => Promise<unknown>,
