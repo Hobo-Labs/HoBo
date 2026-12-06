@@ -92,11 +92,14 @@ describe("release OCI image contract (manifest)", () => {
 	});
 });
 
+const DOCKER_COMMAND_TIMEOUT_MS = 90_000;
+const LIVE_DOCKER_TEST_TIMEOUT_MS = DOCKER_COMMAND_TIMEOUT_MS + 30_000;
+
 function dockerInspectConfig(tag: string): DockerInspectConfig {
 	const result = spawnSync(
 		"docker",
 		["inspect", "--format", "{{json .Config}}", tag],
-		{ encoding: "utf8" },
+		{ encoding: "utf8", timeout: DOCKER_COMMAND_TIMEOUT_MS },
 	);
 	if (result.status !== 0) {
 		throw new Error(result.stderr || "docker inspect failed");
@@ -109,11 +112,11 @@ function dockerRunVersion(tag: string, probe: string[]) {
 	const result = spawnSync(
 		"docker",
 		["run", "--rm", "--entrypoint", "", tag, ...probe],
-		{ encoding: "utf8" },
+		{ encoding: "utf8", timeout: DOCKER_COMMAND_TIMEOUT_MS },
 	);
 	return {
 		ok: result.status === 0,
-		out: `${result.stdout}${result.stderr}`,
+		out: `${result.stdout ?? ""}${result.stderr ?? ""}${result.error ? `\n${result.error.message}` : ""}`,
 	} as const;
 }
 
@@ -137,29 +140,37 @@ describe("release OCI image contract (live docker)", () => {
 
 	for (const image of manifest.images) {
 		const selected = live && liveIds.includes(image.id);
-		it.runIf(selected)(`${image.id} evaluates built image config`, () => {
-			const expected = expectedConfig(
-				manifest,
-				image,
-				revision,
-				liveLabelVersion(),
-			);
-			const config = dockerInspectConfig(releaseImageCandidateRef(image.id));
-			const checks = evaluateImageConfig(expected, config);
-			const failed = checks.filter((check) => !check.ok);
-			expect(
-				failed,
-				failed.map((failure) => failure.detail).join("; "),
-			).toEqual([]);
-		});
+		it.runIf(selected)(
+			`${image.id} evaluates built image config`,
+			() => {
+				const expected = expectedConfig(
+					manifest,
+					image,
+					revision,
+					liveLabelVersion(),
+				);
+				const config = dockerInspectConfig(releaseImageCandidateRef(image.id));
+				const checks = evaluateImageConfig(expected, config);
+				const failed = checks.filter((check) => !check.ok);
+				expect(
+					failed,
+					failed.map((failure) => failure.detail).join("; "),
+				).toEqual([]);
+			},
+			LIVE_DOCKER_TEST_TIMEOUT_MS,
+		);
 
-		it.runIf(selected)(`${image.id} runs its version probe as non-root`, () => {
-			if (!image.versionProbe?.length) return;
-			const run = dockerRunVersion(
-				releaseImageCandidateRef(image.id),
-				image.versionProbe,
-			);
-			expect(run.ok, run.out).toBe(true);
-		});
+		it.runIf(selected)(
+			`${image.id} runs its version probe as non-root`,
+			() => {
+				if (!image.versionProbe?.length) return;
+				const run = dockerRunVersion(
+					releaseImageCandidateRef(image.id),
+					image.versionProbe,
+				);
+				expect(run.ok, run.out).toBe(true);
+			},
+			LIVE_DOCKER_TEST_TIMEOUT_MS,
+		);
 	}
 });
