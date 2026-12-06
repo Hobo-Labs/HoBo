@@ -153,6 +153,23 @@ describe("Actions runner policy", () => {
 			0,
 		);
 	});
+	it("allows the hosted fallback only for the routed live-data job", () => {
+		const runner =
+			"${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}";
+		const workflow = (
+			id: string,
+			needs = "    needs: route\n",
+			selected = runner,
+		) =>
+			`name: fixture\n${pullRequestOn}jobs:\n${routeJob}  ${id}:\n${needs}    runs-on: ${selected}\n    steps:\n      - run: echo ok\n  another-routed:\n    needs: route\n    runs-on: \${{ needs.route.outputs.runner }}\n    steps:\n      - run: echo ok\n`;
+		assert.equal(lintFile("hobo-ci.yml", workflow("data-live")), 0);
+		assert.notEqual(lintFile("hobo-ci.yml", workflow("other")), 0);
+		assert.notEqual(lintFile("hobo-ci.yml", workflow("data-live", "")), 0);
+		assert.notEqual(
+			lintFile("hobo-ci.yml", workflow("data-live", undefined, "ubuntu-24.04")),
+			0,
+		);
+	});
 	it("allows the routed deps image only for PR validation without promotion", () => {
 		const deps =
 			"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote";
