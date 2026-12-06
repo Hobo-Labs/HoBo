@@ -11,12 +11,10 @@ import {
 import { AlchemyIacError } from "./plan.js";
 import { acceptSynchronousTrue } from "./synchronous-result.js";
 
-class ExternalCheckRunning extends Data.TaggedError(
-	"ExternalCheckRunning",
-)<{}> {}
+class ExternalCheckRunning extends Data.TaggedError("ExternalCheckRunning") {}
 class ExternalVerificationUnavailable extends Data.TaggedError(
 	"ExternalVerificationUnavailable",
-)<{}> {}
+) {}
 
 export function existingConnection<const Type extends string, Services>(
 	type: Type,
