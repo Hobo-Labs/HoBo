@@ -56,9 +56,11 @@ auth:
 		expect(() => toPricingCatalog(manifest)).toThrow(
 			"provider manifest is no longer valid for pricing",
 		);
-		expect(() => describePricingSupport(manifest)).toThrow(
-			"provider manifest is no longer valid for pricing",
-		);
+		expect(describePricingSupport(manifest)).toMatchObject({
+			status: "unavailable",
+			reason: "INVALID_MANIFEST",
+			rated: [],
+		});
 	});
 
 	it("rejects a provider product whose validated plans were removed", () => {
@@ -66,9 +68,11 @@ auth:
 		const product = manifest.billing?.products[0];
 		if (product === undefined) throw new Error("fixture product missing");
 		product.plans = [];
-		expect(() => describePricingSupport(manifest)).toThrow(
-			"provider manifest is no longer valid for pricing",
-		);
+		expect(describePricingSupport(manifest)).toMatchObject({
+			status: "unavailable",
+			reason: "INVALID_MANIFEST",
+			rated: [],
+		});
 	});
 
 	it("retains an explicitly declared zero price as a rateable plan", () => {
