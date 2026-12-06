@@ -197,6 +197,7 @@ export interface AwsHttpBindings {
 	queueWit(name: string): DurableQueueWitHost;
 	topic(name: string): AwsTopicBinding;
 	topicWit(name: string): DurableMessagingWitHost;
+	topicsWit(): DurableMessagingWitHost;
 	notify(name: string): NotificationPort;
 	crypto(name: string): CryptographyPort;
 }
@@ -781,6 +782,7 @@ export function createAwsBindleApplication<Requirements>(
 				ReturnType<typeof createAwsTopicWitScope>
 			>();
 			const topicScopeList: ReturnType<typeof createAwsTopicWitScope>[] = [];
+			let allTopicsScope: ReturnType<typeof createAwsTopicWitScope> | undefined;
 			const revokeScopes = () => {
 				active = false;
 				for (let index = 0; index < kvScopeList.length; index++)
@@ -793,6 +795,49 @@ export function createAwsBindleApplication<Requirements>(
 					topicScopeList[index]?.revoke();
 			};
 			const live = (claim: AwsHttpBindingClaim) => active && verified(claim);
+			const createTopicScope = (selected?: (typeof entries)[number]) => {
+				const members: Parameters<
+					typeof createAwsTopicWitScope
+				>[0]["members"][number][] = [];
+				const memberNames: string[] = [];
+				for (let index = 0; index < entries.length; index++) {
+					const entry = entries[index];
+					if (entry?.claim.kind !== "topic") continue;
+					if (selected?.claim.kind === "topic") {
+						const group = selected.claim.busTopics;
+						if (
+							group.length === 0
+								? entry !== selected
+								: !samePermissions(group, entry.claim.busTopics)
+						)
+							continue;
+					}
+					const claim = entry.claim;
+					apply(arrayPush, members, [
+						{
+							port: entry.store as DurableMessaging,
+							topic: claim.topic,
+							allow: claim.allow,
+							current: (request?: AwsTopicSubscriptionRequest) =>
+								active &&
+								verifiedAll() &&
+								(request === undefined
+									? verified(claim)
+									: verified(freeze({ ...claim, request }))) &&
+								active,
+						},
+					]);
+					apply(arrayPush, memberNames, [entry.name]);
+				}
+				if (members.length === 0)
+					throw new Error("topic binding is unavailable");
+				const scope = createAwsTopicWitScope({
+					members,
+					lifecycle: topicLifecycle,
+				});
+				apply(arrayPush, topicScopeList, [scope]);
+				return { scope, memberNames };
+			};
 			const scoped = new Map<
 				string,
 				{
@@ -1301,45 +1346,15 @@ export function createAwsBindleApplication<Requirements>(
 					}
 					if (selected?.claim.kind !== "topic")
 						throw new Error("topic binding is unavailable");
-					const group = selected.claim.busTopics;
-					const members: Parameters<
-						typeof createAwsTopicWitScope
-					>[0]["members"][number][] = [];
-					const memberNames: string[] = [];
-					for (let index = 0; index < entries.length; index++) {
-						const entry = entries[index];
-						if (
-							entry?.claim.kind !== "topic" ||
-							(group.length === 0
-								? entry !== selected
-								: !samePermissions(group, entry.claim.busTopics))
-						)
-							continue;
-						const claim = entry.claim;
-						apply(arrayPush, members, [
-							{
-								port: entry.store as DurableMessaging,
-								topic: claim.topic,
-								allow: claim.allow,
-								current: (request?: AwsTopicSubscriptionRequest) =>
-									active &&
-									verifiedAll() &&
-									(request === undefined
-										? verified(claim)
-										: verified(freeze({ ...claim, request }))) &&
-									active,
-							},
-						]);
-						apply(arrayPush, memberNames, [entry.name]);
-					}
-					const scope = createAwsTopicWitScope({
-						members,
-						lifecycle: topicLifecycle,
-					});
+					const { scope, memberNames } = createTopicScope(selected);
 					for (let index = 0; index < memberNames.length; index++)
 						apply(mapSet, topicScopes, [memberNames[index], scope]);
-					apply(arrayPush, topicScopeList, [scope]);
 					return scope.host;
+				},
+				topicsWit() {
+					if (!active) throw new Error("topic binding is unavailable");
+					allTopicsScope ??= createTopicScope().scope;
+					return allTopicsScope.host;
 				},
 				notify(name: string) {
 					const item:

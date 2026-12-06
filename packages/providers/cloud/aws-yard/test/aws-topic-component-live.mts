@@ -30,9 +30,12 @@ import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";
 const endpoint = process.env.HOBO_ALCHEMY_AWS_ENDPOINT;
 const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
 const tableName = process.argv[2];
-const shared = process.argv[3] === "bus";
+const disjoint = process.argv[3] === "disjoint";
+const shared = process.argv[3] === "bus" || disjoint;
+const secondTable = process.argv[4] ?? "";
 if (!endpoint || !caPath || !tableName)
 	throw new Error("emulator settings missing");
+if (disjoint && !secondTable) throw new Error("second topic table missing");
 const emulator = new URL(endpoint);
 if (
 	emulator.protocol !== "https:" ||
@@ -116,12 +119,20 @@ export async function run() {
 		allow: ["get", "set", "delete"] as const,
 	};
 	const store = createAwsTopicAtomicStore({ grant, verify: () => true, layer });
+	const secondGrant = disjoint ? { ...grant, tableName: secondTable } : grant;
+	const secondStore = disjoint
+		? createAwsTopicAtomicStore({
+				grant: secondGrant,
+				verify: () => true,
+				layer,
+			})
+		: store;
 	const port = createAtomicTopicPort({
 		store,
 		scope: { tenant: "tenant", instance: "app" },
 		semanticDigest: `sha256:${"c".repeat(64)}`,
 		topic: primary,
-		additionalTopics: shared ? ["dead"] : [],
+		additionalTopics: shared && !disjoint ? ["dead"] : [],
 		now: Date.now,
 		authorize: () => true,
 	});
@@ -133,11 +144,11 @@ export async function run() {
 		throw new Error("topic provisioning failed");
 	const deadPort = shared
 		? createAtomicTopicPort({
-				store,
+				store: secondStore,
 				scope: { tenant: "tenant", instance: "app" },
 				semanticDigest: `sha256:${"c".repeat(64)}`,
 				topic: "dead",
-				additionalTopics: ["events"],
+				additionalTopics: disjoint ? [] : ["events"],
 				now: Date.now,
 				authorize: () => true,
 			})
@@ -151,6 +162,7 @@ export async function run() {
 			throw new Error("dead-letter topic provisioning failed");
 	}
 	const before = await store.load();
+	const secondBefore = disjoint ? await secondStore.load() : undefined;
 	const factory = (imports: DurableMessagingAsyncImports) =>
 		instantiate(
 			async (name: string) =>
@@ -164,7 +176,8 @@ export async function run() {
 		instantiate: factory,
 	};
 	const entrypoint: BindleEntrypoint = (context) => async () => {
-		const host = awsHttpBindings(context).topicWit("events");
+		const bindings = awsHttpBindings(context);
+		const host = disjoint ? bindings.topicsWit() : bindings.topicWit("events");
 		const started = await instantiateDurableMessagingAsync(host, {
 			component,
 			verify: (candidate, selected) =>
@@ -189,10 +202,12 @@ export async function run() {
 						return { events, dead, web };
 					});
 					return createAwsBindleApplication({
-						bindle: withAwsDynamoDurableTopicBus(definition, [
-							"events",
-							"dead",
-						]),
+						bindle: disjoint
+							? withAwsDynamoDurableTopic(definition, {
+									events: true,
+									dead: true,
+								})
+							: withAwsDynamoDurableTopicBus(definition, ["events", "dead"]),
 						applicationName: "web",
 						stores: { events: port, dead: deadPort },
 						verifyBinding: () => true,
@@ -228,9 +243,20 @@ export async function run() {
 	if (
 		before.status !== "available" ||
 		after.status !== "available" ||
-		after.revision !== before.revision + (shared ? 2 : 1)
+		after.revision !== before.revision + (shared && !disjoint ? 2 : 1)
 	)
 		throw new Error("denied topic publication changed the journal");
+	if (disjoint) {
+		const secondAfter = await secondStore.load();
+		if (
+			secondBefore?.status !== "available" ||
+			secondAfter.status !== "available" ||
+			secondAfter.revision !== secondBefore.revision + 1
+		)
+			throw new Error(
+				"component did not route to the second topic table exactly once",
+			);
+	}
 	const replay = await port.publish({
 		operation: { id: `v1.${expires}.abcdefghijklmn01`, expiresAtMs: expires },
 		topic: primary,
@@ -249,6 +275,12 @@ export async function run() {
 	await createAwsDynamoKvStore({ grant, verify: () => true, layer }).delete(
 		"topic-state",
 	);
+	if (disjoint)
+		await createAwsDynamoKvStore({
+			grant: secondGrant,
+			verify: () => true,
+			layer,
+		}).delete("topic-state");
 	process.stdout.write("aws-topic-component-ok\n");
 } finally {
 	await rm(directory, { recursive: true, force: true });

@@ -311,6 +311,15 @@ bus; calls for undeclared topics are denied. It checks the same publish and
 subscription grants as `topic(...)`, including subscription details before
 dispatch and disclosure. Provisioning and instance-wide administration remain
 host responsibilities. The host is revoked when the HTTP request finishes.
+Use `awsHttpBindings(context).topicsWit()` when a single component needs topics
+from multiple buses. It routes each declared topic to its own bus and applies
+that topic's grants; it does not permit subscriptions to use a dead-letter
+topic from a different bus. The combined host shares the application's topic
+lifecycle and is revoked at the end of the request.
+The bounded `AwsTopicComponentRouting` model checks two topics on distinct
+tables, including grant withdrawal, request closure, unknown outcomes, and a
+wrong-table mutation. It abstracts the table mapping and does not prove the
+provider implementation.
 Looking up an unbound name or looking up a host after the request throws. A
 retained host reports limits as unavailable; valid mutation requests return
 unknown, and valid event reads are rejected with `unavailable` after revocation.
