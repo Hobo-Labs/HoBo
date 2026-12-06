@@ -326,9 +326,10 @@ function createKvScope(
 					clearTimer(timer);
 				} catch {}
 			};
-			if (responded) {
+			if (responded || monotonicNow() >= deadline) {
 				cancelTimer();
 				release();
+				finish(deny("unavailable"));
 				return;
 			}
 			let pending: unknown;
