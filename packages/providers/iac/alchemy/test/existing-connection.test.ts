@@ -1,6 +1,15 @@
+import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { existingConnection } from "../src/existing-connection.js";
+import { bindle } from "../../../../core/bindles/src/bindle.js";
+import {
+	type AlchemyBindleMapping,
+	mapBindleToAlchemy,
+} from "../src/bindle.js";
+import {
+	existingConnection,
+	existingExternalConnection,
+} from "../src/existing-connection.js";
 import { createAlchemyTestHarness } from "../src/test-harness/index.js";
 
 describe("existing connection resource", () => {
@@ -43,6 +52,281 @@ describe("existing connection resource", () => {
 							declaration: { name: "connection" },
 						});
 						return { reachable: primary.reachable };
+					}),
+				);
+			}),
+		).rejects.toThrow(/connection could not be verified/i);
+	});
+});
+
+const externalRequirements = {
+	assessRequirements: () => ({ status: "supported" as const }),
+};
+const externalStack = {
+	name: "shop",
+	stage: "test",
+	resources: {},
+	bindings: {},
+	actions: {},
+};
+
+describe("existing external dependency mapping", () => {
+	it("verifies and maps exact connection metadata without persisting it in the Alchemy resource", async () => {
+		const claims: unknown[] = [];
+		const external = existingExternalConnection("Example.External", {
+			check: Effect.void,
+			timeoutMs: 1000,
+			verify: (claim) => {
+				claims.push(claim);
+				return true;
+			},
+		});
+		const app = bindle("shop", (b) => ({
+			upstream: b.external({
+				connectionString: "secret-connection",
+				endpoints: { api: "https://example.test" },
+				managedBy: { provider: "partner", via: "marketplace" },
+			}),
+		}));
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(
+				app,
+				{ external: external.mapping },
+				externalRequirements,
+			).pipe(
+				Effect.provideService(StackContext, externalStack),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		);
+		expect(mapped.primary.upstream?.Type).toBe("Example.External");
+		expect(mapped.primary.upstream?.Props).toEqual({});
+		expect(claims).toContainEqual({
+			bindleName: "shop",
+			resourceName: "upstream",
+			resourceType: "Example.External",
+			configuration: {
+				runtime: "none",
+				kind: "external",
+				connectionString: "secret-connection",
+				endpoints: { api: "https://example.test" },
+				managedBy: { provider: "partner", via: "marketplace" },
+			},
+		});
+	});
+	it("refuses unverified, asynchronous, or throwing verification without exposing connection data", () => {
+		const app = bindle("shop", (b) => ({
+			upstream: b.external({ connectionString: "secret-connection" }),
+		}));
+		for (const verify of [
+			() => false,
+			() => {
+				throw Error("secret-connection");
+			},
+			() => Promise.resolve(true) as unknown as boolean,
+		]) {
+			const external = existingExternalConnection("Example.External", {
+				check: Effect.void,
+				timeoutMs: 1000,
+				verify,
+			});
+			expect(() =>
+				mapBindleToAlchemy(
+					app,
+					{ external: external.mapping },
+					externalRequirements,
+				),
+			).toThrow("external declaration was not verified");
+			try {
+				mapBindleToAlchemy(
+					app,
+					{ external: external.mapping },
+					externalRequirements,
+				);
+			} catch (error) {
+				expect(String(error)).not.toContain("secret-connection");
+			}
+		}
+	});
+	it("rejects invalid bounds and configurations before verification", () => {
+		for (const timeoutMs of [0, -1, 300001, NaN])
+			expect(() =>
+				existingExternalConnection("Example.External", {
+					check: Effect.void,
+					timeoutMs,
+					verify: () => true,
+				}),
+			).toThrow("external check timeout is invalid");
+		let verified = 0;
+		const external = existingExternalConnection("Example.External", {
+			check: Effect.void,
+			timeoutMs: 1000,
+			verify: () => {
+				verified++;
+				return true;
+			},
+		});
+		const endpoints = Object.fromEntries(
+			Array.from({ length: 33 }, (_, i) => [`port-${i}`, "service"]),
+		);
+		const app = bindle("shop", (b) => ({
+			upstream: b.external({ endpoints }),
+		}));
+		expect(() =>
+			mapBindleToAlchemy(
+				app,
+				{ external: external.mapping },
+				externalRequirements,
+			),
+		).toThrow("external configuration is invalid");
+		expect(verified).toBe(0);
+	});
+	it("does not reuse one mapper for a different declaration", () => {
+		const external = existingExternalConnection("Example.External", {
+			check: Effect.void,
+			timeoutMs: 1000,
+			verify: () => true,
+		});
+		const app = (endpoint: string) =>
+			bindle("shop", (b) => ({
+				upstream: b.external({ endpoints: { api: endpoint } }),
+			}));
+		mapBindleToAlchemy(
+			app("first"),
+			{ external: external.mapping },
+			externalRequirements,
+		);
+		expect(() =>
+			mapBindleToAlchemy(
+				app("second"),
+				{ external: external.mapping },
+				externalRequirements,
+			),
+		).toThrow("external declaration was not verified");
+	});
+	it("checks the captured connection and revalidates before disclosing reachability", async () => {
+		let checks = 0;
+		let verifications = 0;
+		const options = {
+			check: Effect.sync(() => {
+				checks++;
+			}),
+			timeoutMs: 1000,
+			verify: () => {
+				verifications++;
+				return true;
+			},
+		};
+		const external = existingExternalConnection("Example.External", options);
+		options.check = Effect.sync(() => {
+			throw Error("replaced check");
+		});
+		const app = bindle("shop", (b) => ({ upstream: b.external() }));
+		const program = mapBindleToAlchemy(
+			app,
+			{ external: external.mapping },
+			externalRequirements,
+		);
+		const harness = createAlchemyTestHarness({
+			providers: external.providers(),
+		});
+		await harness.withProviderSession(async (session) => {
+			const deployed = await session.deploy(
+				"available",
+				Effect.gen(function* () {
+					yield* program;
+					return {};
+				}),
+			);
+			expect(deployed.outputs).toEqual({});
+			await deployed.destroy();
+		});
+		expect(checks).toBeGreaterThan(0);
+		expect(verifications).toBeGreaterThanOrEqual(4);
+	});
+	it("rechecks the verified declaration before running the provider check", async () => {
+		let allowed = true;
+		let checks = 0;
+		const external = existingExternalConnection("Example.External", {
+			timeoutMs: 1000,
+			check: Effect.sync(() => {
+				checks++;
+			}),
+			verify: () => allowed,
+		});
+		const app = bindle("shop", (b) => ({ upstream: b.external() }));
+		const program = mapBindleToAlchemy(
+			app,
+			{ external: external.mapping },
+			externalRequirements,
+		);
+		const harness = createAlchemyTestHarness({
+			providers: external.providers(),
+		});
+		await expect(
+			harness.withProviderSession(async (session) => {
+				await session.deploy(
+					"revoked",
+					Effect.gen(function* () {
+						yield* program;
+						allowed = false;
+						return {};
+					}),
+				);
+			}),
+		).rejects.toThrow(/connection could not be verified/i);
+		expect(checks).toBe(0);
+	});
+	it("does not report reachability after verification is revoked during the check", async () => {
+		let allowed = true;
+		const external = existingExternalConnection("Example.External", {
+			check: Effect.sync(() => {
+				allowed = false;
+			}),
+			timeoutMs: 1000,
+			verify: () => allowed,
+		});
+		const app = bindle("shop", (b) => ({ upstream: b.external() }));
+		const program = mapBindleToAlchemy(
+			app,
+			{ external: external.mapping },
+			externalRequirements,
+		);
+		const harness = createAlchemyTestHarness({
+			providers: external.providers(),
+		});
+		await expect(
+			harness.withProviderSession(async (session) => {
+				await session.deploy(
+					"revoked-during-check",
+					Effect.gen(function* () {
+						yield* program;
+						return {};
+					}),
+				);
+			}),
+		).rejects.toThrow(/connection could not be verified/i);
+	});
+	it("bounds an unresponsive external check", async () => {
+		const external = existingExternalConnection("Example.External", {
+			check: Effect.never,
+			timeoutMs: 25,
+			verify: () => true,
+		});
+		const app = bindle("shop", (b) => ({ upstream: b.external() }));
+		const program = mapBindleToAlchemy(
+			app,
+			{ external: external.mapping },
+			externalRequirements,
+		);
+		const harness = createAlchemyTestHarness({
+			providers: external.providers(),
+		});
+		await expect(
+			harness.withProviderSession(async (session) => {
+				await session.deploy(
+					"timed-out",
+					Effect.gen(function* () {
+						yield* program;
+						return {};
 					}),
 				);
 			}),
