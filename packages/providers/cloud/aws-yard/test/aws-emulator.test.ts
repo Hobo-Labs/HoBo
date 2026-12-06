@@ -992,15 +992,60 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								payload: new Uint8Array([9]),
 								attributes: [],
 							};
+							const appOrders = await bindings.topic("orders").publish({
+								operation: operation(),
+								message: { ...message, id: "app-orders" },
+							});
+							const appAlerts = await bindings.topic("alerts").publish({
+								operation: operation(),
+								message: { ...message, id: "app-alerts" },
+							});
+							const ordersHost = bindings.topicWit("orders");
+							const alertsHost = bindings.topicWit("alerts");
+							const witOperation = () => {
+								const value = operation();
+								return { id: value.id, expiresAtMs: BigInt(value.expiresAtMs) };
+							};
+							const beforeCross = await Promise.all([
+								firstStore.load(),
+								secondStore.load(),
+							]);
+							const crossed = await ordersHost.publish({
+								operation: witOperation(),
+								topic: "alerts",
+								message: { ...message, id: "crossed" },
+							});
+							const afterCross = await Promise.all([
+								firstStore.load(),
+								secondStore.load(),
+							]);
+							const crossUnchanged = beforeCross.every(
+								(value, index) =>
+									value.status === "available" &&
+									afterCross[index]?.status === "available" &&
+									value.revision === afterCross[index].revision,
+							);
+							const witOrders = await ordersHost.publish({
+								operation: witOperation(),
+								topic: "dead",
+								message: { ...message, id: "wit-dead" },
+							});
+							const witAlerts = await alertsHost.publish({
+								operation: witOperation(),
+								topic: "discard",
+								message: { ...message, id: "wit-discard" },
+							});
 							return Response.json({
-								orders: await bindings.topic("orders").publish({
-									operation: operation(),
-									message: { ...message, id: "app-orders" },
-								}),
-								alerts: await bindings.topic("alerts").publish({
-									operation: operation(),
-									message: { ...message, id: "app-alerts" },
-								}),
+								orders: appOrders,
+								alerts: appAlerts,
+								aliases:
+									bindings.topicWit("dead") === ordersHost &&
+									bindings.topicWit("discard") === alertsHost,
+								distinct: ordersHost !== alertsHost,
+								crossed: crossed.tag,
+								crossUnchanged,
+								witOrders: witOrders.tag,
+								witAlerts: witAlerts.tag,
 							});
 						})
 						.with(sessionReplay({ enabled: false }))
@@ -1038,6 +1083,12 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect(await response.json()).toMatchObject({
 				orders: { status: "committed", value: { sequence: 2 } },
 				alerts: { status: "committed", value: { sequence: 2 } },
+				aliases: true,
+				distinct: true,
+				crossed: "unknown",
+				crossUnchanged: true,
+				witOrders: "committed",
+				witAlerts: "committed",
 			});
 			expect(
 				(
