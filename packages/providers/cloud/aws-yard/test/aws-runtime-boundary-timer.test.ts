@@ -1,17 +1,33 @@
 import { performance } from "node:perf_hooks";
+import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import { expect, it, vi } from "vitest";
+
+const layer = Layer.mergeAll(
+	Credentials.fromCredentials(
+		{
+			accessKeyId: Redacted.make("local"),
+			secretAccessKey: Redacted.make("local"),
+		},
+		"us-east-1",
+	),
+	FetchHttpClient.layer,
+);
 
 it.each([
 	"throws",
 	"fires synchronously",
+	"fires then throws",
 ] as const)("does not dispatch when timer setup %s", async (mode) => {
 	vi.resetModules();
 	const timer = vi.spyOn(globalThis, "setTimeout");
 	timer.mockImplementationOnce((callback) => {
 		if (mode === "throws") throw new Error("timer unavailable");
 		callback();
+		if (mode === "fires then throws") throw new Error("timer unavailable");
 		return 0 as never;
 	});
 	try {
@@ -19,7 +35,7 @@ it.each([
 			"../src/aws-runtime-boundary.js"
 		);
 		const boundary = createAwsRuntimeBoundary({
-			layer: Layer.empty,
+			layer,
 			authorize: () => true,
 			denied: () => new Error("denied"),
 			capacity: () => new Error("capacity"),
@@ -49,7 +65,7 @@ it("preserves a completed result when timer cancellation throws", async () => {
 			"../src/aws-runtime-boundary.js"
 		);
 		const boundary = createAwsRuntimeBoundary({
-			layer: Layer.empty,
+			layer,
 			authorize: () => true,
 			denied: () => new Error("denied"),
 			capacity: () => new Error("capacity"),
@@ -79,7 +95,7 @@ it("does not dispatch if the deadline expires while arming the timer", async () 
 			"../src/aws-runtime-boundary.js"
 		);
 		const boundary = createAwsRuntimeBoundary({
-			layer: Layer.empty,
+			layer,
 			authorize: () => true,
 			denied: () => new Error("denied"),
 			capacity: () => new Error("capacity"),
@@ -106,7 +122,7 @@ it("withholds a completed mutation if its deadline has passed", async () => {
 			"../src/aws-runtime-boundary.js"
 		);
 		const boundary = createAwsRuntimeBoundary({
-			layer: Layer.empty,
+			layer,
 			authorize: () => true,
 			denied: () => new Error("denied"),
 			capacity: () => new Error("capacity"),
@@ -139,7 +155,7 @@ it("retains capacity for timed-out work until the underlying call settles", asyn
 		const { createAwsRuntimeBoundary, AWS_RUNTIME_MAX_IN_FLIGHT } =
 			await import("../src/aws-runtime-boundary.js");
 		const boundary = createAwsRuntimeBoundary({
-			layer: Layer.empty,
+			layer,
 			authorize: () => true,
 			denied: () => new Error("denied"),
 			capacity: () => new Error("capacity"),
