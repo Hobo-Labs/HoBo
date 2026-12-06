@@ -26,6 +26,7 @@ const expiry = Number(process.env.HOBO_TEST_TOPIC_EXPIRY);
 if (!Number.isSafeInteger(expiry))
 	throw new Error("test operation expiry is missing");
 const digest = `sha256:${"d".repeat(64)}`;
+export const environmentDigest = digest;
 export const bus = createRivetDurableTopicBusActor({
 	actorName: "events",
 	semanticDigest: digest,

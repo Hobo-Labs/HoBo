@@ -62,14 +62,18 @@ const reservePort = () =>
 const ports = await Promise.all(Array.from({ length: 3 }, reservePort));
 const [enginePort, peerPort, metricsPort] = ports.map(([port]) => port);
 process.env.HOBO_TEST_TOPIC_EXPIRY = String(Date.now() + 120_000);
+const topicless = process.env.HOBO_TEST_TOPICLESS === "1";
+const fixturePrefix = topicless
+	? "rivet-bindle-topicless"
+	: "rivet-bindle-messaging";
 const {
 	application,
 	composition,
-	bus,
+	environmentDigest,
 	deployed,
 	registry,
 	testRivetToken: token,
-} = await import("./fixtures/rivet-bindle-messaging-definition.mjs");
+} = await import(`./fixtures/${fixturePrefix}-definition.mjs`);
 const logDirectory = join(process.cwd(), "log");
 const objects = join(process.cwd(), "objects");
 await mkdir(logDirectory);
@@ -153,13 +157,10 @@ try {
 	if (!ready)
 		throw new Error("Rivet engine did not become ready within 30 seconds");
 	const main = fileURLToPath(
-		new URL("./fixtures/rivet-bindle-messaging-main.mjs", import.meta.url),
+		new URL(`./fixtures/${fixturePrefix}-main.mjs`, import.meta.url),
 	);
 	const definition = fileURLToPath(
-		new URL(
-			"./fixtures/rivet-bindle-messaging-definition.mjs",
-			import.meta.url,
-		),
+		new URL(`./fixtures/${fixturePrefix}-definition.mjs`, import.meta.url),
 	);
 	const runtime = fileURLToPath(
 		new URL(
@@ -270,7 +271,7 @@ try {
 			sourceDigest,
 			sourceFence: {
 				sourceDigest,
-				environmentDigest: bus.semanticDigest,
+				environmentDigest,
 				proofRef: "host:source",
 				verify: () => hashSources() === sourceDigest,
 			},
@@ -285,7 +286,11 @@ try {
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,
 		poolHost,
-		verifyPool: () => true,
+		verifyPool: ({ topicBus, topicBindings, queueBindings }) =>
+			(topicless
+				? topicBus === undefined && topicBindings.length === 0
+				: topicBus !== undefined && topicBindings.length === 2) &&
+			queueBindings.length === 1,
 	});
 	let exposureAtReconcile;
 	let reconciliations = 0;
@@ -559,6 +564,7 @@ try {
 		RIVET_POOL: "default",
 		HOBO_TEST_TOPIC_EXPIRY: process.env.HOBO_TEST_TOPIC_EXPIRY,
 		HOBO_TEST_APP_KIND: process.env.HOBO_TEST_APP_KIND,
+		HOBO_TEST_TOPICLESS: process.env.HOBO_TEST_TOPICLESS,
 	};
 	await bundle(poolMain, "node.mjs");
 	runner = spawn(process.execPath, [join(bundleDirectory, "node.mjs")], {
@@ -611,13 +617,14 @@ try {
 		firstResponse.status !== 200 ||
 		secondResponse.status !== 200 ||
 		denied.status !== 403 ||
-		first.tag !== "committed" ||
 		first.queueTag !== "committed" ||
-		first.ordersSequence !== "1" ||
-		first.auditTag !== "committed" ||
-		first.auditMessageId !== "audit-1" ||
-		first.auditSequence !== "1" ||
-		first.messageId !== "order-1" ||
+		(!topicless &&
+			(first.tag !== "committed" ||
+				first.ordersSequence !== "1" ||
+				first.auditTag !== "committed" ||
+				first.auditMessageId !== "audit-1" ||
+				first.auditSequence !== "1" ||
+				first.messageId !== "order-1")) ||
 		JSON.stringify(second) !== JSON.stringify(first)
 	)
 		throw new Error(
