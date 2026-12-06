@@ -51,7 +51,6 @@ import {
 } from "@hobo/runtime-core/durable-messaging-host";
 import { runDurableTopicJournalWithStore } from "@hobo/runtime-core/durable-topic-journal";
 import { reduceDurableTopic } from "@hobo/runtime-core/durable-topic-reducer";
-import { AdoptPolicy } from "alchemy/AdoptPolicy";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
