@@ -42,12 +42,13 @@ function git(
 	return new Promise((resolve, reject) => {
 		const child = spawn("git", args, {
 			cwd: root,
-			stdio: ["pipe", "pipe", "pipe"],
+			stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 		});
 		const out: Buffer[] = [];
 		const err: Buffer[] = [];
-		child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
-		child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
+		child.stdout?.on("data", (chunk: Buffer) => out.push(chunk));
+		child.stderr?.on("data", (chunk: Buffer) => err.push(chunk));
+		child.stdin?.on("error", (error) => err.push(Buffer.from(error.message)));
 		child.on("error", reject);
 		child.on("close", (status) => {
 			if (status === 0) resolve(Buffer.concat(out).toString("utf8"));
@@ -58,7 +59,7 @@ function git(
 					),
 				);
 		});
-		child.stdin.end(input ?? "");
+		child.stdin?.end(input);
 	});
 }
 
