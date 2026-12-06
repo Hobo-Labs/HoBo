@@ -408,7 +408,7 @@ export const RELEASE_RETRYABLE_BLOCK_CODES: ReadonlySet<string> = new Set([
 export function isRetryableReleaseBlock(
 	at: ReleaseDriveState | undefined,
 ): boolean {
-	if (!at || at.observed !== "RECONCILE_STATUS_BLOCKED") return false;
+	if (at?.observed !== "RECONCILE_STATUS_BLOCKED") return false;
 	if (TERMINAL.has(at.state)) return false;
 	const codes = codesOf(at.observedReasons);
 	return (

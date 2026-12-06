@@ -31,7 +31,7 @@ function job(name: string): string {
 	const start = lines.indexOf(`  ${name}:`);
 	assert.ok(start >= 0, `missing job ${name}`);
 	const rest = lines.slice(start + 1);
-	const end = rest.findIndex((line) => /^  [A-Za-z0-9_-]+:$/u.test(line));
+	const end = rest.findIndex((line) => /^ {2}[A-Za-z0-9_-]+:$/u.test(line));
 	return rest.slice(0, end < 0 ? rest.length : end).join("\n");
 }
 
@@ -39,7 +39,7 @@ function shellForStep(block: string, name: string): string {
 	const start = block.indexOf(`      - name: ${name}\n`);
 	assert.ok(start >= 0, `missing step ${name}`);
 	const step = block.slice(start);
-	const match = step.match(/\n        run: \|\n((?: {10}[^\n]*\n?)+)/u);
+	const match = step.match(/\n {8}run: \|\n((?: {10}[^\n]*\n?)+)/u);
 	const body = match?.[1];
 	assert.ok(body !== undefined, `missing shell for ${name}`);
 	return body.replace(/^ {10}/gmu, "");
@@ -1186,7 +1186,7 @@ describe("release required gate", () => {
 	const start = lines.indexOf("  release-pr-gate:");
 	assert.ok(start >= 0, "missing job release-pr-gate");
 	const rest = lines.slice(start + 1);
-	const end = rest.findIndex((line) => /^  [A-Za-z0-9_-]+:$/u.test(line));
+	const end = rest.findIndex((line) => /^ {2}[A-Za-z0-9_-]+:$/u.test(line));
 	const gate = rest.slice(0, end < 0 ? rest.length : end).join("\n");
 	const script = shellForStep(gate, "Fail closed when release contract is red");
 

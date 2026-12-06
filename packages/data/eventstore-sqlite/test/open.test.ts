@@ -75,7 +75,7 @@ function refused(path: string) {
 	}
 	expect(fingerprint(path)).toEqual(before);
 }
-const current = JOURNAL_SCHEMA_SQL + " PRAGMA user_version=2;";
+const current = `${JOURNAL_SCHEMA_SQL} PRAGMA user_version=2;`;
 describe("current SQLite journal format", () => {
 	it("rolls back an interrupted initialization before publishing the schema stamp", () => {
 		const db = createMemoryNodeSqliteDriver();
@@ -154,7 +154,7 @@ describe("current SQLite journal format", () => {
 		],
 		[
 			"current stamp with a missing index",
-			current + "DROP INDEX events_type_position;",
+			`${current}DROP INDEX events_type_position;`,
 		],
 		[
 			"current stamp with weakened constraints",
@@ -166,7 +166,7 @@ describe("current SQLite journal format", () => {
 		refused(disk(sql)));
 	it("refuses an orphaned WAL without creating its missing main file", () => {
 		const path = join(directory(), "missing.sqlite");
-		writeFileSync(path + "-wal", "unclaimed sidecar");
+		writeFileSync(`${path}-wal`, "unclaimed sidecar");
 		const before = fingerprint(path);
 		expect(() => createNodeSqliteDriver({ path })).toThrow(JournalFormatError);
 		expect(fingerprint(path)).toEqual(before);
@@ -181,7 +181,7 @@ describe("current SQLite journal format", () => {
 			"CREATE TABLE app_rows(id)",
 			"CREATE TABLE events(id,data)",
 		);
-		rmSync(path + "-shm");
+		rmSync(`${path}-shm`);
 		refused(path);
 	});
 
@@ -199,7 +199,7 @@ describe("current SQLite journal format", () => {
 	it("reads the current schema from a committed WAL even when the main file has no journal", () => {
 		const path = walCopy(
 			"CREATE TABLE app_rows(id)",
-			current + "INSERT INTO streams VALUES ('pending',0,9,'now','now');",
+			`${current}INSERT INTO streams VALUES ('pending',0,9,'now','now');`,
 		);
 		const journal = new SqliteJournal(createNodeSqliteDriver({ path }));
 		try {

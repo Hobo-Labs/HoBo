@@ -501,12 +501,6 @@ function isEngineSpecificStorage(target: string): boolean {
 // adapter->adapter and other outward imports still fail closed.
 const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	// ── Banked pre-existing edges (unenforced until the gate was repaired) ────
-	// These are NOT blessed architecture. They are layer-2 → layer-3 imports
-	// that already existed on trunk while the boundary gate was aborting on an
-	// unclassified path and therefore checking nothing at all. Banking them is
-	// what lets the gate enforce *no new* violations today instead of waiting
-	// on a restructure — the same ratchet shape `lint:budget` uses for biome.
-	//
 	// The list shrank from 31 distinct entries to 14, over 18 deleted lines:
 	// seventeen named a target that `CONTRACT_PACKAGE_PATHS` already
 	// classifies as `contract`, which the adapter rule exempts a few lines

@@ -155,7 +155,7 @@ function jobBlocks(text: string): { id: string; block: string }[] {
 		.map((line, index) => ({ line, index }))
 		.filter(
 			({ index, line }) =>
-				index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(line),
+				index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 		)
 		.map(({ line, index }) => ({
 			id: line.slice(2, -1),
@@ -172,7 +172,7 @@ function jobBlocks(text: string): { id: string; block: string }[] {
 function jobTimeoutLine(block: string): string | undefined {
 	const stepsIndex = block.indexOf("\n    steps:");
 	const head = stepsIndex === -1 ? block : block.slice(0, stepsIndex);
-	const match = head.match(/^    timeout-minutes:\s*(.*)$/m);
+	const match = head.match(/^ {4}timeout-minutes:\s*(.*)$/m);
 	return match?.[1]?.trim();
 }
 
@@ -236,10 +236,10 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "strict-store");
 		assert.ok(job);
-		assert.match(job.block, /^    needs: route$/mu);
-		assert.match(job.block, /^    runs-on: .*needs\.route\.outputs\.runner/mu);
+		assert.match(job.block, /^ {4}needs: route$/mu);
+		assert.match(job.block, /^ {4}runs-on: .*needs\.route\.outputs\.runner/mu);
 		assert.equal(jobTimeoutLine(job.block), "60");
-		assert.doesNotMatch(workflow, /^  merge_group:/mu);
+		assert.doesNotMatch(workflow, /^ {2}merge_group:/mu);
 		assert.match(job.block, /uses: \$\/\.github\/actions\/pnpm-store/u);
 		assert.match(job.block, /uses: \$\/\.github\/actions\/turbo-cache/u);
 	});
@@ -251,8 +251,8 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "scorecard");
 		assert.ok(job);
-		assert.match(job.block, /^    needs: route$/mu);
-		assert.match(job.block, /^    runs-on: .*needs\.route\.outputs\.runner/mu);
+		assert.match(job.block, /^ {4}needs: route$/mu);
+		assert.match(job.block, /^ {4}runs-on: .*needs\.route\.outputs\.runner/mu);
 		assert.doesNotMatch(job.block, /pnpm install/u);
 		assert.match(
 			job.block,
@@ -373,7 +373,7 @@ describe("GitHub Actions job timeouts", () => {
 			job.block,
 			/uses: \$\/\.github\/actions\/pnpm-store\s+with:\s+cold-self-hosted-cache: "true"/u,
 		);
-		assert.doesNotMatch(workflow, /^  merge_group:/mu);
+		assert.doesNotMatch(workflow, /^ {2}merge_group:/mu);
 	});
 
 	for (const file of files) {

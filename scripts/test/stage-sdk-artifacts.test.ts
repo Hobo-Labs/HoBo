@@ -493,11 +493,13 @@ describe("stage-sdk-artifacts", () => {
 		const outDir = mkdtempSync(join(tmpdir(), "hobo-sdk-order-"));
 		try {
 			const packages = SDK_PACKAGES.map((workspace) => {
-				const file = `${map.packages[workspace]!.replace("@", "").replace("/", "-")}-0.0.0-alpha.2.tgz`;
+				const publicName = map.packages[workspace];
+				if (!publicName) throw new Error(`no public npm name for ${workspace}`);
+				const file = `${publicName.replace("@", "").replace("/", "-")}-0.0.0-alpha.2.tgz`;
 				writeFileSync(join(outDir, file), "fake", "utf8");
 				return {
 					workspace,
-					public: map.packages[workspace]!,
+					public: publicName,
 					file,
 				};
 			});
@@ -540,7 +542,11 @@ describe("stage-sdk-artifacts", () => {
 		const map = {
 			...fullMap,
 			packages: Object.fromEntries(
-				SDK_PACKAGES.map((name) => [name, fullMap.packages[name]!]),
+				SDK_PACKAGES.map((name) => {
+					const publicName = fullMap.packages[name];
+					if (!publicName) throw new Error(`no public npm name for ${name}`);
+					return [name, publicName];
+				}),
 			),
 		};
 		const runtime = JSON.parse(

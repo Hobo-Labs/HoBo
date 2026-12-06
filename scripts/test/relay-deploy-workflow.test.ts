@@ -267,7 +267,7 @@ describe("the relay deploy workflow", () => {
 	it("verifies actual protection and the writer's identity scope before the deposit", () => {
 		assert.match(
 			workflow,
-			/\n  app-credentials:\n(?:.*\n)*?    environment: hobo-ci-app-credentials\n/u,
+			/\n {2}app-credentials:\n(?:.*\n)*? {4}environment: hobo-ci-app-credentials\n/u,
 		);
 		const writerEnvironment = step("Verify the protected writer environment");
 		assert.match(writerEnvironment, /relay-deploy-environment\.mts/u);

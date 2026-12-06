@@ -1,4 +1,3 @@
-
 .trail-page {
 	--H: 168px;
 	--u: calc(var(--H) / 300);
@@ -25,7 +24,6 @@
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
-
 
 .tst {
 	position: sticky;
@@ -87,15 +85,20 @@
 
 :root[data-theme="dark"] .tst-plate.is-rim {
 	--r: calc(var(--u) * 0.75);
-	--rim-ink: color-mix(in srgb, var(--ink) calc(var(--tone, 1) * 100%), var(--bg));
-	filter: drop-shadow(var(--r) 0 0 var(--rim-ink)) drop-shadow(calc(var(--r) * -1) 0 0 var(--rim-ink))
-		drop-shadow(0 var(--r) 0 var(--rim-ink)) drop-shadow(0 calc(var(--r) * -1) 0 var(--rim-ink));
+	--rim-ink: color-mix(
+		in srgb,
+		var(--ink) calc(var(--tone, 1) * 100%),
+		var(--bg)
+	);
+	filter: drop-shadow(var(--r) 0 0 var(--rim-ink))
+		drop-shadow(calc(var(--r) * -1) 0 0 var(--rim-ink))
+		drop-shadow(0 var(--r) 0 var(--rim-ink))
+		drop-shadow(0 calc(var(--r) * -1) 0 var(--rim-ink));
 }
 
 .tst-clouds {
 	display: none;
 }
-
 
 .tst-bo {
 	--bo-h: calc(var(--u) * 128);
@@ -156,7 +159,6 @@
 	}
 }
 
-
 .tst-route[hidden],
 .tst-pause[hidden],
 .tst-catalog,
@@ -187,7 +189,6 @@ html:has(.trail-page:not(.is-staged)) {
 		--band-pad: 0px;
 	}
 }
-
 
 .trail-page.is-staged {
 	--H: clamp(200px, 38vh, 360px);
@@ -311,7 +312,6 @@ html:has(.trail-page:not(.is-staged)) {
 	pointer-events: none;
 }
 
-
 .tst-prop {
 	position: absolute;
 	bottom: var(--base);
@@ -362,7 +362,6 @@ html:has(.trail-page:not(.is-staged)) {
 	}
 }
 
-
 .tst-board {
 	--b: var(--line);
 	position: absolute;
@@ -398,12 +397,28 @@ html:has(.trail-page:not(.is-staged)) {
 	border-width: 4px 6px 7px 4px;
 	border-radius: 11px 15px 10px 14px;
 	background:
-		radial-gradient(circle, var(--ink) 0 2.6px, transparent 3.2px) 9px 9px / 12px 12px no-repeat,
-		radial-gradient(circle, var(--ink) 0 2.6px, transparent 3.2px) calc(100% - 9px) 9px / 12px 12px no-repeat,
-		radial-gradient(circle, var(--ink) 0 2.6px, transparent 3.2px) 9px calc(100% - 9px) / 12px 12px no-repeat,
-		radial-gradient(circle, var(--ink) 0 2.6px, transparent 3.2px) calc(100% - 9px) calc(100% - 9px) / 12px 12px no-repeat,
-		linear-gradient(90deg, var(--grain) 0 4%, transparent 4% 96%, var(--grain) 96%) 0 36% / 100% 2px no-repeat,
-		linear-gradient(90deg, var(--grain) 0 3%, transparent 3% 95%, var(--grain) 95%) 0 68% / 100% 2px no-repeat,
+		radial-gradient(circle, var(--ink) 0 2.6px, transparent 3.2px) 9px 9px /
+		12px 12px no-repeat,
+		radial-gradient(circle, var(--ink) 0 2.6px, transparent 3.2px)
+		calc(100% - 9px) 9px / 12px 12px no-repeat,
+		radial-gradient(circle, var(--ink) 0 2.6px, transparent 3.2px) 9px
+		calc(100% - 9px) / 12px 12px no-repeat,
+		radial-gradient(circle, var(--ink) 0 2.6px, transparent 3.2px)
+		calc(100% - 9px) calc(100% - 9px) / 12px 12px no-repeat,
+		linear-gradient(
+			90deg,
+			var(--grain) 0 4%,
+			transparent 4% 96%,
+			var(--grain) 96%
+		)
+		0 36% / 100% 2px no-repeat,
+		linear-gradient(
+			90deg,
+			var(--grain) 0 3%,
+			transparent 3% 95%,
+			var(--grain) 95%
+		)
+		0 68% / 100% 2px no-repeat,
 		var(--bg-raised);
 	filter: url(#tst-ink);
 }
@@ -480,7 +495,7 @@ html:has(.trail-page:not(.is-staged)) {
 
 .tst-sign .tst-inner {
 	padding: 0.34em 0.8em 0.3em;
-	font: 400 1.25em/1.1 var(--font-display);
+	font: 400 1.25em / 1.1 var(--font-display);
 	letter-spacing: 0.02em;
 }
 
@@ -502,7 +517,7 @@ html:has(.trail-page:not(.is-staged)) {
 
 .tst-hint b {
 	display: block;
-	font: 400 1.6em/1 var(--font-display);
+	font: 400 1.6em / 1 var(--font-display);
 }
 
 .tst-hint span {
@@ -550,7 +565,6 @@ html:has(.trail-page:not(.is-staged)) {
 		opacity 0.1s linear;
 	transition-delay: calc(var(--n, 0) * 90ms);
 }
-
 
 .tst-hob {
 	--c: calc(var(--u) * 150);
@@ -619,7 +633,6 @@ html:has(.trail-page:not(.is-staged)) {
 		transform: translateX(calc(100vw + var(--c)));
 	}
 }
-
 
 .tst-route {
 	position: absolute;
@@ -704,7 +717,7 @@ html:has(.trail-page:not(.is-staged)) {
 	border-radius: 6px;
 	background: var(--bg);
 	color: var(--text-mute);
-	font: 400 0.9rem/1 var(--font-display);
+	font: 400 0.9rem / 1 var(--font-display);
 	letter-spacing: 0.02em;
 	white-space: nowrap;
 	pointer-events: none;
@@ -738,7 +751,7 @@ html:has(.trail-page:not(.is-staged)) {
 	border-radius: 50%;
 	background: var(--bg);
 	color: var(--ink);
-	font: 400 1.25rem/1 var(--font-display);
+	font: 400 1.25rem / 1 var(--font-display);
 	box-shadow: 2px 3px 0 var(--ink);
 	cursor: pointer;
 }
@@ -763,7 +776,6 @@ html:has(.trail-page:not(.is-staged)) {
 		transform: translateX(6px);
 	}
 }
-
 
 .tst-pause {
 	position: absolute;
@@ -837,7 +849,7 @@ html:has(.trail-page:not(.is-staged)) {
 
 .tst-toast b {
 	display: block;
-	font: 400 1.15rem/1.1 var(--font-display);
+	font: 400 1.15rem / 1.1 var(--font-display);
 }
 
 .stop-cards-one {
@@ -880,7 +892,7 @@ html:has(.trail-page:not(.is-staged)) {
 	flex-basis: 100%;
 	margin: 0;
 	color: var(--text-faint);
-	font: 700 0.72em/1 var(--font-round);
+	font: 700 0.72em / 1 var(--font-round);
 	letter-spacing: 0.1em;
 	text-transform: uppercase;
 }
@@ -928,7 +940,6 @@ html:has(.trail-page:not(.is-staged)) {
 	}
 }
 
-
 .is-staged[data-mode="desk"] {
 	--H: clamp(150px, min(30vh, 100vh - 600px), 300px);
 }
@@ -954,13 +965,156 @@ html:has(.trail-page:not(.is-staged)) {
 }
 
 .is-staged[data-mode="desk"] .stop.has-more {
-	-webkit-mask-image: linear-gradient(to bottom, var(--ink) calc(100% - 1.5rem), transparent);
-	mask-image: linear-gradient(to bottom, var(--ink) calc(100% - 1.5rem), transparent);
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		var(--ink) calc(100% - 1.5rem),
+		transparent
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		var(--ink) calc(100% - 1.5rem),
+		transparent
+	);
 }
 
 .is-staged[data-mode="desk"] .stop.is-on {
 	visibility: visible;
 	pointer-events: auto;
+}
+
+.tst-board .container {
+	padding: 0;
+}
+
+.tst-board h1,
+.tst-board h2,
+.tst-board h3 {
+	margin: 0;
+	font-family: var(--font-display);
+	font-weight: 400;
+	line-height: 1.08;
+	letter-spacing: 0.005em;
+	text-wrap: balance;
+}
+
+.tst-board h1 em,
+.tst-board h2 em {
+	font-style: normal;
+	color: var(--spark);
+}
+
+.tst-board .stop-head h1 {
+	font-size: 2.1em;
+}
+
+.tst-board .stop-head h2 {
+	margin: 0.2em 0 0;
+	font-size: 2.15em;
+}
+
+.tst-board .stop-head p,
+.tst-board .hero-sub {
+	margin: 0.6em 0 0;
+	font-size: 1em;
+}
+
+.tst-board .hero-ctas {
+	margin: 1em 0 0;
+}
+
+.tst-board .card,
+.tst-board .terminal-wrap {
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+	text-align: left;
+}
+
+.tst-board .terminal {
+	border: 0;
+	box-shadow: none;
+	background: transparent;
+}
+
+.tst-board h3 {
+	font-size: 1.55em;
+}
+
+.tst-board .stamps {
+	justify-content: flex-start;
+}
+
+.tst-board .astro-code,
+.tst-board pre {
+	white-space: pre-wrap;
+	overflow: visible;
+}
+
+.tst-world .astro-code,
+.tst-world pre {
+	touch-action: pan-x;
+}
+
+.tst-board .table-wrap {
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	touch-action: pan-x;
+	scrollbar-width: thin;
+}
+
+.tst-board .table-wrap[data-more~="right"] {
+	-webkit-mask-image: linear-gradient(
+		to right,
+		var(--ink) calc(100% - 2.5rem),
+		transparent
+	);
+	mask-image: linear-gradient(
+		to right,
+		var(--ink) calc(100% - 2.5rem),
+		transparent
+	);
+}
+
+.tst-board table.compare tr > :first-child {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+	background: var(--bg-raised);
+	box-shadow: inset -1px 0 0 var(--border);
+}
+
+.tst-board table.compare thead tr > :first-child {
+	background: var(--bg-inset);
+}
+
+.tst-board table.compare tr.hobo-row > :first-child {
+	background:
+		linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-raised);
+}
+
+.tst-board table.compare {
+	width: max-content;
+	min-width: 100%;
+	font-size: 0.88em;
+}
+
+.tst-board table.compare th,
+.tst-board table.compare td {
+	padding: 0.34em 0.6em;
+	white-space: nowrap;
+}
+
+.tst-board .stop-foot {
+	margin: 0.55em 0 0;
+	font-size: 0.92em;
 }
 
 .is-staged[data-mode="desk"] .stop > .container {
@@ -1071,7 +1225,6 @@ html:has(.trail-page:not(.is-staged)) {
 	justify-content: flex-start;
 }
 
-
 .is-staged[data-mode="phone"] {
 	touch-action: none;
 }
@@ -1118,132 +1271,6 @@ html:has(.trail-page:not(.is-staged)) {
 	top: 4.6rem;
 }
 
-.tst-board .container {
-	padding: 0;
-}
-
-.tst-board h1,
-.tst-board h2,
-.tst-board h3 {
-	margin: 0;
-	font-family: var(--font-display);
-	font-weight: 400;
-	line-height: 1.08;
-	letter-spacing: 0.005em;
-	text-wrap: balance;
-}
-
-.tst-board h1 em,
-.tst-board h2 em {
-	font-style: normal;
-	color: var(--spark);
-}
-
-.tst-board .stop-head h1 {
-	font-size: 2.1em;
-}
-
-.tst-board .stop-head h2 {
-	margin: 0.2em 0 0;
-	font-size: 2.15em;
-}
-
-.tst-board .stop-head p,
-.tst-board .hero-sub {
-	margin: 0.6em 0 0;
-	font-size: 1em;
-}
-
-.tst-board .hero-ctas {
-	margin: 1em 0 0;
-}
-
-.tst-board .card,
-.tst-board .terminal-wrap {
-	padding: 0;
-	border: 0;
-	border-radius: 0;
-	box-shadow: none;
-	background: transparent;
-	text-align: left;
-}
-
-.tst-board .terminal {
-	border: 0;
-	box-shadow: none;
-	background: transparent;
-}
-
-.tst-board h3 {
-	font-size: 1.55em;
-}
-
-.tst-board .stamps {
-	justify-content: flex-start;
-}
-
-.tst-board .astro-code,
-.tst-board pre {
-	white-space: pre-wrap;
-	overflow: visible;
-}
-
-.tst-world .astro-code,
-.tst-world pre {
-	touch-action: pan-x;
-}
-
-.tst-board .table-wrap {
-	margin: 0;
-	border: 0;
-	border-radius: 0;
-	box-shadow: none;
-	background: transparent;
-	overflow-x: auto;
-	overflow-y: hidden;
-	overscroll-behavior-x: contain;
-	touch-action: pan-x;
-	scrollbar-width: thin;
-}
-
-.tst-board .table-wrap[data-more~="right"] {
-	-webkit-mask-image: linear-gradient(to right, var(--ink) calc(100% - 2.5rem), transparent);
-	mask-image: linear-gradient(to right, var(--ink) calc(100% - 2.5rem), transparent);
-}
-
-.tst-board table.compare tr > :first-child {
-	position: sticky;
-	left: 0;
-	z-index: 1;
-	background: var(--bg-raised);
-	box-shadow: inset -1px 0 0 var(--border);
-}
-
-.tst-board table.compare thead tr > :first-child {
-	background: var(--bg-inset);
-}
-
-.tst-board table.compare tr.hobo-row > :first-child {
-	background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-raised);
-}
-
-.tst-board table.compare {
-	width: max-content;
-	min-width: 100%;
-	font-size: 0.88em;
-}
-
-.tst-board table.compare th,
-.tst-board table.compare td {
-	padding: 0.34em 0.6em;
-	white-space: nowrap;
-}
-
-.tst-board .stop-foot {
-	margin: 0.55em 0 0;
-	font-size: 0.92em;
-}
-
 @media (max-width: 700px) {
 	.tst-route li span {
 		display: none;
@@ -1253,7 +1280,6 @@ html:has(.trail-page:not(.is-staged)) {
 		display: block;
 	}
 }
-
 
 :root[data-motion="still"] .tst-bo-idle,
 :root[data-motion="still"] .tst-rider,

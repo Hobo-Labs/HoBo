@@ -1,4 +1,4 @@
-import Stripe from "stripe";
+import type Stripe from "stripe";
 import { assertUnreachable } from "../../shared/utils";
 import { CUSTOMER_PORTAL_RETURN_URL } from "../paths";
 import type {

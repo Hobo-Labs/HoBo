@@ -357,7 +357,8 @@ describe("releaseCampRealizeScope", () => {
 			(camp) => camp.logicalId === "hobo-release/pages-candidate",
 		);
 		expect(pages).toBeDefined();
-		expect(releaseCampRealizeScope(pages ?? camps[0]!)).toBe(
+		if (!pages) throw new Error("release catalog lacks the Pages camp");
+		expect(releaseCampRealizeScope(pages)).toBe(
 			"cd-realize:hobo-release/pages-candidate",
 		);
 	});
@@ -551,12 +552,13 @@ describe("release credential scope during catalog realizes", () => {
 			(camp) => camp.logicalId === "hobo-release/pages-candidate",
 		);
 		expect(pages).toBeDefined();
+		if (!pages) throw new Error("release catalog lacks the Pages camp");
 		const credentials = releaseWorkflowCredentials({
 			GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
 			GITHUB_TOKEN: "synthetic-job-token",
 		});
-		const catalogScope = `cd-realize:${pages!.logicalId}`;
-		const physicalScope = `cd-realize:${pages!.campId}`;
+		const catalogScope = `cd-realize:${pages.logicalId}`;
+		const physicalScope = `cd-realize:${pages.campId}`;
 		await expect(
 			credentials.resolve(`github-app://${"Hobo-Labs/HoBo"}`, catalogScope),
 		).resolves.toEqual({ token: "synthetic-job-token" });

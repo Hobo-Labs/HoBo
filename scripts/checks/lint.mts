@@ -63,9 +63,7 @@ function changedFiles(staged: boolean, base: string): string[] {
 const args = process.argv.slice(2);
 const flag = (name: string) =>
 	args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
-const engineNames = (flag("engine") ?? "slop,biome,format")
-	.split(",")
-	.filter(Boolean);
+const engineNames = (flag("engine") ?? "slop,biome").split(",").filter(Boolean);
 const unknown = engineNames.filter((name) => !ENGINES.has(name));
 if (unknown.length > 0) {
 	console.error(
@@ -80,11 +78,16 @@ const cacheDir = args.includes("--no-cache")
 	: (process.env.HOBO_LINT_CACHE_DIR ??
 		path.join(root, "node_modules", ".cache", "hobo-lint"));
 
+const scope = args.includes("--here")
+	? path.relative(root, process.cwd()).split(path.sep).join("/")
+	: "";
+const inScope = (file: string) => scope === "" || file.startsWith(`${scope}/`);
 const full = !staged && base === undefined;
 const contentIds = await workingTreeContentIds(root);
+const everyFile = [...contentIds.keys()].filter(inScope).sort();
 const candidates = full
-	? [...contentIds.keys()].sort()
-	: changedFiles(staged, base ?? "origin/main");
+	? everyFile
+	: changedFiles(staged, base ?? "origin/main").filter(inScope);
 
 const started = performance.now();
 const runs: EngineRun[] = await Promise.all(
@@ -97,10 +100,10 @@ const runs: EngineRun[] = await Promise.all(
 			engine.fingerprintFiles.some((file) => candidates.includes(file));
 		return runEngine(engine, {
 			root,
-			candidates: configChanged ? [...contentIds.keys()].sort() : candidates,
+			candidates: configChanged ? everyFile : candidates,
 			contentIds,
 			cacheDir,
-			prune: full,
+			prune: full && scope === "",
 		});
 	}),
 );

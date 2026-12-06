@@ -345,7 +345,7 @@ function fencedLines(content: string): Set<number> {
 			return;
 		}
 		fenced.add(index + 1);
-		if (marker !== undefined && marker.startsWith(fence)) fence = undefined;
+		if (marker?.startsWith(fence)) fence = undefined;
 	});
 	return fenced;
 }

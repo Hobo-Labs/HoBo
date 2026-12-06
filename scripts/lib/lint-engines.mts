@@ -37,15 +37,13 @@ function biomeConfigs(root: string): string[] {
 		: ["biome.json"];
 }
 
-function underAny(prefixes: readonly string[]) {
-	return (file: string) => prefixes.some((prefix) => file.startsWith(prefix));
-}
+const BIOME_SOURCE =
+	/\.(?:[cm]?[jt]s|[jt]sx|jsonc?|css|graphql|gql|html|astro|vue|svelte|svg)$/u;
 
 const UNIX_FINDING = /^(.+?):\d+:\d+: /u;
-const GITHUB_ERROR = /^::error [^:]*?file=([^,:]+)/u;
+const GITHUB_FINDING = /^::(?:error|warning) [^:]*?file=([^,:]+)/u;
 const OXLINT_SUMMARY = /^\d+ problems?$/mu;
-const BIOME_SUMMARY =
-	/Some errors were emitted while (?:running checks|formatting)/u;
+const BIOME_SUMMARY = /Some errors were emitted while running checks/u;
 
 function findingsByFile(pattern: RegExp) {
 	return (output: string): ReadonlyMap<string, string> => {
@@ -85,12 +83,7 @@ export function slopEngine(root: string, oxlint: string): LintEngine {
 	};
 }
 
-function biomeEngine(
-	root: string,
-	name: string,
-	verb: "check" | "format",
-	prefixes: readonly string[],
-): LintEngine {
+export function biomeEngine(root: string): LintEngine {
 	const biome = path.join(root, "node_modules", ".bin", "biome");
 	const configs = biomeConfigs(root);
 	const projectScoped = configs.some((config) => {
@@ -104,19 +97,26 @@ function biomeEngine(
 		"--files-ignore-unknown=true",
 		"--no-errors-on-unmatched",
 		"--max-diagnostics=none",
+		"--error-on-warnings",
 	];
 	return {
-		name,
+		name: "biome",
 		fingerprintFiles: [
 			...configs,
 			".editorconfig",
 			"node_modules/@biomejs/biome/package.json",
 		],
-		selects: underAny(prefixes),
+		selects: (file) => BIOME_SOURCE.test(file),
 		bypassCache: projectScoped,
 		shards: 1,
-		command: (files) => [biome, verb, "--reporter=github", ...common, ...files],
-		findingsByFile: findingsByFile(GITHUB_ERROR),
+		command: (files) => [
+			biome,
+			"check",
+			"--reporter=github",
+			...common,
+			...files,
+		],
+		findingsByFile: findingsByFile(GITHUB_FINDING),
 		completed: (status, output) =>
 			status === 0 || (status === 1 && BIOME_SUMMARY.test(output)),
 	};
@@ -128,14 +128,5 @@ export const ENGINES = new Map([
 		(root: string) =>
 			slopEngine(root, path.join(root, "node_modules", ".bin", "oxlint")),
 	],
-	[
-		"biome",
-		(root: string) =>
-			biomeEngine(root, "biome", "check", ["packages/", "apps/", "tools/"]),
-	],
-	[
-		"format",
-		(root: string) =>
-			biomeEngine(root, "format", "format", ["scripts/", "test/"]),
-	],
+	["biome", biomeEngine],
 ]);

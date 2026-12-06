@@ -11,6 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decode, encode } from "@jridgewell/sourcemap-codec";
 import { describe, expect, it } from "vitest";
+import {
+	loadReleaseHoboPullRequestPathFilters,
+	pathMatchesReleaseHoboFilter,
+} from "../lib/release-path-filters.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
 	rewriteSdkSourceMap,
@@ -18,10 +22,6 @@ import {
 	rewriteStagedSdkDirectory,
 } from "../release/rewrite-sdk-specifiers.mts";
 import { prepareSdkPackageManifest } from "../release/stage-sdk-artifacts.mts";
-import {
-	loadReleaseHoboPullRequestPathFilters,
-	pathMatchesReleaseHoboFilter,
-} from "../lib/release-path-filters.mts";
 
 describe("stage-sdk-artifacts", () => {
 	it("rewrites only the bundled Yard contract to its public Station subpath", () => {

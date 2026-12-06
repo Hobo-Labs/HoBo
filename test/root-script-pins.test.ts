@@ -24,7 +24,7 @@ test("fast test script is root-only and full quiet unit lane remains explicit", 
 		"node --experimental-strip-types --no-warnings scripts/checks/lint-slop-changed.mts",
 	);
 	assert.equal(
-		packageJson.scripts["typecheck"],
+		packageJson.scripts.typecheck,
 		'turbo run typecheck --filter "./packages/**" --filter "./apps/*" --filter "./tools/*" --concurrency=100%',
 	);
 });

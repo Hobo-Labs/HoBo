@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
 import { depsContextPaths } from "../lib/deps-key.mts";
 import {
 	assertConeCoversPaths,
@@ -19,6 +18,7 @@ import {
 	splitSparseCheckoutPaths,
 	tsAutocodeReleaseSparseCones,
 } from "../lib/release-sparse-cone.mts";
+import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -33,7 +33,7 @@ function parseWorkflowEnvMultiline(
 	}
 	return match[1]
 		.split("\n")
-		.map((line) => line.replace(/^    /, "").trimEnd())
+		.map((line) => line.replace(/^ {4}/, "").trimEnd())
 		.filter((line) => line.length > 0);
 }
 
@@ -97,7 +97,7 @@ function parseReleaseJobBlock(workflowText: string, jobId: string): string {
 	}
 	const start = match.index;
 	const rest = workflowText.slice(start + 1);
-	const nextJob = rest.search(/^  [a-z][a-z0-9-]+:/m);
+	const nextJob = rest.search(/^ {2}[a-z][a-z0-9-]+:/m);
 	return nextJob === -1
 		? workflowText.slice(start)
 		: workflowText.slice(start, start + 1 + nextJob);

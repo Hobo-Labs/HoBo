@@ -209,10 +209,26 @@
 					"local": "run"
 				},
 				{
-					"name": "Code format gate",
+					"name": "Restore lint cache",
 					"if": "github.event_name == 'pull_request'",
-					"run": "pnpm run lint:code",
+					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"continueOnError": true,
+					"local": "skip",
+					"reason": "restores the CI lint cache; a local run uses the developer's own node_modules/.cache/hobo-lint"
+				},
+				{
+					"name": "Lint gate (cached Biome and anti-slop)",
+					"if": "github.event_name == 'pull_request'",
+					"run": "pnpm run lint:all",
 					"local": "run"
+				},
+				{
+					"name": "Save lint cache",
+					"if": "always() && github.event_name == 'pull_request'",
+					"uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"continueOnError": true,
+					"local": "skip",
+					"reason": "saves the CI lint cache; a local run keeps its own node_modules/.cache/hobo-lint"
 				},
 				{
 					"name": "Validate agent plugin without publishing",

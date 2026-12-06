@@ -50,11 +50,18 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 	const dirs = Object.fromEntries(
 		packages.map((name) => [name, join(temp, name)]),
 	);
+	const dirOf = (name: string): string => {
+		const dir = dirs[name];
+		assert.ok(dir, `no staging dir for ${name}`);
+		return dir;
+	};
 	try {
 		await mkdir(consumer);
 		for (const name of packages) {
-			const source = join(root, packageDirForName(`@hobo/${name}`, root)!);
-			const target = dirs[name]!;
+			const packageDir = packageDirForName(`@hobo/${name}`, root);
+			assert.ok(packageDir, `no workspace package for @hobo/${name}`);
+			const source = join(root, packageDir);
+			const target = dirOf(name);
 			await mkdir(target);
 			await cp(join(source, "dist"), join(target, "dist"), { recursive: true });
 			await cp(join(source, "LICENSE"), join(target, "LICENSE"));
@@ -127,7 +134,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		);
 		const stagedManifest = JSON.parse(
 			await readFile(
-				join(dirs["data-eventstore-sqlite"]!, "package.json"),
+				join(dirOf("data-eventstore-sqlite"), "package.json"),
 				"utf8",
 			),
 		);
@@ -140,12 +147,12 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		assert.equal(stagedManifest.dependencies["@alchemy.run/domain"], undefined);
 		assert.equal(stagedManifest.dependencies.effect, undefined);
 		bundleSqliteSdk(
-			dirs["data-eventstore-sqlite"]!,
+			dirOf("data-eventstore-sqlite"),
 			join(root, "packages/data/eventstore-sqlite"),
 			root,
 		);
 		vendorRuntimeGrounding({
-			runtimeDir: dirs["runtime-core"]!,
+			runtimeDir: dirOf("runtime-core"),
 			groundingDir: join(root, "external/ts-autocode/packages/grounding"),
 			licenseFile: join(root, "external/ts-autocode/LICENSE"),
 		});
@@ -178,8 +185,13 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			{ data: Buffer; manifest: { name: string; version: string } }
 		>();
 		const archive = new Map<string, string>();
+		const tarball = (name: string): string => {
+			const file = archive.get(name);
+			assert.ok(file, `no packed tarball for ${name}`);
+			return file;
+		};
 		for (const dir of [
-			...packages.map((name) => dirs[name]!),
+			...packages.map(dirOf),
 			buf,
 			nodeTypes,
 			undici,
@@ -248,10 +260,10 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 					"--no-fund",
 					"--registry",
 					`http://127.0.0.1:${address.port}`,
-					archive.get("@hobo-labs/data-eventstore-sqlite")!,
-					archive.get("@hobo/economics-backend-routing")!,
-					archive.get("@hobo-labs/runtime-core")!,
-					archive.get("@types/node")!,
+					tarball("@hobo-labs/data-eventstore-sqlite"),
+					tarball("@hobo/economics-backend-routing"),
+					tarball("@hobo-labs/runtime-core"),
+					tarball("@types/node"),
 				],
 				{ cwd: consumer, timeout: 30_000, env: npmEnv },
 			);
@@ -326,7 +338,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			);
 			const runtimeLicense = await run("tar", [
 				"-xOzf",
-				archive.get("@hobo-labs/runtime-core")!,
+				tarball("@hobo-labs/runtime-core"),
 				"package/dist/_vendor/ts-autocode-grounding/LICENSE",
 			]);
 			assert.equal(
@@ -335,7 +347,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			);
 			const contents = await run("tar", [
 				"-tzf",
-				archive.get("@hobo-labs/data-eventstore-sqlite")!,
+				tarball("@hobo-labs/data-eventstore-sqlite"),
 			]);
 			for (const file of [
 				"package/LICENSE",
@@ -346,8 +358,8 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 			for (const name of ["economics-backend-routing", "fleet-core"] as const) {
 				const embedded = await run("tar", [
 					"-xOzf",
-					archive.get("@hobo-labs/data-eventstore-sqlite")!,
-					"package/LICENSE." + name,
+					tarball("@hobo-labs/data-eventstore-sqlite"),
+					`package/LICENSE.${name}`,
 				]);
 				assert.equal(
 					embedded.stdout,

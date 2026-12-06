@@ -12,13 +12,13 @@ import {
 	CONVEX_PROVIDER_ID,
 	ConvexAnonBackendError,
 	createConvexProvider,
+	type FrontendPlacement,
 	provisionConvexBackendAnonymous,
 	requireWorkOsAuthKit,
-	type FrontendPlacement,
 } from "@hobo/data-convex";
-import { provisionConvexBackendViaClawdship } from "./anon-container-hosts/convex-clawdship.mts";
 import { provisionConvexBackendOnCloudflare } from "../../../packages/providers/cloud/cloudflare/src/convex-backend-container.ts";
 import { parseWranglerTemporaryOutput } from "../../../packages/providers/cloud/cloudflare/src/wrangler-temporary.ts";
+import { provisionConvexBackendViaClawdship } from "./anon-container-hosts/convex-clawdship.mts";
 
 const REPO_ROOT = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -91,10 +91,17 @@ function isLoopbackOrPrivateUrl(url: string): boolean {
 	}
 }
 
+export const CONVEX_DEPLOY_KEY_ENTRY = "owner://CONVEX_DEPLOY_KEY";
+
+export type OwnerCredentialResolver = (
+	locator: string,
+) => Promise<string> | string;
+
 export async function deploySwaghausTemporary(input: {
 	readonly root: string;
 	readonly env?: NodeJS.ProcessEnv;
 	readonly frontendPlacement?: FrontendPlacement;
+	readonly ownerCredentials?: OwnerCredentialResolver;
 }): Promise<SwaghausTemporaryDeployResult> {
 	const env = { ...process.env, ...input.env };
 	const mock = env.HOBO_CONVEX_SWAGHAUS_MOCK === "1";
@@ -108,7 +115,11 @@ export async function deploySwaghausTemporary(input: {
 
 	let selfHostedUrl = env.CONVEX_SELF_HOSTED_URL?.trim();
 	let selfHostedAdminKey = env.CONVEX_SELF_HOSTED_ADMIN_KEY?.trim();
-	let deployKey = allowCloud ? env.CONVEX_DEPLOY_KEY?.trim() : undefined;
+	const deployKey =
+		allowCloud && input.ownerCredentials
+			? (await input.ownerCredentials(CONVEX_DEPLOY_KEY_ENTRY)).trim() ||
+				undefined
+			: undefined;
 	let backendMode:
 		| "anon-mock-temporary"
 		| "cloudflare-containers"
@@ -167,7 +178,11 @@ export async function deploySwaghausTemporary(input: {
 			selfHostedUrl = provisioned.backendUrl;
 			selfHostedAdminKey = provisioned.adminKey;
 			backendMode = "clawdship-anon";
-		} else if (ociHost === "e2b" || ociHost === "instanode" || ociHost === "openpouch") {
+		} else if (
+			ociHost === "e2b" ||
+			ociHost === "instanode" ||
+			ociHost === "openpouch"
+		) {
 			throw new ConvexAnonBackendError(
 				`HOBO_CONVEX_OCI_HOST=${ociHost} rejected for Examples Temporary. ` +
 					"Instanode: dead/no anon containers (do not re-probe). OpenPouch anon: 256MiB cgroup < Convex binary. " +
@@ -199,7 +214,8 @@ export async function deploySwaghausTemporary(input: {
 			"Convex Cloud deploy key ignored for Examples remote ship. " +
 				"No anon Temporary Convex self-host host is available under zero " +
 				"project API keys. Set HOBO_CONVEX_SWAGHAUS_MOCK=1, or " +
-				"HOBO_CONVEX_ALLOW_CLOUD=1, or HOBO_CONVEX_OCI_HOST=cloudflare " +
+				"HOBO_CONVEX_ALLOW_CLOUD=1 with owner://CONVEX_DEPLOY_KEY, or " +
+				"HOBO_CONVEX_OCI_HOST=cloudflare " +
 				"(Temporary Containers often 403).",
 		);
 	}
@@ -278,7 +294,14 @@ export async function deploySwaghausTemporary(input: {
 
 	const wrangler = await run(
 		"wrangler",
-		["pages", "deploy", "dist", "--project-name", "hobo-swaghaus", "--temporary"],
+		[
+			"pages",
+			"deploy",
+			"dist",
+			"--project-name",
+			"hobo-swaghaus",
+			"--temporary",
+		],
 		convexAbsRoot,
 		env,
 	);

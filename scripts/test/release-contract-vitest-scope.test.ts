@@ -8,11 +8,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 function vitestFiles(workflowRel: string): string[] {
 	const workflow = readFileSync(join(root, workflowRel), "utf8");
 	const match = workflow.match(
-		/pnpm exec vitest run\s+([\s\S]*?)(?:\n {6}[A-Za-z]|\n      - name:)/,
+		/pnpm exec vitest run\s+([\s\S]*?)(?:\n {6}[A-Za-z]|\n {6}- name:)/,
 	);
 	const block = match?.[1];
 	expect(block, `${workflowRel} vitest list`).toBeTruthy();
-	return block!
+	if (!block) throw new Error(`${workflowRel} has no vitest list`);
+	return block
 		.split("\n")
 		.map((line) => line.trim())
 		.filter((line) => line.endsWith(".test.ts"));

@@ -123,9 +123,7 @@ function parseAssetDigests(
 	return assetDigests;
 }
 
-function parseToolchain(
-	value: JsonValue | undefined,
-): BrowserRuntimeToolchain {
+function parseToolchain(value: JsonValue | undefined): BrowserRuntimeToolchain {
 	if (!isJsonObject(value)) {
 		throw new TypeError("Browser WIT runtime toolchain is invalid");
 	}

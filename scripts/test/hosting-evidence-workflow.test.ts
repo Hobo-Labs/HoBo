@@ -362,11 +362,11 @@ describe("trusted-main hosting evidence", () => {
 	});
 
 	it("limits the workflow to manual main runs and does not trigger the relay deploy gate", () => {
-		assert.match(workflow, /on:\n  workflow_dispatch:/u);
-		assert.doesNotMatch(workflow, /\n  (push|pull_request|schedule):/u);
+		assert.match(workflow, /on:\n {2}workflow_dispatch:/u);
+		assert.doesNotMatch(workflow, /\n {2}(push|pull_request|schedule):/u);
 		assert.match(workflow, /github\.ref == 'refs\/heads\/main'/u);
 		assert.match(workflow, /github\.repository == 'Hobo-Labs\/HoBo'/u);
-		assert.match(workflow, /contents: read\n  id-token: write/u);
+		assert.match(workflow, /contents: read\n {2}id-token: write/u);
 		assert.match(workflow, /persist-credentials: false/u);
 		assert.match(
 			workflow,

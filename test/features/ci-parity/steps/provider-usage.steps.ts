@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { Before, Given, Then, When } from "@cucumber/cucumber";
 import type { DataTable } from "@cucumber/cucumber";
+import { Before, Given, Then, When } from "@cucumber/cucumber";
+import type { HostedRunnerProvider } from "../../../../packages/ci/core/src/runner-order/providers.js";
 import { monthStartMs } from "../../../../packages/ci/core/src/runner-order/spend.js";
-import { type HostedRunnerProvider } from "../../../../packages/ci/core/src/runner-order/providers.js";
-import { isHostedRunnerProvider } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
 import { InMemorySpendReader } from "../../../../packages/ci/core/src/runner-order/testing.js";
 import {
 	DepotUsageReader,
@@ -20,6 +19,7 @@ import {
 	type UsageSyncProvider,
 	WarpbuildUsageReader,
 } from "../../../../packages/providers/ci/gh-actions/src/provider-usage/index.js";
+import { isHostedRunnerProvider } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
 import {
 	USAGE_PACT_ORIGINS,
 	type UsagePactFake,
@@ -45,7 +45,10 @@ function readersOver(
 ): ReadonlyMap<UsageSyncProvider, ProviderUsageReader> {
 	const http = { fetch: fake.fetch, timeoutMs: PROVIDER_USAGE_TIMEOUT_MS };
 	return new Map<UsageSyncProvider, ProviderUsageReader>([
-		["depot", new DepotUsageReader({ ...http, baseUrl: USAGE_PACT_ORIGINS.depot })],
+		[
+			"depot",
+			new DepotUsageReader({ ...http, baseUrl: USAGE_PACT_ORIGINS.depot }),
+		],
 		[
 			"namespace",
 			new NamespaceUsageReader({
@@ -182,5 +185,8 @@ Then("no token value is kept by the sync", () => {
 	for (const token of usage.stored.values())
 		assert.ok(!kept.includes(String(token)), "a token was kept");
 	for (const header of usage.fake.authorizations)
-		assert.match(header, /^Bearer (depot|namespace|warpbuild)-(usage|revoked)-token$/u);
+		assert.match(
+			header,
+			/^Bearer (depot|namespace|warpbuild)-(usage|revoked)-token$/u,
+		);
 });

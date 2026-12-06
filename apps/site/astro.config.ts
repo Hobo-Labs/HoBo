@@ -21,7 +21,11 @@ export default defineConfig({
 				rehypeAutolinkHeadings,
 				{
 					behavior: "append",
-					properties: { class: "heading-anchor", ariaHidden: "true", tabIndex: -1 },
+					properties: {
+						class: "heading-anchor",
+						ariaHidden: "true",
+						tabIndex: -1,
+					},
 					content: { type: "text", value: "#" },
 				},
 			],

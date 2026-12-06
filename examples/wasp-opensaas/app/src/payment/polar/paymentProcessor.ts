@@ -1,8 +1,8 @@
 import { OrderStatus } from "@polar-sh/sdk/models/components/orderstatus.js";
-import {
-  type CreateCheckoutSessionArgs,
-  type FetchCustomerPortalUrlArgs,
-  type PaymentProcessor,
+import type {
+  CreateCheckoutSessionArgs,
+  FetchCustomerPortalUrlArgs,
+  PaymentProcessor,
 } from "../paymentProcessor";
 import { getPaymentProcessorPlanId } from "../paymentProcessorPlans";
 import {

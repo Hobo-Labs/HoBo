@@ -22,7 +22,7 @@
     "build": "tsrs -p tsconfig.json",
     "checks": "node dist/check-cli.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "biome check .",
+    "lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
     "test": "vitest run",
     "test:acceptance": "node --import tsx acceptance/run.ts",
     "pretest:acceptance": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts"

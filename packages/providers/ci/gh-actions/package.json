@@ -122,7 +122,7 @@
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.domain-tests.json",
-		"lint": "biome check .",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "vitest run",
 		"test:deep": "vitest run --config vitest.deep.config.ts",
 		"start": "node dist/main.js",

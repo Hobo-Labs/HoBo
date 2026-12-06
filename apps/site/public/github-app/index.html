@@ -36,21 +36,21 @@
   </div>
 </main>
 <script>
-(function () {
-  var show = function (id) {
-    ["create", "code", "empty"].forEach(function (s) { document.getElementById(s).classList.toggle("hidden", s !== id); });
+(() => {
+  const show = (id) => {
+    ["create", "code", "empty"].forEach((s) => { document.getElementById(s).classList.toggle("hidden", s !== id); });
   };
-  var hash = new URLSearchParams(location.hash.slice(1));
-  var query = new URLSearchParams(location.search);
-  var action = hash.get("action") || "";
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const query = new URLSearchParams(location.search);
+  const action = hash.get("action") || "";
   if (hash.get("manifest") && /^https:\/\/github\.com\/(settings\/apps\/new|organizations\/[A-Za-z0-9-]+\/settings\/apps\/new)\?state=[A-Za-z0-9_-]+$/.test(action)) {
     document.getElementById("manifest").value = hash.get("manifest");
     document.getElementById("form").action = action;
     show("create");
   } else if (/^[A-Za-z0-9_-]{1,200}$/.test(query.get("code") || "") && /^[A-Za-z0-9_-]{1,200}$/.test(query.get("state") || "")) {
-    var value = query.get("code") + "~" + query.get("state");
+    const value = `${query.get("code")}~${query.get("state")}`;
     document.getElementById("value").textContent = value;
-    document.getElementById("copy").onclick = function () { navigator.clipboard.writeText(value); };
+    document.getElementById("copy").onclick = () => { navigator.clipboard.writeText(value); };
     show("code");
   }
   // The code and manifest leave the address bar and history at once.

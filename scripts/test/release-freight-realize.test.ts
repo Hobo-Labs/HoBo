@@ -572,6 +572,7 @@ describe.skipIf(!built)(
 				(camp) => camp.logicalId === "hobo-release/pages-candidate",
 			);
 			expect(pagesCamp).toBeDefined();
+			if (!pagesCamp) throw new Error("release catalog lacks the Pages camp");
 			const workflow = releaseWorkflowCredentials({
 				GITHUB_REPOSITORY: `${OWNER}/${REPO}`,
 				GITHUB_TOKEN: fx.TOKEN,
@@ -608,12 +609,10 @@ describe.skipIf(!built)(
 				},
 			});
 			expect(resolvedScopes.length).toBeGreaterThan(0);
-			expect(resolvedScopes).toContain(
-				releaseCampRealizeScope(pagesCamp ?? camps[0]!),
-			);
+			expect(resolvedScopes).toContain(releaseCampRealizeScope(pagesCamp));
 			expect(
 				resolvedScopes.some(
-					(scope) => scope === `cd-realize:${pagesCamp!.campId}`,
+					(scope) => scope === `cd-realize:${pagesCamp.campId}`,
 				),
 			).toBe(false);
 		});
@@ -999,7 +998,8 @@ describe.skipIf(!built)(
 			expect(published?.versions?.["1.2.3"]?.dist.integrity).toBe(
 				`sha512-${createHash("sha512").update(npm.TARBALL).digest("base64")}`,
 			);
-			const putIndex = world.requests.indexOf(put!);
+			if (!put) throw new Error("npm publish PUT was not recorded");
+			const putIndex = world.requests.indexOf(put);
 			expect(
 				world.requests
 					.slice(putIndex + 1)

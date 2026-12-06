@@ -1,9 +1,9 @@
-import { type Prisma } from "@prisma/client";
-import { type User } from "wasp/entities";
+import type { Prisma } from "@prisma/client";
+import type { User } from "wasp/entities";
 import { HttpError, prisma } from "wasp/server";
-import {
-  type GetPaginatedUsers,
-  type UpdateIsUserAdminById,
+import type {
+  GetPaginatedUsers,
+  UpdateIsUserAdminById,
 } from "wasp/server/operations";
 import * as z from "zod";
 import { SubscriptionStatus } from "../payment/plans";

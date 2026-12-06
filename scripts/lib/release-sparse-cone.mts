@@ -38,7 +38,7 @@ export function rootVitestSetupFiles(repoRoot: string): readonly string[] {
 	for (const match of src.matchAll(
 		/new URL\("\.\/([^"]+)",\s*import\.meta\.url\)/g,
 	)) {
-		rel.push(match[1]!);
+		if (match[1] !== undefined) rel.push(match[1]);
 	}
 	if (rel.length === 0) {
 		throw new Error(
@@ -200,7 +200,7 @@ export function filePathsRequiredByReleaseOciContractTests(
 		for (const match of src.matchAll(
 			/join\(\s*root\s*,\s*["'`]([^"'`]+)["'`]/g,
 		)) {
-			paths.add(match[1]!.replace(/\\/g, "/"));
+			if (match[1] !== undefined) paths.add(match[1].replace(/\\/g, "/"));
 		}
 	}
 	return Object.freeze([...paths].sort());

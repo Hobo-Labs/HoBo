@@ -31,7 +31,7 @@ import Base from "../../layouts/Base.astro";
 		data-station-broker={import.meta.env.PUBLIC_HOBO_STATION_BROKER_URL ?? ""}
 	>
 		<div class="container">
-			<div class="ex-strip" aria-label="Deploy storyboard" data-phase="pool">
+			<section class="ex-strip" aria-label="Deploy storyboard" data-phase="pool">
 				<section class="ex-board" aria-labelledby="board-pool" data-board="pool">
 					<h2 id="board-pool"><span class="ex-board-num" aria-hidden="true">1</span> Pool</h2>
 					<p class="ex-board-lead">
@@ -83,8 +83,8 @@ import Base from "../../layouts/Base.astro";
 					</div>
 
 					<div class="ex-view-tabs" role="tablist" aria-label="Station config">
-						<button type="button" role="tab" aria-pressed="true" data-pool-view="policy">Policy</button>
-						<button type="button" role="tab" aria-pressed="false" data-pool-view="code">Code</button>
+						<button type="button" role="tab" aria-selected="true" data-pool-view="policy">Policy</button>
+						<button type="button" role="tab" aria-selected="false" data-pool-view="code">Code</button>
 					</div>
 
 					<div class="ex-board-panel" data-pool-panel="policy">
@@ -98,7 +98,7 @@ import Base from "../../layouts/Base.astro";
 
 					<div class="ex-board-panel" data-pool-panel="code" hidden>
 						<div class="ex-source-path" data-pool-source-path></div>
-						<pre class="ex-code" tabindex="0"><code data-pool-source></code></pre>
+						<pre class="ex-code"><code data-pool-source></code></pre>
 					</div>
 
 					<button class="btn btn-primary ex-stamp" type="button" data-deploy-stations disabled>
@@ -140,7 +140,7 @@ import Base from "../../layouts/Base.astro";
 						<div class="ex-bindle-block">
 							<span class="ex-field-label">Bindle source</span>
 							<div class="ex-source-path" data-ship-source-path></div>
-							<pre class="ex-code" tabindex="0"><code data-ship-source></code></pre>
+							<pre class="ex-code"><code data-ship-source></code></pre>
 						</div>
 
 						<details class="ex-policy-fold">
@@ -180,7 +180,7 @@ import Base from "../../layouts/Base.astro";
 						<p class="ex-claim-note">
 							Anonymous deploys stay temporary until you claim them.
 						</p>
-						<a class="ex-claim-link" data-claim-url rel="noopener" target="_blank" hidden></a>
+						<span class="ex-claim-link" data-claim-url hidden></span>
 						<p class="ex-claim-missing" data-claim-missing hidden>No claim URL on this host.</p>
 					</div>
 
@@ -188,10 +188,10 @@ import Base from "../../layouts/Base.astro";
 						<header class="ex-stage-head">
 							<h3 id="workspace-title" data-example-title>Stage</h3>
 							<div class="ex-stage-actions">
-								<a class="ex-text-btn" data-open-preview hidden rel="noopener" target="_blank">Open</a>
+								<span class="ex-text-btn" data-open-preview hidden>Open</span>
 								<div class="ex-view-tabs" role="tablist" aria-label="Live stage">
-									<button type="button" role="tab" aria-pressed="true" data-view="preview">Preview</button>
-									<button type="button" role="tab" aria-pressed="false" data-view="logs">Logs</button>
+									<button type="button" role="tab" aria-selected="true" data-view="preview">Preview</button>
+									<button type="button" role="tab" aria-selected="false" data-view="logs">Logs</button>
 								</div>
 							</div>
 						</header>
@@ -229,12 +229,13 @@ import Base from "../../layouts/Base.astro";
 
 					<p class="ex-placement-line" data-placement>Ship an app to see placement.</p>
 				</section>
-			</div>
+			</section>
 		</div>
 	</section>
 
 	<script>
 		import { bootExamplesConsole } from "../../lib/examples/controller.ts";
+
 		void bootExamplesConsole().catch((error) => {
 			const message = error instanceof Error ? error.message : String(error);
 			const terminal = document.querySelector<HTMLElement>("[data-terminal]");
@@ -406,7 +407,6 @@ import Base from "../../layouts/Base.astro";
 		overflow-wrap: anywhere;
 	}
 
-	.ex-board-lead .ex-mono,
 	.ex-mono {
 		display: inline;
 		overflow-wrap: anywhere;
@@ -441,13 +441,12 @@ import Base from "../../layouts/Base.astro";
 		font-weight: 500;
 	}
 
-	.ex-field select.ex-yard-native,
-	select.ex-yard-native {
+	.ex-field select.ex-yard-native {
 		position: absolute;
 		inset: 0 auto auto 0;
-		width: 1px !important;
-		height: 1px !important;
-		min-height: 0 !important;
+		width: 1px;
+		height: 1px;
+		min-height: 0;
 		max-width: 1px;
 		padding: 0;
 		margin: 0;
@@ -458,7 +457,7 @@ import Base from "../../layouts/Base.astro";
 		border: 0;
 		opacity: 0;
 		pointer-events: none;
-		box-shadow: none !important;
+		box-shadow: none;
 	}
 
 	.ex-yard-field {
@@ -524,7 +523,7 @@ import Base from "../../layouts/Base.astro";
 	}
 
 	.ex-yard-menu[hidden] {
-		display: none !important;
+		display: none;
 	}
 
 	.ex-yard-menu-bar {
@@ -661,7 +660,7 @@ import Base from "../../layouts/Base.astro";
 		cursor: var(--cursor-point, pointer);
 	}
 
-	.ex-view-tabs button[aria-pressed="true"] {
+	.ex-view-tabs button[aria-selected="true"] {
 		background: var(--ink);
 		color: var(--paper, #fff);
 	}
@@ -675,7 +674,7 @@ import Base from "../../layouts/Base.astro";
 
 	.ex-board-panel[hidden],
 	.ex-stage-body[hidden] {
-		display: none !important;
+		display: none;
 	}
 
 	.ex-console .code-block {
@@ -822,7 +821,7 @@ import Base from "../../layouts/Base.astro";
 	}
 
 	.ex-text-btn[hidden] {
-		display: none !important;
+		display: none;
 	}
 
 	.ex-ship-gate {
@@ -841,7 +840,7 @@ import Base from "../../layouts/Base.astro";
 
 	.ex-ship-gate[hidden],
 	.ex-ship-body[hidden] {
-		display: none !important;
+		display: none;
 	}
 
 	.ex-ship-body {
@@ -870,7 +869,7 @@ import Base from "../../layouts/Base.astro";
 	}
 
 	.ex-claim-codes[hidden] {
-		display: none !important;
+		display: none;
 	}
 
 	.ex-claim-note,
@@ -895,7 +894,7 @@ import Base from "../../layouts/Base.astro";
 	}
 
 	.ex-claim-link[hidden] {
-		display: none !important;
+		display: none;
 	}
 
 	.ex-stage {

@@ -1,8 +1,8 @@
-import type { BrowserRuntimeDescriptor } from "./guest-source.js";
 import {
-	parseBrowserRuntimeManifest,
 	type BrowserRuntimeManifest,
+	parseBrowserRuntimeManifest,
 } from "../runtime-manifest.js";
+import type { BrowserRuntimeDescriptor } from "./guest-source.js";
 
 export { parseBrowserRuntimeManifest } from "../runtime-manifest.js";
 
@@ -31,10 +31,14 @@ export async function browserWitRuntimeAvailable(
 ): Promise<boolean> {
 	const manifestUrl = new URL(
 		`${assetBaseUrl.replace(/\/$/u, "")}/manifest.json`,
-		globalThis.document === undefined ? "https://example.invalid/" : document.baseURI,
+		globalThis.document === undefined
+			? "https://example.invalid/"
+			: document.baseURI,
 	);
 	try {
-		const response = await fetchImpl(manifestUrl, { credentials: "same-origin" });
+		const response = await fetchImpl(manifestUrl, {
+			credentials: "same-origin",
+		});
 		return response.ok;
 	} catch {
 		return false;
@@ -95,7 +99,10 @@ export async function createBrowserWitStationHost(
 export function buildBrowserWitStationHtml(
 	input: Omit<BrowserWitStationInput, "assetBaseUrl"> & {
 		readonly entryModuleSource: string;
-		readonly wasmAssets: readonly { readonly name: string; readonly base64: string }[];
+		readonly wasmAssets: readonly {
+			readonly name: string;
+			readonly base64: string;
+		}[];
 		readonly manifest: BrowserRuntimeManifest;
 	},
 ): string {
@@ -310,7 +317,10 @@ type BrowserWitStationHtmlConfig = {
 	readonly runtime: BrowserRuntimeDescriptor;
 	readonly componentDigest: string;
 	readonly entryModuleSource: string;
-	readonly wasmAssets: readonly { readonly name: string; readonly base64: string }[];
+	readonly wasmAssets: readonly {
+		readonly name: string;
+		readonly base64: string;
+	}[];
 };
 
 function safeJson(value: BrowserWitStationHtmlConfig): string {
@@ -328,7 +338,9 @@ function escapeHtml(value: string): string {
 function encodeBase64(bytes: Uint8Array): string {
 	const chunks: string[] = [];
 	for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-		chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 0x8000)));
+		chunks.push(
+			String.fromCharCode(...bytes.subarray(offset, offset + 0x8000)),
+		);
 	}
 	return btoa(chunks.join(""));
 }
@@ -342,7 +354,9 @@ async function fetchVerifiedAsset(
 		credentials: "same-origin",
 	});
 	if (!response.ok) {
-		throw new Error(`Browser WIT asset ${name} unavailable (${response.status})`);
+		throw new Error(
+			`Browser WIT asset ${name} unavailable (${response.status})`,
+		);
 	}
 	const bytes = new Uint8Array(await response.arrayBuffer());
 	const digest = `sha256:${hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))}`;

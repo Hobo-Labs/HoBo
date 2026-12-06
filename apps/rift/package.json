@@ -22,7 +22,7 @@
 		"build": "tsrs -p tsconfig.json",
 		"postbuild": "node -e \"require('node:fs').chmodSync('dist/bin/hobo-rift.js', 0o755)\"",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run"
 	},

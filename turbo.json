@@ -86,7 +86,16 @@
       "outputs": ["dist/**"]
     },
     "typecheck": { "dependsOn": ["^build"], "outputs": [] },
-    "lint": { "outputs": [] },
+    "lint": {
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/biome.json",
+				"$TURBO_ROOT$/scripts/checks/lint.mts",
+				"$TURBO_ROOT$/scripts/lib/lint-cache.mts",
+				"$TURBO_ROOT$/scripts/lib/lint-engines.mts"
+			],
+			"outputs": []
+		},
     "test": {
       "dependsOn": ["build"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"],

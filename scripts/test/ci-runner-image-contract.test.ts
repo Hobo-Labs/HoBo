@@ -141,7 +141,8 @@ describe("ci-runner mise tool sync", () => {
 			run: (cmd, args) => {
 				calls.push({ cmd, args });
 				if (cmd === "mise" && args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
 				return {
@@ -277,7 +278,8 @@ describe("ci-runner mise tool sync", () => {
 					installCalls.push(args);
 				}
 				if (cmd === "mise" && args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
 				return { ok: true, out: "" };
@@ -328,7 +330,8 @@ describe("ci-runner mise tool sync", () => {
 					};
 				}
 				if (cmd === "mise" && args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					whichCalls.push(tool);
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
@@ -378,7 +381,8 @@ describe("ci-runner mise tool sync", () => {
 			run: (_cmd, args) => {
 				calls.push(args);
 				if (args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
 				return { ok: true, out: "" };
@@ -614,7 +618,9 @@ describe("ci-runner image contract (repo manifests)", () => {
 		);
 		expect(resolveCalls.map((call) => call.args[3])).toEqual(tools);
 		for (const call of resolveCalls) {
-			expect(call.args).toEqual(["--cd", root, "which", call.args[3]!]);
+			const tool = call.args[3];
+			expect(tool).toBeDefined();
+			expect(call.args).toEqual(["--cd", root, "which", tool]);
 		}
 		expect(
 			calls.filter((call) => call.cmd === "mise" && call.args[0] === "exec"),

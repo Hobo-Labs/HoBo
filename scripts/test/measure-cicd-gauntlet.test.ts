@@ -166,7 +166,9 @@ test("rejects different commits, incomplete job pages, and absent trigger eviden
 	delete atIndex(unlinked.cd).event;
 	assert.equal(measureGauntlet(unlinked).passed, false);
 	const oldAttempt = success(300);
-	atIndex(oldAttempt.cd).event!.workflow_run!.run_attempt = 2;
+	const workflowRun = atIndex(oldAttempt.cd).event?.workflow_run;
+	assert.ok(workflowRun, "success fixture carries a workflow_run trigger");
+	workflowRun.run_attempt = 2;
 	assert.equal(measureGauntlet(oldAttempt).passed, false);
 });
 

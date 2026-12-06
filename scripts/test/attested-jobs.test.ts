@@ -195,7 +195,7 @@ describe("the description of the covered jobs", () => {
 		const gate = plan.find((job) => job.id === "pr_gate_validation");
 		assert.ok(gate);
 		for (const name of [
-			"Code format gate",
+			"Lint gate (cached Biome and anti-slop)",
 			"Relevant checks only",
 			"S0 gate set",
 		]) {
@@ -303,8 +303,9 @@ describe("skipping a covered job in the workflows", () => {
 		for (const path of workflows) {
 			const text = readFileSync(path, "utf8");
 			const route =
-				text.match(/\n  route:\n[\s\S]*?(?=\n  [A-Za-z0-9_-]+:\n|$)/u)?.[0] ??
-				"";
+				text.match(
+					/\n {2}route:\n[\s\S]*?(?=\n {2}[A-Za-z0-9_-]+:\n|$)/u,
+				)?.[0] ?? "";
 			for (const needed of [
 				"scripts/ci/attestation.mts",
 				"scripts/ci/verify-attestation.mts",

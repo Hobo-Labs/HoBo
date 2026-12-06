@@ -736,9 +736,24 @@ jobs:
             exit 1
           fi
           echo "All commits carry a matching DCO sign-off."
-      - name: Code format gate
+      - name: Restore lint cache
         if: github.event_name == 'pull_request'
-        run: pnpm run lint:code
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/.cache/hobo-lint
+          key: hobo-lint-${{ runner.os }}-${{ github.sha }}
+          restore-keys: hobo-lint-${{ runner.os }}-
+      - name: Lint gate (cached Biome and anti-slop)
+        if: github.event_name == 'pull_request'
+        run: pnpm run lint:all
+      - name: Save lint cache
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/.cache/hobo-lint
+          key: hobo-lint-${{ runner.os }}-${{ github.sha }}
       - name: Validate agent plugin without publishing
         env:
           GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}

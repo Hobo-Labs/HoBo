@@ -46,7 +46,11 @@ export function props(): Prop[] {
 	for (const spec of PROP_SPECS) {
 		const file = new URL(`${spec.key}.png`, DIR);
 		if (!fs.existsSync(file)) continue;
-		found.push({ ...spec, file: `${spec.key}.png`, aspect: Math.round(pngAspect(file) * 1e4) / 1e4 });
+		found.push({
+			...spec,
+			file: `${spec.key}.png`,
+			aspect: Math.round(pngAspect(file) * 1e4) / 1e4,
+		});
 	}
 	return found;
 }

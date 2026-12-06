@@ -5,17 +5,18 @@
 			"packages/**",
 			"apps/**",
 			"tools/**",
-			"!tools/oxlint/**",
+			"!tools/oxlint",
 			"scripts/**",
 			"test/**",
-			"!test/output/**",
-			"!test/features/**",
-			"!apps/site/**",
-			"!**/dist/**",
-			"!**/node_modules/**",
-			"!**/generated/**",
-			"!**/_generated/**",
-			"!**/.hobo/**",
+			"!test/output",
+			"examples/**",
+			"!**/dist",
+			"!**/node_modules",
+			"!**/generated",
+			"!**/_generated",
+			"!**/.hobo",
+			"!**/.wasp",
+			"!**/.astro",
 			"!**/*.snap",
 			"!**/contracts/api.snapshot.d.ts",
 			"!**/*.json"
@@ -24,27 +25,27 @@
 	"formatter": {
 		"enabled": true
 	},
+	"html": {
+		"experimentalFullSupportEnabled": true
+	},
 	"linter": {
-		"enabled": false
+		"enabled": true,
+		"rules": {
+			"suspicious": {
+				"noTemplateCurlyInString": "off"
+			}
+		}
+	},
+	"css": {
+		"parser": {
+			"tailwindDirectives": true
+		}
 	},
 	"overrides": [
 		{
-			"includes": [
-				"packages/**",
-				"!packages/**/dist/**",
-				"apps/**",
-				"!apps/**/dist/**",
-				"tools/**",
-				"!tools/**/dist/**",
-				"!tools/oxlint/**"
-			],
-			"linter": {
-				"enabled": true,
-				"rules": {
-					"suspicious": {
-						"noTemplateCurlyInString": "off"
-					}
-				}
+			"includes": ["examples/wasp-opensaas/**", "examples/convex-swaghaus/**"],
+			"formatter": {
+				"enabled": false
 			}
 		}
 	]

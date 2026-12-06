@@ -13,14 +13,14 @@ import {
 	fromSelectionCandidateRecord,
 	parseSelectionCandidate,
 	SELECTION_CANDIDATE_SCHEMA_VERSION,
-	type SelectionCandidate,
 	SelectionCandidateError,
+	type SelectionCandidateRecord,
 	toSelectionCandidateRecord,
 } from "../src/index.js";
 import { BASE_CANDIDATE } from "./fixtures.js";
 
 /** Returns the refusal, or fails loudly if the call returned or threw else. */
-function refusal(act: () => unknown): SelectionCandidateError {
+function refusal<T>(act: () => T): SelectionCandidateError {
 	try {
 		act();
 	} catch (error) {
@@ -33,16 +33,15 @@ function refusal(act: () => unknown): SelectionCandidateError {
 	throw new Error("expected a SelectionCandidateError, but the call returned");
 }
 
-const withCandidate = (patch: Record<string, unknown>): unknown => ({
+const withCandidate = <P extends object>(patch: P) => ({
 	...BASE_CANDIDATE,
 	...patch,
 });
 
-const withoutKey = (key: string): Record<string, unknown> => {
-	const draft: Record<string, unknown> = { ...BASE_CANDIDATE };
-	delete draft[key];
-	return draft;
-};
+const withoutKey = (key: keyof typeof BASE_CANDIDATE) =>
+	Object.fromEntries(
+		Object.entries(BASE_CANDIDATE).filter(([name]) => name !== key),
+	);
 
 describe("shape refusals", () => {
 	it("names the unknown field rather than dropping it", () => {
@@ -145,7 +144,7 @@ describe("closed vocabularies", () => {
 });
 
 describe("profile claims", () => {
-	const claim = (patch: Record<string, unknown>) => ({
+	const claim = <P extends object>(patch: P) => ({
 		profileId: "data.postgres/v1",
 		versionRange: ">=1",
 		realization: "native",
@@ -305,10 +304,8 @@ describe("counts", () => {
 describe("the wire record", () => {
 	const record = () =>
 		JSON.parse(
-			canonicalSelectionCandidateJson(
-				BASE_CANDIDATE as unknown as SelectionCandidate,
-			),
-		) as Record<string, unknown>;
+			canonicalSelectionCandidateJson(BASE_CANDIDATE),
+		) as SelectionCandidateRecord;
 
 	it("stamps the schema version", () => {
 		expect(record().schema_version).toBe(SELECTION_CANDIDATE_SCHEMA_VERSION);
@@ -366,7 +363,7 @@ describe("the wire record", () => {
 		const authored = toSelectionCandidateRecord({
 			...BASE_CANDIDATE,
 			runtimeModels: ["paas", "oci"],
-		} as unknown as SelectionCandidate);
+		});
 		expect(authored.runtime_models).toStrictEqual(["oci", "paas"]);
 	});
 

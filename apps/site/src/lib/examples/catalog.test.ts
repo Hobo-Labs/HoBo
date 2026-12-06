@@ -44,7 +44,12 @@ describe("Examples catalog", () => {
 		expect(todos?.runtime.routes).toEqual([
 			{ method: "GET", path: "/health", action: "health" },
 			{ method: "GET", path: "/api/todos", action: "list", resource: "todos" },
-			{ method: "POST", path: "/api/todos", action: "create", resource: "todos" },
+			{
+				method: "POST",
+				path: "/api/todos",
+				action: "create",
+				resource: "todos",
+			},
 			{
 				method: "PATCH",
 				path: "/api/todos/:id",
@@ -113,7 +118,10 @@ describe("Examples catalog", () => {
 			"yard:cloudflare",
 		]);
 		expect(swag?.ui).toBe("saas");
-		expect(swag?.appPolicy).toMatchObject({ preferLocal: false, maxReplicas: 1 });
+		expect(swag?.appPolicy).toMatchObject({
+			preferLocal: false,
+			maxReplicas: 1,
+		});
 		expect(swag?.topology.allowedYardIds).toEqual([
 			"yard:cloudflare",
 			"yard:netlify",

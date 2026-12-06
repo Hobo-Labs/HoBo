@@ -51,9 +51,7 @@ function headlessShellExecutableOnDisk(
 			if (!st.isFile()) continue;
 			accessSync(candidate, constants.X_OK);
 			return candidate;
-		} catch {
-			continue;
-		}
+		} catch {}
 	}
 	return undefined;
 }

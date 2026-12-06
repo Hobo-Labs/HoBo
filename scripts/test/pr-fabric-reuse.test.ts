@@ -127,9 +127,9 @@ describe("the merge-queue entry branch name", () => {
 		for (const other of [
 			"",
 			"refs/heads/main",
-			"refs/heads/gh-readonly-queue/develop/pr-12-" + base,
+			`refs/heads/gh-readonly-queue/develop/pr-12-${base}`,
 			`refs/heads/gh-readonly-queue/main/pr-12-${"b".repeat(7)}`,
-			"refs/heads/gh-readonly-queue/main/pr-twelve-" + base,
+			`refs/heads/gh-readonly-queue/main/pr-twelve-${base}`,
 			`refs/heads/gh-readonly-queue/main/pr--${base}`,
 			`refs/heads/gh-readonly-queue/main/pr-12-${"B".repeat(40)}x`,
 		])
@@ -214,9 +214,9 @@ describe("the reuse decision", () => {
 			);
 		for (const other of [
 			"refs/heads/main",
-			"refs/heads/gh-readonly-queue/develop/pr-12-" + base,
+			`refs/heads/gh-readonly-queue/develop/pr-12-${base}`,
 			`refs/heads/gh-readonly-queue/main/pr-12-${"b".repeat(7)}`,
-			"refs/heads/gh-readonly-queue/main/pr-twelve-" + base,
+			`refs/heads/gh-readonly-queue/main/pr-twelve-${base}`,
 		])
 			assert.equal(
 				await refuse({

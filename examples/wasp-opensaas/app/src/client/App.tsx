@@ -3,12 +3,12 @@ import { Outlet, useLocation } from "react-router";
 import { routes } from "wasp/client/router";
 import { Toaster } from "../client/components/ui/toaster";
 import "./Main.css";
-import { NavBar } from "./components/NavBar/NavBar";
+import { CookieConsentBanner } from "./components/cookie-consent/Banner";
 import {
   demoNavigationitems,
   marketingNavigationItems,
 } from "./components/NavBar/constants";
-import { CookieConsentBanner } from "./components/cookie-consent/Banner";
+import { NavBar } from "./components/NavBar/NavBar";
 import { PlausibleAnalytics } from "./components/PlausibleAnalytics";
 
 export function App() {

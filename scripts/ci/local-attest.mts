@@ -1619,7 +1619,7 @@ function shadowPolicyProblem(input: {
 				const match = /^(\d{6}) (blob|tree|commit) ([0-9a-f]+)\t(.+)$/u.exec(
 					line,
 				);
-				if (!match || !match[4] || entries.has(match[4]))
+				if (!match?.[4] || entries.has(match[4]))
 					throw new Error("invalid tree entry");
 				entries.set(match[4], `${match[1]} ${match[2]} ${match[3]}`);
 			}

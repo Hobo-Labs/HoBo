@@ -1430,10 +1430,10 @@ describe("docker materialize", () => {
 			`${key}\n`,
 		);
 		const body = gnuTar(tree, ["opt"], true);
-		const escape = join(root, "escape");
-		mkdirSync(join(escape, "opt", "hobo-deps"), { recursive: true });
-		writeFileSync(join(escape, "opt", "hobo-deps", "keep.txt"), "keep\n");
-		const escaped = gnuTar(escape, ["opt/hobo-deps/keep.txt"], false, [
+		const escapeTree = join(root, "escape");
+		mkdirSync(join(escapeTree, "opt", "hobo-deps"), { recursive: true });
+		writeFileSync(join(escapeTree, "opt", "hobo-deps", "keep.txt"), "keep\n");
+		const escaped = gnuTar(escapeTree, ["opt/hobo-deps/keep.txt"], false, [
 			"--absolute-names",
 			"--transform",
 			"s,^opt/hobo-deps/keep.txt,opt/hobo-deps/foo/../../tmp/pwned,",

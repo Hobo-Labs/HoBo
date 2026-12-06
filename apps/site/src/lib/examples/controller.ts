@@ -1,24 +1,8 @@
 import {
-	parseExamplesCatalog,
-	type ExampleCatalogEntry,
-	type ExampleYard,
-} from "./catalog-contract.js";
-import {
-	DEMO_POLICY_PRESETS,
-	isDemoPolicyPresetId,
-	resolveDemoPolicy,
-	type DemoPolicyPresetId,
-} from "./demo-policies.js";
-import {
 	isAnonSameOriginProvider,
 	provisionAnonStationViaSameOrigin,
 	shipOpenSaasViaSameOriginAnon,
 } from "./anon-host-client.js";
-import { provisionLakebedStationViaBroker } from "./lakebed-broker-client.js";
-import {
-	isProviderTempId,
-	provisionProviderTempStation,
-} from "./provider-temp-client.js";
 import {
 	primitivesForExample,
 	recipesForExample,
@@ -26,9 +10,17 @@ import {
 	termsRows,
 } from "./app-recipe-terms.js";
 import {
-	TARGET_CAPABILITY_PACKS,
-	type TargetCapabilityPack,
-} from "./target-capability-packs.js";
+	type ExampleCatalogEntry,
+	type ExampleYard,
+	parseExamplesCatalog,
+} from "./catalog-contract.js";
+import {
+	DEMO_POLICY_PRESETS,
+	type DemoPolicyPresetId,
+	isDemoPolicyPresetId,
+	resolveDemoPolicy,
+} from "./demo-policies.js";
+import { provisionLakebedStationViaBroker } from "./lakebed-broker-client.js";
 import {
 	applyLocalBridgeUrlOverride,
 	createBridgeStationHost,
@@ -36,39 +28,47 @@ import {
 	probeLocalBridge,
 	provisionStationViaLocalBridge,
 } from "./local-bridge-client.js";
-import { browserWitRuntimeAvailable } from "./runtime/browser-station.js";
 import { shipOpenSaasViaTemporaryAccounts } from "./opensaas-temporary-ship.js";
-import { shipSwaghausViaTemporaryAccounts } from "./swaghaus-temporary-ship.js";
+import {
+	type BudgetPolicy,
+	type DeploymentRole,
+	type DeployPlan,
+	mergeBudgetPolicy,
+	type ResourceClass,
+	resolveDeployPlan,
+	type StationTarget,
+} from "./policy-planner.js";
+import {
+	isProviderTempId,
+	provisionProviderTempStation,
+} from "./provider-temp-client.js";
+import {
+	type BrowserWitStationHost,
+	browserWitRuntimeAvailable,
+	createBrowserWitStationHost,
+} from "./runtime/browser-station.js";
 import {
 	applyStationBrokerUrlOverride,
 	provisionCloudflareStationViaBroker,
 } from "./station-broker-client.js";
 import {
-	mergeBudgetPolicy,
-	resolveDeployPlan,
-	type BudgetPolicy,
-	type DeployPlan,
-	type DeploymentRole,
-	type ResourceClass,
-	type StationTarget,
-} from "./policy-planner.js";
-import {
-	createBrowserWitStationHost,
-	type BrowserWitStationHost,
-} from "./runtime/browser-station.js";
-import {
+	type DeployedStation,
 	emptyStationRegistry,
 	loadStationRegistry,
-	saveStationRegistry,
-	type DeployedStation,
 	type StationRegistry,
+	saveStationRegistry,
 } from "./station-registry.js";
+import { shipSwaghausViaTemporaryAccounts } from "./swaghaus-temporary-ship.js";
+import {
+	TARGET_CAPABILITY_PACKS,
+	type TargetCapabilityPack,
+} from "./target-capability-packs.js";
 import { composePoolDeploySource } from "./yard-deploy-source-contract.js";
 
-export { composePoolDeploySource } from "./yard-deploy-source-contract.js";
 export {
-	yardDeployByTarget,
+	composePoolDeploySource,
 	type YardDeploySource,
+	yardDeployByTarget,
 } from "./yard-deploy-source-contract.js";
 
 interface StationHostRuntime {
@@ -155,7 +155,8 @@ export function preferShipExampleId(
 	return catalog[0]?.id;
 }
 
-const packsByTarget: Readonly<Record<string, TargetCapabilityPack>> = TARGET_CAPABILITY_PACKS;
+const packsByTarget: Readonly<Record<string, TargetCapabilityPack>> =
+	TARGET_CAPABILITY_PACKS;
 
 let bridgeOnline = false;
 let witRuntimeReady: boolean | null = null;
@@ -179,15 +180,17 @@ export async function bootExamplesConsole(): Promise<void> {
 	applyStationBrokerUrlOverride(brokerOverride);
 
 	const response = await fetch(`${base}examples/index.json`);
-	if (!response.ok) throw new Error(`Examples catalog unavailable (${response.status})`);
+	if (!response.ok)
+		throw new Error(`Examples catalog unavailable (${response.status})`);
 	const catalog = parseExamplesCatalog(await response.json());
-	if (catalog.length === 0) throw new Error("Examples catalog is empty");
+	const [firstExample] = catalog;
+	if (!firstExample) throw new Error("Examples catalog is empty");
 
 	const health = await probeLocalBridge();
 	bridgeOnline = health.ok && health.docker;
 
-	const poolYards = catalog[0]!.topology.yards;
-	let current = catalog[0]!;
+	const poolYards = firstExample.topology.yards;
+	let current = firstExample;
 	let registry = loadStationRegistry(storage, homeStationId);
 	ui.stationId.textContent = registry.homeStationId;
 
@@ -195,11 +198,14 @@ export async function bootExamplesConsole(): Promise<void> {
 	let demoPreset: DemoPolicyPresetId = "local-only";
 	let appSelectedId: string | null = null;
 	let stageHostId: string | null = null;
-	let stationPlan = resolveStationDeployPlan(poolYards, poolSelected, demoPreset);
+	let stationPlan = resolveStationDeployPlan(
+		poolYards,
+		poolSelected,
+		demoPreset,
+	);
 	let live: LiveHost[] = [];
 	let busy = false;
-	const revokeAnonymousStations = () => {
-	};
+	const revokeAnonymousStations = () => {};
 
 	const selectedAppSet = () =>
 		appSelectedId ? new Set([appSelectedId]) : new Set<string>();
@@ -208,8 +214,8 @@ export async function bootExamplesConsole(): Promise<void> {
 		live.find((host) => host.stationId === stageHostId) ?? live[0] ?? null;
 
 	const shipExample = () => {
-		const id = appSelectedId ?? catalog[0]!.id;
-		return catalog.find((example) => example.id === id) ?? catalog[0]!;
+		const id = appSelectedId ?? firstExample.id;
+		return catalog.find((example) => example.id === id) ?? firstExample;
 	};
 
 	const paintPoolSource = () => {
@@ -258,19 +264,33 @@ export async function bootExamplesConsole(): Promise<void> {
 	};
 
 	const setStageView = (view: "preview" | "logs") => {
-		for (const button of root.querySelectorAll<HTMLButtonElement>("[data-view]")) {
-			button.setAttribute("aria-pressed", String(button.dataset.view === view));
+		for (const button of root.querySelectorAll<HTMLButtonElement>(
+			"[data-view]",
+		)) {
+			button.setAttribute(
+				"aria-selected",
+				String(button.dataset.view === view),
+			);
 		}
-		for (const panel of root.querySelectorAll<HTMLElement>("[data-view-panel]")) {
+		for (const panel of root.querySelectorAll<HTMLElement>(
+			"[data-view-panel]",
+		)) {
 			panel.hidden = panel.dataset.viewPanel !== view;
 		}
 	};
 
 	const setPoolView = (view: "policy" | "code") => {
-		for (const button of root.querySelectorAll<HTMLButtonElement>("[data-pool-view]")) {
-			button.setAttribute("aria-pressed", String(button.dataset.poolView === view));
+		for (const button of root.querySelectorAll<HTMLButtonElement>(
+			"[data-pool-view]",
+		)) {
+			button.setAttribute(
+				"aria-selected",
+				String(button.dataset.poolView === view),
+			);
 		}
-		for (const panel of root.querySelectorAll<HTMLElement>("[data-pool-panel]")) {
+		for (const panel of root.querySelectorAll<HTMLElement>(
+			"[data-pool-panel]",
+		)) {
 			panel.hidden = panel.dataset.poolPanel !== view;
 		}
 	};
@@ -325,8 +345,11 @@ export async function bootExamplesConsole(): Promise<void> {
 		const focus = shipExample();
 		current = focus;
 		const stationsReady = shipStationsReady(registry.stations.length);
-		const phase: "pool" | "ship" | "live" =
-			!stationsReady ? "pool" : live.length === 0 ? "ship" : "live";
+		const phase: "pool" | "ship" | "live" = !stationsReady
+			? "pool"
+			: live.length === 0
+				? "ship"
+				: "live";
 		ui.strip.dataset.phase = phase;
 		gateBoards(stationsReady, live.length > 0);
 		ui.stage.dataset.claimed = "false";
@@ -347,7 +370,9 @@ export async function bootExamplesConsole(): Promise<void> {
 		paintPoolSource();
 		paintShipSource();
 		paintClaimCodes(active);
-		const shipLead = root.querySelector<HTMLElement>('[data-board="ship"] .ex-board-lead');
+		const shipLead = root.querySelector<HTMLElement>(
+			'[data-board="ship"] .ex-board-lead',
+		);
 		if (shipLead) {
 			shipLead.textContent = stationsReady
 				? "Pick one app Bindle. Source stays on this board."
@@ -395,7 +420,12 @@ export async function bootExamplesConsole(): Promise<void> {
 				paintShipSource();
 				render();
 			});
-			renderAppsPolicy(ui.examplePolicy, catalog, selectedAppSet(), registry.stations);
+			renderAppsPolicy(
+				ui.examplePolicy,
+				catalog,
+				selectedAppSet(),
+				registry.stations,
+			);
 			renderClaimTerms(ui, catalog, appSelectedId);
 			ui.examplePlanLine.textContent = appsPlanSummary();
 			const example = appSelectedId
@@ -409,7 +439,7 @@ export async function bootExamplesConsole(): Promise<void> {
 			const witMissing = needsWit && witRuntimeReady === false;
 			ui.deployApps.disabled =
 				busy || !appSelectedId || shipSlots === 0 || witMissing;
-			ui.deployApps.firstElementChild!.textContent = witMissing
+			ui.deployAppsLabel.textContent = witMissing
 				? SHIP_RUNTIME_MISSING_LABEL
 				: appSelectedId
 					? `Deploy app (${shipSlots} host)`
@@ -427,7 +457,7 @@ export async function bootExamplesConsole(): Promise<void> {
 			renderClaimTerms(ui, catalog, null);
 			ui.examplePlanLine.textContent = SHIP_GATE_PLAN_LINE;
 			ui.deployApps.disabled = true;
-			ui.deployApps.firstElementChild!.textContent = SHIP_LOCKED_DEPLOY_LABEL;
+			ui.deployAppsLabel.textContent = SHIP_LOCKED_DEPLOY_LABEL;
 		}
 
 		renderPolicy(ui.stationPolicy, stationPlan);
@@ -439,7 +469,7 @@ export async function bootExamplesConsole(): Promise<void> {
 					? "Pick an app, then Deploy onto your stations."
 					: "Toggle Preview ↔ Logs. Claim URLs show above when issued.";
 		ui.deployStations.disabled = busy || stationPlan.provision.length === 0;
-		ui.deployStations.firstElementChild!.textContent = `Deploy stations (${stationPlan.provision.length})`;
+		ui.deployStationsLabel.textContent = `Deploy stations (${stationPlan.provision.length})`;
 
 		renderLiveSelect(ui, live, stageHostId);
 		const activePreview = activeStageHost();
@@ -460,7 +490,9 @@ export async function bootExamplesConsole(): Promise<void> {
 		render();
 	});
 
-	for (const button of root.querySelectorAll<HTMLButtonElement>("[data-view]")) {
+	for (const button of root.querySelectorAll<HTMLButtonElement>(
+		"[data-view]",
+	)) {
 		button.addEventListener("click", () => {
 			const view = button.dataset.view === "logs" ? "logs" : "preview";
 			const host = activeStageHost();
@@ -469,7 +501,9 @@ export async function bootExamplesConsole(): Promise<void> {
 		});
 	}
 
-	for (const button of root.querySelectorAll<HTMLButtonElement>("[data-pool-view]")) {
+	for (const button of root.querySelectorAll<HTMLButtonElement>(
+		"[data-pool-view]",
+	)) {
 		button.addEventListener("click", () => {
 			const view = button.dataset.poolView === "code" ? "code" : "policy";
 			setPoolView(view);
@@ -598,116 +632,116 @@ export async function bootExamplesConsole(): Promise<void> {
 				let claimUrl: string | undefined;
 				let expiresAt: string | undefined;
 				try {
-				if (target.id === "cloudflare") {
-					const provisioned = await provisionCloudflareStationViaBroker({
-						stationId,
-					});
-					endpointUrl = provisioned.stationUrl;
-					claimUrl = provisioned.claimUrl;
-					expiresAt = provisioned.expiresAt;
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ Cloudflare temporary Environment Station ${stationId}`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ stationUrl ${endpointUrl}`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
-					);
-				} else if (target.id === "lakebed") {
-					const provisioned = await provisionLakebedStationViaBroker({
-						stationId,
-						pageUrl: window.location.href,
-						basePath: base,
-					});
-					endpointUrl = provisioned.stationUrl;
-					claimUrl = provisioned.claimUrl;
-					expiresAt = provisioned.expiresAt;
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ Lakebed anonymous Environment Station ${stationId}`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ stationUrl ${endpointUrl}`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
-					);
-				} else if (!pack.canHostNow) {
-					await writeTerminal(
-						ui.terminal,
-						"skip",
-						`· fail-closed ${target.id}: ${pack.unavailableReason ?? "no temporary/agent provision"}`,
-					);
-					continue;
-				} else if (isProviderTempId(target.id)) {
-					const provisioned = await provisionProviderTempStation({
-						providerId: target.id,
-						stationId,
-						pageUrl: window.location.href,
-						basePath: base,
-					});
-					endpointUrl = provisioned.stationUrl;
-					claimUrl = provisioned.claimUrl;
-					expiresAt = provisioned.expiresAt;
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ temporary Environment Station ${stationId} · ${pack.label}`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ stationUrl ${endpointUrl}`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
-					);
-				} else if (isAnonSameOriginProvider(target.id)) {
-					const provisioned = await provisionAnonStationViaSameOrigin({
-						providerId: target.id,
-						stationId,
-						pageUrl: window.location.href,
-						basePath: base,
-					});
-					endpointUrl = provisioned.endpointUrl;
-					claimUrl = provisioned.claimUrl;
-					expiresAt = provisioned.expiresAt;
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ anonymous station ${stationId} · ${pack.label} (same-origin agent)`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ stationUrl ${endpointUrl}`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
-					);
-				} else {
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ local station ready ${stationId} · ${pack.label}`,
-					);
-				}
+					if (target.id === "cloudflare") {
+						const provisioned = await provisionCloudflareStationViaBroker({
+							stationId,
+						});
+						endpointUrl = provisioned.stationUrl;
+						claimUrl = provisioned.claimUrl;
+						expiresAt = provisioned.expiresAt;
+						await writeTerminal(
+							ui.terminal,
+							"success",
+							`✓ Cloudflare temporary Environment Station ${stationId}`,
+						);
+						await writeTerminal(
+							ui.terminal,
+							"system",
+							`→ stationUrl ${endpointUrl}`,
+						);
+						await writeTerminal(
+							ui.terminal,
+							"system",
+							`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
+						);
+					} else if (target.id === "lakebed") {
+						const provisioned = await provisionLakebedStationViaBroker({
+							stationId,
+							pageUrl: window.location.href,
+							basePath: base,
+						});
+						endpointUrl = provisioned.stationUrl;
+						claimUrl = provisioned.claimUrl;
+						expiresAt = provisioned.expiresAt;
+						await writeTerminal(
+							ui.terminal,
+							"success",
+							`✓ Lakebed anonymous Environment Station ${stationId}`,
+						);
+						await writeTerminal(
+							ui.terminal,
+							"system",
+							`→ stationUrl ${endpointUrl}`,
+						);
+						await writeTerminal(
+							ui.terminal,
+							"system",
+							`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
+						);
+					} else if (!pack.canHostNow) {
+						await writeTerminal(
+							ui.terminal,
+							"skip",
+							`· fail-closed ${target.id}: ${pack.unavailableReason ?? "no temporary/agent provision"}`,
+						);
+						continue;
+					} else if (isProviderTempId(target.id)) {
+						const provisioned = await provisionProviderTempStation({
+							providerId: target.id,
+							stationId,
+							pageUrl: window.location.href,
+							basePath: base,
+						});
+						endpointUrl = provisioned.stationUrl;
+						claimUrl = provisioned.claimUrl;
+						expiresAt = provisioned.expiresAt;
+						await writeTerminal(
+							ui.terminal,
+							"success",
+							`✓ temporary Environment Station ${stationId} · ${pack.label}`,
+						);
+						await writeTerminal(
+							ui.terminal,
+							"system",
+							`→ stationUrl ${endpointUrl}`,
+						);
+						await writeTerminal(
+							ui.terminal,
+							"system",
+							`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
+						);
+					} else if (isAnonSameOriginProvider(target.id)) {
+						const provisioned = await provisionAnonStationViaSameOrigin({
+							providerId: target.id,
+							stationId,
+							pageUrl: window.location.href,
+							basePath: base,
+						});
+						endpointUrl = provisioned.endpointUrl;
+						claimUrl = provisioned.claimUrl;
+						expiresAt = provisioned.expiresAt;
+						await writeTerminal(
+							ui.terminal,
+							"success",
+							`✓ anonymous station ${stationId} · ${pack.label} (same-origin agent)`,
+						);
+						await writeTerminal(
+							ui.terminal,
+							"system",
+							`→ stationUrl ${endpointUrl}`,
+						);
+						await writeTerminal(
+							ui.terminal,
+							"system",
+							`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
+						);
+					} else {
+						await writeTerminal(
+							ui.terminal,
+							"success",
+							`✓ local station ready ${stationId} · ${pack.label}`,
+						);
+					}
 				} catch (error) {
 					const fallback = await provisionStationFallback(target, stationId);
 					if (fallback === null) {
@@ -740,7 +774,10 @@ export async function bootExamplesConsole(): Promise<void> {
 					}),
 				);
 			}
-			registry = { homeStationId: registry.homeStationId, stations: nextStations };
+			registry = {
+				homeStationId: registry.homeStationId,
+				stations: nextStations,
+			};
 			persist();
 			const outcome = poolDeployOutcome(nextStations.length, failedTargetIds);
 			await writeTerminal(
@@ -803,7 +840,8 @@ export async function bootExamplesConsole(): Promise<void> {
 				plan.policy.maxConcurrent,
 				async ({ target, role }) => {
 					const station = registry.stations.find(
-						(entry) => entry.targetId === target.id && entry.yardId === target.yardId,
+						(entry) =>
+							entry.targetId === target.id && entry.yardId === target.yardId,
 					);
 					if (!station) {
 						throw new Error(`Selected station missing for target ${target.id}`);
@@ -820,7 +858,12 @@ export async function bootExamplesConsole(): Promise<void> {
 					const frame = createHostFrame(
 						`${example.title} on ${pack.label}`,
 						example.deployKind === "local-bridge"
-							? ["allow-scripts", "allow-same-origin", "allow-forms", "allow-popups"]
+							? [
+									"allow-scripts",
+									"allow-same-origin",
+									"allow-forms",
+									"allow-popups",
+								]
 							: [...HOST_SANDBOX_TOKENS],
 					);
 					ui.junctionNote.before(frame);
@@ -843,13 +886,13 @@ export async function bootExamplesConsole(): Promise<void> {
 							await writeTerminal(
 								ui.terminal,
 								"system",
-								`→ convexApp(${webApp!.root}) → Temporary Accounts (convex deploy in that root)`,
+								`→ convexApp(${webApp.root}) → Temporary Accounts (convex deploy in that root)`,
 							);
 							const deployed = await shipSwaghausViaTemporaryAccounts({
 								stationId: hostStationId,
 								pageUrl: window.location.href,
 								basePath: base,
-								root: webApp!.root,
+								root: webApp.root,
 							});
 							runtime = createBridgeStationHost(deployed.clientUrl);
 							hostClaimUrl = deployed.claimUrl;
@@ -869,13 +912,13 @@ export async function bootExamplesConsole(): Promise<void> {
 							await writeTerminal(
 								ui.terminal,
 								"system",
-								`→ waspApp(${webApp!.root}) → Temporary Accounts + Neon claimable db (zero keys)`,
+								`→ waspApp(${webApp.root}) → Temporary Accounts + Neon claimable db (zero keys)`,
 							);
 							const deployed = await shipOpenSaasViaTemporaryAccounts({
 								stationId: hostStationId,
 								pageUrl: window.location.href,
 								basePath: base,
-								root: webApp!.root,
+								root: webApp.root,
 							});
 							runtime = createBridgeStationHost(deployed.clientUrl);
 							hostClaimUrl = deployed.claimUrl;
@@ -895,7 +938,7 @@ export async function bootExamplesConsole(): Promise<void> {
 							await writeTerminal(
 								ui.terminal,
 								"system",
-								`→ waspApp(${webApp!.root}) → same-origin agent host target=${target.id}`,
+								`→ waspApp(${webApp.root}) → same-origin agent host target=${target.id}`,
 							);
 							const deployed = await shipOpenSaasViaSameOriginAnon({
 								providerId: target.id,
@@ -922,46 +965,46 @@ export async function bootExamplesConsole(): Promise<void> {
 								`${example.id}: Convex swaghaus Temporary self-host of official Convex OCI/binary is fail-closed under zero project API keys (see examples/convex-swaghaus/HOBO.md). Use Cloudflare Temporary ship path or HOBO_CONVEX_SWAGHAUS_MOCK=1.`,
 							);
 						} else {
-						const health = await probeLocalBridge();
-						bridgeOnline = health.ok;
-						if (!bridgeOnline) {
-							throw new Error(
-								health.remediation ??
-									"Local bridge required for Wasp OpenSaaS ship. Run: pnpm --filter @hobo/site run examples:bridge",
+							const health = await probeLocalBridge();
+							bridgeOnline = health.ok;
+							if (!bridgeOnline) {
+								throw new Error(
+									health.remediation ??
+										"Local bridge required for Wasp OpenSaaS ship. Run: pnpm --filter @hobo/site run examples:bridge",
+								);
+							}
+							const localDockerTarget =
+								target.id === "webernetes" || target.id === "lakebed";
+							if (localDockerTarget && !health.docker) {
+								throw new Error(
+									"Docker required for Webernetes/Lakebed Wasp OpenSaaS realization (Postgres OCI + wasp build). Install Docker or ship via Cloudflare Temporary Accounts.",
+								);
+							}
+							if (!isWaspWebApp) {
+								throw new Error(
+									`${example.id}: local bridge ship requires b.web(waspApp(root)) — container-only Bindles are not enough`,
+								);
+							}
+							await writeTerminal(
+								ui.terminal,
+								"system",
+								`→ bridge deploy waspApp(${webApp.root}) db=${containers.find((c) => c.name === "db")?.image ?? "external/camp"} target=${target.id}`,
 							);
-						}
-						const localDockerTarget =
-							target.id === "webernetes" || target.id === "lakebed";
-						if (localDockerTarget && !health.docker) {
-							throw new Error(
-								"Docker required for Webernetes/Lakebed Wasp OpenSaaS realization (Postgres OCI + wasp build). Install Docker or ship via Cloudflare Temporary Accounts.",
+							const deployed = await deployViaLocalBridge({
+								exampleId: example.id,
+								stationId: hostStationId,
+								targetId: target.id,
+								bindleWebApp: webApp,
+								bindleContainers: containers,
+							});
+							runtime = createBridgeStationHost(deployed.clientUrl);
+							frame.src = runtime.url;
+							frame.hidden = false;
+							await writeTerminal(
+								ui.terminal,
+								"success",
+								`✓ ${example.title} · ${pack.label} · ${deployed.clientUrl}`,
 							);
-						}
-						if (!isWaspWebApp) {
-							throw new Error(
-								`${example.id}: local bridge ship requires b.web(waspApp(root)) — container-only Bindles are not enough`,
-							);
-						}
-						await writeTerminal(
-							ui.terminal,
-							"system",
-							`→ bridge deploy waspApp(${webApp!.root}) db=${containers.find((c) => c.name === "db")?.image ?? "external/camp"} target=${target.id}`,
-						);
-						const deployed = await deployViaLocalBridge({
-							exampleId: example.id,
-							stationId: hostStationId,
-							targetId: target.id,
-							bindleWebApp: webApp!,
-							bindleContainers: containers,
-						});
-						runtime = createBridgeStationHost(deployed.clientUrl);
-						frame.src = runtime.url;
-						frame.hidden = false;
-						await writeTerminal(
-							ui.terminal,
-							"success",
-							`✓ ${example.title} · ${pack.label} · ${deployed.clientUrl}`,
-						);
 						}
 					} else {
 						await writeTerminal(
@@ -1093,7 +1136,9 @@ export function resolveExampleStationPlan(
 	return resolveDeployPlan(candidates, policy, [...deployableYards]);
 }
 
-function targetForYard(yard: Pick<ExampleYard, "id" | "targetId" | "providerId">): StationTarget {
+function targetForYard(
+	yard: Pick<ExampleYard, "id" | "targetId" | "providerId">,
+): StationTarget {
 	const pack = packFor(yard.targetId);
 	return {
 		id: yard.targetId,
@@ -1116,7 +1161,9 @@ export function targetPackCanHostNow(targetId: string): boolean {
 	return packFor(targetId).canHostNow;
 }
 
-export function defaultPoolTargetIds(yards: readonly ExampleYard[]): Set<string> {
+export function defaultPoolTargetIds(
+	yards: readonly ExampleYard[],
+): Set<string> {
 	return new Set(
 		yards
 			.filter((yard) => packFor(yard.targetId).canHostNow)
@@ -1133,7 +1180,9 @@ export type YardUiOption = {
 	readonly title: string;
 };
 
-export function buildYardUiOptions(yards: readonly ExampleYard[]): YardUiOption[] {
+export function buildYardUiOptions(
+	yards: readonly ExampleYard[],
+): YardUiOption[] {
 	const byTarget = new Map(yards.map((yard) => [yard.targetId, yard] as const));
 	const options: YardUiOption[] = [];
 	const consumed = new Set<string>();
@@ -1220,7 +1269,9 @@ export function defaultSelectedStationIds(
 ): Set<string> {
 	const allowed = deployableYardIds(example);
 	return new Set(
-		stations.filter((station) => allowed.has(station.yardId)).map((station) => station.id),
+		stations
+			.filter((station) => allowed.has(station.yardId))
+			.map((station) => station.id),
 	);
 }
 
@@ -1264,7 +1315,9 @@ function yardOptionHint(
 	const roles: string[] = [];
 	const skips: string[] = [];
 	for (const targetId of option.targetIds) {
-		const provision = plan.provision.find(({ target }) => target.id === targetId);
+		const provision = plan.provision.find(
+			({ target }) => target.id === targetId,
+		);
 		const skipped = plan.skipped.find(({ target }) => target.id === targetId);
 		if (provision) roles.push(provision.role);
 		else if (skipped) skips.push(skipped.reason);
@@ -1276,7 +1329,7 @@ function yardOptionHint(
 	if (roles.length > 0) {
 		const unique = [...new Set(roles)];
 		return {
-			hint: unique.length === 1 ? unique[0]! : unique.join(" + "),
+			hint: unique.join(" + "),
 			title: option.title,
 		};
 	}
@@ -1313,7 +1366,8 @@ function renderYardSelect(
 		picker?.querySelector<HTMLButtonElement>("[data-yard-trigger]") ?? null;
 	const summary =
 		picker?.querySelector<HTMLElement>("[data-yard-summary]") ?? null;
-	const allBtn = picker?.querySelector<HTMLButtonElement>("[data-yard-all]") ?? null;
+	const allBtn =
+		picker?.querySelector<HTMLButtonElement>("[data-yard-all]") ?? null;
 	const noneBtn =
 		picker?.querySelector<HTMLButtonElement>("[data-yard-none]") ?? null;
 
@@ -1407,7 +1461,9 @@ function renderYardSelect(
 			if (targetIds.length === 0) return;
 			const option: YardUiOption = {
 				id: button.dataset.yardOption,
-				label: button.querySelector(".ex-yard-label")?.textContent ?? button.dataset.yardOption,
+				label:
+					button.querySelector(".ex-yard-label")?.textContent ??
+					button.dataset.yardOption,
 				targetIds,
 				title: button.title,
 			};
@@ -1451,7 +1507,9 @@ function renderYardSelect(
 
 		select.addEventListener("change", () => {
 			const next = new Set(
-				[...select.selectedOptions].map((option) => option.value).filter(Boolean),
+				[...select.selectedOptions]
+					.map((option) => option.value)
+					.filter(Boolean),
 			);
 			const state = selectState._yardState ?? { previous: new Set<string>() };
 			const added = [...next].find((id) => !state.previous.has(id));
@@ -1485,7 +1543,8 @@ function renderStationSelect(
 			return option;
 		}),
 	);
-	if (stations.some((station) => station.id === current)) select.value = current;
+	if (stations.some((station) => station.id === current))
+		select.value = current;
 }
 
 function renderAppSelect(
@@ -1526,8 +1585,8 @@ function renderAppsPolicy(
 	selected: ReadonlySet<string>,
 	stations: readonly DeployedStation[],
 ) {
-	const apps = catalog.filter((example) => selected.has(example.id));
-	if (apps.length === 0) {
+	const app = catalog.find((example) => selected.has(example.id));
+	if (!app) {
 		container.replaceChildren();
 		const term = document.createElement("dt");
 		term.textContent = "app";
@@ -1536,7 +1595,6 @@ function renderAppsPolicy(
 		container.append(term, description);
 		return;
 	}
-	const app = apps[0]!;
 	const slots = resolveExampleStationPlan(app, stations).provision.length;
 	const fields: Array<[string, string]> = [
 		["app", app.title],
@@ -1587,7 +1645,9 @@ function renderClaimTerms(
 	ui.termsFold.hidden = false;
 	if (!best) {
 		ui.termsSummary.textContent = "— no shipped recipe covers this app yet";
-		ui.termsLead.textContent = `This app needs ${primitivesForExample(example).join(
+		ui.termsLead.textContent = `This app needs ${primitivesForExample(
+			example,
+		).join(
 			", ",
 		)}. No recipe in the catalog places all of them, so there are no claim terms to show.`;
 		ui.terms.replaceChildren();
@@ -1736,7 +1796,9 @@ function waitForStation(
 }
 
 function resetHostFrames(ui: ReturnType<typeof requiredElements>) {
-	for (const frame of document.querySelectorAll<HTMLIFrameElement>("[data-host-frame]")) {
+	for (const frame of document.querySelectorAll<HTMLIFrameElement>(
+		"[data-host-frame]",
+	)) {
 		frame.remove();
 	}
 	ui.hostTabs.replaceChildren();
@@ -1757,15 +1819,15 @@ export async function mapConcurrent<T, R>(
 	map: (value: T) => Promise<R>,
 ): Promise<R[]> {
 	const output: R[] = [];
-	let next = 0;
+	const queue = values.entries();
 	let failed = false;
 	let failure: unknown;
 	await Promise.all(
 		Array.from({ length: Math.min(concurrency, values.length) }, async () => {
-			while (!failed && next < values.length) {
-				const index = next++;
+			for (const [index, value] of queue) {
+				if (failed) break;
 				try {
-					output[index] = await map(values[index]!);
+					output[index] = await map(value);
 				} catch (error) {
 					failed = true;
 					failure = error;
@@ -1813,14 +1875,22 @@ export function resolveStageSourceFocusId(input: {
 	readonly activeLiveExampleId?: string | null;
 }): string {
 	if (input.activeLiveExampleId) return input.activeLiveExampleId;
-	return pickSourceFocusId(input.selected, input.sourceFocusId, input.fallbackId);
+	return pickSourceFocusId(
+		input.selected,
+		input.sourceFocusId,
+		input.fallbackId,
+	);
 }
 
 function policyCommand(plan: DeployPlan): string {
 	return `→ policy redundancy=${plan.policy.redundancy} maxReplicas=${plan.policy.maxReplicas} pool=[${plan.policy.resourcePool.join(",")}] routing=${plan.policy.routing} spendCap=$${plan.policy.monthlySpendCapUsd}`;
 }
 
-async function writeTerminal(container: HTMLElement, kind: string, text: string) {
+async function writeTerminal(
+	container: HTMLElement,
+	kind: string,
+	text: string,
+) {
 	container.append(line(kind, text));
 	container.scrollTop = container.scrollHeight;
 	await new Promise((resolve) => window.setTimeout(resolve, 90));
@@ -1831,6 +1901,21 @@ function line(kind: string, text: string) {
 	item.className = kind;
 	item.textContent = text;
 	return item;
+}
+
+function externalLinkSlot(slot: HTMLElement): HTMLAnchorElement;
+function externalLinkSlot(slot: HTMLElement | null): HTMLAnchorElement | null;
+function externalLinkSlot(slot: HTMLElement | null): HTMLAnchorElement | null {
+	if (!slot) return null;
+	const anchor = document.createElement("a");
+	anchor.className = slot.className;
+	Object.assign(anchor.dataset, slot.dataset);
+	anchor.rel = "noopener";
+	anchor.target = "_blank";
+	anchor.hidden = true;
+	anchor.textContent = slot.textContent;
+	slot.replaceWith(anchor);
+	return anchor;
 }
 
 function requiredElements(root: HTMLElement) {
@@ -1846,7 +1931,9 @@ function requiredElements(root: HTMLElement) {
 		hostTabs: get<HTMLElement>("[data-host-tabs]"),
 		hostEmpty: get<HTMLElement>("[data-host-empty]"),
 		emptyTitle: get<HTMLElement>("[data-empty-title]"),
-		openPreview: root.querySelector<HTMLAnchorElement>("[data-open-preview]"),
+		openPreview: externalLinkSlot(
+			root.querySelector<HTMLElement>("[data-open-preview]"),
+		),
 		provisionPreview: get<HTMLElement>("[data-provision-preview]"),
 		junctionNote: get<HTMLElement>("[data-junction-note]"),
 		poolSourcePath: get<HTMLElement>("[data-pool-source-path]"),
@@ -1854,7 +1941,7 @@ function requiredElements(root: HTMLElement) {
 		shipSourcePath: get<HTMLElement>("[data-ship-source-path]"),
 		shipSource: get<HTMLElement>("[data-ship-source]"),
 		claimCodes: get<HTMLElement>("[data-claim-codes]"),
-		claimUrl: get<HTMLAnchorElement>("[data-claim-url]"),
+		claimUrl: externalLinkSlot(get<HTMLElement>("[data-claim-url]")),
 		claimMissing: get<HTMLElement>("[data-claim-missing]"),
 		stationId: get<HTMLElement>("[data-station-id]"),
 		yardSelect: get<HTMLSelectElement>("[data-yard-select]"),
@@ -1862,6 +1949,7 @@ function requiredElements(root: HTMLElement) {
 		stationPolicy: get<HTMLElement>("[data-station-policy]"),
 		stationPlanLine: get<HTMLElement>("[data-station-plan-line]"),
 		deployStations: get<HTMLButtonElement>("[data-deploy-stations]"),
+		deployStationsLabel: get<HTMLElement>("[data-deploy-stations] > *"),
 		stationSelect: get<HTMLSelectElement>("[data-station-select]"),
 		removeStation: get<HTMLButtonElement>("[data-remove-station]"),
 		clearStations: get<HTMLButtonElement>("[data-clear-stations]"),
@@ -1873,6 +1961,7 @@ function requiredElements(root: HTMLElement) {
 		termsLead: get<HTMLElement>("[data-terms-lead]"),
 		terms: get<HTMLElement>("[data-terms]"),
 		deployApps: get<HTMLButtonElement>("[data-deploy-apps]"),
+		deployAppsLabel: get<HTMLElement>("[data-deploy-apps] > *"),
 		deployState: get<HTMLElement>("[data-deploy-state]"),
 		terminal: get<HTMLElement>("[data-terminal]"),
 		liveSelect: get<HTMLSelectElement>("[data-live-select]"),
@@ -1880,4 +1969,9 @@ function requiredElements(root: HTMLElement) {
 	};
 }
 
-export type { BudgetPolicy, DeployedStation, StationRegistry, BrowserWitStationHost };
+export type {
+	BrowserWitStationHost,
+	BudgetPolicy,
+	DeployedStation,
+	StationRegistry,
+};

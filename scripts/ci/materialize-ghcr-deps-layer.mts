@@ -14,6 +14,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	type Stats,
 	symlinkSync,
 	unlinkSync,
 	writeSync,
@@ -21,7 +22,7 @@ import {
 import { access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { Readable } from "node:stream";
+import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { createGunzip, createZstdDecompress } from "node:zlib";
@@ -478,7 +479,7 @@ function rejectSymlinkedAncestor(payload: string, relative: string): void {
 	let current = payload;
 	for (let index = 0; index < parts.length - 1; index += 1) {
 		current = join(current, parts[index] ?? "");
-		let stat;
+		let stat: Stats;
 		try {
 			stat = lstatSync(current);
 		} catch (error) {

@@ -356,9 +356,11 @@ function isTemporary(node: ts.Expression, names: ReadonlySet<string>): boolean {
 	}
 	if (isPlus(inner)) {
 		const [head, ...rest] = operands(inner);
+		if (head === undefined)
+			throw new Error("a + expression must have at least one operand");
 		return (
 			!rest.some((operand) => climbs(literal(operand) ?? "")) &&
-			isTemporary(head!, names)
+			isTemporary(head, names)
 		);
 	}
 	if (!ts.isCallExpression(inner)) return false;
@@ -490,7 +492,9 @@ export function readModule(source: string, fileName: string): ModuleFacts {
 		)
 			if (isPlus(up)) chain = up;
 		if (chain === undefined || !isPlus(chain)) return false;
-		const head = operands(chain)[0]!;
+		const head = operands(chain)[0];
+		if (head === undefined)
+			throw new Error("a + expression must have at least one operand");
 		return head !== node && isTemporary(head, temporary);
 	};
 	const piece = (expression: ts.Expression) => {

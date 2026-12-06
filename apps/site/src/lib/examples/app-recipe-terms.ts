@@ -20,8 +20,8 @@ import {
 	summarizeTerms,
 } from "./recipe-terms.js";
 
-export { formatDeadline, summarizeTerms };
 export type { RecipeTerm };
+export { formatDeadline, summarizeTerms };
 
 /**
  * The Bindle primitives an example declares.

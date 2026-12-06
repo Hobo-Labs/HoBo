@@ -1,13 +1,12 @@
-import { type DailyStats } from "wasp/entities";
-import { type CalculateDailyStatsJob } from "wasp/server/jobs";
+import type { DailyStats } from "wasp/entities";
+import type { CalculateDailyStatsJob } from "wasp/server/jobs";
+import { paymentProcessor } from "../payment/paymentProcessor";
+import { SubscriptionStatus } from "../payment/plans";
 import {
   getDailyPageViews,
   getSources,
 } from "./providers/plausibleAnalyticsUtils";
 import { visitorCountFromProvider } from "./visitorCount";
-
-import { paymentProcessor } from "../payment/paymentProcessor";
-import { SubscriptionStatus } from "../payment/plans";
 
 export type DailyStatsProps = {
   dailyStats?: DailyStats;
@@ -97,7 +96,9 @@ export const calculateDailyStatsJob: CalculateDailyStatsJob<
       try {
         visitors = visitorCountFromProvider(source.visitors);
       } catch (cause) {
-        throw new Error(`Invalid visitor count for ${source.source}`, { cause });
+        throw new Error(`Invalid visitor count for ${source.source}`, {
+          cause,
+        });
       }
       await context.entities.PageViewSource.upsert({
         where: {

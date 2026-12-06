@@ -10,12 +10,12 @@ import {
 	PROBE_REFRESH_SECONDS,
 	probeIsStale,
 	STRANDED_AFTER_SECONDS,
+	SWEEP_WINDOW_SECONDS,
 	type SweptRun,
 	strandedRuns,
+	sweepsThisWindow,
 	sweptLabels,
 	sweptRuns,
-	SWEEP_WINDOW_SECONDS,
-	sweepsThisWindow,
 } from "../ci/reroute-stranded.mts";
 import type { SeenJob } from "../ci/route-runner.mts";
 

@@ -200,11 +200,13 @@ function sectionFor(markdown: string, heading: string) {
 }
 
 function importedBindingName(specifier: string) {
-	return specifier
-		.trim()
-		.replace(/^type\s+/, "")
-		.split(/\s+as\s+/i)[0]!
-		.trim();
+	return (
+		specifier
+			.trim()
+			.replace(/^type\s+/, "")
+			.split(/\s+as\s+/i)[0]
+			?.trim() ?? ""
+	);
 }
 
 function validateContractDoc() {
@@ -334,11 +336,12 @@ function validateImportOwners() {
 		const relativePath = path.relative(root, filePath);
 		const markdown = read(filePath);
 		for (const match of markdown.matchAll(importPattern)) {
-			const specifiers = match[1]!
+			const [, specifierList, packageName] = match;
+			if (specifierList === undefined || packageName === undefined) continue;
+			const specifiers = specifierList
 				.split(",")
 				.map((specifier) => specifier.trim())
 				.filter(Boolean);
-			const packageName = match[2]!;
 
 			for (const specifier of specifiers) {
 				const bindingName = importedBindingName(specifier);

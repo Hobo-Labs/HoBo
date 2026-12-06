@@ -3750,8 +3750,8 @@ console.log("changed classifier set GITHUB_ENV");
 		const run = await fixture(true, false, [], (files) => {
 			const path = ".github/workflows/hobo-ci.yml";
 			files[path] = (files[path] ?? "").replace(
-				"run: pnpm run lint:code",
-				'run: cat "$RUNNER_TEMP/impact-plan.json" && pnpm run lint:code',
+				"run: pnpm run lint:all",
+				'run: cat "$RUNNER_TEMP/impact-plan.json" && pnpm run lint:all',
 			);
 		});
 		const result = run.command();

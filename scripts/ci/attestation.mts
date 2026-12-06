@@ -77,8 +77,8 @@ export const NEEDS_CONTAINER_ENGINE: readonly CoveredJob[] = [
 	"workspace_tests",
 ];
 
-export const SHADOW_WORKFLOW_BLOB = "8c0dd6d41f9deb69676243cfa33512b0f42372d9";
-export const SHADOW_PLAN_BLOB = "a6a733338ceb8ef0a9c0326d6dd2ff5d89f64225";
+export const SHADOW_WORKFLOW_BLOB = "b58bdcbc08cf5a309c20dfc66cc0980107ad70ff";
+export const SHADOW_PLAN_BLOB = "72dcfd473223d449c6f92b26f2924fba79e38f7b";
 export const SHADOW_WORKFLOW_PATH = ".github/workflows/hobo-ci.yml";
 export const SHADOW_PLAN_PATH = "scripts/ci/attested-jobs.json";
 export const SHADOW_REQUIRED_PATHS = [
@@ -692,8 +692,7 @@ export function verifyAttestation(input: {
 	);
 	const scripts = results.get("scripts-tests");
 	if (
-		!scripts ||
-		scripts.executionMode !== "each-step-v1" ||
+		scripts?.executionMode !== "each-step-v1" ||
 		(event === "merge_group" && statement.testedCommit !== input.head) ||
 		(scripts.eventChecks?.[event] ?? 0) < 4 ||
 		scripts.commands <

@@ -140,7 +140,7 @@ const PROBE_LOCAL_GATE = [
 function lintProbeWorkflow(errors: string[], text: string): void {
 	const lines = text.split("\n");
 	const jobsIndex = lines.indexOf("jobs:");
-	if (/^  (?:workflow_run|pull_request_target|pull_request):/m.test(text))
+	if (/^ {2}(?:workflow_run|pull_request_target|pull_request):/m.test(text))
 		errors.push(
 			`${probeFile}: probe must run on a schedule or workflow_dispatch, never per pull request or workflow run`,
 		);
@@ -493,7 +493,7 @@ function isAlwaysHostedJob(
 				/^\s*-?\s*run: node scripts\/ci\/pr-supersession\.mts$/.test(line),
 			)
 		);
-	const stepsAt = block.findIndex((line) => line === "    steps:");
+	const stepsAt = block.indexOf("    steps:");
 	const header = block.slice(0, stepsAt === -1 ? block.length : stepsAt);
 	const gateIf = header.join("\n");
 	return (
@@ -503,10 +503,7 @@ function isAlwaysHostedJob(
 }
 
 function needsJob(block: readonly string[], job: string): boolean {
-	const header = block.slice(
-		0,
-		block.findIndex((line) => line === "    steps:"),
-	);
+	const header = block.slice(0, block.indexOf("    steps:"));
 	const at = header.findIndex((line) => line.startsWith("    needs:"));
 	if (at === -1) return false;
 	const list = header
@@ -577,7 +574,7 @@ function lintAttestedSkips(
 	line: number,
 ): void {
 	const jobId = /^ {2}([A-Za-z0-9_-]+):$/.exec(jobLine)?.[1] ?? "";
-	const stepsAt = block.findIndex((entry) => entry === "    steps:");
+	const stepsAt = block.indexOf("    steps:");
 	const header = block.slice(0, stepsAt === -1 ? block.length : stepsAt);
 	const body = stepsAt === -1 ? [] : block.slice(stepsAt);
 	if (jobId === "route") {
@@ -957,7 +954,7 @@ function pullRequestTypesFromNode(
 }
 
 function extractJobLevelIf(block: readonly string[]): string | undefined {
-	const stepsAt = block.findIndex((line) => line === "    steps:");
+	const stepsAt = block.indexOf("    steps:");
 	const header = block.slice(0, stepsAt === -1 ? block.length : stepsAt);
 	const ifAt = header.findIndex((line) => line.startsWith("    if:"));
 	if (ifAt === -1) return undefined;
@@ -966,7 +963,7 @@ function extractJobLevelIf(block: readonly string[]): string | undefined {
 	if (/^\s*if:\s*>-/.test(first)) {
 		for (let index = ifAt + 1; index < header.length; index += 1) {
 			const line = header[index] ?? "";
-			if (/^    [A-Za-z0-9_-]+:/.test(line)) break;
+			if (/^ {4}[A-Za-z0-9_-]+:/.test(line)) break;
 			if (line.startsWith("      ")) lines.push(line);
 		}
 	}
@@ -1064,11 +1061,11 @@ function lintPullRequestDraftPolicy(
 	}
 
 	const lines = text.split(/\r?\n/);
-	const jobsIndex = lines.findIndex((line) => line === "jobs:");
+	const jobsIndex = lines.indexOf("jobs:");
 	if (jobsIndex === -1) return;
 	const jobIds = lines
 		.slice(jobsIndex + 1)
-		.filter((line) => /^  [A-Za-z0-9_-]+:$/.test(line))
+		.filter((line) => /^ {2}[A-Za-z0-9_-]+:$/.test(line))
 		.map((line) => line.slice(2, -1));
 	const gateJobs = draftGateEntryJobs(file, jobIds);
 	if (gateJobs.length === 0) {
@@ -1083,7 +1080,7 @@ function lintPullRequestDraftPolicy(
 		);
 		if (start === -1) continue;
 		const nextJob = lines.findIndex(
-			(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/.test(line),
+			(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 		);
 		const block = lines.slice(start, nextJob === -1 ? lines.length : nextJob);
 		if (!jobLevelIfHasRequiredDraftGate(file, jobId, block)) {
@@ -1097,11 +1094,11 @@ function lintPullRequestDraftPolicy(
 			(line, index) => index > jobsIndex && line === `  ${jobId}:`,
 		);
 		const nextJob = lines.findIndex(
-			(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/.test(line),
+			(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 		);
 		const block = lines.slice(start, nextJob === -1 ? lines.length : nextJob);
 		const condition = extractJobLevelIf(block);
-		const hasNeeds = block.some((line) => /^    needs:\s*/.test(line));
+		const hasNeeds = block.some((line) => /^ {4}needs:\s*/.test(line));
 		if (
 			hasNeeds &&
 			!(
@@ -1300,7 +1297,7 @@ function lintWorkflowYaml(
 	if (file === providerLedgerFile && !requireDisabledJobs)
 		lintProviderLedgerWorkflow(errors, text);
 	const lines = text.split(/\r?\n/);
-	const jobsIndex = lines.findIndex((line) => line === "jobs:");
+	const jobsIndex = lines.indexOf("jobs:");
 	if (jobsIndex === -1) {
 		errors.push(`${file}: missing jobs section`);
 		return;

@@ -25,7 +25,7 @@ import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { type Browser, chromium } from "playwright";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2)
@@ -74,7 +74,9 @@ function serve(dist: string, port: number): Promise<http.Server> {
 		});
 		res.end(readFileSync(file));
 	});
-	return new Promise((ok) => server.listen(port, "127.0.0.1", () => ok(server)));
+	return new Promise((ok) =>
+		server.listen(port, "127.0.0.1", () => ok(server)),
+	);
 }
 
 const failures: string[] = [];
@@ -102,13 +104,18 @@ check("catalog: has entries", catalog.length >= 4, `${catalog.length} apps`);
 check(
 	"catalog: hello-world ships real Bindle source",
 	catalog.some(
-		(entry) => entry.id === "hello-world" && entry.source.includes("@hobo/bindles"),
+		(entry) =>
+			entry.id === "hello-world" && entry.source.includes("@hobo/bindles"),
 	),
 );
 
-const manifestRes = await fetch(`${origin}/HoBo/examples/runtime/manifest.json`);
+const manifestRes = await fetch(
+	`${origin}/HoBo/examples/runtime/manifest.json`,
+);
 if (STRIPPED) {
-	console.log("· runtime: HOBO_PAGES_STRIP_WIT=1 — skipping runtime + browser flow");
+	console.log(
+		"· runtime: HOBO_PAGES_STRIP_WIT=1 — skipping runtime + browser flow",
+	);
 } else {
 	check("runtime: manifest.json ships", manifestRes.ok);
 	if (manifestRes.ok) {
@@ -120,7 +127,8 @@ if (STRIPPED) {
 			const res = await fetch(`${origin}/HoBo/examples/runtime/${asset}`, {
 				method: "HEAD",
 			});
-			if (!res.ok) check(`runtime: asset ${asset} ships`, false, `HTTP ${res.status}`);
+			if (!res.ok)
+				check(`runtime: asset ${asset} ships`, false, `HTTP ${res.status}`);
 		}
 		check("runtime: all manifest assets ship", failures.length === 0);
 	}
@@ -128,9 +136,7 @@ if (STRIPPED) {
 	let browser: Browser | null = null;
 	try {
 		const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
-		browser = await chromium.launch(
-			executablePath ? { executablePath } : {},
-		);
+		browser = await chromium.launch(executablePath ? { executablePath } : {});
 		const page = await browser.newPage();
 		page.setDefaultTimeout(180_000);
 		const pageErrors: string[] = [];
@@ -149,10 +155,9 @@ if (STRIPPED) {
 			const state = document.querySelector("[data-deploy-state]")?.textContent;
 			return state === "stations-ready" || state === "failed";
 		});
-		const poolState = await page
-			.locator("[data-deploy-state]")
-			.textContent();
-		const terminal = (await page.locator("[data-terminal]").textContent()) ?? "";
+		const poolState = await page.locator("[data-deploy-state]").textContent();
+		const terminal =
+			(await page.locator("[data-terminal]").textContent()) ?? "";
 		check(
 			"pool: stations provision on a static host",
 			poolState === "stations-ready",
@@ -167,7 +172,8 @@ if (STRIPPED) {
 		const deployApps = page.locator("[data-deploy-apps]");
 		await page.waitForFunction(
 			() =>
-				!document.querySelector<HTMLButtonElement>("[data-deploy-apps]")?.disabled,
+				!document.querySelector<HTMLButtonElement>("[data-deploy-apps]")
+					?.disabled,
 		);
 		await deployApps.click();
 		await page.waitForFunction(() => {
@@ -194,7 +200,9 @@ if (STRIPPED) {
 
 server.close();
 if (failures.length > 0) {
-	console.error(`\n${failures.length} check(s) failed — do not publish this dist.`);
+	console.error(
+		`\n${failures.length} check(s) failed — do not publish this dist.`,
+	);
 	process.exit(1);
 }
 console.log("\ndist verified: the Examples console works as deployed.");

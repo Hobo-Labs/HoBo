@@ -28,7 +28,11 @@ function importSpecifiers(source: string): readonly string[] {
 		...source.matchAll(
 			/^import\s+(?:type\s+)?[\s\w{},*]*\s+from\s+["']([^"']+)["']/gm,
 		),
-	].map((match) => match[1]!);
+	].map((match) => {
+		const specifier = match[1];
+		assert.ok(specifier, `import without specifier: ${match[0]}`);
+		return specifier;
+	});
 }
 
 const root = join(import.meta.dirname, "..", "..");

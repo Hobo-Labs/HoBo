@@ -9,7 +9,7 @@
  * a pack that declares `persistence.requirement === "required"` cannot produce a
  * configuration at all without a storage binding for every declared volume.
  */
-import { type SecretRef } from "@hobo/manifest-bindings";
+import type { SecretRef } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
 
 import { PackError } from "./errors.js";

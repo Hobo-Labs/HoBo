@@ -230,13 +230,13 @@ export function readWorkspace(
 ): Workspace {
 	const globs = workspaceGlobs(root);
 	const listed = new Set(files);
-	const found: { dir: string; manifest: Manifest }[] = [];
+	const found: { dir: string; manifest: Manifest; name: string }[] = [];
 	for (const file of files) {
 		if (!file.endsWith("/package.json")) continue;
 		const dir = file.slice(0, -"/package.json".length);
 		if (!globs.some((glob) => matches(glob, dir))) continue;
 		const manifest = readJson<Manifest>(join(root, file));
-		if (manifest?.name) found.push({ dir, manifest });
+		if (manifest?.name) found.push({ dir, manifest, name: manifest.name });
 	}
 	const workspaceYaml = readText(join(root, "pnpm-workspace.yaml")) ?? "";
 	const unmodelled: Unmodelled[] = [];
@@ -256,12 +256,12 @@ export function readWorkspace(
 		npmrc: readText(join(root, ".npmrc")),
 		workspaceYaml,
 	});
-	const names = new Set(found.map((item) => item.manifest.name!));
-	const atDir = new Map(found.map((item) => [item.dir, item.manifest.name!]));
+	const names = new Set(found.map((item) => item.name));
+	const atDir = new Map(found.map((item) => [item.dir, item.name]));
 	const versions = new Map(
-		found.map((item) => [item.manifest.name!, item.manifest.version]),
+		found.map((item) => [item.name, item.manifest.version]),
 	);
-	const packages = found.map(({ dir, manifest }): WorkspacePackage => {
+	const packages = found.map(({ dir, manifest, name }): WorkspacePackage => {
 		const index: WorkspaceIndex = {
 			byName: (name) => (names.has(name) ? name : undefined),
 			versionOf: (name) => versions.get(name),
@@ -297,7 +297,7 @@ export function readWorkspace(
 				else if (names.has(key)) unordered.set(key, ordered.reason);
 			}
 		return {
-			name: manifest.name!,
+			name,
 			dir,
 			build: manifest.scripts?.build,
 			scripts: new Set(Object.keys(manifest.scripts ?? {})),
@@ -321,7 +321,7 @@ export function readWorkspace(
 function isTestFile(path: string): boolean {
 	if (!SOURCE.test(path) || path.endsWith(".d.ts")) return false;
 	const parts = path.split("/");
-	const name = parts.at(-1)!;
+	const name = parts.at(-1) ?? "";
 	return (
 		(parts.length === 1 && VITEST_CONFIG.test(name)) ||
 		TEST_NAME.test(name) ||
@@ -395,7 +395,7 @@ function buildProjects(build: string | undefined): string[] {
 		...(build ?? "").matchAll(
 			/(?:^|\s)(?:-p|--project|-b|--build)\s+([^\s&|;-][^\s&|;]*)/gu,
 		),
-	].map((match) => match[1]!);
+	].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
 	return named.length > 0 ? named : ["tsconfig.json"];
 }
 
@@ -555,9 +555,14 @@ export function scanTestWorkspaceDeps(
 		if (!tasks.has(key)) tasks.set(key, { pkg, task });
 		return key;
 	};
+	const taskOf = (key: string) => {
+		const entry = tasks.get(key);
+		if (entry === undefined) throw new Error(`unknown task key ${key}`);
+		return entry;
+	};
 	const carries = (key: string, file: string, typeOnly: boolean) => {
 		if (!typeOnly) return true;
-		const pkg = tasks.get(key)!.pkg;
+		const pkg = taskOf(key).pkg;
 		return owner(file) === pkg && compiled(pkg, file);
 	};
 	const running = new Map<string, Set<string>>();
@@ -570,9 +575,10 @@ export function scanTestWorkspaceDeps(
 			running.set(file, new Set(own.map((task) => id(pkg, task))));
 	}
 	const queue = [...running.keys()];
-	while (queue.length > 0) {
-		const file = queue.pop()!;
-		const loading = running.get(file)!;
+	for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+		const loading = running.get(file);
+		if (loading === undefined)
+			throw new Error(`queued file ${file} has no running tasks`);
 		for (const { specifier, typeOnly } of specifiersOf(file)) {
 			if (!isRelative(specifier)) continue;
 			const landed = reach(file, specifier);
@@ -598,13 +604,15 @@ export function scanTestWorkspaceDeps(
 			} else {
 				const parts = specifier.split("/");
 				target = byName.get(
-					specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0]!,
+					specifier.startsWith("@")
+						? parts.slice(0, 2).join("/")
+						: (parts[0] ?? ""),
 				);
 			}
 			if (target === undefined) continue;
 			const needed = graph.needsBuilt(target.name);
 			for (const key of loading) {
-				const { pkg, task } = tasks.get(key)!;
+				const { pkg, task } = taskOf(key);
 				if (target === pkg) continue;
 				const built = graph.buildsBefore(pkg.name, task);
 				if (needed.every((name) => built.has(name))) continue;
@@ -664,7 +672,7 @@ export function scanTestWorkspaceDeps(
 			continue;
 		const entry = declared.get(file);
 		for (const key of loading) {
-			const { pkg, task } = tasks.get(key)!;
+			const { pkg, task } = taskOf(key);
 			const others = [...named].filter(([name]) => name !== pkg.name);
 			const stubbed = [...stubs.named].filter(([name]) => name !== pkg.name);
 			const real = others.length > 0 || computed !== undefined;
@@ -755,7 +763,7 @@ export function scanTestWorkspaceDeps(
 				`"${from}" reaches ${name} ("${shownPath(text)}"), and its entry does not name "${name}#build"`,
 			);
 		const loaders = new Set(
-			[...(running.get(from) ?? [])].map((key) => tasks.get(key)!.pkg.name),
+			[...(running.get(from) ?? [])].map((key) => taskOf(key).pkg.name),
 		);
 		if (loaders.size === 0) loaders.add(owner(from)?.name ?? "");
 		if (
@@ -790,7 +798,8 @@ export function scanTestWorkspaceDeps(
 					? []
 					: ["a package it names by a computed segment"]),
 			];
-			const text = names.length > 0 ? named.get(names[0]!) : computed;
+			const first = names[0];
+			const text = first !== undefined ? named.get(first) : computed;
 			return {
 				file,
 				reason: `reaches ${reached.join(", ")} at run time through a path it assembles ("${shownPath(text ?? "")}"), which this check cannot follow; declare what it needs in ${RUNTIME_REACHES_FILE}`,
@@ -847,10 +856,10 @@ if (
 ) {
 	const args = process.argv.slice(2);
 	const rootArg = args.indexOf("--root");
-	const root =
-		rootArg >= 0 && args[rootArg + 1]
-			? resolve(args[rootArg + 1]!)
-			: join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+	const rootValue = rootArg >= 0 ? args[rootArg + 1] : undefined;
+	const root = rootValue
+		? resolve(rootValue)
+		: join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 	const strict = args.includes("--strict") || inCi(process.env.CI);
 	const { violations, unmodelled, stale, skipped } =
 		scanTestWorkspaceDeps(root);

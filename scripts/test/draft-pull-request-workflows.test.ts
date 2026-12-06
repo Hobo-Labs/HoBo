@@ -10,7 +10,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { evaluateExpression } from "../ci/attested-jobs.mts";
 import {
 	ALLOWLISTED_EXTRA_PULL_REQUEST_TYPES,
 	CANONICAL_ENTRY_JOB_DRAFT_IF,
@@ -22,6 +21,7 @@ import {
 	REQUIRED_JOB_DRAFT_IF_MESSAGE,
 	REQUIRED_PULL_REQUEST_TYPES,
 } from "../checks/lint-actions.ts";
+import { evaluateExpression } from "../ci/attested-jobs.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -64,14 +64,14 @@ function workflowsWithPullRequest(): string[] {
 
 function jobBlockFromText(text: string, jobId: string): string[] {
 	const lines = text.split(/\r?\n/);
-	const jobsIndex = lines.findIndex((line) => line === "jobs:");
+	const jobsIndex = lines.indexOf("jobs:");
 	assert.notEqual(jobsIndex, -1);
 	const start = lines.findIndex(
 		(line, index) => index > jobsIndex && line === `  ${jobId}:`,
 	);
 	assert.notEqual(start, -1);
 	const nextJob = lines.findIndex(
-		(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/.test(line),
+		(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 	);
 	return lines.slice(start, nextJob === -1 ? lines.length : nextJob);
 }
@@ -157,11 +157,11 @@ describe("draft pull request CI policy", () => {
 	it("schedules zero HoBo CI Fabric jobs for draft pull_request events", () => {
 		const text = readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8");
 		const lines = text.split(/\r?\n/);
-		const jobsIndex = lines.findIndex((line) => line === "jobs:");
+		const jobsIndex = lines.indexOf("jobs:");
 		assert.notEqual(jobsIndex, -1);
 		const jobIds = lines
 			.slice(jobsIndex + 1)
-			.filter((line) => /^  [A-Za-z0-9_-]+:$/.test(line))
+			.filter((line) => /^ {2}[A-Za-z0-9_-]+:$/.test(line))
 			.map((line) => line.slice(2, -1));
 		const values = new Map<string, string | boolean>([
 			["github.event_name", "pull_request"],
@@ -409,11 +409,11 @@ describe("draft pull request CI policy", () => {
 				);
 			}
 			const lines = text.split(/\r?\n/);
-			const jobsIndex = lines.findIndex((line) => line === "jobs:");
+			const jobsIndex = lines.indexOf("jobs:");
 			assert.notEqual(jobsIndex, -1, `${file} must declare jobs`);
 			const jobIds = lines
 				.slice(jobsIndex + 1)
-				.filter((line) => /^  [A-Za-z0-9_-]+:$/.test(line))
+				.filter((line) => /^ {2}[A-Za-z0-9_-]+:$/.test(line))
 				.map((line) => line.slice(2, -1));
 			for (const jobId of draftGateEntryJobs(file, jobIds)) {
 				const block = jobBlockFromText(text, jobId);

@@ -3,25 +3,19 @@
  * Default: HTTP Instant Lane (`POST /api/deployments`) — no CLI.
  * Opt-in CLI: `HOBO_OPENPOUCH_TRANSPORT=cli` → `npx openpouch deploy`.
  */
+
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
 	isJsonObject,
 	isJsonString,
-	parseJsonTree,
 	type JsonObject,
 	type JsonValue,
+	parseJsonTree,
 } from "../src/lib/json-inspect.js";
-import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import {
-	cp,
-	mkdir,
-	mkdtemp,
-	readFile,
-	rm,
-	writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 
 import { provisionOpenpouchHttp } from "./anon-container-hosts/openpouch-http.mts";
 
@@ -90,10 +84,7 @@ export async function stageOpenSaasAnonServerBundle(
 	const out = path.join(waspAbsRoot, ".wasp/out");
 	const bundleJs = path.join(out, "server/bundle/server.js");
 	const schema = path.join(out, "db/schema.prisma");
-	const authTgz = path.join(
-		out,
-		"libs/auth/wasp.sh-lib-auth-0.25.0.tgz",
-	);
+	const authTgz = path.join(out, "libs/auth/wasp.sh-lib-auth-0.25.0.tgz");
 	for (const p of [bundleJs, schema, authTgz]) {
 		try {
 			await readFile(p);
@@ -319,12 +310,18 @@ export async function provisionOpenpouchAnonServer(
 		} catch {
 			parsed = {};
 		}
-		if (result.code !== 0 || parsed.ok !== true || Object.prototype.toString.call(parsed.url) !== "[object String]") {
+		if (
+			result.code !== 0 ||
+			parsed.ok !== true ||
+			Object.prototype.toString.call(parsed.url) !== "[object String]"
+		) {
 			const errValue = parsed.error;
 			const errObj = isJsonObject(errValue) ? errValue : undefined;
 			const err =
 				(errObj && isJsonString(errObj.message) ? errObj.message : "") ||
-				(Object.prototype.toString.call(parsed.summary) === "[object String]" ? parsed.summary : "") ||
+				(Object.prototype.toString.call(parsed.summary) === "[object String]"
+					? parsed.summary
+					: "") ||
 				result.stderr.trim() ||
 				result.stdout.trim() ||
 				"openpouch deploy failed";
@@ -339,7 +336,9 @@ export async function provisionOpenpouchAnonServer(
 			ok: true,
 			serverUrl: parsed.url,
 			claimUrl:
-				Object.prototype.toString.call(parsed.claimUrl) === "[object String]" ? parsed.claimUrl : undefined,
+				Object.prototype.toString.call(parsed.claimUrl) === "[object String]"
+					? parsed.claimUrl
+					: undefined,
 			expiresAt: parseExpiresAt(parsed.deployment),
 			authenticated: false,
 			ownership: "anonymous",

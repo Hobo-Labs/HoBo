@@ -18,6 +18,11 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import {
+	dockerReachable,
+	runDocker,
+	sampleAvailBytes,
+} from "../ci/runner-job-disk-prune.mts";
 import { ciRunnerImageVersion } from "../lib/ci-runner-contract.mts";
 import {
 	isArray,
@@ -40,11 +45,6 @@ import {
 } from "../lib/release-version.mts";
 import { jobDiskSamplePath } from "../lib/runner-job-disk-prune.mts";
 import { extractSdkArtifactsFromImage } from "./extract-sdk-artifacts.mts";
-import {
-	dockerReachable,
-	runDocker,
-	sampleAvailBytes,
-} from "../ci/runner-job-disk-prune.mts";
 import {
 	type ReleaseOciStagingLocation,
 	releaseOciStagingLocation,

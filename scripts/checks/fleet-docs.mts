@@ -32,12 +32,14 @@ function read(root: string, path: string): string | undefined {
 	return existsSync(absolute) ? readFileSync(absolute, "utf8") : undefined;
 }
 
-function escape(text: string): string {
+function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 function mentions(text: string, name: string): boolean {
-	return new RegExp(`(?<![\\w.])${escape(name)}(?![\\w])`, "u").test(text);
+	return new RegExp(`(?<![\\w.])${escapeRegExp(name)}(?![\\w])`, "u").test(
+		text,
+	);
 }
 
 export function declaredEventTypes(source: string): string[] {

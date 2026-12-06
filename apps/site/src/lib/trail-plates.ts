@@ -5,11 +5,51 @@ export type Night = "invert" | "keep" | "rim";
 export type Tone = number;
 
 export const PLATE_SLOTS = [
-	{ key: "sky", speed: 0.12, opacity: 0.55, order: 10, front: false, night: "invert", tone: 0.42 },
-	{ key: "hills", speed: 0.4, opacity: 0.7, order: 30, front: false, night: "invert", tone: 0.62 },
-	{ key: "poles", speed: 0.55, opacity: 1, order: 40, front: false, night: "rim", tone: 0.74 },
-	{ key: "trail", speed: 1, opacity: 1, order: 60, front: false, night: "invert", tone: 0.94 },
-	{ key: "trail-front", speed: 1, opacity: 1, order: 80, front: true, night: "invert", tone: 1 },
+	{
+		key: "sky",
+		speed: 0.12,
+		opacity: 0.55,
+		order: 10,
+		front: false,
+		night: "invert",
+		tone: 0.42,
+	},
+	{
+		key: "hills",
+		speed: 0.4,
+		opacity: 0.7,
+		order: 30,
+		front: false,
+		night: "invert",
+		tone: 0.62,
+	},
+	{
+		key: "poles",
+		speed: 0.55,
+		opacity: 1,
+		order: 40,
+		front: false,
+		night: "rim",
+		tone: 0.74,
+	},
+	{
+		key: "trail",
+		speed: 1,
+		opacity: 1,
+		order: 60,
+		front: false,
+		night: "invert",
+		tone: 0.94,
+	},
+	{
+		key: "trail-front",
+		speed: 1,
+		opacity: 1,
+		order: 80,
+		front: true,
+		night: "invert",
+		tone: 1,
+	},
 ] as const satisfies ReadonlyArray<{
 	key: string;
 	speed: number;
@@ -38,7 +78,11 @@ function measure(file: URL, ext: string): { w: number; h: number } | null {
 		while (i + 9 < bytes.length && bytes[i] === 0xff) {
 			const marker = bytes[i + 1];
 			const length = bytes.readUInt16BE(i + 2);
-			if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+			if (
+				marker >= 0xc0 &&
+				marker <= 0xcf &&
+				![0xc4, 0xc8, 0xcc].includes(marker)
+			) {
 				return { w: bytes.readUInt16BE(i + 7), h: bytes.readUInt16BE(i + 5) };
 			}
 			i += 2 + length;
@@ -47,7 +91,8 @@ function measure(file: URL, ext: string): { w: number; h: number } | null {
 	}
 	if (ext === "svg" || ext === "webp" || ext === "avif") {
 		const head = bytes.subarray(0, 2048).toString("utf8");
-		const box = /viewBox\s*=\s*["']\s*[\d.-]+\s+[\d.-]+\s+([\d.]+)\s+([\d.]+)/.exec(head);
+		const box =
+			/viewBox\s*=\s*["']\s*[\d.-]+\s+[\d.-]+\s+([\d.]+)\s+([\d.]+)/.exec(head);
 		if (box) return { w: Number(box[1]), h: Number(box[2]) };
 		return null;
 	}

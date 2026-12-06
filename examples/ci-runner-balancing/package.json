@@ -7,7 +7,7 @@
 	"scripts": {
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check --no-errors-on-unmatched .",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"rebalance": "node --import tsx src/bin/rebalance.ts",
 		"host-runner": "node --import tsx src/bin/host-runner.ts",
 		"local-gate": "node --import tsx src/bin/local-gate.ts"

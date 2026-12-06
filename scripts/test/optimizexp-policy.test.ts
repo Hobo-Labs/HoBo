@@ -10,8 +10,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import * as z from "zod";
 import { test } from "node:test";
+import * as z from "zod";
 
 const tsx = resolve("node_modules/.bin/tsx");
 

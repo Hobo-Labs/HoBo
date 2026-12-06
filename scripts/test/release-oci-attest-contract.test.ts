@@ -12,7 +12,7 @@ function parseReleaseJobBlock(workflowText: string, jobId: string): string {
 	}
 	const start = match.index;
 	const rest = workflowText.slice(start + 1);
-	const nextJob = rest.search(/^  [a-z][a-z0-9-]+:/m);
+	const nextJob = rest.search(/^ {2}[a-z][a-z0-9-]+:/m);
 	return nextJob === -1
 		? workflowText.slice(start)
 		: workflowText.slice(start, start + 1 + nextJob);
@@ -123,9 +123,9 @@ const RELEASE_PUBLISH_CHAIN_JOBS = [
 ] as const;
 
 function jobIfBlock(block: string): string {
-	const match = /^    if: >?-\n([\s\S]*?)(?=\n    needs:)/m.exec(block);
+	const match = /^ {4}if: >?-\n([\s\S]*?)(?=\n {4}needs:)/m.exec(block);
 	if (match?.[1]) return match[1].replace(/\s+/g, " ").trim();
-	const single = /^    if: (.+)$/m.exec(block);
+	const single = /^ {4}if: (.+)$/m.exec(block);
 	if (single?.[1]) return single[1].trim();
 	throw new Error("job block missing if:");
 }

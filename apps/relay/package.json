@@ -65,7 +65,7 @@
 		"build": "node --import tsx scripts/generate-assets.mts && node --import tsx scripts/generate-proxy-bundle.mts && node --import tsx scripts/generate-offers.mts && tsrs -p tsconfig.json",
 		"ci:local": "node dist/turbo-ci-cli.js",
 		"typecheck": "tsc --noEmit -p tsconfig.check.json",
-		"lint": "biome check .",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "node --import tsx scripts/generate-assets.mts --check && node --import tsx scripts/generate-proxy-bundle.mts --check && node --import tsx scripts/generate-offers.mts --check && vitest run",
 		"deploy:alchemy": "alchemy deploy --stage preview",
 		"deploy:alchemy:production": "alchemy deploy --stage production"

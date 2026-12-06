@@ -86,12 +86,13 @@ try {
 		String.raw`/\ lateFired' = TRUE`,
 		String.raw`/\ lateFired' = TRUE /\ active' = FALSE`,
 	);
-	const lateUnchanged = String.raw`<<start, active, occupied, dispatchedAfterFailure, disclosedAfterFailure, value, armed, invoked, revoked>>`;
+	const lateUnchanged =
+		"<<start, active, occupied, dispatchedAfterFailure, disclosedAfterFailure, value, armed, invoked, revoked>>";
 	if (late.split(lateUnchanged).length !== 2)
 		throw new Error("late timer mutation target changed");
 	late = late.replace(
 		lateUnchanged,
-		String.raw`<<start, occupied, dispatchedAfterFailure, disclosedAfterFailure, value, armed, invoked, revoked>>`,
+		"<<start, occupied, dispatchedAfterFailure, disclosedAfterFailure, value, armed, invoked, revoked>>",
 	);
 	check(
 		"BindleKvStartupLateTimerMutation",

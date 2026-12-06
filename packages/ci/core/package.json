@@ -104,7 +104,7 @@
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.check.json",
-		"lint": "biome check .",
+		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "vitest run",
 		"test:oracles": "node --experimental-strip-types ../../../scripts/ci/check-oracles.mts --partition-sources --package . --source src/pool-authorization.ts,src/routing.ts,src/route-decision.ts,src/provider-account.ts,src/store.ts,src/usage-time.ts,src/isolated-retirement.ts,src/runner-routing/balance.ts,src/runner-routing/offers.ts,src/runner-routing/pricing.ts,src/policy.ts --pool forks --contexts 2 --config vitest.oracle.config.ts"
 	},

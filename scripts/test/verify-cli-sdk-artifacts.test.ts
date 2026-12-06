@@ -233,6 +233,8 @@ test("requires the complete SDK allowlist and public names before install", () =
 		public: map.packages[workspace] ?? "",
 		file: `package-${i}.tgz`,
 	}));
+	const [first, second] = packages;
+	assert.ok(first && second, "SDK allowlist has at least two packages");
 	assert.doesNotThrow(() =>
 		assertCompleteSdkManifest({ version: "1.0.0", packages }),
 	);
@@ -248,7 +250,7 @@ test("requires the complete SDK allowlist and public names before install", () =
 		() =>
 			assertCompleteSdkManifest({
 				version: "1.0.0",
-				packages: [...packages, packages[0]!],
+				packages: [...packages, first],
 			}),
 		/complete ordered SDK allowlist/,
 	);
@@ -267,7 +269,7 @@ test("requires the complete SDK allowlist and public names before install", () =
 			assertCompleteSdkManifest({
 				version: "1.0.0",
 				packages: packages.map((p, i) =>
-					i === 0 ? { ...p, file: packages[1]!.file } : p,
+					i === 0 ? { ...p, file: second.file } : p,
 				),
 			}),
 		/Duplicate SDK artifact filename/,

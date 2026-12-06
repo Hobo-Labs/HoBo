@@ -179,7 +179,8 @@ function writeCache(
 
 function shard<T>(items: readonly T[], count: number): T[][] {
 	const buckets: T[][] = Array.from({ length: count }, () => []);
-	items.forEach((item, index) => buckets[index % count]?.push(item));
+	for (const [index, item] of items.entries())
+		buckets[index % count]?.push(item);
 	return buckets.filter((bucket) => bucket.length > 0);
 }
 

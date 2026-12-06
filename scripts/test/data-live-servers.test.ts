@@ -625,7 +625,7 @@ describe("the workflow job and the script agree", () => {
 	});
 
 	it("runs on pull requests and full manual dispatches", () => {
-		const condition = /^    if: >-\n((?: {6}[^\n]+\n)+)/mu.exec(job)?.[1];
+		const condition = /^ {4}if: >-\n((?: {6}[^\n]+\n)+)/mu.exec(job)?.[1];
 		assert.equal(
 			condition?.trim().replace(/\s+/gu, " "),
 			"(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",

@@ -24,7 +24,8 @@ function traceArtifactName(
 	);
 	const template = match?.[1]?.trim();
 	expect(template, "ci-trace action declares artifact name").toBeTruthy();
-	return template!
+	if (!template) throw new Error("ci-trace action declares no artifact name");
+	return template
 		.replace(/\$\{\{\s*github\.job\s*\}\}/gu, jobId)
 		.replace(/\$\{\{\s*inputs\.disambiguator\s*\}\}/gu, disambiguator)
 		.replace(/\$\{\{\s*github\.run_attempt\s*\}\}/gu, attempt);
