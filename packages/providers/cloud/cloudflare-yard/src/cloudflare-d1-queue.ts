@@ -7,8 +7,8 @@ import {
 	type BindleQueueClaim,
 	type BindleQueueGraph,
 	compileBindleQueueGrants,
-	createBindleRemoteQueueWitHost,
 	createBindleQueueWitHost,
+	createBindleRemoteQueueWitHost,
 } from "@hobo/runtime-core/bindle-queue-host";
 import { createSqliteAtomicQueueStore } from "@hobo/runtime-core/sqlite-atomic-queue-store";
 import type { CloudflareWorkerQueueHost } from "./cloudflare-runtime.js";
