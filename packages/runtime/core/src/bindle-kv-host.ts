@@ -1,6 +1,7 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof */
 import { performance } from "node:perf_hooks";
 import { types } from "node:util";
+import type * as Wit from "@hobo/runtime-wit/keyvalue";
 import {
 	type BindleKvGrant,
 	type BindleKvOperation,
@@ -31,6 +32,7 @@ export interface AsyncKvPort {
 	) => Promise<KvOutcome<undefined>>;
 	readonly delete: (key: string) => Promise<KvOutcome<undefined>>;
 }
+export type AsyncKvWitHost = Pick<typeof Wit, "get" | "set" | "delete">;
 export interface BindleKvClaim {
 	readonly bindleName: string;
 	readonly applicationName: string;
@@ -139,6 +141,7 @@ export function createBindleKvScope(
 ): {
 	readonly grant: BindleKvGrant;
 	readonly store: AsyncKvPort;
+	readonly wit: AsyncKvWitHost;
 	readonly revoke: () => void;
 } {
 	const grants = compileBindleKvGrants(graph);
@@ -241,25 +244,45 @@ export function createBindleKvScope(
 			};
 			const failure = () =>
 				operation === "get" ? deny("unavailable") : unknown();
-			const timer = setTimer(
-				() => finish(failure()),
-				Math.max(0, deadline - monotonicNow()),
-			);
+			let dispatched = false;
+			let timer: ReturnType<typeof setTimer>;
+			try {
+				timer = setTimer(
+					() => finish(dispatched ? failure() : deny("unavailable")),
+					Math.max(0, deadline - monotonicNow()),
+				);
+			} catch {
+				release();
+				finish(deny("unavailable"));
+				return;
+			}
+			const cancelTimer = () => {
+				try {
+					clearTimer(timer);
+				} catch {}
+			};
+			if (responded || monotonicNow() >= deadline) {
+				cancelTimer();
+				release();
+				finish(deny("unavailable"));
+				return;
+			}
 			let pending: unknown;
 			try {
+				dispatched = true;
 				pending = apply(
 					methods[operation],
 					port,
 					operation === "set" ? [key, bytes] : [key],
 				);
 			} catch {
-				clearTimer(timer);
+				cancelTimer();
 				quarantined = true;
 				finish(failure());
 				return;
 			}
 			if (!observablePromise(pending)) {
-				clearTimer(timer);
+				cancelTimer();
 				quarantined = true;
 				finish(failure());
 				return;
@@ -267,7 +290,7 @@ export function createBindleKvScope(
 			try {
 				apply(then, pending, [
 					(result: unknown) => {
-						clearTimer(timer);
+						cancelTimer();
 						if (responded) {
 							release();
 							return;
@@ -340,13 +363,13 @@ export function createBindleKvScope(
 						finish(failure());
 					},
 					() => {
-						clearTimer(timer);
+						cancelTimer();
 						release();
 						finish(failure());
 					},
 				]);
 			} catch {
-				clearTimer(timer);
+				cancelTimer();
 				quarantined = true;
 				finish(failure());
 			}
@@ -359,9 +382,31 @@ export function createBindleKvScope(
 		delete: (key: string) =>
 			run("delete", key) as Promise<KvOutcome<undefined>>,
 	});
+	const mutation = (result: KvOutcome<undefined>): Wit.MutationOutcome => {
+		if (result.status === "ok") return { tag: "ok" };
+		if (result.status === "denied") return { tag: "denied", val: result.code };
+		return { tag: "unknown", val: result.operation };
+	};
+	const wit: AsyncKvWitHost = Object.freeze({
+		async get(key: string): Promise<Wit.ReadOutcome> {
+			const result = await store.get(key);
+			if (result.status === "ok") return { tag: "ok", val: result.value };
+			return {
+				tag: "denied",
+				val: result.status === "denied" ? result.code : "unavailable",
+			};
+		},
+		async set(key: string, value: Uint8Array): Promise<Wit.MutationOutcome> {
+			return mutation(await store.set(key, value));
+		},
+		async delete(key: string): Promise<Wit.MutationOutcome> {
+			return mutation(await store.delete(key));
+		},
+	});
 	return Object.freeze({
 		grant: capturedGrant,
 		store,
+		wit,
 		revoke() {
 			active = false;
 		},
