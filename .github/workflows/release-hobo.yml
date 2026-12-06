@@ -1036,6 +1036,7 @@ jobs:
       contents: read
       packages: read
     env:
+      BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
       HOBO_CI_DEPS_DOCKER: "0"
       HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
       HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
@@ -1078,7 +1079,14 @@ jobs:
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
           jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
-          docker info --format '{{json .DriverStatus}}' | grep -q io.containerd.snapshotter
+          for attempt in $(seq 1 15); do docker info >/dev/null 2>&1 && break; sleep 2; done
+          driver="$(docker info --format '{{json .DriverStatus}}')"
+          echo "docker DriverStatus: $driver"
+          if ! grep -q io.containerd.snapshotter <<<"$driver"; then
+            echo "::error::docker did not switch to the containerd image store; release layers would be saved uncompressed"
+            sudo journalctl -u docker --no-pager -n 50 || true
+            exit 1
+          fi
       - uses: $/.github/actions/ci-runner-preflight
       - run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/ci-deps-recovery
@@ -1137,6 +1145,7 @@ jobs:
       contents: read
       packages: read
     env:
+      BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
       HOBO_CI_DEPS_DOCKER: "0"
       HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
       HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
@@ -1173,7 +1182,14 @@ jobs:
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
           jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
-          docker info --format '{{json .DriverStatus}}' | grep -q io.containerd.snapshotter
+          for attempt in $(seq 1 15); do docker info >/dev/null 2>&1 && break; sleep 2; done
+          driver="$(docker info --format '{{json .DriverStatus}}')"
+          echo "docker DriverStatus: $driver"
+          if ! grep -q io.containerd.snapshotter <<<"$driver"; then
+            echo "::error::docker did not switch to the containerd image store; release layers would be saved uncompressed"
+            sudo journalctl -u docker --no-pager -n 50 || true
+            exit 1
+          fi
       - uses: $/.github/actions/ci-runner-preflight
       - run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/ci-deps-recovery
@@ -1241,13 +1257,14 @@ jobs:
       contents: read
       packages: read
     env:
+      BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
       HOBO_CI_DEPS_DOCKER: "0"
       HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
       HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
       HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-hobo-mcp
       HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-hobo-mcp-${{ github.run_attempt }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1277,7 +1294,14 @@ jobs:
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
           jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
-          docker info --format '{{json .DriverStatus}}' | grep -q io.containerd.snapshotter
+          for attempt in $(seq 1 15); do docker info >/dev/null 2>&1 && break; sleep 2; done
+          driver="$(docker info --format '{{json .DriverStatus}}')"
+          echo "docker DriverStatus: $driver"
+          if ! grep -q io.containerd.snapshotter <<<"$driver"; then
+            echo "::error::docker did not switch to the containerd image store; release layers would be saved uncompressed"
+            sudo journalctl -u docker --no-pager -n 50 || true
+            exit 1
+          fi
       - uses: $/.github/actions/ci-runner-preflight
       - run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/ci-deps-recovery
@@ -1595,6 +1619,7 @@ jobs:
       id-token: write
       attestations: write
     env:
+      BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
       HOBO_RELEASE_TURBO_BASE: ""
       HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
       HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
@@ -1628,7 +1653,14 @@ jobs:
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
           jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
-          docker info --format '{{json .DriverStatus}}' | grep -q io.containerd.snapshotter
+          for attempt in $(seq 1 15); do docker info >/dev/null 2>&1 && break; sleep 2; done
+          driver="$(docker info --format '{{json .DriverStatus}}')"
+          echo "docker DriverStatus: $driver"
+          if ! grep -q io.containerd.snapshotter <<<"$driver"; then
+            echo "::error::docker did not switch to the containerd image store; release layers would be saved uncompressed"
+            sudo journalctl -u docker --no-pager -n 50 || true
+            exit 1
+          fi
       - uses: $/.github/actions/ci-runner-preflight
       - run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/pnpm-store

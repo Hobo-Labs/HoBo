@@ -684,18 +684,23 @@ export function exportReleaseOciLayout(
 }
 
 export const RELEASE_OCI_MAX_BLOB_BYTES = 2 * 1024 * 1024 * 1024;
+const NODE_MAX_WHOLE_READ_BYTES = 2 ** 31 - 1;
+const RELEASE_OCI_READABLE_BLOB_BYTES = Math.min(
+	RELEASE_OCI_MAX_BLOB_BYTES,
+	NODE_MAX_WHOLE_READ_BYTES,
+);
 
 export function assertReleaseOciBlobsFit(
 	layout: Pick<ReleaseOciLayout, "blobs">,
 	compressedLayers: boolean,
 ): void {
 	const over = layout.blobs.filter(
-		(blob) => blob.size > RELEASE_OCI_MAX_BLOB_BYTES,
+		(blob) => blob.size > RELEASE_OCI_READABLE_BLOB_BYTES,
 	);
 	if (over.length === 0) return;
 	const list = over.map((blob) => `${blob.digest} (${blob.size} bytes)`);
 	throw new Error(
-		`release OCI layout has ${over.length} blob(s) over the ${RELEASE_OCI_MAX_BLOB_BYTES}-byte bound the oci-candidate realizer pushes: ${list.join(", ")}. Remediation: ${compressedLayers ? "shrink the image layer" : "enable the containerd image store (features.containerd-snapshotter) so docker save writes compressed layers"}`,
+		`release OCI layout has ${over.length} blob(s) over the ${RELEASE_OCI_READABLE_BLOB_BYTES}-byte bound the oci-candidate publish path reads whole: ${list.join(", ")}. Remediation: ${compressedLayers ? "shrink the image layer" : "enable the containerd image store (features.containerd-snapshotter) so docker save writes compressed layers"}`,
 	);
 }
 

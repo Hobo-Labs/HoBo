@@ -641,10 +641,16 @@ describe("assertReleaseOciBlobsFit (the realizer's per-blob bound)", () => {
 		});
 		expect(() =>
 			assertReleaseOciBlobsFit(
-				{ blobs: [blob(RELEASE_OCI_MAX_BLOB_BYTES)] },
+				{ blobs: [blob(RELEASE_OCI_MAX_BLOB_BYTES - 1)] },
 				false,
 			),
 		).not.toThrow();
+		expect(() =>
+			assertReleaseOciBlobsFit(
+				{ blobs: [blob(RELEASE_OCI_MAX_BLOB_BYTES)] },
+				false,
+			),
+		).toThrow(/2147483647-byte bound/u);
 		expect(() =>
 			assertReleaseOciBlobsFit({ blobs: [blob(2_322_602_496)] }, false),
 		).toThrow(/2322602496 bytes.*containerd-snapshotter/u);
@@ -711,6 +717,7 @@ describe("release image jobs on GitHub-hosted runners", () => {
 			expect(body.slice(store)).toMatch(
 				/if: runner\.environment == 'github-hosted'[\s\S]*containerd-snapshotter[\s\S]*systemctl restart docker[\s\S]*io\.containerd\.snapshotter/u,
 			);
+			expect(body, id).toContain('BUILDX_NO_DEFAULT_ATTESTATIONS: "1"');
 			expect(store, id).toBeLessThan(body.indexOf("ci-runner-preflight"));
 			expect(store, id).toBeLessThan(
 				body.indexOf("scripts/ci/ensure-ci-worker-image.mts"),
