@@ -797,6 +797,15 @@ presigned URLs, streaming and the synchronous WASI blobstore interface are not
 implemented. The bounded `BindleBucketObjects` model checks abstract two-bucket
 key separation; it does not prove the hash, byte encoding, implementation or
 provider behavior.
+The scope also exposes a `hobo:blobstore/store@0.1.0` async WIT host. The host
+preserves unknown mutation identities, validates object size and digest, and
+returns an unavailable denial for an unreadable object.
+`instantiateBindleBucketAsync` applies the same verified startup, timeout and
+scope fencing as the key-value starter, using the bucket's exact async import.
+The `BindleKvStartup` model covers the shared abstract lifecycle; it does not
+prove the implementation, object encoding, verifier or provider behavior.
+The starter connects one bucket interface; applications with additional
+imports must supply their own verified composition.
 `createBindleKvScope` in `@hobo/runtime-core/bindle-kv-host` wraps one
 host-attested asynchronous byte store with the named grant. It checks authority
 at dispatch and disclosure, copies byte values, limits outstanding calls, and

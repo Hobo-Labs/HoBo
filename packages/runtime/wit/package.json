@@ -21,6 +21,9 @@
 		"./keyvalue": {
 			"types": "./src/generated/keyvalue-guest/interfaces/hobo-keyvalue-store.d.ts"
 		},
+		"./blobstore": {
+			"types": "./src/generated/blobstore-guest/interfaces/hobo-blobstore-store.d.ts"
+		},
 		"./wasi-blobstore": {
 			"types": "./src/generated/local-services/interfaces/wasi-blobstore-blobstore.d.ts"
 		},
