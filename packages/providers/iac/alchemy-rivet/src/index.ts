@@ -270,3 +270,9 @@ export {
 	createRivetHttpWitQueueMappers,
 	type RivetHttpWitQueueMapperOptions,
 } from "./rivet-http-wit-queue-mapper.js";
+export {
+	createRivetKvRecordBinding,
+	isRivetKvRecordBinding,
+	type RivetKvRecordBinding,
+	type RivetKvRecordOptions,
+} from "./rivet-kv-record.js";
