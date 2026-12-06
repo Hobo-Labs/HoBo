@@ -227,6 +227,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   the layer on a later push once the tag exists. `pnpm install` runs
   only when a warm store is mounted (`HOBO_CI_PNPM_STORE_MOUNTED=1`), `HOBO_CI_PNPM_STORE_DIR` is a
   non-empty directory, or `pnpm store path` already has entries. A confirmed miss does not start a cold
+  registry install. Other materialize failures with no warm store still fail as
+  `hobo-ci-deps-layer-unavailable` while the 20-minute limit still has time, instead of a cold
+  registry install.
   When GHCR has the deps tag but the runner does not, materialize streams it from the
   registry instead of running `docker pull` and then `docker cp`, which unpacked every file
   twice. On 2026-12-06 that took 855–887 s of the 900 s budget on `hobo-trunk` pods
@@ -235,9 +238,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `/opt/hobo-deps`, skipping the toolchain base. It falls back to every layer when the
   history does not line up, and downloads the next layer while the current one unpacks.
   If the registry fails after a Docker hit, materialize falls back to pull and copy.
-  registry install. Other materialize failures with no warm store still fail as
-  `hobo-ci-deps-layer-unavailable` while the 20-minute limit still has time, instead of a cold
-  registry install. Turbo-cache input   `main-build: "true"`
+  Turbo-cache input   `main-build: "true"`
   restores the newest one before the job's own caches; PR impact validation, the workspace shards,
   PR affected package lanes and both scripts-test jobs set it. A merge-queue-reused push still runs
   this job. The release workflow's `release-pages-browser-wit-smoke` job runs on the runner its
