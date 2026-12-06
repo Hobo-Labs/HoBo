@@ -77,6 +77,22 @@ it("checks the complete subscription claim before dispatch and disclosure", asyn
 	expect(checks).toEqual(["ensure-subscription", "ensure-subscription"]);
 	expect(ensureSubscription).toHaveBeenCalledTimes(1);
 	expect(
+		(await scope.host.ensureTopic({ operation, topic: "orders" })).tag,
+	).toBe("unknown");
+	expect(
+		(
+			await scope.host.compact({
+				operation,
+				topic: "orders",
+				throughSequence: 1n,
+			})
+		).tag,
+	).toBe("unknown");
+	expect(await scope.host.events({ afterSequence: 0n, limit: 1 })).toEqual({
+		tag: "rejected",
+		val: "unavailable",
+	});
+	expect(
 		(
 			await scope.host.ensureSubscription({
 				operation,
