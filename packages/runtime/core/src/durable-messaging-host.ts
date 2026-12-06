@@ -16,6 +16,7 @@ import type * as Wit from "@hobo/runtime-wit/durable-messaging";
 import {
 	type AsyncComponentLifecycle,
 	registerAsyncComponentHost,
+	revokeAsyncComponentHost,
 	startAsyncComponent,
 } from "./bindle-async-component.js";
 import { synchronousResult } from "./synchronous-result.js";
@@ -1992,7 +1993,15 @@ export function createBindleTopicWitHost(
 				),
 		});
 	};
-	return Object.freeze({ host, bindings, topic, revoke: policy.revoke });
+	return Object.freeze({
+		host,
+		bindings,
+		topic,
+		revoke() {
+			policy.revoke();
+			revokeAsyncComponentHost(host);
+		},
+	});
 }
 export interface BindleTopicProvisionOperation {
 	readonly topic: string;
