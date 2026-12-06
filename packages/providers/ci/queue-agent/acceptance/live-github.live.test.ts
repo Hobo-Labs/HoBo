@@ -45,6 +45,7 @@ describe.skipIf(!remote || !local)(
 		const number = 900_000 + (Number(run.slice(-5)) % 99_999);
 		let author: string;
 		let state: string;
+		const branchesPushedToGithub: string[] = [];
 		const git = (cwd: string, ...args: string[]) =>
 			execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 		const remoteSha = (ref: string) =>
@@ -83,6 +84,7 @@ describe.skipIf(!remote || !local)(
 				`${theirs}:refs/heads/${prefix}/base`,
 				`${ours}:refs/heads/${prefix}/head`,
 			);
+			branchesPushedToGithub.push(`${prefix}/base`, `${prefix}/head`);
 			const bareCloneLikeTheRelay = () => {
 				git(state, "init", "-q", "--bare");
 				git(state, "config", "remote.origin.url", remote ?? "");
@@ -90,8 +92,20 @@ describe.skipIf(!remote || !local)(
 			bareCloneLikeTheRelay();
 		});
 		afterAll(() => {
-			rmSync(author, { recursive: true, force: true });
-			rmSync(state, { recursive: true, force: true });
+			try {
+				if (branchesPushedToGithub.length > 0)
+					git(
+						author,
+						"push",
+						"--quiet",
+						"origin",
+						"--delete",
+						...branchesPushedToGithub,
+					);
+			} finally {
+				rmSync(author, { recursive: true, force: true });
+				rmSync(state, { recursive: true, force: true });
+			}
 		});
 
 		it("fetches from GitHub, resolves the conflict, and pushes its merge commit there", async () => {
@@ -180,6 +194,7 @@ describe.skipIf(!remote || !local)(
 			});
 			const published = `refs/heads/hobo-agent/resolve/${number}-${headSha.slice(0, 8)}`;
 			const onGithub = remoteSha(published);
+			if (onGithub) branchesPushedToGithub.push(published.slice(11));
 			expect(onGithub).toBe(resolution?.commitSha);
 			const fetchFromGithubNotTheAgentClone = () =>
 				git(author, "fetch", "--quiet", "origin", published);
