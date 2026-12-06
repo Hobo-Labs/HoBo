@@ -3,8 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createHostRuntimeContext } from "alchemy/Runtime/Process";
-import * as Context from "effect/Context";
+import { DurableObject } from "@alchemy.run/rivet";
 import * as Effect from "effect/Effect";
 import { createBindleWebSocketWitHost } from "../../../../../runtime/core/src/websocket-wit-host.js";
 import { instantiateBindleWebSocketAsync } from "../../../../../runtime/core/src/bindle-websocket-component.js";
@@ -12,8 +11,8 @@ import { bindRivetWebSocketComponent } from "../../src/rivet-websocket-component
 
 const require = createRequire(import.meta.url);
 const root = dirname(require.resolve("@alchemy.run/rivet/package.json"));
-const { runDurableObjects } = await import(
-	pathToFileURL(join(root, "lib/internal/Runtime.js")).href
+const { bootstrap } = await import(
+	pathToFileURL(join(root, "lib/internal/Bootstrap.js")).href
 );
 let next = 0;
 const componentDirectory = process.env.HOBO_TEST_WEBSOCKET_COMPONENT;
@@ -102,13 +101,10 @@ const instance = Effect.promise(async () => {
 				.pipe(Effect.asVoid),
 	};
 });
-const runtime = {
-	...createHostRuntimeContext("Rivet.DurableObject")("websocket"),
-	Type: "Rivet.DurableObject",
-	alwaysServe: true,
-};
-await Effect.runPromise(
-	runDurableObjects([
-		{ name: "websocket", instance, context: Context.empty(), runtime },
-	]),
+globalThis.__ALCHEMY_RUNTIME__ = true;
+const WebSocketObject = DurableObject()(
+	"websocket",
+	{ main: import.meta.url },
+	Effect.succeed(instance),
 );
+await bootstrap([WebSocketObject]);

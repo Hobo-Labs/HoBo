@@ -26,6 +26,8 @@ const worker = spawn(
 			RIVET_ENDPOINT: engine.endpoint,
 			RIVET_TOKEN: engine.token,
 			HOBO_TEST_WEBSOCKET_COMPONENT: process.env.HOBO_TEST_WEBSOCKET_COMPONENT,
+			ALCHEMY_STACK_NAME: "hobo-websocket-test",
+			ALCHEMY_STAGE: "test",
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	},
@@ -145,6 +147,8 @@ try {
 		throw new Error(
 			"capacity did not reject the extra native socket with HTTP 503",
 		);
+	if (!workerLog.includes("Rivet node bootstrap starting"))
+		throw new Error("Alchemy's Rivet node bootstrap did not start");
 } catch (error) {
 	failure = error;
 } finally {
