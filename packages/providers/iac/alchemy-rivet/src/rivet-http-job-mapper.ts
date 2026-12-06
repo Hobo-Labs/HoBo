@@ -8,24 +8,24 @@ import {
 	type AlchemyPrimitiveMapper,
 	type PrimitiveDeclaration,
 } from "@hobo/iac-alchemy";
-import { bindRivetHttpSource } from "@hobo/iac-alchemy/rivet";
+import * as Effect from "effect/Effect";
+import { bindRivetHttpSource } from "./rivet.js";
+import { everyBounded, includesBounded } from "./rivet-bounded-array.js";
 import {
 	inspectRivetRegistry,
 	isRivetSynchronousTrue,
-} from "@hobo/iac-alchemy/rivet/composition";
-import {
-	createRivetMultiPoolPrimitiveMappers,
-	type RivetPoolSource,
-} from "@hobo/iac-alchemy/rivet/multi";
-import type { RivetHttpEntrypoint } from "@hobo/iac-alchemy/rivet/runtime";
-import * as Effect from "effect/Effect";
-import { everyBounded, includesBounded } from "./rivet-bounded-array.js";
+} from "./rivet-composition-support.js";
 import {
 	isRivetHttpJobApplication,
 	type RivetHttpJobApplication,
 	type RivetJobHttpEntrypoint,
 } from "./rivet-http-job.js";
 import { hasDisabledJobReplay } from "./rivet-job-mapper.js";
+import {
+	createRivetMultiPoolPrimitiveMappers,
+	type RivetPoolSource,
+} from "./rivet-multi.js";
+import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 
 type JobMapperBuildInput<Requirements> = Parameters<
 	AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>["build"]

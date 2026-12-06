@@ -2,16 +2,6 @@
 import { types } from "node:util";
 import { AlchemyIacError } from "@hobo/iac-alchemy";
 import {
-	isRivetAsyncResult,
-	isRivetSynchronousTrue,
-} from "@hobo/iac-alchemy/rivet/composition";
-import {
-	createRivetHttpActor,
-	isRivetHttpBinding,
-	type RivetHttpBinding,
-	type RivetHttpRequestObservation,
-} from "@hobo/iac-alchemy/rivet/runtime";
-import {
 	createJobWitHost,
 	type JobWitHost,
 } from "@hobo/runtime-core/job-wit-host";
@@ -22,6 +12,16 @@ import {
 	type RivetJobClientOptions,
 	type RivetJobTransport,
 } from "@hobo/runtime-rivet";
+import {
+	isRivetAsyncResult,
+	isRivetSynchronousTrue,
+} from "./rivet-composition-support.js";
+import {
+	createRivetHttpActor,
+	isRivetHttpBinding,
+	type RivetHttpBinding,
+	type RivetHttpRequestObservation,
+} from "./rivet-runtime.js";
 
 type JobPort = ReturnType<typeof createRivetJobClient>;
 

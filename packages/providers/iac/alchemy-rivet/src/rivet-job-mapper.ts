@@ -4,15 +4,14 @@ import {
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
 } from "@hobo/iac-alchemy";
+import { isRivetJobBinding, type RivetJobBinding } from "@hobo/runtime-rivet";
+import * as Effect from "effect/Effect";
 import {
 	bindRivetStandaloneSource,
 	type RivetStandaloneSource,
 	rivetStandaloneResource,
-} from "@hobo/iac-alchemy/rivet/standalone";
-import { isRivetJobBinding, type RivetJobBinding } from "@hobo/runtime-rivet";
-import * as Effect from "effect/Effect";
+} from "./rivet-standalone.js";
 
-/** The actor does not implement replay; only the explicit opt-out is valid. */
 export function hasDisabledJobReplay(
 	annotations: readonly {
 		readonly provider: string;
