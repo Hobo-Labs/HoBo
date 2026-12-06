@@ -798,6 +798,12 @@ The mounted-job check that follows stages the deps context from
 `depsContextPaths` (`scripts/ci/deps-key.mts --stage`), so that list carries the
 same imports (`DEPS_LAYER_SCRIPT_IMPORT_PATHS`). They are staged, not hashed, and
 the deps key is unchanged.
+On a GitHub-hosted runner, `publish-deps.sh` prints `df -h /` and removes the
+preinstalled .NET, Android, GHC and CodeQL toolchains before a cold build. On
+2026-12-06, three hosted publishes received a runner shutdown signal (exit 143)
+two and a half minutes into `exporting layers`, while runs that exported in
+about 13 seconds went on to the image checks. The `df` lines show the free space
+on the next run.
 Release OCI hand-offs compare the image's version label with the release semver
 without the tag's `v` prefix, the form the image build writes.
 Each `Build all OCI images on tag` leg pulls the published deps layer before it
