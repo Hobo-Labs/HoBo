@@ -1,10 +1,14 @@
 import { mapBindleToAlchemy } from "@hobo-labs/iac-alchemy";
 import { createRivetBindleKvMappers } from "@hobo-labs/iac-alchemy-rivet/bindle-kv-mapper";
+import { Yard as awsYard } from "@hobo-labs/yard-aws";
+import { Yard as cloudflareYard } from "@hobo-labs/yard-cloudflare";
 import { awsFargateContainerMappers } from "@hobo-labs/yard-aws/container";
 import { cloudflareContainerMapper } from "@hobo-labs/yard-cloudflare/container-mapper";
 
 if (
 	![
+		awsYard,
+		cloudflareYard,
 		mapBindleToAlchemy,
 		createRivetBindleKvMappers,
 		awsFargateContainerMappers,
