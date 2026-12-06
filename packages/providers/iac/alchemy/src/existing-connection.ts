@@ -1,7 +1,11 @@
 import { Resource } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
-import { type AlchemyPrimitiveInput, snapshotData } from "./bindle.js";
+import {
+	type AlchemyMappedPrimitive,
+	type AlchemyPrimitiveInput,
+	snapshotData,
+} from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
 import { acceptSynchronousTrue } from "./synchronous-result.js";
 
@@ -56,6 +60,8 @@ export interface ExistingExternalClaim {
 		readonly managedBy?: Readonly<{ provider: string; via: "marketplace" }>;
 	}>;
 }
+
+const verifiedExternalMappings = new WeakSet<object>();
 
 /** Bind an existing external dependency only when the host verifies its exact declaration. */
 export function existingExternalConnection<const Type extends string, Services>(
@@ -208,7 +214,7 @@ export function existingExternalConnection<const Type extends string, Services>(
 			capturedKey = key;
 		}
 	}
-	return Object.freeze({
+	const connection = Object.freeze({
 		providers: owner.providers,
 		mapping: Object.freeze({
 			...owner.mapping,
@@ -224,5 +230,87 @@ export function existingExternalConnection<const Type extends string, Services>(
 				return owner.mapping.build(input);
 			},
 		}),
+	});
+	verifiedExternalMappings.add(connection.mapping);
+	return connection;
+}
+
+/** Compose independently verified external resources by Bindle declaration name. */
+type ComposableExternalMapping = Readonly<{
+	resourceTypes: readonly string[];
+	validate(input: AlchemyPrimitiveInput<unknown, unknown>): void;
+	build(
+		input: AlchemyPrimitiveInput<unknown, unknown>,
+	): Effect.Effect<AlchemyMappedPrimitive<unknown>, never, unknown>;
+}>;
+
+type ExternalOutput<T> =
+	T extends Effect.Effect<infer Output, never, infer _Services>
+		? Output
+		: never;
+type ExternalServices<T> =
+	T extends Effect.Effect<infer _Output, never, infer Services>
+		? Services
+		: never;
+
+export function composeExternalConnections<
+	const Entries extends readonly Readonly<{
+		name: string;
+		mapping: ComposableExternalMapping;
+	}>[],
+>(entries: Entries) {
+	if (entries.length < 1 || entries.length > 32)
+		throw new AlchemyIacError(
+			"PRIMITIVE_UNSUPPORTED",
+			"one to thirty-two external mappings are required",
+		);
+	const byName = new Map<string, (typeof entries)[number]["mapping"]>();
+	const types = new Set<string>();
+	for (const { name, mapping } of entries) {
+		const type = mapping.resourceTypes[0];
+		if (
+			typeof name !== "string" ||
+			name.length === 0 ||
+			name.length > 128 ||
+			byName.has(name) ||
+			!verifiedExternalMappings.has(mapping) ||
+			mapping.resourceTypes.length !== 1 ||
+			type === undefined ||
+			types.has(type)
+		)
+			throw new AlchemyIacError(
+				"PRIMITIVE_UNSUPPORTED",
+				"external mappings need distinct names and resource types",
+			);
+		byName.set(name, mapping);
+		types.add(type);
+	}
+	const select = (input: AlchemyPrimitiveInput<unknown, unknown>) => {
+		const mapping = byName.get(input.declaration.name);
+		if (mapping === undefined)
+			throw new AlchemyIacError(
+				"PRIMITIVE_UNSUPPORTED",
+				"external declaration has no mapping",
+			);
+		return mapping;
+	};
+	return Object.freeze({
+		resourceTypes: Object.freeze([...types]),
+		operations: Object.freeze([]),
+		annotations: Object.freeze(["hobo:dependency"]),
+		bindsEntrypoint: false,
+		limitations: Object.freeze([
+			"The host verifies and owns each connection; application binding and pricing require separate configuration.",
+		]),
+		validate(input: AlchemyPrimitiveInput<unknown, unknown>) {
+			select(input).validate(input);
+		},
+		build(input: AlchemyPrimitiveInput<unknown, unknown>) {
+			return select(input).build(input) as Effect.Effect<
+				ExternalOutput<ReturnType<Entries[number]["mapping"]["build"]>>,
+				never,
+				ExternalServices<ReturnType<Entries[number]["mapping"]["build"]>>
+			>;
+		},
 	});
 }

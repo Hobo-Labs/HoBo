@@ -1,5 +1,6 @@
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import {
@@ -7,6 +8,7 @@ import {
 	mapBindleToAlchemy,
 } from "../src/bindle.js";
 import {
+	composeExternalConnections,
 	existingConnection,
 	existingExternalConnection,
 } from "../src/existing-connection.js";
@@ -331,5 +333,87 @@ describe("existing external dependency mapping", () => {
 				);
 			}),
 		).rejects.toThrow(/connection could not be verified/i);
+	});
+});
+
+describe("multiple external dependencies", () => {
+	it("maps and checks each declaration through its own provider", async () => {
+		const checked: string[] = [];
+		const customer = existingExternalConnection("Example.Customer", {
+			check: Effect.sync(() => {
+				checked.push("customer");
+			}),
+			timeoutMs: 1000,
+			verify: (claim) => claim.resourceName === "customer",
+		});
+		const payment = existingExternalConnection("Example.Payment", {
+			check: Effect.sync(() => {
+				checked.push("payment");
+			}),
+			timeoutMs: 1000,
+			verify: (claim) => claim.resourceName === "payment",
+		});
+		const mapping = composeExternalConnections([
+			{ name: "customer", mapping: customer.mapping },
+			{ name: "payment", mapping: payment.mapping },
+		]);
+		const app = bindle("shop", (b) => ({
+			customer: b.external(),
+			payment: b.external(),
+		}));
+		const program = mapBindleToAlchemy(
+			app,
+			{ external: mapping },
+			externalRequirements,
+		);
+		const harness = createAlchemyTestHarness({
+			providers: Layer.merge(customer.providers(), payment.providers()),
+		});
+		await harness.withProviderSession(async (session) => {
+			const deployed = await session.deploy(
+				"multiple",
+				Effect.gen(function* () {
+					const result = yield* program;
+					expect(result.primary.customer?.Type).toBe("Example.Customer");
+					expect(result.primary.payment?.Type).toBe("Example.Payment");
+					return {};
+				}),
+			);
+			await deployed.destroy();
+		});
+		expect(checked).toContain("customer");
+		expect(checked).toContain("payment");
+	});
+	it("rejects duplicate names or provider resource types and missing declarations", () => {
+		const one = existingExternalConnection("Example.One", {
+			check: Effect.void,
+			timeoutMs: 1000,
+			verify: () => true,
+		});
+		expect(() => composeExternalConnections([])).toThrow();
+		expect(() =>
+			composeExternalConnections([
+				{ name: "forged", mapping: { ...one.mapping } },
+			]),
+		).toThrow();
+		expect(() =>
+			composeExternalConnections([
+				{ name: "one", mapping: one.mapping },
+				{ name: "one", mapping: one.mapping },
+			]),
+		).toThrow();
+		expect(() =>
+			composeExternalConnections([
+				{ name: "one", mapping: one.mapping },
+				{ name: "two", mapping: one.mapping },
+			]),
+		).toThrow();
+		const mapping = composeExternalConnections([
+			{ name: "one", mapping: one.mapping },
+		]);
+		const app = bindle("shop", (b) => ({ two: b.external() }));
+		expect(() =>
+			mapBindleToAlchemy(app, { external: mapping }, externalRequirements),
+		).toThrow("external declaration has no mapping");
 	});
 });
