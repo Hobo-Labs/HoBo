@@ -352,6 +352,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"cloudflare-native-kv.test.ts",
 		"cloudflare-r2-wit.test.ts",
 		"cloudflare-r2-workerd.test.ts",
+		"cloudflare-storage-component-workerd.test.ts",
 	]) {
 		const index =
 			simulatorSteps?.findIndex((step) =>
