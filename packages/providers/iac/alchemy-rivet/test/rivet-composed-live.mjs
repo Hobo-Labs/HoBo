@@ -218,10 +218,10 @@ try {
 		"../../../../runtime/core/dist/bindle-kv-grants.js",
 		"../../../../runtime/core/dist/bindle-kv-host.js",
 		"../../../../runtime/core/dist/bindle-resource-grants.js",
-		"../../alchemy/dist/rivet-kv.js",
-		"../../alchemy/dist/rivet-kv-runtime.js",
-		"../../alchemy/dist/rivet-kv-protocol.js",
-		"../../alchemy/dist/rivet-kv-boundary.js",
+		"../src/rivet-kv.ts",
+		"../src/rivet-kv-runtime.ts",
+		"../src/rivet-kv-protocol.ts",
+		"../src/rivet-kv-boundary.ts",
 	].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 	for (const path of [
 		"../../../../data/core/dist/",
