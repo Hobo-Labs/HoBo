@@ -10,6 +10,7 @@ const engine = await startLocalRivetTestEngine();
 const worker = spawn(
 	process.execPath,
 	[
+		"--experimental-wasm-stack-switching",
 		"--import",
 		require.resolve("tsx"),
 		fileURLToPath(
@@ -24,6 +25,7 @@ const worker = spawn(
 			UV_THREADPOOL_SIZE: "1",
 			RIVET_ENDPOINT: engine.endpoint,
 			RIVET_TOKEN: engine.token,
+			HOBO_TEST_WEBSOCKET_COMPONENT: process.env.HOBO_TEST_WEBSOCKET_COMPONENT,
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	},

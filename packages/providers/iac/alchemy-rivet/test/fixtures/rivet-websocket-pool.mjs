@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHostRuntimeContext } from "alchemy/Runtime/Process";
@@ -13,7 +14,12 @@ const { runDurableObjects } = await import(
 	pathToFileURL(join(root, "lib/internal/Runtime.js")).href
 );
 let next = 0;
-const instance = Effect.sync(() => {
+const componentDirectory = process.env.HOBO_TEST_WEBSOCKET_COMPONENT;
+if (!componentDirectory) throw new Error("WebSocket component is required");
+const { instantiate } = await import(
+	pathToFileURL(join(componentDirectory, "guest.js")).href
+);
+const instance = Effect.promise(async () => {
 	const host = createWebSocketWitHost({
 		scope: "local-activation",
 		limits: {
@@ -26,30 +32,50 @@ const instance = Effect.sync(() => {
 		allow: ["send", "subscribe", "broadcast"],
 	});
 	const sessions = bindRivetWebSocketSessions(host);
+	const component = await instantiate(
+		async (name) =>
+			WebAssembly.compile(await readFile(join(componentDirectory, name))),
+		{
+			"hobo:websocket/sockets@0.1.0": host.wit,
+			"hobo:websocket/sockets": host.wit,
+		},
+	);
+	const handler =
+		component["hobo:websocket/handler@0.1.0"] ?? component.handler;
+	if (!handler) throw new Error("WebSocket component handler is missing");
 	return {
 		fetch: Effect.gen(function* () {
 			const accepted = yield* sessions.accept(`connection-${++next}`);
 			if (accepted.result.kind === "attached") {
 				const peer = host.connectionRef(accepted.result.connection);
 				if (!peer) throw new Error("missing connection reference");
-				yield* Effect.promise(() => host.wit.subscribe(peer, "room"));
-				yield* Effect.promise(() =>
-					host.wit.send(peer, { tag: "text", val: "ready" }),
+				const outcome = yield* Effect.promise(() =>
+					handler.onOpen(peer, { path: "/", protocol: undefined }),
 				);
+				if (outcome.tag !== "handled")
+					throw new Error("component rejected socket");
 			}
 			return accepted.response;
 		}),
-		webSocketMessage: (_socket, message) =>
+		webSocketMessage: (socket, message) =>
 			Effect.promise(async () => {
+				const connection = sessions.connectionFor(socket);
+				const peer = connection && host.connectionRef(connection);
+				if (!peer) throw new Error("socket connection is unavailable");
 				const frame =
 					message instanceof Uint8Array
 						? { tag: "binary", val: message }
 						: { tag: "text", val: message };
-				await host.wit.broadcast("room", frame);
+				const outcome = await handler.onMessage(peer, frame);
+				if (outcome.tag !== "handled")
+					throw new Error("component rejected message");
 			}),
-		webSocketClose: (socket) =>
-			Effect.sync(() => {
+		webSocketClose: (socket, code, reason, clean) =>
+			Effect.promise(async () => {
+				const connection = sessions.connectionFor(socket);
+				const peer = connection && host.connectionRef(connection);
 				sessions.closed(socket);
+				if (peer) await handler.onClose(peer, { code, reason, clean });
 			}),
 		webSocketError: (socket) =>
 			Effect.sync(() => {
