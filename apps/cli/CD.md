@@ -456,7 +456,10 @@ Remaining gaps and limits:
 - **Not yet run live.** Both publishers are proven offline against the
   providers' recorded registry worlds (`scripts/test/release-freight-realize.test.ts`);
   the first live npm publish still waits on `HOBO_NPM_PUBLISH` and the
-  hobodev `NPM_TOKEN`. The export refuses a Docker daemon older than 25
+  hobodev `NPM_TOKEN`. Until then the main train releases without npm: the
+  SDK publication gate passes only when `release-npm` was skipped with every
+  job it depends on green, and says so in the run summary
+  ([pipelines](../../docs/release/pipelines.md)). The export refuses a Docker daemon older than 25
   (`dockerOciSaveSupport`: older `docker save` writes no OCI layout). On a
   runner without the containerd image store, `docker save` writes
   uncompressed layers, so the pushed image is larger and its layers are not
