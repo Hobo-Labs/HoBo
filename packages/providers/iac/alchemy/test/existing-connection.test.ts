@@ -396,8 +396,12 @@ describe("existing external dependency mapping", () => {
 		});
 	});
 	it("bounds an unresponsive external check", async () => {
+		let completed = () => {};
+		const stopped = new Promise<void>((resolve) => {
+			completed = resolve;
+		});
 		const external = existingExternalConnection("Example.External", {
-			check: Effect.never,
+			check: Effect.never.pipe(Effect.ensuring(Effect.sync(completed))),
 			timeoutMs: 25,
 			verify: () => true,
 		});
@@ -421,6 +425,19 @@ describe("existing external dependency mapping", () => {
 				);
 			}),
 		).rejects.toThrow(/connection could not be verified/i);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			expect(
+				await Promise.race([
+					stopped.then(() => "stopped"),
+					new Promise((resolve) => {
+						timer = setTimeout(() => resolve("still-running"), 2000);
+					}),
+				]),
+			).toBe("stopped");
+		} finally {
+			if (timer !== undefined) clearTimeout(timer);
+		}
 	});
 });
 
