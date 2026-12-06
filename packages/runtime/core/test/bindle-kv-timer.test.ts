@@ -225,6 +225,15 @@ it.each([
 it("keeps a started component usable when startup timer cancellation throws", async () => {
 	vi.resetModules();
 	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	let fire: () => void = () => {
+		throw new Error("startup timer was not armed");
+	};
+	const timer = vi.spyOn(globalThis, "setTimeout");
+	timer.mockImplementationOnce((callback) => {
+		if (typeof callback !== "function") throw new Error("invalid callback");
+		fire = callback;
+		return 0 as never;
+	});
 	const cancel = vi.spyOn(globalThis, "clearTimeout").mockImplementation(() => {
 		throw new Error("timer cancellation unavailable");
 	});
@@ -253,13 +262,14 @@ it("keeps a started component usable when startup timer cancellation throws", as
 			await instantiateBindleKvAsync(scope.wit, {
 				component,
 				verify: () => true,
-				timeoutMs: 20,
+				timeoutMs: 1000,
 			}),
 		).toEqual({ status: "started", value: "ready" });
-		await new Promise((resolve) => setTimeout(resolve, 40));
+		fire();
 		expect(await scope.wit.get("key")).toEqual({ tag: "ok", val: undefined });
 	} finally {
 		cancel.mockRestore();
+		timer.mockRestore();
 		vi.unstubAllGlobals();
 		vi.resetModules();
 	}
