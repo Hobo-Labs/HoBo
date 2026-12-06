@@ -24,6 +24,10 @@
 			"types": "./dist/websocket-wit-host.d.ts",
 			"default": "./dist/websocket-wit-host.js"
 		},
+		"./websocket-component-callbacks": {
+			"types": "./dist/websocket-component-callbacks.d.ts",
+			"default": "./dist/websocket-component-callbacks.js"
+		},
 		"./bindle-websocket-component": {
 			"types": "./dist/bindle-websocket-component.d.ts",
 			"default": "./dist/bindle-websocket-component.js"

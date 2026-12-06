@@ -66,6 +66,11 @@ export {
 	type WebSocketWitOperation,
 } from "./websocket-wit-host.js";
 export {
+	createWebSocketComponentCallbacks,
+	type WebSocketCallbackLimits,
+	type WebSocketComponentHandler,
+} from "./websocket-component-callbacks.js";
+export {
 	type PlacementResolved,
 	type ResolveActorPlacementInput,
 	resolveActorPlacement,

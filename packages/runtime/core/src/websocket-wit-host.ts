@@ -2,6 +2,7 @@ import type * as Wit from "@hobo/runtime-wit/websocket";
 import {
 	type AsyncComponentLifecycle,
 	registerAsyncComponentHost,
+	revokeAsyncComponentHost,
 } from "./bindle-async-component.js";
 import {
 	createWebSocketSessions,
@@ -15,6 +16,7 @@ import {
 } from "./websocket-sessions.js";
 
 export type WebSocketWitOperation =
+	| "accept"
 	| "connect"
 	| "send"
 	| "subscribe"
@@ -57,13 +59,18 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 	const sessions = createWebSocketSessions(limits);
 	const allowed = new Set(options.allow);
 	if (
-		options.allow.length > 5 ||
+		options.allow.length > 6 ||
 		allowed.size !== options.allow.length ||
 		[...allowed].some(
 			(operation) =>
-				!["connect", "send", "subscribe", "broadcast", "close"].includes(
-					operation,
-				),
+				![
+					"accept",
+					"connect",
+					"send",
+					"subscribe",
+					"broadcast",
+					"close",
+				].includes(operation),
 		)
 	)
 		throw new TypeError("Invalid WebSocket operation grants");
@@ -108,6 +115,10 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 	) {
 		const number = pending.get(reservation);
 		if (number === undefined) return { kind: "invalid-reservation" } as const;
+		if (!available()) {
+			release(reservation);
+			return { kind: "invalid-reservation" } as const;
+		}
 		const result = sessions.activate(reservation, transport);
 		if (result.kind === "attached") {
 			pending.delete(reservation);
@@ -245,6 +256,15 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 		attach,
 		detach,
 		occupied: sessions.occupied,
+		limits,
+		hasGrant: (operation: WebSocketWitOperation) => allowed.has(operation),
+		isAvailable: available,
+		isCurrent: (peer: Wit.Connection) =>
+			available() && resolve(peer) !== undefined,
+		retire: () => {
+			enabled = false;
+			revokeAsyncComponentHost(wit);
+		},
 		subscribe: sessions.subscribe,
 		unsubscribe: sessions.unsubscribe,
 		send: sessions.send,

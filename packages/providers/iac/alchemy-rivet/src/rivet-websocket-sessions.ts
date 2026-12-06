@@ -64,13 +64,13 @@ export function bindRivetWebSocketSessions(sessions: WebSocketSessionRegistry) {
 		return yield* Effect.gen(function* () {
 			const [response, socket] = yield* upgrade(options);
 			if (sockets.has(socket))
-				throw new Error("Rivet returned an already bound socket");
+				return { response, socket, result: { kind: "unknown" } as const };
 			const result = sessions.activate(
 				admission.reservation,
 				transportFor(socket),
 			);
 			if (result.kind !== "attached")
-				throw new Error("WebSocket reservation disappeared");
+				return { response, socket, result: { kind: "unknown" } as const };
 			sockets.set(socket, result.connection);
 			return { response, socket, result };
 		}).pipe(

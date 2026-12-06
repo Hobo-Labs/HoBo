@@ -7,6 +7,7 @@ import { createHostRuntimeContext } from "alchemy/Runtime/Process";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { createWebSocketWitHost } from "../../../../../runtime/core/src/websocket-wit-host.js";
+import { createWebSocketComponentCallbacks } from "../../../../../runtime/core/src/websocket-component-callbacks.js";
 import { instantiateBindleWebSocketAsync } from "../../../../../runtime/core/src/bindle-websocket-component.js";
 import { bindRivetWebSocketSessions } from "../../src/rivet-websocket-sessions.js";
 
@@ -31,7 +32,7 @@ const instance = Effect.promise(async () => {
 			inFlight: 4,
 			sendTimeoutMs: 2000,
 		},
-		allow: ["send", "subscribe", "broadcast"],
+		allow: ["accept", "send", "subscribe", "broadcast"],
 	});
 	const sessions = bindRivetWebSocketSessions(host);
 	const factory = (imports) =>
@@ -60,6 +61,22 @@ const instance = Effect.promise(async () => {
 	const handler =
 		component["hobo:websocket/handler@0.1.0"] ?? component.handler;
 	if (!handler) throw new Error("WebSocket component handler is missing");
+	const callbacks = createWebSocketComponentCallbacks(host, handler, {
+		inFlight: 4,
+		timeoutMs: 2000,
+	});
+	const closing = new WeakSet();
+	const closeSession = async (socket, metadata) => {
+		if (closing.has(socket)) return;
+		closing.add(socket);
+		const connection = sessions.connectionFor(socket);
+		const peer = connection && host.connectionRef(connection);
+		try {
+			if (peer) await callbacks.onClose(peer, metadata);
+		} finally {
+			sessions.closed(socket);
+		}
+	};
 	return {
 		fetch: Effect.gen(function* () {
 			const accepted = yield* sessions.accept(`connection-${++next}`);
@@ -67,7 +84,7 @@ const instance = Effect.promise(async () => {
 				const peer = host.connectionRef(accepted.result.connection);
 				if (!peer) throw new Error("missing connection reference");
 				const outcome = yield* Effect.promise(() =>
-					handler.onOpen(peer, { path: "/", protocol: undefined }),
+					callbacks.onOpen(peer, { path: "/" }),
 				);
 				if (outcome.tag !== "handled")
 					throw new Error("component rejected socket");
@@ -83,21 +100,16 @@ const instance = Effect.promise(async () => {
 					message instanceof Uint8Array
 						? { tag: "binary", val: message }
 						: { tag: "text", val: message };
-				const outcome = await handler.onMessage(peer, frame);
+				const outcome = await callbacks.onMessage(peer, frame);
 				if (outcome.tag !== "handled")
 					throw new Error("component rejected message");
 			}),
 		webSocketClose: (socket, code, reason, clean) =>
-			Effect.promise(async () => {
-				const connection = sessions.connectionFor(socket);
-				const peer = connection && host.connectionRef(connection);
-				sessions.closed(socket);
-				if (peer) await handler.onClose(peer, { code, reason, clean });
-			}),
+			Effect.promise(() => closeSession(socket, { code, reason, clean })),
 		webSocketError: (socket) =>
-			Effect.sync(() => {
-				sessions.closed(socket);
-			}),
+			Effect.promise(() =>
+				closeSession(socket, { code: 1006, reason: "", clean: false }),
+			),
 	};
 });
 const runtime = {
