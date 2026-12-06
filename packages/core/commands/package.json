@@ -47,7 +47,7 @@
 		"@hobo/fleet-core": "workspace:*"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc -p tsconfig.oracles.json",
 		"lint": "biome check .",
 		"test": "pnpm run build && vitest run",
