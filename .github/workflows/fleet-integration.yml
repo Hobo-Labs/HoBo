@@ -18,9 +18,19 @@ env:
   IROH_RELAY_VERSION: "1.4.1"
 
 jobs:
+  route:
+    name: Route runners
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/route-runner.yml
+    with:
+      class-only: true
+
   fleet-verify:
     name: Fleet outcomes (fleet:verify)
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    needs: route
+    runs-on: ${{ needs.route.outputs.class_runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -101,7 +111,8 @@ jobs:
 
   fleet-integration-tests:
     name: Fleet integration tests
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    needs: route
+    runs-on: ${{ needs.route.outputs.class_runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

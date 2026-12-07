@@ -11,10 +11,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  route:
+    name: Route runners
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/route-runner.yml
+    with:
+      class-only: true
+
   mise-bootstrap:
     name: mise install + build smoke
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    needs: route
+    runs-on: ${{ needs.route.outputs.class_runner }}
     timeout-minutes: 15
     env:
       MISE_IGNORED_CONFIG_PATHS: /etc/mise/config.toml
@@ -35,7 +45,8 @@ jobs:
   docker-bootstrap:
     name: Clean container bootstrap
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    needs: route
+    runs-on: ${{ needs.route.outputs.class_runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

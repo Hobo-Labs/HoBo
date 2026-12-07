@@ -33,7 +33,7 @@ const pullRequestOn =
 const routeJobGood =
 	"  route:\n    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n      - id: route\n        uses: ./.github/actions/route-runner\n";
 const trunkJob =
-	'  trunk:\n    if: github.event_name != \'pull_request\'\n    runs-on: ${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}\n    steps:\n      - run: "true"\n';
+	"  trunk:\n    if: github.event_name != 'pull_request'\n    needs: route\n    runs-on: ${{ needs.route.outputs.class_runner }}\n    steps:\n      - run: \"true\"\n";
 
 const actionsLockOn = `on:
   pull_request:

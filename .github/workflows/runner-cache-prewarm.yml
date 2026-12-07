@@ -10,9 +10,19 @@ permissions:
   contents: read
 
 jobs:
+  route:
+    name: Route runners
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/route-runner.yml
+    with:
+      class-only: true
+
   pnpm-store:
     name: Prewarm the runner's shared pnpm store
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    needs: route
+    runs-on: ${{ needs.route.outputs.class_runner }}
     timeout-minutes: 15
     concurrency:
       group: runner-cache-prewarm-${{ github.repository }}

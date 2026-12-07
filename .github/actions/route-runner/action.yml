@@ -20,6 +20,10 @@ inputs:
     description: "Recheck the current run's jobs on a later routing decision."
     required: false
     default: "false"
+  class-only:
+    description: "`true` reports only class_runner, the fleet label of the run's class, from the committed policy."
+    required: false
+    default: "false"
 outputs:
   runner:
     description: The runs-on label for this run's jobs.
@@ -30,6 +34,11 @@ outputs:
   shard_runner:
     description: The runs-on label for the main gate's shards (the run's class).
     value: ${{ steps.route.outputs.shard_runner }}
+  class_runner:
+    description: >-
+      The fleet label of the run's class from the committed policy: the trunk
+      label on trunk events, the fleet label otherwise.
+    value: ${{ steps.route.outputs.class_runner }}
   docker_runner:
     description: >-
       The runs-on label for a job that needs a Docker engine, attests or holds
@@ -194,6 +203,7 @@ runs:
         # of literals, so nothing a caller passes reaches the shell as code.
         route='${{ contains(fromJSON('["auto","fleet","local","github"]'), inputs.route) && inputs.route || 'INVALID' }}'
         include_own_run='${{ inputs.include-own-run == 'true' && 'true' || 'false' }}'
+        class_only='${{ inputs.class-only == 'true' && 'true' || 'false' }}'
         attested='${{ steps.attest.outputs.attested == 'true' && 'true' || 'false' }}'
         without_a_decision() {
           echo "::error title=hobo-ci-route-fallback::runner routing did not run ($1); refusing dispatch"
@@ -217,7 +227,7 @@ runs:
           without_a_decision "the route action directory cannot be resolved"
         fi
         "${node_bin}" --no-warnings "${action_root}/scripts/ci/route-runner.mts" \
-          --route "${route}" --include-own-run "${include_own_run}" --attested "${attested}" \
+          --route "${route}" --include-own-run "${include_own_run}" --attested "${attested}" --class-only "${class_only}" \
           || without_a_decision "the routing script failed"
     # Never fails and never blocks: anything short of a verified green
     # merge-queue run of this tree is reuse=false, and main runs its full gate.

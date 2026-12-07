@@ -13,6 +13,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  route:
+    name: Route runners
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/route-runner.yml
+    with:
+      class-only: true
+
   hello-bindle-fixture:
     name: hello-bindle sandbox fixture (simulate)
     if: >-
@@ -20,7 +29,8 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
       contains(github.event.pull_request.labels.*.name, 'hobo/e2e'))
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    needs: route
+    runs-on: ${{ needs.route.outputs.class_runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -59,7 +69,8 @@ jobs:
       github.event_name == 'pull_request' &&
       (github.event.pull_request.draft == false) &&
       contains(github.event.pull_request.labels.*.name, 'hobo/e2e-quarantine')
-    runs-on: hobo
+    needs: route
+    runs-on: ${{ needs.route.outputs.class_runner }}
     timeout-minutes: 20
     continue-on-error: true
     permissions:

@@ -11,6 +11,19 @@ permissions:
   contents: read
 
 jobs:
+  route:
+    name: Route runners
+    if: >-
+      github.repository == 'Hobo-Labs/HoBo' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)))
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/route-runner.yml
+    with:
+      class-only: true
+
   publish:
     name: Publish local deps image (non-blocking)
     # The deps key includes the worker image's, so a new worker key means a new deps image,
@@ -56,7 +69,8 @@ jobs:
     concurrency:
       group: ci-runner-image-publish-${{ github.repository }}-${{ github.event.workflow_run.conclusion == 'cancelled' && 'cancelled' || github.event_name }}
       cancel-in-progress: false
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    needs: route
+    runs-on: ${{ needs.route.outputs.class_runner }}
     # The 20-minute job rule holds here too (finding 121): the build gets 15 of them, so a
     # build that cannot finish in that fails loudly instead of holding a box past its limit.
     timeout-minutes: 20

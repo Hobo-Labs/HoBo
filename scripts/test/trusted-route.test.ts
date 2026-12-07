@@ -64,6 +64,12 @@ describe("base-controlled attestation verification", () => {
 		["release-hobo.yml", { attest: true }],
 		["release-pricing.yml", {}],
 		["release-ts-autocode.yml", {}],
+		["ci-deps-publish.yml", { "class-only": true }],
+		["dev-env-smoke.yml", { "class-only": true }],
+		["examples-e2e.yml", { "class-only": true }],
+		["fleet-integration.yml", { "class-only": true }],
+		["hobo-ci-acceptance.yml", { "class-only": true }],
+		["runner-cache-prewarm.yml", { "class-only": true }],
 	] as const) {
 		it(`${workflow} routes through the shared route workflow`, () => {
 			const doc = workflowDocument(
@@ -88,6 +94,7 @@ describe("base-controlled attestation verification", () => {
 		const inputs = asObject(asObject(asObject(doc.on)?.workflow_call)?.inputs);
 		assert.equal(asObject(inputs?.attest)?.default, false);
 		assert.equal(asObject(inputs?.route)?.default, "auto");
+		assert.equal(asObject(inputs?.["class-only"])?.default, false);
 		const steps =
 			asList(asObject(asObject(doc.jobs)?.route)?.steps)?.map(asObject) ?? [];
 		const head = steps.find(
@@ -103,6 +110,7 @@ describe("base-controlled attestation verification", () => {
 		);
 		assert.equal(routeStep?.attest, "${{ inputs.attest }}");
 		assert.equal(routeStep?.route, "${{ inputs.route }}");
+		assert.equal(routeStep?.["class-only"], "${{ inputs.class-only }}");
 	});
 
 	it("exposes the merge-group PR Fabric reuse answer from the trusted base only (hobo-ci.yml)", () => {
@@ -213,6 +221,7 @@ describe("base-controlled attestation verification", () => {
 					/^include_own_run='\$\{\{.*\}\}'$/mu,
 					"include_own_run='false'",
 				)
+				.replace(/^class_only='\$\{\{.*\}\}'$/mu, "class_only='false'")
 				.replace(/^attested='\$\{\{.*\}\}'$/mu, "attested='false'");
 			assert.ok(shell);
 			const trusted = join(workspace, ".ci-trusted");
@@ -302,6 +311,7 @@ describe("base-controlled attestation verification", () => {
 					/^include_own_run='\$\{\{.*\}\}'$/mu,
 					"include_own_run='false'",
 				)
+				.replace(/^class_only='\$\{\{.*\}\}'$/mu, "class_only='false'")
 				.replace(/^attested='\$\{\{.*\}\}'$/mu, "attested='false'");
 			assert.ok(shell);
 			const actionDir = join(workspace, ".github/actions/route-runner");

@@ -14,6 +14,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { parseFleetVerdict } from "../../packages/fleet/core/src/verdict-wire.ts";
 import {
 	ABSENT_SLIP_WHYS,
@@ -64,6 +65,7 @@ import {
 	type RouteDecision,
 	rankExternalCapacity,
 	refusingJobs,
+	reportClassRunner,
 	routeAnnotation,
 	routeClass,
 	routeRunner,
@@ -447,7 +449,10 @@ describe("what this run chose, as arguments", () => {
 			route: "auto",
 			includeOwnRun: false,
 			attested: false,
+			classOnly: false,
 		});
+		assert.equal(parseRouteArgs(["--class-only", "true"]).classOnly, true);
+		assert.equal(parseRouteArgs(["--class-only=yes"]).classOnly, false);
 		assert.deepEqual(
 			parseRouteArgs([
 				"--route",
@@ -456,7 +461,12 @@ describe("what this run chose, as arguments", () => {
 				"--attested",
 				"true",
 			]),
-			{ route: "github", includeOwnRun: true, attested: true },
+			{
+				route: "github",
+				includeOwnRun: true,
+				attested: true,
+				classOnly: false,
+			},
 		);
 		assert.throws(
 			() => parseRouteArgs(["--route", "hosted"]),
@@ -1561,6 +1571,65 @@ const _boatCapacityFetch: typeof fetch = async (url) => {
 	return Response.json({ message: "Not Found" }, { status: 404 });
 };
 
+describe("the class runner", () => {
+	const config = readFileSync(
+		new URL("../../.hobo/ci.json", import.meta.url),
+		"utf8",
+	);
+
+	it("is the trunk label on trunk events and the fleet label otherwise, from the committed policy alone", () => {
+		for (const [event, label] of [
+			["push", "hobo-trunk"],
+			["workflow_dispatch", "hobo-trunk"],
+			["workflow_run", "hobo-trunk"],
+			["schedule", "hobo-trunk"],
+			["merge_group", "hobo-trunk"],
+			["pull_request", "hobo"],
+		] as const)
+			assert.equal(
+				reportClassRunner({ GITHUB_EVENT_NAME: event }, config),
+				label,
+				event,
+			);
+		assert.throws(
+			() => reportClassRunner({ GITHUB_EVENT_NAME: "push" }, undefined),
+			/runnerRouting policy is required/u,
+		);
+	});
+
+	it("is all the script reports when asked for the class only, without a network read", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-route-class-"));
+		try {
+			const output = join(dir, "output");
+			writeFileSync(output, "");
+			const run = spawnSync(
+				process.execPath,
+				[
+					"--no-warnings",
+					fileURLToPath(new URL("../ci/route-runner.mts", import.meta.url)),
+					"--route",
+					"auto",
+					"--class-only",
+					"true",
+				],
+				{
+					encoding: "utf8",
+					env: {
+						PATH: "",
+						GITHUB_EVENT_NAME: "workflow_dispatch",
+						GITHUB_API_URL: "http://127.0.0.1:9",
+						GITHUB_OUTPUT: output,
+					},
+				},
+			);
+			assert.equal(run.status, 0, run.stderr);
+			assert.equal(readFileSync(output, "utf8"), "class_runner=hobo-trunk\n");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("the script as a whole", () => {
 	it("does not read the slip or the queue for a tier pinned by argument", async () => {
 		const pinned = await main(
@@ -1635,7 +1704,7 @@ describe("the script as a whole", () => {
 		assert.equal(pinned.runner, "hobo-trunk");
 	});
 
-	it("writes runner, tier, shard_runner and docker_runner as step outputs", async () => {
+	it("writes runner, tier, shard_runner, docker_runner and class_runner as step outputs", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-route-output-"));
 		try {
 			const output = join(dir, "output");
@@ -1647,8 +1716,16 @@ describe("the script as a whole", () => {
 			);
 			assert.equal(
 				readFileSync(output, "utf8"),
-				"box_runner=\nrunner=hobo-trunk\ntier=fleet\nshard_runner=hobo-trunk\ndocker_runner=hobo-trunk\n",
+				"box_runner=\nrunner=hobo-trunk\ntier=fleet\nshard_runner=hobo-trunk\ndocker_runner=hobo-trunk\nclass_runner=hobo-trunk\n",
 			);
+			writeFileSync(output, "");
+			await main(
+				["--route", "github"],
+				{ GITHUB_EVENT_NAME: "pull_request", GITHUB_OUTPUT: output },
+				NO_SLIP_CALL,
+			);
+			assert.match(readFileSync(output, "utf8"), /^runner=ubuntu-24\.04$/mu);
+			assert.match(readFileSync(output, "utf8"), /^class_runner=hobo$/mu);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -3918,6 +3995,7 @@ describe("the routing step without a decision", () => {
 				/^include_own_run='\$\{\{.*\}\}'$/m,
 				`include_own_run='${chosen.includeOwnRun ?? "false"}'`,
 			)
+			.replace(/^class_only='\$\{\{.*\}\}'$/m, "class_only='false'")
 			.replace(
 				/^attested='\$\{\{.*\}\}'$/m,
 				`attested='${chosen.attested ?? "false"}'`,
@@ -4204,12 +4282,18 @@ describe("the workflows that route", () => {
 			".github/workflows/route-runner.yml",
 		]);
 		assert.deepEqual([...callers].sort(), [
+			".github/workflows/ci-deps-publish.yml",
+			".github/workflows/dev-env-smoke.yml",
+			".github/workflows/examples-e2e.yml",
 			".github/workflows/fleet-enrollment.yml",
+			".github/workflows/fleet-integration.yml",
+			".github/workflows/hobo-ci-acceptance.yml",
 			".github/workflows/pricing-ci.yml",
 			".github/workflows/relay-deploy.yml",
 			".github/workflows/release-hobo.yml",
 			".github/workflows/release-pricing.yml",
 			".github/workflows/release-ts-autocode.yml",
+			".github/workflows/runner-cache-prewarm.yml",
 		]);
 		for (const path of routed) {
 			const lines = new Set(

@@ -11,6 +11,10 @@ on:
         description: Check for a signed local run of the caller's tree; its covered jobs are then skipped.
         type: boolean
         default: false
+      class-only:
+        description: Report only class_runner, for callers whose jobs run on the fleet label of the run's class.
+        type: boolean
+        default: false
     outputs:
       runner:
         description: The runs-on label for the caller's jobs.
@@ -21,6 +25,9 @@ on:
       tier:
         description: fleet, local, github, agent37, boat or external.
         value: ${{ jobs.route.outputs.tier }}
+      class_runner:
+        description: The fleet label of the run's class, the trunk label on trunk events.
+        value: ${{ jobs.route.outputs.class_runner }}
       attested:
         description: "`true` when a signed local run was verified for the caller's tree, else `false`."
         value: ${{ jobs.route.outputs.attested }}
@@ -42,6 +49,7 @@ jobs:
       runner: ${{ steps.route.outputs.runner }}
       docker_runner: ${{ steps.route.outputs.docker_runner }}
       tier: ${{ steps.route.outputs.tier }}
+      class_runner: ${{ steps.route.outputs.class_runner }}
       attested: ${{ steps.route.outputs.attested }}
       attested-jobs: ${{ steps.route.outputs.attested-jobs }}
     steps:
@@ -92,3 +100,4 @@ jobs:
           token: ${{ github.token }}
           route: ${{ inputs.route }}
           attest: ${{ inputs.attest }}
+          class-only: ${{ inputs.class-only }}

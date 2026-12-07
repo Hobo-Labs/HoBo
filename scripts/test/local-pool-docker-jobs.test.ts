@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	BOX_FREE_HOSTED_RUNS_ON,
+	CLASS_RUNS_ON,
 	DOCKER_ROUTED_RUNS_ON,
 	LANES_RUNS_ON,
 	PRIVILEGED_LANES_RUNS_ON,
@@ -87,6 +88,10 @@ const ROUTE_LABELS: readonly string[] = [
 		),
 	]),
 ];
+const CLASS_ROUTE_LABELS: readonly string[] = [
+	ciConfig.runnerRouting.labels.fleet ?? "",
+	ciConfig.runnerRouting.labels.trunk ?? "",
+];
 const DOCKER_ROUTE_LABELS: readonly string[] = [
 	...new Set(ROUTE_LABELS.map(dockerRunner)),
 ];
@@ -126,6 +131,7 @@ function jobsOf(workflow: string, text: string): WorkflowJob[] {
 function reachableLabels(declared: string): string[] {
 	const runsOn = declared.replace(/\s+#.*$/u, "").trim();
 	if (/outputs\.docker_runner\b/u.test(runsOn)) return [...DOCKER_ROUTE_LABELS];
+	if (/outputs\.class_runner\b/u.test(runsOn)) return [...CLASS_ROUTE_LABELS];
 	if (runsOn.startsWith("${{"))
 		return [
 			...new Set([
@@ -398,6 +404,7 @@ describe("local pool and Docker-dependent jobs", () => {
 			reachableLabels("${{ needs.route.outputs.box_runner }}"),
 			ROUTE_LABELS,
 		);
+		assert.deepEqual(reachableLabels(CLASS_RUNS_ON), ["hobo", "hobo-trunk"]);
 		const dockerRoute = reachableLabels(DOCKER_ROUTED_RUNS_ON);
 		assert.deepEqual(dockerRoute, DOCKER_ROUTE_LABELS);
 		assert.ok(dockerRoute.includes(BOX_FREE_HOSTED_RUNS_ON));

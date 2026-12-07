@@ -1158,6 +1158,7 @@ describe("PR batch routing", () => {
 			.join("\n")
 			.replace(/^route='\$\{\{.*\}\}'$/m, "route='auto'")
 			.replace(/^include_own_run='\$\{\{.*\}\}'$/m, "include_own_run='false'")
+			.replace(/^class_only='\$\{\{.*\}\}'$/m, "class_only='false'")
 			.replace(/^attested='\$\{\{.*\}\}'$/m, "attested='false'");
 		const dir = mkdtempSync(join(tmpdir(), "pr-batch-route-"));
 		try {

@@ -13,6 +13,7 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	BOX_FREE_HOSTED_RUNS_ON,
+	CLASS_RUNS_ON,
 	COMPOSITE_STEP_UNSUPPORTED_KEYS,
 	DOCKER_ROUTED_RUNS_ON,
 	HOSTED_RELEASE_TRAIN_JOBS,
@@ -36,7 +37,8 @@ for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
 const lint = fileURLToPath(
 	new URL("../checks/lint-actions.ts", import.meta.url),
 );
-const trunk =
+const fleetRunsOn = `${CLASS_RUNS_ON}\n    needs: route`;
+const eventLabel =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
 const routed = "${{ needs.route.outputs.runner }}";
@@ -51,7 +53,7 @@ function lintJobs(jobs: string): number | null {
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(
 			join(dir, "pricing-ci.yml"),
-			`name: fixture\non:\n  push:\njobs:\n${jobs}  trunk:\n    runs-on: ${trunk}\n    steps:\n      - run: echo ok\n`,
+			`name: fixture\non:\n  push:\njobs:\n${jobs}  trunk:\n    runs-on: ${fleetRunsOn}\n    steps:\n      - run: echo ok\n`,
 		);
 		return spawnSync(process.execPath, ["--experimental-strip-types", lint], {
 			cwd: root,
@@ -112,7 +114,7 @@ function lintRunner(
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(
 			join(dir, file),
-			`name: fixture\non:\n  push:\njobs:\n  ${jobId}:\n    runs-on: ${runner}\n    steps:\n      - run: echo ok\n  trunk:\n    runs-on: ${trunk}\n    steps:\n      - run: echo ok\n`,
+			`name: fixture\non:\n  push:\njobs:\n  ${jobId}:\n    runs-on: ${runner}\n    steps:\n      - run: echo ok\n  trunk:\n    runs-on: ${fleetRunsOn}\n    steps:\n      - run: echo ok\n`,
 		);
 		return spawnSync(process.execPath, ["--experimental-strip-types", lint], {
 			cwd: root,
@@ -148,7 +150,7 @@ function relayFixture({
 describe("Actions runner policy", () => {
 	it("rejects a shard route selected by the proposed change", () => {
 		const workflow = (jobId: string, needs: string) =>
-			`name: fixture\non:\n  merge_group:\njobs:\n${routeJob}  ${jobId}:\n    needs: ${needs}\n    runs-on: ${mergeShardRunner}\n    steps:\n      - run: echo ok\n  trunk:\n    runs-on: ${trunk}\n    steps:\n      - run: echo ok\n`;
+			`name: fixture\non:\n  merge_group:\njobs:\n${routeJob}  ${jobId}:\n    needs: ${needs}\n    runs-on: ${mergeShardRunner}\n    steps:\n      - run: echo ok\n  trunk:\n    runs-on: ${fleetRunsOn}\n    steps:\n      - run: echo ok\n`;
 		assert.notEqual(
 			lintFile(
 				"hobo-ci.yml",
@@ -490,9 +492,24 @@ describe("Actions runner policy", () => {
 			);
 	});
 
+	it("refuses a job that picks its fleet label by event or names one, and takes the class runner as it is", () => {
+		const job = (runsOn: string) =>
+			lintJobs(
+				`  build:\n    runs-on: ${runsOn}\n    steps:\n      - run: echo ok\n`,
+			);
+		assert.equal(job(fleetRunsOn), 0);
+		for (const runsOn of [eventLabel, "hobo", "hobo-trunk"])
+			assert.notEqual(job(runsOn), 0, runsOn);
+		assert.notEqual(
+			job(CLASS_RUNS_ON),
+			0,
+			"the class runner needs the route job",
+		);
+	});
+
 	it("rejects fleet state passed to a workflow", () => {
 		const job = (body: string) =>
-			lintJobs(`  build:\n    runs-on: ${trunk}\n${body}`);
+			lintJobs(`  build:\n    runs-on: ${fleetRunsOn}\n${body}`);
 		assert.equal(job("    steps:\n      - run: echo ok\n"), 0);
 		// A repository variable read anywhere in the workflow.
 		assert.notEqual(
@@ -540,7 +557,7 @@ describe("Actions runner policy", () => {
 
 	it("rejects every routing variable and routing name ADR-0181 retires", () => {
 		const job = (body: string) =>
-			lintJobs(`  build:\n    runs-on: ${trunk}\n${body}`);
+			lintJobs(`  build:\n    runs-on: ${fleetRunsOn}\n${body}`);
 		// Any repository variable under HOBO_CI_, routing or not.
 		for (const name of [
 			"HOBO_CI_TRUNK_RUNNER",
@@ -673,7 +690,7 @@ describe("Actions runner policy", () => {
 		const hoboCi = (jobs: string) =>
 			lintFile(
 				"hobo-ci.yml",
-				`name: fixture\non:\n  merge_group:\njobs:\n${jobs}  trunk:\n    runs-on: ${trunk}\n    steps:\n      - run: echo ok\n`,
+				`name: fixture\non:\n  merge_group:\njobs:\n${jobs}  trunk:\n    runs-on: ${fleetRunsOn}\n    steps:\n      - run: echo ok\n`,
 			);
 		assert.notEqual(
 			hoboCi(trunkRoute),

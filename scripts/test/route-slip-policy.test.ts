@@ -553,6 +553,7 @@ describe("the routing step without a decision", () => {
 		const expressions = script
 			.replace(/^route='\$\{\{.*\}\}'$/m, `route='${chosen.route ?? "auto"}'`)
 			.replace(/^include_own_run='\$\{\{.*\}\}'$/m, "include_own_run='false'")
+			.replace(/^class_only='\$\{\{.*\}\}'$/m, "class_only='false'")
 			.replace(/^attested='\$\{\{.*\}\}'$/m, "attested='false'");
 		assert.doesNotMatch(expressions, /\$\{\{/);
 		const dir = mkdtempSync(join(tmpdir(), "hobo-route-fallback-"));

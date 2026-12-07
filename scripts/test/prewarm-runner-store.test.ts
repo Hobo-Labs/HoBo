@@ -6,6 +6,7 @@ import {
 	type StoreFetch,
 	sharedPnpmStore,
 } from "../ci/prewarm-runner-store.mts";
+import { reportClassRunner } from "../ci/route-runner.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -123,7 +124,21 @@ describe("runner store prewarm", () => {
 			workflow,
 			/push:\n\s+branches: \[main\]\n\s+paths: \[pnpm-lock\.yaml\]/u,
 		);
-		assert.match(workflow, /&& 'hobo-trunk' \|\| 'hobo' \}\}/u);
+		assert.match(
+			workflow,
+			/ {4}uses: \.\/\.github\/workflows\/route-runner\.yml\n {4}with:\n {6}class-only: true\n/u,
+		);
+		assert.match(
+			workflow,
+			/ {4}needs: route\n {4}runs-on: \$\{\{ needs\.route\.outputs\.class_runner \}\}\n/u,
+		);
+		assert.equal(
+			reportClassRunner(
+				{ GITHUB_EVENT_NAME: "push" },
+				readFileSync(join(root, ".hobo/ci.json"), "utf8"),
+			),
+			"hobo-trunk",
+		);
 		assert.match(workflow, /permissions:\n\s+contents: read\n/u);
 		assert.doesNotMatch(workflow, /secrets\.|vars\./u);
 		for (const path of [

@@ -91,7 +91,6 @@ const appCredentialsFile = "app-credentials.yml";
  */
 const actionsLockFile = "actions-lock.yml";
 const providerLedgerFile = "provider-ledger.yml";
-/** The one route job every routed workflow but hobo-ci.yml calls. */
 const routeWorkflowFile = "route-runner.yml";
 export const ROUTE_WORKFLOW_USES = `./.github/workflows/${routeWorkflowFile}`;
 const allowedEnabled = new Set([
@@ -313,9 +312,7 @@ function lintHealthWorkflow(errors: string[], text: string): void {
 	}
 }
 
-/** The one runner choice besides `hobo`: trunk events ask for the box's trunk label. */
-const TRUNK_RUNS_ON =
-	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
+export const CLASS_RUNS_ON = "${{ needs.route.outputs.class_runner }}";
 
 const ROUTED_RUNS_ON = "${{ needs.route.outputs.runner }}";
 export const DOCKER_ROUTED_RUNS_ON = "${{ needs.route.outputs.docker_runner }}";
@@ -551,11 +548,6 @@ function callsRouteWorkflow(block: readonly string[]): boolean {
 	return block.some((line) => line.trim() === `uses: ${ROUTE_WORKFLOW_USES}`);
 }
 
-/**
- * A route job either runs the route action itself on a hosted runner or calls
- * the shared route workflow, which does; a workflow that skips jobs for a
- * signed local run must ask that workflow to verify one.
- */
 function lintRouteJob(
 	errors: string[],
 	file: string,
@@ -824,51 +816,11 @@ function isHostedDepsPublishJob(
 }
 
 const acceptanceDigest =
-	"431c63f690bf69cbed136cd784200a5a257fb3abb6a8abbe1b200274f029bb1a";
+	"4ec3e7e21b52598f03afcb23a3efc5d153c86504e708b9928b8f500690d6aa48";
 const hostingEvidenceDigest =
 	"e3dbe33cebd2effb1fc4a5552b0ca362bf42c448a5b0399653faa055af9f804c";
 const vercelEvidenceDigest =
 	"a5e58d96842e7eb80de1d5a9ca674e39cec37eff67f5953f4819e45f21de384a";
-
-const TRUNK_EVENTS = new Set([
-	"push",
-	"workflow_dispatch",
-	"merge_group",
-	"workflow_run",
-	"schedule",
-]);
-
-function hasTrunkEvent(lines: readonly string[], jobsIndex: number): boolean {
-	return lines
-		.slice(0, jobsIndex)
-		.some((line) => TRUNK_EVENTS.has(/^ {2}([a-z_]+):/.exec(line)?.[1] ?? ""));
-}
-
-function isPullRequestOnlyJob(
-	block: readonly string[],
-	workflowHasTrunkEvent: boolean,
-): boolean {
-	if (!workflowHasTrunkEvent) return true;
-	const condition = /^ {4}if:([^\n]*(?:\n {6}[^\n]*)*)/m.exec(
-		block.join("\n"),
-	)?.[1];
-	const expression = extractJobLevelIf(block);
-	if (
-		expression !== undefined &&
-		normalizeDraftIfExpression(expression) ===
-			normalizeDraftIfExpression(
-				ALLOWLISTED_ENTRY_JOB_DRAFT_IF.get(
-					"examples-e2e.yml:hello-bindle-fixture-quarantine",
-				) ?? "",
-			)
-	)
-		return true;
-	return (
-		condition !== undefined &&
-		/github\.event_name\s*==\s*['"]pull_request['"]/.test(condition) &&
-		!condition.includes("||")
-	);
-}
 
 function collectPinnedActionRefs(text: string): Map<string, Set<string>> {
 	const byRepo = new Map<string, Set<string>>();
@@ -1381,7 +1333,6 @@ function lintWorkflowYaml(
 				entry.index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(entry.line),
 		)
 		.map((entry) => entry.index);
-	const workflowHasTrunkEvent = hasTrunkEvent(lines, jobsIndex);
 	for (const [position, start] of jobStarts.entries()) {
 		const end = jobStarts[position + 1] ?? lines.length;
 		const block = lines.slice(start, end);
@@ -1426,8 +1377,7 @@ function lintWorkflowYaml(
 		if (
 			activeCiFiles.has(file) &&
 			runsOn !== undefined &&
-			runsOn !== "hobo" &&
-			runsOn !== TRUNK_RUNS_ON &&
+			runsOn !== CLASS_RUNS_ON &&
 			runsOn !== ROUTED_RUNS_ON &&
 			runsOn !== DOCKER_ROUTED_RUNS_ON &&
 			runsOn !== SHARD_RUNS_ON &&
@@ -1441,7 +1391,7 @@ function lintWorkflowYaml(
 			!alwaysHosted
 		) {
 			errors.push(
-				`${file}:${start + 1}: runs-on must be hobo or the trunk label expression, or the routed, Docker-routed, lane or shard runner output`,
+				`${file}:${start + 1}: runs-on must be the class, routed, Docker-routed, lane or shard runner output`,
 			);
 		}
 		// The special route is limited to the non-promoting deps-image job.
@@ -1452,6 +1402,7 @@ function lintWorkflowYaml(
 		}
 		if (
 			(runsOn === ROUTED_RUNS_ON ||
+				runsOn === CLASS_RUNS_ON ||
 				runsOn === DOCKER_ROUTED_RUNS_ON ||
 				runsOn === SHARD_RUNS_ON ||
 				laneRoute ||
@@ -1468,8 +1419,7 @@ function lintWorkflowYaml(
 			);
 		}
 		if (
-			runsOn === "hobo" ||
-			runsOn === TRUNK_RUNS_ON ||
+			runsOn === CLASS_RUNS_ON ||
 			runsOn === ROUTED_RUNS_ON ||
 			runsOn === DOCKER_ROUTED_RUNS_ON ||
 			runsOn === SHARD_RUNS_ON ||
@@ -1508,20 +1458,14 @@ function lintWorkflowYaml(
 				}
 			}
 		}
-		if (allowedEnabled.has(file)) {
-			const prOnly = isPullRequestOnlyJob(block, workflowHasTrunkEvent);
-			// The routed expression resolves the trunk label itself, so it suits both.
-			if (!npmOidcHosted && !prOnly && runsOn === "hobo") {
-				errors.push(
-					`${file}:${start + 1}: trunk-label-routing: push/merge_group/workflow_dispatch-capable jobs must use the trunk label expression`,
-				);
-			}
-			if (prOnly && runsOn === TRUNK_RUNS_ON) {
-				errors.push(
-					`${file}:${start + 1}: trunk-label-routing: PR-only jobs must use plain hobo`,
-				);
-			}
-		}
+		if (
+			allowedEnabled.has(file) &&
+			runsOn !== undefined &&
+			(/^hobo(-trunk)?$/.test(runsOn) || runsOn.includes("github.event_name"))
+		)
+			errors.push(
+				`${file}:${start + 1}: class-label-routing: a job on the fleet asks for ${CLASS_RUNS_ON} as it is; choosing a label by event, or naming a fleet label, belongs to the route runtime (scripts/ci/route-runner.mts)`,
+			);
 		lintLocalActionsNeedCheckoutFirst(errors, file, block, start + 1);
 		if (!requireDisabledJobs)
 			lintRouteJob(errors, file, text, jobLine, block, runsOn, start + 1);
@@ -1563,8 +1507,7 @@ function lintWorkflowYaml(
 	if (
 		activeCiFiles.has(file) &&
 		file !== "release-hobo-pr.yml" &&
-		!/runs-on:\s*hobo\b/m.test(text) &&
-		!text.includes(TRUNK_RUNS_ON) &&
+		!text.includes(CLASS_RUNS_ON) &&
 		!text.includes(ROUTED_RUNS_ON) &&
 		!text.includes(LANES_RUNS_ON) &&
 		!text.includes(PRIVILEGED_LANES_RUNS_ON) &&

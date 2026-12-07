@@ -26,8 +26,17 @@ concurrency:
   group: hobo-ci-acceptance-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  route:
+    name: Route runners
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/route-runner.yml
+    with:
+      class-only: true
   smoke:
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    needs: route
+    runs-on: ${{ needs.route.outputs.class_runner }}
     timeout-minutes: 10
     steps:
       - name: Verify HoBo JIT runner
@@ -96,7 +105,8 @@ jobs:
           retention-days: 7
   dagger-native:
     if: ${{ inputs.dagger_acceptance && !inputs.jit_only }}
-    runs-on: ${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}
+    needs: route
+    runs-on: ${{ needs.route.outputs.class_runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

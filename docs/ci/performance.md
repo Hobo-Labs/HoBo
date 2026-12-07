@@ -773,7 +773,13 @@ routed workflow calls the shared route workflow
 `runner`, `docker_runner`, `tier`, `attested` and `attested-jobs`), which loads
 the route action from the event's base commit. A called route job is reported
 as **Route runners / Route runners**, which the route script, the routing replay
-and the health monitor read as the route job. The run's jobs ask for the label it chose: the fleet (`hobo`, or
+and the health monitor read as the route job. Workflows whose jobs must run on the fleet whatever the
+route decides (`ci-deps-publish.yml`'s worker image, `dev-env-smoke.yml`,
+`examples-e2e.yml`, `fleet-integration.yml`, `hobo-ci-acceptance.yml` and
+`runner-cache-prewarm.yml`, which warms the box's own pnpm store) call it with
+`class-only: true` and ask for `class_runner`: `hobo-trunk` on trunk events,
+scheduled runs included, and `hobo` otherwise, read from the committed policy
+without a slip or queue read. The run's jobs ask for the label it chose: the fleet (`hobo`, or
 `hobo-trunk` for trunk events) while it is taking jobs, an enrolled local box
 (`hobo-local-host`) when it is not, and `ubuntu-24.04` when neither is (the
 Docker-dependent routed jobs ask for `ubuntu-26.04` instead, a label the box's
