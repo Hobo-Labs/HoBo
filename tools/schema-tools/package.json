@@ -18,7 +18,9 @@
 	},
 	"dependencies": {
 		"@bufbuild/buf": "1.71.0",
-		"@bufbuild/protoc-gen-es": "2.12.1"
+		"@bufbuild/protoc-gen-es": "2.12.1",
+		"ajv": "8.20.0",
+		"json-schema-to-typescript": "16.0.0"
 	},
 	"devDependencies": {
 		"@bufbuild/protobuf": "2.12.1",

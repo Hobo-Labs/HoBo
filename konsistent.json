@@ -32,6 +32,7 @@
         "!apps/site",
         "!tools/agent-plugins",
         "!tools/ast-grep",
+        "!tools/cue-ts",
         "!tools/oxlint",
         "!tools/pins"
       ],
