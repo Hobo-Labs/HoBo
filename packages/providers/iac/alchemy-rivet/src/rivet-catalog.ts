@@ -24,12 +24,12 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 		"HoBo secret creation, access and configuration bindings are not implemented for Rivet.",
 	data: "No verified Rivet document mapper was supplied. The selected mapper supports scoped reads and atomic writes; query and administration remain unsupported.",
 	schedule:
-		"Rivet DurableObject alarms do not by themselves bind the dynamic HoBo scheduler port.",
+		"No verified Rivet scheduler mapper was supplied. Use createRivetSchedulerMapper from @hobo-labs/iac-alchemy-rivet/scheduler-mapper or createRivetHttpSchedulerMappers from @hobo-labs/iac-alchemy-rivet/http-scheduler-mapper; standalone clients require host binding.",
 	project:
 		"No Rivet namespace mapper was supplied. Its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
 	websocket:
 		"No verified Rivet Bindle WebSocket mapper was supplied. Use createRivetWebSocketBindleMapper or createRivetWebSocketKvBindleMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet); outbound connections and session replay remain unsupported.",
-	job: "No verified Rivet job mapper was supplied; job completion is not reported.",
+	job: "No verified Rivet job mapper was supplied. Use createRivetJobMapper from @hobo-labs/iac-alchemy-rivet/job-mapper or createRivetHttpJobMappers from @hobo-labs/iac-alchemy-rivet/http-job-mapper; job completion is not reported.",
 	external:
 		"External connection metadata, authorization and runtime binding are not mapped for Rivet.",
 	container:

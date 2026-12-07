@@ -42,6 +42,35 @@ it("identifies opt-in storage and messaging mappers without claiming they are se
 	}
 });
 
+it("identifies the standalone and HTTP scheduler and job mappers", () => {
+	const report = describeRivetPrimitiveSupport(
+		[
+			{ factory: "schedule", allowVerbs: [] },
+			{ factory: "job", allowVerbs: ["submit"] },
+		],
+		{},
+	);
+	expect(report[0]?.status).toBe("unsupported");
+	expect(report[0]?.reason).toContain("createRivetSchedulerMapper");
+	expect(report[0]?.reason).toContain(
+		"@hobo-labs/iac-alchemy-rivet/scheduler-mapper",
+	);
+	expect(report[0]?.reason).toContain("createRivetHttpSchedulerMappers");
+	expect(report[0]?.reason).toContain(
+		"@hobo-labs/iac-alchemy-rivet/http-scheduler-mapper",
+	);
+	expect(report[1]?.status).toBe("unsupported");
+	expect(report[1]?.reason).toContain("createRivetJobMapper");
+	expect(report[1]?.reason).toContain(
+		"@hobo-labs/iac-alchemy-rivet/job-mapper",
+	);
+	expect(report[1]?.reason).toContain("createRivetHttpJobMappers");
+	expect(report[1]?.reason).toContain(
+		"@hobo-labs/iac-alchemy-rivet/http-job-mapper",
+	);
+	expect(report[1]?.reason).toContain("job completion is not reported");
+});
+
 it.each([
 	"map",
 	"join",
