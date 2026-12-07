@@ -3,7 +3,8 @@
 This opt-in target view exposes bounded R2 object read, write and delete to a
 Bindle JavaScript Worker. It also exposes the async HoBo blobstore host for a
 component runtime supplied by the application; it does not itself instantiate
-components. It does not provide subscriptions,
+components or implement the synchronous WASI blobstore or blob-events. It does
+not provide subscriptions,
 events, presigned URLs, object listing, ranges, multipart uploads, conditional
 writes, or atomic compare-and-set. The host must reject applications requiring
 those capabilities rather than accept them under this subset. In particular,
