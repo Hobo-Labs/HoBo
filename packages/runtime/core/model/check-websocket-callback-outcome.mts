@@ -27,12 +27,15 @@ function mutate(before: string, after: string): string {
 	return model.replace(before, after);
 }
 
-function check(name: string, source: string, cfg: string, invariant?: string) {
+function check(
+	name: string,
+	source: string,
+	cfg: string,
+	invariant?: string,
+	moduleName = "WebSocketCallbackOutcome",
+) {
 	const path = join(scratch, name);
-	writeFileSync(
-		`${path}.tla`,
-		source.replaceAll("WebSocketCallbackOutcome", name),
-	);
+	writeFileSync(`${path}.tla`, source.replaceAll(moduleName, name));
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
 		jar,
@@ -102,6 +105,43 @@ try {
 			model,
 			`${config}\nINVARIANT ${witness}\n`,
 			witness,
+		);
+	}
+	const dispatcher = readFileSync(
+		join(root, "WebSocketDispatcherBound.tla"),
+		"utf8",
+	);
+	const dispatcherConfig = readFileSync(
+		join(root, "WebSocketDispatcherBound.cfg"),
+		"utf8",
+	);
+	check(
+		"WebSocketDispatcherBound",
+		dispatcher,
+		dispatcherConfig,
+		undefined,
+		"WebSocketDispatcherBound",
+	);
+	const guard = String.raw`dispatchers = 0 /\ dispatchers' = dispatchers + 1`;
+	if (dispatcher.split(guard).length !== 2)
+		throw new Error("dispatcher mutation target changed");
+	check(
+		"WebSocketDispatcherDuplicateMutation",
+		dispatcher.replace(
+			guard,
+			String.raw`dispatchers < 2 /\ dispatchers' = dispatchers + 1`,
+		),
+		dispatcherConfig,
+		"SingleDispatcher",
+		"WebSocketDispatcherBound",
+	);
+	for (const witness of ["WitnessInvocation", "WitnessRejection"]) {
+		check(
+			`WebSocketDispatcher${witness}`,
+			dispatcher,
+			`${dispatcherConfig}\nINVARIANT ${witness}\n`,
+			witness,
+			"WebSocketDispatcherBound",
 		);
 	}
 } finally {
