@@ -640,6 +640,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
 		"packages/providers/iac/alchemy/model/check-container-ports.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
+		"packages/providers/iac/alchemy/model/check-stack-inventory.mts",
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 	])
 		assert.ok(
