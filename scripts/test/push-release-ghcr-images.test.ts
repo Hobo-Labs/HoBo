@@ -25,7 +25,7 @@ describe("releaseImagesToPublish", () => {
 		expect(releaseImagesToPublish("v0.0.0-alpha.149", "hobo-cli")).toEqual([
 			"hobo-cli",
 		]);
-		expect(releaseImagesToPublish("v0.0.0-alpha.149")).toHaveLength(6);
+		expect(releaseImagesToPublish("v0.0.0-alpha.149")).toHaveLength(7);
 	});
 
 	it("publishes nothing for an image the train does not ship", async () => {
@@ -101,14 +101,15 @@ describe("release-hobo publish and attest, one image per job", () => {
 			expect(block).toMatch(
 				/needs: \[[^\]]*\brelease-toolchain-image\b[^\]]*\]/u,
 			);
-			expect(block).toContain(
-				"HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}",
-			);
-			expect(block).toContain('HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"');
-			expect(block).toMatch(
-				/name: Ensure digest-pinned content-keyed toolchain image\n\s+timeout-minutes: 13/u,
-			);
 		}
+		expect(publish).toContain(
+			"HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}",
+		);
+		expect(publish).toContain('HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"');
+		expect(publish).toMatch(
+			/name: Ensure digest-pinned content-keyed toolchain image\n\s+timeout-minutes: 13/u,
+		);
+		expect(build).not.toContain("scripts/ci/ensure-ci-worker-image.mts");
 		const fromTrain =
 			"image_id: ${{ fromJSON(needs.release-images.outputs.images) }}";
 		expect(build).toMatch(/max-parallel: 6/u);
@@ -176,7 +177,7 @@ describe("release-hobo publish and attest, one image per job", () => {
 			);
 		const matrix = job("release-oci-build-tag", "release-oci-build-cli");
 		expect(matrix).toContain(
-			"image_id: [hobo-sdk, hobo-codegen, hobo-ci-serve, hobo-site]",
+			"image_id: [hobo-sdk, hobo-codegen, hobo-wasm-toolchain, hobo-ci-serve, hobo-site]",
 		);
 		expect(matrix).not.toContain("build-release-oci-image.mts hobo-sdk");
 		expect(matrix).not.toContain("build-release-oci-image.mts hobo-cli");
@@ -202,10 +203,8 @@ describe("release-hobo publish and attest, one image per job", () => {
 		]) {
 			expect(
 				block,
-				`${name} must retain the worker pull recovery budget`,
-			).toMatch(
-				/- name: Ensure digest-pinned content-keyed toolchain image\n\s+timeout-minutes: 13\n/u,
-			);
+				`${name} builds on the runtime base, not the CI worker image`,
+			).not.toContain("scripts/ci/ensure-ci-worker-image.mts");
 		}
 		expect(mcp).toContain(
 			"name: Build all OCI images on tag (gate publish) (hobo-mcp)",
@@ -730,9 +729,8 @@ describe("release image jobs on GitHub-hosted runners", () => {
 			);
 			expect(body, id).toContain('BUILDX_NO_DEFAULT_ATTESTATIONS: "1"');
 			expect(store, id).toBeLessThan(body.indexOf("ci-runner-preflight"));
-			expect(store, id).toBeLessThan(
-				body.indexOf("scripts/ci/ensure-ci-worker-image.mts"),
-			);
+			const workerPull = body.indexOf("scripts/ci/ensure-ci-worker-image.mts");
+			if (workerPull >= 0) expect(store, id).toBeLessThan(workerPull);
 		}
 	});
 });
