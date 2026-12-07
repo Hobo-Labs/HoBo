@@ -1146,7 +1146,9 @@ Successful startup claims them as one component: revoking one host retires the
 group. When the owner stops the component, call `retireNamedBindleComponent`
 with the start result to retire the whole group.
 Individual operation outcomes still describe only their respective provider
-effect; an unknown result requires reconciliation.
+effect; an unknown result requires reconciliation. Component binding does not
+perform budget admission; the host's financial policy controls admission and
+must account for the bound resources.
 
 `model/WebSocketClose.tla` checks a bounded local-close abstraction, including
 unknown outcomes, late completion and callback ordering. It assumes the
