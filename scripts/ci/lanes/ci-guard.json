@@ -9,7 +9,7 @@
     "pull_request"
   ],
   "turbo": false,
-  "seconds": 68,
+  "seconds": 10,
   "needs": {
     "install": true,
     "browser": false,
@@ -20,7 +20,7 @@
   },
   "privileged": null,
   "timeout_minutes": 10,
-  "notes": "Required check. Runs on every pull request (no scope step). Needs ROUTE_ATTESTED and ROUTE_ATTESTED_JOBS for the attested skip. Relay job dropped (it only picked the github label, fallback ubuntu-24.04).",
+  "notes": "Required check. Runs on every pull request (no scope step). Needs ROUTE_ATTESTED and ROUTE_ATTESTED_JOBS for the attested skip. Relay job dropped (it only picked the github label, fallback ubuntu-24.04). seconds is the old job's time less setup at p75 over 23 successful runs (median 5 s, p90 6 s; p75 run 47691412209, job 146214906047).",
   "jobs": [
     "ci-guard"
   ]

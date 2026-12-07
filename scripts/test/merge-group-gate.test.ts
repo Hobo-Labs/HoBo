@@ -194,14 +194,22 @@ describe("merge-group required gate", () => {
 		const shell = laneShell("state-machine-verification");
 		assert.match(
 			shell,
-			/^timeout 20m pnpm run verify:state-machines -- "--jobs=\$\(nproc\)"$/mu,
+			/^timeout 20m pnpm run verify:state-machines -- "--jobs=\$\(nproc\)" "--shard=\$\{SHARD\}\/\$\{SHARD_TOTAL\}"$/mu,
+		);
+		assert.match(
+			shell,
+			/^SHARD="\$\{LANE_SHARD:\?LANE_SHARD is required\}"$/mu,
+		);
+		assert.match(
+			shell,
+			/^SHARD_TOTAL="\$\{LANE_SHARDS:\?LANE_SHARDS is required\}"$/mu,
 		);
 		assert.match(
 			shell,
 			/^bash "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)\/state-machine-verification\.scope\.sh"$/mu,
 		);
-		assert.equal(verification.shards, undefined);
-		assert.doesNotMatch(shell, /--shard=|FORMAL_SHARD/u);
+		assert.equal(verification.shards, 3);
+		assert.doesNotMatch(shell, /FORMAL_SHARD/u);
 		assert.match(
 			shell,
 			/^timeout 10m node --import tsx scripts\/ci\/prefetch-formal-verification-tools\.mts$/mu,

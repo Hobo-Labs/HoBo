@@ -17,7 +17,7 @@
     ".github/workflows/fleet-enrollment.yml"
   ],
   "turbo": false,
-  "seconds": 20,
+  "seconds": 10,
   "needs": {
     "install": false,
     "browser": false,
@@ -28,5 +28,5 @@
   },
   "privileged": null,
   "timeout_minutes": 20,
-  "notes": "Old job had no pnpm install; the bootstrap-siblings --status --offline step is done by the bucket. The generator writes docs/ci/fleet-enrollment-scorecard.md relative to cwd and reads nothing, so it runs with cwd in LANE_TMP and the result is compared with git diff --no-index, instead of rewriting the shared checkout; git diff --exit-code on the tracked file is kept. No merge_group trigger; concurrency was not cancel-in-progress."
+  "notes": "Old job had no pnpm install; the bootstrap-siblings --status --offline step is done by the bucket. The generator writes docs/ci/fleet-enrollment-scorecard.md relative to cwd and reads nothing, so it runs with cwd in LANE_TMP and the result is compared with git diff --no-index, instead of rewriting the shared checkout; git diff --exit-code on the tracked file is kept. No merge_group trigger; concurrency was not cancel-in-progress. seconds is the old job's time less setup at p75 over 40 successful runs (median 4 s, p90 6 s; p75 run 47729048377, job 146334810305)."
 }

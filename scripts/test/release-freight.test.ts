@@ -16,6 +16,7 @@ import {
 	releaseFreightStructuredFromFields,
 } from "../../packages/providers/cd/release/src/release-freight-detail.ts";
 import { loadLanes } from "../ci/ci-lanes.mts";
+import { RELEASE_CONTRACT_TESTS } from "../ci/scripts-test-selection.mts";
 import { RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS } from "../lib/release-contract-script-build.mts";
 import { loadReleasePathFilters } from "../lib/release-path-filters.mts";
 import {
@@ -1267,27 +1268,35 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 
 	it("builds script package dist before release-contract vitest", () => {
 		const contract = job("release-contract");
-		const script = laneScript("release-contract");
 		expect(RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS).toContain(
 			"@hobo/economics-broker",
 		);
-		for (const pkg of RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS) {
+		for (const pkg of RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS)
 			expect(contract).toContain(`--filter=${pkg}`);
-			expect(script).toContain(`--filter=${pkg}`);
-		}
 		before(
 			contract,
 			"Build release-contract script dependencies",
 			"pnpm exec vitest run",
 		);
-		before(script, "pnpm exec turbo run build", "pnpm exec vitest run");
+	});
+
+	it("leaves the static contract tests to the scripts lane, which owns them", () => {
+		const script = laneScript("release-contract");
+		for (const test of RELEASE_CONTRACT_TESTS)
+			expect(
+				script.replace(
+					/HOBO_RELEASE_OCI_CONTRACT=live [^\n]*\\\n\s*pnpm exec vitest run scripts\/test\/release-oci-image-contract\.test\.ts/u,
+					"",
+				),
+			).not.toContain(test);
+		expect(script).not.toContain("pnpm exec turbo run build");
 	});
 
 	it("runs and triggers on the release Freight CLI tests", () => {
 		expect(job("release-contract")).toContain(
 			"scripts/test/release-freight-cli.test.ts",
 		);
-		expect(laneScript("release-contract")).toContain(
+		expect(RELEASE_CONTRACT_TESTS).toContain(
 			"scripts/test/release-freight-cli.test.ts",
 		);
 		expect(loadReleasePathFilters(repoRoot)).toContain(

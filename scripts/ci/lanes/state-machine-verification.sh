@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SHARD="${LANE_SHARD:?LANE_SHARD is required}"
+SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
+
 bash "$(dirname "${BASH_SOURCE[0]}")/state-machine-verification.scope.sh"
 
 python_bin="$(mise which python)"
@@ -19,4 +22,4 @@ timeout 10m node --import tsx scripts/ci/prefetch-formal-verification-tools.mts
 
 export FORMAL_MODEL_TIMEOUT_SEC=600
 export FORMAL_SKILL_TIMEOUT_SEC=900
-timeout 20m pnpm run verify:state-machines -- "--jobs=$(nproc)"
+timeout 20m pnpm run verify:state-machines -- "--jobs=$(nproc)" "--shard=${SHARD}/${SHARD_TOTAL}"
