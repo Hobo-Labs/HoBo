@@ -68,8 +68,8 @@ export function renderNamedBindleImports(
 	bindings: readonly NamedBindingDeclaration[],
 ): string {
 	if (
-		!Array.isArray(bindings) ||
 		types.isProxy(bindings) ||
+		!Array.isArray(bindings) ||
 		Object.getPrototypeOf(bindings) !== Array.prototype ||
 		bindings.length < 1 ||
 		bindings.length > 64 ||
