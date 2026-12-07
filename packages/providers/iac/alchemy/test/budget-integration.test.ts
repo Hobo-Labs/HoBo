@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { inMemoryState, Resource, Stack } from "alchemy";
+import { inMemoryState, type Resource, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
+import type * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { bindle } from "../../../../core/bindles/src/bindle.js";
 import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
@@ -29,6 +30,8 @@ import {
 	usage,
 	workload,
 } from "../../../../economics/pricing/test/fixtures.js";
+import { mapBindleToAlchemy } from "../src/bindle.js";
+import { existingExternalConnection } from "../src/existing-connection.js";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
@@ -39,8 +42,11 @@ import { testStateOwnership } from "./route-fixture.js";
 const NOW = "2026-01-02T00:00:00Z";
 const END = "2026-01-31T23:59:59Z";
 const DIGEST = `sha256:${"a".repeat(64)}`;
-type Widget = Resource<"Demo.Widget", { size: number }, { id: string }>;
-const Widget = Resource<Widget>("Demo.Widget");
+type Widget = Resource<
+	"Demo.Widget",
+	Record<string, never>,
+	{ readonly reachable: boolean }
+>;
 const program: IacProgram = {
 	programId: "run-1",
 	deploymentId: "deployment-a",
@@ -77,26 +83,34 @@ function fixture(withPricing: boolean, allowUnpriced = false) {
 	let exposureAtEffect:
 		| { reservedMicros: number; unbounded: number }
 		| undefined;
+	const connection = existingExternalConnection("Demo.Widget", {
+		timeoutMs: 1000,
+		verify: (claim) =>
+			claim.bindleName === "Demo" &&
+			claim.resourceName === "widget" &&
+			claim.configuration.endpoints?.api === "https://example.test",
+		check: Effect.sync(() => {
+			effects++;
+			const snapshot = authority.read(NOW);
+			exposureAtEffect = {
+				reservedMicros: snapshot.reservedMicros,
+				unbounded: snapshot.unboundedExposureCount,
+			};
+		}),
+	});
+	const definition = bindle("Demo", (b) => ({
+		widget: b.external({ endpoints: { api: "https://example.test" } }),
+	}));
+	const mapped = mapBindleToAlchemy(
+		definition,
+		{ external: connection.mapping },
+		{ assessRequirements: () => ({ status: "supported" }) },
+	);
 	const stack = Stack(
 		"Demo",
-		{
-			providers: Provider.succeed(Widget, {
-				reconcile: ({ news }) =>
-					Effect.sync(() => {
-						effects++;
-						const snapshot = authority.read(NOW);
-						exposureAtEffect = {
-							reservedMicros: snapshot.reservedMicros,
-							unbounded: snapshot.unboundedExposureCount,
-						};
-						return { id: `widget-${news.size}` };
-					}),
-				delete: () => Effect.void,
-			}),
-			state: inMemoryState(),
-		},
+		{ providers: connection.providers(), state: inMemoryState() },
 		Effect.gen(function* () {
-			yield* Widget("widget", { size: 1 });
+			yield* mapped;
 			return {};
 		}),
 	);
@@ -286,6 +300,7 @@ describe("external Alchemy pricing with the HoBo budget authority", () => {
 		const f = fixture(true);
 		try {
 			const assessment = await f.provider.assessPricing(program);
+			expect(f.effects()).toBe(0);
 			if (
 				assessment.pricing.state.case !== "model" ||
 				!assessment.pricing.state.value.scenario
@@ -331,6 +346,8 @@ describe("external Alchemy pricing with the HoBo budget authority", () => {
 				unbounded: 0,
 			});
 			expect(f.authority.read(NOW).reservedMicros).toBe(1_500_000);
+			await f.provider.refresh(program);
+			expect(f.effects()).toBe(1);
 		} finally {
 			f.authority.close();
 			f.routeAuthority.close();
@@ -341,6 +358,7 @@ describe("external Alchemy pricing with the HoBo budget authority", () => {
 		const f = fixture(false, true);
 		try {
 			const assessment = await f.provider.assessPricing(program);
+			expect(f.effects()).toBe(0);
 			const { action, at, horizon } = f.scenario;
 			const ranking = rankIacTargets({
 				tenantId: "tenant-a",
@@ -387,6 +405,7 @@ describe("external Alchemy pricing with the HoBo budget authority", () => {
 		const f = fixture(false);
 		try {
 			const assessment = await f.provider.assessPricing(program);
+			expect(f.effects()).toBe(0);
 			expect(assessment).toMatchObject({
 				pricing: { state: { case: "unavailable" } },
 				quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
