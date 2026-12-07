@@ -332,7 +332,7 @@ describe("the store form through a Claude Agent SDK host", () => {
 				(option) => option.const,
 			),
 		).toEqual(["infisical", "1password", "bitwarden"]);
-		expect(fieldsOf(server)).toEqual(["BITWARDEN_SERVER_URL"]);
+		expect(fieldsOf(server)).toEqual(["BWS_SERVER", "BITWARDEN_SERVER_URL"]);
 		expect(JSON.stringify(clientId?.requestedSchema)).toContain("client_id");
 		expect(JSON.stringify(clientSecret?.requestedSchema)).toContain(
 			"client_secret",

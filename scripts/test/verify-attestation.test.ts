@@ -565,14 +565,13 @@ describe("the route action's attestation step", () => {
 		return { status: run.status, output: readFileSync(output, "utf8") };
 	};
 
-	it("publishes the verified covered jobs independently of runner selection", () => {
+	it("publishes the verified covered jobs with no runner selection", () => {
 		assert.equal(asText(step?.id), "attest");
 		assert.equal(asText(asObject(steps[1])?.id), "pr-fabric");
-		const routeStep = steps.find(
-			(candidate) => asObject(candidate)?.id === "route",
+		assert.equal(
+			steps.some((candidate) => asObject(candidate)?.id === "route"),
+			false,
 		);
-		const route = asText(asObject(routeStep)?.run) ?? "";
-		assert.match(route, /--attested "\$\{attested\}"/u);
 		const outputs = asObject(action.outputs);
 		assert.equal(
 			asText(asObject(outputs?.attested)?.value),

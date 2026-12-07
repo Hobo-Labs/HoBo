@@ -143,41 +143,6 @@ most 30 of that workflow's own runs, read within 15 seconds), else the push's
 answer counts as no green run, never an error. A scheduled run gets no base and
 runs repo-wide.
 
-## Stranded-run reroute
-
-A run routed to a self-hosted or external pool that then stops picking jobs up
-keeps its jobs queued on that label until someone cancels it: the route
-decision is in the route job's output, and re-running failed jobs reuses it.
-`reroute-stranded.mts`, the `reroute` job of
-`.github/workflows/merge-queue-reaper.yml`, runs on a GitHub-hosted runner
-with `actions: write` whenever a `HoBo CI Fabric` run is requested or
-completes, as well as on the five-minute schedule. The schedule alone is not
-enough: in the 24 hours to 2026-12-01 23:30 UTC GitHub started 2 of the
-reaper's 288 scheduled runs, and no fleet probe run in the two hours after the
-probe became schedule-only. The job reads every unfinished routed run
-(the workflows in `ROUTED_WORKFLOW_PATHS`, never the fleet probe) and its jobs,
-plus the fleet probe's newest runs. When the newest fleet probe run is more
-than five minutes old it dispatches one on the default branch
-(`workflow_dispatch`, which the probe workflow's lint allows), so pool health
-evidence stays fresh at no more than one probe per five minutes and never one
-per pull request. It does the same for the provider ledger
-(`ledger-refresh.mts`): when no ledger run is queued or running and the newest
-successful one started more than 50 minutes ago, it dispatches
-`provider-ledger.yml` on the default branch. Routing refuses a ledger older
-than `LEDGER_MAX_AGE_MS`, and between 18:24 and 00:06 UTC on 2026-12-04 GitHub
-started no hourly ledger run, so Blacksmith and Depot were refused for most of
-that time. Its reads of the Actions API retry up to four attempts, waiting 1, 2 and
-4 seconds, on a 5xx or 429 answer or a dropped connection, so one 502 does not fail the job;
-any other 4xx answer fails at once, and writes are never retried. A run is stranded when a job of it has
-waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
-external candidate) for five minutes while no job on that label started in the
-last five minutes, or for ten minutes on any swept label. The sweep cancels
-it, waits for the cancel to settle, and re-runs the whole run, so its route job
-chooses again with the abandoned jobs on record, which takes that pool's
-traffic share to 0 until a runner there picks a job up on time. Merge-group
-runs are left to the merge queue; a run already on its third attempt is only
-reported. Each run is recorded as a `hobo-ci-reroute` warning. A manual
-dispatch is a dry run unless `dry-run` is false.
 
 ## Routing replay
 
@@ -401,7 +366,8 @@ componentize fails indicates a **host vs WASI/preview2-shim view mismatch** (not
 #2995–#2997 still materialize and byte-compare before componentize). PR job
 `release-pages-browser-wit-smoke` on the **`hobo`** runner runs
 [`build-release-browser-wit-on-runner.mts`](../release/build-release-browser-wit-on-runner.mts) — the same
-prebuild + `examples:runtime` chain as Pages publish, without pushing gh-pages.
+`examples:runtime` script Pages publish runs (the site's `astro build` runs it from an
+`astro:build:start` hook, sharing the examples catalog with page generation), without pushing gh-pages.
 The smoke purges `apps/site/public/examples/runtime`, sets `HOBO_BROWSER_WIT_FORCE_COMPONENTIZE=1`,
 and requires `.cache/browser-wit-componentize/componentize-proof.json` after build (cold
 componentize, not a verified runtime cache hit). Spawn results fail closed on `error`,
