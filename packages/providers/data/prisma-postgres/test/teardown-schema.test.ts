@@ -6,14 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { JsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 
-const cue =
-	process.env.HOBO_CUE_BIN ||
-	fileURLToPath(
-		new URL(
-			`../../../../.tools/cue/v0.14.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-			import.meta.url,
-		),
-	);
+const cue = process.env.HOBO_CUE_BIN || "cue";
 const schema = fileURLToPath(
 	new URL("../data-models/teardown.cue", import.meta.url),
 );
