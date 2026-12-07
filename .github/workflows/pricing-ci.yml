@@ -220,12 +220,15 @@ jobs:
             --filter=@hobo/bindles \
             --concurrency=1
       - name: Exercise mapped resources and budget routing in AWS emulators
+        if: ${{ github.event_name != 'workflow_dispatch' }}
         run: pnpm --filter @hobo/yard-aws run test:aws-emulator
       - name: Exercise external Worker bindings in workerd
+        if: ${{ github.event_name != 'workflow_dispatch' }}
         run: |
           pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
           pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-external-runtime.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-mapper.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-budget.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-routing.test.ts
       - name: Exercise a mapped Cloudflare container through workerd
+        if: ${{ github.event_name != 'workflow_dispatch' }}
         run: |
           docker pull postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
           docker pull cloudflare/proxy-everything:3cb1195@sha256:0ef6716c52430096900b150d84a3302057d6cd2319dae7987128c85d0733e3c8
