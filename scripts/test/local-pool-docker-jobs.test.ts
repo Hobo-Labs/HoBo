@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { relayRunsOn } from "../checks/lint-actions.ts";
+import { LANE_BUCKET_FILE, relayRunsOn } from "../checks/lint-actions.ts";
+import { LANE_DIR, loadLanes, relayRequest } from "../ci/ci-lanes.mts";
 import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -16,7 +17,7 @@ const SHELL_SCRIPT =
 const DOCKER_OPTIONAL = {
 	"hobo-ci.yml#main-gate-plan":
 		"its Docker steps run only when HOBO_CI_PNPM_STORE_MOUNTED=1, which only the isolated-worker daemon sets",
-	"hobo-ci.yml#dev-cold-loop-gate":
+	"lanes#dev-cold-loop-gate":
 		"without the worker image it isolates the network with sudo unshare --net instead of docker run",
 } satisfies Readonly<Record<string, string>>;
 
@@ -32,6 +33,7 @@ type WorkflowJob = Readonly<{
 	runsOn: string;
 	body: string;
 	mintsToken: boolean;
+	relayImage?: string | undefined;
 }>;
 
 function workflowGrantsToken(text: string): boolean {
@@ -119,9 +121,29 @@ function mayQueueOnHostedLabel(runsOn: string): boolean {
 	return runsOn.includes("ubuntu-") || runsOn.includes("outputs.runner");
 }
 
-const allJobs: readonly WorkflowJob[] = readdirSync(WORKFLOWS)
+const workflowJobs: readonly WorkflowJob[] = readdirSync(WORKFLOWS)
 	.filter((file) => /\.ya?ml$/u.test(file))
 	.flatMap((file) => jobsOf(file, readFileSync(join(WORKFLOWS, file), "utf8")));
+const laneJob = workflowJobs.find(
+	(job) => job.workflow === LANE_BUCKET_FILE && job.id === "lane",
+);
+assert.ok(laneJob, `${LANE_BUCKET_FILE} runs no lane job`);
+const laneJobs = loadLanes(join(ROOT, LANE_DIR)).map((lane): WorkflowJob => {
+	const request = relayRequest(lane.needs.docker);
+	return {
+		workflow: "lanes",
+		id: lane.id,
+		name: lane.name,
+		runsOn: laneJob.runsOn,
+		body: `${LANE_DIR}/${lane.id}.sh`,
+		mintsToken: false,
+		relayImage: "github" in request ? request.github : undefined,
+	};
+});
+const allJobs: readonly WorkflowJob[] = [
+	...workflowJobs.filter((job) => job !== laneJob),
+	...laneJobs,
+];
 const dockerJobs = allJobs.filter(
 	(job) =>
 		mayQueueOnHostedLabel(job.runsOn) && NEEDS_DOCKER.test(expanded(job.body)),
@@ -134,10 +156,54 @@ describe("local pool and Docker-dependent jobs", () => {
 	it("finds the Docker-dependent jobs that can queue on a relay or hosted runner, through composite actions and scripts", () => {
 		const ids = requiredDockerJobs.map((job) => `${job.workflow}#${job.id}`);
 		for (const expected of [
-			"hobo-ci.yml#ci-deps-image",
+			"lanes#ci-deps-image",
+			"lanes#ci-runner-image",
+			"lanes#fleet-enrollment-strict-store",
 			"fleet-enrollment.yml#strict-store",
 		])
 			assert.ok(ids.includes(expected), `${expected} not detected`);
+	});
+
+	it("marks every lane that reaches Docker, so its bucket logs in to GHCR first", () => {
+		const lanes = new Map(
+			loadLanes(join(ROOT, LANE_DIR)).map((lane) => [lane.id, lane]),
+		);
+		assert.deepEqual(
+			dockerJobs
+				.filter((job) => job.workflow === "lanes")
+				.filter((job) => lanes.get(job.id)?.needs.docker !== true)
+				.map((job) => job.id),
+			[],
+		);
+		assert.match(
+			laneJob.body,
+			/^ {6}- name: Log in to GHCR for image lanes\n {8}if: inputs\.docker\n/mu,
+		);
+	});
+
+	it("asks the lane bucket's relay for a GitHub-hosted image whenever a bucket holds a Docker lane", () => {
+		assert.equal(relayOf(laneJob), "relay-lane");
+		const relay = workflowJobs.find(
+			(job) => job.workflow === LANE_BUCKET_FILE && job.id === "relay-lane",
+		);
+		assert.match(
+			relay?.body ?? "",
+			/^ {6}github: \$\{\{ inputs\.relay-github \}\}$/mu,
+		);
+		const callers = workflowJobs.filter((job) =>
+			job.body.includes(`uses: ./.github/workflows/${LANE_BUCKET_FILE}`),
+		);
+		assert.deepEqual(
+			callers.map((job) => job.id),
+			["lanes", "lanes-privileged"],
+		);
+		for (const caller of callers)
+			assert.match(
+				caller.body,
+				/^ {6}relay-github: \$\{\{ .*\.relay\.github \|\| '' \}\}$/mu,
+			);
+		assert.deepEqual(relayRequest(true), { github: "ubuntu-latest" });
+		assert.deepEqual(relayRequest(false), { os: "linux" });
 	});
 
 	it("names a reason only for jobs that really reach Docker", () => {
@@ -173,7 +239,7 @@ describe("local pool and Docker-dependent jobs", () => {
 		for (const expected of [
 			"release-hobo.yml#release-toolchain-image",
 			"ci-deps-publish.yml#publish",
-			"hobo-ci.yml#ci-deps-image",
+			"lanes#ci-deps-image",
 			"fleet-enrollment.yml#strict-store",
 		])
 			assert.ok(ids.includes(expected), `${expected} not detected`);
@@ -191,6 +257,8 @@ describe("local pool and Docker-dependent jobs", () => {
 		assert.deepEqual(
 			guarded
 				.filter((job) => {
+					if (job.relayImage !== undefined)
+						return boxLabels.has(job.relayImage);
 					const relay = relayOf(job);
 					if (relay === undefined) return true;
 					const image = hostedRelayImage(
