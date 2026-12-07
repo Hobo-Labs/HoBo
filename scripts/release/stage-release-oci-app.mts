@@ -65,7 +65,7 @@ type SdkStage = {
 type SiteStage = {
 	readonly kind: "site";
 	readonly distPath: "dist";
-	readonly serverPath: "server.mjs";
+	readonly configPath: "httpd.conf";
 };
 
 type McpStage = {
@@ -159,7 +159,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		roots: ["@bytecodealliance/jco"],
 	},
 	"hobo-sdk": { kind: "sdk", artifactsPath: "artifacts" },
-	"hobo-site": { kind: "site", distPath: "dist", serverPath: "server.mjs" },
+	"hobo-site": { kind: "site", distPath: "dist", configPath: "httpd.conf" },
 	"hobo-mcp": { kind: "mcp", markerPath: ".hobo-cli-candidate" },
 } satisfies Record<string, ReleaseOciStageSpec>;
 
@@ -167,7 +167,9 @@ export function releaseImageBase(imageId: string): ReleaseBase {
 	const kind = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
 		([id]) => id === imageId,
 	)?.[1].kind;
-	return kind === "sdk" || kind === "plugin" ? "carrier" : "runtime";
+	return kind === "sdk" || kind === "plugin" || kind === "site"
+		? "carrier"
+		: "runtime";
 }
 
 function run(root: string, command: string, args: readonly string[]): void {
@@ -618,8 +620,8 @@ function stageSite(
 		recursive: true,
 	});
 	cpSync(
-		join(root, "deploy/release/images/hobo-site/server.mjs"),
-		join(stagingRoot, spec.serverPath),
+		join(root, "deploy/release/images/hobo-site/httpd.conf"),
+		join(stagingRoot, spec.configPath),
 	);
 }
 
@@ -657,7 +659,7 @@ export function releaseOciDockerignore(spec: ReleaseOciStageSpec): string {
 		case "sdk":
 			return "*\n!.dockerignore\n!artifacts/\n!artifacts/**\n";
 		case "site":
-			return "*\n!.dockerignore\n!dist/\n!dist/**\n!server.mjs\n";
+			return "*\n!.dockerignore\n!dist/\n!dist/**\n!httpd.conf\n";
 		case "mcp":
 			return `*\n!.dockerignore\n!${spec.markerPath}\n`;
 		case "plugin":

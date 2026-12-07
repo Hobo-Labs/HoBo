@@ -56,7 +56,7 @@ describe("release runtime image", () => {
 		);
 	});
 
-	it("builds artifact and plugin carriers on a shell-only base without Node", () => {
+	it("builds artifact, plugin and static-site images on a shell-only base without Node", () => {
 		const dockerfile = readFileSync(
 			join(root, RELEASE_RUNTIME_DIR, "Dockerfile"),
 			"utf8",
@@ -81,6 +81,7 @@ describe("release runtime image", () => {
 		expect(releaseImageBase("hobo-sdk")).toBe("carrier");
 		expect(releaseImageBase("hobo-wasm-toolchain")).toBe("carrier");
 		expect(releaseImageBase("hobo-cli")).toBe("runtime");
-		expect(releaseImageBase("hobo-site")).toBe("runtime");
+		expect(releaseImageBase("hobo-site")).toBe("carrier");
+		expect(releaseImageBase("hobo-codegen")).toBe("runtime");
 	});
 });

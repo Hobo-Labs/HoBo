@@ -264,7 +264,7 @@ describe("release OCI app staging", () => {
 		expect(RELEASE_OCI_STAGE_SPECS["hobo-site"]).toEqual({
 			kind: "site",
 			distPath: "dist",
-			serverPath: "server.mjs",
+			configPath: "httpd.conf",
 		});
 		expect(RELEASE_OCI_STAGE_SPECS["hobo-mcp"]).toEqual({
 			kind: "mcp",
@@ -350,7 +350,7 @@ describe("release OCI app staging", () => {
 			"*\n!.dockerignore\n!artifacts/\n!artifacts/**\n",
 		);
 		expect(releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-site"])).toBe(
-			"*\n!.dockerignore\n!dist/\n!dist/**\n!server.mjs\n",
+			"*\n!.dockerignore\n!dist/\n!dist/**\n!httpd.conf\n",
 		);
 		expect(releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-mcp"])).toBe(
 			"*\n!.dockerignore\n!.hobo-cli-candidate\n",
@@ -441,7 +441,7 @@ describe("release OCI app staging", () => {
 					staged.push(`${spec.artifactsPath}/hobo-labs-core-0.0.0.tgz`);
 					break;
 				case "site":
-					staged.push(`${spec.distPath}/docs/index.html`, spec.serverPath);
+					staged.push(`${spec.distPath}/docs/index.html`, spec.configPath);
 					break;
 				case "mcp":
 					staged.push(spec.markerPath);
