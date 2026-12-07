@@ -16,7 +16,7 @@ paths = [
 regexes = [
   '''://user:(pass|token)@(host|127\.0\.0\.1)''',
   '''postgresql://wasp:wasp@db:''',
-  '''-----BEGIN OPENSSH PRIVATE KEY-----`''',
+  '''-----BEGIN OPENSSH PRIVATE\x20KEY-----`''',
   '''PASSWORD: "hobo-secret://''',
   '''password=\|//\[''',
   '''"@hobo/secrets-1password": "workspace:\*"''',
