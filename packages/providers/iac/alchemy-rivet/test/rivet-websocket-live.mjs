@@ -150,6 +150,11 @@ try {
 		);
 	if (!workerLog.includes("Rivet node bootstrap starting"))
 		throw new Error("Alchemy's Rivet node bootstrap did not start");
+	if (
+		process.env.HOBO_TEST_WEBSOCKET_COMPOSED !== "yes" &&
+		!workerLog.includes("native-websocket-pool-built")
+	)
+		throw new Error("the native WebSocket pool layer did not run");
 } catch (error) {
 	failure = error;
 } finally {

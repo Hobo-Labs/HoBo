@@ -4,8 +4,10 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DurableObject, DurableObjectState } from "@alchemy.run/rivet";
+import { PoolHost } from "@alchemy.run/rivet/Host";
 import { bindle, sessionReplay } from "@hobo/bindles";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { createBindleWebSocketWitHostForDefinition } from "@hobo/runtime-core/websocket-wit-host";
 import {
 	bindStartedWebSocketApplication,
@@ -159,6 +161,16 @@ const WebSocketObject =
 		: createRivetWebSocketDurableObject({
 				id: "websocket",
 				main: import.meta.url,
+				pool: Layer.effect(
+					PoolHost,
+					Effect.sync(() => {
+						process.stdout.write("native-websocket-pool-built\n");
+						return {
+							deployExternal: () => Effect.void,
+							deployCrate: () => Effect.void,
+						};
+					}),
+				),
 				definition,
 				applicationName: "websocket",
 				limits: {

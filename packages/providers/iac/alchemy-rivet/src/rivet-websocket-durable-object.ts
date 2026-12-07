@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { types } from "node:util";
 import { DurableObject } from "@alchemy.run/rivet";
+import type { PoolHost } from "@alchemy.run/rivet/Host";
 import type { BindleWebSocketAsyncComponent } from "@hobo/runtime-core/bindle-websocket-component";
 import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
 import {
@@ -14,6 +15,7 @@ import {
 	type WebSocketWitHostOptions,
 } from "@hobo/runtime-core/websocket-wit-host";
 import * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
 import {
 	createRivetWebSocketDurableHandlers,
 	type RivetWebSocketObservation,
@@ -62,9 +64,11 @@ function captureComponent(
 		instantiate,
 	});
 }
-export function createRivetWebSocketDurableObject(options: {
+export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 	readonly id: string;
 	readonly main: string;
+	readonly handler?: string;
+	readonly pool: Layer.Layer<PoolHost, never, PoolRequirements>;
 	readonly definition: BindleWebSocketDefinition;
 	readonly applicationName: string;
 	readonly limits: WebSocketWitHostOptions["limits"];
@@ -85,8 +89,16 @@ export function createRivetWebSocketDurableObject(options: {
 		options.definition,
 		options.applicationName,
 	);
-	const { id, main, nextConnection, observe, verify, startupTimeoutMs } =
-		options;
+	const {
+		id,
+		main,
+		handler,
+		pool,
+		nextConnection,
+		observe,
+		verify,
+		startupTimeoutMs,
+	} = options;
 	const component = captureComponent(options.component);
 	const limits = Object.freeze({ ...options.limits });
 	const callbackLimits = Object.freeze({ ...options.callbackLimits });
@@ -111,6 +123,10 @@ export function createRivetWebSocketDurableObject(options: {
 			}),
 		};
 	});
-	return DurableObject<never>()(id, { main }, Effect.succeed(instance));
+	return DurableObject<never>()(
+		id,
+		{ main, handler: handler ?? "default" },
+		Effect.succeed(instance).pipe(Effect.provide(pool)),
+	);
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

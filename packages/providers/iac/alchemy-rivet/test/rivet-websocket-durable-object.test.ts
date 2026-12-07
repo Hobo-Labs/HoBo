@@ -1,5 +1,8 @@
 import { PlatformDeclaration } from "@alchemy.run/rivet/DurableObject";
+import { PoolHost } from "@alchemy.run/rivet/Host";
 import { bindle } from "@hobo/bindles";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { expect, it, vi } from "vitest";
 import { createRivetWebSocketDurableObject } from "../src/rivet-websocket-durable-object.js";
 
@@ -7,6 +10,10 @@ function options() {
 	return {
 		id: "chat",
 		main: "/workspace/chat.js",
+		pool: Layer.succeed(PoolHost, {
+			deployExternal: () => Effect.void,
+			deployCrate: () => Effect.void,
+		}),
 		definition: bindle("chat", (b) => ({
 			websocket: b.websocket().allow("accept"),
 		})),

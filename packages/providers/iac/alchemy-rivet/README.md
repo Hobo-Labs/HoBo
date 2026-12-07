@@ -1162,7 +1162,9 @@ component metadata, creates a separate bounded host for each activation, and
 starts the component before serving connections. The caller supplies the
 artifact verifier and must include pool activity in its pricing model. Composed
 components with additional ports use the explicit host and dispatcher APIs.
-Creating the native class does not itself provide a Bindle IaC mapper or a pool.
+Supply the Alchemy pool layer and export the class from `main` under the
+specified `handler` (default `default`); the layer is built during the class
+phase. Creating the native class does not itself provide a Bindle IaC mapper.
 
 `createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
 Durable Object's storage to the asynchronous HoBo key-value port. Assign each
