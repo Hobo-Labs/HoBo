@@ -10,6 +10,10 @@ curl --fail --location --silent --show-error --retry 3 --max-time 60 \
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
+  packages/economics/broker/model/check-quoted-catalog.mts
+  packages/economics/broker/model/check-yard-unpriced-quote.mts
+  packages/economics/broker/model/check-yard-quote-enumeration.mts
+  packages/economics/broker/model/check-yard-quote-search.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
   scripts/checks/durable-topic-model.ts
