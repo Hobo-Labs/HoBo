@@ -114,6 +114,8 @@ publishing, lost responses, replay, scoped application calls, revocation,
 subscription, dead-letter delivery, and asynchronous component calls. The
 bounded topic-routing and D1 conditional-write models cover their stated
 abstractions; they do not prove the behavior of Cloudflare's production service.
+For multiple independent buses, `withCloudflareD1TopicBuses` accepts disjoint
+topic groups; each group maps to its own database and must be priced separately.
 
 For documents, `withCloudflareD1Document` and `cloudflareD1DocumentMapper`
 from `@hobo/yard-cloudflare/d1-document-mapper` explicitly select a HoBo data
