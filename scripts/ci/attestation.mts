@@ -77,7 +77,7 @@ export const NEEDS_CONTAINER_ENGINE: readonly CoveredJob[] = [
 	"workspace_tests",
 ];
 
-export const SHADOW_WORKFLOW_BLOB = "fd8a05b8243a440576b8b0f423219195383eb405";
+export const SHADOW_WORKFLOW_BLOB = "0a363b11ccef17f22a89c534d518596c250e276f";
 export const SHADOW_PLAN_BLOB = "e5cb3ce20fab6f8d72e6fb02a13594cc770974a4";
 export const SHADOW_WORKFLOW_PATH = ".github/workflows/hobo-ci.yml";
 export const SHADOW_PLAN_PATH = "scripts/ci/attested-jobs.json";

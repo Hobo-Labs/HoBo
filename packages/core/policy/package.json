@@ -35,5 +35,8 @@
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
 		"test:contract:consumer": "vitest run contracts/consumer"
+	},
+	"dependencies": {
+		"@hobo/core": "workspace:*"
 	}
 }
