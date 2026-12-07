@@ -36,7 +36,9 @@ In a project installed from npm, use the published `@hobo-labs` name. For
 example, provider packages import `configureYard` from
 `@hobo-labs/iac-alchemy/yard` to implement primitives. Station authors import
 `defineStation` from `@hobo-labs/stations/yard` and register the resulting Yard objects.
-The connectivity bundle keeps the name `@hobo-labs/fleet-connectivity`.
+The connectivity bundle keeps the name `@hobo-labs/fleet-connectivity`. It
+copies its provider ports into the package and takes their JSON helpers from
+`@hobo-labs/core`.
 The release allowlist specifies which packages ship and the scope map records
 their published names. [SDK release packages](../../scripts/release/sdk-package-list.mts) · [Public package names](../../deploy/release/npm-scope-map.json)
 

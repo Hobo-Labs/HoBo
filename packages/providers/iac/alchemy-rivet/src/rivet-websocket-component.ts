@@ -16,12 +16,40 @@ import { bindRivetWebSocketSessions } from "./rivet-websocket-sessions.js";
 type Host = ReturnType<typeof createWebSocketWitHost>;
 type OpenMetadata = Parameters<WebSocketComponentHandler["onOpen"]>[1];
 type CloseMetadata = Parameters<WebSocketComponentHandler["onClose"]>[1];
+type CallbackOutcome = Awaited<
+	ReturnType<WebSocketComponentHandler["onMessage"]>
+>;
+type Admission = Effect.Success<
+	ReturnType<ReturnType<typeof bindRivetWebSocketSessions>["accept"]>
+>;
+type ForbiddenAdmission = {
+	readonly response: HttpServerResponse.HttpServerResponse;
+	readonly result: { readonly kind: "forbidden" };
+};
+export interface RivetWebSocketCallbacks {
+	accept(
+		id: string,
+		metadata: OpenMetadata,
+		options?: UpgradeOptions,
+	): Effect.Effect<{
+		readonly admission: Admission | ForbiddenAdmission;
+		readonly callback?: CallbackOutcome;
+	}>;
+	message(
+		socket: WebSocket,
+		value: string | Uint8Array,
+	): Effect.Effect<CallbackOutcome>;
+	close(
+		socket: WebSocket,
+		metadata: CloseMetadata,
+	): Effect.Effect<CallbackOutcome>;
+}
 
 export function bindRivetWebSocketComponent(
 	host: Host,
 	handler: WebSocketComponentHandler,
 	limits: WebSocketCallbackLimits,
-) {
+): RivetWebSocketCallbacks {
 	const callbacks = createWebSocketComponentCallbacks(host, handler, limits);
 	return bindRivetWebSocketCallbacks(host, callbacks);
 }
@@ -29,7 +57,7 @@ export function bindRivetWebSocketComponent(
 export function bindRivetWebSocketCallbacks(
 	host: Host,
 	callbacks: ReturnType<typeof createWebSocketComponentCallbacks>,
-) {
+): RivetWebSocketCallbacks {
 	if (!ownsWebSocketComponentCallbacks(host, callbacks))
 		throw new TypeError("WebSocket callbacks belong to a different host");
 	const localClosures = new Map<WebSocket, CloseMetadata>();
