@@ -1178,7 +1178,9 @@ must authenticate that digest and the exact `effect`, source claim, and path
 each time it is called. The plan exposes this as a
 `host-attested-runtime-effect` to `verifyPlan`; the provider rechecks the
 attestation before use. Returning `true` without authenticating the program
-does not establish this proof.
+does not establish this proof. The host must keep the program and authorization
+fenced during the final state scan and through provider completion, as required
+by the Alchemy adapter's composite guard.
 
 For a WebSocket component with one key-value dependency,
 `startRivetWebSocketKvActivation` creates both scoped ports over the same native

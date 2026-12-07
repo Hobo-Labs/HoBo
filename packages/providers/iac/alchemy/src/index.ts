@@ -27,8 +27,10 @@ import {
 	type AlchemyCompositeObservation,
 	AlchemyIacError,
 	captureAlchemyInspection,
+	captureAlchemyReinspection,
 	digestData,
 	type inspectAlchemyPlan,
+	type reinspectAlchemyPlan,
 	verifyCompositeEnvironment,
 } from "./plan.js";
 import type {
@@ -1702,6 +1704,16 @@ export function createAlchemyIacProvider<
 			"the Alchemy plan could not be safely inspected",
 		);
 	};
+	const reinspectSafely = (
+		plan: Parameters<typeof reinspectAlchemyPlan>[0],
+	) => {
+		const result = captureAlchemyReinspection(plan, target, composite);
+		if (result.ok) return result.value;
+		throw new AlchemyIacError(
+			result.code,
+			"the Alchemy plan could not be safely inspected",
+		);
+	};
 	const route = captureRoutePort(options.route);
 	const financial = captureFinancialPort(options.financial);
 	const resolveRoute = options.resolveRoute;
@@ -2136,6 +2148,14 @@ export function createAlchemyIacProvider<
 								"state ownership changed during planning",
 							),
 						};
+					if (inspectSafely(plan).digest !== inspected.digest)
+						return {
+							ok: false as const,
+							error: new AlchemyIacError(
+								"PLAN_CHANGED",
+								"the plan changed during ownership verification",
+							),
+						};
 					const stateVerified = yield* verifyStateWithinDeadline(
 						plan,
 						deadline,
@@ -2150,7 +2170,7 @@ export function createAlchemyIacProvider<
 								"persisted Alchemy state changed during planning",
 							),
 						};
-					if (inspectSafely(plan).digest !== inspected.digest)
+					if (reinspectSafely(plan) !== inspected.digest)
 						return {
 							ok: false as const,
 							error: new AlchemyIacError(
@@ -2765,6 +2785,29 @@ export function createAlchemyIacProvider<
 							),
 						};
 					}
+					try {
+						if (inspectSafely(plan).digest !== inspected.digest) {
+							yield* Effect.promise(() => markUncertain(claimedReservationId));
+							return {
+								error: new AlchemyIacError(
+									"PLAN_CHANGED_AFTER_ADMISSION",
+									"the plan changed during ownership verification; the reservation is retained",
+									admission,
+									claimedReservationId,
+								),
+							};
+						}
+					} catch {
+						yield* Effect.promise(() => markUncertain(claimedReservationId));
+						return {
+							error: new AlchemyIacError(
+								"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
+								"host authorization changed during ownership verification; the reservation is retained",
+								admission,
+								claimedReservationId,
+							),
+						};
+					}
 					const finalState = yield* verifyStateWithinDeadline(plan, deadline);
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
@@ -2782,7 +2825,7 @@ export function createAlchemyIacProvider<
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					try {
-						if (inspectSafely(plan).digest !== inspected.digest) {
+						if (reinspectSafely(plan) !== inspected.digest) {
 							yield* Effect.promise(() => markUncertain(claimedReservationId));
 							return {
 								error: new AlchemyIacError(

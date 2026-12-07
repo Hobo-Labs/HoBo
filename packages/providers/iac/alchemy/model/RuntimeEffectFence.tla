@@ -2,6 +2,9 @@
 EXTENDS Naturals
 \* The host verifier is trusted to authenticate the effect and its captures.
 \* These booleans model its answer and the independently checked bindings.
+\* Dispatch abstracts the final authorization check, asynchronous state scan,
+\* and provider start as one step. The host must fence authorization and the
+\* plan throughout that interval; this model does not establish that fence.
 VARIABLES source, identity, path, fingerprint, proof, checked, assessed, dispatched, unsafe, unsafeAssessment
 vars == <<source, identity, path, fingerprint, proof, checked, assessed, dispatched, unsafe, unsafeAssessment>>
 Valid == source /\ identity /\ path /\ fingerprint /\ proof
