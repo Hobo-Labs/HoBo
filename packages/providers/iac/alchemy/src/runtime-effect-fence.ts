@@ -37,6 +37,7 @@ const defineProperty = Object.defineProperty;
 const create = Object.create;
 const nativeString = String;
 const isArray = Array.isArray;
+const arrayPrototype = Array.prototype;
 const prototype = Object.getPrototypeOf;
 const isEffect = Effect.isEffect;
 const regexpExec = RegExp.prototype.exec;
@@ -78,7 +79,7 @@ export function registerAlchemyRuntimeEffect(
 		!source ||
 		!isArray(path) ||
 		isProxy(path) ||
-		prototype(path) !== Array.prototype ||
+		prototype(path) !== arrayPrototype ||
 		path.length < 1 ||
 		path.length > 8 ||
 		ownKeys(path).length !== path.length + 1 ||

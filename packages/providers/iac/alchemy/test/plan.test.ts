@@ -261,6 +261,16 @@ describe("native Alchemy plan inspection", () => {
 				verify: () => false,
 			}),
 		).toThrow("alchemy_runtime_effect.unverified");
+		expect(() =>
+			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+				fingerprint,
+				verify: () => {
+					exports.program = Effect.sync(() => "replacement");
+					return true;
+				},
+			}),
+		).toThrow("alchemy_runtime_effect.unverified");
+		exports.program = program;
 		// SAFETY: this intentionally tests an asynchronous verifier in a synchronous contract.
 		expect(() =>
 			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
