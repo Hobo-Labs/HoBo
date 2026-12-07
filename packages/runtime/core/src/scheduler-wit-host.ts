@@ -214,7 +214,7 @@ export function createSchedulerWitHost(
 			revokeAsyncComponentHost(host);
 		},
 	});
-	registerAsyncComponentHost(host, lifecycle);
+	registerAsyncComponentHost(host, lifecycle, "scheduler");
 	return host;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

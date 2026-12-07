@@ -27,6 +27,7 @@ export type AsyncComponentStart<T> =
 	| { readonly status: "started"; readonly value: T }
 	| { readonly status: "busy" | "unknown" };
 const lifecycles = new WeakMap<object, AsyncComponentLifecycle>();
+const hostKinds = new WeakMap<object, string>();
 const hostRevocations = new WeakMap<object, { revoked: boolean }>();
 const latestStarts = new WeakMap<AsyncComponentLifecycle, object>();
 const claimedScopes = new WeakSet<AsyncComponentLifecycle>();
@@ -70,17 +71,30 @@ function own(value: unknown, key: string): unknown {
 export function registerAsyncComponentHost(
 	host: object,
 	lifecycle: AsyncComponentLifecycle,
+	kind?: string,
 ): void {
 	lifecycles.set(host, lifecycle);
 	hostRevocations.set(host, { revoked: false });
+	if (kind !== undefined) hostKinds.set(host, kind);
+	else hostKinds.delete(host);
 }
-export function aliasAsyncComponentHost(source: object, alias: object): void {
+export function aliasAsyncComponentHost(
+	source: object,
+	alias: object,
+	kind?: string,
+): void {
 	const lifecycle = lifecycles.get(source);
 	const revocation = hostRevocations.get(source);
 	if (!lifecycle || !revocation)
 		throw new TypeError("async_component.invalid_host");
 	lifecycles.set(alias, lifecycle);
 	hostRevocations.set(alias, revocation);
+	const actualKind = kind ?? hostKinds.get(source);
+	if (actualKind !== undefined) hostKinds.set(alias, actualKind);
+	else hostKinds.delete(alias);
+}
+export function isAsyncComponentHostKind(host: object, kind: string): boolean {
+	return hostKinds.get(host) === kind;
 }
 export function revokeAsyncComponentHost(host: object): void {
 	const revocation = hostRevocations.get(host);
@@ -180,6 +194,7 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 	options: AsyncComponentOptions<T, Imports, Host>,
 	bindings: readonly AsyncComponentBinding[],
 	prefix: string,
+	strictImports = false,
 ): Promise<AsyncComponentStart<T>> {
 	const suspending =
 		typeof WebAssembly === "undefined" || types.isProxy(WebAssembly)
@@ -275,6 +290,8 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 	}
 	if (matching.some((count) => count !== 1) || exact.some((found) => !found))
 		throw new Error(`${prefix}.async_interface_unverified`);
+	if (strictImports && imports.length !== bindings.length)
+		throw new Error(`${prefix}.async_interface_unverified`);
 	const captured = Object.freeze({
 		digest,
 		imports: Object.freeze(imports),
@@ -310,10 +327,11 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 			value: binding.host,
 			enumerable: true,
 		});
-		Object.defineProperty(entries, binding.alias, {
-			value: binding.host,
-			enumerable: true,
-		});
+		if (binding.alias !== binding.interfaceName)
+			Object.defineProperty(entries, binding.alias, {
+				value: binding.host,
+				enumerable: true,
+			});
 	}
 	const table = Object.freeze(entries);
 	const fail = () => {

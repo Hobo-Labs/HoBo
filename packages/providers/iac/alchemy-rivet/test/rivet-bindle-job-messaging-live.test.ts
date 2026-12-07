@@ -23,16 +23,20 @@ it.each([
 			output: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", loader, fixture], {
-				cwd: directory,
-				env: {
-					PATH: process.env.PATH,
-					TMPDIR: process.env.TMPDIR,
-					NODE_ENV: "test",
-					HOBO_TEST_APP_KIND: kind,
+			const child = spawn(
+				process.execPath,
+				["--experimental-wasm-stack-switching", "--import", loader, fixture],
+				{
+					cwd: directory,
+					env: {
+						PATH: process.env.PATH,
+						TMPDIR: process.env.TMPDIR,
+						NODE_ENV: "test",
+						HOBO_TEST_APP_KIND: kind,
+					},
+					detached: process.platform !== "win32",
 				},
-				detached: process.platform !== "win32",
-			});
+			);
 			let output = "";
 			let timedOut = false;
 			const stop = () => {
