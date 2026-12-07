@@ -624,6 +624,7 @@ try {
 		first.tag !== "committed" ||
 		first.queueTag !== "committed" ||
 		first.jobTag !== "accepted" ||
+		first.reportTag !== "accepted" ||
 		first.messageId !== "order-1" ||
 		JSON.stringify(second) !== JSON.stringify(first)
 	)
@@ -632,12 +633,15 @@ try {
 		);
 	const jobDeadline = Date.now() + 20_000;
 	while (
-		!runnerLog.includes("rivet-bindle-job-executed") &&
+		(!runnerLog.includes("rivet-bindle-job-executed") ||
+			!runnerLog.includes("rivet-bindle-report-executed")) &&
 		Date.now() < jobDeadline
 	)
 		await new Promise((resolve) => setTimeout(resolve, 100));
 	if (!runnerLog.includes("rivet-bindle-job-executed"))
 		throw new Error("native Rivet job was not delivered");
+	if (!runnerLog.includes("rivet-bindle-report-executed"))
+		throw new Error("native Rivet report job was not delivered");
 	process.stdout.write("rivet-bindle-job-messaging-live-ok");
 } catch (error) {
 	process.stderr.write(
