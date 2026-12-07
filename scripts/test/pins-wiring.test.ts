@@ -71,9 +71,9 @@ describe("pins wiring", () => {
 				continue;
 			}
 			assert.ok(install > status, `${name}: status precedes pnpm install`);
-			assert.match(
-				job,
-				/runs-on:\s*\$\{\{ needs\.route\.outputs\.runner \}\}/u,
+			assert.ok(
+				job.includes(`runs-on: \${{ needs.relay-${name}.outputs.runner }}`),
+				`${name}: runs on its relay runner`,
 			);
 		}
 	});

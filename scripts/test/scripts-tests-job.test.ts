@@ -86,8 +86,12 @@ function step(entry: Job, name: string): Step {
 	return found;
 }
 
-/** The routed `runs-on` expression, as the route job's other consumers use it. */
-const ROUTED = "${{ needs.route.outputs.runner }}";
+function relayed(id: string) {
+	return {
+		runsOn: `\${{ needs.relay-${id}.outputs.runner }}`,
+		if: `\${{ !cancelled() && needs.relay-${id}.result == 'success' }}`,
+	};
+}
 
 const scripts = job("scripts-tests");
 const gate = job("pr-gate");
@@ -145,19 +149,24 @@ function scope(
 }
 
 describe("the scripts lane is a pull-request gate", () => {
-	it("runs pnpm run test:scripts on the routed runner for pull requests and on the auxiliary runner or GitHub-hosted fallback for merge groups", () => {
+	it("runs pnpm run test:scripts on the relay runner for pull requests and merge groups", () => {
+		const relay = job("relay-scripts-tests");
 		assert.equal(scripts.name, "Scripts tests");
+		assert.equal(scripts.needs[0], "relay-scripts-tests");
 		assert.ok(scripts.needs.includes("route"));
 		assert.ok(scripts.needs.includes("ci-runner-image"));
-		assert.equal(scripts.runsOn, ROUTED);
-		assert.match(scripts.if, /!cancelled\(\)/u);
-		assert.match(scripts.if, /github\.event_name == 'pull_request'/u);
-		assert.match(scripts.if, /github\.event_name == 'merge_group'/u);
-		assert.match(scripts.if, /attested-jobs.*scripts-tests/u);
+		assert.equal(scripts.runsOn, relayed("scripts-tests").runsOn);
+		assert.equal(scripts.if, relayed("scripts-tests").if);
+		assert.ok(relay.needs.includes("route"));
+		assert.ok(relay.needs.includes("ci-runner-image"));
+		assert.match(relay.if, /!cancelled\(\)/u);
+		assert.match(relay.if, /github\.event_name == 'pull_request'/u);
+		assert.match(relay.if, /github\.event_name == 'merge_group'/u);
+		assert.match(relay.if, /attested-jobs.*scripts-tests/u);
 		const lane = step(scripts, LANE);
 		assert.equal(
 			lane.run.trim(),
-			'if command -v mise >/dev/null 2>&1; then\n  python_bin="$(mise which python3)"\n  test -x "$python_bin"\n  export PATH="$(dirname "$python_bin"):$PATH"\nfi\nenv -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"',
+			'if command -v mise >/dev/null 2>&1; then\n  python_bin="$(mise which python3)"\n  test -x "$python_bin"\n  export PATH="$(dirname "$python_bin"):$PATH"\nfi\nenv -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts',
 		);
 		assert.equal(lane.if, "steps.scope.outputs.run == 'true'");
 		// The pinned toolchain (Node 24 from mise.toml) is in place first:
@@ -194,8 +203,6 @@ describe("the scripts lane is a pull-request gate", () => {
 					...process.env,
 					PATH: `${tools}:${process.env.PATH}`,
 					TEST_PYTHON: join(pythonDir, "python3"),
-					SHARD: "0",
-					SHARD_TOTAL: "4",
 				},
 			});
 			assert.equal(result.status, 0, result.stderr);
@@ -206,8 +213,6 @@ describe("the scripts lane is a pull-request gate", () => {
 					...process.env,
 					PATH: `${tools}:${process.env.PATH}`,
 					TEST_PYTHON: join(pythonDir, "missing"),
-					SHARD: "0",
-					SHARD_TOTAL: "4",
 				},
 			});
 			assert.notEqual(missing.status, 0);
@@ -218,8 +223,8 @@ describe("the scripts lane is a pull-request gate", () => {
 
 	it("does not enable a retired route dispatch", () => {
 		const probe = /inputs\.route == 'boat'|inputs\.boat_queue_probe/u;
-		assert.doesNotMatch(job("pr_gate_plan").if, probe);
-		assert.doesNotMatch(scripts.if, probe);
+		assert.doesNotMatch(job("relay-pr_gate_plan").if, probe);
+		assert.doesNotMatch(job("relay-scripts-tests").if, probe);
 		for (const id of [
 			"ci-runner-image",
 			"data-live",
@@ -230,56 +235,42 @@ describe("the scripts lane is a pull-request gate", () => {
 		}
 	});
 
-	it("runs all scripts test files once across the required matrix", () => {
+	it("runs all scripts test files in one unsharded job", () => {
 		const source = asObject(jobs?.["scripts-tests"]);
-		const strategy = asObject(source?.strategy);
-		assert.equal(strategy?.["fail-fast"], false);
-		const matrix = asObject(strategy?.matrix);
-		const shards = asList(matrix?.shard);
-		assert.ok(shards);
-		assert.deepEqual(shards, [0, 1, 2, 3]);
+		assert.equal(source?.strategy, undefined);
 		const steps = asList(source?.steps) ?? [];
 		const lane = steps.map(asObject).find((entry) => entry?.name === LANE);
-		const env = asObject(lane?.env);
-		assert.equal(env?.SHARD, "${{ strategy.job-index }}");
-		assert.equal(env?.SHARD_TOTAL, "${{ strategy.job-total }}");
-		const files = gitLsFiles(["scripts/test/*.test.ts"]).sort();
-		assert.ok(files.length > 0);
-		const partitions = shards.map((_, index) => {
-			const shard = readShard([`--shard=${index}/${shards.length}`]);
-			assert.ok(shard);
-			return selectShard(files, shard);
-		});
-		assert.ok(partitions.every((partition) => partition.length > 0));
-		assert.deepEqual(partitions.flat().sort(), files);
+		assert.equal(lane?.env, undefined);
+		assert.doesNotMatch(step(scripts, LANE).run, /--shard/u);
 		const trace = steps
 			.map(asObject)
 			.find((entry) => entry?.name === "CI trace");
-		assert.equal(asObject(trace?.with)?.disambiguator, "${{ matrix.shard }}");
+		assert.equal(asObject(trace?.with)?.disambiguator, 0);
 		const prune = step(scripts, "Prune Turbo cache");
 		const save = step(scripts, "Save Turbo cache");
 		assert.equal(save.uses, "$/.github/actions/turbo-cache");
-		assert.match(prune.if, /matrix\.shard == 0/u);
-		assert.match(save.if, /^always\(\) && matrix\.shard == 0 && /u);
+		assert.doesNotMatch(prune.if, /matrix\./u);
+		assert.match(
+			save.if,
+			/^always\(\) && steps\.scope\.outputs\.run == 'true' && /u,
+		);
 		assert.equal(
 			scripts.steps.filter((entry) => entry.uses === save.uses).length,
 			2,
 		);
 	});
 
-	it("builds each scripts-test shard's import roots and the affected-lanes union", () => {
+	it("builds the scripts tests' import roots and the affected-lanes union", () => {
 		assert.ok(!("scripts-tests-build" in (jobs ?? {})));
 		const build = step(scripts, BUILD);
 		assert.equal(build.if, "steps.scope.outputs.run == 'true'");
 		assert.equal(build.timeout, 25);
-		assert.equal(asObject(jobs?.["scripts-tests"])?.["timeout-minutes"], 40);
+		assert.equal(asObject(jobs?.["scripts-tests"])?.["timeout-minutes"], 75);
 		const rawSteps = asList(asObject(jobs?.["scripts-tests"])?.steps) ?? [];
 		const rawBuild = rawSteps
 			.map(asObject)
 			.find((item) => item?.name === BUILD);
-		const buildEnv = asObject(rawBuild?.env);
-		assert.equal(buildEnv?.SHARD, "${{ strategy.job-index }}");
-		assert.equal(buildEnv?.SHARD_TOTAL, "${{ strategy.job-total }}");
+		assert.equal(rawBuild?.env, undefined);
 		assert.match(build.run, /turbo run build\b/u);
 		assert.ok(
 			build.run.includes("--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"),
@@ -299,7 +290,7 @@ describe("the scripts lane is a pull-request gate", () => {
 			build.run,
 			/node --import tsx scripts\/ci\/scripts-test-imports\.mts/u,
 		);
-		assert.ok(build.run.includes('--shard="$SHARD/$SHARD_TOTAL"'));
+		assert.doesNotMatch(build.run, /--shard/u);
 		assert.ok(build.run.includes('"${IMPORTED[@]}"'));
 		const imported = packagesScriptsTestsImport();
 		for (const name of [
@@ -396,7 +387,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		);
 	});
 
-	it("restores the main build and this lane's own cache in every shard", () => {
+	it("restores the main build and this lane's own cache", () => {
 		const cache = step(scripts, "Turbo cache").with;
 		assert.equal(asText(cache["preferred-job"]), "scripts-tests");
 		assert.equal(asText(cache["main-build"]), "true");
@@ -421,7 +412,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		}
 	});
 
-	it("fails closed in each shard when the two-commit build base is empty", () => {
+	it("fails closed when the two-commit build base is empty", () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-scripts-build-"));
 		try {
 			git(root, "init", "-q", "-b", "main");
@@ -504,7 +495,13 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.equal(gate.name, "PR impact gate");
 		assert.ok(!gate.needs.includes("scripts-tests-build"));
 		assert.ok(gate.needs.includes("scripts-tests"));
-		assert.match(gate.if, /always\(\)/u);
+		assert.equal(
+			gate.if,
+			"${{ always() && needs.relay-pr-gate.result != 'skipped' }}",
+		);
+		const relay = job("relay-pr-gate");
+		assert.ok(relay.needs.includes("scripts-tests"));
+		assert.match(relay.if, /always\(\)/u);
 	});
 
 	it("accepts scripts success or a complete verified local run", () => {
@@ -604,7 +601,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		}
 	});
 
-	it("does not give merge-group jobs a second Boat route ask", () => {
+	it("runs merge-group jobs on their own relay runner without a second route ask", () => {
 		const workflow = readFileSync(
 			new URL("../../.github/workflows/hobo-ci.yml", import.meta.url),
 			"utf8",
@@ -612,7 +609,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.equal(workflow.includes("id: merge-group-boat"), false);
 		assert.equal(workflow.includes("merge-group-aux-runner"), false);
 		assert.equal(/\n\s+route: boat\n/u.test(workflow), false);
-		assert.equal(job("pr_gate_plan").runsOn, ROUTED);
-		assert.equal(job("scripts-tests").runsOn, ROUTED);
+		assert.equal(job("pr_gate_plan").runsOn, relayed("pr_gate_plan").runsOn);
+		assert.equal(job("scripts-tests").runsOn, relayed("scripts-tests").runsOn);
 	});
 });

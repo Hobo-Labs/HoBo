@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { deflateRawSync } from "node:zlib";
-import { BOX_FREE_HOSTED_RUNS_ON } from "../checks/lint-actions.ts";
 import {
 	ABSENT_SLIP_WHYS,
 	evaluate,
@@ -28,7 +27,6 @@ import {
 	readJsonFromZip,
 	renderReport,
 	routeEvidence,
-	STALL_EXCLUDED_JOBS,
 	signalH6,
 	signalH11,
 	type WindowData,
@@ -138,9 +136,9 @@ describe("ci-health signals from recorded pages", () => {
 			startedAt: "2026-12-07T00:00:00Z",
 			completedAt: "2026-12-07T00:04:01Z",
 		});
-		assert.ok(PAID_HOSTED_LABELS.has(BOX_FREE_HOSTED_RUNS_ON));
+		assert.ok(PAID_HOSTED_LABELS.has("ubuntu-26.04"));
 		assert.equal(paidMinutes(job("ubuntu-24.04")), 5);
-		assert.equal(paidMinutes(job(BOX_FREE_HOSTED_RUNS_ON)), 5);
+		assert.equal(paidMinutes(job("ubuntu-26.04")), 5);
 		assert.equal(paidMinutes(job("hobo")), 0);
 	});
 
@@ -262,30 +260,6 @@ describe("ci-health signals from recorded pages", () => {
 		assert.deepEqual(routed.evidence, [
 			"https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/2: Workspace shard 1 waited 50 min for hobo",
 		]);
-	});
-	it("H6 leaves out every self-hosted job of the fleet probe workflow", () => {
-		const probe = readFileSync(
-			new URL("../../.github/workflows/fleet-probe.yml", import.meta.url),
-			"utf8",
-		);
-		const selfHosted = [
-			...probe.matchAll(
-				/^ {4}name: (.+)\n(?: {4}\S.*\n)*? {4}runs-on: (\S+)$/gmu,
-			),
-		]
-			.filter((match) => match[2] !== "ubuntu-24.04")
-			.map((match) => match[1] ?? "");
-		assert.deepEqual(selfHosted, [
-			"hobo picks a job up",
-			"hobo-trunk picks a job up",
-			"hobo-arc picks a job up",
-			"hobo-agent37 picks a job up",
-			"blacksmith-2vcpu-ubuntu-2404 picks a job up",
-			"depot-ubuntu-24.04 picks a job up",
-			"hobo-local-host picks a job up",
-		]);
-		for (const name of selfHosted)
-			assert.ok(STALL_EXCLUDED_JOBS.has(name), name);
 	});
 
 	it("H8 is clear under the paid-minutes limit, leaving out the route job and the gates", () => {

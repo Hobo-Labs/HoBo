@@ -36,8 +36,18 @@ describe("release browser-wit runner smoke", () => {
 			workflow.indexOf("\n  release-pages-browser-wit-smoke:\n"),
 			workflow.indexOf("\n  # The offline proof of the release realizer path"),
 		);
-		expect(block).toContain("runs-on: ${{ needs.route.outputs.runner }}");
-		expect(block).toContain("needs.route.result == 'success'");
+		const relay = workflow.slice(
+			workflow.indexOf("\n  relay-release-pages-browser-wit-smoke:\n"),
+			workflow.indexOf("\n  release-pages-browser-wit-smoke:\n"),
+		);
+		expect(relay).toContain("needs.route.result == 'success'");
+		expect(relay).toContain("os: linux");
+		expect(block).toContain(
+			"runs-on: ${{ needs.relay-release-pages-browser-wit-smoke.outputs.runner }}",
+		);
+		expect(block).toContain(
+			"needs.relay-release-pages-browser-wit-smoke.result == 'success'",
+		);
 		expect(block).not.toContain("'agent37'");
 		expect(block.slice(0, block.indexOf("    env:"))).toContain(
 			"timeout-minutes: 45",
