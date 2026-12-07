@@ -217,7 +217,7 @@ package hobo
 	requiresReconciliation?: bool
 	reservationId?: string & !=""
 	reconciliationOperation?: "preview" | "apply" | "destroy"
-	if requiresReconciliation == true {
+	if requiresReconciliation != _|_ if requiresReconciliation {
 		classification: "fatal"
 		reconciliationOperation: "preview" | "apply" | "destroy"
 	}
@@ -265,7 +265,7 @@ package hobo
 	requiresReconciliation?: bool
 	reservationId?: string & !=""
 	reconciliationOperation?: "apply" | "destroy"
-	if requiresReconciliation == true {
+	if requiresReconciliation != _|_ if requiresReconciliation {
 		classification: "fatal"
 		crossedNoGoThreshold: false
 		reconciliationOperation: "apply" | "destroy"
