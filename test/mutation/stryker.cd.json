@@ -1,6 +1,6 @@
 {
   "$schema": "../../node_modules/@stryker-mutator/core/schema/stryker-schema.json",
-  "_comment": "Mutation lane for @hobo/cd-core and @hobo/cd-resolver-components. Scoped, like the other lanes, to the decision modules where a silently-passing test is most dangerous: placement and fan-out scheduling (I18, I20), the Mann-Whitney verdict (D9), lease fencing (I4), the Freight manifest boundary (D2, I9), and the resolver-component egress allowlist and secret scanner (D6, I9). Run with `pnpm run test:mutation:cd`; `HOBO_MUTATION_SHARD=1` or `2` runs one half (`stryker.cd.mts`).",
+  "_comment": "Mutation lane for @hobo/cd-core and @hobo/cd-resolver-components. Scoped, like the other lanes, to the decision modules where a silently-passing test is most dangerous: placement and fan-out scheduling (I18, I20), the Mann-Whitney verdict (D9), lease fencing (I4), the Freight manifest boundary (D2, I9), and the resolver-component egress allowlist and secret scanner (D6, I9). Run with `pnpm run test:mutation:cd`; `HOBO_MUTATION_SHARD=1`, `2` or `3` runs a third and `HOBO_MUTATION_TYPECHECK=1` adds the TypeScript checker (`stryker.cd.mts`).",
   "packageManager": "pnpm",
   "testRunner": "vitest",
   "vitest": {
@@ -50,9 +50,5 @@
     "@stryker-mutator/vitest-runner",
     "@stryker-mutator/typescript-checker"
   ],
-  "_baseline": "Score 64.04 (2026-12-07, Stryker 10.1.1, 2,356 non-static mutants, 643 rejected by the TypeScript checker as unrepresentable). The first run without the checker scored 68.10 because the type-invalid mutants it killed counted; earlier runs on Stryker 10.0.0 ran no tests under Vitest 5 and are void. break stays at the repo floor of 60 and rises toward 80 as the lane's survivors are killed.",
-  "checkers": [
-    "typescript"
-  ],
-  "tsconfigFile": "test/mutation/tsconfig.cd.json"
+  "_baseline": "Score 67.91 without the checker and 64.04 with it (2026-12-07, Stryker 10.1.1, 2,356 non-static mutants, 643 rejected by the TypeScript checker as unrepresentable; the checker removes type-invalid mutants the tests killed from both sides of the ratio). Earlier runs on Stryker 10.0.0 ran no tests under Vitest 5 and are void. break stays at the repo floor of 60 and rises toward 80 as the lane's survivors are killed."
 }

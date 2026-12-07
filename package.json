@@ -211,6 +211,10 @@
 			"cpu": [
 				"current"
 			]
+		},
+		"patchedDependencies": {
+			"vitest@5.1.2": "patches/vitest@5.1.2.patch",
+			"@stryker-mutator/vitest-runner@10.1.1": "patches/@stryker-mutator__vitest-runner@10.1.1.patch"
 		}
 	},
 	"packageManager": "pnpm@10.33.4"

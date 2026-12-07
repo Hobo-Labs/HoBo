@@ -1230,7 +1230,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: 20
     permissions:
@@ -1301,6 +1301,7 @@ jobs:
         timeout-minutes: 10
         env:
           HOBO_MUTATION_SHARD: ${{ matrix.shard }}
+          HOBO_MUTATION_TYPECHECK: ${{ github.event_name == 'schedule' && '1' || '0' }}
         run: pnpm run test:mutation:cd
       - name: Save incremental mutation results
         if: always() && steps.scope.outputs.run == 'true' && hashFiles(format('reports/mutation/cd-{0}-incremental.json', matrix.shard)) != ''

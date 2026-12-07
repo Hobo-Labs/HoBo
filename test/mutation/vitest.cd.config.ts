@@ -29,6 +29,6 @@ export default defineConfig({
 		testTimeout: 20_000,
 		hookTimeout: 20_000,
 		coverage: { enabled: false },
-		reporters: ["dot"],
+		reporters: [],
 	},
 });
