@@ -597,7 +597,9 @@ export async function verifyCliSdkArtifacts(
 				userConfig,
 				"--globalconfig",
 				globalConfig,
-				"--fetch-retries=0",
+				"--fetch-retries=2",
+				"--fetch-retry-mintimeout=100",
+				"--fetch-retry-maxtimeout=1000",
 			];
 			await exec(
 				"npm",

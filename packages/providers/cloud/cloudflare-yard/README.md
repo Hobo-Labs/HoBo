@@ -148,6 +148,51 @@ request scopes are revoked when the handler settles. Shared capacity remains
 reserved until in-flight work settles, including after timeouts. The composed
 workerd tests exercise queue, topic, document and pricing behavior together.
 
+A Worker can use an existing external service declared as a dependency:
+
+```ts
+import { bindle, sessionReplay } from "@hobo/bindles";
+import {
+  bindleCloudflareWorker,
+  cloudflareBindings,
+} from "@hobo/yard-cloudflare/runtime";
+
+export const application = bindle("shop", (b) => {
+  const catalog = b.external({ endpoints: { api: "https://catalog.example/v1" } });
+  return {
+    catalog,
+    web: b.web((context) => () => {
+      const { api } = cloudflareBindings(context).external("catalog");
+      return fetch(`${api}/items`);
+    }).with(sessionReplay({ enabled: false })).dependsOn(catalog),
+  };
+});
+export default bindleCloudflareWorker(application, "web");
+```
+
+The deployment host maps the same Bindle with `cloudflareBindleMappers` and
+an `existingExternalConnection` mapper from `@hobo/iac-alchemy/existing-connection`.
+It supplies that mapper's provider layer, verifies the service identity and
+checks reachability. The Worker source and the Alchemy plan and environment
+must also be independently attested by the host. The Worker environment
+contains an Alchemy expression, so plan verification must account for that
+expression and its captured environment.
+
+This binding accepts one to sixteen named HTTPS endpoint URLs. They are
+deployed as plaintext configuration: do not put secrets in them. Credentials,
+query strings, fragments and connection strings are rejected; application
+authentication is the host's responsibility. Reachability is the result of
+the most recent successful reconciliation, not a continuous health or
+authorization guarantee, and may change immediately afterwards. Supply a
+pricing model covering both the Worker and external service, or explicitly
+authorize an unpriced deployment. A partial pricing model is rejected.
+Individual requests do not perform HoBo budget admission.
+
+The bounded `ExternalEndpointBinding` model checks admission, identity and
+reachability ordering under its stated host assumptions. Its revocation
+witness makes the limit of a reconciliation-time check explicit; it does not
+prove the implementation or continuous availability of the service.
+
 `cloudflareStaticScheduleMapper` from `@hobo/yard-cloudflare/static-schedule`
 maps a static schedule to an Alchemy Worker cron. The schedule declares a
 cadence and depends on exactly one HTTP Worker. Supply the scheduled module

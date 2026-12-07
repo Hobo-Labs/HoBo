@@ -170,8 +170,9 @@ whether a particular tenant's spending is authorized.
 Pricing conversion validates a fresh snapshot of the parsed manifest. If the
 manifest has been changed into an invalid state, conversion throws
 `InvalidPricingManifestError` and support discovery reports `INVALID_MANIFEST`
-instead of turning missing charges into a zero-cost rate. An explicitly declared zero
-price remains rateable. The bounded `ManifestPricingSnapshot` model checks
+with validation issue paths instead of turning missing charges into a zero-cost
+rate. An explicitly declared zero price remains rateable. The bounded
+`ManifestPricingSnapshot` model checks
 the distinction and source mutation after validation; it assumes validation
 correctly classifies its input and does not prove the TypeScript implementation.
 
