@@ -1743,7 +1743,7 @@ export function createDurableMessagingWitHost(
 			lifecycle.unresolved = value;
 		},
 	};
-	registerAsyncComponentHost(host, componentLifecycle);
+	registerAsyncComponentHost(host, componentLifecycle, "topics");
 	return host;
 }
 
@@ -1950,31 +1950,35 @@ export function composeDurableMessagingWitHosts(
 	});
 	writePrivate(hostLifecycles, host, state);
 	writePrivate(composedTopicHosts, host, true);
-	registerAsyncComponentHost(host, {
-		available: () => !state.unresolved && current(),
-		occupied: () => state.active !== 0,
-		fail: () => {
-			state.unresolved = true;
+	registerAsyncComponentHost(
+		host,
+		{
+			available: () => !state.unresolved && current(),
+			occupied: () => state.active !== 0,
+			fail: () => {
+				state.unresolved = true;
+			},
+			get starting() {
+				return state.startPending;
+			},
+			set starting(value) {
+				state.startPending = value;
+			},
+			get deadline() {
+				return state.startDeadline;
+			},
+			set deadline(value) {
+				state.startDeadline = value;
+			},
+			get unresolved() {
+				return state.unresolved;
+			},
+			set unresolved(value) {
+				state.unresolved = value;
+			},
 		},
-		get starting() {
-			return state.startPending;
-		},
-		set starting(value) {
-			state.startPending = value;
-		},
-		get deadline() {
-			return state.startDeadline;
-		},
-		set deadline(value) {
-			state.startDeadline = value;
-		},
-		get unresolved() {
-			return state.unresolved;
-		},
-		set unresolved(value) {
-			state.unresolved = value;
-		},
-	});
+		"topics",
+	);
 	return Object.freeze({ host, revoke: () => revokeAsyncComponentHost(host) });
 }
 
