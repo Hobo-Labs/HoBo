@@ -981,7 +981,7 @@ export function gateRelayRunsOn(relay: string): string {
 }
 
 export function gateRelayIf(relay: string): string {
-	return `\${{ always() && needs.${relay}.result != 'skipped' }}`;
+	return `\${{ !cancelled() && needs.${relay}.result != 'skipped' }}`;
 }
 
 function needsList(value: JsonValue | undefined): readonly string[] {

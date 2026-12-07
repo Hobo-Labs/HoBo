@@ -286,7 +286,7 @@ describe("draft pull request CI policy", () => {
 		);
 		assert.match(
 			block,
-			/if: \$\{\{ always\(\) && needs\.relay-pr-gate\.result != 'skipped' \}\}/u,
+			/if: \$\{\{ !cancelled\(\) && needs\.relay-pr-gate\.result != 'skipped' \}\}/u,
 		);
 		assert.match(
 			block,

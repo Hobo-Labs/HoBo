@@ -468,7 +468,7 @@ jobs:
   pr-gate:
     name: PR impact gate
     needs: [relay-pr-gate, route, lanes, lanes-privileged]
-    if: ${{ always() && needs.relay-pr-gate.result != 'skipped' }}
+    if: ${{ !cancelled() && needs.relay-pr-gate.result != 'skipped' }}
     runs-on: ${{ needs.relay-pr-gate.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
@@ -1172,7 +1172,7 @@ jobs:
   main_gate_finish:
     name: Main full gate (finish)
     needs: [relay-main_gate_finish, route, main-gate, main-gate-plan, main_workspace_tests]
-    if: ${{ always() && needs.relay-main_gate_finish.result != 'skipped' }}
+    if: ${{ !cancelled() && needs.relay-main_gate_finish.result != 'skipped' }}
     runs-on: ${{ needs.relay-main_gate_finish.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions: {}
