@@ -16,6 +16,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./cue": {
+			"types": "./dist/cue.d.ts",
+			"default": "./dist/cue.js"
+		},
 		"./json": {
 			"types": "./dist/json.d.ts",
 			"default": "./dist/json.js"

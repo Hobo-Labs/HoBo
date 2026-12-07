@@ -21,6 +21,15 @@ packages share instead of carrying their own copies: the `JsonValue`,
 `@hobo/core/json-value` exports the same guards typed for an already-parsed
 `JsonValue | undefined`.
 
+The `@hobo/core/cue` entrypoint is the runtime behind the parsers that
+`hobo-codegen` generates from CUE (`src/_generated/cue/parse.ts`). `cueParser`
+wraps a generated validator: `check` returns the deep-frozen copy branded as
+`Parsed<"Def", T>` or the violations (`path`, `keyword`, `message`), and
+`parse` throws `CueConstraintError` (a `TypeError`). Values JSON cannot carry
+(lone surrogates, non-finite numbers, holes, class instances) are refused
+before the validator runs. A `Parsed` value can only come from a generated
+parser, so a function that takes one cannot be handed an unchecked object.
+
 The `@hobo/core/notification` entrypoint exports the asynchronous notification
 contract. The asynchronous `NotificationPort` accepts a bounded, well-formed message and
 caller-chosen attempt ID. `accepted` means the provider accepted a submission,
