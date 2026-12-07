@@ -117,3 +117,33 @@ it("rejects invalid callback limits before starting the component", async () => 
 	expect(instantiate).not.toHaveBeenCalled();
 	expect(scope.isAvailable()).toBe(true);
 });
+
+it("captures callback limits before asynchronous startup", async () => {
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	const scope = host();
+	let begin!: () => void;
+	const begun = new Promise<void>((resolve) => {
+		begin = resolve;
+	});
+	let finish!: () => void;
+	const wait = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	const input = options({ handler });
+	const start = instantiateBindleWebSocketApplication(scope, {
+		...input,
+		component: {
+			...input.component,
+			instantiate: async () => {
+				begin();
+				await wait;
+				return { handler };
+			},
+		},
+	});
+	await begun;
+	input.callbacks.inFlight = 0;
+	input.callbacks.timeoutMs = 0;
+	finish();
+	expect((await start).status).toBe("started");
+});

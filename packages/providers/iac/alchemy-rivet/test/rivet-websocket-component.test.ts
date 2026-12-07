@@ -3,9 +3,13 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { WebSocket } from "@alchemy.run/rivet";
 import { createWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
+import { createWebSocketComponentCallbacks } from "@hobo/runtime-core/websocket-component-callbacks";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
-import { bindRivetWebSocketComponent } from "../src/rivet-websocket-component.js";
+import {
+	bindRivetWebSocketCallbacks,
+	bindRivetWebSocketComponent,
+} from "../src/rivet-websocket-component.js";
 
 const require = createRequire(import.meta.url);
 const rivetRoot = dirname(require.resolve("@alchemy.run/rivet/package.json"));
@@ -121,4 +125,32 @@ it("rejects an undeclared accept before the native upgrade", async () => {
 	expect(admitted.admission.response.status).toBe(403);
 	expect(onOpen).not.toHaveBeenCalled();
 	expect(host.occupied()).toBe(false);
+});
+
+it("does not bind callbacks to a different host", () => {
+	const settings = {
+		scope: "instance",
+		limits: {
+			connections: 1,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 1,
+			sendTimeoutMs: 1000,
+		},
+		allow: ["accept"] as const,
+	};
+	const first = createWebSocketWitHost(settings);
+	const second = createWebSocketWitHost({ ...settings, scope: "other" });
+	const callbacks = createWebSocketComponentCallbacks(
+		first,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage: async () => ({ tag: "handled" }),
+			onClose: async () => ({ tag: "handled" }),
+		},
+		{ inFlight: 1, timeoutMs: 1000 },
+	);
+	expect(() => bindRivetWebSocketCallbacks(second, callbacks)).toThrow(
+		"different host",
+	);
 });
