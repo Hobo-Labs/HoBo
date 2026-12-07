@@ -97,6 +97,7 @@ models=(
   packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
   packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
   packages/runtime/core/model/check-messaging-scope-startup.mts
+  packages/runtime/core/model/check-messaging-operation-timer.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
