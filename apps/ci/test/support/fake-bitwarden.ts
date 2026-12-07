@@ -291,9 +291,7 @@ export function fakeBitwarden(
 		let revision = 0;
 		const nextRevision = () =>
 			new Date(
-				Date.parse("2026-11-16T12:00:00Z") +
-					++revision * 1000 +
-					ciphersMade,
+				Date.parse("2026-11-16T12:00:00Z") + ++revision * 1000 + ciphersMade,
 			).toISOString();
 		if (url.pathname === "/ciphers/create" && method === "POST") {
 			const body = JSON.parse(String(init?.body));
