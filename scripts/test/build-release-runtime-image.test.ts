@@ -1,0 +1,51 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+	RELEASE_RUNTIME_DIR,
+	releaseRuntimeImageTag,
+} from "../release/build-release-runtime-image.mts";
+
+const root = join(import.meta.dirname, "..", "..");
+const inputs = {
+	dockerfile: "FROM scratch\n",
+	etcFiles: { passwd: "root:x:0:0\n", group: "root:x:0:\n" },
+	nodeVersion: "v24.22.2",
+	arch: "x64",
+};
+
+describe("release runtime image", () => {
+	it("is keyed by its Dockerfile, /etc files, Node version and architecture", () => {
+		const tag = releaseRuntimeImageTag(inputs);
+		expect(tag).toMatch(/^hobo-runtime:[0-9a-f]{16}$/u);
+		expect(releaseRuntimeImageTag({ ...inputs })).toBe(tag);
+		expect(
+			releaseRuntimeImageTag({ ...inputs, etcFiles: { ...inputs.etcFiles } }),
+		).toBe(tag);
+		for (const changed of [
+			{ ...inputs, dockerfile: "FROM busybox\n" },
+			{ ...inputs, etcFiles: { ...inputs.etcFiles, group: "hobo:x:1000:\n" } },
+			{ ...inputs, nodeVersion: "v24.22.3" },
+			{ ...inputs, arch: "arm64" },
+		])
+			expect(releaseRuntimeImageTag(changed)).not.toBe(tag);
+	});
+
+	it("runs release images as uid 1000 with a home directory and a shell", () => {
+		const dir = join(root, RELEASE_RUNTIME_DIR);
+		expect(readFileSync(join(dir, "etc", "passwd"), "utf8")).toContain(
+			"hobo:x:1000:1000:hobo:/home/hobo:",
+		);
+		expect(readFileSync(join(dir, "etc", "group"), "utf8")).toContain(
+			"hobo:x:1000:",
+		);
+		const dockerfile = readFileSync(join(dir, "Dockerfile"), "utf8");
+		expect(dockerfile).toMatch(
+			/^FROM gcr\.io\/distroless\/cc-debian13@sha256:/mu,
+		);
+		expect(dockerfile).toContain(
+			'RUN ["/bin/busybox", "--install", "-s", "/bin"]',
+		);
+		expect(dockerfile).toContain("COPY node /usr/local/bin/node");
+	});
+});

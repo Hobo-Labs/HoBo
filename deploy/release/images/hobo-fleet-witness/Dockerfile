@@ -4,7 +4,7 @@
 #. It co-signs audit checkpoints and proposed trust
 # records; it keeps no state of its own. Run it under another account than the
 # authority (standalone) or on another host (high availability).
-ARG HOBO_TOOLCHAIN_IMAGE=hobo-ci-worker:local
+ARG HOBO_TOOLCHAIN_IMAGE=hobo-runtime:local
 ARG HOBO_RELEASE_VERSION=dev
 ARG HOBO_RELEASE_REVISION=local
 

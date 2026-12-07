@@ -45,6 +45,7 @@ import {
 	reuseAssembledLayout,
 } from "./assemble-release-image.mts";
 import { extractSdkArtifactsFromImage } from "./extract-sdk-artifacts.mts";
+import { ensureReleaseRuntimeImage } from "./build-release-runtime-image.mts";
 import {
 	dockerReachable,
 	runDocker,
@@ -141,9 +142,8 @@ function resolveToolchainImage(
 	manifest: ReturnType<typeof loadReleaseOciManifest>,
 ): string {
 	return (
-		process.env[manifest.toolchainImageEnv] ??
-		process.env.HOBO_CI_WORKER_IMAGE ??
-		manifest.defaultToolchainTag
+		process.env[manifest.toolchainImageEnv]?.trim() ||
+		ensureReleaseRuntimeImage(root)
 	);
 }
 

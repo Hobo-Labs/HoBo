@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.19
-# Runtime-only release image: mise OCI toolchain base + staged @hobo/cli app.
-ARG HOBO_TOOLCHAIN_IMAGE=hobo-ci-worker:local
+# Runtime-only release image: hobo-runtime base + staged @hobo/cli app.
+ARG HOBO_TOOLCHAIN_IMAGE=hobo-runtime:local
 ARG HOBO_RELEASE_VERSION=dev
 ARG HOBO_RELEASE_REVISION=local
 

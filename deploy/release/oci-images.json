@@ -2,7 +2,6 @@
 	"owner": "hobo-labs",
 	"repositoryPrefix": "ghcr.io/hobo-labs/hobo",
 	"toolchainImageEnv": "HOBO_RELEASE_TOOLCHAIN_IMAGE",
-	"defaultToolchainTag": "hobo-ci-worker:local",
 	"images": [
 		{
 			"id": "hobo-cli",
