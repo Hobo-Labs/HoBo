@@ -84,6 +84,22 @@ export type ReleaseOciStageSpec =
 	| McpStage
 	| PluginStage;
 
+const TYPESCRIPT_LOCALES = [
+	"cs",
+	"de",
+	"es",
+	"fr",
+	"it",
+	"ja",
+	"ko",
+	"pl",
+	"pt-br",
+	"ru",
+	"tr",
+	"zh-cn",
+	"zh-tw",
+];
+
 export const RELEASE_OCI_STAGE_SPECS = {
 	"hobo-cli": {
 		kind: "deploy",
@@ -97,6 +113,11 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		bundle: {
 			keep: ["tsx", "esbuild", "typescript"],
 			lazy: ["typescript-patterns"],
+			drop: [
+				"esbuild/bin/esbuild",
+				"typescript/lib/_tsc.js",
+				...TYPESCRIPT_LOCALES.map((locale) => `typescript/lib/${locale}`),
+			],
 		},
 	},
 	"hobo-codegen": {
@@ -121,6 +142,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		bundle: {
 			keep: [],
 			lazy: [],
+			drop: [],
 			entries: [{ name: "main", entrypoint: "dist/main.js" }],
 		},
 	},
@@ -450,6 +472,7 @@ export function deployPackage(
 		bundleDeployedApp(root, appDir, bundleEntries, {
 			keep: spec.bundle.keep,
 			lazy: spec.bundle.lazy,
+			drop: spec.bundle.drop,
 		});
 	if (spec.toolBinaries?.length)
 		stageToolBinaries(root, appDir, spec.toolBinaries);

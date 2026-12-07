@@ -85,6 +85,8 @@ function deployedApp(): string {
 	const kept = storePackage(app, "kept@1.0.0", "kept", {
 		"package.json": '{"name":"kept","type":"module","exports":"./index.js"}',
 		"index.js": 'export { kept } from "kept-dep";\n',
+		"README.md": "docs\n",
+		"cli.js": "console.log('kept cli');\n",
 	});
 	storePackage(app, "kept-dep@1.0.0", "kept-dep", {
 		"package.json":
@@ -113,6 +115,10 @@ function deployedApp(): string {
 		'#!/bin/sh\nexec node "$basedir/../kept/index.js" "$@"\n',
 	);
 	write(
+		join(app, "node_modules", ".bin", "kept-cli"),
+		'#!/bin/sh\nexec node "$basedir/../kept/cli.js" "$@"\n',
+	);
+	write(
 		join(app, "node_modules", ".bin", "unused"),
 		'#!/bin/sh\nexec node "$basedir/../unused/index.js" "$@"\n',
 	);
@@ -129,6 +135,7 @@ describe("bundleReleaseApp", () => {
 			{
 				keep: ["kept"],
 				lazy: [],
+				drop: ["kept/README.md", "kept/cli.js"],
 			},
 		);
 		const run = (...args: string[]) =>
@@ -147,6 +154,14 @@ describe("bundleReleaseApp", () => {
 		expect(existsSync(join(store, "unused@1.0.0"))).toBe(false);
 		expect(existsSync(join(app, "node_modules", ".bin", "kept"))).toBe(true);
 		expect(existsSync(join(app, "node_modules", ".bin", "unused"))).toBe(false);
+		expect(
+			existsSync(
+				join(store, "kept@1.0.0", "node_modules", "kept", "README.md"),
+			),
+		).toBe(false);
+		expect(existsSync(join(app, "node_modules", ".bin", "kept-cli"))).toBe(
+			false,
+		);
 		expect(
 			existsSync(
 				join(store, "greeter@1.0.0", "node_modules", "greeter", "greeting.txt"),
@@ -192,7 +207,7 @@ describe("bundleReleaseApp", () => {
 		await bundleReleaseApp(
 			app,
 			[{ name: "app", entrypoint: "dist/bin/app.js" }],
-			{ keep: [], lazy: ["heavy"] },
+			{ keep: [], lazy: ["heavy"], drop: [] },
 		);
 		const output = spawnSync(
 			process.execPath,
@@ -228,6 +243,7 @@ describe("bundleReleaseApp", () => {
 			bundleReleaseApp(app, [{ name: "app", entrypoint: "dist/bin/app.js" }], {
 				keep: [],
 				lazy: [],
+				drop: [],
 			}),
 		).rejects.toThrow(/bundled app --help differs/u);
 		expect(existsSync(join(app, "dist", "bin", "app.js"))).toBe(true);
