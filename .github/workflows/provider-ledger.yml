@@ -14,10 +14,18 @@ on:
 permissions: {}
 
 jobs:
+  relay-ledger:
+    if: github.repository == 'Hobo-Labs/HoBo'
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+
   ledger:
     name: Count provider minutes
-    if: github.repository == 'Hobo-Labs/HoBo'
-    runs-on: ubuntu-24.04
+    needs: [relay-ledger]
+    if: ${{ !cancelled() && needs.relay-ledger.result == 'success' }}
+    runs-on: ${{ needs.relay-ledger.outputs.runner }}
     timeout-minutes: 10
     concurrency:
       group: provider-ledger

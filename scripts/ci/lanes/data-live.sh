@@ -2,9 +2,6 @@
 set -euo pipefail
 bash scripts/ci/lanes/data-live.scope.sh || exit $?
 
-export HOBO_CI_BOAT_DISPATCH="false"
-if [ "${ROUTE_TIER:-}" = "boat" ]; then HOBO_CI_BOAT_DISPATCH="true"; fi
-
 timeout 420 pnpm exec turbo run build \
   --filter=@hobo/data-core... \
   --filter=@hobo/data-sqlite... \

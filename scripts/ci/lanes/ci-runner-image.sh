@@ -2,9 +2,6 @@
 set -euo pipefail
 bash scripts/ci/lanes/ci-runner-image.scope.sh || exit $?
 
-export HOBO_CI_BOAT_DISPATCH="false"
-if [ "${ROUTE_TIER:-}" = "boat" ]; then HOBO_CI_BOAT_DISPATCH="true"; fi
-
 if timeout 300 node --no-warnings scripts/ci/ensure-ci-worker-image.mts --materialize-only; then
   echo "runner image materialized from the host cache or GHCR"
   exit 0

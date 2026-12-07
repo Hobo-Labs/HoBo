@@ -13,11 +13,13 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
+import { relayRunsOn } from "../checks/lint-actions.ts";
 import {
 	BUCKET_PERMISSIONS,
 	elevated,
 	matchesAny,
 	parseLane,
+	relayRequest,
 } from "../ci/ci-lanes.mts";
 import { depsContextPaths } from "../lib/deps-key.mts";
 
@@ -485,6 +487,8 @@ describe("CI deps workflow contract", () => {
 	const bucketJob = jobBlock(
 		elevated(laneDefinition) ? "lanes-privileged" : "lanes",
 	);
+	const laneBucket = read(".github/workflows/lane-bucket.yml");
+	const laneJob = laneBucket.slice(laneBucket.indexOf("\n  lane:\n") + 1);
 	const planStart = workflow.indexOf("  main-gate-plan:");
 	const plan = workflow.slice(
 		planStart,
@@ -507,14 +511,14 @@ describe("CI deps workflow contract", () => {
 		includes(lane, "set -euo pipefail");
 		includes(
 			lane,
-			'HOBO_CI_DEPS_VALIDATE_ONLY="$validate_only" \\\n    bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote',
+			"HOBO_CI_DEPS_VALIDATE_ONLY=1 \\\n    bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote",
 		);
 		assert.deepEqual(laneDefinition.privileged?.permissions, {
 			contents: "read",
 			packages: "read",
 		});
 		includes(bucketJob, "      packages: read\n");
-		includes(bucketJob, "      GHCR_TOKEN: ${{ github.token }}\n");
+		includes(laneJob, "      GHCR_TOKEN: ${{ github.token }}\n");
 		includes(build, 'export GITHUB_TOKEN="${GITHUB_TOKEN:-${GHCR_TOKEN:-}}"');
 	});
 
@@ -555,10 +559,10 @@ describe("CI deps workflow contract", () => {
 		assert.ok(buildStep > resolveImage);
 		assert.ok(!lane.includes("docker login"));
 		assert.equal(laneDefinition.needs.docker, true);
-		const login = bucketJob.indexOf(
-			'      - name: Log in to GHCR for image lanes\n        if: matrix.bucket.docker\n        run: printf \'%s\' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin\n',
+		const login = laneJob.indexOf(
+			'      - name: Log in to GHCR for image lanes\n        if: inputs.docker\n        run: printf \'%s\' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin\n',
 		);
-		const runLanes = bucketJob.indexOf("      - name: Run lanes\n");
+		const runLanes = laneJob.indexOf("      - name: Run lanes\n");
 		assert.ok(login > -1);
 		assert.ok(runLanes > login);
 	});
@@ -570,17 +574,19 @@ describe("CI deps workflow contract", () => {
 		assert.equal(scopeRun({ EVENT_NAME: "pull_request" }).status, 0);
 		assert.equal(laneDefinition.turbo, false);
 		assert.equal(laneDefinition.needs.docker, true);
-		includes(bucketJob, "    runs-on: ${{ matrix.bucket.runner }}\n");
+		assert.deepEqual(relayRequest(laneDefinition.needs.docker), {
+			github: "ubuntu-latest",
+		});
 		includes(
-			workflow,
-			'--runner="$ROUTE_RUNNER" --docker-runner="$ROUTE_DOCKER_RUNNER"',
+			bucketJob,
+			"      relay-github: ${{ matrix.bucket.relay.github || '' }}\n",
 		);
-		includes(bucketJob, "      ROUTE_TIER: ${{ needs.route.outputs.tier }}\n");
-		includes(workflow, "box_runner: ${{ steps.route.outputs.box_runner }}");
-		includes(
-			lane,
-			'if [ "${ROUTE_TIER:-}" = "fleet" ]; then validate_only=0; fi',
-		);
+		includes(laneJob, `    runs-on: ${relayRunsOn("relay-lane")}\n`);
+		assert.ok(!workflow.includes("box_runner"));
+		assert.ok(!workflow.includes("ROUTE_DOCKER_RUNNER"));
+		for (const block of [bucketJob, laneJob])
+			assert.ok(!block.includes("needs.route.outputs.tier"));
+		assert.ok(!lane.includes("ROUTE_TIER"));
 		assert.ok(!lane.includes("vars."));
 		assert.ok(!lane.includes('docker tag "$candidate" hobo-ci-deps:local'));
 		assert.ok(!lane.toLowerCase().includes("promote verified"));
@@ -661,7 +667,7 @@ describe("CI deps workflow contract", () => {
 		assert.ok(mount > buildStep);
 		includes(
 			lane,
-			'if [ "${ROUTE_TIER:-}" = "fleet" ] || [ "$source" != "build" ]; then\n  HOBO_CI_DEPS_MOUNT_CONTRACT=1 HOBO_CI_DEPS_IMAGE="$candidate" HOBO_CI_DEPS_LAYER="$key" \\\n',
+			'if [ "$source" != "build" ]; then\n  HOBO_CI_DEPS_MOUNT_CONTRACT=1 HOBO_CI_DEPS_IMAGE="$candidate" HOBO_CI_DEPS_LAYER="$key" \\\n',
 		);
 		const planMount = plan.indexOf("- name: Verify deps image under job mount");
 		const planPromote = plan.indexOf("- name: Promote verified deps image");
@@ -798,6 +804,7 @@ describe("CI deps workflow contract", () => {
 			assert.equal(elevated(other), elevated(laneDefinition), id);
 		}
 		assert.deepEqual(job("pr-gate").needs, [
+			"relay-pr-gate",
 			"route",
 			"lanes",
 			"lanes-privileged",
@@ -810,6 +817,7 @@ describe("CI deps workflow contract", () => {
 					`${id} waits for ${waited}`,
 				);
 		assert.deepEqual(job("main-gate").needs, [
+			"relay-main-gate",
 			"route",
 			"ci-runner-image",
 			"agent-plugin-provenance",
@@ -817,8 +825,13 @@ describe("CI deps workflow contract", () => {
 		assert.ok(!job("main-gate").block.includes("ci-deps-image"));
 		includes(job("main-gate").block, "Check deps layer match");
 
-		assert.deepEqual(job("main-gate-plan").needs, ["route", "ci-runner-image"]);
+		assert.deepEqual(job("main-gate-plan").needs, [
+			"relay-main-gate-plan",
+			"route",
+			"ci-runner-image",
+		]);
 		assert.deepEqual(job("main_workspace_tests").needs, [
+			"relay-main_workspace_tests",
 			"route",
 			"ci-runner-image",
 			"main-gate-plan",
@@ -826,7 +839,7 @@ describe("CI deps workflow contract", () => {
 		includes(job("main-gate-plan").block, "Promote verified deps image");
 		// A shard installs on a layer miss, so a deferred promotion costs time,
 		// never correctness.
-		for (const id of ["main_workspace_tests"]) {
+		for (const id of ["relay-main_workspace_tests"]) {
 			assert.match(job(id).block, /^ {4}if: >-\n {6}!cancelled\(\) && /mu, id);
 		}
 		includes(job("main_workspace_tests").block, "Check deps layer match");

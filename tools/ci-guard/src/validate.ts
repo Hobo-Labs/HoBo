@@ -419,6 +419,10 @@ function validateExamplesE2eWorkflow(
 		"hello-bindle-fixture",
 		"hello-bindle-fixture-quarantine",
 	]);
+	const relays = extractJobBlocks(content, [
+		"relay-hello-bindle-fixture",
+		"relay-hello-bindle-fixture-quarantine",
+	]);
 
 	if (!cloudJobs.has("hello-bindle-fixture")) {
 		violations.push({
@@ -435,6 +439,7 @@ function validateExamplesE2eWorkflow(
 	}
 
 	for (const [jobName, jobContent] of cloudJobs) {
+		const gateContent = `${relays.get(`relay-${jobName}`) ?? ""}\n${jobContent}`;
 		if (!/id-token:\s*write/u.test(jobContent)) {
 			violations.push({
 				code: "oidc.missing",
@@ -451,8 +456,8 @@ function validateExamplesE2eWorkflow(
 
 		if (jobName === "hello-bindle-fixture") {
 			if (
-				!/'hobo\/e2e'/u.test(jobContent) &&
-				!/"hobo\/e2e"/u.test(jobContent)
+				!/'hobo\/e2e'/u.test(gateContent) &&
+				!/"hobo\/e2e"/u.test(gateContent)
 			) {
 				violations.push({
 					code: "e2e.cost-gate.missing",
@@ -476,7 +481,7 @@ function validateExamplesE2eWorkflow(
 						"hello-bindle-fixture-quarantine must set continue-on-error: true",
 				});
 			}
-			if (!jobContent.includes(contract.e2e.quarantine.label)) {
+			if (!gateContent.includes(contract.e2e.quarantine.label)) {
 				violations.push({
 					code: "e2e.quarantine.label",
 					message: `quarantine job must gate on ${contract.e2e.quarantine.label}`,

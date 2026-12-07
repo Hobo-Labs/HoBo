@@ -14,19 +14,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  route:
-    name: Route runners
+  relay-scorecard:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/route-runner.yml
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
 
   scorecard:
     name: Scorecard eval
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    needs: route
-    runs-on: ${{ needs.route.outputs.runner }}
+    needs: [relay-scorecard]
+    if: ${{ !cancelled() && needs.relay-scorecard.result == 'success' }}
+    runs-on: ${{ needs.relay-scorecard.outputs.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -43,11 +42,18 @@ jobs:
       - name: Validate scorecard evidence and unresolved status
         run: node --experimental-strip-types --test test/fleet-enrollment-scorecard.eval.test.ts
 
+  relay-strict-store:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      github: ubuntu-latest
+
   strict-store:
     name: Strict v2 store + start fence
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    needs: route
-    runs-on: ${{ needs.route.outputs.docker_runner }}
+    needs: [relay-strict-store]
+    if: ${{ !cancelled() && needs.relay-strict-store.result == 'success' }}
+    runs-on: ${{ needs.relay-strict-store.outputs.runner }}
     timeout-minutes: 60
     env:
       HOBO_FLEET_ENROLLMENT_CI: "1"

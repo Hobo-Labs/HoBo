@@ -271,10 +271,11 @@ checkpoints and publication progress are tracked independently.
   replace repository-specific skill rules. Check those rules and run the agent
   policy tests after updating the skill.
 - **Mirror-gate exemption:** impeccable is listed in `VENDORED_SKILLS` in
-  [`../../scripts/agent/check-skill-mirrors.ts`](../../scripts/agent/check-skill-mirrors.ts). The
-  byte-identical rule fits skills this repo authors; impeccable deliberately
-  emits Codex-only `agents/*.toml` and `agents/openai.yaml`, so forcing the
-  trees equal would corrupt the install and be undone by the next update.
+  [`../../scripts/agent/check-skill-mirrors.ts`](../../scripts/agent/check-skill-mirrors.ts). Skills
+  this repo authors live once in `.agents/skills` with `.claude/skills/<name>`
+  symlinked to them; impeccable deliberately writes different files per harness
+  (command prefix, provider id, Codex-only `agents/*.toml`), so it stays a real
+  directory in each tree and the next update would undo a link anyway.
 
 ### Higgsfield MCP — `mcp.higgsfield.ai` (hosted, official)
 The **official hosted** MCP connector for Higgsfield AI image/video generation
@@ -567,13 +568,13 @@ It verifies `skillopt-train` and `skillopt-sleep`, and exposes [`../../scripts/a
 
 ## Repo-local skills
 
-The **repo** skill is mirrored in `.agents/skills/repo` and `.claude/skills/repo`. Use it for setup, cleanup, search, implementation iteration, validation, commits, PRs, deployment, and final handoff. It encodes the repo's performance-first loop: search before validate, validate changed scope before package scope, validate package scope before repo scope, use fast approximate tools first, and leave exact or slow compatibility tools for final proof. Search defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when available, `rg`, `fd`, `ast-grep`, `git grep`, and memory or semantic tooling only after exact or structural search narrows the target. It does not use Google ingestion or query products by default; LlamaIndex Index v2 is documented as an optional beta/cloud path, not the default.
+The **repo** skill lives in `.agents/skills/repo`; `.claude/skills/repo` links to it. Use it for setup, cleanup, search, implementation iteration, validation, commits, PRs, deployment, and final handoff. It encodes the repo's performance-first loop: search before validate, validate changed scope before package scope, validate package scope before repo scope, use fast approximate tools first, and leave exact or slow compatibility tools for final proof. Search defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when available, `rg`, `fd`, `ast-grep`, `git grep`, and memory or semantic tooling only after exact or structural search narrows the target. It does not use Google ingestion or query products by default; LlamaIndex Index v2 is documented as an optional beta/cloud path, not the default.
 
 The **sdlc** skill coordinates implementation, validation, incremental commits, and stacked pull requests. It does not create planning state or design documents. A workstream lands as one pull request (for a stack, the top layer against `main`) by squash merge — never rebase-merge; pushed branches are updated by merging `origin/main` in, never by rebase or force-push, and ancestry alone never establishes that another branch preserved a pull request's changes. **`/sdlc --finish`** lands the current session the same way. A merge is pushed only when `git merge-tree --write-tree origin/main HEAD` is clean, because GitHub runs no pull request checks on a conflicting head or on one moved by the update-branch API; agents sharing a machine commit with `HOBO_TURBO_CONCURRENCY=1` and `HOBO_RELEVANT_CHECK_CONCURRENCY=1` so the pre-commit checks run serially.
 
 Its landing rules also cover this repository's merge queue: list the session's workstreams first, merge groups test from a detached checkout without `GITHUB_HEAD_REF`, a group past the queue's time limit is re-queued rather than rerun, the supersession workflow reports candidates for review and keeps distinct stack layers open, the merge driver regenerates the error catalog, and merged pull requests are checked against the `PRODUCT.md` delivery goal. The **hobo-setup** skill's "Working with the owner" section shows owner forms through the channel that displays them, verifies results without asking the owner to retest, never stops the process that holds an open form, and checks existing mechanisms and hard constraints before building.
 
-The **gh-stack** skill is mirrored in `.agents/skills/gh-stack` and `.claude/skills/gh-stack`. Non-interactive CLI rules for `github/gh-stack` (`gh stack init|add|submit|sync|merge|view --json`). Install: `gh extension install github/gh-stack` (also `scripts/agent/setup-tools.sh` common layer). Docs: https://gh.io/stacks
+The **gh-stack** skill lives in `.agents/skills/gh-stack`; `.claude/skills/gh-stack` links to it. Non-interactive CLI rules for `github/gh-stack` (`gh stack init|add|submit|sync|merge|view --json`). Install: `gh extension install github/gh-stack` (also `scripts/agent/setup-tools.sh` common layer). Docs: https://gh.io/stacks
 
 The **optimizexp** skill reviews actual UX, DX, and AX behavior, implements improvements, and verifies them with relevant evidence. It uses source code as the visual authority and does not create planning artifacts. Its legacy feature and persona commands retain validation and project inspection, but reject synthetic scaffolds, generated review plans, and backlogs. Doctor repairs do not fabricate persona or experience documents. The design-council classifier requires council review only for visual or interactive surfaces, design-related acceptance tags, explicit requests, or a prior council cycle; other changes record a `no-visual-design-change` exemption. `test/designer-council-sdlc.test.ts` checks both sides: visual paths still require the council, and nonvisual CLI, SDK, docs and example paths are exempt only with a justification.
 
@@ -581,7 +582,7 @@ The **skill-creator-plus** initializer requires a complete description and
 instructions. It creates only the requested `SKILL.md`, without placeholder
 scripts or unfinished reference files.
 
-Repo-local skills keep Codex-valid `SKILL.md` frontmatter. `pnpm run docs:okf` validates the docs and the `repo` reference bundles in both mirrors.
+Repo-local skills keep Codex-valid `SKILL.md` frontmatter. `pnpm run docs:okf` validates the docs and the `repo` reference bundles.
 
 ## Progressive setup
 
@@ -705,7 +706,7 @@ Chosen stack:
 - Bundler/dev server: none by default; add Vite only for runnable browser apps, not for docs/proof packages where it would add startup and dependency cost without serving a hot-reload UI.
 - Bun: not default. Use only for isolated proof packages that deliberately target Bun APIs or can prove Node-compatibility parity and faster measured gates.
 
-pnpm v11 build-script security is configured in `pnpm-workspace.yaml`: only `esbuild` and `protobufjs` may run install-time build scripts. The recent `turbo` and `@typescript/native-preview` platform packages are listed in `minimumReleaseAgeExclude` so the repo can intentionally use current toolchain binaries while retaining pnpm's supply-chain policy checks for the rest of the graph.
+pnpm v11 build-script security is configured in `pnpm-workspace.yaml`: only `esbuild` and `protobufjs` may run install-time build scripts. Workspace packages pin the same `esbuild` version as `tsx` (0.28.1), so installs and the bundled `hobo-cli` image carry one esbuild tree; a package that bumps it should bump them all, including the `esbuild` entries the CLI SDK bundle expects in `scripts/release/bundle-cli-sdk.mts`. The recent `turbo` and `@typescript/native-preview` platform packages are listed in `minimumReleaseAgeExclude` so the repo can intentionally use current toolchain binaries while retaining pnpm's supply-chain policy checks for the rest of the graph.
 
 ### Isolated test temp/log directories
 

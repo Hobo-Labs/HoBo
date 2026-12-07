@@ -1562,11 +1562,14 @@ async function assertSignoffPolicy(input: {
 }): Promise<void> {
 	let trustedPlan: PlannedJob[];
 	let workflowDocument: typeof import("../lib/workflow-job-steps.mts").workflowDocument;
+	let calledWorkflowPath: typeof import("../lib/workflow-job-steps.mts").calledWorkflowPath;
 	try {
 		trustedPlan = parsePlan(
 			git(input.root, ["show", `${input.base}:scripts/ci/attested-jobs.json`]),
 		);
-		({ workflowDocument } = await import("../lib/workflow-job-steps.mts"));
+		({ workflowDocument, calledWorkflowPath } = await import(
+			"../lib/workflow-job-steps.mts"
+		));
 	} catch {
 		throw new AttestError(
 			"the base has no usable local job policy; signoff refused",
@@ -1584,21 +1587,29 @@ async function assertSignoffPolicy(input: {
 				`local job ${id} uses GitHub values unavailable locally; signoff refused`,
 			);
 		try {
-			const scope = (text: string) => {
-				const document = workflowDocument(text);
+			const scope = (revision: string) => {
+				const document = workflowDocument(
+					git(input.root, ["show", `${revision}:${described.workflow}`]),
+				);
 				const job = asObject(
 					asObject(document.jobs)?.[described.workflowJob ?? id],
 				);
 				if (!job) throw new Error("workflow job missing");
 				const { jobs: _jobs, ...workflow } = document;
-				return { workflow, job };
+				const called = calledWorkflowPath(job);
+				return {
+					workflow,
+					job,
+					called:
+						called === undefined
+							? null
+							: workflowDocument(
+									git(input.root, ["show", `${revision}:${called}`]),
+								),
+				};
 			};
-			const base = scope(
-				git(input.root, ["show", `${input.base}:${described.workflow}`]),
-			);
-			const head = scope(
-				git(input.root, ["show", `${input.head}:${described.workflow}`]),
-			);
+			const base = scope(input.base);
+			const head = scope(input.head);
 			if (!isDeepStrictEqual(base, head)) throw new Error("workflow changed");
 		} catch {
 			throw new AttestError(
@@ -2272,6 +2283,7 @@ export async function signoffLocalRun(input: {
 				!describesWorkflowJob(
 					job,
 					readFileSync(join(root, job.workflow), "utf8"),
+					(path) => readFileSync(join(root, path), "utf8"),
 				)
 			)
 				throw new AttestError(

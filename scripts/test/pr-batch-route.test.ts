@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1142,48 +1141,6 @@ describe("PR batch routing", () => {
 		}
 	});
 
-	it("stops the action rather than silently selecting Ubuntu if batch routing fails", () => {
-		const action = readFileSync(
-			join(root, ".github/actions/route-runner/action.yml"),
-			"utf8",
-		).split("\n");
-		const start = action.indexOf("    - id: route");
-		const run = action.indexOf("      run: |", start);
-		const body: string[] = [];
-		for (const line of action.slice(run + 1)) {
-			if (line.trim() && !line.startsWith("        ")) break;
-			body.push(line.slice(8));
-		}
-		const script = body
-			.join("\n")
-			.replace(/^route='\$\{\{.*\}\}'$/m, "route='auto'")
-			.replace(/^include_own_run='\$\{\{.*\}\}'$/m, "include_own_run='false'")
-			.replace(/^attested='\$\{\{.*\}\}'$/m, "attested='false'");
-		const dir = mkdtempSync(join(tmpdir(), "pr-batch-route-"));
-		try {
-			const output = join(dir, "output");
-			writeFileSync(output, "");
-			for (const event of ["pull_request", "merge_group"])
-				for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
-					const result = spawnSync("bash", ["-c", script], {
-						cwd: dir,
-						encoding: "utf8",
-						env: {
-							PATH: process.env.PATH ?? "",
-							GITHUB_OUTPUT: output,
-							GITHUB_EVENT_NAME: event,
-							GITHUB_WORKFLOW_REF: `Hobo-Labs/HoBo/.github/workflows/${workflow}@refs/pull/1/merge`,
-						},
-					});
-					assert.notEqual(result.status, 0);
-					assert.doesNotMatch(readFileSync(output, "utf8"), /runner=/u);
-					assert.match(result.stdout, /refusing dispatch/u);
-				}
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
-
 	it("prevents routed jobs with always-style conditions from starting after route failure", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/hobo-ci.yml"),
@@ -1211,26 +1168,17 @@ describe("PR batch routing", () => {
 	});
 
 	it("checks out the exact workflow bytes for both batch scopes", () => {
-		const routeJob = (name: string) =>
-			readFileSync(join(root, ".github/workflows", name), "utf8")
-				.split("\n  route:")[1]
-				?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ?? "";
-		assert.ok(
-			routeJob("hobo-ci.yml").includes(
-				"            .github/workflows/hobo-ci.yml\n",
-			),
-		);
-		const release = routeJob("release-hobo.yml");
-		assert.ok(
-			release.includes("uses: ./.github/workflows/route-runner.yml") &&
-				release.includes("attest: true"),
-		);
-		const shared = routeJob("route-runner.yml");
-		const head =
-			shared
-				.split("- name: Check out the tree a signed local run must match")[1]
-				?.split("\n      - ")[0] ?? "";
-		assert.match(head, /^ {8}if: inputs\.attest$/mu);
-		assert.match(head, /^ {12}\.github\/workflows$/mu);
+		for (const name of ["hobo-ci.yml", "release-hobo.yml"]) {
+			const source = readFileSync(
+				join(root, ".github/workflows", name),
+				"utf8",
+			);
+			const route =
+				source.split("\n  route:")[1]?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ?? "";
+			assert.ok(
+				route.includes(`            .github/workflows/${name}\n`),
+				name,
+			);
+		}
 	});
 });

@@ -47,24 +47,25 @@ describe("pins wiring", () => {
 	});
 
 	it("PR lane bucket jobs check the pins after checkout and before installing or running lanes", () => {
-		const workflow = read(".github/workflows/hobo-ci.yml");
-		for (const name of ["lanes", "lanes-privileged"]) {
-			const job = jobText(workflow, name);
-			const checkout = job.indexOf("actions/checkout@");
-			const status = job.indexOf(`run: ${BOOTSTRAP} --status --offline`);
-			const install = job.indexOf("scripts/ci/pnpm-install.mts");
-			const lanes = job.indexOf("scripts/ci/ci-lanes.mts run");
-			assert.ok(
-				checkout >= 0 && status > checkout,
-				`${name}: status follows checkout`,
-			);
-			assert.ok(install > status, `${name}: status precedes pnpm install`);
-			assert.ok(lanes > install, `${name}: lanes run after the install`);
+		const fabric = read(".github/workflows/hobo-ci.yml");
+		for (const name of ["lanes", "lanes-privileged"])
 			assert.match(
-				job,
-				/runs-on: \$\{\{ (?:matrix\.bucket|fromJSON\(needs\.route\.outputs\.lanes-privileged\)\[0\])\.runner \}\}/u,
+				jobText(fabric, name),
+				/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/mu,
+				`${name}: runs the lane bucket workflow`,
 			);
-		}
+		const job = jobText(read(".github/workflows/lane-bucket.yml"), "lane");
+		const checkout = job.indexOf("actions/checkout@");
+		const status = job.indexOf(`run: ${BOOTSTRAP} --status --offline`);
+		const install = job.indexOf("scripts/ci/pnpm-install.mts");
+		const lanes = job.indexOf("scripts/ci/ci-lanes.mts run");
+		assert.ok(checkout >= 0 && status > checkout, "status follows checkout");
+		assert.ok(install > status, "status precedes pnpm install");
+		assert.ok(lanes > install, "lanes run after the install");
+		assert.ok(
+			job.includes("runs-on: ${{ needs.relay-lane.outputs.runner }}"),
+			"the bucket runs on its relay runner",
+		);
 	});
 
 	it("the setup docs name the three verbs", () => {

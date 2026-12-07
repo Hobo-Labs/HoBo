@@ -43,7 +43,7 @@ describe("release browser-wit runner smoke", () => {
 		return end < 0 ? rest : rest.slice(0, end + 1);
 	};
 
-	it("runs browser-wit smoke as a privileged lane on the routed hobo runner for PRs and merge groups", () => {
+	it("runs browser-wit smoke as a privileged lane on its relay's runner for PRs and merge groups", () => {
 		const entry = lane();
 		expect(entry.events).toEqual(
 			expect.arrayContaining(["pull_request", "merge_group"]),
@@ -65,14 +65,19 @@ describe("release browser-wit runner smoke", () => {
 		expect(script).not.toContain("'agent37'");
 		const privileged = fabricJob("lanes-privileged");
 		expect(privileged).toContain(
-			"runs-on: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].runner }}",
+			"uses: ./.github/workflows/lane-bucket.yml",
 		);
+		expect(privileged).toContain("privileged: true");
 		expect(privileged).toContain("needs.route.result == 'success'");
 		expect(privileged).toContain(
 			"needs.route.outputs.lanes-any-privileged == 'true'",
 		);
 		expect(privileged).not.toContain("'agent37'");
-		expect(privileged).toContain("ci-lanes.mts run");
+		const bucket = read(".github/workflows/lane-bucket.yml");
+		expect(bucket).toContain(
+			"runs-on: ${{ needs.relay-lane.outputs.runner }}",
+		);
+		expect(bucket).toContain("ci-lanes.mts run");
 	});
 
 	it("keeps the deps-layer recovery token an input, never an environment value", () => {
@@ -85,7 +90,7 @@ describe("release browser-wit runner smoke", () => {
 	it("PR impact gate requires browser-wit smoke whenever it is planned", () => {
 		expect(lane().jobs ?? []).toEqual([]);
 		const gate = fabricJob("pr-gate");
-		expect(gate).toContain("needs: [route, lanes, lanes-privileged]");
+		expect(gate).toContain("needs: [relay-pr-gate, route, lanes, lanes-privileged]");
 		expect(gate).toContain(
 			"PRIVILEGED_RESULT: ${{ needs.lanes-privileged.result }}",
 		);

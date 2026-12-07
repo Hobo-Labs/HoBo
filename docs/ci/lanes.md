@@ -21,12 +21,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Turbo lanes. The plan warns about any bucket still over budget, which names a lane that is too
   slow on its own. Standard buckets hold `contents: read` and `packages: read`; a lane that
   needs more goes into one extra privileged job whose permissions are the widest each such lane
-  asked for. Each bucket carries the `runner` its job runs on, taken from the route job's answers
-  (`--runner` and `--docker-runner`, the route step's `runner` and `docker_runner`): a bucket
-  with a lane that sets `needs.docker` gets the Docker runner, which is never a label the
-  Docker-less local pool serves, and the rest get the run's runner. The bucket jobs run on
-  `${{ matrix.bucket.runner }}` and `${{ fromJSON(needs.route.outputs.lanes-privileged)[0].runner }}`
-  and choose nothing themselves.
+  asked for. Each bucket carries the `relay` request its job sends RelayRunner: a bucket with a
+  lane that sets `needs.docker` asks for `github: ubuntu-latest`, the rest for `os: linux`. The
+  reusable `.github/workflows/lane-bucket.yml` pairs `relay-lane` with `lane`, so each bucket
+  job runs on the label its own relay answered (see [runner order](runner-order.md)); `hobo-ci.yml`
+  calls it once per planned bucket, and `lanes-privileged` has its own `relay-lanes-privileged`.
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
   checkout, preflight, store restore and install, at the 75th percentile of recent successful runs,
   and its `notes` name the runs; a lane whose old job never did its work in those runs keeps an
@@ -38,7 +37,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
   non-Turbo lanes concurrently, `turbo: true` lanes one at a time in file order. Each lane gets a
   private `LANE_TMP` and `LANE_ARTIFACTS`. Exit 78 means "not needed for this diff".
-- **Gate** (`pr-gate`, the required `PR impact gate`): GitHub-hosted, no repository code. It
+- **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
   fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
   when any of its lanes fails), then reports its own result under the required check names the
   lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
@@ -46,8 +45,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 
 Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the route job plans the lanes, then
 `lanes` (a matrix of buckets sized to the ten-minute budget, one for most changes),
-`lanes-privileged` (only when a lane needs more than read access) and `pr-gate` run: three jobs
-for a typical change, more only when the lane time would otherwise pass ten minutes. The sidecar workflows (actions lock, pricing,
+`lanes-privileged` (only when a lane needs more than read access) and `pr-gate` run, each after
+its relay: three routed jobs for a typical change, more only when the lane time would otherwise pass ten minutes. The sidecar workflows (actions lock, pricing,
 pricing release, ts-autocode release, fleet enrollment, dev environment smoke, examples, the
 release PR checks) keep only their push, tag, schedule and dispatch triggers; their PR checks are
 lanes. The lane jobs use the Turbo cache without the stored Turbo token, like merge groups and

@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asList, asObject, asText } from "../ci/attestation.mts";
+import { relayRunsOn } from "../checks/lint-actions.ts";
 import { type Lane, loadLanes, plan } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
@@ -18,7 +19,10 @@ import {
 	readShard,
 	selectShard,
 } from "../lib/unit-test-selection.ts";
-import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import {
+	calledWorkflowPath,
+	workflowDocument,
+} from "../lib/workflow-job-steps.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -40,11 +44,22 @@ const jobs = asObject(workflowDocument(fabricText).jobs);
 function fabricJob(id: string) {
 	const source = asObject(jobs?.[id]);
 	assert.ok(source, `missing job ${id}`);
+	const called = calledWorkflowPath(source);
+	const calledJob =
+		called === undefined
+			? source
+			: Object.values(
+					asObject(workflowDocument(readFileSync(called, "utf8")).jobs) ?? {},
+				)
+					.map((entry) => asObject(entry) ?? {})
+					.find((entry) => entry.steps !== undefined);
+	assert.ok(calledJob, `${id} calls no job with steps`);
 	return {
 		name: asText(source.name) ?? "",
 		needs: (asList(source.needs) ?? []).flatMap((entry) => asText(entry) ?? []),
-		runsOn: asText(source["runs-on"]) ?? "",
-		steps: (asList(source.steps) ?? []).map((value) => {
+		with: asObject(source.with) ?? {},
+		runsOn: asText(calledJob["runs-on"]) ?? "",
+		steps: (asList(calledJob.steps) ?? []).map((value) => {
 			const step = asObject(value);
 			return {
 				name: asText(step?.name) ?? "",
@@ -156,7 +171,6 @@ function planned(attestedJobs: readonly string[]): boolean {
 		targetSeconds: 240,
 		maxBuckets: 3,
 		cpus: 4,
-		runners: { runner: "hobo", docker: "ubuntu-26.04" },
 	}).planned.some((run) => run.startsWith("scripts-tests:"));
 }
 
@@ -202,21 +216,25 @@ describe("the scripts lane is a pull-request gate", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
-			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.ok(result.buckets.length > 0);
 		for (const bucket of result.buckets) {
 			assert.equal(bucket.python, true);
 			assert.match(bucket.tools, /\bpython\b/u);
 			assert.equal(bucket.install, true);
-			assert.equal(bucket.runner, "hobo");
+			assert.deepEqual(bucket.relay, { os: "linux" });
 		}
 		const bucketJob = fabricJob("lanes");
-		assert.equal(bucketJob.runsOn, "${{ matrix.bucket.runner }}");
+		assert.equal(bucketJob.runsOn, relayRunsOn("relay-lane"));
+		assert.equal(bucketJob.with.tools, "${{ matrix.bucket.tools }}");
+		assert.equal(
+			bucketJob.with["relay-os"],
+			"${{ matrix.bucket.relay.os || '' }}",
+		);
 		const preflight = bucketJob.steps.find(
 			(entry) => entry.uses === "$/.github/actions/ci-runner-preflight",
 		);
-		assert.equal(preflight?.with.tools, "${{ matrix.bucket.tools }}");
+		assert.equal(preflight?.with.tools, "${{ inputs.tools }}");
 		const names = bucketJob.steps.map((entry) => entry.uses || entry.name);
 		assert.ok(
 			names.indexOf("$/.github/actions/ci-runner-preflight") <
@@ -288,7 +306,6 @@ describe("the scripts lane is a pull-request gate", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
-			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(
 			[...result.planned].sort(),
@@ -571,7 +588,12 @@ describe("the scripts lane is a pull-request gate", () => {
 	it("is required by the PR impact gate", () => {
 		const gate = fabricJob("pr-gate");
 		assert.equal(gate.name, "PR impact gate");
-		assert.deepEqual(gate.needs, ["route", "lanes", "lanes-privileged"]);
+		assert.deepEqual(gate.needs, [
+			"relay-pr-gate",
+			"route",
+			"lanes",
+			"lanes-privileged",
+		]);
 		const step = gate.steps.find(
 			(entry) =>
 				entry.name === "Require the route job and every planned lane bucket",
@@ -622,6 +644,6 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.equal(fabricText.includes("id: merge-group-boat"), false);
 		assert.equal(fabricText.includes("merge-group-aux-runner"), false);
 		assert.equal(/\n\s+route: boat\n/u.test(fabricText), false);
-		assert.equal(fabricJob("lanes").runsOn, "${{ matrix.bucket.runner }}");
+		assert.equal(fabricJob("lanes").runsOn, relayRunsOn("relay-lane"));
 	});
 });

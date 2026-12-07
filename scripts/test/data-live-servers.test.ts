@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { relayRequest } from "../ci/ci-lanes.mts";
 import {
 	bridgeAddress,
 	cachedImageArchive,
@@ -626,10 +627,20 @@ describe("the workflow lane and the script agree", () => {
 		assert.ok(STALE_AFTER_MS > SERVER_LIFETIME_SECONDS * 1000);
 	});
 
-	it("runs on the bucket's runner, which the planner sets to the route's Docker runner", () => {
-		const runsOn = bucketJob.match(/^ {4}runs-on: (.+)$/mu)?.[1] ?? "";
-		assert.equal(runsOn, "${{ matrix.bucket.runner }}");
+	it("runs on its bucket's relay runner, which a Docker lane asks to be GitHub-hosted", () => {
+		assert.match(
+			bucketJob,
+			/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/mu,
+		);
+		assert.ok(
+			readFileSync(".github/workflows/lane-bucket.yml", "utf8").includes(
+				"runs-on: ${{ needs.relay-lane.outputs.runner }}",
+			),
+		);
 		assert.equal(definition.needs.docker, true);
+		assert.deepEqual(relayRequest(definition.needs.docker), {
+			github: "ubuntu-latest",
+		});
 	});
 
 	it("bounds every slow step, with room left for checkout and install", () => {
