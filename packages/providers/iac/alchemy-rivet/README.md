@@ -1179,6 +1179,10 @@ callbacks for `createRivetWebSocketDurableHandlers`. Supply a stable exclusive
 storage namespace, bounded concurrency and timeouts, and verifiers for the
 component and key-value operations. A failed or uncertain start retires both
 ports. This activation API does not yet supply the corresponding IaC mapping.
+`createRivetWebSocketKvDurableObject` uses that activation to construct an
+Alchemy class and attach the supplied pool layer. It requires the same explicit
+replay opt-out as the WebSocket-only class. A mapper for this composed class is
+not yet supplied.
 
 `createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
 Durable Object's storage to the asynchronous HoBo key-value port. Assign each

@@ -41,6 +41,53 @@ type Component = {
 	) => unknown | Promise<unknown>;
 };
 
+export function captureRivetWebSocketKvGraph(
+	input: BindleResourceGraph,
+	resourceName: string,
+): BindleResourceGraph {
+	const socketGrant = compileBindleWebSocketGrant(input);
+	if (socketGrant.allow.includes("connect"))
+		throw new TypeError("rivet_websocket_kv.unsupported_connect");
+	const grants = compileBindleKvGrants(input);
+	const grant = grants[0];
+	const app = input.resources[input.applicationName];
+	const edges = input.edges.filter(
+		(edge) => edge.from === input.applicationName,
+	);
+	if (
+		!grant ||
+		grants.length !== 1 ||
+		grant.resourceName !== resourceName ||
+		!app ||
+		app.dependsOn.length !== 1 ||
+		app.dependsOn[0] !== "kv" ||
+		edges.length !== 1 ||
+		edges[0]?.to !== grant.resourceName
+	)
+		throw new TypeError("rivet_websocket_kv.unsupported_graph");
+	return Object.freeze({
+		bindleName: input.bindleName,
+		applicationName: input.applicationName,
+		resources: Object.freeze({
+			[input.applicationName]: Object.freeze({
+				name: input.applicationName,
+				kind: "websocket",
+				declaredAllow: socketGrant.allow,
+				dependsOn: Object.freeze(["kv"]),
+			}),
+			[grant.resourceName]: Object.freeze({
+				name: grant.resourceName,
+				kind: "kv",
+				declaredAllow: grant.allow,
+				dependsOn: Object.freeze([]),
+			}),
+		}),
+		edges: Object.freeze([
+			Object.freeze({ from: input.applicationName, to: grant.resourceName }),
+		]),
+	});
+}
+
 export async function startRivetWebSocketKvActivation(options: {
 	readonly graph: BindleResourceGraph;
 	readonly resourceName: string;
@@ -57,52 +104,13 @@ export async function startRivetWebSocketKvActivation(options: {
 	readonly verify: (component: Component, hosts: Readonly<Hosts>) => boolean;
 	readonly startupTimeoutMs?: number;
 }) {
-	const socketGrant = compileBindleWebSocketGrant(options.graph);
-	if (socketGrant.allow.includes("connect"))
-		throw new TypeError("rivet_websocket_kv.unsupported_connect");
 	const callbackLimits = Object.freeze({ ...options.callbackLimits });
 	assertWebSocketCallbackLimits(callbackLimits);
-	const grants = compileBindleKvGrants(options.graph);
-	const grant = grants[0];
-	const app = options.graph.resources[options.graph.applicationName];
-	const edges = options.graph.edges.filter(
-		(edge) => edge.from === options.graph.applicationName,
+	const graph = captureRivetWebSocketKvGraph(
+		options.graph,
+		options.resourceName,
 	);
-	if (
-		!grant ||
-		grants.length !== 1 ||
-		grant.resourceName !== options.resourceName ||
-		!app ||
-		app.dependsOn.length !== 1 ||
-		app.dependsOn[0] !== "kv" ||
-		edges.length !== 1 ||
-		edges[0]?.to !== grant.resourceName
-	)
-		throw new TypeError("rivet_websocket_kv.unsupported_graph");
-	const graph: BindleResourceGraph = Object.freeze({
-		bindleName: options.graph.bindleName,
-		applicationName: options.graph.applicationName,
-		resources: Object.freeze({
-			[options.graph.applicationName]: Object.freeze({
-				name: options.graph.applicationName,
-				kind: "websocket",
-				declaredAllow: socketGrant.allow,
-				dependsOn: Object.freeze(["kv"]),
-			}),
-			[grant.resourceName]: Object.freeze({
-				name: grant.resourceName,
-				kind: "kv",
-				declaredAllow: grant.allow,
-				dependsOn: Object.freeze([]),
-			}),
-		}),
-		edges: Object.freeze([
-			Object.freeze({
-				from: options.graph.applicationName,
-				to: grant.resourceName,
-			}),
-		]),
-	});
+	const socketGrant = compileBindleWebSocketGrant(graph);
 	const host = createWebSocketWitHost({
 		scope: randomUUID(),
 		limits: options.socketLimits,
@@ -114,7 +122,7 @@ export async function startRivetWebSocketKvActivation(options: {
 	);
 	const kv = createBindleKvScope(
 		graph,
-		grant.resourceName,
+		options.resourceName,
 		port,
 		options.scopeLimits,
 	);

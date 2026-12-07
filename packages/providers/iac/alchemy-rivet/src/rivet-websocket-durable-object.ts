@@ -67,21 +67,14 @@ function own(value: unknown, key: string): unknown {
 		? field.value
 		: undefined;
 }
-function validateApplication(
+export function validateRivetWebSocketReplay(
 	definition: BindleWebSocketDefinition,
 	name: string,
 ): void {
 	const resources = own(definition, "resources");
 	const application = own(resources, name);
-	const dependencies = own(application, "dependsOn");
 	const annotations = own(application, "annotations");
-	const edges = own(definition, "edges");
 	if (
-		!Array.isArray(dependencies) ||
-		types.isProxy(dependencies) ||
-		dependencies.length !== 0 ||
-		!Array.isArray(edges) ||
-		types.isProxy(edges) ||
 		!Array.isArray(annotations) ||
 		types.isProxy(annotations) ||
 		Object.getPrototypeOf(annotations) !== Array.prototype ||
@@ -89,9 +82,6 @@ function validateApplication(
 		Reflect.ownKeys(annotations).length !== annotations.length + 1
 	)
 		throw new TypeError("rivet_websocket.unsupported_application");
-	for (let index = 0; index < edges.length; index++)
-		if (own(own(edges, String(index)), "from") === name)
-			throw new TypeError("rivet_websocket.unsupported_application");
 	for (let index = 0; index < annotations.length; index++) {
 		const annotation = own(annotations, String(index));
 		const config = own(annotation, "config");
@@ -103,9 +93,31 @@ function validateApplication(
 			throw new TypeError("rivet_websocket.unsupported_application");
 	}
 }
-function captureComponent(
-	component: BindleWebSocketAsyncComponent<unknown>,
-): BindleWebSocketAsyncComponent<unknown> {
+function validateApplication(
+	definition: BindleWebSocketDefinition,
+	name: string,
+): void {
+	validateRivetWebSocketReplay(definition, name);
+	const application = own(own(definition, "resources"), name);
+	const dependencies = own(application, "dependsOn");
+	const edges = own(definition, "edges");
+	if (
+		!Array.isArray(dependencies) ||
+		types.isProxy(dependencies) ||
+		dependencies.length !== 0 ||
+		!Array.isArray(edges) ||
+		types.isProxy(edges)
+	)
+		throw new TypeError("rivet_websocket.unsupported_application");
+	for (let index = 0; index < edges.length; index++)
+		if (own(own(edges, String(index)), "from") === name)
+			throw new TypeError("rivet_websocket.unsupported_application");
+}
+export function captureRivetWebSocketComponent<Imports>(component: {
+	readonly digest: string;
+	readonly imports: readonly string[];
+	readonly instantiate: (imports: Imports) => unknown | Promise<unknown>;
+}) {
 	if (
 		typeof component !== "object" ||
 		component === null ||
@@ -183,7 +195,7 @@ export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 		verify,
 		startupTimeoutMs,
 	} = options;
-	const component = captureComponent(options.component);
+	const component = captureRivetWebSocketComponent(options.component);
 	if (
 		handler !== undefined &&
 		(typeof handler !== "string" ||

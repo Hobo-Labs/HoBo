@@ -1,7 +1,11 @@
 import { bindle, sessionReplay } from "@hobo/bindles";
+import { PlatformDeclaration } from "@alchemy.run/rivet/DurableObject";
+import { PoolHost } from "@alchemy.run/rivet/Host";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { expect, it, vi } from "vitest";
 import { startRivetWebSocketKvActivation } from "../src/rivet-websocket-kv-activation.js";
+import { createRivetWebSocketKvDurableObject } from "../src/rivet-websocket-kv-durable-object.js";
 
 function options(extra = false) {
 	const definition = bindle("chat", (b) => {
@@ -16,6 +20,7 @@ function options(extra = false) {
 			: { websocket: websocket.dependsOn(store), store };
 	});
 	return {
+		definition,
 		graph: {
 			bindleName: definition.name,
 			applicationName: "websocket",
@@ -58,6 +63,50 @@ it("rejects a different storage resource and additional application dependencies
 	await expect(startRivetWebSocketKvActivation(options(true))).rejects.toThrow(
 		"rivet_websocket_kv.unsupported_graph",
 	);
+});
+
+it("creates a native Alchemy class with both ports and snapshots configuration", () => {
+	const input = options();
+	const object = createRivetWebSocketKvDurableObject({
+		...input,
+		id: "websocket",
+		main: "/src/chat.ts",
+		applicationName: "websocket",
+		pool: Layer.succeed(PoolHost, {
+			deployExternal: () => Effect.void,
+			deployCrate: () => Effect.void,
+		}),
+		nextConnection: () => ({ id: "one", metadata: { path: "/" } }),
+		observe: () => {},
+	});
+	expect(object.LogicalId).toBe("websocket");
+	expect(
+		Object.getOwnPropertyDescriptor(object, PlatformDeclaration)?.value,
+	).toBeDefined();
+});
+
+it("rejects accessor-backed activation settings without invoking them", () => {
+	const input = options();
+	const getter = vi.fn(() => 2);
+	Object.defineProperty(input.scopeLimits, "maxInFlight", {
+		enumerable: true,
+		get: getter,
+	});
+	expect(() =>
+		createRivetWebSocketKvDurableObject({
+			...input,
+			id: "websocket",
+			main: "/src/chat.ts",
+			applicationName: "websocket",
+			pool: Layer.succeed(PoolHost, {
+				deployExternal: () => Effect.void,
+				deployCrate: () => Effect.void,
+			}),
+			nextConnection: () => ({ id: "one", metadata: { path: "/" } }),
+			observe: () => {},
+		}),
+	).toThrow("rivet_websocket_kv.invalid_options");
+	expect(getter).not.toHaveBeenCalled();
 });
 
 it("rejects invalid callback limits before invoking the component", async () => {
