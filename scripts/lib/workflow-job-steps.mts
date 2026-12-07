@@ -79,7 +79,6 @@ const readRepoWorkflow: WorkflowReader = (path) =>
 
 const LOCAL_WORKFLOW = /^\.\/(\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml)$/u;
 
-/** The repository path of the reusable workflow a job calls, when it calls one of this repository's. */
 export function calledWorkflowPath(job: JsonObject): string | undefined {
 	return LOCAL_WORKFLOW.exec(asText(job.uses) ?? "")?.[1];
 }

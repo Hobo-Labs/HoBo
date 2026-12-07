@@ -33,7 +33,7 @@ type WorkflowJob = Readonly<{
 	runsOn: string;
 	body: string;
 	mintsToken: boolean;
-	relayImage?: string;
+	relayImage?: string | undefined;
 }>;
 
 function workflowGrantsToken(text: string): boolean {
@@ -137,7 +137,7 @@ const laneJobs = loadLanes(join(ROOT, LANE_DIR)).map((lane): WorkflowJob => {
 		runsOn: laneJob.runsOn,
 		body: `${LANE_DIR}/${lane.id}.sh`,
 		mintsToken: false,
-		...("github" in request ? { relayImage: request.github } : {}),
+		relayImage: "github" in request ? request.github : undefined,
 	};
 });
 const allJobs: readonly WorkflowJob[] = [
