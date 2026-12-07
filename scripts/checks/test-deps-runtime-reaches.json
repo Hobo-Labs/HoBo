@@ -1,6 +1,11 @@
 {
 	"reaches": [
 		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-notification-component-live.mts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds a notification component using WIT tools and sources reached through a computed workspace path"
+		},
+		{
 			"from": "packages/runtime/core/test/websocket-wit-component.test.ts",
 			"needs": ["@hobo/runtime-wit#build"],
 			"why": "builds a WebSocket component using WIT tools and sources reached through computed workspace paths"
