@@ -818,6 +818,8 @@ provider behavior.
 The bounded `ObjectWitOutcome` model checks pre-dispatch denial and uncertain
 mutation results. It assumes each provider correctly distinguishes pre-dispatch
 errors from a lost response; it does not prove the adapter or provider behavior.
+It replaces the AWS-specific `AwsS3WitOutcome` model, and HoBo Pricing CI
+checks it once for every object host.
 The scope also exposes a `hobo:blobstore/store@0.1.0` async WIT host. The host
 preserves unknown mutation identities, validates object size and digest, and
 returns an unavailable denial for an unreadable object.
