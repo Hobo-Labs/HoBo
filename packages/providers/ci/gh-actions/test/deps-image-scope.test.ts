@@ -376,9 +376,11 @@ describe("exact deps layer matches", () => {
 
 	it("keeps the daily scheduled Main gate as the install verifier", () => {
 		expect(workflow.on.schedule).toEqual([{ cron: "17 3 * * *" }]);
-		const install = mainGate.steps.find(
-			(step) => step.name === "Install dependencies",
+		const depsLayer = mainGate.steps.find(
+			(step) => step.uses === "$/.github/actions/deps-layer",
 		);
-		expect(install.if).toContain("github.event_name == 'schedule'");
+		expect(depsLayer.with["force-install"]).toBe(
+			"${{ github.event_name == 'schedule' }}",
+		);
 	});
 });

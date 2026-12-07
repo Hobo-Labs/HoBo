@@ -15,6 +15,7 @@ import {
 	BOX_FREE_HOSTED_RUNS_ON,
 	CLASS_RUNS_ON,
 	COMPOSITE_STEP_UNSUPPORTED_KEYS,
+	DEPS_LAYER_ACTION_USES,
 	DOCKER_ROUTED_RUNS_ON,
 	HOSTED_RELEASE_TRAIN_JOBS,
 	LANES_RUNS_ON,
@@ -907,6 +908,65 @@ describe("Actions runner policy", () => {
 		assert.notEqual(
 			lintJobs(`${sharedRoute("    with:\n      attest: false\n")}${skipped}`),
 			0,
+		);
+	});
+
+	it("makes a job reuse the deps layer through the deps-layer action, never inline steps", () => {
+		const depsJob = (steps: string) =>
+			`  build:\n    runs-on: ${fleetRunsOn}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          clean: false\n${steps}`;
+		assert.equal(
+			lintJobs(
+				depsJob(
+					`      - uses: ${DEPS_LAYER_ACTION_USES}\n        with:\n          mode: release\n`,
+				),
+			),
+			0,
+		);
+		assert.notEqual(
+			lintJobs(
+				depsJob(
+					"      - name: Link deps layer\n        run: node --experimental-strip-types scripts/ci/deps-layer.mts link\n",
+				),
+			),
+			0,
+		);
+		assert.notEqual(
+			lintJobs(
+				depsJob(
+					"      - name: Link deps layer or install\n        run: |\n          node --experimental-strip-types scripts/ci/deps-layer.mts link || pnpm install\n",
+				),
+			),
+			0,
+		);
+	});
+
+	it("keeps the deps-layer action's two modes the sequences its callers ran inline", () => {
+		const action = readFileSync(
+			new URL("../../.github/actions/deps-layer/action.yml", import.meta.url),
+			"utf8",
+		);
+		assert.equal(lintAction(action), 0);
+		const step = (name: string) => {
+			const at = action.indexOf(`    - name: ${name}\n`);
+			assert.ok(at > 0, name);
+			const next = action.indexOf("\n    - ", at + 1);
+			return action.slice(at, next === -1 ? undefined : next);
+		};
+		const release = step("Link deps layer or install");
+		assert.match(release, /if: inputs\.mode == 'release'/);
+		assert.match(release, /deps-layer\.mts check --require; then/);
+		assert.match(
+			release,
+			/pnpm install --frozen-lockfile --config\.confirmModulesPurge=false/,
+		);
+		assert.match(step("Check deps layer match"), /id: deps-layer\n/);
+		assert.match(
+			step("Verify deps layer sibling links"),
+			/if: inputs\.mode == 'lane' && steps\.deps-layer\.outputs\.match == 'true'/,
+		);
+		assert.match(
+			step("Install dependencies"),
+			/if: inputs\.mode == 'lane' && \(steps\.deps-layer\.outputs\.match != 'true' \|\| inputs\.force-install == 'true'\)\n.*scripts\/ci\/pnpm-install\.mts --frozen-lockfile --config\.confirmModulesPurge=false/s,
 		);
 	});
 

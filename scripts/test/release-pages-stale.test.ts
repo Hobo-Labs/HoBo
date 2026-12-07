@@ -1010,7 +1010,7 @@ describe("release-hobo pages jobs", () => {
 			stable.indexOf("deploy-site.mts --stable-only"),
 		);
 		expect(stable).toContain("group: hobo-release-pages");
-		expect(stable).toContain("Link deps layer or install");
+		expect(stable).toContain("uses: $/.github/actions/deps-layer");
 		expect(stable).not.toContain("ci-deps-recovery");
 	});
 

@@ -2485,7 +2485,7 @@ describe("materialize CLI and main build cache job", () => {
 			assert.match(step, /token: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
 			assert.equal(step.includes("continue-on-error"), false, id);
 			assert.equal(step.includes("env.GITHUB_TOKEN"), false, id);
-			assert.equal(block.includes("Link deps layer or install"), false, id);
+			assert.equal(block.includes("$/.github/actions/deps-layer\n"), false, id);
 			assert.match(block, /packages: read/);
 		}
 	});

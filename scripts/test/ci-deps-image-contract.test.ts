@@ -815,7 +815,15 @@ describe("CI deps workflow contract", () => {
 			"agent-plugin-provenance",
 		]);
 		assert.ok(!job("main-gate").block.includes("ci-deps-image"));
-		includes(job("main-gate").block, "Check deps layer match");
+		includes(job("main-gate").block, "uses: $/.github/actions/deps-layer");
+		includes(
+			job("main-gate").block,
+			"expected-key: ${{ steps.deps-expected-key.outputs.key }}",
+		);
+		includes(
+			job("main-gate").block,
+			"force-install: ${{ github.event_name == 'schedule' }}",
+		);
 
 		assert.deepEqual(job("main-gate-plan").needs, ["route", "ci-runner-image"]);
 		assert.deepEqual(job("main_workspace_tests").needs, [

@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
 	asList,
@@ -11,7 +11,7 @@ import {
 	COVERED_JOBS,
 	type JsonValue,
 } from "../ci/attestation.mts";
-import { evaluateExpression } from "../ci/attested-jobs.mts";
+import { evaluateExpression, loadPlan } from "../ci/attested-jobs.mts";
 import { BOX_FREE_HOSTED_RUNNER } from "../ci/pool-routing.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
@@ -581,6 +581,32 @@ function lintRouteJob(
 		errors.push(
 			`${file}:${line}: a workflow that reads the attestation must call ${ROUTE_WORKFLOW_USES} with attest: true`,
 		);
+}
+
+export const DEPS_LAYER_ACTION_USES = "$/.github/actions/deps-layer";
+
+const DEPS_LAYER_INLINE_JOBS = new Set([
+	"hobo-ci.yml:main_workspace_tests",
+	"hobo-ci.yml:main_build_cache",
+	...loadPlan().map(
+		(job) => `${basename(job.workflow)}:${job.workflowJob ?? job.id}`,
+	),
+]);
+
+function lintDepsLayerSteps(
+	errors: string[],
+	file: string,
+	jobLine: string,
+	block: readonly string[],
+	line: number,
+): void {
+	const jobId = /^ {2}([A-Za-z0-9_-]+):$/.exec(jobLine)?.[1] ?? "";
+	if (DEPS_LAYER_INLINE_JOBS.has(`${file}:${jobId}`)) return;
+	for (const [index, entry] of block.entries())
+		if (entry.includes("scripts/ci/deps-layer.mts link"))
+			errors.push(
+				`${file}:${line + index}: deps-layer-steps: link the runner's deps layer with uses: ${DEPS_LAYER_ACTION_USES}, not inline steps`,
+			);
 }
 
 function needsRoute(block: readonly string[]): boolean {
@@ -1467,6 +1493,7 @@ function lintWorkflowYaml(
 				`${file}:${start + 1}: class-label-routing: a job on the fleet asks for ${CLASS_RUNS_ON} as it is; choosing a label by event, or naming a fleet label, belongs to the route runtime (scripts/ci/route-runner.mts)`,
 			);
 		lintLocalActionsNeedCheckoutFirst(errors, file, block, start + 1);
+		lintDepsLayerSteps(errors, file, jobLine, block, start + 1);
 		if (!requireDisabledJobs)
 			lintRouteJob(errors, file, text, jobLine, block, runsOn, start + 1);
 		if (!requireDisabledJobs)
