@@ -51,6 +51,12 @@ it("constructs a native Alchemy DurableObject declaration", () => {
 	).toBeDefined();
 });
 
+it("rejects a handler name that cannot be imported by the native pool", () => {
+	expect(() =>
+		createRivetWebSocketDurableObject({ ...options(), handler: "bad-name" }),
+	).toThrow("rivet_websocket.invalid_handler");
+});
+
 it("recognizes only the captured, unchanged native declaration", () => {
 	const input = options();
 	const object = createRivetWebSocketDurableObject(input);
@@ -137,8 +143,10 @@ it("rejects an accessor in the replay declaration without executing it", () => {
 		enumerable: true,
 		get: getter,
 	});
+	const resource = input.definition.resources.websocket;
+	if (!resource) throw new Error("missing WebSocket declaration");
 	const websocket = {
-		...input.definition.resources.websocket,
+		...resource,
 		annotations: [{ provider: "hobo", option: "session-replay", config }],
 	};
 	const definition = {

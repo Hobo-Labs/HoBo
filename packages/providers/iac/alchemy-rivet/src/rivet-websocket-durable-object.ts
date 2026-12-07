@@ -24,6 +24,7 @@ import {
 
 type Host = ReturnType<typeof createWebSocketWitHost>;
 interface NativeWebSocketIdentity {
+	readonly definition: BindleWebSocketDefinition;
 	readonly id: string;
 	readonly main: string;
 	readonly handler: string;
@@ -183,6 +184,12 @@ export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 		startupTimeoutMs,
 	} = options;
 	const component = captureComponent(options.component);
+	if (
+		handler !== undefined &&
+		(typeof handler !== "string" ||
+			!/^[A-Za-z_$][A-Za-z0-9_$]{0,199}$/u.test(handler))
+	)
+		throw new TypeError("rivet_websocket.invalid_handler");
 	const limits = Object.freeze({ ...options.limits });
 	const callbackLimits = Object.freeze({ ...options.callbackLimits });
 	const instance = Effect.promise(async () => {
@@ -224,6 +231,7 @@ export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 	identities.set(
 		object,
 		Object.freeze({
+			definition: options.definition,
 			id,
 			main,
 			handler: handler ?? "default",
