@@ -1,13 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, mergeConfig } from "vitest/config";
-import { capVitestWorkers } from "../../../scripts/ci/vitest-max-workers.mts";
+import { vitestWorkerLimit } from "../../../scripts/ci/vitest-max-workers.mts";
 import rootConfig from "../../../vitest.config.js";
 
 const config = mergeConfig(
 	rootConfig,
 	defineConfig({
 		test: {
-			maxWorkers: capVitestWorkers(process.env.CI ? 1 : undefined),
+			...vitestWorkerLimit(process.env.CI ? 1 : undefined),
 			isolate: false,
 			server: { deps: { external: [/[/\\]node_modules[/\\]typescript[/\\]/] } },
 		},

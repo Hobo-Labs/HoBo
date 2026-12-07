@@ -6,7 +6,7 @@ if (build.error) throw build.error;
 if (build.status !== 0) process.exit(build.status ?? 1);
 const vitest=path.resolve('node_modules/vitest/vitest.mjs');
 const config=fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url));
-const cases=[
+const cases: [root: string, test: string][]=[
   [process.env.BROKER_REQUEST_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/economics/broker'),'test/request-estimate-presence.test.ts'],
   [process.env.BROKER_REQUEST_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/economics/broker'),'test/local-host.test.ts'],
   [process.env.HOBO_REQUEST_VERIFY_PACKAGE_ROOT ?? path.resolve('apps/cli'),'test/broker-command.test.ts'],

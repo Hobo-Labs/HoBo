@@ -17,7 +17,7 @@ for (const [fixture,field] of [
   ['reservation-overconsumption.json','free_headroom'],
   ['reservation-overrate.json','rate_units'],
   ['reservation-overslots.json','concurrency_slots'],
-]) {
+] as const) {
   const result=validate(`invalid/${fixture}`,'#ReservationRecord');
   if (result.error || result.status === 0 || !result.stderr.includes(field) || !result.stderr.includes('out of bound'))
     throw new Error(`invalid ${field} was not rejected by the CUE bound: ${result.stderr}`);

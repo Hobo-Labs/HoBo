@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const vitest = path.resolve('node_modules/vitest/vitest.mjs');
-const checks = [
+const checks: [root: string, test: string, config: string][] = [
   [process.env.BUILD_EPOCH_COMPONENT_ROOT ?? path.resolve('packages/runtime/componentize'), 'test/source-date-epoch.test.ts', '../models/component-vitest.config.mts'],
   [process.env.BUILD_EPOCH_CLI_ROOT ?? path.resolve('packages/core/commands'), 'test/container-build.test.ts', '../models/cli-vitest.config.mts'],
 ];

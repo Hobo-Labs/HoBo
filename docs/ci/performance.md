@@ -494,7 +494,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   packages printed a summary and no test in it was skipped, failed or left todo. The start step
   prints the server versions and addresses the run was against. Five of these packages run under the root
   vitest config and `packages/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
-  `capVitestWorkers`. The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
+  `capVitestWorkers` (the root config through `vitestWorkerLimit`, which leaves `maxWorkers` out
+  when no cap applies, as `exactOptionalPropertyTypes` requires). The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
   override every config (single-worker pins included) and which `scripts/test/memory-env.test.ts`
   forbids in any workflow. The job is scoped by `scripts/ci/job-scope.mts` (below) to the live test files, so a
   pull request that cannot reach the data engines frees the slot after checkout
