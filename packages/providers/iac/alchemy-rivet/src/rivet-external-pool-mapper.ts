@@ -1,5 +1,4 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
-import { createHash } from "node:crypto";
 import { types } from "node:util";
 import type { Pool, Providers } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
@@ -30,6 +29,7 @@ import {
 	inspectRivetRegistry,
 	isRivetSynchronousTrue,
 } from "./rivet-composition-support.js";
+import { rivetExternalEnvironmentKey } from "./rivet-external-environment.js";
 import {
 	isRivetHttpTopicBusApplication,
 	type RivetHttpTopicBusApplication,
@@ -37,40 +37,16 @@ import {
 import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 import { rivetOwnData } from "./rivet-source-boundary.js";
 
+export {
+	rivetExternalEnvironmentKey,
+	verifyRivetExternalEnvironment,
+} from "./rivet-external-environment.js";
+
 function invalid(): never {
 	throw new AlchemyIacError(
 		"BINDLE_GRAPH_UNSUPPORTED",
 		"the external dependencies do not match a verified Rivet pool and application",
 	);
-}
-
-export function rivetExternalEnvironmentKey(
-	claim: BindleExternalClaim,
-): string {
-	return `HOBO_EXTERNAL_${createHash("sha256")
-		.update(
-			JSON.stringify([
-				claim.bindleName,
-				claim.applicationName,
-				claim.grant.resourceName,
-			]),
-		)
-		.digest("hex")
-		.toUpperCase()}`;
-}
-
-export function verifyRivetExternalEnvironment(
-	claim: BindleExternalClaim,
-	environment: Readonly<Record<string, string | undefined>>,
-): boolean {
-	try {
-		return (
-			environment[rivetExternalEnvironmentKey(claim)] ===
-			JSON.stringify([true, claim.endpoints])
-		);
-	} catch {
-		return false;
-	}
 }
 
 export interface RivetExternalPoolOptions<Services> {

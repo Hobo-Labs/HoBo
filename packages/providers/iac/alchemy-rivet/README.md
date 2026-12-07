@@ -1092,6 +1092,10 @@ native Rivet pool. The connection mapper verifies reachability; the pool binding
 creates an Alchemy dependency on that verification and carries the captured
 endpoints into the node environment. For example:
 
+Import `verifyRivetExternalEnvironment` in the application from
+`@hobo-labs/iac-alchemy-rivet/external-environment` (workspace:
+`@hobo/iac-alchemy-rivet/external-environment`).
+
 ```ts
 const shop = bindle("shop", (b) => {
   const catalog = b.external({ endpoints: { api: "https://catalog.example/v1" } });
@@ -1143,6 +1147,12 @@ external access.
 For a mixed pool, the messaging `verifyPool` checks both the configured host
 and the host produced by `createPoolHost`; the external pool verifier receives
 that produced host and the registered resource list.
+With a supplied model covering all three resources, the target participates in
+price ranking and admission holds the verified maximum liability. Without a
+model, price ranking excludes it and admission denies it by default. An
+explicitly authorized unpriced policy can instead admit it with an unbounded
+exposure hold; that decision bypasses the priced budget evaluation. The live
+Rivet test exercises both decisions and an unavailable external connection.
 The bounded `RivetExternalPool` model checks activation with verification,
 binding, inventory and matching declarations; it assumes those decisions are
 faithful and does not prove the provider or application implementation.
