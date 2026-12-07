@@ -677,7 +677,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				(file === "release-hobo-pr.yml" &&
 					lines[start] === "  release-integration:")
 			) {
-				assert.equal(runsOn, "ubuntu-24.04", `${file}:${lines[start]}`);
+				assert.equal(
+					runsOn,
+					file === "release-hobo-pr.yml" ? "ubuntu-26.04" : "ubuntu-24.04",
+					`${file}:${lines[start]}`,
+				);
 				continue;
 			}
 			// release-hobo-cli builds the CLI release-npm runs with its OIDC token.

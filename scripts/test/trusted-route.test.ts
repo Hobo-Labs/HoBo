@@ -265,7 +265,7 @@ describe("base-controlled attestation verification", () => {
 			};
 			const selected = run();
 			assert.equal(selected.child.status, 0, selected.child.stderr);
-			assert.match(selected.output, /^runner=ubuntu-24\.04$/mu);
+			assert.match(selected.output, /^runner=ubuntu-26\.04$/mu);
 			assert.equal(existsSync(marker), false);
 			rmSync(trustedPolicy);
 			const missingPolicy = run();
