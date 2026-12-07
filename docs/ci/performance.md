@@ -9,6 +9,7 @@ tags: [hobo, ci, performance, maintenance]
 
 How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows down.
 
+- **Pull requests and merge groups run lanes, not per-check jobs.** Every PR and merge-group check is a lane (`scripts/ci/lanes/<id>.sh`), planned from the diff by the route job and packed into a few bucket jobs that check out, preflight and install once; see [CI lanes](lanes.md). A small change runs Route runners, one bucket, the privileged lane job when an image lane is planned, and PR impact gate. The job names below that predate lanes (`pr_gate_plan`, `pr_gate_validation`, `workspace_tests`, `pr_affected`, `scripts-tests`, `pr-offpath`, `ci-guard`, `secret-scan`, `artifact-trust`, `ci-deps-image`, `dev-cold-loop-gate`, `data-live`, `merge-group-smoke`, `state-machine-verification`) are now lanes of the same id, with hyphens.
 - **Pull request CI runs when ready for review.** Draft PRs skip entry and aggregate jobs, including when a label is applied. Review and validate the change locally, then mark it ready for review to start its applicable CI and release checks. Queue it only after the ready-state checks pass. If a gate fails, return the same PR to draft and fix it on that branch before marking it ready again. Required gates still reject failed, cancelled, or unverifiably skipped prerequisites on ready PRs and merge groups. Non-PR workflows keep their existing triggers.
 - **CI stays inside the shared `GITHUB_TOKEN` REST budget.** Every workflow in the repository draws on one installation rate limit, and on 2026-12-05 the stranded-run reroute sweep spent it: it ran on every `HoBo CI Fabric` request and completion (60–80 times an hour) and each run read a page of runs plus one jobs page per unfinished routed run (about 24 reads), so required checks such as `actions lock` failed with `API rate limit exceeded for installation`. The sweep now runs once per five-minute window: a `workflow_run`-triggered run reads one page of `merge-queue-reaper.yml` runs and stops unless it is the earliest uncancelled run created in its window (scheduled and dispatched runs always sweep). It also reads no jobs pages while every reroutable run started less than five minutes ago, since none of their jobs can have waited long enough to be stranded. The route job sends repeated reads as conditional requests with the page's ETag, so the polls it makes while waiting for a probe cost nothing when the page has not changed (`304` answers are not charged). `actions-lock.yml` retries the extension install and `--verify` with growing waits when GitHub answers with a rate limit or a 5xx. When the route job's public-repository read answers 403 or 429, it takes the public-compute evidence from the `repository` object of the event payload GitHub wrote for the run (same id, owner id, visibility, archived and disabled checks), so a throttled read sends a PR batch or merge group to `ubuntu-24.04` instead of failing the required `Route runners` job; any other failed read still fails closed.
 - **A self-hosted runner that takes a GitHub-hosted job stops it in seconds.** On 2026-12-06 self-hosted runners named `hobo-local-<epoch>`, registered outside this repository with the `ubuntu-24.04` label, took jobs that asked only for that GitHub-hosted image; they ran in slow containers, so checkouts timed out and shards hung until cancelled. The first step of `ci-runner-preflight` now reads the run's jobs page (without the token when the job token cannot read it, since the repository is public), and when its own job asked only for GitHub-hosted image labels (`ubuntu-*`, `windows-*`, `macos-*`) on a self-hosted runner it fails with an error naming the runner to remove under **Settings > Actions > Runners**. When the read fails, the job continues with a warning. The stranded-run reroute job cancels and re-runs any unfinished run that has a GitHub-hosted job running outside the `GitHub Actions` runner group, without waiting the five-minute stranding window, up to the usual three attempts.
@@ -123,10 +124,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   prune that applied fails the step. A path that was short before the prune and cannot be re-sampled after it
   also fails the step. An invalid headroom fails that step; preflight still warns and
   skips. A missing Docker socket on a self-hosted runner warns and continues. `--cleanup-only` does not check headroom.
-- **Scripts test shards build what they import.** Each of the four deterministic `scripts-tests` shards derives `--filter=<name>...` arguments through `scripts/ci/scripts-test-imports.mts` from the tests' complete relative-import graph (including nested workspace packages and `src/` or `dist/` imports), adds the `affected-lanes` filters from the `HEAD^1..HEAD` tree diff, and builds that union before testing at `HOBO_TURBO_BUILD_CONCURRENCY` (default `100%`, not the serial `HOBO_TURBO_CONCURRENCY` test knob), with a six-minute limit. The shards restore the `main-build` Turbo cache and then the `scripts-tests` archive, which only shard 0 prunes and saves. No build job or `dist` artifact sits between the route job and the shards. An empty build base fails closed. The shards do not wait for `ci-deps-image`. The PR impact gate requires all four shards.
+- **Scripts test shards build what they import.** The `scripts-tests` lane runs only the scripts tests the diff reaches (see [CI lanes](lanes.md)), on one to four shards by how many it selected. Each shard derives `--filter=<name>...` arguments through `scripts/ci/scripts-test-imports.mts` from its selected tests' complete relative-import graph (including nested workspace packages and `src/` or `dist/` imports), adds the `affected-lanes` filters from the `HEAD^1..HEAD` tree diff, and builds that union before testing at `HOBO_TURBO_BUILD_CONCURRENCY` (default `100%`, not the serial `HOBO_TURBO_CONCURRENCY` test knob), with a six-minute limit. The shards restore the `main-build` Turbo cache and then the `scripts-tests` archive, which only shard 0 prunes and saves. No build job or `dist` artifact sits between the route job and the shards. An empty build base fails closed. The shards do not wait for `ci-deps-image`. The PR impact gate requires all four shards.
 - **Scheduled main Fabric is a trunk event, and the S0 sparse list only names files that exist.** `TRUNK_EVENTS` in `scripts/ci/route-runner.mts` includes `schedule` along with `push`, `workflow_dispatch`, `merge_group`, and `workflow_run`, so those jobs ask for `hobo-trunk` rather than `hobo`. The main-gate S0 sparse file list (canonical `S0_ROOT_FILES` / `S0_FILE_PATHS` in `scripts/ci/checkout-cone.mts`, plus the inlined lists in `.github/workflows/hobo-ci.yml` and `.github/actions/hobo-checkout/action.yml`) only names files that exist in the tree. `scripts/test/s0-checkout-cone.test.ts` fails if a listed file is missing. This is the regression for Fabric 45998217336, which failed at sparse S0 checkout on a stale `.env.example` pathspec.
 - **Batch fleet pins fail closed.** If trusted routing fails for an initial pull-request or merge-group fleet pin, the wrapper fails the route instead of choosing the fleet without verification. See [runner routing](../../packages/ci/core/RUNNER-QUEUE.md).
-- **Hosted release-integration critical path.** `release-hobo-pr.yml` has unfiltered pull-request and merge-group triggers, four GitHub-hosted Vitest shards with an 8-minute job ceiling, and the `HoBo release integration PR gate`. Merge groups diff `github.event.merge_group.base_sha`; a missing base runs the lane, fetch or object-verification failure fails the scope step, and only a successfully computed out-of-scope diff skips install and tests successfully. The protected `HoBo release PR gate (required)` no longer needs integration, and Fabric no longer duplicates the temporary hosted PR shards now that `release-hobo-pr.yml` is live on `main`. PR sidecar jobs have no shared `pr-sidecar` cancellation group.
+- **Release integration is a lane.** `release-integration` runs as four lane shards in the PR and merge-group buckets; `release-hobo-pr.yml` was removed and `release-hobo.yml` no longer runs on pull requests or merge groups. Merge groups diff `github.event.merge_group.base_sha`; a missing base runs the lane.
 - **No shared database on the box.** The worker keeps its lease journal and webhook inbox in a local
   SQLite file (`@hobo/ci-core/sqlite`, `${XDG_DATA_HOME:-~/.local/share}/hobo-ci/worker.sqlite`) and polls
   GitHub every `HOBO_CI_JOB_POLL_MS` (2 s by default) for queued `runs-on: hobo` jobs, so CI does not stop when a hosted
@@ -316,6 +317,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   links the deps layer first, and skips pnpm store/install on a layer hit; when the plan emits
   `shards=[]` the shard job is skipped and finish passes without workspace legs. S0 uses
   `--external-workspace-tests` when affected. Gitleaks runs in the plan job, outside S0.
+  The PR validation lane also passes `--external-format-check` and `--external-plugin-check`, so
+  agent:check does not rerun `lint:code` or `agent-plugin:check` after the lane already ran them.
 - **One trunk pickup per main run when the merge queue passed the tree.** A main run's jobs did 4 to 5
   minutes of work and waited 2 to 7 more for runners between them. The route job
   (`scripts/ci/merge-queue-reuse.mts`) looks for a successful `merge_group` run of this workflow whose head
@@ -529,11 +532,12 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   merge group when `pr-fabric-green` is `true`; `pr-gate` accepts a skipped run only in those two
   cases. A skipped plan (a signed local run) leaves the output empty, so the job runs. The job is not
   an attestation-covered job: a local run would need Java and TLC. Its build step uses
-  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. It is one job rather than a four-shard
-  matrix: it builds once and runs `pnpm run verify:state-machines -- "--jobs=$(nproc)"`, which checks
-  up to that many skills at a time, each in its own scratch and Java temporary directory, and reports
-  them in sorted order. On four vCPUs the 20 skills took 165 seconds against 375 serially, and each run
-  saves three runner pickups and their queue waits.
+  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. The lane has three shards. Each builds and
+  runs `pnpm run verify:state-machines -- "--jobs=$(nproc)" "--shard=${SHARD}/${SHARD_TOTAL}"` from
+  `LANE_SHARD` and `LANE_SHARDS`, which checks every third skill of the sorted list, up to that many at
+  a time, each in its own scratch and Java temporary directory, and reports them in sorted order. As one
+  job the 79 skills took 628 seconds at the median and 822 at p90, past the 480-second lane budget; in
+  three shards the slowest, which holds `verify-ci-pool-routing` (386 seconds alone), takes about 407.
   `scripts/test/state-machine-scope.test.ts` pins the walk on an in-memory tree and checks that the
   repository's own skills scope without giving up.
 
@@ -748,7 +752,9 @@ loopback rather than the host's local registry, so `mise oci build` failed after
 publishes the `hobo-ci-registry` container on a free loopback port (the box already had something on
 5000, so a fixed `-p 5000:5000` failed with "port is already allocated"), pushes over that port, reads
 the registry at the container's bridge address from inside a job container, loads
-the OCI layout with skopeo (now in `system-packages.txt`) or, without it, pushes the layout to that
+the OCI layout directly when the daemon uses the containerd image store (only the tool layers,
+config and manifest; the base layers are already in its content store: 2 s instead of 33 s for the
+skopeo archive of the whole image on a 4 vCPU host), else with skopeo (now in `system-packages.txt`) or, without it, pushes the layout to that
 registry with `mise oci push --image-dir` and has the daemon `docker pull` it (the box's classic image
 store cannot `docker load` an OCI layout), and retags
 `hobo-ci-worker:local` only after the live preflight contract passes. Its change detection greps a
@@ -883,12 +889,11 @@ selection and fallback execution. These TypeScript changes add no Protobuf or
 CUE contract. Live observation of the fleet-to-signoff decision and GitHub
 acceptance of these statuses remains separate evidence.
 
-`pr_gate_plan` uses node builtins only and resolves the base, scope, and shard matrix
-without installing dependencies. `pr_gate_validation` runs S0 and PR-only checks while
-`workspace_tests` and `pr_affected` start from that plan without waiting for validation.
+The route job plans the lanes with node builtins only; a lane whose `jobs` a
+verified record covers is not planned.
 
-Covered: `pr_gate_plan`, `pr_gate_validation`, `workspace_tests`, `pr_affected`, `scripts-tests`, `pr-offpath`,
-`ci-guard` and `secret-scan` in `hobo-ci.yml`, and
+Covered: the lanes for `pr_gate_plan`, `pr_gate_validation`, `workspace_tests`, `pr_affected`, `scripts-tests`, `pr-offpath`,
+`ci-guard` and `secret-scan`, and
 `release-contract` in `release-hobo.yml` when no release image is affected. Not
 covered: `ci-runner-image`, `ci-deps-image`, the route
 job and the gates.
@@ -1026,6 +1031,7 @@ dependencies, so the root `vitest.config.ts` cannot load its tests.
 
 GitHub's native `.github/workflows/actions.lock` must be regenerated with
 `gh actions-lock` when verify fails: apply the CI `actions-lock-patch` artifact
+(lanes runs carry it as `artifacts/actions-lock/actions-lock.patch` in the `lanes-<bucket>` artifact)
 (do not hand-add `actions/cache/restore` or `actions/cache/save` lock keys;
 composites pin restore/save in YAML under the existing `actions/cache@` entry).
 The relay can route the `actions lock` job to a hobo-local runner that has no

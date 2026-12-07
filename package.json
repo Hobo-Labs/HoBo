@@ -196,6 +196,8 @@
 	},
 	"pnpm": {
 		"overrides": {
+			"@agentv/core>@github/copilot-sdk": "-",
+			"@agentv/core>@openai/codex-sdk": "-",
 			"@types/node": "24.13.2",
 			"@vercel/node>path-to-regexp": "6.3.0",
 			"@vercel/node>undici": "5.29.0",
