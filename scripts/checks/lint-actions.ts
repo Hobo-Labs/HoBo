@@ -475,7 +475,9 @@ function isAlwaysHostedJob(
 	runsOn: string | undefined,
 ): boolean {
 	const gateRunsOn =
-		runsOn === HOSTED_RUNS_ON || runsOn === LIGHT_HOSTED_RUNS_ON;
+		runsOn === HOSTED_RUNS_ON ||
+		runsOn === BOX_FREE_HOSTED_RUNS_ON ||
+		runsOn === LIGHT_HOSTED_RUNS_ON;
 	if (/^ {2}route:$/.test(jobLine)) {
 		return (
 			gateRunsOn &&
@@ -798,9 +800,12 @@ function isHostedReleaseIntegrationJob(
 ): boolean {
 	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
 	return (
-		runsOn === "ubuntu-24.04" &&
-		((file === "release-hobo-pr.yml" && jobId === "release-integration") ||
-			(file === "release-hobo.yml" && jobId === "release-hobo-integration"))
+		(runsOn === BOX_FREE_HOSTED_RUNS_ON &&
+			file === "release-hobo-pr.yml" &&
+			jobId === "release-integration") ||
+		(runsOn === HOSTED_RUNS_ON &&
+			file === "release-hobo.yml" &&
+			jobId === "release-hobo-integration")
 	);
 }
 

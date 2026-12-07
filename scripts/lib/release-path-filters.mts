@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseLane } from "../ci/ci-lanes.mts";
 
 export const RELEASE_PATHS_LANE = "scripts/ci/lanes/release-contract.json";
 
 export function parseReleasePathFilters(laneJson: string): string[] {
-	const paths = parseLane(laneJson, RELEASE_PATHS_LANE).paths ?? [];
+	const lane: { paths?: readonly string[] } = JSON.parse(laneJson);
+	const paths = lane.paths ?? [];
 	if (paths.length === 0 || paths.some((entry) => entry.length === 0)) {
 		throw new Error(`${RELEASE_PATHS_LANE} lists no release paths`);
 	}

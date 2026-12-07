@@ -173,6 +173,7 @@ jobs:
         run: |
           pnpm exec turbo run build \
             --filter=@hobo/yard-aws \
+            --filter=@hobo/yard-cloudflare \
             --filter=@hobo/economics-pricing \
             --filter=@hobo/economics-broker \
             --filter=@hobo/economics-dispatcher \
@@ -180,6 +181,10 @@ jobs:
             --concurrency=1
       - name: Exercise mapped resources and budget routing in AWS emulators
         run: pnpm --filter @hobo/yard-aws run test:aws-emulator
+      - name: Exercise Cloudflare R2 component bindings in workerd
+        run: |
+          pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
+          pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
 
   relay-pricing-models:
     needs: route
@@ -232,7 +237,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-bindle-bucket-objects.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-interface-outcome.mts
-          node --experimental-strip-types packages/providers/cloud/aws-yard/model/check-aws-s3-wit-outcome.mts
+          node --experimental-strip-types packages/runtime/core/model/check-object-wit-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-timer.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
