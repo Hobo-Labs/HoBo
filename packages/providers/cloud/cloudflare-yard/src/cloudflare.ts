@@ -104,18 +104,18 @@ export type CloudflareBindleMappers<Requirements> = Readonly<
 const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 	{
 		api: "HTTP Worker requires an exported bindle module and disabled session replay.",
-		kv: "KV.Namespace infrastructure only: the HoBo WASI store runtime and its consistency are not bound.",
+		kv: "KV.Namespace infrastructure only by default. The opt-in @hobo-labs/yard-cloudflare/kv mapper (workspace: @hobo/yard-cloudflare/kv) binds scoped async operations with eventual consistency.",
 		bucket:
-			"R2.Bucket infrastructure only: blob object metadata, blob events and presigned URLs are not bound.",
+			"R2.Bucket infrastructure only by default. The opt-in @hobo-labs/yard-cloudflare/r2 mapper (workspace: @hobo/yard-cloudflare/r2) binds bounded objects; blob events and presigned URLs are unsupported.",
 		queue:
-			"Queues.Queue infrastructure is available; idempotent enqueue and leased dequeue are not implemented.",
+			"Queues.Queue is infrastructure-only. Opt in to @hobo-labs/yard-cloudflare/d1-queue-mapper (workspace: @hobo/yard-cloudflare/d1-queue-mapper) for a bounded durable queue.",
 		topic:
-			"Cloudflare Queue delivery is not a multi-subscriber messaging topic.",
+			"Cloudflare Queue delivery is not a multi-subscriber messaging topic. The opt-in @hobo-labs/yard-cloudflare/d1-topic-bus mapper (workspace: @hobo/yard-cloudflare/d1-topic-bus) binds a bounded D1-backed topic bus.",
 		secret:
 			"SecretsStore.Secret requires an explicit existing store and redacted value; HoBo put/access runtime operations are not bound.",
-		data: "D1.Database infrastructure only: the HoBo data runtime for read, write, query and administration is not bound.",
+		data: "D1 is infrastructure-only. Opt in to @hobo-labs/yard-cloudflare/d1-document-mapper (workspace: @hobo/yard-cloudflare/d1-document-mapper) for scoped read/write runtime; no query or admin.",
 		schedule:
-			"Workers CronEventSource and ScheduledEvents are available, but HoBo dynamic interval registration and its fail-closed cron handling are not bound.",
+			"No schedule mapper is selected by default. The opt-in @hobo-labs/yard-cloudflare/static-schedule mapper (workspace: @hobo/yard-cloudflare/static-schedule) binds limited static UTC cron; dynamic scheduler operations are unsupported.",
 		project: "No equivalent HoBo project isolation binding is implemented.",
 		websocket:
 			"Workers WebSocket.upgrade is available, but HoBo websocket lifecycle, broadcast and subscription are not bound.",
@@ -129,7 +129,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 			"No container mapper is selected by default. @hobo-labs/yard-cloudflare/container-mapper (workspace: @hobo/yard-cloudflare/container-mapper) maps an image and private ports; application binding, service discovery and ingress remain unsupported.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",
 		flag: "Flagship.App and Flag infrastructure requires explicit boolean settings; HoBo flag evaluation and mutation runtime are not bound.",
-		auth: "Auth.OAuthClient and AuthProvider are available, but HoBo identity verification and sessions are not bound.",
+		auth: "Alchemy's Cloudflare OAuth client and auth provider authenticate deployment access; they do not implement application identity verification or sessions. HoBo auth operations are not bound.",
 		crypto:
 			"Workers.SecretKey imports WebCrypto keys, but HoBo cryptographic key lifecycle and policy are not bound.",
 		notify:
