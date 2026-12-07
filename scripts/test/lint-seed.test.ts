@@ -191,18 +191,16 @@ describe("lint cache seed publication", () => {
 				"PATCH refs/hobo/lint-cache",
 			],
 		);
-		assert.equal(
-			Buffer.from(
-				(calls[0]?.body as { content: string }).content,
-				"base64",
-			).toString(),
-			"fp\nx.ts\tid",
-		);
-		assert.deepEqual(
-			(calls[2]?.body as { tree: { path: string }[] }).tree.map(
-				({ path }) => path,
-			),
-			["biome.cache", "slop.cache"],
-		);
+		const [blob, , tree] = calls.map(({ body }) => body);
+		assert.deepEqual(blob, {
+			content: Buffer.from("fp\nx.ts\tid").toString("base64"),
+			encoding: "base64",
+		});
+		assert.deepEqual(tree, {
+			tree: [
+				{ path: "biome.cache", mode: "100644", type: "blob", sha: "sha1" },
+				{ path: "slop.cache", mode: "100644", type: "blob", sha: "sha2" },
+			],
+		});
 	});
 });

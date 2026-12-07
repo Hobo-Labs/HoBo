@@ -17,12 +17,19 @@ const GITHUB_FINDING = /^::(?:error|warning) [^:]*?file=([^,:]+)/u;
 const OXLINT_SUMMARY = /^\d+ problems?$/mu;
 const BIOME_SUMMARY = /Some errors were emitted while running checks/u;
 
-function findingsByFile(pattern: RegExp) {
+function findingsByFile(pattern: RegExp, root?: string) {
 	return (output: string): ReadonlyMap<string, string> => {
 		const findings = new Map<string, string>();
 		for (const line of output.split(/\r?\n/u)) {
-			const file = pattern.exec(line)?.[1]?.split(path.sep).join("/");
-			if (file === undefined) continue;
+			const reported = pattern.exec(line)?.[1];
+			if (reported === undefined) continue;
+			const file = (
+				root !== undefined && path.isAbsolute(reported)
+					? path.relative(root, reported)
+					: reported
+			)
+				.split(path.sep)
+				.join("/");
 			findings.set(file, `${findings.get(file) ?? ""}${line}\n`);
 		}
 		return findings;
@@ -94,7 +101,7 @@ export function biomeEngine(
 			...common,
 			...files,
 		],
-		findingsByFile: findingsByFile(GITHUB_FINDING),
+		findingsByFile: findingsByFile(GITHUB_FINDING, root),
 		completed: (status, output) =>
 			status === 0 || (status === 1 && BIOME_SUMMARY.test(output)),
 	};
