@@ -93,6 +93,13 @@ export function captureRivetWebSocketKvGraph(
 	});
 }
 
+type ApplicationResult = ReturnType<typeof bindStartedWebSocketApplication>;
+type ActivationResult =
+	| Exclude<ApplicationResult, { readonly status: "started" }>
+	| (Extract<ApplicationResult, { readonly status: "started" }> & {
+			readonly host: ReturnType<typeof createWebSocketWitHost>;
+	  });
+
 export async function startRivetWebSocketKvActivation(options: {
 	readonly graph: BindleResourceGraph;
 	readonly resourceName: string;
@@ -109,7 +116,7 @@ export async function startRivetWebSocketKvActivation(options: {
 	readonly verify: (component: Component, hosts: Readonly<Hosts>) => boolean;
 	readonly startupTimeoutMs?: number;
 	readonly outbound?: RivetWebSocketOutboundOptions | undefined;
-}) {
+}): Promise<ActivationResult> {
 	const callbackLimits = Object.freeze({ ...options.callbackLimits });
 	assertWebSocketCallbackLimits(callbackLimits);
 	const graph = captureRivetWebSocketKvGraph(
