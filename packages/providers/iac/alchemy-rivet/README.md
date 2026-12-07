@@ -653,21 +653,56 @@ const composition = createRivetBindleMessagingApplication({
 
 The shared mapper validates each captured grant and the exact registry, then
 emits one `Rivet.DurableObject` for the pool. Its `verifyPool` claim includes
-`documentBindings`, `kvBindings` and `bucketBindings`, so the host can attest each actor and its
-semantic digest as well as the topic bus. The source fence must cover the entire
+`topicBus`, `topicBindings`, `queueBindings`, `documentBindings`, `kvBindings`,
+`bucketBindings`, `jobBindings` and `scheduleBindings`, so the host can attest
+each captured grant and actor. The source fence must cover the entire
 executable closure, and the pricing model must cover the shared pool and all of
 its storage and requests. The bounded `BindleComposedMapping` model checks
-one-resource accounting and agreement of grants, registry, graph and bindings;
+one-resource accounting, agreement of grants, registry, graph, bindings and
+the captured resource claim, and the exclusion of topics in topicless mode;
 it is an abstract model of those decisions, not a proof of the Rivet runtime.
 
 The `queues` list may be empty when the Bindle has no queue dependency. The
 mapper only exposes a queue mapper when a queue is captured, and only exposes a
 data mapper when a document binding is captured. Key-value bindings are optional,
 and their mapper reports the async-capable host requirement. The captured actor and transport must address the same isolated store.
-Topics are optional as well;
-the topic bus actor is still part of this composition and must be included in
-host attestation and pricing even when no topic is declared. Its scope and
-metadata authorities must remain valid for application startup.
+Topics are optional as well. Use `mode: "topicless"` for an application without
+topic dependencies: omit `bus`, `clientOptions`, `operations` and `hostOptions`,
+and supply an empty `bindings` array, an `environmentDigest`, a `verifyScope`
+callback and an HTTP `authorize` callback. The application factory receives
+the queue, document, key-value, bucket, job and schedule hosts in that order.
+Bind the entrypoint with `bindRivetBindleMessagingEntrypoint` and use the same
+composed mapper. Its pool verification claim has an undefined `topicBus` and no
+topic bindings. The registry, source fence and pricing must cover every actor
+that is actually present. Topic declarations are rejected in topicless mode.
+The composed mapper requires at least one captured dependency; use
+`createRivetPrimitiveMappers` for a standalone app with no dependencies.
+
+```ts
+const application = createRivetBindleMessagingApplication({
+  mode: "topicless",
+  actorName: "web",
+  environmentDigest: host.environmentDigest,
+  verifyScope: (claim) => host.verifyScope(claim),
+  authorize: (request) => host.authorize(request),
+  bindle: { ...host.graph, bindings: [] },
+  queues: host.queues,
+  kv: host.kvBindings,
+  now: Date.now,
+  verifyQueue: (claim) => host.verifyQueue(claim),
+  application: (queues, _documents, kv) => async (request) => {
+    const settings = await kv.store("settings").get("greeting");
+    const job = await queues.queue("jobs").enqueue({
+      operation: host.operationFor(request),
+      message: { idempotencyKey: host.jobKey(request), body: new Uint8Array(), attributes: [] },
+    });
+    return Response.json({ settings: settings.status, job: job.tag });
+  },
+});
+const deployed = bindRivetBindleMessagingEntrypoint(bindle, application);
+```
+
+An `unknown` queue outcome requires reconciliation before retrying.
 
 ## Rivet job submissions
 

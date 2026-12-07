@@ -21,6 +21,7 @@ import {
 	startAsyncComponent,
 } from "./bindle-async-component.js";
 import { synchronousResult } from "./synchronous-result.js";
+import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 
 const intrinsicApply = Reflect.apply;
 const intrinsicArrayMap = Array.prototype.map;
@@ -1746,6 +1747,29 @@ export function createDurableMessagingWitHost(
 	return host;
 }
 
+const composedTopicHosts = new WeakMap<object, true>();
+const composedLimitFieldSet = Object.freeze({
+	nameBytes: true,
+	reasonBytes: true,
+	payloadBytes: true,
+	attributeCount: true,
+	attributeBytes: true,
+	batchSize: true,
+	leaseMs: true,
+	operationWindowMs: true,
+	deliveryAttempts: true,
+	retainedMessages: true,
+	retainedReceipts: true,
+	retainedEvents: true,
+	topics: true,
+	subscriptions: true,
+	eventPageSize: true,
+} satisfies Record<keyof Wit.MessagingLimits, true>);
+// SAFETY: the frozen literal is checked exhaustively against the WIT limits fields.
+const composedLimitFields = Object.keys(
+	composedLimitFieldSet,
+) as (keyof Wit.MessagingLimits)[];
+
 export function composeDurableMessagingWitHosts(
 	input: readonly {
 		readonly topic: string;
@@ -1770,6 +1794,7 @@ export function composeDurableMessagingWitHosts(
 		const state = readPrivate(hostLifecycles, data.host);
 		if (
 			state === undefined ||
+			readPrivate(composedTopicHosts, data.host) === true ||
 			(lifecycle !== undefined && lifecycle !== state) ||
 			isAsyncComponentHostRevoked(data.host)
 		)
@@ -1782,6 +1807,10 @@ export function composeDurableMessagingWitHosts(
 	}
 	if (lifecycle === undefined) return invalid();
 	const state = lifecycle;
+	const limitsBoundary = createTimedOperationBoundary(
+		state.maxInFlight,
+		30_000,
+	);
 	const current = () =>
 		!isAsyncComponentHostRevoked(host) &&
 		sources.every((source) => !isAsyncComponentHostRevoked(source));
@@ -1810,28 +1839,37 @@ export function composeDurableMessagingWitHosts(
 		return routes.get(field.value);
 	};
 	const host = Object.freeze<DurableMessagingWitHost>({
-		limits: async () => {
-			if (!current()) return { tag: "unavailable" };
-			const source = sources[0];
-			if (!source) return { tag: "unavailable" };
-			const first = await source.limits();
-			if (!current() || first.tag !== "available")
-				return { tag: "unavailable" };
-			for (let index = 1; index < sources.length; index++) {
-				const next = sources[index];
-				if (!next || !current()) return { tag: "unavailable" };
-				const outcome = await next.limits();
+		limits: () => {
+			const unavailable: Wit.LimitsOutcome = { tag: "unavailable" };
+			const deadline = performance.now() + 30_000;
+			return limitsBoundary.run(unavailable, unavailable, async () => {
+				if (!current()) return unavailable;
+				const source = sources[0];
+				if (!source) return unavailable;
+				const first = await source.limits();
 				if (
 					!current() ||
-					outcome.tag !== "available" ||
-					Object.keys(first.val).some(
-						(key) =>
-							Reflect.get(outcome.val, key) !== Reflect.get(first.val, key),
-					)
+					performance.now() >= deadline ||
+					first.tag !== "available"
 				)
-					return { tag: "unavailable" };
-			}
-			return first;
+					return unavailable;
+				for (let index = 1; index < sources.length; index++) {
+					const next = sources[index];
+					if (!next || !current() || performance.now() >= deadline)
+						return unavailable;
+					const outcome = await next.limits();
+					if (
+						!current() ||
+						performance.now() >= deadline ||
+						outcome.tag !== "available" ||
+						composedLimitFields.some(
+							(key) => outcome.val[key] !== first.val[key],
+						)
+					)
+						return unavailable;
+				}
+				return first;
+			});
 		},
 		ensureTopic: (input) =>
 			mutation(
@@ -1911,6 +1949,7 @@ export function composeDurableMessagingWitHosts(
 		},
 	});
 	writePrivate(hostLifecycles, host, state);
+	writePrivate(composedTopicHosts, host, true);
 	registerAsyncComponentHost(host, {
 		available: () => !state.unresolved && current(),
 		occupied: () => state.active !== 0,

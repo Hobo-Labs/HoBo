@@ -13,6 +13,8 @@ import { bindRivetHttpSource } from "./rivet.js";
 import {
 	inspectRivetBindleMessagingApplication,
 	type RivetBindleMessagingApplication,
+	type RivetBindleMessagingCapture,
+	type RivetTopiclessHttpApplication,
 } from "./rivet-bindle-messaging.js";
 import {
 	appendBounded,
@@ -28,6 +30,10 @@ import {
 	inspectRivetRegistry,
 	isRivetSynchronousTrue,
 } from "./rivet-composition-support.js";
+import {
+	isRivetHttpTopicBusApplication,
+	type RivetHttpTopicBusApplication,
+} from "./rivet-http-topic-bus.js";
 import { hasDisabledJobReplay } from "./rivet-job-mapper.js";
 import {
 	createRivetMultiPoolPrimitiveMappers,
@@ -37,10 +43,17 @@ import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 
 export interface RivetBindleMessagingMapperOptions
 	extends RivetPoolSource<RivetHttpEntrypoint> {
-	readonly application: RivetBindleMessagingApplication;
+	readonly application: RivetBindleMessagingApplication<
+		RivetHttpTopicBusApplication | RivetTopiclessHttpApplication
+	>;
 	readonly verifyPool: (
 		claim: RivetPoolSource<RivetHttpEntrypoint> & {
-			readonly application: RivetBindleMessagingApplication;
+			readonly application: RivetBindleMessagingApplication<
+				RivetHttpTopicBusApplication | RivetTopiclessHttpApplication
+			>;
+			readonly topicBus: RivetHttpTopicBusApplication["bus"] | undefined;
+			readonly topicBindings: RivetBindleMessagingCapture["topics"];
+			readonly queueBindings: RivetBindleMessagingCapture["queues"];
 			readonly documentBindings: readonly import("./rivet-http-document.js").RivetDocumentRecordBinding[];
 			readonly kvBindings: readonly import("./rivet-kv-record.js").RivetKvRecordBinding[];
 			readonly bucketBindings: readonly import("./rivet-bucket-record.js").RivetBucketRecordBinding[];
@@ -196,13 +209,16 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		try {
 			const registry = inspectRivetRegistry(source.registry);
 			const app = application.application;
+			const bus = isRivetHttpTopicBusApplication(app) ? app.bus : undefined;
 			return (
 				inspectRivetBindleMessagingApplication(application) === captured &&
 				source.binding === app.http &&
 				source.actorName === app.http.actorName &&
-				source.sourceFence.environmentDigest === app.bus.semanticDigest &&
+				source.sourceFence.environmentDigest ===
+					(bus?.semanticDigest ?? captured.environmentDigest) &&
 				registry?.names.length ===
-					2 +
+					1 +
+						Number(bus !== undefined) +
 						captured.queues.length +
 						captured.documents.length +
 						captured.kv.length +
@@ -210,7 +226,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 						captured.jobs.length +
 						captured.schedules.length &&
 				registry.actor(app.http.actorName) === app.http.actor &&
-				registry.actor(app.bus.actorName) === app.bus.actor &&
+				(bus === undefined || registry.actor(bus.actorName) === bus.actor) &&
 				everyBounded(
 					captured.documents,
 					(binding) =>
@@ -262,6 +278,11 @@ export function createRivetBindleMessagingMappers<Requirements>(
 						Object.freeze({
 							...entry,
 							application,
+							topicBus: isRivetHttpTopicBusApplication(application.application)
+								? application.application.bus
+								: undefined,
+							topicBindings: captured.topics,
+							queueBindings: captured.queues,
 							documentBindings: captured.documents,
 							kvBindings: captured.kv,
 							bucketBindings: captured.buckets,
