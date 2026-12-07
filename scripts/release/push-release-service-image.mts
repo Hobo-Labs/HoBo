@@ -42,7 +42,6 @@ const AUTHORITY_PACKAGE = {
 	packageName: "@hobo/fleet-authority",
 	buildFilter: "@hobo/fleet-authority...",
 	appPath: "app",
-	bundle: { keep: [], lazy: [], omit: [] },
 } as const;
 
 export const SERVICE_IMAGES = {
@@ -58,6 +57,7 @@ export const SERVICE_IMAGES = {
 					entrypoint: "dist/bin/hobo-fleet-authority.js",
 				},
 			],
+			bundle: { entries: ["dist/bin/hobo-fleet-authority.js"] },
 		},
 	},
 	"hobo-fleet-witness": {
@@ -71,6 +71,7 @@ export const SERVICE_IMAGES = {
 					entrypoint: "dist/bin/hobo-fleet-witness.js",
 				},
 			],
+			bundle: { entries: ["dist/bin/hobo-fleet-witness.js"] },
 		},
 	},
 	"hobo-fleet-relay": {
