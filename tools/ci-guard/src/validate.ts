@@ -276,7 +276,8 @@ function withCalledWorkflows(
 	return [
 		content,
 		...[...new Set(called)].flatMap((name) => {
-			const file = name === undefined ? undefined : findWorkflow(workflows, name);
+			const file =
+				name === undefined ? undefined : findWorkflow(workflows, name);
 			return file === undefined ? [] : [file.content];
 		}),
 	].join("\n");
@@ -295,9 +296,7 @@ function laneEvents(lanes: readonly WorkflowFile[], id: string): string[] {
 	if (text === undefined) return [];
 	try {
 		const events: unknown = JSON.parse(text).events;
-		return Array.isArray(events)
-			? events.map(String)
-			: [];
+		return Array.isArray(events) ? events.map(String) : [];
 	} catch {
 		return [];
 	}
