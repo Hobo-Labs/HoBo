@@ -328,11 +328,15 @@ describe("Actions runner policy", () => {
 	});
 
 	it("allows exactly the hosted release-integration shard jobs", () => {
-		for (const [file, id] of [
-			["release-hobo-pr.yml", "release-integration"],
-			["release-hobo.yml", "release-hobo-integration"],
+		for (const [file, id, runsOn] of [
+			["release-hobo-pr.yml", "release-integration", "ubuntu-26.04"],
+			["release-hobo.yml", "release-hobo-integration", "ubuntu-24.04"],
 		] as const)
-			assert.equal(lintRunner(file, id, "ubuntu-24.04"), 0, `${file}:${id}`);
+			assert.equal(lintRunner(file, id, runsOn), 0, `${file}:${id}`);
+		assert.notEqual(
+			lintRunner("release-hobo-pr.yml", "release-integration", "ubuntu-24.04"),
+			0,
+		);
 		assert.notEqual(
 			lintRunner("hobo-ci.yml", "release-hobo-integration", "ubuntu-24.04"),
 			0,
@@ -456,6 +460,10 @@ describe("Actions runner policy", () => {
 			{ uses: "relayrunner/actions/.github/workflows/relay.yml@v1" },
 			{ relayNeeds: "[route, other]" },
 			{ runsOn: "${{ needs.relay-build.outputs.runner }}" },
+			{
+				runsOn:
+					"${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
+			},
 			{ condition: "" },
 			{ relay: "relay-other" },
 			{ osRequest: "      os: linux\n" },
@@ -919,7 +927,7 @@ describe("Actions runner policy", () => {
 		assert.notEqual(
 			lintFile(
 				"route-runner.yml",
-				shared.replace("runs-on: ubuntu-24.04", "runs-on: hobo"),
+				shared.replace("runs-on: ubuntu-26.04", "runs-on: hobo"),
 			),
 			0,
 		);

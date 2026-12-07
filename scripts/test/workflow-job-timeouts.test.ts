@@ -363,7 +363,7 @@ describe("GitHub Actions job timeouts", () => {
 			readFileSync(join(workflowDir, "route-runner.yml"), "utf8"),
 		).find(({ id }) => id === "route");
 		assert.ok(shared);
-		assert.match(shared.block, /runs-on: ubuntu-24\.04/u);
+		assert.match(shared.block, /runs-on: ubuntu-26\.04/u);
 		assert.match(
 			shared.block,
 			/ref: \$\{\{ steps\.routing-base\.outputs\.sha \}\}/u,

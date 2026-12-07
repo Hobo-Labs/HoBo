@@ -123,6 +123,10 @@ const suites = [
 	"apps/cli/test/support/release-integration-test-files.ts",
 	"apps/cli/test/vercel-project.test.ts",
 	"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
+	"apps/cli/test/evals/ceremony-explorer-expired.eval.test.ts",
+	"apps/cli/test/evals/ceremony-explorer-healthy.eval.test.ts",
+	"apps/cli/test/evals/ceremony-explorer-unavailable.eval.test.ts",
+	"apps/cli/test/evals/support/ceremony-explorer.ts",
 	"apps/cli/test/cd-runner-fleet-delivery.test.ts",
 	"apps/cli/test/cd-md-examples.test.ts",
 ];

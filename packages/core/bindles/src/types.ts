@@ -1,5 +1,5 @@
+import type { JsonObject, JsonValue } from "@hobo/core/json";
 import type { ConnectionClient } from "./connection.js";
-import type { JsonObject, JsonValue } from "./json.js";
 
 export const CATALOG_ROWS = [
 	{ factory: "api", portRef: ["wasi:http", "hobo:http"], allowVerbs: [] },

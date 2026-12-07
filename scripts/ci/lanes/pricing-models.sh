@@ -22,7 +22,7 @@ models=(
   packages/runtime/core/model/check-bindle-bucket-objects.mts
   packages/runtime/core/model/check-queue-input-outcome.mts
   packages/runtime/core/model/check-topic-interface-outcome.mts
-  packages/providers/cloud/aws-yard/model/check-aws-s3-wit-outcome.mts
+  packages/runtime/core/model/check-object-wit-outcome.mts
   packages/runtime/core/model/check-bindle-kv-timer.mts
   packages/runtime/core/model/check-queue-grant-mapping.mts
   packages/runtime/core/model/check-queue-actor-capacity.mts
