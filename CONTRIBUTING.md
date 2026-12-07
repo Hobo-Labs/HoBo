@@ -45,9 +45,23 @@ Optional local hook:
 pnpm run prepare-hooks
 ```
 
-For Impeccable live-preview changes, install Playwright Chromium and run
+For Impeccable live-preview changes, install Playwright's headless shell
+(`pnpm exec playwright install chromium-headless-shell`) and run
 `node --import tsx --test scripts/test/impeccable-framework-capture.test.ts`.
 The test exercises framework-mounted previews and capture fallback in a browser.
+It and `impeccable-session-recovery.test.ts` find the browser by launching it,
+skip without one on a developer machine, and fail without one in CI
+(`CI=true` or `HOBO_REQUIRE_BROWSER=1`); the `scripts-tests` CI job installs
+the headless shell for them. Before, they checked for the full Chromium build,
+which CI never installs, and so skipped there.
+
+The Bombadil eval (`apps/cli/test/evals/browser-pages.bombadil.eval.test.ts`)
+explores the GitHub App hand-off and secret-capture pages in the full Chromium
+build or, as in CI, the headless shell. Its eight explorations run side by side
+(about 40 s instead of 68 s), since each mostly waits out its 12 s budget. Run
+under the headless shell, which denies clipboard access, it found that the
+hand-off page's Copy button left a rejected promise unhandled; Copy now selects
+the code instead when the clipboard refuses.
 
 ## Documentation rule
 

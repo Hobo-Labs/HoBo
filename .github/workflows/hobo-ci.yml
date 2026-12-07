@@ -1041,6 +1041,7 @@ jobs:
       # machine. Under Node 22 pnpm prints an engine warning into turbo's JSON.
       - uses: $/.github/actions/ci-runner-preflight
         with:
+          browser: "true"
           tools: python
       - name: Decide whether the change reaches scripts, tests or workflows
         id: scope
