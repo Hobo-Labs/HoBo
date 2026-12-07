@@ -11,7 +11,8 @@ Every harness follows the repository rules in [`AGENTS.md`](../../AGENTS.md):
 write self-documenting code, finish deferred work, and do not create planning or
 design documents. Agent edit hooks, the shared pre-commit hook, and CI run the
 common `source:guard` ([`scripts/checks/source-policy.mts`](../../scripts/checks/source-policy.mts)) on new
-comments and added or changed planning or design documents in the languages it
+comments (a comment that only moved or changed whitespace, as a formatter
+leaves it, is not new) and added or changed planning or design documents in the languages it
 recognizes: JavaScript, TypeScript, shell, Python, CSS, and HTML; YAML, Rust,
 Go, C, C++, Java, Kotlin, Ruby, Lua, and Swift through ast-grep; and the
 contract languages — Prisma, CUE, Protobuf, WIT, SQL, and TOML — lexed by
