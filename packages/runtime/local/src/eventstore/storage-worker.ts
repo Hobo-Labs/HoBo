@@ -1,3 +1,4 @@
+import "@hobo/data-node-sqlite/install";
 import { parentPort, workerData } from "node:worker_threads";
 import type {
 	AppendOptions,

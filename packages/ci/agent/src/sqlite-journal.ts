@@ -1,5 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
 import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
+import { openSqlite } from "@hobo/core/sqlite";
 import { z } from "zod";
 import { type AgentEvent, AgentEventSchema } from "./_generated/agent_pb.js";
 import {
@@ -16,7 +16,7 @@ const Total = z.object({ tokens: z.number().nullable() });
 export function createSqliteJournal(
 	path: string,
 ): AgentJournal & { close(): void } {
-	const db = new DatabaseSync(path);
+	const db = openSqlite(path);
 	db.exec(`
 		PRAGMA journal_mode = WAL;
 		CREATE TABLE IF NOT EXISTS agent_events (

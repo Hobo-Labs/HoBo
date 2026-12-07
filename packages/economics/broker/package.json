@@ -41,6 +41,7 @@
 		"zod": "^4.1.13"
 	},
 	"devDependencies": {
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/cloud-catalog": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",

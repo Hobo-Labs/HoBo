@@ -9,9 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { isJsonBigInt, isJsonNumber, isJsonString } from "@hobo/core/json";
+import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import type {
 	SqliteDriver,
 	SqliteRow,
@@ -24,15 +24,10 @@ import { NATIVE_PRAGMAS } from "./schema.js";
 
 export interface NodeSqliteDriverOptions {
 	readonly path: string;
-	readonly disableExtensions?: boolean;
 }
 
 interface DatabaseSyncOpenOptions {
 	readonly readBigInts?: boolean;
-}
-
-interface LoadExtensionHost {
-	enableLoadExtension?: (enabled: boolean) => void;
 }
 
 interface SqliteNativeRunResult {
@@ -54,7 +49,7 @@ export function createNodeSqliteDriver(
 	)
 		throw new JournalFormatError("SQLite sidecars exist without a main file");
 	const openOptions: DatabaseSyncOpenOptions = { readBigInts: true };
-	const db = new DatabaseSync(options.path, openOptions);
+	const db = openSqlite(options.path, openOptions);
 	try {
 		const main = db
 			.prepare("PRAGMA database_list")
@@ -65,7 +60,6 @@ export function createNodeSqliteDriver(
 				"native SQLite driver requires a persistent file; use the memory driver for ephemeral storage",
 			);
 		const path = realpathSync(main.file);
-		disableExtensions(db, options.disableExtensions);
 		const driver = wrapDatabaseSync(db, "node");
 		return {
 			...driver,
@@ -85,7 +79,7 @@ function fileState(path: string): string {
 function inspectReadonly(path: string, immutable: boolean): void {
 	const url = pathToFileURL(path);
 	url.search = immutable ? "mode=ro&immutable=1" : "mode=ro";
-	const db = new DatabaseSync(url.href, { readOnly: true });
+	const db = openSqlite(url.href, { readOnly: true });
 	try {
 		inspectJournalSchema(wrapDatabaseSync(db, "node"));
 	} finally {
@@ -136,34 +130,22 @@ function previewNativeJournal(path: string): void {
 	);
 }
 
-export function createMemoryNodeSqliteDriver(
-	options: { readonly disableExtensions?: boolean } = {},
-): SqliteDriver {
+export function createMemoryNodeSqliteDriver(): SqliteDriver {
 	const openOptions: DatabaseSyncOpenOptions = { readBigInts: true };
-	const db = new DatabaseSync(":memory:", openOptions);
-	disableExtensions(db, options.disableExtensions);
+	const db = openSqlite(":memory:", openOptions);
 	applyNodePragmas(db);
 	return wrapDatabaseSync(db, "memory");
 }
 
-function applyNodePragmas(db: DatabaseSync): void {
+function applyNodePragmas(db: SqliteConnection): void {
 	db.exec(`PRAGMA journal_mode = ${NATIVE_PRAGMAS.journal_mode}`);
 	db.exec(`PRAGMA synchronous = ${NATIVE_PRAGMAS.synchronous}`);
 	db.exec(`PRAGMA foreign_keys = ${NATIVE_PRAGMAS.foreign_keys}`);
 	db.exec(`PRAGMA busy_timeout = ${NATIVE_PRAGMAS.busy_timeout}`);
 }
 
-function disableExtensions(db: DatabaseSync, disable?: boolean): void {
-	if (disable === false) return;
-	if (!("enableLoadExtension" in db)) return;
-	const host: LoadExtensionHost = db;
-	if (host.enableLoadExtension instanceof Function) {
-		host.enableLoadExtension(false);
-	}
-}
-
 function wrapDatabaseSync(
-	db: DatabaseSync,
+	db: SqliteConnection,
 	kind: SqliteDriver["kind"],
 ): SqliteDriver {
 	return {

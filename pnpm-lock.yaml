@@ -181,6 +181,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/core/kernel
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/providers/data/node-sqlite
       '@hobo/data-postgres':
         specifier: workspace:*
         version: link:../../packages/data/postgres
@@ -245,6 +248,9 @@ importers:
       '@hobo/data-kv':
         specifier: workspace:*
         version: link:../../packages/data/kv
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/providers/data/node-sqlite
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../packages/identity/core
@@ -467,6 +473,9 @@ importers:
       '@hobo/data-neon':
         specifier: workspace:*
         version: link:../../packages/providers/data/neon
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/providers/data/node-sqlite
       '@hobo/data-prisma-postgres':
         specifier: workspace:*
         version: link:../../packages/providers/data/prisma-postgres
@@ -711,6 +720,9 @@ importers:
       '@hobo/data-kv':
         specifier: workspace:*
         version: link:../../packages/data/kv
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/providers/data/node-sqlite
       '@hobo/data-turso':
         specifier: workspace:*
         version: link:../../packages/providers/data/turso
@@ -1340,6 +1352,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -2069,10 +2084,16 @@ importers:
 
   packages/data/sqlite:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/data-core':
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../providers/data/node-sqlite
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
@@ -2147,6 +2168,9 @@ importers:
       '@hobo/data-eventstore-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../providers/data/node-sqlite
       '@hobo/data-postgres':
         specifier: workspace:*
         version: link:../../data/postgres
@@ -2249,6 +2273,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../providers/data/node-sqlite
       '@hobo/fleet-connectivity':
         specifier: workspace:*
         version: link:../../providers/runtime/connectivity
@@ -3065,6 +3092,9 @@ importers:
       '@hobo/ci-core':
         specifier: workspace:*
         version: link:../../../ci/core
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../data/node-sqlite
       yaml:
         specifier: 2.9.0
         version: 2.9.0
@@ -3139,6 +3169,9 @@ importers:
       '@hobo/data-eventstore-sqlite':
         specifier: workspace:*
         version: link:../../../data/eventstore-sqlite
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../data/node-sqlite
       '@hobo/economics-broker':
         specifier: workspace:*
         version: link:../../../economics/broker
@@ -5076,6 +5109,9 @@ importers:
       '@hobo/data-eventstore-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../providers/data/node-sqlite
     devDependencies:
       '@hobo/testing-conformance':
         specifier: workspace:*
