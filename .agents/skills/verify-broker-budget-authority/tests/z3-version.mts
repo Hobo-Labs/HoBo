@@ -3,11 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { ensureZ3, Z3_VERSION } from './lib/z3-guard.ts';
+import { ensureZ3, runProofs, Z3_VERSION } from '../../../../scripts/checks/z3-proof.mts';
 
-const skillRoot = fileURLToPath(new URL('..', import.meta.url));
-const proofDir = path.join(skillRoot, 'proof');
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-z3-guard-'));
 
 function fakeZ3(directory: string, version: string): string {
@@ -30,7 +27,6 @@ try {
 	const matching = fakeZ3(path.join(scratch, 'matching'), Z3_VERSION);
 	let installs = 0;
 	const matchedEnv = ensureZ3(baseEnv(matching), {
-		proofDir,
 		scratchDir: path.join(scratch, 'unused'),
 		install() {
 			installs += 1;
@@ -42,7 +38,6 @@ try {
 	const wrong = fakeZ3(path.join(scratch, 'wrong'), '0.0.0');
 	const replacementScratch = path.join(scratch, 'replacement');
 	const replacedEnv = ensureZ3(baseEnv(wrong), {
-		proofDir,
 		scratchDir: replacementScratch,
 		install(target) {
 			installs += 1;
@@ -63,7 +58,6 @@ try {
 	assert.throws(
 		() =>
 			ensureZ3(baseEnv(wrong), {
-				proofDir,
 				scratchDir: failedScratch,
 				install(target) {
 					fakeZ3(target, '0.0.1');
@@ -71,6 +65,15 @@ try {
 			}),
 		/expected Z3 4\.15\.4/,
 	);
+
+	const batchProof = path.join(scratch, 'batch_proof.py');
+	writeFileSync(batchProof, 'import sys\nprint("PASS batch")\nsys.exit(0)\n');
+	assert.equal(runProofs([{ proof: batchProof }], baseEnv(wrong)), undefined);
+	const batched = runProofs([{ proof: batchProof }, { proof: batchProof }], baseEnv(matching));
+	assert.deepEqual(batched?.map((result) => [result.status, result.stdout]), [
+		[0, 'PASS batch\n'],
+		[0, 'PASS batch\n'],
+	]);
 	console.log('Z3 version guard replaced a wrong import and failed closed after a bad replacement');
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
