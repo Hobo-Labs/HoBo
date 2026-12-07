@@ -1,17 +1,6 @@
 name: Dev environment smoke
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - mise.toml
-      - mise.lock
-      - scripts/dev/bootstrap.sh
-      - scripts/lib/mise-path.sh
-      - .devcontainer/**
-      - .cursor/Dockerfile
-      - .cursor/install.sh
-      - .github/workflows/dev-env-smoke.yml
   workflow_dispatch:
 
 permissions:

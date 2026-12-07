@@ -323,11 +323,7 @@ packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
 `scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
 checkouts can load release diagnostics from the compiled `@hobo/cd-release` package
 and compare the broker and core delivery policies using the built broker package.
-When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
-`attestation.mts` to the git blob id
-`scripts/test/attested-jobs.test.ts` asserts. When
-`.github/workflows/hobo-ci.yml` changes, bump `SHADOW_WORKFLOW_BLOB` in
-`attestation.mts` to `git hash-object` of that file; the same test pins it. The
+The
 main-gate **Verify agent plugin attestation** step passes the job
 `GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
 That check shells out to `gh`, which the Agent37 runners do not have on PATH (Fabric
