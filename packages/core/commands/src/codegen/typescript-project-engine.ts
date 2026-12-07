@@ -11,7 +11,7 @@ import {
 	sep,
 } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { type BuildOptions, build as bundle } from "esbuild";
+import type { BuildOptions } from "esbuild";
 import { stableStringify } from "ts-autocode-grounding";
 import type ts from "typescript";
 import { typescript } from "../lazy-typescript.js";
@@ -118,7 +118,12 @@ function sourceOverlay(
 	return files;
 }
 
-const sharedDeclarations = createDeclarationCache();
+let sharedDeclarations: DeclarationCache | undefined;
+
+function sharedDeclarationCache(): DeclarationCache {
+	sharedDeclarations ??= createDeclarationCache();
+	return sharedDeclarations;
+}
 
 function isDefaultLibrary(file: string, options: ts.CompilerOptions): boolean {
 	return (
@@ -142,7 +147,7 @@ function isSharedDeclaration(
 export function overlayCompilerHost(
 	options: ts.CompilerOptions,
 	files: ReadonlyMap<string, string>,
-	declarations: DeclarationCache = sharedDeclarations,
+	declarations: DeclarationCache = sharedDeclarationCache(),
 ): ts.CompilerHost {
 	const host = typescript.createCompilerHost(options, true);
 	const readFile = host.readFile.bind(host);
@@ -820,6 +825,7 @@ async function bundleRuntimeModules(
 		};
 		if (existsSync(join(root, "tsconfig.json")))
 			bundleOptions.tsconfig = join(root, "tsconfig.json");
+		const { build: bundle } = await import("esbuild");
 		const result = await bundle(bundleOptions);
 		if (!result.outputFiles)
 			throw new CodegenError(

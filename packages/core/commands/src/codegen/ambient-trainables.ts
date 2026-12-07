@@ -60,12 +60,14 @@ function skipOuterExpressions(node: ts.Expression): ts.Expression {
 	return inner;
 }
 
-const NAMING_ASSIGNMENTS: ReadonlySet<ts.SyntaxKind> = new Set([
-	typescript.SyntaxKind.EqualsToken,
-	typescript.SyntaxKind.AmpersandAmpersandEqualsToken,
-	typescript.SyntaxKind.BarBarEqualsToken,
-	typescript.SyntaxKind.QuestionQuestionEqualsToken,
-]);
+function isNamingAssignment(kind: ts.SyntaxKind): boolean {
+	return (
+		kind === typescript.SyntaxKind.EqualsToken ||
+		kind === typescript.SyntaxKind.AmpersandAmpersandEqualsToken ||
+		kind === typescript.SyntaxKind.BarBarEqualsToken ||
+		kind === typescript.SyntaxKind.QuestionQuestionEqualsToken
+	);
+}
 
 function propertyKeyName(name: ts.PropertyName): string | undefined {
 	const key = typescript.isComputedPropertyName(name)
@@ -96,7 +98,7 @@ function namedEvaluation(holder: ts.Node, value: ts.Node): string | undefined {
 	if (
 		typescript.isBinaryExpression(holder) &&
 		holder.right === value &&
-		NAMING_ASSIGNMENTS.has(holder.operatorToken.kind)
+		isNamingAssignment(holder.operatorToken.kind)
 	) {
 		const target = skipOuterExpressions(holder.left);
 		return typescript.isIdentifier(target) ? target.text : undefined;

@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { build } from "esbuild";
 import type ts from "typescript";
 import { isJsonObject } from "../json.js";
 import { typescript } from "../lazy-typescript.js";
@@ -128,6 +127,7 @@ export async function buildTypeScriptApp(
 		existsSync(join(generatedRoot, `${name}.ts`)),
 	);
 	try {
+		const { build } = await import("esbuild");
 		const result = await build({
 			absWorkingDir: root,
 			entryPoints: Object.fromEntries(
