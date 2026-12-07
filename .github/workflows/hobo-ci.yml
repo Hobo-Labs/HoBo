@@ -1159,15 +1159,23 @@ jobs:
     with:
       os: linux
 
-  cd-mutation:
-    name: CD mutation shard (${{ matrix.shard }})
+  relay-cd-mutation:
     needs: [route, ci-runner-image]
     if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'schedule') }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+
+  cd-mutation:
+    name: CD mutation shard (${{ matrix.shard }})
+    needs: [relay-cd-mutation, route, ci-runner-image]
+    if: ${{ !cancelled() && needs.relay-cd-mutation.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
-    runs-on: ${{ needs.route.outputs.runner }}
+    runs-on: ${{ needs.relay-cd-mutation.outputs.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
