@@ -144,6 +144,60 @@ try {
 			"WebSocketDispatcherBound",
 		);
 	}
+	const composition = readFileSync(
+		join(root, "WebSocketCompositionBound.tla"),
+		"utf8",
+	);
+	const compositionConfig = readFileSync(
+		join(root, "WebSocketCompositionBound.cfg"),
+		"utf8",
+	);
+	check(
+		"WebSocketCompositionBound",
+		composition,
+		compositionConfig,
+		undefined,
+		"WebSocketCompositionBound",
+	);
+	for (const [name, before, after, invariant] of [
+		[
+			"Stale",
+			String.raw`/\ token.generation = epoch /\ token.host = 1`,
+			String.raw`/\ token.host = 1`,
+			"ValidBinding",
+		],
+		[
+			"Foreign",
+			String.raw`/\ token.generation = epoch /\ token.host = 1`,
+			String.raw`/\ token.generation = epoch`,
+			"ValidBinding",
+		],
+		[
+			"Restart",
+			String.raw`/\ epoch < 2 /\ ~bound`,
+			String.raw`/\ epoch < 2`,
+			"StableBinding",
+		],
+	] as const) {
+		if (composition.split(before).length !== 2)
+			throw new Error("composition mutation target changed");
+		check(
+			`WebSocketComposition${name}Mutation`,
+			composition.replace(before, after),
+			compositionConfig,
+			invariant,
+			"WebSocketCompositionBound",
+		);
+	}
+	for (const witness of ["WitnessBound", "WitnessAliasRestart"]) {
+		check(
+			`WebSocketComposition${witness}`,
+			composition,
+			`${compositionConfig}\nINVARIANT ${witness}\n`,
+			witness,
+			"WebSocketCompositionBound",
+		);
+	}
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }

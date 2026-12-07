@@ -288,6 +288,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/WebSocketCallbackOutcome.cfg",
 			"packages/runtime/core/model/WebSocketDispatcherBound.tla",
 			"packages/runtime/core/model/WebSocketDispatcherBound.cfg",
+			"packages/runtime/core/model/WebSocketCompositionBound.tla",
+			"packages/runtime/core/model/WebSocketCompositionBound.cfg",
 			"packages/runtime/core/model/check-websocket-callback-outcome.mts",
 			"packages/runtime/core/src/websocket-sessions.ts",
 			"packages/runtime/core/model/BindleKvStartup.tla",
