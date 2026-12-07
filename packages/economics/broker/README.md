@@ -16,14 +16,13 @@ same invariants at limits of one and two. It does not
 model provider-account or entitlement limits, unresolved or recovery reserves,
 external commitments, the concrete journal or CAS implementation, or unreported
 charges before settlement. Run them with
-`HOBO_TLA_TOOLS=/path/to/tla2tools-1.7.4.jar node --experimental-strip-types scripts/checks/iac-models.ts`
-from the repository root. The tool is the immutable
-[TLA+ 1.7.4 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4) `tla2tools.jar`;
-the durable-topic, messaging settlement and exhaustion, Rivet queue, KV, HTTP
-and namespace, Cloudflare grant and secret, and topic-bus model checkers require
-the same jar;
-the runner verifies its pinned SHA256 digest and limits each checker invocation to
-60 seconds, a 512 MiB Java heap and 16 MiB per captured output stream. A timeout,
+`node --experimental-strip-types scripts/checks/iac-models.ts`
+from the repository root. It and the durable-topic, messaging settlement and
+exhaustion, Rivet queue, KV, HTTP and namespace, Cloudflare grant and secret,
+and topic-bus model checkers run the exact-pinned tla-next through
+`scripts/lib/model-check.mts`, with no JVM; TLC 1.7.4 reported the same verdicts and
+state counts on every model, mutant and negative control before the switch. The runner limits each
+checker invocation to 60 seconds and 16 MiB per captured output stream. A timeout,
 resource failure or signal-terminated process fails the check. The host must
 separately bound total process memory and logs. These abstractions complement the
 implementation's bounded tests; they do not prove the external host or provider
@@ -1691,7 +1690,7 @@ the skill mirror those same bucket rules. `BrokerCommit` does not complete after
 a rejected reentry; `BrokerEntitlement` release keeps the unused-evidence guard;
 TLC mutation runs keep the baseline cfg constraints. `Settle` updates usage without
 freezing the prior usage map, and terminal scope change is disabled for zero-unit claims.
-Pricing CI pins immutable TLC 1.7.4. Entitlement TLC settles from `uncertain` when claimed.
+Pricing CI pins tla-next 0.5.0. Entitlement TLC settles from `uncertain` when claimed.
 The verify-broker-budget-authority skill cites TLC state counts matching BrokerBudget (81) and BrokerCommit (5).
 BrokerFence TLC stutters on a claimed uncertain hold after three invalid proof offers.
 Terminal entitlement scope retarget is cfg-gated (`AllowTerminalScopeRetarget = FALSE`).
