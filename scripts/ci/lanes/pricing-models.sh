@@ -100,6 +100,7 @@ models=(
   packages/runtime/core/model/check-messaging-operation-timer.mts
   packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
   packages/runtime/core/model/check-topic-host-composition.mts
+  packages/core/control-plane/model/check-catalog-routing-disclosure.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
