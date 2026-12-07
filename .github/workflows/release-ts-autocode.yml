@@ -28,6 +28,7 @@ env:
     apps
     tools
     tools/pins
+    patches
     external
     package.json
     pnpm-lock.yaml

@@ -21,6 +21,16 @@ export const RELEASE_ROOT_FILES = [
 
 export const PINS_SPARSE_CONES = ["tools/pins"] as const;
 export const MISE_LOCK_SPARSE_CONES = [".mise/locks"] as const;
+export const PNPM_PATCHES_SPARSE_CONES = ["patches"] as const;
+
+export function pnpmPatchFiles(repoRoot: string): readonly string[] {
+	const manifest = JSON.parse(
+		readFileSync(join(repoRoot, "package.json"), "utf8"),
+	) as { pnpm?: { patchedDependencies?: Record<string, string> } };
+	return Object.freeze(
+		Object.values(manifest.pnpm?.patchedDependencies ?? {}).sort(),
+	);
+}
 
 export const PINS_REQUIRED_FILES = ["tools/pins/siblings.json"] as const;
 
@@ -109,6 +119,7 @@ export function hoboReleaseSparseCones(repoRoot: string): readonly string[] {
 			...HOBO_RELEASE_DIR_CONES,
 			...releaseOciInputSparseCones(),
 			...PINS_SPARSE_CONES,
+			...PNPM_PATCHES_SPARSE_CONES,
 			...MISE_LOCK_SPARSE_CONES,
 			...rootVitestSparseCones(repoRoot),
 			...RELEASE_ROOT_FILES,
@@ -138,6 +149,7 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 		"examples",
 		"media",
 		...PINS_SPARSE_CONES,
+		...PNPM_PATCHES_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
 		...RELEASE_ROOT_FILES,
 	]);
@@ -152,6 +164,7 @@ export function tsAutocodeReleaseSparseCones(): readonly string[] {
 		"apps",
 		"tools",
 		...PINS_SPARSE_CONES,
+		...PNPM_PATCHES_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
 		"external",
 		"package.json",
@@ -257,13 +270,17 @@ export function requiredPathsForHoboReleaseContract(
 	return Object.freeze([
 		...rootVitestSetupFiles(repoRoot),
 		...PINS_FETCH_REQUIRED_FILES,
+		...pnpmPatchFiles(repoRoot),
 		...filePathsRequiredByReleaseOciContractTests(repoRoot),
 	]);
 }
 
-export function requiredPathsForTsAutocodeReleaseContract(): readonly string[] {
+export function requiredPathsForTsAutocodeReleaseContract(
+	repoRoot: string,
+): readonly string[] {
 	return Object.freeze([
 		...PINS_FETCH_REQUIRED_FILES,
+		...pnpmPatchFiles(repoRoot),
 		...TS_AUTOCODE_PNPM_PREPARE_REQUIRED,
 	]);
 }
@@ -273,6 +290,7 @@ export function requiredPathsForHoboReleasePages(
 ): readonly string[] {
 	return Object.freeze([
 		...PINS_FETCH_REQUIRED_FILES,
+		...pnpmPatchFiles(repoRoot),
 		...depsContextPaths(repoRoot),
 		"apps/site/package.json",
 		"apps/site/scripts/build-browser-wit-runtime.mts",
