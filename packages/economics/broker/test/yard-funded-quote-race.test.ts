@@ -38,225 +38,246 @@ describe("funded Yard quote and policy context", () => {
 		"catalog",
 		"owner",
 		"request",
-	])("refuses changed %s while policy is awaited before reserving", async (change) => {
-		const now = "2026-10-29T12:00:00Z";
-		const dir = mkdtempSync(join(tmpdir(), "yard-quote-race-"));
-		const authority = createSqliteBudgetAdmissionAuthority({
-			path: join(dir, "budget.sqlite"),
-			now: () => now,
-			snapshot: create(BudgetLedgerSnapshotSchema, {
-				identity: {
-					tenantId: "tenant",
-					budgetId: "hosting",
-					periodId: "2026-10",
-					policyRevision: "r1",
-				},
-				limitMicros: 100,
-				observedAt: "2026-10-29T00:00:00Z",
-				validUntil: "2026-11-01T00:00:00Z",
-			}),
-		});
-		try {
-			const request = buildDeploymentRequestFromParts({
-				bindleName: "shop",
-				ownerTenantId: "tenant",
-				yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
-				selectionMode: "compatible-or-generate",
-				resources: [
-					{ resourceId: "api", port: "hobo:http-service", features: [] },
-				],
+	])(
+		"refuses changed %s while policy is awaited before reserving",
+		async (change) => {
+			const now = "2026-10-29T12:00:00Z";
+			const dir = mkdtempSync(join(tmpdir(), "yard-quote-race-"));
+			const authority = createSqliteBudgetAdmissionAuthority({
+				path: join(dir, "budget.sqlite"),
+				now: () => now,
+				snapshot: create(BudgetLedgerSnapshotSchema, {
+					identity: {
+						tenantId: "tenant",
+						budgetId: "hosting",
+						periodId: "2026-10",
+						policyRevision: "r1",
+					},
+					limitMicros: 100,
+					observedAt: "2026-10-29T00:00:00Z",
+					validUntil: "2026-11-01T00:00:00Z",
+				}),
 			});
-			const yard = localYardInstance({
-				yardId: "yard:a",
-				ownerTenantId: "tenant",
-				providerId: LOCAL_HOST_PROVIDER_ID,
-			});
-			const quote = create(HostingQuoteSchema, {
-				quoteId: "q",
-				yardId: "yard:a",
-				providerId: LOCAL_HOST_PROVIDER_ID,
-				ownerTenantId: "tenant",
-				currency: "USD",
-				totalMicros: 10,
-				liabilityBoundMicros: 20,
-				components: [{ name: "execution", costMicros: 10 }],
-				requestDigest: contentHashOf(request),
-				observedAt: "2026-10-29T00:00:00Z",
-				validUntil: "2026-11-01T00:00:00Z",
-			});
-			bindTestYardWork(quote, request, "broker:test", createLocalHostCatalog());
-			const deps = {
-				brokerId: "broker:test",
-				ownerTenantId: "tenant",
-				catalog: createLocalHostCatalog(),
-				seedLocalYard: false,
-				priorEvents: [
-					yardEvent(YARD_EVENTS.Registered, { yard }),
-					yardEvent(YARD_EVENTS.Ready, { yardId: yard.yardId }),
-				],
-				hostingBudget: { authority, quotes: [quote], now: () => now },
-				authorizeHosting: async (input) => {
-					if (change === "provider") input.quote.providerId = "foreign";
-					if (change === "yard") input.quote.yardId = "yard:foreign";
-					if (change === "liability") {
-						input.quote.totalMicros = 1;
-						input.quote.liabilityBoundMicros = 1;
-						input.quote.components[0].costMicros = 1;
-					}
-					if (change === "source quote") quote.providerId = "foreign";
-					if (change === "identity") input.identity.tenantId = "foreign";
-					if (change === "budget authority")
-						Object.assign(deps.hostingBudget, { authority: { ...authority } });
-					if (change === "reserve method") {
-						const prior = authority.reserve.bind(authority);
-						Object.assign(authority, { reserve: (input) => prior(input) });
-					}
-					if (change === "uncertain method") {
-						const prior = authority.uncertain.bind(authority);
-						Object.assign(authority, { uncertain: (id: string) => prior(id) });
-					}
-					if (change === "persistence")
-						Object.assign(authority, { persistence: "memory" });
-					if (change === "clock")
-						Object.assign(deps.hostingBudget, { now: () => now });
-					if (change === "authority")
-						Object.assign(deps, { authorizeHosting: () => undefined });
-					if (change === "budget")
-						Object.assign(deps, { hostingBudget: { ...deps.hostingBudget } });
-					if (change === "catalog") deps.catalog.catalogHash = "sha256:changed";
-					if (change === "owner")
-						Object.assign(deps, { ownerTenantId: "foreign" });
-					if (change === "request")
-						Object.assign(input.request.yard.requestedLayout.properties, {
-							changed: true,
-						});
-					return {
-						gate: { effect: "allow", reasons: [], events: [] },
-						proof: create(HostingPolicyProofSchema, {
-							requestDigest: input.requestDigest,
-							quoteId: input.quote.quoteId,
-							quoteDigest: input.quoteDigest,
-							identity: input.identity,
-							effect: "allow",
-							policyHash: "approved",
-							evidenceRef: "policy",
-							obligationsSatisfied: true,
-						}),
-					};
-				},
-			};
-			const result = await resolveBindleDeployment(request, deps);
-			expect(result.outcome).toBe("rejected");
-			expect(result.receipt).toBeUndefined();
-			expect(authority.read(now).reservedMicros).toBe(0);
-		} finally {
-			authority.close();
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+			try {
+				const request = buildDeploymentRequestFromParts({
+					bindleName: "shop",
+					ownerTenantId: "tenant",
+					yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+					selectionMode: "compatible-or-generate",
+					resources: [
+						{ resourceId: "api", port: "hobo:http-service", features: [] },
+					],
+				});
+				const yard = localYardInstance({
+					yardId: "yard:a",
+					ownerTenantId: "tenant",
+					providerId: LOCAL_HOST_PROVIDER_ID,
+				});
+				const quote = create(HostingQuoteSchema, {
+					quoteId: "q",
+					yardId: "yard:a",
+					providerId: LOCAL_HOST_PROVIDER_ID,
+					ownerTenantId: "tenant",
+					currency: "USD",
+					totalMicros: 10,
+					liabilityBoundMicros: 20,
+					components: [{ name: "execution", costMicros: 10 }],
+					requestDigest: contentHashOf(request),
+					observedAt: "2026-10-29T00:00:00Z",
+					validUntil: "2026-11-01T00:00:00Z",
+				});
+				bindTestYardWork(
+					quote,
+					request,
+					"broker:test",
+					createLocalHostCatalog(),
+				);
+				const deps = {
+					brokerId: "broker:test",
+					ownerTenantId: "tenant",
+					catalog: createLocalHostCatalog(),
+					seedLocalYard: false,
+					priorEvents: [
+						yardEvent(YARD_EVENTS.Registered, { yard }),
+						yardEvent(YARD_EVENTS.Ready, { yardId: yard.yardId }),
+					],
+					hostingBudget: { authority, quotes: [quote], now: () => now },
+					authorizeHosting: async (input) => {
+						if (change === "provider") input.quote.providerId = "foreign";
+						if (change === "yard") input.quote.yardId = "yard:foreign";
+						if (change === "liability") {
+							input.quote.totalMicros = 1;
+							input.quote.liabilityBoundMicros = 1;
+							input.quote.components[0].costMicros = 1;
+						}
+						if (change === "source quote") quote.providerId = "foreign";
+						if (change === "identity") input.identity.tenantId = "foreign";
+						if (change === "budget authority")
+							Object.assign(deps.hostingBudget, {
+								authority: { ...authority },
+							});
+						if (change === "reserve method") {
+							const prior = authority.reserve.bind(authority);
+							Object.assign(authority, { reserve: (input) => prior(input) });
+						}
+						if (change === "uncertain method") {
+							const prior = authority.uncertain.bind(authority);
+							Object.assign(authority, {
+								uncertain: (id: string) => prior(id),
+							});
+						}
+						if (change === "persistence")
+							Object.assign(authority, { persistence: "memory" });
+						if (change === "clock")
+							Object.assign(deps.hostingBudget, { now: () => now });
+						if (change === "authority")
+							Object.assign(deps, { authorizeHosting: () => undefined });
+						if (change === "budget")
+							Object.assign(deps, { hostingBudget: { ...deps.hostingBudget } });
+						if (change === "catalog")
+							deps.catalog.catalogHash = "sha256:changed";
+						if (change === "owner")
+							Object.assign(deps, { ownerTenantId: "foreign" });
+						if (change === "request")
+							Object.assign(input.request.yard.requestedLayout.properties, {
+								changed: true,
+							});
+						return {
+							gate: { effect: "allow", reasons: [], events: [] },
+							proof: create(HostingPolicyProofSchema, {
+								requestDigest: input.requestDigest,
+								quoteId: input.quote.quoteId,
+								quoteDigest: input.quoteDigest,
+								identity: input.identity,
+								effect: "allow",
+								policyHash: "approved",
+								evidenceRef: "policy",
+								obligationsSatisfied: true,
+							}),
+						};
+					},
+				};
+				const result = await resolveBindleDeployment(request, deps);
+				expect(result.outcome).toBe("rejected");
+				expect(result.receipt).toBeUndefined();
+				expect(authority.read(now).reservedMicros).toBe(0);
+			} finally {
+				authority.close();
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 });
 
 describe("funded Yard hold races", () => {
-	it.each([
-		"catalog",
-		"reserved quote",
-		"expiry",
-	])("retains a new hold and refuses changed %s after reservation", async (change) => {
-		let now = "2026-10-29T12:00:00Z";
-		const dir = mkdtempSync(join(tmpdir(), "yard-hold-race-"));
-		const authority = createSqliteBudgetAdmissionAuthority({
-			path: join(dir, "budget.sqlite"),
-			now: () => now,
-			snapshot: create(BudgetLedgerSnapshotSchema, {
-				identity: {
-					tenantId: "tenant",
-					budgetId: "hosting",
-					periodId: "2026-10",
-					policyRevision: "r1",
-				},
-				limitMicros: 100,
-				observedAt: "2026-10-29T00:00:00Z",
-				validUntil: "2026-11-01T00:00:00Z",
-			}),
-		});
-		try {
-			const request = buildDeploymentRequestFromParts({
-				bindleName: "shop",
-				ownerTenantId: "tenant",
-				yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
-				selectionMode: "compatible-or-generate",
-				resources: [
-					{ resourceId: "api", port: "hobo:http-service", features: [] },
-				],
+	it.each(["catalog", "reserved quote", "expiry"])(
+		"retains a new hold and refuses changed %s after reservation",
+		async (change) => {
+			let now = "2026-10-29T12:00:00Z";
+			const dir = mkdtempSync(join(tmpdir(), "yard-hold-race-"));
+			const authority = createSqliteBudgetAdmissionAuthority({
+				path: join(dir, "budget.sqlite"),
+				now: () => now,
+				snapshot: create(BudgetLedgerSnapshotSchema, {
+					identity: {
+						tenantId: "tenant",
+						budgetId: "hosting",
+						periodId: "2026-10",
+						policyRevision: "r1",
+					},
+					limitMicros: 100,
+					observedAt: "2026-10-29T00:00:00Z",
+					validUntil: "2026-11-01T00:00:00Z",
+				}),
 			});
-			const yard = localYardInstance({
-				yardId: "yard:a",
-				ownerTenantId: "tenant",
-				providerId: LOCAL_HOST_PROVIDER_ID,
-			});
-			const quote = create(HostingQuoteSchema, {
-				quoteId: "q",
-				yardId: "yard:a",
-				providerId: LOCAL_HOST_PROVIDER_ID,
-				ownerTenantId: "tenant",
-				currency: "USD",
-				totalMicros: 10,
-				liabilityBoundMicros: 20,
-				components: [{ name: "execution", costMicros: 10 }],
-				requestDigest: contentHashOf(request),
-				observedAt: "2026-10-29T00:00:00Z",
-				validUntil: "2026-11-01T00:00:00Z",
-			});
-			bindTestYardWork(quote, request, "broker:test", createLocalHostCatalog());
-			const catalog = createLocalHostCatalog();
-			const wrapped = {
-				...authority,
-				reserve(input) {
-					const result = authority.reserve(input);
-					if (change === "catalog") catalog.catalogHash = "sha256:changed";
-					if (change === "reserved quote") input.quote.providerId = "foreign";
-					if (change === "expiry") now = "2026-11-01T00:00:00Z";
-					return result;
-				},
-			};
-			const result = await resolveBindleDeployment(request, {
-				brokerId: "broker:test",
-				ownerTenantId: "tenant",
-				catalog,
-				seedLocalYard: false,
-				priorEvents: [
-					yardEvent(YARD_EVENTS.Registered, { yard }),
-					yardEvent(YARD_EVENTS.Ready, { yardId: yard.yardId }),
-				],
-				hostingBudget: { authority: wrapped, quotes: [quote], now: () => now },
-				authorizeHosting(input) {
-					return {
-						gate: { effect: "allow", reasons: [], events: [] },
-						proof: create(HostingPolicyProofSchema, {
-							requestDigest: input.requestDigest,
-							quoteId: input.quote.quoteId,
-							quoteDigest: input.quoteDigest,
-							identity: input.identity,
-							effect: "allow",
-							policyHash: "approved",
-							evidenceRef: "policy",
-							obligationsSatisfied: true,
-						}),
-					};
-				},
-			});
-			expect(result.outcome).toBe("rejected");
-			expect(result.receipt).toBeUndefined();
-			expect(
-				authority.lookup(`hosting:broker:test:${request.requestId}`)?.status,
-			).toBe("held");
-			now = "2026-10-29T12:00:00Z";
-			expect(authority.read(now).reservedMicros).toBe(20);
-		} finally {
-			authority.close();
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+			try {
+				const request = buildDeploymentRequestFromParts({
+					bindleName: "shop",
+					ownerTenantId: "tenant",
+					yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+					selectionMode: "compatible-or-generate",
+					resources: [
+						{ resourceId: "api", port: "hobo:http-service", features: [] },
+					],
+				});
+				const yard = localYardInstance({
+					yardId: "yard:a",
+					ownerTenantId: "tenant",
+					providerId: LOCAL_HOST_PROVIDER_ID,
+				});
+				const quote = create(HostingQuoteSchema, {
+					quoteId: "q",
+					yardId: "yard:a",
+					providerId: LOCAL_HOST_PROVIDER_ID,
+					ownerTenantId: "tenant",
+					currency: "USD",
+					totalMicros: 10,
+					liabilityBoundMicros: 20,
+					components: [{ name: "execution", costMicros: 10 }],
+					requestDigest: contentHashOf(request),
+					observedAt: "2026-10-29T00:00:00Z",
+					validUntil: "2026-11-01T00:00:00Z",
+				});
+				bindTestYardWork(
+					quote,
+					request,
+					"broker:test",
+					createLocalHostCatalog(),
+				);
+				const catalog = createLocalHostCatalog();
+				const wrapped = {
+					...authority,
+					reserve(input) {
+						const result = authority.reserve(input);
+						if (change === "catalog") catalog.catalogHash = "sha256:changed";
+						if (change === "reserved quote") input.quote.providerId = "foreign";
+						if (change === "expiry") now = "2026-11-01T00:00:00Z";
+						return result;
+					},
+				};
+				const result = await resolveBindleDeployment(request, {
+					brokerId: "broker:test",
+					ownerTenantId: "tenant",
+					catalog,
+					seedLocalYard: false,
+					priorEvents: [
+						yardEvent(YARD_EVENTS.Registered, { yard }),
+						yardEvent(YARD_EVENTS.Ready, { yardId: yard.yardId }),
+					],
+					hostingBudget: {
+						authority: wrapped,
+						quotes: [quote],
+						now: () => now,
+					},
+					authorizeHosting(input) {
+						return {
+							gate: { effect: "allow", reasons: [], events: [] },
+							proof: create(HostingPolicyProofSchema, {
+								requestDigest: input.requestDigest,
+								quoteId: input.quote.quoteId,
+								quoteDigest: input.quoteDigest,
+								identity: input.identity,
+								effect: "allow",
+								policyHash: "approved",
+								evidenceRef: "policy",
+								obligationsSatisfied: true,
+							}),
+						};
+					},
+				});
+				expect(result.outcome).toBe("rejected");
+				expect(result.receipt).toBeUndefined();
+				expect(
+					authority.lookup(`hosting:broker:test:${request.requestId}`)?.status,
+				).toBe("held");
+				now = "2026-10-29T12:00:00Z";
+				expect(authority.read(now).reservedMicros).toBe(20);
+			} finally {
+				authority.close();
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 });
 
 it("admits only unchanged, policy-approved funded quotes across generated cases", async () => {

@@ -117,15 +117,18 @@ describe("redactProviderText on a hostile text", () => {
 	it.each([
 		[180, 180],
 		[256, 256],
-	])("shows the redacted start of a long body with no whitespace, at maxLength %i", (maxLength, shown) => {
-		const body = `{"error":{"message":"rejected:sk_live_abcdefghijklmnop"},"pad":"${"x".repeat(20_000)}"}`;
+	])(
+		"shows the redacted start of a long body with no whitespace, at maxLength %i",
+		(maxLength, shown) => {
+			const body = `{"error":{"message":"rejected:sk_live_abcdefghijklmnop"},"pad":"${"x".repeat(20_000)}"}`;
 
-		const redacted = redactProviderText(body, maxLength);
+			const redacted = redactProviderText(body, maxLength);
 
-		const start = '{"error":{"message":"rejected:[redacted]"},"pad":"';
-		expect(redacted).toBe(`${(start + "x".repeat(shown)).slice(0, shown)}…`);
-		expect(redacted).not.toContain("sk_live");
-	});
+			const start = '{"error":{"message":"rejected:[redacted]"},"pad":"';
+			expect(redacted).toBe(`${(start + "x".repeat(shown)).slice(0, shown)}…`);
+			expect(redacted).not.toContain("sk_live");
+		},
+	);
 
 	it("redacts a private key whole across a foreign END marker inside it", () => {
 		const redacted = redactProviderText(

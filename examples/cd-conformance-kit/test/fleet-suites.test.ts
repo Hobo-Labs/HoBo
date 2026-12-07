@@ -33,11 +33,16 @@ describe("PlacementEngine conformance", () => {
 		["order-sensitive", "permutationDeterminism"],
 		["claims-grant", "claimsNeverGrantResidency"],
 		["extrapolates-scores", "expiredScoresAreIgnored"],
-	])("catches a placement engine that is %s (%s)", async (mutant, assertion) => {
-		expect(
-			failed(await runPlacementEngineConformance(refPlacementHarness(mutant))),
-		).toContain(assertion);
-	});
+	])(
+		"catches a placement engine that is %s (%s)",
+		async (mutant, assertion) => {
+			expect(
+				failed(
+					await runPlacementEngineConformance(refPlacementHarness(mutant)),
+				),
+			).toContain(assertion);
+		},
+	);
 });
 
 describe("FanoutController conformance", () => {
@@ -53,11 +58,14 @@ describe("FanoutController conformance", () => {
 		["defer-as-failure", "deferredAreNotFailures"],
 		["eager-groups", "mandatoryGroupRunsFirst"],
 		["non-idempotent", "startIsIdempotent"],
-	])("catches a fan-out controller that is %s (%s)", async (mutant, assertion) => {
-		expect(
-			failed(await runFanoutControllerConformance(refFanoutHarness(mutant))),
-		).toContain(assertion);
-	});
+	])(
+		"catches a fan-out controller that is %s (%s)",
+		async (mutant, assertion) => {
+			expect(
+				failed(await runFanoutControllerConformance(refFanoutHarness(mutant))),
+			).toContain(assertion);
+		},
+	);
 });
 
 describe("PostureEvaluator conformance", () => {

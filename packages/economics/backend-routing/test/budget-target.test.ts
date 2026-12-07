@@ -89,26 +89,24 @@ describe("budget selection across imported targets", () => {
 		}
 	});
 
-	it.each([
-		-1,
-		Number.NaN,
-		Number.POSITIVE_INFINITY,
-		1.5,
-	])("rejects invalid financial input %s", (value) => {
-		expect(() =>
-			selectBudgetTarget({ offers: [third], budgetCeilingMicros: value }),
-		).toThrow(TypeError);
-		expect(() =>
-			selectBudgetTarget({
-				offers: [{ ...third, remainingCreditsMicros: value }],
-				budgetCeilingMicros: 5,
-			}),
-		).toThrow(TypeError);
-		expect(() =>
-			selectBudgetTarget({
-				offers: [{ ...third, estimatedMonthlyCostMicros: value }],
-				budgetCeilingMicros: 5,
-			}),
-		).toThrow(TypeError);
-	});
+	it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, 1.5])(
+		"rejects invalid financial input %s",
+		(value) => {
+			expect(() =>
+				selectBudgetTarget({ offers: [third], budgetCeilingMicros: value }),
+			).toThrow(TypeError);
+			expect(() =>
+				selectBudgetTarget({
+					offers: [{ ...third, remainingCreditsMicros: value }],
+					budgetCeilingMicros: 5,
+				}),
+			).toThrow(TypeError);
+			expect(() =>
+				selectBudgetTarget({
+					offers: [{ ...third, estimatedMonthlyCostMicros: value }],
+					budgetCeilingMicros: 5,
+				}),
+			).toThrow(TypeError);
+		},
+	);
 });

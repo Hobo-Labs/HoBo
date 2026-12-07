@@ -141,17 +141,16 @@ describe("native Dagger checks configuration", () => {
 			skip: [],
 		});
 	});
-	it.each([
-		"nul-engine.json",
-		"nul-filter.json",
-		"nul-skip.json",
-	])("rejects shared invalid schema fixture: %s", async (fixture) => {
-		const json = await readFile(
-			new URL(`../data-models/fixtures/invalid/${fixture}`, import.meta.url),
-			"utf8",
-		);
-		expect(() => parseDaggerCheckConfig(json)).toThrow();
-	});
+	it.each(["nul-engine.json", "nul-filter.json", "nul-skip.json"])(
+		"rejects shared invalid schema fixture: %s",
+		async (fixture) => {
+			const json = await readFile(
+				new URL(`../data-models/fixtures/invalid/${fixture}`, import.meta.url),
+				"utf8",
+			);
+			expect(() => parseDaggerCheckConfig(json)).toThrow();
+		},
+	);
 	it("defaults to local engines and freezes the parsed protobuf view", () => {
 		expect(config.engine).toBe("local");
 		expect(config.workspace).toBe(".");

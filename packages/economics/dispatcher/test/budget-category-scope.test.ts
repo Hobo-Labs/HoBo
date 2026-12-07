@@ -55,70 +55,74 @@ it.each([
 	["wrong-dimension", "confirmed"],
 	["underpriced", "pending"],
 	["underpriced", "confirmed"],
-] as const)("quarantines an earlier %s reservation in %s state", (problem, status) => {
-	const registry = createDispatcherRegistry([
-		{
-			providerId: "p",
-			category: "build-machine",
-			dimension: problem === "underpriced" ? "runner.minutes" : "build.minutes",
-			listUnitCost: 0,
-		},
-		{ providerId: "p", category: "runner", listUnitCost: 1 },
-	]);
-	const ledger = createReservationLedger({
-		view: "CreditLedgerView",
-		seq: 0,
-		accounts: [
+] as const)(
+	"quarantines an earlier %s reservation in %s state",
+	(problem, status) => {
+		const registry = createDispatcherRegistry([
 			{
 				providerId: "p",
-				dimension: "runner.minutes",
-				freeHeadroom: 0,
-				budgetCap: 1,
-				spendToDate: 0,
+				category: "build-machine",
+				dimension:
+					problem === "underpriced" ? "runner.minutes" : "build.minutes",
+				listUnitCost: 0,
 			},
-		],
-	});
-	const request = {
-		registry,
-		reservationLedger: ledger,
-		category: "runner",
-		dispatchId: "old",
-		units: 1,
-	};
-	expect(decideAndReserveDispatch(request).ok).toBe(true);
-	const snapshot = ledger.snapshot();
-	const reservation = snapshot.reservations?.[0];
-	if (!reservation) throw new Error("missing reservation");
-	reservation.status = status;
-	reservation.dimension =
-		problem === "underpriced" ? "runner.minutes" : "build.minutes";
-	reservation.reservedCost = problem === "wrong-dimension" ? 1 : 0;
-	reservation.unitCost = 0;
-	snapshot.accounts[0].reservedCost = 0;
-	snapshot.accounts[0].reservedUnits = 0;
-	if (problem === "wrong-dimension" && status !== "confirmed") {
-		expect(() => createReservationLedger(snapshot)).toThrow(
-			/matching provider account/u,
-		);
-		return;
-	}
-	const imported = createReservationLedger(snapshot);
-	const before = imported.snapshot();
-	const retry = decideAndReserveDispatch({
-		...request,
-		reservationLedger: imported,
-	});
-	expect(retry.ok).toBe(false);
-	expect(retry.reason).toBe("ledger-reconciliation-required");
-	const next = decideAndReserveDispatch({
-		...request,
-		reservationLedger: imported,
-		dispatchId: "new",
-	});
-	expect(next.ok).toBe(false);
-	expect(next.reason).toBe("ledger-reconciliation-required");
-	expect(imported.snapshot()).toEqual(before);
-});
+			{ providerId: "p", category: "runner", listUnitCost: 1 },
+		]);
+		const ledger = createReservationLedger({
+			view: "CreditLedgerView",
+			seq: 0,
+			accounts: [
+				{
+					providerId: "p",
+					dimension: "runner.minutes",
+					freeHeadroom: 0,
+					budgetCap: 1,
+					spendToDate: 0,
+				},
+			],
+		});
+		const request = {
+			registry,
+			reservationLedger: ledger,
+			category: "runner",
+			dispatchId: "old",
+			units: 1,
+		};
+		expect(decideAndReserveDispatch(request).ok).toBe(true);
+		const snapshot = ledger.snapshot();
+		const reservation = snapshot.reservations?.[0];
+		if (!reservation) throw new Error("missing reservation");
+		reservation.status = status;
+		reservation.dimension =
+			problem === "underpriced" ? "runner.minutes" : "build.minutes";
+		reservation.reservedCost = problem === "wrong-dimension" ? 1 : 0;
+		reservation.unitCost = 0;
+		snapshot.accounts[0].reservedCost = 0;
+		snapshot.accounts[0].reservedUnits = 0;
+		if (problem === "wrong-dimension" && status !== "confirmed") {
+			expect(() => createReservationLedger(snapshot)).toThrow(
+				/matching provider account/u,
+			);
+			return;
+		}
+		const imported = createReservationLedger(snapshot);
+		const before = imported.snapshot();
+		const retry = decideAndReserveDispatch({
+			...request,
+			reservationLedger: imported,
+		});
+		expect(retry.ok).toBe(false);
+		expect(retry.reason).toBe("ledger-reconciliation-required");
+		const next = decideAndReserveDispatch({
+			...request,
+			reservationLedger: imported,
+			dispatchId: "new",
+		});
+		expect(next.ok).toBe(false);
+		expect(next.reason).toBe("ledger-reconciliation-required");
+		expect(imported.snapshot()).toEqual(before);
+	},
+);
 
 it("rejects a retry when its recorded quote no longer covers the request estimate", () => {
 	const registry = createDispatcherRegistry([

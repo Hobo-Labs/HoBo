@@ -85,21 +85,24 @@ describe("wireBetterAuthSigningSecret", () => {
 			"field selector",
 			"hobo-secret://camp-prod/auth/better-auth-signing-key#value",
 		],
-	])("refuses a locator with a %s before accessing custody", async (_case, locator) => {
-		const port = createMemorySecretsPort();
-		const input = { ...CONFIG_INPUT, secretRef: locator };
-		const ref = parseBetterAuthConfig(input).secretRef;
-		const bundlePlan = planBetterAuthBundle(input, {
-			...PORTS,
-			signingSecretRef: ref,
-		});
-		await port.put("auth/better-auth-signing-key", SYNTHETIC_SIGNING);
-		await expect(
-			wireBetterAuthSigningSecret(bundlePlan, port, {
-				campAuthority: "camp-prod",
-			}),
-		).rejects.toMatchObject({ code: "BETTER_AUTH_BUNDLE_PORT_INVALID" });
-	});
+	])(
+		"refuses a locator with a %s before accessing custody",
+		async (_case, locator) => {
+			const port = createMemorySecretsPort();
+			const input = { ...CONFIG_INPUT, secretRef: locator };
+			const ref = parseBetterAuthConfig(input).secretRef;
+			const bundlePlan = planBetterAuthBundle(input, {
+				...PORTS,
+				signingSecretRef: ref,
+			});
+			await port.put("auth/better-auth-signing-key", SYNTHETIC_SIGNING);
+			await expect(
+				wireBetterAuthSigningSecret(bundlePlan, port, {
+					campAuthority: "camp-prod",
+				}),
+			).rejects.toMatchObject({ code: "BETTER_AUTH_BUNDLE_PORT_INVALID" });
+		},
+	);
 
 	it("refuses an empty secrets port id before accessing custody", async () => {
 		const bundlePlan = planBetterAuthBundle(CONFIG_INPUT, PORTS);
@@ -142,19 +145,22 @@ describe("wireBetterAuthSigningSecret", () => {
 		"2026-02-30T00:00:00.000Z",
 		"2026-13-01T00:00:00.000Z",
 		"2026-01-01T24:00:00.000Z",
-	])("refuses an invalid calendar timestamp %s before accessing custody", async (now) => {
-		const bundlePlan = planBetterAuthBundle(CONFIG_INPUT, PORTS);
-		await expect(
-			wireBetterAuthSigningSecret(
-				bundlePlan,
-				unreadSecretsPort("secrets:memory"),
-				{
-					campAuthority: "camp-prod",
-					now,
-				},
-			),
-		).rejects.toMatchObject({ code: "BETTER_AUTH_BUNDLE_PORT_INVALID" });
-	});
+	])(
+		"refuses an invalid calendar timestamp %s before accessing custody",
+		async (now) => {
+			const bundlePlan = planBetterAuthBundle(CONFIG_INPUT, PORTS);
+			await expect(
+				wireBetterAuthSigningSecret(
+					bundlePlan,
+					unreadSecretsPort("secrets:memory"),
+					{
+						campAuthority: "camp-prod",
+						now,
+					},
+				),
+			).rejects.toMatchObject({ code: "BETTER_AUTH_BUNDLE_PORT_INVALID" });
+		},
+	);
 
 	it("refuses when the locator would carry the signing material", async () => {
 		const material = randomBytes(32).toString("hex");

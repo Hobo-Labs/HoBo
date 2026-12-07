@@ -85,17 +85,16 @@ it("rejects duplicate or foreign sources for every financial source kind", () =>
 	);
 });
 
-it.each([
-	"allowance",
-	"credit",
-	"commitment",
-] as const)("rejects a missing %s source ID", (kind) => {
-	const scenario = sourceScenario(kind, 1);
-	const source = sources(scenario, kind)[0];
-	if (!source) throw new Error("missing source");
-	source.id = "";
-	expectRejected(scenario);
-});
+it.each(["allowance", "credit", "commitment"] as const)(
+	"rejects a missing %s source ID",
+	(kind) => {
+		const scenario = sourceScenario(kind, 1);
+		const source = sources(scenario, kind)[0];
+		if (!source) throw new Error("missing source");
+		source.id = "";
+		expectRejected(scenario);
+	},
+);
 
 it("rejects a shared ID across different source kinds for the same tenant", () => {
 	const scenario = makeScenario({
@@ -130,15 +129,14 @@ function addAccount(scenario: QuoteScenario, account: string) {
 	state.agreements.push(agreement);
 }
 
-it.each([
-	"allowance",
-	"credit",
-	"commitment",
-] as const)("rejects an unscoped %s in a multi-account state", (kind) => {
-	const scenario = sourceScenario(kind, 1);
-	addAccount(scenario, "account-b");
-	expectRejected(scenario);
-});
+it.each(["allowance", "credit", "commitment"] as const)(
+	"rejects an unscoped %s in a multi-account state",
+	(kind) => {
+		const scenario = sourceScenario(kind, 1);
+		addAccount(scenario, "account-b");
+		expectRejected(scenario);
+	},
+);
 
 it("allows multiple accounts when no financial source is present", () => {
 	const scenario = sourceScenario("credit", 0);

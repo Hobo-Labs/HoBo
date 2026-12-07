@@ -76,20 +76,22 @@ async function archiveFixture(root: string, corrupt: boolean): Promise<Buffer> {
 }
 
 describe("executable container artifact boundary", () => {
-	it.each([
-		false,
-		true,
-	])("verifies native tar OCI layers and detects corruption=%s", async (corrupt) => {
-		const root = await mkdtemp(join(tmpdir(), "hobo-oci-archive-"));
-		try {
-			const archive = await archiveFixture(root, corrupt);
-			if (corrupt)
-				expect(() => validateContainerArchive(archive)).toThrow("corrupt blob");
-			else expect(() => validateContainerArchive(archive)).not.toThrow();
-		} finally {
-			await rm(root, { recursive: true, force: true });
-		}
-	});
+	it.each([false, true])(
+		"verifies native tar OCI layers and detects corruption=%s",
+		async (corrupt) => {
+			const root = await mkdtemp(join(tmpdir(), "hobo-oci-archive-"));
+			try {
+				const archive = await archiveFixture(root, corrupt);
+				if (corrupt)
+					expect(() => validateContainerArchive(archive)).toThrow(
+						"corrupt blob",
+					);
+				else expect(() => validateContainerArchive(archive)).not.toThrow();
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
+		},
+	);
 	it("requires an actual container build context instead of manufacturing descriptor success", async () => {
 		const root = await mkdtemp(join(tmpdir(), "hobo-container-context-"));
 		const service = {

@@ -1797,16 +1797,16 @@ describe("pull-mode box worker over SQLite", () => {
 		expect(box.labelOf(2)).toBe("hobo");
 	});
 
-	it.each([
-		false,
-		true,
-	])("admits a queued trunk job before any pull request when a slot frees", async (lendTrunkSlots) => {
-		const box = await trunkAfterPullRequests(2, lendTrunkSlots);
-		expect(box.alone).toEqual([1, 2]);
-		expect(box.busy).toEqual([1, 2]);
-		expect(box.freed).toEqual([2, 3]);
-		expect(box.labelOf(3)).toBe("hobo-trunk");
-	});
+	it.each([false, true])(
+		"admits a queued trunk job before any pull request when a slot frees",
+		async (lendTrunkSlots) => {
+			const box = await trunkAfterPullRequests(2, lendTrunkSlots);
+			expect(box.alone).toEqual([1, 2]);
+			expect(box.busy).toEqual([1, 2]);
+			expect(box.freed).toEqual([2, 3]);
+			expect(box.labelOf(3)).toBe("hobo-trunk");
+		},
+	);
 
 	async function expectFreshRunnerAfterSwap(label: "hobo" | "hobo-trunk") {
 		const store = await configuredStore(2);

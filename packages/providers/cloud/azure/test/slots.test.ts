@@ -197,26 +197,29 @@ const NO_ARG_FACTORIES = [
 ] as const;
 
 describe("Azure slot factories emit the documented triple", () => {
-	it.each(
-		NO_ARG_FACTORIES,
-	)("%s binds slot/profile/product without arguments", (_name, call, slot, profile, productId) => {
-		const binding = call();
-		expect(binding.slot).toBe(slot);
-		expect(binding.profile).toBe(profile);
-		expect(binding.productId).toBe(productId);
-	});
+	it.each(NO_ARG_FACTORIES)(
+		"%s binds slot/profile/product without arguments",
+		(_name, call, slot, profile, productId) => {
+			const binding = call();
+			expect(binding.slot).toBe(slot);
+			expect(binding.profile).toBe(profile);
+			expect(binding.productId).toBe(productId);
+		},
+	);
 
-	it.each(
-		NO_ARG_FACTORIES,
-	)("%s names a published capability profile", (_name, _call, _slot, profile) => {
-		expect(REAL_PROFILES).toContain(profile);
-	});
+	it.each(NO_ARG_FACTORIES)(
+		"%s names a published capability profile",
+		(_name, _call, _slot, profile) => {
+			expect(REAL_PROFILES).toContain(profile);
+		},
+	);
 
-	it.each(
-		NO_ARG_FACTORIES,
-	)("%s yields empty properties when called with no options", (_name, call) => {
-		expect(call().properties).toEqual({});
-	});
+	it.each(NO_ARG_FACTORIES)(
+		"%s yields empty properties when called with no options",
+		(_name, call) => {
+			expect(call().properties).toEqual({});
+		},
+	);
 
 	it("emits an azure-namespaced product id everywhere", () => {
 		for (const [, call] of NO_ARG_FACTORIES) {

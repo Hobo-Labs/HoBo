@@ -82,16 +82,19 @@ describe("every pattern on a hostile text", () => {
 		redactProviderText(text, 8 * MB);
 	};
 
-	it.each(
-		adversarial.map((entry) => [entry.name, entry] as const),
-	)("%s: a megabyte searched whole returns, and by default the window bounds the output", (_case, entry) => {
-		// Linearity is measured pattern by pattern below; this only catches a
-		// hang in the redactor around them.
-		const megabyte = entry.text(MB);
-		expect(megabyte.length).toBeGreaterThanOrEqual(MB);
-		expect(timed(() => searchedWhole(megabyte))).toBeLessThan(HANG_BACKSTOP_MS);
-		expect(redactProviderText(megabyte).length).toBeLessThanOrEqual(257);
-	});
+	it.each(adversarial.map((entry) => [entry.name, entry] as const))(
+		"%s: a megabyte searched whole returns, and by default the window bounds the output",
+		(_case, entry) => {
+			// Linearity is measured pattern by pattern below; this only catches a
+			// hang in the redactor around them.
+			const megabyte = entry.text(MB);
+			expect(megabyte.length).toBeGreaterThanOrEqual(MB);
+			expect(timed(() => searchedWhole(megabyte))).toBeLessThan(
+				HANG_BACKSTOP_MS,
+			);
+			expect(redactProviderText(megabyte).length).toBeLessThanOrEqual(257);
+		},
+	);
 
 	it(
 		"the whole redactor grows linearly on a mix of every shape",

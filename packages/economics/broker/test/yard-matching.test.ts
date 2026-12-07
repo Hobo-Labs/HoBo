@@ -129,18 +129,15 @@ describe("tenancy and readiness", () => {
 		);
 	});
 
-	it.each([
-		"registering",
-		"attesting",
-		"degraded",
-		"draining",
-		"offline",
-	])("rejects a yard whose status is %s", (status) => {
-		// SAFETY: assertion required at this I/O or test boundary.
-		expect(failuresFor(request(), yard({ status: status as never }))).toContain(
-			`status-${status}`,
-		);
-	});
+	it.each(["registering", "attesting", "degraded", "draining", "offline"])(
+		"rejects a yard whose status is %s",
+		(status) => {
+			// SAFETY: assertion required at this I/O or test boundary.
+			expect(
+				failuresFor(request(), yard({ status: status as never })),
+			).toContain(`status-${status}`);
+		},
+	);
 
 	it("reports no compatible yard when everything is unready", () => {
 		const decision = match(request(), [yard({ status: "draining" })]);
@@ -349,21 +346,21 @@ describe("bindle runtimes are soft for an undeclared yard", () => {
 		).toContain("bindle-runtime-missing:wasmtime");
 	});
 
-	it.each([
-		"runtime:wasmtime",
-		"wasmtime",
-	])("accepts the runtime declared as the capability %s", (capability) => {
-		expect(
-			failuresFor(
-				request(),
-				yard({
-					layout: layout({ componentHosts: ["jvm"] }),
-					capabilities: [capability],
-				}),
-				{ bindleRuntimes: ["wasmtime"] },
-			),
-		).toEqual([]);
-	});
+	it.each(["runtime:wasmtime", "wasmtime"])(
+		"accepts the runtime declared as the capability %s",
+		(capability) => {
+			expect(
+				failuresFor(
+					request(),
+					yard({
+						layout: layout({ componentHosts: ["jvm"] }),
+						capabilities: [capability],
+					}),
+					{ bindleRuntimes: ["wasmtime"] },
+				),
+			).toEqual([]);
+		},
+	);
 });
 
 describe("property matching", () => {

@@ -313,37 +313,40 @@ describe("account-owned Neon PostgreSQL", () => {
 	it.each([
 		{ unavailable_project_ids: ["careful-river-12345678"] },
 		{ pagination: "invalid" },
-	])("refuses an incomplete project inventory before planning or creation", async (extra) => {
-		const f = fixture();
-		const transport: HttpTransport = async (call) => {
-			if (
-				call.method === "GET" &&
-				new URL(call.url).pathname === "/api/v2/projects"
-			)
-				return {
-					status: 200,
-					headers: {},
-					body: JSON.stringify({ projects: [], ...extra }),
-				};
-			return f.transport(call);
-		};
-		await expect(
-			observeNeonManagedPreflight({
-				providerAccountId: ORG,
-				credentialRef: request.credentialRef,
-				resolveCredential: f.options.resolveCredential,
-				transport,
-				clock: () => NOW,
-			}),
-		).rejects.toThrow("inventory");
-		await expect(
-			createNeonManagedPostgresResolver(f.options).reconcile(
-				request,
-				transport,
-			),
-		).rejects.toThrow("inventory");
-		expect(f.stats().posts).toBe(0);
-	});
+	])(
+		"refuses an incomplete project inventory before planning or creation",
+		async (extra) => {
+			const f = fixture();
+			const transport: HttpTransport = async (call) => {
+				if (
+					call.method === "GET" &&
+					new URL(call.url).pathname === "/api/v2/projects"
+				)
+					return {
+						status: 200,
+						headers: {},
+						body: JSON.stringify({ projects: [], ...extra }),
+					};
+				return f.transport(call);
+			};
+			await expect(
+				observeNeonManagedPreflight({
+					providerAccountId: ORG,
+					credentialRef: request.credentialRef,
+					resolveCredential: f.options.resolveCredential,
+					transport,
+					clock: () => NOW,
+				}),
+			).rejects.toThrow("inventory");
+			await expect(
+				createNeonManagedPostgresResolver(f.options).reconcile(
+					request,
+					transport,
+				),
+			).rejects.toThrow("inventory");
+			expect(f.stats().posts).toBe(0);
+		},
+	);
 	it("refuses a repository that has not declared the migrated logical namespace", () => {
 		const f = fixture();
 		Reflect.deleteProperty(f.options.repository, "identityNamespace");
@@ -548,30 +551,33 @@ describe("account-owned Neon PostgreSQL", () => {
 	it.each([
 		["%FF", "fake-value"],
 		["hobo_journal_owner", "%FF"],
-	])("rejects malformed credential encoding without probing or storing it", async (username, password) => {
-		const f = fixture();
-		const transport: HttpTransport = async (call) => {
-			if (new URL(call.url).pathname.endsWith("/connection_uri"))
-				return {
-					status: 200,
-					headers: {},
-					body: JSON.stringify({
-						uri: `postgresql://${username}:${password}@ep-ready.us-east-1.aws.neon.tech/hobo_journal?sslmode=require&channel_binding=require`,
-					}),
-				};
-			return f.transport(call);
-		};
-		await expect(
-			createNeonManagedPostgresResolver(f.options).reconcile(
-				request,
-				transport,
-			),
-		).rejects.toMatchObject({
-			code: "RESOLVER_PROVIDER_REJECTED",
-			message: "Neon database credential is invalid",
-		});
-		expect(f.stats()).toMatchObject({ secretWrites: 0, probes: 0 });
-	});
+	])(
+		"rejects malformed credential encoding without probing or storing it",
+		async (username, password) => {
+			const f = fixture();
+			const transport: HttpTransport = async (call) => {
+				if (new URL(call.url).pathname.endsWith("/connection_uri"))
+					return {
+						status: 200,
+						headers: {},
+						body: JSON.stringify({
+							uri: `postgresql://${username}:${password}@ep-ready.us-east-1.aws.neon.tech/hobo_journal?sslmode=require&channel_binding=require`,
+						}),
+					};
+				return f.transport(call);
+			};
+			await expect(
+				createNeonManagedPostgresResolver(f.options).reconcile(
+					request,
+					transport,
+				),
+			).rejects.toMatchObject({
+				code: "RESOLVER_PROVIDER_REJECTED",
+				message: "Neon database credential is invalid",
+			});
+			expect(f.stats()).toMatchObject({ secretWrites: 0, probes: 0 });
+		},
+	);
 
 	it("does not recreate missing or changed custody on a read", async () => {
 		const f = fixture(),

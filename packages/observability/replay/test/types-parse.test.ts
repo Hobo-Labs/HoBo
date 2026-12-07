@@ -114,14 +114,12 @@ describe("parsePrivacyPolicy", () => {
 		});
 	});
 
-	it.each([
-		null,
-		undefined,
-		"policy",
-		7,
-	])("rejects the non-object %s", (raw) => {
-		expect(() => parsePrivacyPolicy(raw)).toThrow(ReplayParseError);
-	});
+	it.each([null, undefined, "policy", 7])(
+		"rejects the non-object %s",
+		(raw) => {
+			expect(() => parsePrivacyPolicy(raw)).toThrow(ReplayParseError);
+		},
+	);
 
 	it.each([
 		["maskInputs", "mask_inputs"],
@@ -353,14 +351,12 @@ describe("parseSessionRecord", () => {
 		});
 	});
 
-	it.each([
-		null,
-		undefined,
-		"record",
-		7,
-	])("rejects the non-object %s", (raw) => {
-		expect(() => parseSessionRecord(raw)).toThrow(ReplayParseError);
-	});
+	it.each([null, undefined, "record", 7])(
+		"rejects the non-object %s",
+		(raw) => {
+			expect(() => parseSessionRecord(raw)).toThrow(ReplayParseError);
+		},
+	);
 
 	it("requires an id", () => {
 		expect(() => parseSessionRecord({ startedAt: "t" })).toThrow(
@@ -385,14 +381,12 @@ describe("parseSessionRecord", () => {
 		).toBe("2026-01-01T00:00:00Z");
 	});
 
-	it.each([
-		"recording",
-		"ended",
-		"retained",
-		"erased",
-	])("accepts the status %s", (status) => {
-		expect(parseSessionRecord(record({ status })).status).toBe(status);
-	});
+	it.each(["recording", "ended", "retained", "erased"])(
+		"accepts the status %s",
+		(status) => {
+			expect(parseSessionRecord(record({ status })).status).toBe(status);
+		},
+	);
 
 	it("rejects an unknown status", () => {
 		// "erased" is a retention state with legal meaning; an unrecognised

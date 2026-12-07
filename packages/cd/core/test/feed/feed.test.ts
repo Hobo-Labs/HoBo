@@ -60,56 +60,56 @@ function must<T>(outcome: Outcome<T>): T {
 const signal = () => new AbortController().signal;
 
 describe("feed backend failures", () => {
-	it.each([
-		"dpop-url-mismatch",
-		"unknown",
-	] as const)("normalizes %s authentication refusals from the enrollment port", async (kind) => {
-		const station = await createStation();
-		const marker = "synthetic-private-enrollment.invalid";
-		const handler = createDeliveryFeedHandler({
-			store: station.store,
-			tenant: TENANT,
-			now: station.clock.now,
-			desired: station.desired,
-			enrollment: {
-				...station.enrollment,
-				verify: async () => ({
-					ok: false,
-					reasons: [
-						create(ReasonRecordSchema, {
-							code: kind === "unknown" ? marker : kind,
-							message: marker,
-							remediation: marker,
-							subject: marker,
-						}),
-					],
-				}),
-			},
-			artifacts: station.artifacts,
-			posture: createFakePosture([]),
-			inventory: station.inventory,
-			topology: createFakeTopology(station.camps, []),
-			telemetry: station.telemetry,
-		});
-		const response = await handler.handle(
-			{
-				method: "POST",
-				path: "/v1/cd/leases",
-				headers: {},
-				body: new TextEncoder().encode("{}"),
-			},
-			signal(),
-		);
-		if (!(response.body instanceof Uint8Array))
-			throw new Error("fixture refusal missing");
-		const body = new TextDecoder().decode(response.body);
-		expect(response.status).toBe(kind === "unknown" ? 503 : 401);
-		expect(JSON.parse(body).reasons[0].code).toBe(
-			kind === "unknown" ? "store-unavailable" : kind,
-		);
-		expect(body).not.toContain(marker);
-		expect(JSON.stringify(station.telemetry.points)).not.toContain(marker);
-	});
+	it.each(["dpop-url-mismatch", "unknown"] as const)(
+		"normalizes %s authentication refusals from the enrollment port",
+		async (kind) => {
+			const station = await createStation();
+			const marker = "synthetic-private-enrollment.invalid";
+			const handler = createDeliveryFeedHandler({
+				store: station.store,
+				tenant: TENANT,
+				now: station.clock.now,
+				desired: station.desired,
+				enrollment: {
+					...station.enrollment,
+					verify: async () => ({
+						ok: false,
+						reasons: [
+							create(ReasonRecordSchema, {
+								code: kind === "unknown" ? marker : kind,
+								message: marker,
+								remediation: marker,
+								subject: marker,
+							}),
+						],
+					}),
+				},
+				artifacts: station.artifacts,
+				posture: createFakePosture([]),
+				inventory: station.inventory,
+				topology: createFakeTopology(station.camps, []),
+				telemetry: station.telemetry,
+			});
+			const response = await handler.handle(
+				{
+					method: "POST",
+					path: "/v1/cd/leases",
+					headers: {},
+					body: new TextEncoder().encode("{}"),
+				},
+				signal(),
+			);
+			if (!(response.body instanceof Uint8Array))
+				throw new Error("fixture refusal missing");
+			const body = new TextDecoder().decode(response.body);
+			expect(response.status).toBe(kind === "unknown" ? 503 : 401);
+			expect(JSON.parse(body).reasons[0].code).toBe(
+				kind === "unknown" ? "store-unavailable" : kind,
+			);
+			expect(body).not.toContain(marker);
+			expect(JSON.stringify(station.telemetry.points)).not.toContain(marker);
+		},
+	);
 
 	it("returns bounded authentication refusals without proof fields", async () => {
 		const station = await createStation();
@@ -239,58 +239,58 @@ describe("feed backend failures", () => {
 		expect(JSON.stringify(station.telemetry.points)).not.toContain(marker);
 	});
 
-	it.each([
-		"claim",
-		"renew",
-		"report",
-		"checkpoint",
-	] as const)("redacts a %s journal refusal", async (phase) => {
-		const station = await createStation();
-		const { reconcilerId } = await provisionAgent(station);
-		const journal = createFeedJournal({
-			store: station.store,
-			tenant: "fixture",
-		});
-		const request = {
-			reconcilerId,
-			campId: camp("eu-1"),
-			holderId: "host-a",
-			ttlMs: 30_000,
-		};
-		const first = must(await journal.claim(request));
-		const marker = "synthetic-private-journal.invalid";
-		const fail = async () => {
-			throw new Error(marker);
-		};
-		let result: Awaited<
-			ReturnType<(typeof journal)["claim" | "renew" | "checkpoint" | "report"]>
-		>;
-		if (phase === "claim") {
-			station.store.claimSubscription = fail;
-			result = await journal.claim(request);
-		} else if (phase === "renew") {
-			station.store.renewSubscription = fail;
-			result = await journal.renew(first);
-		} else if (phase === "checkpoint") {
-			station.store.commitCheckpoint = fail;
-			result = await journal.checkpoint(first, 1n as never);
-		} else {
-			const set = await station.desired.publish(
-				"eu-1",
-				resolvedFor("eu-1", ["api"]),
+	it.each(["claim", "renew", "report", "checkpoint"] as const)(
+		"redacts a %s journal refusal",
+		async (phase) => {
+			const station = await createStation();
+			const { reconcilerId } = await provisionAgent(station);
+			const journal = createFeedJournal({
+				store: station.store,
+				tenant: "fixture",
+			});
+			const request = {
+				reconcilerId,
+				campId: camp("eu-1"),
+				holderId: "host-a",
+				ttlMs: 30_000,
+			};
+			const first = must(await journal.claim(request));
+			const marker = "synthetic-private-journal.invalid";
+			const fail = async () => {
+				throw new Error(marker);
+			};
+			let result: Awaited<
+				ReturnType<
+					(typeof journal)["claim" | "renew" | "checkpoint" | "report"]
+				>
+			>;
+			if (phase === "claim") {
+				station.store.claimSubscription = fail;
+				result = await journal.claim(request);
+			} else if (phase === "renew") {
+				station.store.renewSubscription = fail;
+				result = await journal.renew(first);
+			} else if (phase === "checkpoint") {
+				station.store.commitCheckpoint = fail;
+				result = await journal.checkpoint(first, 1n as never);
+			} else {
+				const set = await station.desired.publish(
+					"eu-1",
+					resolvedFor("eu-1", ["api"]),
+				);
+				station.store.append = fail;
+				result = await journal.report(
+					first,
+					observation(first, set, ReconcileStatus.BLOCKED),
+				);
+			}
+			expect(result.ok ? "ok" : result.reasons[0]?.code).toBe(
+				"store-unavailable",
 			);
-			station.store.append = fail;
-			result = await journal.report(
-				first,
-				observation(first, set, ReconcileStatus.BLOCKED),
-			);
-		}
-		expect(result.ok ? "ok" : result.reasons[0]?.code).toBe(
-			"store-unavailable",
-		);
-		if (!result.ok) expect(result.reasons[0]?.remediation).toBeTruthy();
-		expect(JSON.stringify(result)).not.toContain(marker);
-	});
+			if (!result.ok) expect(result.reasons[0]?.remediation).toBeTruthy();
+			expect(JSON.stringify(result)).not.toContain(marker);
+		},
+	);
 
 	it("redacts a journal claim failure in the authenticated feed response", async () => {
 		const station = await createStation();
@@ -314,68 +314,70 @@ describe("feed backend failures", () => {
 		);
 	});
 
-	it.each([
-		"read",
-		"cleanup",
-	] as const)("redacts a feed stream %s failure for a direct handler host", async (phase) => {
-		const station = await createStation();
-		const { device, transport, reconcilerId } = await provisionAgent(station);
-		must(
-			await transport.claim({
-				reconcilerId,
-				campId: camp("eu-1"),
-				holderId: "host-a",
-				ttlMs: 30_000,
-			}),
-		);
-		const authorization =
-			station.exchanges.at(-1)?.request.headers.authorization;
-		if (!authorization?.startsWith("DPoP "))
-			throw new Error("fixture SVID missing");
-		const accessToken = authorization.slice(5);
-		const proof = await device.proof(
-			"GET",
-			`${BASE_URL}/v1/cd/feed`,
-			accessToken,
-		);
-		station.desired.changes = () => ({
-			[Symbol.asyncIterator]: () => ({
-				async next(): Promise<IteratorResult<DesiredStateChange>> {
-					if (phase === "read")
-						throw new Error("synthetic-private-journal.invalid");
-					return { done: true, value: undefined };
+	it.each(["read", "cleanup"] as const)(
+		"redacts a feed stream %s failure for a direct handler host",
+		async (phase) => {
+			const station = await createStation();
+			const { device, transport, reconcilerId } = await provisionAgent(station);
+			must(
+				await transport.claim({
+					reconcilerId,
+					campId: camp("eu-1"),
+					holderId: "host-a",
+					ttlMs: 30_000,
+				}),
+			);
+			const authorization =
+				station.exchanges.at(-1)?.request.headers.authorization;
+			if (!authorization?.startsWith("DPoP "))
+				throw new Error("fixture SVID missing");
+			const accessToken = authorization.slice(5);
+			const proof = await device.proof(
+				"GET",
+				`${BASE_URL}/v1/cd/feed`,
+				accessToken,
+			);
+			station.desired.changes = () => ({
+				[Symbol.asyncIterator]: () => ({
+					async next(): Promise<IteratorResult<DesiredStateChange>> {
+						if (phase === "read")
+							throw new Error("synthetic-private-journal.invalid");
+						return { done: true, value: undefined };
+					},
+					async return(): Promise<IteratorResult<DesiredStateChange>> {
+						if (phase === "cleanup")
+							throw new Error("synthetic-private-journal.invalid");
+						return { done: true, value: undefined };
+					},
+				}),
+			});
+			const response = await station.handler.handle(
+				{
+					method: "GET",
+					path: "/v1/cd/feed?camp=eu-1",
+					headers: { authorization, dpop: proof },
 				},
-				async return(): Promise<IteratorResult<DesiredStateChange>> {
-					if (phase === "cleanup")
-						throw new Error("synthetic-private-journal.invalid");
-					return { done: true, value: undefined };
-				},
-			}),
-		});
-		const response = await station.handler.handle(
-			{
-				method: "GET",
-				path: "/v1/cd/feed?camp=eu-1",
-				headers: { authorization, dpop: proof },
-			},
-			signal(),
-		);
-		expect(response.status).toBe(200);
-		if (response.body instanceof Uint8Array)
-			throw new Error("fixture stream missing");
-		let failure: Error | undefined;
-		let wire = "";
-		try {
-			for await (const chunk of response.body)
-				wire += new TextDecoder().decode(chunk);
-		} catch (error) {
-			if (error instanceof Error) failure = error;
-		}
-		expect(failure?.message).toBe("The CD delivery feed stream failed.");
-		expect(String(failure)).not.toContain("synthetic-private-journal.invalid");
-		expect(wire).not.toContain("synthetic-private-journal.invalid");
-		expect(wire).not.toContain("event: end");
-	});
+				signal(),
+			);
+			expect(response.status).toBe(200);
+			if (response.body instanceof Uint8Array)
+				throw new Error("fixture stream missing");
+			let failure: Error | undefined;
+			let wire = "";
+			try {
+				for await (const chunk of response.body)
+					wire += new TextDecoder().decode(chunk);
+			} catch (error) {
+				if (error instanceof Error) failure = error;
+			}
+			expect(failure?.message).toBe("The CD delivery feed stream failed.");
+			expect(String(failure)).not.toContain(
+				"synthetic-private-journal.invalid",
+			);
+			expect(wire).not.toContain("synthetic-private-journal.invalid");
+			expect(wire).not.toContain("event: end");
+		},
+	);
 
 	it("bounds stuck stream cleanup without a success end frame", async () => {
 		const station = await createStation();
@@ -444,87 +446,87 @@ describe("feed backend failures", () => {
 		}
 	});
 
-	it.each([
-		"closed",
-		"stuck",
-	] as const)("starts %s iterator cleanup immediately when a long poll is cancelled", async (cleanup) => {
-		const station = await createStation({
-			heartbeatMs: 60_000,
-			longPollMs: 120_000,
-		});
-		const { device, transport, reconcilerId } = await provisionAgent(station);
-		must(
-			await transport.claim({
-				reconcilerId,
-				campId: camp("eu-1"),
-				holderId: "host-a",
-				ttlMs: 30_000,
-			}),
-		);
-		const authorization =
-			station.exchanges.at(-1)?.request.headers.authorization;
-		if (!authorization?.startsWith("DPoP "))
-			throw new Error("fixture SVID missing");
-		const proof = await device.proof(
-			"GET",
-			`${BASE_URL}/v1/cd/feed`,
-			authorization.slice(5),
-		);
-		let nextStarted = () => {};
-		const reading = new Promise<void>((resolve) => {
-			nextStarted = resolve;
-		});
-		let cleanupStarted = false;
-		station.desired.changes = () => ({
-			[Symbol.asyncIterator]: () => ({
-				async next(): Promise<IteratorResult<DesiredStateChange>> {
-					nextStarted();
-					return new Promise(() => {});
-				},
-				async return(): Promise<IteratorResult<DesiredStateChange>> {
-					cleanupStarted = true;
-					if (cleanup === "stuck") return new Promise(() => {});
-					return { done: true, value: undefined };
-				},
-			}),
-		});
-		const controller = new AbortController();
-		const response = await station.handler.handle(
-			{
-				method: "GET",
-				path: "/v1/cd/feed?camp=eu-1",
-				headers: { authorization, dpop: proof },
-			},
-			controller.signal,
-		);
-		const body = response.body;
-		if (body instanceof Uint8Array) throw new Error("fixture stream missing");
-		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-		try {
-			let result: IteratorResult<Uint8Array> | undefined;
-			let failure: Error | undefined;
-			const processing = body[Symbol.asyncIterator]()
-				.next()
-				.then(
-					(value) => {
-						result = value;
+	it.each(["closed", "stuck"] as const)(
+		"starts %s iterator cleanup immediately when a long poll is cancelled",
+		async (cleanup) => {
+			const station = await createStation({
+				heartbeatMs: 60_000,
+				longPollMs: 120_000,
+			});
+			const { device, transport, reconcilerId } = await provisionAgent(station);
+			must(
+				await transport.claim({
+					reconcilerId,
+					campId: camp("eu-1"),
+					holderId: "host-a",
+					ttlMs: 30_000,
+				}),
+			);
+			const authorization =
+				station.exchanges.at(-1)?.request.headers.authorization;
+			if (!authorization?.startsWith("DPoP "))
+				throw new Error("fixture SVID missing");
+			const proof = await device.proof(
+				"GET",
+				`${BASE_URL}/v1/cd/feed`,
+				authorization.slice(5),
+			);
+			let nextStarted = () => {};
+			const reading = new Promise<void>((resolve) => {
+				nextStarted = resolve;
+			});
+			let cleanupStarted = false;
+			station.desired.changes = () => ({
+				[Symbol.asyncIterator]: () => ({
+					async next(): Promise<IteratorResult<DesiredStateChange>> {
+						nextStarted();
+						return new Promise(() => {});
 					},
-					(error) => {
-						if (error instanceof Error) failure = error;
+					async return(): Promise<IteratorResult<DesiredStateChange>> {
+						cleanupStarted = true;
+						if (cleanup === "stuck") return new Promise(() => {});
+						return { done: true, value: undefined };
 					},
-				);
-			await reading;
-			controller.abort();
-			await vi.advanceTimersByTimeAsync(5_001);
-			expect(cleanupStarted).toBe(true);
-			if (cleanup === "stuck")
-				expect(failure?.message).toBe("The CD delivery feed stream failed.");
-			else expect(result).toEqual({ value: undefined, done: true });
-			await processing;
-		} finally {
-			vi.useRealTimers();
-		}
-	});
+				}),
+			});
+			const controller = new AbortController();
+			const response = await station.handler.handle(
+				{
+					method: "GET",
+					path: "/v1/cd/feed?camp=eu-1",
+					headers: { authorization, dpop: proof },
+				},
+				controller.signal,
+			);
+			const body = response.body;
+			if (body instanceof Uint8Array) throw new Error("fixture stream missing");
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			try {
+				let result: IteratorResult<Uint8Array> | undefined;
+				let failure: Error | undefined;
+				const processing = body[Symbol.asyncIterator]()
+					.next()
+					.then(
+						(value) => {
+							result = value;
+						},
+						(error) => {
+							if (error instanceof Error) failure = error;
+						},
+					);
+				await reading;
+				controller.abort();
+				await vi.advanceTimersByTimeAsync(5_001);
+				expect(cleanupStarted).toBe(true);
+				if (cleanup === "stuck")
+					expect(failure?.message).toBe("The CD delivery feed stream failed.");
+				else expect(result).toEqual({ value: undefined, done: true });
+				await processing;
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
 
 	it("keeps synchronous telemetry failures advisory", async () => {
 		const station = await createStation();

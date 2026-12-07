@@ -138,29 +138,32 @@ it.each([
 	"commit",
 	"extra-body",
 	"redirect-policy",
-])("the Pact broker rejects %s drift independently of client error handling", async (mutation) => {
-	const broker = createAdoPactBroker(["queue pinned pipeline once"]);
-	const interaction = adoPact.interactions.find(
-		(row) => row.description === "queue pinned pipeline once",
-	);
-	if (!interaction?.request.headers)
-		throw new Error("missing queue Pact headers");
-	let path = interaction.request.path;
-	let body = JSON.stringify(interaction.request.body);
-	if (mutation === "query")
-		path = path.replace("pipelineVersion=12", "pipelineVersion=13");
-	if (mutation === "commit")
-		body = body.replace("a".repeat(40), "b".repeat(40));
-	if (mutation === "extra-body")
-		body = body.replace('"resources":', '"previewRun":true,"resources":');
-	await expect(
-		broker.fetch(`https://dev.azure.com${path}`, {
-			method: mutation === "method" ? "PUT" : "POST",
-			headers: mutation === "headers" ? {} : interaction.request.headers,
-			body,
-			redirect: mutation === "redirect-policy" ? "follow" : "error",
-			signal: new AbortController().signal,
-		}),
-	).rejects.toThrow(/Pact request mismatch/);
-	expect(broker.failures).toHaveLength(1);
-});
+])(
+	"the Pact broker rejects %s drift independently of client error handling",
+	async (mutation) => {
+		const broker = createAdoPactBroker(["queue pinned pipeline once"]);
+		const interaction = adoPact.interactions.find(
+			(row) => row.description === "queue pinned pipeline once",
+		);
+		if (!interaction?.request.headers)
+			throw new Error("missing queue Pact headers");
+		let path = interaction.request.path;
+		let body = JSON.stringify(interaction.request.body);
+		if (mutation === "query")
+			path = path.replace("pipelineVersion=12", "pipelineVersion=13");
+		if (mutation === "commit")
+			body = body.replace("a".repeat(40), "b".repeat(40));
+		if (mutation === "extra-body")
+			body = body.replace('"resources":', '"previewRun":true,"resources":');
+		await expect(
+			broker.fetch(`https://dev.azure.com${path}`, {
+				method: mutation === "method" ? "PUT" : "POST",
+				headers: mutation === "headers" ? {} : interaction.request.headers,
+				body,
+				redirect: mutation === "redirect-policy" ? "follow" : "error",
+				signal: new AbortController().signal,
+			}),
+		).rejects.toThrow(/Pact request mismatch/);
+		expect(broker.failures).toHaveLength(1);
+	},
+);

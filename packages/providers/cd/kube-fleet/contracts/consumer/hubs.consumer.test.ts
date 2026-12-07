@@ -54,17 +54,20 @@ describe("OpenClusterManagementHub (consumer side of the pact)", () => {
 		["converged", ReconcileStatus.CONVERGED, undefined],
 		["blocked", ReconcileStatus.BLOCKED, "ocm-work-apply-failed"],
 		["converging", ReconcileStatus.CONVERGING, "ocm-work-not-applied"],
-	])("interprets the recorded %s work status", async (providerState, status, code) => {
-		const http = pactTransport(state(pact, providerState));
-		const record = await realizer(http).observe(input(), ctx);
-		expect(record.status).toBe(status);
-		expect(record.reasons[0]?.code).toBe(code);
-		expect(http.served()).toBe(1);
-		if (status === ReconcileStatus.CONVERGED)
-			expect(record.resources[0]?.attributes).toEqual({
-				"status.availableReplicas": "3",
-			});
-	});
+	])(
+		"interprets the recorded %s work status",
+		async (providerState, status, code) => {
+			const http = pactTransport(state(pact, providerState));
+			const record = await realizer(http).observe(input(), ctx);
+			expect(record.status).toBe(status);
+			expect(record.reasons[0]?.code).toBe(code);
+			expect(http.served()).toBe(1);
+			if (status === ReconcileStatus.CONVERGED)
+				expect(record.resources[0]?.attributes).toEqual({
+					"status.availableReplicas": "3",
+				});
+		},
+	);
 });
 
 describe("KarmadaControlPlane (consumer side of the pact)", () => {

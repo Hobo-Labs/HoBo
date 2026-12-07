@@ -490,28 +490,23 @@ describe("diagnoseFailure: tests", () => {
 		expect(diagnoseLog("Received: 2").kind).toBe("unclear");
 	});
 
-	it.each([
-		"0 failed",
-		"0 tests failed",
-		"PREFAIL x",
-		"fail fast",
-	])("does not take the log line %j for a test failure", (line) => {
-		expect(diagnoseLog(line).kind).toBe("unclear");
-	});
+	it.each(["0 failed", "0 tests failed", "PREFAIL x", "fail fast"])(
+		"does not take the log line %j for a test failure",
+		(line) => {
+			expect(diagnoseLog(line).kind).toBe("unclear");
+		},
+	);
 
-	it.each([
-		"Run pnpm test",
-		"Tests",
-		"Run pytest",
-		"Run vitest",
-		"e2e-test",
-	])("takes the step name %j for a test failure", (stepName) => {
-		expect(diagnoseLog("", stepName)).toMatchObject({
-			kind: "test",
-			rerun: "likely-fails",
-			evidence: [`step "${stepName}"`],
-		});
-	});
+	it.each(["Run pnpm test", "Tests", "Run pytest", "Run vitest", "e2e-test"])(
+		"takes the step name %j for a test failure",
+		(stepName) => {
+			expect(diagnoseLog("", stepName)).toMatchObject({
+				kind: "test",
+				rerun: "likely-fails",
+				evidence: [`step "${stepName}"`],
+			});
+		},
+	);
 
 	it("does not take a word that merely contains test for a test run", () => {
 		expect(diagnoseLog("", "Install latest deps").kind).toBe("unclear");

@@ -63,15 +63,12 @@ describe("parseCreditLedgerView", () => {
 		expect(parseCreditLedgerView(ledgerView()).seq).toBe(91);
 	});
 
-	it.each([
-		null,
-		undefined,
-		"view",
-		7,
-		[],
-	])("rejects the non-object %s", (raw) => {
-		expect(() => parseCreditLedgerView(raw)).toThrow(TypeError);
-	});
+	it.each([null, undefined, "view", 7, []])(
+		"rejects the non-object %s",
+		(raw) => {
+			expect(() => parseCreditLedgerView(raw)).toThrow(TypeError);
+		},
+	);
 
 	it("rejects a view with the wrong discriminator", () => {
 		expect(() =>
@@ -85,17 +82,14 @@ describe("parseCreditLedgerView", () => {
 		);
 	});
 
-	it.each([
-		-1,
-		1.5,
-		"91",
-		null,
-		undefined,
-	])("rejects the sequence %s", (seq) => {
-		expect(() => parseCreditLedgerView(ledgerView({ seq }))).toThrow(
-			/non-negative integer/u,
-		);
-	});
+	it.each([-1, 1.5, "91", null, undefined])(
+		"rejects the sequence %s",
+		(seq) => {
+			expect(() => parseCreditLedgerView(ledgerView({ seq }))).toThrow(
+				/non-negative integer/u,
+			);
+		},
+	);
 
 	it("accepts a zero sequence, which is a fresh ledger", () => {
 		expect(parseCreditLedgerView(ledgerView({ seq: 0 })).seq).toBe(0);
@@ -170,12 +164,12 @@ describe("decideDispatch refusals", () => {
 		expect(() => dispatch({ units })).toThrow(TypeError);
 	});
 
-	it.each([
-		undefined,
-		null,
-	])("defaults units to one for %s, since ?? treats null as absent", (units) => {
-		expect(dispatch({ units }).ok).toBe(true);
-	});
+	it.each([undefined, null])(
+		"defaults units to one for %s, since ?? treats null as absent",
+		(units) => {
+			expect(dispatch({ units }).ok).toBe(true);
+		},
+	);
 
 	it("defaults the objective to min-cost", () => {
 		expect(dispatch({ objective: undefined }).objective).toBe("min-cost");

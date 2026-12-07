@@ -695,33 +695,36 @@ describe("bounded Alchemy execution deadlines", () => {
 			1,
 			1,
 		],
-	] as const)("honors the absolute deadline after synchronous %s blocks the timer", async (phase, code, executionOutcome, effects, routeCalls) => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
-		const old = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(dir, "home");
-		try {
-			const f = fixture(dir, 1_200);
-			await f.provider.preview(program);
-			f.synchronousBlock(phase);
-			await expect(
-				f.provider.applyWithAdmission(program, "request"),
-			).rejects.toMatchObject({
-				code,
-				executionOutcome,
-				requiresReconciliation: true,
-			});
-			if (routeCalls) await f.completed.promise;
-			expect(f.observed()).toMatchObject({ effects, routeCalls });
-			if (routeCalls) expect(f.observed().outcomes).toEqual(["uncertain"]);
-			await expect(
-				f.provider.applyWithAdmission(program, "request"),
-			).rejects.toMatchObject({ requiresReconciliation: true });
-		} finally {
-			if (old === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = old;
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+	] as const)(
+		"honors the absolute deadline after synchronous %s blocks the timer",
+		async (phase, code, executionOutcome, effects, routeCalls) => {
+			const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
+			const old = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(dir, "home");
+			try {
+				const f = fixture(dir, 1_200);
+				await f.provider.preview(program);
+				f.synchronousBlock(phase);
+				await expect(
+					f.provider.applyWithAdmission(program, "request"),
+				).rejects.toMatchObject({
+					code,
+					executionOutcome,
+					requiresReconciliation: true,
+				});
+				if (routeCalls) await f.completed.promise;
+				expect(f.observed()).toMatchObject({ effects, routeCalls });
+				if (routeCalls) expect(f.observed().outcomes).toEqual(["uncertain"]);
+				await expect(
+					f.provider.applyWithAdmission(program, "request"),
+				).rejects.toMatchObject({ requiresReconciliation: true });
+			} finally {
+				if (old === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = old;
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("does not publish a pricing plan after its synchronous verifier overruns", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
@@ -775,41 +778,40 @@ describe("bounded Alchemy execution deadlines", () => {
 		}
 	});
 
-	it.each([
-		"throw",
-		"overrun",
-		"overrun-throw",
-	] as const)("does not publish a preview when financial assessment can %s", async (failure) => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
-		const old = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(dir, "home");
-		try {
-			const f = fixture(dir, 1_200);
-			await f.provider.preview(program);
-			if (failure === "throw" || failure === "overrun-throw")
-				f.failAssessment();
-			if (failure === "overrun" || failure === "overrun-throw")
-				f.synchronousBlock("assess");
-			const result = f.provider.preview(program);
-			if (failure === "throw")
-				await expect(result).rejects.toMatchObject({
-					code: "PRICING_ASSESSMENT_UNAVAILABLE",
-				});
-			else
-				await expect(result).rejects.toMatchObject({
-					code: "PREVIEW_DEADLINE_EXCEEDED",
-				});
-			f.synchronousBlock("none");
-			await expect(
-				f.provider.applyWithAdmission(program, "request"),
-			).rejects.toMatchObject({ code: "PREVIEW_REQUIRED" });
-			expect(f.observed()).toMatchObject({ admissions: 0, effects: 0 });
-		} finally {
-			if (old === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = old;
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+	it.each(["throw", "overrun", "overrun-throw"] as const)(
+		"does not publish a preview when financial assessment can %s",
+		async (failure) => {
+			const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
+			const old = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(dir, "home");
+			try {
+				const f = fixture(dir, 1_200);
+				await f.provider.preview(program);
+				if (failure === "throw" || failure === "overrun-throw")
+					f.failAssessment();
+				if (failure === "overrun" || failure === "overrun-throw")
+					f.synchronousBlock("assess");
+				const result = f.provider.preview(program);
+				if (failure === "throw")
+					await expect(result).rejects.toMatchObject({
+						code: "PRICING_ASSESSMENT_UNAVAILABLE",
+					});
+				else
+					await expect(result).rejects.toMatchObject({
+						code: "PREVIEW_DEADLINE_EXCEEDED",
+					});
+				f.synchronousBlock("none");
+				await expect(
+					f.provider.applyWithAdmission(program, "request"),
+				).rejects.toMatchObject({ code: "PREVIEW_REQUIRED" });
+				expect(f.observed()).toMatchObject({ admissions: 0, effects: 0 });
+			} finally {
+				if (old === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = old;
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 	it("captures program, expectation, and route permit before deferred work", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
 		const old = process.env.ALCHEMY_HOME;
@@ -1036,74 +1038,75 @@ describe("bounded Alchemy execution deadlines", () => {
 		}
 	});
 
-	it.each([
-		"preview",
-		"refresh",
-	] as const)("bounds a stalled ownership verifier during %s without planning later", async (operation) => {
-		timers();
-		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
-		const old = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(dir, "home");
-		try {
-			const f = fixture(dir);
-			f.block("ownership-plan-1");
-			const result = expect(
-				f.provider[operation](program),
-			).rejects.toMatchObject({
-				code:
-					operation === "preview"
-						? "PREVIEW_DEADLINE_EXCEEDED"
-						: "REFRESH_DEADLINE_EXCEEDED",
-				executionOutcome: "not-started",
-			});
-			await f.started.promise;
-			await expire();
-			await result;
-			f.gate.resolve();
-			await vi.advanceTimersByTimeAsync(1);
-			expect(f.observed()).toMatchObject({ plans: 0, effects: 0 });
-		} finally {
-			if (old === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = old;
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+	it.each(["preview", "refresh"] as const)(
+		"bounds a stalled ownership verifier during %s without planning later",
+		async (operation) => {
+			timers();
+			const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
+			const old = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(dir, "home");
+			try {
+				const f = fixture(dir);
+				f.block("ownership-plan-1");
+				const result = expect(
+					f.provider[operation](program),
+				).rejects.toMatchObject({
+					code:
+						operation === "preview"
+							? "PREVIEW_DEADLINE_EXCEEDED"
+							: "REFRESH_DEADLINE_EXCEEDED",
+					executionOutcome: "not-started",
+				});
+				await f.started.promise;
+				await expire();
+				await result;
+				f.gate.resolve();
+				await vi.advanceTimersByTimeAsync(1);
+				expect(f.observed()).toMatchObject({ plans: 0, effects: 0 });
+			} finally {
+				if (old === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = old;
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 
-	it.each([
-		"accept",
-		"reject",
-		"throw",
-	] as const)("does not run the final pricing state scan after late ownership %s", async (decision) => {
-		timers();
-		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
-		const old = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(dir, "home");
-		try {
-			const f = fixture(dir);
-			await f.provider.preview(program);
-			f.block("ownership-plan-2");
-			f.ownershipResult(decision);
-			const result = expect(f.provider.preview(program)).rejects.toMatchObject({
-				code: "PREVIEW_DEADLINE_EXCEEDED",
-				executionOutcome: "not-started",
-			});
-			await f.started.promise;
-			const before = f.observed().stateReads;
-			await expire();
-			await result;
-			f.gate.resolve();
-			await vi.advanceTimersByTimeAsync(1);
-			expect(f.observed().stateReads).toBe(before);
-			await expect(
-				f.provider.applyWithAdmission(program, "request"),
-			).rejects.toMatchObject({ code: "PREVIEW_REQUIRED" });
-			expect(f.observed().effects).toBe(0);
-		} finally {
-			if (old === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = old;
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+	it.each(["accept", "reject", "throw"] as const)(
+		"does not run the final pricing state scan after late ownership %s",
+		async (decision) => {
+			timers();
+			const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
+			const old = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(dir, "home");
+			try {
+				const f = fixture(dir);
+				await f.provider.preview(program);
+				f.block("ownership-plan-2");
+				f.ownershipResult(decision);
+				const result = expect(
+					f.provider.preview(program),
+				).rejects.toMatchObject({
+					code: "PREVIEW_DEADLINE_EXCEEDED",
+					executionOutcome: "not-started",
+				});
+				await f.started.promise;
+				const before = f.observed().stateReads;
+				await expire();
+				await result;
+				f.gate.resolve();
+				await vi.advanceTimersByTimeAsync(1);
+				expect(f.observed().stateReads).toBe(before);
+				await expect(
+					f.provider.applyWithAdmission(program, "request"),
+				).rejects.toMatchObject({ code: "PREVIEW_REQUIRED" });
+				expect(f.observed().effects).toBe(0);
+			} finally {
+				if (old === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = old;
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it.each([
 		[
@@ -1129,116 +1132,116 @@ describe("bounded Alchemy execution deadlines", () => {
 			1,
 			1,
 		],
-	] as const)("latches a late %s ownership decision", async (phase, code, executionOutcome, effects, routeCalls) => {
-		timers();
-		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
-		const old = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(dir, "home");
-		try {
-			const f = fixture(dir);
-			await f.provider.preview(program);
-			f.block(phase);
-			const result = expect(
-				f.provider.applyWithAdmission(program, "request"),
-			).rejects.toMatchObject({
-				code,
-				executionOutcome,
-				requiresReconciliation: true,
-			});
-			await f.started.promise;
-			await expire();
-			await result;
-			f.gate.resolve();
-			if (routeCalls) await f.completed.promise;
-			else await vi.advanceTimersByTimeAsync(1);
-			expect(f.observed()).toMatchObject({ effects, routeCalls, denials: 0 });
-			if (routeCalls) expect(f.observed().outcomes).toEqual(["uncertain"]);
-			await expect(
-				f.provider.applyWithAdmission(program, "request"),
-			).rejects.toMatchObject({ requiresReconciliation: true });
-		} finally {
-			if (old === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = old;
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+	] as const)(
+		"latches a late %s ownership decision",
+		async (phase, code, executionOutcome, effects, routeCalls) => {
+			timers();
+			const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
+			const old = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(dir, "home");
+			try {
+				const f = fixture(dir);
+				await f.provider.preview(program);
+				f.block(phase);
+				const result = expect(
+					f.provider.applyWithAdmission(program, "request"),
+				).rejects.toMatchObject({
+					code,
+					executionOutcome,
+					requiresReconciliation: true,
+				});
+				await f.started.promise;
+				await expire();
+				await result;
+				f.gate.resolve();
+				if (routeCalls) await f.completed.promise;
+				else await vi.advanceTimersByTimeAsync(1);
+				expect(f.observed()).toMatchObject({ effects, routeCalls, denials: 0 });
+				if (routeCalls) expect(f.observed().outcomes).toEqual(["uncertain"]);
+				await expect(
+					f.provider.applyWithAdmission(program, "request"),
+				).rejects.toMatchObject({ requiresReconciliation: true });
+			} finally {
+				if (old === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = old;
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 
-	it.each([
-		"accept",
-		"reject",
-		"throw",
-	] as const)("never starts a provider when a timed-out final ownership verifier later returns %s", async (decision) => {
-		timers();
-		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
-		const old = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(dir, "home");
-		try {
-			const f = fixture(dir);
-			await f.provider.preview(program);
-			f.block("ownership-apply");
-			f.ownershipResult(decision);
-			const operation = f.provider.applyWithAdmission(program, "request");
-			await waitForPhase(f.started.promise, operation);
-			await expire();
-			await expect(operation).rejects.toMatchObject({
-				code: "EXECUTION_DEADLINE_AFTER_ADMISSION",
-				requiresReconciliation: true,
-			});
-			f.gate.resolve();
-			await f.completed.promise;
-			expect(f.observed()).toMatchObject({
-				effects: 0,
-				denials: 0,
-				outcomes: ["uncertain"],
-			});
-		} finally {
-			if (old === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = old;
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+	it.each(["accept", "reject", "throw"] as const)(
+		"never starts a provider when a timed-out final ownership verifier later returns %s",
+		async (decision) => {
+			timers();
+			const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
+			const old = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(dir, "home");
+			try {
+				const f = fixture(dir);
+				await f.provider.preview(program);
+				f.block("ownership-apply");
+				f.ownershipResult(decision);
+				const operation = f.provider.applyWithAdmission(program, "request");
+				await waitForPhase(f.started.promise, operation);
+				await expire();
+				await expect(operation).rejects.toMatchObject({
+					code: "EXECUTION_DEADLINE_AFTER_ADMISSION",
+					requiresReconciliation: true,
+				});
+				f.gate.resolve();
+				await f.completed.promise;
+				expect(f.observed()).toMatchObject({
+					effects: 0,
+					denials: 0,
+					outcomes: ["uncertain"],
+				});
+			} finally {
+				if (old === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = old;
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 
-	it.each([
-		"resolve",
-		"route",
-		"verify",
-		"consume",
-	] as const)("stops a late %s callback before admission or provider work", async (phase) => {
-		timers();
-		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
-		const old = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(dir, "home");
-		try {
-			const f = fixture(dir);
-			await f.provider.preview(program);
-			f.block(phase);
-			const outcome = expect(
-				f.provider.applyWithAdmission(program, "request"),
-			).rejects.toMatchObject({
-				code:
-					phase === "resolve"
-						? "EXECUTION_DEADLINE_BEFORE_ROUTE"
-						: "ROUTE_DEADLINE_UNKNOWN",
-				executionOutcome: "not-started",
-				requiresReconciliation: true,
-			});
-			await f.started.promise;
-			await expire();
-			await outcome;
-			f.gate.resolve();
-			await vi.advanceTimersByTimeAsync(1);
-			if (phase !== "resolve") await f.completed.promise;
-			expect(f.observed().admissions).toBe(0);
-			expect(f.observed().effects).toBe(0);
-			await expect(
-				f.provider.applyWithAdmission(program, "request"),
-			).rejects.toMatchObject({ requiresReconciliation: true });
-		} finally {
-			if (old === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = old;
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+	it.each(["resolve", "route", "verify", "consume"] as const)(
+		"stops a late %s callback before admission or provider work",
+		async (phase) => {
+			timers();
+			const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
+			const old = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(dir, "home");
+			try {
+				const f = fixture(dir);
+				await f.provider.preview(program);
+				f.block(phase);
+				const outcome = expect(
+					f.provider.applyWithAdmission(program, "request"),
+				).rejects.toMatchObject({
+					code:
+						phase === "resolve"
+							? "EXECUTION_DEADLINE_BEFORE_ROUTE"
+							: "ROUTE_DEADLINE_UNKNOWN",
+					executionOutcome: "not-started",
+					requiresReconciliation: true,
+				});
+				await f.started.promise;
+				await expire();
+				await outcome;
+				f.gate.resolve();
+				await vi.advanceTimersByTimeAsync(1);
+				if (phase !== "resolve") await f.completed.promise;
+				expect(f.observed().admissions).toBe(0);
+				expect(f.observed().effects).toBe(0);
+				await expect(
+					f.provider.applyWithAdmission(program, "request"),
+				).rejects.toMatchObject({ requiresReconciliation: true });
+			} finally {
+				if (old === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = old;
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 	it("treats a late admission as uncertain and never starts the provider", async () => {
 		timers();
 		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
@@ -1493,13 +1496,18 @@ describe("bounded Alchemy execution deadlines", () => {
 		Number.POSITIVE_INFINITY,
 		null,
 		"50",
-	])("rejects an invalid deadline %s before executing stack code", (timeout) => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
-		try {
-			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: exercise untyped JavaScript options crossing the public boundary.
-			expect(() => fixture(dir, timeout as number)).toThrow("DEADLINE_INVALID");
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+	])(
+		"rejects an invalid deadline %s before executing stack code",
+		(timeout) => {
+			const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
+			try {
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: exercise untyped JavaScript options crossing the public boundary.
+				expect(() => fixture(dir, timeout as number)).toThrow(
+					"DEADLINE_INVALID",
+				);
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 });

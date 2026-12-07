@@ -71,7 +71,10 @@ describe("the long-token profile, through this caller", () => {
 	it.each([
 		["Bearer abcd\u0007SECRCTL3 ok", "SECRCTL3"],
 		["token=abcd\u0000SECRCTL2tail", "SECRCTL2"],
-	])("reads a credential on through a control character: %j", (text, marker) => {
-		expect(redactAzureText(text, LONG)).not.toContain(marker);
-	});
+	])(
+		"reads a credential on through a control character: %j",
+		(text, marker) => {
+			expect(redactAzureText(text, LONG)).not.toContain(marker);
+		},
+	);
 });

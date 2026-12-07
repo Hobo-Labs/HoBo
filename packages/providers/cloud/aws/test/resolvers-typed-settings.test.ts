@@ -110,33 +110,34 @@ const SETTINGS: readonly (readonly [
 ];
 
 describe("a desired setting of the wrong type", () => {
-	it.each(
-		SETTINGS,
-	)("%s desired.%s = %o is refused by read, reconcile and delete, before any call", async (productId, key, value, type) => {
-		const calls: TransportRequest[] = [];
-		const transport: HttpTransport = async (request) => {
-			calls.push(request);
-			throw new Error("no call may be made");
-		};
-		const resolver = resolverFor(productId);
-		const request = requestFor(productId, { [key]: value });
+	it.each(SETTINGS)(
+		"%s desired.%s = %o is refused by read, reconcile and delete, before any call",
+		async (productId, key, value, type) => {
+			const calls: TransportRequest[] = [];
+			const transport: HttpTransport = async (request) => {
+				calls.push(request);
+				throw new Error("no call may be made");
+			};
+			const resolver = resolverFor(productId);
+			const request = requestFor(productId, { [key]: value });
 
-		for (const call of [
-			resolver.read?.(request, transport),
-			resolver.reconcile(request, transport),
-			resolver.delete(request, transport),
-		]) {
-			const refusal = await refusalOf(call);
-			expect(refusal).toBeInstanceOf(ResolverError);
-			expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
-				"RESOLVER_PRODUCT_UNSUPPORTED",
-			);
-			expect(refusal?.message).toBe(
-				`${productId}: desired.${key} must be ${TYPE_NAMES[type]}, received ${JSON.stringify(value)}`,
-			);
-		}
-		expect(calls).toEqual([]);
-	});
+			for (const call of [
+				resolver.read?.(request, transport),
+				resolver.reconcile(request, transport),
+				resolver.delete(request, transport),
+			]) {
+				const refusal = await refusalOf(call);
+				expect(refusal).toBeInstanceOf(ResolverError);
+				expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
+					"RESOLVER_PRODUCT_UNSUPPORTED",
+				);
+				expect(refusal?.message).toBe(
+					`${productId}: desired.${key} must be ${TYPE_NAMES[type]}, received ${JSON.stringify(value)}`,
+				);
+			}
+			expect(calls).toEqual([]);
+		},
+	);
 });
 
 /** A provider that answers every call with the body its operation maps to. */
@@ -336,33 +337,34 @@ const ANSWERS: readonly (readonly [
 ];
 
 describe("a member of a provider's answer of the wrong type", () => {
-	it.each(
-		ANSWERS,
-	)("%s: %s is refused as unparseable on %s", async (productId, _what, verb, desired, bodies, member, wrongType) => {
-		const provider = answering(bodies);
-		const resolver = resolverFor(productId);
-		const request = requestFor(productId, desired);
+	it.each(ANSWERS)(
+		"%s: %s is refused as unparseable on %s",
+		async (productId, _what, verb, desired, bodies, member, wrongType) => {
+			const provider = answering(bodies);
+			const resolver = resolverFor(productId);
+			const request = requestFor(productId, desired);
 
-		const refusal = await refusalOf(
-			verb === "read"
-				? resolver.read?.(request, provider.transport)
-				: resolver.reconcile(request, provider.transport),
-		);
+			const refusal = await refusalOf(
+				verb === "read"
+					? resolver.read?.(request, provider.transport)
+					: resolver.reconcile(request, provider.transport),
+			);
 
-		expect(refusal).toBeInstanceOf(ResolverError);
-		expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
-			"RESOLVER_OUTPUT_UNPARSEABLE",
-		);
-		expect(refusal?.message).toContain(
-			`AWS answered "${member}" with ${wrongType}`,
-		);
-		// Nothing is created, put or deleted after an answer that could not be read.
-		expect(
-			provider.operations.filter((operation) =>
-				/^(Create|Put|Delete)/u.test(operation),
-			),
-		).toEqual([]);
-	});
+			expect(refusal).toBeInstanceOf(ResolverError);
+			expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+			);
+			expect(refusal?.message).toContain(
+				`AWS answered "${member}" with ${wrongType}`,
+			);
+			// Nothing is created, put or deleted after an answer that could not be read.
+			expect(
+				provider.operations.filter((operation) =>
+					/^(Create|Put|Delete)/u.test(operation),
+				),
+			).toEqual([]);
+		},
+	);
 
 	it("still reads an absent or null member as absent", async () => {
 		const provider = answering({
@@ -403,17 +405,20 @@ describe("a member of a provider's answer of the wrong type", () => {
 	it.each([
 		["", "empty"],
 		["   ", "only spaces"],
-	])("reads a blank string member (%o, %s) as absent, as optionalString did", async (blank) => {
-		const provider = answering({
-			DescribeSecret: { ARN: SECRET_ARN, Name: NAME, Description: blank },
-		});
-		const resolver = resolverFor(AWS_SECRETS_MANAGER_PRODUCT_ID);
+	])(
+		"reads a blank string member (%o, %s) as absent, as optionalString did",
+		async (blank) => {
+			const provider = answering({
+				DescribeSecret: { ARN: SECRET_ARN, Name: NAME, Description: blank },
+			});
+			const resolver = resolverFor(AWS_SECRETS_MANAGER_PRODUCT_ID);
 
-		const observed = await resolver.read?.(
-			requestFor(AWS_SECRETS_MANAGER_PRODUCT_ID, {}),
-			provider.transport,
-		);
+			const observed = await resolver.read?.(
+				requestFor(AWS_SECRETS_MANAGER_PRODUCT_ID, {}),
+				provider.transport,
+			);
 
-		expect(observed?.outputs).toEqual({ name: NAME, arn: SECRET_ARN });
-	});
+			expect(observed?.outputs).toEqual({ name: NAME, arn: SECRET_ARN });
+		},
+	);
 });

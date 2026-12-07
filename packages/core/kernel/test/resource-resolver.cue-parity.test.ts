@@ -104,11 +104,14 @@ describe("the resolver patterns and the CUE are one definition", () => {
 		["force-delete", false],
 		["_force", false],
 		["1force", false],
-	])("a directive named %o is accepted by the parser exactly when #Directive accepts it (%s)", (name, accepted) => {
-		const cue = new RegExp(cuePattern("#Directive"), "u");
-		expect(cue.test(name)).toBe(accepted);
-		expect(parserAccepts(name)).toBe(accepted);
-	});
+	])(
+		"a directive named %o is accepted by the parser exactly when #Directive accepts it (%s)",
+		(name, accepted) => {
+			const cue = new RegExp(cuePattern("#Directive"), "u");
+			expect(cue.test(name)).toBe(accepted);
+			expect(parserAccepts(name)).toBe(accepted);
+		},
+	);
 
 	it.each([
 		["aws.secrets-manager/v1", true],
@@ -116,9 +119,12 @@ describe("the resolver patterns and the CUE are one definition", () => {
 		["Vercel", false],
 		["", false],
 		["a".repeat(129), false],
-	])("a product id %o is accepted by the registry exactly when #ResolverId accepts it (%s)", (id, accepted) => {
-		const cue = new RegExp(cuePattern("#ResolverId"), "u");
-		expect(cue.test(id)).toBe(accepted);
-		expect(registryAccepts(id)).toBe(accepted);
-	});
+	])(
+		"a product id %o is accepted by the registry exactly when #ResolverId accepts it (%s)",
+		(id, accepted) => {
+			const cue = new RegExp(cuePattern("#ResolverId"), "u");
+			expect(cue.test(id)).toBe(accepted);
+			expect(registryAccepts(id)).toBe(accepted);
+		},
+	);
 });

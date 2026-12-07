@@ -92,45 +92,45 @@ it("quarantines a response that cannot be made non-thenable", async () => {
 	expect(calls).toBe(128);
 });
 
-it.each([
-	"failure",
-	"abort",
-] as const)("keeps a post-effect %s unavailable when application code replaces Response.json", async (mode) => {
-	const NativeResponse = Response;
-	const originalJson = NativeResponse.json;
-	const forged = vi.fn(() => new NativeResponse("forged", { status: 200 }));
-	const source = new AbortController();
-	let calls = 0;
-	const binding = createRivetHttpActor({
-		actorName: "web",
-		authorize: () => true,
-		entrypoint: () => () => {
-			calls++;
-			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the replacement deliberately violates the static method contract.
-			NativeResponse.json = forged as typeof NativeResponse.json;
-			if (mode === "failure") throw new Error("handler failed");
-			source.abort();
-			return new NativeResponse("not disclosed");
-		},
-	});
-	let result: Response;
-	try {
-		result = await binding.handle(
-			context,
-			new Request("https://example.test", { signal: source.signal }),
-		);
-	} finally {
-		NativeResponse.json = originalJson;
-	}
-	expect(result.status).toBe(503);
-	expect(await result.json()).toMatchObject({
-		error:
-			mode === "failure" ? "application-failed" : "authorization-unavailable",
-		execution: "possibly-completed",
-	});
-	expect(calls).toBe(1);
-	expect(forged).not.toHaveBeenCalled();
-});
+it.each(["failure", "abort"] as const)(
+	"keeps a post-effect %s unavailable when application code replaces Response.json",
+	async (mode) => {
+		const NativeResponse = Response;
+		const originalJson = NativeResponse.json;
+		const forged = vi.fn(() => new NativeResponse("forged", { status: 200 }));
+		const source = new AbortController();
+		let calls = 0;
+		const binding = createRivetHttpActor({
+			actorName: "web",
+			authorize: () => true,
+			entrypoint: () => () => {
+				calls++;
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the replacement deliberately violates the static method contract.
+				NativeResponse.json = forged as typeof NativeResponse.json;
+				if (mode === "failure") throw new Error("handler failed");
+				source.abort();
+				return new NativeResponse("not disclosed");
+			},
+		});
+		let result: Response;
+		try {
+			result = await binding.handle(
+				context,
+				new Request("https://example.test", { signal: source.signal }),
+			);
+		} finally {
+			NativeResponse.json = originalJson;
+		}
+		expect(result.status).toBe(503);
+		expect(await result.json()).toMatchObject({
+			error:
+				mode === "failure" ? "application-failed" : "authorization-unavailable",
+			execution: "possibly-completed",
+		});
+		expect(calls).toBe(1);
+		expect(forged).not.toHaveBeenCalled();
+	},
+);
 
 it("uses the captured Response constructor for denial and response validation", async () => {
 	const NativeResponse = Response;
@@ -202,59 +202,55 @@ it("rejects a proxied request before invoking its traps or authorization", async
 	expect(authorize).not.toHaveBeenCalled();
 });
 
-it.each([
-	"method",
-	"url",
-	"headers",
-	"body",
-	"signal",
-] as const)("rejects an own request %s accessor before transfer", async (field) => {
-	let traps = 0;
-	const authorize = vi.fn(() => true);
-	const binding = createRivetHttpActor({
-		actorName: "web",
-		authorize,
-		entrypoint: () => () => new Response(),
-	});
-	const request = streamed(() => {});
-	Object.defineProperty(request, field, {
-		configurable: true,
-		get() {
-			traps++;
-			throw new Error("request accessor");
-		},
-	});
-	expect((await binding.handle(context, request)).status).toBe(403);
-	expect(request.bodyUsed).toBe(false);
-	expect(traps).toBe(0);
-	expect(authorize).not.toHaveBeenCalled();
-});
+it.each(["method", "url", "headers", "body", "signal"] as const)(
+	"rejects an own request %s accessor before transfer",
+	async (field) => {
+		let traps = 0;
+		const authorize = vi.fn(() => true);
+		const binding = createRivetHttpActor({
+			actorName: "web",
+			authorize,
+			entrypoint: () => () => new Response(),
+		});
+		const request = streamed(() => {});
+		Object.defineProperty(request, field, {
+			configurable: true,
+			get() {
+				traps++;
+				throw new Error("request accessor");
+			},
+		});
+		expect((await binding.handle(context, request)).status).toBe(403);
+		expect(request.bodyUsed).toBe(false);
+		expect(traps).toBe(0);
+		expect(authorize).not.toHaveBeenCalled();
+	},
+);
 
-it.each([
-	"aborted",
-	"addEventListener",
-	"removeEventListener",
-] as const)("rejects an own signal %s accessor before transfer", async (field) => {
-	let traps = 0;
-	const authorize = vi.fn(() => true);
-	const binding = createRivetHttpActor({
-		actorName: "web",
-		authorize,
-		entrypoint: () => () => new Response(),
-	});
-	const request = streamed(() => {});
-	Object.defineProperty(request.signal, field, {
-		configurable: true,
-		get() {
-			traps++;
-			throw new Error("signal accessor");
-		},
-	});
-	expect((await binding.handle(context, request)).status).toBe(403);
-	expect(request.bodyUsed).toBe(false);
-	expect(traps).toBe(0);
-	expect(authorize).not.toHaveBeenCalled();
-});
+it.each(["aborted", "addEventListener", "removeEventListener"] as const)(
+	"rejects an own signal %s accessor before transfer",
+	async (field) => {
+		let traps = 0;
+		const authorize = vi.fn(() => true);
+		const binding = createRivetHttpActor({
+			actorName: "web",
+			authorize,
+			entrypoint: () => () => new Response(),
+		});
+		const request = streamed(() => {});
+		Object.defineProperty(request.signal, field, {
+			configurable: true,
+			get() {
+				traps++;
+				throw new Error("signal accessor");
+			},
+		});
+		expect((await binding.handle(context, request)).status).toBe(403);
+		expect(request.bodyUsed).toBe(false);
+		expect(traps).toBe(0);
+		expect(authorize).not.toHaveBeenCalled();
+	},
+);
 
 it("relays an abort without reading owner-mutated signal properties or starting late work", async () => {
 	let started = () => {};
@@ -319,67 +315,67 @@ it("leaves an already-aborted request body with the host", async () => {
 	expect(authorize).not.toHaveBeenCalled();
 });
 
-it.each([
-	"throws",
-	"does-not-abort",
-] as const)("latches and quarantines when captured abort %s", async (mode) => {
-	const descriptor = Object.getOwnPropertyDescriptor(
-		AbortController.prototype,
-		"abort",
-	);
-	if (descriptor === undefined) throw new Error("native abort missing");
-	let createActor: typeof createRivetHttpActor;
-	try {
-		Object.defineProperty(AbortController.prototype, "abort", {
-			...descriptor,
-			value() {
-				if (mode === "throws") throw new Error("abort failure");
-			},
+it.each(["throws", "does-not-abort"] as const)(
+	"latches and quarantines when captured abort %s",
+	async (mode) => {
+		const descriptor = Object.getOwnPropertyDescriptor(
+			AbortController.prototype,
+			"abort",
+		);
+		if (descriptor === undefined) throw new Error("native abort missing");
+		let createActor: typeof createRivetHttpActor;
+		try {
+			Object.defineProperty(AbortController.prototype, "abort", {
+				...descriptor,
+				value() {
+					if (mode === "throws") throw new Error("abort failure");
+				},
+			});
+			vi.resetModules();
+			({ createRivetHttpActor: createActor } = await import(
+				"../src/rivet-runtime.js"
+			));
+		} finally {
+			Object.defineProperty(AbortController.prototype, "abort", descriptor);
+		}
+		let started = () => {};
+		let verdict = Promise.resolve(false);
+		const handler = vi.fn(() => new Response("unexpected"));
+		const authorize = vi.fn(() => {
+			started();
+			return verdict;
 		});
-		vi.resetModules();
-		({ createRivetHttpActor: createActor } = await import(
-			"../src/rivet-runtime.js"
-		));
-	} finally {
-		Object.defineProperty(AbortController.prototype, "abort", descriptor);
-	}
-	let started = () => {};
-	let verdict = Promise.resolve(false);
-	const handler = vi.fn(() => new Response("unexpected"));
-	const authorize = vi.fn(() => {
-		started();
-		return verdict;
-	});
-	const binding = createActor({
-		actorName: "web",
-		entrypoint: () => handler,
-		authorize,
-	});
-	for (let index = 0; index < 128; index++) {
-		const entered = deferred();
-		started = entered.resolve;
-		let approve = (_value: boolean) => {};
-		verdict = new Promise<boolean>((resolve) => {
-			approve = resolve;
+		const binding = createActor({
+			actorName: "web",
+			entrypoint: () => handler,
+			authorize,
 		});
-		const source = new AbortController();
-		const request = new Request("https://example.test", {
-			signal: source.signal,
-		});
-		const pending = binding.handle(context, request);
-		await entered.promise;
-		source.abort();
-		approve(true);
-		const result = await pending;
-		expect(result.status).toBe(503);
-		expect(await result.json()).toMatchObject({ execution: "not-started" });
-	}
-	const overflow = streamed(() => {});
-	expect((await binding.handle(context, overflow)).status).toBe(503);
-	expect(overflow.bodyUsed).toBe(false);
-	expect(authorize).toHaveBeenCalledTimes(128);
-	expect(handler).not.toHaveBeenCalled();
-});
+		for (let index = 0; index < 128; index++) {
+			const entered = deferred();
+			started = entered.resolve;
+			let approve = (_value: boolean) => {};
+			verdict = new Promise<boolean>((resolve) => {
+				approve = resolve;
+			});
+			const source = new AbortController();
+			const request = new Request("https://example.test", {
+				signal: source.signal,
+			});
+			const pending = binding.handle(context, request);
+			await entered.promise;
+			source.abort();
+			approve(true);
+			const result = await pending;
+			expect(result.status).toBe(503);
+			expect(await result.json()).toMatchObject({ execution: "not-started" });
+		}
+		const overflow = streamed(() => {});
+		expect((await binding.handle(context, overflow)).status).toBe(503);
+		expect(overflow.bodyUsed).toBe(false);
+		expect(authorize).toHaveBeenCalledTimes(128);
+		expect(handler).not.toHaveBeenCalled();
+	},
+);
 
 it("uses the captured freeze operation for the authorized actor key", async () => {
 	let keyFrozen = false;

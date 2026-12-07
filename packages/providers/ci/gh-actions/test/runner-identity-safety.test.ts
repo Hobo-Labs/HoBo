@@ -38,23 +38,23 @@ it.each([
 	{ runnerId: 42, jobId: 0 },
 	{ runnerId: 0, jobId: 43 },
 	{ runnerId: 0, jobId: null },
-])("uses a nonempty runner name if an ID is missing: %j", ({
-	runnerId,
-	jobId,
-}) => {
-	expect(
-		runnerMatchesGitHubJob(
-			{ runnerId, runnerName: ` ${name} ` },
-			{ runner_id: jobId, runner_name: ` ${name} ` },
-		),
-	).toBe(true);
-	expect(
-		runnerMatchesGitHubJob(
-			{ runnerId, runnerName: " " },
-			{ runner_id: jobId, runner_name: " " },
-		),
-	).toBe(false);
-});
+])(
+	"uses a nonempty runner name if an ID is missing: %j",
+	({ runnerId, jobId }) => {
+		expect(
+			runnerMatchesGitHubJob(
+				{ runnerId, runnerName: ` ${name} ` },
+				{ runner_id: jobId, runner_name: ` ${name} ` },
+			),
+		).toBe(true);
+		expect(
+			runnerMatchesGitHubJob(
+				{ runnerId, runnerName: " " },
+				{ runner_id: jobId, runner_name: " " },
+			),
+		).toBe(false);
+	},
+);
 it("rejects generated unequal positive IDs even when names match", () => {
 	fc.assert(
 		fc.property(

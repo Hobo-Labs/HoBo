@@ -85,23 +85,24 @@ describe("declared runtime requirements", () => {
 			"required-runtime-unavailable",
 		);
 	});
-	it.each([
-		"oci",
-		"wasm",
-	])("refuses declared %s under the local-process policy", async (runtime) => {
-		const hoboHome = await homeWithHosts();
-		const definition = bindle("declared", { runtimes: [runtime] }, (b) => ({
-			api: b.api(),
-		}));
-		const result = await resolveBindlePlacement({
-			definition,
-			hoboHome,
-			yard: localYard,
-			runtimeHost: ready,
-		});
-		expect(result.outcome).toBe("rejected");
-		expect(result.requiredRuntimes).toContain(runtime);
-	}, 300_000);
+	it.each(["oci", "wasm"])(
+		"refuses declared %s under the local-process policy",
+		async (runtime) => {
+			const hoboHome = await homeWithHosts();
+			const definition = bindle("declared", { runtimes: [runtime] }, (b) => ({
+				api: b.api(),
+			}));
+			const result = await resolveBindlePlacement({
+				definition,
+				hoboHome,
+				yard: localYard,
+				runtimeHost: ready,
+			});
+			expect(result.outcome).toBe("rejected");
+			expect(result.requiredRuntimes).toContain(runtime);
+		},
+		300_000,
+	);
 	it("allows only locally satisfiable declared runtimes in generated inputs", async () => {
 		const hoboHome = await homeWithHosts();
 		await fc.assert(

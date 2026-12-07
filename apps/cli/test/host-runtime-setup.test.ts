@@ -67,28 +67,30 @@ describe("host runtime packages setup", () => {
 		}
 	}, 180_000);
 
-	it.each([
-		...COMPONENT_HOST_KINDS,
-	])("yard init --host %s writes config", async (kind) => {
-		const hoboHome = await mkdtemp(join(tmpdir(), `hobo-init-${kind}-`));
-		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-		const { config } = initBareMetalYard({
-			hoboHome,
-			componentHost: kind,
-		});
-		expect(config.componentHost).toBe(kind);
-		const host = getRuntimeHost(kind);
-		expect(host.kind).toBe(kind);
-		const ensure = await host.ensure({
-			hoboHome,
-			env: { ...process.env, HOBO_HOME: hoboHome },
-		});
-		if (kind === "oci" && !ensure.ready) {
-			expect(ensure.notes.join(" ")).toMatch(/kubectl|cluster|oci/i);
-		} else {
-			expect(ensure.ready).toBe(true);
-		}
-	}, 180_000);
+	it.each([...COMPONENT_HOST_KINDS])(
+		"yard init --host %s writes config",
+		async (kind) => {
+			const hoboHome = await mkdtemp(join(tmpdir(), `hobo-init-${kind}-`));
+			cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
+			const { config } = initBareMetalYard({
+				hoboHome,
+				componentHost: kind,
+			});
+			expect(config.componentHost).toBe(kind);
+			const host = getRuntimeHost(kind);
+			expect(host.kind).toBe(kind);
+			const ensure = await host.ensure({
+				hoboHome,
+				env: { ...process.env, HOBO_HOME: hoboHome },
+			});
+			if (kind === "oci" && !ensure.ready) {
+				expect(ensure.notes.join(" ")).toMatch(/kubectl|cluster|oci/i);
+			} else {
+				expect(ensure.ready).toBe(true);
+			}
+		},
+		180_000,
+	);
 
 	it("cloud-native host serves hello-bindle with howdy env", async () => {
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-parity-cn-"));

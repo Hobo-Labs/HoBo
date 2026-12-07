@@ -338,29 +338,32 @@ describe("Netlify account and credential proof before allocation", () => {
 		"https://deploy-1.netlify.app.evil.example",
 		"https://user:pass@deploy-1.netlify.app",
 		"https://deploy-1.netlify.app/path?token=private",
-	])("refuses a foreign or non-root immutable serving endpoint %s", async (url) => {
-		const h = harness(),
-			site = await h
-				.resolver(NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID)
-				.reconcile(request(), h.transport),
-			deployRequest = request(NETLIFY_STATIC_DEPLOY_PRODUCT_ID, {
-				siteId: site.physicalId,
-				operationId: "endpoint-proof",
-				files: { "/index.html": "approved" },
-			}),
-			r = h.resolver(NETLIFY_STATIC_DEPLOY_PRODUCT_ID),
-			created = await r.reconcile(deployRequest, h.transport),
-			native = h.deploys.get(created.physicalId);
-		if (!native) throw new Error("missing deployment fixture");
-		h.deploys.set(created.physicalId, { ...native, deploy_ssl_url: url });
-		await expect(
-			r.read?.(
-				{
-					...deployRequest,
-					ref: { ...deployRequest.ref, physicalId: created.physicalId },
-				},
-				h.transport,
-			),
-		).rejects.toThrow(/hosting authority/);
-	});
+	])(
+		"refuses a foreign or non-root immutable serving endpoint %s",
+		async (url) => {
+			const h = harness(),
+				site = await h
+					.resolver(NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID)
+					.reconcile(request(), h.transport),
+				deployRequest = request(NETLIFY_STATIC_DEPLOY_PRODUCT_ID, {
+					siteId: site.physicalId,
+					operationId: "endpoint-proof",
+					files: { "/index.html": "approved" },
+				}),
+				r = h.resolver(NETLIFY_STATIC_DEPLOY_PRODUCT_ID),
+				created = await r.reconcile(deployRequest, h.transport),
+				native = h.deploys.get(created.physicalId);
+			if (!native) throw new Error("missing deployment fixture");
+			h.deploys.set(created.physicalId, { ...native, deploy_ssl_url: url });
+			await expect(
+				r.read?.(
+					{
+						...deployRequest,
+						ref: { ...deployRequest.ref, physicalId: created.physicalId },
+					},
+					h.transport,
+				),
+			).rejects.toThrow(/hosting authority/);
+		},
+	);
 });

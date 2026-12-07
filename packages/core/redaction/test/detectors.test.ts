@@ -36,11 +36,14 @@ describe("the shared detectors against the ones they replaced", () => {
 			PRIVATE_KEY_DETECTOR,
 			PEM_PIECES,
 		],
-	] as const)("%s finds nothing the shared one misses", (_case, old, now, pieces) => {
-		expect(
-			assertFindsNoLess(finds(old), finds(now), pieces, 20_000),
-		).toBeGreaterThan(100);
-	});
+	] as const)(
+		"%s finds nothing the shared one misses",
+		(_case, old, now, pieces) => {
+			expect(
+				assertFindsNoLess(finds(old), finds(now), pieces, 20_000),
+			).toBeGreaterThan(100);
+		},
+	);
 
 	it("a hostname with ey in it is not a JWT to either", () => {
 		const host = "see my-eyewear-store.myshopify.com.example.internal.";

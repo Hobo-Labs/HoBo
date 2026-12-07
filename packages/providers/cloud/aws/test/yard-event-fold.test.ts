@@ -31,38 +31,38 @@ const signal = (kind: string, payload: JsonObject = {}) => ({
 });
 
 describe("aws generation progress", () => {
-	it.each([
-		"vpc.created",
-		"ec2:CreateVpc",
-	])("maps %s to a started GenerationProgressed", (kind) => {
-		const [event, ...rest] = normalizeAwsYardSignal(
-			signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
-		);
-		expect(rest).toEqual([]);
-		expect(event?.type).toBe("yard.GenerationProgressed");
-		expect(event?.data).toMatchObject({
-			attemptId: "a1",
-			idempotencyKey: "k1",
-			providerId: "aws",
-			status: "started",
-		});
-		expect(event?.occurredAt).toBe(AT);
-	});
+	it.each(["vpc.created", "ec2:CreateVpc"])(
+		"maps %s to a started GenerationProgressed",
+		(kind) => {
+			const [event, ...rest] = normalizeAwsYardSignal(
+				signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
+			);
+			expect(rest).toEqual([]);
+			expect(event?.type).toBe("yard.GenerationProgressed");
+			expect(event?.data).toMatchObject({
+				attemptId: "a1",
+				idempotencyKey: "k1",
+				providerId: "aws",
+				status: "started",
+			});
+			expect(event?.occurredAt).toBe(AT);
+		},
+	);
 
-	it.each([
-		"ecs.cluster.created",
-		"ecs:CreateCluster",
-	])("maps %s to GenerationProvisioned", (kind) => {
-		const [event, ...rest] = normalizeAwsYardSignal(
-			signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
-		);
-		expect(rest).toEqual([]);
-		expect(event?.type).toBe("yard.GenerationProvisioned");
-		expect(event?.data).toMatchObject({
-			attemptId: "a1",
-			providerId: "aws",
-		});
-	});
+	it.each(["ecs.cluster.created", "ecs:CreateCluster"])(
+		"maps %s to GenerationProvisioned",
+		(kind) => {
+			const [event, ...rest] = normalizeAwsYardSignal(
+				signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
+			);
+			expect(rest).toEqual([]);
+			expect(event?.type).toBe("yard.GenerationProvisioned");
+			expect(event?.data).toMatchObject({
+				attemptId: "a1",
+				providerId: "aws",
+			});
+		},
+	);
 
 	it("defaults missing identifiers to empty strings rather than undefined", () => {
 		const [event] = normalizeAwsYardSignal(signal("vpc.created"));

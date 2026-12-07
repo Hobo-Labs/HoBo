@@ -67,29 +67,27 @@ describe("static AWS queue schedules", () => {
 		});
 	});
 
-	it.each([
-		"* * 1 * *",
-		"* * * * MON",
-		"60 * * * *",
-		"*/0 * * * *",
-	])("rejects an unsupported cadence before registering resources: %s", (expression) => {
-		const app = bindle("shop", (b) => {
-			const queue = b.queue();
-			return {
-				queue,
-				tick: b.schedule().dependsOn(queue).with(cadence(expression)),
-			};
-		});
-		expect(() =>
-			mapBindleToAlchemy(
-				app,
-				awsStaticScheduleMappers(awsBindleMappers(), {
-					tick: { roleArn, input: "tick" },
-				}),
-				requirements,
-			),
-		).toThrow("PRIMITIVE_UNSUPPORTED");
-	});
+	it.each(["* * 1 * *", "* * * * MON", "60 * * * *", "*/0 * * * *"])(
+		"rejects an unsupported cadence before registering resources: %s",
+		(expression) => {
+			const app = bindle("shop", (b) => {
+				const queue = b.queue();
+				return {
+					queue,
+					tick: b.schedule().dependsOn(queue).with(cadence(expression)),
+				};
+			});
+			expect(() =>
+				mapBindleToAlchemy(
+					app,
+					awsStaticScheduleMappers(awsBindleMappers(), {
+						tick: { roleArn, input: "tick" },
+					}),
+					requirements,
+				),
+			).toThrow("PRIMITIVE_UNSUPPORTED");
+		},
+	);
 
 	it("rejects missing schedule options and invalid role identifiers", () => {
 		const app = bindle("shop", (b) => {
@@ -177,20 +175,16 @@ describe("static AWS queue schedules", () => {
 		).not.toThrow();
 	});
 
-	it.each([
-		"\t\n\r",
-		" ~\u007f",
-		" �",
-		"𐀀",
-		"􏿿",
-		"tick 😀",
-	])("accepts well-formed queue message bodies", (input) => {
-		expect(() =>
-			awsStaticScheduleMappers(awsBindleMappers(), {
-				tick: { roleArn, input },
-			}),
-		).not.toThrow();
-	});
+	it.each(["\t\n\r", " ~\u007f", " �", "𐀀", "􏿿", "tick 😀"])(
+		"accepts well-formed queue message bodies",
+		(input) => {
+			expect(() =>
+				awsStaticScheduleMappers(awsBindleMappers(), {
+					tick: { roleArn, input },
+				}),
+			).not.toThrow();
+		},
+	);
 
 	it("rejects accessor-backed configuration without invoking it", () => {
 		let reads = 0;

@@ -2,16 +2,17 @@ import { describe, expect, it } from "vitest";
 import { resolveWorkerSlotConfig } from "../src/isolated-worker/worker-slots.js";
 
 describe("resolveWorkerSlotConfig", () => {
-	it.each([
-		2, 3, 8,
-	])("reserves one trunk slot by default with %i slots", (slots) => {
-		expect(resolveWorkerSlotConfig({ slots })).toEqual({
-			slots,
-			trunkSlots: 1,
-			mergeGroupLeases: 1,
-			prCapWithTrunk: 1,
-		});
-	});
+	it.each([2, 3, 8])(
+		"reserves one trunk slot by default with %i slots",
+		(slots) => {
+			expect(resolveWorkerSlotConfig({ slots })).toEqual({
+				slots,
+				trunkSlots: 1,
+				mergeGroupLeases: 1,
+				prCapWithTrunk: 1,
+			});
+		},
+	);
 
 	it("reserves no trunk slot by default on a single-slot worker", () => {
 		expect(resolveWorkerSlotConfig({ slots: 1 })).toEqual({

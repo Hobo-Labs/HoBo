@@ -44,24 +44,24 @@ function common(overrides: JsonObject = {}): JsonObject {
 }
 
 describe("authored CI policy", () => {
-	it.each([
-		"dagger",
-		"cloudflare",
-	])("accepts %s financial intent without asserting an official Actions runner capability", (kind) => {
-		const authored = input();
-		authored.providers = [
-			{
-				id: "native",
-				kind,
-				connectionRef: "native-engine",
-				runsOn: "native-pipeline",
-			},
-		];
-		authored.budgetPolicy = common();
-		expect(defineCiPolicy(authored, githubCiProviders).providers[0]?.kind).toBe(
-			kind,
-		);
-	});
+	it.each(["dagger", "cloudflare"])(
+		"accepts %s financial intent without asserting an official Actions runner capability",
+		(kind) => {
+			const authored = input();
+			authored.providers = [
+				{
+					id: "native",
+					kind,
+					connectionRef: "native-engine",
+					runsOn: "native-pipeline",
+				},
+			];
+			authored.budgetPolicy = common();
+			expect(
+				defineCiPolicy(authored, githubCiProviders).providers[0]?.kind,
+			).toBe(kind);
+		},
+	);
 	it("applies common intent and both existing ceilings without widening runtime authority", () => {
 		const authored = input();
 		authored.budgetPolicy = common();

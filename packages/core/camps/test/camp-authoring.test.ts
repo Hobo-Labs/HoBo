@@ -68,15 +68,16 @@ describe("a Camp may not own a Bindle", () => {
 });
 
 describe("a Camp may not select a provider", () => {
-	it.each([
-		"defaultProvider",
-		"tiers",
-		"bindings",
-	])("refuses %s in the config", (key) => {
-		expect(
-			codeOf(() => camp("prod", { envType: "production", [key]: {} } as never)),
-		).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
-	});
+	it.each(["defaultProvider", "tiers", "bindings"])(
+		"refuses %s in the config",
+		(key) => {
+			expect(
+				codeOf(() =>
+					camp("prod", { envType: "production", [key]: {} } as never),
+				),
+			).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
+		},
+	);
 
 	it("directs placement to the configured Yard in a Station", () => {
 		expect(() => camp("prod", { defaultProvider: {} } as never)).toThrow(
@@ -100,22 +101,19 @@ describe("a Camp may not select a provider", () => {
 		).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
 	});
 
-	it.each([
-		"provider",
-		"providerId",
-		"resolverId",
-		"PROVIDER",
-		"ProviderId",
-	])("refuses the label %s in any case", (key) => {
-		expect(
-			codeOf(() =>
-				camp("prod", {
-					envType: "production",
-					labels: { [key]: "aws" },
-				} as never),
-			),
-		).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
-	});
+	it.each(["provider", "providerId", "resolverId", "PROVIDER", "ProviderId"])(
+		"refuses the label %s in any case",
+		(key) => {
+			expect(
+				codeOf(() =>
+					camp("prod", {
+						envType: "production",
+						labels: { [key]: "aws" },
+					} as never),
+				),
+			).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
+		},
+	);
 
 	it("allows an unrelated label", () => {
 		expect(
@@ -133,17 +131,14 @@ describe("a Camp may not select a provider", () => {
 });
 
 describe("tier is never inferred", () => {
-	it.each([
-		"edge",
-		"app",
-		"data",
-		"untrusted",
-		"ops",
-	])("accepts the named tier %s", (tier) => {
-		expect(camp("prod", { envType: "production", tier } as never).tier).toBe(
-			tier,
-		);
-	});
+	it.each(["edge", "app", "data", "untrusted", "ops"])(
+		"accepts the named tier %s",
+		(tier) => {
+			expect(camp("prod", { envType: "production", tier } as never).tier).toBe(
+				tier,
+			);
+		},
+	);
 
 	it("refuses an unnamed tier rather than guessing", () => {
 		expect(

@@ -52,43 +52,45 @@ function rotateOnce(setup: RotationSetup, which: (typeof ALL_KEYS)[number]) {
 }
 
 describe("rotateKey interrupted at every step", () => {
-	it.each(
-		ALL_KEYS,
-	)("%s: a crash at any secret write, then resuming, finishes with no refused request", async (which) => {
-		const counting = interrupting(0);
-		const clean = await rotationSetup({ secrets: counting.wrap });
-		try {
-			await rotateWhileRefreshing(clean, which, rotateOnce(clean, which));
-		} finally {
-			await clean.dep.stop();
-		}
-		const writes = counting.count();
-		expect(writes).toBeGreaterThanOrEqual(4);
-
-		for (let failAt = 1; failAt <= writes; failAt += 1) {
-			const flaky = interrupting(failAt);
-			const setup = await rotationSetup({ secrets: flaky.wrap });
+	it.each(ALL_KEYS)(
+		"%s: a crash at any secret write, then resuming, finishes with no refused request",
+		async (which) => {
+			const counting = interrupting(0);
+			const clean = await rotationSetup({ secrets: counting.wrap });
 			try {
-				const reached = await rotateWhileRefreshing(
-					setup,
-					which,
-					rotateOnce(setup, which),
-				);
-				expect(reached.at(-1), `crash at write ${failAt}`).toBe("done");
-				expect(setup.dev.refusals, `crash at write ${failAt}`).toEqual([]);
-				if (which !== "token-signing") {
-					const slot = await readSlot(
-						setup.fixture.secrets,
-						setup.fixture.prefix,
-						which,
-					);
-					expect(slot.ok && slot.value?.keys.length).toBe(1);
-				}
+				await rotateWhileRefreshing(clean, which, rotateOnce(clean, which));
 			} finally {
-				await setup.dep.stop();
+				await clean.dep.stop();
 			}
-		}
-	}, 120_000);
+			const writes = counting.count();
+			expect(writes).toBeGreaterThanOrEqual(4);
+
+			for (let failAt = 1; failAt <= writes; failAt += 1) {
+				const flaky = interrupting(failAt);
+				const setup = await rotationSetup({ secrets: flaky.wrap });
+				try {
+					const reached = await rotateWhileRefreshing(
+						setup,
+						which,
+						rotateOnce(setup, which),
+					);
+					expect(reached.at(-1), `crash at write ${failAt}`).toBe("done");
+					expect(setup.dev.refusals, `crash at write ${failAt}`).toEqual([]);
+					if (which !== "token-signing") {
+						const slot = await readSlot(
+							setup.fixture.secrets,
+							setup.fixture.prefix,
+							which,
+						);
+						expect(slot.ok && slot.value?.keys.length).toBe(1);
+					}
+				} finally {
+					await setup.dep.stop();
+				}
+			}
+		},
+		120_000,
+	);
 });
 
 describe("rotateKey waits instead of failing", () => {

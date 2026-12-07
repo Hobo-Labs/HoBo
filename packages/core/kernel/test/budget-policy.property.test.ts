@@ -60,17 +60,13 @@ function context(
 }
 
 describe("shared budget-policy properties", () => {
-	it.each([
-		null,
-		undefined,
-		false,
-		0,
-		"",
-		[],
-	])("rejects a malformed scope identity: %j", (value) => {
-		const identity = JSON.parse(JSON.stringify({ value })).value;
-		expect(() => budgetScopeIdentityKey(identity)).toThrow(BudgetPolicyError);
-	});
+	it.each([null, undefined, false, 0, "", []])(
+		"rejects a malformed scope identity: %j",
+		(value) => {
+			const identity = JSON.parse(JSON.stringify({ value })).value;
+			expect(() => budgetScopeIdentityKey(identity)).toThrow(BudgetPolicyError);
+		},
+	);
 
 	it("refuses malformed Unicode identities and targets before wire encoding can alias them", () => {
 		fc.assert(
@@ -269,17 +265,17 @@ describe("shared budget-policy properties", () => {
 		);
 	});
 
-	it.each([
-		null,
-		undefined,
-		0,
-		"",
-		[],
-	])("refuses a malformed evaluation context: %j", (value) => {
-		const input = JSON.parse(JSON.stringify({ value })).value;
-		const result = evaluateBudgetPolicy(policy(100), input);
-		expect(result).toMatchObject({ ok: false, code: "budget.policy.context" });
-	});
+	it.each([null, undefined, 0, "", []])(
+		"refuses a malformed evaluation context: %j",
+		(value) => {
+			const input = JSON.parse(JSON.stringify({ value })).value;
+			const result = evaluateBudgetPolicy(policy(100), input);
+			expect(result).toMatchObject({
+				ok: false,
+				code: "budget.policy.context",
+			});
+		},
+	);
 
 	it("uses exact integer arithmetic for all generated safe-integer exposure and limits", () => {
 		fc.assert(

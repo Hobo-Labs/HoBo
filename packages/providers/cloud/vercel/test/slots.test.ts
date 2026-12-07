@@ -53,12 +53,15 @@ describe("vercel slot factories", () => {
 		[delayedQueue(), "queue", "queue.delay/v1", VERCEL_QUEUE_PRODUCT_ID],
 		[schedule(), "service", "service.scheduled/v1", VERCEL_SCHEDULE_PRODUCT_ID],
 		[cron(), "service", "service.scheduled/v1", VERCEL_CRON_PRODUCT_ID],
-	])("binds slot %#, declaring what can be allocated", (binding, slot, profile, productId) => {
-		expect(binding.slot).toBe(slot);
-		expect(binding.profile).toBe(profile);
-		expect(binding.productId).toBe(productId);
-		expect(binding.contract).toBe("hobo.slot-binding/v1");
-	});
+	])(
+		"binds slot %#, declaring what can be allocated",
+		(binding, slot, profile, productId) => {
+			expect(binding.slot).toBe(slot);
+			expect(binding.profile).toBe(profile);
+			expect(binding.productId).toBe(productId);
+			expect(binding.contract).toBe("hobo.slot-binding/v1");
+		},
+	);
 
 	it("takes no arguments and invents no provider settings", () => {
 		expect(project().properties).toEqual({});

@@ -644,57 +644,60 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 		{ sensitivity: "public", sensitive: true },
 		{ sensitive: false },
 		{ sensitivity: "unknown" },
-	])("refuses a Yard input with a nonpublic or invalid Bindle classification", async (classification) => {
-		const project = freshHome();
-		mkdirSync(join(project, "src"));
-		mkdirSync(join(project, "deploy"));
-		const yard = await loadRelayYard(RELAY_DIR);
-		expect(yard).toBeDefined();
-		writeFileSync(
-			join(project, "deploy", "yard.mjs"),
-			`export { default } from ${JSON.stringify(pathToFileURL(join(RELAY_DIR, "deploy", "yard.ts")).href)};`,
-		);
-		const bindle = new URL(
-			"./fixtures/relay-yards/no-yard/src/bindle.ts",
-			import.meta.url,
-		);
-		writeFileSync(
-			join(project, "src", "bindle.mjs"),
-			[
-				`export { default } from ${JSON.stringify(bindle.href)};`,
-				`export const schema = ${JSON.stringify({
-					kind: "config-schema",
-					fields: {
-						INFISICAL_PROJECT_ID: {
-							kind: "config-field",
-							required: true,
-							type: "string",
-							source: "camp-value",
-							...classification,
+	])(
+		"refuses a Yard input with a nonpublic or invalid Bindle classification",
+		async (classification) => {
+			const project = freshHome();
+			mkdirSync(join(project, "src"));
+			mkdirSync(join(project, "deploy"));
+			const yard = await loadRelayYard(RELAY_DIR);
+			expect(yard).toBeDefined();
+			writeFileSync(
+				join(project, "deploy", "yard.mjs"),
+				`export { default } from ${JSON.stringify(pathToFileURL(join(RELAY_DIR, "deploy", "yard.ts")).href)};`,
+			);
+			const bindle = new URL(
+				"./fixtures/relay-yards/no-yard/src/bindle.ts",
+				import.meta.url,
+			);
+			writeFileSync(
+				join(project, "src", "bindle.mjs"),
+				[
+					`export { default } from ${JSON.stringify(bindle.href)};`,
+					`export const schema = ${JSON.stringify({
+						kind: "config-schema",
+						fields: {
+							INFISICAL_PROJECT_ID: {
+								kind: "config-field",
+								required: true,
+								type: "string",
+								source: "camp-value",
+								...classification,
+							},
 						},
-					},
-				})};`,
-			].join("\n"),
-		);
-		const { fetch, sent } = unreachable();
-		const ran = await deploy(
-			[
-				...RELAY,
-				"--target",
-				"preview",
-				"--set",
-				"INFISICAL_PROJECT_ID=private-canary",
-				"--dry-run",
-			],
-			{ cwd: project, fetch },
-		);
-		expect(ran.envelope).toMatchObject({
-			ok: false,
-			code: "HOBO_CI_DEPLOY_SETTING_REFUSED",
-		});
-		expect(ran.stdout + ran.stderr).not.toContain("private-canary");
-		expect(sent).toEqual([]);
-	});
+					})};`,
+				].join("\n"),
+			);
+			const { fetch, sent } = unreachable();
+			const ran = await deploy(
+				[
+					...RELAY,
+					"--target",
+					"preview",
+					"--set",
+					"INFISICAL_PROJECT_ID=private-canary",
+					"--dry-run",
+				],
+				{ cwd: project, fetch },
+			);
+			expect(ran.envelope).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_DEPLOY_SETTING_REFUSED",
+			});
+			expect(ran.stdout + ran.stderr).not.toContain("private-canary");
+			expect(sent).toEqual([]);
+		},
+	);
 
 	it.each([
 		["a declared secret", "CRON_SECRET=synthetic-cron-value-0123456789abcdef"],
@@ -725,41 +728,44 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 		["the Blob token", "BLOB_READ_WRITE_TOKEN=synthetic-value-0123"],
 		["a Valkey URL", "VALKEY_URL=rediss://synthetic.example.test:6379"],
 		["a Redis URL", "REDIS_URL=rediss://synthetic.example.test:6379"],
-	])("refuses to set %s, and never echoes its value", async (_name, setting) => {
-		const { fetch, sent } = unreachable();
-		const value = setting.slice(setting.indexOf("=") + 1);
-		for (const mode of [["--dry-run"], []]) {
-			// Production too: its config-service binding's inputs are allowed,
-			// and nothing else under the config service's prefix is.
-			const ran = await deploy(
-				[
-					...RELAY,
-					"--target",
-					"production",
-					"--sha",
-					SHA,
-					"--build",
-					"prebuilt",
-					"--set",
-					setting,
-					...mode,
-				],
-				{ fetch, env: { VERCEL_TOKEN: TOKEN } },
-			);
+	])(
+		"refuses to set %s, and never echoes its value",
+		async (_name, setting) => {
+			const { fetch, sent } = unreachable();
+			const value = setting.slice(setting.indexOf("=") + 1);
+			for (const mode of [["--dry-run"], []]) {
+				// Production too: its config-service binding's inputs are allowed,
+				// and nothing else under the config service's prefix is.
+				const ran = await deploy(
+					[
+						...RELAY,
+						"--target",
+						"production",
+						"--sha",
+						SHA,
+						"--build",
+						"prebuilt",
+						"--set",
+						setting,
+						...mode,
+					],
+					{ fetch, env: { VERCEL_TOKEN: TOKEN } },
+				);
 
-			expect(ran.exitCode).toBe(1);
-			expect(ran.envelope).toMatchObject({
-				ok: false,
-				code: "HOBO_CI_DEPLOY_SETTING_REFUSED",
-			});
-			if (value.length > 2) expect(ran.stdout).not.toContain(value);
-			// A name the app never declared is not echoed either.
-			if (/^(?:MY_API_TOKEN|LOG_LEVEL)=/u.test(setting))
-				expect(ran.stdout).not.toContain(setting.split("=")[0]);
-			expect(ran.stdout).not.toContain(TOKEN);
-		}
-		expect(sent).toEqual([]);
-	});
+				expect(ran.exitCode).toBe(1);
+				expect(ran.envelope).toMatchObject({
+					ok: false,
+					code: "HOBO_CI_DEPLOY_SETTING_REFUSED",
+				});
+				if (value.length > 2) expect(ran.stdout).not.toContain(value);
+				// A name the app never declared is not echoed either.
+				if (/^(?:MY_API_TOKEN|LOG_LEVEL)=/u.test(setting))
+					expect(ran.stdout).not.toContain(setting.split("=")[0]);
+				expect(ran.stdout).not.toContain(TOKEN);
+			}
+			expect(sent).toEqual([]);
+		},
+	);
 
 	it.each([
 		[["--repo", "not-a-repo", "--ref", "main"], /--repo <owner\/name>/u],
@@ -1507,19 +1513,22 @@ describe("hobo ci deploy through @hobo/cd-core: preview, then production (fakes,
 			{ projectId: "prj_another" },
 		],
 		["environment", { target: "production" }],
-	])("does not qualify a READY preview with the wrong %s", async (_field, record) => {
-		const ran = await deploy([...PINNED, "--project", "hobo-ci", "--wait"], {
-			fetch: scriptedVercel(["READY"], record).fetch,
-			env: { VERCEL_TOKEN: TOKEN, VERCEL_TEAM_ID: TEAM },
-			hoboHome: freshHome(),
-			...steppingClock(),
-		});
-		expect(ran.exitCode).toBe(1);
-		expect(ran.envelope).toMatchObject({
-			code: "HOBO_CI_DEPLOY_VERIFICATION_FAILED",
-		});
-		expect(ran.data.delivery).toMatchObject({ state: "FAILED" });
-	});
+	])(
+		"does not qualify a READY preview with the wrong %s",
+		async (_field, record) => {
+			const ran = await deploy([...PINNED, "--project", "hobo-ci", "--wait"], {
+				fetch: scriptedVercel(["READY"], record).fetch,
+				env: { VERCEL_TOKEN: TOKEN, VERCEL_TEAM_ID: TEAM },
+				hoboHome: freshHome(),
+				...steppingClock(),
+			});
+			expect(ran.exitCode).toBe(1);
+			expect(ran.envelope).toMatchObject({
+				code: "HOBO_CI_DEPLOY_VERIFICATION_FAILED",
+			});
+			expect(ran.data.delivery).toMatchObject({ state: "FAILED" });
+		},
+	);
 
 	it("qualifies a READY preview bound to the intended canonical project id", async () => {
 		const ran = await deploy([...PINNED, "--project", "prj_relay", "--wait"], {
@@ -1539,21 +1548,24 @@ describe("hobo ci deploy through @hobo/cd-core: preview, then production (fakes,
 		["unauthorized (401)", 401],
 		["refused (403)", 403],
 		["absent (404)", 404],
-	])("fails preview verification when the deployment read is %s, instead of looping on UNKNOWN", async (_what, status) => {
-		const ran = await deploy([...PINNED, "--project", "hobo-ci", "--wait"], {
-			fetch: scriptedVercel(["READY"], { readRefusal: status }).fetch,
-			env: { VERCEL_TOKEN: TOKEN, VERCEL_TEAM_ID: TEAM },
-			hoboHome: freshHome(),
-			...steppingClock(),
-		});
-		expect(ran.exitCode).toBe(1);
-		expect(ran.envelope).toMatchObject({
-			ok: false,
-			code: "HOBO_CI_DEPLOY_VERIFICATION_FAILED",
-			message: expect.stringContaining(`HTTP ${status}`),
-		});
-		expect(ran.data.delivery).not.toMatchObject({ state: "PROMOTED" });
-	});
+	])(
+		"fails preview verification when the deployment read is %s, instead of looping on UNKNOWN",
+		async (_what, status) => {
+			const ran = await deploy([...PINNED, "--project", "hobo-ci", "--wait"], {
+				fetch: scriptedVercel(["READY"], { readRefusal: status }).fetch,
+				env: { VERCEL_TOKEN: TOKEN, VERCEL_TEAM_ID: TEAM },
+				hoboHome: freshHome(),
+				...steppingClock(),
+			});
+			expect(ran.exitCode).toBe(1);
+			expect(ran.envelope).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_DEPLOY_VERIFICATION_FAILED",
+				message: expect.stringContaining(`HTTP ${status}`),
+			});
+			expect(ran.data.delivery).not.toMatchObject({ state: "PROMOTED" });
+		},
+	);
 
 	it("retries a deployment read that got no answer or a retryable status, and still qualifies", async () => {
 		const vercel = scriptedVercel(["READY"]);

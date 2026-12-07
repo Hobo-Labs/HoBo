@@ -58,42 +58,41 @@ describe("workflow journal append ordering", () => {
 			(await engine.journal("bad-payload")).map((event) => event.type),
 		).toEqual(["run.Started"]);
 	});
-	it.each([
-		Number.MAX_SAFE_INTEGER,
-		Number.MAX_SAFE_INTEGER + 1,
-		-1,
-	])("refuses to append past an exhausted or invalid sequence %s", async (head) => {
-		const stream = "run/sequence-limit";
-		const start = nextEnvelope(stream, head, "run.Started", {
-			args: null,
-			workflowName: "sequence-limit",
-		});
-		const base = createInMemoryEventStore();
-		let appendCalls = 0;
-		const store = {
-			...base,
-			async readStream() {
-				return [start];
-			},
-			async append() {
-				appendCalls++;
-			},
-		};
-		let effects = 0;
-		const wf = defineWorkflow({
-			name: "sequence-limit",
-			async run(ctx) {
-				await ctx.step("effect", () => {
-					effects++;
-				});
-			},
-		});
-		await expect(
-			createWorkflowEngine({ store }).resume(wf, "sequence-limit", null),
-		).rejects.toThrow(/sequence/);
-		expect(appendCalls).toBe(0);
-		expect(effects).toBe(0);
-	});
+	it.each([Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 1, -1])(
+		"refuses to append past an exhausted or invalid sequence %s",
+		async (head) => {
+			const stream = "run/sequence-limit";
+			const start = nextEnvelope(stream, head, "run.Started", {
+				args: null,
+				workflowName: "sequence-limit",
+			});
+			const base = createInMemoryEventStore();
+			let appendCalls = 0;
+			const store = {
+				...base,
+				async readStream() {
+					return [start];
+				},
+				async append() {
+					appendCalls++;
+				},
+			};
+			let effects = 0;
+			const wf = defineWorkflow({
+				name: "sequence-limit",
+				async run(ctx) {
+					await ctx.step("effect", () => {
+						effects++;
+					});
+				},
+			});
+			await expect(
+				createWorkflowEngine({ store }).resume(wf, "sequence-limit", null),
+			).rejects.toThrow(/sequence/);
+			expect(appendCalls).toBe(0);
+			expect(effects).toBe(0);
+		},
+	);
 	it("serializes parallel step scheduling before invoking either effect", async () => {
 		const store = createInMemoryEventStore();
 		let releaseFirst: (() => void) | undefined;
@@ -158,58 +157,58 @@ describe("workflow journal append ordering", () => {
 		);
 	});
 
-	it.each([
-		false,
-		true,
-	])("stops new effects after a failed append (committed: %s)", async (committed) => {
-		const store = createInMemoryEventStore();
-		let failed = false;
-		const unreliable = {
-			...store,
-			async append(
-				event: Parameters<typeof store.append>[0],
-				expectedSeq?: number,
-			) {
-				if (event.type === "run.StepScheduled" && !failed) {
-					failed = true;
-					if (committed) await store.append(event, expectedSeq);
-					throw new Error("append result is uncertain");
-				}
-				return store.append(event, expectedSeq);
-			},
-		};
-		let effects = 0;
-		const wf = defineWorkflow({
-			name: "uncertain-append",
-			async run(ctx) {
-				await Promise.allSettled([
-					ctx.step("first", () => {
-						effects++;
-					}),
-					ctx.step("second", () => {
-						effects++;
-					}),
-				]);
-				return "done";
-			},
-		});
-		const engine = createWorkflowEngine({ store: unreliable });
-		await expect(
-			engine.start(wf, null, { runId: "uncertain" }),
-		).rejects.toThrow("append result is uncertain");
-		expect(effects).toBe(0);
-		const events = await store.readStream("run/uncertain");
-		expect(events.map((event) => event.type)).toEqual(
-			committed ? ["run.Started", "run.StepScheduled"] : ["run.Started"],
-		);
-		const resumed = await createWorkflowEngine({ store }).resume(
-			wf,
-			"uncertain",
-			null,
-		);
-		expect(resumed.status).toBe("completed");
-		expect(effects).toBe(2);
-	});
+	it.each([false, true])(
+		"stops new effects after a failed append (committed: %s)",
+		async (committed) => {
+			const store = createInMemoryEventStore();
+			let failed = false;
+			const unreliable = {
+				...store,
+				async append(
+					event: Parameters<typeof store.append>[0],
+					expectedSeq?: number,
+				) {
+					if (event.type === "run.StepScheduled" && !failed) {
+						failed = true;
+						if (committed) await store.append(event, expectedSeq);
+						throw new Error("append result is uncertain");
+					}
+					return store.append(event, expectedSeq);
+				},
+			};
+			let effects = 0;
+			const wf = defineWorkflow({
+				name: "uncertain-append",
+				async run(ctx) {
+					await Promise.allSettled([
+						ctx.step("first", () => {
+							effects++;
+						}),
+						ctx.step("second", () => {
+							effects++;
+						}),
+					]);
+					return "done";
+				},
+			});
+			const engine = createWorkflowEngine({ store: unreliable });
+			await expect(
+				engine.start(wf, null, { runId: "uncertain" }),
+			).rejects.toThrow("append result is uncertain");
+			expect(effects).toBe(0);
+			const events = await store.readStream("run/uncertain");
+			expect(events.map((event) => event.type)).toEqual(
+				committed ? ["run.Started", "run.StepScheduled"] : ["run.Started"],
+			);
+			const resumed = await createWorkflowEngine({ store }).resume(
+				wf,
+				"uncertain",
+				null,
+			);
+			expect(resumed.status).toBe("completed");
+			expect(effects).toBe(2);
+		},
+	);
 
 	it("preserves contiguous journals under generated asynchronous append delays", async () => {
 		await fc.assert(

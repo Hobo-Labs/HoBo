@@ -207,47 +207,46 @@ describe("complete host source classification", () => {
 		expect(effects).toBe(0);
 	});
 	/* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-reflect-apply */
-	it.each([
-		"composite",
-		"sourceRequirements",
-	] as const)("rejects a missing %s before any stack code runs", (missing) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-source-classify-"));
-		try {
-			const f = fixture(directory);
-			Reflect.deleteProperty(
-				missing === "composite" ? f.options : f.composite,
-				missing,
-			);
-			expect(() => createAlchemyIacProvider(f.options)).toThrow(
-				"COMPOSITE_ENVIRONMENT_UNVERIFIED",
-			);
-			expect(f.declarations()).toBe(0);
-			expect(f.effects()).toBe(0);
-		} finally {
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	it.each(["composite", "sourceRequirements"] as const)(
+		"rejects a missing %s before any stack code runs",
+		(missing) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-source-classify-"));
+			try {
+				const f = fixture(directory);
+				Reflect.deleteProperty(
+					missing === "composite" ? f.options : f.composite,
+					missing,
+				);
+				expect(() => createAlchemyIacProvider(f.options)).toThrow(
+					"COMPOSITE_ENVIRONMENT_UNVERIFIED",
+				);
+				expect(f.declarations()).toBe(0);
+				expect(f.effects()).toBe(0);
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 
-	it.each([
-		"preview",
-		"assessPricing",
-		"refresh",
-	] as const)("denies %s before stack planning when host environment authorization fails", async (operation) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-source-classify-"));
-		try {
-			const f = fixture(directory);
-			f.verifyEnvironment.mockReturnValue(false);
-			const provider = createAlchemyIacProvider(f.options);
-			await expect(provider[operation](f.program)).rejects.toThrow(
-				"COMPOSITE_ENVIRONMENT_UNVERIFIED",
-			);
-			expect(f.declarations()).toBe(0);
-			expect(f.effects()).toBe(0);
-			expect(f.verifyPlan).not.toHaveBeenCalled();
-		} finally {
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	it.each(["preview", "assessPricing", "refresh"] as const)(
+		"denies %s before stack planning when host environment authorization fails",
+		async (operation) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-source-classify-"));
+			try {
+				const f = fixture(directory);
+				f.verifyEnvironment.mockReturnValue(false);
+				const provider = createAlchemyIacProvider(f.options);
+				await expect(provider[operation](f.program)).rejects.toThrow(
+					"COMPOSITE_ENVIRONMENT_UNVERIFIED",
+				);
+				expect(f.declarations()).toBe(0);
+				expect(f.effects()).toBe(0);
+				expect(f.verifyPlan).not.toHaveBeenCalled();
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("requires independently authorized explicit empty classification even for a plan with no registered source", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-source-classify-"));

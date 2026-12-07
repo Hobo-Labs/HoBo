@@ -72,17 +72,21 @@ describe("redactText", () => {
 // marker half the old one hid stays hidden; and the scrubber is linear on runs
 // of every character class and pair of them.
 describe("redactText against the scrubber it replaced", () => {
-	it.each(DEEP_SEEDS)("hides every marker the old scrubber hid (seed %i)", {
-		timeout: 600_000,
-	}, (seed) => {
-		expect(
-			assertRevealsNoMore(baseRedactText, redactText, {
-				count: 50_000,
-				seed,
-				kept: KEPT_LOCATOR,
-			}),
-		).toBeGreaterThan(1000);
-	});
+	it.each(DEEP_SEEDS)(
+		"hides every marker the old scrubber hid (seed %i)",
+		{
+			timeout: 600_000,
+		},
+		(seed) => {
+			expect(
+				assertRevealsNoMore(baseRedactText, redactText, {
+					count: 50_000,
+					seed,
+					kept: KEPT_LOCATOR,
+				}),
+			).toBeGreaterThan(1000);
+		},
+	);
 
 	it("grows linearly on the whole sweep", { timeout: 600_000 }, () => {
 		assertSweepLinear((text) => redactText(text), {

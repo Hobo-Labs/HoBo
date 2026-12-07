@@ -207,19 +207,19 @@ describe("hosting financial evidence time", () => {
 		).toThrow();
 	});
 
-	it.each([
-		"2026-10-30T12:00:00.000Z",
-		"2026-10-30T13:00:00+01:00",
-	])("does not treat equivalent timestamp %s as a newer spend observation", (equivalent) => {
-		const initial = snapshot();
-		const authority = createBudgetAdmissionAuthority({ snapshot: initial });
-		const next = clone(BudgetLedgerSnapshotSchema, initial);
-		next.observedAt = equivalent;
-		next.spentMicros = 1;
-		expect(() =>
-			authority.configure(next, initial.seq, "2026-10-30T13:00:00Z"),
-		).toThrow();
-	});
+	it.each(["2026-10-30T12:00:00.000Z", "2026-10-30T13:00:00+01:00"])(
+		"does not treat equivalent timestamp %s as a newer spend observation",
+		(equivalent) => {
+			const initial = snapshot();
+			const authority = createBudgetAdmissionAuthority({ snapshot: initial });
+			const next = clone(BudgetLedgerSnapshotSchema, initial);
+			next.observedAt = equivalent;
+			next.spentMicros = 1;
+			expect(() =>
+				authority.configure(next, initial.seq, "2026-10-30T13:00:00Z"),
+			).toThrow();
+		},
+	);
 
 	it("does not treat equivalent timestamp spellings as a newer entitlement observation", () => {
 		const initial = snapshot();

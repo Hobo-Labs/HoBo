@@ -78,24 +78,22 @@ describe("local workstation offers", () => {
 				?.paidMicros,
 		).toBe(0);
 	});
-	it.each([
-		"disabled",
-		"unacknowledged",
-		"stale",
-		"insufficient-window",
-	])("leaves local demand queued when availability is %s", (condition) => {
-		const account = localAccount();
-		const offer = account.offers[0];
-		if (!offer) throw new Error("missing offer");
-		if (condition === "disabled") offer.enabled = false;
-		if (condition === "unacknowledged") offer.bridgeAcknowledged = false;
-		if (condition === "stale") offer.validUntil = now;
-		if (condition === "insufficient-window")
-			offer.validUntil = "2026-10-29T12:09:59Z";
-		expect(
-			route(account, [], now, { providers: githubCiProviders }),
-		).toBeUndefined();
-	});
+	it.each(["disabled", "unacknowledged", "stale", "insufficient-window"])(
+		"leaves local demand queued when availability is %s",
+		(condition) => {
+			const account = localAccount();
+			const offer = account.offers[0];
+			if (!offer) throw new Error("missing offer");
+			if (condition === "disabled") offer.enabled = false;
+			if (condition === "unacknowledged") offer.bridgeAcknowledged = false;
+			if (condition === "stale") offer.validUntil = now;
+			if (condition === "insufficient-window")
+				offer.validUntil = "2026-10-29T12:09:59Z";
+			expect(
+				route(account, [], now, { providers: githubCiProviders }),
+			).toBeUndefined();
+		},
+	);
 	it.each([
 		{ backend: "dagger" },
 		{ backend: "" },
@@ -104,20 +102,23 @@ describe("local workstation offers", () => {
 		{ concurrency: 2 },
 		{ freeMinutes: 1 },
 		{ priceMicrosPerMinute: 1 },
-	])("rejects a local offer outside the workstation contract: %j", (override) => {
-		const input = configuration();
-		const account = input.accounts[0];
-		if (!account) throw new Error("missing account");
-		const offer = account.offers[0];
-		if (!offer) throw new Error("missing offer");
-		Object.assign(offer, override);
-		expect(() =>
-			parseConfiguration(
-				toJsonString(ConfigurationSchema, input),
-				githubCiProviders,
-			),
-		).toThrow();
-	});
+	])(
+		"rejects a local offer outside the workstation contract: %j",
+		(override) => {
+			const input = configuration();
+			const account = input.accounts[0];
+			if (!account) throw new Error("missing account");
+			const offer = account.offers[0];
+			if (!offer) throw new Error("missing offer");
+			Object.assign(offer, override);
+			expect(() =>
+				parseConfiguration(
+					toJsonString(ConfigurationSchema, input),
+					githubCiProviders,
+				),
+			).toThrow();
+		},
+	);
 	it("authors local policy for the existing Linux x64 bridge without balances", () => {
 		const policy = defineCiPolicy(
 			{

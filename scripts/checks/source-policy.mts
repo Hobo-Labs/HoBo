@@ -691,6 +691,7 @@ export function checkSourcePolicy(mode: Mode): Violation[] {
 					git([
 						...args,
 						"--find-renames",
+						"--ignore-all-space",
 						"--no-color",
 						"--no-ext-diff",
 						"--unified=0",
@@ -705,6 +706,7 @@ export function checkSourcePolicy(mode: Mode): Violation[] {
 				git([
 					...parent.args,
 					"--find-renames",
+					"--ignore-all-space",
 					"--no-color",
 					"--no-ext-diff",
 					"--unified=0",

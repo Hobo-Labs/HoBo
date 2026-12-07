@@ -163,7 +163,8 @@ describe("current SQLite journal format", () => {
 		],
 		["a conflicting view", "CREATE VIEW events AS SELECT 1 AS id;"],
 	])("refuses %s while preserving the entire input", (_label, sql) =>
-		refused(disk(sql)));
+		refused(disk(sql)),
+	);
 	it("refuses an orphaned WAL without creating its missing main file", () => {
 		const path = join(directory(), "missing.sqlite");
 		writeFileSync(`${path}-wal`, "unclaimed sidecar");

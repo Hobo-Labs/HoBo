@@ -200,20 +200,23 @@ describe("AWS HTTP source", () => {
 		"arn:aws:dynamodb:us-east-1:111111111111:table/sessions",
 		"arn:aws:dynamodb:us-west-2:000000000000:table/sessions",
 		"arn:aws-us-gov:dynamodb:us-east-1:000000000000:table/sessions",
-	])("rejects a same-named table in a different account, region or partition", async (arn) => {
-		const f = fixture(() => () => new Response("ok"));
-		const source = defineAwsHttpSource({
-			bindle: f.options.bindle,
-			applicationName: "web",
-			environment: { HOBO_RESOURCE_0: "assets-bucket", HOBO_RESOURCE_1: arn },
-			resolveStores: () => f.options.stores,
-			verifyBinding: () => true,
-		});
-		expect((await source.fetch(new Request("https://app.test/"))).status).toBe(
-			503,
-		);
-		expect(f.calls()).toBe(0);
-	});
+	])(
+		"rejects a same-named table in a different account, region or partition",
+		async (arn) => {
+			const f = fixture(() => () => new Response("ok"));
+			const source = defineAwsHttpSource({
+				bindle: f.options.bindle,
+				applicationName: "web",
+				environment: { HOBO_RESOURCE_0: "assets-bucket", HOBO_RESOURCE_1: arn },
+				resolveStores: () => f.options.stores,
+				verifyBinding: () => true,
+			});
+			expect(
+				(await source.fetch(new Request("https://app.test/"))).status,
+			).toBe(503);
+			expect(f.calls()).toBe(0);
+		},
+	);
 	it("resolves provisioned names once and fails closed on mismatches and revocation", async () => {
 		let authorized = true;
 		const f = fixture((context) => async () => {

@@ -73,31 +73,31 @@ describe("parseJitConfig", () => {
 		expect(Object.isFrozen(config)).toBe(true);
 	});
 
-	it.each([
-		"AgentId",
-		"PoolId",
-	] as const)("accepts only safely representable %s values", (field) => {
-		const withId = (id: string | number) =>
-			edit(".runner", (text) => {
-				const runner: { AgentId: string | number; PoolId: string | number } =
-					JSON.parse(text);
-				runner[field] = id;
-				return JSON.stringify(runner);
-			});
-		const name = field === "AgentId" ? "agentId" : "poolId";
-		expect(
-			parseJitConfig(withId("9007199254740991"), {
-				runnerName: "hobo-relay-1",
-			}).runner[name],
-		).toBe(Number.MAX_SAFE_INTEGER);
-		for (const id of [
-			"9007199254740992",
-			"9007199254740993",
-			9007199254740992,
-		]) {
-			expect(refusal(withId(id))).toContain(".runner has the wrong shape");
-		}
-	});
+	it.each(["AgentId", "PoolId"] as const)(
+		"accepts only safely representable %s values",
+		(field) => {
+			const withId = (id: string | number) =>
+				edit(".runner", (text) => {
+					const runner: { AgentId: string | number; PoolId: string | number } =
+						JSON.parse(text);
+					runner[field] = id;
+					return JSON.stringify(runner);
+				});
+			const name = field === "AgentId" ? "agentId" : "poolId";
+			expect(
+				parseJitConfig(withId("9007199254740991"), {
+					runnerName: "hobo-relay-1",
+				}).runner[name],
+			).toBe(Number.MAX_SAFE_INTEGER);
+			for (const id of [
+				"9007199254740992",
+				"9007199254740993",
+				9007199254740992,
+			]) {
+				expect(refusal(withId(id))).toContain(".runner has the wrong shape");
+			}
+		},
+	);
 
 	it("refuses a runner other than the one expected", () => {
 		expect(refusal(encoded, "hobo-relay-2")).toContain(

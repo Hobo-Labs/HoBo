@@ -881,107 +881,119 @@ storeContract("SqliteCiStore", async () => {
 	return { store, close: async () => store.close() };
 });
 
-it.each([
-	"sqlite",
-	"relay-cache",
-])("%s refuses to clear an assignment using a check made before a newer observation", async (adapter) => {
-	const config = configuration();
-	const account = config.accounts[0];
-	if (!account) throw new Error("missing CI account");
-	const sqlite =
-		adapter === "sqlite"
-			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
-			: undefined;
-	try {
-		const store = sqlite ?? openRelayCache(config).store;
-		if (sqlite) await sqlite.configure(config, 0, NOW);
-		const lease = await store.reserve(account, job(1), NOW, 1);
-		if (!lease) throw new Error("missing runner reservation");
-		const actual = { ...job(2, "in_progress"), runnerName: lease.runnerName };
-		await store.observe(actual, NOW, 1);
-		const before = await store.assignedJob(actual);
-		if (!before) throw new Error("missing original assignment");
-		await store.observe(actual, NOW, 1);
-		const current = await store.assignedJob(actual);
-		if (!current) throw new Error("missing refreshed assignment");
-		await store.settle(lease.id, 12, 1, LATER);
-		expect(
-			await store.clearAssignedJob(actual, lease.id, before.version, LATER, 1),
-		).toBe(false);
-		expect(await store.assignedJob(actual)).toEqual(current);
-		expect(
-			await store.clearAssignedJob(actual, lease.id, current.version, LATER, 1),
-		).toBe(true);
-		expect(await store.assignedJob(actual)).toBeUndefined();
-	} finally {
-		sqlite?.close();
-	}
-});
-
-it.each([
-	"sqlite",
-	"relay-cache",
-])("%s bills the first nanosecond after credit expiry", async (adapter) => {
-	const config = configuration();
-	const account = config.accounts[0];
-	const offer = account?.offers[0];
-	const [connection] = config.connections;
-	if (!account || !offer || !connection) throw new Error("missing CI offer");
-	Object.assign(connection, {
-		isolatedOnly: false,
-		acceptAllMatchingRepositoryJobs: false,
-		dispatcherActorId: 1,
-		bridgeRef: "main",
-		bridgeWorkflow: "host.yml",
-		bridgeSha: "a".repeat(40),
-		allowedEvents: ["push"],
-		allowedRefs: ["refs/heads/main"],
-	});
-	offer.provider = "github";
-	offer.providerAccountId = "github-org";
-	offer.backend = "gh-actions";
-	offer.runsOn = "ubuntu-24.04";
-	account.budgetMicros = 10_000;
-	offer.budgetMicros = 10_000;
-	offer.priceMicrosPerMinute = 100;
-	offer.freeMinutes = 100;
-	offer.validUntil = "2026-11-02T13:00:00Z";
-	const sqlite =
-		adapter === "sqlite"
-			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
-			: undefined;
-	try {
-		const store = sqlite ?? openRelayCache(config).store;
-		if (store instanceof SqliteCiStore) await store.configure(config, 0, NOW);
-		else await store.markHoldsKnown(account.id, NOW);
-		for (const [index, completion] of [
-			"2026-11-02T08:00:00.000000000-05:00",
-			"2026-11-02T13:00:00.000000001Z",
-		].entries()) {
-			const lease = await store.reserve(
-				account,
-				{ ...job(index + 1), isolatedRequired: false },
-				NOW,
-				1,
-			);
-			if (!lease) throw new Error("missing funded reservation");
-			expect(lease.reservedFreeMinutes).toBeGreaterThan(0);
-			const settled = await store.settle(
-				lease.id,
-				12 + index,
-				1,
-				"2026-11-02T13:01:00Z",
-				undefined,
-				completion,
-			);
-			expect([settled?.billedFreeMinutes, settled?.paidMicros]).toEqual(
-				index === 0 ? [1, 0] : [0, 100],
-			);
+it.each(["sqlite", "relay-cache"])(
+	"%s refuses to clear an assignment using a check made before a newer observation",
+	async (adapter) => {
+		const config = configuration();
+		const account = config.accounts[0];
+		if (!account) throw new Error("missing CI account");
+		const sqlite =
+			adapter === "sqlite"
+				? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+				: undefined;
+		try {
+			const store = sqlite ?? openRelayCache(config).store;
+			if (sqlite) await sqlite.configure(config, 0, NOW);
+			const lease = await store.reserve(account, job(1), NOW, 1);
+			if (!lease) throw new Error("missing runner reservation");
+			const actual = { ...job(2, "in_progress"), runnerName: lease.runnerName };
+			await store.observe(actual, NOW, 1);
+			const before = await store.assignedJob(actual);
+			if (!before) throw new Error("missing original assignment");
+			await store.observe(actual, NOW, 1);
+			const current = await store.assignedJob(actual);
+			if (!current) throw new Error("missing refreshed assignment");
+			await store.settle(lease.id, 12, 1, LATER);
+			expect(
+				await store.clearAssignedJob(
+					actual,
+					lease.id,
+					before.version,
+					LATER,
+					1,
+				),
+			).toBe(false);
+			expect(await store.assignedJob(actual)).toEqual(current);
+			expect(
+				await store.clearAssignedJob(
+					actual,
+					lease.id,
+					current.version,
+					LATER,
+					1,
+				),
+			).toBe(true);
+			expect(await store.assignedJob(actual)).toBeUndefined();
+		} finally {
+			sqlite?.close();
 		}
-	} finally {
-		sqlite?.close();
-	}
-});
+	},
+);
+
+it.each(["sqlite", "relay-cache"])(
+	"%s bills the first nanosecond after credit expiry",
+	async (adapter) => {
+		const config = configuration();
+		const account = config.accounts[0];
+		const offer = account?.offers[0];
+		const [connection] = config.connections;
+		if (!account || !offer || !connection) throw new Error("missing CI offer");
+		Object.assign(connection, {
+			isolatedOnly: false,
+			acceptAllMatchingRepositoryJobs: false,
+			dispatcherActorId: 1,
+			bridgeRef: "main",
+			bridgeWorkflow: "host.yml",
+			bridgeSha: "a".repeat(40),
+			allowedEvents: ["push"],
+			allowedRefs: ["refs/heads/main"],
+		});
+		offer.provider = "github";
+		offer.providerAccountId = "github-org";
+		offer.backend = "gh-actions";
+		offer.runsOn = "ubuntu-24.04";
+		account.budgetMicros = 10_000;
+		offer.budgetMicros = 10_000;
+		offer.priceMicrosPerMinute = 100;
+		offer.freeMinutes = 100;
+		offer.validUntil = "2026-11-02T13:00:00Z";
+		const sqlite =
+			adapter === "sqlite"
+				? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+				: undefined;
+		try {
+			const store = sqlite ?? openRelayCache(config).store;
+			if (store instanceof SqliteCiStore) await store.configure(config, 0, NOW);
+			else await store.markHoldsKnown(account.id, NOW);
+			for (const [index, completion] of [
+				"2026-11-02T08:00:00.000000000-05:00",
+				"2026-11-02T13:00:00.000000001Z",
+			].entries()) {
+				const lease = await store.reserve(
+					account,
+					{ ...job(index + 1), isolatedRequired: false },
+					NOW,
+					1,
+				);
+				if (!lease) throw new Error("missing funded reservation");
+				expect(lease.reservedFreeMinutes).toBeGreaterThan(0);
+				const settled = await store.settle(
+					lease.id,
+					12 + index,
+					1,
+					"2026-11-02T13:01:00Z",
+					undefined,
+					completion,
+				);
+				expect([settled?.billedFreeMinutes, settled?.paidMicros]).toEqual(
+					index === 0 ? [1, 0] : [0, 100],
+				);
+			}
+		} finally {
+			sqlite?.close();
+		}
+	},
+);
 
 it("reads a lease's events on SQLite through the lease index, never by walking the journal", async () => {
 	const path = join(sqliteRoot, `${randomUUID()}.sqlite`);
@@ -1060,61 +1072,61 @@ it("reads an account's events on SQLite through the account index, never by walk
 	}
 });
 
-it.each([
-	"sqlite",
-	"relay-cache",
-])("%s keeps retirement bound to the originally claimed runner session", async (adapter) => {
-	const config = configuration();
-	const account = config.accounts[0];
-	if (!account) throw new Error("missing isolated account");
-	const sqlite =
-		adapter === "sqlite"
-			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
-			: undefined;
-	try {
-		const store = sqlite ?? openRelayCache(config).store;
-		if (sqlite) await sqlite.configure(config, 0, NOW);
-		const lease = await store.reserve(account, job(1), NOW, 1);
-		if (!lease) throw new Error("missing isolated reservation");
-		await store.transition(
-			lease.id,
-			["reserved"],
-			(entry) => {
-				entry.state = "uncertain";
-				entry.sandboxName = `hobo-${entry.id}`;
-				entry.sandboxSessionId = "original";
-				entry.sandboxStage = "running";
-			},
-			"ci.DispatchUncertain",
-			NOW,
-		);
-		const requestStop = (session: string) =>
-			store.transition(
+it.each(["sqlite", "relay-cache"])(
+	"%s keeps retirement bound to the originally claimed runner session",
+	async (adapter) => {
+		const config = configuration();
+		const account = config.accounts[0];
+		if (!account) throw new Error("missing isolated account");
+		const sqlite =
+			adapter === "sqlite"
+				? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+				: undefined;
+		try {
+			const store = sqlite ?? openRelayCache(config).store;
+			if (sqlite) await sqlite.configure(config, 0, NOW);
+			const lease = await store.reserve(account, job(1), NOW, 1);
+			if (!lease) throw new Error("missing isolated reservation");
+			await store.transition(
 				lease.id,
-				["uncertain"],
+				["reserved"],
 				(entry) => {
-					entry.sandboxStage = "stopping";
-					entry.sandboxSessionId = session;
+					entry.state = "uncertain";
+					entry.sandboxName = `hobo-${entry.id}`;
+					entry.sandboxSessionId = "original";
+					entry.sandboxStage = "running";
 				},
-				"ci.SandboxStopRequested",
-				LATER,
+				"ci.DispatchUncertain",
+				NOW,
 			);
-		await expect(requestStop("other")).rejects.toThrow(
-			"invalid isolated retirement transition",
-		);
-		await expect(store.get(lease.id)).resolves.toMatchObject({
-			sandboxStage: "running",
-			sandboxSessionId: "original",
-		});
-		await expect(requestStop("original")).resolves.toMatchObject({
-			state: "uncertain",
-			sandboxStage: "stopping",
-			sandboxSessionId: "original",
-		});
-	} finally {
-		sqlite?.close();
-	}
-});
+			const requestStop = (session: string) =>
+				store.transition(
+					lease.id,
+					["uncertain"],
+					(entry) => {
+						entry.sandboxStage = "stopping";
+						entry.sandboxSessionId = session;
+					},
+					"ci.SandboxStopRequested",
+					LATER,
+				);
+			await expect(requestStop("other")).rejects.toThrow(
+				"invalid isolated retirement transition",
+			);
+			await expect(store.get(lease.id)).resolves.toMatchObject({
+				sandboxStage: "running",
+				sandboxSessionId: "original",
+			});
+			await expect(requestStop("original")).resolves.toMatchObject({
+				state: "uncertain",
+				sandboxStage: "stopping",
+				sandboxSessionId: "original",
+			});
+		} finally {
+			sqlite?.close();
+		}
+	},
+);
 
 it("preserves consumed Vercel credits after native cache settlement", async () => {
 	const config = configuration();

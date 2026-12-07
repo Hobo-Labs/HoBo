@@ -45,16 +45,15 @@ function plan(tag: string) {
 }
 
 describe("direct Yard generation residency", () => {
-	it.each([
-		"atlantis",
-		"unknown:eu",
-		"pii:atlantis",
-	])("refuses to plan an invalid tag %s", (tag) => {
-		const result = plan(tag);
-		expect(result.allowed).toBe(false);
-		if (result.allowed) throw new Error("invalid plan allowed");
-		expect(result.reason).toMatch(/residency/);
-	});
+	it.each(["atlantis", "unknown:eu", "pii:atlantis"])(
+		"refuses to plan an invalid tag %s",
+		(tag) => {
+			const result = plan(tag);
+			expect(result.allowed).toBe(false);
+			if (result.allowed) throw new Error("invalid plan allowed");
+			expect(result.reason).toMatch(/residency/);
+		},
+	);
 
 	it("allows planning a valid explicit residency tag", () => {
 		expect(plan("pii:eu").allowed).toBe(true);

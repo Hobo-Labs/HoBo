@@ -37,16 +37,20 @@ const searchAsRedactor: PatternSearch = (text, pattern) => {
 };
 
 describe("the long-token profile, deep", () => {
-	it.each(DEEP_SEEDS)("hides every marker the rule it replaced hid (seed %i)", {
-		timeout: 600_000,
-	}, (seed) => {
-		const hidden = assertRevealsNoMore(
-			(text) => redactLongTokens(text, LONG),
-			(text) => redact(text, LONG),
-			{ count: 50_000, seed, kept: KEPT_LOCATOR },
-		);
-		expect(hidden).toBeGreaterThan(1000);
-	});
+	it.each(DEEP_SEEDS)(
+		"hides every marker the rule it replaced hid (seed %i)",
+		{
+			timeout: 600_000,
+		},
+		(seed) => {
+			const hidden = assertRevealsNoMore(
+				(text) => redactLongTokens(text, LONG),
+				(text) => redact(text, LONG),
+				{ count: 50_000, seed, kept: KEPT_LOCATOR },
+			);
+			expect(hidden).toBeGreaterThan(1000);
+		},
+	);
 
 	// The fallback meets the key and JWT code: a long run over a key's END
 	// line, a run of `-ey`, short runs a long-run rule reads and gives back.

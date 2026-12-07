@@ -696,73 +696,79 @@ describe.skipIf(!built)(
 		it.each([
 			["workflow", false],
 			["injected", true],
-		])("Pages: in-flight builds do not restart with %s credentials", async (_mode, injected) => {
-			const world = fx.githubWorld({ sourceBranch: "gh-pages" });
-			const seen: TransportRequest[] = [];
-			const statuses: string[] = [];
-			let reads = 0;
-			const github: HttpTransport = async (request) => {
-				if (
-					request.method === "GET" &&
-					request.url.endsWith("/pages/builds/latest")
-				) {
-					const build = world.builds.at(-1);
-					if (build) {
-						reads++;
-						build.status =
-							reads <= 3 ? "queued" : reads <= 6 ? "building" : "built";
-						statuses.push(build.status);
+		])(
+			"Pages: in-flight builds do not restart with %s credentials",
+			async (_mode, injected) => {
+				const world = fx.githubWorld({ sourceBranch: "gh-pages" });
+				const seen: TransportRequest[] = [];
+				const statuses: string[] = [];
+				let reads = 0;
+				const github: HttpTransport = async (request) => {
+					if (
+						request.method === "GET" &&
+						request.url.endsWith("/pages/builds/latest")
+					) {
+						const build = world.builds.at(-1);
+						if (build) {
+							reads++;
+							build.status =
+								reads <= 3 ? "queued" : reads <= 6 ? "building" : "built";
+							statuses.push(build.status);
+						}
 					}
-				}
-				return world.transport(request);
-			};
-			const dist = mkdtempSync(join(tmpdir(), "hobo-pages-in-flight-"));
-			writeFileSync(join(dist, "index.html"), "<h1>HoBo</h1>\n");
-			const home = mkdtempSync(join(tmpdir(), "hobo-pages-workflow-token-"));
-			const sharedSeams = {
-				http: withProbes(github, seen),
-				now: clock(),
-				drive: { passes: 700, intervalMs: 0 },
-			};
-			const releaseSeams = injected
-				? { ...sharedSeams, credentials: githubAppInstallationToken(fx.TOKEN) }
-				: sharedSeams;
-			await qualifySiteRelease({
-				dist,
-				home,
-				env: { ...env, GITHUB_TOKEN: fx.TOKEN },
-				seams: releaseSeams,
-			});
-			expect(statuses).toContain("queued");
-			expect(statuses).toContain("building");
-			expect(statuses).toContain("built");
-			expect(
-				world
-					.mutations()
-					.filter(
-						(request) =>
-							request.method === "POST" &&
-							request.url.endsWith("/pages/builds"),
+					return world.transport(request);
+				};
+				const dist = mkdtempSync(join(tmpdir(), "hobo-pages-in-flight-"));
+				writeFileSync(join(dist, "index.html"), "<h1>HoBo</h1>\n");
+				const home = mkdtempSync(join(tmpdir(), "hobo-pages-workflow-token-"));
+				const sharedSeams = {
+					http: withProbes(github, seen),
+					now: clock(),
+					drive: { passes: 700, intervalMs: 0 },
+				};
+				const releaseSeams = injected
+					? {
+							...sharedSeams,
+							credentials: githubAppInstallationToken(fx.TOKEN),
+						}
+					: sharedSeams;
+				await qualifySiteRelease({
+					dist,
+					home,
+					env: { ...env, GITHUB_TOKEN: fx.TOKEN },
+					seams: releaseSeams,
+				});
+				expect(statuses).toContain("queued");
+				expect(statuses).toContain("building");
+				expect(statuses).toContain("built");
+				expect(
+					world
+						.mutations()
+						.filter(
+							(request) =>
+								request.method === "POST" &&
+								request.url.endsWith("/pages/builds"),
+						),
+				).toHaveLength(0);
+				const builds = seen.filter(
+					(request) =>
+						request.method === "GET" &&
+						request.url.endsWith("/pages/builds/latest"),
+				);
+				expect(builds.length).toBeGreaterThan(6);
+				expect(
+					builds.every(
+						(request) => request.headers.authorization === `Bearer ${fx.TOKEN}`,
 					),
-			).toHaveLength(0);
-			const builds = seen.filter(
-				(request) =>
-					request.method === "GET" &&
-					request.url.endsWith("/pages/builds/latest"),
-			);
-			expect(builds.length).toBeGreaterThan(6);
-			expect(
-				builds.every(
-					(request) => request.headers.authorization === `Bearer ${fx.TOKEN}`,
-				),
-			).toBe(true);
-			const report = JSON.parse(
-				readFileSync(releaseReportPath(home, "pages"), "utf8"),
-			);
-			expect(report.channels.candidate.outcome).toBe("qualified");
-			expect(report.channels.stable.outcome).toBe("qualified");
-			expect(journalText(home)).not.toContain(fx.TOKEN);
-		});
+				).toBe(true);
+				const report = JSON.parse(
+					readFileSync(releaseReportPath(home, "pages"), "utf8"),
+				);
+				expect(report.channels.candidate.outcome).toBe("qualified");
+				expect(report.channels.stable.outcome).toBe("qualified");
+				expect(journalText(home)).not.toContain(fx.TOKEN);
+			},
+		);
 
 		it("Pages: workflow credentials authenticate the release probe", async () => {
 			const world = fx.githubWorld({ sourceBranch: "gh-pages" });

@@ -48,33 +48,32 @@ describe("classifyReadinessStatus", () => {
 });
 
 describe("untilReadyWith", () => {
-	it.each([
-		[400],
-		[401],
-		[403],
-	])("fails fast on %i — an answer is not a propagation delay", async (status) => {
-		const { probe, calls } = scriptedProbe([status]);
-		await expect(
-			untilReadyWith(probe, "http://127.0.0.1:1/", {
-				attempts: 10,
-				initialDelayMs: 0,
-			}),
-		).rejects.toMatchObject({ code: "HARNESS_READINESS_REJECTED" });
-		expect(calls()).toBe(1);
-	});
+	it.each([[400], [401], [403]])(
+		"fails fast on %i — an answer is not a propagation delay",
+		async (status) => {
+			const { probe, calls } = scriptedProbe([status]);
+			await expect(
+				untilReadyWith(probe, "http://127.0.0.1:1/", {
+					attempts: 10,
+					initialDelayMs: 0,
+				}),
+			).rejects.toMatchObject({ code: "HARNESS_READINESS_REJECTED" });
+			expect(calls()).toBe(1);
+		},
+	);
 
-	it.each([
-		[404],
-		[503],
-	])("retries %i and resolves once the endpoint answers", async (status) => {
-		const { probe, calls } = scriptedProbe([status, status, 200]);
-		const result = await untilReadyWith(probe, "http://127.0.0.1:1/", {
-			attempts: 5,
-			initialDelayMs: 1,
-		});
-		expect(result.status).toBe(200);
-		expect(calls()).toBe(3);
-	});
+	it.each([[404], [503]])(
+		"retries %i and resolves once the endpoint answers",
+		async (status) => {
+			const { probe, calls } = scriptedProbe([status, status, 200]);
+			const result = await untilReadyWith(probe, "http://127.0.0.1:1/", {
+				attempts: 5,
+				initialDelayMs: 1,
+			});
+			expect(result.status).toBe(200);
+			expect(calls()).toBe(3);
+		},
+	);
 
 	it("retries network failures and stops at the attempt budget", async () => {
 		const { probe, calls } = scriptedProbe([new Error("ECONNREFUSED")]);

@@ -39,19 +39,20 @@ describe("upcaster corpus for env.* promotion events", () => {
 		);
 	});
 
-	it.each(
-		PROMOTION_EVENT_CONTRACTS.map((c) => [c.type, c] as const),
-	)("%s replays clean through the can-deploy gate", (_type, contract) => {
-		const baselineCorpus = {
-			...pinned,
-			entries: pinned.entries.filter((entry: { key: string }) =>
-				entry.key.startsWith(`${contract.type}@`),
-			),
-		};
-		const report = runCanDeployUpcasterGate(contract, { baselineCorpus });
-		expect(report.errors).toEqual([]);
-		expect(report.ok).toBe(true);
-	});
+	it.each(PROMOTION_EVENT_CONTRACTS.map((c) => [c.type, c] as const))(
+		"%s replays clean through the can-deploy gate",
+		(_type, contract) => {
+			const baselineCorpus = {
+				...pinned,
+				entries: pinned.entries.filter((entry: { key: string }) =>
+					entry.key.startsWith(`${contract.type}@`),
+				),
+			};
+			const report = runCanDeployUpcasterGate(contract, { baselineCorpus });
+			expect(report.errors).toEqual([]);
+			expect(report.ok).toBe(true);
+		},
+	);
 
 	it("the pinned baseline file equals today's corpus (append-only)", () => {
 		expect(promotionCorpusBaseline()).toEqual(pinned);

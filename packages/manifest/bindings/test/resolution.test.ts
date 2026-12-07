@@ -127,16 +127,14 @@ describe("parseBindingResolution", () => {
 		).toThrow(BindingRecordError);
 	});
 
-	it.each([
-		[undefined],
-		[null],
-		["resolution"],
-		[42],
-	])("rejects the non-object input %j", (value) => {
-		expect(codeOf(() => parseBindingResolution(value))).toBe(
-			"BINDING_RECORD_INVALID",
-		);
-	});
+	it.each([[undefined], [null], ["resolution"], [42]])(
+		"rejects the non-object input %j",
+		(value) => {
+			expect(codeOf(() => parseBindingResolution(value))).toBe(
+				"BINDING_RECORD_INVALID",
+			);
+		},
+	);
 
 	it("rejects a control character smuggled into a field", () => {
 		expect(

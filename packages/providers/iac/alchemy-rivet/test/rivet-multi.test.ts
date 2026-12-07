@@ -81,77 +81,81 @@ describe("Rivet multiple pool mapping", () => {
 		["name", "add"],
 		["actor", "some"],
 		["pool", "iterator"],
-	] as const)("rejects a %s conflict when a source verifier replaces %s", (conflict, method) => {
-		const web = app("web", "web", "1");
-		const api = app("api", "api", "2");
-		const nativeHas = Set.prototype.has;
-		const nativeAdd = Set.prototype.add;
-		const nativeSome = Array.prototype.some;
-		const nativeIterator = Array.prototype[Symbol.iterator];
-		if (conflict === "pool") api.poolDigest = web.poolDigest;
-		if (conflict === "isolation") api.isolationDigest = web.isolationDigest;
-		if (conflict === "host") api.poolHost = web.poolHost;
-		if (conflict === "name") api.source = web.source;
-		if (conflict === "actor")
-			Reflect.set(
-				api.source.registry.config.use,
-				"web",
-				web.source.binding.actor,
-			);
-		const first = {
-			...web,
-			source: {
-				...web.source,
-				verifySource: () => {
-					if (method === "has") Reflect.set(Set.prototype, "has", () => false);
-					if (method === "add")
-						Reflect.set(Set.prototype, "add", function (this: Set<unknown>) {
-							return this;
-						});
-					if (method === "some")
-						Reflect.set(
-							Array.prototype,
-							"some",
-							function (this: unknown[], predicate: unknown) {
-								if (this[0] === "api") return false;
-								return Reflect.apply(nativeSome, this, [predicate]);
-							},
-						);
-					if (method === "iterator")
-						Reflect.set(
-							Array.prototype,
-							Symbol.iterator,
-							function (this: { attestation?: unknown }[]) {
-								if (
-									this.length === 2 &&
-									this[0]?.attestation &&
-									this[1]?.attestation
-								)
-									return Reflect.apply(nativeIterator, [this[0]], []);
-								return Reflect.apply(nativeIterator, this, []);
-							},
-						);
-					return true;
+	] as const)(
+		"rejects a %s conflict when a source verifier replaces %s",
+		(conflict, method) => {
+			const web = app("web", "web", "1");
+			const api = app("api", "api", "2");
+			const nativeHas = Set.prototype.has;
+			const nativeAdd = Set.prototype.add;
+			const nativeSome = Array.prototype.some;
+			const nativeIterator = Array.prototype[Symbol.iterator];
+			if (conflict === "pool") api.poolDigest = web.poolDigest;
+			if (conflict === "isolation") api.isolationDigest = web.isolationDigest;
+			if (conflict === "host") api.poolHost = web.poolHost;
+			if (conflict === "name") api.source = web.source;
+			if (conflict === "actor")
+				Reflect.set(
+					api.source.registry.config.use,
+					"web",
+					web.source.binding.actor,
+				);
+			const first = {
+				...web,
+				source: {
+					...web.source,
+					verifySource: () => {
+						if (method === "has")
+							Reflect.set(Set.prototype, "has", () => false);
+						if (method === "add")
+							Reflect.set(Set.prototype, "add", function (this: Set<unknown>) {
+								return this;
+							});
+						if (method === "some")
+							Reflect.set(
+								Array.prototype,
+								"some",
+								function (this: unknown[], predicate: unknown) {
+									if (this[0] === "api") return false;
+									return Reflect.apply(nativeSome, this, [predicate]);
+								},
+							);
+						if (method === "iterator")
+							Reflect.set(
+								Array.prototype,
+								Symbol.iterator,
+								function (this: { attestation?: unknown }[]) {
+									if (
+										this.length === 2 &&
+										this[0]?.attestation &&
+										this[1]?.attestation
+									)
+										return Reflect.apply(nativeIterator, [this[0]], []);
+									return Reflect.apply(nativeIterator, this, []);
+								},
+							);
+						return true;
+					},
 				},
-			},
-		};
-		let rejected = false;
-		try {
+			};
+			let rejected = false;
 			try {
-				createRivetMultiPoolPrimitiveMappers([first, api], () => true);
-			} catch {
-				rejected = true;
+				try {
+					createRivetMultiPoolPrimitiveMappers([first, api], () => true);
+				} catch {
+					rejected = true;
+				}
+			} finally {
+				Reflect.set(Set.prototype, "has", nativeHas);
+				Reflect.set(Set.prototype, "add", nativeAdd);
+				Reflect.set(Array.prototype, "some", nativeSome);
+				Reflect.set(Array.prototype, Symbol.iterator, nativeIterator);
 			}
-		} finally {
-			Reflect.set(Set.prototype, "has", nativeHas);
-			Reflect.set(Set.prototype, "add", nativeAdd);
-			Reflect.set(Array.prototype, "some", nativeSome);
-			Reflect.set(Array.prototype, Symbol.iterator, nativeIterator);
-		}
-		expect(rejected).toBe(true);
-		expect(web.deploys).toEqual([]);
-		expect(api.deploys).toEqual([]);
-	});
+			expect(rejected).toBe(true);
+			expect(web.deploys).toEqual([]);
+			expect(api.deploys).toEqual([]);
+		},
+	);
 	it("selects the exact source after a verifier replaces Array.find", () => {
 		const web = app("web", "web", "1");
 		const api = app("api", "api", "2");
@@ -570,17 +574,17 @@ describe("Rivet multiple pool mapping", () => {
 		expect(verified).toBe(false);
 	});
 
-	it.each([
-		"poolDigest",
-		"isolationDigest",
-	] as const)("rejects a non-string %s even if it coerces to a valid digest", (field) => {
-		const web = app("web", "web", "1");
-		const source = { ...web };
-		Reflect.set(source, field, { toString: () => web[field] });
-		expect(() =>
-			createRivetMultiPoolPrimitiveMappers([source], () => true),
-		).toThrow("RIVET_POOL_UNVERIFIED");
-	});
+	it.each(["poolDigest", "isolationDigest"] as const)(
+		"rejects a non-string %s even if it coerces to a valid digest",
+		(field) => {
+			const web = app("web", "web", "1");
+			const source = { ...web };
+			Reflect.set(source, field, { toString: () => web[field] });
+			expect(() =>
+				createRivetMultiPoolPrimitiveMappers([source], () => true),
+			).toThrow("RIVET_POOL_UNVERIFIED");
+		},
+	);
 
 	it("rejects different pools that share one runner isolation domain", () => {
 		const web = app("web", "web", "1");

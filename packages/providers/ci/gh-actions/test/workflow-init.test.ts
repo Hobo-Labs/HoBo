@@ -915,8 +915,10 @@ jobs:
 			"inputs[github.event.inputs.token_name]",
 		],
 		["a case-insensitive indirect bracket index", "INPUTS[inputs.TOKEN_NAME]"],
-	])("fails closed when a job reads a secret input through %s", (_what, reference) => {
-		const source = `on:
+	])(
+		"fails closed when a job reads a secret input through %s",
+		(_what, reference) => {
+			const source = `on:
   workflow_call:
     inputs:
       size:
@@ -937,15 +939,16 @@ jobs:
     steps:
       - run: echo \${{ inputs.size }} \${{ inputs['size'] }}
 `;
-		expect(standings(planOf(source))).toEqual([
-			"ship skipped uses_secrets",
-			"test ready",
-		]);
-		expect(standings(planOf(source, { includeSecretJobs: true }))).toEqual([
-			"ship ready",
-			"test ready",
-		]);
-	});
+			expect(standings(planOf(source))).toEqual([
+				"ship skipped uses_secrets",
+				"test ready",
+			]);
+			expect(standings(planOf(source, { includeSecretJobs: true }))).toEqual([
+				"ship ready",
+				"test ready",
+			]);
+		},
+	);
 
 	it("leaves a job ready that reads only inputs no one declared secret", () => {
 		const source = `on:
@@ -997,15 +1000,14 @@ jobs:
 		expect(ready(body, { includeSecretJobs: true })).toEqual(["job ready"]);
 	});
 
-	it.each([
-		"permissions",
-		"env",
-	])("counts workflow %s behind a YAML merge key", (key) => {
-		const value =
-			key === "permissions"
-				? "contents: write"
-				: "TOKEN: ${{ secrets.DEPLOY_TOKEN }}";
-		const source = `on: push
+	it.each(["permissions", "env"])(
+		"counts workflow %s behind a YAML merge key",
+		(key) => {
+			const value =
+				key === "permissions"
+					? "contents: write"
+					: "TOKEN: ${{ secrets.DEPLOY_TOKEN }}";
+			const source = `on: push
 defaults: &defaults
   ${key}:
     ${value}
@@ -1014,8 +1016,9 @@ jobs:
   test:
     runs-on: ubuntu-24.04
 `;
-		expect(standings(planOf(source))).toEqual(["test skipped uses_secrets"]);
-	});
+			expect(standings(planOf(source))).toEqual(["test skipped uses_secrets"]);
+		},
+	);
 
 	it("lets a direct permissions mapping override a merged one", () => {
 		const source = oneJob(`    runs-on: ubuntu-24.04
@@ -1829,8 +1832,10 @@ describe("a job that routes other jobs", () => {
       - run: pnpm test
 `,
 		],
-	])("recognizes router id route.v2, which breaks a backreference, from %s", (_where, caller) => {
-		const source = `jobs:
+	])(
+		"recognizes router id route.v2, which breaks a backreference, from %s",
+		(_where, caller) => {
+			const source = `jobs:
   "route.v2":
     runs-on: ubuntu-24.04
     outputs:
@@ -1839,12 +1844,13 @@ describe("a job that routes other jobs", () => {
       - id: pick
         run: echo "runner=hobo" >> "$GITHUB_OUTPUT"
 ${caller}`;
-		expect(planWorkflow("ci.yml", source).jobs[0]).toMatchObject({
-			job: "route.v2",
-			verdict: "skipped",
-			reason: "routes_jobs",
-		});
-	});
+			expect(planWorkflow("ci.yml", source).jobs[0]).toMatchObject({
+				job: "route.v2",
+				verdict: "skipped",
+				reason: "routes_jobs",
+			});
+		},
+	);
 
 	it("recognizes a quoted job id referenced with YAML-escaped double quotes", () => {
 		const source = `jobs:
@@ -2126,8 +2132,10 @@ ${caller}`;
 		'MaTrIx["runner"]',
 		"(MATRIX).runner",
 		"toJSON(MATRIX).runner",
-	])("fails closed when runs-on reads the matrix context as %s", (expression) => {
-		const source = `jobs:
+	])(
+		"fails closed when runs-on reads the matrix context as %s",
+		(expression) => {
+			const source = `jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
@@ -2143,18 +2151,19 @@ ${caller}`;
     steps:
       - run: pnpm test
 `;
-		expect(
-			planWorkflow("ci.yml", source).jobs.map((job) => [
-				job.job,
-				job.verdict,
-				job.reason,
-			]),
-		).toEqual([
-			["lint", "ready", undefined],
-			["route", "skipped", "routes_jobs"],
-			["called", "skipped", "expression"],
-		]);
-	});
+			expect(
+				planWorkflow("ci.yml", source).jobs.map((job) => [
+					job.job,
+					job.verdict,
+					job.reason,
+				]),
+			).toEqual([
+				["lint", "ready", undefined],
+				["route", "skipped", "routes_jobs"],
+				["called", "skipped", "expression"],
+			]);
+		},
+	);
 
 	it("does not treat a strategy as routing when runs-on never reads matrix", () => {
 		const source = `jobs:
@@ -2246,8 +2255,10 @@ ${caller}`;
 		["(needs.*).outputs.runner", "route"],
 		["needs[*].result", "route"],
 		["NEEDS[ '*' ].OUTPUTS.runner", "Route"],
-	])("fails closed for %s only when needs names that job (%s)", (expression, needed) => {
-		const source = `jobs:
+	])(
+		"fails closed for %s only when needs names that job (%s)",
+		(expression, needed) => {
+			const source = `jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
@@ -2262,18 +2273,19 @@ ${caller}`;
     steps:
       - run: pnpm test
 `;
-		expect(
-			planWorkflow("ci.yml", source).jobs.map((job) => [
-				job.job,
-				job.verdict,
-				job.reason,
-			]),
-		).toEqual([
-			["lint", "ready", undefined],
-			["route", "skipped", "routes_jobs"],
-			["called", "skipped", "expression"],
-		]);
-	});
+			expect(
+				planWorkflow("ci.yml", source).jobs.map((job) => [
+					job.job,
+					job.verdict,
+					job.reason,
+				]),
+			).toEqual([
+				["lint", "ready", undefined],
+				["route", "skipped", "routes_jobs"],
+				["called", "skipped", "expression"],
+			]);
+		},
+	);
 
 	it("does not treat toJSON(needs) as routing when the caller needs nobody", () => {
 		const source = `jobs:
@@ -2330,8 +2342,10 @@ ${caller}`;
 		"TOJSON( ( NEEDS[format('{0}', inputs.job)] ) )",
 		"(needs[inputs.job]).outputs.runner",
 		"(needs[inputs.job]).result",
-	])("fails closed when the needs index is not a static job id (%s)", (expression) => {
-		const source = `jobs:
+	])(
+		"fails closed when the needs index is not a static job id (%s)",
+		(expression) => {
+			const source = `jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
@@ -2345,14 +2359,15 @@ ${caller}`;
     steps:
       - run: pnpm test
 `;
-		expect(
-			planWorkflow("ci.yml", source).jobs.map((job) => [job.job, job.reason]),
-		).toEqual([
-			["lint", "routes_jobs"],
-			["route", "routes_jobs"],
-			["called", "expression"],
-		]);
-	});
+			expect(
+				planWorkflow("ci.yml", source).jobs.map((job) => [job.job, job.reason]),
+			).toEqual([
+				["lint", "routes_jobs"],
+				["route", "routes_jobs"],
+				["called", "expression"],
+			]);
+		},
+	);
 
 	it.each([
 		"needs.route.*",
@@ -2365,8 +2380,10 @@ ${caller}`;
 		"needs['route'][format('{0}', 'result')]",
 		"needs.route[inputs.key || 'outputs']",
 		"(needs['route'])[format('{0}', 'outputs')]",
-	])("fails closed when %s reads a job property that can carry the runner", (expression) => {
-		const source = `jobs:
+	])(
+		"fails closed when %s reads a job property that can carry the runner",
+		(expression) => {
+			const source = `jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
@@ -2380,18 +2397,19 @@ ${caller}`;
     steps:
       - run: pnpm test
 `;
-		expect(
-			planWorkflow("ci.yml", source).jobs.map((job) => [
-				job.job,
-				job.verdict,
-				job.reason,
-			]),
-		).toEqual([
-			["lint", "ready", undefined],
-			["route", "skipped", "routes_jobs"],
-			["called", "skipped", "expression"],
-		]);
-	});
+			expect(
+				planWorkflow("ci.yml", source).jobs.map((job) => [
+					job.job,
+					job.verdict,
+					job.reason,
+				]),
+			).toEqual([
+				["lint", "ready", undefined],
+				["route", "skipped", "routes_jobs"],
+				["called", "skipped", "expression"],
+			]);
+		},
+	);
 
 	it.each([
 		["needs.*.*", "route"],
@@ -2407,8 +2425,10 @@ ${caller}`;
 		["(needs)[*].result", "route"],
 		["(NEEDS)[ '*' ].OUTPUTS.runner", "Route"],
 		["toJSON((needs).*)", "route"],
-	])("fails closed when %s reads every needed job through a wildcard property (%s)", (expression, needed) => {
-		const source = `jobs:
+	])(
+		"fails closed when %s reads every needed job through a wildcard property (%s)",
+		(expression, needed) => {
+			const source = `jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
@@ -2423,18 +2443,19 @@ ${caller}`;
     steps:
       - run: pnpm test
 `;
-		expect(
-			planWorkflow("ci.yml", source).jobs.map((job) => [
-				job.job,
-				job.verdict,
-				job.reason,
-			]),
-		).toEqual([
-			["lint", "ready", undefined],
-			["route", "skipped", "routes_jobs"],
-			["called", "skipped", "expression"],
-		]);
-	});
+			expect(
+				planWorkflow("ci.yml", source).jobs.map((job) => [
+					job.job,
+					job.verdict,
+					job.reason,
+				]),
+			).toEqual([
+				["lint", "ready", undefined],
+				["route", "skipped", "routes_jobs"],
+				["called", "skipped", "expression"],
+			]);
+		},
+	);
 
 	it.each([
 		"needs[inputs.job].*",
@@ -2446,8 +2467,10 @@ ${caller}`;
 		"(needs)[inputs.job].outputs.runner",
 		"(( needs ))[format('{0}', 'route')].outputs.runner",
 		"toJSON((needs)[inputs.job])",
-	])("fails closed when a dynamic needs index reads a runner property (%s)", (expression) => {
-		const source = `jobs:
+	])(
+		"fails closed when a dynamic needs index reads a runner property (%s)",
+		(expression) => {
+			const source = `jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
@@ -2461,14 +2484,15 @@ ${caller}`;
     steps:
       - run: pnpm test
 `;
-		expect(
-			planWorkflow("ci.yml", source).jobs.map((job) => [job.job, job.reason]),
-		).toEqual([
-			["lint", "routes_jobs"],
-			["route", "routes_jobs"],
-			["called", "expression"],
-		]);
-	});
+			expect(
+				planWorkflow("ci.yml", source).jobs.map((job) => [job.job, job.reason]),
+			).toEqual([
+				["lint", "routes_jobs"],
+				["route", "routes_jobs"],
+				["called", "expression"],
+			]);
+		},
+	);
 
 	it("does not treat a wildcard star as routing when the caller needs nobody", () => {
 		const source = `jobs:
@@ -2573,8 +2597,10 @@ ${caller}`;
     steps:
       - run: pnpm test`,
 		],
-	])("recognizes a router when %s carries the runner pick", (_where, caller) => {
-		const source = `jobs:
+	])(
+		"recognizes a router when %s carries the runner pick",
+		(_where, caller) => {
+			const source = `jobs:
   route:
     runs-on: ubuntu-24.04
     steps:
@@ -2586,12 +2612,13 @@ ${caller}
     steps:
       - run: pnpm lint
 `;
-		expect(planWorkflow("ci.yml", source).jobs[0]).toMatchObject({
-			job: "route",
-			verdict: "skipped",
-			reason: "routes_jobs",
-		});
-	});
+			expect(planWorkflow("ci.yml", source).jobs[0]).toMatchObject({
+				job: "route",
+				verdict: "skipped",
+				reason: "routes_jobs",
+			});
+		},
+	);
 
 	it("recognizes a router when a step env carries the runner pick", () => {
 		const source = `jobs:

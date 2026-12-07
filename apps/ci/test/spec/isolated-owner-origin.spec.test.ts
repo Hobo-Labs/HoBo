@@ -62,20 +62,23 @@ it.each([
 	`http://fixture:${marker}@127.0.0.1:8080`,
 	`http://fixture@127.0.0.1:8080`,
 	`http://:${marker}@127.0.0.1:8080`,
-])("refuses an authenticated HTTP proxy before starting a child", async (proxy) => {
-	const launch = vi.fn();
-	const send = createIsolatedOwnerFetch(
-		{ HTTPS_PROXY: proxy, NO_PROXY: "*" },
-		launch,
-	);
-	const failure = await send("https://fixture.invalid/", {
-		method: "POST",
-		body: marker,
-	}).catch((error) => error);
-	expect(failure).toBeInstanceOf(PrivateOwnerRequestError);
-	expect(String(failure)).not.toContain(marker);
-	expect(launch).not.toHaveBeenCalled();
-});
+])(
+	"refuses an authenticated HTTP proxy before starting a child",
+	async (proxy) => {
+		const launch = vi.fn();
+		const send = createIsolatedOwnerFetch(
+			{ HTTPS_PROXY: proxy, NO_PROXY: "*" },
+			launch,
+		);
+		const failure = await send("https://fixture.invalid/", {
+			method: "POST",
+			body: marker,
+		}).catch((error) => error);
+		expect(failure).toBeInstanceOf(PrivateOwnerRequestError);
+		expect(String(failure)).not.toContain(marker);
+		expect(launch).not.toHaveBeenCalled();
+	},
+);
 
 it("revalidates proxy credentials in the child before connecting", async () => {
 	let connects = 0;

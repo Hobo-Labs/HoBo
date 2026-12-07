@@ -197,11 +197,12 @@ describe("ingestDrizzleSchema", () => {
 		],
 	];
 
-	it.each(
-		impedanceCases,
-	)("surfaces %s as an impedance finding rather than a silent drop", (_why, module, code) => {
-		expect(codes(module)).toContain(code);
-	});
+	it.each(impedanceCases)(
+		"surfaces %s as an impedance finding rather than a silent drop",
+		(_why, module, code) => {
+			expect(codes(module)).toContain(code);
+		},
+	);
 
 	it("keeps the first export by name when two exports declare the same table", () => {
 		const module = {
@@ -287,19 +288,20 @@ describe("ingestDrizzleSchema", () => {
 		["unreadable entries", () => [{ config: { name: "i" } }]],
 	];
 
-	it.each(
-		extraConfigCases,
-	)("records %s as extra-config impedance", (_why, builder) => {
-		const module = {
-			t: table("t", { id: column("id") }, { extraConfigBuilder: builder }),
-		};
+	it.each(extraConfigCases)(
+		"records %s as extra-config impedance",
+		(_why, builder) => {
+			const module = {
+				t: table("t", { id: column("id") }, { extraConfigBuilder: builder }),
+			};
 
-		const result = ingestDrizzleSchema(module);
+			const result = ingestDrizzleSchema(module);
 
-		expect(result.schema.tables[0]?.indexes).toEqual([]);
-		expect(codes(module)).toContain("DRIZZLE_EXTRA_CONFIG_UNREAD");
-		expect(result.impedance[0]?.detail.length).toBeGreaterThan(0);
-	});
+			expect(result.schema.tables[0]?.indexes).toEqual([]);
+			expect(codes(module)).toContain("DRIZZLE_EXTRA_CONFIG_UNREAD");
+			expect(result.impedance[0]?.detail.length).toBeGreaterThan(0);
+		},
+	);
 
 	it("reads a record-shaped extra-config return as well as an array", () => {
 		const module = {
