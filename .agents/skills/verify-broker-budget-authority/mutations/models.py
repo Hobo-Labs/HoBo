@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 models = Path(__file__).resolve().parent.parent / "models"
-jar = Path(os.environ["TLA2TOOLS"]).resolve()
+checker = Path(__file__).resolve().parents[4] / "scripts/lib/model-check.mts"
 timeout = int(os.environ.get("BROKER_MUTATION_TIMEOUT_SEC", "120"))
 cases = [
     ("ambiguous commit result", "BrokerCommitResult", "RejectAmbiguous = FALSE\n          FenceUncertain = TRUE\n          FenceThrown = TRUE\n          SeparateCommitFailure = TRUE", "NoPrematureAcknowledgement", None, "BrokerCommitResult.cfg"),
@@ -38,7 +38,7 @@ for label, name, constants, invariant, mutation, cfg_name in cases:
         (scratch / f"{name}.tla").write_text(original)
         (scratch / "Baseline.cfg").write_text(baseline_cfg)
         baseline = subprocess.run(
-            ["java", "-XX:+UseParallelGC", "-cp", str(jar), "tlc2.TLC", "-workers", "1", "-config", "Baseline.cfg", f"{name}.tla"],
+            ["node", str(checker), "-workers", "1", "-config", "Baseline.cfg", f"{name}.tla"],
             cwd=scratch, text=True, capture_output=True, check=False, timeout=timeout,
         )
         baseline_output = baseline.stdout + baseline.stderr
@@ -73,7 +73,7 @@ for label, name, constants, invariant, mutation, cfg_name in cases:
         mutant_lines.extend(["SPECIFICATION Spec", f"INVARIANT {invariant}", ""])
         (scratch / "Mutant.cfg").write_text("\n".join(mutant_lines))
         result = subprocess.run(
-            ["java", "-XX:+UseParallelGC", "-cp", str(jar), "tlc2.TLC", "-workers", "1", "-config", "Mutant.cfg", f"{name}.tla"],
+            ["node", str(checker), "-workers", "1", "-config", "Mutant.cfg", f"{name}.tla"],
             cwd=scratch, text=True, capture_output=True, check=False, timeout=timeout,
         )
         output = result.stdout + result.stderr
