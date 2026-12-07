@@ -53,3 +53,5 @@ self-contained guards; it cannot reference TypeScript host-only helper names.
 in Wasmtime and checks tenant environment injection. This is an execution gate
 beyond the runtime's TypeScript build: template contents are compiled separately
 by esbuild and jco. No Protobuf, CUE, or WIT record changes are introduced.
+
+This package keeps its own `src/json.ts` instead of importing `@hobo/core/json`: the shared Vitest setup loads `src/sandbox.ts` from source before turbo has rebuilt the kernel in CI lanes that do not depend on it, so a kernel subpath import would resolve against a stale `dist/`.
