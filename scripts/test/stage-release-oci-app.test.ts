@@ -600,6 +600,7 @@ describe("release OCI app staging", () => {
 	it("builds every allowlisted SDK package", () => {
 		expect(SDK_PACKAGES).toEqual([
 			"@hobo/core",
+			"@hobo/data-node-sqlite",
 			"@hobo/policy",
 			"@hobo/manifest-bindings",
 			"@hobo/secrets-locators",

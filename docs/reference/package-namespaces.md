@@ -39,6 +39,8 @@ example, provider packages import `configureYard` from
 The connectivity bundle keeps the name `@hobo-labs/fleet-connectivity`. It
 copies its provider ports into the package and takes their JSON helpers from
 `@hobo-labs/core`.
+The bundled SQLite plugin ships beside core as `@hobo-labs/data-node-sqlite`, so a
+published install opens SQLite without a separate provider package.
 The release allowlist specifies which packages ship and the scope map records
 their published names. [SDK release packages](../../scripts/release/sdk-package-list.mts) · [Public package names](../../deploy/release/npm-scope-map.json)
 
