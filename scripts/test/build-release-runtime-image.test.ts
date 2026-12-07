@@ -3,8 +3,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	RELEASE_RUNTIME_DIR,
+	releaseBaseImageTag,
 	releaseRuntimeImageTag,
 } from "../release/build-release-runtime-image.mts";
+import { releaseImageBase } from "../release/stage-release-oci-app.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 const inputs = {
@@ -52,5 +54,33 @@ describe("release runtime image", () => {
 		expect(dockerfile).toContain(
 			'RUN ["/bin/chown", "1000:1000", "/home/hobo"]',
 		);
+	});
+
+	it("builds artifact and plugin carriers on a shell-only base without Node", () => {
+		const dockerfile = readFileSync(
+			join(root, RELEASE_RUNTIME_DIR, "Dockerfile"),
+			"utf8",
+		);
+		const carrier = dockerfile.slice(
+			dockerfile.indexOf("FROM scratch AS carrier"),
+			dockerfile.indexOf("FROM gcr.io/distroless"),
+		);
+		expect(carrier).toContain(
+			"COPY --from=static-busybox /bin/busybox /bin/busybox",
+		);
+		expect(carrier).not.toContain("node");
+		expect(dockerfile).toMatch(
+			/^FROM docker\.io\/library\/busybox:[\d.]+-musl@sha256:[0-9a-f]{64} AS static-busybox$/mu,
+		);
+		expect(releaseBaseImageTag(inputs, "carrier")).toBe(
+			`${releaseRuntimeImageTag(inputs)}-carrier`,
+		);
+		expect(releaseBaseImageTag(inputs, "runtime")).toBe(
+			releaseRuntimeImageTag(inputs),
+		);
+		expect(releaseImageBase("hobo-sdk")).toBe("carrier");
+		expect(releaseImageBase("hobo-wasm-toolchain")).toBe("carrier");
+		expect(releaseImageBase("hobo-cli")).toBe("runtime");
+		expect(releaseImageBase("hobo-site")).toBe("runtime");
 	});
 });

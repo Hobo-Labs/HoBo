@@ -26,6 +26,7 @@ import {
 	resolve,
 } from "node:path";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
+import type { ReleaseBase } from "./build-release-runtime-image.mts";
 import {
 	type BundledEntry,
 	dropPackageFiles,
@@ -161,6 +162,13 @@ export const RELEASE_OCI_STAGE_SPECS = {
 	"hobo-site": { kind: "site", distPath: "dist", serverPath: "server.mjs" },
 	"hobo-mcp": { kind: "mcp", markerPath: ".hobo-cli-candidate" },
 } satisfies Record<string, ReleaseOciStageSpec>;
+
+export function releaseImageBase(imageId: string): ReleaseBase {
+	const kind = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
+		([id]) => id === imageId,
+	)?.[1].kind;
+	return kind === "sdk" || kind === "plugin" ? "carrier" : "runtime";
+}
 
 function run(root: string, command: string, args: readonly string[]): void {
 	const result = spawnSync(command, args, {

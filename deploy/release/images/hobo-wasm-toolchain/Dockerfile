@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.19
 # HoBo plugin carrier — the wasm-toolchain plugin (jco closure), copied into a mounted HOBO_HOME.
-ARG HOBO_TOOLCHAIN_IMAGE=hobo-runtime:local
+ARG HOBO_TOOLCHAIN_IMAGE=hobo-runtime:carrier
 ARG HOBO_RELEASE_VERSION=dev
 ARG HOBO_RELEASE_REVISION=local
 

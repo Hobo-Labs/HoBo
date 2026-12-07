@@ -13,6 +13,8 @@ import { join } from "node:path";
 
 export const RELEASE_RUNTIME_REPOSITORY = "hobo-runtime";
 export const RELEASE_RUNTIME_LOCAL_TAG = `${RELEASE_RUNTIME_REPOSITORY}:local`;
+export const RELEASE_CARRIER_LOCAL_TAG = `${RELEASE_RUNTIME_REPOSITORY}:carrier`;
+export type ReleaseBase = "runtime" | "carrier";
 export const RELEASE_RUNTIME_DIR = join(
 	"deploy",
 	"release",
@@ -65,9 +67,20 @@ function docker(args: readonly string[]): number | null {
 		.status;
 }
 
-export function ensureReleaseRuntimeImage(root: string): string {
-	const inputs = runtimeInputs(root);
+export function releaseBaseImageTag(
+	inputs: ReleaseRuntimeInputs,
+	base: ReleaseBase,
+): string {
 	const tag = releaseRuntimeImageTag(inputs);
+	return base === "carrier" ? `${tag}-carrier` : tag;
+}
+
+export function ensureReleaseRuntimeImage(
+	root: string,
+	base: ReleaseBase = "runtime",
+): string {
+	const inputs = runtimeInputs(root);
+	const tag = releaseBaseImageTag(inputs, base);
 	if (docker(["image", "inspect", tag]) === 0) return tag;
 	const context = mkdtempSync(join(tmpdir(), "hobo-runtime-"));
 	try {
@@ -88,10 +101,13 @@ export function ensureReleaseRuntimeImage(root: string): string {
 				"build",
 				"-f",
 				join(root, RELEASE_RUNTIME_DIR, "Dockerfile"),
+				...(base === "carrier" ? ["--target", "carrier"] : []),
 				"-t",
 				tag,
 				"-t",
-				RELEASE_RUNTIME_LOCAL_TAG,
+				base === "carrier"
+					? RELEASE_CARRIER_LOCAL_TAG
+					: RELEASE_RUNTIME_LOCAL_TAG,
 				context,
 			],
 			{ stdio: "inherit" },
