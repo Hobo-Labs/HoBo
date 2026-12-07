@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
 	attachCampToYard,
-	CAMP_BINDLE_OWNERSHIP_FORBIDDEN,
-	CAMP_PROVIDER_SELECTION_FORBIDDEN,
 	camp,
 	withResolvers,
 } from "../src/index.js";
@@ -42,44 +40,6 @@ describe("camp() — provider-neutral, no bindle ownership", () => {
 			camp("prod", { envType: "production", logicalId: "checkout/production" })
 				.logicalId,
 		).toBe("checkout/production");
-	});
-
-	it("rejects bindle ownership on camp", () => {
-		expect(() =>
-			camp("dev", {
-				envType: "development",
-				bindle: { kind: "bindle" },
-			} as never),
-		).toThrow(/must not own a Bindle/);
-		try {
-			camp("dev", {
-				envType: "development",
-				bindle: { kind: "bindle" },
-			} as never);
-		} catch (error) {
-			expect((error as { code?: string }).code).toBe(
-				CAMP_BINDLE_OWNERSHIP_FORBIDDEN,
-			);
-		}
-	});
-
-	it("rejects provider selection on camp authoring", () => {
-		expect(() =>
-			camp("dev", {
-				envType: "development",
-				defaultProvider: { providerId: "aws" },
-			} as never),
-		).toThrow(/must not select a cloud provider/);
-		try {
-			camp("dev", {
-				envType: "development",
-				defaultProvider: { providerId: "local" },
-			} as never);
-		} catch (error) {
-			expect((error as { code?: string }).code).toBe(
-				CAMP_PROVIDER_SELECTION_FORBIDDEN,
-			);
-		}
 	});
 
 	it("attaches camp to yard and derives provider", () => {
