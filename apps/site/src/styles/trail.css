@@ -161,8 +161,7 @@
 
 .tst-route[hidden],
 .tst-pause[hidden],
-.tst-catalog,
-.tst-toast:empty {
+.tst-catalog {
 	display: none;
 }
 
@@ -237,12 +236,21 @@ html:has(.trail-page:not(.is-staged)) {
 	transform-origin: 50% 100%;
 }
 
-:root[data-theme="dark"] .tst-cloud img {
-	opacity: 0.6;
+.tst-prop img {
+	display: block;
+	height: 100%;
+	width: auto;
+	max-width: none;
+	filter: var(--art-filter);
+	pointer-events: none;
 }
 
 .tst-cloud.is-squashed img {
 	animation: tst-squash 0.5s var(--ease-boing);
+}
+
+:root[data-theme="dark"] .tst-cloud img {
+	opacity: 0.6;
 }
 
 @keyframes tst-squash {
@@ -254,17 +262,13 @@ html:has(.trail-page:not(.is-staged)) {
 	}
 }
 
-.is-staged .tst-scene .tst-bo,
-.is-staged .tst-cloud {
-	pointer-events: auto;
-}
-
 .is-staged .tst-bo {
 	cursor: pointer;
 }
 
-.tst-bo.is-left .tst-bo-walk:not(.tst-bo-left) {
-	display: none;
+.is-staged .tst-scene .tst-bo,
+.is-staged .tst-cloud {
+	pointer-events: auto;
 }
 
 .tst-bo.is-left .tst-bo-left {
@@ -272,6 +276,10 @@ html:has(.trail-page:not(.is-staged)) {
 }
 
 .tst-bo.is-idle .tst-bo-walk {
+	display: none;
+}
+
+.tst-bo.is-left .tst-bo-walk:not(.tst-bo-left) {
 	display: none;
 }
 
@@ -320,15 +328,6 @@ html:has(.trail-page:not(.is-staged)) {
 	transform-origin: 50% 100%;
 	cursor: pointer;
 	pointer-events: auto;
-}
-
-.tst-prop img {
-	display: block;
-	height: 100%;
-	width: auto;
-	max-width: none;
-	filter: var(--art-filter);
-	pointer-events: none;
 }
 
 .tst-prop.is-boinging {
@@ -756,15 +755,15 @@ html:has(.trail-page:not(.is-staged)) {
 	cursor: pointer;
 }
 
-.tst-arrow:hover:not(:disabled) {
-	background: var(--ink);
-	color: var(--bg);
-}
-
 .tst-arrow:disabled {
 	opacity: 0.3;
 	box-shadow: none;
 	cursor: default;
+}
+
+.tst-arrow:hover:not(:disabled) {
+	background: var(--ink);
+	color: var(--bg);
 }
 
 .tst-arrow.is-nudging {
@@ -837,6 +836,10 @@ html:has(.trail-page:not(.is-staged)) {
 	transition:
 		transform 0.45s var(--ease-boing),
 		visibility 0s 0.45s;
+}
+
+.tst-toast:empty {
+	display: none;
 }
 
 .tst-toast.is-shown {
