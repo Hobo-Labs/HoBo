@@ -9,14 +9,16 @@ type Denial =
 	| "capacity-exhausted"
 	| "unavailable";
 function denial(error: unknown): Denial | undefined {
-	if (!(error instanceof AwsKvError)) return undefined;
-	if (error.code === "AWS_KV_DENIED") return "forbidden";
-	if (error.code === "AWS_KV_CAPACITY") return "capacity-exhausted";
-	if (
-		error.code === "AWS_KV_KEY_INVALID" ||
-		error.code === "AWS_KV_VALUE_INVALID"
-	)
-		return "invalid-argument";
+	try {
+		if (!(error instanceof AwsKvError)) return undefined;
+		if (error.code === "AWS_KV_DENIED") return "forbidden";
+		if (error.code === "AWS_KV_CAPACITY") return "capacity-exhausted";
+		if (
+			error.code === "AWS_KV_KEY_INVALID" ||
+			error.code === "AWS_KV_VALUE_INVALID"
+		)
+			return "invalid-argument";
+	} catch {}
 	return undefined;
 }
 export function createAwsKvWitHost(store: AwsKvStore): AsyncKvWitHost {
