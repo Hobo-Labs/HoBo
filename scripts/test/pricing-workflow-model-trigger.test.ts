@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join, matchesGlob } from "node:path";
 import { it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
+import { parseLane, plan } from "../ci/ci-lanes.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 type PullRequestLane = Readonly<{
@@ -43,6 +44,31 @@ function laneCommands(script: string): string[] {
 const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
 	pullRequestLane,
 );
+
+it("selects each pricing lane when its own configuration or script changes", () => {
+	for (const id of ["pricing-gate", "pricing-models", "aws-emulator"]) {
+		const file = `${id}.json`;
+		const lane = parseLane(
+			readFileSync(`scripts/ci/lanes/${file}`, "utf8"),
+			file,
+		);
+		for (const extension of ["json", "sh"]) {
+			const changed = `scripts/ci/lanes/${id}.${extension}`;
+			const result = plan({
+				lanes: [lane],
+				event: "pull_request",
+				changed: [changed],
+				attestedJobs: [],
+				scope: () => ({ needed: true, reason: "" }),
+				targetSeconds: 480,
+				maxBuckets: 16,
+				cpus: 4,
+			});
+			assert.equal(result.skipped.length, 0, changed);
+			assert.equal(result.planned.length, lane.shards ?? 1, changed);
+		}
+	}
+});
 
 it("runs pricing models and affected suites for stacked pull requests", () => {
 	const workflow = workflowDocument(
