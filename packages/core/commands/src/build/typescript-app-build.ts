@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { isJsonObject } from "@hobo/core/json";
 import type ts from "typescript";
-import { isJsonObject } from "../json.js";
 import { typescript } from "../lazy-typescript.js";
 import { BuildError } from "./errors.js";
 import { sha256Bytes } from "./events.js";
