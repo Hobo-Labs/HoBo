@@ -1066,3 +1066,34 @@ callback must verify the intended remote endpoint and caller scope.
 The bounded queue grant model also checks that declared verbs are unique and
 match the actor's permissions, and that lease settlement requires dequeue
 permission. It covers both permission subsets and all supported queue actions.
+
+### WebSocket session lifecycle
+
+`createWebSocketSessions` manages bounded, process-local connection handles and
+subscriptions over an injected transport. An adapter attaches a transport after
+its provider accepts an upgrade and detaches the handle on close or failure.
+An adapter can reserve a connection slot before an upgrade and release it if
+the upgrade fails; pending reservations count against the connection limit.
+Reusing an ID creates a new handle; a stale handle cannot act on the replacement.
+The host must re-establish sessions after a process restart.
+
+A send reports `accepted` only when the transport confirms it accepted a frame,
+not when the peer receives it. Rejection or a deadline after dispatch is `unknown`: the frame may
+have been sent, so a caller cannot assume a retry is safe. An unresolved send
+continues to occupy its bounded in-flight slot until the transport settles.
+Broadcast takes a subscription snapshot and returns a separate outcome for every
+recipient; concurrent sends have no ordering guarantee. The session registry
+alone does not implement an HTTP upgrade, an outbound connection, or a provider
+binding.
+
+`createWebSocketWitHost` binds those sessions to the asynchronous component
+interface. Its caller supplies an activation scope that is unique across host
+restarts and an explicit set of allowed operations. Each admission consumes a
+fresh generation, including an admission that is later abandoned. Stale and
+foreign references are rejected. The current host explicitly reports outbound
+connect and close as unsupported when granted. `instantiateBindleWebSocketAsync`
+starts a verified component against this host, and `instantiateBindleAsync`
+can compose it with selected storage and messaging hosts. Startup refuses
+occupied hosts, blocks new admissions while starting and retires the host if
+startup times out or fails. The provider invokes the guest callbacks when socket
+events arrive.
