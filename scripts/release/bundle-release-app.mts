@@ -13,7 +13,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { build, type Metafile, type Plugin } from "esbuild";
+import type { Metafile, Plugin } from "esbuild";
 
 export type ReleaseAppBundle = Readonly<{ keep: readonly string[] }>;
 
@@ -296,6 +296,7 @@ export async function bundleReleaseApp(
 	renameSync(appDir, fullApp);
 	try {
 		const native = packagesWithNativeAddons(fullApp);
+		const { build } = await import("esbuild");
 		const result = await build({
 			absWorkingDir: fullApp,
 			entryPoints: Object.fromEntries(
