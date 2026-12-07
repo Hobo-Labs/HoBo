@@ -16,6 +16,7 @@ import {
 	DEPS_LAYER_ACTION_USES,
 	gateRelayIf,
 	gateRelayRunsOn,
+	HOSTED_RELAY_LABELS,
 	LANE_BUCKET_FILE,
 	lintCompositeStepFields,
 	relayIf,
@@ -40,6 +41,9 @@ const offline = {
 	...process.env,
 	HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY: "1",
 };
+const hostedRequest = HOSTED_RELAY_LABELS.map(
+	([provider, label]) => `${provider}: ${label}`,
+).join("\n");
 const relayUses =
 	"relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52";
 
@@ -47,7 +51,7 @@ function relayed({
 	id = "build",
 	needs = [],
 	condition,
-	request = "os: linux",
+	request = hostedRequest,
 	permissions = "    permissions: {}\n",
 	uses = relayUses,
 	body = "",
@@ -124,8 +128,13 @@ describe("Actions runner policy", () => {
 	it("accepts a job routed through its pinned relay", () => {
 		assert.equal(lintJobs(relayed()), 0);
 		assert.equal(lintJobs(relayed({ request: "github: ubuntu-latest" })), 0);
-		const bucketRequest =
-			"os: ${{ inputs.relay-os }}\ngithub: ${{ inputs.relay-github }}";
+		const bucketRequest = [
+			...HOSTED_RELAY_LABELS.map(
+				([provider, label]) =>
+					`${provider}: \${{ inputs.relay-os && '${label}' || '' }}`,
+			),
+			"github: ${{ inputs.relay-github }}",
+		].join("\n");
 		const bucket = (file: string) =>
 			lintFile(
 				file,
@@ -267,6 +276,8 @@ describe("Actions runner policy", () => {
 
 	it("rejects a relay that asks for more than one runner choice", () => {
 		for (const request of [
+			"os: linux",
+			`${hostedRequest}\ncelesto: celesto-standard`,
 			"os: linux\ngithub: ubuntu-latest",
 			"os: linux\nlabels: hobo",
 			"os: windows",
