@@ -22,6 +22,7 @@ import {
 	RELEASE_IMAGE_UID,
 	rebaseModulePaths,
 	shipsBesideBundle,
+	stagePluginClosure,
 } from "../release/bundle-release-app.mts";
 
 const dirs: string[] = [];
@@ -166,6 +167,22 @@ describe("bundleReleaseApp", () => {
 		expect(readdirSync(join(app, COMPILE_CACHE_DIR)).length).toBeGreaterThan(0);
 		expect(existsSync(join(app, "bundle", "app.js"))).toBe(true);
 		expect(existsSync(`${app}.full`)).toBe(false);
+	});
+
+	it("stages a plugin as the closure of its roots in the app's store layout", () => {
+		const app = deployedApp();
+		const plugin = join(dirname(app), "plugins", "kept-plugin");
+		stagePluginClosure(app, plugin, ["kept"]);
+		const store = join(plugin, "node_modules", ".pnpm");
+		expect(existsSync(join(store, "kept@1.0.0"))).toBe(true);
+		expect(existsSync(join(store, "kept-dep@1.0.0"))).toBe(true);
+		expect(existsSync(join(store, "unused@1.0.0"))).toBe(false);
+		expect(
+			existsSync(join(plugin, "node_modules", "kept", "package.json")),
+		).toBe(true);
+		expect(() => stagePluginClosure(app, plugin, ["missing"])).toThrow(
+			/plugin roots are not installed.*missing/u,
+		);
 	});
 
 	it("restores the full app when the bundled help differs", async () => {

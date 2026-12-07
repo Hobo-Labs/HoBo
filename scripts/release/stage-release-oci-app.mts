@@ -95,7 +95,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 			{ name: "hobo-mcp", entrypoint: "dist/bin/hobo-mcp.js" },
 		],
 		bundle: {
-			keep: ["tsx", "esbuild", "typescript", "@bytecodealliance/jco"],
+			keep: ["tsx", "esbuild", "typescript"],
 		},
 	},
 	"hobo-codegen": {
