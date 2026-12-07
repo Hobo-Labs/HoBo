@@ -73,6 +73,11 @@ try {
 		"WitnessCommitted",
 		"WitnessUnknown",
 		"WitnessCapturedEdit",
+		"WitnessCapturedDestinationEdit",
+		"WitnessEnsure",
+		"WitnessConsume",
+		"WitnessAck",
+		"WitnessNack",
 	])
 		check(
 			`AwsTopicSubscription${witness}`,
@@ -80,7 +85,7 @@ try {
 			`${config}\nINVARIANT ${witness}\n`,
 			witness,
 		);
-	const dispatch = String.raw`/\ state = "captured" /\ allowed /\ authorized /\ active /\ capturedGroup = "granted"`;
+	const dispatch = String.raw`/\ state = "captured" /\ allowed /\ authorized /\ active /\ capturedGroup = "granted" /\ DestinationGrant`;
 	if (model.split(dispatch).length !== 2)
 		throw new Error("dispatch mutation target changed");
 	for (const [index, guard] of [
@@ -88,6 +93,7 @@ try {
 		"authorized",
 		"active",
 		'capturedGroup = "granted"',
+		"DestinationGrant",
 	].entries()) {
 		const changed = model.replace(
 			dispatch,
@@ -109,7 +115,16 @@ try {
 		config,
 		"AuthorizedDispatch",
 	);
-	const accept = String.raw`/\ state = "pending" /\ allowed /\ authorized /\ active /\ capturedGroup = "granted"`;
+	check(
+		"AwsTopicSubscriptionDestinationSnapshotMutation",
+		model.replace(
+			'DestinationGrant == method # "ensure" \\/ capturedDestination = "granted"',
+			'DestinationGrant == method # "ensure" \\/ inputDestination = "granted"',
+		),
+		config,
+		"AuthorizedDispatch",
+	);
+	const accept = String.raw`/\ state = "pending" /\ allowed /\ authorized /\ active /\ capturedGroup = "granted" /\ DestinationGrant`;
 	if (model.split(accept).length !== 2)
 		throw new Error("accept mutation target changed");
 	for (const [index, guard] of ["authorized", "active"].entries()) {

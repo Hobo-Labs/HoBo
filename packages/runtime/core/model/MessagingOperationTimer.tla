@@ -2,7 +2,7 @@
 VARIABLES phase, operation, fault, dispatched, occupied, timedOut, outcome, expired
 vars == <<phase, operation, fault, dispatched, occupied, timedOut, outcome, expired>>
 
-Init == /\ phase = "preflight" /\ operation \in {"queue", "topic", "job", "schedule"}
+Init == /\ phase = "preflight" /\ operation \in {"queue", "topic", "job", "schedule", "sqlite"}
         /\ fault = "none" /\ dispatched = FALSE /\ occupied = TRUE
         /\ timedOut = FALSE /\ outcome = "pending" /\ expired = FALSE
 SetupFailure == /\ phase = "preflight"
@@ -40,7 +40,7 @@ CancelFailure == /\ phase = "inflight" /\ phase' = "done"
 Next == SetupFailure \/ EarlyFire \/ EarlyFireThenFailure \/ Arm \/ ExpireBeforeDispatch \/ ArmExpired \/ Dispatch \/ Timeout \/ Settle \/ CancelFailure
 Spec == Init /\ [][Next]_vars
 TypeOK == /\ phase \in {"preflight", "armed", "inflight", "timedout", "done"}
-          /\ operation \in {"queue", "topic", "job", "schedule"} /\ fault \in {"none", "setup", "early", "early-throw", "elapsed", "cancel"}
+          /\ operation \in {"queue", "topic", "job", "schedule", "sqlite"} /\ fault \in {"none", "setup", "early", "early-throw", "elapsed", "cancel"}
           /\ dispatched \in BOOLEAN /\ occupied \in BOOLEAN /\ timedOut \in BOOLEAN /\ expired \in BOOLEAN
           /\ outcome \in {"pending", "unavailable", "unknown", "ok"}
 PreflightSafe == /\ (fault \in {"setup", "early", "early-throw", "elapsed"} => ~dispatched /\ ~occupied /\ outcome = "unknown")
@@ -58,4 +58,5 @@ WitnessQueue == operation # "queue"
 WitnessTopic == operation # "topic"
 WitnessJob == operation # "job"
 WitnessSchedule == operation # "schedule"
+WitnessSqlite == operation # "sqlite"
 =============================================================================
