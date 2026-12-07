@@ -1,4 +1,5 @@
 import { expect, expectTypeOf, it, vi } from "vitest";
+import { registerAsyncComponentHost } from "../src/bindle-async-component.js";
 import {
 	instantiateNamedBindleAsync,
 	type NamedBindleImports,
@@ -61,6 +62,41 @@ it("claims every host and retires the component when one host is revoked", async
 			await second.submit({ attemptId, payload: new Uint8Array() }),
 		).toEqual({ tag: "rejected", val: "unauthorized" });
 		retireNamedBindleComponent(started);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("retires the component if claiming a started host throws", async () => {
+	stubWasm();
+	try {
+		const host = { submit: job("first").submit, revoke: () => {} };
+		let checks = 0;
+		const fail = vi.fn();
+		registerAsyncComponentHost(
+			host,
+			{
+				available: () => {
+					if (++checks === 5) throw new Error("unavailable");
+					return true;
+				},
+				occupied: () => false,
+				fail,
+				starting: false,
+				unresolved: false,
+				deadline: 0,
+			},
+			"job",
+		);
+		const result = await instantiateNamedBindleAsync(
+			{ first: { kind: "job", host } },
+			{
+				component: { digest, imports: ["first"], instantiate: () => "ready" },
+				verify: () => true,
+			},
+		);
+		expect(result).toEqual({ status: "unknown" });
+		expect(fail).toHaveBeenCalledOnce();
 	} finally {
 		vi.unstubAllGlobals();
 	}

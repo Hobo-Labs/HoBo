@@ -113,11 +113,15 @@ export function instantiateNamedBindleAsync<
 	Object.freeze(captured);
 	return startAsyncComponentSet(captured, options, bindings, prefix, true).then(
 		(started) => {
+			if (started.status !== "started") return started;
 			const first = bindings[0];
-			if (
-				started.status === "started" &&
-				(!first || !claimStartedAsyncComponent(started, first.host))
-			) {
+			let claimed = false;
+			try {
+				claimed =
+					first !== undefined &&
+					claimStartedAsyncComponent(started, first.host);
+			} catch {}
+			if (!claimed) {
 				retireStartedAsyncComponent(started);
 				return { status: "unknown" };
 			}
