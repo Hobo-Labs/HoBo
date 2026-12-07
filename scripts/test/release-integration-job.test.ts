@@ -161,6 +161,9 @@ function scopeRepository() {
 		"apps/cli/test/support/release-integration-test-files.ts",
 		"apps/cli/test/vercel-project.test.ts",
 		"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
+		"apps/cli/test/evals/ceremony-explorer-expired.eval.test.ts",
+		"apps/cli/test/evals/ceremony-explorer-healthy.eval.test.ts",
+		"apps/cli/test/evals/ceremony-explorer-unavailable.eval.test.ts",
 		"apps/cli/test/cd-runner-fleet-delivery.test.ts",
 		"apps/cli/test/cd-md-examples.test.ts",
 	])
@@ -304,7 +307,8 @@ describe("release integration pull-request and merge-queue lane", () => {
 			"apps/cli/vitest.release-integration.config.ts",
 			"apps/cli/test/support/release-integration-test-files.ts",
 			"apps/cli/test/vercel-project.test.ts",
-			"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
+			"apps/cli/test/evals/ceremony-explorer*.eval.test.ts",
+			"apps/cli/test/evals/support/**",
 			"apps/cli/test/cd-runner-fleet-delivery.test.ts",
 			"apps/cli/test/cd-md-examples.test.ts",
 		];

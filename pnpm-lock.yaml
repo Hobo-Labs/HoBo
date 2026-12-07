@@ -3502,6 +3502,9 @@ importers:
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../../iac/alchemy
+      '@hobo/runtime-core':
+        specifier: workspace:*
+        version: link:../../../runtime/core
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../../core/stations
