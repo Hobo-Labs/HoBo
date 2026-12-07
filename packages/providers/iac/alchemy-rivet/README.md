@@ -1145,3 +1145,13 @@ close callback and releases the session after the callback settles or times out.
 When using `instantiateBindleWebSocketApplication`, pass its callbacks to
 `bindRivetWebSocketCallbacks(host, callbacks)`. Each host has one callback
 dispatcher, so all events share the same concurrency limit.
+
+`createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
+Durable Object's storage to the asynchronous HoBo key-value port. Assign each
+Bindle resource and tenant an exclusive, stable namespace, then pass the port
+to `createBindleKvScope` to enforce that Bindle's declared operations. Reads
+that cannot be confirmed return `unavailable`; writes and deletes that might
+have run return `unknown` and must be reconciled before a retry. A timed-out
+native operation retains its concurrency slot until it settles. The pool's
+pricing model must cover this activity: individual storage operations do not
+perform budget admission.
