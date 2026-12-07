@@ -2,6 +2,7 @@ import { expect, expectTypeOf, it, vi } from "vitest";
 import {
 	instantiateNamedBindleAsync,
 	type NamedBindleImports,
+	retireNamedBindleComponent,
 } from "../src/bindle-named-component.js";
 import { createJobWitHost, type JobWitHost } from "../src/job-wit-host.js";
 import { createSchedulerWitHost } from "../src/scheduler-wit-host.js";
@@ -31,6 +32,67 @@ it("types named imports to their individual host contracts", () => {
 	}>;
 	expectTypeOf<Bindings["first"]>().toEqualTypeOf<JobWitHost>();
 	expectTypeOf<keyof Bindings>().toEqualTypeOf<"first">();
+});
+
+it("claims every host and retires the component when one host is revoked", async () => {
+	stubWasm();
+	try {
+		const first = job("first");
+		const second = job("second");
+		const hosts = {
+			first: { kind: "job", host: first },
+			second: { kind: "job", host: second },
+		} as const;
+		const options = {
+			component: {
+				digest,
+				imports: ["first", "second"],
+				instantiate: () => "ready",
+			},
+			verify: () => true,
+		};
+		const started = await instantiateNamedBindleAsync(hosts, options);
+		expect(started.status).toBe("started");
+		expect(await instantiateNamedBindleAsync(hosts, options)).toEqual({
+			status: "busy",
+		});
+		first.revoke();
+		expect(
+			await second.submit({ attemptId, payload: new Uint8Array() }),
+		).toEqual({ tag: "rejected", val: "unauthorized" });
+		retireNamedBindleComponent(started);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("retires all named hosts when the component owner stops", async () => {
+	stubWasm();
+	try {
+		const first = job("first");
+		const second = job("second");
+		const started = await instantiateNamedBindleAsync(
+			{
+				first: { kind: "job", host: first },
+				second: { kind: "job", host: second },
+			},
+			{
+				component: {
+					digest,
+					imports: ["first", "second"],
+					instantiate: () => "ready",
+				},
+				verify: () => true,
+			},
+		);
+		retireNamedBindleComponent(started);
+		for (const host of [first, second])
+			expect(
+				await host.submit({ attemptId, payload: new Uint8Array() }),
+			).toEqual({ tag: "rejected", val: "unauthorized" });
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
 
 it("routes two jobs independently through captured named bindings", async () => {

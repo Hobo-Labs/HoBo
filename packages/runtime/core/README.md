@@ -1142,6 +1142,9 @@ authenticate the compiled component, confirm each named interface has the
 canonical type for its declared kind, and bind each name to its intended
 resource. The runtime does not infer interface types from the import names.
 Failed or uncertain startup retires all selected hosts.
+Successful startup claims them as one component: revoking one host retires the
+group. When the owner stops the component, call `retireNamedBindleComponent`
+with the start result to retire the whole group.
 Individual operation outcomes still describe only their respective provider
 effect; an unknown result requires reconciliation.
 
