@@ -8,10 +8,18 @@ import { createDoctorCommand } from "../src/doctor-command.js";
 
 // A minimal CommandRunInput: `doctor` only reads `emitProgress`, so the rest is
 // present to satisfy the contract shape without exercising it.
-function runInput(emit: (m: string) => void) {
+interface TestCommandContext {
+	readonly cwd?: string;
+	readonly projectDir?: string;
+}
+
+function runInput(
+	emit: (m: string) => void,
+	context: TestCommandContext = {},
+) {
 	return {
 		// SAFETY: assertion required at this I/O or test boundary.
-		context: {} as never,
+		context: context as never,
 		// SAFETY: assertion required at this I/O or test boundary.
 		flags: {} as never,
 		// SAFETY: assertion required at this I/O or test boundary.
@@ -196,12 +204,9 @@ describe("createDoctorCommand", () => {
 					};
 				},
 			});
-			const input = runInput(() => {});
-			const result = await command.run({
-				...input,
-				// SAFETY: assertion required at this I/O or test boundary.
-				context: { cwd: projectDir, projectDir } as never,
-			});
+			const result = await command.run(
+				runInput(() => {}, { cwd: projectDir, projectDir }),
+			);
 			expect(seen).toEqual([projectDir]);
 			expect(result.data).toMatchObject({
 				toolchain: { applicable: true, projectDir },
