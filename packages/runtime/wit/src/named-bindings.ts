@@ -104,6 +104,7 @@ export function renderNamedBindleImports(
 			!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(name) ||
 			names.has(name) ||
 			typeof kind !== "string" ||
+			kind.length > 16 ||
 			!isKind(kind)
 		)
 			throw new TypeError("named_bindings.invalid_declaration");
