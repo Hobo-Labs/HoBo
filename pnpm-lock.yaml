@@ -3480,6 +3480,9 @@ importers:
       '@hobo/cloud-cloudflare':
         specifier: workspace:*
         version: link:../cloudflare
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../../iac/alchemy
