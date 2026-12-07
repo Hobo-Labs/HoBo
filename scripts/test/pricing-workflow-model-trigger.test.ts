@@ -34,6 +34,30 @@ const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
 	pullRequestLane,
 );
 
+it("runs every workflow pricing model in the pricing lane", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
+	);
+	const jobs = asObject(workflow.jobs);
+	const steps = asList(asObject(jobs?.["pricing-models"])?.steps);
+	assert.ok(steps);
+	const lane = pricingLanes[1]?.script;
+	assert.ok(lane);
+	const models = steps.flatMap((step) =>
+		(asText(asObject(step)?.run) ?? "")
+			.split("\n")
+			.map((line) => /^\s*node --experimental-strip-types (\S+)/u.exec(line)?.[1])
+			.filter((path): path is string =>
+				path !== undefined && (path.includes("/model/") || path.startsWith("scripts/checks/")),
+			),
+	);
+	assert.ok(models.length > 0);
+	for (const model of models) {
+		assert.ok(existsSync(model), `model file missing: ${model}`);
+		assert.ok(lane.includes(model), `pricing-models lane: ${model}`);
+	}
+});
+
 it("runs pricing models and affected suites for stacked pull requests", () => {
 	const workflow = workflowDocument(
 		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
