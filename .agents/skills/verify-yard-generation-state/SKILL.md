@@ -22,7 +22,7 @@ description: Verify exact Yard quotes, generation identity, readiness and provid
 bash scripts/checks/state-machine.sh .agents/skills/verify-yard-generation-state
 ```
 
-The runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let the runner obtain it. Java 11+, Python, Node, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` with each model and its adjacent view to inspect transitions and counterexamples.
+The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Python, Node, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` with each model and its adjacent view to inspect transitions and counterexamples.
 
 ## Scope and evidence
 
