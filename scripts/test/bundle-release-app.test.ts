@@ -17,6 +17,7 @@ import {
 	bundleReleaseApp,
 	COMPILE_CACHE_DIR,
 	compileCacheForUser,
+	dropPackageFiles,
 	entrypointShim,
 	externalPackageName,
 	RELEASE_IMAGE_UID,
@@ -135,7 +136,6 @@ describe("bundleReleaseApp", () => {
 			{
 				keep: ["kept"],
 				lazy: [],
-				drop: ["kept/README.md", "kept/cli.js"],
 			},
 		);
 		const run = (...args: string[]) =>
@@ -154,14 +154,6 @@ describe("bundleReleaseApp", () => {
 		expect(existsSync(join(store, "unused@1.0.0"))).toBe(false);
 		expect(existsSync(join(app, "node_modules", ".bin", "kept"))).toBe(true);
 		expect(existsSync(join(app, "node_modules", ".bin", "unused"))).toBe(false);
-		expect(
-			existsSync(
-				join(store, "kept@1.0.0", "node_modules", "kept", "README.md"),
-			),
-		).toBe(false);
-		expect(existsSync(join(app, "node_modules", ".bin", "kept-cli"))).toBe(
-			false,
-		);
 		expect(
 			existsSync(
 				join(store, "greeter@1.0.0", "node_modules", "greeter", "greeting.txt"),
@@ -183,6 +175,33 @@ describe("bundleReleaseApp", () => {
 		expect(readdirSync(join(app, COMPILE_CACHE_DIR)).length).toBeGreaterThan(0);
 		expect(existsSync(join(app, "bundle", "app.js"))).toBe(true);
 		expect(existsSync(`${app}.full`)).toBe(false);
+	});
+
+	it("drops staged package files and the shims that pointed at them", () => {
+		const app = deployedApp();
+		dropPackageFiles(app, [
+			"kept/README.md",
+			"kept/cli.js",
+			"kept-dep/index.js",
+		]);
+		const store = join(app, "node_modules", ".pnpm");
+		expect(
+			existsSync(
+				join(store, "kept@1.0.0", "node_modules", "kept", "README.md"),
+			),
+		).toBe(false);
+		expect(
+			existsSync(
+				join(store, "kept-dep@1.0.0", "node_modules", "kept-dep", "index.js"),
+			),
+		).toBe(false);
+		expect(existsSync(join(app, "node_modules", ".bin", "kept-cli"))).toBe(
+			false,
+		);
+		expect(existsSync(join(app, "node_modules", ".bin", "kept"))).toBe(true);
+		expect(() => dropPackageFiles(app, ["kept/README.md"])).toThrow(
+			/release drop path is not staged: kept\/README.md/u,
+		);
 	});
 
 	it("evaluates a lazy package on its first property read", async () => {
@@ -207,7 +226,7 @@ describe("bundleReleaseApp", () => {
 		await bundleReleaseApp(
 			app,
 			[{ name: "app", entrypoint: "dist/bin/app.js" }],
-			{ keep: [], lazy: ["heavy"], drop: [] },
+			{ keep: [], lazy: ["heavy"] },
 		);
 		const output = spawnSync(
 			process.execPath,
@@ -243,7 +262,6 @@ describe("bundleReleaseApp", () => {
 			bundleReleaseApp(app, [{ name: "app", entrypoint: "dist/bin/app.js" }], {
 				keep: [],
 				lazy: [],
-				drop: [],
 			}),
 		).rejects.toThrow(/bundled app --help differs/u);
 		expect(existsSync(join(app, "dist", "bin", "app.js"))).toBe(true);

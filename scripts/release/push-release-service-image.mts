@@ -42,7 +42,7 @@ const AUTHORITY_PACKAGE = {
 	packageName: "@hobo/fleet-authority",
 	buildFilter: "@hobo/fleet-authority...",
 	appPath: "app",
-	bundle: { keep: [], lazy: [], drop: [] },
+	bundle: { keep: [], lazy: [] },
 } as const;
 
 export const SERVICE_IMAGES = {

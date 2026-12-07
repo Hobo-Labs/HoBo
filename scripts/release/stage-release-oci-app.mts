@@ -28,6 +28,7 @@ import {
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import {
 	type BundledEntry,
+	dropPackageFiles,
 	type ReleaseAppBundle,
 	stagePluginClosure,
 } from "./bundle-release-app.mts";
@@ -50,6 +51,7 @@ export type DeployStage = {
 		help?: string;
 	}[];
 	readonly toolBinaries?: readonly string[];
+	readonly drop?: readonly string[];
 	readonly bundle?: ReleaseAppBundle &
 		Readonly<{ entries?: readonly BundledEntry[] }>;
 };
@@ -113,12 +115,12 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		bundle: {
 			keep: ["tsx", "esbuild", "typescript"],
 			lazy: ["typescript-patterns"],
-			drop: [
-				"esbuild/bin/esbuild",
-				"typescript/lib/_tsc.js",
-				...TYPESCRIPT_LOCALES.map((locale) => `typescript/lib/${locale}`),
-			],
 		},
+		drop: [
+			"esbuild/bin/esbuild",
+			"typescript/lib/_tsc.js",
+			...TYPESCRIPT_LOCALES.map((locale) => `typescript/lib/${locale}`),
+		],
 	},
 	"hobo-codegen": {
 		kind: "deploy",
@@ -133,6 +135,10 @@ export const RELEASE_OCI_STAGE_SPECS = {
 			},
 		],
 		toolBinaries: ["cue"],
+		drop: [
+			"@bufbuild/buf-linux-x64/bin/protoc-gen-buf-breaking",
+			"@bufbuild/buf-linux-x64/bin/protoc-gen-buf-lint",
+		],
 	},
 	"hobo-ci-serve": {
 		kind: "deploy",
@@ -142,7 +148,6 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		bundle: {
 			keep: [],
 			lazy: [],
-			drop: [],
 			entries: [{ name: "main", entrypoint: "dist/main.js" }],
 		},
 	},
@@ -472,8 +477,8 @@ export function deployPackage(
 		bundleDeployedApp(root, appDir, bundleEntries, {
 			keep: spec.bundle.keep,
 			lazy: spec.bundle.lazy,
-			drop: spec.bundle.drop,
 		});
+	if (spec.drop?.length) dropPackageFiles(appDir, spec.drop);
 	if (spec.toolBinaries?.length)
 		stageToolBinaries(root, appDir, spec.toolBinaries);
 	if (spec.wrappers?.length) {

@@ -18,7 +18,6 @@ import { build, type Metafile, type Plugin } from "esbuild";
 export type ReleaseAppBundle = Readonly<{
 	keep: readonly string[];
 	lazy: readonly string[];
-	drop: readonly string[];
 }>;
 
 export type BundledEntry = Readonly<{ name: string; entrypoint: string }>;
@@ -241,12 +240,20 @@ export function binShimTarget(shim: string): string | undefined {
 	return /"\$basedir\/\.\.\/([^"]+)"/u.exec(shim)?.[1];
 }
 
-function dropPackageFiles(appDir: string, drop: readonly string[]): void {
+export function dropPackageFiles(
+	appDir: string,
+	drop: readonly string[],
+): void {
 	const modules = join(appDir, "node_modules");
 	for (const path of drop) {
-		const target = join(modules, path);
-		if (!existsSync(target))
-			throw new Error(`release bundle drop path is not staged: ${path}`);
+		const parts = path.split("/");
+		const nameParts = path.startsWith("@") ? 2 : 1;
+		const name = parts.slice(0, nameParts).join("/");
+		const dir = locatePackage(appDir, name);
+		const target =
+			dir === undefined ? undefined : join(dir, ...parts.slice(nameParts));
+		if (target === undefined || !existsSync(target))
+			throw new Error(`release drop path is not staged: ${path}`);
 		rmSync(target, { recursive: true });
 	}
 	const bin = join(modules, ".bin");
@@ -430,7 +437,6 @@ export async function bundleReleaseApp(
 			...new Set([...importedExternals(result.metafile), ...config.keep]),
 		];
 		copyExternalClosure(fullApp, appDir, roots);
-		dropPackageFiles(appDir, config.drop);
 		writeEntrypointShims(appDir, entries);
 		for (const entry of entries) {
 			const expected = helpOutput(fullApp, entry.entrypoint);
