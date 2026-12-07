@@ -169,7 +169,7 @@ aws-emulator:
   `scripts/ci/ci-lanes.mts` fills the relay's `os` or `github` input:
   `github: ubuntu-latest` for a bucket with a Docker lane, `os: linux` for
   the rest. `lane-bucket.yml` turns `os: linux` into the named hosted
-  providers.
+  providers and also offers `github: ubuntu-latest` as their fallback.
 - The pool probes in `fleet-probe.yml` and the probe job in
   `provider-ledger.yml` are the exception: each asks for the pool label it
   probes, because the job exists only to show that pool picks jobs up. Their
