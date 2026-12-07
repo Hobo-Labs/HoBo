@@ -1528,7 +1528,7 @@ jobs:
           CHANGED="$(git diff --name-only HEAD^1 HEAD)"
           LANES="$(printf '%s\n' "$CHANGED" | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=HEAD^1)"
           # ts-autocode surface and package-boundary inputs that live outside packages/.
-          PINS="$(printf '%s\n' "$CHANGED" | grep -E '^(external/|tools/pins/|\.gitmodules$|scripts/test/ts-autocode-|scripts/dev/bootstrap-siblings\.mts$|scripts/checks/package-boundaries)' || true)"
+          PINS="$(printf '%s\n' "$CHANGED" | grep -E '^(external/|tools/pins/|\.gitmodules$|scripts/test/ts-autocode-|scripts/dev/bootstrap-siblings\.mts$|scripts/(checks|lib)/package-boundaries)' || true)"
           if [ -z "$LANES" ] && [ -z "$PINS" ]; then
             echo "Only inert paths changed; skipping install, ts-autocode surface and production packages gate"
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -1549,6 +1549,14 @@ jobs:
       - name: Every name HoBo imports from ts-autocode exists at the pin, and its grounding fields are still checked
         if: steps.scope.outputs.run == 'true'
         run: node --import tsx --test scripts/test/ts-autocode-consumer-surface.test.ts scripts/test/ts-autocode-grounding-drift.test.ts
+      - name: Restore lint cache
+        if: steps.scope.outputs.run == 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .git/hobo-lint
+          key: hobo-lint-${{ runner.os }}-${{ github.sha }}
+          restore-keys: hobo-lint-${{ runner.os }}-
       - name: Production packages gate
         if: steps.scope.outputs.run == 'true'
         run: pnpm run build:packages

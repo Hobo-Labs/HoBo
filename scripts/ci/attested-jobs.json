@@ -734,7 +734,7 @@
 				{
 					"name": "Decide whether the diff reaches packages, pins or submodules",
 					"id": "scope",
-					"run": "set -euo pipefail\nif ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then\n  echo \"HEAD is not a PR merge commit; running every check\"\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\n  exit 0\nfi\n# Read root config at HEAD^1 too, so root-only edits stay off-path.\nCHANGED=\"$(git diff --name-only HEAD^1 HEAD)\"\nLANES=\"$(printf '%s\\n' \"$CHANGED\" | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=HEAD^1)\"\n# ts-autocode surface and package-boundary inputs that live outside packages/.\nPINS=\"$(printf '%s\\n' \"$CHANGED\" | grep -E '^(external/|tools/pins/|\\.gitmodules$|scripts/test/ts-autocode-|scripts/dev/bootstrap-siblings\\.mts$|scripts/checks/package-boundaries)' || true)\"\nif [ -z \"$LANES\" ] && [ -z \"$PINS\" ]; then\n  echo \"Only inert paths changed; skipping install, ts-autocode surface and production packages gate\"\n  echo \"run=false\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\nfi\n",
+					"run": "set -euo pipefail\nif ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then\n  echo \"HEAD is not a PR merge commit; running every check\"\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\n  exit 0\nfi\n# Read root config at HEAD^1 too, so root-only edits stay off-path.\nCHANGED=\"$(git diff --name-only HEAD^1 HEAD)\"\nLANES=\"$(printf '%s\\n' \"$CHANGED\" | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=HEAD^1)\"\n# ts-autocode surface and package-boundary inputs that live outside packages/.\nPINS=\"$(printf '%s\\n' \"$CHANGED\" | grep -E '^(external/|tools/pins/|\\.gitmodules$|scripts/test/ts-autocode-|scripts/dev/bootstrap-siblings\\.mts$|scripts/(checks|lib)/package-boundaries)' || true)\"\nif [ -z \"$LANES\" ] && [ -z \"$PINS\" ]; then\n  echo \"Only inert paths changed; skipping install, ts-autocode surface and production packages gate\"\n  echo \"run=false\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo \"run=true\" >> \"$GITHUB_OUTPUT\"\nfi\n",
 					"local": "run"
 				},
 				{
@@ -760,6 +760,14 @@
 					"if": "steps.scope.outputs.run == 'true'",
 					"run": "node --import tsx --test scripts/test/ts-autocode-consumer-surface.test.ts scripts/test/ts-autocode-grounding-drift.test.ts",
 					"local": "run"
+				},
+				{
+					"name": "Restore lint cache",
+					"if": "steps.scope.outputs.run == 'true'",
+					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+					"continueOnError": true,
+					"local": "skip",
+					"reason": "restores the CI lint cache so the package boundary check replays cached results; a local run uses the developer's own .git/hobo-lint"
 				},
 				{
 					"name": "Production packages gate",
