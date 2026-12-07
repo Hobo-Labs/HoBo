@@ -21,6 +21,7 @@ models=(
   packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
   packages/providers/runtime/rivet/model/check-job-reservation.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
   scripts/checks/durable-topic-model.ts
@@ -100,6 +101,14 @@ models=(
   packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
   packages/runtime/core/model/check-topic-host-composition.mts
   packages/core/control-plane/model/check-catalog-routing-disclosure.mts
+  packages/runtime/core/model/check-atomic-topic-bus.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
+  packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
+  packages/providers/iac/alchemy/model/check-external-check-capacity.mts
+  packages/providers/iac/alchemy/model/check-external-admission.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
