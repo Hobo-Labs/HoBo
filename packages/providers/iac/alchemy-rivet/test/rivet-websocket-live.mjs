@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import * as Schema from "effect/Schema";
 import { createClient } from "rivetkit/client";
 import { WebSocketServer } from "ws";
 import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
@@ -9,10 +10,14 @@ import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
 const require = createRequire(import.meta.url);
 const outbound = new WebSocketServer({ port: 0, host: "127.0.0.1" });
 await once(outbound, "listening");
-const address = outbound.address();
-if (!address || typeof address === "string")
+const address = Schema.decodeUnknownOption(
+	Schema.Struct({ port: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)) }),
+)(outbound.address());
+if (address._tag === "None") {
+	outbound.close();
 	throw new Error("outbound server unavailable");
-const outboundEndpoint = `ws://127.0.0.1:${address.port}`;
+}
+const outboundEndpoint = `ws://127.0.0.1:${address.value.port}`;
 outbound.on("connection", (socket) =>
 	socket.on("message", (message) => {
 		if (message.toString() !== "probe") return socket.terminate();
