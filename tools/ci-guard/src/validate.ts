@@ -307,10 +307,20 @@ function pullRequestLaneScripts(lanes: readonly WorkflowFile[]): string {
 		.join("\n");
 }
 
-function workflowJob(workflow: string, name: string): string | undefined {
-	const heading = new RegExp(`^  ${name}:[ \\t]*$`, "mu").exec(workflow);
+function workflowSection(workflow: string, name: string): string | undefined {
+	const heading = new RegExp(`^${name}:[ \\t]*$`, "mu").exec(workflow);
 	if (!heading) return undefined;
 	const rest = workflow.slice(heading.index + heading[0].length);
+	const next = /^[A-Za-z0-9_-]+:/mu.exec(rest);
+	return next ? rest.slice(0, next.index) : rest;
+}
+
+function workflowJob(workflow: string, name: string): string | undefined {
+	const jobs = workflowSection(workflow, "jobs");
+	if (jobs === undefined) return undefined;
+	const heading = new RegExp(`^  ${name}:[ \\t]*$`, "mu").exec(jobs);
+	if (!heading) return undefined;
+	const rest = jobs.slice(heading.index + heading[0].length);
 	const next = /^ {2}[A-Za-z0-9_-]+:[ \t]*$/mu.exec(rest);
 	return next ? rest.slice(0, next.index) : rest;
 }
@@ -346,12 +356,12 @@ function validateHoboCiWorkflow(
 			? undefined
 			: findWorkflow(workflows, calledName)?.content;
 	const calledJobs =
-		called === undefined
-			? undefined
-			: /^jobs:[ \t]*\r?\n([\s\S]*)/mu.exec(called)?.[1];
+		called === undefined ? undefined : workflowSection(called, "jobs");
+	const calledEvents =
+		called === undefined ? undefined : workflowSection(called, "on");
 	const reusable =
-		called !== undefined &&
-		/^ {2}workflow_call:[ \t]*$/mu.test(called) &&
+		calledEvents !== undefined &&
+		/^ {2}workflow_call:[ \t]*$/mu.test(calledEvents) &&
 		calledJobs !== undefined &&
 		runner.test(calledJobs);
 	if (!inline && !reusable) {

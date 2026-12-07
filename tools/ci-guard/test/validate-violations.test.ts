@@ -787,6 +787,22 @@ ${extra}`,
 			codesFor(contract(), [
 				caller,
 				bucket(
+					"env:\n  workflow_call:\njobs:\n  lane:\n    steps:\n      - run: node scripts/ci/ci-lanes.mts run\n",
+				),
+			]),
+		).toContain("workflow.lanes.missing");
+		expect(
+			codesFor(contract(), [
+				caller,
+				bucket(
+					"on:\n  workflow_call:\njobs:\n  lane:\n    steps:\n      - run: echo nothing\nenv:\n  run: node scripts/ci/ci-lanes.mts run\n",
+				),
+			]),
+		).toContain("workflow.lanes.missing");
+		expect(
+			codesFor(contract(), [
+				caller,
+				bucket(
 					"jobs:\n  lane:\n    steps:\n      - run: node scripts/ci/ci-lanes.mts run\n",
 				),
 			]),
