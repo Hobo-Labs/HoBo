@@ -47,6 +47,7 @@ export interface WebSocketConnectHost {
 		| { readonly kind: "invalid-reservation" };
 	detach(connection: WebSocketConnection): boolean;
 	connectionRef(connection: WebSocketConnection): Wit.Connection | undefined;
+	isClosing(connection: WebSocketConnection): boolean;
 	isAvailable(): boolean;
 	retire(): void;
 }
@@ -190,6 +191,7 @@ export function createWebSocketConnectBoundary(options: {
 				};
 				const messageNotice = (frame: Wit.Frame) => {
 					if (closed) return;
+					if (attached && host.isClosing(attached)) return;
 					if (!issued) {
 						host.retire();
 						controller.abort();

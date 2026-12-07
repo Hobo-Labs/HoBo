@@ -319,4 +319,38 @@ describe("bounded WebSocket connection attempts", () => {
 		expect(retire).toHaveBeenCalledOnce();
 		expect(host.isAvailable()).toBe(false);
 	});
+
+	it("does not deliver new frames after a local close has started", async () => {
+		let context: Parameters<WebSocketConnectDriver["open"]>[1] | undefined;
+		const host = createWebSocketWitHost({
+			scope: "host",
+			limits,
+			allow: ["connect", "close"],
+			outboundDriver: {
+				verify: () => true,
+				open: async (_endpoint, request) => {
+					context = request;
+					return {
+						kind: "connected",
+						transport: transport(),
+						bind: () => true,
+					};
+				},
+			},
+		});
+		const message = vi.fn();
+		expect(
+			host.bindOutboundListeners({
+				message,
+				closed: (_peer, _metadata, release) => release(),
+			}),
+		).toBe(true);
+		const result = await host.wit.connect("wss://example.test");
+		if (result.tag !== "connected")
+			throw new Error("connection not established");
+		await host.wit.close(result.val, 1000, "done");
+		context?.message({ tag: "text", val: "late" });
+		expect(message).not.toHaveBeenCalled();
+		context?.closed({ code: 1000, reason: "done", clean: true });
+	});
 });
