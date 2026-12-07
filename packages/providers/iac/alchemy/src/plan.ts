@@ -1765,7 +1765,8 @@ function inspectAlchemyPlanInternal(
 			try {
 				return (
 					inspection.revalidateSources() &&
-					acceptSynchronousTrue(guard.verifyPlan(observation))
+					acceptSynchronousTrue(guard.verifyPlan(observation)) &&
+					inspection.revalidateSources()
 				);
 			} catch {
 				return false;

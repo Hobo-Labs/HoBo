@@ -143,6 +143,8 @@ describe("native Alchemy plan inspection", () => {
 		};
 		registerAlchemySource(f.node.resource, { claim, verify: () => true });
 		const observed: unknown[] = [];
+		let valid = true;
+		let revokeDuringPlan = false;
 		const guard: AlchemyCompositeGuard = {
 			proofRef: claim.proofRef,
 			environmentDigest: claim.environmentDigest,
@@ -159,13 +161,13 @@ describe("native Alchemy plan inspection", () => {
 			verifyEnvironment: () => true,
 			verifyPlan: ({ effects }) => {
 				observed.push(...effects);
+				if (revokeDuringPlan) valid = false;
 				return true;
 			},
 		};
 		// SAFETY: this fixture constructs the minimum native plan for inspection.
 		const inspect = () => inspectAlchemyPlan(f.plan as never, f.target, guard);
 		expect(inspect).toThrow("PLAN_UNINSPECTABLE");
-		let valid = true;
 		const fingerprint = `sha256:${"d".repeat(64)}`;
 		registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
 			fingerprint,
@@ -181,6 +183,10 @@ describe("native Alchemy plan inspection", () => {
 			fingerprint,
 		});
 		expect(inspection.revalidateSources()).toBe(true);
+		revokeDuringPlan = true;
+		expect(inspection.revalidateSources()).toBe(false);
+		revokeDuringPlan = false;
+		valid = true;
 		expect(() =>
 			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
 				fingerprint,
