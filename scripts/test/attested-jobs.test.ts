@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { gateRelayIf, relayIf } from "../checks/lint-actions.ts";
 import {
 	ATTESTATION_EVENTS,
 	asObject,
 	asText,
 	COVERED_JOBS,
 	GATE_JOBS,
+	type JsonValue,
 	SHADOW_PLAN_BLOB,
 	SHADOW_PLAN_PATH,
 	SHADOW_WORKFLOW_BLOB,
@@ -33,6 +35,13 @@ const skipWhenAttested = (job: string) =>
 	`!(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"${job}"'))`;
 const skipWhenAttestedOnGreenRoute = (job: string) =>
 	`!( needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"${job}"'))`;
+
+const relayedCondition = (
+	jobs: Readonly<Record<string, JsonValue>> | undefined,
+	id: string,
+): string | undefined =>
+	asText(asObject(jobs?.[`relay-${id}`])?.if) ??
+	asText(asObject(jobs?.[id])?.if);
 
 describe("the description of the covered jobs", () => {
 	it("pins the workflow and plan reviewed for the shadow skips", () => {
@@ -145,13 +154,20 @@ describe("the description of the covered jobs", () => {
 		const jobs = asObject(document.jobs);
 		const job = asObject(jobs?.[gate.id]);
 		assert.deepEqual(asObject(job?.permissions), { contents: "read" });
-		assert.doesNotMatch(asText(job?.if) ?? "", /agent-plugin-provenance/u);
+		assert.equal(asText(job?.if), relayIf(`relay-${gate.id}`));
+		assert.doesNotMatch(
+			relayedCondition(jobs, gate.id) ?? "",
+			/agent-plugin-provenance/u,
+		);
 		assert.doesNotMatch(
 			gate.steps.map((step) => step.run ?? "").join("\n"),
 			/GH_TOKEN=.*GITHUB_ENV/u,
 		);
 		const provenance = asObject(jobs?.["agent-plugin-provenance"]);
-		assert.match(asText(provenance?.if) ?? "", /refs\/heads\/main/u);
+		assert.match(
+			relayedCondition(jobs, "agent-plugin-provenance") ?? "",
+			/refs\/heads\/main/u,
+		);
 		assert.deepEqual(asObject(provenance?.permissions), {
 			contents: "read",
 			"id-token": "write",
@@ -159,10 +175,14 @@ describe("the description of the covered jobs", () => {
 		});
 	});
 
-	it("builds current sources in every scripts test shard, locally as in CI", () => {
+	it("builds current sources for the unsharded scripts tests, locally as in CI", () => {
 		const scripts = plan.find((job) => job.id === "scripts-tests");
 		assert.ok(scripts);
-		assert.equal(scripts.matrix, "${{ fromJSON('[0,1,2,3]') }}");
+		assert.equal(scripts.matrix, undefined);
+		assert.doesNotMatch(
+			scripts.steps.map((step) => step.run ?? "").join("\n"),
+			/--shard/u,
+		);
 		const build = scripts.steps.find(
 			(step) => step.name === "Build the packages the scripts tests import",
 		);
@@ -258,16 +278,23 @@ describe("skipping a covered job in the workflows", () => {
 
 	it("skips each covered job on its own id, and no other job", () => {
 		for (const path of workflows) {
-			const jobs = Object.entries(
-				workflowDocument(readFileSync(path, "utf8")).jobs ?? {},
+			const document = asObject(
+				workflowDocument(readFileSync(path, "utf8")).jobs,
 			);
+			const jobs = Object.entries(document ?? {});
 			assert.ok(jobs.length > 0, path);
 			for (const [id, job] of jobs) {
-				// The gate reads the attestation in its step, not its condition.
-				const condition =
-					(id.startsWith("relay-")
-						? asText(asObject(job)?.if)
-						: workflowJob(readFileSync(path, "utf8"), id).if) ?? "";
+				const condition = asText(asObject(job)?.if) ?? "";
+				const relay = asObject(document?.[`relay-${id}`]);
+				if (relay !== undefined) {
+					const gate = /\balways\(\)/u.test(asText(relay.if) ?? "");
+					assert.equal(
+						condition,
+						gate ? gateRelayIf(`relay-${id}`) : relayIf(`relay-${id}`),
+						`${path}: ${id} must run on its relay's outcome`,
+					);
+					continue;
+				}
 				const subject = id.startsWith("relay-")
 					? id.slice("relay-".length)
 					: id;
@@ -346,12 +373,13 @@ describe("skipping a covered job in the workflows", () => {
 		);
 		assert.deepEqual(
 			skippable.map(([id]) => id),
-			["release-contract"],
+			["relay-release-contract"],
 			"only release-contract is attestation-skippable; release-main-train-gate, release-realize and release-hobo-integration gate on needs.route.result but resolve a version or prove things in CI that no local attestation can stand in for",
 		);
 		const normalize = (condition: string) =>
 			condition.replaceAll(/\s+/gu, " ").trim();
-		for (const [id, job] of skippable) {
+		for (const [relay, job] of skippable) {
+			const id = relay.slice("relay-".length);
 			const planned = plan.find((entry) => entry.id === id);
 			if (!planned) continue;
 			assert.equal(
