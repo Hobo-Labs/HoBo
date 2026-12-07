@@ -35,7 +35,10 @@ import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import type { BindleRuntimeContext } from "../../../../core/bindles/src/types.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
-import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
+import {
+	awsBatchJobMappers,
+	withAwsBatchJobs,
+} from "../src/aws-batch-job-mapper.js";
 import {
 	awsJobBindings,
 	defineAwsBatchJobSource,
@@ -199,6 +202,47 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 	const computeName = `${computeResource.LogicalId}-${suffix}`;
 	const queueName = `${queueResource.LogicalId}-${suffix}`;
 	const definitionName = `${definitionResource.LogicalId}-${suffix}`;
+	const reports = bindle("reports", (b) => ({
+		reports: b
+			.job()
+			.with(sessionReplay({ enabled: false }))
+			.allow("submit"),
+	}));
+	const reportMapping = await Effect.runPromise(
+		mapBindleToAlchemy(
+			withAwsBatchJobs(reports, { reports: true }),
+			awsBatchJobMappers({
+				image: `public.ecr.aws/example/worker@sha256:${"c".repeat(64)}`,
+				executionRoleArn: `arn:aws:iam::${accountId}:role/${roleName}`,
+				maxvCpus: 4,
+			}),
+			{ assessRequirements: () => ({ status: "supported" }) },
+		).pipe(
+			Effect.provideService(StackContext, {
+				name: "reports",
+				stage: "test",
+				resources: {},
+				bindings: {},
+				actions: {},
+			}),
+		) as Effect.Effect<AlchemyBindleMapping>,
+	);
+	const reportCompute = reportMapping.resources.find(
+		(resource) => resource.Type === "AWS.Batch.ComputeEnvironment",
+	) as ComputeEnvironment | undefined;
+	const reportQueue = reportMapping.resources.find(
+		(resource) => resource.Type === "AWS.Batch.JobQueue",
+	) as JobQueue | undefined;
+	const reportDefinition = reportMapping.resources.find(
+		(resource) => resource.Type === "AWS.Batch.JobDefinition",
+	) as JobDefinition | undefined;
+	if (!reportCompute || !reportQueue || !reportDefinition)
+		throw new Error("mapped report Batch resources missing");
+	const reportComputeName = `${reportCompute.LogicalId}-${suffix}`;
+	const reportQueueName = `${reportQueue.LogicalId}-${suffix}`;
+	const reportDefinitionName = `${reportDefinition.LogicalId}-${suffix}`;
+	const reportComputeProperties = reportCompute.Props;
+	const reportDefinitionProperties = reportDefinition.Props;
 	const computeProperties = computeResource.Props;
 	const definitionProperties = definitionResource.Props;
 	if (
@@ -213,6 +257,18 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 		definitionProperties.retryAttempts !== 1
 	)
 		throw new Error("mapped Batch properties are unresolved");
+	if (
+		reportComputeProperties.managementType !== "MANAGED" ||
+		reportComputeProperties.type !== "FARGATE" ||
+		typeof reportComputeProperties.maxvCpus !== "number" ||
+		typeof reportDefinitionProperties.image !== "string" ||
+		typeof reportDefinitionProperties.executionRoleArn !== "string" ||
+		reportDefinitionProperties.vcpus !== 0.25 ||
+		reportDefinitionProperties.memory !== 512 ||
+		reportDefinitionProperties.timeout !== "1 hour" ||
+		reportDefinitionProperties.retryAttempts !== 1
+	)
+		throw new Error("mapped report Batch properties are unresolved");
 
 	if (!definitionProperties.environment)
 		throw new Error("mapped job environment missing");
@@ -298,6 +354,46 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 					name,
 					value,
 				})),
+				resourceRequirements: [
+					{ type: "VCPU", value: "0.25" },
+					{ type: "MEMORY", value: "512" },
+				],
+			},
+		});
+		const reportEnvironment = yield* Batch.createComputeEnvironment({
+			computeEnvironmentName: reportComputeName,
+			type: "MANAGED",
+			serviceRole: role.Role.Arn,
+			computeResources: {
+				type: "FARGATE",
+				maxvCpus: reportComputeProperties.maxvCpus,
+				subnets: [subnet],
+				securityGroupIds: [group],
+			},
+		});
+		if (!reportEnvironment.computeEnvironmentArn)
+			throw new Error("simulator report compute ARN missing");
+		yield* Batch.createJobQueue({
+			jobQueueName: reportQueueName,
+			state: "ENABLED",
+			priority: 1,
+			computeEnvironmentOrder: [
+				{
+					order: 1,
+					computeEnvironment: reportEnvironment.computeEnvironmentArn,
+				},
+			],
+		});
+		yield* Batch.registerJobDefinition({
+			jobDefinitionName: reportDefinitionName,
+			type: "container",
+			platformCapabilities: ["FARGATE"],
+			timeout: { attemptDurationSeconds: 3600 },
+			retryStrategy: { attempts: 1 },
+			containerProperties: {
+				image: reportDefinitionProperties.image,
+				executionRoleArn: reportDefinitionProperties.executionRoleArn,
+				jobRoleArn: reportDefinitionProperties.jobRoleArn,
 				resourceRequirements: [
 					{ type: "VCPU", value: "0.25" },
 					{ type: "MEMORY", value: "512" },
@@ -431,12 +527,20 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 				fileURLToPath(new URL("./aws-job-component-live.mts", import.meta.url)),
 				queueName,
 				definitionName,
+				reportQueueName,
+				reportDefinitionName,
 			],
 			{ timeout: 120_000, maxBuffer: 2_000_000 },
 		);
-		const receipt = /aws-job-component:([A-Za-z0-9-]+)/u.exec(stdout)?.[1];
-		if (!receipt)
-			throw new Error(`job component did not return a receipt: ${stdout}`);
+		const receipts = /aws-job-component:([A-Za-z0-9-]+):([A-Za-z0-9-]+)/u.exec(
+			stdout,
+		);
+		const receipt = receipts?.[1];
+		const reportReceipt = receipts?.[2];
+		if (!receipt || !reportReceipt || receipt === reportReceipt)
+			throw new Error(
+				`job component did not return distinct receipts: ${stdout}`,
+			);
 		const componentJob = await Effect.runPromise(
 			Batch.describeJobs({ jobs: [receipt] }).pipe(
 				Retry.none,
@@ -449,6 +553,19 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 		expect(componentJob.jobs?.[0]?.container?.environment).toContainEqual({
 			name: "HOBO_JOB_PAYLOAD_BASE64",
 			value: "AwIB",
+		});
+		const reportJob = await Effect.runPromise(
+			Batch.describeJobs({ jobs: [reportReceipt] }).pipe(
+				Retry.none,
+				Effect.provide(layer),
+			),
+		);
+		expect(reportJob.jobs?.[0]?.jobQueue).toBe(
+			`arn:aws:batch:us-east-1:${accountId}:job-queue/${reportQueueName}`,
+		);
+		expect(reportJob.jobs?.[0]?.container?.environment).toContainEqual({
+			name: "HOBO_JOB_PAYLOAD_BASE64",
+			value: "CAk=",
 		});
 	}
 	const jobEnvironment = Object.fromEntries(
