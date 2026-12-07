@@ -2,16 +2,20 @@
   "id": "data-live",
   "name": "Live data engines (PostgreSQL 16, MongoDB 8)",
   "from": ".github/workflows/hobo-ci.yml#data-live",
-  "events": ["pull_request", "workflow_dispatch"],
+  "events": [
+    "pull_request",
+    "workflow_dispatch"
+  ],
   "turbo": true,
-  "seconds": 600,
+  "seconds": 176,
   "needs": {
     "install": true,
     "browser": false,
     "java": false,
     "python": false,
     "docker": true,
-    "tools_all": false
+    "tools_all": false,
+    "hosted": true
   },
   "privileged": null,
   "timeout_minutes": 20,

@@ -15,9 +15,6 @@ name: Actions lock
 # and one missing from the merge queue times the entry out. It also catches a
 # locked pin that stopped verifying upstream, which no file change in the PR shows.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-  merge_group:
   push:
     branches: [main]
     paths:

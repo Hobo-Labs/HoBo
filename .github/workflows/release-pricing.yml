@@ -1,17 +1,6 @@
 name: HoBo Pricing release (npm dry-run)
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - "packages/economics/pricing/**"
-      - "deploy/release/npm-scope-map.json"
-      - "scripts/release/npm-publish-scope.mts"
-      - "scripts/release/pricing-release.mts"
-      - "scripts/test/pricing-release.test.ts"
-      - "scripts/test/npm-publish-scope.test.ts"
-      - ".github/workflows/release-pricing.yml"
   push:
     tags:
       - "pricing-v*.*.*"

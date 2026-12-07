@@ -165,8 +165,8 @@ aws-emulator:
 
 Left on their labels: both **Route runners** jobs, whose outputs every other
 job trusts; jobs whose steps depend on the tier the route job chose or that
-need a browser (`pr-gate`, `pr_gate_plan`, `main-gate-plan`, `main-gate`,
-`ci-deps-image`, `ci-runner-image`); `agent-plugin-provenance`, which signs;
+need a browser (`pr-gate`, the lane jobs, `main-gate-plan`, `main-gate`,
+`ci-runner-image`); `agent-plugin-provenance`, which signs;
 `data-live`, which uses the Boat environment; `fleet-enrollment`, which is
 self-hosted already; `state-machine-verification` and `pricing-gate`, which
 read a Turbo token; the fleet probes and the routing slip probe, which must

@@ -5,9 +5,11 @@
     ".github/workflows/hobo-ci.yml#artifact-trust",
     ".github/workflows/hobo-ci.yml#relay-artifact-trust"
   ],
-  "events": ["pull_request"],
+  "events": [
+    "pull_request"
+  ],
   "turbo": true,
-  "seconds": 120,
+  "seconds": 68,
   "needs": {
     "install": true,
     "browser": false,
@@ -18,5 +20,8 @@
   },
   "privileged": null,
   "timeout_minutes": 10,
-  "notes": "Required check. No paths pre-filter: job-scope.mts follows imports and CI inputs. The relay job only chose a runner label (github, fallback ubuntu-24.04); lanes drop it. Needs ROUTE_ATTESTED = needs.route.outputs.attested and ROUTE_ATTESTED_JOBS = needs.route.outputs.attested-jobs for the attested skip; on merge_group the old job was skipped, which satisfied the required check."
+  "notes": "Required check. No paths pre-filter: job-scope.mts follows imports and CI inputs. The relay job only chose a runner label (github, fallback ubuntu-24.04); lanes drop it. Needs ROUTE_ATTESTED = needs.route.outputs.attested and ROUTE_ATTESTED_JOBS = needs.route.outputs.attested-jobs for the attested skip; on merge_group the old job was skipped, which satisfied the required check.",
+  "jobs": [
+    "artifact-trust"
+  ]
 }

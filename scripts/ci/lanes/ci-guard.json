@@ -5,9 +5,11 @@
     ".github/workflows/hobo-ci.yml#ci-guard",
     ".github/workflows/hobo-ci.yml#relay-ci-guard"
   ],
-  "events": ["pull_request"],
+  "events": [
+    "pull_request"
+  ],
   "turbo": false,
-  "seconds": 60,
+  "seconds": 68,
   "needs": {
     "install": true,
     "browser": false,
@@ -18,5 +20,8 @@
   },
   "privileged": null,
   "timeout_minutes": 10,
-  "notes": "Required check. Runs on every pull request (no scope step). Needs ROUTE_ATTESTED and ROUTE_ATTESTED_JOBS for the attested skip. Relay job dropped (it only picked the github label, fallback ubuntu-24.04)."
+  "notes": "Required check. Runs on every pull request (no scope step). Needs ROUTE_ATTESTED and ROUTE_ATTESTED_JOBS for the attested skip. Relay job dropped (it only picked the github label, fallback ubuntu-24.04).",
+  "jobs": [
+    "ci-guard"
+  ]
 }

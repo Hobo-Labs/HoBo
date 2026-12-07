@@ -1189,19 +1189,25 @@ describe("PR batch routing", () => {
 			join(root, ".github/workflows/hobo-ci.yml"),
 			"utf8",
 		);
-		for (const job of [
-			"ci-deps-image",
-			"pr_gate_plan",
-			"pr_gate_validation",
-			"workspace_tests",
-			"pr_affected",
-			"scripts-tests",
-		]) {
+		for (const job of ["lanes", "lanes-privileged"]) {
 			const body =
-				workflow.split(`  ${job}:`)[1]?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ??
-				"";
-			assert.match(body, /needs\.route\.result == 'success'/u, job);
+				workflow
+					.split(`\n  ${job}:\n`)[1]
+					?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ?? "";
+			assert.match(
+				body,
+				/^ {4}if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && /mu,
+				job,
+			);
 		}
+		const gate =
+			workflow
+				.split("\n  pr-gate:\n")[1]
+				?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ?? "";
+		assert.match(
+			gate,
+			/\[ "\$ROUTE_RESULT" = "success" \] \|\| \{[^}]*exit 1; \}/u,
+		);
 	});
 
 	it("checks out the exact workflow bytes for both batch scopes", () => {

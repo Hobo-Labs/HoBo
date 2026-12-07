@@ -155,20 +155,20 @@ describe("Actions runner policy", () => {
 			0,
 		);
 	});
-	it("allows the hosted fallback only for the routed live-data job", () => {
+	it("allows the hosted fallback only for the routed lane buckets", () => {
 		const runner =
-			"${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}";
+			"${{ needs.route.outputs.runner == 'hobo' && matrix.bucket.hosted && 'ubuntu-24.04' || needs.route.outputs.runner }}";
 		const workflow = (
 			id: string,
 			needs = "    needs: route\n",
 			selected = runner,
 		) =>
 			`name: fixture\n${pullRequestOn}jobs:\n${routeJob}  ${id}:\n${needs}    runs-on: ${selected}\n    steps:\n      - run: echo ok\n  another-routed:\n    needs: route\n    runs-on: \${{ needs.route.outputs.runner }}\n    steps:\n      - run: echo ok\n`;
-		assert.equal(lintFile("hobo-ci.yml", workflow("data-live")), 0);
+		assert.equal(lintFile("hobo-ci.yml", workflow("lanes")), 0);
 		assert.notEqual(lintFile("hobo-ci.yml", workflow("other")), 0);
-		assert.notEqual(lintFile("hobo-ci.yml", workflow("data-live", "")), 0);
+		assert.notEqual(lintFile("hobo-ci.yml", workflow("lanes", "")), 0);
 		assert.notEqual(
-			lintFile("hobo-ci.yml", workflow("data-live", undefined, "ubuntu-24.04")),
+			lintFile("hobo-ci.yml", workflow("lanes", undefined, "ubuntu-24.04")),
 			0,
 		);
 	});
@@ -738,12 +738,7 @@ describe("Actions runner policy", () => {
 		`  ${id}:\n    needs: ${needs}\n    if: \${{ github.event_name == 'pull_request' && ${condition} }}\n    runs-on: ${routed}\n    steps:\n      - run: echo ok\n`;
 
 	it("lets a signed local run skip a covered job that names itself and needs the route job", () => {
-		for (const id of [
-			"ci-guard",
-			"secret-scan",
-			"pr_gate_plan",
-			"pr_gate_validation",
-		])
+		for (const id of ["ci-guard", "secret-scan", "pr_gate_validation"])
 			assert.equal(
 				lintJobs(
 					`${attestingRoute(verifierFiles)}${skippable(id, skipFor(id))}`,

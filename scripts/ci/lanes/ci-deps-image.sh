@@ -9,8 +9,6 @@ if [ "$actual" = "$key" ]; then
   exit 0
 fi
 
-printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR:-github-actions}" --password-stdin
-
 candidate="hobo-ci-deps:${key}"
 remote="ghcr.io/${GITHUB_REPOSITORY,,}/hobo-ci-deps:${key}"
 source=build
@@ -27,7 +25,7 @@ if [ "$source" = "build" ]; then
   HOBO_CI_DEPS_BUILD_WAIT_MS=300000 node --experimental-strip-types --no-warnings --import ./scripts/lib/ts-source-resolve.mts scripts/ci/wait-deps-build-window.mts
   validate_only=1
   if [ "${ROUTE_TIER:-}" = "fleet" ]; then validate_only=0; fi
-  GHCR_TOKEN="$GITHUB_TOKEN" HOBO_CI_DEPS_VALIDATE_ONLY="$validate_only" \
+  HOBO_CI_DEPS_VALIDATE_ONLY="$validate_only" \
     bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote
 fi
 

@@ -650,6 +650,37 @@ async function runIn(
 	};
 }
 
+const SHADOW_REPORTS = ["pull request", "merge group"].map((label) => ({
+	name: "Impact classification (shadow)",
+	run: `node scripts/ci/impact-classifier.mts --label="${label}"`,
+	local: "skip",
+	reason: "a shadow report whose output no check reads",
+}));
+
+function withShadowReports(
+	planText: string,
+	local: "run" | "skip",
+): {
+	jobs: {
+		id: string;
+		steps: { name?: string; run?: string; local?: string; reason?: string }[];
+	}[];
+} {
+	const plan = JSON.parse(planText);
+	const gate = plan.jobs.find(
+		(job: { id: string }) => job.id === "pr_gate_validation",
+	);
+	gate.steps = [
+		...SHADOW_REPORTS.map((step) =>
+			local === "skip"
+				? step
+				: { name: step.name, run: step.run, local: "run" },
+		),
+		...gate.steps,
+	];
+	return plan;
+}
+
 describe("a local run", () => {
 	it("runs all scripts shards and refuses to sign when one fails", async () => {
 		const job = (failure: boolean) => ({
@@ -730,32 +761,25 @@ describe("a local run", () => {
 	});
 
 	it("direct callers cannot sign skipped classifiers against an older base", async () => {
-		const plan = parsePlan(
+		const reports = parsePlan(
+			JSON.stringify(
+				withShadowReports(
+					readFileSync("scripts/ci/attested-jobs.json", "utf8"),
+					"skip",
+				),
+			),
+		)
+			.find((job) => job.id === "pr_gate_validation")
+			?.steps.filter((step) => step.name === "Impact classification (shadow)");
+		assert.equal(reports?.length, 2);
+		const oldPlan = withShadowReports(
 			readFileSync("scripts/ci/attested-jobs.json", "utf8"),
+			"run",
 		);
-		const gate = plan.find((job) => job.id === "pr_gate_plan");
-		assert.ok(gate);
-		const reports = gate.steps.filter(
-			(step) => step.name === "Impact classification (shadow)",
-		);
-		assert.equal(reports.length, 2);
-		const oldPlan = JSON.parse(
-			readFileSync("scripts/ci/attested-jobs.json", "utf8"),
-		);
-		const oldGate = oldPlan.jobs.find(
-			(job: { id: string }) => job.id === "pr_gate_plan",
-		);
-		for (const step of oldGate.steps.filter(
-			(entry: { name?: string }) =>
-				entry.name === "Impact classification (shadow)",
-		)) {
-			step.local = "run";
-			delete step.reason;
-		}
 		const run = await runIn(
 			[
 				{
-					id: "pr_gate_plan",
+					id: "pr_gate_validation",
 					steps: [
 						reports[0],
 						{
@@ -805,15 +829,17 @@ describe("a local run", () => {
 			{ engine: "29.0.0-test" },
 			{ "scripts/ci/attested-jobs.json": JSON.stringify(oldPlan) },
 			{
-				"scripts/ci/attested-jobs.json": readFileSync(
-					"scripts/ci/attested-jobs.json",
-					"utf8",
+				"scripts/ci/attested-jobs.json": JSON.stringify(
+					withShadowReports(
+						readFileSync("scripts/ci/attested-jobs.json", "utf8"),
+						"skip",
+					),
 				),
 			},
 		);
 		const { envelope, notAttested } = await run.outcome;
 		assert.match(
-			notAttested.pr_gate_plan ?? "",
+			notAttested.pr_gate_validation ?? "",
 			/policy.*differs from the base/u,
 		);
 		assert.ok(notAttested.workspace_tests);
@@ -823,12 +849,10 @@ describe("a local run", () => {
 	});
 
 	it("the standalone command records only independent jobs against an older base", () => {
-		const source = JSON.parse(
+		const gate = withShadowReports(
 			readFileSync("scripts/ci/attested-jobs.json", "utf8"),
-		);
-		const gate = source.jobs.find(
-			(job: { id: string }) => job.id === "pr_gate_plan",
-		);
+			"skip",
+		).jobs.find((job) => job.id === "pr_gate_validation");
 		const headPlan = {
 			jobs: [
 				gate,
@@ -843,12 +867,12 @@ describe("a local run", () => {
 			],
 		};
 		const oldPlan = structuredClone(headPlan);
-		for (const step of oldPlan.jobs[0].steps.filter(
+		for (const step of (oldPlan.jobs[0]?.steps ?? []).filter(
 			(entry: { name?: string }) =>
 				entry.name === "Impact classification (shadow)",
 		)) {
 			step.local = "run";
-			delete step.reason;
+			Reflect.deleteProperty(step, "reason");
 		}
 		const path = "scripts/ci/attested-jobs.json";
 		const repo = repository({ [path]: JSON.stringify(oldPlan) });
@@ -886,7 +910,7 @@ describe("a local run", () => {
 		assert.equal(run.status, 0, run.stderr);
 		assert.match(
 			run.stdout,
-			/local job policy for pr_gate_plan differs from the base/u,
+			/local job policy for pr_gate_validation differs from the base/u,
 		);
 		const tree = git(repo, ["rev-parse", "HEAD^{tree}"]);
 		const record = parseEnvelope(
@@ -1929,7 +1953,6 @@ describe("local gh-signoff", () => {
 		headFiles: Readonly<Record<string, string>> = {},
 	) {
 		const jobs = [
-			"pr_gate_plan",
 			"pr_gate_validation",
 			"workspace_tests",
 			"pr_affected",
@@ -2022,7 +2045,6 @@ describe("local gh-signoff", () => {
 		const executed = await run.outcome;
 		const gateResults: AttestedJobResult[] = hasEngine
 			? [
-					"pr_gate_plan",
 					"pr_gate_validation",
 					"workspace_tests",
 					"pr_affected",
@@ -2354,7 +2376,6 @@ exit "\${HOBO_SIGNOFF_TEST_EXIT:-0}"
 			"--commit",
 			run.head,
 			...[
-				"pr_gate_plan",
 				"pr_gate_validation",
 				"workspace_tests",
 				"pr_affected",
@@ -3706,28 +3727,19 @@ console.log("changed classifier set GITHUB_ENV");
 			false,
 			[],
 			(files) => {
-				const base = JSON.parse(files[path] ?? "");
-				const gate = base.jobs.find(
-					(job: { id: string }) => job.id === "pr_gate_plan",
+				files[path] = JSON.stringify(
+					withShadowReports(files[path] ?? "", "run"),
 				);
-				for (const step of gate.steps.filter(
-					(entry: { name?: string }) =>
-						entry.name === "Impact classification (shadow)",
-				)) {
-					step.local = "run";
-					delete step.reason;
-				}
-				files[path] = JSON.stringify(base);
 			},
 			"",
 			false,
-			{ [path]: headPlan },
+			{ [path]: JSON.stringify(withShadowReports(headPlan, "skip")) },
 		);
 		const result = run.command();
 		assert.notEqual(result.status, 0);
 		assert.match(
 			result.stderr,
-			/local job policy for pr_gate_plan differs from the base/u,
+			/local job policy for pr_gate_validation differs from the base/u,
 		);
 		assert.equal(existsSync(run.calls), false);
 	});

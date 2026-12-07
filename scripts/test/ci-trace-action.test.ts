@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { loadLanes, plan } from "../ci/ci-lanes.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -63,26 +64,44 @@ describe("ci-trace action artifact names", () => {
 		);
 	});
 
-	it("gives each workspace test matrix shard a distinct artifact name", () => {
-		const workspaceBlock = WORKFLOW.slice(
-			WORKFLOW.indexOf("workspace_tests:"),
-			WORKFLOW.indexOf("\n  pr_affected:"),
+	it("gives each lane bucket, workspace shards included, a distinct artifact name", () => {
+		const jobBlock = (id: string) =>
+			WORKFLOW.split(`\n  ${id}:\n`)[1]?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ??
+			"";
+		const lanesBlock = jobBlock("lanes");
+		expect(lanesBlock).toMatch(/matrix:\s*\n\s+bucket:/);
+		expect(lanesBlock).toMatch(
+			/uses: \$\/\.github\/actions\/ci-trace[\s\S]*disambiguator: \$\{\{ matrix\.bucket\.name \}\}/,
 		);
-		expect(workspaceBlock).toMatch(/matrix:\s*\n\s+shard:/);
-		const defaultShards = ["0", "1", "2", "3", "4", "5", "6", "7"];
-		expect(workspaceBlock).toContain(
-			"fromJSON(needs.pr_gate_plan.outputs.shards || '[0, 1, 2, 3, 4, 5, 6, 7]')",
+		expect(jobBlock("lanes-privileged")).toMatch(
+			/uses: \$\/\.github\/actions\/ci-trace[\s\S]*disambiguator: privileged/,
 		);
-		const shards = defaultShards;
-		const attempt = "1";
-		const names = new Set(
-			shards.map((shard) =>
-				traceArtifactName("workspace_tests", shard, attempt),
-			),
-		);
-		expect(names.size).toBe(shards.length);
-		expect(workspaceBlock).toMatch(
-			/uses: \$\/\.github\/actions\/ci-trace[\s\S]*disambiguator: \$\{\{ matrix\.shard \}\}/,
-		);
+		for (const event of ["pull_request", "merge_group"]) {
+			const result = plan({
+				lanes: loadLanes(join(root, "scripts/ci/lanes")),
+				event,
+				changed: null,
+				attestedJobs: [],
+				scope: () => ({ needed: true, reason: "planned" }),
+				targetSeconds: 240,
+				maxBuckets: 6,
+				cpus: 4,
+			});
+			expect(
+				result.planned.filter((id) => id.startsWith("workspace-tests")),
+			).toHaveLength(8);
+			const buckets = [
+				...result.buckets.map(({ name }) => ["lanes", name] as const),
+				...result.privileged.map(
+					() => ["lanes-privileged", "privileged"] as const,
+				),
+			];
+			const names = new Set(
+				buckets.map(([job, disambiguator]) =>
+					traceArtifactName(job, disambiguator, "1"),
+				),
+			);
+			expect(names.size).toBe(buckets.length);
+		}
 	});
 });

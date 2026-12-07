@@ -17,6 +17,8 @@ export type LaneNeeds = Readonly<{
 	java: boolean;
 	python: boolean;
 	docker: boolean;
+	hosted: boolean;
+	github_token: boolean;
 	tools_all: boolean;
 	tools: readonly string[];
 }>;
@@ -54,6 +56,7 @@ export type Bucket = Readonly<{
 	java: boolean;
 	python: boolean;
 	docker: boolean;
+	hosted: boolean;
 	tools_all: boolean;
 	tools: string;
 	timeout: number;
@@ -76,6 +79,8 @@ const DEFAULT_NEEDS: LaneNeeds = {
 	java: false,
 	python: false,
 	docker: false,
+	hosted: false,
+	github_token: false,
 	tools_all: false,
 	tools: [],
 };
@@ -150,6 +155,8 @@ function parseNeeds(raw: RawNeeds | null | undefined): LaneNeeds {
 		java: flag("java"),
 		python: flag("python"),
 		docker: flag("docker"),
+		hosted: flag("hosted"),
+		github_token: flag("github_token"),
 		tools_all: flag("tools_all"),
 		tools: strings(raw?.tools) ?? [],
 	};
@@ -165,6 +172,18 @@ function parsePrivilege(raw: RawLane["privileged"]): Privilege | null {
 			]),
 		),
 	};
+}
+
+export const BUCKET_PERMISSIONS = new Map([
+	["contents", "read"],
+	["packages", "read"],
+]);
+
+export function elevated(lane: Lane): boolean {
+	return Object.entries(lane.privileged?.permissions ?? {}).some(
+		([scope, level]) =>
+			level !== "none" && BUCKET_PERMISSIONS.get(scope) !== level,
+	);
 }
 
 function positive(value: Json | undefined, fallback: number): number {
@@ -313,6 +332,7 @@ function toBucket(
 		java: any("java"),
 		python: any("python"),
 		docker: any("docker"),
+		hosted: any("hosted"),
 		tools_all: any("tools_all"),
 		tools: jobTools(runs),
 		timeout: Math.max(...runs.map(({ lane }) => lane.timeout_minutes)) + 5,
@@ -405,14 +425,16 @@ export function plan(input: PlanInput): Plan {
 				of: answer.shards ? chosen.length : lane.shards,
 			});
 	}
-	const standard = runs.filter(({ lane }) => !lane.privileged);
-	const privileged = runs.filter(({ lane }) => lane.privileged);
+	const standard = runs.filter(({ lane }) => !elevated(lane));
+	const privileged = runs.filter(({ lane }) => elevated(lane));
 	const buckets = packBuckets(
 		standard,
 		input.targetSeconds,
 		input.maxBuckets,
 		input.cpus,
-	).map((bucket, i) => toBucket(`lanes-${i + 1}`, bucket, input.cpus));
+	).map((bucket, i) =>
+		withinQueue(toBucket(`lanes-${i + 1}`, bucket, input.cpus), input.event),
+	);
 	return {
 		planned: runs.map(runId),
 		skipped,
@@ -421,18 +443,40 @@ export function plan(input: PlanInput): Plan {
 			privileged.length === 0
 				? []
 				: [
-						toBucket(
-							"privileged",
-							privileged,
-							input.cpus,
-							mergePermissions(
-								privileged
-									.map((run) => run.lane.privileged)
-									.filter((p): p is Privilege => p !== null),
+						withinQueue(
+							toBucket(
+								"privileged",
+								privileged,
+								input.cpus,
+								mergePermissions(
+									privileged
+										.map((run) => run.lane.privileged)
+										.filter((p): p is Privilege => p !== null),
+								),
 							),
+							input.event,
 						),
 					],
 	};
+}
+
+export function laneEnv(env: NodeJS.ProcessEnv, lane: Lane): NodeJS.ProcessEnv {
+	return lane.needs.github_token
+		? { ...env }
+		: Object.fromEntries(
+				Object.entries(env).filter(([name]) => !name.endsWith("_TOKEN")),
+			);
+}
+
+export const MERGE_QUEUE_TIMEOUT_MINUTES = 45;
+
+function withinQueue(bucket: Bucket, event: string): Bucket {
+	return event.startsWith("merge_group")
+		? {
+				...bucket,
+				timeout: Math.min(bucket.timeout, MERGE_QUEUE_TIMEOUT_MINUTES),
+			}
+		: bucket;
 }
 
 export function changedFiles(base: string): string[] | null {
@@ -480,7 +524,7 @@ function planCommand(args: readonly string[]): number {
 			CI_BASE: base,
 		}),
 		targetSeconds: Number(arg(args, "target-seconds", "240")),
-		maxBuckets: Number(arg(args, "max-buckets", "6")),
+		maxBuckets: Number(arg(args, "max-buckets", "3")),
 		cpus: Number(arg(args, "cpus", "4")),
 	});
 	output("buckets", JSON.stringify(result.buckets));
@@ -531,7 +575,7 @@ function runOne(run: string, dir: string, root: string): Promise<LaneResult> {
 	);
 	const log = join(root, `${slug}.log`);
 	const env: NodeJS.ProcessEnv = {
-		...process.env,
+		...laneEnv(process.env, lane),
 		LANE_ID: laneId,
 		LANE_TMP: tmp,
 		LANE_ARTIFACTS: artifacts,
@@ -636,81 +680,6 @@ async function runCommand(args: readonly string[]): Promise<number> {
 	return results.some((r) => r.status === "failed") ? 1 : 0;
 }
 
-export type CompatCheck = Readonly<{
-	name: string;
-	conclusion: "success" | "failure";
-	summary: string;
-}>;
-
-export function compatChecks(
-	lanes: readonly Lane[],
-	planned: readonly string[],
-	results: readonly LaneResult[],
-	required: readonly string[],
-): CompatCheck[] {
-	return required.map((name) => {
-		const owners = lanes
-			.filter((lane) => lane.name === name)
-			.map((lane) => lane.id);
-		const runs = planned.filter((run) =>
-			owners.includes(run.split(":")[0] ?? ""),
-		);
-		if (runs.length === 0)
-			return {
-				name,
-				conclusion: "success",
-				summary: "Not needed for this change.",
-			};
-		const failed = runs.filter((run) => {
-			const result = results.find((r) => r.id === run);
-			return !result || result.status === "failed";
-		});
-		return failed.length === 0
-			? { name, conclusion: "success", summary: `Passed: ${runs.join(", ")}` }
-			: {
-					name,
-					conclusion: "failure",
-					summary: `Failed or missing: ${failed.join(", ")}`,
-				};
-	});
-}
-
-function gateCommand(args: readonly string[]): number {
-	const planned = JSON.parse(arg(args, "planned", "[]") || "[]") as string[];
-	const resultsDir = arg(args, "results", "");
-	const results: LaneResult[] = [];
-	if (resultsDir && existsSync(resultsDir))
-		for (const file of readdirSync(resultsDir, { recursive: true }) as string[])
-			if (/results-[^/]+\.json$/u.test(file))
-				results.push(
-					...(JSON.parse(
-						readFileSync(join(resultsDir, file), "utf8"),
-					) as LaneResult[]),
-				);
-	const missing = planned.filter((run) => !results.some((r) => r.id === run));
-	const failed = results.filter((r) => r.status === "failed").map((r) => r.id);
-	const required = JSON.parse(arg(args, "required", "[]") || "[]") as string[];
-	const checks = compatChecks(
-		loadLanes(arg(args, "dir", LANE_DIR)),
-		planned,
-		results,
-		required,
-	);
-	writeFileSync(arg(args, "checks-out", "/dev/null"), JSON.stringify(checks));
-	summary(
-		[
-			"### Gate",
-			"",
-			`planned ${planned.length}, passed ${results.filter((r) => r.status === "passed").length}, not needed ${results.filter((r) => r.status === "not-needed").length}, failed ${failed.length}, missing ${missing.length}`,
-			...failed.map((id) => `- failed: \`${id}\``),
-			...missing.map((id) => `- missing: \`${id}\``),
-		].join("\n"),
-	);
-	for (const id of [...failed, ...missing])
-		process.stdout.write(`::error::lane ${id} did not pass\n`);
-	return failed.length + missing.length === 0 ? 0 : 1;
-}
-
 if (import.meta.url === `file://${process.argv[1]}`) {
 	const [command, ...rest] = process.argv.slice(2);
 	const run =
@@ -718,11 +687,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			? Promise.resolve(planCommand(rest))
 			: command === "run"
 				? runCommand(rest)
-				: command === "gate"
-					? Promise.resolve(gateCommand(rest))
-					: Promise.reject(
-							new Error("usage: ci-lanes.mts plan|run|gate [--flags]"),
-						);
+				: Promise.reject(new Error("usage: ci-lanes.mts plan|run [--flags]"));
 	run.then(
 		(code) => process.exit(code),
 		(error: Error) => {

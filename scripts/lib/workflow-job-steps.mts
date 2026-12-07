@@ -88,7 +88,8 @@ export function workflowJob(text: string, jobId: string): WorkflowJob {
 	const condition = relay
 		? asText(asObject(asObject(document.jobs)?.[relay])?.if)
 		: asText(source.if);
-	const shard = asObject(asObject(source.strategy)?.matrix)?.shard;
+	const fanOut = asObject(asObject(source.strategy)?.matrix);
+	const shard = fanOut?.shard ?? fanOut?.bucket;
 	const values = asList(shard);
 	const matrix =
 		asText(shard) ??

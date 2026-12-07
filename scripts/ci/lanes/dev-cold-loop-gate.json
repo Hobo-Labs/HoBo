@@ -5,20 +5,28 @@
     ".github/workflows/hobo-ci.yml#dev-cold-loop-gate",
     ".github/workflows/hobo-ci.yml#relay-dev-cold-loop-gate"
   ],
-  "events": ["pull_request"],
+  "events": [
+    "pull_request"
+  ],
   "turbo": true,
-  "seconds": 300,
+  "seconds": 108,
   "needs": {
     "install": true,
     "browser": false,
     "java": false,
     "python": false,
     "docker": true,
-    "tools_all": false
+    "tools_all": false,
+    "github_token": true
   },
   "privileged": {
-    "permissions": { "contents": "read", "packages": "read" },
-    "secrets": ["GITHUB_TOKEN"],
+    "permissions": {
+      "contents": "read",
+      "packages": "read"
+    },
+    "secrets": [
+      "GITHUB_TOKEN"
+    ],
     "environment": null,
     "reason": "pulls the content-keyed hobo-ci-worker image from GHCR"
   },

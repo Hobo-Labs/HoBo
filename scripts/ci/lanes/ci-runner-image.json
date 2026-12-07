@@ -14,14 +14,15 @@
     "scripts/test/ci-runner-image-contract.test.ts"
   ],
   "turbo": true,
-  "seconds": 600,
+  "seconds": 60,
   "needs": {
     "install": true,
     "browser": false,
     "java": false,
     "python": false,
     "docker": true,
-    "tools_all": true
+    "tools_all": true,
+    "github_token": true
   },
   "privileged": {
     "permissions": {

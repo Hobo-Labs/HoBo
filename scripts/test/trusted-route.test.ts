@@ -558,18 +558,18 @@ describe("base-controlled attestation verification", () => {
 			readFileSync(".github/workflows/hobo-ci.yml", "utf8"),
 		);
 		const jobs = asObject(workflow.jobs);
-		for (const id of ["pr_gate_plan", "pr_gate_validation"]) {
+		for (const id of ["route", "lanes"]) {
 			const steps = asList(asObject(jobs?.[id])?.steps)?.map(asObject) ?? [];
+			assert.ok(steps.length > 0, id);
 			assert.equal(
 				steps.some((step) => step?.id === "shard-route"),
 				false,
 				id,
 			);
 		}
-		assert.equal(
-			asObject(jobs?.workspace_tests)?.["runs-on"],
-			"${{ needs.route.outputs.runner }}",
-		);
+		const runner = String(asObject(jobs?.lanes)?.["runs-on"] ?? "");
+		assert.match(runner, /needs\.route\.outputs\.runner \}\}$/u);
+		assert.doesNotMatch(runner, /shard_runner|shard-route/u);
 	});
 
 	it("executes the verifier beside the checked-out base action, never the tested copy", () => {

@@ -5,14 +5,14 @@ bash scripts/ci/lanes/ci-runner-image.scope.sh || exit $?
 export HOBO_CI_BOAT_DISPATCH="false"
 if [ "${ROUTE_TIER:-}" = "boat" ]; then HOBO_CI_BOAT_DISPATCH="true"; fi
 
-if GHCR_TOKEN="$GITHUB_TOKEN" timeout 300 node --no-warnings scripts/ci/ensure-ci-worker-image.mts --materialize-only; then
+if timeout 300 node --no-warnings scripts/ci/ensure-ci-worker-image.mts --materialize-only; then
   echo "runner image materialized from the host cache or GHCR"
   exit 0
 fi
 
 base="${CI_BASE:-HEAD~1}"
 build_log="/tmp/hobo-ci-job-logs/ci-runner-oci-build.log"
-if ! MISE_EXPERIMENTAL=1 GHCR_TOKEN="$GITHUB_TOKEN" timeout 900 \
+if ! MISE_EXPERIMENTAL=1 timeout 900 \
   node --no-warnings scripts/ci/run-job-command-report.mts \
   --label ci-runner-oci-build -- \
   bash -lc "set -euo pipefail

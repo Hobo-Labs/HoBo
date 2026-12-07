@@ -5,20 +5,20 @@ if [ "${EVENT_NAME:-}" != "pull_request" ]; then
   exit 78
 fi
 
-pull_token="${GITHUB_TOKEN:-}"
 unset GITHUB_TOKEN GH_TOKEN TURBO_TOKEN
 image="hobo-ci-worker:local"
 runner_environment="${RUNNER_ENVIRONMENT:-unknown}"
 if [ "$runner_environment" != "github-hosted" ]; then
   if ! docker image inspect "$image" >/dev/null 2>&1; then
     echo "${image} is not on this runner; materializing it from the host cache or GHCR"
-    GITHUB_TOKEN="$pull_token" node --no-warnings scripts/ci/ensure-ci-worker-image.mts --materialize-only || true
+    node --no-warnings scripts/ci/ensure-ci-worker-image.mts --materialize-only || true
   fi
   if ! docker image inspect "$image" >/dev/null 2>&1 && ! sudo -n true >/dev/null 2>&1; then
     echo "${image} could not be pulled; building it on this runner"
     HOBO_CI_SKIP_GHCR_PULL=1 node --no-warnings scripts/ci/ensure-ci-worker-image.mts || true
   fi
   if docker image inspect "$image" >/dev/null 2>&1; then
+    unset GHCR_TOKEN
     tar -c --exclude=./.git . | docker run -i --rm --network=none \
       "$image" \
       bash -c 'set -euo pipefail
@@ -35,6 +35,7 @@ if ! sudo -n true >/dev/null 2>&1; then
   echo "::error title=Cold dev loop cannot isolate the network::${image} is not on this ${runner_environment} runner, could not be pulled from GHCR or built here, and there is no passwordless sudo for an unshare --net namespace."
   exit 1
 fi
+unset GHCR_TOKEN
 echo "using an unshare --net namespace on this ${runner_environment} runner"
 work="$(mktemp -d -p "$LANE_TMP")"
 tar -c --exclude=./.git . | tar -x -C "$work"

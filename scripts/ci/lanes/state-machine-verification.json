@@ -1,0 +1,22 @@
+{
+  "id": "state-machine-verification",
+  "name": "State-machine verification",
+  "from": ".github/workflows/hobo-ci.yml#state-machine-verification",
+  "events": [
+    "pull_request",
+    "merge_group"
+  ],
+  "turbo": true,
+  "seconds": 566,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": true,
+    "python": true,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 35,
+  "notes": "No attestation skip in the old job. Scope = old pr_gate_plan state-machine-scope step (state-machine-scope.mts); runs when the base is unknown. Needs temurin 21 and mise python. Prefetches formal tools from the network. On merge_group the old job also skipped when route pr-fabric-green == 'true'."
+}

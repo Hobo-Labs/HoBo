@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	bucketCost,
-	compatChecks,
+	elevated,
+	laneEnv,
 	globToRegExp,
 	type Lane,
 	loadLanes,
@@ -123,6 +124,65 @@ describe("ci-lanes planning", () => {
 		assert.equal(result.privileged[0]?.permissions, '{"packages":"write"}');
 	});
 
+	it("keeps read-only package lanes in the standard buckets", () => {
+		const result = plan({
+			lanes: [
+				lane("pull", {
+					privileged: { permissions: { contents: "read", packages: "read" } },
+				}),
+				lane("push", {
+					privileged: { permissions: { contents: "read", packages: "write" } },
+				}),
+			],
+			event: "pull_request",
+			changed: ["x"],
+			attestedJobs: [],
+			scope: always,
+			targetSeconds: 240,
+			maxBuckets: 3,
+			cpus: 4,
+		});
+		assert.deepEqual(
+			result.buckets.map((b) => b.lanes),
+			["pull"],
+		);
+		assert.deepEqual(
+			result.privileged.map((b) => b.lanes),
+			["push"],
+		);
+		assert.equal(
+			elevated(
+				lane("oidc", { privileged: { permissions: { "id-token": "write" } } }),
+			),
+			true,
+		);
+	});
+
+	it("keeps merge-group buckets inside the queue's check timeout", () => {
+		const lanes = [lane("slow", { timeout_minutes: 45 })];
+		const input = {
+			lanes,
+			changed: ["x"],
+			attestedJobs: [],
+			scope: always,
+			targetSeconds: 240,
+			maxBuckets: 3,
+			cpus: 4,
+		};
+		assert.equal(
+			plan({ ...input, event: "pull_request" }).buckets[0]?.timeout,
+			50,
+		);
+		assert.equal(
+			plan({
+				...input,
+				lanes: [lane("slow", { timeout_minutes: 45, events: ["merge_group"] })],
+				event: "merge_group",
+			}).buckets[0]?.timeout,
+			45,
+		);
+	});
+
 	it("runs every privileged lane in one job with the widest permission each needs, and unions preflight tools", () => {
 		const result = plan({
 			lanes: [
@@ -130,7 +190,9 @@ describe("ci-lanes planning", () => {
 					privileged: { permissions: { contents: "read", packages: "write" } },
 				}),
 				lane("pull", {
-					privileged: { permissions: { contents: "read", packages: "read" } },
+					privileged: {
+						permissions: { contents: "read", "id-token": "write" },
+					},
 				}),
 				lane("scan", { needs: { tools: ["betterleaks"], python: true } }),
 			],
@@ -146,7 +208,7 @@ describe("ci-lanes planning", () => {
 		assert.equal(result.privileged[0]?.lanes, "img,pull");
 		assert.equal(
 			result.privileged[0]?.permissions,
-			'{"contents":"read","packages":"write"}',
+			'{"contents":"read","packages":"write","id-token":"write"}',
 		);
 		assert.equal(result.buckets[0]?.tools, "betterleaks python");
 	});
@@ -177,6 +239,17 @@ describe("ci-lanes planning", () => {
 				4,
 			),
 			50,
+		);
+	});
+});
+
+describe("ci-lanes environment", () => {
+	it("hands job tokens only to lanes that declare them", () => {
+		const base = { RUN_TOKEN: "job", PATH: "/bin" };
+		assert.deepEqual(Object.keys(laneEnv(base, lane("plain"))), ["PATH"]);
+		assert.deepEqual(
+			Object.keys(laneEnv(base, lane("gh", { needs: { github_token: true } }))),
+			["RUN_TOKEN", "PATH"],
 		);
 	});
 });
@@ -229,25 +302,5 @@ describe("ci-lanes runner", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
-	});
-
-	it("maps lane results onto legacy required check names", () => {
-		const lanes = [
-			lane("secret-scan", { name: "Secret scan" }),
-			lane("ci-guard", { name: "CI fabric contract guard" }),
-		];
-		const checks = compatChecks(
-			lanes,
-			["secret-scan"],
-			[{ id: "secret-scan", status: "failed", code: 1, seconds: 1 }],
-			["Secret scan", "CI fabric contract guard"],
-		);
-		assert.deepEqual(
-			checks.map((c) => [c.name, c.conclusion]),
-			[
-				["Secret scan", "failure"],
-				["CI fabric contract guard", "success"],
-			],
-		);
 	});
 });

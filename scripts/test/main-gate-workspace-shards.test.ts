@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
+const root = join(import.meta.dirname, "..", "..");
 const workflow = readFileSync(
 	join(import.meta.dirname, "..", "..", ".github", "workflows", "hobo-ci.yml"),
 	"utf8",
@@ -192,15 +194,28 @@ describe("main full gate workspace sharding", () => {
 	});
 
 	it("keeps the deps image off a main run the route sent away from the fleet", () => {
-		// On main there is no deps image job to wait on the fleet for (finding
-		// 154): the plan job looks at the layer, and only on the box worker, so a
-		// run the route sent to GitHub-hosted or a local box does nothing here.
-		const deps = job("ci-deps-image");
-		assert.match(deps, /^ {4}needs: \[route\]$/mu);
-		assert.match(
-			deps,
-			/^    if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && github\.event_name == 'pull_request' \}\}$/mu,
+		const deps = JSON.parse(
+			readFileSync(join(root, "scripts/ci/lanes/ci-deps-image.json"), "utf8"),
 		);
+		assert.deepEqual(deps.events, ["pull_request"]);
+		for (const event of ["push", "schedule", "workflow_dispatch"]) {
+			const scope = spawnSync(
+				"bash",
+				["scripts/ci/lanes/ci-deps-image.scope.sh"],
+				{ cwd: root, env: { ...process.env, EVENT_NAME: event, CI_BASE: "" } },
+			);
+			assert.equal(scope.status, 78, event);
+		}
+		assert.match(
+			job("route"),
+			/- name: Plan the lanes\n {8}id: plan\n {8}if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group' \|\| github\.event_name == 'workflow_dispatch'\n/u,
+		);
+		for (const id of ["lanes", "lanes-privileged"])
+			assert.match(
+				job(id),
+				/^ {4}if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && needs\.route\.outputs\.lanes-any(?:-privileged)? == 'true' \}\}$/mu,
+				id,
+			);
 		const plan = job("main-gate-plan");
 		const check = plan.slice(
 			plan.indexOf("      - name: Check current local deps image"),
@@ -221,8 +236,11 @@ describe("main full gate workspace sharding", () => {
 				name,
 			);
 		}
-		// No shard waits on a deps job.
 		assert.doesNotMatch(job("main_workspace_tests"), /ci-deps-image/u);
+		assert.match(
+			job("main_workspace_tests"),
+			/^ {4}needs: \[route, ci-runner-image, main-gate-plan\]$/mu,
+		);
 	});
 
 	it("can be pinned from a dispatch, which reaches the route script as an argument", () => {

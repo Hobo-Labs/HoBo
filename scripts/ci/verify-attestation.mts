@@ -25,6 +25,7 @@ import {
 	attestationPath,
 	isObjectId,
 	type JsonValue,
+	includesPrImpactValidation,
 	omitImpactGroup,
 	parseJson,
 	SHADOW_PLAN_BLOB,
@@ -233,13 +234,7 @@ export async function verifyFromApi(input: {
 		head: input.headSha,
 		base: baseSha,
 	});
-	if (
-		!verdict.attested ||
-		!(
-			verdict.jobs.includes("pr_gate_plan") ||
-			verdict.jobs.includes("pr_gate_validation")
-		)
-	)
+	if (!verdict.attested || !includesPrImpactValidation(verdict.jobs))
 		return verdict;
 	return (await shadowPolicyMatches({ read, repo, baseTree, tree }))
 		? verdict

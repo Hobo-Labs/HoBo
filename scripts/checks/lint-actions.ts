@@ -313,8 +313,12 @@ const TRUNK_RUNS_ON =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
 const ROUTED_RUNS_ON = "${{ needs.route.outputs.runner }}";
-const DATA_LIVE_RUNS_ON =
-	"${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}";
+const HOSTED_LANE_RUNS_ON = new Map([
+	[
+		"lanes:",
+		"${{ needs.route.outputs.runner == 'hobo' && matrix.bucket.hosted && 'ubuntu-24.04' || needs.route.outputs.runner }}",
+	],
+]);
 
 const SHARD_RUNS_ON =
 	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
@@ -1346,8 +1350,7 @@ function lintWorkflowYaml(
 			runsOn === relayRunsOn(`relay-${jobLine.trim().slice(0, -1)}`);
 		const dataLiveRoute =
 			file === "hobo-ci.yml" &&
-			jobLine.trim() === "data-live:" &&
-			runsOn === DATA_LIVE_RUNS_ON;
+			runsOn === HOSTED_LANE_RUNS_ON.get(jobLine.trim());
 		const depsImageBuild = buildsDepsImage(block);
 		const depsRoute =
 			runsOn === DEPS_IMAGE_RUNS_ON &&

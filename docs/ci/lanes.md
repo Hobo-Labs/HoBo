@@ -15,14 +15,26 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   `<id>.scope.sh` exits 78. A scope script runs before any bucket exists, with node but no
   `node_modules`; it may print `shards=[…]` to choose shards. With no known base every lane is
   planned. The rest are packed (first-fit decreasing on `seconds`) into at most `--max-buckets`
-  standard buckets; every `privileged` lane goes into one extra job whose permissions are the
-  widest each of them asked for.
+  (default 3) standard buckets, which hold `contents: read` and `packages: read`; a lane that
+  needs more goes into one extra privileged job whose permissions are the widest each such lane
+  asked for.
 - **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
   the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
   non-Turbo lanes concurrently, `turbo: true` lanes one at a time in file order. Each lane gets a
   private `LANE_TMP` and `LANE_ARTIFACTS`. Exit 78 means "not needed for this diff".
-- **Gate** (`ci-lanes.mts gate`): fails unless every planned lane passed or reported not needed,
-  and maps lane results onto the legacy required check names (a lane's `name`).
+- **Gate** (`pr-gate`, the required `PR impact gate`): GitHub-hosted, no repository code. It
+  fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
+  when any of its lanes fails), then reports its own result under the required check names the
+  lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
+  `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`).
+
+Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the route job plans the lanes, then
+`lanes` (a matrix of at most three buckets), `lanes-privileged` (only when a lane needs more than
+read access) and `pr-gate` run: at most five jobs, one more for a lane that writes packages. The sidecar workflows (actions lock, pricing,
+pricing release, ts-autocode release, fleet enrollment, dev environment smoke, examples, the
+release PR checks) keep only their push, tag, schedule and dispatch triggers; their PR checks are
+lanes. The lane jobs use the Turbo cache without the stored Turbo token, like merge groups and
+fork pull requests already did.
 
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.

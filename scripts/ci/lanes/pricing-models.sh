@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export HOBO_TLA_TOOLS="$LANE_TMP/tla2tools.jar"
+export JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2
+curl --fail --location --silent --show-error --retry 3 --max-time 60 \
+  --output "$HOBO_TLA_TOOLS" \
+  https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
+node --experimental-strip-types scripts/checks/iac-models.ts
+node --experimental-strip-types packages/economics/broker/model/check-catalog-pricing.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
+node --experimental-strip-types scripts/checks/durable-topic-model.ts
+node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
+node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts
+node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-grants.mts
+node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-scope.mts
+node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-startup.mts
+node --experimental-strip-types packages/runtime/core/model/check-bindle-storage-startup.mts
+node --experimental-strip-types packages/runtime/core/model/check-bindle-bucket-objects.mts
+node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts
+node --experimental-strip-types packages/runtime/core/model/check-topic-interface-outcome.mts
+node --experimental-strip-types packages/providers/cloud/aws-yard/model/check-aws-s3-wit-outcome.mts
+node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-timer.mts
+node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
+node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
+node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
+node --experimental-strip-types packages/core/kernel/model/check-job-submission.mts
+node --experimental-strip-types packages/data/core/model/check-atomic-document-engine.mts
+node --experimental-strip-types packages/data/sqlite/model/check-sqlite-document-executor.mts
+node --experimental-strip-types packages/data/sqlite/model/check-sqlite-authority-capacity.mts
+node --experimental-strip-types packages/data/core/model/check-document-record-scope.mts
+node --experimental-strip-types packages/data/core/model/check-bindle-document-grants.mts
+node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
+node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-journal.mts
+node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-dead-letter.mts
+node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
+node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts
+node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-composed-mapping.mts
+node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-messaging-budget.mts
+node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-document-binding.mts
+node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-kv-binding.mts
+node --experimental-strip-types packages/core/kernel/model/check-messaging-settlement.mts
+node --experimental-strip-types packages/core/kernel/model/check-notification-submission.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-crypto.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-topic-subscription-binding.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-job-dependency.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-batch-job-source.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-batch-job-sources.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-job-binding.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-dependency-groups.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-document-retry.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-document-binding.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
+node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
+node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
+node --experimental-strip-types packages/core/kernel/model/check-durable-queue.mts
+node --experimental-strip-types packages/core/kernel/model/check-atomic-queue-cas.mts
+node --experimental-strip-types packages/core/kernel/model/check-queue-compaction.mts
+node --experimental-strip-types packages/core/kernel/model/check-queue-reclamation.mts
+node --experimental-strip-types packages/core/kernel/model/check-queue-redrive.mts
+node --experimental-strip-types packages/core/kernel/model/check-queue-inspection.mts
+node --experimental-strip-types packages/core/kernel/model/check-queue-export.mts
+node --experimental-strip-types packages/core/kernel/model/check-queue-pagination.mts
+node --experimental-strip-types packages/core/kernel/model/check-queue-snapshot-time.mts
+node --experimental-strip-types packages/core/kernel/model/check-messaging-exhaustion.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-queue.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-kv.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-http-kv.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-http-queue.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-namespace.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-grants.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-http-ui-mapping.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-secret.mts
+node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts

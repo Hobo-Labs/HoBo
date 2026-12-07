@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BOX_FREE_HOSTED_RUNS_ON } from "../checks/lint-actions.ts";
+import { elevated, LANE_DIR, loadLanes } from "../ci/ci-lanes.mts";
 import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -16,7 +17,7 @@ const SHELL_SCRIPT =
 const DOCKER_OPTIONAL = {
 	"hobo-ci.yml#main-gate-plan":
 		"its Docker steps run only when HOBO_CI_PNPM_STORE_MOUNTED=1, which only the isolated-worker daemon sets",
-	"hobo-ci.yml#dev-cold-loop-gate":
+	"lanes#dev-cold-loop-gate":
 		"without the worker image it isolates the network with sudo unshare --net instead of docker run",
 } satisfies Readonly<Record<string, string>>;
 
@@ -87,9 +88,25 @@ function mayQueueOnHostedLabel(runsOn: string): boolean {
 	);
 }
 
-const allJobs = readdirSync(WORKFLOWS)
+const workflowJobs = readdirSync(WORKFLOWS)
 	.filter((file) => /\.ya?ml$/u.test(file))
 	.flatMap((file) => jobsOf(file, readFileSync(join(WORKFLOWS, file), "utf8")));
+const laneJobs = loadLanes(join(ROOT, LANE_DIR)).map((lane): WorkflowJob => {
+	const bucket = workflowJobs.find(
+		(job) =>
+			job.workflow === "hobo-ci.yml" &&
+			job.id === (elevated(lane) ? "lanes-privileged" : "lanes"),
+	);
+	assert.ok(bucket, `no bucket job runs lane ${lane.id}`);
+	return {
+		workflow: "lanes",
+		id: lane.id,
+		name: bucket.name,
+		runsOn: bucket.runsOn,
+		body: `${LANE_DIR}/${lane.id}.sh`,
+	};
+});
+const allJobs = [...workflowJobs, ...laneJobs];
 const dockerJobs = allJobs.filter(
 	(job) =>
 		mayQueueOnHostedLabel(job.runsOn) && NEEDS_DOCKER.test(expanded(job.body)),
@@ -115,10 +132,25 @@ describe("local pool and Docker-dependent jobs", () => {
 	it("finds the Docker-dependent jobs that can queue on ubuntu-24.04, through composite actions and scripts", () => {
 		const ids = requiredDockerJobs.map((job) => `${job.workflow}#${job.id}`);
 		for (const expected of [
-			"hobo-ci.yml#ci-deps-image",
+			"lanes#ci-deps-image",
+			"lanes#ci-runner-image",
+			"lanes#fleet-enrollment-strict-store",
 			"fleet-enrollment.yml#strict-store",
 		])
 			assert.ok(ids.includes(expected), `${expected} not detected`);
+	});
+
+	it("marks every lane that reaches Docker, so its bucket logs in to GHCR first", () => {
+		const lanes = new Map(
+			loadLanes(join(ROOT, LANE_DIR)).map((lane) => [lane.id, lane]),
+		);
+		assert.deepEqual(
+			dockerJobs
+				.filter((job) => job.workflow === "lanes")
+				.filter((job) => lanes.get(job.id)?.needs.docker !== true)
+				.map((job) => job.id),
+			[],
+		);
 	});
 
 	it("names a reason only for jobs that really reach Docker", () => {
