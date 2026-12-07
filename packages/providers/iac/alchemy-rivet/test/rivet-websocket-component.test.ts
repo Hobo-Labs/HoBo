@@ -2,8 +2,8 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { WebSocket } from "@alchemy.run/rivet";
-import { createWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
 import { createWebSocketComponentCallbacks } from "@hobo/runtime-core/websocket-component-callbacks";
+import { createWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
 import {
@@ -94,6 +94,413 @@ it("dispatches one close callback, fences late messages, and releases admission"
 	expect(await closing).toEqual({ tag: "handled" });
 	expect(onClose).toHaveBeenCalledTimes(1);
 	expect((await accept("next", next)).admission.result.kind).toBe("attached");
+});
+
+it("delivers a single unclean local close callback and releases capacity", async () => {
+	const host = createWebSocketWitHost({
+		scope: "instance",
+		limits: {
+			connections: 1,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 2,
+			sendTimeoutMs: 1000,
+		},
+		allow: ["accept", "close"],
+	});
+	const first = socket();
+	const next = socket();
+	const onClose = vi.fn(
+		async (
+			_peer: Parameters<typeof host.wit.close>[0],
+			_metadata: { code: number; reason: string; clean: boolean },
+		) => ({ tag: "handled" }) as const,
+	);
+	const component = bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage: async (peer) => {
+				expect(await host.wit.close(peer, 1000, "done")).toEqual({
+					tag: "unknown",
+				});
+				return { tag: "handled" };
+			},
+			onClose,
+		},
+		{ inFlight: 2, timeoutMs: 1000 },
+	);
+	const accept = (id: string, native: WebSocket) =>
+		Effect.runPromise(
+			component.accept(id, { path: "/" }).pipe(
+				Effect.provideService(PendingWebSocket, {
+					accept: () => Effect.succeed(native),
+				}),
+			),
+		);
+	expect((await accept("first", first)).admission.result.kind).toBe("attached");
+	expect(await Effect.runPromise(component.message(first, "close"))).toEqual({
+		tag: "handled",
+	});
+	expect(onClose).toHaveBeenCalledTimes(1);
+	expect(onClose.mock.calls[0]?.[1]).toEqual({
+		code: 1000,
+		reason: "done",
+		clean: false,
+	});
+	expect(
+		await Effect.runPromise(
+			component.close(first, { code: 1000, reason: "done", clean: true }),
+		),
+	).toEqual({ tag: "handled" });
+	expect(onClose).toHaveBeenCalledTimes(1);
+	expect((await accept("next", next)).admission.result.kind).toBe("attached");
+});
+
+it("suppresses a native close racing a local close callback", async () => {
+	const host = createWebSocketWitHost({
+		scope: "instance",
+		limits: {
+			connections: 1,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 2,
+			sendTimeoutMs: 1000,
+		},
+		allow: ["accept", "close"],
+	});
+	let entered!: () => void;
+	let finish!: () => void;
+	const started = new Promise<void>((resolve) => {
+		entered = resolve;
+	});
+	const pending = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	const onClose = vi.fn(async () => {
+		entered();
+		await pending;
+		return { tag: "handled" } as const;
+	});
+	const component = bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage: async (peer) => {
+				await host.wit.close(peer, 1000, "done");
+				return { tag: "handled" };
+			},
+			onClose,
+		},
+		{ inFlight: 2, timeoutMs: 1000 },
+	);
+	const first = socket();
+	const accepted = await Effect.runPromise(
+		component.accept("first", { path: "/" }).pipe(
+			Effect.provideService(PendingWebSocket, {
+				accept: () => Effect.succeed(first),
+			}),
+		),
+	);
+	expect(accepted.admission.result.kind).toBe("attached");
+	const message = Effect.runPromise(component.message(first, "close"));
+	await started;
+	expect(
+		await Effect.runPromise(
+			component.close(first, { code: 1000, reason: "done", clean: true }),
+		),
+	).toEqual({ tag: "handled" });
+	expect(onClose).toHaveBeenCalledTimes(1);
+	finish();
+	expect(await message).toEqual({ tag: "handled" });
+});
+
+it("reports an uncertain local close callback to the triggering event", async () => {
+	const host = createWebSocketWitHost({
+		scope: "instance",
+		limits: {
+			connections: 1,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 2,
+			sendTimeoutMs: 1000,
+		},
+		allow: ["accept", "close"],
+	});
+	const component = bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage: async (peer) => {
+				await host.wit.close(peer, 1000, "done");
+				return { tag: "handled" };
+			},
+			onClose: async () => ({ tag: "unknown" }),
+		},
+		{ inFlight: 2, timeoutMs: 1000 },
+	);
+	const native = socket();
+	const accepted = await Effect.runPromise(
+		component.accept("first", { path: "/" }).pipe(
+			Effect.provideService(PendingWebSocket, {
+				accept: () => Effect.succeed(native),
+			}),
+		),
+	);
+	expect(accepted.admission.result.kind).toBe("attached");
+	expect(await Effect.runPromise(component.message(native, "close"))).toEqual({
+		tag: "unknown",
+	});
+	expect(host.isAvailable()).toBe(false);
+});
+
+it("retires a different peer closed by a guest callback", async () => {
+	const host = createWebSocketWitHost({
+		scope: "instance",
+		limits: {
+			connections: 2,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 2,
+			sendTimeoutMs: 1000,
+		},
+		allow: ["accept", "close"],
+	});
+	let target: Parameters<typeof host.wit.close>[0] | undefined;
+	const onClose = vi.fn(
+		async (_peer: Parameters<typeof host.wit.close>[0]) =>
+			({ tag: "handled" }) as const,
+	);
+	const component = bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage: async () => {
+				if (!target) throw new Error("missing target");
+				expect(await host.wit.close(target, 1000, "other")).toEqual({
+					tag: "unknown",
+				});
+				return { tag: "handled" };
+			},
+			onClose,
+		},
+		{ inFlight: 2, timeoutMs: 1000 },
+	);
+	const accept = (id: string, native: WebSocket) =>
+		Effect.runPromise(
+			component.accept(id, { path: "/" }).pipe(
+				Effect.provideService(PendingWebSocket, {
+					accept: () => Effect.succeed(native),
+				}),
+			),
+		);
+	const first = socket();
+	const second = socket();
+	expect((await accept("first", first)).admission.result.kind).toBe("attached");
+	const attached = await accept("second", second);
+	if (attached.admission.result.kind !== "attached")
+		throw new Error("missing connection");
+	target = host.connectionRef(attached.admission.result.connection);
+	expect(
+		await Effect.runPromise(component.message(first, "close-other")),
+	).toEqual({ tag: "handled" });
+	expect(onClose).toHaveBeenCalledTimes(1);
+	expect(onClose.mock.calls[0]?.[0]).toEqual(target);
+	expect((await accept("third", socket())).admission.result.kind).toBe(
+		"attached",
+	);
+});
+
+it("waits for the closed peer's active callback before delivering its local close", async () => {
+	const host = createWebSocketWitHost({
+		scope: "instance",
+		limits: {
+			connections: 2,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 3,
+			sendTimeoutMs: 1000,
+		},
+		allow: ["accept", "close"],
+	});
+	let secondPeer: Parameters<typeof host.wit.close>[0] | undefined;
+	let entered!: () => void;
+	let release!: () => void;
+	const started = new Promise<void>((resolve) => {
+		entered = resolve;
+	});
+	const waiting = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const onClose = vi.fn(async () => ({ tag: "handled" }) as const);
+	const component = bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage: async (peer) => {
+				if (peer.id === "second") {
+					entered();
+					await waiting;
+				} else {
+					if (!secondPeer) throw new Error("missing peer");
+					expect(await host.wit.close(secondPeer, 1000, "other")).toEqual({
+						tag: "unknown",
+					});
+				}
+				return { tag: "handled" };
+			},
+			onClose,
+		},
+		{ inFlight: 3, timeoutMs: 1000 },
+	);
+	const accept = (id: string, native: WebSocket) =>
+		Effect.runPromise(
+			component.accept(id, { path: "/" }).pipe(
+				Effect.provideService(PendingWebSocket, {
+					accept: () => Effect.succeed(native),
+				}),
+			),
+		);
+	const first = socket();
+	const second = socket();
+	expect((await accept("first", first)).admission.result.kind).toBe("attached");
+	const attached = await accept("second", second);
+	if (attached.admission.result.kind !== "attached")
+		throw new Error("missing connection");
+	secondPeer = host.connectionRef(attached.admission.result.connection);
+	const active = Effect.runPromise(component.message(second, "busy"));
+	await started;
+	expect(await Effect.runPromise(component.message(first, "close"))).toEqual({
+		tag: "handled",
+	});
+	expect(onClose).not.toHaveBeenCalled();
+	release();
+	expect(await active).toEqual({ tag: "handled" });
+	expect(onClose).toHaveBeenCalledTimes(1);
+	expect((await accept("third", socket())).admission.result.kind).toBe(
+		"attached",
+	);
+});
+
+it("releases a timed-out close when the native effect later completes", async () => {
+	const host = createWebSocketWitHost({
+		scope: "instance",
+		limits: {
+			connections: 1,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 2,
+			sendTimeoutMs: 5,
+		},
+		allow: ["accept", "close"],
+	});
+	let finish!: () => void;
+	const pending = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	let delivered!: () => void;
+	const closed = new Promise<void>((resolve) => {
+		delivered = resolve;
+	});
+	const native = { ...socket(), close: () => Effect.promise(() => pending) };
+	const component = bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage: async (peer) => {
+				expect(await host.wit.close(peer, 1000, "late")).toEqual({
+					tag: "unknown",
+				});
+				return { tag: "handled" };
+			},
+			onClose: async () => {
+				delivered();
+				return { tag: "handled" };
+			},
+		},
+		{ inFlight: 2, timeoutMs: 1000 },
+	);
+	const accept = (id: string, socketValue: WebSocket) =>
+		Effect.runPromise(
+			component.accept(id, { path: "/" }).pipe(
+				Effect.provideService(PendingWebSocket, {
+					accept: () => Effect.succeed(socketValue),
+				}),
+			),
+		);
+	expect((await accept("first", native)).admission.result.kind).toBe(
+		"attached",
+	);
+	expect(await Effect.runPromise(component.message(native, "close"))).toEqual({
+		tag: "handled",
+	});
+	expect(host.occupied()).toBe(true);
+	finish();
+	await closed;
+	await vi.waitFor(async () =>
+		expect((await accept("next", socket())).admission.result.kind).toBe(
+			"attached",
+		),
+	);
+});
+
+it("drains peers closed from a remote close callback", async () => {
+	const host = createWebSocketWitHost({
+		scope: "instance",
+		limits: {
+			connections: 2,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 2,
+			sendTimeoutMs: 1000,
+		},
+		allow: ["accept", "close"],
+	});
+	let secondPeer: Parameters<typeof host.wit.close>[0] | undefined;
+	const onClose = vi.fn(async (peer: Parameters<typeof host.wit.close>[0]) => {
+		if (peer.id === "first") {
+			if (!secondPeer) throw new Error("missing second peer");
+			expect(await host.wit.close(secondPeer, 1000, "other")).toEqual({
+				tag: "unknown",
+			});
+		}
+		return { tag: "handled" } as const;
+	});
+	const component = bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage: async () => ({ tag: "handled" }),
+			onClose,
+		},
+		{ inFlight: 1, timeoutMs: 1000 },
+	);
+	const accept = (id: string, native: WebSocket) =>
+		Effect.runPromise(
+			component.accept(id, { path: "/" }).pipe(
+				Effect.provideService(PendingWebSocket, {
+					accept: () => Effect.succeed(native),
+				}),
+			),
+		);
+	const first = socket();
+	expect((await accept("first", first)).admission.result.kind).toBe("attached");
+	const second = await accept("second", socket());
+	if (second.admission.result.kind !== "attached")
+		throw new Error("missing connection");
+	secondPeer = host.connectionRef(second.admission.result.connection);
+	expect(
+		await Effect.runPromise(
+			component.close(first, { code: 1000, reason: "remote", clean: true }),
+		),
+	).toEqual({ tag: "handled" });
+	expect(onClose).toHaveBeenCalledTimes(2);
+	expect((await accept("third", socket())).admission.result.kind).toBe(
+		"attached",
+	);
+	expect((await accept("fourth", socket())).admission.result.kind).toBe(
+		"attached",
+	);
 });
 
 it("rejects an undeclared accept before the native upgrade", async () => {

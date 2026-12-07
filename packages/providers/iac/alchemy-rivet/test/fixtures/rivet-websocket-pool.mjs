@@ -1,6 +1,6 @@
-import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PoolHost } from "@alchemy.run/rivet/Host";
@@ -28,7 +28,7 @@ const composed = process.env.HOBO_TEST_WEBSOCKET_COMPOSED === "yes";
 const definition = bindle("chat", (b) => {
 	const websocket = b
 		.websocket()
-		.allow("accept", "send", "subscribe", "broadcast")
+		.allow("accept", "send", "subscribe", "broadcast", "close")
 		.with(sessionReplay({ enabled: false }));
 	if (!composed) return { websocket };
 	const store = b.kv().allow("get", "set");

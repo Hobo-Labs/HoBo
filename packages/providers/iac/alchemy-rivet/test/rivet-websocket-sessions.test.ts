@@ -16,6 +16,7 @@ const limits = {
 };
 function nativeSocket(fail = false) {
 	const sent: (string | Uint8Array)[] = [];
+	const closed: [number | undefined, string | undefined][] = [];
 	const socket: RivetWebSocket = {
 		tags: [],
 		send: (frame) =>
@@ -23,14 +24,35 @@ function nativeSocket(fail = false) {
 				if (fail) throw new Error("native socket failed");
 				sent.push(frame);
 			}),
-		close: () => Effect.void,
+		close: (code, reason) =>
+			Effect.sync(() => {
+				closed.push([code, reason]);
+			}),
 		serializeAttachment: () => {},
 		deserializeAttachment: () => null,
 	};
-	return { socket, sent };
+	return { socket, sent, closed };
 }
 
 describe("Alchemy Rivet WebSocket session binding", () => {
+	it("dispatches an authorized close through the Alchemy Rivet socket", async () => {
+		const host = createWebSocketWitHost({
+			scope: "activation",
+			limits,
+			allow: ["close"],
+		});
+		const sessions = bindRivetWebSocketSessions(host);
+		const native = nativeSocket();
+		const attached = sessions.bind("peer", native.socket);
+		if (attached.kind !== "attached") throw new Error("bind failed");
+		const peer = host.connectionRef(attached.connection);
+		if (!peer) throw new Error("missing reference");
+		expect(await host.wit.close(peer, 1000, "done")).toEqual({
+			tag: "unknown",
+		});
+		expect(native.closed).toEqual([[1000, "done"]]);
+		expect(sessions.closed(native.socket)).toBe(true);
+	});
 	it("routes the portable WIT host through a bound Rivet socket", async () => {
 		const host = createWebSocketWitHost({
 			scope: "activation",
