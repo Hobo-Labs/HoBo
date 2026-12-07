@@ -815,6 +815,9 @@ HoBo refuses uncertain creation retries and namespace update, replacement,
 rename, removal and destroy plans before admission. Reconcile an interrupted
 creation independently; a retained namespace may continue to incur costs. Credentials
 and provider state are sensitive; use a protected Alchemy state backend.
+Do not include `Rivet.Namespace` in the host's `composite.mutableResourceTypes`:
+that host declaration is reserved for resource types with a verified full
+lifecycle, which this namespace does not have.
 [`model/RivetNamespace.tla`](../alchemy/model/RivetNamespace.tla) checks a finite abstraction of these decisions and
 does not prove the TypeScript implementation or the Rivet provider.
 
