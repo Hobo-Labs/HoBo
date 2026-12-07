@@ -32,6 +32,13 @@ partial binary). Tests share one warm cache: `test/wasmtime-global-setup.ts`
 into the default HOBO_HOME and exports `HOBO_WASMTIME_BIN`, so tests using
 throwaway HOBO_HOME dirs don't re-download per test under parallel sweeps.
 
+The JavaScript component toolchain (`jco` and its componentize-js, wasm-tools and
+binaryen closure) is a HoBo plugin. `resolveJcoTool` uses
+`$HOBO_HOME/plugins/wasm-toolchain/node_modules/@bytecodealliance/jco` when that
+plugin is installed and otherwise `@hobo/cli`'s own `@bytecodealliance/jco`
+dependency, and reports which (`source: "plugin" | "package"`). Release images
+that leave the toolchain out read it from the plugin directory.
+
 ## Architecture rules
 
 Parse, don't validate: WIT/component inputs cross one parser boundary at the
