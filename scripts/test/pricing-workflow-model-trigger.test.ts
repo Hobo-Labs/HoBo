@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { matchesGlob } from "node:path";
+import { spawnSync } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, matchesGlob } from "node:path";
 import { it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
@@ -9,6 +18,7 @@ type PullRequestLane = Readonly<{
 	events: readonly string[];
 	paths: readonly string[];
 	needs: Readonly<Record<string, boolean>>;
+	shards?: number;
 }>;
 
 function pullRequestLane(id: string): PullRequestLane & { script: string } {
@@ -540,7 +550,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			storageTypecheck.indexOf("vitest run"),
 		"Cloudflare test types must be checked before the first suite",
 	);
-	for (const file of [
+	const simulatorFiles = [
 		"cloudflare-external-runtime.test.ts",
 		"cloudflare-external-mapper.test.ts",
 		"cloudflare-external-budget.test.ts",
@@ -568,7 +578,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"cloudflare-static-schedule.test.ts",
 		"cloudflare-static-schedule-plan.test.ts",
 		"cloudflare-support-report.test.ts",
-	]) {
+		"cloudflare-container-workerd.test.ts",
+	];
+	for (const file of simulatorFiles) {
 		const index =
 			simulatorSteps?.findIndex((step) =>
 				asText(asObject(step)?.run)?.includes(file),
@@ -583,6 +595,20 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		(typeof pricingLanes)[number],
 		(typeof pricingLanes)[number],
 	];
+	const laneModelBlock = /models=\(\n([\s\S]*?)\n\)/u.exec(models.script)?.[1];
+	assert.ok(laneModelBlock);
+	const laneModels = new Set(
+		laneModelBlock
+			.split("\n")
+			.map((line) => line.trim())
+			.filter(Boolean),
+	);
+	const modelScheduled = (checker: string) =>
+		checker === "scripts/test/bounded-tlc.test.ts"
+			? laneCommands(models.script).includes(
+					`node --experimental-strip-types --test ${checker}`,
+				)
+			: laneModels.has(checker);
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
@@ -697,10 +723,19 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			),
 			checker,
 		);
-		assert.ok(
-			models.script.includes(checker),
-			`pricing-models lane: ${checker}`,
-		);
+		assert.ok(modelScheduled(checker), `pricing-models lane: ${checker}`);
+	}
+	for (const step of modelSteps ?? []) {
+		const command = asText(asObject(step)?.run) ?? "";
+		for (const match of command.matchAll(
+			/node --experimental-strip-types ((?:packages|scripts)\/[^\s]+\.(?:mts|ts))/gu,
+		)) {
+			const checker = match[1];
+			assert.ok(
+				checker && modelScheduled(checker),
+				`pricing-models lane: ${checker}`,
+			);
+		}
 	}
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
@@ -757,7 +792,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.equal(models.needs.java, true);
 	assert.ok(
 		models.script.includes(
-			"export JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2\n",
+			'export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=\\"$LANE_TMP\\""\n',
 		),
 	);
 	assert.equal(emulator.needs.docker, true);
@@ -773,18 +808,46 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.ok(
 		emulatorCommands[emulatorBuild]?.includes("--filter=@hobo/yard-cloudflare"),
 	);
-	for (const file of [
-		"cloudflare-kv-wit.test.ts",
-		"cloudflare-kv-workerd.test.ts",
-		"cloudflare-native-kv.test.ts",
-		"cloudflare-r2-wit.test.ts",
-		"cloudflare-r2-workerd.test.ts",
-	])
+	const laneStorageTypecheck = emulatorCommands.findIndex((command) =>
+		command.includes(
+			"tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json",
+		),
+	);
+	const firstCloudflareSuite = emulatorCommands.findIndex((command) =>
+		command.includes("packages/providers/cloud/cloudflare-yard/test/"),
+	);
+	assert.ok(
+		laneStorageTypecheck > emulatorBuild &&
+			laneStorageTypecheck < firstCloudflareSuite,
+	);
+	for (const file of simulatorFiles)
 		assert.ok(
 			emulatorCommands.findIndex((command) => command.includes(file)) >
 				emulatorBuild,
 			`${file} must run after dependencies build`,
 		);
+	const containerIndex = emulatorCommands.findIndex((command) =>
+		command.includes("cloudflare-container-workerd.test.ts"),
+	);
+	assert.ok(
+		emulatorCommands[containerIndex]?.includes(
+			"HOBO_CLOUDFLARE_CONTAINER_EMULATOR=1",
+		),
+	);
+	const containerImages = (simulatorSteps ?? []).flatMap((step) =>
+		(asText(asObject(step)?.run) ?? "")
+			.split("\n")
+			.map((line) => line.trim())
+			.filter((line) => line.startsWith("docker pull ")),
+	);
+	assert.equal(containerImages.length, 2);
+	for (const image of containerImages) {
+		const pull = emulatorCommands.findIndex((command) => command === image);
+		assert.ok(
+			pull > emulatorBuild && pull < containerIndex,
+			`${image} must be pulled before the container test`,
+		);
+	}
 });
 
 it("runs the core provider-boundary check when source or workspace dependencies change", () => {
@@ -856,4 +919,114 @@ it("runs each bounded pricing model command only once", () => {
 	});
 	assert.ok(commands.length > 0);
 	assert.equal(new Set(commands).size, commands.length);
+	const lane = pricingLanes[1]?.script;
+	assert.ok(lane);
+	const modelBlock = /models=\(\n([\s\S]*?)\n\)/u.exec(lane)?.[1];
+	assert.ok(modelBlock);
+	const laneModels = modelBlock
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+	assert.ok(laneModels.length > 0);
+	assert.equal(new Set(laneModels).size, laneModels.length);
+});
+
+it("runs every pricing model in exactly one configured lane shard", () => {
+	const lane = pricingLanes[1];
+	assert.ok(lane?.shards && lane.shards > 1);
+	const block = /models=\(\n([\s\S]*?)\n\)/u.exec(lane.script)?.[1];
+	assert.ok(block);
+	const models = block
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+	const temp = mkdtempSync(join(tmpdir(), "hobo-pricing-lane-"));
+	try {
+		const log = join(temp, "commands");
+		const curlLog = join(temp, "curl-log");
+		writeFileSync(
+			join(temp, "curl"),
+			'#!/bin/sh\nprintf "called\\n" >> "$HOBO_TEST_CURL_LOG"\n',
+			{ mode: 0o755 },
+		);
+		writeFileSync(
+			join(temp, "node"),
+			'#!/bin/sh\nprintf "%s\\t%s\\n" "$JAVA_TOOL_OPTIONS" "$*" >> "$HOBO_TEST_LANE_LOG"\n',
+			{ mode: 0o755 },
+		);
+		for (const [shard, total] of [
+			["-1", "8"],
+			["8", "8"],
+			["0", "0"],
+			["x", "8"],
+			["0", "17"],
+			["0", "65"],
+			["01", "8"],
+		]) {
+			const result = spawnSync("bash", ["scripts/ci/lanes/pricing-models.sh"], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${temp}${delimiter}${process.env.PATH ?? ""}`,
+					LANE_TMP: temp,
+					LANE_SHARD: shard,
+					LANE_SHARDS: total,
+					HOBO_TEST_LANE_LOG: log,
+					HOBO_TEST_CURL_LOG: curlLog,
+				},
+			});
+			assert.equal(result.status, 1, `${shard}/${total}`);
+			assert.match(result.stderr, /canonical shard index/u);
+		}
+		assert.equal(existsSync(curlLog), false);
+		for (let shard = 0; shard < lane.shards; shard++) {
+			const shardTemp = join(temp, `shard ${shard}`);
+			mkdirSync(shardTemp);
+			const result = spawnSync("bash", ["scripts/ci/lanes/pricing-models.sh"], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${temp}${delimiter}${process.env.PATH ?? ""}`,
+					LANE_TMP: shardTemp,
+					LANE_SHARD: String(shard),
+					LANE_SHARDS: String(lane.shards),
+					HOBO_TEST_LANE_LOG: log,
+					HOBO_TEST_CURL_LOG: curlLog,
+				},
+			});
+			assert.equal(result.status, 0, result.stderr);
+		}
+		const records = readFileSync(log, "utf8")
+			.trim()
+			.split("\n")
+			.map((record) => {
+				const [options, command] = record.split("\t");
+				assert.ok(options && command);
+				return { options, command };
+			});
+		assert.equal(
+			records.filter(
+				({ options, command }) =>
+					options ===
+						`-XX:ActiveProcessorCount=2 -Djava.io.tmpdir="${join(temp, "shard 0")}"` &&
+					command.includes("scripts/test/bounded-tlc.test.ts"),
+			).length,
+			1,
+		);
+		for (const [index, model] of models.entries()) {
+			const options = `-XX:ActiveProcessorCount=2 -Djava.io.tmpdir="${join(temp, `shard ${index % lane.shards}`)}"`;
+			assert.equal(
+				records.filter(
+					(record) =>
+						record.options === options &&
+						record.command === `--experimental-strip-types ${model}`,
+				).length,
+				1,
+				model,
+			);
+		}
+		assert.equal(records.length, models.length + 1);
+	} finally {
+		rmSync(temp, { recursive: true, force: true });
+	}
 });

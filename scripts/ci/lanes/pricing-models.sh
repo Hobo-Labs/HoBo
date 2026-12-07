@@ -2,8 +2,12 @@
 set -euo pipefail
 SHARD="${LANE_SHARD:?LANE_SHARD is required}"
 SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
+if ! [[ "$SHARD" =~ ^(0|[1-9]|1[0-5])$ && "$SHARD_TOTAL" =~ ^([1-9]|1[0-6])$ ]] || (( 10#$SHARD >= 10#$SHARD_TOTAL )); then
+  echo "pricing-models requires a canonical shard index below a count from 1 to 16" >&2
+  exit 1
+fi
 export HOBO_TLA_TOOLS="$LANE_TMP/tla2tools.jar"
-export JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2
+export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=\"$LANE_TMP\""
 curl --fail --location --silent --show-error --retry 3 --max-time 60 \
   --output "$HOBO_TLA_TOOLS" \
   https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
@@ -76,6 +80,56 @@ models=(
   packages/providers/iac/alchemy/model/check-http-ui-mapping.mts
   packages/providers/iac/alchemy/model/check-cloudflare-secret.mts
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
+  packages/core/control-plane/model/check-catalog-routing-disclosure.mts
+  packages/economics/broker/model/check-quoted-catalog.mts
+  packages/economics/broker/model/check-yard-quote-enumeration.mts
+  packages/economics/broker/model/check-yard-quote-search.mts
+  packages/economics/broker/model/check-yard-unpriced-quote.mts
+  packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
+  packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
+  packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts
+  packages/providers/iac/alchemy-rivet/model/check-rivet-external-pool.mts
+  packages/providers/iac/alchemy-rivet/model/check-rivet-mixed-pool.mts
+  packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
+  packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
+  packages/providers/iac/alchemy/model/check-build-precedence.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
+  packages/providers/iac/alchemy/model/check-container-ports.mts
+  packages/providers/iac/alchemy/model/check-existing-external.mts
+  packages/providers/iac/alchemy/model/check-external-admission.mts
+  packages/providers/iac/alchemy/model/check-external-check-capacity.mts
+  packages/providers/iac/alchemy/model/check-resource-lifecycle.mts
+  packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
+  packages/providers/iac/alchemy/model/check-stack-bindings.mts
+  packages/providers/iac/alchemy/model/check-stack-inventory.mts
+  packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
+  packages/providers/runtime/rivet/model/check-job-reservation.mts
+  packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+  packages/runtime/core/model/check-atomic-topic-bus.mts
+  packages/runtime/core/model/check-bindle-external-scope.mts
+  packages/runtime/core/model/check-bindle-job-grants.mts
+  packages/runtime/core/model/check-bindle-schedule-grants.mts
+  packages/runtime/core/model/check-job-wit-host.mts
+  packages/runtime/core/model/check-messaging-operation-timer.mts
+  packages/runtime/core/model/check-messaging-scope-startup.mts
+  packages/runtime/core/model/check-notification-wit-host.mts
+  packages/runtime/core/model/check-scheduler-outcome.mts
+  packages/runtime/core/model/check-topic-host-composition.mts
+  packages/runtime/core/model/check-websocket-admission.mts
+  packages/runtime/core/model/check-websocket-callback-outcome.mts
+  packages/runtime/core/model/check-websocket-close.mts
+  packages/runtime/core/model/check-websocket-component-startup.mts
+  packages/runtime/core/model/check-websocket-connect.mts
+  packages/runtime/core/model/check-websocket-outbound-events.mts
+  packages/runtime/core/model/check-websocket-sessions.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts

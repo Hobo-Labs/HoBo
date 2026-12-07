@@ -51,8 +51,8 @@
     ".github/workflows/pricing-ci.yml"
   ],
   "turbo": false,
-  "shards": 2,
-  "seconds": 310,
+  "shards": 8,
+  "seconds": 470,
   "needs": {
     "install": false,
     "browser": false,
@@ -63,5 +63,5 @@
   },
   "privileged": null,
   "timeout_minutes": 60,
-  "notes": "Needs Java (temurin 21) for TLC; the old job had no pnpm install (setup-node 24 only), so install is false. Downloads tla2tools.jar v1.7.4 into LANE_TMP (HOBO_TLA_TOOLS) with JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 as before. The workflow's 69 model commands run once each: it runs check-queue-grant-mapping.mts and check-queue-actor-capacity.mts twice, the lane once. Shard LANE_SHARD runs every LANE_SHARDS-th model of the list from its own index, plus bounded-tlc.test.ts on shard 0; timed one by one on a 4-CPU container the two halves took 455 s and 450 s. Old job was RelayRunner-routed; relay job dropped. The old job's model step took 555 s median, 605 s at p75 and 692 s at p90 (runs 47731736180, 47736322040, 47734271370; jobs 146342644078, 146362777181, 146371991454), so seconds is half the p75 per shard."
+  "notes": "Runs 118 distinct bounded model checkers across eight isolated shards, plus the bounded TLC runner test on shard zero. A local run with four shards at a time passed all eight; the slowest shard took 456 seconds. The estimate is not a runtime guarantee."
 }
