@@ -148,16 +148,31 @@ export const NOT_LINTED_GLOBS: readonly string[] = [
 	...NOT_LINTED_FILES.map((file) => `**/${file}`),
 ];
 
-function fileMatches(file: string, pattern: string): boolean {
-	if (pattern.startsWith("*.")) return file.endsWith(pattern.slice(1));
-	return file === pattern || file.endsWith(`/${pattern}`);
-}
+const excludedPaths = new Set(NOT_LINTED_PATHS);
+const excludedDirectories = new Set(NOT_LINTED_DIRECTORIES);
+const excludedExtensions = NOT_LINTED_FILES.filter((pattern) =>
+	pattern.startsWith("*."),
+).map((pattern) => pattern.slice(1));
+const excludedFiles = new Set(
+	NOT_LINTED_FILES.filter((pattern) => !pattern.startsWith("*.")),
+);
 
 export function isLinted(file: string): boolean {
-	if (NOT_LINTED_PATHS.some((path) => file.startsWith(`${path}/`)))
+	if (excludedExtensions.some((extension) => file.endsWith(extension)))
 		return false;
-	const directories = file.split("/").slice(0, -1);
-	if (directories.some((part) => NOT_LINTED_DIRECTORIES.includes(part)))
-		return false;
-	return !NOT_LINTED_FILES.some((pattern) => fileMatches(file, pattern));
+	const parts = file.split("/");
+	let directory = "";
+	for (let index = 0; index < parts.length - 1; index += 1) {
+		const part = parts[index] ?? "";
+		directory = index === 0 ? part : `${directory}/${part}`;
+		if (excludedDirectories.has(part) || excludedPaths.has(directory))
+			return false;
+	}
+	let suffix = file;
+	for (;;) {
+		if (excludedFiles.has(suffix)) return false;
+		const slash = suffix.indexOf("/");
+		if (slash === -1) return true;
+		suffix = suffix.slice(slash + 1);
+	}
 }

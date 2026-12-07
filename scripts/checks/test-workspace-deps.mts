@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import type { ModuleFactsCache } from "../lib/module-facts-cache.mts";
 import {
 	type ModuleFacts,
 	readModule,
@@ -66,6 +67,7 @@ export interface Report {
 
 export interface CheckOptions {
 	readonly files?: readonly string[];
+	readonly facts?: ModuleFactsCache;
 }
 
 interface Manifest {
@@ -525,7 +527,11 @@ export function scanTestWorkspaceDeps(
 			} catch {
 				if (listed.has(file)) unread.add(file);
 			}
-			found = readModule(source, file);
+			const text = source;
+			found =
+				options.facts === undefined
+					? readModule(text, file)
+					: options.facts.read(file, text, () => readModule(text, file));
 			modules.set(file, found);
 		}
 		return found;
@@ -850,6 +856,52 @@ export function skippedLines(
 	return lines;
 }
 
+export interface Rendered {
+	readonly stdout: string;
+	readonly stderr: string;
+	readonly exitCode: number;
+}
+
+export function renderTestWorkspaceDeps(
+	root: string,
+	args: readonly string[],
+	ci: string | undefined,
+	options: CheckOptions = {},
+): Rendered {
+	const strict = args.includes("--strict") || inCi(ci);
+	const { violations, unmodelled, stale, skipped } = scanTestWorkspaceDeps(
+		root,
+		options,
+	);
+	let stdout = "";
+	let stderr = "";
+	if (args.includes("--json"))
+		stdout = `${JSON.stringify({ violations, unmodelled, stale, skipped }, null, "\t")}\n`;
+	else
+		for (const item of violations)
+			stderr +=
+				item.specifier === `declared in ${RUNTIME_REACHES_FILE}`
+					? `${item.file}: ${item.package}#${item.task} reaches ${item.imports} at run time (declared in ${RUNTIME_REACHES_FILE}), and turbo builds it after; add "${item.imports}#build" to "${item.package}#${item.task}".dependsOn in turbo.json\n`
+					: item.declared === undefined
+						? `${item.file}: ${item.package}#${item.task} loads ${item.imports} (${item.specifier}), and turbo builds it after; declare it in devDependencies with "workspace:*" where ${item.package}'s own file imports it by name, else add "${item.imports}#build" to "${item.package}#${item.task}".dependsOn in turbo.json\n`
+						: `${item.file}: ${item.package}#${item.task} loads ${item.imports} (${item.specifier}), and turbo builds it after: ${item.package} declares it as ${item.declared}; write "workspace:*"\n`;
+	for (const item of [...unmodelled, ...stale])
+		stderr += `error: ${item.file}: ${item.reason}\n`;
+	const lines = skippedLines(skipped, strict ? "error" : "warning");
+	for (const line of lines) stderr += `${line}\n`;
+	return {
+		stdout,
+		stderr,
+		exitCode:
+			violations.length === 0 &&
+			unmodelled.length === 0 &&
+			stale.length === 0 &&
+			(!strict || lines.length === 0)
+				? 0
+				: 1,
+	};
+}
+
 if (
 	process.argv[1] &&
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
@@ -860,31 +912,8 @@ if (
 	const root = rootValue
 		? resolve(rootValue)
 		: join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-	const strict = args.includes("--strict") || inCi(process.env.CI);
-	const { violations, unmodelled, stale, skipped } =
-		scanTestWorkspaceDeps(root);
-	if (args.includes("--json"))
-		process.stdout.write(
-			`${JSON.stringify({ violations, unmodelled, stale, skipped }, null, "\t")}\n`,
-		);
-	else
-		for (const item of violations)
-			process.stderr.write(
-				item.specifier === `declared in ${RUNTIME_REACHES_FILE}`
-					? `${item.file}: ${item.package}#${item.task} reaches ${item.imports} at run time (declared in ${RUNTIME_REACHES_FILE}), and turbo builds it after; add "${item.imports}#build" to "${item.package}#${item.task}".dependsOn in turbo.json\n`
-					: item.declared === undefined
-						? `${item.file}: ${item.package}#${item.task} loads ${item.imports} (${item.specifier}), and turbo builds it after; declare it in devDependencies with "workspace:*" where ${item.package}'s own file imports it by name, else add "${item.imports}#build" to "${item.package}#${item.task}".dependsOn in turbo.json\n`
-						: `${item.file}: ${item.package}#${item.task} loads ${item.imports} (${item.specifier}), and turbo builds it after: ${item.package} declares it as ${item.declared}; write "workspace:*"\n`,
-			);
-	for (const item of [...unmodelled, ...stale])
-		process.stderr.write(`error: ${item.file}: ${item.reason}\n`);
-	const lines = skippedLines(skipped, strict ? "error" : "warning");
-	for (const line of lines) process.stderr.write(`${line}\n`);
-	process.exitCode =
-		violations.length === 0 &&
-		unmodelled.length === 0 &&
-		stale.length === 0 &&
-		(!strict || lines.length === 0)
-			? 0
-			: 1;
+	const rendered = renderTestWorkspaceDeps(root, args, process.env.CI);
+	process.stdout.write(rendered.stdout);
+	process.stderr.write(rendered.stderr);
+	process.exitCode = rendered.exitCode;
 }
