@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { deflateRawSync } from "node:zlib";
+import { BOX_FREE_HOSTED_RUNS_ON } from "../checks/lint-actions.ts";
 import {
 	ABSENT_SLIP_WHYS,
 	evaluate,
@@ -11,7 +12,9 @@ import {
 	h2Breaches,
 	type JsonValue,
 	main,
+	PAID_HOSTED_LABELS,
 	type PreviousReport,
+	paidMinutes,
 	parseAnnotations,
 	parseJobs,
 	parseJson,
@@ -122,6 +125,25 @@ describe("the relay ci-health probes", () => {
 });
 
 describe("ci-health signals from recorded pages", () => {
+	it("H8 counts minutes on every hosted label the release train and the deps publisher run on", () => {
+		const job = (label: string): WorkflowJob => ({
+			id: 1,
+			name: "Publish GHCR OCI images",
+			status: "completed",
+			conclusion: "success",
+			labels: [label],
+			runnerName: "GitHub Actions 1000190338",
+			htmlUrl: "https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/1",
+			createdAt: "2026-12-07T00:00:00Z",
+			startedAt: "2026-12-07T00:00:00Z",
+			completedAt: "2026-12-07T00:04:01Z",
+		});
+		assert.ok(PAID_HOSTED_LABELS.has(BOX_FREE_HOSTED_RUNS_ON));
+		assert.equal(paidMinutes(job("ubuntu-24.04")), 5);
+		assert.equal(paidMinutes(job(BOX_FREE_HOSTED_RUNS_ON)), 5);
+		assert.equal(paidMinutes(job("hobo")), 0);
+	});
+
 	it("H1 is clear when no route step fell back", () => {
 		assert.equal(clearReport.signals.H1.state, "clear");
 	});
