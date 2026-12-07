@@ -22,6 +22,8 @@ export type BundledEntry = Readonly<{ name: string; entrypoint: string }>;
 const STORE = join("node_modules", ".pnpm");
 const UNRESOLVED_PROBE = Symbol("unresolved-probe");
 const BUNDLE_DIR = "bundle";
+export const COMPILE_CACHE_DIR = ".node-compile-cache";
+export const RELEASE_IMAGE_UID = 1000;
 const BANNER = [
 	'import{createRequire as __hoboCreateRequire}from"node:module";',
 	'import{fileURLToPath as __hoboFileUrlToPath}from"node:url";',
@@ -267,12 +269,45 @@ function helpOutput(appDir: string, entrypoint: string): string {
 	return `${result.status}\n${result.stdout}\n${result.stderr}`;
 }
 
+function relativeSpecifier(from: string, to: string): string {
+	const target = relative(dirname(from), to);
+	return target.startsWith(".") ? target : `./${target}`;
+}
+
 export function entrypointShim(entry: BundledEntry): string {
-	const target = relative(
-		dirname(entry.entrypoint),
+	const cache = relativeSpecifier(entry.entrypoint, COMPILE_CACHE_DIR);
+	const bundle = relativeSpecifier(
+		entry.entrypoint,
 		bundledEntrypoint(entry.name),
 	);
-	return `import ${JSON.stringify(target.startsWith(".") ? target : `./${target}`)};\n`;
+	return [
+		'import { enableCompileCache } from "node:module";',
+		'import { fileURLToPath } from "node:url";',
+		`enableCompileCache({ directory: fileURLToPath(new URL(${JSON.stringify(cache)}, import.meta.url)), portable: true });`,
+		`await import(${JSON.stringify(bundle)});`,
+		"",
+	].join("\n");
+}
+
+export function compileCacheForUser(
+	name: string,
+	builderUid: number,
+	imageUid: number,
+): string {
+	const suffix = `-${builderUid}`;
+	return name.endsWith(suffix)
+		? `${name.slice(0, -suffix.length)}-${imageUid}`
+		: name;
+}
+
+function rekeyCompileCache(appDir: string): void {
+	const cache = join(appDir, COMPILE_CACHE_DIR);
+	if (!existsSync(cache) || process.getuid === undefined) return;
+	const builderUid = process.getuid();
+	for (const name of readdirSync(cache)) {
+		const target = compileCacheForUser(name, builderUid, RELEASE_IMAGE_UID);
+		if (target !== name) renameSync(join(cache, name), join(cache, target));
+	}
 }
 
 function writeEntrypointShims(
@@ -337,6 +372,7 @@ export async function bundleReleaseApp(
 					`bundled ${entry.name} --help differs from the unbundled app`,
 				);
 		}
+		rekeyCompileCache(appDir);
 		rmSync(fullApp, { recursive: true, force: true });
 	} catch (error) {
 		rmSync(appDir, { recursive: true, force: true });

@@ -3,6 +3,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
@@ -14,8 +15,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	binShimPackage,
 	bundleReleaseApp,
+	COMPILE_CACHE_DIR,
+	compileCacheForUser,
 	entrypointShim,
 	externalPackageName,
+	RELEASE_IMAGE_UID,
 	rebaseModulePaths,
 	shipsBesideBundle,
 } from "../release/bundle-release-app.mts";
@@ -156,9 +160,10 @@ describe("bundleReleaseApp", () => {
 				join(store, "greeter@1.0.0", "node_modules", "greeter", "README.md"),
 			),
 		).toBe(false);
-		expect(readFileSync(join(app, "dist", "bin", "app.js"), "utf8")).toBe(
-			'import "../../bundle/app.js";\n',
+		expect(readFileSync(join(app, "dist", "bin", "app.js"), "utf8")).toContain(
+			'await import("../../bundle/app.js");',
 		);
+		expect(readdirSync(join(app, COMPILE_CACHE_DIR)).length).toBeGreaterThan(0);
 		expect(existsSync(join(app, "bundle", "app.js"))).toBe(true);
 		expect(existsSync(`${app}.full`)).toBe(false);
 	});
@@ -210,11 +215,34 @@ describe("bundle path rules", () => {
 	});
 
 	it("imports the bundle from the original entry path", () => {
-		expect(entrypointShim({ name: "main", entrypoint: "main.js" })).toBe(
-			'import "./bundle/main.js";\n',
+		expect(entrypointShim({ name: "main", entrypoint: "main.js" })).toContain(
+			'await import("./bundle/main.js");',
 		);
-		expect(entrypointShim({ name: "main", entrypoint: "dist/main.js" })).toBe(
-			'import "../bundle/main.js";\n',
+		expect(
+			entrypointShim({ name: "main", entrypoint: "dist/main.js" }),
+		).toContain('await import("../bundle/main.js");');
+	});
+
+	it("reads the compile cache shipped beside the bundle, wherever the app is", () => {
+		const shim = entrypointShim({ name: "main", entrypoint: "dist/main.js" });
+		expect(shim).toContain(
+			`new URL("../${COMPILE_CACHE_DIR}", import.meta.url)`,
+		);
+		expect(shim).toContain("portable: true");
+	});
+
+	it("keys the compile cache to the user the release image runs as", () => {
+		expect(
+			compileCacheForUser("v24.22.2-x64-964aae3f-0", 0, RELEASE_IMAGE_UID),
+		).toBe("v24.22.2-x64-964aae3f-1000");
+		expect(compileCacheForUser("v24.22.2-x64-964aae3f-1001", 1001, 1000)).toBe(
+			"v24.22.2-x64-964aae3f-1000",
+		);
+		expect(compileCacheForUser("v24.22.2-x64-964aae3f-1000", 1000, 1000)).toBe(
+			"v24.22.2-x64-964aae3f-1000",
+		);
+		expect(compileCacheForUser("v24.22.2-x64-964aae3f-10", 0, 1000)).toBe(
+			"v24.22.2-x64-964aae3f-10",
 		);
 	});
 
