@@ -16,3 +16,5 @@ function load(): TypeScript {
 export const typescript = new Proxy({} as TypeScript, {
 	get: (_target, key: keyof TypeScript) => load()[key],
 });
+
+export default typescript;

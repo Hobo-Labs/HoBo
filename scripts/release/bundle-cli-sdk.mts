@@ -244,6 +244,15 @@ export async function bundleCliSdk(
 		throw new Error("CLI training importer contract changed");
 	let trainingImports = 0;
 	let patternsTypeScriptImports = 0;
+	let groundingTypeScriptImports = 0;
+	const groundingScanner = join(
+		root,
+		"external/ts-autocode/packages/grounding/dist/scan.js",
+	);
+	const lazyTypeScript = join(
+		root,
+		"packages/core/commands/dist/lazy-typescript.js",
+	);
 	const result = await build({
 		absWorkingDir: root,
 		entryPoints: [
@@ -264,6 +273,13 @@ export async function bundleCliSdk(
 					builder.onResolve({ filter: /^[^./]/ }, (args) => {
 						if (args.path.startsWith("node:"))
 							return { path: args.path, external: true };
+						if (
+							args.path === "typescript" &&
+							args.importer === groundingScanner
+						) {
+							groundingTypeScriptImports++;
+							return { path: lazyTypeScript };
+						}
 						if (
 							args.path === "typescript" &&
 							args.importer.startsWith(join(root, "packages/core/patterns/"))
@@ -318,7 +334,11 @@ export async function bundleCliSdk(
 			},
 		],
 	});
-	if (trainingImports !== 1 || patternsTypeScriptImports < 1)
+	if (
+		trainingImports !== 1 ||
+		patternsTypeScriptImports < 1 ||
+		groundingTypeScriptImports !== 1
+	)
 		throw new Error("CLI bundle import contract changed");
 	const observedExternal = new Set<string>();
 	for (const output of Object.values(result.metafile.outputs))
@@ -422,6 +442,7 @@ export async function bundleCliSdk(
 		"packages/core/patterns/dist/catalog.js:import.meta.url",
 		"packages/core/patterns/dist/catalog.js:import.meta.url",
 		"packages/core/patterns/dist/vocabulary.js:import.meta.url",
+		"packages/core/commands/dist/lazy-typescript.js:import.meta.url",
 	];
 	if (
 		packages.size !== inputs.size ||
