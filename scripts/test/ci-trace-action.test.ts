@@ -63,26 +63,24 @@ describe("ci-trace action artifact names", () => {
 		);
 	});
 
-	it("gives each workspace test matrix shard a distinct artifact name", () => {
-		const workspaceBlock = WORKFLOW.slice(
-			WORKFLOW.indexOf("workspace_tests:"),
-			WORKFLOW.indexOf("\n  pr_affected:"),
-		);
-		expect(workspaceBlock).toMatch(/matrix:\s*\n\s+shard:/);
-		const defaultShards = ["0", "1", "2", "3", "4", "5", "6", "7"];
-		expect(workspaceBlock).toContain(
-			"fromJSON(needs.pr_gate_plan.outputs.shards || '[0, 1, 2, 3, 4, 5, 6, 7]')",
-		);
-		const shards = defaultShards;
-		const attempt = "1";
+	it("gives each unsharded test job that traces a distinct artifact name", () => {
+		const block = (id: string) => {
+			const start = WORKFLOW.indexOf(`\n  ${id}:\n`);
+			expect(start, id).toBeGreaterThan(-1);
+			const next = WORKFLOW.slice(start + 1).search(/\n {2}[\w-]+:\n/u);
+			return WORKFLOW.slice(start, next === -1 ? undefined : start + 1 + next);
+		};
+		const ids = ["workspace_tests", "scripts-tests", "main_workspace_tests"];
 		const names = new Set(
-			shards.map((shard) =>
-				traceArtifactName("workspace_tests", shard, attempt),
-			),
+			ids.map((id) => {
+				const job = block(id);
+				expect(job, id).not.toMatch(/^ {4}strategy:/mu);
+				expect(job, id).toMatch(
+					/uses: \$\/\.github\/actions\/ci-trace\n\s+with:\n\s+disambiguator: 0\n/u,
+				);
+				return traceArtifactName(id, "0", "1");
+			}),
 		);
-		expect(names.size).toBe(shards.length);
-		expect(workspaceBlock).toMatch(
-			/uses: \$\/\.github\/actions\/ci-trace[\s\S]*disambiguator: \$\{\{ matrix\.shard \}\}/,
-		);
+		expect(names.size).toBe(ids.length);
 	});
 });
