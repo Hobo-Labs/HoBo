@@ -106,9 +106,12 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 	>();
 	let generation = 0n;
 	let enabled = true;
+	let callbackBound = false;
+	let retireGroup: (() => void) | undefined;
+	let groupAvailable: (() => boolean) | undefined;
 	const lifecycle: AsyncComponentLifecycle = {
 		available: () => enabled,
-		occupied: sessions.occupied,
+		occupied: () => sessions.occupied() || callbackBound,
 		fail: () => {
 			enabled = false;
 		},
@@ -116,8 +119,15 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 		unresolved: false,
 		deadline: 0,
 	};
-	const available = () =>
-		enabled && (!lifecycle.starting || performance.now() < lifecycle.deadline);
+	const available = () => {
+		if (enabled && groupAvailable !== undefined && !groupAvailable()) {
+			enabled = false;
+			retireGroup?.();
+		}
+		return (
+			enabled && (!lifecycle.starting || performance.now() < lifecycle.deadline)
+		);
+	};
 	function reserve(id: string) {
 		if (!available() || lifecycle.starting)
 			return { kind: "unavailable" } as const;
@@ -283,11 +293,24 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 		limits,
 		hasGrant: (operation: WebSocketWitOperation) => allowed.has(operation),
 		isAvailable: available,
+		claimCallbackDispatcher: () => {
+			if (callbackBound || !available() || lifecycle.starting) return false;
+			callbackBound = true;
+			return true;
+		},
+		linkRetirement: (retire: () => void, current: () => boolean) => {
+			if (retireGroup !== undefined || callbackBound || !available())
+				return false;
+			retireGroup = retire;
+			groupAvailable = current;
+			return true;
+		},
 		isCurrent: (peer: Wit.Connection) =>
 			available() && resolve(peer) !== undefined,
 		retire: () => {
 			enabled = false;
 			revokeAsyncComponentHost(wit);
+			retireGroup?.();
 		},
 		subscribe: sessions.subscribe,
 		unsubscribe: sessions.unsubscribe,
