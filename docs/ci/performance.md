@@ -534,6 +534,11 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   up to that many skills at a time, each in its own scratch and Java temporary directory, and reports
   them in sorted order. On four vCPUs the 20 skills took 165 seconds against 375 serially, and each run
   saves three runner pickups and their queue waits.
+  When it runs, the plan also writes `state_machine_skills`: the sorted skills whose own files or
+  walk (without the seven built packages) reach a changed path, which the job passes to the verifier.
+  It is `all` when the diff is empty, touches a driver, a workflow or root input, an all-lane input,
+  or a path that no single skill accounts for; a skipped or failed plan also runs every skill. Over
+  the last 30 `main` commits, 16 selected 2 to 42 of the 79 skills and 14 ran all of them.
   `scripts/test/state-machine-scope.test.ts` pins the walk on an in-memory tree and checks that the
   repository's own skills scope without giving up.
 

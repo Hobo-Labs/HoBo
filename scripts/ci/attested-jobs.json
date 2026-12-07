@@ -24,7 +24,8 @@
 				"merge_scope": "${{ steps.merge-group-base.outputs.scope }}",
 				"pr_base": "${{ steps.scm-base.outputs.base }}",
 				"shards": "${{ steps.shard-plan.outputs.shards }}",
-				"state_machines": "${{ steps.state-machine-scope.outputs.needed }}"
+				"state_machines": "${{ steps.state-machine-scope.outputs.needed }}",
+				"state_machine_skills": "${{ steps.state-machine-scope.outputs.skills }}"
 			},
 			"steps": [
 				{
@@ -87,7 +88,7 @@
 				{
 					"name": "Decide whether state-machine verification is needed",
 					"id": "state-machine-scope",
-					"run": "set -euo pipefail\ncase \"$EVENT_NAME\" in\n  pull_request) BASE=\"$PR_BASE\" ;;\n  *) BASE=\"$MERGE_BASE\" ;;\nesac\nneeded=true\nif [ -n \"$BASE\" ] && git cat-file -e \"${BASE}^{commit}\" 2>/dev/null; then\n  answer=\"$(git diff --name-only \"$BASE\" HEAD |\n    node --experimental-strip-types --no-warnings scripts/ci/state-machine-scope.mts)\" || answer=\"\"\n  if [ \"$answer\" = \"false\" ]; then needed=false; fi\nfi\necho \"state-machine verification needed: ${needed}\"\necho \"needed=${needed}\" >> \"$GITHUB_OUTPUT\"\n",
+					"run": "set -euo pipefail\ncase \"$EVENT_NAME\" in\n  pull_request) BASE=\"$PR_BASE\" ;;\n  *) BASE=\"$MERGE_BASE\" ;;\nesac\nneeded=true\nskills=all\nif [ -n \"$BASE\" ] && git cat-file -e \"${BASE}^{commit}\" 2>/dev/null; then\n  answer=\"$(git diff --name-only \"$BASE\" HEAD |\n    node --experimental-strip-types --no-warnings scripts/ci/state-machine-scope.mts \\\n      --skills-out=\"$RUNNER_TEMP/state-machine-skills\")\" || answer=\"\"\n  if [ \"$answer\" = \"false\" ]; then needed=false; fi\n  if [ \"$answer\" = \"true\" ] && [ -s \"$RUNNER_TEMP/state-machine-skills\" ]; then\n    selected=\"$(tr -d '\\n' < \"$RUNNER_TEMP/state-machine-skills\")\"\n    if [[ \"$selected\" =~ ^verify-[a-z0-9-]+(\\ verify-[a-z0-9-]+)*$ ]]; then skills=\"$selected\"; fi\n  fi\nfi\necho \"state-machine verification needed: ${needed} (skills: ${skills})\"\necho \"needed=${needed}\" >> \"$GITHUB_OUTPUT\"\necho \"skills=${skills}\" >> \"$GITHUB_OUTPUT\"\n",
 					"env": {
 						"EVENT_NAME": "${{ github.event_name }}",
 						"PR_BASE": "${{ steps.scm-base.outputs.base }}",

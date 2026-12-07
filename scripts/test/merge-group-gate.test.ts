@@ -147,11 +147,16 @@ describe("merge-group required gate", () => {
 		assert.match(decide, /needed=true/u);
 		assert.match(
 			decide,
-			/scripts\/ci\/state-machine-scope\.mts\)" \|\| answer=""/u,
+			/state-machine-scope\.mts \\\n\s+--skills-out="\$RUNNER_TEMP\/state-machine-skills"\)" \|\| answer=""/u,
 		);
 		assert.match(
 			decide,
 			/if \[ "\$answer" = "false" \]; then needed=false; fi/u,
+		);
+		assert.match(decide, /skills=all/u);
+		assert.match(
+			decide,
+			/if \[\[ "\$selected" =~ \^verify-\[a-z0-9-\]\+\(\\ verify-\[a-z0-9-\]\+\)\*\$ \]\]; then skills="\$selected"; fi/u,
 		);
 		const directory = mkdtempSync(join(tmpdir(), "hobo-state-machine-plan-"));
 		try {
@@ -170,12 +175,13 @@ describe("merge-group required gate", () => {
 						PR_BASE: prBase,
 						MERGE_BASE: mergeBase,
 						GITHUB_OUTPUT: output,
+						RUNNER_TEMP: directory,
 					},
 				});
 				assert.equal(run.status, 0, run.stderr);
 				assert.equal(
 					readFileSync(output, "utf8"),
-					"needed=true\n",
+					"needed=true\nskills=all\n",
 					`${event} pr=${prBase} merge=${mergeBase}`,
 				);
 			}

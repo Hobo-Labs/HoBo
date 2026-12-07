@@ -484,6 +484,7 @@ jobs:
       pr_base: ${{ steps.scm-base.outputs.base }}
       shards: ${{ steps.shard-plan.outputs.shards }}
       state_machines: ${{ steps.state-machine-scope.outputs.needed }}
+      state_machine_skills: ${{ steps.state-machine-scope.outputs.skills }}
     env:
       GITHUB_EVENT_MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
       PROVEN_BASE: ${{ needs.route.outputs.proven-base }}
@@ -617,13 +618,20 @@ jobs:
             *) BASE="$MERGE_BASE" ;;
           esac
           needed=true
+          skills=all
           if [ -n "$BASE" ] && git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
             answer="$(git diff --name-only "$BASE" HEAD |
-              node --experimental-strip-types --no-warnings scripts/ci/state-machine-scope.mts)" || answer=""
+              node --experimental-strip-types --no-warnings scripts/ci/state-machine-scope.mts \
+                --skills-out="$RUNNER_TEMP/state-machine-skills")" || answer=""
             if [ "$answer" = "false" ]; then needed=false; fi
+            if [ "$answer" = "true" ] && [ -s "$RUNNER_TEMP/state-machine-skills" ]; then
+              selected="$(tr -d '\n' < "$RUNNER_TEMP/state-machine-skills")"
+              if [[ "$selected" =~ ^verify-[a-z0-9-]+(\ verify-[a-z0-9-]+)*$ ]]; then skills="$selected"; fi
+            fi
           fi
-          echo "state-machine verification needed: ${needed}"
+          echo "state-machine verification needed: ${needed} (skills: ${skills})"
           echo "needed=${needed}" >> "$GITHUB_OUTPUT"
+          echo "skills=${skills}" >> "$GITHUB_OUTPUT"
       - name: Impact classification (shadow)
         if: github.event_name == 'merge_group' && steps.merge-group-base.outputs.base != '' && vars.HOBO_IMPACT_GATE != 'off'
         continue-on-error: true
@@ -1222,7 +1230,12 @@ jobs:
         env:
           FORMAL_MODEL_TIMEOUT_SEC: 600
           FORMAL_SKILL_TIMEOUT_SEC: 900
-        run: pnpm run verify:state-machines -- "--jobs=$(nproc)"
+          SKILLS: ${{ needs.pr_gate_plan.result == 'success' && needs.pr_gate_plan.outputs.state_machine_skills || 'all' }}
+        run: |
+          set -euo pipefail
+          selected=()
+          if [[ "${SKILLS:-all}" =~ ^verify-[a-z0-9-]+(\ verify-[a-z0-9-]+)*$ ]]; then read -r -a selected <<< "$SKILLS"; fi
+          pnpm run verify:state-machines -- "--jobs=$(nproc)" "${selected[@]}"
 
   relay-pr-gate:
     needs: [route, pr_gate_plan, pr_gate_validation, workspace_tests, pr_affected, scripts-tests, state-machine-verification, merge-group-smoke]
