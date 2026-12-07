@@ -287,7 +287,9 @@ export async function runEngine(
 			next.set(key, text);
 		}
 	}
-	if (useCache) writeCache(cacheDir, engine, fingerprint, next);
+	if (useCache && (misses.length > 0 || next.size !== cached.size)) {
+		writeCache(cacheDir, engine, fingerprint, next);
+	}
 
 	return {
 		engine: engine.name,

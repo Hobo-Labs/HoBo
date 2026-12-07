@@ -1052,6 +1052,13 @@ jobs:
         run: |
           pnpm exec turbo run build --filter=@hobo/ci-dagger --output-logs=new-only --concurrency=1
           pnpm --filter @hobo/ci-dagger checks --plan --config .hobo/dagger.json
+      - name: Restore lint cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/.cache/hobo-lint
+          key: hobo-lint-${{ runner.os }}-${{ github.sha }}
+          restore-keys: hobo-lint-${{ runner.os }}-
       - name: Affected package lanes
         env:
           TURBO_SCM_BASE: ${{ needs.pr_gate_plan.outputs.pr_base }}

@@ -387,29 +387,27 @@ export function selectRelevantChecks(
 			],
 			reason: "architecture-sensitive source or automation changed",
 		});
-		checks.push({
-			command: "pnpm",
-			args: ["run", "lint:code"],
-			reason:
-				"Biome code formatting is enforced for source or automation changes",
-		});
 	}
 
-	const slopLintChanged =
+	const lintChanged =
 		sourceChanged ||
 		automationChanged ||
-		touchedAny([/^oxlint\.config\.ts$/u, /^tools\/oxlint\//u]);
-	if (slopLintChanged) {
+		touchedAny([
+			/^oxlint\.config\.ts$/u,
+			/^tools\/oxlint\//u,
+			/^biome\.jsonc?$/u,
+		]);
+	if (lintChanged) {
 		checks.push({
 			command: "pnpm",
 			args: [
 				"run",
-				"lint:slop:changed",
+				"lint:all",
 				"--",
 				staged ? "--staged" : `--base=${options.base}`,
 			],
 			reason:
-				"anti-slop Oxlint rules enforced on changed TS/JS files (warnings denied); pre-existing backlog stays out of scope",
+				"Biome and anti-slop Oxlint on changed files through the lint cache (warnings denied)",
 		});
 	}
 

@@ -49,6 +49,7 @@
 		"lint:boundaries": "node --import tsx scripts/checks/package-boundaries.mts",
 		"lint:test-deps": "node --import tsx scripts/checks/test-workspace-deps.mts",
 		"lint:all": "node --experimental-strip-types --no-warnings scripts/checks/lint.mts",
+		"lint:bench": "node --experimental-strip-types --no-warnings scripts/checks/lint-bench.mts",
 		"lint:code": "node --experimental-strip-types --no-warnings scripts/checks/lint.mts --engine=biome",
 		"lint:code:fix": "biome check --write",
 		"lint:slop": "node --experimental-strip-types --no-warnings scripts/checks/lint.mts --engine=slop",
