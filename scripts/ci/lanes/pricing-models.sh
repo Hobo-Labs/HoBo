@@ -87,6 +87,9 @@ models=(
   packages/providers/iac/alchemy/model/check-http-ui-mapping.mts
   packages/providers/iac/alchemy/model/check-cloudflare-secret.mts
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
+  packages/runtime/core/model/check-job-wit-host.mts
+  packages/runtime/core/model/check-bindle-job-grants.mts
+  packages/runtime/core/model/check-bindle-schedule-grants.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
