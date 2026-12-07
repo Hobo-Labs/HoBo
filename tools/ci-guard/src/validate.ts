@@ -256,7 +256,8 @@ function validateWorkflowFiles(
 
 	if (hoboCi) {
 		validateHoboCiWorkflow(
-			withCalledWorkflows(hoboCi.content, workflows),
+			hoboCi.content,
+			workflows,
 			workflows.filter((file) => file.name.startsWith(LANE_FILE_PREFIX)),
 			violations,
 		);
@@ -264,22 +265,6 @@ function validateWorkflowFiles(
 	if (examplesE2e) {
 		validateExamplesE2eWorkflow(examplesE2e.content, contract, violations);
 	}
-}
-
-function withCalledWorkflows(
-	content: string,
-	workflows: readonly WorkflowFile[],
-): string {
-	const called = [
-		...content.matchAll(/uses:\s*\.\/\.github\/workflows\/([\w.-]+\.ya?ml)/gu),
-	].map((match) => match[1]);
-	return [
-		content,
-		...[...new Set(called)].flatMap((name) => {
-			const file = name === undefined ? undefined : findWorkflow(workflows, name);
-			return file === undefined ? [] : [file.content];
-		}),
-	].join("\n");
 }
 
 function laneFile(
@@ -322,8 +307,27 @@ function pullRequestLaneScripts(lanes: readonly WorkflowFile[]): string {
 		.join("\n");
 }
 
+function workflowSection(workflow: string, name: string): string | undefined {
+	const heading = new RegExp(`^${name}:[ \\t]*$`, "mu").exec(workflow);
+	if (!heading) return undefined;
+	const rest = workflow.slice(heading.index + heading[0].length);
+	const next = /^[A-Za-z0-9_-]+:/mu.exec(rest);
+	return next ? rest.slice(0, next.index) : rest;
+}
+
+function workflowJob(workflow: string, name: string): string | undefined {
+	const jobs = workflowSection(workflow, "jobs");
+	if (jobs === undefined) return undefined;
+	const heading = new RegExp(`^  ${name}:[ \\t]*$`, "mu").exec(jobs);
+	if (!heading) return undefined;
+	const rest = jobs.slice(heading.index + heading[0].length);
+	const next = /^ {2}[A-Za-z0-9_-]+:[ \t]*$/mu.exec(rest);
+	return next ? rest.slice(0, next.index) : rest;
+}
+
 function validateHoboCiWorkflow(
 	workflow: string,
+	workflows: readonly WorkflowFile[],
 	lanes: readonly WorkflowFile[],
 	violations: ContractViolation[],
 ): void {
@@ -339,11 +343,32 @@ function validateHoboCiWorkflow(
 			message: "hobo-ci.yml must define main-gate job",
 		});
 	}
-	if (!workflow.includes("scripts/ci/ci-lanes.mts run")) {
+	const laneJob = workflowJob(workflow, "lanes") ?? "";
+	const runner =
+		/^[ \t]*(?:-[ \t]*)?run:[ \t]*node(?:[ \t]+--[\w-]+(?:=[^\s]+)?)*[ \t]+scripts\/ci\/ci-lanes\.mts[ \t]+run\b/mu;
+	const inline = runner.test(laneJob);
+	const calledName =
+		/^ {4}uses:[ \t]*\.\/\.github\/workflows\/([\w.-]+\.ya?ml)[ \t]*$/mu.exec(
+			laneJob,
+		)?.[1];
+	const called =
+		calledName === undefined
+			? undefined
+			: findWorkflow(workflows, calledName)?.content;
+	const calledJobs =
+		called === undefined ? undefined : workflowSection(called, "jobs");
+	const calledEvents =
+		called === undefined ? undefined : workflowSection(called, "on");
+	const reusable =
+		calledEvents !== undefined &&
+		/^ {2}workflow_call:[ \t]*$/mu.test(calledEvents) &&
+		calledJobs !== undefined &&
+		runner.test(calledJobs);
+	if (!inline && !reusable) {
 		violations.push({
 			code: "workflow.lanes.missing",
 			message:
-				"hobo-ci.yml must run the pull request lanes with scripts/ci/ci-lanes.mts run",
+				"hobo-ci.yml must run pull request lanes directly or through a callable local workflow",
 		});
 	}
 	if (
