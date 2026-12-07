@@ -248,10 +248,8 @@ export function scriptsTests(repo: Repo): string[] {
 function releaseContractPaths(repo: Repo): readonly string[] {
 	const text = repo.read(RELEASE_CONTRACT_LANE);
 	if (text === undefined) return [];
-	const parsed: { paths?: unknown } = JSON.parse(text);
-	return Array.isArray(parsed.paths)
-		? parsed.paths.filter((entry) => typeof entry === "string")
-		: [];
+	const parsed: { paths?: readonly string[] } = JSON.parse(text);
+	return parsed.paths ?? [];
 }
 
 export function selectScriptsTests(

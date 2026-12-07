@@ -65,16 +65,6 @@ function mergedTree(cwd: string, theirs: string): MergedTree | undefined {
 	};
 }
 
-function blobAt(cwd: string, tree: string, path: string): string | undefined {
-	const blob = git(cwd, [
-		"rev-parse",
-		"--verify",
-		"--quiet",
-		`${tree}:${path}`,
-	]);
-	return blob.status === 0 ? blob.stdout.trim() : undefined;
-}
-
 export function catalogOfTree(
 	cwd: string,
 	merged: MergedTree,
