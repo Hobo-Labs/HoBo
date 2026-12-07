@@ -97,6 +97,7 @@ async function waitReady(socket) {
 		throw new Error(`unexpected ready message: ${String(ready)}`);
 }
 let failure;
+let stage = "first connection";
 try {
 	const handle = client.websocket.getOrCreate(["room"]);
 	const deadline = Date.now() + 30_000;
@@ -118,15 +119,40 @@ try {
 			await new Promise((resolve) => setTimeout(resolve, 100));
 		}
 	}
+	stage = "second connection";
 	second = await handle.webSocket();
 	await waitReady(second);
 	const received = nextMessage(second);
 	first.send("hello");
+	stage = "broadcast";
 	const message = await received;
 	if (message !== "hello")
 		throw new Error(`unexpected broadcast: ${String(message)}`);
+	stage = "component close";
+	const peerClosed = new Promise((resolve, reject) => {
+		const timer = setTimeout(
+			() => reject(new Error("peer close timeout")),
+			10_000,
+		);
+		second.addEventListener(
+			"close",
+			(event) => {
+				clearTimeout(timer);
+				resolve(event.code);
+			},
+			{ once: true },
+		);
+	});
+	first.send("close-other");
+	if ((await peerClosed) !== 1000)
+		throw new Error("component close did not reach the peer");
+	stage = "replacement connection";
+	second = await handle.webSocket();
+	await waitReady(second);
+	stage = "third connection";
 	third = await handle.webSocket();
 	await waitReady(third);
+	stage = "fourth connection";
 	fourth = await handle.webSocket();
 	await waitReady(fourth);
 	fifth = await handle.webSocket();
@@ -156,7 +182,7 @@ try {
 	)
 		throw new Error("the native WebSocket pool layer did not run");
 } catch (error) {
-	failure = error;
+	failure = new Error(`${stage}: ${String(error)}`, { cause: error });
 } finally {
 	first?.close();
 	second?.close();

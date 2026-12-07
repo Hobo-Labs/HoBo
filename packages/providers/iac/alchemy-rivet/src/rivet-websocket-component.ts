@@ -29,11 +29,69 @@ export function bindRivetWebSocketCallbacks(
 ) {
 	if (!ownsWebSocketComponentCallbacks(host, callbacks))
 		throw new TypeError("WebSocket callbacks belong to a different host");
-	const sessions = bindRivetWebSocketSessions(host);
+	const localClosures = new Map<WebSocket, CloseMetadata>();
+	const completedLocalClosures = new WeakSet<WebSocket>();
+	const activeCallbacks = new Map<WebSocket, number>();
+	let flushing: Promise<{ readonly tag: "unknown" } | undefined> | undefined;
+	const sessions = bindRivetWebSocketSessions(host, (socket, code, reason) => {
+		localClosures.set(socket, { code, reason, clean: false });
+		queueMicrotask(() => {
+			void flushLocalCloses().then(
+				(outcome) => {
+					if (outcome) host.retire();
+				},
+				() => host.retire(),
+			);
+		});
+	});
 	const closing = new WeakSet<WebSocket>();
 	const peerFor = (socket: WebSocket) => {
 		const connection = sessions.connectionFor(socket);
 		return connection && host.connectionRef(connection);
+	};
+	const enter = (socket: WebSocket) => {
+		activeCallbacks.set(socket, (activeCallbacks.get(socket) ?? 0) + 1);
+	};
+	const leave = (socket: WebSocket) => {
+		const count = activeCallbacks.get(socket);
+		if (count === undefined || count <= 1) activeCallbacks.delete(socket);
+		else activeCallbacks.set(socket, count - 1);
+	};
+	const flushLocalCloses = () => {
+		if (flushing) return flushing;
+		if (activeCallbacks.size > 0) return Promise.resolve(undefined);
+		const work = (async () => {
+			let uncertain = false;
+			let progressed = true;
+			while (progressed) {
+				progressed = false;
+				for (const [socket, metadata] of localClosures) {
+					if (activeCallbacks.has(socket)) continue;
+					progressed = true;
+					localClosures.delete(socket);
+					if (closing.has(socket)) continue;
+					closing.add(socket);
+					completedLocalClosures.add(socket);
+					try {
+						const peer = peerFor(socket);
+						if (!peer) uncertain = true;
+						else {
+							const outcome = await callbacks.onClose(peer, metadata);
+							if (outcome.tag !== "handled") uncertain = true;
+						}
+					} finally {
+						sessions.closed(socket);
+					}
+				}
+			}
+			return uncertain ? ({ tag: "unknown" } as const) : undefined;
+		})();
+		flushing = work;
+		const finish = () => {
+			if (flushing === work) flushing = undefined;
+		};
+		void work.then(finish, finish);
+		return work;
 	};
 	const accept = Effect.fnUntraced(function* (
 		id: string,
@@ -48,36 +106,69 @@ export function bindRivetWebSocketCallbacks(
 				},
 			};
 		const admission = yield* sessions.accept(id, options);
-		if (admission.result.kind !== "attached") return { admission };
+		if (admission.result.kind !== "attached" || !("socket" in admission))
+			return { admission };
 		const peer = host.connectionRef(admission.result.connection);
 		if (!peer) {
 			host.retire();
 			return { admission, callback: { tag: "unknown" } as const };
 		}
-		const callback = yield* Effect.promise(() =>
-			callbacks.onOpen(peer, metadata),
-		);
+		const opened = yield* Effect.promise(async () => {
+			enter(admission.socket);
+			try {
+				return await callbacks.onOpen(peer, metadata);
+			} finally {
+				leave(admission.socket);
+			}
+		});
+		const localClose = yield* Effect.promise(flushLocalCloses);
+		const callback = localClose ? ({ tag: "unknown" } as const) : opened;
 		return { admission, callback };
 	});
 	const message = (socket: WebSocket, value: string | Uint8Array) =>
 		Effect.promise(async () => {
 			const peer = peerFor(socket);
-			if (!peer || closing.has(socket))
+			const connection = sessions.connectionFor(socket);
+			if (
+				!peer ||
+				!connection ||
+				host.isClosing(connection) ||
+				closing.has(socket)
+			)
 				return { tag: "rejected", val: "closed" } as const;
 			const frame =
 				value instanceof Uint8Array
 					? ({ tag: "binary", val: value } as const)
 					: ({ tag: "text", val: value } as const);
-			return callbacks.onMessage(peer, frame);
+			enter(socket);
+			let outcome: Awaited<ReturnType<typeof callbacks.onMessage>>;
+			try {
+				outcome = await callbacks.onMessage(peer, frame);
+			} finally {
+				leave(socket);
+			}
+			const localClose = await flushLocalCloses();
+			return localClose ? ({ tag: "unknown" } as const) : outcome;
 		});
 	const close = (socket: WebSocket, metadata: CloseMetadata) =>
 		Effect.promise(async () => {
 			const peer = peerFor(socket);
+			if (completedLocalClosures.has(socket))
+				return { tag: "handled" } as const;
 			if (!peer || closing.has(socket))
 				return { tag: "rejected", val: "closed" } as const;
+			localClosures.delete(socket);
 			closing.add(socket);
 			try {
-				return await callbacks.onClose(peer, metadata);
+				enter(socket);
+				let outcome: Awaited<ReturnType<typeof callbacks.onClose>>;
+				try {
+					outcome = await callbacks.onClose(peer, metadata);
+				} finally {
+					leave(socket);
+				}
+				const localClose = await flushLocalCloses();
+				return localClose ? ({ tag: "unknown" } as const) : outcome;
 			} finally {
 				sessions.closed(socket);
 			}

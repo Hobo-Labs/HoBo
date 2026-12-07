@@ -342,11 +342,18 @@ export function createNativeWebSocketMapper<Entrypoint, Requirements, Services>(
 	>;
 	return Object.freeze({
 		resourceTypes,
-		operations: Object.freeze(["accept", "send", "subscribe", "broadcast"]),
+		operations: Object.freeze([
+			"accept",
+			"send",
+			"subscribe",
+			"broadcast",
+			"close",
+		]),
 		annotations: Object.freeze(["hobo:session-replay"]),
 		bindsEntrypoint: true,
 		limitations: Object.freeze([
 			"Outbound connections, replay and additional ports are unsupported. The pool and every registered resource require pricing coverage.",
+			"Locally requested closes produce an unclean local close callback; the peer outcome is unknown.",
 		]),
 		validate,
 		build: (

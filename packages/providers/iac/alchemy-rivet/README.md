@@ -1140,6 +1140,16 @@ native upgrade, the result is `unknown` and includes the socket for cleanup. Use
 confirm that an open socket accepted the frame, so the adapter reports its
 outcome as `unknown`, including when the effect completes successfully.
 
+Include `"close"` in the WebSocket declaration's `.allow(...)` to let a
+component request a close. Rivet's close
+effect does not confirm the peer outcome, so HoBo returns `unknown`. After the
+local close effect completes, the component adapter delivers one local close
+callback with `clean: false` and releases the session after active guest
+callbacks finish. A later native close event is ignored for that
+connection. If the native close effect fails or times out, its outcome remains
+unknown and the session stays occupied until the effect later completes, an
+observed close, or retirement.
+
 This session adapter does not provide outbound connections or session replay.
 
 Use `bindRivetWebSocketSessions(host)` with a `createWebSocketWitHost` registry
