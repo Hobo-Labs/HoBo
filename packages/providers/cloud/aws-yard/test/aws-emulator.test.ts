@@ -2082,23 +2082,46 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				await app.fetch(new Request("https://app.test"))
 			).json();
 			expect(sent.status).toBe("accepted");
-			const received = await Effect.runPromise(
-				SQS.receiveMessage({
-					QueueUrl: target.QueueUrl,
-					WaitTimeSeconds: 5,
-					MaxNumberOfMessages: 10,
-				}).pipe(Effect.provide(layer)) as Effect.Effect<
-					{ Messages?: { Body?: string }[] },
-					unknown,
-					never
-				>,
+			const componentBody = `${body} component`;
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-notification-component-live.mts", import.meta.url),
+					),
+					notification.topicName,
+					componentBody,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
 			);
-			expect(
-				received.Messages?.some(
-					(message) =>
-						message.Body && JSON.parse(message.Body).Message === body,
-				),
-			).toBe(true);
+			expect(stdout).toContain("aws-notification-component-ok");
+			const received: string[] = [];
+			for (
+				let attempt = 0;
+				attempt < 3 &&
+				(!received.includes(body) || !received.includes(componentBody));
+				attempt++
+			) {
+				const batch = await Effect.runPromise(
+					SQS.receiveMessage({
+						QueueUrl: target.QueueUrl,
+						WaitTimeSeconds: 5,
+						MaxNumberOfMessages: 10,
+					}).pipe(Effect.provide(layer)) as Effect.Effect<
+						{ Messages?: { Body?: string }[] },
+						unknown,
+						never
+					>,
+				);
+				for (const message of batch.Messages ?? [])
+					if (message.Body) received.push(JSON.parse(message.Body).Message);
+			}
+			expect(received).toContain(body);
+			expect(received).toContain(componentBody);
+			expect(received).not.toContain("denied");
 			await Effect.runPromise(
 				SNS.unsubscribe({ SubscriptionArn: subscription.SubscriptionArn }).pipe(
 					Effect.provide(layer),

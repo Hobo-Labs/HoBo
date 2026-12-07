@@ -238,6 +238,18 @@ still valid. Authorization or capacity rejection means no dispatch for that
 attempt; `unknown` can mean SNS accepted the message, and retry can duplicate
 it. Automatic AWS retries are disabled. SNS acceptance does not guarantee
 subscriber delivery; subscribers and their permissions are host-managed.
+For an async component, `createAwsNotificationWitHost` from
+`@hobo/yard-aws/notification-wit` binds that exact publisher to the shared
+notification interface. Supply bounded concurrency, a timeout, and a
+synchronous verifier for the captured topic grant and each attempt. Start the
+component with `instantiateNotificationAsync` from
+`@hobo/runtime-core/notification-wit-host`, authenticating its digest, imports
+and runtime binding. The host must also verify the application's declared
+notification grant. `unknown` retains the attempt ID and capacity remains held
+until the provider call settles. The attempt ID is correlation data, not an SNS
+deduplication key; reconcile an unknown result before any retry. The bounded
+`NotificationWitHost` model checks these outcome and capacity rules under a
+truthful provider and host verifier, and includes a repeated-delivery witness.
 The official AWS Emulator also checks priced, denied-unpriced and authorized
 unpriced admission before creating the selected notification topic, and sends
 from an HTTP application through that admitted topic. Provisioning admission
