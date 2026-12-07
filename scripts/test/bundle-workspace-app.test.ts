@@ -6,9 +6,11 @@ import { it } from "vitest";
 import {
 	appPath,
 	loadedAtRunTime,
+	overlayOwner,
 	packageName,
 	parseBundleArgs,
 	pnpmEntryOf,
+	readOverlay,
 	rewriteImportMeta,
 	shippedFiles,
 	workspaceClosure,
@@ -133,6 +135,35 @@ it("ships data files and built clients, and follows workspace dependencies", asy
 			"apps/app",
 			"packages/lib",
 		]);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+it("maps SDK overlay packages to the workspace packages they were built from", async () => {
+	const root = await mkdtemp(join(tmpdir(), "hobo-overlay-"));
+	try {
+		const overlay = join(root, "overlay");
+		const published = join(overlay, "node_modules/@hobo-labs/core");
+		await mkdir(published, { recursive: true });
+		await mkdir(join(root, "packages/core/core"), { recursive: true });
+		await writeFile(
+			join(root, "packages/core/core/package.json"),
+			JSON.stringify({ name: "@hobo/core" }),
+		);
+		await writeFile(
+			join(overlay, "sdk-overlay.json"),
+			JSON.stringify([{ name: "@hobo-labs/core", workspace: "@hobo/core" }]),
+		);
+		const [core] = readOverlay(overlay, root);
+		assert.deepEqual(core?.names, ["@hobo-labs/core", "@hobo/core"]);
+		assert.equal(core?.workspaceDir, "packages/core/core");
+		const packages = readOverlay(overlay, root);
+		assert.deepEqual(
+			overlayOwner(packages, join(core?.directory ?? "", "dist/index.js")),
+			core,
+		);
+		assert.equal(overlayOwner(packages, join(root, "elsewhere.js")), undefined);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

@@ -118,6 +118,7 @@ describe("release OCI app staging", () => {
 	it.each([
 		["hobo-codegen", ["dist/cli.js"], ["@bufbuild/protoc-gen-es"]],
 		["hobo-ci-serve", ["dist/main.js"], undefined],
+		["hobo-cli", ["dist/bin/hobo.js", "dist/bin/hobo-mcp.js"], undefined],
 	])("bundles %s from its entry points", (imageId, entries, runtime) => {
 		const spec = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
 			([id]) => id === imageId,
@@ -143,6 +144,23 @@ describe("release OCI app staging", () => {
 			"dist/cli.js",
 			"--runtime",
 			"@bufbuild/protoc-gen-es",
+		]);
+	});
+
+	it("hands the bundler the SDK overlay when the image has one", () => {
+		expect(
+			releaseOciBundleArgs(
+				"/repo",
+				"apps/cli",
+				"/stage/app",
+				{ entries: ["dist/bin/hobo.js"] },
+				"/stage/.sdk-overlay-x",
+			).slice(-4),
+		).toEqual([
+			"--entry",
+			"dist/bin/hobo.js",
+			"--overlay",
+			"/stage/.sdk-overlay-x",
 		]);
 	});
 

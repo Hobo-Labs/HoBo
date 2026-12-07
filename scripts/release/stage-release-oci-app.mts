@@ -78,6 +78,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 			{ name: "hobo", entrypoint: "dist/bin/hobo.js" },
 			{ name: "hobo-mcp", entrypoint: "dist/bin/hobo-mcp.js" },
 		],
+		bundle: { entries: ["dist/bin/hobo.js", "dist/bin/hobo-mcp.js"] },
 	},
 	"hobo-codegen": {
 		kind: "deploy",
@@ -400,6 +401,7 @@ export function releaseOciBundleArgs(
 	packageDir: string,
 	appDir: string,
 	bundle: NonNullable<DeployStage["bundle"]>,
+	overlay?: string,
 ): string[] {
 	return [
 		"--experimental-strip-types",
@@ -409,6 +411,7 @@ export function releaseOciBundleArgs(
 		appDir,
 		...bundle.entries.flatMap((entry) => ["--entry", entry]),
 		...(bundle.runtime ?? []).flatMap((name) => ["--runtime", name]),
+		...(overlay === undefined ? [] : ["--overlay", overlay]),
 	];
 }
 
@@ -417,6 +420,53 @@ function workspacePackageDir(root: string, packageName: string): string {
 	if (directory === undefined)
 		throw new Error(`no single workspace package named ${packageName}`);
 	return directory;
+}
+
+export function writeSdkOverlay(overlay: string, artifactsDir: string): void {
+	installSdkTarballsIntoApp(overlay, artifactsDir);
+	const manifest: SdkArtifactManifest = JSON.parse(
+		readFileSync(join(artifactsDir, "MANIFEST.json"), "utf8"),
+	);
+	writeFileSync(
+		join(overlay, "sdk-overlay.json"),
+		`${JSON.stringify(
+			manifest.packages.map((entry) => ({
+				name: entry.public,
+				workspace: entry.workspace,
+			})),
+		)}\n`,
+	);
+}
+
+function bundlePackage(
+	root: string,
+	stagingRoot: string,
+	spec: DeployStage,
+	bundle: NonNullable<DeployStage["bundle"]>,
+	sdkArtifactsDir: string | undefined,
+): void {
+	const overlay =
+		sdkArtifactsDir === undefined
+			? undefined
+			: mkdtempSync(join(stagingRoot, ".sdk-overlay-"));
+	try {
+		if (overlay !== undefined && sdkArtifactsDir !== undefined)
+			writeSdkOverlay(overlay, sdkArtifactsDir);
+		run(
+			root,
+			process.execPath,
+			releaseOciBundleArgs(
+				root,
+				workspacePackageDir(root, spec.packageName),
+				join(stagingRoot, spec.appPath),
+				bundle,
+				overlay,
+			),
+		);
+	} finally {
+		if (overlay !== undefined)
+			rmSync(overlay, { recursive: true, force: true });
+	}
 }
 
 export function deployPackage(
@@ -429,17 +479,8 @@ export function deployPackage(
 ): void {
 	if (!skipBuild) turboBuild(root, [spec.buildFilter]);
 	const appDir = join(stagingRoot, spec.appPath);
-	if (spec.bundle !== undefined && sdkArtifactsDir === undefined)
-		run(
-			root,
-			process.execPath,
-			releaseOciBundleArgs(
-				root,
-				workspacePackageDir(root, spec.packageName),
-				appDir,
-				spec.bundle,
-			),
-		);
+	if (spec.bundle !== undefined)
+		bundlePackage(root, stagingRoot, spec, spec.bundle, sdkArtifactsDir);
 	else
 		run(
 			root,
@@ -451,7 +492,7 @@ export function deployPackage(
 				hardlink,
 			),
 		);
-	if (sdkArtifactsDir) {
+	if (sdkArtifactsDir && spec.bundle === undefined) {
 		installSdkTarballsIntoApp(appDir, sdkArtifactsDir);
 	}
 	if (spec.wrappers?.length) {

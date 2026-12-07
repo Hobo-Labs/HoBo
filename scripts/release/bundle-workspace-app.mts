@@ -48,6 +48,7 @@ const PackageManifest = z.object({
 	files: z.array(z.string()).optional(),
 	bin: PackageBin.optional(),
 	dependencies: z.record(z.string(), z.string()).optional(),
+	peerDependencies: z.record(z.string(), z.string()).optional(),
 });
 
 export type PackageManifest = z.infer<typeof PackageManifest>;
@@ -81,6 +82,7 @@ export interface BundleOptions {
 	readonly entries: readonly string[];
 	readonly outdir: string;
 	readonly runtime?: readonly string[];
+	readonly overlay?: string;
 	readonly root?: string;
 }
 
@@ -143,6 +145,130 @@ function workspaceUrls(root: string, packageDir: string): Plugin {
 			});
 		},
 	};
+}
+
+const OverlayManifest = z.array(
+	z.object({ name: z.string(), workspace: z.string() }),
+);
+
+interface OverlayPackage {
+	readonly names: readonly string[];
+	readonly directory: string;
+	readonly workspaceDir: string;
+}
+
+export function readOverlay(
+	overlay: string,
+	root = repoRoot,
+): OverlayPackage[] {
+	const directories = workspaceDirectories(root);
+	return OverlayManifest.parse(
+		JSON.parse(readFileSync(join(overlay, "sdk-overlay.json"), "utf8")),
+	).map(({ name, workspace }) => {
+		const workspaceDir = directories.get(workspace);
+		if (workspaceDir === undefined)
+			throw new Error(`overlay package ${name} has no workspace ${workspace}`);
+		return {
+			names: [name, workspace],
+			directory: realpathSync(
+				join(overlay, "node_modules", ...name.split("/")),
+			),
+			workspaceDir,
+		};
+	});
+}
+
+export function overlayOwner(
+	packages: readonly OverlayPackage[],
+	file: string,
+): OverlayPackage | undefined {
+	return packages.find(
+		(candidate) =>
+			file === candidate.directory ||
+			file.startsWith(`${candidate.directory}${sep}`),
+	);
+}
+
+function sdkOverlay(
+	root: string,
+	packageDir: string,
+	overlay: string,
+	packages: readonly OverlayPackage[],
+): Plugin {
+	const names = new Set(packages.flatMap((candidate) => candidate.names));
+	return {
+		name: "hobo-sdk-overlay",
+		setup(context) {
+			context.onResolve({ filter: /^[^./#]/ }, async (args) => {
+				if (args.pluginData === OVERLAY_RESOLVED || isBuiltin(args.path))
+					return undefined;
+				const owner = overlayOwner(packages, args.importer);
+				const fromOverlay = names.has(packageName(args.path));
+				if (!fromOverlay && owner === undefined) return undefined;
+				const directories = fromOverlay
+					? [overlay]
+					: [
+							join(root, owner?.workspaceDir ?? packageDir),
+							join(root, packageDir),
+							...packages.map((candidate) =>
+								join(root, candidate.workspaceDir),
+							),
+						];
+				let resolved = await context.resolve(args.path, {
+					kind: args.kind,
+					resolveDir: directories[0] ?? overlay,
+					pluginData: OVERLAY_RESOLVED,
+				});
+				for (const resolveDir of directories.slice(1)) {
+					if (resolved.errors.length === 0) break;
+					resolved = await context.resolve(args.path, {
+						kind: args.kind,
+						resolveDir,
+						pluginData: OVERLAY_RESOLVED,
+					});
+				}
+				if (resolved.errors.length > 0) return { errors: resolved.errors };
+				return {
+					path: resolved.path,
+					external: resolved.external,
+					namespace: resolved.namespace,
+					sideEffects: resolved.sideEffects,
+				};
+			});
+			context.onLoad({ filter: /\.js$/ }, (args) => {
+				if (overlayOwner(packages, args.path) === undefined) return undefined;
+				const source = readFileSync(args.path, "utf8");
+				if (!source.includes("import.meta.url")) return undefined;
+				return {
+					contents: rewriteImportMeta(
+						source,
+						relative(realpathSync(overlay), args.path).split(sep).join("/"),
+					),
+					loader: "js",
+				};
+			});
+		},
+	};
+}
+
+const OVERLAY_RESOLVED = Symbol("hobo-sdk-overlay");
+
+function copyOverlay(
+	overlay: string,
+	packages: readonly OverlayPackage[],
+	outdir: string,
+): void {
+	const realOverlay = realpathSync(overlay);
+	for (const candidate of packages) {
+		const target = join(outdir, relative(realOverlay, candidate.directory));
+		cpSync(candidate.directory, target, { recursive: true });
+		for (const name of candidate.names) {
+			const link = join(outdir, "node_modules", ...name.split("/"));
+			if (existsSync(link)) continue;
+			mkdirSync(dirname(link), { recursive: true });
+			symlinkSync(relative(dirname(link), target), link);
+		}
+	}
 }
 
 export function shippedFiles(directory: string, root = repoRoot): string[] {
@@ -382,6 +508,13 @@ export async function bundleWorkspaceApp(
 		...options.entries.map((entry) => join(packageDir, entry)),
 		...WORKER_ENTRIES.filter((entry) => closure.has(packageOf(entry, root))),
 	].filter((entry) => existsSync(join(root, entry)));
+	const overlayPackages =
+		options.overlay === undefined ? [] : readOverlay(options.overlay, root);
+	const plugins = [workspaceUrls(root, packageDir)];
+	if (options.overlay !== undefined)
+		plugins.unshift(
+			sdkOverlay(root, packageDir, options.overlay, overlayPackages),
+		);
 	const result = await build({
 		absWorkingDir: root,
 		entryPoints: [...new Set(entries)],
@@ -398,7 +531,7 @@ export async function bundleWorkspaceApp(
 		metafile: true,
 		write: false,
 		logLevel: "error",
-		plugins: [workspaceUrls(root, packageDir)],
+		plugins,
 	});
 	for (const output of result.outputFiles) {
 		mkdirSync(dirname(output.path), { recursive: true });
@@ -436,17 +569,27 @@ export async function bundleWorkspaceApp(
 			const importer = Object.keys(output.inputs).find((input) =>
 				readFileSync(resolve(root, input), "utf8").includes(imported.path),
 			);
-			const from = importer
-				? relative(root, dirname(resolve(root, importer)))
-				: packageDir;
+			const owner =
+				importer === undefined
+					? undefined
+					: overlayOwner(overlayPackages, resolve(root, importer));
+			const from =
+				owner?.workspaceDir ??
+				(importer
+					? relative(root, dirname(resolve(root, importer)))
+					: packageDir);
 			const installed = installedPackage(name, from, root);
 			if (installed !== undefined) packageRoots.set(name, installed);
 		}
 	const sources = new Map<string, string>();
 	for (const input of Object.keys(result.metafile.inputs)) {
-		const path = workspaceModulePath(resolve(root, input), root);
-		if (path === undefined) continue;
-		const directory = packageOf(path, root);
+		const file = resolve(root, input);
+		const path = workspaceModulePath(file, root);
+		const directory =
+			path === undefined
+				? overlayOwner(overlayPackages, file)?.workspaceDir
+				: packageOf(path, root);
+		if (directory === undefined) continue;
 		sources.set(
 			directory,
 			`${sources.get(directory) ?? ""}\n${readFileSync(resolve(root, input), "utf8")}`,
@@ -467,7 +610,19 @@ export async function bundleWorkspaceApp(
 			throw new Error(`${name} is not installed for ${packageDir}`);
 		packageRoots.set(name, installed);
 	}
+	const overlayNames = new Set(overlayPackages.flatMap((entry) => entry.names));
+	for (const entry of overlayPackages)
+		for (const name of Object.keys({
+			...readManifest(entry.directory).dependencies,
+			...readManifest(entry.directory).peerDependencies,
+		})) {
+			if (overlayNames.has(name) || packageRoots.has(name)) continue;
+			const installed = installedPackage(name, entry.workspaceDir, root);
+			if (installed !== undefined) packageRoots.set(name, installed);
+		}
 	copyDependencyClosure(packageRoots, outdir);
+	if (options.overlay !== undefined)
+		copyOverlay(options.overlay, overlayPackages, outdir);
 	linkBins(packageRoots, outdir);
 	const manifest = readManifest(join(root, packageDir));
 	const dependencies = Object.fromEntries(
@@ -492,6 +647,7 @@ interface ParsedBundleArgs {
 	entries: readonly string[];
 	outdir: string;
 	runtime?: readonly string[];
+	overlay?: string;
 }
 
 export function parseBundleArgs(argv: readonly string[]): BundleOptions {
@@ -503,7 +659,8 @@ export function parseBundleArgs(argv: readonly string[]): BundleOptions {
 		(arg, index) =>
 			!arg.startsWith("--") &&
 			argv[index - 1] !== "--entry" &&
-			argv[index - 1] !== "--runtime",
+			argv[index - 1] !== "--runtime" &&
+			argv[index - 1] !== "--overlay",
 	);
 	const entries = valued("--entry");
 	const runtime = valued("--runtime");
@@ -525,6 +682,8 @@ export function parseBundleArgs(argv: readonly string[]): BundleOptions {
 		),
 	};
 	if (runtime.length > 0) options.runtime = runtime;
+	const [overlay] = valued("--overlay");
+	if (overlay !== undefined) options.overlay = resolve(overlay);
 	return options;
 }
 

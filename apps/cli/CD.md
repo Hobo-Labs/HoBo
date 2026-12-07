@@ -415,9 +415,13 @@ as commands. Measured on Linux x64: the `hobo` bundle is 36 MB of code and
 and `doctor` with no other `node_modules`. The release images
 `hobo-ci-serve` (1.2 GB deployed, 1.8 MB bundled), `hobo-fleet-authority` and
 `hobo-fleet-witness` (86 MB, 0.8 MB) and `hobo-codegen` (155 MB either way,
-nearly all of it the `buf` binary) are staged this way. `hobo-cli` and
-`hobo-mcp` still use `pnpm deploy`, because their image overlays the published
-SDK tarballs on the deployed workspace packages.
+nearly all of it the `buf` binary) are staged this way, and so are `hobo-cli`
+and `hobo-mcp` (2.6 GB deployed, 1.6 GB bundled): their stage extracts the
+published SDK tarballs into an overlay, the bundle resolves `@hobo/*` and
+`@hobo-labs/*` imports from those tarballs (their own bare imports from the
+workspace package each was built from), and the tarballs land in the app's
+`node_modules` with their dependencies and peers, so the SDK stays importable
+from the image as before.
 
 1. `freight record`: the manifest names each artifact by sha256 digest, the
    release commit, the run id and the workflow as builder, and a declaration
