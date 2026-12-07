@@ -3134,7 +3134,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
 			if (!caPath) throw new Error("AWS Emulator CA is required");
 			const layer = Layer.mergeAll(
-				environment(endpoint.origin, "kv"),
+				environment(endpoint.origin, "kv", randomUUID().replaceAll("-", "")),
 				NodeHttpClient.layerUndiciOptions({
 					connect: { ca: await readFile(caPath), servername: "localhost" },
 				}),
@@ -3197,7 +3197,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
 			if (!caPath) throw new Error("AWS Emulator CA is required");
 			const layer = Layer.mergeAll(
-				environment(endpoint.origin, "kv"),
+				environment(endpoint.origin, "kv", randomUUID().replaceAll("-", "")),
 				NodeHttpClient.layerUndiciOptions({
 					connect: { ca: await readFile(caPath), servername: "localhost" },
 				}),
