@@ -68,7 +68,7 @@ export function bindRivetWebSocketCallbacks(
 					} finally {
 						event.args[2]();
 					}
-				} else if (host.isAvailable()) {
+				} else if (host.canReceive(event.args[0])) {
 					const outcome = await callbacks.onMessage(...event.args);
 					if (outcome.tag !== "handled") host.retire();
 				}

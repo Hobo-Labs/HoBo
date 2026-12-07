@@ -232,6 +232,7 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 				activate,
 				detach,
 				connectionRef: (connection) => references.get(connection),
+				isClosing: sessions.isClosing,
 				isAvailable: available,
 				retire,
 			},
@@ -414,6 +415,11 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 		},
 		isCurrent: (peer: Wit.Connection) =>
 			available() && resolve(peer) !== undefined,
+		canReceive: (peer: Wit.Connection) => {
+			if (!available()) return false;
+			const connection = resolve(peer);
+			return connection !== undefined && !sessions.isClosing(connection);
+		},
 		retire,
 		subscribe: sessions.subscribe,
 		unsubscribe: sessions.unsubscribe,

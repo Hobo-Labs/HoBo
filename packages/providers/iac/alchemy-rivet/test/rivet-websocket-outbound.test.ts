@@ -150,3 +150,62 @@ it("retires the host when a blocked guest lets the bounded event queue overflow"
 		unblock();
 	}
 });
+
+it("drops a queued frame when the guest closes that connection", async () => {
+	let notify: ((frame: { tag: "text"; val: string }) => void) | undefined;
+	let unblock!: () => void;
+	const blocked = new Promise<void>((resolve) => {
+		unblock = resolve;
+	});
+	const host = createWebSocketWitHost({
+		scope: "queue",
+		allow: ["connect", "close"],
+		limits: {
+			connections: 2,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 2,
+			sendTimeoutMs: 1000,
+		},
+		outboundDriver: {
+			verify: () => true,
+			open: async (_endpoint, context) => {
+				notify = context.message;
+				return {
+					kind: "connected",
+					transport: {
+						send: async () => "accepted",
+						close: async () => "accepted",
+					},
+					bind: () => true,
+				};
+			},
+		},
+	});
+	const onMessage = vi.fn(async () => {
+		await blocked;
+		return { tag: "handled" } as const;
+	});
+	bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage,
+			onClose: async () => ({ tag: "handled" }),
+		},
+		{ inFlight: 2, timeoutMs: 1000 },
+	);
+	const result = await host.wit.connect("wss://example.test");
+	if (result.tag !== "connected") throw new Error("connection not established");
+	try {
+		notify?.({ tag: "text", val: "first" });
+		await vi.waitFor(() => expect(onMessage).toHaveBeenCalledTimes(1));
+		notify?.({ tag: "text", val: "queued" });
+		await host.wit.close(result.val, 1000, "done");
+	} finally {
+		unblock();
+	}
+	await vi.waitFor(() => expect(host.canReceive(result.val)).toBe(false));
+	await new Promise((resolve) => setImmediate(resolve));
+	expect(onMessage).toHaveBeenCalledTimes(1);
+});
