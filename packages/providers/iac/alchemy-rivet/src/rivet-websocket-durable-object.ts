@@ -4,6 +4,7 @@ import { types } from "node:util";
 import { DurableObject, DurableObjectState } from "@alchemy.run/rivet";
 import { PlatformDeclaration } from "@alchemy.run/rivet/DurableObject";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
+import type { BindleKvClaim } from "@hobo/runtime-core/bindle-kv-host";
 import type { BindleWebSocketAsyncComponent } from "@hobo/runtime-core/bindle-websocket-component";
 import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@hobo/runtime-core/websocket-wit-host";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
+import type { RivetDurableObjectKvOptions } from "./rivet-durable-object-kv.js";
 import {
 	captureRivetWebSocketKvGraph,
 	startRivetWebSocketKvActivation,
@@ -30,6 +32,18 @@ import {
 } from "./rivet-websocket-durable-handlers.js";
 
 type Host = ReturnType<typeof createWebSocketWitHost>;
+export interface RivetWebSocketKvBinding {
+	readonly resourceName: string;
+	readonly allow: readonly string[];
+	readonly namespace: string;
+	readonly verify: (claim: BindleKvClaim) => boolean;
+	readonly storageOptions: RivetDurableObjectKvOptions;
+	readonly scopeLimits: {
+		readonly maxInFlight: number;
+		readonly timeoutMs: number;
+		readonly verify: (claim: BindleKvClaim) => boolean;
+	};
+}
 interface NativeWebSocketIdentity {
 	readonly kind: "websocket" | "websocket-kv";
 	readonly definition: BindleWebSocketDefinition;
@@ -43,14 +57,7 @@ interface NativeWebSocketIdentity {
 	readonly instantiate: object;
 	readonly pool: object;
 	readonly declaration: object;
-	readonly kv?: {
-		readonly resourceName: string;
-		readonly allow: readonly string[];
-		readonly namespace: string;
-		readonly verify: object;
-		readonly storageOptions: object;
-		readonly scopeLimits: object;
-	};
+	readonly kv?: RivetWebSocketKvBinding;
 }
 const identities = new WeakMap<object, NativeWebSocketIdentity>();
 function remember(

@@ -18,6 +18,7 @@
 		"test/rivet-websocket-durable-handlers.test.ts",
 		"test/rivet-websocket-durable-object.test.ts",
 		"test/rivet-websocket-bindle-mapper.test.ts",
-		"test/rivet-websocket-kv-activation.test.ts"
+		"test/rivet-websocket-kv-activation.test.ts",
+		"test/rivet-websocket-kv-bindle-mapper.test.ts"
 	]
 }

@@ -22,7 +22,10 @@ import {
 	isRivetAsyncResult,
 	isRivetSynchronousTrue,
 } from "./rivet-synchronous-authority.js";
-import { inspectRivetWebSocketDurableObject } from "./rivet-websocket-durable-object.js";
+import {
+	inspectRivetWebSocketDurableObject,
+	type RivetWebSocketKvBinding,
+} from "./rivet-websocket-durable-object.js";
 
 function captureResourceTypes(input: readonly string[]): readonly string[] {
 	if (
@@ -105,11 +108,11 @@ function disabledReplay(value: unknown): boolean {
 	);
 }
 
-export function createRivetWebSocketBindleMapper<
+export interface RivetWebSocketMapperOptions<
 	Entrypoint,
 	Requirements,
 	Services,
->(options: {
+> {
 	readonly object: Effect.Effect<unknown, never, Services>;
 	readonly definition: BindleForAlchemy<Entrypoint, Requirements>;
 	readonly sourceFence: AlchemySourceFence;
@@ -122,13 +125,29 @@ export function createRivetWebSocketBindleMapper<
 		readonly instantiate: object;
 		readonly pool: object;
 		readonly object: object;
+		readonly kv: RivetWebSocketKvBinding | undefined;
 	}) => boolean;
-}): AlchemyPrimitiveMapper<Entrypoint, Requirements, Services | Stack> {
+}
+
+export function createRivetWebSocketBindleMapper<
+	Entrypoint,
+	Requirements,
+	Services,
+>(
+	options: RivetWebSocketMapperOptions<Entrypoint, Requirements, Services>,
+): AlchemyPrimitiveMapper<Entrypoint, Requirements, Services | Stack> {
+	return createNativeWebSocketMapper(options, "websocket");
+}
+
+export function createNativeWebSocketMapper<Entrypoint, Requirements, Services>(
+	options: RivetWebSocketMapperOptions<Entrypoint, Requirements, Services>,
+	kind: "websocket" | "websocket-kv",
+): AlchemyPrimitiveMapper<Entrypoint, Requirements, Services | Stack> {
 	const object = options.object;
 	const identity = inspectRivetWebSocketDurableObject(object);
 	if (
 		!identity ||
-		identity.kind !== "websocket" ||
+		identity.kind !== kind ||
 		identity.id !== identity.applicationName ||
 		!Effect.isEffect(identity.declaration)
 	)
@@ -245,6 +264,7 @@ export function createRivetWebSocketBindleMapper<
 						componentDigest: identity.digest,
 						instantiate: identity.instantiate,
 						pool: identity.pool,
+						kv: identity.kv,
 						object,
 					}),
 				) &&
