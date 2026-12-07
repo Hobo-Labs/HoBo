@@ -39,14 +39,14 @@ const cached = path.join(
 	"..",
 	".tools",
 	"cue",
-	"v0.14.0",
+	"v0.18.0",
 	"cue",
 );
 
 function findCue(): string | undefined {
 	if (existsSync(cached)) return cached;
 	const probe = spawnSync("cue", ["version"], { encoding: "utf8" });
-	return probe.status === 0 && probe.stdout.includes("0.14.0")
+	return probe.status === 0 && probe.stdout.includes("0.18.0")
 		? "cue"
 		: undefined;
 }

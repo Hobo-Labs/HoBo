@@ -27,7 +27,7 @@ From the repository root with dependencies installed, run:
 bash scripts/checks/state-machine.sh .agents/skills/verify-training-config
 ```
 
-The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. The schema checks require CUE 0.14.0 on `PATH`, or `HOBO_CUE_BIN` pointing to it. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations for offline runs. Java 11+, Python, Node and the repository dependencies are required. This separate command runs seven deliberately broken scratch implementations or schemas through the full skill and reruns the restored code:
+The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. The schema checks require CUE 0.18.0 on `PATH`, or `HOBO_CUE_BIN` pointing to it. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations for offline runs. Java 11+, Python, Node and the repository dependencies are required. This separate command runs seven deliberately broken scratch implementations or schemas through the full skill and reruns the restored code:
 
 ```sh
 python3 .agents/skills/verify-training-config/mutations/full.py

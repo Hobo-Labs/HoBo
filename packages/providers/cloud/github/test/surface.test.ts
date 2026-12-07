@@ -125,7 +125,7 @@ describe("GitHub Pages traffic routing profile", () => {
 const CUE_BIN =
 	process.env.HOBO_CUE_BIN ??
 	fileURLToPath(
-		new URL("../../../../../.tools/cue/v0.14.0/cue", import.meta.url),
+		new URL("../../../../../.tools/cue/v0.18.0/cue", import.meta.url),
 	);
 
 function cueVet(definition: string, value: JsonValue | undefined): void {

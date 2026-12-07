@@ -11,7 +11,7 @@ const cue =
 		root,
 		".tools",
 		"cue",
-		"v0.14.0",
+		"v0.18.0",
 		process.platform === "win32" ? "cue.exe" : "cue",
 	);
 const schema = join(packageRoot, "data-models/provider_hostinger.cue");

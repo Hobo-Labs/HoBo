@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-export const CUE_VERSION = "v0.14.0";
+export const CUE_VERSION = "v0.18.0";
 
 function pinned(binary: string, source: string): string {
 	let version: string;

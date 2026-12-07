@@ -29,7 +29,7 @@ function resolveCueBinary(): string {
 		repoRoot,
 		".tools",
 		"cue",
-		"v0.14.0",
+		"v0.18.0",
 		process.platform === "win32" ? "cue.exe" : "cue",
 	);
 	if (existsSync(cached)) {
@@ -46,7 +46,7 @@ function resolveCueBinary(): string {
 			.trim();
 	} catch {
 		throw new Error(
-			"CUE binary not found. Run root test:schema to populate .tools/cue/v0.14.0 or install cue v0.14.0 on PATH.",
+			"CUE binary not found. Run root test:schema to populate .tools/cue/v0.18.0 or install cue v0.18.0 on PATH.",
 		);
 	}
 }

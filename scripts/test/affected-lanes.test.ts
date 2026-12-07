@@ -549,7 +549,7 @@ describe("main-gate scope", () => {
 	describe("toolchain pins", () => {
 		const TOML = [
 			"[tools]",
-			'cue = "0.14.0"',
+			'cue = "0.18.0"',
 			'betterleaks = "1.10.1"',
 			'node = "24"',
 			'pnpm = "10.33.4"',
@@ -615,7 +615,7 @@ describe("main-gate scope", () => {
 				TOML.replace('node = "24"', 'node = "26"'),
 				TOML.replace('pnpm = "10.33.4"', 'pnpm = "10.34.0"'),
 				TOML.replace('turbo = "2.11.10"', 'turbo = "2.12.0"'),
-				TOML.replace('cue = "0.14.0"', 'cue = "0.15.0"'),
+				TOML.replace('cue = "0.18.0"', 'cue = "0.15.0"'),
 			])
 				assert.equal(lanes(head).mode, "all");
 		});

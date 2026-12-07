@@ -9,9 +9,9 @@ The account and reservation fixtures exercise paid exposure and the running
 state with real CUE validation. From the repository root:
 
 ```sh
-.tools/cue/v0.14.0/cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/credit-account.json -d '#CreditAccountRecord'
-.tools/cue/v0.14.0/cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/reservation.json -d '#ReservationRecord'
-.tools/cue/v0.14.0/cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/credit-ledger-max-sequence.json -d '#CreditLedgerViewRecord'
+.tools/cue/v0.18.0/cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/credit-account.json -d '#CreditAccountRecord'
+.tools/cue/v0.18.0/cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/reservation.json -d '#ReservationRecord'
+.tools/cue/v0.18.0/cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/credit-ledger-max-sequence.json -d '#CreditLedgerViewRecord'
 ```
 
 The same commands with `fixtures/invalid` must fail: negative reserved money

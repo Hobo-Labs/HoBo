@@ -98,7 +98,7 @@ describe("Dispatcher cost routing over registered execution hosts (ADR-0071)", (
 		const cue =
 			process.env.HOBO_CUE_BIN ??
 			fileURLToPath(
-				new URL("../../../../.tools/cue/v0.14.0/cue", import.meta.url),
+				new URL("../../../../.tools/cue/v0.18.0/cue", import.meta.url),
 			);
 		const candidate = {
 			provider: GITHUB_RUNNER_PROVIDER_ID,

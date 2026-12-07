@@ -662,11 +662,11 @@ export function evaluateCiRunnerContract(
 	if (live) checks.push(checkHeadlessShell(run));
 
 	const cue = runMiseToolVersion(run, root, "cue");
-	if (cue.ok && !cue.out.includes("0.14.0")) {
+	if (cue.ok && !cue.out.includes("0.18.0")) {
 		checks.push({
 			ok: false,
 			name: "cue-version",
-			detail: `expected cue 0.14.0, got: ${cue.out}`,
+			detail: `expected cue 0.18.0, got: ${cue.out}`,
 		});
 	} else if (cue.ok) {
 		checks.push({

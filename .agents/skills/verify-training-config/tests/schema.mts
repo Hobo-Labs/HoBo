@@ -7,7 +7,7 @@ const schema = process.env.TRAINING_CONFIG_VERIFY_CUE_PATH ?? path.resolve('pack
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-training-config-cue-'));
 try {
   const version = spawnSync(cue, ['version'], { encoding: 'utf8' });
-  if (version.error || version.status !== 0 || !version.stdout.includes('cue version v0.14.0')) throw new Error('CUE 0.14.0 is required; set HOBO_CUE_BIN to its executable');
+  if (version.error || version.status !== 0 || !version.stdout.includes('cue version v0.18.0')) throw new Error('CUE 0.18.0 is required; set HOBO_CUE_BIN to its executable');
   copyFileSync(schema, path.join(scratch, 'schema.cue'));
   const run = (name, body) => {
     writeFileSync(path.join(scratch, `${name}.cue`), `package training_optimizer\n${body}\n`);

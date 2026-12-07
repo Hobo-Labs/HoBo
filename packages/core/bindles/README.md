@@ -127,7 +127,7 @@ Nameless Bindles compile as `app`. Provider pins fail with the exported stable e
 remediation text because provider selection belongs on a Yard.
 
 `pnpm --filter @hobo/bindles run test:schema` vets manifest fixtures with `HOBO_CUE_BIN`,
-the root `.tools/cue/v0.14.0/` cache populated by `pnpm run test:schema`, or `cue` on `PATH`.
+the root `.tools/cue/v0.18.0/` cache populated by `pnpm run test:schema`, or `cue` on `PATH`.
 
 ## Event architecture
 

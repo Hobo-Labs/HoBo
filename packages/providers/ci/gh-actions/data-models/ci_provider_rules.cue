@@ -7,8 +7,6 @@ import "list"
  runsOn: string & =~"^[A-Za-z0-9_.-]{1,100}$"
  provider: "github" | "blacksmith" | "depot" | "warpbuild" | "kubernetes" | "hobo-box-worker" | "local" | "dagger" | "cloudflare" | "vercel" | "azure-devops" | "agent37"
  backend?: "" | "gh-actions" | "dagger" | "cf" | "sandbox" | "ado" | "isolated-container"
- if provider == "azure-devops" {backend: "ado"}
- if provider == "agent37" {backend: "gh-actions"}
  if backend != _|_ {
   if backend == "ado" {provider: "azure-devops"}
   if backend == "sandbox" {provider: "vercel"}
@@ -19,6 +17,8 @@ import "list"
    runsOn: "hobo-isolated-worker"
   }
  }
+ if provider == "azure-devops" {backend: "ado"}
+ if provider == "agent37" {backend: "gh-actions"}
  if provider == "local" {
   backend: "gh-actions"
   runsOn: "hobo-local-host"

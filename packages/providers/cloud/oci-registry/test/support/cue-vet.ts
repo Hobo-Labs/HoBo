@@ -10,12 +10,12 @@ function cueBinary(): string {
 	if (process.env.HOBO_CUE_BIN) return process.env.HOBO_CUE_BIN;
 	let directory = dirname(fileURLToPath(import.meta.url));
 	for (;;) {
-		const candidate = join(directory, ".tools", "cue", "v0.14.0", BINARY);
+		const candidate = join(directory, ".tools", "cue", "v0.18.0", BINARY);
 		if (existsSync(candidate)) return candidate;
 		const parent = dirname(directory);
 		if (parent === directory)
 			throw new Error(
-				"pinned cue v0.14.0 not found: run scripts/dev/bootstrap.sh or set HOBO_CUE_BIN",
+				"pinned cue v0.18.0 not found: run scripts/dev/bootstrap.sh or set HOBO_CUE_BIN",
 			);
 		directory = parent;
 	}
