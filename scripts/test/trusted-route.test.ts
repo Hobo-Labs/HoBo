@@ -392,12 +392,16 @@ describe("base-controlled attestation verification", () => {
 	});
 
 	it("runs merge-group test jobs on their own relay runner without a second route ask", () => {
-		const workflow = workflowDocument(
-			readFileSync(".github/workflows/hobo-ci.yml", "utf8"),
-		);
-		const jobs = asObject(workflow.jobs);
-		for (const id of ["pr_gate_plan", "pr_gate_validation"]) {
-			const steps = asList(asObject(jobs?.[id])?.steps)?.map(asObject) ?? [];
+		const jobsOf = (path: string) =>
+			asObject(workflowDocument(readFileSync(path, "utf8")).jobs);
+		const fabric = jobsOf(".github/workflows/hobo-ci.yml");
+		const bucket = jobsOf(".github/workflows/lane-bucket.yml");
+		for (const [id, job] of [
+			["route", asObject(fabric?.route)],
+			["lane", asObject(bucket?.lane)],
+		] as const) {
+			const steps = asList(job?.steps)?.map(asObject) ?? [];
+			assert.ok(steps.length > 0, id);
 			assert.equal(
 				steps.some((step) => step?.id === "shard-route"),
 				false,
@@ -405,8 +409,12 @@ describe("base-controlled attestation verification", () => {
 			);
 		}
 		assert.equal(
-			asObject(jobs?.workspace_tests)?.["runs-on"],
-			"${{ needs.relay-workspace_tests.outputs.runner }}",
+			asObject(fabric?.lanes)?.uses,
+			"./.github/workflows/lane-bucket.yml",
+		);
+		assert.equal(
+			asObject(bucket?.lane)?.["runs-on"],
+			"${{ needs.relay-lane.outputs.runner }}",
 		);
 	});
 
