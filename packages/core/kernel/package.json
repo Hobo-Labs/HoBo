@@ -28,6 +28,10 @@
 			"types": "./dist/ports/job.d.ts",
 			"default": "./dist/ports/job.js"
 		},
+		"./sqlite": {
+			"types": "./dist/ports/sqlite.d.ts",
+			"default": "./dist/ports/sqlite.js"
+		},
 		"./notification": {
 			"types": "./dist/ports/notification.d.ts",
 			"default": "./dist/ports/notification.js"
