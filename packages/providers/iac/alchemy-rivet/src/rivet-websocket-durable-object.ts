@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns */
 import { randomUUID } from "node:crypto";
 import { types } from "node:util";
 import { DurableObject } from "@alchemy.run/rivet";
@@ -22,6 +22,50 @@ import {
 } from "./rivet-websocket-durable-handlers.js";
 
 type Host = ReturnType<typeof createWebSocketWitHost>;
+function own(value: unknown, key: string): unknown {
+	if (typeof value !== "object" || value === null || types.isProxy(value))
+		return undefined;
+	const field = Object.getOwnPropertyDescriptor(value, key);
+	return field && Object.hasOwn(field, "value") && field.enumerable
+		? field.value
+		: undefined;
+}
+function validateApplication(
+	definition: BindleWebSocketDefinition,
+	name: string,
+): void {
+	const resources = own(definition, "resources");
+	const application = own(resources, name);
+	const dependencies = own(application, "dependsOn");
+	const annotations = own(application, "annotations");
+	const edges = own(definition, "edges");
+	if (
+		!Array.isArray(dependencies) ||
+		types.isProxy(dependencies) ||
+		dependencies.length !== 0 ||
+		!Array.isArray(edges) ||
+		types.isProxy(edges) ||
+		!Array.isArray(annotations) ||
+		types.isProxy(annotations) ||
+		Object.getPrototypeOf(annotations) !== Array.prototype ||
+		annotations.length > 1 ||
+		Reflect.ownKeys(annotations).length !== annotations.length + 1
+	)
+		throw new TypeError("rivet_websocket.unsupported_application");
+	for (let index = 0; index < edges.length; index++)
+		if (own(own(edges, String(index)), "from") === name)
+			throw new TypeError("rivet_websocket.unsupported_application");
+	for (let index = 0; index < annotations.length; index++) {
+		const annotation = own(annotations, String(index));
+		const config = own(annotation, "config");
+		if (
+			own(annotation, "provider") !== "hobo" ||
+			own(annotation, "option") !== "session-replay" ||
+			own(config, "enabled") !== false
+		)
+			throw new TypeError("rivet_websocket.unsupported_application");
+	}
+}
 function captureComponent(
 	component: BindleWebSocketAsyncComponent<unknown>,
 ): BindleWebSocketAsyncComponent<unknown> {
@@ -89,6 +133,9 @@ export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 		options.definition,
 		options.applicationName,
 	);
+	validateApplication(options.definition, options.applicationName);
+	if (grant.allow.includes("connect"))
+		throw new TypeError("rivet_websocket.unsupported_connect");
 	const {
 		id,
 		main,
@@ -129,4 +176,4 @@ export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 		Effect.succeed(instance).pipe(Effect.provide(pool)),
 	);
 }
-/* oxlint-enable anti-slop/no-runtime-typeof */
+/* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns */

@@ -1159,7 +1159,9 @@ returns HTTP 426 and reports `not-upgrade` before allocating a connection.
 `createRivetWebSocketDurableObject` constructs an Alchemy Rivet Durable Object
 for a WebSocket-only component. It captures the declared Bindle grants and
 component metadata, creates a separate bounded host for each activation, and
-starts the component before serving connections. The caller supplies the
+starts the component before serving connections. Set the Bindle's session
+replay annotation to `enabled: false`; outbound `connect` and additional ports
+are rejected by this factory. The caller supplies the
 artifact verifier and must include pool activity in its pricing model. Composed
 components with additional ports use the explicit host and dispatcher APIs.
 Supply the Alchemy pool layer and export the class from `main` under the

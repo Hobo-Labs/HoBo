@@ -1,6 +1,6 @@
 import { PlatformDeclaration } from "@alchemy.run/rivet/DurableObject";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import { bindle } from "@hobo/bindles";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it, vi } from "vitest";
@@ -15,7 +15,10 @@ function options() {
 			deployCrate: () => Effect.void,
 		}),
 		definition: bindle("chat", (b) => ({
-			websocket: b.websocket().allow("accept"),
+			websocket: b
+				.websocket()
+				.allow("accept")
+				.with(sessionReplay({ enabled: false })),
 		})),
 		applicationName: "websocket",
 		limits: {
@@ -68,4 +71,64 @@ it("rejects proxy-backed component metadata without reading it", () => {
 		"rivet_websocket.invalid_component",
 	);
 	expect(get).not.toHaveBeenCalled();
+});
+
+it("rejects unsupported replay, outbound connections, and additional ports", () => {
+	const input = options();
+	expect(() =>
+		createRivetWebSocketDurableObject({
+			...input,
+			definition: bindle("chat", (b) => ({
+				websocket: b.websocket().allow("accept"),
+			})),
+		}),
+	).toThrow("rivet_websocket.unsupported_application");
+	expect(() =>
+		createRivetWebSocketDurableObject({
+			...input,
+			definition: bindle("chat", (b) => ({
+				websocket: b
+					.websocket()
+					.allow("connect")
+					.with(sessionReplay({ enabled: false })),
+			})),
+		}),
+	).toThrow("rivet_websocket.unsupported_connect");
+	expect(() =>
+		createRivetWebSocketDurableObject({
+			...input,
+			definition: bindle("chat", (b) => {
+				const store = b.kv();
+				return {
+					store,
+					websocket: b
+						.websocket()
+						.allow("accept")
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(store),
+				};
+			}),
+		}),
+	).toThrow("rivet_websocket.unsupported_application");
+});
+
+it("rejects an accessor in the replay declaration without executing it", () => {
+	const input = options();
+	const getter = vi.fn(() => false);
+	const config = Object.defineProperty({}, "enabled", {
+		enumerable: true,
+		get: getter,
+	});
+	const websocket = {
+		...input.definition.resources.websocket,
+		annotations: [{ provider: "hobo", option: "session-replay", config }],
+	};
+	const definition = {
+		...input.definition,
+		resources: { ...input.definition.resources, websocket },
+	};
+	expect(() =>
+		createRivetWebSocketDurableObject({ ...input, definition }),
+	).toThrow("rivet_websocket.unsupported_application");
+	expect(getter).not.toHaveBeenCalled();
 });
