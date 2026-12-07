@@ -40,7 +40,7 @@ const RELEASE_BUILD_INPUTS = [
 	"mise.lock",
 	"deploy/release/images/hobo-runtime/",
 	"scripts/release/build-release-runtime-image.mts",
-	"scripts/release/bundle-release-app.mts",
+	"scripts/release/bundle-workspace-app.mts",
 ] as const;
 
 const EXTRA_INPUTS = new Map<string, readonly string[]>([
