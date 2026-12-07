@@ -53,7 +53,7 @@ jobs:
     needs: relay-actions-lock
     name: actions lock
     if: ${{ !cancelled() && needs.relay-actions-lock.result != 'skipped' }}
-    runs-on: ${{ needs.relay-actions-lock.result == 'success' && needs.relay-actions-lock.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-actions-lock.result == 'success' && needs.relay-actions-lock.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
