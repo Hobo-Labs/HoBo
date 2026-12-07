@@ -21,6 +21,7 @@ on:
       - "mise.lock"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "patches/**"
       - "pnpm-workspace.yaml"
       - "tsconfig.base.json"
       - "turbo.json"
@@ -100,6 +101,7 @@ on:
       - "mise.lock"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "patches/**"
       - "pnpm-workspace.yaml"
       - "tsconfig.base.json"
       - "turbo.json"
@@ -205,8 +207,8 @@ env:
     media
     examples
     tools/pins
-    patches
     .mise/locks
+    patches
     mise.toml
     mise.lock
     package.json
@@ -227,8 +229,8 @@ env:
     examples
     media
     tools/pins
-    patches
     .mise/locks
+    patches
     mise.toml
     mise.lock
     package.json

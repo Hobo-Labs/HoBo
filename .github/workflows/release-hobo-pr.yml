@@ -26,8 +26,8 @@ env:
     media
     examples
     tools/pins
-    patches
     .mise/locks
+    patches
     mise.toml
     mise.lock
     package.json

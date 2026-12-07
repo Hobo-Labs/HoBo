@@ -28,12 +28,12 @@ env:
     apps
     tools
     tools/pins
-    patches
     external
     package.json
     pnpm-lock.yaml
     pnpm-workspace.yaml
     .mise/locks
+    patches
     mise.toml
     mise.lock
 
