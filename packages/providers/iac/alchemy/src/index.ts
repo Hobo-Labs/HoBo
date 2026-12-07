@@ -27,10 +27,8 @@ import {
 	type AlchemyCompositeObservation,
 	AlchemyIacError,
 	captureAlchemyInspection,
-	captureAlchemyReinspection,
 	digestData,
 	type inspectAlchemyPlan,
-	type reinspectAlchemyPlan,
 	verifyCompositeEnvironment,
 } from "./plan.js";
 import type {
@@ -1704,16 +1702,6 @@ export function createAlchemyIacProvider<
 			"the Alchemy plan could not be safely inspected",
 		);
 	};
-	const reinspectSafely = (
-		plan: Parameters<typeof reinspectAlchemyPlan>[0],
-	) => {
-		const result = captureAlchemyReinspection(plan, target, composite);
-		if (result.ok) return result.value;
-		throw new AlchemyIacError(
-			result.code,
-			"the Alchemy plan could not be safely inspected",
-		);
-	};
 	const route = captureRoutePort(options.route);
 	const financial = captureFinancialPort(options.financial);
 	const resolveRoute = options.resolveRoute;
@@ -2162,7 +2150,7 @@ export function createAlchemyIacProvider<
 								"persisted Alchemy state changed during planning",
 							),
 						};
-					if (reinspectSafely(plan) !== inspected.digest)
+					if (inspectSafely(plan).digest !== inspected.digest)
 						return {
 							ok: false as const,
 							error: new AlchemyIacError(
@@ -2203,6 +2191,15 @@ export function createAlchemyIacProvider<
 			);
 		}
 		if (deadlineExpired(deadline)) throw deadlineError(deadline);
+		const sourceAuthorized = result.inspected.revalidateSources();
+		if (deadlineExpired(deadline)) throw deadlineError(deadline);
+		if (!sourceAuthorized)
+			throw new AlchemyIacError(
+				result.inspected.hasSourceClaims
+					? "SOURCE_FENCE_UNVERIFIED"
+					: "COMPOSITE_PLAN_UNVERIFIED",
+				"host authorization changed during pricing assessment",
+			);
 		if (!fenceMapHas(previews, key) && fenceMapSize(previews) >= 128)
 			throw new AlchemyIacError(
 				"PREVIEW_LIMIT",
@@ -2785,7 +2782,7 @@ export function createAlchemyIacProvider<
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					try {
-						if (reinspectSafely(plan) !== inspected.digest) {
+						if (inspectSafely(plan).digest !== inspected.digest) {
 							yield* Effect.promise(() => markUncertain(claimedReservationId));
 							return {
 								error: new AlchemyIacError(
