@@ -20,6 +20,7 @@ type Token =
 	| { readonly kind: "string"; readonly value: string }
 	| { readonly kind: "number"; readonly value: number }
 	| { readonly kind: "word"; readonly value: string }
+	| { readonly kind: "property"; readonly value: string }
 	| { readonly kind: "op"; readonly value: string };
 
 const OPERATORS = [
@@ -86,6 +87,12 @@ function tokenize(source: string): Token[] {
 		if (word) {
 			tokens.push({ kind: "word", value: word[0] });
 			at += word[0].length;
+			continue;
+		}
+		const property = /^\.([A-Za-z_][\w-]*)/u.exec(rest);
+		if (property) {
+			tokens.push({ kind: "property", value: property[1] ?? "" });
+			at += property[0].length;
 			continue;
 		}
 		throw new Error(`cannot read ${rest.slice(0, 20)} in ${source}`);
@@ -161,13 +168,22 @@ export function parseExpression(source: string): Expression {
 				node = { kind: "call", name: token.value.toLowerCase(), args };
 			} else node = { kind: "context", path: token.value };
 		} else throw new Error(`unexpected ${String(token.value)} in ${source}`);
-		while (peek()?.value === "[") {
-			take("[");
-			const key = or();
-			take("]");
-			node = { kind: "index", target: node, key };
+		for (;;) {
+			const next = peek();
+			if (next?.kind === "property") {
+				take();
+				node = {
+					kind: "index",
+					target: node,
+					key: { kind: "literal", value: next.value },
+				};
+			} else if (next?.kind === "op" && next.value === "[") {
+				take("[");
+				const key = or();
+				take("]");
+				node = { kind: "index", target: node, key };
+			} else return node;
 		}
-		return node;
 	};
 	const comparison = binary(primary, ["==", "!=", "<", ">", "<=", ">="]);
 	const and = binary(comparison, ["&&"]);
@@ -208,7 +224,9 @@ export function evaluate(
 			const target = evaluate(node.target, read);
 			const key = evaluate(node.key, read);
 			const position = asNumber(key);
-			return position === undefined ? undefined : asList(target)?.[position];
+			if (position !== undefined) return asList(target)?.[position];
+			const property = asText(key);
+			return property === undefined ? undefined : asObject(target)?.[property];
 		}
 		case "binary": {
 			const left = evaluate(node.left, read);
@@ -343,7 +361,7 @@ export function workflowJobs(
 		return {
 			workflow,
 			id,
-			name: asText(job.name) ?? id,
+			name: (asText(job.name) ?? id).replace(WRAPPED, "").trim(),
 			ifSource: scalarText(job.if),
 			runsOn: runsOnTemplates(job["runs-on"]),
 			runsOnIsList: asText(job["runs-on"]) === undefined,
@@ -376,6 +394,7 @@ export function triggersOn(text: string, event: string): boolean {
 export type Scenario = Readonly<{
 	github: Readonly<Record<string, ExpressionValue>>;
 	labels: readonly string[];
+	outputs?: Readonly<Record<string, readonly ExpressionValue[]>>;
 	jobResults: readonly string[];
 	opaque: readonly ExpressionValue[];
 }>;
@@ -388,6 +407,8 @@ function domainFor(
 	labelPaths: ReadonlySet<string>,
 ): readonly ExpressionValue[] {
 	if (path in scenario.github) return [scenario.github[path] ?? null];
+	const output = scenario.outputs?.[path];
+	if (output !== undefined) return output;
 	if (path.startsWith("github.event.") || path.startsWith("inputs."))
 		return [null];
 	if (/^needs\.[\w-]+\.result$/u.test(path)) return scenario.jobResults;
@@ -543,11 +564,41 @@ export type LabelOutcome = Readonly<{
 	labels: readonly string[];
 }>;
 
-export function jobOutcomes(
+function withSkippedNeeds(
 	job: MergeGroupJob,
 	jobs: ReadonlyMap<string, MergeGroupJob>,
 	scenario: Scenario,
+): Scenario {
+	const skipped = job.needs.filter((id) => {
+		const needed = jobs.get(id);
+		if (needed === undefined) return false;
+		const condition =
+			needed.ifSource === undefined
+				? undefined
+				: parseExpression(conditionSource(needed.ifSource));
+		const unmodelled = (condition ? contextPaths(condition) : []).some(
+			(path) => path.startsWith("github.event.") || path.startsWith("inputs."),
+		);
+		return !unmodelled && jobOutcomes(needed, jobs, scenario).length === 0;
+	});
+	if (skipped.length === 0) return scenario;
+	return {
+		...scenario,
+		outputs: {
+			...scenario.outputs,
+			...Object.fromEntries(
+				skipped.map((id) => [`needs.${id}.result`, ["skipped"]]),
+			),
+		},
+	};
+}
+
+export function jobOutcomes(
+	job: MergeGroupJob,
+	jobs: ReadonlyMap<string, MergeGroupJob>,
+	given: Scenario,
 ): readonly LabelOutcome[] {
+	const scenario = withSkippedNeeds(job, jobs, given);
 	const condition =
 		job.ifSource === undefined
 			? undefined
