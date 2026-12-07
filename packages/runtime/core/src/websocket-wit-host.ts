@@ -6,7 +6,9 @@ import {
 } from "./bindle-async-component.js";
 import {
 	type BindleResourceGraph,
+	type BindleWebSocketDefinition,
 	compileBindleWebSocketGrant,
+	compileBindleWebSocketDefinitionGrant,
 } from "./bindle-websocket-grants.js";
 import {
 	createWebSocketSessions,
@@ -48,6 +50,17 @@ export function createBindleWebSocketWitHost(
 	options: Omit<WebSocketWitHostOptions, "allow">,
 ) {
 	const grant = compileBindleWebSocketGrant(graph);
+	return createWebSocketWitHost({ ...options, allow: grant.allow });
+}
+export function createBindleWebSocketWitHostForDefinition(
+	definition: BindleWebSocketDefinition,
+	applicationName: string,
+	options: Omit<WebSocketWitHostOptions, "allow">,
+) {
+	const grant = compileBindleWebSocketDefinitionGrant(
+		definition,
+		applicationName,
+	);
 	return createWebSocketWitHost({ ...options, allow: grant.allow });
 }
 function sendOutcome(outcome: WebSocketSendOutcome): Wit.SendOutcome {

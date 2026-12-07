@@ -52,6 +52,11 @@ export interface BindleResourceGraph {
 	readonly edges: readonly { readonly from: string; readonly to: string }[];
 }
 export type BindleQueueGraph = BindleResourceGraph;
+export interface BindleWebSocketDefinition {
+	readonly name: string;
+	readonly resources: BindleResourceGraph["resources"];
+	readonly edges: BindleResourceGraph["edges"];
+}
 
 const apply = Reflect.apply;
 const define = Object.defineProperty;
@@ -251,6 +256,23 @@ export function compileBindleWebSocketGrant(
 			append(allow, operation);
 		}
 		return freeze({ resourceName: applicationName, allow: freeze(allow) });
+	} catch {
+		throw new TypeError("bindle_websocket.invalid_binding");
+	}
+}
+
+export function compileBindleWebSocketDefinitionGrant(
+	definition: BindleWebSocketDefinition,
+	applicationName: string,
+): BindleWebSocketGrant {
+	try {
+		const input = record(definition);
+		return compileBindleWebSocketGrant({
+			bindleName: name(field(input, "name")),
+			applicationName: name(applicationName),
+			resources: field(input, "resources") as BindleResourceGraph["resources"],
+			edges: field(input, "edges") as BindleResourceGraph["edges"],
+		});
 	} catch {
 		throw new TypeError("bindle_websocket.invalid_binding");
 	}

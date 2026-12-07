@@ -4,8 +4,9 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DurableObject } from "@alchemy.run/rivet";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import * as Effect from "effect/Effect";
-import { createBindleWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
+import { createBindleWebSocketWitHostForDefinition } from "@hobo/runtime-core/websocket-wit-host";
 import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
 import { bindRivetWebSocketCallbacks } from "../../src/rivet-websocket-component.js";
 
@@ -21,20 +22,15 @@ const { instantiate } = await import(
 	pathToFileURL(join(componentDirectory, "guest.js")).href
 );
 const instance = Effect.promise(async () => {
-	const host = createBindleWebSocketWitHost(
-		{
-			bindleName: "chat",
-			applicationName: "websocket",
-			resources: {
-				websocket: {
-					kind: "websocket",
-					name: "websocket",
-					declaredAllow: ["accept", "send", "subscribe", "broadcast"],
-					dependsOn: [],
-				},
-			},
-			edges: [],
-		},
+	const definition = bindle("chat", (b) => ({
+		websocket: b
+			.websocket()
+			.allow("accept", "send", "subscribe", "broadcast")
+			.with(sessionReplay({ enabled: false })),
+	}));
+	const host = createBindleWebSocketWitHostForDefinition(
+		definition,
+		"websocket",
 		{
 			scope: "local-activation",
 			limits: {

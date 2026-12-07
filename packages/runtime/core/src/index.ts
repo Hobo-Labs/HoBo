@@ -62,6 +62,7 @@ export {
 export {
 	createWebSocketWitHost,
 	createBindleWebSocketWitHost,
+	createBindleWebSocketWitHostForDefinition,
 	type WebSocketWitHost,
 	type WebSocketWitHostOptions,
 	type WebSocketWitOperation,

@@ -4241,6 +4241,9 @@ importers:
       '@alchemy.run/rivet':
         specifier: 2.0.0-beta.87
         version: 2.0.0-beta.87(ae7fe52d9f7914984027e077cc362307)
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../../core/bindles
       '@types/node':
         specifier: ^24.13.2
         version: 24.13.2

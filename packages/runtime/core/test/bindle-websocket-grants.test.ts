@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { compileBindleWebSocketGrant } from "../src/bindle-websocket-grants.js";
-import { createBindleWebSocketWitHost } from "../src/websocket-wit-host.js";
+import {
+	createBindleWebSocketWitHost,
+	createBindleWebSocketWitHostForDefinition,
+} from "../src/websocket-wit-host.js";
 
 function graph(allow: string[] = ["accept", "send", "broadcast", "subscribe"]) {
 	return {
@@ -45,6 +48,50 @@ describe("WebSocket Bindle grants", () => {
 		input.resources.room.declaredAllow.push("send");
 		expect(host.hasGrant("accept")).toBe(true);
 		expect(host.hasGrant("send")).toBe(false);
+	});
+	it("reads grants from the SDK Bindle definition", () => {
+		const source = graph(["accept", "send"]);
+		const definition = {
+			name: source.bindleName,
+			resources: source.resources,
+			edges: source.edges,
+		};
+		const scope = createBindleWebSocketWitHostForDefinition(
+			definition,
+			"room",
+			{
+				scope: "activation",
+				limits: {
+					connections: 1,
+					topicsPerConnection: 1,
+					frameBytes: 64,
+					inFlight: 1,
+					sendTimeoutMs: 100,
+				},
+			},
+		);
+		expect(scope.hasGrant("accept")).toBe(true);
+		expect(scope.hasGrant("broadcast")).toBe(false);
+		let invoked = false;
+		Object.defineProperty(definition, "resources", {
+			get() {
+				invoked = true;
+				return source.resources;
+			},
+		});
+		expect(() =>
+			createBindleWebSocketWitHostForDefinition(definition, "room", {
+				scope: "activation",
+				limits: {
+					connections: 1,
+					topicsPerConnection: 1,
+					frameBytes: 64,
+					inFlight: 1,
+					sendTimeoutMs: 100,
+				},
+			}),
+		).toThrow("bindle_websocket.invalid_binding");
+		expect(invoked).toBe(false);
 	});
 	it("preserves every subset of the five SDK operations", () => {
 		const operations = [
