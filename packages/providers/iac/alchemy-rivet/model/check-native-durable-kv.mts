@@ -200,6 +200,59 @@ try {
 			witness,
 			"NativeWebSocketMapping",
 		);
+	const shared = readFileSync(
+		join(root, "NativeWebSocketKvMapping.tla"),
+		"utf8",
+	);
+	const sharedConfig = readFileSync(
+		join(root, "NativeWebSocketKvMapping.cfg"),
+		"utf8",
+	);
+	check(
+		"NativeWebSocketKvMapping",
+		shared,
+		sharedConfig,
+		undefined,
+		"NativeWebSocketKvMapping",
+	);
+	for (const [name, before, after, invariant] of [
+		[
+			"ForeignObject",
+			String.raw`socketObject' = storeObject`,
+			String.raw`socketObject' = 2`,
+			"OneObject",
+		],
+		[
+			"Revoked",
+			String.raw`/\ storeMapped /\ ~socketMapped /\ valid /\ dependency /\ grants`,
+			String.raw`/\ storeMapped /\ ~socketMapped /\ dependency /\ grants`,
+			"VerifiedSocket",
+		],
+		[
+			"MissingDependency",
+			String.raw`/\ storeMapped /\ ~socketMapped /\ valid /\ dependency /\ grants`,
+			String.raw`/\ storeMapped /\ ~socketMapped /\ valid /\ grants`,
+			"VerifiedSocket",
+		],
+	] as const) {
+		if (shared.split(before).length !== 2)
+			throw new Error("shared mapping mutation target changed");
+		check(
+			`NativeWebSocketKv${name}`,
+			shared.replace(before, after),
+			sharedConfig,
+			invariant,
+			"NativeWebSocketKvMapping",
+		);
+	}
+	for (const witness of ["WitnessShared", "WitnessRevokedBeforeSocket"])
+		check(
+			`NativeWebSocketKv${witness}`,
+			shared,
+			`${sharedConfig}\nINVARIANT ${witness}\n`,
+			witness,
+			"NativeWebSocketKvMapping",
+		);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }
