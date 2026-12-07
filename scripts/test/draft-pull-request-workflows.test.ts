@@ -11,11 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-	ALLOWLISTED_EXTRA_PULL_REQUEST_TYPES,
 	CANONICAL_ENTRY_JOB_DRAFT_IF,
 	draftGateEntryJobs,
 	gateRelayIf,
 	gateRelayRunsOn,
+	HOSTED_RELAY_LABELS,
 	jobLevelIfHasRequiredDraftGate,
 	type LintActionsResult,
 	lintActionsRepository,
@@ -58,7 +58,7 @@ function relayedJob({
 	const gate = /\balways\(\)/.test(condition ?? "");
 	const jobIf = gate ? gateRelayIf(relay) : relayIf(relay);
 	const runsOn = gate ? gateRelayRunsOn(relay) : relayRunsOn(relay);
-	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n    with:\n      os: linux\n  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
+	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n    with:\n${HOSTED_RELAY_LABELS.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
 }
 
 const routeSteps =
@@ -295,38 +295,38 @@ describe("draft pull request CI policy", () => {
 		);
 		assert.match(
 			block,
-			/\[ "\$\{ROUTE_RESULT:-\}" = "success" \] \|\| return 1/u,
+			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]$/mu,
 		);
+		assert.match(
+			block,
+			/\[ "\$ROUTE_RESULT" = "success" \] \|\| \{[^}]*exit 1; \}/u,
+		);
+		for (const [planned, result] of [
+			["LANES_ANY", "LANES_RESULT"],
+			["PRIVILEGED_ANY", "PRIVILEGED_RESULT"],
+		])
+			assert.ok(
+				block.includes(
+					`case "$${planned}:$${result}" in\n            true:success|false:skipped) ;;\n            *) echo`,
+				),
+				`${planned} must be planned-and-green or unplanned-and-skipped`,
+			);
 	});
 
-	it("allows labeled only on the examples E2E workflow for ready label-gated lanes", () => {
-		assert.deepEqual(
-			ALLOWLISTED_EXTRA_PULL_REQUEST_TYPES.get("examples-e2e.yml"),
-			["labeled"],
-		);
+	it("keeps the label-gated examples E2E fixture out of pull request and merge queue CI", () => {
 		const text = readFileSync(join(workflowDir, "examples-e2e.yml"), "utf8");
-		assert.match(text, /ready_for_review, labeled/);
-		assert.equal(
-			jobLevelIfHasRequiredDraftGate(
-				"examples-e2e.yml",
-				"relay-hello-bindle-fixture",
-				jobBlockFromText(text, "relay-hello-bindle-fixture"),
+		assert.doesNotMatch(text, /^\s*(?:pull_request|merge_group):/mu);
+		assert.doesNotMatch(
+			readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8"),
+			/^\s+types: \[[^\]]*\blabeled\b/mu,
+		);
+		const lane = JSON.parse(
+			readFileSync(
+				join(repoRoot, "scripts", "ci", "lanes", "examples-hello-bindle.json"),
+				"utf8",
 			),
-			true,
 		);
-		const quarantine = jobBlockFromText(
-			text,
-			"relay-hello-bindle-fixture-quarantine",
-		);
-		assert.equal(
-			jobLevelIfHasRequiredDraftGate(
-				"examples-e2e.yml",
-				"relay-hello-bindle-fixture-quarantine",
-				quarantine,
-			),
-			true,
-		);
-		assert.match(quarantine.join("\n"), /hobo\/e2e-quarantine/);
+		assert.deepEqual(lane.events, []);
 	});
 
 	it("rejects a pull_request.types list that still listens on labeled", async () => {
@@ -345,9 +345,6 @@ describe("draft pull request CI policy", () => {
 	it("does not start always-running aggregate jobs on drafts", () => {
 		for (const [file, id, queue] of [
 			["hobo-ci.yml", "pr-gate", true],
-			["release-hobo-pr.yml", "release-integration-gate", true],
-			["release-hobo.yml", "release-pr-gate", true],
-			["release-hobo.yml", "release-integration-measure-gate", false],
 		] as const) {
 			const text = readFileSync(join(workflowDir, file), "utf8");
 			const block = jobBlockFromText(text, `relay-${id}`);
@@ -427,18 +424,17 @@ describe("draft pull request CI policy", () => {
 	});
 
 	it("lists every workflow that listens on pull_request", () => {
-		assert.deepEqual(workflowsWithPullRequest(), [
-			"actions-lock.yml",
-			"dev-env-smoke.yml",
-			"examples-e2e.yml",
-			"fleet-enrollment.yml",
-			"hobo-ci.yml",
-			"pricing-ci.yml",
-			"release-hobo-pr.yml",
-			"release-hobo.yml",
-			"release-pricing.yml",
-			"release-ts-autocode.yml",
-		]);
+		assert.deepEqual(workflowsWithPullRequest(), ["hobo-ci.yml"]);
+		assert.deepEqual(
+			readdirSync(workflowDir)
+				.filter((name) => /\.ya?ml$/i.test(name))
+				.filter((name) =>
+					/^\s*merge_group:/m.test(
+						readFileSync(join(workflowDir, name), "utf8"),
+					),
+				),
+			["hobo-ci.yml"],
+		);
 	});
 
 	it("requires ready_for_review and the job-level draft gate on each entry job", () => {
