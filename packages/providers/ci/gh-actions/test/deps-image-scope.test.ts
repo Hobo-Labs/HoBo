@@ -207,8 +207,14 @@ describe("CI deps image push scope", () => {
 	it("builds the PR deps image on a GitHub-hosted Docker runner without promoting it", () => {
 		expect(relayRequest(true)).toEqual({ github: "ubuntu-latest" });
 		expect(bucketRelay.with).toEqual({
-			os: "${{ inputs.relay-os }}",
-			github: "${{ inputs.relay-github }}",
+			blacksmith:
+				"${{ inputs.relay-os && 'blacksmith-2vcpu-ubuntu-2404' || '' }}",
+			depot: "${{ inputs.relay-os && 'depot-ubuntu-24.04' || '' }}",
+			starsling: "${{ inputs.relay-os && 'starsling-ubuntu-24.04-2' || '' }}",
+			latchkey: "${{ inputs.relay-os && 'latchkey-small' || '' }}",
+			groundbox: "${{ inputs.relay-os && 'groundbox-2vcpu' || '' }}",
+			github:
+				"${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
 		});
 		for (const caller of [lanesJob, privilegedLanesJob])
 			expect(caller.with["relay-github"]).toMatch(
