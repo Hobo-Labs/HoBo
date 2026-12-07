@@ -52,6 +52,11 @@ it.each([
 			`${original}\nworld bridge-test { import store; export run: async func() -> string; }\n`,
 		);
 		const interfaceName = scenario.interfaceName;
+		const maxBody = new Uint8Array(20_480).fill(37);
+		const maxDigest = `sha256:${createHash("sha256").update(maxBody).digest("hex")}`;
+		const oversizedDigest = `sha256:${createHash("sha256")
+			.update(new Uint8Array(20_481))
+			.digest("hex")}`;
 		const guest =
 			scenario.kind === "kv"
 				? `import { get, set } from '${interfaceName}';
@@ -60,11 +65,16 @@ export async function run() {
  const denied = await get('component-key');
  return written.tag + ':' + denied.tag + ':' + denied.val;
 }`
-				: `import { read, delete as remove } from '${interfaceName}';
+				: `import { read, write, delete as remove } from '${interfaceName}';
 export async function run() {
  const value = await read('component-object');
  const denied = await remove('component-object');
- return value.tag + ':' + value.val.body[0] + ':' + denied.tag + ':' + denied.val;
+ const maximum = { name:'component-maximum', contentType:'application/octet-stream', digest:'${maxDigest}', size:20480n, body:new Uint8Array(20480).fill(37) };
+ const maxWritten = await write(maximum);
+ const maxRead = await read(maximum.name);
+ const oversized = { name:'component-oversized', contentType:'application/octet-stream', digest:'${oversizedDigest}', size:20481n, body:new Uint8Array(20481) };
+ const rejected = await write(oversized);
+ return value.tag + ':' + value.val.body[0] + ':' + denied.tag + ':' + denied.val + ':' + maxWritten.tag + ':' + maxRead.tag + ':' + maxRead.val.body.length + ':' + maxRead.val.body[20479] + ':' + rejected.tag + ':' + rejected.val;
 }`;
 		const built = await componentize({
 			witPath,
@@ -194,7 +204,7 @@ export async function run() {
 							}
 						: {
 								r2Buckets: { HOBO_R2_BUCKET: "bucket" },
-								bindings: { HOBO_R2_ALLOW: "read" },
+								bindings: { HOBO_R2_ALLOW: "read,write" },
 							}),
 				},
 			],
@@ -212,7 +222,7 @@ export async function run() {
 			expect(await response.text()).toBe(
 				scenario.kind === "kv"
 					? "ok:denied:forbidden"
-					: "ok:4:denied:forbidden",
+					: "ok:4:denied:forbidden:ok:ok:20480:37:denied:invalid-argument",
 			);
 			if (scenario.kind === "kv") {
 				const namespace = await workerd.getKVNamespace(
@@ -228,6 +238,10 @@ export async function run() {
 			} else {
 				const bucket = await workerd.getR2Bucket("HOBO_R2_BUCKET", "proxy");
 				expect(await bucket.head("component-object")).not.toBeNull();
+				const maximum = await bucket.get("component-maximum");
+				if (!maximum) throw new Error("maximum-sized object was not persisted");
+				expect(new Uint8Array(await maximum.arrayBuffer())).toEqual(maxBody);
+				expect(await bucket.head("component-oversized")).toBeNull();
 			}
 		} finally {
 			await workerd.dispose();

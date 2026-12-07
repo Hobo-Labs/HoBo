@@ -324,6 +324,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-scope.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-startup.mts
+          node --experimental-strip-types packages/runtime/core/model/check-messaging-scope-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-storage-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-bucket-objects.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts
