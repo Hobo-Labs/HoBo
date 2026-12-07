@@ -662,7 +662,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			const relay = `relay-${(lines[start] ?? "").trim().slice(0, -1)}`;
 			if (
 				runsOn ===
-				`\${{ needs.${relay}.result == 'success' && needs.${relay}.outputs.runner || 'ubuntu-24.04' }}`
+				`\${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.${relay}.result == 'success' && needs.${relay}.outputs.runner || 'ubuntu-24.04' }}`
 			) {
 				assert.match(
 					block,
@@ -677,7 +677,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				(file === "release-hobo-pr.yml" &&
 					lines[start] === "  release-integration:")
 			) {
-				assert.equal(runsOn, "ubuntu-24.04", `${file}:${lines[start]}`);
+				assert.equal(
+					runsOn,
+					file === "release-hobo-pr.yml" ? "ubuntu-26.04" : "ubuntu-24.04",
+					`${file}:${lines[start]}`,
+				);
 				continue;
 			}
 			// release-hobo-cli builds the CLI release-npm runs with its OIDC token.
@@ -735,7 +739,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			if ((lines[start] ?? "") === "  route:") {
 				assert.equal(
 					runsOn,
-					file === "hobo-ci.yml" ? "ubuntu-slim" : "ubuntu-24.04",
+					file === "hobo-ci.yml"
+						? "ubuntu-slim"
+						: file === "release-hobo.yml"
+							? "ubuntu-26.04"
+							: "ubuntu-24.04",
 					`${file}: route`,
 				);
 				assert.match(
@@ -747,7 +755,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			// A required gate runs no action on GitHub-hosted too. `always()` is for
 			// PR gates that still summarize upstream jobs; `!cancelled()` is for
 			// release train gates that must drop when the run is cancelled.
-			if (runsOn === "ubuntu-24.04" || runsOn === "ubuntu-slim") {
+			if (
+				runsOn === "ubuntu-24.04" ||
+				runsOn === "ubuntu-26.04" ||
+				runsOn === "ubuntu-slim"
+			) {
 				assert.match(
 					condition,
 					/always\(\)|!cancelled\(\)/,

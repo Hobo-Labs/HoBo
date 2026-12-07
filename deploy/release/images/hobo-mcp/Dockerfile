@@ -8,6 +8,7 @@ ARG HOBO_RELEASE_REVISION=local
 FROM ${HOBO_CLI_CANDIDATE} AS cli
 
 FROM ${HOBO_TOOLCHAIN_IMAGE}
+ENV NODE_COMPILE_CACHE=/home/hobo/app/.node-compile-cache NODE_COMPILE_CACHE_PORTABLE=1
 ENV NODE_ENV=production HOBO_HOME=/home/hobo/.hobo
 WORKDIR /home/hobo
 USER root

@@ -239,7 +239,7 @@ jobs:
     name: Alchemy AWS simulator and budget routing
     needs: [relay-aws-emulator, route]
     if: ${{ !cancelled() && needs.relay-aws-emulator.result != 'skipped' }}
-    runs-on: ${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -256,6 +256,7 @@ jobs:
         run: |
           pnpm exec turbo run build \
             --filter=@hobo/yard-aws \
+            --filter=@hobo/yard-cloudflare \
             --filter=@hobo/economics-pricing \
             --filter=@hobo/economics-broker \
             --filter=@hobo/economics-dispatcher \
@@ -263,6 +264,10 @@ jobs:
             --concurrency=1
       - name: Exercise mapped resources and budget routing in AWS emulators
         run: pnpm --filter @hobo/yard-aws run test:aws-emulator
+      - name: Exercise Cloudflare R2 component bindings in workerd
+        run: |
+          pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
+          pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
 
   relay-pricing-models:
     needs: route
@@ -275,7 +280,7 @@ jobs:
     name: Check bounded IaC budget, routing, grant and pricing models
     needs: [relay-pricing-models, route]
     if: ${{ !cancelled() && needs.relay-pricing-models.result != 'skipped' }}
-    runs-on: ${{ needs.relay-pricing-models.result == 'success' && needs.relay-pricing-models.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-pricing-models.result == 'success' && needs.relay-pricing-models.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -315,7 +320,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-bindle-bucket-objects.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-interface-outcome.mts
-          node --experimental-strip-types packages/providers/cloud/aws-yard/model/check-aws-s3-wit-outcome.mts
+          node --experimental-strip-types packages/runtime/core/model/check-object-wit-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-timer.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
