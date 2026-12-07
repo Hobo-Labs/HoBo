@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DOCKER_ROUTED_RUNS_ON } from "../checks/lint-actions.ts";
+import { relayIf, relayRunsOn } from "../checks/lint-actions.ts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -16,8 +16,8 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
 		"hobo-ci.yml:scripts-tests",
 		{
-			minutes: 40,
-			why: "Cold merge-group script shards exhausted the 15-minute package build window while still making progress; the 25-minute build and 40-minute job allow setup, tests and cleanup while remaining under the merge queue's 45-minute check timeout",
+			minutes: 75,
+			why: "RelayRunner runs the scripts tests as one unsharded job, so the four former shards' work shares one runner; the 40-minute test step and 75-minute job cover a cold install, the package build and the whole scripts suite",
 		},
 	],
 	[
@@ -30,8 +30,29 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 	[
 		"hobo-ci.yml:workspace_tests",
 		{
+			minutes: 90,
+			why: "RelayRunner runs the workspace tests as one unsharded job, so every former shard's suites share one runner; the 75-minute test step and 90-minute job cover a cold install and Turbo cache restore before the whole workspace suite",
+		},
+	],
+	[
+		"hobo-ci.yml:main_workspace_tests",
+		{
+			minutes: 90,
+			why: "RelayRunner runs the main workspace tests as one unsharded job, so every former shard's suites share one runner; the 80-minute test step and 90-minute job cover a cold install and Turbo cache restore before the whole workspace suite",
+		},
+	],
+	[
+		"release-hobo-pr.yml:release-integration",
+		{
 			minutes: 40,
-			why: "When a merge group cannot reuse its PR run it runs every shard, and on hobo-trunk pods without a warm Turbo cache the Workspace tests step ran past its 19 minutes on shards that a37 runners finish in 5 to 15; the step now has 30 minutes, and 40 for the job stays under the merge queue's 45-minute check timeout",
+			why: "RelayRunner runs the release integration suites as one unsharded job instead of four shards; the 24-minute suite step and 40-minute job cover setup, the prerequisite build and all four former shards' suites",
+		},
+	],
+	[
+		"release-hobo.yml:release-hobo-integration",
+		{
+			minutes: 40,
+			why: "RelayRunner runs the release integration suites as one unsharded job instead of four shards; the 24-minute suite step and 40-minute job cover setup, the prerequisite build and all four former shards' suites",
 		},
 	],
 	[
@@ -237,8 +258,10 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "strict-store");
 		assert.ok(job);
-		assert.match(job.block, /^ {4}needs: route$/mu);
-		assert.match(job.block, /^ {4}runs-on: .*needs\.route\.outputs\.runner/mu);
+		assert.match(job.block, /^ {4}needs: \[relay-strict-store\]$/mu);
+		assert.ok(
+			job.block.includes(`    runs-on: ${relayRunsOn("relay-strict-store")}\n`),
+		);
 		assert.equal(jobTimeoutLine(job.block), "60");
 		assert.doesNotMatch(workflow, /^ {2}merge_group:/mu);
 		assert.match(job.block, /uses: \$\/\.github\/actions\/pnpm-store/u);
@@ -252,8 +275,10 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "scorecard");
 		assert.ok(job);
-		assert.match(job.block, /^ {4}needs: route$/mu);
-		assert.match(job.block, /^ {4}runs-on: .*needs\.route\.outputs\.runner/mu);
+		assert.match(job.block, /^ {4}needs: \[relay-scorecard\]$/mu);
+		assert.ok(
+			job.block.includes(`    runs-on: ${relayRunsOn("relay-scorecard")}\n`),
+		);
 		assert.doesNotMatch(job.block, /pnpm install/u);
 		assert.match(
 			job.block,
@@ -261,28 +286,28 @@ describe("GitHub Actions job timeouts", () => {
 		);
 	});
 
-	it("routes fleet enrollment jobs through the trusted runner decision", () => {
+	it("runs fleet enrollment jobs on the runner their relay job chose", () => {
 		const workflow = readFileSync(
 			join(workflowDir, "fleet-enrollment.yml"),
 			"utf8",
 		);
 		const jobs = jobBlocks(workflow);
-		const route = jobs.find(({ id }) => id === "route");
-		assert.ok(route);
-		assert.match(route.block, /runs-on: ubuntu-24\.04/u);
-		assert.match(
-			route.block,
-			/ref: \$\{\{ steps\.routing-base\.outputs\.sha \}\}/u,
+		assert.equal(
+			jobs.find(({ id }) => id === "route"),
+			undefined,
 		);
-		assert.match(route.block, /uses: \.\/\.github\/actions\/route-runner/u);
-		for (const [id, runsOn] of [
-			["scorecard", "${{ needs.route.outputs.runner }}"],
-			["strict-store", DOCKER_ROUTED_RUNS_ON],
-		] as const) {
+		for (const id of ["scorecard", "strict-store"]) {
+			const relay = `relay-${id}`;
 			const job = jobs.find((candidate) => candidate.id === id);
-			assert.ok(job);
-			assert.match(job.block, /needs: route/u);
-			assert.ok(job.block.includes(`    runs-on: ${runsOn}\n`), id);
+			const relayJob = jobs.find((candidate) => candidate.id === relay);
+			assert.ok(job, id);
+			assert.ok(relayJob, relay);
+			assert.match(
+				relayJob.block,
+				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/mu,
+			);
+			assert.ok(job.block.includes(`    if: ${relayIf(relay)}\n`), id);
+			assert.ok(job.block.includes(`    runs-on: ${relayRunsOn(relay)}\n`), id);
 		}
 	});
 

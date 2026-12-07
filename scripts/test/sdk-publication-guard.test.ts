@@ -9,10 +9,16 @@ const workflow = readFileSync(
 	"utf8",
 );
 
-const guard =
-	workflow
-		.split("  release-npm-required:")[1]
-		?.split("  release-pages-gate:")[0] ?? "";
+function job(id: string): string {
+	const start = workflow.indexOf(`\n  ${id}:\n`);
+	assert.notEqual(start, -1, `release-hobo.yml has no ${id} job`);
+	const rest = workflow.slice(start + 1);
+	const next = rest.slice(1).search(/\n {2}[a-z0-9_-]+:\n/u);
+	return next === -1 ? rest : rest.slice(0, next + 1);
+}
+
+const guard = job("release-npm-required");
+const guardRelay = job("relay-release-npm-required");
 const script = guard.split("        run: |\n")[1] ?? "";
 const met = Array.from({ length: 8 }, () => "success").join(" ");
 
@@ -24,16 +30,26 @@ function runGuard(env: Record<string, string>) {
 }
 
 test("the SDK publication gate runs for every train that would publish npm", () => {
-	assert.match(guard, /needs\.release-main-train-gate\.outputs\.run == 'true'/);
-	assert.match(guard, /startsWith\(github\.ref, 'refs\/tags\/sdk-v'\)/);
 	assert.match(
-		guard,
+		guardRelay,
+		/needs\.release-main-train-gate\.outputs\.run == 'true'/,
+	);
+	assert.match(guardRelay, /startsWith\(github\.ref, 'refs\/tags\/sdk-v'\)/);
+	assert.match(
+		guardRelay,
 		/github\.event_name == 'workflow_dispatch' && inputs\.push_images/,
 	);
+	assert.doesNotMatch(guardRelay, /vars\./);
 	assert.doesNotMatch(guard, /vars\./);
-	const npm =
-		workflow.split("  release-npm:")[1]?.split("  release-npm-required:")[0] ??
-		"";
+	assert.match(
+		guard,
+		/\n {4}if: \$\{\{ !cancelled\(\) && needs\.relay-release-npm-required\.result == 'success' \}\}\n/u,
+	);
+	assert.match(
+		guard,
+		/\n {4}runs-on: \$\{\{ needs\.relay-release-npm-required\.outputs\.runner \}\}\n/u,
+	);
+	const npm = job("relay-release-npm");
 	for (const need of [
 		"route",
 		"release-main-train-gate",
@@ -56,10 +72,6 @@ test("the SDK publication gate runs for every train that would publish npm", () 
 	assert.ok(script);
 });
 
-function block(job: string, next: string): string {
-	return workflow.split(`  ${job}:`)[1]?.split(`  ${next}:`)[0] ?? "";
-}
-
 function needsOf(text: string): string[] {
 	return (
 		/\n {4}needs: \[([^\]]*)\]/u
@@ -70,7 +82,7 @@ function needsOf(text: string): string[] {
 }
 
 test("the gate mirrors every clause of release-npm's condition except the switch", () => {
-	const npm = block("release-npm", "release-npm-required");
+	const npm = job("relay-release-npm");
 	const condition = /\n {4}if: >-\n((?: {6}.*\n)+)/u
 		.exec(npm)?.[1]
 		?.replace(/\s+/gu, " ")
@@ -92,8 +104,16 @@ test("the gate mirrors every clause of release-npm's condition except the switch
 		].join(" "),
 	);
 	assert.deepEqual(
-		needsOf(guard).filter((need) => need !== "release-npm"),
+		needsOf(guardRelay).filter((need) => need !== "release-npm"),
 		needsOf(npm),
+	);
+	assert.deepEqual(
+		needsOf(guard),
+		[...needsOf(guardRelay), "relay-release-npm-required"].sort(),
+	);
+	assert.deepEqual(
+		needsOf(job("release-npm")),
+		[...needsOf(npm), "relay-release-npm"].sort(),
 	);
 	const prerequisites = /PREREQUISITES: >-\n((?: {12}.*\n)+)/u
 		.exec(guard)?.[1]
@@ -151,12 +171,8 @@ test("the gate passes a published SDK and an owner switch-off, and fails anythin
 });
 
 test("release tags require the SDK publication gate except an independent CLI tag", () => {
-	const main =
-		workflow.split("  release-tag:")[1]?.split("  release-github:")[0] ?? "";
-	const independent =
-		workflow
-			.split("  release-github:")[1]
-			?.split("  release-integration-measure-gate:")[0] ?? "";
+	const main = job("relay-release-tag");
+	const independent = job("relay-release-github");
 	assert.match(main, /needs\.release-npm-required\.result == 'success' &&/);
 	assert.match(main, /needs: \[[^\]]*release-npm-required/);
 	assert.match(
@@ -166,4 +182,12 @@ test("release tags require the SDK publication gate except an independent CLI ta
 	assert.match(independent, /needs: \[[^\]]*release-npm-required/);
 	assert.doesNotMatch(main, /vars\./);
 	assert.doesNotMatch(independent, /vars\./);
+	assert.match(
+		job("release-tag"),
+		/needs: \[relay-release-tag, [^\]]*release-npm-required/,
+	);
+	assert.match(
+		job("release-github"),
+		/needs: \[relay-release-github, [^\]]*release-npm-required/,
+	);
 });
