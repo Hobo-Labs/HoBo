@@ -66,6 +66,8 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             .hobo/ci.json
+            .github/actions/ci-runner-preflight/merge-group-live.mts
+            .github/actions/ci-runner-preflight/runner-binding.mts
             scripts/ci/ledger-refresh.mts
             scripts/ci/reroute-stranded.mts
             scripts/ci/route-runner.mts
