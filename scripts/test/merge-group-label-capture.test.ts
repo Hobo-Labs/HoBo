@@ -8,13 +8,7 @@ import {
 	MISBOUND_EXIT_CODE,
 	runnerBinding,
 } from "../../.github/actions/ci-runner-preflight/runner-binding.mts";
-import {
-	asList,
-	asObject,
-	asText,
-	type JsonValue,
-	parseJson,
-} from "../ci/attestation.mts";
+import { gateRelayRunsOn, relayRunsOn } from "../checks/lint-actions.ts";
 import {
 	boxCaptures,
 	type Capture,
@@ -53,26 +47,6 @@ function eventLabels(event: string): Set<string> {
 	);
 }
 
-function routeLabels(): string[] {
-	const labels = new Set([
-		"ubuntu-24.04",
-		"hobo",
-		"hobo-trunk",
-		"boat",
-		"agent37",
-	]);
-	const walk = (value: JsonValue | undefined): void => {
-		for (const entry of asList(value) ?? []) walk(entry);
-		for (const [key, entry] of Object.entries(asObject(value) ?? {})) {
-			const label = key === "runsOn" ? asText(entry) : undefined;
-			if (label !== undefined) labels.add(label);
-			walk(entry);
-		}
-	};
-	walk(parseJson(readFileSync(join(ROOT, ".hobo/ci.json"), "utf8")));
-	return [...labels].sort();
-}
-
 function scenario(event: string): Scenario {
 	return {
 		github: {
@@ -85,7 +59,7 @@ function scenario(event: string): Scenario {
 			"github.head_ref": "",
 			"github.base_ref": event === "merge_group" ? "" : "main",
 		},
-		labels: routeLabels(),
+		labels: [""],
 		jobResults: ["success", "failure", "skipped"],
 		opaque: ["", "true", "false"],
 	};
@@ -142,57 +116,39 @@ async function rejectedCaptures(
 	return rejected;
 }
 
-function jobBlock(text: string, job: string): [number, number] {
-	const start = text.indexOf(`\n  ${job}:\n`);
-	assert.notEqual(start, -1, job);
-	const next = text.slice(start + 1).search(/\n {2}[\w-]+:\n/u);
-	return [start, next === -1 ? text.length : start + 1 + next];
-}
-
-function setRunsOn(text: string, job: string, runsOn: string): string {
-	const [start, end] = jobBlock(text, job);
-	const block = text
-		.slice(start, end)
-		.replace(/\n {4}runs-on: .*\n/u, `\n    runs-on: ${runsOn}\n`);
-	return text.slice(0, start) + block + text.slice(end);
-}
-
 function beforeTheFix(
 	workflows: ReadonlyMap<string, string>,
 ): Map<string, string> {
-	const reverted = new Map(workflows);
-	const edit = (name: string, change: (text: string) => string) =>
-		reverted.set(name, change(reverted.get(name) ?? ""));
-	for (const name of reverted.keys())
-		edit(name, (text) =>
-			text
-				.replace(
-					/\$\{\{ github\.event_name == 'merge_group' && steps\.route\.outputs\.(\w+) == 'ubuntu-24\.04' && 'ubuntu-26\.04' \|\| steps\.route\.outputs\.\1 \}\}/gu,
-					"${{ steps.route.outputs.$1 }}",
-				)
-				.replaceAll(
-					"github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-",
-					"needs.relay-",
-				),
-		);
-	edit("release-hobo-pr.yml", (text) =>
-		setRunsOn(
-			setRunsOn(text, "release-integration", "ubuntu-24.04"),
-			"release-integration-gate",
-			"ubuntu-24.04",
-		),
+	return new Map(
+		[...workflows].map(([name, text]) => [
+			name,
+			text.replace(
+				/\$\{\{ needs\.relay-[\w-]+\.outputs\.runner(?: \|\| 'ubuntu-latest')? \}\}/gu,
+				"ubuntu-24.04",
+			),
+		]),
 	);
-	edit("release-hobo.yml", (text) =>
-		setRunsOn(
-			setRunsOn(text, "route", "ubuntu-24.04"),
-			"release-pr-gate",
-			"ubuntu-24.04",
-		),
-	);
-	return reverted;
 }
 
 describe("merge-group label capture, emulated", () => {
+	it("runs every merge-group job on the runner its relay answered, or ubuntu-latest for a gate", () => {
+		const fixed = [...currentWorkflows()]
+			.filter(([, text]) => triggersOn(text, "merge_group"))
+			.flatMap(([name, text]) =>
+				mergeGroupJobLabels(name, text, scenario("merge_group")),
+			)
+			.filter(({ job }) => job.runsOn.length > 0)
+			.flatMap(({ job }) => {
+				const relay = `relay-${job.id}`;
+				const runsOn = job.runsOn.join(",");
+				return runsOn === relayRunsOn(relay) ||
+					runsOn === gateRelayRunsOn(relay)
+					? []
+					: [`${job.workflow}:${job.id} on ${runsOn}`];
+			});
+		assert.deepEqual(fixed, []);
+	});
+
 	it("no merge-group job can reach a runner a pool registers with a GitHub-hosted label", async () => {
 		const rejected = await rejectedCaptures(currentWorkflows(), "merge_group");
 		assert.deepEqual(
@@ -211,11 +167,9 @@ describe("merge-group label capture, emulated", () => {
 		);
 		const names = new Set(rejected.map((capture) => capture.name));
 		for (const observed of [
-			"PR impact plan",
-			"Scripts tests",
-			"HoBo release integration shard",
-			"Pages browser-wit build (hobo runner)",
-			"actions lock",
+			"Route runners",
+			"CI runner image (mise oci)",
+			"PR impact gate",
 		])
 			assert.ok(
 				names.has(observed),
@@ -228,15 +182,6 @@ describe("merge-group label capture, emulated", () => {
 					capture.labels.includes("ubuntu-24.04"),
 			),
 		);
-	});
-
-	it("still lets the box pool serve pull-request jobs", async () => {
-		const queued = [...currentWorkflows()]
-			.filter(([, text]) => triggersOn(text, "pull_request"))
-			.flatMap(([name, text]) =>
-				mergeGroupJobLabels(name, text, scenario("pull_request")),
-			);
-		assert.ok(boxCaptures(queued, JOB_MATCHERS.local).length > 0);
 	});
 
 	it("keeps the LabelCapture model's constants equal to the code", () => {

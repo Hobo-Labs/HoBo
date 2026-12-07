@@ -2,15 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	BOX_FREE_HOSTED_RUNS_ON,
-	DOCKER_ROUTED_RUNS_ON,
-} from "../checks/lint-actions.ts";
-import {
-	HOSTED_FALLBACK_RUNNER,
-	JOB_MATCHERS,
-	jobEligible,
-} from "../ci/pool-routing.mts";
+import { LANE_BUCKET_FILE, relayRunsOn } from "../checks/lint-actions.ts";
+import { LANE_DIR, loadLanes, relayRequest } from "../ci/ci-lanes.mts";
+import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const WORKFLOWS = join(ROOT, ".github/workflows");
@@ -23,13 +17,8 @@ const SHELL_SCRIPT =
 const DOCKER_OPTIONAL = {
 	"hobo-ci.yml#main-gate-plan":
 		"its Docker steps run only when HOBO_CI_PNPM_STORE_MOUNTED=1, which only the isolated-worker daemon sets",
-	"hobo-ci.yml#dev-cold-loop-gate":
+	"lanes#dev-cold-loop-gate":
 		"without the worker image it isolates the network with sudo unshare --net instead of docker run",
-} satisfies Readonly<Record<string, string>>;
-
-const BOX_LABEL_EXPOSURE = {
-	"release-pricing.yml#pricing-release-publish":
-		"publishes the pricing package with an OIDC token and no Docker; it stays on ubuntu-24.04 with the pricing release",
 } satisfies Readonly<Record<string, string>>;
 
 const DOCKER_GUARDED_ACTIONS = {
@@ -44,6 +33,7 @@ type WorkflowJob = Readonly<{
 	runsOn: string;
 	body: string;
 	mintsToken: boolean;
+	relayImage?: string | undefined;
 }>;
 
 function workflowGrantsToken(text: string): boolean {
@@ -51,33 +41,6 @@ function workflowGrantsToken(text: string): boolean {
 	const permissions = /^permissions:\n((?: {2}.+\n)+)/mu.exec(text)?.[1] ?? "";
 	return /^ {2}(?:attestations|id-token): write\b/mu.test(permissions);
 }
-
-type CiConfig = Readonly<{
-	runnerRouting: Readonly<{
-		labels: Readonly<Record<string, string>>;
-		externalPools?: readonly Readonly<{ labels: readonly string[] }>[];
-	}>;
-	integrations?: readonly Readonly<{ runsOn?: readonly string[] }>[];
-}>;
-
-const ciConfig = JSON.parse(
-	readFileSync(join(ROOT, ".hobo/ci.json"), "utf8"),
-) as CiConfig;
-const ROUTE_LABELS: readonly string[] = [
-	...new Set([
-		HOSTED_FALLBACK_RUNNER,
-		...Object.values(ciConfig.runnerRouting.labels),
-		...(ciConfig.runnerRouting.externalPools ?? []).flatMap(
-			(pool) => pool.labels,
-		),
-		...(ciConfig.integrations ?? []).flatMap(
-			(integration) => integration.runsOn ?? [],
-		),
-	]),
-];
-const DOCKER_ROUTE_MAPPED = JSON.parse(
-	/fromJSON\('(\[[^']*\])'\)/u.exec(DOCKER_ROUTED_RUNS_ON)?.[1] ?? "[]",
-) as readonly string[];
 
 function jobsOf(workflow: string, text: string): WorkflowJob[] {
 	const jobs = text.split(/^jobs:\n/mu)[1] ?? "";
@@ -111,30 +74,19 @@ function jobsOf(workflow: string, text: string): WorkflowJob[] {
 		.filter((job) => job.id !== "");
 }
 
-function reachableLabels(declared: string): string[] {
-	const runsOn = declared.replace(/\s+#.*$/u, "").trim();
-	if (runsOn === DOCKER_ROUTED_RUNS_ON)
-		return [
-			...new Set(
-				ROUTE_LABELS.map((label) =>
-					DOCKER_ROUTE_MAPPED.includes(label) ? BOX_FREE_HOSTED_RUNS_ON : label,
-				),
-			),
-		];
-	if (runsOn.startsWith("${{"))
-		return [
-			...new Set([
-				...[...runsOn.matchAll(/'([\w.-]+)'/gu)].flatMap((match) =>
-					match[1] === undefined ? [] : [match[1]],
-				),
-				...(/outputs\.\w*runner\b/u.test(runsOn) ? ROUTE_LABELS : []),
-			]),
-		];
-	return runsOn
-		.replace(/^\[|\]$/gu, "")
-		.split(",")
-		.map((label) => label.trim().replace(/^["']|["']$/gu, ""))
-		.filter((label) => /^[\w.-]+$/u.test(label));
+function relayOf(job: WorkflowJob): string | undefined {
+	const relay = /^\$\{\{ needs\.(relay-[\w-]+)\.outputs\.runner \}\}$/u.exec(
+		job.runsOn,
+	)?.[1];
+	return relay !== undefined && job.runsOn === relayRunsOn(relay)
+		? relay
+		: undefined;
+}
+
+function hostedRelayImage(relay: WorkflowJob | undefined): string | undefined {
+	if (relay === undefined || !/^ {4}uses: relayrunner\//mu.test(relay.body))
+		return undefined;
+	return /^ {6}github: (ubuntu-[\w.-]+)$/mu.exec(relay.body)?.[1];
 }
 
 function expanded(text: string, seen = new Set<string>()): string {
@@ -166,16 +118,32 @@ function expanded(text: string, seen = new Set<string>()): string {
 }
 
 function mayQueueOnHostedLabel(runsOn: string): boolean {
-	return (
-		runsOn.includes("ubuntu-24.04") ||
-		runsOn.includes("outputs.runner") ||
-		runsOn.includes("outputs.shard_runner")
-	);
+	return runsOn.includes("ubuntu-") || runsOn.includes("outputs.runner");
 }
 
-const allJobs = readdirSync(WORKFLOWS)
+const workflowJobs: readonly WorkflowJob[] = readdirSync(WORKFLOWS)
 	.filter((file) => /\.ya?ml$/u.test(file))
 	.flatMap((file) => jobsOf(file, readFileSync(join(WORKFLOWS, file), "utf8")));
+const laneJob = workflowJobs.find(
+	(job) => job.workflow === LANE_BUCKET_FILE && job.id === "lane",
+);
+assert.ok(laneJob, `${LANE_BUCKET_FILE} runs no lane job`);
+const laneJobs = loadLanes(join(ROOT, LANE_DIR)).map((lane): WorkflowJob => {
+	const request = relayRequest(lane.needs.docker);
+	return {
+		workflow: "lanes",
+		id: lane.id,
+		name: lane.name,
+		runsOn: laneJob.runsOn,
+		body: `${LANE_DIR}/${lane.id}.sh`,
+		mintsToken: false,
+		relayImage: "github" in request ? request.github : undefined,
+	};
+});
+const allJobs: readonly WorkflowJob[] = [
+	...workflowJobs.filter((job) => job !== laneJob),
+	...laneJobs,
+];
 const dockerJobs = allJobs.filter(
 	(job) =>
 		mayQueueOnHostedLabel(job.runsOn) && NEEDS_DOCKER.test(expanded(job.body)),
@@ -185,13 +153,57 @@ const requiredDockerJobs = dockerJobs.filter(
 );
 
 describe("local pool and Docker-dependent jobs", () => {
-	it("finds the Docker-dependent jobs that can queue on ubuntu-24.04, through composite actions and scripts", () => {
+	it("finds the Docker-dependent jobs that can queue on a relay or hosted runner, through composite actions and scripts", () => {
 		const ids = requiredDockerJobs.map((job) => `${job.workflow}#${job.id}`);
 		for (const expected of [
-			"hobo-ci.yml#ci-deps-image",
+			"lanes#ci-deps-image",
+			"lanes#ci-runner-image",
+			"lanes#fleet-enrollment-strict-store",
 			"fleet-enrollment.yml#strict-store",
 		])
 			assert.ok(ids.includes(expected), `${expected} not detected`);
+	});
+
+	it("marks every lane that reaches Docker, so its bucket logs in to GHCR first", () => {
+		const lanes = new Map(
+			loadLanes(join(ROOT, LANE_DIR)).map((lane) => [lane.id, lane]),
+		);
+		assert.deepEqual(
+			dockerJobs
+				.filter((job) => job.workflow === "lanes")
+				.filter((job) => lanes.get(job.id)?.needs.docker !== true)
+				.map((job) => job.id),
+			[],
+		);
+		assert.match(
+			laneJob.body,
+			/^ {6}- name: Log in to GHCR for image lanes\n {8}if: inputs\.docker\n/mu,
+		);
+	});
+
+	it("asks the lane bucket's relay for a GitHub-hosted image whenever a bucket holds a Docker lane", () => {
+		assert.equal(relayOf(laneJob), "relay-lane");
+		const relay = workflowJobs.find(
+			(job) => job.workflow === LANE_BUCKET_FILE && job.id === "relay-lane",
+		);
+		assert.match(
+			relay?.body ?? "",
+			/^ {6}github: \$\{\{ inputs\.relay-github \}\}$/mu,
+		);
+		const callers = workflowJobs.filter((job) =>
+			job.body.includes(`uses: ./.github/workflows/${LANE_BUCKET_FILE}`),
+		);
+		assert.deepEqual(
+			callers.map((job) => job.id),
+			["lanes", "lanes-privileged"],
+		);
+		for (const caller of callers)
+			assert.match(
+				caller.body,
+				/^ {6}relay-github: \$\{\{ .*\.relay\.github \|\| '' \}\}$/mu,
+			);
+		assert.deepEqual(relayRequest(true), { github: "ubuntu-latest" });
+		assert.deepEqual(relayRequest(false), { os: "linux" });
 	});
 
 	it("names a reason only for jobs that really reach Docker", () => {
@@ -212,92 +224,90 @@ describe("local pool and Docker-dependent jobs", () => {
 		}
 	});
 
-	it("keeps every Docker-dependent job, and every fixed-label job that attests or holds an OIDC token, off every label the Docker-less local pool registers runners for, whatever the route falls back to", () => {
-		const boxLabels = new Set<string>(JOB_MATCHERS.local.labelsAny);
+	it("runs every Docker-dependent job, and every fixed-label job that attests or holds an OIDC token, on a GitHub-hosted relay runner, never the Docker-less local pool", () => {
 		const guarded = allJobs.filter(
 			(job) =>
 				!/^ {4}uses: /mu.test(job.body) &&
-				((job.mintsToken &&
-					!/outputs\.(?:shard_)?runner\b/u.test(job.runsOn)) ||
+				((job.mintsToken && relayOf(job) === undefined) ||
 					(NEEDS_DOCKER.test(expanded(job.body)) &&
 						!Object.hasOwn(DOCKER_OPTIONAL, `${job.workflow}#${job.id}`))),
 		);
+		const minting = allJobs
+			.filter((job) => job.mintsToken)
+			.map((job) => `${job.workflow}#${job.id}`);
 		const ids = guarded.map((job) => `${job.workflow}#${job.id}`);
+		for (const expected of [
+			"release-hobo.yml#release-toolchain-image",
+			"ci-deps-publish.yml#publish",
+			"lanes#ci-deps-image",
+			"fleet-enrollment.yml#strict-store",
+		])
+			assert.ok(ids.includes(expected), `${expected} not detected`);
 		for (const expected of [
 			"release-hobo.yml#release-publish",
 			"release-hobo.yml#release-attest",
 			"release-hobo.yml#release-service-images",
-			"release-hobo.yml#release-toolchain-image",
 			"release-hobo.yml#release-tag",
 			"release-hobo.yml#release-npm",
-			"ci-deps-publish.yml#publish",
-			"hobo-ci.yml#ci-deps-image",
-			"fleet-enrollment.yml#strict-store",
+			"release-pricing.yml#pricing-release-publish",
 			"hosting-evidence.yml#observe",
 		])
-			assert.ok(ids.includes(expected), `${expected} not detected`);
+			assert.ok(minting.includes(expected), `${expected} not detected`);
+		const boxLabels = new Set<string>(JOB_MATCHERS.local.labelsAny);
 		assert.deepEqual(
 			guarded
-				.filter((job) => reachableLabels(job.runsOn).length === 0)
+				.filter((job) => {
+					if (job.relayImage !== undefined)
+						return boxLabels.has(job.relayImage);
+					const relay = relayOf(job);
+					if (relay === undefined) return true;
+					const image = hostedRelayImage(
+						allJobs.find(
+							(candidate) =>
+								candidate.workflow === job.workflow && candidate.id === relay,
+						),
+					);
+					return image === undefined || boxLabels.has(image);
+				})
 				.map((job) => `${job.workflow}#${job.id}: ${job.runsOn}`),
 			[],
-			"a guarded job whose runner labels this test cannot read",
-		);
-		assert.deepEqual(
-			guarded
-				.filter(
-					(job) =>
-						reachableLabels(job.runsOn).some((label) => boxLabels.has(label)) &&
-						!Object.hasOwn(BOX_LABEL_EXPOSURE, `${job.workflow}#${job.id}`),
-				)
-				.map((job) => `${job.workflow}#${job.id}: ${job.runsOn}`),
-			[],
-		);
-		for (const id of Object.keys(BOX_LABEL_EXPOSURE))
-			assert.ok(ids.includes(id), `${id} no longer needs an exposure reason`);
-		assert.ok(!boxLabels.has(BOX_FREE_HOSTED_RUNS_ON));
-		assert.deepEqual(
-			[...DOCKER_ROUTE_MAPPED].sort(),
-			[...boxLabels].sort(),
-			"the Docker route expression maps every label the local pool serves",
 		);
 	});
 
-	it("reads every form a runs-on label can take", () => {
-		assert.deepEqual(reachableLabels("ubuntu-24.04"), ["ubuntu-24.04"]);
-		assert.deepEqual(reachableLabels('[ubuntu-24.04, "boat"]'), [
-			"ubuntu-24.04",
-			"boat",
-		]);
-		assert.ok(
-			reachableLabels(
-				"${{ needs.relay-x.result == 'success' && needs.relay-x.outputs.runner || 'ubuntu-24.04' }}",
-			).includes("ubuntu-24.04"),
+	it("reads a job's relay and the hosted image that relay asks for", () => {
+		const [relay, job, fixed, osRelay] = jobsOf(
+			"w.yml",
+			[
+				"jobs:",
+				"  relay-a:",
+				"    permissions: {}",
+				"    uses: relayrunner/actions/.github/workflows/relay.yml@0000000000000000000000000000000000000000",
+				"    with:",
+				"      github: ubuntu-latest",
+				"  a:",
+				"    needs: [relay-a]",
+				`    runs-on: ${relayRunsOn("relay-a")}`,
+				"  b:",
+				"    runs-on: ubuntu-24.04",
+				"  relay-c:",
+				"    uses: relayrunner/actions/.github/workflows/relay.yml@0000000000000000000000000000000000000000",
+				"    with:",
+				"      os: linux",
+				"",
+			].join("\n"),
 		);
-		assert.deepEqual(
-			reachableLabels("${{ needs.route.outputs.runner }}"),
-			ROUTE_LABELS,
-		);
-		assert.ok(ROUTE_LABELS.includes(HOSTED_FALLBACK_RUNNER));
-		assert.ok(ROUTE_LABELS.includes("boat"));
-		assert.deepEqual(
-			reachableLabels("${{ needs.route.outputs.box_runner }}"),
-			ROUTE_LABELS,
-		);
-		const dockerRoute = reachableLabels(DOCKER_ROUTED_RUNS_ON);
-		assert.ok(dockerRoute.includes(BOX_FREE_HOSTED_RUNS_ON));
-		for (const label of JOB_MATCHERS.local.labelsAny)
-			assert.ok(!dockerRoute.includes(label), label);
-		assert.deepEqual(reachableLabels("ubuntu-24.04 # hosted"), [
-			"ubuntu-24.04",
-		]);
-		assert.deepEqual(reachableLabels("${{ matrix.label }}"), []);
-		const [job] = jobsOf(
+		assert.ok(relay && job && fixed && osRelay);
+		assert.equal(relayOf(job), "relay-a");
+		assert.equal(relayOf(fixed), undefined);
+		assert.equal(hostedRelayImage(relay), "ubuntu-latest");
+		assert.equal(hostedRelayImage(osRelay), undefined);
+		assert.equal(hostedRelayImage(undefined), undefined);
+		const [listed] = jobsOf(
 			"w.yml",
 			"permissions:\n  id-token: write\njobs:\n  a:\n    runs-on:\n      - ubuntu-24.04\n",
 		);
-		assert.equal(job?.runsOn, "ubuntu-24.04");
-		assert.equal(job?.mintsToken, true);
+		assert.equal(listed?.runsOn, "ubuntu-24.04");
+		assert.equal(listed?.mintsToken, true);
 		const [writeAll] = jobsOf(
 			"w.yml",
 			"jobs:\n  a:\n    runs-on: ubuntu-26.04\n    permissions: write-all\n",
