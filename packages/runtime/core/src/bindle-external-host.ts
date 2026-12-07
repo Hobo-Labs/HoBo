@@ -168,6 +168,41 @@ export function createBindleExternalScope(
 		available() {
 			return active && !quarantined;
 		},
+		matchesDeclaration(name: string, annotations: unknown): boolean {
+			if (
+				!active ||
+				quarantined ||
+				typeof name !== "string" ||
+				name.length > 128
+			)
+				return false;
+			const claim = claims.find((entry) => entry.grant.resourceName === name);
+			if (!claim) return false;
+			try {
+				const declaration = {
+					kind: "external",
+					name,
+					declaredAllow: [],
+					dependsOn: [],
+					annotations,
+				};
+				const graph: BindleResourceGraph = {
+					bindleName: claim.bindleName,
+					applicationName: claim.applicationName,
+					resources: { [name]: declaration },
+					edges: [],
+				};
+				const candidate = captureClaim(graph, claim.grant);
+				return (
+					JSON.stringify(candidate.endpoints) ===
+						JSON.stringify(claim.endpoints) &&
+					JSON.stringify(candidate.managedBy) ===
+						JSON.stringify(claim.managedBy)
+				);
+			} catch {
+				return false;
+			}
+		},
 		external(name: string): BindleExternalAccess {
 			if (!active || quarantined || checking)
 				return { status: "denied", reason: "unavailable" };

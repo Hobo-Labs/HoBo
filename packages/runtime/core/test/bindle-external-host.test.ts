@@ -161,6 +161,30 @@ it("does not reuse an earlier authorization decision", () => {
 	expect(verify).toHaveBeenCalledTimes(2);
 });
 
+it("compares declarations with the captured external claim", () => {
+	const input = graph();
+	const scope = createBindleExternalScope(input, { verify: () => true });
+	expect(
+		scope.matchesDeclaration("catalog", input.resources.catalog.annotations),
+	).toBe(true);
+	expect(
+		scope.matchesDeclaration("other", input.resources.other.annotations),
+	).toBe(false);
+	const annotation = input.resources.catalog.annotations[0];
+	if (!annotation) throw new Error("annotation missing");
+	annotation.config.endpoints.api = "https://changed.example/";
+	expect(
+		scope.matchesDeclaration("catalog", input.resources.catalog.annotations),
+	).toBe(false);
+	const revoked = Proxy.revocable([], {});
+	revoked.revoke();
+	expect(scope.matchesDeclaration("catalog", revoked.proxy)).toBe(false);
+	scope.revoke();
+	expect(
+		scope.matchesDeclaration("catalog", graph().resources.catalog.annotations),
+	).toBe(false);
+});
+
 it("rejects malformed graphs and never invokes annotation getters", () => {
 	const input = graph();
 	input.edges = [];
