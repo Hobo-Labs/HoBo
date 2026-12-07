@@ -116,6 +116,10 @@
 			"types": "./dist/job-wit-host.d.ts",
 			"default": "./dist/job-wit-host.js"
 		},
+		"./notification-wit-host": {
+			"types": "./dist/notification-wit-host.d.ts",
+			"default": "./dist/notification-wit-host.js"
+		},
 		"./bindle-job-grants": {
 			"types": "./dist/bindle-job-grants.d.ts",
 			"default": "./dist/bindle-job-grants.js"

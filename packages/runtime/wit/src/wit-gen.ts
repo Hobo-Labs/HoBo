@@ -36,6 +36,7 @@ const HOBO_DEP_DIRS = [
 	"hobo-durable-messaging",
 	"hobo-scheduler",
 	"hobo-job",
+	"hobo-notification",
 	"hobo-websocket",
 	"hobo-blob-events",
 	"hobo-evidence",
@@ -113,6 +114,16 @@ export const GENERATION_TARGETS = [
 		witPath: "wit/deps/hobo-job/hobo-job.wit",
 		worldName: "job-provider",
 		outSubdir: "job-provider",
+	},
+	{
+		witPath: "wit/deps/hobo-notification/hobo-notification.wit",
+		worldName: "notification-guest",
+		outSubdir: "notification-guest",
+	},
+	{
+		witPath: "wit/deps/hobo-notification/hobo-notification.wit",
+		worldName: "notification-provider",
+		outSubdir: "notification-provider",
 	},
 	{
 		witPath: "wit/deps/hobo-websocket/hobo-websocket.wit",
