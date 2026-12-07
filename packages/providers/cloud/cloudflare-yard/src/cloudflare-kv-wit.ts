@@ -9,6 +9,7 @@ function denial(error: unknown): Denial | undefined {
 	try {
 		if (!(error instanceof CloudflareKvError)) return undefined;
 		if (error.code === "KV_OPERATION_DENIED") return "forbidden";
+		if (error.code === "KV_MUTATION_UNAVAILABLE") return "unavailable";
 		if (error.code === "KV_KEY_INVALID" || error.code === "KV_VALUE_INVALID")
 			return "invalid-argument";
 	} catch {}
