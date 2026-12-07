@@ -81,6 +81,7 @@ import {
 	awsDynamoKvBindleMappers,
 	withAwsDynamoKv,
 } from "../src/aws-kv-mapper.js";
+import { createAwsKvWitHost } from "../src/aws-kv-wit.js";
 import { createAwsNotificationPublisher } from "../src/aws-notification.js";
 import {
 	awsSnsNotificationMappers,
@@ -2183,6 +2184,15 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				layer,
 			});
 			expect(await store.get("user:1")).toBeUndefined();
+			const wit = createAwsKvWitHost(store);
+			expect(await wit.set("user:1", new Uint8Array([4, 5]))).toEqual({
+				tag: "ok",
+			});
+			expect(await wit.get("user:1")).toEqual({
+				tag: "ok",
+				val: new Uint8Array([4, 5]),
+			});
+			expect(await wit.delete("user:1")).toEqual({ tag: "ok" });
 			await store.set({ key: "user:1", value: new Uint8Array([0, 255, 7]) });
 			expect(await store.exists("user:1")).toBe(true);
 			expect(await store.get("user:1")).toEqual(new Uint8Array([0, 255, 7]));
@@ -2798,11 +2808,12 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			});
 			const handler = (context?: BindleRuntimeContext) => async () => {
 				const resources = awsHttpBindings(context);
-				const value = await resources.kv("sessions").get("app-key");
+				const value = await resources.kvWit("sessions").get("app-key");
+				if (value.tag !== "ok") throw new Error("key-value read denied");
 				const object = await resources.bucketWit("objects").read("app-object");
 				if (object.tag !== "ok") throw new Error("bucket read denied");
 				return Response.json({
-					value: [...(value ?? [])],
+					value: [...(value.val ?? [])],
 					body: [...(object.val?.body ?? [])],
 				});
 			};
