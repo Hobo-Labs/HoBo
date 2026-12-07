@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { matchesGlob } from "node:path";
+import { spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, matchesGlob } from "node:path";
 import { it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
@@ -545,7 +553,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.equal(models.needs.java, true);
 	assert.ok(
 		models.script.includes(
-			"export JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2\n",
+			'export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=\\"$LANE_TMP\\""\n',
 		),
 	);
 	assert.equal(emulator.needs.docker, true);
@@ -619,4 +627,43 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
 		),
 	);
+});
+
+it("isolates TLC temporary modules for each pricing shard", () => {
+	const directory = mkdtempSync(join(tmpdir(), "hobo pricing shards "));
+	try {
+		const log = join(directory, "commands");
+		writeFileSync(join(directory, "curl"), "#!/bin/sh\nexit 0\n", {
+			mode: 0o755,
+		});
+		writeFileSync(
+			join(directory, "node"),
+			'#!/bin/sh\nprintf "%s\\n" "$JAVA_TOOL_OPTIONS" >> "$HOBO_TEST_LANE_LOG"\n',
+			{ mode: 0o755 },
+		);
+		for (const shard of [0, 1]) {
+			const shardTmp = join(directory, `shard ${shard}`);
+			mkdirSync(shardTmp);
+			const result = spawnSync("bash", ["scripts/ci/lanes/pricing-models.sh"], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${directory}${delimiter}${process.env.PATH ?? ""}`,
+					LANE_TMP: shardTmp,
+					LANE_SHARD: String(shard),
+					LANE_SHARDS: "2",
+					HOBO_TEST_LANE_LOG: log,
+				},
+			});
+			assert.equal(result.status, 0, result.stderr);
+		}
+		const lines = readFileSync(log, "utf8").trim().split("\n");
+		for (const shard of [0, 1]) {
+			const expected = `-XX:ActiveProcessorCount=2 -Djava.io.tmpdir="${join(directory, `shard ${shard}`)}"`;
+			assert.ok(lines.includes(expected), expected);
+		}
+		assert.ok(lines.every((line) => line.includes('-Djava.io.tmpdir="')));
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
 });
