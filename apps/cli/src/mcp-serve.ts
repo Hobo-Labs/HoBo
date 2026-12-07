@@ -150,6 +150,7 @@ export function composeHoboMcp(options: {
 	readonly remote: boolean;
 	/** The device grant's clock (evals pass a virtual one). */
 	readonly clock?: DeviceClock;
+	readonly retrySleep?: (ms: number) => Promise<void>;
 	readonly ownerWriteGuardFor?: typeof ownerWriteGuard;
 	readonly ownerSignIn?: OwnerSignIn;
 	readonly agentVault?: AgentVaultProxyDeps;
@@ -770,6 +771,9 @@ export function composeHoboMcp(options: {
 					deps: {
 						runCommand: machineRunner(),
 						which: (bin) => whichOnPath(bin),
+						...(options.retrySleep !== undefined
+							? { retrySleep: options.retrySleep }
+							: undefined),
 					},
 				})(input)),
 		relayFolder: (input) =>
@@ -834,6 +838,9 @@ export function composeHoboMcp(options: {
 			ownerChannel: owner,
 			ownerSession,
 			...(options.clock !== undefined ? { clock: options.clock } : undefined),
+			...(options.retrySleep !== undefined
+				? { retrySleep: options.retrySleep }
+				: undefined),
 		}),
 	});
 	// The secret-capture MCP App (ADR-0179 amendment "Deploy secrets captured
