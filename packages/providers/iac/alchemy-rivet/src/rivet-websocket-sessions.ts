@@ -100,6 +100,7 @@ export function bindRivetWebSocketSessions(
 		subscribe: sessions.subscribe,
 		unsubscribe: sessions.unsubscribe,
 		send: sessions.send,
+		close: sessions.close,
 		broadcast: sessions.broadcast,
 	});
 }
