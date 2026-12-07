@@ -1154,3 +1154,17 @@ must account for the bound resources.
 unknown outcomes, late completion and callback ordering. It assumes the
 adapter reports native events and successful local effects accurately; it does
 not prove the transport or the implementation.
+
+`createBindleExternalScope` captures the declared external HTTPS endpoints for
+an application's dependency edges. It returns `unknown-resource` for an
+undeclared name and `unavailable` when the host verifier denies access, the
+scope is revoked, or authorization cannot be confirmed. Authorization is
+checked on each access; a reentrant check cannot disclose a nested binding.
+The captured endpoint configuration contains no credentials, query strings or
+fragments. The verifier must bind each claim to the intended external service
+and the host's financial inventory. The scope neither checks reachability nor
+admits requests against a budget.
+
+`model/BindleExternalScope.tla` checks bounded authorization, revocation and
+reentrancy scenarios. It assumes the host verifier's decisions accurately
+represent the intended service and does not prove an external service's state.

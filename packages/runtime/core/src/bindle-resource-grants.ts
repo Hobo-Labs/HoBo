@@ -10,6 +10,10 @@ export interface BindleScheduleGrant {
 	readonly resourceName: string;
 	readonly allow: readonly never[];
 }
+export interface BindleExternalGrant {
+	readonly resourceName: string;
+	readonly allow: readonly never[];
+}
 export type BindleJobOperation = "submit";
 export interface BindleJobGrant {
 	readonly resourceName: string;
@@ -166,6 +170,21 @@ export function compileBindleScheduleGrants(
 		);
 	} catch {
 		throw new TypeError("bindle_schedule.invalid_binding");
+	}
+}
+
+export function compileBindleExternalGrants(
+	graph: BindleResourceGraph,
+): readonly BindleExternalGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"external",
+			(_operation): _operation is never => false,
+			true,
+		);
+	} catch {
+		throw new TypeError("bindle_external.invalid_binding");
 	}
 }
 
