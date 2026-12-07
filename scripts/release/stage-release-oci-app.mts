@@ -110,7 +110,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		buildFilter: "@hobo/cli...",
 		appPath: "app",
 		wrappers: [
-			{ name: "hobo", entrypoint: "dist/bin/hobo.js" },
+			{ name: "hobo", entrypoint: "dist/bin/hobo-launcher.js" },
 			{ name: "hobo-mcp", entrypoint: "dist/bin/hobo-mcp.js" },
 		],
 		bundle: {

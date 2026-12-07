@@ -247,7 +247,7 @@ describe("release OCI app staging", () => {
 	it("stages executable wrappers for package entrypoints", () => {
 		expect(RELEASE_OCI_STAGE_SPECS["hobo-cli"]).toMatchObject({
 			wrappers: [
-				{ name: "hobo", entrypoint: "dist/bin/hobo.js" },
+				{ name: "hobo", entrypoint: "dist/bin/hobo-launcher.js" },
 				{ name: "hobo-mcp", entrypoint: "dist/bin/hobo-mcp.js" },
 			],
 		});

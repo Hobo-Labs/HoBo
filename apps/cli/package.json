@@ -5,7 +5,7 @@
 	"description": "HoBo composition-root app: wires the default LOCAL/MOCKED runtimes so the composed `hobo` binary runs the cloud verbs (collect/plan/up/down/dev) end to end without shell stubs.",
 	"type": "module",
 	"bin": {
-		"hobo": "./dist/bin/hobo.js",
+		"hobo": "./dist/bin/hobo-launcher.js",
 		"hobo-mcp": "./dist/bin/hobo-mcp.js"
 	},
 	"files": [
