@@ -61,6 +61,8 @@
 		"optimizexp:check": "node --import tsx scripts/checks/optimizexp.mts",
 		"optimizexp:lint-runs": "node --import tsx .agents/skills/optimizexp/harness/lint-runs.mts --all",
 		"pins:bump": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --bump",
+		"bundle:cli": "node --experimental-strip-types --no-warnings scripts/release/bundle-workspace-app.mts apps/cli --entry dist/bin/hobo.js --entry dist/bin/hobo-mcp.js",
+		"bundle:app": "node --experimental-strip-types --no-warnings scripts/release/bundle-workspace-app.mts",
 		"pins:fetch": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --fetch",
 		"pins:status": "node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status",
 		"prepare": "node --import tsx scripts/dev/install-hooks.mts && node --import tsx scripts/dev/ensure-ts-autocode-links.mts",

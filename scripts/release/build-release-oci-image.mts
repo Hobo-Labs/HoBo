@@ -44,6 +44,11 @@ import {
 	tryParseReleaseRef,
 } from "../lib/release-version.mts";
 import { jobDiskSamplePath } from "../lib/runner-job-disk-prune.mts";
+import {
+	assembleReleaseImageSync,
+	assemblerEnabled,
+	reuseAssembledLayout,
+} from "./assemble-release-image.mts";
 import { extractSdkArtifactsFromImage } from "./extract-sdk-artifacts.mts";
 import {
 	type ReleaseOciStagingLocation,
@@ -182,6 +187,59 @@ function buildArgs(
 	}
 	args.push("-t", releaseImageCandidateRef(image.id), stagingDir);
 	return args;
+}
+
+export function assemblyFromDockerBuild(
+	imageId: string,
+	toolchain: string,
+	args: readonly string[],
+): Parameters<typeof assembleReleaseImageSync>[0] {
+	const buildArgs: Record<string, string> = {};
+	const labels: Record<string, string> = {};
+	let dockerfile = "";
+	let candidateRef = "";
+	for (let index = 1; index < args.length - 1; index++) {
+		const flag = args[index];
+		const value = args[index + 1] ?? "";
+		const eq = value.indexOf("=");
+		if (flag === "-f") dockerfile = value;
+		else if (flag === "-t") candidateRef = value;
+		else if (flag === "--build-arg")
+			buildArgs[value.slice(0, eq)] = value.slice(eq + 1);
+		else if (flag === "--label")
+			labels[value.slice(0, eq)] = value.slice(eq + 1);
+		else continue;
+		index++;
+	}
+	return {
+		imageId,
+		dockerfile,
+		contextDir: args.at(-1) ?? "",
+		toolchainRef: toolchain,
+		candidateRef,
+		buildArgs,
+		labels,
+	};
+}
+
+function buildCandidate(
+	image: ReleaseOciImage,
+	toolchain: string,
+	args: readonly string[],
+): void {
+	if (assemblerEnabled()) {
+		try {
+			const outcome = assembleReleaseImageSync(
+				assemblyFromDockerBuild(image.id, toolchain, args),
+			);
+			if (outcome === "assembled") return;
+		} catch (error) {
+			process.stderr.write(
+				`::warning::release OCI assembly of ${image.id} failed, building with docker: ${(error as Error).message}\n`,
+			);
+		}
+	}
+	run("docker", [...args]);
 }
 
 function dockerImageExists(ref: string): boolean {
@@ -404,8 +462,9 @@ export function buildReleaseImage(options: {
 		guardReleaseOciDisk(staging.stagingRoot, requiredImageRefs, [toolchain]);
 		stageReleaseOciApp(image.id, staging.stagingRoot, stageOptions);
 		if (image.id === "hobo-mcp") ensureCliCandidate();
-		run(
-			"docker",
+		buildCandidate(
+			image,
+			toolchain,
 			buildArgs(image, toolchain, version, revision, staging.stagingRoot),
 		);
 	} finally {
@@ -673,6 +732,11 @@ export function exportReleaseOciLayout(
 		);
 	}
 	mkdirSync(dir, { recursive: true });
+	if (reuseAssembledLayout(localTag, dir)) {
+		const layout = readOciLayout(dir);
+		assertReleaseOciBlobsFit(layout, true);
+		return layout;
+	}
 	guardReleaseOciDisk(dir, [localTag]);
 	const archive = join(dir, "image.tar");
 	run("docker", ["save", "--output", archive, localTag]);
