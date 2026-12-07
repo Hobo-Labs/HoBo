@@ -139,4 +139,25 @@ describe("notification component host", () => {
 		expect(verify).toHaveBeenCalledOnce();
 		expect(send).not.toHaveBeenCalled();
 	});
+
+	it("does not treat an attempt ID as a provider deduplication key", async () => {
+		let deliveries = 0;
+		const host = createNotificationWitHost(
+			{
+				send: async (input) => {
+					deliveries++;
+					return deliveries === 1
+						? { status: "unknown", attemptId: input.attemptId }
+						: accepted(input.attemptId);
+				},
+			},
+			options,
+		);
+		expect(await host.send(request())).toEqual({
+			tag: "unknown",
+			val: request().attemptId,
+		});
+		expect((await host.send(request())).tag).toBe("accepted");
+		expect(deliveries).toBe(2);
+	});
 });
