@@ -39,6 +39,10 @@
 		"./scheduler": {
 			"types": "./src/generated/scheduler-guest/interfaces/hobo-scheduler-scheduler.d.ts"
 		},
+		"./named-bindings": {
+			"types": "./dist/named-bindings.d.ts",
+			"default": "./dist/named-bindings.js"
+		},
 		"./job": {
 			"types": "./src/generated/job-guest/interfaces/hobo-job-job.d.ts"
 		},
