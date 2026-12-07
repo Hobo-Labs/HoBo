@@ -2096,9 +2096,6 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
-      '@hobo/data-node-sqlite':
-        specifier: workspace:*
-        version: link:../../providers/data/node-sqlite
       '@types/node':
         specifier: ^22.15.29
         version: 22.20.0
@@ -2173,9 +2170,6 @@ importers:
       '@hobo/data-eventstore-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
-      '@hobo/data-node-sqlite':
-        specifier: workspace:*
-        version: link:../../providers/data/node-sqlite
       '@hobo/data-postgres':
         specifier: workspace:*
         version: link:../../data/postgres
@@ -5114,9 +5108,6 @@ importers:
       '@hobo/data-eventstore-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
-      '@hobo/data-node-sqlite':
-        specifier: workspace:*
-        version: link:../../providers/data/node-sqlite
     devDependencies:
       '@hobo/testing-conformance':
         specifier: workspace:*

@@ -1,4 +1,3 @@
-import "@hobo/data-node-sqlite/install";
 import { parentPort, workerData } from "node:worker_threads";
 import type {
 	AppendOptions,
@@ -90,7 +89,12 @@ async function main(): Promise<void> {
 	if (!parentPort) {
 		throw new Error("storage-worker must run as a worker thread");
 	}
-	const data = workerData as { dbPath: string; partitionId?: string };
+	const data = workerData as {
+		sqliteInstall: string;
+		dbPath: string;
+		partitionId?: string;
+	};
+	await import(data.sqliteInstall);
 	const driver = createNodeSqliteDriver({ path: data.dbPath });
 	const journal = new SqliteJournal(driver, {
 		nativePragmas: true,

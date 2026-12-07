@@ -32,6 +32,7 @@ export interface SqliteOpenOptions {
 
 export interface SqliteProvider {
 	readonly id: string;
+	readonly installModule?: string;
 	open(location: string, options?: SqliteOpenOptions): SqliteConnection;
 	backup(source: SqliteConnection, destination: string): Promise<number>;
 }
@@ -43,6 +44,16 @@ export class SqliteProviderMissingError extends Error {
 			"no SQLite provider is installed; install one with installSqliteProvider (the default HoBo build bundles @hobo/data-node-sqlite)",
 		);
 		this.name = "SqliteProviderMissingError";
+	}
+}
+
+export class SqliteProviderNotTransferableError extends Error {
+	readonly code = "HOBO_SQLITE_PROVIDER_NOT_TRANSFERABLE";
+	constructor(id: string) {
+		super(
+			`SQLite provider ${id} names no installModule, so a worker thread or child process cannot load it`,
+		);
+		this.name = "SqliteProviderNotTransferableError";
 	}
 }
 
@@ -72,6 +83,14 @@ export function sqliteProvider(): SqliteProvider {
 	const installed = globalThis.hoboSqliteProvider;
 	if (!installed) throw new SqliteProviderMissingError();
 	return installed;
+}
+
+export function sqliteProviderInstallModule(
+	provider: SqliteProvider = sqliteProvider(),
+): string {
+	if (!provider.installModule)
+		throw new SqliteProviderNotTransferableError(provider.id);
+	return provider.installModule;
 }
 
 export function openSqlite(

@@ -72,6 +72,7 @@ const expectedExternal = new Set([
 	"@hobo/contracts",
 	"@hobo/core",
 	"@hobo/core/json",
+	"@hobo/core/sqlite",
 	"@hobo/data-eventstore-sqlite",
 	"@hobo/secrets-locators/credential-patterns",
 	"esbuild",

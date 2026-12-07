@@ -22,14 +22,20 @@ needs no configuration. It is still a plugin, not a requirement:
   call site or one test.
 - With no provider installed, `openSqlite` throws `SqliteProviderMissingError`
   instead of reaching for `node:sqlite`.
+- A worker thread or child process starts with no provider. A provider's
+  `installModule` names a module whose import installs it there:
+  `sqliteProviderInstallModule()` returns it for the installed provider, and
+  throws `SqliteProviderNotTransferableError` when that provider names none.
+  The `runtime-local` storage worker loads its provider this way, so it never
+  imports this plugin.
 
-The workspace Vitest setup installs `nodeSqliteProvider` from this package's
-`src/provider.ts`, which imports only types from `@hobo/core`, through the
-port's own source. A package's tests therefore never wait for `@hobo/core` or
-this plugin to be built, whether or not that package depends on them. A script
-a test runs as its own process gets no setup file: start it with
-`--import @hobo/data-node-sqlite/install`, or import that module at the
-script's top.
+The workspace Vitest setup, which the `.agents/skills` verification configs also
+load, sets the provider slot to `nodeSqliteProvider` from this package's
+`src/provider.ts`, which imports only types from `@hobo/core`. A package's
+tests therefore never wait for `@hobo/core` to be built. The setup points
+`installModule` at this plugin's built `dist/install.js`, so only a test that
+starts a worker or a process needs this plugin built; turbo builds it first for
+those packages. Pass that process `--import` with `sqliteProviderInstallModule()`.
 
 ## Why `node:sqlite` is the default
 
