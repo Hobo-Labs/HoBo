@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	binShimPackage,
 	bundleReleaseApp,
 	entrypointShim,
 	externalPackageName,
@@ -102,6 +103,14 @@ function deployedApp(): string {
 		join(app, "node_modules", "unused"),
 		".pnpm/unused@1.0.0/node_modules/unused",
 	);
+	write(
+		join(app, "node_modules", ".bin", "kept"),
+		'#!/bin/sh\nexec node "$basedir/../kept/index.js" "$@"\n',
+	);
+	write(
+		join(app, "node_modules", ".bin", "unused"),
+		'#!/bin/sh\nexec node "$basedir/../unused/index.js" "$@"\n',
+	);
 	expect(existsSync(greeter)).toBe(true);
 	return app;
 }
@@ -130,6 +139,8 @@ describe("bundleReleaseApp", () => {
 		expect(existsSync(join(store, "kept@1.0.0"))).toBe(true);
 		expect(existsSync(join(store, "kept-dep@1.0.0"))).toBe(true);
 		expect(existsSync(join(store, "unused@1.0.0"))).toBe(false);
+		expect(existsSync(join(app, "node_modules", ".bin", "kept"))).toBe(true);
+		expect(existsSync(join(app, "node_modules", ".bin", "unused"))).toBe(false);
 		expect(
 			existsSync(
 				join(store, "greeter@1.0.0", "node_modules", "greeter", "greeting.txt"),
@@ -205,6 +216,16 @@ describe("bundle path rules", () => {
 		expect(entrypointShim({ name: "main", entrypoint: "dist/main.js" })).toBe(
 			'import "../bundle/main.js";\n',
 		);
+	});
+
+	it("names the package a pnpm .bin shim runs", () => {
+		expect(
+			binShimPackage('exec node  "$basedir/../@bufbuild/buf/bin/buf" "$@"'),
+		).toBe("@bufbuild/buf");
+		expect(binShimPackage('exec node "$basedir/../tsx/dist/cli.mjs"')).toBe(
+			"tsx",
+		);
+		expect(binShimPackage("exec node ./local.js")).toBeUndefined();
 	});
 
 	it("names the package an external specifier belongs to", () => {

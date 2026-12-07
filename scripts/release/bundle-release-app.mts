@@ -200,7 +200,29 @@ function copyExternalClosure(
 			link,
 		);
 	}
+	copyKeptBinShims(fullApp, slimApp, new Set(located.keys()));
 	return seen.size;
+}
+
+export function binShimPackage(shim: string): string | undefined {
+	return /"\$basedir\/\.\.\/((?:@[^/"]+\/)?[^/@"][^/"]*)\//u.exec(shim)?.[1];
+}
+
+function copyKeptBinShims(
+	fullApp: string,
+	slimApp: string,
+	kept: ReadonlySet<string>,
+): void {
+	const bin = join(fullApp, "node_modules", ".bin");
+	if (!existsSync(bin)) return;
+	for (const name of readdirSync(bin)) {
+		const shim = readFileSync(join(bin, name), "utf8");
+		const owner = binShimPackage(shim);
+		if (owner === undefined || !kept.has(owner)) continue;
+		const target = join(slimApp, "node_modules", ".bin", name);
+		mkdirSync(dirname(target), { recursive: true });
+		cpSync(join(bin, name), target);
+	}
 }
 
 function copyBesideBundle(
