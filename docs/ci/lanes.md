@@ -52,6 +52,11 @@ release PR checks) keep only their push, tag, schedule and dispatch triggers; th
 lanes. The lane jobs use the Turbo cache without the stored Turbo token, like merge groups and
 fork pull requests already did.
 
+The actions lock lane checks `.github/workflows/actions.lock` against every workflow, including
+`lane-bucket.yml`, which holds the lanes' `setup-java`, cache and upload-artifact pins. When it
+fails, it writes `actions-lock.patch` to the bucket's `lanes-<bucket>` artifact; apply it with
+`git apply actions-lock.patch` and commit the result.
+
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
 
