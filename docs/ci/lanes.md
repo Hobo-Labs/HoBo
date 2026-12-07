@@ -40,6 +40,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   private `LANE_TMP` and `LANE_ARTIFACTS`; `pricing-models` points the JVM temp directory there too,
   because TLC extracts its standard modules into it and concurrent shards sharing `/tmp` removed
   each other's copies mid-parse. Exit 78 means "not needed for this diff".
+  The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
+  mode skips those Moto-backed scenarios.
 - **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
   fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
   when any of its lanes fails), then reports its own result under the required check names the
@@ -54,6 +56,11 @@ pricing release, ts-autocode release, fleet enrollment, dev environment smoke, e
 release PR checks) keep only their push, tag, schedule and dispatch triggers; their PR checks are
 lanes. The lane jobs use the Turbo cache without the stored Turbo token, like merge groups and
 fork pull requests already did.
+
+Large selected CLI test subsets are divided into Vitest file shards using the estimated subset
+runtime. Every shard receives the same selected file list and a distinct `--shard` index, so the
+union runs the selected tests. The planner tests reject CLI file names whose Vitest filters also
+match another test file. Packages with custom test commands remain unsplit.
 
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
