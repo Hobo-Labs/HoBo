@@ -167,8 +167,8 @@ operations preserve the selected read-only or write-only grant. Invalid input
 and forbidden operations are denied before dispatch; a failed read is
 unavailable and a mutation with an uncertain provider outcome is `unknown`.
 This host is an interface for a separately supplied component runtime; it does
-not run components itself or provide synchronous WASI key-value. Workers KV
-remains eventually consistent, including after a successful write.
+not run components itself. Workers KV remains eventually consistent, including
+after a successful write.
 
 To start a verified asynchronous component, request
 `cloudflareBindings(context).kvComponentScope("cache", options)` and pass its

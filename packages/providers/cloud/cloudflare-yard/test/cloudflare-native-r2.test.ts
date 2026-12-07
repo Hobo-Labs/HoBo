@@ -134,6 +134,10 @@ describe("Cloudflare R2 Bindle mapping", () => {
 			supportedOperations: ["read", "write", "delete"],
 		});
 		expect(report[0]?.limitations.join(" ")).toMatch(/events.*presigned/u);
+		expect(report[0]?.limitations.join(" ")).toContain(
+			"async HoBo blobstore host",
+		);
+		expect(report[0]?.limitations.join(" ")).not.toContain("Synchronous WASI");
 		expect(() =>
 			withCloudflareR2(neutralApplication, { missing: grant }),
 		).toThrow("unknown resource");

@@ -223,7 +223,9 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 			supportedOperations: ["read", "write"],
 			unsupportedOperations: ["delete"],
 		});
-		expect(support?.reason).toContain("synchronous WASI");
+		expect(support?.reason).toContain(
+			"presigned URLs and streaming are not implemented",
+		);
 		const invalidAllow = ["read", "delete"];
 		Object.defineProperty(invalidAllow, "every", { value: () => true });
 		Object.defineProperty(invalidAllow, "includes", { value: () => true });

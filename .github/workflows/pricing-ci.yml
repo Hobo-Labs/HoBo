@@ -230,7 +230,7 @@ jobs:
       - name: Exercise Cloudflare R2 component bindings in workerd
         run: |
           pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
-          pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
+          pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-r2.test.ts
       - name: Exercise Cloudflare KV component bindings in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-deadlines.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
       - name: Exercise scoped Cloudflare storage components in workerd

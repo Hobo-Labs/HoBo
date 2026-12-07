@@ -196,7 +196,7 @@ export function createRivetBindleKvMappers<Requirements>(
 			bindsEntrypoint: true,
 			limitations: Object.freeze([
 				"Only the captured application and its one asynchronous key-value dependency share this verified pool.",
-				"The synchronous WASI key-value store is not implemented.",
+				"Component execution requires an async-capable host.",
 			]),
 			validateGraph,
 			validate: (
@@ -230,7 +230,7 @@ export function createRivetBindleKvMappers<Requirements>(
 		bindsEntrypoint: false,
 		limitations: Object.freeze([
 			"The asynchronous key-value actor shares the application's verified pool; host fencing, storage bounds and pricing coverage are required.",
-			"The synchronous WASI key-value store is not implemented; reconcile unknown mutations before retrying.",
+			"Component execution requires an async-capable host; reconcile unknown mutations before retrying.",
 		]),
 		validateGraph,
 		validate: validateKv,

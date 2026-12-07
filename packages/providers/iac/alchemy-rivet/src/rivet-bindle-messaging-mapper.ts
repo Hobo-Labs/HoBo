@@ -497,11 +497,11 @@ export function createRivetBindleMessagingMappers<Requirements>(
 							? Object.freeze([
 									"The resource shares the verified application pool and its bounded application runtime.",
 									"Reported operations are the union of the captured resources; each resource is limited to its declared grants.",
-									"The synchronous WASI key-value store is not implemented.",
+									"Component execution requires an async-capable host.",
 								])
 							: kind === "bucket"
 								? Object.freeze([
-										"Bucket bodies are limited to 20,480 bytes; events, presigned URLs, streaming and synchronous WASI blobstore access are unsupported.",
+										"Bucket bodies are limited to 20,480 bytes; events, presigned URLs and streaming are unsupported.",
 										"Each resource is limited to its declared grants and requires host-attested namespace isolation.",
 									])
 								: Object.freeze([

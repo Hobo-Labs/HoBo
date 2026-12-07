@@ -55,7 +55,8 @@ The opt-in `@hobo/yard-cloudflare/kv` and `@hobo/yard-cloudflare/r2` mappers bin
 Worker JavaScript to separately authorized KV and R2 proxy resources. KV grants
 are read-only or write-only and have eventual visibility; read-your-writes is
 unsupported. Scoped asynchronous component hosts expose those KV and R2
-operations to a verified component and revoke access when its request ends.
+operations to a separately verified component runtime and revoke access when
+its request ends.
 R2 supports bounded object reads, writes and deletes;
 blob events, presigned URLs, ranges and multipart uploads remain unsupported.
 Source, resource and grant authorities must be synchronous and host-attested.

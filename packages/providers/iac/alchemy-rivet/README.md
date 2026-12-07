@@ -124,9 +124,8 @@ bucket, queue and topic hosts together against the mapped actor resources.
 The supplied `host` owns source, transport, storage, pool and authorization
 attestations. The scoped store enforces the declared operations and reports
 unknown mutations; reconcile those before retrying. The host must bound actor
-instances and total storage. This mapping exposes the asynchronous JavaScript
-store and does not implement the synchronous WASI key-value interface. The
-capability report marks this limitation and any undeclared operations. The
+instances and total storage. This mapping exposes the asynchronous JavaScript store and async WIT host. The
+capability report describes the host requirement and any undeclared operations. The
 single physical pool still needs a complete supplied price model for bounded
 budget routing, or an explicit unpriced policy. The live test uses a real
 local Rivet engine and runs a compiled component through the scoped async WIT
@@ -664,8 +663,7 @@ it is an abstract model of those decisions, not a proof of the Rivet runtime.
 The `queues` list may be empty when the Bindle has no queue dependency. The
 mapper only exposes a queue mapper when a queue is captured, and only exposes a
 data mapper when a document binding is captured. Key-value bindings are optional,
-and their mapper reports the synchronous WASI
-limitation. The captured actor and transport must address the same isolated store.
+and their mapper reports the async-capable host requirement. The captured actor and transport must address the same isolated store.
 Topics are optional as well;
 the topic bus actor is still part of this composition and must be included in
 host attestation and pricing even when no topic is declared. Its scope and

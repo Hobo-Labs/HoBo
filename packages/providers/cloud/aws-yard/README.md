@@ -57,8 +57,9 @@ matching IAM permissions. Requests use the full table ARN. Reads are strongly co
 bytes and values to 256 KiB. A failed or timed-out write or delete has an
 unknown outcome and requires reconciliation. Each store retains capacity for a
 timed-out request until the transport settles. The HTTP binding is described
-below. WASI guests, transactions and prevention of out-of-band AWS access are
-not implemented. The bounded `AwsKvRuntime` model assumes the host's
+below. The async key-value component host requires a separately verified,
+async-capable runtime. Transactions and prevention of out-of-band AWS access
+are not implemented. The bounded `AwsKvRuntime` model assumes the host's
 verifier and transport behave as specified; it does not prove those components.
 It models one bounded store and permits transport to remain in flight after a
 caller times out.
@@ -74,7 +75,8 @@ layer. Each operation sends S3's expected-owner condition. It
 supports objects up to 1 MiB, 1,024-byte keys, at most 1,024 body chunks and
 SHA-256 content-digest metadata. Failed writes and deletes have unknown
 outcomes; the host must fence ownership changes and reconcile them. The HTTP
-binding is described below. WASI guests, blob events, version management and
+binding is described below. The async blobstore component host requires a
+separately verified, async-capable runtime. Blob events, version management and
 digest authentication against a separate authority are not implemented.
 The runtime reports a successful write only after transport completion, even if
 application code replaces `Promise.race`.
