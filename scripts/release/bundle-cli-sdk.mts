@@ -118,7 +118,7 @@ export function prepareCliSdkManifest(
 		training.dependencies?.typescript !== "^5.9.3" ||
 		training.dependencies?.zod !== "^4.4.3" ||
 		training.sideEffects !== false ||
-		manifest.devDependencies?.["@types/node"] !== "^22.15.29"
+		manifest.devDependencies?.["@types/node"] !== "^24.13.2"
 	)
 		throw new Error("CLI SDK bundle dependency contract changed");
 	return {
@@ -138,7 +138,7 @@ export function prepareCliSdkManifest(
 			"@hobo/core": "workspace:*",
 			"@hobo/data-eventstore-sqlite": "workspace:*",
 			"@hobo/secrets-locators": "workspace:*",
-			"@types/node": "^22.15.29",
+			"@types/node": "^24.13.2",
 			esbuild: "^0.28.1",
 			typescript: "^5.9.3",
 			"typescript-patterns": "npm:typescript@6.0.3",
