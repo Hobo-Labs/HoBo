@@ -35,6 +35,17 @@ function nativeSocket(fail = false) {
 }
 
 describe("Alchemy Rivet WebSocket session binding", () => {
+	it("exposes native close to standalone session hosts", async () => {
+		const sessions = createRivetWebSocketSessions(limits);
+		const native = nativeSocket();
+		const attached = sessions.bind("peer", native.socket);
+		if (attached.kind !== "attached") throw new Error("bind failed");
+		expect(await sessions.close(attached.connection, 1000, "done")).toBe(
+			"unknown",
+		);
+		expect(native.closed).toEqual([[1000, "done"]]);
+		expect(sessions.closed(native.socket)).toBe(true);
+	});
 	it("dispatches an authorized close through the Alchemy Rivet socket", async () => {
 		const host = createWebSocketWitHost({
 			scope: "activation",
