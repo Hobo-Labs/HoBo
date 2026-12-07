@@ -638,6 +638,29 @@ test("root script and test changes select the root typecheck lane", () => {
 	);
 });
 
+const typechecksSkills = (checks: readonly Check[]) =>
+	checks.some(
+		(check) =>
+			check.command === "pnpm" &&
+			check.args.join(" ") === "run typecheck:skills",
+	);
+
+test("skill TypeScript and its shared inputs select the skills typecheck", () => {
+	assert.equal(
+		typechecksSkills(
+			plan([".agents/skills/verify-outbox-lease/models/view.mts"]).checks,
+		),
+		true,
+	);
+	assert.equal(typechecksSkills(plan(["vitest.config.ts"]).checks), true);
+	assert.equal(
+		typechecksSkills(
+			plan([".agents/skills/verify-outbox-lease/SKILL.md"]).checks,
+		),
+		false,
+	);
+});
+
 test("nested production category packages resolve to their own workspace", () => {
 	const workspace = "packages/runtime/local";
 	const { checks, workspaces } = plan([`${workspace}/src/host.ts`], {

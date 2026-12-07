@@ -2,6 +2,15 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 
+const SKILL_TYPECHECK_INPUTS = new Set([
+	".agents/skills/tsconfig.json",
+	"tsconfig.base.json",
+	"vitest.config.ts",
+	"packages/core/commands/vitest.config.ts",
+	"scripts/ci/vitest-max-workers.mts",
+	"scripts/lib/model-check.mts",
+]);
+
 export type Check = {
 	command: string;
 	args: string[];
@@ -665,6 +674,20 @@ export function selectRelevantChecks(
 			args: ["run", "skills:mirror-check"],
 			reason:
 				"repo-local skill mirrors must stay byte-identical across .claude and .agents",
+		});
+	}
+
+	if (
+		files.some(
+			(file) =>
+				/^\.agents\/skills\/.+\.m?ts$/u.test(file) ||
+				SKILL_TYPECHECK_INPUTS.has(file),
+		)
+	) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "typecheck:skills"],
+			reason: "skill scripts and tests must stay type-clean",
 		});
 	}
 
