@@ -1636,7 +1636,7 @@ describe("the script as a whole", () => {
 		assert.equal(pinned.runner, "hobo-trunk");
 	});
 
-	it("writes runner, tier and shard_runner as step outputs", async () => {
+	it("writes runner, tier, shard_runner and docker_runner as step outputs", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-route-output-"));
 		try {
 			const output = join(dir, "output");
@@ -1648,7 +1648,7 @@ describe("the script as a whole", () => {
 			);
 			assert.equal(
 				readFileSync(output, "utf8"),
-				"box_runner=\nrunner=hobo-trunk\ntier=fleet\nshard_runner=hobo-trunk\n",
+				"box_runner=\nrunner=hobo-trunk\ntier=fleet\nshard_runner=hobo-trunk\ndocker_runner=hobo-trunk\n",
 			);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
