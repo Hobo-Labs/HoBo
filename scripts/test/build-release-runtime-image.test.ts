@@ -47,5 +47,8 @@ describe("release runtime image", () => {
 			'RUN ["/bin/busybox", "--install", "-s", "/bin"]',
 		);
 		expect(dockerfile).toContain("COPY node /usr/local/bin/node");
+		expect(dockerfile).toContain(
+			'RUN ["/bin/chown", "1000:1000", "/home/hobo"]',
+		);
 	});
 });

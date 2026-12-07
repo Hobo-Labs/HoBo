@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	copyFileSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -47,6 +48,7 @@ export type DeployStage = {
 		entrypoint: string;
 		help?: string;
 	}[];
+	readonly toolBinaries?: readonly string[];
 	readonly bundle?: ReleaseAppBundle &
 		Readonly<{ entries?: readonly BundledEntry[] }>;
 };
@@ -95,6 +97,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 				help: "usage: hobo-codegen [--check] [--json] [--packages-root <path>] [--filter <package>]",
 			},
 		],
+		toolBinaries: ["cue"],
 	},
 	"hobo-ci-serve": {
 		kind: "deploy",
@@ -424,6 +427,8 @@ export function deployPackage(
 	const bundleEntries = spec.bundle?.entries ?? spec.wrappers ?? [];
 	if (spec.bundle !== undefined && bundleEntries.length > 0)
 		bundleDeployedApp(root, appDir, bundleEntries, { keep: spec.bundle.keep });
+	if (spec.toolBinaries?.length)
+		stageToolBinaries(root, appDir, spec.toolBinaries);
 	if (spec.wrappers?.length) {
 		const binDir = join(appDir, "bin");
 		mkdirSync(binDir, { recursive: true });
@@ -439,6 +444,33 @@ export function deployPackage(
 			);
 			chmodSync(executable, 0o755);
 		}
+	}
+}
+
+export function pinnedToolBinary(root: string, tool: string): string {
+	const result = spawnSync("mise", ["which", tool], {
+		cwd: root,
+		encoding: "utf8",
+	});
+	const path = result.stdout.trim();
+	if (result.status !== 0 || !path)
+		throw new Error(
+			`release OCI: ${tool} is not installed from mise.lock (mise which ${tool}: ${result.stderr.trim()})`,
+		);
+	return realpathSync(path);
+}
+
+function stageToolBinaries(
+	root: string,
+	appDir: string,
+	tools: readonly string[],
+): void {
+	const binDir = join(appDir, "bin");
+	mkdirSync(binDir, { recursive: true });
+	for (const tool of tools) {
+		const target = join(binDir, tool);
+		copyFileSync(pinnedToolBinary(root, tool), target);
+		chmodSync(target, 0o755);
 	}
 }
 
