@@ -244,7 +244,7 @@ async function publish(sha: string): Promise<void> {
 						"# Browser WIT runtime stripped from this deploy",
 						"",
 						"This deploy ran with HOBO_PAGES_STRIP_WIT=1, so the",
-						"`examples/runtime/` WIT bundle (~25MB wasm) is omitted.",
+						"`examples/runtime/` WIT bundle (~12MB wasm) is omitted.",
 						"",
 						"Examples HTML + `index.json` still ship. Working Pages path:",
 						"`pnpm --filter @hobo/site run examples:bridge` then open",

@@ -1,6 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { clone, toJsonString } from "@bufbuild/protobuf";
 import { isUnavailablePricingUnit } from "@hobo/core";
+import {
+	cloneAsJson,
+	isJsonBoolean,
+	isJsonNumber,
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "@hobo/core/json";
 import { first } from "@hobo/core/total-access";
 import { compareDecimal, type Decimal } from "@hobo/economics-pricing";
 import {
@@ -25,15 +34,6 @@ import {
 	validateHostingQuote,
 } from "../budget-authority.js";
 import { assessCatalogPrice } from "../catalog-price.js";
-import {
-	cloneAsJson,
-	isJsonBoolean,
-	isJsonNumber,
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "../json.js";
 import type { GateDecision } from "../planes.js";
 import type {
 	BrokerCatalog,
