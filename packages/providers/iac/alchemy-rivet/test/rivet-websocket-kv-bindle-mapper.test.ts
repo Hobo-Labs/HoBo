@@ -109,7 +109,14 @@ function setup(verifyProgram: () => boolean = () => true) {
 		definition,
 		runtimeProgram: {
 			fingerprint: `sha256:${"d".repeat(64)}`,
-			verify: verifyProgram,
+			verify: (proof) =>
+				verifyProgram() &&
+				Effect.isEffect(proof.effect) &&
+				proof.source.resourceId === "websocket" &&
+				proof.source.resourceType === "Rivet.DurableObject" &&
+				proof.path.length === 2 &&
+				proof.path[0] === "exports" &&
+				proof.path[1] === "program",
 		},
 		sourceFence: {
 			sourceDigest: `sha256:${"b".repeat(64)}`,
