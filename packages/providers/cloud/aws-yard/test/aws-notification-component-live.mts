@@ -14,8 +14,14 @@ import {
 } from "@hobo/runtime-core/notification-wit-host";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { bindle } from "../../../../core/bindles/src/bindle.js";
+import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import {
+	awsHttpBindings,
+	createAwsBindleApplication,
+} from "../src/aws-http-runtime.js";
 import { createAwsNotificationPublisher } from "../src/aws-notification.js";
-import { createAwsNotificationWitHost } from "../src/aws-notification-wit.js";
+import { withAwsSnsNotification } from "../src/aws-notification-mapper.js";
 
 const endpoint = process.env.HOBO_ALCHEMY_AWS_ENDPOINT;
 const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
@@ -54,7 +60,7 @@ try {
 	const guest = `import { send } from '${NOTIFICATION_WIT_INTERFACE}';
 export async function run() {
  const accepted = await send({attemptId:'abcdefghijklmnop',body:${JSON.stringify(body)}});
- const denied = await send({attemptId:'forbidden_123456',body:'denied'});
+ const denied = await send({attemptId:'bad',body:'denied'});
  return accepted.tag + ':' + denied.tag + ':' + (denied.val || '');
 }`;
 	const built = await componentize({
@@ -103,13 +109,6 @@ export async function run() {
 		verify: () => true,
 		layer,
 	});
-	const host = createAwsNotificationWitHost({
-		publisher,
-		maxInFlight: 2,
-		timeoutMs: 5000,
-		verify: (grant, attemptId) =>
-			grant.topicName === topicName && attemptId === "abcdefghijklmnop",
-	});
 	const factory = (imports: NotificationAsyncImports) =>
 		instantiate(
 			async (name: string) =>
@@ -122,17 +121,39 @@ export async function run() {
 		imports: [NOTIFICATION_WIT_INTERFACE],
 		instantiate: factory,
 	};
-	const started = await instantiateNotificationAsync(host, {
-		component,
-		verify: (candidate, selected) =>
-			candidate.digest === digest &&
-			candidate.instantiate === factory &&
-			selected === host,
+	const definition = bindle("notify-app", (b) => {
+		const alerts = b.notify().allow("send");
+		const web = b
+			.web((context) => async () => {
+				const host = awsHttpBindings(context).notifyWit("alerts");
+				const started = await instantiateNotificationAsync(host, {
+					component,
+					verify: (candidate, selected) =>
+						candidate.digest === digest &&
+						candidate.instantiate === factory &&
+						selected === host,
+				});
+				if (started.status !== "started")
+					throw new Error(`component startup: ${started.status}`);
+				return new Response(await started.value.run());
+			})
+			.with(sessionReplay({ enabled: false }))
+			.dependsOn(alerts);
+		return { alerts, web };
 	});
-	if (started.status !== "started")
-		throw new Error(`component startup: ${started.status}`);
-	const result = await started.value.run();
-	if (result !== "accepted:rejected:unauthorized")
+	const app = createAwsBindleApplication({
+		bindle: withAwsSnsNotification(definition, { alerts: true }),
+		applicationName: "web",
+		stores: { alerts: publisher },
+		verifyBinding: (claim) =>
+			claim.kind === "notify" && claim.grant.topicName === topicName,
+	});
+	const response = await app.fetch(new Request("https://app.test"));
+	const result = await response.text();
+	if (
+		response.status !== 200 ||
+		result !== "accepted:rejected:invalid-argument"
+	)
 		throw new Error(`notification component result: ${result}`);
 	process.stdout.write("aws-notification-component-ok\n");
 } finally {

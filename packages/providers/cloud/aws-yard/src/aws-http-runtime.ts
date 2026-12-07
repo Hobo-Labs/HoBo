@@ -41,6 +41,10 @@ import {
 } from "@hobo/runtime-core/durable-messaging-host";
 import type { DurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import {
+	createNotificationWitHost,
+	type NotificationWitHost,
+} from "@hobo/runtime-core/notification-wit-host";
+import {
 	type AwsBatchJobGrant,
 	inspectAwsBatchJobSubmitter,
 } from "./aws-batch-job.js";
@@ -199,6 +203,7 @@ export interface AwsHttpBindings {
 	topicWit(name: string): DurableMessagingWitHost;
 	topicsWit(): DurableMessagingWitHost;
 	notify(name: string): NotificationPort;
+	notifyWit(name: string): NotificationWitHost;
 	crypto(name: string): CryptographyPort;
 }
 export type AwsHttpEntrypoint = (
@@ -782,6 +787,8 @@ export function createAwsBindleApplication<Requirements>(
 				ReturnType<typeof createAwsTopicWitScope>
 			>();
 			const topicScopeList: ReturnType<typeof createAwsTopicWitScope>[] = [];
+			const notificationScopes = new Map<string, NotificationWitHost>();
+			const notificationScopeList: NotificationWitHost[] = [];
 			let allTopicsScope: ReturnType<typeof createAwsTopicWitScope> | undefined;
 			const revokeScopes = () => {
 				active = false;
@@ -793,6 +800,8 @@ export function createAwsBindleApplication<Requirements>(
 					queueScopeList[index]?.revoke();
 				for (let index = 0; index < topicScopeList.length; index++)
 					topicScopeList[index]?.revoke();
+				for (let index = 0; index < notificationScopeList.length; index++)
+					notificationScopeList[index]?.revoke();
 			};
 			const live = (claim: AwsHttpBindingClaim) => active && verified(claim);
 			const createTopicScope = (selected?: (typeof entries)[number]) => {
@@ -1379,6 +1388,35 @@ export function createAwsBindleApplication<Requirements>(
 					if (!active || item?.kind !== "notify")
 						throw new Error("notification binding is unavailable");
 					return item.store as NotificationPort;
+				},
+				notifyWit(name: string) {
+					if (!active) throw new Error("notification binding is unavailable");
+					const existing: NotificationWitHost | undefined = apply(
+						mapGet,
+						notificationScopes,
+						[name],
+					);
+					if (existing) return existing;
+					const item = apply(mapGet, scoped, [name]) as
+						| { kind: string; store: NotificationPort }
+						| undefined;
+					let selected: (typeof entries)[number] | undefined;
+					for (let index = 0; index < entries.length; index++) {
+						const entry = entries[index];
+						if (entry?.name === name && entry.claim.kind === "notify")
+							selected = entry;
+					}
+					if (item?.kind !== "notify" || selected?.claim.kind !== "notify")
+						throw new Error("notification binding is unavailable");
+					const claim = selected.claim;
+					const host = createNotificationWitHost(item.store, {
+						maxInFlight: AWS_HTTP_MAX_IN_FLIGHT,
+						timeoutMs: AWS_HTTP_DEADLINE_MS,
+						verify: () => live(claim),
+					});
+					apply(mapSet, notificationScopes, [name, host]);
+					apply(arrayPush, notificationScopeList, [host]);
+					return host;
 				},
 				crypto(name: string) {
 					const item:
