@@ -86,10 +86,7 @@ describe("tool doctors", () => {
 		);
 		assert.deepEqual(outcomes[2], {
 			name: "cue fmt",
-			problems: [
-				"schemas/a.cue needs cue fmt",
-				"schemas/b.cue needs cue fmt",
-			],
+			problems: ["schemas/a.cue needs cue fmt", "schemas/b.cue needs cue fmt"],
 		});
 	});
 

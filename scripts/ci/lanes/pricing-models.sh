@@ -3,7 +3,7 @@ set -euo pipefail
 SHARD="${LANE_SHARD:?LANE_SHARD is required}"
 SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
 export HOBO_TLA_TOOLS="$LANE_TMP/tla2tools.jar"
-export JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-XX:ActiveProcessorCount=2"
 curl --fail --location --silent --show-error --retry 3 --max-time 60 \
   --output "$HOBO_TLA_TOOLS" \
   https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
