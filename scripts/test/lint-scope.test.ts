@@ -33,6 +33,26 @@ describe("lint scope", () => {
 		]);
 	});
 
+	it("names only paths that exist, and leaves gitignored files to git", () => {
+		const biome = JSON.parse(readFileSync(`${root}/biome.json`, "utf8"));
+		assert.deepEqual(biome.vcs, {
+			enabled: true,
+			clientKind: "git",
+			useIgnoreFile: true,
+		});
+		for (const path of NOT_LINTED_PATHS.filter((entry) =>
+			entry.startsWith("examples/"),
+		))
+			assert.ok(
+				tracked.some((file) => file.startsWith(`${path}/`)),
+				path,
+			);
+		for (const file of NOT_LINTED_FILES.filter(
+			(entry) => entry.startsWith("examples/") || entry.startsWith("apps/"),
+		))
+			assert.ok(tracked.includes(file), file);
+	});
+
 	it("gives Oxlint the same exclusions as the lint lane", () => {
 		assert.deepEqual(oxlintConfig.ignorePatterns, NOT_LINTED_GLOBS);
 		for (const file of tracked.filter(slopEngine("oxlint", []).selects))
@@ -55,6 +75,9 @@ describe("lint scope", () => {
 			"tools/oxlint/anti-slop/index.ts",
 			"scripts/test/fixtures/fleet-vocabulary/rule-1/docs/example.ts",
 			"examples/try-site/.hobo/state.ts",
+			"examples/wasp-opensaas/app/src/landing-page/LandingPage.tsx",
+			"examples/wasp-opensaas/app/src/client/components/ui/button.tsx",
+			"apps/ci/src/eff-long-wordlist.ts",
 			"package.json",
 		])
 			assert.equal(isLinted(file), false, file);
@@ -68,6 +91,9 @@ describe("lint scope", () => {
 			"oxlint.config.ts",
 			"vitest.config.ts",
 			"examples/wasp-opensaas/app/src/client/App.tsx",
+			"examples/wasp-opensaas/app/src/admin/dashboards/messages/MessagesPage.tsx",
+			"examples/wasp-opensaas/app/test/messages.test.ts",
+			"examples/wasp-opensaas/app/worker.js",
 			"scripts/test/fixtures/provider-region-scope.ts",
 			"packages/core/kernel/src/index.ts",
 		])
