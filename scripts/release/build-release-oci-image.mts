@@ -18,6 +18,11 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import {
+	dockerReachable,
+	runDocker,
+	sampleAvailBytes,
+} from "../ci/runner-job-disk-prune.mts";
 import { ciRunnerImageVersion } from "../lib/ci-runner-contract.mts";
 import {
 	isArray,
@@ -44,14 +49,11 @@ import {
 	assemblerEnabled,
 	reuseAssembledLayout,
 } from "./assemble-release-image.mts";
+import { ensureReleaseRuntimeImage } from "./build-release-runtime-image.mts";
 import { extractSdkArtifactsFromImage } from "./extract-sdk-artifacts.mts";
 import {
-	dockerReachable,
-	runDocker,
-	sampleAvailBytes,
-} from "../ci/runner-job-disk-prune.mts";
-import {
 	type ReleaseOciStagingLocation,
+	releaseImageBase,
 	releaseOciStagingLocation,
 	stageReleaseOciApp,
 } from "./stage-release-oci-app.mts";
@@ -139,11 +141,11 @@ export function ensureReleaseBuildHost(): void {
 
 function resolveToolchainImage(
 	manifest: ReturnType<typeof loadReleaseOciManifest>,
+	imageId: string,
 ): string {
 	return (
-		process.env[manifest.toolchainImageEnv] ??
-		process.env.HOBO_CI_WORKER_IMAGE ??
-		manifest.defaultToolchainTag
+		process.env[manifest.toolchainImageEnv]?.trim() ||
+		ensureReleaseRuntimeImage(root, releaseImageBase(imageId))
 	);
 }
 
@@ -222,20 +224,20 @@ export function assemblyFromDockerBuild(
 	};
 }
 
-function buildCandidate(
-	image: ReleaseOciImage,
+export function buildCandidate(
+	imageId: string,
 	toolchain: string,
 	args: readonly string[],
 ): void {
 	if (assemblerEnabled()) {
 		try {
 			const outcome = assembleReleaseImageSync(
-				assemblyFromDockerBuild(image.id, toolchain, args),
+				assemblyFromDockerBuild(imageId, toolchain, args),
 			);
 			if (outcome === "assembled") return;
 		} catch (error) {
 			process.stderr.write(
-				`::warning::release OCI assembly of ${image.id} failed, building with docker: ${(error as Error).message}\n`,
+				`::warning::release OCI assembly of ${imageId} failed, building with docker: ${(error as Error).message}\n`,
 			);
 		}
 	}
@@ -428,7 +430,7 @@ export function buildReleaseImage(options: {
 		process.env.HOBO_RELEASE_REVISION ??
 		process.env.GITHUB_SHA ??
 		"local";
-	const toolchain = resolveToolchainImage(manifest);
+	const toolchain = resolveToolchainImage(manifest, image.id);
 	ensureReleaseBuildHost();
 	const staging = releaseOciStagingLocation(image.id, { root });
 	recordStoreStaging(image.id, staging);
@@ -463,7 +465,7 @@ export function buildReleaseImage(options: {
 		stageReleaseOciApp(image.id, staging.stagingRoot, stageOptions);
 		if (image.id === "hobo-mcp") ensureCliCandidate();
 		buildCandidate(
-			image,
+			image.id,
 			toolchain,
 			buildArgs(image, toolchain, version, revision, staging.stagingRoot),
 		);
