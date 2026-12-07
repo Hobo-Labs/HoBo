@@ -134,6 +134,7 @@ relay-aws-emulator:
     starsling: starsling-ubuntu-24.04-2
     latchkey: latchkey-small
     groundbox: groundbox-2vcpu
+    github: ubuntu-latest
 aws-emulator:
   needs: [relay-aws-emulator]
   if: ${{ !cancelled() && needs.relay-aws-emulator.result == 'success' }}
@@ -153,6 +154,10 @@ aws-emulator:
   `relayrunner-move-<id>` runner, so every PR went red. Jobs that build or run containers,
   publish with npm OIDC trusted publishing or otherwise need a GitHub-hosted
   machine request `github: ubuntu-latest` instead.
+- GitHub-hosted `ubuntu-latest` is the last entry of `HOSTED_RELAY_LABELS`, so
+  a relay still routes when every named provider is past its spending limit:
+  on 2026-12-07 at 22:31Z Groundbox, StarSling, Latchkey, Blacksmith and Depot
+  all were, and RelayRunner answered "couldn't route" for every relay.
 - The Router order must start with a runner type that can take the job:
   on 2026-12-05 an order that led with a provider with no credit left
   refused every Linux relay job before it started.
@@ -164,7 +169,10 @@ aws-emulator:
   `scripts/ci/ci-lanes.mts` fills the relay's `os` or `github` input:
   `github: ubuntu-latest` for a bucket with a Docker lane, `os: linux` for
   the rest. `lane-bucket.yml` turns `os: linux` into the named hosted
-  providers.
+  providers, with `ubuntu-latest` as the GitHub-hosted fallback, so the
+  provider ledger reads every workflow whose relay request names a metered
+  label (`actions-lock.yml` and `pricing-ci.yml` among them) and skips only
+  workflows that route nothing.
 - The pool probes in `fleet-probe.yml` and the probe job in
   `provider-ledger.yml` are the exception: each asks for the pool label it
   probes, because the job exists only to show that pool picks jobs up. Their
