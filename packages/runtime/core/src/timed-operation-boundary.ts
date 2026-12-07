@@ -2,6 +2,15 @@ export function createTimedOperationBoundary(
 	maxInFlight: number,
 	timeoutMs: number,
 ) {
+	if (
+		!Number.isSafeInteger(maxInFlight) ||
+		maxInFlight < 1 ||
+		maxInFlight > 10_000 ||
+		!Number.isSafeInteger(timeoutMs) ||
+		timeoutMs < 1 ||
+		timeoutMs > 300_000
+	)
+		throw new RangeError("Invalid timed operation limits");
 	const schedule = setTimeout;
 	const cancel = clearTimeout;
 	const now = performance.now.bind(performance);

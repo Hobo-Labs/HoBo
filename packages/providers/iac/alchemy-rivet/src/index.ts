@@ -42,6 +42,10 @@ export {
 	bindRivetWebSocketCallbacks,
 	bindRivetWebSocketComponent,
 } from "./rivet-websocket-component.js";
+export {
+	createRivetDurableObjectKvPort,
+	type RivetDurableObjectKvOptions,
+} from "./rivet-durable-object-kv.js";
 
 export type {
 	RivetDurableQueueBinding,

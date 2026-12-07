@@ -14,6 +14,7 @@ import {
 import { createBindleKvScope } from "@hobo/runtime-core/bindle-kv-host";
 import { instantiateBindleAsync } from "@hobo/runtime-core/bindle-storage-component";
 import { bindRivetWebSocketCallbacks } from "../../src/rivet-websocket-component.js";
+import { createRivetDurableObjectKvPort } from "../../src/rivet-durable-object-kv.js";
 
 const require = createRequire(import.meta.url);
 const root = dirname(require.resolve("@alchemy.run/rivet/package.json"));
@@ -71,23 +72,11 @@ const instance = Effect.gen(function* () {
 				resources: definition.resources,
 				edges: definition.edges,
 			};
-			const port = {
-				async get(key) {
-					const value = await Effect.runPromise(state.storage.get(key));
-					return {
-						status: "ok",
-						value: value === undefined ? undefined : Uint8Array.from(value),
-					};
-				},
-				async set(key, value) {
-					await Effect.runPromise(state.storage.put(key, Array.from(value)));
-					return { status: "ok", value: undefined };
-				},
-				async delete(key) {
-					await Effect.runPromise(state.storage.delete(key));
-					return { status: "ok", value: undefined };
-				},
-			};
+			const port = createRivetDurableObjectKvPort(state.storage, {
+				namespace: "chat:store",
+				maxInFlight: 4,
+				timeoutMs: 5000,
+			});
 			const kv = createBindleKvScope(graph, "store", port, {
 				maxInFlight: 4,
 				timeoutMs: 5000,
