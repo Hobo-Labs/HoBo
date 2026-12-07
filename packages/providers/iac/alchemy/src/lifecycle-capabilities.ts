@@ -1,6 +1,5 @@
 import { types } from "node:util";
 
-/** Capture the resource types for which the host has verified full lifecycle support. */
 export function captureMutableResourceTypes(
 	value: readonly string[] | undefined,
 ): readonly string[] | undefined {

@@ -1,7 +1,5 @@
 ----------------------- MODULE ResourceLifecycle -----------------------
 EXTENDS Naturals
-\* The host's capability claims are assumed authentic. This bounded model
-\* checks the decision, not the external provider or the host's attestation.
 VARIABLES mutable, priorMutable, sameType, priorState, renamed, destroy, action, phase
 vars == <<mutable, priorMutable, sameType, priorState, renamed, destroy, action, phase>>
 Actions == {"create", "noop", "update", "adopted", "replace", "delete", "orphaned"}

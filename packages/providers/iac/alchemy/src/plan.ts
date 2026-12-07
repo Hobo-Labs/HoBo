@@ -134,7 +134,6 @@ export interface AlchemyCompositeGuard {
 	readonly verifyPlan: (input: AlchemyCompositeObservation) => boolean;
 
 	readonly sourceRequirements: readonly AlchemySourceRequirement[];
-	/** Resource types whose complete lifecycle the host has verified. All others are retained. */
 	readonly mutableResourceTypes?: readonly string[];
 
 	readonly secretFingerprint?: AlchemySecretFingerprint;
