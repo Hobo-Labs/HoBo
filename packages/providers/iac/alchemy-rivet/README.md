@@ -1132,12 +1132,19 @@ Alchemy stack context so its resources can be inventoried. The host must verify
 that those resources run the attested application and carry the pool environment.
 Pricing must cover the external service and every pool and hosting resource;
 external access does not perform a separate budget admission. The external-only
-mapper rejects mixed local resource dependencies and unsupported endpoint
-forms. A failed reachability check or missing, changed, or unverified runtime
-environment denies access.
+mapper rejects mixed local resource dependencies and unsupported endpoint forms.
+For an application that also uses the Rivet messaging pool, pass `externalPool`
+to `createRivetBindleMessagingMappers` with the same `resourceTypes`,
+`createPoolHost`, and `verifyPool` fields. Supply the external connection mapper
+alongside the resulting mappers. The host must verify both the messaging pool's
+actor bindings and the native pool's registered hosting resources. A failed
+reachability check or missing, changed, or unverified runtime environment denies
+external access.
 The bounded `RivetExternalPool` model checks activation with verification,
 binding, inventory and matching declarations; it assumes those decisions are
 faithful and does not prove the provider or application implementation.
+`RivetMixedPool` checks the bounded order of an external connection, pool owner,
+shared resource and application under the same assumption.
 
 Recurring schedules can share the same application pool. Add `clock: b.schedule()`
 to the Bindle and make the application depend on it, then supply its actor and

@@ -644,6 +644,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-stack-bindings.mts",
 		"packages/providers/iac/alchemy/model/check-build-precedence.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-rivet-external-pool.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-rivet-mixed-pool.mts",
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 	])
 		assert.ok(
