@@ -13,7 +13,7 @@ import {
 } from "@hobo/runtime-core/bindle-websocket-application";
 import { createBindleKvScope } from "@hobo/runtime-core/bindle-kv-host";
 import { instantiateBindleAsync } from "@hobo/runtime-core/bindle-storage-component";
-import { bindRivetWebSocketCallbacks } from "../../src/rivet-websocket-component.js";
+import { createRivetWebSocketDurableHandlers } from "../../src/rivet-websocket-durable-handlers.js";
 import { createRivetDurableObjectKvPort } from "../../src/rivet-durable-object-kv.js";
 
 const require = createRequire(import.meta.url);
@@ -120,31 +120,16 @@ const instance = Effect.gen(function* () {
 		}
 		if (started.status !== "started")
 			throw new Error(`WebSocket component startup: ${started.status}`);
-		const sockets = bindRivetWebSocketCallbacks(host, started.callbacks);
-		return {
-			fetch: Effect.gen(function* () {
-				const accepted = yield* sockets.accept(`connection-${++next}`, {
-					path: "/",
-				});
-				if (accepted.admission.result.kind === "attached") {
-					if (accepted.callback?.tag !== "handled")
-						throw new Error("component rejected socket");
-				}
-				return accepted.admission.response;
+		return createRivetWebSocketDurableHandlers(host, started.callbacks, {
+			nextConnection: () => ({
+				id: `connection-${++next}`,
+				metadata: { path: "/" },
 			}),
-			webSocketMessage: (socket, message) =>
-				Effect.gen(function* () {
-					const outcome = yield* sockets.message(socket, message);
-					if (outcome.tag !== "handled")
-						throw new Error("component rejected message");
-				}),
-			webSocketClose: (socket, code, reason, clean) =>
-				sockets.close(socket, { code, reason, clean }).pipe(Effect.asVoid),
-			webSocketError: (socket) =>
-				sockets
-					.close(socket, { code: 1006, reason: "", clean: false })
-					.pipe(Effect.asVoid),
-		};
+			observe: ({ event, outcome }) => {
+				if (event !== "admission" && outcome.tag !== "handled")
+					throw new Error(`component ${event}: ${outcome.tag}`);
+			},
+		});
 	});
 });
 globalThis.__ALCHEMY_RUNTIME__ = true;

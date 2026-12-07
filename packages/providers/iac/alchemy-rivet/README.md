@@ -1146,6 +1146,15 @@ When using `instantiateBindleWebSocketApplication`, pass its callbacks to
 `bindRivetWebSocketCallbacks(host, callbacks)`. Each host has one callback
 dispatcher, so all events share the same concurrency limit.
 
+`createRivetWebSocketDurableHandlers(host, callbacks, options)` builds the
+native Durable Object lifecycle from that dispatcher. Supply a unique ID and
+open metadata through `nextConnection`, and record the admission and callback
+outcomes through `observe`. Rejected callbacks close the affected socket with
+code 1008; unknown outcomes close it with code 1011. Retirement fences the
+other connections in that activation, which are closed when they next dispatch
+an event. The observations describe callback outcomes, not confirmation that
+the peer received the close frame.
+
 `createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
 Durable Object's storage to the asynchronous HoBo key-value port. Assign each
 Bindle resource and tenant an exclusive, stable namespace, then pass the port

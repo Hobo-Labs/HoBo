@@ -43,6 +43,10 @@ export {
 	bindRivetWebSocketComponent,
 } from "./rivet-websocket-component.js";
 export {
+	createRivetWebSocketDurableHandlers,
+	type RivetWebSocketObservation,
+} from "./rivet-websocket-durable-handlers.js";
+export {
 	createRivetDurableObjectKvPort,
 	type RivetDurableObjectKvOptions,
 } from "./rivet-durable-object-kv.js";
