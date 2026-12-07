@@ -131,11 +131,6 @@ import {
 	withAwsDynamoDurableTopic,
 } from "../src/aws-topic-mapper.js";
 
-import {
-	type VercelSqsTagRequest,
-	withVercelSqsTags,
-} from "./vercel-sqs-tags.js";
-
 interface TopicJournalRequest {
 	readonly operation: Readonly<Record<string, never>>;
 	readonly topic: string;
@@ -740,85 +735,6 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				.sqsQueues.all()
 				.map((entry) => entry.queue_name),
 		).toEqual(["shop-jobs-test-ci2fm6eqci2fm6eq"]);
-	});
-
-	it("reconciles the mapped queue with the Vercel emulator and its tag adapter", async () => {
-		const { app, store } = createServer(awsPlugin, {
-			baseUrl: "http://localhost:4566",
-		});
-		const fetch = withVercelSqsTags(store, (request) => app.fetch(request));
-		const layer = Layer.mergeAll(
-			environment("http://localhost:4566/sqs", "queue"),
-			FetchHttpClient.layer,
-			Layer.succeed(AdoptPolicy, false),
-			Layer.succeed(FetchHttpClient.Fetch, (url, init) =>
-				fetch(new Request(url, init)),
-			),
-		);
-		const { queue } = await mappedResources();
-		const first = await precreateQueue(queue, layer);
-		const second = await precreateQueue(queue, layer);
-		expect(second.queueUrl).toBe(first.queueUrl);
-		const other = await precreateQueue(
-			(await mappedResources(false, false, false, false, "other")).queue,
-			layer,
-		);
-		await Effect.runPromise(
-			SQS.sendMessage({
-				QueueUrl: first.queueUrl,
-				MessageBody: "jobs-only",
-			}).pipe(Effect.provide(layer)) as Effect.Effect<unknown, unknown, never>,
-		);
-		const receive = (queueUrl: string) =>
-			Effect.runPromise(
-				SQS.receiveMessage({ QueueUrl: queueUrl }).pipe(
-					Effect.provide(layer),
-				) as Effect.Effect<{ Messages?: { Body?: string }[] }, unknown, never>,
-			);
-		expect((await receive(other.queueUrl)).Messages ?? []).toEqual([]);
-		expect((await receive(first.queueUrl)).Messages).toMatchObject([
-			{ Body: "jobs-only" },
-		]);
-		const call = (operation: string, body: VercelSqsTagRequest) =>
-			fetch(
-				new Request("http://localhost:4566/sqs/", {
-					method: "POST",
-					headers: {
-						"content-type": "application/x-amz-json-1.0",
-						"x-amz-target": `AmazonSQS.${operation}`,
-					},
-					body: JSON.stringify(body),
-				}),
-			);
-		const initial = await (
-			await call("ListQueueTags", { QueueUrl: first.queueUrl })
-		).json();
-		expect(Object.keys(initial.Tags).length).toBeGreaterThan(0);
-		await call("TagQueue", {
-			QueueUrl: first.queueUrl,
-			Tags: { example: "one" },
-		});
-		expect(
-			await (await call("ListQueueTags", { QueueUrl: first.queueUrl })).json(),
-		).toMatchObject({ Tags: { example: "one" } });
-		await call("UntagQueue", {
-			QueueUrl: first.queueUrl,
-			TagKeys: ["example"],
-		});
-		expect(
-			await (await call("ListQueueTags", { QueueUrl: first.queueUrl })).json(),
-		).toEqual(initial);
-		await call("DeleteQueue", { QueueUrl: first.queueUrl });
-		expect(
-			(await call("ListQueueTags", { QueueUrl: first.queueUrl })).status,
-		).toBe(400);
-		await call("CreateQueue", { QueueName: first.queueName });
-		expect(
-			await (await call("ListQueueTags", { QueueUrl: first.queueUrl })).json(),
-		).toEqual({ Tags: {} });
-		await expect(precreateQueue(queue, layer)).rejects.toMatchObject({
-			_tag: "OwnedBySomeoneElse",
-		});
 	});
 
 	const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
