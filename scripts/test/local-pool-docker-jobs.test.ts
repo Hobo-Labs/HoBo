@@ -181,14 +181,14 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 	});
 
-	it("asks the lane bucket's relay for a GitHub-hosted image whenever a bucket holds a Docker lane", () => {
+	it("asks for a GitHub-hosted image for Docker buckets and allows GitHub overflow for Linux buckets", () => {
 		assert.equal(relayOf(laneJob), "relay-lane");
 		const relay = workflowJobs.find(
 			(job) => job.workflow === LANE_BUCKET_FILE && job.id === "relay-lane",
 		);
 		assert.match(
 			relay?.body ?? "",
-			/^ {6}github: \$\{\{ inputs\.relay-github \}\}$/mu,
+			/^ {6}github: \$\{\{ inputs\.relay-github \|\| inputs\.relay-os && 'ubuntu-latest' \|\| '' \}\}$/mu,
 		);
 		const callers = workflowJobs.filter((job) =>
 			job.body.includes(`uses: ./.github/workflows/${LANE_BUCKET_FILE}`),
