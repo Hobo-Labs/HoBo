@@ -898,9 +898,9 @@
 				"reason": "a release image is affected, and building it needs the CI image pipeline"
 			},
 			"workflowEnv": {
-				"RELEASE_SPARSE_PATHS": ".github\nscripts\ntest/setup\npackages\napps\ntools\ndeploy\nexternal\nmedia\nexamples\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n",
+				"RELEASE_SPARSE_PATHS": ".github\nscripts\ntest/setup\npackages\napps\ntools\ndeploy\nexternal\nmedia\nexamples\ntools/pins\n.mise/locks\npatches\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n",
 				"HOBO_RELEASE_TURBO_BASE": "origin/main",
-				"RELEASE_PAGES_SPARSE_PATHS": ".github\nscripts\npackages\napps\ntools\ndocs\ndeploy\nexternal\nexamples\nmedia\ntools/pins\n.mise/locks\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n",
+				"RELEASE_PAGES_SPARSE_PATHS": ".github\nscripts\npackages\napps\ntools\ndocs\ndeploy\nexternal\nexamples\nmedia\ntools/pins\n.mise/locks\npatches\nmise.toml\nmise.lock\npackage.json\npnpm-lock.yaml\npnpm-workspace.yaml\nturbo.json\ntsconfig.base.json\n",
 				"RELEASE_PAGES_MATERIALIZE_PATHS": "examples/browser-runtime/wit\n"
 			},
 			"env": {},

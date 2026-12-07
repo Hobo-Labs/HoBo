@@ -21,6 +21,7 @@ export const RELEASE_ROOT_FILES = [
 
 export const PINS_SPARSE_CONES = ["tools/pins"] as const;
 export const MISE_LOCK_SPARSE_CONES = [".mise/locks"] as const;
+export const PNPM_PATCHES_SPARSE_CONES = ["patches"] as const;
 
 export const PINS_REQUIRED_FILES = ["tools/pins/siblings.json"] as const;
 
@@ -110,6 +111,7 @@ export function hoboReleaseSparseCones(repoRoot: string): readonly string[] {
 			...releaseOciInputSparseCones(),
 			...PINS_SPARSE_CONES,
 			...MISE_LOCK_SPARSE_CONES,
+			...PNPM_PATCHES_SPARSE_CONES,
 			...rootVitestSparseCones(repoRoot),
 			...RELEASE_ROOT_FILES,
 		]),
@@ -139,6 +141,7 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 		"media",
 		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
+		...PNPM_PATCHES_SPARSE_CONES,
 		...RELEASE_ROOT_FILES,
 	]);
 }
@@ -153,6 +156,7 @@ export function tsAutocodeReleaseSparseCones(): readonly string[] {
 		"tools",
 		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
+		...PNPM_PATCHES_SPARSE_CONES,
 		"external",
 		"package.json",
 		"pnpm-lock.yaml",

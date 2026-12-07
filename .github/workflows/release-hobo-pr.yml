@@ -27,6 +27,7 @@ env:
     examples
     tools/pins
     .mise/locks
+    patches
     mise.toml
     mise.lock
     package.json
