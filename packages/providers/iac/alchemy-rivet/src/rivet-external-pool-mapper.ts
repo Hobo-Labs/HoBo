@@ -1,0 +1,299 @@
+/* oxlint-disable anti-slop/no-runtime-typeof */
+import { createHash } from "node:crypto";
+import { types } from "node:util";
+import type { Pool, Providers } from "@alchemy.run/rivet";
+import { PoolHost } from "@alchemy.run/rivet/Host";
+import {
+	AlchemyIacError,
+	type AlchemyPrimitiveInput,
+	type AlchemyPrimitiveMapper,
+} from "@hobo/iac-alchemy";
+import { existingExternalReachability } from "@hobo/iac-alchemy/existing-connection";
+import type { BindleExternalClaim } from "@hobo/runtime-core/bindle-external-host";
+import * as Output from "alchemy/Output";
+import { isResource, type ResourceLike } from "alchemy/Resource";
+import type { Stack } from "alchemy/Stack";
+import { StackContext } from "alchemy/StackContext";
+import * as Effect from "effect/Effect";
+import {
+	bindRivetHttpSource,
+	createRivetPrimitiveMappers,
+	type RivetHttpSource,
+} from "./rivet.js";
+import {
+	inspectRivetBindleMessagingApplication,
+	type RivetBindleMessagingApplication,
+	type RivetTopiclessHttpApplication,
+} from "./rivet-bindle-messaging.js";
+import {
+	inspectRivetRegistry,
+	isRivetSynchronousTrue,
+} from "./rivet-composition-support.js";
+import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
+
+function invalid(): never {
+	throw new AlchemyIacError(
+		"BINDLE_GRAPH_UNSUPPORTED",
+		"the external dependencies do not match a verified Rivet pool and application",
+	);
+}
+
+export function rivetExternalEnvironmentKey(
+	claim: BindleExternalClaim,
+): string {
+	return `HOBO_EXTERNAL_${createHash("sha256")
+		.update(
+			JSON.stringify([
+				claim.bindleName,
+				claim.applicationName,
+				claim.grant.resourceName,
+			]),
+		)
+		.digest("hex")
+		.toUpperCase()}`;
+}
+
+export function verifyRivetExternalEnvironment(
+	claim: BindleExternalClaim,
+	environment: Readonly<Record<string, string | undefined>>,
+): boolean {
+	try {
+		return (
+			environment[rivetExternalEnvironmentKey(claim)] ===
+			JSON.stringify([true, claim.endpoints])
+		);
+	} catch {
+		return false;
+	}
+}
+
+export interface RivetExternalPoolOptions<Services> {
+	readonly source: RivetHttpSource<RivetHttpEntrypoint>;
+	readonly application: RivetBindleMessagingApplication<RivetTopiclessHttpApplication>;
+	readonly resourceTypes: readonly string[];
+	readonly createPoolHost: Effect.Effect<PoolHost["Service"], never, Services>;
+	readonly verifyPool: (
+		claim: Readonly<{
+			source: RivetHttpSource<RivetHttpEntrypoint>;
+			pool: Pool;
+			resources: readonly ResourceLike[];
+			externals: readonly BindleExternalClaim[];
+		}>,
+	) => boolean;
+}
+
+export function createRivetExternalPoolMappers<Requirements, Services>(
+	options: RivetExternalPoolOptions<Services>,
+) {
+	if (!options || types.isProxy(options)) return invalid();
+	const source = bindRivetHttpSource(options.source);
+	const app = options.application;
+	const verifyPool = options.verifyPool;
+	const createPoolHost = options.createPoolHost;
+	const captured = inspectRivetBindleMessagingApplication(app);
+	if (
+		!captured ||
+		captured.externals.length === 0 ||
+		captured.topics.length ||
+		captured.queues.length ||
+		captured.documents.length ||
+		captured.kv.length ||
+		captured.buckets.length ||
+		captured.jobs.length ||
+		captured.schedules.length ||
+		source.binding !== app.application.http ||
+		source.resourceName !== captured.applicationName ||
+		!Effect.isEffect(options.createPoolHost) ||
+		typeof options.verifyPool !== "function" ||
+		types.isProxy(options.verifyPool) ||
+		!Array.isArray(options.resourceTypes) ||
+		types.isProxy(options.resourceTypes) ||
+		options.resourceTypes.length < 2 ||
+		options.resourceTypes.length > 32 ||
+		options.resourceTypes.some(
+			(type) =>
+				typeof type !== "string" || type.length === 0 || type.length > 200,
+		) ||
+		new Set(options.resourceTypes).size !== options.resourceTypes.length ||
+		!options.resourceTypes.includes("Rivet.DurableObject") ||
+		!options.resourceTypes.includes("Rivet.Pool")
+	)
+		return invalid();
+	const resourceTypes = Object.freeze([...options.resourceTypes]);
+	const base = createRivetPrimitiveMappers<RivetHttpEntrypoint, Requirements>(
+		source,
+	);
+	const names = Object.freeze(
+		captured.externals.map((claim) => claim.grant.resourceName).sort(),
+	);
+	const matchesApplication = () => {
+		try {
+			const registry = inspectRivetRegistry(source.registry);
+			return (
+				inspectRivetBindleMessagingApplication(app) === captured &&
+				source.sourceFence.environmentDigest === captured.environmentDigest &&
+				registry?.names.length === 1 &&
+				registry.actor(source.actorName) === app.application.http.actor
+			);
+		} catch {
+			return false;
+		}
+	};
+	const validate = (
+		input: AlchemyPrimitiveInput<RivetHttpEntrypoint, Requirements>,
+	) => {
+		if (
+			!matchesApplication() ||
+			input.bindleName !== captured.bindleName ||
+			input.declaration.name !== captured.applicationName ||
+			input.declaration.kind !== source.kind ||
+			input.entrypoint !== app.application.http.entrypoint ||
+			JSON.stringify(Object.keys(input.dependencyDeclarations).sort()) !==
+				JSON.stringify(names) ||
+			input.declaration.dependsOn.length !== names.length ||
+			input.declaration.dependsOn.some((kind) => kind !== "external")
+		)
+			return invalid();
+		for (const name of names) {
+			const declaration = input.dependencyDeclarations[name];
+			if (
+				declaration?.kind !== "external" ||
+				declaration.stableId !== `external:${name}` ||
+				declaration.dependsOn.length ||
+				declaration.declaredAllow.length ||
+				!app.externals.matchesDeclaration(name, declaration.annotations)
+			)
+				return invalid();
+		}
+		base[source.kind].validate({
+			...input,
+			declaration: { ...input.declaration, dependsOn: [] },
+			dependencyDeclarations: {},
+		});
+	};
+	const mapper: AlchemyPrimitiveMapper<
+		RivetHttpEntrypoint,
+		Requirements,
+		Providers | Services | Stack
+	> = Object.freeze({
+		resourceTypes,
+		operations: base[source.kind].operations,
+		annotations: base[source.kind].annotations,
+		bindsEntrypoint: true,
+		limitations: Object.freeze([
+			"The application binds only verified external dependencies; other resource kinds need a separate mapping.",
+			"The host must attest the pool, hosting resources, runtime environment and financial inventory.",
+		]),
+		validate,
+		build: (
+			input: Parameters<
+				AlchemyPrimitiveMapper<
+					RivetHttpEntrypoint,
+					Requirements,
+					Providers | Services | Stack
+				>["build"]
+			>[0],
+		) =>
+			Effect.gen(function* () {
+				validate(input);
+				if (
+					JSON.stringify(Object.keys(input.dependencies).sort()) !==
+					JSON.stringify(names)
+				)
+					return invalid();
+				const values: Record<string, Output.Output<string>> = Object.create(
+					null,
+				);
+				for (const claim of captured.externals) {
+					const name = claim.grant.resourceName;
+					const dependency = input.dependencies[name];
+					const declaration = input.dependencyDeclarations[name];
+					if (!dependency || !declaration) return invalid();
+					const reachable = existingExternalReachability(dependency, {
+						bindleName: input.bindleName,
+						declaration,
+						requirements: input.requirements,
+						entrypoint: undefined,
+						dependencyDeclarations: {},
+					});
+					values[rivetExternalEnvironmentKey(claim)] = reachable.pipe(
+						Output.map((ok) => JSON.stringify([ok, claim.endpoints])),
+					);
+				}
+				const stack = yield* StackContext;
+				const prior = new Set(Object.keys(stack.resources));
+				const host = yield* createPoolHost;
+				const mapped = yield* base[source.kind]
+					.build({
+						...input,
+						declaration: { ...input.declaration, dependsOn: [] },
+						dependencyDeclarations: {},
+						dependencies: {},
+					})
+					.pipe(Effect.provideService(PoolHost, host));
+				const resources = Object.keys(stack.resources)
+					.filter((name) => !prior.has(name))
+					.map((name) => stack.resources[name])
+					.filter(isResource);
+				const pools = resources.filter(
+					(resource) => resource.Type === "Rivet.Pool",
+				);
+				if (
+					resources.length < 2 ||
+					resources.length > 256 ||
+					pools.length !== 1 ||
+					!resources.includes(mapped.primary) ||
+					resources.some((resource) => !resourceTypes.includes(resource.Type))
+				)
+					return invalid();
+				const candidate = pools[0];
+				if (!candidate) return invalid();
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the owned Alchemy resource has the Rivet.Pool type; its binding method is checked below.
+				const pool = candidate as Pool;
+				if (typeof pool.bind !== "function") return invalid();
+				const bindings = stack.bindings[pool.FQN] ?? [];
+				if (
+					!bindings.some(
+						({ data }) =>
+							Array.isArray(data?.durableObjects) &&
+							data.durableObjects.some(
+								(object: {
+									name?: string;
+									module?: string;
+									external?: boolean;
+								}) =>
+									object.name === source.resourceName &&
+									object.module === source.main &&
+									object.external === true,
+							),
+					)
+				)
+					return invalid();
+				const frozenResources = Object.freeze(resources);
+				const attestation = Object.freeze({
+					source,
+					pool,
+					resources: frozenResources,
+					externals: captured.externals,
+				});
+				const verified = () => {
+					try {
+						return isRivetSynchronousTrue(verifyPool(attestation));
+					} catch {
+						return false;
+					}
+				};
+				if (!verified()) return invalid();
+				yield* pool.bind("hobo-external-dependencies", { env: values });
+				if (!matchesApplication() || !verified()) return invalid();
+				return {
+					primary: mapped.primary,
+					resources: frozenResources,
+					boundDependencies: names,
+					boundEntrypoint: app.application.http.entrypoint,
+				};
+			}),
+	});
+	return Object.freeze({ [source.kind]: mapper });
+}
+/* oxlint-enable anti-slop/no-runtime-typeof */
