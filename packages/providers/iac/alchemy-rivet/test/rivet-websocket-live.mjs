@@ -26,6 +26,7 @@ const worker = spawn(
 			RIVET_ENDPOINT: engine.endpoint,
 			RIVET_TOKEN: engine.token,
 			HOBO_TEST_WEBSOCKET_COMPONENT: process.env.HOBO_TEST_WEBSOCKET_COMPONENT,
+			HOBO_TEST_WEBSOCKET_COMPOSED: process.env.HOBO_TEST_WEBSOCKET_COMPOSED,
 			ALCHEMY_STACK_NAME: "hobo-websocket-test",
 			ALCHEMY_STAGE: "test",
 		},
