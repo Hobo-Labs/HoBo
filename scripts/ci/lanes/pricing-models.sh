@@ -91,7 +91,6 @@ models=(
   packages/runtime/core/model/check-bindle-job-grants.mts
   packages/runtime/core/model/check-bindle-schedule-grants.mts
   packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
-  packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts
   packages/providers/iac/alchemy/model/check-container-ports.mts
   packages/providers/iac/alchemy/model/check-existing-external.mts
   packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
