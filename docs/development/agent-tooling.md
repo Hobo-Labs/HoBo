@@ -697,6 +697,11 @@ importer at the snapshot the workspace resolves, or run
 After dependency bumps, run `pnpm dedupe` so transitive packages that several
 ranges can share collapse onto one version; a plain install keeps whatever
 older versions the lockfile already holds.
+Check what a dedupe moves before keeping it: a dependency whose output a
+package pins can change shape across minor versions (zod 4.6's `toJSONSchema`
+inlines a root union that 4.4 emitted under `$defs`, which breaks
+`@hobo/ci-gh-actions`' shipped provider schema), so such a dependency stays on
+its version while the rest of the lockfile dedupes.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 
