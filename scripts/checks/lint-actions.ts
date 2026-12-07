@@ -1008,10 +1008,6 @@ const DEPS_LAYER_INLINE_JOBS = new Set([
 	),
 ]);
 
-// The hosted providers a Linux job may run on, each at the size the relay picked
-// for a bare `os: linux` request. Naming them leaves out every other provider in
-// the dashboard's runner order: Celesto, reached first since 2026-12-07 20:47Z,
-// has too few runners, and its overflow "move" fails the job with no steps.
 export const HOSTED_RELAY_LABELS: readonly (readonly [string, string])[] = [
 	["blacksmith", "blacksmith-2vcpu-ubuntu-2404"],
 	["depot", "depot-ubuntu-24.04"],

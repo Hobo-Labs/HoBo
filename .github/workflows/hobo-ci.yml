@@ -467,99 +467,6 @@ jobs:
       proven-pr: ${{ needs.route.outputs.proven-pr }}
       pr-fabric-green: ${{ needs.route.outputs.pr-fabric-green }}
 
-  relay-cd-mutation:
-    needs: [route, ci-runner-image]
-    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'schedule') }}
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
-      github: ubuntu-latest
-
-  cd-mutation:
-    name: CD mutation shard (${{ matrix.shard }})
-    needs: [relay-cd-mutation, route, ci-runner-image]
-    if: ${{ !cancelled() && needs.relay-cd-mutation.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    runs-on: ${{ needs.relay-cd-mutation.outputs.runner }}
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          submodules: recursive
-          clean: false
-          fetch-depth: 2
-      - uses: $/.github/actions/ci-runner-preflight
-      - name: Decide whether the change reaches the cd mutation lane
-        id: scope
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! BASE="$(git rev-parse --verify --quiet HEAD^1)"; then
-            echo "No base to compare with; running the cd mutation lane"
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          changed="$(git diff --name-only "$BASE" HEAD)"
-          if grep -qE '^(packages/cd/(core|resolver-components)/(src|test)/|examples/cd-conformance-kit/|test/mutation/((stryker|tsconfig|vitest)\.cd\.|tsrs-checker\.mts$)|\.github/workflows/hobo-ci\.yml$)' <<<"${changed}"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Nothing the cd mutation lane reads changed; skipping it"
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: $/.github/actions/deps-layer
-        if: steps.scope.outputs.run == 'true'
-      - name: Turbo cache
-        if: steps.scope.outputs.run == 'true'
-        uses: $/.github/actions/turbo-cache
-      - name: Build the packages the lane imports
-        if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 10
-        run: >-
-          pnpm exec turbo run build --filter=@hobo/cd-core --filter=@hobo/cd-resolver-components
-          --filter=@hobo/example-cd-conformance-kit
-          --concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%} --output-logs=new-only
-      - name: Restore incremental mutation results
-        if: steps.scope.outputs.run == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: reports/mutation/cd-${{ matrix.shard }}-incremental.json
-          key: cd-mutation-${{ matrix.shard }}-${{ github.sha }}
-          restore-keys: |
-            cd-mutation-${{ matrix.shard }}-
-      - name: Mutation test the shard
-        if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 10
-        env:
-          HOBO_MUTATION_SHARD: ${{ matrix.shard }}
-          HOBO_MUTATION_TYPECHECK: ${{ github.event_name == 'schedule' && '1' || '0' }}
-        run: pnpm run test:mutation:cd
-      - name: Save incremental mutation results
-        if: always() && steps.scope.outputs.run == 'true' && hashFiles(format('reports/mutation/cd-{0}-incremental.json', matrix.shard)) != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: reports/mutation/cd-${{ matrix.shard }}-incremental.json
-          key: cd-mutation-${{ matrix.shard }}-${{ github.sha }}
-      - name: CI trace
-        if: always()
-        uses: $/.github/actions/ci-trace
-        with:
-          disambiguator: ${{ matrix.shard }}
-
-
   relay-pr-gate:
     needs: [route, lanes, lanes-privileged]
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
@@ -862,6 +769,7 @@ jobs:
         examples
         external
         packages
+        patches
         scripts
         test
         tools

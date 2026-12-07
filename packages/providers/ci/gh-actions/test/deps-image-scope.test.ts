@@ -142,7 +142,7 @@ describe("CI deps image push scope", () => {
 			(step) => step.name === "Log in to GHCR for image lanes",
 		);
 		expect(login.if).toBe("inputs.docker");
-		expect(bucket.env.GHCR_TOKEN).toBe("${{ github.token }}");
+		expect(bucket.env).toMatchObject({ GHCR_TOKEN: "${{ github.token }}" });
 		expect(login.run).toContain("docker login ghcr.io");
 		expect(login.run).toContain("--password-stdin");
 		expect(names.indexOf("Log in to GHCR for image lanes")).toBeLessThan(
