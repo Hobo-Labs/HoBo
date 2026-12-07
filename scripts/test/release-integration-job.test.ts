@@ -252,18 +252,15 @@ describe("release integration pull-request and merge-queue lane", () => {
 		}
 	});
 
-	it("starts the train lane on pull requests and tags, never on merge groups or ordinary branch pushes", () => {
+	it("starts the train lane on tags and release trains, never on pull requests, merge groups or branch pushes", () => {
 		const entry = job(train, "release-hobo-integration");
-		assert.match(entry.if, /github\.event_name == 'pull_request'/u);
+		assert.doesNotMatch(entry.if, /github\.event_name == 'pull_request'/u);
 		assert.match(entry.if, /github\.event_name != 'merge_group'/u);
 		assert.doesNotMatch(entry.if, /github\.event_name == 'push'/u);
 		const push = asObject(trigger(train, "push"));
 		assert.equal(push?.branches, undefined);
 		assert.deepEqual(asList(push?.tags), ["sdk-v*", "cli-v*"]);
-		assert.doesNotMatch(
-			job(train, "release-integration-measure-gate").if,
-			/github\.event_name == 'push'/u,
-		);
+		assert.throws(() => job(train, "release-integration-measure-gate"));
 	});
 
 	it("keeps Turbo credentials for same-repository pull requests and withholds them from merge groups and forks", () => {
@@ -405,27 +402,17 @@ describe("release integration pull-request and merge-queue lane", () => {
 
 	it("uses the integration-only gate name without taking the protected release gate name", () => {
 		const newGate = job(pr, "release-integration-gate");
-		const measureGate = job(train, "release-integration-measure-gate");
 		assert.equal(
 			jobName(pr, "release-integration-gate"),
 			"HoBo release integration PR gate",
 		);
-		assert.equal(
-			jobName(train, "release-integration-measure-gate"),
-			"HoBo release integration PR gate",
-		);
 		assert.deepEqual(newGate.needs, ["release-integration"]);
-		assert.deepEqual(measureGate.needs, ["release-hobo-integration"]);
 		assert.match(newGate.if, /always\(\)/u);
-		assert.match(measureGate.if, /always\(\)/u);
 		assert.equal(
 			jobName(train, "release-pr-gate"),
 			"HoBo release PR gate (required)",
 		);
-		assert.doesNotMatch(
-			newGate.if + measureGate.if,
-			/release PR gate \(required\)/u,
-		);
+		assert.doesNotMatch(newGate.if, /release PR gate \(required\)/u);
 	});
 
 	it("rejects skipped release integration shards even for a draft", () => {
@@ -434,10 +421,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 				encoding: "utf8",
 				env: { ...process.env, ...env },
 			});
-		for (const [workflow, id] of [
-			[pr, "release-integration-gate"],
-			[train, "release-integration-measure-gate"],
-		] as const) {
+		for (const [workflow, id] of [[pr, "release-integration-gate"]] as const) {
 			const gate = namedStep(
 				job(workflow, id),
 				"Require successful release integration shards",
@@ -472,10 +456,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 	});
 
 	it("fails both integration-only gates on cancelled, skipped, failed, or missing results", () => {
-		for (const [workflow, id] of [
-			[pr, "release-integration-gate"],
-			[train, "release-integration-measure-gate"],
-		] as const) {
+		for (const [workflow, id] of [[pr, "release-integration-gate"]] as const) {
 			const gate = namedStep(
 				job(workflow, id),
 				"Require successful release integration shards",
@@ -521,34 +502,6 @@ describe("release integration pull-request and merge-queue lane", () => {
 			assert.equal(
 				evaluateExpression(condition, (path) => values.get(path) ?? null),
 				expected,
-			);
-		}
-	});
-
-	it("skips the train integration gate on an untested draft and still requires ready pull requests", () => {
-		const condition = job(train, "release-integration-measure-gate").if.replace(
-			/^always\(\) && /u,
-			"",
-		);
-		for (const [event, draft, action, label, expected] of [
-			["pull_request", true, "opened", "", false],
-			["pull_request", true, "synchronize", "", false],
-			["pull_request", true, "labeled", "other", false],
-			["pull_request", true, "labeled", "ci:run-draft-checks", false],
-			["pull_request", false, "ready_for_review", "", true],
-			["merge_group", false, "checks_requested", "", false],
-			["push", false, "", "", false],
-		] as const) {
-			const values = new Map<string, string | boolean>([
-				["github.event_name", event],
-				["github.event.pull_request.draft", draft],
-				["github.event.action", action],
-				["github.event.label.name", label],
-			]);
-			assert.equal(
-				evaluateExpression(condition, (path) => values.get(path) ?? null),
-				expected,
-				`${event} draft=${draft} ${action} ${label}`,
 			);
 		}
 	});

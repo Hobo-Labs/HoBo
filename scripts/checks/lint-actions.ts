@@ -900,10 +900,6 @@ const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 		key,
 		"always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))",
 	]),
-	[
-		"release-hobo.yml:release-integration-measure-gate",
-		"always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false",
-	],
 ]);
 
 export function normalizeDraftIfExpression(expression: string): string {

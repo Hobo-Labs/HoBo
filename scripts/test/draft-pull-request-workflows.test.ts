@@ -306,7 +306,6 @@ describe("draft pull request CI policy", () => {
 			["hobo-ci.yml", "pr-gate", true],
 			["release-hobo-pr.yml", "release-integration-gate", true],
 			["release-hobo.yml", "release-pr-gate", true],
-			["release-hobo.yml", "release-integration-measure-gate", false],
 		] as const) {
 			const text = readFileSync(join(workflowDir, file), "utf8");
 			const block = jobBlockFromText(text, id);
