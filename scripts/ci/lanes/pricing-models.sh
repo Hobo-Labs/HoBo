@@ -14,6 +14,17 @@ curl --fail --location --silent --show-error --retry 3 --max-time 60 \
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
+  packages/economics/broker/model/check-quoted-catalog.mts
+  packages/economics/broker/model/check-yard-unpriced-quote.mts
+  packages/economics/broker/model/check-yard-quote-enumeration.mts
+  packages/economics/broker/model/check-yard-quote-search.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
+  packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
+  packages/runtime/core/model/check-scheduler-outcome.mts
+  packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
+  packages/providers/runtime/rivet/model/check-job-reservation.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
   scripts/checks/durable-topic-model.ts
@@ -81,18 +92,11 @@ models=(
   packages/providers/iac/alchemy/model/check-cloudflare-secret.mts
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
   packages/core/control-plane/model/check-catalog-routing-disclosure.mts
-  packages/economics/broker/model/check-quoted-catalog.mts
-  packages/economics/broker/model/check-yard-quote-enumeration.mts
-  packages/economics/broker/model/check-yard-quote-search.mts
-  packages/economics/broker/model/check-yard-unpriced-quote.mts
   packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
   packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
-  packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
-  packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
   packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts
   packages/providers/iac/alchemy-rivet/model/check-rivet-external-pool.mts
   packages/providers/iac/alchemy-rivet/model/check-rivet-mixed-pool.mts
-  packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
   packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
   packages/providers/iac/alchemy/model/check-build-precedence.mts
   packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
@@ -101,7 +105,6 @@ models=(
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
   packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
-  packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
   packages/providers/iac/alchemy/model/check-container-ports.mts
   packages/providers/iac/alchemy/model/check-existing-external.mts
   packages/providers/iac/alchemy/model/check-external-admission.mts
@@ -111,8 +114,6 @@ models=(
   packages/providers/iac/alchemy/model/check-stack-bindings.mts
   packages/providers/iac/alchemy/model/check-stack-inventory.mts
   packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
-  packages/providers/runtime/rivet/model/check-job-reservation.mts
-  packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
   packages/runtime/core/model/check-atomic-topic-bus.mts
   packages/runtime/core/model/check-bindle-external-scope.mts
   packages/runtime/core/model/check-bindle-job-grants.mts
@@ -121,7 +122,6 @@ models=(
   packages/runtime/core/model/check-messaging-operation-timer.mts
   packages/runtime/core/model/check-messaging-scope-startup.mts
   packages/runtime/core/model/check-notification-wit-host.mts
-  packages/runtime/core/model/check-scheduler-outcome.mts
   packages/runtime/core/model/check-topic-host-composition.mts
   packages/runtime/core/model/check-websocket-admission.mts
   packages/runtime/core/model/check-websocket-callback-outcome.mts
