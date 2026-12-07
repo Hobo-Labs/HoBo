@@ -11,7 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
-import { lintActionsRepository } from "../scripts/checks/lint-actions.ts";
+import {
+	DOCKER_ROUTED_RUNS_ON,
+	lintActionsRepository,
+} from "../scripts/checks/lint-actions.ts";
 
 const template = await readFile(
 	new URL(
@@ -311,7 +314,14 @@ const routedRunsOn = "${{ needs.route.outputs.runner }}";
 /** The main gate's shards: the plan job's second ask, then the run's route, then GitHub-hosted. */
 const shardRunsOn =
 	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
-const depsImageRunsOn = routedRunsOn;
+const dockerRoutedRunsOn = DOCKER_ROUTED_RUNS_ON;
+const dockerRoutedJobs: ReadonlySet<string> = new Set([
+	"release-hobo.yml:  release-contract:",
+	"hobo-ci.yml:  ci-runner-image:",
+	"hobo-ci.yml:  ci-deps-image:",
+	"fleet-enrollment.yml:  strict-store:",
+]);
+const depsImageRunsOn = dockerRoutedRunsOn;
 const mergeShardRunsOn =
 	"${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
 const releasePagesRunsOn =
@@ -748,8 +758,14 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			}
 			// A routed job asks for the label the route job chose, which is the
 			// trunk label for trunk events when the fleet is taking jobs.
+			if (runsOn === dockerRoutedRunsOn)
+				assert.ok(
+					dockerRoutedJobs.has(`${file}:${lines[start]}`),
+					`${file}:${lines[start]} takes the Docker route fallback`,
+				);
 			if (
 				runsOn === routedRunsOn ||
+				runsOn === dockerRoutedRunsOn ||
 				(file === "hobo-ci.yml" &&
 					lines[start] === "  data-live:" &&
 					runsOn ===
