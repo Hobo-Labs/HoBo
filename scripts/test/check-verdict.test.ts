@@ -81,6 +81,29 @@ describe("check verdict replay", () => {
 		assert.equal(check.runs, 2);
 	});
 
+	it("reads submodule state inside a git hook that sets GIT_INDEX_FILE", async () => {
+		const inner = repository();
+		const root = repository();
+		git(root, [
+			"-c",
+			"protocol.file.allow=always",
+			"submodule",
+			"add",
+			"-q",
+			inner,
+			"inner",
+		]);
+		git(root, ["commit", "-qm", "submodule"]);
+		const previous = process.env.GIT_INDEX_FILE;
+		process.env.GIT_INDEX_FILE = ".git/index";
+		try {
+			assert.equal(await counter(root).replay(), 1);
+		} finally {
+			if (previous === undefined) delete process.env.GIT_INDEX_FILE;
+			else process.env.GIT_INDEX_FILE = previous;
+		}
+	});
+
 	it("keys each verdict by its arguments", async () => {
 		const root = repository();
 		await counter(root, ["--json"]).replay();

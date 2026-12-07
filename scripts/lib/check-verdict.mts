@@ -13,6 +13,12 @@ import { z } from "zod";
 
 import { defaultLintCacheDir, workingTreeContentIds } from "./lint-cache.mts";
 
+function submoduleEnvironment(): NodeJS.ProcessEnv {
+	return Object.fromEntries(
+		Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+	);
+}
+
 function submoduleState(root: string, ids: Map<string, string>): string {
 	const listed = execFileSync("git", ["-C", root, "ls-files", "-s", "-z"], {
 		encoding: "utf8",
@@ -25,14 +31,16 @@ function submoduleState(root: string, ids: Map<string, string>): string {
 		parts.push(entry);
 		if (!existsSync(path.join(root, submodule, ".git"))) continue;
 		const at = path.join(root, submodule);
+		const env = submoduleEnvironment();
 		parts.push(
 			execFileSync("git", ["-C", at, "rev-parse", "HEAD"], {
 				encoding: "utf8",
+				env,
 			}),
 			execFileSync(
 				"git",
 				["-C", at, "status", "--porcelain=v1", "-z", "--untracked-files=no"],
-				{ encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+				{ encoding: "utf8", env, maxBuffer: 256 * 1024 * 1024 },
 			),
 		);
 		ids.delete(submodule);
