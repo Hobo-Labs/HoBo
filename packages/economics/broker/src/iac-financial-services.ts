@@ -124,7 +124,12 @@ export interface IacRevalidationReceipt {
 
 export interface IacFinancialServicesOptions
 	extends Omit<IacTargetAdmissionDeps, "authorize" | "verifyLiability"> {
+	/** Model for deployment operations. Omit to report deployment pricing as unavailable. */
 	readonly pricing?: Omit<TargetPricingModelInput, "planDigest">;
+	/**
+	 * Separate destroy model. A deployment model is not used for destruction.
+	 * Without this model, destruction requires explicit unpriced authorization.
+	 */
 	readonly destroyPricing?: Omit<TargetPricingModelInput, "planDigest">;
 	readonly verifyLiability?: IacTargetAdmissionDeps["verifyLiability"];
 	readonly authorize?: IacTargetAdmissionDeps["authorize"];
