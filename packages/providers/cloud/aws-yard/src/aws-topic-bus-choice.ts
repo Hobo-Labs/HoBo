@@ -1,5 +1,6 @@
 import type { BindleForAlchemy } from "@hobo/iac-alchemy";
 import {
+	captureTopicBusGroups,
 	captureTopicBusNames,
 	withAlchemyTargetSelection,
 } from "@hobo/iac-alchemy/adapter-support";
@@ -27,4 +28,14 @@ export function withAwsDynamoDurableTopicBus<Entrypoint, Requirements>(
 		"Topic bus",
 		awsDynamoDurableTopicBus(names),
 	);
+}
+
+export function withAwsDynamoDurableTopicBuses<Entrypoint, Requirements>(
+	bindle: BindleForAlchemy<Entrypoint, Requirements>,
+	resourceGroups: readonly (readonly string[])[],
+): BindleForAlchemy<Entrypoint, Requirements> {
+	let selected = bindle;
+	for (const names of captureTopicBusGroups(resourceGroups))
+		selected = withAwsDynamoDurableTopicBus(selected, names);
+	return selected;
 }

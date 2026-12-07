@@ -9,8 +9,10 @@ import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import {
+	awsDynamoDurableTopicBusesMappers,
 	awsDynamoDurableTopicBusMappers,
 	withAwsDynamoDurableTopicBus,
+	withAwsDynamoDurableTopicBuses,
 } from "../src/aws-topic-bus-mapper.js";
 import { awsDynamoDurableTopicMappers } from "../src/aws-topic-mapper.js";
 
@@ -26,6 +28,65 @@ const stack = {
 };
 
 describe("AWS shared topic bus mapping", () => {
+	it("maps disjoint groups to separate shared tables regardless of group order", async () => {
+		const app = bindle("shop", (b) => ({
+			orders: b.topic(),
+			dead: b.topic(),
+			alerts: b.topic(),
+			discard: b.topic(),
+		}));
+		const selected = withAwsDynamoDurableTopicBuses(app, [
+			["orders", "dead"],
+			["discard", "alerts"],
+		]);
+		const program = mapBindleToAlchemy(
+			selected,
+			awsDynamoDurableTopicBusesMappers([
+				["alerts", "discard"],
+				["dead", "orders"],
+			]),
+			requirements,
+		);
+		const mapped = await Effect.runPromise(
+			Namespace.push("prod", program).pipe(
+				Effect.provideService(StackContext, {
+					...stack,
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		);
+		expect(mapped.resources).toHaveLength(2);
+		expect(mapped.primary.orders).toBe(mapped.primary.dead);
+		expect(mapped.primary.alerts).toBe(mapped.primary.discard);
+		expect(mapped.primary.orders).toMatchObject({
+			Type: Table.Type,
+			FQN: "prod/dead",
+			Props: { partitionKey: "pk", billingMode: "PAY_PER_REQUEST" },
+		});
+		expect(mapped.primary.alerts).toMatchObject({
+			Type: Table.Type,
+			FQN: "prod/alerts",
+			Props: { partitionKey: "pk", billingMode: "PAY_PER_REQUEST" },
+		});
+		expect(() =>
+			awsDynamoDurableTopicBusesMappers([
+				["orders", "dead"],
+				["orders", "alerts"],
+			]),
+		).toThrow("must not overlap");
+		expect(() =>
+			mapBindleToAlchemy(
+				selected,
+				awsDynamoDurableTopicBusesMappers([
+					["orders", "alerts"],
+					["dead", "discard"],
+				]),
+				requirements,
+			),
+		).toThrow("exact explicit shared runtime choice");
+	});
 	it("shares the owner table within an Alchemy namespace", async () => {
 		const app = bindle("shop", (b) => ({ orders: b.topic(), dead: b.topic() }));
 		const selected = withAwsDynamoDurableTopicBus(app, ["orders", "dead"]);
