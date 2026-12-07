@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { types } from "node:util";
 import { DurableObject } from "@alchemy.run/rivet";
+import { PlatformDeclaration } from "@alchemy.run/rivet/DurableObject";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import type { BindleWebSocketAsyncComponent } from "@hobo/runtime-core/bindle-websocket-component";
 import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
@@ -22,6 +23,41 @@ import {
 } from "./rivet-websocket-durable-handlers.js";
 
 type Host = ReturnType<typeof createWebSocketWitHost>;
+interface NativeWebSocketIdentity {
+	readonly id: string;
+	readonly main: string;
+	readonly handler: string;
+	readonly bindleName: string;
+	readonly applicationName: string;
+	readonly allow: readonly string[];
+	readonly digest: string;
+	readonly instantiate: BindleWebSocketAsyncComponent<unknown>["instantiate"];
+	readonly pool: object;
+	readonly declaration: object;
+}
+const identities = new WeakMap<object, NativeWebSocketIdentity>();
+export function inspectRivetWebSocketDurableObject(
+	value: unknown,
+): NativeWebSocketIdentity | undefined {
+	if (typeof value !== "function" || types.isProxy(value)) return undefined;
+	const identity = identities.get(value);
+	if (!identity) return undefined;
+	const id = Object.getOwnPropertyDescriptor(value, "LogicalId");
+	const declaration = Object.getOwnPropertyDescriptor(
+		value,
+		PlatformDeclaration,
+	);
+	if (
+		!id ||
+		!Object.hasOwn(id, "value") ||
+		id.value !== identity.id ||
+		!declaration ||
+		!Object.hasOwn(declaration, "value") ||
+		declaration.value !== identity.declaration
+	)
+		return undefined;
+	return identity;
+}
 function own(value: unknown, key: string): unknown {
 	if (typeof value !== "object" || value === null || types.isProxy(value))
 		return undefined;
@@ -170,10 +206,36 @@ export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 			}),
 		};
 	});
-	return DurableObject<never>()(
+	const object = DurableObject<never>()(
 		id,
 		{ main, handler: handler ?? "default" },
 		Effect.succeed(instance).pipe(Effect.provide(pool)),
 	);
+	const declaration = Object.getOwnPropertyDescriptor(
+		object,
+		PlatformDeclaration,
+	)?.value;
+	if (
+		(typeof declaration !== "object" && typeof declaration !== "function") ||
+		declaration === null ||
+		types.isProxy(declaration)
+	)
+		throw new TypeError("rivet_websocket.invalid_declaration");
+	identities.set(
+		object,
+		Object.freeze({
+			id,
+			main,
+			handler: handler ?? "default",
+			bindleName: options.definition.name,
+			applicationName: options.applicationName,
+			allow: grant.allow,
+			digest: component.digest,
+			instantiate: component.instantiate,
+			pool,
+			declaration,
+		}),
+	);
+	return object;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns */

@@ -4,7 +4,10 @@ import { bindle, sessionReplay } from "@hobo/bindles";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it, vi } from "vitest";
-import { createRivetWebSocketDurableObject } from "../src/rivet-websocket-durable-object.js";
+import {
+	createRivetWebSocketDurableObject,
+	inspectRivetWebSocketDurableObject,
+} from "../src/rivet-websocket-durable-object.js";
 
 function options() {
 	return {
@@ -46,6 +49,21 @@ it("constructs a native Alchemy DurableObject declaration", () => {
 	expect(
 		Object.getOwnPropertyDescriptor(object, PlatformDeclaration)?.value,
 	).toBeDefined();
+});
+
+it("recognizes only the captured, unchanged native declaration", () => {
+	const input = options();
+	const object = createRivetWebSocketDurableObject(input);
+	expect(inspectRivetWebSocketDurableObject(object)).toMatchObject({
+		id: "chat",
+		bindleName: "chat",
+		applicationName: "websocket",
+		digest: input.component.digest,
+		pool: input.pool,
+	});
+	expect(inspectRivetWebSocketDurableObject(() => {})).toBeUndefined();
+	Object.defineProperty(object, PlatformDeclaration, { value: {} });
+	expect(inspectRivetWebSocketDurableObject(object)).toBeUndefined();
 });
 
 it("rejects accessor-backed component metadata without executing it", () => {
