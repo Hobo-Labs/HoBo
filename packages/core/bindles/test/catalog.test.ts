@@ -1,3 +1,4 @@
+import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import {
 	api,
@@ -23,7 +24,6 @@ import {
 	web,
 	websocket,
 } from "../src/index.js";
-import type { JsonObject, JsonValue } from "../src/json.js";
 import { secretRef } from "../src/secret-ref.js";
 
 interface CatalogHandleBag {
