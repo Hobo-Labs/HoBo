@@ -82,7 +82,7 @@ export function workflowJob(text: string, jobId: string): WorkflowJob {
 		steps: (asList(source.steps) ?? []).map(workflowStep),
 	};
 	const relay =
-		/^\$\{\{ !cancelled\(\) && needs\.(relay-[A-Za-z0-9_-]+)\.result != 'skipped' \}\}$/u.exec(
+		/^\$\{\{ !cancelled\(\) && needs\.(relay-[A-Za-z0-9_-]+)\.result == 'success' \}\}$/u.exec(
 			asText(source.if) ?? "",
 		)?.[1];
 	const condition = relay
