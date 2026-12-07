@@ -1257,7 +1257,7 @@ jobs:
             exit 0
           fi
           changed="$(git diff --name-only "$BASE" HEAD)"
-          if grep -qE '^(packages/cd/(core|resolver-components)/(src|test)/|examples/cd-conformance-kit/|test/mutation/(stryker|tsconfig|vitest)\.cd\.|\.github/workflows/hobo-ci\.yml$)' <<<"${changed}"; then
+          if grep -qE '^(packages/cd/(core|resolver-components)/(src|test)/|examples/cd-conformance-kit/|test/mutation/((stryker|tsconfig|vitest)\.cd\.|tsrs-checker\.mts$)|\.github/workflows/hobo-ci\.yml$)' <<<"${changed}"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing the cd mutation lane reads changed; skipping it"

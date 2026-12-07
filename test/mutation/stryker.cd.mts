@@ -5,6 +5,7 @@ type Shard = Readonly<{ mutate: readonly string[] }>;
 
 const base: {
 	mutate: string[];
+	plugins: string[];
 } = JSON.parse(
 	readFileSync(new URL("./stryker.cd.json", import.meta.url), "utf8"),
 );
@@ -54,11 +55,18 @@ if (lane.sort().join() !== [...base.mutate].sort().join())
 	throw new Error("the cd shards must cover the lane's mutate list exactly");
 
 process.env.HOBO_VITEST_KEEP_IDLE_WORKERS ??= "1";
-const typecheck = process.env.HOBO_MUTATION_TYPECHECK === "1";
+const typecheck = process.env.HOBO_MUTATION_TYPECHECK ?? "";
+if (!["", "0", "1", "typescript"].includes(typecheck))
+	throw new Error("HOBO_MUTATION_TYPECHECK must be 0, 1 (tsrs) or typescript");
 
 export default {
 	...base,
-	...(typecheck && {
+	...(typecheck === "1" && {
+		checkers: ["tsrs"],
+		plugins: [...base.plugins, "./test/mutation/tsrs-checker.mts"],
+		tsconfigFile: "test/mutation/tsconfig.cd.json",
+	}),
+	...(typecheck === "typescript" && {
 		checkers: ["typescript"],
 		tsconfigFile: "test/mutation/tsconfig.cd.json",
 		concurrency: availableParallelism() * 2,
