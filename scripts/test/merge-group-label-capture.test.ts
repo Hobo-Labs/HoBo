@@ -167,11 +167,9 @@ describe("merge-group label capture, emulated", () => {
 		);
 		const names = new Set(rejected.map((capture) => capture.name));
 		for (const observed of [
-			"PR impact plan",
-			"Scripts tests",
-			"HoBo release integration",
-			"Pages browser-wit build (hobo runner)",
-			"actions lock",
+			"Route runners",
+			"CI runner image (mise oci)",
+			"PR impact gate",
 		])
 			assert.ok(
 				names.has(observed),
