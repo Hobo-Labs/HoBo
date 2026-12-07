@@ -1,19 +1,17 @@
 import { createHash } from "node:crypto";
-
-import { type EventStore, isUnavailablePricingUnit } from "@hobo/core";
+import {
+	type EventStore,
+	isUnavailablePricingUnit,
+	type JsonObject,
+	type JsonValue,
+} from "@hobo/core";
+import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import {
 	CLOUD_EVENTS,
 	providerApproved,
 	providerRegistered,
 } from "../events.js";
-import {
-	isJsonNumber,
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "../json.js";
 import type { CapabilityVerdict } from "../plan-types.js";
 import { collectStream } from "../store/index.js";
 import type { ResourceDefinitionSemantics } from "./resource-definition.js";

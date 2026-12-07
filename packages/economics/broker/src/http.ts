@@ -1,8 +1,5 @@
 import { createServer, type Server } from "node:http";
 import { isUnavailablePricingUnit, MAX_PRICING_UNIT_LENGTH } from "@hobo/core";
-import type { HoboBroker } from "./broker.js";
-import { assessCatalogPrice } from "./catalog-price.js";
-import { parseGuestResolutionEvidence } from "./guest-evidence.js";
 import {
 	cloneAsJson,
 	isJsonNumber,
@@ -10,7 +7,10 @@ import {
 	isJsonString,
 	type JsonObject,
 	type JsonValue,
-} from "./json.js";
+} from "@hobo/core/json";
+import type { HoboBroker } from "./broker.js";
+import { assessCatalogPrice } from "./catalog-price.js";
+import { parseGuestResolutionEvidence } from "./guest-evidence.js";
 import { BrokerParseError } from "./policies.js";
 import { REJECTION_MATRIX } from "./rejections.js";
 import {

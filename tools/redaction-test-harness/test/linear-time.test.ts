@@ -18,6 +18,7 @@ import {
 } from "../src/linear-sweep.js";
 import {
 	assertGrowsLinearly,
+	assertScreensLinearAsync,
 	type Growth,
 	grewLinearly,
 	HANG_BACKSTOP_MS,
@@ -32,6 +33,9 @@ import {
 	NonLinearGrowthError,
 	OperationHangError,
 	repeatedTo,
+	SCREEN_ESCALATE_RATIO,
+	SCREEN_LENGTH,
+	screenGrowthAsync,
 } from "../src/linear-time.js";
 
 // Linear work: read every character once.
@@ -352,5 +356,61 @@ describe("the sweep", () => {
 		}
 		expect(caught).toBeInstanceOf(SweepGrowthError);
 		expect(String(caught)).toContain('"x" repeated (one call ran 25000 ms)');
+	});
+});
+
+describe("assertScreensLinearAsync", () => {
+	function stubbedCpu(cost: (length: number) => number) {
+		let cpu = 0;
+		const lengths: number[] = [];
+		vi.spyOn(process, "threadCpuUsage").mockImplementation(() => ({
+			user: cpu * 1000,
+			system: 0,
+		}));
+		const run = async (text: string): Promise<void> => {
+			lengths.push(text.length);
+			cpu += cost(text.length);
+		};
+		return { run, lengths };
+	}
+
+	it("passes linear work after two sizes, without the full ladder", async () => {
+		const { run, lengths } = stubbedCpu((length) => length / 1024);
+
+		expect(await assertScreensLinearAsync(run, repeatedTo("a"))).toBeCloseTo(4);
+		expect(new Set(lengths)).toEqual(
+			new Set([SCREEN_LENGTH, 4 * SCREEN_LENGTH]),
+		);
+	});
+
+	it("screens a quadratic 64 times cheaper than a double loop past the ratio", async () => {
+		const { run } = stubbedCpu(
+			(length) => length / 1024 + (length / 1024) ** 2 / 64,
+		);
+
+		expect(await screenGrowthAsync(run, repeatedTo("a"))).toBeGreaterThan(
+			SCREEN_ESCALATE_RATIO,
+		);
+	});
+
+	it("hands a suspicious ratio to the full measure, which rejects quadratic work", async () => {
+		const { run, lengths } = stubbedCpu(
+			(length) => (length / 1024) ** 2 / 1024,
+		);
+
+		await expect(
+			assertScreensLinearAsync(run, repeatedTo("a")),
+		).rejects.toThrow(NonLinearGrowthError);
+		expect(lengths.some((length) => length < SCREEN_LENGTH)).toBe(true);
+	});
+
+	it("keeps the minimum of each size, so one slow run does not escalate", async () => {
+		let calls = 0;
+		const { run } = stubbedCpu((length) => {
+			calls++;
+			return calls === 2 ? (length / 1024) * 3 : length / 1024;
+		});
+
+		expect(await screenGrowthAsync(run, repeatedTo("a"))).toBeCloseTo(4);
 	});
 });
