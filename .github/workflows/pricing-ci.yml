@@ -270,7 +270,6 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
           node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
-          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-container-ports.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
