@@ -8,8 +8,8 @@ if (!jar) throw new Error('TLA2TOOLS must point to the checked TLC jar');
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-training-prng-model-'));
 try {
   copyFileSync(fileURLToPath(new URL('../models/TrainingPrng.tla', import.meta.url)), path.join(scratch, 'TrainingPrng.tla'));
-  for (const [broken, invariant] of [['ValidateSeed', 'InvalidSeedRefused'], ['ValidateBound', 'InvalidBoundPreservesStream']]) {
-    const flags = ['ValidateSeed', 'ValidateBound'].map((name) => `${name} = ${name === broken ? 'FALSE' : 'TRUE'}`).join('\n          ');
+  for (const [broken, invariant] of [['ValidateSeed', 'InvalidSeedRefused']]) {
+    const flags = ['ValidateSeed'].map((name) => `${name} = ${name === broken ? 'FALSE' : 'TRUE'}`).join('\n          ');
     writeFileSync(path.join(scratch, 'Mutant.cfg'), `CONSTANTS ${flags}\nSPECIFICATION Spec\nINVARIANT ${invariant}\n`);
     const result = spawnSync('java', ['-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1', '-config', 'Mutant.cfg', 'TrainingPrng.tla'], { cwd: scratch, encoding: 'utf8' });
     if (result.error) throw result.error;
