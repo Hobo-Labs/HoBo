@@ -7,6 +7,13 @@ external consumers use the corresponding public names after a release is publish
 This package composes the Alchemy IaC adapter with the Rivet runtime. It
 contains no independent actor implementation or persistent service.
 
+`createRivetSchedulerMapper` maps a standalone schedule declaration to an
+attested Rivet durable actor. The host binds the scheduler client and reconciles
+uncertain registrations before retrying. Recurring intervals must be at least
+five seconds; explicit start times, jitter and cron are unsupported. Include
+actor execution and storage in the pricing model: individual scheduling calls
+do not perform budget admission.
+
 The mapper follows parse, don't validate: `bindRivetDurableTopicSource`
 captures a source fence and returns the checked `RivetStandaloneSource` as a
 parsed domain type after authenticating the runtime's locally branded actor,
