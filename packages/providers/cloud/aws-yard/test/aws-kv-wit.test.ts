@@ -26,3 +26,29 @@ it("preserves denied reads, pre-dispatch capacity and uncertain writes", async (
 		val: "capacity-exhausted",
 	});
 });
+
+it("reports unclassifiable errors without throwing from the component interface", async () => {
+	const thrown = new Proxy(
+		{},
+		{
+			getPrototypeOf() {
+				throw new Error("unavailable");
+			},
+		},
+	);
+	const fail = async () => {
+		throw thrown;
+	};
+	const host = createAwsKvWitHost({
+		get: fail,
+		exists: fail,
+		set: fail,
+		delete: fail,
+	});
+	expect(await host.get("key")).toEqual({ tag: "denied", val: "unavailable" });
+	expect(await host.set("key", new Uint8Array([1]))).toEqual({
+		tag: "unknown",
+		val: undefined,
+	});
+	expect(await host.delete("key")).toEqual({ tag: "unknown", val: undefined });
+});
