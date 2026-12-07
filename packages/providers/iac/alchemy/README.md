@@ -358,7 +358,9 @@ not prove the callback, mapper, or Alchemy implementation.
 During each mapper build, the adapter rejects changes to existing stack
 resources or actions and registrations that bypass its ownership accounting.
 Bindings may only be added to inventoried resources, and previously registered
-bindings cannot be removed or replaced during a build.
+bindings cannot be removed or replaced during a build. The preservation check
+compares binding identities, not mutable fields within them; the host must also
+fence binding contents against mutation while planning and executing.
 It also rejects concurrent changes by another stack writer during that build;
 hosts must serialize stack mutation. These checks observe completed builds, so
 the host must prevent deferred or transient out-of-band mutations as well.
