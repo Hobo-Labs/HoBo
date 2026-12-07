@@ -1,3 +1,4 @@
+import "@hobo/data-node-sqlite/install";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,

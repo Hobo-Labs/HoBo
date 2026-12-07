@@ -23,8 +23,13 @@ needs no configuration. It is still a plugin, not a requirement:
 - With no provider installed, `openSqlite` throws `SqliteProviderMissingError`
   instead of reaching for `node:sqlite`.
 
-Tests in a package that opens databases through the port load
-`@hobo/data-node-sqlite/install` as a Vitest setup file.
+The workspace Vitest setup installs `nodeSqliteProvider` from this package's
+`src/provider.ts`, which imports only types from `@hobo/core`, through the
+port's own source. A package's tests therefore never wait for `@hobo/core` or
+this plugin to be built, whether or not that package depends on them. A script
+a test runs as its own process gets no setup file: start it with
+`--import @hobo/data-node-sqlite/install`, or import that module at the
+script's top.
 
 ## Why `node:sqlite` is the default
 

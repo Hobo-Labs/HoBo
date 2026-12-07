@@ -1,3 +1,4 @@
-import { installNodeSqlite } from "../../packages/providers/data/node-sqlite/src/index.ts";
+import { installSqliteProvider } from "../../packages/core/kernel/src/ports/sqlite.ts";
+import { nodeSqliteProvider } from "../../packages/providers/data/node-sqlite/src/provider.ts";
 
-installNodeSqlite();
+installSqliteProvider(nodeSqliteProvider, { ifAbsent: true });

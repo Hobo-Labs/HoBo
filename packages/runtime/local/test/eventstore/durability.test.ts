@@ -112,6 +112,7 @@ describe("runtime-local EventStore durability", () => {
 		});
 		const events = await collectStream(store, "durability:crash");
 
+		expect(acked.length).toBeGreaterThanOrEqual(3);
 		for (const seq of acked) {
 			expect(events.some((event) => event.seq === seq)).toBe(true);
 		}

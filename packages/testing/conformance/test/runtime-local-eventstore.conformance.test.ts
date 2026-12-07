@@ -38,6 +38,9 @@ describe("@hobo/testing-conformance EventStore suite", () => {
 					const store = createStore({ dataDir, clock: createManualClock() });
 					try {
 						const events = await collectStream(store, "durability:crash");
+						if (acked.length < 3) {
+							return false;
+						}
 						for (const seq of acked) {
 							if (!events.some((event) => event.seq === seq)) {
 								return false;
