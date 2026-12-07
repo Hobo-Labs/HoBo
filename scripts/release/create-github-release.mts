@@ -1017,7 +1017,7 @@ export async function promoteReleaseFreight(
 						pass + 1 < drive.passes
 					) {
 						console.error(
-							`release Freight ${input.family} -> ${camp}: reconcile blocked (${settled.codes.join(", ")}), reconciling again (${retryableBlocks}/${RELEASE_RETRYABLE_BLOCK_PASSES})`,
+							`release Freight ${input.family} -> ${camp}: reconcile blocked (${releaseFreightLogFragment(settled.message)}), reconciling again (${retryableBlocks}/${RELEASE_RETRYABLE_BLOCK_PASSES})`,
 						);
 						settled = undefined;
 					}
