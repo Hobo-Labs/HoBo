@@ -29,7 +29,7 @@
 		"@hobo/runtime-componentize": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/patterns": "workspace:*",
-		"esbuild": "^0.25.0",
+		"esbuild": "0.28.1",
 		"ts-autocode-grounding": "workspace:*",
 		"ts-autocode-training": "workspace:*",
 		"typescript": "^5.9.3"
