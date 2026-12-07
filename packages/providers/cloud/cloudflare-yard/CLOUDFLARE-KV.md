@@ -100,6 +100,7 @@ those mutations. Read and write grants cannot be combined on one resource:
 Cloudflare KV cannot guarantee HoBo's read-your-writes semantics. Missing grants
 are refused rather than interpreted as deny-all because HoBo treats an empty
 allow list as inferred permissions. The adapter never retries mutations; a
+`KV_MUTATION_UNAVAILABLE` means the mutation was not dispatched.
 `KV_MUTATION_OUTCOME_UNKNOWN` requires reconciliation before retry. A failed
 read yields `KV_READ_UNAVAILABLE`, not a missing value. Keys are limited to 512
 UTF-8 bytes and values to 1 MiB. Both are validated before a mutation. Reads

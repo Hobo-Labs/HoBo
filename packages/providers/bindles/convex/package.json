@@ -24,10 +24,10 @@
 	},
 	"dependencies": {
 		"@hobo/bindles": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/runtime-core": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/core": "workspace:*",
 		"@types/node": "^22.15.3"
 	}
 }
