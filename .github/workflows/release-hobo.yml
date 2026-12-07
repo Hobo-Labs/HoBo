@@ -1100,7 +1100,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        image_id: [hobo-sdk, hobo-codegen, hobo-ci-serve, hobo-site]
+        image_id: [hobo-sdk, hobo-codegen, hobo-wasm-toolchain, hobo-ci-serve, hobo-site]
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1143,15 +1143,6 @@ jobs:
       - uses: $/.github/actions/ci-deps-recovery
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Ensure digest-pinned content-keyed toolchain image
-        timeout-minutes: 13
-        # Without a token the GHCR pull is never tried, and a runner that does not
-        # already hold the image refuses the release (run 43059319805).
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}
-          HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
-        run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
       - name: Build and verify release image
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -1254,13 +1245,6 @@ jobs:
       - uses: $/.github/actions/ci-deps-recovery
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Ensure digest-pinned content-keyed toolchain image
-        timeout-minutes: 13
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}
-          HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
-        run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
       - name: Download verified hobo-sdk OCI layout
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -1374,13 +1358,6 @@ jobs:
       - uses: $/.github/actions/ci-deps-recovery
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Ensure digest-pinned content-keyed toolchain image
-        timeout-minutes: 13
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOBO_CI_WORKER_IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}
-          HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
-        run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
       - name: Download verified hobo-sdk OCI layout
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -1457,8 +1434,8 @@ jobs:
           set -euo pipefail
           case "${RELEASE_REF}" in
             sdk-v*) images='["hobo-sdk"]' ;;
-            cli-v*) images='["hobo-cli","hobo-mcp"]' ;;
-            *) images='["hobo-sdk","hobo-codegen","hobo-cli","hobo-mcp","hobo-ci-serve","hobo-site"]' ;;
+            cli-v*) images='["hobo-cli","hobo-mcp","hobo-wasm-toolchain"]' ;;
+            *) images='["hobo-sdk","hobo-codegen","hobo-cli","hobo-mcp","hobo-wasm-toolchain","hobo-ci-serve","hobo-site"]' ;;
           esac
           echo "${RELEASE_REF}: ${images}"
           echo "images=${images}" >> "$GITHUB_OUTPUT"
@@ -1762,12 +1739,6 @@ jobs:
         env:
           HOBO_RELEASE_VERSION_MODE: ${{ needs.release-main-train-gate.outputs.run == 'true' && 'nbgv' || 'tag-ref' }}
         run: node --no-warnings scripts/release/materialize-release-version.mts
-      - name: Ensure digest-pinned content-keyed toolchain image
-        timeout-minutes: 11
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOBO_CI_WORKER_PULL_BUDGET_SEC: "540"
-        run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
       - name: Download the built hobo CLI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
