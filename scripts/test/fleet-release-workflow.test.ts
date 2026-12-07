@@ -127,8 +127,10 @@ describe("the release workflow's fleet service images", () => {
 	});
 
 	it("runs for the full train only, after the release images built, and never on always()", () => {
+		const relay = job("relay-release-service-images");
 		const condition =
-			/^ {4}if: >-\n([\s\S]*?)\n {4}needs:/mu.exec(block)?.[1] ?? "";
+			/^ {4}if: >-\n([\s\S]*?)\n {4}permissions: \{\}/mu.exec(relay)?.[1] ?? "";
+		assert.notEqual(condition, "");
 		assert.match(condition, /^\s*!cancelled\(\) &&/u);
 		assert.doesNotMatch(condition, /\balways\(\)/u);
 		assert.match(
@@ -147,8 +149,20 @@ describe("the release workflow's fleet service images", () => {
 		assert.match(condition, /!startsWith\(github\.ref, 'refs\/tags\/sdk-v'\)/u);
 		assert.match(condition, /!startsWith\(github\.ref, 'refs\/tags\/cli-v'\)/u);
 		assert.match(
-			block,
+			relay,
 			/ {4}needs: \[release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli\]\n/u,
+		);
+		assert.match(
+			block,
+			/ {4}needs: \[relay-release-service-images, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli\]\n/u,
+		);
+		assert.match(
+			block,
+			/ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-release-service-images\.result == 'success' \}\}\n/u,
+		);
+		assert.match(
+			block,
+			/ {4}runs-on: \$\{\{ needs\.relay-release-service-images\.outputs\.runner \}\}\n/u,
 		);
 		assert.equal(shipsServiceImages("v0.1.0"), true);
 		assert.equal(shipsServiceImages("v0.0.0-alpha.12"), true);

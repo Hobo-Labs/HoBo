@@ -1144,6 +1144,18 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		const next = rest.slice(1).search(/\n {2}[a-z][a-z0-9-]+:\n/u);
 		return next === -1 ? rest : rest.slice(0, next + 1);
 	}
+	function relayed(name: string): string {
+		const block = job(name);
+		expect(block).toContain(`    needs: [relay-${name}, `);
+		expect(block).toContain(
+			`    if: \${{ !cancelled() && needs.relay-${name}.result == 'success' }}\n`,
+		);
+		expect(block).toContain(
+			`    runs-on: \${{ needs.relay-${name}.outputs.runner }}\n`,
+		);
+		return job(`relay-${name}`);
+	}
+	const githubHosted = /\n {4}with:\n {6}github: ubuntu-latest\n/u;
 	const before = (block: string, first: string, second: string) => {
 		const a = block.indexOf(first);
 		const b = block.indexOf(second);
@@ -1203,14 +1215,17 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	// kind of runner: a self-hosted box never produces code inside that job.
 	it("builds the hobo CLI on the GitHub-hosted runner release-npm uses", () => {
 		const block = job("release-hobo-cli");
-		expect(block).toMatch(/\n {4}runs-on: ubuntu-26\.04\n/u);
-		expect(job("release-npm")).toMatch(/\n {4}runs-on: ubuntu-26\.04\n/u);
+		expect(relayed("release-hobo-cli")).toMatch(githubHosted);
+		expect(relayed("release-npm")).toMatch(githubHosted);
 		expect(block).toContain("uses: jdx/mise-action@");
 		expect(block).not.toContain("ci-runner-preflight");
 	});
 
 	it("builds the hobo CLI only for a run that publishes or promotes", () => {
-		const block = job("release-hobo-cli");
+		expect(job("release-hobo-cli")).toContain(
+			"needs: [relay-release-hobo-cli, route, release-main-train-gate, release-pages-gate]",
+		);
+		const block = relayed("release-hobo-cli");
 		expect(block).toContain(
 			"needs: [route, release-main-train-gate, release-pages-gate]",
 		);
@@ -1231,7 +1246,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(contract).not.toContain("--filter=@hobo/cli...");
 		expect(contract).not.toContain("release-freight-realize.test.ts");
 		const realize = job("release-realize");
-		expect(realize).toContain(
+		expect(relayed("release-realize")).toContain(
 			"(needs.route.result == 'success' || needs.route.result == 'failure')",
 		);
 		before(realize, "name: Turbo cache", "--filter=@hobo/cli...");
@@ -1271,7 +1286,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			const block = job(name);
 			expect(block).not.toContain("--filter=@hobo/cli...");
 			expect(block).toMatch(/needs: \[[^\]]*\brelease-hobo-cli\b[^\]]*\]/u);
-			expect(block).toContain("needs.release-hobo-cli.result == 'success'");
+			const relay = relayed(name);
+			expect(relay).toMatch(/needs: \[[^\]]*\brelease-hobo-cli\b[^\]]*\]/u);
+			expect(relay).toContain("needs.release-hobo-cli.result == 'success'");
 			expect(block).toContain(
 				"HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}",
 			);
@@ -1311,11 +1328,10 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			"release-pages",
 			"release-pages-stable",
 		] as const) {
-			const block = job(name);
-			expect(block).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
+			expect(job(name)).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
+			expect(relayed(name)).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
 		}
 		for (const name of [
-			"release-toolchain-image",
 			"release-oci-build-tag",
 			"release-oci-build-cli",
 			"release-oci-build-mcp",
@@ -1325,14 +1341,15 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			"release-tag",
 			"release-github",
 		] as const) {
-			const block = job(name);
-			expect(block).toContain("    runs-on: ubuntu-26.04\n");
-			expect(block).not.toContain("hobo-trunk");
+			expect(relayed(name)).toMatch(githubHosted);
+			expect(job(name)).not.toContain("hobo-trunk");
 		}
-		const pages = job("release-pages");
-		expect(pages).toContain("needs.route.result == 'success'");
-		expect(pages).toContain("runs-on: ${{ needs.route.outputs.runner }}");
-		expect(pages).not.toContain("needs.route.outputs.runner ||");
+		for (const name of ["release-pages", "release-pages-stable"] as const) {
+			const relay = relayed(name);
+			expect(relay).toContain("needs.route.result == 'success'");
+			expect(relay).toMatch(/\n {4}with:\n {6}os: linux\n/u);
+			expect(job(name)).not.toContain("needs.route.outputs.runner");
+		}
 	});
 
 	it("publishes Pages only through the realizer: no gh-pages push action", () => {

@@ -583,6 +583,10 @@ describe("the workflow job and the script agree", () => {
 		workflow.indexOf("\n  data-live:\n"),
 		workflow.indexOf("\n  ci-guard:\n"),
 	);
+	const relay = workflow.slice(
+		workflow.indexOf("\n  relay-data-live:\n"),
+		workflow.indexOf("\n  data-live:\n"),
+	);
 	const minutes = [...job.matchAll(/^( +)timeout-minutes: (\d+)$/gmu)].map(
 		(match) => ({ indent: (match[1] ?? "").length, value: Number(match[2]) }),
 	);
@@ -599,11 +603,15 @@ describe("the workflow job and the script agree", () => {
 		assert.ok(STALE_AFTER_MS > SERVER_LIFETIME_SECONDS * 1000);
 	});
 
-	it("uses a hosted runner when the cold single-slot fleet runner is selected", () => {
+	it("takes its runner from its relay job", () => {
+		assert.match(job, /needs: \[relay-data-live, route\]/u);
 		assert.ok(
 			job.includes(
-				"runs-on: ${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}",
+				"if: ${{ !cancelled() && needs.relay-data-live.result == 'success' }}",
 			),
+		);
+		assert.ok(
+			job.includes("runs-on: ${{ needs.relay-data-live.outputs.runner }}"),
 		);
 	});
 
@@ -625,7 +633,7 @@ describe("the workflow job and the script agree", () => {
 	});
 
 	it("runs on pull requests and full manual dispatches", () => {
-		const condition = /^ {4}if: >-\n((?: {6}[^\n]+\n)+)/mu.exec(job)?.[1];
+		const condition = /^ {4}if: >-\n((?: {6}[^\n]+\n)+)/mu.exec(relay)?.[1];
 		assert.equal(
 			condition?.trim().replace(/\s+/gu, " "),
 			"(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",
