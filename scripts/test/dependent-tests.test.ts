@@ -407,6 +407,57 @@ describe("vitest file shards of a heavy whole suite", () => {
 		if (part.mode !== "scoped") return;
 		assert.deepEqual(part.subsets.get("apps/cli"), ["test/h1.test.ts"]);
 		assert.equal(part.vitestShards, undefined);
+		assert.equal(
+			planShardCount(subset, 8, {
+				durations: { defaultSeconds: 200, seconds: durations.seconds },
+				repo: heavy,
+			}),
+			1,
+		);
+	});
+
+	it("splits a large selected subset without adding tests or running it unsharded", () => {
+		const files = ["test/h1.test.ts", "test/h2.test.ts", "test/h3.test.ts"];
+		const subset: TestPlan = {
+			mode: "scoped",
+			full: [],
+			subsets: new Map([["apps/cli", files]]),
+			skipped: [],
+		};
+		assert.equal(planShardCount(subset, 8, { durations, repo: heavy }), 3);
+		const parts = [0, 1, 2].map((index) =>
+			shardTestPlan(
+				subset,
+				heavy.workspaces,
+				index,
+				3,
+				durations,
+				undefined,
+				heavy,
+			),
+		);
+		const indexes = parts.flatMap((part) =>
+			part.mode === "scoped"
+				? (part.vitestShards?.get("apps/cli")?.indexes ?? [])
+				: [],
+		);
+		assert.deepEqual(indexes.sort(), [0, 1, 2]);
+		for (const part of parts) {
+			assert.equal(part.mode, "scoped");
+			if (part.mode !== "scoped") throw new Error("expected scoped plan");
+			assert.deepEqual(part.subsets.get("apps/cli"), files);
+			const commands = planCommands(
+				part,
+				[],
+				"1",
+				() => [],
+				undefined,
+				() => "vitest run",
+			);
+			assert.equal(commands.length, 1);
+			assert.ok(commands[0]?.some((arg) => /^--shard=[123]\/3$/u.test(arg)));
+			for (const file of files) assert.ok(commands[0]?.includes(file));
+		}
 	});
 
 	it("plans enough shards for the file shards of one heavy suite", () => {
