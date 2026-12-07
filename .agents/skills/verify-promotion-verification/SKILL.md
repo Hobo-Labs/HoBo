@@ -30,7 +30,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-promotion-verificatio
 python3 .agents/skills/verify-promotion-verification/mutations/full.py
 ```
 
-The first command runs focused real-code Vitest scenarios, fast-check generated cases, tla-next (through `scripts/lib/model-check.mts`, with no JVM), two Z3 4.15.4 abstractions, and weakened-model checks. The second checks eight broken scratch implementations through the full skill and then reruns the restored code. It needs Python, Node with the repo's `tsx`, Vitest and fast-check. Set `BUDGET_Z3_PYTHONPATH` to the pinned solver or allow a temporary installation.
+The first command runs focused real-code Vitest scenarios, fast-check generated cases, tla-next (through `scripts/lib/model-check.mts`, with no JVM), two Z3 4.15.4 abstractions, and weakened-model checks. The second checks eight broken scratch implementations through the full skill and then reruns the restored code. It needs Python, Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest and fast-check. Set `BUDGET_Z3_PYTHONPATH` to the pinned solver or allow a temporary installation.
 
 With `PSTACK_DIR` set to the pstack checkout, regenerate the rollback execution projection with `/statechart`:
 

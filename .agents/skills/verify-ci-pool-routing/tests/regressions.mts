@@ -46,7 +46,7 @@ function copyTree(dir: string, edits: readonly Edit[]) {
 }
 
 function run(dir: string, names: readonly string[]) {
-  const args = ['--disable-warning=ExperimentalWarning', '--import', 'tsx', '--test', '--test-reporter=spec'];
+  const args = ['--disable-warning=ExperimentalWarning', '--import', path.join(repo, 'scripts', 'lib', 'ts-loader.mts'), '--test', '--test-reporter=spec'];
   args.push(...names.map((name) => path.join(dir, 'scripts', 'test', propertyFile(name))));
   return spawnSync(process.execPath, args, { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 }

@@ -24,7 +24,7 @@ After installing workspace dependencies, run from the repository root:
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-metered-billing
 ```
 
-The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Set `BUDGET_Z3_PYTHONPATH` to an installation of `z3-solver==4.15.4.0`, or let the proof install it temporarily. Python with pip, Node with the repo's `tsx`, Vitest, fast-check, and built workspace dependencies are required. Use `/statechart` to read the TLA+ result and its view.
+The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Set `BUDGET_Z3_PYTHONPATH` to an installation of `z3-solver==4.15.4.0`, or let the proof install it temporarily. Python with pip, Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest, fast-check, and built workspace dependencies are required. Use `/statechart` to read the TLA+ result and its view.
 
 ## Scope and evidence
 

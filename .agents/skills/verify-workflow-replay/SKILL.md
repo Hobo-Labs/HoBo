@@ -49,7 +49,7 @@ pnpm --filter @hobo/runtime-core build
 pnpm --filter @hobo/commands exec vitest run test/generated-runtime-execution.test.ts --maxWorkers=1 --no-file-parallelism
 ```
 
-The first command runs the real-code checks, generated properties, tla-next (through `scripts/lib/model-check.mts`, with no JVM), and Z3 4.15.4. The next four commands check six result, five input, six run-ID and one terminal-history variant in isolated copies, then rerun the restored tests. The runner uses `BUDGET_Z3_PYTHONPATH` if set; otherwise it installs Z3 in a temporary directory. Python, Node with the repo's `tsx` are required. Read the TLA+ result with `/statechart` and its view in `models/`.
+The first command runs the real-code checks, generated properties, tla-next (through `scripts/lib/model-check.mts`, with no JVM), and Z3 4.15.4. The next four commands check six result, five input, six run-ID and one terminal-history variant in isolated copies, then rerun the restored tests. The runner uses `BUDGET_Z3_PYTHONPATH` if set; otherwise it installs Z3 in a temporary directory. Python, Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`) are required. Read the TLA+ result with `/statechart` and its view in `models/`.
 
 ## Scope and evidence
 
