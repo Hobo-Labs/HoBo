@@ -23,10 +23,14 @@ over conflicting repository workflow guidance.
   start until the pull request is marked ready for review. Review and validate
   work locally while it stays draft. As soon as that local review and
   validation pass, mark the pull request ready for review yourself; do not
-  leave it in draft waiting for the owner to ask. When every required ready-state gate is
-  green, the pull request may enter the merge queue. Any gate failure sends it
-  back to draft for in-place fixes on the same branch; mark it ready again to
-  re-run CI—do not open a new pull request to fix that branch's failing gates.
+  leave it in draft waiting for the owner to ask. Once a pull request is ready,
+  keep it ready: never convert it back to draft, even when a gate fails. Agent
+  sessions share the owner's GitHub account, so a draft conversion looks like
+  the owner's and stops the pull request's CI. Fix a failed gate in place by
+  pushing to the same branch; the push re-runs CI. Do not open a new pull
+  request to fix that branch's failing gates. When every required gate is green,
+  land it. While the merge queue or the runners are broken, land it through the
+  admin bypass as the next rule says, not through the queue or auto-merge.
 - When the merge queue is broken, or the runners (GitHub-hosted or not) cannot
   run GitHub Actions jobs, land the fix through the Repository-admin bypass on
   the main ruleset and push it to main. Do not wait for its pull request's CI or
