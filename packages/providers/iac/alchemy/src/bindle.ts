@@ -1053,7 +1053,22 @@ export function mapBindleToAlchemy<
 				) ||
 				Object.keys(stack.actions).some(
 					(name) => !stackActions.has(name) && !ownedActions.has(name),
-				)
+				) ||
+				[...previousBindings].some(([name, previous]) => {
+					const current = stack.bindings[name];
+					return (
+						!Array.isArray(current) ||
+						current.length < previous.length ||
+						previous.some((binding, index) => current[index] !== binding)
+					);
+				}) ||
+				Object.entries(stack.bindings).some(([name, current]) => {
+					const previous = previousBindings.get(name);
+					return (
+						!ownedResources.has(name) &&
+						(previous === undefined || current.length !== previous.length)
+					);
+				})
 			)
 				throw new AlchemyIacError(
 					"MAPPING_INCOMPLETE",

@@ -372,6 +372,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-bindle-storage-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-external-scope.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-stack-inventory.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-stack-bindings.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-rivet-external-pool.mts
           node --experimental-strip-types packages/runtime/core/model/check-websocket-sessions.mts
           node --experimental-strip-types packages/runtime/core/model/check-websocket-admission.mts
