@@ -412,7 +412,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.equal(asText(asObject(jobs?.["relay-aws-emulator"])?.needs), "route");
 	assert.equal(
 		asText(simulatorJob?.["runs-on"]),
-		"${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}",
+		"${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}",
 	);
 	const simulatorSteps = asList(simulatorJob?.steps);
 	const checkout = simulatorSteps?.find((step) =>
