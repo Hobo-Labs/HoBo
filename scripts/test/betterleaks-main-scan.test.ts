@@ -42,7 +42,7 @@ const mainGateFinish = workflow.slice(
 );
 const mainGatePlan = workflow.slice(
 	workflow.indexOf("\n  main-gate-plan:"),
-	workflow.indexOf("\n  main-gate:"),
+	workflow.indexOf("\n  relay-main-gate:"),
 );
 const pullRequestSecretScan =
 	workflow

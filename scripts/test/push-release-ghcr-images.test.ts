@@ -66,10 +66,16 @@ describe("release-hobo publish and attest, one image per job", () => {
 				workflow.indexOf(`\n  ${id}:\n`),
 				workflow.indexOf(`\n  ${next}:\n`),
 			);
-		const publish = job("release-publish", "release-attest");
-		const attest = job("release-attest", "release-npm");
-		const resolver = job("release-toolchain-image", "release-oci-build-tag");
-		const build = job("release-oci-build-tag", "release-images");
+		const publish = job("release-publish", "relay-release-attest");
+		const attest = job("release-attest", "relay-release-service-images");
+		const resolver = job(
+			"release-toolchain-image",
+			"relay-release-oci-build-tag",
+		);
+		const build = job("release-oci-build-tag", "relay-release-oci-build-cli");
+		const relays = ["release-oci-build-tag", "release-publish"].map((id) =>
+			job(`relay-${id}`, id),
+		);
 		expect(resolver).toContain(
 			"name: Resolve the release toolchain OCI image once",
 		);
@@ -83,10 +89,15 @@ describe("release-hobo publish and attest, one image per job", () => {
 		expect(resolver).toMatch(
 			/permissions:\n\s+contents: read\n\s+packages: read/u,
 		);
-		for (const block of [build, publish]) {
-			expect(block).toContain(
+		for (const relay of relays) {
+			expect(relay).toContain(
 				"needs.release-toolchain-image.result == 'success'",
 			);
+			expect(relay).toMatch(
+				/needs: \[[^\]]*\brelease-toolchain-image\b[^\]]*\]/u,
+			);
+		}
+		for (const block of [build, publish]) {
 			expect(block).toMatch(
 				/needs: \[[^\]]*\brelease-toolchain-image\b[^\]]*\]/u,
 			);
