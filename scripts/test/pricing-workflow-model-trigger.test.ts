@@ -642,6 +642,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
 		"packages/providers/iac/alchemy/model/check-stack-inventory.mts",
 		"packages/providers/iac/alchemy/model/check-stack-bindings.mts",
+		"packages/providers/iac/alchemy/model/check-build-precedence.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-rivet-external-pool.mts",
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 	])
