@@ -154,6 +154,7 @@ export type SeenJob = Readonly<{
 	finished?: true;
 	abandonedAtMs?: number;
 	failedAtStartMs?: number;
+	runnerGroup?: string;
 }>;
 
 export type RouteLimits = Readonly<{
@@ -679,22 +680,18 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 		)
 			return [{ runId, labels, createdAtMs, abandonedAtMs: completedAtMs }];
 		if (!asText(job.runner_name) || Number.isNaN(startedAtMs)) return [];
-		if (asText(job.status) !== "completed")
-			return [{ runId, labels, createdAtMs, startedAtMs }];
+		const runnerGroup = asText(job.runner_group_name);
+		const started: SeenJob = runnerGroup
+			? { runId, labels, createdAtMs, startedAtMs, runnerGroup }
+			: { runId, labels, createdAtMs, startedAtMs };
+		if (asText(job.status) !== "completed") return [started];
 		return [
 			asText(job.conclusion) === "failure" &&
 			!Number.isNaN(completedAtMs) &&
 			completedAtMs >= startedAtMs &&
 			seconds(startedAtMs, completedAtMs) <= FAILED_AT_START_SECONDS
-				? {
-						runId,
-						labels,
-						createdAtMs,
-						startedAtMs,
-						finished: true,
-						failedAtStartMs: completedAtMs,
-					}
-				: { runId, labels, createdAtMs, startedAtMs, finished: true },
+				? { ...started, finished: true, failedAtStartMs: completedAtMs }
+				: { ...started, finished: true },
 		];
 	});
 }
