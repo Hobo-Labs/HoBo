@@ -59,20 +59,18 @@ env:
   HOBO_TEST_MAX_WORKERS: "1"
 
 jobs:
-  route:
-    name: Route runners
+  relay-pricing-gate:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/route-runner.yml
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      route: github
+      github: ubuntu-latest
 
   pricing-gate:
     name: "@hobo/economics-pricing affected gate"
-    needs: route
-    runs-on: ${{ needs.route.outputs.runner }}
+    needs: [relay-pricing-gate]
+    if: ${{ !cancelled() && needs.relay-pricing-gate.result == 'success' }}
+    runs-on: ${{ needs.relay-pricing-gate.outputs.runner }}
     timeout-minutes: 60
     steps:
       - name: Bootstrap repo-local composite actions
@@ -146,17 +144,17 @@ jobs:
           mode: save
 
   relay-aws-emulator:
-    needs: route
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      github: ubuntu-24.04
+      os: linux
 
   aws-emulator:
     name: Alchemy AWS simulator and budget routing
-    needs: [relay-aws-emulator, route]
-    if: ${{ !cancelled() && needs.relay-aws-emulator.result != 'skipped' }}
-    runs-on: ${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}
+    needs: [relay-aws-emulator]
+    if: ${{ !cancelled() && needs.relay-aws-emulator.result == 'success' }}
+    runs-on: ${{ needs.relay-aws-emulator.outputs.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -185,19 +183,21 @@ jobs:
         run: |
           pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
           pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
+      - name: Exercise Cloudflare KV component bindings in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
 
   relay-pricing-models:
-    needs: route
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      github: ubuntu-24.04
+      os: linux
 
   pricing-models:
     name: Check bounded IaC budget, routing, grant and pricing models
-    needs: [relay-pricing-models, route]
-    if: ${{ !cancelled() && needs.relay-pricing-models.result != 'skipped' }}
-    runs-on: ${{ needs.relay-pricing-models.result == 'success' && needs.relay-pricing-models.outputs.runner || 'ubuntu-24.04' }}
+    needs: [relay-pricing-models]
+    if: ${{ !cancelled() && needs.relay-pricing-models.result == 'success' }}
+    runs-on: ${{ needs.relay-pricing-models.outputs.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

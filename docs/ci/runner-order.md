@@ -116,90 +116,61 @@ check job claimed with no billed minute (case R01), and that run has not been
 made. Turning it on for this repository on the deployed relay changes
 production state, so it was not done from the build session.
 
-## Workflows take the route's answer as it is
-
-A workflow never chooses or rebalances a runner. The route job
-(`.github/actions/route-runner`, `scripts/ci/route-runner.mts`, policy in
-`.hobo/ci.json`, pool knowledge in `scripts/ci/pool-routing.mts`) answers
-with step outputs, and a job whose `runs-on` reads one names that output
-alone:
-
-- `runner`: the run's runner, and `shard_runner`: the main gate's shards,
-  through `main-gate-plan`'s output after its second ask.
-- `docker_runner`: for a job that needs a Docker engine, attests or holds an
-  OIDC token. It is `runner`, unless the Docker-less local pool serves that
-  label (`JOB_MATCHERS.local`), and then the box-free hosted
-  `ubuntu-26.04` (`dockerRunner` and `BOX_FREE_HOSTED_RUNNER`).
-- A lane bucket's `runner`, which the lane planner writes from `runner` and
-  `docker_runner` (`docs/ci/lanes.md`): `${{ matrix.bucket.runner }}` and
-  `${{ fromJSON(needs.route.outputs.lanes-privileged)[0].runner }}`.
-
-`actions:lint` refuses any other `runs-on` that reads a route or relay
-output: a label literal, `&&`, `||`, `contains(` or `fromJSON('[...]')` there
-is runner choice, which belongs to the route runtime. The one exception is a
-relayed job's hosted fallback below, checked character for character: a
-relay that fails leaves no output to read, and the relay is a pinned
-third-party workflow whose outputs this repository cannot change.
-
 ## Jobs routed through RelayRunner
 
-Ten jobs ask RelayRunner for their runner: `ci-guard`, `artifact-trust`, `dev-cold-loop-gate`,
-`main_build_cache` and `secret-scan` in `hobo-ci.yml`; `aws-emulator` and
-`pricing-models` in `pricing-ci.yml`; `actions-lock`; `reroute` in
-`merge-queue-reaper.yml`; and `supersession` in `pr-supersession.yml`. Each
-has its own `relay-<job>` job, pinned by commit SHA:
+Every workflow job that runs steps asks RelayRunner for its runner through
+its own `relay-<job>` job, pinned by commit SHA. There is no other routing in
+the workflows: no `hobo`, `hobo-trunk`, Boat or fixed GitHub-hosted label, no
+route-job runner output and no matrix of test shards.
 
 ```yaml
 relay-aws-emulator:
-  needs: route
+  if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
   permissions: {}
   uses: relayrunner/actions/.github/workflows/relay.yml@<sha>
   with:
-    github: ubuntu-24.04
+    os: linux
 aws-emulator:
-  needs: [relay-aws-emulator, route]
-  if: ${{ !cancelled() && needs.relay-aws-emulator.result != 'skipped' }}
-  runs-on: ${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}
+  needs: [relay-aws-emulator]
+  if: ${{ !cancelled() && needs.relay-aws-emulator.result == 'success' }}
+  runs-on: ${{ needs.relay-aws-emulator.outputs.runner }}
 ```
 
-- RelayRunner's gateway answers the relay on its `relayrunner` label, so the
-  relay takes no GitHub-hosted slot. The workspace's runner order decides
-  among the providers requested by a relay. Every relay requests only
-  `github`, and `actions:lint` refuses any other input: a general Linux
-  request (`os: linux`) let the runner order pick a provider with no
-  remaining credit, which refused the job before it started. The relay
-  itself succeeds in that case, so the job's `ubuntu-24.04` fallback never
-  applies. `main_build_cache` kept that request after the PR checks dropped
-  it and failed every main CI run from 2026-12-05 22:43 UTC ("your
-  organization has no free minutes or Checklane credit left"); a red main run
-  starts no release. `reroute` and `supersession` dropped it at the same time.
-- A relay has exactly its job's `needs` and `if`, so it is decided only when
-  the job would start, and is skipped when the job would be. The job then
-  runs only if its relay was not skipped.
-- A relay that fails or is cancelled never leaves a job without a runner:
-  the job falls back to `ubuntu-24.04`. `github: ubuntu-24.04` is also the
-  relay's own fallback, because RelayRunner documents that public
-  repositories never run on self-hosted machines.
+- The relay carries the job's own `needs` and `if`; the job runs once its
+  relay succeeds, on the label the relay answered.
+- A relay requests `os: linux`, so the runner order in the RelayRunner
+  dashboard (Router) decides the runner. Jobs that build or run containers,
+  publish with npm OIDC trusted publishing or otherwise need a GitHub-hosted
+  machine request `github: ubuntu-latest` instead.
+- The Router order must start with a runner type that can take the job:
+  on 2026-12-05 an order that led with a provider with no credit left
+  refused every `os: linux` job before it started.
 - A relay holds no token (`permissions: {}`).
-- `actions:lint` checks every relay and its job: the pinned `uses`, the
-  empty permissions, the fallback, the copied `needs` and `if`, and the
-  exact `runs-on`. The local-signoff rule reads `relay-<job>` as `<job>`, so
-  a relay carries only its own job's attestation skip. The relay workflow's
-  pin is listed in `scripts/checks/action-pin-allowlist.json`, like every other
-  third-party action pinned by SHA.
-
-Left on their labels: both **Route runners** jobs, whose outputs every other
-job trusts; jobs whose steps depend on the tier the route job chose or that
-need a browser (`pr-gate`, the lane jobs, `main-gate-plan`, `main-gate`,
-`ci-runner-image`); `agent-plugin-provenance`, which signs;
-`data-live`, which uses the Boat environment; `fleet-enrollment`, which is
-self-hosted already; `state-machine-verification` and `pricing-gate`, which
-read a Turbo token; the fleet probes and the routing slip probe, which must
-ask for one pool by name (ADR-0181); the health monitor, which watches the
-fleet from GitHub-hosted; and the matrix test shards, because one relay
-answers one job. `.github/relayrunner.yml` turns on RelayRunner's
-runner-less PR title (Conventional Commits) and PR description checks. They
-read the file from `main`.
+- One relay answers one job, so the lane buckets (`docs/ci/lanes.md`) run
+  in the reusable `.github/workflows/lane-bucket.yml`: its `relay-lane`
+  and `lane` are one pair, and `hobo-ci.yml`'s `lanes` job calls it once
+  per planned bucket. The bucket's `relay` field from
+  `scripts/ci/ci-lanes.mts` fills the relay's `os` or `github` input:
+  `github: ubuntu-latest` for a bucket with a Docker lane, `os: linux` for
+  the rest.
+- The pool probes in `fleet-probe.yml` and the probe job in
+  `provider-ledger.yml` are the exception: each asks for the pool label it
+  probes, because the job exists only to show that pool picks jobs up. Their
+  other jobs, the ledger, the local-box gate, `reroute` in
+  `merge-queue-reaper.yml` and `routing-slip-probe` in `ci-health.yml`, run on
+  relays like every other job.
+- The `Route runners` job no longer picks a runner; it reports what a run
+  may reuse. It loads the route action from the event's base commit
+  (`.ci-trusted`), so its sparse checkout still lists every file the base's
+  copy of that action reads.
+- `actions:lint` checks every pair: the pinned `uses`, the empty
+  permissions, the request, the copied `needs`, the job's `if` and its
+  `runs-on`. Draft gating and local-signoff skips are read on the relay.
+  The relay workflow's pin is listed in
+  `scripts/checks/action-pin-allowlist.json`.
+- `.github/relayrunner.yml` turns on RelayRunner's runner-less PR title
+  (Conventional Commits) and PR description checks. They read the file from
+  `main`.
 
 ## Not built or not proven
 

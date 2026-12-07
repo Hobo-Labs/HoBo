@@ -80,7 +80,6 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 6,
 			cpus: 4,
-			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(result.planned, ["a"]);
 		assert.deepEqual(
@@ -99,7 +98,6 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 6,
 			cpus: 4,
-			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(result.planned, ["w:0/2", "w:3/2"]);
 	});
@@ -119,7 +117,6 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 6,
 			cpus: 4,
-			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.equal(result.buckets.length, 1);
 		assert.equal(result.buckets[0]?.java, true);
@@ -148,7 +145,6 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
-			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(
 			result.buckets.map((b) => b.lanes),
@@ -166,7 +162,7 @@ describe("ci-lanes planning", () => {
 		);
 	});
 
-	it("writes the route's Docker runner into every bucket with a Docker lane and its runner into the rest", () => {
+	it("asks a GitHub-hosted relay for every bucket with a Docker lane and a Linux relay for the rest", () => {
 		const result = plan({
 			lanes: [
 				lane("plain", { seconds: 200 }),
@@ -183,16 +179,15 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 1,
-			runners: { runner: "boat", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(
-			result.buckets.map((b) => [b.lanes, b.runner]),
+			result.buckets.map((b) => [b.lanes, b.relay]),
 			[
-				["engine", "ubuntu-26.04"],
-				["plain", "boat"],
+				["engine", { github: "ubuntu-latest" }],
+				["plain", { os: "linux" }],
 			],
 		);
-		assert.equal(result.privileged[0]?.runner, "ubuntu-26.04");
+		assert.deepEqual(result.privileged[0]?.relay, { github: "ubuntu-latest" });
 		const mixed = plan({
 			lanes: [lane("plain"), lane("engine", { needs: { docker: true } })],
 			event: "pull_request",
@@ -202,11 +197,10 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 1,
 			cpus: 4,
-			runners: { runner: "ubuntu-24.04", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(
-			mixed.buckets.map((b) => [b.lanes, b.runner]),
-			[["engine,plain", "ubuntu-26.04"]],
+			mixed.buckets.map((b) => [b.lanes, b.relay]),
+			[["engine,plain", { github: "ubuntu-latest" }]],
 		);
 	});
 
@@ -220,7 +214,6 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
-			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		};
 		assert.equal(
 			plan({ ...input, event: "pull_request" }).buckets[0]?.timeout,
@@ -256,7 +249,6 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 6,
 			cpus: 4,
-			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.equal(result.privileged.length, 1);
 		assert.equal(result.privileged[0]?.lanes, "img,pull");
@@ -373,7 +365,6 @@ describe("the ten-minute run limit", () => {
 			targetSeconds: LANE_BUDGET_SECONDS,
 			maxBuckets: MAX_BUCKETS,
 			cpus: 4,
-			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 
 	it("leaves setup time inside ten minutes", () => {

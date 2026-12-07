@@ -6,7 +6,6 @@ import {
 	type StoreFetch,
 	sharedPnpmStore,
 } from "../ci/prewarm-runner-store.mts";
-import { reportClassRunner } from "../ci/route-runner.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -119,26 +118,17 @@ describe("runner store prewarm", () => {
 		assert.equal(calls.length, 0);
 	});
 
-	it("runs on the trunk label for each push to main that changes the lockfile", () => {
+	it("runs on the relay runner for each push to main that changes the lockfile", () => {
 		assert.match(
 			workflow,
 			/push:\n\s+branches: \[main\]\n\s+paths: \[pnpm-lock\.yaml\]/u,
 		);
-		assert.match(
-			workflow,
-			/ {4}uses: \.\/\.github\/workflows\/route-runner\.yml\n {4}with:\n {6}class-only: true\n/u,
-		);
-		assert.match(
-			workflow,
-			/ {4}needs: route\n {4}runs-on: \$\{\{ needs\.route\.outputs\.class_runner \}\}\n/u,
-		);
-		assert.equal(
-			reportClassRunner(
-				{ GITHUB_EVENT_NAME: "push" },
-				readFileSync(join(root, ".hobo/ci.json"), "utf8"),
+		assert.ok(
+			workflow.includes(
+				"    needs: [relay-pnpm-store]\n    if: ${{ !cancelled() && needs.relay-pnpm-store.result == 'success' }}\n    runs-on: ${{ needs.relay-pnpm-store.outputs.runner }}\n",
 			),
-			"hobo-trunk",
 		);
+		assert.doesNotMatch(workflow, /hobo-trunk/u);
 		assert.match(workflow, /permissions:\n\s+contents: read\n/u);
 		assert.doesNotMatch(workflow, /secrets\.|vars\./u);
 		for (const path of [

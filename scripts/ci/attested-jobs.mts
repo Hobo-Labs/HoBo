@@ -16,7 +16,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { workflowJob } from "../lib/workflow-job-steps.mts";
+import {
+	type WorkflowReader,
+	workflowJob,
+} from "../lib/workflow-job-steps.mts";
 import {
 	asBoolean,
 	asList,
@@ -184,8 +187,9 @@ export const JOB_TOKEN = "${{ github.token }}";
 export function describesWorkflowJob(
 	job: PlannedJob,
 	workflowText: string,
+	read?: WorkflowReader,
 ): boolean {
-	const inWorkflow = workflowJob(workflowText, job.workflowJob ?? job.id);
+	const inWorkflow = workflowJob(workflowText, job.workflowJob ?? job.id, read);
 	const {
 		id: _id,
 		workflow: _workflow,
@@ -243,7 +247,6 @@ export function laneBuckets(
 			targetSeconds: Number.POSITIVE_INFINITY,
 			maxBuckets: 1,
 			cpus: 1,
-			runners: { runner: "local", docker: "local" },
 		}).buckets,
 	];
 }

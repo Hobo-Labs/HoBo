@@ -30,10 +30,6 @@ export const RELAY_INPUTS_FILE = "relay-inputs.json";
 
 export const ROUTE_JOB = "Route runners";
 export const PLAN_JOB = "Main workspace plan";
-
-export function isRouteJob(name: string): boolean {
-	return name === ROUTE_JOB || name.endsWith(` / ${ROUTE_JOB}`);
-}
 const RUNNER_PROBE_JOBS: ReadonlySet<string> = new Set([
 	"hobo picks a job up",
 	"hobo-trunk picks a job up",
@@ -308,7 +304,7 @@ export function routeCheckRuns(
 ): readonly WorkflowJob[] {
 	return jobs.filter(
 		(job) =>
-			(isRouteJob(job.name) || job.name === PLAN_JOB) &&
+			(job.name === ROUTE_JOB || job.name === PLAN_JOB) &&
 			job.status === "completed" &&
 			job.conclusion !== "skipped",
 	);
@@ -324,7 +320,7 @@ export function routeEvidence(pages: RunPages): RouteEvidence {
 	const notices: RouteNotice[] = [];
 	const fallbacks: string[] = [];
 	const checks = [...routeCheckRuns(pages.jobs)].sort(
-		(a, b) => Number(isRouteJob(b.name)) - Number(isRouteJob(a.name)),
+		(a, b) => Number(b.name === ROUTE_JOB) - Number(a.name === ROUTE_JOB),
 	);
 	for (const job of checks) {
 		const annotations = pages.annotations.get(job.id) ?? [];
@@ -477,12 +473,7 @@ export function runRefusal(entry: RouteEvidence): Refusal {
 
 export function paidMinutes(job: WorkflowJob): number {
 	if (!job.labels.some((label) => PAID_HOSTED_LABELS.has(label))) return 0;
-	if (
-		PAID_EXCLUDED_JOBS.has(job.name) ||
-		isRouteJob(job.name) ||
-		!job.runnerName
-	)
-		return 0;
+	if (PAID_EXCLUDED_JOBS.has(job.name) || !job.runnerName) return 0;
 	const started = ms(job.startedAt);
 	const completed = ms(job.completedAt);
 	if (started === undefined || completed === undefined) return 0;

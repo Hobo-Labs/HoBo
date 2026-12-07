@@ -14,7 +14,6 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { parseFleetVerdict } from "../../packages/fleet/core/src/verdict-wire.ts";
 import {
 	ABSENT_SLIP_WHYS,
@@ -66,7 +65,6 @@ import {
 	type RouteDecision,
 	rankExternalCapacity,
 	refusingJobs,
-	reportClassRunner,
 	routeAnnotation,
 	routeClass,
 	routeRunner,
@@ -450,10 +448,7 @@ describe("what this run chose, as arguments", () => {
 			route: "auto",
 			includeOwnRun: false,
 			attested: false,
-			classOnly: false,
 		});
-		assert.equal(parseRouteArgs(["--class-only", "true"]).classOnly, true);
-		assert.equal(parseRouteArgs(["--class-only=yes"]).classOnly, false);
 		assert.deepEqual(
 			parseRouteArgs([
 				"--route",
@@ -462,12 +457,7 @@ describe("what this run chose, as arguments", () => {
 				"--attested",
 				"true",
 			]),
-			{
-				route: "github",
-				includeOwnRun: true,
-				attested: true,
-				classOnly: false,
-			},
+			{ route: "github", includeOwnRun: true, attested: true },
 		);
 		assert.throws(
 			() => parseRouteArgs(["--route", "hosted"]),
@@ -1572,65 +1562,6 @@ const _boatCapacityFetch: typeof fetch = async (url) => {
 	return Response.json({ message: "Not Found" }, { status: 404 });
 };
 
-describe("the class runner", () => {
-	const config = readFileSync(
-		new URL("../../.hobo/ci.json", import.meta.url),
-		"utf8",
-	);
-
-	it("is the trunk label on trunk events and the fleet label otherwise, from the committed policy alone", () => {
-		for (const [event, label] of [
-			["push", "hobo-trunk"],
-			["workflow_dispatch", "hobo-trunk"],
-			["workflow_run", "hobo-trunk"],
-			["schedule", "hobo-trunk"],
-			["merge_group", "hobo-trunk"],
-			["pull_request", "hobo"],
-		] as const)
-			assert.equal(
-				reportClassRunner({ GITHUB_EVENT_NAME: event }, config),
-				label,
-				event,
-			);
-		assert.throws(
-			() => reportClassRunner({ GITHUB_EVENT_NAME: "push" }, undefined),
-			/runnerRouting policy is required/u,
-		);
-	});
-
-	it("is all the script reports when asked for the class only, without a network read", () => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-route-class-"));
-		try {
-			const output = join(dir, "output");
-			writeFileSync(output, "");
-			const run = spawnSync(
-				process.execPath,
-				[
-					"--no-warnings",
-					fileURLToPath(new URL("../ci/route-runner.mts", import.meta.url)),
-					"--route",
-					"auto",
-					"--class-only",
-					"true",
-				],
-				{
-					encoding: "utf8",
-					env: {
-						PATH: "",
-						GITHUB_EVENT_NAME: "workflow_dispatch",
-						GITHUB_API_URL: "http://127.0.0.1:9",
-						GITHUB_OUTPUT: output,
-					},
-				},
-			);
-			assert.equal(run.status, 0, run.stderr);
-			assert.equal(readFileSync(output, "utf8"), "class_runner=hobo-trunk\n");
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
-});
-
 describe("the script as a whole", () => {
 	it("does not read the slip or the queue for a tier pinned by argument", async () => {
 		const pinned = await main(
@@ -1705,7 +1636,7 @@ describe("the script as a whole", () => {
 		assert.equal(pinned.runner, "hobo-trunk");
 	});
 
-	it("writes runner, tier, shard_runner, docker_runner and class_runner as step outputs", async () => {
+	it("writes runner, tier, shard_runner and docker_runner as step outputs", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-route-output-"));
 		try {
 			const output = join(dir, "output");
@@ -1717,16 +1648,8 @@ describe("the script as a whole", () => {
 			);
 			assert.equal(
 				readFileSync(output, "utf8"),
-				"box_runner=\nrunner=hobo-trunk\ntier=fleet\nshard_runner=hobo-trunk\ndocker_runner=hobo-trunk\nclass_runner=hobo-trunk\n",
+				"box_runner=\nrunner=hobo-trunk\ntier=fleet\nshard_runner=hobo-trunk\ndocker_runner=hobo-trunk\n",
 			);
-			writeFileSync(output, "");
-			await main(
-				["--route", "github"],
-				{ GITHUB_EVENT_NAME: "pull_request", GITHUB_OUTPUT: output },
-				NO_SLIP_CALL,
-			);
-			assert.match(readFileSync(output, "utf8"), /^runner=ubuntu-24\.04$/mu);
-			assert.match(readFileSync(output, "utf8"), /^class_runner=hobo$/mu);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -3962,86 +3885,6 @@ describe("a second ask within a run", () => {
 	});
 });
 
-describe("the routing step without a decision", () => {
-	const root = resolve(import.meta.dirname, "..", "..");
-	/** The route step's shell script, as the action runs it. */
-	const script = (() => {
-		const lines = readFileSync(
-			join(root, ".github/actions/route-runner/action.yml"),
-			"utf8",
-		).split("\n");
-		const step = lines.indexOf("    - id: route");
-		const run = lines.indexOf("      run: |", step);
-		assert.ok(step > -1 && run > step);
-		const body: string[] = [];
-		for (const line of lines.slice(run + 1)) {
-			if (line.trim() !== "" && !line.startsWith("        ")) break;
-			body.push(line.slice(8));
-		}
-		return body.join("\n");
-	})();
-	/**
-	 * Runs the step where the routing script was not checked out (finding 146),
-	 * with the action's expressions already replaced as GitHub replaces them.
-	 */
-	const _fallBack = (chosen: {
-		route?: string;
-		includeOwnRun?: string;
-		attested?: string;
-		status?: number;
-	}) => {
-		const expressions = script
-			.replace(/^route='\$\{\{.*\}\}'$/m, `route='${chosen.route ?? "auto"}'`)
-			.replace(
-				/^include_own_run='\$\{\{.*\}\}'$/m,
-				`include_own_run='${chosen.includeOwnRun ?? "false"}'`,
-			)
-			.replace(/^class_only='\$\{\{.*\}\}'$/m, "class_only='false'")
-			.replace(
-				/^attested='\$\{\{.*\}\}'$/m,
-				`attested='${chosen.attested ?? "false"}'`,
-			);
-		assert.doesNotMatch(expressions, /\$\{\{/);
-		const dir = mkdtempSync(join(tmpdir(), "hobo-route-fallback-"));
-		try {
-			const output = join(dir, "output");
-			const actionDir = join(dir, ".github/actions/route-runner");
-			mkdirSync(actionDir, { recursive: true });
-			writeFileSync(output, "");
-			const run = spawnSync("bash", ["-c", expressions], {
-				cwd: dir,
-				encoding: "utf8",
-				env: {
-					PATH: process.env.PATH ?? "",
-					GITHUB_OUTPUT: output,
-					GITHUB_EVENT_NAME: "push",
-					GITHUB_ACTION_PATH: actionDir,
-				},
-			});
-			assert.equal(run.status, chosen.status ?? 0, run.stderr);
-			return { stdout: run.stdout, output: readFileSync(output, "utf8") };
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	};
-	const _WARNING =
-		/^::warning title=hobo-ci-route-fallback::runner routing did not run \(the routing script failed\)/m;
-
-	it("passes what the run chose to the script as arguments, never as environment", () => {
-		assert.match(
-			script,
-			/"\$\{action_root\}\/scripts\/ci\/route-runner\.mts" \\\n\s+--route "\$\{route\}" --include-own-run "\$\{include_own_run\}" --attested "\$\{attested\}"/,
-		);
-		// Only a fixed literal can come out of each expression.
-		assert.ok(
-			script.includes(
-				`route='\${{ contains(fromJSON('["auto","fleet","local","github"]'), inputs.route) && inputs.route || 'INVALID' }}'`,
-			),
-		);
-		assert.doesNotMatch(script, /HOBO_CI_/);
-	});
-});
-
 describe("a slip whose reasons came from the fleet's verdict (O32)", () => {
 	const REASON_OF_VERDICT = {
 		OPEN: { tier: "fleet", reason: "fleet-open" },
@@ -4262,15 +4105,8 @@ describe("the workflows that route", () => {
 				text.includes("uses: ./.ci-trusted/.github/actions/route-runner")
 			);
 		});
-	const callers = readdirSync(join(root, ".github/workflows"))
-		.map((name) => `.github/workflows/${name}`)
-		.filter((path) =>
-			read(path).includes("uses: ./.github/workflows/route-runner.yml"),
-		);
 
-	// A file the script loads and a workflow does not check out stops the
-	// script before it decides, and the step then falls back to GitHub-hosted.
-	it("check out every file the routing script loads", () => {
+	it("leave runner choice to their relay jobs instead of the routing script", () => {
 		const needed = loadedBy("scripts/ci/route-runner.mts");
 		assert.deepEqual([...needed].sort(), [
 			"packages/ci/core/src/pool-authorization.ts",
@@ -4280,21 +4116,7 @@ describe("the workflows that route", () => {
 		]);
 		assert.deepEqual([...routed].sort(), [
 			".github/workflows/hobo-ci.yml",
-			".github/workflows/route-runner.yml",
-		]);
-		assert.deepEqual([...callers].sort(), [
-			".github/workflows/ci-deps-publish.yml",
-			".github/workflows/dev-env-smoke.yml",
-			".github/workflows/examples-e2e.yml",
-			".github/workflows/fleet-enrollment.yml",
-			".github/workflows/fleet-integration.yml",
-			".github/workflows/hobo-ci-acceptance.yml",
-			".github/workflows/pricing-ci.yml",
-			".github/workflows/relay-deploy.yml",
 			".github/workflows/release-hobo.yml",
-			".github/workflows/release-pricing.yml",
-			".github/workflows/release-ts-autocode.yml",
-			".github/workflows/runner-cache-prewarm.yml",
 		]);
 		for (const path of routed) {
 			const lines = new Set(
@@ -4302,8 +4124,6 @@ describe("the workflows that route", () => {
 					.split("\n")
 					.map((line) => line.trim()),
 			);
-			for (const file of needed)
-				assert.ok(lines.has(file), `${path} does not sparse-checkout ${file}`);
 			for (const line of lines)
 				assert.doesNotMatch(
 					line,
@@ -4323,19 +4143,13 @@ describe("the workflows that route", () => {
 			);
 	});
 
-	it("offer a dispatch's route as a choice", () => {
+	it("offer no dispatch route choice and ask for no second route", () => {
 		const ci = read(".github/workflows/hobo-ci.yml");
-		assert.match(
+		assert.doesNotMatch(ci, /inputs\.route\b/u);
+		assert.doesNotMatch(ci, /options: \[auto, fleet, local, github\]/u);
+		assert.doesNotMatch(
 			ci,
-			/ {6}route:\n {8}description: .*\n {8}type: choice\n {8}options: \[auto, fleet, local, github\]\n/,
-		);
-		assert.match(
-			ci,
-			/\n\s+- id: route\n\s+uses: .*route-runner\n\s+with:\n\s+token: \$\{\{ github\.token \}\}\n\s+route: \$\{\{ inputs\.route \|\| 'auto' \}\}/,
-		);
-		assert.match(
-			ci,
-			/Ask again before the shards[\s\S]*?id: reroute[\s\S]*?uses: .*route-runner[\s\S]*?route: \$\{\{ inputs\.route \|\| 'auto' \}\}[\s\S]*?include-own-run: "true"/,
+			/Ask again before the shards|id: reroute|include-own-run:/u,
 		);
 	});
 
@@ -4343,17 +4157,13 @@ describe("the workflows that route", () => {
 		// The script reads the slip and runnerRouting at decision time; no
 		// repository variable, input or environment variable carries them.
 		const action = read(".github/actions/route-runner/action.yml");
-		for (const path of [
-			".github/actions/route-runner/action.yml",
-			...routed,
-			...callers,
-		])
+		for (const path of [".github/actions/route-runner/action.yml", ...routed])
 			assert.doesNotMatch(
 				read(path),
 				/fleet-state|fleet-capacity|vars\.HOBO_CI_|HOBO_CI_(ROUTE|TRUNK_RUNNER|LOCAL_RUNNER|INCLUDE_OWN_RUN|ATTESTED|FLEET_)|local-runner:|trunk-runner:|max-wait-seconds:|max-queued:/,
 				path,
 			);
-		assert.match(action, /scripts\/ci\/route-runner\.mts/);
+		assert.doesNotMatch(action, /scripts\/ci\/route-runner\.mts/);
 	});
 });
 

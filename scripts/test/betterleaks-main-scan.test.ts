@@ -42,7 +42,7 @@ const mainGateFinish = workflow.slice(
 );
 const mainGatePlan = workflow.slice(
 	workflow.indexOf("\n  main-gate-plan:"),
-	workflow.indexOf("\n  main-gate:"),
+	workflow.indexOf("\n  relay-main-gate:"),
 );
 const laneFile = (name: string): string =>
 	readFileSync(
@@ -51,7 +51,9 @@ const laneFile = (name: string): string =>
 	);
 const pullRequestSecretScan = laneFile("secret-scan.sh");
 const laneBuckets =
-	workflow.split("\n  lanes:\n")[1]?.split(/\n {2}[a-z0-9_-]+:\n/u)[0] ?? "";
+	readFileSync(".github/workflows/lane-bucket.yml", "utf8")
+		.split("\n  lane:\n")[1]
+		?.split(/\n {2}[a-z0-9_-]+:\n/u)[0] ?? "";
 
 describe("planMainBetterleaksScan", () => {
 	it("bounds a main push to the landed range without fetching every blob", () => {
