@@ -12,10 +12,11 @@ const inputs = {
 	etcFiles: { passwd: "root:x:0:0\n", group: "root:x:0:\n" },
 	nodeVersion: "v24.22.2",
 	arch: "x64",
+	stripped: true,
 };
 
 describe("release runtime image", () => {
-	it("is keyed by its Dockerfile, /etc files, Node version and architecture", () => {
+	it("is keyed by its Dockerfile, /etc files, Node version, architecture and stripping", () => {
 		const tag = releaseRuntimeImageTag(inputs);
 		expect(tag).toMatch(/^hobo-runtime:[0-9a-f]{16}$/u);
 		expect(releaseRuntimeImageTag({ ...inputs })).toBe(tag);
@@ -27,6 +28,7 @@ describe("release runtime image", () => {
 			{ ...inputs, etcFiles: { ...inputs.etcFiles, group: "hobo:x:1000:\n" } },
 			{ ...inputs, nodeVersion: "v24.22.3" },
 			{ ...inputs, arch: "arm64" },
+			{ ...inputs, stripped: false },
 		])
 			expect(releaseRuntimeImageTag(changed)).not.toBe(tag);
 	});

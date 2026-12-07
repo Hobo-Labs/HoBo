@@ -25,6 +25,7 @@ export type ReleaseRuntimeInputs = Readonly<{
 	etcFiles: Readonly<Record<string, string>>;
 	nodeVersion: string;
 	arch: string;
+	stripped: boolean;
 }>;
 
 export function releaseRuntimeImageTag(inputs: ReleaseRuntimeInputs): string {
@@ -32,8 +33,14 @@ export function releaseRuntimeImageTag(inputs: ReleaseRuntimeInputs): string {
 	hash.update(inputs.dockerfile);
 	for (const name of Object.keys(inputs.etcFiles).sort())
 		hash.update(`\0${name}\0${inputs.etcFiles[name]}`);
-	hash.update(`\0${inputs.nodeVersion}\0${inputs.arch}`);
+	hash.update(
+		`\0${inputs.nodeVersion}\0${inputs.arch}\0${inputs.stripped ? "stripped" : "full"}`,
+	);
 	return `${RELEASE_RUNTIME_REPOSITORY}:${hash.digest("hex").slice(0, 16)}`;
+}
+
+export function canStrip(): boolean {
+	return spawnSync("strip", ["--version"], { stdio: "ignore" }).status === 0;
 }
 
 function runtimeInputs(root: string): ReleaseRuntimeInputs {
@@ -49,6 +56,7 @@ function runtimeInputs(root: string): ReleaseRuntimeInputs {
 		etcFiles,
 		nodeVersion: process.version,
 		arch: process.arch,
+		stripped: canStrip(),
 	};
 }
 
@@ -58,14 +66,22 @@ function docker(args: readonly string[]): number | null {
 }
 
 export function ensureReleaseRuntimeImage(root: string): string {
-	const tag = releaseRuntimeImageTag(runtimeInputs(root));
+	const inputs = runtimeInputs(root);
+	const tag = releaseRuntimeImageTag(inputs);
 	if (docker(["image", "inspect", tag]) === 0) return tag;
 	const context = mkdtempSync(join(tmpdir(), "hobo-runtime-"));
 	try {
 		cpSync(join(root, RELEASE_RUNTIME_DIR, "etc"), join(context, "etc"), {
 			recursive: true,
 		});
-		cpSync(realpathSync(process.execPath), join(context, "node"));
+		const node = join(context, "node");
+		cpSync(realpathSync(process.execPath), node);
+		if (
+			inputs.stripped &&
+			spawnSync("strip", ["--strip-all", node], { stdio: "inherit" }).status !==
+				0
+		)
+			throw new Error(`strip of ${node} failed`);
 		const status = spawnSync(
 			"docker",
 			[
