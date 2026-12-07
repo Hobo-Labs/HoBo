@@ -415,7 +415,7 @@ export function createDurableQueueWitHost(
 			);
 		},
 	};
-	registerAsyncComponentHost(host, lifecycle);
+	registerAsyncComponentHost(host, lifecycle, "queue");
 	return nativeFreeze(host);
 }
 

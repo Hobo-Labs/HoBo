@@ -350,7 +350,7 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 			val: result === "invalid-topic" ? "invalid-argument" : result,
 		};
 	}
-	registerAsyncComponentHost(wit, lifecycle);
+	registerAsyncComponentHost(wit, lifecycle, "websocket");
 	return Object.freeze({
 		reserve,
 		release,
