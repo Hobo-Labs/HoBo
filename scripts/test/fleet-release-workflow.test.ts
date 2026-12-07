@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "vitest";
 import {
+	IROH_RELAY_VERSION,
+	irohRelayAsset,
 	parseServiceImageId,
 	SERVICE_IMAGE_IDS,
 	SERVICE_IMAGES,
@@ -196,6 +198,38 @@ describe("the release workflow's fleet service images", () => {
 			);
 		}
 		assert.equal(SERVICE_IMAGES["hobo-fleet-relay"].stage, undefined);
+	});
+
+	it("stages the relay binary from the same pinned iroh release as fleet integration", () => {
+		const integration = read(".github/workflows/fleet-integration.yml");
+		assert.match(
+			integration,
+			new RegExp(
+				`IROH_RELAY_VERSION: "?${IROH_RELAY_VERSION.replaceAll(".", "\\.")}"?`,
+				"u",
+			),
+		);
+		for (const [arch, target] of [
+			["x64", "x86_64-unknown-linux-musl"],
+			["arm64", "aarch64-unknown-linux-musl"],
+		] as const) {
+			const asset = irohRelayAsset(arch);
+			assert.ok(asset.url.endsWith(`-${target}.tar.gz`), arch);
+			assert.ok(
+				integration.includes(`target=${target}; sum=${asset.sha256}`),
+				arch,
+			);
+		}
+		assert.throws(
+			() => irohRelayAsset("ia32"),
+			/no pinned iroh relay for ia32/u,
+		);
+		const dockerfile = read(serviceImageDockerfile("hobo-fleet-relay"));
+		assert.match(
+			dockerfile,
+			/^COPY iroh-relay \/usr\/local\/bin\/iroh-relay$/mu,
+		);
+		assert.doesNotMatch(dockerfile, /curl|RUN case/u);
 	});
 
 	it("publishes nothing on a train that does not ship them, and refuses an unknown image", () => {
