@@ -2,11 +2,11 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
 	DurableObjectProvider,
 	DurableObjectResource,
@@ -18,6 +18,7 @@ import {
 	createAlchemyIacProvider,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import { instantiateNamedBindleAsync } from "@hobo/runtime-core/bindle-named-component";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -44,12 +45,79 @@ import {
 	usage,
 	workload,
 } from "../../../../economics/pricing/test/fixtures.ts";
+import { renderNamedBindleImports } from "../../../../runtime/wit/src/named-bindings.ts";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
 import { testStateOwnership } from "./route-fixture.ts";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));
 const { getEnginePath } = rivetRequire("@rivetkit/engine-cli");
+const witRoot = fileURLToPath(
+	new URL("../../../../runtime/wit/", import.meta.url),
+);
+const requireFromWit = createRequire(join(witRoot, "package.json"));
+const { componentize } = await import(
+	pathToFileURL(requireFromWit.resolve("componentize-qjs")).href
+);
+const { transpile, writeFiles } = await import(
+	pathToFileURL(requireFromWit.resolve("@bytecodealliance/jco-transpile")).href
+);
+
+async function compileNamedJobs() {
+	const imports = renderNamedBindleImports([
+		{ name: "worker", kind: "job" },
+		{ name: "reports", kind: "job" },
+	]);
+	const witPath = join(process.cwd(), "named-jobs.wit");
+	await writeFile(
+		witPath,
+		`package hobo:rivet-named-test@0.1.0; world app { ${imports} export run: async func() -> string; }`,
+	);
+	const source = `import { submit as worker } from 'worker';
+import { submit as reports } from 'reports';
+export async function run() {
+ const attemptId = 'attempt_1234567890123456';
+ const first = await worker({attemptId,payload:new Uint8Array([7])});
+ const second = await reports({attemptId,payload:new Uint8Array([9])});
+ return first.tag + ':' + second.tag;
+}`;
+	const built = await componentize({
+		witPath,
+		jsSource: source,
+		world: "app",
+		stubWasi: true,
+	});
+	const binary = join(process.cwd(), "named-jobs.wasm");
+	const output = join(process.cwd(), "named-jobs-component");
+	await writeFile(binary, built.component);
+	const compiled = await transpile(binary, {
+		name: "jobs",
+		instantiation: "async",
+		asyncMode: "jspi",
+		asyncImports: ["worker#submit", "reports#submit"],
+		asyncExports: ["run"],
+		wasiShim: false,
+	});
+	if (
+		JSON.stringify(compiled.imports.sort()) !==
+		JSON.stringify(["reports", "worker"])
+	)
+		throw new Error("unexpected named job imports");
+	await writeFiles(compiled.files, { baseDir: output });
+	const { instantiate } = await import(
+		pathToFileURL(join(output, "jobs.js")).href
+	);
+	const factory = (bindings) =>
+		instantiate(
+			async (name) => WebAssembly.compile(await readFile(join(output, name))),
+			bindings,
+		);
+	return {
+		digest: `sha256:${createHash("sha256").update(built.component).digest("hex")}`,
+		imports: ["worker", "reports"],
+		instantiate: factory,
+	};
+}
 
 const reservePort = () =>
 	new Promise((resolve, reject) => {
@@ -608,6 +676,29 @@ try {
 		token,
 		disableMetadataLookup: true,
 	});
+	process.env.RIVET_ENDPOINT = publicUrl;
+	const component = await compileNamedJobs();
+	const worker = composition.jobs.job("worker");
+	const reports = composition.jobs.job("reports");
+	const started = await instantiateNamedBindleAsync(
+		{
+			worker: { kind: "job", host: worker },
+			reports: { kind: "job", host: reports },
+		},
+		{
+			component,
+			verify: (candidate, bindings) =>
+				candidate.digest === component.digest &&
+				candidate.instantiate === component.instantiate &&
+				bindings.worker.host === worker &&
+				bindings.reports.host === reports,
+		},
+	);
+	if (
+		started.status !== "started" ||
+		(await started.value.run()) !== "accepted:accepted"
+	)
+		throw new Error("named component jobs were not routed to Rivet");
 	const actor = client.web.getOrCreate(["tenant-a"]);
 	const call = () => actor.fetch("/", { method: "GET" });
 	const firstResponse = await call();
