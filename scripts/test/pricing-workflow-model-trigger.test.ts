@@ -154,6 +154,15 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/CloudflareD1Queue.tla",
 			"packages/providers/iac/alchemy/model/CloudflareD1Queue.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentBatch.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentBatch.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentInit.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentInit.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentVerifier.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentVerifier.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -378,6 +387,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"cloudflare-d1-topic-bus.test.ts",
 		"cloudflare-d1-topic-bus-plan.test.ts",
 		"cloudflare-d1-topic-component.test.ts",
+		"cloudflare-d1-document.test.ts",
+		"cloudflare-d1-document-plan.test.ts",
 	]) {
 		const index =
 			simulatorSteps?.findIndex((step) =>

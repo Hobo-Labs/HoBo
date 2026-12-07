@@ -114,3 +114,23 @@ publishing, lost responses, replay, scoped application calls, revocation,
 subscription, dead-letter delivery, and asynchronous component calls. The
 bounded topic-routing and D1 conditional-write models cover their stated
 abstractions; they do not prove the behavior of Cloudflare's production service.
+
+For documents, `withCloudflareD1Document` and `cloudflareD1DocumentMapper`
+from `@hobo/yard-cloudflare/d1-document-mapper` explicitly select a HoBo data
+resource and map it to an Alchemy D1 database with read replicas disabled.
+`createCloudflareD1DocumentExecutor` from `@hobo/yard-cloudflare/d1-document`
+provides atomic document operations. Call `initialize()` with host authorization
+before use. Verify the physical database, operation, keys, and dispatch and
+disclosure phases; reconcile writes whose outcome is unknown. Query and
+administration are unsupported. Include D1 storage and requests in supplied
+pricing; individual calls do not perform budget admission.
+
+Verifiers return synchronous booleans. An unexpected asynchronous result
+quarantines initialization or the affected record scope; resolve the verifier
+before creating a new executor or scope. A write whose disclosure fails after
+dispatch reports an unknown outcome. `createCloudflareD1DocumentScope` compiles
+application grants and provides revocation; the host retains dataset
+administration and gives the application only the scoped records port. Workerd
+tests cover the document contract, batch rollback, lost responses and
+initialization. The bounded initialization, batch and verifier models assume D1
+batch atomicity and do not prove the behavior of Cloudflare's service.
