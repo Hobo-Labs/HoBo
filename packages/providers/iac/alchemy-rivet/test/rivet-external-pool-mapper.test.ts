@@ -1,6 +1,7 @@
 import { DurableObjectResource, Pool, Providers } from "@alchemy.run/rivet";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
+import { inMemoryState } from "alchemy";
 import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import type { Stack } from "alchemy/Stack";
@@ -163,6 +164,32 @@ it("binds the verified external resource through an inventoried native Rivet poo
 	).toBe(false);
 	expect(Object.keys(stack.bindings)).toContain("Nodes");
 	expect(Object.keys(Output.upstreamAny(stack.bindings))).toContain("catalog");
+	const poolBindings = Object.getOwnPropertyDescriptor(
+		stack.bindings,
+		"Nodes",
+	)?.value;
+	const externalBinding = poolBindings?.find(
+		(binding: { sid: string }) => binding.sid === "hobo-external-dependencies",
+	);
+	const environmentValue = externalBinding?.data?.env?.[key];
+	expect(Output.isOutput(environmentValue)).toBe(true);
+	expect(Object.keys(Output.upstreamAny(environmentValue))).toEqual([
+		"catalog",
+	]);
+	const resolved = await Effect.runPromise(
+		Output.evaluate(environmentValue, { catalog: { reachable: true } }).pipe(
+			Effect.provide(inMemoryState()),
+		),
+	);
+	expect(verifyRivetExternalEnvironment(claim, { [key]: resolved })).toBe(true);
+	const unavailable = await Effect.runPromise(
+		Output.evaluate(environmentValue, { catalog: { reachable: false } }).pipe(
+			Effect.provide(inMemoryState()),
+		),
+	);
+	expect(verifyRivetExternalEnvironment(claim, { [key]: unavailable })).toBe(
+		false,
+	);
 	const changed = bindle("shop", (b) => {
 		const catalog = b.external({
 			endpoints: { api: "https://other.example/v1" },
