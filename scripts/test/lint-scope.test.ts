@@ -67,7 +67,6 @@ describe("lint scope", () => {
 		for (const file of [
 			".claude/skills/tdd/SKILL.ts",
 			".github/skills/impeccable/scripts/live.mjs",
-			"apps/relay/src/_generated-assets/relay-assets.ts",
 			"packages/core/kernel/src/_generated/manifest_pb.ts",
 			"packages/runtime/wit/src/generated/sdk/sdk.d.ts",
 			"packages/fleet/core/contracts/api.snapshot.d.ts",
@@ -96,6 +95,7 @@ describe("lint scope", () => {
 			"examples/wasp-opensaas/app/worker.js",
 			"scripts/test/fixtures/provider-region-scope.ts",
 			"packages/core/kernel/src/index.ts",
+			"apps/relay/src/_generated-assets/relay-assets.ts",
 		])
 			assert.equal(isLinted(file), true, file);
 	});
