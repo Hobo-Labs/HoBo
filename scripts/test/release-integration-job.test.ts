@@ -11,13 +11,13 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "vitest";
+import { HOSTED_RELAY_LABELS } from "../checks/lint-actions.ts";
 import {
 	asList,
 	asObject,
 	asText,
 	type JsonValue,
 } from "../ci/attestation.mts";
-import { HOSTED_RELAY_LABELS } from "../checks/lint-actions.ts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
