@@ -15,6 +15,7 @@
 		"test/rivet-scheduler-alchemy-live.test.ts",
 		"test/rivet-http-scheduler.test.ts",
 		"test/rivet-http-scheduler-live.test.ts",
+		"test/rivet-http-scheduler-live.mts",
 		"test/rivet-http-topic-bus.test.ts",
 		"test/rivet-bindle-topic-bus.test.ts",
 		"test/rivet-bindle-messaging.test.ts",
