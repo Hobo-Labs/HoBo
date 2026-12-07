@@ -191,11 +191,11 @@ The skill defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when
 
 ## Repo-local sdlc skill + implementer/reviewer subagents
 
-The repo-local **sdlc** skill is mirrored in `.agents/skills/sdlc` and `.claude/skills/sdlc`. It coordinates implementation and review while following the repository rules above. Do not create planning state or design documents, even when an older skill reference requests them.
+The repo-local **sdlc** skill lives in `.agents/skills/sdlc`; `.claude/skills/sdlc` is a symlink to it. It coordinates implementation and review while following the repository rules above. Do not create planning state or design documents, even when an older skill reference requests them.
 
 **Stacked PRs install:** `gh extension install github/gh-stack` (also via `scripts/agent/setup-tools.sh` common layer). Local git defaults `rerere.enabled=true` and `remote.pushDefault=origin` are applied by `scripts/dev/install-hooks.mts` / the setup script.
 
-Repo-local skills keep Codex-valid `SKILL.md` frontmatter and store Open Knowledge Format concept metadata in their `references/` bundles. `pnpm.cmd run docs:okf` validates the docs OKF bundle plus the `repo` skill reference bundles in both agent mirrors. `pnpm run skills:mirror-check` asserts the `.claude`/`.agents` skill mirrors stay byte-identical (runs automatically via `agent:check` when skill files change).
+Repo-local skills keep Codex-valid `SKILL.md` frontmatter and store Open Knowledge Format concept metadata in their `references/` bundles. `pnpm.cmd run docs:okf` validates the docs OKF bundle plus the `repo` skill reference bundles in both agent mirrors. Each repo-local skill lives once, in `.agents/skills/<name>`; `.claude/skills/<name>` is a relative symlink to it (Claude Code loads symlinked skill folders), so edit the `.agents` copy and add a link with `ln -s ../../.agents/skills/<name> .claude/skills/<name>` for a new skill. `pnpm run skills:mirror-check` fails on a copied, misdirected or dangling `.claude/skills` entry (runs automatically via `agent:check` when skill files change). Vendored per-harness skills (impeccable) stay real directories.
 
 ## Repo-local optimizexp skill
 
@@ -411,7 +411,10 @@ them. Script steps around the compile run where the script puts them: a
 generator before it (after its dependencies are compiled, including those
 reached through a package with no build of its own, as `apps/site` reaches
 `@hobo/cloud-browser-wasm` through `@hobo/example-try-site`), a bundler after,
-plus any `prebuild` / `postbuild`.
+plus any `prebuild` / `postbuild`. A `pnpm run <script>` step runs that
+script's commands directly rather than starting pnpm again. A package with no
+compile of its own (`apps/site`) runs its steps alongside the main compile once
+its dependencies are built; `HOBO_BUILD_TIMINGS=1` prints each step's time.
 
 On a four-core box, the `@hobo/cli` closure (141 tasks) measured: 329s for
 the former `turbo run build --concurrency=1` with `tsc`; 36s through turbo
@@ -422,6 +425,22 @@ steps (the compile alone is 0.3s). `--no-check` skips type checking for a dev
 loop; `typecheck` remains the gate. `--clean` drops the incremental state.
 A build whose output directory was deleted has its build info discarded first,
 since `tsrs -b` otherwise trusts it and emits nothing.
+
+All apps and their dependencies (147 tasks), cold, on the same box: 677s for
+`turbo run build --filter './apps/*...' --concurrency=1` with `tsc` and tsx
+4.22, 250s of it the site build; about 15s for `pnpm run build` (Astro 7 on
+Vite 8, whose SSR bundle takes about 3s where Astro 5 on Vite 6 took 6s). The site's 208s
+prebuild was tsx 4.22 under Node 24: every `.js` import of a `.ts` file failed
+ESM resolution first, Node then ran a CommonJS resolution to suggest a fix, and
+tsx tried every extension in it — 7.4 million resolutions to load the examples
+catalog. tsx 4.23 loads it in 4.5s, and it loads once: the site's
+`astro build` builds the browser runtime from an `astro:build:start` hook, and
+page generation reuses the same catalog through a process-wide cache. The
+remaining time is mostly the site lane (catalog plus toolchain about 5s, the
+SSR bundle about 3s); the 191 TypeScript projects compile, type-checked, in
+about 6s. Astro 7 renders Markdown with its native processor unless told
+otherwise; the site keeps `unified()` from `@astrojs/markdown-remark` so its
+rehype plugins and generated HTML stay as they were.
 
 tsrs reports declarations it cannot name portably (TS2883) that `tsc` and
 `tsgo` emit silently with a path into another package's `node_modules`. Fix

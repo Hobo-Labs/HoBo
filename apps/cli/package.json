@@ -138,7 +138,7 @@
 		"esbuild": "^0.25.0",
 		"kysely": "^0.29.4",
 		"tar-stream": "3.1.7",
-		"tsx": "4.22.4",
+		"tsx": "^4.23.15",
 		"typescript": "^5.9.3",
 		"typescript-patterns": "npm:typescript@6.0.3",
 		"zod": "^4.1.13",

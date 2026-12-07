@@ -159,7 +159,7 @@
 		"pngjs": "^7.0.0",
 		"protobufjs": "^7.6.4",
 		"tsrs": "7.1.0-rc.1",
-		"tsx": "^4.22.4",
+		"tsx": "^4.23.15",
 		"turbo": "2.11.10",
 		"typescript": "^6.0.3",
 		"vitest": "^4.1.9",
@@ -192,6 +192,8 @@
 	},
 	"pnpm": {
 		"overrides": {
+			"@agentv/core>@github/copilot-sdk": "-",
+			"@agentv/core>@openai/codex-sdk": "-",
 			"@vercel/node>path-to-regexp": "6.3.0",
 			"@vercel/node>undici": "5.29.0",
 			"@vercel/queue>@vercel/oidc": "3.2.0",
