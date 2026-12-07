@@ -17,14 +17,14 @@ const proxyImage =
 	"cloudflare/proxy-everything:3cb1195@sha256:0ef6716c52430096900b150d84a3302057d6cd2319dae7987128c85d0733e3c8";
 
 it.skipIf(process.env.HOBO_CLOUDFLARE_CONTAINER_EMULATOR !== "1")(
-	"runs a mapped container image and routes its private port through workerd",
+	"runs a mapped container image and routes both private ports through workerd",
 	async () => {
 		for (const ref of [image, proxyImage])
 			execFileSync("docker", ["image", "inspect", ref], { stdio: "ignore" });
 		const app = bindle("shop", (b) => ({
 			worker: b.container({
 				image,
-				endpoints: { http: { port: 8080 } },
+				endpoints: { metrics: { port: 9090 }, http: { port: 8080 } },
 				env: { MODE: "worker" },
 			}),
 		}));
@@ -52,24 +52,44 @@ it.skipIf(process.env.HOBO_CLOUDFLARE_CONTAINER_EMULATOR !== "1")(
 			!Array.isArray(props.environmentVariables)
 		)
 			throw new Error("mapped container properties missing");
-		const port = props.ports[0]?.port;
+		const ports = props.ports as Array<{ name: string; port: number }>;
 		const mode = props.environmentVariables[0]?.value;
-		if (port !== 8080 || mode !== "worker")
+		if (
+			JSON.stringify(ports) !==
+				JSON.stringify([
+					{ name: "http", port: 8080 },
+					{ name: "metrics", port: 9090 },
+				]) ||
+			mode !== "worker"
+		)
 			throw new Error("mapped runtime configuration mismatch");
 		const className = `HoboContainerProbe${randomUUID().replaceAll("-", "")}`;
-		const shell = `while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 6\\r\\nConnection: close\\r\\n\\r\\n%s' "$MODE" | nc -l -p ${port}; done`;
+		const shell =
+			ports
+				.map(
+					({ name, port }) =>
+						`while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Length: ${7 + name.length}\\r\\nConnection: close\\r\\n\\r\\n%s' "$MODE:${name}" | nc -l -p ${port}; done &`,
+				)
+				.join("\n") + "\nwait";
 		const script = `import { DurableObject } from 'cloudflare:workers';
 export class ${className} extends DurableObject {
  async fetch() {
   const container = this.ctx.container;
   container.start({entrypoint:['/bin/sh','-c',${JSON.stringify(shell)}], enableInternet:false, env:{MODE:${JSON.stringify(mode)}}});
   try {
-   let last;
-   for (let attempt = 0; attempt < 100; attempt++) {
-    try { return await container.getTcpPort(${port}).fetch('http://container/'); }
-    catch (error) { last = error; await new Promise(resolve => setTimeout(resolve, 200)); }
+   const bodies = [];
+   for (const port of ${JSON.stringify(ports.map(({ port }) => port))}) {
+    let response;
+    let last;
+    for (let attempt = 0; attempt < 100; attempt++) {
+     try { response = await container.getTcpPort(port).fetch('http://container/'); if (response.status === 200) break; }
+     catch (error) { last = error; }
+     await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    if (!response || response.status !== 200) throw last ?? new Error('container port unavailable');
+    bodies.push(await response.text());
    }
-   throw last;
+   return Response.json(bodies);
   } finally { await container.destroy(); }
  }
 }
@@ -93,7 +113,7 @@ export default {fetch(request, env) { return env.HOST.get(env.HOST.idFromName('t
 			const response = await simulator.dispatchFetch("http://test/");
 			const body = await response.text();
 			expect(response.status, body).toBe(200);
-			expect(body).toBe("worker");
+			expect(JSON.parse(body)).toEqual(["worker:http", "worker:metrics"]);
 		} finally {
 			try {
 				await simulator.dispose();

@@ -53,6 +53,21 @@ describe("Cloudflare container mapping", () => {
 			},
 		});
 	});
+	it("preserves multiple private endpoints in deterministic name order", async () => {
+		const app = bindle("shop", (b) => ({
+			worker: b.container({
+				image,
+				endpoints: { metrics: { port: 9090 }, http: { port: 8080 } },
+			}),
+		}));
+		const result = await run(app);
+		expect(result.primary.worker?.Props).toMatchObject({
+			ports: [
+				{ name: "http", port: 8080 },
+				{ name: "metrics", port: 9090 },
+			],
+		});
+	});
 	it("discloses that application binding and ingress remain unsupported", () => {
 		const report = describeCloudflarePrimitiveSupport(
 			[{ factory: "container", allowVerbs: [] }],
@@ -95,7 +110,21 @@ describe("Cloudflare container mapping", () => {
 			endpoints: { metrics: { port: 8080 } },
 		},
 		{ image, endpoints: { metrics: { port: 8080, external: true } } },
-		{ image, endpoints: { one: { port: 80 }, two: { port: 81 } } },
+		{ image, endpoints: { one: { port: 80 }, two: { port: 80 } } },
+		{
+			image,
+			endpoints: { one: { port: 80 }, two: { port: 81, external: true } },
+		},
+		{ image, endpoints: {} },
+		{
+			image,
+			endpoints: Object.fromEntries(
+				Array.from({ length: 17 }, (_, index) => [
+					`port-${index}`,
+					{ port: 8000 + index },
+				]),
+			),
+		},
 		{ image, endpoints: { BAD: { port: 80 } } },
 		{ image, endpoints: { metrics: { port: 65536 } } },
 		{

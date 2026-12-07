@@ -161,6 +161,8 @@ registration and the scheduler runtime port remain unsupported. A
 supplied pricing model must cover both Workers and scheduled invocations.
 
 
-`cloudflareContainerMapper` from `@hobo/yard-cloudflare/container-mapper` maps a standalone container dependency to Alchemy's `Cloudflare.Container` application. It requires an immutable image digest, one named private TCP endpoint, bounded environment variables, and no dependencies. The host manages execution, service discovery, and ingress; those operations are not supplied by this mapper. Pricing must cover compute, image preparation and transfer, and any external services. An absent pricing model requires an explicit unpriced policy.
+`cloudflareContainerMapper` from `@hobo/yard-cloudflare/container-mapper` maps a standalone container dependency to Alchemy's `Cloudflare.Container` application. It requires an immutable image digest, one to sixteen named private TCP endpoints with distinct ports, bounded environment variables, and no dependencies. The host manages execution, service discovery, and ingress; those operations are not supplied by this mapper. Pricing must cover compute, image preparation and transfer, and any external services. An absent pricing model requires an explicit unpriced policy.
 
-The container emulator test uses a test-only Durable Object host to start the mapped image and route its mapped private port through workerd. It requires Docker and a host kernel supporting the Cloudflare proxy container's network rules; this fixture does not implement production application binding.
+The container emulator test uses a test-only Durable Object host to start the mapped image and route its mapped private ports through workerd. It requires Docker and a host kernel supporting the Cloudflare proxy container's network rules; this fixture does not implement production application binding.
+
+The bounded `CloudflareContainerPorts` model checks that a mapping preserves two named endpoints and rejects empty, public, or duplicate port selections; it is an abstraction, not a proof of Cloudflare or the implementation.
