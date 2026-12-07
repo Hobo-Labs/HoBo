@@ -67,7 +67,9 @@ an unreadable comparison, or a comparison past GitHub's 300-file list with no re
 The split uses the legacy route job's notices. `unrouted` includes jobs whose runs have no usable legacy
 route notice, including jobs placed by RelayRunner. RelayRunner selects runners per job, so inspect the
 job links and their relay results to distinguish GitHub-hosted overflow from jobs that request a GitHub
-runner for Docker or npm publishing.
+runner for Docker or npm publishing. When the monitor samples only part of the window, H8 still
+reports a breach if the sample exceeds the limit. A sample below the limit is `unknown` until
+the entire window can be counted.
 
 **Routing slip refusals by reason.** Besides the signals, every report counts route decisions of the window
 that were refused because no routing slip could be used, by the `why` the route job gave

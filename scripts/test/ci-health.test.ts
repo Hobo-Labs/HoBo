@@ -935,6 +935,8 @@ describe("ci-health run", () => {
 		const result = await runMain(largestWindow(101));
 		assert.equal(result.report.truncated, true);
 		assert.equal(result.report.runs, 100);
+		assert.equal(result.report.signals.H8.state, "unknown");
+		assert.match(result.report.signals.H8.summary, /unsampled runs/);
 	});
 });
 

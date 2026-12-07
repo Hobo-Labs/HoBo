@@ -595,7 +595,14 @@ export function evaluate(input: EvaluateInput): HealthReport {
 		H2: signalH2(evidence),
 		H3: signalH3(evidence),
 		H6: signalH6(input.data.runs, input.nowMs, input.thresholds.stallMinutes),
-		H8: h8.result,
+		H8:
+			input.truncated && h8.result.state === "clear"
+				? {
+						...h8.result,
+						state: "unknown",
+						summary: `${h8.result.summary}; this window includes unsampled runs`,
+					}
+				: h8.result,
 		H11: signalH11(input.data.relay),
 	};
 	const breach = SIGNALS.some((signal) => signals[signal].state === "breach");
