@@ -39,7 +39,7 @@ const LIVE_HOST = {
 };
 
 /** One owner/provider schedule. Counts are how many times before doing it right. */
-export interface Schedule {
+interface Schedule {
 	readonly declineSignInLink: number;
 	readonly declineForm: number;
 	readonly wrongPaste: number;
