@@ -724,6 +724,41 @@ ${extra}`,
 			...lanes(["pull_request"]),
 		]);
 		expect(noLaneRun).toContain("workflow.lanes.missing");
+		const bucket = (content: string): WorkflowFile => ({
+			name: "lane-bucket.yml",
+			path: ".github/workflows/lane-bucket.yml",
+			content,
+		});
+		const callsBucket = {
+			...hoboCi,
+			content:
+				"jobs:\n  lanes:\n    uses: ./.github/workflows/lane-bucket.yml\n  pr-gate:\n  main-gate:\n",
+		};
+		expect(
+			codesFor(contract(), [
+				callsBucket,
+				bucket(
+					"jobs:\n  lane:\n    steps:\n      - run: node scripts/ci/ci-lanes.mts run --lanes=x\n",
+				),
+				...lanes(["pull_request"]),
+			]),
+		).not.toContain("workflow.lanes.missing");
+		expect(
+			codesFor(contract(), [
+				callsBucket,
+				bucket("jobs:\n  lane:\n    steps:\n      - run: true\n"),
+				...lanes(["pull_request"]),
+			]),
+		).toContain("workflow.lanes.missing");
+		expect(
+			codesFor(contract(), [
+				{ ...hoboCi, content: "jobs:\n  pr-gate:\n  main-gate:\n" },
+				bucket(
+					"jobs:\n  lane:\n    steps:\n      - run: node scripts/ci/ci-lanes.mts run\n",
+				),
+				...lanes(["pull_request"]),
+			]),
+		).toContain("workflow.lanes.missing");
 		const guardWithoutContract = codesFor(contract(), [
 			hoboCi,
 			...lanes(["pull_request"]).map((file) =>

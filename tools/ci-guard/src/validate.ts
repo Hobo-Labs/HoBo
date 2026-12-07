@@ -257,6 +257,7 @@ function validateWorkflowFiles(
 	if (hoboCi) {
 		validateHoboCiWorkflow(
 			hoboCi.content,
+			calledWorkflows(hoboCi.content, workflows),
 			workflows.filter((file) => file.name.startsWith(LANE_FILE_PREFIX)),
 			violations,
 		);
@@ -308,8 +309,20 @@ function pullRequestLaneScripts(lanes: readonly WorkflowFile[]): string {
 		.join("\n");
 }
 
+const LOCAL_WORKFLOW_CALL = /uses:\s*\.\/\.github\/workflows\/([\w.-]+\.ya?ml)/gu;
+
+function calledWorkflows(
+	workflow: string,
+	workflows: readonly WorkflowFile[],
+): string {
+	return [...workflow.matchAll(LOCAL_WORKFLOW_CALL)]
+		.map((call) => findWorkflow(workflows, call[1] ?? "")?.content ?? "")
+		.join("\n");
+}
+
 function validateHoboCiWorkflow(
 	workflow: string,
+	called: string,
 	lanes: readonly WorkflowFile[],
 	violations: ContractViolation[],
 ): void {
@@ -325,7 +338,7 @@ function validateHoboCiWorkflow(
 			message: "hobo-ci.yml must define main-gate job",
 		});
 	}
-	if (!workflow.includes("scripts/ci/ci-lanes.mts run")) {
+	if (!`${workflow}\n${called}`.includes("scripts/ci/ci-lanes.mts run")) {
 		violations.push({
 			code: "workflow.lanes.missing",
 			message:
