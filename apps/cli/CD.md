@@ -402,8 +402,8 @@ finds them. It writes a `package.json` naming only what cannot be bundled
 the versions the workspace resolves; `--install` runs `npm install --omit=dev`
 there. Measured on Linux x64: the bundle is 36 MB (9.9 MB gzipped) and 509 MB
 with its dependencies installed, of which about 400 MB is the `jco` toolchain,
-against 3.0 GB for `pnpm --filter @hobo/cli deploy --prod`. `hobo new` and
-`hobo dev --once` run from it in a directory with no other `node_modules`. The
+against 3.0 GB for `pnpm --filter @hobo/cli deploy --prod`. Its `hobo` runs
+`new` and `dev --once` in a directory with no other `node_modules`. The
 release still ships the Freight archive above; the bundle is not yet wired into
 it. The
 pull request's offline realize proof is its own `release-realize` job, which
