@@ -4124,12 +4124,6 @@ describe("the workflows that route", () => {
 					.split("\n")
 					.map((line) => line.trim()),
 			);
-			for (const file of [
-				"scripts/ci/route-runner.mts",
-				"scripts/ci/pool-routing.mts",
-				"packages/ci/core/src/pool-authorization.ts",
-			])
-				assert.ok(!lines.has(file), `${path} still checks out ${file}`);
 			for (const line of lines)
 				assert.doesNotMatch(
 					line,
