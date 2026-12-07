@@ -166,6 +166,7 @@ export function createNotificationWitHost(
 									new TextEncoder().encode(result.receipt).byteLength > 256
 								)
 									return unknown(id);
+								encodeURIComponent(result.receipt);
 								return {
 									tag: "accepted",
 									val: { attemptId: id, receipt: result.receipt },
