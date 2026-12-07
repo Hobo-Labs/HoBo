@@ -34,6 +34,7 @@ type Job = Readonly<{
 	needs: readonly string[];
 	runsOn: string;
 	timeout: number;
+	with: Readonly<Record<string, string>>;
 	shards: readonly number[];
 	steps: readonly Step[];
 }>;
@@ -77,6 +78,12 @@ function job(workflow: Workflow, id: string): Job {
 				: [needs],
 		runsOn: asText(source["runs-on"]) ?? "",
 		timeout: Number(source["timeout-minutes"]),
+		with: Object.fromEntries(
+			Object.entries(asObject(source.with) ?? {}).flatMap(([key, value]) => {
+				const text = asText(value);
+				return text === undefined ? [] : [[key, text]];
+			}),
+		),
 		shards: (
 			asList(asObject(asObject(source.strategy)?.matrix)?.shard) ?? []
 		).map((value) => Number(value)),
@@ -220,16 +227,27 @@ describe("release integration pull-request and merge-queue lane", () => {
 		assert.equal(trigger(pr, "merge_group"), null);
 	});
 
-	it("runs four hosted shards with bash-derived one-based indexes everywhere it is shimmed", () => {
+	it("runs one unsharded job on the relayed runner everywhere it is shimmed", () => {
 		for (const [label, workflow, id] of integrationJobs) {
 			const entry = job(workflow, id);
 			assert.equal(
 				entry.runsOn,
-				workflow === pr ? "ubuntu-26.04" : "ubuntu-24.04",
+				`\${{ needs.relay-${id}.outputs.runner }}`,
 				label,
 			);
-			assert.equal(entry.timeout, 20, label);
-			assert.deepEqual(entry.shards, [0, 1, 2, 3], label);
+			assert.equal(
+				entry.if,
+				`\${{ !cancelled() && needs.relay-${id}.result == 'success' }}`,
+				label,
+			);
+			assert.equal(entry.needs[0], `relay-${id}`, label);
+			assert.deepEqual(
+				job(workflow, `relay-${id}`).with,
+				{ os: "linux" },
+				label,
+			);
+			assert.equal(entry.timeout, 40, label);
+			assert.deepEqual(entry.shards, [], label);
 			const build = namedStep(entry, "Build HoBo integration dependencies");
 			assert.match(
 				build.run,
@@ -243,24 +261,23 @@ describe("release integration pull-request and merge-queue lane", () => {
 				);
 			const lane = namedStep(entry, "HoBo slow integration suites");
 			assert.ok(entry.steps.indexOf(build) < entry.steps.indexOf(lane), label);
-			assert.match(
+			assert.equal(
 				lane.run,
-				/^pnpm --filter @hobo\/cli run test:release-integration /u,
+				"pnpm --filter @hobo/cli run test:release-integration",
 				label,
 			);
 			assert.doesNotMatch(lane.run, /turbo/u, label);
-			assert.equal(lane.env.SHARD_INDEX, "${{ matrix.shard }}", label);
-			assert.match(lane.run, /\$\(\(SHARD_INDEX \+ 1\)\)\/4/u, label);
+			assert.equal(lane.env.SHARD_INDEX, undefined, label);
 			assert.doesNotMatch(
 				lane.run,
-				/strategy\.job-index|passWithNoTests/u,
+				/--shard|SHARD_INDEX|strategy\.job-index|passWithNoTests/u,
 				label,
 			);
 		}
 	});
 
 	it("starts the train lane on pull requests and tags, never on merge groups or ordinary branch pushes", () => {
-		const entry = job(train, "release-hobo-integration");
+		const entry = job(train, "relay-release-hobo-integration");
 		assert.match(entry.if, /github\.event_name == 'pull_request'/u);
 		assert.match(entry.if, /github\.event_name != 'merge_group'/u);
 		assert.doesNotMatch(entry.if, /github\.event_name == 'push'/u);
@@ -268,7 +285,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 		assert.equal(push?.branches, undefined);
 		assert.deepEqual(asList(push?.tags), ["sdk-v*", "cli-v*"]);
 		assert.doesNotMatch(
-			job(train, "release-integration-measure-gate").if,
+			job(train, "relay-release-integration-measure-gate").if,
 			/github\.event_name == 'push'/u,
 		);
 	});
@@ -412,8 +429,8 @@ describe("release integration pull-request and merge-queue lane", () => {
 	});
 
 	it("uses the integration-only gate name without taking the protected release gate name", () => {
-		const newGate = job(pr, "release-integration-gate");
-		const measureGate = job(train, "release-integration-measure-gate");
+		const newGate = job(pr, "relay-release-integration-gate");
+		const measureGate = job(train, "relay-release-integration-measure-gate");
 		assert.equal(
 			jobName(pr, "release-integration-gate"),
 			"HoBo release integration PR gate",
@@ -424,6 +441,14 @@ describe("release integration pull-request and merge-queue lane", () => {
 		);
 		assert.deepEqual(newGate.needs, ["release-integration"]);
 		assert.deepEqual(measureGate.needs, ["release-hobo-integration"]);
+		assert.deepEqual(job(pr, "release-integration-gate").needs, [
+			"relay-release-integration-gate",
+			"release-integration",
+		]);
+		assert.deepEqual(job(train, "release-integration-measure-gate").needs, [
+			"relay-release-integration-measure-gate",
+			"release-hobo-integration",
+		]);
 		assert.match(newGate.if, /always\(\)/u);
 		assert.match(measureGate.if, /always\(\)/u);
 		assert.equal(
@@ -508,7 +533,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 	});
 
 	it("runs the PR integration gate whenever its shards are expected", () => {
-		const condition = job(pr, "release-integration-gate").if.replace(
+		const condition = job(pr, "relay-release-integration-gate").if.replace(
 			/^always\(\) && /u,
 			"",
 		);
@@ -534,10 +559,10 @@ describe("release integration pull-request and merge-queue lane", () => {
 	});
 
 	it("skips the train integration gate on an untested draft and still requires ready pull requests", () => {
-		const condition = job(train, "release-integration-measure-gate").if.replace(
-			/^always\(\) && /u,
-			"",
-		);
+		const condition = job(
+			train,
+			"relay-release-integration-measure-gate",
+		).if.replace(/^always\(\) && /u, "");
 		for (const [event, draft, action, label, expected] of [
 			["pull_request", true, "opened", "", false],
 			["pull_request", true, "synchronize", "", false],

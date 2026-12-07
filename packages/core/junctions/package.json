@@ -24,6 +24,7 @@
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
 		"@hobo/camps": "workspace:*",
+		"@hobo/cloud-catalog": "workspace:*",
 		"@types/node": "^22.15.29",
 		"effect": "4.1.4"
 	},
