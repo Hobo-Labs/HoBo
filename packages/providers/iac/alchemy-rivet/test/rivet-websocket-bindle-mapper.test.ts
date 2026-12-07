@@ -18,9 +18,30 @@ import { createRivetWebSocketBindleMapper } from "../src/rivet-websocket-bindle-
 import { createRivetWebSocketDurableObject } from "../src/rivet-websocket-durable-object.js";
 import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 
+function objectProviders() {
+	return Layer.effect(
+		Providers,
+		Provider.collection([DurableObjectResource]),
+	).pipe(
+		Layer.provide(
+			Provider.succeed(DurableObjectResource, {
+				reconcile: () =>
+					Effect.succeed({
+						name: "websocket",
+						pool: "pool",
+						endpoint: "https://example.test",
+						namespace: "test",
+						token: undefined,
+					}),
+				delete: () => Effect.void,
+			}),
+		),
+	);
+}
 function setup(
 	extraPoolResource = false,
 	resourceTypes = ["Rivet.DurableObject"],
+	handler = "default",
 ) {
 	const entrypoint = () => ({});
 	const definition = bindle("chat", (b) => ({
@@ -39,7 +60,13 @@ function setup(
 					name: "test",
 				});
 			const self = yield* Self;
-			yield* self.registerPool(() => Effect.void);
+			const register: (
+				deploy: () => Effect.Effect<void>,
+			) => Effect.Effect<void> = Object.getOwnPropertyDescriptor(
+				self,
+				"registerPool",
+			)?.value;
+			yield* register(() => Effect.void);
 			return {
 				deployExternal: () => Effect.void,
 				deployCrate: () => Effect.void,
@@ -54,6 +81,7 @@ function setup(
 	const object = createRivetWebSocketDurableObject({
 		id: "websocket",
 		main: "/src/chat.ts",
+		handler,
 		definition,
 		applicationName: "websocket",
 		pool,
@@ -71,9 +99,9 @@ function setup(
 		observe: () => {},
 	});
 	const verifyBinding = vi.fn(() => true);
-	const mapper = createRivetWebSocketBindleMapper({
+	const mapperOptions = {
 		object,
-		entrypoint,
+		definition,
 		sourceFence: {
 			sourceDigest: `sha256:${"b".repeat(64)}`,
 			environmentDigest: `sha256:${"c".repeat(64)}`,
@@ -82,9 +110,30 @@ function setup(
 		},
 		resourceTypes,
 		verifyBinding,
-	});
-	return { definition, object, mapper, entrypoint, verifyBinding };
+	};
+	const mapper = createRivetWebSocketBindleMapper(mapperOptions);
+	return {
+		definition,
+		object,
+		mapper,
+		mapperOptions,
+		entrypoint,
+		verifyBinding,
+	};
 }
+
+it("rejects a different SDK definition even when its grants match", () => {
+	const { mapperOptions, entrypoint } = setup();
+	const definition = bindle("chat", (b) => ({
+		websocket: b
+			.websocket(entrypoint)
+			.allow("accept", "send")
+			.with(sessionReplay({ enabled: false })),
+	}));
+	expect(() =>
+		createRivetWebSocketBindleMapper({ ...mapperOptions, definition }),
+	).toThrow("RIVET_SOURCE_MISMATCH");
+});
 
 it("rejects a different entrypoint, changed grants, or unavailable verification", () => {
 	const { definition, mapper, entrypoint, verifyBinding } = setup();
@@ -93,11 +142,17 @@ it("rejects a different entrypoint, changed grants, or unavailable verification"
 	const input = {
 		bindleName: "chat",
 		declaration,
-		requirements: {},
+		requirements: definition.requirements,
 		entrypoint,
 		dependencyDeclarations: {},
 	};
 	expect(() => mapper.validate?.(input)).not.toThrow();
+	expect(verifyBinding).toHaveBeenCalledWith(
+		expect.objectContaining({
+			handler: "default",
+			claim: expect.objectContaining({ sourcePath: "/src/chat.ts" }),
+		}),
+	);
 	expect(() => mapper.validate?.({ ...input, entrypoint: () => ({}) })).toThrow(
 		"BINDLE_GRAPH_UNSUPPORTED",
 	);
@@ -111,6 +166,29 @@ it("rejects a different entrypoint, changed grants, or unavailable verification"
 	expect(() => mapper.validate?.(input)).toThrow("RIVET_SOURCE_UNVERIFIED");
 });
 
+it("passes the selected source export to the binding verifier", () => {
+	const { definition, mapper, entrypoint, verifyBinding } = setup(
+		false,
+		["Rivet.DurableObject"],
+		"ChatSocket",
+	);
+	const declaration = definition.resources.websocket;
+	if (!declaration) throw new Error("missing WebSocket declaration");
+	mapper.validate?.({
+		bindleName: "chat",
+		declaration,
+		requirements: definition.requirements,
+		entrypoint,
+		dependencyDeclarations: {},
+	});
+	expect(verifyBinding).toHaveBeenCalledWith(
+		expect.objectContaining({
+			handler: "ChatSocket",
+			claim: expect.objectContaining({ sourcePath: "/src/chat.ts" }),
+		}),
+	);
+});
+
 it("rechecks the binding before an already-created mapping effect runs", async () => {
 	const { definition, mapper, entrypoint, verifyBinding } = setup();
 	const declaration = definition.resources.websocket;
@@ -118,7 +196,7 @@ it("rechecks the binding before an already-created mapping effect runs", async (
 	const effect = mapper.build({
 		bindleName: "chat",
 		declaration,
-		requirements: {},
+		requirements: definition.requirements,
 		entrypoint,
 		dependencyDeclarations: {},
 		dependencies: {},
@@ -127,6 +205,7 @@ it("rechecks the binding before an already-created mapping effect runs", async (
 	await expect(
 		Effect.runPromise(
 			effect.pipe(
+				Effect.provide(objectProviders()),
 				Effect.provideService(StackContext, {
 					name: "App",
 					stage: "test",
@@ -162,7 +241,7 @@ it("rejects an accessor-backed replay policy without invoking it", () => {
 			...declaration,
 			annotations: [{ provider: "hobo", option: "session-replay", config }],
 		},
-		requirements: {},
+		requirements: definition.requirements,
 		entrypoint,
 		dependencyDeclarations: {},
 	};
