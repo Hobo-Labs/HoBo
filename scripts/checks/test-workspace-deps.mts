@@ -502,15 +502,15 @@ export function scanTestWorkspaceDeps(
 	const workspace = readWorkspace(root, files);
 	const { packages, graph } = workspace;
 	const byName = new Map(packages.map((pkg) => [pkg.name, pkg]));
-	const byDir = [...packages].sort((a, b) => b.dir.length - a.dir.length);
-	const owners = new Map<string, WorkspacePackage | undefined>();
+	const byDir = new Map(packages.map((pkg) => [pkg.dir, pkg]));
 	const owner = (path: string): WorkspacePackage | undefined => {
-		if (!owners.has(path))
-			owners.set(
-				path,
-				byDir.find((pkg) => path === pkg.dir || path.startsWith(`${pkg.dir}/`)),
-			);
-		return owners.get(path);
+		for (let dir = path; ; ) {
+			const pkg = byDir.get(dir);
+			if (pkg !== undefined) return pkg;
+			const slash = dir.lastIndexOf("/");
+			if (slash === -1) return undefined;
+			dir = dir.slice(0, slash);
+		}
 	};
 	const tsconfigs = new Map<string, Set<string>>();
 	const compiled = (pkg: WorkspacePackage, file: string) =>
