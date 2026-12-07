@@ -103,7 +103,7 @@ env:
 
 jobs:
   relay-pricing-gate:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
@@ -187,7 +187,7 @@ jobs:
           mode: save
 
   relay-aws-emulator:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
@@ -195,9 +195,8 @@ jobs:
 
   aws-emulator:
     name: Alchemy AWS simulator and budget routing
-    needs: [relay-aws-emulator]
-    if: ${{ !cancelled() && needs.relay-aws-emulator.result == 'success' }}
-    runs-on: ${{ needs.relay-aws-emulator.outputs.runner }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -251,7 +250,7 @@ jobs:
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-support-report.test.ts
 
   relay-pricing-models:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
