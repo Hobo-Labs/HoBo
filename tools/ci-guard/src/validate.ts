@@ -335,7 +335,7 @@ function validateHoboCiWorkflow(
 	}
 	const laneJob = workflowJob(workflow, "lanes") ?? "";
 	const runner =
-		/^[ \t]*(?:-[ \t]*)?run:[ \t]*[^\r\n]*\bscripts\/ci\/ci-lanes\.mts[ \t]+run\b/mu;
+		/^[ \t]*(?:-[ \t]*)?run:[ \t]*node(?:[ \t]+--[\w-]+(?:=[^\s]+)?)*[ \t]+scripts\/ci\/ci-lanes\.mts[ \t]+run\b/mu;
 	const inline = runner.test(laneJob);
 	const calledName =
 		/^ {4}uses:[ \t]*\.\/\.github\/workflows\/([\w.-]+\.ya?ml)[ \t]*$/mu.exec(

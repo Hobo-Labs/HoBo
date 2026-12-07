@@ -815,6 +815,14 @@ ${extra}`,
 				),
 			]),
 		).toContain("workflow.lanes.missing");
+		expect(
+			codesFor(contract(), [
+				caller,
+				bucket(
+					"on:\n  workflow_call:\njobs:\n  lane:\n    steps:\n      - run: echo scripts/ci/ci-lanes.mts run\n",
+				),
+			]),
+		).toContain("workflow.lanes.missing");
 	});
 
 	it("an examples-e2e.yml with no jobs reports both as missing", () => {
