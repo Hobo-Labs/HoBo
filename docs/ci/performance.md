@@ -219,6 +219,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   a connection that fails once extraction has begun, is a failure that removes the partial payload.
   Materialize refuses tar members whose ancestor chain
   inside `/opt/hobo-deps` contains a symlink, so extraction cannot write or delete outside the payload.
+  The registry reads share one deadline whose timer holds the process open until it fires or the reads
+  settle, so a registry that never answers is aborted at the deadline instead of leaving Node with
+  nothing pending.
   If key or repository resolution fails before a pull, a warm pnpm store still allows install;
   otherwise the job fails as `hobo-ci-deps-layer-unavailable`. It does not build a deps image. A confirmed
   GHCR manifest miss (the tag was never published) is deferred to CI deps image publisher and the daemon
