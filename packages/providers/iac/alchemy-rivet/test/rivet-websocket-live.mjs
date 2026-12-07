@@ -3,9 +3,22 @@ import { once } from "node:events";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { createClient } from "rivetkit/client";
+import { WebSocketServer } from "ws";
 import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
 
 const require = createRequire(import.meta.url);
+const outbound = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+await once(outbound, "listening");
+const address = outbound.address();
+if (!address || typeof address === "string")
+	throw new Error("outbound server unavailable");
+const outboundEndpoint = `ws://127.0.0.1:${address.port}`;
+outbound.on("connection", (socket) =>
+	socket.on("message", (message) => {
+		if (message.toString() !== "probe") return socket.terminate();
+		socket.send("outbound-ok", () => socket.close(1000, "done"));
+	}),
+);
 const engine = await startLocalRivetTestEngine();
 const worker = spawn(
 	process.execPath,
@@ -27,6 +40,7 @@ const worker = spawn(
 			RIVET_TOKEN: engine.token,
 			HOBO_TEST_WEBSOCKET_COMPONENT: process.env.HOBO_TEST_WEBSOCKET_COMPONENT,
 			HOBO_TEST_WEBSOCKET_COMPOSED: process.env.HOBO_TEST_WEBSOCKET_COMPOSED,
+			HOBO_TEST_OUTBOUND_ENDPOINT: outboundEndpoint,
 			ALCHEMY_STACK_NAME: "hobo-websocket-test",
 			ALCHEMY_STAGE: "test",
 		},
@@ -97,6 +111,7 @@ async function waitReady(socket) {
 		throw new Error(`unexpected ready message: ${String(ready)}`);
 }
 let failure;
+let stage = "first connection";
 try {
 	const handle = client.websocket.getOrCreate(["room"]);
 	const deadline = Date.now() + 30_000;
@@ -118,15 +133,64 @@ try {
 			await new Promise((resolve) => setTimeout(resolve, 100));
 		}
 	}
+	stage = "second connection";
+	stage = "outbound connection";
+	const outboundMessages = new Promise((resolve, reject) => {
+		const messages = [];
+		const timer = setTimeout(
+			() => reject(new Error("outbound message timeout")),
+			10_000,
+		);
+		const listener = (event) => {
+			messages.push(event.data);
+			if (messages.length === 2) {
+				clearTimeout(timer);
+				first.removeEventListener("message", listener);
+				resolve(messages);
+			}
+		};
+		first.addEventListener("message", listener);
+	});
+	first.send(`connect:${outboundEndpoint}`);
+	if (
+		JSON.stringify(await outboundMessages) !==
+		JSON.stringify(["outbound-ok", "outbound-closed"])
+	)
+		throw new Error("outbound messages did not arrive in order");
+	stage = "second connection";
 	second = await handle.webSocket();
 	await waitReady(second);
 	const received = nextMessage(second);
 	first.send("hello");
+	stage = "broadcast";
 	const message = await received;
 	if (message !== "hello")
 		throw new Error(`unexpected broadcast: ${String(message)}`);
+	stage = "component close";
+	const peerClosed = new Promise((resolve, reject) => {
+		const timer = setTimeout(
+			() => reject(new Error("peer close timeout")),
+			10_000,
+		);
+		second.addEventListener(
+			"close",
+			(event) => {
+				clearTimeout(timer);
+				resolve(event.code);
+			},
+			{ once: true },
+		);
+	});
+	first.send("close-other");
+	if ((await peerClosed) !== 1000)
+		throw new Error("component close did not reach the peer");
+	stage = "replacement connection";
+	second = await handle.webSocket();
+	await waitReady(second);
+	stage = "third connection";
 	third = await handle.webSocket();
 	await waitReady(third);
+	stage = "fourth connection";
 	fourth = await handle.webSocket();
 	await waitReady(fourth);
 	fifth = await handle.webSocket();
@@ -156,7 +220,7 @@ try {
 	)
 		throw new Error("the native WebSocket pool layer did not run");
 } catch (error) {
-	failure = error;
+	failure = new Error(`${stage}: ${String(error)}`, { cause: error });
 } finally {
 	first?.close();
 	second?.close();
@@ -173,6 +237,8 @@ try {
 	await workerExited;
 	clearTimeout(killer);
 	await engine.stop();
+	for (const socket of outbound.clients) socket.terminate();
+	await new Promise((resolve) => outbound.close(resolve));
 }
 if (failure) {
 	await new Promise((resolve) =>

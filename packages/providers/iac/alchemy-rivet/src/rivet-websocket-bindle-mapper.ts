@@ -28,6 +28,7 @@ import {
 	inspectRivetWebSocketDurableObject,
 	type RivetWebSocketKvBinding,
 } from "./rivet-websocket-durable-object.js";
+import type { RivetWebSocketOutboundOptions } from "./rivet-websocket-outbound.js";
 
 function captureResourceTypes(input: readonly string[]): readonly string[] {
 	if (
@@ -134,6 +135,7 @@ export interface RivetWebSocketMapperOptions<
 		readonly pool: object;
 		readonly object: object;
 		readonly kv: RivetWebSocketKvBinding | undefined;
+		readonly outbound: RivetWebSocketOutboundOptions | undefined;
 	}) => boolean;
 }
 
@@ -289,6 +291,7 @@ export function createNativeWebSocketMapper<Entrypoint, Requirements, Services>(
 						instantiate: identity.instantiate,
 						pool: identity.pool,
 						kv: identity.kv,
+						outbound: identity.outbound,
 						object,
 					}),
 				) &&
@@ -340,13 +343,25 @@ export function createNativeWebSocketMapper<Entrypoint, Requirements, Services>(
 		never,
 		Services
 	>;
+	const supportedOperations = [
+		"accept",
+		"send",
+		"subscribe",
+		"broadcast",
+		"close",
+	];
+	if (identity.outbound !== undefined) supportedOperations.push("connect");
 	return Object.freeze({
 		resourceTypes,
-		operations: Object.freeze(["accept", "send", "subscribe", "broadcast"]),
+		operations: Object.freeze(supportedOperations),
 		annotations: Object.freeze(["hobo:session-replay"]),
 		bindsEntrypoint: true,
 		limitations: Object.freeze([
-			"Outbound connections, replay and additional ports are unsupported. The pool and every registered resource require pricing coverage.",
+			identity.outbound === undefined
+				? "Outbound connections require an endpoint verifier."
+				: "Outbound connections are restricted by the supplied endpoint verifier.",
+			"Replay and additional ports are unsupported. The pool and every registered resource require pricing coverage.",
+			"Locally requested closes produce an unclean local close callback; the peer outcome is unknown.",
 		]),
 		validate,
 		build: (

@@ -1,21 +1,29 @@
 import {
-	upgrade,
-	type UpgradeOptions,
 	type WebSocket as RivetWebSocket,
+	type UpgradeOptions,
+	upgrade,
 } from "@alchemy.run/rivet";
 import {
 	createWebSocketSessions,
 	type WebSocketConnection,
-	type WebSocketSessionRegistry,
 	type WebSocketSessionLimits,
+	type WebSocketSessionRegistry,
 } from "@hobo/runtime-core/websocket-sessions";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-function transportFor(socket: RivetWebSocket) {
+function transportFor(
+	socket: RivetWebSocket,
+	onLocalClose?: (socket: RivetWebSocket, code: number, reason: string) => void,
+) {
 	return {
 		send: async (frame: string | Uint8Array) => {
 			await Effect.runPromise(socket.send(frame));
+			return "unknown" as const;
+		},
+		close: async (code: number, reason: string) => {
+			await Effect.runPromise(socket.close(code, reason));
+			onLocalClose?.(socket, code, reason);
 			return "unknown" as const;
 		},
 	};
@@ -25,11 +33,14 @@ export function createRivetWebSocketSessions(limits: WebSocketSessionLimits) {
 	return bindRivetWebSocketSessions(createWebSocketSessions(limits));
 }
 
-export function bindRivetWebSocketSessions(sessions: WebSocketSessionRegistry) {
+export function bindRivetWebSocketSessions(
+	sessions: WebSocketSessionRegistry,
+	onLocalClose?: (socket: RivetWebSocket, code: number, reason: string) => void,
+) {
 	const sockets = new WeakMap<RivetWebSocket, WebSocketConnection>();
 	function bind(id: string, socket: RivetWebSocket) {
 		if (sockets.has(socket)) return { kind: "duplicate-socket" } as const;
-		const result = sessions.attach(id, transportFor(socket));
+		const result = sessions.attach(id, transportFor(socket, onLocalClose));
 		if (result.kind === "attached") sockets.set(socket, result.connection);
 		return result;
 	}
@@ -67,7 +78,7 @@ export function bindRivetWebSocketSessions(sessions: WebSocketSessionRegistry) {
 				return { response, socket, result: { kind: "unknown" } as const };
 			const result = sessions.activate(
 				admission.reservation,
-				transportFor(socket),
+				transportFor(socket, onLocalClose),
 			);
 			if (result.kind !== "attached")
 				return { response, socket, result: { kind: "unknown" } as const };
@@ -89,6 +100,7 @@ export function bindRivetWebSocketSessions(sessions: WebSocketSessionRegistry) {
 		subscribe: sessions.subscribe,
 		unsubscribe: sessions.unsubscribe,
 		send: sessions.send,
+		close: sessions.close,
 		broadcast: sessions.broadcast,
 	});
 }
