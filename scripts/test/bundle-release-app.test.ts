@@ -297,6 +297,19 @@ describe("bundle path rules", () => {
 		expect(shipsBesideBundle(`${third}/src/index.ts`, false)).toBe(false);
 		expect(shipsBesideBundle(`${third}/README.md`, false)).toBe(false);
 		expect(shipsBesideBundle(`${third}/index.js.map`, false)).toBe(false);
+		expect(
+			shipsBesideBundle(
+				"node_modules/.pnpm/@hobo+a/node_modules/@hobo/a/dist/index.d.ts",
+				false,
+			),
+		).toBe(false);
+		expect(shipsBesideBundle("dist/bin/app.d.ts", false)).toBe(false);
+		expect(
+			shipsBesideBundle(
+				"node_modules/.pnpm/@hobo+a/node_modules/@hobo/a/seed/hobo.d.ts",
+				false,
+			),
+		).toBe(true);
 	});
 
 	it("imports the bundle from the original entry path", () => {

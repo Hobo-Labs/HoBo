@@ -44,7 +44,8 @@ export function isOwnPackageFile(rel: string): boolean {
 }
 
 export function shipsBesideBundle(rel: string, bundled: boolean): boolean {
-	if (bundled || rel.endsWith(".map")) return false;
+	if (bundled || /\.map$|(?:^|\/)dist\/.*\.d\.[cm]?ts$/u.test(rel))
+		return false;
 	if (isOwnPackageFile(rel)) return true;
 	return !/\.(m?[jt]sx?|c[jt]s|md|markdown)$/iu.test(rel);
 }
