@@ -131,9 +131,11 @@ it("builds an external connection before a pool shared by two scheduled resource
 		binding: app.application.http,
 		verifySource: () => true,
 	};
+	let actualHost: object | undefined;
+	let changeHost = false;
 	const createPoolHost = Effect.gen(function* () {
 		const context = yield* Effect.context<Providers | Stack>();
-		return {
+		const host = {
 			deployExternal: ({ id, main }: { id: string; main: string }) =>
 				Effect.gen(function* () {
 					const pool = yield* Pool("Nodes", {
@@ -146,10 +148,20 @@ it("builds an external connection before a pool shared by two scheduled resource
 							{ name: id, module: main, handler: "", external: true },
 						],
 					});
+					if (changeHost)
+						Object.defineProperty(host, "deployCrate", {
+							value: () => Effect.void,
+							enumerable: true,
+							configurable: true,
+							writable: true,
+						});
 				}).pipe(Effect.provide(context)),
 			deployCrate: () => Effect.void,
 		};
+		actualHost = host;
+		return host;
 	});
+	const verifiedHosts: object[] = [];
 	const mapperOptions = {
 		application: app,
 		source,
@@ -159,7 +171,10 @@ it("builds an external connection before a pool shared by two scheduled resource
 			deployExternal: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
-		verifyPool: () => true,
+		verifyPool: ({ poolHost }: { poolHost: object }) => {
+			verifiedHosts.push(poolHost);
+			return true;
+		},
 		externalPool: {
 			resourceTypes: ["Rivet.DurableObject", "Rivet.Pool"],
 			createPoolHost,
@@ -217,6 +232,8 @@ it("builds an external connection before a pool shared by two scheduled resource
 		),
 	);
 	expect(result.primary.alpha).toBe(result.primary.beta);
+	expect(actualHost).toBeDefined();
+	expect(verifiedHosts).toContain(actualHost);
 	expect(result.primary.alpha).toBe(result.primary.web);
 	expect(result.resources.map((resource) => resource.Type).sort()).toEqual([
 		"Partner.Catalog",
@@ -265,6 +282,26 @@ it("builds an external connection before a pool shared by two scheduled resource
 			mapBindleToAlchemy(
 				deployed,
 				{ ...rejected, external: connection.mapping },
+				{ assessRequirements: () => ({ status: "supported" }) },
+			).pipe(
+				Effect.provideService(StackContext, {
+					name: "Shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+				Effect.provide(Layer.merge(providers, connection.providers())),
+			),
+		),
+	).rejects.toThrow("BINDLE_GRAPH_UNSUPPORTED");
+	changeHost = true;
+	const changedHost = createRivetBindleMessagingMappers(mapperOptions);
+	await expect(
+		Effect.runPromise(
+			mapBindleToAlchemy(
+				deployed,
+				{ ...changedHost, external: connection.mapping },
 				{ assessRequirements: () => ({ status: "supported" }) },
 			).pipe(
 				Effect.provideService(StackContext, {
