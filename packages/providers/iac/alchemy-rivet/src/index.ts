@@ -109,6 +109,7 @@ export {
 export {
 	bindRivetWebSocketCallbacks,
 	bindRivetWebSocketComponent,
+	type RivetWebSocketCallbacks,
 } from "./rivet-websocket-component.js";
 export {
 	createRivetWebSocketDurableHandlers,
