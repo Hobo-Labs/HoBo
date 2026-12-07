@@ -101,6 +101,10 @@ models=(
   packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
   packages/runtime/core/model/check-topic-host-composition.mts
   packages/core/control-plane/model/check-catalog-routing-disclosure.mts
+  packages/runtime/core/model/check-websocket-sessions.mts
+  packages/runtime/core/model/check-websocket-admission.mts
+  packages/runtime/core/model/check-websocket-component-startup.mts
+  packages/runtime/core/model/check-websocket-callback-outcome.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
