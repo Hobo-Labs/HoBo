@@ -848,8 +848,9 @@ prove the implementation, object encoding, verifier or provider behavior.
 both scoped key-value and bucket imports. If either scope is unavailable,
 busy, or still has work in flight, startup does not publish an instance. A
 failed or timed-out startup revokes both scopes. The finite
-`BindleStorageStartup` model checks the four-scope lifecycle under abstract
-authority and provider assumptions; it does not prove the implementation.
+`BindleStorageStartup` model checks four-scope storage and operation-host
+combinations under abstract authority and provider assumptions; it does not
+prove the implementation.
 `createBindleKvScope` in `@hobo/runtime-core/bindle-kv-host` wraps one
 host-attested asynchronous byte store with the named grant. It checks authority
 at dispatch and disclosure, copies byte values, limits outstanding calls, and
@@ -1084,7 +1085,12 @@ binding.
 interface. Its caller supplies an activation scope that is unique across host
 restarts and an explicit set of allowed operations. Each admission consumes a
 fresh generation, including an admission that is later abandoned. Stale and
-foreign references are rejected. Outbound connect is unsupported. A granted
+foreign references are rejected. A granted outbound connect requires a host
+driver, endpoint verifier and bound event listeners; otherwise it reports
+unsupported or unavailable. Connection attempts use the host's in-flight and
+deadline limits. After dispatch, an uncertain attempt holds its reservation
+until closure is observed, and a late open is closed without issuing a handle.
+The driver is retired with the host. A granted
 close is dispatched only when the selected transport supplies a close
 operation; otherwise it is unsupported. The host rejects invalid close codes
 and reasons before dispatch. A dispatched close prevents further sends and
@@ -1092,10 +1098,15 @@ membership changes on the connection, and an uncertain result does not claim
 the peer closed. The connection remains occupied until its lifecycle adapter
 delivers the close callback and detaches it. `instantiateBindleWebSocketAsync`
 starts a verified component against this host, and `instantiateBindleAsync`
-can compose it with selected storage and messaging hosts. Startup refuses
+can compose it with selected storage, messaging, job, notification and scheduler
+hosts. Startup refuses
 occupied hosts, blocks new admissions while starting and retires the host if
 startup times out or fails. The provider invokes the guest callbacks when socket
 events arrive.
+
+Each composed job, notification or scheduler interface addresses one host of
+that kind. Select its named Bindle resource before starting the component;
+the component interface does not select between multiple resources of one kind.
 
 `model/WebSocketClose.tla` checks a bounded local-close abstraction, including
 unknown outcomes, late completion and callback ordering. It assumes the
