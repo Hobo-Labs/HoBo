@@ -297,24 +297,32 @@ function wasiHttpWitDir(): string {
 	return wit;
 }
 
+function jcoBinFrom(packageDir: string): string | undefined {
+	const manifestPath = join(packageDir, "package.json");
+	if (!existsSync(manifestPath)) return undefined;
+	const manifest: { bin?: string | { jco?: string } } = JSON.parse(
+		readFileSync(manifestPath, "utf8"),
+	);
+	const relative = isJsonString(manifest.bin) ? manifest.bin : manifest.bin?.jco;
+	if (!isJsonString(relative)) return undefined;
+	const path = join(packageDir, relative);
+	return existsSync(path) ? path : undefined;
+}
+
 function resolveJcoBin(): string {
 	const require = createRequire(import.meta.url);
 	try {
-		const jcoPkg = require.resolve("@bytecodealliance/jco/package.json");
-		const bin = join(dirname(jcoPkg), "src", "jco.js");
-		if (existsSync(bin)) return bin;
+		const bin = jcoBinFrom(
+			dirname(require.resolve("@bytecodealliance/jco/package.json")),
+		);
+		if (bin) return bin;
 	} catch {}
 	let dir = packageRoot();
 	for (let i = 0; i < 6; i += 1) {
-		const candidate = join(
-			dir,
-			"node_modules",
-			"@bytecodealliance",
-			"jco",
-			"src",
-			"jco.js",
+		const candidate = jcoBinFrom(
+			join(dir, "node_modules", "@bytecodealliance", "jco"),
 		);
-		if (existsSync(candidate)) return candidate;
+		if (candidate) return candidate;
 		const parent = dirname(dir);
 		if (parent === dir) break;
 		dir = parent;

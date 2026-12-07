@@ -59,6 +59,6 @@ packageExtensions:
   "@bytecodealliance/componentize-js@0.19.3":
     dependencies:
       "@bytecodealliance/preview2-shim": "^0.17.4"
-  "@bytecodealliance/componentize-js@0.21.0":
+  "@bytecodealliance/componentize-js@0.23.0":
     dependencies:
-      "@bytecodealliance/preview2-shim": "^0.17.4"
+      "@bytecodealliance/preview2-shim": "^0.31.1"

@@ -30,7 +30,7 @@ import "list"
 #ToolchainLock: {
 	schema:               "hobo.wit-toolchain-lock/v1"
 	package:              "hobo:sdk@0.1.0"
-	canonical_generator:  #GeneratorPin & {name: "@bytecodealliance/jco", version: "1.24.3"}
+	canonical_generator:  #GeneratorPin & {name: "@bytecodealliance/jco", version: "1.42.0"}
 	smoke_generators:     [...#GeneratorPin]
 	compat_floor:         #CompatFloor
 	wit_deps:             [...#InterfacePin]

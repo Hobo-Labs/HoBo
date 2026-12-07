@@ -7,8 +7,8 @@ import { isJsonString } from "@hobo/core/json";
 import { assertSourceDateEpoch } from "./source-date-epoch.js";
 
 export const PINNED_TOOLCHAIN = Object.freeze({
-	jco: "1.24.3",
-	componentizeJs: "0.21.0",
+	jco: "1.42.0",
+	componentizeJs: "0.23.0",
 	wasmTools: "1.235.0",
 	wasmtime: "46.0.1",
 });

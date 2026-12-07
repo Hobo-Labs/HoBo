@@ -9,6 +9,7 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,13 +20,14 @@ const execFileAsync = promisify(execFile);
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const WIT_ROOT = join(PACKAGE_ROOT, "wit");
 export const GENERATED_ROOT = join(PACKAGE_ROOT, "src", "generated");
+const JCO_PACKAGE = join(PACKAGE_ROOT, "node_modules", "@bytecodealliance", "jco");
 const JCO_PATH = join(
-	PACKAGE_ROOT,
-	"node_modules",
-	"@bytecodealliance",
-	"jco",
-	"src",
-	"jco.js",
+	JCO_PACKAGE,
+	(
+		JSON.parse(readFileSync(join(JCO_PACKAGE, "package.json"), "utf8")) as {
+			bin: { jco: string };
+		}
+	).bin.jco,
 );
 
 const HOBO_DEP_DIRS = [
