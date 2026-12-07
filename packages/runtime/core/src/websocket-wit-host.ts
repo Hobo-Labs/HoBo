@@ -7,8 +7,8 @@ import {
 import {
 	type BindleResourceGraph,
 	type BindleWebSocketDefinition,
-	compileBindleWebSocketGrant,
 	compileBindleWebSocketDefinitionGrant,
+	compileBindleWebSocketGrant,
 } from "./bindle-websocket-grants.js";
 import {
 	createWebSocketSessions,
@@ -219,14 +219,17 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 					? "unsupported"
 					: "forbidden",
 		}),
-		close: async () => ({
-			tag: "rejected",
-			val: !available()
-				? "unavailable"
-				: allowed.has("close")
-					? "unsupported"
-					: "forbidden",
-		}),
+		close: async (peer, code, reason) => {
+			if (!available()) return { tag: "rejected", val: "unavailable" };
+			if (!allowed.has("close")) return { tag: "rejected", val: "forbidden" };
+			const connection = resolve(peer);
+			if (!connection) return { tag: "rejected", val: "closed" };
+			const outcome = await sessions.close(connection, code, reason);
+			if (!available()) return { tag: "unknown" };
+			if (outcome === "accepted" || outcome === "unknown")
+				return { tag: outcome };
+			return { tag: "rejected", val: outcome };
+		},
 		send: async (peer, message) => {
 			if (!available()) return { tag: "rejected", val: "unavailable" };
 			if (!allowed.has("send")) return { tag: "rejected", val: "forbidden" };
@@ -289,6 +292,8 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 		activate,
 		attach,
 		detach,
+		isClosing: sessions.isClosing,
+		close: sessions.close,
 		occupied: sessions.occupied,
 		limits,
 		hasGrant: (operation: WebSocketWitOperation) => allowed.has(operation),
