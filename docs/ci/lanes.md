@@ -48,3 +48,25 @@ fork pull requests already did.
 
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
+
+The scripts lane runs only the `scripts/test/*.test.ts` files a change reaches.
+`scripts-tests.scope.sh` feeds the diff to `scripts/ci/scripts-test-selection.mts`,
+which selects a changed test file, every test that imports a changed file directly or
+transitively (through the dependent-tests import walker, workspace packages included),
+and every test that names a changed file or one of its directories by path, in its
+own source, in a module it imports, in a script it runs or as a workspace package
+name. A named directory that holds workspace packages (such as `packages`) counts
+only its own files and the `package.json` files below it. A change to the shared test infrastructure (`package.json`, `pnpm-lock.yaml`,
+`pnpm-workspace.yaml`, root `tsconfig*.json`, `turbo.json`, `mise.toml`, `mise.lock`,
+the root Vitest config and its setup files, `scripts/test/support/`, the scripts lane
+files, `scripts/dev/run-tests.ts` and the selection's own imports) runs every test,
+and so does a change under `scripts/test/` or `.github/` that no test traces. The
+scope prints one shard per quarter of the suite selected (`shards=[0]` up to
+`[0, 1, 2, 3]`) and exits 78 when no test is selected. Merge groups select the same
+way against the merge-group base; with no base, or when the selection fails, all
+four shards run every test. The lane recomputes the list and
+passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
+`--files-from`. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
+only here: any changed file matching the `release-contract` lane's `paths` selects all
+of them, and the `release-contract` lane keeps only the live OCI image contract
+against the images it builds.

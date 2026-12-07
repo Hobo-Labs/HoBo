@@ -7,8 +7,8 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { type Lane, loadLanes, plan } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
@@ -97,6 +97,53 @@ function scope(
 	});
 	assert.ok(run.status === 0 || run.status === 78, run.stderr);
 	return run.status === 0 ? "run=true" : "run=false";
+}
+
+function scopeOutput(cwd: string, base: string) {
+	const list = join(cwd, ".selected");
+	const run = spawnSync("bash", [SCOPE_SCRIPT], {
+		cwd,
+		encoding: "utf8",
+		env: {
+			...process.env,
+			EVENT_NAME: "pull_request",
+			CI_BASE: base,
+			SCRIPTS_TESTS_LIST: list,
+		},
+	});
+	let selected: string[] | undefined;
+	try {
+		selected = readFileSync(list, "utf8").split("\n").filter(Boolean);
+	} catch {
+		selected = undefined;
+	}
+	return { status: run.status, stdout: run.stdout, selected };
+}
+
+function importingRepository() {
+	const root = mkdtempSync(join(tmpdir(), "hobo-scripts-select-"));
+	git(root, "init", "-q", "-b", "main");
+	git(root, "config", "user.email", "test@example.invalid");
+	git(root, "config", "user.name", "test");
+	git(root, "config", "commit.gpgsign", "false");
+	mkdirSync(join(root, "scripts", "test"), { recursive: true });
+	mkdirSync(join(root, "scripts", "lib"), { recursive: true });
+	mkdirSync(join(root, "deploy", "workflows"), { recursive: true });
+	writeFileSync(join(root, "scripts", "lib", "a.mts"), "export const a = 1;\n");
+	writeFileSync(join(root, "deploy", "workflows", "w.yml"), "on: push\n");
+	writeFileSync(
+		join(root, "scripts", "test", "a.test.ts"),
+		'import { a } from "../lib/a.mts";\nexport { a };\n',
+	);
+	writeFileSync(
+		join(root, "scripts", "test", "w.test.ts"),
+		'import { readFileSync } from "node:fs";\nreadFileSync("deploy/workflows/w.yml", "utf8");\n',
+	);
+	for (const name of ["b", "c", "d", "e", "f", "g"])
+		writeFileSync(join(root, "scripts", "test", `${name}.test.ts`), "x\n");
+	git(root, "add", "-A");
+	git(root, "commit", "-q", "-m", "base");
+	return { root, base: git(root, "rev-parse", "HEAD") };
 }
 
 function planned(attestedJobs: readonly string[]): boolean {
@@ -405,10 +452,12 @@ describe("the scripts lane is a pull-request gate", () => {
 	});
 
 	for (const [changed, expected] of [
-		[["scripts/ci/route-runner.mts"], "run=true"],
+		[["scripts/ci/route-runner.mts"], "run=false"],
 		[["scripts/test/route-runner.test.ts"], "run=true"],
-		[["test/actions-policy.test.ts"], "run=true"],
+		[["test/actions-policy.test.ts"], "run=false"],
 		[[".github/workflows/hobo-ci.yml"], "run=true"],
+		[["scripts/test/fixtures/a.json"], "run=true"],
+		[["pnpm-lock.yaml"], "run=true"],
 		[["docs/ci/performance.md", "packages/ci/core/src/index.ts"], "run=false"],
 		[["scriptsx/a.ts", "testing/a.ts", "x/.github/a.yml"], "run=false"],
 	] as const)
@@ -420,6 +469,63 @@ describe("the scripts lane is a pull-request gate", () => {
 				rmSync(root, { recursive: true, force: true });
 			}
 		});
+
+	for (const [file, text, expected] of [
+		["scripts/lib/a.mts", "export const a = 2;\n", ["scripts/test/a.test.ts"]],
+		[
+			"deploy/workflows/w.yml",
+			"on: pull_request\n",
+			["scripts/test/w.test.ts"],
+		],
+		["scripts/test/b.test.ts", "y\n", ["scripts/test/b.test.ts"]],
+	] as const)
+		it(`runs only the scripts tests that ${file} reaches, on one shard`, () => {
+			const { root, base } = importingRepository();
+			try {
+				writeFileSync(join(root, file), text);
+				git(root, "commit", "-q", "-am", "change");
+				const result = scopeOutput(root, base);
+				assert.equal(result.status, 0, result.stdout);
+				assert.match(result.stdout, /^shards=\[0\]$/mu);
+				assert.deepEqual(result.selected, expected);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+	it("leaves no list and plans every shard when a change reaches the runner", () => {
+		const { root, base } = importingRepository();
+		try {
+			writeFileSync(join(root, "vitest.config.ts"), "export default {};\n");
+			git(root, "add", "-A");
+			git(root, "commit", "-q", "-m", "change");
+			const result = scopeOutput(root, base);
+			assert.equal(result.status, 0);
+			assert.match(result.stdout, /^shards=\[0, 1, 2, 3\]$/mu);
+			assert.equal(result.selected, undefined);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("hands the selected list to the build filters and the test run", () => {
+		assert.ok(
+			laneScript.includes(
+				'SCRIPTS_TESTS_LIST="$SELECTED_LIST" bash "$(dirname "${BASH_SOURCE[0]}")/scripts-tests.scope.sh"',
+			),
+		);
+		assert.ok(
+			laneScript.includes(
+				'scripts/ci/scripts-test-imports.mts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
+			),
+		);
+		assert.ok(
+			laneScript.includes(
+				'pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
+			),
+		);
+		assert.match(scopeScript, /diff --name-only --no-renames "\$BASE" HEAD/u);
+	});
 
 	it("re-verifies a fetched merge-group base in the scripts scope", () => {
 		assert.match(scopeScript, /if ! git cat-file -e /u);
@@ -433,8 +539,8 @@ describe("the scripts lane is a pull-request gate", () => {
 		const { root, base } = repository(["docs/a.md"]);
 		try {
 			git(root, "checkout", "-q", "-b", "topic", base);
-			mkdirSync(join(root, "scripts"));
-			writeFileSync(join(root, "scripts", "a.ts"), "x\n");
+			mkdirSync(join(root, "scripts", "test"), { recursive: true });
+			writeFileSync(join(root, "scripts", "test", "a.test.ts"), "x\n");
 			git(root, "add", "-A");
 			git(root, "commit", "-q", "-m", "topic");
 			git(root, "checkout", "-q", "main");

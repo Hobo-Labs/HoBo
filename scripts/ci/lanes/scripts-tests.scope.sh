@@ -19,9 +19,21 @@ else
 	echo "No base to compare with; running the scripts lane"
 	exit 0
 fi
-changed="$(git diff --name-only "$BASE" HEAD)"
-if grep -qE '^(scripts|test|\.github)/' <<<"${changed}"; then
-	exit 0
+SELECTION="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts-test-selection.mts"
+LIST=()
+if [ -n "${SCRIPTS_TESTS_LIST:-}" ]; then
+	rm -f "$SCRIPTS_TESTS_LIST"
+	LIST=(--list="$SCRIPTS_TESTS_LIST")
 fi
-echo "Nothing under scripts/, test/ or .github/ changed; skipping the scripts lane"
-exit 78
+status=0
+git diff --name-only --no-renames "$BASE" HEAD \
+	| node --experimental-strip-types --no-warnings "$SELECTION" "${LIST[@]}" || status=$?
+if [ "$status" -eq 78 ]; then
+	echo "No scripts test reads, imports or is this change; skipping the scripts lane"
+	exit 78
+fi
+if [ "$status" -ne 0 ]; then
+	if [ -n "${SCRIPTS_TESTS_LIST:-}" ]; then rm -f "$SCRIPTS_TESTS_LIST"; fi
+	echo "Scripts-test selection failed; running every scripts test"
+fi
+exit 0

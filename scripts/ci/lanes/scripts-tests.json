@@ -19,7 +19,7 @@
   },
   "privileged": null,
   "timeout_minutes": 40,
-  "notes": "Attestation job id scripts-tests. scripts-tests.scope.sh is the old 'Decide whether the change reaches scripts, tests or workflows' step. Needs a detached HEAD (old job detached it). python from mise is put on PATH inside the lane. On merge_group the old job also skipped when route pr-fabric-green == 'true'.",
+  "notes": "Attestation job id scripts-tests. scripts-tests.scope.sh runs scripts/ci/scripts-test-selection.mts on the diff: it picks the scripts tests the change touches (shards by count, 78 when none) or every test, and the lane script runs only that list. seconds is a full shard. Needs a detached HEAD (old job detached it). python from mise is put on PATH inside the lane. On merge_group the old job also skipped when route pr-fabric-green == 'true'.",
   "jobs": [
     "scripts-tests"
   ]

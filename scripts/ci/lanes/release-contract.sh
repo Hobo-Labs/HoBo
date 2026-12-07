@@ -5,35 +5,8 @@ if [ "${ROUTE_ATTESTED:-}" = "true" ] && [[ "${ROUTE_ATTESTED_JOBS:-}" == *'"rel
   exit 78
 fi
 export HOBO_RELEASE_TURBO_BASE=origin/main
-export HOBO_CI_JOB_LOG_DIR="$LANE_ARTIFACTS"
 
 pnpm run lint:shell:changed -- --base=HEAD^1
-pnpm exec turbo run build \
-  --filter=@hobo/redaction --filter=@hobo/cd-release --filter=@hobo/economics-broker \
-  --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
-node --no-warnings scripts/ci/run-job-command-report.mts \
-  --label release-contract-vitest -- \
-  pnpm exec vitest run \
-  scripts/test/release-contract-vitest-scope.test.ts \
-  scripts/test/release-git-tag.test.ts \
-  scripts/test/release-oci-affected.test.ts \
-  scripts/test/release-oci-attest-contract.test.ts \
-  scripts/test/release-oci-image-contract.test.ts \
-  scripts/test/release-pages-stale.test.ts \
-  scripts/test/release-relevant-push.test.ts \
-  scripts/test/release-sparse-cone.test.ts \
-  scripts/test/release-version.test.ts \
-  scripts/test/stage-release-oci-app.test.ts \
-  scripts/test/stage-sdk-artifacts.test.ts \
-  scripts/test/bundle-cli-preflight.test.ts \
-  scripts/test/run-cli-sdk-bundle.test.ts \
-  scripts/test/build-release-site-prebuild.test.ts \
-  scripts/test/build-release-browser-wit-on-runner.test.ts \
-  scripts/test/nbgv-release-version.test.ts \
-  scripts/test/release-freight.test.ts \
-  scripts/test/release-freight-cli.test.ts \
-  scripts/test/deploy-site.test.ts
-node --no-warnings --experimental-strip-types --test scripts/test/bundle-cli-declarations.test.ts scripts/test/verify-cli-sdk-artifacts.test.ts
 
 staging="$LANE_TMP/hobo-release-staging"
 mkdir -p "$staging"

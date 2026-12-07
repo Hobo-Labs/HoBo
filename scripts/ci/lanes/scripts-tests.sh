@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-bash "$(dirname "${BASH_SOURCE[0]}")/scripts-tests.scope.sh"
+SELECTED_LIST="${LANE_TMP:?LANE_TMP is required}/scripts-tests-selected"
+SCRIPTS_TESTS_LIST="$SELECTED_LIST" bash "$(dirname "${BASH_SOURCE[0]}")/scripts-tests.scope.sh"
+SELECTED=()
+if [ -f "$SELECTED_LIST" ]; then SELECTED=(--files-from="$SELECTED_LIST"); fi
 
 SHARD="${LANE_SHARD:?LANE_SHARD is required}"
 SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
@@ -11,7 +14,7 @@ if [ -z "$BASE" ]; then
 	echo "Scripts-test build base is empty" >&2
 	exit 1
 fi
-node --import tsx scripts/ci/scripts-test-imports.mts --shard="$SHARD/$SHARD_TOTAL" \
+node --import tsx scripts/ci/scripts-test-imports.mts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}" \
 	> "$LANE_TMP/scripts-tests-import-filters"
 mapfile -t IMPORTED < "$LANE_TMP/scripts-tests-import-filters"
 git diff --name-only "$BASE" HEAD \
@@ -33,4 +36,4 @@ if command -v mise >/dev/null 2>&1; then
 	PATH="$(dirname "$python_bin"):$PATH"
 	export PATH
 fi
-timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"
+timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"
