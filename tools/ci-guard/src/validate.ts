@@ -256,7 +256,7 @@ function validateWorkflowFiles(
 
 	if (hoboCi) {
 		validateHoboCiWorkflow(
-			hoboCi.content,
+			withCalledWorkflows(hoboCi.content, workflows),
 			workflows.filter((file) => file.name.startsWith(LANE_FILE_PREFIX)),
 			violations,
 		);
@@ -264,6 +264,23 @@ function validateWorkflowFiles(
 	if (examplesE2e) {
 		validateExamplesE2eWorkflow(examplesE2e.content, contract, violations);
 	}
+}
+
+function withCalledWorkflows(
+	content: string,
+	workflows: readonly WorkflowFile[],
+): string {
+	const called = [
+		...content.matchAll(/uses:\s*\.\/\.github\/workflows\/([\w.-]+\.ya?ml)/gu),
+	].map((match) => match[1]);
+	return [
+		content,
+		...[...new Set(called)].flatMap((name) => {
+			const file =
+				name === undefined ? undefined : findWorkflow(workflows, name);
+			return file === undefined ? [] : [file.content];
+		}),
+	].join("\n");
 }
 
 function laneFile(
@@ -279,9 +296,7 @@ function laneEvents(lanes: readonly WorkflowFile[], id: string): string[] {
 	if (text === undefined) return [];
 	try {
 		const events: unknown = JSON.parse(text).events;
-		return Array.isArray(events)
-			? events.map(String)
-			: [];
+		return Array.isArray(events) ? events.map(String) : [];
 	} catch {
 		return [];
 	}
