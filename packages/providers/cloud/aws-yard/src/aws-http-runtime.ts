@@ -26,6 +26,7 @@ import {
 } from "@hobo/runtime-core/atomic-durable-queue";
 import { inspectAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
 import type { AsyncBucketWitHost } from "@hobo/runtime-core/bindle-bucket-host";
+import type { AsyncKvWitHost } from "@hobo/runtime-core/bindle-kv-host";
 import {
 	type AwsBatchJobGrant,
 	inspectAwsBatchJobSubmitter,
@@ -42,6 +43,7 @@ import {
 	type AwsKvStore,
 	inspectAwsDynamoKvStore,
 } from "./aws-kv.js";
+import { createAwsKvWitHost } from "./aws-kv-wit.js";
 import {
 	type AwsNotificationGrant,
 	inspectAwsNotificationPublisher,
@@ -172,6 +174,7 @@ export interface AwsHttpBindings {
 	data(name: string): EngineBinding["records"];
 	job(name: string): JobPort;
 	kv(name: string): AwsKvStore;
+	kvWit(name: string): AsyncKvWitHost;
 	bucket(name: string): AwsS3Store;
 	bucketWit(name: string): AsyncBucketWitHost;
 	secret(name: string): AwsSecretStore;
@@ -1011,6 +1014,9 @@ export function createAwsBindleApplication<Requirements>(
 						throw new Error("KV binding is unavailable");
 					// SAFETY: the scoped entry's kind was checked above.
 					return item.store as AwsKvStore;
+				},
+				kvWit(name: string) {
+					return createAwsKvWitHost(resources.kv(name));
 				},
 				bucket(name: string) {
 					// SAFETY: scoped is the private map populated with checked entries.
