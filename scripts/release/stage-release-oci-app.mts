@@ -26,6 +26,11 @@ import {
 } from "node:path";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import {
+	type BundledEntry,
+	bundledEntrypoint,
+	type ReleaseAppBundle,
+} from "./bundle-release-app.mts";
+import {
 	orderedSdkTarballPaths,
 	type SdkArtifactManifest,
 } from "./sdk-artifact-manifest.mts";
@@ -43,6 +48,7 @@ export type DeployStage = {
 		entrypoint: string;
 		help?: string;
 	}[];
+	readonly bundle?: ReleaseAppBundle;
 };
 
 type SdkStage = {
@@ -73,6 +79,9 @@ export const RELEASE_OCI_STAGE_SPECS = {
 			{ name: "hobo", entrypoint: "dist/bin/hobo.js" },
 			{ name: "hobo-mcp", entrypoint: "dist/bin/hobo-mcp.js" },
 		],
+		bundle: {
+			keep: ["tsx", "esbuild", "typescript", "@bytecodealliance/jco"],
+		},
 	},
 	"hobo-codegen": {
 		kind: "deploy",
@@ -408,6 +417,10 @@ export function deployPackage(
 	if (sdkArtifactsDir) {
 		installSdkTarballsIntoApp(appDir, sdkArtifactsDir);
 	}
+	const bundled =
+		spec.bundle !== undefined && spec.wrappers?.length
+			? bundleDeployedApp(root, appDir, spec.wrappers, spec.bundle)
+			: false;
 	if (spec.wrappers?.length) {
 		const binDir = join(appDir, "bin");
 		mkdirSync(binDir, { recursive: true });
@@ -418,12 +431,38 @@ export function deployPackage(
 			const executable = join(binDir, wrapper.name);
 			writeFileSync(
 				executable,
-				`#!/bin/sh\n${help}exec node "$(dirname "$0")/../${wrapper.entrypoint}" "$@"\n`,
+				`#!/bin/sh\n${help}exec node "$(dirname "$0")/../${bundled ? bundledEntrypoint(wrapper.name) : wrapper.entrypoint}" "$@"\n`,
 				{ flag: "wx" },
 			);
 			chmodSync(executable, 0o755);
 		}
 	}
+}
+
+function bundleDeployedApp(
+	root: string,
+	appDir: string,
+	wrappers: readonly BundledEntry[],
+	bundle: ReleaseAppBundle,
+): boolean {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--no-warnings",
+			join(root, "scripts", "release", "bundle-release-app.mts"),
+			appDir,
+			JSON.stringify({
+				entries: wrappers.map(({ name, entrypoint }) => ({ name, entrypoint })),
+				bundle,
+			}),
+		],
+		{ cwd: root, encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] },
+	);
+	if (result.status === 0) return true;
+	process.stderr.write(
+		`::warning::release app bundling failed, shipping the full pnpm deploy: ${result.stderr.trim().split("\n").slice(-3).join(" ")}\n`,
+	);
+	return false;
 }
 
 function stageSdk(

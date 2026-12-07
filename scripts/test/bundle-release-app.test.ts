@@ -1,0 +1,201 @@
+import { spawnSync } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	bundledEntrypoint,
+	bundleReleaseApp,
+	externalPackageName,
+	rebaseModulePaths,
+	shipsBesideBundle,
+} from "../release/bundle-release-app.mts";
+
+const dirs: string[] = [];
+
+afterEach(() => {
+	for (const dir of dirs.splice(0))
+		rmSync(dir, { recursive: true, force: true });
+});
+
+function write(path: string, contents: string): void {
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(path, contents);
+}
+
+function storePackage(
+	app: string,
+	entry: string,
+	name: string,
+	files: Record<string, string>,
+): string {
+	const dir = join(app, "node_modules", ".pnpm", entry, "node_modules", name);
+	for (const [file, contents] of Object.entries(files))
+		write(join(dir, file), contents);
+	return dir;
+}
+
+function link(from: string, to: string): void {
+	mkdirSync(dirname(from), { recursive: true });
+	symlinkSync(to, from);
+}
+
+function deployedApp(): string {
+	const root = mkdtempSync(join(tmpdir(), "bundle-release-app-"));
+	dirs.push(root);
+	const app = join(root, "app");
+	write(join(app, "package.json"), '{"name":"app","type":"module"}');
+	write(join(app, "wit", "world.wit"), "package app:world;\n");
+	write(
+		join(app, "dist", "bin", "app.js"),
+		[
+			"#!/usr/bin/env node",
+			'import { readFileSync } from "node:fs";',
+			'import { greeting } from "greeter";',
+			'import { kept } from "kept";',
+			'const wit = readFileSync(new URL("../../wit/world.wit", import.meta.url), "utf8");',
+			'if (process.argv[2] === "--help") console.log(greeting(), kept(), wit.trim());',
+			'else import("not-installed").catch(() => console.log("optional import missing"));',
+			"",
+		].join("\n"),
+	);
+	const greeter = storePackage(app, "greeter@1.0.0", "greeter", {
+		"package.json": '{"name":"greeter","type":"module","exports":"./index.js"}',
+		"index.js":
+			'import { readFileSync } from "node:fs";\nexport const greeting = () => readFileSync(new URL("./greeting.txt", import.meta.url), "utf8").trim();\n',
+		"greeting.txt": "hello\n",
+		"README.md": "docs\n",
+	});
+	const kept = storePackage(app, "kept@1.0.0", "kept", {
+		"package.json": '{"name":"kept","type":"module","exports":"./index.js"}',
+		"index.js": 'export { kept } from "kept-dep";\n',
+	});
+	storePackage(app, "kept-dep@1.0.0", "kept-dep", {
+		"package.json":
+			'{"name":"kept-dep","type":"module","exports":"./index.js"}',
+		"index.js": 'export const kept = () => "kept";\n',
+	});
+	storePackage(app, "unused@1.0.0", "unused", {
+		"package.json": '{"name":"unused"}',
+		"index.js": "module.exports = 1;\n",
+	});
+	link(
+		join(kept, "..", "kept-dep"),
+		"../../kept-dep@1.0.0/node_modules/kept-dep",
+	);
+	link(
+		join(app, "node_modules", "greeter"),
+		".pnpm/greeter@1.0.0/node_modules/greeter",
+	);
+	link(join(app, "node_modules", "kept"), ".pnpm/kept@1.0.0/node_modules/kept");
+	link(
+		join(app, "node_modules", "unused"),
+		".pnpm/unused@1.0.0/node_modules/unused",
+	);
+	expect(existsSync(greeter)).toBe(true);
+	return app;
+}
+
+describe("bundleReleaseApp", () => {
+	it("bundles the entry, keeps assets at their paths and ships only the kept closure", async () => {
+		const app = deployedApp();
+		await bundleReleaseApp(
+			app,
+			[{ name: "app", entrypoint: "dist/bin/app.js" }],
+			{
+				keep: ["kept"],
+			},
+		);
+		const run = (...args: string[]) =>
+			spawnSync(
+				process.execPath,
+				[join(app, bundledEntrypoint("app")), ...args],
+				{
+					encoding: "utf8",
+				},
+			).stdout.trim();
+		expect(run("--help")).toBe("hello kept package app:world;");
+		expect(run()).toBe("optional import missing");
+		const store = join(app, "node_modules", ".pnpm");
+		expect(existsSync(join(store, "kept@1.0.0"))).toBe(true);
+		expect(existsSync(join(store, "kept-dep@1.0.0"))).toBe(true);
+		expect(existsSync(join(store, "unused@1.0.0"))).toBe(false);
+		expect(
+			existsSync(
+				join(store, "greeter@1.0.0", "node_modules", "greeter", "greeting.txt"),
+			),
+		).toBe(true);
+		expect(
+			existsSync(
+				join(store, "greeter@1.0.0", "node_modules", "greeter", "index.js"),
+			),
+		).toBe(false);
+		expect(
+			existsSync(
+				join(store, "greeter@1.0.0", "node_modules", "greeter", "README.md"),
+			),
+		).toBe(false);
+		expect(existsSync(join(app, "dist", "bin", "app.js"))).toBe(false);
+		expect(existsSync(`${app}.full`)).toBe(false);
+	});
+
+	it("restores the full app when the bundled help differs", async () => {
+		const app = deployedApp();
+		write(
+			join(app, "dist", "bin", "app.js"),
+			'console.log(process.argv[1].includes("/bundle/") ? "bundled" : "full");\n',
+		);
+		await expect(
+			bundleReleaseApp(app, [{ name: "app", entrypoint: "dist/bin/app.js" }], {
+				keep: [],
+			}),
+		).rejects.toThrow(/bundled app --help differs/u);
+		expect(existsSync(join(app, "dist", "bin", "app.js"))).toBe(true);
+		expect(existsSync(join(app, "node_modules", "unused"))).toBe(true);
+		expect(existsSync(`${app}.full`)).toBe(false);
+	});
+});
+
+describe("bundle path rules", () => {
+	it("points module paths at the file's original location", () => {
+		const rebased = rebaseModulePaths(
+			"#!/usr/bin/env node\nconst here = new URL('.', import.meta.url);\n",
+			"node_modules/x/index.js",
+		);
+		expect(rebased).not.toContain("#!");
+		expect(rebased).not.toContain("import.meta.url");
+		expect(rebased).toContain(
+			'new URL("node_modules/x/index.js", __hoboAppRoot)',
+		);
+		expect(rebaseModulePaths("export const a = 1;\n", "x.js")).toBe(
+			"export const a = 1;\n",
+		);
+	});
+
+	it("ships own-package files and third-party assets, not third-party sources", () => {
+		const own =
+			"node_modules/.pnpm/@hobo+a/node_modules/@hobo/a/templates/app.ts";
+		const third = "node_modules/.pnpm/x@1/node_modules/x";
+		expect(shipsBesideBundle(own, false)).toBe(true);
+		expect(shipsBesideBundle("dist/templates/main.js", false)).toBe(true);
+		expect(shipsBesideBundle("dist/bin/app.js", true)).toBe(false);
+		expect(shipsBesideBundle(`${third}/core.wasm`, false)).toBe(true);
+		expect(shipsBesideBundle(`${third}/src/index.ts`, false)).toBe(false);
+		expect(shipsBesideBundle(`${third}/README.md`, false)).toBe(false);
+		expect(shipsBesideBundle(`${third}/index.js.map`, false)).toBe(false);
+	});
+
+	it("names the package an external specifier belongs to", () => {
+		expect(externalPackageName("tsx/esm/api")).toBe("tsx");
+		expect(externalPackageName("@scope/pkg/sub")).toBe("@scope/pkg");
+		expect(externalPackageName("./local.node")).toBeUndefined();
+		expect(externalPackageName("node:fs")).toBeUndefined();
+	});
+});
