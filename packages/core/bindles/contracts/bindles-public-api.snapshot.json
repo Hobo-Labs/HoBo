@@ -121,7 +121,7 @@
     {
       "name": "websocket",
       "kind": "resource-factory",
-      "signature": "websocket(name: string): ResourceHandle<\"websocket\", \"accept\" | \"broadcast\" | \"connect\" | \"send\" | \"subscribe\">",
+      "signature": "websocket(name: string): ResourceHandle<\"websocket\", \"accept\" | \"broadcast\" | \"close\" | \"connect\" | \"send\" | \"subscribe\">",
       "portRef": [
         "wasi:websocket",
         "hobo:websocket"
@@ -131,7 +131,8 @@
         "connect",
         "send",
         "broadcast",
-        "subscribe"
+        "subscribe",
+        "close"
       ]
     },
     {
