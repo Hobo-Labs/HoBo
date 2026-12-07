@@ -43,18 +43,33 @@ it("runs every workflow pricing model in the pricing lane", () => {
 	assert.ok(steps);
 	const lane = pricingLanes[1]?.script;
 	assert.ok(lane);
+	const modelBlock = /models=\(\n([\s\S]*?)\n\)/u.exec(lane)?.[1];
+	assert.ok(modelBlock);
+	const laneModels = modelBlock
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+	assert.equal(
+		new Set(laneModels).size,
+		laneModels.length,
+		"duplicate lane model",
+	);
 	const models = steps.flatMap((step) =>
 		(asText(asObject(step)?.run) ?? "")
 			.split("\n")
-			.map((line) => /^\s*node --experimental-strip-types (\S+)/u.exec(line)?.[1])
-			.filter((path): path is string =>
-				path !== undefined && (path.includes("/model/") || path.startsWith("scripts/checks/")),
+			.map(
+				(line) => /^\s*node --experimental-strip-types (\S+)/u.exec(line)?.[1],
+			)
+			.filter(
+				(path): path is string =>
+					path !== undefined &&
+					(path.includes("/model/") || path.startsWith("scripts/checks/")),
 			),
 	);
 	assert.ok(models.length > 0);
 	for (const model of models) {
 		assert.ok(existsSync(model), `model file missing: ${model}`);
-		assert.ok(lane.includes(model), `pricing-models lane: ${model}`);
+		assert.ok(laneModels.includes(model), `pricing-models lane: ${model}`);
 	}
 });
 
